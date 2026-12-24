@@ -489,6 +489,31 @@ export default function ToolOptions() {
         <Hint>click round it over the water · Enter or a double-click closes it · its plants and shoals in Properties</Hint>
       </>
     );
+  } else if (tool === 'sand.draw') {
+    content = (
+      <>
+        <span className="to-name">sand patch</span>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click round it on the beach · Enter or a double-click closes it · its kind of sand and its edge in Properties</Hint>
+      </>
+    );
+  } else if (SEA_TOOLS[tool]) {
+    const [name, draw, closed] = SEA_TOOLS[tool]!;
+    content = (
+      <>
+        <span className="to-name">{name}</span>
+        <Col title={closed ? 'Outline' : 'Line'}><MiniBtn onClick={() => drawFinish(tool)}>{closed ? '✓ Close it' : '✓ End it'}</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>{draw} · Enter or a double-click {closed ? 'closes' : 'ends'} it · its settings in Properties</Hint>
+      </>
+    );
+  } else if (tool === 'wrack.draw' || tool === 'track.draw') {
+    content = (
+      <>
+        <span className="to-name">{tool === 'track.draw' ? 'track' : 'wrack line'}</span>
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>{tool === 'track.draw' ? 'click along the way they went' : 'click along the beach'} · Enter or a double-click ends it · {tool === 'track.draw' ? 'whose feet, hooves or tyres' : 'its weed, shells and rubbish'} in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.settlement') {
     content = (
       <>

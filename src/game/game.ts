@@ -34,6 +34,7 @@ import { GamePlayground } from './playground';
 import { Tyres, type Soil } from './tyres';
 import { GrassWear } from '../render/grassWear';
 import type { SoundMsg } from '../sound/bus';
+import type { TouchAsk } from '../shore/touch';
 import { loadHero, type HeroModel } from '../npc/hero';
 import { onParam, paramValues, setParam } from './params';
 
@@ -211,6 +212,7 @@ export class GameMode {
       log: new URLSearchParams(location.search).has('gamelog'),
       lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);
+    this.touchers?.((m, t) => this.send(m, t));
     // (the page's live values for the graphs' param.get, and each change after: src/game/params.ts)
     this.send({ type: 'params', values: paramValues() });
     onParam((key, value) => this.send({ type: 'params', values: { [key]: value } }));
@@ -221,6 +223,14 @@ export class GameMode {
   sound(m: SoundMsg): void {
     this.soundMsg = m;
     this.send(m);
+  }
+
+  /** the marks its feet and tyres leave asked for (src/shore/touch.ts Touchers; Quality.shorePrints): told each time a
+   *  worker is made */
+  private touchers: ((post: (m: TouchAsk, t: Transferable[]) => void) => void) | null = null;
+  touch(join: (post: (m: TouchAsk, t: Transferable[]) => void) => void): void {
+    this.touchers = join;
+    if (this.worker) join((m, t) => this.send(m, t));
   }
 
   private send(m: GameRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }

@@ -11,6 +11,7 @@ import { registry } from '@sculptor/core/moduleRegistry';
 import { useEditor } from '@sculptor/state/store';
 import { worldFrameOf } from '@sculptor/state/sceneGraph';
 import type { Items } from './ui/panel/items';
+import type { Inspection } from './inspect';
 import { panelProps } from './ui/panel/props';
 
 export interface Gizmo {
@@ -31,6 +32,9 @@ export interface AccraModule extends EditorModule {
   apply?(e: EntityBase, prev: EntityBase | undefined): void;
   /** an entity of this module's was removed from the scene graph (deleted, or undone) */
   removed?(e: EntityBase): void;
+  /** the rows were put in another order and none of them changed (a drag in Layers, or that undone): for a module whose
+   *  things lie over one another in Layers' order */
+  reordered?(): void;
   /** what the gizmo may do to this entity, or null when it does not move */
   gizmo?(e: EntityBase): Gizmo | null;
   /** live preview while the gizmo drags: `o` holds the entity's new world placement */

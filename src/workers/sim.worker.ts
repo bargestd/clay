@@ -22,6 +22,7 @@ import { shutAt, shuttles, type RouteFile, type Shuttle } from '../rail/timetabl
 import type { WorkerScope } from './protocol';
 import { CMD, CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
 import { BusWriter, SH } from '../sound/bus';
+import { TouchOut } from '../shore/touch';
 
 const scope = self as unknown as WorkerScope;
 let sim: Sim | null = null;
@@ -212,6 +213,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
     pathsMs = performance.now() - t1;
   }
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
+  s.rides_ready();
   sim = s;
   if (hairWeights) s.set_hair_weights(hairWeights);
   if (modelWeights) s.set_model_weights(modelWeights);
@@ -221,6 +223,8 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   if (slotSet) s.set_slots(slotSet.ver, slotSet.t);
   if (standsSet) s.set_stands(standsSet);
   if (portersSet) s.set_porters(portersSet);
+  touch.on(s);
+  if (limitsSet) s.set_near_limits(limitsSet.full, limitsSet.near, limitsSet.hair);
   s.sound_set(soundVoices, soundReach);
   if (pathsMs) console.info(`street life: street path edits applied in ${pathsMs.toFixed(1)} ms`);
   scope.postMessage({ type: 'ready', ms: Math.round(performance.now() - t0), bytes: packed.byteLength, edges: 0 } satisfies SimResponse);
@@ -229,6 +233,8 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
 // ---- the game (?game=1, Quality.gameTraffic): the player and what the game has in the street, from the game worker,
 // and the vehicles and people near the player back to it, worker to worker (src/game/link.ts, wasm/accra-sim game.rs)
 let link: Link | null = null;
+/** the marks people's, dogs' and quads' feet and tyres leave, for the shore's worker (Quality.shorePrints) */
+const touch = new TouchOut();
 let obsView: Float32Array | null = null, nearView: Float32Array | null = null;
 function gameViews(s: Sim, m: WebAssembly.Memory): void {
   if (obsView && obsView.buffer === m.buffer) return;
@@ -367,6 +373,7 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
   new Float32Array(buf).set(outView);
   scope.postMessage({ type: 'snap', buf, ms: performance.now() - t0 } satisfies SimResponse, [buf]);
   // (after the snapshot has gone, as the far traffic is)
+  touch.send(sim, memory);
   sound(sim, memory, outView, c);
   if (flowOn) flow(sim);
 }
@@ -381,6 +388,7 @@ scope.onmessage = (e: MessageEvent) => {
     link = new Link(m.port, m.sab);
     link.onCmd = gameCommands;
   } else if (m.type === 'flowSpare') flowSpare = m.buf;
+  else if (m.type === 'touch') touch.set(m, sim);
   else if (m.type === 'hairWeights') { hairWeights = m.w; sim?.set_hair_weights(m.w); }
   else if (m.type === 'modelWeights') { modelWeights = m.w; sim?.set_model_weights(m.w); }
   else if (m.type === 'modelTaxi') { modelTaxi = m.w; sim?.set_model_taxi(m.w); }

@@ -1072,13 +1072,41 @@ impl Character {
         self.stance.unwrap()
     }
 
+    /// Where foot `k` (0 left) is as drawn, for the mark it leaves (touch.rs): the middle of its sole on the ground
+    /// (physics), the way its toes point along the ground, and whether it stands on it. Down, seated, in the air, on
+    /// all fours or in the moves kit's leaps, it does not. `lies`: where the person's
+    /// soles are in their rest pose.
+    pub fn sole(&self, k: usize, lies: &crate::touch::Lies) -> (Vector, f32, bool) {
+        let f = [FOOT_L, FOOT_R][k];
+        let turn = Rotation::from_rotation_y(self.yaw);
+        let a = self.pose.pos[f];
+        let side = 1.0 - 2.0 * k as f32;
+        let toe = turn * (self.pose.rot[f] * Vector::new(side * lies.toe.sin(), 0.0, lies.toe.cos()));
+        let mid = turn * (self.pose.rot[f] * Vector::new(side * lies.out, 0.0, lies.ahead));
+        let dir = toe.x.atan2(toe.z);
+        let rest = self.stance.map_or(a.y, |s| s[k].y);
+        let on = crate::touch::afoot(self.state) && self.grounded && self.air <= 0.0 && self.fours < 0.5 && !self.trav.leaping() && !self.cut;
+        let p = self.root + turn * Vector::new(a.x, a.y - rest, a.z);
+        // (walking, a foot is down from where it was put (feet); else, standing, landing or in a gesture, while its sole is
+        // on the ground's slope under the body)
+        let down = on && if self.pace > 0.3 && self.ik_w > 0.5 {
+            self.foot_at[k].is_some() && self.foot_up[k] < 0.012
+        } else {
+            let (n, d) = (self.ground_n, p - self.pos);
+            d.y + (n.x * d.x + n.z * d.z) / n.y.max(0.3) < 0.025
+        };
+        // (as far from the ankle as it lies at rest, along the ground: a heel that lifts does not draw the mark in)
+        let far = lies.out.hypot(lies.ahead) / mid.x.hypot(mid.z).max(1e-3);
+        (p + Vector::new(mid.x, 0.0, mid.z) * far, dir, down)
+    }
+
     /// Standing, the feet stay where they stand: the street-life clips sway the whole leg with the hips (their feet
     /// slide 7 to 28 cm), so each ankle is put back where the idle's first frame has it, on the ground under it (a kerb,
     /// a slope: the hips come down if a foot needs to reach lower), by two-bone IK, more the slower it goes.
     fn plant(&mut self, ph: &Phys, anim: &Anim, g: &Gaits) {
         let speed = self.pace;
         // (a gesture of the whole body moves the feet itself)
-        let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0);
+        let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0).max(self.trav.own);
         let w = (1.0 - speed / 0.6).clamp(0.0, 1.0) * (1.0 - own);
         if w <= 0.0 || self.state != State::Animated {
             return;

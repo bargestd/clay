@@ -31,9 +31,11 @@ export function installSync(): void {
     if (s.entities === prev) return;
     const old = prev;
     prev = s.entities;
+    let same = true;
     for (const id in s.entities) {
       const e = s.entities[id], o = old[id];
       if (e === o) continue;
+      same = false;
       moduleOf(e)?.apply?.(e, o);
       if (o && e.visible !== o.visible) {
         const m = ownerOf(e);
@@ -52,6 +54,8 @@ export function installSync(): void {
         }
       }
     }
-    for (const id in old) if (!(id in s.entities)) moduleOf(old[id])?.removed?.(old[id]);
+    for (const id in old) if (!(id in s.entities)) { same = false; moduleOf(old[id])?.removed?.(old[id]); }
+    // (the rows are the same ones in another order: moved in Layers, or that undone)
+    if (same) for (const m of accraModules()) m.reordered?.();
   });
 }

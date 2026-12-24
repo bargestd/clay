@@ -37,6 +37,30 @@ const Marking = ({ size = 16, color = 'currentColor', strokeWidth = 2, className
     <path d="M5 3 3 21" /><path d="M19 3l2 18" /><path d="M12 3v3" /><path d="M12 10v4" /><path d="M12 18v3" />
   </svg>
 );
+/** sand: a patch's outline on the beach, its ripples and a few grains, in lucide's manner */
+const Sand = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M4 9c3-6 13-7 16-1 2 5-1 12-8 12S1.5 14 4 9z" /><path d="M8 11c1.5-1.5 3-1.5 4 0s2.5 1.5 4 0" /><path d="M9 15.5h.01" /><path d="M12.5 16h.01" /><path d="M15.5 15h.01" />
+  </svg>
+);
+/** a wrack line: a tide's line along the beach with weed and a shell caught in it, in lucide's manner */
+const Wrack = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M2 14c3-3 5-3 8-1s6 2 12-3" /><path d="M7 11.5C6 9 7 7 6 5" /><path d="M10 13c1-2 .5-4 2-6" /><path d="M16 17.5a2.5 2.5 0 0 1 5 0z" /><path d="M5 19h.01" /><path d="M10 18h.01" />
+  </svg>
+);
+/** water thrown up off a rock, in lucide's manner */
+const Splash = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M3 20c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0" /><path d="M12 15V9" /><path d="M8 14C7.5 11 6.500 9.500 5 8.500" /><path d="M16 14c.5-3 1.500-4.500 3-5.500" /><path d="M12 4v.01" /><path d="M7.500 4.500v.01" /><path d="M16.500 4.500v.01" />
+  </svg>
+);
+/** a boat with a hole in her side and water at it, in lucide's manner */
+const HullHole = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M2 8h20c-1.500 5-4 8-7 8H9c-3 0-5.500-3-7-8z" /><path d="M10.500 11.500l1.500-1 1.700.8-.4 1.700-1.800.5z" /><path d="M3 20.500c2-1.300 4-1.300 6 0s4 1.300 6 0 4-1.300 6 0" />
+  </svg>
+);
 /** a fountain: a jet rising from a bowl and falling either side into a basin, in lucide's manner */
 const Fountain = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -141,7 +165,16 @@ export function registerAccraIcons(): void {
   registerIcon('drain', WavesArrowDown);
   registerIcon('drain.draw', WavesArrowDown);
   registerIcon('place.sealife', Shell);
+  registerIcon('sand.draw', Sand);
+  registerIcon('sandpatch', Sand);
+  registerIcon('sandkind', Sand);
+  for (const n of ['wrack', 'wrack.draw'] as const) registerIcon(n, Wrack);
+  // (the sea's things: src/editor/modules/seaObjects.tsx)
+  for (const [k, g] of Object.entries(SEA_GLYPHS)) for (const n of [k, `${k}.draw`]) registerIcon(n, (p: IconProps) => <SeaGlyph d={g} {...p} />);
+  for (const n of ['track', 'track.draw', 'printshape'] as const) registerIcon(n, Footprints);
   registerIcon('place.waterfeature', Fountain);
+  for (const n of ['splashpoint', 'place.splash'] as const) registerIcon(n, Splash);
+  for (const n of ['hullhole', 'place.hullhole'] as const) registerIcon(n, HullHole);
   registerIcon('waterfeature', Fountain);
   registerIcon('river', River);
   registerIcon('spline.river', River);

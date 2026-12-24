@@ -32,6 +32,7 @@ import { simSignals } from '../traffic/simSignals';
 import { simPaths } from '../traffic/simPaths';
 import { Headlights, type HeadlightSink, type LampLights } from './headlights';
 import type { SoundMsg } from '../sound/bus';
+import type { TouchAsk } from '../shore/touch';
 import type { BridgeDef } from '../bridges/types';
 
 export interface LifeOptions {
@@ -419,7 +420,7 @@ export class StreetLife {
     }
     if (ppl) {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
-      const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
+      const mats = [0, 1, 2, 3].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
       if (this.hawkers > 0) this.carry = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, crowns: this.crowns };
       const held = ppl.look.holds;
       if (held && this.heldTo[2] > 0) this.drink = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, holds: held.tex, grips: held.grips };
@@ -599,6 +600,7 @@ export class StreetLife {
     const paths = simPaths.initial();
     if (paths) init.paths = paths;
     worker.postMessage(init);
+    this.touchers?.((m, t) => worker.postMessage(m satisfies SimRequest, t));
     // (the road chunks' ground laid flat so far; the rest as it comes: bed())
     this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile } satisfies SimRequest, [tile.buffer]));
     if (this.soundMsg) worker.postMessage(this.soundMsg satisfies SimRequest);
@@ -727,6 +729,13 @@ export class StreetLife {
   sound(m: SoundMsg): void {
     this.soundMsg = m;
     this.worker?.postMessage(m satisfies SimRequest);
+  }
+
+  /** the marks its feet and tyres leave asked for (src/shore/touch.ts Touchers; Quality.shorePrints) */
+  private touchers: ((post: (m: TouchAsk, t: Transferable[]) => void) => void) | null = null;
+  touch(join: (post: (m: TouchAsk, t: Transferable[]) => void) => void): void {
+    this.touchers = join;
+    if (this.worker) join((m, t) => this.worker?.postMessage(m satisfies SimRequest, t));
   }
 
   /** a road chunk's ground laid flat under its roads, as it now is (null: gone): the roads' heights there are taken again */

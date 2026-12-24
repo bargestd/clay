@@ -305,8 +305,9 @@ sand (`o_on0b`, not in `o_off0`); an unbroken wave from above is a short dark ba
 
 ### Not checked
 
-Low, Medium and Ultra again after these changes (`washRibbon.ts` runs on Medium and Ultra too, `splash.ts` on all four; last seen 23 Dec). Low and Medium wait until the sea session has built the plain sheet's module again (its shader is newer); Ultra can be
-shot any time (Kobina, 24 Dec: "Not now"). Any timing. Other beaches. The boats' spray and wakes. The editor's shore tools by mouse.
+Low, Medium and Ultra again after these changes (`washRibbon.ts` runs on Medium and Ultra too, `splash.ts` on all four; last seen 23 Dec). Low and Medium can be judged since 24 Dec, 05:02: the sea session has built the plain sheet's module. Ultra: Kobina, 24 Dec,
+"Not now". **High is to be looked at again where the wash meets the sand**: after the run above the sea session gave the wash's edge lobes some metres wide and began its wave table 12 m up the beach, which
+it says cures the ruled wash edge. The shore's code fits those changes on paper (types clean, `read.rs` untouched, the hull rows' size read from the module, no new vertex attribute); not seen drawn. Any timing. Other beaches. The boats' spray and wakes. The editor's shore tools by mouse.
 
 ## TypeScript left in steps 2 to 5, and why
 

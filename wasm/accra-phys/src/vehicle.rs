@@ -122,13 +122,13 @@ const MOUNT_UP: f32 = 0.12;
 pub struct Wheel {
     /// the suspension's mount in the chassis (m): ahead, up, right
     pub mount: Vector,
-    radius: f32,
+    pub(crate) radius: f32,
     steers: bool,
     front: bool,
     /// the spring's compression last step (m) and now, the load on the tyre (N)
     comp_prev: f32,
     pub comp: f32,
-    load: f32,
+    pub(crate) load: f32,
     /// the contact this step: point, normal, the tyre's forward and right along the ground
     hit: bool,
     pub point: Vector,

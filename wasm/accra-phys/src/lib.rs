@@ -19,6 +19,7 @@ pub mod ragdoll;
 pub mod stamina;
 pub mod statics;
 pub mod surface;
+pub mod touch;
 pub mod traffic;
 pub mod tune;
 pub mod vehicle;
@@ -96,6 +97,8 @@ pub struct Game {
     skels: Vec<u8>,
     /// where the ground is soft (surface.rs), and the collision part being put in (its key and centre)
     surface: surface::Surface,
+    /// what touches the ground near the camera, written down for the shore (touch.rs; off: nothing)
+    touch: touch::Touching,
     part: (u32, f64, f64),
     /// the pose at the wheel (rage.rs set_seat_pose), and road rage's watch (rage.rs)
     seat: Option<anim::Local>,
@@ -292,6 +295,7 @@ impl Game {
             traffic: traffic::Traffic::new(),
             skels: Vec::new(),
             surface: surface::Surface::default(),
+            touch: touch::Touching::new(),
             part: (0, 0.0, 0.0),
             seat: None,
             rage: rage::Rage::default(),
@@ -410,6 +414,7 @@ impl Game {
     /// A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,
     /// as the next skeleton after the pack's. After set_anim, before set_player_look names it
     pub fn set_skeleton(&mut self, s: u32, heads: &[f32]) {
+        self.touch.his = Some(s as usize);
         if let Some(a) = self.anim.as_mut() {
             a.set_heads(s as usize, heads);
         }
@@ -638,6 +643,7 @@ impl Game {
             };
             self.stamina.step(doing);
         }
+        self.touches();
         self.traffic_place();
         // the origin under the focus once it has gone a kilometre from it: here, after every cast this step makes
         // before the physics' own (world.rs recentre), with what is kept in physics coordinates moved with the bodies

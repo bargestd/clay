@@ -164,7 +164,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       }
       case 'batches': {
         if (!terrain) throw new Error('place worker: no ground yet');
-        const b = batchesOf((m as Extract<PlaceRequest, { type: 'batches' }>).list, models, terrain, waterAt);
+        const b = batchesOf((m as Extract<PlaceRequest, { type: 'batches' }>).list, models, terrain, waterAt, new Set((m as Record<string, unknown>).holed as string[] | undefined));
         // (the floating batches' hulls, for their buoyancy: buoy.ts; the page's batches are this generation)
         const gen = Number((m as Record<string, unknown>).gen ?? 0);
         setFloaters(gen, b.filter((x) => x.float && x.fl).map((x) => x.fl!.slice()));

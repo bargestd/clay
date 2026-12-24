@@ -370,8 +370,9 @@ function signPost(design: number, tint: number): Kit {
 // (the canoes and the jet skis themselves are made in Rust, at three levels of detail: src/render/craft.ts, wasm/accra-sea craft.rs;
 // what the page needs of a canoe's shape is here: her section, the same as craft.rs `section`)
 const CANOE_LN = 14, CANOE_B = 1.05;
+export const CANOE_LENGTH = CANOE_LN;
 /** a canoe's section at t along it (0 bow, 1 stern), a round it from the +z gunwale (0..pi): (z, y) in its model */
-function canoeSection(t: number, a: number): [number, number] {
+export function canoeSection(t: number, a: number): [number, number] {
   const D = 0.95;
   const half = CANOE_B * Math.max(0.07, Math.pow(Math.sin(Math.PI * Math.min(0.999, Math.max(0.001, t))), 0.55));
   const depth = D * (1 + 0.55 * Math.pow(2 * t - 1, 4)), sheer = 0.45 * Math.pow(2 * t - 1, 6);

@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../materials';
 import { memory } from '../../stream/memory';
 import { warmPrograms } from '../warm';
-import { buoyOn } from '../kit/material';
+import { buoyLift, buoyOn } from '../kit/material';
 import { designLayer, designTexture } from './designs';
 import type { FlagPlace } from '../../data/worldEdits';
 import { viewCull } from '../viewCull';
@@ -150,7 +150,7 @@ const VERT_PARS = /* glsl */ `
       float bdt = clamp(uGrass.x - aBuoy.w, 0.0, 0.12);
       heave = aBuoy.x + aBuoyV.x * bdt; bPitch = aBuoy.y + aBuoyV.y * bdt; bRoll = aBuoy.z + aBuoyV.z * bdt;
     } else {
-      heave = sin(uGrass.x * 0.83 + bPh) * 0.09; bPitch = sin(uGrass.x * 0.47 + bPh * 0.6) * 0.008; bRoll = -sin(uGrass.x * 0.61 + bPh * 1.7) * 0.035;
+      heave = uBuoyLift + sin(uGrass.x * 0.83 + bPh) * 0.09; bPitch = sin(uGrass.x * 0.47 + bPh * 0.6) * 0.008; bRoll = -sin(uGrass.x * 0.61 + bPh * 1.7) * 0.035;
     }
     float bcp = cos(bPitch), bsp = sin(bPitch), bcr = cos(bRoll), bsr = sin(bRoll);
     return mat3(1.0, 0.0, 0.0, 0.0, bcr, bsr, 0.0, -bsr, bcr) * mat3(bcp, bsp, 0.0, -bsp, bcp, 0.0, 0.0, 0.0, 1.0);
@@ -162,7 +162,7 @@ const U = { uFlagCam: { value: new THREE.Vector3() }, uFlagWind: { value: new TH
 function flagMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, U, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn, uBuoyLift: buoyLift }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
@@ -228,7 +228,7 @@ function flagMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
 function flagDepthMaterial(shared: SharedUniforms): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { uGrass: shared.uGrass, uBuoyOn: buoyOn });
+    Object.assign(sh.uniforms, U, { uGrass: shared.uGrass, uBuoyOn: buoyOn, uBuoyLift: buoyLift });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace('#include <begin_vertex>', /* glsl */ `
@@ -383,6 +383,25 @@ export class Flags {
   /** the afloat flags' hulls have new buoyancy (the attributes' arrays were swapped in) */
   buoyChanged(): void { this.buoyDirty = true; }
   private buoyDirty = false;
+
+  /** these flags' frames were changed where they stand (a boat that takes on water: src/render/shore/boats.ts) */
+  moved(recs: readonly FlagRec[]): void {
+    if (this.dirty) return;
+    for (const f of recs) {
+      const i = this.list.indexOf(f);
+      if (i < 0) continue;
+      const o = i * RS;
+      f.frame.toArray(this.flat, o);
+      this.v.set(f.foot[0], f.foot[1] + f.height, f.foot[2]).applyMatrix4(f.frame).toArray(this.tops, i * 3);
+      for (let h = 0; h < 2; h++) {
+        const w = this.where[i * 2 + h];
+        if (w < 0) continue;
+        const m = this.levels[w >> 12].mesh.instanceMatrix;
+        (m.array as Float32Array).set(this.flat.subarray(o, o + 16), (w & 4095) * 16);
+        m.needsUpdate = true;
+      }
+    }
+  }
 
   private rebuild(): void {
     this.list = [...this.groups.values()].flat();

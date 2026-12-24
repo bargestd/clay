@@ -48,6 +48,8 @@ let chunksX = 0, chunksY = 0;
 let running = false;
 /** the game's sounds, into the sound bus once the page has one (src/game/sound.ts) */
 const sound = new GameSound();
+/** the marks the characters' feet and the tyres leave, for the shore's worker (Quality.shorePrints) */
+const touch = new TouchOut();
 
 // the message path's state (no shared memory)
 const axes = new Float32Array(IN_LEN);
@@ -415,6 +417,7 @@ function tick(): void {
     outView![S.applyMax] = applyMax;
     outView![S.traffic] = link ? game.traffic_counts() : 0;
     publish();
+    touch.send(game, memory);
     if (sound.on) sound.tick(outView!, inView!, (n * DT_MS) / 1000);
     const t1 = performance.now();
     // (what has come goes in before the next want: a part waiting here is not held yet, and was asked for again and
@@ -647,6 +650,7 @@ scope.onmessage = (e: MessageEvent) => {
       m.mocap ? opt(fetch(npc + 'mocap.json'), (r) => r.json() as Promise<RageMeta>) : null, m.mocap ? opt(fetch(npc + 'mocap.bin'), (r) => r.arrayBuffer()) : null]).then(([w, vj, pj, pb, rj, rb, mj, mb, kj, kb]) => {
       memory = w.memory;
       game = new Game();
+      touch.on(game);
       game.set_models(modelTable(vj));
       // (the page throws a crash's real pieces off walls and jersey units: src/destruct/pieces.ts)
       game.set_wall_debris(!fractureOn);
@@ -726,6 +730,8 @@ scope.onmessage = (e: MessageEvent) => {
   } else if (m.type === 'params') {
     paramsNow = { ...paramsNow, ...m.values };
     graphs?.ctx.takeParams(m.values);
+  } else if (m.type === 'touch') {
+    touch.set(m, game);
   } else if (m.type === 'link') {
     link = new Link(m.port, m.sab);
   } else if (m.type === 'sound') {

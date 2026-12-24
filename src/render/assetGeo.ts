@@ -251,7 +251,7 @@ export function placementMatrix(p: AssetPlace, box: number[], fit: number, terra
 
 /** the placements as batches (by model, block and whether afloat), their matrices and colours, from the models' boxes */
 export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box: number[]; fit: number; kit: boolean }>, terrain: TerrainSampler,
-  waterAt?: WaterAt): BatchData[] {
+  waterAt?: WaterAt, holed?: ReadonlySet<string>): BatchData[] {
   const by = new Map<string, { asset: string; bx: number; by: number; float: boolean; its: AssetPlace[] }>();
   /** where a placement afloat is: on the water at its level, sunk by its draft */
   const water = new Map<AssetPlace, { level: number; kind: 0 | 1; depth: number }>();
@@ -262,7 +262,8 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
     // made not to float lies on the ground under the water)
     const draft = p.buoyant === false ? null : floatDraft(asset), w = draft !== null && waterAt ? waterAt(p.x, p.y) : null;
     if (w && draft !== null) { p = { ...p, float: true, abs: w.level - draft }; water.set(p, w); }
-    const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = !!p.float && (isKit(asset) || draft !== null), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
+    // (a boat with a hole in her is drawn by the program of those afloat, wherever she lies: it is the one that cuts it)
+    const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = (!!p.float && (isKit(asset) || draft !== null)) || !!holed?.has(p.id), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
     let b = by.get(key);
     if (!b) by.set(key, (b = { asset, bx, by: byy, float: fl, its: [] }));
     b.its.push(p);
@@ -282,7 +283,7 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
       big = Math.max(big, ...p.scale);
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(r * s));
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(-r * s));
-      if (rest) rest[k] = p.abs ?? NaN;
+      if (rest) rest[k] = p.float ? p.abs ?? NaN : NaN;
       if (fl) {
         // its hull: the model's length (x) and beam (z) as placed, and the water under it (the aquatic zones' canoes
         // afloat are on the sea)

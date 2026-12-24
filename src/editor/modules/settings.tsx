@@ -12,6 +12,7 @@ import { setData, setDataStep } from '../ui/props';
 import { button, color, custom, group, note, section, select, slider, toggle, type Item, type Items } from '../ui/panel/items';
 import { settingsFieldsFor } from '../extensions';
 import type { SettingValue } from '../../data/worldEdits';
+import type { Inspection } from '../inspect';
 import GraduatedSlider, { type GraduatedSliderMark } from '@sculptor/ui/GraduatedSliderView';
 import { TIME_STOPS } from '../vendor/atmosphere/timeAxis';
 import { formatClock } from '../vendor/atmosphere/sunPosition';

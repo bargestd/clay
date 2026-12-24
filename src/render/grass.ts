@@ -29,6 +29,7 @@
 // them. From the air (above the radius) there is no field, no draw and no work at all.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
+import { SAND_COVER_GLSL, sandU } from './shore/sandGlsl';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_BLADES_GLSL, TURF_MAP_GLSL, TURF_MASK_GLSL, grassCanopyLight, grassDry, grassWind, turfMask, turfU } from './grassGlsl';
 import { turfMiddle } from './turfMap';
 import { groundApi } from '../gen/groundKernel';
@@ -222,6 +223,9 @@ const GROUND_FRAG = /* glsl */ `
   ${GRASS_GLSL}
   ${CELL_GLSL}
   ${SLOT_GLSL}
+  #if SAND_MAP > 0
+  ${SAND_COVER_GLSL}
+  #endif
   float glum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   void main() {
     vec2 wp = uFld.xy + vUv * uFld.z;                 // world x, z
@@ -269,6 +273,10 @@ const GROUND_FRAG = /* glsl */ `
       if (own >= 0.0) g = own;
       mown = own >= 0.0 && texelFetch(uGPT, ivec2(${PATCH_WITHER + 1}, sl), 0).x > 0.0;
     }
+    #if SAND_MAP > 0
+    // (none under a sand patch, whatever the ground beneath it: src/render/shore/sandMap.ts)
+    g *= 1.0 - min(sandCovers(wp, vec2(grsNoise(p * 0.11), grsNoise(p * 0.7 + 1.3))), 1.0);
+    #endif
     float lush = grassLush(uGrass.y), pch = grassPatch(p);
     gl_FragColor = vec4(h - uFld.w, g > 0.02 ? (mown ? g : grassCover(g, pch, lush)) : 0.0, clamp(glum(mac) / 0.15, 0.55, 1.5), pch);
   }`;
@@ -1049,18 +1057,21 @@ class GrassField {
     const t = terrain.u, fld = { value: this.fld };
     this.groundMat = new THREE.ShaderMaterial({
       name: 'grass-ground',
-      defines: { GRADE_N: terrain.gradeN, SCULPT: terrain.u.uSculpt.value ? 1 : 0 },
+      // (SEA_BED: the terrain's height code asks for it. The surf's bed lies under water, where no blade grows: never on)
+      defines: { GRADE_N: terrain.gradeN, SCULPT: terrain.u.uSculpt.value ? 1 : 0, SAND_MAP: terrain.sandMapOn ? 1 : 0, SEA_BED: 0 },
       uniforms: {
         uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
         uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO, uGrX: t.uGrX,
         uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
         uGrass: shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT, uGrows: grows,
-        ...patchU, ...turfU, uGSlotHere: this.slotU,
+        ...patchU, ...turfU, ...(terrain.sandKinds ? sandU : null), uGSlotHere: this.slotU,
       },
       vertexShader: QUAD_VERT, fragmentShader: GROUND_FRAG, depthTest: false, depthWrite: false,
     });
     // (the editor's sculpting compiles in and out of it with the terrain's: TerrainRenderer.setSculpt)
     terrain.sculptMaterials.push(this.groundMat);
+    // (and the sand patches: TerrainRenderer.setSandMap)
+    if (terrain.sandKinds) terrain.sandMaterials.push(this.groundMat);
     this.fieldMat = new THREE.ShaderMaterial({
       name: 'grass-field', defines: { SUB: sub },
       uniforms: { uGround: { value: this.ground.texture }, uOn: { value: this.on.texture }, uOnD: { value: depth }, uFld: fld, uOnY: { value: new THREE.Vector2() },

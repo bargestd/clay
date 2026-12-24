@@ -43,6 +43,30 @@ export type EntityKind =
   | 'aquatic'
   /** Accra Flight: a stretch of sea bed grown with plants and fish (src/editor/modules/seaLife.tsx) */
   | 'sealife'
+  /** Accra Flight: a named part of the sea, or one kind in it (src/editor/modules/seaParts.tsx) */
+  | 'seapart'
+  /** Accra Flight: a patch of the beach's sand, and a kind of sand (src/editor/modules/sand.tsx) */
+  | 'sandpatch'
+  | 'sandkind'
+  /** Accra Flight: a line of weed, shells and rubbish on the beach, prints laid by hand, and a print's shape (src/editor/modules/shoreLines.tsx) */
+  | 'wrack'
+  | 'track'
+  | 'printshape'
+  /** Accra Flight: a place that throws water up (src/editor/modules/splashPoints.tsx) */
+  | 'splashpoint'
+  /** Accra Flight: a hole in a placed boat, filed under her (src/editor/modules/hullHoles.tsx) */
+  | 'hullhole'
+  /** Accra Flight: the sea's things: surf, rip currents, boat runs, water looks, sandbars, beach beds, rock shelves, harbour water,
+   *  and the wave styles (src/editor/modules/seaObjects.tsx) */
+  | 'surf'
+  | 'rip'
+  | 'boatrun'
+  | 'waterlook'
+  | 'seabar'
+  | 'seabed'
+  | 'rockshelf'
+  | 'harbour'
+  | 'wavestyle'
   /** Accra Flight: the city's grass, its blades, varieties and the plants in it (src/editor/modules/grass.tsx) */
   | 'grass'
   | 'rock'

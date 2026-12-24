@@ -488,6 +488,16 @@
       "autoPort": false
     },
     {
+      "name": "accra-shore",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "SHOT_DIR=docs/screens/look/shore exec npx vite --config tools/vite.shore.config.ts --port 5403 --host 127.0.0.1 --strictPort"
+      ],
+      "port": 5403,
+      "autoPort": false
+    },
+    {
       "name": "accra-grass",
       "runtimeExecutable": "sh",
       "runtimeArgs": [

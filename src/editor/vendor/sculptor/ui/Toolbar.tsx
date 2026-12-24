@@ -104,6 +104,24 @@ const WATER_GROUP: GroupTool[] = [
   { id: 'place.water', label: 'Lake', icon: 'place.water', hint: 'click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
   { id: 'spline.river', label: 'River', icon: 'spline.river', hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream): Kobina\'s fountain project\'s river, its banks carved into the ground' },
   { id: 'place.aquatic', label: 'Fishing Beach', icon: 'place.aquatic', hint: 'click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
+  // Accra Flight: a patch of the beach's sand (src/editor/modules/sand.tsx)
+  { id: 'sand.draw', label: 'Sand Patch', icon: 'sand.draw', hint: 'click round it on the beach, Enter or a double-click closes it; its kind of sand, dampness, ripples, sparkle and edge in Properties' },
+  // Accra Flight: what a tide left along the beach, and prints laid by hand (src/editor/modules/shoreLines.tsx)
+  { id: 'wrack.draw', label: 'Wrack Line', icon: 'wrack.draw', hint: 'click along the beach, Enter or a double-click ends it: weed, shells and rubbish left by the tide; how much of each in Properties' },
+  { id: 'track.draw', label: 'Track', icon: 'track.draw', hint: 'click along the way they went, Enter or a double-click ends it: prints in the sand that stay; whose, how many and how old in Properties' },
+  // Accra Flight: a place that throws water up (src/editor/modules/splashPoints.tsx)
+  { id: 'place.splash', label: 'Splash Point', icon: 'place.splash', hint: 'click the rock, the wall or the water it comes from: spray thrown up there over and over, or with the surf; how high and how often in Properties' },
+  // Accra Flight: a hole in a placed canoe (src/editor/modules/hullHoles.tsx)
+  { id: 'place.hullhole', label: 'Hull Hole', icon: 'place.hullhole', hint: 'click the side of a canoe: a hole there, that lets the sea in; its size, its place and boards over it in Properties, her load and age in the boat\'s own' },
+  // Accra Flight: the sea's things (src/editor/modules/seaObjects.tsx)
+  { id: 'surf.draw', label: 'Surf', icon: 'surf.draw', hint: 'click along the shore, Enter or a double-click ends it: the waves that come in there; their height, their sets and how they break in Properties' },
+  { id: 'rip.draw', label: 'Rip Current', icon: 'rip.draw', hint: 'click from the shore out to sea, Enter or a double-click ends it: water running back out, a dark smooth lane; its width and strength in Properties' },
+  { id: 'boatrun.draw', label: 'Boat Run', icon: 'boatrun.draw', hint: 'click along the way they go, Enter or a double-click ends it: boats out along its right side and back on the other, or round it where it ends near its start; canoes or jet skis, how many, their speed and their wakes in Properties' },
+  { id: 'waterlook.draw', label: 'Water Look', icon: 'waterlook.draw', hint: 'click round it, Enter or a double-click closes it: water of its own colour, clearness, foam and calm' },
+  { id: 'seabar.draw', label: 'Sandbar', icon: 'seabar.draw', hint: 'click along it, about 35 m off the shore, Enter or a double-click ends it: where the bigger waves break first; break its line where a rip runs out' },
+  { id: 'seabed.draw', label: 'Beach Bed', icon: 'seabed.draw', hint: 'click round a stretch of beach from the sand to past the bar, Enter or a double-click closes it: the slope and the terrace under the water\'s edge, cusps' },
+  { id: 'rockshelf.draw', label: 'Rock Shelf', icon: 'rockshelf.draw', hint: 'click round it at the water\'s edge, Enter or a double-click closes it: a flat of rock with cracks and pools' },
+  { id: 'harbour.draw', label: 'Harbour Water', icon: 'harbour.draw', hint: 'click round it along the quays, Enter or a double-click closes it: a dredged floor and no surf' },
   // Accra Flight: Kobina's fountain system (src/editor/modules/waterFeatures.tsx; 12 Nov 2026): its kinds in the options bar
   { id: 'place.waterfeature', label: 'Water Feature', icon: 'place.waterfeature', hint: 'its kinds in the bar at the top: Tiered, Floating Pond and Dry Deck are placed with a click; a Wall is drawn along its foot (Enter or a double-click ends it)' },
   { id: 'place.sealife', label: 'Sea Life', icon: 'place.sealife', hint: 'click round it over the water, Enter or a double-click closes it; plants on the bed (seagrass, sargassum, sea fans, sponges…) and shoals of fish over it' },

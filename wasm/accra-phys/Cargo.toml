@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 wasm-bindgen = "=0.2.129"
+accra-touch = { path = "../accra-touch" }
 rapier3d = { version = "=0.36.1", default-features = false, features = ["dim3", "f32", "std"] }
 
 [profile.release]

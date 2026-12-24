@@ -43,6 +43,10 @@ import { waterBodiesModule } from './water';
 import { vegAreasModule } from './vegAreas';
 import { settlementsModule } from './settlements';
 import { aquaticModule } from './aquatic';
+import { sandGroupModules, sandModule } from './sand';
+import { printShapesModule, shoreGroupModules, tracksModule, wracksModule } from './shoreLines';
+import { splashGroupModule, splashPointsModule } from './splashPoints';
+import { hullHolesModule } from './hullHoles';
 import { seaLifeGroupModule, seaLifeModule } from './seaLife';
 import { seaObjectModules } from './seaObjects';
 import { seaPartsModule } from './seaParts';
@@ -121,6 +125,8 @@ export function registerAccraModules(): void {
   registerAccra(blocksModule());
   registerAccra(buildingsModule());
   registerAccra(assetsModule());
+  // (the holes in its boats, each under its boat: src/editor/modules/hullHoles.tsx)
+  registerAccra(hullHolesModule());
   registerAccra(powerLinesModule());
   registerAccra(bridgesModule());
   registerAccra(tunnelsModule());
@@ -140,6 +146,16 @@ export function registerAccraModules(): void {
   registerAccra(vegAreasModule());
   registerAccra(settlementsModule());
   registerAccra(aquaticModule());
+  // (the beach's sand: its patches and its kinds; src/editor/modules/sand.tsx)
+  registerAccra(sandModule());
+  sandGroupModules().forEach(registerAccra);
+  // (its wrack lines, tracks and print shapes: src/editor/modules/shoreLines.tsx)
+  registerAccra(wracksModule());
+  registerAccra(tracksModule());
+  registerAccra(printShapesModule());
+  shoreGroupModules().forEach(registerAccra);
+  registerAccra(splashPointsModule());
+  registerAccra(splashGroupModule());
   registerAccra(seaLifeModule());
   registerAccra(seaLifeGroupModule());
   // (the Sea's named parts, under its row: src/editor/modules/seaParts.tsx; after the drawn areas, so listed over them)

@@ -6,10 +6,15 @@ version = 4
 name = "accra-phys"
 version = "0.1.0"
 dependencies = [
+ "accra-touch",
  "rapier3d",
  "serde_json",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "accra-touch"
+version = "0.1.0"
 
 [[package]]
 name = "allocator-api2"

@@ -54,10 +54,15 @@ The live table is `__pathKinds()` in the editor's console. `node tools/editor/pa
 | Named areas | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Car parks | outline | ✓ | – | ✓ | – | – | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | – |
 | Street paths | line | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | ✓ | ✓ | – | – |
+| Sand patches | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | – |
+| Wrack lines | line | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | – |
+| Tracks (prints laid by hand) | line | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ | – |
 
 Why a feature is off (the reason each kind gives in its definition, or the base gives for what its data lack):
 
 - **Drains**: *flip*: it is the same either way round.
+- **Sand patches**, **wrack lines**, **tracks**: *back*: nothing to go back to: every one is the editor's own. **Wrack lines**: *flip*: the same either way round.
+  Each has **Inspect** (`src/editor/shoreInspect.ts`): it alone, the rest of what is laid on the beach out of the picture for the while.
 - **Hedges**: *flip*: it is the same either way round; *back*: nothing to go back to: every one is the editor's own.
 - **Power lines**: *round*: a pole stands on each node: a rounded corner would be a run of poles a few centimetres apart; *flip*: it is the same either way round; *back*: nothing to go back to: every one is the editor's own.
 - **Bridges**: *parts*: a deck is one run of road: two bridges are two rows, and Merge joins them; *back*: nothing to go back to: every one is the editor's own.

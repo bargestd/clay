@@ -1,6 +1,7 @@
 import type { PgRequest, PgResponse } from './pgProtocol';
 import type { GraphPost, ParamsMsg } from './graph/runtime';
 import type { SoundMsg } from '../sound/bus';
+import type { TouchAsk } from '../shore/touch';
 
 // The game's two blocks of numbers (wasm/accra-phys/src/layout.rs, keep in step) and the shared memory they cross in.
 //
@@ -112,6 +113,7 @@ export const COLLIDE_AHEAD = 5;
 
 /** messages to the game worker */
 export type GameRequest =
+  | TouchAsk
   | { type: 'init'; sab: SharedArrayBuffer | null; detail: [number, number]; chunksX: number; chunksY: number; dataRoot: string; log?: boolean;
     /** (dev, ?gamelag=ms) the worker's ticks held this far apart, as a busy machine or browser holds them: for checking
      *  that the game keeps real time */

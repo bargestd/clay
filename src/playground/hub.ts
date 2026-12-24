@@ -76,6 +76,7 @@ hub.append(
     SUBJECTS.map((s) => ({ title: s.title, blurb: s.blurb, tests: s.tests, href: `/playground/${s.id}.html` }))),
   family('The ground', 'The game\'s own ground and grass on a flat field.', [
     { title: 'Grass', blurb: 'A pitch, a lawn and wild grass: how withered and how patchy, a sharp or a natural edge at each node, the height it is cut at and the mower\'s pattern.', tests: ['Withering', 'Edges, node by node', 'Mowing patterns'], href: '/playground/grass.html' },
+    { title: 'Shore', blurb: 'Labadi\'s real beach alone: the sand\'s kinds dry and wet, near and from the air, patches drawn on it with their own settings, and each kind\'s scan, colour, relief, ripples and sparkle.', tests: ['Every kind side by side', 'Dry to under water', 'Patches, node by node'], href: '/playground/shore.html' },
   ]),
   family('Places', 'One place at a time, in the game\'s materials, nothing of the city round it.', [{ title: 'Beach bars', blurb: 'Any bar of Labadi or Laboma, by day or at night, from its counter, its shelves and the sand.', tests: ['The preset views', 'Day and night', 'A bar just built (&model=)'], href: '/playground/bar.html' }]),
 );

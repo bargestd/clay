@@ -96,6 +96,12 @@ import { Structures } from './roads/structures';
 import { SurfacePatches, WayIndex } from './roads/ways';
 import { loadImages, loadKtx2 } from './render/ktx2';
 import { TerrainRenderer, type TerrainMode } from './render/terrain';
+import { setSandKinds, setSandSparkle, winU } from './render/shore/sandGlsl';
+import type { SandMap } from './render/shore/sandMap';
+import { Beach, beachNow } from './render/shore/beach';
+import { SandNear } from './shore/near';
+import { toucher } from './shore/client';
+import { Touchers } from './shore/touch';
 import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
@@ -410,7 +416,7 @@ async function main(): Promise<void> {
   // buffer, then every target of the post chain and the sky (the sea and the fountains read the buffer's size a frame)
   const hold = new FrameHold({
     gl, cap: () => Math.min(devicePixelRatio || 1, q.pixelRatioCap), floor: q.scaleFloor,
-    apply: (r) => { if (Math.abs(renderer.getPixelRatio() - r) < 1e-4) return; renderer.setPixelRatio(r); lighting?.setSize(); },
+    apply: (r) => { if (Math.abs(renderer.getPixelRatio() - r) < 1e-4) return; renderer.setPixelRatio(r); lighting?.setSize(); if (q.sandKinds > 0) setSandSparkle(q.sandSparkle, r); },
   }, q.frameHold > 1 || (q.frameHold === 1 && !harness && nativeFrames()));
   // the sea: a plane that follows the camera (tessellated so the optional Earth curvature can bend it with the terrain).
   // On High and Ultra gpuocean takes over once the terrain is there (src/render/gpuocean; the GLSL ocean in
@@ -676,7 +682,7 @@ async function main(): Promise<void> {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
-        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, water: q.ocean === 2 });
+        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: q.ocean === 2, seaBed: q.ocean === 2 ? q.surf : 0 });
     terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
     const sx = seaExtentNow();
@@ -790,16 +796,19 @@ async function main(): Promise<void> {
   // for a world with paint once its classes are in (or at the editor's first stroke); the terrain shader reads it
   // (PAINT) only then, compiled in now, with the city's programs, for a world that has some
   let turfMap: TurfMap | null = null;
+  /** the sand patches' map (src/render/shore/sandMap.ts; Quality.sandKinds 0: none, and none of its code) */
+  let sandMap: SandMap | null = null;
   let groundPaint: Promise<GroundPaint | null> | null = null;
   const paintGround = (): Promise<GroundPaint | null> => {
     const gc = groundClasses, tr = terrainR as TerrainRenderer | null;
     if (!gc || !tr) return Promise.resolve(null);
-    return (groundPaint ??= import('./render/groundPaint').then((m) => {
-      const d = tdata.detail.bounds;
-      const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk, turfRows(gc.w, q.grassTurf));
+    return (groundPaint ??= Promise.all([import('./render/groundPaint'), q.sandKinds > 0 ? import('./render/shore/sandMap') : null]).then(([m, sm]) => {
+      const d = tdata.detail.bounds, turf = turfRows(gc.w, q.grassTurf), places = sm?.sandPlaces(gc.w, gc.h, turf, q.grassTurf);
+      const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk, turf + (places?.rows ?? 0));
       groundPaintNow = gp;
       // (the grass patches' sharp edges, withering and mowing, in its spare rows: src/render/turfMap.ts)
-      if (gp.turfRows > 0) { turfMap = new TurfMap(renderer, gp, q.grassTurf, d, q.grassBlades > 0); turfMap.onChange = () => api?.grass?.groundChanged(); turfMap.onNeed = () => tr.setTurf(); }
+      if (turf > 0) { turfMap = new TurfMap(renderer, gp, q.grassTurf, d, q.grassBlades > 0); turfMap.onChange = () => api?.grass?.groundChanged(); turfMap.onNeed = () => tr.setTurf(); }
+      if (sm && places) { sandMap = new sm.SandMap(renderer, gp, places.at); sandMap.onNeed = () => tr.setSandMap(); sandMap.onChange = () => { api?.grass?.groundChanged(); beach?.sandChanged(); }; }
       // (the look painted over the ground and the roads: src/render/groundLook.ts, read by both shaders)
       gp.onLook = (t, r) => {
         tr.setLook(t, r);
@@ -830,6 +839,19 @@ async function main(): Promise<void> {
     if (q.grassTurf > 0 && mapNeeded(patchesIn(worldEdits.data.grassPatches), grassOf(worldEdits.data.grass).wither.amount > 0)) (terrainR as TerrainRenderer | null)?.setTurf();
     onClasses = () => { layPatches(worldEdits.data.grassPatches ?? []).catch((e: unknown) => console.error('painted ground', e)); };
     if (groundClasses) onClasses();
+  }
+  // the beach's sand (src/shore/settings.ts): its kinds as the world file has them, and the patches drawn on it, their
+  // map's code compiled with the city's programs where there are any
+  const beachFirst = q.sandKinds > 0 ? beachNow(worldEdits.data) : null;
+  let beachClasses: Promise<void> | null = null;
+  if (beachFirst) {
+    setSandKinds(beachFirst.kinds);
+    setSandSparkle(q.sandSparkle, renderer.getPixelRatio());
+    if (beachFirst.patches.length + beachFirst.wracks.length) {
+      (terrainR as TerrainRenderer | null)?.setPaint(true);
+      (terrainR as TerrainRenderer | null)?.setSandMap();
+    }
+    beachClasses = new Promise((ok) => { if (groundClasses) { ok(); return; } const was = onClasses as (() => void) | null; onClasses = () => { was?.(); ok(); }; });
   }
   /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
   const fencesAlone = !q.m5 && !(q.plainWalls > 0) && q.fences > 0;
@@ -1069,6 +1091,8 @@ async function main(): Promise<void> {
       wet = Math.max(wet, soilLook[0]);
       dust = Math.min(1, dust + soilLook[2] * 0.6) * (1 - 0.4 * soilLook[1]);
     }
+    // (no dust off sand as high as the last waves came, nor through the wash: uSwP -100 without them, Quality.shoreSand)
+    if (winU.uSwP.value > -50 && terrain.heightAt(x, y) < winU.uSwP.value * 0.06 + 0.7) dust = -1;
     out[0] = dust; out[1] = wet;
   };
 
@@ -1080,6 +1104,8 @@ async function main(): Promise<void> {
   // flyable; on a page with the editor it is there unstarted (no worker, nothing a frame: GameMode.update returns) until
   // the editor's Play starts it (`play` below). G stops and starts it
   const withEditor = __EDITOR__ && !harness && params.get('ui') !== '0';
+  /** the marks feet, hooves, paws and tyres leave, from the workers that move them to the shore's (Quality.shorePrints) */
+  const touchers = q.shorePrints > 0 ? new Touchers(q.shorePrints, toucher) : null;
   throwPieces = (b, x, w) => game?.throwPieces(b, x, w) ?? false;
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
@@ -1113,6 +1139,14 @@ async function main(): Promise<void> {
       pool.setBarriers({ type: 'barriers', bends: barrierDamage.bends, damage: barrierDamage.damage, want: barrierDamage.want });
       streaming.refresh(['walls'], x - r, y - r, x + r, y + r);
     } }) : null;
+  if (touchers) game?.touch((post) => touchers.add('game', post));
+  // the beach (src/render/shore/beach.ts): its patches, wrack lines, tracks and what is left in the sand by whoever walks
+  // there; whether any sand is near
+  const sandNear = beachFirst && terrainR ? new SandNear(tdata.coast, (x, y) => { const gc = groundClasses, d = tdata.detail.bounds; if (groundPaintNow) return groundPaintNow.classAt(x, y); if (!gc) return 1; const i = Math.floor((x - d[0]) / 10), j = Math.floor((d[3] - y) / 10); return i >= 0 && j >= 0 && i < gc.w && j < gc.h ? gc.classes[j * gc.w + i] : 1; }) : null;
+  const beach: Beach | null = beachFirst && sandNear && terrainR ? new Beach({ q, renderer, scene, shared, terrain: terrainR, near: sandNear, map: () => beachClasses!.then(paintGround).then(() => sandMap), height: (x, y) => terrain.drawnAt(x, y),
+    heights: (xy) => (standGround ??= new MeshGround(terrain)).heights(xy), sun: () => (lighting?.sun ?? sky.sun).position,
+    sea: (on) => (shore ? shore.block(gpuSea, on, camera.position.x, camera.position.z) : gpuSea?.ocean.block(on) ?? null), water: () => gpuSea?.ocean ?? null, level: (x, z) => shore?.level(gpuSea, x, z) ?? 0,
+    rain: () => weather?.state.rain ?? 0, splash: { view: camera, composer: lighting?.post.composer ?? null, light: () => ({ sun: lighting?.sun ?? sky.sun, hemi: sky.hemi }), fog: () => sky.fog.color } }, beachFirst) : null;
   // a crash's pieces' and rubble's programs (and their shadows') made while the city loads, not on the first crash
   // (src/render/warm.ts): a batch of one piece and one instance of each rubble kind, of no size, for the first second or
   // two; nothing once warm
@@ -1335,7 +1369,7 @@ async function main(): Promise<void> {
       half?.dispose();
     }) : null;
     const base = `${import.meta.env.BASE_URL}textures/`;
-    const tex = loadKtx2(renderer, ['ground_albedo.ktx2', 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => base + f),
+    const tex = loadKtx2(renderer, ['ground_albedo.ktx2', q.sandKinds > 0 && q.groundDetail > 0 ? 'ground_normal_sand.ktx2' : 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => base + f),
       { repeat: true, color: [true, false, false], aniso: q.texAniso }).then((r) => {
       memory.add('groundTextures', r.gpuBytes);
       laterBytes += r.bytes;
@@ -1565,6 +1599,7 @@ async function main(): Promise<void> {
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
+      if (touchers) l.touch((post) => touchers.add('street', post));
       lifeBed = (ci, cj, tile) => l.bed(ci, cj, tile);
       mixer?.attach(l, false);
       return l.start();
@@ -1702,7 +1737,12 @@ async function main(): Promise<void> {
   sail = () => void assets();
   // (made while the city loads, so their programs are used before it is flown)
   worldLoaded.then(async () => {
-    if (q.placedAssets > 0 && worldEdits.data.assets?.length) await (await assets()).set(worldEdits.data.assets);
+    if (q.placedAssets > 0 && worldEdits.data.assets?.length) {
+      const a = await assets();
+      await floods?.set(worldEdits.data.assets, worldEdits.data.hullHoles ?? [], true);
+      await a.set(worldEdits.data.assets);
+    }
+    if (q.wakes > 0 && runRow && runRow[0] > 0) await assets();
   }).catch((e: unknown) => console.error('placed assets', e));
   // what lives under the water (src/render/seaLife; Quality.seaLife, seaAmbient, seaChase, plankton): plants, rock
   // formations and fish in the editor's Sea life areas and, where the camera can go under the water (gpuocean's WebGPU,
@@ -1891,7 +1931,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, leavesAt: (x, z) => leaves?.bedAt(x, z) ?? false, leavesGround: (keys) => { for (const k of keys) { const [i, j] = k.split(',').map(Number), x = frame.detail[0] + i * frame.chunk, y = frame.detail[1] + j * frame.chunk; leaves?.groundMoved(x, y, x + frame.chunk, y + frame.chunk); } }, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, turf: () => turfMap, grass: () => grass, veg: () => veg, shapeSeaBed,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, floods: () => floods, leavesAt: (x, z) => leaves?.bedAt(x, z) ?? false, leavesGround: (keys) => { for (const k of keys) { const [i, j] = k.split(',').map(Number), x = frame.detail[0] + i * frame.chunk, y = frame.detail[1] + j * frame.chunk; leaves?.groundMoved(x, y, x + frame.chunk, y + frame.chunk); } }, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, beach: () => beach, turf: () => turfMap, grass: () => grass, veg: () => veg, shapeSeaBed,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
@@ -2105,6 +2145,8 @@ async function main(): Promise<void> {
     // the fallen leaves: the camera, the wind and the vehicles near to their worker, its lists back to the GPU
     leaves?.update(camera, sdt, p.y - ground, sNow / 1000);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
+    sandMap?.update(p);
+    if (beach && sandNear) { const sand = sandNear.update(p.x, -p.z, p.y - ground); touchers?.update(p.x, p.z, sand, terrainR!.u.uTide.value); beach.update(p, roadUniforms.uOrigin.value, sand); }
     turfMap?.update(p);                              // (the patches' map, when the camera has left its middle)
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)

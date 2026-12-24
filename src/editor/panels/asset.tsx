@@ -16,6 +16,7 @@ import { adStandItems } from './adStand';
 import { wasteItems } from './waste';
 import { mastItems } from './mast';
 import { tradeItems } from './trade';
+import { useBoatSection } from './hullHoles';
 
 /** a placed asset's pane: what it is (its model, swapped here), its size and lift, its paint (the props kit's and
  *  Clay's procedural ones), and the model it stands in for */
@@ -23,7 +24,7 @@ export function assetsPanel (e: EntityBase): Items {
   const all = useSyncExternalStore(assetStore.subscribe, assetStore.list, assetStore.list);
   const d = e.data, r = recOf(e), def = assetStore.get(r.asset);
   // (a car of the Assets panel's Cars: not in the library, known by its id; src/editor/panels/car.tsx)
-  const car = useCarSection(e);
+  const car = useCarSection(e), boat = useBoatSection(e);
   const models = useMemo(() => all.filter((a) => a.kind !== 'group').map((a) => ({
     value: a.id,
     label: `${a.category}: ${a.name}`
@@ -55,6 +56,8 @@ export function assetsPanel (e: EntityBase): Items {
     ...(mastItems(e) ?? []),
     // (a market stand, booth or umbrella: its colours, stock, age and hours)
     ...(tradeItems(e) ?? []),
+    // (a canoe: how she is, her load, age, engine, water and holes)
+    boat,
     section('Size and lift', [
       slider('Scale', e.scale[0], [0.05, 20, 0.05], (v) => useEditor.getState().updateEntity(e.id, { scale: [v, v, v] }), { history: 'Scale' }),
       canFloat(e) && toggle('Floats', d.buoyant !== false, (v) => setDataStep(e.id, 'buoyant', v ? undefined : false, v ? 'Float' : 'Sink')),

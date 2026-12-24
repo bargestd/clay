@@ -10,6 +10,7 @@
 // stopped and which has nobody at the wheel). Nothing in it says when it appeared: a vehicle is drawn whole from its
 // first frame, and the simulation takes care where that is.
 import type { SoundMsg } from '../sound/bus';
+import type { TouchAsk } from '../shore/touch';
 
 /** texels a row */
 export const TEX_W = 256;

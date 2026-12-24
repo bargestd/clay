@@ -113,6 +113,12 @@ export interface EditorHost {
   /** the same bytes as a grid (10 m cells, rows north to south from its north edge y1, columns east from x0), for a
    *  batch read in wasm (src/editor/grassPatches.ts patchFill); not a copy, never written */
   groundClassGrid(): { classes: Uint8Array; w: number; h: number; x0: number; y1: number } | null;
+  /** what is laid on the beach (src/render/shore/beach.ts): the sand's kinds and patches, wrack lines, tracks and prints;
+   *  null where the quality has no sand kinds (Quality.sandKinds) */
+  beach(): import('../render/shore/beach').Beach | null;
+  /** the boats that take on water (src/render/shore/boats.ts); null where the quality has none (Quality.floodBodies), or before an
+   *  asset is placed */
+  floods(): import('../render/shore/boats').Floods | null;
   /** the power lines placed in the editor, as the game draws them (src/render/powerLines.ts), made the first time asked */
   powerLines(): Promise<PowerLines>;
   /** the tunnels placed in the editor, as the game draws them (src/render/tunnels.ts), made the first time asked */

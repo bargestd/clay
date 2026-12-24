@@ -24,6 +24,7 @@ import { armTool } from '../toolAvailability';
 import { Note, setData } from '../ui/props';
 import { hasCompound, mastFence, refitFence } from '../mastFence';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
+import type { HullHoleRec } from '../../shore/boats';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
 import { floatDraft } from '../../render/assetGeo';
 import { exportOrigin } from '../exportGlb';
@@ -152,6 +153,8 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.mast && typeof d.mast === 'object' && Object.values(d.mast).some((v) => v !== undefined)) r.mast = d.mast as AssetPlace['mast'];
   // (a market stand's colours, stock, age and hours: src/editor/panels/trade.tsx)
   if (d.trade && typeof d.trade === 'object' && Object.values(d.trade).some((v) => v !== undefined)) r.trade = d.trade as AssetPlace['trade'];
+  // (a boat's load, age, engine, the water in her: src/editor/panels/hullHoles.tsx)
+  if (d.boat && typeof d.boat === 'object') r.boat = d.boat as AssetPlace['boat'];
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -187,8 +190,22 @@ function flush(): void {
     const d = host().worldEdits.data;
     if (list.length) d.assets = list; else delete d.assets;
     const drawn = held.size ? list.map((p) => (held.has(p.id) ? { ...p, hidden: true } : p)) : list;
-    if (list.length || drawer) void drawerReady().then((a) => a.set(drawn));
+    // (the boats' own first, so that a holed one is drawn with the program that cuts holes: src/render/shore/boats.ts)
+    if (list.length || drawer) void drawerReady().then(async (a) => { await host().floods()?.set(drawn, hullHoles); await a.set(drawn); });
   });
+}
+/** the holes in the boats, each a row under its boat (src/editor/modules/hullHoles.tsx) */
+let hullHoles: readonly HullHoleRec[] = [], holesDue = false;
+export function setHullHoles(l: readonly HullHoleRec[]): void {
+  hullHoles = l;
+  if (holesDue) return;
+  holesDue = true;
+  queueMicrotask(() => { holesDue = false; if (!queued) void drawerReady().then(() => host().floods()?.set([...placements.values(), ...[...zones.values()].flat()].filter((p) => !held.has(p.id)), hullHoles)); });
+}
+/** where a ray meets this placed asset first */
+export function pointOnAsset(ray: THREE.Ray, id: string): THREE.Vector3 | null {
+  const h = drawer?.placementAt(ray);
+  return h && h.id === id ? h.point : null;
 }
 
 /** the placements of world.json, as entities (with their group); the library gets the imported models */
@@ -290,8 +307,9 @@ export function applyAsset(e: EntityBase, prev: EntityBase | undefined): void {
   if (was && JSON.stringify(was) === JSON.stringify(r)) return;
   placements.set(r.id, r);
   // only moved (a slider dragged, the gizmo let go): its instances move now, the batches are built again once it rests
-  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour && JSON.stringify(was.mast) === JSON.stringify(r.mast)
-    && JSON.stringify(was.trade) === JSON.stringify(r.trade)) {
+  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour
+    && JSON.stringify(was.ad) === JSON.stringify(r.ad) && JSON.stringify(was.waste) === JSON.stringify(r.waste) && JSON.stringify(was.mast) === JSON.stringify(r.mast)
+    && JSON.stringify(was.trade) === JSON.stringify(r.trade) && JSON.stringify(was.boat) === JSON.stringify(r.boat)) {
     drawer.moveLive(r);
     clearTimeout(resting);
     resting = setTimeout(flush, 400);

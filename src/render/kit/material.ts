@@ -97,6 +97,9 @@ export function craftTextures(renderer: THREE.WebGLRenderer, level: number, full
 /** whether what floats rides gpuocean's waves (1: the place worker's buoyancy, src/gen/place/buoy.ts, in each floating
  *  batch's aBuoy and aBuoyV) or the clock's slow swell (0: no gpuocean) */
 export const buoyOn = { value: 0 };
+/** without those answers (Low and Medium): how high the flat sheet stands (m; Quality.surf: with the tide), which what floats
+ *  rocks about; 0 where the sheet is at sea level (src/render/water/floats.ts sets it) */
+export const buoyLift = { value: 0 };
 
 /**
  * Riding the water, for the kit's and the look's floating programs: a hull's heave (m), pitch (about its length's
@@ -120,7 +123,9 @@ export const FLOAT_PARS = 'attribute vec4 aBuoy;\nattribute vec3 aBuoyV;\nattrib
 export const FLOAT_ABOVE = 0.07, FLOAT_UNDER = 0.18;
 export const FLOAT_FRAG_PARS = 'varying float vWL;';
 export const FLOAT_MARK = `#include <dithering_fragment>
-  gl_FragColor.a = vWL >= 0.0 ? ${FLOAT_ABOVE.toFixed(2)} : ${FLOAT_UNDER.toFixed(2)};`;
+  #ifndef TONE_MAPPING   // (Low and Medium draw straight to the page's canvas: no pass reads it there, and the page shone through)
+  gl_FragColor.a = vWL >= 0.0 ? ${(FLOAT_ABOVE - 0.025).toFixed(3)} + ${(0.05 / 0.4).toFixed(3)} * min(vWL, 0.4) : ${FLOAT_UNDER.toFixed(2)};
+  #endif`;
 export const FLOAT_NORMAL = `#include <beginnormal_vertex>
   vWL = position.y - aWL;
   #ifdef USE_INSTANCING
@@ -142,27 +147,65 @@ export const FLOAT_NORMAL = `#include <beginnormal_vertex>
     float bShare = 1.0;
     vWL -= bShare * (bW.x + bW.y * bAt.x + bW.z * bAt.y + bW.w * bAt.x * bAt.x) / bS.y;
   } else {
-    bHeave = sin(uGrass.x * 0.83 + bPh) * 0.09; bPitch = sin(uGrass.x * 0.47 + bPh * 0.6) * 0.008; bRoll = -sin(uGrass.x * 0.61 + bPh * 1.7) * 0.035;
+    bHeave = uBuoyLift + sin(uGrass.x * 0.83 + bPh) * 0.09; bPitch = sin(uGrass.x * 0.47 + bPh * 0.6) * 0.008; bRoll = -sin(uGrass.x * 0.61 + bPh * 1.7) * 0.035;
   }
   float bcp = cos(bPitch), bsp = sin(bPitch), bcr = cos(bRoll), bsr = sin(bRoll);
   mat3 bRot = mat3(1.0, 0.0, 0.0, 0.0, bcr, bsr, 0.0, -bsr, bcr) * mat3(bcp, bsp, 0.0, -bsp, bcp, 0.0, 0.0, 0.0, 1.0);
   objectNormal = bRot * objectNormal;`;
+/** the same for a boat that may take on water (define KIT_HOLES, Quality.floodBodies over 0): how she stands is in her matrix;
+ *  `aLean` is her waterline then, more than aWL, and how it leans along and across her, with the share of the sea's moving she
+ *  still takes (none on its bed), 0 to 1, and twice her row in `boatHoles` over it, the first being nobody's (what has none reads
+ *  0, 0, 0, 1). In one, for a card takes 16 inputs a vertex and with the waves at her side (aWave) this program is at them all */
+const LEAN_PARS = 'attribute vec4 aLean;\nflat varying float vHole;\nvarying vec3 vMP;';
+const LEAN_NORMAL = FLOAT_NORMAL
+  .replace('vWL = position.y - aWL;', 'vWL = position.y - aWL - aLean.x - aLean.y * position.x - aLean.z * position.z;\n  float bRow = floor(aLean.w * 0.5), bRide = aLean.w - 2.0 * bRow;\n  vHole = bRow; vMP = position;')
+  .replace('float bShare = 1.0;', 'float bShare = bRide;')
+  .replace('float bcp =', 'bHeave *= bRide; bPitch *= bRide; bRoll *= bRide;\n  float bcp =');
+/** the boats' holes (wasm/accra-shore boats.rs `cuts`), a boat a row; none until there is one */
+export const boatHoles = { value: new THREE.DataTexture(new Float32Array(8), 2, 1, THREE.RGBAFormat, THREE.FloatType) };
+boatHoles.value.needsUpdate = true;
+/** the hull is not there inside a hole's ragged edge, on her outside and her inside, and its paint is off a little further; and
+ *  her engine (the layers of its pictures: craftpack.mjs) is not drawn where she has none. Boats without a hole pay one compare */
+const HOLES_PARS = `uniform highp sampler2D uBoatHoles;
+  flat varying float vHole;
+  varying vec3 vMP;
+  float hullCut() {
+    int r = int(vHole + 0.5);
+    vec4 h = texelFetch(uBoatHoles, ivec2(0, r), 0), e = texelFetch(uBoatHoles, ivec2(1, r), 0);
+    vec3 p = vMP * vec3(h.z, e.x, h.w);
+    if (h.y > 0.5 && abs(vKit.x - 35.5) < 0.75) return 1.0;
+    float raw = 0.0;
+    for (int k = 0; k < int(h.x); k++) {
+      vec4 a = texelFetch(uBoatHoles, ivec2(2 + k * 3, r), 0);
+      float u = p.x - a.x;
+      if (abs(u) > a.y * a.z * 1.3 + 0.2) continue;
+      vec4 b = texelFetch(uBoatHoles, ivec2(3 + k * 3, r), 0), c = texelFetch(uBoatHoles, ivec2(4 + k * 3, r), 0);
+      float side = c.x + c.y * u;
+      vec2 q = vec2(p.z / (b.x + b.z * u), (side - p.y) / (side - b.y - b.w * u));
+      if (abs(length(q) - 0.98) > 0.16) continue;
+      vec2 d = vec2(u / a.z, (atan(q.y, q.x) - c.z) * c.w) / a.y;
+      float f = atan(d.y, d.x), edge = 1.0 + 0.13 * sin(3.0 * f + a.w) + 0.09 * sin(7.0 * f + 2.0 * a.w) + 0.06 * sin(13.0 * f + 5.0 * a.w), l = length(d);
+      if (l < edge) return 1.0;
+      raw = max(raw, 1.0 - smoothstep(0.0, 1.0, (l - edge) * a.y / (0.025 + 0.02 * sin(9.0 * f + a.w))));
+    }
+    return raw * 0.99;
+  }`;
 export const FLOAT_VERTEX = 'transformed = bRot * transformed + vec3(0.0, bHeave, 0.0);';
 
 /** the kit material, one-sided or two-sided (its program shared by every kit model); `float`: its own program for
  *  things afloat, which ride the water (FLOAT_NORMAL) */
-export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = false): THREE.MeshStandardMaterial {
+export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = false, holes = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side });
-  if (float) m.defines = { KIT_FLOAT: 1 };
+  if (float) m.defines = holes ? { KIT_FLOAT: 1, KIT_HOLES: 1 } : { KIT_FLOAT: 1 };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn, uBuoyLift: buoyLift, ...(holes ? { uBoatHoles: boatHoles } : {}) }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aKit;\nattribute vec2 aKUv;\nvarying vec4 vKit;\nvarying vec2 vKUv;\nvarying vec3 vPW;\nuniform vec4 uGrass;
         #ifdef KIT_FLOAT
         ${FLOAT_PARS}
-        #endif`)
+        #endif${holes ? `\n${LEAN_PARS}` : ''}`)
       .replace('#include <beginnormal_vertex>', `#ifdef KIT_FLOAT
-        ${FLOAT_NORMAL}
+        ${holes ? LEAN_NORMAL : FLOAT_NORMAL}
         #else
         #include <beginnormal_vertex>
         #endif`)
@@ -191,6 +234,7 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         #ifdef KIT_FLOAT
         ${FLOAT_FRAG_PARS}
         #endif
+        ${holes ? HOLES_PARS : ''}
         ${STREETLIGHT_GLSL}`)
       .replace('#include <dithering_fragment>', `#ifdef KIT_FLOAT
         ${FLOAT_MARK}
@@ -220,7 +264,11 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         if (kWood > 0.0 && vKit.y > 0.002) {
           float kL = dot(kA.rgb, vec3(0.2126, 0.7152, 0.0722)) / kWood;
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * 0.43 * (1.0 + (kL - 1.0) * 0.8), vKit.y);
-        }`)
+        }
+        // (the scan's paint is 0.2 bright: its lights and darks over the picture, and the wood where it has chipped)
+        if (kPic) diffuseColor.rgb = kSide ? mix(kA.rgb, kC * mix(1.0, kA.g * 5.0, 0.6), kPaint) : kC;${holes ? `
+        // (the wood under the paint, round a hole)
+        if (kRaw > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture(uKitA, vec3(vKUv.yx * 0.7, 5.0)).rgb * vec3(1.35, 1.2, 0.95), kRaw);` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kO.g, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kPic ? 0.0 : vKit.z * (1.0 - kPaint);')
       .replace('#include <normal_fragment_maps>', `{
@@ -243,6 +291,6 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         totalEmissiveRadiance += diffuseColor.rgb * vKit.w * (0.15 + uNight * 1.4);
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5;`);
   };
-  m.customProgramCacheKey = () => (float ? 'propskit-float' : 'propskit');
+  m.customProgramCacheKey = () => (float ? `propskit-float${holes ? '-holes' : ''}` : 'propskit');
   return m;
 }

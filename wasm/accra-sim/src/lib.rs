@@ -24,6 +24,7 @@ mod ped;
 mod placed;
 mod rides;
 mod sound;
+pub mod touch;
 pub mod util;
 mod veh;
 
@@ -253,6 +254,8 @@ pub struct Sim {
     pub(crate) flow: flow::Flow,
     /// the game's player and what it has in the street, and the near list it is given (game.rs)
     pub(crate) gm: game::GameLink,
+    /// what the crowd's feet and the quads' tyres mark the ground with (touch.rs; nothing until a window is set)
+    pub(crate) touch: touch::Touching,
     /// everyone's place in a grid, and the offsets they keep from each other (crowd.rs)
     pub(crate) cw: crowd::Crowd,
     /// the hawkers at the lights and the page's stands (hawk.rs)
@@ -741,6 +744,10 @@ impl Sim {
         } else {
             self.gm.near[0] = 0.0;
             self.gm.near[1] = 0.0;
+        }
+        self.span = steps.max(1) as f32 * STEP;
+        if steps > 0 {
+            self.touches();
         }
         self.write_out();
         steps
