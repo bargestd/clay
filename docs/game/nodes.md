@@ -818,7 +818,7 @@ sets one of the game's live values by its key (src/game/graph/params.ts): the AC
 
 Inputs:
 - `in` exec: run this
-- `key` one of `acUnits.fanSpeed`, `wind.speed`, `wind.from`, `wind.gust` (a constant), default `"acUnits.fanSpeed"`: which value
+- `key` one of `acUnits.fanSpeed`, `wind.speed`, `wind.from`, `wind.gust`, `flies.volume`, `music.volume` (a constant), default `"acUnits.fanSpeed"`: which value
 - `value` float, default `0`: its new value
 
 Outputs:
@@ -829,7 +829,7 @@ Outputs:
 one of the game's live values now, by its key (as "Set game value" takes it)
 
 Inputs:
-- `key` one of `acUnits.fanSpeed`, `wind.speed`, `wind.from`, `wind.gust` (a constant), default `"acUnits.fanSpeed"`: which value
+- `key` one of `acUnits.fanSpeed`, `wind.speed`, `wind.from`, `wind.gust`, `flies.volume`, `music.volume` (a constant), default `"acUnits.fanSpeed"`: which value
 
 Outputs:
 - `out` float: its value

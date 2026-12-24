@@ -2286,7 +2286,9 @@
             "acUnits.fanSpeed",
             "wind.speed",
             "wind.from",
-            "wind.gust"
+            "wind.gust",
+            "flies.volume",
+            "music.volume"
            ],
            "description": "which value (default \"acUnits.fanSpeed\")"
           },
@@ -2319,7 +2321,9 @@
             "acUnits.fanSpeed",
             "wind.speed",
             "wind.from",
-            "wind.gust"
+            "wind.gust",
+            "flies.volume",
+            "music.volume"
            ],
            "description": "which value (default \"acUnits.fanSpeed\")"
           }

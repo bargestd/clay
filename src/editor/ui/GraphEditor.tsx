@@ -15,28 +15,26 @@
 // entity), then the graphs written for its kind (a graph's `for`). Ctrl or ⌘ adds a node to the selection or takes it
 // out, and a Ctrl or ⌘ drag boxes nodes in; Shift picks nothing (a graph's nodes have no order: CLAUDE.md "Editor
 // input").
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type FocusEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type FocusEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import {
-  Background, Handle, Position, ReactFlow, ReactFlowProvider, useEdgesState, useNodesInitialized, useNodesState, useReactFlow,
+  Background, Handle, Position, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow,
   type Connection, type Edge, type Node, type NodeProps,
 } from '@xyflow/react';
 
 import '@xyflow/react/dist/style.css';
 import './carsLibrary.css';
 import './graphEditor.css';
-import { Boxes, CircleHelp, LayoutGrid, Maximize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pin, PinOff, Plus, Radio, Workflow } from 'lucide-react';
+import { CircleHelp, LayoutGrid, Maximize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pin, PinOff, Plus, Radio, Workflow } from 'lucide-react';
 import { Icon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';
 import { revealDockTab } from '@sculptor/state/dockStore';
-import type { EntityBase } from '@sculptor/core/types';
 import { moduleOf } from '../accra';
 import { useFloat } from './dockFloat';
 import { ScrubField } from './ScrubField';
 import { CommentNode, NodeSearch, commentOf, getClip, setClip, type CData, type CNode, type Clip, type SearchAt } from './graphEditing';
 import { Panel } from './panel/Panel';
-import { OBJECT } from './panel/ObjectGroup';
-import { custom, group, note, row, section, sub, type Item, type Items } from './panel/items';
+import { custom, group, note, row, section, sub, type Items } from './panel/items';
 import { BY_TYPE, NODES } from '../../game/graph/nodes';
 import { compile, type Issue } from '../../game/graph/compile';
 import { PARAM_BY_KEY } from '../../game/graph/params';

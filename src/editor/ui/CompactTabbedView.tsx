@@ -6,6 +6,9 @@
 // The pane fills the container's width and its height less the 20 px row, and never more: whatever does not fit
 // scrolls inside the pane. The container must give the view a size (it is width and height 100%).
 //
+// ACCRA (Kobina, 26 Nov 2026): each pane's content is a part of the scope its panel groups' order is kept under, when
+// the view stands in one (panel/Panel.tsx PanelOrderPart: Adam's dock tab, then the tab's id); none, nothing changes.
+//
 // Cost: no work per frame. One ResizeObserver (the row and its heads) and the row's scroll events set three booleans;
 // React skips the render when none of them changed. The list is only in the DOM while it is open.
 import {
@@ -23,6 +26,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, EllipsisVertical } from 'lucide-react';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
+import { PanelOrderPart } from './panel/Panel';
 import './compactTabbedView.css';
 
 export interface CompactTab {
@@ -354,7 +358,7 @@ export function CompactTabbedView({
           className={paneClassName ? `ctv-pane su-thin ${paneClassName}` : 'ctv-pane su-thin'}
           hidden={t.id !== active}
         >
-          {t.content}
+          <PanelOrderPart name={t.id}>{t.content}</PanelOrderPart>
         </div>
       ))}
 

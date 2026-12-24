@@ -7,6 +7,7 @@
 // Cost: nothing a frame. getParam is a map lookup and a getter; setParam a clamp, the setter (a field or a uniform) and
 // the listeners, which only the editor and the game worker's mirror have.
 import { PARAMS, PARAM_BY_KEY, clampParam, type ParamDef } from './graph/params';
+import { onWind, setWind, wind } from '../core/wind';
 
 interface Bound { get(): number; set(v: number): void }
 
@@ -71,3 +72,11 @@ export function paramValues(): Record<string, number> {
 }
 
 export function paramDefs(): readonly ParamDef[] { return PARAMS; }
+
+// ---- the ones that live in shared state rather than in a system made at load
+// (the one wind, src/core/wind.ts: setWind tells its own listeners, which tell these)
+bindParam('wind.speed', () => wind.speed, (v) => setWind({ speed: v }));
+bindParam('wind.from', () => wind.from, (v) => setWind({ from: v }));
+bindParam('wind.gust', () => wind.gust, (v) => setWind({ gust: v }));
+// (the wind set elsewhere: the weather, the editor's Weather row, Adam's window)
+onWind((w) => { changed('wind.speed', w.speed); changed('wind.from', w.from); changed('wind.gust', w.gust); });

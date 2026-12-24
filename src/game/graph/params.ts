@@ -35,6 +35,10 @@ export const PARAMS: readonly ParamDef[] = [
     doc: 'the compass side the wind comes from (0 north, 90 east)' },
   { key: 'wind.gust', group: 'Wind', label: 'Gusts', unit: '', def: 0.7, min: 0, max: 1, step: 0.01,
     doc: 'how much the wind gusts and wanders (0 steady .. 1)' },
+  { key: 'flies.volume', group: 'Bugs', label: 'Flies buzzing', unit: '', def: 0.35, min: 0, max: 1, step: 0.01,
+    doc: 'how loud the flies over the skips and the heaps of bags buzz (src/sound/ambience.ts: 0 silent, 1 as loud as they go)' },
+  { key: 'music.volume', group: 'Music', label: 'Bars\' music', unit: '', def: 0.6, min: 0, max: 1, step: 0.01,
+    doc: 'how loud the beach bars\' music plays (src/sound/barMusic.ts: 0 silent, 1 as loud as it goes)' },
 ];
 
 export const PARAM_KEYS: readonly string[] = PARAMS.map((p) => p.key);
