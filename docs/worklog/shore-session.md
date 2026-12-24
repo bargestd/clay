@@ -395,9 +395,13 @@ this worklog; and in shared files the ten `Quality` fields (0 on every preset), 
 Nothing in the committed game calls the shore's code yet. `accra-shore` is not in the committed `build-wasm.mjs`: it compiles in the sea session's `wasm/accra-sea/src/read.rs`, which is not in git, so
 from a clean checkout it does not build until the sea's crate is in.
 
-**Still uncommitted, because it calls the sea session's (and the animals', the beaches') uncommitted code**: `beach.ts`, `boats.ts`, `prints.ts`, the editor's sand, wrack, track, splash and hull tools with
-their Inspect, the playground with its server and `tools/shore/*.ts`, `wrackbake.py`, `docs/editor-paths.md`, and every line that switches the shore on: `terrain.ts`, `grass.ts`, `main.ts`, the boats' files,
-the marks in the simulations' crates and workers with their builds. The lists below are the whole; what is named here as committed is done.
+**Second part, the same day** (Kobina: "commit your specific file"): every other file that is the shore's alone: `beach.ts`, `boats.ts`, `prints.ts`, the editor's sand, wrack, track, splash and hull tools
+with their Inspect, the playground with its server, all of `tools/shore/`, and the marks' `src/touch.rs`
+in `accra-phys`, `accra-sim` and `accra-animals` (nothing names them there yet; the two `examples/touchcheck.rs` wait for those crates' lines, or their tests would not build). Several import the sea session's uncommitted files (`src/sea`, `src/render/water/{floats,boatSpray,hullGlsl,plainSea,plainSurf,seaParts}.ts`,
+`gpuocean/sea.ts`, `src/editor/inspect.tsx`), the animals' (`src/animals`) or lines of shared files that are not in, so **a clean checkout does not type-check until those are committed**; the game itself does not load them.
+
+**Still uncommitted**: the shore's lines in files other sessions are changing too, which switch it on: `terrain.ts`, `grass.ts`, `main.ts`, the boats' files, the editor's `host.ts`, `accra.ts`, `sync.ts`, icons and
+indexes, `docs/editor-paths.md`, `build-wasm.mjs`, the marks in the simulations' crates and workers with their builds. The lists below are the whole; what is named here as committed is done.
 
 **Made here, whole files:**
 
