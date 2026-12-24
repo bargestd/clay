@@ -1,0 +1,12 @@
+[package]
+name = "acremesh"
+version = "0.1.0"
+edition = "2021"
+description = "The AC units' middle level: Kobina's remesher (wasm/remesh-core, used as it is) run on his AC models"
+publish = false
+
+[dependencies]
+remesh-core = { path = "../../../wasm/remesh-core" }
+
+[profile.release]
+opt-level = 3

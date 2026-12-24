@@ -609,6 +609,18 @@ export class Props {
   /** High and Ultra (Quality.roofTanks): the roofs' and yards' water tanks, his tank model near, and the yard tanks'
    *  stands, their full models near and their far ones beyond (src/render/roofTanks.ts) */
   tanks: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.acUnits): the air conditioners' outdoor units, his models near and lighter levels beyond
+   *  (src/render/acUnits.ts) */
+  ac: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.carports): the carports inside the gates (src/render/carports.ts) */
+  carports: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.aerials): the TV dishes and Yagis on the buildings (src/render/aerials.ts) */
+  aerials: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.wasteBins): the waste bins, skips and heaps of bags (src/render/wasteBins.ts) */
+  bins: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** Quality.adStands: the rule billboards as his stands with his pictures, and the street lights' signs
+   *  (src/render/ads/stands.ts); the props' plain billboards otherwise */
+  ads: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** the utility poles: drawn by the power lines' renderer since 7 Nov 2026 (src/render/powerLines.ts setCity: green
    *  timber or concrete, close up their kit models), on every preset that draws power lines, and not drawn here */
   private poleLines: { setCity(chunkKey: number, props: Float32Array | null): void; setCityShown(on: boolean): void; cityCount: number } | null = null;

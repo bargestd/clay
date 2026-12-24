@@ -170,6 +170,14 @@ export interface Quality {
    *  within Quality.roofTanks). M5 only (the building detail's radius). 0: no file fetched, no stand drawn.
    *  Costs: not measured yet. */
   yardTanks: number;
+  /** the air conditioners' outdoor units (src/render/acUnits.ts): his split-system and commercial condenser models
+   *  (CC BY, ATTRIBUTION.md) within this many metres, the fans turning; his remesher's lighter versions to 3.5 times
+   *  that; a 12-triangle box in pictures of his model to 200 m; none beyond. Aged in the shader (dust, run-off, rust,
+   *  yellowing) by each unit's own age. 0: the props' plain coded units (no download, no program). M5 only.
+   *  Costs (12 Dec 2026, M3 Pro, 1080p, tools/looks/acprof.mjs: units shown against hidden in one page, 9 pairs):
+   *  Ultra +0.02 to +0.07 ms, High -0.03 to +0.14 ms over four poses (the Legon yards' walls, the CBD's condensers);
+   *  up to 9 draws and their shadow casters; 1.5 MB download after the city is ready. */
+  acUnits: number;
   /** fallen and falling leaves under the plants and planted areas given them in the editor (src/render/leaves.ts,
    *  wasm/accra-leaves in a worker of its own): the most leaves lying drawn one by one, each at one of three levels by its
    *  size on the screen; 0 none (no module, no worker, no draws). Nothing is loaded until a plant with leaves is in a

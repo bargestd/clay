@@ -20,6 +20,15 @@ Marks, as in the other research: **[Source]** a document or the people who made 
 seller's listing, **[Forum]** a forum or a developer's post, **[Ours]** our own code or measurements, **[Mine]** a
 judgement or an estimate.
 
+## The parts: balconies, doors, windows, porches, garages, AC units (12 Dec 2026)
+
+The field guide for the second half of the houses work is [parts-research.md](parts-research.md): plan shapes and
+sizes, balconies (kinds, sides, railings), entrance doors (Turkish steel doors, timber panel, aluminium glass),
+windows (louvre, tinted aluminium sliding, casement, burglar bars), porches and verandahs, garages and carports, and
+split AC outdoor units (sizes from makers' sheets, where they sit, brackets, trunking, cages), with a weathering table
+and generator defaults. Every claim is marked sourced [S] or inferred [I]; how common each part is was found nowhere
+and is inferred throughout, to be checked with a Street View tally.
+
 ## The short answer
 
 1. **Accra's roofs are metal, and metal is eight different things.** 2021 census: metal sheet 82.8%, asbestos 8.2%,

@@ -314,3 +314,50 @@ Kobina: "yes commit and move on to the yard tanks" (secret roofs and roof tanks 
   outside (no shared planes), timber boards with gaps on the top frame, a tower's crossed braces in three bays and a
   ladder; block piers 0.4 m painted (cement, white, cream) under a cast slab; a pad. The tanks are ordinary tank
   props on the deck, so his model draws them within Quality.roofTanks.
+
+## 12 Dec: air conditioners' outdoor units (Quality.acUnits)
+
+Kobina asked for AC outdoor units on homes and other buildings, from his models on the external drive (one with a
+turning fan), made cheaper with his remesher, a cheaper one still made in code, materials right and aged. The research
+for this and the other parts he asked for (balconies, doors, windows, porches, garages, plan shapes) is in
+`docs/research/houses/parts-research.md`.
+
+- His models: Rusty-exe's split condenser (the house unit, 757 triangles, its fan its own part) and HusarL's twin-fan
+  top-discharge condenser (1,500 triangles, fans as two quads with the blades painted on). Credited in ATTRIBUTION.md.
+- `tools/houses/acunits.py` (Blender): turned (never mirrored) to the props' frame, back at z 0, front -Z, foot at y 0;
+  scaled to a 0.77 m split unit (LG 2 HP class) and a 1.4 m commercial one; fans found, pivot and axis from their own
+  vertices. Out: `public/textures/acunits.bin` (107 KB), and each body without its fans for the remesher.
+- `tools/houses/actex.py`: his textures as one 4-layer KTX2 array (albedo 1,024, normal and ORM 512); the LG logo
+  inpainted out of the front. 1.2 MB.
+- `tools/houses/acmid.py` + `tools/houses/acremesh` (a crate that runs his `wasm/remesh-core` as it is): 571 to 166 and
+  1,496 to 226 triangles, deviation under 2% of the size, textures baked at 256 px. 190 KB in all.
+- `tools/houses/acfar.py` + `acfarpack.py`: flat pictures of each side of his models (logo-free), a 512 px layer a
+  model, for a 12-triangle box made in `src/render/acUnits.ts`. 98 KB.
+- `src/render/acUnits.ts`: near (Quality.acUnits m: High 15, Ultra 25) his model, fans turned in the vertex shader by
+  the shared clock (7.5 rad/s, each unit ±15%, one in four still; Kobina 12 Dec: the first 25 rad/s was too fast);
+  middle to 3.5 times that; far box to 200 m; none beyond. Wall units stand 0.12 m off the wall on two angle-iron
+  brackets (six boxes). Aged in the fragment shader by a per-unit age: yellowed plastic, grime and run-off streaks,
+  harmattan dust on top, rust low down. Off (0, Low and Medium): the props' plain coded units, nothing downloaded.
+- Placement (`src/gen/buildingDetail.ts`): the wall units as before; roof units now a row across a heading, the twin-fan
+  condenser on the big buildings (variant 1), split units on the mixed ones.
+- Faults found in the look check and fixed: the texture layer read one too high (`layer + 0.5` rounds up: every part
+  wore its neighbour's picture); his alpha is meant (grille wires, the opening behind) once the layer was right; his
+  commercial unit maps its mirrored half at u 1 to 2 (the near textures repeat); his galvanised panels at 0.8 metal
+  read black with no reflection map (metal kept to 0.3 of his).
+- Look shots: `docs/screens/looks/acunits/` (a1 to a6 Legon walls and roofs, c1 to c4 the CBD's commercial units),
+  `tools/looks/acunits.mjs`. Not shot yet: night, High, the units in a low sun.
+
+Perf: AC units (Quality.acUnits)
+Scales with: units within 200 m of the camera (the building detail's M5 range); his full model only within 15 m (High)
+  or 25 m (Ultra), a few units at a time.
+Frame, hidden -> shown (uncapped interval, median of 9 paired rounds x 240 frames, M3 Pro, Chromium, 1920x1080,
+  tools/looks/acprof.mjs, one page, load 3.6 to 6):
+  Ultra: Legon yards 12 m +0.02, Legon walls eye level +0.07, CBD roof condensers +0.04 ms
+  High:  Legon yards 12 m +0.14, Legon walls -0.03, CBD roof +0.04, bench pose -0.03 ms
+  (a first run of 5 pairs, load 4.7 to 8.5, had single pairs of -3.5 to +9.4 ms: not usable, re-run)
+Draws: +2 to +9 (one per model and level shown) and their shadow casters; triangles +3k at the walls pose (other swings
+  in the table were streaming between sides). Main thread: a re-sort of the chunk records on change, view change or
+  8 m of travel; nothing a frame otherwise. Download: 1.5 MB after ready. GPU memory: ~1.4 MB textures + buffers.
+Per preset: Low 0, Medium 0 (the props' coded units, as before), High 15 m, Ultra 25 m.
+Bench flight: not run (the units are under a draw call and 0.15 ms at their worst pose).
+Not measured: night, other hardware, the bench flight.

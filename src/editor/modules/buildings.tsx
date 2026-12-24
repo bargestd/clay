@@ -101,6 +101,12 @@ function editOf(e: EntityBase): BuildingEdit {
   if (x.floorH !== null && x.floorH !== undefined) out.floorH = Number(x.floorH);
   for (const k of ['roof', 'roofMat', 'roofColour', 'roofKind', 'wallColour', 'wallMat'] as const) if (x[k]) out[k] = String(x[k]);
   if (Number(x.roofAge) >= 0) out.roofAge = +Number(x.roofAge).toFixed(2);
+  const conc = surfaceLookOf(x);
+  if (conc) out.surfaceLook = conc;
+  // a flat or secret roof's parapet: its height, its coping, a secret roof's open deck for the tanks
+  if (Number(x.parapet) >= 0) out.parapet = +Number(x.parapet).toFixed(2);
+  if (x.coping === 'on' || x.coping === 'off') out.coping = x.coping === 'on';
+  if (x.tankDeck === 'on' || x.tankDeck === 'off') out.tankDeck = x.tankDeck === 'on';
   // its shops' gates (src/render/shopGates.ts): their kind and how many stand open
   if (Number(x.shopGate) >= 0) out.shopGate = Number(x.shopGate);
   if (Number(x.shopOpen) >= 0) out.shopOpen = +Number(x.shopOpen).toFixed(2);

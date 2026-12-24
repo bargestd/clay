@@ -148,9 +148,16 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
       }
       // roof AC condensers on commercial and institutional buildings
       if ((big || typ === TYP.mixed) && rand01(seed, 74) < 0.45) {
-        const nac = 1 + ((rand01(seed, 75) * 4) | 0);
-        const pt = pointInside(ring, n0, seed, 76, 1.6, bb);
-        if (pt) for (let t = 0; t < nac; t++) out.push(BPROP.acRoof, pt[0] + t * 1.1, pt[1], deck, 0, 0);
+        // (variant 1: the twin-fan commercial condenser, on the big ones; 0: a row of split units. A row stands side
+        // by side across its heading, the units 0.3 m apart: src/render/acUnits.ts)
+        const kind = big ? 1 : 0;
+        const nac = 1 + ((rand01(seed, 75) * (kind ? 3 : 4)) | 0);
+        const pt = pointInside(ring, n0, seed, 76, kind ? 2.4 : 1.6, bb);
+        const hd = Math.floor(rand01(seed, 79) * 4) * 1.5708, step = kind ? 1.7 : 1.1;
+        if (pt) for (let t = 0; t < nac; t++) {
+          const o = (t - (nac - 1) / 2) * step;
+          out.push(BPROP.acRoof, pt[0] + Math.cos(hd) * o, pt[1] - Math.sin(hd) * o, deck, hd, kind);
+        }
       }
       // solar: water heaters on villas and blocks, panels on a few
       if ((typ === TYP.villa || typ === TYP.block || typ === TYP.bungalow) && rand01(seed, 77) < 0.16) {
