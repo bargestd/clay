@@ -235,6 +235,8 @@ interface AccraApi {
   veg?: Vegetation;
   /** the fallen leaves under plants given them in the editor (src/render/leaves.ts) */
   leaves?: FallenLeaves;
+  /** the animals and the horses' riders (src/animals) */
+  animals?: import('./animals/animals').Animals;
   /** the game (src/game, `?game=1`): its worker, input and snapshots */
   game?: GameMode;
   /** grass blades (src/render/grass.ts), on the presets that have them, once the city is flyable */
@@ -629,6 +631,8 @@ async function main(): Promise<void> {
   const bedAtlas = new BedAtlas(frame.detail, roadBed.gx, roadBed.gy);
   /** the fallen leaves (src/render/leaves.ts; Quality.leaves) */
   let leaves: FallenLeaves | null = null;
+  /** the animals (src/animals; Quality.animals) */
+  let animals: import('./animals/animals').Animals | null = null;
   let lifeBed: ((ci: number, cj: number, tile: Float32Array | null) => void) | null = null;
   let trackBed: ((ci: number, cj: number, tile: Float32Array | null) => void) | null = null;
   // what the main thread stood on the ground near the roads (signal poles and heads, junction boards, the editor's
@@ -915,6 +919,8 @@ async function main(): Promise<void> {
       roadBed.set(ci, cj, tile);
       bedAtlas.set(ci, cj, tile);
       lifeBed?.(ci, cj, tile);
+      trackBed?.(ci, cj, tile);
+      animals?.groundMoved();
       leaves?.groundMoved(frame.detail[0] + ci * frame.chunk, frame.detail[1] + cj * frame.chunk, frame.detail[0] + (ci + 1) * frame.chunk, frame.detail[1] + (cj + 1) * frame.chunk);
       groundMoved();
     }, concMat),

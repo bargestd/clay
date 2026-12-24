@@ -113,7 +113,7 @@ const FLATTEN = /* glsl */ `
           transformed.y = lG.y + 0.04;
         }`;
 
-function castMaterial(): THREE.ShadowMaterial {
+export function castMaterial(): THREE.ShadowMaterial {
   const m = new THREE.ShadowMaterial({ opacity: 0.44, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   m.stencilWrite = true;
   m.stencilRef = 0x80;
@@ -124,7 +124,7 @@ function castMaterial(): THREE.ShadowMaterial {
   return m;
 }
 
-function castFragment(sh: { vertexShader: string; fragmentShader: string }): void {
+export function castFragment(sh: { vertexShader: string; fragmentShader: string }): void {
   // the flattened shape lies on the ground: it asks the city's shadows about the ground's normal, not the model's (a
   // side or underside normal pushes the lookup into the ground, which then shades itself)
   sh.vertexShader = sh.vertexShader.replace('#include <defaultnormal_vertex>', 'objectNormal = vec3( 0.0, 1.0, 0.0 );\n#include <defaultnormal_vertex>');

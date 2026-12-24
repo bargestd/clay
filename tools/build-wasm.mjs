@@ -69,6 +69,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   ads: ['wasm/accra-ads', 'src/wasm/ads', 'accra_ads'], masts: ['wasm/accra-masts', 'src/wasm/masts', 'accra_masts'],
   // fallen leaves: their pictures, the heaps, the air round the cars (playground/leaves.html; then node tools/leaves/build.mjs)
   leaves: ['wasm/accra-leaves', 'src/wasm/leaves', 'accra_leaves', 'raw'],
+  // the animals: what each does, its gaits, its levels (src/workers/animals.worker.ts)
+  animals: ['wasm/accra-animals', 'src/wasm/animals', 'accra_animals', 'raw'],
   // the game's leaves under its plants: the same crate with its feature `game` (src/workers/leaves.worker.ts)
   leaffall: ['wasm/accra-leaves', 'src/wasm/leaffall', 'accra_leaves', 'raw', 'game'],
   // the footbridges' geometry (structures worker) and the authored buildings' concrete walls (generation workers)

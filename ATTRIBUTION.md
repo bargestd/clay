@@ -891,6 +891,38 @@ Reduced and repacked from the "Antennas Collection" in Kobina's folder of models
 Which map goes with which part was inferred (the folder has no .mtl). Sites: OpenStreetMap's `man_made=mast`/`tower`
 objects (ODbL, as the rest of the map).
 
+## Animals (`public/data/v1/animals`, 22 Dec 2026)
+
+All CC BY 4.0 (creativecommons.org/licenses/by/4.0), from Sketchfab (page: sketchfab.com/3d-models/ and the id), the
+files through Objaverse (huggingface.co/datasets/allenai/objaverse). Changed by us: scaled, rigged on our own skeletons,
+remeshed to four levels with Kobina's remesher, their pictures baked again. The licence on each page was read on 22 Dec 2026.
+
+| Model | Author | Id | Used for |
+|---|---|---|---|
+| "HORSE [DRAFT HORSE]" | BlueMesh | 725065392aad4b04b7a172f8cd965497 | horse_bay: every horse but the chestnut, its coats turned from the bay's own picture |
+| "Horse" | MAXDESIGN-3D | 6d0f9c1ce82f41048a282b6c47a50684 | chestnut horse |
+| "Dog animated" | MAXDESIGN-3D | 21b7336c58a442578ab88fc47233ef11 | village dog |
+| "calf(fbx)" | shikimika | 7376659c08a24ffebf7d92523d6d499d | calf; its coat ours |
+| "Shih Tzu Model" | GerardoA400 | 55d9e450ac9a4248831cdaf9dc2a6b5a | poodle: reshaped to a poodle's build in a puppy cut, its curls and coat ours |
+| "Lowpoly Dogs for background props" | TrentPierce | 876367539de44a1daa0ef13bda77c76d | German shepherd, Rottweiler, Labrador, boxer; the photographs' backgrounds cleaned off the coats |
+| "Jack Russell" | FainoDS (doinspire) | 45f1bbf15b67488fba6bea6822d8a7c3 | Jack Russell |
+| "Bulldog Puppy" | FainoDS (doinspire) | 7081c9c27df244bf84774361888f58a2 | bulldog |
+| "3d modelling my cat: Fripouille" | guillaume bolis | 0ab14bf98e754f8d90fe1bf1c84ca66c | brown and white cat |
+| "THE CAT'S BODY" | ippolitagalloeft | 04ae93d572904be8b7d53a6ccb71c433 | ginger tabby cat |
+| "Cow" | Josué Boisvert | 99d333e3b4e4470a8d7d38436489c001 | red and white cow |
+| "Cow Skin" | GSCreations | f79f2bc987f94c9ead02a36844e7c48b | black cow; the white cow is it with its coat turned |
+| "cow" | rocket95 | dfa314a5b6bb4ec6b3fdbdc2ab59cbad | black and white cow |
+| "Goat" | hendrikReyneke | 2624ac2ce2364930ba2d5f70eb7aa1ea | brown goat; the black goat is it with its coat turned |
+| "Chickens" | 69.ash.lucas.69 | 0b9e0fa4f17e4ebcbddbe7ff44cad963 | cock, brown hen, white hen, chick |
+| "Pigeon" | FourthGreen | 5884a0f5200c44ceaa7d0399bea577f9 | white dove, standing and flying |
+| "pigeon - 3dModel - Free" | velvel | e3ee02557a7d43a59ac030f5292aa2d3 | grey pigeon, standing |
+| "Pigeon" | hendrikReyneke | 8cdbd8890ed84c228191cbe6241b420d | grey pigeon, flying |
+
+Saddle leather and the saddle cloth's weave: `brown_leather` and `hessian_230`, and the wool under the poodle's curls: `curly_teddy_natural`, by Poly Haven (polyhaven.com), CC0.
+Riders and handlers are Adam's people (above). The motion is ours (`wasm/accra-animals`), no clips.
+Origins not proved: the four dogs of 876367 look made from photographs by an image-to-3D tool; "Cow Skin", "cow" and
+"Chickens" say nothing of where they come from.
+
 ## Tooling (not shipped)
 
 Vite (MIT), TypeScript (Apache-2.0), Playwright (Apache-2.0), wrangler (MIT OR Apache-2.0, via npx), Rust toolchain,

@@ -1,0 +1,21 @@
+[package]
+name = "accra-animals"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight's animals (wasm): what each does, its gaits and poses on its own joints, which are drawn at which level"
+license = "UNLICENSED"
+publish = false
+
+# No wasm-bindgen: plain functions and pointers, as accra-leaves.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# (what their feet mark the sand with: src/touch.rs)
+accra-touch = { path = "../accra-touch" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

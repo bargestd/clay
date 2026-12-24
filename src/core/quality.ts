@@ -204,6 +204,43 @@ export interface Quality {
    *  had the previous flat texture (only road side trees)"). 0: only the plants given leaves. Worker: 0.12 ms a chunk.
    *  Frame cost: docs/worklog/leaves-session.md */
   leafTrees: number;
+  /** the animals (src/animals, wasm/accra-animals in a worker of its own; Kobina, 22 Dec 2026): the most drawn at once,
+   *  the nearest ones; 0 none (no pack, no worker, no draws). Nothing is loaded until one is placed. A draw a model and
+   *  level in view. Labadi's horses with their riders, one drawing at eye level: 0.03 / 0.06 / 0.13 / 0.18 ms on Low / Medium /
+   *  High / Ultra (not measured at the caps; docs/worklog/animals-session.md) */
+  animals: number;
+  /** how far they are drawn (m; less by itself where more than `animals` stand nearer), the size on the screen each of the
+   *  four levels is held to (1; more keeps the finer ones longer), the pictures' finest levels left out (0 all, 1024 px a
+   *  coat), and how many of the levels, from the finest, cast shadows */
+  animalReach: number; animalDetail: number; animalTex: number; animalShadow: number;
+  /** the most riders and handlers drawn with the horses, the nearest first (src/animals/riders.ts; Adam's street people): a draw an
+   *  outfit and level in view, four outfits; 0: the horses go without */
+  animalRiders: number;
+  /** waste bins in the compounds and streets (src/render/wasteBins.ts; placed by src/gen/wasteBins.ts, wasm/accra-gen
+   *  bins.rs; M5 only): the 240 L wheelies by the gates, small bins and painted drums in the yards and at shops, the
+   *  skips with their heaps of bags by markets and junctions. The near range (m) of his models (the skips' and heaps'
+   *  1.5 x that), his remesher's middle level to 4 x it, far boxes to 150 m (skips 250 m); 0 none (no module, no
+   *  download, no placement, no draws). Cost: one program, 18 draws at most (six models x three levels), the near and
+   *  middle small shadow casters; level choice in Rust (wasm/accra-bins) on a refresh (8 m or a new view), never a frame;
+   *  610 KB geometry + 1.8 MB KTX2 after the city is ready; placement one Rust call a building-detail job. Measured
+   *  numbers: docs/worklog/bins-session.md */
+  wasteBins: number;
+  /** the flies over the skips and heaps, the two roaches on a skip's litter and the flies' buzz (Kobina, 17 Dec 2026:
+   *  src/render/refuse.ts, src/sound/ambience.ts): seen within this distance (m) of a skip or heap; 0 none (no
+   *  download, no draws, no sound). Moved wholly in the vertex shader: the page gives them the clock and nothing else.
+   *  At most three small blended draws (2,688, 1,024 and 748 triangles an instance), only within the distance; one more
+   *  ambience voice. 217 KB after the city is ready, 116 KB of sound the first time a swarm is heard. With wasteBins only */
+  binBugs: number;
+  /** the TV aerials (Kobina, 14 Dec 2026: src/render/aerials.ts, wasm/accra-aerials): DStv-class offset dishes (60 and
+   *  80 cm, turned to Intelsat 20 from Accra: east, 13 deg up; one in five to Astra 2F for Multi TV) on wall brackets
+   *  and pipes through the roofs, UHF Yagis on galvanised or timber masts (some leaning, some bent), an old big dish on a
+   *  few slabs, the coax down the wall; placed in Rust in the generation worker, models made in Rust once a page in the
+   *  props kit's scanned surfaces (no download but its 60 KB module). The full model within this many metres (camera
+   *  distance), a lighter one to 3.5 times that, a far one to 200 m, none beyond. 0: the props' plain dish on a few
+   *  flat roofs, as before (no module, no program). M5 only.
+   *  Costs: not measured yet (queued through the keeper, 14 Dec 2026). Up to 9 draws and the near and middle ones'
+   *  shadow casters; triangles 1,000 / 190 / 45 a dish near / middle / far, 200 / 150 / 32 a Yagi. */
+  aerials: number;
   /** the selling points (Kobina, 19 Dec 2026: src/render/trade.ts, wasm/accra-trade, tools/trade): umbrella stands, MoCa
    *  booths, food kiosks, market and roadside sellers. Drawn within this many metres: boxes and cones beyond 0.4 of it
    *  (two draws for all of them), each stand one mesh of at most 650 triangles within that (a draw a kind of stand, the
@@ -1645,7 +1682,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.75, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 48, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, leaves: 400, leafReach: 14, leafAir: 30, leafFar: 50, leafSheet: 0, leafTex: 1, leafTrees: 1,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, acUnits: 0, leaves: 400, leafReach: 14, leafAir: 30, leafFar: 50, leafSheet: 0, leafTex: 1, leafTrees: 1, animals: 12, animalReach: 60, animalDetail: 0.55, animalTex: 2, animalShadow: 2, animalRiders: 4, wasteBins: 0, binBugs: 0, trade: 140, tradeNear: 0, tradeNearCap: 0, tradeLong: 350, barLife: 1, tradeClose: 0, drinks: 12, drinksReal: 0, drinksMost: 420, hawkers: 4, tradePeople: 60, shopRoom: 0, adStands: 40, adPictures: 256, masts: 30, mastRelief: 0, aerials: 0, yardPlants: 0.6, yardShrubs: false, yardPots: 0, openings: 0, balconies: 0, balconyFine: 0, porches: 0, carports: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
@@ -1664,7 +1701,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 96, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, leaves: 1000, leafReach: 20, leafAir: 60, leafFar: 70, leafSheet: 0, leafTex: 1, leafTrees: 1,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, acUnits: 0, leaves: 1000, leafReach: 20, leafAir: 60, leafFar: 70, leafSheet: 0, leafTex: 1, leafTrees: 1, animals: 24, animalReach: 100, animalDetail: 0.75, animalTex: 1, animalShadow: 3, animalRiders: 8, wasteBins: 0, binBugs: 0, trade: 200, tradeNear: 0, tradeNearCap: 0, tradeLong: 500, barLife: 2, tradeClose: 0, drinks: 18, drinksReal: 0, drinksMost: 640, hawkers: 8, tradePeople: 140, shopRoom: 0, adStands: 80, adPictures: 512, masts: 45, mastRelief: 0, aerials: 0, yardPlants: 1, yardShrubs: true, yardPots: 0, openings: 0, balconies: 0, balconyFine: 0, porches: 0, carports: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
@@ -1683,7 +1720,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, leaves: 2200, leafReach: 28, leafAir: 120, leafFar: 100, leafSheet: 1, leafTex: 0, leafTrees: 1,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, acUnits: 15, leaves: 2200, leafReach: 28, leafAir: 120, leafFar: 100, leafSheet: 1, leafTex: 0, leafTrees: 1, animals: 48, animalReach: 160, animalDetail: 1, animalTex: 0, animalShadow: 3, animalRiders: 16, wasteBins: 18, binBugs: 16, trade: 280, tradeNear: 28, tradeNearCap: 60, tradeLong: 800, barLife: 2, tradeClose: 9, drinks: 28, drinksReal: 9, drinksMost: 1100, hawkers: 14, tradePeople: 260, shopRoom: 2, adStands: 150, adPictures: 1024, masts: 70, mastRelief: 12, aerials: 25, yardPlants: 1, yardShrubs: true, yardPots: 300, openings: 1, balconies: 250, balconyFine: 60, porches: 1, carports: 0,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
@@ -1702,7 +1739,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainFine: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, leaves: 3500, leafReach: 36, leafAir: 200, leafFar: 140, leafSheet: 1, leafTex: 0, leafTrees: 1,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, acUnits: 25, leaves: 3500, leafReach: 36, leafAir: 200, leafFar: 140, leafSheet: 1, leafTex: 0, leafTrees: 1, animals: 80, animalReach: 240, animalDetail: 1.3, animalTex: 0, animalShadow: 4, animalRiders: 24, wasteBins: 25, binBugs: 20, trade: 400, tradeNear: 45, tradeNearCap: 110, tradeLong: 1200, barLife: 2, tradeClose: 14, drinks: 45, drinksReal: 14, drinksMost: 2400, hawkers: 20, tradePeople: 270, shopRoom: 2, adStands: 250, adPictures: 1024, masts: 110, mastRelief: 18, aerials: 40, yardPlants: 1, yardShrubs: true, yardPots: 450, openings: 2, balconies: 400, balconyFine: 60, porches: 1, carports: 0,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 64, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
