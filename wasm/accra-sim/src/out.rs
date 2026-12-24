@@ -84,7 +84,68 @@ const BIRD_TEXELS: usize = 3;
 /// (a record's group, in the low byte, and for a person the dog they walk in bits 8 and 9: a group past 63 fits)
 const SKIP: u16 = u16::MAX;
 
+/// What rank_people says of a person (Sim::lod): in view or nearly; drawn as the full model (an Adam person's LOD 0);
+/// as the near one; their hair the full one
+const R_AHEAD: u8 = 1;
+const R_FULL: u8 = 2;
+const R_NEAR: u8 = 4;
+const R_HAIR: u8 = 8;
+/// How far past the view's edge someone still counts as ahead (rad): what a fast turn covers before the next snapshot
+const TURN: f32 = 0.6;
+
 impl Sim {
+    /// The people ahead of the camera, the nearest first, given the full model, the near one and the full hair until the
+    /// preset's numbers are out (Cfg::full_n, near_n, hair_full): a crowd's cost stops growing with the crowd. Whoever
+    /// has one keeps it until somebody is clearly nearer, so two people at one distance do not swap back and forth.
+    fn rank_people(&mut self, pnear: f32) {
+        let cam = self.cam;
+        let (sh, (st, ct)) = ((1.0 - cam.cos_half * cam.cos_half).max(0.0).sqrt(), TURN.sin_cos());
+        let edge = cam.cos_half * ct - sh * st;
+        let (near2, hair2) = (pnear * pnear, self.cfg.hair_r * self.cfg.hair_r);
+        self.rank.clear();
+        let p = &self.p;
+        for i in 0..p.hi {
+            let was = self.lod[i];
+            self.lod[i] = 0;
+            if !p.alive[i] || p.kind[i] == K_STRAY || p.flags[i] & PF_GAME != 0 {
+                continue;
+            }
+            let (dx, dy, dz) = (p.x[i] - cam.x, p.y[i] - cam.y, p.z[i] - cam.z);
+            let d2 = dx * dx + dy * dy + dz * dz;
+            // (their middle a metre up, and a metre to spare about it; anyone within arm's reach is always ahead)
+            if d2 > 6.25 && dx * cam.fx + dy * cam.fy + (dz + 1.0) * cam.fz < edge * d2.sqrt() - 1.0 {
+                continue;
+            }
+            self.lod[i] = R_AHEAD;
+            if d2 < near2.max(hair2) && self.rank.len() < self.rank.capacity() {
+                let key = d2 * if was & R_FULL != 0 { 0.7 } else if was & (R_NEAR | R_HAIR) != 0 { 0.82 } else { 1.0 };
+                self.rank.push((key.to_bits() as u64) << 32 | (d2 < near2) as u64 * 0x8000_0000 | i as u64);
+            }
+        }
+        self.rank.sort_unstable();
+        let (mut full, mut near, mut hair) = (if self.hum { self.cfg.full_n } else { 0 }, self.cfg.near_n, self.cfg.hair_full);
+        for &e in &self.rank {
+            let i = (e & 0x7fff_ffff) as usize;
+            if e & 0x8000_0000 != 0 {
+                if full > 0 {
+                    full -= 1;
+                    self.lod[i] |= R_FULL;
+                } else if near > 0 {
+                    near -= 1;
+                    self.lod[i] |= R_NEAR;
+                }
+            }
+            // (under a cap or a load the scalp alone is hair: nobody's turn is spent on it)
+            if hair > 0 && (self.p.look[i] as u32 >> 9) & (crate::ped::O_CAP | crate::ped::O_LOAD) == 0 && self.p.load[i] == 0 {
+                hair -= 1;
+                self.lod[i] |= R_HAIR;
+            }
+            if full + near + hair == 0 {
+                break;
+            }
+        }
+    }
+
     pub(crate) fn write_out(&mut self) {
         let w = self.cfg.tex_w;
         let cam = self.cam;
@@ -224,6 +285,7 @@ impl Sim {
         let pclose = self.cfg.ped_close;
         let hair_r2 = self.cfg.hair_r * self.cfg.hair_r;
         self.hair.clear();
+        self.rank_people(pnear);
         self.loads.clear();
         let (load_n2, load_f2) = (self.cfg.load_near * self.cfg.load_near, self.cfg.load_far * self.cfg.load_far);
         let load_c2 = self.cfg.load_close.min(self.cfg.load_near).powi(2);
@@ -250,8 +312,11 @@ impl Sim {
                         }
                     } else {
                         let v = (self.p.variant[i] as usize).min(nv - 1);
-                        let l = if d2 < pclose * pclose && self.var_kind[v] & crate::ped::VK_CLOSE != 0 { 3 } else if d2 < pnear * pnear { 0 }
-                            else if d2 < pmid * pmid { 1 } else { 2 };
+                        // (who has the full model, the near one and the full hair: rank_people; nobody behind the camera
+                        // is drawn past the far level, which is what casts their shadow)
+                        let rk = self.lod[i];
+                        let l = if rk & R_AHEAD == 0 { 2 } else if rk & R_FULL != 0 || (d2 < pclose * pclose && self.var_kind[v] & crate::ped::VK_CLOSE != 0) { 3 }
+                            else if rk & R_NEAR != 0 { 0 } else if d2 < pmid * pmid { 1 } else { 2 };
                         let k = B_PED + v * PED_LEVELS + l;
                         count[k] += 1;
                         b = k as u16;
@@ -259,7 +324,7 @@ impl Sim {
                         // scalp alone shows as hair: src/hair/street.ts) and at the far level
                         let look = self.p.look[i] as u32;
                         if l != 2 && d2 < hair_r2 && (look >> 9) & (crate::ped::O_CAP | crate::ped::O_LOAD) == 0 && self.p.load[i] == 0 {
-                            b |= HAIR_BIT;
+                            b |= HAIR_BIT | if rk & R_HAIR != 0 { FULL_BIT } else { 0 };
                         }
                         // the dog it walks, drawn out to 110 m, and the leash to 60
                         if self.p.flags[i] & PF_DOG != 0 && self.p.kind[i] != K_STAND && d2 < 110.0 * 110.0 && dogs < dog_cap {
@@ -298,7 +363,7 @@ impl Sim {
                 let k = cur[b] * 4;
                 cur[b] += PED_TEXELS;
                 if !stray && raw & HAIR_BIT != 0 && k + PED_TEXELS * 4 <= len {
-                    self.hair.push(((k / 4) as u32) << 4 | (p.look[i] as u32 >> 5) & 15);
+                    self.hair.push(((k / 4) as u32) << 5 | if raw & FULL_BIT != 0 { 0 } else { 16 } | (p.look[i] as u32 >> 5) & 15);
                 }
                 if !stray && p.load[i] != 0 && k + PED_TEXELS * 4 <= len {
                     let d2 = (p.x[i] - cam.x).powi(2) + (p.y[i] - cam.y).powi(2) + (p.z[i] - cam.z).powi(2);
@@ -510,20 +575,20 @@ impl Sim {
         let mut hcount = [0usize; HAIR_SLOTS];
         let mut hstart = [0usize; HAIR_SLOTS];
         for &e in &self.hair {
-            hcount[(e & 15) as usize] += 1;
+            hcount[(e & 31) as usize] += 1;
         }
-        for s in 0..HAIR_SLOTS {
+        for s in 0..2 * HAIR_SLOTS {
             hstart[s] = at;
             at += hcount[s].div_ceil(4);
         }
         if at * 4 > len {
             // (no room: none drawn as cards this snapshot rather than some styles' lists cut short)
-            hcount = [0; HAIR_SLOTS];
+            hcount = [0; 2 * HAIR_SLOTS];
         } else {
-            let mut hn = [0usize; HAIR_SLOTS];
+            let mut hn = [0usize; 2 * HAIR_SLOTS];
             for &e in &self.hair {
-                let s = (e & 15) as usize;
-                self.out[hstart[s] * 4 + hn[s]] = (e >> 4) as f32;
+                let s = (e & 31) as usize;
+                self.out[hstart[s] * 4 + hn[s]] = (e >> 5) as f32;
                 hn[s] += 1;
             }
         }
@@ -582,6 +647,8 @@ impl Sim {
         for s in 0..HAIR_SLOTS {
             o[H_HAIR + s * 2] = hstart[s] as f32;
             o[H_HAIR + s * 2 + 1] = hcount[s] as f32;
+            o[H_HAIR_L + s * 2] = hstart[HAIR_SLOTS + s] as f32;
+            o[H_HAIR_L + s * 2 + 1] = hcount[HAIR_SLOTS + s] as f32;
         }
         for e in 0..self.n_events {
             o[H_EVENT + e * 4..H_EVENT + e * 4 + 4].copy_from_slice(&self.events[e]);

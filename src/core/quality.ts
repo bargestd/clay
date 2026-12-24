@@ -1165,6 +1165,13 @@ export interface Quality {
    *  slot (about 0.6 MB a slot against 0.25); download: an outfit's close file (0.75 to 0.95 MB) where its near one
    *  was (0.2 to 0.25 MB). 0 = the near level as packed */
   humanClose: number;
+  /** street people at most drawn as Adam's LOD 0 (`humanClose`), and after them as the near level, the nearest ahead of the
+   *  camera first (wasm/accra-sim out.rs rank_people), within the near level's range; the rest of them have the middle
+   *  level, and nobody behind the camera more than the far one. They cap what a crowd costs: without them 110 people in a
+   *  market were 2.8 M triangles (docs/worklog/markets-stands.md). At most 31,221 triangles each for `lifeFull`, 6,565 for
+   *  `lifeNear`. Nothing where there is no near level (`lifeDetail` under 2). 0 = none at that level */
+  lifeFull: number;
+  lifeNear: number;
   /** Adam's sixteen face presets (MakeHuman's faces, Adam's face library) on the street's people, two of them
    *  blended a person by who they are (src/npc/materials.ts): a table of each body's face vertices' moves and normals'
    *  changes (57,000 rows of 32 half-float texels, 14.0 MB of GPU memory and download, every body's), read in the vertex
@@ -1337,16 +1344,19 @@ export interface Quality {
    *  about 150 operations each); 2 = and the philtrum's groove and a cleft chin per pixel (the skin between the nose and
    *  the chin of those at the near and close levels, three evaluations of about 30 operations a pixel) */
   faceShapes: number;
-  /** The street people's hairstyles as cards (Kobina, 19 Nov 2026: his hair project's styles, src/hair, at its coarsest
-   *  level, LOD 3: the style's own cards, the cards that stand in for short hair and an afro's coils, an afro's body),
+  /** The street people's hairstyles as cards (Kobina, 19 Nov 2026: his hair project's styles, src/hair, at two
+   *  levels, light and, for the nearest `hairFull`, full: the style's own cards, the cards that stand in for short hair and an afro's coils, an afro's body),
    *  within this many metres of the camera, dissolving over the last fifth (src/hair/street.ts). A draw a style in view
-   *  that someone near wears (16 at most), instanced over them from the simulation's lists; 616 (short locs) to
-   *  5,692 (an afro) triangles a head, skinned rigidly to the head (the people's middle-level skinning, one bone) and
+   *  that someone near wears and level (32 at most), instanced over them from the simulation's lists; 1,532 to 8,324 triangles a
+   *  head light, skinned rigidly to the head (the people's middle-level skinning, one bone) and
    *  shaded by his Marschner hair lobes, one atlas fetch a pixel (1024 square, 5.6 MB on the GPU), alpha to coverage in
    *  one pass. Beyond it, under a cap or a head load and at the far level, the scalp alone takes the hair's colour from
-   *  the style's map (one fetch of a 64 x 1024 texture on the heads' skin). Fetched with the people: hair.bin 1.3 MB
+   *  the style's map (one fetch of a 64 x 1024 texture on the heads' skin). Fetched with the people: hair2.bin 2.7 MB
    *  and the atlas 1.05 MB. 0 = no cards (nothing fetched for them; the scalps still painted) */
   hairCards: number;
+  /** of those, how many at most wear the full hair (his level 0, 7,382 to 63,420 triangles a head), the nearest ahead of
+   *  the camera first (wasm/accra-sim out.rs rank_people). 0 = none: hair.bin, 20 MB, is not fetched */
+  hairFull: number;
   /** the shadows street life casts: 0 = a soft patch under each thing; 1 = vehicles cast their shape (their far model
    *  flattened along the sun's rays: one more draw, about 200 triangles a vehicle, no shadow map and no shadow pass);
    *  2 = people and dogs too (a draw per people variant and one for dogs, 215 triangles a person). Sunlit ground only:
@@ -1679,12 +1689,12 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
     roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, rampSigns: true, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, wireMesh: 300, fences: 0, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, groundDetail: 2, gullyDepth: 1, drainCover: 1, fade: 1, antiTile: 1, crackNet: 1, concrete: 1, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 0, sandSparkle: 0, sandRelief: 0, shorePrints: 0, shoreSand: 0, shoreSplash: 0, shoreWater: 0, shoreRain: 0, shoreLitter: 0, floodBodies: 0, barTex: 1024, barKit: 70, eye: 2.8, thatch: 1024, thatchRelief: 8, thatchFar: 14, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, riverTrash: 1, riverTrashLod: 4, riverTrashJump: 0.5, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, powerNear: 110, trains: 4000, trainNear: 450, track: 1, trackNear: 40, trackMid: 150, trackFar: 250, railCrossings: 1, flagmen: 0, flagmanRange: 220, flagmanFinest: 1, humanPool: 3, humanRigPool: 1, drains: 700, stormDrains: 1800, stormRiver: 1, stormTrash: 600, stormTrashSteps: 2, stormTrashHz: 30, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPlumes: 1.2, grassPress: 64, grassStand: 2, grassTurf: 512, grassMown: 16000, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 2, vegImpostorPx: 22, vegHide: 0, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, humanFaces: 1, humanCloth: 1, humanLadder: [1, 8, 20, 160, 1300], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 64, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 3, humanRigPool: 1, lifeClose: 5, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    beachRides: 6, traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, lifeFull: 8, lifeNear: 44, humanFaces: 1, humanCloth: 1, humanLadder: [1, 8, 20, 160, 1300], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 64, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 5, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, hairFull: 4, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16,
     minimap: 2, minimapHz: 0, bigMap: 1,
     viewCull: 10,
-    occlusion: 600,
+    occlusion: 600, nearTops: true,
     shadowCull: true,
     lights: 96, lightsRadius: 140, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
   },
@@ -1698,12 +1708,12 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
     roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, rampSigns: true, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, wireMesh: 450, fences: 0, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, groundDetail: 2, gullyDepth: 1, drainCover: 1, fade: 1.2, antiTile: 1, crackNet: 1, concrete: 1, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 0, sandSparkle: 0, sandRelief: 0, shorePrints: 0, shoreSand: 0, shoreSplash: 0, shoreWater: 0, shoreRain: 0, shoreLitter: 0, floodBodies: 0, barTex: 1024, barKit: 110, eye: 2.8, thatch: 1024, thatchRelief: 14, thatchFar: 24, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, riverTrash: 1, riverTrashLod: 3, riverTrashJump: 0.25, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, powerNear: 160, trains: 6000, trainNear: 700, track: 1, trackNear: 60, trackMid: 250, trackFar: 400, railCrossings: 1, flagmen: 0, flagmanRange: 300, flagmanFinest: 1, humanPool: 4, humanRigPool: 1, drains: 1000, stormDrains: 2600, stormRiver: 1, stormTrash: 900, stormTrashSteps: 3, stormTrashHz: 60, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPlumes: 1.6, grassPress: 128, grassStand: 2, grassTurf: 512, grassMown: 22000, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 2, vegImpostorPx: 16, vegHide: 0, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, humanFaces: 1, humanCloth: 2, humanLadder: [2, 8, 24, 220, 1900], humanLineScale: 1.5, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 96, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 4, humanRigPool: 1, lifeClose: 7, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    beachRides: 8, traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, lifeFull: 16, lifeNear: 88, humanFaces: 1, humanCloth: 2, humanLadder: [2, 8, 24, 220, 1900], humanLineScale: 1.5, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 96, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 7, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, hairFull: 8, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24,
     minimap: 2, minimapHz: 0, bigMap: 1.5,
     viewCull: 10,
-    occlusion: 800,
+    occlusion: 800, nearTops: true,
     shadowCull: true,
     lights: 128, lightsRadius: 200, lightsPerPixel: 12, lightsMergeAt: 25, lightsBeamReach: 1,
   },

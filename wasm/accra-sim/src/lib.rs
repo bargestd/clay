@@ -121,6 +121,21 @@ pub struct Cfg {
     pub load_far: f32,
     /// and as its closest (Quality.tradeClose; 0: there is none)
     pub load_close: f32,
+    /// what a drinker holds is drawn to these many metres, a mesh each (out.rs H_HELD; Quality.drinks; 0 = not at all)
+    pub held: [f32; out::HELD_LISTS],
+    /// people at most drawn as the full model (Quality.lifeFull, an Adam person's LOD 0), then as the near one
+    /// (Quality.lifeNear), and with the full hair (Quality.hairFull), the nearest ahead of the camera first (out.rs
+    /// rank_people)
+    pub full_n: usize,
+    pub near_n: usize,
+    pub hair_full: usize,
+}
+
+impl Cfg {
+    /// people on the street at most, the stands' own on top of them (`ped_cap` is all of them)
+    pub fn street_cap(&self) -> usize {
+        self.ped_cap - self.stand_people
+    }
 }
 
 #[wasm_bindgen]
@@ -223,6 +238,9 @@ pub struct Sim {
     /// the people whose hairstyle is drawn as cards this snapshot: their record's first texel << 4 | their style
     /// (out.rs, cleared each snapshot)
     pub(crate) hair: Vec<u32>,
+    /// the people near and ahead by how near (out.rs rank_people), and what each was given (by their slot)
+    pub(crate) rank: Vec<u64>,
+    pub(crate) lod: Vec<u8>,
     /// the people whose head load is drawn this snapshot: their record's first texel << 8 | near, middle or close (0, 1, 2) << 4 |
     /// what it is (out.rs, cleared each snapshot)
     pub(crate) loads: Vec<u32>,
@@ -304,7 +322,7 @@ impl Sim {
             veh_cap: c(0) as usize, veh_radius: c(1), ped_cap: c(2) as usize, ped_radius: c(3), bird_cap: c(4) as usize,
             detail: c(5) as usize, tex_w: (c(6) as usize).max(64), tex_rows: (c(7) as usize).max(2),
             n_variant: (c(8) as usize).clamp(1, MAX_VARIANT), dog_cap: c(9) as usize, veh_agl: c(10), ped_agl: c(11),
-            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17), hair_r: c(18), hawkers: (c(19) as usize).min(c(2) as usize / 4), stand_people: c(22) as usize, load_near: c(20), load_far: c(21), load_close: c(23),
+            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17), hair_r: c(18), hawkers: (c(19) as usize).min(c(2) as usize / 4), stand_people: (c(22) as usize).min(c(2) as usize), load_near: c(20), load_far: c(21), load_close: c(23), held: [c(27), c(28), c(29)], full_n: c(24) as usize, near_n: c(25) as usize, hair_full: c(26) as usize,
         };
         // a model's length, width and wheel radius, its role and weight (a role's own model alone where none is given)
         let mut model_len = [4.6; N_MODEL];

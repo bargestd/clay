@@ -209,7 +209,7 @@ SIGNS = [
     lambda: board("BLESSED HANDS", "Beauty Salon & Hair Braiding", (240, 120, 170), (255, 255, 255), (60, 20, 60), title_font="brush", seed=2),
     lambda: board("NYAME ADOM", "Spare Parts Dealer • Fitting", (30, 70, 160), (255, 255, 255), (250, 210, 40), title_font="alfa", seed=3),
     lambda: board("SWEET MOTHER CHOP BAR", "Banku • Fufu • Tilapia • Kenkey", (30, 120, 60), (255, 236, 120), (255, 255, 255), seed=4),
-    lambda: board("MOBILE MONEY", "Cash In • Cash Out • Airtime", (250, 205, 20), (20, 20, 20), (20, 20, 20), title_font="archivo", border=(20, 20, 20), seed=5),
+    lambda: board("MoCa MOBILE CASH", "Cash In • Cash Out • Airtime", (13, 85, 87), (243, 234, 210), (238, 106, 77), title_font="archivo", border=(243, 234, 210), seed=5),
     lambda: board("VULCANIZER", "Tyre repair • Gas • Puncture", (236, 232, 222), (200, 20, 20), (30, 30, 30), border=(200, 20, 20), seed=6, icon="arrow"),
     lambda: board("AUNTIE ESI WAAKYE", "Every morning from 6am", (240, 120, 30), (255, 255, 255), (60, 20, 0), title_font="brush", seed=7),
     lambda: board("CHEMICAL SELLER", "Licensed • Open 24 hours", (245, 245, 240), (20, 120, 60), (20, 20, 20), title_font="archivo", seed=8, icon="cross"),
@@ -231,7 +231,7 @@ SIGNS = [
     lambda: canoe_band("NO KING AS GOD", 21),
     lambda: canoe_band("ONYAME NHYIRA", 22),
 ]
-SIGN_NAMES = ["God is King Enterprise", "Blessed Hands salon", "Nyame Adom spare parts", "Sweet Mother chop bar", "Mobile money",
+SIGN_NAMES = ["God is King Enterprise", "Blessed Hands salon", "Nyame Adom spare parts", "Sweet Mother chop bar", "MoCa mobile cash",
               "Vulcanizer", "Auntie Esi waakye", "Chemical seller", "Abeiku phone repairs", "Fresh coconut",
               "Volta Water", "Akwaaba Bank", "Labadi Paints", "Sunrise FM", "Gold Coast Malt", "Kente Telecom",
               "Christ Victory Chapel", "St. Mary's Basic School",

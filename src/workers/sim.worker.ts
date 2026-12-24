@@ -146,8 +146,9 @@ let hairWeights: Float32Array | null = null;
 let modelWeights: Float32Array | null = null, modelTaxi: Float32Array | null = null;
 const paletteSet = new Map<number, Float32Array>();
 let wardrobeSet: Extract<SimRequest, { type: 'wardrobe' }> | null = null;
+let slotSet: Extract<SimRequest, { type: 'slots' }> | null = null;
 /** the stands and the porters' circles last given (hawk.rs) */
-let standsSet: Float32Array | null = null, portersSet: Float32Array | null = null;
+let standsSet: Float32Array | null = null, portersSet: Float32Array | null = null, limitsSet: SimNearLimits | null = null;
 
 async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   const t0 = performance.now();
@@ -363,7 +364,9 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'modelTaxi') { modelTaxi = m.w; sim?.set_model_taxi(m.w); }
   else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
   else if (m.type === 'wardrobe') { wardrobeSet = m; sim?.set_wardrobe(m.w, m.men, m.beach); }
+  else if (m.type === 'slots') { slotSet = m; sim?.set_slots(m.ver, m.t); }
   else if (m.type === 'stands') { standsSet = m.d; sim?.set_stands(m.d); }
+  else if (m.type === 'nearLimits') { limitsSet = m; sim?.set_near_limits(m.full, m.near, m.hair); }
   else if (m.type === 'porters') { portersSet = m.d; sim?.set_porters(m.d); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'railProbe') scope.postMessage({ type: 'railProbe', id: m.id, out: sim ? sim.rail_probe() : new Float32Array(0) } satisfies SimResponse);

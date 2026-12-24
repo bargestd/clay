@@ -13,7 +13,8 @@ import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, grassCanopyLight, grassDry } from './grassGlsl';
 import { CONC_WEATHER_GLSL } from './groundGlsl';
 import { kitTex } from './kit/material';
-import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
+import { FACADE, HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, type SharedUniforms, streetLightUniforms, wetPatch } from './materials';
+import { SHOP_ROOM_GLSL, type ShopStockUniforms } from './shopStock';
 import { SURFACE_GLSL, reliefTexture } from './surfaces';
 import { memory, textureBytes } from '../stream/memory';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
@@ -632,10 +633,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   // ---------------------------------------------------------------------------------------------- glass
   const makeGlass = (double = false, packed = false) => {
   const glass = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 1, side: double ? THREE.DoubleSide : THREE.FrontSide });
-  glass.defines = { USE_UV: '' };
-  glass.customProgramCacheKey = () => 'hero-glass' + (double ? '-2s' : '') + (packed ? '-f' : '');
+  glass.defines = { USE_UV: '', SHOP_ROOM: shops?.level ?? 0 };
+  glass.customProgramCacheKey = () => 'hero-glass' + (shops ? `-s${shops.level}` : '') + (double ? '-2s' : '') + (packed ? '-f' : '');
   glass.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, ...(shops?.u ?? {}) });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aCol; attribute vec4 aRoom; attribute vec4 aFrame;${packed ? FACE_PARS : ''}
@@ -661,6 +662,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         uniform float uNight; uniform float uFadeR; uniform float uDetailR;
         ${HAZE_PARS}
         ${COMMON}
+        ${shops ? SHOP_ROOM_GLSL : ''}
         // interior behind a pane: returns radiance (emitted, linear)
         vec3 interior(vec2 uv, vec3 dirW, vec3 nW, float roomW, float floorH, float seed, float night, float litCls) {
           // (a pane facing straight up has no horizontal tangent: any will do, and the zero vector normalised is a NaN,
@@ -759,6 +761,23 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           gInside = mix(gInside, gFarC, gFarv);
         }
         if (gRail > 0.5) gInside = vec3(0.05, 0.055, 0.06);
+        // a shop's opening (src/gen/hero/build.ts shopRoomPane): its stocked room, glass in front of it or none
+        float gOpen = 0.0;
+        #if SHOP_ROOM > 0
+        if (gRail * gSpandrel > 0.5) {
+          gOpen = 1.0 - step(0.5, vCol.a);
+          gF0 = mix(vec3(0.06), vec3(0.0), gOpen);
+          gTint = vec3(0.93, 0.97, 0.96); gRefl = 0.0;
+          diffuseColor.rgb = gF0;
+          gFv = gF0 + (1.0 - gOpen) * (1.0 - gF0) * pow(1.0 - gCosv, 5.0);
+          vec3 gT = normalize(cross(vec3(0.0, 1.0, 0.0), gNW));
+          vec3 gSun = vec3(dot(uShopSunDir, gT), uShopSunDir.y, dot(uShopSunDir, gNW));
+          float gBay = floor(vCol.b * 255.0 / 4.0 + 0.5), gNo = gBay * 7.0 + gSeedR;
+          gInside = shopRoom(vUv, vec3(dot(gDirW, gT), gDirW.y, dot(gDirW, gNW)), vec4(0.0, gRoomW, 0.0, gFloorH), vec3(gRoomW, max(3.1, gFloorH + 0.3), 2.4 + 2.1 * hh12(vec2(gSeedR, 4.4))),
+            vec4(floor(vCol.r * 255.0 / 40.0), vCol.g, gNo, step(0.33, hh12(vec2(gNo, 9.0)))), gSun, step(0.0, gSun.z), uNight, length(vHazeW - cameraPosition),
+            max(min(fwidth(vUv.x), fwidth(vUv.y)), 1e-4));
+        }
+        #endif
         // mullion lines where the detail geometry has faded out (near the camera the real mullions cover them)
         float gMw = vFrame.w * 255.0 * 0.005;
         float gLine = 0.0;
@@ -777,9 +796,9 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         // each pane bows a little: a tiny normal tilt per pane breaks up the reflection like real glazing
         roughnessFactor = 0.035 + 0.03 * hh12(floor(vUv * vec2(1.0 / max(gRoomW / gPanes, 0.3), 0.3)) + gSeedR);
-        roughnessFactor = mix(roughnessFactor, 0.4, gLine);`)
+        roughnessFactor = mix(mix(roughnessFactor, 0.4, gLine), 1.0, gOpen);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = 1.0;`)
+        metalnessFactor = 1.0 - gOpen;`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         #if defined( RE_IndirectSpecular ) && !defined( HERO_PROBE )
         {

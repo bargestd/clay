@@ -218,13 +218,13 @@ export class StreetLife {
   async reloadHair(): Promise<boolean> {
     const old = this.hair;
     if (!old) return false;
-    const fresh = await loadStreetHair(this.hairRoot, `?v=${Date.now()}`);
+    const fresh = await loadStreetHair(this.hairRoot, this.o.q.hairFull > 0, `?v=${Date.now()}`);
     if (!fresh) return false;
     fresh.atlas.dispose();
     old.scalp.dispose();
     for (const g of this.groups) {
-      const m = /^life_hairs_(\d+)$/.exec(g.mesh.name);
-      const geom = m ? fresh.geoms[Number(m[1])] : null;
+      const m = /^life_hairs_(l?)(\d+)$/.exec(g.mesh.name);
+      const geom = m ? (m[1] ? fresh.light : fresh.geoms)[Number(m[2])] : null;
       if (!m || !geom) continue;
       const was = g.geom;
       geom.setAttribute('aStart', g.start);
@@ -248,7 +248,13 @@ export class StreetLife {
     const variants = humans ? 0 : q.peopleBuilt, own = humans ? 0 : q.peopleOwn;
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null, hair: StreetHair | null = null;
     // (the street's hairstyles, his hair project's cards: Quality.hairCards; without the pack the people go without them)
-    const hairing = q.hairCards > 0 && q.people > 0 && variants + own > 0 ? loadStreetHair(root) : Promise.resolve(null);
+    const hairing = q.hairCards > 0 && q.people > 0 && variants + own + humans > 0 ? loadStreetHair(root, q.hairFull > 0) : Promise.resolve(null);
+    let filling: Promise<void> | null = null;
+    /** Adam's LOD 0 is in, for the nearest few */
+    let full = false;
+    // (the beach quads' riders, two of Adam's people: src/npc/rider.ts)
+    let riders: QuadRiders | null = null;
+    let drivers: { m: THREE.BufferGeometry[]; f: THREE.BufferGeometry[]; rest: Record<string, number[]> } | null = null;
     try {
       // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
       [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly), q.beachRides > 0) : null, q.people > 0 && variants + own + humans > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.lifeFingers, q.barLife) : null]);
@@ -410,6 +416,7 @@ export class StreetLife {
       if (hair) {
         const hm = hairMaterial(this.u, shared, ppl.anim, ppl.look, hair, q.hairCards);
         hair.geoms.forEach((geom, k) => { if (geom && k < HAIR_GROUPS) add(`hairs_${k}`, geom, hm, B.hair + k, 1); });
+        hair.light.forEach((geom, k) => { if (geom && k < HAIR_GROUPS) add(`hairs_l${k}`, geom, hm, B.hairLight + k, 1); });
         bytes += hair.bytes;
         this.counts.downloadMB += hair.download / 1048576;
       }
@@ -536,11 +543,12 @@ export class StreetLife {
       }
     };
     worker.onerror = (e) => { this.note = `no street life: ${e.message}`; };
-    const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
+    const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people + this.standPeople, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
       q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose, this.driverR,
       veh?.outer.some((g) => g) ? q.lifeCarOuter : 0, this.groups.some((g) => g.mesh.name.startsWith('life_hairs_')) ? q.hairCards : 0,
       // (with no near level of the stands, theirs is where a load's bottles are drawn one by one: src/render/tradeLoads.ts)
-      this.hawkers, q.tradeNear || q.drinks, Math.min(q.trade, q.peopleRadius), q.trade > 0 ? q.tradePeople : 0, Math.min(q.tradeClose, q.tradeNear)]);
+      this.hawkers, q.tradeNear || q.drinks, Math.min(q.trade, q.peopleRadius), this.standPeople, Math.min(q.tradeClose, q.tradeNear),
+      full ? q.lifeFull : 0, q.lifeNear, hair?.geoms.some((g) => g) ? q.hairFull : 0, ...(ppl?.look.holds ? this.heldTo : [0, 0, 0])]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}),
@@ -746,6 +754,11 @@ export class StreetLife {
   private driverR: number;
   /** the near windows' see-through range (m), the windows' programs' uniform */
   private readonly glassR = { value: 0 };
+
+  /** Quality.lifeFull, lifeNear and hairFull changed while running: an A/B in one page (tools/trade/stands/busytest.mjs) */
+  setNearLimits(full: number, near: number, hair: number): void {
+    this.worker?.postMessage({ type: 'nearLimits', full, near, hair } satisfies SimRequest);
+  }
 
   /** profiling and look-dev: leave the groups whose names start with `prefix` (veh0, vehfar, ped1, dog, birds, vehshadow, ...) undrawn */
   hide(prefix: string, off = true): void {

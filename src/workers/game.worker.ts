@@ -552,7 +552,7 @@ function want(g: Game): void {
         const cy = Math.max(detail[1] + j * CHUNK, Math.min(n, detail[1] + (j + 1) * CHUNK));
         if ((cx - e) ** 2 + (cy - n) ** 2 <= r * r) {
           for (let k = 0; k < PARTS; k++) next.add(i * 4096 + j + k * PART);
-          if (poles || signs || masts || stands) next.add(i * 4096 + j + POLES * PART);
+          if (poles || signs || ads || masts || stands) next.add(i * 4096 + j + POLES * PART);
           if (cityStands) next.add(i * 4096 + j + STANDS * PART);
         }
       }
@@ -569,12 +569,12 @@ function want(g: Game): void {
     if ((cx - fx) ** 2 + (cy + fz) ** 2 > (COLLIDE_R + 150) ** 2) g.chunk_remove(k);
     else next.add(k);
   }
-  for (const k of next) if (k >= POLES * PART && !g.chunk_has(k)) polesInto(g, k);
+  for (const k of next) if (Math.floor(k / PART) === POLES && !g.chunk_has(k)) polesInto(g, k);
   let same = next.size === wanted.size;
   if (same) for (const k of next) if (!wanted.has(k)) { same = false; break; }
   if (same) return;
   wanted = next;
-  post({ type: 'want', keys: [...next].filter((k) => k < POLES * PART && !g.chunk_has(k)) });
+  post({ type: 'want', keys: [...next].filter((k) => Math.floor(k / PART) !== POLES && !g.chunk_has(k)) });
 }
 
 let applyMs = 0, applyMax = 0;

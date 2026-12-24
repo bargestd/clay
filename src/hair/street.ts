@@ -1,6 +1,8 @@
 // The street people's hair (Kobina, 19 Nov 2026: "bring it in as our new hair system, by default, wire the hairstyles
 // into the NPCs. choose the lowest fidelity for now"): his hair project's styles (src/hair/vendor, copied as it is) at
-// its coarsest level of detail, baked onto the street's heads by tools/hair/bake.ts (public/data/v1/npc/hair.bin), drawn
+// two levels of detail, full for the nearest few and light for the rest (Quality.hairFull; 20 Dec 2026: in a crowd the
+// full hair was most of what the people cost), baked onto the street's heads by tools/hair/bake.ts (public/data/v1/npc/
+// hair.bin and hair2.bin), drawn
 // as his cards are and lit by his hair shading (render/glsl.ts hairBsdf, Marschner after Karis), under the game's sun,
 // sky, shadows and street lamps.
 //
@@ -12,10 +14,11 @@
 // beyond the range, under a cap or a load), the people's skin takes the hair's colour from the style's scalp map
 // (people's material: `scalp`), as his head material paints it.
 //
-// Cost (perf-gate): a draw a style in view with someone wearing it (16 at most); a vertex the people's middle-level
+// Cost (perf-gate): a draw a style and level in view with someone wearing it (32 at most); a vertex the people's middle-level
 // skinning with one bone (six texel fetches for the record and the list, six for the bone at two frames), two more for
 // the face's head size; a pixel one fetch of the atlas (1024 square, 5.6 MB with its mipmaps) and his shading (three
-// lobes and the scattering, a few dozen instructions a light). Triangles: 616 (short locs) to 5,692 (an afro) a head.
+// lobes and the scattering, a few dozen instructions a light). Triangles a head: 7,382 to
+// 63,420 full (his level 0), 1,532 to 8,324 light (his level 2).
 // Nothing on the CPU a frame.
 import * as THREE from 'three';
 import type { SharedUniforms } from '../render/materials';
@@ -31,6 +34,8 @@ export interface StreetHair {
   meta: HairPackMeta;
   /** a style's cards, by slot (null: none baked) */
   geoms: (THREE.InstancedBufferGeometry | null)[];
+  /** the same styles light (his level 2, hair2.bin): for everybody but the nearest Quality.hairFull */
+  light: (THREE.InstancedBufferGeometry | null)[];
   /** his strand atlas: R alpha, G a strand's own number, B and A its direction (tools/hair/atlas.py) */
   atlas: THREE.Texture;
   /** the styles' scalp maps, one under another (SCALP_SIZE square each, a slot's row of them by slot) */
@@ -41,16 +46,18 @@ export interface StreetHair {
 /** each style's roughness, softness (his: 0 glossy fibres, 1 matte coils), specular and scatter, by slot */
 const looks = { value: Array.from({ length: HAIR_SLOTS }, () => new THREE.Vector4(0.32, 0.2, 0.5, 0.75)) };
 
-/** Fetch and build the street's hairstyles: null where the pack is not there (the street then draws scalps alone).
+/** Fetch and build the street's hairstyles, the full ones (`full`: Quality.hairFull over 0; hair.bin) and the light
+ *  (hair2.bin): null where a pack is not there (the street then draws scalps alone).
  *  `bust`: a query the editor adds when it has baked them again (src/npc/life.ts reloadHair) */
-export async function loadStreetHair(root: string, bust = ''): Promise<StreetHair | null> {
+export async function loadStreetHair(root: string, full: boolean, bust = ''): Promise<StreetHair | null> {
+  const file = async (f: string) => { const r = await fetch(root + f + bust); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
+  const pack = async (n: string): Promise<[HairPackMeta, ArrayBuffer]> => Promise.all([file(n + '.json').then((r) => r.json() as Promise<HairPackMeta>), file(n + '.bin').then((r) => r.arrayBuffer())]);
   try {
-    const [meta, buf, img] = await Promise.all([
-      fetch(root + 'hair.json' + bust).then((r) => { if (!r.ok) throw new Error(`hair.json: HTTP ${r.status}`); return r.json() as Promise<HairPackMeta>; }),
-      fetch(root + 'hair.bin' + bust).then((r) => { if (!r.ok) throw new Error(`hair.bin: HTTP ${r.status}`); return r.arrayBuffer(); }),
+    const [[meta, buf], big, img] = await Promise.all([
+      pack('hair2'), full ? pack('hair') : null,
       fetch(root + 'hair_atlas.webp').then((r) => { if (!r.ok) throw new Error(`hair_atlas.webp: HTTP ${r.status}`); return r.blob(); }),
     ]);
-    if (meta.v !== PACK_VERSION || meta.vertex !== HAIR_VERTEX) throw new Error(`hair.json is version ${meta.v}, the game reads ${PACK_VERSION}`);
+    for (const m of big ? [meta, big[0]] : [meta]) if (m.v !== PACK_VERSION || m.vertex !== HAIR_VERTEX) throw new Error(`the hair pack is version ${m.v}, the game reads ${PACK_VERSION}`);
     const bmp = await createImageBitmap(img, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const atlas = new THREE.Texture(bmp);
     atlas.colorSpace = THREE.NoColorSpace;
@@ -60,6 +67,7 @@ export async function loadStreetHair(root: string, bust = ''): Promise<StreetHai
     atlas.anisotropy = 4;
     atlas.needsUpdate = true;
     let bytes = Math.round((bmp.width * bmp.height * 4 * 4) / 3);
+    const styles = (meta: HairPackMeta, buf: ArrayBuffer): (THREE.InstancedBufferGeometry | null)[] => {
     const geoms: (THREE.InstancedBufferGeometry | null)[] = Array(HAIR_SLOTS).fill(null);
     for (const s of meta.slots) {
       const vc = s.vertices;
@@ -86,6 +94,9 @@ export async function loadStreetHair(root: string, bust = ''): Promise<StreetHai
       bytes += vc * HAIR_VERTEX + s.indices * (s.wide ? 4 : 2);
       looks.value[s.slot].set(s.roughness, s.softness, 0.5, 0.75);
     }
+    return geoms;
+    };
+    const light = styles(meta, buf), geoms = big ? styles(big[0], big[1]) : light.map(() => null);
     const n = meta.scalp.size;
     const scalp = new THREE.DataTexture(new Uint8Array(n * n * HAIR_SLOTS), n, n * HAIR_SLOTS, THREE.RedFormat, THREE.UnsignedByteType);
     meta.slots.forEach((s, k) => (scalp.image.data as Uint8Array).set(new Uint8Array(buf, meta.scalp.byte + k * n * n, n * n), s.slot * n * n));
@@ -97,7 +108,7 @@ export async function loadStreetHair(root: string, bust = ''): Promise<StreetHai
     scalpCentres.value[1].fromArray(meta.heads.f.centre);
     // (the people's heads take their hair's colour from these from now on: src/hair/scalp.ts)
     scalpMaps.value = scalp;
-    return { meta, geoms, atlas, scalp, bytes, download: buf.byteLength + img.size };
+    return { meta, geoms, light, atlas, scalp, bytes, download: buf.byteLength + (big?.[1].byteLength ?? 0) + img.size };
   } catch (e) {
     console.warn(`street hair: ${e instanceof Error ? e.message : String(e)}`);
     return null;

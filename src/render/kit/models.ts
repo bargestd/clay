@@ -595,7 +595,7 @@ function mast(): Kit {
 
 // ------------------------------------------------------------------ the library
 const SHOP_SIGNS: [number, string, number][] = [
-  [SIGN.momo, 'Mobile money', C.containerYellow], [SIGN.godIsKing, 'Provisions', C.containerBlue], [SIGN.phones, 'Phone repairs', C.containerRed],
+  [SIGN.momo, 'MoCa mobile cash', 0x0d5557], [SIGN.godIsKing, 'Provisions', C.containerBlue], [SIGN.phones, 'Phone repairs', C.containerRed],
   [SIGN.nyameAdom, 'Spare parts', C.containerGreen], [SIGN.blessedHands, 'Salon', 0xb04a7a], [SIGN.sweetMother, 'Chop bar', C.containerGreen],
 ];
 const KIOSK_SIGNS: [number, string, number][] = [

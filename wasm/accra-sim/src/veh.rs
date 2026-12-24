@@ -1513,7 +1513,7 @@ impl Sim {
                         let clear = !fresh || self.n_prio_eta[n] > 2.8 + through / 6.0;
                         // (into a roundabout it does not push in, and enters only with room on the ring beyond it: one that
                         // pushed in, or stopped on the ring, held up the ring behind it, and the ring was what it waited on)
-                        let into_ring = fl & F_ROUNDABOUT == 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0;
+                        let into_ring = nd != NONE && fl & F_ROUNDABOUT == 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0;
                         let clear = clear || now - self.v.waved[i] < 0.6;
                         let patient = jn < 14.0 || into_ring;
                         // (across the line with the junction its own, it goes through with it: the main road brakes for

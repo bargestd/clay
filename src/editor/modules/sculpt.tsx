@@ -24,6 +24,7 @@ import { place, placeSculpt } from '../../render/placeWorker';
 import type { StampResult } from '../../gen/place/strokes';
 import type { LayerKind } from '../../workers/protocol';
 import { assetsGroundChanged } from './placedAssets';
+import { binsGroundChanged } from './cityBins';
 import { standsGroundChanged } from './cityStands';
 import { linesGroundChanged } from './powerLines';
 import { fxGroundChanged } from './fx';
@@ -100,6 +101,7 @@ function rebuildOn(keys: Iterable<string>): void {
   for (const k of keys) regenBlock(k, STANDING);
   host().drawnRoads.rebuild();
   assetsGroundChanged();
+  binsGroundChanged();
   standsGroundChanged();
   linesGroundChanged();
   fxGroundChanged();

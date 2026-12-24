@@ -75,9 +75,12 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the waste bins by the gates, in the yards, at shops, markets and junctions (Quality.wasteBins > 0: src/gen/wasteBins.ts) */ wasteBins?: boolean;
   /** how much of a crash's fracture is made (src/destruct/blows.ts FractureLook: Quality.fractureBodies, fractureRubble,
    *  fractureRough, crackMin) */ fracture?: [number, number, number, number];
-  /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }
+  /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean;
+  /** the shops' insides are stocked rooms (Quality.shopRoom > 0) */ shopRooms?: boolean;
+  /** open shops put goods out in front of them (Quality.shopRoom and trade on) */ shopFronts?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind;
-  /** (a 'collide' job of the market stands alone, file 's|<roads>': what is solid of them, src/gen/collide.ts collideStands) */ stands?: Float32Array }
+  /** (a 'collide' job of the market stands alone, file 's|<roads>': what is solid of them, src/gen/collide.ts collideStands; of a 'bdetail'
+   *  job: their outlines, eight floats each, kept clear of in the yards) */ stands?: Float32Array }
 export interface GenCancel { type: 'cancel'; id: number }
 /** placed structures' zones: the road base leaves the pipeline's decks under them out (src/gen/roads.ts setRoadZones) */
 export interface GenZones { type: 'zones'; zones: RoadZone[] }

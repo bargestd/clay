@@ -218,8 +218,7 @@ pub const DEBRIS: u32 = 44;
 /// record's size and more, so the stands' renderer draws the very stand that stood there
 pub const AD_STAND: u32 = 45;
 /// a selling point (wasm/accra-trade STAND: umbrella stands, tables, booths, kiosks), its recipe in the variant: knocked
-/// over by the speed its size asks, and loose it carries where it stood (east, north) in its loose record's size and more, so
-/// the stands' renderer draws the very stand that stood there (src/game/shared.ts STAND)
+/// over by the speed its size asks, and loose it carries where it stood as an AD_STAND does (src/game/shared.ts STAND)
 pub const STAND: u32 = 47;
 /// a compound wall's strength by its material (src/gen/walls.ts WALL_MAT), J across it at the blow: it cracks, it has a
 /// hole knocked in (the car stopped), it is broken through (the car goes on, slowed by breaking it and by the weight it

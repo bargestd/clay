@@ -13,6 +13,8 @@
  * is grown against the head's distance field joined to a neck and shoulders laid round the skeleton (`bust`).
  *
  *   bun tools/hair/bake.ts                         every slot, into public/data/v1/npc/hair.bin and hair.json
+ *                                                  and the same styles light (level 2) into hair2.bin and hair2.json
+ *   bun tools/hair/bake.ts --light-only            the light ones alone
  *   bun tools/hair/bake.ts --only=3,11 --stats     some slots, counts only
  *   bun tools/hair/bake.ts --slots=<file>          the slots from a file (the editor's, unsaved: tools/vite.hair.ts)
  *
@@ -39,8 +41,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = new Map(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? '1'] as [string, string]; }));
 const only = args.get('only')?.split(',').map(Number);
 const statsOnly = args.has('stats');
-/** the level of detail baked: his coarsest (Kobina: "the lowest fidelity for now") */
-const LOD = Number(args.get('lod') ?? 3);
+/** the level of detail of the full hair: his finest, for the nearest few alone since 20 Dec 2026 (Quality.hairFull) */
+const LOD = Number(args.get('lod') ?? 0);
+/** and the light one everybody but the nearest few wears (Quality.hairFull) */
+const LIGHT = 2;
 
 interface HeadMeta { joint: number[]; centre: number[]; neck: number[]; chest: number[]; armL: number[]; armR: number[]; bone: number; cut: number }
 const heads = JSON.parse(readFileSync(`${ROOT}/tools/hair/heads/heads.json`, 'utf8')) as Record<'m' | 'f', HeadMeta>;
@@ -125,7 +129,7 @@ function scalpCover(hs: HairSystem): Uint8Array {
   return out;
 }
 
-function build(sex: 'm' | 'f', styleId: string, settings: StyleSettings, edits: GroomOp[], scalpCfg: unknown, ctx: Ctx): Built {
+function build(sex: 'm' | 'f', styleId: string, settings: StyleSettings, edits: GroomOp[], scalpCfg: unknown, ctx: Ctx, lod: number): Built {
   const t0 = performance.now();
   const base = styleById(styleId);
   if (!base) throw new Error(`no hairstyle ${styleId}`);
@@ -138,8 +142,8 @@ function build(sex: 'm' | 'f', styleId: string, settings: StyleSettings, edits: 
   hs.show({ hair: true, sideburns: true, beard: false, moustache: false, brows: false });
   hs.setFace(DEFAULT_FACE);
   hs.setStyle(asset);
-  const cards = asset.lods[LOD];
-  const stand = (hs as unknown as { standIn(l: number): { opaque: THREE.BufferGeometry; cards: number } | null }).standIn(LOD);
+  const cards = asset.lods[lod];
+  const stand = (hs as unknown as { standIn(l: number): { opaque: THREE.BufferGeometry; cards: number } | null }).standIn(lod);
   const body = hs.exportStandIns().body;
   // (parts: kind 0 the style's cards, 1 short hair standing in for strands, 2 a clump of coils on an afro's coat, 3 the
   // afro's body; what the game's material does with each: src/hair/material.ts)
@@ -238,6 +242,8 @@ const world = JSON.parse(readFileSync(`${ROOT}/public/edits/world.json`, 'utf8')
 const slotsFile = args.get('slots');
 const slots = slotsFrom(slotsFile ? (JSON.parse(readFileSync(slotsFile, 'utf8')) as Record<string, unknown>) : world.settings?.hair);
 const ctx: Partial<Record<'m' | 'f', Ctx>> = {};
+/** every slot at a level of detail, into <name>.bin and <name>.json */
+function bake(lod: number, name: string): void {
 const out: Built[] = [];
 const packed: PackedSlot[] = [];
 let vtotal = 0, itotal = 0;
@@ -246,7 +252,7 @@ for (let k = 0; k < slots.length; k++) {
   const sex = k < 8 ? 'm' : 'f';
   if (only && !only.includes(k)) continue;
   ctx[sex] ??= context(sex);
-  const b = build(sex, slot.style, slot.settings, slot.edits, slot.scalp, ctx[sex]!);
+  const b = build(sex, slot.style, slot.settings, slot.edits, slot.scalp, ctx[sex]!, lod);
   const vc = b.pos.length / 3;
   console.log(`slot ${String(k).padStart(2)} ${sex} ${slot.style.padEnd(18)} cards ${String(b.cards).padStart(4)} + stand-ins ${String(b.standIns).padStart(4)} + body ${String(b.body).padStart(5)} tris = ${String(b.triangles).padStart(5)} triangles, ${String(vc).padStart(5)} vertices, ${b.ms.toFixed(0)} ms`);
   out.push(b);
@@ -281,11 +287,14 @@ if (!statsOnly) {
   out.forEach((b, k) => new Uint8Array(buf, vbytes + ibytes + k * SCALP_SIZE * SCALP_SIZE, SCALP_SIZE * SCALP_SIZE).set(b.scalp));
   // (where his scalp map is looked up from, in each street head's rest pose)
   const centre = (sex: 'm' | 'f') => { const { s, o } = ctx[sex]?.fit ?? fitOf(sex); return [0, 1, 2].map((a) => +(([0, -0.01, 0][a] - o[a]) / s).toFixed(5)); };
-  const meta: HairPackMeta = { v: PACK_VERSION, lod: LOD, vertex: HAIR_VERTEX, bytes: buf.byteLength, slots: packed, scalp: { size: SCALP_SIZE, byte: vbytes + ibytes },
+  const meta: HairPackMeta = { v: PACK_VERSION, lod, vertex: HAIR_VERTEX, bytes: buf.byteLength, slots: packed, scalp: { size: SCALP_SIZE, byte: vbytes + ibytes },
     heads: { m: { bone: heads.m.bone, joint: heads.m.joint, centre: centre('m') }, f: { bone: heads.f.bone, joint: heads.f.joint, centre: centre('f') } } };
   const dir = `${ROOT}/public/data/v1/npc`;
   mkdirSync(dir, { recursive: true });
-  writeFileSync(`${dir}/hair.bin`, new Uint8Array(buf));
-  writeFileSync(`${dir}/hair.json`, JSON.stringify(meta));
-  console.log(`wrote public/data/v1/npc/hair.bin (${(buf.byteLength / 1024).toFixed(0)} kB) and hair.json`);
+  writeFileSync(`${dir}/${name}.bin`, new Uint8Array(buf));
+  writeFileSync(`${dir}/${name}.json`, JSON.stringify(meta));
+  console.log(`wrote public/data/v1/npc/${name}.bin (${(buf.byteLength / 1024).toFixed(0)} kB) and ${name}.json`);
 }
+}
+if (!args.has('light-only')) bake(LOD, 'hair');
+if (!statsOnly || args.has('light-only')) bake(LIGHT, 'hair2');

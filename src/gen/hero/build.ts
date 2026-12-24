@@ -10,6 +10,7 @@ import type {
   Arcade, Balconies, Canopy, CurtainSkin, DiagridSkin, Finish, FrameSkin, Glass, HeroSpec, MosaicSkin, OpenSkin, Part, PunchedSkin, RibbonSkin, RoofSpec,
   Hex, ShopsSkin, Side, Skin, SkinRule, SolidSkin, Terrace, Tier,
 } from '../../hero/types';
+import { shopNumber, shopSells } from '../openings';
 import { FIN, rgbHex, type Stream } from './out';
 import { bearing, centroid, cleanRing, mainAxis, offsetRing, resample, roundRing, signedArea, splitRuns, type Run, type V2 } from './outline';
 
@@ -17,7 +18,7 @@ export interface Site {
   /** with the shop gate models (Quality.shopGates): a shop's opening gets a gate record in `out` (the detail pass's;
    *  null in the shell pass, which only leaves out the drawn shutter), Props' format (src/gen/buildingDetail.ts
    *  BPROP.shopGate), of the editor's kind and share open if it set them */
-  shops?: { out: number[] | null; kind?: number; open?: number };
+  shops?: { out: number[] | null; kind?: number; open?: number; sells?: number; stock?: number };
   /** outer ring, local metres, counter-clockwise */
   ring: V2[];
   /** ground datum (terrain at the centroid) and the lowest terrain point under the footprint */
@@ -260,6 +261,20 @@ function emitBay(c: Ctx, skin: Skin, b: Bay, s0: number, s1: number, h0: number,
   }
 }
 
+let shopRooms = false;
+/** at the worker's init (Quality.shopRoom): an open shop's inside is a stocked room drawn by the glass's shader */
+export function setShopRooms(on: boolean): void { shopRooms = on; }
+/** a shop's opening [a, e] from its floor h0 to its head as one pane whose pixels look into its stocked room (src/render/
+ *  heroMaterial.ts gShop, src/render/shopStock.ts): the spandrel's and the rail's flags together say so, its colour bytes
+ *  what it sells, how full, its bay, and whether there is glass in it */
+function shopRoomPane(c: Ctx, b: Bay, f: Face, a: number, e: number, h0: number, h1: number, d: number, glazed: boolean): void {
+  const num = shopNumber(c.seed), k = (b.runIdx * 5 + b.k) & 63, st = c.gl;
+  if (glazed) setFrame(st, '#3b3e42', 0.06); else setFrame(st, '#000000', 0);
+  setGlass(st, { tint: '#ffffff', refl: 0, lit: 'always' }, e - a, h1 - h0, num, 48);
+  st.c[0] = 20 + 40 * (c.shops?.sells ?? shopSells(num, k)); st.c[1] = Math.round(255 * (c.shops?.stock ?? 0.65 + 0.35 * rand01(c.seed, 311))); st.c[2] = k * 4; st.c[3] = glazed ? 255 : 0;
+  gq(st, f, a, e, h0, h1, d, 0, 0);
+}
+
 const SHUTTERS = ['#8d9196', '#6f7f8f', '#5f7a62', '#8a4e3f', '#9aa0a6', '#4f6d8f'];
 /** a building's shop gates by its seed, as the city's shops' (src/gen/buildingDetail.ts shopKind) */
 function shopKindOf(seed: number): number {
@@ -290,9 +305,12 @@ function shopsBay(c: Ctx, sk: ShopsSkin, b: Bay, s0: number, s1: number, h0: num
   revealQuads(c.dt, f, a, e, h0, top, -rv, g);
   if (pick < glazed) {
     // a glazed shopfront, lit inside (its light reaches the pavement at night)
-    setFrame(c.gl, '#3b3e42', 0.06);
-    setGlass(c.gl, { tint: '#9fb0b4', refl: 0.2, lit: 'always' }, e - a, b.y1 - b.y0, hash(c.seed, b.k, b.runIdx), 1);
-    gq(c.gl, f, a, e, h0 + 0.35, top - 0.1, -rv + 0.05, 0, 0.35);
+    if (shopRooms) shopRoomPane(c, b, f, a, e, h0 + 0.35, top - 0.1, -rv + 0.05, true);
+    else {
+      setFrame(c.gl, '#3b3e42', 0.06);
+      setGlass(c.gl, { tint: '#9fb0b4', refl: 0.2, lit: 'always' }, e - a, b.y1 - b.y0, hash(c.seed, b.k, b.runIdx), 1);
+      gq(c.gl, f, a, e, h0 + 0.35, top - 0.1, -rv + 0.05, 0, 0.35);
+    }
     setOpaque(c.op, '#3b3e42', 'metal', 0.9);
     fq(c.op, f, a, e, h0, h0 + 0.35, -rv + 0.04, g);
     fq(c.op, f, a, e, top - 0.1, top, -rv + 0.04, g);
@@ -307,6 +325,7 @@ function shopsBay(c: Ctx, sk: ShopsSkin, b: Bay, s0: number, s1: number, h0: num
       sh.out.push(31, fr.X(mid, 0), -fr.Z(mid, 0), h0, Math.atan2(f.nx, f.ny),
         kind | (open ? 8 : 0) | (Math.min(127, Math.round((e - a) * 20)) << 4) | (hc << 11) | ((c.seed & 255) << 16));
     }
+    if (shopRooms) { shopRoomPane(c, b, f, a, e, h0, top, -rv - 0.02, false); return; }
     setOpaque(c.op, sk.inside ?? '#3a3532', 'render', 0.35, 0.6);
     fq(c.op, f, a, e, h0, top, -rv - 1.2, g);
     revealQuads(c.dt, f.shifted(-rv), a, e, h0, top, -1.2, g);

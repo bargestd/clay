@@ -2,6 +2,7 @@
 // the editor (src/editor/boot.tsx, loaded only then, as its own chunk); the editor reaches the game through nothing
 // else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
 // Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
+import type { WasteBins } from '../render/wasteBins';
 import type { Trade } from '../render/trade';
 import type { BedShape } from '../render/water/seaBed';
 import type { GrassBlades } from '../render/grass';

@@ -36,6 +36,13 @@ export const BPROP = {
   shopFront: 46,
 } as const;
 
+let frontsOut = false;
+/** at the worker's init (Quality.shopRoom and trade on): open shops put goods out where there is room */
+export function setShopFronts(on: boolean): void { frontsOut = on; }
+export const shopFrontsOn = (): boolean => frontsOut;
+/** how far out each kind's goods come from its wall (m), and half how wide they stand (tools/trade/shops/recipes.json) */
+const FRONT_OUT = [1.75, 0.9, 0.6, 0.85, 1.5, 0.95], FRONT_HALF = [1.8, 1.65, 1.8, 1.75, 1.95, 1.9];
+
 /** a shop's gates by its seed (src/render/kit/shopGates.ts: perforated grille, roller shutter, glass doors, steel bar
  *  grille, ribbed steel doors): roller shutters the most, glass the fewest */
 function shopKind(seed: number): number {
@@ -275,6 +282,17 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
               const [px, py] = at(B.margin + (k + 0.5) * B.bw);
               const open = rand01(seed, 180 + k) < share ? 8 : 0;
               out.push(BPROP.shopGate, px, py, g, heading, kind | open | (Math.round(Math.max(0.5, B.bw - 0.55) * 20) << 4) | ((seed & 255) << 16));
+              // (its goods outside, at two open shops in three: the ground free to the next wall, house, road or pavement)
+              // (none where the gate's leaves stand out from the wall, open: they would stand in the goods)
+              if (frontsOut && open && kind < 3 && B.bw >= 2.9 && B.bw <= 4.7 && roomReady() && rand01(seed, 210 + k) < 0.66) {
+                const sells = ed?.shopSells ?? shopSells(shopNumber(seed), k), u = B.margin + (k + 0.5) * B.bw, w = Math.min(FRONT_HALF[sells], B.bw * 0.5) - 0.05, D = FRONT_OUT[sells];
+                if (porchRoom(ax, ay, tx, ty, u - w, u + w, D, b) >= D) {
+                  out.push(BPROP.shopFront, px, py, g, heading, sells | ((rand01(seed, 230 + k) * 4096) | 0) << 3);
+                  // (and what the job places after them, the waste bins, keeps clear of them)
+                  const [cx, cy] = at(u - w), [dx, dy] = at(u + w);
+                  yard().block(new Float32Array([cx, cy, dx, dy, dx + nx * D, dy + ny * D, cx + nx * D, cy + ny * D]));
+                }
+              }
             }
           }
           // a sign board over every shopfront bay (on the painted band, 2.55 to 3.15 m) and an awning under it on most

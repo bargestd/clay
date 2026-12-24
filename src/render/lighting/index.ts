@@ -3,6 +3,7 @@
 // (High and Ultra since 8 Oct 2026; `?light=0|1` overrides), so Low and Medium never fetch it. Shadows are wired from
 // outside the layer code: every mesh added to the scene receives them, and casters are chosen by the streamed
 // objects' name prefixes.
+import { shopLight } from '../shopLight';
 import * as THREE from 'three';
 import type { SunLight } from 'three/addons/lights/SunLight.js';
 import type { Quality } from '../../core/quality';
@@ -216,6 +217,7 @@ export class Lighting {
     this.sun.intensity = sky.sun.intensity * L.sun;
     // (the sun's light and colour above follow its height in the sky: src/render/sky.ts; so does the fill)
     sky.hemi.intensity = this.hemiBase * L.hemi * sky.fill;
+    if (shopLight.on) shopLight.set(this.sun, sky.hemi);
     if (this.shadow) {
       // nothing is nearer than the roofs below (towers reach ~110 m); the shadows reach farther the higher the camera
       this.shadow.nearHint = Math.max(0, agl - 130) * 0.9;

@@ -756,6 +756,9 @@ const DM_CLOTH_NORMAL = /* glsl */ `
  *  cannot */
 export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, level: number, cast = false, look: PeopleLook | null = null,
   cut = false): THREE.Material {
+  // (3: the close level, which skins as the near one does; Adam's has its fabrics and its faces' marks besides)
+  const close = level === 3;
+  if (close) level = 0;
   const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
   const mat = cast ? castMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
   const prints = look?.prints ?? true;

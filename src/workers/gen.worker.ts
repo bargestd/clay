@@ -409,7 +409,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       // src/gen/buildingsM5.ts planEdited), their parts on that; hidden ones none, and the ones the roof kernel draws
       // from an authored spec (`bare`) none when edited (a change of its shops' gates alone leaves it as it is)
       const ed = buildingEditsFor(pack, slice, centre);
-      const shopOnly = (b: number) => Object.keys(ed!.raw.get(b) ?? {}).every((k) => k === 'shopGate' || k === 'shopOpen');
+      const shopOnly = (b: number) => Object.keys(ed!.raw.get(b) ?? {}).every((k) => k === 'shopGate' || k === 'shopOpen' || k === 'shopSells' || k === 'shopStock');
       if (ed) skip = new Set([...(skip ?? []), ...ed.skip, ...[...ed.edited].filter((b) => bare.has(b) && !shopOnly(b))]);
       const yards = yardShare > 0 ? await getYards(m.file.replace('packs/p_', 'packs/y_')) : null;
       // (the waste bins, Quality.wasteBins: by the gates and in the yards, clear of the walls: src/gen/wasteBins.ts)
@@ -620,6 +620,8 @@ function handle(m: GenRequest): void {
     wallConc = m.concrete === true;
     if (m.fracture) setFractureLook({ cap: m.fracture[0], rubbleCap: m.fracture[1], rough: m.fracture[2], minCrack: m.fracture[3] });
     shopKit = m.shops === true;
+    setShopFronts(m.shopFronts === true);
+    setShopRooms(m.shopRooms === true);
     occluders = m.occluders === true;
     setRoofKit((m.roofKit ?? 0) > 0);
     setSecretRoofs(m.secretRoofs ?? 0);

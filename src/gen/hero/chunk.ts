@@ -117,7 +117,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       knL.push(...packConcrete(concreteOf(ov!.surfaceLook, buildingConcrete(ov!.concId ?? spec.id)), new Uint8Array(LOOK_BYTES)));
     }
     try {
-      buildHero(spec, { ring, g, gmin, seed, party, shops: shops ? { out: shopRecs, kind: ed?.shopGate, open: ed?.shopOpen } : undefined }, op, dt, gl);
+      buildHero(spec, { ring, g, gmin, seed, party, shops: shops ? { out: shopRecs, kind: ed?.shopGate, open: ed?.shopOpen, sells: ed?.shopSells, stock: ed?.shopStock } : undefined }, op, dt, gl);
       if (!spec.procedural?.roofOnly) skip.add(b);
       n++;
     } catch (e) {

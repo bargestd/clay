@@ -125,6 +125,9 @@ function editOf(e: EntityBase): BuildingEdit {
   // its shops' gates (src/render/shopGates.ts): their kind and how many stand open
   if (Number(x.shopGate) >= 0) out.shopGate = Number(x.shopGate);
   if (Number(x.shopOpen) >= 0) out.shopOpen = +Number(x.shopOpen).toFixed(2);
+  // and what they sell, how full (src/render/shopStock.ts)
+  if (Number(x.shopSells) >= 0) out.shopSells = Number(x.shopSells);
+  if (Number(x.shopStock) >= 0) out.shopStock = +Number(x.shopStock).toFixed(2);
   // its outline, reshaped (src/editor/modules/buildingShape.tsx)
   if (Array.isArray(x.shape) && x.shape.length) out.shape = x.shape as number[][];
   // its balconies (src/gen/balconies.ts BalconyEdit; src/editor/panels/balcony.tsx)

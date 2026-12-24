@@ -278,6 +278,8 @@ export class Streaming {
   readonly totalBuildings: number;
   /** layers kept off for now (roads and street detail wait until the city is flyable) */
   readonly held = new Set<LayerKind>();
+  /** the outlines of the selling points in a chunk, for its building-detail job (src/render/trade.ts) */
+  standsOf: ((ci: number, cj: number) => Float32Array | undefined) | null = null;
   /** the parts of the city taken out of the view (`setShown`): a layer's objects whose names start with a prefix,
    *  each part held in a group outside the scene */
   private readonly away = new Map<string, { kind: LayerKind; prefix: string; hold: THREE.Group }>();
@@ -370,7 +372,7 @@ export class Streaming {
         if (!file) { s.state = 'empty'; return; }
         s.state = 'queued';
         l.nQueued++;
-        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: 0 });
+        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: 0, stands: l.spec.kind === 'bdetail' ? this.standsOf?.(c.ci, c.cj) : undefined });
       }
       if (s.state === 'queued' && s.job) {
         if (this.visible === null) {
@@ -426,7 +428,7 @@ export class Streaming {
         }
         const file = fileOf(l, c);
         if (!file) continue;
-        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: c.dist * l.spec.bias });
+        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: c.dist * l.spec.bias, stands: l.spec.kind === 'bdetail' ? this.standsOf?.(c.ci, c.cj) : undefined });
       }
     }
   }

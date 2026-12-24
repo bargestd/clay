@@ -1,12 +1,20 @@
 // M0 materials, ported from the reference viewer: procedural window shader on metre-space facade UVs, flat-shaded
 // vertex-coloured buildings, painted-ground terrain with fbm micro-variation. All GLSL lives in src/render/ so a WebGPU
 // port (TSL) only touches this folder (docs/ARCHITECTURE.md §8.9).
+import { SHOP_ROOM_GLSL, type ShopStockUniforms } from './shopStock';
 import * as THREE from 'three';
 import { SHOP_COLOURS } from '../core/shopColours';
 import type { RoadUniforms } from './roadMaterial';
 import { CITY_PROBE, SURFACE_GLSL, reliefTexture } from './surfaces';
 import { CRACK_GLSL } from '../destruct/crackStrips';
 import { FADE_GLSL, fadeUniform, setFadeReach } from './fade';
+import { OPENINGS_GLSL, OPENINGS_VERT, OPENINGS_VERT_PARS } from './openingsGlsl';
+import type { OpeningsUniforms } from './openings';
+import { ANTI_TILE_GLSL } from './antiTile';
+import { NOISE_CELLS } from './wearNoise';
+import { CONC_GLSL } from '../surface/glsl';
+import { THATCH_GLSL } from '../surface/thatch';
+import { concUniforms } from '../surface/library';
 
 export const BAY = 3.0;      // facade bay width (m)
 export const FLOOR = 3.2;    // storey height (m)
@@ -492,6 +500,11 @@ const FACADE_GLSL = /* glsl */ `
       vec3 inside = vec3(0.045, 0.04, 0.04) + 0.05 * smoothstep(1.0, 2.2, yf);
       alb = mix(alb, mix(inside, shutter, closed), win);
       rough = mix(rough, mix(0.2, 0.45, closed), win);
+      #if SHOP_ROOM > 0
+      // (what it sells is drawn with the lights: below, after the glass)
+      fShop = win * (1.0 - closed); fShopP = vec2(xb, yf);
+      fShopB = vec4(bw, bi, step(0.33, bhash(bi + floor(hs * 97.0), 9.0)), 0.0);
+      #else
       // the shop's lights at night, where its inside shows (an open shop's, and behind the gate models' holes and glass)
       // (dim and uneven, brightest under the ceiling; a third of them dark)
       float lit = step(0.33, bhash(bi + floor(hs * 97.0), 9.0)) * (0.5 + 0.5 * bhash(bi, floor(hs * 31.0)));
@@ -1017,7 +1030,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
   if (ssr) (m.defines as Record<string, string>).FACADE_SSR = '';
   FACADE.uFacade.value.set(glass > 0 ? 1 : 0, relief ? look.relief : 0);
   const rt = relief ? reliefTexture() : null;
-  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}${roofKit}` : 'building-m0');
+  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}${roofKit}${openings}${conc ? 'c' : ''}s${shops?.level ?? 0}` : 'building-m0');
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, uShopR: FACADE.uShopR, ...CITY_PROBE, ...ROOF_KIT_U, uFade: fadeUniform,
       uRelief: { value: rt?.tex ?? null }, uReliefG: { value: rt?.g ?? new THREE.Vector2() } });
@@ -1089,6 +1102,10 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
         uniform float uShopR;
         ${NOISE_GLSL}
         ${CRACK_GLSL}
+        #if SHOP_ROOM > 0
+        ${SHOP_ROOM_GLSL}
+        float fShop = 0.0; vec4 fShopB = vec4(0.0); vec2 fShopP = vec2(0.0);
+        #endif
         ${FACADE_GLSL}
         #if ROOF_KIT > 0 || CONC > 0
         ${FADE_GLSL}
@@ -1384,6 +1401,23 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             normal = normalize(normal + fGlass * (gTilt.x * sT + gTilt.y * sB));
             totalEmissiveRadiance += gIn * (1.0 - gFv) * gTint * fGlass;
             fRefl = clamp((gF0 - 0.045) / 0.3, 0.0, 1.0);
+          }
+          #endif
+          #if SHOP_ROOM > 0
+          if (fShop > 0.003) {
+            // the shop's inside: the ray into its room (shopStock.ts), its kind the building's or, none set, the bay's own
+            vec3 hN = normalize((vec4(sN, 0.0) * viewMatrix).xyz), hT = normalize((vec4(sT, 0.0) * viewMatrix).xyz);
+            vec3 hE = vHazeW - cameraPosition; float hD = length(hE); hE /= hD;
+            vec3 hV = vec3(dot(hE, hT), hE.y, dot(hE, hN)), hS = vec3(dot(uShopSunDir, hT), uShopSunDir.y, dot(uShopSunDir, hN));
+            vec4 hR = opTex(15);
+            // (src/gen/openings.ts shopSells, the same sum: the goods outside the door are this kind's)
+            float hK = mod(hR.z * 97.0 + fShopB.y * 61.0, 256.0);
+            hK = hR.x > 0.5 ? hR.x - 1.0 : hK < 101.5 ? 0.0 : hK < 137.5 ? 1.0 : hK < 168.5 ? 2.0 : hK < 214.5 ? 3.0 : hK < 240.5 ? 4.0 : 5.0;
+            vec3 hC = shopRoom(fShopP, hV, vec4(0.275, fShopB.x - 0.275, 0.04, 2.45), vec3(fShopB.x, 3.1, max(hR.w * 0.1, 1.6)),
+              vec4(hK, hR.y / 255.0, fShopB.y * 7.0 + hR.z, fShopB.z), hS, step(0.0, hS.z), uNight, hD, sPx);
+            diffuseColor.rgb *= 1.0 - fShop;
+            roughnessFactor = mix(roughnessFactor, 1.0, fShop);
+            totalEmissiveRadiance += hC * fShop;
           }
           #endif
           #else

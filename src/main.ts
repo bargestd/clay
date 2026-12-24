@@ -64,6 +64,8 @@ import { AcUnits } from './render/acUnits';
 import { WasteBins } from './render/wasteBins';
 import { Trade } from './render/trade';
 import { TradeLoads } from './render/tradeLoads';
+import { shopLight } from './render/shopLight';
+import { loadShopStock } from './render/shopStock';
 import type { FallenLeaves } from './render/leaves';
 import { AdStands, SHELTER_CAMPAIGNS } from './render/ads/stands';
 import { TelecomMasts } from './render/masts';
@@ -829,7 +831,7 @@ async function main(): Promise<void> {
   // the shops' gates as the kit's models, with the building detail (src/render/shopGates.ts; Quality.shopGates 0: the
   // facade shader's painted shutters), and the facade shows the shops' insides within their range
   const shopGateFar = Math.max(q.shopGates, q.shopGateFar);
-  const shopGates = q.m5 && q.shopGates > 0 ? new ShopGates(scene, shared, q.shopGates, shopGateFar) : null;
+  const shopGates = q.m5 && q.shopGates > 0 ? new ShopGates(scene, shared, q.shopGates, shopGateFar, q.shopRoom > 0) : null;
   props.shopGates = shopGates;
   // the roofs' water tanks as his tank model near (src/render/roofTanks.ts; Quality.roofTanks 0: the props' cylinder),
   // loaded once the city is flyable
@@ -935,7 +937,11 @@ async function main(): Promise<void> {
     ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared, heroStone), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves, conc: concMat, cover: coverMat }, scene, worldEdits.data.drains ?? [])] : []),
   ], q);
   // first the buildings around the start: flyable sooner
-  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines').add('rparts');
+  if (trade) streaming.standsOf = (ci, cj) => {
+    const [cx, cy] = frame.chunkCentre(ci, cj), h = frame.chunk / 2;
+    return trade.outlines(cx - h, cy - h, cx + h, cy + h);
+  };
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('nearkit').add('lines').add('rparts');
   structures.onZones = (zones, dirty) => {
     pool.setZones({ type: 'zones', zones });
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);
@@ -1781,7 +1787,7 @@ async function main(): Promise<void> {
     ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
     streetBits: {
-      props, gates, trade, signals: () => signals, heads: () => headEdits,
+      props, gates, bins: wasteBins, trade, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
     },
     groundClassAt: (x, y) => {
@@ -2206,6 +2212,11 @@ async function main(): Promise<void> {
         const mainBytes = performance.getEntriesByType('resource').reduce((a, e) => a + ((e as PerformanceResourceTiming).transferSize || 0), 0);
         api.flyableBytes = mainBytes + workerBytes + streaming.packBytes;
         streaming.held.clear();
+        // (the yards are laid out round the selling points: told of them first, a fraction of a second after the rest)
+        if (trade) {
+          streaming.held.add('bdetail');
+          void Promise.race([trade.cityIn, new Promise((r) => setTimeout(r, 8000))]).then(() => { streaming.held.delete('bdetail'); streamT = 1; });
+        }
         streamT = 1;
         $('loading').style.display = 'none';
         readyResolve();

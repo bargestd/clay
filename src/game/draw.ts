@@ -330,11 +330,11 @@ export class GameDraw {
     if (!ppl || !kit.person) return null;
     const levels = ppl.lods[variant];
     if (!levels) return null;
-    // the nearest level the preset has (the close one skins as the near one does)
+    // the nearest level the preset has
     const level = levels[3] ? 3 : levels[0] ? 0 : levels[1] ? 1 : 2;
     const geom = levels[level];
     if (!geom) return null;
-    const ml = level === 3 ? 0 : level;
+    const ml = level;
     const mat = (cut: boolean) => {
       const key = `${ml}${cut}`;
       let m = this.pedMat.get(key);
@@ -777,7 +777,7 @@ export class GameDraw {
       this.loadGeom.set(key, geom);
     }
     if (!geom) return null;
-    const ml = level === 3 ? 0 : level, mk = `${ml}false`;
+    const ml = level, mk = `${ml}false`;
     let mat = this.pedMat.get(mk);
     if (!mat) { mat = kit.person(this.u, this.liveTex, ml, false); this.pedMat.set(mk, mat); }
     let m = this.loadMesh[j];

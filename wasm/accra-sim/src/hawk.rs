@@ -156,6 +156,12 @@ fn porter(h: u32) -> u8 {
 
 #[wasm_bindgen]
 impl Sim {
+    /// How many people have the full model, the near one and the full hair from now on (Cfg::full_n, near_n, hair_full),
+    /// for a comparison in one page (tools/trade/stands/busytest.mjs) and for a preset turned while playing.
+    pub fn set_near_limits(&mut self, full: usize, near: usize, hair: usize) {
+        (self.cfg.full_n, self.cfg.near_n, self.cfg.hair_full) = (full, near, hair);
+    }
+
     /// The stands near the player, the nearest first, STAND_F numbers each (at most MAX_STAND, the rest left out): their sellers and
     /// customers stand where each says from now on, and traffic.bin's stall and kiosk spots are left empty. Call it
     /// when the set round the player changes and when the editor moves or deletes one: the people of a stand that is

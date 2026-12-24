@@ -36,7 +36,7 @@ const PAINTS: number[][] = [[0x2b2d30, 0x34363a, 0x3d3a36], [0x9ea2a6, 0xb6b9bb,
 
 /** the kit's material with the shops' paint, the grille's punched slats (the shop's inside through the holes, lit at
  *  night) and the glass (dark, smooth, the inside lit at night) */
-function shopMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
+function shopMaterial(shared: SharedUniforms, clear = false): THREE.MeshStandardMaterial {
   const m = kitMaterial(shared, THREE.FrontSide);
   const kit = m.onBeforeCompile.bind(m);
   m.onBeforeCompile = (sh, r) => {
@@ -68,20 +68,50 @@ function shopMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
           // (dark tinted glass that mirrors the street: its metalness below)
           sGlass = 1.0;
           diffuseColor.rgb = vec3(0.05, 0.06, 0.065);
-          roughnessFactor = 0.04;
+          roughnessFactor = 0.04;${clear ? `
+          // (seen through, Quality.shopRoom: more of the street in it the flatter it is looked along)
+          diffuseColor.a = mix(0.3, 0.92, pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 3.0));` : ''}
         }`)
       .replace('float metalnessFactor = vKit.z * (1.0 - kPaint);', 'float metalnessFactor = sGlass > 0.5 ? 0.65 : sHole > 0.0 ? 0.0 : vKit.z * (1.0 - kPaint);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // the shop's lights inside, through the grille's holes and the glass, at night
         totalEmissiveRadiance += uNight * vec3(1.0, 0.74, 0.44) * (sHole * 0.28 + sGlass * 0.03);`);
   };
-  m.customProgramCacheKey = () => 'propskit-shopgate';
+  if (clear) { m.transparent = true; m.depthWrite = false; }
+  m.customProgramCacheKey = () => (clear ? 'propskit-shopglass' : 'propskit-shopgate');
   return m;
+}
+
+const GLASS_DOORS = 2;
+/** a gate's triangles with its glass last, the metal and the panes a group each (the kit's models have no index). Once a
+ *  model, some hundred triangles */
+function panesLast(g: THREE.BufferGeometry): void {
+  const kit = g.getAttribute('aKit'), solid: number[] = [], panes: number[] = [];
+  for (let i = 0; i < kit.count; i += 3) {
+    const z = kit.getZ(i);
+    (Math.abs((z <= 1 ? z * 255 : z) - GLASS) < 0.5 ? panes : solid).push(i, i + 1, i + 2);
+  }
+  const order = [...solid, ...panes];
+  for (const at of Object.values(g.attributes) as THREE.BufferAttribute[]) {
+    const from = at.array.slice(), n = at.itemSize;
+    order.forEach((v, k) => { for (let c = 0; c < n; c++) at.array[k * n + c] = from[v * n + c]; });
+  }
+  g.clearGroups();
+  g.addGroup(0, solid.length, 0);
+  g.addGroup(solid.length, panes.length, 1);
+}
+/** a gate's model for an instanced mesh of its own, its groups with it */
+function ownGeometry(geom: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = shareGeometry(geom);
+  for (const q of geom.groups) g.addGroup(q.start, q.count, q.materialIndex);
+  return g;
 }
 
 export class ShopGates {
   readonly group = new THREE.Group();
   readonly material: THREE.MeshStandardMaterial;
+  /** the glass doors' panes, seen through to the shop's shelves (Quality.shopRoom; null: dark panes that show nothing) */
+  private readonly glass: THREE.MeshStandardMaterial | null;
   /** gates in the instance buffers now, near and far */
   shown = [0, 0];
   private readonly chunks = new Map<number, Float32Array>();
@@ -100,14 +130,15 @@ export class ShopGates {
 
   /** `near`: Quality.shopGates (m of full models), `far`: Quality.shopGateFar (m of any; the facade shader draws the
    *  insides within it) */
-  constructor(scene: THREE.Scene, shared: SharedUniforms, private readonly near: number, private readonly far: number) {
+  constructor(scene: THREE.Scene, shared: SharedUniforms, private readonly near: number, private readonly far: number, rooms = false) {
     void kitMeans();
     this.material = shopMaterial(shared);
+    this.glass = rooms ? shopMaterial(shared, true) : null;
     this.group.name = 'shopgates';
     scene.add(this.group);
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(scene, [arch(1, false, true), arch(0, false, false)].map((a) => {
-      const w = new THREE.InstancedMesh(shareGeometry(this.geom(a)), this.material, 1);
+    this.warmed = warmPrograms(scene, [arch(1, false, true), arch(0, false, false), ...(rooms ? [arch(GLASS_DOORS, false, false)] : [])].map((a) => {
+      const w = new THREE.InstancedMesh(ownGeometry(this.geom(a)), this.look(a), 1);
       w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
       w.setMatrixAt(0, zero);
       w.name = 'props';
@@ -115,11 +146,16 @@ export class ShopGates {
     }), true);
   }
 
+  private look(a: number): THREE.Material | THREE.Material[] {
+    return this.glass && Math.floor(a / 4) === GLASS_DOORS ? [this.material, this.glass] : this.material;
+  }
+
   private geom(a: number): THREE.BufferGeometry {
     let g = this.geoms[a];
     if (g) return g;
     const kind = Math.floor(a / 4), open = (a >> 1) % 2 === 1, near = a % 2 === 0;
     g = shopGate(kind, open, near).done().single!;
+    if (this.glass && kind === GLASS_DOORS) panesLast(g);
     memory.add('shopgates', g.getAttribute('position').count * 36);
     this.geoms[a] = g;
     return g;
@@ -128,11 +164,11 @@ export class ShopGates {
   private mesh(a: number, cap: number): THREE.InstancedMesh {
     const old = this.meshes[a];
     if (old) { this.group.remove(old); old.dispose(); memory.remove('shopgates', old.instanceMatrix.count * 80); }
-    const g = shareGeometry(this.geom(a));
+    const g = ownGeometry(this.geom(a));
     const inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     inst.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aInst', inst);
-    const m = new THREE.InstancedMesh(g, this.material, cap);
+    const m = new THREE.InstancedMesh(g, this.look(a), cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.count = 0;
     m.visible = false;

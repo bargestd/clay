@@ -1473,15 +1473,17 @@ impl Sim {
         let (cx, cy) = (self.cam.x + self.cam.vx, self.cam.y + self.cam.vy);
         let warm = self.warm > 0.0;
         let night = self.cam.night > 0.5;
-        // (room kept for the hawkers at the lights: in a busy place the walkers would take every place there is)
-        let walkers_cap = self.cfg.ped_cap - self.cfg.hawkers.min(self.cfg.ped_cap) + self.hk.n;
         // ---- the hawkers at the lights every two seconds, and the people of the page's stands (hawk.rs)
         if self.cfg.hawkers > 0 && (warm || self.step_no % 40 < 8) {
             self.spawn_hawkers(cx, cy, r.min(220.0), warm, night);
         }
         if !self.hk.stands.is_empty() {
-            self.spawn_stands(cx, cy, r, warm, night, walkers_cap);
+            self.spawn_stands(cx, cy, r, warm, night);
         }
+        // (the stands' people are on top of the street's: a market neither empties the pavements nor is emptied by them;
+        // and room kept for the hawkers at the lights: in a busy place the walkers would take every place there is)
+        let street = self.cfg.street_cap();
+        let walkers_cap = street - self.cfg.hawkers.min(street) + self.hk.n + self.hk.at_stands;
         // ---- people at stalls, kiosks and stops (the same ones each time a place comes back into range)
         {
             let sg = &self.g.sgrid;
@@ -2193,7 +2195,7 @@ impl Sim {
                 self.remove_ped(first as usize);
             }
         }
-        if self.rng.f() < 0.6 && self.p.n < self.cfg.ped_cap && self.g.has_profile(e) {
+        if self.rng.f() < 0.6 && self.p.n < self.cfg.street_cap() + self.hk.at_stands && self.g.has_profile(e) {
             let seed = self.rng.next();
             self.spawn_walker(e, self.g.stop_side[k], self.g.stop_u[k], seed, K_WALK);
         }

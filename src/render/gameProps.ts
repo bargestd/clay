@@ -11,7 +11,7 @@
 // With the renderer off on the preset (Quality.wasteBins, Quality.acUnits 0: Low and Medium) a placed one is not drawn.
 import * as THREE from 'three';
 import { assetStore, type AssetDef } from '../editor/vendor/sculptor/modules/assets/assetRegistry';
-import type { AssetPlace, StandEdit } from '../data/worldEdits';
+import type { AssetPlace, BinEdit, StandEdit, WasteSet } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { hash32 } from '../core/hash';
 import { PROP } from './props';
@@ -104,7 +104,7 @@ export const TRADE_KINDS = TRADE.kinds as unknown as TradeKind[];
 const tradeFlags = (t?: { open?: boolean; chill?: number }): number => (t?.open ? 1 : 0) | (t?.chill === undefined ? 0 : (t.chill + 1) << 2);
 /** how worn a placed stand is that has no age of its own */
 export const TRADE_AGE = 0.35;
-TRADE_KINDS.forEach((k, i) => { if (!k.hidden) GAME_PROPS.push({ id: `accra/trade/${k.id}`, name: k.name, icon: k.icon, tags: k.tags, to: 'trade', variant: i, paint: false, box: k.box as Box }); });
+TRADE_KINDS.forEach((k, i) => { if (!k.hidden) GAME_PROPS.push({ id: `accra/trade/${k.id}`, name: k.name, icon: k.icon, tags: k.tags, to: 'trade', type: -1, variant: i, paint: false, box: k.box as Box }); });
 /** half the side of a telecom mast's compound (m, at its own size; 0: it has none, or it is no mast): what its fence
  *  stands round (src/editor/mastFence.ts) */
 export const mastYard = (asset: string): number => { const g = BY_ID.get(asset); return g?.to === 'masts' ? MAST_YARD[g.variant] : 0; };
@@ -142,7 +142,7 @@ export function adFace(p: AssetPlace): [number, number, number] {
 
 assetStore.addMany(GAME_PROPS.map((g): AssetDef => ({
   // (procedural: no file; the editor's Paint section shows for it)
-  id: g.id, name: g.name, category: g.to === 'masts' ? 'Accra telecom masts' : 'Accra markets', icon: g.icon, kind: 'procedural', proto: g.id,
+  id: g.id, name: g.name, category: g.to === 'ads' ? 'Accra adverts' : g.to === 'masts' ? 'Accra telecom masts' : g.to === 'trade' ? 'Accra markets' : 'Accra utilities', icon: g.icon, kind: 'procedural', proto: g.id,
   tags: g.tags.split(' '),
 })));
 
@@ -290,11 +290,11 @@ export function sendGameProps(list: readonly AssetPlace[], sinks: GamePropSinks,
       const m = p.mast, paint = m?.paint === 'bands' ? 1 : m?.paint === 'colour' ? 2 : 0;
       masts.push(g.variant, p.x, p.y, z, p.turn, sizeOf(p), paint, paint === 2 ? Math.max(0, paintOf(p.colour ?? '#9aa0a4') - 1) : 0, m?.age ?? MAST_AGE,
         (m?.guys === false ? 0 : 1) | (m?.yard === false ? 0 : 2) | (m?.lamp === false ? 0 : 4), 0, 0);
-    } else {
+    } else if (g.to === 'trade') {
       // (TRADE_REC floats, wasm/accra-trade: on the ground it stands on the drawn one and leans with it, its foot NaN; lifted,
       // at its own height. Its seed its id's, so it keeps its look when it is moved)
       const t = p.trade;
-      trade.push(g.variant, p.x, p.y, p.dz === 0 && p.abs === undefined ? NaN : z, -p.turn, tradeSeed(p.id), paintOf(p.colour), paintOf(t?.b), paintOf(t?.c), sizeOf(p), t?.stock ?? 1, t?.age ?? TRADE_AGE, tradeFlags(t), 0);
+      trade.push(g.variant, p.x, p.y, p.dz === 0 && p.abs === undefined ? NaN : z, head, tradeSeed(p.id), paintOf(p.colour), paintOf(t?.b), paintOf(t?.c), sizeOf(p), t?.stock ?? 1, t?.age ?? TRADE_AGE, tradeFlags(t), 0);
       feet.push(z);
     } else if (g.to === 'bins') {
       // (its age: a hash of where it stands, a placed one fairly new)
