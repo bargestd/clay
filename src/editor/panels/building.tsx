@@ -97,8 +97,30 @@ function buildingPanel(e: EntityBase): Items {
 // (unset, a placed building's roof and walls are its kind's, not the generator's: the lists say so)
 const PLACED_ROOFS = [{ value: '', label: 'as its kind' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' },
   { value: 'secret', label: 'Secret roof (hidden hip)' }, { value: 'secretGable', label: 'Secret roof (hidden gable)' }];
-const PLACED_ROOF_MATS = [{ value: '', label: 'as its kind' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
-const PLACED_WALL_MATS = [{ value: '', label: 'as its kind' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
+const PLACED_ROOF_MATS = [{ value: '', label: 'as its kind' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }, { value: 'thatch', label: 'Thatch (straw)' }];
+const PLACED_WALL_MATS = [{ value: '', label: 'as its kind' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'concrete', label: 'Concrete' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
+
+/** a placed building's roof and walls */
+const placedRoofSection = (e: EntityBase) => section('Roof', [
+  select('Roof', String(e.data.roof ?? ''), PLACED_ROOFS, (v) => setDataStep(e.id, 'roof', v, 'Roof')),
+  select('Roof material', String(e.data.roofMat ?? ''), PLACED_ROOF_MATS, (v) => setDataStep(e.id, 'roofMat', v, 'Roof material')),
+  color('Roof colour', String(e.data.roofColour || (e.data.roofMat === 'thatch' ? '#8b7457' : '#8a5a3c')), (v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')),
+  ...(e.data.roofMat === 'thatch' ? [
+    slider(`Age${Number(e.data.roofAge) >= 0 ? ' \u2022' : ''}`, Number(e.data.roofAge) >= 0 ? Number(e.data.roofAge) : 0.3, [0, 1, 0.05], (v) => setData(e.id, 'roofAge', v), { history: 'Roof age', key: 'roofAge' }),
+    Number(e.data.roofAge) >= 0 && button('Its own age', () => setDataStep(e.id, 'roofAge', -1, 'Roof age')),
+    note(THATCH_NOTE, { tone: 'tip' }),
+  ] : []),
+].filter(Boolean) as Items);
+const placedWallsSection = (e: EntityBase) => section('Walls', [
+  select('Walls', String(e.data.wallMat ?? ''), PLACED_WALL_MATS, (v) => setDataStep(e.id, 'wallMat', v, 'Walls')),
+  wallColour(e, 'Wall colour', '#d8cfc0'),
+]);
+
+/** a placed building's width or depth, its reshaped outline stretched with it (in the slider's history step) */
+function setPlacedSize(id: string, axis: 'w' | 'd', v: number): void {
+  const st = useEditor.getState(), cur = st.entities[id];
+  if (cur) st.updateEntity(id, { data: { ...cur.data, ...placedSize(cur, axis, v) } });
+}
 
 /** a placed building's pane (src/editor/ui/panel): its kind and size, its roof and walls, the hand-built model it may
  *  stand in for */

@@ -9,20 +9,34 @@
 // The shape is kept in the building's edit (src/data/worldEdits.ts BuildingEdit.shape) in the frame it stood in, about
 // its centroid as the data has it: the move, turn and stretch apply on top, so reshaping keeps every other setting and
 // moving keeps the shape. The block's buildings are built again from it (src/gen/worldEdits.ts outlinesPack).
+// A building placed in the editor (Kobina, 12 Dec 2026: "make placed buildings reshapable too") is reshaped the same
+// way, from its w × d rectangle: its shape goes into its record (BuildingPlace.shape, about its middle along its own
+// axes; w and d become its box) and src/gen/placedBuildings.ts builds it on that outline. One standing in for a
+// hand-built model has no shell to reshape.
 import type { MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { lockedNow, worldOf, type PressDrag } from '../accra';
 import { addOutlineOwner, handleDouble, handlePress, refreshHandles, type Pt } from '../draw';
 import { loadedBuildings } from '../blockData';
+import { blockAt } from './blocks';
 import { button, buttons, check, note, row, section, select, type Items } from '../ui/panel/items';
 import { PRESETS, area, boxOf, fault, mainAxis, mirrored, preset, snapCorner, squared, tidy, turned, withCourtyard, type Preset, type Shape } from '../buildingShape';
 
 /** a building of the city's (not one placed in the editor) */
 const isCity = (e: EntityBase): boolean => e.kind === 'building' && e.data.placed !== true && e.data.block !== undefined;
+/** one placed in the editor with a shell of its own (not standing in for a hand-built model) */
+const isPlacedShell = (e: EntityBase): boolean => e.kind === 'building' && e.data.placed === true && !e.data.model;
+/** a building whose outline can be reshaped */
+const shapeable = (e: EntityBase): boolean => isCity(e) || isPlacedShell(e);
 
-/** the shape as the data has it, about its centroid, kept as a shape is (src/editor/buildingShape.ts tidy) */
+/** the shape as the data has it, about its centroid, kept as a shape is (src/editor/buildingShape.ts tidy); a placed
+ *  building's, its w × d rectangle about its middle */
 function dataShape(e: EntityBase): Shape | null {
+  if (isPlacedShell(e)) {
+    const w = Number(e.data.w) / 2, d = Number(e.data.d) / 2;
+    return w > 0 && d > 0 ? [[-w, -d, w, -d, w, d, -w, d]] : null;
+  }
   const d = loadedBuildings(String(e.data.block)), i = Number(e.data.i);
   if (!d) return null;
   const cx = d.cx[i], cy = d.cy[i], outer: number[] = [];
@@ -86,22 +100,48 @@ function writeShape(e: EntityBase, next: Shape, tidyIt: boolean): boolean {
   const st = useEditor.getState();
   if (why) { st.setStatus(why); return false; }
   const cur = st.entities[e.id] ?? e;
-  st.updateEntity(e.id, { data: { ...cur.data, shape: s } });
+  // (a placed building's w and d follow its outline: its box along its own axes)
+  const box = isPlacedShell(cur) ? extents(s[0]) : null;
+  st.updateEntity(e.id, { data: { ...cur.data, shape: s, ...(box ? { w: +box[0].toFixed(2), d: +box[1].toFixed(2) } : {}) } });
   return true;
 }
 
-/** the corners of the other buildings of its block, in this one's shape coordinates (what a dragged corner snaps to),
- *  and its own other rings' */
+/** a ring's width and depth along x and y */
+function extents(r: number[]): [number, number] {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let k = 0; k < r.length; k += 2) { x0 = Math.min(x0, r[k]); x1 = Math.max(x1, r[k]); y0 = Math.min(y0, r[k + 1]); y1 = Math.max(y1, r[k + 1]); }
+  return [x1 - x0, y1 - y0];
+}
+
+/** a placed building's Width or Depth set (Properties): its reshaped outline stretched to it along that axis */
+export function placedSize(e: EntityBase, axis: 'w' | 'd', v: number): Record<string, unknown> {
+  const sh = e.data.shape as Shape | null | undefined, was = Number(e.data[axis]);
+  if (!Array.isArray(sh) || !sh.length || !(was > 0)) return { [axis]: v };
+  const f = v / was, odd = axis === 'd' ? 1 : 0;
+  return { [axis]: v, shape: sh.map((r) => r.map((x, k) => ((k & 1) === odd ? +(x * f).toFixed(2) : x))) };
+}
+
+/** the corners of the other buildings of its block, and of the placed ones near it, in this one's shape coordinates
+ *  (what a dragged corner snaps to), and its own other rings' */
 function snapTargets(e: EntityBase, s: Shape, ring: number): number[] {
-  const d = loadedBuildings(String(e.data.block)), f = frame(e), me = Number(e.data.i), out: number[] = [];
+  const f = frame(e), out: number[] = [];
   s.forEach((r, k) => { if (k !== ring) out.push(...r); });
-  if (!d) return out;
   const [mx, my] = f.toWorld(0, 0);
   const all = useEditor.getState().entities;
+  // (the placed buildings near it, as they now stand)
+  for (const o of Object.values(all)) {
+    if (o.id === e.id || !isPlacedShell(o) || !o.visible) continue;
+    const w = worldOf(o);
+    if (Math.abs(w.x - mx) > 80 || Math.abs(-w.z - my) > 80) continue;
+    for (const [x, y] of worldShape(o)?.[0] ?? []) out.push(...f.toShape(x, y));
+  }
+  const key = isCity(e) ? String(e.data.block) : blockAt(mx, my), me = isCity(e) ? Number(e.data.i) : -1;
+  const d = key ? loadedBuildings(key) : null;
+  if (!d) return out;
   for (let i = 0; i < d.n; i++) {
     if (i === me || Math.abs(d.cx[i] - mx) > 80 || Math.abs(d.cy[i] - my) > 80) continue;
     // (another building as it now stands, if it is an entity: moved or reshaped)
-    const other = all[`bld:${String(e.data.block)}:${d.ids[i]}`];
+    const other = all[`bld:${key}:${d.ids[i]}`];
     const ws = other && isCity(other) ? worldShape(other)?.[0] : null;
     if (ws) for (const [x, y] of ws) out.push(...f.toShape(x, y));
     else for (let k = d.ringAt[i]; k < d.ringAt[i + 1]; k += 2) out.push(...f.toShape(d.ring[k], d.ring[k + 1]));
@@ -111,7 +151,7 @@ function snapTargets(e: EntityBase, s: Shape, ring: number): number[] {
 
 /** the edited ring as the outline tools draw it (world), and how a reshaped one is written */
 function ringPts(e: EntityBase): Pt[] | null {
-  if (!isCity(e) || lockedNow(e) || !e.visible) return null;
+  if (!shapeable(e) || lockedNow(e) || !e.visible) return null;
   const s = shapeOf(e);
   if (!s) return null;
   const f = frame(e), r = s[ringOf(e, s)], out: Pt[] = [];
@@ -149,17 +189,17 @@ addOutlineOwner({
 });
 
 /** the building module's press and double-click (src/editor/modules/buildings.tsx): its corners' */
-function selectedCity(): EntityBase | null {
+function selectedShapeable(): EntityBase | null {
   const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isCity(e) && !lockedNow(e) ? e : null;
+  return s.editing && s.selectedIds.length === 1 && e && shapeable(e) && !lockedNow(e) ? e : null;
 }
 export function shapePress(probe: MenuProbe): PressDrag | null {
-  const e = selectedCity(), q = e ? ringPts(e) : null;
+  const e = selectedShapeable(), q = e ? ringPts(e) : null;
   if (!e || !q) return null;
   return handlePress(probe, q, (next) => { const cur = useEditor.getState().entities[e.id]; if (cur) setRing(cur, next); }, 'Reshape building');
 }
 export function shapeDouble(probe: MenuProbe): boolean {
-  const e = selectedCity(), q = e ? ringPts(e) : null;
+  const e = selectedShapeable(), q = e ? ringPts(e) : null;
   if (!e || !q) return false;
   return handleDouble(probe, q, true, (next) => { const cur = useEditor.getState().entities[e.id]; if (cur) setRing(cur, next); }, 'Reshape building');
 }
@@ -177,9 +217,9 @@ function step(e: EntityBase, label: string, make: (s: Shape) => Shape | null, re
   told(e);
 }
 
-/** the Shape section of a city building's Properties (src/editor/panels/building.tsx) */
+/** the Shape section of a building's Properties, the city's or a placed one's (src/editor/panels/building.tsx) */
 export function shapeSection(e: EntityBase): Items[number] | null {
-  if (!isCity(e)) return null;
+  if (!shapeable(e)) return null;
   const s = shapeOf(e);
   if (!s) return section('Shape', [note('Reading the block\'s outlines…')]);
   const b = boxOf(s[0]), k = ringOf(e, s), sx = e.scale[0] || 1, sz = e.scale[2] || 1;
@@ -202,15 +242,16 @@ export function shapeSection(e: EntityBase): Items[number] | null {
     buttons(
       button('Add a courtyard', () => step(e, 'Add courtyard', withCourtyard, 'No room for a courtyard (2 m across inside 3 m walls)')),
       s.length > 1 && k > 0 && button('Fill this courtyard', () => step(e, 'Fill courtyard', (x) => x.filter((_, i) => i !== k), '')),
-      reshaped(e) && button('The data\'s outline', () => {
+      reshaped(e) && button(isPlacedShell(e) ? 'Back to its rectangle' : 'The data\'s outline', () => {
         const st = useEditor.getState();
-        st.pushHistory('Outline as the data has it');
+        st.pushHistory(isPlacedShell(e) ? 'Outline back to a rectangle' : 'Outline as the data has it');
         st.updateEntity(e.id, { data: { ...e.data, shape: null } });
         state.ring.delete(e.id);
         told(e);
       }),
     ),
     check('Snap corners (Alt: off while held)', state.snap, (v) => { state.snap = v; told(e); }),
+    isPlacedShell(e) && reshaped(e) && note('Width and Depth stretch this outline along its own axes.'),
     note('Drag a corner to move it (Ctrl or ⌘ picks more, or boxes them; Shift picks the corners along the outline from the one picked before); Delete takes the picked corners out; a double-click on an edge puts a corner in, on a corner takes it out. A preset is laid in the outline\'s own box; Turn and Mirror put its opening on another side. Its roof, walls, storeys and colours stay as they are.', { tone: 'tip' }),
   ].filter(Boolean) as Items);
 }

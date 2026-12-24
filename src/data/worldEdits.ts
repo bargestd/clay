@@ -147,6 +147,10 @@ export interface BuildingPlace {
   model?: string;
   /** made by a settlement (its id): the settlement's row owns it, and makes it again when it changes */
   settlement?: string;
+  /** its outline reshaped in the editor (src/editor/modules/buildingShape.tsx): its rings, the outer first
+   *  (counter-clockwise), then any courtyards (clockwise), flat x, y pairs in metres about (x, y) along its own axes
+   *  (turned by `turn`); w and d are then its box. None: its w × d rectangle */
+  shape?: number[][];
 }
 
 /** the fallen and falling leaves under a plant, or under each of a planted area's (src/veg/fallen.ts: what each starts

@@ -18,7 +18,7 @@ import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
-import { placedCorners, placedHeight } from '../../gen/placedBuildings';
+import { placedHeight, placedRings } from '../../gen/placedBuildings';
 import { CTX, TYP } from '../../gen/typology';
 import type { BuildingPlace } from '../../data/worldEdits';
 import { LANDMARKS } from '../../hero/landmarks.gen';
@@ -52,6 +52,12 @@ export function recOf(e: EntityBase): BuildingPlace {
   if (d.floorH) rec.floorH = Number(d.floorH);
   if (d.ctx !== undefined && d.ctx !== null) rec.ctx = Number(d.ctx);
   for (const k of ['roof', 'roofMat', 'roofColour', 'wallColour', 'wallMat', 'model'] as const) if (d[k]) rec[k] = String(d[k]);
+  if (d.roofMat === 'thatch' && Number(d.roofAge) >= 0) rec.roofAge = +Number(d.roofAge).toFixed(2);
+  // (its outline reshaped, src/editor/modules/buildingShape.tsx: the gizmo's stretch folded in, as into w and d)
+  const sh = d.shape as number[][] | null | undefined;
+  if (Array.isArray(sh) && sh.length) rec.shape = sh.map((r) => r.map((v, k) => +(v * (k & 1 ? e.scale[2] : e.scale[0])).toFixed(2)));
+  const conc = surfaceLookOf(d);
+  if (conc) rec.surfaceLook = conc;
   if (!shown(e)) rec.hidden = true;
   return rec;
 }
@@ -144,7 +150,28 @@ export function removedPlaced(e: EntityBase): void {
   writePlaced(null, null, pidOf(e));
 }
 
-/** the placed building under the pointer: inside its footprint, at a height it reaches */
+/** how far a placed building's footprint reaches from its middle (m) */
+export function placedReach(r: BuildingPlace): number {
+  let m = 0;
+  for (const [x, y] of placedRings(r)[0]) m = Math.max(m, Math.hypot(x - r.x, y - r.y));
+  return m;
+}
+
+/** whether (x, y) is inside a ring (world local metres) or within `pad` of it */
+function onRing(ring: [number, number][], x: number, y: number, pad: number): boolean {
+  let inside = false, near = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    const dx = xj - xi, dy = yj - yi, l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / l2));
+    near = Math.min(near, Math.hypot(xi + dx * t - x, yi + dy * t - y));
+  }
+  return inside || near < pad;
+}
+
+/** the placed building under the pointer: inside its footprint (its outline as reshaped; a metre of slack), at a
+ *  height it reaches */
 const P = new THREE.Vector3();
 export function placedHit(probe: MenuProbe): MenuHitCandidate | null {
   const p = pickPoint(probe.pointer.x, probe.pointer.y);
@@ -153,24 +180,24 @@ export function placedHit(probe: MenuProbe): MenuHitCandidate | null {
   let best: { id: string; d: number } | null = null;
   for (const e of Object.values(useEditor.getState().entities)) {
     if (!isPlaced(e) || !shown(e)) continue;
-    const r = recOf(e);
-    if (Math.abs(x - r.x) > r.w + r.d || Math.abs(y - r.y) > r.w + r.d) continue;
-    // inside the turned rectangle (a metre of slack)?
-    const c = Math.cos(-r.turn), s = Math.sin(-r.turn), u = (x - r.x) * c - (y - r.y) * s, v = (x - r.x) * s + (y - r.y) * c;
-    if (Math.abs(u) > r.w / 2 + 1 || Math.abs(v) > r.d / 2 + 1) continue;
+    const r = recOf(e), reach = placedReach(r) + 1;
+    if (Math.abs(x - r.x) > reach || Math.abs(y - r.y) > reach) continue;
+    if (!onRing(placedRings(r)[0], x, y, 1)) continue;
     const g = host().terrain.heightAt(r.x, r.y);
     if (p.y < g - 2 || p.y > g + placedHeight(r) + 6) continue;
-    const dist = Math.hypot(u, v);
+    const dist = Math.hypot(x - r.x, y - r.y);
     if (!best || dist < best.d) best = { id: e.id, d: dist };
   }
   return best ? { entityId: best.id, kind: 'building', subject: null, specificity: MENU_HIT.BODY + 1, distance: probe.ray.origin.distanceTo(P.copy(p)) } : null;
 }
 
-/** the outline of a placed building (four corners, at its foot and its top) */
+/** the outline of a placed building as line segments (x, y, z pairs): each ring of its footprint at its top */
 export function placedOutline(e: EntityBase): number[] {
-  const r = recOf(e), g = host().terrain.heightAt(r.x, r.y), top = g + placedHeight(r), pts: number[] = [];
-  const cs = placedCorners(r);
-  for (let k = 0; k <= 4; k++) { const [x, y] = cs[k % 4]; pts.push(x, top + 0.5, -y); }
+  const r = recOf(e), g = host().terrain.heightAt(r.x, r.y), top = g + placedHeight(r) + 0.5, pts: number[] = [];
+  for (const ring of placedRings(r)) for (let k = 0; k < ring.length; k++) {
+    const [ax, ay] = ring[k], [bx, by] = ring[(k + 1) % ring.length];
+    pts.push(ax, top, -ay, bx, top, -by);
+  }
   return pts;
 }
 

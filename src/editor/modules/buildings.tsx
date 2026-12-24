@@ -1,5 +1,6 @@
-// The buildings of an isolated block, one entity each: picked with a click in the view or in Layers (Buildings under
-// the block), moved and turned with the gizmo, hidden with the eye or Delete, and their floors, storey height, roof
+// The city's buildings, one entity each: picked with a click in the view (any block's, isolated or not: Kobina, 12 Dec
+// 2026, "make buildings selectable without isolating their block first"; a block not isolated has its outlines read on
+// the press, its picked buildings filed under "Buildings picked") or in Layers (Buildings under an isolated block), moved and turned with the gizmo, hidden with the eye or Delete, and their floors, storey height, roof
 // and walls set in Properties (src/editor/panels/building.tsx). While one is edited it is outlined on its own; each
 // change goes into the world edits and the block's buildings are generated again with it, into the one merged mesh
 // the block always draws them in (the authored-building path the M5 shells already take: src/gen/buildingsM5.ts
@@ -12,7 +13,8 @@ import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { host } from '../host';
 import { cityShown } from './cityLayers';
-import { blockBuildings, loadedBuildings } from '../blockData';
+import { blockBuildings, forgetBuildings, loadedBuildings } from '../blockData';
+import { blockAt, parseKey } from './blocks';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import type { BuildingEdit } from '../../data/worldEdits';
@@ -137,7 +139,7 @@ function drawOutline(e: EntityBase | null): void {
   if (!e) { outline.visible = false; return; }
   if (isPlaced(e)) {
     // (a placed building: its footprint at its top, in world coordinates)
-    const p = segs(placedOutline(e));
+    const p = placedOutline(e);
     outlineLines.segments(p, p.length / 6);
     outlineLines.visible = true;
     outline.position.set(0, 0, 0);
@@ -163,13 +165,6 @@ function drawOutline(e: EntityBase | null): void {
   outline.visible = true;
 }
 
-/** a polyline as line segments */
-function segs(pts: number[]): number[] {
-  const out: number[] = [];
-  for (let k = 0; k + 5 < pts.length; k += 3) out.push(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]);
-  return out;
-}
-
 function buildingHeight(e: EntityBase): number {
   const f = e.data.floors as number | null;
   return f ? 3.2 + (f - 1) * Number(e.data.floorH ?? 3.1) + 0.5 : Math.max(3, Number(e.data.h) || 6);
@@ -191,18 +186,89 @@ function onRing(d: NonNullable<ReturnType<typeof loadedBuildings>>, i: number, x
   return inside || near < pad;
 }
 
-/** the building of an isolated block under the pointer: the surface the depth buffer holds there, inside (or within
- *  60 cm of) a footprint, at a height the building reaches. A moved building is looked for where it now stands. */
+// ------------------------------------------------------------------ blocks read for a pick outside isolation
+/** blocks whose outlines were read for a pick while not isolated, the latest last (a few kept for the next clicks) */
+const loose: string[] = [];
+const LOOSE_MAX = 12;
+const PICKED = 'g:buildingspicked';
+
+/** a block's outlines read for picking outside isolation; the oldest let go past LOOSE_MAX (not an isolated block's,
+ *  nor one with a building row open: its edits need them) */
+function readLoose(key: string): Promise<unknown> {
+  const i = loose.indexOf(key);
+  if (i >= 0) loose.splice(i, 1);
+  loose.push(key);
+  if (loose.length > LOOSE_MAX) {
+    const s = useEditor.getState(), open = new Set<string>();
+    for (const e of Object.values(s.entities)) if (e.kind === 'building' && e.data.block !== undefined) open.add(String(e.data.block));
+    for (let k = 0; loose.length > LOOSE_MAX && k < loose.length - 1; ) {
+      const old = loose[k];
+      if (s.isolated.includes(old) || open.has(old)) { k++; continue; }
+      forgetBuildings(old);
+      loose.splice(k, 1);
+    }
+  }
+  return blockBuildings(key);
+}
+
+/** the blocks a pick at (x, y) looks in outside isolation: its block and those round it whose outlines are read (a
+ *  moved building may stand over the line) */
+function blocksNear(x: number, y: number): string[] {
+  const k = blockAt(x, y);
+  if (!k) return [];
+  const [ci, cj] = parseKey(k), out = [k];
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+    const n = `${ci + di},${cj + dj}`;
+    if ((di || dj) && loadedBuildings(n)) out.push(n);
+  }
+  return out;
+}
+
+/** the last press in the view (src/editor/interaction.ts onDown, through pressAt): its block's outlines are read then,
+ *  so the click that follows finds its building */
+let press = { x: NaN, y: NaN, t: 0 };
+function notePress(probe: MenuProbe): void {
+  press = { x: probe.pointer.x, y: probe.pointer.y, t: performance.now() };
+  if (useEditor.getState().isolated.length || !cityShown('buildings')) return;
+  const p = pickPoint(probe.pointer.x, probe.pointer.y), k = p ? blockAt(p.x, -p.z) : null;
+  if (k && !loadedBuildings(k)) void readLoose(k);
+}
+
+/** a click that came before its block's outlines: the building picked once they are in, if nothing else was meanwhile */
+function pickWhenRead(probe: MenuProbe, key: string): void {
+  let sel: string | null = null;
+  queueMicrotask(() => { sel = useEditor.getState().selectedIds.join(); });
+  useEditor.getState().setStatus('Reading the buildings here…');
+  void readLoose(key).then(() => {
+    const st = useEditor.getState();
+    if (st.status === 'Reading the buildings here…') st.setStatus('');
+    if (!st.editing || sel === null || st.selectedIds.join() !== sel) return;
+    const hit = buildingHit(probe);
+    if (!hit) return;
+    if (!st.entities[hit.entityId]) materialiseBuilding(hit);
+    if (useEditor.getState().entities[hit.entityId]) st.select([hit.entityId]);
+  });
+}
+
+/** the building under the pointer: the surface the depth buffer holds there, inside (or within 60 cm of) a footprint,
+ *  at a height the building reaches; in the isolated blocks, or, with none isolated, in the block there. A moved
+ *  building is looked for where it now stands. */
 function buildingHit(probe: MenuProbe): MenuHitCandidate | null {
   const s = useEditor.getState();
-  if (!s.isolated.length) return null;
   const p = pickPoint(probe.pointer.x, probe.pointer.y);
   if (!p) return null;
   const h = host();
+  let keys = s.isolated;
+  if (!keys.length) {
+    keys = blocksNear(p.x, -p.z);
+    // (its outlines not in yet: read, and the building picked when they are, for the click this press began)
+    const k = keys[0];
+    if (k && !loadedBuildings(k) && Math.hypot(probe.pointer.x - press.x, probe.pointer.y - press.y) < 6 && performance.now() - press.t < 2000) pickWhenRead(probe, k);
+  }
   let best: { id: string; key: string; i: number; d: number } | null = null;
-  for (const key of s.isolated) {
+  for (const key of keys) {
     const d = loadedBuildings(key);
-    if (!d) { void blockBuildings(key); continue; }
+    if (!d) { if (s.isolated.length) void blockBuildings(key); continue; }
     for (let i = 0; i < d.n; i++) {
       const ed = h.worldEdits.data.blocks[key]?.buildings?.[d.ids[i]];
       // (a reshaped one by its own outline: src/editor/modules/buildingShape.tsx)
@@ -259,7 +325,7 @@ export function buildingsModule(): AccraModule {
     // move, turn and stretch (sideways its footprint, upwards its height: a placed one's floors)
     gizmo: () => ({ translate: true, rotate: true, scale: true, planar: true }),
     // (its outline's corners: src/editor/modules/buildingShape.tsx)
-    pressAt: (probe) => shapePress(probe),
+    pressAt: (probe) => { notePress(probe); return shapePress(probe); },
     doubleClickAt: (probe) => shapeDouble(probe),
     createEntity: createPlaced,
     PanelComponent: BuildingsPanel,
@@ -271,7 +337,7 @@ export function buildingsModule(): AccraModule {
     },
     bounds(e, out) {
       if (isPlaced(e)) {
-        const r = recOf(e), g = host().terrain.heightAt(r.x, r.y), half = Math.hypot(r.w, r.d) / 2;
+        const r = recOf(e), g = host().terrain.heightAt(r.x, r.y), half = placedReach(r);
         out.set(new THREE.Vector3(r.x - half, g, -r.y - half), new THREE.Vector3(r.x + half, g + placedHeight(r), -r.y + half));
         return true;
       }
@@ -303,9 +369,22 @@ useEditor.subscribe((s) => {
   drawOutline(e?.kind === 'building' && s.editing ? e : null);
 });
 
-/** materialise the building a click hit (it may not have been opened in Layers yet) */
+/** materialise the building a click hit (it may not have been opened in Layers yet): in its block's Buildings when the
+ *  block is isolated, else under "Buildings picked" */
 export function materialiseBuilding(hit: MenuHitCandidate): void {
   const sub = hit.subject as { key: string; i: number };
   const e = buildingEntity(sub.key, sub.i);
-  if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
+  if (!e) return;
+  const st0 = useEditor.getState();
+  if (!st0.entities[e.parentId ?? '']) {
+    e.parentId = PICKED;
+    if (!st0.entities[PICKED]) {
+      // (its rows hide or show the buildings; the group itself cannot be deleted, which would hide them all)
+      const g = entity({ id: PICKED, name: 'Buildings picked', kind: 'group', data: { undeletable: true } });
+      useEditor.setState((st) => ({ entities: { ...st.entities, [PICKED]: g }, order: [...st.order, PICKED] }));
+      keepShown([g]);
+    }
+  }
+  useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+  keepShown([e]);
 }

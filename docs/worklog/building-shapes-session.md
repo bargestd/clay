@@ -72,7 +72,6 @@ building is generated again from the new outline with everything it had.
 
 ## Not done / open
 
-- Buildings placed in the editor (`BuildingPlace`, a rectangle w x d) are not reshaped by this; they keep Size.
 - An authored building's courtyards are not built by its spec (outer ring only), reshaped or not.
 - A preset fills the old outline's box, which for an irregular footprint is bigger than the footprint: a T or U can
   reach the yard's walls. The walls, yards and plot clearing are baked in the pipeline from the data's footprints and
@@ -104,6 +103,35 @@ air top and four obliques, eight far, eight middle, eight at eye level) plus vie
 
 Not checked: Low and Medium shells; a secret roof or tank deck on a reshaped building (none of the three has one;
 the code path is the same `edits.geo` ring); night.
+
+## Placed buildings reshaped, buildings picked without isolation (12 Dec, second request)
+
+Kobina, 12 Dec 2026: "1. make placed buildings reshapable too 2. make buildings selectable without isolating their
+block first".
+
+- Placed buildings (Place Building, a w x d rectangle turned by `turn`) get the same Shape section, corner handles and
+  presets. The outline is kept in `BuildingPlace.shape` (`src/data/worldEdits.ts`): rings in metres about (x, y) along
+  its own axes; w and d become the outline's box. None: its rectangle, as before. "Back to its rectangle" clears it.
+  Width and Depth in Properties stretch the outline along that axis (`placedSize`); the gizmo's stretch is folded into
+  the rings by `recOf`, as into w and d. One standing in for a hand-built model has no shell and no Shape section.
+- `src/gen/placedBuildings.ts` `placedRings` turns the rings into the placed pack (rings of any length and count, the
+  courtyards too); the hit test, the drawn outline and the bounds use the rings (`placedReach`, `onRing`).
+- Snapping a corner also finds the placed buildings within 80 m and the city buildings of the block it stands in.
+- Picking: with no block isolated, a press in the view reads the outlines of the block under it (the editor worker's
+  `blockBuildings`, the same read isolation does), and the click selects the building there. A click that comes
+  before the outlines are in picks once they arrive (status "Reading the buildings here…"), unless the selection
+  changed meanwhile. Such buildings are filed under a "Buildings picked" group (undeletable; its rows hide or show
+  them). Up to 12 blocks read this way are kept; past that the oldest let go (`forgetBuildings`), unless the block is
+  isolated or one of its buildings has a row open. Isolating still works as before and its Layers rows are unchanged.
+
+Checked in the game (look server :5341, High): a house placed at (5486, -3493), made 14 x 11, T preset, turned 0.4 rad:
+record `{w: 14, d: 11, turn: 0.4, shape: [[8 corners]]}`, the T built and the outline and handles on it turned; the
+block of flats ob@5505.9,-3480.8 picked with no block isolated, L preset stored in `blocks['51,13'].buildings`. Look
+ring of both below.
+
+Perf: editor only. No game-frame code; the placed pack's rings are built in the generation worker per block job as
+before (a few more corners). A press in the view with no isolation costs one `pickPoint` read (as every click already
+does) and, once per block, the editor worker's outline read.
 
 ## Perf: building shapes
 

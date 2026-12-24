@@ -1,6 +1,6 @@
 // Buildings placed in the editor (Clay's Place Building, its categories), built by the game's own generators like
 // any building of the packs (runs in the generation workers): the block's placed buildings become a small pack of
-// their own (a footprint each: a rectangle, turned), the M5 kernel (or the plain shells on Low and Medium) builds
+// their own (a footprint each: a rectangle, turned, or the outline it was reshaped to), the M5 kernel (or the plain shells on Low and Medium) builds
 // them, and their mesh is merged into the block's, so they cost no draw of their own. Saved in world.json
 // `blocks["ci,cj"].placed` (src/data/worldEdits.ts BuildingPlace).
 import type { ChunkSlice, DecodedPack } from '../data/pack';
@@ -35,18 +35,36 @@ export function placedCorners(b: BuildingPlace): [number, number][] {
   return ([[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]] as [number, number][]).map(([u, v]) => [b.x + u * c - v * s, b.y + u * s + v * c]);
 }
 
+/** a placed building's footprint as it stands (local metres): its rings, the outer counter-clockwise first, then any
+ *  courtyards clockwise; its reshaped outline (BuildingPlace.shape, src/editor/modules/buildingShape.tsx), else its
+ *  rectangle */
+export function placedRings(b: BuildingPlace): [number, number][][] {
+  const sh = b.shape;
+  if (!sh?.length || sh[0].length < 6) return [placedCorners(b)];
+  const c = Math.cos(b.turn), s = Math.sin(b.turn);
+  return sh.map((r) => {
+    const out: [number, number][] = [];
+    for (let k = 0; k + 1 < r.length; k += 2) out.push([b.x + r[k] * c - r[k + 1] * s, b.y + r[k] * s + r[k + 1] * c]);
+    return out;
+  });
+}
+
 /** the block's placed buildings as a pack of their own, and their authored settings for the M5 kernel */
 export function placedPack(list: BuildingPlace[], ci: number, cj: number, centre: [number, number], quant: number): { pack: DecodedPack; slice: ChunkSlice; overrides: Map<number, HeroSpec> } {
   const bs = list.filter((b) => !b.hidden && !b.model);
   const n = bs.length;
   const u8 = () => new Uint8Array(n), u16 = () => new Uint16Array(n);
+  // (each one's rings: a rectangle's four corners, or its reshaped outline and courtyards)
+  const rs = bs.map(placedRings);
+  const nr = rs.reduce((a, r) => a + r.length, 0), nv = rs.reduce((a, r) => a + r.reduce((x, q) => x + q.length, 0), 0);
   const p: DecodedPack = {
     pi: 0, pj: 0, chunks: [], key: new Uint32Array(n), flags: u8(), type: u8(), h: u16(), minh: u16(), levels: u8(), roof: u8(), mat: u8(),
     rcol: u16(), col: u16(), typ: u8(), fl: u8(), front: u8(), pal: u8(), rdd: u8(), ctx: u8(), party: u16(),
-    rings: u8().fill(1), ringFirst: new Uint32Array(n), ringLen: new Uint16Array(n).fill(4), ringVert: new Uint32Array(n),
-    verts: new Int32Array(n * 8), quant, bytes: 0, roads: null,
+    rings: u8(), ringFirst: new Uint32Array(n), ringLen: new Uint16Array(nr), ringVert: new Uint32Array(nr),
+    verts: new Int32Array(nv * 2), quant, bytes: 0, roads: null,
   };
   const overrides = new Map<number, HeroSpec>();
+  let ri = 0, vi = 0;
   bs.forEach((b, i) => {
     p.key[i] = keyOf(b.id);
     p.flags[i] = (b.wallColour ? 1 << 6 : 0) | (b.roofColour ? 1 << 5 : 0);
@@ -61,12 +79,16 @@ export function placedPack(list: BuildingPlace[], ci: number, cj: number, centre
     p.pal![i] = p.key[i] & 0xff;
     p.front![i] = 0;
     p.rdd![i] = 255;
-    p.ringFirst[i] = i;
-    p.ringVert[i] = i * 4;
-    placedCorners(b).forEach(([x, y], k) => {
-      p.verts[(i * 4 + k) * 2] = Math.round((x - centre[0]) / quant);
-      p.verts[(i * 4 + k) * 2 + 1] = Math.round((y - centre[1]) / quant);
-    });
+    p.rings[i] = rs[i].length;
+    p.ringFirst[i] = ri;
+    for (const ring of rs[i]) {
+      p.ringLen[ri] = ring.length; p.ringVert[ri] = vi; ri++;
+      for (const [x, y] of ring) {
+        p.verts[vi * 2] = Math.round((x - centre[0]) / quant);
+        p.verts[vi * 2 + 1] = Math.round((y - centre[1]) / quant);
+        vi++;
+      }
+    }
     const pr: ProceduralOverride = {};
     if (b.roof) pr.roof = b.roof as ProceduralOverride['roof'];
     if (b.roofMat) pr.roofMat = b.roofMat as ProceduralOverride['roofMat'];

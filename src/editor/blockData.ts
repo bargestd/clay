@@ -121,6 +121,9 @@ export function cityMap(): Promise<ImageBitmap | null> {
   return map;
 }
 
+/** a block's buildings read for a pick outside isolation let go (src/editor/modules/buildings.tsx keeps a few) */
+export function forgetBuildings(key: string): void { buildings.delete(key); readyB.delete(key); }
+
 /** a block left isolation: its data goes (and what extensions keep of it) */
 export function forgetBlock(key: string): void {
   buildings.delete(key); readyB.delete(key); walls.delete(key); readyW.delete(key);
