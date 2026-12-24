@@ -87,6 +87,6 @@ export class OutfitApi {
   /** the fitter's items: what is worn but the built-in base layer (the body's own, drawn by the skin) */
   wearItems(): WearItem[] {
     return this.items.filter((i) => i.garment !== BASE_LAYER_GARMENT)
-      .map((i) => ({ id: i.garment, slot: i.slot, ...(i.tucked !== undefined ? { tucked: i.tucked } : {}), ...(i.rings ? { rings: i.rings } : {}) }));
+      .map((i) => ({ id: i.garment, slot: i.slot, ...(i.tucked !== undefined ? { tucked: i.tucked } : {}), ...(i.rings ? { rings: i.rings } : {}), ...(i.drape ? { drape: i.drape } : {}) }));
   }
 }

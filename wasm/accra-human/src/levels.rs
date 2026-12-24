@@ -1,5 +1,5 @@
 //! The street's levels (ADR-0014, PROMPT §11.1-11.2): close, near, middle and far, cut offline from the editor's
-//! topology by tools/human/levels.py (levels.bin, HLVL v1), so a level's every vertex is an editor vertex. A level is
+//! topology by tools/human/levels.mjs (levels.bin, HLVL v1), so a level's every vertex is an editor vertex. A level is
 //! baked by gathering the editor's bake at its vertices: one DNA, one morph, every level, and nothing decimated at
 //! runtime.
 //!

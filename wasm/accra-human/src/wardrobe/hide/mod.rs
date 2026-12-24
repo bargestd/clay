@@ -310,9 +310,55 @@ pub fn coverage(body: &Body, cloth: &Cloth, p: &HideParams) -> (Vec<bool>, HideS
             st.margin += 1;
         }
     }
+    islands(body, &mut covered, &hideable, &seen, &segs);
     st.covered = covered.iter().filter(|&&c| c).count() as u32;
     st.triangles = body.tris.iter().enumerate().filter(|(t, tr)| p.regions >> body.region[*t] & 1 == 1 && tr.iter().all(|&v| covered[v as usize])).count() as u32;
     (covered, st)
+}
+
+/// the largest patch of skin `islands` takes (vertices)
+const ISLAND: usize = 120;
+/// a patch nearer an opening than this stays drawn (m)
+const ISLAND_OFF: f32 = 0.04;
+
+/// 5. skin left open though all round it is covered, no view found out of it and no opening near it: the crease of an
+/// armpit, where the body's own arm stops §7.8's rays short of the cloth. It came through the sleeve's seam as the arm
+/// went up (20 Dec 2026)
+fn islands(body: &Body, covered: &mut [bool], hideable: &[bool], seen: &[bool], segs: &[(V3, V3)]) {
+    let n = covered.len();
+    let mut next = vec![Vec::new(); n];
+    for t in body.tris {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            if !covered[a as usize] && !covered[b as usize] {
+                next[a as usize].push(b);
+                next[b as usize].push(a);
+            }
+        }
+    }
+    let mut done = vec![false; n];
+    for s in 0..n {
+        if covered[s] || done[s] || next[s].is_empty() && !hideable[s] {
+            continue;
+        }
+        done[s] = true;
+        let mut patch = vec![s];
+        let mut i = 0;
+        while i < patch.len() {
+            for &u in &next[patch[i]] {
+                if !std::mem::replace(&mut done[u as usize], true) {
+                    patch.push(u as usize);
+                }
+            }
+            i += 1;
+        }
+        let off = |v: usize| segs.iter().all(|&(a, b)| seg_d2(get(body.pos, v), a, b) > ISLAND_OFF * ISLAND_OFF);
+        if patch.len() <= ISLAND && patch.iter().all(|&v| hideable[v] && !seen[v] && off(v)) {
+            for v in patch {
+                covered[v] = true;
+            }
+        }
+    }
 }
 
 /// bits as words: 32 a word, the lowest bit first

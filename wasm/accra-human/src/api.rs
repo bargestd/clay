@@ -823,6 +823,34 @@ impl Human {
         INFLUENCES as u32
     }
 
+    /// the street's levels cut from the pack's body (cut.rs): levels.bin for `spec`, cut::PER_LEVEL numbers a level
+    /// (close, near, middle, far): the triangles of the head, the hands, the feet and the body; of the eyes, the teeth,
+    /// the tongue and a lash set (0: left out); the face's share of the error. The same bytes for any body on show
+    pub fn cut_levels(&self, spec: &[f32]) -> Result<Vec<u8>, String> {
+        let rig = self.rig.as_ref().ok_or("cut: load the rig first")?;
+        let (base, v3) = (&self.pack.base, |p: &[f32]| [p[0] as f64, p[1] as f64, p[2] as f64]);
+        let mut parts = Vec::new();
+        if let Some(face) = &self.pack.face {
+            let mut out = vec![0.0; 3 * face.n_parts];
+            face.fit(&[], 0.0, 1.0, &base.pos, &mut Vec::new(), &mut out);
+            let mut o = 0;
+            for p in &face.parts {
+                parts.push((p.kind.clone(), out[3 * o..3 * (o + p.n)].chunks_exact(3).map(v3).collect()));
+                o += p.n;
+            }
+        }
+        let body = crate::cut::Body {
+            topo: &self.baker.topo,
+            pos: &base.pos,
+            names: &rig.street_names,
+            parent: &rig.street_parent,
+            joint: rig.street_joint.iter().map(|&j| v3(&rig.base[3 * j as usize..])).collect(),
+            skin: (0..base.n).map(|v| (rig.offsets[v] as usize..rig.offsets[v + 1] as usize).map(|k| (rig.bones[rig.full_bone[k] as usize].street, rig.full_w[k] as f64 / 65535.0)).collect()).collect(),
+            parts,
+        };
+        crate::cut::levels(&body, spec)
+    }
+
     /// load the street's levels (levels.bin: tools/human/levels.py, ADR-0014), after the face and the rig; the answer
     /// (JSON) is `level_info`'s
     pub fn load_levels(&mut self, bytes: &[u8]) -> Result<String, String> {

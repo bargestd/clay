@@ -23,6 +23,11 @@ import type { GarmentBinding, GarmentLod } from './types';
 export const HGLD_VERSION = 1;
 /** HGLD flags (ADR-0024): placed by the landmarks (eyewear, §7.11): no anchors, nothing binds it */
 export const HGLD_FLAG_PLACED = 1;
+/** HGLD flags (20 Dec 2026): the hide mask is a bit a *base vertex* the garment covers, not a bit a triangle of the
+ *  body's level (bt its bits): the fitter makes the level's triangles from it (wardrobe_hide_level), so a garment holds
+ *  over whatever levels the body is cut to, the Adam window's Levels cuts with it. Every street level's since then; the
+ *  editor's own stays by triangle (its mesh is the base's) */
+export const HGLD_FLAG_HIDE_VERTICES = 2;
 const HEADER = 64;
 const pad4 = (x: number) => (x + 3) & ~3;
 
@@ -173,4 +178,10 @@ export function decodeBinding(lod: GarmentLod): GarmentBinding {
     anchorWeight: Float32Array.from(b.anchorWeight, (x) => x / UNORM),
     detail: Float32Array.from(b.detail, (x) => x * lod.detailScale),
   };
+}
+
+/** a street level's bytes with its hide kept by base vertex (HGLD_FLAG_HIDE_VERTICES): `covered` packed, 32 a word */
+export function hideByVertex(bytes: Uint8Array, covered: Uint32Array): Uint8Array {
+  const lod = readLod(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  return writeLod({ ...lod, bodyHideMask: covered, bodyTriangles: 32 * covered.length, flags: lod.flags | HGLD_FLAG_HIDE_VERTICES });
 }

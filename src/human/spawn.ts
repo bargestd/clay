@@ -25,9 +25,10 @@
 //   them (expressions.ts: the asked, none is Neutral with the lips closed; idle life; the rig's face over them).
 // - The motion: Clay's clips through the rig's controller (rig/controller.ts), posed in the worker on the full rig with
 //   its correctives (the window's Anim mode), the clothes posed with it, the hair following the head.
-// - The cloth: at the editor's and the close levels the clothes are live cloth as the window shows them (ADR-0043,
-//   wardrobe/runtime/liveCloth.ts: simulated in workers of their own, each pose held until its cloth is in), each
-//   garment's stiffness, weight, wrinkles and pins its own (dress.ts clothRows); skinned beyond.
+// - The cloth: skinned with the body at every level, over the outfit's one-time drape where it has one (OutfitItem.drape;
+//   Kobina, 20 Dec 2026: "for clothing we'll disable draping"). Live cloth (ADR-0043, wardrobe/runtime/liveCloth.ts:
+//   simulated in workers of its own, each pose held until its cloth is in) only where `cloth: 'live'` asks for it, at
+//   the editor's and the close levels.
 // Each person has its own workers (the body's, the clothes', the cloth's): a worker holds one body and one fit, and
 // poses them every frame. That is the close people's way, a handful at a time; the street's crowds are posed on the GPU from
 // the street levels (the crowd work).
@@ -104,11 +105,11 @@ export interface SpawnOptions {
    *  are at the same level, as in the window's Levels mode */
   level?: BodyLevel;
   /** its level on the six levels' ladder (ladder.ts: 0 … 5), in place of `level`: made at that level's body, and
-   *  moved from one to another by setLevel (a Ladder's pick). The ladder's people have live cloth at L0 alone */
+   *  moved from one to another by setLevel (a Ladder's pick). Where live cloth is asked for, it is at L0 alone */
   ladder?: number;
   /** the skinning the worker poses with (protocol.ts SKINS): the window's default, its correctives */
   skin?: Skin;
-  /** the clothes as live cloth or skinned: the window's rule by default (live at the editor's and the close levels) */
+  /** the clothes skinned (the default), or as live cloth at the editor's and the close levels */
   cloth?: 'live' | 'skinned';
   /** the most workers a person's live cloth is shared among (the window's: 4, for one person) */
   clothWorkers?: number;
@@ -744,8 +745,9 @@ export class Human {
   /** live cloth at this garment level: the caller's ask, else the window's rule (the editor's and the close levels);
    *  on the ladder, its own level's (L0 alone) */
   private liveWanted(level: number): boolean {
-    if (this.clothOpt) return this.clothOpt === 'live' && (this.rung < 0 || this.step.cloth === 'live');
-    return this.rung < 0 ? level <= 1 : this.step.cloth === 'live';
+    // (live cloth only where it is asked for: Kobina, 20 Dec 2026, "for clothing we'll disable draping"; the clothes are
+    // as fitted, with their one-time drape if the outfit has one, OutfitItem.drape)
+    return this.clothOpt === 'live' && (this.rung < 0 ? level <= 1 : this.step.cloth === 'live');
   }
   /** the outfit's live cloth started on the garments fitted (the window's driver's startLive) */
   private startLive(garments: FittedGarment[]): void {

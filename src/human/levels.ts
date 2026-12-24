@@ -1,4 +1,4 @@
-// The street's levels on the main thread (ADR-0014; wasm/accra-human/src/levels.rs; tools/human/levels.py). A level
+// The street's levels on the main thread (ADR-0014; wasm/accra-human/src/levels.rs; tools/human/levels.mjs). A level
 // vertex is one of the editor's render vertices, so:
 // - the editor previews a level on the body's own buffers: the level's triangles written in render vertices
 //   (renderIndex), every attribute the editor has (the drag's slopes, the expressions' lists, the base layer's field,

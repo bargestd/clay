@@ -136,7 +136,7 @@ export function GarmentPanel({ editor, driver, pe }: { editor: HumanEditor; driv
     { id: 'settings', label: 'Outfit settings', icon: <Icon name="chm.wardrobe" size={12} />, disabled: ui.wardrobeTab !== 'outfit' && ui.wardrobeTab !== 'uniforms',
       title: ui.wardrobeTab === 'outfit' || ui.wardrobeTab === 'uniforms' ? 'The settings of each layer with a garment: its colours, print, tuck and rings' : 'The outfit\'s settings: with the Wardrobe\'s Outfit in hand',
       content: <OutfitSettings editor={editor} driver={driver} walk={walk} /> },
-    { id: 'fit', label: 'Fit', icon: <Icon name="chm.strain" size={12} />, title: 'Each garment\'s fit to this body, and the overlays', content: <FitView /> },
+    { id: 'fit', label: 'Fit', icon: <Icon name="chm.strain" size={12} />, title: 'How each garment sits: draped once, looser or closer; its fit\'s numbers and the overlays', content: <FitView editor={editor} /> },
     { id: 'physics', label: 'Physics', icon: <Icon name="wind" size={12} />, title: 'The clothes as cloth: on or off, and each garment\'s stiffness, weight and wrinkles', content: <PhysicsView editor={editor} driver={driver} /> },
     { id: 'garment', label: 'Garment', icon: <Icon name="chm.bake" size={12} />, disabled: ui.wardrobeTab !== 'make',
       title: ui.wardrobeTab === 'make' ? 'The garment in hand: its shape, parts, cloth, drape and motion, and its save' : 'The garment being made: with the Wardrobe\'s Make in hand',

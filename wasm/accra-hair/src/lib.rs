@@ -12,6 +12,8 @@
 //! - grow.ts's own loops: init's toHead and ringsOf, overRoots, grow's softening over the rings, trimAtSlits, scalpHash
 //!   (grow.rs).
 //!
+//! - slim.rs (20 Dec 2026; not a port): a grown head's cards and strands cut to what the level may cost.
+//!
 //! Each is a class holding its set-up (the base mesh's triangles hashed, the anchors) and its last answer in buffers it
 //! keeps; the wrapper (src/human/hair/fitWasm.ts) reads the answer through views on this module's memory and copies it
 //! into the arrays the worker transfers.
@@ -22,6 +24,7 @@ mod near;
 mod place;
 mod shell;
 mod skin;
+mod slim;
 mod turns;
 mod warp;
 
@@ -330,6 +333,55 @@ impl HairGrowKit {
 #[wasm_bindgen]
 pub fn hair_trim_at_slits(count: u32, rnd: &[f32], root: &[f32], comb: &[f32], len: &mut [f32], slits: &[f64]) {
     grow::trim_at_slits(count as usize, rnd, root, comb, len, slits);
+}
+
+/// a grown head's cards and strands cut to what its level may cost (slim.rs)
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct HairSlim {
+    s: slim::Slim,
+}
+
+#[wasm_bindgen]
+impl HairSlim {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> HairSlim {
+        HairSlim::default()
+    }
+    /// the cards within `most` triangles: the triangles left
+    pub fn cards(&mut self, pos: &[f32], nrm: &[i8], index: &[u32], most: u32) -> u32 {
+        self.s.cards(pos, nrm, index, most as usize);
+        (self.s.index.len() / 3) as u32
+    }
+    /// the strands within each part's cap: each part's widening
+    pub fn strands(&mut self, rnd: &[f32], map: &[f32], caps: &[u32], drawn: &[u8], wider: f32) -> Vec<f32> {
+        self.s.strands(rnd, map, caps, drawn, wider)
+    }
+    /// the kept ones of an attribute (`size` bytes each), read through `out_ptr`
+    pub fn gather(&mut self, src: &[u8], size: u32) {
+        self.s.gather(src, size as usize);
+    }
+    pub fn out_ptr(&self) -> usize {
+        self.s.out.as_ptr() as usize
+    }
+    pub fn kept(&self) -> u32 {
+        self.s.keep.len() as u32
+    }
+    pub fn cards_had(&self) -> u32 {
+        self.s.cards
+    }
+    pub fn cards_kept(&self) -> u32 {
+        self.s.kept
+    }
+    pub fn index_ptr(&self) -> usize {
+        self.s.index.as_ptr() as usize
+    }
+    pub fn index_len(&self) -> u32 {
+        self.s.index.len() as u32
+    }
+    pub fn pos_ptr(&self) -> usize {
+        self.s.pos.as_ptr() as usize
+    }
 }
 
 /// the probe's counts (the `probe` feature: which branches a run reached; skin.rs `at`)

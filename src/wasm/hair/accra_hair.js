@@ -638,6 +638,129 @@ export class HairSkin {
 if (Symbol.dispose) HairSkin.prototype[Symbol.dispose] = HairSkin.prototype.free;
 
 /**
+ * a grown head's cards and strands cut to what its level may cost (slim.rs)
+ */
+export class HairSlim {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        HairSlimFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_hairslim_free(ptr, 0);
+    }
+    /**
+     * the cards within `most` triangles: the triangles left
+     * @param {Float32Array} pos
+     * @param {Int8Array} nrm
+     * @param {Uint32Array} index
+     * @param {number} most
+     * @returns {number}
+     */
+    cards(pos, nrm, index, most) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(nrm, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(index, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.hairslim_cards(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, most);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    cards_had() {
+        const ret = wasm.hairslim_cards_had(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    cards_kept() {
+        const ret = wasm.hairslim_cards_kept(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the kept ones of an attribute (`size` bytes each), read through `out_ptr`
+     * @param {Uint8Array} src
+     * @param {number} size
+     */
+    gather(src, size) {
+        const ptr0 = passArray8ToWasm0(src, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.hairslim_gather(this.__wbg_ptr, ptr0, len0, size);
+    }
+    /**
+     * @returns {number}
+     */
+    index_len() {
+        const ret = wasm.hairslim_index_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    index_ptr() {
+        const ret = wasm.hairslim_index_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    kept() {
+        const ret = wasm.hairslim_kept(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.hairslim_new();
+        this.__wbg_ptr = ret;
+        HairSlimFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.hairslim_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pos_ptr() {
+        const ret = wasm.hairslim_pos_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the strands within each part's cap: each part's widening
+     * @param {Float32Array} rnd
+     * @param {Float32Array} map
+     * @param {Uint32Array} caps
+     * @param {Uint8Array} drawn
+     * @param {number} wider
+     * @returns {Float32Array}
+     */
+    strands(rnd, map, caps, drawn, wider) {
+        const ptr0 = passArrayF32ToWasm0(rnd, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(map, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(caps, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(drawn, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.hairslim_strands(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, wider);
+        var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v5;
+    }
+}
+if (Symbol.dispose) HairSlim.prototype[Symbol.dispose] = HairSlim.prototype.free;
+
+/**
  * trimAtSlits: the brow hairs cut at the slits (`len` cut in place)
  * @param {number} count
  * @param {Float32Array} rnd
@@ -711,11 +834,19 @@ const HairPlacingFinalization = (typeof FinalizationRegistry === 'undefined')
 const HairSkinFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_hairskin_free(ptr, 1));
+const HairSlimFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_hairslim_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
         throw new Error(`expected instance of ${klass.name}`);
     }
+}
+
+function getArrayF32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 function getArrayU8FromWasm0(ptr, len) {
@@ -891,7 +1022,13 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
-async function __wbg_init(module_or_path) {
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
     if (wasm !== undefined) return wasm;
 
 

@@ -15,10 +15,11 @@ import type { LiveFrame } from '../../../human/wardrobe/look/view';
 export { BREEZE, type GarmentCloth, type LiveFrame };
 
 export interface LiveUi extends LiveState {
-  /** the cloth on: it hangs from where the body carries it, falls, swings and blows (the Outfit's Physics) */
+  /** the cloth on (off unless switched on: Kobina, 20 Dec 2026, the clothes fitted and draped once instead,
+   *  OutfitItem.drape): it hangs from where the body carries it, falls, swings and blows (the Outfit's Physics) */
   on: boolean;
 }
-export const useLive = create<LiveUi>(() => ({ on: true, state: 'off', error: '', ms: 0, free: 0, carried: [] }));
+export const useLive = create<LiveUi>(() => ({ on: false, state: 'off', error: '', ms: 0, free: 0, carried: [] }));
 /** the pin tool (the Garment tab's Physics): off, pinning or unpinning where the picture is clicked; the size of a pin
  *  (m, its radius on the cloth); the pins shown on the garments */
 export const usePins = create<{ mode: 'off' | 'pin' | 'unpin'; size: number; show: boolean }>(() => ({ mode: 'off', size: 0.04, show: true }));

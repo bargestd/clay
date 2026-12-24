@@ -32,7 +32,7 @@ import { applyEyes, applyMouth, eyesUniforms, mouthFront, mouthUniforms, patchEy
 import { HAIR_TURN_AT, HumanHair, type HairOrder } from './hair/runtime';
 import { wind, windToward } from '../core/wind';
 import type { BodyHairOrder } from './hair/body';
-import { faceDrawnAt, headDrawnAt, type BodyLevel } from './hair/lod';
+import { faceDrawnAt, headDrawnAt, setHairMost, type BodyLevel } from './hair/lod';
 import { patchHairPaint } from './hair/paint';
 import { DirtPrograms, DirtSim, bodyDirtOrders, dirtUniforms, packDirt, patchClothDirt, patchPlacedDirt, patchSkinDirt, placeStains, placedDirt, setDirtUniforms, stainField, washStains, type DirtLevels, type DirtSurface, type Stain, type StainPlace } from './dirt';
 import { WetSim, bodyWetOrders, bodyWetTexture, isWet, patchClothWet, patchSkinWet, setWetUniform, wetUniform, type WetLevels, type WetSurface } from './wet';
@@ -126,6 +126,9 @@ function dropGeometry(g: THREE.BufferGeometry): void {
   for (const [k, a] of Object.entries(g.attributes)) if (banked.has(a as THREE.BufferAttribute)) g.deleteAttribute(k);
   g.dispose();
 }
+
+/** a part of a person and its triangles (HumanFigure.counts) */
+export interface PartCount { name: string; triangles: number }
 
 /** the far level's material's values (farMat): the shared far body's stand-in is drawn with the same (farBody.ts) */
 export const FAR_LOOK = { vertexColors: true, roughness: 0.8, metalness: 0 } as const;
@@ -1672,9 +1675,10 @@ export class HumanFigure {
 
   /** the body's topology (once per pack), with the face's parts as groups after the body's when the pack has them;
    *  `packUrl` is where the parts' textures are */
-  setTopology(t: Pick<Topology, 'vertices' | 'index'> & Partial<Pick<Topology, 'uv' | 'groups' | 'parts' | 'expressions' | 'levels'>>, packUrl = ''): void {
+  setTopology(t: Pick<Topology, 'vertices' | 'index'> & Partial<Pick<Topology, 'uv' | 'groups' | 'parts' | 'expressions' | 'levels' | 'hairMost'>>, packUrl = ''): void {
     const { vertices, index } = t;
     this.newTopology();
+    if (t.hairMost) setHairMost(t.hairMost);
     if (packUrl) this.packUrl = packUrl;
     const g = new THREE.BufferGeometry();
     const attr = (k: number) => new THREE.BufferAttribute(new Float32Array(k * vertices), k).setUsage(THREE.DynamicDrawUsage);
@@ -1735,6 +1739,21 @@ export class HumanFigure {
     for (const m of [this.skinMat, this.clayMat, this.normalMat, this.wireMat, this.depthMat, this.farMat, ...this.partMats]) m.needsUpdate = true;
     if (packUrl) void this.loadBase(packUrl).catch((e: unknown) => console.warn('base layer:', e));
     this.buildBaseLayer();
+    this.applyLevel();
+  }
+
+  /** the street's levels cut again (the Levels panel's): drawn from now, with the outfit's hide made for them (its level;
+   *  null: none, shown whole until the next) */
+  setLevels(levels: LevelTopology[], hide?: { mask: Uint32Array; level: BodyLevel } | null): void {
+    // (the old cuts' own buffers let go; the ones they share with the body stay its)
+    for (const e of this.levelGeos.values()) for (const [g, of] of [[e.geo, this.geo], [e.layer, this.baseGeo]] as const) {
+      if (!g) continue;
+      for (const [k, a] of Object.entries(g.attributes)) if (of?.attributes[k] === a || a === this.baseHem || a === this.baseOutside?.position || a === this.baseOutside?.normal) g.deleteAttribute(k);
+      dropGeometry(g);
+    }
+    this.levels = levels;
+    this.levelGeos.clear();
+    if (hide !== undefined) { this.garmentHide = hide?.mask ?? null; this.hideLevel = hide?.level ?? 'editor'; }
     this.applyLevel();
   }
 
@@ -2633,6 +2652,33 @@ export class HumanFigure {
     if (!geo.index) return 0;
     if (!geo.groups.length || !Array.isArray(mats)) return geo.index.count / 3;
     return geo.groups.reduce((n, g) => n + (mats[g.materialIndex ?? 0] === this.hidden ? 0 : g.count / 3), 0);
+  }
+
+  /** the triangles drawn for this person now, part by part, the largest kinds first as they stack (the shadow pass is
+   *  not in them: it draws some of these again) */
+  counts(): PartCount[] {
+    const n = new Map<string, number>(), add = (name: string, t: number) => { if (t > 0) n.set(name, (n.get(name) ?? 0) + t); };
+    const PARTS: Record<string, string> = { eyes: 'Eyes', teeth: 'Teeth', tongue: 'Tongue', lashes: 'Lash cards' };
+    const HAIR: Record<string, string> = { 'hair-cards': 'Hair', 'hair-strands': 'Hair', 'hair-face-strands': 'Brows, lashes, beard', 'hair-body-strands': 'Body hair' };
+    this.root.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m === this.wire) return;
+      const g = m.geometry as THREE.BufferGeometry & { instanceCount?: number };
+      if (m === this.body) {
+        const mats = m.material;
+        if (!g.groups.length || !Array.isArray(mats)) { add('Head and body', (g.index?.count ?? 0) / 3); return; }
+        for (const r of g.groups) if (mats[r.materialIndex ?? 0] !== this.hidden) add(r.materialIndex ? PARTS[this.parts[r.materialIndex - 1]?.kind] ?? 'Face parts' : 'Head and body', r.count / 3);
+        return;
+      }
+      const all = g.index?.count ?? g.attributes.position?.count ?? 0, inst = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : (g as unknown as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? g.instanceCount ?? 1 : 1;
+      const t = Math.round(Math.max(0, Math.min(g.drawRange.count, all - g.drawRange.start)) / 3 * inst), up = m.parent?.name ?? '';
+      if (m === this.baseMesh) add('Base layer', t);
+      else if (HAIR[m.name]) add(HAIR[m.name], t);
+      else if (m.name.startsWith('garment ')) add(m.name.slice(8), t - (g.userData.folded ?? 0));
+      else if (up === 'placed shoes') add('Shoes', t);
+      else add(up === 'jewellery' || m.parent?.parent?.name === 'jewellery' ? 'Jewellery' : 'Other', t);
+    });
+    return [...n].map(([name, triangles]) => ({ name, triangles: Math.round(triangles) }));
   }
 
   /** the person's own work each frame (`dt` in seconds): the hair's gravity and wind, the wet drying, the dirt

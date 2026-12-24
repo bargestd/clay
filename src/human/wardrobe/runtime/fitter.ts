@@ -19,10 +19,12 @@
 // stack as they were (WardrobeGarment.put_on), and only it and those above it are fitted (§11's partial re-fit).
 import type * as Accra from '../../../wasm/human/accra_human.js';
 import type { ContractJson } from '../../contract';
-import { LANDMARKS, landmarkAt, type GarmentRingEdit } from '../../contract';
+import { LANDMARKS, landmarkAt, type GarmentDrape, type GarmentRingEdit } from '../../contract';
+import { liveCategory } from './live';
 import { BaseLayerShape, baseLayerIndices, type BaseLayerData } from '../../baseLayer';
 import { categorySpec } from '../format/registry';
 import type { GarmentLod, GarmentManifest, AgeBand } from '../format/types';
+import { HGLD_FLAG_HIDE_VERTICES } from '../format/lod';
 import { detailAt, openingsAt } from '../format/types';
 import { applyRings, clothOf, level, RING_REST, ringEdits, ringsOf, seat, seatsOf, stiffen, toRender, vertexNormals, waistOf, type Cloth, type RingPlace, type Rings, type Seats, type Waist } from './cloth';
 import { shellScales, type HeelStance } from './heel';
@@ -45,6 +47,10 @@ export const authoredSex = (m: GarmentManifest) => m.authoredOn.sex ?? 0.5;
 /** a level corrective's body key under ADR-0030's flag (the top bit: the garment's own) */
 const OWN_ID = 0x7fffffff;
 
+/** each garment level's hide over the body's levels as loaded (Fitter.hideOf), dropped when they are cut again */
+let hides = new WeakMap<GarmentLod, Uint32Array>();
+export const newLevels = (): void => { hides = new WeakMap(); };
+
 export interface GarmentData {
   manifest: GarmentManifest; /** the level fitted (the editor's, 0, unless `level`) */ lod: GarmentLod; level?: number;
   /** placed glasses at a level other than the editor's: the editor level's five anchors' rest positions (the bridge,
@@ -52,11 +58,25 @@ export interface GarmentData {
    *  editor's is. Without them, found again on the level (levelAnchors) */
   anchors?: Float32Array;
 }
-export interface FitItem { garment: GarmentData; slot: string; tucked?: boolean; rings?: Record<string, GarmentRingEdit> }
+export interface FitItem { garment: GarmentData; slot: string; tucked?: boolean; rings?: Record<string, GarmentRingEdit>; /** its one-time drape (settle.rs) */ drape?: GarmentDrape }
+
+/** the one-time drape's frames of a 60th of a second, and how soft a cloth it is when neither it nor its garment says */
+const SETTLE_FRAMES = 40;
+/** the covered layers kept let down (a crowd wears the same few over the same few) */
+const SUNK_MAX = 24;
+export const SETTLE_SOFT = 0.6;
+/** cloth covered by a garment over it is not drawn from this far in (m, settle.rs sink): under a loose hem, which rides
+ *  up, and under the waistband a top is tucked into, which holds it */
+const COVERED = 0.045, COVERED_TUCKED = 0.02;
+/** the garments made as shells, and how much of the lining shows inside a hem (m; unline.mjs's band) */
+const LINED = /^(top\.|bottom\.|dress|onepiece)/, HEM_BAND = 0.015;
+/** two packed masks' either */
+const either = (a: Uint32Array | null | undefined, b: Uint32Array | null | undefined): Uint32Array | null => a && b ? a.map((w, i) => w | b[i]) : a ?? b ?? null;
+interface Sunk { pos: Float32Array; covered: Uint32Array | null }
 
 export interface FittedGarment {
   id: string; slot: string;
-  /** what the view draws it by: its materials, their triangle ranges (lods[0].groups), its tint slots */
+  /** what the view draws it by: its materials, their triangle ranges (its level's groups), its tint slots */
   manifest: GarmentManifest;
   /** render vertices, 3 each (uvs 2, the level's own) */
   positions: Float32Array; normals: Float32Array; uvs: Float32Array;
@@ -64,7 +84,8 @@ export interface FittedGarment {
   rigid: Uint8Array;
   /** the level's render triangles (its own order: the tuck is a mask over them, so its material ranges hold) */
   index: Uint32Array;
-  /** a tucked top's render triangles under the bottom's waist, packed (not drawn), or null */
+  /** its render triangles not drawn, packed, or null: a tucked top's under the bottom's waist, and what a garment over
+   *  it covers (settle.rs sink) */
   tucked: Uint32Array | null;
   /** the fit's strain a render triangle (I2's heat-map), its signed distance to the skin a render vertex (penetration
    *  dots: below 0 inside); empty for placed glasses */
@@ -155,6 +176,9 @@ interface Prepared {
   covered: Uint32Array | null;
   /** a top's tuck mask by the bottom's key */
   tuck: Map<string, Uint32Array>;
+  /** the editor level's lining, its triangles not drawn (settle.rs lining; the street's levels were cut without it:
+   *  tools/human/wardrobe/unline.mjs) */
+  lining?: Uint32Array;
   /** the pieces lying on its cloth (pockets, flaps, a zip, a placket, buttons), put back over it after each fit
    *  (cloth.ts seatsOf); none for shoes, hats and glasses, whose rigid parts the fit shapes (the Rust Fitter's in C) */
   seats: Seats | null;
@@ -332,6 +356,8 @@ export class Fitter {
   private layerShape: BaseLayerShape | null = null;
   /** the same in Rust (clothfit.rs OverLayer, its shape finish.rs's twin of BaseLayerShape) */
   private layerRs: Accra.OverLayer | null = null;
+  /** the layers let down under what is worn over them, by their own keys and those over them */
+  private readonly sunk = new Map<string, Sunk>();
   /** the body the garments go over under 18: the skin with the base layer's shape on it, as the stage draws it (it
    *  lifts the skin by the offset and bridges the hollows, up to 12 mm under the arms). Over 18, null */
   private overLayer(dna: string, pos: Float32Array): Float32Array | undefined {
@@ -479,6 +505,7 @@ export class Fitter {
           X.set_own_correctives(Uint32Array.from(own, (c) => c.bodyCorrectiveId & OWN_ID), Uint32Array.from(own, (c) => c.vertexIds.length),
             C.cloth_ids(all), Float32Array.from(own.flatMap((c) => Array.from(c.deltas))));
         }
+        if (!g.level && LINED.test(m.category)) p.lining = X.lining_rest(this.W, HEM_BAND, Uint32Array.from(loops.flatMap((o) => o.loop.filter((v) => v !== undefined)) as number[]));
         if (this.store) X.lean();
         p.X = X;
       }
@@ -631,6 +658,9 @@ export class Fitter {
     const keys = new Map<number, string>(), edited = new Map<number, string>();
     for (const i of order) {
       prefix += `|${prepared[i].key}:${items[i].slot}:${masks.has(i) ? `t>${tuckedInto.get(i)}` : 'u'}`;
+      // (a one-time drape is the fit's own: in its key, and in those of the layers over it)
+      const dr = items[i].drape;
+      if (dr && (dr.fall > 0 || dr.room)) prefix += `~${dr.fall},${dr.room ?? 0},${dr.soft ?? SETTLE_SOFT}`;
       keys.set(i, hash53(prefix, 1) + hash53(prefix, 2));
       const e = ringEdits(prepared[i].rings, items[i].rings);
       if (e) { prefix += `@${e}`; edited.set(i, e); }
@@ -642,7 +672,8 @@ export class Fitter {
     const body = this.character(dna);
     const out: FittedGarment[] = new Array(items.length);
     const fittedCloth: Float32Array[] = new Array(items.length);
-    const hidden = new Uint32Array(Math.ceil((prepared[0]?.data.lod.bodyTriangles ?? 0) / 32));
+    const sunkCloth = new Map<number, Sunk>(), asFitted = new Map<number, Float32Array>();
+    const hidden = new Uint32Array(prepared[0] ? this.hideOf(prepared[0].data).length : 0);
     let stack: Accra.WardrobeStack | null = null;
     if (firstMiss >= 0) { this.setW(body.over ?? body.pos); stack = new this.js.WardrobeStack(this.W); }
     try {
@@ -659,7 +690,7 @@ export class Fitter {
           this.kept.delete(key); this.kept.set(key, got);
           reused.push(i);
         } else {
-          got = this.fitOne(p, body, stack!, masks.get(i), measure, !asEdited);
+          got = this.fitOne(p, body, stack!, masks.get(i), measure, !asEdited, it.drape);
           ringed = this.ringed(p, got.pos, it.rings, edited.has(i));
           if (asEdited && p.X) p.X.put_on(this.W, stack!, ringed.pos);
           this.keep(key, got);
@@ -668,21 +699,55 @@ export class Fitter {
         fittedCloth[i] = ringed.pos;
         out[i] = {
           id: m.id, slot: it.slot, manifest: m, positions: ringed.positions(), normals: ringed.normals(),
-          uvs: lod.uvs, rigid: lod.rigidGroup, index: lod.indices, tucked: masks.get(i) ?? null, strain: got.strain, distance: got.distance, places: ringed.places, landmarks: body.lm, report: got.report,
+          uvs: lod.uvs, rigid: lod.rigidGroup, index: lod.indices, tucked: either(masks.get(i), p.lining), strain: got.strain, distance: got.distance, places: ringed.places, landmarks: body.lm, report: got.report,
           openings: openingsAt(m, p.data.level ?? 0),
           under: BODY_SLOTS.has(it.slot) ? order.slice(0, k).filter((j) => BODY_SLOTS.has(items[j].slot)).length : 0,
         };
         // (the masks' ORs stay TypeScript both ways: wardrobe_or_masks was slower, 12 µs a call against 5, the copies in
         // and out dearer than the loop; fitcheck, 13 Dec 2026)
-        if (lod.bodyHideMask.length === hidden.length && (o.quickHide || !edited.has(i) || !p.X)) for (let w = 0; w < hidden.length; w++) hidden[w] |= lod.bodyHideMask[w];
+        const hide = this.hideOf(p.data);
+        if (hide.length === hidden.length && (o.quickHide || !edited.has(i) || !p.X)) for (let w = 0; w < hidden.length; w++) hidden[w] |= hide[w];
       });
     } finally { stack?.free(); }
+    // what a garment worn over another covers of it is let down under it (settle.rs sink): it is never seen, and came
+    // through the one over it here and there. After every layer is fitted, so nothing is fitted over the cloth let down
+    const clothing = order.filter((i) => prepared[i].X && liveCategory(items[i].garment.manifest.category));
+    if (clothing.length > 1) {
+      this.setW(body.over ?? body.pos);
+      clothing.forEach((i, k) => {
+        const p = prepared[i], key = `${keys.get(i)}@${edited.get(i) ?? ''}<${clothing.slice(k + 1).map((j) => `${keys.get(j)}@${edited.get(j) ?? ''}`).join('<')}`;
+        if (k === clothing.length - 1) return;
+        let s = this.sunk.get(key);
+        if (!s) {
+          s = { pos: fittedCloth[i], covered: null };
+          for (const j of clothing.slice(k + 1)) {
+            const r = p.X!.sink_under(this.W, s.pos, prepared[j].X!, fittedCloth[j], masks.has(i) ? COVERED_TUCKED : COVERED);
+            const more = r.covered();
+            if (s.covered) for (let w = 0; w < more.length; w++) more[w] |= s.covered[w];
+            s = { pos: r.pos(), covered: more };
+            r.free();
+          }
+          if (this.sunk.size >= SUNK_MAX) this.sunk.delete(this.sunk.keys().next().value!);
+          this.sunk.set(key, s);
+        }
+        sunkCloth.set(i, s);
+        asFitted.set(i, fittedCloth[i]);
+      });
+      for (const [i, { pos, covered }] of sunkCloth) {
+        const r = this.ringed(prepared[i], pos, undefined, false);
+        fittedCloth[i] = pos;
+        out[i].positions = r.positions();
+        out[i].normals = r.normals();
+        // (not drawn: a tucked top's under the waist, and what is covered well in from the edge of what shows)
+        out[i].tucked = either(out[i].tucked, covered);
+      }
+    }
     // a garment with ring edits hides its mask as made with the change its rings made: what F1's rays from its cloth
     // hid as fitted and don't as edited is shown, and what they hide only as edited is hidden (the K4 review: a hem moved
     // up kept the skin under it hidden, a hole in the body between the new hem and the old). The rays alone hide less
     // than the masks, which were tuned at import (the child's tee 1109 triangles to 1862), so they aren't the mask
     if (!o.quickHide) for (const [i, e] of edited) {
-      const p = prepared[i], mask = p.data.lod.bodyHideMask;
+      const p = prepared[i], mask = this.hideOf(p.data);
       if (!p.X || mask.length !== hidden.length) continue;
       // (the fit before its rings, kept by its key a moment ago: evicted, its mask as made)
       const fitPos = this.kept.get(keys.get(i)!)?.pos;
@@ -697,7 +762,7 @@ export class Fitter {
         if (this.rayHides.size > 12) this.rayHides.delete(this.rayHides.keys().next().value!);
         return m;
       };
-      const made = rays(keys.get(i)!, fitPos), as = rays(`${keys.get(i)}@${e}`, fittedCloth[i]);
+      const made = rays(keys.get(i)!, fitPos), as = rays(`${keys.get(i)}@${e}`, asFitted.get(i) ?? fittedCloth[i]);
       if (made.length !== hidden.length || as.length !== hidden.length) {
         issues.push(`${items[i].garment.manifest.name}: its rings' change to the hide couldn't be had: its mask as made kept`);
         for (let w = 0; w < hidden.length; w++) hidden[w] |= mask[w];
@@ -709,6 +774,16 @@ export class Fitter {
     }
     this.last = { prepared, fitted: fittedCloth, reposed: false };
     return { garments: out, hidden, issues, ms: performance.now() - t0, fitted, reused };
+  }
+
+  /** the body's triangles a garment hides at its level: its own mask, or made from the base vertices it covers for the
+   *  levels loaded now (HGLD_FLAG_HIDE_VERTICES), once a garment level and a cut (`newLevels`) */
+  private hideOf(d: GarmentData): Uint32Array {
+    const lod = d.lod;
+    if (!(lod.flags & HGLD_FLAG_HIDE_VERTICES)) return lod.bodyHideMask;
+    let m = hides.get(lod);
+    if (!m) hides.set(lod, (m = this.js.wardrobe_hide_level(this.human, d.level ?? 0, lod.bodyHideMask)));
+    return m;
   }
 
   /** a layer's fit moved by its rings' edits (`on`: it has some not at rest), where the rings stand, and its render
@@ -724,7 +799,7 @@ export class Fitter {
   }
 
   /** one layer fitted over `stack` (W set to the body), and put on it unless `stackIt` is false (put_on after) */
-  private fitOne(p: Prepared, body: Body, stack: Accra.WardrobeStack, mask: Uint32Array | undefined, measure: boolean, stackIt = true): Kept {
+  private fitOne(p: Prepared, body: Body, stack: Accra.WardrobeStack, mask: Uint32Array | undefined, measure: boolean, stackIt = true, drape?: GarmentDrape): Kept {
     const m = p.data.manifest, ref = this.reference(p.band, p.sex, p.dna);
     if (p.E) {
       const pos = p.E.solve(this.W, body.lmJson, true, new Float32Array(0)).subarray(0, 3 * p.nE!).slice();
@@ -751,12 +826,14 @@ export class Fitter {
     // (fitted, its pieces put back over the cloth under them, then put on the stack: what is over it fits over them)
     // (a bottom's waist line as made, then the pieces over it, then its belt and what rides it: in Rust, ClothFit's
     // fit_under does the three after the wasm's fit)
-    const pos = p.C ? p.C.fit_under(X, this.W, stack) : X.fit_under(this.W, stack, true);
+    let pos = p.C ? p.C.fit_under(X, this.W, stack) : X.fit_under(this.W, stack, true);
     if (!p.C) {
       if (p.waist) level(p.cloth!, p.waist, pos);
       if (p.seats?.vertex.length) seat(p.cloth!, p.seats, pos);
       if (p.waist) stiffen(p.cloth!, p.waist, pos);
     }
+    // (the one-time drape, on the fit finished: a shoe's, a hat's and the base layer's are not asked for)
+    if (drape && (drape.fall > 0 || drape.room) && liveCategory(m.category)) pos = X.settle(this.W, stack, pos, drape.fall, drape.room ?? 0, drape.soft ?? SETTLE_SOFT, SETTLE_FRAMES);
     if (stackIt) X.put_on(this.W, stack, pos);
     if (!measure) return { pos, strain: new Float32Array(0), distance: new Float32Array(0), report: null, bytes: pos.byteLength, measured: false };
     const strain = X.strains(this.W, true);
@@ -780,7 +857,7 @@ export class Fitter {
   }
 
   /** the cache emptied (the timings: a fit on the body already baked, every layer fitted) */
-  clearCache(): void { this.kept.clear(); this.keptBytes = 0; }
+  clearCache(): void { this.kept.clear(); this.sunk.clear(); this.keptBytes = 0; }
 
   /** the cache's state: the layers kept and their bytes */
   cacheStats(): { layers: number; bytes: number } { return { layers: this.kept.size, bytes: this.keptBytes }; }

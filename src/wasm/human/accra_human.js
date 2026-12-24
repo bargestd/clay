@@ -1017,6 +1017,24 @@ export class Human {
         return ret[0] >>> 0;
     }
     /**
+     * the street's levels cut from the pack's body (cut.rs): levels.bin for `spec`, cut::PER_LEVEL numbers a level
+     * (close, near, middle, far): the triangles of the head, the hands, the feet and the body; of the eyes, the teeth,
+     * the tongue and a lash set (0: left out); the face's share of the error. The same bytes for any body on show
+     * @param {Float32Array} spec
+     * @returns {Uint8Array}
+     */
+    cut_levels(spec) {
+        const ptr0 = passArrayF32ToWasm0(spec, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.human_cut_levels(this.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v2;
+    }
+    /**
      * the DNA set last, canonical JSON
      * @returns {string}
      */
@@ -2234,6 +2252,97 @@ export class PoseFinish {
 if (Symbol.dispose) PoseFinish.prototype[Symbol.dispose] = PoseFinish.prototype.free;
 
 /**
+ * what sink_under gives: the cloth let down (cage positions), and its triangles not drawn (packed, a bit a triangle)
+ */
+export class SunkCloth {
+    static __wrap(ptr) {
+        const obj = Object.create(SunkCloth.prototype);
+        obj.__wbg_ptr = ptr;
+        SunkClothFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SunkClothFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_sunkcloth_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    covered() {
+        const ret = wasm.sunkcloth_covered(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.sunkcloth_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) SunkCloth.prototype[Symbol.dispose] = SunkCloth.prototype.free;
+
+/**
+ * `thin`, for the tools: the corners' source vertices, the new places, each triangle's source
+ */
+export class ThinnedMesh {
+    static __wrap(ptr) {
+        const obj = Object.create(ThinnedMesh.prototype);
+        obj.__wbg_ptr = ptr;
+        ThinnedMeshFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ThinnedMeshFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_thinnedmesh_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    corner() {
+        const ret = wasm.thinnedmesh_corner(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    of() {
+        const ret = wasm.thinnedmesh_of(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.thinnedmesh_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) ThinnedMesh.prototype[Symbol.dispose] = ThinnedMesh.prototype.free;
+
+/**
  * A body as the fit sees it (Phase C): the body cage, and the body's signed distance (geom::sdf, built once on hm08
  * and refitted to each bake). `set` takes a bake at rest, in the base's topology.
  */
@@ -2850,6 +2959,44 @@ export class WardrobeGarment {
         return v1;
     }
     /**
+     * this garment's lining at `pos` on `body`, packed, a bit a triangle: settle::lining
+     * @param {WardrobeBody} body
+     * @param {Float32Array} pos
+     * @param {number} band
+     * @param {Uint32Array} loops
+     * @returns {Uint32Array}
+     */
+    lining(body, pos, band, loops) {
+        _assertClass(body, WardrobeBody);
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(loops, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobegarment_lining(this.__wbg_ptr, body.__wbg_ptr, ptr0, len0, band, ptr1, len1);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v3 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
+    }
+    /**
+     * `lining` of the garment at rest, on the reference body it was made on
+     * @param {WardrobeBody} body
+     * @param {number} band
+     * @param {Uint32Array} loops
+     * @returns {Uint32Array}
+     */
+    lining_rest(body, band, loops) {
+        _assertClass(body, WardrobeBody);
+        const ptr0 = passArray32ToWasm0(loops, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobegarment_lining_rest(this.__wbg_ptr, body.__wbg_ptr, band, ptr0, len0);
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * H4–H5 (ADR-0024): this level as HGLD v1 bytes, from its binding (`bind`, quantised), its skin (`transfer_skin`),
      * its correctives (`repose` on the authoring body) and what the importer measured on it. The render vertices split
      * the cloth's at UV seams: `split` is each render vertex's cloth vertex, `uvs` 2 a render vertex, `indices` the
@@ -3365,6 +3512,33 @@ export class WardrobeGarment {
         }
     }
     /**
+     * The one-time drape (settle.rs; Kobina, 20 Dec 2026: "ahead of time drape. one only"): `pos`, this garment as
+     * fitted over `stack` on `body`, given `room` (m) off what carries it, let fall by `fall` (0 as fitted, 1 all the
+     * way) with a cloth of softness `soft` (0 a canvas, 1 a fine jersey) for `frames` frames, and pushed clear again of
+     * the skin and of what it is worn over. The same numbers give the same cloth, so an outfit keeps the numbers alone
+     * @param {WardrobeBody} body
+     * @param {WardrobeStack} stack
+     * @param {Float32Array} pos
+     * @param {number} fall
+     * @param {number} room
+     * @param {number} soft
+     * @param {number} frames
+     * @returns {Float32Array}
+     */
+    settle(body, stack, pos, fall, room, soft, frames) {
+        _assertClass(body, WardrobeBody);
+        _assertClass(stack, WardrobeStack);
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobegarment_settle(this.__wbg_ptr, body.__wbg_ptr, stack.__wbg_ptr, ptr0, len0, fall, room, soft, frames);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * G5: the brim (rigid group `group`) scaled by the head: the crown's rim loop `rim` fitted (`fitted`, a fit with
      * the brim as authored) over at rest, clamped to headScale. Sets the shape for the next fit; the scale
      * @param {number} group
@@ -3448,6 +3622,29 @@ export class WardrobeGarment {
     shell_placed() {
         const ret = wasm.wardrobegarment_shell_placed(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * this garment's cloth at `pos` let down where `over` (at `over_pos`) covers it, and its triangles covered to `keep`
+     * metres from what shows: settle::sink
+     * @param {WardrobeBody} body
+     * @param {Float32Array} pos
+     * @param {WardrobeGarment} over
+     * @param {Float32Array} over_pos
+     * @param {number} keep
+     * @returns {SunkCloth}
+     */
+    sink_under(body, pos, over, over_pos, keep) {
+        _assertClass(body, WardrobeBody);
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        _assertClass(over, WardrobeGarment);
+        const ptr1 = passArrayF32ToWasm0(over_pos, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobegarment_sink_under(this.__wbg_ptr, body.__wbg_ptr, ptr0, len0, over.__wbg_ptr, ptr1, len1, keep);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SunkCloth.__wrap(ret[0]);
     }
     /**
      * a level's weights (0 full at 8, 1 full at 4, 2 street at 4, 3 the repose's): bones (full-rig ids for 0–1,
@@ -4250,6 +4447,22 @@ export function simd_built() {
 }
 
 /**
+ * thinned to `most` triangles or a little under: the finest cells that hold it
+ * @param {Float32Array} pos
+ * @param {Uint32Array} tri
+ * @param {number} most
+ * @returns {ThinnedMesh}
+ */
+export function thin_mesh(pos, tri, most) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(tri, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.thin_mesh(ptr0, len0, ptr1, len1, most);
+    return ThinnedMesh.__wrap(ret);
+}
+
+/**
  * The age band of a body of this age (AgeBand's number: 0 infant .. 3 adult)
  * @param {number} age
  * @returns {number}
@@ -4609,6 +4822,28 @@ export function wardrobe_hide_strip(index, hidden) {
     var v3 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v3;
+}
+
+/**
+ * `wardrobe_hide_level` the other way: the base vertices a level's hidden triangles stand on, packed, 32 a word. What
+ * a garment keeps of its hide since 20 Dec 2026 (HGLD flag 2, tools/human/wardrobe/hide_vertices.mjs), so that it
+ * holds over whatever levels the body is cut to
+ * @param {Human} human
+ * @param {number} level
+ * @param {Uint32Array} mask
+ * @returns {Uint32Array}
+ */
+export function wardrobe_hide_vertices(human, level, mask) {
+    _assertClass(human, Human);
+    const ptr0 = passArray32ToWasm0(mask, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.wardrobe_hide_vertices(human.__wbg_ptr, level, ptr0, len0);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
 }
 
 /**
@@ -5244,6 +5479,12 @@ const OverLayerFinalization = (typeof FinalizationRegistry === 'undefined')
 const PoseFinishFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_posefinish_free(ptr, 1));
+const SunkClothFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_sunkcloth_free(ptr, 1));
+const ThinnedMeshFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_thinnedmesh_free(ptr, 1));
 const WardrobeBodyFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wardrobebody_free(ptr, 1));

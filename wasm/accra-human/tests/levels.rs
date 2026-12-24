@@ -51,8 +51,9 @@ fn every_level_is_within_its_budget() {
     let h = human();
     let ls = info(&h);
     assert_eq!(ls.len(), 4);
-    // §11.1: close 15-25k, near ≤ 7k, middle ≤ 1.6k, far ≤ 450 (the editor level is the bake itself)
-    let budget = [(15_000, 25_000), (0, 7_000), (0, 1_600), (0, 450)];
+    // (docs/adam/budget.md, Kobina's 60,000 a whole person at the close level, 20 Dec 2026; it was §11.1's 15 to 25
+    // thousand for the body alone there. The editor level is the bake itself)
+    let budget = [(6_000, 12_000), (2_000, 4_500), (800, 1_800), (200, 450)];
     for (l, (lo, hi)) in ls.iter().zip(budget) {
         let t = drawn(&h, l);
         let name = l.get("name").unwrap().str().unwrap();

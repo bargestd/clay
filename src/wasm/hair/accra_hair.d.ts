@@ -173,6 +173,34 @@ export class HairSkin {
 }
 
 /**
+ * a grown head's cards and strands cut to what its level may cost (slim.rs)
+ */
+export class HairSlim {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * the cards within `most` triangles: the triangles left
+     */
+    cards(pos: Float32Array, nrm: Int8Array, index: Uint32Array, most: number): number;
+    cards_had(): number;
+    cards_kept(): number;
+    /**
+     * the kept ones of an attribute (`size` bytes each), read through `out_ptr`
+     */
+    gather(src: Uint8Array, size: number): void;
+    index_len(): number;
+    index_ptr(): number;
+    kept(): number;
+    constructor();
+    out_ptr(): number;
+    pos_ptr(): number;
+    /**
+     * the strands within each part's cap: each part's widening
+     */
+    strands(rnd: Float32Array, map: Float32Array, caps: Uint32Array, drawn: Uint8Array, wider: number): Float32Array;
+}
+
+/**
  * trimAtSlits: the brow hairs cut at the slits (`len` cut in place)
  */
 export function hair_trim_at_slits(count: number, rnd: Float32Array, root: Float32Array, comb: Float32Array, len: Float32Array, slits: Float64Array): void;
@@ -186,6 +214,7 @@ export interface InitOutput {
     readonly __wbg_hairplacectx_free: (a: number, b: number) => void;
     readonly __wbg_hairplacing_free: (a: number, b: number) => void;
     readonly __wbg_hairskin_free: (a: number, b: number) => void;
+    readonly __wbg_hairslim_free: (a: number, b: number) => void;
     readonly hair_trim_at_slits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any, k: number, l: number) => void;
     readonly hairgrowkit_hash: (a: number, b: number, c: number) => void;
     readonly hairgrowkit_hash_a: (a: number) => number;
@@ -242,8 +271,20 @@ export interface InitOutput {
     readonly hairskin_rest_vertex_ptr: (a: number) => number;
     readonly hairskin_tri_ptr: (a: number) => number;
     readonly hairskin_vertex_ptr: (a: number) => number;
+    readonly hairslim_cards: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly hairslim_cards_had: (a: number) => number;
+    readonly hairslim_cards_kept: (a: number) => number;
+    readonly hairslim_gather: (a: number, b: number, c: number, d: number) => void;
+    readonly hairslim_index_len: (a: number) => number;
+    readonly hairslim_index_ptr: (a: number) => number;
+    readonly hairslim_kept: (a: number) => number;
+    readonly hairslim_new: () => number;
+    readonly hairslim_out_ptr: (a: number) => number;
+    readonly hairslim_pos_ptr: (a: number) => number;
+    readonly hairslim_strands: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

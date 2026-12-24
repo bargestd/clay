@@ -33,10 +33,9 @@ import {
   type BodyTool, type Control, type HumanEditor, type Mode, type ParamPath,
 } from './model';
 import { FRAMINGS, LENSES, type Framing, type Lens, type Look } from './stage';
-import { BODY_LEVELS, type BodyLevel } from '../../human/hair/lod';
+import { LADDER } from '../../human/ladder';
+import { LEVELS_TOOL_DEF, LEVEL_NAMES, LevelsOptions, LevelsPanel, SHOWN_LEVELS, levelsHint, showLevel, useLevels } from './LevelsPanel';
 
-/** the levels as the picker names them (PROMPT §11.1's budgets) */
-const LEVEL_TITLES: Record<BodyLevel, string> = { editor: 'Editor', close: 'Close', near: 'Near', middle: 'Middle', far: 'Far' };
 import { HEAD_TOOLS, setDots, useHead, type HeadTool } from './head';
 import { BlendSlots, HEAD_TOOL_DEFS, HeadOptions, HeadPanel, headHint } from './HeadPanel';
 import { EXPR_TOOL_DEF, ExprOptions, ExprPanel, ExprTransport, exprHint, playClip } from './ExprPanel';
@@ -73,9 +72,9 @@ const GIZMO_TITLES: Record<GizmoKey, string> = {
 };
 
 // ---- the toolbox: Presets and Body's tools, then the later modes (off until their phase)
-type ToolId = 'presets' | BodyTool | HeadTool | 'expr' | 'skin' | 'eyes' | 'hair' | 'bodyHair' | 'wardrobe' | 'rig' | 'pose' | 'anim';
+type ToolId = 'presets' | BodyTool | HeadTool | 'expr' | 'skin' | 'eyes' | 'hair' | 'bodyHair' | 'wardrobe' | 'rig' | 'pose' | 'anim' | 'levels';
 /** the modes whose tool is their own (the mode is the tool) */
-const MODE_TOOLS = ['presets', 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'wardrobe', 'rig', 'pose', 'anim'] as const;
+const MODE_TOOLS = ['presets', 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'wardrobe', 'rig', 'pose', 'anim', 'levels'] as const;
 const isModeTool = (t: string): t is (typeof MODE_TOOLS)[number] => (MODE_TOOLS as readonly string[]).includes(t);
 const isHead = (t: ToolId): t is HeadTool => (HEAD_TOOLS as readonly string[]).includes(t);
 interface ToolDef { id: string; icon: string; label: string; key?: string; hint: string; off?: string }
@@ -94,9 +93,9 @@ const TOOLBOX: ToolDef[][] = [
     { id: 'parameters', icon: 'chm.parameters', label: 'Parameters', key: 'P', hint: 'age, sex, height, weight, muscle and body fat; the proportions and the regional shape' },
     { id: 'measurements', icon: 'chm.measurements', label: 'Measurements', key: 'M', hint: 'measurements in cm or inches, pinned and solved to' },
   ],
-  [...HEAD_TOOL_DEFS, EXPR_TOOL_DEF], [SKIN_TOOL_DEF, EYES_TOOL_DEF, HAIR_TOOL_DEF, BODY_HAIR_TOOL_DEF], [WARDROBE_TOOL_DEF], [RIG_TOOL_DEF, POSE_TOOL_DEF, ANIM_TOOL_DEF], later(['levels', 'export']),
+  [...HEAD_TOOL_DEFS, EXPR_TOOL_DEF], [SKIN_TOOL_DEF, EYES_TOOL_DEF, HAIR_TOOL_DEF, BODY_HAIR_TOOL_DEF], [WARDROBE_TOOL_DEF], [RIG_TOOL_DEF, POSE_TOOL_DEF, ANIM_TOOL_DEF], [LEVELS_TOOL_DEF, ...later(['export'])],
 ];
-const ON_TOOLS: ToolId[] = ['presets', 'parameters', 'measurements', ...HEAD_TOOLS, 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'wardrobe', 'rig', 'pose', 'anim'];
+const ON_TOOLS: ToolId[] = ['presets', 'parameters', 'measurements', ...HEAD_TOOLS, 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'wardrobe', 'rig', 'pose', 'anim', 'levels'];
 
 // ---- the view's own settings, apart from the DNA: the parameters' filter, the units
 type PresetTab = 'people' | 'hair' | 'clothing';
@@ -171,10 +170,10 @@ interface Zones { tabs: Record<ZoneId, string[]>; on: Record<ZoneId, string | nu
 const TABS: Record<string, { title: string; icon: string }> = {
   characters: { title: 'Characters', icon: 'chm.people' }, presets: { title: 'Presets', icon: 'chm.presets' },
   body: { title: 'Body', icon: 'chm.body' }, head: { title: 'Head', icon: 'chm.head' }, expr: { title: 'Expression', icon: 'chm.expr' }, skin: { title: 'Skin', icon: 'chm.skin' }, eyes: { title: 'Eyes', icon: 'chm.eyes' }, hair: { title: 'Hair', icon: 'chm.hair' }, bodyHair: { title: 'Body hair', icon: 'chm.bodyHair' }, wardrobe: { title: 'Wardrobe', icon: 'chm.wardrobe' }, garment: { title: 'Garment', icon: 'chm.garment' },
-  rig: { title: 'Rig', icon: 'chm.rig' }, pose: { title: 'Pose', icon: 'chm.pose' }, anim: { title: 'Anim', icon: 'chm.anim' },
+  rig: { title: 'Rig', icon: 'chm.rig' }, pose: { title: 'Pose', icon: 'chm.pose' }, anim: { title: 'Anim', icon: 'chm.anim' }, levels: { title: 'Levels', icon: 'chm.levels' },
   character: { title: 'Character', icon: 'chm.card' },
 };
-const HOME_ZONE: Record<string, ZoneId> = { characters: 'lt', presets: 'lb', wardrobe: 'lb', garment: 'rt', body: 'rt', head: 'rt', expr: 'rt', skin: 'rt', eyes: 'rt', hair: 'rt', bodyHair: 'rt', rig: 'rt', pose: 'rt', anim: 'rt', character: 'rb' };
+const HOME_ZONE: Record<string, ZoneId> = { characters: 'lt', presets: 'lb', wardrobe: 'lb', garment: 'rt', body: 'rt', head: 'rt', expr: 'rt', skin: 'rt', eyes: 'rt', hair: 'rt', bodyHair: 'rt', rig: 'rt', pose: 'rt', anim: 'rt', levels: 'rt', character: 'rb' };
 const TAB_MIME = 'application/x-Adam-tab';
 const ZONE_IDS: ZoneId[] = ['lt', 'lb', 'rt', 'rb'];
 const ZONES_KEY = 'Adam.zones';
@@ -183,7 +182,7 @@ const AGE_BAR_KEY = 'Adam.ageSlider';
 function ageBarShown(): boolean { try { return localStorage.getItem(AGE_BAR_KEY) !== 'off'; } catch { return true; } }
 function keepAgeBar(on: boolean): void { try { localStorage.setItem(AGE_BAR_KEY, on ? 'on' : 'off'); } catch { /* (a convenience) */ } }
 const zoneOf = (side: 'l' | 'r', end: 't' | 'b') => `${side}${end}` as ZoneId;
-const ZONES0: Zones = { tabs: { lt: ['characters'], lb: ['presets', 'wardrobe'], rt: ['body', 'head', 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'rig', 'pose', 'anim'], rb: ['character'] }, on: { lt: 'characters', lb: 'presets', rt: 'body', rb: 'character' }, wl: 270, wr: 340, sl: 0.5, sr: 0.64 };
+const ZONES0: Zones = { tabs: { lt: ['characters'], lb: ['presets', 'wardrobe'], rt: ['body', 'head', 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'rig', 'pose', 'anim', 'levels'], rb: ['character'] }, on: { lt: 'characters', lb: 'presets', rt: 'body', rb: 'character' }, wl: 270, wr: 340, sl: 0.5, sr: 0.64 };
 /** the layout with every tab in one cluster, and each cluster showing a tab it has (or none) */
 function soundZones(z: Partial<Zones>): Zones {
   const tabs = { lt: [...(z.tabs?.lt ?? [])], lb: [...(z.tabs?.lb ?? [])], rt: [...(z.tabs?.rt ?? [])], rb: [...(z.tabs?.rb ?? [])] }, seen = new Set<string>();
@@ -227,7 +226,7 @@ function dockInUse(last: Element | null): Element | null {
 }
 /** the tabs that are a mode's own: one brought to show picks its mode, so the toolbox lights what the dock shows (Rig,
  *  Pose and Anim, and the other modes' tabs likewise; Presets is a list to browse beside any mode, and stays out) */
-const TAB_MODES: Partial<Record<string, Mode>> = { body: 'body', head: 'head', expr: 'expr', skin: 'skin', eyes: 'eyes', hair: 'hair', bodyHair: 'bodyHair', wardrobe: 'wardrobe', rig: 'rig', pose: 'pose', anim: 'anim' };
+const TAB_MODES: Partial<Record<string, Mode>> = { body: 'body', head: 'head', expr: 'expr', skin: 'skin', eyes: 'eyes', hair: 'hair', bodyHair: 'bodyHair', wardrobe: 'wardrobe', rig: 'rig', pose: 'pose', anim: 'anim', levels: 'levels' };
 /** the mode whose tab `z` shows that `was` did not (the last in the groups' order), or null */
 function modeShownNow(was: Zones, z: Zones): Mode | null {
   let out: Mode | null = null;
@@ -304,7 +303,8 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
   const [hour, setHour] = useState(14);
   const [framing, setFraming] = useState<Framing>('body');
   const [lens, setLens] = useState<Lens>(50);
-  const [level, setLevel] = useState<BodyLevel>('editor');
+  // (the ladder's level on show, as the game draws it: the body, its hair, its clothes and its shoes; the Levels panel's)
+  const level = useLevels((s) => s.level);
   const [cam, setCam] = useState<'orbit' | 'pan'>('orbit');
   const [help, setHelp] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -345,7 +345,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
   useEffect(() => { if (editor.stage) editor.stage.wireOn = wire; }, [editor, wire, ui.phase]);
   useEffect(() => { if (editor.stage) { editor.stage.lighting = lighting; editor.stage.hour = hour; } }, [editor, lighting, hour, ui.phase]);
   useEffect(() => { if (editor.stage) editor.stage.lens = lens; }, [editor, lens, ui.phase]);
-  useEffect(() => { if (ui.phase === 'ready') editor.setLevel(level); }, [editor, level, ui.phase]);
+  useEffect(() => { if (ui.phase === 'ready') { editor.setLevel(LADDER[level].body); wardrobe.shoes.setLevel(LADDER[level].shoe); } }, [editor, wardrobe, level, ui.phase]);
   // (the hair's look, the wind's switch and speed among it, on the stage's hair whichever panel shows)
   useHairLookSync(editor, ui.phase === 'ready');
   useWetSync(editor, ui.phase === 'ready');
@@ -475,6 +475,9 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
       else if (k === 'r' || k === 'R') pickTool('rig');
       else if (k === 'j' || k === 'J') pickTool('pose');
       else if (k === 'a' || k === 'A') pickTool('anim');
+      else if (k === 'v' || k === 'V') pickTool('levels');
+      // (Shift and a digit: the level; the digit alone is the framing's)
+      else if (e.shiftKey && /^Digit[0-4]$/.test(e.code)) showLevel(Number(e.code.slice(5)));
       else if (k === ' ' && ui.mode === 'anim') { const p = !usePose.getState().playing; usePose.setState({ playing: p }); if (!p) poser.settle(); }
       else if (k === 'i' || k === 'I') useExpr.setState({ idle: !useExpr.getState().idle });
       else if (k === ' ' && ui.mode === 'expr') playClip('cycle');
@@ -515,6 +518,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
     rig: ui.phase === 'ready' ? <RigPanel pe={poser} /> : null,
     pose: ui.phase === 'ready' ? <PosePanel pe={poser} /> : null,
     anim: ui.phase === 'ready' ? <AnimPanel pe={poser} /> : null,
+    levels: ui.phase === 'ready' ? <LevelsPanel editor={editor} /> : null,
     character: ui.phase === 'ready' ? <CharacterPanel editor={editor} saveTo={saveTo} /> : null,
   };
   const toolButton = (x: ToolDef) => {
@@ -567,8 +571,8 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
             <select className="chm-lens" value={lens} onChange={(e) => setLens(Number(e.target.value) as Lens)} aria-label="Lens" title="The lens: the framing stays">
               {LENSES.map((l) => <option key={l} value={l}>{l} mm</option>)}
             </select>
-            <select className="chm-lens" value={level} onChange={(e) => setLevel(e.target.value as BodyLevel)} aria-label="Level" title="The level: the street's meshes, cut from this one (each of their vertices is one of its own), the hair switching with them">
-              {BODY_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_TITLES[l]}</option>)}
+            <select className="chm-lens" value={level} onChange={(e) => showLevel(Number(e.target.value))} aria-label="Level" title="The level, as the game draws it: the body, its hair, its clothes and its shoes (Shift 0 to 4; the Levels tool, V, remeshes it)">
+              {SHOWN_LEVELS.map((l) => <option key={l} value={l}>L{l} {LEVEL_NAMES[l]}</option>)}
             </select>
           </div>
         </div>
@@ -668,6 +672,7 @@ function hintFor(tool: ToolId): string {
   if (tool === 'rig') return rigHint();
   if (tool === 'pose') return poseHint();
   if (tool === 'anim') return animHint();
+  if (tool === 'levels') return levelsHint();
   if (tool === 'presets') return 'Click a face to start from it · the body stays';
   if (tool === 'measurements') return 'Type or drag a measurement: it is pinned, and the body solves to every pin';
   return 'Drag a value: the body follows as you drag · ⇧ ×10, Alt ×0.1 · 🔒 keeps it through randomise';
@@ -720,6 +725,7 @@ function Options({ editor, tool }: { editor: HumanEditor; tool: ToolId }) {
   if (tool === 'hair') return <HairOptions editor={editor} />;
   if (tool === 'bodyHair') return <BodyHairOptions editor={editor} />;
   if (tool === 'wardrobe') return <WardrobeOptions />;
+  if (tool === 'levels') return <LevelsOptions />;
   if (tool === 'rig' || tool === 'pose' || tool === 'anim') return <PoseOptions mode={tool} />;
   if (tool === 'presets') return (<>
     <label className="chm-find" title="The presets whose id or tags have this"><Icon name="search" size={13} />
@@ -1181,6 +1187,11 @@ function Help({ onClose }: { onClose: () => void }) {
       [['B'], 'Body hair: the chest, the abdomen, the back, the shoulders, the arms, the forearms, the legs, the hands and the feet'],
       [['By the age', 'Smooth', 'Light', 'Hairy'], 'Every region at once: the age\'s and the sex\'s, none, lighter or fuller'],
       [['Density', 'Length', 'Direction'], 'A region\'s own: set, it no longer follows the age; "By the age and sex" gives it back'],
+    ] },
+    { title: 'Levels', icon: 'chm.levels', rows: [
+      [['V'], 'Levels: the person as the game draws them at each distance, and what each part costs in triangles'],
+      [['Shift 0–4'], 'The level on show, in any tool: L0 nearest to L4 farthest'],
+      [['Remesh the body'], 'Drag a part\'s budget: the body is cut again as you go. Save makes the game\'s levels from it'],
     ] },
     { title: 'Wardrobe', icon: 'chm.wardrobe', rows: [
       [['C'], 'Wardrobe: a garment a slot (base, inner, mid, outer, feet, head, face), fitted to this body at any age it is made for'],

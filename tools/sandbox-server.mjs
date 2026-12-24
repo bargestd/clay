@@ -32,6 +32,8 @@
 //   POST /__shoefit               a placed shoe's fits from the Shoe fit section (src/editor/human/wardrobe/shoes.ts): every
 //                                 stop's checked, written to tools/human/wardrobe/shoes/fits/<model>.json and the pack's
 //                                 public/data/v1/npc/shoes/<model>/fits.json
+//   POST /__levels                the Levels panel's budgets (src/editor/human/LevelsPanel.tsx): checked, written to
+//                                 tools/human/levels.json, and the pack's levels made from them (tools/human/levels.mjs)
 //   GET  /data/v1/npc/garments/*  this repo's public/data/v1/npc/garments/ (the Wardrobe's library)
 //   GET  /data/v1/npc/fabrics/*   this repo's public/data/v1/npc/fabrics/ (Bespoke's fabrics, tools/human/bespoke/fabric.mjs)
 //   GET  /data/v1/npc/shoes/*     this repo's public/data/v1/npc/shoes/ (the placed shoes, tools/human/wardrobe/shoes/import.mjs)
@@ -91,6 +93,7 @@ const JEWEL_FITS = here('tools/human/wardrobe/jewellery/fits.json'), JEWELS = he
 const JEWEL_SPOTS = ['finger', 'wrist', 'lobe', 'helix', 'nostril', 'septum', 'brow', 'lip', 'navel', 'neck'];
 const PACK_MS = 10 * 60e3;
 let packing = Promise.resolve();
+let levelling = Promise.resolve();
 /** each save's packing, by its recipe's id: its bands, each band's line as pack.mjs prints it, done or not */
 const jobs = new Map();
 /** a band's line of pack.mjs ("ok  bespoke/<band>/<id>: …", its QA's status, or FAIL and why) */
@@ -402,6 +405,36 @@ export function sandboxMiddleware({ headers = SANDBOX_HEADERS, log = () => {}, i
         await writeFile(JEWEL_FITS, text);
         await writeFile(join(JEWELS, 'fits.json'), text);
         log(`saved the jewellery's fits (${Object.entries(pieces).map(([id, sp]) => `${id}: ${Object.keys(sp).join(', ')}`).join('; ') || 'none'})`);
+        res.statusCode = 200; res.end('ok');
+        return;
+      }
+      // the Levels panel's Save: the budgets written, and the pack's levels made from them (tools/human/levels.mjs)
+      if (path === '/__levels') {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        const j = await body(req, 2e4), parts = ['head', 'hands', 'feet', 'body', 'eyes', 'teeth', 'tongue', 'lashes', 'face'];
+        const num = (x, most) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= most;
+        const file = { _: 'The street levels\' budgets in triangles (lashes are one set; face is how many times finer the face is kept; hair the head\'s cards): the Adam window\'s Levels panel writes them, tools/human/levels.mjs makes the pack\'s levels.bin from them' };
+        for (const l of ['close', 'near', 'middle', 'far']) {
+          if (!isObj(j.spec?.[l]) || !parts.every((p) => num(j.spec[l][p], 40000))) throw new Error(`not the levels' budgets: ${l}`);
+          file[l] = Object.fromEntries(parts.map((p) => [p, Math.round(j.spec[l][p])]));
+        }
+        if (!isObj(j.hair) || !['editor', 'close', 'street'].every((k) => num(j.hair[k], 200000) && j.hair[k] > 0)) throw new Error('not the hair\'s budgets');
+        file.hair = { editor: Math.round(j.hair.editor), close: Math.round(j.hair.close), street: Math.round(j.hair.street) };
+        // (one after another: two saves never write the pack together; a cut that fails leaves the budgets as they were)
+        const run = levelling.then(async () => {
+          const at = here('tools/human/levels.json'), was = await readFile(at, 'utf8');
+          await writeFile(at, `${JSON.stringify(file, null, 1)}\n`);
+          const [code, out] = await new Promise((ok) => {
+            const p = spawn(process.execPath, [here('tools/human/levels.mjs')], { cwd: here() });
+            let t = '';
+            p.stdout.on('data', (c) => { t += c; }); p.stderr.on('data', (c) => { t += c; });
+            p.on('close', (c) => ok([c, t]));
+          });
+          if (code !== 0) { await writeFile(at, was); throw new Error(`levels.mjs: ${out.slice(-400)}`); }
+          log(`the levels cut and saved:\n${out.trim()}`);
+        });
+        levelling = run.catch(() => {});
+        await run;
         res.statusCode = 200; res.end('ok');
         return;
       }

@@ -280,6 +280,12 @@ export class Human {
      */
     bake_street(): number;
     /**
+     * the street's levels cut from the pack's body (cut.rs): levels.bin for `spec`, cut::PER_LEVEL numbers a level
+     * (close, near, middle, far): the triangles of the head, the hands, the feet and the body; of the eyes, the teeth,
+     * the tongue and a lash set (0: left out); the face's share of the error. The same bytes for any body on show
+     */
+    cut_levels(spec: Float32Array): Uint8Array;
+    /**
      * the DNA set last, canonical JSON
      */
     dna(): string;
@@ -661,6 +667,29 @@ export class PoseFinish {
 }
 
 /**
+ * what sink_under gives: the cloth let down (cage positions), and its triangles not drawn (packed, a bit a triangle)
+ */
+export class SunkCloth {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    covered(): Uint32Array;
+    pos(): Float32Array;
+}
+
+/**
+ * `thin`, for the tools: the corners' source vertices, the new places, each triangle's source
+ */
+export class ThinnedMesh {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    corner(): Uint32Array;
+    of(): Uint32Array;
+    pos(): Float32Array;
+}
+
+/**
  * A body as the fit sees it (Phase C): the body cage, and the body's signed distance (geom::sdf, built once on hm08
  * and refitted to each bake). `set` takes a bake at rest, in the base's topology.
  */
@@ -850,6 +879,14 @@ export class WardrobeGarment {
      */
     lifted(): Float32Array;
     /**
+     * this garment's lining at `pos` on `body`, packed, a bit a triangle: settle::lining
+     */
+    lining(body: WardrobeBody, pos: Float32Array, band: number, loops: Uint32Array): Uint32Array;
+    /**
+     * `lining` of the garment at rest, on the reference body it was made on
+     */
+    lining_rest(body: WardrobeBody, band: number, loops: Uint32Array): Uint32Array;
+    /**
      * H4–H5 (ADR-0024): this level as HGLD v1 bytes, from its binding (`bind`, quantised), its skin (`transfer_skin`),
      * its correctives (`repose` on the authoring body) and what the importer measured on it. The render vertices split
      * the cloth's at UV seams: `split` is each render vertex's cloth vertex, `uvs` 2 a render vertex, `indices` the
@@ -1033,6 +1070,13 @@ export class WardrobeGarment {
      */
     set_tucked(hidden: Uint32Array): void;
     /**
+     * The one-time drape (settle.rs; Kobina, 20 Dec 2026: "ahead of time drape. one only"): `pos`, this garment as
+     * fitted over `stack` on `body`, given `room` (m) off what carries it, let fall by `fall` (0 as fitted, 1 all the
+     * way) with a cloth of softness `soft` (0 a canvas, 1 a fine jersey) for `frames` frames, and pushed clear again of
+     * the skin and of what it is worn over. The same numbers give the same cloth, so an outfit keeps the numbers alone
+     */
+    settle(body: WardrobeBody, stack: WardrobeStack, pos: Float32Array, fall: number, room: number, soft: number, frames: number): Float32Array;
+    /**
      * G5: the brim (rigid group `group`) scaled by the head: the crown's rim loop `rim` fitted (`fitted`, a fit with
      * the brim as authored) over at rest, clamped to headScale. Sets the shape for the next fit; the scale
      */
@@ -1057,6 +1101,11 @@ export class WardrobeGarment {
      */
     shell_bound(): number;
     shell_placed(): number;
+    /**
+     * this garment's cloth at `pos` let down where `over` (at `over_pos`) covers it, and its triangles covered to `keep`
+     * metres from what shows: settle::sink
+     */
+    sink_under(body: WardrobeBody, pos: Float32Array, over: WardrobeGarment, over_pos: Float32Array, keep: number): SunkCloth;
     /**
      * a level's weights (0 full at 8, 1 full at 4, 2 street at 4, 3 the repose's): bones (full-rig ids for 0–1,
      * street ids for 2–3), `influences` a vertex, heaviest first
@@ -1310,6 +1359,11 @@ export function set_simd(on: boolean): void;
 export function simd_built(): boolean;
 
 /**
+ * thinned to `most` triangles or a little under: the finest cells that hold it
+ */
+export function thin_mesh(pos: Float32Array, tri: Uint32Array, most: number): ThinnedMesh;
+
+/**
  * The age band of a body of this age (AgeBand's number: 0 infant .. 3 adult)
  */
 export function wardrobe_age_band(age: number): number;
@@ -1418,6 +1472,13 @@ export function wardrobe_hide_records(masks: Uint32Array, n: number): Uint32Arra
  * F3: an index list (3 a triangle) with the triangles `hidden` marks taken out: the street's pack-time removal
  */
 export function wardrobe_hide_strip(index: Uint32Array, hidden: Uint32Array): Uint32Array;
+
+/**
+ * `wardrobe_hide_level` the other way: the base vertices a level's hidden triangles stand on, packed, 32 a word. What
+ * a garment keeps of its hide since 20 Dec 2026 (HGLD flag 2, tools/human/wardrobe/hide_vertices.mjs), so that it
+ * holds over whatever levels the body is cut to
+ */
+export function wardrobe_hide_vertices(human: Human, level: number, mask: Uint32Array): Uint32Array;
 
 /**
  * ADR-0030: each body corrective key's pose, as wardrobe_street_pose's turns (JSON [[street bone, axis, degrees]], the
@@ -1598,6 +1659,8 @@ export interface InitOutput {
     readonly __wbg_human_free: (a: number, b: number) => void;
     readonly __wbg_overlayer_free: (a: number, b: number) => void;
     readonly __wbg_posefinish_free: (a: number, b: number) => void;
+    readonly __wbg_sunkcloth_free: (a: number, b: number) => void;
+    readonly __wbg_thinnedmesh_free: (a: number, b: number) => void;
     readonly __wbg_wardrobebody_free: (a: number, b: number) => void;
     readonly __wbg_wardrobeeyewear_free: (a: number, b: number) => void;
     readonly __wbg_wardrobegarment_free: (a: number, b: number) => void;
@@ -1689,6 +1752,7 @@ export interface InitOutput {
     readonly human_bake_expression: (a: number, b: number, c: number) => [number, number, number];
     readonly human_bake_levels: (a: number, b: number) => [number, number, number];
     readonly human_bake_street: (a: number) => [number, number, number];
+    readonly human_cut_levels: (a: number, b: number, c: number) => [number, number, number, number];
     readonly human_dna: (a: number) => [number, number];
     readonly human_drop_carry: (a: number) => void;
     readonly human_encode: (a: number) => [number, number];
@@ -1784,6 +1848,12 @@ export interface InitOutput {
     readonly posefinish_vertices: (a: number) => number;
     readonly set_simd: (a: number) => void;
     readonly simd_built: () => number;
+    readonly sunkcloth_covered: (a: number) => [number, number];
+    readonly sunkcloth_pos: (a: number) => [number, number];
+    readonly thin_mesh: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly thinnedmesh_corner: (a: number) => [number, number];
+    readonly thinnedmesh_of: (a: number) => [number, number];
+    readonly thinnedmesh_pos: (a: number) => [number, number];
     readonly wardrobe_age_band: (a: number) => number;
     readonly wardrobe_base_layer_required: (a: number) => number;
     readonly wardrobe_body_morphed: (a: number, b: number) => [number, number, number, number];
@@ -1803,6 +1873,7 @@ export interface InitOutput {
     readonly wardrobe_hide_level: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly wardrobe_hide_records: (a: number, b: number, c: number) => [number, number];
     readonly wardrobe_hide_strip: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly wardrobe_hide_vertices: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly wardrobe_key_turns: (a: number) => [number, number, number, number];
     readonly wardrobe_layer_clearance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly wardrobe_lod_check: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
@@ -1866,6 +1937,8 @@ export interface InitOutput {
     readonly wardrobegarment_leg_held: (a: number) => number;
     readonly wardrobegarment_leg_holds: (a: number) => number;
     readonly wardrobegarment_lifted: (a: number) => [number, number];
+    readonly wardrobegarment_lining: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly wardrobegarment_lining_rest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly wardrobegarment_lod: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly wardrobegarment_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
     readonly wardrobegarment_own_corrective_count: (a: number) => number;
@@ -1900,11 +1973,13 @@ export interface InitOutput {
     readonly wardrobegarment_set_shape: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly wardrobegarment_set_toe_stiffness: (a: number, b: number) => void;
     readonly wardrobegarment_set_tucked: (a: number, b: number, c: number) => [number, number];
+    readonly wardrobegarment_settle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly wardrobegarment_shape_brim: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wardrobegarment_shape_shell: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly wardrobegarment_shape_sole: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly wardrobegarment_shell_bound: (a: number) => number;
     readonly wardrobegarment_shell_placed: (a: number) => number;
+    readonly wardrobegarment_sink_under: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly wardrobegarment_skin_bones: (a: number, b: number) => [number, number];
     readonly wardrobegarment_skin_dense: (a: number) => [number, number];
     readonly wardrobegarment_skin_dense_bones: (a: number) => [number, number];

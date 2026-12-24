@@ -27,6 +27,7 @@ export function human(face = true) {
   const h = new js.Human(manifest, text('calibration.json'), text('measures.json'), read('base.bin'), Buffer.concat(parts), Uint32Array.from(offsets));
   h.load_rig(text('rig.json'), read('rig-joints.htgt'), read('rig-weights.bin'));
   if (face) h.load_face(text('face.json'), read('face-parts.bin'), read('face-parts.htgt'));
+  if (face) h.load_levels(read('levels.bin'));
   return h;
 }
 export const contract = JSON.parse(text('contract.json'));

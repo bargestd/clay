@@ -8,14 +8,15 @@
 // between two. The plan and its sources: docs/adam/research/crowds/README.md §3.
 //
 //   level  on screen   body (its mesh, hair, clothes: hair/lod.ts)   clothes   poses       face   skin       shadow  jewels  shoes
-//   L0     400 px +    editor: strands, body hair, the full mesh     live      each frame  yes    corrected  yes     yes     L0
-//   L1     200 px +    close: Clay's cards, the face's strands       skinned   each frame  yes    corrected  yes     yes     L0
-//   L2     110 px +    near: the street's cards, the face painted    skinned   30 a s      yes    full       yes     yes     L1
-//   L3      60 px +    middle: the scalp map, folds off              skinned   20 a s      held   full       yes     yes     L1
-//           35 px +      its lower part                                        12 a s             street             no      L2
-//   L4      18 px +    far: colour a vertex, its own normals         skinned    8 a s      held   street     no      no      L2
+//   L0     400 px +    editor: Clay's cards, strands, body hair       skinned*  each frame  yes    corrected  yes     yes     L0
+//   L1     200 px +    close: Clay's cards, the face's strands       skinned   each frame  yes    corrected  yes     yes     L1
+//   L2     110 px +    near: the street's cards, the face painted    skinned   30 a s      yes    full       yes     yes     L2
+//   L3      60 px +    middle: the scalp map, folds off              skinned   20 a s      held   full       yes     yes     L2
+//           35 px +      its lower part                                        12 a s             street             no      L3
+//   L4      18 px +    far: colour a vertex, its own normals         skinned    8 a s      held   street     no      no      L3
 //            8 px +      its lower part                                         5 a s
 //   L5     under 8     not drawn, not posed (its rig a frame in 4, as one out of view)
+//   (* live cloth where a person is spawned with `cloth: 'live'`; nobody is by default, 20 Dec 2026)
 //
 // Who skins (13 Dec 2026): the GPU from L2 down (gpuSkin.ts: the full rig's palette at L2 and L3, the street's in L3's
 // lower part and L4; Quality.humanGpuSkinNear, humanGpuSkin), the body's worker sending only the pose's bones; the
@@ -61,7 +62,7 @@ export interface Rung {
   drawn: boolean;
   /** the least height on the screen (drawn pixels) a person has at this level */
   px: number;
-  /** the shoes' level drawn (wardrobe/shoes/placed.ts: as lightened close up, the middle one, the far one) */
+  /** the shoes' level drawn (wardrobe/shoes/placed.ts: as lightened close up, close, near and middle, far) */
   shoe: number;
   /** the level's lower part, if it has one */
   low?: LowerPart;
@@ -69,13 +70,13 @@ export interface Rung {
 
 export const LADDER: readonly Rung[] = [
   { body: 'editor', cloth: 'live', poseHz: 0, face: true, skin: 'corrected', shadow: true, jewels: true, drawn: true, px: 400, shoe: 0 },
-  { body: 'close', cloth: 'skinned', poseHz: 0, face: true, skin: 'corrected', shadow: true, jewels: true, drawn: true, px: 200, shoe: 0 },
-  { body: 'near', cloth: 'skinned', poseHz: 30, face: true, skin: 'full', shadow: true, jewels: true, drawn: true, px: 110, shoe: 1 },
-  { body: 'middle', cloth: 'skinned', poseHz: 20, face: false, skin: 'full', shadow: true, jewels: true, drawn: true, px: 35, shoe: 1,
-    low: { under: 60, poseHz: 12, skin: 'street', jewels: false, shoe: 2 } },
-  { body: 'far', cloth: 'skinned', poseHz: 8, face: false, skin: 'street', shadow: false, jewels: false, drawn: true, px: 8, shoe: 2,
-    low: { under: 18, poseHz: 5, skin: 'street', jewels: false, shoe: 2 } },
-  { body: 'far', cloth: 'skinned', poseHz: 0, face: false, skin: 'street', shadow: false, jewels: false, drawn: false, px: 0, shoe: 2 },
+  { body: 'close', cloth: 'skinned', poseHz: 0, face: true, skin: 'corrected', shadow: true, jewels: true, drawn: true, px: 200, shoe: 1 },
+  { body: 'near', cloth: 'skinned', poseHz: 30, face: true, skin: 'full', shadow: true, jewels: true, drawn: true, px: 110, shoe: 2 },
+  { body: 'middle', cloth: 'skinned', poseHz: 20, face: false, skin: 'full', shadow: true, jewels: true, drawn: true, px: 35, shoe: 2,
+    low: { under: 60, poseHz: 12, skin: 'street', jewels: false, shoe: 3 } },
+  { body: 'far', cloth: 'skinned', poseHz: 8, face: false, skin: 'street', shadow: false, jewels: false, drawn: true, px: 8, shoe: 3,
+    low: { under: 18, poseHz: 5, skin: 'street', jewels: false, shoe: 3 } },
+  { body: 'far', cloth: 'skinned', poseHz: 0, face: false, skin: 'street', shadow: false, jewels: false, drawn: false, px: 0, shoe: 3 },
 ];
 /** each level as its lower part draws it (the level itself where it has none): made once, read a frame */
 /** the levels whose small parts cast shadows: the base layer (on the skin, a few mm off it: its shadow falls inside the

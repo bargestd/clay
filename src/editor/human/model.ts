@@ -13,7 +13,8 @@ import { useEditor } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import { DNA_DEFAULT, DNA_RANGES, type HumanDNA, type HumanEyes, type HumanSkin, type MeasurementPins } from '../../human/dna.gen';
 import { HumanClient, expect } from '../../human/client';
-import { MEASURES, type DnaReport, type ExprCarry, type MeasureName, type SolveReport, type Topology } from '../../human/protocol';
+import { MEASURES, type DnaReport, type ExprCarry, type MeasureName, type SolveReport, type LevelTopology, type Topology } from '../../human/protocol';
+import { specNumbers, type LevelSpec } from '../../human/levelSpec';
 import { HumanStage } from './stage';
 import { showHair, showLook, type Grown } from '../../human/person';
 import { HeadTools, type FaceInfo, type HeadTool } from './head';
@@ -549,6 +550,24 @@ export class HumanEditor {
   setLevel(level: BodyLevel): void {
     this.level = level;
     this.stage?.setLevel(level);
+    const dna = get().dna;
+    if (dna) this.hair(dna);
+  }
+
+  /** the street's levels cut again to these budgets, live (the Levels panel): the body's worker cuts them, the clothes'
+   *  hides are made for them, and both are drawn together. The newest asked while one is being cut is the one made.
+   *  The cut's time (ms), or null when a newer one took its place */
+  async recut(spec: LevelSpec): Promise<number | null> {
+    const r = await this.client.latest('recut', { type: 'recut', spec: specNumbers(spec) });
+    if (!r) return null;
+    const c = expect(r, 'recut');
+    if (this.topology) this.topology = { ...this.topology, levels: c.levels };
+    if (this.wardrobe) await (this.wardrobe as { recut(levels: LevelTopology[], bytes: Uint8Array): Promise<void> }).recut(c.levels, c.bytes);
+    else this.stage?.setLevels(c.levels);
+    return c.ms;
+  }
+  /** the hair grown again at the budgets or the way of drawing set now (hair/lod.ts) */
+  regrowHair(): void {
     const dna = get().dna;
     if (dna) this.hair(dna);
   }

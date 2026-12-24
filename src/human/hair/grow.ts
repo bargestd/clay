@@ -20,7 +20,7 @@ import { ROOTS_OVER, SkinIndex, type Binding, type CardRest } from './fit';
 // (the binding, the cards' rest and their anchors by the Rust port, wasm/accra-hair: the same answers to the bit;
 // Kobina, 13 Dec 2026, "rust/wasm from TS is very important to me". An init with `ts` keeps fit.ts's, for the A/B)
 import initHair, * as hairGlue from '../../wasm/hair/accra_hair.js';
-import { GrowKitWasm, PlacingWasm, SkinIndexWasm, nearAnchorsWasm, trimAtSlitsWasm, useHairWasm } from './fitWasm';
+import { GrowKitWasm, PlacingWasm, SkinIndexWasm, nearAnchorsWasm, slimCards, slimStrands, trimAtSlitsWasm, useHairWasm } from './fitWasm';
 import { hairStyle } from './styles';
 import { scalpConfigOf } from './hairline';
 import type { GrowRequest, Grown, GrownCards, GrownStrands, HairPlaced, HairReply, HairRequest, HairScalp, PlaceRequest, PlacedSet } from './protocol';
@@ -550,10 +550,28 @@ function grow(req: GrowRequest): { grown: Grown; mapKey: string } {
   const asset = generateHair(style, c.roots, req.edits);
   hs.setStyle(asset);
   const priv = hs as unknown as { strandDetail: number; faceDetail: number; edgeNoise: { value: number } };
-  const cards = base ? cardsOf(hs, asset, req.lod, req.as, !!req.faceCards) : null;
+  // (within the level's cost: his cards as one quad a row, a level coarser when that is far over it still, and the rest
+  // of the way by leaving cards out)
+  const most = req.most;
+  let lod = req.lod, cards = base ? cardsOf(hs, asset, lod, req.as, !!req.faceCards) : null;
+  if (cards && most) {
+    // (a cut keeps two cards in three at least before the next level is taken)
+    for (let c: GrownCards | null = cards; ; c = cardsOf(hs, asset, ++lod, req.as, !!req.faceCards)) {
+      if (!c) { cards = null; break; }
+      const whole = slimCards(c, 1e9);
+      if (!whole) { cards = null; break; }
+      if (whole.index.length / 3 > most.cards * 1.5 && lod < most.coarsest) continue;
+      cards = whole.index.length / 3 > most.cards ? slimCards(c, most.cards) : whole;
+      break;
+    }
+  }
   if (cards) cards.rest = restOf(c, cards.pos);
-  const strands = base && req.as === 'strands' ? strandsOf(c, hs.strands, priv.strandDetail, false) : null;
-  const face = strandsOf(c, hs.faceStrands, priv.faceDetail, true);
+  let strands = base && req.as === 'strands' ? strandsOf(c, hs.strands, priv.strandDetail, false) : null;
+  let face = strandsOf(c, hs.faceStrands, priv.faceDetail, true);
+  if (most) {
+    if (strands) strands = slimStrands(strands, most.strands, most.segments, most.wider);
+    if (face) face = slimStrands(face, most.strands, most.segments, most.wider);
+  }
   if (face && req.show.brows) (c.kit ? trimAtSlitsWasm : trimAtSlits)(face, slits);
   if (strands) strands.uniforms.uEdgeNoise = priv.edgeNoise.value;
   // his scalp map's six faces, one after another; none when they are the ones sent last (the page keeps those on the GPU,

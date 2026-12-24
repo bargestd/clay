@@ -77,14 +77,14 @@
         "makehuman-repo",
         "makehuman-system-assets"
       ],
-      "tool": "tools/human/levels.py"
+      "tool": "tools/human/levels.mjs"
     },
     "levels.json": {
       "sources": [
         "makehuman-repo",
         "makehuman-system-assets"
       ],
-      "tool": "tools/human/levels.py"
+      "tool": "tools/human/levels.mjs"
     },
     "archetypes.json": {
       "sources": [

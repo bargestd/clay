@@ -20,7 +20,7 @@ import { pickTriangles } from './read';
 import { lighten } from './lighten';
 import { STREET_HIDE } from '../runtime/fitter';
 import { clothOf } from '../runtime/cloth';
-import { readLod } from '../format/lod';
+import { hideByVertex, readLod } from '../format/lod';
 import type * as Accra from '../../../wasm/human/accra_human';
 
 export type Wasm = typeof Accra;
@@ -2550,7 +2550,8 @@ export function compute(cloth: Cloth, d: DetectReport, opts: ImportOptions, ctx:
       const mask = js.wardrobe_hide_level(ctx.HL, li, which === 2 && streetCovered ? streetCovered : covered!);
       const rs = renderSplit(tri, lc.corner, cloth, new Map(ids.map((_, i) => [i, i])));
       emit('write', step++, steps, name);
-      const bytes = X.lod(ctx.W, li, which, Uint32Array.from(rs.split), Float32Array.from(rs.uvs), Uint32Array.from(rs.indices), cages, mask, ctx.bodyTriangles[li], rigidCount);
+      let bytes = X.lod(ctx.W, li, which, Uint32Array.from(rs.split), Float32Array.from(rs.uvs), Uint32Array.from(rs.indices), cages, mask, ctx.bodyTriangles[li], rigidCount);
+      if (li) bytes = hideByVertex(bytes, which === 2 && streetCovered ? streetCovered : covered!) as typeof bytes;
       levels.push({ level: name, bytes, vertexCount: rs.split.length, triangleCount: rs.indices.length / 3, groups: rs.groups, cloth: Uint32Array.from(ids), split: Uint32Array.from(rs.split) });
       lvReport.push({ level: name, triangles: rs.indices.length / 3, vertices: ids.length, renderVertices: rs.split.length, bytes: bytes.byteLength, ms: now() - t0, target: lvTarget, refused: lvRefused });
       if (li === 0) editor = X;

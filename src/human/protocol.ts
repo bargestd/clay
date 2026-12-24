@@ -7,6 +7,7 @@ import type { MeasurementPins } from './dna.gen';
 import type { LayerShapeSetup } from './baseLayer';
 import type { FormAsk, FormBody, LayerForm } from './layerForm';
 import type { ShoePress } from './wardrobe/shoes/shoe';
+import type { HairBudget } from './levelSpec';
 
 /** MeasurementPins' keys in the order the worker's measurements come back (wasm/accra-human/src/measure.rs NAMES) */
 export const MEASURES = [
@@ -68,6 +69,9 @@ export type HumanRequest =
   /** the shared far body (farbody.rs, farBody.ts): the DNA's street rest at the far level's vertices fitted by each
    *  variant's (their DNA's texts), scaled about the feet */
   | { id: number; type: 'farFit'; dna: string; variants: string[] }
+  /** the street's levels cut again from the pack's body to these budgets (levelSpec.ts specNumbers, cut.rs): the Adam
+   *  window's Levels panel. This worker's people draw them from now; nothing is written */
+  | { id: number; type: 'recut'; spec: Float32Array }
   /** the live drag preview (ADR-0001 as amended in Phase 4): the DNA's bake, and the slopes of its positions and
    *  normals for one parameter, stepped `up` and `down` (0 at a bound) */
   | { id: number; type: 'live'; dna: DnaInput; param: ParamName; up: number; down: number };
@@ -190,6 +194,8 @@ export interface Topology {
   regions: Uint8Array;
   /** the street's levels (levels.bin, ADR-0014), when the pack has them: close, near, middle, far */
   levels?: LevelTopology[];
+  /** what the head's hair may cost at each kind of level (levels.json `hair`, hair/lod.ts setHairMost); none: the code's */
+  hairMost?: HairBudget;
   /** the expressions (expressions.json, ADR-0010): the shapes in order (the ARKit 52, then idle life's internal ones),
    *  and the looks: a look shape turns its eye (yaw toward +x, the person's left; pitch up; degrees at 1) */
   expressions: {
@@ -315,6 +321,8 @@ export type HumanReply =
    *  has it (`light`): only spawn.ts asks so, and reads nothing from the answer */
   | { id: number; type: 'load'; topology: Topology; ms: number }
   | { id: number; type: 'drop' }
+  /** the levels as cut, and their file (levels.bin) for the clothes' worker */
+  | { id: number; type: 'recut'; levels: LevelTopology[]; bytes: Uint8Array; ms: number }
   | { id: number; type: 'refused'; report: DnaRefused }
   | { id: number; type: 'bake'; report: DnaReport; bake: Bake }
   | { id: number; type: 'affected'; report: DnaReport; affected: Affected }

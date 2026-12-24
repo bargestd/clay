@@ -20,6 +20,7 @@ import { WardrobeClient, expectReply } from '../../../human/wardrobe/runtime/cli
 import { clothOfRows, clothRows, fitItems, pantsUnder, showFit, wornBy, type ClothRow } from '../../../human/wardrobe/dress';
 import type { WearItem } from '../../../human/wardrobe/runtime/protocol';
 import type { HeelStance } from '../../../human/wardrobe/runtime/heel';
+import type { LevelTopology } from '../../../human/protocol';
 import { PACK_URL, useHuman, type HumanEditor } from '../model';
 import type { HumanStage } from '../stage';
 import { GARMENTS_URL, libraryOf, loadLibrary, outfitOf, withGarment, type LibraryGarment } from '../../../human/wardrobe/look/library';
@@ -177,6 +178,25 @@ export class WardrobeDriver {
     const l = this.editor.stage?.bodyLevel ?? 'editor', n = Math.max(0, GARMENT_LEVELS.indexOf(l));
     return n && items.every((i) => this.lib.has(i.id) && i.id !== this.made?.id) ? n : 0;
   }
+  /** the levels as the Levels panel last cut them (levels.bin): this worker's when it starts */
+  private cutBytes: Uint8Array | null = null;
+  /** the street's levels cut again (model.ts recut): the garments' hides made for them, and the body drawn at them with
+   *  its hide at once, so neither is seen without the other. Nothing is fitted again but at a ring's edit */
+  async recut(levels: LevelTopology[], bytes: Uint8Array): Promise<void> {
+    this.cutBytes = bytes;
+    const level = this.fitLevel, worn = this.fitted;
+    if (!worn || !this.client) { this.editor.stage?.setLevels(levels); return; }
+    await this.start();
+    expectReply(await this.client.ask({ type: 'levels', bytes }), 'levels');
+    // (the editor's level is not one of them: its hide holds)
+    if (!level) { this.editor.stage?.setLevels(levels); return; }
+    this.cut = levels;
+    this.key = '';
+    await this.refit();
+    // (a refit overtaken or refused: drawn with no hide, whole under the clothes, till the next)
+    if (this.cut === levels) { this.cut = null; this.editor.stage?.setLevels(levels, null); }
+  }
+  private cut: LevelTopology[] | null = null;
   /** the level the outfit on show was fitted at */
   private fitLevel = 0;
 
@@ -256,7 +276,7 @@ export class WardrobeDriver {
       const c = new WardrobeClient();
       this.client = c;
       this.started = c.ask({ type: 'load', packUrl: new URL(PACK_URL, location.href).href, garmentsUrl: new URL(GARMENTS_URL, location.href).href })
-        .then((r) => { expectReply(r, 'load'); set({ worker: 'ready' }); })
+        .then(async (r) => { expectReply(r, 'load'); if (this.cutBytes) expectReply(await c.ask({ type: 'levels', bytes: this.cutBytes }), 'levels'); set({ worker: 'ready' }); })
         .catch((e: unknown) => { set({ worker: 'error', error: e instanceof Error ? e.message : String(e) }); this.started = null; c.terminate(); this.client = null; throw e; });
     }
     return this.started;
@@ -438,6 +458,7 @@ export class WardrobeDriver {
     // (the made garment's look, made after it was put in the worker: on its manifest as the view reads it)
     const md = this.madeDetail;
     if (md) for (const g of garments) if (g.id === md.id) g.manifest.detail = md.detail;
+    if (this.cut) { st.setLevels(this.cut, { mask: hidden, level: GARMENT_LEVELS[this.fitLevel] ?? 'editor' }); this.cut = null; }
     showFit(st, view, garments, hidden, looks, this.fitLevel);
     this.fittedNow = garments;
     this.clothAgain();

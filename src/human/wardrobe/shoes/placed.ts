@@ -222,7 +222,7 @@ export class PlacedShoes {
     this.street = !!o.street;
   }
 
-  /** the level drawn: 0 as lightened close up, 1 the middle one, 2 the far one (ladder.ts Rung.shoe) */
+  /** the level drawn: 0 as lightened close up, 1 close, 2 near and middle, 3 far (ladder.ts Rung.shoe) */
   setLevel(level: number): void {
     const k = Math.max(0, Math.round(level));
     if (k === this.level) return;
@@ -672,7 +672,7 @@ function releaseShoe(sh: SharedShoe): void {
 }
 
 /** the map level a wearer at shoe level `level` draws (ladder.ts Rung.shoe): the deepest of the shoe's levelMaps at
- *  or above it (mapLevels.mjs: 256 px for level 1, 128 for 2), 0 where none is or off the street (the Wardrobe's) */
+ *  or above it (mapLevels.mjs: 256 px for level 1, 128 for 3), 0 where none is or off the street (the Wardrobe's) */
 function mapLevelOf(sh: SharedShoe, level: number): number {
   if (!sh.street || !MAP_LEVELS.on) return 0;
   let best = 0;

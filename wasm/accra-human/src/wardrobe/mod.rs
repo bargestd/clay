@@ -23,6 +23,7 @@ pub mod bespoke;
 pub mod body;
 pub mod categories;
 pub mod drape;
+pub mod settle;
 pub mod fit;
 pub mod format;
 pub mod geom;
@@ -635,7 +636,9 @@ impl WardrobeGarment {
             self.near.resize(self.g.vertices(), u32::MAX);
             // (the coarse levels' two, near to far (set_level): a body garment's, not a shoe's, a hat's or glasses',
             // which sit by the body's own parts. Adam at scale, item 8b, 14 Dec 2026)
-            let mode = if self.level >= 2 { CLEARANCE.load(std::sync::atomic::Ordering::Relaxed) } else { 0 };
+            // (the clearance from below at the editor's and the close level too: 20 Dec 2026, a tee under a hoodie came through
+            // it at the chest and the shoulder)
+            let mode = CLEARANCE.load(std::sync::atomic::Ordering::Relaxed) & if self.level >= 2 { 3 } else { 1 };
             let clothes = !(self.category == "footwear" || self.category == "eyewear" || self.category.starts_with("headwear"));
             let s = layers::push_out_lines(&body.skin, &stack.below, &mut self.out, &b.region, &self.g.adj, layers::PUSH_GAP, &self.tuck_skip, &seam, &mut self.near, &hang);
             self.pushed = layers::PushStats { pushed: self.pushed.pushed + s.pushed, most: self.pushed.most.max(s.most) };
@@ -654,6 +657,55 @@ impl WardrobeGarment {
             self.stats = fit::fit(&self.g, b, &body.cage, &body.topo, &body.pos, skin, &mut self.out, &mut self.sc);
         }
         Ok(self.out.clone())
+    }
+
+    /// The one-time drape (settle.rs; Kobina, 20 Dec 2026: "ahead of time drape. one only"): `pos`, this garment as
+    /// fitted over `stack` on `body`, given `room` (m) off what carries it, let fall by `fall` (0 as fitted, 1 all the
+    /// way) with a cloth of softness `soft` (0 a canvas, 1 a fine jersey) for `frames` frames, and pushed clear again of
+    /// the skin and of what it is worn over. The same numbers give the same cloth, so an outfit keeps the numbers alone
+    #[allow(clippy::too_many_arguments)]
+    pub fn settle(&mut self, body: &WardrobeBody, stack: &WardrobeStack, pos: &[f32], fall: f32, room: f32, soft: f32, frames: u32) -> Result<Vec<f32>, String> {
+        let b = self.bound.as_ref().ok_or("the garment isn't bound")?;
+        if pos.len() != self.g.rest.len() {
+            return Err(format!("{} floats for a garment of {}", pos.len(), self.g.rest.len()));
+        }
+        let (carried, neck) = settle::carried(&self.openings);
+        let mut out = settle::settle(&self.g, &body.skin, &stack.below, pos, &carried, neck, &self.tuck_skip, &settle::Settle { fall, room, soft, frames });
+        if stack.field.worn {
+            let at = layers::body_cage(&body.cage, &body.topo, &body.pos);
+            let hang = layers::hanging(&b.binding, &body.topo, &at, &out, &body.skin, self.g.regions);
+            layers::push_out(&stack.field, &b.binding, &body.topo, &at, &mut out, &self.g.adj, layers::PUSH_GAP, &self.tuck_skip, &hang);
+            let seam = layers::seam(&b.binding, &body.topo, &b.region);
+            self.near.resize(self.g.vertices(), u32::MAX);
+            layers::push_out_lines(&body.skin, &stack.below, &mut out, &b.region, &self.g.adj, layers::PUSH_GAP, &self.tuck_skip, &seam, &mut self.near, &hang);
+            layers::clear_below(&body.skin, &stack.below, &mut out, &self.g.tris, &self.tuck, &b.region, layers::PUSH_GAP, &self.tuck_skip);
+        }
+        self.out.clear();
+        self.out.extend_from_slice(&out);
+        Ok(out)
+    }
+
+    /// this garment's lining at `pos` on `body`, packed, a bit a triangle: settle::lining
+    pub fn lining(&self, body: &WardrobeBody, pos: &[f32], band: f32, loops: &[u32]) -> Result<Vec<u32>, String> {
+        if pos.len() != self.g.rest.len() {
+            return Err(format!("{} floats for a garment of {}", pos.len(), self.g.rest.len()));
+        }
+        Ok(settle::lining(&self.g, &body.skin, pos, band, loops))
+    }
+
+    /// `lining` of the garment at rest, on the reference body it was made on
+    pub fn lining_rest(&self, body: &WardrobeBody, band: f32, loops: &[u32]) -> Vec<u32> {
+        settle::lining(&self.g, &body.skin, &self.g.rest, band, loops)
+    }
+
+    /// this garment's cloth at `pos` let down where `over` (at `over_pos`) covers it, and its triangles covered to `keep`
+    /// metres from what shows: settle::sink
+    pub fn sink_under(&self, body: &WardrobeBody, pos: &[f32], over: &WardrobeGarment, over_pos: &[f32], keep: f32) -> Result<SunkCloth, String> {
+        if pos.len() != self.g.rest.len() || over_pos.len() != over.g.rest.len() {
+            return Err("sink_under: positions for other garments".into());
+        }
+        let (pos, covered) = settle::sink(&self.g, &body.skin, pos, over_pos, &over.g.tris, keep);
+        Ok(SunkCloth { pos, covered })
     }
 
     /// J1's cache: `pos`, this garment's fit_over on this body over the same garments below (kept from an earlier fit),
@@ -1969,6 +2021,77 @@ pub fn wardrobe_hide_level(human: &crate::Human, level: u32, covered: &[u32]) ->
     Ok(m)
 }
 
+/// `wardrobe_hide_level` the other way: the base vertices a level's hidden triangles stand on, packed, 32 a word. What
+/// a garment keeps of its hide since 20 Dec 2026 (HGLD flag 2, tools/human/wardrobe/hide_vertices.mjs), so that it
+/// holds over whatever levels the body is cut to
+#[wasm_bindgen]
+pub fn wardrobe_hide_vertices(human: &crate::Human, level: u32, mask: &[u32]) -> Result<Vec<u32>, String> {
+    let topo = human.topology();
+    let nb = human.base_vertices();
+    let mut out = vec![0u32; nb.div_ceil(32)];
+    let mut put = |r: u32| {
+        if let Some(&b) = topo.src.get(r as usize).filter(|&&b| (b as usize) < nb) {
+            out[b as usize / 32] |= 1 << (b % 32);
+        }
+    };
+    if level == 0 {
+        let hid = topo.tris.chunks_exact(3).enumerate().filter(|(t, _)| t / 32 < mask.len() && hide::bit(mask, *t));
+        hid.for_each(|(_, c)| c.iter().for_each(|&r| put(r)));
+        return Ok(out);
+    }
+    let ls = human.street_levels().ok_or("no levels loaded: load_levels first")?;
+    let lv = ls.levels.get(level as usize - 1).ok_or_else(|| format!("no level {level}"))?;
+    let hid = lv.index.chunks_exact(3).enumerate().filter(|(t, _)| t / 32 < mask.len() && hide::bit(mask, *t));
+    hid.for_each(|(_, c)| c.iter().filter_map(|&v| lv.render.get(v as usize)).for_each(|&r| put(r)));
+    // (the base vertices the level left out: covered when every level vertex as near over the mesh as the nearest, or
+    // one edge farther, is: the hide's edge stays where it was or draws back, so no skin goes that was shown)
+    let mut near = vec![Vec::new(); nb];
+    let [first, count] = topo.groups.first().copied().ok_or("no render topology")?;
+    for t in topo.tris[first as usize..(first + count) as usize].chunks_exact(3) {
+        let b = [0, 1, 2].map(|k| topo.src[t[k] as usize]);
+        for k in 0..3 {
+            near[b[k] as usize].extend([b[(k + 1) % 3], b[(k + 2) % 3]]);
+        }
+    }
+    let mut on = vec![false; nb];
+    for &r in lv.render.iter() {
+        if let Some(&b) = topo.src.get(r as usize).filter(|&&b| (b as usize) < nb) {
+            on[b as usize] = true;
+        }
+    }
+    let own = out.clone();
+    let (mut seen, mut mark) = (vec![0u32; nb], 0);
+    for v in (0..nb).filter(|&v| !on[v] && !near[v].is_empty()) {
+        mark += 1;
+        seen[v] = mark;
+        let (mut ring, mut found, mut covered) = (vec![v as u32], false, true);
+        while covered && !ring.is_empty() {
+            let last = found;
+            let mut next = Vec::new();
+            for &x in &ring {
+                for &y in &near[x as usize] {
+                    if seen[y as usize] != mark {
+                        seen[y as usize] = mark;
+                        if on[y as usize] {
+                            found = true;
+                            covered &= hide::bit(&own, y as usize);
+                        }
+                        next.push(y);
+                    }
+                }
+            }
+            if last {
+                break;
+            }
+            ring = next;
+        }
+        if found && covered {
+            out[v / 32] |= 1 << (v % 32);
+        }
+    }
+    Ok(out)
+}
+
 /// F3: an index list (3 a triangle) with the triangles `hidden` marks taken out: the street's pack-time removal
 #[wasm_bindgen]
 pub fn wardrobe_hide_strip(index: &[u32], hidden: &[u32]) -> Vec<u32> {
@@ -2674,3 +2797,20 @@ mod tests {
     }
 }
 
+
+/// what sink_under gives: the cloth let down (cage positions), and its triangles not drawn (packed, a bit a triangle)
+#[wasm_bindgen]
+pub struct SunkCloth {
+    pos: Vec<f32>,
+    covered: Vec<u32>,
+}
+
+#[wasm_bindgen]
+impl SunkCloth {
+    pub fn pos(&self) -> Vec<f32> {
+        self.pos.clone()
+    }
+    pub fn covered(&self) -> Vec<u32> {
+        self.covered.clone()
+    }
+}

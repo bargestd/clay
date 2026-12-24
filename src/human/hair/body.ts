@@ -258,6 +258,8 @@ export interface BodyHairOrder {
   vellusLength: number;
   /** the hair coils (afro-textured): the torso's tight, the limbs' curled */
   coily: boolean;
+  /** the most hairs drawn (none: all that grow): fewer, picked evenly over the skin, and wider (lod.ts) */
+  most?: number;
 }
 
 /** a region's hair by the age and the sex alone (0 female .. 1 male) */
@@ -341,6 +343,14 @@ export function growBody(f: BodyHairField, pool: FolliclePool, order: BodyHairOr
     count++;
   }
   if (!count) return null;
+  // (over the most: each hair kept by its own number, the same ones each time, the kept ones wider)
+  const share = order.most && count > order.most ? order.most / count : 1;
+  if (share < 1) {
+    count = 0;
+    for (let q = 0; q < pool.count; q++) if (keep[q]) { if ((pool.rnd[q * 3 + 2] * 7919) % 1 < share) count++; else keep[q] = 0; }
+    if (!count) return null;
+  }
+  const wider = Math.min(2.5, 1 / Math.sqrt(share));
   const root = new Float32Array(count * 3), nrm = new Float32Array(count * 3), comb = new Float32Array(count * 3), rnd = new Float32Array(count * 4);
   const map = new Float32Array(count * 3), aLen = new Float32Array(count), lift = new Float32Array(count), pull = new Float32Array(count * 3);
   const btri = new Uint32Array(count * 3), bary = new Float32Array(count * 3), blift = new Float32Array(count), vertex = new Uint32Array(count);
@@ -388,10 +398,10 @@ export function growBody(f: BodyHairField, pool: FolliclePool, order: BodyHairOr
   const body = [[0.88, 0.55, 0.2, 1.0], [0.9, 0.5, 0.15, 0.85], [0.85, 0.6, 0.1, 0.75], [0.7, 1.2, 0, 0.32], [0.7, 1, 0, 1], [0.7, 1, 0, 1]];
   const flags = [[1, 0.04, 0, 0.12], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]];
   // (a coil needs more segments than a hook; vellus alone, the fewest)
-  const segments = terminal === 0 ? 3 : coil ? 8 : torso > 0 ? 6 : 4;
+  const segments = share < 1 ? 3 : terminal === 0 ? 3 : coil ? 8 : torso > 0 ? 6 : 4;
   return {
     count, segments,
-    uniforms: { uStrandBend: 0.6, uStrandWidth: 0.00012, uPartCurl: curl.flat(), uPartBody: body.flat(), uPartFlags: flags.flat(), uFaceTurns: 3 },
+    uniforms: { uStrandBend: 0.6, uStrandWidth: 0.00012 * wider, uPartCurl: curl.flat(), uPartBody: body.flat(), uPartFlags: flags.flat(), uFaceTurns: 3 },
     bind: { count, tri: btri, bary, lift: blift, vertex },
     root, nrm, comb, rnd, map, len: aLen, lift, pull,
   };

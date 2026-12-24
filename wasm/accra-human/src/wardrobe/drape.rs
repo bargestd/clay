@@ -77,6 +77,8 @@ pub struct Drape {
     /// sweep a substep out from the pins (as hair's follow-the-leader): no link stretches, a link may shorten (a fold).
     /// Four passes alone let a tee sag 13 mm off its shoulders. Empty: none (the hang's drape)
     pub limit: Vec<(u32, u32, f32)>,
+    /// the bending's compliance (BEND_COMPLIANCE, but where a one-time drape asks for a softer or a stiffer cloth)
+    pub bend: f32,
 }
 
 impl Drape {
@@ -175,7 +177,7 @@ impl Drape {
             })
             .collect();
         let max = (0..n).map(|v| (MAX_PER_HEIGHT * height.get(v).copied().unwrap_or(0.0)).max(MAX_MIN)).collect();
-        Drape { n, links, bends, tether, pinned, max, stretch_passes: 1, limit: Vec::new() }
+        Drape { n, links, bends, tether, pinned, max, stretch_passes: 1, limit: Vec::new(), bend: BEND_COMPLIANCE }
     }
 
     /// each free vertex's tether measured along the cloth (its nearest pinned vertex by the edges' lengths at rest,
@@ -324,7 +326,7 @@ impl Drape {
                     }
                 }
                 // 2: bending, soft
-                let at = BEND_COMPLIANCE / (h * h);
+                let at = self.bend / (h * h);
                 for (i, &(a, b, l)) in self.bends.iter().enumerate() {
                     let (wa, wb) = (inv(a), inv(b));
                     if wa + wb == 0.0 {

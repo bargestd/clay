@@ -1,7 +1,9 @@
 // The pack loader: the files a Human is made from (wasm/accra-human/src/api.rs, Human::new), fetched from the pack's
 // folder (public/data/v1/npc/human/, made by tools/human: import_makehuman.py, calibrate_age.py, measures.py, rig.py,
-// face.py, expressions.py, levels.py, then render_order.mjs: base.bin's render order). The target bundles are read in
+// face.py, expressions.py, levels.mjs, then render_order.mjs: base.bin's render order). The target bundles are read in
 // the manifest's order and laid end to end, with their offsets: one buffer into wasm.
+
+import type { HairBudget } from './levelSpec';
 
 export interface PackFiles {
   manifest: string;
@@ -18,8 +20,10 @@ export interface PackFiles {
   face: { json: string; parts: Uint8Array; slots: Uint8Array };
   /** the expressions (tools/human/expressions.py, ADR-0010): expressions.json, the shapes */
   expressions: { json: string; shapes: Uint8Array };
-  /** the street's levels (tools/human/levels.py, ADR-0014): levels.bin; null in a pack made without them */
+  /** the street's levels (tools/human/levels.mjs, ADR-0014): levels.bin; null in a pack made without them */
   levels: Uint8Array | null;
+  /** the hair's budgets beside them (levels.json `hair`); null: the code's own (hair/lod.ts) */
+  hairMost: HairBudget | null;
 }
 
 interface Manifest {
@@ -39,7 +43,7 @@ export async function fetchPack(url: string): Promise<PackFiles> {
   const m = JSON.parse(manifest) as Manifest;
   const bytes = (f: string) => get(f).then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b));
   const optional = (f: string) => fetch(new URL(f, folder)).then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : null), () => null);
-  const [calibration, measures, base, parts, rigJson, joints, weights, faceJson, faceParts, faceSlots, exprJson, exprShapes, levels] = await Promise.all([
+  const [calibration, measures, base, parts, rigJson, joints, weights, faceJson, faceParts, faceSlots, exprJson, exprShapes, levels, levelsJson] = await Promise.all([
     get('calibration.json').then((r) => r.text()),
     get('measures.json').then((r) => r.text()),
     get(m.base.file).then((r) => r.arrayBuffer()),
@@ -53,6 +57,7 @@ export async function fetchPack(url: string): Promise<PackFiles> {
     get('expressions.json').then((r) => r.text()),
     bytes('expressions.htgt'),
     optional('levels.bin'),
+    optional('levels.json'),
   ]);
   const offsets = new Uint32Array(parts.length + 1);
   for (let i = 0; i < parts.length; i++) {
@@ -61,5 +66,6 @@ export async function fetchPack(url: string): Promise<PackFiles> {
   }
   const bundles = new Uint8Array(offsets[parts.length]);
   for (let i = 0; i < parts.length; i++) bundles.set(new Uint8Array(parts[i]), offsets[i]);
-  return { manifest, calibration, measures, base: new Uint8Array(base), bundles, offsets, rig: { json: rigJson, joints, weights }, face: { json: faceJson, parts: faceParts, slots: faceSlots }, expressions: { json: exprJson, shapes: exprShapes }, levels };
+  return { manifest, calibration, measures, base: new Uint8Array(base), bundles, offsets, rig: { json: rigJson, joints, weights }, face: { json: faceJson, parts: faceParts, slots: faceSlots }, expressions: { json: exprJson, shapes: exprShapes }, levels,
+    hairMost: levelsJson ? (JSON.parse(new TextDecoder().decode(levelsJson)) as { hair?: HairBudget }).hair ?? null : null };
 }

@@ -1,0 +1,52 @@
+{
+ "_": "The street levels' budgets in triangles (lashes are one set; face is how many times finer the face is kept; hair the head's cards): the Adam window's Levels panel writes them, tools/human/levels.mjs makes the pack's levels.bin from them",
+ "close": {
+  "head": 3600,
+  "hands": 1700,
+  "feet": 800,
+  "body": 3100,
+  "eyes": 400,
+  "teeth": 500,
+  "tongue": 80,
+  "lashes": 120,
+  "face": 8
+ },
+ "near": {
+  "head": 1300,
+  "hands": 420,
+  "feet": 260,
+  "body": 1750,
+  "eyes": 160,
+  "teeth": 0,
+  "tongue": 0,
+  "lashes": 60,
+  "face": 8
+ },
+ "middle": {
+  "head": 380,
+  "hands": 130,
+  "feet": 120,
+  "body": 600,
+  "eyes": 48,
+  "teeth": 0,
+  "tongue": 0,
+  "lashes": 0,
+  "face": 8
+ },
+ "far": {
+  "head": 93,
+  "hands": 38,
+  "feet": 42,
+  "body": 257,
+  "eyes": 0,
+  "teeth": 0,
+  "tongue": 0,
+  "lashes": 0,
+  "face": 8
+ },
+ "hair": {
+  "editor": 26000,
+  "close": 12000,
+  "street": 4000
+ }
+}

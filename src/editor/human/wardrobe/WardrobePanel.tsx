@@ -35,16 +35,18 @@ import { GarmentPicture } from './thumbs';
 import { RingGizmo, type RingTool } from './gizmo';
 import { TRANSFORM_TOOLS } from '../../gizmo';
 import { PRINTS, ZONE_KEYS, artFor, artSides, artSpots, smallImage, zoneNames } from '../../../human/wardrobe/look/paint';
-import { PRESET_OUTFITS, WEIGHT_RANGE, asManifest, cssRgb, outfitOf, pantsWorn, presetItems, refsOf, rgbCss, wardrobeOf, withGarment } from '../../../human/wardrobe/look/library';
+import { DRAPED, PRESET_OUTFITS, ROOM_RANGE, WEIGHT_RANGE, drapedOutfit, drapes, asManifest, cssRgb, outfitOf, pantsWorn, presetItems, refsOf, rgbCss, wardrobeOf, withGarment } from '../../../human/wardrobe/look/library';
 import type { GarmentColour } from '../../../human/wardrobe/look/view';
 import './wardrobe.css';
 import { FabricColours, FabricPicker } from './FabricPicker';
 import { keyOfFabric, offersNow } from '../../../human/wardrobe/look/fabrics';
+import { liveCategory } from '../../../human/wardrobe/runtime/live';
+import { SETTLE_SOFT } from '../../../human/wardrobe/runtime/fitter';
 import { useLive, useMadeCloth, usePins } from './live';
 import { putMadeCloth } from './making';
 import { PinTool, pinSizeStep, pinsAfter, type GarmentHit } from './pins';
 import { ScrubField } from '../../ui/ScrubField';
-import type { GarmentPin } from '../../../human/contract';
+import type { GarmentDrape, GarmentPin } from '../../../human/contract';
 import { ShoeFitFields } from './ShoeFitPanel';
 
 export const WARDROBE_TOOL_DEF = {
@@ -600,12 +602,50 @@ export function OverlayControls() {
   </>);
 }
 
-export function FitView() {
+/** how a garment sits: its one-time drape (settle.rs), worked out with the fit and kept; nothing of it runs after */
+function DrapeItems(editor: HumanEditor, worn: readonly { id: string; name: string }[], outfit: Outfit): Items {
+  const library = useWardrobe.getState().library;
+  const lib = (id: string) => library?.find((g) => g.id === id);
+  const can = worn.filter((w) => liveCategory(lib(w.id)?.category ?? '') && outfit.items.some((i) => i.garment === w.id));
+  if (!can.length) return [];
+  const all = (d: GarmentDrape | null) => keep(editor, d ? 'Clothes draped' : 'Clothes as fitted', drapedOutfit(outfitNow(), d, lib));
+  return [
+    group('Drape the clothes', [
+      buttons(
+        button('Drape all', () => all(DRAPED), { title: 'Every garment hung once on this body and kept so: it falls from where the body carries it, with a little room' }),
+        button('As fitted', () => all(null), { title: 'Every garment back to its fitted shape' })),
+      note('Worked out once, with the fit, and kept with the character. Nothing is simulated while the person moves.', { inline: true, key: 'drape-note' }),
+    ], { key: 'drape-all', open: true }),
+    ...can.map((w) => {
+      const k = outfit.items.findIndex((i) => i.garment === w.id), d = outfit.items[k].drape;
+      const put = (what: string, patch: Partial<GarmentDrape>) => {
+        const n = outfitNow().items.findIndex((i) => i.garment === w.id);
+        if (n < 0) return;
+        const to = { fall: 0, room: 0, soft: SETTLE_SOFT, ...outfitNow().items[n].drape, ...patch };
+        keep(editor, `${w.name}: ${what}`, withItem(outfitNow(), n, { drape: drapes(to) ? to : undefined }), false);
+      };
+      const label = (what: string) => `${w.name}: ${what}`;
+      return group(`${w.name}${d ? ' · draped' : ''}`, [
+        slider('Fall', Math.round((d?.fall ?? 0) * 100), [0, 100, 1], (v) => put('fall', { fall: v / 100 }),
+          { key: `drape-fall-${w.id}`, history: label('fall'), suffix: ' %', hint: 'How far it hangs from where the body carries it: 0 as fitted, following the body under it; 100 % hanging free' }),
+        slider('Room', Math.round((d?.room ?? 0) * 1000), [ROOM_RANGE[0] * 1000, ROOM_RANGE[1] * 1000, 1], (v) => put('room', { room: v / 1000 }),
+          { key: `drape-room-${w.id}`, history: label('room'), suffix: ' mm', hint: 'How much looser (or, under 0, closer) it stands off the body than it was made' }),
+        (d?.fall ?? 0) > 0 && slider('Softness', Math.round((d?.soft ?? SETTLE_SOFT) * 100), [0, 100, 1], (v) => put('softness', { soft: v / 100 }),
+          { key: `drape-soft-${w.id}`, history: label('softness'), suffix: ' %', hint: 'How easily it folds as it falls: 0 a canvas, 100 % a fine crepe' }),
+        d && buttons(button('As fitted', () => keep(editor, label('as fitted'), withItem(outfitNow(), k, { drape: undefined })), { title: 'This garment back to its fitted shape' })),
+      ], { key: `drape-${w.id}`, open: true });
+    }),
+  ];
+}
+
+export function FitView({ editor }: { editor: HumanEditor }) {
   const worn = useWardrobe((s) => s.worn);
+  const { outfit } = useOutfit();
   const ms = useWardrobe((s) => s.ms);
   const items: Items = [
     custom('overlays', () => <div className="chm-wd-overlays"><OverlayControls /></div>),
     !worn.length && note('Nothing worn yet: the numbers are each garment\'s fit to this body.', { inline: true }),
+    ...DrapeItems(editor, worn, outfit),
     ...worn.map((w) => {
       const r = w.report ?? {};
       const placed = 'tipError' in r;
@@ -700,7 +740,7 @@ export function PhysicsView({ editor, driver }: { editor: HumanEditor; driver: W
   const recipe = useMake((s) => s.recipe);
   useMadeCloth();
   const sim = rows.filter((r) => r.live).length;
-  const status = !live.on ? 'Off: each garment drawn as fitted, moving with the body\'s skin.'
+  const status = !live.on ? 'Off: each garment drawn as fitted (and draped once, in the Fit tab), moving with the body\'s skin.'
     : live.state === 'error' ? `The cloth stopped: ${live.error}` : live.state === 'making' ? 'Making the cloth…'
       : !rows.length ? 'Nothing worn.' : live.state === 'off' || !sim ? 'Nothing worn that hangs: shoes, hats and glasses stay as fitted.'
         : `${live.state === 'settled' ? 'Settled' : 'Moving'} · ${live.free.toLocaleString()} points · ${live.ms.toFixed(1)} ms a 60th of a second`;
@@ -755,7 +795,7 @@ export function PhysicsView({ editor, driver }: { editor: HumanEditor; driver: W
   };
   const items: Items = [
     group('The cloth', [
-      toggle('Cloth physics', live.on, (on) => useLive.setState({ on }), { hint: 'The clothes hang from where the body carries them (a top from the shoulders, a bottom from the waist), fall under their weight, swing as the body moves and blow in the wind, every garment the same way. Off: each garment as fitted' }),
+      toggle('Cloth physics', live.on, (on) => useLive.setState({ on }), { hint: 'A look at the cloth moving, in this window only: off unless you turn it on, and never in the game, whose clothes are draped once (the Fit tab). The clothes hang from where the body carries them (a top from the shoulders, a bottom from the waist), fall under their weight, swing as the body moves and blow in the wind, every garment the same way. Off: each garment as fitted' }),
       buttons(button(<><Icon name="chm.reset" size={12} /> Drape again</>, () => driver.drapeAgain(), { title: 'The clothes back as fitted, to fall and settle again' })),
       note(status, { inline: true, tone: live.state === 'error' ? 'warn' : undefined, key: 'phys-status' }),
     ], { key: 'phys-cloth', open: true }),

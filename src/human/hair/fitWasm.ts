@@ -14,7 +14,7 @@
 import { UNDER_HAIR, type Binding, type CardRest } from './fit';
 import type { HairHeadJson } from './head';
 import type { PlaceCtx } from './place';
-import type { Grown, HairPlaced, PlacedSet, PlaceRequest } from './protocol';
+import type { Grown, GrownCards, GrownStrands, HairPlaced, PlacedSet, PlaceRequest } from './protocol';
 
 /** the crate's HairSkin, what this reads of it (accra_hair.js, built from wasm/accra-hair) */
 export interface HairSkinWasm {
@@ -58,6 +58,14 @@ export interface HairModule {
   HairPlacing: new () => HairPlacingWasm;
   HairGrowKit: new (pos: Float32Array, n: number, tri: Uint32Array, scale: number, ox: number, oy: number, oz: number) => HairGrowKitWasm;
   hair_trim_at_slits(count: number, rnd: Float32Array, root: Float32Array, comb: Float32Array, len: Float32Array, slits: Float64Array): void;
+  HairSlim: new () => HairSlimWasm;
+}
+/** the crate's HairSlim (slim.rs: a grown head cut to what its level may cost) */
+export interface HairSlimWasm {
+  cards(pos: Float32Array, nrm: Int8Array, index: Uint32Array, most: number): number;
+  strands(rnd: Float32Array, map: Float32Array, caps: Uint32Array, drawn: Uint8Array, wider: number): Float32Array;
+  gather(src: Uint8Array, size: number): void;
+  out_ptr(): number; kept(): number; cards_had(): number; cards_kept(): number; index_ptr(): number; index_len(): number; pos_ptr(): number;
 }
 /** the crate's HairGrowKit */
 export interface HairGrowKitWasm {
@@ -276,4 +284,49 @@ export class GrowKitWasm {
 export function trimAtSlitsWasm(f: { count: number; rnd: Float32Array; root: Float32Array; comb: Float32Array; len?: Float32Array | null }, slits: number[]): void {
   if (!slits.length || !f.len) return;
   hw().mod.hair_trim_at_slits(f.count, f.rnd, f.root, f.comb, f.len, Float64Array.from(slits));
+}
+
+// ---- a grown head cut to what its level may cost (slim.rs)
+let slimmer: HairSlimWasm | null = null;
+type Attr = Float32Array | Uint32Array | Uint16Array | Uint8Array | Int16Array | Int8Array;
+/** the kept ones of an attribute (`k` numbers each), copied out */
+function gathered<T extends Attr>(s: HairSlimWasm, a: T, k: number): T {
+  s.gather(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), k * a.BYTES_PER_ELEMENT);
+  const at = s.out_ptr(), n = s.kept() * k * a.BYTES_PER_ELEMENT;
+  return new (a.constructor as new (b: ArrayBufferLike) => T)(hw().memory().buffer.slice(at, at + n));
+}
+/** a head's cards within `most` triangles, each a strip of one quad a row; null when nothing is left */
+export function slimCards(c: GrownCards, most: number): GrownCards | null {
+  const s = (slimmer ??= new (hw().mod.HairSlim)());
+  if (!s.cards(c.pos, c.nrm, c.index, most)) return null;
+  const g = <T extends Attr>(a: T, k: number): T => gathered(s, a, k);
+  const buf = hw().memory().buffer;
+  return {
+    ...c,
+    pos: new Float32Array(buf.slice(s.pos_ptr(), s.pos_ptr() + s.kept() * 12)),
+    index: new Uint32Array(buf.slice(s.index_ptr(), s.index_ptr() + s.index_len() * 4)),
+    nrm: g(c.nrm, 4), tan: g(c.tan, 4), uv: g(c.uv, 2), data: g(c.data, 4),
+    swing: g(c.swing, 4), held: g(c.held, 4), ride: g(c.ride, 4), rest8: g(c.rest8, 1),
+  };
+}
+/** a set of strands within each part's cap (`caps`: the head's, then STRAND_PARTS' order), at most `segments` each; the
+ *  kept ones wider by what is left out, to `wider` times. Null when none is left */
+export function slimStrands(f: GrownStrands, caps: readonly number[], segments: number, wider: number): GrownStrands | null {
+  const s = (slimmer ??= new (hw().mod.HairSlim)());
+  const flags = f.uniforms.uPartFlags as number[] | undefined;
+  // (a part off the scalp map, the lashes, is drawn whatever its density: his uPartFlags.x)
+  const drawn = Uint8Array.from(caps, (_, p) => (p > 0 && flags && flags[(p - 1) * 4] > 0.5 ? 1 : 0));
+  const wide = s.strands(f.rnd, f.map, Uint32Array.from(caps), drawn, wider);
+  const n = s.kept();
+  if (!n) return null;
+  const g = <T extends Attr>(a: T, k: number): T => gathered(s, a, k);
+  const uniforms = { ...f.uniforms }, body = uniforms.uPartBody as number[] | undefined;
+  if (body) uniforms.uPartBody = body.map((x, i) => (i % 4 === 3 ? x * (wide[(i >> 2) + 1] ?? 1) : x));
+  else uniforms.uStrandWidth = (uniforms.uStrandWidth as number) * wide[0];
+  return {
+    count: n, segments: Math.min(f.segments, segments), uniforms,
+    root: g(f.root, 3), nrm: g(f.nrm, 3), comb: g(f.comb, 3), rnd: g(f.rnd, 4), map: g(f.map, 3),
+    gather: f.gather && g(f.gather, 1), len: f.len && g(f.len, 1), lift: f.lift && g(f.lift, 1), pull: f.pull && g(f.pull, 3),
+    bind: { count: n, tri: g(f.bind.tri, 3), bary: g(f.bind.bary, 3), lift: g(f.bind.lift, 1), vertex: g(f.bind.vertex, 1) },
+  };
 }

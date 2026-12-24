@@ -246,6 +246,12 @@ export class HumanStage extends HumanFigure {
     this.easeTo(this.viewFor(f), now);
   }
 
+  /** the body `px` pixels tall on the screen, from the front: where the game draws a level (Levels' "At its size") */
+  frameAt(px: number): void {
+    const H = this.bounds.height, half = (lensFov(this._lens) * Math.PI) / 360;
+    this.easeTo({ ...this.viewFor('body'), dist: (H / (2 * Math.tan(half))) * (this.canvas.height / Math.max(1, px)) }, false);
+  }
+
   /** Eyes mode: the eyes framed close, from the front (10 cm across), kept through the panels' changes */
   frameEyes(): void { this.frame('eyes'); }
 

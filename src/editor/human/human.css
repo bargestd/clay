@@ -274,3 +274,15 @@
 .chm-win .mdl-toolbox .chm-tool-split { display: inline-flex; align-items: stretch; }
 .chm-win .mdl-toolbox .tool.chm-tool-more { width: 14px; min-width: 14px; padding: 0; margin-left: -1px; display: grid; place-items: center; color: #3fd0ff; }
 .chm-win .mdl-toolbox .tool.chm-tool-more svg { flex: none; }
+
+/* ---- Levels (LevelsPanel.tsx): the ladder's levels side by side, each with its triangles */
+.chm-levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 6px 0; }
+.chm-levels button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; font: inherit; font-size: 11px; color: var(--muted); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.chm-levels button b { font-size: 12.5px; color: var(--text); }
+.chm-levels button i { font-style: normal; font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chm-levels button:hover { color: var(--text); }
+.chm-levels button.on { border-color: var(--accent); color: var(--text); }
+.chm-levels button.on b { color: var(--accent-text, var(--accent)); }
+.chm-over { color: var(--warn); }
+.chm-levels-save { display: flex; gap: 6px; margin: 10px 0 6px; }
+.chm-levels-save .car-btn { flex: 1; }

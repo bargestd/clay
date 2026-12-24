@@ -12,7 +12,7 @@ import { fillsOf } from './format/registry';
 import { GARMENT_LEVELS, type RGB } from './format/types';
 import type { FittedGarment } from './runtime/fitter';
 import type { WearItem } from './runtime/protocol';
-import { asManifest, pantsWorn, type LibraryGarment } from './look/library';
+import { asManifest, drapes, pantsWorn, type LibraryGarment } from './look/library';
 import type { GarmentView, ItemLook } from './look/view';
 import type { GarmentPin } from '../contract';
 import { LIVE, liveCategory, liveStiffness } from './runtime/live';
@@ -38,7 +38,7 @@ export function pantsUnder(dna: HumanDNA, worn: Outfit, garment: (id: string) =>
  *  fitted garment looks */
 export function fitItems(worn: Outfit, lib: (id: string) => LibraryGarment | undefined): { fits: OutfitItem[]; items: WearItem[]; looks: ItemLook[] } {
   const fits = worn.items.filter((i) => i.garment !== BASE_LAYER_GARMENT && !lib(i.garment)?.placed);
-  const items: WearItem[] = fits.map((i) => ({ id: i.garment, slot: i.slot, ...(i.tucked !== undefined ? { tucked: i.tucked } : {}), ...(i.rings ? { rings: i.rings } : {}) }));
+  const items: WearItem[] = fits.map((i) => ({ id: i.garment, slot: i.slot, ...(i.tucked !== undefined ? { tucked: i.tucked } : {}), ...(i.rings ? { rings: i.rings } : {}), ...(i.drape && drapes(i.drape) ? { drape: { ...(i.stiffness !== undefined ? { soft: 1 - i.stiffness } : {}), ...i.drape } } : {}) }));
   const looks: ItemLook[] = fits.map((i) => ({ tint: i.tint as Record<string, RGB> | undefined, colours: i.colours, art: i.art, fabric: i.fabric, fabricScale: i.fabricScale, fabricColours: i.fabricColours }));
   return { fits, items, looks };
 }

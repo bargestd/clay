@@ -79,6 +79,12 @@ function levelTopology(h: Human, bytes: Uint8Array, levelUv: boolean[]): LevelTo
   });
 }
 
+/** what the worker itself keeps of the levels: the forms' (layerForm.ts) and the far body's fit */
+const levelInfo = (levels: LevelTopology[]) => ({
+  formLevels: levels.map((l) => ({ name: l.name, full: renderIndex(l), groups: l.groups })),
+  far: ((l) => (l ? { render: l.render.slice(), index: l.index.slice() } : null))(levels.find((l) => l.name === 'far')),
+});
+
 /** the pack read into the worker's own Human (once a worker), and its topology for the page */
 async function loadPack(url: string): Promise<{ topology: Topology; transfer: Transferable[] }> {
   const p = await fetchPack(url);
@@ -109,13 +115,12 @@ async function loadPack(url: string): Promise<{ topology: Topology; transfer: Tr
   packInfo = {
     fullBones: rigBones.map((b) => b.name),
     toeHeads: ['L', 'R'].map((sd) => rigBones.filter((b) => /^toe[1-5]-1\./.test(b.name) && b.name.endsWith(`.${sd}`)).map((b) => b.head)),
-    levelUv, formLevels: (levels ?? []).map((l) => ({ name: l.name, full: renderIndex(l), groups: l.groups })),
-    far: ((l) => (l ? { render: l.render.slice(), index: l.index.slice() } : null))(levels?.find((l) => l.name === 'far')),
+    levelUv, ...levelInfo(levels ?? []),
   };
   farRests.clear();
   packHuman = h;
   packUrl = url;
-  const topology: Topology = { vertices: n, targets: h.target_count(), uv: f32(h.uv_ptr(), 2 * n), index: u32(h.index_ptr(), h.index_count()), skin, groups, parts, regions, expressions, levels };
+  const topology: Topology = { vertices: n, targets: h.target_count(), uv: f32(h.uv_ptr(), 2 * n), index: u32(h.index_ptr(), h.index_count()), skin, groups, parts, regions, expressions, levels, ...(p.hairMost ? { hairMost: p.hairMost } : {}) };
   const lt = (levels ?? []).flatMap((l) => [l.index.buffer, l.render.buffer, l.skin.index.buffer, l.skin.weight.buffer, ...(l.uv ? [l.uv.buffer] : [])]);
   return { topology, transfer: [topology.uv.buffer, topology.index.buffer, skin.index.buffer, skin.weight.buffer, groups.buffer, regions.buffer, ...lt] };
 }
@@ -152,6 +157,17 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
   const s = slots.get(id);
   if (!s?.human || !packInfo) throw new Error("the Human isn't made yet: send 'load' first");
   const P = packInfo;
+  if (m.type === 'recut') {
+    const t0 = performance.now();
+    const bytes = packHuman!.cut_levels(m.spec), uv: boolean[] = [];
+    // (the pack's Human too: a person forked from it later has these levels)
+    if (s.human !== packHuman) packHuman!.load_levels(bytes);
+    const levels = levelTopology(s.human, bytes, uv);
+    Object.assign(P, { levelUv: uv, ...levelInfo(levels) });
+    farRests.clear();
+    post({ id: m.id, type: 'recut', levels, bytes, ms: performance.now() - t0 });
+    return;
+  }
   if (m.type === 'finish') {
     const layer = m.form === undefined ? m.layer : (s.formSetups.find((x) => x.seq === m.form)?.setup ?? null);
     if (!!m.ts !== s.finisher instanceof PoseFinisher) {

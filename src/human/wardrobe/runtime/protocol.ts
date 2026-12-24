@@ -1,11 +1,11 @@
 // The wardrobe worker's messages (worker.ts; client.ts): the pack and the library loaded once, then outfits fitted to
 // DNAs and posed as the body is. Requests run one at a time, in the order sent.
-import type { GarmentRingEdit } from '../../contract';
+import type { GarmentDrape, GarmentRingEdit } from '../../contract';
 import type { FittedGarment, SkinnedGarment } from './fitter';
 import type { HeelStance } from './heel';
 import type { GarmentManifest } from '../format/types';
 
-export interface WearItem { id: string; slot: string; tucked?: boolean; rings?: Record<string, GarmentRingEdit> }
+export interface WearItem { id: string; slot: string; tucked?: boolean; rings?: Record<string, GarmentRingEdit>; /** its one-time drape */ drape?: GarmentDrape }
 
 export type WardrobeRequest =
   /** the pack (the Human, the body, the rig, the contract) and where the garments are */
@@ -23,6 +23,8 @@ export type WardrobeRequest =
        *  (wasm wardrobe_set_shell; the street's `?shell=0`, spawn.ts SHELL); on when none is sent */ shell?: boolean }
   /** a pooled person gone (Adam's pool, src/human/pool.ts): its slot's fit freed */
   | { id: number; type: 'drop' }
+  /** the street's levels cut again (the body worker's 'recut'): the garments' hides are made over these from now */
+  | { id: number; type: 'levels'; bytes: Uint8Array }
   /** §11's fitOutfit: the outfit on the body of `dna` (its canonical JSON text), at a garment level (0 the editor's,
    *  the default; 1 the close people's) */
   | { id: number; type: 'fit'; dna: string; items: WearItem[]; level?: number; /** the overlays' measures (the editor's, the default) */ measure?: boolean;
@@ -57,6 +59,7 @@ export type WardrobeRequest =
 
 export type WardrobeReply =
   | { id: number; type: 'load'; ms: number }
+  | { id: number; type: 'levels'; ms: number }
   | { id: number; type: 'drop' }
   | { id: number; type: 'fit'; garments: FittedGarment[]; hidden: Uint32Array; issues: string[]; ms: number;
       /** J1: the items fitted anew and those the cache gave back (indices in `items`) */

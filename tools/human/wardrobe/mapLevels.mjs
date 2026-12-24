@@ -30,7 +30,7 @@ export const SHOES = here('public/data/v1/npc/shoes');
 export const FABRICS = here('public/data/v1/npc/fabrics');
 export const JEWEL_MAPS = here('public/data/v1/npc/jewellery/maps');
 /** the shoes' copies: the shoe level that draws each, and its size (longest side, px) */
-export const SHOE_LEVELS = [{ level: 1, px: 256 }, { level: 2, px: 128 }];
+export const SHOE_LEVELS = [{ level: 1, px: 256 }, { level: 3, px: 128 }];
 /** the fabrics' copies: the GarmentView level from which each is drawn, and its size (longest side, px) */
 export const FABRIC_LEVELS = [{ from: 2, px: 256 }, { from: 3, px: 128 }];
 /** the jewellery packs' maps' copy (longest side, px), drawn from ladder level 1 on (jewellery/placed.ts) */

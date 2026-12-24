@@ -443,6 +443,8 @@ export function baseLayerRequired(age: number): boolean { return !(age >= ADULT_
  *  degrees; size, width, depth and a whole's length as factors) */
 export type GarmentRingEdit = [number, number, number, number, number, number, number, number, number, number?];
 
+/** a garment's one-time drape (OutfitItem.drape) */
+export interface GarmentDrape { fall: number; room?: number; soft?: number }
 /** a worn outfit: garments by slot (the Wardrobe's Outfit, src/human/wardrobe/format/outfit.ts). It is what a
  *  character saves (the Wardrobe's I2): ids, tints by slot name, the tuck, and ring edits by ring name (Q8: every
  *  character's outfit keeps its rings) */
@@ -474,6 +476,11 @@ export interface OutfitItem {
    *  both): its opening's band (a top's neckline, a bottom's waistband) where it sits on the body, and its cloth
    *  resting on skin that faces up (the shoulders) */
   carry?: { opening?: boolean; rest?: boolean };
+  /** its one-time drape on this wearer (the Fit's; wasm settle.rs): how far it falls from what carries it, 0 as fitted
+   *  to 1 all the way; its room off the body, metres (under 0 closer); and how soft it hangs, 0 a canvas to 1 a fine
+   *  jersey (its cloth's when not given). Made once with the fit and skinned from then on, in the editor and in the
+   *  game alike: the numbers are kept, the same cloth comes of them */
+  drape?: GarmentDrape;
   /** its pins by hand, in order: spots on its cloth (its UVs, and a radius in metres) carried with the body, or freed
    *  (`off`: nothing there carried by rule). Not given: the pins Make saved with the garment (none: [] ). The editor's
    *  alone */

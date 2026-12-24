@@ -11,7 +11,7 @@
 // a level's bound; the level is the step before it:
 //   L0 (as made, close up)    every point within 0.30 mm both ways, the mean within 0.03 mm
 //   L1 (middle distance)      within 1.5 mm
-//   L2 (far)                  within 4 mm
+//   L2, L3 (near and middle; far)   at most 1,300 and 260 triangles a foot: farCut
 // and none shows more of the shoe inside out than the shoe as made does (swapShare: a lining through a thin upper; by
 // 0.05 points of its area at L0 and 0.25 at L1 and L2), nor more than SEEN_BOUNDS of something other than the shoe as
 // made shows there (seenShare: a layer under it come through; 0.5, 3 and 6 points).
@@ -25,6 +25,7 @@
 //   node tools/human/wardrobe/shoes/lighten.mjs [model,...] [--scan]   (--scan: the steps measured, nothing written)
 //   node tools/human/wardrobe/shoes/lighten.mjs [model,...] --normals  (the written levels' normals carried again)
 //   node tools/human/wardrobe/shoes/lighten.mjs [model,...] --again    (the left cut at its last run's shares, not searched)
+//   node tools/human/wardrobe/shoes/lighten.mjs [model,...] --far      (the far levels alone made again: farCut)
 //   node tools/human/wardrobe/shoes/lighten.mjs [model,...] --mirrors  (whether each right as made is the left mirrored)
 import '../../ts_hooks.mjs';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -38,6 +39,8 @@ const REMESH = await import(url('src/wasm/remesh/remesh_core.js'));
 REMESH.initSync({ module: readFileSync(here('src/wasm/remesh/remesh_core_bg.wasm')) });
 const RED = await import(url('src/human/wardrobe/bespoke/reduce.ts'));
 RED.setRemesher(() => new REMESH.Remesher());
+const HUMAN = await import(url('src/wasm/human/accra_human.js'));
+HUMAN.initSync({ module: readFileSync(here('src/wasm/human/accra_human_bg.wasm')) });
 
 export const ASMADE = here('.cache/shoes-asmade');
 export const STEPS = [0.9, 0.8, 0.7, 0.6, 0.5, 0.45, 0.4, 0.35, 0.3, 0.26, 0.22, 0.19, 0.16, 0.13, 0.11, 0.09, 0.075, 0.06, 0.05, 0.04, 0.03, 0.025, 0.02];
@@ -51,6 +54,14 @@ export const SWAP_BOUNDS = [0.05, 0.25, 0.25];
  *  drawn (lookcheck --px: L1 at a 30 px shoe, L2 at 9 px), 13 Dec 2026: every level that looked as made there was under
  *  0.2 / 2.7 / 4.2; the skate shoes' insole sank under the lining at L1 and L2 (11.7, 16.6), a solid black inside */
 export const SEEN_BOUNDS = [0.5, 3, 6];
+/** the most triangles a foot a level may have, whatever its bound (Kobina, 20 Dec 2026: 60,000 triangles for a whole
+ *  person at the close level, who wears L1: ladder.ts): 8,000 of them a pair (the far levels' are `farCut`'s: 20 Dec 2026 a far person's shoes were 4,464 of their 5,141 triangles). L0 is the editor's alone */
+export const MOST = [Infinity, 4000, 1300, 260];
+/** the levels a remesh may make only when it keeps the shoe this well: the most a point strays (mm), and the surface
+ *  that shows something else (points of it); past either, the shoe is thinned by cells too (cells.rs: any count, on any
+ *  pieces) and the nearer of the two to the shoe is taken. Level 1 (where its measured cut is over its most) is drawn for people 200 to 400 px tall, a pixel 4 to
+ *  9 mm of them; level 2 is drawn for people 60 to 200 px tall, a pixel 9 to 29 mm of them; level 3 under that */
+const FAR = { 1: { mm: 3, other: 5 }, 2: { mm: 6, other: 8 }, 3: { mm: 12, other: 16 } };
 /** fewest triangles a level is cut to */
 const LEAST = 300;
 /** the copies' size for the street (px) */
@@ -429,6 +440,75 @@ function mirrorsLeft(L, R) {
   return { mirrors: r >= 0.99 && l >= 0.99, right: +r.toFixed(4), left: +l.toFixed(4) };
 }
 
+/** a level of a side held to its most (2, 3, and 1 where the measured cut is over it): the remesh at the level's most where it keeps the shoe (FAR), else thinned by cells */
+function farCut(src, srcGrid, level, seen, diag, log) {
+  const nt = src.index.length / 3, most = MOST[level], bad = [];
+  let kept = null;
+  if (nt > 40) {
+    const cut = RED.reduceKeepUvBy({ pos: src.pos, uv: src.uv, tri: src.index, mat: src.mat, nrm: src.nrm }, Math.min(most, nt)), tris = cut.tri.length / 3;
+    const m = measure(src, srcGrid, cut, diag), other = 100 * seenShare(seen, cut), worst = Math.max(m.backMax, m.fwdMax);
+    if (tris <= most && worst <= FAR[level].mm && other <= FAR[level].other) { log(`  L${level}: remeshed to ${tris} (${worst.toFixed(1)} mm, other ${other.toFixed(1)})`); return { share: tris / nt, cut, m, by: 'remesh' }; }
+    bad.push(`${tris} tris, ${worst.toFixed(1)} mm, other ${other.toFixed(1)}`);
+    if (tris <= most) kept = { share: tris / nt, cut, m, by: 'remesh', off: worst + other / 3 };
+  }
+  const t = HUMAN.thin_mesh(src.pos, src.index, most), corner = t.corner(), of = t.of(), p = t.pos();
+  const uv = new Float32Array(2 * corner.length), tri = Uint32Array.from(corner, (_, i) => i), mat = Uint32Array.from(of, (x) => src.mat[x]);
+  corner.forEach((v, i) => { uv[2 * i] = src.uv[2 * v]; uv[2 * i + 1] = src.uv[2 * v + 1]; });
+  const cut = { pos: p, uv, tri, mat, deviation: 0, deviationMax: 0 }, m = measure(src, srcGrid, cut, diag);
+  // (a corner a triangle has its own: shaded by the mean of the triangles round its place, not each its own)
+  cut.nrm = smoothByPlace(p);
+  // (past the bounds both ways: the one nearer the shoe, a third of a point of something else shown as a millimetre)
+  const other = 100 * seenShare(seen, cut);
+  if (kept && kept.off <= m.backMax + other / 3) { log(`  L${level}: remeshed to ${kept.cut.tri.length / 3} past its bounds (${bad.join()}; the cells ${m.backMax.toFixed(1)} mm, other ${other.toFixed(1)})`); return kept; }
+  log(`  L${level}: thinned by cells to ${of.length} (other ${other.toFixed(1)}, ${m.backMax.toFixed(1)} mm; the remesh: ${bad.join()})`);
+  return { share: of.length / nt, cut, m, by: 'cells' };
+}
+/** an unshared mesh's normals: each corner the mean of the faces at its place */
+function smoothByPlace(p) {
+  const at = new Map(), n = new Float32Array(p.length), key = (i) => `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
+  for (let t = 0; t < p.length / 9; t++) {
+    const f = faceNormal(p, [3 * t, 3 * t + 1, 3 * t + 2], 0);
+    for (let j = 0; j < 3; j++) { const k = key(3 * t + j), s = at.get(k) ?? [0, 0, 0]; for (let x = 0; x < 3; x++) s[x] += f[x]; at.set(k, s); }
+  }
+  for (let i = 0; i < p.length / 3; i++) { const s = at.get(key(i)), l = Math.hypot(...s) || 1; for (let x = 0; x < 3; x++) n[3 * i + x] = s[x] / l; }
+  return n;
+}
+
+/** the far levels made again in a packed shoe, its L0, L1 and hide maps kept to the byte */
+export function farAgain(model, log = console.log) {
+  readLeft(model);
+  const dir = `${SHOES}/${model}`, m = JSON.parse(readFileSync(`${dir}/shoe.json`, 'utf8')), buf = readFileSync(`${dir}/mesh.bin`), chunks = [], moved = new Map();
+  let at = 0;
+  const put = (b) => { const o = at; chunks.push(b); at += b.length; return o; };
+  const keep = (from, bytes) => { if (!moved.has(from)) moved.set(from, put(buf.subarray(from, from + bytes))); return moved.get(from); };
+  const arrays = (d) => ({ pos: keep(d.at.pos, 12 * d.vertices), nrm: keep(d.at.nrm, 12 * d.vertices), uv: keep(d.at.uv, 8 * d.vertices), index: keep(d.at.index, 12 * d.triangles) });
+  // (the hide maps' size: whatever lies between theirs and the next array)
+  const starts = [...new Set(m.sides.flatMap((s) => [...Object.values(s.at), ...(s.levels ?? []).flatMap((l) => Object.values(l.at))])), buf.length].sort((a, b) => a - b);
+  const until = (o) => starts.find((x) => x > o) - o;
+  for (const s of m.sides) {
+    const made = arrays(s);
+    made.hide = keep(s.at.hide, until(s.at.hide));
+    s.at = made;
+    if (s.mirrorOf) continue;
+    log(`${model} ${s.side}`);
+    const src = readLeft(model, s.side), g = grid(src.pos, src.index), seen = seenRef(src, 12000);
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < src.pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], src.pos[i]); hi[i % 3] = Math.max(hi[i % 3], src.pos[i]); }
+    const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), l1 = s.levels[0];
+    const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+    const far = [...(l1.triangles > MOST[1] ? [1] : []), 2, 3].map((k) => {
+      const l = farCut(src, g, k, seen, diag, log), { index, groups } = byMaterial(l.cut.tri, l.cut.mat);
+      const nrm = l.by === 'cells' ? l.cut.nrm : carryNormals(src, g, l.cut);
+      return { share: l.share, vertices: l.cut.pos.length / 3, triangles: index.length / 3, groups, at: { pos: put(bytes(l.cut.pos)), nrm: put(bytes(nrm)), uv: put(bytes(l.cut.uv)), index: put(bytes(index)) }, deviationMm: +Math.max(l.m.backMax, l.m.fwdMax).toFixed(2), by: l.by };
+    });
+    s.levels = far.length === 3 ? far : [{ ...l1, at: arrays(l1) }, ...far];
+  }
+  writeFileSync(`${dir}/mesh.bin`, Buffer.concat(chunks));
+  writeFileSync(`${dir}/shoe.json`, JSON.stringify(m, null, 1) + '\n');
+  shoeLevels(dir);
+  return { before: buf.length, after: at };
+}
+
 /** a side's levels: the steps measured, each level the last step that holds its bound (gradually: 90 %, 80 % ...); with
  *  `shares` (a run's levels kept in .cache/shoes-lighten), cut straight at those and measured again */
 function cutSide(model, src, { log, shares = null }) {
@@ -473,7 +553,11 @@ function cutSide(model, src, { log, shares = null }) {
   }
   // (a level no step held: the one above it, or the shoe as made for L0)
   if (!levels[0]) levels[0] = { share: 1, cut: { pos: src.pos, uv: src.uv, tri: src.index, mat: src.mat, deviation: 0, deviationMax: 0 }, m: { backMean: 0, backMax: 0, fwdMean: 0, fwdMax: 0 }, asMade: true };
-  for (let k = 1; k < 3; k++) if (!levels[k]) levels[k] = levels[k - 1];
+  for (let k = 1; k < 2; k++) {
+    if (levels[k]) continue;
+    levels[k] = levels[k - 1];
+  }
+  for (const k of [...(levels[1].cut.tri.length / 3 > MOST[1] ? [1] : []), 2, 3]) levels[k] = farCut(src, srcGrid, k, seen, diag, log);
   return { srcGrid, steps, levels };
 }
 
@@ -494,7 +578,7 @@ export function lighten(model, { write = true, log = console.log, again = false 
   let at = 0;
   const add = (arr) => { const o = at; const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength); chunks.push(b); at += b.length; return o; };
   const madeOf = (sr, cut) => cut.levels.map((l) => {
-    const nrm = l.asMade ? sr.nrm : carryNormals(sr, cut.srcGrid, l.cut);
+    const nrm = l.asMade ? sr.nrm : l.by === 'cells' ? l.cut.nrm : carryNormals(sr, cut.srcGrid, l.cut);
     const { index, groups } = byMaterial(l.cut.tri, l.cut.mat);
     return { pos: l.cut.pos, nrm, uv: l.cut.uv, index, groups, share: l.share, m: l.m };
   });
@@ -579,6 +663,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const got = [L, ...(L.levels ?? [])].map((d) => (100 * seenShare(ref, cutOf(d))).toFixed(3));
       console.log(model.padEnd(22), `${ref.length} looks; as made ${(100 * asMade).toFixed(3)} %  L0/L1/L2 ${got.join(' / ')} %`);
     }
+    process.exit(0);
+  }
+  if (process.argv.includes('--far')) {
+    for (const model of models) { const t0 = performance.now(), r = farAgain(model); console.log(`  ${(r.before / 1048576).toFixed(2)} -> ${(r.after / 1048576).toFixed(2)} MB (${Math.round(performance.now() - t0)} ms)`); }
     process.exit(0);
   }
   if (process.argv.includes('--mirrors')) {

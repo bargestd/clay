@@ -358,7 +358,9 @@ export function remeshGarment(id) {
     if (!entry) continue;
     const was = entry.was ?? { file: entry.file, vertexCount: entry.vertexCount, triangleCount: entry.triangleCount, groups: entry.groups, openings: entry.openings };
     const live = readLod(`${dir}/${was.file}`);
-    const mask = live.bodyHideMask;
+    // (the hide by base vertex, HGLD_FLAG_HIDE_VERTICES: its triangles on the body's level as cut now)
+    const byVertex = live.flags & LOD.HGLD_FLAG_HIDE_VERTICES;
+    const mask = byVertex ? js.wardrobe_hide_level(ctx.HL, li, live.bodyHideMask) : live.bodyHideMask;
     const target = Math.max(24, bits(mask));
     const [b99, bMost] = BOUND[name];
     const { steps, fine, pieces } = chainOf(name);
@@ -377,6 +379,7 @@ export function remeshGarment(id) {
       X.set_detail(DETAIL);
       const { cages } = P.bindLevel(ctx, X, { loops: c.loops, hangSlit, made: true, lm });
       bytes = X.lod(ctx.W, li, 2, c.split, c.uvs, c.indices, cages, mask, ctx.bodyTriangles[li], rigidCount);
+      if (byVertex) bytes = LOD.hideByVertex(bytes, live.bodyHideMask);
     } finally { X.free(); }
     const lod = LOD.readLod(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     const openings = P.levelOpenings(ed.positions, man.openings, lod);

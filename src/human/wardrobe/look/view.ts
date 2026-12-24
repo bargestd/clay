@@ -1,5 +1,5 @@
 // The outfit drawn on the stage (I1, I2): a mesh a garment in the stage's `garments` group, its materials by the
-// manifest's triangle ranges (lods[0].groups), each tinted by its slot's colour. They follow the stage's look (the
+// manifest's triangle ranges (its level's groups), each tinted by its slot's colour. They follow the stage's look (the
 // skin look draws them as authored and tinted, clay draws them in clay, normal in normals) and the pose (the wardrobe
 // worker poses them with the body: driver.ts).
 //
@@ -539,7 +539,11 @@ export class GarmentView {
     // (its wet's orders a vertex, made when the body is first wet: all 0 until then, never wet)
     geo.setAttribute('aWet', new THREE.BufferAttribute(new Float32Array((4 * g.positions.length) / 3), 4));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(g.index.length), 1));
-    const groups = g.manifest.lods[0]?.groups ?? [{ material: 0, first: 0, count: g.index.length / 3 }];
+    // (the drawn level's own ranges, not the editor's: drawn by those, a street level's collar was its cloth's colour and
+    // its hem band a zip's metal; 20 Dec 2026)
+    const tris = g.index.length / 3, lods = g.manifest.lods;
+    const at = lods.find((l) => l.triangleCount === tris && l.vertexCount === g.positions.length / 3) ?? lods.find((l) => l.triangleCount === tris);
+    const groups = (at ?? lods[0])?.groups ?? [{ material: 0, first: 0, count: g.index.length / 3 }];
     for (const r of groups) geo.addGroup(3 * r.first, 3 * r.count, r.material);
     const mats = g.manifest.materials.map(() => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }));
     if (!mats.length) mats.push(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85 }));
@@ -625,6 +629,10 @@ export class GarmentView {
   /** the garment's index: a tucked top's triangles under the waist folded away (the ranges kept) */
   private indexOf(d: Drawn): void {
     const a = d.geo.index!.array as Uint32Array, src = d.g.index, m = d.g.tucked;
+    // (how many triangles are folded away: figure.ts counts what is drawn)
+    let folded = 0;
+    if (m) for (let w of m) for (; w; w &= w - 1) folded++;
+    d.geo.userData.folded = folded;
     if (d.rs) {
       a.set(m ? lookTuck(src, m) : src);
       d.geo.index!.needsUpdate = true;

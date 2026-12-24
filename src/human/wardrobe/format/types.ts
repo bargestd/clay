@@ -183,7 +183,8 @@ export interface GarmentLod {
   rigidGroup: Uint8Array;
   /** cage-topology order (the body cage's vertices), on the authoring body */
   innerCage: Float32Array; outerCage: Float32Array;
-  /** a bit per body triangle at the matching body level: set where the garment hides it */
+  /** a bit per body triangle at the matching body level: set where the garment hides it; or with
+   *  HGLD_FLAG_HIDE_VERTICES a bit per base vertex covered (lod.ts) */
   bodyHideMask: Uint32Array;
   /** the reference body's correctives (bodyCorrectiveId the body key), and a made garment's own (ADR-0030: the id's
    *  top bit set over the key), which a fit on another body adds to the body's carried across */

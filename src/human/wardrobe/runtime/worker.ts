@@ -14,7 +14,7 @@ import { readContractBin, type ContractJson } from '../../contract';
 import { readLod } from '../format/lod';
 import type { GarmentLevel, GarmentManifest } from '../format/types';
 import { B } from '../../../npc/pose';
-import { Fitter, ReadyStore, type GarmentData } from './fitter';
+import { Fitter, ReadyStore, newLevels, type GarmentData } from './fitter';
 import { wrinkleField, wrinkleRest, type WrinkleRest } from '../look/wrinkleField';
 import type { PosedGarment, WardrobeReply, WardrobeRequest } from './protocol';
 
@@ -125,6 +125,8 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
       hr.load_rig(p.rig.json, p.rig.joints, p.rig.weights);
       const h = hr.fork_for_face();
       h.load_face(p.face.json, p.face.parts, p.face.slots);
+      // (the street's levels: a garment's hide is made over them, fitter.ts hideOf)
+      if (p.levels) h.load_levels(p.levels);
       const W = new js.WardrobeBody(p.base, cage);
       const R = new js.WardrobeRig(p.rig.json, p.rig.weights);
       // (the base's vertices: the most a base triangle names, plus one; clothfit.rs wardrobe_body_vertices)
@@ -146,6 +148,13 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
   const sl = slots.get(id);
   if (!sl) throw new Error('the wardrobe is not loaded');
   const fitter = sl.fitter;
+  if (m.type === 'levels') {
+    base!.h.load_levels(m.bytes);
+    sl.own[0].load_levels(m.bytes);
+    newLevels();
+    post({ id: m.id, type: 'levels', ms: performance.now() - t0 });
+    return;
+  }
   if (m.type === 'fit') {
     const data = await Promise.all(m.items.map((it) => garment(it.id, m.level ?? 0)));
     // (a switch's fit: the one posed held through it, and it set aside for the switch's first pose, Fitter.stage)
@@ -153,7 +162,7 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     if (stage !== undefined) fitter.hold();
     let r: ReturnType<typeof fitter.fit>;
     try {
-      r = fitter.fit(m.dna, m.items.map((it, i) => ({ garment: data[i], slot: it.slot, tucked: it.tucked, rings: it.rings })), { measure: m.measure ?? true, quickHide: m.quickHide ?? false });
+      r = fitter.fit(m.dna, m.items.map((it, i) => ({ garment: data[i], slot: it.slot, tucked: it.tucked, rings: it.rings, drape: it.drape })), { measure: m.measure ?? true, quickHide: m.quickHide ?? false });
     } catch (e) { if (stage !== undefined) fitter.restore(); throw e; }
     const t: Transferable[] = [r.hidden.buffer];
     // (the strain and the distance are the cache's (J1): sent as copies, as the level's own arrays are, the index, the
@@ -185,7 +194,7 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
       for (const level of m.levels) {
         try {
           const data = await Promise.all(m.items.map((it) => garment(it.id, level)));
-          fitter.fit(m.dna, m.items.map((it, i) => ({ garment: data[i], slot: it.slot, tucked: it.tucked, rings: it.rings })), { measure: m.measure ?? true });
+          fitter.fit(m.dna, m.items.map((it, i) => ({ garment: data[i], slot: it.slot, tucked: it.tucked, rings: it.rings, drape: it.drape })), { measure: m.measure ?? true });
         } catch (e) { issues.push(`level ${level}: ${e instanceof Error ? e.message : String(e)}`); }
       }
     } finally { fitter.restore(); }

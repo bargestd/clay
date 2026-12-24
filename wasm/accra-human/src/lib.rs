@@ -23,6 +23,9 @@ pub mod finish;
 pub mod htgt;
 pub mod identity;
 pub mod json;
+pub mod cut;
+/// a mesh thinned by cells, for what stands a few pixels tall (the placed shoes' far levels)
+pub mod cells;
 pub mod levels;
 pub mod measure;
 pub mod morph;

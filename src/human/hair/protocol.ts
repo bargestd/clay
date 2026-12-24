@@ -47,6 +47,19 @@ export interface GrowRequest {
   /** the beard's, the moustache's and the sideburns' stand-in cards with the head's (where the face's strands are not
    *  drawn, lod.ts); the brows' and the lashes' never: they are strands or the skin's paint */
   faceCards?: boolean;
+  /** the most it may cost (none: as his system grows it) */
+  most?: HairMost;
+}
+/** what a level's hair may cost (Kobina, 20 Dec 2026: 60,000 triangles a full human at LOD 1; lod.ts HAIR_AT) */
+export interface HairMost {
+  /** the head's cards, triangles (a style over it is grown a level coarser first, `coarsest` at most) */
+  cards: number;
+  coarsest: number;
+  /** strands: the head's short hair, then his STRAND_PARTS: beard, moustache, brows, sideburns, upper and lower lashes */
+  strands: readonly number[];
+  segments: number;
+  /** the most a strand is widened for those left out */
+  wider: number;
 }
 /** the hair placed in the worker (a crowd's person, place.ts): what it is placed on, each given when it changes: the
  *  character's render positions (its rest's: a crowd's poses carry the hair with the head), the clothes worn at rest,

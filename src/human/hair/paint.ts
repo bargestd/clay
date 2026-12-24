@@ -76,7 +76,16 @@ vec3 hmPaint(vec3 skin) {
   // his scales the tone alone)
   float hair = clamp((cover * cover * tone
     + follicles(p, N0, comb0, cover, mix(0.00045, 0.0003, fine), vHairEdit.x) * 1.25 * (1.0 - uStrandsOn * smoothstep(0.00002, 0.0001, sm.y))) * uScalpShade, 0.0, 1.0);
-  hair = max(hair, uStandIn * mix(mix(0.6, 0.92, smoothstep(0.004, 0.009, sm.y)), 0.12, fine) * grows * smoothstep(0.0002, 0.0035, sm.y) * vHair.w);
+  // (his reaches its full tone at 3.5 mm, under strands he still draws; with none, a bowl cut's 1.5 mm temple was chips of
+  // card on bare skin. And only where the vertices grow hair too: the map grazes the throat and reads the nape there)
+  float own = smoothstep(0.0, 0.2, vHairEdit.y);
+  hair = max(hair, uStandIn * mix(mix(0.6, 0.92, smoothstep(0.004, 0.009, sm.y)), 0.12, fine) * grows * smoothstep(0.0002, 0.0018, sm.y) * own * vHair.w);
+  // (and where hair too long for a coat grows, whose shell length is nothing (0.3 mm where
+  // it is gathered, scalpMap.ts's mark): the roots of the cards left out at a level
+  // are the skin's to carry. 20 Dec 2026: without it a ponytail, a bob or straight hair was bald back to the crown at L0
+  // and L1, whose coarser cards start behind the hairline, and bald altogether at L3 and L4, which draw no cards)
+  float rooted = (1.0 - smoothstep(0.0004, 0.0009, sm.y)) * (1.0 - smoothstep(0.3, 0.6, vHairEdit.z)) * graze * own;
+  hair = max(hair, uStandIn * 0.93 * rooted * smoothstep(0.15, 0.6, cover));
   // 360 waves: the ripples running out from the crown (his strands' and his coat's, render/shellMaterial.ts), in the
   // head's hair's tone too: his coat shades them under his strands, and here, where cards stand in for the strands,
   // they are all there is of them
