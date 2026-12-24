@@ -19,6 +19,7 @@ import { GRAPHS } from '../game/graphs/generated/index';
 import { CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
 import { Playground } from './playground';
 import { GameSound } from '../game/sound';
+import { kitTable, type KitClip } from '../game/moves';
 
 const scope = self as unknown as WorkerScope;
 const post = (m: GameResponse, t: Transferable[] = []) => scope.postMessage(m, t);
@@ -228,6 +229,8 @@ let log = false;
 /** (dev, ?gamelag=ms) the ticks held this far apart (src/game/shared.ts init) */
 let lag = 0;
 let started = false, prevHeld = 0;
+/** the moves kit is in (init `mocap`: the playground's moves page) */
+let kit = false;
 /** the actions' names by their bits (src/game/shared.ts BTN) */
 const ACTION_BITS = Object.entries(BTN) as [string, number][];
 
@@ -242,6 +245,8 @@ function actions(gr: Graphs): void {
   prevHeld = held;
   if (!pressed && !released) return;
   for (const [name, bit] of ACTION_BITS) {
+    // (with the moves kit X dives: not the graphs' shove too)
+    if (kit && bit === BTN.shove) continue;
     if (pressed & bit) gr.fire('action', `${name}:pressed`);
     if (released & bit) gr.fire('action', `${name}:released`);
   }
@@ -610,7 +615,9 @@ scope.onmessage = (e: MessageEvent) => {
     Promise.all([init(), fetch(npc + 'vehicles.json').then((r) => r.json() as Promise<VehiclesJson>),
       fetch(npc + 'people.json').then((r) => r.json() as Promise<PeopleMeta>), fetch(npc + 'people.bin').then((r) => r.arrayBuffer()),
       rage ? opt(fetch(npc + 'rage.json'), (r) => r.json() as Promise<RageMeta>) : null, rage ? opt(fetch(npc + 'rage.bin'), (r) => r.arrayBuffer()) : null,
-      opt(fetch(npc + 'moves.json'), (r) => r.json() as Promise<RageMeta>), opt(fetch(npc + 'moves.bin'), (r) => r.arrayBuffer())]).then(([w, vj, pj, pb, rj, rb, mj, mb]) => {
+      opt(fetch(npc + 'moves.json'), (r) => r.json() as Promise<RageMeta>), opt(fetch(npc + 'moves.bin'), (r) => r.arrayBuffer()),
+      // (the moves kit only where the page asks for it: src/game/moves.ts)
+      m.mocap ? opt(fetch(npc + 'mocap.json'), (r) => r.json() as Promise<RageMeta>) : null, m.mocap ? opt(fetch(npc + 'mocap.bin'), (r) => r.arrayBuffer()) : null]).then(([w, vj, pj, pb, rj, rb, mj, mb, kj, kb]) => {
       memory = w.memory;
       game = new Game();
       game.set_models(modelTable(vj));
@@ -618,7 +625,12 @@ scope.onmessage = (e: MessageEvent) => {
       game.set_wall_debris(!fractureOn);
       game.set_doors(doorTable(vj));
       game.set_bikes(bikeTable(vj));
-      setAnim(game, pj, pb, [{ meta: rj, bin: rb, rage: true }, { meta: mj, bin: mb, rage: false }]);
+      setAnim(game, pj, pb, [{ meta: rj, bin: rb, rage: true }, { meta: mj, bin: mb, rage: false }, { meta: kj, bin: kb, rage: false }]);
+      if (kj && kb) {
+        const k = kitTable(kj.clips as KitClip[], clipIndex);
+        game.set_kit(k.recs, k.roots);
+        kit = true;
+      }
       // (the pose at the wheel: the drivers' own, so the player drawn there sits as they do, and gets in and out of it:
       // wasm/accra-phys board.rs)
       if (vj.driver?.poses.rig?.length === 216) game.set_seat_pose(new Float32Array(vj.driver.poses.rig));
@@ -636,7 +648,7 @@ scope.onmessage = (e: MessageEvent) => {
       if (m.tiring !== true) for (const key of ['stam.on', 'sweat.on']) { const k = tunes.get(key); if (k !== undefined) set_tune(k, 0); }
       if (paramsNow) ctx.takeParams(paramsNow);
       graphs = new Graphs(ctx, GRAPHS);
-      pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels);
+      pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels, m.mocap === true, () => look?.riders);
       pg.press = (bits) => { pgPressed |= bits; };
       post({ type: 'graphs', ids: graphs.ids });
       if (look?.own) game.set_skeleton(look.skel, look.own);

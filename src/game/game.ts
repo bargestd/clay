@@ -103,6 +103,8 @@ export interface GameOptions {
    *  once he had tried it on its own page: "Yes, switch on"), and its playground page (src/playground/subjects.ts
    *  `hero`); the other playground pages do not, so a test of paces or kerbs is not cut short by a tired player */
   tiring?: boolean;
+  /** the moves kit loaded (src/game/moves.ts): the playground's moves page */
+  mocap?: boolean;
   /** a crash's pieces are thrown by the page (src/destruct/pieces.ts, with the walls drawn: Quality.m5) */
   fracture?: boolean;
 }
@@ -203,7 +205,7 @@ export class GameMode {
     w.onmessage = (e: MessageEvent) => this.onMessage(e.data as GameResponse);
     w.onerror = (e) => console.error('game worker', e.message);
     const f = this.o.frame;
-    this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false, fracture: this.o.fracture === true, tiring: this.o.tiring === true,
+    this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false, fracture: this.o.fracture === true, tiring: this.o.tiring === true, mocap: this.o.mocap === true,
       log: new URLSearchParams(location.search).has('gamelog'),
       lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);

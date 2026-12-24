@@ -1,0 +1,3 @@
+# the motion capture as downloaded (tools/npc/mocap/fetch.mjs gets it again; its licences: tools/npc/mocap/SOURCES.md).
+# Kept out of git for its size
+src/

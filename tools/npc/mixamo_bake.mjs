@@ -126,7 +126,7 @@ export function loadMixamo(file) {
 }
 
 /** an orthonormal frame with y along `dir` and x across `dir` and `hint` (as a rotation matrix) */
-function frame(dir, hint) {
+export function frame(dir, hint) {
   const y = dir.clone().normalize();
   let x = V().crossVectors(y, hint);
   if (x.lengthSq() < 1e-10) x = V().crossVectors(y, V(0, 0, 1));
@@ -134,7 +134,7 @@ function frame(dir, hint) {
   const z = V().crossVectors(x, y);
   return new THREE.Matrix4().makeBasis(x, y, z);
 }
-const turnBetween = (fromM, toM) => new THREE.Quaternion().setFromRotationMatrix(toM.clone().multiply(fromM.clone().transpose()));
+export const turnBetween = (fromM, toM) => new THREE.Quaternion().setFromRotationMatrix(toM.clone().multiply(fromM.clone().transpose()));
 
 /** the yaw of a quaternion's forward (+z) */
 const yawOf = (q) => { const f = V(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); };
@@ -153,9 +153,10 @@ export function boneScales(rig) {
   return rig.bones.map((b, i) => (b.name === 'prop' ? 1 : Math.round(det(i * 12) * 1e4) / 1e4));
 }
 
-/** One clip retargeted onto the rig. Returns the frames (n x nb x 12 floats) and what was measured. */
-export function bakeClip(c, rig, scales) {
-  const mx = loadMixamo(path.join(FBX, `${c.file}.fbx`));
+/** One clip retargeted onto the rig. Returns the frames (n x nb x 12 floats) and what was measured. `source`: the clip as
+ *  loadMixamo gives one, from somewhere else (tools/npc/mocap/load.mjs); else Mixamo's file. */
+export function bakeClip(c, rig, scales, source = null) {
+  const mx = source ?? loadMixamo(path.join(FBX, `${c.file}.fbx`));
   if (c.from !== undefined || c.to !== undefined) {
     mx.frames = mx.frames.slice(c.from ?? 0, (c.to ?? mx.n - 1) + 1);
     mx.n = mx.frames.length;

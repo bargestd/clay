@@ -19,8 +19,9 @@ import { StreetLife } from '../npc/life';
 import type { SharedUniforms } from '../render/materials';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { GenPool } from '../workers/pool';
-import { ArenaPool, arenaFrame, arenaHeight, arenaManifest, arenaMeshes, arenaWhere } from './arena';
+import { ArenaPool, LADDERS, arenaFrame, arenaHeight, arenaManifest, arenaMeshes, arenaWhere } from './arena';
 import { PlaygroundPanel, type PgView } from './Panel';
+import { Props } from './props';
 import { subjectById } from './subjects';
 import '@sculptor/styles.css';
 // (the editor's own controls' rules: switches, group titles; its layout's are under #ui, which this page has not)
@@ -78,8 +79,11 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
   life: () => life, night: () => false, layer: 0, debris: () => null, signals: () => null, ground: (x, y) => arenaHeight(x, y, parts),
   // (the pages about the main character draw the player as him, sweat and all, at the preset's level, at least his
   // light one; the others keep the street's man)
-  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true,
+  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true, mocap: parts.course === true,
   traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16 });
+
+// (the moves page's old people: their sticks and frames)
+const props = parts.course ? new Props(scene) : null;
 
 const view: PgView = {
   lookFrom(x, y, z, heading, pitch) {
@@ -150,6 +154,8 @@ life.start().then(() => {
   const begin = () => {
     if (!game.snapshot || game.snapshot[3] < 1) { setTimeout(begin, 200); return; }
     game.pg.scene(car ? 'drive' : 'player', { x, z, heading, model: 'sedan' });
+    // (the course's ladders: what the physics climbs)
+    if (parts.course) for (const l of LADDERS) game.pg.scene('ladder', { ...l });
     if (follow) view.follow(true);
   };
   begin();
@@ -165,6 +171,7 @@ function frame(): void {
   last = now;
   if (game.view !== 'game') orbit.update();
   game.update(dt);
+  if (props && game.snapshot) props.update(game.snapshot, game.pg.status);
   // (the models' sun and clock, which street life's own loop would set)
   const k = life.kit;
   if (k) { k.u.uSun.value.copy(sunDir); k.u.uLifeTime.value += dt; }

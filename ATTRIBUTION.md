@@ -163,6 +163,16 @@ there; colours per person by the game. Credited in the game's credits (`src/edit
 | "Low Poly Male" by Loves_Art | sketchfab.com/3d-models/low-poly-male-7d601a034c1c45e68151bddf386e48b3 | CC BY 4.0 |
 | "Low Poly Female" by Donte_Loves_Art | sketchfab.com/3d-models/low-poly-female-07eeb124d210402bbc061e543d0b97a1 | CC BY 4.0 |
 
+## Motion capture for the moves playground (`public/data/v1/npc/mocap.bin`, not loaded by the game)
+
+| Source | Licence | What it gives |
+|---|---|---|
+| codepawl/parkour-mocap-glb (huggingface.co/datasets/codepawl/parkour-mocap-glb; from hhtools_parkour_mocap) | Apache-2.0 | vaults, the climb up, flips |
+| The 100STYLE Dataset - Ian Mason (ianxmason.github.io/100style, zenodo.org/record/8127870) | CC BY 4.0; changed: retargeted to our rig, cut, the trunk's bend altered | old people's shuffle and stand, walking with a stick |
+| CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu). "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | free to use, the data itself not resold | crouched walks, the elderly man's walk, jumps, the dive and roll |
+| Microsoft Rocketbox (github.com/microsoft/Microsoft-Rocketbox) | MIT | squatting; at the beach bars, sitting, drinking and dancing (22 Dec 2026, `tools/npc/mocap/bake.mjs --set=bar`) |
+| Mixamo (the project's own downloads) | Mixamo's terms | the ladder's and the wall's climbing |
+
 ## Street vehicles from Sketchfab (`public/data/v1/npc`, `public/data/v1/cars`)
 
 Kobina's low-poly picks (28 Oct 2026, `tools/models/lowpoly`): each vehicle cut out of its pack, its textures turned

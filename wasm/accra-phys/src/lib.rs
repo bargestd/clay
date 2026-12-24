@@ -86,7 +86,7 @@ pub struct Game {
     def_broken: Vec<u8>,
     def_hit: Vec<f32>,
     /// where answers come back to the graphs
-    scratch: [f64; 8],
+    scratch: [f64; 16],
     /// the free camera's eye and view, this step
     eye: Vector,
     dir: Vector,
@@ -282,7 +282,7 @@ impl Game {
             def_moved: Vec::new(),
             def_broken: Vec::new(),
             def_hit: Vec::new(),
-            scratch: [0.0; 8],
+            scratch: [0.0; 16],
             eye: Vector::ZERO,
             dir: Vector::X,
             traffic: traffic::Traffic::new(),
@@ -393,6 +393,14 @@ impl Game {
             car_out: marked(get(10), 10),
             ladder: get(11),
         };
+    }
+
+    /// The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
+    /// tracks, the game's clips holding theirs already (set_anim). Only the page that asks for it has it.
+    pub fn set_kit(&mut self, recs: &[f32], roots: &[f32]) {
+        if let Some(a) = self.anim.as_mut() {
+            a.kit = Some(character::traverse::Kit::new(recs, roots, a.clips.len()));
+        }
     }
 
     /// A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,
@@ -583,19 +591,25 @@ impl Game {
             let asks = if held & B_WALK != 0 { 0 } else if held & B_SPRINT != 0 { 2 } else { 1 };
             self.pace = asks.min(self.stamina.level);
             let pace = tune::get([tune::T::Walk, tune::T::Jog, tune::T::Sprint][self.pace as usize]);
+            let mv = Vector::new(move_x, 0.0, move_y);
+            let want = (fwd * mv.z + right * mv.x).clamp_length_max(1.0) * pace;
             // (Space jumps, Ctrl goes down on all fours or back up: the player's own, on foot)
             if on_foot {
                 if let Some(Some(c)) = self.chars.get_mut(self.player as usize) {
+                    // (with the moves kit, the playground's: Space goes over, onto, up or off what is there, Z crouches
+                    // (Shift and Z on all fours), X dives)
+                    let kit = a.kit.is_some();
                     if pressed & B_JUMP != 0 {
-                        c.jump(&self.gaits);
+                        if kit { c.spring(&self.ph, a, want); } else { c.jump(&self.gaits); }
+                    }
+                    if kit && pressed & B_SHOVE != 0 {
+                        c.dive(&self.ph, a, want);
                     }
                     if pressed & B_CROUCH != 0 && c.state == State::Animated {
-                        c.crawl = !c.crawl;
+                        if kit && held & B_SPRINT == 0 { c.duck(&self.ph); } else { c.crawl = !c.crawl; }
                     }
                 }
             }
-            let mv = Vector::new(move_x, 0.0, move_y);
-            let want = (fwd * mv.z + right * mv.x).clamp_length_max(1.0) * pace;
             let want = board_want.unwrap_or(want);
             // (the player's breathing, into their chest: character.rs breathe)
             let breath = (self.stamina.pant * tune::get(tune::T::StamPant), self.stamina.breath, self.stamina.tired);
@@ -621,6 +635,11 @@ impl Game {
         if let Some(d) = self.ph.recentre(self.focus[0], -self.focus[1]) {
             for c in self.chars.iter_mut().flatten() {
                 c.shift(d);
+            }
+            if let Some(k) = self.anim.as_mut().and_then(|a| a.kit.as_mut()) {
+                for l in k.ladders.iter_mut() {
+                    l.at += d;
+                }
             }
             for v in self.vehicles.iter_mut().flatten() {
                 for w in v.wheels.iter_mut() {
@@ -1297,7 +1316,7 @@ impl Game {
         self.ev.clear();
     }
     pub fn scratch(&self, i: usize) -> f64 {
-        self.scratch[i.min(7)]
+        self.scratch[i.min(15)]
     }
     fn put(&mut self, p: Vector) {
         self.scratch[0] = p.x as f64 + self.ph.ox;
@@ -1577,7 +1596,7 @@ impl Game {
     /// were last set: in scratch 0 .. 7 (stamina.rs)
     pub fn stamina(&mut self) {
         let s = &self.stamina;
-        self.scratch = [s.energy as f64, s.tired as f64, s.sweat as f64, s.wet as f64, s.level as f64, self.pace as f64, s.jogged as f64, s.ran as f64];
+        self.scratch[..8].copy_from_slice(&[s.energy as f64, s.tired as f64, s.sweat as f64, s.wet as f64, s.level as f64, self.pace as f64, s.jogged as f64, s.ran as f64]);
     }
     /// the same set (a test's): each 0 .. 1, a negative one left as it is
     pub fn stamina_set(&mut self, energy: f32, tired: f32, sweat: f32, wet: f32) {

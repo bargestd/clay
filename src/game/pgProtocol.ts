@@ -33,6 +33,9 @@ export type SceneName =
   | 'player' | 'drive' | 'leave' | 'board'
   // the player's energy, deep tiredness, sweat and their top's wetness set (each 0 .. 1; one left out stays)
   | 'stamina'
+  // the moves kit (wasm/accra-phys character/traverse.rs): how someone walks (old, with a stick ...); made to crouch, stand,
+  // squat, jump, dive; a clip of it shown where they stand; old people walking across; a ladder to climb
+  | 'style' | 'moves' | 'show' | 'old' | 'ladder'
   // everything of the game's gone but the player
   | 'clear';
 export type SceneArgs = Record<string, number | string | boolean>;
@@ -50,7 +53,13 @@ export type PgRequest =
 /** someone of the game's: their slot, the player or not, what their body does (0 on their feet, 1 standing a shove
  *  out, 2 struck, 3 falling, 4 down and stirring, 5 limp, 6 getting up, 7 at the wheel) and for how long, their hips
  *  (three.js) and height over the ground, speed, the gesture they play, who knocked them down */
-export interface PgPerson { slot: number; player: boolean; mode: number; secs: number; x: number; y: number; z: number; hips: number; speed: number; gesture: string; by: number }
+export interface PgPerson { slot: number; player: boolean; mode: number; secs: number; x: number; y: number; z: number; hips: number; speed: number; gesture: string; by: number; doing?: PgDoing }
+/** what someone does of the moves kit (src/game/moves.ts): its state (wasm/accra-phys traverse.rs state: 0 nothing, 1 an act,
+ *  2 gathering, 3 in the air, 4 landing, 5 up a ladder, 6 up a wall, 7 pulling up, 8 squatting, 9 a clip shown, 10 crouched,
+ *  11 going up to something), the clip (by its place in the kit) and its frame, how they walk (0 as everyone, 1 slow, 2 a
+ *  shuffle, 3 with a stick, 4 with a walking frame), what their last jump press found ahead (how far, how high, how deep,
+ *  the ground past it; -1 nothing), where their wrists rest in their own skeleton (left then right, x y z) */
+export interface PgDoing { state: number; clip: number; frame: number; style: number; found: number[]; wrists: number[] }
 export interface PgVehicle { slot: number; player: boolean; bike: boolean; speed: number; x: number; y: number; z: number; upset: boolean }
 /** a line of what happened: game seconds, the event's name and what it carries */
 export interface PgEvent { t: number; name: string; a: number[] }

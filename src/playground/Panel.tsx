@@ -16,6 +16,8 @@ import { button, buttons, custom, group, note, row, section, select, slider, sub
 import { MODES, type PgPerson, type PgStatus, type SceneArgs, type SceneName, type TuneDef } from '../game/pgProtocol';
 import type { GamePlayground } from '../game/playground';
 import type { Subject } from './subjects';
+import { KIT } from '../game/moves';
+import { COURSE } from './arena';
 import { heroClothTune, heroWindUniform, heroWorldWind } from '../npc/hero';
 import { heroShirts, setRingEdits } from '../npc/heroRings';
 import '../editor/ui/carsLibrary.css';
@@ -48,7 +50,11 @@ const DEFAULTS: Settings = {
   // (the cloth page: the wind over the ground, m/s and the compass side it comes from; how the cloth moves, as shares
   // of the game's own; what he wears)
   windV: 4.5, windFrom: 215, clothOut: 1, clothRipple: 1, clothTrail: 1, clothFast: 1, shirt: '', teeOn: true, hatOn: true, shoesOn: true,
+  // (the moves page: the clip shown and where in it, how the player walks)
+  clip: 0, clipFrame: 0, clipRate: 1, style: 0,
 };
+const STYLES = ['As everyone', 'Old, slow', 'Old, a shuffle', 'With a stick', 'With a walking frame'].map((label, k) => ({ value: String(k), label }));
+const DOING = ['nothing', 'fitted to an obstacle', 'gathering to jump', 'in the air', 'landing', 'on a ladder', 'on a wall', 'pulling up', 'squatting', 'a clip shown', 'crouched', 'going up to it'];
 const keepKey = (id: string) => `accra.playground.${id}.v2`;
 const tuneKey = (id: string) => `accra.playground.${id}.tunes`;
 function load(id: string): Settings {
@@ -220,6 +226,48 @@ function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings,
       ], { open: true }),
       note('Kerbs west to east: 10, 15, 20, 25, 30 cm. Ramps west to east: 15, 25, 35, 45, 55 degrees, 3 m up. W A S D jog, with Ctrl (or ⌘) walk, with Shift run; Space jumps, Z crawls.', { inline: true }),
     ];
+    case 'moves': {
+      const me = pg.status?.people.find((p) => p.player)?.doing;
+      const goTo = (id: string, back: number, off = 0) => { const c = COURSE.find((x) => x.id === id)!; return () => at('player', c.x + off, c.z + back, 0); };
+      const top = (id: string, heading = 180) => { const c = COURSE.find((x) => x.id === id)!; return () => at('player', c.x, c.z + c.d - 1.6, heading); };
+      const short = (c: { name: string }) => c.name.replace(/, .*/, '');
+      const show = (a: SceneArgs) => run('show', { id: n('clip'), frame: n('clipFrame'), rate: n('clipRate'), ...a });
+      return [
+        section('Start at', [
+          sub('Vaults', [buttons(...COURSE.filter((c) => /^v\d/.test(c.id)).map((c) => button(short(c), goTo(c.id, 4.5), { title: `Facing the ${short(c)} box: Space standing at it, walking or running up to it` })))]),
+          sub('Blocks to get up onto', [buttons(...COURSE.filter((c) => c.id.startsWith('on')).map((c) => button(short(c), goTo(c.id, 3))))]),
+          sub('Walls', [buttons(...COURSE.filter((c) => c.kind === 'wall').map((c) => button(c.name, goTo(c.id, 3), { title: 'Space up it; W up, S down, Space lets go' })))]),
+          sub('Ladders', [buttons(button('Upright', goTo('ladderUp', 1.6)), button('Leaning', goTo('ladderLean', 2.2)), button('On top', () => { const c = COURSE.find((x) => x.id === 'ladderUp')!; at('player', c.x, c.z - 1.2, 180); }, { title: 'On the platform: walk to the ladder and Space to go down it' }))]),
+          sub('Ledges (Space jumps down, X dives)', [buttons(...COURSE.filter((c) => c.kind === 'drop').map((c) => button(c.name, top(c.id))))]),
+          buttons(button('The gaps', top('gapA'), { title: 'A gap of 1.6 m, then one of 2.4 m' }), button('The bar', goTo('bar', 3), { title: '1.3 m: crouch (Z) to go under it' }), button('Open grass', () => at('player', -60, 30, 90))),
+        ], { open: true }),
+        section('You', [
+          buttons(button('Crouch', () => run('moves', { what: 0 })), button('Squat', () => run('moves', { what: 2 })), button('Stand up', () => run('moves', { what: 1 }))),
+          buttons(button('Jump / over / up', () => run('moves', { what: 3 }), { title: 'What Space does' }), button('Dive', () => run('moves', { what: 4 }), { title: 'What X does' })),
+          select('You walk', String(me?.style ?? n('style')), STYLES, (v) => { put('style', Number(v)); run('style', { style: Number(v) }); }),
+        ], { open: true }),
+        section('Old people', [
+          buttons(button('All four walk across', () => { view.lookFrom(-60, 2.4, 38, 0, -8); run('old', { gap: 1.8 }); }), button('All four stand', () => { view.lookFrom(-60, 2.4, 36, 0, -8); run('old', { gap: 1.4, run: 0, walk: false }); })),
+          buttons(...STYLES.slice(1).map((o) => button(o.label, () => { view.lookFrom(-60, 2.0, 35, 0, -8); run('old', { style: Number(o.value), run: 2 }); }))),
+          buttons(button('Stop', () => run('stroll', { speed: 0 })), button('Turn round', () => run('stroll', { heading: 270, speed: 1.4 })), button('Clear', () => run('clear'))),
+        ], { open: true }),
+        section('Each clip by itself', [
+          select('Clip', s('clip'), KIT.map(([, label], k) => ({ value: String(k), label })), (v) => { put('clip', Number(v)); put('clipFrame', 0); run('show', { id: Number(v), frame: 0, rate: n('clipRate') }); }),
+          slider('Speed (x)', n('clipRate'), [0.1, 1, 0.05], (v) => { put('clipRate', v); if (me?.state === 9) run('show', { id: n('clip'), frame: me.frame, rate: v }); }),
+          slider('Held at frame', n('clipFrame'), [0, 360, 1], (v) => { put('clipFrame', v); show({ frame: v, rate: 0 }); }, { hint: '30 a second; it wraps at the clip\'s end.' }),
+          buttons(button('Play it', () => show({ frame: 0 })), button('Stop', () => run('show', { id: -1 }))),
+        ]),
+        section('Look at you', [
+          buttons(
+            button('Front', () => view.onPlayer(0, 3.2, 1)),
+            button('Back', () => view.onPlayer(180, 3.2, 1)),
+            button('Left', () => view.onPlayer(90, 3.2, 1)),
+            button('Right', () => view.onPlayer(-90, 3.2, 1)),
+          ),
+        ]),
+        note('W A S D jog, with Ctrl (or ⌘) walk, with Shift run. Space goes over, onto or up what is ahead, off an edge, or jumps forward. X dives into a roll. Z crouches; standing still, Z again squats; Z or Space gets up. Shift and Z is the crawl. On a ladder or wall, W and S climb and Space lets go.', { inline: true }),
+      ];
+    }
     case 'stamina': {
       const set = (note: string, a: SceneArgs) => run('stamina', { note, ...a });
       const info = pg.info, rate = info ? info.defs.findIndex((d) => d.key === 'stam.rate') : -1;
@@ -434,6 +482,22 @@ function readout(subject: Subject, pg: GamePlayground, view: PgView): Items {
       const me = s.people.find((p) => p.player);
       if (!me) { out.push(note('No player: start at one of the places.', { inline: true })); break; }
       out.push(person(me), row('Where', view.where(me.x, me.z)), row('Hips over the ground', `${me.hips.toFixed(2)} m`));
+      break;
+    }
+    case 'moves': {
+      const me = s.people.find((p) => p.player), d = me?.doing;
+      if (!me || !d) { out.push(note('No player yet.', { inline: true })); break; }
+      const clip = d.state >= 1 && d.state <= 9 && d.state !== 8 ? KIT[d.clip]?.[1] : '';
+      const f = d.found;
+      out.push(
+        row('Doing', `${DOING[d.state] ?? d.state}${clip ? `: ${clip}` : ''}${d.state === 5 || d.state === 6 ? `, ${d.frame.toFixed(1)} m up` : d.state === 9 || d.state === 1 ? `, frame ${Math.round(d.frame)}` : ''}`),
+        row('Speed', `${me.speed.toFixed(1)} m/s`),
+        row('Last found ahead', f[0] < 0 ? 'nothing' : `${f[1].toFixed(2)} m high, ${f[0].toFixed(2)} m off, ${f[2] > 50 ? 'deep' : `${f[2].toFixed(2)} m deep`}`),
+        row('Where', view.where(me.x, me.z)),
+        row('Hips over the ground', `${me.hips.toFixed(2)} m`),
+      );
+      const rest = s.people.filter((p) => !p.player);
+      if (rest.length) out.push(sub('People', rest.map((p) => row(STYLES[p.doing?.style ?? 0].label, `${p.speed.toFixed(2)} m/s`, { key: `p${p.slot}` }))));
       break;
     }
     case 'stamina': {

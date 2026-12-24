@@ -123,7 +123,10 @@ export type GameRequest =
       fracture?: boolean;
       /** the player tires and sweats (wasm/accra-phys stamina.rs: its switches stam.on and sweat.on left on; without
        *  it both are turned off at the start, and the player is always fresh and dry) */
-      tiring?: boolean }
+      tiring?: boolean;
+      /** the moves kit too (src/game/moves.ts: crouching, old people's walks, jumps, vaults, climbs): the playground's moves
+       *  page alone, the game without it plays as it did */
+      mocap?: boolean }
   /** a crash's pieces, loose (src/destruct/pieces.ts; wasm/accra-phys lib.rs fracture, fracture_boxes) */
   | { type: 'pieces'; bodies: Float32Array; boxes: Float32Array;
       /** the chunk part's walls collision as it is now (in pieces, as src/gen/collide.ts makes them), put in first */

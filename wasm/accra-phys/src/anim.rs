@@ -91,6 +91,8 @@ pub struct Anim {
     /// how each clip plays as a gesture (gesture.rs; the road-rage pack's: lib.rs set_rage), by clip; none: from the
     /// waist up, in place
     pub moves: Vec<crate::gesture::Move>,
+    /// the moves kit (character/traverse.rs; lib.rs set_kit): None where the page did not ask for it (the game)
+    pub kit: Option<crate::character::traverse::Kit>,
 }
 
 /// IEEE half to float
@@ -176,7 +178,7 @@ impl Anim {
             all.push(h);
         }
         let clips = clips.chunks_exact(3).map(|c| Clip { row: c[0] as u32, len: c[1] as u32, stride: c[2] }).collect();
-        Anim { heads: all, frames, rot, hips, clips, moves: Vec::new() }
+        Anim { heads: all, frames, rot, hips, clips, moves: Vec::new(), kit: None }
     }
 
     /// Skeleton `s`'s rest joints given outright (18 x 3, the rig's order), not worked out from the clips: the next

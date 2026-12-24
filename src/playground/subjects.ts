@@ -4,7 +4,7 @@
 // numbers it tunes (wasm/accra-phys tune.rs, by key, grouped as the subject thinks of them) and the events its log
 // keeps. The hub (/playground.html) lists them; each page is /playground/<id>.html, all on the dev server only.
 
-export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage';
+export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage' | 'moves';
 
 export interface Subject {
   id: SubjectId;
@@ -13,8 +13,8 @@ export interface Subject {
   blurb: string;
   /** what can be tried there, for the hub's card */
   tests: string[];
-  /** the test ground's kerb course and ramps (the road and the grass are always there) */
-  arena: { kerbs: boolean; ramps: boolean };
+  /** the test ground's kerb course and ramps, the moves page's course (the road and the grass are always there) */
+  arena: { kerbs: boolean; ramps: boolean; course?: boolean };
   /** the player at the start: on foot at (x, z) facing `heading` (degrees clockwise from north); in a car when `car`;
    *  the game's camera following them or not */
   start: { x: number; z: number; heading: number; car?: boolean; follow: boolean };
@@ -66,6 +66,20 @@ export const SUBJECTS: Subject[] = [
       { title: 'Jumps and landings', keys: ['foot.jumpV', 'foot.fallPose', 'foot.hardLand', 'world.gravity'] },
     ],
     events: [],
+  },
+  {
+    id: 'moves',
+    title: 'Crouch, jump, climb',
+    blurb: 'The captured moves: crouching and squatting, old people walking slowly, with a stick or a walking frame, jumps and dives, vaults, walls and ladders, on a course of their own. Not in the game.',
+    tests: ['Vaults of 43 to 98 cm, walls to 5 m, two ladders', 'Jumps forward, down off ledges, dives', 'Crouch, squat, old people, every clip by itself'],
+    arena: { kerbs: false, ramps: false, course: true },
+    start: { x: -40, z: -10, heading: 0, follow: true },
+    look: { x: -30, z: -8, heading: 0 },
+    tunes: [
+      { title: 'Paces', keys: ['foot.walk', 'foot.jog', 'foot.sprint'] },
+      { title: 'Jumps and landings', keys: ['foot.hardLand', 'world.gravity'] },
+    ],
+    events: ['personDown', 'personUp'],
   },
   {
     id: 'stamina',

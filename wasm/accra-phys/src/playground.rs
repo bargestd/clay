@@ -6,6 +6,7 @@
 // human to human rage and crash impacts".)
 //
 // Cost: nothing unless the window uses it; an autopilot is a few multiplies a step for its car.
+use crate::anim::{HAND_L, HAND_R};
 use crate::character::State;
 use crate::layout::*;
 use crate::rage::EV_BUMP;
@@ -137,6 +138,79 @@ impl Game {
         }
         push_ev(&mut self.ev, [EV_BUMP, slot as f32, self.player as f32, speed, 0.0, 0.0, 0.0, 0.0]);
         true
+    }
+
+    /// A ladder to climb (the moves kit's): its foot at a city point (three.js x, y, z), climbed facing `heading` (clockwise
+    /// from north, rad), leaning `lean` from upright (rad), its top `h` over its foot
+    pub fn pg_ladder(&mut self, x: f64, y: f64, z: f64, heading: f32, lean: f32, h: f32) {
+        let at = self.ph.to_phys(x, -z, y);
+        if let Some(k) = self.anim.as_mut().and_then(|a| a.kit.as_mut()) {
+            k.ladders.push(crate::character::traverse::Ladder { at, dir: std::f32::consts::PI - heading, lean, h });
+        }
+    }
+
+    /// the moves kit's ladders gone
+    pub fn pg_ladders_clear(&mut self) {
+        if let Some(k) = self.anim.as_mut().and_then(|a| a.kit.as_mut()) {
+            k.ladders.clear();
+        }
+    }
+
+    /// how person `slot` walks: 0 as everyone, 1 old and slow, 2 a shuffle, 3 with a stick, 4 with a walking frame
+    pub fn char_style(&mut self, slot: i32, style: u32) -> bool {
+        let Some(Some(c)) = self.chars.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) else { return false };
+        c.trav.style = (style as u8).min(crate::character::traverse::STYLES - 1);
+        // (an old person stands as their own standing clip does)
+        c.reset_stance();
+        true
+    }
+
+    /// person `slot` made to do one of the kit's: 0 crouch, 1 stand up, 2 squat, 3 jump (or go over what is ahead), 4 dive
+    pub fn char_do(&mut self, slot: i32, what: u32) -> bool {
+        let Some(a) = self.anim.as_ref().filter(|a| a.kit.is_some()) else { return false };
+        let Some(Some(c)) = self.chars.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) else { return false };
+        let want = c.stroll;
+        match what {
+            0 => c.trav.crouch = c.grounded,
+            1 => { c.stand(&self.ph); c.squat(false); }
+            2 => c.squat(true),
+            3 => c.spring(&self.ph, a, want),
+            _ => c.dive(&self.ph, a, want),
+        }
+        true
+    }
+
+    /// person `slot` shows clip `id` of the kit where they stand, from `frame` at `rate` (0: held there); -1: no more
+    pub fn char_show(&mut self, slot: i32, id: i32, frame: f32, rate: f32) -> bool {
+        let Some(a) = self.anim.as_ref().filter(|a| a.kit.is_some()) else { return false };
+        let Some(Some(c)) = self.chars.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) else { return false };
+        c.show(a, id, frame, rate);
+        true
+    }
+
+    /// what person `slot` is doing of the kit's (character/traverse.rs state), with in scratch 0 the clip, 1 its frame (a
+    /// climber's height), 2 how they walk, 3 .. 6 what the last jump press found ahead (how far, how high, how deep, the
+    /// ground past it; -1 nothing), 7 .. 12 where their wrists rest in their own skeleton (left, right: what the page hangs
+    /// a stick or a frame from)
+    pub fn char_doing(&mut self, slot: i32) -> i32 {
+        let Some(c) = (if slot < 0 { None } else { self.chars.get(slot as usize).and_then(|c| c.as_ref()) }) else { return -1 };
+        let (s, id, f) = c.trav.state();
+        let (style, found) = (c.trav.style, c.trav.found);
+        self.scratch[0] = id as f64;
+        self.scratch[1] = f as f64;
+        self.scratch[2] = style as f64;
+        for k in 0..4 {
+            self.scratch[3 + k] = found[k] as f64;
+        }
+        if let Some(a) = self.anim.as_ref() {
+            let h = &a.heads[c.skel.min(a.heads.len() - 1)];
+            for (k, b) in [HAND_L, HAND_R].into_iter().enumerate() {
+                for (i, v) in [h[b].x, h[b].y, h[b].z].into_iter().enumerate() {
+                    self.scratch[7 + k * 3 + i] = v as f64;
+                }
+            }
+        }
+        s
     }
 
     /// What person `slot`'s body is doing (character.rs mode: 0 on its feet ... 7 at the wheel; -1 nobody there), with

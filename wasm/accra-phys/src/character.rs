@@ -17,6 +17,9 @@ use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterCo
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::*;
 
+pub mod traverse;
+use traverse::Traverse;
+
 /// the clips it plays, by their index in people.json (src/workers/game.worker.ts finds them by name)
 #[derive(Clone, Copy, Default)]
 pub struct Gaits {
@@ -214,6 +217,8 @@ pub struct Character {
     /// how badly it bleeds once it lies still (0 none .. 1), and whether that blood has been told (EV_BLOOD)
     pub bleed: f32,
     pub bled: bool,
+    /// what it does past walking, where the page has the moves kit (character/traverse.rs): nothing without it
+    pub trav: Traverse,
 }
 
 impl Character {
@@ -292,6 +297,7 @@ impl Character {
             dead: false,
             bleed: 0.0,
             bled: false,
+            trav: Traverse::new(),
         }
     }
 
@@ -379,6 +385,7 @@ impl Character {
                 *at += d;
             }
         }
+        self.trav.shift(d);
     }
 
     /// One step. `want`: the velocity asked for along the ground (m/s, physics axes).
@@ -397,6 +404,10 @@ impl Character {
                     }
                 }
             }
+            // (an act, a climb: the whole body, moved by it)
+            State::Animated if self.trav.whole() && anim.kit.is_some() => {
+                self.travel(ph, anim, gaits, want);
+            }
             State::Animated | State::GettingUp => {
                 // a gesture of the whole body has the legs too (and carries the body where its clip goes); one from the
                 // waist up lets it walk on. Getting up, it waits.
@@ -406,7 +417,21 @@ impl Character {
                 let carry = if whole { self.gesture.as_ref().map(|g| g.carry(DT, self.heading)).unwrap_or(Vector::ZERO) }
                     else if let Some(r) = self.rise.as_ref().filter(|_| self.state == State::GettingUp) { r.carry(DT * get(T::RiseRate), self.heading) }
                     else { Vector::ZERO };
+                // (the moves kit's: an old person's gaits, a crouch, a jump under way)
+                let asked = want;
+                let kit = self.state == State::Animated && anim.kit.is_some();
+                let (own, want, carry) = if kit { let (g, w, c) = self.trav_want(ph, anim, gaits, want); (Some(g), w, carry + c) } else { (None, want, carry) };
+                let gaits = own.as_ref().unwrap_or(gaits);
+                // (an act may have started just now: from the next step)
+                if self.trav.whole() && kit {
+                    self.travel(ph, anim, gaits, want);
+                    return;
+                }
                 self.walk(ph, anim, gaits, want, carry);
+                if kit {
+                    let ground = Vector::new(self.vel.x, 0.0, self.vel.z).length();
+                    self.trav_pose(ph, anim, asked, ground);
+                }
                 if playing {
                     self.perform(anim, want);
                 }
@@ -455,6 +480,9 @@ impl Character {
                 self.yaw = self.heading;
                 self.feet(ph, anim, gaits);
                 self.plant(ph, anim, gaits);
+                if kit {
+                    self.frame_hands();
+                }
             }
             State::Down => self.down(ph, anim, gaits),
         }
@@ -654,8 +682,9 @@ impl Character {
         v.y = if self.perch > 0.0 { 0.02 } else if airborne { self.vel.y - get(T::Gravity) * DT } else if n.y > 0.3 { -(n.x * v.x + n.z * v.z) / n.y } else { 0.0 };
         // (over or in an open drain, thin: the same height, its foot as round as a foot)
         let r = if self.slim { SLIM } else { RADIUS };
-        let shape = Capsule::new_y(HALF + RADIUS - r, r);
-        let at = Pose3::from_translation(self.pos + Vector::new(0.0, HALF + RADIUS + LIFT, 0.0));
+        let half = self.half();
+        let shape = Capsule::new_y(half + RADIUS - r, r);
+        let at = Pose3::from_translation(self.pos + Vector::new(0.0, half + RADIUS + LIFT, 0.0));
         let filter = QueryFilter::default().exclude_rigid_body(self.body).groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC | G_PEDS));
         let asked = v * DT + carry;
         self.ctrl.max_slope_climb_angle = get(T::ClimbMax).to_radians();
@@ -915,9 +944,10 @@ impl Character {
     fn step_up(&self, ph: &Phys, dir: Vector, step: f32) -> Option<f32> {
         // (as thin as it is: slim in a drain)
         let r = if self.slim { SLIM } else { RADIUS };
-        let shape = Capsule::new_y(HALF + RADIUS - r, r);
+        let half = self.half();
+        let shape = Capsule::new_y(half + RADIUS - r, r);
         let filter = QueryFilter::default().exclude_rigid_body(self.body).exclude_sensors().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC));
-        let base = self.pos + Vector::new(0.0, HALF + RADIUS + LIFT, 0.0);
+        let base = self.pos + Vector::new(0.0, half + RADIUS + LIFT, 0.0);
         let opts = |d: f32| ShapeCastOptions { max_time_of_impact: d, target_distance: 0.0, stop_at_penetration: true, compute_impact_geometry_on_penetration: false };
         // room overhead, then ahead at the step's height
         if ph.w.cast_shape(&Pose3::from_translation(base), Vector::Y, &shape, opts(step), filter).is_some() {
@@ -943,7 +973,7 @@ impl Character {
     /// down is the same backwards. Standing still, plant does the feet.
     fn feet(&mut self, ph: &Phys, anim: &Anim, g: &Gaits) {
         let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0);
-        let on_ground = self.state == State::Animated && self.grounded && self.air <= 0.0 && self.leap.is_none() && self.land < 0.0;
+        let on_ground = self.state == State::Animated && self.grounded && self.air <= 0.0 && self.leap.is_none() && self.land < 0.0 && !self.trav.leaping() && !self.trav.nearing();
         let want = if on(T::FootIk) && on_ground { (1.0 - self.fours) * (1.0 - own) } else { 0.0 };
         self.ik_w = if self.cut { want } else { self.ik_w + (want - self.ik_w).clamp(-DT / IK_FADE, DT / IK_FADE) };
         let turn = Rotation::from_rotation_y(self.yaw);
@@ -1100,6 +1130,7 @@ impl Character {
     pub fn knock(&mut self, ph: &mut Phys, anim: &Anim, impulse: Vector, extra_vel: Vector) {
         self.gesture = None;
         self.queued = None;
+        self.trav_stop();
         if self.state == State::Down || self.state == State::Seated {
             if let Some(r) = &self.ragdoll {
                 r.push(ph, impulse);
@@ -1265,6 +1296,7 @@ impl Character {
         }
         self.gesture = None;
         self.queued = None;
+        self.trav_stop();
         self.shown = false;
         self.ease = 0.0;
         self.state = if seated { State::Seated } else { State::Animated };

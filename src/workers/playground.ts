@@ -23,6 +23,11 @@
 //   drive       a car of a model at a point (or where the player stands), the player at its wheel; the one they
 //               drove before taken away
 //   leave       the player out of what they drive
+//   style       how someone walks: the moves kit's old people (src/game/moves.ts)
+//   moves       someone made to crouch, stand, squat, jump or go over what is ahead, dive
+//   show        a clip of the moves kit shown where someone stands (the page's browser of them)
+//   old         old people walking across, one of each way of walking
+//   ladder      a ladder to climb, where the page says (its test ground's)
 //   stamina     the player's energy, deep tiredness, sweat and their top's wetness set (the tiring page's buttons)
 //   clear       everything of the game's gone but the player
 // A test's car is launched at its speed and held to it and its way by an autopilot until its first hard contact,
@@ -37,7 +42,7 @@
 import { get_tune, tune_info, type Game } from '../wasm/phys/accra_phys.js';
 import { V3, type Ctx } from '../game/graph/runtime';
 import { GESTURES } from '../game/graph/nodes';
-import type { PgDrive, PgEvent, PgPerson, PgResponse, PgStamina, PgStatus, PgVehicle, SceneArgs, SceneName, TuneDef } from '../game/pgProtocol';
+import type { PgDoing, PgDrive, PgEvent, PgPerson, PgResponse, PgStamina, PgStatus, PgVehicle, SceneArgs, SceneName, TuneDef } from '../game/pgProtocol';
 
 const CHR_CAP = 8, VEH_CAP = 16;
 /** the log of what happened, kept to its last this many */
@@ -55,7 +60,8 @@ export class Playground {
   paused = false;
 
   constructor(private readonly g: Game, private readonly ctx: Ctx, private readonly post: (m: PgResponse) => void,
-    private readonly clips: ReadonlyMap<string, number>, private readonly skels: () => Uint8Array | undefined) {}
+    private readonly clips: ReadonlyMap<string, number>, private readonly skels: () => Uint8Array | undefined, private readonly kit = false,
+    private readonly men: () => Uint8Array | undefined = () => undefined) {}
 
   info(): void {
     const defs = JSON.parse(tune_info()) as TuneDef[];
@@ -78,7 +84,14 @@ export class Playground {
       const clip = g.scratch(6);
       let gesture = '';
       if (clip >= 0) for (const [name, i] of this.clips) if (i === clip) { gesture = name; break; }
-      people.push({ slot: k, player: k === me, mode, secs: g.scratch(5), x: g.scratch(0), y: g.scratch(1), z: g.scratch(2), hips: g.scratch(3), speed: g.scratch(4), gesture, by: g.scratch(7) });
+      // (the moves kit's, where the page has it: two calls more)
+      let doing: PgDoing | undefined;
+      const at = { x: g.scratch(0), y: g.scratch(1), z: g.scratch(2), hips: g.scratch(3), speed: g.scratch(4), secs: g.scratch(5), by: g.scratch(7) };
+      if (this.kit) {
+        const state = g.char_doing(k), n = (i: number) => g.scratch(i);
+        doing = { state, clip: n(0), frame: n(1), style: n(2), found: [3, 4, 5, 6].map(n), wrists: [7, 8, 9, 10, 11, 12].map(n) };
+      }
+      people.push({ slot: k, player: k === me, mode, ...at, gesture, doing });
     }
     for (let s = 0; s < VEH_CAP; s++) {
       if (!g.vehicle_valid(s) || !g.vehicle_pos(s)) continue;
@@ -241,6 +254,20 @@ export class Playground {
       done(true, str('note', 'set'));
       return;
     }
+    if (name === 'ladder') {
+      g.pg_ladder(num('x', 0), num('y', 0), num('z', 0), (num('heading', 0) * Math.PI) / 180, (num('lean', 0) * Math.PI) / 180, num('h', 3));
+      done(true, 'a ladder');
+      return;
+    }
+    if (name === 'style' || name === 'moves' || name === 'show') {
+      const ks = this.who(num('who', -3));
+      let n = 0;
+      for (const k of ks) {
+        if (name === 'style' ? g.char_style(k, num('style', 0)) : name === 'moves' ? g.char_do(k, num('what', 0)) : g.char_show(k, num('id', -1), num('frame', 0), num('rate', 1))) n++;
+      }
+      done(n > 0, n ? str('note', `${n} of them`) : 'nobody there');
+      return;
+    }
     if (name === 'leave') { done(g.exit_vehicle(false), 'out: braking, the door, a step out'); return; }
     if (name === 'player' || (name === 'drive' && typeof args.x === 'number')) {
       // (at a point the page names: x, z three.js, heading degrees clockwise from north)
@@ -302,6 +329,26 @@ export class Playground {
         }
         a.set(px, py, pz);
         done(made > 0, `${made} people`);
+        return;
+      }
+      case 'old': {
+        // (one of each way of walking, `gap` metres apart, across the view from its left; `style` just that one, a man
+        // and a woman by turns. The stick and the frame are the page's)
+        const only = num('style', 0), styles = only > 0 ? [only] : [1, 2, 3, 4], gap = num('gap', 1.6), run = num('run', 3);
+        const h = Playground.heading(rx, rz);
+        let made = 0;
+        const sk = this.skels() ?? new Uint8Array(1), men = [...(this.men() ?? [])].filter((v) => v < sk.length), women = [...sk.keys()].filter((v) => !men.includes(v));
+        styles.forEach((s, i) => {
+          const o = (i - (styles.length - 1) / 2) * gap;
+          const x = a.x + b.x * o - rx * run, z = a.z + b.z * o - rz * run;
+          const of = (s % 2 === 1 ? men : women).length ? (s % 2 === 1 ? men : women) : [0], variant = of[(s >> 1) % of.length];
+          const p = g.char_spawn(variant, sk[variant], x, this.ground(x, z, a.y), z, h);
+          if (p < 0) return;
+          g.char_style(p, s);
+          if (args.walk !== false) g.char_stroll(p, h, 1.4);
+          made++;
+        });
+        done(made > 0, `${made} old people`);
         return;
       }
       case 'gesture': {

@@ -3,6 +3,9 @@
 // 25 and 30 cm), south of it ramps of 15, 25, 35, 45 and 55 degrees up to a 3 m platform. The same shapes are drawn
 // and are the collision the game worker is handed in place of the city's (as src/gen/collide.ts would build it: a
 // 500 m chunk's heightfield, its decks and kerbs as triangle meshes, its carriageways for the tyres' soft ground).
+// The moves page has a course of its own, all of it on the north side but the drops, which are on the south (COURSE: a
+// row of boxes to vault, blocks to climb onto and walls to climb, a bar to crouch under, two ladders up to platforms,
+// ledges to jump and dive down from, a gap to jump): src/playground/subjects.ts `course`.
 // A page has only the parts its subject needs (src/playground/subjects.ts arena): the kerbs and the ramps are left
 // out, drawn and solid alike, where they would only be in the way.
 //
@@ -26,19 +29,61 @@ const KERB_X0 = -60, KERB_LEN = 12, KERB_GAP = 2, PAVE = 6;
 export const RAMPS = [15, 25, 35, 45, 55];
 const RAMP_X0 = 20, RAMP_W = 6, RAMP_GAP = 3, RAMP_Z0 = 9, RAMP_H = 3, RAMP_TOP = 3;
 
-/** a box-like solid as a profile (z, height pairs, going round) pushed along x from x0 to x1 */
-interface Prism { x0: number; x1: number; profile: [number, number][] }
+/** a box-like solid as a profile (z, height pairs, going round) pushed along x from x0 to x1; `over`: it is overhead, not
+ *  ground to stand on (arenaHeight) */
+interface Prism { x0: number; x1: number; profile: [number, number][]; over?: boolean }
+type Kind = 'kerb' | 'ramp' | 'box' | 'wall';
 
 /** what of the test ground a page has besides the grass and the road */
-export interface ArenaParts { kerbs: boolean; ramps: boolean }
+export interface ArenaParts { kerbs: boolean; ramps: boolean; course?: boolean }
 export const ALL_PARTS: ArenaParts = { kerbs: true, ramps: true };
 
-const made = new Map<string, { prisms: Prism[]; kind: ('kerb' | 'ramp')[] }>();
-function solids(parts: ArenaParts): { prisms: Prism[]; kind: ('kerb' | 'ramp')[] } {
-  const key = `${+parts.kerbs}${+parts.ramps}`;
+/** The moves page's course: each thing's name, its middle in x, its near face in z (they are met going north, but the drops,
+ *  left going south), its width, depth and height. */
+export interface CourseItem { id: string; name: string; x: number; z: number; w: number; d: number; h: number; kind: 'box' | 'wall' | 'bar' | 'drop' | 'ladder'; lean?: number }
+const COURSE_Z = -14;
+const vault = (id: string, x: number, h: number, d: number): CourseItem => ({ id, name: `${Math.round(h * 100)} cm${d > 0.6 ? `, ${d.toFixed(1)} m deep` : ''}`, x, z: COURSE_Z, w: 2.6, d, h, kind: 'box' });
+const wall = (x: number, h: number): CourseItem => ({ id: `wall${h * 10}`, name: `${h.toFixed(1)} m`, x, z: COURSE_Z, w: 3.4, d: 4, h, kind: 'wall' });
+const drop = (x: number, h: number): CourseItem => ({ id: `drop${h * 10}`, name: `${h.toFixed(1)} m`, x, z: 12, w: 3.4, d: 5, h, kind: 'drop' });
+export const COURSE: CourseItem[] = [
+  vault('v43', -40, 0.43, 0.43), vault('v62', -36, 0.62, 0.43), vault('v81', -32, 0.81, 0.43), vault('v98', -28, 0.98, 0.65),
+  vault('on62', -23, 0.62, 2.4), vault('on86', -19, 0.86, 2.4), vault('on110', -15, 1.1, 3),
+  wall(-9, 1.5), wall(-5, 2), wall(-1, 2.5), wall(3, 3.5), wall(7, 5),
+  { id: 'bar', name: '1.3 m bar', x: 12, z: COURSE_Z, w: 3, d: 3, h: 1.3, kind: 'bar' },
+  { id: 'ladderUp', name: 'Upright ladder, 3.6 m', x: 18, z: COURSE_Z, w: 4, d: 5, h: 3.6, kind: 'ladder', lean: 0 },
+  { id: 'ladderLean', name: 'Leaning ladder, 3.6 m', x: 24, z: COURSE_Z, w: 4, d: 5, h: 3.6, kind: 'ladder', lean: 14 },
+  drop(-40, 1), drop(-35, 1.5), drop(-30, 2), drop(-25, 3), drop(-20, 4),
+  // (a gap: two decks 0.9 m up, 1.6 m and then 2.4 m apart, going south)
+  { id: 'gapA', name: 'Gap, from', x: -12, z: 12, w: 3, d: 4, h: 0.9, kind: 'box' }, { id: 'gapB', name: 'Gap, 1.6 m on', x: -12, z: 17.6, w: 3, d: 3, h: 0.9, kind: 'box' },
+  { id: 'gapC', name: 'Gap, 2.4 m on', x: -12, z: 23, w: 3, d: 4, h: 0.9, kind: 'box' },
+];
+/** a ladder's foot on the ground (three.js x, z), the way it is climbed (degrees clockwise from north), its lean and its top */
+export const LADDERS = COURSE.filter((c) => c.kind === 'ladder').map((c) => ({ x: c.x, z: c.z + c.h * Math.tan(((c.lean ?? 0) * Math.PI) / 180) + 0.04, heading: 0, lean: c.lean ?? 0, h: c.h }));
+/** a ladder's rungs (wasm/accra-phys traverse.rs RUNG0, RUNG) */
+const RUNG0 = 0.3, RUNG = 0.27;
+
+/** the course as solids: things north of the road stand from their near face back (z less), those south of it forward */
+function course(): { p: Prism; kind: Kind }[] {
+  const out: { p: Prism; kind: Kind }[] = [];
+  for (const c of COURSE) {
+    const x0 = c.x - c.w / 2, x1 = c.x + c.w / 2, z0 = c.z < 0 ? c.z - c.d : c.z, z1 = z0 + c.d;
+    if (c.kind === 'bar') {
+      out.push({ p: { x0, x1, profile: [[z0, c.h], [z0, c.h + 0.15], [z1, c.h + 0.15], [z1, c.h]], over: true }, kind: 'wall' });
+      for (const x of [x0, x1 - 0.15]) out.push({ p: { x0: x, x1: x + 0.15, profile: [[z0, 0], [z0, c.h], [z1, c.h], [z1, 0]] }, kind: 'wall' });
+      continue;
+    }
+    out.push({ p: { x0, x1, profile: [[z0, 0], [z0, c.h], [z1, c.h], [z1, 0]] }, kind: c.kind === 'box' ? 'box' : 'wall' });
+  }
+  return out;
+}
+
+const made = new Map<string, { prisms: Prism[]; kind: Kind[] }>();
+function solids(parts: ArenaParts): { prisms: Prism[]; kind: Kind[] } {
+  const key = `${+parts.kerbs}${+parts.ramps}${+(parts.course === true)}`;
   const had = made.get(key);
   if (had) return had;
-  const prisms: Prism[] = [], kind: ('kerb' | 'ramp')[] = [];
+  const prisms: Prism[] = [], kind: Kind[] = [];
+  if (parts.course) for (const c of course()) { prisms.push(c.p); kind.push(c.kind); }
   if (parts.kerbs) KERBS.forEach((h, k) => {
     const x0 = KERB_X0 + k * (KERB_LEN + KERB_GAP);
     // (north of the road: z from -ROAD_HALF to -ROAD_HALF - PAVE)
@@ -109,6 +154,8 @@ export function arenaMeshes(parts: ArenaParts = ALL_PARTS): THREE.Object3D {
   // the solids
   const { prisms, kind } = solids(parts);
   const kerb = new THREE.MeshStandardMaterial({ color: 0xb9b5ab, roughness: 0.85 }), ramp = new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.9 });
+  const box = new THREE.MeshStandardMaterial({ color: 0xa8845c, roughness: 0.8 }), wallMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.9 });
+  const mats: Record<Kind, THREE.Material> = { kerb, ramp, box, wall: wallMat };
   prisms.forEach((p, k) => {
     const t = triangles(p);
     const geo = new THREE.BufferGeometry();
@@ -116,10 +163,35 @@ export function arenaMeshes(parts: ArenaParts = ALL_PARTS): THREE.Object3D {
     geo.setIndex(t.idx);
     const flat = geo.toNonIndexed();
     flat.computeVertexNormals();
-    const mesh = new THREE.Mesh(flat, kind[k] === 'kerb' ? kerb : ramp);
+    const mesh = new THREE.Mesh(flat, mats[kind[k]]);
     mesh.castShadow = mesh.receiveShadow = true;
     g.add(mesh);
   });
+  if (parts.course) g.add(ladders());
+  return g;
+}
+
+/** the course's ladders drawn: two rails and the rungs, where the physics climbs them */
+function ladders(): THREE.Object3D {
+  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0x7a5a34, roughness: 0.7 });
+  for (const l of LADDERS) {
+    const one = new THREE.Group(), len = (l.h + 0.75) / Math.cos((l.lean * Math.PI) / 180);
+    for (const x of [-0.25, 0.25]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, len, 0.07), mat);
+      rail.position.set(x, len / 2, 0);
+      one.add(rail);
+    }
+    for (let h = RUNG0; h < l.h + 0.65; h += RUNG) {
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.5, 8).rotateZ(Math.PI / 2), mat);
+      rung.position.set(0, h / Math.cos((l.lean * Math.PI) / 180), 0);
+      one.add(rung);
+    }
+    // (it leans north: away from whoever climbs it)
+    one.rotation.x = (-l.lean * Math.PI) / 180;
+    one.position.set(l.x, 0, l.z);
+    one.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    g.add(one);
+  }
   return g;
 }
 
@@ -129,7 +201,7 @@ export function arenaHeight(east: number, north: number, parts: ArenaParts = ALL
   let h = 0;
   const { prisms } = solids(parts);
   for (const p of prisms) {
-    if (xz[0] < p.x0 || xz[0] > p.x1) continue;
+    if (p.over || xz[0] < p.x0 || xz[0] > p.x1) continue;
     // (the profiles here are a rise, a top and a drop along z: the height at z along their upper edges)
     const pr = p.profile;
     for (let k = 0; k + 1 < pr.length; k++) {
@@ -154,6 +226,10 @@ export function arenaWhere(x: number, z: number, parts: ArenaParts = ALL_PARTS):
       if (z <= RAMP_Z0 + run) return `on the ${RAMPS[k]} degree ramp, ${(((z - RAMP_Z0) / run) * RAMP_H).toFixed(1)} m up`;
       if (z <= RAMP_Z0 + run + RAMP_TOP) return `on top of the ${RAMPS[k]} degree ramp`;
     }
+  }
+  if (parts.course) {
+    const on = COURSE.find((c) => Math.abs(x - c.x) <= c.w / 2 && (c.z < 0 ? z <= c.z && z >= c.z - c.d : z >= c.z && z <= c.z + c.d));
+    if (on) return on.kind === 'bar' ? 'under the bar' : `on the ${on.name.toLowerCase()} ${on.kind === 'wall' ? 'wall' : on.kind === 'drop' ? 'ledge' : on.kind === 'ladder' ? "ladder's platform" : 'block'}`;
   }
   return Math.abs(z) <= ROAD_HALF ? 'on the road' : 'on the grass';
 }
