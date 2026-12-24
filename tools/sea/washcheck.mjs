@@ -180,7 +180,7 @@ try {
         same('the waterline', wc.texels, sent(sea.tableTexture));
         if (film) {
           same('the window', [chain.tCamSnap, chain.zBase, chain.lastShift], [sea.wash.tCamSnap, sea.wash.zBase, sea.wash.lastShift]);
-          same('the wash', chain.texData.subarray(0, 160 * 64 * 4), sent(sea.texture));
+          { const t = sea.texture.sent; same('the wash, in 1/1024 m', Array.from(chain.texData.subarray(0, 160 * 64 * 4), (v) => Math.max(0, Math.min(65535, Math.trunc(Math.fround(Math.fround(Math.fround(v) + Math.fround(32 + 0.5 / 1024)) * 1024))))), Array.from(new Uint16Array(t.data.buffer, t.data.byteOffset + t.offset, 160 * 64 * 4))); }
         }
       }
       layers = layersAt(time, 8);

@@ -3,7 +3,7 @@
 //! sides, and far more of it when she comes down on a wave; what her propeller kicks up; and a jet ski's: a sheet from under her out to
 //! each side, the most of it on the outside of a turn, and the tail of her jet. Nothing is kept of a drop here: what is thrown follows
 //! from the clock and where each boat is by it, so the same clock throws the same water.
-use crate::{buoy::water_on, run::{Runs, CRAFTS}, view};
+use crate::{buoy::water_on, js, run::{Runs, CRAFTS}, view};
 
 /// the numbers of a group: place and moment; velocity along the ground, how high it goes, how wide a drop is; how far round its place it
 /// begins, the height under which it is gone, its kind and how much of the sixteen, a die
@@ -119,7 +119,7 @@ impl Spray {
         self.near.clear();
         for k in 0..runs.boats.len() {
             let now = runs.boat(k, t);
-            let far = (now.x - eye[0]).hypot(now.z - eye[1]);
+            let far = js::root(now.x - eye[0], now.z - eye[1]);
             if far < WHITE_TO && runs.wake(k) > 0.0 { self.near.push((far, k)); } else { self.told[k] = t; }
         }
         self.near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
@@ -214,7 +214,7 @@ mod tests {
             if i > 130 && v.sees([ski.x, 1.0, ski.z], 0.0) {
                 looked += 1;
                 // (past where single drops are told she has her white water alone, also what she threw before she got there)
-                let far = (ski.x - eye[0]).hypot(ski.z - eye[2]) >= DROPS_TO;
+                let far = js::root(ski.x - eye[0], ski.z - eye[2]) >= DROPS_TO;
                 let of = |g: &&Vec<f32>| v.sees([g[0] as f64, 1.0, g[2] as f64], 0.0) && (!far || g[10] as i32 == FILM as i32);
                 let same = |x: &Vec<f32>, y: &Vec<f32>| (0..GROUP).all(|k| (x[k] - y[k]).abs() < 1e-4);
                 for g in air.iter().filter(of) { assert!(seen.iter().any(|s| same(s, g)), "{g:?} at {t}"); }

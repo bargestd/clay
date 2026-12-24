@@ -348,7 +348,9 @@ fn terrainHeight(xz: vec2f) -> f32 {
 // x = s-displacement relative to the REST state, y = velocity,
 // z = column tip s, w = unused. Columns 0..MAIN_COLS-1 run along the
 // mainland (z in ±80); the rest loop around the island (wrapping).
-@group(0) @binding(7) var simTex: texture_2d<f32>;
+// ACCRA: as whole numbers of 1/1024 m, from 32 m below nothing (wasm/accra-sea chain.rs sent): half the bytes
+@group(0) @binding(7) var simTex: texture_2d<u32>;
+fn simAt(at: vec2i) -> vec4f { return vec4f(textureLoad(simTex, at, 0)) / 1024.0 - 32.0; }
 
 const SIM_NODES: i32 = 64;
 const SIM_COLS: i32 = 256;
@@ -404,8 +406,8 @@ fn simState(b: f32, col: f32) -> vec4f {
   let a = fx - floor(fx);
   let fb = c - floor(c);
   return mix(
-    mix(textureLoad(simTex, vec2i(i0, j0), 0), textureLoad(simTex, vec2i(i1, j0), 0), a),
-    mix(textureLoad(simTex, vec2i(i0, j1), 0), textureLoad(simTex, vec2i(i1, j1), 0), a), fb);
+    mix(simAt(vec2i(i0, j0)), simAt(vec2i(i1, j0)), a),
+    mix(simAt(vec2i(i0, j1)), simAt(vec2i(i1, j1)), a), fb);
 }
 
 // Where the chain owns the surface, fading at the alongshore edges. The

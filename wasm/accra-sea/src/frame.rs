@@ -36,17 +36,35 @@ pub struct WaveSums {
     copies: [[f64; COPIES * 2]; 2],
     phases: [f64; LAYERS],
     caps: [f64; CAPS],
+    set: Set,
     out: Box<[f32; OUT]>,
 }
 
 fn frac(v: f64) -> f64 { v - v.floor() }
 fn turn(degrees: f64) -> f64 { degrees * PI / 180.0 }
 
+/// a layer of waves or of ripples as its settings have it: what it goes on by in a second, and where in its tile it starts (`from`: with nothing gone)
+#[derive(Clone, Copy, Default)]
+struct Layer { rate: f64, uv: f64, from: f64 }
+/// all that goes by the settings and the local frame's origin alone: the powers, the turns, the roots. Worked out anew where one of them has
+/// changed, not every frame (24 Dec 2026)
+#[derive(Default)]
+struct Set {
+    key: [f64; 15],
+    /// how fast each copy of the two noises goes, along and across
+    copies: [[f64; COPIES * 2]; 2],
+    waves: [Layer; LAYERS],
+    caps: [Layer; CAPS],
+    count: usize,
+}
+
 #[wasm_bindgen]
 impl WaveSums {
     #[wasm_bindgen(constructor)]
     #[allow(clippy::new_without_default)]
-    pub fn new() -> WaveSums { WaveSums { copies: [[0.0; COPIES * 2]; 2], phases: [0.0; LAYERS], caps: [0.0; CAPS], out: Box::new([0.0; OUT]) } }
+    pub fn new() -> WaveSums {
+        WaveSums { copies: [[0.0; COPIES * 2]; 2], phases: [0.0; LAYERS], caps: [0.0; CAPS], set: Set { key: [f64::NAN; 15], ..Default::default() }, out: Box::new([0.0; OUT]) }
+    }
     /// where the frame's numbers lie, and how many
     pub fn ptr(&self) -> *const f32 { self.out.as_ptr() }
     pub fn len() -> usize { OUT }
@@ -56,35 +74,57 @@ impl WaveSums {
     #[allow(clippy::too_many_arguments)]
     pub fn frame(&mut self, dt: f64, wind_speed: f64, wavelength: f64, amplitude: f64, spread: f64, wave_dir: f64, dispersion: f64, lean: f64,
         ripple: f64, ripple_scale: f64, aniso: f64, count: usize, tile: f64, cap_tile: f64, cap_dispersion: f64, ox: f64, oz: f64) {
+        let key = [wavelength, amplitude, spread, wave_dir, dispersion, lean, ripple, ripple_scale, aniso, count as f64, tile, cap_tile, cap_dispersion, ox, oz];
+        if key != self.set.key { self.settle(key); }
         // the copies of the two noises
+        for (f, p) in self.copies.iter_mut().enumerate() {
+            for (p, by) in p.iter_mut().zip(&self.set.copies[f]) { *p += by * dt; }
+            for i in 0..COPIES {
+                let o = f * 20 + i * 4;
+                self.out[o] = (FROM[i][0] - p[i]) as f32;
+                self.out[o + 1] = (FROM[i][1] - p[COPIES + i]) as f32;
+            }
+        }
+        // the layers of waves, and the ripples': only how far each has gone is new
+        let wdt = dt * wind_speed;
+        let mut go = |phases: &mut [f64], layers: &[Layer], at: usize| for (i, (p, l)) in phases.iter_mut().zip(layers).enumerate() {
+            *p += l.rate * wdt;
+            self.out[at + i * 8 + 4] = (l.uv - *p + l.from) as f32;
+        };
+        go(&mut self.phases, &self.set.waves[..self.set.count], FIELDS);
+        go(&mut self.caps, &self.set.caps, RIPPLES);
+    }
+
+    fn settle(&mut self, key: [f64; 15]) {
+        let [wavelength, amplitude, spread, wave_dir, dispersion, lean, ripple, ripple_scale, aniso, count, tile, cap_tile, cap_dispersion, ox, oz] = key;
+        self.set.key = key;
         let k = 2.0 * PI / ripple_scale;
         let speeds = [((GRAVITY * wavelength) / (2.0 * PI)).sqrt() / (wavelength * tile), (GRAVITY / k + SIGMA * k).sqrt() / (ripple_scale * cap_tile)];
         let weight = (1.0 / (COPIES as f64).sqrt()) as f32;
         for (f, (speed, part)) in speeds.into_iter().zip([dispersion, cap_dispersion]).enumerate() {
-            let p = &mut self.copies[f];
             for i in 0..COPIES {
-                p[i] += ALONG[i] * part * speed * dt;
-                p[COPIES + i] += ACROSS[i] * part * speed * dt;
+                self.set.copies[f][i] = ALONG[i] * part * speed;
+                self.set.copies[f][COPIES + i] = ACROSS[i] * part * speed;
                 let o = f * 20 + i * 4;
-                self.out[o..o + 4].copy_from_slice(&[(FROM[i][0] - p[i]) as f32, (FROM[i][1] - p[COPIES + i]) as f32, weight, 0.0]);
+                self.out[o + 2] = weight;
+                self.out[o + 3] = 0.0;
             }
         }
-        // the layers of waves
-        let (wdt, spread, count) = (dt * wind_speed, turn(spread), count.min(LAYERS));
+        let (spread, count) = (turn(spread), (count as usize).min(LAYERS));
+        self.set.count = count;
         let sq: f64 = (0..count).fold(0.0, |a, i| a + RATIO.powf(2.0 * i as f64));
         let norm = amplitude / sq.sqrt();
         let (mut mx, mut mz) = (0.0f64, 0.0f64);
         for i in 0..count {
             let long = wavelength * RATIO.powf(i as f64);
             let side = long * tile;
-            self.phases[i] += (GRAVITY * long / (2.0 * PI)).sqrt() / side * wdt;
             let angle = turn(wave_dir) + DIR[i] * spread;
             let share = RATIO.powf(2.0 * i as f64);
             mx += share * angle.cos();
             mz += share * angle.sin();
             let amp = (norm * RATIO.powf(i as f64)) as f32;
             let steep = amp as f64 * 2.0 * PI / long;
-            layer(&mut self.out[FIELDS + i * 8..], angle, side, amp, UV[i], self.phases[i], ox, oz, (steep * steep) as f32);
+            self.set.waves[i] = layer(&mut self.out[FIELDS + i * 8..], (GRAVITY * long / (2.0 * PI)).sqrt() / side, angle, side, amp, UV[i], ox, oz, (steep * steep) as f32);
         }
         let len = { let l = hypot(mx, mz); if l == 0.0 { 1.0 } else { l } };
         self.out[LEAN] = (lean * mx / len) as f32;
@@ -97,17 +137,17 @@ impl WaveSums {
             let long = ripple_scale * CAP_SCALE[j];
             let side = long * if rides { tile } else { cap_tile };
             let k = 2.0 * PI / long;
-            self.caps[i] += (GRAVITY / k + SIGMA * k).sqrt() / side * wdt;
             let angle = if rides { turn(wave_dir) + CAP_ANISO[j] * spread } else { CAP_ANGLE[j] };
-            layer(&mut self.out[RIPPLES + i * 8..], angle, side, (norm * long * if rides { along } else { iso }) as f32, CAP_UV[i], self.caps[i], ox, oz, 0.0);
+            self.set.caps[i] = layer(&mut self.out[RIPPLES + i * 8..], (GRAVITY / k + SIGMA * k).sqrt() / side, angle, side, (norm * long * if rides { along } else { iso }) as f32, CAP_UV[i], ox, oz, 0.0);
         }
     }
 }
 
-/// a layer's eight numbers. (Its own way is read back as it was written, in 32 bits, for where the origin lies in its tile)
+/// a layer's eight numbers but the fifth, which goes on every frame. (Its own way is read back as it was written, in 32 bits, for where the origin lies in its tile)
 #[allow(clippy::too_many_arguments)]
-fn layer(out: &mut [f32], angle: f64, side: f64, amp: f32, uv: [f64; 2], phase: f64, ox: f64, oz: f64, more: f32) {
+fn layer(out: &mut [f32], rate: f64, angle: f64, side: f64, amp: f32, uv: [f64; 2], ox: f64, oz: f64, more: f32) -> Layer {
     let (c, s) = (angle.cos() as f32, angle.sin() as f32);
     let (x, z) = (c as f64, s as f64);
-    out[..8].copy_from_slice(&[c, s, (1.0 / side) as f32, amp, (uv[0] - phase + frac((ox * x + oz * z) / side)) as f32, (uv[1] + frac((-ox * z + oz * x) / side)) as f32, more, 0.0]);
+    out[..8].copy_from_slice(&[c, s, (1.0 / side) as f32, amp, 0.0, (uv[1] + frac((-ox * z + oz * x) / side)) as f32, more, 0.0]);
+    Layer { rate, uv: uv[0], from: frac((ox * x + oz * z) / side) }
 }

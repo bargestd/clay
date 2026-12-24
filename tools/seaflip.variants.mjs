@@ -168,3 +168,13 @@ export const plain8 = { small, 'left for nothing, waves': also(['sheet', 'lip'],
 const richly = `const p = S.sea.ocean.programs, o = S.sea.ocean.ocean, k = (window.__rich ??= { now: p.made, was: new Map(), meshes: o.meshes }); p.made = k.was; o.meshes = (more, ...r) => k.meshes({ PLAIN: 0, ...more }, ...r);`;
 const plainly = `const k = window.__rich; S.sea.ocean.programs.made = k.now; S.sea.ocean.ocean.meshes = k.meshes;`;
 export const plain = { 'triangles as they were': { js: 'window.__had ??= S.sea.ocean.plain; S.sea.ocean.plain = 0;', undo: 'S.sea.ocean.plain = window.__had;' }, 'programs as they were': { js: richly, undo: plainly }, 'both as they were': { js: `window.__had ??= S.sea.ocean.plain; S.sea.ocean.plain = 0; ${richly}`, undo: `S.sea.ocean.plain = window.__had; ${plainly}` } };
+// what the spray costs, and its drops' own pass (sprayDrops.ts): the drops as they were a frame ago
+export const spray = { 'no spray': left['no spray'], 'drops not made': { js: 'S.sea.ocean.thrown.render = () => {};', undo: 'delete S.sea.ocean.thrown.render;' } };
+// a small pass done nine times over in place of once: what it saves is less than nothing, and an eighth of that is what it costs
+const often = (at) => ({ js: `const o = S.sea.ocean.${at}, P = Object.getPrototypeOf(o); o.render = (...a) => { for (let k = 0; k < 9; k++) P.render.apply(o, a); };`, undo: `delete S.sea.ocean.${at}.render;` });
+export const often9 = { 'wind sea x9': often('windSea'), 'breakers x9': often('columns') };
+export const often9new = { ...often9, 'drops x9': often('thrown') };
+// a pixel goes through all the boats there are, not its piece's alone
+export const boats = { 'all boats asked': on(ALL, { subs: [[`accra.origin.y), in.boats);`, `accra.origin.y), 0xffffffffu);`]] }), 'no boats': on(ALL, { constants: { HULLS: 0 } }) };
+// how the numbers of a drop of rain are made (--rain=1): by a sine, as till 24 Dec 2026
+export const rain = { 'by a sine': on(ALL, { subs: [[`fn dropHash(a: vec3i) -> vec3f {`, `fn dropHash(a: vec3i) -> vec3f {\n  if (u.time > -1.0) { let n = vec2f(a.xy) + f32(a.z) * vec2f(3.1, 7.7); return vec3f(fract(sin(vec2f(dot(n, vec2f(127.1, 311.7)), dot(n, vec2f(269.5, 183.3)))) * 43758.5453), 0.0); }`]] }) };

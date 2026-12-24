@@ -1,6 +1,7 @@
 //! The surf as the page runs it: the waves on their way in, the tables of what the bed does to them, the map of places near
 //! the camera, and the surface's height for whoever is on it. surf.wgsl reads the same numbers and does the same sums.
 use crate::bed::{smooth, Beach, SHIFT, SHORE_SLOPE};
+use crate::js;
 use crate::shore::{CELL, N};
 use crate::surf::{Making, NH, Swell, Table, HMAX, NS, ROWS, STEPS};
 
@@ -206,7 +207,7 @@ impl Surf {
         true
     }
     /// what is late anywhere, s: the shore's own bends, the wave's, and where it comes in at an angle `along` m of shore
-    fn margin(&self, along: f64) -> f64 { SHIFT + BENT * self.swell.pace() / EASY + along * self.slow[0].hypot(self.slow[1]) }
+    fn margin(&self, along: f64) -> f64 { SHIFT + BENT * self.swell.pace() / EASY + along * js::root(self.slow[0], self.slow[1]) }
     /// how far out the waves handed out reach: all those on their way in from there, and the three gone by before the last whose foam still lies
     fn far(&mut self) {
         let made = |b: &usize| !self.made[*b].is_nan();
@@ -220,7 +221,7 @@ impl Surf {
     /// the sea goes flat between them: their waves are not in step
     fn pick(&mut self, dt: f64, x: f64, y: f64) {
         if !self.beach.own.is_empty() {
-            let far = |k: usize| { let o = &self.beach.own[k]; (o.mid[0] - x).hypot(o.mid[1] - y) - o.reach };
+            let far = |k: usize| { let o = &self.beach.own[k]; js::root(o.mid[0] - x, o.mid[1] - y) - o.reach };
             // (a drawn bed before the bar that runs through it, as the ground has them: the last of those here)
             let here = (0..self.beach.own.len()).rev().find(|k| self.beach.share(*k, x, y) > 0.5);
             let k = here.unwrap_or_else(|| (0..self.beach.own.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(0));
@@ -235,7 +236,7 @@ impl Surf {
         let keep = shore.surf.get(self.whose).is_some_and(|q| q.line.dist(x, y) < 1.3 * d);
         // (and not before its tables are in, some frames each: `step`)
         if self.whose == to || keep { if self.ease > 0.0 || self.made.iter().all(|m| !m.is_nan()) { self.ease = (self.ease + dt / CHANGE).min(1.0); } return; }
-        let cut = self.whose == UNSET || (x - self.at[0]).hypot(y - self.at[1]) > JUMP;
+        let cut = self.whose == UNSET || js::root(x - self.at[0], y - self.at[1]) > JUMP;
         self.ease -= dt / CHANGE;
         if !cut && self.ease > 0.0 { return; }
         self.ease = if cut { 1.0 } else { 0.0 };

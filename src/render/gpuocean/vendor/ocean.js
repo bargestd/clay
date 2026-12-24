@@ -122,7 +122,7 @@ struct VSCut {${body}
   @builtin(clip_distances) ends: array<f32, 1>,
 }
 fn clipAway(o: VSOut) -> VSCut { var c: VSCut; ${names.map(n => `c.${n} = o.${n};`).join(' ')} c.ends[0] = -o.cut; return c; }
-${[...code.matchAll(/fn vs_(\w+)_lod\(/g)].map(([, n]) => `@vertex fn vs_${n}_cut(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSCut { return clipAway(${n}Piece(at, v)); }`).join('\n')}
+${[...code.matchAll(/fn vs_(\w+)_lod\(/g)].map(([, n]) => `@vertex fn vs_${n}_cut(@location(0) at: vec4f, @builtin(vertex_index) v: u32) -> VSCut { return clipAway(${n}Piece(at, v)); }`).join('\n')}
 `
 }
 
@@ -149,7 +149,7 @@ export class Ocean {
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
-        { binding: 7, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 7, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'uint' } }, // ACCRA (../sea.ts)
         { binding: 8, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float' } },
         { binding: 9, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 10, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float' } },
@@ -180,7 +180,8 @@ export class Ocean {
         // ACCRA: how high the wakes of boats stand (../wakeRead.wgsl)
         { binding: 29, visibility: GPUShaderStage.VERTEX, texture: {} },
         // ACCRA: what the rows of each column of the surf's own mesh have alike (../surfColumns.ts)
-        ...(opts.accra.columns ? [30, 32].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) : []),
+        // (and the drops of spray there are: ../sprayDrops.ts)
+        ...(opts.accra.columns ? [30, 32, 34, 35].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) : []),
       ],
     })
     const filmLayout = device.createBindGroupLayout({
@@ -200,8 +201,8 @@ export class Ocean {
       module,
       entryPoint,
       constants: own(mesh), // ACCRA
-      // ACCRA: (with opts.lod a piece of a mesh is three numbers, and no vertex is sent: ../surfMesh.wgsl)
-      buffers: [opts.lod ? { arrayStride: 12, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] } : {
+      // ACCRA: (with opts.lod a piece of a mesh is four numbers, and no vertex is sent: ../surfMesh.wgsl)
+      buffers: [opts.lod ? { arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] } : {
         arrayStride: 12,
         attributes: [
           { shaderLocation: 0, offset: 0, format: 'float32x2' },
@@ -405,7 +406,7 @@ export class Ocean {
         { binding: 23, resource: rippleSampler },
         { binding: 24, resource: { buffer: this.ripples_.uniform } },
         { binding: 29, resource: this.wakes_?.high ?? this.noRipples.view },
-        ...(opts.accra.columns ? [{ binding: 30, resource: { buffer: opts.accra.columns } }, { binding: 32, resource: { buffer: opts.accra.along } }] : []),
+        ...(opts.accra.columns ? [{ binding: 30, resource: { buffer: opts.accra.columns } }, { binding: 32, resource: { buffer: opts.accra.along } }, { binding: 34, resource: { buffer: opts.accra.drops } }, { binding: 35, resource: { buffer: opts.accra.dropList } }] : []),
       ],
     }))
     this.refrBindGroups = this.makeBindGroups(this.dummyRefr)

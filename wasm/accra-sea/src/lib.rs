@@ -69,7 +69,7 @@ pub mod windsea;
 
 #[cfg(feature = "wasm")]
 mod page {
-    use crate::{bed, blocks, buoy, chain, coast, craft, froth, hull, js, levels, lod, plain, run, spray, shore, surf, swell, waves, windsea};
+    use crate::{bed, blocks, buoy, chain, coast, craft, froth, hull, levels, lod, plain, run, spray, shore, surf, swell, waves, windsea};
     use std::rc::Rc;
     use wasm_bindgen::prelude::*;
 
@@ -149,6 +149,7 @@ mod page {
         /// with the surf its meshes are drawn in pieces by how large they are seen (lod.rs); the grid's cell
         lod: Option<Box<lod::Lod>>,
         cell: f64,
+        sent: Vec<u16>,
         ends: Vec<[f32; 4]>,
         near: Vec<[f32; 4]>,
         spans: Vec<[f64; 2]>,
@@ -201,7 +202,7 @@ mod page {
         /// `n` cells a side of the grid, `cell` m each out to `linear` cells
         #[wasm_bindgen(constructor)]
         pub fn new(noise: &SeaNoise, n: usize, cell: f64, linear: f64) -> Sea {
-            Sea { noise: noise.0.clone(), waves: waves::Waves::new(), coast: coast::Coast::new(None), chain: chain::Chain::new(), blocks: blocks::Blocks::new(n, cell, linear), lod: None, cell, ends: Vec::new(), near: Vec::new(), spans: Vec::new(), surf: None, crests: None,
+            Sea { noise: noise.0.clone(), waves: waves::Waves::new(), coast: coast::Coast::new(None), chain: chain::Chain::new(), blocks: blocks::Blocks::new(n, cell, linear), lod: None, cell, sent: Vec::with_capacity(chain::NODES * chain::COLS * 4), ends: Vec::new(), near: Vec::new(), spans: Vec::new(), surf: None, crests: None,
                 coast_t: 1.0, asked: false, tide: 0.0, input: vec![0.0; IN], out: vec![0.0; OUT], part: WHOLE, slid: 0.0, fresh: 0.0 }
         }
         /// the coast field (CoastGrid): its rows (4 numbers each), and room for its texels
@@ -261,7 +262,7 @@ mod page {
             index
         }
         pub fn lod_along(&self) -> Vec<f32> { self.lod.as_ref().map_or(Vec::new(), |l| l.along.concat()) }
-        /// this frame's pieces (three numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
+        /// this frame's pieces (four numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
         pub fn lod_pieces(&self) -> *const f32 { self.lod.as_ref().map_or(std::ptr::null(), |l| l.pieces.as_ptr() as *const f32) }
         pub fn lod_draws(&self) -> *const u32 { self.lod.as_ref().map_or(std::ptr::null(), |l| l.draws.as_ptr() as *const u32) }
 
@@ -273,6 +274,8 @@ mod page {
         pub fn out_ptr(&self) -> *const f64 { self.out.as_ptr() }
         pub fn table_ptr(&self) -> *const f32 { self.coast.texels.as_ptr() }
         pub fn wash_ptr(&self) -> *const f32 { self.chain.texels.as_ptr() }
+        /// and as the card gets it, made when asked for (chain.rs sent)
+        pub fn wash_sent(&mut self) -> *const u16 { chain::sent(&self.chain.texels, &mut self.sent); self.sent.as_ptr() }
         /// how many times the wash's sheets of foam were laid (chain.rs)
         pub fn wash_laid(&self) -> f64 { self.chain.laid }
         pub fn runs_ptr(&self) -> *const u32 { self.blocks.runs.as_ptr() }
@@ -344,7 +347,8 @@ mod page {
             if self.coast.traced() {
                 let t = self.coast.nearest_arc(ex, ez);
                 let c = self.coast.sample(t);
-                if js::hypot3(c[0] as f64 - ex, py, c[1] as f64 - ez) < range {
+                let far = [c[0] as f64 - ex, py, c[1] as f64 - ez];
+                if far[0] * far[0] + far[1] * far[1] + far[2] * far[2] < range * range && range > 0.0 {
                     film = radius;
                     if self.surf.is_some() {
                         let room = self.coast.clear(t, radius, SHEET_OUT, dt);

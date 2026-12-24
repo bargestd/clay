@@ -372,7 +372,7 @@ export class Sea {
      */
     lod_indices(): Uint16Array;
     /**
-     * this frame's pieces (three numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
+     * this frame's pieces (four numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
      */
     lod_pieces(): number;
     /**
@@ -432,6 +432,10 @@ export class Sea {
      */
     wash_out(): Float64Array;
     wash_ptr(): number;
+    /**
+     * and as the card gets it, made when asked for (chain.rs sent)
+     */
+    wash_sent(): number;
 }
 
 /**
@@ -788,6 +792,7 @@ export interface InitOutput {
     readonly sea_wash_laid: (a: number) => number;
     readonly sea_wash_out: (a: number) => [number, number];
     readonly sea_wash_ptr: (a: number) => number;
+    readonly sea_wash_sent: (a: number) => number;
     readonly seanoise_all: (a: number) => [number, number];
     readonly seanoise_field: (a: number, b: number, c: number, d: number) => void;
     readonly seanoise_new: (a: number) => number;

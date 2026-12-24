@@ -24,6 +24,7 @@ import { MOST_WAKES, Wakes } from './wake';
 import { MAY, Programs } from './programs';
 import type { SeaMeshes } from './vendor/ocean';
 import { SkyOnce } from './skyOnce';
+import { SprayDrops } from './sprayDrops';
 import { SurfColumns } from './surfColumns';
 import { SLOPE } from './vendor/chain';
 import { Clouds } from './vendor/clouds';
@@ -423,6 +424,8 @@ export class GpuOcean {
   /** the surf's own mesh (surfMesh.wgsl), a strip a wave: drawn while the film is, so near the shore only */
   /** and what the rows of each of its columns have alike, worked out once a frame before it is drawn */
   private columns: SurfColumns | null = null;
+  /** the drops of spray, each worked out once before they are drawn */
+  private thrown: SprayDrops | null = null;
   /** the sky's state, once a frame */
   private readonly skyOnce: SkyOnce;
   /** the surface's program for what there is in a frame (with the surf) */
@@ -496,10 +499,10 @@ export class GpuOcean {
     if (this.surfy) this.windSea = new WindSea(device);
     if (this.surfy && o.wakes) (this.wakeKit = new Wakes(device, o.wakes)).dispose();
     const lod = this.surfy ? this.sea.lod() : null;
-    if (lod) this.columns = new SurfColumns(device, lod.along);
+    if (lod) { this.columns = new SurfColumns(device, lod.along); this.thrown = new SprayDrops(device, SPRAY[Math.min(3, o.surf ?? 0)]); }
     this.lod = o.lod ?? 0; this.plain = o.plain ?? 0;
     this.skyOnce = new SkyOnce(device);
-    const accra = { sky: this.skyOnce.buffer, columns: this.columns?.buffer ?? null, along: this.columns?.along ?? null, bedDetailView, bedRingView, buffer: this.accra, levelView: grid(scene.level),
+    const accra = { sky: this.skyOnce.buffer, columns: this.columns?.buffer ?? null, along: this.columns?.along ?? null, drops: this.thrown?.drops ?? null, dropList: this.thrown?.list ?? null, bedDetailView, bedRingView, buffer: this.accra, levelView: grid(scene.level),
       calmView: grid(scene.calm), surfView: this.sea.surfView, placeView: this.sea.placeView, hulls: this.hullBuffer,
       froth: bare ?? (shared.froth ??= frothPlates(device, shared.frothMade!)), windSea: this.windSea?.view ?? bare!.mats, wakes: this.wakeKit !== null };
     if (shared.froth) shared.frothMade = null;
@@ -538,6 +541,7 @@ export class GpuOcean {
       if (scene.coast) this.ribbon = ribbonMesh(device, q.ribbonCells, q.gridN, q.cell, q.linearCells);
     }
     this.columns?.bind(this.ocean);
+    this.thrown?.bind(this.ocean);
     this.skyOnce.bind(this.ocean);
     if (this.surfy) this.programs = new Programs(this.ocean, (o.wakes ?? 0) > 0, (o.hulls ?? 0) > 0, () => this.failed);
     device.lost.then(() => { this.failed = true; });
@@ -848,6 +852,10 @@ export class GpuOcean {
     if (times) times.next = 'breakers';
     this.skyOnce.render(encoder);
     if (this.sheetOn) this.columns!.render(encoder, sea.strips);
+    // (none with the eye at the water: laid over the underside they would spoil what it says of itself)
+    const drops = surfy && camDepth < -0.4 && sea.strips > 0 ? this.drops : 0;
+    if (times) times.next = 'spray';
+    if (drops > 0) this.thrown!.render(encoder, drops);
     if (times) times.next = 'foam';
     // while paused the decay factors are exp(0) = 1 but generation would keep pumping the accumulation to saturation;
     // the film's foam is only read on the ribbon
@@ -910,9 +918,7 @@ export class GpuOcean {
         pass.drawIndexed(r.count, 1, 0, r.half);
       }
     }
-    // (none with the eye at the water: laid over the underside they would spoil what it says of itself)
-    const drops = surfy && camDepth < -0.4 ? this.drops : 0;
-    if (drops > 0) { pass.setPipeline(env ? ocean.envSprayPipeline! : ocean.sprayPipeline!); pass.draw(4, drops); }
+    if (drops > 0) { pass.setPipeline(env ? ocean.envSprayPipeline! : ocean.sprayPipeline!); pass.drawIndirect(this.thrown!.list, 0); }
     pass.end();
     times?.close(encoder);
     device.queue.submit([encoder.finish()]);
@@ -987,7 +993,7 @@ export class GpuOcean {
     const sims = [this.foam, this.filmFoam].reduce((s, f) => s + (f as unknown as { textures: GPUTexture[] }).textures.reduce((b, x) => b + x.width * x.height * 8, 0), 0);
     const strip = on && this.drawn.ribbon;
     return {
-      water: { draws: calls * passes, tris: (idx / 3) * passes + on * (this.wakes?.triangles ?? 0), bytes: px * 20 + floor + (this.windSea?.bytes ?? 0) + (this.wakes?.bytes ?? 0) + (this.columns?.bytes ?? 0) },
+      water: { draws: calls * passes, tris: (idx / 3) * passes + on * (this.wakes?.triangles ?? 0), bytes: px * 20 + floor + (this.windSea?.bytes ?? 0) + (this.wakes?.bytes ?? 0) + (this.columns?.bytes ?? 0) + (this.thrown?.bytes ?? 0) },
       // (with the surf the wash is among the water's)
       foam: { draws: strip && this.show.foam && !this.surfy ? 2 : 0, tris: strip && this.show.foam ? ((this.ribbon?.count ?? 0) / 3) * 2 : 0, bytes: sims },
       reflections: { draws: 0, tris: 0, bytes: this.envDrawn ? this.auxBytes * 2 : 0 },
@@ -1005,6 +1011,7 @@ export class GpuOcean {
     this.windSea?.dispose();
     this.wakes?.dispose();
     this.columns?.dispose();
+    this.thrown?.dispose();
     this.skyOnce.dispose();
     this.texture.dispose();
     this.auxTexture?.dispose();

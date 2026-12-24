@@ -189,7 +189,7 @@ fn surfPiece(id: f32, w: vec2f) -> vec2f {
   let j = floor(at);
   let f = at - j;
   let h = surfMixed(key ^ (bitcast<u32>(i32(j)) * 0x9e3779b1u));
-  let a = vec4f((vec4u(h) >> vec4u(0u, 8u, 16u, 24u)) & vec4u(255u)) / 255.0;
+  let a = unpack4x8unorm(h);
   let wide = mix(0.2, 0.41, a.x);
   let e = (f - mix(wide + 0.06, 0.94 - wide, a.y)) / wide;
   let m = min(abs(e), 1.0);

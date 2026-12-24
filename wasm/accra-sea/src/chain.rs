@@ -313,6 +313,26 @@ fn smooth4(a: &mut [Row], k: f32) {
         for i in (0..NODES).step_by(4) { let v = Four::at_row(c, i); (v + k * (Four::at_row(p, i) + Four::at_row(n, i) - v - v)).to_row(c, i); }
     }
 }
+/// the wash as it is sent (wave_common.wgsl simAt): whole numbers of 1/1024 m from 32 m below nothing, half the bytes of `texels` and as near
+/// everywhere (half floats are 8 mm apart from 8 m on, and the water's edge would go by such steps where it comes to rest). 24 Dec 2026
+pub const SENT: (f32, f32) = (32.0, 1024.0);
+pub fn sent(texels: &[f32], out: &mut Vec<u16>) {
+    out.resize(texels.len(), 0);
+    #[cfg(target_feature = "simd128")]
+    {
+        use std::arch::wasm32::*;
+        let (add, by) = (f32x4_splat(SENT.0 + 0.5 / SENT.1), f32x4_splat(SENT.1));
+        for (t, o) in texels.chunks_exact(8).zip(out.chunks_exact_mut(8)) {
+            // SAFETY: eight numbers each, as the chunks are
+            unsafe {
+                let whole = |p: *const f32| i32x4_trunc_sat_f32x4(f32x4_mul(f32x4_add(v128_load(p as *const v128), add), by));
+                v128_store(o.as_mut_ptr() as *mut v128, u16x8_narrow_i32x4(whole(t.as_ptr()), whole(t.as_ptr().add(4))));
+            }
+        }
+    }
+    #[cfg(not(target_feature = "simd128"))]
+    for (t, o) in texels.iter().zip(out.iter_mut()) { *o = ((t + SENT.0 + 0.5 / SENT.1) * SENT.1) as u16; }
+}
 /// what the shaders read of four columns with the surf: each node's way from its rest with its share of the column's lobe, how far each sheet
 /// of foam has ridden there (`rides`), the edge. `low`: how far back a node is ever drawn, `rest` where it rests, `part` its share
 fn texels4(t: &mut [f32], x: &[Row], sheets: [&[Row]; 2], lobe: [f32; 4], low: &Row, rest: &Row, part: &Row) {
@@ -615,6 +635,13 @@ mod tests {
     use crate::bed::Beach;
 
     /// four columns at once against each by itself, half a minute of it: the same water, to a few millimetres
+    #[test]
+    fn sent_whole() {
+        let t: Vec<f32> = (0..64).map(|k| k as f32 * 0.997 - 31.9).chain([-1e9, 1e9, 0.0, 12.0005, -12.0005, 3.0, 31.0, -31.0]).collect();
+        let mut o = vec![];
+        sent(&t, &mut o);
+        for (a, b) in t.iter().zip(&o) { assert!((a.clamp(-32.0, 31.999) - (*b as f32 / SENT.1 - SENT.0)).abs() < 0.0006, "{a} {b}"); }
+    }
     #[test]
     fn by_four() {
         let c = Chain::new();

@@ -143,20 +143,22 @@ struct Column {
 @group(0) @binding(31) var<storage, read_write> columnsOut: array<Column>;
 @group(0) @binding(32) var<storage, read> along: array<vec2f>;
 
-// ---- the surface's three meshes in pieces, by how large they are seen (wasm/accra-sea lod.rs). No vertex is sent: a piece is three numbers, and
-// a vertex's own number says which of the piece's it is
+// ---- the surface's three meshes in pieces, by how large they are seen (wasm/accra-sea lod.rs). No vertex is sent: a piece is four numbers, the last
+// which of the boats there may be in it (VSOut.boats), and a vertex's own number says which of the piece's it is
 const LOD_SIDE: u32 = 9u;
 // a block of the open sea's grid. at: its corner in the local frame, in its own cells, and how wide those are, m
-fn gridPiece(at: vec3f, v: u32) -> VSOut {
+fn gridPiece(at: vec4f, v: u32) -> VSOut {
   let p = (at.xy + vec2f(f32(v % LOD_SIDE), f32(v / LOD_SIDE))) * at.z;
-  return gridVertex(vec3f(p, cellSeen(distance(p, u.cameraPos.xz))));
+  var o = gridVertex(vec3f(p, cellSeen(distance(p, u.cameraPos.xz))));
+  o.boats = u32(at.w);
+  return o;
 }
 @vertex
-fn vs_grid_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut { return gridPiece(at, v); }
+fn vs_grid_lod(@location(0) at: vec4f, @builtin(vertex_index) v: u32) -> VSOut { return gridPiece(at, v); }
 @vertex
-fn vs_wash_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut { return washPiece(at, v); }
+fn vs_wash_lod(@location(0) at: vec4f, @builtin(vertex_index) v: u32) -> VSOut { return washPiece(at, v); }
 @vertex
-fn vs_sheet_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut { return sheetPiece(at, v); }
+fn vs_sheet_lod(@location(0) at: vec4f, @builtin(vertex_index) v: u32) -> VSOut { return sheetPiece(at, v); }
 // how much wider the waves in a mesh whose steps are `steps` times its own cell are held to: by a step of the level it may have, or half as wide again
 fn lodHeld(steps: f32) -> f32 { return max(0.7 * steps, 1.0); }
 // how much wider a cell of the shore's two meshes may be, `size` m now and seen from `d` m, before it is some pixels: at most `most` times
@@ -175,17 +177,19 @@ fn washRow(r: f32) -> f32 {
   return SIM_SPAN - 0.5 * NODE * (79.0 - r);
 }
 // at: the piece's first column
-fn washPiece(at: vec3f, v: u32) -> VSOut {
+fn washPiece(at: vec4f, v: u32) -> VSOut {
   let c = along[u32(at.x) + v / WASH_ROWS];
   let t = u.simTCam + c.x;
   let p = mainCoastAt(t);
   let d = distance(u.cameraPos, vec3f(p.x, 0.0, p.y));
-  return washVertex(washRow(f32(v % WASH_ROWS)), t, c.y * lodShore(d, c.y, 8.0));
+  var o = washVertex(washRow(f32(v % WASH_ROWS)), t, c.y * lodShore(d, c.y, 8.0));
+  o.boats = u32(at.w);
+  return o;
 }
 
 // a column's front. How much of the way over it is still to go goes row by row: in ten steps from every row's own place it ran by fits and
-// starts, and foam and glints lay on the lip in little squares, 23 Dec 2026. (Each row has a sum of its own, added up from itself to the foot: one
-// sum run backwards would be done with a tenth of the adding, and be off in the last figures)
+// starts, and foam and glints lay on the lip in little squares, 23 Dec 2026. (One sum run back from the
+// foot, not a sum for every row: 25 additions, not 325, 24 Dec 2026)
 fn frontOut(column: u32, F: Fall, fit: f32, first: f32) {
   var left = array<f32, FRONT_ROWS>();
   var at = frontAt(0.0, F, fit);
@@ -196,13 +200,13 @@ fn frontOut(column: u32, F: Fall, fit: f32, first: f32) {
     if (r + 1u < FRONT_ROWS) {
       ahead = frontAt(f32(r) + 0.5, F, fit);
       next = frontAt(f32(r) + 1.0, F, fit);
-      let l = distance(at, next);
-      for (var k = 0u; k <= r; k++) { left[k] += l; }
+      left[r] = distance(at, next);
     }
     columnsOut[column].front[r] = vec4f(at, ahead - behind);
     behind = ahead;
     at = next;
   }
+  for (var r = FRONT_ROWS - 1u; r > 0u; r--) { left[r - 1u] += left[r]; }
   let all = max(left[0], 0.01);
   for (var r = 0u; r < FRONT_ROWS; r++) { columnsOut[column].left[r] = left[r] / all; }
   // (cut by the strip's end somewhere between two rows: all before that stand there)
@@ -316,8 +320,9 @@ fn cs_columns(@builtin(global_invocation_id) id: vec3u) {
 }
 
 // at: the piece's first column, which strip it is of
-fn sheetPiece(at0: vec3f, v: u32) -> VSOut {
+fn sheetPiece(at0: vec4f, v: u32) -> VSOut {
   var out: VSOut;
+  out.boats = u32(at0.w);
   out.cut = 1.0;
   out.clip = vec4f(0.0, 0.0, 2.0, 1.0);
   // (its column's numbers: cs_columns)
@@ -488,10 +493,67 @@ fn sprayHash(n: u32) -> vec4f {
 const SPLASH_FRAMES: f32 = 8.0;
 const SPLASH_SEEN: f32 = 1.24;
 const SPLASH_FOOT: f32 = 0.06;
+// ---- each is worked out once a frame, before the sea is drawn (sprayDrops.ts), and those that are nowhere are left out: every one of its four corners
+// did all of these sums, and most of them came to nothing (24 Dec 2026). What the corners have between them: a square on the picture
+struct Drop {
+  // its first corner on the picture, and the way from there to the two beside it
+  clip: vec4f,
+  across: vec4f,
+  up: vec4f,
+  // (SprayOut.uv) at that corner, and what it goes on by to the corner across from it
+  uv: vec4f,
+  // (SprayOut.k)
+  k: vec4f,
+  // a splash: SprayOut.side, and its plate's level but for how far off a corner is; else SprayOut.m in the first two
+  more: vec4f,
+}
+// (sprayDrops.ts HEAD) what the draw is told, a bit for each drop that there is, and then their numbers in their own order: they lie one over another, and
+// taken in the order they are done in, no two frames would lay them alike
+const DROPS_AT: u32 = 384u;
+@group(0) @binding(34) var<storage, read> drops: array<Drop>;
+@group(0) @binding(35) var<storage, read> dropList: array<u32>;
+@group(0) @binding(36) var<storage, read_write> dropsOut: array<Drop>;
+@group(0) @binding(37) var<storage, read_write> dropListOut: array<u32>;
+var<workgroup> dropBits: atomic<u32>;
+@compute @workgroup_size(32)
+fn cs_drops(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) j: u32, @builtin(workgroup_id) g: vec3u) {
+  var o: Drop;
+  if (id.x < u32(accra.spray.x) && dropAt(id.x, &o)) {
+    dropsOut[id.x] = o;
+    atomicOr(&dropBits, 1u << j);
+  }
+  workgroupBarrier();
+  if (j == 0u) { dropListOut[4u + g.x] = atomicLoad(&dropBits); }
+}
+// the numbers of those there are: each word of bits goes after all that the words before it have
+@compute @workgroup_size(64)
+fn cs_dropList(@builtin(global_invocation_id) id: vec3u) {
+  let words = (u32(accra.spray.x) + 31u) / 32u;
+  if (id.x >= words) { return; }
+  var at = 0u;
+  for (var w = 0u; w < id.x; w++) { at += countOneBits(dropListOut[4u + w]); }
+  var bits = dropListOut[4u + id.x];
+  while (bits != 0u) {
+    dropListOut[DROPS_AT + at] = id.x * 32u + countTrailingZeros(bits);
+    at++;
+    bits &= bits - 1u;
+  }
+  if (id.x == words - 1u) { dropListOut[0] = 4u; dropListOut[1] = at; dropListOut[2] = 0u; dropListOut[3] = 0u; }
+}
 @vertex
-fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> SprayOut {
+fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> SprayOut {
+  let d = drops[dropList[DROPS_AT + i]];
+  let c = vec2f(f32(v & 1u), f32(v >> 1u));
   var out: SprayOut;
-  out.clip = vec4f(0.0, 0.0, 2.0, 1.0);
+  out.clip = d.clip + d.across * c.x + d.up * c.y;
+  out.uv = d.uv.xy + d.uv.zw * c;
+  out.k = d.k;
+  out.side = d.more.xyz;
+  // (a splash: its plate's level goes by how large it is seen there)
+  out.m = select(d.more.xy, vec2f(clamp(d.more.w + log2(max(out.clip.w, 0.1)), 0.0, 5.0), c.y), d.k.y > 0.5);
+  return out;
+}
+fn dropAt(n: u32, out: ptr<function, Drop>) -> bool {
   let h = sprayHash(n);
   // of every twelve: four splashes on the crest, one at the foot, three handfuls of drops, the rest single drops
   let of12 = n % 12u;
@@ -515,14 +577,14 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
   let burst = sprayHash(u32(i32(spot) + 40000) * 613u + u32(max(floor((u.time - age) / 1.7 + its.x * 7.0), 0.0)) * 4177u + 29u);
   let big = burst.x * burst.x;
   t = (spot + 0.5 + 0.5 * (burst.y - 0.5)) * BURST + (t - (spot + 0.5) * BURST) * mix(0.34, 0.62, burst.z);
-  if (t < u.padC || t > u.qPad1) { return out; }
+  if (t < u.padC || t > u.qPad1) { return false; }
   // (no more of them to a metre than make a fringe, where the eye is close and they stand thickest; what is left out for that alone
   // goes before the waves are looked through)
   let thick = clamp(pow(abs(t - u.simTCam) / 5.0, 0.6), 0.25, 1.0);
-  if (e.x > thick * mix(0.22, 1.25, big)) { return out; }
+  if (e.x > thick * mix(0.22, 1.25, big)) { return false; }
   let c = mainCoastAt(t);
   // (single drops are a few millimetres across: from a hundred metres on there is nothing of them to see)
-  if (of12 > 7u && distance(u.cameraPos.xz, c.xy) > 80.0 + 50.0 * g.x) { return out; }
+  if (of12 > 7u && distance(u.cameraPos.xz, c.xy) > 80.0 + 50.0 * g.x) { return false; }
   var R: Rail;
   R.p = c.xy;
   R.n = normalize(c.zw);
@@ -553,10 +615,10 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     let still = smoothstep(0.7, 1.0, W.y) * (1.0 - 0.75 * smoothstep(1.6, 3.6, born));
     if (still <= 0.0) { continue; }
     // (nor does any run along a foot that is not there yet: little combs of white stood on the green before the heap)
-    if (foot && surfHeap(W, surfFall(H)) < 0.95) { return out; }
+    if (foot && surfHeap(W, surfFall(H)) < 0.95) { return false; }
     let lump = textureSampleLevel(matTex, plates, vec2f(t / 13.0 + wave.z * 5.0, wave.z * 11.0), TORN, 3.0).a;
     let force = mix(0.45, 1.0, fierce) * mix(0.6, 1.2, lump) * smoothstep(0.12, 0.45, H) * smoothstep(washFrom() - 1.6, washFrom() + 0.6, sc);
-    if (e.x > thick * still * mix(0.65, 1.0, fierce) * mix(0.22, 1.25, big) * mix(0.6, 1.0, smoothstep(0.2, 0.6, lump)) * smoothstep(0.1, 0.4, H)) { return out; }
+    if (e.x > thick * still * mix(0.65, 1.0, fierce) * mix(0.22, 1.25, big) * mix(0.6, 1.0, smoothstep(0.2, 0.6, lump)) * smoothstep(0.1, 0.4, H)) { return false; }
     // ---- where on the wave (m before its crest), and how high that stands
     // (first along the line where the lip came down, then all over the heap, then on its crest)
     let lands = surfLands(W.w);
@@ -579,33 +641,31 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
       let ty = terrainHeight(p);
       let at0 = vec3f(p.x, max(y0, ty) + lvl, p.y);
       let clip0 = u.viewProj * vec4f(at0, 1.0);
-      if (clip0.w < 0.3) { return out; }
+      if (clip0.w < 0.3) { return false; }
       let view = normalize(u.cameraPos - at0);
       let right = normalize(vec3f(-view.z, 0.0, view.x) + vec3f(1e-5, 0.0, 0.0));
       // (upright; seen from above it leans to the eye, or there would be nothing of it)
       let up = normalize(vec3f(0.0, 1.0, 0.0) + (cross(right, view) * sign(cross(right, view).y + 1e-4) - vec3f(0.0, 1.0, 0.0)) * smoothstep(0.35, 0.9, view.y));
       let wide = mix(1.3, 2.3, g.w);
-      let u01 = vec2f(f32(v & 1u), f32(v >> 1u));
       // (only as much of the cell as its water has got to)
       let reach = min(4.0 * old * (1.0 - old) + 0.32, 1.0);
-      let qx = (u01.x - 0.5) * SPLASH_SEEN * min(0.62 + 0.5 * old, 1.0);
-      let qy = mix(-SPLASH_FOOT, reach * 1.12, u01.y);
-      let at = at0 + right * (qx * wide * tall) + up * (qy * tall);
-      out.clip = u.viewProj * vec4f(at, 1.0);
+      let qx = SPLASH_SEEN * min(0.62 + 0.5 * old, 1.0);
+      let qy = reach * 1.12 + SPLASH_FOOT;
+      (*out).clip = u.viewProj * vec4f(at0 - right * (0.5 * qx * wide * tall) - up * (SPLASH_FOOT * tall), 1.0);
+      (*out).across = u.viewProj * vec4f(right * (qx * wide * tall), 0.0);
+      (*out).up = u.viewProj * vec4f(up * (qy * tall), 0.0);
       let frame = min(floor(old * SPLASH_FRAMES), SPLASH_FRAMES - 1.0);
       let kind = floor(g.x * 3.999);
       let flip = select(1.0, -1.0, e.z > 0.5);
-      let inCell = vec2f(0.5 + flip * qx / SPLASH_SEEN, (qy + SPLASH_FOOT) / SPLASH_SEEN);
       let row = (kind - 2.0 * floor(kind * 0.5)) * 2.0 + floor(frame / 4.0);
-      out.uv = (vec2f(frame - 4.0 * floor(frame / 4.0), row) + inCell) * 0.25;
-      let px = accra.spray.z * accra.frame.y * 0.5 / max(out.clip.w, 0.1);
-      out.m = vec2f(clamp(log2(256.0 / (SPLASH_SEEN * tall * px)), 0.0, 5.0), u01.y);
+      let inCell = vec2f(flip * qx, qy) / SPLASH_SEEN;
+      (*out).uv = vec4f(vec2f(frame - 4.0 * floor(frame / 4.0) + 0.5 - 0.5 * inCell.x, row), inCell) * 0.25;
       // (one that fills much of the view is seen through)
       // (and from above, where one lies on the next with only the white wave behind them: they came to one flat grey sheet)
       let close = (1.0 - 0.9 * smoothstep(0.11, 0.42, tall / clip0.w)) * (1.0 - 0.85 * smoothstep(0.22, 0.6, view.y));
-      out.k = vec4f(close * smoothstep(0.0, 0.05, old) * (1.0 - smoothstep(0.86, 1.0, old)), 1.0, f32(SPLASH) + floor(kind * 0.5), old);
-      out.side = vec3f(right.x, right.z, flip);
-      return out;
+      (*out).k = vec4f(close * smoothstep(0.0, 0.05, old) * (1.0 - smoothstep(0.86, 1.0, old)), 1.0, f32(SPLASH) + floor(kind * 0.5), old);
+      (*out).more = vec4f(right.x, right.z, flip, log2(256.0 / (SPLASH_SEEN * tall * accra.spray.z * accra.frame.y * 0.5)));
+      return true;
     }
     // ---- a drop: up, and on with the wave
     let up = sqrt(19.6 * H * mix(0.1, 1.35, g.x * g.x) * mix(0.6, 1.7, big)) * mix(0.6, 1.0, force);
@@ -613,19 +673,21 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     let sway = (e.z - 0.5) * 2.2;
     p += side * (sway * age);
     let y = stands + up * age - 4.9 * age * age;
-    if (y < max(terrainHeight(p), 0.0)) { return out; }
+    if (y < max(terrainHeight(p), 0.0)) { return false; }
     let clip = u.viewProj * vec4f(p.x, y + lvl, p.y, 1.0);
-    if (clip.w < 0.25) { return out; }
+    if (clip.w < 0.25) { return false; }
     if (hand) {
       // ---- a handful of drops, parting as they fly: round, of every size (Kobina, 24 Dec 2026: "I see not real water droplets in splashes")
       let R = mix(0.07, 0.24, g.y) * (0.5 + 0.7 * min(H, 1.4)) * (0.5 + 1.4 * old);
-      let q3 = vec2f(f32(v & 1u) * 2.0 - 1.0, f32(v >> 1u) * 2.0 - 1.0);
-      out.clip = clip + vec4f(q3 * (R * accra.spray.z) / vec2f(accra.frame.x / accra.frame.y, 1.0), 0.0, 0.0);
-      out.uv = q3;
+      let half = (R * accra.spray.z) / vec2f(accra.frame.x / accra.frame.y, 1.0);
+      (*out).clip = clip - vec4f(half, 0.0, 0.0);
+      (*out).across = vec4f(2.0 * half.x, 0.0, 0.0, 0.0);
+      (*out).up = vec4f(0.0, 2.0 * half.y, 0.0, 0.0);
+      (*out).uv = vec4f(-1.0, -1.0, 2.0, 2.0);
       let show = smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.8, 1.0, old)) * (1.0 - smoothstep(0.25, 0.6, R / clip.w));
-      out.k = vec4f(show, -1.0, 7.0 + 61.0 * g.z, old);
-      out.m = vec2f(2.0 * clip.w / (accra.spray.z * accra.frame.y * R), 0.010 / R);
-      return out;
+      (*out).k = vec4f(show, -1.0, 7.0 + 61.0 * g.z, old);
+      (*out).more = vec4f(2.0 * clip.w / (accra.spray.z * accra.frame.y * R), 0.010 / R, 0.0, 0.0);
+      return true;
     }
     // the way it flies, on the picture
     let go = R.n * on + side * sway;
@@ -641,19 +703,21 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     // (round, as drops are, but for a little of the way they fly: drawn out to four times their breadth they were strokes of a brush)
     let long = min(1.0 + fast * 0.0015 / size, 1.5);
     let wide = max(size, 0.7 * px);
-    let q2 = vec2f(f32(v & 1u) * 2.0 - 1.0, f32(v >> 1u) * 2.0 - 1.0);
-    let d = way * (q2.x * long * wide) + vec2f(-way.y, way.x) * (q2.y * wide);
-    out.clip = clip + vec4f(d * accra.spray.z / aspect, 0.0, 0.0);
-    out.uv = q2;
+    let e1 = way * (long * wide) * accra.spray.z / aspect;
+    let e2 = vec2f(-way.y, way.x) * wide * accra.spray.z / aspect;
+    (*out).clip = clip - vec4f(e1 + e2, 0.0, 0.0);
+    (*out).across = vec4f(2.0 * e1, 0.0, 0.0);
+    (*out).up = vec4f(2.0 * e2, 0.0, 0.0);
+    (*out).uv = vec4f(-1.0, -1.0, 2.0, 2.0);
     let thin = size / wide;
     // (one that fills much of the view is seen through)
     let close = 1.0 - smoothstep(0.012, 0.03, size / clip.w);
     let show = smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.8, 1.0, old));
-    out.k = vec4f(pow(thin, 1.1) * close * show, 0.0, g.z, old);
-    out.m = vec2f(2.0 * wide / px, 0.0);
-    return out;
+    (*out).k = vec4f(pow(thin, 1.1) * close * show, 0.0, g.z, old);
+    (*out).more = vec4f(2.0 * wide / px, 0.0, 0.0, 0.0);
+    return true;
   }
-  return out;
+  return false;
 }
 /** a drop seen into, at q from its middle (1 at its rim): the bright sky upside down in its lower half, dark round the rim, the sun's glint above */
 fn bowlOf(q: vec2f, r: f32) -> f32 { return smoothstep(0.1, 0.9, 0.5 - 0.6 * q.y) * smoothstep(1.0, 0.7, r); }

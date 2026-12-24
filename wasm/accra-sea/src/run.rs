@@ -5,6 +5,7 @@
 //! the boats and the wakes, the place worker for the boats alone (buoy.rs), by one clock.
 //! Lengths in m, x and z three.js' (z south); times in s.
 
+use crate::js;
 use crate::view;
 use std::sync::OnceLock;
 
@@ -269,7 +270,7 @@ impl Runs {
         for k in 0..self.boats.len() {
             let a = self.boat(k, t);
             // (her bow is at -x of her model: src/render/kit/models.ts canoe)
-            let d = (a.x - ex).hypot(a.z - ez);
+            let d = js::root(a.x - ex, a.z - ez);
             let seen = view.map_or(SEEN, |v| SEEN.min(v.px * 2.0 * CRAFTS[self.craft(k)].half / LEAST));
             let (one, sits) = (if d < seen { 1.0 } else { 0.0 }, self.draft[self.craft(k)]);
             self.place[k * 16..k * 16 + 16].copy_from_slice(&[-a.ex as f32 * one, 0.0, -a.ez as f32 * one, 0.0, 0.0, one, 0.0, 0.0, a.ez as f32 * one, 0.0, -a.ex as f32 * one, 0.0, a.x as f32, -sits, a.z as f32, 1.0]);

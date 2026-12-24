@@ -211,7 +211,7 @@ export class SeaKernel {
   draws = new Uint32Array(0);
   readonly meshes: [number, number, number, number] = [0, 0, 0, 0];
   triangles = 0;
-  /** the pieces, three numbers each, on the device */
+  /** the pieces, four numbers each, on the device */
   readonly pieces: GPUBuffer | null = null;
   /** their index lists, and where the shore's columns stand; once */
   lod(): { index: GPUBuffer; along: Float32Array<ArrayBuffer> } {
@@ -250,7 +250,8 @@ export class SeaKernel {
     }
     if (cells) k.set_cells(cells.look, cells.w, cells.h, cells.cell, cells.x0, cells.y1);
     const make = (w: number, h: number) => device.createTexture({ size: [w, h], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.texture = make(NODES, COLS);
+    // (whole numbers of 1/1024 m: wasm/accra-sea chain.rs sent)
+    this.texture = device.createTexture({ size: [NODES, COLS], format: 'rgba16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.tableTexture = make(TABLE_N, 1);
     this.view = this.texture.createView();
     this.tableView = this.tableTexture.createView();
@@ -272,7 +273,7 @@ export class SeaKernel {
         k.apart(1);
       }
       // (lod.rs MOST)
-      this.pieces = device.createBuffer({ size: 8192 * 12, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+      this.pieces = device.createBuffer({ size: 8192 * 16, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     }
   }
 
@@ -343,7 +344,7 @@ export class SeaKernel {
     this.blocks = r[o + 9];
     if (r[o + 11]) q.writeTexture({ texture: this.tableTexture }, this.f32 as Float32Array<ArrayBuffer>, { offset: k.table_ptr(), bytesPerRow: TABLE_N * 16 }, [TABLE_N, 1]);
     // (only the columns there are: gpuocean's 96 more were its island's)
-    if (this.film > 0) q.writeTexture({ texture: this.texture }, this.f32 as Float32Array<ArrayBuffer>, { offset: k.wash_ptr(), bytesPerRow: NODES * 16 }, [NODES, MAIN_COLS]);
+    if (this.film > 0) q.writeTexture({ texture: this.texture }, this.u8 as Uint8Array<ArrayBuffer>, { offset: k.wash_sent(), bytesPerRow: NODES * 8 }, [NODES, MAIN_COLS]);
     if (this.surf) { this.surfOut(r, o); this.laid = k.wash_laid(); }
     if (this.pieces) {
       const at = k.lod_draws() >> 2, n = r[o + 26] + r[o + 27] + r[o + 28] + r[o + 29];
@@ -351,7 +352,7 @@ export class SeaKernel {
       this.triangles = r[o + 31];
       for (let j = 0; j < 4; j++) this.hulls[j] = r[o + 32 + j];
       if (this.draws.buffer !== this.u32.buffer || this.draws.byteOffset !== at << 2 || this.draws.length !== n * 5) this.draws = this.u32.subarray(at, at + n * 5);
-      if (r[o + 30]) q.writeBuffer(this.pieces, 0, this.u8 as Uint8Array<ArrayBuffer>, k.lod_pieces(), r[o + 30] * 12);
+      if (r[o + 30]) q.writeBuffer(this.pieces, 0, this.u8 as Uint8Array<ArrayBuffer>, k.lod_pieces(), r[o + 30] * 16);
       return;
     }
     const p = k.runs_ptr() >> 2, len = r[o + 10];

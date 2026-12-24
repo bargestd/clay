@@ -53,11 +53,12 @@ fn hullOver(a: i32, l: vec3f, to: vec3f, s: vec3f) -> bool {
 // faces where the water is nearest to it: towards the eye, and it lies before her; away from it, and she stands between. (Until 24 Dec 2026 the line from the eye was tried on her
 // volume at some places of it, here and once more in composite.ts, and where the two did not agree there was a slit or a flap of sea in a jet
 // ski's bottom.)
-fn hullSide(p: vec3f, eye: vec3f, zero: vec3f) -> vec3f {
+// `boats`: a bit for each that has to do with this piece of the water (lod.rs Boats): the others are not gone through (24 Dec 2026)
+fn hullSide(p: vec3f, eye: vec3f, zero: vec3f, boats: u32) -> vec3f {
   var o = vec3f(9.0, 0.0, -1.0);
-  let n = i32(accra.spray.w);
   let way = p - eye;
-  for (var k = 0; k < n; k++) {
+  for (var left = boats & ((1u << u32(accra.spray.w)) - 1u); left != 0u; left &= left - 1u) {
+    let k = i32(countTrailingZeros(left));
     let a = 3 + k * 60;
     let mid = vec3f(hulls[a], hulls[a + 1], hulls[a + 2]) - zero;
     let e1 = eye - mid;

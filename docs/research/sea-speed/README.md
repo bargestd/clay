@@ -90,6 +90,25 @@ So at the water High misses 8.3 (120 a second) by 1.3 to 2.3, and Ultra along th
 
 **Still to win:** group 2 (the small trades in the picture), the sliver case of item 6 (draw only the part of the sea that shows), and on the processor the depth under the camera (0.035), the breakers' pieces (0.025), the wash's pieces (0.015) and sending the wash only when a new one has come.
 
+### Spray drops, boat bits and the small ones (24 December, night)
+
+The picture stays the same. Together they save about 0.1 to 0.2 ms, at the edge of what can be measured, and less than the 0.3 to 0.5 I had estimated.
+
+| | High, before | now | Ultra, before | now |
+|---|---|---|---|---|
+| beside the sea | 11.26 | 11.19 | 17.85 | 17.64 |
+| at the water's edge | 11.24 | 11.19 | | |
+| from 30 m | 14.02 | 13.86 | 21.09 | 20.90 |
+
+A second run on High, with the smaller wash table in: beside the sea 11.91 -> 12.18 (its rounds ran from 10.4 to 14.8, so it says nothing), edge 13.00 -> 12.91, 30 m 15.79 -> 15.71.
+
+- **D, spray drops: built, no gain that shows.** All the spray cost 0.0 to 0.2 ms before and costs about that now.
+- **E, boat bits: built, 0.25 ms close to the jet skis**, nothing from the beach.
+- **Small ones built:** the running total, the multiplications, the built-in unpacking, whole-number rain (no gain in time), the waves' constants kept until a setting changes, plain square roots in most of the Rust, and the wash's table at half the bytes. The Rust for a frame takes the same time as before (0.27 to 0.35 ms).
+- **The wash in half the bytes** is whole numbers of 1/1024 m, not half floats: those step by 8 to 16 mm at the far end of the sheet. Sending it takes the page 0.025 ms for 0.048.
+- **Taken out again: starting the wind waves from the last frame.** Two rounds took as long as five (nine times over: 2.3 ms against 2.2).
+- **Not done:** 32-bit, four-at-a-time sums in the rest of the Rust.
+
 ### The processor's work (after "Move it")
 
 Two things, on High and Ultra. The sea is still off in the game.

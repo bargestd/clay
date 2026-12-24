@@ -28,6 +28,10 @@ fn hypot_n<const N: usize>(v: [f64; N]) -> f64 {
     }
     sum.sqrt() * m
 }
+/// the length of (x, y) by its root alone: a tenth of `hypot`'s time or f64::hypot's, and its last digit may be another. For all that no older
+/// code's bits are held against
+#[inline(always)]
+pub fn root(x: f64, y: f64) -> f64 { (x * x + y * y).sqrt() }
 /// Math.round: halves up
 #[inline]
 pub fn round(x: f64) -> f64 {

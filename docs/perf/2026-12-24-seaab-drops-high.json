@@ -1,0 +1,183 @@
+{
+ "preset": "high",
+ "size": "1920x1080",
+ "b": "surf:0,hulls:0,wakes:0,wakeSpray:0",
+ "a": "",
+ "views": {
+  "sea": {
+   "new": 12.18,
+   "old": 11.91,
+   "without, new": 5.99,
+   "without, old": 6.33,
+   "cpuNew": 0.75,
+   "cpuOld": 0.75,
+   "passesNew": {
+    "waves": 2.01,
+    "wind sea": 1.03,
+    "wakes": 1.41,
+    "breakers": 0.11,
+    "spray": 0.27,
+    "foam": 5.18,
+    "water": 6.46
+   },
+   "passesOld": {
+    "waves": 1.35,
+    "wind sea": 0.98,
+    "wakes": 1.37,
+    "breakers": 0.16,
+    "foam": 4.43,
+    "water": 6.6
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    12.06,
+    10.43,
+    10.5,
+    14.8,
+    13.12,
+    12.91,
+    12.18,
+    11.79
+   ]
+  },
+  "edge": {
+   "new": 12.91,
+   "old": 13,
+   "without, new": 7.88,
+   "without, old": 7.96,
+   "cpuNew": 0.65,
+   "cpuOld": 0.67,
+   "passesNew": {
+    "waves": 4.91,
+    "wind sea": 1.91,
+    "wakes": 3.02,
+    "breakers": 0.17,
+    "spray": 0.23,
+    "foam": 7.49,
+    "water": 4.69
+   },
+   "passesOld": {
+    "waves": 5.34,
+    "wind sea": 2.01,
+    "wakes": 3.27,
+    "breakers": 0.18,
+    "foam": 7.95,
+    "water": 5.41
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    11.8,
+    13.1,
+    13.09,
+    12.65,
+    12.45,
+    12.25,
+    12.91,
+    13.96
+   ]
+  },
+  "oblique": {
+   "new": 15.71,
+   "old": 15.79,
+   "without, new": 7.2,
+   "without, old": 7.37,
+   "cpuNew": 0.7,
+   "cpuOld": 0.68,
+   "passesNew": {
+    "waves": 4.67,
+    "wind sea": 1.85,
+    "wakes": 2.95,
+    "breakers": 0.15,
+    "spray": 0.23,
+    "foam": 7.26,
+    "water": 7.57
+   },
+   "passesOld": {
+    "waves": 3.38,
+    "wind sea": 1.35,
+    "wakes": 2.63,
+    "breakers": 0.16,
+    "foam": 7.95,
+    "water": 7.99
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    16.23,
+    15.42,
+    14.64,
+    15.02,
+    15.71,
+    16.24,
+    15.77,
+    14.99
+   ]
+  }
+ },
+ "bytesNew": {
+  "mb": 87.7547664642334,
+  "top": [
+   "21.3 rgba8unorm 1024x1024x4 mips",
+   "16.0 rgba8unorm 1024x1024x3 mips",
+   "8.3 r16float 3198x1368",
+   "7.7 r16float 1856x1088",
+   "6.2 buffer",
+   "5.3 rgba16float 1024x512 mips",
+   "4.4 depth24plus 1440x810",
+   "4.0 rgba16float 256x256",
+   "4.0 rgba16float 512x512",
+   "3.1 r16float 1280x1280",
+   "2.7 rgba16float 256x256x4 mips",
+   "1.3 rgba8unorm 512x512x1 mips",
+   "1.0 r16float 1024x512",
+   "0.8 rgba8unorm 256x256x3",
+   "0.7 rgba16float 256x256 mips",
+   "0.5 rgba16float 128x256",
+   "0.3 rgba16float 256x136",
+   "0.1 rgba16uint 64x256"
+  ]
+ },
+ "bytesOld": {
+  "mb": 87.48039817810059,
+  "top": [
+   "21.3 rgba8unorm 1024x1024x4 mips",
+   "16.0 rgba8unorm 1024x1024x3 mips",
+   "8.3 r16float 3198x1368",
+   "7.7 r16float 1856x1088",
+   "5.7 buffer",
+   "5.3 rgba16float 1024x512 mips",
+   "4.4 depth24plus 1440x810",
+   "4.0 rgba16float 256x256",
+   "4.0 rgba16float 512x512",
+   "3.1 r16float 1280x1280",
+   "2.7 rgba16float 256x256x4 mips",
+   "1.3 rgba8unorm 512x512x1 mips",
+   "1.0 r16float 1024x512",
+   "0.8 rgba8unorm 256x256x3",
+   "0.7 rgba16float 256x256 mips",
+   "0.5 rgba16float 128x256",
+   "0.3 rgba16float 256x136",
+   "0.3 rgba32float 64x256"
+  ]
+ }
+}

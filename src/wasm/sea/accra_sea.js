@@ -1309,7 +1309,7 @@ export class Sea {
         return v1;
     }
     /**
-     * this frame's pieces (three numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
+     * this frame's pieces (four numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
      * @returns {number}
      */
     lod_pieces() {
@@ -1493,6 +1493,14 @@ export class Sea {
      */
     wash_ptr() {
         const ret = wasm.sea_wash_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * and as the card gets it, made when asked for (chain.rs sent)
+     * @returns {number}
+     */
+    wash_sent() {
+        const ret = wasm.sea_wash_sent(this.__wbg_ptr);
         return ret >>> 0;
     }
 }

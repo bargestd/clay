@@ -690,3 +690,29 @@ Draws / GPU MB / heap: not compared. Main thread: not timed. Download: 0.4 KB of
 Per preset: low 0, medium 0 (no such sea there), high 1, ultra 0.5
 Bench flight: not run (the new sea is off in the game)
 ```
+
+## 24 Dec, late: "build the spray drops, boat bits and the small ones"
+
+Committed with this section. No Quality field: the picture is the same and nothing is traded.
+
+- Spray: `sprayDrops.ts` and `surfMesh.wgsl` `cs_drops`, `cs_dropList`: a drop is worked out once, the living ones are listed in order and drawn with `drawIndirect`.
+- Boats: `lod.rs` gives each piece a bit for each boat that touches it (pieces are four numbers for three, stride 16); `hull.wgsl` steps through the bits.
+- Wash: `chain.rs` `sent`, `rgba16uint`, 1/1024 m from -32 m; read by `wave_common.wgsl` `simAt`. Values seen: -5.0 to 9.5 m.
+- `frame.rs` keeps the waves' constants until a setting changes (the same numbers); `js::root` for `hypot` but in `life.rs` and `blocks.rs`; `frontOut`, `graze`, `unpack4x8unorm`, `dropHash`.
+- Taken out: wind waves sought from last frame's answer (no gain). Not done: wider SIMD.
+- Checks: 66 Rust tests, framecheck, boatcheck, washcheck, washparts, washapart, lifecheck, waterscheck, programscheck High and Ultra, `tsc`. kernelsame to the bit over 270 frames, before the wash's table was halved.
+- Tools: `tools/sea/oldnew.mjs` (the same moment by an older copy of the code and by today's), `older.mjs`, `seaab.mjs --old=1`, `seaflip.mjs --old=1 --rain=1`. The older copies go in `src/render/gpuocean0` and `src/wasm/sea0`; deleted after.
+- Looked at, old beside new: High from the beach at two moments, foam at the knee, jet skis, spray, rain, night; Ultra foam at the knee. By numbers only: 30 m, edge, offshore, under water. Not looked at: rings of rain close up, a film of the wash's edge creeping, the live game.
+
+```
+Perf: spray drops, boat bits, small ones
+Scales with: drops alive, boats a piece touches; caps unchanged
+Frame, before -> after (uncapped, median of 6 rounds x 30 frames by turns, M3 Pro, 1920x1080, tools/seaab.mjs --old=1):
+  High: sea 11.26 -> 11.19, edge 11.24 -> 11.19, oblique 14.02 -> 13.86; Ultra: sea 17.85 -> 17.64, oblique 21.09 -> 20.90
+  High by the jet skis, boat bits alone (seaflip --set=boats): 0.25 less; second High run (8 rounds): +0.27 (scattered), -0.09, -0.08
+Sea's GPU MB: High 87.5 -> 87.8, Ultra 97.6 -> 98.6. Draws / heap: not compared
+Main thread: 0.65 to 0.75 High, unchanged. Download: 728 KB of wasm, about the same
+Per preset: low and medium none (no such sea), high and ultra as above
+Bench flight: not run (the new sea is off in the game)
+Not measured: other hardware, the live game
+```

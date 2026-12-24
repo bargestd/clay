@@ -7,6 +7,9 @@ export interface OceanOptions {
     froth: { bubbles: GPUTextureView; mats: GPUTextureView }; windSea: GPUTextureView;
     /** binding 30, with the surf's own mesh: what the rows of each of its columns have alike (../surfColumns.ts) */
     columns?: GPUBuffer | null;
+    /** bindings 34 and 35, with it: the drops of spray (../sprayDrops.ts) */
+    drops?: GPUBuffer | null;
+    dropList?: GPUBuffer | null;
     /** binding 32, with it: where the columns of the shore's meshes stand (../surfMesh.wgsl along) */
     along?: GPUBuffer | null;
     /** wakes are read (../wakeRead.wgsl, bindings 11 and 29): what of, `setWakes` */
@@ -15,7 +18,7 @@ export interface OceanOptions {
   auxFormat?: GPUTextureFormat;
   /** ACCRA: the grid's and the ribbon's corners and triangles are the host's (../sea.ts), and the island is not drawn: none of them is made */
   ownIndices?: boolean;
-  /** ACCRA: the grid, the ribbon and the surf's own mesh are drawn in pieces, each three numbers (wasm/accra-sea lod.rs; ../surfMesh.wgsl): none of them has
+  /** ACCRA: the grid, the ribbon and the surf's own mesh are drawn in pieces, each four numbers (wasm/accra-sea lod.rs; ../surfMesh.wgsl): none of them has
    *  vertices or indices here, and there is no floor to refract */
   lod?: boolean;
   /** ACCRA: with it: the device has 'clip-distances', and the card cuts the meshes off at their ends, not the shader */

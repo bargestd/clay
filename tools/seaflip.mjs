@@ -2,6 +2,7 @@
 // As seaparts.mjs, for differences too small for it: every variant's pipelines are made first, for each of the sea's meshes by itself, and then
 // they are flipped between, round after round, there and back. A variant is read against the whole of its own round; the medians are printed.
 import { createRequire } from 'node:module';
+import { older } from './sea/older.mjs';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, ''), arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).slice(k.length + 3);
 const Q = process.argv[2] ?? 'high', PORT = arg('port', '5401'), N = +arg('frames', 30), [W, H] = arg('size', '1920x1080').split('x').map(Number), VIEWS = arg('views', 'sea,oblique').split(',');
 const sets = await import(ROOT + '/tools/seaflip.variants.mjs'), all = sets[arg('set', 'default')], want = arg('parts', '').split(',').filter(Boolean), list = want.length ? want : Object.keys(all);
@@ -27,6 +28,7 @@ try {
       window.__made[id] = { out, js: v.js && new Function('S', v.js), undo: v.undo && new Function('S', v.undo) }; return missed; };
     window.__put = (id) => { const o = window.__surf.sea.ocean.ocean; window.__on?.undo?.(window.__surf); for (const [k, was] of Object.entries(window.__first ?? {})) o[k] = was.p; const v = window.__made[id]; window.__on = v; if (v) { Object.assign(o, v.out); v.js?.(window.__surf); } };
   });
+  if (arg('old', '')) await older(page);
   await page.goto(`http://localhost:${PORT}/playground/surf.html?q=${Q}&view=sea&ui=0&hold=1&pane=1&qset=seaWorker:0${arg('qset', '') ? `,${arg('qset', '')}` : ''}`);
   await page.evaluate(() => Promise.race([window.__surf.ready, new Promise((_, no) => setTimeout(() => no(new Error('not ready in 60 s')), 60000))]));
   await page.evaluate(() => {
@@ -34,9 +36,11 @@ try {
     const next = () => new Promise((r) => { go = r; ch.port2.postMessage(0); }), done = async () => { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); await Promise.all(window.__dev.map((d) => d.queue.onSubmittedWorkDone())); for (;;) { const r = gl.clientWaitSync(s, 0, 0); if (r === gl.ALREADY_SIGNALED || r === gl.CONDITION_SATISFIED) break; await next(); } gl.deleteSync(s); };
     window.__batch = async (v, n) => { S.look(...S.views[v]); for (let k = 0; k < 5; k++) { S.step(1 / 60); await next(); } await done(); o?.times?.reset(); const t = performance.now(); for (let k = 0; k < n; k++) { S.step(1 / 60); if (k % 3 === 2) await done(); else await next(); } await done();
       return { ms: (performance.now() - t) / n, water: o?.times?.ms[o.times.names.indexOf('water')] ?? 0, tris: o?.sea.triangles ?? 0 }; };
-    S.views.offshore ??= [9040, S.views.sea[1] - 900, 3, 165, -3]; S.views.away ??= [7000, -5890, 30, 120, -35];
+    S.views.offshore ??= [9040, S.views.sea[1] - 900, 3, 165, -3]; S.views.away ??= [7000, -5890, 30, 120, -35]; S.views.ski ??= [9010, -5372, 2.5, 140, -18];
     window.__js = (s) => new Function('S', 'keep', s)(S, window.__keep);
   });
+  // (--rain=1: it rains)
+  if (arg('rain', '')) await page.evaluate(() => window.__surf.sky(0.9, 0.8));
   for (const id of list) { const missed = await page.evaluate(([id, v]) => window.__make(id, v), [id, all[id]]); if (missed.length) console.log(id, 'NOT FOUND', missed.join(' | ')); }
   // (the small programs are compiled as they are met: every view is gone through first, with every variant)
   for (const id of ['whole', ...list]) { await page.evaluate((id) => window.__put(id), id); for (const w of VIEWS) await page.evaluate(async (w) => { await window.__batch(w, 3); await window.__surf.sea.ocean.programs?.settled; }, w); }

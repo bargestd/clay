@@ -9,6 +9,8 @@ const NOW = process.argv.find((a) => a.startsWith('--kernel='))?.slice(9) ?? `${
 const { chromium } = createRequire(ROOT + '/package.json')('playwright');
 const b = await chromium.launch({ headless: true, channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--enable-features=WebGPU', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 const stop = setTimeout(() => { console.log('stopped: over 170 s'); b.close().finally(() => process.exit(1)); }, 170000);
+// (--piece=3: the older one has three numbers a piece, as till 24 Dec 2026)
+const PIECE = +(process.argv.find((a) => a.startsWith('--piece='))?.slice(8) ?? 4);
 const TWO = `
 import * as WAS from '/__was/accra_sea.js';
 // (not awaited here: a worker that imports a module that waits loses the messages sent to it meanwhile)
@@ -18,14 +20,15 @@ const R = globalThis.__two = { frames: 0, bad: 0, notes: [], now: [], was: [] };
 class SeaTwo extends Sea {
   constructor(n, a, b, c) { super(n, a, b, c); this.t = new WAS.Sea(n.t, a, b, c); }
   frame() {
-    const IN = 208, a = new Float64Array(wasm.memory.buffer, this.in_ptr(), IN); new Float64Array(was.memory.buffer, this.t.in_ptr(), IN).set(a);
+    const IN = 209, a = new Float64Array(wasm.memory.buffer, this.in_ptr(), IN); new Float64Array(was.memory.buffer, this.t.in_ptr(), IN).set(a);
     const time = (f, to) => { const t = performance.now(); f(); to.push(performance.now() - t); };
     const mine = () => time(() => super.frame(), R.now), old = () => time(() => this.t.frame(), R.was);
     if (R.frames++ % 2) { mine(); old(); } else { old(); mine(); }
-    const look = (what, p, q, n) => { if (!p) return; const x = new Uint32Array(wasm.memory.buffer, p, n), y = new Uint32Array(was.memory.buffer, q, n); let d = 0, first = -1; for (let i = 0; i < n; i++) if (x[i] !== y[i]) { if (!d) first = i; d++; } if (d) { R.bad++; if (R.notes.length < 12) R.notes.push('frame ' + R.frames + ', ' + what + ': ' + d + ' of ' + n + ', first ' + first); } };
+    const look = (what, p, q, n) => { if (!p) return; const x = new Uint32Array(wasm.memory.buffer, p, n), y = new Uint32Array(was.memory.buffer, q, n); let d = 0, first = -1; for (let i = 0; i < n; i++) if (x[i] !== y[i]) { if (!d) first = i; d++; } if (d) { const f = new Float32Array(x.buffer, p, n), g = new Float32Array(y.buffer, q, n); let most = 0; for (let i = 0; i < n; i++) most = Math.max(most, Math.abs(f[i] - g[i]) || 0); R.bad++; if (R.notes.length < 12) R.notes.push('frame ' + R.frames + ', ' + what + ': ' + d + ' of ' + n + ', first ' + first + ', at most ' + most + ' as 32-bit numbers'); } };
     const o = new Float64Array(wasm.memory.buffer, this.out_ptr(), 38).slice(), draws = o[26] + o[27] + o[28] + o[29];
     look('its numbers', this.out_ptr(), this.t.out_ptr(), 76); look('the wash', this.wash_ptr(), this.t.wash_ptr(), 64 * 160 * 4); look('the table', this.table_ptr(), this.t.table_ptr(), 4096);
-    look('the pieces', this.lod_pieces(), this.t.lod_pieces(), o[30] * 3); look('the draws', this.lod_draws(), this.t.lod_draws(), draws * 5); look('the runs', this.runs_ptr(), this.t.runs_ptr(), o[10]);
+    { const P = ${PIECE}, x = new Uint32Array(wasm.memory.buffer, this.lod_pieces(), o[30] * 4), y = new Uint32Array(was.memory.buffer, this.t.lod_pieces(), o[30] * P); let d = 0; for (let i = 0; i < o[30] * P; i++) if (y[i] !== x[(i / P | 0) * 4 + i % P]) d++; if (d) { R.bad++; if (R.notes.length < 12) R.notes.push('frame ' + R.frames + ', the pieces: ' + d); } }
+    look('the draws', this.lod_draws(), this.t.lod_draws(), draws * 5); look('the runs', this.runs_ptr(), this.t.runs_ptr(), o[10]);
     if (this.asked) look('the block', this.block_ptr(), this.t.block_ptr(), this.asked);
   }
   ask_block(on) { const n = super.ask_block(on); this.t.ask_block(on); this.asked = on ? n : 0; return n; }

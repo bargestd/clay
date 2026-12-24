@@ -2,7 +2,7 @@
 // The new sea against another (the old one unless --b says otherwise), on playground/surf.html: two held pages in one browser, frames stepped by
 // hand in turns, the clock stopped only when BOTH graphics devices say the batch is drawn. For each view: a frame's time with each, and without
 // any sea; the main thread's share; what each pass takes on the card; and the bytes each page's sea holds on its own device.
-import { createRequire } from 'node:module'; import { mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module'; import { mkdirSync, writeFileSync } from 'node:fs'; import { older } from './sea/older.mjs';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, ''), arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).slice(k.length + 3);
 const Q = process.argv[2] ?? 'high', TAG = process.argv[3] ?? 'run', OLD = arg('b', 'surf:0,hulls:0,wakes:0,wakeSpray:0'), A = arg('a', ''), PORT = arg('port', '5401'), ROUNDS = +arg('rounds', 4), N = +arg('frames', 60), [W, H] = arg('size', '1920x1080').split('x').map(Number);
 const VIEWS = arg('views', 'sea,edge,oblique,air600,under,offshore,sea').split(',');
@@ -12,7 +12,8 @@ const b = await chromium.launch({ headless: true, channel: 'chromium', args: ['-
 const stop = setTimeout(async () => { console.log('stopped: over 170 s'); await b.close().catch(() => {}); process.exit(1); }, 170000);
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], r2 = (x) => Math.round(x * 100) / 100;
 try {
-  const open = async (qset) => {
+  // (--old=1: the second page has an older copy of the sea's code, tools/sea/older.mjs, and what --b says)
+  const open = async (qset, old = false) => {
     const page = await b.newPage({ viewport: { width: W, height: H } }); page.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 200)));
     await page.addInitScript(() => {
       const req = window.GPUAdapter?.prototype.requestDevice, size = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, 'rgba8unorm-srgb': 4, bgra8unorm: 4, r16float: 2, rg16float: 4, rgba16float: 8, r32float: 4, rgba32float: 16, depth24plus: 4, depth32float: 4 };
@@ -24,6 +25,7 @@ try {
         return keep(t.call(this, d), 'texture', `${d.label ?? ''} ${d.format} ${s.join('x')}${m > 1 ? ' mips' : ''}`.trim(), px * (size[d.format] ?? 4) * (d.sampleCount ?? 1)); };
       GPUDevice.prototype.createBuffer = function (d) { return keep(u.call(this, d), 'buffer', d.label ?? 'buffer', d.size); };
     });
+    if (old) await older(page);
     await page.goto(`http://localhost:${PORT}/playground/surf.html?q=${Q}&view=sea&ui=0&hold=1&pane=1${qset ? `&qset=${qset}` : ''}`);
     await page.evaluate(() => Promise.race([window.__surf.ready, new Promise((_, no) => setTimeout(() => no(new Error('not ready in 60 s')), 60000))]));
     await page.evaluate(() => {
@@ -38,7 +40,7 @@ try {
     });
     return page;
   };
-  const [pa, pb] = await Promise.all([open(A), open(OLD)]), out = { preset: Q, size: `${W}x${H}`, b: OLD, a: A, views: {} };
+  const [pa, pb] = await Promise.all([open(A), open(arg('old', '') ? arg('b', '') : OLD, !!arg('old', ''))]), out = { preset: Q, size: `${W}x${H}`, b: OLD, a: A, views: {} };
   for (const [i, v] of VIEWS.entries()) {
     const id = VIEWS.indexOf(v) < i ? `${v} again` : v, R = { a: [], b: [], a0: [], b0: [] };
     for (const p of [pa, pb]) await p.evaluate((v) => window.__surf.look(...window.__surf.views[v]), v);

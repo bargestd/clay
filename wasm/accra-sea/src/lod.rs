@@ -4,7 +4,7 @@
 //! piece in view a level whose cells come out some pixels wide (Quality.seaLod). Small index lists serve all pieces; a piece is three
 //! numbers, and the vertex shader works out its place (src/render/gpuocean/surfMesh.wgsl vs_grid_lod, vs_sheet_lod, vs_wash_lod).
 //! Two pieces side by side are never more than a level apart, and the finer one's edge falls on the coarser one's: no cracks.
-use crate::js::hypot;
+use crate::js::root;
 use crate::sheet::{AHEAD, BACK, DOWN, ROWS, TOP, UNDER};
 
 /// cells a side of a piece of the grid
@@ -49,10 +49,6 @@ impl Cover<'_> {
         })
     }
 }
-
-/// the length of (x, y): f64::hypot is a library's sum here, many times this one's time, for a last digit nothing hangs on
-#[inline(always)]
-fn root(x: f64, y: f64) -> f64 { (x * x + y * y).sqrt() }
 
 fn smooth(a: f64, b: f64, x: f64) -> f64 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 
@@ -116,11 +112,11 @@ pub fn along(cell: f64, reach: f64) -> Vec<[f32; 2]> {
 /// either of the wedge's sides, before her, or so far behind her that the eye sees it over her
 #[derive(Default)]
 pub struct Boats {
-    /// the outward sides of each one's wedge, the way to her, from how far off to how far
-    wedges: [([f64; 2], [f64; 2], [f64; 2], f64, f64); crate::hull::MOST],
+    /// the outward sides of each one's wedge, the way to her, from how far off to how far, which one she is
+    wedges: [([f64; 2], [f64; 2], [f64; 2], f64, f64, u8); crate::hull::MOST],
     n: usize,
-    /// the eye is within one's reach
-    all: bool,
+    /// the eye is within the reach of these (a bit each): they have to do with all of the water
+    all: u8,
     eye: [f64; 2],
     /// what the wakes lie on
     wakes: [[f64; 4]; 16],
@@ -130,35 +126,35 @@ impl Boats {
     /// `boats`: a middle (x, y, z) and a reach each (none: no more of them); `wakes`: boxes, least x and z and most (run.rs; empty: no more). In the world
     pub fn new(eye: [f64; 3], boats: &[f64], wakes: &[f64]) -> Self {
         let mut b = Boats { eye: [eye[0], eye[2]], ..Default::default() };
-        for h in boats.chunks_exact(4).take_while(|h| h[3] > 0.0) {
+        for (k, h) in boats.chunks_exact(4).take(crate::hull::MOST).enumerate().take_while(|(_, h)| h[3] > 0.0) {
             let (x, z) = (h[0] - eye[0], h[2] - eye[2]);
             let d = (x * x + z * z).sqrt();
-            if d <= h[3] + 0.01 { b.all = true; break; }
+            if d <= h[3] + 0.01 { b.all |= 1 << k; continue; }
             let (u, s) = ([x / d, z / d], h[3] / d);
             let c = (1.0 - s * s).sqrt();
             // (no line that passes her higher than this is taken for one she hides, hull.wgsl `high`: a fifth of her length and 0.6 m over her middle,
             // and what she leans; to water no lower than 3 m under her)
             let over = eye[1] - h[1] - (0.6 * h[3] + 0.5);
             let far = if over > 0.5 { (d + h[3]) * (eye[1] - h[1] + 3.0) / over } else { f64::INFINITY };
-            b.wedges[b.n] = ([-u[0] * s - u[1] * c, -u[1] * s + u[0] * c], [-u[0] * s + u[1] * c, -u[1] * s - u[0] * c], u, d - h[3], far);
+            b.wedges[b.n] = ([-u[0] * s - u[1] * c, -u[1] * s + u[0] * c], [-u[0] * s + u[1] * c, -u[1] * s - u[0] * c], u, d - h[3], far, 1 << k);
             b.n += 1;
         }
         for w in wakes.chunks_exact(4).take_while(|w| w[2] > w[0]) { b.wakes[b.w].copy_from_slice(w); b.w += 1; }
         b
     }
-    /// what of theirs there may be in the box from `a` to `b`: HULL, WAKE
-    pub fn touch(&self, a: [f64; 2], b: [f64; 2]) -> u16 {
+    /// what of theirs there may be in the box from `a` to `b`: HULL, WAKE; and which of the boats, a bit each, in the order hull.wgsl has them: a pixel goes
+    /// through those alone (24 Dec 2026)
+    pub fn touch(&self, a: [f64; 2], b: [f64; 2]) -> (u16, u8) {
         let wake = if self.wakes[..self.w].iter().any(|t| a[0] < t[2] && b[0] > t[0] && a[1] < t[3] && b[1] > t[1]) { WAKE } else { 0 };
-        if self.all { return HULL | wake; }
         let m = [0.5 * (a[0] + b[0]) - self.eye[0], 0.5 * (a[1] + b[1]) - self.eye[1]];
         let h = [0.5 * (b[0] - a[0]), 0.5 * (b[1] - a[1])];
         // how far along `n` the box's middle is, and how far it goes either way of that
         let on = |n: &[f64; 2]| (m[0] * n[0] + m[1] * n[1], h[0] * n[0].abs() + h[1] * n[1].abs());
-        let hull = self.wedges[..self.n].iter().any(|(p, q, u, near, far)| {
+        let which = self.wedges[..self.n].iter().fold(self.all, |which, (p, q, u, near, far, bit)| {
             let ((p, dp), (q, dq), (u, du)) = (on(p), on(q), on(u));
-            p - dp <= 0.0 && q - dq <= 0.0 && u + du >= *near && u - du <= *far
+            if p - dp <= 0.0 && q - dq <= 0.0 && u + du >= *near && u - du <= *far { which | bit } else { which }
         });
-        wake | if hull { HULL } else { 0 }
+        (wake | if which != 0 { HULL } else { 0 }, which)
     }
 }
 /// a piece's list has these added where a boat, or a wake, has to do with it: such pieces are drawn by themselves
@@ -186,15 +182,15 @@ pub struct Lod {
     lip: Vec<Run>,
     /// all index lists one after another; taken by the page at the start
     pub index: Vec<u16>,
-    /// this frame's pieces, three numbers each; its draws (indices, pieces, first index, 1 where a boat has to do with them and 2 where a wake has, first piece); how many of those are the surf's, the
+    /// this frame's pieces, four numbers each, the last which boats they have to do with (`Boats`, a bit each); its draws (indices, pieces, first index, 1 where a boat has to do with them and 2 where a wake has, first piece); how many of those are the surf's, the
     /// grid's, the ribbon's, the lip's; triangles in all
-    pub pieces: Vec<[f32; 3]>,
+    pub pieces: Vec<[f32; 4]>,
     pub draws: Vec<[u32; 5]>,
     lips: Vec<[u32; 5]>,
     pub counts: [u32; 4],
     pub triangles: u32,
     /// (index list, how near: nearest first, the piece)
-    picked: Vec<(u16, u16, [f32; 3])>,
+    picked: Vec<(u16, u16, [f32; 4])>,
     /// a row of groups of the grid's blocks, against the view
     groups: Vec<Side>,
 }
@@ -393,8 +389,8 @@ impl Lod {
                         let mask = if last { 0 } else { (z == z0) as u16 | ((z == z1 - 1) as u16) << 1 | ((x == x0) as u16) << 2 | ((x == x1 - 1) as u16) << 3 };
                         // (its rank: by the root of how far off its middle is, 9 km and more all the last)
                         let off = root(ax - own[0] + 0.5 * size - eye[0], az - own[1] + 0.5 * size - eye[1]);
-                        let mask = mask | boats.touch([ax - PAD, az - PAD], [ax + size + PAD, az + size + PAD]);
-                        self.picked.push((mask, (off.sqrt() * 690.0).min(65535.0) as u16, [(x * BLOCK as i32) as f32, (z * BLOCK as i32) as f32, cell as f32]));
+                        let (theirs, which) = boats.touch([ax - PAD, az - PAD], [ax + size + PAD, az + size + PAD]);
+                        self.picked.push((mask | theirs, (off.sqrt() * 690.0).min(65535.0) as u16, [(x * BLOCK as i32) as f32, (z * BLOCK as i32) as f32, cell as f32, which as f32]));
                     }
                     x += 1;
                 }
@@ -418,7 +414,7 @@ impl Lod {
         for (k, reach) in strips.iter().enumerate().take(STRIPS) {
             if reach[0] >= reach[1] { continue; }
             let rank = ((reach[0] - out).max(out - reach[1]).max(0.0) * 60.0).min(65535.0) as u16;
-            let mut found = [(false, 0u8, 0u8, 0u16); 64];
+            let mut found = [(false, 0u8, 0u8, (0u16, 0u8)); 64];
             let count = ((ends.len() - 1) / 4).min(64);
             let far = reach[0].abs().max(reach[1].abs());
             for j in 0..count {
@@ -434,9 +430,9 @@ impl Lod {
                 let room = PAD + 8.0 + 0.05 * root(b[0] - a[0], b[1] - a[1]) + fan;
                 let (lo, hi) = ([a[0] + origin[0] - room, a[1] + origin[1] - room], [b[0] + origin[0] + room, b[1] + origin[1] + room]);
                 let seen = !outside(view, [lo[0], y0, lo[1]], [hi[0], y1, hi[1]]);
-                let theirs = if seen { boats.touch(lo, hi) } else { 0 };
+                let theirs = if seen { boats.touch(lo, hi) } else { (0, 0) };
                 let gap = |v: f64, a: f64, b: f64| (a - v).max(v - b).max(0.0);
-                let (r, h) = (hypot(gap(s.x, a[0], b[0]), gap(s.z, a[1], b[1])), (s.h - 1.5).max(0.0));
+                let (r, h) = (root(gap(s.x, a[0], b[0]), gap(s.z, a[1], b[1])), (s.h - 1.5).max(0.0));
                 let d = (r * r + h * h).sqrt() + 0.01;
                 let wide = self.along[j * CHUNK][1].max(self.along[(j + 1) * CHUNK][1]) as f64;
                 let level = |size: f64, most: usize| if s.want <= 0.0 { 0 } else { (s.want * s.down(d) * d / (s.px * size) + 0.01).log2().clamp(0.0, (most - 1) as f64) as u8 };
@@ -447,11 +443,11 @@ impl Lod {
             for j in 1..count { found[j].1 = found[j].1.min(found[j - 1].1 + 1); }
             for j in (1..count).rev() { found[j - 1].1 = found[j - 1].1.min(found[j].1 + 1); }
             for j in 0..count {
-                let (seen, fine, wide, theirs) = found[j];
+                let (seen, fine, wide, (theirs, which)) = found[j];
                 if !seen { continue; }
                 let mask = (j > 0 && found[j - 1].1 > fine) as usize | ((j + 1 < count && found[j + 1].1 > fine) as usize) << 1;
                 let list = (fine as usize * WIDE + wide as usize) * 4 + mask + if wash { dry(&self.along[j * CHUNK..=(j + 1) * CHUNK], 1 << wide).clamp(1, CUTS.len() - 1) << 8 } else { 0 };
-                self.picked.push((list as u16 | theirs, rank, [(j * CHUNK) as f32, k as f32, 0.0]));
+                self.picked.push((list as u16 | theirs, rank, [(j * CHUNK) as f32, k as f32, 0.0, which as f32]));
             }
         }
         self.close(|l| &l.shore, if wash { 2 } else { 0 });
@@ -521,11 +517,15 @@ mod tests {
                 }))
             };
             let hit = (0..64).any(|k| of([a[0] + (b[0] - a[0]) * (k % 8) as f64 / 7.0, a[1] + (b[1] - a[1]) * (k / 8) as f64 / 7.0]));
-            if Boats::new(eye, &h, &[]).touch(a, b) != 0 { idle += !hit as u32; } else { clear += 1; assert!(!hit, "{eye:?} {h:?} {a:?} {b:?}"); }
+            // (she is the third of four: the others are out of the way, or the eye is among them. Her bit is hers)
+            let four = [h[0], 0.0, h[2] + 5000.0, 3.0, eye[0], 0.0, eye[2], 2.0, h[0], h[1], h[2], h[3], 9000.0, 0.0, 9000.0, 3.0];
+            let (one, many) = (Boats::new(eye, &h, &[]).touch(a, b), Boats::new(eye, &four, &[]).touch(a, b));
+            assert!(one.1 == (many.1 >> 2) & 1 && many.1 & 2 != 0 && (one.0 != 0) == (one.1 != 0));
+            if one.0 != 0 { idle += !hit as u32; } else { clear += 1; assert!(!hit, "{eye:?} {h:?} {a:?} {b:?}"); }
         }
         assert!(clear > 20000 && idle < 6000, "{clear} clear, {idle} taken for nothing");
         let w = Boats::new([0.0; 3], &[0.0; 32], &[10.0, 10.0, 30.0, 30.0, 0.0, 0.0, 0.0, 0.0]);
-        assert!(w.touch([29.0, 5.0], [40.0, 11.0]) == WAKE && w.touch([31.0, 5.0], [40.0, 11.0]) == 0);
+        assert!(w.touch([29.0, 5.0], [40.0, 11.0]) == (WAKE, 0) && w.touch([31.0, 5.0], [40.0, 11.0]) == (0, 0));
     }
     /// the ribbon's parts are all of it, whatever part is free of waves, and lie one after another in the list
     #[test]

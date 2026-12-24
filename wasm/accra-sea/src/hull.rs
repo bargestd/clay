@@ -5,6 +5,7 @@
 //! (src/render/kit/material.ts FLOAT_NORMAL). When the physics floats the boats it writes the block instead, with the water
 //! that stands inside them.
 
+use crate::js;
 use crate::view;
 
 pub const STATIONS: usize = 16;
@@ -125,10 +126,10 @@ impl Hulls {
     /// picture has any of (view.rs), still the nearest first
     pub fn frame(&mut self, x: f64, z: f64, t: f64, riding: bool, lift: f64, most: usize) -> usize {
         let n = self.rows.len() / ROW;
-        if self.gone as f64 > AGAIN || self.from.is_none_or(|f| (f[0] - x).hypot(f[1] - z) > AGAIN) {
+        if self.gone as f64 > AGAIN || self.from.is_none_or(|f| js::root(f[0] - x, f[1] - z) > AGAIN) {
             self.from = Some([x, z]);
             self.gone = 0.0;
-            let far = |k: usize| { let m = &self.rows[k * ROW..]; (m[12] as f64 - x).hypot(m[14] as f64 - z) };
+            let far = |k: usize| { let m = &self.rows[k * ROW..]; js::root(m[12] as f64 - x, m[14] as f64 - z) };
             let mut near: Vec<(f64, usize)> = (0..n).map(|k| (far(k), k)).filter(|v| v.0 < REACH && !self.how[v.1].1).collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             self.near.clear();

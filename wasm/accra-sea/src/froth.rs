@@ -85,7 +85,7 @@ pub fn bubbles() -> Vec<u8> {
         for j in y.floor() as i32 - reach..=y.floor() as i32 + reach + 1 {
             for i in x.floor() as i32 - reach..=x.floor() as i32 + reach + 1 {
                 let (dx, dy) = (i as f64 + 0.5 - x, j as f64 + 0.5 - y);
-                let d = js::hypot(dx, dy);
+                let d = js::root(dx, dy);
                 let o = ((j & M) * N as i32 + (i & M)) as usize;
                 if d - r < near[o] as f64 && d < r + 3.0 { near[o] = (d - r) as f32; out[o * 4 + 3] = num; }
                 if d > r + 0.5 { continue; }

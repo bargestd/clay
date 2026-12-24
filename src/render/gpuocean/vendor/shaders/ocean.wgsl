@@ -67,6 +67,8 @@ struct VSOut {
   // ACCRA (SURF): on the surf's own mesh: how far before its wave's crest (m), how far along its front (0 at the crest to 1 at the foot;
   // less behind, more before), which way that faces: up the beach, and up
   @location(12) sect: vec4f,
+  // ACCRA (HULLS): which boats have to do with this piece of the water (../hull.wgsl hullSide), a bit each: all, where it is not drawn in pieces
+  @location(13) @interpolate(flat, either) boats: u32,
 }
 
 // ACCRA (SURF): white water under the night sky has that sky's colour, and is the lightest thing on the sea (it was darker than what
@@ -704,6 +706,7 @@ fn gridVertex(wv: vec3f) -> VSOut {
   if (WAKES > 0.5) { y += wakeHigh(dispXZ, wv.z); }
   var out: VSOut;
   out.world = vec3f(dispXZ.x, y, dispXZ.y);
+  out.boats = 0xffffffffu;
   out.gridXZ = xz;
   out.cut = max(mix(-1.0, sOffD - sJ0, inFilm), gone);
   out.st = vec2f(-1000.0, 0.0);
@@ -869,6 +872,7 @@ fn ribbonVertex(b: f32, col: f32, coastP: vec2f, coastN: vec2f, cell: f32, ends:
     y += washNose(b, max(out.rode.x, out.rode.y)) * ends;
   }
   out.world = vec3f(dispXZ.x, y, dispXZ.y);
+  out.boats = 0xffffffffu;
   out.gridXZ = matWorld;
   out.cut = gone;
   out.st = vec2f(b, col);
@@ -965,6 +969,14 @@ fn rippleGust(xz: vec2f) -> f32 {
 
 // ACCRA (SURF): the slope of the rings rain makes, where a pixel can see them: two sheets of cells 28 and 41 cm wide, a
 // drop in each at a place and a moment of its own, its ring opening and dying in about 0.6 s
+// (a drop's numbers by mixing the bits of whole ones: no sine, and alike on every card. 24 Dec 2026)
+fn dropHash(a: vec3i) -> vec3f {
+  var v = bitcast<vec3u>(a) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> vec3u(16u);
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec3f(v >> vec3u(8u)) / 16777216.0;
+}
 fn rainRings(xz: vec2f, px: f32) -> vec2f {
   let near = 1.0 - smoothstep(0.012, 0.05, px);
   if (near <= 0.0) { return vec2f(0.0); }
@@ -973,9 +985,8 @@ fn rainRings(xz: vec2f, px: f32) -> vec2f {
     let size = select(0.41, 0.28, k == 0);
     let q = xz / size + f32(k) * 17.3;
     let c = floor(q);
-    let t = u.time * 1.6 + fract(sin(dot(c, vec2f(12.9898, 78.233))) * 43758.5453);
-    let n = c + floor(t) * vec2f(3.1, 7.7);
-    let h = fract(sin(vec2f(dot(n, vec2f(127.1, 311.7)), dot(n, vec2f(269.5, 183.3)))) * 43758.5453);
+    let t = u.time * 1.6 + dropHash(vec3i(vec2i(c), k)).x;
+    let h = dropHash(vec3i(vec2i(c), i32(t) * 2 + k + 7)).xy;
     if (h.x * 0.9 > accra.air.y) { continue; }
     let d = (q - c - (0.3 + 0.4 * h)) * size;
     let r = length(d);
@@ -1273,7 +1284,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var hullBy = vec3f(9.0, 0.0, -1.0);
   // (where on the picture there can be one: host.ts knows it with the surf only)
   if (HULLS > 0.5 && accra.spray.w > 0.5 && (SURF < 0.5 || (all(in.clip.xy >= accra.hullRect.xy) && all(in.clip.xy <= accra.hullRect.zw)))) {
-    hullBy = hullSide(in.world + vec3f(0.0, in.lvl, 0.0), u.cameraPos, vec3f(accra.origin.x, 0.0, accra.origin.y));
+    hullBy = hullSide(in.world + vec3f(0.0, in.lvl, 0.0), u.cameraPos, vec3f(accra.origin.x, 0.0, accra.origin.y), in.boats);
     if (hullBy.x < 0.0) { return AccraOut(vec4f(0.0), vec4f(0.0)); }
   }
   // ACCRA: the camera in the surface's own frame (see VSOut.lvl); gpuocean read u.cameraPos here and below
@@ -1984,7 +1995,8 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     // Fresnel on the air side; at and past the critical angle it saturates to a
     // full mirror, which is what closes the rim of the window
     let cosAir = clamp(dot(tRay, -nUW), 0.0, 1.0);
-    let fresUp = select(0.02 + 0.98 * pow(1.0 - cosAir, 5.0), 1.0, tir);
+    let graze = 1.0 - cosAir;
+    let fresUp = select(0.02 + 0.98 * (graze * graze) * (graze * graze) * graze, 1.0, tir);
     // skyColor already carries the sun disc, so the window shows the sun on its
     // own; the above-water spec lobe belongs to the other side of the interface
     let underside = mix(skyColorRough(tRay, SKY, 3.0), mirror, fresUp);
@@ -2216,6 +2228,7 @@ fn vs_land(in: VSIn) -> VSOut {
   let xz = wv.xy;
   var out: VSOut;
   out.world = vec3f(xz.x, terrainHeight(xz), xz.y);
+  out.boats = 0u;
   out.gridXZ = xz;
   out.cut = -1.0;
   out.st = vec2f(-1000.0, 0.0);

@@ -157,6 +157,7 @@ export const sea_wash_in: (a: number, b: number, c: number, d: number, e: number
 export const sea_wash_laid: (a: number) => number;
 export const sea_wash_out: (a: number) => [number, number];
 export const sea_wash_ptr: (a: number) => number;
+export const sea_wash_sent: (a: number) => number;
 export const seanoise_all: (a: number) => [number, number];
 export const seanoise_field: (a: number, b: number, c: number, d: number) => void;
 export const seanoise_new: (a: number) => number;

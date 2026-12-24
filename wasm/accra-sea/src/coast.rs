@@ -1,7 +1,7 @@
 //! The waterline near the camera as a table by arclength (src/render/gpuocean/accraCoast.ts, in TypeScript until 23 Dec
 //! 2026): the zero contour of the coast field, traced both ways from the point nearest the camera and slid along as it
 //! moves, which the shore ribbon is drawn along and the wash's columns follow.
-use crate::js::hypot;
+use crate::js::root;
 
 /// entries and spacing of the table: MAIN_TABLE_N and MAIN_TABLE_STEP in vendor/shaders/ocean.wgsl
 pub const TABLE_N: usize = 2048;
@@ -46,7 +46,7 @@ impl Field {
         let e = 3.0;
         let gx = self.at(x + e, z) - self.at(x - e, z);
         let gz = self.at(x, z + e) - self.at(x, z - e);
-        let l = hypot(gx, gz);
+        let l = root(gx, gz);
         if !(l > 1e-6) { return None; }
         Some([gx / l, gz / l])
     }
@@ -157,7 +157,7 @@ impl Coast {
             let mut s = [0.0f64; 2];
             for k in -w..=w { for c in 0..2 { s[c] += a[at(k)][c] as f64; } }
             for k in 0..TABLE_N as i64 {
-                let l = hypot(s[0], s[1]).max(1e-6);
+                let l = root(s[0], s[1]).max(1e-6);
                 self.up[k as usize] = [(s[0] / l) as f32, (s[1] / l) as f32];
                 for c in 0..2 { s[c] += a[at(k + w + 1)][c] as f64 - a[at(k - w)][c] as f64; }
             }
@@ -263,7 +263,7 @@ impl Coast {
         let k = ((t / TABLE_STEP + CENTRE).round().max(0.0) as usize).min(TABLE_N - 1);
         let c = self.p[k];
         let first = self.room.0[0].is_nan() && self.room.2 == [0.0; 2];
-        if !(hypot(c[0] - self.room.0[0], c[1] - self.room.0[1]) < 4.0) {
+        if !(root(c[0] - self.room.0[0], c[1] - self.room.0[1]) < 4.0) {
             self.room.0 = c;
             self.room.1 = self.reach(k, most, out);
         }
@@ -318,7 +318,7 @@ impl Coast {
         let (p, q, m, n) = (self.p[j], self.p[j + 1], self.up[j], self.up[j + 1]);
         let nx = m[0] as f64 * (1.0 - a) + n[0] as f64 * a;
         let nz = m[1] as f64 * (1.0 - a) + n[1] as f64 * a;
-        let inv = 1.0 / hypot(nx, nz).max(1e-6);
+        let inv = 1.0 / root(nx, nz).max(1e-6);
         let over = (f - fc) * TABLE_STEP;
         [
             (p[0] * (1.0 - a) + q[0] * a - self.origin[0] - nz * inv * over + nx * inv * self.shift) as f32,
