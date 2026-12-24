@@ -185,6 +185,12 @@ interface AccraApi {
   roofTanks?: RoofTanks | null;
   trade?: Trade | null;
   masts?: TelecomMasts | null;
+  aerials?: Aerials | null;
+  /** the yards' pots and ridges (src/render/yardPlants.ts), for the look drivers */
+  yardPots?: YardPots | null;
+  /** the yards' plants off or back (the cost driver's live A/B): the workers told, the loaded plants made again */
+  yardShare?: (on: boolean) => void;
+  balconies?: Balconies | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
@@ -1412,6 +1418,16 @@ async function main(): Promise<void> {
   api.roofTanks = roofTanks;
   api.trade = trade;
   api.masts = masts;
+  api.aerials = aerials;
+  api.yardPots = yardPots;
+  api.yardShare = (on) => {
+    pool.setYardShare(on);
+    const d = frame.detail;
+    streaming.refresh(['veg'], d[0], d[1], d[2], d[3]);
+  };
+  api.balconies = balconies;
+  // (the fans' speed as a live value the graphs and the editor's Graphs tab set: src/game/params.ts, a uniform)
+  if (acUnits) bindParam('acUnits.fanSpeed', () => acUnits.spin, (v) => { acUnits.spin = v; });
   (api as unknown as Record<string, unknown>).params = { get: getParam, set: setParam, values: paramValues };
   // (the graphs' "When the world loads": the world's values a graph sets, from the start: src/game/graphLoad.ts)
   runLoadGraphs();

@@ -1,6 +1,6 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
-import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, GenInit, GenModelResult, GenResponse, GenSculpt, GenZones, GenRamps, LayerKind, GenFlush, GenRoadLive } from './protocol';
+import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, GenInit, GenModelResult, GenResponse, GenSculpt, GenZones, GenRamps, GenRoadLooks, LayerKind, GenFlush, GenRoadLive, GenYardShare } from './protocol';
 import type { LandmarkMesh } from '../gen/landmark';
 import type { EntityBase } from '@sculptor/core/types';
 
@@ -96,6 +96,11 @@ export class GenPool {
   /** the barriers the game's crashes bent or knocked out, to every worker (before their wall chunks are made again) */
   setBarriers(msg: GenBarriers): void {
     for (const s of this.slots) s.worker.postMessage(msg);
+  }
+
+  /** the yards' plants off or back in every worker (protocol GenYardShare) */
+  setYardShare(on: boolean): void {
+    for (const s of this.slots) s.worker.postMessage({ type: 'yardShare', on } satisfies GenYardShare);
   }
 
   submit(job: Omit<Job, 'id'>): Job {

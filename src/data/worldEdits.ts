@@ -49,6 +49,12 @@ export interface BuildingEdit {
   coping?: boolean;
   /** a secret roof's back corner left open for the water tanks, or not (the generator's otherwise) */
   tankDeck?: boolean;
+  /** the yard's plants (src/gen/yardPlants.ts): on or off (the preset's share otherwise), how many (0 to 2 times the
+   *  preset's), which kinds (YARD_KINDS bits; all otherwise), and a garden or not (the house's own hash otherwise) */
+  yardPlants?: boolean;
+  yardDensity?: number;
+  yardKinds?: number;
+  yardGarden?: boolean;
   /** roof material: 'sheet' | 'tile' | 'concrete' */
   roofMat?: string;
   /** '#rrggbb' */

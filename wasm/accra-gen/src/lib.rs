@@ -7,7 +7,10 @@
 use earcut::Earcut;
 use wasm_bindgen::prelude::*;
 
+pub mod balcony;
+pub mod balcony_select;
 pub mod crash;
+pub mod cuts;
 pub mod fence;
 pub mod forecourts;
 pub mod fracture;
@@ -16,6 +19,8 @@ pub mod roads;
 pub mod roof;
 pub mod skeleton;
 pub mod walls;
+pub mod yard;
+pub mod yardplants;
 // (the ground's height, held once a worker in this module: its exports go out with these)
 pub use accra_ground::{crossings::RailCrossings, GroundBed, GroundMesh, GroundTerrain};
 

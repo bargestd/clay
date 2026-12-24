@@ -10,7 +10,14 @@ import { CATEGORIES, isPlaced, recOf } from '../modules/placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
 import { SHOP_GATES } from '../../data/worldEdits';
 import { LANDMARKS } from '../../hero/landmarks.gen';
-import { shapeSection } from '../modules/buildingShape';
+import { placedSize, shapeSection } from '../modules/buildingShape';
+import { balconySection } from './balcony';
+import { openingsSections, porchSections } from './openings';
+import { aerialsSection } from './aerials';
+import { YARD_RESET, yardPlantsSection } from './yardPlants';
+import { concreteData, concreteSection } from '../ui/look/concreteItems';
+import { SHOP_KINDS as SHOP_GOODS } from '../../render/shopStock';
+import { buildingConcrete } from '../../gen/buildingConcrete';
 
 // ------------------------------------------------------------------ one of the city's
 const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' },

@@ -35,7 +35,7 @@ import { Crossings } from '../rail/crossings';
 import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setDrainCover, setRoadMedians, setRoadWear, setTrackModelled, setRailCrossings, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type ConcMesh, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunkRs, decodeVeg, vegTransfer, type VegChunk, type VegPack } from '../gen/vegetation';
 import { plantsKit } from '../veg/dealTables';
-import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
+import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits, type ChunkBuildingEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants, roadSurfaces, type RoadSurfaces } from '../gen/worldEditsPlants';
 import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
@@ -85,6 +85,10 @@ let balcOn = false;                         // the balconies (Quality.balconies 
 let yardShare = 0;                         // the share of pitched-roof houses with tanks in the yard (Quality.yardTanks)
 /** the yard spots of the pack tiles near (pipeline yards.py; null where a tile has none) */
 const yardPacks = new Map<string, Promise<YardData | null>>();
+/** the yards' plants (Quality.yardPlants, yardShrubs, yardPots: src/gen/yardPlants.ts): the share, and what is drawn */
+let yardPlantsShare = 0, yardPlantsLevel = 0;
+/** the preset's, kept while a live A/B has the yards' plants off (GenYardShare) */
+let yardPreset: [number, number] = [0, 0];
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
 let nearTops = false;                      // each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
@@ -135,12 +139,26 @@ function getYards(file: string): Promise<YardData | null> {
   return p;
 }
 
+/** a chunk's yard job (src/gen/yardPlants.ts): its pack tile's g_ file, its slice of the building pack, its edits */
+function yardJob(slice: ChunkSlice, key: number, centre: [number, number], ed: ChunkBuildingEdits | null): YardJob {
+  return { url: url(`packs/g_${slice.ci >> 2}_${slice.cj >> 2}.bin`), slice, key, centre, size: chunkSize, share: yardPlantsShare,
+    level: yardPlantsLevel, ed, ready: fractureKernelReady };
+}
+/** a chunk's plants with its yards' (the vegetation's job and the collision's: the same plants) */
 /** a chunk's road surfaces (src/gen/worldEditsPlants.ts roadSurfaces), null where it has none */
 async function roadsOf(ci: number, cj: number): Promise<RoadSurfaces | null> {
   const pk = await getPack(roadPack(`packs/r_${ci >> 2}_${cj >> 2}.bin`, ci, cj)).pack.catch(() => null);
   const sl = pk?.roads ? pk.chunks.find((c) => c.ci === ci && c.cj === cj) : null;
   return pk?.roads && sl ? roadSurfaces(pk.roads, sl.surf.first, sl.surf.count, pk.quant) : null;
 }
+
+async function withYards(v: VegChunk | null, ci: number, cj: number, key: number, centre: [number, number]): Promise<VegChunk | null> {
+  const pk = await getPack(`packs/p_${ci >> 2}_${cj >> 2}.bin`).pack.catch(() => null);
+  const sl = pk?.chunks.find((c) => c.ci === ci && c.cj === cj);
+  if (!pk || !sl || !terrain) return v;
+  return yardMerge(v, yardJob(sl, key, centre, buildingEditsFor(pk, sl, centre)), terrain);
+}
+
 function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
   const hit = vegPacks.get(file);
   if (hit) {
@@ -254,8 +272,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const centreV: [number, number] = [detail[0] + (vci + 0.5) * chunkSize, detail[1] + (vcj + 0.5) * chunkSize];
     // (with the editor's plant edits: src/gen/worldEdits.ts)
     // (outside the blocks isolated in the editor there are no plants while they are)
+    // (the yards' plants put in first, src/gen/yardPlants.ts, so the editor takes out, moves and changes them as any)
     const vegOn = !!terrain && (!plantsOnly || plantsOnly.has(`${vci},${vcj}`));
     let veg = vegOn ? buildVegChunkRs(kitV, vd, m.cj, centreV, chunkSize, terrain!, vegDensity, vegSlot) : null;
+    if (vegOn && yardPlantsLevel) veg = await withYards(veg, vci, vcj, m.cj, centreV);
     // (with the trees' default leaves, the road-side ones: the chunk's road surfaces, from its road pack)
     if (vegOn) veg = editPlants(kitV, veg, m.cj, centreV, chunkSize, terrain!, vegDensity, leafTrees ? await roadsOf(vci, vcj) : undefined);
     const vmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, veg, fetchMs: fetchMsV, fetchBytes: vc ? 0 : vd.bytes };
@@ -315,8 +335,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
       // (the plants as the view has them: the preset's density, the editor's edits: src/gen/vegetation.ts)
       const vk = m.ci * 4096 + m.cj;
+      // (the yards' first, as the vegetation's job has them)
       const plantsOn = !plantsOnly || plantsOnly.has(`${m.ci},${m.cj}`);
       let plants = vd && plantsOn ? buildVegChunkRs(kitC!, vd, vk, centreC, chunkSize, terrain, vegDensity, vegSlot) : null;
+      if (yardPlantsLevel && plantsOn) plants = await withYards(plants, m.ci, m.cj, vk, centreC);
       if (vd && plantsOn) plants = editPlants(kitC!, plants, vk, centreC, chunkSize, terrain, vegDensity);
       const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
       collide = collideBase(key, centreC, chunkSize, terrain,
@@ -367,6 +389,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
   const slice = pack.chunks.find((c) => c.ci === m.ci && c.cj === m.cj);
   const centre: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
   let mesh = null, road = null, det = null;
+  let balc: BalconyParts | null = null;
+  let yardRecs: Float32Array | null = null;
   let heroMesh: HeroMesh | null = null;
   if (slice && terrain) {
     if (m.kind === 'bdetail') {
@@ -382,6 +406,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const yards = yardShare > 0 ? await getYards(m.file.replace('packs/p_', 'packs/y_')) : null;
       const bd = buildBuildingDetail(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare, yards, yardShare, ed);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
+      // (the balconies, Quality.balconies: the same buildings, src/gen/balconyChunk.ts)
+      if (balcOn) balc = buildBalconyChunk(pack, slice, centre, terrain, skip, ed, pw, chunkSize);
+      // (the yards' pots and the gardens' ridges: src/gen/yardPlants.ts, drawn by src/render/yardPlants.ts)
+      if (yardPlantsLevel >= 3) yardRecs = await yardProps(yj, terrain);
     } else if (m.kind === 'buildings' || (m.kind === 'rparts' && m5)) {
       if (m5) await m5;
       // (the roofs' parts, Quality.roofParts: the same shells planned again, their parts built in place of them)
@@ -453,6 +481,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
   // (a parts record's own arrays are shared empties: only its tiles' go across)
   const transfer: ArrayBufferLike[] = mesh ? (mesh.tiles ? [mesh.bounds.buffer, ...mesh.tiles.flatMap(meshBufs)] : meshBufs(mesh)) : roadTransfer(road, det);
   transfer.push(...heroTransfer(heroMesh));
+  if (tops) transfer.push(tops.data.buffer);
+  if (balc) transfer.push(balc.index.buffer, ...balc.lists.map((l) => l.buffer));
+  if (yardRecs) transfer.push(yardRecs.buffer);
   active.delete(m.id);
   scope.postMessage(msg, transfer as Transferable[]);
 }
@@ -549,6 +580,8 @@ function handle(m: GenRequest): void {
     setRoofKit((m.roofKit ?? 0) > 0);
     setSecretRoofs(m.secretRoofs ?? 0);
     yardShare = m.yardTanks ?? 0;
+    yardPlantsShare = m.yardPlants ?? 0; yardPlantsLevel = yardLevel(yardPlantsShare, m.yardShrubs === true, m.yardPots ?? 0);
+    yardPreset = [yardPlantsShare, yardPlantsLevel];
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
     // (the same wasm module as the M5 kernel: loaded once, after it when it loads, or a second instance would replace
     // the first under the buildings' mesher: "memory access out of bounds")
@@ -564,7 +597,7 @@ function handle(m: GenRequest): void {
       .catch((e: unknown) => { console.error('the ground kernel', e); })
       .then(() => { held = null; wait.forEach(handle); });
   } else if (m.type === 'flush') {
-    packs.clear(); wallPacks.clear(); vegPacks.clear(); yardPacks.clear();
+    packs.clear(); wallPacks.clear(); vegPacks.clear(); yardPacks.clear(); yardFlush();
     reloads++;
   } else if (m.type === 'roadLive') {
     liveRoads.clear();
@@ -584,6 +617,8 @@ function handle(m: GenRequest): void {
       terrain.sculpt ??= new SculptField(m.grid);
       for (const k in m.tiles) terrain.sculpt.set(k, m.tiles[k]);
     }
+  } else if (m.type === 'yardShare') {
+    [yardPlantsShare, yardPlantsLevel] = m.on ? yardPreset : [0, 0];
   } else if (m.type === 'barriers') {
     // the barriers the game's crashes bent or knocked out (src/game/barriers.ts): every wall chunk made from now on has them
     setBarrierDamage(m.bends, m.damage, m.want);

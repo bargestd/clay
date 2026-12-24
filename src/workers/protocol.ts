@@ -110,7 +110,10 @@ export interface GenBarriers { type: 'barriers'; bends: Float32Array; damage: Fl
  *  ("ci,cj" -> its URL on the dev server, /__roadlive/pack/...), sent whole whenever it changes, before those chunks are
  *  made again; every other chunk reads the live packs */
 export interface GenRoadLive { type: 'roadLive'; chunks: Record<string, string> }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenRamps | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers | GenRoadLive;
+/** the yards' plants off, or back as the preset has them, in the chunks made from now on (the cost driver's live A/B,
+ *  tools/looks/yardplantsprof.mjs, through AccraApi.yardShare; src/gen/yardPlants.ts) */
+export interface GenYardShare { type: 'yardShare'; on: boolean }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenRamps | GenRoadLooks | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers | GenRoadLive | GenYardShare;
 /** the bridges (src/bridges, world.json `bridges`): the road chunks build them in place of the old decks; all of them at
  *  load, then the ones the editor changes (src/bridges/types.ts BridgeUpdate) */
 export interface GenBridges extends BridgeUpdate { type: 'bridges' }

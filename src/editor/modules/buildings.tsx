@@ -53,6 +53,14 @@ function buildingEntity(key: string, i: number): EntityBase | null {
       shopGate: ed.shopGate ?? -1, shopOpen: ed.shopOpen ?? -1,
       // (its outline reshaped: src/editor/modules/buildingShape.tsx)
       shape: ed.shape ?? null,
+      // (its balconies: src/editor/panels/balcony.tsx)
+      balcony: ed.balcony ?? null,
+      // (its doors and windows: src/editor/panels/openings.tsx)
+      ...openingsData(ed),
+      // (its TV aerials: src/editor/panels/aerials.tsx)
+      ...aerialsData(ed),
+      // (its yard's plants: src/editor/panels/yardPlants.tsx)
+      ...yardPlantsData(ed),
     },
   });
 }
@@ -115,6 +123,14 @@ function editOf(e: EntityBase): BuildingEdit {
   if (Number(x.shopOpen) >= 0) out.shopOpen = +Number(x.shopOpen).toFixed(2);
   // its outline, reshaped (src/editor/modules/buildingShape.tsx)
   if (Array.isArray(x.shape) && x.shape.length) out.shape = x.shape as number[][];
+  // its balconies (src/gen/balconies.ts BalconyEdit; src/editor/panels/balcony.tsx)
+  if (x.balcony && typeof x.balcony === 'object' && Object.keys(x.balcony).length) out.balcony = x.balcony as BuildingEdit['balcony'];
+  // its doors, windows and bars (src/gen/openings.ts; src/editor/panels/openings.tsx)
+  openingsEdit(x, out);
+  // its TV dishes and Yagi (src/gen/aerials.ts)
+  aerialsEdit(x, out);
+  // its yard's plants (src/gen/yardPlants.ts)
+  yardPlantsEdit(x, out);
   return out;
 }
 
@@ -132,6 +148,8 @@ function writeEdit(e: EntityBase): void {
   // (the authored buildings' small parts too: 'hdetail' is the same buildings again, near the camera)
   // (and its collision, where the game has it: a moved or reshaped building is solid where it now stands)
   regenBlock(key, ['buildings', 'bdetail', 'hdetail', 'rparts', 'collide']);
+  // (and its plants: the yard's dealt again, src/editor/panels/yardPlants.tsx)
+  yardRegen(key);
 }
 
 // ------------------------------------------------------------------ the outline of the one being edited

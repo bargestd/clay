@@ -584,6 +584,6 @@ export function buildingDetailLayer(props: Props, q: Quality, balc?: { set(key: 
       yardPropsSink.set(c.key, r.yardPots);
       return { objects: [], bytes: bytes + (r.yardPots?.byteLength ?? 0), tris: 0, items: (d?.props.length ?? 0) / 6 };
     },
-    detach(c: { key: number }, _a: Attached) { props.set(BUILDING_PROPS_KEY + c.key, null); },
+    detach(c: { key: number }, _a: Attached) { props.set(BUILDING_PROPS_KEY + c.key, null); balc?.set(c.key, null); yardPropsSink.set(c.key, null); },
   };
 }
