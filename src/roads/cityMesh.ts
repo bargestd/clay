@@ -8,6 +8,7 @@
 // car parks are taken from its surface mesh (convertClaySurfaces) and its painted lines from its marking mesh
 // (markingDecals); the kerbs, footways and verges are laid here, along the stations the road's sides work out
 // (src/roads/sideMeshes.ts). Worker code.
+import { dustEighths } from './cityLook';
 import type { BufferGeometry } from 'three';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { paverParams } from '../gen/roadKinds';
@@ -130,7 +131,7 @@ export function wearParams(look: RoadLook, lanes: number, oneWay: boolean): Rgb 
  * (a small number there): their dust is as it always was.
  */
 export function dustCode(look: Pick<RoadLook, 'dust' | 'dustAmount'>): number {
-  return 64 * (1 + Math.round(Math.min(2, Math.max(0, look.dustAmount)) * 8) + (look.dust ? 0 : 32));
+  return dustEighths(look.dustAmount, look.dust);
 }
 
 export const paverOf = (p: PaverLook, angle: number): Rgb =>

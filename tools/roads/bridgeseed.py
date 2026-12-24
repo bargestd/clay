@@ -217,11 +217,18 @@ def dp(xy, z, keep):
 
 
 # the road on a bridge: a drawn road's data (src/bridges/road.ts roadFromSettings: the class by its lanes and width,
-# lanes within the class's, the width shared out between them, the look's material by the deck's surface layer, no
+# lanes within the class's, the width shared out between them, what it is made of by the deck's surface layer, no
 # sides), in the order the editor keeps its keys (src/bridges/road.ts ROAD_KEYS)
 CLASS_LANES = {"track": (1, 2), "lane": (1, 2), "residential": (1, 4), "arterial": (2, 6)}
 MATERIAL_OF_LAYER = {0: "asphalt", 1: "asphaltWorn", 2: "asphaltDusty", 3: "concrete", 4: "concreteOld", 5: "pavers", 6: "laterite", 7: "gravel"}
 NO_SIDE = {"on": {"curb": False, "footway": False, "drain": False, "plants": False}}
+
+
+def city_own(mat):
+    """what the road a bridge carries is made of, as its record keeps it (src/bridges/road.ts `base`: what the deck is made
+    of until its own look says otherwise); every asphalt is the city's one (src/roads/look.ts CITY_ASPHALT)"""
+    m = MATERIAL_OF_LAYER.get(mat, "asphaltWorn")
+    return "asphaltWorn" if m.startswith("asphalt") else m
 
 
 def road_of(width, lanes, oneway, mat, footway):
@@ -229,7 +236,7 @@ def road_of(width, lanes, oneway, mat, footway):
     lo, hi = CLASS_LANES[cls]
     n = min(hi, max(lo, int(lanes)))
     return {"class": cls, "lanes": n, "laneWidth": round(width / n, 3), "shoulderWidth": 0, "oneWay": bool(oneway),
-            "look": {"material": MATERIAL_OF_LAYER.get(mat, "asphalt")}, "sides": {"l": NO_SIDE, "r": NO_SIDE}}
+            "base": city_own(mat), "sides": {"l": NO_SIDE, "r": NO_SIDE}}
 
 
 def footbridge_zones():

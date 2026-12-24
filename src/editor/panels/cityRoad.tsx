@@ -1,17 +1,23 @@
 // A city road's Properties (its module: src/editor/modules/cityRoads.tsx; Kobina, 16 Oct 2026: "full roads edit support
-// like in flight sim (lane count, width, furniture and their customisations)"), as config (src/editor/ui/panel) in the
-// bands a drawn road's pane has (./roads.tsx; Kobina, 18 Oct 2026): the road's own band, titled with its name (the road
-// or the stretch, its carriageway, markings, street furniture: street lights, palms, roadside trade; bus stops and
-// speed bumps at a picked node), its sides (kerb, footway and its paving, drain, shoulder, guardrail), the node or
-// junction picked (a junction's signals), and at the end the road's edits and the bake. It changes the whole road, or
-// the stretch between the nodes picked on it (src/editor/roadEdit.ts Scope); what is left "As built" stays as the roads
-// stage lays it out. Every change waits for the bake (shown as a ghost until then).
+// like in flight sim (lane count, width, furniture and their customisations)"), as config (src/editor/ui/panel) in every
+// road's compact tabs (./roadTabs.ts; Kobina, 18 Dec 2026: the same settings on every road): Node (the node or junction
+// picked: a junction's signals), Road (its carriageway), Surface (its material, wear, dust, details), Markings, Sides
+// (kerb, footway and its paving, drain, shoulder, guard rail), Furniture (street lights, palms, roadside trade, bus stops
+// and speed ramps at a picked node), and Edits: the road's edits and the bake. It changes the whole road, or the stretch
+// between the nodes picked on it (src/editor/roadEdit.ts Scope); what is left "As built" stays as the roads stage lays it
+// out. Its look but for the material, its kerbs' section and paint and its footways' paving show at once
+// (src/roads/cityLook.ts); every other change waits for the bake (shown as a ghost, or laid out live, until then).
 import { useState } from 'react';
 import { rampLookItems } from './speedRamp';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { DRAIN_KIND, LANE_W, ROAD_CLASS, lineLength, type RoadSide } from '../roadIndex';
-import { SURFACES, surfaceOfMat } from '../../roads/ways';
+import { surfaceOfMat } from '../../roads/ways';
+import { KIND_OF, MATERIAL_OF, cityLook, citySeed } from '../../roads/cityLook';
+import { DEFAULT_PAVERS, MATERIAL_LABELS, type RoadLook } from '../../roads/look';
+import { CURB_PAINTS, CURB_PAINT_LABELS, CURB_STYLES, CURB_STYLE_LABELS, FOOTWAY_MATERIALS, type CurbPaint, type CurbStyle, type FootwayMaterial } from '../../roads/sides';
+import { paintSection, paverItems, surfaceItems, type LookModel } from './roadLook';
+import { roadTabs } from './roadTabs';
 import type { LightKind, RoadSideEdit, SideSel } from '../../roads/types';
 import { BAKE_STEP, minutesLeft, minutesToRoads, startBake, useBake } from '../bake';
 import {
@@ -20,12 +26,13 @@ import {
 } from '../roadEdit';
 import { isAddedEdit, isJoin, isWayDel } from '../../roads/nodeEdits';
 import { breakEnds, selectRoad, signalSites } from '../modules/cityRoads';
-import { button, buttons, group, note, row, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
+import { button, buttons, group, note, row, section, select, slider, sub, tab, toggle, type Items } from '../ui/panel/items';
 
-const SURFACE_OPTIONS = [{ value: '', label: 'As built' }, ...SURFACES.map((x) => ({ value: x.k, label: x.label })), { value: 'pavers', label: 'Pavers' }];
 const ONEWAY_OPTIONS = [{ value: '', label: 'As built' }, { value: 'one', label: 'One way' }, { value: 'two', label: 'Two way' }];
 const KERB_OPTIONS = [{ value: '', label: 'As built' }, { value: '0', label: 'None' }, { value: '1', label: 'Kerb' }, { value: '2', label: 'Painted kerb' }];
-const PAVING_OPTIONS = [{ value: '', label: 'As built' }, { value: 'pavers', label: 'Pavers' }, { value: 'concrete', label: 'Concrete' }];
+const PAVING_OPTIONS = [{ value: '', label: 'As built' }, ...FOOTWAY_MATERIALS.map((k) => ({ value: k, label: MATERIAL_LABELS[k] }))];
+const STYLE_OPTIONS = [{ value: '', label: "As the city's" }, ...CURB_STYLES.map((k) => ({ value: k, label: CURB_STYLE_LABELS[k] }))];
+const PAINT_OPTIONS = [{ value: '', label: 'As built' }, ...CURB_PAINTS.map((k) => ({ value: k, label: CURB_PAINT_LABELS[k] }))];
 const DRAIN_OPTIONS = [{ value: '', label: 'As built' }, { value: 'none', label: 'None' }, { value: 'slab', label: 'Covered (slabs)' }, { value: 'open', label: 'Open' }, { value: 'ditch', label: 'Ditch' }];
 const ONOFF_OPTIONS = [{ value: '', label: 'As built' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }];
 const CENTRE_OPTIONS = [{ value: '', label: 'As built' }, { value: 'none', label: 'None' }, { value: 'dash', label: 'Dashed' }, { value: 'solid', label: 'Solid' }];
@@ -34,7 +41,6 @@ const LIGHT_OPTIONS: { value: '' | LightKind; label: string }[] = [{ value: '', 
 const SIDE_OPTIONS: { value: SideSel; label: string }[] = [{ value: 'l', label: 'Left' }, { value: 'r', label: 'Right' }, { value: 'both', label: 'Both' }, { value: 'alt', label: 'Alternating' }];
 const PALM_OPTIONS = [{ value: '', label: 'As built (none)' }, { value: 'none', label: 'None' }, { value: 'l', label: 'Left' }, { value: 'r', label: 'Right' }, { value: 'both', label: 'Both' }];
 const TRADE_OPTIONS = [{ value: '', label: 'As built' }, { value: 'off', label: 'None' }];
-const EDIT_SIDES = [{ value: 'l', label: 'Left' }, { value: 'r', label: 'Right' }, { value: 'both', label: 'Both sides' }];
 const STOP_SIDES = [{ value: 'l', label: 'Left' }, { value: 'r', label: 'Right' }];
 /** a speed ramp's styles: Ghana's (a paved table, concrete ramps) or an asphalt hump; both come with their signs */
 const BUMP_STYLES = [{ value: '', label: 'Speed ramp (paved)' }, { value: 'hump', label: 'Asphalt hump' }];
@@ -68,7 +74,6 @@ function bakeItems(b: ReturnType<typeof useBake>): Items {
 function cityRoadPanel(e: EntityBase): Items {
   useEditor((s) => s.entities);
   const sel = useNodeSel(), bake = useBake();
-  const [sideSel, setSideSel] = useState<'l' | 'r' | 'both'>('both');
   const [stopSide, setStopSide] = useState<'l' | 'r'>('l');
   const [shelter, setShelter] = useState(false);
   const [bumpStyle, setBumpStyle] = useState<'' | 'hump'>('');
@@ -89,19 +94,70 @@ function cityRoadPanel(e: EntityBase): Items {
   const hidden = !!ed && !ed.visible;
   const paved = (r.surface ?? surfaceOfMat(w.mat)) !== 'dirt' && (r.surface ?? surfaceOfMat(w.mat)) !== 'gravel';
 
-  // ---- the sides: what the picked side has (Both: the left's), as set or as built
-  const built = (k: 'l' | 'r'): RoadSide | null => w.sides ? w.sides[k === 'l' ? 0 : 1] : null;
-  const shownSide = sideSel === 'r' ? 'r' : 'l';
-  const sideEd: RoadSideEdit = r.sides?.[shownSide] ?? {}, sideB = built(shownSide);
-  const patchSide = (label: string | null, k: keyof RoadSideEdit, v: unknown) => {
-    const f = (b: EditBody): EditBody => {
-      const sides = { l: { ...(b.sides?.l ?? {}) }, r: { ...(b.sides?.r ?? {}) } };
-      for (const t of sideSel === 'both' ? (['l', 'r'] as const) : [sideSel]) (sides[t] as Record<string, unknown>)[k] = v;
-      return { ...b, sides };
-    };
-    if (label) set(label, f); else slide(f);
+  // ---- its look: as the city has it, the whole road's edit under a stretch's, what is set here
+  const mid = q[q.length >> 1] ?? [0, 0];
+  const under = stretch ? ((scopeEdit(wholeOf(way))?.data.r ?? {}) as Partial<EditBody>) : {};
+  const own: Partial<RoadLook> = { ...r.look, ...(r.surface ? { material: MATERIAL_OF[r.surface] } : {}) };
+  const base = { ...cityLook(w.cls, mid[0], mid[1], citySeed(way), MATERIAL_OF[under.surface ?? surfaceOfMat(w.mat)]), ...under.look };
+  const look: LookModel = {
+    look: { ...base, ...own }, own, shoulder: true, median: w.oneway, built: true,
+    set: (p, label) => {
+      const { material, ...rest } = p;
+      patchScope(sc, (b) => ({ ...b, ...(material ? { surface: KIND_OF[material] } : {}), ...(Object.keys(rest).length ? { look: { ...b.look, ...rest } } : {}) }), label);
+    },
+    reset: {
+      label: stretch ? 'As the rest of the road' : 'As built', title: 'Nothing set of its look here',
+      run: () => set('Road look reset', (b) => ({ ...b, look: undefined, surface: undefined })),
+    },
+    first: [r.surface !== undefined && r.surface !== surfaceOfMat(w.mat) && note(`Built as ${MATERIAL_LABELS[MATERIAL_OF[surfaceOfMat(w.mat)]].toLowerCase()}: the new material goes into the city with the next bake. Everything else of the look shows at once.`, { inline: true })],
   };
-  const walk = sideEd.walk ?? sideB?.walk ?? 0, drainW = sideEd.drainW ?? (sideB && sideB.drainW > 0 ? sideB.drainW : 0.7), shoulder = sideEd.shoulder ?? sideB?.shoulder ?? 0;
+
+  // ---- the sides: what a side has (both: the left's shown), as set or as built
+  const built = (k: 'l' | 'r'): RoadSide | null => w.sides ? w.sides[k === 'l' ? 0 : 1] : null;
+  const citySide = (target: 'l' | 'r' | 'both'): Items => {
+    const shownSide = target === 'r' ? 'r' : 'l';
+    const sideEd: RoadSideEdit = r.sides?.[shownSide] ?? {}, sideB = built(shownSide);
+    const patchSide = (label: string | null, p: Partial<RoadSideEdit>) => {
+      const f = (b: EditBody): EditBody => {
+        const sides = { l: { ...(b.sides?.l ?? {}) }, r: { ...(b.sides?.r ?? {}) } };
+        for (const t of target === 'both' ? (['l', 'r'] as const) : [target]) Object.assign(sides[t], p);
+        return { ...b, sides };
+      };
+      if (label) set(label, f); else slide(f);
+    };
+    const walk = sideEd.walk ?? sideB?.walk ?? 0, drainW = sideEd.drainW ?? (sideB && sideB.drainW > 0 ? sideB.drainW : 0.7), shoulder = sideEd.shoulder ?? sideB?.shoulder ?? 0;
+    const pavers = sideEd.pavers ?? DEFAULT_PAVERS;
+    return [
+      target === 'both' && JSON.stringify(r.sides?.l ?? {}) !== JSON.stringify(r.sides?.r ?? {})
+        && note('The two sides are set differently: this shows the left side, and what is changed here is set on both.', { tone: 'warn', inline: true }),
+      note(sideB
+        ? `As built (${shownSide === 'l' ? 'left' : 'right'}): ${['no kerb', 'kerb', 'painted kerb'][sideB.kerb] ?? 'kerb'}, ${sideB.walk > 0 ? `a ${r1(sideB.walk)} m footway` : 'no footway'}, ${sideB.drain ? `${DRAIN_KIND[sideB.drain]} drain` : 'no drain'}${sideB.shoulder > 0 ? `, ${r1(sideB.shoulder)} m shoulder` : ''}.`
+        : 'The index does not say how it was built here (it is read again after the next bake).', { inline: true }),
+      target === 'both' && button('▤ Kerb & footway both sides', () => patchSide('Kerb and footway', { kerb: 1, walk: 2.4 }), { title: 'Kerbs and 2.4 m footways on both sides' }),
+      (target === 'both' ? r.sides : r.sides?.[target]) && button(target === 'both' ? '✕ Both sides as built' : '✕ This side as built',
+        () => set('Sides as built', (b) => ({ ...b, sides: target === 'both' ? undefined : { ...b.sides, [target]: undefined } }))),
+      section('Kerb', [
+        select('Kerb', sideEd.kerb === undefined ? '' : String(sideEd.kerb), KERB_OPTIONS, (v) => patchSide('Kerb', { kerb: v === '' ? undefined : Number(v) as 0 | 1 | 2 })),
+        select('Section', sideEd.kerbStyle ?? '', STYLE_OPTIONS, (v) => patchSide('Kerb section', { kerbStyle: (v || undefined) as CurbStyle | undefined })),
+        select('Paint', sideEd.kerbPaint ?? '', PAINT_OPTIONS, (v) => patchSide('Kerb paint', { kerbPaint: (v || undefined) as CurbPaint | undefined })),
+      ], { key: 'kerb' }),
+      section('Footway', [
+        slider('Width (m)', r1(walk), [0, 6, 0.1], (v) => patchSide(null, { walk: v }), { history: 'Footway width' }),
+        select('Paving', sideEd.walkMat ?? '', PAVING_OPTIONS, (v) => patchSide('Footway paving', { walkMat: (v || undefined) as FootwayMaterial | undefined })),
+        ...(sideEd.walkMat === 'pavers' ? paverItems(pavers, (p, label) => patchSide(label, { pavers: { ...pavers, ...p } }), 'Footway') : []),
+      ], { key: 'footway' }),
+      section('Drain', [
+        select('Kind', sideEd.drain ?? '', DRAIN_OPTIONS, (v) => patchSide('Drain', { drain: (v || undefined) as RoadSideEdit['drain'] })),
+        (sideEd.drain ?? DRAIN_KIND[sideB?.drain ?? 0]) !== 'none'
+          && slider('Width (m)', r1(drainW), [0.3, 1.6, 0.05], (v) => patchSide(null, { drainW: v }), { history: 'Drain width', key: 'drainW' }),
+      ], { key: 'drain' }),
+      section('Shoulder and guard rail', [
+        slider('Shoulder (m)', r1(shoulder), [0, 3, 0.1], (v) => patchSide(null, { shoulder: v }), { history: 'Shoulder' }),
+        select('Guard rail', sideEd.guard === undefined ? '' : sideEd.guard ? 'on' : 'off', ONOFF_OPTIONS,
+          (v) => patchSide('Guardrail', { guard: v === '' ? undefined : v === 'on' })),
+      ], { key: 'shoulder' }),
+    ];
+  };
 
   // ---- the node picked alone, and the junction it may be
   const one = sel.way === way && sel.ids.length === 1 ? ns.find((n) => n.id === sel.ids[0]) ?? null : null;
@@ -117,8 +173,22 @@ function cityRoadPanel(e: EntityBase): Items {
   const stops = wr.stops ?? [], bumps = wr.bumps ?? [];
   const edits = editsOf(way);
 
-  return [
-    group(e.name, [
+  return roadTabs({
+    name: e.name,
+    node: one && group(through >= 2 ? 'Junction picked' : 'Node picked', [
+      section(through >= 2 ? 'Junction' : 'Node', [
+        row('Node', `${one.added ? 'added in the editor' : `OSM node ${one.id}`}${one.moved ? ', moved' : ''}${one.joined ? ', joined in the editor' : ''}${through >= 2 ? ` · ${through} roads meet here` : ''}`),
+        through >= 2 && select('Traffic signals', sig ? (sig.off ? 'off' : 'on') : '', ONOFF_OPTIONS,
+          (v) => { useEditor.getState().pushHistory('Junction signals'); setSignalRow(one.id, v === '' ? null : v === 'on'); },
+          { hint: !sig && near !== null ? `As built: ${near ? 'signals' : 'no signals'}.` : undefined }),
+        one.moved && button('Put the node back', () => { useEditor.getState().pushHistory('Put road node back'); dropNode(one.id); }),
+        breaks && button('⇤ Break away from the junction', () => breakEnds(way, [one.id]),
+          { title: 'This road ends on its own, pulled back off the other roads; the other roads keep the junction (Ctrl/⌘ K does it too)' }),
+        !cannotDelete(way, one) && button(through >= 2 ? '✕ Take the node out of this road' : '✕ Take the node out', () => takeOutNodes(way, [one.id]),
+          { title: through >= 2 ? 'This road no longer goes through it; the other roads there keep it (Delete or Backspace does it too)' : 'Delete or Backspace does it too' }),
+      ], { key: 'node' }),
+    ], { tone: 'selection', key: 'node' }),
+    road: [
       section(stretch ? 'Stretch' : 'Road', [
         row('Name', w.name ?? '—'),
         row('Kind', `${ROAD_CLASS[w.cls] ?? 'Road'}${w.oneway ? ', one way' : ''}${w.bridge ? ', on a bridge' : ''}`),
@@ -129,55 +199,59 @@ function cityRoadPanel(e: EntityBase): Items {
           ? 'Drag a node to move it (a junction\'s larger node moves every road there). Let go of the road\'s end on another road to place it there: the bake makes the junction (a T, a V, a +) and that road is not changed; a T\'s stem end slides along the road it meets. Ctrl/⌘ K breaks a picked end away from its junction. Double-click the road to add a node, a node to take it out. Click a node, then Shift-click another, to edit only the stretch between them (picked nodes turn green). Left and right are as you go the way the arrows on the road point.'
           : 'This road index has no node ids (an old ways-edit.json): run tools/editor/edit_index.py to edit nodes.', { tone: 'tip' }),
       ], { key: 'road' }),
-
       section('Carriageway', [
         slider('Lanes', lanes, [1, 8, 1], (v) => slide((b) => ({ ...b, lanes: v, ...(b.width === undefined ? { width: r1(v * laneW) } : {}) })), { history: 'Road lanes' }),
         slider('Width (m)', r1(width), [2, 40, 0.1], (v) => slide((b) => ({ ...b, width: v })),
           { history: 'Road width', hint: `${lanes} × ${r1(width / Math.max(1, lanes))} m lanes${r.width !== undefined || r.lanes !== undefined ? '' : ' (as built)'}` }),
         (r.width !== undefined || r.lanes !== undefined) && button(`As built (${r1(w0)} m, ${lanes0} lane${lanes0 === 1 ? '' : 's'})`, () => set('Road width', (b) => ({ ...b, width: undefined, lanes: undefined }))),
         select('Direction', r.oneway === undefined ? '' : r.oneway ? 'one' : 'two', ONEWAY_OPTIONS, (v) => set('One way', (b) => ({ ...b, oneway: v === '' ? undefined : v === 'one' }))),
-        select('Surface', r.surface ?? '', SURFACE_OPTIONS, (v) => set('Road surface', (b) => ({ ...b, surface: (v || undefined) as EditBody['surface'] })),
-          { hint: `As built: ${SURFACES.find((x) => x.k === surfaceOfMat(w.mat))?.label ?? surfaceOfMat(w.mat)}. Baked by the roads stage; Alt-click on the road picks its surface itself, to change what it is made of now` }),
         toggle('Taken out', hidden, (v) => {
           set(v ? 'Take road out' : 'Put road back', (b) => b);
           const now = scopeEdit(sc);
           if (now) useEditor.getState().updateEntity(now.id, { visible: !v });
         }),
       ]),
-
-      section('Markings', [
+    ],
+    surface: surfaceItems(look),
+    markings: [
+      section('Lines', [
         select('Centre line', r.marks?.centre ?? '', CENTRE_OPTIONS, (v) => set('Centre line', (b) => ({ ...b, marks: { ...b.marks, centre: (v || undefined) as 'none' | 'dash' | 'solid' | undefined } }))),
         select('Lane lines', r.marks?.lanes === undefined ? '' : r.marks.lanes ? 'on' : 'off', ONOFF_OPTIONS,
           (v) => set('Lane lines', (b) => ({ ...b, marks: { ...b.marks, lanes: v === '' ? undefined : v === 'on' } }))),
         select('Edge lines', r.marks?.edges === undefined ? '' : r.marks.edges ? 'on' : 'off', ONOFF_OPTIONS,
           (v) => set('Edge lines', (b) => ({ ...b, marks: { ...b.marks, edges: v === '' ? undefined : v === 'on' } }))),
-      ], { open: false }),
-
-      section('Street furniture', [
-        sub('Street lights', [
-          select('Lights', r.lights?.kind ?? '', LIGHT_OPTIONS,
-            (v) => set('Street lights', (b) => ({ ...b, lights: v === '' ? undefined : { kind: v as LightKind, side: b.lights?.side ?? (w.oneway ? 'l' : 'alt'), spacing: b.lights?.spacing ?? (v === 'pole' ? 38 : 34) } })),
-            { hint: r.lights ? undefined : `As built: ${w.lit ? 'street lights every 34 m or so' : 'utility poles on the built-up streets'}.` }),
-          ...(r.lights && r.lights.kind !== 'none' ? [
-            select('Side', r.lights.side, SIDE_OPTIONS, (v) => set('Street lights', (b) => ({ ...b, lights: { ...b.lights!, side: v as SideSel } }))),
-            slider('Spacing (m)', r.lights.spacing, [12, 80, 1], (v) => slide((b) => ({ ...b, lights: { ...b.lights!, spacing: v } })), { history: 'Light spacing' }),
-            note('A light (or pole) that would stand in a building or on another road is left out, as the city\'s own are.'),
-          ] : []),
-        ]),
-        sub('Palms', [
-          select('Palms', r.trees?.side ?? '', PALM_OPTIONS,
-            (v) => set('Palms', (b) => ({ ...b, trees: v === '' ? undefined : { side: v as 'none' | 'l' | 'r' | 'both', spacing: b.trees?.spacing ?? 12, size: b.trees?.size ?? 1 } }))),
-          ...(r.trees && r.trees.side !== 'none' ? [
-            slider('Spacing (m)', r.trees.spacing, [5, 40, 0.5], (v) => slide((b) => ({ ...b, trees: { ...b.trees!, spacing: v } })), { history: 'Palm spacing' }),
-            slider('Size', r.trees.size ?? 1, [0.8, 1.2, 0.05], (v) => slide((b) => ({ ...b, trees: { ...b.trees!, size: v } })), { history: 'Palm size' }),
-          ] : []),
-        ]),
-        sub('Roadside trade', [
-          select('Stalls and kiosks', r.trade === false ? 'off' : '', TRADE_OPTIONS, (v) => set('Roadside stalls', (b) => ({ ...b, trade: v === 'off' ? false : undefined }))),
-          select('Billboards', r.boards === false ? 'off' : '', TRADE_OPTIONS, (v) => set('Billboards', (b) => ({ ...b, boards: v === 'off' ? false : undefined }))),
-        ]),
+      ], { key: 'lines' }),
+      paintSection(look),
+    ],
+    sides: {
+      both: citySide('both'), l: citySide('l'), r: citySide('r'),
+      note: [
+        !paved && note('Kerbs and markings are laid on paved roads only: set a paved material in the Surface tab for them to show.', { tone: 'warn', inline: true }),
+      ],
+    },
+    furniture: [
+      section('Street lights', [
+        select('Lights', r.lights?.kind ?? '', LIGHT_OPTIONS,
+          (v) => set('Street lights', (b) => ({ ...b, lights: v === '' ? undefined : { kind: v as LightKind, side: b.lights?.side ?? (w.oneway ? 'l' : 'alt'), spacing: b.lights?.spacing ?? (v === 'pole' ? 38 : 34) } })),
+          { hint: r.lights ? undefined : `As built: ${w.lit ? 'street lights every 34 m or so' : 'utility poles on the built-up streets'}.` }),
+        ...(r.lights && r.lights.kind !== 'none' ? [
+          select('Side', r.lights.side, SIDE_OPTIONS, (v) => set('Street lights', (b) => ({ ...b, lights: { ...b.lights!, side: v as SideSel } }))),
+          slider('Spacing (m)', r.lights.spacing, [12, 80, 1], (v) => slide((b) => ({ ...b, lights: { ...b.lights!, spacing: v } })), { history: 'Light spacing' }),
+          note('A light (or pole) that would stand in a building or on another road is left out, as the city\'s own are.'),
+        ] : []),
       ]),
-
+      section('Palms', [
+        select('Palms', r.trees?.side ?? '', PALM_OPTIONS,
+          (v) => set('Palms', (b) => ({ ...b, trees: v === '' ? undefined : { side: v as 'none' | 'l' | 'r' | 'both', spacing: b.trees?.spacing ?? 12, size: b.trees?.size ?? 1 } }))),
+        ...(r.trees && r.trees.side !== 'none' ? [
+          slider('Spacing (m)', r.trees.spacing, [5, 40, 0.5], (v) => slide((b) => ({ ...b, trees: { ...b.trees!, spacing: v } })), { history: 'Palm spacing' }),
+          slider('Size', r.trees.size ?? 1, [0.8, 1.2, 0.05], (v) => slide((b) => ({ ...b, trees: { ...b.trees!, size: v } })), { history: 'Palm size' }),
+        ] : []),
+      ]),
+      section('Roadside trade', [
+        select('Stalls and kiosks', r.trade === false ? 'off' : '', TRADE_OPTIONS, (v) => set('Roadside stalls', (b) => ({ ...b, trade: v === 'off' ? false : undefined }))),
+        select('Billboards', r.boards === false ? 'off' : '', TRADE_OPTIONS, (v) => set('Billboards', (b) => ({ ...b, boards: v === 'off' ? false : undefined }))),
+      ]),
       // (the whole road's, whichever stretch is picked)
       section('Bus stops and speed ramps', [
         sub('At the node picked', [
@@ -202,53 +276,11 @@ function cityRoadPanel(e: EntityBase): Items {
           button('✕ Remove this ramp', () => patchScope(wholeOf(way), (b) => ({ ...b, bumps: (b.bumps ?? []).filter((_x, k) => k !== i) }), 'Remove speed ramp'),
             { title: 'Remove this ramp and its signs', key: `b${i}` }),
         ], { key: `ramp${i}` })),
-      ]),
-    ], { tone: 'selection', key: 'road' }),
-
-    // the sides: the side picked (or both) is what the controls show and change
-    group('Sides', [
-      section('Left and right', [
-        select('Side', sideSel, EDIT_SIDES, (v) => setSideSel(v as 'l' | 'r' | 'both')),
-        note(sideB
-          ? `As built (${shownSide === 'l' ? 'left' : 'right'}): ${['no kerb', 'kerb', 'painted kerb'][sideB.kerb] ?? 'kerb'}, ${sideB.walk > 0 ? `a ${r1(sideB.walk)} m footway` : 'no footway'}, ${sideB.drain ? `${DRAIN_KIND[sideB.drain]} drain` : 'no drain'}${sideB.shoulder > 0 ? `, ${r1(sideB.shoulder)} m shoulder` : ''}.`
-          : 'The index does not say how it was built here (it is read again after the next bake).', { inline: true }),
-        !paved && note('Kerbs and markings are laid on paved roads only: set a paved surface above for them to show.', { tone: 'warn' }),
-        button('▤ Kerb & footway both sides', () => set('Kerb and footway', (b) => ({ ...b, sides: { l: { ...b.sides?.l, kerb: 1, walk: 2.4 }, r: { ...b.sides?.r, kerb: 1, walk: 2.4 } } })),
-          { title: 'Kerbs and 2.4 m footways on both sides' }),
-        r.sides && button('✕ Both sides as built', () => set('Sides as built', (b) => ({ ...b, sides: undefined }))),
-      ]),
-      section('Kerb and footway', [
-        select('Kerb', sideEd.kerb === undefined ? '' : String(sideEd.kerb), KERB_OPTIONS, (v) => patchSide('Kerb', 'kerb', v === '' ? undefined : Number(v))),
-        slider('Footway (m)', r1(walk), [0, 6, 0.1], (v) => patchSide(null, 'walk', v), { history: 'Footway width' }),
-        select('Footway paving', sideEd.walkMat ?? '', PAVING_OPTIONS, (v) => patchSide('Footway paving', 'walkMat', v || undefined)),
-      ]),
-      section('Drain, shoulder, guardrail', [
-        select('Drain', sideEd.drain ?? '', DRAIN_OPTIONS, (v) => patchSide('Drain', 'drain', v || undefined)),
-        (sideEd.drain ?? DRAIN_KIND[sideB?.drain ?? 0]) !== 'none'
-          && slider('Drain width (m)', r1(drainW), [0.3, 1.6, 0.05], (v) => patchSide(null, 'drainW', v), { history: 'Drain width' }),
-        slider('Shoulder (m)', r1(shoulder), [0, 3, 0.1], (v) => patchSide(null, 'shoulder', v), { history: 'Shoulder' }),
-        select('Guardrail', sideEd.guard === undefined ? '' : sideEd.guard ? 'on' : 'off', ONOFF_OPTIONS,
-          (v) => patchSide('Guardrail', 'guard', v === '' ? undefined : v === 'on')),
-      ]),
-    ], { tone: 'selection', key: 'sides' }),
-
-    // the node picked alone: where it is, and a junction's signals
-    one && group(through >= 2 ? 'Junction picked' : 'Node picked', [
-      section(through >= 2 ? 'Junction' : 'Node', [
-        row('Node', `${one.added ? 'added in the editor' : `OSM node ${one.id}`}${one.moved ? ', moved' : ''}${one.joined ? ', joined in the editor' : ''}${through >= 2 ? ` · ${through} roads meet here` : ''}`),
-        through >= 2 && select('Traffic signals', sig ? (sig.off ? 'off' : 'on') : '', ONOFF_OPTIONS,
-          (v) => { useEditor.getState().pushHistory('Junction signals'); setSignalRow(one.id, v === '' ? null : v === 'on'); },
-          { hint: !sig && near !== null ? `As built: ${near ? 'signals' : 'no signals'}.` : undefined }),
-        one.moved && button('Put the node back', () => { useEditor.getState().pushHistory('Put road node back'); dropNode(one.id); }),
-        breaks && button('⇤ Break away from the junction', () => breakEnds(way, [one.id]),
-          { title: 'This road ends on its own, pulled back off the other roads; the other roads keep the junction (Ctrl/⌘ K does it too)' }),
-        !cannotDelete(way, one) && button(through >= 2 ? '✕ Take the node out of this road' : '✕ Take the node out', () => takeOutNodes(way, [one.id]),
-          { title: through >= 2 ? 'This road no longer goes through it; the other roads there keep it (Delete or Backspace does it too)' : 'Delete or Backspace does it too' }),
-      ], { key: 'node' }),
-    ], { tone: 'selection', key: 'node' }),
-
-    // the road's edits (its nodes, its rows) and the bake that puts every one into the city
-    group('Edits and bake', [
+      ], { key: 'stops' }),
+    ],
+    more: [
+      // the road's edits (its nodes, its rows) and the bake that puts every one into the city
+      tab('edits', 'Edits', [group('Edits and bake', [
       mine.length > 0 && section('Nodes', [
         note(`${mine.filter((n) => !n.del && !isAddedEdit(n) && !isJoin(n)).length} moved, ${mine.filter(isAddedEdit).length} added, ${mine.filter((n) => n.del).length} taken out${mine.some(isJoin) ? `, ${mine.filter(isJoin).length} joined` : ''}.`, { inline: true }),
         button("Put this road's nodes back", () => { useEditor.getState().pushHistory('Road nodes back'); for (const n of mine) dropNode(n.id, isWayDel(n) || isJoin(n) ? n.way : undefined); setNodeSel({ way, ids: [], anchor: null }); }),
@@ -265,8 +297,9 @@ function cityRoadPanel(e: EntityBase): Items {
         };
       }), { open: false }),
       section('Bake', bakeItems(bake)),
-    ], { tone: 'plain', key: 'edits' }),
-  ];
+    ], { tone: 'plain', key: 'edits' })], { title: "What was changed on this road, and the bake that puts it into the city" }),
+    ],
+  });
 }
 
 /** the module's pane: a road picked or an edit row of one (a node's or a signal's row shows nothing: its road's pane is

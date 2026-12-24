@@ -152,7 +152,7 @@ def finish(stage: str, keys: list[str], hits: int, seconds: float) -> None:
 _ROADS_MODULES = ("roads", "common", "frame")
 #: _T's entries: (geometries, tree[, per-item values]) queried by area; the ones read whole; anything else is an error
 #: (a new input _tiles reads must be added to the key, or the cache would reuse pieces that no longer hold)
-_TREES = ("sw", "kz", "uk", "sh", "rl", "bld", "md", "dfp", "dend", "kp", "dr", "ld", "deck", "swm")
+_TREES = ("sw", "kz", "uk", "sh", "rl", "bld", "md", "dfp", "dend", "kp", "dr", "ld", "deck")
 _WHOLE = ("cut", "water", "cover")
 _whole_key: dict[int, bytes] = {}
 

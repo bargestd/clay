@@ -1,4 +1,5 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
+import type { LiveLooks } from '../roads/cityLook';
 import type { BridgeUpdate } from '../bridges/types';
 import type { NightPixels } from '../gen/nightPainter';
 import type { ChunkMesh } from '../gen/buildings';
@@ -84,6 +85,9 @@ export interface GenZones { type: 'zones'; zones: RoadZone[] }
  *  where unset): the street detail reads them (src/gen/roads.ts setRampLooks); sent before the chunks they are in are
  *  made again */
 export interface GenRamps { type: 'ramps'; ramps: Float32Array }
+/** the looks set on the city's roads in the editor (src/roads/cityLook.ts): read by the road chunks (src/gen/roadLooks.ts),
+ *  sent before the chunks they are in are made again */
+export interface GenRoadLooks { type: 'roadLooks'; looks: LiveLooks }
 /** the editor's block edits (src/data/worldEdits.ts): hidden, changed and moved buildings, plants taken out and added
  *  (src/gen/worldEdits.ts); sent whenever they change, before the chunks they touch are generated again */
 export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;

@@ -35,7 +35,7 @@ import { useTools } from '../tools';
 import { bridgesOwed, loadBaked, startBake } from '../bake';
 import { BridgeSet, boxOf, stationsOf, steepest, type Stations } from '../../bridges/path';
 import { apart } from '../../bridges/editing';
-import { NO_SIDE, ROAD_KEYS, roadRecOf, type BridgeRoadRec } from '../../bridges/road';
+import { NO_SIDE, ROAD_KEYS, roadRecOf, withCarried, type BridgeRoadRec } from '../../bridges/road';
 import {
   BRIDGE_DEFAULTS, WALL_DEFAULTS, extentsOf, settingsOf, wallOf,
   RAIL_DEFAULTS, type BridgeDef, type BridgeNode, type BridgeSettings, type BridgeSettingsRec, type RailDef, type RailSpec, type WallDef, type WallSpec,
@@ -51,7 +51,7 @@ const recs = new Map<string, BridgeDef>();
 /** each record's JSON with its keys in order (src/editor/modules/bridgePaths.tsx stable), to tell a change */
 const recKey = new Map<string, string>();
 /** what the workers have, by bridge: its record as written and its box (m) */
-let sent = new Map<string, { json: string; box: [number, number, number, number] }>();
+let sent = new Map<string, { json: string; box: [number, number, number, number]; carried?: boolean }>();
 
 /** the walls a bridge's nodes hold up stretches with (none kept that no stretch has: nothing stored that is not used) */
 function wallsUsed(nodes: readonly NodeProps[], walls: readonly WallDef[] | undefined): WallDef[] {
@@ -152,6 +152,19 @@ function changed(id: string, d: BridgeDef | null): void {
   if (!timer) timer = window.setTimeout(send, 90);
 }
 
+/** a bridge with the look set on the city road it carries, as the edits have it now (src/bridges/road.ts withCarried) */
+export const carriedRec = (d: BridgeDef): BridgeDef => withCarried(d, host().cityEdits.data.roads);
+let following = false;
+/** the city's road edits changed: the bridges whose road looks otherwise now, made again */
+function roadsChanged(): void {
+  const edited = new Set(host().cityEdits.data.roads.filter((r) => r.look || r.surface).map((r) => r.way));
+  for (const d of recs.values()) {
+    const was = sent.get(d.id);
+    if (!was || (!was.carried && !d.ways?.some((w) => edited.has(w)))) continue;
+    if (stable(carriedRec(d)) !== was.json) changed(d.id, d);
+  }
+}
+
 /**
  * The bridges into world.json and the changes to the workers: those changed, and those whose ends were joined to
  * them, go apart from the road chunks (the first time, the road chunks under them are made again without them), and
@@ -161,7 +174,7 @@ function send(): void {
   timer = 0;
   const h = host(), list = [...recs.values()], d = h.worldEdits.data;
   if (list.length) d.bridges = list; else delete d.bridges;
-  const put = [...pendingPut.values()], drop = [...pendingDrop];
+  const put = [...pendingPut.values()].map(carriedRec), drop = [...pendingDrop];
   pendingPut.clear(); pendingDrop.clear();
   if (!h.q.bridgePaths || (!put.length && !drop.length)) return;
   const roads: [number, number, number, number][] = [], apartAreas: [number, number, number, number][] = [];
@@ -170,7 +183,7 @@ function send(): void {
     const json = stable(b), was = sent.get(b.id);
     if (was?.json === json) continue;
     const box = boxFor(b) ?? was?.box ?? [0, 0, 0, 0];
-    sent.set(b.id, { json, box });
+    sent.set(b.id, { json, box, carried: !!b.carried });
     toPut.push(b);
     if (!apart.has(b.id)) { apart.add(b.id); if (was) roads.push(was.box); }
     apartAreas.push(box);
@@ -653,11 +666,12 @@ export function bridgePathsModule(): AccraModule {
       set.update(saved);
       // (what the workers were given at load)
       sent = new Map();
+      if (!following) { following = true; host().cityEdits.onChange(roadsChanged); }
       for (const r of saved) {
-        const key = stable(r), box = boxFor(r);
+        const key = stable(r), box = boxFor(r), c = carriedRec(r);
         recs.set(r.id, r);
         recKey.set(r.id, key);
-        if (box) sent.set(r.id, { json: key, box });
+        if (box) sent.set(r.id, { json: c === r ? key : stable(c), box, carried: c !== r });
       }
       return [entity({ id: GROUP, name: 'Bridges', kind: 'group', data: { undeletable: true } }), ...saved.map((d) => bridgeEntity(d))];
     },

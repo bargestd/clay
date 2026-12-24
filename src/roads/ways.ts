@@ -24,13 +24,15 @@ export interface Way {
 
 export const WAY_CLASS: Record<number, string> = { 4: 'tertiary', 9: 'link', 10: 'unclassified', 11: 'residential', 12: 'living street', 13: 'service', 14: 'track' };
 export const SURFACES: { k: SurfaceKind; label: string; layer: number }[] = [
-  { k: 'asphalt', label: 'Asphalt', layer: 1 }, { k: 'dirt', label: 'Dirt (laterite)', layer: 6 },
-  { k: 'concrete', label: 'Concrete', layer: 3 }, { k: 'gravel', label: 'Gravel', layer: 7 },
+  { k: 'asphalt', label: 'Asphalt (as the city\'s)', layer: 1 }, { k: 'asphaltNew', label: 'New asphalt', layer: 0 }, { k: 'asphaltDusty', label: 'Dusty asphalt', layer: 2 },
+  { k: 'concrete', label: 'Concrete', layer: 3 }, { k: 'concreteOld', label: 'Old concrete', layer: 4 }, { k: 'pavers', label: 'Block paving', layer: 5 },
+  { k: 'dirt', label: 'Laterite', layer: 6 }, { k: 'gravel', label: 'Gravel', layer: 7 },
 ];
+const KIND_OF_MAT: readonly SurfaceKind[] = ['asphaltNew', 'asphalt', 'asphaltDusty', 'concrete', 'concreteOld', 'pavers', 'dirt', 'gravel'];
 
 /** the kind of surface a pack material is */
 export function surfaceOfMat(m: number): SurfaceKind {
-  return m <= 2 ? 'asphalt' : m === 5 ? 'pavers' : m === 6 ? 'dirt' : m === 7 ? 'gravel' : 'concrete';
+  return KIND_OF_MAT[m] ?? 'asphalt';
 }
 
 const CELL = 60;

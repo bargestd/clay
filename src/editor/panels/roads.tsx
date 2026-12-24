@@ -1,9 +1,9 @@
 // A drawn road's pane as config (src/editor/ui/panel), out of Clay's Roads dock tab (its RoadsPanel.tsx, which now
-// draws this): the Roads tab is the creation band, the selected road's band (its shape, its street furniture, its
-// section markings), the road's sides (src/editor/modules/roadSides.tsx: Right & Left, Right, Left) and the network
-// read-out; a road's Properties are the same bands for the road selected (Kobina, 18 Oct 2026: "externalise the road
+// draws this): the Roads tab is the creation band, the selected road's settings in every road's compact tabs
+// (./roadTabs.ts: Road, Surface, Markings, Sides, Furniture; 18 Dec 2026) and the network read-out; a road's Properties
+// are the same for the road selected (Kobina, 18 Oct 2026: "externalise the road
 // dock tab one and make it available to the road properties panel"). What each control does is Clay's (its
-// roadEditing.ts and the road's data), as the tab had it; the road's Look (its material, wear, paint and details in the
+// roadEditing.ts and the road's data), as the tab had it; the road's look (its material, wear, paint and details in the
 // city's materials: src/editor/panels/roadLook.ts) is Accra's, and takes the place of Clay's Surface.
 import { useState } from 'react';
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
@@ -24,8 +24,10 @@ import { useRoadReport } from '../vendor/sculptor/modules/roads/roadStats';
 import { MARKING_STYLES, MARKING_STYLE_LABELS, type MarkingStyle } from '../vendor/roads/three/markingStyles';
 import { readDefaultMarkingStyle, readMarkingSpans } from '../vendor/roads/three/markingSpans';
 import { selectionRange, useNodeSelection } from '../vendor/sculptor/modules/roads/nodeSelection';
-import { roadSidesItems } from './roadSides';
-import { carParkLookItems, roadLookItems } from './roadLook';
+import { roadSides } from './roadSides';
+import { carParkLookItems, lookModel, paintSection, surfaceItems } from './roadLook';
+import { roadTabs } from './roadTabs';
+import { host } from '../host';
 import { Panel } from '../ui/panel/Panel';
 import { button, divider, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
 
@@ -127,21 +129,31 @@ function signalItems(e: EntityBase, st: RoadPanelState): Items {
   ];
 }
 
-/** a road's median, paving and bus stops (its kerbs, footways and planting are its sides': roadSidesItems) */
-function furnitureItems(e: EntityBase, st: RoadPanelState): Items {
+/** a raised median's switch (the Surface tab's Median) */
+function medianItems(e: EntityBase): Items {
   const furniture = readRoadFurniture(e.data), profile = resolveRoadProfile(e.data);
-  const node = st.selection.roadId === e.id ? st.selection.anchor : null;
   return [
-    { type: 'sub', title: 'Median', items: [
-      toggle('Raised median', furniture.median, (v) => patchRoadFurniture(e.id, 'Raised median', { median: v })),
-      furniture.median && profile.medianWidth <= 0 && note('This class has no median — switch to Motorway, or widen the class.', { tone: 'warn' }),
-    ] },
-    { type: 'sub', title: 'Paving', items: [
-      // (two sliders, one thing to undo: one history label)
-      slider('Block length', round(furniture.paving.blockLength, 2), [0.2, 1.5, 0.05], (v) => patchRoadFurniture(e.id, null, { paving: { blockLength: v } }), { history: 'Paving block' }),
-      slider('Block width', round(furniture.paving.blockWidth, 2), [0.15, 1.2, 0.05], (v) => patchRoadFurniture(e.id, null, { paving: { blockWidth: v } }), { history: 'Paving block' }),
-      select('Bond', furniture.paving.bond, BOND_OPTIONS, (v) => patchRoadFurniture(e.id, 'Paving bond', { paving: { bond: v } })),
-    ] },
+    toggle('Raised median', furniture.median, (v) => patchRoadFurniture(e.id, 'Raised median', { median: v })),
+    furniture.median && profile.medianWidth <= 0 && note('This class has no median: switch to Motorway, or widen the class.', { tone: 'warn' }),
+  ];
+}
+
+/** the footways' paving blocks, both sides' (the Sides tab's, under both sides at once) */
+function pavingItems(e: EntityBase): Items {
+  const { paving } = readRoadFurniture(e.data);
+  return [
+    // (two sliders, one thing to undo: one history label)
+    slider('Block length', round(paving.blockLength, 2), [0.2, 1.5, 0.05], (v) => patchRoadFurniture(e.id, null, { paving: { blockLength: v } }), { history: 'Paving block' }),
+    slider('Block width', round(paving.blockWidth, 2), [0.15, 1.2, 0.05], (v) => patchRoadFurniture(e.id, null, { paving: { blockWidth: v } }), { history: 'Paving block' }),
+    select('Bond', paving.bond, BOND_OPTIONS, (v) => patchRoadFurniture(e.id, 'Paving bond', { paving: { bond: v } })),
+  ];
+}
+
+/** a road's bus stops and speed ramps (its kerbs, footways, paving and planting are its sides': ./roadSides.tsx) */
+function furnitureItems(e: EntityBase, st: RoadPanelState): Items {
+  const furniture = readRoadFurniture(e.data);
+  const node = st.selection.roadId === e.id ? st.selection.anchor : null;
+  const sections: Items = [
     { type: 'sub', title: 'Bus stops', items: [
       select('Stop side', String(st.stopSide), [{ value: '1', label: 'Right' }, { value: '-1', label: 'Left' }], (v) => st.setStopSide(v === '-1' ? -1 : 1)),
       button(node !== null ? `⏹ Bus stop at node ${node}` : '⏹ Select a node first', () => { if (node !== null) addBusStop(e.id, node, st.stopSide); },
@@ -164,8 +176,11 @@ function furnitureItems(e: EntityBase, st: RoadPanelState): Items {
       ...rampLookItems(r, false, (patch, label) => patchSpeedRamp(e.id, r.node, patch, label), `ramp${r.node}`),
       button('✕ Remove this ramp', () => removeSpeedRamp(e.id, r.node), { title: 'Remove this ramp and its signs', key: `ramp:${r.node}:x` }),
     ] })),
-    divider(),
-    button('✕ Remove all furniture', () => clearRoadFurniture(e.id)),
+  ];
+  // (a section each, as every road's Furniture tab has them)
+  return [
+    ...sections.map((it) => (it && it.type === 'sub' ? section(it.title, it.items, { key: it.key ?? it.title }) : it)),
+    section('All of it', [button('✕ Remove all furniture', () => clearRoadFurniture(e.id))], { open: false }),
   ];
 }
 
@@ -184,19 +199,29 @@ function markingItems(e: EntityBase, st: RoadPanelState): Items {
   ];
 }
 
-/** the selected road's band and, for a road, its sides' bands: the road's Properties, and the Roads tab's selection */
+/** the selected road's settings: for a road every road's tabs (./roadTabs.ts); for a roundabout, a car park or traffic
+ *  signals their band. The road's Properties, and the Roads tab's selection */
 export function roadSelectionItems(e: EntityBase, st: RoadPanelState): Items {
   const primitive = roadPrimitiveOf(e);
-  return [
-    group(e.name, [
-      section(PRIMITIVE_TITLES[primitive], primitive === 'road' ? roadItems(e) : primitive === 'roundabout' ? roundaboutItems(e)
-        : primitive === 'carpark' ? carParkItems(e, st) : signalItems(e, st)),
-      primitive === 'road' && section('Look', roadLookItems(e)),
-      primitive === 'road' && section('Street furniture', furnitureItems(e, st)),
-      primitive === 'road' && section('Section markings', markingItems(e, st), { open: false }),
-    ], { tone: 'selection', key: 'selected' }),
-    ...(primitive === 'road' ? roadSidesItems(e) : []),
-  ];
+  if (primitive === 'road') {
+    const profile = resolveRoadProfile(e.data), f = readRoadFurniture(e.data);
+    const look = lookModel(e, {
+      shoulder: profile.shoulderWidth > 0, median: f.median && profile.medianWidth > 0, medianFirst: medianItems(e),
+      first: [!host().q.drawnLook && note("This preset draws the drawn roads in Clay's colours: the look below shows where the city's materials are on.", { tone: 'warn' })],
+    });
+    const sides = roadSides(e);
+    return roadTabs({
+      name: e.name,
+      road: [section('Road', roadItems(e), { key: 'road' })],
+      surface: surfaceItems(look),
+      markings: [section('Lines', markingItems(e, st), { key: 'lines' }), paintSection(look)],
+      sides: { ...sides, both: [...sides.both, section('Paving blocks', pavingItems(e), { key: 'paving' })] },
+      furniture: furnitureItems(e, st),
+    });
+  }
+  return [group(e.name, [
+    section(PRIMITIVE_TITLES[primitive], primitive === 'roundabout' ? roundaboutItems(e) : primitive === 'carpark' ? carParkItems(e, st) : signalItems(e, st)),
+  ], { tone: 'selection', key: 'selected' })];
 }
 
 // ------------------------------------------------------------------ the Roads tab

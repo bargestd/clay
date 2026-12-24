@@ -82,6 +82,8 @@ import type { GrassBlades } from './render/grass';
 import { grassOf, mapNeeded, patchCells, patchesIn, sharpPatch, type GrassPatchRec } from './grass/settings';
 import { vegLayer, type VegIndex } from './veg/layer';
 import { EditStore } from './roads/edits';
+import { sendRoadLooks } from './roads/sendLooks';
+import { withCarried } from './bridges/road';
 import { Structures } from './roads/structures';
 import { SurfacePatches, WayIndex } from './roads/ways';
 import { loadImages, loadKtx2 } from './render/ktx2';
@@ -726,7 +728,7 @@ async function main(): Promise<void> {
   setProgress(0.35, 'starting the builders…');
   // (the world edits, a small file fetched with the manifest, are in long before the terrain: the workers have them
   // before their first chunk, so an edited block is built edited from the start)
-  await worldLoaded;
+  await Promise.all([worldLoaded, editsLoaded]);
   tdataRef = tdata;
   terrainSampler = terrain;
   {
@@ -795,7 +797,7 @@ async function main(): Promise<void> {
   // the interchange kits made from those decks, so the kits stand down while they are on
   const bridgesOn = q.bridgePaths && (worldEdits.data.bridges?.length ?? 0) > 0;
   if (bridgesOn) { structures.kitsOff = true; structures.sync(); }
-  if (q.bridgePaths) pool.setBridges({ type: 'bridges', bridges: worldEdits.data.bridges ?? [], on: bridgesOn });
+  if (q.bridgePaths) pool.setBridges({ type: 'bridges', bridges: (worldEdits.data.bridges ?? []).map((b) => withCarried(b, cityEdits.data.roads)), on: bridgesOn });
   pool.setZones({ type: 'zones', zones: structures.zones() });
   // (and the drains and hedges drawn in the editor: src/render/lines.ts)
   pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q) });
@@ -969,6 +971,8 @@ async function main(): Promise<void> {
     editsLoaded.then(sendRamps).catch(() => {});
     cityEdits.onChange(sendRamps);
   }
+  // the looks set on the city's roads (src/roads/cityLook.ts): read by the road workers at run time, no bake
+  sendRoadLooks(cityEdits, editsLoaded, { set: (looks) => pool.setRoadLooks({ type: 'roadLooks', looks }), again: (k, x0, y0, x1, y1) => streaming.invalidate(k, x0, y0, x1, y1) });
   // compile every program in the scene now (in parallel where KHR_parallel_shader_compile exists), for the buffer the
   // scene is drawn into: with the post chain that is another program than the screen's. The road, street-detail and
   // structure programs are among them, because those layers have each put a triangle of every kind of mesh they make

@@ -20,6 +20,7 @@ import { ROAD_CLASS, RoadIndex, lineLength, type WayNode } from './roadIndex';
 import { editedNodes, isAddedEdit, isJoin, isWayDel, nodeEditKey } from '../roads/nodeEdits';
 import { bakedGone, isBaked, isNodeBaked, isSignalBaked } from './bake';
 import { NEW_NODE, SYN_NODE, type NodeEdit, type RoadEdit } from '../roads/types';
+import { liveLookOf } from '../roads/cityLook';
 
 export const roadIndex = new RoadIndex();
 export const GROUP_EDITS = 'g:roadedits';
@@ -385,9 +386,24 @@ export function groupEntity(): EntityBase {
   return entity({ id: GROUP_EDITS, name: 'Road edits', kind: 'group', data: { undeletable: true } });
 }
 
-/** an edit as the file keeps it, from its row */
+/** where an edit's stretch runs now (its nodes as they stand), and how wide it is */
+function laidOf(r: EditBody): Pick<RoadEdit, 'lookLine' | 'lookW'> {
+  const rows = roadIndex.byId.get(r.way);
+  if (!rows?.length) return { lookLine: r.lookLine, lookW: r.lookW };      // (the index on its way: as it was)
+  const ns = nowNodes(r.way);
+  let q: [number, number][] = ns.map((n) => [n.x, n.y]);
+  if (r.n0 !== undefined && r.n1 !== undefined) {
+    const a = ns.findIndex((n) => n.id === r.n0), b = ns.findIndex((n) => n.id === r.n1);
+    if (a >= 0 && b >= 0) q = q.slice(Math.min(a, b), Math.max(a, b) + 1);
+  } else if (r.t0 > 1e-6 || r.t1 < 1 - 1e-6 || q.length < 2) q = roadIndex.stretch(r.way, r.t0, r.t1);
+  const w = rows.find((x) => x.t0 <= r.t0 + 1e-6 && x.t1 >= r.t1 - 1e-6) ?? rows[0];
+  return { lookLine: q.map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]), lookW: +(r.width ?? w.width).toFixed(2) };
+}
+
+/** an edit as the file keeps it, from its row (one with a look read at run time, with the line it lies along) */
 export function editOf(e: EntityBase): RoadEdit {
-  const r: RoadEdit = { ...(e.data.r as EditBody), id: pidOf(e) };
+  const { lookLine, lookW, ...body } = e.data.r as EditBody, r: RoadEdit = { ...body, id: pidOf(e) };
+  if (liveLookOf(r)) Object.assign(r, laidOf({ ...body, lookLine, lookW }));
   if (!shown(e)) r.hidden = true;
   if (e.name !== e.data.base) r.note = e.name;
   return prune(r);

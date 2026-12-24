@@ -49,7 +49,7 @@ import { forgetPatches, nearestOnLines, patchAt, patchFill, patchIndex, patchRin
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { flat, f32, idx32, turfReady, turfRs, u8 } from '../turfWasm';
 import { recOf as bridgeRecOf } from './bridgePaths';
-import { roadOf, sideSpan } from '../../bridges/road';
+import { baseLook, roadOf, sideSpan } from '../../bridges/road';
 import { settingsOf, wallOf } from '../../bridges/types';
 import { resolveRoadProfile } from '../vendor/roads/roadClasses';
 import { lookOf } from '../../roads/look';
@@ -268,7 +268,8 @@ function drawnGrassUnder(ring: Pt[]): OwnGrass | null {
     if (!(e.kind === 'road' && road) && !(e.kind === 'bridgepath' && bridge)) continue;
     if (best > 60) continue;
     const s = side === 1 ? 'l' : 'r', data = e.data as Record<string, unknown>;
-    const look = lookOf(e.id, data), sides = readSides(data);
+    // (a bridge's own look is laid over the road's it carries: src/bridges/road.ts baseLook)
+    const look = e.kind === 'road' ? lookOf(e.id, data) : lookOf(e.id, data, baseLook(bridgeRecOf(e))), sides = readSides(data);
     let hw: number, medianHalf: number, deck = Infinity;
     if (e.kind === 'road') {
       const prof = resolveRoadProfile(data);

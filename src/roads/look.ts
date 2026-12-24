@@ -10,7 +10,7 @@ import { L } from '../gen/roadKinds';
 export const ROAD_MATERIALS = ['asphalt', 'asphaltWorn', 'asphaltDusty', 'concrete', 'concreteOld', 'pavers', 'laterite', 'gravel'] as const;
 export type RoadMaterial = (typeof ROAD_MATERIALS)[number];
 export const MATERIAL_LABELS: Record<RoadMaterial, string> = {
-  asphalt: 'Asphalt', asphaltWorn: 'Worn asphalt', asphaltDusty: 'Dusty asphalt', concrete: 'Concrete', concreteOld: 'Old concrete',
+  asphalt: 'New asphalt', asphaltWorn: 'Asphalt (as the city\'s)', asphaltDusty: 'Dusty asphalt', concrete: 'Concrete', concreteOld: 'Old concrete',
   pavers: 'Block paving', laterite: 'Laterite', gravel: 'Gravel',
 };
 export const MATERIAL_LAYER: Record<RoadMaterial, number> = {
@@ -99,26 +99,27 @@ export function seedOf(id: string): number {
 
 /** the material a Clay surface stands for, when the road has no look of its own */
 function fromClay(surface: unknown): RoadMaterial {
-  return surface === 'concrete' ? 'concrete' : surface === 'gravel' ? 'gravel' : surface === 'dirt' ? 'laterite' : 'asphalt';
+  return surface === 'concrete' ? 'concrete' : surface === 'gravel' ? 'gravel' : surface === 'dirt' ? 'laterite' : CITY_ASPHALT;
 }
 
-/** a road's (or a car park's) look, made whole: its own, or what its Clay surface says */
-export function lookOf(id: string, data: Readonly<Record<string, unknown>>): RoadLook {
-  const r = rec(data.look);
+/** a road's (or a car park's) look, made whole: its own, and what it leaves unset as `base` has it (a bridge's: the road
+ *  it carries; a city road's: the city's look, src/roads/cityLook.ts), or as the city's asphalt roads are */
+export function lookOf(id: string, data: Readonly<Record<string, unknown>>, base?: RoadLook): RoadLook {
+  const r = rec(data.look), yes = (v: unknown, d: boolean | undefined): boolean => (typeof v === 'boolean' ? v : d ?? true);
   return {
-    material: pick(ROAD_MATERIALS, r.material, fromClay(data.surface)),
-    shoulder: r.shoulder === 'same' ? 'same' : pick(ROAD_MATERIALS, r.shoulder, 'same' as RoadMaterial),
-    wear: num(r.wear, 0.3, 0, 1),
-    traffic: num(r.traffic, 0.4, 0, 1),
-    paint: num(r.paint, 0.75, 0, 1),
-    lines: r.lines === 'white' ? 'white' : 'class',
-    seed: Math.round(num(r.seed, seedOf(id), 0, 255)),
-    grates: r.grates !== false,
-    manholes: r.manholes !== false,
-    dust: r.dust !== false,
-    ruts: r.ruts !== false,
-    dustAmount: num(r.dustAmount, 1, 0, 2),
-    median: pick(MEDIAN_FILLS, r.median, 'grass'),
-    pavers: readPavers(r.pavers),
+    material: pick(ROAD_MATERIALS, r.material, base?.material ?? fromClay(data.surface)),
+    shoulder: r.shoulder === 'same' ? 'same' : pick(ROAD_MATERIALS, r.shoulder, (base?.shoulder ?? 'same') as RoadMaterial),
+    wear: num(r.wear, base?.wear ?? 0.5, 0, 1),
+    traffic: num(r.traffic, base?.traffic ?? 0.4, 0, 1),
+    paint: num(r.paint, base?.paint ?? 0.6, 0, 1),
+    lines: r.lines === 'white' || r.lines === 'class' ? r.lines : base?.lines ?? 'white',
+    seed: Math.round(num(r.seed, base?.seed ?? seedOf(id), 0, 255)),
+    grates: yes(r.grates, base?.grates),
+    manholes: yes(r.manholes, base?.manholes),
+    dust: yes(r.dust, base?.dust),
+    ruts: yes(r.ruts, base?.ruts),
+    dustAmount: num(r.dustAmount, base?.dustAmount ?? 1, 0, 2),
+    median: pick(MEDIAN_FILLS, r.median, base?.median ?? 'grass'),
+    pavers: readPavers(r.pavers, base?.pavers),
   };
 }

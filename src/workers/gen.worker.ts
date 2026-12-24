@@ -59,6 +59,7 @@ let xingReady: Promise<void> | null = null;
 let xings: Crossings | null = null;
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
+let looksReady: Promise<void> | null = null;   // the looks set on the city's roads are in (src/gen/roadLooks.ts)
 let m5: Promise<void> | null = null;       // M5 building kernel (wasm), when the page asked for it
 /** the fracture's kernels (the same wasm module: src/destruct/kernel.ts), loaded at init: every walls job waits
  *  for them (the walls and fences themselves are made there too: src/gen/walls.ts) */
@@ -398,6 +399,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
   let balc: BalconyParts | null = null;
   let yardRecs: Float32Array | null = null;
   let heroMesh: HeroMesh | null = null;
+  if (looksReady && (m.kind === 'roads' || m.kind === 'detail')) await looksReady;
   if (slice && terrain) {
     if (m.kind === 'bdetail') {
       if (m5) await m5;
@@ -657,6 +659,9 @@ function handle(m: GenRequest): void {
     setRoadZones(m.zones);
   } else if (m.type === 'ramps') {
     setRampLooks(m.ramps);
+  } else if (m.type === 'roadLooks') {
+    // (in the Rust of the buildings' module: the road chunks asked for from now on wait for it)
+    if (m.looks.looks.length || looksReady) looksReady = fractureKernelReady.then(() => setRoadLooks(m.looks)).catch((e: unknown) => { console.error('road looks', e); });
   } else if (m.type === 'bridges') {
     setBridges(m);
   } else if (m.type === 'sculpt') {

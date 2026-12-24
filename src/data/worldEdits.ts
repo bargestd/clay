@@ -10,6 +10,7 @@
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
 import type { BridgeDef } from '../bridges/types';
+import { withBase } from '../bridges/road';
 import type { PathEdits } from '../traffic/pathEdits';
 import type { WallOptEdit } from '../gen/wallStyles';
 import type { DrawnRoad } from '../roads/drawn';
@@ -756,6 +757,8 @@ export class WorldEdits {
     if (pick) {
       const { savedAt: _, ...rest } = pick;
       this.data = { ...rest, v: 1, settings: rest.settings ?? {}, blocks: rest.blocks ?? {}, landmarks: rest.landmarks ?? {}, roads: rest.roads ?? [] };
+      // (the city's bridges made before 18 Dec 2026 had their deck's asphalt copied into a look of their own)
+      if (rest.bridges) this.data.bridges = rest.bridges.map((b) => (b.road && b.id.startsWith('city-') ? { ...b, road: withBase(b.road) } : b));
     } else this.data = EMPTY();
     this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }

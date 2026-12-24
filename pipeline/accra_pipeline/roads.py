@@ -12,6 +12,7 @@ import json
 import math
 import os
 import pickle
+import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -49,24 +50,26 @@ MATERIAL_ORDER = [M_ASPHALT, M_ASPHALT_WORN, M_ASPHALT_LIGHT, M_CONCRETE_CLEAN, 
                   M_GRAVEL, M_LATERITE]
 
 PAVED = {"asphalt", "paved", "chipseal", "concrete", "concrete:plates", "concrete:lanes", "paving_stones", "sett",
-         "cobblestone", "metal", "wood"}
+         "cobblestone", "metal", "wood", "asphalt:new", "asphalt:dusty"}
 UNPAVED = {"unpaved", "dirt", "earth", "ground", "compacted", "gravel", "fine_gravel", "sand", "mud", "pebblestone",
            "grass", "dirt/sand"}
 SURFACE_MAT = {"concrete": M_CONCRETE, "concrete:plates": M_CONCRETE_OLD, "concrete:lanes": M_CONCRETE,
                "paving_stones": M_PAVERS, "sett": M_PAVERS, "cobblestone": M_PAVERS, "gravel": M_GRAVEL,
-               "fine_gravel": M_GRAVEL, "pebblestone": M_GRAVEL}
+               "fine_gravel": M_GRAVEL, "pebblestone": M_GRAVEL,
+               # (set in the editor: no OSM tag says them)
+               "asphalt:new": M_ASPHALT, "asphalt:dusty": M_ASPHALT_LIGHT}
+
+
+#: the city's asphalt (Kobina, 18 Dec 2026: "the different in color of roads in the same area when in real life they're
+#: all the same"). It was picked way by way, at random within the class, so one street changed colour wherever OSM splits
+#: it, and a junction was a patchwork of the roads meeting there. How worn and dusty a road is still varies, smoothly over
+#: the map (the wear axes); another surface is one set by hand.
+CITY_ASPHALT = M_ASPHALT_WORN
 
 
 def asphalt_for(cls: int, key: int) -> int:
-    """Highways dark and fresh, arterials mostly worn, side streets dusty-light or worn (M4 reference pass)."""
-    r = rnd(key, 77)
-    if cls in (0, 1, 5, 6, 20):
-        return M_ASPHALT
-    if cls in (2, 7):
-        return M_ASPHALT if r < 0.6 else M_ASPHALT_WORN
-    if cls in (3, 8, 4, 9):
-        return M_ASPHALT_WORN if r < 0.6 else M_ASPHALT if r < 0.8 else M_ASPHALT_LIGHT
-    return M_ASPHALT_LIGHT if r < 0.55 else M_ASPHALT_WORN
+    """The asphalt a road is laid in: one for every road."""
+    return CITY_ASPHALT
 
 
 def paved_mat(tag: str, cls: int, key: int) -> int:
@@ -108,6 +111,10 @@ MEDIAN_WALLS = True
 MEDIAN_CONCRETE = {"Nsawam Road"}
 GUARD_MIN = 12.0             # shorter pieces left between two roads are not barriers
 MEDIAN_MAX = 18.0            # wider than this between two carriageways is land, not a median
+# a drain's piece from one main carriageway to another no longer than this is left out (m)
+DRAIN_STUB = 25.0
+BOX_MAX, BOX_CROSS_MAX = 20.0, 40.0     # a median piece enclosed by roads up to this long is road (junction_boxes), and one
+#                                        where two dual carriageways cross
 MEDIAN_PAVED = 2.4           # a median island narrower than this is paved; wider ones are planted
 LANDING_W, LANDING_D = 3.8, 1.8      # a pedestrian landing: along the road (a 3 m zebra and room), back from its edge (m)
 # the landings raised as the footway, the kerb on along them and a dropped kerb at each (14 Nov 2026); False: as before,
@@ -278,7 +285,8 @@ def predict(w: np.ndarray, X: np.ndarray) -> np.ndarray:
 # ------------------------------------------------------------------------------------------- surface overrides and prior
 EDITS = CACHE.parent.parent / "public" / "edits" / "city-edits.json"
 OVERRIDE_TAG = {"asphalt": "asphalt", "dirt": "unpaved", "laterite": "unpaved", "gravel": "gravel", "concrete": "concrete",
-                "pavers": "paving_stones"}
+                "pavers": "paving_stones", "concreteOld": "concrete:plates", "asphaltNew": "asphalt:new",
+                "asphaltDusty": "asphalt:dusty"}
 
 
 def surface_overrides() -> dict[int, str]:
@@ -343,11 +351,30 @@ def _edit_rows(key: str) -> list:
     return rows if isinstance(rows, list) else []
 
 
+#: what of an edit the road workers read at run time (src/roads/cityLook.ts bakedEdit): nothing here lays it out
+LIVE_EDIT, LIVE_SIDE = ("look", "lookLine", "lookW"), ("kerbPaint", "kerbStyle", "pavers", "walkMat")
+EDIT_WHERE = {"id", "note", "way", "t0", "t1", "n0", "n1"}
+
+
+def baked_edit(r: dict) -> dict | None:
+    """an edit without what is read at run time; None when nothing of it is left to lay out (the way is not cut for it)"""
+    o = {k: v for k, v in r.items() if k not in LIVE_EDIT}
+    if isinstance(o.get("sides"), dict):
+        sides = {k: {a: b for a, b in v.items() if a not in LIVE_SIDE} for k, v in o["sides"].items() if isinstance(v, dict)}
+        o["sides"] = {k: v for k, v in sides.items() if v}
+        if not o["sides"]:
+            del o["sides"]
+    return o if set(o) - EDIT_WHERE else None
+
+
 def road_edits(rows: list | None = None) -> dict[int, list]:
     """the edits file's "roads" (or `rows`, e.g. the ones a run baked) by way id"""
     out: dict[int, list] = defaultdict(list)
     for r in (_edit_rows("roads") if rows is None else rows):
         if "way" not in r:
+            continue
+        r = baked_edit(r)
+        if r is None:
             continue
         t0, t1 = max(0.0, min(1.0, float(r.get("t0", 0.0)))), max(0.0, min(1.0, float(r.get("t1", 1.0))))
         # (a stretch picked by its nodes is measured where the nodes are, once the way is laid out: edits_on)
@@ -385,13 +412,12 @@ def edits_on(line: LineString, ids, edits: list) -> list:
 
 DRAIN_EDIT = {"none": D_NONE, "open": D_OPEN, "slab": D_SLAB, "ditch": D_DITCH}
 DRAIN_EDIT_W = {D_OPEN: 0.6, D_SLAB: 0.7, D_DITCH: 0.8}          # a drain's width when the edit gives none and there was none
-WALK_MAT = {"pavers": M_PAVERS, "concrete": M_CONCRETE}
 
 
 def side_edits(ways: list) -> int:
     """The sides of the stretches changed in the editor (RoadEdit.sides, l: left of the line's direction = side 1, r:
     right = -1): the kerb, the footway, the drain and its width, the shoulder take what the edit sets, over the stage's
-    own cross-section and the hand-laid sites'. The footway's paving (`walk_mat`) and the guardrail (`guard`) are kept on
+    own cross-section and the hand-laid sites'. The guardrail (`guard`) is kept on
     the way by side for the overlays and the barriers; a kerb set by an edit is laid on its own side only (`kerb_edit`;
     2, painted, is kind 2 in the kerb lines). Returns the sides changed."""
     n = 0
@@ -420,8 +446,6 @@ def side_edits(ways: list) -> int:
             if se.get("shoulder") is not None:
                 p["shoulder"] = max(0.0, min(6.0, float(se["shoulder"])))
             w["profile"] = {**w["profile"], side: p}
-            if se.get("walkMat") in WALK_MAT:
-                w.setdefault("walk_mat", {})[side] = WALK_MAT[se["walkMat"]]
             if isinstance(se.get("guard"), bool):
                 w.setdefault("guard", {})[side] = se["guard"]
             n += 1
@@ -902,11 +926,10 @@ def weld_near_bridges(ways: list, reach: float = 300.0) -> int:
 #: weld every junction the carriageway shifts pulled apart, not only near bridges (Kobina, 14 Nov 2026: 1,740 shared nodes
 #: whose roads ended up to 6 m apart, lane markings and stop lines crossing at them); False: near bridges only, as before
 WELD_JUNCTIONS = True
-# A junction's surface is its main road's (Kobina, 14 Nov 2026, the round caps: a side street's end was buffered round
-# past the junction and, its material coming earlier in MATERIAL_ORDER, lay as a half disc of darker asphalt on a lighter
-# road): the road through it owns it; every other road there stops at that road's edge, and one ending there is cut
-# square at the node. False: the round ends as before.
-JUNCTION_OWNER = True
+# How roads meet (Kobina, 14 Nov and 18 Dec 2026: "I hate the nasty looking rounded caps and other funny shapes"):
+# join_roads. A road of another width runs into the next over a taper this long for each metre its edge moves (m), at
+# most TAPER_MAX; a step under TAPER_STEP is left.
+TAPER, TAPER_MAX, TAPER_STEP = 5.0, 25.0, 0.25
 #: how far back from a junction a road bends to meet it (m; at most half the road)
 WELD_TAPER = 25.0
 # A road's lane, centre and edge lines stop where they cross the carriageway of a road they meet (Kobina, 14 Nov 2026:
@@ -923,101 +946,382 @@ JUNCTION_MARKS_REACH = 80.0     # how far from the node a road that cuts another
 _OWN_RANK = {c: i for i, c in enumerate([0, 1, 2, 3, 20, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])}
 
 
-def own_junctions(ways: list, ground: list, junctions: list, stats: Counter) -> None:
-    """Each junction's surface given to the road through it (JUNCTION_OWNER). At a junction node the units are the
-    roads passing through it and the pairs of roads ending there in nearly a straight line (one road mapped in two
-    ways); the owner is the first of them by class, then width. Every other road there (not a path) loses the owner's
-    surface near the node, so it stops at the owner's edge; one that ends there is cut square at the node, so no round
-    end reaches past it. Its own material then never lies over the owner's in the junction, whichever comes first in
-    MATERIAL_ORDER. Within an owning pair of different surfaces the lesser end stops at the better; at a corner or a
-    fork (no road through) the first road by class and width keeps its round end and the others of other surfaces, no
-    wider than it, stop at it. The ground pieces' polygons
-    (w["poly"]) are changed in place. stats: junctions_owned, junction_ends_squared, junction_cuts."""
-    pieces = defaultdict(list)                     # way index -> its ground pieces
+def join_roads(ways: list, ground: list, node_ways: dict, node_xy: dict, stats: Counter) -> None:
+    """How the ground roads' surfaces meet (their polygons, w["poly"], made here). No road ends in a round cap:
+    - an end at a node a road runs through, a dead end and an end at a deck are cut square (at a deck, 0.8 m on under it),
+      and nothing of a side road reaches past the road it joins;
+    - where no road runs through, the two ends nearest a straight line (the better road's first) are one road: they meet
+      on the line halving the angle between them, the corner outside a bend filled; the others join that road as side
+      roads, but for a third arm that also runs on from one of them (a carriageway splitting in two), which meets it as
+      the second does;
+    - a road running on into narrower ones does so over a taper on each side (w["tapers"]: its edges, for the kerbs);
+    - where the surfaces differ (one set by hand, asphalt against laterite), the road through a junction keeps its own
+      across it and the others stop at its edge, so the change is a line across a road, never a disc or a wedge."""
+    rank = lambda g: (_OWN_RANK.get(g["cls"], 99), -g["width"])
+    pieces = defaultdict(list)
     for g in ground:
-        if "_k" in g:
-            pieces[g["_k"]].append(g)
-    rank = lambda k: (_OWN_RANK.get(ways[k]["cls"], 99), -ways[k]["width"])
-    flat: dict[int, set] = defaultdict(set)        # id(piece) -> its ends cut square (0 start, 1 end)
-    cuts: dict[int, list] = defaultdict(list)      # id(piece) -> the owners' surfaces it gives way to
-    by_id = {}
+        pieces[g["_k"]].append(g)
+    flat: dict[int, dict] = defaultdict(dict)      # id(piece) -> {end: how far on past it (m)}
+    clips: dict[int, list] = defaultdict(list)     # id(piece) -> areas taken off it at its ends
+    adds: dict[int, list] = defaultdict(list)      # id(piece) -> tapers
+    sides = []                                     # (the owners, the pieces joining them, the node, reach)
+    open_ends = {(id(g), e) for g in ground if g["line"].length > 0 for e in (0, 1)}
+    end_at = {}
+    for g in ground:
+        cs = g["line"].coords
+        end_at[id(g)] = (cs[0], cs[-1])
 
-    def give(n: int, c, disc, owner: list, others: list) -> bool:
-        """the others' pieces at node n stop at the owner's surface there (an end at n cut square)"""
-        own = [g["poly"] for k in owner for g in pieces[k] if g["poly"].intersects(disc)]
-        if not own:
-            return False
-        own_u = shapely.union_all(own).intersection(disc)
-        for k in others:
-            ids = ways[k]["ids"]
-            ends_here = int(ids[0]) == n or int(ids[-1]) == n
-            for g in pieces[k]:
-                if g["line"].distance(Point(c)) > 0.5:
-                    continue
-                by_id[id(g)] = g
-                cuts[id(g)].append(own_u)
-                if ends_here:
-                    cs = g["line"].coords
-                    for e, p in ((0, cs[0]), (1, cs[-1])):
-                        if math.hypot(p[0] - c[0], p[1] - c[1]) < 0.3:
-                            flat[id(g)].add(e)
-        return True
+    def out_dir(g, e, reach=3.0):
+        L = g["line"]
+        d = min(reach, L.length / 2)
+        q = L.interpolate(d if e == 0 else L.length - d)
+        c = end_at[id(g)][e]
+        n = math.hypot(q.x - c[0], q.y - c[1]) or 1.0
+        return (q.x - c[0]) / n, (q.y - c[1]) / n
 
-    for n, c, _r, ks in junctions:
-        ks = [k for k in ks if ways[k]["cls"] not in PATHS and pieces.get(k)]
-        if len(ks) < 2:
+    def beyond(c, da, db, R):
+        """the far side, from a road leaving node c along da, of the line halving the angle to one leaving along db"""
+        ax, ay = da[0] - db[0], da[1] - db[1]
+        n = math.hypot(ax, ay)
+        if n < 1e-3:
+            return None
+        ax, ay = ax / n, ay / n
+        x, y = c[0] - ax * 0.01, c[1] - ay * 0.01
+        return Polygon([(x - ay * R, y + ax * R), (x + ay * R, y - ax * R), (x + ay * R - ax * R, y - ax * R - ay * R),
+                        (x - ay * R - ax * R, y + ax * R - ay * R)])
+
+    def edge(g, e, t, sgn, fwd):
+        """the point of g's edge t metres from its end e, on the side sgn (+1 left) of the direction fwd; its centre"""
+        L = g["line"]
+        a = L.interpolate(min(L.length, t) if e == 0 else max(0.0, L.length - t))
+        t2 = t + 0.5 if t + 0.5 < L.length else t - 0.5
+        b = L.interpolate(min(L.length, t2) if e == 0 else max(0.0, L.length - t2))
+        ux, uy = (b.x - a.x, b.y - a.y) if t2 > t else (a.x - b.x, a.y - b.y)
+        n = math.hypot(ux, uy) or 1.0
+        hw = g["width"] / 2
+        return (a.x - uy / n * hw * sgn, a.y + ux / n * hw * sgn), (a.x, a.y)
+
+    for n, kk in node_ways.items():
+        kk = [k for k in set(kk) if ways[k]["cls"] not in PATHS]
+        if not kk or n not in node_xy:
             continue
-        thru, ends = [], []
-        for k in ks:
+        thru, ends, seen_c = [], [], None
+        for k in kk:
             ids = ways[k]["ids"]
-            if int(ids[0]) == n or int(ids[-1]) == n:
-                line = ways[k]["line"]
-                at0 = int(ids[0]) == n
-                q = line.interpolate(min(3.0, line.length / 2) if at0 else max(0.0, line.length - 3.0))
-                dx, dy = q.x - c[0], q.y - c[1]
-                d = math.hypot(dx, dy) or 1.0
-                ends.append((k, dx / d, dy / d))
-            else:
-                thru.append((k,))
-        # (ends in a nearly straight line: one road in two ways)
-        pairs = sorted(((a[0], b[0]) for i, a in enumerate(ends) for b in ends[i + 1:]
-                        if a[0] != b[0] and a[1] * b[1] + a[2] * b[2] < -0.85), key=lambda p: min(rank(p[0]), rank(p[1])))
-        units = thru + pairs
-        reach = max(ways[k]["width"] for k in ks) + 4.0
-        disc = Point(c).buffer(reach, quad_segs=6)
-        if units:
-            owner = min(units, key=lambda u: min(rank(k) for k in u))
-            others = [k for k in ks if k not in owner]
-            # (one road in two ways of different surfaces: the better end keeps its round end, the other stops at it)
-            if len(owner) == 2:
-                hi, lo = sorted(owner, key=rank)
-                if ways[lo]["mat"] != ways[hi]["mat"] and ways[lo]["width"] <= ways[hi]["width"] + 0.05:
-                    give(n, c, disc, [hi], [lo])
+            at0, at1 = int(ids[0]) == n, int(ids[-1]) == n
+            wl = ways[k]["line"].coords
+            for e0, on in ((0, at0), (1, at1)):
+                if not on:
+                    continue
+                p = wl[0] if e0 == 0 else wl[-1]
+                for g in pieces.get(k, ()):
+                    c = end_at[id(g)][e0]
+                    if math.hypot(c[0] - p[0], c[1] - p[1]) < 0.3:
+                        ends.append((g, e0))
+                        open_ends.discard((id(g), e0))
+                        break
+            if not at0 and not at1:
+                j = next((j for j, i in enumerate(ids) if int(i) == n), None)
+                if j is None or j >= len(wl):
+                    continue
+                pt = Point(wl[j])
+                g = next((g for g in pieces.get(k, ()) if g["line"].distance(pt) < 0.5), None)
+                if g is not None:
+                    thru.append(g)
+        air = any(not any(g["_k"] == k for g, _ in ends) and not any(g["_k"] == k for g in thru) for k in kk)
+        if not ends and len(thru) < 2:
+            continue
+        if thru:
+            for g, e in ends:
+                flat[id(g)][e] = 0.0
+            top = min(thru, key=rank)
+            c = end_at[id(ends[0][0])][ends[0][1]] if ends else node_xy[n]
+            sides.append(([top], [g for g in thru if g is not top] + [g for g, _ in ends], c, ends))
+            continue
+        if len(ends) == 1:
+            flat[id(ends[0][0])][ends[0][1]] = 0.8 if air else 0.0
+            stats["road_ends_at_decks" if air else "dead_ends"] += 1
+            continue
+        dirs = [out_dir(g, e) for g, e in ends]
+        dot = lambda i, j: dirs[i][0] * dirs[j][0] + dirs[i][1] * dirs[j][1]
+        m = len(ends)
+        pairs = [(i, j) for i in range(m) for j in range(i + 1, m)]
+        straight = [p for p in pairs if dot(*p) < -0.85]
+        if straight:
+            a, b = min(straight, key=lambda p: (min(rank(ends[p[0]][0]), rank(ends[p[1]][0])), dot(*p)))
         else:
-            # a corner or a fork, no road through it: the first road by class and width keeps its round end; the others
-            # of other surfaces (no wider than it, or a notch would open on the outside of the corner) stop at it
-            top = min(ks, key=rank)
-            owner = (top,)
-            others = [k for k in ks if k != top and ways[k]["mat"] != ways[top]["mat"] and ways[k]["width"] <= ways[top]["width"] + 0.05]
-        if others and give(n, c, disc, list(owner), others):
-            stats["junctions_owned"] += 1
-    for key, g in by_id.items():
-        poly = g["poly"]
-        if flat.get(key):
-            hw = g["width"] / 2
-            line = g["line"]
+            a = min(range(m), key=lambda i: rank(ends[i][0]))
+            b = min((j for j in range(m) if j != a), key=lambda j: dot(a, j))
+        c = end_at[id(ends[a][0])][ends[a][1]]
+        # (who runs on into whom)
+        on = {a: {b}, b: {a}}
+        for i in range(m):
+            if i in (a, b):
+                continue
+            o = min((a, b), key=lambda j: dot(i, j))
+            if dot(i, o) < -0.7:
+                on.setdefault(i, set()).add(o)
+                on[o].add(i)
+        rest = []
+        for i, (g, e) in enumerate(ends):
+            if i not in on:
+                flat[id(g)][e] = 0.0
+                rest.append((g, e))
+                continue
+            mates = [ends[j][0] for j in on[i]]
+            if any(h is g for h in mates):
+                continue                                   # (a ring closing on itself)
+            if any(h["mat"] != g["mat"] or abs(h["width"] - g["width"]) > 0.1 for h in mates):
+                hw = g["width"] / 2
+                far = None
+                for j in on[i]:
+                    th = math.sqrt(max(0.0, (1.0 - dot(i, j)) / 2))             # (the sine of half the angle between)
+                    q = beyond(c, dirs[i], dirs[j], min(40.0, max(hw, ends[j][0]["width"] / 2) / max(0.2, th) + 1.0))
+                    if q is not None:
+                        far = q if far is None else far.intersection(q)
+                if far is not None and not far.is_empty:
+                    clips[id(g)].append(far)
+                    stats["road_ends_mitred"] += 1
+            # the taper onto narrower ones
+            hw, fwd = g["width"] / 2, (-dirs[i][0], -dirs[i][1])
+            on_mates = [j for j in on[i] if dot(i, j) < -0.7]
+            for sgn in (1, -1):
+                if not on_mates:
+                    break
+                lat = lambda p: ((p[0] - c[0]) * -fwd[1] + (p[1] - c[1]) * fwd[0]) * sgn
+                j = max(on_mates, key=lambda j: lat(edge(*ends[j], min(6.0, ends[j][0]["line"].length / 2), sgn, fwd)[0]))
+                h, he = ends[j]
+                step = hw - lat(edge(h, he, 0.0, sgn, fwd)[0])
+                if step < TAPER_STEP:
+                    continue
+                far_t = min(TAPER_MAX, max(3.0, TAPER * step), h["line"].length * 0.8)
+                corner = (c[0] - fwd[1] * hw * sgn, c[1] + fwd[0] * hw * sgn)
+                pts = [edge(h, he, far_t * q / 6.0, sgn, fwd) for q in range(7)]
+                pe = pts[-1][0]
+                tp = shapely.make_valid(Polygon([corner, pe] + [q for _, q in pts[::-1]]))
+                if tp.geom_type not in ("Polygon", "MultiPolygon"):
+                    tp = shapely.union_all([q for q in getattr(tp, "geoms", []) if q.geom_type in ("Polygon", "MultiPolygon")])
+                if tp.is_empty:
+                    continue
+                adds[id(h)].append(tp)
+                # (the kerb is there where both roads have one on this side)
+                hs = sgn if he == 0 else -sgn                   # +1: left of h's own direction
+                gs = sgn if ends[i][1] == 1 else -sgn
+                h.setdefault("tapers", []).append((LineString([corner, pe]), bool(h["profile"][hs]["kerb"] and g["profile"][gs]["kerb"])))
+                stats["tapers"] += 1
+        if rest:
+            sides.append(([ends[a][0], ends[b][0]], [g for g, _ in rest], c, rest))
+    # the ends no node has: a road cut where it goes onto a deck or into a cutting
+    for g in ground:
+        for e in (0, 1):
+            if (id(g), e) in open_ends and g["cls"] not in PATHS:
+                flat[id(g)].setdefault(e, 0.8)
+    # ---- the paths: a paved one that stops, or runs on as an earth one, is cut square there (two of the same surface
+    # meet round a bend, the disc inside both; an earth one's round end lies under the paved one it meets)
+    for n, kk in node_ways.items():
+        kk = set(kk)
+        if n not in node_xy or not any(ways[k]["cls"] in PATHS for k in kk):
+            continue
+        at = []
+        for k in kk:
+            ids = ways[k]["ids"]
+            mine = int(ids[0]) == n, int(ids[-1]) == n
+            for g in pieces.get(k, ()):
+                for e in (0, 1):
+                    c = end_at[id(g)][e]
+                    if math.hypot(c[0] - node_xy[n][0], c[1] - node_xy[n][1]) < 0.3:
+                        at.append((g, e))
+            if not any(mine) and k in pieces:
+                at.append((pieces[k][0], None))                  # (one running through)
+        if any(g["cls"] not in PATHS for g, _ in at):
+            continue
+        for g, e in at:
+            if e is None or any(h is not g and h["mat"] == g["mat"] for h, _ in at):
+                continue
+            if len(at) == 1 or g["mat"] not in (M_LATERITE, M_GRAVEL):
+                flat[id(g)][e] = 0.0
+                stats["path_ends_square"] += 1
+    # ---- the polygons
+    for g in ground:
+        hw, line = g["width"] / 2, g["line"]
+        fl = flat.get(id(g))
+        if not fl:
+            poly = line.buffer(hw, cap_style="round", join_style="round", quad_segs=4)
+        else:
             poly = line.buffer(hw, cap_style="flat", join_style="round", quad_segs=4)
-            cs = line.coords
-            for e, p in ((0, cs[0]), (1, cs[-1])):
-                if e not in flat[key]:
-                    poly = poly.union(Point(p).buffer(hw, quad_segs=4))
-            if "clip" in g:
-                poly = poly.difference(g["clip"])
-            stats["junction_ends_squared"] += len(flat[key])
-        poly = shapely.make_valid(poly.difference(shapely.union_all(cuts[key])))
+            more = []
+            for e in (0, 1):
+                p = end_at[id(g)][e]
+                if e not in fl:
+                    more.append(Point(p).buffer(hw, quad_segs=4))
+                elif fl[e] > 0.0:
+                    dx, dy = out_dir(g, e, 1.0)
+                    t = fl[e]
+                    more.append(Polygon([(p[0] - dy * hw + dx * 0.05, p[1] + dx * hw + dy * 0.05), (p[0] + dy * hw + dx * 0.05, p[1] - dx * hw + dy * 0.05),
+                                         (p[0] + dy * hw - dx * t, p[1] - dx * hw - dy * t), (p[0] - dy * hw - dx * t, p[1] + dx * hw - dy * t)]))
+            if more:
+                poly = shapely.union_all([poly] + more)
+        if id(g) in clips:
+            poly = poly.difference(shapely.union_all(clips[id(g)]))
+        if id(g) in adds:
+            poly = shapely.union_all([poly] + adds[id(g)])
+        if "clip" in g:                                  # a ring's surface stops at the cutting it bridges
+            poly = poly.difference(g["clip"])
+        g["poly"] = poly if poly.is_valid else shapely.make_valid(poly)
+    # ---- side roads: nothing past the road they join, another surface stopping at its edge
+    take: dict[int, list] = defaultdict(list)
+    by_id = {}
+    for own, others, c, ends in sides:
+        R = max(g["width"] for g in own + others) + 4.0
+        ended = {id(g) for g, _ in ends}
+        own_u = None
+        for g in others:
+            if any(g is o for o in own):
+                continue
+            differs = any(g["mat"] != o["mat"] for o in own)
+            if not differs and (id(g) not in ended or g["width"] / 2 <= min(o["width"] for o in own) / 2 - 0.1 and len(own) == 1):
+                # (a side road no wider than the road it joins: what its square end could reach past it is worked out
+                # only where the two meet at a slant)
+                o = own[0]
+                s0 = o["line"].project(Point(c))
+                a_, b_ = o["line"].interpolate(max(0.0, s0 - 2.0)), o["line"].interpolate(min(o["line"].length, s0 + 2.0))
+                tl = math.hypot(b_.x - a_.x, b_.y - a_.y) or 1.0
+                if id(g) not in ended:
+                    continue
+                d = out_dir(g, next(e for q, e in ends if q is g))
+                along = abs(d[0] * (b_.x - a_.x) + d[1] * (b_.y - a_.y)) / tl
+                if along * g["width"] / 2 <= o["width"] / 2:
+                    continue
+            if own_u is None:
+                own_u = shapely.union_all([o["poly"] for o in own]).intersection(Point(c).buffer(R, quad_segs=6))
+            by_id[id(g)] = g
+            if differs:
+                take[id(g)].append(own_u)
+                stats["surfaces_stop_at_owner"] += 1
+            if id(g) in ended:
+                rem = g["poly"].difference(own_u)
+                body = g["line"].difference(own_u)
+                if body.is_empty:
+                    continue
+                for q in getattr(rem, "geoms", [rem]):
+                    if q.geom_type == "Polygon" and q.distance(body) > 0.01 and q.distance(Point(c)) < R:
+                        take[id(g)].append(q.buffer(0.01, quad_segs=1, join_style="mitre"))
+                        stats["side_road_ends_trimmed"] += 1
+    for key, cut in take.items():
+        g = by_id[key]
+        poly = shapely.make_valid(g["poly"].difference(shapely.union_all(cut)))
         if not poly.is_empty:
             g["poly"] = poly
-            stats["junction_cuts"] += 1
+
+
+#: a traffic island: ground between main roads, enclosed by them, up to this big (m2); one no longer than ISLAND_SPECK is road
+ISLAND_MAX, ISLAND_SPECK = 900.0, 8.0
+
+
+def traffic_islands(ground: list) -> list:
+    """The small pieces of ground main roads and their links enclose (not a roundabout's middle)."""
+    drv = [w for w in ground if (w["cls"] <= 9 or w["cls"] == 20) and not w["poly"].is_empty]
+    if not drv:
+        return []
+    u = shapely.union_all([w["poly"] for w in drv])
+    ring = [w["poly"] for w in drv if w.get("roundabout")]
+    rt = shapely.STRtree(ring) if ring else None
+    out = []
+    for g in getattr(u, "geoms", [u]):
+        if g.geom_type != "Polygon":
+            continue
+        for r in g.interiors:
+            q = Polygon(r)
+            if 0.02 < q.area < ISLAND_MAX:
+                if rt is not None:
+                    hs = rt.query(q.buffer(0.2, quad_segs=1), predicate="intersects")
+                    if len(hs) and q.exterior.intersection(shapely.union_all([ring[h] for h in hs]).buffer(0.1, quad_segs=1)).length > 0.6 * q.length:
+                        continue
+                out.append(q)
+    return out
+
+
+def crossing_of(line, corridors: list, cdir: list, tree) -> list:
+    """the median corridors `line` crosses (not those it runs along)"""
+    out = []
+    for h in (tree.query(line, predicate="intersects") if tree is not None else ()):
+        seg = line.intersection(corridors[h])
+        for q in getattr(seg, "geoms", [seg]):
+            if q.geom_type == "LineString" and q.length > 0.2:
+                (xa, ya), (xb, yb) = q.coords[0], q.coords[-1]
+                n = math.hypot(xb - xa, yb - ya) or 1.0
+                if abs((xb - xa) / n * cdir[h][1] - (yb - ya) / n * cdir[h][0]) > 0.5:
+                    out.append(corridors[h])
+                    break
+    return out
+
+
+def junction_boxes(ground: list, corridors: list, cdir: list, islands: list, keep_out: list, stats: Counter) -> tuple[list, list]:
+    """The pieces of median left standing in the middle of junctions (Kobina, 18 Dec 2026: a paved box in the middle of an
+    intersection, "nothing like that exists in ghana"): where two dual carriageways cross, what lies between all four
+    carriageways; any piece enclosed by roads no longer than BOX_MAX; and the threads and specks too small to be an
+    island. They are road: returned as (material, polygon), in the surface of the roads round them, with the areas where
+    two dual carriageways cross (the ground between the one's carriageways, within the other's)."""
+    drv = [w for w in ground if w["cls"] not in PATHS and not w["poly"].is_empty]
+    polys = np.asarray([w["poly"] for w in drv], dtype=object)
+    tree = shapely.STRtree(polys)
+    ctree = shapely.STRtree(corridors)
+    cross = []
+    for i, c in enumerate(corridors):
+        for j in ctree.query(c, predicate="intersects"):
+            if j > i and abs(cdir[i][0] * cdir[j][1] - cdir[i][1] * cdir[j][0]) > 0.5:
+                g = shapely.make_valid(c.intersection(corridors[j]))
+                cross += [q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > 0.5]
+    xtree = shapely.STRtree(cross) if cross else None
+    ko = [g for g in keep_out if g is not None and not g.is_empty]
+    kt = shapely.STRtree(ko) if ko else None
+    u = shapely.union_all(corridors + [q for q in islands if q.area < 60.0 and math.dist(q.bounds[:2], q.bounds[2:]) < ISLAND_SPECK * 1.5])
+    fills = []
+    for comp in getattr(u, "geoms", [u]):
+        hit = tree.query(comp.buffer(2.0, quad_segs=1), predicate="intersects")
+        if not len(hit):
+            continue
+        near = shapely.union_all(polys[hit])
+        raw = shapely.make_valid(comp.difference(near.buffer(0.05, quad_segs=2)))
+        for q in getattr(raw, "geoms", [raw]):
+            if q.geom_type != "Polygon" or q.area < 0.02:
+                continue
+            # (as _tiles has the islands: threads thinner than a kerb is wide taken off)
+            isl = q.buffer(-0.3, quad_segs=2, join_style="mitre").buffer(0.3, quad_segs=2, join_style="mitre")
+            parts = [p for p in getattr(isl, "geoms", [isl]) if p.geom_type == "Polygon" and not p.is_empty]
+            stay = []
+            for p in parts:
+                ring = p.buffer(0.8, quad_segs=2).difference(p.buffer(0.1, quad_segs=2))
+                cov = ring.intersection(near).area / max(1e-6, ring.area)
+                r = list(p.minimum_rotated_rectangle.exterior.coords)
+                long = max(math.dist(r[0], r[1]), math.dist(r[1], r[2]))
+                in_x = 0.0
+                if xtree is not None:
+                    xs = xtree.query(p, predicate="intersects")
+                    if len(xs):
+                        in_x = p.intersection(shapely.union_all([cross[h] for h in xs])).area / p.area
+                box_ = cov > 0.8 and (long <= BOX_MAX or (in_x > 0.5 and long <= BOX_CROSS_MAX)) or (p.area < 3.0 and cov > 0.6)
+                if not box_:
+                    stay.append(p)
+                elif p.area >= 3.0:
+                    stats["junction_boxes"] += 1
+            gone = q.difference(shapely.union_all(stay).buffer(0.02, quad_segs=1)) if stay else q
+            for p in getattr(gone, "geoms", [gone]):
+                if p.geom_type != "Polygon" or p.area < 0.02:
+                    continue
+                if kt is not None and len(kt.query(p, predicate="intersects")):
+                    stats["junction_boxes_left"] += 1
+                    continue
+                ring = p.buffer(0.6, quad_segs=2)
+                if ring.difference(p.buffer(0.1, quad_segs=2)).intersection(near).area < 0.6 * (ring.area - p.buffer(0.1, quad_segs=2).area):
+                    continue
+                score = defaultdict(float)
+                for h in tree.query(ring, predicate="intersects"):
+                    score[drv[h]["mat"]] += ring.intersection(polys[h]).area
+                if score:
+                    fills.append((max(sorted(score), key=lambda m: score[m]), p.buffer(0.35, quad_segs=2, join_style="mitre")))
+    stats["junction_box_fills"] = len(fills)
+    return fills, cross
 
 
 def junction_mark_cuts(ways: list, ground: list, node_ways: dict, node_xy: dict, want: set, stats: Counter) -> dict:
@@ -1969,6 +2273,9 @@ def kerb_zones_of(ground: list) -> tuple[list, list, list]:
             zones.append(band)
             if k == 2 and w.get("kerb_edit"):
                 painted.append(band)
+        # (along a taper, where the roads either end of it have kerbs)
+        for edge, kerbed in w.get("tapers", ()):
+            (zones if kerbed else clear).append(edge.buffer(0.6 if kerbed else 0.4, cap_style="flat"))
     return zones, clear, painted
 
 
@@ -2063,24 +2370,12 @@ def _tiles(cells: list) -> dict:
             sidewalks = shapely.make_valid(sidewalks.difference(land))
         if floor is not None and not sidewalks.is_empty:
             sidewalks = shapely.make_valid(sidewalks.difference(shapely.union_all([floor, band]) if band is not None else floor))
-        swm = _T.get("swm")
         for q in _polys(sidewalks, rect):
             if q.area < 0.8:
                 continue                        # a sliver left between two buildings
             c = q.representative_point()
             m0 = M_PAVERS if _density(_T["cover"], c.x, c.y) > 0.22 else M_CONCRETE
-            hits = swm[1].query(q, predicate="intersects") if swm else []
-            if not len(hits):
-                tl["sidewalks"].append((q, m0))
-                continue
-            # a footway whose paving was set in the editor: its own strip takes that paving (where two set differently
-            # overlap, concrete's is laid first), the rest of the polygon keeps the area's
-            rest = q
-            for m in sorted({swm[2][h] for h in hits}):
-                zone = shapely.union_all([swm[0][h] for h in hits if swm[2][h] == m]).buffer(0.1, quad_segs=2)
-                tl["sidewalks"] += [(g, m) for g in _polys(shapely.make_valid(rest.intersection(zone)), rect)]
-                rest = shapely.make_valid(rest.difference(zone))
-            tl["sidewalks"] += [(g, m0) for g in _polys(rest, rect)]
+            tl["sidewalks"].append((q, m0))
         # median islands: what is left of the corridors between paired carriageways. Narrow ones are paved, wide ones
         # planted; none under an elevated deck, in a cutting (those are modelled) or in water
         md = _local("md", big) if _T["md"][1] is not None else []
@@ -2157,6 +2452,10 @@ def _tiles(cells: list) -> dict:
                     tx, ty, px, py = -oy, ox, ex, ey               # along the road's edge, the road on its left
                 n = math.hypot(tx, ty) or 1.0
                 tx, ty = tx / n, ty / n
+                # (the kerb found may be a median's end or a corner, running across the crossing: the road's edge then,
+                # or the drop lies skewed on the island, its blister paving out in the grass)
+                if tx * -oy + ty * ox < 0.906:
+                    tx, ty, px, py = -oy, ox, ex, ey
                 if med:
                     # (one crossing through a median, not one from each carriageway's zebra)
                     if any(math.hypot(px - fx, py - fy) < 3.0 for fx, fy in far_med):
@@ -4100,7 +4399,7 @@ def run() -> None:
 
     ground, bridges, deck_polys = [], [], []
     for k, w in enumerate(ways):
-        w["_k"] = k                                      # (its ground pieces keep it: own_junctions; taken off after)
+        w["_k"] = k                                      # (its ground pieces keep it: join_roads; taken off after)
     ring_of = {k: r for r, ring in enumerate(rings) for k in ring if r in ring_z}
     for k, w in enumerate(ways):
         cs, ids = w["dcoords"], w["dids"]
@@ -4253,17 +4552,11 @@ def run() -> None:
     rail_up, rail_lifted = railbridges.build(osm["lines"], ways, cut["ground_at"], PATHS, stats)
 
     # ---------------------------------------------------------------- sources for the per-chunk overlays
-    for w in ground:
-        w["poly"] = w["line"].buffer(w["width"] / 2, cap_style="round", join_style="round", quad_segs=4)
-        if "clip" in w:                                  # a ring's surface stops at the cutting it bridges
-            w["poly"] = w["poly"].difference(w["clip"])
-    if JUNCTION_OWNER:
-        # (every node two or more roads share: a T of two roads of one class is a junction too, though `junctions`,
-        # made for signals and markings, leaves it out)
-        own_junctions(ways, ground, [(n, node_xy[n], 0.0, [k for k in sorted(set(ks)) if not ways[k]["bridge"]])
-                                     for n, ks in node_ways.items() if len(set(ks)) >= 2], stats)
-        print(f"  junction surfaces: {stats['junctions_owned']} given to the road through them, {stats['junction_ends_squared']} "
-              f"road ends squared at them, {stats['junction_cuts']} road pieces stop at the owner's edge", file=sys.stderr)
+    t_ = time.time()
+    join_roads(ways, ground, node_ways, node_xy, stats)
+    print(f"  road joins: {stats['dead_ends']} dead ends and {stats['road_ends_at_decks']} ends at decks cut square, {stats['road_ends_mitred']} "
+          f"ends mitred, {stats['tapers']} tapers, {stats['side_road_ends_trimmed']} side roads trimmed at the far side, "
+          f"{stats['surfaces_stop_at_owner']} surfaces stop at the road through ({time.time() - t_:.0f} s)", file=sys.stderr)
     # ---- footprints on carriageways go or are cut back (clearance.py -> clear.pkl, which pack.py applies); from here
     # on the buildings are the ones left. Footpaths give way to them (a footway through a market hall is indoors).
     def strong(w: dict) -> bool:
@@ -4328,7 +4621,7 @@ def run() -> None:
 
     # ---- median corridors: the ground between the two centre lines of a dual carriageway, as far as each line has a
     # partner beside it. What is left of them once the carriageways are taken out is the median island (_tiles).
-    corridors = []
+    corridors, corridor_dir = [], []
     for w in ground:
         if "partner" not in w or w["cls"] in PATHS or w.get("median_gap", 99.0) > MEDIAN_MAX or w["line"].length < 4:
             continue
@@ -4348,7 +4641,10 @@ def run() -> None:
         # no further from either carriageway than a median can be wide (the lines part company at junctions)
         reach = MEDIAN_MAX + 2.0
         poly = poly.intersection(line.buffer(w["width"] / 2 + reach, cap_style="flat", quad_segs=2)).intersection(pl.buffer(pw["width"] / 2 + reach, cap_style="flat", quad_segs=2))
-        corridors += [g for g in getattr(poly, "geoms", [poly]) if g.geom_type == "Polygon" and g.area > 2.0]
+        got = [g for g in getattr(poly, "geoms", [poly]) if g.geom_type == "Polygon" and g.area > 2.0]
+        (xa, ya), (xb, yb) = line.coords[0], line.coords[-1]
+        corridors += got
+        corridor_dir += [((xb - xa) / max(1e-6, math.hypot(xb - xa, yb - ya)), (yb - ya) / max(1e-6, math.hypot(xb - xa, yb - ya)))] * len(got)
     deck_fp = [b["line"].buffer(b["width"] / 2 + 0.3, cap_style="flat") for b in bridges]
     deck_ends = deck_ends_of(bridges)
 
@@ -4356,6 +4652,17 @@ def run() -> None:
     for w in ground:
         by_mat[w["mat"]].append(w["poly"])
     n_ground = {m: len(v) for m, v in by_mat.items()}          # (what follows in by_mat is paved areas: gore_fills)
+    t_ = time.time()
+    islands = traffic_islands(ground)
+    box_keep = deck_fp + cut["bands"] + cut["areas"] + cut["clear"] + ([water_u] if water_u is not None else [])
+    box_fills, dual_cross = junction_boxes(ground, corridors, corridor_dir, islands, box_keep, stats)
+    # (again with those laid: a piece beside one of them is enclosed now)
+    more, _x = junction_boxes(ground + [{"cls": 11, "mat": m, "poly": g} for m, g in box_fills], corridors, corridor_dir, islands, box_keep, stats)
+    box_fills += more
+    for m, g in box_fills:
+        by_mat[m].append(g)
+    print(f"  {stats['junction_boxes']} median pieces standing in junctions laid as road ({len(box_fills)} with the threads and specks; "
+          f"{stats['junction_boxes_left']} left at decks, cuttings or water), {len(dual_cross)} crossings of two dual carriageways ({time.time() - t_:.0f} s)", file=sys.stderr)
     # extra paved areas: parking, pedestrian squares, fuel forecourts, aprons, runways and taxiways (not inside a ground
     # a landmark grades and paves itself: grounds.py)
     landmark_paved = grounds.paved_by_landmarks()
@@ -4380,8 +4687,35 @@ def run() -> None:
                 wdt = parse_length(t.get("width")) or (45.0 if t.get("aeroway") == "runway" else 23.0)
                 by_mat[M_RUNWAY].append(line.buffer(wdt / 2, cap_style="flat", join_style="mitre"))
 
+    # A road crossing a dual carriageway had its footways and drains laid on through the median, across the ends of its
+    # islands (Kobina, 18 Dec 2026: "drains inside intersections (usually at the inner edges of where medians stop or
+    # start)"): footways and shoulders stop at a median they cross, and no drain runs in a median or a traffic island
+    mid_tree = shapely.STRtree(corridors) if corridors else None
+    dry = corridors + islands
+    dry_tree = shapely.STRtree(dry) if dry else None
+
+    main_polys = [w["poly"] for w in ground if w["cls"] <= 9 and not w["poly"].is_empty]
+    main_tree = shapely.STRtree(main_polys) if main_polys else None
+
+    def off_stubs(c):
+        """a drain without its short pieces from one main carriageway to another (across a gap that is no median's)"""
+        hs = main_tree.query(c, predicate="intersects") if main_tree is not None else ()
+        if len(hs) < 2:
+            return c
+        u = shapely.union_all([main_polys[h] for h in hs]).buffer(0.1, quad_segs=1)
+        rest = c.difference(u)
+        parts = [q for q in getattr(rest, "geoms", [rest]) if q.geom_type == "LineString" and not q.is_empty]
+        keep = [q for q in parts if q.length > DRAIN_STUB or any(Point(q.coords[k]).distance(u) > 0.05 for k in (0, -1))]
+        if len(keep) == len(parts):
+            return c
+        stats["drain_stubs_out"] += len(parts) - len(keep)
+        return shapely.MultiLineString(keep)
+
+    def off_medians(strip, c):
+        x = crossing_of(c, corridors, corridor_dir, mid_tree)
+        return strip if not x else shapely.make_valid(strip.difference(shapely.union_all(x)))
+
     sw_strips, drains, shoulders = [], [], []
-    sw_mats = []                      # footways paved as an edit says (strip, material)
     kerb_zones, unkerbed, painted = kerb_zones_of(ground)
     for w in ground:
         if w["cls"] in PATHS:
@@ -4395,18 +4729,22 @@ def run() -> None:
             if p["sidewalk"] > 0:
                 c = w["line"].offset_curve(sgn * (off + p["sidewalk"] / 2), join_style="round", quad_segs=3)
                 if not c.is_empty:
-                    sw_strips.append(c.buffer(p["sidewalk"] / 2, cap_style="flat", join_style="round", quad_segs=3))
-                    if side in w.get("walk_mat", ()):
-                        sw_mats.append((sw_strips[-1], w["walk_mat"][side]))
+                    sw_strips.append(off_medians(c.buffer(p["sidewalk"] / 2, cap_style="flat", join_style="round", quad_segs=3), c))
                 off += p["sidewalk"]
             if p["drain"] != D_NONE:
                 c = w["line"].offset_curve(sgn * (off + p["drain_w"] / 2 + 0.05), join_style="round", quad_segs=3)
+                hits = dry_tree.query(c, predicate="intersects") if dry_tree is not None else []
+                if len(hits):
+                    l0 = c.length
+                    c = c.difference(shapely.union_all([dry[h] for h in hits]).buffer(0.2, quad_segs=1))
+                    stats["drains_out_of_junctions_m"] += round(l0 - c.length)
+                c = off_stubs(c)
                 if not c.is_empty:
                     drains.append((c, p["drain"], p["drain_w"]))
             if p["shoulder"] > 0:
                 c = w["line"].offset_curve(sgn * (hw + p["shoulder"] / 2), join_style="round", quad_segs=3)
                 if not c.is_empty:
-                    shoulders.append(c.buffer(p["shoulder"] / 2, cap_style="flat", quad_segs=2))
+                    shoulders.append(off_medians(c.buffer(p["shoulder"] / 2, cap_style="flat", quad_segs=2), c))
     # the gores, where nothing else lies (not on a footway, a shoulder, a median or a paved area: an island the editor
     # shaped was cut into, 15 Nov 2026)
     t_ = time.time()
@@ -4596,6 +4934,15 @@ def run() -> None:
     boxes = box_mark_cuts(sites) if OVERLAP_MARKS else []
     btree = shapely.STRtree(boxes) if boxes else None
     LONG = (MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH, MK_EDGE)
+    # (nor across the opening between a dual carriageway's two, where this road crosses it, nor round a box laid as road)
+    fill_near = [g.buffer(0.6, quad_segs=1) for _, g in box_fills if g.area > 6.0]
+    fill_tree = shapely.STRtree(fill_near) if fill_near else None
+
+    def middles(line) -> list:
+        out = crossing_of(line, corridors, corridor_dir, mid_tree)
+        if fill_tree is not None:
+            out += [fill_near[h] for h in fill_tree.query(line, predicate="intersects")]
+        return out
     clipped = []
     for i, (line, typ, wd) in enumerate(marks):
         g = line
@@ -4609,6 +4956,11 @@ def run() -> None:
             hits = jtree.query(line, predicate="intersects")
             if len(hits):
                 g = line.difference(shapely.union_all([jcircles[h] for h in hits]))
+        if k is not None and typ in LONG and not g.is_empty:
+            mid = middles(g)
+            if mid:
+                g = g.difference(shapely.union_all(mid))
+                stats["marks_cut_in_openings"] += 1
         if k is not None and typ in LONG and k in over_cut and over_cut[k].intersects(g):
             g = g.difference(over_cut[k])
         if btree is not None and typ in (MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH) and not g.is_empty:
@@ -5178,11 +5530,11 @@ def run() -> None:
         if w["mat"] not in AXIS_MATS or w["cls"] in PATHS or w["line"].length < 2:
             continue
         mid = w["line"].interpolate(0.5, normalized=True)
-        # distress: highways are kept up, arterials less so, side streets least; older surfaces more; then by district
-        # (the streets of a neighbourhood were laid and neglected together) and by street
-        base = {7: 0.16, 6: 0.24, 5: 0.36, 4: 0.46, 3: 0.52, 2: 0.6, 1: 0.66, 0: 0.6}[TRAFFIC.get(w["cls"], 1)]
-        base += {M_ASPHALT: -0.08, M_ASPHALT_WORN: 0.12, M_ASPHALT_LIGHT: 0.06}.get(w["mat"], 0.0)
-        wear = base + 0.5 * (wear_noise(mid.x, mid.y) - 0.5) + 0.36 * (rnd(w["id"], 91) - 0.5)
+        # distress: highways are kept up, side streets a little less so, then by district (the streets of a neighbourhood
+        # were laid and neglected together). Not by street: two ways of one road, or two roads at a junction, changed
+        # shade where they met (Kobina, 18 Dec 2026)
+        base = {7: 0.34, 6: 0.38, 5: 0.44, 4: 0.5, 3: 0.54, 2: 0.58, 1: 0.6, 0: 0.6}[TRAFFIC.get(w["cls"], 1)]
+        wear = base + 0.5 * (wear_noise(mid.x, mid.y) - 0.5)
         attr = min(15, max(1, w["lanes"])) | (16 if w["oneway"] else 0) | (TRAFFIC.get(w["cls"], 1) << 5)
         # with a paved shoulder the axis is the middle of the lanes: the shoulder lies past the road's own width, where
         # the shader draws no wheel tracks, only dust and age

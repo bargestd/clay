@@ -17,6 +17,7 @@
 // Map coordinates: local metres, x east, y north, z up.
 
 import { roadOf, type BridgeRoadRec } from './road';
+import type { RoadLook } from '../roads/look';
 import type { SurfaceLook } from '../surface/look';
 
 /** what stands under a node of the deck */
@@ -183,6 +184,9 @@ export interface BridgeDef {
   ways?: number[];
   /** the bridge's settings (absent fields: BRIDGE_DEFAULTS) */
   settings?: BridgeSettingsRec;
+  /** the look set on the city road it carries, for the workers (src/roads/cityLook.ts carriedLook): put in as the
+   *  bridges are given to them, never kept in world.json */
+  carried?: Partial<RoadLook>;
 }
 
 export const PIER_DEFAULTS: PierSpec = {
@@ -246,13 +250,13 @@ export function wallOf(d: BridgeDef, st: BridgeSettings, n: BridgeNode): WallSpe
 
 /** how far the deck's road reaches left and right of its line (m): the carriageway's half (its lanes and median), and
  *  each side's shoulder and side */
-export function extentsOf(d: Pick<BridgeDef, 'id' | 'road' | 'settings' | 'name'>): { hw: number; eL: number; eR: number } {
+export function extentsOf(d: Pick<BridgeDef, 'id' | 'road' | 'settings' | 'name' | 'nodes'>): { hw: number; eL: number; eR: number } {
   const r = roadOf(d);
   return { hw: r.hw, eL: r.hw + r.shoulder + r.spanL, eR: r.hw + r.shoulder + r.spanR };
 }
 
 /** the road's whole width on the deck, rail to rail (m) */
-export const roadWidth = (d: Pick<BridgeDef, 'id' | 'road' | 'settings' | 'name'>): number => { const e = extentsOf(d); return e.eL + e.eR; };
+export const roadWidth = (d: Pick<BridgeDef, 'id' | 'road' | 'settings' | 'name' | 'nodes'>): number => { const e = extentsOf(d); return e.eL + e.eR; };
 
 /** the girder's depth for a deck this wide (m) */
 export function deckDepth(st: BridgeSettings, W: number): number {

@@ -46,6 +46,11 @@ export class GenPool {
     for (const s of this.slots) s.worker.postMessage(msg);
   }
 
+  /** the looks set on the city's roads to every worker (before the chunks they are in are made again) */
+  setRoadLooks(msg: GenRoadLooks): void {
+    for (const s of this.slots) s.worker.postMessage(msg);
+  }
+
   private readonly roadsWaiting = new Map<number, (r: GenDrawnRoadsResult) => void>();
   /** the roads drawn in the editor, meshed by the first worker (it loads the road system for it the first time); `look`:
    *  in the city's materials, with road wear */

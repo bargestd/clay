@@ -5,34 +5,36 @@
 // under different logical groupings"; 13 Nov: "why is the kerb and foot way setting for both sides only. why is the
 // pavement material only 2. did you check the drawn hand drawn road tool and it's options? i see no side walk controls
 // and bus stop settings. look at the roads tool", "I should be able to manage rails like retaining walls", "slight
-// changes on the deck level slider changes the bridge shape dramatically ... make it a scrubby slider"). Its bands, as
-// config (src/editor/ui/panel):
-//   the picked nodes   their height (scrub fields on a range that holds still), the retaining wall under them, their
-//                      guard rails left and right (the bridge's, or their own: kind, height, posts), their pier and its
-//                      cap, a bus stop at the node
-//   Road               the road on the deck, in the Road tool's own bands (amber head): class, lanes, lane width,
-//                      shoulder, one way; its look (src/editor/panels/roadLook.ts: material, block paving, wear, paint,
-//                      details); its markings; its median; its bus stops and their bays; its sides (Right & Left, Right,
-//                      Left: src/editor/panels/roadSides.tsx: kerb, footway in any of its pavings, drain, verge, their
-//                      order); its street lights. The deck is as wide as the road
-//   Bridge             its line, its deck, its guard rails (the bridge's and the ones of its own), its ends
+// changes on the deck level slider changes the bridge shape dramatically ... make it a scrubby slider"; 18 Dec: the same
+// settings on every road, in compact tabs). Its tabs, as config (src/editor/ui/panel):
+//   Node               the picked nodes: their height (scrub fields on a range that holds still), the retaining wall
+//                      under them, their guard rails left and right (the bridge's, or their own: kind, height, posts),
+//                      their pier and its cap
+//   Road, Surface, Markings, Sides, Furniture
+//                      the road on the deck, in every road's tabs (./roadTabs.ts; amber heads). Its look starts from the
+//                      road it carries and follows it, but for what is set here. The deck is as wide as the road
+//   Bridge             its line, its deck, its ends
+//   Rails              its guard rails (the bridge's and the ones of its own)
 //   Piers              the pier every node stands on unless it has its own, its cap, its footing
-//   Retaining walls    the walls it has (each picks its nodes), walls put where it is low, the look of new walls
-import { useState, useSyncExternalStore } from 'react';
+//   Walls              the walls it has (each picks its nodes), walls put where it is low, the look of new walls
+//   Concrete           its concrete's kind, age, weathering and damage
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { pickNodes, pickedNodes, picksVersion, subscribePicks, type Pt } from '../draw';
 import { host } from '../host';
 import { rowPts } from '../lines';
 import {
-  addStop, addWall, bridgeFacts, isBridgePath, railsOf, recOf, removeRail, removeStop, removeWall, setBridgePts, setNodes, setRail,
+  addStop, addWall, bridgeFacts, carriedRec, isBridgePath, railsOf, recOf, removeRail, removeStop, removeWall, setBridgePts, setNodes, setRail,
   setSettings, setStopLook, setWall, stationsOfRow, stretchesOf, wallsOf, wallsWhereLow, type NodeProps,
 } from '../modules/bridgePaths';
 import { selectRoad } from '../modules/cityRoads';
-import { roadLookItems } from './roadLook';
-import { roadSidesItems } from './roadSides';
+import { lookModel, paintSection, surfaceItems } from './roadLook';
+import { roadSides } from './roadSides';
+import { ROAD_TABS, roadTabs, type RoadTabsOf } from './roadTabs';
+import { openPanelTab, panelTab } from '../ui/panel/Panel';
 import { ROAD_CLASSES, ROAD_CLASS_IDS, resolveRoadProfile, type RoadClassId } from '../vendor/roads/roadClasses';
-import { roadOf } from '../../bridges/road';
+import { baseLook, roadOf } from '../../bridges/road';
 import {
   CAP_LABELS, CAP_OF_SHAPE, CAP_STYLES, DECK_KINDS, DECK_LABELS, PIER_LABELS, PIER_SHAPES, RAIL_KINDS, RAIL_LABELS, WALL_KINDS, WALL_LABELS,
   deckDepth, extentsOf, isSlope, pierOf, railOf, roadWidth, settingsOf,
@@ -205,23 +207,21 @@ function wallItems(w: WallSpec, set: (patch: Partial<WallSpec>, label?: string) 
   ];
 }
 
-/** a band of the Road tool's (src/editor/panels/roadSides.tsx: Right & Left, Right, Left) as a section of the bridge's
- *  Road group, its own sections as headings in it */
-function asSection(it: Item | false | null | undefined | 0 | ''): Item | false | null | undefined | 0 | '' {
-  if (!it || it.type !== 'group') return it;
-  const inner: Items = it.items.flatMap((x) => (x && x.type === 'section' ? [sub(x.title, x.items), ...[]] : [x]));
-  return section(it.title, inner, { key: `sides:${it.key ?? it.title}`, open: false });
-}
-
-/** the road on the deck, in the Road tool's own bands, under one amber head */
-function roadItems(e: EntityBase, st: BridgeSettings, which: number[], stopSide: 1 | -1, setStopSide: (v: 1 | -1) => void): Items {
+/** the road on the deck: every road's tabs (./roadTabs.ts), their bands amber; it starts from the road it carries */
+function roadOfBridge(e: EntityBase, st: BridgeSettings, which: number[], stopSide: 1 | -1, setStopSide: (v: 1 | -1) => void): Omit<RoadTabsOf, 'node' | 'more'> {
   const S = (patch: Partial<BridgeSettings>, label?: string) => setSettings(e, patch, label);
   const data = { ...e.data, class: e.data.class ?? 'residential' }, profile = resolveRoadProfile(data), spec = ROAD_CLASSES[profile.classId];
-  const r = recOf(e), rd = roadOf(r), ex = extentsOf(r), W = roadWidth(r);
+  const r = carriedRec(recOf(e)), rd = roadOf(r), ex = extentsOf(r), W = roadWidth(r);
   const ways = (e.data.ways as number[] | undefined) ?? [];
   const node = which.length === 1 ? which[0] : null;
-  return [group('Road', [
-    section('Road', [
+  const look = lookModel(e, {
+    base: baseLook(r), shoulder: profile.shoulderWidth > 0, median: rd.median,
+    medianFirst: [profile.medianWidth > 0 && toggle('Raised median', rd.median, (v) => setRoad(e, { furniture: { ...((e.data.furniture as object) ?? {}), median: v } }, 'Raised median'), { hint: 'an island down the middle, kerbed' })],
+    first: [note(ways.length ? 'What is not set here is as the road it carries has it, and follows it: set that road once and its bridges go with it.' : 'What is not set here is as the city\'s roads have it.', { tone: 'tip' })],
+  });
+  return {
+    name: `${e.name}: its road`, hue: ROAD_HUE,
+    road: [section('Road', [
       select('Class', profile.classId, CLASS_OPTIONS, (v) => {
         const next = ROAD_CLASSES[v as RoadClassId];
         // (the class's own lanes and widths with it, as the Road tool does)
@@ -233,18 +233,16 @@ function roadItems(e: EntityBase, st: BridgeSettings, which: number[], stopSide:
       toggle('One way', profile.oneWay, (v) => setRoad(e, { oneWay: v }, 'One way')),
       note(`The deck is as wide as its road: ${profile.lanes} × ${r2(profile.laneWidth)} m${profile.medianWidth > 0 ? ` + ${r2(profile.medianWidth)} m median` : ''}${profile.shoulderWidth > 0 ? ` + 2 × ${r2(profile.shoulderWidth)} m shoulder` : ''}, ${r2(ex.eL - ex.hw - rd.shoulder, 1)} m of side on the left and ${r2(ex.eR - ex.hw - rd.shoulder, 1)} m on the right: ${r2(W, 1)} m, the rails outside it.`, { inline: true }),
       ways.length > 0 && buttons(button('The road off the bridge', () => selectRoad(ways[0]), { title: `the city road it carries (OSM way ${ways[0]}): its own Properties, where it runs on the ground` })),
-    ], { key: 'road' }),
-    section('Look', roadLookItems(e), { key: 'look', open: false }),
-    section('Markings', [
+    ], { key: 'road' })],
+    surface: surfaceItems(look),
+    markings: [section('Lines', [
       select('Centre line', st.marks.centre, CENTRE_OPTIONS, (v) => S({ marks: { ...st.marks, centre: v as CentreLine } }, 'Centre line'), { hint: `as the class paints it: ${spec.centre}` }),
       toggle('Lane lines', st.marks.lanes, (v) => S({ marks: { ...st.marks, lanes: v } }, 'Lane lines')),
       toggle('Edge lines', st.marks.edges, (v) => S({ marks: { ...st.marks, edges: v } }, 'Edge lines')),
       !spec.marked && note(`A ${spec.label.toLowerCase()} has no markings.`, { inline: true }),
-    ], { key: 'marks', open: false }),
-    profile.medianWidth > 0 && section('Median', [
-      toggle('Raised median', rd.median, (v) => setRoad(e, { furniture: { ...((e.data.furniture as object) ?? {}), median: v } }, 'Raised median'), { hint: 'an island down the middle, kerbed; its top is the look\'s median island' }),
-    ], { key: 'median', open: false }),
-    section('Bus stops', [
+    ], { key: 'lines' }), paintSection(look)],
+    sides: roadSides(e, false),
+    furniture: [section('Bus stops', [
       sub('At the node picked', [
         select('Stop side', String(stopSide), [{ value: '1', label: 'Right' }, { value: '-1', label: 'Left' }], (v) => setStopSide(v === '-1' ? -1 : 1)),
         button(node !== null ? `⏹ Bus stop at node ${node + 1}` : '⏹ Pick a node first', () => { if (node !== null) addStop(e, node, stopSide); },
@@ -258,26 +256,25 @@ function roadItems(e: EntityBase, st: BridgeSettings, which: number[], stopSide:
         toggle('Shelter', rd.stop.shelter, (v) => setStopLook(e, { shelter: v }, 'Bus shelter')),
       ]),
       rd.stops.some((b) => !(b.side === 1 ? (e.data.sides as { r?: { on?: { footway?: boolean } } })?.r?.on?.footway : (e.data.sides as { l?: { on?: { footway?: boolean } } })?.l?.on?.footway))
-        && note('A stop needs a footway on its side for its bay and shelter: give that side a footway below.', { tone: 'warn' }),
-    ], { key: 'stops', open: false }),
-    ...roadSidesItems(e).map(asSection),
-    note('On a bridge a side\'s plants are its verge: no tree is planted on a deck.', { inline: true }),
+        && note('A stop needs a footway on its side for its bay and shelter: give that side a footway in the Sides tab.', { tone: 'warn' }),
+    ], { key: 'stops' }),
     section('Street lights', [
       scrub('Apart', r2(st.lights, 0), [0, 80, 1], (v) => S({ lights: v }), { history: 'Lamps', suffix: ' m', hint: '0: none' }),
       st.lights > 0 && select('Side', st.lightSide, [{ value: 'alternate', label: 'Each side in turn' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }],
         (v) => S({ lightSide: v as BridgeSettings['lightSide'] }, 'Lamp side')),
-    ], { key: 'lights', open: false }),
-  ], { tone: 'selection', hue: ROAD_HUE, key: 'road' })];
+    ], { key: 'lights' })],
+  };
 }
 
-function bridgeItems(e: EntityBase, st: BridgeSettings): Items {
+/** the bridge's line, deck and ends; and its guard rails */
+function bridgeItems(e: EntityBase, st: BridgeSettings): { bridge: Items; rails: Items } {
   const f = bridgeFacts(e), S = (patch: Partial<BridgeSettings>, label?: string) => setSettings(e, patch, label);
   const props = (e.data.nodes as NodeProps[]) ?? [], rails = railsOf(e);
   const span = (id: string) => {
     const ks = props.map((n, k) => (n.rl === id || n.rr === id ? k : -1)).filter((k) => k >= 0);
     return ks.length ? [Math.min(...ks), Math.max(...ks) + 1] : null;
   };
-  return [group(e.name, [
+  return { bridge: [group(e.name, [
     section('Line', [
       toggle('Smooth curve', st.smooth, (v) => S({ smooth: v }, 'Bridge curve'), { hint: 'a smooth curve through the nodes, or straight from node to node' }),
       note(`${Math.round(f.length)} m, ${f.nodes} nodes · steepest ${(f.steepest * 100).toFixed(1)} %${f.steepest > 0.08 ? ' (steep for cars: ease the climb)' : ''} · up to ${f.high.toFixed(1)} m over the ground`, { inline: true }),
@@ -295,8 +292,13 @@ function bridgeItems(e: EntityBase, st: BridgeSettings): Items {
       select('Girder', st.deck.kind, DECK_KINDS.map((k) => ({ value: k, label: DECK_LABELS[k] })), (v) => S({ deck: { ...st.deck, kind: v as DeckKind } }, 'Deck girder')),
       scrub('Depth', r2(st.deck.depth), [0, 4, 0.05], (v) => S({ deck: { ...st.deck, depth: v } }), { history: 'Deck depth', suffix: ' m', hint: '0: from the road\'s width' }),
       note(`Under the road: ${deckDepth(st, roadWidth(recOf(e))).toFixed(2)} m of girder.`, { inline: true }),
-    ], { open: false }),
-    section('Guard rails', [
+    ]),
+    section('Ends', [
+      toggle('Abutments', st.abutments, (v) => S({ abutments: v }, 'Abutments'), { hint: 'where an end is up in the air: a face down to the ground and wing walls' }),
+    ]),
+  ], { tone: 'selection', key: 'bridge' })],
+  rails: [group('Guard rails', [
+    section('Its rails', [
       sub('The bridge\'s', [
         select('Left', st.railL, RAIL_OPTIONS, (v) => S({ railL: v as RailKind }, 'Guard rail')),
         select('Right', st.railR, RAIL_OPTIONS, (v) => S({ railR: v as RailKind }, 'Guard rail')),
@@ -308,30 +310,15 @@ function bridgeItems(e: EntityBase, st: BridgeSettings): Items {
         return sp && {
           ...buttons(
             button(`Rail ${rl.id.replace(/^\D+/, '')} · ${sides} · nodes ${sp[0] + 1}–${sp[1] + 1} · ${RAIL_LABELS[rl.kind]}`, () => pickNodes(Array.from({ length: sp[1] - sp[0] + 1 }, (_, k) => sp[0] + k)),
-              { title: 'pick its nodes: its settings in their band above' }),
+              { title: 'pick its nodes: its settings in the Node tab' }),
             button('✕', () => removeRail(e, rl.id), { title: 'take this rail away: its stretches have the bridge\'s' }),
           ),
           key: rl.id,
         };
       })),
-      note('Pick nodes for a rail of their own (their band, Guard rails). Where another deck meets this one, side by side or end on, the rails between them go.'),
-    ], { open: false }),
-    section('Ends', [
-      toggle('Abutments', st.abutments, (v) => S({ abutments: v }, 'Abutments'), { hint: 'where an end is up in the air: a face down to the ground and wing walls' }),
-    ], { open: false }),
-    // (its concrete's kind and how it has aged, in the look panel's Age tab: the one every editor uses, src/editor/ui/look)
-    section('Age and weathering', [
-      custom('age', () => (
-        <LookPanel spec={null} history="Bridge" onChange={() => { /* (no material of its own) */ }} begin={(l) => useEditor.getState().pushHistory(l)}
-          age={{
-            look: st.surfaceLook ?? {}, concrete: defaultConcrete(recOf(e).id),
-            note: host().q.concrete > 0 ? null : 'Drawn on High and Ultra; this preset weathers every bridge alike.',
-            begin: (l) => useEditor.getState().pushHistory(l),
-            onChange: (next, label) => S({ surfaceLook: Object.keys(next).length ? next : undefined }, label ?? undefined),
-          }} />
-      )),
-    ], { open: false }),
-  ], { tone: 'selection', key: 'bridge' })];
+      note('Pick nodes for a rail of their own (the Node tab, Guard rails). Where another deck meets this one, side by side or end on, the rails between them go.'),
+    ]),
+  ], { tone: 'selection', key: 'rails' })] };
 }
 
 function piersItems(e: EntityBase, st: BridgeSettings): Items {
@@ -342,7 +329,7 @@ function piersItems(e: EntityBase, st: BridgeSettings): Items {
       scrub('Lowest', r2(st.pierMin, 1), [0.5, 8, 0.1], (v) => S({ pierMin: v }), { history: 'Pier lowest', suffix: ' m', hint: 'no pier where the girder is lower than this over the ground' }),
     ]),
     section('The bridge\'s pier', pierItems(st.pier, (patch, label) => S({ pier: { ...st.pier, ...patch } }, label), false)),
-  ], { tone: 'selection', key: 'piers', open: false })];
+  ], { tone: 'selection', key: 'piers' })];
 }
 
 function wallsItems(e: EntityBase, st: BridgeSettings, low: number, setLow: (v: number) => void): Items {
@@ -362,7 +349,7 @@ function wallsItems(e: EntityBase, st: BridgeSettings, low: number, setLow: (v: 
         return sp && {
           ...buttons(
             button(`Wall ${w.id.replace(/^\D+/, '')} · nodes ${sp[0] + 1}–${sp[1] + 1} · ${WALL_LABELS[w.left].replace(/^\w+: /, '')}${w.right !== w.left ? ` / ${WALL_LABELS[w.right].replace(/^\w+: /, '')}` : ''}`,
-              () => pickNodes(Array.from({ length: sp[1] - sp[0] + 1 }, (_, k) => sp[0] + k)), { title: 'pick its nodes: its settings in their band above' }),
+              () => pickNodes(Array.from({ length: sp[1] - sp[0] + 1 }, (_, k) => sp[0] + k)), { title: 'pick its nodes: its settings in the Node tab' }),
             button('✕', () => removeWall(e, w.id), { title: 'take this wall away: its stretches open, on piers' }),
           ),
           key: w.id,
@@ -380,7 +367,7 @@ function wallsItems(e: EntityBase, st: BridgeSettings, low: number, setLow: (v: 
       note('What a wall put in from here on is: its sides, slopes and stones (each wall then has its own).'),
       ...wallItems(st.wall, (patch, label) => S({ wall: { ...st.wall, ...patch } }, label)),
     ], { open: false }),
-  ], { tone: 'selection', key: 'walls', open: false })];
+  ], { tone: 'selection', key: 'walls' })];
 }
 
 /** the guard rail on one side of the picked stretches: the bridge's, or their own (its kind, height, posts) */
@@ -398,7 +385,7 @@ function railSide(e: EntityBase, st: BridgeSettings, runs: number[], side: 1 | -
   ];
 }
 
-function nodeItems(e: EntityBase, st: BridgeSettings, which: number[]): Items {
+function nodeItems(e: EntityBase, st: BridgeSettings, which: number[]): Item {
   const props = (e.data.nodes as NodeProps[]) ?? [], q = rowPts(e), last = q.length - 1, g = host().terrain;
   const k0 = which[0], n0 = props[k0] ?? { z: 0 };
   const ground = g.heightAt(q[k0][0], q[k0][1]), over = n0.z - ground;
@@ -412,7 +399,7 @@ function nodeItems(e: EntityBase, st: BridgeSettings, which: number[]): Items {
   const wallIds = [...new Set(spans.map((k) => props[k]?.wall).filter((x): x is string => !!x))];
   const walls = wallsOf(e).filter((w) => wallIds.includes(w.id)), w0 = walls[0];
   const open = spans.filter((k) => !props[k]?.wall).length;
-  return [group(many ? `${which.length} nodes` : `Node ${k0 + 1} of ${q.length}`, [
+  return group(many ? `${which.length} nodes` : `Node ${k0 + 1} of ${q.length}`, [
     section('Height', [
       // (scrub fields on a range set by the ground under the first node: it holds still while it is dragged; Kobina,
       // 13 Nov 2026, "slight changes on the deck level slider changes the bridge shape dramatically")
@@ -452,23 +439,41 @@ function nodeItems(e: EntityBase, st: BridgeSettings, which: number[]): Items {
       (props[k0 - 1]?.wall || props[k0]?.wall) && note('A node at a retaining wall has no pier: the wall\'s fill and the abutment carry the deck.', { tone: 'warn' }),
     ], { open: false }),
     row('Picked', `node${many ? 's' : ''} ${which.slice(0, 6).map((k) => k + 1).join(', ')}${which.length > 6 ? '…' : ''} · Ctrl/⌘-click adds, Shift-click a run`),
-  ], { tone: 'selection', key: 'nodes' })];
+  ], { tone: 'selection', key: 'nodes' });
 }
 
-/** a bridge's Properties: its picked nodes' band (if any), its road's, its own, its piers', its walls' */
+/** the Node tab opened as nodes are picked, and the tab that was open back when none is (a hook) */
+function useNodesTab(picked: boolean): void {
+  const before = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!picked) return;
+    before.current = panelTab(ROAD_TABS);
+    openPanelTab(ROAD_TABS, 'node');
+    return () => { if (panelTab(ROAD_TABS) === 'node') openPanelTab(ROAD_TABS, before.current && before.current !== 'node' ? before.current : 'road'); };
+  }, [picked]);
+}
+
+/** a bridge's Properties, in tabs: its picked nodes' (if any), its road's (every road's: ./roadTabs.ts), and its own */
 export function bridgePathPanel(e: EntityBase): Items {
   useSyncExternalStore(subscribePicks, picksVersion);
   const sel = useEditor((s) => s.selectedIds);
   const [low, setLow] = useState(2.5);
   const [stopSide, setStopSide] = useState<1 | -1>(1);
+  const which = isBridgePath(e) && sel.length === 1 && sel[0] === e.id ? pickedNodes().filter((i) => i < (e.data.local as Pt[]).length) : [];
+  useNodesTab(which.length > 0);
   if (!isBridgePath(e)) return [];
-  const st = settingsOf(recOf(e));
-  const which = sel.length === 1 && sel[0] === e.id ? pickedNodes().filter((i) => i < (e.data.local as Pt[]).length) : [];
-  return [
-    ...(which.length ? nodeItems(e, st, which) : []),
-    ...roadItems(e, st, which, stopSide, setStopSide),
-    ...bridgeItems(e, st),
-    ...piersItems(e, st),
-    ...wallsItems(e, st, low, setLow),
-  ];
+  const st = settingsOf(recOf(e)), own = bridgeItems(e, st);
+  return roadTabs({
+    ...roadOfBridge(e, st, which, stopSide, setStopSide),
+    node: which.length > 0 && nodeItems(e, st, which),
+    more: [
+      tab('bridge', 'Bridge', own.bridge, { title: 'Its line, deck and ends' }),
+      tab('rails', 'Rails', own.rails, { title: 'Its guard rails' }),
+      tab('piers', 'Piers', piersItems(e, st), { title: 'Where its piers stand and what they are like' }),
+      tab('walls', 'Walls', wallsItems(e, st, low, setLow), { title: 'Its retaining walls' }),
+      // (its concrete's kind and how it has aged, in the look panel's Age tab: the one every editor uses, src/editor/ui/look)
+      tab('concrete', 'Concrete', [group('Concrete', [concreteSection(bridgeConcrete(e), { title: 'Age and weathering' })], { tone: 'selection', key: 'concrete' })],
+        { title: 'Its concrete: the kind, its age, weathering, algae and damage' }),
+    ],
+  });
 }

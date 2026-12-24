@@ -17,6 +17,7 @@
 import { useEditor } from '@sculptor/state/store';
 import type { LayerKind } from '../workers/protocol';
 import { host } from './host';
+import { bakedEdit } from '../roads/cityLook';
 
 const TICK = 300;
 const SETTLE = 400;
@@ -47,7 +48,9 @@ export function roadLiveCurrent(): boolean {
 function body(): string {
   const h = host();
   const bridges = (h.worldEdits.data.bridges ?? []).filter((b) => !String(b.id).startsWith('city-'));
-  return JSON.stringify({ city: h.cityEdits.data, bridges });
+  // (a look is read at run time, src/roads/cityLook.ts: a slider of it lays nothing out again)
+  const city = { ...h.cityEdits.data, roads: h.cityEdits.data.roads.map(bakedEdit).filter((r) => r !== null) };
+  return JSON.stringify({ city, bridges });
 }
 
 const say = (s: string) => useEditor.getState().setStatus(s);

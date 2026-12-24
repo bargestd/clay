@@ -65,6 +65,18 @@ export function indexReady(): Promise<boolean> {
 }
 
 
+/** the looks' lines as their roads lie now (a node moved): src/editor/roadEdit.ts editOf */
+function relay(): void {
+  const h = host();
+  for (const r of h.cityEdits.data.roads) {
+    if (!r.lookLine) continue;
+    const e = useEditor.getState().entities[`redit:${r.id}`];
+    if (!e) continue;
+    const want = editOf(e);
+    if (JSON.stringify(want.lookLine) !== JSON.stringify(r.lookLine)) h.cityEdits.setRoad(r.id, want);
+  }
+}
+
 // ------------------------------------------------------------------ the ghosts
 let ghosts: RoadGhosts | null = null;
 let queued = false;
@@ -428,7 +440,7 @@ export function cityRoadsModule(): AccraModule {
       const h = host();
       if (isNodeRow(e)) {
         const n = nodeOf(e), key = nodeEditKey(n), cur = h.cityEdits.data.nodes?.find((m) => nodeEditKey(m) === key);
-        if (JSON.stringify(cur) !== JSON.stringify(n)) h.cityEdits.setNode(key, n);
+        if (JSON.stringify(cur) !== JSON.stringify(n)) { h.cityEdits.setNode(key, n); relay(); }
         refreshGhosts(); drawRoad();
         return;
       }
@@ -446,7 +458,7 @@ export function cityRoadsModule(): AccraModule {
     },
     removed(e) {
       const h = host();
-      if (isNodeRow(e)) { h.cityEdits.setNode(nodeEditKey(nodeOf(e)), null); refreshGhosts(); drawRoad(); return; }
+      if (isNodeRow(e)) { h.cityEdits.setNode(nodeEditKey(nodeOf(e)), null); relay(); refreshGhosts(); drawRoad(); return; }
       if (isSignalRow(e)) { h.cityEdits.setSignal((e.data.g as { node: number }).node, null); return; }
       if (!isEdit(e)) return;
       h.cityEdits.setRoad(pidOf(e), null);

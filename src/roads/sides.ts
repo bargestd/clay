@@ -14,7 +14,7 @@ import { DEFAULT_PAVERS, readPavers, type PaverLook, type RoadMaterial } from '.
 
 export const SIDE_ITEMS = ['curb', 'footway', 'drain', 'plants'] as const;
 export type SideItem = (typeof SIDE_ITEMS)[number];
-export const SIDE_LABELS: Record<SideItem, string> = { curb: 'Curb', footway: 'Footway', drain: 'Drain', plants: 'Plants' };
+export const SIDE_LABELS: Record<SideItem, string> = { curb: 'Kerb', footway: 'Footway', drain: 'Drain', plants: 'Plants' };
 
 /** a kerb's section (Kobina, 22 Oct 2026: "the curbs are basic"): precast half-battered (the city's: a battered face, a
  *  rounded nose), bullnosed, square with an arris, splayed (mountable) */

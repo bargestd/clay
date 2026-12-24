@@ -28,6 +28,7 @@ import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:f
 import { dirname, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Plugin } from 'vite';
+import { bakedEdit } from '../src/roads/cityLook';
 import { handEditsOf, mergeOverlay, objectsOf, printOf } from './models/glbmerge.mjs';
 
 /** the edits a swap carried to the new packs' numbering (keyed by index in them: world.json blocks[k].kerbs, surfaces
@@ -165,7 +166,9 @@ async function bake(root: string, packsOnly = false, wallsToo = false): Promise<
       bakeState.again = false;
       // what changed since the live packs (new, changed and removed edits, nodes, signals), and so what follows
       const file = await read(`${root}/public/edits/city-edits.json`), done = await read(`${v1}/ways-baked.json`);
-      const edits = (file.roads ?? []) as Record<string, unknown>[], baked = (done.roads ?? []) as Record<string, unknown>[];
+      // (as the stage reads them: a road's look is read at run time, nothing is baked for it)
+      const staged = (rows: unknown): Record<string, unknown>[] => ((rows ?? []) as Record<string, unknown>[]).map(bakedEdit).filter((r) => r !== null);
+      const edits = staged(file.roads), baked = staged(done.roads);
       const now = new Set(edits.map(edKey)), was = new Set(baked.map(edKey));
       const changed = [...edits.filter((r) => !was.has(edKey(r))), ...baked.filter((r) => !now.has(edKey(r)))];
       const nodesMoved = stable(file.nodes ?? []) !== stable(done.nodes ?? []);

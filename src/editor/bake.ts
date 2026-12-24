@@ -8,6 +8,7 @@ import { DATA_ROOT } from '../data/manifest';
 import type { NodeEdit, RoadEdit } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
 import { nodeEditKey, nodeKey } from '../roads/nodeEdits';
+import { bakedEdit } from '../roads/cityLook';
 
 /** a block's parts a bake carried, as world.json had them (null: none) */
 export type CarriedParts = { [F in 'kerbs' | 'drains' | 'surfaces' | 'furniture' | 'walls' | 'gates' | 'drops']?: BlockEdits[F] | null };
@@ -38,10 +39,13 @@ export const stable = (v: unknown): string => Array.isArray(v) ? `[${v.map(stabl
   : v && typeof v === 'object' ? `{${Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}`
     : JSON.stringify(v ?? null);
 
-/** an edit as the roads stage reads it (everything but its id and note): what decides whether the packs hold it
- *  (tools/vite.world.ts edKey) */
+/** an edit as the roads stage reads it (everything but its id, its note and its look, which is read at run time:
+ *  src/roads/cityLook.ts bakedEdit): what decides whether the packs hold it (tools/vite.world.ts edKey); '' when nothing
+ *  of it is baked */
 export const bakeKey = (r: RoadEdit | Record<string, unknown>) => {
-  const { id: _i, note: _n, ...rest } = r as Record<string, unknown>;
+  const b = bakedEdit(r as Record<string, unknown>);
+  if (!b) return '';
+  const { id: _i, note: _n, ...rest } = b;
   return stable(rest);
 };
 
@@ -69,7 +73,7 @@ export async function loadBaked(): Promise<Set<string>> {
     baked = new Set((d.roads ?? []).map(bakeKey));
     bakedNodes = new Set((d.nodes ?? []).map(nodeKey));
     bakedSignals = new Set((d.signals ?? []).map((g) => stable(g)));
-    bakedIds = { roads: new Set((d.roads ?? []).map((r) => r.id)), nodes: new Set((d.nodes ?? []).map(nodeEditKey)), signals: new Set((d.signals ?? []).map((g) => g.node)) };
+    bakedIds = { roads: new Set((d.roads ?? []).filter((r) => bakeKey(r)).map((r) => r.id)), nodes: new Set((d.nodes ?? []).map(nodeEditKey)), signals: new Set((d.signals ?? []).map((g) => g.node)) };
   } catch { baked = new Set(); }
   bakedVersion++;
   tell();
@@ -107,13 +111,13 @@ function heard(s: BakeState | null): void {
 }
 
 /** whether the packs hold this edit already */
-export const isBaked = (e: RoadEdit) => !!baked?.has(bakeKey(e));
+export const isBaked = (e: RoadEdit) => { const k = bakeKey(e); return !k || !!baked?.has(k); };
 /** whether the packs hold this node's edit, and this junction's signals as set */
 export const isNodeBaked = (e: NodeEdit) => bakedNodes.has(nodeKey(e));
 export const isSignalBaked = (g: { node: number; off?: boolean }) => bakedSignals.has(stable(g));
 /** the edits the packs hold that are no longer there (taken out: the next bake puts the road back as built) */
 export function bakedGone(roads: RoadEdit[], nodes: NodeEdit[], signals: { node: number }[]): number {
-  const r = new Set(roads.map((e) => e.id)), n = new Set(nodes.map(nodeEditKey)), g = new Set(signals.map((e) => e.node));
+  const r = new Set(roads.filter((e) => bakeKey(e)).map((e) => e.id)), n = new Set(nodes.map(nodeEditKey)), g = new Set(signals.map((e) => e.node));
   let k = 0;
   for (const id of bakedIds.roads) if (!r.has(id)) k++;
   for (const id of bakedIds.nodes) if (!n.has(id)) k++;

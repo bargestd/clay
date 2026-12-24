@@ -4,7 +4,7 @@
 
 import type { SurfaceLook } from '../surface/look';
 import type { PaverLook, RoadLook } from './look';
-import type { CurbPaint, CurbStyle } from './sides';
+import type { CurbPaint, CurbStyle, FootwayMaterial } from './sides';
 
 /** a footbridge site from OSM (tools/roads/footbridges.py -> footbridges.gen.ts) */
 export interface FootbridgeSite {
@@ -124,7 +124,7 @@ export interface RoadSideEdit {
   kerb?: 0 | 1 | 2;
   /** footway width (m; 0: none) and its paving */
   walk?: number;
-  walkMat?: 'pavers' | 'concrete';
+  walkMat?: FootwayMaterial;
   /** read by the road workers at run time (src/roads/cityLook.ts): its block paving's pattern, colours and tone; the
    *  kerb's paint block by block; the kerb's section */
   pavers?: PaverLook;
