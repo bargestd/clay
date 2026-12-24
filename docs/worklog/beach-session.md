@@ -3,10 +3,9 @@
 Kobina: "let's build the Labadi, la pleasure, Laboma beaches", from ten pictures. La Pleasure Beach is Labadi Beach's
 official name, so there are two sites. The animals and the horse riders are the animals session's
 (animals-session.md); the bars and tents and the quad bikes were made by helpers of this session. Committed on
-23 Dec: what stands alone (the Blender scripts and sites, the pipeline, the tools, the new surfaces and Rust modules). Not
-committed: the wiring in shared files (`src/render`, `src/npc`, `src/gen`, `src/workers`, `src/main.ts`, `src/core/quality.ts`, the
-crates' `lib.rs` and the wasm), and the new files that need it, since it calls the drinks', street people's, houses' and
-stone sessions' uncommitted code: it goes in with or after theirs.
+23 Dec: what stands alone (the Blender scripts and sites, the pipeline, the tools, the new surfaces and Rust modules). The
+wiring in shared files and the rest went in on 24 Dec (8c2db77f), except this session's lines in `src/render/terrain.ts`,
+`src/render/gpuocean` and `src/render/water`, which go in with the sea's and the shore's.
 
 ## What is where
 
