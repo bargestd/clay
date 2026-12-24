@@ -17,6 +17,10 @@ import type { EntityBase } from '@sculptor/core/types';
 import type { DrawnRoadsResult } from './drawnRoads';
 import type { SculptData } from '../gen/sculpt';
 import type { CollideChunk } from '../game/shared';
+import type { Tops } from '../gen/tops';
+import type { BalconyEdit, BalconyParts } from '../gen/balconies';
+import type { PorchEdit } from '../gen/porches';
+import type { CarportEdit } from '../gen/carports';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
  *  'hdetail': the small parts of the chunk's authored buildings (mullions, frames, sills, rails), asked for near the camera only;
@@ -54,6 +58,20 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the walls jobs' plain form, for the buildings' M0 program (Quality.plainWalls where M5 is off) */ plainWalls?: boolean;
   /** the walls' wire mesh panels (Quality.wireMesh > 0) */ wireMesh?: boolean;
   /** the walls jobs build the mesh fences alone (Quality.fences, where M5 is off) */ fencesOnly?: boolean;
+  /** the roofs' kinds (Quality.roofKit; M5 only) */ roofKit?: number;
+  /** the share of secret roofs built (Quality.secretRoofs; M5 with roofKit only) */ secretRoofs?: number;
+  /** the share of pitched-roof houses with tanks on a stand in the yard (Quality.yardTanks; M5 only) */ yardTanks?: number;
+  /** the yards' plants (Quality.yardPlants, yardShrubs, yardPots: src/gen/yardPlants.ts): the share of Accra's rates, the
+   *  shrubs and crops, the pots' range (m; 0 none) */ yardPlants?: number; yardShrubs?: boolean; yardPots?: number;
+  /** the balconies (Quality.balconies > 0; M5 only: src/gen/balconies.ts), and their doors in the openings' records */ balconies?: boolean;
+  /** (?balc=key:value,...: every building's balconies so, for the look checks) */ balconyForce?: BalconyEdit | null;
+  /** the buildings' openings records for the facade shader (Quality.openings > 0; M5 only: src/gen/openings.ts) */ openings?: boolean; /** (?opendbg=1) */ openDebug?: boolean;
+  /** porches at the doors, laid out with the balconies (Quality.porches > 0: src/gen/porches.ts) */ porches?: boolean;
+  /** (?porch=key:value,...: every house's porch so, for the look checks) */ porchForce?: PorchEdit | null;
+  /** carports inside the gates (Quality.carports > 0: src/gen/carports.ts) */ carports?: boolean;
+  /** (?carport=key:value,...: every house's carport so) */ carportForce?: CarportEdit | null;
+  /** TV dishes and Yagis on the buildings (Quality.aerials > 0: src/gen/aerials.ts) */ aerials?: boolean;
+  /** the waste bins by the gates, in the yards, at shops, markets and junctions (Quality.wasteBins > 0: src/gen/wasteBins.ts) */ wasteBins?: boolean;
   /** how much of a crash's fracture is made (src/destruct/blows.ts FractureLook: Quality.fractureBodies, fractureRubble,
    *  fractureRough, crackMin) */ fracture?: [number, number, number, number];
   /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }

@@ -40,6 +40,12 @@ export interface ChunkMesh {
   /** M5: per-vertex [wall segment length (0.25 m), edge class (0 side, 1 front, 2 party), segment hash, finish (compound
    *  walls: src/gen/wallStyles.ts WALL_FINISH; 0 elsewhere)] */
   walls?: Uint8Array;
+  /** M5 with Quality.openings: per-vertex the building's openings tag (wasm roof.rs Mesh::open: [edge, index low, index
+   *  high | ci << 4, cj | 128]) and the chunk's openings records, OPEN_W texels a building (src/gen/openings.ts) */
+  opens?: Uint8Array;
+  openRec?: Uint8Array;
+  /** with ?opendbg=1: the doors' spots, 6 a door [x, y, outward nx, ny, kind, building] (tools/looks/openings.mjs) */
+  openDoors?: Float32Array;
   indices: Uint16Array | Uint32Array;
   bounds: Float32Array;     // minX, minY, minZ, maxX, maxY, maxZ (three.js axes)
   genMs: number;

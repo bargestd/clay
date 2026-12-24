@@ -265,6 +265,11 @@ const FACADE_GLSL = /* glsl */ `
   // point on the glass in its room (m from the room's left wall and its floor), the room (width, height, depth, seed),
   // the opening in it (left, right, sill, head), its kind (x 1 offices, y louvres, z the building's seed) and lamp
   float fGlass = 0.0, fLit = 0.0, fRefl = 0.0;
+  // (the building's own door or window's share of this pixel, Quality.openings: the wall's finishes, relief and
+  // weathering stay off it; 0 without the openings)
+  float fOpen = 0.0;
+  // (its walls are concrete with a look of their own, CONC: the render's finishes, dust and mottle stay off them)
+  float fConc = 0.0;
   vec2 fRoomP = vec2(0.0);
   vec4 fRoom = vec4(1.0), fWin = vec4(0.0), fKind = vec4(0.0);
   #if FACADE_GLASS > 1
@@ -340,6 +345,9 @@ const FACADE_GLSL = /* glsl */ `
     return rad;
   }
   #endif
+  #if OPENINGS > 0
+  ${OPENINGS_GLSL}
+  #endif
   void facade(inout vec3 alb, inout float rough, inout vec3 emis, vec2 uv, float px, float cls, float typ, float nowin, vec4 sty, vec4 wl, float night) {
     // a crack's strip over a wall (src/destruct/crackStrips.ts, src/gen/walls.ts vertCrack): its finish + 8, the crack's
     // half width (0.02 mm steps) and which side of the strip (0, 255) in place of the height and edge bytes
@@ -414,6 +422,11 @@ const FACADE_GLSL = /* glsl */ `
     float maxFi = nfl - 1.0;
     bool open = nowin < 0.5 && L > 2.0 && ec < 1.5 && x >= 0.0 && x < usable && fi <= maxFi;
     float bAll = bhash(bi + floor(hs * 97.0), fi + sd * 31.0);
+    // (the building's own doors and windows, Quality.openings: src/gen/openings.ts, openingsGlsl.ts)
+    bool opOn = false, isBalc = false;
+    #if OPENINGS > 0
+    opOn = open && !tower && opLoad();
+    #endif
 
     // ---- openings: window / door / shopfront
     float dx = abs(xb - 0.5 * bw) - 0.5 * ww;
@@ -426,9 +439,38 @@ const FACADE_GLSL = /* glsl */ `
     float frontWall = step(0.5, ec) * step(ec, 1.5);
     float doorBay = floor(fract(sd * 7.31 + hs) * nb);
     bool isDoor = open && fi < 0.5 && frontWall > 0.5 && abs(bi - doorBay) < 0.5 && !tower && !shop;
+    #if OPENINGS > 0
+    if (opOn && opD.x > 0.5) isDoor = open && fi < 0.5 && abs(opEdge - opD.z) < 0.5 && abs(bi - opD.w) < 0.5 && !shop;
+    if (opOn && opBalcN > 0.5 && !isDoor) isBalc = opBalcony(bi, fi);
+    #endif
     bool isShop = open && fi < 0.5 && frontWall > 0.5 && shop;
     float win = 0.0, frame = 0.0, glassK = 0.0;
     vec3 glass = vec3(0.0);
+    #if OPENINGS > 0
+    if (isDoor && opD.x > 0.5) {
+      // the building's own door, set back in its reveal close up (OPENINGS 2: opPar)
+      float dep = 0.1 * opPar.z;
+      vec2 sh = opPar.xy * dep;
+      vec3 wallC = alb;
+      opDoor(alb, rough, glassK, win, xb - 0.5 * bw + sh.x, yf + sh.y, aa, lod, hs);
+      // (the reveal: where the ray meets the jamb before the door, the wall's own render in shade)
+      if (dep > 0.0) {
+        float wun = 0.0, gk = 0.0; vec3 a2 = wallC; float r2 = rough;
+        opDoor(a2, r2, gk, wun, xb - 0.5 * bw, yf, aa, lod, hs);
+        float rev = clamp(wun - win, 0.0, 1.0);
+        alb = mix(alb, wallC * 0.55, rev);
+        win = max(win, wun);
+      }
+      fOpen = win;
+      #if FACADE_GLASS > 0
+      fGlass = glassK;
+      fRoomP = vec2(xb + sh.x, yf + sh.y);
+      fRoom = vec4(bw, fh - 0.18, 4.0, bhash(bi + floor(hs * 97.0), sd * 53.0));
+      fWin = vec4(0.5 * bw - 0.9, 0.5 * bw + 0.9, 0.0, 2.6);
+      fKind = vec4(0.0, 0.0, sd, opW.y + 1.0);
+      #endif
+    } else
+    #endif
     if (isDoor) {
       float ddx = abs(xb - 0.5 * bw) - 0.5 * mix(0.95, 1.15, sd);
       float ddy = max(-yf, yf - 2.1);
@@ -454,6 +496,7 @@ const FACADE_GLSL = /* glsl */ `
       // (dim and uneven, brightest under the ceiling; a third of them dark)
       float lit = step(0.33, bhash(bi + floor(hs * 97.0), 9.0)) * (0.5 + 0.5 * bhash(bi, floor(hs * 31.0)));
       emis += night * vec3(1.0, 0.72, 0.42) * 0.05 * lit * win * (1.0 - closed) * (0.35 + 0.65 * smoothstep(0.3, 2.3, yf));
+      #endif
       // sign band above the opening
       float sg = (1.0 - smoothstep(-aa, aa, max(abs(xb - 0.5 * bw) - 0.5 * bw + 0.1, max(2.55 - yf, yf - 3.15))));
       vec3 sc = signColour(mod(floor(wl.z + 0.5) * 5.0 + bi * 3.0 + floor(sty.w + 0.5), ${SHOP_COLOURS.length}.0));   // = shopColourIndex() in shopColours.ts
@@ -461,7 +504,66 @@ const FACADE_GLSL = /* glsl */ `
       float word = step(0.42, bhash(floor(xb / 0.32) + bi * 13.0, floor(hs * 20.0))) * step(abs(yf - 2.85), 0.17) * step(0.35, xb) * step(xb, bw - 0.35);
       alb = mix(alb, sc * (1.0 - 0.55 * word * (1.0 - lod)), sg);
       glassK = 0.0;
-    } else if (open) {
+    }
+    #if OPENINGS > 0
+    else if (open && opOn && (isBalc || opW.x > 0.5)) {
+      // the building's own windows by kind (a balcony's door: a glazed slider to near the floor), the glass set back in
+      // its reveal close up (OPENINGS 2), the bars on the wall's face
+      float wk = isBalc ? 1.0 : opW.x;
+      float ow = isBalc ? clamp(bw * 0.62, 1.5, 2.4) : ww;
+      float osl = isBalc ? 0.04 : sill, oh = isBalc ? min(fh - 0.55, 2.2) : wh;
+      float ox = xb - 0.5 * bw;
+      float dO = max(abs(ox) - 0.5 * ow, max(osl - yf, yf - osl - oh));
+      win = 1.0 - smoothstep(-aa, aa, dO);
+      vec2 sh = opPar.xy * (0.12 * opPar.z);
+      vec2 p0 = vec2(ox + 0.5 * ow, yf - osl) + sh;
+      vec3 wallC = alb, tc; float f0;
+      opTint(opW.y, tc, f0);
+      float t = clamp(p0.y / oh, 0.0, 1.0);
+      vec3 a2 = mix(vec3(0.04, 0.055, 0.07), vec3(0.17, 0.23, 0.29), t * t) * (0.75 + 0.5 * bAll) * mix(vec3(1.0), tc, 0.6);
+      if (opW.y > 5.5) a2 = vec3(0.33, 0.35, 0.36) * (0.9 + 0.2 * t);         // (obscure glass: a pale frosted grey)
+      float r2 = 0.12, gk = 0.0, fr = 0.0, lv = 0.0;
+      opWindow(a2, r2, gk, fr, lv, wk, p0, ow, oh, aa, lod, hs, bi);
+      // (the reveal: where the ray behind the face meets the jamb, not the window: the wall's render in shade)
+      float rev = win * smoothstep(-aa, aa, max(abs(p0.x - 0.5 * ow) - 0.5 * ow, max(-p0.y, p0.y - oh)));
+      alb = mix(alb, a2, win);
+      alb = mix(alb, wallC * mix(0.55, 0.75, step(p0.y, 0.0)), rev);
+      rough = mix(rough, r2, win * (1.0 - rev));
+      frame = fr * win;
+      glassK = gk * win * (1.0 - rev);
+      fOpen = win * (1.0 - rev);
+      // bars over it, on the floors the record says (1 the ground floor, 2 all)
+      float bars = 0.0;
+      if (!isBalc && opW.w > 0.5 && (opBarsF > 1.5 || fi < 0.5)) {
+        vec2 pb = vec2(ox + 0.5 * ow, yf - osl);
+        bars = opBars(pb, ow, oh, opW.w, aa) * (1.0 - smoothstep(0.3, 0.6, lod));
+        alb = mix(alb, opBarCol(pb, hs), bars);
+        rough = mix(rough, 0.55, bars);
+        glassK *= 1.0 - bars;
+      }
+      if (!isBalc) {
+        float sk = mod(opW.z, 16.0), hk = floor(opW.z / 16.0);
+        if (sk > 0.5) opSill(alb, rough, sk, ox, yf - osl, ow, aa, lod);
+        if (hk > 0.5) opHood(alb, hk, ox, yf - osl - oh, yf - osl, ow, aa, lod);
+        // rain streaks below it (where there is no sill to throw the water clear, more)
+        float below = clamp((osl - yf) / 1.4, 0.0, 1.0);
+        float inX = 1.0 - smoothstep(0.5 * ow, 0.5 * ow + 0.25, abs(ox));
+        float st = vnoise(vec2(u * 15.0 + hs * 20.0, 0.0));
+        alb *= 1.0 - (sk > 0.5 ? 0.12 : 0.22) * (1.0 - below) * step(0.0, osl - yf) * inX * (0.4 + 0.6 * st) * (1.0 - win);
+      }
+      // the reveal's shadow just outside the opening, flat (OPENINGS 1) or by the depth (2: in the reveal above)
+      float rv = (1.0 - smoothstep(0.0, 0.09, max(dO, 0.0))) * step(0.001, dO) * (1.0 - lod) * (1.0 - opPar.z);
+      alb *= 1.0 - 0.28 * rv * (yf > osl + 0.5 * oh ? 1.0 : 0.45);
+      #if FACADE_GLASS > 0
+      fGlass = glassK;
+      fRoomP = vec2(xb + sh.x, yf + sh.y);
+      fRoom = vec4(bw, fh - 0.18, mix(3.2, 5.5, bhash(bi + 7.0, fi + sd * 17.0)), bhash(bi + floor(hs * 97.0), fi + sd * 53.0));
+      fWin = vec4(0.5 * bw - 0.5 * ow, 0.5 * bw + 0.5 * ow, osl, osl + oh);
+      fKind = vec4(0.0, lv, sd, opW.y + 1.0);
+      #endif
+    }
+    #endif
+    else if (open) {
       float dd = dwin;
       win = 1.0 - smoothstep(-aa, aa, dd);
       frame = win * (1.0 - smoothstep(0.045 - aa, 0.045 + aa, -dd));
@@ -541,7 +643,8 @@ const FACADE_GLSL = /* glsl */ `
     }
     // finishes
     float dado = 1.0 - smoothstep(0.8, 0.95, v);
-    if (!tower) alb = mix(alb, mix(alb * 0.62, vec3(lum0 * 0.52), 0.45), dado * (cls > 0.5 && cls < 1.5 ? 0.3 : 0.8) * (1.0 - win));
+    if (!tower) alb = mix(alb, mix(alb * 0.62, vec3(lum0 * 0.52), 0.45), dado * (cls > 0.5 && cls < 1.5 ? 0.3 : 0.8) * (1.0 - win) * (1.0 - fConc));
+    vec3 opA = alb; float opR = rough;                         // (the opening as painted, kept from the wall's finishes)
     if (cls > 0.5 && cls < 1.5) {                              // bare sandcrete block
       alb = mix(alb, vec3(lum0 * 0.9), 0.5);
       float mh = 1.0 - smoothstep(0.0, 0.012 + px, abs(fract(v / 0.2) - 0.5) * 0.2 - 0.088);
@@ -552,6 +655,7 @@ const FACADE_GLSL = /* glsl */ `
       alb *= 0.93 + 0.07 * cos(u * 82.7) * (1.0 - lod);
       rough = 0.5;
     }
+    alb = mix(alb, opA, fOpen); rough = mix(rough, opR, fOpen);
     // compound walls' finishes (aWall's fourth byte: src/gen/wallStyles.ts WALL_FINISH; 0 on everything else)
     if (wl.w > 0.5 && wl.w < 1.5) {                             // sprayed (tyrolean) render: a coarse stipple (picture 7)
       // (the grain only where a pixel is smaller than it; beyond, a soft mottle of the sprayed coats)
@@ -913,8 +1017,8 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', chunk.replace(at, `${at}\n\t\tdirectLight.color *= rkSun;`));
     }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#if OPENINGS > 0\n' + OPENINGS_VERT_PARS + '\n#endif\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#if OPENINGS > 0\n' + OPENINGS_VERT + '\n#endif\n#endif')
       // (a crack's strip lies on its wall's face: drawn a hair nearer along the view ray, so it covers the face without
       // moving on screen: src/destruct/crackStrips.ts)
       .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef M5\nif (aWall.w > 7.5) { mvPosition.xyz *= 0.9995; gl_Position = projectionMatrix * mvPosition; }\n#endif');
@@ -1067,7 +1171,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           if (sDist < uFacade.y && fGlass < 0.999 && rKind < 0.5 && trim < 0.5) {
             // the normal bent by the surface's relief at two scales, gone where the camera is beyond the range; the
             // mipmaps take the relief out as it gets smaller than a pixel. Hollows a little darker.
-            float sK = (1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist)) * (1.0 - fGlass);
+            float sK = (1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist)) * (1.0 - fGlass) * (1.0 - fOpen);
             vec2 sSl = vec2(0.0);
             float sMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), sMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
             float sGalv = 1.0 - smoothstep(0.035, 0.12, (sMx - sMn) / max(sMx, 1e-3));     // a grey sheet is bare zinc
@@ -1134,7 +1238,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             // weathering on the walls, out to 1.8 times the relief's range (one fetch: surfaces.ts layer 2): mould
             // and rain streaks running down, repainted patches, and on rendered blockwork the blocks' joints
             // ghosting through the render (450 x 200 mm, every other building)
-            float wk = (1.0 - smoothstep(uFacade.y * 1.2, uFacade.y * 1.8, sDist)) * (1.0 - fGlass);
+            float wk = (1.0 - smoothstep(uFacade.y * 1.2, uFacade.y * 1.8, sDist)) * (1.0 - fGlass) * (1.0 - fOpen);
             vec2 wS = vec2(0.25, 0.125);
             vec4 we = textureGrad(uRelief, vec3(vUv * wS + vec2(vStyle.w * 0.37, vStyle.w * 0.71), 2.0), sU0 * wS, sU1 * wS);
             diffuseColor.rgb *= (1.0 - 0.2 * we.r * wk) * (1.0 + 0.1 * (we.g - 0.5) * wk);
@@ -1161,6 +1265,9 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
               gTint = gB < 0.55 ? vec3(0.93, 0.97, 0.96) : gB < 0.75 ? vec3(0.45, 0.36, 0.26) : gB < 0.88 ? vec3(0.32, 0.45, 0.36) : vec3(0.7, 0.66, 0.6);
               gF0 = gB < 0.55 ? 0.045 : gB < 0.88 ? 0.07 : 0.24;
             }
+            #if OPENINGS > 0
+            if (fKind.w > 0.5) opTint(fKind.w - 1.0, gTint, gF0);         // (the building's own glass, Quality.openings)
+            #endif
             vec3 gF0c = gF0 * mix(vec3(1.0), gTint, 0.5);
             float gFv = gF0 + (1.0 - gF0) * pow(1.0 - gCosv, 5.0);
             // each pane a little out of true (reflections break up pane by pane); louvre blades tipped open, their
@@ -1170,9 +1277,10 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             vec2 gTilt = (vec2(bhash(gPane.x, gPane.y), bhash(gPane.y, gPane.x + 3.0)) - 0.5) * 0.024;
             float gEdge = 0.0;
             if (fKind.y > 0.5) {
-              float bl = (fRoomP.y - fWin.z) / 0.085, lv = 1.0 - smoothstep(0.006, 0.02, sPx);
+              float gPitch = fKind.w > 0.5 ? 0.135 : 0.085;                  // (the openings' louvres: 152 mm blades at 135)
+              float bl = (fRoomP.y - fWin.z) / gPitch, lv = 1.0 - smoothstep(0.006, 0.02, sPx);
               gTilt.y += 0.32 * lv;
-              gEdge = (1.0 - smoothstep(0.0, 0.12 + sPx / 0.085, fract(bl))) * lv;
+              gEdge = (1.0 - smoothstep(0.0, 0.12 + sPx / gPitch, fract(bl))) * lv;
             }
             vec3 gIn;
             #if FACADE_GLASS > 1
@@ -1180,7 +1288,9 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             float gFar = smoothstep(0.03, 0.11, sPx);
             if (gFar < 1.0) {
               vec3 gD = vec3(dot(gDirW, gTW), gDirW.y, dot(gDirW, gNW));
-              gIn = mix(m5Room(fRoomP, gD, fRoom, fWin, fKind, uNight, fLit), gIn, gFar);
+              // (obscure glass shows no room: a soft light through it)
+              if (fKind.w > 6.5) gIn = mix(vec3(0.06, 0.062, 0.06) * (1.0 - uNight) + vec3(1.0, 0.68, 0.34) * 0.5 * fLit * uNight, gIn, gFar);
+              else gIn = mix(m5Room(fRoomP, gD, fRoom, fWin, fKind, uNight, fLit), gIn, gFar);
             }
             #else
             gIn = vec3(0.018, 0.02, 0.022) * (1.0 - uNight) + 0.004 * uNight;

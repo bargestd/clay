@@ -98,6 +98,12 @@ pub struct Mesh {
     pub sty: Vec<u8>,
     /// per vertex [segment length (0.25 m units), edge class (0 side, 1 front, 2 party), segment hash, 0]
     pub wall: Vec<u8>,
+    /// per vertex [outer-ring edge (255 none: roofs, courtyards, gables), building index low byte, its high nibble |
+    /// the chunk's ci & 15 << 4, the chunk's cj & 15 | 128]: the building's openings record for the facade shader
+    /// (src/gen/openings.ts, src/render/openings.ts). `cur_open` is what the next vertices get (lib.rs sets the
+    /// building's, wall_segments the edge)
+    pub open: Vec<u8>,
+    pub cur_open: [u8; 4],
     pub idx: Vec<u32>,
 }
 
@@ -126,6 +132,7 @@ impl Mesh {
         self.col.extend_from_slice(&rgb);
         self.sty.extend_from_slice(&sty);
         self.wall.extend_from_slice(&wall);
+        self.open.extend_from_slice(&self.cur_open);
         i
     }
 }
@@ -234,7 +241,7 @@ impl Roofer {
         if b.rings.is_empty() || b.rings[0].len() < 3 {
             return Outcome::Skipped;
         }
-        let mark = (self.mesh.pos.len(), self.mesh.uv.len(), self.mesh.col.len(), self.mesh.sty.len(), self.mesh.idx.len(), self.mesh.wall.len());
+        let mark = (self.mesh.pos.len(), self.mesh.uv.len(), self.mesh.col.len(), self.mesh.sty.len(), self.mesh.idx.len(), self.mesh.wall.len(), self.mesh.open.len());
         let rewind = |m: &mut Mesh| {
             m.pos.truncate(mark.0);
             m.uv.truncate(mark.1);
@@ -242,6 +249,7 @@ impl Roofer {
             m.sty.truncate(mark.3);
             m.idx.truncate(mark.4);
             m.wall.truncate(mark.5);
+            m.open.truncate(mark.6);
         };
         match b.style {
             STYLE_HIP | STYLE_GABLE => {
@@ -331,7 +339,7 @@ impl Roofer {
         }
         let (mut plans, deck, rise) = secret_plans(b, b.parapet.max(0.6))?;
         let deck = deck?;
-        let mark = (self.mesh.pos.len(), self.mesh.uv.len(), self.mesh.col.len(), self.mesh.sty.len(), self.mesh.idx.len(), self.mesh.wall.len());
+        let mark = (self.mesh.pos.len(), self.mesh.uv.len(), self.mesh.col.len(), self.mesh.sty.len(), self.mesh.idx.len(), self.mesh.wall.len(), self.mesh.open.len());
         let ok = self.hidden_roof_on(b, plans.swap_remove(0), rise);
         let m = &mut self.mesh;
         m.pos.truncate(mark.0);
@@ -340,6 +348,7 @@ impl Roofer {
         m.sty.truncate(mark.3);
         m.idx.truncate(mark.4);
         m.wall.truncate(mark.5);
+        m.open.truncate(mark.6);
         ok.then_some(deck)
     }
 
@@ -400,6 +409,7 @@ impl Roofer {
             };
             let hash = ((b.seed as u32).wrapping_mul(31).wrapping_add(e as u32 * 97 + ring_index as u32 * 13) & 255) as u8;
             let attr = [((len * 4.0).round().min(255.0)) as u8, class, hash, 0];
+            self.mesh.cur_open[0] = if ring_index == 0 && e < 255 { e as u8 } else { 255 };
             let (t0, t1) = (top(p0), top(p1));
             if ring_index == 0 && self.cuts.iter().any(|c| c.edge as usize == e) {
                 // (its loggias: the wall round the holes and the recesses behind, cuts.rs)
@@ -412,6 +422,7 @@ impl Roofer {
             let _v3 = self.mesh.vert_w([p1[0], t1, -p1[1]], [len, t1 - b.y_ground], b.wall_rgb, sty, attr);
             self.mesh.idx.extend_from_slice(&[v0, v0 + 2, v0 + 3, v0, v0 + 3, v0 + 1]);
         }
+        self.mesh.cur_open[0] = 255;
     }
 
     /// Extrude every ring from `y_base` up to the eaves (plus `extra` for parapets).

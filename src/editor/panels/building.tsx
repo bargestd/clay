@@ -39,7 +39,7 @@ function buildingPanel(e: EntityBase): Items {
     s.updateEntity(e.id, {
       visible: true, rotation: [0, 0, 0],
       position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
-      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, parapet: -1, coping: '', tankDeck: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1, shape: null },
+      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, parapet: -1, coping: '', tankDeck: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1, shopSells: -1, shopStock: -1, shape: null, balcony: null, era: -1, door: null, windows: null, bars: null, porch: null, carport: null, aerials: -1, yagi: '', dishYaw: -999, dishTilt: -1, surfaceLook: null, ...YARD_RESET },
     });
   };
   return [group(e.name, [

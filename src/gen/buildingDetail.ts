@@ -18,6 +18,12 @@ import { CLS, ST, TYP } from './typology';
 export const BPROP = {
   tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30, shopGate: 31,
   tankStand: 34, tankStand2: 35,
+  // a carport inside the gate (src/gen/carports.ts; variant: kind, size, colour, depth, age)
+  carport: 36,
+  // a TV dish or Yagi (src/gen/aerials.ts, wasm/accra-aerials)
+  aerial: 40,
+  // a shop's goods out in front of it (src/render/trade.ts setFronts; variant: what it sells, SHOP_KINDS, | seed << 3)
+  shopFront: 46,
 } as const;
 
 /** a shop's gates by its seed (src/render/kit/shopGates.ts: perforated grille, roller shutter, glass doors, steel bar
@@ -79,6 +85,33 @@ function bayLayout(typ: number, glass: boolean, length: number, seed: number, ed
   const bw = usable / nb;
   const ww = tower ? bw : inst ? bw - (0.5 + 0.4 * sd) : arch ? 1.05 : Math.min(Math.max(bw * (0.34 + 0.14 * sd), 0.8), 1.55);
   return { margin, nb, bw, hs, sd, hash, inst, ww, fh: tower ? 3.6 : inst ? 3.5 : shop ? 3.4 : arch ? 6.5 : 3.0, doorBay: Math.floor(fract(sd * 7.31 + hs) * nb) };
+}
+
+/** where an edited building's front door now is (src/gen/openings.ts planOpenings, as the facade draws it): [x, y,
+ *  heading], or [] with no door; for the canopy over it */
+const doorTmp = newOpenings();
+function doorCanopy(bp: ReturnType<typeof newPlan>, party: number, front: number, ring: Float64Array | number[], n: number, floors: number, ed?: BuildingEdit): number[] {
+  const r = ring instanceof Float64Array ? ring : Float64Array.from(ring);
+  const o = planOpenings(doorTmp, bp.typ, bp.ctx, bp.seed, r, n, front, party, floors, bp.roof.style === ST.flat || bp.roof.style >= ST.secret, bp.wallCls === CLS.glass, ed);
+  if (!o.door.kind || o.door.edge < 0) return [];
+  // (a porch at the door, Quality.porches: src/gen/porches.ts, laid out with the balconies; no canopy under it)
+  if (porchKind(o, bp.typ, bp.seed, floors, ed?.porch) >= 0) return [];
+  const e = o.door.edge, k2 = (e + 1) % n, ax = r[2 * e], ay = r[2 * e + 1], L = Math.hypot(r[2 * k2] - ax, r[2 * k2 + 1] - ay);
+  if (L < 1e-3) return [];
+  const tx = (r[2 * k2] - ax) / L, ty = (r[2 * k2 + 1] - ay) / L, B = facadeBays(bp.typ, bp.wallCls === CLS.glass, L, bp.seed & 255, e);
+  const u = B.margin + (o.door.bay + 0.5) * B.bw;
+  return [ax + tx * u, ay + ty * u, Math.atan2(ty, -tx)];
+}
+
+/** where a building's front door is (as doorCanopy finds it, porch or none): x, y on its wall, or null with no door;
+ *  a carport keeps clear of the way to it (src/gen/carports.ts) */
+function doorSpot(bp: ReturnType<typeof newPlan>, party: number, front: number, ring: Float64Array, n: number, floors: number, ed?: BuildingEdit): [number, number] | null {
+  const o = planOpenings(doorTmp, bp.typ, bp.ctx, bp.seed, ring, n, front, party, floors, bp.roof.style === ST.flat || bp.roof.style >= ST.secret, bp.wallCls === CLS.glass, ed);
+  if (!o.door.kind || o.door.edge < 0) return null;
+  const e = o.door.edge, k2 = (e + 1) % n, ax = ring[2 * e], ay = ring[2 * e + 1], L = Math.hypot(ring[2 * k2] - ax, ring[2 * k2 + 1] - ay);
+  if (L < 1e-3) return null;
+  const B = facadeBays(bp.typ, bp.wallCls === CLS.glass, L, bp.seed & 255, e), u = B.margin + (o.door.bay + 0.5) * B.bw;
+  return [ax + ((ring[2 * k2] - ax) / L) * u, ay + ((ring[2 * k2 + 1] - ay) / L) * u];
 }
 
 /** `skip`: pack building indices that are authored (src/gen/hero); they get no generated clutter. `shops`: the shop gates
@@ -221,8 +254,14 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
         } else if (!glass && (typ === TYP.compound || typ === TYP.bungalow || typ === TYP.villa || typ === TYP.block || typ === TYP.unfinished)) {
           // a canopy over the door and split-system outdoor units on the piers between the windows
           if (L > 3.2 && rand01(seed, 160) < 0.5) {
-            const [px, py] = at(B.margin + (B.doorBay + 0.5) * B.bw);
-            out.push(BPROP.canopy, px, py, g + 2.32, heading, 0);
+            // (a door set in the editor, Quality.openings: the canopy over it where it now is, none without one; none
+            // with a porch there)
+            const ed = edits?.get(b), dc = porchesOn || (ed && (ed.door || ed.era !== undefined)) ? doorCanopy(bp, gp.party![b], front, ring, n0, floors, ed) : null;
+            if (dc) { if (dc.length) out.push(BPROP.canopy, dc[0], dc[1], g + 2.32, dc[2], 0); }
+            else {
+              const [px, py] = at(B.margin + (B.doorBay + 0.5) * B.bw);
+              out.push(BPROP.canopy, px, py, g + 2.32, heading, 0);
+            }
           }
           if (B.nb >= 2 && B.bw - B.ww >= 1.05) {
             const top = floors - (typ === TYP.unfinished ? 2 : 1);   // the top floor of an unfinished building is an open frame

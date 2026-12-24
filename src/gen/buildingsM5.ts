@@ -30,6 +30,15 @@ export function setRoofKit(on: boolean): void { roofKit = on; }
 /** Quality.secretRoofs (set by the generation worker at init): the share of the planner's secret roofs built (0 none) */
 let secretScale = 0;
 export function setSecretRoofs(v: number): void { secretScale = v; }
+/** Quality.openings (set by the generation worker at init): each building's openings record and the kernel's tags for
+ *  the facade shader (src/gen/openings.ts) */
+let openings = false, openDebug = false;
+/** `debug` (?opendbg=1): each chunk mesh also carries its doors' spots for the look tools (tools/looks/openings.mjs) */
+export function setOpenings(on: boolean, debug = false): void { openings = on; openDebug = on && debug; }
+/** the doors' spots while a chunk is built (debug): x, y on the wall, its outward normal, the kind, the building */
+const openDoors: number[] = [];
+const openTmp = newOpenings();
+const openRing = new Float64Array(2 * 1024);
 const secretTmp: SecretPlan = { style: 0, parapet: 0, pitch: 0, tankDeck: 0 };
 const kindTmp: RoofKind = { kind: 0, age: 0, colour: [0, 0, 0] };
 const partsTmp: RoofParts = { flags: 0, fascia: [0, 0, 0] };
@@ -281,7 +290,7 @@ export function tankDecksM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number,
  *  parts instead of the shells (Quality.roofParts: caps, flashing, fascia, gutters, downpipes; wasm roofparts.rs), for
  *  the chunks near the camera (src/stream/layers.ts roofPartsLayer); only pitched roofs with a kind have any. */
 export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  overrides?: Map<number, HeroSpec>, edits?: Pick<ChunkBuildingEdits, 'moved' | 'shaped' | 'geo'> | null, parts = false): ChunkMesh | null {
+  overrides?: Map<number, HeroSpec>, edits?: Pick<ChunkBuildingEdits, 'moved' | 'shaped' | 'geo'> | null, parts = false, openBase = 0): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0 || !kernel) return null;
   const q = p.quant;
@@ -292,6 +301,13 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   const bp = newPlan();
   // (the parts' pass: each building's tile of the chunk, PART_TILES a side, -1 none)
   const tileOf = parts ? new Int8Array(n).fill(-1) : null;
+  // (the openings' records, Quality.openings: the buildings' doors and windows for the facade shader, src/gen/openings.ts)
+  const openRec = openings && !parts && openBase < OPEN_MAX ? new Uint8Array(Math.min(n, OPEN_MAX - openBase) * OPEN_W * 4) : null;
+  const raw = (edits as { raw?: Map<number, BuildingEdit> } | null | undefined)?.raw;
+  openDoors.length = 0;
+  chunkCuts.length = 0;
+  // (balconies are planned for the pack's buildings only, not the editor's placed ones built after them: src/gen/balconyChunk.ts)
+  balcHere = openBase === 0;
 
   for (let i = 0; i < n; i++) {
     const b = s.first + i;

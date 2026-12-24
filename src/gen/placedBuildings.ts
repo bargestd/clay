@@ -115,6 +115,10 @@ export function mergeMeshes(a: ChunkMesh | null, b: ChunkMesh | null): ChunkMesh
     ci: a.ci, cj: a.cj, buildings: a.buildings + b.buildings,
     positions: cat(a.positions, b.positions, Float32Array), uvs: cat(a.uvs, b.uvs, Float32Array), colors: cat(a.colors, b.colors, Uint8Array),
     styles: a.styles && b.styles ? cat(a.styles, b.styles, Uint8Array) : a.styles, walls: a.walls && b.walls ? cat(a.walls, b.walls, Uint8Array) : a.walls,
+    // (the openings' tags and records, Quality.openings: b's records follow a's, its tags made with their base; a mesh
+    // without them gets tags that say none)
+    ...(a.opens || b.opens ? { opens: cat(a.opens ?? new Uint8Array(na * 4), b.opens ?? new Uint8Array(nv * 4 - na * 4), Uint8Array),
+      openRec: cat(a.openRec ?? new Uint8Array(0), b.openRec ?? new Uint8Array(0), Uint8Array) } : {}),
     indices: idx,
     bounds: new Float32Array([Math.min(ab[0], bb[0]), Math.min(ab[1], bb[1]), Math.min(ab[2], bb[2]), Math.max(ab[3], bb[3]), Math.max(ab[4], bb[4]), Math.max(ab[5], bb[5])]),
     genMs: a.genMs + b.genMs,

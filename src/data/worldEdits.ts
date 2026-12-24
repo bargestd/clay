@@ -19,6 +19,10 @@ import type { PowerLinePlace } from '../render/powerLines';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
 import type { PlacedLight } from '../render/lights/placed';
+import type { BalconyEdit } from '../gen/balconies';
+import type { SurfaceLook } from '../surface/look';
+import type { PorchEdit } from '../gen/porches';
+import type { CarportEdit } from '../gen/carports';
 import type { WaterFeatureRec } from './waterFeatures';
 import type { RiverRec } from './rivers';
 import type { FuelEdit } from '../fuel/types';
@@ -74,6 +78,35 @@ export interface BuildingEdit {
    *  (0 all shut .. 1 all open; none: as the hash has them) */
   shopGate?: number;
   shopOpen?: number;
+  /** what its shops sell (an index of SHOP_KINDS, src/render/shopStock.ts; none: each bay its own) and how full their
+   *  shelves are (0 .. 1; none: the building's own) */
+  shopSells?: number;
+  shopStock?: number;
+  /** its openings (src/gen/openings.ts; none of a field: the generator's): the era its parts are drawn from (0 colonial,
+   *  1 1960s-80s, 2 the storey house, 3 contemporary) */
+  era?: number;
+  /** the front door: kind (openings.ts DOOR key), its colour ('#rrggbb'), its age (0 new .. 1 old), the wall it is in
+   *  ('front' | 'back' | 'left' | 'right') and where along it (0 first bay .. 1 last), a grille gate hung outside it, a
+   *  fanlight over it */
+  door?: { kind?: string; colour?: string; age?: number; wall?: string; at?: number; grille?: boolean; fanlight?: boolean };
+  /** the windows: kind (WIN key), glass (TINT key), frame colour, sill (SILL key), hood (HOOD key) */
+  windows?: { kind?: string; glass?: string; frame?: string; sill?: string; hood?: string };
+  /** the burglar bars: pattern (BARS key; 'none' none), on which floors (0 none, 1 the ground floor, 2 all), colour */
+  bars?: { pattern?: string; floors?: number; colour?: string };
+  /** its balconies (src/gen/balconies.ts BalconyEdit; none of a field: the generator's) */
+  balcony?: BalconyEdit;
+  /** its porch at the front door (src/gen/porches.ts PorchEdit; none of a field: the generator's) */
+  porch?: PorchEdit;
+  /** its carport inside the gate (src/gen/carports.ts) */
+  carport?: CarportEdit;
+  /** its satellite dishes (Quality.aerials, src/gen/aerials.ts): how many (0 none; unset: by the rates) */
+  aerials?: number;
+  /** its Yagi for the terrestrial channels: on or off (unset: by the rates) */
+  yagi?: boolean;
+  /** its small dishes' turn off the wall's outward way (deg, -55..55, + to the left) and tilt up (deg, 0..40) (unset:
+   *  each at random) */
+  dishYaw?: number;
+  dishTilt?: number;
 }
 
 /** an asset placed in the editor (Clay's asset library: a procedural prop, a model of its folder, a model imported in

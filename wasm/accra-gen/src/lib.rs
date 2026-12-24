@@ -250,6 +250,14 @@ impl BuildingMesher {
         self.roofer.clear();
     }
 
+    /// The openings' tag every vertex of the next `add` carries (roof.rs Mesh::open): `tag` the chunk's ci & 15 |
+    /// (cj & 15) << 4, `base` the index the first building of the input takes in the chunk's openings records
+    /// (src/gen/openings.ts). A building whose index is 4096 or more gets no record (its vertices say none).
+    pub fn set_open_tag(&mut self, tag: u32, base: u32) {
+        self.open_tag = tag;
+        self.open_base = base;
+    }
+
     /// The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
     /// flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
     /// colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
@@ -327,6 +335,10 @@ impl BuildingMesher {
     /// Per vertex [wall segment length (0.25 m), edge class, segment hash, 0].
     pub fn walls(&self) -> Vec<u8> {
         self.roofer.mesh.wall.clone()
+    }
+    /// Per vertex the openings' tag (roof.rs Mesh::open).
+    pub fn opens(&self) -> Vec<u8> {
+        self.roofer.mesh.open.clone()
     }
     pub fn indices(&self) -> Vec<u32> {
         self.roofer.mesh.idx.clone()

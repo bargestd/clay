@@ -255,6 +255,54 @@ export interface Quality {
   masts: number;
   /** the parallax in the masts' cabinet doors and louvres (m; twelve steps, the cabinets' pixels only); 0 flat */
   mastRelief: number;
+  /** the yards' plants (Kobina, 14 Dec 2026: "ornamental plants, fruit plants and backyard gardens"; src/gen/yardPlants.ts,
+   *  wasm/accra-gen yardplants.rs, pipeline yardplants.py g_i_j.bin): the share of Accra's yard rates dealt, as the
+   *  vegetation's own records (Eden mango and orange with fruit, coconuts, banana and plantain stools; with yardShrubs the
+   *  wall beds' and gate shrubs, the gardens' crops). They are drawn, faded and shadowed as every plant is, so the cost is the
+   *  vegetation's for a few more plants a house (about 1 to 3 trees, 4 to 12 shrubs); the deal is one Rust call a chunk in
+   *  the vegetation and collision jobs. 0: no file fetched, nothing dealt. Costs: not measured yet. */
+  yardPlants: number;
+  /** with yardPlants: the yards' shrubs and the gardens' crops too (Low keeps the trees only) */
+  yardShrubs: boolean;
+  /** with yardPlants and M5: the yards' pots (cement, plastic, cut jerrycans, old tyres) with a plant in each, and the gardens'
+   *  ridges (src/render/yardPlants.ts), within this many metres (the building detail's range bounds it): the full models
+   *  within 0.15 of it, a six-sided form beyond (so the plants in them never stand on air). 0: no pots, no ridges, no
+   *  plants in pots. Costs: not measured yet. */
+  yardPots: number;
+  /** the houses' doors and windows by kind (Kobina, 12 Dec 2026: "doors, windows ... each of these should be
+   *  customisable"; src/gen/openings.ts, src/render/openingsGlsl.ts): steel security, panelled timber, glass and flush
+   *  doors with grille gates; sliders, louvres, casements, picture glass and shutters in their frame colours and glass;
+   *  burglar bars in seven patterns, sills and hoods; each building's own, set in the editor. A record of 48 bytes a
+   *  building (a texture, rows by chunk) and a 4-byte tag a vertex. 1: drawn flat in the facade; 2: with depth close up
+   *  (the glass and door set back in the reveal, the bars proud of it). 0: the facade's own doors and windows (no
+   *  attribute, no texture). M5 only. Costs: in the worklog (docs/worklog/openings-session.md). */
+  openings: number;
+  /** the balconies (Kobina, 12 Dec 2026: "you only cover the front but not the sides and there's only one shape plus not
+   *  modern styles"; src/gen/balconies.ts, wasm/accra-gen balcony.rs, src/render/balconies.ts): on any wall, wrapped
+   *  round corners, curved, juliet, verandahs on columns, semi-recessed; balusters, parapets, bars, ornamental panels,
+   *  glass, slats; each building's own, set in the editor. Drawn within this many metres (the slabs, rails, posts,
+   *  glass and panels), the door behind each in the facade (Quality.openings). Laid out in the building detail job
+   *  (64 bytes a part), drawn as six instanced meshes (one program each, small shadow casters). 0: none (no job, no
+   *  draw). M5 only. Costs: in the worklog (docs/worklog/balconies-session.md). */
+  balconies: number;
+  /** the balconies' fine parts (balusters, bars, slats) as geometry within this many metres; a card of their pattern
+   *  beyond, to Quality.balconies. Ultra 100 -> 60 m on 12 Dec 2026: 440 to 660 fewer parts at street level, the
+   *  handover at 70 m not visible, the frame-time gain under the noise of a loaded machine (the worklog) */
+  balconyFine: number;
+  /** porches at the front door (Kobina, 12 Dec 2026, "porches ... each of these should be customisable";
+   *  src/gen/porches.ts, wasm/accra-gen balcony/porch.rs): era B's slab on slim columns with a breeze-block screen,
+   *  era C's Tuscan or square columns (under the first floor's balcony, or to the eaves), era A's verandah with a low
+   *  wall, era D's thin canopy on steel posts; steps down to the ground, rails, each building's own, set in the editor.
+   *  Drawn by the balconies' renderer (its meshes, its range: needs Quality.balconies > 0). 0: none. M5 only. Costs:
+   *  in the worklog (docs/worklog/openings-session.md). */
+  porches: number;
+  /** carports along a house's side wall, open end to the front (Kobina, 12 Dec 2026: "carport are usually by the right
+   *  or left wall of a house. orthogonal to the entrance"; src/gen/carports.ts, where in wasm/accra-gen yard.rs, drawn
+   *  by src/render/carports.ts), after Accra's: a cantilever (Y-posts, curved roof), an arched polycarbonate one, a
+   *  flat glazed one, a tensile fabric shade; single or double as the room allows; houses of one or two floors with a
+   *  vehicle gate. Within this many metres their full models, beyond it a far form. 0: none (all presets until Kobina
+   *  has seen the remake). M5 only. Costs: in the worklog (docs/worklog/openings-session.md). */
+  carports: number;
   /** lighting upgrade (PLAN §4 later task 1, M2 pulled forward): sun shadows, AO, bloom, tone mapping and grade in a
    *  post chain (src/render/lighting). On High and Ultra since 8 Oct 2026 (accepted); `?light=0|1` overrides */
   light: boolean;

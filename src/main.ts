@@ -21,6 +21,7 @@ import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
 import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, setRoofRanges, type SharedUniforms } from './render/materials';
+import { OpeningsStore } from './render/openings';
 import { createWireMeshMaterial } from './render/wireMesh';
 import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
@@ -315,7 +316,8 @@ async function main(): Promise<void> {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
-  const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr, roofKit: q.roofKit });
+  // (Quality.openings: the buildings' own doors and windows, a record a building in one texture: src/render/openings.ts)
+  const openStore = q.m5 && q.openings > 0 ? new OpeningsStore() : null;
   // how far each kind of detail reaches (src/render/fade.ts), before any material that reads it compiles
   setFade(q.fade, q.splatFar);
   setFadeReach('leafSheet', Math.max(q.leafFar, 1));
@@ -759,7 +761,7 @@ async function main(): Promise<void> {
   /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
   const fencesAlone = !q.m5 && !(q.plainWalls > 0) && q.fences > 0;
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -809,6 +811,15 @@ async function main(): Promise<void> {
   // loaded once the city is flyable
   const roofTanks = q.m5 && q.roofTanks > 0 ? new RoofTanks(scene, shared, props.material, q.roofTanks) : null;
   props.tanks = roofTanks;
+  // the carports inside the gates (src/render/carports.ts; Quality.carports 0: none), in the props' material
+  const carports = q.m5 && q.carports > 0 ? new Carports(scene, props.material, q.carports) : null;
+  props.carports = carports;
+  // the air conditioners' outdoor units as his models (src/render/acUnits.ts; Quality.acUnits 0: the props' coded ones)
+  const acUnits = q.m5 && q.acUnits > 0 ? new AcUnits(scene, shared, q.acUnits) : null;
+  props.ac = acUnits;
+  // the waste bins, skips and heaps of bags (src/render/wasteBins.ts; Quality.wasteBins 0: none placed, nothing loaded)
+  const wasteBins = q.m5 && q.wasteBins > 0 ? new WasteBins(scene, shared, q.wasteBins, q.binBugs, (x, y) => terrain.drawnAt(x, y)) : null;
+  props.bins = wasteBins;
   // the selling points: stands, booths, kiosks, sellers' goods (src/render/trade.ts; Quality.trade 0: none)
   let standGround: MeshGround | null = null, tradeLoads: TradeLoads | null | undefined, portersX = Infinity, portersZ = Infinity;
   const trade = q.trade > 0 ? new Trade(scene, shared, q.trade, q.tradeNear, (xy, out) => out.set((standGround ??= new MeshGround(terrain)).heights(xy)), q.tradeClose) : null;

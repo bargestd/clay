@@ -753,6 +753,36 @@
       "autoPort": false
     },
     {
+      "name": "accra-look-streetbits",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.look.config.ts",
+        "--port",
+        "5311",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5311
+    },
+    {
+      "name": "accra-houses",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.look.config.ts",
+        "--port",
+        "5321",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5321
+    },
+    {
       "name": "accra-shapes",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

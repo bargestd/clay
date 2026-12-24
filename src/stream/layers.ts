@@ -17,6 +17,8 @@ import type { GenChunkResult } from '../workers/protocol';
 import type { BalconyParts } from '../gen/balconies';
 import type { Attached, Cell, LayerSpec } from './streaming';
 import { occlusion } from '../render/occlusion';
+import type { OpeningsStore } from '../render/openings';
+import { yardPropsSink } from '../render/yardPlants';
 
 function box(b: Float32Array): THREE.Box3 {
   return new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
@@ -73,6 +75,8 @@ function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.Buffe
   const g = new Geo(bufs).set('position', m.positions, 3).set('uv', m.uvs, 2).set('color', m.colors, 3, true);
   if (m.styles) g.set('aStyle', m.styles, 4);
   if (m.walls) g.set('aWall', m.walls, 4);
+  // (the openings' tags, Quality.openings: src/gen/openings.ts)
+  if (m.opens) g.set('aOpen', m.opens, 4);
   return g.finish(m.indices, m.bounds);
 }
 
@@ -124,7 +128,7 @@ const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.laye
 export const concBytes = (m: ConcMesh | null | undefined) => (m ? m.positions.byteLength + m.colors.byteLength + m.lookA.byteLength * 3 + m.heights.byteLength + m.along.byteLength + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 const maskBytes = (m: MaskMesh | null) => (m ? m.positions.byteLength + m.indices.byteLength : 0);
-const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength : 0);
+const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + (m.opens?.byteLength ?? 0) + m.indices.byteLength : 0);
 /** the authored buildings of a result: whichever streams it holds, in whichever format */
 function heroMeshBytes(h: HeroMesh | null | undefined): number {
   if (!h) return 0;
@@ -250,7 +254,11 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
       let tris = 0, items = 0;
       const m = r.mesh;
       if (m) {
-        objects.push(named(new THREE.Mesh(chunkGeometry(m, bufs), material), `chunk_${c.ci}_${c.cj}`));
+        const mesh = named(new THREE.Mesh(chunkGeometry(m, bufs), material), `chunk_${c.ci}_${c.cj}`);
+        // (its buildings' openings records go to the texture when it is shown: Quality.openings)
+        if (m.openRec) mesh.userData.openRec = m.openRec;
+        if (m.openDoors) mesh.userData.openDoors = m.openDoors;
+        objects.push(mesh);
         tris += m.indices.length / 3; items += m.buildings;
       }
       const h = r.hero;
@@ -262,10 +270,15 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
       return { objects, bufs, bytes: meshBytes(m) + heroMeshBytes(h), tris, items };
     }, (c, r, b) => {
       track(pick, b.objects, true);
+      // the buildings' openings records into their rows (src/render/openings.ts), the slot kept on the mesh
+      if (openings) for (const o of b.objects) if (o.userData.openRec) { o.userData.openSlot = openings.attach(c.ci, c.cj, o.userData.openRec); delete o.userData.openRec; }
       // the buildings' walls for the occlusion worker (Quality.occlusion; src/render/occlusion.ts)
       occlusion.addChunk(c.key, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, r.mesh?.occ);
     }),
-    detach(c, a) { track(pick, a.objects, false); occlusion.removeChunk(c.key); },
+    detach(c, a) {
+      track(pick, a.objects, false); occlusion.removeChunk(c.key);
+      if (openings) for (const o of a.objects) if (o.userData.openSlot) { openings.detach(o.userData.openSlot); o.userData.openSlot = null; }
+    },
   };
 }
 
