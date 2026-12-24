@@ -18,7 +18,7 @@ import { regenBlock } from '../regen';
 import { bboxOf, inside, type Pt } from '../draw';
 import { definePath } from '../pathKind';
 import { place } from '../../render/placeWorker';
-import type { VegArea, VegAreaRec } from '../../data/worldEdits';
+import type { PlantLeaves, VegArea, VegAreaRec } from '../../data/worldEdits';
 
 const GROUP = 'g:vegareas';
 export const isArea = (e: EntityBase) => e.kind === 'vegetation' && e.data.area === true;
@@ -83,7 +83,7 @@ async function write(e: EntityBase | null, id: string): Promise<void> {
   if (e) {
     const d = e.data;
     for (const [k, mask] of Object.entries(masks)) {
-      const a: VegArea = { id, mask, mix: (d.mix as number[]).map((v) => +v.toFixed(3)), density: Number(d.density), k: d.k as [number, number], seed: Number(d.seed), ...(d.clear ? { clear: true } : {}) };
+      const a: VegArea = { id, mask, mix: (d.mix as number[]).map((v) => +v.toFixed(3)), density: Number(d.density), k: d.k as [number, number], seed: Number(d.seed), ...(d.clear ? { clear: true } : {}), ...(d.leaves ? { leaves: d.leaves as PlantLeaves } : {}) };
       const b = (blocks[k] ??= {}), p = (b.plants ??= {});
       (p.areas ??= []).push(a);
       touched.add(k);
@@ -113,7 +113,7 @@ export function vegAreasModule(): AccraModule {
       const saved = host().worldEdits.data.vegAreas ?? [];
       return [groupEntity(), ...saved.map((r) => entity({ id: r.id, name: r.name, kind: 'vegetation', parentId: GROUP, visible: !r.hidden,
         position: [r.ring[0][0], host().terrain.heightAt(...r.ring[0]), -r.ring[0][1]],
-        data: { area: true, ring: r.ring, mix: r.mix, density: r.density, k: r.k, seed: r.seed, clear: !!r.clear } }))];
+        data: { area: true, ring: r.ring, mix: r.mix, density: r.density, k: r.k, seed: r.seed, clear: !!r.clear, ...(r.leaves ? { leaves: r.leaves } : {}) } }))];
     },
     apply(e, prev) {
       if (!isArea(e)) return;
@@ -129,7 +129,7 @@ export function vegAreasModule(): AccraModule {
     save() {
       const list: VegAreaRec[] = seededRows(isArea).map((e) => ({
         id: e.id, name: e.name, ring: ringOf(e), mix: e.data.mix as number[], density: Number(e.data.density), k: e.data.k as [number, number],
-        seed: Number(e.data.seed), ...(e.data.clear ? { clear: true } : {}), ...(!e.visible ? { hidden: true } : {}),
+        seed: Number(e.data.seed), ...(e.data.clear ? { clear: true } : {}), ...(e.data.leaves ? { leaves: e.data.leaves as PlantLeaves } : {}), ...(!e.visible ? { hidden: true } : {}),
       }));
       const d = host().worldEdits.data;
       if (list.length) d.vegAreas = list; else delete d.vegAreas;
