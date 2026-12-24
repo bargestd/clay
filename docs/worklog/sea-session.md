@@ -1,0 +1,507 @@
+# Sea session
+
+The sea half of the sea-and-shore work (docs/research/sea-shore/README.md, CONTRACT.md, 06-editable.md). The shore half is
+docs/worklog/shore-session.md. Kobina, 22 Dec 2026: "in the new sea entity. I want to be able to hide the individiual parts
+(top, underwater, animals, plants, bed items; all well names) and inspect"; "this is a game engine where things are
+supposed to be creatable/editable/deletable"; "test in isolation so not load the machine".
+
+Steps: 1 the Sea's named parts, eyes and Inspect · 2 the free and cheap parts (the wash and wave height in Rust, distortion,
+weather and shadows on the sea, the close-up water, foam with a body) · 3 swell in sets, the new bed, the tide, the lip and the
+crash · 4 harbour water, Water look, Korle's dark water, the sea kept out of hulls. **Steps 1 and 2 are what is here.** Uncommitted.
+
+## Step 1, 22 to 23 Dec 2026: the Sea's parts
+
+### What there is
+
+- **Entities**: one Sea row in place of the Sea row and the Sea life group. In it: Surface (Water, Foam, Reflections), Underwater
+  (Haze and colour, Sun shafts, Drifting specks), Sea animals (13 kinds and Hunts), Sea plants (8 kinds), Sea bed items (4 kinds
+  of rock), Sea bed, and Drawn sea life areas (the old group, with its areas and settings). 39 rows can be inspected.
+- **An eye on every one**, saved in world.json (`seaParts.hidden`), undone with undo, honoured in play. A hidden part has no draw and
+  no pass; the water's frame on the second device is let go with the Surface (42.5 MB to 368 bytes) and made again when it comes back.
+- **A kind** (an animal, a plant, a rock) has its own how many, size, depth range and colour (`seaParts.kinds`), can be deleted
+  (`seaParts.gone`) and brought back from its group's pane or the Sea's.
+- **Inspect** (`src/editor/inspect.tsx`, general: any module can give `inspect`): the row's button or a double-click. The part alone, the
+  camera brought to it, Previous, Next, Done, Escape; a kind turns slowly, at each level of detail; a drag turns it, the wheel comes
+  closer. No undo step, nothing saved; Done puts the camera and every eye back.
+- **What is here**: drawn now, how many near the camera, triangles, draws, memory; read only while the pane is open.
+- **Picking**: a click on the water picks Surface; with it hidden, or from inside the water, the fish, plant, rock or bed.
+- Every setting of the old Sea pane (63) and Sea life group is still there, in the same record (`settings.sea`); the panes show them by part.
+
+### Files
+
+- New: `src/render/water/seaParts.ts` (the parts, what is shown), `src/gen/place/seaKinds.ts` (each kind's numbers in the place worker),
+  `src/editor/inspect.tsx` + `.css`, `src/editor/modules/seaParts.tsx`, `src/editor/panels/seaPart.tsx`, `src/playground/surfEditor.tsx` + `.css`
+  (the editor on the test page), `tools/vite.surf.config.ts` (:5401, `accra-surf`), `tools/sea/kindcheck.mjs` + `.ts` + `kindcheckWas.ts`,
+  `src/render/water/plainSea.ts` (Low and Medium's sea out of `src/main.ts`, unchanged, so the test page draws it too).
+- Changed: `src/data/worldEdits.ts`, `src/gen/place/{seaAmbient,seaLife,handlers}.ts`, `src/render/seaLife/index.ts`, `src/render/gpuocean/{host,composite,index}.ts`,
+  `vendor/shaders/{wave_common,ocean}.wgsl` (at `ACCRA` marks), `src/render/water/{ocean,oceanShader}.ts`, `src/main.ts`, `src/playground/surf.ts`,
+  `src/editor/{accra.ts,boot.tsx,layerMenu.ts,icons.tsx}`, `modules/{index,settings,seaLife}`, `panels/{index,sea}`, and the vendored sculptor at
+  "Accra Flight" marks (`core/types.ts`, `ui/{hierarchyTree,LayerRow,Hierarchy}`, `state/mergeEntities.ts`).
+
+### How a kind is changed without moving the others
+
+The bed is always dealt as made, then only the changed kinds are gone over, each with random numbers of its own. The first way
+(the numbers inside the deal) moved every other plant when one kind's count changed. `node tools/sea/kindcheck.mjs [commit]` (15 s) proves
+it: nothing changed is the committed layout byte for byte (62,019 plants and rocks, 6,889 fish), changed and put back is the same, and each
+kind's half, double, bigger and depth moves that kind alone. Marlin: none on the check's bed, so not checked there.
+
+### TypeScript left, and why
+
+- The layout in the place worker (`seaAmbient.ts`, `seaLife.ts`, `seaLayout.ts`), now with the changed-kind passes: it can be Rust. 04-rust-inventory.md plans it
+  for the second wave, after the wash and wave height; not ported in this step.
+- `SeaLife.pick` (three's ray test and `fishPose`): one click, not a frame. It goes with the layout.
+- The rest is glue: the DOM, three.js objects, the GPU's calls, messages.
+
+### Perf
+
+Not timed after this step: no benchmarks until Kobina says. The run of 23 Dec 00:18 (README, "Timed") had these switches in it, all on.
+Nothing is added to a frame with everything shown but a few tests of a flag; there is no new pass, draw, texture or program.
+No new `Quality` field: the parts are what was already drawn, and the presets still decide.
+
+### Open
+
+- **The sea costs more after a dive** (README, "Timed": +0.4 ms on High, +1.0 on Ultra at the first view seen again). Cause not found.
+  First thing in step 2, by reading what stays on, before any new timing.
+- Hidden kinds let go of their draws but keep their models' memory (small: 266 KB for seagrass).
+- Seen, older than this step, for steps 2 and 3: the hard saw-tooth line where the beach's sand meets the bed, and the bed's plain grey with no
+  texture; the foam as flat white cut-outs, also from below; dark dashes on the water with reflections hidden; a woven pattern in the sun
+  shafts; a thin grey ring round some boulder piles; a small gap between body and tail on some fish close up.
+
+### Checked (all on `playground/surf.html`; shots in docs/screens/look/sea, git-ignored: `step1-eyes.jpg`, `step1-inspect.jpg`, `panel-*.jpg`, `sheet1` to `sheet13`)
+
+- High: every part's eye off and on, above and under water; Inspect on all 39 rows, Escape puts the camera back, no undo step and nothing in the record;
+  a kind hidden, deleted, brought back, undone; each number of a kind, and back to as made; a reload with a saved choice gives the same places;
+  clicks against the picture on a 25 x 14 grid; Ctrl or ⌘ adds and takes out; double-click on a row.
+- Ultra: the eyes above and under water, Inspect on one kind. Low and Medium: the plain sea's eyes and Inspect; the parts that preset does not
+  draw say so (Foam and Reflections wrongly said "Yes" until 23 Dec).
+- Last faults found and fixed: Inspect on Sea animals stood still while the shoal swam out of the picture (it goes with them now); a pane said "None near the
+  camera" for half a second before it had looked; its button said "Inspecting" after Done.
+
+**Not checked**: the live game's page (the code in `src/main.ts` is type-checked and mirrors the test page's, but has not been run there); night; the save to
+disk from the real editor (the test page reads the world and saves nothing); a before-and-after picture against the old code; the frame's time;
+the marlin's layout.
+
+The preview tool opened the server's root once, which is the whole game: it had got as far as reading its manifest when the page was moved on.
+`tools/vite.surf.config.ts` now sends the root to the small page.
+
+## Step 2, 23 Dec 2026: the free and cheap parts, and the faults step 1 found
+
+Kobina: "Start step 2"; "fix any issue you saw previousl as well". Everything new is behind `Quality.surf`, **0 on every preset in the live game**;
+`SURF_DESIGN` (Low 1, Medium 1, High 2, Ultra 3) is what `playground/surf.html` takes, `?qset=surf:0` there is the sea as it was.
+
+### Always on (faults, and the same picture for less)
+
+- **The wash, the waves' height, the waterline's table, the grid's blocks in view, and what floats** in Rust (`wasm/accra-sea`, one call a frame a water;
+  the glue `src/render/gpuocean/sea.ts`). `node tools/sea/washcheck.mjs` holds it against the JavaScript it came from.
+- **Sun shafts** without the woven pattern (`composite.ts`), **dark dashes** gone from the water (`ocean.wgsl` `fsMain`: a normal turned away from the eye is
+  leaned back to it), **fish tails** closed (`seaLife/models.ts`), **the grey ring** at the foot of boulders (`water/bedGlsl.ts`: one colour for the bed and the
+  sand drifted on it), **hidden kinds** let go of their memory after four seconds (4.31 to 3.29 MB with the animals and seagrass hidden).
+- **Dearer after a dive**: nothing stays switched on. One frame's calls on both devices are the same before and after (198 both times). What is left can only be
+  the graphics chip's or driver's own state; a later timing has to go back to the first view between every two others to tell.
+- The film's foam pass leaves out the 96 rows of 256 that were gpuocean's island's (`vendor/foam.js` `rows`).
+
+### The new look (`Quality.surf`)
+
+- **1, Low and Medium** (the plain sheet): rain and a heavy sky dull its mirror (`plainSeaWeather`); two numbers, nothing drawn.
+- **2, High**: the ground, rocks, posts and plants under the shallows are the game's own, seen through the water and bent by it
+  (`surfGlsl.ts` `seaBack`), in place of gpuocean's flat sand; its floor pass is not drawn any more. Finer ripples in patches the wind moves, rings of
+  rain, sand stirred into the wash, foam with bubbles, thickness and gaps, the city's shadows on the water, a grey sea under a grey sky.
+- **3, Ultra**: the same, seen deeper, with the game's real sky and clouds in the mirror.
+- **The bed** (`terrain.ts` `SEA_BED`): the beach's own sand runs on under the water and gives way to the bed between half a metre and two metres down, along a
+  line that wanders; the bed has the beach scan's grain, ripple marks and patches. `cBeach` past the waterline and the photograph's blue at the edge were the jagged line.
+- **Settings** (Sea, Surface, Water and Foam panes; kept in `settings.sea`): Ruffled patches, Shadows on the water, Sand in the wash, Seen through, Thickness, Bubbles.
+
+### Found, and left for step 3 (the new bed's shape)
+
+- **The hard dark line under the horizon** is the bed, not the water: off Labadi (9002, -5301, heading 165) it lies 4.8 m down at 200 m out, 12.7 at 250,
+  23 at 300, 43 at 400 and 79 at 800. The turquoise ends where that cliff begins, and from a standing eye those 100 m are two rows of pixels.
+
+### The test page
+
+`&cover=`, `&rain=`, `&night=1`, `&shade=1` (the game's sun shadows and a jetty to throw one); `__surf.sky(cover, rain)`, `__surf.night(on)`. It has the live beach's sand now.
+
+### Checked in step 2 (on `playground/surf.html`; shots in docs/screens/look/sea: `step2-before-after.jpg`, `n4a`, `n4b`, `n5`, `n6`)
+
+- **The port**: `cargo test` passes; `node tools/sea/washcheck.mjs 48` says "the same to the bit" (48 walks, 415 million wash numbers, 137 million waterline numbers, 10,139 frames
+  with the wash, 6,661 without, 3,360 inland, 21,200 floaters).
+- **Twenty views on High** by day, then a jetty and its shadow, heavy cloud, rain and night; four views each on Ultra, Medium and Low. No page or shader errors.
+- **Found by looking and mended**: the first version had lost the turquoise (the beach's damp sand is five times darker than gpuocean's painted bed; the bed is now pale sand
+  from 1.5 m down, and takes the water's own share of light); "sand in the wash" greyed the surf he wants clear (0.5 to 0.15); ruled pinstripes on the bed (ripple marks 1.1 m
+  apart, all one way; now half a metre, broken, in patches, gone from 30 m up); foam drawn out in streaks up the beach (the film's pattern is taken at the two scales
+  nearest its stretch, and between sea and film it rides on the junction); the wash's front one ribbon of one width (thick heaps and bare stretches now).
+- **Settings**: each of five changes the picture, comes back exactly on undo and is in what Save writes; "Shadows on the water" undoes and saves, its picture was not compared.
+- **Still wrong**: the dark line under the horizon (step 3's bed); Medium and Low are the flat navy sheet they were (step 3 gives them their own); at Korle's mouth the view shows bare
+  ground with a dark sheen (step 4); full overcast leaves the water a strong turquoise.
+- **Not checked**: the live game page, any time or frame rate, boulders in Inspect after the last change to their drift.
+
+## Step 3, 23 Dec 2026: the waves, the bed, the tide, and the things that are drawn
+
+Still behind `Quality.surf`, 0 in the live game. With it at 0 nothing of this is loaded, made or compiled (`src/sea/live.ts` is imported only over 0).
+
+### How it works
+
+- **Waves** (`wasm/accra-sea` `surf.rs`, `swell.rs`): a swell in sets, repeatable from the clock. For each bed one small table (256 distances off the shore by 16 heights) says how high a
+  wave is at each distance, how broken, how far into its fall and whether it spills or crashes; made again only when the tide has moved 2 cm. The sea's shaders, the wash, the plain
+  sheet, the ground's wetness and what floats all read that table. 20 waves are alive at a time; a frame sends their ages.
+- **The bed** (`bed.rs`; the ground's kernel takes the same file): step, steep face, terrace, trough, bar, gaps in the bar, shelf. The shelf goes into the heightmaps once, in the
+  water worker; the fine shape near the shore is a sum over distance, the same in Rust and in the terrain's shader (`beachGlsl.ts`).
+- **The bed checked with this wave code** (a copy of the sums in a scratch script, 23 Dec; the same check is `cargo test beach_break`): my first shape crashed at the beach in only 4 of 20 mixes of
+  tide and wave, because the water's edge runs at the game's 6% and not the research's 12%, and waves tripped on the flat terrace. The shape now: 0.5 m deep at 8 m, an 18% face to 1.25 m, a
+  terrace of 1 m, a trough of 2.1 m, a bar at 33 m with 1.45 m over it, 1.9 m past it: 20 of 20 over the bar and 20 of 20 in the gaps (tides -0.5 to +0.5, waves 0.6 to 1.35 m). The crash is 2 to
+  3 m from the water's edge at low tide, 10 m at mean tide, 17 m at high tide. Labadi's own bed 20 of 20, Laboma's (softer) 19; Glefe and Chorkor is meant to spill far out.
+- **The map of places** (256 x 256 cells of 8 m round the camera, a few rows a frame): bars, rips, drawn beds, how much swell reaches a place, water looks.
+- **The lip** (`surfMesh.wgsl`, High and Ultra): the breaking waves have strips of their own, up to ten, that follow the crest and curl over; the camera's grid stays under them. `sheet.rs` says which.
+- **Spray**: drops thrown where a lip lands, each a function of the wave's own clock (nothing kept between frames). 3,000 on High, 8,000 on Ultra.
+- **The tide** (`src/sea/shape.ts`): by the game's hour, half a metre up and half down, twice a day; the whole sea is drawn that much higher or lower. Moving the clock moves it at 12 cm a second.
+- **Low and Medium** (`plainSurf.ts`): the plain sheet has the waves as bands of light and foam, the bed's colours, the wash and the tide. No lip, no spray.
+- **In the game and on the page the same code** (`src/sea/live.ts`, `Shore`): laid before the terrain's renderer and the workers take the heightmaps.
+
+### What is drawn, changed and deleted (`src/sea/objects.ts` says what each has; one table for records, rows, panes and kernels)
+
+| Under | Kind | In `world.json` |
+|---|---|---|
+| Surface | Surf (a line along the shore; height at its nodes), Rip current, Water look | `surf`, `rips`, `waterLooks` |
+| Surface, Wave styles | Wave style: a surf's numbers kept by name | `waveStyles` |
+| Sea bed | Sandbar, Beach bed, Rock shelf, Harbour water | `seabars`, `seabeds`, `rockShelves`, `harbourWater` |
+| the Sea's own row | The coast's own waves, bars and tide | `settings.sea` |
+
+All seven are path kinds (`src/editor/pathKind.ts`): nodes, break apart, join, merge, copy, move, turn. `tools/sea/firstset.mjs` made the first set (`src/playground/surfFirst.json`), **in the
+playground only**: Labadi, Laboma, Glefe and Chorkor, Jamestown with a rock shelf, Tema's harbour, Korle's mouth.
+
+## Step 4, 23 Dec 2026: harbour water, water looks, boats
+
+- **Harbour water**: a dredged floor with steep sides, no surf inside; the swell stops at its edge.
+- **Water look**: colour, cloudiness, foam, calm, light on the bed, a soft edge. Two more layers of the map of places, sent only where one is drawn. Seen the same from under the water.
+- **The sea kept out of hulls** (`Quality.hulls`, 0 in the live game; `HULLS_DESIGN` 3 / 4 / 8 / 8): `hull.rs` makes the block the contract describes, each frame, for the nearest boats
+  within 260 m: 483 numbers. A pixel of water inside one is not drawn (`hull.wgsl`, `hullGlsl.ts` for the plain sheet): a circle a boat first, then its width, floor and side at that place.
+  With no boat near it is one comparison a pixel; with the field at 0 it is not in the shader.
+- **What floats rides the breakers and the tide** (`buoy.rs`, `swell.rs` `follow`: the place worker has the page's waves from eight numbers), and sits on the bed at low water.
+  `src/render/water/floats.ts` is that part of the frame, moved out of `src/main.ts`.
+
+### Found by looking, and mended (23 Dec, 03:30 on; High)
+
+- **Two huge one-row sheets across the hollow of the breaking wave**, flickering and in brick steps: at the mesh's row 22 `1.0 - row / 22.0` came out a hair under 0 on this GPU and its power was not a
+  number, so the row stood at the strip's other end. Every root and power in `surfMesh.wgsl` now has a floor of 0. All pictures of the lip before 04:00 have this fault in them.
+- **The ribbon and the surf's mesh fought for every pixel** where they lay over each other; let down under each other they left a ditch along the shore (`s4a-side`). Both now end on one line at full
+  height, 12 cm of the one over the other (`washFrom` in `ocean.wgsl`).
+- The sea inside the canoes (the composite tinted the drowned part of the hull), foam in crumbs from 40 m up, a bare strip between bore and wash, streaks in the wash's foam, pale cyan clouds.
+
+## The shore made again, 23 Dec 2026 (04:20 to 05:30)
+
+Kobina on the first version: "the crashing waves and foam shore you're doing that I see is shit ... where are the 3d looking bubbles?", then, after a first pass: "just make the shore
+crash and form and let's move on". So the swell far out was left as it is and everything went into the crash at the waterline and the foam it leaves.
+
+### What it is now
+
+- **Froth in three pictures made in Rust** (`wasm/accra-sea/src/froth.rs`, `src/render/gpuocean/froth.wgsl`): bubbles with a height each (512 a side; his river's, from his own fountain project), mats of
+  lace that open as they age (1024 over 2.4 m), wind ripples (512). About 9.8 MB on the GPU, High and Ultra only.
+- **The wash's foam lies in two sheets by turns** that ride on the water (after `foamLayer` of anywater's Strand, MIT, credited); as it goes it is a net that wears thin (`filmThin`), not scraps.
+- **Foam lies by the place, and by height** (`foamXZ` in `ocean.wgsl`): by the ribbon's own squeezed measure it was drawn out into stripes ruled down the beach, and laid from straight above it ran
+  down a wave's face in long teeth.
+- **The shade under the foam has no edge** (`frothShade`: the wide net alone, a hand's breadth blurred) and goes with the foam: it was green stains with hard edges on the sand.
+- **Waves pass the bar and crash at the shore**: the bed is deeper (bar's top 2.2 m under at 40 m off, trough 2.8, 3.5 past it). Only the highest of a set break farther out.
+- **The lip goes over unevenly along the shore** (`rough` in `surfMesh.wgsl`), no wave of it shorter than six of the lattice's cells, or its edge has corners.
+- **Splashes** are white water while young, then drops of two sizes that thin out from the middle (`sprayDrops`), and soft mist; no round outline, no sheets of lace in the air.
+- **The water runs back faster than it came** (`SURF_BACK` 0.3 of the friction) and up less far (`SURF_RUN` 1.1); without the surf both are 1 and the wash is the old one to the bit.
+- **Water full of air mirrors little** (`airy`), so no grey patches between the foam. **At night** white water has the night sky's colour and is the lightest thing on the sea (`nightWhite`).
+- The wash's lace, and its front, thin out over the last 40 m of its columns (80 m along the shore each way). **Said to be fixed at 05:11 and was not**: that fade counted from the end of the ribbon
+  (140 m), so it had not begun where the columns ran out, and from 12 m up the lace stopped in a straight line (the shore session's `su_z1.jpg`). It counts by the column now.
+- **Foam lay on the level parts of what stands in the wash** (a car's boot and rear window, shoulders): only a steep surface counted as standing. The terrain marks its own pixels in the scene's alpha now
+  (`GROUND_MARK` 0.9, `terrain.ts`, only with SEA_BED; kept by `ssr.ts` on Ultra), and in `composite.ts` what is solid without that mark stands in the water. The steepness test stays, for the ground
+  itself and for what is blended over it. `surf` 0 compiles to the old test. Four depth reads fewer on solid pixels there; no new read.
+- **A sliver of bare sand behind the white water** where the shore bends (seen from 60 m): the wash's ribbon ended before the line it and the surf's mesh are both cut on. Its last row now stands
+  1.6 m farther out there (`beside` in `ribbonVertex`).
+- **Seconds and distances are mixed in the shader** from whole texels (`surfWayTap`, `surfOff`): the GPU's own filter hands back half floats, and 110 s came back in sixteenths, folds down every face.
+
+### Looked at (`playground/surf.html`; shots in docs/screens/look/sea, `v*`, `w*`, `r-*`, `x-*`, `y-*`)
+
+High: from the sand toward the wave before, during and after the crash and as it drains; along the shore; at the feet; straight down from 16, 25, 60 and 150 m; oblique from 12 and 30 m; night; rain.
+Ultra: the curl, the crash, 150 m, night. Medium, Low: the plain form, at eye level (Medium also from 30 m). `qset=surf:0`: the old sea still draws.
+
+### Still wrong
+
+- **Low and Medium have the plain form only**: flat white bands without lace or bubbles.
+- The swell out on the bar is as it was (his word: move on). From 150 m the shaded face of a swell is a dark, soft band.
+- The lip's edge is smooth: it does not tear into strands. Tried with `discard`: it opened onto the sand, and was taken out again.
+- A dashed line under a canoe's waterline and a thin dark line at the horizon.
+- From the shore session's list (23 Dec, 06:45): a dark brown strip between the wash and the turquoise; straight edges in an arriving or fading sheet's foam (also a sharp notch in its front where two
+  parts of a wave come in at different times); the near face of a breaking wave see-through with a hard edge; stair steps in the foam's edge on Medium and Low.
+- Its second list, from shots of 06:39 (High, low sun; before the 06:50 fixes): one soft wedge of bare sand between the wash's film and the sea while the water is drawn down and the next wave
+  arrives (`shore/sh_top_2.jpg`), not seen in five later moments; the brown strip above is the same dark, soft band it sees from 7 to 12 m up (`sh_top_5.jpg`), right at eye level. Gone by its shots:
+  the pale, dry-looking bed at the water's edge and the foam in 4 m blocks. The lace ending 81 m ahead, also on it, is the line fixed at 06:50.
+
+### anywater and Water Pro, really looked at (23 Dec, 10:35)
+
+Kobina: "i'm afraid this crashing waves are shit. did you check an water? and threejs water pro?" Before that, anywater's code had been read (04:18) and one thing taken, its foam in two sheets by turns; it
+was never run or put beside ours. Of Water Pro only the words of its page had been read, by the research; none of its pictures had been opened.
+
+- **anywater has no crashing wave.** Strand is water lapping on a 16 x 9.6 m patch, and its README says a height field cannot make a lip that turns over. Worth taking from it: the shore's edge, and drops
+  off rocks (`shoreline/impact`), not used yet. No built copy is offered: seeing it move means installing its packages.
+- **Water Pro v4** ($199, WebGPU only, three r187 or later, its shore demo only in the download; its film shows a boat; licence for a public game not found on the page). Two of its pictures show surf.
+- **Against its shore picture ours is wrong in this** (`crash-waterpro-vs-ours.jpg`): the broken wave has no body, where theirs is a thick, lumpy white roller with its own shade; the crest is smooth, theirs
+  ragged with water thrown up along it; foam is one net of round holes with cut-out edges printed on everything, the wave's face too, theirs torn patches with soft, grainy edges, of all sizes; the face
+  glows like plastic; the water behind the break is clear, theirs clouded with air.
+
+### The crashing wave rebuilt (Kobina, 23 Dec, 10:36: "Rebuild it")
+
+Judged against `crash-waterpro-vs-ours.jpg`. Our own code; from Water Pro only what its picture shows. All behind `Quality.surf` (High, Ultra), off in the game.
+
+- **Foam**: the net of round holes is out. `froth.rs` makes one picture in four layers (1024 a side, 22 MB on the GPU with its smaller copies; the old one was 5.6): *torn* foam (patches of every size,
+  drawn out along the shore, frayed to flecks and pinholes; every value an even share of the plate, so a cover of 40% is 40% of the water), *heaps*, and two of *splashes*. Laid at 13.1 and 4.3 m,
+  its amount varied over 53 and 19 m, so open water stands between the rafts.
+- **The roller** is a heap with a body: round on top, steep at a foot that reaches 0.6 to 1.4 times its usual way (`Surf.toe`), its lumps moving the mesh itself (`heapsUp`) and shaded by the same
+  heights (`churn`: the sun, and how much sky a hollow sees).
+- **The crest** differs in height over 40 m as well as 150 m (`along` in `swell.rs`, the same line in `surf.wgsl` and `plainSurf.ts`), and has water thrown up all along it: short films of splashes
+  (8 frames, 4 of them, each a few thousand drops that fly as thrown stones do), larger where the lip lands, small ones along the foot, single drops near the eye, a little mist.
+- **The face** is dark water; daylight comes through its top hand's breadth only.
+- **The water a wave has gone over** is cloudy from side to side until its bubbles are up (`milk` in `ocean.wgsl`), pale turquoise by his word on the colour.
+- **The surf's mesh** has cells half as wide within 10 m of the camera (`sheet.rs`), for the lumps.
+- **No folding lip.** It read as a sheet; the wave spills instead: torn white grows from the crest down the face (`S.roll` cut by the foam's own heights in `ocean.wgsl`).
+- **No repeat**: the roller's pictures are taken at two places picked by a slow noise and blended by height (`castAt`, `plateCast`, `heapCast` in `froth.wgsl`); torn noises come from the world's
+  place, not the wash's stretched one (`surfHere(xz, at, ...)`), which drew dark streaks behind a spent wave.
+- **The wash spreads sideways** with the surf on (`SURF_ACROSS` 14 m²/s in `chain.rs`), so its front has no sharp corners. Without the surf the numbers are the same to the bit.
+- **A wave hides a boat behind it** (`composite.ts`, `tWave`): opaque water of a wave more than 25 cm up and within 40 m writes how far off it is over 1 in its alpha. Flat water writes 1: when all
+  of it wrote its distance, spray over it read as very near and cut holes in the boats (found and fixed 23 Dec, 11:41).
+- **Low and Medium** keep the flat sheet; the rim of its white water is torn by the foam's picture (`tear` in `plainSurf.ts`), where it lay in smooth domes seen from the air.
+
+Looked at after the last change: High, eight moments of one wave from the picture's own angle and fourteen views (`n14-*`, `ha-*`: beach, along, in front, water level, behind, 6, 12, 25, 60, 150 m,
+30 m oblique, at the feet, after); Ultra, four moments and two views (`u2-*`, `hv-*`); Medium, eye level, 60 m down and 30 m oblique (`m2-*`). Before the last two changes: rain and a moonless
+night on High (`nr-*`, `nt-*`), Low at eye level (`l1-*`; it runs Medium's shader).
+
+Still wrong then (the notches were mended in the next section): two narrow notches in the wash's front seen from 60 m and up; right beside the camera the roller is an even white; no splash is drawn over a boat that stands behind it; on Ultra bits
+of the boats' reflections float apart from them; on a moonless night the foam is hardly seen; Low and Medium have no roller that stands up, only the flat one.
+Not timed: the roller's extra picture reads (each of its reads twice) above all.
+
+### Seen from afar and from above (23 Dec, 12:00 to 13:10; Kobina: "look at what you've done from different angles and even from farm on ground and above")
+
+Twenty far views on High before (`fb-*`) and after (`fg-*`), with the ring of fourteen; the two side by side: `far-before-after.jpg`. Found and mended:
+
+- **A ruled cut across the wet sand** 170 m along the beach, where the wash's mesh ends: it runs down to nothing over its last 60 m (`ends` in `ribbonVertex`).
+- **Bays with square corners in the wash's front.** Two causes. The wash ran 15 m up the sand along the shore's own normals, which turn at every small point of it: with the surf on its columns go
+  the way the shore round them lies (`Coast::ways`, some 9 m each side, three times over). And a wave comes to one column a moment before the next: the columns' feet take their neighbours' height in
+  (`DRIVE_SOFT` in `chain.rs`). Without the surf the numbers are the same to the bit.
+- **The surf hardly white from above**: foam trails behind a broken wave, farther here than there (`trail` in `surf.wgsl`), and dies before the next one's front (else the picture jumped along a
+  ruled line in the white, seen on Ultra from 25 m; a faint trace of it is left).
+- **Foam like torn paper** was a net where it is old and thin (`frothNet`) and whitecaps stood in groups (both replaced since: his own foam is back, 23 Dec, below); the milky belt's outer edge wanders; the dark smears of waves farther out,
+  the turquoise puddles in ankle-deep wash and the dark rim between turquoise and sand are gone.
+- **Low and Medium**: the wash's edge was a white line of one width, as if drawn with a pen: thin lace now, wider here than there, in places none.
+
+**A compiler fault, native builds only** (`froth.rs ripples`). The crate's test of the plates failed now and then with the same code. At -O3 on arm64, rustc 1.95 read the picture's side columns from outside
+it (some 1,900 texels wrong, others each run). The wasm the page draws with was right: no texel wrong against an unoptimised build. The loop is written without the wrapped index, the page's picture is the
+same to the bit, and the test now asks for the same picture twice and for no slope steeper than there can be. 100 runs of the suite, none failed.
+
+Looked at after the last change: High, 20 far views and the ring; Ultra, the crash and straight down from 25 and 60 m; Medium, four views; Low, two. Before the last two changes: Ultra by night, in rain and
+from 60 and 150 m. Checks: `cargo test` 16 of 16, `washcheck.mjs 48` the same to the bit, `seencheck.mjs` the same answers, `tsc` clean, the four shaders valid for High and Ultra.
+
+Still wrong: where a wave comes late the wash's front has one S-shaped step of some 8 m; a strong white glare on the wet sand toward the sun; from 60 m back on the sand the surf is hardly seen
+(the beach's own crest is in the way); on a moonless night the foam is not seen; beside the camera the roller is an even white; Low and Medium have no roller that stands up.
+Not timed: some more picture reads for each pixel of foam.
+
+### Not looked at since this change
+
+Jamestown's rocks, Tema's harbour, Korle's dark water and the other water looks, a whole set of waves, the drawn objects in the editor
+(`tools/sea/objcheck.js` was never run), anything in the live game. Nothing was timed.
+
+### The tide in the sea block (found by the shore session, 23 Dec, 05:17)
+
+`ask_block` made the block again at every asking, over the frame's own and with the tide at 0: whoever stands in the water read it 0.35 m too high, and the block was made twice a frame. It is
+made there only at the first asking now, with the last frame's tide (`wasm/accra-sea/src/lib.rs`). `washcheck.mjs` asks twice and compares, and looks for the tide.
+
+### The water's level at one place (asked for by the shore session, 23 Dec)
+
+`Shore.level(sea, x, z)`: a splash stood on the tide's level, half a metre over its own patch of foam in a trough. The sum a floater rides on, at one point, in Rust (`Sea::level`); on Low and Medium
+the flat sheet's own height. One call a splash, nothing a frame. `washcheck.mjs` holds it against the frame's own sum at the camera, with the surf on.
+
+### Checks
+
+`cargo test` 15 of 15 (two expect the deeper bed now: the shelf's depth, and where regular waves break: 8 to 19 m off the waterline). `washcheck.mjs 48`: the same to the bit. `seencheck.mjs`: the same
+answers. `tsc` clean. The four shaders valid (naga). Again after the level, the tide and the 06:50 fixes: `washcheck.mjs 48` the same to the bit (400 levels at one place among them), `tsc` clean, the
+shaders valid. The 06:50 fixes were looked at on High and Ultra over a whole wave, from 12 m (both) and 25 m (High), with a car and a person in the wash (`shore-foam-far-end.jpg`, `shore-car-in-foam.jpg`);
+not at night, in rain, or with shells and weed lying in the wash, which now show through the foam where they lie. Not written: a check of the bubble picture against the river's TypeScript.
+
+### Perf, by count (nothing timed)
+
+```
+Perf: the shore's crash and foam (part of Quality.surf: Low 1, Medium 1, High 2, Ultra 3 by design; 0 in the game)
+Scales with: pixels of sea within the foam's reach; at most 3,000 (High) and 8,000 (Ultra) pieces of spray, none on Low and Medium
+Passes: the spray's one draw on High and Ultra. No other pass, no read-back, nothing made in the frame loop
+GPU memory: about 9.8 MB of foam pictures and 0.3 MB of wave table, High and Ultra
+Download: accra_sea_bg.wasm 87 KB gzipped (26 KB at step 1, 76 KB before the froth)
+Not measured: every frame time. It waits for Kobina's word
+```
+
+## 23 Dec 2026, 13:10 to 24 Dec: his water given back, the breaker and the wash made again, boats, jet skis
+
+**Live state.** `Quality.surf`, `hulls`, `wakes` and `wakeSpray` are **0 on all four presets**: none of the new sea is in the live game. **On in the game already** (his to know): the canoes' new
+motor, painted sides and levels of detail (`assetLods` 0.5 / 0.7 / 1 / 1.5), and the new sea bed rocks (High and Ultra, with the sea life). Everything here is uncommitted.
+
+His words that set it off: 23 Dec, about 14:20 ("from afar you can see repetition ... sticky water ... boats don't obey waves ... god rays now look like they're going from sea bed to outside the sea");
+18:24, on the swell ("a certain sharp line below", "the point where the foam becomes full appears wrong", "there isn't a proper bend to hit the main water", "split so it comes from multiple angles",
+"I no more see caustics", the canoe from under water in stair steps and without its shadow).
+
+### What was done
+- **The open sea** is his gpuocean with its foam, crisp surface and dark deep water back; the river's riffles and glitter; a wind sea by FFT on three turned tiles (spectrum in Rust, `windsea.rs`), laid in
+  six-sided cells fixed to the world so that nothing repeats from afar (`cellsAt`, `sheetAt`); haze for waves over the horizon (`composite.ts`). `frothNet` and the whitecaps' flocks are gone.
+- **The waterline and under water**: the line is taken from the drawn sea; rays run from the surface down, with the boats' shade in them.
+- **Caustics** are back (`SEA_NET`: `sCaustics` 1, `uwCaustics` 1.2), where `surf` is over 1: on the open water's bed, in the shallows and on hulls, not where waves break or the wash runs. High and Ultra only.
+- **The breaking wave**: two swells (the second half way between the first's waves, from the other side, 0.78 of its height), in stretches of 25 to 45 m at up to 20 degrees; it rears, throws a lip, lands and goes white
+  from there; lit-through turquoise. A mesh of its own, a strip a wave, its columns worked out once a frame by a compute pass (`cs_columns`, `surfColumns.ts`).
+- **The default bed**: `step 0.5, face 0.2, terrace 0.95, wide 9, trough 2.8, barAt 46, barTop 2.2, barWide 13, past 2.9, shelf 3.5`.
+- **The wash** runs about 6 m, not 20.
+- **24 Dec, the white block with parallel stripes and square ends on the beach at high tide**: the wave table began at the mean waterline, so the last 8 m of a high tide all read its first entry. It now begins 12 m up the
+  beach (`IN` in `surf.rs`, `T_IN` in `surf.wgsl`, `plainSurf.ts`), and by the shore a crest's place comes from the table's "comes" row. Same moments at high tide before and after: gone (`hh0-*`, `hh1-*`).
+  `RUNS_LEAST` 2.2 to 3.4 keeps a high tide's runs as long as they were (half to 1.0 m, nine in ten 2.4, the most 4.0). All 40 Rust tests passed after it.
+- **Boats** ride the drawn waves; water inside a hull is not drawn, water behind one says so in the frame's alpha (`hull.wgsl hullSide`), the composite lays none of it over her.
+- **Boats under way** (`boatrun`, world key `boatRuns`; `run.rs`, `boatRuns.ts`): lines drawn in the editor, canoes and jet skis run along them, with raised wakes (`wake.wgsl`, `wake.ts`) and thrown water
+  (`spray.rs`, `boatSpray.ts`, through the shore session's `Splashes`).
+- **Jet skis and outboard** through his remesher, in triangles, stepped (`tools/models/stepdown.mjs`): ski 3,710 to 989 near, 419 middle, 235 far; outboard 2,206 to 899, 480, 161. The canoe is made in Rust
+  (`craft.rs`): 3,599, 1,550, 599. Levels picked in Rust (`levels.rs`). The rule on external models is in CLAUDE.md. Pack: about 3.4 MB, 4.4 MB with the half-size file.
+- **Sea bed rocks** in Rust (`reefrock.rs`), four kinds, three levels, about 2.5 times the triangles near.
+- **Low and Medium**: the plain sheet made again (one tile of wind waves from Rust in six-sided cells, `plainwind.rs`; torn white water) and the boats' wakes on it (`wakeRibbon.ts`, stencil bit 0x20), wired in on 24 Dec.
+
+- **24 Dec, the wash's edge**: it ran up as one ruled line. It now comes in lobes some metres wide (`LOBE`, `share` in `chain.rs`, on what is drawn and told to the shore's code, not in the water's own sums), uneven
+  from foot to foot (`ribbonVertex`), its cloudiness thins out towards the edge, its foam rim holds while it runs, and a broken wave's front wanders over the last metres (`wanders` in `surf.wgsl`). Scraps of foam
+  on bare sand are no longer blue; the lip from above is no longer glass past `v.y` 0.72.
+- **24 Dec, the last looks** (Kobina, about 05:00: "finish in 15 mins"; one round, not the full ring): High on the new bed (sea, his spot, 45 m, 155 m, open sea, canoe and ski under way), High on the live bed at high
+  and mid tide, Medium at both beds, Low on the new bed, Ultra on the live bed at low tide, High at night in rain, and the old sea (`surf` 0). All loaded with no error in the console.
+  - Good: no white block at high tide; no ruled ripples on Medium and Low; wakes on Medium and Low (the shaded arms were two dark strokes, now capped at a fifth).
+  - Still wrong: a moonless night at the sea is all but black; on Ultra a small wave's foam still lies in a straight faint line across the shallows; the sun shows as one or two hard bright spots on the Medium and Low sheet
+    (as before); an unbroken wave from above is still a short dark bar; tyre tracks of the beach show under the water at high tide.
+- **Checks after the last change**: 46 of 46 Rust tests, 8 of 8 WGSL modules, `tsc` clean, `washcheck` (surf off: the same to the bit), `seencheck` (20,000 cameras, the same answers). The temporary test colours are out.
+
+- The kit material used 17 of 16 vertex attributes with the shore's features on, and the canoes were not drawn on High; the shore session cured it. All 16 are used: not one more fits.
+- 24 Dec: the Mac restarted about 03:20 and emptied `/private/tmp`; the test scripts now live in `docs/screens/look/sea/tools/` (git-ignored).
+- 24 Dec, clean-up on his word: some 6,800 old look shots, the ten carport pictures, the test browser's shader cache. Of 19 pictures the notes name, 13 were already gone.
+
+### Counted, not timed
+- Breakers: up to ten strips of 18,915 vertices each on High (22,945 on Ultra), where about five were drawn; the columns pass takes the counted frames' table reads from 14.3 M to 6.0 M.
+- By the shore: about five table reads more a pixel within 30 m of the water's edge; up to about ten more in the surf.
+- Wind sea: up to three reads a sheet where cells meet (about 1.6 on average, an estimate).
+- Under water: 9 shaft taps for 4, with 4 depth and 3 field reads a pixel. From above: one 256² field pass and 3 reads a pixel of shallow water, 3 for 2 in open water whose bed shows.
+- Hulls: up to 8 x 3 fetches within 13 m of one.
+- Low and Medium: mean reads a pixel 16.42 to 14.16 from 45 m over the beach, 12.73 to 12.03 from the sand, 5.96 to 4.92 over open sea. A wake there: 1 draw, 3,360 triangles, 3 reads a pixel, 1.3 KB a frame.
+- The sea's wasm: 289 to 483 KB. The boats' spray picture: 1.4 MB of texture.
+
+### Not measured
+Every frame time, on every preset. No benchmark has been run; it waits for Kobina's word.
+
+### Not looked at
+- The live game with the new sea, but for High at Labadi (the shore session's shots, before 24 Dec's cure). Jamestown's rocks, Tema harbour, Korle, inland water and drawn water looks since the rebuild.
+- The editor's page with the new objects (Boat run's button, pane and line); `tools/sea/objcheck.js` lacks the boat run.
+- `washcheck.mjs` and `seencheck.mjs` since the breaker's rebuild; the old path (`surf` 0) since the caustics came back.
+- The rocks from two metres, on slopes, with plants; the columns pass on Ultra.
+
+### Still wrong
+- No caustics and no standing breaking wave on Low and Medium. At night the sea is nearly black and the wash a pale sheet.
+- A dark grey-navy band on the horizon; a plain step from turquoise to dark green 70 to 80 m out; a dark bar on an unbroken wave from above; from 1.7 m the surface is still smoother than Water Pro's.
+- One graphics error (1282) at each load with the new sea on, cause unknown.
+- Nobody sits in a moving boat or on a ski (people come from Adam); flags on moving canoes are the modelled ones; boats cut the corners of a drawn line by up to 25 m on large square rings.
+- Thrown water starts up to 0.3 m off the drawn sea (`levelAt` lacks the wind's waves). Tyre tracks lie on under the water at high tide.
+- Two faults of the plain sheet: with the swell's sliders at their ends white begins on a clean line some 5 m long; the first specks of a break are small white islands for half a second.
+
+### For Kobina
+- Switching the new sea on live, the timings, the commit.
+- Licences: the outboard and `Jet Ski.zip` came with none. The jet ski in use is UNDERPOLY's, CC BY 4.0. The two skis' and motor's sizes: scaled to a real 750 SX and to about a 40 hp engine.
+- `Girl 15 - Female Riding Jetski.zip` on his drive was left out unopened: its file list names sexual content on what may be a minor. Riders come from Adam.
+- Two of his foam photographs (mid, dense) carry a small white star; it is covered in the game, the files are untouched.
+- `floatDraft` 0.28 to 0.42 when hulls go on; whether the highest waves may reach the front tables at Labadi; a setting for the second swell.
+
+### TypeScript left, and why
+GPU and browser calls and the hand-over of numbers: `windsea.ts`, `foamSkin.ts`, `wake.ts`, `surfColumns.ts`, `wakeRibbon.ts`, `composite.ts`, `plainSurf.ts`, `boatRuns.ts`, `boatSpray.ts`, `craft.ts`, `levels.ts`,
+`floats.ts`, `hullGlsl.ts`, `buoy.ts`. Records and panes: `src/sea/*`, `beach.ts`, `swell.ts`, `seaObjects.tsx`. Vendored: `noise.js`, `ocean.js`, `waveField.js`. **Could be Rust and is not yet**: sponges, plants and fish in
+`seaLife/models.ts`; the kit models but the canoes (`kit/models.ts`, `kit/build.ts`, `assetGeo.ts`); `rockShelf.ts`; loops of `water.worker.ts`. Offline tools: `stepdown.mjs`, `craftpack.mjs`, `canoebands.py`.
+
+## Choices made for Kobina
+
+He was asked nothing in steps 2 to 4 ("do all the steps don't wait for me"); each of these is a setting or one number.
+
+1. **The bed under the shallows is pale sand** (0.62, 0.55, 0.40), not Labadi's brown: that is what keeps the turquoise.
+2. **Hardly any sand in the wash** (Sand in the wash 0.15 of 1): he chose no murk in the surf.
+3. **The foam lets water show through** (Seen through 0.6, Thickness 0.8, Bubbles 0.6).
+4. **Wave styles are rows with a pane of their own** (Sea, Surface, Wave styles), like the kinds of sand, not a window of their own.
+5. **An eye on the Sea bed's part only hides what is drawn**; a bar's or a harbour's own eye takes it out of the ground and the waves.
+6. **Deleting a wave style leaves the numbers** with the surf that had it.
+7. **A bar keeps its mean distance off the shore** and bends with it.
+8. **The tide**: half a metre over and under the mean sea, high at five in the morning and evening. When the clock is moved the sea goes to its new level at 12 cm a second.
+9. **The coast's own waves, bars and tide** are settings of the Sea's row; a surf drawn on a stretch takes the place of the first.
+10. **Kokrobite is outside the game's coast**, so its long, soft waves are on "Glefe and Chorkor".
+11. **The first set is in the playground only** (`src/playground/surfFirst.json`), not in the world file.
+12. **Pools stand level**, 7 cm under the rock round them, whatever the tide.
+13. **Spray**: 3,000 drops on High, 8,000 on Ultra, none on Low and Medium; the Spray setting turns it up, down or off.
+14. **A water look's net of light** (0 when drawn new) is on High and Ultra only. The open sea has one again since 23 Dec 2026 (Kobina: "I no more see caustics."), none at the breaking edge or in the wash.
+15. **Canoes sit on the bed when the tide leaves them** less than 30 cm of water.
+16. **The bed's colour under the shallows is fitted to the game's own ground** (factors 1.15, 0.85, 0.77), so the two meet without a line. Looked at along the water the sea stops being
+    see-through, for there the picture behind it is of ground far beyond.
+17. **Damp sand** reaches 0.05 to 0.6 m above the water, not farther.
+18. **The small chop never goes under 0.3** in the surf: with less the water behind a wave was glass.
+19. **Foam**: born right behind the bore, torn open within two seconds; no pits; its pattern larger from afar, and paling as a net instead of going to crumbs; its colour neutral; the glow of
+    bubbles only where the surf's own foam is.
+20. **The lip closes as it lands**; spray is soft puffs, not hard dots.
+21. **The page's canoes sit 0.14 m deeper** (0.42 m of draught). For the live game `floatDraft` in `assetGeo.ts` is still 0.28: his call when hulls go on.
+22. **The wash is drawn back no more than 2.4 m past the waterline.** Farther than that the sheet lay folded over itself and its foam ended on a ruled line.
+23. **A deeper bar and trough** (23 Dec, 05:00), so that waves crash at the shore and not 60 m out.
+24. **Breakers at the shore stand 1.0 to 1.3 m** from his 0.8 m of swell: waves rise over the shallows. Waves, Height in the Surf's Properties turns it down.
+25. **A wave on a bar always plunges a little** (floor 0.72 of a full plunge), as its lip is what is seen.
+
+## A mistake of mine with the lock (23 Dec, 02:09)
+
+A command of mine ended in `; rmdir` although its `mkdir` had failed, and so took away the shore session's lock while it was working. I put the folder back within seconds and told it. Since
+then every locked run of mine goes through one script that gives the lock back only if it took it.
+
+## Hooks for the shore session (23 Dec, from 03:20)
+
+- The sea block goes out: `GpuOcean.block(on)`; for Low and Medium the plain sheet's film as the same block, in Rust (`wasm/accra-sea/src/plain.rs`, test `surf_film_block`); `Shore.block` for both.
+- A slot for the rings round whoever wades (`src/render/gpuocean/ripple.wgsl`, bindings 22 to 24, `GpuOcean.gpu`, `setRipples`): height in the near mesh, slope and foam in the pixel. One read a vertex of
+  the grid and the ribbon and one a pixel inside the square, none at strength 0, no code without `ripples`. `naga` passes all four modules; not drawn yet, for there are no rings to draw.
+- **A fault of my own found on the way** (never built, never seen): on Low and Medium the wash's edge went down the beach as the tide rose, and at low tide there was no film at all, because it was drawn
+  only above the mean waterline. It now starts at the tide's own waterline.
+
+- **For Kobina: two of the three foam pictures carry a four-pointed star** in their lower right corner (`public/water/foam_mid.jpg`, `foam_dense.jpg`; the shore session saw it). It is the mark Google's
+  Gemini puts on pictures it makes, so they are probably generated, not photographs, and `ATTRIBUTION.md` has no source or licence for them. They came with gpuocean and are in the live game now, on High
+  and Ultra; the star is about 25 cm across and comes back every 5 m in thick foam. Not painted out: it is a maker's mark on a picture whose licence nobody here knows. The mend is three foam photographs
+  with a licence in the same places, which is a download and needs his word.
+
+## A second mistake of mine: the live game page did not start, 02:37 to 03:17 on 23 Dec
+
+While the lock was the shore session's I wrote TypeScript for Rust that was not built yet, and three places of it ran, or loaded, with everything switched off: `sea.ts` imported `PlainSurf`, which the
+built module does not have (so `src/main.ts` could not load at all), `frame` wrote four numbers past the end of the old module's input block, and `buoyStep` called `off`. Found by reading, mended at
+03:17: the new names are read through the module as a whole, and what is new is only touched with the surf on. `src/main.ts`, the place worker and the water worker were then linked (rolldown) without
+a missing name. The game page itself was not opened. **Until the module is built, nothing in the shared checkout may need the new one.**
+
+## For the commit (the beaches session makes it, one a session; asked 23 Dec 2026)
+
+**Ready to commit** since 24 Dec 2026, about 05:10 (Kobina: "finish in 15 mins"); the beaches session has been told. Nothing is staged. On Kobina's word only.
+**Why it matters**: the shore's own files are in main since 24 Dec and some import these, so a clean checkout of main does not type-check until the sea's files and the shared lines are in.
+`src/wasm/sea` was rebuilt from `wasm/accra-sea` as it stands and came out the same to the byte; 46 of 46 tests; `tsc` clean on the shared folder. Nothing is half-done and nothing of the lists below has to stay out.
+
+- **New since the lists below were written, mine alone**: `src/render/{craft,levels}.ts`; `src/render/gpuocean/{foamSkin,port,surfColumns,wake,windsea}.ts`, `{foamSkin,wake,wakeRead,windsea,windseaMip}.wgsl`;
+  `src/render/water/{boatRuns,boatSpray,wakeRibbon}.ts`; `wasm/accra-sea/src/{craft,levels,plainwind,reefrock,run,spray,sheet,windsea}.rs`; `tools/models/{source.py,stepdown.mjs,stepsheet.py,craftpack.mjs,canoebands.py}`.
+- **And a few lines among others'**: `src/render/seaLife/{index,models}.ts`, `src/render/fountain/riverLifeDraw.ts`, `src/render/lighting/{ssr,nightLights}.ts`, `src/render/assetGeo.ts`, `src/render/kit/{build,material,models}.ts`,
+  `src/render/placedAssets.ts`, `src/workers/place.worker.ts`, `src/core/quality.ts` (`assetLods`, `surf`, `hulls`, `wakes`, `wakeSpray`), `ATTRIBUTION.md`, `CLAUDE.md` (the remesher rule), `src/render/gpuocean/vendor/**`.
+  Some of these went in with the shore's commits: stage what is left by `git diff`.
+- **Not in git and needed**: `public/textures/craft_albedo.ktx2`, `craft_albedo_half.ktx2`, `craft_normal.ktx2`, `craft.bin` (ignored like all of `public/textures`; `tools/models/craftpack.mjs` makes them).
+
+- **Mine alone, new**: `src/editor/inspect.{tsx,css}`, `src/editor/modules/seaParts.tsx`, `src/editor/panels/seaPart.tsx`, `src/gen/place/seaKinds.ts`,
+  `src/render/water/{seaParts,plainSea,bedGlsl}.ts`, `src/playground/surfEditor.{tsx,css}`, `tools/vite.surf.config.ts`, `tools/sea/*`, `wasm/accra-sea`, `src/wasm/sea`,
+  `src/render/gpuocean/{sea,surfGlsl}.ts`, this worklog. **Deleted**: `src/render/gpuocean/accraCoast.ts` (its Rust is in `wasm/accra-sea`; the check reads it from 78529306).
+- **Made by the session that did the research, changed by me**: `playground/surf.html`, `src/playground/surf.ts`. Its own, to go with the sea: `docs/research/sea-shore/`
+  (not `ref/salmon`, which is ignored), `tools/seaprof.mjs`, `docs/perf/2026-12-23-sea-before-{high,ultra}.json`.
+- **Shared, mostly mine**: `src/gen/place/{seaAmbient,seaLife,handlers}.ts`, `src/render/seaLife/index.ts`, `src/render/water/{ocean,oceanShader}.ts`, `src/editor/panels/sea.tsx`,
+  `src/editor/modules/{seaLife,settings}.tsx`, `src/editor/{accra.ts,boot.tsx,layerMenu.ts}`, the vendored sculptor's `core/types.ts`, `state/mergeEntities.ts`,
+  `ui/{Hierarchy,LayerRow}.tsx`, `ui/hierarchyTree.ts`.
+- **Shared, a few lines of mine among others'** (look for `seaParts`, `seaShow`, `SeaKindRec`, `plainSea`, `sea.` icons, `accra-surf`, `surf`, `SEA_BED`): `src/main.ts`,
+  `src/core/quality.ts`, `src/render/{weather,terrain}.ts`, `tools/build-wasm.mjs`, `src/gen/place/buoy.ts`,
+  `src/data/worldEdits.ts`, `src/editor/{icons.tsx,modules/index.ts,panels/index.ts}`, `.claude/launch.json`.
+- **gpuocean, mixed with the beaches session's own work** (its: the steepness test, the wet sand, the mirrored read, the ribbon's step, `nightGain`,
+  `ground`): mine in `host.ts` are `show`, `idle`, `drawn`, `counts`; in `composite.ts` `uBare`, `bare`, `godSigma` and `show`; in `index.ts` the `seaShow` lines; in `ocean.wgsl` and
+  `wave_common.wgsl` what reads `accra.origin.z`, `.w` and `accra.film.w`. `params.ts`, `inland.ts` and `scenes.ts` are not mine.
+- **These land together**: the new files are imported by the shared ones, so neither type-checks without the other.
+- **Not in git**: `docs/screens/look/sea/` (ignored), `docs/research/sea-shore/ref/salmon/` (ignored).
+- **New since step 2, mine alone**: `src/sea/*`, `src/editor/modules/seaObjects.tsx`, `src/editor/panels/seaObjects.tsx`, `src/render/water/{beach,beachGlsl,plainSurf,rockShelf,floats,hullGlsl,swell}.ts`,
+  `src/render/gpuocean/{surf,surfMesh,hull}.wgsl`, `src/playground/surfFirst.json`. **A few lines of mine among others'**: `src/workers/place.worker.ts`, `src/render/placedAssets.ts` (`floatBatches`),
+  `src/render/kit/models.ts` (`CANOE_HULL`), `src/editor/{pathCursor,toolAvailability}.ts`, the vendored sculptor's `ui/{Toolbar,ToolOptions}.tsx`, `wasm/accra-ground/src/lib.rs` (`beach`, `rock`, `offshore`),
+  `src/gen/terrainSampler.ts` (`TerrainData.beach`).
+- **Also mine, since 23 Dec 03:00**: `src/render/gpuocean/ripple.wgsl`, `wasm/accra-sea/src/plain.rs`, `tools/sea/objcheck.js`; changed: `composite.ts` (`HULL_GLSL`, the hull test), `index.ts`
+  (`hullUniforms`), `host.ts` (`FOAM_BEACH`, `FILM_SWALLOWS`, `block`, `setRipples`, `setHulls`), `vendor/shaders/filmfoam.wgsl`. In `floats.ts`, `hull.rs`, `placedAssets.ts` the shore session has lines too.
+- **Half-done**: nothing in step 1. Not run in the live game (see "Not checked"). `tools/sea/kindcheck.mjs` compares with HEAD: once this is in, give it the commit before.
+- **Also mine, since 23 Dec 04:00**: `src/render/gpuocean/froth.wgsl`, `wasm/accra-sea/src/froth.rs`; the row for anywater in `ATTRIBUTION.md`.

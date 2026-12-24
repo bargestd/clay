@@ -186,6 +186,24 @@ export type ToolId =
   | 'place.aquatic'
   /** Accra Flight: draw a Sea life area (plants on the bed, shoals over it) */
   | 'place.sealife'
+  /** Accra Flight: draw a patch of sand on the beach (src/editor/modules/sand.tsx) */
+  | 'sand.draw'
+  /** Accra Flight: draw a wrack line, a track of prints (src/editor/modules/shoreLines.tsx) */
+  | 'wrack.draw'
+  | 'track.draw'
+  /** Accra Flight: a splash point where you click (src/editor/modules/splashPoints.tsx) */
+  | 'place.splash'
+  /** Accra Flight: a hole in the hull you click (src/editor/modules/hullHoles.tsx) */
+  | 'place.hullhole'
+  /** Accra Flight: draw the sea's things (src/editor/modules/seaObjects.tsx) */
+  | 'surf.draw'
+  | 'rip.draw'
+  | 'boatrun.draw'
+  | 'waterlook.draw'
+  | 'seabar.draw'
+  | 'seabed.draw'
+  | 'rockshelf.draw'
+  | 'harbour.draw'
   /** Accra Flight: a water feature (src/editor/modules/waterFeatures.tsx): placed, or a water wall drawn along its foot */
   | 'place.waterfeature'
   | 'place.rock'

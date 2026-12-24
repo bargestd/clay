@@ -15,8 +15,8 @@ import { CreditsModal } from './ui/Credits';
 import { PeopleModal } from './ui/PeopleLibrary';
 import { VehiclesModal } from './ui/VehiclesLibrary';
 import { ModelEditorHost } from './model/ModelEditor';
-import { HumansModal } from './ui/HumansLibrary';
 import { ReloadVeil } from './reloadCanvas';
+import { InspectBar } from './inspect';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
@@ -49,9 +49,9 @@ export function boot(host: EditorHost, api: Api): void {
       <CreditsModal />
       <PeopleModal />
       <VehiclesModal />
-      <HumansModal />
       <ModelEditorHost />
       <ReloadVeil />
+      <InspectBar />
     </StrictMode>,
   );
   api.editor = {

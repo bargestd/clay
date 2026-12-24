@@ -9,6 +9,9 @@
 // street light and the signs' own glow, as the street furniture's look material does. Quality.kitTex: 2 every texture,
 // 1 the colours only (Low: the signs and the scans' colour, flat normals and each layer's mean roughness), 0 none (each
 // layer its mean colour): the same program whichever, nothing loaded at 0.
+// The boats' own pictures (src/render/craft.ts: the jet skis, the outboard, the canoes' painted sides) are arrays of their own,
+// loaded with the first boat: layers from CRAFT on in `aKit`. A canoe's painted side is a picture over the kit's painted wood, whose
+// relief, lines and chips show through it.
 import * as THREE from 'three';
 import { memory } from '../../stream/memory';
 import { loadKtx2 } from '../ktx2';
@@ -16,7 +19,10 @@ import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../m
 
 export interface KitTextures { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; level: number; signs: string[] }
 
-const uniforms = { uKitA: { value: null as THREE.Texture | null }, uKitN: { value: null as THREE.Texture | null }, uKitO: { value: null as THREE.Texture | null } };
+/** one texel in one layer: until the pictures are here */
+const texel = (r: number, g: number, b: number): THREE.DataArrayTexture => { const t = new THREE.DataArrayTexture(new Uint8Array([r, g, b, 255]), 1, 1, 1); t.needsUpdate = true; return t; };
+const uniforms = { uKitA: { value: null as THREE.Texture | null }, uKitN: { value: null as THREE.Texture | null }, uKitO: { value: null as THREE.Texture | null },
+  uCraftA: { value: texel(128, 128, 128) as THREE.Texture }, uCraftN: { value: texel(128, 128, 255) as THREE.Texture } };
 /** the kit's texture arrays, for the materials that sample its scans too (the landmarks' timber, heroMaterial.ts): the
  *  same uniform objects, so they follow the means and the arrays as they arrive */
 export const kitTex = uniforms;
@@ -73,6 +79,21 @@ export function kitTextures(renderer: THREE.WebGLRenderer, level: number): Promi
   return loading;
 }
 
+let craft: Promise<void> | null = null;
+/** the boats' pictures, once, before the first of them is drawn: `full` 1024 texels a side (9.2 MB on the GPU), else 512 (2.3); their
+ *  normals (1 MB) where the kit has its own (Quality.kitTex 2) */
+export function craftTextures(renderer: THREE.WebGLRenderer, level: number, full: boolean): Promise<void> {
+  return (craft ??= (async () => {
+    if (level <= 0) return;
+    try {
+      const r = await loadKtx2(renderer, [`${TEX_ROOT}craft_albedo${full ? '' : '_half'}.ktx2`, ...(level >= 2 ? [`${TEX_ROOT}craft_normal.ktx2`] : [])], { repeat: true, color: [true, false], aniso: 4 });
+      memory.add('kit', r.gpuBytes);
+      uniforms.uCraftA.value = r.textures[0];
+      if (r.textures[1]) uniforms.uCraftN.value = r.textures[1];
+    } catch (e) { console.warn('craft textures', e); }
+  })());
+}
+
 /** whether what floats rides gpuocean's waves (1: the place worker's buoyancy, src/gen/place/buoy.ts, in each floating
  *  batch's aBuoy and aBuoyV) or the clock's slow swell (0: no gpuocean) */
 export const buoyOn = { value: 0 };
@@ -84,13 +105,17 @@ export const buoyOn = { value: 0 };
  * forward by their rates (aBuoyV) to this frame, at most 0.12 s; without: a slow heave and roll from the clock, each
  * instance at its own phase. A few instructions a vertex; nothing on the CPU a frame.
  */
-export const FLOAT_PARS = 'attribute vec4 aBuoy;\nattribute vec3 aBuoyV;\nattribute float aWL;\nuniform float uBuoyOn;\nvarying float vWL;';
+export const FLOAT_PARS = 'attribute vec4 aBuoy;\nattribute vec3 aBuoyV;\nattribute vec4 aWave;\nattribute float aWL;\nuniform float uBuoyOn, uBuoyLift;\nvarying float vWL;';
 /**
  * What floats marks its pixels in the scene's alpha, above its waterline or under it (the sea's composite pass then
  * shows the one and draws the water over the other, src/render/gpuocean/composite.ts, instead of cutting it at sea
  * level, which a hull riding the waves is not at). Its waterline (aWL: m in its model's own frame, its draft less its
- * lift) rides with it as it heaves, pitches and rolls. Both marks below 0.2, which the screen-space reflections keep
+ * lift) rides with it as it heaves, pitches and rolls; and with the wind's waves (Quality.surf 2 and up) the water stands against
+ * it as it is there now (aWave: over that line, how it slopes along and across it and bends along it, each packed with its rate:
+ * wasm/accra-sea buoy.rs; without it, 0, 0, 0, 1: nothing). Both marks below 0.2, which the screen-space reflections keep
  * (render/lighting/ssr.ts), and apart from the inland water's (terrain.ts WATER_MARK, 0.125).
+ * That line is a plane bent along her, and the short waves at her side stand off it by a hand or two: so what is above it says how far
+ * above, up to 40 cm (FLOAT_ABOVE less and more 0.025), and near it the pass asks the sea's own frame (composite.ts hullOf).
  */
 export const FLOAT_ABOVE = 0.07, FLOAT_UNDER = 0.18;
 export const FLOAT_FRAG_PARS = 'varying float vWL;';
@@ -107,6 +132,15 @@ export const FLOAT_NORMAL = `#include <beginnormal_vertex>
   if (uBuoyOn > 0.5) {
     float bdt = clamp(uGrass.x - aBuoy.w, 0.0, 0.12);
     bHeave = aBuoy.x + aBuoyV.x * bdt; bPitch = aBuoy.y + aBuoyV.y * bdt; bRoll = aBuoy.z + aBuoyV.z * bdt;
+    vec4 bV = floor((aWave + 2048.0) / 4096.0), bW = (bV + 2.0 * bdt * (aWave - bV * 4096.0)) * vec4(0.001, 0.0005, 0.0005, 0.00025);
+    #ifdef USE_INSTANCING
+      vec2 bS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+    #else
+      vec2 bS = vec2(1.0);
+    #endif
+    vec2 bAt = position.xz * bS.x;
+    float bShare = 1.0;
+    vWL -= bShare * (bW.x + bW.y * bAt.x + bW.z * bAt.y + bW.w * bAt.x * bAt.x) / bS.y;
   } else {
     bHeave = sin(uGrass.x * 0.83 + bPh) * 0.09; bPitch = sin(uGrass.x * 0.47 + bPh * 0.6) * 0.008; bRoll = -sin(uGrass.x * 0.61 + bPh * 1.7) * 0.035;
   }
@@ -148,6 +182,8 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         uniform sampler2DArray uKitA;
         uniform sampler2DArray uKitN;
         uniform sampler2DArray uKitO;
+        uniform sampler2DArray uCraftA;
+        uniform sampler2DArray uCraftN;
         uniform float uNight;
         varying vec4 vKit;
         varying vec2 vKUv;
@@ -161,9 +197,16 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         #else
         #include <dithering_fragment>
         #endif`)
-      .replace('#include <color_fragment>', `
-        vec4 kA = texture(uKitA, vec3(vKUv, vKit.x));
-        vec3 kO = texture(uKitO, vec3(vKUv, vKit.x)).rgb;
+      .replace('#include <color_fragment>', `${holes ? `
+        float kRaw = vHole > 0.5 ? hullCut() : 0.0;
+        if (kRaw >= 1.0) discard;` : ''}
+        // (a boat's own picture, and a canoe's painted side, which lies on the painted wood as the rest of her hull has it: craft.rs)
+        bool kPic = vKit.x > 31.5, kSide = vKit.x > 36.5;
+        vec3 kP = kSide ? vec3(vKUv.x * 3.7333 + 0.9333, vKUv.y * 1.152, 6.0) : vec3(vKUv, vKit.x);
+        vec3 kC = kPic ? texture(uCraftA, vec3(vKUv, vKit.x - 32.0)).rgb : vec3(0.0);
+        vec4 kA = vec4(kC, 1.0);
+        vec3 kO = vec3(1.0, mix(0.62, vKit.z, smoothstep(0.02, 0.2, kC.g)), 0.0);
+        if (kSide || !kPic) { kA = texture(uKitA, kP); kO = texture(uKitO, kP).rgb; }
         float kPaint = kO.b * vKit.y;
         // the paint: the scan's shading of it, in the vertex's (and the placement's) colour; the rest as scanned, or on a
         // surface that takes no paint, darkened or tinted by its colour (soot on an oven, a stained board)
@@ -179,11 +222,14 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * 0.43 * (1.0 + (kL - 1.0) * 0.8), vKit.y);
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kO.g, 0.04, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vKit.z * (1.0 - kPaint);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kPic ? 0.0 : vKit.z * (1.0 - kPaint);')
       .replace('#include <normal_fragment_maps>', `{
-          vec3 kN = texture(uKitN, vec3(vKUv, vKit.x)).xyz * 2.0 - 1.0;
+          vec3 kN = vec3(0.0, 0.0, 1.0);
+          if (kSide || !kPic) kN = texture(uKitN, kP).xyz * 2.0 - 1.0;
+          // (theirs are baked with the green the other way up: wasm/remesh-core source.rs tangents)
+          else if (vKit.y > 0.002) kN = (texture(uCraftN, vec3(vKUv, vKit.y * 255.0 - 1.0)).xyz * 2.0 - 1.0) * vec3(1.0, -1.0, 1.0);
           vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-          vec2 st0 = dFdx(vKUv), st1 = dFdy(vKUv);
+          vec2 st0 = dFdx(kP.xy), st1 = dFdy(kP.xy);
           vec3 q1perp = cross(q1, normal), q0perp = cross(normal, q0);
           vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;
           float det = max(dot(T, T), dot(B, B));

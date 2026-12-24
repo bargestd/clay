@@ -20,9 +20,12 @@ let asked = 0;
 let now: BedShape | null = null;
 export const seaBedNow = (): BedShape | null => now;
 
-/** the bed made for this shape (null: back to the pipeline's), or null when a newer ask overtook this one */
-export async function makeSeaBed(shape: BedShape | null, data: TerrainData): Promise<SeaBedAssets | null> {
-  if (!shape && !orig) return null;
+/** the bed made for this shape (null: back to the pipeline's), or null when a newer ask overtook this one. Where the beaches
+ *  have beds of their own (`data.beach`, Quality.surf) their shelf is laid under it first, so the first call makes that. `near`:
+ *  with the coarse map the plain sheet of Low and Medium reads (plainSurf.ts) */
+export async function makeSeaBed(shape: BedShape | null, data: TerrainData, near = false): Promise<SeaBedAssets | null> {
+  const surf = data.beach && data.coast ? { coast: data.coast, beach: data.beach, near } : undefined;
+  if (!shape && !orig && !surf) return null;
   orig ??= { detail: data.detail.data.slice(), ring: data.ring.data.slice() };
   const mine = ++asked, o = orig;
   const a = await new Promise<SeaBedAssets>((resolve, reject) => {
@@ -31,7 +34,7 @@ export async function makeSeaBed(shape: BedShape | null, data: TerrainData): Pro
     w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
     const g = (h: TerrainData['detail'], d: Uint16Array) => ({ data: d, w: h.w, h: h.h, bounds: h.bounds, res: h.res });
     w.postMessage({ seabed: true, detail: g(data.detail, o.detail), ring: g(data.ring, o.ring), hOffset: data.hOffset, hStep: data.hStep,
-      seaRing: seaExtentNow()?.ring ?? null, shape } satisfies SeaBedRequest);
+      seaRing: seaExtentNow()?.ring ?? null, shape, surf } satisfies SeaBedRequest);
   });
   if (mine !== asked) return null;
   now = shape;

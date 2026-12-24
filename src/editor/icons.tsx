@@ -4,6 +4,7 @@
 import {
   Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
   LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pause, Pentagon, PenLine, Plane, Play, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
+  Bubbles, CloudFog, Fish, Mountain, ScanSearch, Sparkles, Sun, Swords, Waves, WavesHorizontal, ChevronLeft,
   Smile, Video, Workflow, PictureInPicture2, PanelBottomOpen, PanelsTopLeft, ArrowRightLeft, Minimize2, Maximize2, Shrink, LayoutDashboard, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2, Route, Footprints, CornerUpRight, ArrowLeftRight, Trash2, Store,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
@@ -85,6 +86,33 @@ const RoundCorner = ({ size = 16, color = 'currentColor', strokeWidth = 2, class
   </svg>
 );
 
+/** specks hanging in the water (grains of three sizes), in lucide's manner */
+const SeaSpecks = ({ size = 16, color = 'currentColor', className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={color} className={className} aria-hidden>
+    <circle cx="6" cy="6" r="1.6" /><circle cx="15" cy="4.5" r="1" /><circle cx="19" cy="10" r="1.7" /><circle cx="10.5" cy="11.5" r="1.2" /><circle cx="4.5" cy="15" r="1" />
+    <circle cx="14.5" cy="16.5" r="1.8" /><circle cx="8" cy="20" r="1.3" /><circle cx="20" cy="19.5" r="1" />
+  </svg>
+);
+
+/** the sea's things, in lucide's manner: a breaking wave, water running out through a gap, a small boat with her wake behind her, a
+ *  drop in an outline, a bar under the water, a beach's profile, rock with a pool, a quay and an anchor, waves with a name */
+const SEA_GLYPHS: Record<string, readonly string[]> = {
+  surf: ['M2 20c4 0 5-3 6-7 1.2-5 5-8 9-7 3 .8 4 3.6 2.6 5.4-1.200 1.500-3.600 1.200-4-.6', 'M11 20c2-1.500 4-1.500 6 0s4 1.500 5 0'],
+  rip: ['M2 18h6', 'M16 18h6', 'M12 21V5', 'M8 9l4-4 4 4', 'M4 13c1.500 0 2.500 1 4 1', 'M20 13c-1.500 0-2.500 1-4 1'],
+  boatrun: ['M9 11h13c-.4 4.2-2.7 7-6.5 7H12c-1.7 0-3-1.3-3-3z', 'M13 11V6h3l3 5', 'M2 13h3', 'M2 18h4.5'],
+  waterlook: ['M4 8c3-6 13-6 16 0s0 13-8 13S1 14 4 8z', 'M12 8c2 2.600 3 4 3 5.400a3 3 0 0 1-6 0C9 12 10 10.600 12 8z'],
+  seabar: ['M2 7c2-2 4-2 6 0s4 2 6 0 4-2 8 0', 'M2 19c5 0 6-6 10-6s5 6 10 6'],
+  seabed: ['M2 5h5l6 9h4l5 4', 'M10 5c1.500-1 2.500-1 4 0s2.500 1 4 0 2.500-1 4 0'],
+  rockshelf: ['M2 19l3-8 5-2 3 2 5-1 4 9z', 'M9 15c1.500 1 4.500 1 6 0'],
+  harbour: ['M12 8v13', 'M5 14c0 4 3 7 7 7s7-3 7-7', 'M8.500 11h7', 'M12 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z'],
+  wavestyle: ['M2 9c2-2 4-2 6 0s4 2 6 0 4-2 8 0', 'M2 15c2-2 4-2 6 0s4 2 6 0', 'M18 14v6', 'M15 17h6'],
+};
+const SeaGlyph = ({ d, size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps & { d: readonly string[] }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    {d.map((p) => <path key={p} d={p} />)}
+  </svg>
+);
+
 let done = false;
 
 export function registerAccraIcons(): void {
@@ -156,6 +184,20 @@ export function registerAccraIcons(): void {
   registerIcon('sign', Signpost);
   registerIcon('flag', Flag);
   registerIcon('sealife', Shell);
+  // (the Sea's parts: src/render/water/seaParts.ts; and Inspect, src/editor/inspect.tsx)
+  registerIcon('sea.foam', Bubbles);
+  registerIcon('sea.reflections', Sparkles);
+  registerIcon('sea.under', Waves);
+  registerIcon('sea.haze', CloudFog);
+  registerIcon('sea.shafts', Sun);
+  registerIcon('sea.specks', SeaSpecks);
+  registerIcon('sea.fish', Fish);
+  registerIcon('sea.hunts', Swords);
+  registerIcon('sea.plant', Sprout);
+  registerIcon('sea.rock', Mountain);
+  registerIcon('sea.bed', WavesHorizontal);
+  registerIcon('inspect', ScanSearch);
+  registerIcon('chevronLeft', ChevronLeft);
   registerIcon('hedge', Shrub);
   registerIcon('hedge.draw', Shrub);
   registerIcon('carpark.draw', SquareParking);

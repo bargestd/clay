@@ -172,6 +172,10 @@ export interface EditorHost {
   /** the sea bed shaped (the Sea's Properties, Sea bed; null: the pipeline's), made in the water worker and handed to
    *  the terrain, gpuocean and the place worker (src/render/water/seaBed.ts) */
   shapeSeaBed(shape: BedShape | null): Promise<void>;
+  /** the sea's things in force (src/sea/shape.ts), where the quality has them (Quality.surf); null: it has none */
+  seaShape?(): import('../sea/shape').SeaShape | null;
+  /** the hour of the day the game has now (0 to 24), for the tide */
+  hour?(): number;
   /** inland water's flat surface where gpuocean does not draw it (Low, Medium: src/render/water/inlandSurface.ts):
    *  made again from these outlines and levels, and shown or hidden; `bed`: the terrain draws the beds, not its painted
    *  water (some water is hidden); nothing where there is no such surface */

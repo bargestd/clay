@@ -92,6 +92,8 @@ export interface WaterRequest {
   hStep: number;
   /** the sea's extent (world.json `sea`); none: the default, traced from the data */
   seaRing?: Pt[] | null;
+  /** gpuocean with the surf (Quality.surf): the distance to the waterline carried on out to sea (wasm/accra-sea shore.rs) */
+  surf?: boolean;
 }
 
 /** The sea's extent made into what each part of the game reads: its ring (the default when none was given), where it
@@ -107,7 +109,10 @@ export interface SeaAssets { ring: Pt[]; mask: Uint8Array; nodes: Uint8Array; be
  *  changes (the beach, the coast model, the surf's edge). Made from the heights as the pipeline made them, so it is
  *  never applied twice. */
 export interface BedShape { depth: number; edge: number; falloff: number; taper: number }
-export interface SeaBedRequest { seabed: true; detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing: Pt[] | null; shape: BedShape | null }
+export interface SeaBedRequest { seabed: true; detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing: Pt[] | null; shape: BedShape | null;
+  /** the surf's shelf laid under it first (Quality.surf; wasm/accra-sea shore.rs shelf): the coast field, the beaches' beds (beach.ts) */
+  surf?: { coast: CoastGrid; beach: Float64Array;
+    /** with the coarse map of the sea near the shore, for a sheet that has no field of its own (plainSurf.ts) */ near?: boolean } }
 export interface SeaBedAssets {
   /** the heightmaps with the bed shaped (the pipeline's where `shape` was null) */
   detail: Uint16Array;
@@ -122,6 +127,8 @@ export interface SeaBedAssets {
   /** gpuocean's sea bed textures (as seaExtent makes them) */
   bedDetail: Uint16Array;
   bedRing: Uint16Array;
+  /** where asked for (SeaBedRequest.surf.near): the depth and the distance off the shore on the detail grid, a byte each */
+  near?: Uint8Array<ArrayBuffer>;
   ms: number;
 }
 
@@ -215,8 +222,17 @@ function bedFall(d: number, s: BedShape): number {
 }
 
 /** the sea bed shaped (BedShape) in both heightmaps, and what the renderers make of them */
-export function seaBed(m: SeaBedRequest): SeaBedAssets {
-  const t0 = performance.now(), { hOffset: off, hStep: step, shape } = m, r = m.ring, d = m.detail;
+export async function seaBed(m: SeaBedRequest): Promise<SeaBedAssets> {
+  const t0 = performance.now(), { hOffset: off, hStep: step, shape } = m;
+  let r = m.ring, d = m.detail, near: Uint8Array<ArrayBuffer> | undefined;
+  if (m.surf) {
+    const { coast: c, beach } = m.surf, k = await seaKernel(), at = (g: GridIn) => Float64Array.of(g.bounds[0], g.bounds[3], g.res, off, step);
+    const field = k.shore_field(c.rows, c.data, c.w, c.h, c.res), fat = Float64Array.of(c.w, c.bounds[0], c.bounds[3], c.res);
+    const calm = sheltered(d.data, d.w, d.h, d.res, off, step), cat = Float64Array.of(d.w, d.bounds[0], d.bounds[3], d.res);
+    d = { ...d, data: k.shore_shelf(d.data, d.w, at(d), field, fat, calm, cat, beach) as Uint16Array<ArrayBuffer> };
+    r = { ...r, data: k.shore_shelf(r.data, r.w, at(r), field, fat, calm, cat, beach) as Uint16Array<ArrayBuffer> };
+    if (m.surf.near) near = k.shore_near(d.data, d.w, at(d), field, fat) as Uint8Array<ArrayBuffer>;
+  }
   const ringPts = m.seaRing && m.seaRing.length >= 3 ? m.seaRing : defaultSeaRing(r, off, step);
   const zOf = (u: number) => off + u * step, uOf = (z: number) => Math.min(65535, Math.max(0, Math.round((z - off) / step)));
   // the sea on each grid: inside the extent, below sea level; everything else is shore (the mainland, islands)
@@ -283,7 +299,7 @@ export function seaBed(m: SeaBedRequest): SeaBedAssets {
   return {
     detail, ring, rowsD: sd.rows, rowsR: sr.rows, slopeDetail: slopeMips(dg, step), slopeRing: slopeMips(rg, step),
     nodes: nodeBounds({ detail: dg, ring: rg, hOffset: off, hStep: step }),
-    bedDetail: bedTexels(detail, off, step, sd.inExt), bedRing: bedTexels(ring, off, step, sr.inExt), ms: performance.now() - t0,
+    bedDetail: bedTexels(detail, off, step, sd.inExt), bedRing: bedTexels(ring, off, step, sr.inExt), near, ms: performance.now() - t0,
   };
 }
 
@@ -578,12 +594,19 @@ function inland(m: InlandRequest): InlandAssets {
   return { shore, wet, wetW, wetH, level, levelRange, levelCoarse, levelCoarseW: lcW, levelCoarseH: lcH, look, lookW, lookH, lookCell, cells, ms: performance.now() - t0 };
 }
 
+/** the sea's kernel, in this worker only for what the surf needs of it */
+async function seaKernel() {
+  const k = await import('../../wasm/sea/accra_sea.js');
+  await k.default();
+  return k;
+}
+
 const onRequest = async (e: MessageEvent<WaterRequest | InlandRequest | SeaRequest | SeaBedRequest>) => {
   const t0 = performance.now();
   if ('seabed' in e.data) {
-    const out = seaBed(e.data);
+    const out = await seaBed(e.data);
     (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.detail.buffer, out.ring.buffer, out.nodes.buffer, out.bedDetail.buffer,
-      out.bedRing.buffer, ...out.slopeDetail.map((l) => l.data.buffer), ...out.slopeRing.map((l) => l.data.buffer)]);
+      out.bedRing.buffer, ...out.slopeDetail.map((l) => l.data.buffer), ...out.slopeRing.map((l) => l.data.buffer), ...(out.near ? [out.near.buffer] : [])]);
     return;
   }
   if ('sea' in e.data) {
@@ -604,7 +627,9 @@ const onRequest = async (e: MessageEvent<WaterRequest | InlandRequest | SeaReque
   let coastDw: Uint16Array | null = null;
   // (gpuocean's request is the one without plates)
   const calm = m.plateUrls ? null : sheltered(m.detail.data, m.detail.w, m.detail.h, m.detail.res, m.hOffset, m.hStep);
-  if (m.coast) {
+  if (m.coast && m.surf) {
+    coastDw = (await seaKernel()).shore_field(m.coast.rows, m.coast.data, m.coast.w, m.coast.h, m.coast.res) as Uint16Array<ArrayBuffer>;
+  } else if (m.coast) {
     const rgba = coastTexels(m.coast);
     coastDw = new Uint16Array(m.coast.w * m.coast.h);
     for (let i = 0; i < coastDw.length; i++) coastDw[i] = rgba[i * 4];

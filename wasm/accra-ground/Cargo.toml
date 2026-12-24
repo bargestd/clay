@@ -14,10 +14,12 @@ crate-type = ["cdylib", "rlib"]
 default = ["kit", "turf"]
 # the placed interchanges' builder (kit.rs): left out of accra-gen, which never builds one
 kit = []
-# the grass patches' outlines and the grass's wear (turf.rs): the page's alone
+# the grass patches' outlines and the grass's wear (turf.rs), whether water is in view (seen.rs): the page's alone
 turf = []
 
 [dependencies]
+# (the beaches' beds, which the waves break on: bed.rs alone is used)
+accra-sea = { path = "../accra-sea", default-features = false }
 wasm-bindgen = "=0.2.129"
 
 [profile.release]

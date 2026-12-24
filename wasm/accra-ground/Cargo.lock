@@ -6,8 +6,13 @@ version = 4
 name = "accra-ground"
 version = "0.1.0"
 dependencies = [
+ "accra-sea",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "accra-sea"
+version = "0.1.0"
 
 [[package]]
 name = "bumpalo"

@@ -22,6 +22,10 @@ import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_LOOK_GLSL, TURF_MAP_GLSL, grassCanopyLight, grassDry, grassWind, turfU } from './grassGlsl';
 import { seaMaskTexture } from './water/seaExtent';
 import { warmPrograms } from './warm';
+import { BED_GLSL as SEA_BED_GLSL, bedLook } from './water/bedGlsl';
+import { BEACH_GLSL, BEACH_NEAR, BEACH_REACH, SHORE_MAP_GLSL } from './water/beachGlsl';
+import { ownBedVectors } from './water/beach';
+import { SAND_CELL, SAND_EARLY, SAND_GRAIN, SAND_GROUND, SAND_LAY, SAND_LOW, SAND_NOISE, SAND_PARS, SAND_SHELLS, SAND_WEED, SAND_WET, sandLight, sandU, winU } from './shore/sandGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, analyticDfg, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform, setFadeSplat } from './fade';
@@ -61,6 +65,8 @@ const P = 20;                          // quads per patch edge; NODE.size0 = P *
 const MAX_NODES = 6000;
 /** nodes over a cutting's trench a frame (their own draws: CUT_DROP), up to this level (62.5 m spacing: beyond it a
  *  cutting is a few pixels across), and the tiles a trench is kept as (m) */
+/** patches under the sand's window (82 m across at most: four nodes of 156 m, or their quarters and fine patches) */
+const MAX_WIN = 36;
 const MAX_CUT_NODES = 512;
 const CUT_LEVEL = 3;
 /** the level under the finest, drawn over sculpted ground only (fineNode): half the spacing, so each triangle of the
@@ -113,9 +119,20 @@ export interface TerrainOptions {
   /** the ground's own look between its scans (Quality.groundDetail): 0 none (no shader code), 1 colours, bumps and
    *  soft class edges, 2 also the fine relief, beach ripples and wrack */
   groundDetail?: number;
+  /** the beach's sand by kinds (Quality.sandKinds; src/render/shore/sandGlsl.ts): 0 none (no shader code), 1 all
+   *  nine. Needs groundDetail, and
+   *  ground_normal_sand.ktx2 for its normals (setGroundTextures) */
+  sandKinds?: number;
+  /** the most steps of the look down into its prints (Quality.sandRelief), 0 none */
+  sandRelief?: number;
+  /** the squares of the sand's window (Quality.shoreSand; src/render/shore/sandWindow.ts), 0 none: no program, no meshes */
+  sandWindow?: number;
   /** gpuocean's inland water may be laid on this terrain (Quality.ocean 2; see setWater). Without it the water
    *  frame's sampler is not in the shader: one of the fragment stage's 16 texture units back */
   water?: boolean;
+  /** the sea bed of the new look (Quality.surf, with gpuocean only): the beach's own sand running on under the water into
+   *  a bed with grain, ripple marks and patches; 0 the flat one as it was (nothing of it in the shader) */
+  seaBed?: number;
 }
 
 const fract = (x: number) => x - Math.floor(x);
@@ -123,6 +140,9 @@ const fract = (x: number) => x - Math.floor(x);
 /** the scene's alpha where the terrain lays the inland water's frame (setWaterMark): between 0.05 and 0.2, below the
  *  glass's marks (lighting/ssr.ts: 0.25 to 0.75) and above nothing else */
 export const WATER_MARK = 0.125;
+/** and where it lays any ground, with the beaches' beds in it (SEA_BED): what has no such mark in the wash stands in it, a car's
+ *  boot or a shoulder too (gpuocean/composite.ts). Near 1, so that what is blended over it goes to solid and never to glass */
+export const GROUND_MARK = 0.9;
 
 export class TerrainRenderer {
   /** the terrain in the scene: full patches and quarter patches, one material */
@@ -151,8 +171,8 @@ export class TerrainRenderer {
     uWaterMark: { value: 0 },
     /** 1 while gpuocean is the water (setWaterOwned): the terrain then never paints water of its own, only the wet bed */
     uWaterOwn: { value: 0 },
-    /** the camera under the sea: the light's caustic web on the bed (x its strength, gpuocean's under-water caustics times
-     *  the sun's level; 0 above the water: nothing drawn), y the clock */
+    /** the camera under the sea: the light's caustic web on what lives there (src/render/seaLife; the bed has none, Kobina,
+     *  22 Dec 2026): x its strength, 0 above the water, y the clock */
     uCaust: { value: new THREE.Vector2(0, 0) },
     /** Quality.bedRelief: the bed's ripples and mounds (0: none) */
     uBedRelief: { value: 0 },
@@ -177,6 +197,8 @@ export class TerrainRenderer {
     uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
     /** ground below this height (m) is not drawn: the sea covers it (setSeaCull); only inside the sea's extent (its mask
      *  on the ring grid: src/render/water/seaExtent.ts), so ground lowered elsewhere stays drawn */
+    // (the surf's: the beds, the map of places near the camera, the tide; water/beachGlsl.ts, setShore)
+    uBeach: { value: new Float32Array(28) }, uShoreMap: { value: null as THREE.Texture | null }, uShoreWin: { value: new THREE.Vector4() }, uTide: { value: 0 },
     uSeaCull: { value: -1e9 }, uSeaMask: { value: seaMaskTexture() as THREE.Texture },
     /** coast field: texture (an atlas of bands: terrainMaps.ts coastAtlas), (x0, y1, 1 / res, on), bounds, the bands
      *  (first grid column, first grid row, first atlas row, rows), (band width, bands, grid width, grid height) */
@@ -203,6 +225,12 @@ export class TerrainRenderer {
   private riverBB: [number, number, number, number] | null = null;
   /** materials that sample the terrain's heights and take SCULPT with it (the grass blades' field) */
   readonly sculptMaterials: THREE.Material[] = [];
+  /** materials of others that read the sand patches' map where there is one (SAND_MAP, compiled in with the ground's: the
+   *  grass's field, which grows none under them); empty without Quality.sandKinds */
+  readonly sandMaterials: THREE.Material[] = [];
+  /** whether the ground takes sand patches at all (Quality.sandKinds), and whether it has some */
+  sandKinds = false;
+  sandMapOn = false;
   /** how far the sculpting raises and lowers the ground at most (m): the nodes' culling boxes grow by it */
   private sculptUp = 0;
   private sculptDown = 0;
@@ -232,6 +260,10 @@ export class TerrainRenderer {
   private nc = 0;
   private ncq = 0;
   private readonly cutMaterial: THREE.MeshStandardMaterial;
+  /** the finest nodes under the sand's window while it has something to show (setSandWindow): the same ground in a program
+   *  that reads the window in place of the two maps of the land beyond the city's own, which are no part of it here (the
+   *  ground is at the 16 textures a shader may have): whole, quarter and fine patches */
+  private win: { material: THREE.MeshStandardMaterial; meshes: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>[]; inst: THREE.InstancedBufferAttribute[]; n: number[]; box: readonly [number, number, number, number] | null } | null = null;
   /** raw top (m, without the carpet) of the node nodeBox() was last asked for, and whether it is all inside the sea's
    *  extent (seaNodes: only such a node is left out under the sea) */
   private nodeTop = 0;
@@ -356,11 +388,15 @@ export class TerrainRenderer {
     const gradeN = this.gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
     const grass = Math.max(0, Math.min(2, Math.round(o.grass ?? 0)));
     const canopy = grass > 0 ? Math.max(0, Math.min(2, Math.round(o.grassCanopy ?? 0))) : 0;
-    const water = o.water ? 1 : 0;
+    const water = o.water ? 1 : 0, bed = (o.seaBed ?? 0) > 0 ? 1 : 0;
+    bedLook.value = bed;
     const gd = Math.max(0, Math.min(2, Math.round(o.groundDetail ?? 0)));
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd };
+    // (with no ground detail, Low: the editor's sand patches alone, as flat colour; no scans, no prints)
+    const sand = gd > 0 ? Math.max(0, Math.min(2, Math.round(o.sandKinds ?? 0))) : 0, sandFlat = gd === 0 && (o.sandKinds ?? 0) > 0 ? 1 : 0, sandDeep = sand ? Math.max(0, Math.round(o.sandRelief ?? 0)) : 0;
+    this.sandKinds = sand + sandFlat > 0;
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd, SAND_KINDS: sand, SAND_FLAT: sandFlat, SAND_RELIEF: sandDeep, SAND_MAP: 0, SAND_WIN: 0, SEA_BED: bed };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, grassDry, turfU, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+      Object.assign(sh.uniforms, u, grassDry, turfU, sand || sandFlat ? sandU : null, sand || sh.defines?.SAND_WIN ? winU : null, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
       sh.vertexShader = patchVertex(sh.vertexShader);
       // (the grass's light: read from the defines, which the program's key carries)
@@ -368,6 +404,8 @@ export class TerrainRenderer {
       // (with the ground's detail it reads the painted look: a texture unit more than the 16 the High and Ultra terrain
       // had, so three's split-sum lookup goes for its analytic fit, materials.ts analyticDfg)
       if (Number(sh.defines?.GROUND_DETAIL ?? 0) > 0) sh.fragmentShader = analyticDfg(sh.fragmentShader);
+      // (after it: three's light chunks are written out there)
+      if (Number(sh.defines?.SAND_KINDS ?? 0) > 0) sh.fragmentShader = sandLight(sh.fragmentShader);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
         .replace('#include <map_fragment>', FRAG_MAP)
@@ -378,6 +416,9 @@ export class TerrainRenderer {
         // gpuocean's inland water goes on where the terrain has water (gLay), under the haze (see setWater): its frame is
         // premultiplied linear radiance with its coverage in alpha, first row at the top
         .replace('#include <fog_fragment>', `
+          #if SEA_BED > 0
+          gl_FragColor.a = ${GROUND_MARK.toFixed(3)};
+          #endif
           #if WATER_TEX > 0
           if (uWaterOn > 0.5 && gLay > 0.02) {
             vec4 wo = texture2D(uWaterTex, vec2(gl_FragCoord.x, uWaterRes.y - gl_FragCoord.y) / uWaterRes);
@@ -387,7 +428,7 @@ export class TerrainRenderer {
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-gd${gd}-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}-t${this.material?.defines?.TURF ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-gd${gd}-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}-t${this.material?.defines?.TURF ?? 0}${sand || sandFlat ? `-sd${sand}${sandFlat}${this.material?.defines?.SAND_MAP ?? 0}r${sandDeep}` : ''}${bed ? '-bed' : ''}`;
     this.material = m;
     // the nodes over a cutting: the same material, but where a coarse mesh (one row of vertices inside a 20 m cutting
     // from 15.6 m spacing on) slants up from the floor to the land, those pixels are dropped and the cutting's model and
@@ -396,7 +437,7 @@ export class TerrainRenderer {
     const mc = this.cutMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     mc.defines = { ...m.defines, CUT_DROP: gradeN > 0 ? 1 : 0, RIVER_CUT: 0 };
     mc.onBeforeCompile = m.onBeforeCompile;
-    mc.customProgramCacheKey = () => `terrain-m3-cut-gd${gd}-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}-t${mc.defines?.TURF ?? 0}`;
+    mc.customProgramCacheKey = () => `terrain-m3-cut-gd${gd}-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}-t${mc.defines?.TURF ?? 0}${sand || sandFlat ? `-sd${sand}${sandFlat}${mc.defines?.SAND_MAP ?? 0}r${sandDeep}` : ''}${bed ? '-bed' : ''}`;
     this.meshes = (gf ? [g, gq, gc, gcq, gf] : [g, gq, gc, gcq]).map((geo, n) => {
       const mesh = new THREE.Mesh(geo, n === 2 || n === 3 ? mc : m);
       // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
@@ -408,6 +449,24 @@ export class TerrainRenderer {
       this.object.add(mesh);
       return mesh;
     });
+    const winN = sand && o.mode === 'cdlod' ? Math.max(0, Math.min(4, Math.round(o.sandWindow ?? 0))) : 0;
+    if (winN) {
+      const mw = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
+      mw.defines = { ...m.defines, SAND_WIN: winN };
+      mw.onBeforeCompile = m.onBeforeCompile;
+      mw.customProgramCacheKey = () => { const f = mw.defines!; return `terrain-m3-win${winN}-gd${gd}-g${gradeN}-gr${grass}-gc${f.GRASS_CANOPY}-w${water}-s${f.SCULPT}-sf${fine}-p${f.PAINT}-t${f.TURF}-sd${sand}${f.SAND_MAP}r${sandDeep}${bed ? '-bed' : ''}`; };
+      const inst = [0, 1, 2].map(() => new THREE.InstancedBufferAttribute(new Float32Array(MAX_WIN * 4), 4));
+      const meshes = inst.map((a, k) => {
+        const mesh = new THREE.Mesh(patch(a, k === 1 ? (P / 2) * (P / 2) * 6 : P * P * 6), mw);
+        mesh.onBeforeRender = this.meshes[0].onBeforeRender;
+        mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
+        mesh.name = ['terrain', 'terrain-quarters', 'terrain-fine'][k];
+        this.object.add(mesh);
+        return mesh;
+      });
+      this.win = { material: mw, meshes, inst, n: [0, 0, 0], box: null };
+      this.warmWin(patch);
+    }
     this.setFine(o.fine ?? 0);
     // the cut nodes' program is used while the city loads, not on the frame the first cutting comes in range
     // (src/render/warm.ts): one node of no size (spacing 0, every vertex on one point), drawn for the first seconds
@@ -428,6 +487,34 @@ export class TerrainRenderer {
       sh.vertexShader = patchVertex(sh.vertexShader);
     };
     this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}-s${this.pickMaterial?.defines?.SCULPT ?? 0}-sf${fine}`;
+  }
+
+  /** the window's program made while the city loads, not at the first footprint (as the cut nodes') */
+  private warmedWin: (() => boolean) | null = null;
+  private warmWin(patch: (inst: THREE.InstancedBufferAttribute, n: number) => THREE.InstancedBufferGeometry): void {
+    const g = patch(new THREE.InstancedBufferAttribute(new Float32Array(4), 4), 6);
+    g.instanceCount = 1;
+    const w = new THREE.Mesh(g, this.win!.material);
+    w.onBeforeRender = this.meshes[0].onBeforeRender;
+    w.name = 'terrain';
+    this.warmedWin = warmPrograms(this.object, [w], true);
+  }
+
+  /** where the sand's window lies now (x0, y0, x1, y1), or null with nothing in it to show: the finest nodes it touches are
+   *  drawn with the program that reads it, the rest of the city never */
+  setSandWindow(box: readonly [number, number, number, number] | null): void {
+    if (!this.win) return;
+    // (the maps it leaves out end 600 m inside the city's own land)
+    const d = this.t.detail.bounds, far = EDGE_FADE + NODE.size0;
+    this.win.box = box && box[0] > d[0] + far && box[1] > d[1] + far && box[2] < d[2] - far && box[3] < d[3] - far ? box : null;
+  }
+  /** a finest patch given to the window's program: k 0 whole, 1 a quarter, 2 fine */
+  private winAdd(k: number, x0: number, y1: number, size: number, step: number, l: number): boolean {
+    const w = this.win, b = w?.box;
+    if (!b || w.n[k] >= MAX_WIN || x0 > b[2] || x0 + size < b[0] || y1 < b[1] || y1 - size > b[3]) return false;
+    const a = w.inst[k].array as Float32Array, i = w.n[k]++ * 4;
+    a[i] = x0; a[i + 1] = y1; a[i + 2] = step; a[i + 3] = l;
+    return true;
   }
 
   /** how far the level under the finest reaches over sculpted ground, in its own grid spacings (0: not drawn; changes
@@ -464,7 +551,7 @@ export class TerrainRenderer {
     if (atlas) { u.uScQ.value.copy(atlas.q); u.uScG.value.copy(atlas.g); }
     this.sculptUp = up;
     this.sculptDown = down;
-    for (const m of [this.material, this.cutMaterial, this.pickMaterial, ...this.sculptMaterials] as (THREE.Material & { defines?: Record<string, unknown> })[]) {
+    for (const m of [...this.grounds, this.pickMaterial, ...this.sculptMaterials] as (THREE.Material & { defines?: Record<string, unknown> })[]) {
       if (!m.defines || m.defines.SCULPT === on) continue;
       m.defines.SCULPT = on;
       m.needsUpdate = true;
@@ -481,7 +568,7 @@ export class TerrainRenderer {
       this.u.uClsOn.value = 1;
       if (old && old !== classes) old.dispose();
     }
-    for (const m of [this.material, this.cutMaterial] as (THREE.Material & { defines: Record<string, unknown> })[]) {
+    for (const m of this.grounds as (THREE.Material & { defines: Record<string, unknown> })[]) {
       if (m.defines.PAINT === (on ? 1 : 0)) continue;
       m.defines.PAINT = on ? 1 : 0;
       m.needsUpdate = true;
@@ -491,9 +578,23 @@ export class TerrainRenderer {
   /** whether the shader reads the grass patches' turf map (src/render/turfMap.ts; TURF): compiled in only for a world
    *  with a patch that needs it (settings.ts mapNeeded), at load or at the first such edit, and kept from then on */
   setTurf(): void {
-    for (const m of [this.material, this.cutMaterial] as (THREE.Material & { defines: Record<string, unknown> })[]) {
+    for (const m of this.grounds as (THREE.Material & { defines: Record<string, unknown> })[]) {
       if (m.defines.TURF === 1) continue;
       m.defines.TURF = 1;
+      m.needsUpdate = true;
+    }
+  }
+
+  /** the ground's own materials: the plain one, the one over cuttings, the one under the sand's window */
+  private get grounds(): THREE.Material[] { return [this.material, this.cutMaterial, ...(this.win ? [this.win.material] : [])]; }
+
+  /** whether the shader reads the sand patches' map (src/render/shore/sandMap.ts; SAND_MAP), as setTurf */
+  setSandMap(): void {
+    if (!this.sandKinds) return;
+    this.sandMapOn = true;
+    for (const m of [...this.grounds, ...this.sandMaterials] as (THREE.Material & { defines: Record<string, unknown> })[]) {
+      if (m.defines.SAND_MAP === 1) continue;
+      m.defines.SAND_MAP = 1;
       m.needsUpdate = true;
     }
   }
@@ -533,6 +634,22 @@ export class TerrainRenderer {
    * `h` = -Infinity draws everything (no sea drawn: the debug views).
    */
   setSeaCull(h: number): void { this.u.uSeaCull.value = Math.max(h, -1e9); }
+
+  /** the surf's shore (Quality.surf, with `seaBed`): the map of places near the camera as the waves' kernel made it (`side` x
+   *  `side` cells: how much of its bar, the swell's share, how late, how much of the drawn bed), its middle (east, north) and
+   *  how wide it is (m); `own`: that drawn bed (water/beach.ts ownBedVectors) */
+  setShore(map: Uint8Array, side: number, x: number, y: number, wide: number, own: Float64Array): void {
+    const u = this.u;
+    ownBedVectors(own, u.uBeach.value);
+    let t = u.uShoreMap.value as THREE.DataTexture | null;
+    if (!t) {
+      t = u.uShoreMap.value = new THREE.DataTexture(new Uint8Array(side * side * 4), side, side, THREE.RGBAFormat, THREE.UnsignedByteType);
+      t.minFilter = t.magFilter = THREE.LinearFilter;
+    }
+    (t.image.data as Uint8Array).set(map);
+    t.needsUpdate = true;
+    u.uShoreWin.value.set(x - wide / 2, y + wide / 2, 1 / wide, 1);
+  }
 
   /**
    * The heightmaps' rows [j0, j1) of each grid changed in place (the editor's sea bed, src/render/water/seaBed.ts),
@@ -674,6 +791,8 @@ export class TerrainRenderer {
     this.sendRows();
     this.updateOrigin();
     if (this.warmed?.()) this.warmed = null;
+    if (this.warmedWin?.()) this.warmedWin = null;
+    if (this.win) this.win.n.fill(0);
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
     this.n = this.nq = this.nc = this.ncq = this.nf = 0;
@@ -694,6 +813,7 @@ export class TerrainRenderer {
     upload(this.meshes[2], this.instC, this.nc);
     upload(this.meshes[3], this.instCQ, this.ncq);
     if (this.instF) upload(this.meshes[4], this.instF, this.nf);
+    if (this.win) for (let k = 0; k < 3; k++) if (this.win.n[k] > 0 || this.win.meshes[k].visible) upload(this.win.meshes[k], this.win.inst[k], this.win.n[k]);
   }
 
   private nodeBox(l: number, i: number, j: number, c: THREE.Vector3): THREE.Box3 {
@@ -756,6 +876,7 @@ export class TerrainRenderer {
     const size = NODE.size0 * 2 ** l;
     const x0 = NODE.x0 + i * size, y1 = NODE.y1 - j * size;
     const cut = l <= CUT_LEVEL && (this.cutRects.length > 0 || this.riverBB !== null) && this.nc < MAX_CUT_NODES && this.overCut(x0, y1 - size, x0 + size, y1);
+    if (!cut && l === 0 && this.winAdd(0, x0, y1, size, size / P, l)) { this.drawn[l]++; return; }
     if (!cut && this.n >= MAX_NODES) return;
     const a = (cut ? this.instC : this.inst).array as Float32Array, k = (cut ? this.nc : this.n) * 4;
     a[k] = x0; a[k + 1] = y1; a[k + 2] = size / P; a[k + 3] = l;
@@ -768,6 +889,7 @@ export class TerrainRenderer {
     const half = NODE.size0 * 2 ** (l - 1);
     const x0 = NODE.x0 + ci * half, y1 = NODE.y1 - cj * half;
     const cut = l <= CUT_LEVEL && (this.cutRects.length > 0 || this.riverBB !== null) && this.ncq < MAX_CUT_NODES && this.overCut(x0, y1 - half, x0 + half, y1);
+    if (!cut && l === 0 && this.winAdd(1, x0, y1, half, (2 * half) / P, l)) { this.drawn[l] += 0.25; return; }
     if (!cut && this.nq >= MAX_NODES) return;
     const a = (cut ? this.instCQ : this.instQ).array as Float32Array, k = (cut ? this.ncq : this.nq) * 4;
     a[k] = x0; a[k + 1] = y1; a[k + 2] = (2 * half) / P; a[k + 3] = l;
@@ -820,6 +942,7 @@ export class TerrainRenderer {
       if (this.overCut(x, y1 - 2 * s, x + s, y1 - s)) sides |= 4;
       if (this.overCut(x - s, y1 - s, x, y1)) sides |= 8;
     }
+    if (this.winAdd(2, x, y1, s, FINE_STEP, -(1 + sides))) return;
     const a = this.instF!.array as Float32Array, k = this.nf++ * 4;
     a[k] = x; a[k + 1] = y1; a[k + 2] = FINE_STEP; a[k + 3] = -(1 + sides);
   }
@@ -994,13 +1117,22 @@ export const COAST_FIELD_GLSL = /* glsl */ `
 /** the coast model on one sample of the field: mirrors terrainSampler.ts coastModel */
 const COAST_GLSL = /* glsl */ `
   ${COAST_FIELD_GLSL}
+  #if SEA_BED > 0
+  ${BEACH_GLSL}
+  #endif
   float coastFade(vec2 p) {
     float e = min(min(p.x - uCoastB.x, uCoastB.z - p.x), min(p.y - uCoastB.y, uCoastB.w - p.y));
     return smoothstep(0.0, ${f1(COAST.edge)}, e);
   }
   float coastModel(float base, vec4 c, float fade) {
+    #if SEA_BED > 0
+    // (the surf's: a real beach's bed under the water, water/beachGlsl.ts)
+    float wb = (c.x > 0.0 ? 1.0 - smoothstep(${f1(COAST.beachIn)}, ${f1(COAST.beachOut)}, c.x) : 1.0 - smoothstep(${f1(BEACH_NEAR)}, ${f1(BEACH_REACH)}, -c.x)) * fade;
+    float h = wb > 0.0 ? base + ((c.x > 0.0 ? c.x * ${f1(COAST.up)} : -beachDepth(-c.x)) - base) * wb : base;
+    #else
     float wb = (1.0 - smoothstep(${f1(COAST.beachIn)}, ${f1(COAST.beachOut)}, abs(c.x))) * fade;
     float h = base + ((c.x > 0.0 ? c.x * ${f1(COAST.up)} : c.x * ${f1(COAST.down)}) - base) * wb;
+    #endif
     float rise = c.z - c.w;
     float f = clamp(${f1(COAST.bluffK)} * rise, ${f1(COAST.fMin)}, ${f1(COAST.fMax)});
     float hb = c.w + rise * smoothstep(-0.5, 0.5, c.y / f);
@@ -1192,6 +1324,9 @@ export const HEIGHT_GLSL = /* glsl */ `
     return h;
   }
   ${COAST_GLSL}
+  #if SEA_BED > 0
+  ${SHORE_MAP_GLSL}
+  #endif
   // mirrors terrainSampler.ts coastHeight: the same four texels, bilinear in float; a texel the CPU does not store
   // (|dw| = COAST_NONE) leaves the ground alone, as on the CPU
   float coastH(float base, vec2 p) {
@@ -1206,6 +1341,9 @@ export const HEIGHT_GLSL = /* glsl */ `
     vec4 c01 = texelFetch(uCoast, i + ivec2(0, 1), 0), c11 = texelFetch(uCoast, i + ivec2(1, 1), 0);
     if (max(max(abs(c00.x), abs(c10.x)), max(abs(c01.x), abs(c11.x))) > 1000.0) return base;
     vec4 c = (c00 * (1.0 - t.x) + c10 * t.x) * (1.0 - t.y) + (c01 * (1.0 - t.x) + c11 * t.x) * t.y;
+    #if SEA_BED > 0
+    if (c.x < -8.0 && c.x > ${f1(-BEACH_REACH)}) { gBeach = vec3(1.0, 0.0, 0.0); shoreAt(p); }
+    #endif
     return coastModel(base, c, coastFade(p));
   }`;
 
@@ -1227,6 +1365,9 @@ function patchVertex(vs: string): string {
       varying float vBase;
       #if SCULPT > 0
       varying vec2 vScl;
+      #endif
+      #if SEA_BED > 0
+      varying vec3 vBeach;
       #endif
       ${HEIGHT_GLSL}
       ${BED_GLSL}
@@ -1373,6 +1514,9 @@ function patchVertex(vs: string): string {
       vec3 transformed = vec3(pl.x, h, -pl.y);
       vRel = vec3((aNode.x - uOrigin.x) + gm.x * sp + snap.x, h, (-aNode.y - uOrigin.z) + gm.y * sp - snap.y);
       vLoc = pl;
+      #if SEA_BED > 0
+      vBeach = gBeach;
+      #endif
       transformed.y -= uCurv * dot(dc.xz, dc.xz);`)
     // under the sea (setSeaCull): the margin grows with the grid spacing by more than the bed can rise over a triangle
     // (it shelves at 1:29 at most), so a vertex put away takes no triangle that reaches the waterline with it
@@ -1429,14 +1573,18 @@ const FRAG_PARS = /* glsl */ `
   #define GROUND_SOFT 0.16
   #endif
   uniform sampler2D uSlD;
+  #if SAND_WIN == 0
   uniform sampler2D uSlR;
+  #endif
   uniform vec4 uDB;
   uniform vec4 uRB;
   uniform float uExag;
   uniform float uRelief;
   uniform sampler2D uMacC;
   uniform sampler2D uMacG;
+  #if SAND_WIN == 0
   uniform sampler2D uMacR;
+  #endif
   uniform float uMacGOn;
   uniform float uRoadNear;
   uniform float uMacSat;
@@ -1451,8 +1599,12 @@ const FRAG_PARS = /* glsl */ `
   uniform float uWaterOn;
   uniform float uWaterMark;
   uniform float uWaterOwn;
-  uniform vec2 uCaust;
   uniform float uBedRelief;
+  #if SEA_BED > 0
+  ${SEA_BED_GLSL}
+  uniform float uTide;                   // m over the mean sea
+  varying vec3 vBeach;
+  #endif
   uniform highp usampler2D uCls;
   uniform float uClsOn;
   #if PAINT > 0
@@ -1515,6 +1667,7 @@ const FRAG_PARS = /* glsl */ `
   // branches, where a derivative is not to be taken)
   vec2 gDx, gDy;
   ${ANTI_TILE_GLSL}
+  ${SAND_PARS}
   vec3 gLayer(int li, vec2 rel, AtHex hx, bool near, out vec3 tn, out vec3 orm, out vec3 ab, out vec3 mean) {
     float tile = uGTile[li];
     vec2 uv = rel / tile + uGOff[li].xz, dx = gDx / tile, dy = gDy / tile;
@@ -1542,7 +1695,12 @@ const FRAG_PARS = /* glsl */ `
   // a cell's ground: its class's layer and, with GROUND_DETAIL, a second where two kinds of one ground meet (the scan
   // with the higher stones and clods comes through the other). gx: how much of the stained concrete, of the wet sand and
   // of the shingle there is here, and the border noise
+  // (the packed sand's light and dark, most of its colour the sand's own: compressed, the scan is blotched with pink and
+  // green, and the lift to the dry sand's colour made them stronger, a mauve beach with green flecks on Medium, 22 Dec 2026)
+  #define G_GREY(M, AB, ME) { M = mix(vec3(glum(M)), M, 0.25); AB = mix(ME * (glum(AB) / max(glum(ME), 0.001)), AB, 0.25); }
   vec3 gCell(int ci, vec2 rel, AtHex hx, bool near, vec4 gx, out vec3 tn, out vec3 orm, out vec3 ab, out vec3 mean) {
+    #if SAND_KINDS > 0${SAND_CELL}
+    #endif
     int la = ci;
     #if GROUND_DETAIL > 0
     float xm = 0.0, x0 = 0.0; int xl = 0; bool two = false;
@@ -1560,9 +1718,17 @@ const FRAG_PARS = /* glsl */ `
     #endif
     vec3 m = gLayer(la, rel, hx, near, tn, orm, ab, mean);
     #if GROUND_DETAIL > 0
+    // (the wet sand's scan is darker than the dry one's: lifted to the dry one's light where they meet, its own at the water)
+    vec3 lift = vec3(1.0);
+    if (ci == 5 && gx.y > 0.0) {
+      vec3 dry = textureLod(uGAlb, vec3(0.5, 0.5, 5.0), 12.0).rgb, wet = textureLod(uGAlb, vec3(0.5, 0.5, ${GL_WET}.0), 12.0).rgb;
+      lift = dry * uGGain[5] / max(wet * uGGain[${GL_WET}], vec3(0.02)) * mix(1.0, 0.94, smoothstep(0.55, 1.0, gx.y));
+      if (la == ${GL_WET}) { ab *= lift; mean *= lift; G_GREY(m, ab, mean); }
+    }
     if (two) {
       vec3 xn, xo, xa, xe;
       vec3 xr = gLayer(xl, rel, hx, near, xn, xo, xa, xe);
+      if (xl == ${GL_WET}) { xa *= lift; xe *= lift; G_GREY(xr, xa, xe); }
       // (a ragged edge a hand or two wide: over 30 cm of even fade the two concretes met along a soft ruled line. The
       // two scans' own light and dark move it too, or the stained slab ended along a smooth curve like a sticker:
       // 4 Dec 2026)
@@ -1618,6 +1784,9 @@ const G_MIX = (k: number) => /* glsl */ `
       {
         float b = max(hb[${k}] - (hmax - gSoft), 0.0);
         tot += b; sm += m4[${k}] * b; sn += n4[${k}] * b; so += o4[${k}] * b;
+        #if SAND_KINDS > 0
+        if (c[${k}] == 5) b *= sdShC;
+        #endif
         if (c[${k}] != 2 && c[${k}] < 9) { totA += b; sa += a4[${k}] * b; se += e4[${k}] * b; }
       }`;
 
@@ -1651,11 +1820,15 @@ const FRAG_MAP = /* glsl */ `
   vec2 dUv = vec2((vLoc.x - uDB.x) / (uDB.z - uDB.x), (uDB.w - vLoc.y) / (uDB.w - uDB.y));
   vec2 rUv = vec2((vLoc.x - uRB.x) / (uRB.z - uRB.x), (uRB.w - vLoc.y) / (uRB.w - uRB.y));
   // ---- slopes -> macro normal (world)
+  #if SAND_WIN > 0
+  vec2 sl = texture(uSlD, dUv).rg;      // (never near the edge of the city's own land: setSandWindow)
+  #else
   vec2 sl = texture(uSlR, rUv).rg;
   if (eD > 0.0) {
     float k = smoothstep(0.0, 1.0, clamp(eD / ${EDGE_FADE.toFixed(1)}, 0.0, 1.0));
     sl = mix(sl, texture(uSlD, dUv).rg, k);
   }
+  #endif
   // ---- near the sea the coast model reshapes the ground (waterline, bluff faces): its slope by central differences of
   // the model, the heightmap carried along by its own slope
   float cSteep = 0.0, cBeach = 0.0, cDw = 1e4;
@@ -1669,6 +1842,9 @@ const FRAG_MAP = /* glsl */ `
     cDw = c0.x;
     if (abs(c0.x) < ${COAST_ACTIVE.dw.toFixed(1)} || abs(c0.y) < ${COAST_ACTIVE.s.toFixed(1)}) {
       float fade = coastFade(vLoc);
+      #if SEA_BED > 0
+      gBeach = vBeach;
+      #endif
       vec2 de = vec2(${CD.toFixed(1)} * uCoastR.z / csz.x, 0.0), ds = vec2(0.0, ${CD.toFixed(1)} * uCoastR.z / csz.y);
       float hE = coastModel(vBase + ${CD.toFixed(1)} * sl.x, texture(uCoast, cuv + de), fade);
       float hW = coastModel(vBase - ${CD.toFixed(1)} * sl.x, texture(uCoast, cuv - de), fade);
@@ -1700,7 +1876,11 @@ const FRAG_MAP = /* glsl */ `
   vec3 nMacro = gWall > 0.5 ? gFace : normalize(vec3(-sl.x, 1.0, sl.y));
   // ---- Sentinel-2 colour: ring outside the detail domain; inside, the city as photographed, except within the road
   // radius where the ground without roofs and roads lies under the road and building meshes
+  #if SAND_WIN > 0
+  vec3 mac = vec3(0.0);
+  #else
   vec3 mac = texture(uMacR, rUv).rgb;
+  #endif
   if (eD > 0.0) {
     float nearW = uRoadNear > 0.0 ? 1.0 - smoothstep(uRoadNear * 0.86, uRoadNear * 0.98, dH) : 0.0;
     vec3 md = texture(uMacC, dUv).rgb;
@@ -1710,6 +1890,10 @@ const FRAG_MAP = /* glsl */ `
   mac = max(mix(vec3(glum(mac)), mac, uMacSat), 0.0) * uMacWarm;
   // bare faces of the coastal bluffs: weathered laterite and rock whatever the 10 m photo caught there
   float rk = smoothstep(0.45, 0.85, cSteep);
+  // (bLab: Labadi's and Laboma's beaches, from La Palm's end of them. A steep bank there is the beach's own sand, against
+  // La Palm's sea wall and at the foot of the bars: as rock it was a smeared pink band across the sand, 22 Dec 2026)
+  float bLab = smoothstep(8270.0, 8330.0, wxz.x) * (1.0 - smoothstep(9940.0, 10000.0, wxz.x)) * step(wxz.y, -4900.0);
+  rk *= 1.0 - cBeach * bLab;
   mac = mix(mac, vec3(0.20, 0.12, 0.075) * (0.85 + 0.3 * gnoise(wxz * 0.15)), rk * 0.75);
   // the banks of a cutting: cut laterite, greyed where it has been pitched with stone
   #if GRADE_N > 0
@@ -1722,6 +1906,14 @@ const FRAG_MAP = /* glsl */ `
   // its colour (below).
   vec3 macW = mac;
   mac.b = min(mac.b, mac.g * uMacBG);
+  // on Labadi's and Laboma's beaches (bLab) the photo caught the sea and the tide's own wet sand by the water, so there it
+  // is the dry sand's colour, and what the water does to it is drawn below
+  mac = mix(mac, vec3(0.447, 0.35, 0.2275), bLab * cBeach * (1.0 - smoothstep(8.0, 34.0, cDw)) * 0.8);
+  #if SEA_BED > 0
+  // (and on every beach, from the waterline out: the photo has the sea's own blue there and its surf, which showed
+  // through the water as the colour of the sand)
+  mac = mix(mac, vec3(0.43, 0.338, 0.221), cBeach * (1.0 - smoothstep(-7.0, 5.0, cDw + (gnoise(wxz * 0.11) - 0.5) * 6.0)) * (1.0 - 0.8 * bLab));
+  #endif
   // ---- ground classes: the four nearest 10 m cells (jittered borders) at any distance for water; close up their
   // textures, height-blended
   vec3 gMod = vec3(1.0);
@@ -1793,6 +1985,18 @@ const FRAG_MAP = /* glsl */ `
       if (tfG.x < 0.0 && tfG.y >= 0.0 && tfd <= 0.0) tfG.x = tfG.y;
     }
     #endif
+    #if SAND_KINDS + SAND_FLAT > 0${SAND_EARLY}
+    #endif
+    // (cells the 10 m land cover calls water that are the beach's dry side, as the coast model has it, are its sand: drawn
+    // as water's, with no scan, they stood in the damp sand as pale squares, 22 Dec 2026)
+    #if SEA_BED > 0
+    // (and with the new look's sea its wet side too: the beach's sand runs on under the water)
+    if (cBeach > 0.95) {
+    #else
+    if (cBeach > 0.95 && cDw > -4.0) {
+    #endif
+      c[0] = c[0] == 9 ? 5 : c[0]; c[1] = c[1] == 9 ? 5 : c[1]; c[2] = c[2] == 9 ? 5 : c[2]; c[3] = c[3] == 9 ? 5 : c[3];
+    }
     // (cells of one class are one: the later one's weight goes to the first. Written out, as every use of the cells is:
     // one index by a variable and the GPU keeps the four cells in memory, G_CELL)
     if (w[1] > 0.0 && w[0] > 0.0 && c[1] == c[0]) { w[0] += w[1]; w[1] = 0.0; }
@@ -1854,6 +2058,9 @@ const FRAG_MAP = /* glsl */ `
     // (how far each detail reaches: src/render/fade.ts, its line moved about by the border noises, fixed to the world)
     float fm = gj.x * 0.65 + gj.z * 0.35;
     float splat = uGTex * fadeK(uFade[FADE_SPLAT], dist, fm);
+    #if SAND_KINDS > 0
+    splat0 = splat;
+    #endif
     if (splat > 0.0) {
       // the anti-tiling's cells round the pixel, fixed to the world, one grid for every layer read here (gLayer,
       // src/render/antiTile.ts), and the ground's derivatives
@@ -1876,12 +2083,20 @@ const FRAG_MAP = /* glsl */ `
       float soilW = 0.0;
       // the beach's sand by where it lies: wet and packed where the swash reaches (to a metre or so above the sea), the
       // strand's shingle and shell along the last high tide's line (about 1.5 m up, in stretches), dry sand above
-      float bWet = cBeach * (1.0 - smoothstep(0.35, 1.05, wpos.y + (gj.z - 0.5) * 0.3 + (gj.x - 0.5) * 0.25));
-      float bShin = cBeach * (1.0 - smoothstep(0.2, 0.75, abs(wpos.y - 1.55 - (gj.x - 0.5) * 0.5))) * smoothstep(0.38, 0.6, gj.y);
+      // (the packed sand's own scan only there: the damp sand above it is the dry one's, darker by degrees, below. Picked up
+      // to a metre above the sea, the scan's darker brown ended along the outline of a stain, seen from the air beside
+      // Kobina's drone pictures of Labadi, 22 Dec 2026)
+      float bWet = cBeach * (1.0 - smoothstep(0.1, 0.6, wpos.y + (gj.z - 0.5) * 0.12 + (gj.x - 0.5) * 0.15));
+      // (as wide in height as before on a steep beach, and at most some 3 m of ground on a flat one: there the height alone
+      // made a field of shingle 20 m wide with holes in it, seen among Labadi's umbrellas, 22 Dec 2026)
+      float shH = abs(wpos.y - 1.55 - (gj.x - 0.5) * 0.5);
+      float bShin = cBeach * (1.0 - smoothstep(0.2, 0.75, max(shH, shH * 0.22 / max(length(sl), 0.015)))) * smoothstep(0.38, 0.6, gj.y) * (1.0 - bLab);
       // concrete of two kinds over a yard, in areas some 10 m across with ragged edges: cleaner slab and stained, patched
       // slab (Kobina, 3 Dec 2026: "no variation just one style like the world is new")
       float cVar = smoothstep(0.44, 0.6, gj.y * 0.7 + gj.w * 0.3);
       gx = vec4(cVar, bWet, bShin, gj.z);
+      #if SAND_KINDS > 0${SAND_SHELLS}
+      #endif
       #endif
       // (the four cells, each written out: G_CELL)${[0, 1, 2, 3].map(G_CELL).join('')}
       float tot = 0.0, totA = 0.0;
@@ -1908,6 +2123,10 @@ const FRAG_MAP = /* glsl */ `
       // the grain at your feet: the ground's main scan again at five times the scale (0.4 mm a texel), its light and
       // dark and its normal over the first one's (Kobina, 3 Dec 2026: "I see no beach sand up close")
       float mdK = fadeK(uFade[FADE_GRAIN], dist, fm) * splat;
+      #if SAND_KINDS > 0
+      if (mdK > 0.0 && cb == 5) {${SAND_GRAIN}
+      } else
+      #endif
       if (mdK > 0.0 && cb < 9 && cb != 2) {
         // (concrete takes the sand's grain, at under half: its own scan this small is a lattice of its litter, seen in
         // a yard on 3 Dec 2026)
@@ -2032,8 +2251,14 @@ const FRAG_MAP = /* glsl */ `
     #endif
   }
   #endif
+  #if SAND_KINDS > 0${SAND_GROUND}
+  #elif SAND_FLAT > 0${SAND_LOW}
+  #endif
   // (after the grass, beside the painted look that shares its noises: made before the grass, they stayed alive in
   // registers through it, and Medium's bare ground paid 0.1 ms a screen for it, 3 Dec 2026)
+  // ---- Accra's beach sand is a pinkish beige; the scan's and the photograph's are yellower (their red over blue 1.44 on the
+  // screen, 1.18 to 1.31 in Kobina's pictures of Labadi: 22 Dec 2026)
+  mac *= mix(vec3(1.0), vec3(1.0, 0.985, 1.2), max(gSand * bLab, cBeach) * (1.0 - gWet));
   #if GROUND_DETAIL > 0
   // ---- the ground's own look between its scans (Quality.groundDetail; Kobina, 3 Dec 2026: "dirt grounds just look
   // glossy, flat, almost one color, no bumpy terrain ... beach sand ... concrete grounds show no texture or wear").
@@ -2053,16 +2278,24 @@ const FRAG_MAP = /* glsl */ `
   // read as a grid of blobs from the air, 3 Dec 2026)
   vec3 gn1 = vec3(0.5, 0.0, 0.0), gn2 = gn1, gn3 = gn1;
   float f2 = 1.0 - smoothstep(0.6, 2.0, gdPx), f3 = 0.0;
+  #if SAND_KINDS > 0
+  if ((gdOn && cBeach < 1.0) || lkOn) {
+  #else
   if (gdOn || lkOn) {
+  #endif
     const mat2 GR1 = mat2(0.643, 0.766, -0.766, 0.643), GR2 = mat2(0.866, 0.5, -0.5, 0.866);
     gn1 = gnoised(GR1 * wxz * 0.045 + 3.1); gn1.yz = gn1.yz * GR1;    // patches ~22 m across
     gn2 = gnoised(GR2 * wxz * 0.21 + 7.7); gn2.yz = gn2.yz * GR2;     // ~5 m
     #if GROUND_DETAIL > 1
     const mat2 GR3 = mat2(0.469, -0.883, 0.883, 0.469);
     gn3 = gnoised(GR3 * wxz * 0.9 + 1.9); gn3.yz = gn3.yz * GR3;      // ~1.1 m
-    f3 = 1.0 - smoothstep(0.12, 0.45, gdPx);
     #endif
   }
+  #if GROUND_DETAIL > 1
+  if (gdOn || lkOn) f3 = 1.0 - smoothstep(0.12, 0.45, gdPx);
+  #endif
+  #if SAND_KINDS > 0${SAND_NOISE}
+  #endif
   if (gdOn) {
     // -- earth, laterite and mud: patches of red laterite, ash-brown earth and sun-bleached dust; low mounds a few metres
     // across and clods under a metre in the normal; damp, darker hollows. Dry earth has next to no sheen at a grazing
@@ -2110,20 +2343,80 @@ const FRAG_MAP = /* glsl */ `
     // wrack the last high tide left, then dry and pale; trampled dips; close up, wind ripples across the sea breeze
     float sK = gSand * gdK;
     if (sK > 0.0) {
-      // (by height above the sea, whose mean level is 0: the swash wets the sand up to a metre or so, the last of it
-      // drying paler in patches)
-      float wetS = cBeach * (1.0 - smoothstep(0.3, 1.0, wpos.y + (gn2.x - 0.5) * 0.35 + (gn3.x - 0.5) * 0.12 * f3));
-      vec3 sd = mac * vec3(1.06, 1.03, 0.98) * (1.0 + (gn2.x - 0.5) * 0.16 * f2 + (gn3.x - 0.5) * 0.12 * f3);
-      sd = mix(sd, mac * mix(vec3(0.47, 0.46, 0.44), vec3(0.8, 0.79, 0.77), gAbsK), wetS);
+      // (by how far inland of the waterline it is, and its height above the sea, whose mean level is 0: damp over some 15 m,
+      // darker by degrees with no line where it starts, and packed smooth and shining with the sky over the last five, where
+      // the swash runs; a steep beach dries sooner)
+      float hS = wpos.y + (gn2.x - 0.5) * 0.2 + (gn1.x - 0.5) * 0.2, wS = cDw + (gn1.x - 0.5) * 7.0 + (gn2.x - 0.5) * 2.5;
+      float dmp = cBeach * (1.0 - smoothstep(3.0, 18.0, wS)) * (1.0 - smoothstep(0.9, 1.9, hS));
+      float wetS = cBeach * (1.0 - smoothstep(1.5, 7.0, wS)) * (1.0 - smoothstep(0.55, 1.1, hS));
+      #if SAND_KINDS > 0${SAND_LAY}
+      #else
+      vec3 sd = mac * (1.0 + (gn2.x - 0.5) * 0.12 * f2 + (gn3.x - 0.5) * 0.1 * f3);
+      sd *= mix(vec3(1.0), vec3(0.88, 0.872, 0.87), dmp) * mix(1.0, 0.9, wetS);
       vec2 sg = (gn2.yz * (0.21 * 0.25) * f2 + gn3.yz * (0.9 * 0.05) * f3) * (1.0 - 0.75 * wetS);   // (the swash smooths it)
+      #endif
       #if GROUND_DETAIL > 1
+      #if SAND_KINDS == 0
+      // trampled: feet have been everywhere on it. The dips are the shingle scan's stones, five times their size and the
+      // other way up (dimples 10 to 30 cm across with sharp crests between), off the same anti-tiling sampler
+      float trod = cBeach * (1.0 - wetS) * mix(1.0, 0.55, dmp) * gAbsK * (1.0 - smoothstep(0.05, 0.14, gdPx));
+      if (trod > 0.01) {
+        const float TR = 4.0;
+        float tT = uGTile[${GL_SHINGLE}] * TR;
+        vec2 wt = floor(vec2(uOrigin.x, -uOrigin.z) / uGTile[${GL_SHINGLE}] - uGOff[${GL_SHINGLE}].xz + 0.5);
+        AtS tat = atAt(atHex(wxz / (tT * ${AT_CELL.toFixed(2)})), (vec2(vRel.x, -vRel.z) / uGTile[${GL_SHINGLE}] + uGOff[${GL_SHINGLE}].xz + mod(wt, TR)) / TR, floor(wt / TR), true);
+        vec4 tn4; AT_NRM3(tn4, tat, uGNrm, ${GL_SHINGLE}.0, gDx / tT, gDy / tT);
+        sg += tn4.xy * 0.85 * trod;
+        sd *= 1.0 - 0.3 * trod * min(dot(tn4.xy, tn4.xy) * 3.0, 0.6);
+      }
+      #endif
+      // the quads' tracks along the two beaches they run on: pairs of ruts a metre apart, each pair wandering its own way
+      // along the shore, some stretches without, older ones fainter across them; pressed down to the damp sand, so darker,
+      // with the tread in them close up
+      // (not with SAND_KINDS: they follow the lines of equal distance to the water, so from above they read as thin dark
+      // contours all along the beach; ruts are then the wheels' own, and the editor's tracks: the sand map)
+      #if SAND_KINDS == 0
+      float trk = (1.0 - wetS) * bLab * cBeach * (1.0 - smoothstep(0.1, 0.35, gdPx));
+      if (trk > 0.0 && cDw > 3.0 && cDw < 42.0) {
+        float along = dot(wxz, vec2(0.966, 0.259)), tread = 1.0 - smoothstep(0.008, 0.025, gdPx);
+        for (int tk = 0; tk < 2; tk++) {
+          vec3 T = tk == 0 ? vec3(5.5, 0.017, 1.0) : vec3(3.9, 0.031, 0.5);       // (a lane's width, its wandering, how plain)
+          float tl = cDw / T.x, ti = floor(tl), ts = ti * 7.7 + float(tk) * 31.0;
+          float tx = (tl - ti - 0.5) * T.x - (gnoise(vec2(along * T.y + ts, ti * 3.1)) - 0.5) * (T.x - 1.4) * 0.9, te = abs(tx) - 0.52;
+          float rut = exp(-te * te * 90.0);
+          if (rut < 0.02) continue;
+          rut *= trk * T.z * smoothstep(0.4, 0.6, gnoise(vec2(along * 0.011 + ts * 0.43, ti * 5.7 + 40.0)));
+          float tr = tread * sin(along * 42.0 + abs(te) * 55.0);
+          sd *= 1.0 - 0.17 * rut + 0.06 * tr * rut;
+          sg += vec2(-0.259, 0.966) * sign(tx) * te * 7.0 * rut + vec2(0.966, 0.259) * tr * 0.14 * rut;
+        }
+      }
+      #endif
+      #endif
+      #if GROUND_DETAIL > 1 || SAND_KINDS > 0
       // the wrack: a broken strand of dried weed, twigs and litter along the line the last high tide reached (about
       // 1.5 m above the sea, wandering with it), a metre or so wide where it lies, gone for metres between; under it the
       // sand greyed by finer stuff, which is all that is left of it from afar. Its width in metres from the beach's
       // slope, so a steep beach and a flat one both get a strand, not a field.
       float wm = abs(wpos.y - 1.5 - (gn1.x - 0.5) * 0.45) / max(length(sl), 0.015);
+      #if SAND_KINDS > 0
+      wm *= max(length(sl), 0.015) / max(length(sl), max(sdSlope, 0.015));
+      #endif
+      #if SAND_KINDS == 0
       float band = cBeach * (1.0 - smoothstep(0.35, 1.4, wm + (gn2.x - 0.5) * 0.8)) * smoothstep(0.38, 0.55, gnoise(wxz * 0.31 + 5.3));
+      #else
+      float band = cBeach * (1.0 - smoothstep(0.35, 1.4, wm + (gn2.x - 0.5) * 0.8));
+      // (thick and thin along it, and none of it behind the berm, where the ground is as low again but no tide comes)
+      if (band > 0.0) band *= smoothstep(0.38, 0.6, sandNoise(wxz * 0.31 + 5.3).x) * mix(0.45, 1.1, sandNoise(wxz * 1.1 + 2.7).x) * (1.0 - smoothstep(34.0, 46.0, cDw)) * (1.0 - sdPK) * uSdW.x;
+      #if SAND_MAP > 0
+      band = max(band, sdWr);
+      float sdW1 = sdP1 * uSdK[sdI1 * 3 + 2].w, sdW2 = sdP2 * uSdK[sdI2 * 3 + 2].w;
+      if (sdW1 + sdW2 > 0.0) band = max(band, sandStrand(wxz, sdW1 > sdW2 ? uSdK[sdI1 * 3 + 2].w : uSdK[sdI2 * 3 + 2].w) * min((sdW1 > 0.0 ? sdP1 : 0.0) + (sdW2 > 0.0 ? sdP2 : 0.0), 1.0));
+      #endif
+      #endif
       if (band > 0.0) {
+        #if SAND_KINDS > 0${SAND_WEED}
+        #else
         sd *= 1.0 - 0.12 * band;
         float fc = 1.0 - smoothstep(0.03, 0.12, gdPx);
         if (fc > 0.0) {
@@ -2134,15 +2427,21 @@ const FRAG_MAP = /* glsl */ `
           sd = mix(sd, weed, deb * band * fc);
           sg += (vec2(tn2, tn1) - 0.5) * 0.25 * deb * band * fc;
         }
+        #endif
       }
+      #if SAND_KINDS == 0
       float fr = (1.0 - smoothstep(0.02, 0.06, gdPx)) * (1.0 - wetS);
       if (fr > 0.0) { vec2 rd = vec2(0.6, 0.8); sg += rd * (cos((dot(wxz, rd) + gn3.x * 0.6) * 52.0) * 0.06 * fr); }
       #endif
+      #endif
+      #if SAND_KINDS > 0${SAND_WET}
+      #else
       mac = mix(mac, sd, sK);
-      gTn = normalize(gTn - vec3(sg * sK, 0.0));
-      tRough = mix(tRough, mix(0.96, 0.52, wetS), sK);
-      accraSpec = mix(accraSpec, mix(0.5, 0.9, wetS), sK);
+      gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), 0.8 * wetS * sK) - vec3(sg * sK, 0.0));
+      tRough = mix(tRough, mix(mix(0.96, 0.8, dmp), 0.15, wetS), sK);
+      accraSpec = mix(accraSpec, mix(0.5, 1.0, wetS), sK);
       accraWetGloss = mix(accraWetGloss, 0.5, sK);
+      #endif
     }
     // -- concrete yards: weathered. Dark with mould and damp where water stands and runs, in ragged areas tens of metres
     // across; laterite dust washed over it from the bare earth beside, in drifts; stains of oil and run-off a few metres
@@ -2256,15 +2555,49 @@ const FRAG_MAP = /* glsl */ `
   // ---- while gpuocean is the water (uWaterOwn), what is under it is its bed, not the photograph (which, taken from
   // above, is the water's own colour): under the sea wet sand at the waterline going to dark silt with depth, under
   // the lagoons and rivers mud. Seen through the water's thin edge, or with the water hidden in the editor.
+  #if SEA_BED > 0
+  vec2 bdDx = dFdx(vec2(vRel.x, -vRel.z)), bdDy = dFdy(vec2(vRel.x, -vRel.z));
+  #endif
   if (uWaterOwn > 0.5) {
-    float depth = -wpos.y, under = smoothstep(0.1, 0.6, depth), bedAmt = max(under, gWet);
+    #if SEA_BED > 0
+    float depth = uTide - wpos.y, under = smoothstep(-0.05, 0.3, depth);
+    // (the new look, Quality.surf: no line where the beach stops. Its own damp sand runs on down to a metre or two and
+    // gives way to the bed over a stretch that wanders with the ground's noises)
+    // (from the waterline on: kept down to half a metre it lay along the beach as a dark strip between the clear water and the sand)
+    under *= 1.0 - cBeach * (1.0 - smoothstep(0.0, 0.5, depth + (gj.x - 0.5) * 0.2));
+    #if SAND_KINDS > 0 && SAND_MAP > 0
+    // (a sand patch drawn in the shallows is as it was drawn, down to a few metres: src/render/shore/sandGlsl.ts)
+    under *= 1.0 - clamp(sdP1 + sdP2, 0.0, 1.0) * (1.0 - smoothstep(2.0, 5.0, depth));
+    #endif
+    #else
+    float depth = -wpos.y, under = smoothstep(0.1, 0.6, depth);
+    #endif
+    float bedAmt = max(under, gWet);
     if (bedAmt > 0.0) {
       vec3 bnd = gnoised(wxz * 0.13);
       float bn = bnd.x;
       // a pixel's length on the bed at 1080p (no derivatives in this branch): what is finer fades out before it aliases
       float bdPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.1);
       // wet sand at the waterline going to dark silt with depth; the mottling some 8 m across fades out from the air
+      #if SEA_BED > 0
+      // the same sand, sorted by the waves: paler and greyer, then silt with depth (water/bedGlsl.ts, the rocks' drifts take
+      // it too), in patches tens of metres across where weed, shell and silt lie, its grain the beach's own scan close by
+      vec3 bed = seaBedCol(depth);
+      float bdBig = gnoise(wxz * 0.021 + 3.7) * 0.62 + gnoise(wxz * 0.06 + 9.2) * 0.23 + bn * 0.15;
+      bed *= mix(vec3(1.0), vec3(0.6, 0.66, 0.58), smoothstep(0.53, 0.7, bdBig) * smoothstep(1.0, 3.5, depth)) * (1.0 + 0.16 * (0.5 - bdBig));
+      float bdScan = (1.0 - smoothstep(0.03, 0.12, bdPx)) * uGTex;
+      if (bdScan > 0.0) {
+        float tl = uGTile[5];
+        AtS bat = atAt(atHex(wxz * ${(1 / GCELL).toFixed(5)}), vec2(vRel.x, -vRel.z) / tl + uGOff[5].xz, floor(vec2(uOrigin.x, -uOrigin.z) / tl - uGOff[5].xz + 0.5), true);
+        vec3 bmn = textureLod(uGAlb, vec3(0.5, 0.5, 5.0), 12.0).rgb, bal; vec4 bnr;
+        AT_ALBM(bal, bat, uGAlb, 5.0, bdDx / tl, bdDy / tl, bmn);
+        AT_NRM1(bnr, bat, uGNrm, 5.0, bdDx / tl, bdDy / tl);
+        bed *= mix(1.0, clamp(glum(bal) / max(glum(bmn), 0.02), 0.35, 1.9), bdScan * bedAmt);
+        gTn = normalize(gTn + vec3(bnr.xy * (0.6 * bdScan * bedAmt), 0.0));
+      }
+      #else
       vec3 bed = mix(vec3(0.176, 0.149, 0.105), vec3(0.07, 0.075, 0.065), smoothstep(0.5, 12.0, depth));
+      #endif
       float bdFine = 1.0 - smoothstep(0.6, 2.5, bdPx);
       bed = mix(bed, vec3(0.075, 0.068, 0.055), gWet * (1.0 - under)) * (1.0 + (0.4 * bn - 0.2) * bdFine);
       diffuseColor.rgb = mix(diffuseColor.rgb, bed, bedAmt);
@@ -2275,19 +2608,22 @@ const FRAG_MAP = /* glsl */ `
       // are wave ripples: they give way below the depth the swell stirs. Both fade out before they could alias.
       if (uBedRelief > 0.0) {
         vec2 rpDir = vec2(0.6, 0.8);
+        #if SEA_BED > 0
+        // (as wave ripples lie: a hand or two apart, breaking off and bending, and only in patches; from more than some
+        // thirty metres they are gone. A metre apart and all one way they ruled the whole bed like a page, 23 Dec 2026)
+        float rpPh = (dot(wxz, rpDir) + 2.2 * bn + 0.5 * gnoise(wxz * 0.9 + 5.1)) * 12.0;
+        float rpK = (1.0 - smoothstep(0.03, 0.1, bdPx)) * (1.0 - smoothstep(18.0, 40.0, depth)) * smoothstep(0.62, 0.3, bdBig) * mix(1.0, 0.35, bn);
+        #else
         float rpPh = (dot(wxz, rpDir) + 2.2 * bn) * 5.7;
         float rpK = (1.0 - smoothstep(0.15, 0.4, bdPx / 1.1)) * (1.0 - smoothstep(18.0, 40.0, depth)) * mix(1.0, 0.35, bn);
+        #endif
         // (sharper crests than troughs: the slope of sin + sin 2x / 4; the mounds 0.6 m high)
         vec2 rpG = (rpDir * ((cos(rpPh) + 0.5 * cos(2.0 * rpPh)) * 0.17 * rpK) + bnd.yz * (0.08 * bdFine)) * bedAmt * uBedRelief;
         gTn = normalize(gTn - vec3(rpG, 0.0));
-      }
-      // the sun's light focused by the waves into a moving web on the bed, seen from under the water (two layers of
-      // noise drifting apart; brightest just under the surface)
-      if (uCaust.x > 0.0 && under > 0.0) {
-        vec2 cp = wxz * 0.45;
-        float c1 = gnoise(cp + vec2(uCaust.y * 0.31, uCaust.y * 0.17)), c2 = gnoise(cp * 1.37 - vec2(uCaust.y * 0.23, -uCaust.y * 0.29));
-        float web = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 6.0);
-        diffuseColor.rgb *= 1.0 + web * uCaust.x * 2.5 * exp(-depth * 0.12) * under;
+        #if SEA_BED > 0
+        // (their crests washed pale, the darker coarse grains and shell bits lying in the troughs)
+        diffuseColor.rgb *= 1.0 + (0.1 * sin(rpPh) - 0.04 * cos(2.0 * rpPh)) * rpK * bedAmt * smoothstep(0.4, 1.4, depth) * uBedRelief;
+        #endif
       }
     }
   }

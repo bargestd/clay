@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surf playground</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='none' stroke='%2314808f' stroke-width='3' d='M2 20c5 0 5-6 10-6s5 6 10 6 4-3 8-4'/%3E%3C/svg%3E">
+<meta name="description" content="The game's sea on Accra's own coast, with nothing else: no city, no people, no traffic. Dev only.">
+<style>
+html,body{margin:0;height:100%;background:#0d1a20;overflow:hidden}
+#pg-view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+#pg-note{position:fixed;left:12px;bottom:12px;color:#fff;font:13px/1.4 system-ui,sans-serif;text-shadow:0 1px 3px #000}
+</style>
+</head>
+<body>
+<canvas id="pg-view" tabindex="0"></canvas>
+<div id="pg-note"></div>
+<script type="module" src="/src/playground/surf.ts"></script>
+</body>
+</html>

@@ -49,6 +49,8 @@ export interface LayerRowProps {
   onDragEnd: () => void;
   /** Accra Flight: the row's right-click menu (src/editor/layerMenu.ts) */
   onContextMenu?: (row: HierarchyRow, event: React.MouseEvent) => void;
+  /** Accra Flight: look at the row alone (src/editor/inspect.tsx): a button on it (its double-click: Hierarchy.tsx) */
+  onInspect?: (row: HierarchyRow) => void;
 }
 
 export function LayerRow({
@@ -66,6 +68,7 @@ export function LayerRow({
   onDrop,
   onDragEnd,
   onContextMenu,
+  onInspect,
 }: LayerRowProps) {
   const entity = row.entity;
   const className = [
@@ -123,6 +126,18 @@ export function LayerRow({
       <span className="hier-name" title={entity.name}>
         {entity.name}
       </span>
+      {onInspect && (
+        <button
+          className="hier-btn hier-inspect"
+          title="Inspect: look at it alone"
+          onClick={(event) => {
+            event.stopPropagation();
+            onInspect(row);
+          }}
+        >
+          <Icon name="inspect" size={14} />
+        </button>
+      )}
       <button
         className="hier-btn"
         title={entity.visible ? 'Hide' : 'Show'}

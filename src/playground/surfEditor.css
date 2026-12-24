@@ -1,0 +1,14 @@
+/* The surf page's panel: Entities over Properties (src/playground/surfEditor.tsx), and Inspect's bar over the view only */
+.surf-panel .surf-tree { flex: 0 0 46%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-bottom: 1px solid var(--glass-line); }
+.surf-panel .surf-tree > * { flex: 1; min-height: 0; }
+.surf-panel .surf-props { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 14px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+.surf-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.surf-acts .veh-ghost { margin: 0; }
+.surf-acts .veh-ghost:disabled { opacity: .35; cursor: default; }
+.surf-acts select { width: 84px; height: 24px; font: inherit; font-size: 11px; color: var(--text); background: rgba(255, 255, 255, .07); border: 1px solid var(--glass-line); border-radius: 6px; }
+.surf-acts select option { background: #1b1e23; }
+.surf-status { flex: none; margin: 0; padding: 6px 12px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--glass-line); }
+body > .inspect { right: 408px; }
+/* a Draw tool's own bar (Close it, Point back, Drop), over the view */
+.surf-tool { position: fixed; left: 12px; bottom: 12px; max-width: calc(100vw - 440px); z-index: 20; }
+.surf-tool:empty { display: none; }

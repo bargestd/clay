@@ -6,6 +6,7 @@ import { childIdsOf, type EntityMap } from '@sculptor/state/sceneGraph';
 import { Icon } from './icons';
 import { LayerRow } from './LayerRow';
 import { openLayerMenu } from '../../../layerMenu';
+import { inspect, inspectionOf } from '../../../inspect';
 import { LayersFoot, findLayers, flattenFound, layerIndex, searchKey } from '../../../ui/LayerFilter';
 import {
   canAcceptChildren,
@@ -214,6 +215,9 @@ export default function Hierarchy() {
         anchorRef.current = row.id;
         return;
       }
+      // Accra Flight: the second click of a double-click is the first one's (the first selects, which brings the
+      // actions' bar in and moves the rows down under the pointer)
+      if (event.detail > 1 && anchorRef.current !== null) return;
       select([row.id], false);
       anchorRef.current = row.id;
     },
@@ -459,7 +463,16 @@ export default function Hierarchy() {
           </div>
         </div>
       )}
-      <div className="hier-list" ref={listRef} onDragLeave={() => setDrop(null)}>
+      <div
+        className="hier-list"
+        ref={listRef}
+        onDragLeave={() => setDrop(null)}
+        // Accra Flight: the row that was double-clicked looked at alone (src/editor/inspect.tsx)
+        onDoubleClick={(event) => {
+          const id = anchorRef.current;
+          if (id && !event.metaKey && !event.ctrlKey && !event.shiftKey && !(event.target as Element).closest('button') && inspectionOf(entities[id])) void inspect(id);
+        }}
+      >
         {rows.length === 0 && <p className="hint">{searching ? `No layer matches “${query.trim()}”.` : 'Scene is empty.'}</p>}
         {windowed && first > 0 && <div style={{ height: first * rowH.current }} />}
         {(windowed ? rows.slice(first, last) : rows).map((row) => (
@@ -479,6 +492,8 @@ export default function Hierarchy() {
               if (!selection.has(row.id)) useEditor.getState().select([row.id]);
               openLayerMenu(row.entity, { x: event.clientX, y: event.clientY }, { setVisible, setLocked, remove });
             }}
+            // Accra Flight: a row that can be looked at alone (src/editor/inspect.tsx)
+            onInspect={inspectionOf(row.entity) ? (r) => void inspect(r.id) : undefined}
             onDragStart={onDragStart}
             onDragOver={onDragOver}
             onDrop={onDrop}

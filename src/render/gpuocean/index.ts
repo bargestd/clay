@@ -2,14 +2,20 @@
 // is there to composite into. See host.ts (the renderer), scenes.ts (the sea and the inland water as it sees them),
 // inland.ts (the inland water's looks) and composite.ts (the pass that lays the sea's frame over the scene; the inland
 // water's is laid on by the terrain).
+import { hullUniforms } from '../water/hullGlsl';
 import * as THREE from 'three';
 import { EffectPass, type EffectComposer, type Pass } from 'postprocessing';
 import type { TerrainData } from '../../gen/terrainSampler';
-import { OceanCompositePass } from './composite';
-import { GpuOcean, OCEAN_PARAMS } from './host';
+import type { GroundTerrain } from '../../gen/groundKernel';
+import { OceanCompositePass, type SeaShadow } from './composite';
+import { BED_SEEN, GpuOcean, OCEAN_PARAMS } from './host';
+import { SEA_NET } from './params';
 import { InlandLooks } from './inland';
 import { InlandHidden, type WaterMask } from './hidden';
 import { inlandScene, seaScene, type InlandScene, type InlandSource } from './scenes';
+import { seaShow } from '../water/seaParts';
+import { wind } from '../../core/wind';
+import type { CityShadow } from '../lighting/sunShadow';
 
 export type { GpuOcean } from './host';
 export type { OceanCompositePass } from './composite';
@@ -53,6 +59,14 @@ export interface GpuSea {
   /** the surroundings reflected in the sea (the editor's switch; Quality.waterEnv the march, 0: never), and how much */
   env: boolean;
   envAmount: number;
+  /** the height (m) below which the terrain's sea bed need not be drawn while the sea covers it: with the new look
+   *  (Quality.surf) the shallows' bed is the game's own and shows through the water */
+  readonly bedCull: number;
+  /** the new look, a frame before the sea's render (nothing with Quality.surf at 0): the share of the sun that comes
+   *  through the cloud and the rain (src/render/weather.ts); the wind is the one wind's */
+  weather(sun: number, rain: number): void;
+  /** and after it: what the composite needs of the frame just drawn (`own` false: it lays an inland water's instead) */
+  shallows(own?: boolean): void;
   /** makes the inland water (once: the ground classes come in after the city is flyable) */
   addInland(src: InlandSource): Promise<void>;
   /** makes it again from these classes (the editor's water bodies changed the painted ground) and swaps it in */
@@ -68,6 +82,8 @@ export interface GpuSea {
 
 export interface GpuSeaOptions {
   data: TerrainData;
+  /** the page's ground in Rust, once it has one: what tells whether any water is in view reads it (scenes.ts) */
+  ground: () => GroundTerrain;
   camera: THREE.PerspectiveCamera;
   composer: EffectComposer;
   /** the ambient occlusion pass, if the chain has one: the sea goes in right after it */
@@ -86,6 +102,15 @@ export interface GpuSeaOptions {
   envOn: boolean;
   /** Quality.godRays: the god rays' march under the water (0: none, not in the shader) */
   godSteps?: number;
+  /** Quality.surf: which look the sea is made for (0: as it was), and the city's shadows for it, if there are any */
+  surf?: number;
+  /** Quality.hulls: the most boats the sea is kept out of */
+  hulls?: number;
+  /** whether it reads the rings the shore makes round whoever wades (Quality.shoreWater; ocean.setRipples) */
+  ripples?: boolean;
+  /** Quality.wakes: over 0, the wakes of the boats under way are drawn on it (ocean.setWakes) */
+  wakes?: number;
+  shadow?: CityShadow | null;
 }
 
 /** the inland water's frame relative to the sea's: its ripples are finer than a pixel of either from most of where it
@@ -96,23 +121,34 @@ const INLAND_SCALE = 0.8;
 // mid-tones and its foam where its own tonemap had them
 const GAIN = 1.6;
 
+/** the city's sun shadows as the composite reads them (three keeps a sun's cascades in fields of its own) */
+function cityShade(s: CityShadow): SeaShadow {
+  const S = s as unknown as { _matrices: THREE.Matrix4[]; _cascadeData: THREE.Vector4[] };
+  return { cascades: s.cascades, matrices: S._matrices, ranges: S._cascadeData, map: () => s.map?.depthTexture ?? null, bias: () => s.bias };
+}
+
 /** null where gpuocean cannot run (no WebGPU): the caller keeps its own sea */
 export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
-  const [shared, scene] = await Promise.all([GpuOcean.shared(), seaScene(o.data)]);
+  const [shared, scene] = await Promise.all([GpuOcean.shared(), seaScene(o.data, o.ground, (o.surf ?? 0) >= 1)]);
   if (!shared) return null;
-  const { quality, scale, samples, refraction } = o;
-  const ocean = await GpuOcean.create(shared, { scene, params: OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: o.envSteps > 0 && samples === 1 });
+  const { quality, scale, samples, refraction } = o, surf = Math.min(3, Math.max(0, Math.round(o.surf ?? 0)));
+  const ocean = await GpuOcean.create(shared, { scene, params: surf > 1 ? { ...OCEAN_PARAMS, ...SEA_NET } : OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: (o.envSteps > 0 || surf > 0) && samples === 1, surf, hulls: o.hulls, ripples: o.ripples, wakes: o.wakes });
+  if (o.data.beach) ocean.setBeach(o.data.beach);
   // (the god rays make gpuocean's ripple field from its own capillary noise, which every instance shares)
   const pass = new OceanCompositePass(o.camera, () => ocean.texture, o.fog, o.haze, ocean.auxTexture ? o.envSteps : 0, () => ocean.auxTexture,
-    o.godSteps ?? 0, { size: shared.capNoise.size, height: shared.capNoise.channels.height });
+    o.godSteps ?? 0, { size: shared.capNoise.size, height: shared.capNoise.channels.height }, surf,
+    surf > 0 && o.shadow ? cityShade(o.shadow) : null, o.hulls ? hullUniforms() : null);
   // (the surface's normals for the surroundings: every frame on Ultra's longer march, every other frame below it)
   ocean.envEvery = o.envSteps > 24 ? 1 : 2;
-  pass.swash = 0.7;
+  // (the new look's waves stand higher in front of the beach than the wash ever ran)
+  pass.swash = surf > 0 ? 1.4 : 0.7;
   pass.gain = GAIN;
   // after the ambient occlusion, before the grade (the first effect pass)
   const passes = o.composer.passes;
   const at = o.ao && passes.includes(o.ao) ? passes.indexOf(o.ao) + 1 : passes.findIndex((p) => p instanceof EffectPass);
   o.composer.addPass(pass, at < 0 ? undefined : at);
+  // (the sea's own parts, each with its eye in the editor: src/render/water/seaParts.ts)
+  ocean.show = seaShow;
   /** the bodies the editor hides, on the ground classes' grid (made with the first inland water) */
   const hidden = new InlandHidden();
   /** the inland water from these ground classes: its scene (in the water worker) and its own instance of the renderer */
@@ -120,7 +156,7 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
     hidden.w = src.w;
     hidden.h = src.h;
     const t0 = performance.now();
-    const inland = await inlandScene(src);
+    const inland = await inlandScene(src, o.ground);
     if (!inland.cells) return null;
     const t1 = performance.now();
     // (no whitecaps on water this calm: the foam buffer is not simulated)
@@ -147,7 +183,17 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
     if (hidden.size && i.scene.shore) hidden.write(hidden.all(), i.scene.shore, (i0, j0, w, h, d) => i.ocean.setShore(i0, j0, w, h, d));
   };
   const sea: GpuSea = {
-    ocean, pass, on: true, gain: GAIN, nightGain: 0.4, inland: null, dive: o.dive, env: ocean.auxTexture !== null && o.envOn, envAmount: 1,
+    ocean, pass, on: true, gain: GAIN, nightGain: 0.018, inland: null, dive: o.dive, env: ocean.auxTexture !== null && o.envOn, envAmount: 1,
+    bedCull: surf > 0 ? -(BED_SEEN[surf][1] * 1.6 + 1) : -1,
+    weather(sun, rain) {
+      if (surf === 0) return;
+      const a = ocean.air, to = ((wind.from + 180) * Math.PI) / 180;
+      a.sun = sun; a.rain = rain; a.wind = wind.speed; a.wx = Math.sin(to); a.wz = -Math.cos(to);
+    },
+    shallows(own = true) {
+      const p = ocean.params as unknown as { sTurbidity: number; chlorophyll: number; sChlorophyll: number; distortionStrength: number };
+      pass.shallows(own && seaShow.water && seaShow.bed, p, own && ocean.auxDrawn, own && seaShow.reflections, 0.25 * p.distortionStrength, ocean.look.shade * ocean.air.sun);
+    },
     async addInland(src) {
       if (sea.inland) return;
       const made = await makeInland(src);
@@ -161,8 +207,7 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
       made.envAmount = old?.envAmount ?? made.envAmount;
       sea.inland = made;
       hide(made);
-      old?.ocean.texture.dispose();
-      old?.ocean.auxTexture?.dispose();
+      old?.ocean.dispose();
       old?.levelTex.dispose();
     },
     hideInland(id, mask) {
@@ -175,8 +220,9 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
       pass.enabled = false;
       o.composer.removePass(pass);
       pass.dispose();
-      ocean.texture.dispose();
-      sea.inland?.ocean.texture.dispose();
+      ocean.dispose();
+      sea.inland?.ocean.dispose();
+      shared.seaNoise.free();
       sea.inland = null;
     },
   };

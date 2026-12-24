@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sea and shore plan</title>
+<meta name="claude:search" content="Interactive research page for a game's beach: breaking waves, foam, wet sand, footprints, wheel ruts, splashes and rain. You can walk, ride, drive and drop things on a live WebGL beach, watch foam and water close up, punch holes in a floating canoe and see it flood, change the swell and tide in a cross-section of the surf, compare sand types dry and wet, and answer the open design questions. Sea-green and sand coloured report with annotated game screenshots.">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;650;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12181a);--ink:light-dark(#14211f,#eef2ee);--mut:light-dark(#4d5b57,#a9b8b2);--ln:light-dark(#d3dad5,#33413f);--sea:light-dark(#17534d,#0e3734);--sand:light-dark(#ecd9b0,#3b301d);--wet:light-dark(#6d4f33,#3c2b1c);--ac:light-dark(#b8321a,#ff8a66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(34px,4.5vw,66px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+.sea{background:var(--sea);color:#fff}.sand{background:var(--sand)}.wet{background:var(--wet);color:#fff}
+h1{font-size:clamp(34px,4.6vw,52px);line-height:1.05;margin:0 0 12px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(27px,3.1vw,38px);line-height:1.1;margin:0 0 12px;font-weight:800;letter-spacing:-.015em;text-wrap:balance}
+h3{font-size:20px;line-height:1.25;margin:30px 0 8px;font-weight:650}
+p{margin:0 0 12px;max-width:70ch}a{color:var(--ac)}.sea a,.wet a{color:#fff}.lead{font-size:18.5px}
+header.band{padding-bottom:0}
+.beach{position:relative;margin-top:20px}.beach canvas{display:block;width:100%;height:clamp(330px,56vh,600px);background:#7d8f83;touch-action:pan-y;cursor:crosshair}
+.beach p{position:absolute;inset:0;display:grid;place-items:center;margin:auto;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:14px max(4vw,16px) 20px}.bar>div{display:flex;flex-wrap:wrap;gap:6px}
+.b{font:500 15.5px "Hanken Grotesk",system-ui,sans-serif;color:inherit;background:none;border:1px solid currentColor;border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer}.b:hover{background:#8884}
+.b[aria-pressed=true]{background:#fff;color:#14211f;border-color:#fff}.on-l .b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+label.s{display:grid;grid-template-columns:auto 130px;gap:0 10px;align-items:center;font-weight:500;font-size:15.5px;min-height:44px}input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ac)}.sea input[type=range],.wet input[type=range]{accent-color:#f3d9a0}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}.sea :focus-visible,.wet :focus-visible{outline-color:#f3d9a0}
+small{font-size:14px;color:var(--mut)}.sea small{color:#cfe2dc}.wet small{color:#ecdcc4}.sand small{color:light-dark(#5b4a28,#d7c69e)}
+nav{position:sticky;top:0;z-index:4;background:var(--bg);border-bottom:1px solid var(--ln);display:flex;overflow-x:auto;padding:0 max(4vw,16px);scrollbar-width:none}nav a{flex:none;padding:13px 11px;color:var(--ink);text-decoration:none;font-weight:500}nav a:hover{text-decoration:underline}
+@media(max-width:900px){nav{position:static}}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 38px}
+.two{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:30px;align-items:start}@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.rowb{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.shot{position:relative;border-radius:8px;overflow:hidden}.shot img{display:block;width:100%;height:auto}.shot i{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;background:#fff;color:#14211f;border:2px solid #b8321a;font:650 15px/26px "Hanken Grotesk",system-ui,sans-serif;text-align:center}
+ol.n{margin:0;padding-left:24px}ol.n li{margin-bottom:12px;padding-left:4px}ol.n li::marker{font-weight:650;color:var(--ac)}
+#surfcv{display:block;width:100%;height:clamp(250px,30vw,340px);border-radius:8px;margin:14px 0 6px}
+.facts{font-size:19px;font-weight:650;min-height:3.1em;max-width:none}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15.5px}th{text-align:left;font-weight:650;border-bottom:2px solid currentColor;padding:8px 16px 8px 0;vertical-align:bottom}td{border-bottom:1px solid var(--ln);padding:10px 16px 10px 0;vertical-align:top}.sand td{border-color:light-dark(#cdb684,#5d4f32)}.sea td,.wet td{border-color:#fff3}td:first-child{font-weight:650}
+.dec{display:grid;gap:0;margin:16px 0 0}.dec>div{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(0,1.5fr) minmax(0,1.1fr);gap:4px 28px;padding:16px 0;border-top:1px solid #fff4}.sand .dec>div{border-color:light-dark(#cdb684,#5d4f32)}.dec b{font-size:18px;font-weight:650;line-height:1.3}.dec p{margin:0}.dec p+p{color:#d6e6e0}.sand .dec p+p{color:light-dark(#5b4a28,#d7c69e)}@media(max-width:820px){.dec>div{grid-template-columns:minmax(0,1fr)}}
+.kinds{display:grid;grid-template-columns:repeat(6,1fr);gap:26px 20px;margin-top:16px}@media(max-width:900px){.kinds{grid-template-columns:repeat(3,1fr)}}@media(max-width:520px){.kinds{grid-template-columns:repeat(2,1fr)}}.kinds figure{margin:0}.kinds div{aspect-ratio:4/3;border-radius:8px;background-size:cover}.kinds .no{display:grid;place-items:center;border:2px dashed light-dark(#a48c58,#7d6b45);font-size:15.5px;color:light-dark(#5b4a28,#d7c69e)}.kinds figcaption{margin-top:9px;font-size:15.5px}.kinds b{display:block;font-size:17px;font-weight:650}
+.q{border-top:1px solid var(--ln);padding:20px 0}.q h3{margin:0 0 4px}.q p{margin-bottom:10px;color:var(--mut)}fieldset{border:0;margin:0;padding:0}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}.opt label{display:block;border:1.5px solid var(--ln);border-radius:9px;padding:12px 14px 12px 42px;position:relative;cursor:pointer}.opt label:hover{border-color:var(--ink)}.opt input{position:absolute;left:13px;top:14px;width:18px;height:18px;margin:0;accent-color:var(--ac)}.opt label:has(:checked){border-color:var(--ac);background:light-dark(#fbeee8,#3a2119)}.opt b{font-weight:650;display:block}
+textarea{font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--ln);border-radius:9px;padding:11px 13px;min-height:76px}
+.go{background:var(--ac);color:light-dark(#fff,#14211f);border-color:var(--ac);font-weight:650;padding:11px 22px}.go:hover{background:var(--ac);filter:brightness(1.12)}
+.parts{display:grid;grid-template-columns:minmax(270px,1fr) minmax(0,2.2fr);gap:22px;margin:14px 0 8px}@media(max-width:900px){.parts{grid-template-columns:minmax(0,1fr)}.parts>div:last-child{order:-1}}
+.part{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:7px 0;border-top:1px solid #fff4}.part b{font-weight:650;font-size:17px}.part small{grid-column:2/-1}.part.off b,.part.off small{opacity:.55}.eye{width:44px;height:44px;border:0;background:none;color:inherit;cursor:pointer;padding:11px;border-radius:8px}.eye:hover{background:#fff2}.eye svg{display:block;width:22px;height:22px}
+.pview{position:relative}#pcut{display:block;width:100%;height:auto;border-radius:8px;background:#c9d6dc}#pbar{position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#0e3734e6;border-radius:8px 8px 0 0}#pbar[hidden]{display:none}#pbar b{margin-right:auto}#pwhat{min-height:3.2em;margin-top:10px}
+.src{columns:2 330px;column-gap:40px;font-size:15.5px;padding-left:20px}.src li{break-inside:avoid;margin-bottom:7px}
+.live{position:relative;margin-top:18px}.live canvas{display:block;width:100%;height:clamp(320px,46vw,600px);border-radius:8px;background:#7d8f83;touch-action:pan-y;cursor:crosshair}.live p.msg{position:absolute;inset:0;height:clamp(320px,46vw,600px);display:grid;place-items:center;margin:auto;pointer-events:none;color:#14211f}.live .bar{padding:12px 0 6px}
+.num{display:flex;flex-wrap:wrap;gap:4px 34px;margin:6px 0 14px;font-variant-numeric:tabular-nums}.num b{display:block;font-size:23px;font-weight:650;line-height:1.25}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0 3px 8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;font-weight:500;opacity:.75}.stack td:empty{display:none}}
+</style></head><body>
+
+<header class="band sea" id="try"><div class="in"><h1>Sea and shore</h1>
+<p class="lead">Today no wave in the game ever breaks, and nothing ever marks the sand. This is why, what the best games do about it, and what I propose. The beach below is live: walk across it, then let the next wave wipe your prints.</p></div>
+<div class="beach" style="margin-inline:calc(-1*max(4vw,16px))"><canvas id="bc" tabindex="0" aria-label="Live beach. Drag to leave prints. With the keyboard, use the arrow keys to walk and Enter to drop the coconut."></canvas><p id="bmsg">Loading the sand…</p>
+<div class="bar" id="bbar"><div role="group" aria-label="What touches the beach"><button class="b" data-m="foot" aria-pressed="true">Walk</button><button class="b" data-m="hoof" aria-pressed="false">Horse</button><button class="b" data-m="quad" aria-pressed="false">Quad bike</button><button class="b" data-m="ball" aria-pressed="false">Coconut: drop, then lift</button></div>
+<div><button class="b" id="brain" aria-pressed="false">Rain</button><button class="b" id="bnear" aria-pressed="false">Look closer</button><button class="b" id="bpause" aria-pressed="false">Pause</button></div>
+<label class="s" for="bsun">Sun height <input type="range" id="bsun" min="8" max="75" value="27"></label><label class="s" for="bside">Walk along <input type="range" id="bside" min="-150" max="150" value="0"></label><label class="s" for="bsw">Swell <input type="range" id="bsw" min="30" max="170" value="100"></label>
+<div role="group" aria-label="Sand kind"><button class="b" data-k="-1" aria-pressed="true">Mixed sand</button><button class="b" data-k="0" aria-pressed="false">Trodden</button><button class="b" data-k="1" aria-pressed="false">Packed</button><button class="b" data-k="3" aria-pressed="false">Shelly</button></div>
+<small>For the sparkle, press Look closer, then slide Walk along: single grains flash and go. This sketch shows how things should behave, not the game's final look. It is a 16 × 11 m patch made for this page, with free CC0 scans we already have and your own foam pictures. For how foam and drops should look close up, see <a href="#foam">Foam</a> and <a href="#close">Water up close</a>.</small></div></div></header>
+
+<nav aria-label="Sections"><a href="#wrong">What is wrong</a><a href="#surf">Why waves don't crash</a><a href="#foam">Foam</a><a href="#close">Water up close</a><a href="#boats">Boats that flood</a><a href="#games">How games do it</a><a href="#sea">The sea</a><a href="#sand">The sand</a><a href="#touch">What touches it</a><a href="#make">Make and edit</a><a href="#rust">Rust</a><a href="#cost">Cost</a><a href="#calls">What you decided</a><a href="#order">Order of work</a><a href="#sources">Sources</a></nav>
+
+<section class="band on-l" id="wrong"><div class="in"><h2>What is wrong today</h2>
+<p>Shot in the game at Labadi on 22 December, on High, in daylight. I looked at 19 views and read the shader for each fault. After your note about the light on the sand I looked again in rain, at night, under water, in the harbour and on the lagoon.</p>
+<div class="rowb" id="tabs" role="group" aria-label="Pick a shot"></div><div class="two"><div class="shot" id="shot"></div><ol class="n" id="marks"></ol></div>
+<h3>The net of light goes</h3>
+<p>You are right. Caustics need clear, calm water and direct sun. Surf is stirred up, full of sand and bubbles, and covered in foam. Ours is a painted pattern that slides over the sand and has nothing to do with the waves. It is the same paused moment below; only the net is switched. <b>It is out of the game since 22 December</b>, above and under the water. That also cleared the static over the sea from 60 m up.</p>
+<div class="rowb" id="nettabs" role="group" aria-label="Light net"><button class="b" data-n="on" aria-pressed="true">Today</button><button class="b" data-n="off" aria-pressed="false">Net off</button></div><div class="shot" id="net" style="max-width:980px"></div>
+<h3>Other things that make no sense</h3>
+<div class="rowb" id="tabs2" role="group" aria-label="Pick a fault"></div><div class="two"><div class="shot" id="shot2"></div><ol class="n" id="marks2"></ol></div>
+<div class="scroll" style="margin-top:22px"><table class="stack"><thead><tr><th>Fault</th><th>Why it happens</th><th>Fix</th></tr></thead><tbody id="odd"></tbody></table></div>
+<h3>“Distorted” has seven causes</h3><p>The first five should cost almost nothing to fix. I have not measured how much each one adds to the picture.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Cause</th><th>What you see</th><th>Fix</th></tr></thead><tbody>
+<tr><td>Bending is too strong</td><td>Sand under 20 cm of water slides by up to 8% of the screen</td><td>Limit it in metres, by the real depth</td></tr>
+<tr><td>Bending grabs the wrong thing</td><td>Something in front of the water can smear into it</td><td>Compare depth, and look straight down when it fails</td></tr>
+<tr><td>Foam stretches with the sheet</td><td>Lace smeared into long streaks</td><td>Keep the pattern in world metres and let the flow carry it in short steps</td></tr>
+<tr><td>A net of light that should not be there</td><td>Bright cells sliding over the sand</td><td>Done, as shown above</td></tr>
+<tr><td>The thin sheet is lit as if flat</td><td>A moving front has no shape</td><td>Light it from its own height</td></tr>
+<tr><td>Foam is a paper cut-out</td><td>Hard edges, one flat white</td><td>Lit, with relief, soft edges, and grey as it ages</td></tr>
+<tr><td>Two wave patterns meet</td><td>Waves cross where the sea joins the shore strip</td><td>One surface from offshore to the sand</td></tr></tbody></table></div></div></section>
+
+<section class="band sea" id="surf"><div class="in"><h2>The sea bed decides whether a wave crashes</h2>
+<p class="lead">Accra's swell is about 1.4 m high and arrives every 10 to 15 seconds. The game's waves are 0.3 m high. But bigger waves alone would not crash, because our beach goes down too gently. The picture starts at the 0.8 m you chose.</p>
+<div class="rowb" id="modes" role="group" aria-label="What to show"><button class="b" data-v="old" aria-pressed="false">Today's game</button><button class="b" data-v="new" aria-pressed="false">Your waves, today's bed</button><button class="b" data-v="bed" aria-pressed="true">Your waves, new bed</button><button class="b" id="snear" aria-pressed="false">Closer to the beach</button></div>
+<canvas id="surfcv" role="img" aria-label="Cross-section of the surf at Labadi, waves moving to the beach"></canvas>
+<p class="facts" id="facts" aria-live="polite"></p>
+<div class="rowb"><label class="s" for="sh">Swell <input type="range" id="sh" min="60" max="220" value="80"></label><label class="s" for="st">Seconds between waves <input type="range" id="st" min="8" max="16" value="12"></label><label class="s" for="stide">Tide <input type="range" id="stide" min="-60" max="60" value="60"></label></div>
+<p><small>Drawn taller than wide so you can see it. Today's bed is the game's own, measured at one spot on Labadi. The new bed is a steep face, a short flat terrace, a deeper trough and a bar with gaps. The face and terrace follow what was measured at Grand Popo in Benin, on the same swell. The trough and bar I tuned so your calmer waves still crash: in this model they do at 19 of 20 mixes of tide and size, against none on today's bed. I found no survey of Labadi itself. The waves follow textbook shoaling and breaking rules.</small></p>
+<div class="three"><div><h3>What the new bed changes</h3><p>A second break right at the beach. It is biggest at high tide and small at low tide, so the tide gives you variety for free. Changing the bed costs no frame time.</p></div><div><h3>The gaps are the rips</h3><p>Waves break less over the deeper gaps in the bar, so from the air you see dark lanes through the white lines. Rip currents are reported at most Accra beaches.</p></div><div><h3>The catch</h3><p>The water gets about 1.1 m deep only 9 m out, and 1.7 m at high tide. The people, canoes and props that stand in the shallows now have to be checked again.</p></div></div></div></section>
+
+<section class="band sand on-l" id="foam"><div class="in"><h2>Foam with a body</h2>
+<p class="lead">Your anywater link does this very well, and it is free to learn from. Foam is a thick roll of bubbles at the front, thin lace behind, and a skin left on the sand. Ours is one flat white picture doing all three jobs.</p>
+<div class="live"><canvas id="ecv" role="img" aria-label="Live close view of foam at the edge of the wash, running up the sand and falling back"></canvas><p class="msg" id="emsg">Loading the foam…</p>
+<div class="bar" id="ebar"><div role="group" aria-label="Which foam"><button class="b" data-e="1" aria-pressed="false">Flat, like today</button><button class="b" data-e="0" aria-pressed="true">Proposed</button></div><div><button class="b" id="enear" aria-pressed="false">Look closer</button><button class="b" id="eslow" aria-pressed="false">Slow motion</button><button class="b" id="epause" aria-pressed="false">Pause</button></div>
+<label class="s" for="estay">How long foam stays <input type="range" id="estay" min="30" max="300" value="100"></label><label class="s" for="esun">Sun height <input type="range" id="esun" min="10" max="70" value="24"></label></div></div>
+<div class="three"><div><h3>Three layers, three clocks</h3><p>The roll moves with the front. The lace floats on the water behind it. The skin stays where the falling water leaves it, opens into holes and goes last.</p></div>
+<div><h3>Bubbles, only where you can see them</h3><p>Each bubble has its own rim, shade and point of sun, and they pop one by one. Past a few metres a bubble is smaller than a pixel, so the foam goes back to a soft white.</p></div>
+<div><h3>The front is really raised</h3><p>About a centimetre and a half high, with folds and a small shadow on the sand. In the game that is a narrow strip of mesh along the edge, near you only.</p></div></div></div></section>
+
+<section class="band on-l" id="close"><div class="in"><h2>The water, from a metre and a half away</h2>
+<p class="lead">You are right that ours falls apart up close. The smallest ripple in the game is about 26 cm long, and four fifths of the ripples run the same way. So near you there is nothing small to see, only long streaks.</p>
+<div class="live"><canvas id="ccv" tabindex="0" aria-label="Live close view of water. Today's recipe is left of the line, the proposed water is right of it. Click, or press Enter, to drop the coconut or lift it out."></canvas><p class="msg" id="cmsg">Loading the water…</p>
+<div class="bar" id="cbar"><button class="b" id="cact">Drop or lift the coconut</button><div><button class="b" id="cnear" aria-pressed="false">Look closer</button><button class="b" id="cslow" aria-pressed="false">Slow motion</button><button class="b" id="cpause" aria-pressed="false">Pause</button></div>
+<label class="s" for="csplit">Today, or proposed <input type="range" id="csplit" min="0" max="100" value="42"></label><label class="s" for="csun">Sun height <input type="range" id="csun" min="8" max="70" value="30"></label></div></div>
+<p><small>Left of the line is today's recipe, rebuilt for this sketch. It comes out stronger than in the game, so compare it with the real shots under “Close to the water” above.</small></p>
+<div class="scroll"><table class="stack"><thead><tr><th>What makes it smear</th><th>What I propose</th></tr></thead><tbody>
+<tr><td>No ripple under 26 cm</td><td>Three sizes of ripple at once, down to a few centimetres, with calm and rough patches</td></tr>
+<tr><td>Ripples run one way</td><td>Spread round the wind, so no long combed lines</td></tr>
+<tr><td>Small ripples just vanish with distance</td><td>What is too small to draw turns into roughness, so far water shimmers instead of going to glass</td></tr>
+<tr><td>It mirrors a smooth two-colour sky</td><td>It mirrors the real sky, with its clouds</td></tr>
+<tr><td>One wide, soft sun spot</td><td>Many small, very bright points that glow a little, as on the salmon page</td></tr>
+<tr><td>Drawn at three quarters size on High</td><td>Full size within a few metres. I will show you what it costs first.</td></tr></tbody></table></div>
+<div class="three"><div><h3>Drops that look like water</h3><p>Each drop shows the scene upside down through itself, has a bright rim and one point of sun, and stretches with speed. White dots are for far spray only.</p></div>
+<div><h3>Going in</h3><p>A thin crown rises, tears into threads, and the threads break into drops. The hole closes and throws a jet. Every drop that lands makes its own small ring.</p></div>
+<div><h3>Coming out</h3><p>The water domes, then hangs as a web that tears. After that it runs off in strings, and the strings slow to drips.</p></div></div></div></section>
+
+<section class="band wet" id="boats"><div class="in"><h2>Boats that keep the sea out, until you hole them</h2>
+<p class="lead">In the game today the sea stands inside every floating canoe, with the nets and the fuel can under it. Water Pro keeps the inside of a boat dry. It says nothing about breaking that, so this part is our own.</p>
+<div class="live"><canvas id="tcv" tabindex="0" aria-label="Live 14 metre canoe on the sea. Tap the hull to make a hole, tap a hole to plug it, drag to look round. With the keyboard, arrow keys look round and Enter makes a hole."></canvas><p class="msg" id="tmsg">Launching the canoe…</p>
+<div class="bar" id="tbar"><div role="group" aria-label="Which canoe"><button class="b" data-t="0" aria-pressed="false">Today</button><button class="b" data-t="1" aria-pressed="true">Sea kept out</button></div>
+<div><button class="b" id="tplug">Plug every hole</button><button class="b" id="tbail" aria-pressed="false">Bail with a bucket</button><button class="b" id="tfull" aria-pressed="true">Loaded with nets and catch</button></div>
+<label class="s" for="thole">Next hole <input type="range" id="thole" min="4" max="50" value="40"></label>
+<div><button class="b" id="tfast" aria-pressed="false">Four times faster</button><button class="b" id="tpause" aria-pressed="false">Pause</button><button class="b" id="tnew">Start again</button></div></div></div>
+<p><b>Tap the hull to make a hole. Tap a hole to plug it. Drag to look round.</b></p>
+<div class="num"><div><small>Now</small><b id="n-s" aria-live="polite">Dry inside</b></div><div><small>Coming in</small><b id="n-q">0 litres a second</b></div><div><small>Water aboard</small><b id="n-a">0 tonnes</b></div><div><small>Side above the sea</small><b id="n-f">0 cm</b></div><div><small>Next hole</small><b id="n-h">40 cm wide</b></div></div>
+<div class="three"><div><h3>How the sea is kept out</h3><p>The water asks “am I inside this hull?” and is not drawn there. Nothing is laid over the boat, so it holds from below, through a hole, and when two boats touch.</p></div>
+<div><h3>How it gets in</h3><p>By the hole's size and how deep it is, the same rule ship engineers use. A hole above the waterline only leaks when a wave reaches it. Waves over the side count too.</p></div>
+<div><h3>What it does then</h3><p>The water inside has weight and slides to the low side. The boat sits lower, leans, takes waves over the side, and is lost. Plug the hole or bail in time and it lives.</p></div></div>
+<div class="dec">
+<div><b>A hollow in the sea, not a lid</b><p>Each boat carries a small table of its own inside shape. The sea checks the nearest eight boats at most, and only close to them.</p><p>Instead of the usual lid or mask. Unity's hides the water from above only, and Crest's breaks when two hulls overlap.</p></div>
+<div><b>Wallow or sink, by her condition</b><p>You settled this on 22 December. Canoe wood is lighter than water, so she floats while the wood can carry what is aboard. An engine, a catch or wet nets can be too much, and then she goes down. Throw the load over in time and she stays up. If she breaks in two, the half with the engine sinks and the other drifts.</p><p>Instead of one ending for every boat, or a throw of the dice.</p></div>
+<div><b>Anything can hole her: crashes, rocks, gunfire and you</b><p>Also settled by you. The hole follows the hit. By the same rule a bullet hole lets in about an eighth of a litre a second, so one is a nuisance and a hundred beat the bucket. A rock opens the bottom, which is the worst place. The game has no guns yet, so that part waits for them.</p><p>Instead of a health bar for boats.</p></div>
+<div><b>Holes come from the crash system we have</b><p>The cracking that breaks walls and barriers makes the hole and throws the splinters. A bigger hit makes a bigger hole. Hard enough, and she breaks in two, each half open at the break.</p><p>Instead of ready-made “damaged” boats, which always break in the same places.</p></div>
+<div><b>Flooding belongs to the physics, in Rust</b><p>The game's physics has no water yet. Floating, flooding and sinking are built together, so a canoe, a cooler box and a car all use the same rules.</p><p>Instead of an animation of sinking, which could not be stopped halfway.</p></div></div>
+<p><small>The canoe here is a 14 m one, the average length measured for sea canoes in Greater Accra. The load, the bucket (12 litres a second) and how fast it settles are my own guesses. Left loaded, this one goes down in about five minutes. Tap “Loaded” off and it only fills and wallows. “Four times faster” saves the wait.</small></p></div></section>
+
+<section class="band on-l" id="games"><div class="in"><h2>Nobody simulates the big wave</h2>
+<p>Every convincing breaker I could trace moves a stored wave shape along the crest. I found no game that runs a live simulation for the main break. Prints are always a map around the camera.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Game or demo</th><th>What they do</th><th>What we take</th><th>How sure</th></tr></thead><tbody id="gm"></tbody></table></div>
+<p style="margin-top:16px">For GTA V, GTA VI and Red Dead Redemption 2 I found only players' guesses about their shore waves, no word from Rockstar. I found nothing public on the shore waves of Death Stranding, Ghost of Tsushima or Yōtei, Forza Horizon 5, Far Cry 6 or recent Assassin's Creed games.</p></div></section>
+
+<section class="band sea" id="sea"><div class="in"><h2>What I propose for the sea</h2><p>Each decision, why, and what I turned down.</p><div class="dec" id="dsea"></div></div></section>
+
+<section class="band sand on-l" id="sand"><div class="in"><h2>Sand that has depth, grain and memory</h2>
+<div id="sandtxt"></div>
+<label class="s" for="wetr" style="max-width:420px;grid-template-columns:auto 1fr">Dry to wet <input type="range" id="wetr" min="0" max="100" value="0"></label>
+<div class="kinds" id="kinds"></div>
+<div id="sandmore"></div></div></section>
+
+<section class="band on-l" id="touch"><div class="in"><h2>Everything that touches the beach</h2>
+<p>Today three separate parts of the game know where feet, hooves and wheels are, and none of them tells anyone. The first job is one small stream of “this touched here, this hard” notes. Prints, ripples, splashes, drips and sound all read it.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Who</th><th>Dry sand</th><th>Damp sand</th><th>In the wash</th><th>Deeper water</th></tr></thead><tbody id="tt"></tbody></table></div>
+<div class="three"><div><h3>How a wave wipes a print</h3><p>Rims go first, then the toes. A shallow oval is left that holds water and shines, then it drains. My guess is two to five waves for a 3 cm print. I found no study that counted, so it should be checked against a film of a beach.</p></div><div><h3>Coming out of the water</h3><p>A sheet falls off in the first half second, then drips that slow down: about 8 seconds for skin and 25 for clothes. Adam already knows how to be wet; the game just never says where the water is.</p></div><div><h3>Rain</h3><p>Moderate rain lands about 740 drops a square metre each second, so rings are drawn by formula, never one by one. Rain also flattens small waves and pits dry sand.</p></div></div>
+<h3>Not in this round</h3><p>Nobody in the game can swim, and the physics has no water at all: no floating and no drag. Floating, drag and boats that flood come as the last step, together. Swimming is a task of its own.</p></div></section>
+
+<section class="band sea" id="make"><div class="in"><h2>Everything is a thing you can make, edit and delete</h2>
+<p>You pointed out I was writing fixed values. Now every part of the sea and the shore is an object in Entities, and the coast you start with is made of the same objects. A default is only a first setting.</p>
+<h3>The Sea opens into six parts</h3><p>Hide any of them with its eye. Inspect shows one alone, brought close, with everything else out of the way.</p>
+<div class="parts"><div id="ptree" role="group" aria-label="Parts of the Sea"></div><div><div class="pview"><svg id="pcut" viewBox="0 0 960 540" role="img" aria-label="A cut through the sea, showing the parts that are not hidden"></svg><div id="pbar" hidden><b id="pname"></b><button class="b" id="pprev">Previous</button><button class="b" id="pnext">Next</button><button class="b" id="pdone">Done</button></div></div><p id="pwhat" role="status"></p></div></div>
+<h3>What you can place</h3><p>Each has a draw tool, nodes, Properties, copy, merge, undo and delete, like roads and grass.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Object</th><th>What you set</th><th>Delete it and</th></tr></thead><tbody id="things"></tbody></table></div>
+<h3>Each beach gets its own character</h3><p>A first set, made only of those objects, so you can change any of it. These are designs; I found no survey of these beds.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Place</th><th>Made of</th></tr></thead><tbody id="places"></tbody></table></div>
+<p style="margin-top:16px">Editing costs nothing while you play. A change is baked into small maps, off the main thread, and the game reads only the maps.</p></div></section>
+
+<section class="band wet" id="rust"><div class="in"><h2>What becomes Rust</h2>
+<p>Almost none of the sea is Rust today. These loops can move, and none has a reason to stay. Speeds are the ones noted in our own code; I ran no benchmark, as you asked for the beach.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>What</th><th>How often</th><th>Today</th><th>When</th></tr></thead><tbody>
+<tr><td>The wash up the sand</td><td>Every frame, on the main thread</td><td>40,960 small steps, noted as about 1 ms</td><td>First, into a worker</td></tr>
+<tr><td>Wave height under a point</td><td>Every frame, and for boats</td><td>6,400 lookups for the wash alone</td><td>First, and physics can use it</td></tr>
+<tr><td>Is the sea in view</td><td>Every frame</td><td>2,304 lookups</td><td>Done on 22 December, by the beach session</td></tr><tr><td>Nearest stretch of coast</td><td>Every frame</td><td>512 distances, twice</td><td>With the first</td></tr>
+<tr><td>Prints, splashes and events</td><td>Every frame</td><td>Does not exist</td><td>Starts in Rust</td></tr>
+<tr><td>Boats floating and flooding</td><td>Every frame, for boats near you</td><td>5 wave lookups a hull, in TypeScript; no flooding</td><td>Last step, with the physics</td></tr><tr><td>Wave arrivals and breaking</td><td>Once a wave</td><td>Does not exist</td><td>Starts in Rust</td></tr>
+<tr><td>Inland water map</td><td>At load</td><td>19.7 million cells, noted as 0.7 s</td><td>Second round, the biggest gain at load</td></tr>
+<tr><td>Wave noise, coast tracing, sea outline</td><td>At load</td><td>Partly on the main thread</td><td>Second round</td></tr>
+<tr><td>Sea bed after an edit</td><td>On Save</td><td>Noted as 0.3 to 0.7 s</td><td>Last</td></tr></tbody></table></div>
+<p style="margin-top:14px">What stays in TypeScript is only calls to the graphics card, which Rust cannot make.</p></div></section>
+
+<section class="band on-l" id="cost"><div class="in"><h2>High has no room left</h2>
+<p class="lead">Every number here is an estimate. High already misses its target before any of this, and the sea adds 2.6 ms to a frame on the beach (measured 10 October). So the free fixes come first, and the dear parts wait until something else gets cheaper.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Part</th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr></thead><tbody id="ct"></tbody></table></div>
+<p style="margin-top:14px">Waves arrive in the same places on every preset, because all four read the same wave list. Away from a beach, all of it costs nothing.</p></div></section>
+
+<section class="band sand" id="calls"><div class="in"><h2>What you decided</h2><p>Your answers of 22 December, and what each one changes. Nothing is waiting on you.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>About</th><th>You said</th><th>So</th></tr></thead><tbody id="decided"></tbody></table></div></div></section>
+
+<section class="band sand" id="order" style="background:var(--bg)"><div class="in"><h2>Two sessions, one agreement</h2>
+<p>They build in a playground page first. Nothing in the live game changes until you have seen it. Each part is built together with its object in the editor. They test one small page at a time, with the rest of the game off.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Step</th><th>Sea session</th><th>Shore session</th></tr></thead><tbody>
+<tr><td>1</td><td>The Sea’s six parts, with eyes and Inspect. The wash and the wave height in Rust, matching today’s result</td><td>The event stream: your feet, then animals, wheels and the crowd</td></tr>
+<tr><td>2</td><td>Weather and shadows in, distortion fixes, the close-up water, foam with a body</td><td>The sand material and its kinds, with sparkle and wetness</td></tr>
+<tr><td>3</td><td>Swell in sets, rolling in as white water</td><td>The sand map: prints, ruts, hooves, with depth</td></tr>
+<tr><td>4</td><td>New bed, then the lip and the crash</td><td>The wash wipes the sand; pools in prints</td></tr>
+<tr><td>5</td><td>Light through the wave, then spray</td><td>Ripples, splashes with real drops, drips, rain, sound</td></tr>
+<tr><td>6</td><td>The sea kept out of hulls (this can come first, it is small on its own)</td><td>Floating, holes and flooding in the physics</td></tr></tbody></table></div>
+<h3>What they agree on</h3><p>One Rust function answers “how high is the water here, how deep, how fast”, and one list says where the edge of the wash is this frame. The sea session makes both. The shore session only reads them. That is what makes prints vanish exactly where the water is drawn, even though the sea and the sand are drawn by two separate graphics devices.</p></div></section>
+
+<section class="band on-l" id="sources"><div class="in"><h2>Sources, and what I could not confirm</h2>
+<ul class="src" id="src"></ul>
+<h3>Not confirmed</h3><ul class="src" id="nov"></ul>
+<p><small>The full reports, with a link for every claim, are in docs/research/sea-shore: 01 sea and breaking waves, 02 sand and wet shore, 03 interaction, 04 Rust inventory, 05 your three links and the boats.</small></p></div></section>
+
+<script src="data.js"></script><script src="beach.js"></script><script src="close.js"></script><script src="edge.js"></script><script src="boat.js"></script><script src="surf.js"></script><script src="parts.js"></script><script src="page.js"></script>
+</body></html>

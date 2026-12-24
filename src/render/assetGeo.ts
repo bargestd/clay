@@ -10,6 +10,7 @@ import { fitScale, fitTargetFor } from '../editor/vendor/sculptor/modules/assets
 import { protoTemplate } from '../editor/vendor/sculptor/modules/assets/proceduralAssets';
 import type { AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
+import { craftTemplate, isCraft } from './craft';
 import { Kit, L, type Surf } from './kit/build';
 import { isKit, kitModel } from './kit/models';
 
@@ -23,8 +24,9 @@ export interface MatData {
   transparent: boolean; opacity: number; alphaTest: number; vertexColors: boolean; maps: Record<string, TexData>;
 }
 export interface PartData { slot: Slot; attrs: Record<string, AttrData>; index: Uint16Array | Uint32Array | null; material?: MatData }
-/** a model: its parts, its box (min x y z, max x y z, in its own frame), the scale that fits it to its category */
-export interface TemplateData { parts: PartData[]; box: number[]; fit: number; bytes: number }
+/** a model: its parts, its box (min x y z, max x y z, in its own frame), the scale that fits it to its category; `lods`: its leaner
+ *  levels, each drawn from `far` (m) on; `hull`: a boat's inside as a volume (wasm/accra-sea craft.rs hull) */
+export interface TemplateData { parts: PartData[]; box: number[]; fit: number; bytes: number; lods?: { far: number[]; parts: PartData[][] }; hull?: Float32Array }
 /** what the page says a model is (its library entry) */
 export interface ModelDef { kind: 'procedural' | 'gltf' | 'group'; proto?: string; url?: string; category: string }
 
@@ -45,9 +47,9 @@ export interface BatchData {
 export const BLOCK = 500;
 
 /** what floats, and how deep it sits (m: its model's origin under the water's level): the props kit's whole canoes
- *  (their keel 0.05 m over the origin amidships, so 0.23 m in the water; not the broken ones) and Clay's mooring buoy */
+ *  (their keel 0.05 m over the origin amidships, so 0.23 m in the water; not the broken ones), its jet skis and Clay's mooring buoy */
 export function floatDraft(asset: string): number | null {
-  return asset.startsWith('accra/canoe#') ? 0.28 : asset === 'proc/buoy' ? 0.25 : null;
+  return asset.startsWith('accra/canoe#') ? 0.28 : asset.startsWith('accra/jetski#') ? 0.2 : asset === 'proc/buoy' ? 0.25 : null;
 }
 
 /** the water at a point: its level (m), sea (0) or inland (1), and how deep it is there (m), or null on land */
@@ -147,7 +149,8 @@ function matOf(m: THREE.MeshStandardMaterial): MatData {
 let gltf: { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.Group }> } | null = null;
 
 /** a model made: the kit's own, Clay's procedural made over, or a GLB loaded (null: nothing makes it) */
-export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?: boolean } = {}): Promise<TemplateData | null> {
+export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?: boolean; craft?: string } = {}): Promise<TemplateData | null> {
+  if (isCraft(id)) return craftTemplate(id, o.craft ?? '', o.flags !== false);
   const parts: PartData[] = [], box = new THREE.Box3();
   let bytes = 0;
   const add = (g: THREE.BufferGeometry | null, slot: Slot, material?: MatData) => {
@@ -159,7 +162,7 @@ export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?
     parts.push(partOf(g, slot, material));
   };
   if (isKit(id) && id !== 'accra/placeholder') {
-    const k = kitModel(id, o);
+    const k = kitModel(id);
     if (k) {
       const { single, double } = k.done();
       add(single, 'kit'); add(double, 'kitD');
@@ -226,7 +229,7 @@ export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?
 /** every typed array of a template (to transfer it) */
 export function transferOf(t: TemplateData): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>();
-  for (const p of t.parts) {
+  for (const p of [...t.parts, ...(t.lods?.parts.flat() ?? [])]) {
     for (const a of Object.values(p.attrs)) out.add(a.array.buffer as ArrayBuffer);
     if (p.index) out.add(p.index.buffer as ArrayBuffer);
     for (const m of Object.values(p.material?.maps ?? {})) out.add(m.data.buffer as ArrayBuffer);

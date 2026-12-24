@@ -168,10 +168,12 @@ struct AccraUniforms {
   // min x, min z, max x, max z
   coastBounds: vec4f,
   detailBounds: vec4f,
-  // xy: world xz of the local frame's origin
+  // xy: world xz of the local frame's origin; z, w: 1 where the water, the foam is hidden (the editor's eyes on the
+  // Sea's parts; 0, 0 is gpuocean's own)
   origin: vec4f,
   // The stretch of shore where the film and its ribbon are drawn: xy its centre (the coast point nearest the camera),
-  // z its radius (0: no film, the camera is far from any beach). Only there does the grid end at the junction.
+  // z its radius (0: no film, the camera is far from any beach). Only there does the grid end at the junction. w: 1
+  // where the bed under the water is hidden (deep water everywhere)
   film: vec4f,
   // the game's sky, in gpuocean's radiance units: colour high up (w: 1 = the sea reflects this sky rather than
   // gpuocean's own) and at the horizon (w: strength of the glow around the sun)
@@ -190,8 +192,42 @@ struct AccraUniforms {
   // sheltered water (binding 18). x: its turbidity, y: its chlorophyll, z: the share of the waves it does not have,
   // w: 1 when the texture is there
   calmLook: vec4f,
-  // rgb: albedo of the ground under it
+  // rgb: albedo of the ground under it, w: the first wave that has a strip of the surf's own mesh (../surfMesh.wgsl)
   calmBed: vec4f,
+  // The new look (ocean.wgsl SURF; Quality.surf). x, y: the still depths (m) over which the sea hands its bed over to the
+  // host, which shows its own ground through the water in the shallows; z: how much the ripples differ from patch to
+  // patch; w: how much sand the wash carries
+  look: vec4f,
+  // the weather over it. x: the share of the sun that reaches the water (1 a clear sky), y: rain, 0 to 1, z: the wind's
+  // strength against the sea breeze's (1), w: free
+  air: vec4f,
+  // xy: the way the wind blows (x, z), zw: how far the wind has carried the ruffled patches (m)
+  wind: vec4f,
+  // the foam's body. x: how much shows through its thin parts, y: its relief close up, z: its bubbles, w: free
+  foamLook: vec4f,
+  // the surf (../surf.wgsl). x: the tide (m over the mean sea), y: how much surf there is, z: the seconds between waves,
+  // w: how many of `waves` there are
+  surf: vec4f,
+  // the map of places near the camera: xy its north-west corner, z 1 / its side (1/m), w: whether the surf's own
+  // mesh is drawn
+  place: vec4f,
+  // the waves on their way in, the newest first: seconds since it set out, its height in deep water (m), a number of its
+  // own; and in w, one of these a wave: seconds later a metre along x, along z, what is added to that, how much foam
+  waves: array<vec4f, 20>,
+  // the spray (../surfMesh.wgsl). x: how many drops, y: how many waves have a strip, z: the view's height, 1 / tan(half its
+  // angle), w: how many boats are near (../hull.wgsl)
+  spray: vec4f,
+  // the wind's own short waves (../windsea.wgsl), two of these a sheet: the way its tile lies (cos, sin), 1 / its side (1/m), the mean
+  // square of its slopes; where the local frame's origin lies in it (u, v), how many times their own length its waves are, how far its
+  // water goes round
+  sheets: array<vec4f, 6>,
+  // the water seen from in it (../../composite.ts under()): the light it gives back looked along level just under the surface (rgb, this
+  // frame's radiance), w: how fast the daylight goes with depth, against what a ray loses; and what a ray loses a metre (rgb), w: 1
+  // while the surface's grid is drawn in about the eye (ocean.wgsl warpVertex)
+  under: vec4f,
+  underSigma: vec4f,
+  // where the wakes' tiles lie (../../wakeRead.wgsl): the corner in the local frame (x, z), 1 / its side, 1 while there is a wake in it
+  wakes: array<vec4f, 4>,
 }
 @group(0) @binding(16) var<uniform> accra: AccraUniforms;
 
@@ -233,10 +269,10 @@ fn accraInland(xz: vec2f, cell: f32) -> bool {
       && accraBed(xz + vec2f(0.0, r)) > 0.45 && accraBed(xz - vec2f(0.0, r)) > 0.45;
 }
 
-// Height of the water's surface above sea level: 0 for the sea; inland, the terrain's where the nearest water is (the
+// Height of the water's surface above sea level: the tide's for the sea (0 without the surf); inland, the terrain's where the nearest water is (the
 // pipeline flattened it under every water body, and the game paints it as water there).
 fn accraLevel(xz: vec2f) -> f32 {
-  if (accra.levelRect.w < 0.5) { return 0.0; }
+  if (accra.levelRect.w < 0.5) { return accra.surf.x; }
   return accraTap(levelTex, accra.levelRect, xz);
 }
 
@@ -268,10 +304,14 @@ fn accraSea(xz: vec2f) -> vec2f {
     let fade = smoothstep(0.0, 300.0, eC);
     // (a lookup next to an unstored texel interpolates towards +-4096: it fades out before it can mislead)
     s = mix(s, dw, (1.0 - smoothstep(55.0, 90.0, abs(dw))) * fade);
-    // the terrain's own beach under the water (TerrainSampler coastModel): 1:29 within 20 m, blended out by 45 m
-    bed = mix(bed, dw * 0.035, (1.0 - smoothstep(20.0, 45.0, abs(dw))) * fade * step(dw, 0.0));
+    // the terrain's own beach under the water (TerrainSampler coastModel): 1:29 within 20 m, blended out by 45 m; with the
+    // surf a real beach's bed (surf.wgsl). x: its height, y: how much of it there is
+    let beach = accraBeach(dw, xz);
+    bed = mix(bed, beach.x, beach.y * fade);
   }
-  return vec2f(s, bed);
+  // (the water is worked out as if it lay at 0: where the tide has it higher, the ground lies as much lower and the
+  // waterline further up the beach)
+  return vec2f(s - accra.surf.x / u.slope, bed - accra.surf.x);
 }
 
 fn coastSDF(xz: vec2f) -> f32 {

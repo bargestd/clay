@@ -837,6 +837,22 @@
         "--strictPort"
       ],
       "port": 5395
+    },
+    {
+      "name": "accra-surf",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "SHOT_DIR=docs/screens/look/sea exec npx vite --config tools/vite.surf.config.ts --port 5401 --host 127.0.0.1 --strictPort"
+      ],
+      "port": 5401,
+      "autoPort": false
+    },
+    {
+      "name": "gpuocean",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "5404", "--bind", "127.0.0.1", "--directory", "/Users/kobina/WebstormProjects/gpuocean"],
+      "port": 5404
     }
   ]
 }

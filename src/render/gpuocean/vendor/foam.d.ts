@@ -3,5 +3,5 @@ export class FoamSim {
   views: GPUTextureView[];
   index: number;
   bind(uniformBuffer: GPUBuffer, waveTexture: GPUTexture | null, simView: GPUTextureView | null, sdfView: GPUTextureView | null, extra?: GPUBindGroupEntry[]): void;
-  render(encoder: GPUCommandEncoder): void;
+  render(encoder: GPUCommandEncoder, rows?: number): void;
 }

@@ -11,7 +11,7 @@ import { SculptField } from '../gen/sculpt';
 import { batchesOf, makeTemplate, transferOf, type ModelDef, type TemplateData } from '../render/assetGeo';
 import type { AssetPlace } from '../data/worldEdits';
 import { classAt, placeHandlers, type PlaceCtx } from '../gen/place/handlers';
-import { setFloaters } from '../gen/place/buoy';
+import { setBeaches, setFloaters } from '../gen/place/buoy';
 import { inside } from '../gen/place/geom';
 import type { WaterAt } from '../render/assetGeo';
 import { coastDistance } from '../render/gpuocean/coastField';
@@ -25,7 +25,7 @@ export type PlaceRequest =
   | { id: number; type: 'init'; terrain: TerrainData; classes: Classes | null; frame: FrameInfo; dataRoot: string }
   | { id: number; type: 'classes'; classes: Classes }
   | { id: number; type: 'sculpt'; tiles: Record<string, Float32Array | null> }
-  | { id: number; type: 'template'; asset: string; def: ModelDef | null; /** a canoe without its flags (the flag asset's) */ noFlags?: boolean }
+  | { id: number; type: 'template'; asset: string; def: ModelDef | null; /** a canoe without its flags (the flag asset's) */ noFlags?: boolean; /** textures/craft.bin (src/render/craft.ts) */ craft?: string }
   | { id: number; type: 'batches'; list: AssetPlace[] }
   | { id: number; type: string; [k: string]: unknown };
 
@@ -131,6 +131,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       case 'init': {
         const r = m as Extract<PlaceRequest, { type: 'init' }>;
         terrain = new TerrainSampler(r.terrain, true);
+        if (r.terrain.beach) setBeaches(r.terrain.beach);      // (the surf under what floats: src/gen/place/buoy.ts)
         Object.assign(ctx, { terrain, classes: r.classes, frame: r.frame, dataRoot: r.dataRoot });
         decksForget();
         return reply(m.id, true);
@@ -157,7 +158,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       }
       case 'template': {
         const r = m as Extract<PlaceRequest, { type: 'template' }>;
-        const t: TemplateData | null = await makeTemplate(r.asset, r.def, { flags: !r.noFlags });
+        const t: TemplateData | null = await makeTemplate(r.asset, r.def, { flags: !r.noFlags, craft: r.craft });
         if (t) models.set(r.asset, { box: t.box, fit: t.fit, kit: t.parts.some((p) => p.slot === 'kit' || p.slot === 'kitD') });
         return reply(m.id, t, t ? transferOf(t) : []);
       }

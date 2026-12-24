@@ -45,13 +45,16 @@ export class FoamSim {
     }))
   }
 
-  render(encoder) {
+  // ACCRA: `rows` how many of its rows are ever read (the film's: gpuocean's island has the rest, and there is none here);
+  // the others are left cleared
+  render(encoder, rows = 0) {
     const dst = this.index ^ 1
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: this.views[dst], loadOp: 'clear', storeOp: 'store' }],
     })
     pass.setPipeline(this.pipeline)
     pass.setBindGroup(0, this.bindGroups[this.index])
+    if (rows > 0) pass.setScissorRect(0, 0, this.textures[dst].width, rows)
     pass.draw(3)
     pass.end()
     this.index = dst

@@ -9,6 +9,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import type { Items } from '../ui/panel/items';
 import { aquaticPanel } from './aquatic';
 import { seaLifePanel } from './seaLife';
+import { seaPartPanel } from './seaPart';
 import { grassPanelOf } from './grass';
 import { assetsPanel } from './asset';
 import { blocksPanel } from './block';
@@ -34,6 +35,7 @@ import { roadsPanel } from './roads';
 import { sculptPanel } from './sculpt';
 import { settlementsPanel } from './settlement';
 import { soundPanel } from './sound';
+import { seaObjectsPanel } from './seaObjects';
 import { structuresPanel } from './structures';
 import { textPanel } from './text';
 import { lightPanel } from './lights';
@@ -54,6 +56,17 @@ export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
   aquatic: aquaticPanel,
   sealife: seaLifePanel,
   'g:sealife': seaLifePanel,
+  seaparts: seaPartPanel,
+  surf: seaObjectsPanel,
+  rip: seaObjectsPanel,
+  boatrun: seaObjectsPanel,
+  waterlook: seaObjectsPanel,
+  seabar: seaObjectsPanel,
+  seabed: seaObjectsPanel,
+  rockshelf: seaObjectsPanel,
+  harbour: seaObjectsPanel,
+  wavestyles: seaObjectsPanel,
+  'g:wavestyles': seaObjectsPanel,
   grass: grassPanelOf,
   'g:grass': grassPanelOf,
   assets: assetsPanel,

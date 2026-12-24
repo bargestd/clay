@@ -367,9 +367,8 @@ function signPost(design: number, tint: number): Kit {
 }
 
 // ------------------------------------------------------------------ the coast
-/** the canoes' hull colours, by design */
-const CANOE_TINTS = [0x1f6fb5, 0xc23b22, 0x2e8b4a, 0xe8b820];
-
+// (the canoes and the jet skis themselves are made in Rust, at three levels of detail: src/render/craft.ts, wasm/accra-sea craft.rs;
+// what the page needs of a canoe's shape is here: her section, the same as craft.rs `section`)
 const CANOE_LN = 14, CANOE_B = 1.05;
 /** a canoe's section at t along it (0 bow, 1 stern), a round it from the +z gunwale (0..pi): (z, y) in its model */
 function canoeSection(t: number, a: number): [number, number] {
@@ -381,153 +380,8 @@ function canoeSection(t: number, a: number): [number, number] {
 
 /** a whole canoe's flags, bow, stern and amidships: where each pole stands in its model (on the gunwales' line, on the
  *  middle), its height, and its flag's size; drawn by the flag asset (src/render/flags) where Quality.flags is on, and
- *  then left out of the model (kitModel's `flags`) */
+ *  then left out of the model (assetGeo.ts makeTemplate's `flags`) */
 export const CANOE_FLAGS = [0.04, 0.96, 0.5].map((t) => ({ x: (t - 0.5) * CANOE_LN, y: canoeSection(t, 0)[1], z: 0, h: 1.6, fly: 0.7, hoist: 0.45 }));
-
-/** where a broken canoe broke: the piece kept runs from its end (the bow's, t = 0, or the stern's, t = 1) to the break,
- *  which crosses the hull at t = `at(a)` (a: round the section from the +z gunwale, 0..pi) */
-interface Break { bow: boolean; at: (a: number) => number }
-
-/** a Fante fishing canoe (Jamestown, Chorkor, Teshie): a dugout hull with planked sides raised at bow and stern, its
- *  painted band and motto down both sides, thwarts, an outboard on its bracket, flags at the ends, a heap of nets.
- *  Broken (`brk`): the piece of it up to the break, a wreck (its paint faded by the sun, the break's raw wood and
- *  splinters showing, no outboard, flags or nets) */
-function canoe(design: number, hullTint: number, brk?: Break, k = new Kit(), flags = true): Kit {
-  const Ln = CANOE_LN, B = CANOE_B, n = 28, m = 9;
-  // (a wreck's paint, bleached towards the grey of old timber)
-  const tint = brk ? new THREE.Color(hullTint).lerp(new THREE.Color(0xb3ab9c), 0.45).getHex() : hullTint;
-  // the hull: stations along x, a U section (a, from one gunwale round the keel to the other, 0..pi); outside, and
-  // inside in timber
-  const sec = canoeSection;
-  const ring = (t: number) => Array.from({ length: m }, (_, j) => sec(t, (Math.PI * j) / (m - 1)));
-  /** the stretch of t a grid's row at section angle a keeps (all of [t0, t1], or up to the break) */
-  const span = (a: number, t0: number, t1: number): [number, number] =>
-    !brk ? [t0, t1] : brk.bow ? [t0, Math.min(t1, brk.at(a))] : [Math.max(t0, brk.at(a)), t1];
-  /** whether a point at t on the section angle a is on the piece kept */
-  const kept = (t: number, a: number) => !brk || (brk.bow ? t <= brk.at(a) : t >= brk.at(a));
-  // (texture u runs with t over the grid's whole [t0, t1], so a break cuts the paint and the motto, not squeezes them)
-  const grid = (a0: number, a1: number, rows: number, push: number, inside: boolean, t0 = 0, t1 = 1, steps = n) => {
-    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      for (let j = 0; j <= rows; j++) {
-        const a = a0 + ((a1 - a0) * j) / rows, [lo, hi] = span(a, t0, t1), t = lo + ((hi - lo) * i) / steps, x = (t - 0.5) * Ln;
-        const [z, y] = sec(t, a);
-        pos.push(x, y + (inside ? 0.04 : 0), z * push);
-        uv.push((t - t0) / (t1 - t0), j / rows);
-      }
-    }
-    const w = rows + 1;
-    for (let i = 0; i < steps; i++) for (let j = 0; j < rows; j++) {
-      const a = i * w + j, b = a + w;
-      // (rows run from the +z gunwale down round the keel: x by the row's way is inward, so the outside winds the other way)
-      if (inside) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-  };
-  // (a piece has its stations along its own length, as dense as the whole hull's, and twice the rows round its section:
-  // the break's line is drawn by them)
-  const hullSteps = brk ? Math.ceil(n * 0.62) : n, hullRows = brk ? 2 * (m - 1) : m - 1;
-  k.add(grid(0, Math.PI, hullRows, 1, false, 0, 1, hullSteps), new THREE.Matrix4(), { layer: L.woodPainted, paint: 1, tint }, { su: Ln, sv: 2.4 });
-  k.add(grid(0, Math.PI, hullRows, 0.94, true, 0, 1, hullSteps), new THREE.Matrix4(), { layer: L.timber, tint: 0xb89a7a }, { su: Ln, sv: 2.4 });
-  // the painted band and motto down each side, from the gunwale two thirds of the way to the keel: the design twice
-  // along the hull, read from bow to stern on one side and stern to bow on the other (right way up on both)
-  const { s, v0 } = signSurf(design, 0);
-  // (on the +z side the gunwale is the grid's first row and the text runs with x; on the -z side, the last row, and it
-  // runs against x: a viewer on either side reads it left to right)
-  for (const [a0, a1, far] of [[0.02, 0.36 * Math.PI, false], [0.64 * Math.PI, Math.PI - 0.02, true]] as [number, number, boolean][]) {
-    const g = grid(a0, a1, 4, 1.012, false, 0.1, 0.9, brk ? 20 : 32), uv = g.getAttribute('uv') as THREE.BufferAttribute;
-    for (let i = 0; i < uv.count; i++) {
-      const u = uv.getX(i) * 2, v = uv.getY(i);
-      uv.setXY(i, far ? 2 - u : u, v0 + (far ? 1 - v : v) * 0.5);
-    }
-    k.add(g, new THREE.Matrix4(), { ...s, double: true }, 'raw');
-  }
-  // the stem and stern posts closing the ends (a piece keeps its own end's)
-  for (const t of [0, 1]) {
-    if (!kept(t, Math.PI / 2)) continue;
-    const [, yTop] = sec(t, 0), [, yKeel] = sec(t, Math.PI / 2), x = (t - 0.5) * Ln;
-    k.boxM(at(x + (t ? -0.04 : 0.04), (yTop + yKeel) / 2, 0), 0.16, yTop - yKeel + 0.1, 2 * B * 0.07 + 0.04, { layer: L.woodPainted, paint: 1, tint });
-  }
-  // gunwale rails, thwarts (up to the break)
-  for (const sd of [-1, 1]) {
-    const a = sd > 0 ? 0 : Math.PI;
-    const pts = Array.from({ length: 15 }, (_, i) => 0.03 + (0.94 * i) / 14).filter((t) => kept(t, a));
-    if (brk) pts.splice(brk.bow ? pts.length : 0, 0, brk.at(a) + (brk.bow ? -0.004 : 0.004));
-    if (pts.length < 2) continue;
-    k.tube(pts.map((t) => { const r = ring(t); return new THREE.Vector3((t - 0.5) * Ln, r[0][1] + 0.02, sd * r[0][0]); }), 0.04, 4, { layer: L.timber }, brk ? 10 : 18);
-  }
-  for (const t of [0.25, 0.4, 0.55, 0.7]) {
-    if (!kept(t + 0.01, 0) || !kept(t + 0.01, Math.PI) || !kept(t - 0.01, 0) || !kept(t - 0.01, Math.PI)) continue;
-    const r = ring(t);
-    k.box((t - 0.5) * Ln, r[0][1] - 0.15, 0, 0.18, 0.05, 2 * r[0][0] * 0.95, { layer: L.timber });
-  }
-  if (brk) {
-    // the break: the planks' raw ends between the outside and the inside, round the section, and splinters off them
-    // (on the hull's own rows, so its edges meet the outside's and the inside's)
-    const raw: Surf = { layer: L.timber, tint: 0xe2cfaa, double: true }, rows = hullRows, pos: number[] = [], idx: number[] = [], uv: number[] = [];
-    for (let j = 0; j <= rows; j++) {
-      const a = (Math.PI * j) / rows, t = brk.at(a), [z, y] = sec(t, a), x = (t - 0.5) * Ln;
-      pos.push(x, y, z, x, y + 0.04, z * 0.94);
-      uv.push(j / rows, 0, j / rows, 1);
-      if (j < rows) idx.push(j * 2, j * 2 + 2, j * 2 + 1, j * 2 + 1, j * 2 + 2, j * 2 + 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    k.add(g, new THREE.Matrix4(), raw, { su: 3, sv: 0.05 });
-    const out = brk.bow ? 1 : -1;
-    for (const [a, len, tilt] of [[0.18, 0.42, 0.25], [0.55, 0.3, -0.35], [1.2, 0.36, 0.15], [1.95, 0.28, -0.2], [2.6, 0.45, 0.3], [2.95, 0.25, -0.1]] as [number, number, number][]) {
-      const t = brk.at(a), [z, y] = sec(t, a), x = (t - 0.5) * Ln;
-      // (a splinter: a sliver of the plank, sticking out of the break and bent off its line)
-      k.boxM(at(x + out * len * 0.42, y + 0.02, z * 0.97, 0, tilt * out, tilt * 0.6), len, 0.025, 0.06 + 0.04 * (a % 1), { layer: L.timber, tint: 0xd9c49e });
-    }
-    return k;
-  }
-  // the outboard on its bracket at the stern (port side aft), a fuel tank
-  const st = ring(0.88)[0];
-  k.box(0.38 * Ln, st[1] - 0.2, -st[0] - 0.1, 0.25, 0.25, 0.3, { layer: L.timber });
-  k.box(0.38 * Ln, st[1] - 0.05, -st[0] - 0.2, 0.32, 0.45, 0.42, { layer: L.plastic, paint: 1, tint: 0x1d1d1f });
-  k.box(0.38 * Ln, st[1] - 0.9, -st[0] - 0.2, 0.1, 0.85, 0.12, { layer: L.steel, metal: 0.6 });
-  k.box(0.3 * Ln, ring(0.8)[3][1] + 0.02, 0, 0.45, 0.3, 0.3, { layer: L.plastic, paint: 1, tint: C.red });
-  // flags on poles at bow and stern (the flag asset's where it is on: CANOE_FLAGS)
-  if (flags) for (const [t, col] of [[0.04, C.yellow], [0.96, C.red], [0.5, C.green]] as [number, number][]) {
-    const r = ring(t), x = (t - 0.5) * Ln, y = r[0][1];
-    k.bar({ x, y, z: 0 }, { x, y: y + 1.6, z: 0 }, 0.02, 4, { layer: L.timber });
-    k.quad(0.7, 0.45, at(x - 0.36, y + 1.35, 0, 0, 0, 0), { layer: L.fabric, paint: 1, tint: col, double: true });
-  }
-  // a heap of nets amidships
-  for (let i = 0; i < 6; i++) k.add(new THREE.IcosahedronGeometry(0.35, 0), at(-1.5 + i * 0.45, ring(0.45)[4][1] + 0.25, (i % 2 - 0.5) * 0.25, 0, i, 0, 1.3, 0.5, 1), { layer: L.fabric, paint: 1, tint: [0x2f6b4a, 0x2a4a7a, 0x1d5a5a][i % 3] });
-  return k;
-}
-
-/** a break across the hull, a little ragged: the planks gave at different places round it (t by section angle) */
-const ragged = (t0: number, slant: number) => (a: number) =>
-  t0 + slant * Math.cos(a) + 0.009 * Math.sin(a * 7.3 + 1.1) + 0.006 * Math.sin(a * 13.1);
-
-/** half a canoe, broken across in the middle (a wreck on the beach or the sea bed), its middle at the origin: the bow
- *  half or the stern half */
-function canoeHalf(design: number, hullTint: number, bow: boolean): Kit {
-  const k = new Kit();
-  // (the whole canoe's frame moved so the half's own middle is the model's: the gizmo sits on it)
-  k.within(at(bow ? 3.5 : -3.5, 0, 0), () => canoe(design, hullTint, { bow, at: ragged(0.5, 0.01) }, k));
-  return k;
-}
-
-/** a canoe broken diagonally across, its two pieces lying where they fell: the stern piece pulled off a little and
- *  turned */
-function canoeBroken(design: number, hullTint: number): Kit {
-  const k = new Kit(), brk = ragged(0.47, 0.11);
-  canoe(design, hullTint, { bow: true, at: brk }, k);
-  k.within(at(0.75, 0, 0.4, 0, -0.16, 0), () => canoe(design, hullTint, { bow: false, at: brk }, k));
-  return k;
-}
 
 /** a Chorkor fish smoker: a long oven of cement-rendered block, fire mouths along the front, trays of fish on top */
 function fishSmoker(): Kit {
@@ -629,13 +483,13 @@ export const KIT_DEFS: KitDef[] = [
   ...[0, 2].map((i) => ({ id: `accra/canoe-bow#${SIGN.canoe0 + i}`, name: `Half canoe, bow end ${i / 2 + 1}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat wreck broken half old' })),
   ...[1, 3].map((i) => ({ id: `accra/canoe-stern#${SIGN.canoe0 + i}`, name: `Half canoe, stern end ${(i + 1) / 2}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat wreck broken half old' })),
   { id: `accra/canoe-broken#${SIGN.canoe2}`, name: 'Canoe broken diagonally', category: 'Accra coast', icon: '🛶', tags: 'canoe boat wreck broken diagonal old' },
+  ...['blue and pink', 'green', 'black and red'].map((c, i) => ({ id: `accra/jetski#${i}`, name: `Jet ski, ${c}`, category: 'Accra coast', icon: '🌊', tags: 'jet ski jetski boat water beach' })),
   { id: 'accra/fish-smoker', name: 'Fish smoker', category: 'Accra coast', icon: '🐟', tags: 'fish smoker oven chorkor' },
   { id: 'accra/handcart', name: "Truck pusher's cart", category: 'Accra trade', icon: '🛒', tags: 'cart truck pusher' },
 ];
 
-/** a kit model by its library id (null: not one of the kit's); `flags` false: a canoe without its flags (the flag
- *  asset flies them) */
-export function kitModel(id: string, o: { flags?: boolean } = {}): Kit | null {
+/** a kit model by its library id (null: not one of these; the boats are src/render/craft.ts's) */
+export function kitModel(id: string): Kit | null {
   const [base, v] = id.split('#'), n = Number(v ?? 0);
   switch (base) {
     case 'accra/container-shop': return containerShop(n, SHOP_SIGNS.find((s) => s[0] === n)?.[2] ?? C.containerBlue);
@@ -653,10 +507,6 @@ export function kitModel(id: string, o: { flags?: boolean } = {}): Kit | null {
     case 'accra/mast': return mast();
     case 'accra/billboard': return billboard(n);
     case 'accra/signpost': return signPost(n, C.blue);
-    case 'accra/canoe': return canoe(n || SIGN.canoe0, CANOE_TINTS[(n - SIGN.canoe0) & 3], undefined, new Kit(), o.flags !== false);
-    case 'accra/canoe-bow': return canoeHalf(n || SIGN.canoe0, CANOE_TINTS[(n - SIGN.canoe0) & 3], true);
-    case 'accra/canoe-stern': return canoeHalf(n || SIGN.canoe0, CANOE_TINTS[(n - SIGN.canoe0) & 3], false);
-    case 'accra/canoe-broken': return canoeBroken(n || SIGN.canoe0, CANOE_TINTS[(n - SIGN.canoe0) & 3]);
     case 'accra/fish-smoker': return fishSmoker();
     case 'accra/handcart': return handcart();
     default: return null;

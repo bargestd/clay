@@ -1,0 +1,25 @@
+[package]
+name = "accra-sea"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight's sea on the CPU (wasm): the wash on the beach, the waves' height, the waterline's table, the grid blocks in view; and the reader of the water for whoever stands in it"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["wasm"]
+# the page's own: a crate that only asks for the water at a place (accra-shore, accra-phys) takes this one with
+# default-features = false, and gets read.rs alone
+wasm = ["dep:wasm-bindgen"]
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.129", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

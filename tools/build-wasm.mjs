@@ -9,6 +9,8 @@
 //   wasm/accra-map -> src/wasm/map      the minimap: the ground and the overview's lines, painted a tile at a time in its worker
 //   wasm/accra-grass -> src/wasm/grass  the grass: which tiles of blades to draw a frame, where the plants stand (grass worker)
 //   wasm/accra-turf -> src/wasm/turf    the editor's grass picks: the loops behind a click on road or site grass (editor only)
+//   wasm/accra-sea -> src/wasm/sea      the sea: the wash, the waves' height, the waterline, what floats
+//   wasm/accra-shore -> src/wasm/shore  the shore: the sand patches' map (shore worker)
 //   wasm/accra-vis -> src/wasm/vis      occlusion: the nearest buildings rasterised small, the city's objects tested (vis worker)
 //   wasm/accra-lights -> src/wasm/lights the local lights: which light the frame, in screen tiles and depth bins, a call a
 //                                       frame on the main thread (src/render/lights)
@@ -77,9 +79,12 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   structs: ['wasm/accra-structs', 'src/wasm/structs', 'accra_structs'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
+  // the sea on the CPU: the wash, the waves' height, the waterline's table, the grid's blocks in view (the page), what
+  // floats (place worker); its read.rs is every other crate's reader of where the water is
+  sea: ['wasm/accra-sea', 'src/wasm/sea', 'accra_sea'],
+  // the shore: the sand patches' map (src/workers/shore.worker.ts)
+  shore: ['wasm/accra-shore', 'src/wasm/shore', 'accra_shore'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
-  // the telecom masts: which are drawn at which level, their solid pieces (the page: src/render/masts.ts)
-  masts: ['wasm/accra-masts', 'src/wasm/masts', 'accra_masts'],
   model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);

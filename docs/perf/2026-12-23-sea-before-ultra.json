@@ -1,0 +1,81 @@
+{
+ "taken": "2026-12-23 00:18-00:20, code 2cf88be1dd, playground/surf.html, 1920x1080, M3 Pro; steady without the sea, the sea view dearer on the second visit (see docs/research/sea-shore/README.md)",
+ "sea": {
+  "on": 8.03,
+  "off": 3.91,
+  "sea": 4.12,
+  "rounds": [
+   4.14,
+   4.11,
+   4.12,
+   4.15,
+   4.07
+  ],
+  "bad": ""
+ },
+ "edge": {
+  "on": 9.37,
+  "off": 4.78,
+  "sea": 4.6,
+  "rounds": [
+   4.61,
+   4.63,
+   4.59,
+   4.6,
+   4.59
+  ],
+  "bad": ""
+ },
+ "oblique": {
+  "on": 10.78,
+  "off": 4.5,
+  "sea": 6.26,
+  "rounds": [
+   6.16,
+   6.17,
+   6.29,
+   6.26,
+   6.45
+  ],
+  "bad": ""
+ },
+ "air600": {
+  "on": 7.49,
+  "off": 3.74,
+  "sea": 3.75,
+  "rounds": [
+   3.76,
+   3.73,
+   3.75,
+   3.72,
+   3.76
+  ],
+  "bad": ""
+ },
+ "under": {
+  "on": 6.54,
+  "off": 3.12,
+  "sea": 3.36,
+  "rounds": [
+   3.33,
+   3.44,
+   3.44,
+   3.36,
+   3.28
+  ],
+  "bad": ""
+ },
+ "sea again": {
+  "on": 8.99,
+  "off": 3.91,
+  "sea": 5.09,
+  "rounds": [
+   5.19,
+   5.09,
+   5.74,
+   5.06,
+   5.06
+  ],
+  "bad": ""
+ }
+}

@@ -9,6 +9,7 @@
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import type { SeaObj, WaveStyle } from '../sea/objects';
 import type { BridgeDef } from '../bridges/types';
 import { withBase } from '../bridges/road';
 import type { PathEdits } from '../traffic/pathEdits';
@@ -568,6 +569,14 @@ export interface SeaLifeRec {
  *  group): off, its density against Quality.seaAmbient's, and how many chases at most against Quality.seaChase's */
 export interface SeaLifeAmbientRec { off?: true; density?: number; chases?: number }
 
+/** one kind of the sea's animals, plants or rocks as the editor has it (src/render/water/seaParts.ts; what is not here is
+ *  as it was made): how many against its own number, its size against its own, the depths of water it lives at (m), its
+ *  colour (plants and rocks; a fish's is in its model) */
+export interface SeaKindRec { many?: number; size?: number; depth?: [number, number]; colour?: string }
+/** the Sea's parts (the editor's rows under the Sea): the ones whose eyes are shut, the kinds deleted, the kinds'
+ *  numbers, each by its part's id */
+export interface SeaPartsRec { hidden?: string[]; gone?: string[]; kinds?: Record<string, SeaKindRec> }
+
 export interface AquaticRec {
   id: string; name: string; ring: [number, number][];
   /** canoes drawn up on the sand, canoes afloat, fish smokers, umbrellas */
@@ -701,6 +710,18 @@ export interface WorldEditsData {
   sealife?: SeaLifeRec[];
   /** the sea life everywhere else under the water (the Sea life group's settings; none: the defaults) */
   sealifeAmbient?: SeaLifeAmbientRec;
+  /** the sea's things drawn in the editor, and the wave styles a surf may take (src/sea/objects.ts, src/editor/modules/seaObjects.tsx) */
+  surf?: SeaObj[];
+  rips?: SeaObj[];
+  boatRuns?: SeaObj[];
+  waterLooks?: SeaObj[];
+  seabars?: SeaObj[];
+  seabeds?: SeaObj[];
+  rockShelves?: SeaObj[];
+  harbourWater?: SeaObj[];
+  waveStyles?: WaveStyle[];
+  /** the Sea's parts hidden, its kinds deleted and their numbers (none: all shown, as made) */
+  seaParts?: SeaPartsRec;
   /** the grass's settings (the editor's Grass row: src/grass/settings.ts; none: the defaults) */
   grass?: GrassRec;
   /** the grass patches edited or renamed in the editor (its Grass rows: src/editor/modules/grass.tsx) */

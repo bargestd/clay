@@ -52,7 +52,7 @@ export class RiverLifeDraw {
   /** the models (once): Sea Life's from the place worker, the rivers' own here */
   private make(): Promise<void> {
     return (this.made ??= (async () => {
-      const models = await place<SeaModels>({ type: 'sealifeModels' });
+      const models = await place<SeaModels>({ type: 'sealifeModels', rocks: false });
       const own = riverPlantModels();
       // (the plants' order is riverLife.ts LIFE_PLANTS': tape grass, then the rivers' own; Sea Life's middle level)
       this.bases = [models.plants[PLANT_INDEX.tapegrass][1], ...own].map((g) => geometryOf(g));

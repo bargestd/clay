@@ -17,6 +17,8 @@ import type { Pt } from '../../gen/place/geom';
 
 /** what a preset says about the water itself rather than its waves: its clarity, its colour, what drifts in it */
 const BODY = ['sTurbidity', 'uwTurbidity', 'chlorophyll', 'sChlorophyll', 'sCaustics', 'uwCaustics', 'uwFog', 'particleDensity'];
+/** no net of light on any water's bed, whatever its preset says (params.ts; a body may still be given one by hand) */
+const NO_NET = { sCaustics: 0, uwCaustics: 0 };
 /** gpuocean's panel groups that are the water's (not its scene, sky and clouds: the sky is the game's) */
 const WATER_SPEC = new Set(['edge', 'waves', 'ripples', 'surface (s)', 'underwater (uw)', 'both (b)', 'foam']);
 
@@ -31,7 +33,7 @@ export function presetParams(name: string): OceanParams {
     if (!WATER_SPEC.has(g.group)) continue;
     for (const it of g.items) if (!it.type && !it.skipParam && it.id !== 'waveDir') p[it.id] = pr[it.id] ?? Number(it.value);
   }
-  return p;
+  return Object.assign(p, NO_NET);
 }
 
 /**
@@ -44,7 +46,7 @@ function lookParams(look: InlandLook): OceanParams {
   const p: OceanParams = { ...OCEAN_PARAMS, wavelength: 10, amplitude: 0.2, layers: 5 };      // (the defaults the sea departs from)
   for (const [k, v] of Object.entries(PRESETS[look])) if (!k.startsWith('cloud') && !k.startsWith('sky')) p[k] = v;
   if (look === 'lagoon') for (const k of BODY) p[k] = PRESETS.river[k];
-  return p;
+  return Object.assign(p, NO_NET);
 }
 
 /** a body's look of its own (src/editor/modules/water.tsx): where its water is, and its numbers. `reflSky` and

@@ -387,7 +387,7 @@ impl Sim {
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
             drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
         }
     }
 

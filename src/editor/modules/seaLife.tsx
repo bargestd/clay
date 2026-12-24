@@ -20,7 +20,7 @@ import type { SeaLifeAmbientRec, SeaLifeRec } from '../../data/worldEdits';
 import { FISH, PLANTS } from '../../render/seaLife/species';
 import type { SeaLife } from '../../render/seaLife';
 
-const GROUP = 'g:sealife';
+export const GROUP = 'g:sealife';
 export const isSeaLife = (e: EntityBase) => e.kind === 'sealife' && e.data.sealife === true;
 export const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? [];
 
@@ -29,10 +29,11 @@ export const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? []
 export const DEFAULT_MIX = [1, 0.7, 0.5, 0.45, 0.4, 0.45, 0.35, 0.8, 0.3, 0.2, 0.3, 0.3];
 export const DEFAULT_SHOALS = [2, 2, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0];
 
-/** the Sea life group: its row carries the ambient layer's settings (world.json `sealifeAmbient`: everywhere else under
- *  the water, src/gen/place/seaAmbient.ts) */
+/** the drawn areas' group, under the Sea (Kobina, 22 Dec 2026: the Sea life group became the Sea's parts): its row still
+ *  carries the ambient layer's settings (world.json `sealifeAmbient`: everywhere else under the water,
+ *  src/gen/place/seaAmbient.ts), which the Sea animals', plants' and items' panes set (src/editor/panels/seaPart.tsx) */
 function groupEntity(amb?: SeaLifeAmbientRec): EntityBase {
-  return entity({ id: GROUP, name: 'Sea life', kind: 'group', data: { undeletable: true, ambientOff: !!amb?.off, ambientDensity: amb?.density ?? 1, ambientChases: amb?.chases ?? 1 } });
+  return entity({ id: GROUP, name: 'Drawn sea life areas', kind: 'group', parentId: 'sea', data: { undeletable: true, icon: 'sealife', ambientOff: !!amb?.off, ambientDensity: amb?.density ?? 1, ambientChases: amb?.chases ?? 1 } });
 }
 export const isSeaLifeGroup = (e: EntityBase) => e.id === GROUP;
 /** the ambient layer's settings from the group's row */

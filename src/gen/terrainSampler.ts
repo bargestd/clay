@@ -71,6 +71,8 @@ export interface TerrainData {
   water?: WaterBody[];
   /** the ground as sculpted in the editor (src/gen/sculpt.ts, world.json `sculpt`): added last, over everything */
   sculpt?: SculptData;
+  /** the beaches' beds under the surf (src/render/water/beach.ts beachRow; Quality.surf). None: the shallows as they were */
+  beach?: Float64Array;
 }
 
 /** a water body as the pipeline lists them: its centre (local m), its size, and what OSM calls it */
@@ -129,6 +131,7 @@ export class TerrainSampler {
     const k = this.k = new (groundApi().GroundTerrain)(d.data, d.w, d.h, Float64Array.from(d.bounds), d.res,
       r.data, r.w, r.h, Float64Array.from(r.bounds), r.res, t.hOffset, t.hStep);
     if (c) k.coast(Float64Array.from(c.bounds), c.res, c.w, c.h, c.rows, c.data);
+    if (t.beach) k.beach(t.beach);
     if (g) {
       const z = new Float32Array(g.patches.reduce((n, p) => n + 3 * p.hi.length, 0));
       let o = 0;

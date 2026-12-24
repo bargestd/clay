@@ -10,21 +10,21 @@ import { waterMask, waterTiles, type MaskBody, type WaterJob } from './water';
 import { areaMasks } from './areas';
 import { settlementLayout } from './settlement';
 import { aquaticLayout } from './aquatic';
-import { seaLifeSelect, seaLifeSet, seaLifeShow, type SelectReq } from './seaLife';
+import { seaLifeKinds, seaLifeNearest, seaLifeSelect, seaLifeSet, seaLifeShow, type NearReq, type SelectReq } from './seaLife';
 import { seaAmbientReset } from './seaAmbient';
 import { seaModels, seaModelsTransfer } from '../../render/seaLife/models';
 import type { WaterAt } from '../../render/assetGeo';
 import { ghostGeometry, type GhostItem } from './ghost';
 import { setSelection, type Selection } from './selection';
 import type { NodeEdit } from '../../roads/types';
-import type { AquaticRec, SeaLifeRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
+import type { AquaticRec, SeaKindRec, SeaLifeRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
 import { linesGeometry } from './lines';
 import { tunnelsGeometry } from './tunnels';
 import { fxBlocks, fxPuffs, fxTransfer } from './fx';
 import { renderVoiceSamples, soundSourceOrDefault } from '../../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import { hashString } from '../../editor/vendor/sculptor/math/prng';
 import { cityMarkets, cityNear } from './cityAmb';
-import { buoyStep, setCalm, setWaveNoise, type WaveState } from './buoy';
+import { buoyStep, setRuns, setBeaches, setCalm, setWaveNoise, type WaveState } from './buoy';
 import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, seabedRects, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';
 import { ceilingAt, decksIn } from './deckCeiling';
 import type { FxPlace } from '../../data/worldEdits';
@@ -185,6 +185,17 @@ export const placeHandlers: Record<string, Handler> = {
     ctx.seaRing = m.ring as Pt[];
     return { data: true, transfer: [] };
   },
+  /** the beaches' beds and what is drawn on the sea (src/render/water/beach.ts beachRow), as the page's ground has them */
+  async seabeach(m, ctx) {
+    ctx.terrain?.k.beach(m.row as Float64Array);
+    setBeaches(m.row as Float64Array);
+    return { data: true, transfer: [] };
+  },
+  /** the rock shelves' meshes (wasm/accra-sea rock.rs), one row of numbers each */
+  async searocks(m, ctx) {
+    const { terrain } = need(ctx), r = Array.from({ length: Number(m.count) }, (_v, k) => terrain.k.rock(k, Number(m.most)));
+    return { data: r, transfer: r.map((x) => x.buffer) };
+  },
   /** a paint brush's stamp: the touched blocks' painted ground */
   async paintstamp(m, ctx) {
     const { frame } = need(ctx), t = paintStamp(m as unknown as PaintStamp, frame);
@@ -202,18 +213,23 @@ export const placeHandlers: Record<string, Handler> = {
   },
   /** gpuocean's wave noise (once), for the buoyancy */
   async buoynoise(m) {
-    setWaveNoise(m.noise as { size: number; heights: Float32Array[] });
+    await setWaveNoise(m.noise as { size: number; heights: Float32Array[] });
     return { data: true, transfer: [] };
   },
   /** how sheltered each floater's water is, after the page's batches of a generation were built */
   async buoycalm(m) {
-    setCalm(Number(m.gen), m.calm as Float32Array[]);
+    setCalm(Number(m.gen), m.calm as Float32Array[], m.off as Float32Array[] | undefined);
+    return { data: true, transfer: [] };
+  },
+  /** the boats under way: their runs, and the water along them */
+  async boatruns(m) {
+    setRuns(m.row as Float64Array, m.water as Float32Array);
     return { data: true, transfer: [] };
   },
   /** what floats, riding the waves now: heave, pitch, roll and their rates, by floating batch */
   async buoy(m) {
-    const r = buoyStep(Number(m.gen), Number(m.t), (m.sea as WaveState | null) ?? null, (m.inland as WaveState | null) ?? null);
-    return { data: r, transfer: r ? r.flatMap((x) => [x.a.buffer, x.v.buffer]) : [] };
+    const r = buoyStep(Number(m.gen), Number(m.t), (m.sea as WaveState | null) ?? null, (m.inland as WaveState | null) ?? null, Number(m.run ?? 0));
+    return { data: r, transfer: r ? r.flatMap((x) => [x.a.buffer, x.v.buffer, ...(x.w ? [x.w.buffer] : [])]) : [] };
   },
   /** the city's own sound, seen from a point: the nearest sea and main road */
   async citynear(m, ctx) {
@@ -230,9 +246,9 @@ export const placeHandlers: Record<string, Handler> = {
     const { terrain } = need(ctx);
     return { data: aquaticLayout(m.rec as AquaticRec, terrain, (x, y) => classAt(ctx, x, y)), transfer: [] };
   },
-  /** the sea life's models (src/render/seaLife/models.ts), once */
-  async sealifeModels() {
-    const s = seaModels();
+  /** the sea life's models (src/render/seaLife/models.ts), once; `rocks` false: without the rocks, for the rivers, which have none */
+  async sealifeModels(m) {
+    const s = await seaModels(m.rocks !== false);
     return { data: s, transfer: seaModelsTransfer(s) };
   },
   /** the Sea life areas now: laid out (those changed), kept here; their boxes and counts back */
@@ -248,6 +264,16 @@ export const placeHandlers: Record<string, Handler> = {
     // lake joined to its rivers is not always its own)
     const req = m as unknown as SelectReq, r = seaLifeSelect(req, ctx.terrain, cameraWater(ctx, req.water));
     return { data: r, transfer: [...r.plants.map((x) => x.buffer), ...(r.fish ?? []).map((x) => x.buffer)] as ArrayBuffer[] };
+  },
+  /** each kind of the sea life as the editor's Sea rows have it (how many, size, depths, colour), by its index */
+  async sealifeKinds(m) {
+    seaLifeKinds(m.plants as Record<number, SeaKindRec>, m.fish as Record<number, SeaKindRec>);
+    return { data: true, transfer: [] };
+  },
+  /** the nearest of the kinds asked for (the editor's Inspect) */
+  async sealifeNearest(m, ctx) {
+    const { terrain } = need(ctx), a = seaLifeNearest(m as unknown as NearReq, terrain, ctx.waterAt!);
+    return { data: a, transfer: a ? [a.inst.buffer as ArrayBuffer] : [] };
   },
   /** the look-dev seam: a group or a chase pinned where the pictures are taken (tools/editor/sealifeshots.mjs) */
   async sealifeShow(m, ctx) {

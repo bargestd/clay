@@ -12,6 +12,7 @@ import { CAP_LAYERS, FIELD_FRAG, FIELD_VERT, MAX_LAYERS, patchOceanFragment, pat
 import type { CapillaryNoise, GravityNoise } from './noise';
 import type { WaterAssets, WaterRequest } from './water.worker';
 import { seaRingReady } from './seaExtent';
+import { seaShow } from './seaParts';
 
 const GRAVITY = 9.81;
 /** σ/ρ of water [m³/s²] for the capillary dispersion c = sqrt(g/k + (σ/ρ)k) */
@@ -94,7 +95,7 @@ export interface SeaParams {
 export const SEA: SeaParams = {
   wavelength: 38, amplitude: 0.3, choppiness: 1.3, heading: 20, spread: 38, dispersion: 1, lean: 0.4,
   ripple: 0.2, rippleScale: 0.5, rippleAniso: 0.8, rippleBias: 0.8,
-  turbidity: 0.12, turbidityShore: 0.85, clearDepth: 14, deep: 0.16, chlorophyll: 0.3, glow: 1, wet: 0.62, caustics: 0.2,
+  turbidity: 0.12, turbidityShore: 0.85, clearDepth: 14, deep: 0.16, chlorophyll: 0.3, glow: 1, wet: 0.62, caustics: 0,   // (no net of light: gpuocean/params.ts)
   foam: 0.5, foamLife: 5, foamOpacity: 1,
   noiseScale: 1, noiseSpeed: 1, laceLow: 0.12, laceHigh: 0.35, crestStart: 0.72, crestFull: 0.97, crestScale: 1, streaks: 0.5,
   swellPeriod: 9, swellHeight: 0.38, crests: 3.3, breakDepth: 2.2, swellDepth: 7, swash: 0.3, shoalDepth: 5, boreDecay: 5,
@@ -345,7 +346,7 @@ export class Ocean {
     // ---- foam plates: world-anchored, offsets relative to the grid's centre like the wave layers
     const s = 1 / (5 * p.noiseScale), stretch = 1 + 1.2 * p.streaks;
     const fx = u.uLayA.value[0].x, fz = u.uLayA.value[0].y;
-    u.uFoam.value.set(p.foam, p.foamLife, p.foamOpacity, p.micro);
+    u.uFoam.value.set(p.foam, p.foamLife, seaShow.foam ? p.foamOpacity : 0, p.micro);
     u.uPlate.value.set(p.laceLow, Math.max(p.laceHigh, p.laceLow + 1e-3), p.crestStart, Math.max(p.crestFull, p.crestStart + 1e-3));
     u.uPlate2.value.set(s, 0.25 * p.noiseSpeed * this.time, stretch, p.crestScale);
     u.uPlateOff.value[0].set(fract(sx * s), fract(sz * s));
@@ -353,7 +354,7 @@ export class Ocean {
     u.uPlateOff.value[2].set(fract((sx * s * 2.2) / p.crestScale), fract((sz * s * 2.2) / p.crestScale));
 
     u.uBody.value.set(p.turbidity, p.chlorophyll, p.glow, p.wet);
-    u.uBody2.value.set(p.turbidityShore, p.clearDepth, p.deep, 0);
+    u.uBody2.value.set(p.turbidityShore, p.clearDepth, p.deep, seaShow.reflections ? 0 : 1);
     u.uCaust.value.set(p.caustics, p.rippleScale / 0.6, this.time, 0);
     u.uShore.value.set(p.crests, this.time / p.swellPeriod, p.breakDepth, p.swellDepth);
     u.uShoreAmp.value.set(p.swellHeight, p.swash, p.shoalDepth, p.boreDecay);

@@ -3,6 +3,27 @@
 A browser flight game over a faithful 3D Accra. Brief: `BRIEF.md`. Design: `docs/ARCHITECTURE.md`. Each session keeps
 a worklog in `docs/worklog/`; several sessions share this checkout, so stage and commit only your own files.
 
+## A new task asks about research first
+
+Kobina, 22 Dec 2026, on the sea and the shore: "do thorough research, gather the findings and decisions into an
+interactive html. in fact make a rule that all new tasks should ask if they should do this and the sources they should
+focus on (white papers, how large scale modern AAA games handle the issue in question, etc, all)". In every session:
+
+1. **Before work starts on a new task** (a feature, a system, a rebuild, a quality pass), ask Kobina once, both
+   questions together (`AskUserQuestion`):
+   - **Research first?** Yes, with an interactive page; yes, short notes in the reply; no, build straight away.
+   - **Which sources?** (several may be picked) White papers and conference talks; how large modern AAA games do it;
+     the real place (photographs, Street View, measurements); open source, engine documents and web demos. "All" is an
+     answer.
+2. **Not asked** when his message already answers it, nor for a question, a fix, a follow-up or a small change to what
+   exists, nor by a helper or side session whose brief carries the research.
+3. **What research leaves behind**: `docs/research/<topic>/` with a `README.md` (what was found, what was decided, what
+   is still his call), the reports with a link for every claim and "unverified" where there is none, and
+   `page/index.html`. The page shows what is wrong today in the game's own shots, the findings, each decision with why and
+   what was turned down, what it costs on each preset, something live to try where a picture explains better than words,
+   and **his calls** as choices he can click and send back.
+4. **The build follows the page.** A decision he changes is changed in the README too, with the date.
+
 ## Performance comes first, in every session and every change
 
 Kobina's target, set on 11 Oct 2026: **120 fps on 120 Hz screens and 60 fps on 60 Hz screens, at every quality
@@ -111,6 +132,29 @@ hence forth we need a rule to make sure it never happens". In every session, for
    the fade never reads as a ring. Beyond it a form that does not repeat carries the look.
 3. **Looked for, every time.** A look check of a textured surface includes straight down from 25, 60 and 150 m and an
    oblique from 30 m. A repeat seen in any of them means it is not done.
+
+## Every model from outside goes through the remesher
+
+Kobina, 23 Dec 2026, on the jet skis and the outboard: "write a standing rule that anytime we introduce an external
+model, we'll have to pass it through the remesher. with tris and incrementally remeshing to see how much we can reduce
+tri count without messing up looks". In every session, for every model that was not made here (downloaded, bought, from
+his drive, a scan), whatever it is for:
+
+1. **It goes through his remesher before it is in the game**, in triangles, not quads (the editor's Remesh tab, or its
+   core from a script: `src/wasm/remesh`, `wasm/remesh-core`; the vendored files are not edited). Never another
+   decimator, never trimmed by hand, and never skipped because the model is called low poly.
+2. **Step by step.** The count is brought down a step at a time (a quarter to a third off each), every step made from the
+   source itself and not from the step before, and each step's pictures laid beside the source's from the same sides, at
+   the nearest distance it will be seen from. `tools/models/stepdown.mjs` does the steps and the sheet.
+3. **The lowest count that still looks like the source is the one that ships**: the step before the first where something
+   gives. What gives first: the outline, thin parts (cables, levers, blades, rails), round parts gone to corners, holes and
+   missing faces, creases gone soft, lettering and paint edges smeared.
+4. **Its levels of detail the same way**, near, middle and far, each its own lowest count for the distance it is seen
+   from, and picked in Rust.
+5. **The report says what it took**: triangles of the source and of each level, how far off the surface is (mm), and the
+   sheet that shows the steps.
+
+People are not brought in at all: they come from Adam (below).
 
 ## Editor input
 

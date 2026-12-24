@@ -38,7 +38,8 @@ export const canAcceptChildren = (entity: EntityBase): boolean => entity.kind ==
  * that exist to be moved as one thing, and expanding it by default buries every
  * other layer in the scene below the fold.
  */
-export const defaultOpen = (entity: EntityBase): boolean => !isCompositeRoot(entity);
+// (Accra Flight: and a group whose contents would bury the rest, the Sea's thirteen kinds of fish: `data.startShut`)
+export const defaultOpen = (entity: EntityBase): boolean => !isCompositeRoot(entity) && entity.data.startShut !== true;
 
 /**
  * The visible rows, top to bottom.

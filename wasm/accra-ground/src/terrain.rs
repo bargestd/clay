@@ -6,6 +6,7 @@
 //!   - the gradings have an index (500 m cells, a bit a patch), so a point off every cutting tests none of them;
 //!   - the mesh corners' bare heights are kept once for the terrain, not once a MeshGround: the jobs of a worker share them.
 //! One thread, and nothing here calls out: the caches are plain cells.
+use accra_sea::bed::{Beach, NEAR, REACH};
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::rc::Rc;
 
@@ -116,6 +117,8 @@ pub struct Coast {
     pub h: i32,
     pub rows: Vec<i32>,
     pub data: Vec<f32>,
+    /// the beaches' beds under the surf (Quality.surf; wasm/accra-sea bed.rs). None: the shallows run out at 1:29
+    pub beach: Option<Box<Beach>>,
 }
 
 #[inline]
@@ -127,7 +130,13 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
 /// terrainSampler.ts coastModel (COAST: up 0.06, down 0.035, beachIn 20, beachOut 45, bluffK 1.4, fMin 8, fMax 30)
 fn coast_model(base: f64, dw: f64, s: f64, top: f64, toe: f64, fade: f64) -> f64 {
     let wb = (1.0 - smoothstep(20.0, 45.0, dw.abs())) * fade;
-    let mut h = base + ((if dw > 0.0 { dw * 0.06 } else { dw * 0.035 }) - base) * wb;
+    let h = base + ((if dw > 0.0 { dw * 0.06 } else { dw * 0.035 }) - base) * wb;
+    bluff(h, s, top, toe, fade)
+}
+
+/// the bluffs over the beach or the heightmap (`h`)
+#[inline]
+fn bluff(mut h: f64, s: f64, top: f64, toe: f64, fade: f64) -> f64 {
     let rise = top - toe;
     let f = mn(30.0, mx(8.0, 1.4 * rise));
     let hb = toe + rise * smoothstep(-0.5, 0.5, s / f);
@@ -172,7 +181,14 @@ impl Coast {
         let b = &self.data[(r[6] + (i - r[4]) * 4) as usize..][..8];
         let ch = |k: usize| (a[k] as f64 * (1.0 - tx) + a[4 + k] as f64 * tx) * (1.0 - ty) + (b[k] as f64 * (1.0 - tx) + b[4 + k] as f64 * tx) * ty;
         let edge = mn(mn(x - self.x0, self.x1 - x), mn(y - self.y0, self.y1 - y));
-        coast_model(base, ch(0), ch(1), ch(2), ch(3), smoothstep(0.0, 300.0, edge))
+        let (dw, fade) = (ch(0), smoothstep(0.0, 300.0, edge));
+        // (under the surf's water: a real beach's bed; src/render/terrain.ts coastModel, SEA_BED)
+        if let (Some(b), true) = (&self.beach, dw <= 0.0) {
+            let wb = (1.0 - smoothstep(NEAR, REACH, -dw)) * fade;
+            let h = if wb > 0.0 { base + (b.height(-dw, x, y) - base) * wb } else { base };
+            return bluff(h, ch(1), ch(2), ch(3), fade);
+        }
+        coast_model(base, dw, ch(1), ch(2), ch(3), fade)
     }
 }
 

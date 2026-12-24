@@ -25,6 +25,7 @@ import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { gizmoFor } from '../../../accra';
 import { toolBarFor } from '../../../extensions';
 import { SelectionTail } from '../../../selection';
+import { SEA_KINDS } from '../../../../sea/objects'; // ACCRA: the sea's things
 import { SURFACES } from '../../../../roads/ways';
 import { DESIGNS } from '../../../../roads/footbridge'; // ACCRA: the footbridges' designs
 import {
@@ -53,6 +54,9 @@ import { FEATURE_KINDS, KIND_GROUPS, WALL_STYLES, type WallStyle } from '../../.
 import { DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, HEDGE_PLANTS, HEDGE_SHAPES, WALL_MATS, WALL_MAT_HEIGHT, type DrainKind } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
+
+/** ACCRA: the sea's Draw tools: what each draws, how, and whether it is an outline (src/sea/objects.ts) */
+const SEA_TOOLS: Record<string, [string, string, boolean] | undefined> = Object.fromEntries(SEA_KINDS.map((d) => [d.tool, [d.noun[0], d.draw, d.closed]]));
 
 /** (Accra Flight: exported for the extensions' own tool bars, src/editor/selection.tsx) */
 export function MiniSlider({

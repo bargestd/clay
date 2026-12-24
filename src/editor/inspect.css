@@ -1,0 +1,23 @@
+/* Inspect's bar over the view, and the sheet that takes a drag while a thing turns (src/editor/inspect.tsx). It looks as
+   the car editor's floating panels do. */
+.inspect { position: absolute; inset: 0; z-index: 30; pointer-events: none; background: none; }
+.inspect-turn { position: absolute; inset: 0; pointer-events: auto; cursor: grab; touch-action: none; }
+.inspect-turn:active { cursor: grabbing; }
+.inspect-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 8px 7px 12px; border-radius: 14px;
+  background: var(--glass, rgba(24, 27, 32, .82)); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--glass-line, rgba(255, 255, 255, .1)); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); color: var(--text); font-size: 12px; }
+.inspect-icon { display: inline-flex; color: var(--accent-text, var(--accent)); }
+.inspect-name { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.inspect-name b { font-weight: 600; color: var(--text-strong, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inspect-name small { color: var(--muted); font-size: 11px; }
+.inspect-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inspect-levels, .inspect-go { display: inline-flex; gap: 4px; }
+.inspect-bar button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .07);
+  color: var(--text); font: inherit; white-space: nowrap; cursor: pointer; }
+.inspect-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: var(--text-strong, var(--text)); }
+.inspect-bar button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.inspect-bar button:disabled { opacity: .5; cursor: default; }
+.inspect-levels button[aria-pressed='true'], .inspect-bar .inspect-done { background: var(--accent); color: var(--accent-on, #fff); }
+.inspect-bar .inspect-done:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); color: var(--accent-on, #fff); }
+.inspect-note { flex-basis: 100%; color: var(--muted); font-size: 11px; }

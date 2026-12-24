@@ -152,6 +152,15 @@ gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`
 three photographic foam plates (`public/water/foam_*.jpg`). **The plates' source and licence are not recorded here
 yet** (they came with gpuocean): to be filled in before the game is published.
 
+The way the wash's foam is laid in two sheets by turns (`src/render/gpuocean/froth.wgsl`, `ocean.wgsl`) is after `foamLayer` of the
+"Strand" scene of [anywater](https://github.com/apekshik/anywater) (MIT; its own notices name Ultra Water by Humpalumps and a hash by
+Dave Hoskins). None of its pictures or sounds are used.
+
+| Model | Author | Licence | Used for |
+|---|---|---|---|
+| ["UNDERPOLY: Free Jet-Ski + Trailer"](https://sketchfab.com/3d-models/underpoly-free-jet-ski-trailer-c9e324b0a9284904b4a442080fc2a6ef) (Sketchfab) | [UNDERPOLY Project](https://sketchfab.com/underpolyproject) | CC BY 4.0 | the jet skis: remeshed to 989, 419 and 235 triangles, resized; the trailer left out |
+| Outboard motor ("Pamaha 5HP", from Kobina's drive) | not known | **not known**: no licence came with it; to be cleared before the game is published | the canoes' motor: remeshed to 899, 480 and 161 triangles, resized |
+
 ## Vegetation (`public/veg`, `src/render/vegetation.ts`)
 
 spiderbench's trees are out of the game and the playground since 11 Dec 2026 (Kobina: "time to remove spiderbench

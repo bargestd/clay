@@ -59,6 +59,11 @@ export interface SettingsSpec {
   /** the Layers eye: hide or show this part of the world while editing (a view only: nothing is saved, and leaving
    *  the editor shows it again) */
   view?: (hidden: boolean) => void;
+  /** its eye is saved, not a view (the Sea: src/editor/modules/seaParts.tsx keeps it): whether it starts shut; play
+   *  keeps it as it is set */
+  shut?: () => boolean;
+  /** how the row is looked at alone (src/editor/inspect.tsx) */
+  inspect?: Inspection;
   /** the row it is filed under (the Sky's parts under the Sky) */
   parentId?: string;
   /** its fields saved under another row before (the sky's sun, clouds and backdrop under `sky`): taken from there */
@@ -75,8 +80,11 @@ export interface SettingsSpec {
    *  it and, `label`, what a section is called there; sections in none of them go in a closed band at the end. None:
    *  one band named after the row, with every section */
   bands?: { title: string; tone?: 'selection' | 'plain'; open?: boolean; sections: string[]; label?: (section: string) => string }[];
-  /** more of the pane after the bands (the Sea's outline) */
+  /** more of the pane after the bands (the Sea's outline), and before them (the Sea's What is here) */
   items?: (e: EntityBase) => Items;
+  first?: (e: EntityBase) => Items;
+  /** the sections shown on other rows' panes (the Sea's parts: src/editor/panels/seaPart.tsx), kept on this row */
+  elsewhere?: readonly string[];
 }
 
 /** the data keys that are not settings */
@@ -125,9 +133,10 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
     const sectionOf = (g: string, title = g) => section(title, shown(g).map((f) => fieldItem(f, e)),
       { open: !spec.openGroups || spec.openGroups.includes(g), key: g, hint: spec.groupNotes?.[g]?.() || undefined });
     const bands = spec.bands ?? [{ title: spec.name, sections: groups }];
-    const placed = new Set(bands.flatMap((b) => b.sections)), rest = groups.filter((g) => !placed.has(g));
+    const placed = new Set(bands.flatMap((b) => b.sections)), rest = groups.filter((g) => !placed.has(g) && !spec.elsewhere?.includes(g));
     const changed = Object.keys(e.data).filter((k) => !META.has(k));
     return [
+      ...(spec.first?.(e) ?? []),
       ...bands.map((b) => {
         const here = b.sections.filter((g) => groups.includes(g));
         return here.length > 0 && group(b.title, here.map((g) => sectionOf(g, b.label?.(g) ?? g)), { tone: b.tone ?? 'selection', open: b.open, key: `band:${b.title}` });
@@ -156,14 +165,16 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       // (fields saved under the row they used to be on)
       const old = spec.movedFrom ? all[spec.movedFrom] : undefined;
       if (old) for (const f of spec.fields) if (f.k in old && !(f.k in saved)) saved[f.k] = old[f.k];
-      return [entity({ id: spec.id, name: spec.name, kind: spec.group ? 'group' : spec.kind, parentId: spec.parentId ?? null,
+      return [entity({ id: spec.id, name: spec.name, kind: spec.group ? 'group' : spec.kind, parentId: spec.parentId ?? null, visible: !spec.shut?.(),
         data: { ...saved, undeletable: true, ...(spec.icon ? { icon: spec.icon } : {}), ...(spec.group ? { view: spec.id } : {}) } })];
     },
     apply,
+    ...(spec.inspect ? { inspect: () => spec.inspect! } : {}),
     removed() { /* undeletable */ },
     viewHide(_e, hidden) { spec.view?.(hidden); },
     editing(on) {
       // the eye is the editor's view: play shows everything, and the editor its view again
+      if (spec.shut) return;
       const e = useEditor.getState().entities[spec.id];
       if (e && !e.visible) spec.view?.(on);
     },
@@ -180,7 +191,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
 }
 
 /** a field as a pane item: its control, its value the row's change or else the game's own, marked • when changed */
-function fieldItem(f: Field, e: EntityBase): Item {
+export function fieldItem(f: Field, e: EntityBase): Item {
   const v = (f.k in e.data ? e.data[f.k] : f.get()) as SettingValue;
   const label = f.k in e.data ? `${f.label} •` : f.label;
   const o = { key: f.k, hint: f.hint };

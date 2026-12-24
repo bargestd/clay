@@ -169,7 +169,7 @@ const FRAG_PARS = /* glsl */ `
   uniform vec2 uPlateOff[3];
   uniform float uPlateTexels;
   uniform vec4 uBody;            // turbidity offshore, chlorophyll, crest glow, wet-ground albedo factor
-  uniform vec4 uBody2;           // turbidity inshore, depth by which the water has cleared (m), deep-water reflectance
+  uniform vec4 uBody2;           // turbidity inshore, depth by which the water has cleared (m), deep-water reflectance, 1: no reflections
   uniform vec4 uCaust;           // caustic strength, cell scale, time, -
   uniform vec3 uSunDir;
   uniform vec3 uSunL;
@@ -440,8 +440,10 @@ export function patchOceanFragment(fs: string): string {
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += crestGlow;')
     // water is a dielectric of index 1.333: 2% at normal incidence, not the 4% of the default
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-      material.specularColor = vec3(0.02);
-      material.specularColorBlended = vec3(0.02);`)
+      // (none with the Sea's Reflections hidden in the editor: uBody2.w)
+      material.specularColor = vec3(0.02 * (1.0 - uBody2.w));
+      material.specularColorBlended = vec3(0.02 * (1.0 - uBody2.w));
+      material.specularF90 *= 1.0 - uBody2.w;`)
     .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, 'wpos'));
 }
 

@@ -148,6 +148,23 @@ export class Ocean {
         { binding: 16, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
         { binding: 17, visibility: GPUShaderStage.VERTEX, texture: {} },
         { binding: 18, visibility: GPUShaderStage.VERTEX, texture: {} },
+        // (the surf's table and the map of places: ../surf.wgsl)
+        { binding: 19, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 20, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
+        { binding: 21, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        // ACCRA: the rings round whoever wades (../ripple.wgsl): their picture, its sampler, where it lies
+        { binding: 22, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 23, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, sampler: {} },
+        { binding: 24, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        // ACCRA: what the foam is drawn from (../froth.wgsl), the wind's own short waves (../windsea.ts), and their sampler
+        { binding: 25, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 26, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
+        { binding: 27, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: { viewDimension: '2d-array' } },
+        { binding: 28, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, sampler: {} },
+        // ACCRA: how high the wakes of boats stand (../wakeRead.wgsl)
+        { binding: 29, visibility: GPUShaderStage.VERTEX, texture: {} },
+        // ACCRA: what the rows of each column of the surf's own mesh have alike (../surfColumns.ts)
+        ...(opts.accra.columns ? [{ binding: 30, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }] : []),
       ],
     })
     const filmLayout = device.createBindGroupLayout({
@@ -160,9 +177,12 @@ export class Ocean {
       multisample: { count: sampleCount },
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     }
+    // ACCRA: which of the sea's looks the surface's shader is made for (ocean.wgsl SURF)
+    const constants = { SURF: opts.surf ?? 0, HULLS: opts.hulls ?? 0, RIPPLE: opts.ripples ? 1 : 0, WAKES: opts.accra.wakes ? 1 : 0 }
     const vertex = entryPoint => ({
       module,
       entryPoint,
+      constants, // ACCRA
       buffers: [{
         arrayStride: 12,
         attributes: [
@@ -174,22 +194,39 @@ export class Ocean {
     const makePipeline = (vsEntry, fsEntry, topology) => device.createRenderPipeline({
       ...base,
       vertex: vertex(vsEntry),
-      fragment: { module, entryPoint: fsEntry, targets: [{ format }] },
+      fragment: { module, entryPoint: fsEntry, targets: [{ format }], constants }, // ACCRA: (constants)
       primitive: { topology },
     })
     this.fillGridPipeline = makePipeline('vs_grid', 'fs', 'triangle-list')
     this.fillRibbonPipeline = makePipeline('vs', 'fs', 'triangle-list')
+    if (opts.sheet) this.fillSheetPipeline = makePipeline('vs_surf', 'fs', 'triangle-list') // ACCRA
     // ACCRA: the same with the surface's second target (ocean.wgsl fs_env), for the game's reflection of its
     // surroundings, made when the host asks for it (opts.auxFormat)
     if (opts.auxFormat) {
       const envPipeline = (vsEntry) => device.createRenderPipeline({
         ...base,
         vertex: vertex(vsEntry),
-        fragment: { module, entryPoint: 'fs_env', targets: [{ format }, { format: opts.auxFormat }] },
+        fragment: { module, entryPoint: 'fs_env', targets: [{ format }, { format: opts.auxFormat }], constants },
         primitive: { topology: 'triangle-list' },
       })
       this.envGridPipeline = envPipeline('vs_grid')
       this.envRibbonPipeline = envPipeline('vs')
+      if (opts.sheet) this.envSheetPipeline = envPipeline('vs_surf') // ACCRA: the surf's own mesh (../surfMesh.wgsl)
+    }
+    // ACCRA: the spray (../surfMesh.wgsl): squares laid over the water by how much of them there is, no depth and nothing
+    // in the second target
+    if (opts.sheet) {
+      const over = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }
+      const spray = targets => device.createRenderPipeline({
+        ...base,
+        depthStencil: { ...base.depthStencil, depthWriteEnabled: false },
+        vertex: { module, entryPoint: 'vs_spray', constants },
+        fragment: { module, entryPoint: 'fs_spray', targets, constants },
+        primitive: { topology: 'triangle-strip' },
+      })
+      const first = { format, blend: { color: over, alpha: over } }
+      this.sprayPipeline = spray([first])
+      if (opts.auxFormat) this.envSprayPipeline = spray([first, { format: opts.auxFormat, writeMask: 0 }])
     }
     this.wireGridPipeline = makePipeline('vs_grid', 'fs_wire', 'line-list')
     this.wireRibbonPipeline = makePipeline('vs', 'fs_wire', 'line-list')
@@ -289,11 +326,27 @@ export class Ocean {
       { binding: 16, resource: { buffer: opts.accra.buffer } },
       { binding: 17, resource: opts.accra.levelView },
       { binding: 18, resource: opts.accra.calmView },
+      { binding: 19, resource: opts.accra.surfView },
+      { binding: 20, resource: opts.accra.placeView },
+      { binding: 21, resource: { buffer: opts.accra.hulls } },
+      { binding: 25, resource: opts.accra.froth.bubbles },
+      { binding: 26, resource: opts.accra.froth.mats },
+      { binding: 27, resource: opts.accra.windSea },
+      { binding: 28, resource: device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 8 }) },
     ]
+    // ACCRA: this shader, the constants of the surface's pipelines and what they read, for the pass that makes those columns (../surfColumns.ts)
+    this.shader = { module, constants, entries: [...entries, { binding: 9, resource: sdfView }, { binding: 10, resource: mainTableView }] }
     // One bind group per foam ping-pong texture
     const patternView = foamPattern.texture.createView()
     const plateView = foamPlates.texture.createView({ dimension: '2d-array' })
     this.foamViews = foamViews
+    // ACCRA: no rings: a texel of nothing, and no strength
+    const rippleSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
+    this.noRipples = {
+      view: device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING }).createView(),
+      uniform: device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM }),
+    }
+    this.ripples_ = this.noRipples
     this.makeBindGroups = refrView => foamViews.map(view => device.createBindGroup({
       layout: this.bindLayout,
       entries: [
@@ -305,23 +358,33 @@ export class Ocean {
         { binding: 8, resource: coastView },
         { binding: 9, resource: sdfView },
         { binding: 10, resource: mainTableView },
-        { binding: 11, resource: refrView },
+        { binding: 11, resource: opts.accra.wakes?.view ?? refrView }, // ACCRA: (the wakes' picture stands there: ../wakeRead.wgsl)
         { binding: 12, resource: refrSampler },
+        // ACCRA
+        { binding: 22, resource: this.ripples_.view },
+        { binding: 23, resource: rippleSampler },
+        { binding: 24, resource: { buffer: this.ripples_.uniform } },
+        { binding: 29, resource: opts.accra.wakes?.high ?? this.noRipples.view },
+        ...(opts.accra.columns ? [{ binding: 30, resource: { buffer: opts.accra.columns } }] : []),
       ],
     }))
     this.refrBindGroups = this.makeBindGroups(this.dummyRefr)
     this.bindGroups = this.refrBindGroups
 
-    const [tri, line] = buildIndices(this.gridN, this.gridN)
-    this.triIndices = createIndexBuffer(device, tri)
-    this.lineIndices = createIndexBuffer(device, line)
-    this.triCount = tri.length
-    this.lineCount = line.length
+    // ACCRA: the host draws the grid by blocks from an index buffer of its own, and nothing here in wire: the whole
+    // grid's triangles and lines are not made (with opts.ownIndices)
+    if (!opts.ownIndices) {
+      const [tri, line] = buildIndices(this.gridN, this.gridN)
+      this.triIndices = createIndexBuffer(device, tri)
+      this.lineIndices = createIndexBuffer(device, line)
+      this.triCount = tri.length
+      this.lineCount = line.length
+    }
     this.vertexBuffer = createVertexBuffer(device, buildVertices(this.gridN, this.cell))
 
     const [ribTri, ribLine] = buildIndices(ribbonCells, this.gridN)
     this.ribbonTriIndices = createIndexBuffer(device, ribTri)
-    this.ribbonLineIndices = createIndexBuffer(device, ribLine)
+    if (!opts.ownIndices) this.ribbonLineIndices = createIndexBuffer(device, ribLine) // ACCRA
     this.ribbonTriCount = ribTri.length
     this.ribbonLineCount = ribLine.length
     this.ribbonVertexBuffer = createVertexBuffer(device, buildRibbonVertices(ribbonCells, this.gridN, this.cell, this.linearCells))
@@ -346,7 +409,15 @@ export class Ocean {
 
   // Bind the refraction target for the main pass. Called on resize.
   setRefractionTarget(view) {
+    this.refrView = view // ACCRA
     this.bindGroups = this.makeBindGroups(view)
+  }
+
+  // ACCRA: the rings' picture and where it lies (../ripple.wgsl); null: none
+  setRipples(r) {
+    this.ripples_ = r ?? this.noRipples
+    this.refrBindGroups = this.makeBindGroups(this.dummyRefr)
+    this.bindGroups = this.refrView ? this.makeBindGroups(this.refrView) : this.refrBindGroups
   }
 
   // Draws only the sea floor, in linear radiance, for the surface to sample

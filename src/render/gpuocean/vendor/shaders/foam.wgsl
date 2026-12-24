@@ -46,7 +46,8 @@ fn waveSurface(xz: vec2f) -> vec2f {
   dxz += u.leanY * ls * gradH.x;
   dzx += u.leanX * ls * gradH.y;
   dzz += u.leanY * ls * gradH.y;
-  return vec2f(dxx * dzz - dxz * dzx, height);
+  // ACCRA: (and the wind's own short waves on them, with the new look: ../windsea.wgsl)
+  return vec2f(dxx * dzz - dxz * dzx + windFold(xz, height * u.ampInv), height);
 }
 
 // R: surface foam (long-lived). G: entrained bubbles just under fresh

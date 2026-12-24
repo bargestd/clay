@@ -9,7 +9,9 @@
 // branch (a fish: how far its body swings there, in fifths of its length), its roughness and its metalness. A fish's
 // vertices also say where round its body they are (0 the back, 1 the belly) and whether they are a fin's, for the
 // marks its fragment shader draws (a tuna's golden band, a mackerel's bars, a marlin's stripes, a shark's gill slits).
+// The four rocks are made in Rust, in steps (wasm/accra-sea/src/reefrock.rs, since 23 Dec 2026): `rockLevels` hands them over.
 import * as THREE from 'three';
+import init, { ReefRock } from '../../wasm/sea/accra_sea.js';
 import { FISH, PLANTS } from './species';
 
 export interface SeaMesh {
@@ -265,15 +267,6 @@ function seawhip(lod: number): Mesh {
   return m;
 }
 
-/** a noise of a direction for the rocks: three octaves of products of sines (smooth, the same on every level, so the
- *  far rock is the near one's outline); `seed` shifts it */
-function rockNoise(x: number, y: number, z: number, seed = 0): number {
-  return Math.sin(x * 3.1 + 1.3 + seed) * Math.sin(y * 2.7 + 0.4 + seed * 0.7) * Math.sin(z * 3.3 + 2.1 - seed * 1.3)
-    + 0.55 * Math.sin(x * 6.3 + y * 1.7 + 0.8 + seed * 2.1) * Math.sin(z * 5.9 - y * 2.2 + 1.9 - seed)
-    + 0.3 * Math.sin(x * 11.7 - z * 3.1 + 0.3 + seed * 3.3) * Math.sin(y * 10.3 + x * 2.9 + 1.1)
-    + 0.16 * Math.sin(x * 23.1 + z * 7.3 + seed) * Math.sin(y * 19.7 - z * 5.1 + 2.3 + seed * 1.7);
-}
-
 /** a rock's surface colours in its vertices: the stone, its layers lighter and darker, darker in its hollows (`hollow`
  *  0..1 a vertex). What grows on it (the turf on its tops, coralline crusts, sponges) is the rock material's, a pixel at a
  *  time (index.ts SL_ROCK), finer than the vertices could hold */
@@ -288,58 +281,17 @@ function stoneColours(m: Mesh, from: number, layers: number, hollow: (v: number)
   }
 }
 
-/** a rock of the reef: a knobbly boulder sunk in the sand, a turf of algae on its top, pink crusts of coralline algae
- *  here and there */
-function rock(lod: number): Mesh {
-  const g = new THREE.IcosahedronGeometry(0.5, [3, 2, 1][lod]), pos = g.getAttribute('position');
-  const m = new Mesh();
-  const n3 = (x: number, y: number, z: number) => rockNoise(x, y, z) - 0.16 * Math.sin(x * 23.1 + z * 7.3) * Math.sin(y * 19.7 - z * 5.1 + 2.3);
-  const seen = new Map<string, number>(), at: number[] = [];
-  for (let k = 0; k < pos.count; k++) {
-    const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k), key = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
-    let v = seen.get(key);
-    if (v === undefined) {
-      // (craggy: three octaves of the noise, a ledge where it is steep, the top flatter than the sides)
-      const d = norm([x, y, z]), nn = n3(d[0], d[1], d[2]), rr = 0.5 * (1 + 0.42 * nn - 0.12 * Math.abs(Math.sin(d[1] * 7 + nn * 3)));
-      let py = d[1] * rr * 0.78 - 0.08;
-      if (py > 0.22) py = 0.22 + (py - 0.22) * 0.55;
-      if (py < -0.12) py = -0.12 - (py + 0.12) * 0.3;
-      const p: V3 = [d[0] * rr, py, d[2] * rr * 0.85];
-      const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453, speck = h - Math.floor(h) < 0.07;
-      v = m.v(p, [0, 0, 0], [1, 1, 1], 0, 0, 0.95);
-      seen.set(key, v);
-      m.c.splice(v * 3, 3, ...(speck ? [1, 0.7, 0.76] : [1, 1, 1]));
-    }
-    at.push(v);
-  }
-  // (three's winding, outward)
-  for (let k = 0; k < at.length; k += 3) m.tri(at[k], at[k + 1], at[k + 2]);
-  m.normals();
-  // the turf on what faces up
-  for (let v = 0; v < m.p.length / 3; v++) {
-    const t = smooth(0.35, 0.85, m.n[v * 3 + 1]), c: V3 = [m.c[v * 3], m.c[v * 3 + 1], m.c[v * 3 + 2]];
-    // (the turf in patches: a low noise of where it is)
-    const patch = 0.5 + 0.5 * Math.sin(m.p[v * 3] * 9 + m.p[v * 3 + 2] * 7);
-    m.c.splice(v * 3, 3, ...mix3(c, [0.7, 0.8, 0.5], t * patch * (c[1] < 0.8 ? 0.4 : 0.85)));
-  }
-  g.dispose();
-  return m;
-}
-
-/** a mass of rock from a sphere of directions: `shape` moves each direction to its point (the same on every level),
- *  `fine` its finer relief, at the near level only (crests, facets and cracks a few hundredths of its length, too small
- *  to change its outline from afar), the vertices shared where the sphere's are, normals from the faces, the hollows
- *  (where a point lies inside its direction's mean radius) darker */
-function rockMass(m: Mesh, detail: number, shape: (d: V3) => V3, layers: number, centre: V3 = [0, 0, 0], scale = 1, fine?: (d: V3, p: V3) => number): void {
+/** a mass from a sphere of directions (the sponges'; the rocks are Rust's): `shape` moves each direction to its point (the same on every
+ *  level), the vertices shared where the sphere's are, normals from the faces, the hollows (where a point lies inside its direction's mean
+ *  radius) darker */
+function rockMass(m: Mesh, detail: number, shape: (d: V3) => V3, layers: number, centre: V3 = [0, 0, 0], scale = 1): void {
   const g = new THREE.IcosahedronGeometry(1, detail), pos = g.getAttribute('position');
   const seen = new Map<string, number>(), at: number[] = [], from = m.p.length / 3, sink: number[] = [];
   for (let k = 0; k < pos.count; k++) {
     const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k), key = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
     let v = seen.get(key);
     if (v === undefined) {
-      const d = norm([x, y, z]);
-      let p = shape(d);
-      if (fine) { const k2 = 1 + fine(d, p); p = [p[0] * k2, p[1] >= 0 ? p[1] * k2 : p[1], p[2] * k2]; }
+      const p = shape(norm([x, y, z]));
       v = m.v(add(centre, p, scale), [0, 0, 0], [1, 1, 1], 0, 0, 0.92);
       sink.push(Math.hypot(p[0], p[1], p[2]));
       seen.set(key, v);
@@ -352,106 +304,6 @@ function rockMass(m: Mesh, detail: number, shape: (d: V3) => V3, layers: number,
   const mean = sink.reduce((s, x) => s + x, 0) / sink.length;
   stoneColours(m, from, layers, (v) => smooth(0.02, -0.12, sink[v - from] - mean) * 0.6 + smooth(0.0, -0.3, m.n[v * 3 + 1]) * 0.35);
   g.dispose();
-}
-
-/** a rock's finer relief: sharp crests and facets (a ridged noise), as a share of its radius (its cracks and grain are
- *  the rock material's) */
-const roughness = (seed: number, amp: number) => (d: V3): number => {
-  const r1 = 1 - Math.abs(Math.sin(d[0] * 11.3 + d[1] * 7.1 + seed) * Math.sin(d[2] * 12.7 - d[1] * 5.3 + seed * 1.7));
-  const r2 = 1 - Math.abs(Math.sin(d[0] * 23.9 - d[2] * 9.7 + seed * 2.3) * Math.sin(d[1] * 21.1 + d[0] * 6.1 - seed));
-  return amp * (0.6 * r1 * r1 + 0.4 * r2 * r2 - 0.5);
-};
-
-/** the bed's sand drifted against a rock's foot: a shallow cone hugging the rock's own outline where it meets the bed
- *  (the furthest its vertices reach round it at the bed's height, by direction), out and down into the bed, where the
- *  bed's own surface meets it. Its vertices are marked (metalness byte 255: the rock material draws them as the bed's
- *  sand) and say how far out they are (the phase byte: darker by the rock). `rx`, `rz` its outline's proportions */
-function sandSkirt(m: Mesh, rx: number, rz: number, segs: number): void {
-  const reach = new Float32Array(segs);
-  for (let v = 0; v < m.p.length / 3; v++) {
-    const x = m.p[v * 3], y = m.p[v * 3 + 1], z = m.p[v * 3 + 2];
-    if (y < -0.01 || y > 0.09 || m.e[v * 4 + 3] > 0.5) continue;
-    const a = Math.atan2(z / rz, x / rx), b = ((Math.floor(((a / (Math.PI * 2)) + 1) * segs) % segs) + segs) % segs, r = Math.hypot(x / rx, z / rz);
-    if (r > reach[b]) reach[b] = r;
-  }
-  // (a direction no vertex reached takes its neighbours'; then a little smoothing)
-  const sm = Float32Array.from(reach, (r, j) => Math.max(r, 0.5 * (reach[(j + 1) % segs] + reach[(j + segs - 1) % segs]), 0.3));
-  // (narrow and steep: a band of sand at the bed's height round the rock, dropping into the bed soon after, so it does
-  // not stand over a bed that falls away, nor run into a neighbouring rock)
-  const base = m.p.length / 3, rings: [number, number, number][] = [[0.97, 0.055, 0], [1.06, -0.005, 0.55], [1.2, -0.2, 0.99]];
-  for (const [k, y, t] of rings) for (let j = 0; j < segs; j++) {
-    const a = ((j + 0.5) / segs) * Math.PI * 2, r = sm[j] * k;
-    m.v([Math.cos(a) * rx * r, y, Math.sin(a) * rz * r], [0, 1, 0], [1, 1, 1], 0, t, 0.6, 1);
-  }
-  for (let r = 0; r < rings.length - 1; r++) for (let j = 0; j < segs; j++) {
-    const a = base + r * segs + j, b = base + r * segs + ((j + 1) % segs);
-    m.quad(a, b, b + segs, a + segs);
-  }
-}
-
-/** an outcrop of the coast's layered sandstone: a craggy mass a unit long, three-fifths as wide, a third as high,
- *  stepped in its layers, a shelf or two on its sides, undercut on one side, its foot sunk in the bed in drifted sand */
-function outcrop(lod: number): Mesh {
-  const m = new Mesh();
-  rockMass(m, [14, 6, 3][lod], (d) => {
-    const n = rockNoise(d[0] * 1.3, d[1] * 1.3, d[2] * 1.3, 2.7);
-    // (the mass: longer than wide, a ridge along it, the crags of the noise)
-    const r = 1 + 0.3 * n - 0.1 * Math.abs(Math.sin(d[1] * 6 + n * 2));
-    let x = d[0] * 0.5 * r, y = d[1] * 0.34 * r + 0.06, z = d[2] * 0.3 * r * (1 + 0.25 * d[0]);
-    // (stepped in its layers: the height eased towards a terrace every tenth of a unit, steepest at the risers)
-    const T = 0.075, f = y / T, k = Math.floor(f), s = f - k;
-    y = (k + smooth(0.25, 0.75, s)) * T * 0.7 + y * 0.3;
-    // (the layers stand out and are cut back in turn round its sides)
-    const lip = 1 + 0.06 * Math.sin(y * 42 + n * 1.5) * (1 - Math.abs(d[1]));
-    x *= lip; z *= lip;
-    // (undercut on its seaward side: its lower part pulled in under an overhanging lip)
-    if (z > 0 && y < 0.16) { const u = smooth(0.16, 0.0, y) * smooth(0.0, 0.25, z); z -= 0.05 * u; x *= 1 - 0.03 * u; }
-    // (its foot sunk in the bed: flat below, drawn in a little; without a step, which folded the surface into a crease)
-    if (y < 0) { const k = 1 - 0.08 * smooth(0, -0.15, y); y *= 0.15; x *= k; z *= k; }
-    return [x, y, z];
-  }, 7, [0, 0, 0], 1, lod === 0 ? roughness(1.3, 0.05) : undefined);
-  sandSkirt(m, 1, 0.62, [32, 18, 10][lod]);
-  return m;
-}
-
-/** a ledge: a long slab of rock a unit long, tilted a little, its seaward face undercut into an overhang, its top flat
- *  and turfed, its foot in drifted sand */
-function ledge(lod: number): Mesh {
-  const m = new Mesh();
-  rockMass(m, [14, 6, 3][lod], (d) => {
-    // (a box with rounded edges: the direction pushed out towards the cube's faces)
-    const p = 4, s = Math.pow(Math.pow(Math.abs(d[0]), p) + Math.pow(Math.abs(d[1]), p) + Math.pow(Math.abs(d[2]), p), -1 / p);
-    const n = rockNoise(d[0] * 1.7, d[1] * 1.7, d[2] * 1.7, 5.1);
-    let x = d[0] * s * 0.5 * (1 + 0.08 * n), y = d[1] * s * 0.12 * (1 + 0.35 * n) + 0.08, z = d[2] * s * 0.2 * (1 + 0.12 * n);
-    // (tilted: higher at its seaward edge), the top's layers
-    y += z * 0.25 + 0.012 * Math.sin(x * 37 + n * 3);
-    // (undercut on its seaward side: the lower half pulled in under the lip)
-    if (z > 0 && y < 0.1) z -= 0.06 * smooth(0.12, -0.04, y) * smooth(0.0, 0.2, z);
-    if (y < 0) { y *= 0.2; }
-    return [x, y, z];
-  }, 9, [0, 0, 0], 1, lod === 0 ? roughness(4.1, 0.045) : undefined);
-  sandSkirt(m, 1, 0.4, [32, 18, 10][lod]);
-  return m;
-}
-
-/** a pile of boulders: one large, others round it and one on top, each knobbly, all sunk a little, in drifted sand */
-function boulders(lod: number): Mesh {
-  const m = new Mesh(), r = rng(9907), parts: [V3, number][] = [[[0, 0.14, 0], 0.27]];
-  for (let k = 0; k < 6; k++) {
-    const a = k * 1.1 + r() * 0.8, d = 0.22 + 0.16 * r(), s = 0.1 + 0.11 * r();
-    parts.push([[Math.cos(a) * d, s * 0.55, Math.sin(a) * d * 0.8], s]);
-  }
-  parts.push([[0.06, 0.4, 0.04], 0.12]);
-  // (the far level: the four largest)
-  const keep = lod === 2 ? parts.slice().sort((a, b) => b[1] - a[1]).slice(0, 4) : parts;
-  keep.forEach(([c, s], k) => rockMass(m, [4, 2, 1][lod], (d) => {
-    const n = rockNoise(d[0], d[1], d[2], k * 1.9 + 0.4), rr = 1 + 0.28 * n;
-    return [d[0] * rr, d[1] * rr * 0.78, d[2] * rr * 0.9];
-  }, 0, c, s, lod === 0 ? roughness(k * 2.7, 0.05) : undefined));
-  // (none below the bed by more than its sinking)
-  for (let v = 0; v < m.p.length / 3; v++) if (m.p[v * 3 + 1] < -0.05) m.p[v * 3 + 1] = -0.05 + (m.p[v * 3 + 1] + 0.05) * 0.3;
-  sandSkirt(m, 1, 0.85, [28, 16, 10][lod]);
-  return m;
 }
 
 /** sponges of the Gulf's reefs, a cluster of shapes: a vase with a ragged rim, leaning tubes, a lobed mound
@@ -517,36 +369,37 @@ function spongeLobe(lod: number): Mesh {
   return m;
 }
 
+// ------------------------------------------------------------------ the rocks (made in Rust: wasm/accra-sea/src/reefrock.rs)
+
+/** the four of them, by reefrock.rs's numbers: the loose rock, then the formations */
+const ROCKS = ['rock', 'outcrop', 'ledge', 'boulders'];
 /** the top of each rock formation (its highest surface over a grid across its footprint, at unit size, before its
- *  turn), for the plants that grow on it (src/gen/place/seaAmbient.ts): from the near level's mesh, not its sand */
+ *  turn), for the plants that grow on it (src/gen/place/seaAmbient.ts): from the near level's mesh */
 export interface TopField { n: number; x0: number; step: number; h: Float32Array }
-export function formationTops(): Record<string, TopField> {
-  const out: Record<string, TopField> = {};
-  for (const id of ['outcrop', 'ledge', 'boulders']) {
-    const g = PLANT_MAKERS[id](0), n = 64, x0 = -0.65, step = 1.3 / (n - 1), h = new Float32Array(n * n).fill(-1e9);
-    for (let t = 0; t < g.i.length; t += 3) {
-      const ia = g.i[t], ib = g.i[t + 1], ic = g.i[t + 2];
-      // (the sand skirt is not rock)
-      if (g.e[ia * 4 + 3] > 0.5) continue;
-      const ax = g.p[ia * 3], ay = g.p[ia * 3 + 1], az = g.p[ia * 3 + 2], bx = g.p[ib * 3], by = g.p[ib * 3 + 1], bz = g.p[ib * 3 + 2], cx = g.p[ic * 3], cy = g.p[ic * 3 + 1], cz = g.p[ic * 3 + 2];
-      const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-      if (Math.abs(den) < 1e-9) continue;
-      const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / step)), i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / step));
-      const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - x0) / step)), j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz, cz) - x0) / step));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const px = x0 + i * step, pz = x0 + j * step;
-        const w1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, w2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den, w3 = 1 - w1 - w2;
-        if (w1 < -1e-4 || w2 < -1e-4 || w3 < -1e-4) continue;
-        const y = w1 * ay + w2 * by + w3 * cy;
-        if (y > h[j * n + i]) h[j * n + i] = y;
-      }
-    }
-    out[id] = { n, x0, step, h };
+let tops: Record<string, TopField> | null = null;
+/** (each is put in when its rock is made, `rockLevels`; until then it is far down everywhere, and nothing grows there) */
+export const formationTops = (): Record<string, TopField> =>
+  (tops ??= Object.fromEntries(ROCKS.slice(1).map((id) => [id, { n: 64, x0: -0.65, step: 1.3 / 63, h: new Float32Array(64 * 64).fill(-1e9) }])));
+
+/** a rock's three levels, a step at a time: this worker rides the hulls on the waves as well (src/gen/place/buoy.ts), so after every few
+ *  milliseconds of a rock it gets back to its other jobs */
+async function rockLevels(id: string): Promise<SeaMesh[]> {
+  const r = new ReefRock(ROCKS.indexOf(id));
+  for (let t = performance.now(); r.step(4000);) {
+    if (performance.now() - t < 6) continue;
+    await new Promise((on) => setTimeout(on, 0));
+    t = performance.now();
   }
-  return out;
+  const levels = [0, 1, 2].map((l): SeaMesh => {
+    const idx = r.indices(l);
+    return { pos: r.places(l), nrm: r.normals(l), col: r.colours(l), ext: r.ext(l), idx, tris: idx.length / 3, top: r.top(l) };
+  });
+  if (id !== 'rock') formationTops()[id].h = r.tops();
+  r.free();
+  return levels;
 }
 
-const PLANT_MAKERS: Record<string, (lod: number) => Mesh> = { seagrass, sargassum, ulva, seafan, seawhip, sponge: spongeCluster, rock, tapegrass, outcrop, ledge, boulders, spongeLobe };
+const PLANT_MAKERS: Record<string, (lod: number) => Mesh> = { seagrass, sargassum, ulva, seafan, seawhip, sponge: spongeCluster, tapegrass, spongeLobe };
 
 // ------------------------------------------------------------------ the fish (unit length, nose to +x)
 
@@ -701,36 +554,42 @@ function fishModel(id: string, lod: number): Mesh {
     const a = body + i * sides + j, b = body + i * sides + ((j + 1) % sides);
     m.quad(a, a + sides, b + sides, b);
   }
+  // (the tail's root closed by a low cone: open, the body was a pipe one could look into from behind, 23 Dec 2026)
+  const end = fv([0.5 - END - 0.4 * hh(END), -0.08 * hh(END), 0], [0, 0, 0], colour(END, 1), END, 1, 0, 0.35, sh.metal * 0.6), last = body + rings * sides;
+  for (let j = 0; j < sides; j++) m.tri(end, last + ((j + 1) % sides), last + j);
   const noseX = 0.5 - u0 + 0.012, nose = fv([noseX, -0.08 * hh(u0) * 0.5, 0], [1, 0, 0], colour(0, 0.6), 0, 0.6, 0, 0.4, 0);
   for (let j = 0; j < sides; j++) m.tri(nose, body + j, body + ((j + 1) % sides));
   m.normals(body);
-  // a fin: a flat fan from a point on its base, its outline's points round it
-  const fin = (pts: V3[], c: V3, centre?: V3) => {
+  // a fin: a flat fan from a point on its base, its outline's points round it. `shut`: the fan's middle lies behind its
+  // first and last points (a tail's), and the wedge between them is filled as well: left out, there was a hole between
+  // the body and its tail fin (Kobina's fish, 23 Dec 2026)
+  const fin = (pts: V3[], c: V3, centre?: V3, shut = false) => {
     const base = m.p.length / 3, mid = centre ?? pts[0];
     const n = norm(cross(add(pts[1], mid, -1), add(pts[Math.min(2, pts.length - 1)], mid, -1)));
     const cu = 0.5 - mid[0];
     fv(mid, n, c, cu, 0, 1, 0.6, 0);
     for (const p of pts) fv(p, n, c, 0.5 - p[0], 0, 1, 0.6, 0);
     for (let k = 0; k < pts.length - 1; k++) m.tri(base, base + 1 + k, base + 2 + k);
+    if (shut) m.tri(base, base + pts.length, base + 1);
   };
   const finColour = (hex?: number) => (hex === undefined ? fins : lin(hex));
   // the tail fin, in the body's middle plane, from the tail's root
   const ped = hh(END), x0 = 0.5 - END, L = 1 - END, sp = sh.span, tailC = fins;
   if (sh.tail === 'forked' || sh.tail === 'emarginate') {
-    fin([[x0, ped, 0], [x0 - L * 0.6, sp * 0.7, 0], [x0 - L, sp, 0], [x0 - L + sh.fork, 0, 0], [x0 - L, -sp, 0], [x0 - L * 0.6, -sp * 0.7, 0], [x0, -ped, 0]], tailC, [x0 - L * 0.15, 0, 0]);
+    fin([[x0 + 0.02, ped, 0], [x0 - L * 0.6, sp * 0.7, 0], [x0 - L, sp, 0], [x0 - L + sh.fork, 0, 0], [x0 - L, -sp, 0], [x0 - L * 0.6, -sp * 0.7, 0], [x0 + 0.02, -ped, 0]], tailC, [x0 - L * 0.15, 0, 0], true);
   } else if (sh.tail === 'lunate') {
     // (a crescent: tall, swept back, a narrow chord)
-    fin([[x0, ped * 1.2, 0], [x0 - L * 0.45, sp * 0.62, 0], [x0 - L * 0.95, sp, 0], [x0 - L * 0.7, sp * 0.62, 0], [x0 - L + sh.fork, 0, 0],
-      [x0 - L * 0.7, -sp * 0.62, 0], [x0 - L * 0.95, -sp, 0], [x0 - L * 0.45, -sp * 0.62, 0], [x0, -ped * 1.2, 0]], tailC, [x0 - L * 0.2, 0, 0]);
+    fin([[x0 + 0.02, ped * 1.05, 0], [x0 - L * 0.45, sp * 0.62, 0], [x0 - L * 0.95, sp, 0], [x0 - L * 0.7, sp * 0.62, 0], [x0 - L + sh.fork, 0, 0],
+      [x0 - L * 0.7, -sp * 0.62, 0], [x0 - L * 0.95, -sp, 0], [x0 - L * 0.45, -sp * 0.62, 0], [x0 + 0.02, -ped * 1.05, 0]], tailC, [x0 - L * 0.2, 0, 0], true);
   } else if (sh.tail === 'shark') {
     // (the backbone runs up into the upper lobe, long and swept; the lower lobe shorter; a notch near the upper tip)
     fin([[x0 + 0.02, ped, 0], [x0 - L * 0.55, sp * 0.55, 0], [x0 - L * 0.98, sp * 1.05, 0], [x0 - L * 0.9, sp * 0.8, 0], [x0 - L * 0.78, sp * 0.62, 0], [x0 - L * 0.8, sp * 0.45, 0],
-      [x0 - L * 0.42, ped * 0.2, 0], [x0 - L * 0.62, -sp * (id === 'white' ? 0.82 : 0.45), 0], [x0 - L * 0.3, -sp * 0.2, 0], [x0 + 0.01, -ped, 0]], tailC, [x0 - L * 0.12, ped * 0.3, 0]);
+      [x0 - L * 0.42, ped * 0.2, 0], [x0 - L * 0.62, -sp * (id === 'white' ? 0.82 : 0.45), 0], [x0 - L * 0.3, -sp * 0.2, 0], [x0 + 0.02, -ped, 0]], tailC, [x0 - L * 0.12, ped * 0.3, 0], true);
   } else {
     // (round: a fan)
     const pts: V3[] = [];
     for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + (k / 8) * Math.PI; pts.push([x0 - L * 0.4 - Math.cos(a) * L * 0.55, Math.sin(a) * Math.max(sp, ped * 1.3), 0]); }
-    fin([[x0, ped, 0], ...pts.reverse(), [x0, -ped, 0]], tailC, [x0 - L * 0.1, 0, 0]);
+    fin([[x0 + 0.02, ped, 0], ...pts.reverse(), [x0 + 0.02, -ped, 0]], tailC, [x0 - L * 0.1, 0, 0], true);
   }
   // the dorsal and anal fins on the body's line, each from its outline
   const top = (u: number) => at(Math.min(END, u), 0)[1], bot = (u: number) => at(Math.min(END, u), Math.PI)[1];
@@ -828,14 +687,20 @@ function fishModel(id: string, lod: number): Mesh {
   return m;
 }
 
-/** every model, once (the place worker's `sealife.models`) */
-export function seaModels(): SeaModels {
-  // (a plant's surge is its vertices' flex times its kind's sway)
-  const plants = PLANTS.map((p) => [0, 1, 2].map((lod) => {
-    const g = PLANT_MAKERS[p.id](lod).done();
-    for (let v = 0; v < g.ext.length; v += 4) g.ext[v] = Math.round(g.ext[v] * p.sway);
-    return g;
-  }));
+/** every model, once (the place worker's `sealife.models`); `rocks` false: without the rocks, whose levels are left empty (the rivers draw
+ *  none of them: src/render/fountain/riverLifeDraw.ts) */
+export async function seaModels(rocks = true): Promise<SeaModels> {
+  if (rocks) await init();
+  const plants: SeaMesh[][] = [];
+  for (const p of PLANTS) {
+    if (ROCKS.includes(p.id)) { plants.push(rocks ? await rockLevels(p.id) : []); continue; }
+    // (a plant's surge is its vertices' flex times its kind's sway)
+    plants.push([0, 1, 2].map((lod) => {
+      const g = PLANT_MAKERS[p.id](lod).done();
+      for (let v = 0; v < g.ext.length; v += 4) g.ext[v] = Math.round(g.ext[v] * p.sway);
+      return g;
+    }));
+  }
   const fish = FISH.map((f) => [0, 1].map((lod) => fishModel(f.id, lod).done()));
   let bytes = 0;
   for (const g of [...plants.flat(), ...fish.flat()]) bytes += g.pos.byteLength + g.nrm.byteLength + g.col.byteLength + g.ext.byteLength + g.idx.byteLength + (g.body?.byteLength ?? 0);

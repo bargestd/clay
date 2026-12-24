@@ -29,6 +29,15 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'place.tunnel': return q.tunnels ? '' : 'tunnels are off at this quality';
     case 'place.asset': return q.placedAssets > 0 ? '' : 'placed assets are off at this quality';
     case 'place.waterfeature': return q.fountains > 0 ? '' : 'water features are drawn on High and Ultra quality (Low and Medium draw the scene straight to the screen, with no frame for the water to read)';
+    case 'track.draw': return q.sandKinds > 0 && q.shorePrints > 0 ? '' : 'prints in the sand are not switched on yet (Quality.shorePrints)';
+    case 'place.splash': return q.sandKinds > 0 && q.shoreSplash > 0 ? '' : 'splashes are not switched on yet (Quality.shoreSplash)';
+    case 'place.hullhole': return q.floodBodies > 0 ? '' : 'boats that take on water are not switched on yet (Quality.floodBodies)';
+    // (it has two switches: the one that is off is the one named)
+    case 'boatrun.draw': return !(q.surf > 0) ? 'the new sea is not switched on yet (Quality.surf)' : q.wakes > 0 ? '' : 'boats under way are not switched on yet (Quality.wakes)';
+    case 'surf.draw': case 'rip.draw': case 'waterlook.draw': case 'seabar.draw': case 'seabed.draw': case 'rockshelf.draw':
+    case 'harbour.draw': return q.surf > 0 ? '' : 'the new sea is not switched on yet (Quality.surf)';
+    case 'wrack.draw':
+    case 'sand.draw': return q.sandKinds > 0 ? '' : 'the new beach sand is not switched on yet (Quality.sandKinds)';
     case 'place.sealife': return q.seaLife > 0 ? '' : 'sea life is drawn on High and Ultra (the water there can be seen into)';
     case 'road.edit': case 'spline.road': case 'carpark.draw': case 'place.bridge': return q.drawnRoads > 0 ? '' : 'drawn roads and bridges are off at this quality';
     default: return '';

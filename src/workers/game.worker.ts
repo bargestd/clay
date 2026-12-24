@@ -20,6 +20,7 @@ import { CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
 import { Playground } from './playground';
 import { GameSound } from '../game/sound';
 import { kitTable, type KitClip } from '../game/moves';
+import { TouchOut } from '../shore/touch';
 
 const scope = self as unknown as WorkerScope;
 const post = (m: GameResponse, t: Transferable[] = []) => scope.postMessage(m, t);

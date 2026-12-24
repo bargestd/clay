@@ -76,7 +76,7 @@ const reject = (reason: string): MergeRejected => ({ ok: false, reason });
 export const accraMergePlanners = new Map<string, (sources: readonly EntityBase[], entities: EntityMap) => MergePlan>();
 
 /** Kinds that are handles on something else, or singletons. Never merged. */
-const UNMERGEABLE_KINDS = new Set(['terrain', 'weather', 'worldpart', 'light']);
+const UNMERGEABLE_KINDS = new Set(['terrain', 'weather', 'worldpart', 'light', 'seapart']);
 
 /** Why a kind with no strategy cannot have one, in the author's terms. */
 const NO_STRATEGY_REASON: Readonly<Record<string, string>> = {

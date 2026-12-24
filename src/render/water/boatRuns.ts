@@ -1,0 +1,174 @@
+// Boats under way (world.json `boatRuns`, a line drawn on the water in the editor: src/sea/objects.ts `boatrun`): the big canoes with
+// their outboards and the jet skis, out along their lines and back. Where each of them is, which way she lies, which model she is
+// drawn with and the way she came by, which her wake is made of, is wasm/accra-sea's (run.rs, levels.rs), one call a frame for all of
+// them; how the sea lifts her the place worker's, with the boats that lie (buoy.rs, by floats.ts). Here are the drawing's buffers and the
+// hand-over: the boats' places to their batches (levels.ts, one a painting), the wakes' trails to the sea (gpuocean/wake.ts on High and
+// Ultra, wakeRibbon.ts on the plain sheet). None drawn, or Quality.wakes 0: nothing is made and nothing asked.
+import * as THREE from 'three';
+import * as built from '../../wasm/sea/accra_sea.js';
+import type { Ridden } from '../../gen/place/buoy';
+import type { GpuSea } from '../gpuocean';
+import { initSea, seaMemory } from '../gpuocean/sea';
+import { Levels, sharing, unshare, type Leveled } from '../levels';
+import type { PlacedAssets } from '../placedAssets';
+import { place } from '../placeWorker';
+import { BoatSpray, type SprayView } from './boatSpray';
+import { floatDraft } from '../assetGeo';
+
+/** the paintings, in run.rs CRAFTS' order: the canoes' four, the jet skis' three */
+const PAINTED = ['accra/canoe#18', 'accra/canoe#19', 'accra/canoe#20', 'accra/canoe#21', 'accra/jetski#0', 'accra/jetski#1', 'accra/jetski#2'];
+/** from how far off a boat's wake is drawn (m) */
+const REACH = 900;
+/** how much deeper a canoe sits when the sea is kept out of her (Quality.hulls): laden, 0.42 of her 0.95 m */
+const LADEN = 0.14;
+
+/** a frame's wakes, for the plain sheet (wakeRibbon.ts) */
+export interface Ribbons { set(trail: Float32Array, tiles: Float64Array, n: number, level: number): void }
+
+export class BoatRuns {
+  /** how many go */
+  count = 0;
+  /** their clock (s): it stands while the picture is held */
+  clock = 0;
+  /** raised when others go: their boats' insides are handed to the sea again (floats.ts) */
+  made = 0;
+  /** each boat's inside as a volume (assetGeo.ts TemplateData.hull), in the kernel's order */
+  hulls: Float32Array[] = [];
+  kernel: InstanceType<typeof built.BoatRuns> | null = null;
+  /** the wakes on the plain sheet (Low and Medium) */
+  ribbons: Ribbons | null = null;
+  private row: Float64Array | null = null;
+  private lot = 0;
+  /** the water along the runs is still to be told to the place worker */
+  private tell = false;
+  private group = new THREE.Group();
+  private levels: Levels | null = null;
+  private batches: { b: Leveled; first: number; painting: number; round: THREE.Sphere }[] = [];
+  private sizes = [0, 0];
+  private round = new Float32Array(0);
+  private trail = new Float32Array(0);
+  private tiles = new Float64Array(0);
+  private none = true;
+  private readonly spray: BoatSpray | null;
+  private readonly heap = (): ArrayBufferLike => seaMemory().buffer;
+
+  /** `most` Quality.wakes; `laden`: the sea is kept out of the boats; `ground`: the height of the bed at x, y (north); `drops`
+   *  Quality.wakeSpray and what the water they throw up is drawn in (0 or none: they throw none) */
+  constructor(private readonly assets: PlacedAssets, private readonly most: number, private readonly laden: boolean, private readonly ground: (x: number, y: number) => number, drops = 0, into: SprayView | null = null) {
+    this.spray = drops > 0 && into ? new BoatSpray(into, drops, () => this.clock) : null;
+    this.group.name = 'boat_runs';
+    this.group.matrixAutoUpdate = false;
+  }
+
+  /** all the runs there are (src/sea/shape.ts boatRunRow); another list replaces it */
+  async set(row: Float64Array): Promise<void> {
+    const lot = ++this.lot;
+    await initSea();
+    if (lot !== this.lot) return;
+    const k = (this.kernel ??= new built.BoatRuns()), canoe = (floatDraft(PAINTED[0]) ?? 0) + (this.laden ? LADEN : 0), ski = floatDraft(PAINTED[4]) ?? 0;
+    this.sizes = [...built.BoatRuns.sizes()];
+    // (the models first, then the boats: until then those that went before are gone with the list)
+    this.clear();
+    this.row = row;
+    const n = k.set(row, canoe, ski), of = [...k.paintings()], hulls: Float32Array[] = [];
+    if (!n) { this.made++; this.tell = true; return; }
+    const assets = this.assets, lods = assets.lods, levels = new Levels(lods || 1), group = this.group, batches: BoatRuns['batches'] = [];
+    for (let d = 0; d < PAINTED.length; d++) {
+      const many = of[d + 1] - of[d];
+      if (!many) continue;
+      const t = await assets.template(PAINTED[d]);
+      if (lot !== this.lot) { levels.dispose(); return; }
+      if (!t) { for (let i = 0; i < many; i++) hulls.push(new Float32Array(2 + 16 * 3)); continue; }
+      for (let i = 0; i < many; i++) hulls.push(t.hull!);
+      const b = levels.add(Array<string>(many).fill(''), new Float32Array(many * 16), new Float32Array(many * 3).fill(1), new Float32Array(many).fill(d < 4 ? canoe : ski), assets.waved, lods ? t.lods!.far : []);
+      const round = new THREE.Sphere();
+      [t.parts, ...(lods ? t.lods!.parts : [])].forEach((parts, l) => {
+        for (const p of parts) {
+          const m = new THREE.InstancedMesh(sharing(p.geometry), assets.floatOf(p.material), 0);
+          levels.dress(b, l, m);
+          m.boundingSphere = round;
+          m.receiveShadow = true;
+          m.matrixAutoUpdate = false;
+          m.visible = false;
+          m.name = 'props';
+          group.add(m);
+        }
+      });
+      batches.push({ b, first: of[d], painting: d, round });
+    }
+    await assets.show(group);
+    if (lot !== this.lot) { levels.dispose(); return; }
+    this.levels = levels;
+    this.batches = batches;
+    this.hulls = hulls;
+    this.count = n;
+    this.tell = true;
+    this.made++;
+  }
+
+  private clear(): void {
+    this.group.removeFromParent();
+    for (const m of [...this.group.children] as THREE.InstancedMesh[]) { this.group.remove(m); m.dispose(); unshare(m.geometry); }
+    this.levels?.dispose();
+    this.levels = null;
+    this.batches = [];
+    this.hulls = [];
+    this.count = 0;
+  }
+
+  /** the water along the runs, for the place worker: how deep it is, how sheltered, how far off the shore and which way that is */
+  private water(sea: GpuSea | null): void {
+    this.tell = false;
+    const at = this.kernel!.along(), out = new Float32Array((at.length / 2) * 5), o = sea?.ocean, surf = o?.shoreMap != null;
+    for (let k = 0; k < at.length / 2; k++) {
+      const x = at[k * 2], z = at[k * 2 + 1];
+      out[k * 5] = Math.max(0.5, -this.ground(x, -z));
+      out[k * 5 + 1] = o?.calmAt(x, z) ?? 0;
+      out[k * 5 + 2] = surf ? o!.offShore(x, z) : NaN;
+      if (surf) { out[k * 5 + 3] = (o!.offShore(x + 4, z) - o!.offShore(x - 4, z)) / 8 || 0; out[k * 5 + 4] = (o!.offShore(x, z + 4) - o!.offShore(x, z - 4)) / 8 || 0; }
+    }
+    void place({ type: 'boatruns', row: this.row, water: out }).catch((e: unknown) => console.warn('boat runs', e));
+  }
+
+  /** a frame, `dt` s after the last (0: held), seen from `eye`; `level`: how high the plain sheet stands */
+  frame(dt: number, eye: { x: number; y: number; z: number }, sea: GpuSea | null, level: number): void {
+    const k = this.kernel;
+    if (!k) return;
+    if (this.tell && (!sea || !sea.ocean.failed)) this.water(sea);
+    this.clock += dt;
+    const n = this.count ? k.frame(this.clock, eye.x, eye.z, REACH, this.most) : 0;
+    if (this.count) {
+      const heap = seaMemory().buffer;
+      if (this.round.buffer !== heap || this.round.byteOffset !== k.round_ptr()) this.round = new Float32Array(heap, k.round_ptr(), PAINTED.length * 4);
+      for (const c of this.batches) {
+        const r = c.painting * 4, on = this.round[r + 3] >= 0;
+        if (on !== c.b.shown) this.levels!.show(c.b, on);
+        if (!on) continue;
+        c.round.center.set(this.round[r], this.round[r + 1], this.round[r + 2]);
+        c.round.radius = this.round[r + 3];
+        this.levels!.go(c.b, k, c.first, eye);
+      }
+    }
+    if (n) {
+      // (a call above may have made the kernel's memory larger)
+      const heap = seaMemory().buffer, a = k.trail_ptr(), b = k.tiles_ptr();
+      if (this.trail.buffer !== heap || this.trail.byteOffset !== a || this.trail.length !== n * this.sizes[0]) this.trail = new Float32Array(heap, a, n * this.sizes[0]);
+      if (this.tiles.buffer !== heap || this.tiles.byteOffset !== b || this.tiles.length !== n * 4) this.tiles = new Float64Array(heap, b, n * 4);
+    }
+    if (n || !this.none) {
+      if (sea) sea.ocean.setWakes(this.trail, this.tiles, n);
+      else this.ribbons?.set(this.trail, this.tiles, n, level);
+    }
+    this.none = n === 0;
+    this.spray?.frame(this.clock, eye, k, this.heap, sea ? 0 : level, this.count > 0);
+  }
+
+  /** what the water does with them (src/gen/place/buoy.ts, all of them in the kernel's order) */
+  ride(r: Ridden): void {
+    if (this.spray && r.w) this.kernel?.rides(r.a, r.w);
+    for (const c of this.batches) {
+      const n = c.b.ids.length, f = c.first;
+      this.levels!.ride(c.b, { a: r.a.subarray(f * 4, (f + n) * 4), v: r.v.subarray(f * 3, (f + n) * 3), ...(r.w ? { w: r.w.subarray(f * 4, (f + n) * 4) } : {}) });
+    }
+  }
+}

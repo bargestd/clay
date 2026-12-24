@@ -7,7 +7,8 @@ import { fromHalf, toHalf } from '../../gen/terrainMaps';
 import { INLAND_LOOKS, INLAND_REACH, LEVEL_COARSE, type InlandAssets, type InlandRequest, type WaterAssets, type WaterRequest } from '../water/water.worker';
 import type { Grid16, WaterScene } from './host';
 import { PRESETS } from './vendor/presets';
-import { inSea, seaRingReady } from '../water/seaExtent';
+import { seaExtentNow, seaRingReady, type SeaExtentNow } from '../water/seaExtent';
+import { groundApi, groundF64, type GroundTerrain, type WaterSeen } from '../../gen/groundKernel';
 import type { InlandCustom } from './inland';
 
 /** gpuocean's sand, which its sea keeps */
@@ -23,6 +24,8 @@ const BANK_SLOPE = 0.35;
  *  horizon, or a pond 25 km off, is a few rows of pixels under the haze, and the terrain's own painted water does for
  *  that. (Once some water nearer than this is in view, all of it is drawn, however far.) */
 const SEA_RANGE = 30000, INLAND_RANGE = 20000;
+/** how far up the beach (m from the waterline) the wash can run: ground a view of which brings the sea in; and with the surf (Quality.surf) */
+const WASH = 12, WASH_SURF = 30;
 
 function ask<Q, A>(req: Q): Promise<A> {
   return new Promise<A>((resolve, reject) => {
@@ -33,42 +36,41 @@ function ask<Q, A>(req: Q): Promise<A> {
   });
 }
 
-/**
- * The ground under a 16 x 9 grid of screen rays, from the camera out to where each ray comes down to sea level (or to
- * `range` m): `at` is called with points along it (world x, z and the distance from the camera along the ground),
- * closer together near the camera, until it returns true. Coarse, and that is enough to ask whether some water can be
- * on screen: a miss only delays it by a frame or two as the camera turns (the rays jitter from frame to frame).
- */
-function sweep(camera: THREE.PerspectiveCamera, r: THREE.Vector3, range: number, at: (x: number, z: number, d: number) => boolean): boolean {
-  const p = camera.position, jx = Math.random() - 0.5, jy = Math.random() - 0.5;
-  for (let a = 0; a < 16; a++) {
-    for (let c = 0; c < 9; c++) {
-      r.set(((a + 0.5 + jx) / 16) * 2 - 1, ((c + 0.5 + jy) / 9) * 2 - 1, 0.5).unproject(camera).sub(p).normalize();
-      // (rays at or above the horizon reach all the way out)
-      const hl = Math.hypot(r.x, r.z) || 1, dx = r.x / hl, dz = r.z / hl;
-      const reach = Math.min((r.y < -1e-4 ? p.y / -r.y : Infinity) * hl, range);
-      for (let k = 1; k <= 16; k++) {
-        const d = reach * (k / 16) ** 2;
-        if (at(p.x + dx * d, p.z + dz * d, d)) return true;
-      }
+/** Whether a scene's water can be on screen: asked once a frame, answered in Rust (wasm/accra-ground seen.rs, where the
+ *  ground under a grid of screen rays is walked). Made at the first question, when the page has its ground (`ground`). */
+class Seen {
+  private k: WaterSeen | null = null;
+  private at = 0;
+  constructor(private readonly ground: () => GroundTerrain, private readonly first?: (k: WaterSeen) => void) {}
+
+  /** the kernel, with this frame's camera given to it */
+  with(camera: THREE.PerspectiveCamera): WaterSeen {
+    let k = this.k;
+    if (!k) {
+      k = this.k = new (groundApi().WaterSeen)(this.ground());
+      this.at = k.cam_ptr() >> 3;
+      this.first?.(k);
     }
+    const m = groundF64(), o = this.at, a = camera.projectionMatrixInverse.elements, b = camera.matrixWorld.elements, p = camera.position;
+    for (let i = 0; i < 16; i++) { m[o + i] = a[i]; m[o + 16 + i] = b[i]; }
+    m[o + 32] = p.x; m[o + 33] = p.y; m[o + 34] = p.z;
+    m[o + 35] = Math.random() - 0.5; m[o + 36] = Math.random() - 0.5;
+    return k;
   }
-  return false;
 }
 
 /** The sea: its bed from the two heightmaps, its shore from the coast field, with the film along the beach. */
-export async function seaScene(data: TerrainData): Promise<WaterScene> {
+export async function seaScene(data: TerrainData, ground: () => GroundTerrain, surf = false): Promise<WaterScene> {
   const { detail, ring, hOffset, hStep, coast } = data;
   const a = await ask<WaterRequest, WaterAssets>({
     detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },
-    ring: { data: ring.data, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res }, hOffset, hStep, coast, seaRing: await seaRingReady(),
+    ring: { data: ring.data, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res }, hOffset, hStep, coast, seaRing: await seaRingReady(), surf,
   });
-  const ray = new THREE.Vector3(), b = ring.bounds;
-  // (the ring heightmap covers everything: below zero, and inside the sea's extent, is sea)
-  const sea = (x: number, z: number): boolean => {
-    const i = Math.min(ring.w - 1, Math.max(0, Math.floor((x - b[0]) / ring.res))), j = Math.min(ring.h - 1, Math.max(0, Math.floor((b[3] + z) / ring.res)));
-    return hOffset + ring.data[j * ring.w + i] * hStep < 0 && inSea(x, -z, data);
-  };
+  // (what is sea, for the view: below zero on the ring heightmap and inside the sea's extent, and the shore up to WASH.
+  // Until 22 Dec 2026 the ring alone, whose cells are as wide as a beach: a view of nothing but the water's edge, straight
+  // down from under 30 m or at a walker's own feet, found no sea and it was switched off)
+  const seen = new Seen(ground);
+  let extent: SeaExtentNow | null = null;
   return {
     bedDetail: { data: a.bedDetail, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },
     bedRing: { data: a.bedRing, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res },
@@ -77,8 +79,12 @@ export async function seaScene(data: TerrainData): Promise<WaterScene> {
     calm: a.calm ? { data: a.calm, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res } : null, calmLook: CALM, calmBed: MUD,
     // (the floor is drawn down to 45 m; the waves and the swash stay within a few metres of sea level)
     heights: [-60, 8],
-    inView: (camera) => sea(camera.position.x, camera.position.z) || sweep(camera, ray, SEA_RANGE, sea),
-    occupied: null,
+    inView(camera) {
+      const k = seen.with(camera), x = seaExtentNow();
+      if (x && x !== extent) { extent = x; k.extent(x.mask); }
+      return k.sea(SEA_RANGE, surf ? WASH_SURF : WASH);
+    },
+    wet: null,
   };
 }
 
@@ -113,7 +119,7 @@ export interface InlandSource {
  * on those pixels alone (composite.ts InlandCompositePass), so here it only has to be wherever they can be: it reaches
  * INLAND_REACH further out than the classes have it.
  */
-export async function inlandScene(src: InlandSource): Promise<InlandScene> {
+export async function inlandScene(src: InlandSource, ground: () => GroundTerrain): Promise<InlandScene> {
   const { detail, hOffset, hStep, coast } = src.data, bounds = detail.bounds, res = (bounds[2] - bounds[0]) / src.w;
   const a = await ask<InlandRequest, InlandAssets>({
     inland: true, classes: src.classes, w: src.w, h: src.h, bounds, res,
@@ -122,17 +128,7 @@ export async function inlandScene(src: InlandSource): Promise<InlandScene> {
   });
   const land: Grid16 = { data: new Uint16Array([toHalf(0.5)]), w: 1, h: 1, bounds, res: bounds[2] - bounds[0] };
   const { look, lookW, lookH, lookCell } = a, nLooks = INLAND_LOOKS.length + Math.min(src.custom?.length ?? 0, 250 - INLAND_LOOKS.length);
-  const looks = new Float32Array(nLooks), ray = new THREE.Vector3();
-  // how many cells of the look grid have water, summed from the north-west corner: any rectangle in four lookups
-  const sum = new Uint32Array((lookW + 1) * (lookH + 1));
-  for (let j = 0; j < lookH; j++) {
-    for (let i = 0, row = 0; i < lookW; i++) {
-      row += look[j * lookW + i] ? 1 : 0;
-      sum[(j + 1) * (lookW + 1) + i + 1] = sum[j * (lookW + 1) + i + 1] + row;
-    }
-  }
-  const col = (x: number) => Math.min(lookW, Math.max(0, Math.floor((x - bounds[0]) / lookCell)));
-  const row = (z: number) => Math.min(lookH, Math.max(0, Math.floor((bounds[3] + z) / lookCell)));
+  const looks = new Float32Array(nLooks), seen = new Seen(ground, (k) => k.inland(look, lookW, lookH, lookCell, bounds[0], bounds[3], nLooks));
   const lookAt = (x: number, z: number): number => {
     const i = Math.floor((x - bounds[0]) / lookCell), j = Math.floor((bounds[3] + z) / lookCell);
     return i < 0 || j < 0 || i >= lookW || j >= lookH ? 0 : look[j * lookW + i];
@@ -153,22 +149,10 @@ export async function inlandScene(src: InlandSource): Promise<InlandScene> {
       return fromHalf(a.wet[0][o]) < 0 ? fromHalf(a.level[o]) : NaN;
     },
     inView(camera) {
-      looks.fill(0);
-      const here = lookAt(camera.position.x, camera.position.z);
-      if (here) looks[here - 1] += 4;
-      sweep(camera, ray, INLAND_RANGE, (x, z, d) => {
-        const l = lookAt(x, z);
-        if (l) looks[l - 1] += 1 / (1 + d / 800);
-        return false;
-      });
-      let any = 0;
-      for (let k = 0; k < nLooks; k++) any += looks[k];
-      return any > 0;
+      const k = seen.with(camera), any = k.inland_seen(INLAND_RANGE), m = groundF64(), o = k.looks_ptr() >> 3;
+      for (let i = 0; i < nLooks; i++) looks[i] = m[o + i];
+      return any;
     },
-    occupied(x0, z0, x1, z1) {
-      const i0 = col(x0), i1 = col(x1) + 1, j0 = row(z0), j1 = row(z1) + 1, W = lookW + 1;
-      const ia = Math.min(i0, lookW), ib = Math.min(i1, lookW), ja = Math.min(j0, lookH), jb = Math.min(j1, lookH);
-      return sum[jb * W + ib] - sum[ja * W + ib] - sum[jb * W + ia] + sum[ja * W + ia] > 0;
-    },
+    wet: { look, w: lookW, h: lookH, cell: lookCell, x0: bounds[0], y1: bounds[3] },
   };
 }

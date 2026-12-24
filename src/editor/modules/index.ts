@@ -44,6 +44,8 @@ import { vegAreasModule } from './vegAreas';
 import { settlementsModule } from './settlements';
 import { aquaticModule } from './aquatic';
 import { seaLifeGroupModule, seaLifeModule } from './seaLife';
+import { seaObjectModules } from './seaObjects';
+import { seaPartsModule } from './seaParts';
 import { grassGroupModule, grassModule } from './grass';
 import { fxModule } from './fx';
 import { polesModule } from './poles';
@@ -140,6 +142,10 @@ export function registerAccraModules(): void {
   registerAccra(aquaticModule());
   registerAccra(seaLifeModule());
   registerAccra(seaLifeGroupModule());
+  // (the Sea's named parts, under its row: src/editor/modules/seaParts.tsx; after the drawn areas, so listed over them)
+  registerAccra(seaPartsModule());
+  // (what is drawn on it: surf, sandbars, beach beds, rock shelves, rips, boat runs, harbour water, water looks, wave styles)
+  seaObjectModules().forEach(registerAccra);
   registerAccra(grassModule());
   registerAccra(grassGroupModule());
   registerAccra(fxModule());
@@ -164,7 +170,7 @@ export function registerAccraModules(): void {
     },
     canMove: (e, parentId, all) => {
       const m = moduleOf(e), ok = !m?.canReparent || m.canReparent(e, parentId ? all[parentId] ?? null : null);
-      if (!ok) useEditor.getState().setStatus(`${e.name} stays where it is: a building or plant of a block is filed in its block`);
+      if (!ok) useEditor.getState().setStatus(e.kind === 'seapart' ? `${e.name} stays where it is: it is a part of the Sea` : `${e.name} stays where it is: a building or plant of a block is filed in its block`);
       return ok;
     },
   });

@@ -38,7 +38,10 @@ export class Weather {
   /** a flash, as it happens (its thunder: src/sound/ambience.ts) */
   onFlash: (() => void) | null = null;
   private rainMesh: THREE.Mesh | null = null;
-  private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 } };
+  private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 },
+    uOver: { value: new THREE.Vector2() }, tDepth: { value: null as THREE.Texture | null } };
+  /** the rain on its own, while the sea's pass draws it (over()) */
+  private readonly alone = new THREE.Scene();
   private flash: THREE.Mesh | null = null;
   private flashT = 0;
   private nextFlash = 0;
@@ -66,12 +69,12 @@ export class Weather {
       uniforms: this.rainU, transparent: true, depthWrite: false,
       vertexShader: /* glsl */ `
         uniform vec3 uCam; uniform float uTime; uniform vec2 uWind; uniform float uRain;
-        varying vec2 vA;
+        varying vec2 vA; varying float vY;
         vec3 h3(float n) { return fract(sin(vec3(n, n + 17.13, n + 41.71)) * vec3(43758.5453, 22578.1459, 19642.3490)); }
         void main() {
           vec3 h = h3(float(gl_InstanceID) * 1.618);
           // (lighter rain: fewer drops; the rest out of the picture)
-          if (h.z * 0.999 > uRain) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = vec2(0.0); return; }
+          if (h.z * 0.999 > uRain) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = vec2(0.0); vY = 0.0; return; }
           float B = ${BOX.toFixed(1)}, fall = ${FALL.toFixed(1)} + h.x * 2.0;
           vec3 drift = vec3(uWind.x, -fall, uWind.y);
           // where it is: a fixed place in a box that wraps round the camera, falling
@@ -85,12 +88,17 @@ export class Weather {
           float d = distance(w, cameraPosition);
           // (along the streak, faded at its ends in the fragment; near and far drops fade out)
           vA = vec2(position.y, smoothstep(0.6, 3.0, d) * (1.0 - smoothstep(B * 0.3, B * 0.5, d)));
+          vY = w.y;
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uNight;
-        varying vec2 vA;
-        void main() { gl_FragColor = vec4(vec3(0.74, 0.78, 0.82) * (1.0 - 0.75 * uNight), vA.x * (1.0 - vA.x) * 4.0 * vA.y * 0.5); }`,
+        uniform float uNight; uniform vec2 uOver; uniform highp sampler2D tDepth;
+        varying vec2 vA; varying float vY;
+        void main() {
+          // (drawn after the sea: against the scene's depth by hand, and none of it under the water)
+          if (uOver.x > 0.5 && (vY < uOver.y || texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r < gl_FragCoord.z)) discard;
+          gl_FragColor = vec4(vec3(0.74, 0.78, 0.82) * (1.0 - 0.75 * uNight), vA.x * (1.0 - vA.x) * 4.0 * vA.y * 0.5);
+        }`,
     });
     this.rainMesh = new THREE.Mesh(g, m);
     this.rainMesh.name = 'weather_rain';
@@ -143,6 +151,18 @@ export class Weather {
     } else if (this.flash) this.flash.visible = false;
   }
 
+  /** the sea's pass draws the rain on top of its own frame while it is on (Quality.surf; gpuocean/composite.ts `over`): drawn with
+   *  the scene, the sea dimmed the streaks in front of it as if they lay on its bed, or hid them. The same one draw. A frame,
+   *  after the pass is switched for it; null, or a pass that is off: with the scene, as ever */
+  over(pass: { enabled: boolean; over: THREE.Scene | null; depth: THREE.Texture | null; sea: number } | null): void {
+    const on = !!pass?.enabled && !!this.rainMesh?.visible, to = on ? this.alone : this.scene;
+    if (pass) pass.over = on ? this.alone : null;
+    if (!this.rainMesh) return;
+    if (this.rainMesh.parent !== to) to.add(this.rainMesh);
+    this.rainU.uOver.value.set(on ? 1 : 0, on ? pass!.sea : 0);
+    this.rainU.tDepth.value = on ? pass!.depth : null;
+  }
+
   private drawFlash(t: number, camera: THREE.Camera): void {
     if (!this.flash) {
       this.flash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -176,6 +196,10 @@ export class Weather {
     sun.intensity *= 1 - 0.82 * this.dim;
     hemi.intensity *= 1 + 0.7 * this.dim;
   }
+
+  /** the share of the sun that comes through the cloud (1 a clear sky): what the sea's glitter and light take
+   *  (src/render/gpuocean, Quality.surf), eased as the sun itself is above */
+  get sunShare(): number { return this.dim < 0.002 ? 1 : 1 - 0.82 * this.dim; }
 
   /** what it draws (none when the weather is clear) */
   get drawing(): boolean { return !!(this.rainMesh?.visible || this.flash?.visible); }

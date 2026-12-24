@@ -28,7 +28,7 @@ export const LAMP_STRIDE = 16;
  *  depth, flat across each triangle, so they made a body beside a shop a grey, faceted figure; its own material
  *  does the same sum with its colours and its smooth surface (`strongest` gives it the lights). The bits in use in
  *  the scene buffer's stencil: 1 the open drains' masks (they write the whole byte), 0x80 the flattened shadows, 0x40
- *  this. */
+ *  this, 0x20 the plain sheet of the sea, for the boats' wakes (src/render/water/plainSea.ts). */
 const SELF_LIT = 0x40;
 
 // The head lamps' program. One instance a vehicle, both its lamps as one: the volume is the wedge their cones fill (a

@@ -75,7 +75,7 @@ const VERT_PARS = /* glsl */ `
   uniform vec4 uFlagWind;   // the way the wind blows (three.js x, z), its speed (m/s), the clock (s)
   uniform vec4 uFlagLod;    // where octaves 3, 2, 1, 0 are gone (m from the camera per m of fly)
   uniform vec3 uFlagCam;    // the view's camera (the shadow passes have their own: the waves are the viewer's)
-  uniform float uBuoyOn;
+  uniform float uBuoyOn, uBuoyLift;
   uniform vec4 uGrass;
   varying vec3 vFlag;       // u, v, layer
   varying vec4 vFlagPart;   // part, finish, fly (m), hoist (m)

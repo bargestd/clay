@@ -88,7 +88,32 @@ impl GroundTerrain {
     pub fn forget(&self) { self.t.borrow_mut().forget(); }
 
     pub fn coast(&self, b: &[f64], res: f64, w: i32, h: i32, rows: Vec<i32>, data: Vec<f32>) {
-        self.t.borrow_mut().coast = Some(Coast { x0: b[0], y0: b[1], x1: b[2], y1: b[3], res, w, h, rows, data });
+        self.t.borrow_mut().coast = Some(Coast { x0: b[0], y0: b[1], x1: b[2], y1: b[3], res, w, h, rows, data, beach: None });
+    }
+
+    /// the beaches' beds under the surf (src/render/water/beach.ts beachRow); empty: none
+    pub fn beach(&self, row: &[f64]) {
+        let mut t = self.t.borrow_mut();
+        if let Some(c) = &mut t.coast { c.beach = (!row.is_empty()).then(|| Box::new(accra_sea::bed::Beach::read(row))); }
+        t.forget();
+    }
+
+    /// how far off the open sea's shore (x, y) is, m, more than 0 at sea; NaN where the coast's field does not reach
+    #[cfg(feature = "turf")]
+    pub fn offshore(&self, x: f64, y: f64) -> f64 { self.t.borrow().coast.as_ref().map_or(f64::NAN, |c| -c.distance(x, -y)) }
+
+    /// the mesh of the beach's rock shelf `k` in at most about `most` vertices (accra-sea rock.rs pack), over the ground without
+    /// the shelves; empty: there is none
+    #[cfg(feature = "turf")]
+    pub fn rock(&self, k: usize, most: usize) -> Vec<f32> {
+        let take = |t: &mut Terrain, r: Vec<accra_sea::bed::Rock>| t.coast.as_mut().and_then(|c| c.beach.as_mut()).map(|b| std::mem::replace(&mut b.rocks, r));
+        let mut t = self.t.borrow_mut();
+        let Some(rocks) = take(&mut t, Vec::new()) else { return Vec::new() };
+        t.forget();
+        let v = rocks.get(k).map_or(Vec::new(), |r| accra_sea::rock::pack(&accra_sea::rock::mesh(r, most, |x, y| t.height_at(x, y))));
+        take(&mut t, rocks);
+        t.forget();
+        v
     }
 
     /// the gradings: four numbers a patch (its corner, its size, in mesh steps), and their three surfaces one after another

@@ -65,6 +65,8 @@ export interface AccraModule extends EditorModule {
    *  fields), drawn by the Inspector under its Object group; it may use hooks (it runs as the pane draws). A module's
    *  own pane is in src/editor/panels, attached by the module's id when it is registered (setPanes) */
   panel?(e: EntityBase): Items;
+  /** how this row is looked at alone (src/editor/inspect.tsx: the row's Inspect button, its double-click), null: not */
+  inspect?(e: EntityBase): Inspection | null;
 }
 
 export interface PressDrag {
