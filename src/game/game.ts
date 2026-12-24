@@ -235,6 +235,7 @@ export class GameMode {
   private polesV = -1;
   private signsV = -1;
   private powerV = -1;
+  private adsV = -1;
   private mastsV = -1;
   private tradeV = -1;
   private standsV = 0;

@@ -483,6 +483,7 @@ function polesInto(g: Game, k: number): void {
     if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK || h < 1) continue;
     out.push(1, x - cx, y - cy, q[o + 2] + h / 2, 0.15, h / 2 - 0.15, 0, 0, q[o + 6], q[o + 4], q[o + 3], 0, 0, 0);
   }
+  if (ads) adsInto(ads, x0, y0, cx, cy, out);
   // (the telecom masts' pieces as they are, made in Rust: only moved to the chunk's middle)
   for (const made of [masts, stands]) if (made) for (let o = 0; o + 13 < made.length; o += 14) {
     const x = made[o + 1], y = made[o + 2];

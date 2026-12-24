@@ -7,6 +7,7 @@
 // gets the dado, dust and mottling of the facade shader), so a wall is painted like the house it belongs to. Two types are
 // from Kobina's pictures (src/gen/wallStyles.ts): panels stepped in and out in a rough render, and an old wall with piers,
 // a coping and spikes.
+import { clearWaysIn, onClearWay } from './footbridgeClear';
 import { osmSeed } from '../core/hash';
 import type { WallData } from '../data/pack';
 import type { BlockEdits } from '../data/worldEdits';
@@ -16,7 +17,8 @@ import type { TerrainSampler } from './terrainSampler';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
-import { FENCES, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
+import { FENCES, WALL_MAT, cityWallMat, barrierConcrete, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
+import { CONCRETE_NEW, concreteOf, packConcrete, type SurfaceLook } from '../surface/look';
 import { fracture, type Fractured } from '../destruct/crackFracture';
 import { jerseyFracture, wallFracture, type FractureLook, type Placed } from '../destruct/blows';
 import { Walls, wasm_memory } from '../wasm/pkg/accra_gen.js';
@@ -171,6 +173,8 @@ let kernel: Walls | null = null;
 function build(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
   cuts_?: WallCuts | ((x: number, y: number) => boolean), block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false, size = 500,
   styles = true, piers = true, plain = false, wires = true,
+  /** the jersey barriers' concrete in a mesh of its own, each with its look (Quality.concrete: src/surface/material.ts) */
+  concrete = false,
   /** the mesh fences alone, their wire with them (Quality.fences, where the M5 walls are not drawn): no other wall, no gate */
   fencesOnly = false): Built | null {
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
@@ -179,28 +183,33 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
   if (fencesOnly && !hasFence(block)) return null;
   const [ox, oy] = centre;
   const q = w.quant;
-  const K = (kernel ??= new Walls());
+  /** the footbridges' ways up: the city's own walls and gates stop either side of them */
+  const clear = clearWaysIn(centre, size);
+  const K = (kernel ??= new Walls()), conc = concrete && !plain;
   // (the ground read where it lies, when it is in this module's memory: src/gen/groundKernel.ts)
   if (terrain.k) K.stand_on(terrain.k as unknown as Parameters<typeof K.stand_on>[0]); else K.stand_off();
   const at = typeof cuts_ === 'object' ? cuts_ : null, rail = typeof cuts_ === 'function' ? cuts_ : at?.rail;
   K.leave_open(!!at?.forecourts, at?.stations ?? NO_STATIONS);
   const cut = (x: number, y: number) => K.forecourt_at(x, y) || !!rail?.(x, y);
-  K.begin(ox, oy, size, plain, wires, new Uint8Array(0));
+  K.begin(ox, oy, size, plain, wires, conc ? packConcrete({ ...CONCRETE_NEW, tone: 0.15, splash: 0, grime: 0 }) : new Uint8Array(0));
   /** without Quality.wallStyles the staggered and old walls are plain render */
   const plainOf = (m: number) => (!styles && (m === MAT.staggered || m === MAT.old) ? MAT.render : m);
   const hexRGB = (h: string): RGB => intRGB(parseInt(h.slice(1), 16));
   // every wall to build as a row (walls.rs ROW: its line, look and seeds): the city's as the editor left them, then those
   // drawn there
-  const rows: number[] = [], pts: number[] = [], zs: number[] = [], gaps: number[] = [];
+  const rows: number[] = [], pts: number[] = [], zs: number[] = [], gaps: number[] = [], looks: number[] = [];
   const row = (kind: number, first: number, n: number, mat: number, h: number, c: RGB, cls: number, seed: number, own: boolean, o: WallOpts,
-    zl: readonly number[] | null, gp: readonly number[] | undefined): void => {
-    rows.push(kind, first, n, mat, h, rgbInt(c), cls, seed, (seed * 31) & 255, +own,
-      // (no concrete's look or paint of its own: walls.rs ROW)
-      -1, -1, zl ? zs.length : -1, gaps.length, gp?.length ?? 0,
+    look: Uint8Array | null, paint: string | undefined, zl: readonly number[] | null, gp: readonly number[] | undefined): void => {
+    rows.push(kind, first, n, mat, h, rgbInt(c), cls, seed, (seed * 31) & 255, +own, look ? looks.length / 12 : -1,
+      // (painted: the concrete tinted towards the paint, as light as its own at most a little more)
+      look && paint ? rgbInt(hexRGB(paint).map((v) => Math.min(255, Math.round(214 * Math.pow(v / 255, 2.2) / 0.3))) as RGB) : -1, zl ? zs.length : -1, gaps.length, gp?.length ?? 0,
       o.barbRust, +o.piers, o.pierW, o.pierD, o.pierEvery, +o.spikes, o.stagger, o.faces, o.taperA, o.taperB, o.plinth, +o.rails, o.gate, o.gateAt, o.barb, o.barbLean, o.barbGap, o.barbEvery);
+    if (look) looks.push(...look);
     if (zl) zs.push(...zl);
     if (gp) gaps.push(...gp);
   };
+  const concOf = (mat: number, id: string, e: { surfaceLook?: SurfaceLook } | undefined): Uint8Array | null =>
+    (conc && mat === MAT.median ? packConcrete(concreteOf(e?.surfaceLook, barrierConcrete(id))) : null);
   // (the chunk's part of the pack's corners, read by the kernel where they lie)
   const k1 = ch ? ch.wl.first + ch.wl.count : 0, v0 = ch?.wl.count ? w.vert[ch.wl.first] : 0;
   for (let k = ch ? ch.wl.first : 0; ch && k < k1; k++) {
@@ -216,7 +225,7 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
     // (its piers, spikes and stagger: the city's for the type the city gave it, as edited (the editor saves what differs
     // from those): src/gen/wallStyles.ts)
     row(moved ? 0 : 1, moved ? pts.length / 2 : w.vert[k] - v0, moved ? moved.length : n, mat, ed?.h ?? w.h[k] / 10, ed?.colour ? hexRGB(ed.colour) : look.c, look.cls,
-      osmSeed(k * 7919 + ci * 131 + cj, 0) & 255, !!ed, wallOpts(cityWallOpts(cityMat, cs, k, ci, cj, piers), ed), null, undefined);
+      osmSeed(k * 7919 + ci * 131 + cj, 0) & 255, !!ed, wallOpts(cityWallOpts(cityMat, cs, k, ci, cj, piers), ed), concOf(mat, `${ci},${cj}:${k - ch.wl.first}`, ed), ed?.colour, null, undefined);
     if (moved) for (const [x, y] of moved) pts.push(x, y);
   }
   // walls drawn in the editor, or made there of the city's (merged or broken apart: coloured as the city's they were
@@ -225,10 +234,10 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
     if (a.hidden || a.pts.length < 2 || (fencesOnly && !FENCES.has(a.mat))) continue;
     const look = a.look ? wallColourOf(a.mat, a.look[0], a.look[1] & 15, a.look[1] >> 4, a.look[2]) : wallColourOf(a.mat, TYP.bungalow, 0, 0, 0);
     row(2, pts.length / 2, a.pts.length, plainOf(a.mat), a.h, a.colour ? hexRGB(a.colour) : look.c, look.cls, idSeed(a.id), true, wallOpts(drawnWallOpts(plainOf(a.mat)), a),
-      a.zs && a.zs.length === a.pts.length ? a.zs : null, a.gaps);
+      concOf(a.mat, a.id, a), a.colour, a.zs && a.zs.length === a.pts.length ? a.zs : null, a.gaps);
     for (const [x, y] of a.pts) pts.push(x, y);
   }
-  K.load(Float64Array.from(rows), Float64Array.from(pts), ch?.wl.count ? w.verts.subarray(v0 * 2, (w.vert[k1 - 1] + w.len[k1 - 1]) * 2) : new Int32Array(0), q, Float64Array.from(zs), Float64Array.from(gaps), new Uint8Array(0));
+  K.load(Float64Array.from(rows), Float64Array.from(pts), ch?.wl.count ? w.verts.subarray(v0 * 2, (w.vert[k1 - 1] + w.len[k1 - 1]) * 2) : new Int32Array(0), q, Float64Array.from(zs), Float64Array.from(gaps), Uint8Array.from(looks));
 
   /** the wall segment nearest (x, y) within `r` m: its direction (radians from east) and the point on it */
   const nearestWall = (x: number, y: number, r: number): { a: number; x: number; y: number } | null => (K.near(x, y, r) < 0 ? null : { a: K.near_dir(), x: K.near_x(), y: K.near_y() });
@@ -306,7 +315,7 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
     if (nearestWall(f.x + tx * (hw + 0.3), f.y + ty * (hw + 0.3), 1.2) ?? nearestWall(f.x - tx * (hw + 0.3), f.y - ty * (hw + 0.3), 1.2))
       K.fill(f.x - tx * (hw + 0.1), f.y - ty * (hw + 0.1), f.x + tx * (hw + 0.1), f.y + ty * (hw + 0.1));
   }
-  K.build(new Page(terrain, rail), !!rail, Float64Array.from(cuts), new Float64Array(0), bends, damage);
+  K.build(new Page(terrain, rail), !!rail, Float64Array.from(cuts), Float64Array.from(clear.flatMap((c) => [c.ax, c.ay, c.bx, c.by, c.hw])), bends, damage);
 
   // the gates themselves: records for the instanced models, their piers in the walls' mesh, or a metal leaf between two
   // posts there (walls.rs gates)
@@ -341,7 +350,8 @@ export function buildWallMesh(...of: Parameters<typeof build>): ChunkMesh | null
   const u32 = (k: number) => new Uint32Array(mem, s[2 * k], s[2 * k + 1]).slice();
   const small = (k: number, verts: number) => (verts < 65536 ? new Uint16Array(mem, s[2 * k], s[2 * k + 1]).slice() : u32(k));
   const has = (k: number) => s[2 * k + 1] > 0;
-  if (!has(SPAN.pos) && !b.recs?.length) return null;
+  if (!has(SPAN.pos) && !b.recs?.length && !has(SPAN.conc)) return null;
+  const C = SPAN.conc;
   return {
     ci: of[1], cj: of[2], buildings: K.count(),
     positions: f32(SPAN.pos), uvs: f32(1), colors: u8(2),
@@ -351,6 +361,8 @@ export function buildWallMesh(...of: Parameters<typeof build>): ChunkMesh | null
     ...(b.recs ? { gates: b.recs } : {}),
     ...(has(SPAN.spikes) && !b.plain ? { spikes: f32(SPAN.spikes) } : {}),
     ...(has(SPAN.wire) ? { wire: f32(SPAN.wire), wireIdx: small(SPAN.wire + 1, s[2 * SPAN.wire + 1] / 7) } : {}),
+    ...(has(C) ? { conc: { positions: f32(C), colors: u8(C + 1), lookA: u8(C + 2), lookB: u8(C + 3), lookC: u8(C + 4), heights: new Uint16Array(mem, s[2 * (C + 5)], s[2 * (C + 5) + 1]).slice(),
+      along: f32(C + 6), indices: u32(C + 7), bounds: f32(C + 8) } } : {}),
     // (last: their arrays are made as they are asked for, which may move the kernel's memory)
     ...(K.pieces() ? { fracture: Array.from({ length: K.pieces() }, (_, n): FracturePieces => ({ serial: K.pieces_serial(n), what: K.pieces_what(n), bodies: K.pieces_f(n, 0), pos: K.pieces_f(n, 1),
       nrm: K.pieces_f(n, 2), col: K.pieces_col(n), idx: K.pieces_u(n, 0), at: K.pieces_u(n, 1), rubble: K.pieces_f(n, 3) })) } : {}),
@@ -358,7 +370,7 @@ export function buildWallMesh(...of: Parameters<typeof build>): ChunkMesh | null
   };
 }
 /** where each array is in walls.rs `spans` */
-const SPAN = { pos: 0, spikes: 7, wire: 8 };
+const SPAN = { pos: 0, spikes: 7, wire: 8, conc: 10 };
 
 /** the walls last built as the game's collision (src/gen/collide.ts): their triangles in pieces with their materials, and
  *  their barriers as pieces of their own, PRIM_REC numbers each */

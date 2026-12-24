@@ -235,7 +235,7 @@ function wallLike(e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase {
     if (d && i < d.n) look = [d.typ[i], d.cs[i], d.pal[i]];
   }
   return drawnEntity({ id: nextId('wall'), pts: q, ...(gaps.length ? { gaps } : {}), h: +Number(e.data.h).toFixed(2), mat: Number(e.data.mat), ...(e.data.colour ? { colour: String(e.data.colour) } : {}),
-    ...(look ? { look } : {}), ...(isDrawn(e) && e.name !== wallNameOf(Number(e.data.mat)) ? { name: e.name } : {}),
+    ...(surfaceLookOf(e.data) ? { surfaceLook: surfaceLookOf(e.data) } : {}), ...(look ? { look } : {}), ...(isDrawn(e) && e.name !== wallNameOf(Number(e.data.mat)) ? { name: e.name } : {}),
     // (its options as it had them: a fence's low wall, a wall's piers and spikes)
     ...optsEdit(e.data, drawnWallOpts(Number(e.data.mat))) });
 }

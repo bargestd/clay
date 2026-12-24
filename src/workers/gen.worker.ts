@@ -375,7 +375,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, own, round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh, fencesOnly) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, wallCutsAt(centreW, !!(m5 && hero)), own, round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh, wallConc, fencesOnly) : null;
     // (a crash's pieces made here: the chunk's walls collision as they are now goes with them, src/destruct/pieces.ts)
     if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: wallSolids().meshes };
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };

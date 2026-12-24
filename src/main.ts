@@ -65,6 +65,7 @@ import { WasteBins } from './render/wasteBins';
 import { Trade } from './render/trade';
 import { TradeLoads } from './render/tradeLoads';
 import type { FallenLeaves } from './render/leaves';
+import { AdStands, SHELTER_CAMPAIGNS } from './render/ads/stands';
 import { TelecomMasts } from './render/masts';
 import { Aerials } from './render/aerials';
 import { YardPots, yardPropsSink } from './render/yardPlants';
@@ -1031,7 +1032,7 @@ async function main(): Promise<void> {
       // (a billboard on two legs or an advert stand of the editor's: the very stand that stood there, src/render/ads)
       : (t === PROP.billboardMedium || t === AD_STAND) && adStands ? adStands.debrisMesh(cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, masts: () => masts, trade: () => trade,
+    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, trade: () => trade,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)

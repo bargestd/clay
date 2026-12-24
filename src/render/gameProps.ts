@@ -90,7 +90,7 @@ const MAST_KINDS: [string, string, number, number, boolean, boolean][] = [
 ];
 /** half the side of each one's compound (m; mastmesh `yard`) */
 const MAST_YARD = [4.87, 3.4, 3.97, 2.71, 2.7, 2.7, 2.92, 2.7, 3.45, 2.7, 2.7, 0, 0, 0, 0, 0];
-MAST_KINDS.forEach(([id, name, h, r], k) => GAME_PROPS.push({ id: `accra/telecom/${id}`, name, icon: '📡', tags: 'telecom mast antenna antennae tower cell phone network mtn telecel radio dish pole', to: 'masts',
+MAST_KINDS.forEach(([id, name, h, r], k) => GAME_PROPS.push({ id: `accra/telecom/${id}`, name, icon: '📡', tags: 'telecom mast antenna antennae tower cell phone network mtn telecel radio dish pole', to: 'masts', type: -1,
   variant: k, paint: true, box: [0, h / 2, 0, 2 * r, h, 2 * r] }));
 // the selling points (Kobina, 19 Dec 2026: src/render/trade.ts): `variant` the recipe's number in tools/trade/pack.py's table
 /** a recipe as the pack describes it: its colours to pick from, whether its goods run out and it keeps hours */
