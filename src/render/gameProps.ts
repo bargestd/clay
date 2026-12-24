@@ -150,9 +150,64 @@ export const isGameProp = (asset: string): boolean => BY_ID.has(asset);
 /** whether a colour of its own can be picked for it */
 export const gamePropPaints = (asset: string): boolean => BY_ID.get(asset)?.paint ?? true;
 
+/** what can be switched on and off about one of the waste props (Kobina, 18 Dec 2026: "if trash should be in it ... around
+ *  it ... if flies should be present ... roaches", then "trash filled home bins with controls as well"), as its model has
+ *  them; the city's own as the placed */
+export type WasteSwitch = 'trash' | 'litter' | 'flies' | 'roaches';
+const ALL: WasteSwitch[] = ['trash', 'litter', 'flies', 'roaches'];
+const WASTE: Record<string, WasteSwitch[]> = { [SKIP]: ALL, [WHEELIE]: ALL, [WHEELIE_FULL]: ALL, [DRUM]: ['trash'], [HEAP]: ['flies'] };
+export const wasteSwitches = (asset: string): readonly WasteSwitch[] => WASTE[asset] ?? [];
+
+/** a record's bits 10-14 (wasm/accra-bins): where the litter lies (0 before, 1 behind, 2 none), empty, no flies, no
+ *  roaches */
+const SIDE = 3 << 10, EMPTY = 1 << 12, NO_FLIES = 1 << 13, NO_ROACHES = 1 << 14;
+/** what a variant says is in and about it */
+export function wasteOf(variant: number): Required<WasteSet> {
+  const side = (variant & SIDE) >> 10;
+  return { trash: !(variant & EMPTY), litter: side !== 2, behind: side === 1, flies: !(variant & NO_FLIES), roaches: !(variant & NO_ROACHES) };
+}
+/** the bits a set of switches decides, and what to */
+function wasteBits(w: WasteSet | undefined): { mask: number; bits: number } {
+  let mask = 0, bits = 0;
+  const on = (v: boolean | undefined, off: number) => { if (v !== undefined) { mask |= off; if (!v) bits |= off; } };
+  on(w?.trash, EMPTY); on(w?.flies, NO_FLIES); on(w?.roaches, NO_ROACHES);
+  if (w?.litter !== undefined || w?.behind !== undefined) { mask |= SIDE; bits |= (w.litter === false ? 2 : w.behind ? 1 : 0) << 10; }
+  return { mask, bits };
+}
+/** the switches as set, of one that comes as `variant`: only what is not as it comes (undefined: all as it comes) */
+export function wasteDiff(variant: number, want: Required<WasteSet>): WasteSet | undefined {
+  const own = wasteOf(variant), out: WasteSet = {};
+  for (const k of ['trash', 'flies', 'roaches'] as const) if (want[k] !== own[k]) out[k] = want[k];
+  // (the litter and its side go together: either says where it lies)
+  if (want.litter !== own.litter) out.litter = want.litter;
+  if (want.litter && (want.behind !== own.behind || out.litter)) { out.litter = true; out.behind = want.behind; }
+  return Object.keys(out).length ? out : undefined;
+}
+/** a placed one's variant as it comes */
+export const wasteVariant = (asset: string): number => BY_ID.get(asset)?.variant ?? 0;
+const withWaste = (variant: number, w: WasteSet | undefined) => { const { mask, bits } = wasteBits(w); return (variant & ~mask) | bits; };
 /** its paint as a record has it: 0xRRGGBB + 1, or 0 for its variant's */
 const paintOf = (c: string | undefined) => (c && /^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) + 1 : 0);
 
+// ------------------------------------------------------------------ the city's own, changed in the editor
+/** what one of the city's own is, as the library names it */
+export const binAsset = (type: number, variant: number): string => (type === PROP.skip ? SKIP : type === PROP.litter ? HEAP : (variant & 7) === 2 ? DRUM : WHEELIE);
+/** its key in world.json `bins`: what it is and where the city stands it. (The same spot on High and Ultra, and no two
+ *  within 0.8 m: 2,446 of them compared, 18 Dec 2026) */
+export const binKey = (type: number, x: number, y: number): string => `${type}:${x.toFixed(2)},${y.toFixed(2)}`;
+/** floats an edit (wasm/accra-bins EDIT) */
+const EDIT = 13;
+/** the edits as wasm/accra-bins takes them, in the order of their keys; `ground`: the drawn ground's height */
+export function binEdits(all: Record<string, BinEdit> | undefined, ground: (x: number, y: number) => number): Float32Array {
+  const list = Object.entries(all ?? {}), out = new Float32Array(list.length * EDIT);
+  list.forEach(([key, e], i) => {
+    const [type, at] = key.split(':'), [x, y] = at.split(',').map(Number), moved = e.x !== undefined && e.y !== undefined;
+    const { mask, bits } = wasteBits(e.waste);
+    out.set([Number(type), x, y, (e.hidden ? 1 : 0) | (moved ? 2 : 0) | (e.hd !== undefined ? 4 : 0),
+      e.x ?? 0, e.y ?? 0, moved ? ground(e.x!, e.y!) : 0, ((e.hd ?? 0) * Math.PI) / 180, e.lift ?? 0, paintOf(e.colour), e.size ?? 1, mask, bits], i * EDIT);
+  });
+  return out;
+}
 /** a city stand's key in world.json `stands`: what the city stands there, and where; of one on a floor or a shelf how high too
  *  (`z`, its record's: a bar's boards and floors have several right over one another) */
 export const standKey = (recipe: string, x: number, y: number, z = NaN): string => `${recipe}:${x.toFixed(2)},${y.toFixed(2)}${Number.isFinite(z) ? `,${z.toFixed(2)}` : ''}`;
@@ -176,6 +231,13 @@ export function standEdits(all: Record<string, StandEdit> | undefined, city: Cit
       paintOf(e.colour) || (k < 0 ? r[6] : 0), paintOf(t?.b) || (k < 0 ? r[7] : 0), paintOf(t?.c) || (k < 0 ? r[8] : 0), e.size ?? 1, t?.stock ?? r[10], t?.age ?? r[11], tradeFlags(t) | up, 0);
   }
   return new Float32Array(out);
+}
+/** one of the city's own's box in its own frame, for the editor's outline (a heap: its size from its variant) */
+export function binBox(type: number, variant: number, trash: boolean, out: THREE.Box3): THREE.Box3 {
+  const asset = binAsset(type, variant), k = asset === HEAP ? 0.75 + ((variant >> 3) & 7) * 0.07 : 1;
+  boxIn(asset === WHEELIE && trash ? OPEN_BOX : BY_ID.get(asset)!.box, out);
+  out.min.multiplyScalar(k); out.max.multiplyScalar(k);
+  return out;
 }
 
 /** where the renderers take the placed ones */

@@ -163,7 +163,7 @@ export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBas
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
     data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}),
-      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}) },
+      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.ad ? { ad: r.ad } : {}), ...(r.waste ? { waste: r.waste } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}), ...(r.boat ? { boat: r.boat } : {}) },
   });
 }
 

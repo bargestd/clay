@@ -120,6 +120,7 @@ export type EntityKind =
   | 'kerb'
   /** Accra Flight: the city's street furniture, traffic lights and junction boards (src/editor/modules/furniture.tsx) */
   | 'furniture'
+  | 'citybin'
   | 'citystand'
   /** Accra Flight: a compound gate, the city's or placed (src/editor/modules/gates.tsx) */
   | 'gate'

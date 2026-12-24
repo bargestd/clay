@@ -133,6 +133,8 @@ export interface EditorHost {
    *  heads as the editor changed them (src/traffic/headEdits.ts), and its junction boards made again with the editor's
    *  changes (src/render/signs/roadside.ts) */
   streetBits: { props: Props; gates: Gates | null; signals(): Signals | null; heads(): HeadEdits | null; setBoards(edits: Record<string, FurnEdit> | undefined): void;
+    /** the city's own bins and dumpsters (src/editor/modules/cityBins.tsx); null with Quality.wasteBins 0 */
+    bins: WasteBins | null;
     /** the selling points (src/editor/modules/cityStands.tsx); null with Quality.trade 0 */
     trade: Trade | null };
   landmarkFlags: LandmarkFlags | null;

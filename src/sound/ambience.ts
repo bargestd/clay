@@ -121,6 +121,9 @@ export class Ambience {
   /** the weather (src/render/weather.ts): rain 0..1, wind (m/s) */
   weather(rain: number, wind: number): void { this.rain = rain; this.wind = wind; }
 
+  /** the nearest swarm of flies (src/render/refuse.ts): its middle, and how big it is (1 a skip's); null with none */
+  flies(at: { x: number; y: number; z: number; of: number } | null): void { this.swarm = at; }
+
   /** a lightning flash `dist` metres off: its thunder arrives at the speed of sound */
   flash(dist = 1500 + Math.random() * 3000): void {
     if (this.ctx) this.thunderAt.push(this.ctx.currentTime + dist / 343);

@@ -9,9 +9,11 @@ import { button, color, group, type Items, note, row, section, select, slider, t
 import { afloat, canFloat, recOf } from '../modules/placedAssets';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { isKit } from '../../render/kit/models';
-import { gamePropPaints } from '../../render/gameProps';
+import { gamePropPaints, wasteVariant } from '../../render/gameProps';
 import { carModelName } from '../carLibrary';
 import { useCarSection } from './car';
+import { adStandItems } from './adStand';
+import { wasteItems } from './waste';
 import { mastItems } from './mast';
 import { tradeItems } from './trade';
 

@@ -168,10 +168,20 @@ export interface TradeSet { b?: string; c?: string; stock?: number; age?: number
  *  1 rusted), and its guy wires, fenced compound and red lamp, each there unless false */
 export interface MastSet { paint?: 'bands' | 'colour'; age?: number; guys?: boolean; yard?: boolean; lamp?: boolean }
 
-/** one of the city's own selling points changed in the editor (src/editor/modules/cityStands.tsx): taken out, moved (local
- *  metres), turned (degrees clockwise from north, the way its front looks), lifted (m), its size (1 its own), another recipe in
- *  its place (tools/trade), its first colour, and its second and third, goods, age and hours */
+/** the trash in a dumpster or bin, the trash round it (and that behind it instead of before its front), its flies and its
+ *  roaches, each on or off; only what is not as the thing comes (src/render/gameProps.ts) */
+export interface WasteSet { trash?: boolean; litter?: boolean; behind?: boolean; flies?: boolean; roaches?: boolean }
+
+/** one of the city's own dumpsters, home bins, drums or heaps changed in the editor (src/editor/modules/cityBins.tsx;
+ *  Kobina, 18 Dec 2026: "i want to be able to edit ones not placed by me. i also want to be able delete anyone"): taken
+ *  out, moved (local metres), turned (degrees clockwise from north, the way its front looks), lifted (m), its paint, its
+ *  size (1 its own), what is in and about it */
+export interface BinEdit { hidden?: boolean; x?: number; y?: number; hd?: number; lift?: number; colour?: string; size?: number; waste?: WasteSet }
+
+/** one of the city's own selling points changed in the editor (src/editor/modules/cityStands.tsx): as BinEdit, with another
+ *  recipe in its place (tools/trade), and its second and third colour, goods, age and hours */
 export interface StandEdit { hidden?: boolean; x?: number; y?: number; hd?: number; lift?: number; size?: number; recipe?: string; colour?: string; trade?: TradeSet }
+
 /** a model imported in the editor, kept with the world: public/edits/assets/<file> */
 export interface AssetFile { id: string; name: string; file: string; bytes: number }
 
@@ -718,6 +728,9 @@ export interface WorldEditsData {
   /** the junction boards and speed limits this game puts up (src/render/signs/roadside.ts) moved, turned or taken out,
    *  by signal site id, approach index and b (the board) or s (the speed limit), "site:approach:b" */
   boards?: Record<string, FurnEdit>;
+  /** the city's own dumpsters, bins, drums and heaps changed in the editor, by what each is and where the city stands it,
+   *  "type:x,y" (src/render/gameProps.ts binKey; the generator lays them by seed, so they carry no number of their own) */
+  bins?: Record<string, BinEdit>;
   /** the city's own selling points changed in the editor, by what the city stands there and where, "recipe:x,y" (src/
    *  render/gameProps.ts standKey) */
   stands?: Record<string, StandEdit>;
