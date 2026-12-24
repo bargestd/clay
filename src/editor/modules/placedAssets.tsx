@@ -39,7 +39,7 @@ const ACCRA_GROUPS: AssetGroupDef[] = [
     { assetId: 'accra/trade/moca-booth', count: [1, 1], radius: [6, 9], spacing: 4 },
     { assetId: 'accra/trade/corn', count: [1, 1], radius: [6, 11], spacing: 4 },
     { assetId: 'accra/trade/fruit', count: [1, 2], radius: [6, 11], spacing: 4 },
-    { assetId: 'accra/wheelie-bin', count: [1, 1], radius: [5, 9] },
+    { assetId: 'accra/waste/wheelie', count: [1, 1], radius: [5, 9] },
   ] },
   { id: 'accra-market', name: 'Market corner', icon: '🧺', description: 'A row of market sellers: vegetables, grain, smoked fish, yams, shoes and second-hand clothes', members: [
     { assetId: 'accra/trade/vegetables', count: [1, 2], radius: [0, 8], spacing: 4 },

@@ -1,8 +1,14 @@
-// The telecom masts (Kobina, 19 Dec 2026: src/render/masts.ts) and the selling points (src/render/trade.ts) in the editor's
-// asset library. A card places one as any asset is placed (world.json `assets`, src/editor/modules/placedAssets.tsx), but it
-// is not built as a model of its own: its placement becomes a record for the renderer that draws the city's own, so it is the
-// same mesh, levels, material and ageing, one more instance and no draw of its own. Each has a box in its own frame for the
-// editor's pick and selection box (its foot at y 0).
+// The game's own instanced props in the editor's asset library (Kobina, 15 Dec 2026: "I also want to be able to place
+// these as assets from the assets browser. I hope we have that for the ACs as well"): the waste bins (the ZoomRat
+// wheelie, the oil-drum bin, the skip, a heap of refuse bags) and the air conditioners' outdoor units (the split unit,
+// the same on its wall brackets, the commercial condenser). A card places one as any asset is placed (world.json
+// `assets`, src/editor/modules/placedAssets.tsx), but it is not built as a model of its own: its placement becomes a
+// record for the renderer that already draws the city's own (src/render/wasteBins.ts, src/render/acUnits.ts), so it is
+// the same mesh, levels, material and ageing, one more instance and no draw of its own. A bin takes the colour picked in
+// its Properties (Paint); one with none takes its model's first paint, ZoomRat green.
+//
+// Each has a box in its own frame for the editor's pick and selection box (the model's front is -Z, its foot at y 0).
+// With the renderer off on the preset (Quality.wasteBins, Quality.acUnits 0: Low and Medium) a placed one is not drawn.
 import * as THREE from 'three';
 import { assetStore, type AssetDef } from '../editor/vendor/sculptor/modules/assets/assetRegistry';
 import type { AssetPlace, StandEdit } from '../data/worldEdits';
@@ -15,9 +21,9 @@ type Box = [number, number, number, number, number, number];
 interface GameProp {
   id: string; name: string; icon: string; tags: string;
   /** which renderer draws it */
-  to: 'masts' | 'trade';
-  /** its kind's number */
-  variant: number;
+  to: 'bins' | 'ac' | 'ads' | 'masts' | 'trade';
+  /** its Props record: type and variant */
+  type: number; variant: number;
   /** a colour of its own can be picked */
   paint: boolean;
   box: Box;
@@ -119,9 +125,19 @@ export function standEdits(all: Record<string, StandEdit> | undefined, city: Cit
 
 /** where the renderers take the placed ones */
 export interface GamePropSinks {
+  bins: { setPlaced(recs: Float32Array): void } | null;
+  ac: { set(chunkKey: number, props: Float32Array | null): void } | null;
+  ads?: { setStands(key: number, recs: Float32Array): void; setSolid(recs: Float32Array): void } | null;
   masts?: { set(recs: Float32Array): void } | null;
   trade?: { setPlaced(recs: Float32Array, feet: Float32Array): void; ownColour(recipe: number, seed: number, slot: number): string | null } | null;
 }
+/** the advert stands' key for the placed ones (wasm/accra-ads set_stands) */
+const ADS_KEY = -7_301;
+/** the AC units' key for the placed ones (src/render/acUnits.ts keeps its records by chunk key) */
+const AC_KEY = -71;
+/** a wall unit's foot below its record's height (src/render/acUnits.ts WALL_DROP): its foot then stands at the
+ *  placement's height */
+const WALL_DROP = 0.27;
 
 /** a placement's foot height: its own (`abs`) or the ground's, and its lift */
 const footOf = (p: AssetPlace, terrain: TerrainSampler) => (p.abs ?? terrain.heightAt(p.x, p.y) + padRise(p, terrain)) + p.dz;
@@ -154,8 +170,18 @@ export function sendGameProps(list: readonly AssetPlace[], sinks: GamePropSinks,
       const t = p.trade;
       trade.push(g.variant, p.x, p.y, p.dz === 0 && p.abs === undefined ? NaN : z, -p.turn, tradeSeed(p.id), paintOf(p.colour), paintOf(t?.b), paintOf(t?.c), sizeOf(p), t?.stock ?? 1, t?.age ?? TRADE_AGE, tradeFlags(t), 0);
       feet.push(z);
+    } else if (g.to === 'bins') {
+      // (its age: a hash of where it stands, a placed one fairly new)
+      const age = hash32(Math.round(p.x * 10) ^ Math.imul(Math.round(p.y * 10), 73_856_093)) % 6;
+      bins.push(g.type, p.x, p.y, z, head, withWaste(g.variant | (age << 6), p.waste), g.paint ? paintOf(p.colour) : 0, sizeOf(p));
+    } else {
+      ac.push(g.type, p.x, p.y, z + (g.type === PROP.acWall ? WALL_DROP : 0), head, g.variant);
     }
   }
+  sinks.bins?.setPlaced(new Float32Array(bins));
+  sinks.ac?.set(AC_KEY, ac.length ? new Float32Array(ac) : null);
+  sinks.ads?.setStands(ADS_KEY, new Float32Array(ads));
+  sinks.ads?.setSolid(new Float32Array(solid));
   sinks.masts?.set(new Float32Array(masts));
   tradeSink = sinks.trade;
   sinks.trade?.setPlaced(new Float32Array(trade), new Float32Array(feet));

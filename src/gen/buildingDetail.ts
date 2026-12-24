@@ -181,6 +181,21 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
       && (typ === TYP.unknown || typ === TYP.compound || typ === TYP.bungalow || typ === TYP.villa) && rand01(seed, 190) < yardShare) {
       yardTanks(out, yards, yards.at[b], ox, oy, q, seed, floors, terrain, ed?.moved.get(b), ed?.shaped.has(b) ? { ring, n: n0 } : undefined);
     }
+    // ---- a carport beside the house (Quality.carports: src/gen/carports.ts), clear of the yard's tanks and of the way
+    // from the gate to its door
+    if (carportsOn && !kern) {
+      const yk = yards && b < yards.at.length ? yards.at[b] : -1;
+      const door = gp.party ? doorSpot(bp, gp.party[b], gp.front ? gp.front[b] : 255, ring, n0, floors, edits?.get(b)) : null;
+      planCarport(out, BPROP.carport, b, typ, seed, floors, bp.wallC, terrain, yk >= 0 ? [ox + yards!.q[2 * yk] * q, oy + yards!.q[2 * yk + 1] * q] : null, edits?.get(b)?.carport, door);
+    }
+    // ---- the waste bins (Quality.wasteBins: src/gen/wasteBins.ts): this building to the batch, placed in Rust after the
+    // loop (a house's bin in its yard clear of its door and its tanks' spot, a shop's drum, a market's skip)
+    if (binsOn() && !kern) {
+      const yk = yards && b < yards.at.length ? yards.at[b] : -1;
+      const fr = gp.front ? gp.front[b] : 255;
+      const door = gp.party && (typ <= TYP.mixed || typ === TYP.kiosk) ? doorSpot(bp, gp.party[b], fr, ring, n0, floors, edits?.get(b)) : null;
+      binsBuilding(b, typ, bp.ctx, seed, ring, n0, fr, door, yk >= 0 ? [ox + yards!.q[2 * yk] * q, oy + yards!.q[2 * yk + 1] * q] : null);
+    }
 
     // ---- rooftop clutter on flat roofs (the TV aerials kept clear of it: from `clutter0` on)
     const clutter0 = out.n;
@@ -313,6 +328,10 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     }
   }
   if (decks.size) tanksOnDecks(out, p, s, centre, terrain, decks, ed);
+  if (aerials) aerialBatch.place((t, x, y, z, h, v) => out.push(t, x, y, z, h, v));
+  // (the bins: the chunk's batch placed, and the gates' bins and the junctions' skips)
+  // (none where a footbridge's stairs or ramp comes down)
+  if (binsOn()) { const ways = clearWaysIn(centre, 500); binsFinish(terrain, (t, x, y, z, h, v) => { if (!onClearWay(ways, x, y)) out.push(t, x, y, z, h, v); }); }
   if (out.n === 0) return null;
   return { props: out.a.slice(0, out.n), count: out.n / 6, genMs: performance.now() - t0 };
 }

@@ -1,0 +1,20 @@
+[package]
+name = "accra-bins"
+version = "0.1.0"
+edition = "2021"
+description = "Waste bins in Accra's compounds and streets: which are drawn at which level a refresh, their instances made once a chunk (the page): src/render/wasteBins.ts. Where they stand is wasm/accra-gen bins.rs (the generation worker)"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+# Clay's release profile (wasm/accra-gen, accra-aerials; perf-rust-wasm skill): keep it identical
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

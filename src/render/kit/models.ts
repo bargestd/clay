@@ -619,7 +619,8 @@ export const KIT_DEFS: KitDef[] = [
   { id: 'accra/polytank#2000', name: 'Polytank, large', category: 'Accra utilities', icon: '🛢', tags: 'water tank polytank' },
   { id: 'accra/generator', name: 'Generator', category: 'Accra utilities', icon: '⚡', tags: 'generator diesel dumsor' },
   { id: 'accra/skip', name: 'Waste skip', category: 'Accra utilities', icon: '🗑', tags: 'skip rubbish waste' },
-  { id: 'accra/wheelie-bin', name: 'Wheelie bin', category: 'Accra utilities', icon: '🗑', tags: 'bin rubbish' },
+  // (the coded wheelie, accra/wheelie-bin, is no longer a card: the library's bin is the game's own, src/render/gameProps.ts;
+  // it is still made below for a placement that names it)
   { id: 'accra/mast', name: 'Telecom mast', category: 'Accra utilities', icon: '📡', tags: 'mast tower antenna telecom' },
   ...BOARDS.map(([d, n]) => ({ id: `accra/billboard#${d}`, name: `Billboard: ${n}`, category: 'Accra signs', icon: '🪧', tags: 'billboard advert sign' })),
   { id: `accra/signpost#${SIGN.chapel}`, name: 'Signboard: chapel', category: 'Accra signs', icon: '⛪', tags: 'sign church chapel' },

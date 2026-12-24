@@ -59,6 +59,9 @@ import { Gates } from './render/gates';
 import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
 import { RoofTanks } from './render/roofTanks';
+import { Carports } from './render/carports';
+import { AcUnits } from './render/acUnits';
+import { WasteBins } from './render/wasteBins';
 import { Trade } from './render/trade';
 import { TradeLoads } from './render/tradeLoads';
 import type { FallenLeaves } from './render/leaves';
@@ -183,6 +186,9 @@ interface AccraApi {
   wallSpikes?: WallSpikes | null;
   shopGates?: ShopGates | null;
   roofTanks?: RoofTanks | null;
+  carports?: Carports | null;
+  acUnits?: AcUnits | null;
+  wasteBins?: WasteBins | null;
   trade?: Trade | null;
   masts?: TelecomMasts | null;
   aerials?: Aerials | null;
@@ -1179,6 +1185,13 @@ async function main(): Promise<void> {
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
   if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
   if (roofTanks) void ready.then(() => roofTanks.load(renderer)).catch((e) => console.warn('roof tanks', e));
+  if (aerials) void ready.then(() => aerials.load(renderer)).catch((e) => console.warn('aerials', e));
+  if (acUnits) void ready.then(() => acUnits.load(renderer)).catch((e) => console.warn('ac units', e));
+  if (wasteBins) void ready.then(() => wasteBins.load(renderer)).catch((e) => console.warn('waste bins', e));
+  // (the city's own as the editor left them: taken out, moved, painted, switched)
+  if (wasteBins) void worldLoaded.then(() => { if (worldEdits.data.bins) wasteBins.setEdits(worldEdits.data.bins); });
+  // (what the shops sell: their pictures once the city is flyable, the shelves' mean colours until then)
+  if (shopLight.on) void ready.then(() => loadShopStock(renderer, shopLight.u, `${import.meta.env.BASE_URL}textures/`)).then((b) => memory.add('shops', b)).catch((e) => console.warn('shop goods', e));
   if (trade) {
     void ready.then(() => trade.load(renderer)).catch((e) => console.warn('selling points', e));
     // (the city's own, where the pipeline stands them: pipeline/accra_pipeline/trade.py; and as the editor left them)
@@ -1416,6 +1429,9 @@ async function main(): Promise<void> {
   api.wallSpikes = wallSpikes;
   api.shopGates = shopGates;
   api.roofTanks = roofTanks;
+  api.carports = carports;
+  api.acUnits = acUnits;
+  api.wasteBins = wasteBins;
   api.trade = trade;
   api.masts = masts;
   api.aerials = aerials;
@@ -1573,8 +1589,8 @@ async function main(): Promise<void> {
       placedAssets.onFlags = (list) => flags.setGroup('canoes', list);
       placedAssets.onBuoy = () => flags.buoyChanged();
     }
-    // (the telecom masts and the selling points placed from the library: drawn by the renderers of the city's own, src/render/gameProps.ts)
-    placedAssets.gameProps = { masts, trade };
+    // (the waste bins and AC units placed from the library: drawn by the renderers of the city's own, src/render/gameProps.ts)
+    placedAssets.gameProps = { bins: wasteBins, ac: acUnits, ads: adStands, masts, trade };
     return placedAssets;
   }));
   api.assets = assets;
@@ -1950,8 +1966,12 @@ async function main(): Promise<void> {
     if (warmFracture?.()) warmFracture = null;
     shopGates?.update(p.x, -p.z);
     roofTanks?.update(p.x, -p.z);
-    // (the selling points: their lists chosen again in Rust as the masts' are; who is out goes by the hour, the night being
-    // half past eight in the evening)
+    carports?.update(p.x, -p.z);
+    acUnits?.update(p.x, -p.z);
+    // (the waste bins: their lists chosen again in Rust when the chunks or the view change or the camera has moved 8 m)
+    // (and the clock for the flies and roaches, moved in their shader)
+    wasteBins?.update(camera.position, sNow / 1000);
+    // (the selling points: likewise; who is out goes by the hour, the night being half past eight in the evening)
     if (trade) { const sd = (lighting?.sun ?? sky.sun).position; trade.update(camera.position, sky.night ? 20.5 : timeOfDayFromSun(sd.x, sd.y, sd.z, false) * 24); }
     // (the telecom masts: their lists chosen again in Rust when the view changes or the camera has moved 8 m)
     masts?.update(camera, renderer);

@@ -113,7 +113,7 @@ export class PlacedAssets {
   flagsOn = false;
   onFlags: ((list: FlagRec[]) => void) | null = null;
   onBuoy: (() => void) | null = null;
-  /** the game's own props placed from the library (the telecom masts: src/render/gameProps.ts) go to the
+  /** the game's own props placed from the library (the waste bins, the AC units: src/render/gameProps.ts) go to the
    *  renderers that draw the city's own, not built here */
   gameProps: GamePropSinks | null = null;
   private gameOwn: AssetPlace[] = [];

@@ -38,6 +38,7 @@ import { plantsKit } from '../veg/dealTables';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits, type ChunkBuildingEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants, roadSurfaces, type RoadSurfaces } from '../gen/worldEditsPlants';
+import { yardFlush, yardLevel, yardMerge, yardProps, yardTaken, type YardJob } from '../gen/yardPlants';
 import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
 import { cutDrains } from '../gen/drainConc';
@@ -404,6 +405,33 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const shopOnly = (b: number) => Object.keys(ed!.raw.get(b) ?? {}).every((k) => k === 'shopGate' || k === 'shopOpen');
       if (ed) skip = new Set([...(skip ?? []), ...ed.skip, ...[...ed.edited].filter((b) => bare.has(b) && !shopOnly(b))]);
       const yards = yardShare > 0 ? await getYards(m.file.replace('packs/p_', 'packs/y_')) : null;
+      // (the waste bins, Quality.wasteBins: by the gates and in the yards, clear of the walls: src/gen/wasteBins.ts)
+      const bins = binsOn();
+      // ---- everything the job waits for, first. The worker has several jobs under way, and the Yard, the bins' sites and
+      // their batch are one each a worker: from roomBegin to the balconies nothing may wait, or another chunk's job comes in
+      // between and the two mix (17 Dec 2026, near Makola: one chunk's gate bins and skips in its neighbour's records, so
+      // drawn twice once its own came right, or missing from the city when they did not)
+      const pw = (balcOn && porchesOn) || carportsOn || bins || shopFrontsOn() ? await getWalls(m.file.replace('packs/p_', 'packs/w_')).pack.catch(() => null) : null;
+      const room = carportsOn || bins || shopFrontsOn(), yj = yardJob(slice, m.ci * 4096 + m.cj, centre, ed);
+      const rpk = !room ? null : await getPack(roadPack(m.file.replace('packs/p_', 'packs/r_'), m.ci, m.cj)).pack.catch(() => null);
+      const plants = bins && yardPlantsShare > 0, taken = plants ? await yardTaken(yj) : null, gardens = plants ? await yardGardens(yj) : null;
+      const trees = carportsOn ? await getVeg(`veg/v_${slice.ci >> 2}_${slice.cj >> 2}.bin`).pack.catch(() => null) : null;
+      // (the TV aerials' module, Quality.aerials: loaded at init, waited for once)
+      const aeL = aerialsLoading();
+      if (aeL) await aeL;
+      // ---- and from here to the balconies, no await
+      // (the compound walls, their gates and the buildings' outlines, once for the job: the carports inside their gates,
+      // then the porches clear of them and of the walls: src/gen/porchRoom.ts)
+      roomBegin();
+      if (room) {
+        porchRoomChunk(pw, slice, centre, chunkSize, ed?.geo ?? pack, rpk);
+        if (m.stands?.length) yard().stands(m.stands);
+        if (bins) binsBegin(pw, slice, centre, chunkSize, rpk);
+        // (no bin on the yard plants, their pots or gardens, as the vegetation's job deals them: src/gen/yardPlants.ts)
+        if (plants) binsPlants(taken, gardens, centre);
+        // (and the plants over 2 m: none under a carport's roof)
+        if (carportsOn) roomTrees(trees, slice.ci, slice.cj, centre, chunkSize);
+      }
       const bd = buildBuildingDetail(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare, yards, yardShare, ed);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
       // (the balconies, Quality.balconies: the same buildings, src/gen/balconyChunk.ts)
@@ -579,6 +607,12 @@ function handle(m: GenRequest): void {
     occluders = m.occluders === true;
     setRoofKit((m.roofKit ?? 0) > 0);
     setSecretRoofs(m.secretRoofs ?? 0);
+    setOpenings(m.openings === true, m.openDebug === true);
+    setPorches(m.porches === true && m.balconies === true, m.porchForce);
+    setCarports(m.carports === true, m.carportForce);
+    setAerials(m.aerials === true);
+    setWasteBins(m.wasteBins === true);
+    balcOn = m.balconies === true; setBalconyDoors(balcOn, m.balconyForce, m.openings === true);
     yardShare = m.yardTanks ?? 0;
     yardPlantsShare = m.yardPlants ?? 0; yardPlantsLevel = yardLevel(yardPlantsShare, m.yardShrubs === true, m.yardPots ?? 0);
     yardPreset = [yardPlantsShare, yardPlantsLevel];

@@ -33,6 +33,55 @@ its foot; its geometry, normals, UVs and three textures are kept as they are (th
 black tank the game also draws is its black tank's geometry and normal map in a plain glossy black
 (`src/render/roofTanks.ts`).
 
+## The air conditioners' outdoor units (`public/textures/acunits.bin`, `acunits_*.ktx2`, `acmid.bin`, `acmid_*.ktx2`, `acfar_albedo.ktx2`)
+
+"Air Conditioner" by Rusty-exe (https://sketchfab.com/dustyrusty), CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/air-conditioner-16e2f31ca42844c793f64a3ed61e8e60,
+and "Industrial Air Conditioner" by HusarL (https://sketchfab.com/HusarL), CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/industrial-air-conditioner-82797367c2b94fb1981e556577a3c898,
+both from Kobina's copies (`air_conditioner.glb`, `industrial_air_conditioner.glb`). Changes: `tools/houses/acunits.py`
+turns each to the game's axes and size and finds its fans (the game turns them); `tools/houses/actex.py` re-encodes the
+textures to KTX2, with the maker's logo painted out of the split unit's front; `tools/houses/acmid.py` makes lighter
+versions with Kobina's remesher (decimated, unwrapped, the textures baked onto them); `tools/houses/acfar.py` renders
+pictures of each side for a 12-triangle box. The game ages all of them in its shader (`src/render/acUnits.ts`).
+
+## The satellite dishes (`public/textures/dishes.bin`, `dishes_*.ktx2`, `dishmid.bin`, `dishmid_*.ktx2`, 15 Dec 2026)
+
+"DSTV Dish" by davidtsoenyane (https://sketchfab.com/davidtsoenyane), Sketchfab Standard licence
+(https://sketchfab.com/licenses), https://sketchfab.com/3d-models/dstv-dish-49a647ecb32446cb92102ac789a3fd69 (the white
+dish); "DSTV DISH" by Majorwillsstudio (https://sketchfab.com/Majorwillsstudio), CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/dstv-dish-f510d08edd4c41acae920b283d2e6e6e
+(the blue dish); "Black Satellite Dish 3D Model" by CGAxis (cgaxis.com, its free models' licence; **to confirm** that
+it allows use in a game) (the mesh dish); all from Kobina's copies. The mesh dish's paint: ambientCG PaintedMetal006,
+CC0 1.0. Changes: `tools/aerials/dishes.py` turns each to the game's axes and size, splits the head from its bracket
+(the game turns it), lengthens the white dish's bracket arm, decimates the blue one and the mesh dish, and adds a post
+and far forms; `tools/aerials/dishtex.py` paints the makers' brand logos out and puts the city's own (Asstv, Kobina's
+art, `public/brand/asstv*.png`) on, paints the mesh dish black over the scan, and re-encodes the textures to KTX2;
+`tools/aerials/dishmid.py` makes lighter versions with Kobina's remesher. The game ages them in its shader
+(`src/render/aerials.ts`).
+
+## The waste bins (`public/textures/bins.bin`, `bins_*.ktx2`, `binmid_*.ktx2`, `binfar_albedo.ktx2`, 14-15 Dec 2026)
+
+"Wheelie Bin - Game Asset" by BLENDERBROCPT, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/),
+https://sketchfab.com/3d-models/wheelie-bin-game-asset-390046444cab4de0b668fe702269b5c1, from Kobina's copy
+(`wheelie_bin_game_asset.glb`): the city's one plastic bin (15 Dec 2026), painted per bin. The skip is
+`Dumpster Container - Game ready scan.zip` from his copies, whose files state no licence: **to confirm with Kobina**, and
+its source and licence to be added here. (Two more models were used on 14 Dec and are no longer shipped: "Trash Bin DRV"
+by romullus, CC BY-SA 4.0, and `Prop_Trash_Bin.zip`.) Changes to both: `tools/houses/bins.py` turns each to the game's
+axes and size; `tools/houses/bintex.py` paints the makers' logos out and marks the paintable part in the colour map's
+alpha (the game paints each bin its own colour); the wheelie is reduced and both given a lighter level with Kobina's
+remesher (`tools/houses/binremesh`, the textures baked onto them), and `tools/houses/binfar.py` renders pictures of each
+side for a far box. The oil drum, the refuse, the litter, the flies and roaches, their pictures (invented brands) and the
+flies' buzz are made in code (`tools/houses/binproc.py`, `refusetex.py`, `refuse.py`, `tools/sound/flies.py`, 17 Dec 2026).
+The game ages all of them in its shader (`src/render/wasteBins.ts`) and prints on them (`public/textures/bins_print.bin`,
+`tools/houses/binprint.py`) the Chale City logo (Kobina's, `public/brand/chale-city*.png`) and the ZoomRat wordmark.
+
+## ZoomRat's wordmark (`public/brand/zoomrat*.svg`, `zoomrat*.png`, 15 Dec 2026)
+
+The city's waste company's name set in Poppins Bold by the Indian Type Foundry (SIL Open Font License 1.1,
+https://openfontlicense.org), its letters taken as outlines by `tools/brand/zoomrat.py`. The OFL lets a font's glyphs be
+used in artwork made with it; the font itself is not shipped.
+
 ## Textures shipped in `public/textures` (M4, M3)
 
 Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG and

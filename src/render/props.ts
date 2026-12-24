@@ -32,6 +32,16 @@ export const PROP = {
   // the yard tanks' stands, one tank or two (src/gen/buildingDetail.ts yardTanks; variant: STAND kind | height step << 2
   // | paint << 6)
   tankStand: 34, tankStand2: 35,
+  // a carport inside a gate (src/gen/carports.ts, drawn by src/render/carports.ts)
+  carport: 36,
+  // a TV dish or Yagi on a building (wasm/accra-aerials place.rs, drawn by src/render/aerials.ts; variant: its bits)
+  aerial: 40,
+  // the waste bins: a bin (wheelie, small wheelie, plastic, drum), a skip, a heap of bags (wasm/accra-gen bins.rs,
+  // drawn by src/render/wasteBins.ts; variant: model, paint, age bits)
+  bin: 41, skip: 42, litter: 43,
+  // a street light's sign (Kobina, 16 Dec 2026), beside its lamp (src/gen/roads.ts furnEdited; drawn by
+  // src/render/ads/stands.ts; variant: picture | width dm << 8 | height dm << 16, heading the lamp's arm)
+  lampSign: 44,
   // a shop's goods out in front of it (src/gen/buildingDetail.ts): src/render/trade.ts setFronts draws them
   shopFront: 46,
 } as const;
@@ -734,6 +744,11 @@ export class Props {
     this.shelters?.set(chunkKey, props);
     this.shopGates?.set(chunkKey, props);
     this.tanks?.set(chunkKey, props);
+    this.ac?.set(chunkKey, props);
+    this.aerials?.set(chunkKey, props);
+    this.bins?.set(chunkKey, props);
+    this.ads?.set(chunkKey, props);
+    this.carports?.set(chunkKey, props);
     this.trade?.setFronts(chunkKey, props);
     this.poleLines?.setCity(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
@@ -785,8 +800,9 @@ export class Props {
     // (a speed ramp and a hump are laid in the roads' own materials, with the street detail: src/gen/roads.ts speedTable,
     // speedHump; a ramp's sign by the road signs, or nowhere with Quality.rampSigns off)
     const ramps = this.rampSigns;
-    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || (tanks && (t === PROP.tank || t === PROP.tankStand || t === PROP.tankStand2))
-      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps)) || t === PROP.shopFront;
+    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || t === PROP.carport || t === PROP.aerial || (t >= PROP.bin && t <= PROP.litter) || (tanks && (t === PROP.tank || t === PROP.tankStand || t === PROP.tankStand2)) || (ac && (t === PROP.acWall || t === PROP.acRoof))
+      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps))
+      || (ads && (t === PROP.billboardLarge || t === PROP.billboardMedium)) || t === PROP.lampSign || t === PROP.shopFront;
     let total = 0;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {

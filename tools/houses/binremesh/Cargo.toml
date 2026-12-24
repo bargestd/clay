@@ -1,0 +1,12 @@
+[package]
+name = "binremesh"
+version = "0.1.0"
+edition = "2021"
+description = "The waste bins' near and middle levels: Kobina's remesher (wasm/remesh-core, used as it is) run on his bin models"
+publish = false
+
+[dependencies]
+remesh-core = { path = "../../../wasm/remesh-core" }
+
+[profile.release]
+opt-level = 3
