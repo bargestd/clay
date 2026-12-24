@@ -74,7 +74,7 @@ mod page {
     use wasm_bindgen::prelude::*;
 
     /// what the page writes for a frame (src/render/gpuocean/sea.ts IN)
-    const IN: usize = 208;
+    const IN: usize = 209;
     const MATRIX: usize = 16;
     const COPIES: usize = 32;
     const LAYERS: usize = 52;
@@ -89,6 +89,8 @@ mod page {
     const BOATS: usize = 112;
     /// and what their wakes lie on: boxes in the world, least x and z and most (run.rs boxes; lod.rs Boats)
     const WAKES: usize = 144;
+    /// how plainly what is far off is drawn (Quality.seaPlain; lod.rs Sight)
+    const PLAIN: usize = 208;
     /// the shore's two meshes go this far either way (m), and the wash's ribbon this far off the shore and up the beach
     const ALONG: f64 = 172.0;
     const WASHED: [f64; 2] = [-24.0, 18.0];
@@ -389,7 +391,7 @@ mod page {
             let snap = |e: f64| (e / cell + 0.5).floor() * cell;
             if let Some(l) = &mut self.lod {
                 let (view, own) = (lod::planes(&i[MATRIX..COPIES]), [ox, oz]);
-                let s = lod::Sight { x: ex, h: (py - tide).abs(), z: ez, px: i[SEEN], want: i[SEEN + 1] };
+                let s = lod::Sight { x: ex, h: (py - tide).abs(), z: ez, px: i[SEEN], want: i[SEEN + 1], plain: i[PLAIN] };
                 let boats = lod::Boats::new([ex + ox, i[5], ez + oz], &i[BOATS..BOATS + 32], &i[WAKES..WAKES + 64]);
                 l.begin();
                 if let (true, Some(surf)) = (film > 0.0, self.surf.as_deref()) {

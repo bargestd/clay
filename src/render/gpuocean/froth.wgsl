@@ -149,7 +149,12 @@ fn photoAt(p: vec2f, full: f32, P: Px, n: f32) -> Laid {
 fn foamHere(p: vec2f, full: f32, P: Px, N: vec3f, I: Lit) -> Froth {
   var F: Froth;
   if (full < 0.012) { return F; }
-  let laid = photoAt(p, full, P, castAt(p));
+  // (PLAIN: where even at eight times its size a hole of it is hardly a pixel, no picture: how much of the water it hides, evenly)
+  let seen = select(1.0, 1.0 - smoothstep(0.08, 0.14, P.w), PLAIN > 0.0);
+  var laid: Laid;
+  laid.t = vec4f(0.7, 0.502, 0.502, 0.5);
+  laid.by = 8.0;
+  if (seen > 0.0) { let l = photoAt(p, full, P, castAt(p)); laid.t = mix(laid.t, l.t, seen); laid.by = l.by; }
   let T = laid.t;
   // (a pixel, by the picture's own measure there)
   let pw = P.w / laid.by;
@@ -373,9 +378,11 @@ fn windWaves(xz: vec2f, hold: vec3f, P: Px, dist: f32) -> vec4f {
     let h = select(hold[i], short, i == 2);
     if (a.w * h <= 0.0) { continue; }
     // (its longest waves are a ninth of its side: none of them is left in a pixel this wide)
-    if (P.w * a.z > 0.12) { o.z += a.w * h * h; continue; }
+    // (PLAIN: from where a pixel holds about half of its longest wave on, little by little: what goes is in the roughness)
+    let kept = select(1.0, 1.0 - smoothstep(0.02, 0.045, P.w * a.z), PLAIN > 0.0);
+    if (P.w * a.z > 0.12 || kept <= 0.0) { o.z += a.w * h * h; continue; }
     let s = sheetAt(xz, i, cutAt(i, dist), P);
-    o += vec4f(s.xy * h, s.z * h * h, select(0.0, s.w, i == 0));
+    o += vec4f(s.xy * (h * kept), mix(a.w, s.z, kept * kept) * h * h, select(0.0, s.w * kept, i == 0));
   }
   // close by the eye, where a pixel is a few millimetres of water, the shortest sheet once more at under a third of its size, turned:
   // without it what lies a step away was as smooth as oil (Kobina, 23 Dec 2026: "up close the water looks like sticky water")

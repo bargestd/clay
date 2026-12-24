@@ -14,7 +14,7 @@ import { WashLink, washSizes } from './washLink';
 /** the table's entries and the wash's nodes and columns: MAIN_TABLE_N, SIM_NODES, SIM_COLS and MAIN_COLS in vendor/shaders */
 const TABLE_N = 2048, NODES = 64, COLS = 256, MAIN_COLS = 160;
 /** the frame's numbers and the answers (wasm/accra-sea/src/lib.rs frame) */
-const IN = 208, MATRIX = 16, COPIES = 32, LAYERS = 52, SURF = 100, WIND = 104, SEEN = 110, BOATS = 112, WAKES = 144;
+const IN = 209, MATRIX = 16, COPIES = 32, LAYERS = 52, SURF = 100, WIND = 104, SEEN = 110, BOATS = 112, WAKES = 144, PLAIN = 208;
 /** the waves handed to the shaders (WAVES in wasm/accra-sea swell.rs, N_WAVES in surf.wgsl), and the map of places' cells, m */
 export const WAVES = 20;
 const PLACE_CELL = 8;
@@ -147,6 +147,8 @@ export interface SeaFrame {
   wind: ArrayLike<number> | null;
   /** pixels a metre takes a metre off, and how many a cell of the surface's meshes is to be (Quality.seaLod; 0: every cell is drawn) */
   px: number; lod: number;
+  /** how plainly what is far off is drawn (Quality.seaPlain) */
+  plain: number;
 }
 
 /** the plates of the foam (froth.wgsl; made in froth.rs), on the device with their smaller copies */
@@ -328,7 +330,7 @@ export class SeaKernel {
       const l = L[j], o = i + LAYERS + j * 6;
       m[o] = l.dx; m[o + 1] = l.dz; m[o + 2] = l.invL; m[o + 3] = l.amp; m[o + 4] = l.su; m[o + 5] = l.sv;
     }
-    m[i + SEEN] = f.px; m[i + SEEN + 1] = f.lod;
+    m[i + SEEN] = f.px; m[i + SEEN + 1] = f.lod; m[i + PLAIN] = f.plain;
     if (this.surf) { m[i + SURF] = f.tide; m[i + SURF + 1] = f.off; m[i + SURF + 2] = f.calm; m[i + SURF + 3] = f.sheet ? 1 : 0; for (let j = 0; j < 32; j++) m[i + BOATS + j] = f.boats[j]; for (let j = 0; j < 64; j++) m[i + WAKES + j] = f.wakes[j]; for (let j = 0; j < 6; j++) m[i + WIND + j] = f.wind ? f.wind[j] : 0; }
     k.frame();
     this.views();

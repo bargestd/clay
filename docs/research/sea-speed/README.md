@@ -189,6 +189,10 @@ This is how big games reach 4K: colour half the pixels each frame and fill in th
 The evidence is mixed: Dark Souls Remastered went from 16.9 to 13.5 ms at 4K but only 5.2 to 4.6 ms at 1080p, and its makers do not recommend it at 1080p ([their talk](https://www.slideshare.net/slideshow/checkerboardrendering-in-dark-souls-remastered/148444255)). It pays most on large windows and sharp screens.
 Risk: foam, spray and sun sparkle can smear or shimmer, because they move differently from the surface.
 
+**Items 12 and 13 are built, 24 December, evening** (`Quality.seaPlain`: High 1, Ultra 0.5, Low and Medium 0; the new sea is still off in the live game).
+Triangles may grow by a third seen along the water and to twice the size seen from above; the foam's picture and the wind's shortest waves fade out where a pixel is too wide to show them. High, saved per picture: 1.1 ms from 30 m (13.1 to 12.0), 1.0 from 60 m, 0.3 from 600 m, 0.5 looking out from the beach, nothing at the water's edge or out at sea. Ultra: about 1.5 from 30 m, 0.4 from 600 m. That is less than the 1 to 2 ms (beach) and 1.5 to 3 ms (30 m) first guessed.
+Tried for the wash and taken out: one look at its noise in place of two drew its foam as bent straight lines, for 0 to 0.3 ms.
+
 **12. Make far water simpler still.** Est. 0.2 to 0.5 ms from the air.
 Past the distance where a wave is smaller than a pixel, stop reading waves and use one roughness number for the glitter. The method is well known ([Bruneton's, in slides](https://cgg.mff.cuni.cz/%7Ejaroslav/teaching/2012-npgr031/prezentace/Realtime%20Realistic%20Ocean%20Lighting.pdf)).
 

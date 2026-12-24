@@ -38,8 +38,8 @@ try {
     window.__js = (s) => new Function('S', 'keep', s)(S, window.__keep);
   });
   for (const id of list) { const missed = await page.evaluate(([id, v]) => window.__make(id, v), [id, all[id]]); if (missed.length) console.log(id, 'NOT FOUND', missed.join(' | ')); }
-  // (the small programs are compiled as they are met: every view is gone through first)
-  for (const w of VIEWS) await page.evaluate(async (w) => { await window.__batch(w, 6); await window.__surf.sea.ocean.programs?.settled; }, w);
+  // (the small programs are compiled as they are met: every view is gone through first, with every variant)
+  for (const id of ['whole', ...list]) { await page.evaluate((id) => window.__put(id), id); for (const w of VIEWS) await page.evaluate(async (w) => { await window.__batch(w, 3); await window.__surf.sea.ocean.programs?.settled; }, w); }
   // (shaders are swapped in the whole program's pipelines: it has to be the one that draws)
   if (list.some((id) => all[id].pipes)) await page.evaluate(() => { window.__surf.sea.ocean.programs.off = true; });
   const R = {}, ids = ['whole', ...list], rounds = +arg('rounds', 6);

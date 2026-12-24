@@ -15,7 +15,7 @@ class SeaTwo extends Sea {
   constructor(n, a, b, c) { super(n, a, b, c); this.t = new Sea(n, a, b, c); }
   frame() {
     const f = (p, n) => new Float64Array(wasm.memory.buffer, p, n);
-    f(this.t.in_ptr(), 208).set(f(this.in_ptr(), 208));
+    f(this.t.in_ptr(), 209).set(f(this.in_ptr(), 209));
     const time = (g, to) => { const t = performance.now(); g(); to.push(performance.now() - t); };
     const mine = () => time(() => super.frame(), R.apart), old = () => time(() => this.t.frame(), R.on);
     if (R.n++ % 2) { mine(); old(); } else { old(); mine(); }

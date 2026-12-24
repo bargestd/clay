@@ -668,3 +668,25 @@ Everything from "Faster." on down was committed with this section ("Uncommitted"
 | Old sea, whole picture, both runs | 7.32, 6.76 | 8.16, 7.46 | 8.77, 8.03 | 6.01, 5.17 | 5.97, 5.30 | 4.38, 3.73 |
 
 The old sea read 8 to 15 % faster in the second run, so some of each gain is a quieter machine. The page's thread 1.15 -> 0.74 ms beside the sea; the sea's own memory 112.0 -> 87.5 MB (old sea 44.9). No Ultra, Medium or Low "before" exists.
+
+## 24 Dec, night: "do the simpler wash and far water"
+
+Committed with this section. `Quality.seaPlain` (0, 0, 1, 0.5), to `GpuOcean.plain` and the shader's constant `PLAIN`. The triangles' part can be changed while the sea is drawn, the shader's is set when it is made.
+
+- Triangles: `lod.rs` `Sight::down` and `ocean.wgsl` `lodDown`, line for line: seaLod x 1.33 seen along the water, up to x 2 looked down on. The frame's input block is 209 numbers for 208 (`washLink.ts` too).
+- Shader: the foam's picture fades out between pixels of 8 and 14 cm, the wind's sheets between 2 and 4.5 % of their side a pixel; the old waves' foam is not worked out on the sheet on the sand, where nothing asked for it (every setting).
+- Tried and taken out: the wash's noises read once in place of twice (foam in bent straight lines, 0 to 0.3 ms). Measured and not built, each 0 to 0.2 ms: plainer filtering, no net, clouds, glitter or milk far off, one cell of wind sheet, old waves' foam worked out in the corners.
+- Triangles drawn, before -> after, High: sea 196k -> 173k, from 30 m 142k -> 69k, down from 25 m 134k -> 57k, 60 m 83k -> 39k. Ultra from 30 m 198k -> 146k.
+- Checks: 65 Rust tests (no_cracks now with and without it), programscheck High (once 21 odd values in `oblique`, one over its limit, with the wash's cut that was taken out; the same since) and Ultra, washparts, washapart, boatcheck, `tsc`. kernelsame not run.
+- Looked at, before and after: High from the beach at three moments, edge, along, knee, 30 m, straight down 25, 60, 150 m, 600 m, away; Ultra from the beach, 30 m, under. Climbing 2 to 60 m over still water: the change is even, no pop. What shows: on High a crest far along the water is a little smoother on top. Not looked at: night, rain, storm, a film of the camera moving, Ultra from above 30 m, the live game.
+
+```
+Perf: simpler far water (Quality.seaPlain)
+Scales with: pixels and triangles of sea in view; caps unchanged
+Frame, before -> after (uncapped, by pairs in turn, 6 or 8 rounds x 20 or 16 frames, M3 Pro, 1920x1080, tools/seaflip.mjs --set=plain):
+  High: sea 10.04 -> 9.56 (-0.5), edge 9.95 -> 9.74 (by pairs nothing), oblique 13.06 -> 11.96 (-1.1), top60 11.47 -> 10.48 (-1.0), air600 5.25 -> 4.95 (-0.3), offshore and away nothing
+  Ultra: sea 13.57 -> 13.33 (-0.3, within the scatter), oblique 19.45 -> 18.04 (by pairs -0.9 to -2.0), air600 7.33 -> 6.97 (-0.4)
+Draws / GPU MB / heap: not compared. Main thread: not timed. Download: 0.4 KB of wasm
+Per preset: low 0, medium 0 (no such sea there), high 1, ultra 0.5
+Bench flight: not run (the new sea is off in the game)
+```

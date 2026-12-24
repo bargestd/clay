@@ -173,7 +173,7 @@ async function main(): Promise<object> {
     if (paned) (await import('../render/gpuocean/gpuTimes')).seaTimes.want = true;
     sea = await createGpuSea({ data, ground: () => ground.k, camera, composer: post.composer, ao: null, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
       refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays,
-      surf: q.surf, lod: q.seaLod, apart: q.seaWorker > 0, hulls: q.hulls, wakes: q.wakes, shadow });
+      surf: q.surf, lod: q.seaLod, plain: q.seaPlain, apart: q.seaWorker > 0, hulls: q.hulls, wakes: q.wakes, shadow });
     if (!sea) say('No WebGPU here: the sea of High and Ultra needs it.');
   } else if (q.ocean > 0) {
     ocean = await (await import('../render/water/ocean')).createOcean({ renderer, terrain, data, shared, curve: terrain.u.uCurv, level: 1 });

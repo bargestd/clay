@@ -108,6 +108,8 @@ export interface GpuSeaOptions {
   lod?: number;
   /** Quality.seaWorker, with the surf */
   apart?: boolean;
+  /** Quality.seaPlain: how plainly the wash and what is far off are drawn, with the surf */
+  plain?: number;
   /** Quality.hulls: the most boats the sea is kept out of */
   hulls?: number;
   /** whether it reads the rings the shore makes round whoever wades (Quality.shoreWater; ocean.setRipples) */
@@ -136,7 +138,7 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
   const [shared, scene] = await Promise.all([GpuOcean.shared((o.surf ?? 0) >= 1), seaScene(o.data, o.ground, (o.surf ?? 0) >= 1)]);
   if (!shared) return null;
   const { quality, scale, samples, refraction } = o, surf = Math.min(3, Math.max(0, Math.round(o.surf ?? 0)));
-  const ocean = await GpuOcean.create(shared, { scene, params: surf > 1 ? { ...OCEAN_PARAMS, ...SEA_NET } : OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: (o.envSteps > 0 || surf > 0) && samples === 1, surf, apart: o.apart, lod: o.lod, hulls: o.hulls, ripples: o.ripples, wakes: o.wakes });
+  const ocean = await GpuOcean.create(shared, { scene, params: surf > 1 ? { ...OCEAN_PARAMS, ...SEA_NET } : OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: (o.envSteps > 0 || surf > 0) && samples === 1, surf, apart: o.apart, lod: o.lod, plain: o.plain, hulls: o.hulls, ripples: o.ripples, wakes: o.wakes });
   if (o.data.beach) ocean.setBeach(o.data.beach);
   // (the god rays make gpuocean's ripple field from its own capillary noise, which every instance shares)
   const pass = new OceanCompositePass(o.camera, () => ocean.texture, o.fog, o.haze, ocean.auxTexture ? o.envSteps : 0, () => ocean.auxTexture,

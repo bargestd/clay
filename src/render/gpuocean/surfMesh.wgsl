@@ -161,7 +161,7 @@ fn vs_sheet_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut 
 fn lodHeld(steps: f32) -> f32 { return max(0.7 * steps, 1.0); }
 // how much wider a cell of the shore's two meshes may be, `size` m now and seen from `d` m, before it is some pixels: at most `most` times
 fn lodShore(d: f32, size: f32, most: f32) -> f32 {
-  return lodHeld(clamp(accra.lod.x * d / max(accra.lod.y * size, 1e-3), 1.0, most));
+  return lodHeld(clamp(accra.lod.x * lodDown(abs(u.cameraPos.y - accra.surf.x) / max(d, 0.01)) * d / max(accra.lod.y * size, 1e-3), 1.0, most));
 }
 const SURF_ROW: f32 = 0.35;
 // the wash's ribbon: its rows, m up the beach from where the sea hands over (lod.rs WASH): two for the edge that hangs, ten over the hand-over, then the

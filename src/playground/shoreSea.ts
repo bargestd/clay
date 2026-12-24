@@ -74,7 +74,7 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
   const { data, ground, terrain, scene, shared, camera, renderer, composer, sky, q } = o;
   onSeaExtent((x) => terrain.setSeaNodes(x.nodes));
   const sea = q.ocean < 2 ? null : await (await import('../render/gpuocean')).createGpuSea({ data, ground: () => ground.k, camera, composer, ao: null, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
-    refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays, surf: q.surf, lod: q.seaLod, apart: q.seaWorker > 0, hulls: q.hulls, ripples: q.shoreWater > 0, shadow: null });
+    refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays, surf: q.surf, lod: q.seaLod, plain: q.seaPlain, apart: q.seaWorker > 0, hulls: q.hulls, ripples: q.shoreWater > 0, shadow: null });
   await shore.stand(terrain, scene, shared, q.surf, !sea);
   const low = shore.low, hullU = q.hulls > 0 ? hullUniforms() : null, plane = plainSea(shared, terrain.u.uCurv, 11, low, hullU);
   plane.visible = !sea;

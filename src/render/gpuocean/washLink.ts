@@ -6,7 +6,7 @@
 import type { CoastGrid } from '../../gen/terrainSampler';
 
 /** numbers of a frame, of the head (wasm/accra-sea lib.rs HEAD), of the wash's texels, of the sea block (chain.rs BLOCK, asked of the module) */
-export const washSizes = { input: 208, head: 8, texels: 64 * 160 * 4 };
+export const washSizes = { input: 209, head: 8, texels: 64 * 160 * 4 };
 export interface WashStart { heights: Float32Array; size: number; grid: [number, number, number]; coast: Pick<CoastGrid, 'bounds' | 'res' | 'w' | 'h' | 'rows' | 'data'> }
 /** `frames` frames' numbers one after another; the last one's wash comes back in `out` */
 export interface WashFrame { input: ArrayBuffer; frames: number; out: ArrayBuffer | null; asked: boolean; origin: readonly [number, number] | null; beach: Float64Array | null }

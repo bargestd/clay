@@ -502,7 +502,8 @@ fn surfOf(xz: vec2f, at: vec2f, s: f32, calm: f32, foamToo: bool, iw: i32, x: f3
   S.id = select(p.z, q.z, ahead);
   S.foam = select(0.0, S.roll, foamToo);
   // (no farther out than any wave has broken: swell.rs ages)
-  if (foamToo && s < accra.waves[5].w) {
+  // (none on the sheet on the sand: there the wash's own foam lies, and nothing asks for this)
+  if (foamToo && FILM < 0.5 && s < accra.waves[5].w) {
     // what the waves gone by left where they were broken here: the last three
     // (its rim is drawn out and torn, as water thrown about spreads: by the waves' own table it had the smooth outline of a drop
     // of oil, plain to see from the air, 23 Dec 2026)

@@ -507,7 +507,7 @@ async function main(): Promise<void> {
     terrainData.then((data) => import('./render/gpuocean').then((m) => m.createGpuSea({
       data, ground: () => terrain.k, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
       refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays,
-      surf: q.surf, lod: q.seaLod, apart: q.seaWorker > 0, hulls: q.hulls, wakes: q.wakes, ripples: q.shoreWater > 0, shadow: lighting?.shadow ?? null,
+      surf: q.surf, lod: q.seaLod, plain: q.seaPlain, apart: q.seaWorker > 0, hulls: q.hulls, wakes: q.wakes, ripples: q.shoreWater > 0, shadow: lighting?.shadow ?? null,
     }))).then((g) => {
       if (!g) {
         seaNote = 'plain water: this browser has no WebGPU, which the water of High and Ultra needs';

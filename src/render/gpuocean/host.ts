@@ -156,6 +156,8 @@ export interface GpuOceanOptions {
   lod?: number;
   /** and the wash on the beach worked out in a worker (Quality.seaWorker) */
   apart?: boolean;
+  /** with the new look: how plainly the wash and what is far off are drawn (Quality.seaPlain, 0 to 1) */
+  plain?: number;
   /** the most boats the water is kept out of (Quality.hulls; 0: it stands in them) */
   hulls?: number;
   /** whether it reads the rings the shore makes round whoever wades (Quality.shoreWater; setRipples) */
@@ -375,6 +377,8 @@ export class GpuOcean {
   private readonly accraData = new Float32Array(88 + WAVES * 4 + 56);
   /** how many pixels wide a cell of the surface's meshes is to be with the surf (Quality.seaLod; 0: every cell is drawn) */
   lod = 0;
+  /** how far those may grow where that is not seen (Quality.seaPlain). What of it is in the shader stays as the sea was made */
+  plain = 0;
   /** the water as it is seen from in it, for the surface's underside (composite.ts under() writes it: the light it gives back and how fast
    *  the daylight goes with depth, then what a ray loses a metre) */
   readonly inWater = new Float32Array(8);
@@ -436,7 +440,7 @@ export class GpuOcean {
   private readonly t = new THREE.Matrix4();
   private readonly viewProj = new Float32Array(16);
   /** what the module is told of a frame (kept: nothing is made each frame) */
-  private readonly seaFrame: SeaFrame = { dt: 0, waveDt: 0, depth: 0, camera: new THREE.Vector3(), filmRange: 0, filmRadius: 0, level: 0, yMin: 0, yMax: 0, viewProj: this.m.elements, copies: new Float32Array(20), layers: [], tide: 0, off: NaN, calm: 0, sheet: true, boats: new Float64Array(32), wakes: new Float64Array(64), px: 0, lod: 0, wind: null };
+  private readonly seaFrame: SeaFrame = { dt: 0, waveDt: 0, depth: 0, camera: new THREE.Vector3(), filmRange: 0, filmRadius: 0, level: 0, yMin: 0, yMax: 0, viewProj: this.m.elements, copies: new Float32Array(20), layers: [], tide: 0, off: NaN, calm: 0, sheet: true, boats: new Float64Array(32), wakes: new Float64Array(64), px: 0, lod: 0, plain: 0, wind: null };
   private readonly eye = [0, 0, 0];
   private readonly at = [0, 0, 0];
   private readonly sun = [0, 1, 0];
@@ -493,7 +497,7 @@ export class GpuOcean {
     if (this.surfy && o.wakes) (this.wakeKit = new Wakes(device, o.wakes)).dispose();
     const lod = this.surfy ? this.sea.lod() : null;
     if (lod) this.columns = new SurfColumns(device, lod.along);
-    this.lod = o.lod ?? 0;
+    this.lod = o.lod ?? 0; this.plain = o.plain ?? 0;
     this.skyOnce = new SkyOnce(device);
     const accra = { sky: this.skyOnce.buffer, columns: this.columns?.buffer ?? null, along: this.columns?.along ?? null, bedDetailView, bedRingView, buffer: this.accra, levelView: grid(scene.level),
       calmView: grid(scene.calm), surfView: this.sea.surfView, placeView: this.sea.placeView, hulls: this.hullBuffer,
@@ -518,7 +522,7 @@ export class GpuOcean {
     this.ocean = new Ocean(device, atmosphereCode + waveCommonCode + skyOnceCode + surfCode + hullCode + rippleCode + frothCode + wakeReadCode + oceanCode + (this.surfy ? surfMeshCode : ''), this.waveField.texture, this.capField.texture,
       this.foam.views, this.filmFoam.views, foamPattern, shared.foamPlates, this.sea.view, this.sea.coastView,
       coastView, this.sea.tableView, this.clouds.buffer, FORMAT,
-      { gridN: q.gridN, ribbonCells: q.ribbonCells, cell: q.cell, linearCells: q.linearCells, sampleCount: o.samples, accra, ownIndices: true, lod: this.surfy, clip: this.surfy && device.features.has('clip-distances'), surf: o.surf ?? 0, hulls: o.hulls ?? 0, ripples: !!o.ripples, sheet: this.surfy,
+      { gridN: q.gridN, ribbonCells: q.ribbonCells, cell: q.cell, linearCells: q.linearCells, sampleCount: o.samples, accra, ownIndices: true, lod: this.surfy, clip: this.surfy && device.features.has('clip-distances'), surf: o.surf ?? 0, hulls: o.hulls ?? 0, ripples: !!o.ripples, plain: this.surfy ? o.plain ?? 0 : 0, sheet: this.surfy,
         ...(o.aux ? { auxFormat: AUX_FORMAT } : {}) });
     this.foam.bind(this.ocean.uniform, this.waveField.texture, null, coastView, [
       { binding: 13, resource: accra.bedDetailView }, { binding: 14, resource: accra.bedRingView }, { binding: 16, resource: { buffer: this.accra } },
@@ -793,7 +797,7 @@ export class GpuOcean {
     const surfy = this.surfy;
     f.tide = surfy ? this.tide : 0; f.off = surfy ? this.offShore(p.x, p.z) : NaN; f.calm = surfy ? Math.min(1, this.calmAt(p.x, p.z) / Math.max(scene.calmLook[2], 1e-3)) : 0;
     f.wind = this.windSea?.now ?? null;
-    f.px = 0.5 * h * camera.projectionMatrix.elements[5]; f.lod = this.lod; f.sheet = !this.skip.sheet;
+    f.px = 0.5 * h * camera.projectionMatrix.elements[5]; f.lod = this.lod; f.plain = this.plain; f.sheet = !this.skip.sheet;
     sea.frame(f);
     const film = sea.film, camDepth = (this.camDepth = sea.camDepth), runs = sea.runs;
     if (film > 0) { a[24] = sea.filmX; a[25] = sea.filmZ; }
@@ -804,7 +808,7 @@ export class GpuOcean {
       a.set(sea.waves, 84);
       a[164] = this.drops; a[165] = sea.strips; a[166] = camera.projectionMatrix.elements[5];
       a.set(this.inWater, 88 + WAVES * 4 + 24);
-      a[88 + WAVES * 4 + 48] = f.lod; a[88 + WAVES * 4 + 49] = f.px;
+      a[88 + WAVES * 4 + 48] = f.lod; a[88 + WAVES * 4 + 49] = f.px; a[88 + WAVES * 4 + 50] = f.plain;
       for (let i = 0; i < 4; i++) a[88 + WAVES * 4 + 52 + i] = sea.hulls[i] * a[36 + (i & 1)];
       // (the wakes' tiles, less this frame's origin)
       const w = this.wakes, at = 88 + WAVES * 4 + 32;

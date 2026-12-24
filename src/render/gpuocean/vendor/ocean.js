@@ -194,7 +194,7 @@ export class Ocean {
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     }
     // ACCRA: which of the sea's looks the surface's shader is made for (ocean.wgsl SURF)
-    const constants = { SURF: opts.surf ?? 0, HULLS: opts.hulls ?? 0, RIPPLE: opts.ripples ? 1 : 0, WAKES: opts.accra.wakes ? 1 : 0 }
+    const constants = { SURF: opts.surf ?? 0, HULLS: opts.hulls ?? 0, RIPPLE: opts.ripples ? 1 : 0, WAKES: opts.accra.wakes ? 1 : 0, PLAIN: opts.plain ?? 0 }
     const own = mesh => opts.lod ? { ...constants, MESH: mesh, CUT: opts.clip ? 0 : 1 } : constants // (and for which of its meshes)
     const vertex = (entryPoint, mesh = -1) => ({
       module,

@@ -25,6 +25,9 @@ override CUT: f32 = 1.0;
 // ACCRA (SURF): what part of the wash's ribbon is drawn (lod.rs CUTS): 0 any of it, 1 the sheet on the sand alone, past where it goes over into the sea, 2 that where
 // no wave stands on it. Each leaves out what comes to nothing there, no more
 override FILM: f32 = 0.0;
+// ACCRA (SURF): over 0, what is far off drawn more plainly (Quality.seaPlain, 24 Dec 2026): no picture of the foam where a pixel is wider than its holes, the
+// wind's shortest waves left to the roughness sooner. (The noises on the sand stay two each: with one the wash's foam lay in bent straight lines, for 0 to 0.3 ms)
+override PLAIN: f32 = 0.0;
 
 struct VSOut {
   @builtin(position) clip: vec4f,
@@ -589,6 +592,9 @@ fn warpCellAt(dist: f32) -> f32 {
 // ACCRA (SURF): with the surf the grid is squares round the eye, one round another, each of cells twice as wide as the one inside it, by how large they are
 // seen (wasm/accra-sea lod.rs). How wide they may be `r` m from under the eye (cell_at there, line for line): none is wider, and the waves in the
 // meshes are held to it, so that nothing is seen to change where one square ends or as they follow the eye
+// (how much larger, by how far down one looks at it: from above no crest stands against what lies behind it, and twice as large is not seen;
+// along the water a third, for there the low crests go. accra.lod.z: Quality.seaPlain; lod.rs Sight::down, line for line)
+fn lodDown(down: f32) -> f32 { return 1.0 + accra.lod.z * (0.3333 + 0.6667 * smoothstep(0.2, 0.6, down)); }
 fn cellSeen(r: f32) -> f32 {
   let h = abs(u.cameraPos.y - accra.surf.x);
   let d = sqrt(r * r + h * h) + 0.01;
@@ -596,7 +602,7 @@ fn cellSeen(r: f32) -> f32 {
   if (accra.lod.x <= 0.0) { return max(least, 0.025 * d); }
   let px = accra.lod.y / d;
   let unseen = 1.0 - smoothstep(0.8, 1.6, 0.6 * px);
-  let size = accra.lod.x / px * (1.0 + 3.0 * unseen) * sqrt(d / max(h, 0.02 * d));
+  let size = accra.lod.x * lodDown(h / d) / px * (1.0 + 3.0 * unseen) * sqrt(d / max(h, 0.02 * d));
   return max(least, min(size, d * (0.03 + 0.09 * smoothstep(60.0, 600.0, d))));
 }
 

@@ -22,6 +22,8 @@ export interface OceanOptions {
   clip?: boolean;
   /** ACCRA: the look the surface's shader is made for (ocean.wgsl SURF; Quality.surf); 0 or none: gpuocean's */
   surf?: number;
+  /** ACCRA: the wash and what is far off drawn more plainly, 0 to 1 (shaders/ocean.wgsl PLAIN; Quality.seaPlain) */
+  plain?: number;
   /** ACCRA: over 0: the water is not drawn inside the boats of binding 21 (../hull.wgsl; Quality.hulls) */
   hulls?: number;
   /** ACCRA: the rings round whoever wades are read (../ripple.wgsl; Quality.shoreWater) */

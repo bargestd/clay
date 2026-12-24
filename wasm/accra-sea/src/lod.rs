@@ -57,9 +57,14 @@ fn root(x: f64, y: f64) -> f64 { (x * x + y * y).sqrt() }
 fn smooth(a: f64, b: f64, x: f64) -> f64 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 
 /// who looks: the eye in the local frame, how high it is over the still water (or under it), pixels a metre takes a metre off, and how many
-/// pixels wide a cell is to be (0: every cell there is)
+/// pixels wide a cell is to be (0: every cell there is), `plain`: how far those may grow where that is not seen (Quality.seaPlain)
 #[derive(Clone, Copy)]
-pub struct Sight { pub x: f64, pub h: f64, pub z: f64, pub px: f64, pub want: f64 }
+pub struct Sight { pub x: f64, pub h: f64, pub z: f64, pub px: f64, pub want: f64, pub plain: f64 }
+impl Sight {
+    /// how much larger a cell `d` m off is, by how far down one looks at it (ocean.wgsl lodDown, line for line): from above no crest stands against what
+    /// lies behind it, and at twice the size nobody sees it; along the water by a third, for there the low crests go (24 Dec 2026)
+    fn down(&self, d: f64) -> f64 { 1.0 + self.plain * (0.3333 + 0.6667 * smooth(0.2, 0.6, self.h / d)) }
+}
 
 /// how wide the grid's cells may be `r` m from under the eye, `cell` the widest it has near by (ocean.wgsl cellSeen, line for line: the waves in the
 /// meshes are held to it, and no cell there is wider)
@@ -71,7 +76,7 @@ pub fn cell_at(s: &Sight, r: f64, cell: f64) -> f64 {
     // (here no wave stands a pixel high)
     let unseen = 1.0 - smooth(0.8, 1.6, 0.6 * px);
     // (as wide as that on the picture, by its area: along the water it is seen from the side)
-    let size = s.want / px * (1.0 + 3.0 * unseen) * (d / s.h.max(0.02 * d)).sqrt();
+    let size = s.want * s.down(d) / px * (1.0 + 3.0 * unseen) * (d / s.h.max(0.02 * d)).sqrt();
     least.max(size.min(d * (0.03 + 0.09 * smooth(60.0, 600.0, d))))
 }
 
@@ -434,7 +439,7 @@ impl Lod {
                 let (r, h) = (hypot(gap(s.x, a[0], b[0]), gap(s.z, a[1], b[1])), (s.h - 1.5).max(0.0));
                 let d = (r * r + h * h).sqrt() + 0.01;
                 let wide = self.along[j * CHUNK][1].max(self.along[(j + 1) * CHUNK][1]) as f64;
-                let level = |size: f64, most: usize| if s.want <= 0.0 { 0 } else { (s.want * d / (s.px * size) + 0.01).log2().clamp(0.0, (most - 1) as f64) as u8 };
+                let level = |size: f64, most: usize| if s.want <= 0.0 { 0 } else { (s.want * s.down(d) * d / (s.px * size) + 0.01).log2().clamp(0.0, (most - 1) as f64) as u8 };
                 // (a wave's front is seen as high as it stands from anywhere, the flat wash is not)
                 let low = s.h / d;
                 found[j] = (seen, level(if wash { WASH_ROW * low.clamp(0.12, 1.0) } else { SURF_ROW * low.clamp(0.6, 1.0) }, FINE), level(wide, WIDE), theirs);
@@ -464,8 +469,11 @@ mod tests {
         let all = [[0.0, 0.0, 0.0, 1.0]; 6];
         let mut l = Lod::new(0.4, 172.0);
         for (x, h, z, want) in [(0.0, 1.7, 0.0, 8.0), (37.3, 0.3, -512.9, 8.0), (-3.0, 30.0, 18.0, 12.0), (1200.0, 600.0, 70.7, 8.0), (5.0, 5000.0, 5.0, 8.0), (3.3, 1.7, 9.0, 0.0)] {
+            for plain in [0.0, 1.0] {
             l.begin();
-            let s = Sight { x, h, z, px: 1167.0, want };
+            let s = Sight { x, h, z, px: 1167.0, want, plain };
+            // (a cell is never let grow and then shrink again farther off: the squares are laid by halving)
+            for k in 0..3000 { let r = 1.004f64.powi(k); assert!(cell_at(&s, r * 1.004, 0.4) >= cell_at(&s, r, 0.4) - 1e-9, "{h} m up, {want} px, plain {plain}: {r} m off {} then {}", cell_at(&s, r, 0.4), cell_at(&s, r * 1.004, 0.4)); }
             assert!(l.open(&s, &all, [0.0; 2], -3.0, 3.0, None, &Boats::default()) < MOST - 11 * 64);
             l.end();
             let mut edges: HashMap<[(i64, i64); 2], i32> = HashMap::new();
@@ -488,6 +496,7 @@ mod tests {
             for (e, n) in &edges { if *n == 1 { for q in e { assert!(q.0.abs().max(q.1.abs()) as f64 * 0.05 > 0.8 * FAR, "a crack at {:?} m", (q.0 as f64 * 0.05, q.1 as f64 * 0.05)); } } }
             println!("{h} m up: {} pieces, {} triangles all round, {out} edges outside", l.pieces.len(), l.triangles);
             assert!(area > 0);
+            }
         }
     }
     /// no line from the eye to a clear box passes within a boat's reach: tried on points all over the box
@@ -571,7 +580,7 @@ mod tests {
             let mut view = [[0.0, 0.0, 0.0, 1.0]; 6];
             (view[0], view[1]) = (side(-1.0471975), side(1.0471975));
             l.begin();
-            l.shore(&Sight { x, h: 1.7, z, px: 1167.0, want: 12.0 }, &view, [0.0; 2], &ends, &strips, -3.0, 3.0, false, &Boats::default(), |_, _| 0);
+            l.shore(&Sight { x, h: 1.7, z, px: 1167.0, want: 12.0, plain: 0.0 }, &view, [0.0; 2], &ends, &strips, -3.0, 3.0, false, &Boats::default(), |_, _| 0);
             // (`shore` lays what it picked down by its lists: a piece is its first column and its strip)
             let drawn: Vec<(usize, usize)> = l.pieces.iter().map(|p| (p[0] as usize / CHUNK, p[1] as usize)).collect();
             for (e, i) in &columns { for (s, reach) in strips.iter().enumerate() { for out in [reach[0], 0.5 * (reach[0] + reach[1]), reach[1]] {
@@ -601,7 +610,7 @@ mod tests {
         println!("{} indices", l.index.len());
         let all = [[0.0, 0.0, 0.0, 1.0]; 6];
         for h in [1.7, 30.0, 120.0, 600.0] { for want in [0.0, 8.0, 12.0, 16.0] {
-            let s = Sight { x: 0.0, h, z: 0.0, px: 1167.0, want };
+            let s = Sight { x: 0.0, h, z: 0.0, px: 1167.0, want, plain: 1.0 };
             l.begin();
             let ends: Vec<[f32; 4]> = l.along.iter().step_by(CHUNK / 4).map(|p| [p[0], -20.0, 0.0, -1.0]).collect();
             l.shore(&s, &all, [0.0; 2], &ends, &[[80.0, 110.0], [50.0, 80.0], [30.0, 50.0], [10.0, 30.0]], -3.0, 3.0, false, &Boats::default(), |_, _| 0);
