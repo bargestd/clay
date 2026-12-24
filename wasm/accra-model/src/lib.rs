@@ -15,6 +15,7 @@
 //!
 //! Every value is worked in f64 in the TypeScript's order and stored as it stores it (wasm has no fused multiply-add,
 //! and Rust does not reorder floating point), and Math.round is the engine's (`js_round`).
+mod place;
 use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::collections::hash_map::DefaultHasher;

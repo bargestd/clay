@@ -71,6 +71,7 @@ import type { WardrobeReply, WearItem } from './wardrobe/runtime/protocol';
 import type { FittedGarment, SkinnedGarment } from './wardrobe/runtime/fitter';
 import { FullPalette, StreetPalette, bodySkin8, fullSlots, isSkinned, setSkin8, skinMesh, type GpuPalette } from './gpuSkin';
 import { FAR_FIT_MOST, FarBodies, FarStandIn } from './farBody';
+import { FarBatch, farSig, loadCrowd, type FarEntry, type FarPerson } from './farBatch';
 import { ProgramWarmer, type WarmDrawer, type WarmInfo, type WarmMesh, type WarmVariant } from './warmPrograms';
 import type { ItemLook } from './wardrobe/look/view';
 import { Held, type Hand, type HoldOptions } from './held';
@@ -79,6 +80,7 @@ import { hairOnClothes, setHairPool } from './hair/runtime';
 import { loadLook } from './wardrobe/look/lookWasm';
 import { loadFigure, loadLayerShapes } from './figureWasm';
 import type { HumanReply } from './protocol';
+import { picturesDrawnBy } from './pictures';
 
 /** the pack the window reads (model.ts PACK_URL) and Clay's people pack, whose clips the window's Anim mode plays */
 export const HUMAN_PACK_URL = '/data/v1/npc/human/';
@@ -291,7 +293,7 @@ export class HumanKit {
    *  when first drawn */
   drawer: WarmDrawer | null = null;
   /** `into`: the target the scene's main pass is drawn into (null: the canvas), for the programs made ahead */
-  drawnBy(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, into: THREE.WebGLRenderTarget | null = null): void { this.drawer = { renderer, scene, camera, into }; }
+  drawnBy(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, into: THREE.WebGLRenderTarget | null = null): void { this.drawer = { renderer, scene, camera, into }; picturesDrawnBy(renderer); }
   /** the programs a switch draws with made ahead (warmPrograms.ts), and a palette for those of a person not yet
    *  skinned on the GPU */
   readonly warmer = new ProgramWarmer();
@@ -330,6 +332,16 @@ export class HumanKit {
     if (this.farNow === undefined) this.farNow = FarBodies.of(this.topology, this.packUrl);
     return this.farNow;
   }
+  /** the far crowd's batches (farBatch.ts, Quality.humanFarBatch): everyone drawn by a stand-in drawn in four draws;
+   *  null: each by its own objects */
+  farBatch: FarBatch | null = null;
+  /** the batches made for `people` at most and `layers` pictures of each kind on the kit's renderer (drawnBy first),
+   *  their programs made there before any draw */
+  async useFarBatch(people: number, layers: number): Promise<FarBatch | null> {
+    if (!(people > 0) || !this.drawer) return null;
+    this.farBatch ??= await FarBatch.make(this.drawer, people, layers);
+    return this.farBatch;
+  }
 
   /** how many people the kit can make at once without them queueing behind each other: its pools' workers (1 with
    *  none: each person's own workers, made one after another as before) */
@@ -352,7 +364,9 @@ export class HumanKit {
       const [r, library, clips] = await Promise.all([c.ask({ type: 'load', url: packUrl, module }), loadLibrary(garmentsUrl), loadClips(o.peopleUrl ?? PEOPLE_PACK_URL),
         bodyPool?.warm({ type: 'load', url: packUrl, light: true, module }), clothesPool?.warm({ type: 'load', packUrl, garmentsUrl, module }), loadLook(),
         // (the figure's loops' wasm, accra-figure, and the page's instance of this one for the layer's shape: figureWasm.ts)
-        loadFigure(), loadLayerShapes(module)]);
+        loadFigure(), loadLayerShapes(module),
+        // (the far crowd's kernel: the stand-ins' layer shape and the far batch, accra-crowd)
+        loadCrowd()]);
       const kit = new HumanKit(packUrl, garmentsUrl, expect(r, 'load').topology, library, clips, bodyPool, clothesPool);
       // (the rigs' workers given the clips and the expressions: rigPool.ts)
       kit.rigPool = await RigPool.make(o.rigPool ?? 0, clips, kit.topology.expressions, o.rigPoolCheck ?? null);
@@ -526,6 +540,14 @@ export class Human {
    *  the 95th percentile and the farthest vertex (m); and how long its last sleep and wake took (ms) */
   farFit: { variant: string | null; scale: number; p95: number; most: number } | null = null;
   readonly farMs = { sleep: 0, rouse: 0 };
+  /** in the kit's far batch (farBatch.ts): its place there, the group its own objects wait in meanwhile (out of the
+   *  scene: three walks none of them), what it is taken as, and its time when it may be offered again after a refusal */
+  private batched: FarEntry | null = null;
+  private readonly batchHolder = new THREE.Group();
+  private batchAs: FarPerson | null = null;
+  private batchAgain = 0;
+  /** drawn by the far batch now */
+  get inFarBatch(): boolean { return !!this.batched; }
   /** drawn by its far stand-in (the shared far body, farBody.ts), its own body let go or being made again */
   get standingIn(): boolean { return !!this.farStand; }
   get sleeping(): boolean { return this.asleep; }
@@ -1222,6 +1244,7 @@ export class Human {
       const street = rs ? rs.result.heeled : streetMatrices(info.street, withHeel(out!.pose, this.heel));
       if (rs instanceof PooledHumanRig) this.palette!.setLaid(rs.laid, street); else this.palette!.set(street);
       this.shoes?.placeStreet(street);
+      this.farBatchPose();
       this.gpuShown++;
       this.posing = false;
       this.ms.body = this.ms.clothes = 0;
@@ -1530,8 +1553,42 @@ export class Human {
     this.rousing = false;
     if (!this.dead) void this.refitAt(this.formAsked);
   }
+  /** a pose drawn by its stand-in, to the far batch: its matrices there, or it taken in (asleep, and not refused in the
+   *  last second); out again first when what it was taken as changed, or something was added to it */
+  private farBatchPose(): void {
+    const fb = this.kit.farBatch, stand = this.farStand;
+    if (!fb || !stand || !this.palette) return;
+    const p = this.batchAs ??= { root: this.object, body: stand.mesh, layer: stand.layer, garments: this.figure.garments, shoes: null };
+    p.body = stand.mesh;
+    p.layer = stand.layer;
+    // (the pair's mesh, as its level has it: wardrobe/shoes/placed.ts)
+    p.shoes = (this.shoes?.group.children.find((o) => (o as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh | undefined) ?? null;
+    const shoeBones = (p.shoes as THREE.SkinnedMesh | null)?.skeleton?.boneMatrices ?? null, bones = this.palette.boneMatrices!;
+    if (this.batched) {
+      if (!this.object.children.length && farSig(p) === this.batched.sig) { fb.pose(this.batched, bones, shoeBones); return; }
+      this.unbatch();
+    }
+    if (!this.asleep || this.rousing || this.t < this.batchAgain) return;
+    const e = fb.take(p, bones, shoeBones);
+    if (!e) { this.batchAgain = this.t + 1; return; }
+    this.batched = e;
+    const o = this.object, h = this.batchHolder;
+    while (o.children.length) h.add(o.children[0]);
+  }
+  /** out of the far batch, its own objects back in its group */
+  private unbatch(): void {
+    const e = this.batched;
+    if (!e) return;
+    this.batched = null;
+    this.kit.farBatch?.drop(e);
+    const o = this.object, h = this.batchHolder;
+    while (h.children.length) o.add(h.children[0]);
+    // (its shadows as its level has them: set on what was in its group)
+    this.applyStep(true);
+  }
   /** the stand-in let go, its own body drawn again */
   private dropStand(): void {
+    this.unbatch();
     this.farStand?.dispose();
     this.farStand = null;
     this.figure.standIn = false;
@@ -1633,6 +1690,7 @@ export class Human {
 
   dispose(): void {
     this.dead = true;
+    if (this.batched) { this.kit.farBatch?.drop(this.batched); this.batched = null; }
     if (this.rig instanceof WasmHumanRig || this.rig instanceof PooledHumanRig) this.rig.free();
     this.rig = null;
     this.object.removeFromParent();

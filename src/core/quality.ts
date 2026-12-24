@@ -1263,23 +1263,13 @@ export interface Quality {
    *  0.2 to 0.7 ms of the main thread (measured on a loaded machine). On every preset: it only takes draws away.
    *  false: three's draws as before */
   humanShadowTwins: boolean;
-  /** Adam's workers a kind (src/human/pool.ts: the body's bake and poses, the clothes' fit, the hair's grow and
-   *  placing; a crowd's people share them, each a slot): more make people faster, each costs its memory whether it
-   *  holds anyone or not. 0: each person its own three workers (the editor's way). Measured 13 Dec 2026 at 60 people
-   *  (tools/human/scale/probe.mjs, M3 Pro): see docs/worklog/adam-scale-session.md */
-  humanPool: number;
-  /** Adam's rig workers (src/human/rigPool.ts, rigWorker.ts; 14 Dec 2026, Kobina: the main thread for WebGL only): the
-   *  people's rigs (the clips' blend, the feet's IK, the look, the face's mix, the head's map, the street palette's
-   *  layout; wasm/accra-rig) stepped in this many workers, not on the page, the same answers to the bit a frame later.
-   *  The page writes each person's calls as numbers into memory shared with the workers and reads its answers back:
-   *  no message, no object, no wasm call a person. 0: the rigs on the page as before (also wherever the page cannot share
-   *  memory with its workers, not cross-origin isolated). Each worker is one more thread, asleep between frames, and its
-   *  own copy of the clips' frames (1.9 MB) and the kernel. Proved 14 Dec 2026 (every number of every answer the same
-   *  as the page's, 19 and 60 people moving). Measured on High (M3 Pro, street_bench A B B A from the measuring queue):
-   *  the people's update on the main thread 0.57 -> 0.32 ms a frame at 19 people, 1.38 -> 0.91 ms at 60; the frame the
-   *  same within its noise; one worker 0.3 to 0.5 ms busy a frame for 9 to 17 steps. 1 on every preset (Low, Medium
-   *  and Ultra not measured; one worker has room for several times High's 60): see docs/worklog/adam-scale-session.md */
-  humanRigPool: number;
+  /** Adam's far crowd in four draws (src/human/farBatch.ts, 14 Dec 2026): everyone drawn by the shared far body
+   *  (humanSharedFar) is drawn by four batches, one draw each for all of them (the bodies, their base layers, the
+   *  garments, the shoes; WEBGL_multi_draw), with no object of theirs left in the scene, instead of six or seven draws a
+   *  person. The value is the most people the batches hold (their buffers made for that many at the start); 0: each
+   *  person by its own objects, as before. 0 on every preset until it is proved and measured (14 Dec 2026: built, not
+   *  yet seen in a page; ?farbatch=1 in the street playground tries it at 400) */
+  humanFarBatch: number;
   /** within this many metres of the camera the Sketchfab people are drawn at a close level: Loop-subdivided once
    *  (tools/npc/people/lowpoly.py loop: every triangle in four, the body, clothes and beards smoothed; 16,700 to 26,100
    *  triangles a person as packed 19 Nov 2026, against the near level's 4,650 to 7,000), from its own file (1.9 MB, fetched only where this is above 0). It scales with the
@@ -1652,12 +1642,12 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, wireMesh: 0, fences: 200, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 1, gullyDepth: 1, drainCover: 0, fade: 0.9, antiTile: 1, crackNet: 1, concrete: 0, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 0, sandSparkle: 0, sandRelief: 0, shorePrints: 0, shoreSand: 0, shoreSplash: 0, shoreWater: 0, shoreRain: 0, shoreLitter: 0, floodBodies: 0, barTex: 768, barKit: 0, eye: 1.4, thatch: 512, thatchRelief: 0, thatchFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, powerNear: 0, trains: 2500, trainNear: 250, track: 0, trackNear: 0, trackMid: 0, trackFar: 0, railCrossings: 1, flagmen: 0, flagmanRange: 160, flagmanFinest: 2, humanPool: 2, humanRigPool: 1, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPlumes: 0, grassPress: 0, grassStand: 0, grassTurf: 512, grassMown: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 1, vegImpostorPx: 22, vegHide: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, humanPeople: 12, humanClose: 0, humanFaces: 1, humanCloth: 0, humanLadder: [0, 2, 8, 104, 800], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 0, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 2, humanRigPool: 1, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    beachRides: 4, traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, humanPeople: 12, humanClose: 0, lifeFull: 0, lifeNear: 0, humanFaces: 1, humanCloth: 0, humanLadder: [0, 2, 8, 104, 800], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 0, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, hairFull: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 50, lifeHeadlightMax: 4, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
     viewCull: 10,
-    occlusion: 500,
+    occlusion: 500, nearTops: true,
     shadowCull: false,
     lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
   },

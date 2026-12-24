@@ -32,6 +32,7 @@ import { baseLayerMaterial, patchBaseLayer } from './baseLayer';
 import { bodySkin, skinMesh, type StreetPalette } from './gpuSkin';
 import { DNA_DEFAULT, type HumanDNA } from './dna.gen';
 import type { Topology } from './protocol';
+import { layerRest } from './farBatch';
 
 /** the farthest a variant's scaled far rest may come from a person's own at any vertex and stand in for it (m): 0.6 px
  *  at the far level's tallest (35 px for 1.7 m) */
@@ -67,8 +68,8 @@ export class FarStandIn {
     const l = parts.layer;
     if (l) {
       // (the layer's shape: the variant's rest and Adam's offset from the person's skin, which the scale leaves as it is)
-      const rest = shape.attributes.position.array as Float32Array, pos = new Float32Array(rest.length);
-      for (let i = 0; i < rest.length; i++) pos[i] = rest[i] + l.offset[i] / scale;
+      // (in the crowd's kernel, wasm/accra-crowd layer_rest: the same floats to the bit)
+      const pos = layerRest(shape.attributes.position.array as Float32Array, l.offset, scale);
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       lg.setAttribute('normal', new THREE.BufferAttribute(l.normal, 3));

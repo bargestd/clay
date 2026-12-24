@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { retireTexture } from '../retire';
 import { MAP_LEVELS } from '../mapLevels';
+import { PictureLoader } from '../../pictures';
 import type { GarmentArt, GarmentColours } from '../../contract';
 import type { FittedGarment, SkinnedGarment } from '../runtime/fitter';
 import { garmentSkin, isSkinned, rigidSkin, skinMesh, type StreetPalette, FullPalette, garmentSkin8, patchSkin8, putSkin, rigidSkin8, setSkin8, skin8Depth, type GpuPalette } from '../../gpuSkin';
@@ -163,7 +164,7 @@ function patchSkin8Mat(mat: THREE.MeshStandardMaterial): void {
 }
 
 /** a garment's material stood off its body by `u` along its normals (LEVEL_PUSH), before it is posed */
-function patchPush(mat: THREE.MeshStandardMaterial, u: { value: number }): void {
+export function patchPush(mat: THREE.MeshStandardMaterial, u: { value: number }): void {
   const before = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     before.call(mat, sh, r);
@@ -202,7 +203,8 @@ const failedMaps = new Set<string>();
  *  tallest: at L3 and L4 not a pixel changed at 128; at L2 32 pixels of a person at most at 128, so 256 there) */
 const fabricPx = (level: number): number => (!MAP_LEVELS.on ? 0 : level >= 3 ? 128 : level === 2 ? 256 : 0);
 const FABRIC_SIZES = [0, 256, 128];
-const mapLoader = new THREE.TextureLoader();
+// (decoded off the page and sent a few a frame: pictures.ts; three's TextureLoader where Quality.humanPictures is 0)
+const mapLoader = new PictureLoader();
 const SHARED_KEEP_MS = 8000;
 /** the map at `url`, taken by one more view (`set` its settings when it is first made; `done` once its image is in,
  *  if it is not yet) */
@@ -516,7 +518,7 @@ export class GarmentView {
     this.textures.clear();
     for (const [url, done] of this.maps) dropMap(url, done);
     this.maps.clear();
-    for (const t of this.prints.values()) t.dispose();
+    for (const t of this.prints.values()) retireTexture(t);
     this.prints.clear();
   }
 

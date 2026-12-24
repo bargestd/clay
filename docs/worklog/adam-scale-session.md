@@ -4528,3 +4528,141 @@ because the scratchpad can be cleared; the scripts name scratch paths inside the
   `two.json`, `kob-two.json`, `kobina1.json`.
 - `commit/`: the hunk committer (`commit2.sh`, `stage_hunks.py`: my hunks of a shared file, the tree type-checked).
 - The shared notes file `adam-open-items.md` in the same folder has the session's whole history.
+
+## A skirt's or dress's two faces held together at L0 and L1: the shell (Adam at scale, successor session, 14 Dec 2026, evening)
+
+Kobina's handover brief: "My biggest gripe: skirts and dresses tear at L1 (the red polka skirt and the green maxi
+dress) ... look-check them standing and walking, close up from the front, between the legs, from below."
+
+### What the hold and the untangle left (the look, `tearkob`, his two women at his framings, L1)
+
+The untangle (989c03f) took the big torn flaps away: standing clean, walking far better than before both. Walking
+still showed small dark shards and slits on the polka skirt's front and the maxi's back hem. Counted offline (fold.mjs
+`--isect`, self-crossing triangle pairs that are not crossed in the fitted rest): the polka skirt at L1 after the
+hold and the untangle still crossed itself 257 pairs a frame in a walk and 549 in walkOld, and all of them were
+between two pieces of the cloth, none in one piece.
+
+### The cause
+
+Every skirt and dress is a thick shell: an outer face and an inner face 1.5 to 2.5 mm under it (its winding reversed),
+joined only at the hem (the polka skirt: one cloth piece of 3344 triangles plus the waistband's 880; drawn, six
+pieces). The skinning, the hold and the untangle move each vertex on its own, so wherever the cloth bends the inner
+face passes through the outer one and shows as a dark shard. The waistband laid over the skirt's top 0.3 to 0.8 mm
+crosses it the same way.
+
+### What changed (Rust, `wasm/accra-human/src/wardrobe/skin/shell.rs`, new)
+
+At each repose (editor and close levels, a hang only): the garment's own upright axis; the triangles facing out from
+it in a grid of 12 mm cells; then two passes. Pass 0: a vertex of an outer face lying over another piece's outer face
+facing the same way (the waistband over the skirt) is bound to the triangle under it. Pass 1: a vertex facing in is
+bound to the nearest outer triangle over it within 12 mm facing the other way. A binding is the triangle, the
+barycentrics and the offset in the triangle's smooth frame (the corners' area-weighted normals mixed by the
+barycentrics). At each pose, after the skinning, the hold and the untangle, each bound vertex is put back at its
+offset from its triangle as posed: the inner face rides under the outer one and cannot pass through it. A few
+multiplies a bound vertex.
+
+Only vertices under a cut about the waist are bound (`below_waist`: the waist landmarks plus 0.3 of the waist's height
+over the hips). Binding a dress's bodice turned the bodycon dresses' busts over in a stride (bodycon-knee in walkOld,
+turned triangles summed over the frames 762 with it against 222 with the cut).
+
+Switches: `wardrobe_set_shell` (the street's `?shell=0`, spawn.ts `SHELL`, on), `wardrobe_set_shell_scope` (0 binds
+every vertex, for trials). Tests: a tube's inner face follows its outer face when the outer one sways; a single face
+binds nothing.
+
+Tried and taken out: the hold off the hips as a third plane (the torso's skin, 4 mm). It did not remove the white
+patches (below) and opened a gap at the polka skirt's lap in walkOld 2/8.
+
+### Before and after (Node, untimed)
+
+The 49 skirts and dresses (adult and teen, average build, `hang-look.json`), each at 4 frames of walk, walkOld and
+idle (fold.mjs `--isect`, `--skin=2`). Crossings: triangle pairs of a garment crossing each other that do not cross
+in its fitted rest, a frame, summed over the garments. Turned: triangles facing the other way from their rest,
+summed over the frames.
+
+| Level | Measure | Before the hold and the untangle | Hold and untangle (e3bae33, 989c03f) | And the shell |
+|---|---|---|---|---|
+| L1 | crossings a frame, walk | 16,000 | 12,922 | 2,145 |
+| L1 | crossings a frame, walkOld | 37,672 | 22,982 | 3,550 |
+| L1 | turned, walk / walkOld / idle | 4,516 / 35,197 / 1,189 | 1,002 / 2,460 / (not run) | 1,004 / 2,473 / 1,085 |
+| L0 | crossings a frame, walk | 32,541 | 23,964 | 3,454 |
+| L0 | crossings a frame, walkOld | 75,736 | 38,019 | 6,696 |
+| L0 | turned, walk / walkOld / idle | 11,842 / 103,238 / 1,666 | 1,991 / 4,151 / 1,613 | 2,111 / 4,350 / 1,613 |
+
+The shell takes the crossings to about a sixth and leaves the turned triangles as they were (+0.2 to +6 %). By
+garment at L1 (walk, a frame, hold and untangle -> shell): most go from 250 to 750 to 5 to 55 (the polka skirt 249 ->
+9, the maxi dress 753 -> 31). Left high: the three bodycon dresses (bodycon-full 467 to 518, -hip 563, -knee 444 to
+578), their bodices crossing at the bust, the garments' own fit (378 new crossings a frame standing, plain skinning).
+The street levels were counted before (above): the shell does not run there.
+
+### Look check (in the page, :4586, `tearlook.mjs`, L1)
+
+- `tearkob2` (his two women at his own framings, L1, walk 2/8 and 5/8, walkOld 6/8, idle, idleShift; shell on
+  against `?shell=0`, 120 shots each way): the dark shards and slits that were left after the untangle are gone from
+  the polka skirt's side and the old walk's front; standing is clean both ways. Left on the polka skirt: a white patch
+  of 1 to 2 cm at the lap's crease in walk 5/8 (front and three quarters) and a smaller one in walkOld 6/8, the same
+  with the shell off. The maxi: two white patches at the buttocks from behind in walkOld 6/8, the same with the shell
+  off; the hem from low behind clean but for a small notch in walk 2/8.
+- `hiplook` (the hips hold, tried and taken out): the patches stayed, and walkOld 2/8 opened a gap at the lap.
+- `tearring` (all 49 skirts and dresses, L1, walk 2/8, walkOld 6/8, idle, 14 views each: 8 round the hips, 4 low
+  round the shins, 2 from below between the legs; 2,058 shots, judged in sheets of the walking and bent views, the
+  bad ones opened whole): most are clean walking and standing. Wrong, worst first:
+  - the white base layer through the back at the buttocks in the old walk: the adults' bodycon-knee, drop-waist,
+    empire and maxi dresses, the corduroy, denim, high-waist, maxi, maxi-slit, midi, polka and velvet skirts (two
+    patches each, 1 to 3 cm). The teens' are clean there but for the empire dress: their garments are fitted over the
+    base layer (fitter.ts `overLayer`), the adults' over the skin;
+  - bodycon-full (adult and teen): the calves through the back below the knee, standing too, before the shell as
+    well (the hold-only shots from the morning): the garment's fit at L1;
+  - small marks at the front hem of three dresses in the old walk, and the maxi skirts' back hem notched at the calf
+    in a stride (the teen maxi dress, the teen maxi and maxi-slit skirts);
+  - the teens' bodices in the old walk show the white vest through at the chest (bodycon-full, bodycon-knee, cinched):
+    not bound by the shell (the waist cut), the same as before it.
+  Not shot: L0 in the page (the census covers it), the run and the cower, night light.
+
+### Still wrong
+
+- **White patches of the base layer** through the polka skirt's front at the lap in a stride (walk 5/8, walkOld 2/8
+  and 6/8, a patch of 1 to 2 cm) and through the maxi's back at the buttocks in walkOld (two patches). Not the shell's:
+  the same with `?shell=0`. Adults' garments are fitted over the bare skin (fitter.ts `overLayer`: the base layer's
+  shape only under 18), the base layer is drawn 1.8 mm out from the skin and skinned with the body, the skirt with the
+  hang's weights, so in a stride the briefs pass through the cloth. Kobina's choice: fit adults over the base layer as
+  the minors are, or skin the base layer under a hang with the hang's weights.
+- **The street levels (L2 to L4)**: `tearL2`, his two women at L2: the polka skirt walking shows large holes with
+  the base layer and skin through them (walk 2/8 and 5/8, walkOld 6/8, from the front and three quarters); the maxi's
+  back has slits. Standing is clean. The hold, the untangle and the shell run on the CPU at L0 and L1 only; L2 is
+  skinned on the GPU from the 18-bone rig. On Low and Medium the nearest people are L2.
+- The maxi dress's wavy wrinkle stripes all over it, walking and standing: the garment's own look, not a tear.
+- The bodycon dresses cross themselves at the bust (1.15 to 1.35 m) even with plain skinning standing (378 new
+  crossings a frame idle): the garment's own fit.
+
+### Cost (the queue's `shellcost`, 17:21-17:31Z)
+
+Node, the clothes worker's Fitter (fitbench-untangle.mjs `--toggle=shell`), the 49 people, quartets off on on off, 3
+rounds:
+
+| Level | A pose (a person, each frame the worker poses them) | A fit and its first pose (once a person at a level) | A garment level made ready |
+|---|---|---|---|
+| L1 (close) | 1.424 -> 1.463 ms, +0.038 (quartiles +0.028 to +0.048), +2.7 % | 21.1 -> 26.9 ms, +5.6 | tie (-0.05) |
+| L0 (editor) | 1.780 -> 1.868 ms, +0.077 (+0.064 to +0.091), +4.3 % | 38.6 -> 49.0 ms, +10.3 | tie (-0.05) |
+
+All of it is in the clothes worker; nothing on the page's main thread or the GPU. The page (street_bench, 40 people
+all at close, 1280x720, High, two pages a case, off on on off) read p50 28.89 -> 29.98 ms, but its own pages drifted
+0.69 and 1.37 ms and the machine's load went from 4 to 41 by the end (another session): no page number is claimed.
+A fit at L0 is now 49 ms, at the worker's 50 ms a job: the shell's binding search (a grid of the outer triangles,
+then each vertex's cells) is the next thing to make cheaper if L0 fits are to stay under it.
+
+Per preset (the ladder's caps at L0 and L1, `Quality.humanLadder`; worker time a frame at the caps): Low 0 and 0,
+nothing; Medium 0 and 2, +0.08 ms; High 1 and 8, +0.38 ms; Ultra 2 and 8, +0.46 ms. Spread over the clothes workers,
+off the page.
+
+TypeScript left in what this touched: the switch's glue (spawn.ts `SHELL` and its two 'load' asks, protocol.ts,
+worker.ts's one call, street-life.ts's query). The binding, the frames and the placing are Rust.
+
+Committed: 637d7e2 (the Rust, the build, the switch).
+
+### The untangle's cost (the queue's `untanglecost`, 17:33-17:42Z; the section above's open item)
+
+Node, the same bench, `--toggle=untangle`: a pose at L1 1.255 -> 1.398 ms (+0.114 median, quartiles +0.080 to +0.387,
+the worst tenth +0.82: bodycon-full +0.38, the teen maxi dress +0.30); at L0 1.429 -> 1.755 ms (+0.285, the worst tenth
++1.88). A fit and its first pose: a tie at both levels (+0.09, +0.21 ms). The page, 40 people all at close: p50
+27.23 -> 27.11 ms, p99 67.85 -> 65.41, a tie (the pages of a case drifted 1.3 to 1.5 ms). Worker time a frame at the
+caps: Medium +0.23 ms, High +1.2 ms, Ultra +1.5 ms, in the clothes workers.

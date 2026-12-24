@@ -136,6 +136,22 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | Maps by level (small copies far away) | p50, uncapped | 19 | 3.0 ms | 3.0 ms | 0 | 0 % | | tie |
 | | p99, uncapped, later rounds | 19 | 5.9 to 7.6 ms | 7.5 to 9.7 ms | +1.6 to +2.1 ms | +27 % | | **hurt** (the small copies sent as people come near); at 60 Hz no frame went over 16.7 ms either way. Kept for the 97 % memory saving |
 | The rig's street step: what the street does not read, not made | | 60 | | | | | | not measured (the answers are the same to the bit; it was not timed on a quiet machine) |
+| A switch keeps the person moving, programs warmed fast (5406700, bea96f8) | a switch, ready to shown, p50 | 40 | 1,128 to 1,172 ms | 58 to 62 ms | about −1.1 s | −95 % | 19× | helped |
+| | time standing still while carried, a page of 40 s × 2 | 40 | 518 to 535 s | 20 to 22 s | about −500 s | −96 % | 25× | helped (a person no longer stops through a switch) |
+| | frame p50 / p99 (capped at 60 Hz) | 40 | 16.7 / 83.3 ms | 16.7 / 83.3 to 100 ms | 0 | | | tie |
+| The ladder's pick in Rust (accra-ladder, 26c8ef2) | a pick (Node, replayed) | 60 | 5.09 µs | 1.75 µs | −3.3 µs | −66 % | 2.9× | helped |
+| | the same | 20 | 1.47 µs | 0.58 µs | −0.9 µs | −61 % | 2.5× | helped |
+| The ladder: L0 held unless a challenger is twice as tall for 4 s (26c8ef2) | level changes a minute, 20 m | 60 | 77.9 | 62.0 | −15.9 | −20 % | 1.26× | helped |
+| High's caps 1/8/20 (from 1/6/16; 26c8ef2) | p50 / p99, 20 m | 60 | 7.72 / 10.82 ms | 7.81 / 11.18 ms | +0.09 / +0.36 ms | +1 % | | tie (the caps do not bind at 20 m) |
+| Ultra's lines ×1.5 (`Quality.humanLineScale`, 26c8ef2) | p50 / p99, 20 m | 60 | 7.50 / 10.20 ms | 10.09 / 15.64 ms | +2.59 / +5.44 ms | +35 % | | **cost**, paid for the finer levels further out Kobina asked for; inside Ultra's 14 / 16.7 |
+| Street levels remade by Kobina's remesher (97104cf) | p50, all at the middle level | 40 | 7.48 ms | 6.57 ms | −0.91 ms | −12 % | 1.14× | helped (repeated in three runs: −0.87, −0.91, −1.26) |
+| | p99, the same | 40 | 16.82 ms | 13.64 ms | −3.18 ms | −19 % | 1.23× | helped |
+| | p50, near / far | 40 | 11.99 / 6.18 ms | 12.18 / 6.05 ms | +0.19 / −0.13 ms | | | tie (inside the pages' drift) |
+| The chain's drape on the GPU (e57e56b) | the page's frame | 60 | | | +0.10 ms | | | tie (inside the noise; +0.03 at 19) |
+| Hair turned with the shoulders, close level only (e57e56b) | GPU a frame | 7 close | | | +0.3 ms (0.04 a person) | | | **cost**, for hair that no longer goes through the shoulders; about 0 / 0.1 / 0.3 / 0.4 ms on Low / Medium / High / Ultra |
+| The ring's hole grown round the finger (62bcd08) | GPU a frame | 60 (13 rings) | 18.11 ms | 18.07 ms | −0.04 ms | | | tie: no cost |
+| The skirts' and dresses' folds untangled after their skinning, L0/L1 (989c03f, `?untangle=0`) | p50 / p99, all at close | 40 | 27.23 / 67.85 ms | 27.11 / 65.41 ms | −0.12 / −2.44 ms | | | tie (its pages drifted 1.3 to 1.5 ms; the work is in the clothes worker) |
+| A skirt's inner face carried by its outer face, L0/L1 (637d7e2, `?shell=0`) | p50, all at close | 40 | 28.89 ms | 29.98 ms | +1.09 ms | | | not read: its pages drifted 0.7 to 1.4 ms and the machine's load went to 41 (another session); the work is in the clothes worker |
 
 ### The workers (off the page)
 
@@ -186,6 +202,18 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | The body's correctives made only when a near pose first needs them (7272933, `?lazykeys=0` for the A/B; the same bits on 194,298 replies) | the body's street rest a call (jobprof, A B B A) | 60 | 27.97 ms | 4.27 ms | −23.70 ms | −85 % | 6.6× | helped |
 | | the body workers' cores in all | 60 | 1.135 | 1.09 | −0.045 | −4 % | | tie: poses take the same time either way (3.36/3.05 ms eager, 3.10/3.19 lazy); at a steady 60 the pool's time is mostly its 9,000 poses in 20 s |
 | | the page's median frame (street_bench, two pages each) | 60 | 11.05 ms | 10.35 ms | −0.70 ms | | | tie: the eager pages drifted 1.4 ms apart |
+| An outer garment clears the one under it (item 8b) | a fit, near, an outfit (Node) | 12 | 1.77 ms | 2.46 ms | +0.62 ms | +32 % | | **cost**, at a fit only (nothing a frame), for no inner garment through the outer one |
+| | the same, middle | 12 | 0.87 ms | 0.97 ms | +0.10 ms | +10 % | | **cost** |
+| Street levels remade by Kobina's remesher | a fit, near / middle / far (Node) | 12 | 1.91 / 1.41 / 1.02 ms | 1.87 / 1.37 / 1.00 ms | −0.01 to −0.03 ms | | | tie |
+| The chain's drape | a chain's rest in the worker | | 144 ms | 145.6 ms | +1.6 ms | +1 % | | tie |
+| Jewellery carried by the full rig's bone | a pose's jewellery (Node) | | | | +123 ns | | | tie |
+| The skirts' and dresses' folds untangled after their skinning (989c03f) | a pose a person, close level (Node, 49 skirts and dresses) | | 1.255 ms | 1.398 ms | +0.114 ms (the worst tenth +0.82) | +9 % | | **cost**, for the torn flaps gone: worst on bodycon-full and the maxi dresses |
+| | the same, editor level | | 1.429 ms | 1.755 ms | +0.285 ms (the worst tenth +1.88) | +20 % | | **cost** |
+| | a fit and its first pose, close / editor | | 20.45 / 37.97 ms | 20.46 / 38.30 ms | +0.09 / +0.21 ms | | | tie |
+| A skirt's inner face carried by its outer face (637d7e2) | a pose a person, close level (Node, 49) | | 1.424 ms | 1.463 ms | +0.038 ms | +2.7 % | | **cost**, for the shards gone (crossings a frame ÷6) |
+| | the same, editor level | | 1.780 ms | 1.868 ms | +0.077 ms | +4.3 % | | **cost** |
+| | a fit and its first pose, close level | | 21.12 ms | 26.88 ms | +5.58 ms | +27 % | | **cost**, once a person a level (the binding's search) |
+| | the same, editor level | | 38.57 ms | 49.04 ms | +10.33 ms | +27 % | | **cost**: now at the worker's 50 ms a job; the search is the next to make cheaper |
 
 ### Memory
 

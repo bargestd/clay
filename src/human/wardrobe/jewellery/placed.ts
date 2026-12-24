@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { retireTexture } from '../retire';
 import { MAP_LEVELS } from '../mapLevels';
+import { PictureLoader } from '../../pictures';
 import { loadContract, renderTopology, type BodyContract } from '../../contract';
 import { baseTriangles, readBase } from '../../hair/head';
 import type { HumanDNA } from '../../dna.gen';
@@ -158,7 +159,8 @@ export async function putFits(t: J.JewelFits): Promise<void> {
 // ---- the pieces' models (once each)
 interface Piece { m: J.JewelManifest; mesh: J.JewelMesh; geo: THREE.BufferGeometry; pts: Float32Array | null }
 const pieces = new Map<string, Promise<Piece>>();
-const loader = new THREE.TextureLoader();
+// (decoded off the page and sent a few a frame: pictures.ts)
+const loader = new PictureLoader();
 function pieceOf(id: string): Promise<Piece> {
   let p = pieces.get(id);
   if (!p) {

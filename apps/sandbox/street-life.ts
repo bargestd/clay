@@ -34,6 +34,8 @@ import { palettesInTs } from '../../src/human/gpuSkin';
 import { shoesInTs } from '../../src/human/wardrobe/shoes/shoesWasm';
 import { figureInTs } from '../../src/human/figureWasm';
 import { HAIR_HEAD } from '../../src/human/figure';
+import { PICTURES } from '../../src/human/pictures';
+import { HUMAN_QUALITY } from '../../src/human/quality';
 
 const q = new URLSearchParams(location.search);
 /** ?finish=0: each pose finished on the page (the shoes' press, the layer's shape, the bounds) and not in the body's
@@ -163,6 +165,9 @@ if (q.get('warmfast') === '0') WARM.fast = false;
 /** the people's maps by level (src/human/wardrobe/mapLevels.ts), as the preset's Quality.humanMapLevels has it;
  *  ?maplevels=0|1 over it, for the A/B. Set as each person is made */
 const mapLevelsOn = (): boolean => q.get('maplevels') ? q.get('maplevels') === '1' : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanMapLevels;
+/** the people's pictures decoded off the page and sent a few a frame (src/human/pictures.ts), at the preset's
+ *  Quality.humanPictures (ms of the GPU process a frame); ?pictures=<ms> over it (0: three's TextureLoader), for the A/B */
+const picturesSet = (): void => { PICTURES.ms = q.get('pictures') ? Number(q.get('pictures')) : HUMAN_QUALITY[S.preset].humanPictures; };
 /** ?switch=page: a switch of a person's body level made on the page, as the window makes one (the hair placed there,
  *  the body's hair grown), not off it (spawn.ts SpawnOptions.switchThere), for the A/B */
 const SWITCH_THERE = q.get('switch') !== 'page';
@@ -608,6 +613,7 @@ async function make(at: [number, number] = [0, 0]): Promise<Human | null> {
   let h: Human;
   const lv = made.level === 'ladder' ? { ladder: levelAt(at[0], at[1]) } : { level: made.level };
   MAP_LEVELS.on = mapLevelsOn();
+  picturesSet();
   hairKeepSet();
   smallShadowsSet();
   twinsSet();
@@ -726,6 +732,13 @@ async function sync(): Promise<void> {
   }
 }
 
+/** the far crowd in four draws (src/human/farBatch.ts): the most people its batches hold, as the preset's
+ *  Quality.humanFarBatch has it; ?farbatch=0|1 over it (1: the preset's), or ?farbatch=<people>, for the A/B. Made once,
+ *  with the kit */
+const farBatchPeople = (): number => {
+  const v = q.get('farbatch'), preset = getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanFarBatch;
+  return v === null ? preset : v === '1' ? (preset || 400) : Number(v) || 0;
+};
 async function main(): Promise<void> {
   note.textContent = 'Loading the kit (the topology, the garments, the clips)…';
   // (?pool=<n>: the most workers the bodies, and the clothes, share (Adam's pool, src/human/pool.ts); ?pool=0 each
@@ -738,6 +751,9 @@ async function main(): Promise<void> {
   // (a switch to the GPU's skinning has its programs made here first: spawn.ts warmGpu)
   kit.drawnBy(renderer, scene, camera);
   sun.castShadow = S.shadows;
+  // (its programs made before anyone is drawn by it, with the sun's shadow as it is)
+  const fbPeople = farBatchPeople();
+  if (fbPeople > 0) await kit.useFarBatch(fbPeople, Math.min(128, 32 + (fbPeople >> 2)));
   bump();
   await sync();
 }

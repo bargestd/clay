@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { retireTexture } from '../retire';
 import { MAP_LEVELS } from '../mapLevels';
+import { PictureLoader } from '../../pictures';
 import { B } from '../../../npc/pose';
 import { BODY_REGIONS } from '../../contract';
 import type { HumanDNA } from '../../dna.gen';
@@ -149,7 +150,8 @@ export interface Body {
  *  squeeze */
 export interface Stood { fit: S.ShoeFit; M: [S.M4, S.M4]; K: [S.M4, S.M4]; B: [S.M4, S.M4]; shaft: { B: [S.M4, S.M4]; w: [Float32Array, Float32Array]; deep: [Uint8Array, Uint8Array] } | null; moves: [Float32Array, Float32Array]; scale: number; stance: HeelStance; ankle: [number, number] }
 
-const loader = new THREE.TextureLoader();
+// (decoded off the page and sent a few a frame: pictures.ts)
+const loader = new PictureLoader();
 const REGION = (name: string) => BODY_REGIONS.indexOf(name as (typeof BODY_REGIONS)[number]);
 /** the regions the Rust finds the feet and legs by (shoesWasm.ts bodyWasm): foot, toes, shin, left then right */
 const REGION_IDS = Int32Array.from(['foot.L', 'toes.L', 'shin.L', 'foot.R', 'toes.R', 'shin.R'], REGION);

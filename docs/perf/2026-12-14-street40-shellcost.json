@@ -1,0 +1,1910 @@
+{
+ "tool": "tools/human/street_bench.mjs",
+ "date": "2026-12-14T17:30:59.514Z",
+ "tag": "shellcost",
+ "browser": "Clay's Playwright Chromium (/Users/kobina/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing)",
+ "how": "headless Chromium, ANGLE Metal, uncapped (no vsync, no frame limit), deviceScaleFactor 1; each case a page loaded in order and again in reverse; 3 rounds x 240 frames after all people are made and 4 s; medians",
+ "query": "&walk=old",
+ "variants": [
+  "shell=0",
+  "shell=1"
+ ],
+ "camera": null,
+ "summary": [
+  {
+   "people": 0,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "",
+   "turns": {
+    "all": 0,
+    "l0": 0,
+    "s": 1.79
+   },
+   "below": 0,
+   "p50": 2.05,
+   "p99": 2.67,
+   "worst": 4,
+   "mainMs": 1.94,
+   "taskMsFrame": 1.25,
+   "taskBusyPct": 98.31,
+   "updateMs": 0,
+   "renderMs": 1.94,
+   "driftMs": 0.07,
+   "last": {
+    "taskBusyPct": 98.3,
+    "scriptBusyPct": 92.3,
+    "taskMsFrame": 1.26,
+    "scriptMsFrame": 1.18,
+    "p50": 2.01,
+    "p99": 2.91,
+    "worst": 3.38,
+    "updateMs": 0,
+    "renderMs": 1.9,
+    "mainMs": 1.9,
+    "rigMs": 0,
+    "bodyMsEach": 0,
+    "clothesMsEach": 0,
+    "draws": 4,
+    "tris": 28,
+    "seen": 0,
+    "heapMB": 45.64,
+    "geometries": 4,
+    "textures": 4,
+    "programs": 5,
+    "levels": "",
+    "rigPool": {
+     "workers": 1,
+     "busyMsFrame": 0,
+     "jobs": 0,
+     "stepsFrame": 0,
+     "longestMs": 0
+    },
+    "ladder": {
+     "lines": 1,
+     "turns": {
+      "all": 0,
+      "l0": 0,
+      "s": 0.2991349999904633
+     },
+     "onScreen": 0,
+     "below": 0,
+     "below2": 0,
+     "shadowOnly": 0,
+     "shadowFine": 0,
+     "atLevel": [
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      }
+     ]
+    }
+   },
+   "workers": 9
+  },
+  {
+   "people": 40,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "shell=0",
+   "turns": {
+    "all": 0,
+    "l0": 0,
+    "s": 45.57
+   },
+   "below": 0,
+   "p50": 28.89,
+   "p99": 68.94,
+   "worst": 99.49,
+   "mainMs": 26.75,
+   "taskMsFrame": 32.15,
+   "taskBusyPct": 99.83,
+   "updateMs": 0.53,
+   "renderMs": 26.08,
+   "driftMs": 0.69,
+   "last": {
+    "taskBusyPct": 99.75,
+    "scriptBusyPct": 92.28,
+    "taskMsFrame": 32.36,
+    "scriptMsFrame": 29.94,
+    "p50": 29.6,
+    "p99": 69.18,
+    "worst": 78.18,
+    "updateMs": 0.51,
+    "renderMs": 26.59,
+    "mainMs": 27.06,
+    "rigMs": 0.5,
+    "bodyMsEach": 10.48,
+    "clothesMsEach": 8.19,
+    "draws": 802,
+    "tris": 7627437,
+    "seen": 39,
+    "heapMB": 1500.24,
+    "geometries": 255,
+    "textures": 348,
+    "programs": 35,
+    "levels": "",
+    "rigPool": {
+     "workers": 1,
+     "busyMsFrame": 1.66,
+     "jobs": 207,
+     "stepsFrame": 31.26,
+     "longestMs": 63.93
+    },
+    "ladder": {
+     "lines": 1,
+     "turns": {
+      "all": 0,
+      "l0": 0,
+      "s": 7.697824999988079
+     },
+     "onScreen": 0,
+     "below": 0,
+     "below2": 0,
+     "shadowOnly": 0,
+     "shadowFine": 0,
+     "atLevel": [
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      }
+     ]
+    }
+   },
+   "workers": 89
+  },
+  {
+   "people": 40,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "shell=1",
+   "turns": {
+    "all": 0,
+    "l0": 0,
+    "s": 47.87
+   },
+   "below": 0,
+   "p50": 29.98,
+   "p99": 74.91,
+   "worst": 85.52,
+   "mainMs": 28.09,
+   "taskMsFrame": 33.96,
+   "taskBusyPct": 99.54,
+   "updateMs": 0.55,
+   "renderMs": 27.55,
+   "driftMs": 1.37,
+   "last": {
+    "taskBusyPct": 99.12,
+    "scriptBusyPct": 90.88,
+    "taskMsFrame": 33.92,
+    "scriptMsFrame": 31.1,
+    "p50": 30.66,
+    "p99": 79.67,
+    "worst": 84.37,
+    "updateMs": 0.57,
+    "renderMs": 27.16,
+    "mainMs": 27.84,
+    "rigMs": 0,
+    "bodyMsEach": 7.14,
+    "clothesMsEach": 7.91,
+    "draws": 795,
+    "tris": 7412947,
+    "seen": 37,
+    "heapMB": 1391.39,
+    "geometries": 254,
+    "textures": 344,
+    "programs": 35,
+    "levels": "",
+    "rigPool": {
+     "workers": 1,
+     "busyMsFrame": 2.77,
+     "jobs": 204,
+     "stepsFrame": 29.84,
+     "longestMs": 93.03
+    },
+    "ladder": {
+     "lines": 1,
+     "turns": {
+      "all": 0,
+      "l0": 0,
+      "s": 8.024159999996424
+     },
+     "onScreen": 0,
+     "below": 0,
+     "below2": 0,
+     "shadowOnly": 0,
+     "shadowFine": 0,
+     "atLevel": [
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      }
+     ]
+    }
+   },
+   "workers": 92
+  }
+ ],
+ "runs": [
+  {
+   "people": 0,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "",
+   "peopleShown": 0,
+   "readyS": 2.042,
+   "workers": 9,
+   "top": null,
+   "rounds": [
+    {
+     "taskBusyPct": 98.32,
+     "scriptBusyPct": 92.17,
+     "taskMsFrame": 1.26,
+     "scriptMsFrame": 1.18,
+     "p50": 2.11,
+     "p99": 2.43,
+     "worst": 4,
+     "updateMs": 0,
+     "renderMs": 2,
+     "mainMs": 2,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 45.62,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 0,
+      "jobs": 0,
+      "stepsFrame": 0,
+      "longestMs": 0
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 0.29823999997973444
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 98.24,
+     "scriptBusyPct": 92.79,
+     "taskMsFrame": 1.25,
+     "scriptMsFrame": 1.18,
+     "p50": 2.08,
+     "p99": 2.45,
+     "worst": 2.64,
+     "updateMs": 0,
+     "renderMs": 1.99,
+     "mainMs": 1.99,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 46.09,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 0,
+      "jobs": 0,
+      "stepsFrame": 0,
+      "longestMs": 0
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 0.2965300000011921
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 98.41,
+     "scriptBusyPct": 93.25,
+     "taskMsFrame": 1.23,
+     "scriptMsFrame": 1.16,
+     "p50": 2.07,
+     "p99": 2.42,
+     "worst": 2.6,
+     "updateMs": 0,
+     "renderMs": 1.93,
+     "mainMs": 1.93,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 46.56,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 0,
+      "jobs": 0,
+      "stepsFrame": 0,
+      "longestMs": 0
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 0.291205000013113
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    }
+   ],
+   "taskMsFrame": 1.25,
+   "taskBusyPct": 98.32,
+   "p50": 2.08,
+   "p99": 2.43,
+   "worst": 4,
+   "mainMs": 1.99,
+   "updateMs": 0,
+   "renderMs": 1.99,
+   "errors": 0
+  },
+  {
+   "people": 40,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "shell=0",
+   "peopleShown": 40,
+   "readyS": 30.229,
+   "workers": 89,
+   "top": null,
+   "rounds": [
+    {
+     "taskBusyPct": 99.56,
+     "scriptBusyPct": 89.89,
+     "taskMsFrame": 31.93,
+     "scriptMsFrame": 28.83,
+     "p50": 28.54,
+     "p99": 68.71,
+     "worst": 85.39,
+     "updateMs": 0.52,
+     "renderMs": 24.89,
+     "mainMs": 25.39,
+     "rigMs": 0,
+     "bodyMsEach": 9.21,
+     "clothesMsEach": 9.09,
+     "draws": 809,
+     "tris": 7688068,
+     "seen": 38,
+     "heapMB": 1637.29,
+     "geometries": 255,
+     "textures": 355,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.94,
+      "jobs": 199,
+      "stepsFrame": 29.63,
+      "longestMs": 47.63
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.522134999990463
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.02,
+     "scriptBusyPct": 91.73,
+     "taskMsFrame": 31.85,
+     "scriptMsFrame": 29.5,
+     "p50": 28.56,
+     "p99": 68.36,
+     "worst": 69.28,
+     "updateMs": 0.51,
+     "renderMs": 25.83,
+     "mainMs": 26.53,
+     "rigMs": 0.25,
+     "bodyMsEach": 15.52,
+     "clothesMsEach": 8.47,
+     "draws": 828,
+     "tris": 7822647,
+     "seen": 39,
+     "heapMB": 1587.92,
+     "geometries": 255,
+     "textures": 355,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 2.1,
+      "jobs": 204,
+      "stepsFrame": 30.96,
+      "longestMs": 47.63
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.427064999997616
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.84,
+     "scriptBusyPct": 92.54,
+     "taskMsFrame": 31.73,
+     "scriptMsFrame": 29.41,
+     "p50": 28.47,
+     "p99": 68.78,
+     "worst": 69.43,
+     "updateMs": 0.56,
+     "renderMs": 26,
+     "mainMs": 26.61,
+     "rigMs": 0.01,
+     "bodyMsEach": 8.57,
+     "clothesMsEach": 4.89,
+     "draws": 852,
+     "tris": 8136072,
+     "seen": 40,
+     "heapMB": 1431.92,
+     "geometries": 255,
+     "textures": 355,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.51,
+      "jobs": 207,
+      "stepsFrame": 31.95,
+      "longestMs": 47.63
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.563164999991655
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    }
+   ],
+   "taskMsFrame": 31.85,
+   "taskBusyPct": 99.56,
+   "p50": 28.54,
+   "p99": 68.71,
+   "worst": 85.39,
+   "mainMs": 26.53,
+   "updateMs": 0.52,
+   "renderMs": 25.83,
+   "errors": 0
+  },
+  {
+   "people": 40,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "shell=1",
+   "peopleShown": 40,
+   "readyS": 36.012,
+   "workers": 92,
+   "top": null,
+   "rounds": [
+    {
+     "taskBusyPct": 99.46,
+     "scriptBusyPct": 92.15,
+     "taskMsFrame": 32.92,
+     "scriptMsFrame": 30.5,
+     "p50": 29.29,
+     "p99": 75.85,
+     "worst": 84.15,
+     "updateMs": 0.53,
+     "renderMs": 26.65,
+     "mainMs": 27.42,
+     "rigMs": 1,
+     "bodyMsEach": 6.3,
+     "clothesMsEach": 5.24,
+     "draws": 842,
+     "tris": 8024663,
+     "seen": 39,
+     "heapMB": 1558.76,
+     "geometries": 262,
+     "textures": 338,
+     "programs": 36,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.96,
+      "jobs": 209,
+      "stepsFrame": 30.48,
+      "longestMs": 74.8
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.806220000028611
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.85,
+     "scriptBusyPct": 92.73,
+     "taskMsFrame": 33.53,
+     "scriptMsFrame": 31.14,
+     "p50": 30.22,
+     "p99": 69.89,
+     "worst": 71.51,
+     "updateMs": 0.53,
+     "renderMs": 27.33,
+     "mainMs": 27.9,
+     "rigMs": 0.15,
+     "bodyMsEach": 5.87,
+     "clothesMsEach": 6.16,
+     "draws": 805,
+     "tris": 7880369,
+     "seen": 37,
+     "heapMB": 1504.14,
+     "geometries": 262,
+     "textures": 338,
+     "programs": 36,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.86,
+      "jobs": 203,
+      "stepsFrame": 30.67,
+      "longestMs": 74.8
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.894185000002384
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.42,
+     "scriptBusyPct": 91.92,
+     "taskMsFrame": 33.24,
+     "scriptMsFrame": 30.73,
+     "p50": 29.26,
+     "p99": 70.15,
+     "worst": 79.79,
+     "updateMs": 0.52,
+     "renderMs": 27.07,
+     "mainMs": 27.73,
+     "rigMs": 0.41,
+     "bodyMsEach": 8.59,
+     "clothesMsEach": 15.55,
+     "draws": 852,
+     "tris": 8341439,
+     "seen": 40,
+     "heapMB": 1412.66,
+     "geometries": 262,
+     "textures": 338,
+     "programs": 36,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 2.65,
+      "jobs": 197,
+      "stepsFrame": 29.78,
+      "longestMs": 88.56
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.857300000011921
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    }
+   ],
+   "taskMsFrame": 33.24,
+   "taskBusyPct": 99.46,
+   "p50": 29.29,
+   "p99": 70.15,
+   "worst": 84.15,
+   "mainMs": 27.73,
+   "updateMs": 0.53,
+   "renderMs": 27.07,
+   "errors": 0
+  },
+  {
+   "people": 40,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "shell=1",
+   "peopleShown": 40,
+   "readyS": 38.357,
+   "workers": 83,
+   "top": null,
+   "rounds": [
+    {
+     "taskBusyPct": 99.84,
+     "scriptBusyPct": 91.91,
+     "taskMsFrame": 34.76,
+     "scriptMsFrame": 31.99,
+     "p50": 31.99,
+     "p99": 79.38,
+     "worst": 81.46,
+     "updateMs": 0.6,
+     "renderMs": 28.03,
+     "mainMs": 28.75,
+     "rigMs": 0.84,
+     "bodyMsEach": 12.33,
+     "clothesMsEach": 8.61,
+     "draws": 804,
+     "tris": 7328450,
+     "seen": 38,
+     "heapMB": 1280.08,
+     "geometries": 254,
+     "textures": 344,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.85,
+      "jobs": 214,
+      "stepsFrame": 32.67,
+      "longestMs": 93.03
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 8.140739999979735
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.61,
+     "scriptBusyPct": 92.27,
+     "taskMsFrame": 34.67,
+     "scriptMsFrame": 32.12,
+     "p50": 30.17,
+     "p99": 79.8,
+     "worst": 85.52,
+     "updateMs": 0.53,
+     "renderMs": 28.03,
+     "mainMs": 28.45,
+     "rigMs": 0.35,
+     "bodyMsEach": 8.89,
+     "clothesMsEach": 7.56,
+     "draws": 823,
+     "tris": 7690885,
+     "seen": 39,
+     "heapMB": 1343.68,
+     "geometries": 254,
+     "textures": 344,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.9,
+      "jobs": 205,
+      "stepsFrame": 30.9,
+      "longestMs": 93.03
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 8.142694999992848
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.12,
+     "scriptBusyPct": 90.88,
+     "taskMsFrame": 33.92,
+     "scriptMsFrame": 31.1,
+     "p50": 30.66,
+     "p99": 79.67,
+     "worst": 84.37,
+     "updateMs": 0.57,
+     "renderMs": 27.16,
+     "mainMs": 27.84,
+     "rigMs": 0,
+     "bodyMsEach": 7.14,
+     "clothesMsEach": 7.91,
+     "draws": 795,
+     "tris": 7412947,
+     "seen": 37,
+     "heapMB": 1391.39,
+     "geometries": 254,
+     "textures": 344,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 2.77,
+      "jobs": 204,
+      "stepsFrame": 29.84,
+      "longestMs": 93.03
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 8.024159999996424
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    }
+   ],
+   "taskMsFrame": 34.67,
+   "taskBusyPct": 99.61,
+   "p50": 30.66,
+   "p99": 79.67,
+   "worst": 85.52,
+   "mainMs": 28.45,
+   "updateMs": 0.57,
+   "renderMs": 28.03,
+   "errors": 0
+  },
+  {
+   "people": 40,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "shell=0",
+   "peopleShown": 40,
+   "readyS": 28.442,
+   "workers": 86,
+   "top": null,
+   "rounds": [
+    {
+     "taskBusyPct": 100.1,
+     "scriptBusyPct": 92.57,
+     "taskMsFrame": 32.45,
+     "scriptMsFrame": 30.01,
+     "p50": 28.89,
+     "p99": 68.68,
+     "worst": 70.04,
+     "updateMs": 0.53,
+     "renderMs": 26.33,
+     "mainMs": 26.97,
+     "rigMs": 0.53,
+     "bodyMsEach": 11.6,
+     "clothesMsEach": 8.51,
+     "draws": 789,
+     "tris": 7529444,
+     "seen": 38,
+     "heapMB": 1391.5,
+     "geometries": 255,
+     "textures": 348,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 2.01,
+      "jobs": 204,
+      "stepsFrame": 30.79,
+      "longestMs": 63.93
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.668069999992848
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 100.26,
+     "scriptBusyPct": 93,
+     "taskMsFrame": 32.86,
+     "scriptMsFrame": 30.49,
+     "p50": 29.23,
+     "p99": 69.74,
+     "worst": 99.49,
+     "updateMs": 0.57,
+     "renderMs": 25.88,
+     "mainMs": 26.33,
+     "rigMs": 0.3,
+     "bodyMsEach": 13.71,
+     "clothesMsEach": 7.45,
+     "draws": 784,
+     "tris": 7286089,
+     "seen": 37,
+     "heapMB": 1492.36,
+     "geometries": 255,
+     "textures": 348,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.65,
+      "jobs": 205,
+      "stepsFrame": 31.48,
+      "longestMs": 63.93
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.692035000026226
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 99.75,
+     "scriptBusyPct": 92.28,
+     "taskMsFrame": 32.36,
+     "scriptMsFrame": 29.94,
+     "p50": 29.6,
+     "p99": 69.18,
+     "worst": 78.18,
+     "updateMs": 0.51,
+     "renderMs": 26.59,
+     "mainMs": 27.06,
+     "rigMs": 0.5,
+     "bodyMsEach": 10.48,
+     "clothesMsEach": 8.19,
+     "draws": 802,
+     "tris": 7627437,
+     "seen": 39,
+     "heapMB": 1500.24,
+     "geometries": 255,
+     "textures": 348,
+     "programs": 35,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 1.66,
+      "jobs": 207,
+      "stepsFrame": 31.26,
+      "longestMs": 63.93
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 7.697824999988079
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    }
+   ],
+   "taskMsFrame": 32.45,
+   "taskBusyPct": 100.1,
+   "p50": 29.23,
+   "p99": 69.18,
+   "worst": 99.49,
+   "mainMs": 26.97,
+   "updateMs": 0.53,
+   "renderMs": 26.33,
+   "errors": 0
+  },
+  {
+   "people": 0,
+   "level": "close",
+   "view": "1280x720",
+   "variant": "",
+   "peopleShown": 0,
+   "readyS": 1.809,
+   "workers": 9,
+   "top": null,
+   "rounds": [
+    {
+     "taskBusyPct": 98.3,
+     "scriptBusyPct": 92.13,
+     "taskMsFrame": 1.25,
+     "scriptMsFrame": 1.17,
+     "p50": 1.55,
+     "p99": 3.16,
+     "worst": 3.66,
+     "updateMs": 0,
+     "renderMs": 1.29,
+     "mainMs": 1.29,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 44.48,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 0,
+      "jobs": 0,
+      "stepsFrame": 0,
+      "longestMs": 0
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 0.29549500000476836
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 98.26,
+     "scriptBusyPct": 92.06,
+     "taskMsFrame": 1.29,
+     "scriptMsFrame": 1.2,
+     "p50": 2.1,
+     "p99": 2.83,
+     "worst": 3.55,
+     "updateMs": 0,
+     "renderMs": 1.94,
+     "mainMs": 1.94,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 45.13,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 0,
+      "jobs": 0,
+      "stepsFrame": 0,
+      "longestMs": 0
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 0.30584000000357625
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    },
+    {
+     "taskBusyPct": 98.3,
+     "scriptBusyPct": 92.3,
+     "taskMsFrame": 1.26,
+     "scriptMsFrame": 1.18,
+     "p50": 2.01,
+     "p99": 2.91,
+     "worst": 3.38,
+     "updateMs": 0,
+     "renderMs": 1.9,
+     "mainMs": 1.9,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 45.64,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": "",
+     "rigPool": {
+      "workers": 1,
+      "busyMsFrame": 0,
+      "jobs": 0,
+      "stepsFrame": 0,
+      "longestMs": 0
+     },
+     "ladder": {
+      "lines": 1,
+      "turns": {
+       "all": 0,
+       "l0": 0,
+       "s": 0.2991349999904633
+      },
+      "onScreen": 0,
+      "below": 0,
+      "below2": 0,
+      "shadowOnly": 0,
+      "shadowFine": 0,
+      "atLevel": [
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       },
+       {
+        "n": 0,
+        "p50": null,
+        "p90": null,
+        "max": null
+       }
+      ]
+     }
+    }
+   ],
+   "taskMsFrame": 1.26,
+   "taskBusyPct": 98.3,
+   "p50": 2.01,
+   "p99": 2.91,
+   "worst": 3.66,
+   "mainMs": 1.9,
+   "updateMs": 0,
+   "renderMs": 1.9,
+   "errors": 0
+  }
+ ]
+}

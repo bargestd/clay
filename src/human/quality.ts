@@ -31,14 +31,23 @@ export interface HumanQuality {
    *  same draws. false: the variants' bodies alone, as before. Measured by tools/human/crowd_bench.mjs --dressed:
    *  docs/perf/*-crowd-dressed.json */
   humanWardrobe: boolean;
+  /** Adam's pictures (fabric, garment, shoe and jewellery maps) decoded off the page and sent onto the GPU a few a
+   *  frame (src/human/pictures.ts, 14 Dec 2026): at most this many ms of the GPU process's time a frame for them,
+   *  counted 1.4 ms a MB into an sRGB texture and 0.2 into a linear one (one at least a frame). three's TextureLoader
+   *  decoded each <img> on the page when it was first drawn (1.2 to 1.6 ms a 512 px map, 0.3 a 256 px one, measured
+   *  in one page against createImageBitmap's 0.11 and 0.01: tools/human/scale/stutter.mjs's crowd minute saw up to
+   *  84 maps, 26 ms of "Decode Image", land in one frame). The same texels (flipped, nothing multiplied or converted, as
+   *  three sends an <img>); a map lands a frame or two later. The pace a crowd's people change level sets the cost, not
+   *  the preset: the same on all four. 0: three's TextureLoader, as before */
+  humanPictures: number;
 }
 
 /** per preset; the face's channels as measured on Adam's own bodies (Phase 6), the crowd's in Phase 10 */
 export const HUMAN_QUALITY: Record<Preset, HumanQuality> = {
-  low: { faceBlinkRadius: 8, faceTalkRadius: 0, humanVariants: 6, identityRowK: 0, humanWardrobe: true },
-  medium: { faceBlinkRadius: 15, faceTalkRadius: 8, humanVariants: 10, identityRowK: 4, humanWardrobe: true },
-  high: { faceBlinkRadius: 25, faceTalkRadius: 15, humanVariants: 8, identityRowK: 4, humanWardrobe: true },
-  ultra: { faceBlinkRadius: 40, faceTalkRadius: 25, humanVariants: 8, identityRowK: 4, humanWardrobe: true },
+  low: { faceBlinkRadius: 8, faceTalkRadius: 0, humanVariants: 6, identityRowK: 0, humanWardrobe: true, humanPictures: 0 },
+  medium: { faceBlinkRadius: 15, faceTalkRadius: 8, humanVariants: 10, identityRowK: 4, humanWardrobe: true, humanPictures: 0 },
+  high: { faceBlinkRadius: 25, faceTalkRadius: 15, humanVariants: 8, identityRowK: 4, humanWardrobe: true, humanPictures: 0 },
+  ultra: { faceBlinkRadius: 40, faceTalkRadius: 25, humanVariants: 8, identityRowK: 4, humanWardrobe: true, humanPictures: 0 },
 };
 
 /** Clay's people at each preset, as its quality.ts has them (read 20 Nov 2026; Clay's, not Adam's: the crowd bench
