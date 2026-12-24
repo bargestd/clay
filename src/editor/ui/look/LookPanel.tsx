@@ -45,6 +45,8 @@ export interface LookPanelProps {
   finishes?: { label: string; items: OwnLook[] } | null;
   /** only what the host's materials can hold: no clear coat, extra reflections or glow under Advanced settings */
   simple?: boolean;
+  /** no Metalness: a thatch's says which of its parts it is (fringe, cut edge, underside), not how metallic */
+  noMetal?: boolean;
   /** the host's own rows under the tabs' body (the model editor: wear, rooms, a mural's tile) */
   extra?: ReactNode;
 }
@@ -111,7 +113,7 @@ export function LookPanel(p: LookPanelProps) {
     <div className="look">
       <div className="look-now">
         <Swatch spec={m} glass={glass} size={40} />
-        <div className="look-now-text"><b>{m.name}</b><span>{glass ? `Glass, ${Math.round((1 - m.clear) * 100)}% opaque` : m.pattern ? `${PATTERNS[m.pattern]} texture` : 'No texture'}</span></div>
+        <div className="look-now-text"><b>{m.name}</b><span>{glass ? `Glass, ${Math.round((1 - m.clear) * 100)}% opaque` : m.pattern ? `${PATTERNS[m.pattern]} texture` : p.finishes?.items.some((x) => x.on) ? 'Finish' : 'No texture'}</span></div>
         {p.onReset && <button type="button" className="look-reset" title={p.resetLabel ?? 'As it was'} onClick={p.onReset}>Reset</button>}
       </div>
       <div className="look-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
@@ -141,7 +143,7 @@ export function LookPanel(p: LookPanelProps) {
               slider('Smoothness', 1 - m.rough, [0, 1, 0.01], (x) => ({ rough: 1 - x })),
             ] : p.simple ? [
               slider('Roughness', m.rough, [0, 1, 0.01], (x) => ({ rough: x })),
-              slider('Metalness', m.metal, [0, 1, 0.01], (x) => ({ metal: x })),
+              ...(p.noMetal ? [] : [slider('Metalness', m.metal, [0, 1, 0.01], (x) => ({ metal: x }))]),
             ] : [
               slider('Roughness', m.rough, [0, 1, 0.01], (x) => ({ rough: x })),
               slider('Metalness', m.metal, [0, 1, 0.01], (x) => ({ metal: x })),

@@ -87,6 +87,7 @@ docs/screens/rail/
 
 # the houses research page's pictures (Kobina's references and game shots; no screenshots in git): rebuilt by hand
 docs/research/houses/page/img/
+docs/research/surfaces-editor/page/img/
 
 # the plant playground's twig cards (tools/veg/twigs.py), made on this Mac, not kept in git
 tools/veg/cards/

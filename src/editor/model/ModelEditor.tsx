@@ -155,7 +155,7 @@ export async function saveModel(): Promise<boolean> {
   s.say(`Saving ${open.title}…`);
   try {
     await glbRsReady();
-    const ov = overlayOf(doc), body = writeOverlay(ov.objects);
+    const ov = overlayOf(doc), body = writeOverlay(withThatch(ov.objects));
     const res = await fetch(`/__model?kind=landmark&id=${open.stem}&root=${dataFolder()}`, { method: 'POST', body,
       headers: { 'content-type': 'model/gltf-binary', 'x-model-meta': encodeURIComponent(JSON.stringify({ objects: ov.names, deleted: ov.deleted })) } });
     const out = await res.json().catch(() => null) as { ok?: boolean; error?: string; bytes?: number } | null;
@@ -2012,7 +2012,7 @@ function Looks({ doc, ss, o, selLook, has }: { doc: Doc; ss: Session; o: Obj | n
     </div>
   );
   return (
-    <LookPanel spec={toMaterial(name)} history={o?.name ?? 'Material'} simple begin={() => { /* a run of changes is one step: `change` */ }}
+    <LookPanel spec={toMaterial(name)} history={o?.name ?? 'Material'} simple noMetal={spec.kind === 'solid' && spec.finish === 'thatch'} begin={() => { /* a run of changes is one step: `change` */ }}
       onChange={(next) => change(fromMaterial(next, spec))}
       own={{ label: o ? `In ${o.name}` : 'In the object', items: inObj.map((n) => tile(n, `o:${n}`)) }}
       more={[{ key: 'model', label: 'In the model', items: inModel.filter((n) => !inObj.includes(n)).map((n) => tile(n, `m:${n}`)) }, { key: 'new', label: 'New', items: STARTERS.map((x) => tile(x.look, `n:${x.look}${x.name}`, x.name)) }]}

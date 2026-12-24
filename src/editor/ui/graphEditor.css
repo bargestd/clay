@@ -139,14 +139,9 @@
 .gx-live svg { color: #2aa6c4; }
 .gx-live.off { opacity: .55; }
 
-/* an entity's settings: a node a Properties section, drawn with Properties' own fields */
-.gx-sec { width: 286px; cursor: default; }
-.gx-sec .gx-head { cursor: grab; }
-.gx-secbody { padding: 6px 8px 8px; font-size: 12px; }
-.gx-secbody .panel-body { padding: 0; }
-.gx-ent { min-width: 200px; }
-.gx-ent .gx-head span:first-child { display: inline-flex; align-items: center; gap: 5px; }
-.gx-entnote { padding: 2px 11px 2px; color: var(--muted); font-size: 11px; }
+/* the thing selected has no graph of its kind */
+.gx-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: center; }
+.gx-empty p { margin: 0; }
 
 /* the canvas takes the keys (undo, copy, paste) once clicked; no ring round it */
 .gx-stage:focus { outline: none; }
@@ -181,3 +176,5 @@
 .gx-search-list button kbd { margin-left: auto; font-size: 10.5px; color: var(--muted); }
 .gx-search-list button.on { background: var(--accent-tint-strong, rgba(255, 140, 0, .18)); }
 .gx-search-none { margin: 6px 8px 8px; color: var(--muted); font-size: 12px; }
+/* (this list is narrower than Properties' own columns: one column, as wide as it is, not a scroll sideways) */
+.gx-lib .panel-body, .gx-lib .panel-group-body { grid-template-columns: minmax(0, 1fr); }

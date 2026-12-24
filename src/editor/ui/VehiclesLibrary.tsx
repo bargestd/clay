@@ -2450,6 +2450,7 @@ function Window({ slot }: { slot: number }) {
       {/* (View and Edit, then what keeps the changes (Kobina, 24 Oct 2026: "a new tool group ... next to the View|Edit
           button group before the right side panel"): undo and redo as the main editor's, Save alone (quick), and Save
           and pack (what the game reads, about 12 s)) */}
+      <div className="veh-top">
       <div className="veh-topbar">
         <div className="veh-glass veh-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={!edit} className={!edit ? 'on' : ''} onClick={() => setTk({ mode: 'view' })}>View</button>
@@ -2468,8 +2469,9 @@ function Window({ slot }: { slot: number }) {
         </div>
       </div>
       {ready && v && studioBox}
-      {(packing || packOk !== null) && <div className="veh-pack-pop"><PackStatus /></div>}
       {drawn && !busy && !edit && <div className="veh-drawn">{drawn.tris.toLocaleString()} triangles · {drawn.calls} draw{drawn.calls === 1 ? '' : 's'}</div>}
+      </div>
+      {(packing || packOk !== null) && <div className="veh-pack-pop"><PackStatus /></div>}
 
       {edit && ready && v && <ViewGizmo driver={gizmo} />}
       <div className="veh-bars">

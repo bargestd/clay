@@ -20,6 +20,7 @@ import { viewRect } from '../../ui/viewport';
 import { assetBounds, importModel, placeAtOrigin, recOf } from '../modules/placedAssets';
 import { bake, docOf, docTris, meshOf, useModel, type Doc, type ModelOpen, type ModelState } from './doc';
 import { glbRsReady, readModel, writeOverlay, type OverlayObject } from './glb';
+import { withThatch } from './placing';
 import { nameOf, specOf } from './looks';
 
 /** the store's state for a model just opened: no history, no selection, nothing faded */
@@ -179,7 +180,7 @@ export async function saveToAssets(name?: string): Promise<boolean> {
   s.say(`Adding ${title} to the assets…`);
   try {
     await glbRsReady();
-    const file = new File([writeOverlay(objects)], `${safe(title)}.glb`, { type: 'model/gltf-binary' });
+    const file = new File([writeOverlay(withThatch(objects))], `${safe(title)}.glb`, { type: 'model/gltf-binary' });
     const id = await importModel(file);
     const def = assetStore.get(id);
     if (!def || def.ephemeral) throw new Error('the dev server did not keep the file');

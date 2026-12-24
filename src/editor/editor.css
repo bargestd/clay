@@ -329,6 +329,11 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   display: flex; align-items: center; gap: 6px; font-family: inherit; }
 .panel-group-label:hover { color: var(--text); }
 .panel-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* ACCRA: the title's capitals centred in the head, as its chevron is (Kobina, 26 Nov 2026: "the titles themselves are
+   not well aligned vertically": Inter's 9 px capitals sat 0.75 px low in their line). Its box is trimmed to the
+   capitals, with 2 px kept above and below for the ellipsis's clip (a comma's tail, a bracket) and given back by its
+   margins; where text-box is not known, the title is as it was */
+.panel-group-name { text-box: trim-both cap alphabetic; padding-block: 2px; margin-block: -2px; }
 /* its chevron: the editor's cyan (as the undo and redo lists'), on the right, turned to point right while folded */
 .panel-group-chev { flex: none; color: #3fd0ff; transition: transform 0.12s ease; }
 .panel-group-collapsed .panel-group-chev { transform: rotate(-90deg); }
@@ -342,6 +347,30 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   background: color-mix(in srgb, var(--group-hue) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--group-hue) 40%, transparent); }
 .panel-group-hued.panel-group-collapsed > .panel-group-label { margin-bottom: 1px; border-bottom: none; }
 .panel-group-hued > .panel-group-label .panel-group-chev { color: var(--group-hue); }
+/* ACCRA: a pane's bands put in the user's order (src/editor/ui/panel/Panel.tsx; Kobina, 26 Nov 2026: "the grip should
+   only show when you hover over the panel group head"; "the grip should be at the far left side before the title").
+   The grip stands at the head's far left, before the title, from a zero-height anchor before the head (so the band
+   needs no position of its own); the title of a band that moves sits 8 px further in to leave it room (in the band's
+   8 px gutter alone it was 1.5 px from the title). Since that room is always there, so is the grip (Kobina: "just
+   show the grip always (muted if not hovered)"): faint, and bright while the head or the grip itself is hovered, the
+   head has the keyboard's focus, or the band is dragged */
+.panel-group-grip-at { display: block; position: relative; height: 0; }
+.panel-group-movable > .panel-group-label { padding-left: 8px; }
+.panel-group-hued.panel-group-movable > .panel-group-label { padding-left: 16px; }
+/* (its box the head's height from the head's top, so its dots are centred on the head, as the chevron and the title's
+   capitals are; the 10 px glyph about the capitals' height) */
+.panel-group-grip { position: absolute; left: -6px; top: 0; width: 12px; height: 12px; display: flex; align-items: center;
+  justify-content: center; color: var(--muted); cursor: grab; opacity: 0.4; transition: opacity 0.1s ease; touch-action: none; user-select: none; }
+.panel-group-grip svg { flex: none; }
+.panel-group-hued > .panel-group-grip-at > .panel-group-grip { top: 6px; color: var(--group-hue); }
+.panel-group:has(> .panel-group-label:hover) > .panel-group-grip-at > .panel-group-grip,
+.panel-group:has(> .panel-group-label:focus-visible) > .panel-group-grip-at > .panel-group-grip,
+.panel-group-grip:hover, .panel-group-dragging > .panel-group-grip-at > .panel-group-grip { opacity: 1; }
+.panel-group-grip:hover { color: var(--text); }
+.panel-group-dragging > .panel-group-grip-at > .panel-group-grip { cursor: grabbing; color: var(--accent-text, var(--text)); }
+.panel-group-dragging { opacity: 0.45; }
+/* where the dragged band will land: a line in the gap between two bands, taking no room (its margins less its height) */
+.panel-group-drop { grid-column: 1 / -1; height: 2px; margin: -8px 0 6px; border-radius: 1px; background: var(--accent); pointer-events: none; }
 .panel-body:focus { outline: none; }
 /* an inner section: a heading over its own fields inside a section */
 .panel-sub { margin: 10px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-strong); }
@@ -473,3 +502,18 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .cam-opt.on { border-color: var(--accent); }
 .cam-opt.on svg { color: var(--accent); }
 .cam-opt:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- quick relief (Kobina, 22 Dec 2026). A panel's buttons are grey: orange is kept for what is picked or on, and for a
+   window's one main action. Clay's own .btn (styles.css) is the accent filled; a pane of twelve of them said nothing */
+.btn { background: var(--raised); color: var(--text-strong); border: 1px solid transparent; padding: 6px 9px; }
+.btn:hover:not(.btn-active) { background: color-mix(in srgb, var(--raised) 86%, #fff); }
+.btn-active { background: var(--accent-tint-strong); color: var(--accent-text); border-color: var(--accent-line); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* (the library's kinds: the one picked, as a picked button) */
+.asset-cat-active { background: var(--accent-tint-strong); color: var(--accent-text); border-color: var(--accent-line); }
+/* the libraries' search box, and a text's words: as every field (they had the browser's own white) */
+.asset-search { box-sizing: border-box; background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 12px; color: var(--text); }
+.asset-search::placeholder { color: var(--muted); }
+.asset-search:focus { outline: none; border-color: var(--accent); }
+/* (a row's buttons are as wide as their words and go to the next line, not cut: "Rectangle") */
+.btn-row .btn { flex: 1 1 auto; }

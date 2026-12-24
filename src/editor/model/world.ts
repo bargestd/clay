@@ -8,17 +8,16 @@
 import * as THREE from 'three';
 import { useEditor } from '@sculptor/state/store';
 import type { CarMesh } from '../carMesh';
-import { FIN, sanitize } from '../../gen/landmark';
+import { sanitize } from '../../gen/landmark';
 import type { LandmarkEntry } from '../../hero/landmarks.gen';
 import { viewRect } from '../../ui/viewport';
 import { host } from '../host';
 import { blockAt } from '../modules/blocks';
 import { meshOf, type Doc, type ModelOpen, type Obj } from './doc';
-import { lookOf } from './looks';
+import { placed } from './placing';
 import type { Placer, StageView } from './stage';
 import { instanceMatrices } from './studio';
 
-const MURAL0 = 49, MURALS = 16;
 interface Box { x0: number; x1: number; z0: number; z1: number }
 
 /** the names an object answers to, nearest first: its mesh's where it has several materials (the game's reader makes a
@@ -82,25 +81,16 @@ export class WorldPlacer implements Placer {
   private level(o: Obj): number { const g = this.how.get(o.key)?.group; return g ? this.bases.get(g) ?? this.g0 : this.g0; }
 
   place(o: Obj, m: CarMesh): { pos: Float32Array; uv: Float32Array | null } {
-    const nv = m.pos.length / 3, uv = new Float32Array(nv * 2);
     // (an instanced shape stays in its own axes: its instances place it; its facade's uv on its own coordinates)
-    const own = !!o.inst, t = host().terrain, [ax, ay] = own ? [0, 0] : this.entry.anchor, oy = own ? 0 : this.level(o), drape = !own && !!this.how.get(o.key)?.drape;
-    const pos = own ? m.pos : new Float32Array(nv * 3), box = o.uvBox;
-    const tex = o.mats.map((name) => { const a = lookOf(name); return !a.glass && !a.clear && ((a.a >= MURAL0 && a.a < MURAL0 + MURALS) || a.a === FIN.pitch || a.a === FIN.gravel); });
-    for (let v = 0; v < nv; v++) {
-      const x = m.pos[v * 3] + ax, z = m.pos[v * 3 + 2] - ay, y = m.pos[v * 3 + 1] + (drape ? t.heightAt(x, -z) : oy);
-      if (!own) { pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; }
-      const nl = Math.hypot(m.nrm[v * 3], m.nrm[v * 3 + 1], m.nrm[v * 3 + 2]) || 1, nx = m.nrm[v * 3] / nl, ny = m.nrm[v * 3 + 1] / nl, nz = m.nrm[v * 3 + 2] / nl;
-      if (box && m.uv && tex[m.pm[v * 2]]) {
-        uv[v * 2] = box[0] + (m.uv[v * 2] / 65535) * (box[2] - box[0]);
-        uv[v * 2 + 1] = 1 - (box[1] + (m.uv[v * 2 + 1] / 65535) * (box[3] - box[1]));
-        continue;
-      }
-      const hl = Math.hypot(nx, nz) || 1, wall = Math.abs(ny) < 0.7;
-      uv[v * 2] = wall ? x * (-nz / hl) + z * (nx / hl) : x;
-      uv[v * 2 + 1] = wall ? y - oy : -z;
+    if (o.inst) return { pos: m.pos, uv: placed(o, m, 0, 0, 0).uv };
+    const [ax, ay] = this.entry.anchor;
+    let lift: Float64Array | null = null;
+    if (this.how.get(o.key)?.drape) {
+      const t = host().terrain;
+      lift = new Float64Array(m.pos.length / 3);
+      for (let v = 0; v < lift.length; v++) lift[v] = t.heightAt(m.pos[v * 3] + ax, ay - m.pos[v * 3 + 2]);
     }
-    return { pos, uv };
+    return placed(o, m, ax, -ay, this.level(o), lift);
   }
 
   frame(o: Obj, out: THREE.Matrix4, near?: THREE.Vector3): THREE.Matrix4 {
@@ -139,18 +129,8 @@ export class SpotPlacer implements Placer {
       .multiply(new THREE.Matrix4().makeTranslation(0, spot.lift, 0));
   }
   begin(_doc: Doc): void { /* nothing the whole model decides */ }
-  place(_o: Obj, m: CarMesh): { pos: Float32Array; uv: Float32Array | null } {
-    // (the game's materials' texture coordinates as the landmarks' are: walls along themselves, the rest from above)
-    const nv = m.pos.length / 3, uv = new Float32Array(nv * 2);
-    for (let v = 0; v < nv; v++) {
-      const x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2];
-      const nl = Math.hypot(m.nrm[v * 3], m.nrm[v * 3 + 1], m.nrm[v * 3 + 2]) || 1, nx = m.nrm[v * 3] / nl, ny = m.nrm[v * 3 + 1] / nl, nz = m.nrm[v * 3 + 2] / nl;
-      const hl = Math.hypot(nx, nz) || 1, wall = Math.abs(ny) < 0.7;
-      uv[v * 2] = wall ? x * (-nz / hl) + z * (nx / hl) : x;
-      uv[v * 2 + 1] = wall ? y : -z;
-    }
-    return { pos: m.pos, uv };
-  }
+  // (the game's materials' texture coordinates as the landmarks' are)
+  place(o: Obj, m: CarMesh): { pos: Float32Array; uv: Float32Array | null } { return { pos: m.pos, uv: placed(o, m, 0, 0, 0).uv }; }
   frame(_o: Obj, out: THREE.Matrix4): THREE.Matrix4 { return out.identity(); }
   instances(o: Obj): { matrices: Float32Array; count: number; at: THREE.Vector3 } | null {
     return o.inst ? { matrices: instanceMatrices(o), count: o.inst.count, at: new THREE.Vector3() } : null;

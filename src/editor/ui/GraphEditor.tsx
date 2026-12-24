@@ -10,9 +10,9 @@
 // dockFloat.tsx); the game keeps running beside it (it was a modal that held the game still). The bottom bar's Graphs
 // button brings it forward. The game's live values (src/game/graph/params.ts: the AC units' fan speed, the wind) are
 // read and set by "Game value" and "Set game value" nodes, and a value typed on a Set node is set in the running game at
-// once while Live is on. With an entity selected, the tab shows its graphs only: its own settings as a graph (each of
-// its Properties sections a node, drawn with the same fields: an edit in either is the other's, as both edit the
-// entity), then the graphs written for its kind (a graph's `for`). Ctrl or ⌘ adds a node to the selection or takes it
+// once while Live is on. With an entity selected, the tab shows the graphs written for its kind only (a graph's `for`),
+// or says there are none and makes one. Its settings are in Properties and nowhere else (Kobina, 22 Dec 2026: no
+// Properties inside Graphs; until then they were drawn here too, a node a section). Ctrl or ⌘ adds a node to the selection or takes it
 // out, and a Ctrl or ⌘ drag boxes nodes in; Shift picks nothing (a graph's nodes have no order: CLAUDE.md "Editor
 // input").
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type FocusEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
@@ -222,137 +222,6 @@ function layout(g: GraphFile): Record<string, [number, number]> {
 
 interface Listed { file: string; graph?: GraphFile; error?: string }
 
-/** the list's entry for the selected entity's own settings (not a file) */
-const SETTINGS = '@settings';
-
-// ---------------------------------------------------------------------------------------------------- an entity's settings
-
-/** a selected entity's Properties, by section: each a node of its settings graph */
-interface Sec { key: string; title: string; group: string; hue?: string; items: Items }
-
-function sectionsOf(items: Items): Sec[] {
-  const out: Sec[] = [];
-  const loose: Item[] = [];
-  for (const it of items) {
-    if (!it) continue;
-    if (it.type === 'group') {
-      if (it.key === OBJECT) continue;
-      const gk = it.key ?? it.title;
-      const rest = it.items.filter((x): x is Item => !!x && x.type !== 'section');
-      if (rest.length) out.push({ key: gk, title: it.title, group: it.title, hue: it.hue, items: rest });
-      for (const x of it.items) if (x && x.type === 'section') out.push({ key: `${gk}/${x.key ?? x.title}`, title: x.title, group: it.title, hue: it.hue, items: x.items });
-    } else if (it.type === 'section') out.push({ key: it.key ?? it.title, title: it.title, group: '', items: it.items });
-    else loose.push(it);
-  }
-  if (loose.length) out.unshift({ key: '@loose', title: 'Settings', group: '', items: loose });
-  return out;
-}
-
-/** what the settings graph's nodes draw: the sections as they are now (they read the entity anew each draw) */
-const SecCtx = createContext<{ secs: ReadonlyMap<string, Sec>; entity: EntityBase } | null>(null);
-
-type SNode = Node<{ key: string }, 'sec' | 'ent'>;
-
-function SecNode({ data, selected }: NodeProps<SNode>) {
-  const c = useContext(SecCtx);
-  const s = c?.secs.get(data.key);
-  if (!s) return <div className="gx-node gx-bad">gone</div>;
-  return (
-    <div className={`gx-node gx-sec ${selected ? 'gx-sel' : ''}`}>
-      <Handle type="target" position={Position.Left} id="in" className="gx-h" style={{ background: s.hue ?? CAT_COLOUR.values }} isConnectable={false} />
-      <div className="gx-head" style={{ '--cat': s.hue ?? CAT_COLOUR.values } as CSSProperties}>
-        <span>{s.title}</span>{s.group && s.group !== s.title ? <span className="gx-id">{s.group}</span> : null}
-      </div>
-      {/* (the same fields as Properties draws: an edit here is an edit of the entity, one undo step, seen there too) */}
-      <div className="gx-secbody nodrag nowheel"><Panel items={s.items} /></div>
-    </div>
-  );
-}
-
-function EntNode({ selected }: NodeProps<SNode>) {
-  const c = useContext(SecCtx);
-  if (!c) return null;
-  return (
-    <div className={`gx-node gx-ent ${selected ? 'gx-sel' : ''}`}>
-      <div className="gx-head" style={{ '--cat': '#3a7bd5' } as CSSProperties}><span><Boxes size={12} /> {c.entity.name}</span><span className="gx-id">{c.entity.kind}</span></div>
-      <div className="gx-body"><div className="gx-entnote">Its settings, as Properties has them</div></div>
-      <Handle type="source" position={Position.Right} id="out" className="gx-h" style={{ background: '#3a7bd5' }} isConnectable={false} />
-    </div>
-  );
-}
-const secTypes = { sec: SecNode, ent: EntNode };
-
-const posKey = (kind: string) => `accra.graphs.settings.${kind}`;
-
-/** the selected entity's settings as a graph: its Properties' sections as nodes. Mounted once an entity (keyed by its
- *  id): the pane's builder may use hooks, and runs here each draw as it does in Properties */
-function SettingsGraph({ entity, pane, fit }: { entity: EntityBase; pane: (e: EntityBase) => Items; fit: number }) {
-  const items = pane(entity);
-  const secs = useMemo(() => sectionsOf(items), [items]);
-  const ctx = useMemo(() => ({ secs: new Map(secs.map((s) => [s.key, s])), entity }), [secs, entity]);
-  const shape = secs.map((s) => s.key).join('|');
-  const flow = useReactFlow<SNode, Edge>();
-  const [nodes, setNodes, onNodesChange] = useNodesState<SNode>([]);
-  const [edges, setEdges] = useEdgesState<Edge>([]);
-  const placed = useRef(false);
-
-  // the nodes: the entity, then a section each; where they stood last for this kind, else laid out once measured
-  useEffect(() => {
-    let kept: Record<string, [number, number]> = {};
-    try { kept = JSON.parse(localStorage.getItem(posKey(entity.kind)) ?? '{}') as Record<string, [number, number]>; } catch { /* none */ }
-    placed.current = secs.every((s) => kept[s.key]) && !!kept['@entity'];
-    setNodes([
-      { id: '@entity', type: 'ent', position: { x: kept['@entity']?.[0] ?? 0, y: kept['@entity']?.[1] ?? 0 }, data: { key: '@entity' }, draggable: true },
-      ...secs.map((s, i) => ({ id: s.key, type: 'sec' as const, position: { x: kept[s.key]?.[0] ?? 320, y: kept[s.key]?.[1] ?? i * 40 }, data: { key: s.key }, dragHandle: '.gx-head' })),
-    ]);
-    setEdges(secs.map((s) => ({ id: `e:${s.key}`, source: '@entity', sourceHandle: 'out', target: s.key, targetHandle: 'in', style: { stroke: s.hue ?? CAT_COLOUR.values, strokeWidth: 2 } })));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, entity.kind]);
-
-  // (laid out by their measured heights: columns of sections beside the entity)
-  const inited = useNodesInitialized();
-  useEffect(() => {
-    if (!inited || placed.current) return;
-    placed.current = true;
-    const ns = flow.getNodes();
-    const total = ns.reduce((a, n) => a + (n.type === 'sec' ? (n.measured?.height ?? 200) + 24 : 0), 0);
-    const cols = Math.max(1, Math.min(4, Math.ceil(total / 900)));
-    const colH = total / cols;
-    let col = 0, y = 0;
-    const pos = new Map<string, { x: number; y: number }>();
-    for (const n of ns) {
-      if (n.type !== 'sec') continue;
-      const h = (n.measured?.height ?? 200) + 24;
-      if (y > 0 && y + h / 2 > colH && col < cols - 1) { col++; y = 0; }
-      pos.set(n.id, { x: 320 + col * 310, y });
-      y += h;
-    }
-    setNodes((cur) => cur.map((n) => (n.id === '@entity' ? { ...n, position: { x: 0, y: 0 } } : pos.has(n.id) ? { ...n, position: pos.get(n.id)! } : n)));
-    setTimeout(() => flow.fitView({ padding: 0.08, duration: 200 }), 30);
-  }, [inited, flow, setNodes]);
-
-  useEffect(() => { if (fit) flow.fitView({ padding: 0.08, duration: 250 }); }, [fit, flow]);
-
-  const keep = () => {
-    const o: Record<string, [number, number]> = {};
-    for (const n of flow.getNodes()) o[n.id] = [Math.round(n.position.x), Math.round(n.position.y)];
-    try { localStorage.setItem(posKey(entity.kind), JSON.stringify(o)); } catch { /* private mode */ }
-  };
-
-  return (
-    <SecCtx.Provider value={ctx}>
-      <ReactFlow
-        nodes={nodes} edges={edges} nodeTypes={secTypes} onNodesChange={onNodesChange} onNodeDragStop={keep}
-        nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null}
-        multiSelectionKeyCode={MULTI} selectionKeyCode={MULTI}
-        colorMode="dark" minZoom={0.15} proOptions={{ hideAttribution: true }}
-      >
-        <Background gap={24} color="rgba(255,255,255,.07)" />
-      </ReactFlow>
-    </SecCtx.Provider>
-  );
-}
-
 /** Ctrl or ⌘ adds to the selection or takes out of it, and a Ctrl or ⌘ drag boxes nodes in; Shift picks nothing (CLAUDE.md
  *  "Editor input": a graph's nodes have no order) */
 const MULTI = ['Meta', 'Control'];
@@ -372,23 +241,20 @@ function Editor() {
   const stageRef = useRef<HTMLDivElement>(null);
   const fitPad = 0.12;
 
-  // the entity selected: its own settings, and the graphs written for its kind
+  // the entity selected: the graphs written for its kind
   const primary = useEditor((s) => s.selectedIds[0] ?? null);
   const entity = useEditor((s) => (primary ? s.entities[primary] : undefined));
-  const pane = useMemo(() => {
-    const m = entity ? moduleOf(entity) : undefined;
-    return m?.panel ? (e: EntityBase) => m.panel!.call(m, e) : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entity?.id, entity?.kind]);
   const [follow, setFollow] = useState(true);
-  const lastFile = useRef('');
+  const kind = follow && entity && moduleOf(entity)?.panel ? entity.kind : null;
+  const ofKind = (k: string) => list.filter((l) => l.graph?.for?.includes(k));
+  const lastFile = useRef<string | null>(null);
   useEffect(() => {
-    if (!follow) return;
-    if (entity && pane) { if (file !== SETTINGS) { lastFile.current = file; setFile(SETTINGS); } }
-    else if (file === SETTINGS) setFile(lastFile.current);
+    // (its kind's first graph; the graph that was open comes back when it is let go. One with changes not saved yet stays)
+    if (dirty) return;
+    if (kind) { if (lastFile.current === null) lastFile.current = file; if (!ofKind(kind).some((l) => l.file === file)) setFile(ofKind(kind)[0]?.file ?? ''); }
+    else if (lastFile.current !== null) { setFile(lastFile.current || list[0]?.file || ''); lastFile.current = null; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entity?.id, !!pane, follow]);
-  const showSettings = file === SETTINGS && !!entity && !!pane;
+  }, [kind, follow, list.length]);
 
   const load = useCallback(async () => {
     const r = await fetch('/__graphs');
@@ -451,7 +317,7 @@ function Editor() {
   }), [noteData]);
 
   // a graph into the canvas
-  const graphFile = file === SETTINGS ? lastFile.current : file;
+  const graphFile = file;
   const loaded = useRef<string | undefined>(undefined);
   useEffect(() => {
     const g = list.find((l) => l.file === graphFile)?.graph;
@@ -715,7 +581,7 @@ function Editor() {
     if (!id || nameIssue(id)) return;
     const f = `${id}.graph.json`;
     // (made with an entity selected and the list following it: a graph for its kind)
-    const g: GraphFile = { graph: id, title: id, ...(follow && entity && pane ? { for: [entity.kind] } : {}), nodes: [{ id: 'start', type: 'event.start' }], links: [] };
+    const g: GraphFile = { graph: id, title: id, ...(kind ? { for: [kind] } : {}), nodes: [{ id: 'start', type: 'event.start' }], links: [] };
     setList((l) => [...l, { file: f, graph: g }]);
     setFile(f);
     setDirty(true);
@@ -738,7 +604,6 @@ function Editor() {
   const [lib, setLib] = useState(true);
   const [ctl, setCtl] = useState(false);
   const [help, setHelp] = useState(false);
-  const [fitN, setFitN] = useState(0);
   const live = useLive((s) => s.live), setLive = useLive((s) => s.set);
   useEffect(() => { if (tab === 'json') { setJsonText(JSON.stringify({ ...graph, layout: undefined }, null, 2)); setJsonErr(''); } }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -750,7 +615,7 @@ function Editor() {
     setDirty(true);
     setTimeout(() => flow.fitView({ padding: fitPad, duration: 250 }), 30);
   };
-  const fitAll = () => { if (showSettings) setFitN((n) => n + 1); else flow.fitView({ padding: fitPad, duration: 250 }); };
+  const fitAll = () => { void flow.fitView({ padding: fitPad, duration: 250 }); };
   // (Kobina, 12 Dec 2026: the graph re-fits when its window, or its dock, changes size, once the size has settled;
   // a hidden stage, minimised or not yet shown, is skipped, so coming back at the same size keeps the view)
   const fitRef = useRef(fitAll);
@@ -779,27 +644,24 @@ function Editor() {
   const errors = result.issues.filter((i) => i.level === 'error').length, warns = result.issues.length - errors;
   const goTo = (id?: string) => { const n = id && nodes.find((x) => x.id === id); if (n) flow.setCenter(n.position.x + 110, n.position.y + 50, { zoom: 1.1, duration: 300 }); };
 
-  // the list: with an entity selected (and following it) its own settings and the graphs for its kind only; otherwise
+  // the list: with an entity selected (and following it) the graphs for its kind only; otherwise
   // every graph, then the nodes to add
-  const forKind = entity && pane && follow;
-  const listed = forKind ? list.filter((l) => l.graph?.for?.includes(entity.kind)) : list;
+  const listed = kind ? ofKind(kind) : list;
+  const none = !!kind && !listed.length && !graphFile;      // (a graph with changes not saved stays open)
   const graphButton = (l: Listed) => (
     <button type="button" key={l.file} className={`gx-graph ${l.file === file ? 'on' : ''}`} title={l.graph?.doc ?? l.file} onClick={() => setFile(l.file)}>
       <span>{l.graph?.title ?? l.file}</span><small>{l.graph?.graph ?? l.error ?? ''}</small>
     </button>
   );
   const libItems: Items = [
-    forKind ? group(`${entity.name}`, [custom('mine', () => (
+    kind ? group(entity!.name, [custom('mine', () => (
       <div className="gx-list">
-        <button type="button" className={`gx-graph ${file === SETTINGS ? 'on' : ''}`} title="Its settings, as Properties has them: an edit in either is the other's" onClick={() => setFile(SETTINGS)}>
-          <span>Settings</span><small>{entity.kind} · live, with Properties</small>
-        </button>
         {listed.map(graphButton)}
-        {!listed.length && <p className="gx-none">No graph is written for “{entity.kind}” yet: + makes one for it.</p>}
+        {!listed.length && <p className="gx-none">No graph is written for “{kind}” yet: + makes one for it.</p>}
       </div>
     ))], { tone: 'selection', key: 'mine' })
       : group(`Graphs · ${list.length}`, [custom('graphs', () => <div className="gx-list">{list.map(graphButton)}</div>)], { tone: 'plain', key: 'graphs' }),
-    !showSettings && group('Add a node', [
+    !none && group('Add a node', [
       custom('find', () => <input className="gx-find" placeholder="Find a node…" value={find} onChange={(e) => setFind(e.target.value)} />),
       ...cats.map((c) => section(c[0].toUpperCase() + c.slice(1), [custom(`cat-${c}`, () => (
         <div className="gx-list">{shown.filter((d) => d.category === c).map((d) => (
@@ -816,13 +678,7 @@ function Editor() {
     <div key={`${side}${p.name}`} className="gx-pinrow"><span className="gx-swatch" style={{ background: PIN_COLOUR[p.type], borderRadius: p.type === 'exec' ? 2 : 6 }} />
       <b>{p.name}</b><small>{p.type === 'enum' ? p.values?.join(' · ') : p.type}</small><p>{p.doc}</p></div>
   ));
-  const ctlItems: Items = showSettings ? [
-    group(entity!.name, [
-      row('Kind', <code>{entity!.kind}</code>),
-      row('Id', <code>{entity!.id}</code>),
-      note('Each node is a section of its Properties, with the same fields: a change here is a change of the entity (one undo step, saved with it), seen in Properties at once, and a change there is seen here.', { inline: true }),
-    ], { tone: 'plain', key: 'ent' }),
-  ] : [
+  const ctlItems: Items = [
     sel && selDef
       ? group(selDef.title, [
         row('Type', <code>{selDef.type}</code>),
@@ -862,7 +718,7 @@ function Editor() {
     // (on the canvas, not typing in a field: the graph's own undo, clipboard and comment keys)
     const t = e.target as HTMLElement;
     const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
-    if (!typing && tab === 'graph' && !showSettings && t.closest('.gx-stage')) {
+    if (!typing && tab === 'graph' && !none && t.closest('.gx-stage')) {
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       const run = (f: () => void) => { e.preventDefault(); e.stopPropagation(); f(); };
       if (mod && k === 'z') return run(e.shiftKey ? redo : undo);
@@ -877,14 +733,14 @@ function Editor() {
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   };
 
-  const title = showSettings ? `${entity!.name} · settings` : (meta.title ?? meta.graph);
+  const title = none ? entity!.name : (meta.title ?? meta.graph);
   return (
     <div className="gx-tab" onKeyDown={ownKeys}>
       <div className="gx-bar" role="toolbar" aria-label="Graphs">
         <button type="button" className={`gx-ib ${lib ? 'on' : ''}`} title={lib ? 'Hide the list' : 'Show the list'} aria-label="The list" onClick={() => setLib(!lib)}>
           {lib ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
         </button>
-        {!showSettings && (
+        {!none && (
           <div className="gx-seg" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'graph'} className={tab === 'graph' ? 'on' : ''} onClick={() => setTab('graph')}>Graph</button>
             <button type="button" role="tab" aria-selected={tab === 'json'} className={tab === 'json' ? 'on' : ''} title="The graph as JSON: paste one written by hand or by an AI" onClick={() => setTab('json')}>JSON</button>
@@ -894,7 +750,7 @@ function Editor() {
         <button type="button" className={`gx-ib ${follow ? 'on' : ''}`} aria-pressed={follow}
           title={follow ? 'Following the selection: an entity selected shows its own graphs only (click to show every graph)' : 'Every graph (click to follow the selection)'}
           onClick={() => setFollow(!follow)}>{follow ? <Pin size={15} /> : <PinOff size={15} />}</button>
-        {!showSettings && (
+        {!none && (
           <>
             <button type="button" className={`gx-chip ${live ? 'on' : ''}`} aria-pressed={live}
               title={live ? 'Live: a value typed on a "Set game value" node is set in the running game at once' : 'Live is off: values on nodes wait for the graph to run'}
@@ -914,8 +770,8 @@ function Editor() {
       <div className="gx-main">
         {lib && (
           <aside className="gx-side gx-lib" aria-label="Graphs and nodes">
-            <div className="gx-side-head"><span>{forKind ? 'Its graphs' : 'Graphs'}</span>
-              <button type="button" className={`gx-ib ${naming !== null ? 'on' : ''}`} title={forKind ? `A new graph for “${entity.kind}”` : 'A new graph'} aria-label="A new graph" aria-expanded={naming !== null}
+            <div className="gx-side-head"><span>{kind ? 'Its graphs' : 'Graphs'}</span>
+              <button type="button" className={`gx-ib ${naming !== null ? 'on' : ''}`} title={kind ? `A new graph for “${kind}”` : 'A new graph'} aria-label="A new graph" aria-expanded={naming !== null}
                 onClick={() => setNaming(naming === null ? '' : null)}><Plus size={14} /></button></div>
             <div className="gx-side-body">
               {naming !== null && (
@@ -936,8 +792,15 @@ function Editor() {
 
         <div className="gx-stage" ref={stageRef} tabIndex={-1}
           onPointerMove={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }} onPointerLeave={() => { pointer.current = null; }}>
-          {showSettings ? (
-            <ReactFlowProvider key={entity!.id}><SettingsGraph entity={entity!} pane={pane!} fit={fitN} /></ReactFlowProvider>
+          {none ? (
+            <div className="gx-empty">
+              <Workflow size={22} />
+              <p>No graph is written for “{kind}” yet.<br />Its settings are in Properties.</p>
+              <div className="gx-newacts">
+                <button type="button" className="gx-chip" onClick={() => { setLib(true); setNaming(''); }}><Plus size={13} /> New graph</button>
+                <button type="button" className="gx-chip" onClick={() => setFollow(false)}>Every graph</button>
+              </div>
+            </div>
           ) : tab === 'graph' ? (
             <ReactFlow
               nodes={nodes} edges={edges} nodeTypes={nodeTypes}
@@ -981,13 +844,11 @@ function Editor() {
       </div>
 
       <div className="gx-statusbar" role="status">
-        {showSettings
-          ? <span className="ok">Live with Properties</span>
-          : !list.some((l) => l.file === graphFile && l.graph) ? <span>{list.length ? 'No graph open' : 'Listing the graphs…'}</span>
+        {!list.some((l) => l.file === graphFile && l.graph) ? <span>{list.length ? 'No graph open' : 'Listing the graphs…'}</span>
           : <span className={errors ? 'bad' : warns ? 'warn' : 'ok'}>{errors ? `${errors} error${errors === 1 ? '' : 's'}` : warns ? `${warns} warning${warns === 1 ? '' : 's'}` : 'Compiles'}</span>}
         <span className="veh-keep-sep" />
-        <span>{showSettings ? 'its Properties, a node a section' : `${gnodes.length} node${gnodes.length === 1 ? '' : 's'} · ${edges.length} wire${edges.length === 1 ? '' : 's'}`}</span>
-        {status && !showSettings && <><span className="veh-keep-sep" /><span className="gx-msg">{status}</span></>}
+        <span>{`${gnodes.length} node${gnodes.length === 1 ? '' : 's'} · ${edges.length} wire${edges.length === 1 ? '' : 's'}`}</span>
+        {status && <><span className="veh-keep-sep" /><span className="gx-msg">{status}</span></>}
       </div>
 
       {help && (
@@ -1048,7 +909,6 @@ const HELP: { title: string; rows: [string[], string][] }[] = [
   ] },
   { title: 'An entity', rows: [
     [['select'], 'an entity in the world: the tab shows its graphs only'],
-    [['Settings'], 'its Properties as a graph, a node a section: an edit in either is the other\'s'],
     [['pin'], 'follow the selection, or keep every graph listed'],
   ] },
   { title: 'Keeping it', rows: [

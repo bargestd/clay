@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One Clay editor concept</title>
+<meta name="claude:search" content="Research page and working mock-up for rethinking the Clay game editors: one frame for the world, models, vehicles, people, blocks and graphs. You can put thatch, stone and wood on a 3D gazebo, paint moss, open its UV sheet, change density and search every tool. It also covers a shared material library, painting, parts, UVs, today's problems and an order of work.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;650;800&family=Inter:wght@400;500;600;650&display=swap">
+<link rel="stylesheet" href="mock.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#161616,#f0f0f0);--mut:light-dark(#555,#b0b0b0);--ln:light-dark(#d9d9d9,#383838);--sea:light-dark(#0d5a5b,#0b3f41);--sand:light-dark(#ecdcb9,#3a3220);--ac:light-dark(#c24f00,#ff8a3c);--soft:light-dark(#f3f3f3,#202020)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:60px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(34px,4.5vw,68px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+.sea{background:var(--sea);color:#fff}.sand{background:var(--sand)}
+h1{font-size:clamp(32px,4.4vw,52px);line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-.02em;text-wrap:balance}h2{font-size:clamp(27px,3vw,38px);line-height:1.1;margin:0 0 12px;font-weight:800;letter-spacing:-.015em;text-wrap:balance}h3{font-size:19px;line-height:1.25;margin:28px 0 8px;font-weight:650}
+p{margin:0 0 12px;max-width:70ch}a{color:var(--ac)}.sea a{color:#fff}.lead{font-size:18px}
+nav.idx{scrollbar-width:none;position:sticky;top:0;z-index:4;background:var(--bg);border-bottom:1px solid var(--ln);display:flex;gap:4px;overflow-x:auto;padding:0 max(4vw,16px)}nav.idx a{flex:none;padding:12px 10px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px}nav.idx a:hover{color:var(--ac)}
+.b{font:500 15px "Hanken Grotesk",system-ui,sans-serif;color:inherit;background:none;border:1px solid currentColor;border-radius:7px;padding:9px 14px;min-height:44px;cursor:pointer}.b:hover{background:#8883}.b[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.b.full-go{background:#fff;color:#0d3536;border-color:#fff}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.rowb{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.stage{position:relative;margin-top:18px;border-radius:12px;overflow:hidden;box-shadow:0 24px 60px #0006}.stage .app{transform-origin:0 0}
+.stage.full{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;background:#191919}.stage .shut{display:none}.stage.full .shut{display:block;position:absolute;right:12px;bottom:34px;z-index:60;background:#fff;color:#111;border:0;border-radius:7px;padding:9px 14px;font:600 14px Inter,system-ui,sans-serif}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px 36px}
+.try{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 30px;margin-top:22px}.try p{margin:0 0 8px}.try .b{border-color:#fff9}
+.shot{position:relative;border-radius:8px;overflow:hidden;border:1px solid var(--ln)}.shot img{display:block;width:100%}.shot i{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#fff;color:#111;border:2px solid #111;font:650 14px/22px Inter,system-ui,sans-serif;text-align:center}
+.two{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:28px;align-items:start}@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.two ol{margin:0;padding-left:26px}.two li{margin-bottom:9px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;font-weight:650;border-bottom:2px solid var(--ink);padding:8px 14px 8px 0;vertical-align:bottom}td{border-bottom:1px solid var(--ln);padding:9px 14px 9px 0;vertical-align:top}
+.sand td{border-color:light-dark(#cdb98d,#5a4e33)}
+.cmp{display:grid;gap:11px;margin:18px 0}.cmp>div{display:grid;grid-template-columns:minmax(120px,210px) minmax(0,1fr);gap:4px 16px;align-items:center}.cmp span{font-weight:500}.cmp .q{display:grid;gap:3px}.cmp .q div{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}.cmp .q i{height:13px;border-radius:0 4px 4px 0;background:light-dark(#8a8a8a,#8f8f8f);min-width:3px}.cmp .q .n i{background:var(--ac)}@media(max-width:600px){.cmp>div{grid-template-columns:1fr}}
+.fam{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 22px;margin:18px 0}.fam b{display:flex;gap:7px;align-items:center;border-bottom:2px solid currentColor;padding-bottom:6px;margin-bottom:6px}.fam svg,.lay svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.fam div{font-size:15px;color:var(--mut)}
+.pp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),300px));gap:30px;align-items:start}.pp figure{margin:0}.pp figcaption{font-size:15px;margin-top:9px;color:var(--mut)}.pp img{width:100%;display:block;border-radius:8px}
+.app.bit{display:block;width:100%;height:auto;border-radius:8px;overflow:hidden}
+.lay{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:30px}.lay svg.d{width:100%;display:block;border-radius:8px}
+pre{background:#1b1b1b;color:#eee;border-radius:8px;padding:16px;font:13.5px/1.5 ui-monospace,Menlo,monospace;margin:0}
+details{border-top:1px solid var(--ln);padding:10px 0}summary{cursor:pointer;font-weight:650;min-height:28px}
+.steps{list-style:none;padding:0;margin:18px 0;display:grid;gap:0}.steps li{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:4px 24px;padding:14px 0;border-top:1px solid light-dark(#cdb98d,#5a4e33)}@media(max-width:600px){.steps li{grid-template-columns:1fr}}
+.steps b{font-weight:650}
+.src{columns:2 320px;column-gap:40px;font-size:15px;padding-left:20px}.src li{break-inside:avoid;margin-bottom:6px}
+small.k{font-size:13px;color:var(--mut);font-weight:500}.sea small.k{color:#d5e8e6}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;font-weight:650}}
+</style></head><body>
+<header class="band sea" id="concept"><div class="in">
+<h1>One frame for every Clay editor</h1>
+<p class="lead">The world, models, vehicles, people, blocks and graphs open in the same place, with the same tools, one material library and one undo. This mock-up works: pick a part of the gazebo and hover the library.</p>
+<div class="rowb"><button class="b full-go" id="big">Open it full size</button><button class="b" id="dens">Compact or regular</button><button class="b" id="pan">Hide or show panels</button></div>
+<div class="stage" id="stage"><div class="app" id="app"></div><button class="shut" id="shut">Back to the page</button></div>
+<div class="try" id="try"></div>
+<p style="margin-top:22px"><small class="k">The gazebo is a small stand-in with its own simple shader, so it shows ideas, not the game's final look: it has no anti-tiling and no quality presets. The scans are CC0 ones already in our cache. Tile sizes are set by eye, except the thatch. World, vehicle, person and block pictures are today's game and editors placed in the new frame. Names and counts in those panels are samples.</small></p>
+</div></header>
+<nav class="idx" aria-label="Sections"><a href="#answer">Short answer</a><a href="#off">What feels off</a><a href="#look">Look and density</a><a href="#every">Every editor</a><a href="#thatch">Thatch on anything</a><a href="#library">One library</a><a href="#tools">Paint, parts, UVs</a><a href="#ways">Three layouts</a><a href="#plan">Order of work</a><a href="#choose">Your calls</a><a href="#sources">Sources</a></nav>
+
+<section class="band" id="answer"><div class="in"><h2>What the research says</h2>
+<div class="cols">
+<div><h3>The editor feels off because it is several editors</h3><p>Each window has its own bars, theme and place for tools. The model editor and Adam put tools at the bottom, the main editor at the top. Vehicles is blue glass and Blocks has no panels at all.</p></div>
+<div><h3>Materials are split the same way</h3><p>I counted nine separate ways to say what a surface is made of, and they do not talk to each other. That is why La-Palm's thatch exists in the game but cannot be chosen in the model editor.</p></div>
+<div><h3>Depth is possible on models, with limits</h3><p>Relief (POM) can go on most flat or gently curved parts. It needs to know which way the surface runs, and it must be capped by the quality preset, not by the material.</p></div>
+<div><h3>Do the library first</h3><p>One record per material and one picker give the biggest gain for the least risk. Parts, painting and UVs then all use it. The frame can move one editor at a time.</p></div>
+</div></div></section>
+
+<section class="band sand" id="off"><div class="in"><h2>What feels off, window by window</h2>
+<p>Taken from your running editor today at 1512 × 900, on Low, with the default layout. Yours may be arranged differently.</p>
+<div class="rowb" id="shots"></div><div class="two"><div class="shot" id="shot"></div><ol id="notes"></ol></div>
+<h3>The same thing in different places</h3><div class="scroll"><table class="stack"><thead><tr><th>Window</th><th>Tools</th><th>Undo and save</th><th>Its own theme</th><th>What picks a mode</th></tr></thead><tbody>
+<tr><td>Main editor</td><td>Top, 41 buttons</td><td>Top, right of the tools</td><td>Grey</td><td>Toolbar</td></tr>
+<tr><td>Model editor</td><td>Floating at the bottom</td><td>Top left</td><td>Grey</td><td>Orange tabs, top centre</td></tr>
+<tr><td>Vehicles</td><td>Floating at the bottom, in three groups</td><td>Top right of the view</td><td>Blue-black glass</td><td>View and Edit, partly covered</td></tr>
+<tr><td>Adam</td><td>Floating at the bottom, and again as a right-hand rail</td><td>Top left</td><td>Grey</td><td>Toggles at the top, tools below</td></tr>
+<tr><td>Blocks</td><td>Floating at the bottom</td><td>None seen</td><td>Blurred black</td><td>Icons only</td></tr>
+<tr><td>Grass playground</td><td>None</td><td>None seen</td><td>Card on black</td><td>Scroll</td></tr></tbody></table></div>
+</div></section>
+
+<section class="band" id="look"><div class="in"><h2>The new look: quieter, tighter, and mostly your city</h2>
+<p>Orange now means one thing: the tool in your hand, what is picked, and Play. Every other button is grey. The frame is neutral grey so it does not tint how you judge a colour.</p>
+<div class="cmp" id="cmp"></div>
+<p><small class="k">Today's figures are counted from the 24 editor style files and the open window. The concept's figures are the set it is designed to, at regular density and without the tool rail; a few hover shades in the mock-up are extra. The view's share is measured at 1512 × 900. Both have the library open; only today's also has Graphs open.</small></p>
+<h3>The same shed, before and after</h3>
+<div class="pp"><figure><img src="img/props-now.jpg" alt="Today's Properties panel for a shed, with large orange buttons"><figcaption>Today: twelve filled orange buttons in view, one of them cut off, before you reach Floors.</figcaption></figure>
+<figure><div class="app bit" id="after"></div><figcaption>Concept: the same settings plus the storeys, walls and roof below them. Rare actions sit under the three dots.</figcaption></figure>
+<div><h3 style="margin-top:0">The rules behind it</h3><p>Four text sizes: 11, 12, 13 and 14 px. Eleven is only for units and counts.</p><p>Three corner sizes, ten base colours, and two row heights: 26 px regular, 22 px compact.</p><p>At most two levels: a section, and one fold inside it. <a href="https://www.nngroup.com/articles/progressive-disclosure/">More than two usually goes wrong</a>.</p><p>Tools have their names under them. Compact hides the names, for when you know them.</p><p>Panels are fixed and resizable. Figma tried floating ones and <a href="https://www.figma.com/blog/our-approach-to-designing-ui3/">took them back because people slowed down</a>.</p><p>Only the library floats, and it folds away.</p></div></div>
+<h3>Where today's 41 toolbar buttons go</h3><p>27 of them become seven tools. Their variants appear, named, in the strip above the view, so nothing is lost and nothing needs a hover to be understood.</p>
+<div class="fam" id="fam"></div>
+<p>The other 14 are not tools. Undo and redo become two buttons, with history on a long press. Duplicate and Delete go to the picked thing and the keyboard. Orbit, pan, fly and zoom stay on the mouse and the corner gizmo. Files and Reload go under the Clay menu. Saved and Play stay where they are.</p>
+</div></section>
+
+<section class="band sea" id="every"><div class="in"><h2>What each editor becomes</h2><div class="scroll"><table class="stack"><thead><tr><th>Today</th><th>In the new frame</th><th>What is special to it</th></tr></thead><tbody>
+<tr><td>Main editor</td><td>World</td><td>Seven tools. The library carries assets, plants and materials.</td></tr>
+<tr><td>Model editor</td><td>Model, opened by double-clicking the thing where it stands</td><td>In the city, greyed, or alone. Material, Paint, Parts, UV and Decal live here.</td></tr>
+<tr><td>Vehicles</td><td>Vehicles</td><td>The same tools as Model, plus wheels, plates, driver and traffic.</td></tr>
+<tr><td>Adam: body, face, eyes, hair, wardrobe, rig, poses, clips</td><td>People</td><td>Seven tools instead of a rail and a toolbox. Adam still makes and draws every person; only the frame changes.</td></tr>
+<tr><td>Older People library</td><td>Goes, once its people come from Adam</td><td>Nothing is moved into it.</td></tr>
+<tr><td>Graphs</td><td>Graphs, or a split beside the thing it drives</td><td>It no longer draws Properties a second time.</td></tr>
+<tr><td>Blocks</td><td>Blocks</td><td>The map fills the view. The list and settings use the usual panels.</td></tr>
+<tr><td>Materials tab</td><td>The library, everywhere</td><td>No more “select a building, a bridge…” empty page.</td></tr>
+<tr><td>13 playgrounds</td><td>Same panel parts and colours, still separate pages</td><td>They are test benches, so they need the look, not the whole frame.</td></tr></tbody></table></div>
+<h3>Rules every editor signs</h3><div class="cols"><p>The trail at the top left says where you are. Click it, or press Esc, to step out.</p><p>Leaving brings back the camera, the selection and the open sections.</p><p>Ctrl or ⌘ adds to a selection. Shift only picks a range. As in your rule.</p><p>One undo list. Each step names its place, because <a href="https://drawkit.github.io/advice/undo.html">shared things break separate undo lists</a>.</p><p>A changed setting shows a mark and one click puts it back.</p><p>⌘K finds every tool, material, thing and setting. It is a second way in, never the only one.</p></div></div></section>
+
+<section class="band" id="thatch"><div class="in"><h2>La-Palm's thatch on any model</h2>
+<div class="two"><div><p>The straw roof already has the real thatch in the game: photo scans, relief, and an older layer mixed in. Three things stopped you choosing it yourself. <b>Since 22 December the first is done: Thatch, Zinc and Bamboo are in the model editor's finish list.</b></p>
+<p><b>It was missing from the list.</b> The model editor offered 20 finishes, without thatch, zinc or bamboo. Now it has all three.</p>
+<p><b>It needs to know which way is up the roof.</b> Thatch lies in 32 cm courses that follow the eave. I first wrote that a plain face could not take it. That was wrong: on any sloping face the game works the courses out from the slope. A flat face has no slope to follow, and the fringe, cut edge and underside still come from <code>thatch.py</code>.</p>
+<p><b>Its insides show.</b> The slope, strip, fringe, cut edge and underside are told apart by a hidden number, so one roof appears as four materials all named “thatch”.</p></div>
+<div><img src="img/game-roof.jpg" alt="Model editor: the roof shows real thatch while the panel says Render, No texture" style="width:100%;border-radius:8px"><p><small class="k">Before, “In the game”: thatch in the view, “Render, No texture” in the panel.</small></p></div></div>
+<h3>What a surface needs before a material can go on it</h3><div class="scroll"><table class="stack"><thead><tr><th>How it lies</th><th>You do</th><th>Good for</th><th>Relief</th></tr></thead><tbody>
+<tr><td>Boxed, by face</td><td>Nothing</td><td>Walls, blocks, floors, concrete, stone, earth</td><td>Yes. One direction per face, so it is marched once.</td></tr>
+<tr><td>From an edge</td><td>Click the eave or bottom edge</td><td>Thatch, roof sheets, tiles, planks, brick</td><td>Yes. Still needed for flat faces, and to turn the courses.</td></tr>
+<tr><td>Along a path</td><td>Nothing, for pipes and arches we generate</td><td>Pipes, kerbs, arches, rails</td><td>Only if the curve is wide against the depth.</td></tr>
+<tr><td>Unwrapped</td><td>Mark seams, or take the automatic ones</td><td>Painting, signs, cars, props</td><td>Fine for tiled materials. It breaks at seams of a unique sheet.</td></tr></tbody></table></div>
+<p style="margin-top:14px">“From an edge” is my proposal: the eave gives the course direction, the slope gives the height, and the thatch generator adds the fringe, cut and underside itself. You would see one material called Thatch.</p>
+<h3>Where relief shows its limits</h3><div class="cols"><p>The outline stays straight, and shadows do not see the depth. A real fringe or cut edge must stay geometry.</p><p>At a sharp corner the two sides do not meet. Trim or a real edge hides it.</p><p>Cost must be capped. Our own October test on roads found 8 steps cost 0.48 ms on High, which did not fit. The lighter offset version cost 0.02 to 0.06 ms. <small class="k">(docs/research/stone-surfaces)</small></p></div>
+<h3>Proposed by preset</h3><div class="scroll"><table class="stack"><thead><tr><th>Preset</th><th>Materials on models</th><th>Painted layer</th></tr></thead><tbody><tr><td>Low</td><td>Colour and normal, half-size pictures</td><td>Strongest material per face, no blending</td></tr><tr><td>Medium</td><td>Colour, normal and roughness</td><td>One, near only</td></tr><tr><td>High</td><td>Light offset near, normal beyond</td><td>One, blended by height</td></tr><tr><td>Ultra</td><td>Full relief near, offset, then normal</td><td>Two at most</td></tr></tbody></table></div><p><small class="k">A starting design. Nothing was measured for this page; each step has to pass the perf gate.</small></p></div></section>
+
+<section class="band sand" id="library"><div class="in"><h2>Every texture under one roof</h2>
+<p>The pictures are good and nearly every scan came with a height map. What is missing is one way to name, pack and find them. The map we need for relief sits in a different channel in each family.</p>
+<div class="rowb"><label for="tq" style="align-self:center;font-weight:650">Filter</label><input id="tq" placeholder="height, thatch, normal…" style="font:16px 'Hanken Grotesk',system-ui,sans-serif;min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--bg);color:var(--ink);width:min(100%,280px)"></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Family</th><th>What is in it</th><th>Colour size × layers</th><th>Where height is</th><th>Offered in the model editor?</th></tr></thead><tbody id="tex"></tbody></table></div>
+<p style="margin-top:14px">In the source cache there are about 80 height maps, 50 ambientCG and 24 Poly Haven 1K sets, plus a few at 2K and 4K. Many of those sets are not used in the game. The same scan is also packed more than once: the laterite scan is in the ground set, and corrugated steel is in props, for example.</p>
+<h3>Nine ways to say “material” today</h3><p>Finish names on hand models; the vehicle paint list with 15 drawn patterns; the concrete, paint and metal ageing look; road materials; ground classes; wall and roof types on generated buildings; Adam's fabrics; prop, trade and shop pictures; and the special cases for stone and thatch.</p>
+<h3>The proposal: one record per material</h3><div class="two"><div class="scroll"><pre>{
+  "id": "thatch.reed",
+  "label": "Thatch, fresh reed",
+  "kind": "scan",            // scan, drawn or stack
+  "maps": { "c": "…", "nh": "…", "orm": "…" },
+  "metres": [1.0, 1.0],
+  "height": { "depth": 0.032, "max": "pom" },
+  "lies": "edge",            // box, edge, path, sheet
+  "antiTile": "courses",     // hex, courses, stones
+  "tint": null,
+  "wet": 0.6,
+  "surface": "straw",        // sound, dust, impact
+  "tags": { "use": ["roof"], "condition": ["new"] },
+  "source": { "from": "Poly Haven",
+    "asset": "reed_roof_04", "licence": "CC0" }
+}</pre></div><div><p><b>One packing.</b> Colour. Normal with height in blue. Shade, roughness and metal together. Roads and concrete already keep height in blue, so they move least.</p><p><b>Drawn finishes are records too.</b> Render, tile, glass and the car patterns keep their shaders. The library just lists them beside the scans.</p><p><b>A licence is required.</b> Some of Adam's fabrics are marked “not free” in our own files. The library must show that before anything ships.</p><p><b>Adam keeps his cloth.</b> The library can list his fabrics, but his own material draws them.</p><p><b>Real previews.</b> A 2 m wall as well as a ball, drawn by the game's own shader, so the picture can never disagree with the game.</p></div></div>
+<h3>What the graphics card allows</h3><div class="cols"><p>A shader can read <a href="https://web3dsurvey.com/webgl2/parameters/MAX_TEXTURE_IMAGE_UNITS">16 pictures at once</a> on nearly every machine. Our terrain already uses all 16. So materials sit in shared stacks, not one file each.</p><p>The library can hold hundreds. The card should hold a few dozen: 64 materials take about 67 MB at 512 px or 268 MB at 1024 px, by arithmetic.</p><p>Each vertex already carries a finish number. Point that number at a small table of materials and the models barely change. <a href="https://advances.realtimerendering.com/s2023/Etienne%28ATVI%29-Large%20Scale%20Terrain%20Rendering%20with%20notes%20%28Advances%202023%29.pdf">Call of Duty's terrain</a> works this way.</p><p>The first thing to prove is loading a material without a stutter, because uploads have stalled on your Mac before.</p></div></div></section>
+
+<section class="band" id="tools"><div class="in"><h2>Painting, parts, UVs and the rest</h2>
+<p>For buildings, do not make one huge picture per model. 1,500 m² of wall at 512 pixels a metre would need about 23 pictures of 4096 × 4096 for colour alone. Keep the tiled materials sharp and paint only a small mask that says where each one shows. The Paint tool above works like that.</p>
+<div class="rowb" id="when"></div><div class="scroll"><table class="stack"><thead><tr><th>Tool</th><th>What you can do with it</th><th>Built on</th><th>When</th></tr></thead><tbody id="feat"></tbody></table></div>
+<h3>Worth a close look: TextureCraft</h3><p><a href="https://github.com/storytold/texturecraft">TextureCraft</a> is an open-source painter in Rust, in the style of Substance, that also runs in the browser. Its licence (MIT or Apache) lets us use it. It is about two months old and its quality claims are its own, so read it and try its parts before depending on it.</p>
+<h3>What I would leave alone</h3><div class="cols"><p><b>AI that splits a model into parts.</b> The ones I read need NVIDIA cards, several bar commercial use, and I found no results on buildings. Your models have clean faces, so plain geometry should do well.</p><p><b>Painting each placed copy.</b> It breaks sharing one model everywhere. <a href="https://forums.unrealengine.com/t/use-of-mesh-painting-on-ism-or-pla/2654435">Unreal has the same limit</a>. Vary copies with a tint, a dirt amount or a sticker.</p><p><b>Text-to-material AI.</b> It goes against your photo rule. Photo in, height and roughness out is different: <a href="https://blog.comfy.org/p/comfy-tatami-open-weight-pbr-material">Comfy Tatami</a> does that and is free to use, but I have not tried it.</p></div></div></section>
+
+<section class="band sand" id="ways"><div class="in"><h2>Three layouts I weighed</h2><div class="lay" id="lay"></div>
+<p style="margin-top:26px" class="lead"><b>My pick: step inside, in the workbench frame.</b> That is the mock-up at the top. You edit the gazebo where it stands, but the tools never move. From the clear view I took ⌘K and Hide panels.</p></div></section>
+
+<section class="band" id="plan"><div class="in"><h2>Order of work</h2><p>Each step is useful alone, and each one that touches the game has to pass the perf gate and a look check.</p>
+<ol class="steps"><li><b>Quick relief</b><span>Grey buttons, a style for the white search box, no Properties inside Graphs, Vehicles in the same grey, and the “View” tab uncovered. Add Thatch, Zinc and Bamboo to the finish list where a model already has the coordinates.</span></li>
+<li><b>The library's records</b><span>A record for every material we have, with size, depth and licence. The files stay where they are. One picker replaces the nine lists.</span></li>
+<li><b>Materials on models</b><span>Drop on a face, part or slot. Boxed and from-an-edge coordinates, made in Rust. Relief under the preset's cap. Thatch goes on any roof here.</span></li>
+<li><b>The frame</b><span>Shared bars, panels, undo, trail and ⌘K. The model editor moves in first, since the new tools need it. Vehicles, Blocks, Graphs and Adam's window follow one at a time.</span></li>
+<li><b>Parts and trim sheets</b><span>Split by piece, angle and material. One sheet of cornices, frames and sills that fits itself to faces.</span></li>
+<li><b>Rules, then paint</b><span>Damp rising from the ground and streaks under sills come from simple baked maps. Then the brush and its layers.</span></li>
+<li><b>UVs, stickers and full painting</b><span>Seams, unwrapping, cracks and signs. Real pixel painting for cars, signs and props.</span></li>
+<li><b>One packing for all</b><span>Concrete first, then stone, thatch and props. Roads and ground last, since they have no room to spare.</span></li></ol></div></section>
+
+<section class="band sea" id="choose"><div class="in"><h2>Your calls</h2><div class="cols">
+<div><h3>Edit in the city, or on a stage?</h3><p>I suggest the city by default, with Greyed and Alone one click away. Greying the city must fit the frame, so it needs a trial first.</p></div>
+<div><h3>Regular or compact to start?</h3><p>I suggest regular, with names under the tools. Compact fits nearly a fifth more rows.</p></div>
+<div><h3>Keep the orange?</h3><p>I suggest yes. It is Clay's colour. It only needs to stop being every button.</p></div>
+<div><h3>Quick relief first, or straight to the library?</h3><p>I suggest quick relief. It is small, and you would feel it at once.</p></div>
+<div><h3>Fabrics without a free licence?</h3><p>I suggest they stay in Adam as they are, marked, and out of the shared library until you decide.</p></div>
+<div><h3>Use TextureCraft's parts?</h3><p>I suggest a short trial before the paint step, then use it or write our own.</p></div></div></div></section>
+
+<section class="band" id="sources"><div class="in"><h2>Sources and what is not certain</h2>
+<p>Three longer reports sit beside this page in <code>docs/research/surfaces-editor</code>: painting and UVs, the material library, and the editor experience. They mark each claim as read on the page, seen only in a search result, or judgement.</p>
+<ul class="src" id="src"></ul>
+<details><summary>Not checked, or weaker than it looks</summary><p style="margin-top:10px">No benchmark was run. Costs quoted are from our earlier stone study or are arithmetic.</p><p>Blender's manual, Valve's pages and some Epic pages refused to open, so points about them rest on search summaries.</p><p>I did not open every sub-tool: Hair, Face, Rig, Poses, the clothing maker and most playgrounds were read in code or not at all.</p><p>I found no test of relief together with the hex anti-tiling on models, and no speed figures for an unwrapper in the browser.</p><p>Whether Megascans may be served from a web game is an open licence question. CC0 scans stay the safe default.</p></details></div></section>
+<script src="icons.js"></script><script src="view.js"></script><script src="mock.js"></script><script src="page.js"></script>
+</body></html>

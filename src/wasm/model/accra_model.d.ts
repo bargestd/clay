@@ -51,6 +51,14 @@ export class Overlay {
     constructor();
 }
 
+export class Placed {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    take_pos(): Float32Array;
+    take_uv(): Float32Array;
+}
+
 /**
  * an object as read: its arrays (glb.ts ModelObject.mesh, uvBox), each taken once by the page
  */
@@ -68,6 +76,26 @@ export class ReadObject {
     take_uv(): Uint16Array | undefined;
 }
 
+export class ThatchUv {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    take_box(): Float64Array;
+    take_uv(): Uint16Array;
+}
+
+/**
+ * an object placed: moved by (ax, oy, az), or by `lift` a vertex in oy's stead (one laid over the terrain). `kinds`: a
+ * slot's kind each
+ */
+export function place(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Uint32Array, uv: Uint16Array | null | undefined, uv_box: Float64Array | null | undefined, kinds: Uint8Array, ax: number, az: number, oy: number, lift?: Float64Array | null): Placed;
+
+/**
+ * an object's coordinates with its thatched faces that have none given theirs (glTF's v runs down: 1 less the
+ * shader's); undefined where there are none to give
+ */
+export function thatch_uv(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Uint32Array, uv: Uint16Array, uv_box: Float64Array, kinds: Uint8Array): ThatchUv | undefined;
+
 /**
  * the nodes' world matrices, in the page's walk order: `trs` ten a node (translation, rotation xyzw, scale, the
  * defaults filled in), `parent` each one's index in that order (-1: a root). 16 a node, column-major
@@ -80,7 +108,9 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_glbfile_free: (a: number, b: number) => void;
     readonly __wbg_overlay_free: (a: number, b: number) => void;
+    readonly __wbg_placed_free: (a: number, b: number) => void;
     readonly __wbg_readobject_free: (a: number, b: number) => void;
+    readonly __wbg_thatchuv_free: (a: number, b: number) => void;
     readonly glbfile_new: (a: number, b: number) => number;
     readonly glbfile_object: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly overlay_accessors: (a: number) => [number, number];
@@ -89,6 +119,9 @@ export interface InitOutput {
     readonly overlay_file: (a: number, b: number, c: number) => [number, number];
     readonly overlay_instances: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly overlay_new: () => number;
+    readonly place: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => number;
+    readonly placed_take_pos: (a: number) => [number, number];
+    readonly placed_take_uv: (a: number) => [number, number];
     readonly readobject_err: (a: number) => number;
     readonly readobject_take_col: (a: number) => [number, number];
     readonly readobject_take_idx: (a: number) => [number, number];
@@ -97,6 +130,9 @@ export interface InitOutput {
     readonly readobject_take_pos: (a: number) => [number, number];
     readonly readobject_take_uv: (a: number) => [number, number];
     readonly readobject_take_uv_box: (a: number) => [number, number];
+    readonly thatch_uv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
+    readonly thatchuv_take_box: (a: number) => [number, number];
+    readonly thatchuv_take_uv: (a: number) => [number, number];
     readonly worlds: (a: number, b: number, c: number, d: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

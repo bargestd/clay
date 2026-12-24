@@ -156,6 +156,44 @@ export class Overlay {
 }
 if (Symbol.dispose) Overlay.prototype[Symbol.dispose] = Overlay.prototype.free;
 
+export class Placed {
+    static __wrap(ptr) {
+        const obj = Object.create(Placed.prototype);
+        obj.__wbg_ptr = ptr;
+        PlacedFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PlacedFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_placed_free(ptr, 0);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    take_pos() {
+        const ret = wasm.placed_take_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    take_uv() {
+        const ret = wasm.placed_take_uv(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) Placed.prototype[Symbol.dispose] = Placed.prototype.free;
+
 /**
  * an object as read: its arrays (glb.ts ModelObject.mesh, uvBox), each taken once by the page
  */
@@ -255,6 +293,112 @@ export class ReadObject {
 }
 if (Symbol.dispose) ReadObject.prototype[Symbol.dispose] = ReadObject.prototype.free;
 
+export class ThatchUv {
+    static __wrap(ptr) {
+        const obj = Object.create(ThatchUv.prototype);
+        obj.__wbg_ptr = ptr;
+        ThatchUvFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ThatchUvFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_thatchuv_free(ptr, 0);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    take_box() {
+        const ret = wasm.thatchuv_take_box(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    take_uv() {
+        const ret = wasm.thatchuv_take_uv(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+}
+if (Symbol.dispose) ThatchUv.prototype[Symbol.dispose] = ThatchUv.prototype.free;
+
+/**
+ * an object placed: moved by (ax, oy, az), or by `lift` a vertex in oy's stead (one laid over the terrain). `kinds`: a
+ * slot's kind each
+ * @param {Float32Array} pos
+ * @param {Int8Array} nrm
+ * @param {Uint8Array} pm
+ * @param {Uint32Array} idx
+ * @param {Uint16Array | null | undefined} uv
+ * @param {Float64Array | null | undefined} uv_box
+ * @param {Uint8Array} kinds
+ * @param {number} ax
+ * @param {number} az
+ * @param {number} oy
+ * @param {Float64Array | null} [lift]
+ * @returns {Placed}
+ */
+export function place(pos, nrm, pm, idx, uv, uv_box, kinds, ax, az, oy, lift) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(nrm, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(pm, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    var ptr4 = isLikeNone(uv) ? 0 : passArray16ToWasm0(uv, wasm.__wbindgen_malloc);
+    var len4 = WASM_VECTOR_LEN;
+    var ptr5 = isLikeNone(uv_box) ? 0 : passArrayF64ToWasm0(uv_box, wasm.__wbindgen_malloc);
+    var len5 = WASM_VECTOR_LEN;
+    const ptr6 = passArray8ToWasm0(kinds, wasm.__wbindgen_malloc);
+    const len6 = WASM_VECTOR_LEN;
+    var ptr7 = isLikeNone(lift) ? 0 : passArrayF64ToWasm0(lift, wasm.__wbindgen_malloc);
+    var len7 = WASM_VECTOR_LEN;
+    const ret = wasm.place(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ax, az, oy, ptr7, len7);
+    return Placed.__wrap(ret);
+}
+
+/**
+ * an object's coordinates with its thatched faces that have none given theirs (glTF's v runs down: 1 less the
+ * shader's); undefined where there are none to give
+ * @param {Float32Array} pos
+ * @param {Int8Array} nrm
+ * @param {Uint8Array} pm
+ * @param {Uint32Array} idx
+ * @param {Uint16Array} uv
+ * @param {Float64Array} uv_box
+ * @param {Uint8Array} kinds
+ * @returns {ThatchUv | undefined}
+ */
+export function thatch_uv(pos, nrm, pm, idx, uv, uv_box, kinds) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(nrm, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(pm, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArray16ToWasm0(uv, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ptr5 = passArrayF64ToWasm0(uv_box, wasm.__wbindgen_malloc);
+    const len5 = WASM_VECTOR_LEN;
+    const ptr6 = passArray8ToWasm0(kinds, wasm.__wbindgen_malloc);
+    const len6 = WASM_VECTOR_LEN;
+    const ret = wasm.thatch_uv(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6);
+    return ret === 0 ? undefined : ThatchUv.__wrap(ret);
+}
+
 /**
  * the nodes' world matrices, in the page's walk order: `trs` ten a node (translation, rotation xyzw, scale, the
  * defaults filled in), `parent` each one's index in that order (-1: a root). 16 a node, column-major
@@ -300,9 +444,15 @@ const GlbFileFinalization = (typeof FinalizationRegistry === 'undefined')
 const OverlayFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_overlay_free(ptr, 1));
+const PlacedFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_placed_free(ptr, 1));
 const ReadObjectFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_readobject_free(ptr, 1));
+const ThatchUvFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_thatchuv_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

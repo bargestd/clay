@@ -563,6 +563,17 @@ interface GlbRs {
   GlbFile: new (bytes: Uint8Array) => { object(world: Float64Array, instanced: boolean, prims: Int32Array): ReadObjectRs; free(): void };
   Overlay: new () => OverlayRs;
   worlds(trs: Float64Array, parent: Int32Array): Float64Array;
+  /** the model in hand set where the game sets it (place.rs; src/editor/model/placing.ts) */
+  place(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Uint32Array, uv: Uint16Array | null, uvBox: Float64Array | null, kinds: Uint8Array,
+    ax: number, az: number, oy: number, lift: Float64Array | null): { take_pos(): Float32Array; take_uv(): Float32Array; free(): void };
+  thatch_uv(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Uint32Array, uv: Uint16Array, uvBox: Float64Array, kinds: Uint8Array):
+    { take_uv(): Uint16Array; take_box(): Float64Array; free(): void } | undefined;
+}
+/** accra-model once loaded (glbRsReady), whichever of the two reads and writes the files */
+let model: GlbRs | null = null;
+export function modelRs(): GlbRs {
+  if (!model) throw new Error('the model editor\'s wasm (accra-model) is not loaded');
+  return model;
 }
 let glbRs: GlbRs | null = null;
 let glbLoading: Promise<void> | null = null;
@@ -573,11 +584,11 @@ const GLB_TS = typeof location !== 'undefined' && new URLSearchParams(location.s
  *  `wasm`: the module's bytes, where it cannot be fetched (Node) */
 export function glbRsReady(wasm?: BufferSource): Promise<void> {
   return (glbLoading ??= (async () => {
-    if (GLB_TS) return;
     try {
       const C = await import('../../wasm/model/accra_model.js');
       await C.default(wasm ? { module_or_path: wasm } : undefined);
-      glbRs = C as unknown as GlbRs;
+      model = C as unknown as GlbRs;
+      if (!GLB_TS) glbRs = model;
     } catch (e) {
       console.warn(`accra-model: the model's files read and written by the TypeScript (${e instanceof Error ? e.message : String(e)})`);
     }
