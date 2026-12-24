@@ -45,6 +45,10 @@ export function assetsPanel (e: EntityBase): Items {
       button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
     ]),
     car,
+    // (an advert stand: its pictures, size and fit; its size is its face's, so the gizmo's scale does not apply)
+    ...(adStandItems(e) ?? []),
+    // (a dumpster, a home bin, a drum bin, a refuse heap: the trash in and round it, its flies and roaches)
+    ...(wasteItems(r.asset, wasteVariant(r.asset), r.waste, (w, label) => setDataStep(e.id, 'waste', w, label)) ?? []),
     // (a telecom mast: its paint, age, guy wires, compound and lamp)
     ...(mastItems(e) ?? []),
     // (a market stand, booth or umbrella: its colours, stock, age and hours)

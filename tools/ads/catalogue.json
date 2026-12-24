@@ -1,0 +1,28 @@
+{
+  "_": "The adverts and posters of Chale City (Kobina's pictures, 16 Dec 2026; sources in pipeline/cache/ads/art, copied from his drive). A layer each in the ads' arrays, in this order: append only (placements keep an advert by its id, the lamp signs by its place here). kind: where it is put by default: billboard (the stands), portrait (a portrait stand), banner (a street light's sign), poster (a median lightbox, a bus shelter's), chalk (an A-frame). tools/ads/pack.py writes src/render/ads/catalogue.ts from this.",
+  "ads": [
+    { "id": "boilmax", "name": "BoilMax fuel", "file": "bb_boilmax.jpeg", "kind": "billboard" },
+    { "id": "nowahala-closed", "name": "No Wahala Insurance (closed)", "file": "bb_nowahala_closed.jpeg", "kind": "billboard" },
+    { "id": "bigmart", "name": "BigMart Ghana", "file": "bb_bigmart.jpeg", "kind": "billboard" },
+    { "id": "nowahala-relax", "name": "No Wahala Insurance (relax)", "file": "bb_nowahala_relax.jpeg", "kind": "billboard" },
+    { "id": "zoomrat", "name": "ZoomRat", "file": "bb_zoomrat.jpeg", "kind": "billboard" },
+    { "id": "chalefm", "name": "Chale FM 102.9", "file": "bb_chalefm.jpeg", "kind": "billboard" },
+    { "id": "sikabank", "name": "SikaBank", "file": "bb_sikabank.jpeg", "kind": "billboard" },
+    { "id": "choptime", "name": "Chop Time", "file": "bb_choptime.jpeg", "kind": "billboard" },
+    { "id": "chaletel", "name": "ChaleTel", "file": "bb_chaletel.jpeg", "kind": "billboard" },
+    { "id": "happybrother", "name": "HappyBrother herbal bitters", "file": "bbv_happybrother.jpeg", "kind": "portrait" },
+    { "id": "asstv", "name": "Asstv", "file": "banner_asstv.jpeg", "kind": "banner" },
+    { "id": "asstv-live", "name": "Asstv: Live in Chale City", "file": "banner_asstv_live.jpeg", "kind": "banner" },
+    { "id": "chale-city", "name": "Chale City logo", "file": "logo_chalecity.webp", "kind": "portrait" },
+    { "id": "workers", "name": "Workers needed", "file": "poster_workers.jpeg", "kind": "poster" },
+    { "id": "seven-nights", "name": "7 Nights of Total Fire", "file": "poster_sevennights.jpeg", "kind": "poster" },
+    { "id": "apprentice", "name": "Apprentice wanted", "file": "poster_apprentice.jpeg", "kind": "poster" },
+    { "id": "herbal", "name": "Spiritual & Herbal Help", "file": "poster_herbal.jpeg", "kind": "poster" },
+    { "id": "syto", "name": "SYTO Experimental School", "file": "poster_syto.webp", "kind": "poster" },
+    { "id": "midnight-fire", "name": "Midnight Fire & Miracles", "file": "poster_midnightfire.jpeg", "kind": "poster" },
+    { "id": "rocktop", "name": "Rocktop Street Jams", "file": "poster_rocktop.jpeg", "kind": "poster" },
+    { "id": "midnight-runners", "name": "Midnight Runners", "file": "poster_midnightrunners.jpeg", "kind": "poster" },
+    { "id": "meet-me", "name": "Meet Me There", "file": "poster_meetme.jpeg", "kind": "poster" },
+    { "id": "rooms", "name": "Rooms for rent (chalk)", "file": "chalk_rooms.webp", "kind": "chalk" }
+  ]
+}

@@ -142,6 +142,12 @@ export interface AssetPlace {
   /** made by an aquatic zone (its id): the zone's row owns it, and lays it out again when it changes */
   zone?: string;
   hidden?: boolean;
+  /** an advert stand's (src/render/gameProps.ts, src/render/ads/stands.ts): its faces' pictures by id
+   *  (src/render/ads/catalogue.ts; front, back, third), its face's width, height and clearance (m; 0 or none: its
+   *  kind's own), 1: the picture stretched to the face (else cropped), the pole's thickness (x his) */
+  ad?: { pics?: string[]; w?: number; h?: number; clear?: number; fit?: 1; pole?: number };
+  /** a dumpster's, a home bin's, a drum bin's or a refuse heap's: what is in and about it that is not as it comes */
+  waste?: WasteSet;
   /** a telecom mast's: what of it is not as it comes */
   mast?: MastSet;
   /** a market stand's, booth's or umbrella's: what of it is not its recipe's own (its first colour is `colour`) */

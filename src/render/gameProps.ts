@@ -14,6 +14,8 @@ import { assetStore, type AssetDef } from '../editor/vendor/sculptor/modules/ass
 import type { AssetPlace, StandEdit } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { hash32 } from '../core/hash';
+import { PROP } from './props';
+import { adLayer } from './ads/catalogue';
 import TRADE from './tradeKinds.json';
 
 /** a box in the model's frame: its middle (x across, y up, z ahead: the front is -z) and size */
@@ -29,7 +31,51 @@ interface GameProp {
   box: Box;
 }
 
-const GAME_PROPS: GameProp[] = [];
+const WHEELIE = 'accra/waste/wheelie', WHEELIE_FULL = 'accra/waste/wheelie-full', DRUM = 'accra/waste/drum', SKIP = 'accra/waste/skip', HEAP = 'accra/waste/heap';
+/** a wheelie's with its lid up on its trash */
+const OPEN_BOX: Box = [0, 0.7, 0, 0.65, 1.4, 0.8];
+const GAME_PROPS: GameProp[] = [
+  // (shut, and nothing round it: bits 10-14, wasteOf; the same model full over the rim, its lid up, as the next: Kobina,
+  // 18 Dec 2026, "trash filled home bins". Either's switches make it the other)
+  { id: WHEELIE, name: 'Home bin (ZoomRat wheelie)', icon: '🗑', tags: 'bin wheelie home house household rubbish waste zoomrat 240', to: 'bins', type: PROP.bin, variant: 30 << 10, paint: true,
+    box: [0, 0.53, 0, 0.65, 1.07, 0.76] },
+  { id: WHEELIE_FULL, name: 'Home bin, full of trash (ZoomRat)', icon: '🗑', tags: 'bin wheelie home house household rubbish trash full overflowing waste zoomrat 240', to: 'bins', type: PROP.bin, variant: 0, paint: true,
+    box: OPEN_BOX },
+  { id: DRUM, name: 'Oil-drum bin', icon: '🛢', tags: 'bin drum barrel rubbish waste', to: 'bins', type: PROP.bin, variant: 2, paint: true,
+    box: [0, 0.45, 0, 0.62, 0.9, 0.62] },
+  { id: SKIP, name: 'Skip (ZoomRat)', icon: '🚮', tags: 'skip container rubbish waste refuse zoomrat', to: 'bins', type: PROP.skip, variant: 0, paint: true,
+    box: [0, 0.8, 0, 3.4, 1.6, 1.96] },
+  // (variant 3: a middling heap, wasm/accra-bins sizes a heap by its paint bits)
+  { id: HEAP, name: 'Heap of refuse bags', icon: '🛍', tags: 'litter rubbish refuse bags heap waste', to: 'bins', type: PROP.litter, variant: 3 << 3, paint: false,
+    box: [0, 0.3, 0, 2.2, 0.6, 2.2] },
+  { id: 'accra/ac/split', name: 'Air conditioner (split unit)', icon: '❄', tags: 'ac air conditioner aircon condenser split outdoor unit', to: 'ac', type: PROP.acRoof, variant: 0, paint: false,
+    box: [0, 0.27, -0.124, 0.77, 0.54, 0.25] },
+  { id: 'accra/ac/wall', name: 'Air conditioner on wall brackets', icon: '❄', tags: 'ac air conditioner aircon condenser split wall bracket', to: 'ac', type: PROP.acWall, variant: 0, paint: false,
+    box: [0, 0.25, -0.19, 0.8, 0.56, 0.38] },
+  { id: 'accra/ac/commercial', name: 'Air conditioner (commercial condenser)', icon: '❄', tags: 'ac air conditioner aircon condenser commercial roof', to: 'ac', type: PROP.acRoof, variant: 1, paint: false,
+    box: [0, 0.28, -0.375, 1.4, 0.56, 0.75] },
+];
+// the advert stands (Kobina, 16 Dec 2026: src/render/ads/stands.ts): `variant` the stand's kind (wasm/accra-ads), its
+// face's width, height and clearance its Properties' (AssetPlace.ad), its box made from them
+const AD_KINDS: [number, string, string, string, string][] = [
+  [0, 'single', 'Billboard on a pole', '🪧', 'billboard advert hoarding pole monopole'],
+  [1, 'portrait', 'Billboard on a pole (portrait)', '🪧', 'billboard advert portrait upright pole'],
+  [2, 'twin', 'Billboard, two faces back to back', '🪧', 'billboard advert two sided double pole'],
+  [3, 'three', 'Billboard, three faces round a pole', '🪧', 'billboard advert three sided triangle pole'],
+  [4, 'lattice', 'Billboard on a lattice mast (two faces)', '🪧', 'billboard advert lattice two faced'],
+  [8, 'legs', 'Billboard on two legs', '🪧', 'billboard advert medium legs'],
+  [5, 'lightbox', 'Median lightbox (poster)', '🪟', 'lightbox poster flyer median advert glass'],
+  [6, 'aframe', 'Chalk A-frame sign', '🪧', 'chalk aframe a-frame sign pavement board'],
+  [7, 'lampsign', 'Street light sign', '🪧', 'street light lamp sign banner advert'],
+];
+/** each kind's own face width, height, clearance (wasm/accra-ads DEF) */
+export const AD_DEF: Record<number, [number, number, number]> = {
+  0: [9, 5.06, 7.6], 1: [4.8, 6.4, 6], 2: [9, 5.06, 7.6], 3: [9, 5.06, 8], 4: [7.6, 4.28, 4.9], 5: [1.19, 1.86, 1], 6: [0.45, 1.05, 0], 7: [0.75, 1.33, 3.3], 8: [6, 3.38, 3.2],
+};
+for (const [kind, id, name, icon, tags] of AD_KINDS) {
+  const [w, h, c] = AD_DEF[kind];
+  GAME_PROPS.push({ id: `accra/ads/${id}`, name, icon, tags, to: 'ads', type: -1, variant: kind, paint: false, box: [0, (c + h) / 2, 0, w, c + h, 1] });
+}
 // the telecom masts (Kobina, 19 Dec 2026: src/render/masts.ts): `variant` the kind (tools/masts/mastmesh MASTS, in its
 // order): id, name, height, radius (m), guy wires, compound (a rooftop one has none)
 const MAST_KINDS: [string, string, number, number, boolean, boolean][] = [
@@ -65,6 +111,8 @@ export const mastYard = (asset: string): number => { const g = BY_ID.get(asset);
 /** how aged a mast is that has none of its own */
 export const MAST_AGE = 0.3;
 const BY_ID = new Map(GAME_PROPS.map((g) => [g.id, g]));
+/** whether it is an advert stand (its Properties: pictures, size, fit) */
+export const isAdStand = (asset: string): boolean => BY_ID.get(asset)?.to === 'ads';
 /** a telecom mast's height (m) and whether its kind has guy wires and a compound, or null */
 export const mastOf = (asset: string): { h: number; guys: boolean; yard: boolean } | null => {
   const g = BY_ID.get(asset), k = g?.to === 'masts' ? MAST_KINDS[g.variant] : null;
@@ -84,6 +132,13 @@ export const tradeOwnColour = (p: AssetPlace, slot: number): string | null => { 
 export const tradeColour = (recipe: number, seed: number, slot: number): string | null => tradeSink?.ownColour(recipe, seed, slot) ?? null;
 /** a selling point's recipe, or null */
 export const tradeOf = (asset: string): TradeKind | null => { const g = BY_ID.get(asset); return g?.to === 'trade' ? TRADE_KINDS[g.variant] : null; };
+/** an advert stand's kind (wasm/accra-ads), or -1 */
+export const adKindOf = (asset: string): number => { const g = BY_ID.get(asset); return g?.to === 'ads' ? g.variant : -1; };
+/** a stand's face as it stands: width, height, clearance (m) */
+export function adFace(p: AssetPlace): [number, number, number] {
+  const d = AD_DEF[adKindOf(p.asset)] ?? [1, 1, 0];
+  return [p.ad?.w || d[0], p.ad?.h || d[1], p.ad?.clear || d[2]];
+}
 
 assetStore.addMany(GAME_PROPS.map((g): AssetDef => ({
   // (procedural: no file; the editor's Paint section shows for it)
@@ -150,16 +205,25 @@ function padRise(p: AssetPlace, terrain: TerrainSampler): number {
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) top = Math.max(top, terrain.heightAt(p.x + ((i * c - j * s) * h) / 2, p.y + ((i * s + j * c) * h) / 2));
   return top - at;
 }
-const sizeOf = (p: AssetPlace) => (p.scale[0] > 0 ? p.scale[0] : 1);
+const sizeOf = (p: AssetPlace) => (p.asset.startsWith('accra/ads/') ? 1 : p.scale[0] > 0 ? p.scale[0] : 1);
 
 /** the placed ones to their renderers, all of them each time (a few, never per frame) */
 export function sendGameProps(list: readonly AssetPlace[], sinks: GamePropSinks, terrain: TerrainSampler): void {
-  const masts: number[] = [], trade: number[] = [], feet: number[] = [];
+  const bins: number[] = [], ac: number[] = [], ads: number[] = [], solid: number[] = [], masts: number[] = [], trade: number[] = [], feet: number[] = [];
   for (const p of list) {
     const g = BY_ID.get(p.asset);
     if (!g || p.hidden) continue;
     const z = footOf(p, terrain);
-    if (g.to === 'masts') {
+    // (its turn is three's, counterclockwise looking down; the records' heading is clockwise from north)
+    const head = -p.turn;
+    if (g.to === 'ads') {
+      // (STAND floats: kind, x, y, foot, heading, width, height, clearance, pictures front, back, third, fit, pole, spare)
+      const a = p.ad, pic = (k: number) => adLayer(a?.pics?.[k]);
+      ads.push(g.variant, p.x, p.y, z, head, a?.w ?? 0, a?.h ?? 0, a?.clear ?? 0, pic(0), pic(1), pic(2), a?.fit ? 1 : 0, a?.pole ?? 0, 0, 0, 0);
+      // (and solid to the game, at its size as it stands: src/workers/game.worker.ts adsInto)
+      const [w, h, c] = adFace(p);
+      solid.push(p.x, p.y, z, head, g.variant, w, h, c, a?.pole ?? 0);
+    } else if (g.to === 'masts') {
       // (MAST_REC floats, wasm/accra-masts: its turn three's own)
       const m = p.mast, paint = m?.paint === 'bands' ? 1 : m?.paint === 'colour' ? 2 : 0;
       masts.push(g.variant, p.x, p.y, z, p.turn, sizeOf(p), paint, paint === 2 ? Math.max(0, paintOf(p.colour ?? '#9aa0a4') - 1) : 0, m?.age ?? MAST_AGE,
@@ -194,6 +258,13 @@ function frame(p: AssetPlace, terrain: TerrainSampler, out: THREE.Matrix4): THRE
   const k = sizeOf(p);
   return out.compose(V.set(p.x, footOf(p, terrain), -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(k, k, k));
 }
+/** its box in its own frame: a stand's from its face as it stands */
+function boxOf(g: GameProp, p: AssetPlace): Box {
+  if (g.id === WHEELIE || g.id === WHEELIE_FULL) return wasteOf(withWaste(g.variant, p.waste)).trash ? OPEN_BOX : BY_ID.get(WHEELIE)!.box;
+  if (g.to !== 'ads') return g.box;
+  const [w, h, c] = adFace(p);
+  return [0, (c + h) / 2, 0, w, c + h, Math.max(0.5, w * (g.variant === 3 ? 0.9 : 0.12))];
+}
 function boxIn(b: Box, out: THREE.Box3): THREE.Box3 {
   out.min.set(b[0] - b[3] / 2, b[1] - b[4] / 2, b[2] - b[5] / 2);
   out.max.set(b[0] + b[3] / 2, b[1] + b[4] / 2, b[2] + b[5] / 2);
@@ -209,7 +280,7 @@ export function gamePropAt(ray: THREE.Ray, list: readonly AssetPlace[], terrain:
     // (the ray into its frame by the inverse, its hit back out by the frame itself: two matrices)
     const m = frame(p, terrain, M);
     R.copy(ray).applyMatrix4(MI.copy(m).invert());
-    if (!R.intersectBox(boxIn(g.box, B3), HIT)) continue;
+    if (!R.intersectBox(boxIn(boxOf(g, p), B3), HIT)) continue;
     const w = HIT.applyMatrix4(m), d = w.distanceTo(ray.origin);
     if (!best || d < best.distance) best = { id: p.id, distance: d, point: w.clone() };
   }
@@ -220,6 +291,6 @@ export function gamePropAt(ray: THREE.Ray, list: readonly AssetPlace[], terrain:
 export function gamePropBox(p: AssetPlace, terrain: TerrainSampler, out: THREE.Box3): boolean {
   const g = BY_ID.get(p.asset);
   if (!g) return false;
-  out.copy(boxIn(g.box, B3)).applyMatrix4(frame(p, terrain, M));
+  out.copy(boxIn(boxOf(g, p), B3)).applyMatrix4(frame(p, terrain, M));
   return true;
 }

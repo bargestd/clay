@@ -6,6 +6,37 @@ import { host } from '../host';
 import { button, group, note, section, select, slider, toggle, type Items } from '../ui/panel/items';
 import { furnBack, furnEdited, headNote, srcOf } from '../modules/furniture';
 import { PROP } from '../../render/props';
+import { ADS, adLayer } from '../../render/ads/catalogue';
+import type { FurnEdit } from '../../data/worldEdits';
+
+type Sign = NonNullable<FurnEdit['sign']>;
+/** the pictures a street light's sign takes: the banners first, then the posters and the rest */
+const SIGN_PICS = [...ADS.filter((a) => a.kind === 'banner'), ...ADS.filter((a) => a.kind !== 'banner')].map((a) => ({ value: a.id, label: a.name }));
+
+/** a street light's sign set, changed or taken off (Kobina, 16 Dec 2026: "make our streetlight posts support an optional
+ *  signage") */
+function setSign(e: EntityBase, v: Sign | null, label: string): void {
+  const s = useEditor.getState(), cur = s.entities[e.id];
+  if (!cur) return;
+  s.pushHistory(label);
+  s.updateEntity(e.id, { data: { ...cur.data, sign: v } });
+}
+
+/** the sign's section: on or off, its picture, its size, and the board fitted to the picture or the other way */
+function signItems(e: EntityBase): Items {
+  const sg = e.data.sign as Sign | null;
+  const on = toggle('Sign', !!sg, (v) => setSign(e, v ? { ad: 'asstv', w: 0.75, h: 1.33 } : null, v ? 'Add sign' : 'Remove sign'));
+  if (!sg) return [on];
+  const w = sg.w ?? 0.75, h = sg.h ?? 1.33, a = ADS[adLayer(sg.ad)]?.aspect ?? w / h;
+  return [
+    on,
+    select('Picture', sg.ad, SIGN_PICS, (v) => setSign(e, { ...sg, ad: v }, 'Sign picture')),
+    slider('Width (m)', +w.toFixed(2), [0.3, 2.5, 0.05], (v) => setSign(e, { ...sg, w: v }, 'Sign width')),
+    slider('Height (m)', +h.toFixed(2), [0.3, 2.5, 0.05], (v) => setSign(e, { ...sg, h: v }, 'Sign height')),
+    button('Fit board to picture', () => setSign(e, { ...sg, h: +Math.min(2.5, w / a).toFixed(2) }, 'Fit sign to picture')),
+    note('The picture is cropped to the board when their shapes differ; "Fit board to picture" sets the height from the width.'),
+  ];
+}
 
 const STYLES = [{ value: 'curved', label: 'Curved arms' }, { value: 'angled', label: 'Angled straight arms' }];
 const ARMS = [{ value: '1', label: 'One light' }, { value: '2', label: 'Two lights' }];
@@ -33,6 +64,7 @@ export function furniturePanel(e: EntityBase): Items {
         select('Lights', String(d.heads), ARMS, (v) => setLook(e, 'heads', Number(v), 'Lights')),
         select('Lamps', String(d.colour), COLOURS, (v) => setLook(e, 'colour', v, 'Lamps')),
         toggle('Solar panel', !!d.solar, (v) => setLook(e, 'solar', v, 'Solar panel')),
+        ...(host().q.adStands > 0 ? signItems(e) : [note('Street light signs are drawn when the quality has advert stands.')]),
         host().q.streetPoles > 0 ? null : note('This quality draws the low-detail lamps; the new models are on High and Ultra.'),
       ] : []),
       facing,

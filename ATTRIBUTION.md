@@ -129,6 +129,23 @@ The props kit (the editor's Accra asset library, `src/render/kit`): `public/text
 | signs0..10 (shop boards, billboards, church and school signs, canoe paintings) | this project; invented names, no real brand | ours |
 | the signs' lettering | Anton, Bebas Neue, Archivo Black, Alfa Slab One, Caveat Brush, Kalam, Bangers (SIL OFL 1.1); Permanent Marker (Apache 2.0), from github.com/google/fonts | rendered into the images; the fonts themselves are not shipped |
 
+Advert stands (`src/render/ads`, `public/ads`), built by `tools/ads/stands.py` and `tools/ads/pack.py`. The posters
+and billboards are Chale City's own (invented brands, no real company); the maker's plate on the monopole's texture
+is painted out.
+
+The bus shelters' own posters (`public/textures/shelterads_*.ktx2`, laid out by `tools/ads/shelterposters.mjs`):
+invented brands and events; the photographs in them were generated for this project (Seedream 4.5, through
+ElevenLabs, 16 Dec 2026), with no real person, brand or place. The lettering is Plus Jakarta Sans, Space Grotesk,
+Playfair Display and Noto Serif Display (SIL OFL 1.1, from github.com/google/fonts), rendered into the images; the
+fonts themselves are not shipped.
+
+| Model | Author | Licence | Used for |
+|---|---|---|---|
+| "Metal Billboard Advertising Single Sided [Free]" (Sketchfab) | Jotrain Models | CC BY 4.0 | the monopole: head, pole, beam |
+| "Billboard (.psd layered texture maps included)" (Sketchfab) | TampaJoey | CC BY 4.0 | the two-faced lattice board |
+| "Street billboard" (Sketchfab) | Huub Ritfeld | CC BY 4.0 | the median lightbox |
+| Standing chalk signboard (Sketchfab) | Saandy | used with attribution (Kobina, 16 Dec 2026) | the A-frame |
+
 ## The sea (`src/render/gpuocean/vendor`, `public/water`)
 
 gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`): its renderer and shaders, and its

@@ -67,6 +67,8 @@ export interface GameOptions {
   /** the power lines the page draws (the editor's, and the city's runs changed in it: src/render/powerLines.ts), whose
    *  poles stand in the game's collision and lean over or come down as the city's do */
   powerPoles?: () => { version: number; solid(): Float32Array } | null;
+  /** the advert stands placed in the editor, solid (src/render/ads/stands.ts solid), again when they change */
+  ads?: () => { version: number; solid(): Float32Array } | null;
   /** the telecom masts (src/render/masts.ts), solid to the game */
   masts?: () => { version: number; solid(): Float32Array } | null;
   /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
@@ -447,6 +449,13 @@ export class GameMode {
       this.powerV = pl.version;
       const r = pl.solid();
       this.send({ type: 'powerPoles', r }, [r.buffer]);
+    }
+    // the advert stands placed in the editor, again when they change
+    const ad = this.o.ads?.();
+    if (ad && ad.version !== this.adsV && this.worker) {
+      this.adsV = ad.version;
+      const r = ad.solid();
+      this.send({ type: 'ads', r }, [r.buffer]);
     }
     const tm = this.o.masts?.();
     if (tm && tm.version !== this.mastsV && this.worker) {

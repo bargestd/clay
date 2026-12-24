@@ -144,6 +144,10 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.buoyant === false) r.buoyant = false;
   if (d.model) r.model = String(d.model);
   if (d.colour) r.colour = String(d.colour);
+  // (an advert stand's pictures, size and fit: src/editor/panels/adStand.tsx)
+  if (d.ad && typeof d.ad === 'object') r.ad = d.ad as AssetPlace['ad'];
+  // (what is in and about a dumpster: src/editor/panels/waste.tsx)
+  if (d.waste && typeof d.waste === 'object') r.waste = d.waste as AssetPlace['waste'];
   // (a telecom mast's paint, age and what stands with it: src/editor/panels/mast.tsx)
   if (d.mast && typeof d.mast === 'object' && Object.values(d.mast).some((v) => v !== undefined)) r.mast = d.mast as AssetPlace['mast'];
   // (a market stand's colours, stock, age and hours: src/editor/panels/trade.tsx)

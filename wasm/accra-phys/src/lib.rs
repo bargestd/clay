@@ -212,6 +212,11 @@ pub const EV_DAMAGE: f32 = 16.0;
 /// the pieces a blow breaks off a wall or a barrier, loose (props.rs KIND: 10 + this type; their variant what they are:
 /// 0 concrete from a jersey unit, 1 sandcrete block, 2 a precast panel's piece, 3 a sheet, 4 a railing's bar)
 pub const DEBRIS: u32 = 44;
+/// an advert stand placed in the editor that a car can knock down (src/render/ads/stands.ts solid, made into the
+/// collision by the game worker): its kind (wasm/accra-ads) in the variant's low four bits, 5 a median lightbox, 6 a
+/// chalk A-frame. Knocked loose, it and the medium billboard (13) carry where they stood (east, north) in their loose
+/// record's size and more, so the stands' renderer draws the very stand that stood there
+pub const AD_STAND: u32 = 45;
 /// a selling point (wasm/accra-trade STAND: umbrella stands, tables, booths, kiosks), its recipe in the variant: knocked
 /// over by the speed its size asks, and loose it carries where it stood (east, north) in its loose record's size and more, so
 /// the stands' renderer draws the very stand that stood there (src/game/shared.ts STAND)
@@ -1115,6 +1120,12 @@ impl Game {
             6..=10 => (2.0, 25.0),
             // (a medium billboard on its two legs; the large one's steel mast stops a car as a wall does)
             13 => (9.0, 600.0),
+            // (an advert stand of the editor's: a lightbox on its post, steel and glass; a chalk board, wood)
+            AD_STAND => match variant & 15 {
+                5 => (5.0, 140.0),
+                6 => (1.0, 14.0),
+                _ => (9.0, 600.0),
+            },
             // (the signs' renderer's own: an overhead board's mast as a signal's, a direction board on its two posts, a
             // plate on a post)
             ROADSIGN => match variant & 7 {
@@ -1199,8 +1210,8 @@ impl Game {
         let meets = if ty == TREE { world::G_ALL & !world::G_VEHICLE } else { world::G_ALL };
         // (and its crown drags: without, the crown struck the ground first and the tree went on over it onto its head)
         let damping = if ty == TREE { 2.5 } else { 0.3 };
-        // (a selling point: where it stood, so it is drawn as the stand that was there)
-        let (size, more) = if ty == STAND { (east as f32, north as f32) } else { (size, more as f32) };
+        // (a billboard or advert stand: where it stood, so it is drawn as the stand that was there: AD_STAND)
+        let (size, more) = if ty == 13 || ty == AD_STAND || ty == STAND { (east as f32, north as f32) } else { (size, more as f32) };
         self.props.loose(&mut self.ph, shape, local, at, rot, mass, vel, spin, 10 + ty as u16, variant as f32, size, lift, more, meets, damping);
         // the car carries on, slowed by what it shared. The step met the furniture as a wall: it stopped the corner that
         // struck it and turned the car about that corner (a 25 kg sign clipped at 60 km/h spun it round and sent it on

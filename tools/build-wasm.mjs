@@ -63,6 +63,9 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   bins: ['wasm/accra-bins', 'src/wasm/bins', 'accra_bins'],
   // the selling points (stands, booths, kiosks, market goods): which are drawn at which level (the page)
   trade: ['wasm/accra-trade', 'src/wasm/trade', 'accra_trade'],
+  // the advert stands, posters and signs: each stand made into its pieces' instances, which at which level (the page)
+  ads: ['wasm/accra-ads', 'src/wasm/ads', 'accra_ads'], masts: ['wasm/accra-masts', 'src/wasm/masts', 'accra_masts'],
+  // fallen leaves: their pictures, the heaps, the air round the cars (playground/leaves.html; then node tools/leaves/build.mjs)
   leaves: ['wasm/accra-leaves', 'src/wasm/leaves', 'accra_leaves', 'raw'],
   // the game's leaves under its plants: the same crate with its feature `game` (src/workers/leaves.worker.ts)
   leaffall: ['wasm/accra-leaves', 'src/wasm/leaffall', 'accra_leaves', 'raw', 'game'],

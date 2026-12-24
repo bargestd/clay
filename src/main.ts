@@ -46,7 +46,7 @@ import { CanopyAtlas } from './render/canopyAtlas';
 import { setFade, setFadeReach, setFadeSplat } from './render/fade';
 import { setAntiTile } from './render/antiTile';
 import { PROP, Props } from './render/props';
-import { DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
+import { AD_STAND, DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
 import { rubbleDebris, rubbleWarm } from './render/rubbleDebris';
 import { warmPrograms, warmSrgbWrites } from './render/warm';
@@ -190,6 +190,7 @@ interface AccraApi {
   acUnits?: AcUnits | null;
   wasteBins?: WasteBins | null;
   trade?: Trade | null;
+  adStands?: AdStands | null;
   masts?: TelecomMasts | null;
   aerials?: Aerials | null;
   /** the yards' pots and ridges (src/render/yardPlants.ts), for the look drivers */
@@ -840,6 +841,11 @@ async function main(): Promise<void> {
   let standGround: MeshGround | null = null, tradeLoads: TradeLoads | null | undefined, portersX = Infinity, portersZ = Infinity;
   const trade = q.trade > 0 ? new Trade(scene, shared, q.trade, q.tradeNear, (xy, out) => out.set((standGround ??= new MeshGround(terrain)).heights(xy)), q.tradeClose) : null;
   props.trade = trade;
+  // the advert stands, posters and signs (src/render/ads/stands.ts; Quality.adStands 0: the props' plain billboards)
+  const adStands = q.adStands > 0 ? new AdStands(scene, shared, q.adStands, q.adPictures) : null;
+  props.ads = adStands;
+  // (the light the boards send into the street at night, as real lights)
+  if (adStands) adStands.lights = localLights;
   // the telecom masts (src/render/masts.ts; Quality.masts 0: none, nothing loaded)
   const masts = q.masts > 0 ? new TelecomMasts(scene, shared, q.masts, q.mastRelief, q.shadowRes, q.grassBlades > 0) : null;
   if (masts) masts.lights = localLights;
@@ -1014,6 +1020,8 @@ async function main(): Promise<void> {
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === STAND ? trade?.debrisMesh(v, cap) ?? null
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
+      // (a billboard on two legs or an advert stand of the editor's: the very stand that stood there, src/render/ads)
+      : (t === PROP.billboardMedium || t === AD_STAND) && adStands ? adStands.debrisMesh(cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, masts: () => masts, trade: () => trade,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
@@ -1199,7 +1207,10 @@ async function main(): Promise<void> {
       .then((b) => trade.setCityFile(new Uint8Array(b))).catch((e) => console.warn('selling points', e));
     void Promise.all([worldLoaded, trade.cityIn]).then(() => { if (worldEdits.data.stands) trade.setEdits(standEdits(worldEdits.data.stands, trade, (x, y) => terrain.drawnAt(x, y))); });
   }
+  if (adStands) void ready.then(() => adStands.load(renderer)).catch((e) => console.warn('ad stands', e));
   if (masts) void ready.then(() => masts.load(renderer)).catch((e) => console.warn('telecom masts', e));
+  // (the bus shelters' posters, with the stands: src/render/ads/stands.ts shelterAds, tools/ads/shelters.py)
+  if (adStands && shelters) void ready.then(() => adStands.shelterAds(renderer)).then((t) => shelters.setAds(t, SHELTER_CAMPAIGNS)).catch((e) => console.warn('shelter ads', e));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
   const roadTextures = ready.then(async () => {
@@ -1433,6 +1444,7 @@ async function main(): Promise<void> {
   api.acUnits = acUnits;
   api.wasteBins = wasteBins;
   api.trade = trade;
+  api.adStands = adStands;
   api.masts = masts;
   api.aerials = aerials;
   api.yardPots = yardPots;
@@ -1973,7 +1985,9 @@ async function main(): Promise<void> {
     wasteBins?.update(camera.position, sNow / 1000);
     // (the selling points: likewise; who is out goes by the hour, the night being half past eight in the evening)
     if (trade) { const sd = (lighting?.sun ?? sky.sun).position; trade.update(camera.position, sky.night ? 20.5 : timeOfDayFromSun(sd.x, sd.y, sd.z, false) * 24); }
-    // (the telecom masts: their lists chosen again in Rust when the view changes or the camera has moved 8 m)
+    // (the advert stands: likewise, in Rust)
+    adStands?.update(camera.position);
+    // (the telecom masts: likewise)
     masts?.update(camera, renderer);
     // (the aerials: their lists chosen again when the chunks or the view change or the camera has moved 8 m)
     aerials?.update(camera, renderer);

@@ -794,7 +794,7 @@ export class Props {
   private records(): void {
     this.dirty = false;
     const counts = new Map<number, number>();
-    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters, tanks = !!this.tanks;
+    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters, tanks = !!this.tanks, ac = !!this.ac, ads = !!this.ads;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
     const poles = !!this.poleLines;
     // (a speed ramp and a hump are laid in the roads' own materials, with the street detail: src/gen/roads.ts speedTable,

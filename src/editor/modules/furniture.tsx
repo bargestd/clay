@@ -143,6 +143,8 @@ function roadEntity(key: string, j: number): EntityBase | null {
       style: ed.style ?? (v & LAMP_ANGLED ? 'angled' : 'curved'), heads: ed.heads ?? (t === PROP.streetlightDouble ? 2 : 1),
       solar: ed.solar ?? (t === PROP.streetlightSolar || (v & LAMP_SOLAR) !== 0), colour: ed.colour ?? (v & LAMP_WHITE ? 'white' : 'orange'),
       lookSet: !!(ed.style || ed.heads || ed.colour || ed.solar !== undefined),
+      // (its sign: src/render/ads/stands.ts)
+      sign: ed.sign ?? null,
     });
   }
   return entity({
@@ -168,6 +170,7 @@ function writeRoad(e: EntityBase): void {
   if (!near(x, Number(d.bx), 0.02) || !near(y, Number(d.by), 0.02)) { want.x = +x.toFixed(2); want.y = +y.toFixed(2); }
   if (d.hdSet || !angleNear(hd, Number(d.baseHd), 0.5)) want.hd = +hd.toFixed(1);
   lookOf(e, want);
+  if (isLamp(Number(d.type)) && d.sign) want.sign = d.sign as FurnEdit['sign'];
   const blocks = host().worldEdits.data.blocks;
   if (JSON.stringify(blocks[key]?.furniture?.[j] ?? {}) === JSON.stringify(want)) return;
   const b = (blocks[key] ??= {}), all = (b.furniture ??= {});

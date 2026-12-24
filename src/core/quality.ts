@@ -244,6 +244,24 @@ export interface Quality {
    *  fifths of them sellers, customers with what is left; taken out of `people`, not added to it. 0: the stands stand
    *  alone. These people, close by and many at once, are what a market costs, not the stands: docs/worklog/markets-session.md */
   tradePeople: number;
+  /** what shops sell, seen through their openings (src/render/shopStock.ts): the shelves, the counter and the goods of six
+   *  kinds of shop, a ray into a room in the facade's own shader, no geometry. 2: goods with depth and normals close up,
+   *  strips and what stands on the counter; 1: the shelves flat, one read at most; 0: the plain dark inside. Only where
+   *  an opening's pixels are (M5 and `openings`); the goods fade to their mean colour past about 110 m. 14 MB of
+   *  textures. Costs: docs/worklog/markets-session.md */
+  shopRoom: number;
+  /** advert stands, posters and signs (Kobina, 16 Dec 2026: src/render/ads/stands.ts, wasm/accra-ads; his billboard
+   *  pictures of Chale City): the rule billboards become stands of his models (a head on its pole, the two-faced lattice
+   *  board, the medium one on two legs), plus the stands placed in the editor (any face size, the picture cropped or
+   *  stretched to it), the median lightboxes, chalk A-frames and street lights' signs. The near level of the big pieces
+   *  within this many metres (the small ones within 0.3 x it), a lighter one to 1400 m (small 260 m), none beyond. 0:
+   *  the props' plain billboards (no module, no download, no draws). Cost: one program and its shadow program, 14 draws
+   *  at most, the near big pieces shadow casters; level choice in Rust on a refresh (8 m or a new view), never a frame;
+   *  812 KB geometry + 1.8 MB stand maps + the pictures (adPictures) after the city is ready. Numbers in
+   *  docs/worklog/ads-session.md */
+  adStands: number;
+  /** the advert pictures' size (px a side: 256, 512 or 1024; public/textures/ads_<size>.ktx2: 330 KB, 1.0 MB, 3.6 MB) */
+  adPictures: number;
   /** the telecom masts (Kobina, 19 Dec 2026: src/render/masts.ts, wasm/accra-masts; his Antennas Collection): about 50 in
    *  the city and those placed in the editor. The near mesh (5,300 to 42,000 triangles) within this many metres of a mast,
    *  a lighter one of solid parts and camera-facing ribbons to 6 x it, a card of one picture to 45 x it (all the cards and

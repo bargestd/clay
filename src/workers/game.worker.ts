@@ -10,7 +10,7 @@
 // Cost (perf-gate): per frame of the worker one copy of the input into wasm and one of the snapshot (16 kB) out; per
 // step one call. Allocation: none per step (the want list only when the set changes).
 import init, { Game, get_tune, set_tune, tune_info, tune_reset } from '../wasm/phys/accra_phys.js';
-import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, ROADSIGN, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
+import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, AD_STAND, ROADSIGN, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
 import type { WorkerScope } from './protocol';
 import { MODELS } from '../npc/layout';
 import type { VehiclesJson } from '../npc/assets';
@@ -451,6 +451,9 @@ let signs: Float32Array | null = null;
 /** the power lines' poles drawn by the page (the editor's lines and the city's runs changed in it: local x, y, foot's
  *  height, heading, variant, height, type: src/render/powerLines.ts solid), from the page */
 let powerPoles: Float32Array | null = null;
+/** the advert stands placed in the editor (local x, y, foot's height, heading, kind, face width, height, clearance, pole
+ *  thickness: src/render/ads/stands.ts solid), from the page: none when Quality.adStands is 0, which draws none */
+let ads: Float32Array | null = null;
 /** the telecom masts' solid pieces (wasm/accra-masts solids: PRIM_REC in the city's metres), from the page */
 let masts: Float32Array | null = null;
 /** the placed market stands' (wasm/accra-trade placed_solids), likewise; and whether the page has the city's own */
@@ -509,6 +512,25 @@ function signsInto(s: Float32Array, x0: number, y0: number, cx: number, cy: numb
       const h = (shape === 5 ? 2 : 3) * 0.475 + 0.24;
       out.push(5, x - cx, y - cy, z + (2.1 + h) / 2, 2, 2.1, h, 0, ROADSIGN, v, hd, 0, 0, 0);
     } else out.push(1, x - cx, y - cy, z + 1.3, 0.05, 1.25, 0, 0, ROADSIGN, v, hd, 0, 0, 0);
+  }
+}
+/** the advert stands of `s` in the chunk from (x0, y0) as collision (wasm/accra-phys statics.rs PRIM_REC), at the sizes
+ *  wasm/accra-ads draws them: a stand on a mast (a head, two or three, a lattice board) as its mast, a capsule to the
+ *  top of its face, which stops a car as the city's large billboard does (12); one on two legs as a board on two posts
+ *  under its face (PRIM_BOARD), knocked down as the city's medium billboard (13); a median lightbox and a chalk A-frame
+ *  as boxes, knocked down by a slower car (AD_STAND, its kind the variant); a lamp's sign rides its lamp */
+function adsInto(s: Float32Array, x0: number, y0: number, cx: number, cy: number, out: number[]): void {
+  for (let o = 0; o + 8 < s.length; o += 9) {
+    const x = s[o], y = s[o + 1];
+    if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
+    const z = s[o + 2], hd = s[o + 3], kind = s[o + 4], w = s[o + 5], h = s[o + 6], clear = s[o + 7], thick = s[o + 8];
+    const yaw = Math.PI / 2 - hd;
+    if (kind <= 4) {
+      const top = clear + h, r = 0.35 * (thick > 0 ? thick : kind === 3 ? 1.5 : kind === 1 ? 0.85 : 1);
+      out.push(1, x - cx, y - cy, z + top / 2, r, top / 2 - r, 0, 0, 12, 0, hd, 0, 0, 0);
+    } else if (kind === 8) out.push(5, x - cx, y - cy, z + (clear + h) / 2, w / 2, clear, h, 0, 13, 0, hd, 0, 0, 0);
+    else if (kind === 5) out.push(0, x - cx, y - cy, z + (clear + h) / 2 + 0.05, 0.15, w / 2 + 0.03, (clear + h) / 2 + 0.05, yaw, AD_STAND, 5, hd, 0, 0, 0);
+    else if (kind === 6) out.push(0, x - cx, y - cy, z + 0.525, 0.28, 0.24, 0.525, yaw, AD_STAND, 6, hd, 0, 0, 0);
   }
 }
 let wantT = 0;
@@ -674,10 +696,11 @@ scope.onmessage = (e: MessageEvent) => {
       for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
       waitingMesh.delete(m.model);
     }
-  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'masts' || m.type === 'trade') {
-    // (the sites, the signs, the power lines, the masts or the placed stands changed: every chunk's part 3 again, as want() finds it missing)
+  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'ads' || m.type === 'masts' || m.type === 'trade') {
+    // (the sites, the signs, the power lines or the advert stands changed: every chunk's part 3 again, as want() finds it
+    // missing)
     if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null;
-    else if (m.type === 'masts') masts = m.r.length ? m.r : null;
+    else if (m.type === 'ads') ads = m.r.length ? m.r : null; else if (m.type === 'masts') masts = m.r.length ? m.r : null;
     else if (m.type === 'trade') stands = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
     if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === POLES) game.chunk_remove(k);
     wanted = new Set();

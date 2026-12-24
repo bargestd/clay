@@ -151,7 +151,9 @@ export type GameRequest =
   /** the power lines' poles the page draws, 7 floats each (local x, y, foot's height, heading, variant, height, type:
    *  src/render/powerLines.ts solid) */
   | { type: 'powerPoles'; r: Float32Array }
-  /** the telecom masts' solid pieces (wasm/accra-masts solids: PRIM_REC in the city's metres) */
+  /** the advert stands placed in the editor, 9 floats each (local x, y, foot's height, heading, kind, face width,
+   *  height, clearance, pole thickness: src/render/ads/stands.ts solid) */
+  | { type: 'ads'; r: Float32Array }
   | { type: 'masts'; r: Float32Array }
   /** the market stands placed in the editor, their solids as PRIM_REC in the city's metres (wasm/accra-trade solids) */
   | { type: 'trade'; r: Float32Array }
@@ -213,8 +215,10 @@ export const ROADSIGN = 41;
 export const JERSEY = 42, RAIL = 43;
 /** the pieces a blow breaks off a wall or a jersey unit, loose (wasm/accra-phys lib.rs DEBRIS; src/render/rubbleDebris.ts) */
 export const DEBRIS = 44;
-/** a selling point (src/render/trade.ts), its recipe in the variant; loose, it carries where it stood (east, north) in its
- *  record's size and more (wasm/accra-phys lib.rs STAND) */
+/** an advert stand of the editor's that a car can knock down, its kind in the variant (wasm/accra-phys lib.rs AD_STAND):
+ *  loose, it and a medium billboard carry where they stood (east, north) in their record's size and more */
+export const AD_STAND = 45;
+/** a selling point (src/render/trade.ts), its recipe in the variant; loose, as AD_STAND (wasm/accra-phys lib.rs STAND) */
 export const STAND = 47;
 
 /** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
