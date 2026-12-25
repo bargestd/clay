@@ -615,3 +615,66 @@ Frame, before -> after: NOT TIMED in the full game (Kobina has not taken it up).
 Per preset: surf 1/1/2/3 and the rest in quality.ts, a value of its own for each
 Bench flight: not run
 ```
+
+## The wash's edge on Low and Medium (25 Dec 2026)
+
+Asked: the wet edge of the wash was drawn in steps on Low and had a hard straight edge on Medium. Neither preset to be made dearer. Then, from the riding session: a body falling in a few centimetres of water stood in a crown over a metre high.
+
+**Causes and fixes**
+
+- **Steps, Low and Medium.** The card mixes a texture's four texels by 1/256ths, which over a cell of the coast field is about 6 cm; all the wash does within a stride hung on that, so its edge was a stair of straight bands. The four texels are now
+  read and mixed exactly near the waterline, by the sheet (`plainSurf.ts`) and by the ground (`terrain.ts`).
+- **A brown strip between the wet sand's shine and the water, Low and Medium.** The flat sheet lies 0.36 m over the sand, so a low eye saw some metres of dull sea bed past its edge. It keeps its shine there now (`sandGlsl.ts`, `sdSub`).
+- **A ruled line with a sharp corner, worst on Medium.** Each time the eye goes an eighth of the widest square (1.92 m on Medium) a strip of it is cleared and filled with a guess of how far water came; the guess met the kept record in a straight cut.
+  The kept record's wet and foam are now carried on over the join and give way to the guess in patches (`sandWindow.ts` `JOIN_FS`, `joined`). High and Ultra had it too, farther off.
+- **A body in shallow water** (`splash.rs` `hit`): the crown's height and the drops are held by the depth for what is much wider than the water is deep. 75 kg at 6 m/s in 6 cm: a crown of about 0.45 m where it was 1.29 m. In deep water, and for feet
+  and hooves, as before.
+
+**Looked at.** The full game at Labadi: along the edge and out to sea at eye level, 3 m straight down and 25 m up, six moments each, on Low, Medium, High and Ultra; a walk along the edge on Low, Medium and High. The steps and the brown strip are gone. The
+window's own record was read back before and after on Medium (in one page load) and High: no straight cut is left in it.
+The main session went through the game's shots and passed them; the fainter edge below was found after that, in the same shots with the contrast raised.
+
+**Not looked at.** The walk on Ultra; the body's splash in shallow water, which has only its Rust test; night and rain with these changes.
+
+**Still wrong**
+
+- **A fainter edge is left on Medium, and it can read as a straight line with a corner.** About 4.5 m from the eye, trodden sand meets planed sand (along the edge, moments 2 and 5; out to sea, moment 2). It is not the join. Between 2.9 and 6.2 m the ground stops
+  asking the window what is wet and goes by one number for the whole beach (`sandGlsl.ts`, `swK` against `n_`); where a wave ran farther up here than that number says, the two disagree, and the noise that is to break up the change is 5 and 22 m wide, so
+  it is a clean arc. Proved by drawing that contour from the shader's own sums over the shots: it lies on the edge. The same code runs on High and Ultra, where the change lies farther off; not looked for there. A finer noise would only bend it, and
+  Medium has none to spare. What would mend it: the waves' reach told for several places along the shore near the eye (`runs.rs`) in place of one, so both sides say the same. Not built: new work.
+- A strip newly come in is still a guess of where the water was, only without the cut.
+- From before: the legs and tail of a horse stepped in the wet sand's mirror; faint stripes under the canoe in it; the line between trodden and planed sand along the last wave's reach is sharp; Low's wet sand shines little; Medium's sand is a little
+  yellow for the first seconds; faint shoe prints with square corners in High's and Ultra's wet sand from 3 m.
+
+**TypeScript left, and why.** `sandWindow.ts` and `washRibbon.ts`: GL calls (two copies and a draw when the square moves) and shader text. The splash is Rust. `cargo test` of the crate: 39 passed; `tsc` clean.
+
+```
+Perf: the wash's edge, the window's join, the splash held by the depth
+Scales with: pixels of the beach within some metres of the waterline; the join with how far the eye goes, one eighth of the widest square a time
+Frame, before -> after: NOT TIMED (no timings until Kobina says so). By count:
+  sheet (Low, Medium): +4 unfiltered reads a pixel from 9 m seaward to 4 m up the sand; less 1 to 2 ripple reads on dry sand and 2 foam reads on the wash's seaward part
+  ground (all presets): +4 unfiltered reads within 30 m of the eye, 2 m seaward to 24 m up the sand; less one noise farther up
+  join (Medium, High, Ultra): nothing while the eye is still; two copies of 512 kB and 65,536 texels drawn every 1.92 m (Medium), 6.4 m (High), about 10 m (Ultra)
+  splash: fewer drops in shallow water, no new draw
+Draws / programs: +1 program where there is a window, warmed at load; no draw more in a still frame
+GPU memory: +1 MB on Medium, High and Ultra; none on Low
+Module: accra_shore_bg.wasm 266,441 -> 266,514 bytes with the splash
+Per preset: no new Quality field; follows surf and shoreSand (low 0, medium 1, high 3, ultra 4 squares)
+Bench flight: not run
+```
+
+## Files
+
+Since b71f6328. Where others changed a file too, only the part named is this session's.
+
+src/render/shore/sandWindow.ts
+src/render/shore/washRibbon.ts
+src/render/shore/sandGlsl.ts
+src/render/water/plainSurf.ts (mine: the shader text; not `coastIn`, `surfState`, `shoreWindow`)
+src/render/terrain.ts (mine: `uCoast` mixed exactly near the waterline, the waterline's colour noise only below 8 m; not `BED_SAND`, `uCaust`)
+wasm/accra-shore/src/splash.rs (mine: `held` in `hit` and the test `a_body_throws_no_more_than_the_water_there_is`)
+src/wasm/shore/accra_shore_bg.wasm (built 25 Dec, 17:26, with every session's shore work in it up to then)
+src/wasm/shore/accra_shore.js (written by the same build; what changed in them is the others' calls)
+src/wasm/shore/accra_shore.d.ts (the same)
+src/wasm/shore/accra_shore_bg.wasm.d.ts (the same)
+docs/worklog/shore-session.md

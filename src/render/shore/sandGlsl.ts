@@ -647,6 +647,9 @@ export const SAND_LAY = /* glsl */ `
       // with them, wider apart (terrain.ts SEA_BED). A patch drawn there keeps its own
       float sdUnd = uTide - wpos.y;
       sdSub = smoothstep(0.03, 0.2, sdUnd);
+      // (Low and Medium: their flat sheet lies a foot over the sand, so past its edge a low eye sees some metres of what is under it. Dull from the waterline on,
+      // that was a brown strip between the wet sand's shine and the water, 25 Dec 2026. From above it goes over a broader stretch, as the water thickens)
+      if (uWaterOwn < 0.5) sdSub = smoothstep(0.05, 0.45, sdUnd) * smoothstep(0.25, 0.7, toCam.y / dist);
       float sdWv = uSdW.z * cBeach * smoothstep(0.1, 0.35, sdUnd + (gn2.x - 0.5) * 0.2) * (1.0 - smoothstep(0.9, 1.7, sdUnd)) * smoothstep(0.62, 0.4, gn1.x * 0.6 + gn2.x * 0.4)
         * (1.0 - smoothstep(0.02, 0.06, gdPx)) * (1.0 - sdShell);
       if (sdWv > 0.01) {

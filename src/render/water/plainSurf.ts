@@ -36,6 +36,13 @@ export const PLAIN_SURF_PARS = /* glsl */ `
     vec2 a = coastAtlas(vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z);
     return a.x < 0.0 ? 1e4 : -texture(uCoast, a / vec2(textureSize(uCoast, 0))).x;
   }
+  // the same without the steps: a card mixes a texture's four texels by 256ths, which over the field's cells is some six centimetres at a time. Everything
+  // the wash does within a stride hung on those: its front and its end stood in them as a staircase of straight bands (25 Dec 2026)
+  float coastFine(vec2 p) {
+    vec2 a = coastAtlas(vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z) - 0.5, f = fract(a);
+    ivec2 i = ivec2(floor(a));
+    return -mix(mix(texelFetch(uCoast, i, 0).x, texelFetch(uCoast, i + ivec2(1, 0), 0).x, f.x), mix(texelFetch(uCoast, i + ivec2(0, 1), 0).x, texelFetch(uCoast, i + ivec2(1, 1), 0).x, f.x), f.y);
+  }
   // and the water's depth at mean tide with it, both from the coarse map
   vec2 farAt(vec2 p) {
     vec2 uv = vec2(p.x - uNearR.x, uNearR.y - p.y) * uNearR.zw;
@@ -337,7 +344,9 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
   float pxL = sqrt(max(dot(pxX, pxX), dot(pxY, pxY))), pxA = length(cross(pxX, pxY)), px = max(sqrt(pxA), 0.4 * pxL);
   vec2 pN = vec2(vHazeW.x, -vHazeW.z), fromEye = (vec4(vViewPosition, 0.0) * viewMatrix).xz * vec2(-1.0, 1.0);
   vec3 sea = seaAt(pN);
-  float tide = uSurfNow.x, s = sea.x;
+  float tide = uSurfNow.x, s = sea.x, sT = s + tide / 0.06;
+  // (the wash, and the first strides of the sea)
+  if (sT > -9.0 && sT < 4.0) { s = coastFine(pN); sea.xy = vec2(s, min(0.06 * s, 0.0)); sT = s + tide / 0.06; }
   // the map of places, read once: for the beach's bed, and for the waves
   vec4 placeS = vec4(1.0, 0.5, 0.5, 0.0);
   if (uShoreWin.w > 0.5 && s < 420.0) {
@@ -351,19 +360,26 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
   }
   float still = (s > 0.0 && s < ${(BEACH_REACH - 2).toFixed(1)} ? mix(beachDepth(s), sea.y, farIs(s)) : sea.y) + tide;
   vec4 sf = surfAt(pN, placeS, s, max(still, 0.05), px);
+  // (dry sand past anything the front's unevenness below could reach: nothing more is read for it)
+  if (still <= 0.0 && sT + sf.w < -0.6) discard;
+  // the sea's waves are flat by where the wash begins, and come up from there: cut off at it, the wash ended along a ruled line (25 Dec 2026)
+  sf.xy *= smoothstep(0.5, 2.5, sT);
   float dSea = still + sf.x;
   // the wash: a film to its front, which is a hand of foam, and holes in what it leaves
   // (its front as uneven as the ripples are: smooth, it showed the coast field's steps)
   bool afar = px > 0.43, vast = px > 4.2;
   vec4 fine = ripSheet(fromEye, afar ? 150.0 : 4.2, px, uWindNow.z * (afar ? 0.65 : 0.13));
-  float sT = s + tide / 0.06, uneven = 0.12 * fine.x + fine.z - 0.5, past = -sT - sf.w + uneven * 0.45, film = sT < 0.5 ? 1.0 - smoothstep(-0.25, 0.05, past) : 0.0;
-  dSea = max(dSea, film * 0.05);
+  float uneven = 0.12 * fine.x + fine.z - 0.5, past = -sT - sf.w + uneven * 0.45, film = sT < 0.5 ? 1.0 - smoothstep(-0.25, 0.05, past) : 0.0;
+  // (skin: the film, and gone over the first strides of the sea)
+  float skin = sT < 0.5 ? film : 1.0 - smoothstep(0.5, 3.5, sT);
+  dSea = max(dSea, skin * 0.05);
   if (dSea <= 0.0) discard;
   float distW = length(vHazeW - cameraPosition), foamK = sf.z;
   // (a hand wide here, a stride and more there, and in places none: as wide everywhere it was a line drawn with a pen from the air)
   // (the photograph of foam, that small, runs from 0.5 to 0.75. In tatters where the film meets the still water: it was cut off there by a ruler down the
   // whole beach, 23 Dec 2026)
-  if (film > 0.0) {
+  foamK = max(foamK, 0.25 * (sT < 0.5 ? film : skin * skin));
+  if (film > 0.0 && past > -4.5 && sT + 1.3 * uneven < 0.05) {
     float hand = 0.6 * textureLod(uFoamTile, pN / 83.0, 5.0).r + 0.4 * textureLod(uFoamTile, pN.yx / 31.0 + 0.3, 5.0).r;
     foamK = max(foamK, film * (0.25 + 0.25 * smoothstep(0.55, 0.7, hand) * smoothstep(-mix(1.0, 4.5, smoothstep(0.6, 0.72, hand)), -0.2, past) * (1.0 - smoothstep(-0.25, 0.05, sT + 1.3 * uneven))));
   }
@@ -395,7 +411,7 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
   // (stir: how much of them the wind raises now, never none: a calm drawn dead flat mirrored the sun as one white egg. unseen: how much a pixel cannot
   // show, as it is in the sea breeze: what the sun's flashes come by, for by what was lost itself it lay on a calm sea in smears. 23 Dec 2026)
   vec3 am = vec3(afar ? 0.06 * mk : 0.23 * riffle, vast ? 0.045 * fk : 0.11, 0.19 * riffle * nk);
-  float stir = max((0.35 + 0.65 * uWindNow.w) * (1.0 - 0.5 * film) * (1.0 - lkI.z * lkC.a), 0.15);
+  float stir = max((0.35 + 0.65 * uWindNow.w) * (1.0 - 0.5 * skin) * (1.0 - lkI.z * lkC.a), 0.15);
   float unseen = dot(vec3(fine.w, wide.w, more.w), am * am) + (afar ? 0.0529 * riffle * riffle : 0.0) + (vast ? 0.0121 : 0.0), lost = unseen * stir * stir;
   vec2 rip = (fine.xy * am.x + wide.xy * am.y + more.xy * am.z) * stir;
   // which way the shore lies, only where there is a wave to lean on it
@@ -413,8 +429,9 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
   // (a face that leans away from the eye is behind its wave, and none mirrors what is under the water: turned back as far as it has to be)
   float ahead = dot(seaN, eyeW), least = 0.25 * eyeW.y + 0.03;
   seaN = normalize(seaN + eyeW * (sqrt(ahead * ahead + least * least) - ahead));
-  // light through a wave that stands up
-  seaC += vec3(0.02, 0.2, 0.17) * smoothstep(0.1, 0.6, abs(sf.y)) * (1.0 - foamK);
+  // light through a wave that stands up (as high as a knee: by its slope alone a ripple of a few centimetres shone as green as a breaker, one thin line ruled
+  // through the wash, 25 Dec 2026)
+  seaC += vec3(0.02, 0.2, 0.17) * smoothstep(0.1, 0.6, abs(sf.y)) * smoothstep(0.08, 0.45, sf.x) * (1.0 - foamK);
   // the foam: a photograph of it, thinned from its thin parts as it grows old. It shades the white too: one flat white, it lay on the water like paper
   float white = 0.0, froth = 0.635;   // (the photograph's own mean)
   if (foamK > 0.02) {
@@ -440,7 +457,7 @@ export const PLAIN_SURF_SUN = /* glsl */ `
   #if NUM_DIR_LIGHTS > 0 || NUM_SUN_LIGHTS > 0
   if (max(max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.g), reflectedLight.directSpecular.b) > 1e-4) {
     float nh = max(dot(normal, normalize(directLight.direction + geometryViewDir)), 0.01), x = (1.0 / (nh * nh) - 1.0) / pow4(material.roughness);
-    float many = smoothstep(0.002, 0.012, unseen) * smoothstep(0.004, 0.018, px) * (1.0 - film) * (1.0 - white), lit = exp(-x) * (1.0 + x) * (1.0 + x);
+    float many = smoothstep(0.002, 0.012, unseen) * smoothstep(0.004, 0.018, px) * (1.0 - skin) * (1.0 - white), lit = exp(-x) * (1.0 + x) * (1.0 + x);
     if (many > 0.0) lit *= mix(1.0, sunTwinkle(pN, eyeW, pxA / max(pxL, 1e-9), pxA, vViewPosition.z / length(vViewPosition), 0.8 * (fine.xy + wide.xy), uWindNow.z / 4.5), many);
     // (behind cloud there is no sun in it: ocean.wgsl)
     reflectedLight.directSpecular *= lit * (1.0 - uRainOn.y) * (1.0 - uRainOn.y) * max(1.0 - 3.0 * uRainOn.x, 0.0);

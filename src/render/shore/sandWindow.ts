@@ -24,7 +24,7 @@ import { onSheets, printsIn, printsKeep, sheetBack, type PrintSheet } from '../.
 import { PRINT_LIFE, PRINT_PICS, printsKept, shapeTable, type PrintShapeRec } from '../../shore/prints';
 import { SAND_KIND_MOST } from '../../shore/settings';
 import { SAND_MAP_GLSL, sandU, winU } from './sandGlsl';
-import { SEA, WashRibbon } from './washRibbon';
+import { NOISE, SEA, WashRibbon } from './washRibbon';
 import { shoreNow } from '../../shore/clock';
 import { CLOUD_FOR, CLOUD_GLSL, CLOUD_LOOK_GLSL, Clouds, SPREAD_FOR } from './clouds';
 
@@ -212,6 +212,34 @@ const TAKEN_FS = /* glsl */ `
     if (foam > 0.0) t = max(t, uNow - 22.0 * (0.9 - foam));
     o = vec4(0.0, 0.0, foam > 0.0 ? -(foam + 0.22 + max(uNow - t, 0.0) / 22.0) : 0.0, t);
   }`;
+/** a strip the widest square comes onto, beside the sand it keeps: that sand's own wet and foam carried on into it (turned over at the join, so
+ *  nothing jumps there) and giving way, in patches, to the guess of how far the water came. The guess alone met the kept sand in a ruled line across
+ *  the beach, a sharp corner where the eye had gone aside as well: wetter on one side, the foam cut off (25 Dec 2026) */
+const JOIN_FS = /* glsl */ `
+  precision highp float; precision highp int; precision highp sampler2D;
+  uniform sampler2D uFrom;      // the kept sand's half block beside the join, and over it the guess's: a block of the strip beside the next
+  uniform ivec4 uHow;           // whether the strip runs along x; its half block's first texel; whether the kept sand lies before it
+  uniform vec4 uWin; uniform vec2 uAt; uniform float uNow;
+  in vec2 vT;
+  out vec4 o;
+  ${NOISE}
+  float foam(vec4 v) { return v.b < -0.2 ? clamp(-v.b - 0.22 - (uNow - v.a) / 22.0, -0.3, 0.88) : -0.3; }
+  void main() {
+    const int H = ${N / BLOCKS / 2}, T = ${N / BLOCKS};
+    ivec2 at = ivec2(gl_FragCoord.xy); if (uHow.x == 1) at = at.yx;      // (across the join, along it)
+    int d = uHow.z == 1 ? at.x - uHow.y : H - 1 - (at.x - uHow.y), b = at.y / T, q = at.y - b * T;
+    // (the kept half block lies with the join at its end, the guess's at its start; the other way about where the kept sand lies after)
+    ivec2 kept = ivec2(uHow.z == 1 ? H - 1 - d : d, q), new_ = ivec2(at.x - uHow.y, q);
+    if (uHow.x == 1) { kept = kept.yx; new_ = new_.yx; }
+    ivec2 lie = ivec2(b * T, 0), over = uHow.x == 1 ? ivec2(0, H) : ivec2(H, 0);
+    vec4 k = texelFetch(uFrom, lie + kept, 0), g = texelFetch(uFrom, lie + over + new_, 0);
+    vec2 p = uWin.xy + fract(vT - uAt) * uWin.z;
+    float x = (float(d) + 0.5) / float(H), w = 1.0 - smoothstep(0.0, 1.0, x + (nse(p * 2.1) * 0.6 + nse(p * 6.7 + 3.1) * 0.4 - 0.5) * 3.2 * x * (1.0 - x));
+    float wet = mix(exp(max((g.a - uNow) / 90.0, -20.0)), exp(max((k.a - uNow) / 90.0, -20.0)), w), f = mix(foam(g), foam(k), w);
+    float t = wet > 2e-3 ? uNow + 90.0 * log(wet) : ${DRY.toFixed(1)};
+    if (f > 0.0) t = max(t, uNow - 22.0 * (0.9 - f));
+    o = vec4(0.0, 0.0, f > 0.0 ? -(f + 0.22 + max(uNow - t, 0.0) / 22.0) : 0.0, t);
+  }`;
 const PLAIN_FS = /* glsl */ `
   precision highp float;
   uniform vec4 uV;
@@ -306,6 +334,12 @@ export class SandWindow {
     }
     this.plain = raw({ vertexShader: FULL_VS, fragmentShader: PLAIN_FS, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uV: { value: new THREE.Vector4() } } });
     this.taken = raw({ vertexShader: FULL_VS, fragmentShader: TAKEN_FS, blending: THREE.NoBlending, uniforms: { uFrom: { value: null }, uLie: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector2() }, uNow: { value: 0 } } });
+    this.join = raw({ vertexShader: FULL_VS, fragmentShader: JOIN_FS, blending: THREE.NoBlending, uniforms: { uFrom: { value: null }, uHow: { value: new THREE.Vector4() }, uWin: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector2() }, uNow: { value: 0 } } });
+    if (foam) {
+      this.beside = new THREE.WebGLRenderTarget(N, N / BLOCKS, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+      this.join.uniforms.uFrom.value = this.beside.texture;
+      memory.add('shore', (N * N * 8) / BLOCKS);
+    }
     const fg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.full = new THREE.Mesh(fg, this.plain);
     for (const m of [this.stamp, this.full]) m.frustumCulled = false;
@@ -314,11 +348,12 @@ export class SandWindow {
     printsKeep(printsKept(told), PRINT_LIFE, pics.squares, shapeTable(shapes));
     // (each program's first use here, not with the first step on the beach)
     this.within((r) => {
+      if (this.beside) r.setRenderTarget(this.beside);
       this.target.scissor.set(0, 0, 1, 1);
       r.setRenderTarget(this.target, 0);
       this.stamp.geometry.instanceCount = 1; r.render(this.stamp, this.cam);
       const own = this.stamp.material; this.stamp.material = this.spot; r.render(this.stamp, this.cam); this.stamp.material = own; this.stamp.geometry.instanceCount = 0;
-      for (const m of [this.wear, this.plain, this.taken]) { this.full.material = m; r.render(this.full, this.cam); }
+      for (const m of [this.wear, this.plain, this.taken, this.join]) { this.full.material = m; r.render(this.full, this.cam); }
       if (this.cloud) { this.cloud.geometry.instanceCount = 1; r.render(this.cloud, this.cam); this.cloud.geometry.instanceCount = 0; }
     });
   }
@@ -421,7 +456,8 @@ export class SandWindow {
     const b = l.side / BLOCKS, x = Math.round(c.x / b) - BLOCKS / 2, z = Math.round(c.z / b) - BLOCKS / 2, T = N / BLOCKS;
     if (x === l.x && z === l.z) return;
     const strips: number[] = [], dx = x - l.x, dz = z - l.z, ox = x * b, oz = z * b, wrap = (i: number) => ((i % BLOCKS) + BLOCKS) % BLOCKS;
-    if (!(Math.abs(dx) < BLOCKS && Math.abs(dz) < BLOCKS)) {
+    const over = Math.abs(dx) < BLOCKS && Math.abs(dz) < BLOCKS;
+    if (!over) {
       this.into(r, k, 0, 0, N, N); r.clear(true, false, false);
       strips.push(0, 0, l.side, l.side);
     } else {
@@ -439,12 +475,17 @@ export class SandWindow {
     l.x = x; l.z = z; l.gen++;
     if (this.ribbon && !this.bare) {
       if (k + 1 < this.layers.length) this.handDown(r, l, k, strips, now);
-      else for (let q = 0; q < strips.length; q += 4) {
-        // (nothing knows what lies there: wet as far as the water lately reached. Only there: laid over the rest too, the
-        // widest square was wetter than the finer ones in it, and they ended in a line)
-        const wide = strips[q + 2] - strips[q] > b * 1.5, tall = strips[q + 3] - strips[q + 1] > b * 1.5;
-        this.into(r, k, wide ? 0 : wrap(x + Math.round(strips[q] / b)) * T, tall ? 0 : wrap(z + Math.round(strips[q + 1] / b)) * T, wide ? N : T, tall ? N : T);
-        this.wetted(r, l, 1, now);
+      else {
+        for (let q = 0; q < strips.length; q += 4) {
+          // (nothing knows what lies there: wet as far as the water lately reached. Only there: laid over the rest too, the
+          // widest square was wetter than the finer ones in it, and they ended in a line)
+          const wide = strips[q + 2] - strips[q] > b * 1.5, tall = strips[q + 3] - strips[q + 1] > b * 1.5;
+          this.into(r, k, wide ? 0 : wrap(x + Math.round(strips[q] / b)) * T, tall ? 0 : wrap(z + Math.round(strips[q + 1] / b)) * T, wide ? N : T, tall ? N : T);
+          this.wetted(r, l, 1, now);
+        }
+        // (the sides first, then the ends over the whole width: the corner carries on from both)
+        if (over && dx) this.joined(r, l, k, false, dx > 0 ? x + BLOCKS - dx : x - dx - 1, dx > 0, now);
+        if (over && dz) this.joined(r, l, k, true, dz > 0 ? z + BLOCKS - dz : z - dz - 1, dz > 0, now);
       }
     }
     printsIn(k, l.gen, ox, oz, new Float32Array(strips));
@@ -492,6 +533,33 @@ export class SandWindow {
       r.render(this.full, this.cam);
     }
   }
+  /** the strip `at` (a column of blocks, or with `row` a row of them), new beside kept sand (which lies before it, or after): JOIN_FS over its half block next to it.
+   *  Cost: two copies of 512 kB and 65,536 texels drawn, each time the eye has gone an eighth of the square */
+  private joined(r: THREE.WebGLRenderer, l: Layer, k: number, row: boolean, at: number, before: boolean, now: number): void {
+    const gl = r.getContext() as WebGL2RenderingContext, tex = (r.properties.get(this.target.texture) as { __webglTexture?: WebGLTexture }).__webglTexture;
+    if (!tex || !this.beside) return;
+    const T = N / BLOCKS, H = T / 2, wrap = (v: number) => ((v % BLOCKS) + BLOCKS) % BLOCKS;
+    // the strip's half block by the join, and the kept sand's half block on the other side of it
+    const own = wrap(at) * T + (before ? 0 : H), kept = before ? wrap(at - 1) * T + H : wrap(at + 1) * T;
+    r.setRenderTarget(this.beside);
+    this.reader ??= gl.createFramebuffer();
+    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, this.reader);
+    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, k);
+    const copy = (sx: number, sy: number, w: number, h: number, dx: number, dy: number) => gl.blitFramebuffer(sx, sy, sx + w, sy + h, dx, dy, dx + w, dy + h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    if (row) { copy(0, kept, N, H, 0, 0); copy(0, own, N, H, 0, H); }
+    else for (let i = 0; i < BLOCKS; i++) { copy(kept, i * T, H, T, i * T, 0); copy(own, i * T, H, T, i * T + H, 0); }
+    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    const u = this.join.uniforms, b = l.side / BLOCKS;
+    (u.uHow.value as THREE.Vector4).set(row ? 1 : 0, own, before ? 1 : 0, 0); u.uNow.value = now - this.epoch;
+    (u.uWin.value as THREE.Vector4).set((((l.x * b) % 512) + 512) % 512, (((l.z * b) % 512) + 512) % 512, l.side, 0);
+    (u.uAt.value as THREE.Vector2).set(wrap(l.x) / BLOCKS, wrap(l.z) / BLOCKS);
+    this.full.material = this.join;
+    if (row) this.into(r, k, 0, own, N, H); else this.into(r, k, own, 0, H, N);
+    r.render(this.full, this.cam);
+  }
+  private readonly join: THREE.RawShaderMaterial;
+  /** joined's two half blocks */
+  private readonly beside: THREE.WebGLRenderTarget | null = null;
   private reader: WebGLFramebuffer | null = null;
   /** handDown's small picture, and what draws it into a square */
   private lent: THREE.WebGLRenderTarget | null = null;

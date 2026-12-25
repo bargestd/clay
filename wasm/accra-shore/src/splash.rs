@@ -85,9 +85,12 @@ impl Splashes {
         let e = 0.5 * mass * speed * speed;
         let at = [x, q.level, z];
         let floor = q.level - q.depth;
-        let high = (0.08 * e.max(0.01).powf(0.42)).min(7.0);
+        // (no more water goes up than lies there to be thrown: a thing much wider than the water is deep strikes the bed. A body falling in a hand's depth of the wash
+        // stood in a white crown a metre high, 25 Dec 2026. A foot's or a hoof's width is the measure: theirs is as it was)
+        let held = (q.depth / (0.6 * (wide - 0.13)).max(0.004)).min(1.0).sqrt();
+        let high = (0.08 * e.max(0.01).powf(0.42)).min(7.0) * held;
         let drop = (0.0035 + 0.0011 * e.max(1.0).ln()).min(0.014);
-        let n = 14.0 * e.sqrt();
+        let n = 14.0 * e.sqrt() * held;
         if q.depth < 0.05 {
             // a film: no crown, a low fan along the way it goes
             self.drops(at, t, way, high * 0.6, drop, wide * 0.5, floor, FAN, n * (0.4 + 12.0 * q.depth));
@@ -96,10 +99,10 @@ impl Splashes {
         }
         self.drops(at, t, way, high, drop, wide * 0.5, floor, BURST, n * 0.75);
         // (most of what a hard one throws up is spray, white and torn)
-        if e > 4.0 { self.drops(at, t, way, high * 0.8, 0.05 + 0.3 * wide, wide * 0.45, floor, PUFF, (3.5 * e.powf(0.27)).min(self.most * 4.0)); }
+        if e > 4.0 { self.drops(at, t, way, high * 0.8, 0.05 + 0.3 * wide * held, wide * 0.45, floor, PUFF, (3.5 * e.powf(0.27) * held).min(self.most * 4.0)); }
         self.ring(at, t, (0.45 + 0.1 * e.max(1.0).ln()).min(1.0), wide, q.depth, (e / 40.0).min(1.0));
         if e > 60.0 && self.crowns {
-            let h = high.min(0.3 + 1.1 * wide).max(0.2);
+            let h = high.min((0.3 + 1.1 * wide) * held).max(0.2 * held);
             let die = self.die();
             self.out[1].extend([at[0], at[1], at[2], t, way[0], way[1], h, wide * 0.5, (wide * speed).sqrt() * 0.55, 0.0, (wide / 0.4).min(1.0), die]);
         }
@@ -328,6 +331,31 @@ mod tests {
         let person = t.splashed();
         assert!(nut[1] == 1 && person[0] > nut[0] && !t.dropped(9080.0, 5280.0, 75.0, 4.4, 0.5, 300.0), "{nut:?} {person:?}");
         assert!(t.splash.all.iter().all(|v| v.is_finite()));
+    }
+    #[test]
+    fn a_body_told_in_the_water_splashes_where_nothing_is_known_of_it() {
+        let mut t = sea();
+        let body = |f: u32, y: f32| Touch { kind: kind(BODY, 0.45, f, 0, 5), press: 6.0, len: 75.0, y, ..Touch::default() };
+        // (a pond, or the sea out past the wash: only whoever told knows how high it stands)
+        assert_eq!(tell(&mut t, BY_GAME, &[(9080.0, 5250.0, body(0, 4.26))], 1.0), [0; 5], "over dry land, nothing");
+        let n = tell(&mut t, BY_GAME, &[(9080.0, 5250.0, body(accra_touch::WET, 4.26))], 2.0);
+        assert!(n[0] >= 1 && (t.splash.all[1] - 4.26).abs() < 0.3, "{n:?} at {}", t.splash.all[1]);
+        assert!(t.splash.all.iter().all(|v| v.is_finite()));
+    }
+    #[test]
+    fn a_body_throws_no_more_than_the_water_there_is() {
+        // (75 kg, 0.9 m wide, at 6 m/s; how high the crown stands and the drops go)
+        let of = |depth: f32, mass: f32, speed: f32, wide: f32| {
+            let mut t = sea();
+            t.splash.hit(0.0, 0.0, &Water { level: depth, depth, speed: 0.0, s: 0.0, tip: 0.0, high: 0.0, foot: depth, start: 0.25, up: [0.0, 1.0] }, 1.0, [0.0, 0.0], mass, speed, wide);
+            (t.splash.out[1].get(6).copied().unwrap_or(0.0), t.splash.out[0][6], t.splash.out[0].len())
+        };
+        let (deep, hand, film) = (of(1.0, 75.0, 6.0, 0.9), of(0.06, 75.0, 6.0, 0.9), of(0.04, 75.0, 6.0, 0.9));
+        assert!(deep.0 > 1.2 && deep.1 > 1.5, "{deep:?}");
+        assert!(hand.0 > 0.2 && hand.0 < 0.5 && hand.1 < 0.65 && hand.2 < deep.2, "{hand:?}");
+        assert!(film.0 == 0.0 && film.1 < 0.4, "{film:?}");
+        // (a running foot's splash is as it was)
+        assert_eq!(of(0.06, 1.6, 4.0, 0.12).1, of(1.0, 1.6, 4.0, 0.12).1);
     }
     #[test]
     fn a_splash_point_keeps_its_time() {

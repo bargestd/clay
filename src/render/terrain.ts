@@ -1859,6 +1859,13 @@ const FRAG_MAP = /* glsl */ `
     // the open coast's beach and shallows, where the coast model has shaped the ground
     cBeach = (1.0 - smoothstep(${f1(COAST.beachOut)}, ${f1(COAST.beachOut + 13)}, abs(c0.x))) * coastFade(vLoc);
     cDw = c0.x;
+    // (to the millimetre where the waves wet the sand, as far off as it shows: a card mixes the four texels by 256ths, some six centimetres at a time here,
+    // and the wet sand ended along straight strips of that width, 25 Dec 2026)
+    if (cBeach > 0.0 && cDw > -2.0 && cDw < 24.0 && dist < 30.0) {
+      vec2 cg = ca - 0.5, cf = fract(cg);
+      ivec2 ci = ivec2(floor(cg));
+      cDw = mix(mix(texelFetch(uCoast, ci, 0).x, texelFetch(uCoast, ci + ivec2(1, 0), 0).x, cf.x), mix(texelFetch(uCoast, ci + ivec2(0, 1), 0).x, texelFetch(uCoast, ci + ivec2(1, 1), 0).x, cf.x), cf.y);
+    }
     if (abs(c0.x) < ${COAST_ACTIVE.dw.toFixed(1)} || abs(c0.y) < ${COAST_ACTIVE.s.toFixed(1)}) {
       float fade = coastFade(vLoc);
       #if SEA_BED > 0
@@ -1962,7 +1969,8 @@ const FRAG_MAP = /* glsl */ `
   #if SEA_BED > 0
   // (and on every beach, from the waterline out: the photo has the sea's own blue there and its surf, which showed
   // through the water as the colour of the sand)
-  if (cBeach > 0.0) mac = mix(mac, vec3(0.43, 0.338, 0.221), cBeach * (1.0 - smoothstep(-7.0, 5.0, cDw + (gnoise(wxz * 0.11) - 0.5) * 6.0)) * (1.0 - 0.8 * bLab));
+  // (from 8 m up nothing of it is left, whatever the noise says)
+  if (cBeach > 0.0 && cDw < 8.0) mac = mix(mac, vec3(0.43, 0.338, 0.221), cBeach * (1.0 - smoothstep(-7.0, 5.0, cDw + (gnoise(wxz * 0.11) - 0.5) * 6.0)) * (1.0 - 0.8 * bLab));
   #endif
   // ---- ground classes: the four nearest 10 m cells (jittered borders) at any distance for water; close up their
   // textures, height-blended
