@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import { SEA_BREEZE } from '../../core/wind';
 import { SAND_KIND_MOST, SAND_KINDS, SAND_WARM, kindsTable, type SandKindRec } from '../../shore/settings';
 import { WRACK_STEP, type BeachRec } from '../../shore/lines';
+import { REACH } from '../../gen/terrainMaps';
 import { AT_CELL } from '../antiTile';
 import { TURF_MAP_GLSL } from '../grassGlsl';
 import { CLOUD_FOR } from './clouds';
@@ -63,7 +64,28 @@ export const winU = {
   uSwH: { value: new THREE.Vector3(-100, -100, -100) }, uSwV: { value: new THREE.Vector3() },
   /** how far up the waves have planed the sand (m; -100: no waves run) */
   uSwP: { value: -100 },
+  // the same place by place (washRibbon.ts): a straight line along the shore at the eye (a place on it from the ground's origin, x and z; its way), and from where to
+  // where along it that is known (m)
+  uSwR: { value: new THREE.Vector4(0, 0, 1, 0) }, uSwQ: { value: new THREE.Vector2(1e5, 1e5) },
 };
+
+/** how wet the waves have the sand at a place near the shore, by where they ran there and when (wasm/accra-shore runs.rs `Along`, in the coast field's first rows:
+ *  terrainMaps.ts REACH). Two reads; wants uCoast. `d`: the place from the line's own, x east and z south (m). x: how wet (0 to 1), y: how surely */
+export const SAND_REACH_GLSL = /* glsl */ `
+  uniform vec4 uSwR; uniform vec2 uSwQ;
+  vec2 sandReach(vec2 d) {
+    float t = dot(d, uSwR.zw), sure = smoothstep(uSwQ.x, uSwQ.x + 20.0, t) * (1.0 - smoothstep(uSwQ.y - 20.0, uSwQ.y, t));
+    if (sure <= 0.0) return vec2(0.0);
+    vec2 px = 1.0 / vec2(textureSize(uCoast, 0));
+    // (how far the first of the places up the beach lies from the line there, which column of the sea's that is in, and what a metre farther is up the beach and along)
+    vec4 g = textureLod(uCoast, vec2(0.5, t + ${(REACH.rows / 2).toFixed(1)} + 0.5) * px, 0.0);
+    float n = dot(d, vec2(-uSwR.w, uSwR.z)) - g.x, b = clamp(n * g.z * 4.0, 0.0, ${((REACH.wide - 1) * 3).toFixed(1)} - 0.001), r = floor(b), k = floor((r + 0.5) / 3.0);
+    // (four places up the beach a texel, the last of them the next one's first: any two neighbours in one read)
+    vec4 q = textureLod(uCoast, vec2(1.5 + k, clamp(g.y + n * g.w + ${(REACH.rows / 2).toFixed(1)}, 0.0, ${REACH.rows - 1}.0) + 0.5) * px, 0.0);
+    r -= 3.0 * k;
+    vec2 w = r < 0.5 ? q.xy : r < 1.5 ? q.yz : q.zw;
+    return vec2(mix(w.x, w.y, fract(b)), sure);
+  }`;
 
 /** the patches' map, read as the grass patches' is (one reader, grassGlsl.ts turfGlsl, under the sand's names) */
 const MAP = `${TURF_MAP_GLSL.replace(/\buTf(\w+)/g, 'uSm$1').replace(/\btf([DSIOW])\b/g, 'sm$1').replace(/\bturf(At|Wander|Cover)\b/g, 'sand$1')}
@@ -96,7 +118,7 @@ export const SAND_PARS = /* glsl */ `
     vec3 on = uSwV * (1.0 - smoothstep(uSwH + 0.3, uSwH + 1.3 + blur, vec3(up)));
     float w = max(mix(0.95, on.x, clamp((up - 0.3 - uSwC.w) / max(uSwH.x - uSwC.w, 0.5), 0.0, 1.0)), max(on.y, on.z));
     return max(w, 0.76 * (1.0 - smoothstep(uSwC.z - 0.6, uSwC.z + 0.9 + blur, up)));
-  }
+  }${SAND_REACH_GLSL}
   #endif
   #if SAND_KINDS + SAND_FLAT > 0
   uniform vec4 uSdK[${SAND_KIND_MOST * 3}];
@@ -464,11 +486,17 @@ export const SAND_LAY = /* glsl */ `
         // window's shine ended 15 m off, in a ring that looks a ruled line from a standing eye)
         // (rained on for some minutes the sand is wet on both sides of the waves' line, and the line goes soft: hard, the last wave's reach lay in the wet sand
         // as a pale tongue with a cut edge, 25 Dec 2026)
+        // (and place by place for some sixty metres either way along the shore, by where the waves ran there. By the one number the wet sand ended in an edge round
+        // the eye, some 4.5 m off with one square, wherever a wave had come farther or less far than that, 25 Dec 2026)
+        vec2 sdRe = cBeach * sdLow > 0.0 ? sandReach(vRel.xz - uSwR.xy) : vec2(0.0);
         #ifdef RAIN_WET
-        sdStill = cBeach * sdLow * sandWashed(up, 6.0 * smoothstep(60.0, 420.0, uRain.y));
+        float sdLong = smoothstep(60.0, 420.0, uRain.y);
+        sdRe.y *= 1.0 - sdLong;
+        sdStill = sdRe.y < 1.0 ? sandWashed(up, 6.0 * sdLong) : 0.0;
         #else
-        sdStill = cBeach * sdLow * sandWashed(up, 0.0);
+        sdStill = sdRe.y < 1.0 ? sandWashed(up, 0.0) : 0.0;
         #endif
+        sdStill = cBeach * sdLow * mix(sdStill, 0.95 * sdRe.x, sdRe.y);
         #ifdef RAIN_WET
         // (what stands on the wet sand is mirrored in it, and less and less for some metres up the rained-on sand: the wet itself ends within half a metre,
         // and a horse's image ended there in a ruled line while the shine went on, 25 Dec 2026)
@@ -790,7 +818,9 @@ export const SAND_LOW = /* glsl */ `
   // (and wet where the wash has been, shining while the water still stands in it: two lookups, only as far up as the waves come. The older ones'
   // places too, which lie farther up than the last one's: left out, their wet sand was cut off along the coast field's steps, 25 Dec 2026)
   if (uSwC.w > -50.0 && cBeach > 0.0 && cDw < max(max(uSwC.z, uSwC.w), max(uSwH.x, max(uSwH.y, uSwH.z))) + 5.0) {
-    float lw_ = cBeach * sandWashed(cDw + (sandNoise(wxz * 0.11 + 3.1).x - 0.5) * 2.6 + (sandNoise(wxz * 0.9 + 7.7).x - 0.5) * 0.7, 0.0) * (1.0 - gWet);
+    vec2 lr_ = sandReach(vRel.xz - uSwR.xy);
+    float lw_ = lr_.y < 1.0 ? sandWashed(cDw + (sandNoise(wxz * 0.11 + 3.1).x - 0.5) * 2.6 + (sandNoise(wxz * 0.9 + 7.7).x - 0.5) * 0.7, 0.0) : 0.0;
+    lw_ = cBeach * mix(lw_, 0.95 * lr_.x, lr_.y) * (1.0 - gWet);
     // (planed by the waves: the trodden sand's bumps and spots gone from it, and what shines is the flat of the water in it)
     float lp_ = smoothstep(0.35, 0.72, lw_);
     mac = mix(mac, vec3(0.292, 0.231, 0.124) * mix(1.0, clamp(glum(mac) / 0.327, 0.6, 1.3), 0.25), 0.85 * lp_) * mix(1.0, 0.56, smoothstep(0.0, 0.62, lw_));

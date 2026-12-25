@@ -638,11 +638,8 @@ The main session went through the game's shots and passed them; the fainter edge
 
 **Still wrong**
 
-- **A fainter edge is left on Medium, and it can read as a straight line with a corner.** About 4.5 m from the eye, trodden sand meets planed sand (along the edge, moments 2 and 5; out to sea, moment 2). It is not the join. Between 2.9 and 6.2 m the ground stops
-  asking the window what is wet and goes by one number for the whole beach (`sandGlsl.ts`, `swK` against `n_`); where a wave ran farther up here than that number says, the two disagree, and the noise that is to break up the change is 5 and 22 m wide, so
-  it is a clean arc. Proved by drawing that contour from the shader's own sums over the shots: it lies on the edge. The same code runs on High and Ultra, where the change lies farther off; not looked for there. A finer noise would only bend it, and
-  Medium has none to spare. What would mend it: the waves' reach told for several places along the shore near the eye (`runs.rs`) in place of one, so both sides say the same. Not built: new work.
-- A strip newly come in is still a guess of where the water was, only without the cut.
+- **A fainter edge was left on Medium**, about 4.5 m from the eye, where the sand stopped asking the window what is wet and went by one number for the whole beach. Mended the same evening: the next part.
+- A strip newly come in was a guess of where the water had been. Now it is known: the next part.
 - From before: the legs and tail of a horse stepped in the wet sand's mirror; faint stripes under the canoe in it; the line between trodden and planed sand along the last wave's reach is sharp; Low's wet sand shines little; Medium's sand is a little
   yellow for the first seconds; faint shoe prints with square corners in High's and Ultra's wet sand from 3 m.
 
@@ -663,6 +660,47 @@ Per preset: no new Quality field; follows surf and shoreSand (low 0, medium 1, h
 Bench flight: not run
 ```
 
+## How far the waves came, place by place (25 Dec 2026)
+
+Asked ("Mend it"): the edge left in the sand about 4.5 m from the eye on Medium.
+
+**Cause.** Near the eye the sand is as wet as the window recorded it; from 2.9 to 6.2 m out on Medium (farther on High and Ultra) it went by one set of numbers for the whole beach, a mean of the columns within 30 m. Waves do not run alike along a beach:
+where one had run 2 m farther than the mean, the wet sand stopped in an arc round the eye. On Low, all of whose wash is those numbers, it was a step in the wet sand and an edge that had nothing to do with where the water had been.
+
+**What was built**
+
+- `wasm/accra-shore/src/runs.rs` `Along`: how wet the sand is, every quarter of a metre up the beach (6 m below the tide's waterline to 18 m above it, and it goes with the tide) at every column of the sea's block, 80 m to either side of the eye. Wetted and dried by the window's own
+  rule (`washRibbon.ts` `WIPE_FS`): 1 under the film, the 1.15 m the sand drinks past it, less by a third in 30 s. The columns are handed along with the eye, the wet stays where it lies. With it a straight line along the shore at the eye, and for every metre
+  of that how far off the shore lies and which column is there, so that a place is found in one read on a shore that bends.
+- It lies in the coast field's texture, in 160 rows added before its own (`terrainMaps.ts` `REACH`): the ground's shader is at the 16 textures it may have, and reads that one anyway. Sent when the sea's block has moved on, 32 times a second at most, 42 kB.
+- `sandGlsl.ts` `sandReach`: two reads. The sand past the window, and all of Low's wash, go by it, and by the old numbers only from about 60 m along, where it gives way over 20 m; in long rain as before.
+- `sandWindow.ts` `KNOWN_FS`, `fill`: a strip or a square newly come onto is filled from the same record, no longer from a guess of the waves' high mark.
+
+**Looked at.** The same moment as it was and as it is, contrast raised, no page, shader or GL error in any run:
+the full game at Labadi on all four presets (along the shore, out to sea, 3 m straight down, 25 m up, three moments each; a walk along the water's edge); the shore's own page on all four, on Medium also set down 150 m along the beach, walked, with a low sun, at night, and
+in rain just begun, two minutes old and ten. On Medium the dry tongue round the eye is gone; on Low the step in the wet sand and its ragged edge; on High and Ultra a dry or wet tongue 10 to 20 m off. Long rain looks as it did.
+
+**Still wrong.** Beyond about 60 to 80 m along the shore the one number for the whole beach still holds, giving way over 20 m; no edge was seen there. After a hitch the sand is a frame behind a climbing wave: a pale strip under the water's edge, about 0.3 m wide after 0.3 s at 1.5 m/s, gone
+in a frame or two; in steps of 1/60 s only a few centimetres. Two of the game's shots (Low, Medium) show it 2 m wide. That fits the page standing still while its picture is taken, but it was not looked at in the game at a running frame rate. Not timed, and the terrain's texture count
+was not counted again (none was added). Seen in the pictures as it was too, and left: on Medium a walker's shadow cut off straight at its far end from 3 m above; the older ones listed further up.
+
+**TypeScript left, and why.** `washRibbon.ts`, `sandWindow.ts`: GL calls and shader text. `cargo test` of the crate: 43 passed, four of them new (each place its own reach on a shore bending either way, read back as the shader reads it: the wet ends within
+0.3 m of where it should; the wet stays where it lies as the eye goes by; it dries, and a stretch unseen is filled; it goes down the beach with the tide and up again). `tsc` clean.
+
+```
+Perf: how far the waves came, place by place
+Scales with: 128 columns (Low, Medium) or 160 (High, Ultra), whatever the city; in the shader with the pixels of beach the waves come near
+Frame, before -> after: NOT TIMED (no timings until Kobina says so). By count:
+  main thread: one call into wasm where there was one, 32 times a second at most, over 12,416 floats (Low, Medium) or 15,520 (High, Ultra), and one texSubImage2D of 42 kB
+  ground, sand near the waves: +2 filtered reads a pixel; on Low less 2 noises and the old sums within 60 m, on the others less the old sums
+  a strip newly come onto: a full-screen triangle in it where the ribbon's mesh was drawn
+Draws: none more in a still frame. Programs: +1 where there is a window (KNOWN_FS), warmed at load
+GPU memory: +132 kB (160 rows of 103 texels at 8 bytes in the coast field's texture, now 103 by 3600)
+Module: accra_shore_bg.wasm 266,514 -> 277,571 bytes
+Per preset: no new Quality field; there with shorePrints and the sea (all four), nothing sent without them
+Bench flight: not run
+```
+
 ## Files
 
 Since b71f6328. Where others changed a file too, only the part named is this session's.
@@ -677,4 +715,18 @@ src/wasm/shore/accra_shore_bg.wasm (built 25 Dec, 17:26, with every session's sh
 src/wasm/shore/accra_shore.js (written by the same build; what changed in them is the others' calls)
 src/wasm/shore/accra_shore.d.ts (the same)
 src/wasm/shore/accra_shore_bg.wasm.d.ts (the same)
+docs/worklog/shore-session.md
+
+Since 0fa2a3b9 (how far the waves came, place by place). All of it this session's:
+
+wasm/accra-shore/src/runs.rs
+src/gen/terrainMaps.ts
+src/render/shore/washRibbon.ts
+src/render/shore/sandGlsl.ts
+src/render/shore/sandWindow.ts
+src/render/shore/prints.ts
+src/wasm/shore/accra_shore_bg.wasm (built 25 Dec, 21:17)
+src/wasm/shore/accra_shore.js
+src/wasm/shore/accra_shore.d.ts
+src/wasm/shore/accra_shore_bg.wasm.d.ts
 docs/worklog/shore-session.md

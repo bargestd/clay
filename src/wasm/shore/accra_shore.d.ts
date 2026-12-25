@@ -186,6 +186,11 @@ export class Plunge {
 export class Runs {
     free(): void;
     [Symbol.dispose](): void;
+    line(): number;
+    /**
+     * the places' map, ROWS x WIDE texels of four half floats, and its line's six 64-bit floats (`Along`), as of the last step
+     */
+    map(): number;
     /**
      * `n`: the floats of the block's header and columns
      */
@@ -495,6 +500,8 @@ export interface InitOutput {
     readonly plunge_take: (a: number, b: number) => void;
     readonly plunge_tips: (a: number, b: number, c: number, d: number) => void;
     readonly plunge_turn: (a: number, b: number) => void;
+    readonly runs_line: (a: number) => number;
+    readonly runs_map: (a: number) => number;
     readonly runs_new: (a: number) => number;
     readonly runs_out: (a: number) => number;
     readonly runs_room: (a: number) => number;

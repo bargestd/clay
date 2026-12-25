@@ -149,6 +149,9 @@ export function coastTexels(c: CoastGrid): Uint16Array {
 
 /** bands of the coast field's atlas, at most (the shaders' uniform array) */
 export const COAST_BANDS = 32;
+/** The atlas's first rows are not the coast's: how wet the waves have the sand, place by place along the shore round the eye (wasm/accra-shore runs.rs ROWS, WIDE;
+ *  written by render/shore/washRibbon.ts, read by sandGlsl.ts sandReach). The ground's shader is at the sixteen textures it may have, and reads this one anyway */
+export const REACH = { rows: 160, wide: 33 } as const;
 
 /** The coast field for the GPU as an atlas (`coastAtlas`): `bands` holds per band its first grid column, its first
  *  grid row, its first atlas row and the rows it keeps; a band is `bandW` grid columns wide and stored `bandW + 3`. */
@@ -187,17 +190,17 @@ export function coastAtlas(c: CoastGrid): CoastAtlas {
     n = Math.ceil(c.w / bandW);
     let total = 0;
     for (let b = 0; b < n; b++) total += rows[b * 2 + 1] - rows[b * 2];
-    if ((total <= 4096 && n <= COAST_BANDS) || bandW >= c.w) break;
+    if ((total + REACH.rows <= 4096 && n <= COAST_BANDS) || bandW >= c.w) break;
     bandW *= 2;
   }
   const W = bandW + 3, bands = new Float32Array(COAST_BANDS * 4);
-  let H = 0;
+  let H: number = REACH.rows;
   for (let b = 0; b < n; b++) {
     const r0 = rows[b * 2], k = rows[b * 2 + 1] - r0;
     bands.set([b * bandW - 1, r0, H, k], b * 4);
     H += k;
   }
-  const data = new Uint16Array(W * Math.max(1, H) * 4);
+  const data = new Uint16Array(W * H * 4);
   for (let b = 0; b < n; b++) {
     const col0 = bands[b * 4], r0 = bands[b * 4 + 1], a0 = bands[b * 4 + 2], k = bands[b * 4 + 3];
     for (let r = 0; r < k; r++) {
@@ -217,7 +220,7 @@ export function coastAtlas(c: CoastGrid): CoastAtlas {
       }
     }
   }
-  return { data, w: W, h: Math.max(1, H), bandW, n, bands };
+  return { data, w: W, h: H, bandW, n, bands };
 }
 
 /**

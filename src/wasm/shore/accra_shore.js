@@ -603,6 +603,21 @@ export class Runs {
         wasm.__wbg_runs_free(ptr, 0);
     }
     /**
+     * @returns {number}
+     */
+    line() {
+        const ret = wasm.runs_line(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the places' map, ROWS x WIDE texels of four half floats, and its line's six 64-bit floats (`Along`), as of the last step
+     * @returns {number}
+     */
+    map() {
+        const ret = wasm.runs_map(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * `n`: the floats of the block's header and columns
      * @param {number} n
      */

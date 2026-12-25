@@ -38,7 +38,7 @@ export async function makePrints(o: PrintsOptions): Promise<ShorePrints | null> 
     : new SandWindow(o.renderer, o.terrain.u, COAST_FIELD_GLSL, pics, o.q.shoreSand, told, o.shapes, sandSoft, o.wet, foam, o.q.shoreCloud);
   if ('mesh' in p) { o.scene.add(p.mesh, p.laid); if (p.clouds) o.scene.add(p.clouds.mesh); } else p.onBox = (b) => o.terrain.setSandWindow(b);
   // (Low has no window for the wash to be drawn into: how far it comes, and its sand is wet up to there)
-  const reach = flat ? new (await import('./washRibbon')).WashReach() : null;
+  const reach = flat ? new (await import('./washRibbon')).WashReach(o.renderer, o.terrain.u.uCoast) : null;
   if (reach) void loadShore();
   let shapes = o.shapes, tracks: readonly TrackRec[] = [], turn = 0, tellAt = 0;
   // (Low's marks lie as they were made until they are asked for again)
@@ -47,7 +47,7 @@ export async function makePrints(o: PrintsOptions): Promise<ShorePrints | null> 
   return {
     update(c, g, sand, sea, deeps) {
       p.update(c, g, sand, sea);
-      if (reach) { if (sand && sea) reach.read(sea, c.x, c.z, 40); reach.tell(!!sea); }
+      if (reach) { if (sand && sea) reach.read(sea, c.x, c.z, 40); reach.tell(!!sea, g); }
       // (the worker takes what the wash runs over out of what it keeps, eight times a second: no more than one block on its way)
       if (sand && sea && performance.now() - tellAt > 125 && washTell(sea, deeps)) tellAt = performance.now();
     },

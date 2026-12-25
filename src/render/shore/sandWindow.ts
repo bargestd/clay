@@ -23,7 +23,7 @@ import { memory } from '../../stream/memory';
 import { onSheets, printsIn, printsKeep, sheetBack, type PrintSheet } from '../../shore/client';
 import { PRINT_LIFE, PRINT_PICS, printsKept, shapeTable, type PrintShapeRec } from '../../shore/prints';
 import { SAND_KIND_MOST } from '../../shore/settings';
-import { SAND_MAP_GLSL, sandU, winU } from './sandGlsl';
+import { SAND_MAP_GLSL, SAND_REACH_GLSL, sandU, winU } from './sandGlsl';
 import { NOISE, SEA, WashRibbon } from './washRibbon';
 import { shoreNow } from '../../shore/clock';
 import { CLOUD_FOR, CLOUD_GLSL, CLOUD_LOOK_GLSL, Clouds, SPREAD_FOR } from './clouds';
@@ -240,6 +240,19 @@ const JOIN_FS = /* glsl */ `
     if (f > 0.0) t = max(t, uNow - 22.0 * (0.9 - f));
     o = vec4(0.0, 0.0, f > 0.0 ? -(f + 0.22 + max(uNow - t, 0.0) / 22.0) : 0.0, t);
   }`;
+/** ground new to the squares: as wet as the waves left it, by the record kept of them along the shore (sandGlsl.ts sandReach), its edge as uneven as the ribbon's own */
+const KNOWN_FS = /* glsl */ `
+  precision highp float; precision highp int; precision highp sampler2D;
+  uniform sampler2D uCoast; uniform vec4 uWin; uniform vec2 uAt, uFrom; uniform float uNow;      // (uWin: the square's corner for the noise, its side; uFrom: its corner from the line's place)
+  in vec2 vT;
+  out vec4 o;
+  ${NOISE}${SAND_REACH_GLSL}
+  void main() {
+    vec2 w = fract(vT - uAt) * uWin.z, p = uWin.xy + w;
+    float wet = sandReach(uFrom + w + vec2(-uSwR.w, uSwR.z) * (0.5 * (nse(p * 1.9 + 7.1) * 0.6 + nse(p * 7.3) * 0.4) - 0.25)).x;
+    if (wet < 0.004) discard;
+    o = vec4(1.0, 1.0, 1.0, uNow + 90.0 * log(min(wet, 1.0)));
+  }`;
 const PLAIN_FS = /* glsl */ `
   precision highp float;
   uniform vec4 uV;
@@ -295,6 +308,8 @@ export class SandWindow {
   onBox: ((box: readonly [number, number, number, number] | null) => void) | null = null;
   private box: [number, number, number, number] | null = null;
   private ribbon: WashRibbon | null = null;
+  private readonly known: THREE.RawShaderMaterial;
+  private readonly coast: { value: THREE.Texture | null };
 
   constructor(private readonly renderer: THREE.WebGLRenderer, ground: Record<string, { value: unknown }>, coast: string, pics: { tex: THREE.DataArrayTexture; squares: Float32Array },
     count: number, told: number, shapes: readonly PrintShapeRec[], soft: Float32Array, wet: { value: number }, private readonly foam: THREE.Texture | null, clouds = 0) {
@@ -333,6 +348,9 @@ export class SandWindow {
       this.cloud.frustumCulled = false;
     }
     this.plain = raw({ vertexShader: FULL_VS, fragmentShader: PLAIN_FS, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uV: { value: new THREE.Vector4() } } });
+    this.coast = ground.uCoast as { value: THREE.Texture | null };
+    this.known = raw({ vertexShader: FULL_VS, fragmentShader: KNOWN_FS, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+      uniforms: { uCoast: this.coast, uSwR: winU.uSwR, uSwQ: winU.uSwQ, uWin: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector2() }, uFrom: { value: new THREE.Vector2() }, uNow: { value: 0 } } });
     this.taken = raw({ vertexShader: FULL_VS, fragmentShader: TAKEN_FS, blending: THREE.NoBlending, uniforms: { uFrom: { value: null }, uLie: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector2() }, uNow: { value: 0 } } });
     this.join = raw({ vertexShader: FULL_VS, fragmentShader: JOIN_FS, blending: THREE.NoBlending, uniforms: { uFrom: { value: null }, uHow: { value: new THREE.Vector4() }, uWin: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector2() }, uNow: { value: 0 } } });
     if (foam) {
@@ -353,7 +371,7 @@ export class SandWindow {
       r.setRenderTarget(this.target, 0);
       this.stamp.geometry.instanceCount = 1; r.render(this.stamp, this.cam);
       const own = this.stamp.material; this.stamp.material = this.spot; r.render(this.stamp, this.cam); this.stamp.material = own; this.stamp.geometry.instanceCount = 0;
-      for (const m of [this.wear, this.plain, this.taken, this.join]) { this.full.material = m; r.render(this.full, this.cam); }
+      for (const m of [this.wear, this.plain, this.taken, this.join, this.known]) { this.full.material = m; r.render(this.full, this.cam); }
       if (this.cloud) { this.cloud.geometry.instanceCount = 1; r.render(this.cloud, this.cam); this.cloud.geometry.instanceCount = 0; }
     });
   }
@@ -373,9 +391,9 @@ export class SandWindow {
     const stirred = !!this.clouds && this.clouds.on(now) && now - this.clouded > 0.1;
     let work = stirred || this.queue.length > 0 || this.spots.length > 0 || (now < this.until && now - this.turned > 0.5) || now - this.epoch > EPOCH;
     for (const l of this.layers) { const b = l.side / BLOCKS; if (Math.round(camera.x / b) - BLOCKS / 2 !== l.x || Math.round(camera.z / b) - BLOCKS / 2 !== l.z) { work = true; break; } }
-    const wash = !!sea && !!this.foam && sea[SEA.version] >= 1 && (this.ribbon ??= new WashRibbon(sea[SEA.columns], sea[SEA.nodes], this.foam)).due(sea, camera.x, camera.z, this.layers[this.layers.length - 1].side / 2);
+    const wash = !!sea && !!this.foam && sea[SEA.version] >= 1 && (this.ribbon ??= new WashRibbon(sea[SEA.columns], sea[SEA.nodes], this.foam, this.renderer, this.coast)).due(sea, camera.x, camera.z, this.layers[this.layers.length - 1].side / 2);
     // (how far the waves come, for the whole beach in view: near the water or not, and left as it was when no sand is near)
-    this.ribbon?.tell(!!sea);
+    this.ribbon?.tell(!!sea, origin);
     if (wash) { work = true; this.live = Math.max(this.live, now + WET_FOR); }
     else if (!sea || (this.ribbon && this.ribbon.far)) this.bare = true;
     if (work) this.within((r) => {
@@ -390,7 +408,8 @@ export class SandWindow {
       if (wash) {
         for (let k = 0; k < this.layers.length; k++) {
           this.into(r, k, 0, 0, N, N);
-          this.wetted(r, this.layers[k], this.bare || this.ribbon!.moved ? 2 : 0, now);
+          if (this.bare || this.ribbon!.moved) this.fill(r, this.layers[k], now);
+          this.wetted(r, this.layers[k], now);
         }
         // (every square alike, and so with the block's every move along the beach: after a jump of the eye the old block reached
         // over half of the new square, and the wet sand ended in a line straight up the beach)
@@ -477,11 +496,10 @@ export class SandWindow {
       if (k + 1 < this.layers.length) this.handDown(r, l, k, strips, now);
       else {
         for (let q = 0; q < strips.length; q += 4) {
-          // (nothing knows what lies there: wet as far as the water lately reached. Only there: laid over the rest too, the
-          // widest square was wetter than the finer ones in it, and they ended in a line)
+          // (only there: laid over the rest too, the widest square was wetter than the finer ones in it, and they ended in a line)
           const wide = strips[q + 2] - strips[q] > b * 1.5, tall = strips[q + 3] - strips[q + 1] > b * 1.5;
           this.into(r, k, wide ? 0 : wrap(x + Math.round(strips[q] / b)) * T, tall ? 0 : wrap(z + Math.round(strips[q + 1] / b)) * T, wide ? N : T, tall ? N : T);
-          this.wetted(r, l, 1, now);
+          this.fill(r, l, now);
         }
         // (the sides first, then the ends over the whole width: the corner carries on from both)
         if (over && dx) this.joined(r, l, k, false, dx > 0 ? x + BLOCKS - dx : x - dx - 1, dx > 0, now);
@@ -491,13 +509,21 @@ export class SandWindow {
     printsIn(k, l.gen, ox, oz, new Float32Array(strips));
     (this.asked[k] ??= []).push({ gen: l.gen, ox, oz, strips });
   }
-  /** no square knows yet what the wash has wetted (none has been in reach): all of them guess at once, alike */
+  /** no square knows yet what the wash has wetted (none has been in reach): all of them are filled at once, alike */
   private bare = true;
-  /** the wash into the square bound now: as it runs (0), a guess at what it lately wetted (1), or both */
-  private wetted(r: THREE.WebGLRenderer, l: Layer, how: number, now: number): void {
-    const b = l.side / BLOCKS, fx = l.x / BLOCKS - Math.floor(l.x / BLOCKS), fz = l.z / BLOCKS - Math.floor(l.z / BLOCKS);
-    if (how) this.ribbon!.draw(r, l.x * b, l.z * b, l.side, fx, fz, true, now - this.epoch);
-    if (how !== 1) this.ribbon!.draw(r, l.x * b, l.z * b, l.side, fx, fz, false, now - this.epoch);
+  /** the wash as it runs, into the square bound now */
+  private wetted(r: THREE.WebGLRenderer, l: Layer, now: number): void {
+    const b = l.side / BLOCKS;
+    this.ribbon!.draw(r, l.x * b, l.z * b, l.side, l.x / BLOCKS - Math.floor(l.x / BLOCKS), l.z / BLOCKS - Math.floor(l.z / BLOCKS), now - this.epoch);
+  }
+  /** what the waves wetted before the square came there (KNOWN_FS), into the part of it bound now */
+  private fill(r: THREE.WebGLRenderer, l: Layer, now: number): void {
+    const u = this.known.uniforms, b = l.side / BLOCKS, [x, z] = this.ribbon!.from;
+    (u.uWin.value as THREE.Vector4).set((((l.x * b) % 512) + 512) % 512, (((l.z * b) % 512) + 512) % 512, l.side, 0);
+    (u.uAt.value as THREE.Vector2).set(l.x / BLOCKS - Math.floor(l.x / BLOCKS), l.z / BLOCKS - Math.floor(l.z / BLOCKS));
+    (u.uFrom.value as THREE.Vector2).set(l.x * b - x, l.z * b - z); u.uNow.value = now - this.epoch;
+    this.full.material = this.known;
+    r.render(this.full, this.cam);
   }
   /** what the wash left (its time and its foam) on ground a square comes onto, from the next wider one: else the foam went
    *  out in a line as one walked up to it. Drawn (TAKEN_FS), and only where the sea runs: copied with the GPU's own smoothing, a wet place
