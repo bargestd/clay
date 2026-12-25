@@ -641,6 +641,8 @@ Any regression against the previous milestone is reported to you before moving o
   - npm dependencies (MIT, Zlib, ISC).
 - **No GPL code ships.** CGAL's Straight_skeleton_2 (used by the `straight-skeleton` npm v3 and `@matthewjacobson/str8` wasm builds) and the Rust `straight-skeleton` and `surfer2` crates are GPL. StrandedKitty's pure-TS v1 (MIT) is a usable reference.
 - **No spiderbench code, shaders or assets** (view-only licence). We study its approach only.
+  (Not kept to: some of it is in the game, listed under "spiderbench" in `ATTRIBUTION.md`, and has to go or be allowed in
+  writing before the game is published. Found on 25 Dec 2026.)
 - **No Google imagery** in the repo, traced or used as textures. Reference notes hold links and observations only.
 
 ## 12. Decisions

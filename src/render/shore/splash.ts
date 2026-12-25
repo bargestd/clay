@@ -289,6 +289,9 @@ const RING_FS = /* glsl */ `${HEAD}${DEPTH}
     // a packet of three or four rings, the longest ahead, spreading as it runs
     float wl = 0.045 + 0.05 * min(t, 1.5) + 0.25 * vR.z, w = (R - d) / wl, env = exp(-pow((w - 1.1) / (0.9 + 0.7 * t), 2.0)) * step(0.0, R + wl - d);
     float s = vR.y * 0.34 * sin(6.2832 * w * (1.0 + 0.12 * w)) * env * gone * sqrt(vR.z + 0.06) / sqrt(max(d, 0.05) + 0.06) * smoothstep(0.35, 0.15, uPx * vZ / wl);
+    float lace = texture(uFoam, vW.xz / 1.1 + vF.z).r, big = texture(uFoam, vW.zx / 3.7 + vF.z * 1.7).r;
+    // (as it runs the sea's own waves break it up: whole all the way round, a swimmer's rings one in another were a record's grooves)
+    s *= mix(1.0, 1.35 * smoothstep(0.15, 0.6, big), smoothstep(0.15, 0.9, t));
     vec3 v = normalize(cameraPosition - vW), n = normalize(vec3(-vP.x / max(d, 1e-3) * s, 1.0, -vP.y / max(d, 1e-3) * s)), r = reflect(-v, n), r0 = vec3(-v.x, v.y, -v.z);
     float f = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0), f0 = 0.02 + 0.98 * pow(1.0 - max(v.y, 0.0), 5.0);
     vec3 dl = mix(uHor, uSkyCol, sqrt(clamp(r.y, 0.0, 1.0))) * f - mix(uHor, uSkyCol, sqrt(clamp(r0.y, 0.0, 1.0))) * f0;

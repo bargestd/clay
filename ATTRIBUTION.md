@@ -1,7 +1,10 @@
 # Attribution and licences
 
-The in-game credits (the status bar's credits drop-up, `src/editor/ui/Credits.tsx`, with the short form always on its
-button) carry the same list from the manifest's `attribution`. Keep both up to date.
+The credits people see come from two lists: the map data's lines in the manifest's `attribution` (`pipeline/accra_pipeline/pack.py`), and
+everything else from outside in `src/credits/models.json`. The editor shows them (`src/editor/ui/Credits.tsx`, from the Debug drop-up), and
+`node tools/credits.mjs` (part of `npm run build`) writes them into `public/credits.html`, which the game that ships opens from the
+full-screen map (M). **A model, texture, clip or recording brought in from outside gets a row here and a row in that list, in the same
+change; where the author or licence cannot be told, "unknown"** (Kobina, 25 Dec 2026).
 
 ## Data shipped in `public/data`
 
@@ -141,16 +144,16 @@ fonts themselves are not shipped.
 
 | Model | Author | Licence | Used for |
 |---|---|---|---|
-| "Metal Billboard Advertising Single Sided [Free]" (Sketchfab) | Jotrain Models | CC BY 4.0 | the monopole: head, pole, beam |
-| "Billboard (.psd layered texture maps included)" (Sketchfab) | TampaJoey | CC BY 4.0 | the two-faced lattice board |
-| "Street billboard" (Sketchfab) | Huub Ritfeld | CC BY 4.0 | the median lightbox |
-| Standing chalk signboard (Sketchfab) | Saandy | used with attribution (Kobina, 16 Dec 2026) | the A-frame |
+| "Metal Billboard Advertising Single Sided [Free]", sketchfab.com/3d-models/metal-billboard-advertising-single-sided-free-33c164cf9e4346d1b48eb0c49cb2643f | Jotrain Models | CC BY 4.0 | the monopole: head, pole, beam |
+| "Billboard (.psd layered texture maps included)", sketchfab.com/3d-models/billboard-psd-layered-texture-maps-included-20d1a51fbfa94373900e29de74a0f9ee | TampaJoey | CC BY 4.0 | the two-faced lattice board |
+| "Street billboard", sketchfab.com/3d-models/street-billboard-2e0e7e7046044f70b6283547d7f243a9 | Huub Ritfeld | CC BY 4.0 | the median lightbox |
+| Standing chalk signboard (Sketchfab) | Saandy | **unknown**: used with attribution (Kobina, 16 Dec 2026); no licence or link recorded | the A-frame |
 
 ## The sea (`src/render/gpuocean/vendor`, `public/water`)
 
 gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`): its renderer and shaders, and its
-three photographic foam plates (`public/water/foam_*.jpg`). **The plates' source and licence are not recorded here
-yet** (they came with gpuocean): to be filled in before the game is published.
+three photographic foam plates (`public/water/foam_*.jpg`). **The plates' author, source and licence are
+unknown** (they came with gpuocean): to be filled in before the game is published.
 
 The way the wash's foam is laid in two sheets by turns (`src/render/gpuocean/froth.wgsl`, `ocean.wgsl`) is after `foamLayer` of the
 "Strand" scene of [anywater](https://github.com/apekshik/anywater) (MIT; its own notices name Ultra Water by Humpalumps and a hash by
@@ -170,7 +173,7 @@ trees from playground and game"): its plant models (`models.bin`), its barks (`b
 tools that read them back (`tools/veg/bake.mjs`, `palms.mjs`, `palmpatch.mjs`, `trunkpatch.mjs`) are deleted, and
 every tree is Eden Tree's (the next section). **Still from spiderbench, not cleared for publishing**: the hedges' leaf
 atlas (`leaves_col.png`, `leaves_nrm.png`, `src/render/hedgeLeaves.ts`, whose leaf shader follows its GLSL) and
-`roofplants.webp`. The trees' shaders in `src/render/vegetation.ts` were rewritten round Eden Tree's models on 11 Dec
+`roofplants.webp` (no code reads it since; the file still ships). **What else of it is in the game** is in its own section, "spiderbench". The trees' shaders in `src/render/vegetation.ts` were rewritten round Eden Tree's models on 11 Dec
 2026; what is left of the old ones (the wind's sway and bend, the far crown's ellipsoid) followed spiderbench's GLSL
 and is to be checked before publishing. spiderbench (`github.com/xikhar/spiderbench`, commit `4361e15`) is
 "Copyright (c) 2026 Shikhar. All rights reserved" under a source-available, view-only licence that allows running it
@@ -189,6 +192,8 @@ by `tools/veg/kits/palmkit.py` into the kits `tools/veg/kits/coconut` and `tools
 | the coconut's frond (and the same dried for its dead fronds), its crown's leaf bases, its leaf stalk, the ripe nut's skin and its ringed bark | "Coconut Palm" by evolveduk, sketchfab.com/3d-models/coconut-palm-26e787f2ff2e4c0fb004c3b0210805a3 (its textures) | CC BY 4.0 |
 | the coconut's green nuts' skin | "kelapa ijo (green coconut)" by RWA, sketchfab.com/3d-models/kelapa-ijo-green-coconut-30eeeda617d84e939af46ecac2c63175 (a crop of its texture, darkened) | CC BY 4.0 |
 | the royal palm's fronds (one of its fronds' leaflets laid flat, in four ranks), its crownshaft, its leaf stalk and its bark | "Realistic HD Royal palm (19/25)" by PlantCatalog, sketchfab.com/3d-models/realistic-hd-royal-palm-1925-32fe72a053974a718298290e4cb2f1a6 (its geometry and textures) | CC BY 4.0 |
+| the royal palm's yellowing and dead fronds | "Realistic HD Royal palm (11/25)" by PlantCatalog, sketchfab.com/3d-models/realistic-hd-royal-palm-1125-68551045900d44e7a38590d142380fb8 | CC BY 4.0 |
+| the coconut's second bark, on about half the trees | "Coconut Palm Pack" (a zip of Kobina's), author unknown | **unknown**: no licence file (used at Kobina's word, 12 Dec 2026) |
 
 These are credited in the game's credits (`src/editor/ui/Credits.tsx`). The models themselves are not in git
 (`models/`, and Kobina's other project for the coconut ones). The painted stems the palms wore on 11 Dec 2026 and the
@@ -213,7 +218,7 @@ pictures of them drawn by the game, so all of these ship in the game:
 | barks: rain tree, EZ-Tree's presets | EZ-Tree's Bark001, Bark002, Bark003 (ambientCG scans) | CC0 1.0 |
 | leaves: neem (leaflets from), almond, flamboyant and rain tree, ceiba | Poly Haven pachira_aquatica_01, island_tree_02, jacaranda_tree, pachira_aquatica_01 (their leaf sheets and branch scans) | CC0 1.0 |
 | leaves: ash, aspen, oak, pine, the bushes | EZ-Tree's own leaf textures | MIT / CC0 1.0 |
-| leaves: mango | "Mango Tree" by stealth86 on Sketchfab: its leaf image (credited in the game's credits) | CC BY 4.0 |
+| leaves: mango | "Mango Tree" by stealth86, sketchfab.com/3d-models/mango-tree-4b186052228d43d8b3fbb63213677de8: its leaf image (credited in the game's credits) | CC BY 4.0 |
 | leaves: the coloured-leaf trees (red, pink, white, orange, purple, yellow, red maple, copper, bougainvillea, green and yellow), the orange tree; flower heads on the flowering twigs | Kobina's gathered pictures, listed in the table below with their sources | **not cleared** (below): in the game since 11 Dec 2026 with every Eden tree, on Kobina's word |
 
 The plant playground reads texture scans and models from Kobina's drive (`/Volumes/Arx 1T/trees`), not shipped:
@@ -237,7 +242,8 @@ the game since.
 
 ## Street people from Sketchfab (`public/data/v1/npc`)
 
-Four of the street's people variants (Quality.peopleOwn) are made by `tools/npc/people/lowpoly.py` out of two models
+**Since Adam's people walk the streets (Dec 2026), these are the drivers, the main character's skin weights and the
+fallback when Adam's packs cannot be used.** Four people variants (Quality.peopleOwn) are made by `tools/npc/people/lowpoly.py` out of two models
 Kobina downloaded (copies in `public/data/v1/npc/src`): their bodies, heads, eyes, brows, lips, hair, clothes and shoes
 as they are, re-posed onto the game's rig (arms down) and scaled; clothes, hairstyles and faces added or changed
 there; colours per person by the game. Credited in the game's credits (`src/editor/ui/Credits.tsx`) too.
@@ -246,6 +252,20 @@ there; colours per person by the game. Credited in the game's credits (`src/edit
 |---|---|---|
 | "Low Poly Male" by Loves_Art | sketchfab.com/3d-models/low-poly-male-7d601a034c1c45e68151bddf386e48b3 | CC BY 4.0 |
 | "Low Poly Female" by Donte_Loves_Art | sketchfab.com/3d-models/low-poly-female-07eeb124d210402bbc061e543d0b97a1 | CC BY 4.0 |
+
+## The main character (`public/data/v1/npc/hero*.bin`, `hero.json`)
+
+Made by `tools/npc/hero` from models Kobina added to `models/clothing` and `models/Men package` (Oct and Nov 2026). None came
+with a readme or a licence, and none is on a page we know: **unknown** for now, at his word (25 Dec 2026: "if you can't tell source
+just say unknown for now as placeholder").
+
+| Part | Source | Author | Licence |
+|---|---|---|---|
+| body, skin, eyes, brows, lashes, teeth | "Men package" | unknown | **unknown** |
+| trousers | "cargo pants" | unknown | **unknown** |
+| shirts | "Men Color Block Fashion Tee", "Men Tie-Dye T-Shirt", "Men V-Neck Chest Printed Long Sleeve Tee" | unknown | **unknown** |
+| shoes | "Airmax - Nike Low Poly - Pack of 10" | unknown | **unknown**; a brand's shoe: de-brand before release |
+| hat | "Bucket Hat" | unknown | **unknown** |
 
 ## Motion capture (`public/data/v1/npc`)
 
@@ -269,11 +289,18 @@ into flat colours, scaled to the real vehicle's length and packed for the traffi
 | Pickup; fire engine, rubbish truck, flatbed tow truck | "Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280 | sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5, sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465 | CC BY 4.0 |
 | Mercedes-Benz Sprinter ambulance, panel van, police van, minibus, police minibus | "Low Poly Vehicle Mini Pack 7" by Vladek | sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74 | CC BY 4.0 |
 | Ural-4320 army truck | "Ural Truck Diorama Low Poly" by thcyrax | sketchfab.com/3d-models/ural-truck-diorama-low-poly-0f5af026e75248aaa7010990edbf677b | CC BY 4.0 |
-| The beaches' quad bikes (22 Dec 2026, `tools/npc/quad.py`; recoloured, scaled to 2.08 m, wheels and bars split off, two lower levels made) | "Quad Bike 3d" by Tech developers | sketchfab.com/3d-models/quad-bike-3d-aa9d465112c8419a832f204e0d97fa52 | CC BY 4.0 |
+| The beaches' quad bikes (22 Dec 2026, `tools/npc/quad.py`; recoloured, scaled to 2.08 m, wheels and bars split off, three levels made with Kobina's remesher) | "Quad Bike 3d" by Tech developers | sketchfab.com/3d-models/quad-bike-3d-aa9d465112c8419a832f204e0d97fa52 | CC BY 4.0 |
+| The Mercedes-Benz G-Class | "Mercedes Benz G-class W263" by Lexyc16 | sketchfab.com/3d-models/mercedes-benz-g-class-w263-1a2a52b16cad4e618af347461817895c | CC BY 4.0 |
+| The Tesla Cybertruck | "Tesla Cybertruck" by Lexyc16 | sketchfab.com/3d-models/tesla-cybertruck-f12e67159f75486bb21213e573520612 | CC BY 4.0 |
+| The city bike and the BMX (`tools/npc/bikes.py`) | "Low Poly Bicycles" by EdwinRC | sketchfab.com/3d-models/low-poly-bicycles-c256e970e2874ad0ac04dcef730863af | CC BY 4.0 |
+| The road bike (`tools/npc/bikes.py`) | "Low Poly Cyclist - Remastered (Incl. Rig)", author unknown | unknown (Kobina's download, 31 Oct 2026) | **unknown** |
+| The motorbike riders' full-face helmet (`blender/npc/helmet.py`) | `helmet.obj`, author unknown | unknown | **unknown** |
 
-The BMW 4 Series and the Aston Martin DB11 come from Vladek's "Low Poly Vehicle Mini Pack 6" (Sketchfab Standard
+The BMW 4 Series and the Aston Martin DB11 come from Vladek's "Low Poly Vehicle Mini Pack 6"
+(sketchfab.com/3d-models/low-poly-vehicle-mini-pack-6-3f343b730f964c9e8fc74a56001b99dc, Sketchfab Standard
 licence: no credit required). The sedans, SUVs and hatchbacks (the C63, GT86, M3 E46, Cayenne, G63, Urus, Escalade,
-Range Rover Sport, Focus RS, Mini JCW, Golf GTI) were saved from Sketchfab's viewer and came with no licence; Kobina
+Range Rover Sport, Focus RS, Mini JCW, Golf GTI: "LOW POLY 22 SEDAN PACK", "LOW POLY 9 SUV PACK", "LOW POLY HATCHBACK PACK",
+authors **unknown**) were saved from Sketchfab's viewer and came with no licence; Kobina
 chose to use them as they are (28 Oct 2026, a personal project).
 
 The police vehicles and the motorbikes (7 Nov 2026, `tools/models/lowpoly/picks.json`, `tools/npc/police.py`): the police
@@ -282,6 +309,11 @@ the delivery motorbike from "ARCADE Ultimate Pack (September 2021 update)", both
 with no licence (used as the captured packs above are); the police pickup is Comrade1280's pickup (CC BY 4.0, above).
 The Ghana Police Service crest on them is Kobina's picture of it (`tools/npc/police/crest.png`); the riders on the
 motorbikes are the okada's own rider (`blender/npc/riders.py`).
+
+Six cars nothing draws still lie in `public/data/v1/cars` and would ship: `toyota-yaris` ("Toyota Yaris" by preladoldong, CC BY 4.0,
+sketchfab.com/3d-models/toyota-yaris-e7cc6122d47a42f0b39771bd38da9f9e), `hyundai-ix35-tucson` ("Hyundai ix35 (Tucson)" by Savelliy 07,
+CC BY 4.0, sketchfab.com/3d-models/hyundai-ix35-tucson-e239ad27c5854f4189fe467ffb1ec303), and from 3D Warehouse (its General Model License, to be
+checked) `mercedes-sprinter-dhl`, `2022-honda-civic`, `honda-cr-v-touring-hybrid`, `honda-crv-2013`. **To take out before publishing.**
 
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.
@@ -311,6 +343,9 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 332056 | "Fast Collision" by qubodup | freesound.org/people/qubodup/sounds/332056/ | CC0 1.0 |
 | 332383 | "idle_mitsubishi_canter_lorry_truck_in_traffic_jam.wav" by gladkiy | freesound.org/people/gladkiy/sounds/332383/ | CC0 1.0 |
 | 336000 | "Metal Pole Hit" by Ev-Dawg | freesound.org/people/Ev-Dawg/sounds/336000/ | CC0 1.0 |
+| 337668 | "String tightens and whips.wav" by romeoplank | freesound.org/people/romeoplank/sounds/337668/ | CC0 1.0 |
+| 371313 | "Fishing Rod Swish Swoosh.wav" by Mrthenoronha | freesound.org/people/Mrthenoronha/sounds/371313/ | CC0 1.0 |
+| 376198 | "Splashes1v.wav" by AlanCat | freesound.org/people/AlanCat/sounds/376198/ | CC0 1.0 |
 | 406490 | "hit - metallic - basketball hoop pipe 01.wav" by Anthousai | freesound.org/people/Anthousai/sounds/406490/ | CC0 1.0 |
 | 417994 | "Body fall.wav" by DylanTheFish | freesound.org/people/DylanTheFish/sounds/417994/ | CC0 1.0 |
 | 427972 | "male grunt.wav" by lipalearning | freesound.org/people/lipalearning/sounds/427972/ | CC0 1.0 |
@@ -318,8 +353,12 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 437946 | "G12-14-Feet Scuffle.wav" by craigsmith | freesound.org/people/craigsmith/sounds/437946/ | CC0 1.0 |
 | 437983 | "G13-01-Car Starter.wav" by craigsmith | freesound.org/people/craigsmith/sounds/437983/ | CC0 1.0 |
 | 440773 | "smashing glass.wav" by mgamabile | freesound.org/people/mgamabile/sounds/440773/ | CC0 1.0 |
+| 447910 | "Plop!" by Breviceps | freesound.org/people/Breviceps/sounds/447910/ | CC0 1.0 |
+| 450830 | "fish slap ground or snow writhing wet.wav" by kyles | freesound.org/people/kyles/sounds/450830/ | CC0 1.0 |
 | 453995 | "engine idle van diesel exhaust CBC microwave truck side4 nearby.flac" by kyles | freesound.org/people/kyles/sounds/453995/ | CC0 1.0 |
 | 454420 | "bus coach ext pull up brake air release idle.wav" by kyles | freesound.org/people/kyles/sounds/454420/ | CC0 1.0 |
+| 464701 | "reeling.wav" by BranndyBottle | freesound.org/people/BranndyBottle/sounds/464701/ | CC0 1.0 |
+| 468861 | "6_Caña_de_pescar.wav" by ChristianAnd | freesound.org/people/ChristianAnd/sounds/468861/ | CC0 1.0 |
 | 504626 | "BODY FALL - V HVY - DIRT" by leonelmail | freesound.org/people/leonelmail/sounds/504626/ | CC0 1.0 |
 | 504865 | "air_brakes_loud_fade_out.wav" by rabbydaw | freesound.org/people/rabbydaw/sounds/504865/ | CC0 1.0 |
 | 505176 | "Nigeria Soccer Yelling" by mkoop028 | freesound.org/people/mkoop028/sounds/505176/ | CC0 1.0 |
@@ -332,13 +371,18 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 507093 | "Fish Splashing Release 2.wav" by paulprit | freesound.org/people/paulprit/sounds/507093/ | CC0 1.0 |
 | 507095 | "Fly Fishing Reel Running_4.wav" by paulprit | freesound.org/people/paulprit/sounds/507095/ | CC0 1.0 |
 | 510227 | "Suzuki_Gixxer_150cc Engine_Close_Idle_Turn On_Off_acceleration.wav" by Singular_Estudio | freesound.org/people/Singular_Estudio/sounds/510227/ | CC0 1.0 |
+| 519006 | "Dunking in Water" by Sheyvan | freesound.org/people/Sheyvan/sounds/519006/ | CC0 1.0 |
+| 524524 | "Water Splash in Lake 05.wav" by vero.marengere | freesound.org/people/vero.marengere/sounds/524524/ | CC0 1.0 |
 | 527737 | "Angry frustrated and disappointed - Male - Various Sounds.wav" by khenshom | freesound.org/people/khenshom/sounds/527737/ | CC0 1.0 |
 | 536777 | "Smash.ogg" by egomassive | freesound.org/people/egomassive/sounds/536777/ | CC0 1.0 |
+| 537084 | "Guitar string snap or breaks - various sounds" by khenshom | freesound.org/people/khenshom/sounds/537084/ | CC0 1.0 |
 | 537989 | "Argument.wav" by Ambientsoundapp | freesound.org/people/Ambientsoundapp/sounds/537989/ | CC0 1.0 |
+| 545823 | "Water Splosh" by benj500 | freesound.org/people/benj500/sounds/545823/ | CC0 1.0 |
 | 562189 | "snd_box_smash.wav" by gristi | freesound.org/people/gristi/sounds/562189/ | CC0 1.0 |
 | 574325 | "Jerry Honda 125 slow follow &amp; ride off.wav" by 3bagbrew | freesound.org/people/3bagbrew/sounds/574325/ | CC0 1.0 |
 | 592388 | "Car Crash (with Glass)" by magnuswaker | freesound.org/people/magnuswaker/sounds/592388/ | CC0 1.0 |
 | 622829 | "Cold start of old diesel car" by Mullumbimby | freesound.org/people/Mullumbimby/sounds/622829/ | CC0 1.0 |
+| 792932 | "Slow Single Water Drop Splash" by qubodup | freesound.org/people/qubodup/sounds/792932/ | CC0 1.0 |
 | 874840 | "Hyundai Elantra Sport Idle Exhaust Loop Medium" by loganzsound | freesound.org/people/loganzsound/sounds/874840/ | CC0 1.0 |
 
 ## Adam's people (`public/data/v1/npc/human`, `garments`, `fabrics`, `shoes`, `jewellery`, `uniforms`)
@@ -511,10 +555,10 @@ The shoe models on Kobina's drive (`clothing/Shoes`), imported unchanged by `too
 | `shoes/striped-shoe` (Striped shoes) | Kobina's drive | the seller | as bought (Kobina's drive) |
 | `shoes/canvas-high-tops` (Canvas high-tops) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
 | `shoes/flip-flops` (Flip-flops) | Kobina's drive | the seller | as bought (Kobina's drive) |
-| `shoes/clogs` (Clogs) | [Sketchfab (Kobina's drive)](https://sketchfab.com/3d-models/croc-2ff0466113604708b) | Faceroblox | CC-BY-4.0 |
-| `shoes/suede-sneaker` (Suede sneaker (scan)) | Sketchfab (Kobina's drive) | grafi | CC-BY-4.0; de-brand before release |
-| `shoes/sneakers` (Sneakers) | Sketchfab (Kobina's drive) | Nelesh_surve | CC-BY-4.0 |
-| `shoes/skate-shoes` (Skate shoes) | Sketchfab (Kobina's drive) | PlatonDebik | CC-BY-4.0; de-brand before release |
+| `shoes/clogs` (Clogs) | [Sketchfab (Kobina's drive)](https://sketchfab.com/3d-models/croc-2ff0466113604708b9da162583cfc9ac) | Faceroblox | CC-BY-4.0 |
+| `shoes/suede-sneaker` (Suede sneaker (scan)) | ["Puma Shoe Purple 3D Scan", Sketchfab (Kobina's drive)](https://sketchfab.com/3d-models/puma-shoe-purple-3d-scan-a6d4580e699c4fa1a5967dff3cd4609f) | grafi | CC-BY-4.0; de-brand before release |
+| `shoes/sneakers` (Sneakers) | ["Sneaker Shoe", Sketchfab (Kobina's drive)](https://sketchfab.com/3d-models/sneaker-shoe-f36574e864da4b5cb5b285ff4c63fde5) | Nelesh_surve | CC-BY-4.0 |
+| `shoes/skate-shoes` (Skate shoes) | ["VANS", Sketchfab (Kobina's drive)](https://sketchfab.com/3d-models/vans-313d09bb6e114e2191ef31a7966c5a24) | PlatonDebik | CC-BY-4.0; de-brand before release |
 | `shoes/police-combat-boots` (Combat boots (police)) | [Sketchfab, via the Ghana police uniform (Blender)](https://sketchfab.com/3d-models/militarytactical-boots-913105af2174494382d501991a2c2c7a) | Neslihan Çakmak (@neslihancakmak) | CC-BY-4.0 |
 | `shoes/police-derby-shoes` (Derby shoes (police)) | [Sketchfab, via the Ghana police uniform (Blender)](https://sketchfab.com/3d-models/leather-shoes-da863f86820e44d0b6813a4a6344ad7c) | nguyenthiutminh0402 (@nguyenthiutminh0402) | CC-BY-4.0 |
 
@@ -943,6 +987,29 @@ Riders and handlers are Adam's people (above). The motion is ours (`wasm/accra-a
 Origins not proved: the four dogs of 876367 look made from photographs by an image-to-3D tool; "Cow Skin", "cow" and
 "Chickens" say nothing of where they come from.
 
+## Fish (`public/fish`, `src/render/seaLife/vendor/fishKitSwim.ts`, 25 Dec 2026)
+
+"Fish Kit" (cda-social.github.io/aquarium/models-gallery.html), from Kobina's drive (`fish-kit.zip`): author **unknown** (its files name none), licence CC0 1.0 (its `LICENSE.txt`: "The models, images,
+code and scripts in this kit are dedicated to the public domain"). Twenty-six of its 157 kinds are used, each as the nearest look-alike of a fish of Ghana's
+waters, not as that species' own model (the table is in `docs/worklog/fish-session.md`). Changed by us: brought down to four levels with Kobina's remesher, their pictures
+baked again into one array; the mackerel and the sardinella also fried and smoked for the market stalls. How they swim is the kit's own shader code, copied as it is. The silver catfish, the mudfish,
+the great white, the hammerhead and the blue marlin, which the kit has not, are our own, made the way its maker makes his (`tools/fish/own`: a body and fins built in
+Blender round one side-on picture). Those five side-on pictures were made with Google's Gemini (image generation) for this, from no one photograph.
+
+## spiderbench
+
+[spiderbench](https://github.com/xikhar/spiderbench) (commit `4361e15`), "Copyright (c) 2026 Shikhar. All rights reserved", a view-only licence that
+forbids using any part of it in a product or game without written permission. **Not cleared: these must be replaced, or the permission had in
+writing, before the game is published.** In the game today (gone over on 25 Dec 2026):
+
+| What | Where |
+|---|---|
+| the lorry and the bus; lamp lenses and grilles in `vehicles_atlas.webp` | `tools/npc/pack_models.py` |
+| the dog people walk, the phone people hold | `tools/npc/pack_models.py`, `src/npc/life.ts` |
+| the street people's rig; their standing, talking, listening, phoning and waving; the walk with a load (from its gait) | `tools/npc/pack_models.py`, `tools/npc/gait_bake.mjs` |
+| the GLSL that makes a person heavier or lighter | `src/npc/bodyShape.ts` |
+| the hedges' leaves, what is left of the old trees' shader, `roofplants.webp` (unused) | "Vegetation" above |
+
 ## Tooling (not shipped)
 
 Vite (MIT), TypeScript (Apache-2.0), Playwright (Apache-2.0), wrangler (MIT OR Apache-2.0, via npx), Rust toolchain,
@@ -955,4 +1022,4 @@ built from source).
 
 - `reference/accra-3d.html`: the previous single-file viewer (data packing by the accra-flood-grid project).
 - `reference/accra-buildings/`: the earlier Python pipeline.
-- [spiderbench](https://github.com/xikhar/spiderbench) (view-only licence): approach studied; no code, shaders or assets used.
+- [spiderbench](https://github.com/xikhar/spiderbench) (view-only licence): what of it is in the game is in its own section above.

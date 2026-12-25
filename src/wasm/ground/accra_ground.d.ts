@@ -204,15 +204,29 @@ export class InlandMaps {
     /**
      * `classes` over `g` (cells a row, rows, west, north, size, east, south); `detail` over `dg`, metres as `off` + n x `step`; the
      * coast field's rows and numbers over `cg` (none: empty); `bodies`: x, y, level (NaN: none), area, look (0: its name does
-     * not say) each; `levels`: x, y, level each, the editor's; `own`: see own_looks
+     * not say) each; `rings`: their outlines, one after another: level, how many points, x and y each (none: empty); `levels`: x, y,
+     * level each, the editor's; `own`: see own_looks
      */
-    constructor(classes: Uint8Array, g: Float64Array, detail: Uint16Array, dg: Float64Array, off: number, step: number, coast_rows: Int32Array, coast: Float32Array, cg: Float64Array, bodies: Float64Array, levels: Float64Array, own: Float64Array);
+    constructor(classes: Uint8Array, g: Float64Array, detail: Uint16Array, dg: Float64Array, off: number, step: number, coast_rows: Int32Array, coast: Float32Array, cg: Float64Array, bodies: Float64Array, rings: Float64Array, levels: Float64Array, own: Float64Array);
     range(): Float64Array;
     shore(): Uint16Array;
     /**
      * at half the classes' resolution, then halved again and again down to one, one after another
      */
     wet(): Uint16Array;
+}
+
+export class Lakes {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * how high the water stands at a place, m (NaN: none there). Of two outlines round it the smaller's: a pond in a salt works
+     */
+    level(x: number, y: number): number;
+    /**
+     * one after another a water: its level (m), how many points, each x east and y north
+     */
+    constructor(rows: Float64Array);
 }
 
 /**
@@ -282,6 +296,53 @@ export class SeaExtent {
     ring(): Float64Array;
 }
 
+export class Tyres {
+    free(): void;
+    [Symbol.dispose](): void;
+    ask_ptr(): number;
+    /**
+     * Where each tyre of the `n` vehicles written stands (`ox`, `oy`: the snapshot's own origin, `time` its clock), and
+     * the height of the ground there; how many the page is to tell of (`ask`: five numbers each), or -1 for a snapshot
+     * already seen
+     */
+    feet(n: number, ox: number, oy: number, time: number): number;
+    /**
+     * room for so many marks and puffs (0: none of them), and whether the grass shows the wear
+     */
+    constructor(seg_cap: number, puff_cap: number, grass: boolean);
+    /**
+     * the ground the tyres stand on (none given: its height is asked of the page with the rest, for every tyre)
+     */
+    on(t: GroundTerrain): void;
+    out_ptr(): number;
+    puff_ptr(): number;
+    /**
+     * The tyres `feet` found, with what the page told of them: marks, puffs and wear begun at `now` (s on the page's clock)
+     */
+    roll(now: number): void;
+    seg_ptr(): number;
+    /**
+     * the vehicle models: five numbers each (front axle, rear axle, radius, half track, there or not), by their place
+     */
+    set_models(m: Float64Array): void;
+    /**
+     * where the page writes the vehicles' records, and where the rings, the questions, the wear's map and the answers lie
+     */
+    veh_ptr(): number;
+    /**
+     * The grass's wear, once a frame with where the player is (three.js x, z) and the page's clock: laid again round them,
+     * from the worn segments still kept, when they have gone RELAY m from its middle; which rows to send is in the answers.
+     * (Round them, always: the TypeScript laid it round the oldest worn segment when that was further off than RELAY, so
+     * the grass by the player lost its wear and the map was laid again every frame)
+     */
+    wear(x: number, z: number, now: number): void;
+    wear_ptr(): number;
+    /**
+     * tracks broken at each change of ground, as they were: for the proof against the TypeScript alone
+     */
+    with_gaps(): void;
+}
+
 export class WaterSeen {
     free(): void;
     [Symbol.dispose](): void;
@@ -321,36 +382,6 @@ export class WaterSeen {
      * and so is the shore itself, up to `wash` m up the beach from its waterline: the ring's cells are as wide as a beach
      */
     sea(range: number, wash: number): boolean;
-}
-
-export class Wear {
-    free(): void;
-    [Symbol.dispose](): void;
-    /**
-     * no wear: every texel 0, every row to send
-     */
-    clear(): void;
-    /**
-     * the map (N x N bytes), for the texture to be sent from
-     */
-    data_ptr(): number;
-    constructor();
-    /**
-     * the first and last row written since `sent` (first past last: none)
-     */
-    row0(): number;
-    row1(): number;
-    segs_cap(): number;
-    /**
-     * where the page writes the segments to stamp (SEGS x 6 numbers)
-     */
-    segs_ptr(): number;
-    sent(): void;
-    /**
-     * The first `n` segments written at `segs_ptr` stamped into the map, whose west and north edges are (x0, z0); the
-     * rows written since the last call, to send (first * 65536 + last + 1; 0 for none), and they are then forgotten
-     */
-    stamp(n: number, x0: number, z0: number): number;
 }
 
 /**
@@ -443,11 +474,12 @@ export interface InitOutput {
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_inlandmaps_free: (a: number, b: number) => void;
+    readonly __wbg_lakes_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly __wbg_seabedmaps_free: (a: number, b: number) => void;
     readonly __wbg_seaextent_free: (a: number, b: number) => void;
+    readonly __wbg_tyres_free: (a: number, b: number) => void;
     readonly __wbg_waterseen_free: (a: number, b: number) => void;
-    readonly __wbg_wear_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly coast_distance: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly grass_shares: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => void;
@@ -518,10 +550,12 @@ export interface InitOutput {
     readonly inlandmaps_level: (a: number) => [number, number];
     readonly inlandmaps_level_coarse: (a: number) => [number, number];
     readonly inlandmaps_look: (a: number) => [number, number];
-    readonly inlandmaps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number) => number;
+    readonly inlandmaps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number) => number;
     readonly inlandmaps_range: (a: number) => [number, number];
     readonly inlandmaps_shore: (a: number) => [number, number];
     readonly inlandmaps_wet: (a: number) => [number, number];
+    readonly lakes_level: (a: number, b: number, c: number) => number;
+    readonly lakes_new: (a: number, b: number) => number;
     readonly mown_rings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any) => number;
     readonly railcrossings_boxes: (a: number) => [number, number];
     readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
@@ -554,6 +588,19 @@ export interface InitOutput {
     readonly seaextent_nodes: (a: number) => [number, number];
     readonly seaextent_ring: (a: number) => [number, number];
     readonly turf_bound: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly tyres_ask_ptr: (a: number) => number;
+    readonly tyres_feet: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly tyres_new: (a: number, b: number, c: number) => number;
+    readonly tyres_on: (a: number, b: number) => void;
+    readonly tyres_out_ptr: (a: number) => number;
+    readonly tyres_puff_ptr: (a: number) => number;
+    readonly tyres_roll: (a: number, b: number) => void;
+    readonly tyres_seg_ptr: (a: number) => number;
+    readonly tyres_set_models: (a: number, b: number, c: number) => void;
+    readonly tyres_veh_ptr: (a: number) => number;
+    readonly tyres_wear: (a: number, b: number, c: number, d: number) => void;
+    readonly tyres_wear_ptr: (a: number) => number;
+    readonly tyres_with_gaps: (a: number) => void;
     readonly waterseen_by_the_sea: (a: number) => number;
     readonly waterseen_cam_ptr: (a: number) => number;
     readonly waterseen_extent: (a: number, b: number, c: number) => void;
@@ -563,15 +610,6 @@ export interface InitOutput {
     readonly waterseen_new: (a: number) => number;
     readonly waterseen_sea: (a: number, b: number, c: number) => number;
     readonly waterseen_sea_boxes: (a: number, b: number) => [number, number];
-    readonly wear_clear: (a: number) => void;
-    readonly wear_data_ptr: (a: number) => number;
-    readonly wear_new: () => number;
-    readonly wear_row0: (a: number) => number;
-    readonly wear_row1: (a: number) => number;
-    readonly wear_segs_cap: (a: number) => number;
-    readonly wear_segs_ptr: (a: number) => number;
-    readonly wear_sent: (a: number) => void;
-    readonly wear_stamp: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

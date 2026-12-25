@@ -38,7 +38,7 @@ fn main() {
         st.end(ph);
         for m in j["meshes"].as_array().unwrap() {
             st.begin(ph, 2 << 24, 0.0, 0.0, false);
-            st.mesh(ph, 0, &f(&m["v"]), &u(&m["i"]));
+            st.mesh(ph, 0, &f(&m["v"]), &u(&m["i"]), None);
             st.end(ph);
         }
         st.begin(ph, 2 << 24, 0.0, 0.0, false);

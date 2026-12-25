@@ -1,29 +1,25 @@
 //! The grass worn by tyres (src/render/grassWear.ts; 21 Dec 2026, Kobina: "Can't we optimize the wear map rust port?
 //! ... Ts cannot objectively beat wasm like that"). The map is a byte a texel (wear), 256 texels a side at a quarter of a
-//! metre, and it lives here: the texture is sent from this memory as it is, the worn segments are written here by the
-//! page as they come and stamped in one call a frame (or a whole re-lay in one), and only the rows touched are sent.
-//! The 20 Dec port that lost to the TypeScript (0.26 against 0.22 ms for 2,000 segments) took one call a segment.
+//! metre, and it lives here: the texture is sent from this memory as it is, the worn segments are stamped as they are
+//! made (tyres.rs, 25 Dec 2026; the page wrote them here before), and only the rows touched are sent.
 //!
 //! Each texel is as the TypeScript made it (removed 21 Dec; its loop is the test's `plain` below): a segment's capsule, deepest
 //! on its line, the deepest stamp a texel has had kept. The rows are clipped to the stretch of the segment within reach
 //! of each, so the texels tested are about those near the line, not its whole box, and a texel takes no root or division
 //! (a texel at an exact half may round the other way from the TypeScript: one step in 255, test below).
-use wasm_bindgen::prelude::*;
 
 /// texels a side, and metres a texel
 pub const N: usize = 256;
-const TEXEL: f64 = 0.25;
+pub const TEXEL: f64 = 0.25;
 /// 1 / TEXEL (a power of two: the same bits as dividing)
 const PER_M: f64 = 4.0;
-/// worn segments held for one stamp: six numbers each (ax, az, bx, bz, width, strength; three.js x, z)
-pub const SEGS: usize = 4096;
 
-#[wasm_bindgen]
 pub struct Wear {
-    data: Vec<u8>,
-    segs: Vec<f64>,
-    row0: i32,
-    row1: i32,
+    /// the map (N x N bytes), for the texture to be sent from
+    pub data: Vec<u8>,
+    /// the first and last row written since `sent` (first past last: none)
+    pub row0: i32,
+    pub row1: i32,
 }
 
 /// JavaScript's Math.round (half up), for the same bytes as the TypeScript
@@ -33,45 +29,24 @@ fn js_round(x: f64) -> f64 {
     if x - f >= 0.5 { f + 1.0 } else { f }
 }
 
-#[wasm_bindgen]
 impl Wear {
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Wear { Wear { data: vec![0; N * N], segs: vec![0.0; SEGS * 6], row0: 0, row1: N as i32 - 1 } }
-
-    /// the map (N x N bytes), for the texture to be sent from
-    pub fn data_ptr(&self) -> *const u8 { self.data.as_ptr() }
-    /// where the page writes the segments to stamp (SEGS x 6 numbers)
-    pub fn segs_ptr(&mut self) -> *mut f64 { self.segs.as_mut_ptr() }
-    pub fn segs_cap(&self) -> u32 { SEGS as u32 }
-
-    /// the first and last row written since `sent` (first past last: none)
-    pub fn row0(&self) -> i32 { self.row0 }
-    pub fn row1(&self) -> i32 { self.row1 }
+    pub fn new() -> Wear { Wear { data: vec![0; N * N], row0: 0, row1: N as i32 - 1 } }
     pub fn sent(&mut self) { self.row0 = N as i32; self.row1 = -1; }
-
     /// no wear: every texel 0, every row to send
     pub fn clear(&mut self) {
         self.data.fill(0);
         self.row0 = 0;
         self.row1 = N as i32 - 1;
     }
-
-    /// The first `n` segments written at `segs_ptr` stamped into the map, whose west and north edges are (x0, z0); the
-    /// rows written since the last call, to send (first * 65536 + last + 1; 0 for none), and they are then forgotten
-    pub fn stamp(&mut self, n: u32, x0: f64, z0: f64) -> u32 {
-        let n = (n as usize).min(SEGS);
-        for s in 0..n {
-            let g = &self.segs[s * 6..s * 6 + 6];
-            let (ax, az, bx, bz, width, strength) = (g[0], g[1], g[2], g[3], g[4], g[5]);
-            let (rows, r0, r1) = stamp_one(&mut self.data, x0, z0, ax, az, bx, bz, width, strength);
-            if rows {
-                self.row0 = self.row0.min(r0);
-                self.row1 = self.row1.max(r1);
-            }
+    /// a worn segment from (ax, az) to (bx, bz) (three.js x, z) stamped into the map, whose west and north edges are (x0, z0)
+    #[allow(clippy::too_many_arguments)]
+    #[inline]
+    pub fn add(&mut self, x0: f64, z0: f64, ax: f64, az: f64, bx: f64, bz: f64, width: f64, strength: f64) {
+        let (rows, r0, r1) = stamp_one(&mut self.data, x0, z0, ax, az, bx, bz, width, strength);
+        if rows {
+            self.row0 = self.row0.min(r0);
+            self.row1 = self.row1.max(r1);
         }
-        let out = if self.row1 >= self.row0 { (self.row0 as u32) << 16 | (self.row1 as u32 + 1) } else { 0 };
-        self.sent();
-        out
     }
 }
 
@@ -177,11 +152,9 @@ mod tests {
             let (bx, bz) = match n % 5 { 0 => (ax + l, az), 1 => (ax, az + l), 2 => (ax, az), _ => (ax + l * t.cos(), az + l * t.sin()) };
             let (width, strength) = (0.1 + rnd() * 0.5, rnd());
             plain(&mut a, x0, z0, ax, az, bx, bz, width, strength);
-            w.segs[n * 6..n * 6 + 6].copy_from_slice(&[ax, az, bx, bz, width, strength]);
+            w.add(x0, z0, ax, az, bx, bz, width, strength);
             n += 1;
-            if n == SEGS { w.stamp(n as u32, x0, z0); n = 0; }
         }
-        w.stamp(n as u32, x0, z0);
         assert!(a.iter().filter(|&&b| b > 0).count() > 10000);
         // (no root or division a texel, so a texel may round the other way at an exact half: at most one step in 255)
         let (mut off, mut most) = (0, 0);

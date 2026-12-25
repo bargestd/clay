@@ -781,7 +781,8 @@ export class InlandMaps {
     /**
      * `classes` over `g` (cells a row, rows, west, north, size, east, south); `detail` over `dg`, metres as `off` + n x `step`; the
      * coast field's rows and numbers over `cg` (none: empty); `bodies`: x, y, level (NaN: none), area, look (0: its name does
-     * not say) each; `levels`: x, y, level each, the editor's; `own`: see own_looks
+     * not say) each; `rings`: their outlines, one after another: level, how many points, x and y each (none: empty); `levels`: x, y,
+     * level each, the editor's; `own`: see own_looks
      * @param {Uint8Array} classes
      * @param {Float64Array} g
      * @param {Uint16Array} detail
@@ -792,10 +793,11 @@ export class InlandMaps {
      * @param {Float32Array} coast
      * @param {Float64Array} cg
      * @param {Float64Array} bodies
+     * @param {Float64Array} rings
      * @param {Float64Array} levels
      * @param {Float64Array} own
      */
-    constructor(classes, g, detail, dg, off, step, coast_rows, coast, cg, bodies, levels, own) {
+    constructor(classes, g, detail, dg, off, step, coast_rows, coast, cg, bodies, rings, levels, own) {
         const ptr0 = passArray8ToWasm0(classes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArrayF64ToWasm0(g, wasm.__wbindgen_malloc);
@@ -812,11 +814,13 @@ export class InlandMaps {
         const len6 = WASM_VECTOR_LEN;
         const ptr7 = passArrayF64ToWasm0(bodies, wasm.__wbindgen_malloc);
         const len7 = WASM_VECTOR_LEN;
-        const ptr8 = passArrayF64ToWasm0(levels, wasm.__wbindgen_malloc);
+        const ptr8 = passArrayF64ToWasm0(rings, wasm.__wbindgen_malloc);
         const len8 = WASM_VECTOR_LEN;
-        const ptr9 = passArrayF64ToWasm0(own, wasm.__wbindgen_malloc);
+        const ptr9 = passArrayF64ToWasm0(levels, wasm.__wbindgen_malloc);
         const len9 = WASM_VECTOR_LEN;
-        const ret = wasm.inlandmaps_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, off, step, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9);
+        const ptr10 = passArrayF64ToWasm0(own, wasm.__wbindgen_malloc);
+        const len10 = WASM_VECTOR_LEN;
+        const ret = wasm.inlandmaps_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, off, step, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10);
         this.__wbg_ptr = ret;
         InlandMapsFinalization.register(this, this.__wbg_ptr, this);
         return this;
@@ -851,6 +855,42 @@ export class InlandMaps {
     }
 }
 if (Symbol.dispose) InlandMaps.prototype[Symbol.dispose] = InlandMaps.prototype.free;
+
+export class Lakes {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LakesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_lakes_free(ptr, 0);
+    }
+    /**
+     * how high the water stands at a place, m (NaN: none there). Of two outlines round it the smaller's: a pond in a salt works
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    level(x, y) {
+        const ret = wasm.lakes_level(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * one after another a water: its level (m), how many points, each x east and y north
+     * @param {Float64Array} rows
+     */
+    constructor(rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.lakes_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        LakesFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+}
+if (Symbol.dispose) Lakes.prototype[Symbol.dispose] = Lakes.prototype.free;
 
 /**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
@@ -1169,6 +1209,131 @@ export class SeaExtent {
 }
 if (Symbol.dispose) SeaExtent.prototype[Symbol.dispose] = SeaExtent.prototype.free;
 
+export class Tyres {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TyresFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_tyres_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    ask_ptr() {
+        const ret = wasm.tyres_ask_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Where each tyre of the `n` vehicles written stands (`ox`, `oy`: the snapshot's own origin, `time` its clock), and
+     * the height of the ground there; how many the page is to tell of (`ask`: five numbers each), or -1 for a snapshot
+     * already seen
+     * @param {number} n
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} time
+     * @returns {number}
+     */
+    feet(n, ox, oy, time) {
+        const ret = wasm.tyres_feet(this.__wbg_ptr, n, ox, oy, time);
+        return ret;
+    }
+    /**
+     * room for so many marks and puffs (0: none of them), and whether the grass shows the wear
+     * @param {number} seg_cap
+     * @param {number} puff_cap
+     * @param {boolean} grass
+     */
+    constructor(seg_cap, puff_cap, grass) {
+        const ret = wasm.tyres_new(seg_cap, puff_cap, grass);
+        this.__wbg_ptr = ret;
+        TyresFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the ground the tyres stand on (none given: its height is asked of the page with the rest, for every tyre)
+     * @param {GroundTerrain} t
+     */
+    on(t) {
+        _assertClass(t, GroundTerrain);
+        wasm.tyres_on(this.__wbg_ptr, t.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.tyres_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    puff_ptr() {
+        const ret = wasm.tyres_puff_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The tyres `feet` found, with what the page told of them: marks, puffs and wear begun at `now` (s on the page's clock)
+     * @param {number} now
+     */
+    roll(now) {
+        wasm.tyres_roll(this.__wbg_ptr, now);
+    }
+    /**
+     * @returns {number}
+     */
+    seg_ptr() {
+        const ret = wasm.tyres_seg_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the vehicle models: five numbers each (front axle, rear axle, radius, half track, there or not), by their place
+     * @param {Float64Array} m
+     */
+    set_models(m) {
+        const ptr0 = passArrayF64ToWasm0(m, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.tyres_set_models(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * where the page writes the vehicles' records, and where the rings, the questions, the wear's map and the answers lie
+     * @returns {number}
+     */
+    veh_ptr() {
+        const ret = wasm.tyres_veh_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The grass's wear, once a frame with where the player is (three.js x, z) and the page's clock: laid again round them,
+     * from the worn segments still kept, when they have gone RELAY m from its middle; which rows to send is in the answers.
+     * (Round them, always: the TypeScript laid it round the oldest worn segment when that was further off than RELAY, so
+     * the grass by the player lost its wear and the map was laid again every frame)
+     * @param {number} x
+     * @param {number} z
+     * @param {number} now
+     */
+    wear(x, z, now) {
+        wasm.tyres_wear(this.__wbg_ptr, x, z, now);
+    }
+    /**
+     * @returns {number}
+     */
+    wear_ptr() {
+        const ret = wasm.tyres_wear_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * tracks broken at each change of ground, as they were: for the proof against the TypeScript alone
+     */
+    with_gaps() {
+        wasm.tyres_with_gaps(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) Tyres.prototype[Symbol.dispose] = Tyres.prototype.free;
+
 export class WaterSeen {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -1273,85 +1438,6 @@ export class WaterSeen {
     }
 }
 if (Symbol.dispose) WaterSeen.prototype[Symbol.dispose] = WaterSeen.prototype.free;
-
-export class Wear {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        WearFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_wear_free(ptr, 0);
-    }
-    /**
-     * no wear: every texel 0, every row to send
-     */
-    clear() {
-        wasm.wear_clear(this.__wbg_ptr);
-    }
-    /**
-     * the map (N x N bytes), for the texture to be sent from
-     * @returns {number}
-     */
-    data_ptr() {
-        const ret = wasm.wear_data_ptr(this.__wbg_ptr);
-        return ret >>> 0;
-    }
-    constructor() {
-        const ret = wasm.wear_new();
-        this.__wbg_ptr = ret;
-        WearFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * the first and last row written since `sent` (first past last: none)
-     * @returns {number}
-     */
-    row0() {
-        const ret = wasm.wear_row0(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    row1() {
-        const ret = wasm.wear_row1(this.__wbg_ptr);
-        return ret;
-    }
-    /**
-     * @returns {number}
-     */
-    segs_cap() {
-        const ret = wasm.wear_segs_cap(this.__wbg_ptr);
-        return ret >>> 0;
-    }
-    /**
-     * where the page writes the segments to stamp (SEGS x 6 numbers)
-     * @returns {number}
-     */
-    segs_ptr() {
-        const ret = wasm.wear_segs_ptr(this.__wbg_ptr);
-        return ret >>> 0;
-    }
-    sent() {
-        wasm.wear_sent(this.__wbg_ptr);
-    }
-    /**
-     * The first `n` segments written at `segs_ptr` stamped into the map, whose west and north edges are (x0, z0); the
-     * rows written since the last call, to send (first * 65536 + last + 1; 0 for none), and they are then forgotten
-     * @param {number} n
-     * @param {number} x0
-     * @param {number} z0
-     * @returns {number}
-     */
-    stamp(n, x0, z0) {
-        const ret = wasm.wear_stamp(this.__wbg_ptr, n, x0, z0);
-        return ret >>> 0;
-    }
-}
-if (Symbol.dispose) Wear.prototype[Symbol.dispose] = Wear.prototype.free;
 
 /**
  * How sharp each node's edge is after a reshape (0 natural .. 1 sharp). A node kept keeps its own: by its index when as
@@ -1649,6 +1735,9 @@ const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
 const InlandMapsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_inlandmaps_free(ptr, 1));
+const LakesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_lakes_free(ptr, 1));
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
@@ -1658,12 +1747,12 @@ const SeaBedMapsFinalization = (typeof FinalizationRegistry === 'undefined')
 const SeaExtentFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_seaextent_free(ptr, 1));
+const TyresFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_tyres_free(ptr, 1));
 const WaterSeenFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_waterseen_free(ptr, 1));
-const WearFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_wear_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {

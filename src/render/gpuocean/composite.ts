@@ -344,7 +344,7 @@ const FRAG = /* glsl */ `
       float x = clamp((l.x / b.w + 0.5) * 15.0, 0.0, 14.999);
       int at = 12 + int(x) * 3;
       vec3 w = mix(vec3(hullN(k, at), hullN(k, at + 1), hullN(k, at + 2)), vec3(hullN(k, at + 3), hullN(k, at + 4), hullN(k, at + 5)), fract(x));
-      if (l.y < w.z + 0.4 && abs(l.z) <= (e.z > 0.0 ? w.x * hullWide(k, clamp(l.y, w.y, w.z), w) + 0.05 : w.x + 0.09)) return k;
+      if (l.y < w.z + 0.4 && (!in_ || l.y > w.y) && abs(l.z) <= (e.z > 0.0 || in_ ? w.x * hullWide(k, clamp(l.y, w.y, w.z), w) + (in_ || l.y > w.y + 0.15 ? 0.05 : 0.25) : w.x + 0.09)) return k;
     }
     return -1;
   }
@@ -859,6 +859,12 @@ export interface SeaShadow {
   bias(): number;
 }
 
+/** what stands for the city's shadow map while there is none (the first frames, and with the editor's `shade` at 0): three
+ *  binds a colour texture for a missing one, which a shadow sampler may not read, and the whole draw was lost, the sea with it */
+const NO_SHADOW = new THREE.DepthTexture(1, 1);
+NO_SHADOW.compareFunction = THREE.LessEqualCompare;
+NO_SHADOW.needsUpdate = true;
+
 export class OceanCompositePass extends Pass {
   private readonly material: THREE.ShaderMaterial;
   /** the skyline (SKY_FRAG), with the surroundings' march only */
@@ -910,7 +916,7 @@ export class OceanCompositePass extends Pass {
         tLake: { value: null }, uLake: { value: new THREE.Vector4() }, uLakeY: { value: 0 },
         uPort: { value: 0 }, uInto: { value: new THREE.Vector4(INTO, 0.9, 1, 1) },
         ...hulls,
-        ...(surf > 0 && shadow ? { tShadow: { value: null }, uShadowM: { value: shadow.matrices }, uShadowC: { value: shadow.ranges }, uShadowK: { value: new THREE.Vector2() } } : {}),
+        ...(surf > 0 && shadow ? { tShadow: { value: NO_SHADOW }, uShadowM: { value: shadow.matrices }, uShadowC: { value: shadow.ranges }, uShadowK: { value: new THREE.Vector2() } } : {}),
       },
       vertexShader: `varying vec2 vUv; ${HULLS_ROUND_PARS} void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); ${HULLS_ROUND} }`,
       fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false,
@@ -1035,7 +1041,7 @@ export class OceanCompositePass extends Pass {
     (u.uSeaSigma.value as THREE.Vector3).set((0.25 + 0.02 * ch) * k, (0.04 + 0.004 * ch) * k, (0.02 + 0.085 * ch) * k);
     if (!this.shadow) return;
     const map = sun > 0 ? this.shadow.map() : null;
-    u.tShadow.value = map;
+    u.tShadow.value = map ?? NO_SHADOW;
     (u.uShadowK.value as THREE.Vector2).set(map ? sun : 0, this.shadow.bias());
   }
 

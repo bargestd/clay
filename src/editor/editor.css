@@ -107,6 +107,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .status-dropup .kinds.off { opacity: 0.45; }
 .credits { max-width: 420px; font-size: 11.5px; line-height: 1.5; color: var(--text); padding: 8px 10px; }
 .credits p { margin: 0 0 6px; }
+.credits h4 { margin: 14px 0 6px; font-size: 12px; font-weight: 650; }
 .credits a { color: var(--accent-text); }
 /* the status bar's readouts in a row, each its icon and its number */
 .status-stats { display: inline-flex; gap: 12px; align-items: center; white-space: nowrap; }

@@ -16,9 +16,13 @@ pub mod mesh;
 pub mod small;
 pub mod terrain;
 #[cfg(feature = "turf")]
+pub mod lakes;
+#[cfg(feature = "turf")]
 pub mod seen;
 #[cfg(feature = "turf")]
 pub mod turf;
+#[cfg(feature = "turf")]
+pub mod tyres;
 #[cfg(feature = "turf")]
 pub mod waters;
 #[cfg(feature = "turf")]

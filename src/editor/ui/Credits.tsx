@@ -7,23 +7,29 @@ import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import { useTools } from '../tools';
 import { useHoldGame } from '../hold';
+import models from '../../credits/models.json';
 
-/** models and textures under CC BY used in the game (ATTRIBUTION.md: what of each, and where) */
-const MODELS = [
-  '"Low Poly Male" by Loves_Art and "Low Poly Female" by Donte_Loves_Art (sketchfab.com, CC BY 4.0): street people, re-posed, dressed and styled',
-  '"Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280, "Low Poly Vehicle Mini Pack 7" by Vladek, "Ural Truck Diorama Low Poly" by thcyrax (sketchfab.com, CC BY 4.0): street vehicles, recoloured and scaled',
-  '"Quad Bike 3d" by Tech developers (sketchfab.com, CC BY 4.0): the beaches\' quad bikes, recoloured and scaled, with lower levels of detail',
-  '"Coconut Palm" by evolveduk, "kelapa ijo (green coconut)" by RWA and "Realistic HD Royal palm (19/25)" by PlantCatalog (sketchfab.com, CC BY 4.0): the palms\' fronds, leaf bases, crownshaft, nuts and barks, taken from the models onto our own generated palms',
-  '"Mango Tree" by stealth86 (sketchfab.com, CC BY 4.0): the mango trees\' leaves, keyed and laid out as twigs',
-  '"Man hit by car" by avakas and "angry: what" by AmeAngelofSin and "Minibus SFX - start, idle drive, stop, engine off" by Aldergrove_Studios (freesound.org, CC BY 4.0): a person struck, a woman\'s shout, a trotro\'s engine',
-];
+interface Row { title: string; by: string; licence: string; use: string; url?: string }
+/** everything from outside, one list: src/credits/models.json (ATTRIBUTION.md: what of each, and where). The game that
+ *  ships has no editor: its page of the same list is public/credits.html (tools/credits.mjs), opened from the big map */
+const MODELS = models as { group: string; rows: Row[] }[];
 
 export default function Credits() {
   const lines = host().manifest.attribution;
   return (
     <div className="credits">
       {lines.map((l) => <p key={l}>{l}</p>)}
-      {MODELS.map((l) => <p key={l}>{l}</p>)}
+      {MODELS.map((g) => (
+        <section key={g.group}>
+          <h4>{g.group}</h4>
+          {g.rows.map((r) => (
+            <p key={r.title + r.use}>
+              {r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.title}</a> : r.title}
+              {' '}by {r.by} ({r.licence === 'unknown' ? 'licence unknown' : r.licence}): {r.use}
+            </p>
+          ))}
+        </section>
+      ))}
       <p>
         OpenStreetMap data is available under the Open Database Licence:{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">openstreetmap.org/copyright</a>.

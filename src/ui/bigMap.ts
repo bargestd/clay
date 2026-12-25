@@ -34,7 +34,8 @@ export class BigMap {
     el.hidden = true;
     el.innerHTML = `<canvas aria-label="Map: click to set the waypoint"></canvas><div class="bm-bar"><span class="bm-left"></span>`
       + `<span class="bm-scale"><i></i><b></b></span><span class="bm-keys">Click: set the waypoint · Right-click: clear it · `
-      + `Drag: move · Wheel: zoom · M or Esc: close</span></div>`;
+      + `Drag: move · Wheel: zoom · M or Esc: close</span>`
+      + `<a class="bm-credits" href="${import.meta.env.BASE_URL}credits.html" target="_blank" rel="noreferrer">© OpenStreetMap contributors, and all credits</a></div>`;
     document.body.appendChild(el);
     this.el = el;
     this.cv = el.querySelector('canvas')!;

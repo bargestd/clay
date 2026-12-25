@@ -24,6 +24,7 @@ import { RAIN_RINGS_GLSL } from './water/rainRings';
 import { seaMaskTexture } from './water/seaExtent';
 import { warmPrograms } from './warm';
 import { BED_GLSL as SEA_BED_GLSL, bedLook } from './water/bedGlsl';
+import { SEA_NET_GLSL } from './seaLife/light';
 import { BEACH_GLSL, BEACH_NEAR, BEACH_REACH, SHORE_MAP_GLSL } from './water/beachGlsl';
 import { ownBedVectors } from './water/beach';
 import { SAND_CELL, SAND_EARLY, SAND_GRAIN, SAND_GROUND, SAND_LAY, SAND_LOW, SAND_NOISE, SAND_PARS, SAND_SHELLS, SAND_WEED, SAND_CLOUD, SAND_WET, sandLight, sandU, winU } from './shore/sandGlsl';

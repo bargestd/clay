@@ -19,32 +19,36 @@
 //   - the screech of the player's own tyres: a WebAudio voice (a band of noise and a squealing tone) as loud as its
 //     hardest-sliding tyre on a road, silent with the game's sound off (src/sound/master.ts).
 //
-// Cost (perf-gate): main thread, per new snapshot, per game vehicle per wheel a few multiplies (16 vehicles at most);
-// per segment or puff begun ten or eight floats written and their range uploaded. GPU: the marks' pixels (strips a
-// fifth of a metre wide on the ground, one multiply each) and the puffs' (blended, faded out within 3 m of the camera
-// and capped in number); two draws while anything is live, none otherwise. Memory 40 B a segment, 32 B a puff,
-// registered. Off (a cap of 0): nothing made.
+// Where each tyre stands, what it leaves and the rings of marks and puffs are Rust (wasm/accra-ground tyres.rs, 25 Dec
+// 2026: there because that is where the page's ground is), in the kernel's memory; the TypeScript it was is
+// tools/game/ts/tyres.ts, proved and timed against it by tools/game/tyrecheck.mjs. Here: the draws, sent from that
+// memory, what the soft ground under a tyre is (the page's own: its painted classes, the rain, the waves), the sound.
+//
+// Cost (perf-gate): main thread, per new snapshot two calls and the vehicles' records copied over (16 at most, 2 kB), and
+// the soil under each tyre on soft ground; per snapshot with marks or puffs begun their range uploaded. GPU: the marks'
+// pixels (strips a fifth of a metre wide on the ground, one multiply each) and the puffs' (blended, faded out within 3 m
+// of the camera and capped in number); two draws while anything is live, none otherwise. Memory 40 B a segment, 32 B a
+// puff, registered. Off (a cap of 0): nothing made.
 import * as THREE from 'three';
 import { memory } from '../stream/memory';
 import { soundOn } from '../sound/master';
-import { S, V, VEH_OFF, VEH_REC } from './shared';
-import type { GrassWear, WearSink } from '../render/grassWear';
+import { S, VEH_CAP, VEH_OFF, VEH_REC } from './shared';
+import { groundApi, groundMemory, initGround, type GroundTerrain } from '../gen/groundKernel';
+import { GrassWear } from '../render/grassWear';
+import { winU } from '../render/shore/sandGlsl';
+import type { Tyres as TyreKernel } from '../wasm/ground/accra_ground.js';
 
 /** a vehicle model's wheels, as the page has them (vehicles.json) */
 export interface WheelModel { axleF: number; axleR: number; r: number; track: number; wid: number }
 
+/** floats a segment of mark (from x, y, z, width; to x, y, z, kind; strength, start) and a puff (x, y, z, start; way, kind) */
 const SEG = 10;
 const PUFF = 8;
-/** a tyre leaves a mark past this skid; and a puff of smoke past that one */
-const MARK_SKID = 0.18;
-const SMOKE_SKID = 0.3;
-/** a dust trail behind a tyre rolling on dry, dusty soft ground past this speed (m/s), and how many puffs a second at
- *  most, a rear tyre (a pool of 96 or more: a smaller one gets its share) */
-const TRAIL_SPEED = 3;
-const TRAIL_RATE = 7;
-/** mud thrown from a tyre on ground wetter than this (0 .. 1), and how many clots a second at most, a tyre */
-const MUD_WET = 0.35;
-const MUD_RATE = 9;
+/** what the kernel tells of a frame (tyres.rs `o`) */
+const O = { segAt: 0, segNew: 1, segN: 2, puffAt: 3, puffNew: 4, puffT: 5, loud: 6, ox: 7, oz: 8, wearX: 9, wearZ: 10, wearAny: 11, wearR0: 12, wearR1: 13, n: 14 } as const;
+/** tyres at most, and numbers asked and answered of each (east, north, the ground's height; how dusty, how wet) */
+const ASKS = VEH_CAP * 4;
+const ASK = 5;
 
 /** the soft ground under a tyre at local (east, north): out[0] how dusty it is, out[1] how wet (each 0 .. 1); dusty under 0:
  *  no dust from it however a tyre slides (the sand the waves wet) */
@@ -56,6 +60,7 @@ attribute vec4 aA;
 attribute vec4 aB;
 attribute vec2 aC;
 uniform float uTime;
+uniform float uSwP;
 varying float vA;
 varying vec2 vUv;
 varying float vKind;
@@ -71,7 +76,10 @@ void main() {
   float age = uTime - aC.y;
   // rubber fades over two minutes, a worn track over four, a track in mud over six (aB.w: 0 rubber, 1 .. 2 a track,
   // the wetter the higher)
-  vA = aC.x * clamp(1.0 - age / (aB.w < 0.5 ? 120.0 : 240.0 + 120.0 * clamp(aB.w - 1.0, 0.0, 1.0)), 0.0, 1.0);
+  // (a track no higher than the last waves came: firm sand takes less of one, and the next wave or two smooth it away. It lay
+  // black under the wash for four minutes, 25 Dec 2026. How far up they came: shore/sandGlsl.ts winU, -100 without them)
+  float washed = aB.w < 0.5 || uSwP < -50.0 ? 0.0 : 1.0 - smoothstep(uSwP * 0.06 + 0.4, uSwP * 0.06 + 0.7, p.y);
+  vA = aC.x * (1.0 - 0.4 * washed) * clamp(1.0 - age / (aB.w < 0.5 ? 120.0 : mix(240.0 + 120.0 * clamp(aB.w - 1.0, 0.0, 1.0), 14.0, washed)), 0.0, 1.0);
   vUv = vec2(corner.x * length(d) + aC.y * 7.0, corner.y);
   vKind = aB.w;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -204,248 +212,168 @@ function quad(): THREE.InstancedBufferGeometry {
   return g;
 }
 
+/** a view of the kernel's memory, made again when that has grown (a view dies then) */
+function viewOf<T extends { byteLength: number }>(make: () => T): () => T {
+  let v = make();
+  return () => (v.byteLength ? v : (v = make()));
+}
+
 export class Tyres {
-  private readonly marks: THREE.Mesh | null = null;
-  private readonly puffs: THREE.Mesh | null = null;
-  private readonly segBuf: THREE.InstancedInterleavedBuffer | null = null;
-  private readonly puffBuf: THREE.InstancedInterleavedBuffer | null = null;
+  private marks: THREE.Mesh<THREE.InstancedBufferGeometry> | null = null;
+  private puffs: THREE.Mesh<THREE.InstancedBufferGeometry> | null = null;
+  private segBuf: THREE.InstancedInterleavedBuffer | null = null;
+  private puffBuf: THREE.InstancedInterleavedBuffer | null = null;
   private readonly uTime = { value: 0 };
   private readonly uLight = { value: 1 };
-  private segAt = 0;
-  private segN = 0;
-  private puffAt = 0;
+  private readonly uSun = { value: new THREE.Vector3(0.3, 0.9, 0.3).normalize() };
+  /** the kernel, once its module is there, and its memory: the vehicles going in, the tyres asked about, the answers */
+  private k: TyreKernel | null = null;
+  private veh!: () => Float32Array;
+  private ask!: () => Float64Array;
+  private out!: () => Float64Array;
+  private wear: GrassWear | null = null;
+  private models: WheelModel[] | null = null;
+  /** the vehicles in the snapshot's own memory, and which snapshot's memory that is */
+  private from: Float32Array | null = null;
+  private vehs: Float32Array = new Float32Array(0);
+  private readonly sv = new Float32Array(2);
+  private lastT = -1;
   /** the marks' and puffs' origin (three.js x, z): positions are kept relative to it */
   private ox = NaN;
   private oz = NaN;
-  /** per vehicle slot and wheel: the last point marked (x, y, z), whether one is, what it was (1 wear), the puffs owed */
-  private readonly last = new Float32Array(16 * 4 * 3);
-  private readonly lastOn = new Uint8Array(16 * 4);
-  private readonly lastKind = new Uint8Array(16 * 4);
-  /** what each wheel's last mark was of (1 .. 2: a dry track to a wet one), eased from one ground to the next */
-  private readonly lastMk = new Float32Array(16 * 4);
-  private readonly owed = new Float32Array(16 * 4);
-  /** per vehicle slot and wheel: the trail's dust and the mud owed */
-  private readonly owedT = new Float32Array(16 * 4);
-  private readonly owedM = new Float32Array(16 * 4);
-  /** the soil under a tyre (Soil's out), and the sun's way for the tracks */
-  private readonly sv = new Float32Array(2);
-  private readonly uSun = { value: new THREE.Vector3(0.3, 0.9, 0.3).normalize() };
-  private lastT = -1;
+  /** how hard the player's tyres slide, and when that was told (s) */
+  private loud = 0;
+  private toldAt = 0;
   /** frames left drawn empty, for the programs' compile */
   private warm = 3;
   private readonly t0 = performance.now();
-  private readonly v = new THREE.Vector3();
-  private readonly f = new THREE.Vector3();
-  private readonly q = new THREE.Quaternion();
   private readonly screech = new Screech();
-  private seed = 0;
-  /** the worn segments still kept, stamped again into the grass's wear map when it is laid round the camera anew */
-  private readonly relay = (sink: WearSink): void => {
-    if (!this.segBuf) return;
-    const a = this.segBuf.array as Float32Array, now = this.uTime.value;
-    for (let k = 0; k < this.segN; k++) {
-      const o = k * SEG;
-      if (a[o + 7] < 0.5) continue;
-      const left = 1 - (now - a[o + 9]) / 240;
-      if (left > 0) sink.add(a[o] + this.ox, a[o + 2] + this.oz, a[o + 4] + this.ox, a[o + 6] + this.oz, a[o + 3], a[o + 8] * left);
-    }
-  };
 
-  private readonly wear: WearSink | null;
-  constructor(scene: THREE.Scene, layer: number, private readonly segCap: number, private readonly puffCap: number,
-    private readonly wearSink: GrassWear | null, private readonly ground: (east: number, north: number) => number,
+  /** `terrain`: the ground the tyres stand on (none: `ground` is asked for its height, as on the playground's pages) */
+  constructor(private readonly scene: THREE.Scene, private readonly layer: number, private readonly segCap: number, private readonly puffCap: number, grass: boolean,
+    private readonly terrain: GroundTerrain | null, private readonly ground: (east: number, north: number) => number,
     private readonly soil: Soil | null = null, private readonly sun: (() => THREE.Vector3) | null = null) {
-    this.wear = wearSink;
+    void initGround().then(() => this.start(grass && segCap > 0));
+  }
+
+  private start(grass: boolean): void {
+    const { segCap, puffCap } = this, k = new (groundApi().Tyres)(segCap, puffCap, grass);
+    if (this.terrain) k.on(this.terrain);
+    this.veh = viewOf(() => new Float32Array(groundMemory(), k.veh_ptr(), VEH_CAP * VEH_REC));
+    this.ask = viewOf(() => new Float64Array(groundMemory(), k.ask_ptr(), ASKS * ASK));
+    this.out = viewOf(() => new Float64Array(groundMemory(), k.out_ptr(), O.n));
+    if (grass) this.wear = new GrassWear(viewOf(() => new Uint8Array(groundMemory(), k.wear_ptr(), 256 * 256)));
     if (segCap > 0) {
       const g = quad();
-      this.segBuf = new THREE.InstancedInterleavedBuffer(new Float32Array(segCap * SEG), SEG, 1).setUsage(THREE.DynamicDrawUsage);
+      this.segBuf = this.ring(() => new Float32Array(groundMemory(), k.seg_ptr(), segCap * SEG), SEG);
       g.setAttribute('aA', new THREE.InterleavedBufferAttribute(this.segBuf, 4, 0));
       g.setAttribute('aB', new THREE.InterleavedBufferAttribute(this.segBuf, 4, 4));
       g.setAttribute('aC', new THREE.InterleavedBufferAttribute(this.segBuf, 2, 8));
       // (both faces: a strip's winding seen from above depends on which way it was laid)
-      const m = new THREE.ShaderMaterial({ vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, uniforms: { uTime: this.uTime, uSun: this.uSun }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      const m = new THREE.ShaderMaterial({ vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, uniforms: { uTime: this.uTime, uSun: this.uSun, uSwP: winU.uSwP }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      this.marks = this.make('game_tyremarks', g, m, layer, scene, 2);
-      memory.add('game', segCap * SEG * 4);
+      this.marks = this.make('game_tyremarks', g, m, 2);
     }
     if (puffCap > 0) {
       const g = quad();
       g.setAttribute('corner', new THREE.Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2));
-      this.puffBuf = new THREE.InstancedInterleavedBuffer(new Float32Array(puffCap * PUFF), PUFF, 1).setUsage(THREE.DynamicDrawUsage);
+      this.puffBuf = this.ring(() => new Float32Array(groundMemory(), k.puff_ptr(), puffCap * PUFF), PUFF);
       g.setAttribute('aP', new THREE.InterleavedBufferAttribute(this.puffBuf, 4, 0));
       g.setAttribute('aV', new THREE.InterleavedBufferAttribute(this.puffBuf, 4, 4));
       const m = new THREE.ShaderMaterial({ vertexShader: PUFF_VERT, fragmentShader: PUFF_FRAG, uniforms: { uTime: this.uTime, uLight: this.uLight }, transparent: true,
         depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-      this.puffs = this.make('game_tyresmoke', g, m, layer, scene, 22);
-      // (every puff's start "never": the pool is drawn whole, a dead puff collapses in the vertex shader)
-      const a = this.puffBuf.array as Float32Array;
-      for (let k = 0; k < puffCap; k++) a[k * PUFF + 3] = -1e6;
-      memory.add('game', puffCap * PUFF * 4);
+      this.puffs = this.make('game_tyresmoke', g, m, 22);
     }
+    this.k = k;
   }
 
-  private make(name: string, g: THREE.InstancedBufferGeometry, m: THREE.Material, layer: number, scene: THREE.Scene, order: number): THREE.Mesh {
+  /** a ring of the kernel's, drawn from where it lies (three.js reads `array` when it sends: the view of then) */
+  private ring(make: () => Float32Array<ArrayBuffer>, stride: number): THREE.InstancedInterleavedBuffer {
+    const at = viewOf(make), b = new THREE.InstancedInterleavedBuffer(at(), stride, 1).setUsage(THREE.DynamicDrawUsage);
+    Object.defineProperty(b, 'array', { get: at });
+    memory.add('game', at().byteLength);
+    return b;
+  }
+
+  private make(name: string, g: THREE.InstancedBufferGeometry, m: THREE.Material, order: number): THREE.Mesh<THREE.InstancedBufferGeometry> {
     const mesh = new THREE.Mesh(g, m);
     mesh.name = name;
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
-    mesh.layers.set(layer);
+    mesh.layers.set(this.layer);
     mesh.renderOrder = order;
     // (drawn, with nothing to show, for the first frames: its program is compiled now, not on the first skid)
     mesh.visible = true;
     g.instanceCount = 1;
-    scene.add(mesh);
+    this.scene.add(mesh);
     return mesh;
   }
 
-  /** where the marks and puffs are kept from: a new one when a vehicle is 2 km from it (the old marks go) */
-  private origin(x: number, z: number): void {
-    // (NaN at first: compared, it is never near)
-    if (Math.abs(x - this.ox) < 2000 && Math.abs(z - this.oz) < 2000) return;
-    this.ox = Math.round(x / 256) * 256;
-    this.oz = Math.round(z / 256) * 256;
-    for (const m of [this.marks, this.puffs]) if (m) { m.position.set(this.ox, 0, this.oz); m.updateMatrix(); m.matrixWorldNeedsUpdate = true; }
-    this.segN = 0;
-    this.segAt = 0;
-    if (this.marks) (this.marks.geometry as THREE.InstancedBufferGeometry).instanceCount = 0;
-    this.lastOn.fill(0);
-    this.wear?.reset(this.ox, this.oz);
-  }
-
-  /** a segment of mark from (ax, ay, az) to (bx, by, bz), relative to the origin */
-  private segment(ax: number, ay: number, az: number, bx: number, by: number, bz: number, width: number, kind: number, strength: number, t: number): void {
-    const buf = this.segBuf!, a = buf.array as Float32Array, k = this.segAt, o = k * SEG;
-    a[o] = ax; a[o + 1] = ay; a[o + 2] = az; a[o + 3] = width;
-    a[o + 4] = bx; a[o + 5] = by; a[o + 6] = bz; a[o + 7] = kind;
-    a[o + 8] = strength; a[o + 9] = t;
-    buf.addUpdateRange(o, SEG);
-    buf.needsUpdate = true;
-    this.segAt = (k + 1) % this.segCap;
-    this.segN = Math.min(this.segCap, this.segN + 1);
-    if (kind > 0.5) this.wear?.add(ax + this.ox, az + this.oz, bx + this.ox, bz + this.oz, width, strength);
-  }
-
-  /** a puff (kind: 0 smoke, 1 a slide's dust, 2 a trail's dust, 3 mud) */
-  private puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, kind: number, t: number): void {
-    const buf = this.puffBuf!, a = buf.array as Float32Array, k = this.puffAt, o = k * PUFF;
-    const h = (this.seed = (this.seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = t;
-    a[o + 4] = vx + (h - 0.5) * 1.2; a[o + 5] = vy + 0.2 + (kind === 3 ? ((h * 3.17) % 1) * 1.6 : 0); a[o + 6] = vz + (((h * 7.31) % 1) - 0.5) * 1.2; a[o + 7] = kind + h * 0.5;
-    buf.addUpdateRange(o, PUFF);
-    buf.needsUpdate = true;
-    this.puffAt = (k + 1) % this.puffCap;
+  /** the `n` begun from the ring's place `at` on, to be sent: they go round its end */
+  private begun(b: THREE.InstancedInterleavedBuffer, at: number, n: number, cap: number): void {
+    if (!n) return;
+    const first = Math.min(n, cap - at), s = b.stride;
+    if (n >= cap) b.addUpdateRange(0, cap * s);
+    else {
+      b.addUpdateRange(at * s, first * s);
+      if (n > first) b.addUpdateRange(0, (n - first) * s);
+    }
+    b.needsUpdate = true;
   }
 
   /** once a frame, with the newest snapshot (its vehicles' tyres), the vehicle models, night (0 .. 1), where the camera
    *  is (three.js x, z: the grass's wear is round it) */
   update(c: Float32Array, models: WheelModel[] | null, night: number, camX: number, camZ: number): void {
+    const k = this.k;
+    if (!k) return;
     if (this.warm > 0) { this.warm--; return; }
     const now = (performance.now() - this.t0) / 1000;
     this.uTime.value = now;
     this.uLight.value = 1 - 0.85 * night;
     if (this.sun) this.uSun.value.copy(this.sun());
-    let loud = 0;
-    const fresh = c[S.time] !== this.lastT;
-    const dt = fresh && this.lastT >= 0 ? Math.min(0.1, c[S.time] - this.lastT) : 0;
-    this.lastT = c[S.time];
-    if (fresh && models) {
-      const ox = c[S.ox], oy = c[S.oy];
-      for (let i = 0; i < c[S.nVeh]; i++) {
-        const o = VEH_OFF + i * VEH_REC, slot = c[o + V.slot], m = models[c[o + V.model]];
-        if (!m || slot >= 16) continue;
-        const px = c[o] + ox, py = c[o + 1], pz = c[o + 2] - oy;
-        this.origin(px, pz);
-        this.q.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
-        const wheels = c[o + V.wheels], bits = c[o + V.tyres + 4], speed = Math.abs(c[o + V.speed]);
-        const heavy = c[o + V.role] >= 4 && c[o + V.role] <= 6, moto = wheels === 2;
-        const width = moto ? 0.12 : heavy ? 0.3 : 0.2;
-        const player = (c[o + V.flags] & 4) !== 0;
-        for (let w = 0; w < wheels; w++) {
-          const skid = c[o + V.tyres + w], soft = ((bits >> w) & 1) === 1, onGround = ((bits >> (4 + w)) & 1) === 1;
-          const k = slot * 4 + w;
-          const front = moto ? w === 0 : w < 2;
-          // the tyre's foot: its axle, its side, under its centre
-          this.v.set(front ? m.axleF : m.axleR, c[o + V.wheelY + w] - m.r, moto ? 0 : (w % 2 ? 1 : -1) * m.track).applyQuaternion(this.q);
-          const x = px + this.v.x - this.ox, z = pz + this.v.z - this.oz;
-          // on the drawn surface: the terrain's own height on soft ground (its mesh is finer than the collision's
-          // heightfield), on a road no lower than the road laid on it (a deck's is where the wheel stands)
-          const gr = this.ground(px + this.v.x, -(pz + this.v.z));
-          const y = soft ? gr : Math.max(py + this.v.y, gr + 0.05);
-          const kind = soft ? 1 : 0;
-          // what the soft ground is: dusty, wet (a track in it 1 .. 2 by how wet, past a damp start)
-          let dusty = 0, wet = 0;
-          if (soft && onGround && this.soil) { this.soil(px + this.v.x, -(pz + this.v.z), this.sv); dusty = this.sv[0]; wet = this.sv[1]; }
-          const mk = soft && wet > 0.25 ? 1 + Math.min(1, wet) : kind;
-          const marking = onGround && (skid > MARK_SKID || (soft && speed > 1.0));
-          if (player && onGround && !soft) loud = Math.max(loud, skid);
-          if (this.marks && marking) {
-            const l = k * 3;
-            if (this.lastOn[k] && this.lastKind[k] === kind) {
-              const d = Math.hypot(x - this.last[l], z - this.last[l + 2]);
-              // (moved, not driven: further than it goes in 0.4 s. A plain 3 m broke a fast car's track at every slow frame)
-              if (d > 3 + speed * 0.4) { this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z; }
-              else if (d > Math.max(0.3, speed * 0.03)) {
-                const strength = soft ? Math.min(0.95, 0.45 + 0.45 * skid + 0.015 * speed + 0.2 * wet) : 0.35 + 0.65 * skid;
-                // (from one ground to the next over a couple of metres: the classes are 10 m cells, and a track ended square at each)
-                if (kind) this.lastMk[k] += (mk - this.lastMk[k]) * Math.min(1, d / 1.5);
-                this.segment(this.last[l], this.last[l + 1], this.last[l + 2], x, y, z, soft ? width * 1.35 : width, kind ? this.lastMk[k] : mk, strength, now);
-                this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z;
-              }
-            } else {
-              this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z;
-              this.lastOn[k] = 1;
-              this.lastKind[k] = kind;
-              this.lastMk[k] = mk;
-            }
-          } else this.lastOn[k] = 0;
-          // smoke from a road, dust from soft ground: puffs owed by how hard it slides
-          if (this.puffs && onGround && skid > SMOKE_SKID && dt > 0 && dusty >= 0) {
-            this.owed[k] += dt * (soft ? 14 : 22) * (skid - SMOKE_SKID) / (1 - SMOKE_SKID) * (heavy ? 1.4 : 1);
-            // (carried on a little the way the car goes)
-            this.f.set(1, 0, 0).applyQuaternion(this.q);
-            const vx = this.f.x * c[o + V.speed] * 0.25, vz = this.f.z * c[o + V.speed] * 0.25;
-            while (this.owed[k] >= 1) { this.owed[k] -= 1; this.puff(x, y + 0.15, z, vx, 0, vz, soft ? 1 : 0, now); }
-          } else this.owed[k] = 0;
-          // rolling on soft ground: a trail of dust behind a rear tyre where it is dry and dusty, clots of mud from
-          // every tyre where it is wet
-          if (this.puffs && soft && onGround && dt > 0) {
-            const share = Math.min(1, this.puffCap / 96), vs = c[o + V.speed];
-            this.f.set(1, 0, 0).applyQuaternion(this.q);
-            if (wet < MUD_WET) {
-              this.owedM[k] = 0;
-              if ((moto ? w === 1 : w >= 2) && dusty > 0.15 && speed > TRAIL_SPEED) {
-                this.owedT[k] += dt * TRAIL_RATE * share * dusty * (1 - wet / MUD_WET) * Math.min(1, (speed - TRAIL_SPEED) / 8);
-                while (this.owedT[k] >= 1) { this.owedT[k] -= 1; this.puff(x, y + 0.1, z, this.f.x * vs * 0.08, 0, this.f.z * vs * 0.08, 2, now); }
-              } else this.owedT[k] = 0;
-            } else {
-              this.owedT[k] = 0;
-              if (speed > 2.5) {
-                this.owedM[k] += dt * MUD_RATE * share * Math.min(1, wet) * Math.min(1, speed / 12);
-                while (this.owedM[k] >= 1) { this.owedM[k] -= 1; this.puff(x - this.f.x * 0.3, y + 0.25, z - this.f.z * 0.3, this.f.x * vs * 0.35, 1.8, this.f.z * vs * 0.35, 3, now); }
-              } else this.owedM[k] = 0;
-            }
-          } else { this.owedT[k] = 0; this.owedM[k] = 0; }
-        }
-      }
-      if (this.marks) {
-        (this.marks.geometry as THREE.InstancedBufferGeometry).instanceCount = this.segN;
-        this.marks.visible = this.segN > 0;
-      }
+    if (models && models !== this.models) {
+      this.models = models;
+      k.set_models(Float64Array.from(models.flatMap((m) => (m ? [m.axleF, m.axleR, m.r, m.track, 1] : [0, 0, 0, 0, 0]))));
     }
-    if (this.puffs) {
-      (this.puffs.geometry as THREE.InstancedBufferGeometry).instanceCount = this.puffCap;
-      this.puffs.visible = now - this.lastPuffT() < 3.5;
+    if (models && c[S.time] !== this.lastT) { this.lastT = c[S.time]; this.snapshot(k, c, now); }
+    if (this.puffs) this.puffs.visible = now - this.out()[O.puffT] < 3.5;
+    // (between two snapshots as loud as at the last; none for a while: the game stands still)
+    this.screech.level(now - this.toldAt < 0.15 ? this.loud : 0);
+    if (this.wear) {
+      k.wear(camX, camZ, now);
+      const o = this.out();
+      this.wear.frame(o[O.wearX], o[O.wearZ], o[O.wearAny] > 0, o[O.wearR0], o[O.wearR1]);
     }
-    this.screech.level(loud);
-    this.wearSink?.frame(camX, camZ, this.relay);
   }
 
-  /** when the newest puff began (s on this clock) */
-  private lastPuffT(): number {
-    if (!this.puffBuf) return -1e6;
-    const a = this.puffBuf.array as Float32Array, k = (this.puffAt + this.puffCap - 1) % this.puffCap;
-    return a[k * PUFF + 3];
+  private snapshot(k: TyreKernel, c: Float32Array, now: number): void {
+    if (c !== this.from) { this.from = c; this.vehs = c.subarray(VEH_OFF, VEH_OFF + VEH_CAP * VEH_REC); }
+    this.veh().set(this.vehs);
+    const n = k.feet(c[S.nVeh], c[S.ox], c[S.oy], c[S.time]);
+    if (n < 0) return;
+    const a = this.ask(), sv = this.sv;
+    for (let i = 0, p = 0; i < n; i++, p += ASK) {
+      if (!this.terrain) a[p + 2] = this.ground(a[p], a[p + 1]);
+      if (this.soil) { this.soil(a[p], a[p + 1], sv); a[p + 3] = sv[0]; a[p + 4] = sv[1]; }
+    }
+    k.roll(now);
+    const o = this.out();
+    this.loud = o[O.loud];
+    this.toldAt = now;
+    if (o[O.ox] === o[O.ox] && (o[O.ox] !== this.ox || o[O.oz] !== this.oz)) {
+      this.ox = o[O.ox]; this.oz = o[O.oz];
+      for (const m of [this.marks, this.puffs]) if (m) { m.position.set(this.ox, 0, this.oz); m.updateMatrix(); m.matrixWorldNeedsUpdate = true; }
+    }
+    if (this.marks) {
+      this.begun(this.segBuf!, o[O.segAt], o[O.segNew], this.segCap);
+      this.marks.geometry.instanceCount = o[O.segN];
+      this.marks.visible = o[O.segN] > 0;
+    }
+    if (this.puffs) {
+      this.begun(this.puffBuf!, o[O.puffAt], o[O.puffNew], this.puffCap);
+      this.puffs.geometry.instanceCount = this.puffCap;
+    }
   }
 }
 
