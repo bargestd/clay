@@ -140,7 +140,7 @@ export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer
     const p = o.at(-4, 20); place('player', p[0], p[1], o.heading);
   });
   return { ready, game, animals, marks, told, player, put: place,
-    driving: () => { const c = game.snapshot; return !!c && (c[S.mode] === 2 || c[S.mode] === 3); },
+    driving: () => { const c = game.snapshot; return !!c && (c[S.mode] === 2 || c[S.mode] === 3 || c[S.mode] === 5); },
     show(on) { group.visible = on; },
     update(dt) {
       clock += dt;

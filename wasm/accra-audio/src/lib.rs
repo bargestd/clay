@@ -11,12 +11,14 @@ pub mod bank;
 pub mod dsp;
 pub mod engine;
 pub mod layout;
+pub mod run;
 pub mod shot;
 
 use bank::Bank;
 use core::cell::UnsafeCell;
 use engine::{Engine, BLOCK};
 use layout::*;
+use run::Run;
 use shot::Shot;
 
 /// the largest render asked for (the Web Audio render quantum)
@@ -29,6 +31,7 @@ pub struct Mixer {
     pub bank: Bank,
     pub eng: Vec<Engine>,
     pub shots: Vec<Shot>,
+    pub runs: [Run; RUN_CAP],
     pub table: [f32; ENG_CAP * ENG_REC],
     pub queue: [f32; SHOT_Q * SHOT_REC],
     pub fill: [f32; FILL],
@@ -229,4 +232,96 @@ pub extern "C" fn engines_on() -> u32 {
 #[no_mangle]
 pub extern "C" fn shots_on() -> u32 {
     mixer().shots.iter().filter(|s| s.live).count() as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bank::{CLIP_CAP, CLIP_REC, KIT_CAP, KIT_REC, SK_CAP, SK_REC};
+
+    /// a mixer with a bank of one looped tone, which every kind plays
+    fn mixer() -> Mixer {
+        let mut m = Mixer::new(48_000.0, 8);
+        m.bank.alloc(4800, 48_000.0, 48_000.0);
+        let tone: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+        m.bank.fill(0, &tone);
+        m.bank.table.fill(0.0);
+        m.bank.table[..CLIP_REC].copy_from_slice(&[0.0, 4800.0, 1.0, 900.0]);
+        for k in 0..KIT_CAP {
+            let o = CLIP_CAP * CLIP_REC + k * KIT_REC;
+            m.bank.table[o..o + KIT_REC].copy_from_slice(&[0.0, 0.0, 0.0, -1.0, 1.0, 1.0]);
+        }
+        for k in 0..SK_CAP {
+            m.bank.table[CLIP_CAP * CLIP_REC + KIT_CAP * KIT_REC + k * SK_REC] = 1.0;
+        }
+        m.bank.tables();
+        m
+    }
+    fn loud(m: &mut Mixer, quanta: usize) -> f32 {
+        let mut s = 0.0;
+        for _ in 0..quanta {
+            m.render(128);
+            s += m.out.iter().map(|v| v * v).sum::<f32>();
+        }
+        s
+    }
+
+    /// one record with a number in it that is none must not silence the sound for good
+    #[test]
+    fn a_bad_record_is_not_heard() {
+        let shot = [4.0, 0.8, 5.0, 0.2, 77.0, 0.0, 120.0, 0.0];
+        let eng = [9.0, 7.0, 5.0, 3.0, 0.5, 2500.0, 1.0, 6.0, 0.1, 0.0, 1.0, 1.0];
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for k in 0..SHOT_REC {
+                let mut m = mixer();
+                m.queue[..SHOT_REC].copy_from_slice(&shot);
+                m.queue[k] = bad;
+                m.shots(1);
+                assert!(loud(&mut m, 40).is_finite(), "shot {k}");
+                m.queue[..SHOT_REC].copy_from_slice(&shot);
+                m.shots(1);
+                let l = loud(&mut m, 20);
+                assert!(l.is_finite() && l > 0.0, "the shot after shot {k}: {l}");
+            }
+            for k in 0..ENG_REC {
+                let mut m = mixer();
+                m.table[..ENG_REC].copy_from_slice(&eng);
+                m.update();
+                loud(&mut m, 20);
+                m.table[k] = bad;
+                m.update();
+                assert!(loud(&mut m, 40).is_finite(), "engine {k}");
+                m.table[..ENG_REC].copy_from_slice(&eng);
+                m.update();
+                let l = loud(&mut m, 40);
+                assert!(l.is_finite() && l > 0.0, "the engine after engine {k}: {l}");
+            }
+        }
+    }
+
+    /// what runs on sounds while it is told to, whatever was written before, and is silent and free soon after
+    #[test]
+    fn what_runs_on_stops() {
+        let going = [1.0, 0.8, 0.5, 3.0, -0.2];
+        for bad in [None, Some(f32::NAN), Some(f32::INFINITY)] {
+            for k in 0..RUN_REC {
+                let mut m = mixer();
+                if let Some(b) = bad {
+                    m.going[..RUN_REC].copy_from_slice(&going);
+                    m.going[k] = b;
+                    m.update();
+                    assert!(loud(&mut m, 40).is_finite(), "{k}");
+                }
+                m.going[..RUN_REC].copy_from_slice(&going);
+                m.update();
+                let l = loud(&mut m, 40);
+                assert!(l.is_finite() && l > 0.0, "after {k}: {l}");
+                m.going.fill(0.0);
+                m.update();
+                loud(&mut m, 150);
+                assert!(!m.runs[0].live);
+                assert!(loud(&mut m, 40) < 1e-4);
+            }
+        }
+    }
 }

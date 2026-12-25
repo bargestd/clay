@@ -4,10 +4,13 @@
 // writes after the steps of a frame (layout.rs). Calls cross the boundary a few times a frame, never per entity.
 pub mod anim;
 pub mod board;
+pub mod boat;
 pub mod camera;
 pub mod character;
+pub mod craft_ride;
 pub mod damage;
 pub mod gesture;
+pub mod grip;
 pub mod injury;
 #[allow(dead_code)]
 pub mod layout;
@@ -15,14 +18,19 @@ pub mod playground;
 pub mod props;
 pub mod rage;
 pub mod ride;
+pub mod rod;
+pub mod hands;
 pub mod ragdoll;
+pub mod shade;
 pub mod stamina;
 pub mod statics;
+mod tossed;
 pub mod surface;
 pub mod touch;
 pub mod traffic;
 pub mod tune;
 pub mod vehicle;
+pub mod water;
 pub mod world;
 
 use anim::Anim;
@@ -122,6 +130,25 @@ pub struct Game {
     pub(crate) ride: ride::Ride,
     /// walking to a bike to get on it: its slot and for how long (s; ride.rs)
     mounting: Option<(usize, f32)>,
+    /// the craft (craft_ride.rs): the first of their models, the page's placed ones near the player, whose each slot's is, the player with one, the
+    /// one pushed by hand and where, and which way the keys send whoever walks her deck
+    craft0: u32,
+    crafts: Vec<craft_ride::Placed>,
+    whose: [craft_ride::Whose; VEH_CAP],
+    pub(crate) sailor: Option<craft_ride::Sailor>,
+    /// how closed the player's hands are (grip.rs)
+    pub(crate) grips: grip::Grips,
+    pub(crate) rod: rod::Rod,
+    /// the phone, the fists, the bat and the guns (hands.rs)
+    pub(crate) hands: hands::Hands,
+    pushing: Option<craft_ride::Push>,
+    /// knocked off what they rode, not yet past it (tossed.rs)
+    tossed: Option<tossed::Tossed>,
+    /// how far they are bent to her, and where her edge is (physics) and the way they push
+    bent: (f32, Vector, Vector),
+    deck_want: Vector,
+    craft_eye: f32,
+    craft_nth: u32,
     board: Option<board::Board>,
     /// getting off a bike (or out of what has no door to walk through) that was moving: braked to a stop first, for
     /// how long so far (s): exit_vehicle
@@ -296,6 +323,7 @@ impl Game {
             skels: Vec::new(),
             surface: surface::Surface::default(),
             touch: touch::Touching::new(),
+            water: water::Water::default(),
             part: (0, 0.0, 0.0),
             seat: None,
             rage: rage::Rage::default(),
@@ -312,6 +340,19 @@ impl Game {
             leaving: None,
             last_ridden: -1,
             board: None,
+            craft0: u32::MAX,
+            crafts: Vec::with_capacity(32),
+            whose: Default::default(),
+            sailor: None,
+            grips: grip::Grips::default(),
+            rod: rod::Rod::default(),
+            hands: hands::Hands::default(),
+            pushing: None,
+            tossed: None,
+            bent: (0.0, Vector::ZERO, Vector::X),
+            deck_want: Vector::ZERO,
+            craft_eye: 0.0,
+            craft_nth: 3,
         }
     }
 
@@ -328,6 +369,8 @@ impl Game {
     /// the vehicle models' numbers, MODEL_REC each, in vehicles.json's order
     pub fn set_models(&mut self, t: &[f32]) {
         self.models = t.to_vec();
+        // (the craft's after them)
+        self.craft_models();
     }
 
     /// The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
@@ -452,6 +495,10 @@ impl Game {
         if o + MODEL_REC > self.models.len() {
             return -1;
         }
+        if let Some(kind) = self.craft_kind(m) {
+            // (on the water over that ground, where there is any)
+            return self.craft_call(kind, x, y, z, heading);
+        }
         let Some(slot) = self.vehicles.iter().position(|v| v.is_none()) else { return -1 };
         let t = &self.models[o..o + MODEL_REC];
         let at = self.ph.to_phys(x, -z, y);
@@ -472,11 +519,13 @@ impl Game {
     pub fn vehicle_set_driver(&mut self, slot: u32, on: bool) {
         if let Some(Some(v)) = self.vehicles.get_mut(slot as usize) {
             v.driver = on && !astride(v.role);
-            v.running = on && v.role != ROLE_BIKE;
+            v.running = on && v.role != ROLE_BIKE && v.boat.is_none();
         }
     }
 
     pub fn vehicle_remove(&mut self, slot: u32) {
+        // (a placed craft is the page's again: craft_ride.rs)
+        self.craft_lost(slot as usize);
         if let Some(v) = self.vehicles.get_mut(slot as usize).and_then(|v| v.take()) {
             self.ph.w.remove_body(v.body);
         }
@@ -553,6 +602,10 @@ impl Game {
                 let h = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X);
                 let m = &self.models[v.model as usize * MODEL_REC..];
                 follow = Some(Follow { at: t, heading: h, speed: v.speed, size: m[1], height: m[3] * 0.75 + 0.6, body: Some(v.body), swing: 1.0 });
+                // (a craft: by whoever steers her, over the slow of the waves: craft_ride.rs)
+                if let (Some((at, size, height, speed)), Some(f)) = (self.craft_follow(cam_car, self.craft_eye), follow.as_mut()) {
+                    (f.at, f.size, f.height, f.speed) = (at, size, height, speed);
+                }
                 self.focus = [t.x as f64 + self.ph.ox, t.z as f64 - self.ph.oy, vel.x as f64, vel.z as f64];
             }
         } else if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0 && self.possessed < 0) {
@@ -563,6 +616,8 @@ impl Game {
         } else {
             self.focus = [cam_x, cam_z, 0.0, 0.0];
         }
+        // (who weighs on which craft, and a push by hand: craft_ride.rs)
+        self.craft_before(self.deck_want);
         for (k, v) in self.vehicles.iter_mut().enumerate() {
             let Some(v) = v else { continue };
             // (held still far away: traffic.rs park_far)
@@ -582,7 +637,11 @@ impl Game {
                 let t = self.ph.w.bodies[v.body].translation();
                 v.soft = self.surface.soft(t.x as f64 + self.ph.ox, self.ph.oy - t.z as f64);
             }
-            v.step(&mut self.ph);
+            if v.boat.is_some() {
+                v.sail(&mut self.ph, &self.water);
+            } else {
+                v.step(&mut self.ph);
+            }
         }
         if let Some(t) = self.leaving {
             let speed = self.veh(self.possessed).map(|v| v.speed.abs()).unwrap_or(0.0);
@@ -643,6 +702,7 @@ impl Game {
             };
             self.stamina.step(doing);
         }
+        self.people_marks();
         self.touches();
         self.traffic_place();
         // the origin under the focus once it has gone a kilometre from it: here, after every cast this step makes
@@ -671,6 +731,7 @@ impl Game {
         self.seat_people();
         self.ride_people();
         self.board_step();
+        self.turn_limbs();
         self.props.age(&mut self.ph, world::DT);
         self.hits();
         self.injuries();
@@ -686,7 +747,11 @@ impl Game {
                 Some(b) if cam_car >= 0 => self.ph.w.bodies[b].translation(),
                 _ => f.at,
             };
-            let f = Follow { at, ..f };
+            let craft = self.craft_follow(cam_car, self.craft_eye);
+            self.craft_eye = craft.map_or(0.0, |c| c.0.y);
+            let mut f = Follow { at: craft.map_or(at, |c| c.0), ..f };
+            self.deck_follow(&mut f);
+            self.camera_water();
             self.cam.step(&self.ph, &f, look_x, look_y, zoom);
         }
     }
@@ -798,12 +863,14 @@ impl Game {
                     }
                 }
                 // a crash into a car or the world: of the turn, tip and lift the contacts gave, the shares kept
-                if dv > SETTLE_DV && kind <= 1.0 && settled & (1 << vs) == 0 {
+                // (not a craft's: she rides up a beach by the very lift this takes)
+                let craft = self.vehicles[vs].as_ref().is_some_and(|v| v.boat.is_some());
+                if dv > SETTLE_DV && kind <= 1.0 && settled & (1 << vs) == 0 && !craft {
                     settled |= 1 << vs;
                     self.settle(vs);
                 }
                 // a dent where it was struck, into the car (in its frame), from a jolt of more than walking pace
-                if dv > tune::get(tune::T::DentDv) {
+                if dv > tune::get(tune::T::DentDv) && !craft {
                     let pose = *self.ph.w.bodies[body].position();
                     let out = if mine == h.a { h.normal } else { -h.normal };
                     if let Some(Some(v)) = self.vehicles.get_mut(vs) {
@@ -1426,6 +1493,7 @@ impl Game {
         }
         self.possessed = -1;
         self.board = None;
+        self.sailor = None;
         self.player = self.char_spawn(self.look.0, self.look.1, x, y, z, heading);
         // (somewhere new: the camera cuts to behind them rather than swinging round)
         self.cam.cut();
@@ -1439,6 +1507,12 @@ impl Game {
             Some(c) => c.pos,
             None => self.ph.to_phys(self.focus[0], -self.focus[1], 0.0),
         };
+        // (on a craft's deck: she herself, her wheel or her rail: craft_ride.rs)
+        if let Some(s) = self.sailor.filter(|s| s.doing != craft_ride::Doing::Walk) {
+            return s.slot as i32;
+        }
+        // (a craft from the water: swum to, so from further off: water/people.rs)
+        let afar = self.swims_to(radius);
         let mut best = (-1i32, f32::MAX);
         for (k, v) in self.vehicles.iter().enumerate() {
             let Some(v) = v else { continue };
@@ -1455,6 +1529,12 @@ impl Game {
         // (a street car standing nearer: traffic.rs)
         if let Some((s, _)) = self.street_car_near(me, best.1.min(radius)) {
             return s as i32;
+        }
+        // (one of the page's placed craft, the game's from now on)
+        if best.0 < 0 {
+            if let Some(s) = self.craft_take(me, afar) {
+                return s;
+            }
         }
         // (none that near: the one they were on last, from further away, walked to: thrown off a bike, they land metres
         // from it)
@@ -1477,6 +1557,14 @@ impl Game {
         if slot < 0 || !self.vehicles.get(slot as usize).is_some_and(|v| v.is_some()) || self.board.is_some() {
             return false;
         }
+        if self.afloat(slot).is_some() {
+            // (from the water: swum to, and climbed into over her side: water/people.rs)
+            if !now && self.swim_to(slot as usize) {
+                return true;
+            }
+            return self.craft_enter(slot as usize, now);
+        }
+        self.sailor = self.sailor.filter(|s| s.doing != craft_ride::Doing::Walk);
         if !now && self.board_in(slot as usize) {
             return true;
         }
@@ -1525,7 +1613,12 @@ impl Game {
         let m = &self.models[v.model as usize * MODEL_REC..];
         // (off a bicycle: beside it, by its saddle)
         let side = if v.role == ROLE_QUAD { Vector::new(-0.15, 0.0, -(m[2] * 0.5 + 0.42)) } else if v.role == ROLE_BIKE { Vector::new(-0.2, 0.0, -(m[2] * 0.5 + 0.2)) } else { Vector::new(m[4] * 0.15, 0.0, -(m[2] * 0.5 + 0.55)) };
-        let at = b.translation() + b.rotation() * side;
+        let mut at = b.translation() + b.rotation() * side;
+        // (somebody lying there, or a wall: off the other side, or behind: tossed.rs)
+        if astride(v.role) {
+            let ways = [side, Vector::new(side.x, 0.0, -side.z), Vector::new(-(m[1] * 0.5 + 0.45), 0.0, 0.0), Vector::new(m[1] * 0.5 + 0.45, 0.0, 0.0)];
+            if let Some(free) = ways.into_iter().map(|w| b.translation() + b.rotation() * w).find(|&p| self.room_at(p.with_y(self.craft_ground(p, slot).unwrap_or(p.y)), slot)) { at = free; }
+        }
         let f = b.rotation() * Vector::X;
         let heading = f.x.atan2(f.z);
         let ground = self.ph.w.cast_ray(&Ray::new(at + Vector::new(0.0, 2.0, 0.0), -Vector::Y), 6.0, true, QueryFilter::default().exclude_rigid_body(v.body))
@@ -1642,27 +1735,44 @@ impl Game {
         if slot >= 0 && slot == self.player && self.boarding() {
             self.board_cancel();
         }
+        // (off a craft, from where they are drawn: craft_ride.rs)
+        let mut off = None;
+        if slot >= 0 && slot == self.player {
+            if let Some(s) = self.sailor.take().filter(|s| s.doing != craft_ride::Doing::Walk) {
+                off = Some(s.slot);
+                self.craft_gone(s.slot);
+                if let Some(Some(c)) = self.chars.get_mut(slot as usize) {
+                    let (at, h) = (c.root, c.heading);
+                    c.seat(&mut self.ph, false, at, h);
+                }
+            }
+        }
         let Some(a) = self.anim.as_ref() else { return };
         if slot < 0 {
             return;
         }
         if slot == self.player && self.possessed >= 0 {
             // thrown from the seat: placed where the vehicle is, a little up
-            let v = self.vehicles[self.possessed as usize].as_ref().map(|v| self.ph.w.bodies[v.body].translation());
+            // (off a bike or a quad: from where they are drawn on it)
+            let v = self.vehicles[self.possessed as usize].as_ref().map(|v| (self.ph.w.bodies[v.body].translation() + Vector::new(0.0, 0.9, 0.0), astride(v.role)));
+            off = Some(self.possessed as usize);
             self.possessed = -1;
-            if let (Some(at), Some(Some(c))) = (v, self.chars.get_mut(slot as usize)) {
-                c.seat(&mut self.ph, false, at + Vector::new(0.0, 0.9, 0.0), c.heading);
+            if let (Some((at, on)), Some(Some(c))) = (v, self.chars.get_mut(slot as usize)) {
+                let at = if on { c.root } else { at };
+                c.seat(&mut self.ph, false, at, c.heading);
             }
         }
         if let Some(Some(c)) = self.chars.get_mut(slot as usize) {
             c.knock(&mut self.ph, a, Vector::new(ix, iy, iz), Vector::new(vx, vy, vz));
             c.hit_by = -1;
             push_ev(&mut self.ev, [EV_DOWN, slot as f32, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            if let Some(v) = off { self.toss(v); }
         }
     }
 
     /// Writes the snapshot of the world as it now is.
     pub fn write(&mut self) {
+        let closed = self.closed();
         let o = &mut self.out;
         o[S_TIME] = self.ph.time as f32;
         o[S_OX] = self.ph.ox as f32;
@@ -1677,6 +1787,8 @@ impl Game {
         o[S_SWEAT] = self.stamina.sweat;
         o[S_WET] = self.stamina.wet;
         o[S_PACE] = (self.stamina.level + 4 * self.pace) as f32;
+        o[S_SEA] = self.water.wants(self.focus[0], self.focus[1]) as f32;
+        o[S_GRIPS..S_GRIPS + 2].copy_from_slice(&closed);
         o[S_FOCUS_X] = self.focus[0] as f32;
         o[S_FOCUS_Z] = self.focus[1] as f32;
         o[S_FOCUS_VX] = self.focus[2] as f32;
@@ -1696,7 +1808,7 @@ impl Game {
                 | ((v.role == ROLE_MOTO && v.ridden) as u32) << 4 | (v.running as u32) << 5 | (v.driver as u32) << 6) as f32;
             o[r + 9] = v.steer;
             o[r + 10] = v.wheels[0].spin;
-            o[r + 11] = v.wheels[v.n - 1].spin;
+            o[r + 11] = v.wheels[v.n.max(1) - 1].spin;
             for w in 0..4 {
                 o[r + 12 + w] = v.wheels[w].mount.y - v.wheels[w].drop;
             }
@@ -1732,6 +1844,10 @@ impl Game {
             o[r + 29] = bits as f32;
             o[r + 30] = v.drift;
             o[r + 31] = v.door;
+            // (a craft has none of these: hers in their places, craft_ride.rs)
+            if v.boat.is_some() {
+                Game::craft_write(v, b.position(), self.sailor.as_ref().filter(|s| s.slot == k && self.rod.w < 0.4), self.whose[k].design, &mut o[r..r + VEH_REC]);
+            }
             n += 1;
         }
         o[S_NVEH] = n as f32;
@@ -1768,7 +1884,7 @@ impl Game {
             }
         }
         if let Some(Some(v)) = self.vehicles.get(self.possessed.max(0) as usize).filter(|_| self.possessed >= 0) {
-            o[S_MODE] = if astride(v.role) { 3.0 } else { 2.0 };
+            o[S_MODE] = if v.boat.is_some() { 5.0 } else if astride(v.role) { 3.0 } else { 2.0 };
             o[S_SPEED] = v.speed;
             o[S_RPM] = v.rpm;
             o[S_GEAR] = v.gear as f32;

@@ -72,10 +72,29 @@ pub const S_TIRED: usize = 34;
 pub const S_SWEAT: usize = 35;
 pub const S_WET: usize = 36;
 pub const S_PACE: usize = 37; // the fastest pace they have the energy for (2 a run, 1 a jog, 0 a walk) + 4 x the pace asked now
+pub const S_GRIPS: usize = 40; // how closed the player's left hand is, and their right (0 open .. 1 round what it holds: grip.rs; 2 a fist with nothing in it: hands.rs closed), two
 
 pub const VEH_OFF: usize = 64;
 pub const VEH_REC: usize = 32;
 pub const VEH_CAP: usize = 16;
+/// a craft's (vehicle.rs ROLE_BOAT, no wheels) numbers in the places of a car's wheels, tyres and door: how hard her engine pushes (-1 .. 1), how
+/// much of her weight her speed carries, how much of her skin is wet (of what is at rest), the slam of late (g), the water in her (m3); which
+/// design; her paddle: its top (her axes: x ahead, y up, z right) and the x and z of the way from there to its blade; where the water stands
+/// against her (boat.rs `line`). Among her flags: her screw is in the water, the paddle is in somebody's hands
+pub const BT_ENGINE: usize = 10;
+pub const BT_BENDS: usize = 11;
+pub const BT_PLANE: usize = 12;
+pub const BT_SKIN: usize = 13;
+pub const BT_SLAM: usize = 14;
+pub const BT_WATER: usize = 15;
+pub const BT_LEVEL: usize = 19;
+pub const BT_DESIGN: usize = 23;
+pub const BT_ALONG: usize = 24;
+pub const BT_PADDLE: usize = 25;
+pub const BT_PADDLE_Z: usize = 30;
+pub const BT_ACROSS: usize = 31;
+pub const BT_SCREW: u32 = 128;
+pub const BT_HELD: u32 = 256;
 pub const CHR_OFF: usize = VEH_OFF + VEH_REC * VEH_CAP; // 576
 /// root (3), yaw, variant, skeleton, state, cut, its slot, 1 when it is someone of the street's (traffic.rs) and then their
 /// look (look, height, the four cloth colours, skin, face, footwear, build), then the shader's rows (anim.rs)

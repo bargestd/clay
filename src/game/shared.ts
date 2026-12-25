@@ -30,6 +30,10 @@ export const BTN = {
   rage: 8192,
   /** on foot, a walk while held (Ctrl or ⌘: a direction alone is a jog, with Shift a run) */
   walk: 16384,
+  /** (dev) a quad, a jet ski, a canoe with a paddle, one with an outboard, the fishing boat where the camera looks, and the player on it */
+  spawnQuad: 32768, spawnSki: 65536, spawnPaddle: 131072, spawnCanoe: 262144, spawnBoat: 524288,
+  /** the fishing rod (wasm/accra-phys rod.rs): held it winds up and let go it casts, held again it reels; taken out, put away */
+  cast: 1 << 20, rod: 1 << 21,
 } as const;
 
 /** snapshot: floats */
@@ -64,6 +68,12 @@ export const V = { model: 7, flags: 8, steer: 9, spinF: 10, spinR: 11, wheelY: 1
   tyres: 25, drift: 30,
   /** how far its driver's door is open (0 .. 1: someone getting in or out, wasm/accra-phys board.rs) */
   door: 31 } as const;
+/** a craft's (role 10, no wheels; its model is the craft's kind after vehicles.json's: wasm/accra-sea craft_table.rs) in the places of a car's
+ *  wheels, tyres and door (wasm/accra-phys layout.rs BT_): how hard her engine pushes (-1 .. 1), how much her speed carries her, how much of her
+ *  skin is wet, the slam of late (g), the water in her (m3), her design; the rest is read by wasm/accra-sea driven.rs alone. Among her flags 128:
+ *  her screw is in the water, 256: the paddle is in somebody's hands */
+export const ROLE_BOAT = 10;
+export const BT = { engine: 10, plane: 12, skin: 13, slam: 14, water: 15, design: 23, screw: 128, held: 256 } as const;
 /** a vehicle model's numbers for the game worker (wasm/accra-phys lib.rs MODEL_REC): role, length, width, height, front
  *  and rear axle, wheel radius, half the track, the driver's hip point (x forward, y up, z right) and 1 where it has one,
  *  then its cabin's box (vehicles.json cabin.box, 7 numbers: the body's shape; zeros where it has none) */
@@ -164,6 +174,15 @@ export type GameRequest =
   /** the city's own market stands are other than they were (opened, shut, edited, or here at last): every chunk's are
    *  asked for again, a part of their own (src/gen/collide.ts collideStands) */
   | { type: 'stands' }
+  /** the craft the page has placed (src/render/placedAssets.ts), all of them again when they change: eight numbers each (wasm/accra-phys
+   *  craft_ride.rs CRAFT_REC: her number here, kind, design, x, y, z, heading, the water in her) */
+  | { type: 'crafts'; r: Float64Array }
+  /** one of the page's own is put there with the player at her helm (or beside her: `board` false), the one put there before gone (a test page's) */
+  | { type: 'craft'; kind: number; design: number; x: number; y: number; z: number; heading: number; board: boolean }
+  /** what comes for the bait (src/game/angling.ts; wasm/accra-phys rod.rs rod_fish): its kind (-1: nothing), length (m), weight (kg), in how many seconds */
+  | { type: 'rodFish'; kind: number; long: number; kg: number; wait: number }
+  /** what is to be in the player's hands (HELD), and a phone how and in which hand */
+  | { type: 'hands'; item: number; mode: number; side: number }
   | { type: 'stop' }
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg

@@ -44,12 +44,17 @@ const DEPTH = /* glsl */ `
     float d = texture(uDepth, gl_FragCoord.xy / uRes).r; return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)) < z - by;
   #endif
   }
-  // (Low draws them with the scene, straight to the screen: its tone and its curve are laid on here)
+  // (Low and Medium draw them with the scene, straight to the screen: its tone and its curve are laid on here. They are for a colour, not for a
+  // share of one: laid on what had been multiplied by its share, a third of white came out as six tenths, and all that is thin glowed whiter than
+  // white with a cyan rim, 25 Dec 2026. Light that only adds (a glint, no share of its own) is as much of a cover as it is bright)
   vec4 seen(vec4 c) {
   #ifdef TONE_MAPPING
-    c.rgb = toneMapping(c.rgb);
-  #endif
+    float a = clamp(max(c.a, max(c.r, max(c.g, c.b))), 0.0, 1.0);
+    if (a < 0.002) return vec4(0.0);
+    return vec4(linearToOutputTexel(vec4(toneMapping(c.rgb / a), 1.0)).rgb * a, a);
+  #else
     return linearToOutputTexel(c);
+  #endif
   }`;
 const VHEAD = /* glsl */ `
   in vec4 iA; in vec4 iB; in vec4 iC;`;
@@ -60,12 +65,19 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
   vec4 h4(float n) { vec4 p = fract(vec4(n) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); p += dot(p, p.wzxy + 33.33); return fract((p.xxyz + p.yzzw) * p.zywx); }
   void main() {
     float how = floor(iC.z), share = fract(iC.z) / 0.99, t = uTime - iA.w, k = aC.z;
+    // (a boat's sixteen go one after another along the way she makes till her next, not out of one place at once: each handful was a puff of its own
+    // there, five metres from the last one at a ski's full speed, 25 Dec 2026. wasm/accra-sea spray.rs \`stretch\`)
+    float wide = iC.x, floor0 = iC.y, span = 0.0; vec3 base = iA.xyz;
+    if (iC.x < 0.0) {
+      float u = min((k + 0.5) / (${DROPS.toFixed(1)} * max(share, 0.01)), 1.0); wide = fract(-iC.x); span = floor(-iC.x) * 0.01;
+      base += (vec3(mod(iC.y, 256.0), floor(iC.y / 65536.0), floor(mod(iC.y, 65536.0) / 256.0)) - 128.0) / vec3(16.0, 128.0, 16.0) * u; t -= span * u; floor0 = base.y - 0.08;
+    }
     // (before anything is worked out: not thrown yet, not one of this group's, or down again whatever its dice: the fastest up, the latest
     // to start, the farthest to fall. What drips has no height it goes up to)
     float most = 1.3 * sqrt(19.62 * iB.z);
-    if (t < 0.0 || (k + 0.5) / ${DROPS.toFixed(1)} > share || ((how < 2.5 || how > 3.5) && t > 0.12 + (most + sqrt(most * most + 19.62 * (max(iA.y - iC.y, 0.0) + iC.x + 0.06))) / 9.81)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    if (t < 0.0 || (k + 0.5) / ${DROPS.toFixed(1)} > share || ((how < 2.5 || how > 3.5) && t > 0.12 + (most + sqrt(most * most + 19.62 * (max(base.y - floor0, 0.0) + wide + 0.06))) / 9.81)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     vec4 h = h4(iC.w * 971.0 + k * 13.7 + how), g = h4(iC.w * 613.0 + k * 7.3 + 91.0);
-    float sp = length(iB.xy), up = sqrt(19.62 * iB.z) * (0.35 + 0.65 * h.y), a = h.x * 6.2832, low = iA.y - 0.015;
+    float sp = length(iB.xy), up = sqrt(19.62 * iB.z) * (0.35 + 0.65 * h.y), a = h.x * 6.2832, low = base.y - 0.015;
     vec2 dir = sp > 1e-3 ? iB.xy / sp : vec2(1.0, 0.0), sd = vec2(-dir.y, dir.x), o = vec2(cos(a), sin(a)), px = vec2(0.0), vx = vec2(0.0);
     float py = 0.0;
     if (how < 0.5) { px = o * iC.x * (0.6 + 0.6 * h.z); vx = o * up * mix(0.15, 0.6, h.w) + iB.xy * 0.3 * g.x; }
@@ -77,13 +89,13 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     // (beads: a handful of round drops at a time, some thrown far higher and wider than the rest)
     else if (how > 8.5) { t -= h.x * 0.06; px = sd * (h.z - 0.5) * 2.4 * iC.x; vx = iB.xy * (0.45 + 0.85 * g.y) + sd * (g.x - 0.5) * 0.55 * sp; up = sqrt(19.62 * iB.z) * (0.45 + 0.85 * h.y); low = iC.y - 0.02; }
     // (film: the way it is told, faster and slower side by side, so that it draws out into a fan)
-    else if (how > 7.5) { t -= h.x * 0.05; px = sd * (h.z - 0.5) * 2.0 * iC.x; vx = iB.xy * (0.7 + 0.55 * g.y) + sd * (g.x - 0.5) * 0.3 * sp; up = sqrt(19.62 * iB.z) * (0.4 + 0.65 * h.y); low = iC.y - 0.04; }
+    else if (how > 7.5) { t -= h.x * 0.05; px = sd * (h.z - 0.5) * 2.0 * wide; vx = iB.xy * (0.7 + 0.55 * g.y) + sd * (g.x - 0.5) * 0.3 * sp; up = sqrt(19.62 * iB.z) * (0.4 + 0.65 * h.y); low = floor0 - 0.04; }
     // (what spouts in through a hull's hole: the way it is told, breaking up as it goes)
     else if (how > 6.5) { t -= h.x * 0.09; px = sd * (h.z - 0.5) * 2.0 * iC.x; py = (h.w - 0.5) * 2.0 * iC.x; vx = iB.xy * (0.9 + 0.2 * g.y) + sd * (g.x - 0.5) * 0.25 * sp; up = sqrt(19.62 * iB.z) * (0.6 + 0.5 * h.y); low = iC.y - 0.01; }
     else { t -= g.y * 0.04; up *= 1.1; px = o * iC.x * (0.3 + 0.7 * h.z); vx = o * up * mix(0.08, 0.38, h.w) + iB.xy * 0.25 * g.x; }
     // (the air holds the small ones back)
     float drag = 0.9, f = (1.0 - exp(-drag * max(t, 0.0))) / drag;
-    vec3 p = vec3(iA.x + px.x + vx.x * f, iA.y + py + up * t - 4.905 * t * t, iA.z + px.y + vx.y * f), v = vec3(vx.x * exp(-drag * t), up - 9.81 * t, vx.y * exp(-drag * t));
+    vec3 p = vec3(base.x + px.x + vx.x * f, base.y + py + up * t - 4.905 * t * t, base.z + px.y + vx.y * f), v = vec3(vx.x * exp(-drag * t), up - 9.81 * t, vx.y * exp(-drag * t));
     p = (modelMatrix * vec4(p, 1.0)).xyz;
     vec3 c = (viewMatrix * vec4(p, 1.0)).xyz, w = mat3(viewMatrix) * v;
     if (t < 0.0 || p.y < low || c.z > -0.06) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -132,7 +144,7 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     // (none of a piece of film shows under the water it was torn from: how far this corner stands over it, in hands)
     // (close by the picture's own drops are as long as a finger and flat white, strokes of a brush: there the round ones carry it)
     if (how > 7.5 && how < 8.5) vD.x *= 1.0 - 0.8 * smoothstep(0.05, 0.18, R / -c.z);
-    if (how > 7.5 && how < 8.5) vD.y = (p.y + dot(off, viewMatrix[1].xy) - iA.y + 0.02) / 0.08;
+    if (how > 7.5 && how < 8.5) vD.y = (p.y + dot(off, viewMatrix[1].xy) - base.y + 0.02) / 0.08;
     c.xy += off;
     gl_Position = projectionMatrix * vec4(c, 1.0);
   }`;
@@ -280,9 +292,11 @@ const RING_FS = /* glsl */ `${HEAD}${DEPTH}
     vec3 v = normalize(cameraPosition - vW), n = normalize(vec3(-vP.x / max(d, 1e-3) * s, 1.0, -vP.y / max(d, 1e-3) * s)), r = reflect(-v, n), r0 = vec3(-v.x, v.y, -v.z);
     float f = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0), f0 = 0.02 + 0.98 * pow(1.0 - max(v.y, 0.0), 5.0);
     vec3 dl = mix(uHor, uSkyCol, sqrt(clamp(r.y, 0.0, 1.0))) * f - mix(uHor, uSkyCol, sqrt(clamp(r0.y, 0.0, 1.0))) * f0;
-    dl += uSunCol * (pow(max(dot(r, uSunDir), 0.0), 220.0) * 5.0 + s * dot(normalize(uSunDir.xz + 1e-4), vP / max(d, 1e-3)) * -0.05);
+    // (the sun in it is what a ring adds to the sun in the flat of it: all of it, and the ring's whole square was a white pane toward the sun. The
+    // sheet's own ripples break it into sparks, and it has little of the sun to lose: a mirror's, they were a zebra's stripes, 25 Dec 2026)
+    float glint = pow(max(dot(r, uSunDir), 0.0), 120.0) - pow(max(dot(r0, uSunDir), 0.0), 120.0);
+    dl += uSunCol * ((glint > 0.0 ? 1.4 * lace * lace : 0.05) * glint + s * dot(normalize(uSunDir.xz + 1e-4), vP / max(d, 1e-3)) * -0.05);
     // what it leaves in the middle: foam, broken up as the sea's is, spread by the ring and soon gone
-    float lace = texture(uFoam, vW.xz / 1.1 + vF.z).r, big = texture(uFoam, vW.zx / 3.7 + vF.z * 1.7).r;
     float fo = vF.x * (1.0 - smoothstep(0.25, 1.0, (d + (big - 0.5) * vR.z * 1.6) / (vR.z * 2.4 + 0.12 + 0.5 * min(t, 1.2)))) * exp(-t / 1.5);
     fo = smoothstep(0.0, 0.55, fo * 0.95 + lace * 0.9 + big * 0.35 - 0.98) * 0.9;
     vec3 foam = white() * (0.7 + 0.4 * lace);
@@ -391,6 +405,8 @@ export class Splashes {
 
   constructor(renderer: THREE.WebGLRenderer, private readonly view: THREE.PerspectiveCamera, private readonly light: () => SplashLight, private readonly fog: () => THREE.Color | null, drops: number, rings: number, rain: number, foam: THREE.Texture, into: THREE.Scene | null, crowns = crownsOf(drops)) {
     this.u.uFoam.value = foam;
+    // (where the screen's curve is laid on here, `seen`, thin water no longer shines of itself: so much more light for all of it, 25 Dec 2026)
+    if (into) this.glow = 1.5;
     const raw = (vs: string, fs: string) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: this.u, transparent: true, depthTest: !!into, defines: into ? { IN_SCENE: '' } : {}, depthWrite: false, side: THREE.DoubleSide,
       forceSinglePass: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     const c: number[] = [], ix: number[] = [];
@@ -426,7 +442,7 @@ export class Splashes {
     this.pass = into ? null : new SplashPass(this, (r, into) => this.draw(r, into), (t) => { this.u.uDepth.value = t; });
     void initSea().then(() => { this.k = new built.SplashRows(Math.ceil(drops / DROPS), n, Math.max(0, rings)); });
     // (each program's first use on the loading screen, not with the first step into the sea)
-    if (!into) void renderer.compileAsync(this.scene, view);
+    for (const m of into ? this.mine : [this.scene]) void renderer.compileAsync(m, view, this.scene);
   }
   /** a frame: how hard it rains on the shore round the camera (0: it does not, or there is no sand near), and the ground's
    *  heights (x, y pairs), asked again when the camera has gone 3 m: 625 of them in one call */

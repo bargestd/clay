@@ -43,7 +43,7 @@ const WALK_MAX: f32 = 5.0;
 /// the ankle from the pedal's spindle (the bike's frame: back, up) with the ball of the foot on it; the wrist from the
 /// grip's middle (back, up)
 const ANKLE: (f32, f32) = (-0.085, 0.075);
-const WRIST: (f32, f32) = (-0.05, 0.035);
+const WRIST: (f32, f32) = (-0.075, 0.03);
 /// the seat pose's trunk, reclined against a car's seat back (rad): taken out before the bike's lean is put in; the
 /// lean shared by the hips, the spine and the chest, the neck and head taking back this much of it to look ahead
 const RECLINE: f32 = 0.22;
@@ -209,22 +209,28 @@ impl Game {
             at(Vector::new(bb.x + len * ang.cos() + ANKLE.0, bb.y + len * ang.sin() + ANKLE.1, side * half))
         };
         let feet = [pedal(-1.0).lerp(down, foot), pedal(1.0)];
-        // the grips turned with the bars (the steering's to the right: the program turns them by its negative)
-        let wrist = |g: Vector| at(steered(g + Vector::new(WRIST.0, WRIST.1, 0.0), head_c, axis, -v.steer));
-        let hands = [wrist(grip), wrist(Vector::new(grip.x, grip.y, -grip.z))];
+        // the grips turned with the bars (the steering's to the right: the program turns them by its negative), and the way along each, outwards
+        let turned = |p: Vector| at(steered(p, head_c, axis, -v.steer));
+        let bars = [grip, Vector::new(grip.x, grip.y, -grip.z)].map(|g| (turned(g), turned(g + Vector::Z * g.z.signum()) - turned(g)));
+        let wrist = |g: Vector| turned(g + Vector::new(WRIST.0, WRIST.1, 0.0));
+        let mut hands = [wrist(grip), wrist(Vector::new(grip.x, grip.y, -grip.z))];
         let turn = q * Rotation::from_rotation_y(std::f32::consts::FRAC_PI_2);
         let hip_w = from.lerp(at(hip + FOOT_HIP * foot), s);
         let lean = self.ride.lean;
-        self.ride.want = [feet[0], feet[1], hands[0], hands[1]];
         if let Some(Some(c)) = self.chars.get_mut(self.player as usize) {
             if c.state == State::Seated {
                 c.ride(a, &self.gaits, seat, lean, LEAN_SHARE, LOOK_UP, hip_w, turn, s, self.ride.from_yaw);
                 c.foot_to(false, feet[0], s);
                 c.foot_to(true, feet[1], s);
-                c.reach(false, hands[0], s);
-                c.reach(true, hands[1], s);
+                for (j, (bar, way)) in bars.into_iter().enumerate() {
+                    // (getting on, a hand goes there; on it, it closes)
+                    c.reach(j == 1, hands[j], s);
+                    if s >= 1.0 { hands[j] = crate::grip::close(c, j == 1, bar, way); }
+                    self.grips.now[j] = s > 0.8;
+                }
             }
         }
+        self.ride.want = [feet[0], feet[1], hands[0], hands[1]];
     }
 
     /// Bike `slot` back on its wheels if it has gone over (lying on its side, or tipped past what it rides at): upright on

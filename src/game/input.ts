@@ -13,6 +13,12 @@
 //   B                  (dev) drop a box and a ball where the camera looks      X   (dev) shove
 //   1, 2               (dev) a car, an okada where the camera looks, and you at its wheel
 //   3                  (dev) you on foot where the camera looks (then F gets into the nearest vehicle)
+//   Y                  the fishing rod out, or away; with it the left mouse button: held it winds up, let go it casts;
+//                      with the line out held it reels, and pressed as the float goes under it strikes (wasm/accra-phys rod.rs)
+//   4 .. 8             (dev) a quad, a jet ski, a canoe with a paddle, one with an outboard, the fishing boat there, and you on it
+// On a craft (wasm/accra-phys craft_ride.rs): W and S drive, or paddle ahead and astern; A and D steer, or sweep on that side;
+// Space holds the blade in the water (a jet ski: the brake); Shift paddles harder; F lets go of the fishing boat's wheel, takes
+// it again, or gets off by her side. A gamepad drives them as it does a car.
 // N, P, L, V and T stay the page's (night, perf, labels, drivers, editor).
 //
 // ⌘ held is second best in a browser, and Ctrl is the key to walk with on a Mac:
@@ -31,6 +37,8 @@ const KEYS: Record<string, number> = {
   ShiftLeft: BTN.sprint, ShiftRight: BTN.sprint, KeyZ: BTN.crouch, KeyB: BTN.drop, KeyX: BTN.shove,
   ControlLeft: BTN.walk, ControlRight: BTN.walk, MetaLeft: BTN.walk, MetaRight: BTN.walk,
   Digit1: BTN.spawnCar, Digit2: BTN.spawnBike, Digit3: BTN.spawnFoot,
+  Digit4: BTN.spawnQuad, Digit5: BTN.spawnSki, Digit6: BTN.spawnPaddle, Digit7: BTN.spawnCanoe, Digit8: BTN.spawnBoat,
+  KeyY: BTN.rod,
 };
 
 /** the direction keys: what ⌘ or Ctrl held with them must not do in the browser, and what ⌘ let go lets go of */

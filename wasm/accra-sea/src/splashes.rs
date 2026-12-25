@@ -16,10 +16,13 @@ const RAIN: f64 = 24.0;
 /// how long after it was thrown a group of drops has its last one down (s): the most any of its dice can make of it (splash.ts DROP_VS:
 /// how late it starts, how much faster it goes up than told, how far down it falls)
 fn drops_last(g: &[f32]) -> f64 {
-    let [y, high, round, floor] = [g[1], g[6], g[8], g[9]].map(|v| v as f64);
+    let [y, high, mut round, mut floor] = [g[1], g[6], g[8], g[9]].map(|v| v as f64);
+    // (a boat's: thrown over some time, spray.rs `stretch`)
+    let mut span = 0.0;
+    if round < 0.0 { (span, round, floor) = ((-round).floor() * 0.01, (-round).fract(), y - crate::spray::UNDER as f64); }
     let (late, more, over) = match g[10] as i32 { 3 => (0.5, 0.0, high), 5 => (0.07, 1.25, 0.0), 7 => (0.09, 1.1, round), 9 => (0.06, 1.3, 0.0), _ => (0.1, 1.1, 0.0) };
     let up = more * (19.62 * high.max(0.0)).sqrt();
-    late + (up + (up * up + 19.62 * ((y - floor).max(0.0) + over + 0.05)).sqrt()) / 9.81 + 0.02
+    span + late + (up + (up * up + 19.62 * ((y - floor).max(0.0) + over + 0.05)).sqrt()) / 9.81 + 0.02
 }
 /// a crown (CROWN_VS T and q), a ring (RING_VS)
 fn crown_lasts(g: &[f32]) -> f64 { 1.1 * 1.7 * (2.0 * g[6].max(0.0) as f64 / 9.81).sqrt() + 0.02 }
@@ -197,6 +200,15 @@ mod tests {
                 }
             }
             assert!(near < 0.25, "{how}: {near}");
+        }
+    }
+    /// a boat's handful, thrown over some time, is down so much later than one thrown at once
+    #[test]
+    fn a_boats_are_down() {
+        for how in [5.0, 7.0, 8.0, 9.0] {
+            let g = |round: f32, floor: f32| [0.0, 1.5, 0.0, 0.0, 1.0, 0.0, 0.7, 0.02, round, floor, how + 0.5, 0.0];
+            let (once, over) = (drops_last(&g(0.1, 1.5 - crate::spray::UNDER)), drops_last(&g(-12.1, 8388736.0)));
+            assert!((over - once - 0.12).abs() < 1e-4, "{how}: {once} and {over}");
         }
     }
     /// those in the air stay as they are till they are down, at the beginning of the row; with no room the oldest gives way

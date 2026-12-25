@@ -425,8 +425,22 @@ def quads() -> list[dict]:
     ax = np.linalg.svd(stem - hc)[2][0]
     hc[2] = ax[2] = 0
     ax = ax / np.linalg.norm(ax) * np.sign(ax[1])
-    grips = hv[hv[:, 2] < hv[:, 2].min() + 0.10]
-    grip = 0.5 * (grips.min(0) + grips.max(0))
+    # (the grip: of the bars' pieces the one that reaches farthest out, its rubber; the brake's lever ends beside it, ahead of it and lower. A fist is
+    # 9 cm wide, its outer edge 2 cm in from the rubber's end: the middle of the rubber there, between the rings at its two ends)
+    hp = P[T[B == handle]]
+    hid = np.unique(np.round(hp.reshape(-1, 3) * 20000).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    piece = np.arange(hid.max() + 1)
+    while True:
+        low = piece[hid].min(1, keepdims=True).repeat(3, 1)
+        was = piece.copy()
+        np.minimum.at(piece, hid, low)
+        if (was == piece).all():
+            break
+    rub = hp.reshape(-1, 3)[piece[hid.reshape(-1)] == piece[hid.reshape(-1)[hp.reshape(-1, 3)[:, 2].argmin()]]]
+    end = rub[:, 2].min()
+    ring = lambda a, b: (lambda q: 0.5 * (q.min(0) + q.max(0)))(rub[(rub[:, 2] > a) & (rub[:, 2] < b)])
+    out, inn = ring(end + 0.01, end + 0.025), ring(end + 0.12, end + 0.135)
+    grip = out + (inn - out) * (end + 0.064 - out[2]) / (inn[2] - out[2])
     r4 = lambda v: [round(float(x), 4) for x in v]
     rec = {"head": r4(hc) + r4(ax), "saddle": r4(SADDLE), "grip": r4(grip), "foot": r4(FOOT), "lean": LEAN}
     H = float(vp[:, 1].max())

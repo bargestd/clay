@@ -22,6 +22,12 @@ export interface SoundGame {
   scratch(i: number): number;
 }
 
+/** a vehicle's kind by its record: an okada's for what is ridden astride, for a jet ski and an outboard (a small engine in the open, as theirs
+ *  is), a lorry's diesel for the fishing boat; none (-1) for a bicycle and a canoe that is paddled, which have no engine. (A craft's place for the
+ *  gear says which engine it has: wasm/accra-phys craft_ride.rs craft_write) */
+const kindOfRec = (s: Float32Array, o: number): number => (s[o + V.role] === ROLE_BOAT ? (s[o + V.gear] === 2 ? K.truck : s[o + V.gear] > 0 ? K.moto : -1) : s[o + V.role] === 8 ? -1
+  : s[o + V.wheels] === 2 || s[o + V.role] === 9 ? K.moto : s[o + V.role]);
+
 /** a horn's voice by kind (src/npc/horn.ts VOICE): car, lorry or bus, okada, trotro */
 const hornOf = (kind: number): number => (kind === K.moto ? 2 : kind === K.truck || kind === K.bus ? 1 : kind === K.trotro ? 3 : 0);
 
@@ -77,6 +83,8 @@ export class GameSound {
     this.t += dt;
     // the listener: the camera, and how fast it moves
     const x = input[IN.camX], y = input[IN.camY], z = input[IN.camZ];
+    // (a camera nowhere for one step: its speed, smoothed, would be no number from then on, and the mixer dumb)
+    if (!Number.isFinite(x + y + z)) return;
     if (dt > 0) {
       const k = Math.min(1, dt / 0.1);
       this.cvx += ((x - this.cx) / dt - this.cvx) * k;
@@ -91,7 +99,7 @@ export class GameSound {
     let best = 0;
     for (let i = 0; i < n; i++) {
       const o = VEH_OFF + i * VEH_REC;
-      if ((snap[o + V.flags] & 4) !== 0 && snap[o + V.role] !== 8) { pick[0] = i; best = 1; break; }
+      if ((snap[o + V.flags] & 4) !== 0 && kindOfRec(snap, o) >= 0) { pick[0] = i; best = 1; break; }
     }
     for (let k = best; k < ENG_GAME; k++) {
       let near = -1, nd = 1e9;
@@ -99,7 +107,7 @@ export class GameSound {
         let taken = false;
         for (let j = 0; j < k; j++) if (pick[j] === i) taken = true;
         // (a bicycle has no engine: wasm/accra-phys vehicle.rs ROLE_BIKE)
-        if (taken || snap[VEH_OFF + i * VEH_REC + V.role] === 8) continue;
+        if (taken || kindOfRec(snap, VEH_OFF + i * VEH_REC) < 0) continue;
         const o = VEH_OFF + i * VEH_REC;
         const dx = snap[o] + snap[S.ox] - x, dz = snap[o + 2] - snap[S.oy] - z;
         const d = dx * dx + dz * dz;
@@ -131,19 +139,21 @@ export class GameSound {
       // running: the player's (once it has caught), an okada ridden, a car whose driver is at it or left it running
       // (wasm/accra-phys lib.rs flags 32), or anything still driven along
       const running = player ? this.t >= this.catchAt[slot] : ridden || (snap[o + V.flags] & 32) !== 0 || (!this.off[slot] && Math.abs(speed) > 0.5);
-      const kind = snap[o + V.wheels] === 2 || snap[o + V.role] === 9 ? K.moto : snap[o + V.role];
+      const kind = kindOfRec(snap, o), boat = snap[o + V.role] === ROLE_BOAT;
       e[r + E.id] = this.id[slot];
       e[r + E.kind] = kind;
       e[r + E.seed] = ((snap[o + V.model] + 1) * 7919 + slot * 104729) & 0xffffff;
-      e[r + E.speed] = speed;
-      e[r + E.acc] = player ? (snap[o + V.gear] < 0 ? input[IN.brake] : input[IN.throttle]) : Math.min(1, Math.max(0, 0.2 + this.acc[slot] * 0.4));
+      // (no tyres on the water)
+      e[r + E.speed] = boat ? 0 : speed;
+      e[r + E.acc] = boat ? snap[o + BT.engine] : player ? (snap[o + V.gear] < 0 ? input[IN.brake] : input[IN.throttle]) : Math.min(1, Math.max(0, 0.2 + this.acc[slot] * 0.4));
       e[r + E.rpm] = snap[o + V.rpm];
-      e[r + E.gear] = Math.abs(snap[o + V.gear]);
+      e[r + E.gear] = boat ? 1 : Math.abs(snap[o + V.gear]);
       e[r + E.dist] = d;
       e[r + E.pan] = (px * rx + pz * rz) / d;
       e[r + E.radial] = (px * vx + py * vy + pz * vz) / d;
       e[r + E.flags] = EF.rpm | (player ? EF.own : 0) | (running ? 0 : EF.off) | ((snap[o + V.flags] & 1) !== 0 ? EF.brake : 0);
-      e[r + E.fade] = Math.min(1, Math.max(0, (200 - d) / 50));
+      // (a craft's engine is loud by its throttle: 8 dB under itself where it idles; the recordings were all evened out to one loudness)
+      e[r + E.fade] = Math.min(1, Math.max(0, (200 - d) / 50)) * (boat ? 0.4 + 0.6 * Math.min(1, Math.abs(snap[o + BT.engine])) : 1);
     }
     bus.end();
   }
@@ -163,7 +173,7 @@ export class GameSound {
   private shot(kind: number, s: number, x: number, y: number, z: number, delay = 0, param = 0, secs = 0): void {
     const w = this.at(x, y, z);
     // (beyond 250 m nothing of a one-shot is heard)
-    if (w.d > 250) return;
+    if (!(w.d <= 250)) return;
     this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
     this.bus!.shot(kind, s, w.d, w.pan, this.seed >>> 8, delay, param, secs);
   }
@@ -177,20 +187,21 @@ export class GameSound {
     return man ? 95 + 45 * h : 185 + 50 * h;
   }
 
-  /** the role of the game's vehicle in `slot` as the physics has it (8 a bicycle), -1 where there is none */
-  private roleOf(slot: number): number {
+  /** which craft is in `slot` by her engine (0 none, 1 an outboard, 2 a diesel, 3 a jet ski's: wasm/accra-phys craft_ride.rs craft_write); -1: no craft */
+  private hullOf(slot: number): number {
     const snap = this.snap;
     if (!snap) return -1;
-    for (let i = 0; i < snap[S.nVeh]; i++) if (snap[VEH_OFF + i * VEH_REC + V.slot] === slot) return snap[VEH_OFF + i * VEH_REC + V.role];
+    for (let i = 0; i < snap[S.nVeh]; i++) { const o = VEH_OFF + i * VEH_REC; if (snap[o + V.slot] === slot) return snap[o + V.role] === ROLE_BOAT ? snap[o + V.gear] : -1; }
     return -1;
   }
 
+  /** the kind of the game's vehicle in `slot`, to the ear */
   private kindOf(slot: number): number {
     const snap = this.snap;
     if (!snap) return K.sedan;
     for (let i = 0; i < snap[S.nVeh]; i++) {
       const o = VEH_OFF + i * VEH_REC;
-      if (snap[o + V.slot] === slot) return snap[o + V.wheels] === 2 || snap[o + V.role] === 9 ? K.moto : snap[o + V.role];
+      if (snap[o + V.slot] === slot) return kindOfRec(snap, o);
     }
     return K.sedan;
   }
@@ -206,6 +217,9 @@ export class GameSound {
       this.hitAt[slot] = this.t;
       const s = Math.min(1, dv / 12), x = c[o + 4], y = c[o + 5], z = c[o + 6];
       if (what === 2) { this.shot(SH.body, Math.min(1, dv / 8), x, y, z, 0, this.pitch(-1)); return; }
+      // (a craft on the sand, a rock or another hull: timber knocks, a jet ski's shell thuds; no car's steel)
+      const hull = this.hullOf(slot);
+      if (hull >= 0) { this.shot(hull === 3 ? SH.fall : SH.wood, s, x, y, z); return; }
       // (one crash for a pile-up of contacts: the graphs' own crash too)
       if (this.t - this.crashAt < 0.15 && Math.hypot(x - this.crashX, z - this.crashZ) < 4) return;
       this.crashAt = this.t; this.crashX = x; this.crashZ = z;
@@ -231,7 +245,7 @@ export class GameSound {
       // car taken from its driver was left running (Kobina, 31 Oct 2026: "the engine sound should be running not sound
       // like I am the one who started the car"): no starter, it runs on
       const slot = c[o + 1] & 15;
-      if (!g.vehicle_pos(slot) || this.roleOf(slot) === 8) return;
+      if (!g.vehicle_pos(slot) || this.kindOf(slot) < 0) return;
       const x = g.scratch(0), y = g.scratch(1), z = g.scratch(2), vk = this.kindOf(slot);
       if (kind === 4 && c[o + 2] > 0.5) {
         this.off[slot] = 0;
@@ -327,7 +341,7 @@ export class GameSound {
       if (snap) {
         for (let i = 0; i < snap[S.nVeh]; i++) {
           const o = VEH_OFF + i * VEH_REC, d = Math.hypot(snap[o] + snap[S.ox] - x, snap[o + 2] - snap[S.oy] - z);
-          if (d < nd) { nd = d; kind = snap[o + V.wheels] === 2 || snap[o + V.role] === 9 ? K.moto : snap[o + V.role]; }
+          if (d < nd) { nd = d; kind = kindOfRec(snap, o); }
         }
       }
       this.shot(SH.horn, volume, x, y, z, 0, hornOf(kind));

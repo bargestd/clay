@@ -714,6 +714,13 @@ const TILTED: f64 = 1.08;
 /// round it; in the middle it comes out of the cover's front and clears her side as it is swung
 const ACROSS: f64 = -0.18;
 
+/// the two beams across her gunwales the motor hangs from, the forward one first: how far aft of her middle, how high, how far out their gunwale is (the
+/// model's metres; each is 9 cm square). The arm at the tiller goes round them (accra-phys craft_ride.rs)
+pub fn motor_beams(kind: u32) -> Option<[(f64, f64, f64); 2]> {
+    let (f, c) = (fit(kind), canoe_hull(kind)?);
+    let at = f.motor?.0[0];
+    Some([0.6, 0.32].map(|on| { let [z, y] = c.section((at - on) / c.long + 0.5, 0.0); (at - on, y + 0.1 * f.rim, z) }))
+}
 /// the motor and what it hangs from, at her stern on her right: two beams across her gunwales, lashed down, two posts off the after one,
 /// a board between them low enough for the propeller to be well under water, struts to it, a tank of fuel and its hose. `up`: tilted up, on
 /// a beach

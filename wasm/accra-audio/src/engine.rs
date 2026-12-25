@@ -98,7 +98,8 @@ impl Engine {
     /// the record for this slot now (from the bus): who, what, where
     pub fn update(&mut self, r: &[f32], bank: &Bank) {
         let id = r[E_ID];
-        if id == 0.0 {
+        // (one with a number in it that is none is nobody's: a single one would stay in the filters for good)
+        if id == 0.0 || !r[..ENG_REC].iter().all(|v| v.is_finite()) {
             self.rec[E_FADE] = 0.0;
             self.switching = false;
             return;

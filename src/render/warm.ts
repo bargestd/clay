@@ -22,6 +22,22 @@ import * as THREE from 'three';
 export type Warm = THREE.Mesh | THREE.LineSegments;
 
 /**
+ * What anyone compiles ahead (`renderer.compileAsync`) is compiled for the buffer the scene is drawn into. With the post chain that buffer holds
+ * linear light, and a program for it is another than the screen's, which is what three makes while no target is set: made ahead for nothing, and
+ * made again on the frame it is first drawn. Seventeen of them (the splashes', a fountain's, a pool's) stopped the page for some seconds on the
+ * first fast ride toward Labadi (25 Dec 2026; tools/shore/ridegame.mjs --stuck says where a page stands). A caller that has set its own target
+ * keeps it. Costs nothing: two assignments a compile.
+ */
+export function compileAheadFor(renderer: THREE.WebGLRenderer, into: () => THREE.WebGLRenderTarget): void {
+  const own = renderer.compile.bind(renderer);
+  renderer.compile = (...a: Parameters<THREE.WebGLRenderer['compile']>) => {
+    if (renderer.getRenderTarget()) return own(...a);
+    renderer.setRenderTarget(into());
+    try { return own(...a); } finally { renderer.setRenderTarget(null); }
+  };
+}
+
+/**
  * Put `objects` under `parent` to be drawn while the city loads. Returns what to call now and then (a few times a
  * second is plenty): it takes them away once they are warm and answers true from then on. `shared`: their geometries
  * are the real meshes' own and stay (an instanced mesh's own buffers go either way).

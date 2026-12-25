@@ -55,6 +55,12 @@ struct Wave {
 // seen of either is a pair of short steep ones inside it, one behind the other like steps, that go on out until they come to the beach (M. Rabaud, F. Moisy, "Ship wakes: Kelvin or Mach angle?", 2013)
 fn armAt(U: f32, half: f32) -> f32 { return max(0.6155, acos(clamp(sqrt(mix(8.0, 9.0, size(half)) * G / (6.2832 * U * U)), 0.05, 0.98))); }
 fn armOf(angle: f32, at: f32) -> f32 { let q = (abs(angle) - at) / (0.245 * cos(at)); return exp(-q * q); }
+// how hard her velocity turned about place j, `n` places either way (m/s2, to the right of `d`, the way she went there)
+fn turning(who: u32, j: u32, n: u32, d: vec2f) -> f32 {
+  let a = max(j, n) - n;
+  let b = min(j + n, NODES - 1u);
+  return dot((wakes[who].way[a].zw - wakes[who].way[b].zw) / (wakes[who].how.w * (aged(b) - aged(a))), vec2f(-d.y, d.x));
+}
 // where what was sent at place j, at that angle, is now
 fn sent(who: u32, j: u32, angle: f32, off: f32) -> vec2f {
   let w = wakes[who].way[j];
@@ -96,6 +102,10 @@ fn vs_wave(@builtin(vertex_index) v: u32, @builtin(instance_index) which: u32) -
   high *= smoothstep(0.1, 0.7, t) * (1.0 - smoothstep(0.8, 1.0, t / how.w)) * (1.0 - smoothstep(0.84, 1.0, abs(side)));
   let arm = armAt(U, how.y);
   high *= 1.0 + mix(6.0, 2.5, size(how.y)) * armOf(angle, arm);
+  // (round a bend tighter than the waves are long, what every moment of it sent runs in upon the bend's middle and stood up there in spikes a metre
+  // high, 25 Dec 2026: such water is a heap of small chop. run.rs passing has the same)
+  let tight = 9.0 * turning(who, j, 3u, d) / (U * U);
+  high /= 1.0 + tight * tight;
   high = min(high, 0.28 / k);
   var out: Wave;
   out.clip = onTile(sent(who, j, angle, off));
@@ -155,7 +165,7 @@ fn vs_wash(@builtin(vertex_index) v: u32, @builtin(instance_index) who: u32) -> 
   let at = wakes[who].at;
   let how = wakes[who].how;
   let big = size(how.y);
-  let d = REACH * mix(0.6, 1.0, big) * s * mix(0.45, 1.0, abs(s));
+  var d = REACH * mix(0.6, 1.0, big) * s * mix(0.45, 1.0, abs(s));
   let now = max(how.x, 0.5);
   var out: Wash;
   var mid: vec2f;
@@ -175,11 +185,10 @@ fn vs_wash(@builtin(vertex_index) v: u32, @builtin(instance_index) who: u32) -> 
     out.l = vec4f(-how.y - now * t, d, t, t + 2.0 * how.y / now);
   }
   // (how hard she turned: how her velocity changed over a good part of a second)
-  let a = max(j, 6u) - 6u;
-  let b = min(j + 6u, NODES - 1u);
-  let va = wakes[who].way[a].zw;
-  let vb = wakes[who].way[b].zw;
-  let turn = dot((va - vb) / (how.w * (aged(b) - aged(a))), vec2f(-e.y, e.x));
+  let turn = turning(who, j, 6u, e);
+  // (on a bend's inner side no farther than its middle, or the strip lies over itself there)
+  let v2 = dot(wakes[who].way[j].zw, wakes[who].way[j].zw);
+  if (row >= ALONG && d * turn > 0.0) { d = sign(d) * min(abs(d), 0.85 * max(v2, 0.25) / abs(turn)); out.l.y = d; }
   out.clip = onTile(mid + vec2f(-e.y, e.x) * d);
   out.h = vec4f(e, turn, max(length(wakes[who].way[j].zw), 0.01));
   out.strong = vec2f(how.z * (1.0 - smoothstep(0.72, 1.0, aged(j))), how.y);

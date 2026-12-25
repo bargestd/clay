@@ -331,8 +331,10 @@ const FRAG = /* glsl */ `
   #if HULLS > 0
   float hullN(int k, int i) { return hullAt(k, i >> 2)[i & 3]; }
   /** the boat on whose planks p lies (a place in the world, of a pixel that floats), by its number in the block; -1: none's, as of what hangs off
-   *  her side (a motor) or stands up out of her (a flag) */
-  int hullOf(vec3 p) {
+   *  her side (a motor) or stands up out of her (a flag). in_: the boat p is in, over her floor and between her sides as they are at that height: a rock
+   *  under her, no wider off than she is, counted as on board and lay bare of the water she floats on, 25 Dec 2026.
+   *  (By her floor and under it her keel, her rudder and her screw too, which her shape has not: a fishing boat's stood dry in a swell) */
+  int hullOf(vec3 p, bool in_) {
     for (int k = 0; k < int(uHullN); k++) {
       vec4 a = hullAt(k, 0), b = hullAt(k, 1), e = hullAt(k, 2);
       vec3 d = p - a.xyz;
@@ -578,7 +580,7 @@ const FRAG = /* glsl */ `
     #endif
     #if HULLS > 0 && SURF > 0
     // (and who sits in her: a crest higher than the seat, beside her, lay over a rider's hips, 25 Dec 2026. To two hands over her rail: they sit higher than she is deep)
-    bool aboard = solid && !above && !drowned && uHullN > 0.5 && z < 1.0 && tScene >= tWater && hullOf(uCamPos + rel) >= 0;
+    bool aboard = solid && !above && !drowned && uHullN > 0.5 && z < 1.0 && tScene >= tWater && hullOf(uCamPos + rel, true) >= 0;
     if (aboard) above = true;
     #endif
     bool stands = !drowned && z < 1.0 && tScene >= tWater && tScene < tSea && (solid || steepAt(rel) > 0.0);

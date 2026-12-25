@@ -57,6 +57,23 @@ impl Camera {
         self.rot * -Vector::Z
     }
 
+    /// the way the player has it look (unit), wherever it was kept to by a wall or the water's face
+    pub fn aim(&self) -> Vector {
+        let (yaw, pitch) = (self.yaw + self.look_yaw, (self.pitch + self.look_pitch).clamp(-1.2, 0.5));
+        Vector::new(yaw.cos() * pitch.cos(), pitch.sin(), -yaw.sin() * pitch.cos())
+    }
+
+    /// carried round with what they stand on (rad about up): a craft's deck (craft_ride.rs)
+    pub fn turn(&mut self, by: f32) { self.yaw += by; }
+    /// how nearly it looks the way `heading` goes (cos: 1 behind it, -1 in its face)
+    pub fn behind(&self, heading: Vector) -> f32 { let y = self.yaw + self.look_yaw; heading.x * y.cos() - heading.z * y.sin() }
+
+    /// thrown so far round and up (rad: a gun's kick)
+    pub fn nudge(&mut self, yaw: f32, pitch: f32) {
+        self.look_yaw += yaw;
+        self.look_pitch = (self.look_pitch + pitch).min(0.6);
+    }
+
     /// a cut: the next step puts the camera straight behind what it follows (the player put somewhere new), the look
     /// turned back to ahead
     pub fn cut(&mut self) {

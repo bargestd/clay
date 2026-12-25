@@ -58,7 +58,8 @@ impl Shot {
     /// a one-shot starts: its record (layout.rs S_*)
     pub fn start(&mut self, r: &[f32], bank: &Bank) {
         let kind = r[S_KIND] as usize;
-        if !bank.ready || kind == 0 || kind >= bank.shots.len() {
+        // (nor one with a number in it that is none: it would never end, and would stay in the filters for good)
+        if !bank.ready || kind == 0 || kind >= bank.shots.len() || !r[..SHOT_REC].iter().all(|v| v.is_finite()) {
             return;
         }
         let k = bank.shots[kind];

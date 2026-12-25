@@ -121,8 +121,8 @@ export class Minimap {
     const snap = game && game.running && game.view === 'game' ? game.snapshot : null;
     if (snap && snap[S.mode] > 0) {
       const vx = snap[S.focusVx], vz = snap[S.focusVz], speed = Math.hypot(vx, vz), mode = snap[S.mode];
-      if (mode === 2 || mode === 3) {
-        // driving or riding: the way the vehicle's nose points (its +x)
+      if (mode === 2 || mode === 3 || mode === 5) {
+        // driving, riding or at a craft's helm: the way her nose points (its +x)
         for (let v = 0, n = snap[S.nVeh]; v < n; v++) {
           const o = VEH_OFF + v * VEH_REC;
           if ((snap[o + V.flags] & 4) === 0) continue;

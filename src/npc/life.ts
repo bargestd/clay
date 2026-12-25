@@ -350,8 +350,12 @@ export class StreetLife {
       const body = vehicleMaterial(this.u, shared, half, false, false, null, midWheels, look(false), q.lifeLamps);
       const bodyNear = veh.atlas || nearWheels || look(false) || q.lifeLamps || panels
         ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, panels, q.lifeTread) : body;
+      // (the game's own few turn and steer on every preset: on Low the quad's bars stood still under its rider's turning hands, 25 Dec 2026. The
+      //  program is the one Low's quads on the beach have)
+      const gameWheels = nearWheels ?? veh.wheels[veh.near.some((g) => g) ? 0 : 1];
       vehKit = (u, pane) => pane ? vehicleMaterial(u, shared, half, false, false, null, null, look(true), 0, gamePanels)
-        : vehicleMaterial(u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, gamePanels, q.lifeTread);
+        : vehicleMaterial(u, shared, half, false, false, veh.atlas, gameWheels, look(false), q.lifeLamps, gamePanels, q.lifeTread);
+      shadeKit.vehicle = (u, on) => vehicleMaterial(u, shared, half, false, on);
       for (let m = 0; m < N_MODEL; m++) {
         for (const [level, geom] of [[0, veh.near[m]], [1, veh.mid[m]]] as const) {
           // (the quad on Low: its bars and wheels turn there too, its rider's arms do)
@@ -429,7 +433,7 @@ export class StreetLife {
       pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, cut);
       // (his own sum of the shop lights only where the pass that draws them is: the lighting chain's)
       const pools = this.o.scene.userData.nightLights ? q.heroPools : 0;
-      heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames, undefined, 0, q.heroSweat, pools, tex.loose ? q.heroCloth : 0);
+      heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames, undefined, 0, q.heroSweat, pools, tex.loose ? q.heroCloth : 0, null, q.heroHands);
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
         if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));

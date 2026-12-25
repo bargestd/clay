@@ -114,7 +114,8 @@ impl Game {
         for (s, v) in self.vehicles.iter().enumerate() {
             let Some(v) = v else { continue };
             // (a bicycle's or an okada's weight is no one's death)
-            if v.frozen || two_wheeled(v.role) || v.speed.abs() < OVER_V {
+            // (nor a craft's: what lies in the water before her goes aside)
+            if v.frozen || v.boat.is_some() || two_wheeled(v.role) || v.speed.abs() < OVER_V {
                 continue;
             }
             let b = &self.ph.w.bodies[v.body];

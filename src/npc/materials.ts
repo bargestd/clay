@@ -22,6 +22,7 @@ import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../r
 import type { PeopleLook, VehicleWheels } from './assets';
 import { N_MODEL, PANEL_AT, STEP } from './layout';
 import { MAX_RINGS, heroRingUniform } from './heroRings';
+import { HERO_GRIP_GLSL, heroGripUniform } from './heroGrip';
 import { HERO_POOLS_MAX, HERO_STENCIL, heroPoolUniforms, heroClothTune, heroSweatUniform, heroWindUniform } from './hero';
 import { BODY_SHAPE } from './bodyShape';
 import { SHAPE, fingerGlsl } from './fingers';
@@ -149,7 +150,9 @@ export function castFragment(sh: { vertexShader: string; fragmentShader: string;
   sh.vertexShader = sh.vertexShader.replace('#include <defaultnormal_vertex>', 'objectNormal = vec3( 0.0, 1.0, 0.0 );\n#include <defaultnormal_vertex>');
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform float uCastSun;')
-    .replace('( 1.0 - getShadowMask() )', '( getShadowMask() * ( 1.0 - uNight ) * uCastSun )');
+    .replace('( 1.0 - getShadowMask() )', `( getShadowMask() * ( 1.0 - uNight ) * uCastSun${on.pars ? ' * vCast' : ''} )`);
+  // (how much of one there is: a craft's, and its rider's, goes as she comes afloat)
+  if (on.pars) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCast;');
   sh.uniforms.uCastSun = castSun;
 }
 
@@ -1266,7 +1269,8 @@ ${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, l
  *  dozen instructions (at 2, sixteen hashes more); his lights: at night, on each of his pixels, a loop over those within
  *  reach (at most `pools`): a square root, the fall-off and one of three's direct-light sums each; by day one uniform
  *  test; his clothes in the wind (`cloth`, Quality.heroCloth; only where his geometry has aLoose): on a loose vertex
- *  a square root, three sines, two cosines and some fifty operations */
+ *  a square root, three sines, two cosines and some fifty operations; `hands` (Quality.heroHands): his hands close round what he
+ *  holds (src/npc/heroGrip.ts) */
 /** the main character's pictures (src/npc/hero.ts HeroModel) */
 export interface HeroTextures { map: THREE.Texture; skin: THREE.Texture | null; skinN: THREE.Texture | null; /** his geometry has aLoose */ loose?: boolean }
 
@@ -1287,7 +1291,7 @@ export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
   }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uHeroMap: { value: map }, uHeroSkin: { value: skin ?? map }, uHeroSkinN: { value: skinN },
-      uRings: heroRingUniform, uHeroRest: rest, ...(cloth > 0 ? { uHeroWind: heroWindUniform, uHeroCloth: heroClothTune } : {}), ...(sweat > 0 ? { uHeroSweat: heroSweatUniform } : {}), ...(pools > 0 ? heroPoolUniforms : {}) }));
+      uRings: heroRingUniform, uHeroRest: rest, ...(hands ? { uHeroGrip: heroGripUniform } : {}), ...(cloth > 0 ? { uHeroWind: heroWindUniform, uHeroCloth: heroClothTune } : {}), ...(sweat > 0 ? { uHeroSweat: heroSweatUniform } : {}), ...(pools > 0 ? heroPoolUniforms : {}) }));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         ${READ}
@@ -1298,14 +1302,14 @@ export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld; varying vec2 vHUv; varying float vHMat;
         ${sweat > 0 ? `attribute float aSweat; varying float vHSw;${noisy ? ' varying vec3 vHRest;' : ''}` : ''}
         ${cloth > 0 ? 'attribute float aLoose; uniform vec4 uHeroWind; uniform vec4 uHeroCloth;' : ''}
-        ${skinGlsl(frames, 0, animW)}
+        ${skinGlsl(frames, 0, animW)}${hands ? HERO_GRIP_GLSL : ''}
         // a ring's move of a point (w 1) or a direction (w 0)
         vec3 ringMove(float k, vec4 p) { int i = int(k + 0.5) * 3; return vec3(dot(uRings[i], p), dot(uRings[i + 1], p), dot(uRings[i + 2], p)); }`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         vec4 lA = lifeAt(aStart), lB = lifeAt(aStart + 1.0), lC = lifeAt(aStart + 2.0), lD = lifeAt(aStart + 3.0);
         mat4 lSk = uHeroRest > 0.5 ? mat4(1.0) : skin(lC, lD);
         // (a garment's vertex as its rings have it)
-        vec3 lPos = position, lNrm = normal;
+        vec3 lPos = position, lNrm = normal;${hands ? '\n        heroGrip(lPos, lNrm, aSI, aSW);' : ''}
         if (aRW.x > 0.0) {
           vec4 lP4 = vec4(position, 1.0), lN4 = vec4(normal, 0.0);
           lPos = ringMove(aRI.x, lP4) * aRW.x + ringMove(aRI.y, lP4) * aRW.y + ringMove(aRI.z, lP4) * aRW.z + ringMove(aRI.w, lP4) * aRW.w;

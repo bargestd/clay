@@ -194,7 +194,9 @@ const FRAG = /* glsl */ `
     float opens = max(U * mix(0.40, 0.30, on), 0.3), since = vA.w - 1.1 * hf * on / max(U, 0.5) - (torn - 0.3) / opens, reach = mix(2.6, 5.2, size), near = 1.0 - smoothstep(0.35 * reach, reach, off);
     float front = smoothstep(-0.05, 0.08, since) * near * smoothstep(0.0, mix(0.1, 0.35, size), vA.w), past = max(since, 0.0);
     float bow = front * (0.92 * exp(-past / mix(0.2, 0.32, size)) + 0.42 * exp(-past / mix(0.7, 1.3, size)));
-    float line = 0.85 * exp(-max(gap, 0.0) / 0.2) * (1.0 - step(1.0, e2));
+    // (lead: how far ahead of her middle the water first meets her, in her half lengths: her stem, or on the plane, her bow in the air, a little
+    // before her middle. Laid to her stem there too it lay under the air she rides on, cut off by a ruler at its tip, 25 Dec 2026)
+    float lead = mix(1.0, 0.25, on), line = 0.85 * exp(-max(gap, 0.0) / 0.2) * (1.0 - smoothstep(lead - mix(0.12, 0.35, on), lead, ahead)) * step(-1.0, ahead);
     // the propeller's: all white right behind it, then an edge either side of it and streaks along the way between them. In a bend the
     // outer edge has the most (a bend throws the water outward), the inner one half. (A canoe's motor hangs over her right quarter: craft.rs
     // MOTOR. What it throws back runs in behind her, as in wake.wgsl; it had come from under her stern, with nothing behind the motor, 23 Dec 2026)
@@ -259,8 +261,8 @@ const FRAG_OUT = /* glsl */ `
     if (shine.g > 0.0) shine *= mix(3.0 * ab.x * ab.x * ab.x, 0.75, far);
     float was = SEEN(luminance(body + was0 * sky0 + flatShine)), is = SEEN(max(luminance(wave + is0 * sky1 + flatShine + shine), 0.0));
     vec3 to = is > was ? wave * 2.0 + sky1 + flatShine + max(shine, 0.0) : body * 0.6;
-    float a = is > was ? clamp((is - was) / max(SEEN(luminance(to)) - was, 1e-5), 0.0, 1.0) : clamp((was - is) / max(was - SEEN(luminance(to)), 0.3 * was + 1e-5), 0.0, 0.2);
-    // (a shade no deeper than a fifth: over the turquoise by the shore the arms were two dark strokes with cut ends, 24 Dec 2026)
+    float a = is > was ? clamp((is - was) / max(SEEN(luminance(to)) - was, 1e-5), 0.0, 1.0) : clamp((was - is) / max(was - SEEN(luminance(to)), 0.3 * was + 1e-5), 0.0, 0.08);
+    // (a shade no deeper than a twelfth; a fifth was still two dark dashes behind a canoe that turned, 25 Dec 2026: over the turquoise by the shore the arms were two dark strokes with cut ends, 24 Dec 2026)
     laid = to * a; left = 1.0 - a;
   }
   float m = SHARE(0.62 * min(milk, 1.0)), f = SHARE(white);
@@ -269,7 +271,8 @@ const FRAG_OUT = /* glsl */ `
   // (under a third of a screen's step: at eight times this the arm's light ended in a faint line, 23 Dec 2026. And nothing of it in the boat
   // herself: a canoe is open, and her boards lie lower than the water. Only here: once a pixel is let go of, what changes from it to the ones
   // beside it, which the sums above ask for, is not known)
-  if (left > 0.9995 || (gap < 0.0 && e2 < 1.0)) discard;
+  // (a jet ski is closed, and hides what is under her herself: what is left out for her showed as a wedge of bare water under a lifted bow)
+  if (left > 0.9995 || (gap < 0.0 && e2 < 1.0 && size > 0.15)) discard;
   outgoingLight = laid / (1.0 - left);
   diffuseColor.a = 1.0 - left;
   #include <opaque_fragment>`;

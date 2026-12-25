@@ -12,7 +12,7 @@ const p = (name: string, type: PinType, doc: string, more: Partial<PinDef> = {})
 const k = (name: string, values: readonly string[], dflt: string, doc: string): PinDef => ({ name, type: 'enum', doc, values, default: dflt, constant: true });
 
 /** the player's actions (src/game/input.ts) */
-export const ACTIONS = ['use', 'horn', 'lights', 'camera', 'reset', 'jump', 'sprint', 'crouch', 'rage', 'drop', 'shove', 'spawnCar', 'spawnBike', 'spawnFoot'] as const;
+export const ACTIONS = ['use', 'horn', 'lights', 'camera', 'reset', 'jump', 'sprint', 'crouch', 'rage', 'drop', 'shove', 'spawnCar', 'spawnBike', 'spawnFoot', 'spawnQuad', 'spawnSki', 'spawnPaddle', 'spawnCanoe', 'spawnBoat'] as const;
 /** the vehicle roles, for spawning by kind (src/npc/layout.ts MODELS) */
 export const ROLES = ['sedan', 'hatch', 'suv', 'pickup', 'trotro', 'truck', 'bus', 'moto'] as const;
 export const SOUNDS = ['horn', 'crash', 'thud', 'door'] as const;
@@ -42,7 +42,7 @@ export const NODES: NodeDef[] = [
     inputs: [p('seconds', 'float', 'how often', { default: 1, constant: true })], outputs: [then()],
     event: { name: 'every', key: (n) => String(Number(n.in?.seconds ?? 1)), args: [] } },
   { type: 'event.action', title: 'When an action is pressed', category: 'events', kind: 'event',
-    doc: 'Runs when the player presses (or lets go of) one of the game\'s actions: use (F), horn (E), lights (H), camera (C), reset (R), jump (Space), sprint (Shift), crouch (Ctrl), rage (Q); and the dev ones: drop (B), shove (X), spawnCar (1), spawnBike (2), spawnFoot (3).',
+    doc: 'Runs when the player presses (or lets go of) one of the game\'s actions: use (F), horn (E), lights (H), camera (C), reset (R), jump (Space), sprint (Shift), crouch (Ctrl), rage (Q); and the dev ones: drop (B), shove (X), spawnCar (1), spawnBike (2), spawnFoot (3), spawnQuad (4), spawnSki (5), spawnPaddle (6), spawnCanoe (7), spawnBoat (8).',
     inputs: [k('action', ACTIONS, 'use', 'which action'), k('edge', ['pressed', 'released'], 'pressed', 'when it goes down, or comes up')], outputs: [then()],
     event: { name: 'action', key: (n) => `${n.in?.action ?? 'use'}:${n.in?.edge ?? 'pressed'}`, args: [] } },
   { type: 'event.vehicleHit', title: 'When a vehicle hits something', category: 'events', kind: 'event',

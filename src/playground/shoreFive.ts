@@ -304,6 +304,8 @@ export function shoreFive(c: FiveCtx) {
   let told = 0, herOn = false;
   return {
     time, rain, dropping, boats, together,
+    /** the game's eye is on whoever rides, walks or drives (shoreRide.ts) */
+    seat(): void { sends++; ship.follow = null; hands = true; c.life()?.show(false); c.life()?.game.setView('game'); c.changed(false); },
     free, get sends() { return sends; }, get held() { return held; }, get hands() { return hands; }, get rain0() { return weather.state.rain; }, get rained() { return weather.rained; }, set rained(s: number) { weather.rained = s; }, pour, letGo, turn, gone, inSea, send, ship, catchIt, drop, by, things, set(k: number, stop = false) { rate = k; held = stop; tick(); }, pace(k: number) { pace = k; },
     /** the eye was moved by hand: it stays where it is */
     moved(): void { if (ship.follow) { ship.follow = null; c.changed(false); } },

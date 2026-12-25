@@ -56,7 +56,8 @@ export class BoatSpray {
     void Promise.all([import('../shore/splash'), initSea()]).then(([m]) => {
       const s = new m.Splashes(o.renderer, o.view, o.light, o.fog, drops, 0, 0, torn(), o.composer ? null : o.scene, 0);
       s.now = clock;
-      s.glow = 1.4;
+      // (as white as the foam it falls in: torn and half in its own shade it comes to three fifths of this)
+      s.glow = o.composer ? 1.4 : 1.7;
       s.clear = 2.6;
       if (o.composer && s.pass) {
         // (in its place at once: put last and moved up after, the frame no longer reached the screen)

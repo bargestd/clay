@@ -80,6 +80,9 @@ pub enum Mode {
     Limp,
 }
 
+/// what stops a body
+const MEETS: u32 = G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_DEBRIS | G_TRAFFIC;
+
 /// how much of a vehicle's velocity each body takes when it strikes someone (the bumper and the bonnet's edge take the
 /// legs and hips with them, the trunk and head lag: what folds a person over a car)
 const STRIKE: [f32; NPB] = [0.5, 0.3, 0.15, 0.1, 0.15, 0.15, 0.15, 0.15, 0.85, 1.0, 1.0, 0.85, 1.0, 1.0];
@@ -121,7 +124,7 @@ impl Ragdoll {
     #[allow(clippy::too_many_arguments)]
     pub fn new(ph: &mut Phys, anim: &Anim, skel: usize, pose: &BonePose, prev: &BonePose, root: Vector, turn: Rotation, vel: Vector) -> Ragdoll {
         let h = anim.heads[skel.min(anim.heads.len() - 1)];
-        let member = groups(G_RAGDOLL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_DEBRIS | G_TRAFFIC);
+        let member = groups(G_RAGDOLL, MEETS);
         let mut bodies = [RigidBodyHandle::invalid(); NPB];
         for i in 0..NPB {
             let b = PB_BONE[i];
@@ -269,7 +272,8 @@ impl Ragdoll {
                 self.assist = 0.0;
                 // (killed: nothing reaches out to break the fall)
                 self.strength = if self.dead { [0.04, 0.06, 0.04, 0.1] } else { [get(T::FallLegs), get(T::FallTrunk), get(T::FallArms), 0.7] };
-                if (lying && self.time > 0.25) || (self.still > 0.4 && self.time > 0.6) {
+                // (or caught on something, never quite still: 25 Dec 2026)
+                if (lying && self.time > 0.25) || (self.still > 0.4 && self.time > 0.6) || (self.time > 4.0 && speed < 1.5) {
                     self.mode = if self.dead { Mode::Limp } else { Mode::Ground };
                     self.time = 0.0;
                 }
@@ -283,7 +287,7 @@ impl Ragdoll {
                 self.assist = 0.0;
                 let k = (1.0 - self.time / self.down_for()).max(0.0);
                 self.strength = [0.06 + 0.12 * k, 0.08 + 0.14 * k, 0.1 + 0.2 * k, 0.15 + 0.2 * k];
-                if self.time > self.down_for() && self.still > 0.2 {
+                if self.time > self.down_for() && (self.still > 0.2 || self.time > self.down_for() + 2.0 && speed < 1.5) {
                     self.mode = Mode::Limp;
                     self.time = 0.0;
                 }

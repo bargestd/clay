@@ -1054,7 +1054,7 @@ export interface Quality {
   wakes: number;
   /** the water those boats throw up (Kobina, 23 Dec 2026: "use them to test the wake and splash"): how many drops of it may be in the air
    *  at once, in one instanced draw of its own by the shore's own splashes (src/render/water/boatSpray.ts, src/render/shore/splash.ts);
-   *  fewer of them, thrown less often on the lower presets. What is thrown is Rust's (wasm/accra-sea spray.rs), told some sixteen times a
+   *  fewer of them, thrown less often on the lower presets, and on Low the white of it alone. What is thrown is Rust's (wasm/accra-sea spray.rs), told some sixteen times a
    *  second, only for boats within 300 m. No boat near: no pass and no draw. 0: none, and no code. On since 25 Dec 2026 */
   wakeSpray: number;
   /** the surroundings (the city, the land, boats) reflected in the sea (the editor's Reflections > Surroundings;
@@ -1482,6 +1482,10 @@ export interface Quality {
    *  more on those pixels, three floats more a vertex). His pixels only (a few percent of the screen at the game's
    *  camera), no fetch, no draw, no pass; one person, so it does not scale */
   heroSweat: number;
+  /** the main character's hands close round what he holds: handlebars, a paddle, a tiller, a wheel (src/npc/heroGrip.ts): in his own vertex shader, a
+   *  test a vertex while they are open, six small turns on his hands' (7,200 of 51,000 at his full level) while shut. false: they hang half open,
+   *  as his model came, and nothing of it is in his program */
+  heroHands: boolean;
   /** The shop and lobby lights on the main character at night (Kobina, 18 Nov 2026, of him beside a shop: grey and
    *  stippled): how many of them his own material adds up, the ones that light him most (src/npc/materials.ts
    *  heroMaterial; src/render/lighting/nightLights.ts `strongest`, picked again when he has moved half a metre or the
@@ -1548,7 +1552,8 @@ export interface Quality {
    *  wheel stopping: tools/npc/carpack.py middle_level). The vertex shader turns the vertices marked as a wheel's (about
    *  300 of a near car's 2,000) about their axle and, at the front, about their upright: a sine and cosine pair each;
    *  no draw, texture or pass. The simulation keeps two numbers a vehicle for it on every preset. Off: those programs
-   *  are the plain ones. Low has the far models only, whose wheels are six-sided and blank: off */
+   *  are the plain ones. Low has the far models only, whose wheels are six-sided and blank: off; the game's own few
+   *  vehicles (src/game/draw.ts) and the beaches' quads turn theirs there too */
   lifeWheels: boolean;
   /** the vehicles' finish on the near and middle levels (src/npc/vehicleLook.ts; 20 Oct 2026, Kobina: "body reflections,
    *  specular highlights ... side mirror reflections"): 0 = the plain programs; 1 = paint under a clear coat (a second,

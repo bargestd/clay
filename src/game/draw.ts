@@ -16,11 +16,12 @@ import * as THREE from 'three';
 import type { LifeKit } from '../npc/life';
 import type { LifeUniforms } from '../npc/materials';
 import { B, H, PANEL_AT, PANEL_CAP, PED_LEVELS, TEX_W } from '../npc/layout';
-import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, DEBRIS, S, V, VEH_OFF, VEH_REC } from './shared';
+import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, DEBRIS, ROLE_BOAT, S, SHADE_LOADS, SHADE_OFF, SHADE_REC, V, VEH_CAP, VEH_OFF, VEH_REC } from './shared';
 import { hash32 } from '../core/hash';
 import { driverLook } from '../npc/driver';
 import { memory } from '../stream/memory';
 import { SHARD_GLASS, SHARD_HEAD, SHARD_SIGNAL, SHARD_TAIL, type Shards } from './shards';
+import { heroGripUniform } from '../npc/heroGrip';
 import { HERO_POOLS_MAX, heroPoolUniforms, heroSweatUniform, heroWindUniform, heroWorldWind, type HeroModel } from '../npc/hero';
 
 const NB = 18;
@@ -97,6 +98,9 @@ function alias(g: THREE.BufferGeometry, start: number): THREE.InstancedBufferGeo
   a.instanceCount = 1;
   return a;
 }
+
+/** half a turn about up */
+const ABOUT = new THREE.Quaternion(0, 1, 0, 0);
 
 /** a float's bits, for the street's hash of a car's paint (no array made a frame) */
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
@@ -195,6 +199,10 @@ export class GameDraw {
     this.frames = (kit.ppl?.look as { frames?: number } | undefined)?.frames ?? 2042;
     this.loadBox = loadBoxes(kit);
   }
+  /** the craft among the vehicles, to what draws them (src/game/craftLink.ts) */
+  craft: CraftLink | null = null;
+  /** their shadows (Quality.gameShadows), null where the preset has none */
+  readonly shade: GameShade | null = null;
 
   /** the main character, once his model has come (his material made now, his program with it); whether he is drawn */
   setHero(model: HeroModel): boolean {
@@ -414,6 +422,8 @@ export class GameDraw {
     const r = this.rec;
     let dirty = false;
     // ---- vehicles
+    const sh = this.shade;
+    sh?.begin();
     this.seen.clear();
     // (the player drawn in their own car's seat, as themselves: wasm/accra-phys rage.rs; its stand-in driver is not)
     let seated = false;
@@ -421,6 +431,29 @@ export class GameDraw {
     for (let i = 0; i < c[S.nChr]; i++) if (c[CHR_OFF + i * CHR_REC + 6] === 3) seated = true;
     for (let i = 0; i < c[S.nVeh]; i++) {
       const o = VEH_OFF + i * VEH_REC, slot = c[o + V.slot], model = c[o + V.model];
+      if (c[o + V.role] === ROLE_BOAT) {
+        // (a craft: drawn with the boats, src/render/water/driven.ts)
+        let po = -1;
+        let pk = -1;
+        for (let j = 0; j < p[S.nVeh]; j++) if (p[VEH_OFF + j * VEH_REC + V.slot] === slot && p[VEH_OFF + j * VEH_REC + V.model] === model) { pk = j; po = VEH_OFF + j * VEH_REC; break; }
+        this.craft?.put(p, po, c, o, f);
+        // (sat in or astride her he is in the open: his shape on the sand, or none where she floats: wasm/accra-phys shade.rs)
+        if ((c[o + V.flags] & 4) !== 0) inCar = false;
+        const s = sh && c[SHADE_OFF + i * SHADE_REC + 8] > 0.02 && this.craft ? sh.craft(this.craft.whole(slot), slot) : null;
+        if (s) {
+          this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
+          this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+          if (po >= 0) {
+            this.v0.set(p[po] + pox, p[po + 1], p[po + 2] - poy).lerp(this.v1, f);
+            this.q0.set(p[po + 3], p[po + 4], p[po + 5], p[po + 6]).slerp(this.q1, f);
+          } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
+          // (her model's bow is at -x)
+          this.m4.compose(this.v0, this.q0.multiply(ABOUT), this.one);
+          sh!.put(slot, s, this.m4, p, pk, c, i, f);
+          dirty = true;
+        }
+        continue;
+      }
       const vm = this.vehicleMesh(slot, model);
       if (!vm) continue;
       this.seen.add(slot);
@@ -483,6 +516,7 @@ export class GameDraw {
       r[t + 11] = ((-spin % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
       dirty = true;
     }
+    this.craft?.end();
     // (a vehicle gone: its meshes go, so one spawned into its slot starts whole)
     for (const [slot, vm] of this.veh) if (!this.seen.has(slot)) { this.dropVehicle(vm); this.veh.delete(slot); this.shutPanels(slot); }
     // ---- people
@@ -550,11 +584,14 @@ export class GameDraw {
     if (this.hero) this.hero.mesh.visible = heroSeen;
     // (how much he sweats and how wet his top is, for his material: two numbers, as the newest snapshot has them)
     heroSweatUniform.value.set(c[S.sweat], c[S.wet]);
+    // (and how closed his hands are round what they hold)
+    heroGripUniform.value.set(p[S.grips] + (c[S.grips] - p[S.grips]) * f, p[S.grips + 1] + (c[S.grips + 1] - p[S.grips + 1]) * f);
     if (heroSeen) this.pickPools();
     if (heroSeen && this.hero!.model.loose) this.heroWind(p[S.time] + (c[S.time] - p[S.time]) * f);
     else this.heroWasT = 0;
     if (this.drawLoads(p, c, f)) dirty = true;
     this.drawHelmets(p, c, f);
+    sh?.end();
     if (dirty) { this.recTex.needsUpdate = true; this.liveTex.needsUpdate = true; }
     this.drawLoose(p, c, f);
   }
@@ -685,11 +722,12 @@ export class GameDraw {
    *  person's, taken when it falls. True when any was drawn. */
   private drawLoads(p: Float32Array, c: Float32Array, f: number): boolean {
     const n = c[S.nBox], ox = c[S.ox], oy = c[S.oy], pox = p[S.ox], poy = p[S.oy], r = this.rec, live = this.live, w = this.width;
-    let j = 0;
+    let j = 0, nth = -1;
     this.droppedSeen.clear();
     for (let i = 0; i < n && j < LOADS; i++) {
       const o = BOX_OFF + i * BOX_REC;
       if (c[o + 7] !== KIND_LOAD) continue;
+      nth++;
       const slot = c[o + 8], variant = c[o + 9], id = c[o + 10], skel = c[o + 11];
       this.droppedSeen.add(id);
       let d = this.dropped.get(id);
@@ -779,6 +817,7 @@ export class GameDraw {
       this.loadGeom.set(key, geom);
     }
     if (!geom) return null;
+    this.loadLevel = level;
     const ml = level, mk = `${ml}false`;
     let mat = this.pedMat.get(mk);
     if (!mat) { mat = kit.person(this.u, this.liveTex, ml, false); this.pedMat.set(mk, mat); }

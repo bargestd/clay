@@ -42,6 +42,12 @@ export interface BoatBatch {
   float: { at: number; a: THREE.InstancedBufferAttribute; v: THREE.InstancedBufferAttribute; hulls: Float32Array; rest: Float32Array; wl: THREE.InstancedBufferAttribute } | null;
 }
 
+const NONE = new Float32Array(0);
+/** a canoe's flags: `F` her poles (craft.ts CraftData.flags), `frame` what she stands in, `h` which she flies */
+export const craftFlags = (F: Float32Array, frame: THREE.Matrix4, h: number, float?: FlagRec['float']): FlagRec[] =>
+  Array.from({ length: F.length / 5 }, (_, j) => ({ frame, foot: [F[j * 5], F[j * 5 + 1], 0], height: F[j * 5 + 2], diameter: 0.045, finish: 2, fly: F[j * 5 + 3], hoist: F[j * 5 + 4],
+    design: CANOE_DESIGNS[((h >>> (j * 5)) & 31) % CANOE_DESIGNS.length], seed: ((h >>> 3) % 97) / 10 + j * 2.1, float }));
+
 /** how far a model is drawn by its size (m): a chair stops at a few hundred metres, a mast is seen as far as the draw
  *  range goes (a thing a few pixels high is not worth its draw) */
 const reachOf = (box: THREE.Box3) => (box.isEmpty() ? Infinity : 150 + 70 * box.max.distanceTo(box.min));
@@ -112,7 +118,7 @@ export class PlacedAssets {
   boats: BoatBatch[] = [];
   holed: ReadonlySet<string> = new Set();
   boatHook: { built: () => void; dragged: (id: string, m: THREE.Matrix4) => void; rode: () => void; stands: (id: string) => THREE.Matrix4 | null } | null = null;
-  /** called after each build (the editor puts the gizmo of what floats at its height) */
+  /** called after each build (the editor puts the gizmo of what floats at its height), and for the game, which may have one of the boats */
   onBuilt: (() => void) | null = null;
   onPlaced: (() => void) | null = null;
   /** the placements as they are just now, where the game has moved some (src/game/craftLink.ts) */
@@ -154,6 +160,10 @@ export class PlacedAssets {
   flagsOn = false;
   onFlags: ((list: FlagRec[]) => void) | null = null;
   onBuoy: (() => void) | null = null;
+  /** the flags themselves, for a canoe the player takes out (src/render/water/driven.ts); and which flags each canoe flies (a number for craftFlags):
+   *  by where she lay when first drawn, and the same from then on wherever she is left */
+  flagsTo: { setGroup(key: string, list: FlagRec[] | null): void; moved(recs: readonly FlagRec[]): void } | null = null;
+  readonly flies = new Map<string, number>();
   /** the game's own props placed from the library (the waste bins, the AC units: src/render/gameProps.ts) go to the
    *  renderers that draw the city's own, not built here */
   gameProps: GamePropSinks | null = null;
@@ -239,6 +249,7 @@ export class PlacedAssets {
   }
 
   private async build(list: AssetPlace[]): Promise<void> {
+    if (this.now) list = this.now(list);
     // (the game's own props to their renderers; the rest built here)
     const own = list.filter((p) => isGameProp(p.asset));
     if (own.length || this.gameOwn.length) {
@@ -286,9 +297,9 @@ export class PlacedAssets {
       const F = craft?.flags ?? NONE, poles = F.length / 5;
       if (this.flagsOn && poles) {
         for (let k = 0; k < b.ids.length; k++) {
-          const frame = new THREE.Matrix4().fromArray(b.m, k * 16), h = hash32(((b.m[k * 16 + 12] * 10) ^ (b.m[k * 16 + 14] * 31)) >>> 0);
-          CANOE_FLAGS.forEach((f, j) => flags.push({ frame, foot: [f.x, f.y, f.z], height: f.h, diameter: 0.045, finish: 2, fly: f.fly, hoist: f.hoist,
-            design: CANOE_DESIGNS[((h >>> (j * 5)) & 31) % CANOE_DESIGNS.length], seed: ((h >>> 3) % 97) / 10 + j * 2.1, float: fa ? { a: fa.a, v: fa.v, k } : undefined }));
+          const id = b.ids[k];
+          if (!this.flies.has(id)) this.flies.set(id, hash32(((b.m[k * 16 + 12] * 10) ^ (b.m[k * 16 + 14] * 31)) >>> 0));
+          flags.push(...craftFlags(F, new THREE.Matrix4().fromArray(b.m, k * 16), this.flies.get(id)!, fa ? { a: fa.a, v: fa.v, k } : undefined));
         }
       }
       if (boat && this.flagsOn && poles) boat.flags = flags.slice(-poles * b.ids.length);

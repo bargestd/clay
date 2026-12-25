@@ -25,6 +25,8 @@ pub const ROW: usize = 16 + 1 + STATIONS * 3 + 1;
 const REACH: f64 = 260.0;
 /// the nearest are looked for again once the camera has gone this far (m)
 const AGAIN: f64 = 4.0;
+/// how upright a boat is (1: wholly) under which she has her side under and is full: 50 degrees over
+const OVER: f32 = 0.64;
 /// how far outside the picture a boat still has one (m): the foam and the shade along her side, and she herself upside down in the water
 const BESIDE: f64 = 18.0;
 
@@ -88,9 +90,13 @@ impl Hulls {
     /// all the boats there are, ROW numbers each
     pub fn set(&mut self, rows: &[f32]) {
         let n = rows.len() / ROW;
+        // (the same boats as before, and others after them: those ride on as they did)
+        let same = rows.chunks_exact(ROW).zip(self.rows.chunks_exact(ROW)).take_while(|(a, b)| a == b).count();
         self.rows = rows.to_vec();
-        self.at = vec![0.0; n * 4];
-        self.rate = vec![0.0; n * 3];
+        self.at.truncate(same * 4);
+        self.at.resize(n * 4, 0.0);
+        self.rate.truncate(same * 3);
+        self.rate.resize(n * 3, 0.0);
         self.how = vec![(1.0, false); n];
         self.near.clear();
         self.from = None;
@@ -104,6 +110,14 @@ impl Hulls {
         if self.how[boat].1 != open { self.from = None; }
         self.how[boat] = (share, open);
     }
+    /// another hull in one's place, long and stations and shape (ROW less its matrix); empty: none
+    pub fn shape(&mut self, boat: usize, hull: &[f32]) {
+        let Some(r) = self.rows.get_mut(boat * ROW + 16..(boat + 1) * ROW) else { return };
+        if hull.len() == ROW - 16 { r.copy_from_slice(hull); } else { r.fill(0.0); }
+        self.from = None;
+    }
+    /// the last `n` of them stand as their matrices have them, whatever the sea does: the player's (driven.rs)
+    pub fn stand(&mut self, n: usize) { let m = self.how.len(); for h in &mut self.how[m - n.min(m)..] { h.0 = 0.0; } }
     /// those that go about by themselves (run.rs), from boat `first` on: where they are now
     pub fn follow(&mut self, first: usize, place: &[f32]) {
         if (first + place.len() / 16) * ROW > self.rows.len() { return; }
@@ -130,7 +144,7 @@ impl Hulls {
             self.from = Some([x, z]);
             self.gone = 0.0;
             let far = |k: usize| { let m = &self.rows[k * ROW..]; js::root(m[12] as f64 - x, m[14] as f64 - z) };
-            let mut near: Vec<(f64, usize)> = (0..n).map(|k| (far(k), k)).filter(|v| v.0 < REACH && !self.how[v.1].1).collect();
+            let mut near: Vec<(f64, usize)> = (0..n).map(|k| (far(k), k)).filter(|v| v.0 < REACH && !self.how[v.1].1 && self.rows[v.1 * ROW + 16] > 0.0).collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             self.near.clear();
             self.near.extend(near.iter().take(MOST).map(|v| v.1));
@@ -139,6 +153,8 @@ impl Hulls {
         let mut j = 0;
         for &k in self.near.iter().take(most.min(MOST)) {
             let r = &self.rows[k * ROW..(k + 1) * ROW];
+            // (the player's, over on her side: full, and the sea is drawn in her. Kept out of her still, the bare sand lay in her opening, 25 Dec 2026)
+            if self.how[k].0 == 0.0 && r[5] < OVER * (r[4] * r[4] + r[5] * r[5] + r[6] * r[6]).sqrt() { continue; }
             let long = (r[16] * (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt()) as f64;
             if !view::sees(&view, [r[12] as f64, 0.0, r[14] as f64], 0.5 * long + BESIDE) { continue; }
             let (a, v) = (&self.at[k * 4..k * 4 + 4], &self.rate[k * 3..k * 3 + 3]);
@@ -256,6 +272,19 @@ mod tests {
         m[12] = 900.0;
         h.follow(0, &m);
         assert_eq!(h.frame(101.0, 48.0, 0.0, true, 0.0, 8), 1);
+        // over on her side, the player's own is full: the sea is drawn in her. Heeled in a turn she is not
+        for (roll, n) in [(0.6f32, 1), (1.3, 0), (3.1, 0)] {
+            let (s, c) = roll.sin_cos();
+            m[12] = 100.0;
+            m[4..7].copy_from_slice(&[0.0, c, s]);
+            m[8..11].copy_from_slice(&[0.0, -s, c]);
+            let mut her = boat(100.0, 50.0, 0.0);
+            her[..16].copy_from_slice(&m);
+            let mut one = Hulls::new();
+            one.set(&her);
+            one.stand(1);
+            assert_eq!(one.frame(101.0, 48.0, 0.0, true, 0.0, 8), n, "{roll}");
+        }
         // (the turn it is handed out with is one: its length)
         let q = &h.block[HEADER + 3..HEADER + 7];
         assert!((q.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() < 1e-5);

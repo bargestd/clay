@@ -85,6 +85,8 @@ pub fn two_wheeled(role: u32) -> bool {
 }
 /// a quad bike (tools/npc/quad.py): four wheels as a car's, sat astride as a bike is
 pub const ROLE_QUAD: u32 = 9;
+/// what floats (boat.rs): no wheels, her hull holds her up
+pub const ROLE_BOAT: u32 = 10;
 /// ridden sat astride, nobody at a wheel in a cabin: got on at its side, no doors, no driver's seat
 pub fn astride(role: u32) -> bool {
     two_wheeled(role) || role == ROLE_QUAD
@@ -211,6 +213,8 @@ pub struct Vehicle {
     /// a quad on soft ground (sand, earth, grass: surface.rs, asked by lib.rs each step), eased 0 .. 1
     pub soft: bool,
     sand: f32,
+    /// a craft's hull, engine and paddle (ROLE_BOAT)
+    pub boat: Option<Box<crate::boat::Boat>>,
 }
 
 /// a test's autopilot: the speed it holds (m/s), the way it holds (unit, along the ground), and after its first hard
@@ -301,6 +305,11 @@ impl Vehicle {
                 ph.w.colliders.insert_with_parent(part(b).density(0.0).build(), h, &mut ph.w.bodies);
             }
         }
+        Vehicle::with(h, model, role, wheels, n, inertia.y)
+    }
+
+    /// everything of a vehicle at rest round its body
+    fn with(h: RigidBodyHandle, model: u32, role: u32, wheels: [Wheel; 4], n: usize, i_yaw: f32) -> Vehicle {
         Vehicle {
             body: h,
             model,
@@ -329,7 +338,7 @@ impl Vehicle {
             pedals: [0.0; 3],
             stop_t: 0.0,
             stop_len: 0.0,
-            i_yaw: inertia.y,
+            i_yaw,
             auto: None,
             free: false,
             door: 0.0,
@@ -341,7 +350,41 @@ impl Vehicle {
             sprint: false,
             soft: false,
             sand: 0.0,
+            boat: None,
         }
+    }
+
+    /// A craft of `kind` (accra_sea::craft_table) as model `model`, her floor line's middle at `at`, facing `yaw` (as `new`)
+    pub fn afloat(ph: &mut Phys, model: u32, kind: u32, at: Vector, yaw: f32) -> Option<Vehicle> {
+        let b = crate::boat::Boat::new(kind)?;
+        let h = b.body(ph, at, yaw);
+        let mut v = Vehicle::with(h, model, ROLE_BOAT, [Wheel::default(); 4], 0, 0.0);
+        v.boat = Some(Box::new(b));
+        Some(v)
+    }
+
+    /// A craft's step: her hull against the water there, driven as a car is asked to be (W ahead, S astern, A and D the helm; a paddle: boat.rs stroke)
+    pub fn sail(&mut self, ph: &mut Phys, water: &crate::water::Water) {
+        let Some(b) = ph.w.bodies.get(self.body) else { return };
+        (self.vel_before, self.ang_before) = (b.linvel(), b.angvel());
+        let pose = *b.position();
+        let Some(boat) = self.boat.as_mut() else { return };
+        boat.look(&pose, ph, &|x, z| water.wets(x, z), &|x, z| water.at(ph, x, z));
+        let d = self.drive;
+        boat.hard = self.sprint;
+        // (left at the wheel's last word while whoever steers walks about her: craft_ride.rs)
+        let (ahead, somebody) = if self.driverless { (boat.lash, boat.lash > 0.0) } else { (d.throttle, true) };
+        boat.driven(ahead, if self.driverless { 0.0 } else { d.brake }, if self.driverless { 0.0 } else { d.steer }, d.handbrake * !self.driverless as u32 as f32, somebody);
+        let s = boat.k.seats[0].at;
+        boat.step(ph, self.body, 9.81, Vector::new(s[0], s[1], s[2]));
+        let q = pose.rotation;
+        self.speed = self.vel_before.dot(q * Vector::X);
+        self.steer = boat.turned();
+        self.lean = -(q * Vector::Z).y.clamp(-1.0, 1.0).asin();
+        self.gear = if boat.engine < -0.02 { -1 } else { 1 };
+        // (an engine idles, and turns as it is asked to; a screw out of the water races)
+        self.rpm = if self.running && boat.k.drive.is_some() { let e = boat.engine.abs(); 900.0 + 5200.0 * e * if boat.screw_wet { 0.75 + 0.25 * (boat.through / boat.k.drive.map_or(1.0, |d| d.top)).clamp(0.0, 1.0) } else { 1.2 } } else { 0.0 };
+        self.fallen = boat.over > 0.6;
     }
 
     /// what the autopilot asks for this step: the throttle or the brakes towards its speed, the wheel towards its way
@@ -847,5 +890,6 @@ impl Vehicle {
         b.set_angvel(Vector::ZERO, true);
         self.fallen = false;
         self.gear = 1;
+        if let Some(b) = self.boat.as_mut() { b.reset(); }
     }
 }

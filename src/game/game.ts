@@ -198,6 +198,7 @@ export class GameMode {
     fetch(DATA_ROOT + 'npc/people.json').then((r) => r.json()).then((pj) => (this.people = pj)).catch((e: unknown) => console.warn('people.json', e));
     void loadHero(DATA_ROOT + 'npc/', this.o.player ?? 0, (this.o.sweat ?? 0) > 0, (this.o.cloth ?? 0) > 0).then((h) => (this.hero = h));
     fetch(DATA_ROOT + 'npc/vehicles.json').then((r) => r.json()).then((vj: { models: { len?: number; wid?: number; hgt?: number; wheels?: ({ axles: number[]; r: number; track: number } | null)[] }[] }) => {
+      if (this.o.craft) this.o.craft.first = vj.models.length;
       this.models = vj.models.map((m) => ({ len: m.len ?? 4.4, wid: m.wid ?? 1.9, hgt: m.hgt ?? 1.45, axleF: m.wheels?.[0]?.axles[0] ?? 1.3,
         axleR: m.wheels?.[0]?.axles[1] ?? -1.3, r: m.wheels?.[0]?.r ?? 0.31, track: m.wheels?.[0]?.track ?? 0.75 }));
     }).catch((e: unknown) => console.warn('vehicles.json', e));
@@ -347,6 +348,14 @@ export class GameMode {
       // (a car or a person the game took: the street's copy out of the last snapshot until the next leaves it out)
       const life = this.o.life(), c = m.c;
       for (let o = 0; o + CMD_REC <= c.length; o += CMD_REC) if (c[o] === CMD.takeCar || c[o] === CMD.takePerson) life?.hideAt(c[o + 3], -c[o + 4], c[o] === CMD.takePerson);
+    } else if (m.type === 'rod') {
+      this.o.angling?.said(m);
+    } else if (m.type === 'held') {
+      this.o.held?.said(m);
+    } else if (m.type === 'craftTaken') {
+      this.o.craft?.take(m.id, m.slot);
+    } else if (m.type === 'craftLeft') {
+      this.o.craft?.leave(m.id, m.x, m.z, m.heading, m.water);
     } else if (m.type === 'dented') {
       this.draw?.dent(m.slot, m.model, m.pos, m.nrm, m.broken);
     } else if (m.type === 'knock') {
@@ -480,6 +489,12 @@ export class GameMode {
       const r = ts.solid();
       this.send({ type: 'trade', r }, [r.buffer]);
     }
+    const cr = this.o.craft;
+    if (cr && cr.version !== this.craftV && this.worker) {
+      this.craftV = cr.version;
+      const r = cr.records();
+      this.send({ type: 'crafts', r }, [r.buffer] as ArrayBuffer[]);
+    }
     if (ts && ts.cityVersion !== this.standsV && this.worker) {
       this.standsV = ts.cityVersion;
       for (const [k, job] of this.jobs) if (k >= 4 * (1 << 24)) { this.o.pool.cancel(job); this.jobs.delete(k); }
@@ -544,11 +559,11 @@ export class GameMode {
     }
     // the speedometer while driving or riding, its text set ten times a second at most
     this.hudT += dt;
-    const driving = c[S.mode] === 2 || c[S.mode] === 3;
+    const sails = c[S.mode] === 5, driving = c[S.mode] === 2 || c[S.mode] === 3 || sails;
     if (driving && this.hudT > 0.1) {
       this.hudT = 0;
       const kmh = Math.round(Math.abs(c[S.speed]) * 3.6), gear = c[S.gear];
-      const text = `${kmh} km/h  ${gear < 0 ? 'R' : gear}${this.physAt}`;
+      const text = `${kmh} km/h${sails ? '' : `  ${gear < 0 ? 'R' : gear}`}${this.physAt}`;
       if (!this.speedEl) {
         const d = document.createElement('div');
         d.style.cssText = 'position:fixed;right:18px;bottom:54px;padding:6px 12px;border-radius:8px;background:rgba(10,12,16,.62);color:#fff;font:700 22px/1 system-ui,sans-serif;pointer-events:none;z-index:30;letter-spacing:.02em';
@@ -608,7 +623,8 @@ export class GameMode {
     const kit = this.o.life()?.kit;
     if (!kit?.ppl || !this.people) return;
     // (a skeleton more than the pack's: the main character's own, whose joints the live rows carry in its columns)
-    this.draw = new GameDraw(kit, this.o.scene, this.o.layer, (this.people.skeletons ?? 1) + 1, this.o.debris);
+    this.draw = new GameDraw(kit, this.o.scene, this.o.layer, (this.people.skeletons ?? 1) + 1, this.o.debris, this.o.shadows);
+    this.draw.craft = this.o.craft ?? null;
     // (Adam's people have no names, a slot each: their skeletons and who is grown are the outfits' to say)
     const w = this.o.life()?.outfits?.bodies();
     const names = kit.ppl.names;
@@ -744,11 +760,11 @@ export class GameMode {
 
   /** the newest snapshot (tests) */
   get snapshot(): Float32Array { return this.cur; }
-  /** where the player is by the newest snapshot (three.js x, z; their turn about up, rad) into `out`: 0 nobody, 1 on foot, 2 at a wheel or
-   *  on a bike. At most CHR_CAP records looked at */
+  /** where the player is by the newest snapshot (three.js x, z; their turn about up, rad) into `out`: 0 nobody (or in a craft, whose hull keeps
+   *  the water off them), 1 on foot, 2 at a wheel or on a bike, 3 in the water (wading deep, swimming, climbing out). At most CHR_CAP records looked at */
   where(out: Float32Array): number {
     const c = this.cur;
-    if (!this.running || !(c[S.player] >= 0)) return 0;
+    if (!this.running || !(c[S.player] >= 0) || c[S.mode] === 5) return 0;
     for (let i = 0, n = Math.min(CHR_CAP, c[S.nChr]); i < n; i++) {
       const p = CHR_OFF + i * CHR_REC;
       if (c[p + 8] !== c[S.player]) continue;
@@ -759,6 +775,12 @@ export class GameMode {
   }
   /** the game's vehicles as boxes, for the grass they press (GameDraw.pressBoxes) */
   pressBoxes(out: Float32Array, cap: number): number { return this.draw?.pressBoxes(out, cap) ?? 0; }
+
+  /** the fishing rod's drawer (the test pages read what was caught) */
+  get angling(): Angling | undefined { return this.o.angling; }
+  /** a craft put there (a test page's), the one put before gone; `board`: the player with it, at its helm (else they are where they are).
+   *  Three.js x, y, z: the ground's height, or the water's; heading clockwise from north (rad) */
+  putCraft(kind: number, design: number, x: number, y: number, z: number, heading: number, board = true): void { this.send({ type: 'craft', kind, design, x, y, z, heading, board }); }
 
   /** presses buttons as if from the keyboard for one frame (tests, the harness) */
   press(bits: number): void { this.input.pressed |= bits; }

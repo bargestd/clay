@@ -80,7 +80,18 @@ fn hullSide(p: vec3f, eye: vec3f, zero: vec3f, boats: u32) -> vec3f {
     let ends = max(abs(l.x) - 0.5 * long, 0.0);
     let side = abs(l.z) - s.x * hullWide(a, clamp(l.y, s.y, s.z), s);
     // (nor what stands over her rail there, up to a wave's height: the tops of the waves at her side stood inside her, on her thwarts, 24 Dec 2026)
-    if (ends <= 0.0 && side < 0.0 && l.y >= s.y && l.y <= s.z + 0.7) { return vec3f(-1.0, l.x, -1.0); }
+    // (straight up from her opening, not square to it: over a canoe on her side that was the open sea beside her, and the sand showed in a hole the shape
+    // of her; so it did past a jet ski's bow and stern as she pitched, 25 Dec 2026)
+    let over = l.y - s.z;
+    var within = ends <= 0.0 && side < 0.0;
+    if (over > 0.0 && over <= 0.7) {
+      let tu = 2.0 * cross(q, vec3f(0.0, 1.0, 0.0));
+      let up = vec3f(0.0, 1.0, 0.0) + hulls[a + 6] * tu + cross(q, tu);
+      let under = l - up * (over / max(up.y, 0.2));
+      let m = hullAt(a, under.x);
+      within = up.y > 0.2 && abs(under.x) < 0.5 * long && abs(under.z) < m.x * hullWide(a, m.z, m);
+    }
+    if (within && l.y >= s.y && over <= 0.7) { return vec3f(-1.0, l.x, -1.0); }
     // behind her?
     let te = 2.0 * cross(q, e1);
     let e0 = e1 + hulls[a + 6] * te + cross(q, te);

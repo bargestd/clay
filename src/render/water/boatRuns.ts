@@ -13,7 +13,8 @@ import { Levels, sharing, unshare, type Leveled } from '../levels';
 import type { PlacedAssets } from '../placedAssets';
 import { place } from '../placeWorker';
 import { BoatSpray, type SprayView } from './boatSpray';
-import { floatDraft } from '../assetGeo';
+import { craftData } from '../craft';
+import { Driven } from './driven';
 
 /** the paintings, in run.rs CRAFTS' order: the canoes' four, the jet skis' three */
 const PAINTED = ['accra/canoe#18', 'accra/canoe#19', 'accra/canoe#20', 'accra/canoe#21', 'accra/jetski#0', 'accra/jetski#1', 'accra/jetski#2'];
@@ -33,7 +34,10 @@ export class BoatRuns {
   /** raised when others go: their boats' insides are handed to the sea again (floats.ts) */
   made = 0;
   /** each boat's inside as a volume (assetGeo.ts TemplateData.hull), in the kernel's order */
-  hulls: Float32Array[] = [];
+  private hulls: Float32Array[] = [];
+  /** the game's own craft among them (driven.ts), behind the others; null: there never was one */
+  mine: Driven | null = null;
+  private crewing: Promise<Driven> | null = null;
   kernel: InstanceType<typeof built.BoatRuns> | null = null;
   /** the wakes on the plain sheet (Low and Medium) */
   ribbons: Ribbons | null = null;
@@ -132,6 +136,16 @@ export class BoatRuns {
   /** where the boat that was sent past is now: x, z, the way she goes, how fast; none: empty */
   sentAt(): ArrayLike<number> { return this.drawn && this.row === this.sent ? this.kernel?.last(this.clock) ?? [] : []; }
 
+  /** the game's craft are drawn from here on: what draws them */
+  crew(): Promise<Driven> {
+    return (this.crewing ??= initSea().then(() => {
+      this.sizes = [...built.BoatRuns.sizes()];
+      return (this.mine = new Driven(this.assets, (this.kernel ??= new built.BoatRuns()), () => { this.made++; }));
+    }));
+  }
+  /** the insides of all of them */
+  get insides(): Float32Array[] { return this.mine ? [...this.hulls, ...this.mine.hulls] : this.hulls; }
+
   private clear(): void {
     this.group.removeFromParent();
     for (const m of [...this.group.children] as THREE.InstancedMesh[]) { this.group.remove(m); m.dispose(); unshare(m.geometry); }
@@ -171,9 +185,11 @@ export class BoatRuns {
   frame(dt: number, eye: { x: number; y: number; z: number }, sea: GpuSea | null, level: number): void {
     const k = this.kernel;
     if (!k) return;
-    if (this.tell && (!sea || !sea.ocean.failed)) this.water(sea);
+    if (this.tell && this.row && (!sea || !sea.ocean.failed)) this.water(sea);
     this.clock += dt;
-    const n = this.count ? k.frame(this.clock, eye.x, eye.z, REACH, this.most) : 0;
+    const mine = this.mine !== null && this.mine.count > 0, any = this.count > 0 || mine;
+    if (mine) this.mine!.frame(this.clock, eye, sea !== null);
+    const n = any ? k.frame(this.clock, eye.x, eye.z, REACH, this.most) : 0;
     if (this.count) {
       const heap = seaMemory().buffer;
       if (this.round.buffer !== heap || this.round.byteOffset !== k.round_ptr()) this.round = new Float32Array(heap, k.round_ptr(), PAINTED.length * 4);
@@ -198,7 +214,7 @@ export class BoatRuns {
       else this.ribbons?.set(this.trail, this.tiles, n, level);
     }
     this.none = n === 0;
-    this.spray?.frame(this.clock, eye, k, sea ? 0 : level, this.count > 0);
+    this.spray?.frame(this.clock, eye, k, sea ? 0 : level, any);
   }
 
   /** what the water does with them (src/gen/place/buoy.ts, all of them in the kernel's order) */

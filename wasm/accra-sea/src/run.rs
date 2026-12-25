@@ -5,6 +5,7 @@
 //! the boats and the wakes, the place worker for the boats alone (buoy.rs), by one clock.
 //! Lengths in m, x and z three.js' (z south); times in s.
 
+use crate::driven::Kept;
 use crate::js;
 use crate::view;
 use std::sync::OnceLock;
@@ -19,17 +20,17 @@ pub const TRAIL: usize = HEAD + NODES * 4;
 pub const LASTS: f64 = 34.0;
 /// the most waves of passing boats a hull is asked about at once (`passing`)
 pub const PASSING: usize = 12;
-const LONGEST: f64 = 200.0;
+pub(crate) const LONGEST: f64 = 200.0;
 /// the places lie closer together near her: the k'th is this old (0 to 1 of all of it)
 pub fn aged(k: usize) -> f64 { AGED.get_or_init(|| std::array::from_fn(|k| (k as f64 / (NODES - 1) as f64).powf(1.5)))[k] }
 static AGED: OnceLock<[f64; NODES]> = OnceLock::new();
 /// a kind of boat that goes: half her length and her beam (m), the most she does (m/s), how hard she is turned (m/s2 to the side), how
 /// she gathers way and loses it (m/s2), and which paintings are hers
 pub struct Craft { pub half: f64, pub beam: f64, pub top: f64, sideways: f64, gathers: f64, slows: f64, pub first: usize, pub paintings: usize }
-/// the big canoes with an outboard, and the stand-up jet skis (craft.rs CANOE, JET)
+/// the big canoes with an outboard, and the jet skis (craft.rs CANOE, JET)
 pub const CRAFTS: [Craft; 2] = [
     Craft { half: 7.0, beam: 1.9, top: 12.0, sideways: 1.5, gathers: 0.35, slows: 0.6, first: 0, paintings: 4 },
-    Craft { half: 1.14, beam: 0.72, top: 16.0, sideways: 6.0, gathers: 2.6, slows: 3.0, first: 4, paintings: 3 },
+    Craft { half: 1.68, beam: 1.24, top: 16.0, sideways: 6.0, gathers: 2.6, slows: 3.0, first: 4, paintings: 3 },
 ];
 /// how many paintings there are of all of them, the most boats all the runs may have, and how far off one is still drawn (m)
 pub const DESIGNS: usize = 7;
@@ -48,6 +49,15 @@ const ROW: f64 = 0.1;
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct At { pub x: f64, pub z: f64, pub ex: f64, pub ez: f64, pub speed: f64, pub bend: f64 }
+impl At {
+    /// between two of them
+    pub fn mix(a: &At, b: &At, f: f64) -> At {
+        let m = |a: f64, b: f64| a + (b - a) * f;
+        let (ex, ez) = (m(a.ex, b.ex), m(a.ez, b.ez));
+        let l = ex.hypot(ez).max(1e-6);
+        At { x: m(a.x, b.x), z: m(a.z, b.z), ex: ex / l, ez: ez / l, speed: m(a.speed, b.speed), bend: m(a.bend, b.bend) }
+    }
+}
 
 pub struct Run {
     /// where the table's places are counted from
@@ -63,6 +73,10 @@ pub struct Run {
     /// how far round it is (m), and how long a wake on it is followed back (s)
     pub length: f64,
     pub lasts: f64,
+    /// half her length (m)
+    pub half: f64,
+    /// she goes by no table: the player's, whose way is kept as she makes it (driven.rs)
+    pub kept: Option<Box<Kept>>,
 }
 
 /// points a metre apart along a smooth line through `p` (centripetal Catmull-Rom); round: from the last on to the first
@@ -168,12 +182,16 @@ impl Run {
             let m = |a: f64, b: f64| a + (b - a) * f;
             [(m(line[i][0], line[q][0]) - from[0]) as f32, (m(line[i][1], line[q][1]) - from[1]) as f32, (e[0] / l) as f32, (e[1] / l) as f32, m(fast[i], fast[q]) as f32, m(bend[i], bend[q]) as f32]
         }).collect();
-        Some(Run { from, step, rows, craft, boats: boats.clamp(1, 12), wake, length, lasts: LASTS.min(LONGEST / speed.max(1.0)) })
+        Some(Run { from, step, rows, craft, boats: boats.clamp(1, 12), wake, length, lasts: LASTS.min(LONGEST / speed.max(1.0)), half: kind.half, kept: None })
     }
+    /// one that goes by no table yet (driven.rs)
+    pub fn keeps() -> Run { Run { from: [0.0; 2], step: 1.0, rows: Vec::new(), craft: 0, boats: 1, wake: 0.0, length: 0.0, lasts: 3.0, half: 1.0, kept: None } }
     /// how long once round takes
     pub fn round(&self) -> f64 { self.step * self.rows.len() as f64 }
     /// where a boat of phase `p` (0 to 1) is at `t`
     pub fn at(&self, t: f64, p: f64) -> At {
+        if let Some(k) = &self.kept { return k.at(t); }
+        if self.rows.is_empty() { return At { x: 1e9, z: 1e9, ex: 1.0, ..At::default() }; }
         let n = self.rows.len();
         let u = (t / self.step + p * n as f64).rem_euclid(n as f64);
         let (i, f) = ((u as usize).min(n - 1), u.fract());
@@ -192,6 +210,8 @@ pub struct Runs {
     /// each boat: her run, her phase in it; those of one painting together, and where each painting's begin
     pub boats: Vec<(usize, f64)>,
     pub of: [u32; DESIGNS + 1],
+    /// how many of the runs, and of the boats, are the drawn ones: the player's come after them (driven.rs)
+    pub own: [usize; 2],
     /// each boat's matrix (16, three.js, columns), without the water's own moving; all 0 too far off to be seen
     pub place: Vec<f32>,
     /// how deep each craft sits (m): their matrices' height is that much under the water's level, as those of the boats that lie are
@@ -228,6 +248,8 @@ pub const TEXELS: f64 = 768.0;
 
 impl Runs {
     pub fn set(&mut self, row: &[f64]) {
+        // (the player's stay as they are)
+        let kept = self.list.split_off(self.own[0].min(self.list.len()));
         self.list.clear();
         self.boats.clear();
         let mut o = 1;
@@ -252,12 +274,16 @@ impl Runs {
             }
         }
         self.of[DESIGNS] = self.boats.len() as u32;
+        self.own = [self.list.len(), self.boats.len()];
+        for k in kept { self.boats.push((self.list.len(), 0.0)); self.list.push(k); }
         self.place = vec![0.0; self.boats.len() * 16];
     }
     /// which craft a boat is, and where she is at `t`
     pub fn craft(&self, k: usize) -> usize { self.list[self.boats[k].0].craft }
+    pub fn half(&self, k: usize) -> f64 { self.list[self.boats[k].0].half }
+    pub fn kept(&self, k: usize) -> Option<&Kept> { self.list[self.boats[k].0].kept.as_deref() }
     pub fn wake(&self, k: usize) -> f64 { self.list[self.boats[k].0].wake }
-    pub fn last(&self, t: f64) -> Option<At> { self.boats.iter().find(|b| b.0 + 1 == self.list.len()).map(|&(r, p)| self.list[r].at(t, p)) }
+    pub fn last(&self, t: f64) -> Option<At> { self.boats.iter().find(|b| b.0 + 1 == self.own[0]).map(|&(r, p)| self.list[r].at(t, p)) }
     pub fn boat(&self, k: usize, t: f64) -> At { let (r, p) = self.boats[k]; self.list[r].at(t, p) }
     /// the waves of passing boats that are at (x, z) now, as wake.wgsl draws them (vs_wave, fs_wave): each its height (m), its phase, and its
     /// slope of phase (x, z, rad/m). What is there now left a boat at the moment whose waves have come just that far; looked for back along her
@@ -267,7 +293,7 @@ impl Runs {
         const LOOKS: usize = 36;
         let mut n = 0;
         for k in 0..self.boats.len() {
-            let (now, hf, wake, lasts) = (self.boat(k, t), CRAFTS[self.craft(k)].half, self.wake(k), self.list[self.boats[k].0].lasts);
+            let (now, hf, wake, lasts) = (self.boat(k, t), self.half(k), self.wake(k), self.list[self.boats[k].0].lasts);
             let far = (x - now.x).hypot(z - now.z);
             if wake <= 0.0 || far > 0.75 * now.speed.max(4.0) * lasts + 30.0 { continue; }
             let size = ((hf - 1.14) / 5.86).clamp(0.0, 1.0);
@@ -307,7 +333,7 @@ impl Runs {
                         let arm = (-((c.acos() - lies) / (0.245 * lies.cos())).powi(2)).exp();
                         let ease = |a: f64, b: f64, v: f64| { let v = ((v - a) / (b - a)).clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) };
                         let high = (1.0 + 1.6 * size) * wake * ease(0.5, 4.2, u) * (share / (over + soft)).sqrt() * (-0.006 * kk * s).exp()
-                            * ease(0.1, 0.7, s) * (1.0 - ease(0.8 * lasts, lasts, s)) * (1.0 + (6.0 - 3.5 * size) * arm);
+                            * ease(0.1, 0.7, s) * (1.0 - ease(0.8 * lasts, lasts, s)) * (1.0 + (6.0 - 3.5 * size) * arm) / (1.0 + (9.0 * a.bend).powi(2));
                         let at = 0.5 * G * s / (u * c) - 0.7854 * (4.0 - 6.0 * c * c).clamp(-1.0, 1.0);
                         out[n] = [part * high.min(0.28 / kk) * ease(0.0, 0.9 * (0.3 + 0.7 * size) * soft, over), at, -kk * dx, -kk * dz];
                         n += 1;
@@ -335,9 +361,11 @@ impl Runs {
             let a = self.boat(k, t);
             // (her bow is at -x of her model: src/render/kit/models.ts canoe)
             let d = js::root(a.x - ex, a.z - ez);
-            let seen = view.map_or(SEEN, |v| SEEN.min(v.px * 2.0 * CRAFTS[self.craft(k)].half / LEAST));
+            let seen = view.map_or(SEEN, |v| SEEN.min(v.px * 2.0 * self.half(k) / LEAST));
             let (one, sits) = (if d < seen { 1.0 } else { 0.0 }, self.draft[self.craft(k)]);
-            self.place[k * 16..k * 16 + 16].copy_from_slice(&[-a.ex as f32 * one, 0.0, -a.ez as f32 * one, 0.0, 0.0, one, 0.0, 0.0, a.ez as f32 * one, 0.0, -a.ex as f32 * one, 0.0, a.x as f32, -sits, a.z as f32, 1.0]);
+            if let Some(q) = self.kept(k) { let m = q.place; self.place[k * 16..k * 16 + 16].copy_from_slice(&m); } else {
+                self.place[k * 16..k * 16 + 16].copy_from_slice(&[-a.ex as f32 * one, 0.0, -a.ez as f32 * one, 0.0, 0.0, one, 0.0, 0.0, a.ez as f32 * one, 0.0, -a.ex as f32 * one, 0.0, a.x as f32, -sits, a.z as f32, 1.0]);
+            }
             if d > reach || self.list[self.boats[k].0].wake <= 0.0 { continue; }
             let mut v = (d, k);
             for n in near.iter_mut().take(if view.is_some() { NEAR } else { most + 1 }) { if v.0 < n.0 { std::mem::swap(n, &mut v); } }
@@ -360,7 +388,7 @@ impl Runs {
                 if n > most || !near[i].0.is_finite() { break; }
                 let (r, p) = self.boats[near[i].1];
                 let run = &self.list[r];
-                let half = CRAFTS[run.craft].half;
+                let half = run.half;
                 if v.sees_some((0..NODES).map(|j| { let w = run.at(t - run.lasts * aged(j), p); ([w.x, 0.0, w.z], 0.5 * w.speed.max(0.5) * run.lasts * aged(j) + 1.6 * half + 13.0 + ROUND) })) { near[n] = near[i]; n += 1; }
             }
             for e in near.iter_mut().skip(n) { *e = (f64::INFINITY, 0); }
@@ -377,7 +405,7 @@ impl Runs {
             let run = &self.list[r];
             let now = run.at(t, p);
             let lasts = run.lasts;
-            let half = CRAFTS[run.craft].half;
+            let half = run.half;
             let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
             let mut way = [At::default(); NODES];
             for (j, w) in way.iter_mut().enumerate() {
@@ -388,8 +416,10 @@ impl Runs {
             // (the tile over the middle of it, on whole texels of the sea: what it holds stays where it is while the tile goes along)
             let texel = TILE / TEXELS * 8.0;
             let corner = [((0.5 * (lo[0] + hi[0]) - 0.5 * TILE) / texel).round() * texel, ((0.5 * (lo[1] + hi[1]) - 0.5 * TILE) / texel).round() * texel];
+            // (the player's may lie another way than she goes)
+            let head = run.kept.as_ref().map_or([now.ex, now.ez], |k| k.lies);
             let out = &mut self.trail[i * TRAIL..(i + 1) * TRAIL];
-            out[..HEAD].copy_from_slice(&[(now.x - corner[0]) as f32, (now.z - corner[1]) as f32, now.ex as f32, now.ez as f32, now.speed as f32, half as f32, (run.wake * ((reach - d) / (0.15 * reach)).min(1.0) * ((next - d) / (0.1 * d).max(4.0)).min(1.0)) as f32, lasts as f32]);
+            out[..HEAD].copy_from_slice(&[(now.x - corner[0]) as f32, (now.z - corner[1]) as f32, head[0] as f32, head[1] as f32, now.speed as f32, half as f32, (run.wake * ((reach - d) / (0.15 * reach)).min(1.0) * ((next - d) / (0.1 * d).max(4.0)).min(1.0)) as f32, lasts as f32]);
             for (w, o) in way.iter().zip(out[HEAD..].chunks_exact_mut(4)) {
                 o.copy_from_slice(&[(w.x - corner[0]) as f32, (w.z - corner[1]) as f32, (w.ex * w.speed) as f32, (w.ez * w.speed) as f32]);
             }

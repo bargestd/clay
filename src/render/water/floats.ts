@@ -75,6 +75,8 @@ export class Floats {
           assets.setBuoy(gen, r); this.hulls?.ride(gen, r);
         }).catch(() => {}).finally(() => { this.busy = false; });
     } else if (!sea || this.hz <= 0) buoyOn.value = 0;
+    // (the game's own stand where the physics has them: never by the clock's swell)
+    if (sea && runs?.mine?.count) buoyOn.value = 1;
   }
 }
 
@@ -113,7 +115,7 @@ class Hulls {
   private boats(assets: PlacedAssets, runs: BoatRuns | null): void {
     this.gen = assets.buoyGen;
     this.lot = runs?.made ?? -1;
-    const list = assets.floatBatches, under = runs?.hulls ?? [];
+    const list = assets.floatBatches, under = runs?.insides ?? [];
     let n = 0;
     this.first = list.map((b) => { if (!b.hull) return -1; const at = n; n += b.m.length / 16; return at; });
     this.going = n;
@@ -123,10 +125,11 @@ class Hulls {
     list.forEach((b, i) => { if (this.first[i] >= 0) for (let k = 0; k < b.m.length / 16; k++, o += this.row) { rows.set(b.m.subarray(k * 16, k * 16 + 16), o); rows.set(b.hull!, o + 16); } });
     for (const h of under) { rows.set(h, o + 16); o += this.row; }
     this.k!.set(rows);
+    if (runs?.mine) this.k!.stand(runs.mine.hulls.length);
     this.any = n + this.many > 0;
   }
   /** the boats under way: how they ride the water */
-  follow(own: { a: Float32Array; v: Float32Array }): void { if (this.k && this.many * 4 === own.a.length) this.k.ride(this.going, own.a, own.v); }
+  follow(own: { a: Float32Array; v: Float32Array }): void { if (this.k && this.many * 4 >= own.a.length) this.k.ride(this.going, own.a, own.v); }
 
   place(gen: number, batch: number, k: number, m: Float32Array, share: number, open: boolean): void {
     if (gen === this.gen && this.k && this.first[batch] >= 0) this.k.place(this.first[batch] + k, m, share, open);

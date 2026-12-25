@@ -56,7 +56,7 @@ import { PROP, Props } from './render/props';
 import { AD_STAND, DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
 import { rubbleDebris, rubbleWarm } from './render/rubbleDebris';
-import { warmPrograms, warmSrgbWrites } from './render/warm';
+import { compileAheadFor, warmPrograms, warmSrgbWrites } from './render/warm';
 import { FracturePiecesDraw, PIECE_VARIANT } from './destruct/pieces';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
@@ -417,6 +417,7 @@ async function main(): Promise<void> {
   const sky = new Sky(renderer, scene, shared);
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
   if (lighting) lighting.local = localLights;
+  if (lighting) compileAheadFor(renderer, () => lighting.post.composer.inputBuffer);
   // (what stands about, mirrored in the puddles: High and Ultra, nothing until it has rained some minutes)
   if (lighting && q.rainWet > 1) void import('./render/poolMirror').then((m) => m.mirrorPools(lighting.post.composer, camera)).catch((e: unknown) => console.error('the puddles\' mirror', e));
   // the render scale that holds the screen's rate (src/core/frameHold.ts; Quality.frameHold, the Debug panel's switch):
@@ -1733,6 +1734,10 @@ async function main(): Promise<void> {
   let floats: Floats | null = null;
   let floods: Floods | null = null;
   let placedAssets: PlacedAssets | null = null, assetsMaking: Promise<PlacedAssets> | null = null;
+  // (and the craft the player rides, among the boats that go: src/game/craftLink.ts)
+  let underWay: Promise<void> | null = null, crew = (): void => {};
+  const crewing = new Promise<void>((r) => { crew = r; });
+  crewed = async () => { crew(); await assets(); await underWay; return runs; };
   const assets = (): Promise<PlacedAssets> => (assetsMaking ??= import('./render/placedAssets').then((m) => {
     m.registerAssetFiles(worldEdits.data.assetFiles ?? []);
     placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps, q.kitTex, q.floodBodies > 0, q.assetLods);
@@ -1740,10 +1745,11 @@ async function main(): Promise<void> {
     placedAssets.pictures = q.fishPictures;
     if (q.craftShade > 0) placedAssets.shadeBy(() => (lighting?.sun ?? sky.sun).position, q.craftShade, () => !!lighting);
     const drawn = placedAssets;
-    void import('./render/water/floats').then(async (f) => {
+    underWay = import('./render/water/floats').then(async (f) => {
       const fl = new f.Floats(q.buoyHz, q.hulls, hullU);
       floats = fl;
-      if (q.wakes <= 0) return;
+      // (Quality.wakes 0: only when the game has a craft to draw)
+      if (q.wakes <= 0) await crewing;
       const { BoatRuns } = await import('./render/water/boatRuns');
       fl.runs = runs = new BoatRuns(drawn, q.wakes, q.hulls > 0, (x, y) => terrain.heightAt(x, y), q.wakeSpray, { renderer, scene, view: camera, composer: lighting?.post.composer ?? null,
         light: () => ({ sun: lighting?.sun ?? sky.sun, hemi: sky.hemi }), fog: () => sky.fog.color });

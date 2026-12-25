@@ -541,6 +541,9 @@ mod page {
         pub fn place(&mut self, boat: usize, m: &[f32], share: f32, open: bool) { self.0.place(boat, m, share, open); }
         /// the boats under way, from boat `first` on, where their runs have them now
         pub fn follow(&mut self, first: usize, runs: &BoatRuns) { self.0.follow(first, &runs.0.place); }
+        /// another hull for one of them, and how many of the last stand by their matrices alone: the player's (driven.rs)
+        pub fn shape(&mut self, boat: usize, hull: &[f32]) { self.0.shape(boat, hull); }
+        pub fn stand(&mut self, n: usize) { self.0.stand(n); }
         pub fn frame(&mut self, x: f64, z: f64, t: f64, riding: bool, lift: f64, most: usize) -> usize { self.0.frame(x, z, t, riding, lift, most) }
         pub fn ptr(&self) -> *const f32 { self.0.block.as_ptr() }
         /// its length, a hull's length in it, and a boat's in `set`
@@ -739,14 +742,14 @@ mod page {
 
     /// the boats under way, on the page (src/render/water/boatRuns.ts)
     #[wasm_bindgen]
-    pub struct BoatRuns(run::Runs, spray::Spray);
+    pub struct BoatRuns(run::Runs, spray::Spray, Box<crate::driven::Driven>);
     #[wasm_bindgen]
     impl BoatRuns {
         #[wasm_bindgen(constructor)]
         #[allow(clippy::new_without_default)]
-        pub fn new() -> BoatRuns { BoatRuns(run::Runs::default(), spray::Spray::default()) }
+        pub fn new() -> BoatRuns { BoatRuns(run::Runs::default(), spray::Spray::default(), Box::default()) }
         /// all the runs there are (run.rs Runs::set), and how deep the canoes and the jet skis sit; how many go
-        pub fn set(&mut self, row: &[f64], canoe: f32, ski: f32) -> usize { self.0.draft = [canoe, ski]; self.0.set(row); self.0.boats.len() }
+        pub fn set(&mut self, row: &[f64], canoe: f32, ski: f32) -> usize { self.0.draft = [canoe, ski]; self.0.set(row); self.0.own[1] }
         /// the places along them the page says the water of: x, z each
         pub fn along(&self) -> Vec<f32> { self.0.along() }
         /// where each painting's boats begin, and the end of the last
@@ -767,6 +770,18 @@ mod page {
         #[allow(clippy::too_many_arguments)]
         pub fn spray(&mut self, t: f64, ox: f64, oz: f64, x: f64, z: f64, flat: f32, room: usize) -> usize { self.1.tell(&self.0, t, [ox, oz], [x, z], flat, room) }
         pub fn spray_ptr(&self) -> *const f32 { self.1.out.as_ptr() }
+        /// the player's boats (driven.rs), beside the runs: how many there may be, the numbers told of one (twice: before and now) and given back of one
+        pub fn driven_sizes() -> Vec<usize> { vec![crate::driven::SLOTS, crate::driven::REC, crate::driven::OUT] }
+        /// the `i`th is a craft of kind `kind` now; under 0: nobody's
+        pub fn takes(&mut self, i: usize, kind: i32) -> bool { self.0.takes(i, u32::try_from(kind).ok()) }
+        pub fn driven_in(&mut self) -> *mut f32 { self.2.rec.as_mut_ptr() }
+        pub fn driven_out(&self) -> *const f32 { self.2.out.as_ptr() }
+        /// she is as the physics has her (`driven_in` written): whether it had her before, how far from then to now, how long that is (s), where
+        /// either counts its places from (east, north), the boats' clock, the eye, how many times as far her leaner levels are drawn
+        #[allow(clippy::too_many_arguments)]
+        pub fn driven(&mut self, i: usize, before: bool, f: f64, gap: f64, pox: f64, poy: f64, ox: f64, oy: f64, t: f64, x: f64, y: f64, z: f64, times: f64) {
+            self.0.driven(&mut self.2, i, before, f, gap, [[pox, poy], [ox, oy]], t, [x, y, z], times);
+        }
         /// numbers a wake, the places in one, numbers before them; a tile's side (m) and its texels
         pub fn sizes() -> Vec<f64> { vec![run::TRAIL as f64, run::NODES as f64, run::HEAD as f64, run::TILE, run::TEXELS] }
     }

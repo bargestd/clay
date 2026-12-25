@@ -210,6 +210,10 @@ function setAnim(g: Game, files: { meta: ClipsMeta | null; bin: ArrayBuffer | nu
   g.set_moves(Int32Array.from(MOVES, (n) => clipIndex.get(n) ?? -1), new Float32Array([...air('jump'), ...air('runJump'), ...marks('carIn'), ...marks('carOut')]));
 }
 
+/** the page's placed craft as last told; and what the kinds are called for a graph's vehicle.spawn (craft_table.rs CANOE .. FISHING_BOAT) */
+let craftsNow: Float64Array | null = null;
+const CRAFT_NAMES = ['canoe', 'canoe bow', 'canoe stern', 'broken canoe', 'jet ski', 'small canoe', 'large canoe', 'largest canoe', 'fishing boat'];
+
 // ---- the graphs
 let graphs: Graphs | null = null;
 /** the page's live values (src/game/params.ts), kept for the graphs made after they came */
@@ -281,6 +285,13 @@ function events(g: Game, gr: Graphs): void {
     // (a knock of 4 m/s and more: a bumper's half there drops, src/game/draw.ts; the driver's door is the physics' own
     // now, in the vehicle's record: wasm/accra-phys board.rs)
     if (c[o] === 1 && c[o + 7] >= 4) post({ type: 'knock', slot: c[o + 1] & 15, x: c[o + 4], y: c[o + 5], z: c[o + 6], dv: c[o + 7] });
+    // (one of the page's craft taken, and one left behind: wasm/accra-phys craft_ride.rs)
+    if (c[o] === 20) post({ type: 'craftTaken', id: c[o + 1], slot: c[o + 2] });
+    if (c[o] === 21) post({ type: 'craftLeft', id: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], heading: c[o + 5], water: c[o + 6] });
+    // (the fishing rod: src/game/angling.ts)
+    if (c[o] === 22) post({ type: 'rod', what: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], a: c[o + 5], b: c[o + 6], c: c[o + 7] });
+    // (what is in the hands: src/game/held.ts)
+    if (c[o] === 23) post({ type: 'held', what: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], a: c[o + 5], b: c[o + 6], c: c[o + 7] });
     if (sound.on) sound.event(c, o, g);
     if (pg?.watching && name) pg.event(name, c, o);
     if (name) gr.fire(name, '', c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7]);
@@ -651,7 +662,9 @@ scope.onmessage = (e: MessageEvent) => {
       const ctx = new Ctx(game as unknown as GameApi, (p) => { if (p.type === 'sound' && sound.on) sound.graph(p.sound, p.x, p.y, p.z, p.volume); else post(p); }, import.meta.env.DEV);
       const sg = game;
       ctx.onGesture = (p, clip, secs) => sound.gesture(p, clip, secs, sg);
-      ctx.setModels(vj.models.map((x) => x.name), Int32Array.from(vj.models, roleOf));
+      // (the craft after them, by kind: wasm/accra-phys craft_ride.rs craft_models)
+      ctx.setModels([...vj.models.map((x) => x.name), ...CRAFT_NAMES], Int32Array.from([...vj.models.map(roleOf), ...CRAFT_NAMES.map(() => ROLE_BOAT)]));
+      if (craftsNow) game.set_crafts(craftsNow);
       ctx.setClips(clipIndex);
       // (the physics' numbers by key for the graphs' physics nodes: vehicle.handling sets the car's)
       const tunes = new Map((JSON.parse(tune_info()) as { key: string }[]).map((d, i) => [d.key, i]));
@@ -694,6 +707,11 @@ scope.onmessage = (e: MessageEvent) => {
     else if (m.type === 'trade') stands = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
     if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === POLES) game.chunk_remove(k);
     wanted = new Set();
+  } else if (m.type === 'crafts') {
+    craftsNow = m.r;
+    game?.set_crafts(m.r);
+  } else if (m.type === 'craft') {
+    game?.craft_put(m.kind, m.design, m.x, m.y, m.z, m.heading, m.board);
   } else if (m.type === 'stands') {
     cityStands = true;
     if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === STANDS) game.chunk_remove(k);
