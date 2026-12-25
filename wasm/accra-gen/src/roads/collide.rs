@@ -27,21 +27,28 @@ const NO: u32 = u32::MAX;
 
 /// triangles in the chunk's own metres: east, north, up
 #[derive(Default)]
-struct Tris { v: Vec<f64>, i: Vec<u32> }
+pub(crate) struct Tris { v: Vec<f64>, pub(crate) i: Vec<u32> }
 impl Tris {
-    fn clear(&mut self) { self.v.clear(); self.i.clear(); }
+    pub(crate) fn clear(&mut self) { self.v.clear(); self.i.clear(); }
+    /// how many corners
+    pub(crate) fn len(&self) -> u32 { self.v.len() as u32 / 3 }
     #[inline]
-    fn add(&mut self, e: f64, n: f64, u: f64) -> u32 { self.v.extend_from_slice(&[e, n, u]); self.v.len() as u32 / 3 - 1 }
+    pub(crate) fn add(&mut self, e: f64, n: f64, u: f64) -> u32 { self.v.extend_from_slice(&[e, n, u]); self.v.len() as u32 / 3 - 1 }
     #[inline]
-    fn tri(&mut self, a: u32, b: u32, c: u32) { self.i.extend_from_slice(&[a, b, c]); }
+    pub(crate) fn tri(&mut self, a: u32, b: u32, c: u32) { self.i.extend_from_slice(&[a, b, c]); }
 }
 
 /// the triangles as pieces: binned by their centres into squares of the chunk, halved until each has few enough
 #[derive(Default)]
-struct Out { v: Vec<f32>, i: Vec<u32>, /// a piece: its kind, its first number and how many in `v`, then in `i`
+pub(crate) struct Out { v: Vec<f32>, i: Vec<u32>, /// a piece: its kind, its first number and how many in `v`, then in `i`
     piece: Vec<u32> }
 impl Out {
-    fn lay(&mut self, t: &Tris, kind: u32) {
+    pub(crate) fn clear(&mut self) { self.v.clear(); self.i.clear(); self.piece.clear(); }
+    /// where the pieces' rows, the corners and the indices lie, each with how many numbers
+    pub(crate) fn span(&self) -> [u32; 6] {
+        [self.piece.as_ptr() as u32, self.piece.len() as u32, self.v.as_ptr() as u32, self.v.len() as u32, self.i.as_ptr() as u32, self.i.len() as u32]
+    }
+    pub(crate) fn lay(&mut self, t: &Tris, kind: u32) {
         let nt = t.i.len() / 3;
         if nt == 0 { return; }
         let mut bins = 1usize;

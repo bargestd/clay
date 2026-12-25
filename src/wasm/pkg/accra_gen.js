@@ -694,6 +694,97 @@ export class BuildingMesher {
 if (Symbol.dispose) BuildingMesher.prototype[Symbol.dispose] = BuildingMesher.prototype.free;
 
 /**
+ * a chunk's buildings as solids: one a worker, its buffers kept
+ */
+export class ChunkSolids {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ChunkSolidsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_chunksolids_free(ptr, 0);
+    }
+    /**
+     * the next chunk, its middle here; `file`: its open buildings (empty: it has none). How many (-1: not such a file)
+     * @param {number} x
+     * @param {number} y
+     * @param {Uint8Array} file
+     * @returns {number}
+     */
+    begin(x, y, file) {
+        const ptr0 = passArray8ToWasm0(file, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.chunksolids_begin(this.__wbg_ptr, x, y, ptr0, len0);
+        return ret;
+    }
+    /**
+     * The chunk's buildings: a number each of `kind` (the pack's type), `h` and `minh` (dm), `rings` and `skip` (1: left
+     * out), the rings' lengths and their corners (`quant` metres from the chunk's middle, as they stand now); `edits`: the
+     * ones the editor changed (EDIT)
+     * @param {GroundTerrain} g
+     * @param {number} quant
+     * @param {Uint8Array} kind
+     * @param {Uint16Array} h
+     * @param {Uint16Array} minh
+     * @param {Uint8Array} rings
+     * @param {Uint16Array} len
+     * @param {Int32Array} verts
+     * @param {Uint8Array} skip
+     * @param {Float64Array} edits
+     */
+    buildings(g, quant, kind, h, minh, rings, len, verts, skip, edits) {
+        _assertClass(g, GroundTerrain);
+        const ptr0 = passArray8ToWasm0(kind, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(h, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(minh, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArray8ToWasm0(skip, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ptr7 = passArrayF64ToWasm0(edits, wasm.__wbindgen_malloc);
+        const len7 = WASM_VECTOR_LEN;
+        wasm.chunksolids_buildings(this.__wbg_ptr, g.__wbg_ptr, quant, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7);
+    }
+    /**
+     * everything as pieces (roads/collide.rs Out): where the pieces' rows, the corners and the indices lie, each with how
+     * many numbers
+     * @returns {number}
+     */
+    finish() {
+        const ret = wasm.chunksolids_finish(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.chunksolids_new();
+        this.__wbg_ptr = ret;
+        ChunkSolidsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The fuel stations whose canopies stand in the chunk (src/gen/solids.ts stationRows)
+     * @param {GroundTerrain} g
+     * @param {Float64Array} rows
+     */
+    stations(g, rows) {
+        _assertClass(g, GroundTerrain);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.chunksolids_stations(this.__wbg_ptr, g.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) ChunkSolids.prototype[Symbol.dispose] = ChunkSolids.prototype.free;
+
+/**
  * a whole mesh of it, staged and made: one a worker
  */
 export class ConcKernel {
@@ -4075,6 +4166,9 @@ const BinSitesFinalization = (typeof FinalizationRegistry === 'undefined')
 const BuildingMesherFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_buildingmesher_free(ptr, 1));
+const ChunkSolidsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_chunksolids_free(ptr, 1));
 const ConcKernelFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_conckernel_free(ptr, 1));

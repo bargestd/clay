@@ -44,9 +44,10 @@ function build(): Map<number, StationRow[]> {
   return g;
 }
 
-/** Stations whose canopy centre lies in the box (a chunk: each station belongs to one). */
-export function stationsIn(x0: number, y0: number, x1: number, y1: number): StationRow[] {
-  if (!on) return [];
+/** Stations whose canopy centre lies in the box (a chunk: each station belongs to one). `always`: whatever the preset draws
+ *  (the game's collision is the same on all of them: src/gen/solids.ts) */
+export function stationsIn(x0: number, y0: number, x1: number, y1: number, always = false): StationRow[] {
+  if (!on && !always) return [];
   grid ??= build();
   const out: StationRow[] = [];
   for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 1e-6) / CELL); cx++) {
@@ -60,9 +61,9 @@ export function stationsIn(x0: number, y0: number, x1: number, y1: number): Stat
 
 /** The footprints under the stations' canopies, as skip specs: the buildings leave them to the kit. Every station
  *  whose canopy footprint could be in the box (canopies reach at most ~40 m from their centre). */
-export function fuelSkips(x0: number, y0: number, x1: number, y1: number): HeroSpec[] {
+export function fuelSkips(x0: number, y0: number, x1: number, y1: number, always = false): HeroSpec[] {
   const out: HeroSpec[] = [];
-  for (const s of stationsIn(x0 - 60, y0 - 60, x1 + 60, y1 + 60)) {
+  for (const s of stationsIn(x0 - 60, y0 - 60, x1 + 60, y1 + 60, always)) {
     // (unless the editor kept them: the station had been put on the wrong building)
     if (edits[s.id]?.keep) continue;
     for (const id of s.fp ? [s.fp, ...(s.fx ?? [])] : s.fx ?? []) out.push({ id, name: 'under a fuel station canopy (src/gen/fuel/kit.ts)', skip: true, floors: 1, skin: [] });

@@ -1,0 +1,77 @@
+{
+  "about": "Choices made by eye for the open buildings' solids (wasm/accra-solids pick): a footprint in `leave` keeps its outline pulled straight up, as every closed building does; one in `whole` is solid as drawn all the way up, its outline not pulled up over its ground floor; one in `also` is taken though little of it is walked under, because its closed outline would be a wall across what is drawn open beside it; one in `bare` is no building as drawn, only what is drawn there is solid, which may be nothing (`real` found them: on flat ground, where `plans` walks, nobody gets to them); `porch`: a closed building open at one porch only: as drawn inside that box (west, south, east, north), its outline as before all round but there, and over it from `from` up (m over its model's ground)",
+  "leave": {
+    "w598559575": "Kotoka Terminal 3's own hall: closed, only a strip of 14 m2 under a canopy's edge",
+    "w169866119": "Movenpick: a porch of 22 m2 under a hotel of 14,000 triangles"
+  },
+  "whole": {
+    "w881616803": "State Banquet Hall: its outside steps climb to 3.7 m under a roof at 12 m",
+    "w1273337671": "UG Stadium's stands: as drawn all the way up, their passages open",
+    "w1273337672": "UG Stadium",
+    "w1273337673": "UG Stadium",
+    "p607268962": "Black Star Gate: a leg",
+    "p607490216": "Black Star Gate: a leg",
+    "p607268961": "Black Star Gate: a column",
+    "p607812174": "Black Star Gate: a column",
+    "p607812175": "Black Star Gate: a column",
+    "p607812177": "Black Star Gate: a column",
+    "ob@6468.7,-6150.4": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6480.6,-6158.7": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6483.5,-6147.0": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6502.2,-6137.8": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6506.7,-6148.8": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6532.7,-6135.3": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "w25414035": "Conference Centre: the grand stair and the canopy over it, which its outline takes in",
+    "w169866131": "Sports Stadium's bowl: rows of seats, walked up from the pitch"
+  },
+  "also": {
+    "p607268962": "Black Star Gate: walked round, under the gate",
+    "p607490216": "Black Star Gate: walked round, under the gate",
+    "p607268961": "Black Star Gate: walked round, under the gate",
+    "p607812174": "Black Star Gate: walked round, under the gate",
+    "p607812175": "Black Star Gate: walked round, under the gate",
+    "p607812177": "Black Star Gate: walked round, under the gate",
+    "ob@-1052.3,-2451.2": "The Qodesh: the hall, whose outline lies across the way into the porch of ob@-1041.5,-2486.0",
+    "ob@6468.7,-6150.4": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6480.6,-6158.7": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6483.5,-6147.0": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6502.2,-6137.8": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6506.7,-6148.8": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "ob@6532.7,-6135.3": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "w25414035": "Conference Centre: the grand stair and the canopy over it, which its outline takes in",
+    "w169866131": "Sports Stadium's bowl: rows of seats, walked up from the pitch"
+  },
+  "bare": {
+    "ob@2198.3,-5392.5": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2166.5,-5397.2": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2215.5,-5369.6": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2141.8,-5425.1": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2189.8,-5369.1": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2330.2,-5445.8": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2322.0,-5438.8": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2266.8,-5545.3": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2329.4,-5471.8": "The Bank Square: its forecourt, nothing drawn there",
+    "ob@2321.8,-5481.2": "The Bank Square: its forecourt, nothing drawn there",
+    "w316143864": "Kwame Nkrumah Mausoleum: the platform between its legs, walked on",
+    "w884275760": "National Cathedral: on its steps, nothing drawn there",
+    "ob@1269.6,-7895.3": "Ussher Fort: its yard, between the ranges",
+    "ob@1256.3,-7910.0": "Ussher Fort: its yard, between the ranges",
+    "ob@2960.1,-6112.3": "Conference Centre: on its terrace, nothing drawn there",
+    "ob@8567.6,-5291.5": "La Palm: a thatched gazebo on four posts",
+    "ob@8584.9,-5292.3": "La Palm: a thatched gazebo on four posts",
+    "ob@8544.9,-5346.0": "La Palm: open lawn beside a hut, a gazebo on the terrace",
+    "ob@8594.4,-5366.8": "La Palm: open lawn beside a hut, a gazebo on the terrace"
+  },
+  "porch": {
+    "r8448044": {
+      "why": "Law Courts Complex: the porch before its doors, 9 m deep between two wings",
+      "box": [
+        2403,
+        -6800,
+        2430,
+        -6777
+      ],
+      "from": 5.12
+    }
+  }
+}

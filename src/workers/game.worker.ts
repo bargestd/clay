@@ -555,6 +555,8 @@ function adsInto(s: Float32Array, x0: number, y0: number, cx: number, cy: number
 }
 let wantT = 0;
 let wanted = new Set<number>();
+/** a part was taken out to be made anew: the next want asks, though what is wanted is the same */
+let afresh = false;
 const chunkQueue: CollideChunk[] = [];
 
 /** the chunk keys (both parts) whose 500 m cells come within COLLIDE_R of the focus or of where it will be in COLLIDE_AHEAD s */
@@ -591,9 +593,19 @@ function want(g: Game): void {
   for (const k of next) if (Math.floor(k / PART) === POLES && !g.chunk_has(k)) polesInto(g, k);
   let same = next.size === wanted.size;
   if (same) for (const k of next) if (!wanted.has(k)) { same = false; break; }
-  if (same) return;
+  if (same && !afresh) return;
+  afresh = false;
   wanted = next;
   post({ type: 'want', keys: [...next].filter((k) => Math.floor(k / PART) !== POLES && !g.chunk_has(k)) });
+}
+
+/** Every chunk's `part` made anew: what is held of it goes, and what still waits to go in. (The other parts' pieces stay in
+ *  their queue. `wanted` was emptied here until 25 Dec 2026: insert() then dropped all that was waiting, and a building's
+ *  walls and steps were missing for as long as its chunk was held.) */
+function again(part: number): void {
+  if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === part) game.chunk_remove(k);
+  for (let i = pieceAt; i < pieces.length; i++) if (Math.floor(pieces[i].key / PART) === part) pieces[i].key = -1;
+  afresh = true;
 }
 
 let applyMs = 0, applyMax = 0;
@@ -723,8 +735,7 @@ scope.onmessage = (e: MessageEvent) => {
     if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null;
     else if (m.type === 'ads') ads = m.r.length ? m.r : null; else if (m.type === 'masts') masts = m.r.length ? m.r : null;
     else if (m.type === 'trade') stands = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
-    if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === POLES) game.chunk_remove(k);
-    wanted = new Set();
+    again(POLES);
   } else if (m.type === 'crafts') {
     craftsNow = m.r;
     game?.set_crafts(m.r);
@@ -732,8 +743,7 @@ scope.onmessage = (e: MessageEvent) => {
     game?.craft_put(m.kind, m.design, m.x, m.y, m.z, m.heading, m.board);
   } else if (m.type === 'stands') {
     cityStands = true;
-    if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === STANDS) game.chunk_remove(k);
-    wanted = new Set();
+    again(STANDS);
   } else if (m.type === 'skels') {
     // (an outfit's slot has another body in it: src/npc/outfits.ts)
     if (look) Object.assign(look, { skels: m.skels, riders: m.riders, drivers: m.drivers });

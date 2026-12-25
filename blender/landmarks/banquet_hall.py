@@ -15,7 +15,10 @@ import accra as A  # noqa: E402
 from parliament_house import pavilion  # noqa: E402
 
 A.reset()
-pavilion("midbanq", (0.0, 0.0), (0.7414, -0.6711), 27.6, A.op("ribbed", "#cbbf9f", rough=0.5, metal=0.3, wear=0.35),
+# (not a "mid" group: that stands on the mean ground of its box, whose far corners lie up the bank to the north, and the hall
+# and its stair hung 1.5 m over the drive, 25 Dec 2026. On the lowest ground the stair meets the lawn, and uphill the ground
+# comes 2.3 m up the 3.1 m of render under the basement's windows)
+pavilion("banq", (0.0, 0.0), (0.7414, -0.6711), 27.6, A.op("ribbed", "#cbbf9f", rough=0.5, metal=0.3, wear=0.35),
          {'+u': 'glass', '-v': 'louvre', '+v': 'louvre', '-u': 'louvre'},
          steps=[('+u', 0.0, 16.0, 7.0)])
 A.export("banquet-hall")

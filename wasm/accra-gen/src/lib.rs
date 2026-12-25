@@ -21,6 +21,8 @@ pub mod roadlook;
 pub mod roads;
 pub mod roof;
 pub mod skeleton;
+pub mod solids;
+pub mod stations;
 pub mod walls;
 pub mod yard;
 pub mod yardplants;

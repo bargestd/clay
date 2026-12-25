@@ -49,6 +49,7 @@ import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
 import { cutDrains } from '../gen/drainConc';
 import { DS } from '../gen/drains';
+import { solidsFile } from '../gen/solids';
 import { collideBase, collideStands, collideRoads, drawnPits } from '../gen/collide';
 import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
@@ -324,12 +325,14 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const g1 = f1 ? getPack(roadPack(f1, m.ci, m.cj)) : null, g2 = !roads && f2 ? getWalls(f2) : null, g3 = !roads && f3 ? getVeg(f3) : null;
     const g4 = !roads && f4 ? getPack(roadPack(f4, m.ci, m.cj)) : null;
     // (a region with no plants has no plants' file)
-    const [p1, wd, vd, p4] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null, g4?.pack.catch(() => null) ?? null]);
+    // (and its buildings open at the ground, as solids: src/gen/solids.ts)
+    const opens = roads ? null : solidsFile(m.ci, m.cj, url);
+    const [p1, wd, vd, p4, open] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null, g4?.pack.catch(() => null) ?? null, opens]);
     const kitC = vd ? await plantsKit() : null;
     kitC?.p.set_city_on(vegCity);
     // (the walls are made in the Rust kernel: src/gen/walls.ts)
     if (wd) await fractureKernelReady;
-    const fetchMsC = (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) && (!g4 || g4.cached) ? 0 : performance.now() - t0;
+    const fetchMsC = !open && (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) && (!g4 || g4.cached) ? 0 : performance.now() - t0;
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
       scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
@@ -369,9 +372,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
       let plants = vd && plantsOn ? buildVegChunkRs(kitC!, vd, vk, centreC, chunkSize, terrain, vegDensity, vegSlot) : null;
       if (yardPlantsLevel && plantsOn) plants = await withYards(plants, m.ci, m.cj, vk, centreC);
       if (vd && plantsOn) plants = editPlants(kitC!, plants, vk, centreC, chunkSize, terrain, vegDensity);
-      const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null, gone = p1 && sl ? replacedBy(p1, sl, centreC) : undefined;
+      const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null, gone = p1 && sl ? notSolid(p1, sl, centreC) : undefined, r = chunkSize / 2;
       collide = collideBase(key, centreC, chunkSize, terrain,
-        p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: gone && ed ? new Set([...gone, ...ed.skip]) : gone ?? ed?.skip } : null,
+        { pack: p1 && ed && sl ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: gone && ed ? new Set([...gone, ...ed.skip]) : gone ?? ed?.skip, edits: ed, open,
+          stations: stationsIn(centreC[0] - r, centreC[1] - r, centreC[0] + r, centreC[1] + r, true) },
         wd ? buildWallSolids(wd, m.ci, m.cj, centreC, terrain, wallCutsAt(centreC, !!(m5 && hero)), block, round, false, chunkSize, true, true, false, false) : null, plants,
         p4 && s4 ? roadBed(p4, s4, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     }
@@ -609,6 +613,17 @@ function replacedBy(pack: DecodedPack, slice: ChunkSlice, centre: [number, numbe
     for (const id of l.replace) specs.set(id, { id, name: l.id, skip: true, floors: 1, skin: [] });
   }
   return specs ? heroIndices(pack, slice, centre, specs) : undefined;
+}
+
+/** the footprints that are not in the collision: a hand-built model with a low version stands in for them (replacedBy), or a
+ *  fuel station's canopy, whose columns and islands are solid as its kit draws them (src/gen/solids.ts), on every preset */
+function notSolid(pack: DecodedPack, slice: ChunkSlice, centre: [number, number]): Set<number> | undefined {
+  const r = chunkSize / 2, box = [centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r] as const;
+  const models = replacedBy(pack, slice, centre), skips = fuelSkips(...box, true);
+  const zones = stationsIn(box[0] - 30, box[1] - 30, box[2] + 30, box[3] + 30, true);
+  if (!skips.length && !zones.length) return models;
+  const under = heroIndices(pack, slice, centre, new Map(skips.map((k) => [k.id, k])), zones);
+  return models ? new Set([...models, ...under]) : under;
 }
 
 /** the messages that came while the kernel was loading (null: it is in): the ground is in its memory (src/gen/

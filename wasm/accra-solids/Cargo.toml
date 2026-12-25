@@ -1,0 +1,14 @@
+[package]
+name = "accra-solids"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight: buildings open at the ground as solids (tools/solids): which they are, their collision and plain form"
+license = "UNLICENSED"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+opt-level = 3
+debug = false

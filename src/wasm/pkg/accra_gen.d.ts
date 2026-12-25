@@ -200,6 +200,34 @@ export class BuildingMesher {
 }
 
 /**
+ * a chunk's buildings as solids: one a worker, its buffers kept
+ */
+export class ChunkSolids {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * the next chunk, its middle here; `file`: its open buildings (empty: it has none). How many (-1: not such a file)
+     */
+    begin(x: number, y: number, file: Uint8Array): number;
+    /**
+     * The chunk's buildings: a number each of `kind` (the pack's type), `h` and `minh` (dm), `rings` and `skip` (1: left
+     * out), the rings' lengths and their corners (`quant` metres from the chunk's middle, as they stand now); `edits`: the
+     * ones the editor changed (EDIT)
+     */
+    buildings(g: GroundTerrain, quant: number, kind: Uint8Array, h: Uint16Array, minh: Uint16Array, rings: Uint8Array, len: Uint16Array, verts: Int32Array, skip: Uint8Array, edits: Float64Array): void;
+    /**
+     * everything as pieces (roads/collide.rs Out): where the pieces' rows, the corners and the indices lie, each with how
+     * many numbers
+     */
+    finish(): number;
+    constructor();
+    /**
+     * The fuel stations whose canopies stand in the chunk (src/gen/solids.ts stationRows)
+     */
+    stations(g: GroundTerrain, rows: Float64Array): void;
+}
+
+/**
  * a whole mesh of it, staged and made: one a worker
  */
 export class ConcKernel {
@@ -1174,6 +1202,7 @@ export interface InitOutput {
     readonly __wbg_balconyselect_free: (a: number, b: number) => void;
     readonly __wbg_binsites_free: (a: number, b: number) => void;
     readonly __wbg_buildingmesher_free: (a: number, b: number) => void;
+    readonly __wbg_chunksolids_free: (a: number, b: number) => void;
     readonly __wbg_conckernel_free: (a: number, b: number) => void;
     readonly __wbg_crackpatternout_free: (a: number, b: number) => void;
     readonly __wbg_extruder_free: (a: number, b: number) => void;
@@ -1246,6 +1275,11 @@ export interface InitOutput {
     readonly buildingmesher_vertex_count: (a: number) => number;
     readonly buildingmesher_walls: (a: number) => [number, number];
     readonly carriageways: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+    readonly chunksolids_begin: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly chunksolids_buildings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => void;
+    readonly chunksolids_finish: (a: number) => number;
+    readonly chunksolids_new: () => number;
+    readonly chunksolids_stations: (a: number, b: number, c: number, d: number) => void;
     readonly conckernel_finish: (a: number, b: number, c: number, d: number) => number;
     readonly conckernel_new: () => number;
     readonly conckernel_room: (a: number, b: number, c: number) => number;

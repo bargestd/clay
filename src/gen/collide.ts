@@ -4,7 +4,10 @@
 //     on the same grid and split along the same diagonal as src/render/terrain.ts), sampled from the TerrainSampler as
 //     the terrain's vertex shader samples it: the ground as drawn, gradings, coast and the editor's sculpting included;
 //   - buildings as their footprints extruded from base to top, with the same base and top as the drawn shells
-//     (src/gen/buildings.ts), the editor's edits applied;
+//     (src/gen/buildings.ts), the editor's edits applied; but the authored ones drawn open at the ground (stands,
+//     colonnades, arcades, bare frames: tools/solids) as drawn, their columns, walls, floors, steps and the slab above, and
+//     the fuel stations as their kit draws them, so they are walked and shot under (src/gen/solids.ts, 25 Dec 2026); and a
+//     footprint a hand-built model stands in place of and leaves open is only what the model draws there, or nothing;
 //   - what the road generators draw standing clear of the ground (decks, their barriers and piers, approaches and
 //     banks, raised sidewalks and kerbs), taken from their own meshes (src/gen/roads.ts) by keeping the triangles
 //     that rise above the terrain under them, so what a wheel meets is what is drawn;
@@ -23,7 +26,6 @@
 // gameplay (perf-gate contract), so it never reads Quality. A chunk comes in three parts, three jobs, so each stays
 // inside a job's 50 ms: the ground, buildings and walls (part 0), what the road base generator makes (part 1: decks,
 // banks) and what the street detail generator makes (part 2: sidewalks, kerbs, furniture).
-import earcut from 'earcut';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { Pits, SolidMesh } from './roads';
 import { MESH_STEP, chunkGround, type MeshGround, type TerrainSampler } from './terrainSampler';
@@ -32,6 +34,9 @@ import { pit_open, pit_tris, RoadCollide } from '../wasm/pkg/accra_gen.js';
 import type { LandmarkMesh } from './landmark';
 import { CHUNK, TREE, type CollideChunk } from '../game/shared';
 import type { WallSolids } from './walls';
+import { buildingSolids } from './solids';
+import type { StationRow } from '../fuel/types';
+import type { ChunkBuildingEdits } from './worldEdits';
 import { PROP, RAMP_SIGN_VAR } from '../render/props';
 import { CITY_LOOKS, CITY_POLE_H, cityLookNo } from '../data/powerLines';
 import type { VegChunk } from './vegetation';
@@ -54,100 +59,10 @@ const CELL = MESH_STEP;
  *  at 0.13, kerbs at 0.15 over the road, which lies on the ground) */
 const RISE_BASE = 0.03, RISE_DETAIL = 0.09;
 
-/** a mesh is cut into pieces of at most this many triangles: the game worker puts one into the world in a millisecond
- *  or two (welding a ground mesh's inner edges costs about a microsecond a triangle), a few a step */
-const PIECE = 1500;
-
 /** the ground as drawn for a chunk: with its tile of the ground laid flat under its roads (src/gen/roads.ts roadBed) */
 function groundOf(t: TerrainSampler, centre: [number, number], chunk: number, bed: Float32Array | null | undefined): MeshGround {
   const d = t.t.detail.bounds;
   return chunkGround(t, Math.floor((centre[0] - d[0]) / chunk), Math.floor((centre[1] - d[1]) / chunk), bed);
-}
-
-class Tris {
-  v: number[] = [];
-  i: number[] = [];
-  add(e: number, n: number, u: number): number { this.v.push(e, n, u); return this.v.length / 3 - 1; }
-  tri(a: number, b: number, c: number): void { this.i.push(a, b, c); }
-  /** the triangles as pieces: binned by their centres into squares of the chunk, halved until each has few enough */
-  out(kind: number, half: number, out: CollideChunk['meshes']): void {
-    const nt = this.i.length / 3;
-    if (!nt) return;
-    let bins = 1;
-    while (nt / (bins * bins) > PIECE && bins < 8) bins *= 2;
-    const size = (2 * half) / bins;
-    const bin = new Uint8Array(nt), count = new Uint32Array(bins * bins);
-    const V = this.v, I = this.i;
-    for (let t = 0; t < nt; t++) {
-      const a = I[3 * t] * 3, b = I[3 * t + 1] * 3, c = I[3 * t + 2] * 3;
-      const e = (V[a] + V[b] + V[c]) / 3, n = (V[a + 1] + V[b + 1] + V[c + 1]) / 3;
-      const bi = Math.min(bins - 1, Math.max(0, Math.floor((e + half) / size)));
-      const bj = Math.min(bins - 1, Math.max(0, Math.floor((half - n) / size)));
-      bin[t] = bj * bins + bi;
-      count[bin[t]]++;
-    }
-    const map = new Int32Array(V.length / 3);
-    for (let b = 0; b < bins * bins; b++) {
-      if (!count[b]) continue;
-      map.fill(-1);
-      const v: number[] = [], idx = new Uint32Array(count[b] * 3);
-      let k = 0;
-      for (let t = 0; t < nt; t++) {
-        if (bin[t] !== b) continue;
-        for (let c = 0; c < 3; c++) {
-          const j = I[3 * t + c];
-          if (map[j] < 0) { map[j] = v.length / 3; v.push(V[3 * j], V[3 * j + 1], V[3 * j + 2]); }
-          idx[k++] = map[j];
-        }
-      }
-      out.push({ kind, v: new Float32Array(v), i: idx });
-    }
-  }
-}
-
-/** the buildings of a chunk's slice, extruded (`skip`: pack indices left out, hidden in the editor) */
-function buildings(p: DecodedPack, s: ChunkSlice, centre: [number, number], t: TerrainSampler, out: Tris, skip?: Set<number>): void {
-  const q = p.quant, [ox, oy] = centre;
-  const ring: number[] = [];
-  for (let b = s.first; b < s.first + s.count; b++) {
-    if (skip?.has(b)) continue;
-    const hgt = Math.max(p.h[b] / 10, 2.5), minh = p.minh[b] / 10;
-    const r0 = p.ringFirst[b];
-    // the outer ring decides the base and the top, as buildings.ts does: the centroid's ground for the datum, the
-    // lowest corner for the base
-    const n0 = p.ringLen[r0], v0 = p.ringVert[r0];
-    if (n0 < 3) continue;
-    let sx = 0, sy = 0;
-    for (let k = 0; k < n0; k++) { sx += p.verts[(v0 + k) * 2] * q; sy += p.verts[(v0 + k) * 2 + 1] * q; }
-    const cx = ox + sx / n0, cy = oy + sy / n0;
-    const g = t.heightAt(cx, cy);
-    let gmin = g;
-    for (let k = 0; k < n0; k++) gmin = Math.min(gmin, t.heightAt(ox + p.verts[(v0 + k) * 2] * q, oy + p.verts[(v0 + k) * 2 + 1] * q));
-    const yt = g + Math.max(hgt, minh + 0.5);
-    const yb = p.type[b] === 13 ? yt - 0.6 : minh > 0 ? g + minh : gmin - 0.6;
-    // walls round every ring (courtyards too), the roof over the outer ring less its holes
-    const holes: number[] = [];
-    ring.length = 0;
-    for (let r = r0; r < r0 + p.rings[b]; r++) {
-      const n = p.ringLen[r], v = p.ringVert[r];
-      if (r > r0) holes.push(ring.length / 2);
-      const first = out.v.length / 3;
-      for (let k = 0; k < n; k++) {
-        const e = p.verts[(v + k) * 2] * q, nn = p.verts[(v + k) * 2 + 1] * q;
-        ring.push(e, nn);
-        out.add(e, nn, yb); out.add(e, nn, yt);
-      }
-      for (let k = 0; k < n; k++) {
-        const a = first + 2 * k, c = first + 2 * ((k + 1) % n);
-        out.tri(a, c, c + 1); out.tri(a, c + 1, a + 1);
-      }
-    }
-    const tri = earcut(ring, holes.length ? holes : undefined, 2);
-    if (!tri.length) continue;
-    const top = out.v.length / 3;
-    for (let k = 0; k < ring.length; k += 2) out.add(ring[k], ring[k + 1], yt);
-    for (let k = 0; k < tri.length; k += 3) out.tri(top + tri[k], top + tri[k + 2], top + tri[k + 1]);
-  }
 }
 
 /** street furniture from the detail's instance list (per instance: type, x, y, ground, heading clockwise from north,
@@ -221,20 +136,17 @@ function trunks(v: VegChunk, out: number[]): void {
 export const COL_GROUND_RGB = [0, 255, 0] as const;
 export const COL_SOLID_RGB = [255, 0, 0] as const;
 
-/** part 0: the ground (`bed`: laid flat under the chunk's roads), the buildings (`skip`: hidden in the editor), the
- *  walls and the trees */
+/** part 0: the ground (`bed`: laid flat under the chunk's roads), the buildings (`skip`: hidden in the editor, or under a
+ *  model or a canopy; `open`: the file of those open at the ground; `stations`: the fuel stations), the walls and the trees */
 export function collideBase(key: number, centre: [number, number], chunk: number, t: TerrainSampler,
-  b: { pack: DecodedPack; slice: ChunkSlice; skip?: Set<number> } | null, walls: WallSolids | null, veg: VegChunk | null,
+  b: { pack: DecodedPack | null; slice: ChunkSlice | null; skip?: Set<number>; edits: ChunkBuildingEdits | null; open: Uint8Array | null; stations: readonly StationRow[] }, walls: WallSolids | null, veg: VegChunk | null,
   bed?: Float32Array | null): CollideChunk {
   const t0 = performance.now();
   const [ox, oy] = centre, half = chunk / 2;
   const n = Math.round(chunk / CELL) + 1;
   // (the corners as drawn: laid flat where the ground nearly is, sculpted, graded; MeshGround)
   const h = groundOf(t, centre, chunk, bed).field(ox - half, oy + half, CELL, n);
-  const bld = new Tris();
-  if (b) buildings(b.pack, b.slice, centre, t, bld, b.skip);
-  const meshes: CollideChunk['meshes'] = [];
-  bld.out(1, half, meshes);
+  const meshes = buildingSolids(b.pack, b.slice, centre, t, b.skip, b.edits, b.open, b.stations);
   if (walls) meshes.push(...walls.meshes);
   const prims: number[] = [];
   if (veg) trunks(veg, prims);
