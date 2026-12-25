@@ -104,6 +104,8 @@ export interface GameOptions {
   /** the player as the main character (Quality.playerModel: 2 his full level, 1 his light one, 0 the street's Sketchfab
    *  man): src/npc/hero.ts; and his sweat drawn (Quality.heroSweat > 0) */
   player?: number;
+  /** the shadows of what the game draws (Quality.gameShadows: src/game/shade.ts): 0 none, 1 a soft patch, 2 their shapes */
+  shadows?: number;
   sweat?: number;
   /** his clothes move with the wind (Quality.heroCloth > 0) */
   cloth?: number;
@@ -476,6 +478,10 @@ export class GameMode {
     a[IN.camX] = cam.position.x; a[IN.camY] = cam.position.y; a[IN.camZ] = cam.position.z; a[IN.camYaw] = cam.rotation.y;
     a[IN.camDx] = this.fwd.x; a[IN.camDy] = this.fwd.y; a[IN.camDz] = this.fwd.z;
     a[IN.night] = this.o.night() ? 1 : 0;
+    // (the ground under their shadows, and by day along the shapes: wasm/accra-phys shade.rs)
+    const shade = this.o.shadows ?? 0, sun = shade > 0 ? this.o.life()?.kit?.u.uSun.value : null;
+    a[IN.shade] = sun ? (a[IN.night] ? 1 : shade) : 0;
+    if (sun) { a[IN.sunX] = sun.x; a[IN.sunY] = sun.y; a[IN.sunZ] = sun.z; }
     // the signal poles (x, y, foot's height, turn, archetype a pole), again when the sites change (the editor)
     const sig = this.o.signals();
     if (sig && sig.version !== this.polesV && this.worker) {

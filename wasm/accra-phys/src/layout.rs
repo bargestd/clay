@@ -23,6 +23,13 @@ pub const IN_CAM_YAW: usize = 14;
 pub const IN_CAM_DX: usize = 15; // where the free camera looks (unit vector, three.js axes)
 pub const IN_CAM_DY: usize = 16;
 pub const IN_CAM_DZ: usize = 17;
+// (18 is the page's own: night)
+pub const IN_SHADE: usize = 19; // the ground under the things' shadows wanted: 0 no, 1 under each, 2 along its shadow too (shade.rs)
+pub const IN_SUN_X: usize = 20; // the way to the sun (unit vector, three.js axes)
+pub const IN_SUN_Y: usize = 21;
+pub const IN_SUN_Z: usize = 22;
+pub const IN_HANDS: usize = 23; // the hands' own buttons held, and pressed since the last frame (bits: hands.rs H_)
+pub const IN_HANDS_PRESSED: usize = 24;
 
 pub const B_JUMP: u32 = 1;
 pub const B_USE: u32 = 2;

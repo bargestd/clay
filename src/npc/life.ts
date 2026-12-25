@@ -24,7 +24,7 @@ import { hairMaterial, loadStreetHair, type StreetHair } from '../hair/street';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
 import { B, DRV_CAP, H, HAIR_GROUPS, heldReach, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
-import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type LifeUniforms } from './materials';
+import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type Laying, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { loadRiders, riderGroups, type QuadRiders } from './rider';
@@ -72,6 +72,17 @@ export interface LifeKit {
   driver: ((u: LifeUniforms, sex: number, cut: boolean) => { geom: THREE.InstancedBufferGeometry; mat: THREE.Material } | null) | null;
   /** the main character (src/npc/hero.ts), skinned from `anim` as a person is, his colours from `map` */
   hero: ((u: LifeUniforms, anim: THREE.Texture, tex: HeroTextures) => THREE.Material) | null;
+  /** the shadows of the game's own (src/game/shade.ts), laid on the ground as `on` says: a vehicle's shape, a person's at
+   *  `level`, the main character's; the soft patch under a vehicle or someone (`day`: how dark), its quad; and how much
+   *  of the night there is, which the shadows go by */
+  shade: {
+    vehicle: ((u: LifeUniforms, on: Laying) => THREE.Material) | null;
+    person: ((u: LifeUniforms, anim: THREE.Texture, level: number, on: Laying) => THREE.Material) | null;
+    hero: ((u: LifeUniforms, anim: THREE.Texture, tex: HeroTextures, on: Laying) => THREE.Material) | null;
+    patch: (u: LifeUniforms, vehicle: boolean, day: number, on: Laying) => THREE.Material;
+    quad: () => THREE.InstancedBufferGeometry;
+    night: { value: number };
+  } | null;
   snapshot: () => Float32Array | null;
 }
 
@@ -329,6 +340,9 @@ export class StreetLife {
       return g;
     };
     let vehKit: LifeKit['vehicle'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null, heroKit: LifeKit['hero'] = null;
+    const z8 = new Float32Array(8);
+    const shadeKit: NonNullable<LifeKit['shade']> = { vehicle: null, person: null, hero: null, quad: quadGeometry, night: shared.uNight,
+      patch: (u, vehicle, day, on) => shadowMaterial(u, shared.uNight, vehicle ? 3 : TEXELS.ped, z8, z8, z8, day, on) };
     if (veh) {
       const half = veh.half, halfW = veh.halfW, height = veh.height;
       // (which role each model slot plays, for every vehicle program: the far level draws the role's built model)
@@ -431,6 +445,8 @@ export class StreetLife {
       const held = ppl.look.holds;
       if (held && this.heldTo[2] > 0) this.drink = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, legsAt: ppl.look.legsAt ?? 0, group: this.group, holds: held.tex, grips: held.grips };
       pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, cut);
+      shadeKit.person = (u, anim, level, on) => peopleMaterial(u, shared, anim, level, on, ppl.look);
+      shadeKit.hero = (u, anim, tex, on) => heroMaterial(u, shared, anim, tex, ppl.look.frames, undefined, 0, 0, 0, 0, on, q.heroHands);
       // (his own sum of the shop lights only where the pass that draws them is: the lighting chain's)
       const pools = this.o.scene.userData.nightLights ? q.heroPools : 0;
       heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames, undefined, 0, q.heroSweat, pools, tex.loose ? q.heroCloth : 0, null, q.heroHands);
@@ -458,7 +474,6 @@ export class StreetLife {
         add(`dog${level}`, geom, dogMat, B.dog + level, TEXELS.ped);
       }
       add('leash', leashGeometry(), leashMaterial(this.u, shared), B.leash, 4);
-      const z8 = new Float32Array(8);
       // people's and dogs' cast shadows: a draw per variant over its three levels, with the far model and one bone
       if (q.lifeShadows >= 2) {
         const cm = peopleMaterial(this.u, shared, ppl.anim, 2, true, ppl.look);
@@ -524,7 +539,7 @@ export class StreetLife {
     }
     memory.add('life', bytes);
     this.gpuBytes = bytes;
-    this.kit = { veh, ppl, u: this.u, vehicle: vehKit, person: pplKit, driver: drvKit, hero: heroKit, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
+    this.kit = { veh, ppl, u: this.u, vehicle: vehKit, person: pplKit, driver: drvKit, hero: heroKit, shade: veh || ppl ? shadeKit : null, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
     this.o.scene.add(this.group);
     // every program now, not on the frame the first car comes into view
     for (const g of this.groups) g.mesh.visible = true;

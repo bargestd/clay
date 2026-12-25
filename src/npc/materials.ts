@@ -127,6 +127,14 @@ const FLATTEN_CLIMB = /* glsl */ `
           transformed.y = lG.y + lRise * dot(transformed.xz - lG.xz, lFwd) + 0.04;
         }`;
 
+/** How a cast shadow is laid on the ground, in the vertex shader. The street's things stand upright on it, so theirs is
+ *  FLATTEN; the game's own jump, fall and roll over, and its ground is measured: src/game/shade.ts has the other. `pars`:
+ *  what goes before main; `flat`: `transformed` put on the ground; `up`: the ground's normal in the mesh's axes; `patch`:
+ *  the soft patch's place on it (shadowMaterial: `w` from the thing, `p` in the mesh's axes, the varyings), by whether it
+ *  is a vehicle's */
+export interface Laying { id: string; pars: string; flat: string; up: string; patch: (vehicle: boolean) => string }
+const STREET: Laying = { id: '1', pars: '', flat: FLATTEN, up: 'vec3( 0.0, 1.0, 0.0 )', patch: () => '' };
+const laying = (cast: true | Laying): Laying => (cast === true ? STREET : cast);
 
 export function castMaterial(): THREE.ShadowMaterial {
   const m = new THREE.ShadowMaterial({ opacity: 0.44, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
@@ -144,10 +152,11 @@ export function castMaterial(): THREE.ShadowMaterial {
  *  things. The weather sets it (src/main.ts, with Quality.rainWet): gone from half the rain on */
 export const castSun = { value: 1 };
 
-export function castFragment(sh: { vertexShader: string; fragmentShader: string; uniforms: { [k: string]: THREE.IUniform } }): void {
+export function castFragment(sh: { vertexShader: string; fragmentShader: string; uniforms: { [k: string]: THREE.IUniform } }, on: Laying = STREET): void {
   // the flattened shape lies on the ground: it asks the city's shadows about the ground's normal, not the model's (a
   // side or underside normal pushes the lookup into the ground, which then shades itself)
-  sh.vertexShader = sh.vertexShader.replace('#include <defaultnormal_vertex>', 'objectNormal = vec3( 0.0, 1.0, 0.0 );\n#include <defaultnormal_vertex>');
+  sh.vertexShader = sh.vertexShader.replace('#include <defaultnormal_vertex>', `objectNormal = ${on.up};\n#include <defaultnormal_vertex>`);
+  if (on.pars) sh.vertexShader = sh.vertexShader.replace('void main() {', `${on.pars}\nvoid main() {`);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform float uCastSun;')
     .replace('( 1.0 - getShadowMask() )', `( getShadowMask() * ( 1.0 - uNight ) * uCastSun${on.pars ? ' * vCast' : ''} )`);
@@ -246,7 +255,7 @@ function panelGlsl(check: boolean): string {
         }`;
 }
 
-export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast = false, atlas: THREE.Texture | null = null,
+export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast: boolean | Laying = false, atlas: THREE.Texture | null = null,
   wheels: VehicleWheels | null = null, look: VehicleLook | null = null, lamps = 0,
   panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null, treads = true): THREE.Material {
   const lk = !far && !cast ? look : null;
@@ -528,7 +537,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         }
         vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN_CLIMB : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide || uLifeWarm > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
-    if (cast) castFragment(sh);
+    if (cast) castFragment(sh, laying(cast));
     else {
       // the gradients are taken outside the branch (they are undefined inside one), the fetch only where there is a coordinate
       const atlasPars = (tex ? '\nuniform sampler2D uVehTex; varying vec3 vLUv;' : '') + (tread ? '\nvarying vec4 vTread; varying float vTreadS;' : '');
@@ -562,7 +571,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       }
     }
   };
-  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}`;
+  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? laying(cast).id : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}`;
   return mat;
 }
 
@@ -805,7 +814,7 @@ const DM_CLOTH_NORMAL = /* glsl */ `
  *  (src/hair/scalp.ts). `cut`: the Sketchfab people's beards, brows and lashes, a draw of their own (assets.ts
  *  cutGeometry): what of them is not hair is cut away (faceHair.ts hairCut), as the body's draw, which cuts nothing,
  *  cannot */
-export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, level: number, cast = false, look: PeopleLook | null = null,
+export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, level: number, cast: boolean | Laying = false, look: PeopleLook | null = null,
   cut = false): THREE.Material {
   // (3: the close level, which skins as the near one does; Adam's has its fabrics and its faces' marks besides)
   const close = level === 3;
@@ -1142,9 +1151,9 @@ ${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, l
           vLCol = c * lShade;
           vLMat = vec3(rg, 0.0, mt);${cut ? '\n          vLCut = lCover >= 0.0 ? lCover : 1.0;' : ''}
         }
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}${dmUv ? `
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? laying(cast).flat : ''}${dmUv ? `
         vDmUv = aUV;` : ''}`);
-    if (cast) castFragment(sh);
+    if (cast) castFragment(sh, laying(cast));
     else if (art) {
       const S = sheet;
       fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; varying vec4 vPScalp; float lRoughK = 1.0; float lSpecK = 1.0;${faceHair ? `\nvarying vec4 vPHairK; varying vec4 vPFace;${FACE_HAIR}` : ''}${grooves && heads ? headGlsl(heads) : ''}\nvarying vec4 vPCloth;${clothMeanGlsl()}${clothLookGlsl(look?.cloth)}${SCALP_GLSL}${EYE_FRAGMENT_GLSL}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}${dmUv ? dmPars(dmCloth, dmMarks) : ''}`, /* glsl */ `${dmUv ? dmPaint(dmCloth, dmMarks) : ''}
@@ -1275,12 +1284,14 @@ ${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, l
 export interface HeroTextures { map: THREE.Texture; skin: THREE.Texture | null; skinN: THREE.Texture | null; /** his geometry has aLoose */ loose?: boolean }
 
 export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, tex: HeroTextures, frames: number,
-  rest: { value: number } = { value: 0 }, animW = 0, sweat = 0, pools = 0, cloth = 0): THREE.Material {
+  rest: { value: number } = { value: 0 }, animW = 0, sweat = 0, pools = 0, cloth = 0, cast: Laying | null = null, hands = false): THREE.Material {
   const { map, skin, skinN } = tex;
+  // (his shadow: the same skinning and rings, laid on the ground; nothing of his look, so none of what follows it)
+  if (cast) sweat = pools = cloth = 0;
   const noisy = sweat >= 2;
   pools = Math.max(0, Math.min(HERO_POOLS_MAX, Math.round(pools)));
   // (both sides drawn, for his clothes and shoes: the fragment shader leaves the rest's back faces out)
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
+  const mat = cast ? castMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   if (pools > 0) {
     // (his pixels marked for the night light pass: one bit, wherever he is drawn)
     mat.stencilWrite = true;
@@ -1349,7 +1360,8 @@ export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         vLCol = vec3(1.0);
         // (roughness by material: skin, cloth, a shoe's leather and mesh, an eye's wet, a hair card, teeth)
         vLMat = vec3(aMat < 0.5 ? 0.55 : aMat < 1.5 ? 0.9 : aMat < 2.5 ? 0.6 : aMat < 3.5 ? 0.15 : aMat < 4.5 ? 0.8 : 0.35, 0.0, 0.0);
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? cast.flat : ''}`);
+    if (cast) { castFragment(sh, cast); return; }
     const sweatPars = sweat <= 0 ? '' : /* glsl */ `
         uniform vec2 uHeroSweat; varying float vHSw;${!noisy ? '' : /* glsl */ ` varying vec3 vHRest;
         // (value noise in his rest pose's space: a patch's edge wanders the same on him wherever he stands)
@@ -1456,7 +1468,7 @@ export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         }`);
     }
   };
-  mat.customProgramCacheKey = () => `life-hero10-${frames}-${skin ? 1 : 0}-${skinN ? 1 : 0}-${sweat > 0 ? (noisy ? 2 : 1) : 0}-${pools}-${cloth > 0 ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-hero10-${frames}-${skin ? 1 : 0}-${skinN ? 1 : 0}-${sweat > 0 ? (noisy ? 2 : 1) : 0}-${pools}-${cloth > 0 ? 1 : 0}${hands ? 'g' : ''}${cast ? `-${cast.id}` : ''}`;
   return mat;
 }
 
@@ -1654,9 +1666,10 @@ export function birdMaterial(u: LifeUniforms, shared: SharedUniforms): THREE.Mes
  * shadow cascades redraw every frame, which the static city never needs. `stride`: texels a record (3 vehicles, 5
  * people and dogs). A person's or a dog's runs from its feet out along the sun's way, and is darkest at the feet: a
  * round patch pushed out whole lay apart from them, and on the beaches' open sand everyone seemed to float (22 Dec 2026).
+ * `on`: the game's own things' (src/game/shade.ts), whose place and ground are measured.
  */
 export function shadowMaterial(u: LifeUniforms, night: { value: number },
-  stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5): THREE.ShaderMaterial {
+  stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5, on: Laying = STREET): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { uLife: u.uLife, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: night, uDay: { value: day },
       uHalf: { value: half }, uHalfW: { value: halfW }, uHeight: { value: height } },
@@ -1664,7 +1677,8 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
       ${READ}
       uniform float uNight; uniform float uHalf[${N_MODEL}]; uniform float uHalfW[${N_MODEL}]; uniform float uHeight[${N_MODEL}];
       varying vec2 vQ; varying float vFade; varying vec2 vShape; varying vec2 vFeet;
-      void main() {
+      ${on.pars}
+      void main() {${on.patch(stride === 3) || /* glsl */ `
         float base = aStart + float(gl_InstanceID) * ${stride.toFixed(1)};
         vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
         ${stride === 3
@@ -1680,9 +1694,10 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
         vec2 w = vec2(dir.y, -dir.x) * q.x + dir * (q.y + far * 0.8);`}
         vFeet = w;
         vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03${stride === 3 ? ' + (floor(m.z) / 4000.0 - 0.5) * dot(w, vec2(s, c))' : ''}, w.y);
+        vFade = 1.0;`}
         vQ = position.xz;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        vFade = 1.0 - smoothstep(350.0, 800.0, -mv.z);
+        vFade *= 1.0 - smoothstep(350.0, 800.0, -mv.z);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `

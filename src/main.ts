@@ -1142,7 +1142,7 @@ async function main(): Promise<void> {
     level: (x, z) => { const i = gpuSea?.inland?.scene.levelAt(x, z) ?? NaN; return Number.isFinite(i) ? i : gpuSea?.on ? gpuSea.ocean.levelAt(x, z) : plainFresh && Number.isFinite(plainFresh.level) ? plainFresh.level : shore?.level(null, x, z) ?? 0; }, plain: () => (gpuSea || ocean ? null : sea.renderOrder + 0.5) }) : null;
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
-    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, mocap: q.gameMoves > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, sweat: q.heroSweat, cloth: q.heroCloth, tiring: true, night: () => sky.night, layer: lighting ? 2 : 0,
+    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, mocap: q.gameMoves > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0, terrain: terrain.k }, shards: q.gameShards, blood: q.gameBlood, shadows: q.gameShadows, player: q.playerModel, sweat: q.heroSweat, cloth: q.heroCloth, tiring: true, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
     // (a utility pole of the power lines' looks, the city's or a line's: its own model, src/render/powerLines.ts)
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null

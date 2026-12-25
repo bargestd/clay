@@ -33,7 +33,8 @@ const canvas = document.getElementById('pg-view') as HTMLCanvasElement;
 const note = document.getElementById('pg-note') as HTMLElement;
 const say = (s: string) => { note.textContent = s; note.style.display = s ? '' : 'none'; };
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// (a stencil, as the game's: the flattened shadows keep a pixel from being darkened twice by it)
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -161,7 +162,7 @@ life.start().then(() => {
   begin();
   // (for the checks: tools/pgcheck.mjs)
   // (`frame`: one frame drawn now, for a check that shoots a page the browser is not drawing: a hidden pane)
-  (window as unknown as { __pg: unknown }).__pg = { game, view, camera, subject, renderer, scene, orbit, life, frame };
+  (window as unknown as { __pg: unknown }).__pg = { game, view, camera, subject, renderer, scene, orbit, life, frame, sunDir };
 }).catch((e: unknown) => say(`The models did not load: ${e instanceof Error ? e.message : String(e)}`));
 
 // ---- the frame

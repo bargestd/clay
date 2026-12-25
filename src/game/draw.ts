@@ -11,7 +11,7 @@
 // Cost (main thread, a frame): per vehicle a matrix and three texels, per person a matrix, six texels and its bone row
 // (90 texels), per dropped load a matrix, six texels and a bone; one upload of each texture (8 kB and 23 kB) when
 // anything is drawn. Draws: a vehicle's body and windows, a person's body and hair, a dropped load (at most 8). Nothing
-// allocated per frame once the meshes exist (a load's look once, when it falls).
+// allocated per frame once the meshes exist (a load's look once, when it falls). Their shadows: shade.ts.
 import * as THREE from 'three';
 import type { LifeKit } from '../npc/life';
 import type { LifeUniforms } from '../npc/materials';
@@ -20,6 +20,8 @@ import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, DEBRIS, ROLE_BOA
 import { hash32 } from '../core/hash';
 import { driverLook } from '../npc/driver';
 import { memory } from '../stream/memory';
+import type { CraftLink } from './craftLink';
+import { GameShade, SHADE_LOADS_AT, SHADE_PEOPLE_AT } from './shade';
 import { SHARD_GLASS, SHARD_HEAD, SHARD_SIGNAL, SHARD_TAIL, type Shards } from './shards';
 import { heroGripUniform } from '../npc/heroGrip';
 import { HERO_POOLS_MAX, heroPoolUniforms, heroSweatUniform, heroWindUniform, heroWorldWind, type HeroModel } from '../npc/hero';
@@ -188,7 +190,7 @@ export class GameDraw {
   private readonly rot = new THREE.Matrix4();
   /** people.json's skeleton per variant name, for the people's rows */
   constructor(private readonly kit: LifeKit, private readonly scene: THREE.Scene, private readonly layer: number, skeletons: number,
-    private readonly debris: (type: number, variant: number, cap: number) => Debris | null) {
+    private readonly debris: (type: number, variant: number, cap: number) => Debris | null, shadows = 0) {
     this.recTex = new THREE.DataTexture(this.rec, TEX_W, 2, THREE.RGBAFormat, THREE.FloatType);
     this.width = NB * 3 + NB * Math.max(0, skeletons - 1);
     this.live = new Float32Array(this.width * LIVE * 4);
@@ -198,6 +200,7 @@ export class GameDraw {
     this.u = { uSun: kit.u.uSun, uLife: { value: this.recTex }, uAlpha: { value: 1 }, uLifeTime: kit.u.uLifeTime };
     this.frames = (kit.ppl?.look as { frames?: number } | undefined)?.frames ?? 2042;
     this.loadBox = loadBoxes(kit);
+    if (shadows > 0 && kit.shade) this.shade = new GameShade(kit, scene, layer, shadows, this.u, this.liveTex, this.rec, alias);
   }
   /** the craft among the vehicles, to what draws them (src/game/craftLink.ts) */
   craft: CraftLink | null = null;
@@ -216,6 +219,7 @@ export class GameDraw {
     const mesh = this.mesh('hero', geom, this.kit.hero(this.u, this.liveTex, model), 30);
     mesh.visible = false;
     this.hero = { model, mesh, start: geom.getAttribute('aStart') as THREE.InstancedBufferAttribute };
+    this.shade?.hero(geom, model);
     return true;
   }
 
@@ -426,7 +430,8 @@ export class GameDraw {
     sh?.begin();
     this.seen.clear();
     // (the player drawn in their own car's seat, as themselves: wasm/accra-phys rage.rs; its stand-in driver is not)
-    let seated = false;
+    // (and in a car, whose own shadow is his too: not astride a bicycle or a quad)
+    let seated = false, inCar = true;
     const now = performance.now();
     for (let i = 0; i < c[S.nChr]; i++) if (c[CHR_OFF + i * CHR_REC + 6] === 3) seated = true;
     for (let i = 0; i < c[S.nVeh]; i++) {
@@ -457,8 +462,8 @@ export class GameDraw {
       const vm = this.vehicleMesh(slot, model);
       if (!vm) continue;
       this.seen.add(slot);
-      let po = -1;
-      for (let j = 0; j < p[S.nVeh]; j++) if (p[VEH_OFF + j * VEH_REC + V.slot] === slot) { po = VEH_OFF + j * VEH_REC; break; }
+      let po = -1, pk = -1;
+      for (let j = 0; j < p[S.nVeh]; j++) if (p[VEH_OFF + j * VEH_REC + V.slot] === slot) { pk = j; po = VEH_OFF + j * VEH_REC; break; }
       this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
       this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
       if (po >= 0) {
@@ -488,6 +493,8 @@ export class GameDraw {
         if (ix) { vm.body.geometry.setIndex(ix); vm.ridden = ridden; }
       }
       for (const m of vm.drv) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
+      if (mine && (role === 7 || role === ROLE_BIKE || role === ROLE_QUAD)) inCar = false;
+      if (sh && slot < VEH_CAP) sh.put(slot, sh.vehicle(slot, model, vm.body, role === 7 || role === ROLE_BIKE), this.m4, p, pk, c, i, f);
       const t = (VEH_AT + slot * 3) * 4;
       r[t] = r[t + 1] = r[t + 2] = 0; r[t + 3] = Math.PI / 2;
       r[t + 4] = r[t + 5] = r[t + 6] = 0; r[t + 7] = Math.PI / 2;
@@ -540,8 +547,8 @@ export class GameDraw {
       }
       // the previous snapshot's record for this person (by their slot: people come and go), unless the record jumped (a
       // cut: down to up)
-      let po = -1;
-      if (c[o + 7] < 0.5) for (let j = 0; j < p[S.nChr]; j++) if (p[CHR_OFF + j * CHR_REC + 8] === c[o + 8]) { po = CHR_OFF + j * CHR_REC; break; }
+      let po = -1, pk = -1;
+      if (c[o + 7] < 0.5) for (let j = 0; j < p[S.nChr]; j++) if (p[CHR_OFF + j * CHR_REC + 8] === c[o + 8]) { pk = VEH_CAP + j; po = CHR_OFF + j * CHR_REC; break; }
       this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
       this.q1.setFromAxisAngle(this.yAxis, c[o + 3]);
       const g = po >= 0 ? f : 1;
@@ -577,6 +584,12 @@ export class GameDraw {
         const look = pm ? pm.look : this.heroLook;
         r[t + 13] = look[1]; r[t + 14] = look[2] || 1;
         r.set(look.subarray(4, 12), t + 16);
+      }
+      // (in a car, the car's; astride a bicycle or a quad, his shape and no patch of his own)
+      if (sh && !(c[o + 6] === 3 && inCar)) {
+        const s = sh.someone(i, variant, hero ? hero.mesh : null, c[o + 6] === 1 || c[o + 6] === 2, r[t + 14]);
+        if (c[o + 6] === 3) s.patch = false;
+        sh.put(SHADE_PEOPLE_AT + i, s, this.m4, p, pk, c, VEH_CAP + i, g);
       }
       dirty = true;
     }
@@ -760,8 +773,8 @@ export class GameDraw {
       // where it is: the same body in the previous snapshot (by its number), else where it is now
       this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
       this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
-      let q = -1;
-      for (let i2 = 0; i2 < p[S.nBox]; i2++) { const o2 = BOX_OFF + i2 * BOX_REC; if (p[o2 + 7] === KIND_LOAD && p[o2 + 10] === id) { q = o2; break; } }
+      let q = -1, was = -1;
+      for (let i2 = 0; i2 < p[S.nBox]; i2++) { const o2 = BOX_OFF + i2 * BOX_REC; if (p[o2 + 7] !== KIND_LOAD) continue; was++; if (p[o2 + 10] === id) { q = o2; break; } }
       if (q >= 0) {
         this.v0.set(p[q] + pox, p[q + 1], p[q + 2] - poy).lerp(this.v1, f);
         this.q0.set(p[q + 3], p[q + 4], p[q + 5], p[q + 6]).slerp(this.q1, f);
@@ -784,12 +797,15 @@ export class GameDraw {
       r[t + 8] = clip; r[t + 9] = 1; r[t + 10] = 0; r[t + 11] = 0;
       r[t + 12] = clip; r[t + 13] = d.look; r[t + 14] = d.look2; r[t + 15] = -1e6;
       r.set(d.cloth, t + 16);
+      if (this.shade && nth < SHADE_LOADS) this.shade.put(SHADE_LOADS_AT + j - 1, this.shade.load(m, this.loadLevel), m.matrix, p, q >= 0 && was < SHADE_LOADS ? SHADE_LOADS_AT + was : -1, c, SHADE_LOADS_AT + nth, f);
     }
     for (let i = j; i < LOADS; i++) { const m = this.loadMesh[i]; if (m) m.visible = false; }
     if (this.dropped.size > this.droppedSeen.size) for (const id of this.dropped.keys()) if (!this.droppedSeen.has(id)) this.dropped.delete(id);
     return j > 0;
   }
 
+  /** the level of its person's the last load asked for is drawn at */
+  private loadLevel = 0;
   /** the mesh drawing load `j` (record CHR_CAP + j) of variant `variant`: its person's nearest level, its load's
    *  triangles alone (made once a variant and kept: the alias shares the street's vertex buffers, which disposing it
    *  would release) */

@@ -19,6 +19,11 @@ export const IN = {
   camDx: 15, camDy: 16, camDz: 17,
   /** 1 at night (the graphs' world.isNight; wasm does not read it) */
   night: 18,
+  /** the ground under the things' shadows wanted (Quality.gameShadows): 0 no, 1 under each, 2 along its shadow too; and
+   *  the way to the sun (three.js axes): wasm/accra-phys shade.rs */
+  shade: 19, sunX: 20, sunY: 21, sunZ: 22,
+  /** the hands' own buttons (HAND, bits of their own: these cross as floats, and BTN has filled what one holds exactly) */
+  hands: 23, handsPressed: 24,
 } as const;
 
 /** buttons (bits of IN.held and IN.pressed) */

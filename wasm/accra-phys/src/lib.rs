@@ -1902,6 +1902,12 @@ impl Game {
             }
         }
         o[S_NCHR] = n as f32;
+        self.rod_write();
+        self.hands_write();
+        let o = &mut self.out;
+        // the ground their shadows fall on, when the page draws them (shade.rs)
+        let i = &self.input;
+        shade::write(&self.ph, shade::Ask { mode: i[IN_SHADE] as u32, sun: Vector::new(i[IN_SUN_X], i[IN_SUN_Y], i[IN_SUN_Z]) }, &self.models, o);
         // what the player does, and the camera when it follows something
         o[S_MODE] = 0.0;
         if self.possessed < 0 && self.player >= 0 {
