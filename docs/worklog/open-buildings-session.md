@@ -94,6 +94,11 @@ takes its solids with it; one given another outline or other storeys goes back t
 - **State Banquet Hall was 1.8 m too high.** Its hall and red stair stood on the mean of the ground at the corners of their box, and the far
   corners reach up a bank: the lowest step hung 1.5 m over the lawn. It is one word in the model's script (`pavilion("banq", ...)`
   in place of `"midbanq"`): the group now stands on its lowest ground, and the stair's foot is in the grass. Nothing was remodelled.
+  Live since 18:40: the group's name was changed inside `banquet-hall.glb` itself (four places; its geometry is byte for byte the old one), not
+  exported again from Blender; the script says the same, so the next export gives the same. Seen at the new height from the air on four
+  sides and straight down, at eye level on four sides and at the west and south corners, and on the stair at three heights: the walls meet the
+  ground all round, the basement's windows are clear of it everywhere, the roof's edge passes over the wing at the east corner. The
+  views at the north and east corners stood against neighbours' walls and show nothing.
 - **To bake again** after a model changes: `pipeline/cache/solids` holds only what cannot be made again quickly, `met-landmark.json` and
   `met-spec.json` (the five rounds' finds, as numbers of the model's triangles). `dump.mjs` makes the rest. Take a changed model's entry out of
   them first: its numbers no longer mean the same triangles.
@@ -258,8 +263,15 @@ wasm/accra-solids/src/items.rs (new)
 wasm/accra-solids/src/lib.rs (new)
 wasm/accra-solids/src/reach.rs (new)
 
-Nothing was deleted. Changed but ignored by git, live on this machine and needed by the game:
+Nothing was deleted. Nothing under public/ is to be committed (all of public/data is ignored by git). Live on this machine, needed by the game:
 
-public/data/v1/solids/*.bin (105 files, new: without them the open buildings' ground floors have no walls at all)
-public/data/v1/landmarks/banquet-hall.glb (its hall's group renamed, so it stands 1.8 m lower)
-pipeline/cache/solids/met-landmark.json, met-spec.json (kept for the next bake)
+public/data/v1/solids/*.bin (105 files, new). Without them the open buildings have no walls at all at the ground. To make them again: `dump.mjs`,
+  `plans`, `pick` for both kinds, `bake.mjs` (above). They must match `src/gen/solids.gen.ts`, which `bake.mjs` writes with them
+public/data/v1/landmarks/banquet-hall.glb (the name of its group; or export it again from blender/landmarks/banquet_hall.py)
+pipeline/cache/solids/met-landmark.json, met-spec.json (kept for the next bake; without them the `met` rounds have to be run again)
+
+The picture jobs (docs/screens/look/solids-*.js, Sandbox's steps among them) and the pictures are ignored by git and are not needed by the game;
+nothing was put into the game for them.
+
+Last checks, 25 Dec: `npx tsc --noEmit` clean; tests: accra-gen 65 passed, accra-phys 14 passed; accra-solids has no tests of its own, `prove`, `met`,
+`ways` and `collidecheck` are its checks.
