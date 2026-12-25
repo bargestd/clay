@@ -266,7 +266,7 @@ def plantain(mid):
     return lay(Mesh(), m, (0, 0.001 - float(p[:, 1].min()), 0))
 
 
-piece('plantain-roast', plantain(False), plantain(True), 'own shape; flesh from ' + HIS + 'smoked-fish (no licence given)')
+piece('plantain-roast', plantain(False), plantain(True), 'own shape; its flesh from Poly Haven teak_veneer (CC0)')
 
 
 def twist(g, mid, fell=False):
@@ -1097,7 +1097,7 @@ def settled(some):
 
 
 def fishtray(mid):
-    """fried mackerel on a round steel tray, heads off as they are sold: a row lying against each other, more across them. Each a remesh of the same scan,
+    """fried mackerel on a round steel tray, heads off as they are sold: a row lying against each other, more across them. Each the same fish,
     turned, curled, a little smaller or browner than the next"""
     lv = 'mid' if mid else 'near'
     fish = baked(f'fish_{lv}.bin', f'fish-{lv}')
@@ -1117,7 +1117,7 @@ def fishtray(mid):
     return buried(m)
 
 
-piece('fried-fish-tray', fishtray(False), fishtray(True), HIS + 'smoked-fish (no licence given), his remesher; own tray')
+piece('fried-fish-tray', fishtray(False), fishtray(True), 'Fish Kit mackerel (CC0), his remesher; own tray')
 
 (OUT / 'pieces.json').write_text(json.dumps(PIECES, indent=1, ensure_ascii=False) + '\n')
 print(len(PIECES), 'pieces')

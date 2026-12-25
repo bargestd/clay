@@ -133,15 +133,15 @@ function poseUnder(turn: number, pitch: number): View | undefined {
 const group = (d: SeaLife) => [d.group];
 const surfaceMeshes = () => [host().ocean()?.mesh, host().seaPlane()];
 const land = () => [host().terrainR()?.object];
-const NOT_HERE = 'Not drawn on this quality: High and Ultra draw what lives under the water.';
+const NOT_HERE = 'Not drawn on this quality: High and Ultra draw the plants and the rocks under the water.';
 
 /** the nearest of some kinds from where the camera is, or why there is none */
 async function nearest(p: SeaPart | null, plants: number, fish: number, hunts: boolean) {
-  if (host().q.seaLife <= 0) return NOT_HERE;
+  if (host().q.seaLife <= 0 || (!fish && host().q.seaLifeCap <= 0)) return NOT_HERE;
   const d = await host().seaLife(), n = await d.nearestOf({ plants, fish, hunts, shoals: !hunts });
   return n ? { d, n } : `There is no ${(p?.name ?? 'sea life').toLowerCase()} anywhere the water is right for it now.`;
 }
-const all = (n: number) => (1 << n) - 1;
+const all = (n: number) => 2 ** n - 1;
 /** the bits of the kinds in a part */
 export function bitsOf(id: string): { plants: number; fish: number } {
   const o = { plants: 0, fish: 0 };
@@ -169,7 +169,7 @@ const inspection: Inspection = {
       return {
         start: () => { setSeaSolo(id); d.hold(n, 0); }, stop: () => { d.hold(null); setSeaSolo(null); },
         keep: () => group(d), turn: (o) => d.heldAt(o), side: n.fish >= 0 ? () => d.sideOf(n) : undefined, level: (i) => d.hold(n, i),
-        levels: d.levels(n) === 3 ? ['Close up', 'Middle', 'Far'] : ['Close up', 'Far'],
+        levels: [['Close up'], ['Close up', 'Far'], ['Close up', 'Middle', 'Far'], ['Close up', 'Near', 'Middle', 'Far']][d.levels(n) - 1],
         note: `${n.size >= 1 ? `${n.size.toFixed(1)} m` : `${Math.round(n.size * 100)} cm`}, the nearest one`,
       };
     }

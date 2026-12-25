@@ -1,5 +1,7 @@
 // The surf page's buttons: a boat sent past the eye, and the rain. Dev only.
+import type { SeaLife } from '../render/seaLife';
 import type { BoatRuns } from '../render/water/boatRuns';
+import { surfFish } from './surfFish';
 
 interface Here {
   runs: BoatRuns | null;
@@ -12,6 +14,7 @@ interface Here {
   /** the eye put there: east and north, m over the water, the way it looks and how far down (degrees) */
   look(x: number, y: number, up: number, heading: number, pitch: number): void;
   rain(how: number): void;
+  life(): Promise<SeaLife> | null;
   hard: number;
   /** what the editor's panes take of the page's right side (px) */
   right: number;
@@ -69,6 +72,18 @@ export function surfBar(h: Here): () => void {
     const lit = (): void => ways.forEach((b, k) => { b.style.background = k === from ? '#14808f' : '#24363f'; });
     lit();
   }
+  const fish = surfFish({ life: h.life, ground: h.ground, look: h.look, say, mine: () => { she = null; } });
+  word('Fish');
+  const kinds = document.createElement('select');
+  kinds.title = 'Beside one of them under the water, along with it; drag or press a key to let go';
+  kinds.style.cssText = 'border:0;border-radius:6px;padding:6px 4px;background:#24363f;color:inherit;font:inherit;max-width:116px';
+  kinds.append(new Option('Swim beside…', ''), ...fish.kinds.map(([id, name]) => new Option(name, id)), new Option('A hunt', 'chase:white'));
+  kinds.onchange = () => { if (kinds.value) void fish.beside(kinds.value); kinds.blur(); };
+  bar.append(kinds);
+  button('Shoal', 'Sardinella from over the water', () => { void fish.over('sardinella'); });
+  button('Mullet', 'A mullet leaps', () => { void fish.leap('mullet'); });
+  button('Dolphinfish', 'A dolphinfish leaps', () => { void fish.leap('dolphinfish'); });
+  button('The catch', 'In pans, on the sand and on a sheet by the canoes', () => fish.caught());
   word('Rain');
   let hard = h.hard;
   const all: HTMLButtonElement[] = [], mark = (b: HTMLButtonElement | undefined): void => { for (const o of all) o.style.background = o === b ? '#14808f' : '#24363f'; };
@@ -85,9 +100,10 @@ export function surfBar(h: Here): () => void {
   bar.append(note);
   document.body.append(bar);
   // (the eye is his the moment he takes it)
-  const free = (e: Event): void => { if (!bar.contains(e.target as Node)) she = null; };
+  const free = (e: Event): void => { if (!bar.contains(e.target as Node)) { she = null; fish.free(); } };
   for (const k of ['pointerdown', 'wheel', 'keydown'] as const) addEventListener(k, free, { capture: true, passive: true });
   return () => {
+    fish.tick();
     if (!she || from === 0) return;
     const a = h.runs!.sentAt();
     if (!a.length || h.runs!.clock > she.end) { she = null; return; }

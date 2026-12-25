@@ -6,10 +6,12 @@
 //! It was TypeScript until 24 Dec 2026 (seaLife.ts, seaAmbient.ts, seaLayout.ts) and lays out and chooses the same, to the bit, when it is
 //! asked to by the old rules (tools/sea/lifecheck.mjs). What the page asks for now goes further: a kind's levels end by its size, only what
 //! is inside the view's four sides is sent, a shoal goes to the near model only when it may be near, and from over the water only what can
-//! be seen down through it is.
+//! be seen down through it is. (25 Dec 2026: which model a fish is drawn with goes by the fish, where it swims at the page's clock and how
+//! many pixels long it is there, of the four levels each kind has.)
 //!
 //! The ground and the water are other kernels' and the worker's own (`Env`): asked a place at a time, only while a cell is made. Sines and
 //! powers are the browser's own, so that a cell is the same one it always was.
+use crate::heard::splash_heard;
 use crate::js;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -40,6 +42,18 @@ extern "C" {
     #[wasm_bindgen(method, structural, getter)]
     fn kind(this: &Env) -> f64;
 }
+/// the bed and the water a group of fish is put in: the page's (`Env`), or a river's as it was just built (river_life.rs)
+pub(crate) trait Place {
+    /// the bed's height at (x, y north); the water's level there (NaN: none), and which water that is (0 the sea, 1 inland)
+    fn height(&self, x: f64, y: f64) -> f64;
+    fn water(&self, x: f64, y: f64) -> f64;
+    fn kind(&self) -> f64;
+}
+impl Place for Env {
+    fn height(&self, x: f64, y: f64) -> f64 { Env::height(self, x, y) }
+    fn water(&self, x: f64, y: f64) -> f64 { Env::water(self, x, y) }
+    fn kind(&self) -> f64 { Env::kind(self) }
+}
 
 const PI: f64 = std::f64::consts::PI;
 /// the numbers of a plant, a fish, a rock's foot (src/render/seaLife/species.ts SEA_INST, FISH_INST; a foot: x, y north, its radius, which
@@ -48,9 +62,11 @@ const PLANT: usize = 8;
 const FISH: usize = 16;
 const FOOT: usize = 8;
 const LEVELS: usize = 3;
+/// the rows a kind of fish has in what is sent, a level of detail each
+const SWUM: usize = 4;
 /// a kind's row of numbers as seaLife.ts gives it, and a fish's
 const PLANT_ROW: usize = 22;
-const FISH_ROW: usize = 19;
+const FISH_ROW: usize = 22;
 /// what is changed of a kind in the editor: whether, how many, how big, its depths its own, its colour its own
 const SET_ROW: usize = 5;
 const SEED: u32 = 0x5ea1f00d;
@@ -71,13 +87,15 @@ const ROCK_REACH: f64 = 1.35;
 const SIZES: u32 = 1;
 const PLANES: u32 = 2;
 const SPLIT: u32 = 4;
-/// the block's first numbers: how many of each kind at each level, how many fish of each species, how many of those for the near model
-pub const HEAD: usize = 64;
+/// the block's first numbers: how many of each kind at each level, then how many fish of each species at each of SWUM levels
+pub const HEAD: usize = 192;
 /// from over the water, what stands lower than this under it (m) is only seen where the look goes down by more than this for each metre it
 /// goes along: the sea hands its floor over from there on (src/render/gpuocean/vendor/shaders/ocean.wgsl fsMain, `hand`, whose 0.1 this
 /// is; its other half is the knee-deep water, which this many metres are well clear of)
 const HANDS: f64 = 0.1;
 const SHOAL: f64 = 2.0;
+/// a fish that is to leap is sent so long before it starts (s): the page may ask no oftener than every 1.3 s
+const SOON: f64 = 1.6;
 
 // ------------------------------------------------------------------ small things
 
@@ -93,12 +111,12 @@ fn mul(x: i32, k: u32) -> u32 { (x as u32).wrapping_mul(k) }
 fn key(i: i32, j: i32) -> u32 { ((i.wrapping_add(32768)) as u32).wrapping_mul(65536).wrapping_add(j.wrapping_add(32768) as u32) }
 
 /// a seeded stream of numbers 0..1 (seaLayout.ts seeded); or a half, always
-struct Rnd { state: u32, half: bool }
+pub(crate) struct Rnd { state: u32, half: bool }
 impl Rnd {
-    fn new(seed: u32) -> Rnd { Rnd { state: if seed == 0 { 1 } else { seed }, half: false } }
+    pub(crate) fn new(seed: u32) -> Rnd { Rnd { state: if seed == 0 { 1 } else { seed }, half: false } }
     fn half() -> Rnd { Rnd { state: 1, half: true } }
     #[inline]
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         if self.half { return 0.5; }
         self.state = hash32(self.state.wrapping_add(0x9e3779b9));
         (self.state & 0xffffff) as f64 / 16777216.0
@@ -179,22 +197,26 @@ type Cells<T> = HashMap<u32, T, BuildHasherDefault<Spread>>;
 #[derive(Clone)]
 struct Plant { depth: [f64; 4], size: [f64; 2], rock: f64, sway: f64, water: f64, formation: bool, ambient: f64, reach: f64, high: f64, square: bool, loose: bool, colours: Vec<u32> }
 #[derive(Clone)]
-struct Kind {
-    len: [f64; 2], shoal: f64, spacing: f64, speed: f64, wander: [f64; 2], water: f64, bottom: bool, alone: bool, depth: [f64; 2], over: [f64; 2], group: [f64; 2],
+pub(crate) struct Kind {
+    len: [f64; 2], shoal: f64, spacing: f64, speed: f64, wander: [f64; 2], water: f64, bottom: bool, alone: bool, depth: [f64; 2], over: [f64; 2], pub(crate) group: [f64; 2],
     /// how likely a group of it is in a cell where it can live; whether it keeps by the rock; a predator's rose, how far out it turns, and
     /// its speed through the ball
     odds: f64, by_rock: bool, rose: f64, dash: f64,
+    /// whether it keeps just under the surface
+    surface: bool,
+    /// how high it leaps out of the water (m; 0: it does not), and how often a fish does (s)
+    leap: [f64; 2],
 }
 /// the kinds' numbers, as they were made or as the editor has them (src/gen/place/seaKinds.ts)
 #[derive(Clone)]
-struct Kinds { plants: Vec<Plant>, fish: Vec<Kind> }
+pub(crate) struct Kinds { plants: Vec<Plant>, pub(crate) fish: Vec<Kind> }
 impl Kinds {
-    fn read(p: &[f64], f: &[f64]) -> Kinds {
+    pub(crate) fn read(p: &[f64], f: &[f64]) -> Kinds {
         Kinds {
             plants: p.chunks_exact(PLANT_ROW).map(|r| Plant { depth: [r[0], r[1], r[2], r[3]], size: [r[4], r[5]], rock: r[6], sway: r[7], water: r[8], formation: r[9] > 0.0, ambient: r[10], reach: r[11],
                 high: r[12], square: r[13] > 0.0, loose: r[21] > 0.0, colours: r[15..15 + r[14] as usize].iter().map(|c| *c as u32).collect() }).collect(),
             fish: f.chunks_exact(FISH_ROW).map(|r| Kind { len: [r[0], r[1]], shoal: r[2], spacing: r[3], speed: r[4], wander: [r[5], r[6]], water: r[7], bottom: r[8] == 1.0, alone: r[8] == 2.0, depth: [r[9], r[10]],
-                over: [r[11], r[12]], group: [r[13], r[14]], odds: r[15], by_rock: r[16] > 0.0, rose: r[17], dash: r[18] }).collect(),
+                over: [r[11], r[12]], group: [r[13], r[14]], odds: r[15], by_rock: r[16] > 0.0, rose: r[17], dash: r[18], surface: r[19] > 0.0, leap: [r[20], r[21]] }).collect(),
         }
     }
 }
@@ -228,14 +250,21 @@ struct Rules {
 /// the numbers a plant or a rock is laid out as: x, y, z (three.js), turn, size (m), stretch, phase, colour
 type Laid = [f64; PLANT];
 
+/// round a circle in `n`
+pub(crate) fn circle(n: usize) -> Vec<[f64; 2]> { (0..n).map(|a| { let t = (a as f64 / n as f64) * PI * 2.0; [cos(t), sin(t)] }).collect() }
+/// a colour's eighth of a number as light
+pub(crate) fn lin_table() -> Vec<f64> { (0..256).map(|c| { let s = c as f64 / 255.0; if s <= 0.04045 { s / 12.92 } else { pow((s + 0.055) / 1.055, 2.4) } }).collect() }
+/// a colour of a kind's, varied a little, as three keeps it (linear), in 24 bits
+pub(crate) fn colour(lin: &[f64], hex: u32, rnd: &mut Rnd) -> f64 {
+    let k = 0.82 + 0.3 * rnd.next();
+    let warm = (rnd.next() - 0.5) * 0.12;
+    let (r, g, b) = (lin[(hex >> 16 & 255) as usize] * k * (1.0 + warm), lin[(hex >> 8 & 255) as usize] * k, lin[(hex & 255) as usize] * k * (1.0 - warm));
+    let q = |x: f64| js::round(js::min(1.0, js::max(0.0, x)) * 255.0);
+    q(r) * 65536.0 + q(g) * 256.0 + q(b)
+}
+
 impl Rules {
-    fn colour(&self, hex: u32, rnd: &mut Rnd) -> f64 {
-        let k = 0.82 + 0.3 * rnd.next();
-        let warm = (rnd.next() - 0.5) * 0.12;
-        let (r, g, b) = (self.lin[(hex >> 16 & 255) as usize] * k * (1.0 + warm), self.lin[(hex >> 8 & 255) as usize] * k, self.lin[(hex & 255) as usize] * k * (1.0 - warm));
-        let q = |x: f64| js::round(js::min(1.0, js::max(0.0, x)) * 255.0);
-        q(r) * 65536.0 + q(g) * 256.0 + q(b)
-    }
+    fn colour(&self, hex: u32, rnd: &mut Rnd) -> f64 { colour(&self.lin, hex, rnd) }
     /// a plant of a kind on the bed at (x, y north): its numbers, and how high it reaches
     fn plant(&self, p: &Plant, x: f64, y: f64, bed: f64, rnd: &mut Rnd, size: f64) -> (Laid, f64) {
         let s = if size > 0.0 { size } else { p.size[0] + (p.size[1] - p.size[0]) * pow(rnd.next(), 1.3) };
@@ -335,15 +364,15 @@ impl Bed {
         self
     }
 }
-/// a group of fish: its middle (three.js), the radius it keeps within, a chase or not, its fish by species, its number, and the highest bed
-/// round its way
+/// a group of fish: its middle (three.js), the radius it keeps within, a chase or not, its fish by species, its number, the highest bed
+/// round its way, whether it is in inland water, and whether it keeps just under the surface
 #[derive(Clone)]
-struct Group { at: [f64; 3], r: f64, chase: bool, parts: Vec<(usize, Rc<Vec<f32>>)>, n: usize, id: u32, bed: f64 }
+pub(crate) struct Group { at: [f64; 3], r: f64, chase: bool, pub(crate) parts: Vec<(usize, Rc<Vec<f32>>)>, pub(crate) n: usize, bed: f64, inland: bool, top: bool }
 
 /// the highest bed round a circle of radius `r` round (x, y), or NaN where it leaves the water or is shallower than `least` (or the water is
 /// not `kind`)
 #[allow(clippy::too_many_arguments)]
-fn ring_bed(env: &Env, round: &[[f64; 2]], x: f64, y: f64, r: f64, kind: f64, least: f64) -> f64 {
+fn ring_bed<P: Place>(env: &P, round: &[[f64; 2]], x: f64, y: f64, r: f64, kind: f64, least: f64) -> f64 {
     let mut top = env.height(x, y);
     for c in round {
         let (px, py) = (x + c[0] * r, y + c[1] * r);
@@ -356,50 +385,65 @@ fn ring_bed(env: &Env, round: &[[f64; 2]], x: f64, y: f64, r: f64, kind: f64, le
     top
 }
 
+/// a group of `count` fish of a kind (`f` its number) round (x, y north), over the sea's ground or a river's own bed: `Rules::group`
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn group<P: Place>(ten: &[[f64; 2]], kind: &Kind, f: usize, count: f64, x: f64, y: f64, env: &P, rnd: &mut Rnd, depths: Option<[f64; 2]>) -> Option<Group> {
+    let level = env.water(x, y);
+    if level.is_nan() { return None; }
+    let wk = env.kind();
+    if kind.water != 2.0 && kind.water != wk { return None; }
+    let depth = level - env.height(x, y);
+    if depth < kind.over[0] + 0.6 || depths.is_some_and(|d| depth < d[0] || depth > d[1]) { return None; }
+    let (mut r, mut bed) = (kind.wander[0] + (kind.wander[1] - kind.wander[0]) * rnd.next(), f64::NAN);
+    while r >= 1.5 {
+        bed = ring_bed(env, ten, x, y, r * 1.3, wk, kind.over[0] + 0.4);
+        if !bed.is_nan() { break; }
+        r *= 0.7;
+    }
+    if bed.is_nan() || r < 1.5 { return None; }
+    let (mut lo, mut hi) = (bed + kind.over[0], js::min(level - 0.5, bed + kind.over[1]));
+    // (under the waves' own troughs)
+    if kind.surface { hi = js::max(lo, level - 0.8); lo = js::max(lo, hi - 0.8); }
+    if hi < lo - 0.05 { return None; }
+    let cy = lo + js::max(0.0, hi - lo) * (0.2 + 0.6 * rnd.next());
+    let bob = js::min(if kind.bottom || kind.surface { 0.15 } else { 0.6 }, js::max(0.05, (hi - lo) / 2.0));
+    let omega = (kind.speed / r) * if rnd.next() < 0.5 { -1.0 } else { 1.0 };
+    let phase = rnd.next() * PI * 2.0;
+    let mean = (kind.len[0] + kind.len[1]) / 2.0;
+    let ext = if count > 1.0 { kind.spacing * mean * cbrt(count) } else { 0.0 };
+    let mut out = Vec::with_capacity(count as usize * FISH);
+    for _ in 0..count as usize {
+        // (its fish in a loose ellipsoid round the group's point, longest along the way it swims; by the bed, flat)
+        let o = if count > 1.0 { in_ball(rnd) } else { [0.0; 3] };
+        let len = kind.len[0] + (kind.len[1] - kind.len[0]) * rnd.next();
+        let flat = if kind.bottom { 0.15 } else { 0.45 };
+        let own = rnd.next() * PI * 2.0;
+        // (kept under the water at the top of its path's rise and of its own, 0.15 m: under the waves' troughs at sea. Shoals that kept high in still
+        // water swam as much as 0.9 m over it, 25 Dec 2026)
+        // (and its belly clear of the bed at the bottom of them: a big mudfish lay half in the mud, 25 Dec 2026)
+        let up = js::min(js::max(o[1] * js::min(ext * flat, bob + 0.3), bed + 0.02 + 0.15 + 0.2 * len + bob - cy), level - if wk != 0.0 { 0.1 } else { 0.35 } - 0.15 - 0.2 * len - bob - cy);
+        // (one that leaps, from no deeper than it can drive up from; some higher and oftener than others, by its own number)
+        let leaps = kind.leap[0] > 0.0 && level - cy - up < 4.5;
+        let part = |k: f64| (own * k).fract();
+        let [water, high, every] = if leaps { [if wk != 0.0 { level } else { 0.0 }, kind.leap[0] * (0.45 + 0.55 * part(5.3)), kind.leap[1] * (0.7 + 0.6 * part(2.9)) * if wk != 0.0 { -1.0 } else { 1.0 }] } else { [0.0; 3] };
+        out.extend([x, cy, -y, r, omega, phase, bob, len, o[0] * ext * 1.5, up, o[2] * ext * 0.9, own, water, high, every, code(f, 0.0, 0.0)].map(|v| v as f32));
+    }
+    Some(Group { at: [x, cy, -y], r: r * 1.35 + ext * 1.5 + kind.len[1] * 2.0, chase: false, parts: vec![(f, Rc::new(out))], n: count as usize, bed, inland: wk != 0.0, top: kind.surface })
+}
+
 impl Rules {
     /// a group of `count` fish of species `f` round (x, y north): its path's radius from the species' roaming (smaller where the water will not
     /// have it), its height over the bed from the species' (`depths`: the water's depth it lives in); none where it does not fit
     #[allow(clippy::too_many_arguments)]
-    fn group(&self, t: &Kinds, f: usize, count: f64, x: f64, y: f64, env: &Env, rnd: &mut Rnd, id: u32, depths: Option<[f64; 2]>) -> Option<Group> {
-        let kind = &t.fish[f];
-        let level = env.water(x, y);
-        if level.is_nan() { return None; }
-        let wk = env.kind();
-        if kind.water != 2.0 && kind.water != wk { return None; }
-        let depth = level - env.height(x, y);
-        if depth < kind.over[0] + 0.6 || depths.is_some_and(|d| depth < d[0] || depth > d[1]) { return None; }
-        let (mut r, mut bed) = (kind.wander[0] + (kind.wander[1] - kind.wander[0]) * rnd.next(), f64::NAN);
-        while r >= 1.5 {
-            bed = ring_bed(env, &self.ten, x, y, r * 1.3, wk, kind.over[0] + 0.4);
-            if !bed.is_nan() { break; }
-            r *= 0.7;
-        }
-        if bed.is_nan() || r < 1.5 { return None; }
-        let (lo, hi) = (bed + kind.over[0], js::min(level - 0.5, bed + kind.over[1]));
-        if hi < lo - 0.05 { return None; }
-        let cy = lo + js::max(0.0, hi - lo) * (0.2 + 0.6 * rnd.next());
-        let bob = js::min(if kind.bottom { 0.15 } else { 0.6 }, js::max(0.05, (hi - lo) / 2.0));
-        let omega = (kind.speed / r) * if rnd.next() < 0.5 { -1.0 } else { 1.0 };
-        let phase = rnd.next() * PI * 2.0;
-        let mean = (kind.len[0] + kind.len[1]) / 2.0;
-        let ext = if count > 1.0 { kind.spacing * mean * cbrt(count) } else { 0.0 };
-        let mut out = Vec::with_capacity(count as usize * FISH);
-        for _ in 0..count as usize {
-            // (its fish in a loose ellipsoid round the group's point, longest along the way it swims; by the bed, flat)
-            let o = if count > 1.0 { in_ball(rnd) } else { [0.0; 3] };
-            let len = kind.len[0] + (kind.len[1] - kind.len[0]) * rnd.next();
-            let flat = if kind.bottom { 0.15 } else { 0.45 };
-            let own = rnd.next() * PI * 2.0;
-            out.extend([x, cy, -y, r, omega, phase, bob, len, o[0] * ext * 1.5, o[1] * js::min(ext * flat, bob + 0.3), o[2] * ext * 0.9, own, 0.0, 0.0, 0.0, f as f64].map(|v| v as f32));
-        }
-        Some(Group { at: [x, cy, -y], r: r * 1.35 + ext * 1.5 + kind.len[1] * 2.0, chase: false, parts: vec![(f, Rc::new(out))], n: count as usize, id, bed })
+    fn group(&self, t: &Kinds, f: usize, count: f64, x: f64, y: f64, env: &Env, rnd: &mut Rnd, depths: Option<[f64; 2]>) -> Option<Group> {
+        group(&self.ten, &t.fish[f], f, count, x, y, env, rnd, depths)
     }
 
     /// a chase: a ball of `bait` milling round its slow path, and its predators hunting through it on a four-petalled rose, fastest through
     /// the ball, rising to it from below. None where the water is too shallow or the ball's path or the predators' reach leaves it. `most`:
     /// the most fish it may hold
     #[allow(clippy::too_many_arguments)]
-    fn chase(&self, t: &Kinds, pred: usize, bait: usize, x: f64, y: f64, env: &Env, rnd: &mut Rnd, id: u32, most: f64) -> Option<Group> {
+    fn chase(&self, t: &Kinds, pred: usize, bait: usize, x: f64, y: f64, env: &Env, rnd: &mut Rnd, most: f64) -> Option<Group> {
         let (p, b) = (&t.fish[pred], &t.fish[bait]);
         let level = env.water(x, y);
         if level.is_nan() || env.kind() != 0.0 { return None; }
@@ -421,24 +465,175 @@ impl Rules {
         let phase = rnd.next() * PI * 2.0;
         let om = p.dash / (2.0 * a);
         let phi = rnd.next() * PI * 2.0;
-        // (species, its part, how many hunters: species.ts FISH_INST)
-        let code = |sp: usize, role: f64| sp as f64 + 16.0 * role + 64.0 * hunters;
         let (mut prey, mut preds) = (Vec::with_capacity(count as usize * FISH), Vec::with_capacity(hunters as usize * FISH));
         for _ in 0..count as usize {
             let o = in_ball(rnd);
             let len = b.len[0] + (b.len[1] - b.len[0]) * rnd.next();
             let own = rnd.next() * PI * 2.0;
-            prey.extend([x, cy, -y, r, omega, phase, va, len, js::hypot(o[0], o[2]) * rb, o[1] * rb * 0.8, atan2(o[2], o[0]), own, a, om, phi, code(bait, 1.0)].map(|v| v as f32));
+            prey.extend([x, cy, -y, r, omega, phase, va, len, js::hypot(o[0], o[2]) * rb, o[1] * rb * 0.8, atan2(o[2], o[0]), own, a, om, phi, code(bait, 1.0, hunters)].map(|v| v as f32));
         }
         for j in 0..hunters as usize {
             let len = p.len[0] + (p.len[1] - p.len[0]) * rnd.next();
             let up = (rnd.next() - 0.5) * 0.8;
             let own = rnd.next() * PI * 2.0;
-            preds.extend([x, cy, -y, r, omega, phase, va, len, j as f64, up, 0.0, own, a, om, phi, code(pred, 2.0)].map(|v| v as f32));
+            preds.extend([x, cy, -y, r, omega, phase, va, len, j as f64, up, 0.0, own, a, om, phi, code(pred, 2.0, hunters)].map(|v| v as f32));
         }
-        Some(Group { at: [x, cy, -y], r: r + a * 1.05 + rb + p.len[1], chase: true, parts: vec![(bait, Rc::new(prey)), (pred, Rc::new(preds))], n: (count + hunters) as usize, id, bed })
+        Some(Group { at: [x, cy, -y], r: r + a * 1.05 + rb + p.len[1], chase: true, parts: vec![(bait, Rc::new(prey)), (pred, Rc::new(preds))], n: (count + hunters) as usize, bed, inland: false, top: false })
     }
 }
+/// a fish's last number: its species, its part (0 a shoal's or a lone one, 1 bait, 2 a hunter), how many hunters (species.ts FISH_INST)
+fn code(sp: usize, role: f64, hunters: f64) -> f64 { sp as f64 + 64.0 * role + 256.0 * hunters }
+
+/// where a fish is at a time (s) and which way it heads (three.js), as its vertex shader puts it (src/render/seaLife/fishPose.ts): `a` its
+/// FISH numbers. The bait of a chase as it mills, not as it parts round a hunter
+fn pose(a: &[f32], t: f64, sea: f64) -> ([f64; 3], [f64; 3]) {
+    let v = |k: usize| a[k] as f64;
+    let (r, om, ph) = (js::max(v(3), 1.0), v(4), v(5));
+    let role = (v(15) / 64.0).floor() % 4.0;
+    let path = |ang: f64, bob: f64| [v(0) + r * (ang.cos() + 0.25 * (2.0 * ang + ph).cos()), v(1) + bob * (1.3 * ang + ph * 2.0).sin(), v(2) + r * (0.75 * ang.sin() + 0.25 * (2.0 * ang + 1.7).sin())];
+    let unit = |d: [f64; 3]| { let l = js::max(1e-9, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()); d.map(|x| x / l) };
+    if role == 2.0 {
+        let (c, j, reach, w, phi, dip) = (path(om * t + ph, 0.25), v(8), v(12), v(13), v(14), v(6));
+        let th = w * t + phi + j * 1.9;
+        let rot = th + phi * 1.7 + j * 0.8;
+        let (c2, s2, cr, sr) = ((2.0 * th).cos(), (2.0 * th).sin(), rot.cos(), rot.sin());
+        let (rr, dr) = (reach * c2, -2.0 * reach * s2);
+        return ([c[0] + rr * cr, c[1] - dip * c2 * c2 + v(9), c[2] + rr * sr], unit([(dr * cr - rr * sr) * w, 2.0 * dip * (4.0 * th).sin() * w, (dr * sr + rr * cr) * w]));
+    }
+    if role == 1.0 {
+        let c = path(om * t + ph, 0.25);
+        let th = v(10) + 1.1 / js::max(v(8), 0.35) * t;
+        return ([c[0] + th.cos() * v(8), c[1] + v(9), c[2] + th.sin() * v(8)], [-th.sin(), 0.0, th.cos()]);
+    }
+    let ang = om * t + ph + v(8) / r * om.signum();
+    let (p, bob) = (path(ang, v(6)), v(6));
+    let d = [r * (-ang.sin() - 0.5 * (2.0 * ang + ph).sin()) * om, bob * 1.3 * (1.3 * ang + ph * 2.0).cos() * om, r * (0.75 * ang.cos() + 0.5 * (2.0 * ang + 1.7).cos()) * om];
+    let h = (d[0] * d[0] + d[2] * d[2]).sqrt() + 0.001;
+    let f = unit([d[0] + 0.001, js::min(0.5 * h, js::max(-0.5 * h, d[1])), d[2]]);
+    let s = unit([-f[2], 0.0, f[0]]);
+    let up = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]];
+    let (across, high) = (v(10) + 0.35 * (t * 0.71 + v(11)).sin(), v(9) + 0.15 * (t * 0.53 + v(11) * 1.7).sin());
+    let at = std::array::from_fn(|k| p[k] + s[k] * across + up[k] * high);
+    if v(13) > 0.0 { leap(a, t, sea, at, f, om.abs() * r) } else { (at, f) }
+}
+/// how high the water stands over one that leaps (the shader's fWater): its own if that is inland, else the sea's with its tide, as high as `sea`. (The
+/// tide was left out here: a small one took half a second longer to come up than it was reckoned to, and flew by a wave gone by, 25 Dec 2026)
+fn over(a: &[f32], sea: f64) -> f64 { if a[14] < 0.0 { a[12] as f64 } else { sea } }
+/// a fish's leap (its last numbers: where its water stands, if inland; how high; how often): how long it is into it (s), how long it drives up
+/// from its depth, how long it flies (s), and how fast it comes out (m/s)
+fn leap_at(a: &[f32], t: f64, sea: f64) -> [f64; 4] {
+    let v = |k: usize| a[k] as f64;
+    let (every, up) = (v(14).abs(), (19.62 * v(13)).sqrt());
+    let u = t / every + v(11) * 0.15915494;
+    [(u - u.floor()) * every, js::max(0.25, 2.0 * (over(a, sea) - v(1) - v(9)) / up), up / 4.905, up]
+}
+/// where it is then (the shader's fLeap, src/render/seaLife/fishGlsl.ts)
+fn leap(a: &[f32], t: f64, sea: f64, mut p: [f64; 3], f: [f64; 3], speed: f64) -> ([f64; 3], [f64; 3]) {
+    let ([u, r, air, v], water) = (leap_at(a, t, sea), over(a, sea));
+    let go = 0.8 * v;
+    if u > 2.0 * r + air + 16.0 { return (p, f); }
+    let (mut up, mut ahead) = (0.0, 0.0);
+    let far = if u < r {
+        let s = u / r;
+        p[1] += (water - p[1]) * s * s; up = v * s; ahead = go * s;
+        0.5 * go * r * s * s
+    } else if u < r + air {
+        let q = u - r;
+        p[1] = water + v * q - 4.905 * q * q; up = v - 9.81 * q; ahead = go;
+        go * (0.5 * r + q)
+    } else if u < 2.0 * r + air {
+        let s = (u - r - air) / r;
+        p[1] += (water - p[1]) * (1.0 - s) * (1.0 - s); up = -v * (1.0 - s); ahead = go * (1.0 - s);
+        go * (0.5 * r + air + r * (s - 0.5 * s * s))
+    } else { go * (r + air) * (1.0 - smooth(0.0, 16.0, u - 2.0 * r - air)) };
+    let l = js::max(1e-9, js::hypot(f[0], f[2]));
+    let level = [f[0] / l, f[2] / l];
+    let d = [f[0] * speed + level[0] * ahead, f[1] * speed + up, f[2] * speed + level[1] * ahead];
+    let n = js::max(1e-9, js::hypot3(d[0], d[1], d[2]));
+    ([p[0] + level[0] * far, p[1], p[2] + level[1] * far], d.map(|x| x / n))
+}
+/// those that leap, on the page: which of them goes through the surface now or is about to, and how high the drawn water stood there as it went out
+/// and as it fell back, for the fish's vertex shader (fishGlsl.ts uLeaps). A wave's crest stood over a small one from its leap to its splash
+/// before (25 Dec 2026)
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Leaps { fish: Vec<f32>, row: [f32; LEAPS * 3], ask: [[f64; 2]; LEAPS], back: [bool; LEAPS], first: [bool; LEAPS], air: [bool; LEAPS], heard: [f32; LEAPS * 5], n_heard: usize }
+/// as many at once
+const LEAPS: usize = 6;
+#[wasm_bindgen]
+impl Leaps {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Leaps { Leaps::default() }
+    pub fn most() -> usize { LEAPS }
+    /// the leapers there are now (their FISH numbers)
+    pub fn set(&mut self, rows: &[f32]) { self.fish.clear(); self.fish.extend_from_slice(rows); }
+    /// a frame, the sea's mean at `sea`: how many are at it. Each is then asked for (`x`, `z`: NaN when nothing more of it is wanted) and told (`stands`)
+    pub fn tick(&mut self, t: f64, sea: f64) -> usize {
+        let (was, back, air_was, mut n) = (self.row, self.back, self.air, 0);
+        self.n_heard = 0;
+        for a in self.fish.chunks_exact(FISH) {
+            // (inland water stands still)
+            if n == LEAPS || !(a[14] > 0.0) { continue; }
+            let [u, r, air, _] = leap_at(a, t, sea);
+            // (its splash lasts a second and a half after it is back)
+            if u > 2.0 * r + air + 1.5 { continue; }
+            let own = a[11];
+            let kept = (0..LEAPS).find(|&k| was[k * 3] == own && (u >= r || !back[k]));
+            let o = n * 3;
+            self.row[o] = own;
+            for i in 1..3 { self.row[o + i] = kept.map_or(0.0, |k| was[k * 3 + i]); }
+            (self.back[n], self.first[n]) = (u >= r, kept.is_none());
+            // (through the surface since the last frame: out of it, or back into it, which is twice as loud)
+            self.air[n] = u >= r && u < r + air;
+            if let Some(k) = kept.filter(|&k| air_was[k] != self.air[n]) {
+                let ([x, _, z], len, v) = (pose(a, t, sea).0, a[7], (19.62 * a[13]).sqrt());
+                let (s, big) = splash_heard(v * if self.air[n] { 0.6 } else { 1.0 }, 11.0 * len * len * len);
+                let up = was[k * 3 + if self.air[n] { 1 } else { 2 }] as f64;
+                self.heard[self.n_heard * 5..][..5].copy_from_slice(&[x as f32, (sea + up) as f32, z as f32, s.min(1.0), big]);
+                self.n_heard += 1;
+            }
+            let at = if u < r { Some(t + r - u) } else if u < r + air { Some(t + r + air - u) } else { None };
+            self.ask[n] = at.map_or([f64::NAN; 2], |t| { let (p, _) = pose(a, t, sea); [p[0], p[2]] });
+            n += 1;
+        }
+        for k in n..LEAPS { self.row[k * 3] = -1.0; self.back[k] = false; self.air[k] = false; }
+        n
+    }
+    pub fn x(&self, k: usize) -> f64 { self.ask[k][0] }
+    pub fn z(&self, k: usize) -> f64 { self.ask[k][1] }
+    /// the water there, over its mean (m). One first met in the air (the clock sent on, or more at it than there is room for) is taken to have come
+    /// out of water as high as that it falls to: from the mean, a small one flew under the swell
+    pub fn stands(&mut self, k: usize, up: f32) { self.row[k * 3 + 2] = up; if !self.back[k] || self.first[k] { self.row[k * 3 + 1] = up; } }
+    pub fn row(&self) -> *const f32 { self.row.as_ptr() }
+    /// those that went through the surface in this frame, for the ear: how many, and where (x, y, z), how loud and how big each was (splash_heard)
+    pub fn heard(&self) -> usize { self.n_heard }
+    pub fn heard_at(&self) -> *const f32 { self.heard.as_ptr() }
+}
+/// the same for the page, of one fish: where, and its heading
+#[wasm_bindgen]
+pub fn life_fish_at(a: &[f32], t: f64, sea: f64) -> Vec<f64> { let (p, f) = pose(a, t, sea); vec![p[0], p[1], p[2], f[0], f[1], f[2]] }
+/// the first of these fish a ray meets (the editor's click), each a rod along it: which (-1: none) and how far
+#[wasm_bindgen]
+pub fn life_fish_pick(rows: &[f32], t: f64, sea: f64, ray: &[f64], within: f64) -> Vec<f64> {
+    let (mut best, mut which) = (within, -1.0);
+    for (n, a) in rows.chunks_exact(FISH).enumerate() {
+        let (p, f) = pose(a, t, sea);
+        let len = a[7] as f64;
+        let to: [f64; 3] = std::array::from_fn(|k| p[k] - ray[k]);
+        let dot = |a: &[f64], b: &[f64]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let along = dot(&to, &ray[3..6]);
+        if along <= 0.0 || along >= best { continue; }
+        // (the nearest the ray and the fish's own line come to one another, along the fish at most 0.4 of its length)
+        let (b, e) = (dot(&f, &ray[3..6]), dot(&to, &f));
+        let s = js::max(-0.4 * len, js::min(0.4 * len, (b * along - e) / js::max(1e-6, 1.0 - b * b)));
+        let on: [f64; 3] = std::array::from_fn(|k| to[k] + f[k] * s);
+        let q = js::max(0.0, dot(&on, &ray[3..6]));
+        let off = (0..3).map(|k| { let x = on[k] - ray[3 + k] * q; x * x }).sum::<f64>().sqrt();
+        if off < len * 0.14 + 0.004 * along { best = along; which = n as f64; }
+    }
+    vec![which, best]
+}
+
 fn in_ball(rnd: &mut Rnd) -> [f64; 3] {
     loop {
         let o = [rnd.next() * 2.0 - 1.0, rnd.next() * 2.0 - 1.0, rnd.next() * 2.0 - 1.0];
@@ -789,7 +984,7 @@ fn deal_fish(g: &Rules, env: &Env, i: i32, j: i32, a: Asked, cap: f64, rock: &[[
     let t = &g.made;
     let (x0, y0) = (i as f64 * FISH_CELL, j as f64 * FISH_CELL);
     let mut rnd = Rnd::new(hash32(mul(i, 0x632be5ab) ^ mul(j, 0x85157af5) ^ SEED ^ 0xf15));
-    let (mut groups, mut n, mut id) = (Vec::new(), 0.0, key(i, j).wrapping_mul(32));
+    let (mut groups, mut n) = (Vec::new(), 0.0);
     // (a chase first, so the cap leaves it room)
     if a.chases > 0.0 && rnd.next() < CHASE_P * js::min(2.0, a.chases) {
         let x = x0 + (0.2 + 0.6 * rnd.next()) * FISH_CELL;
@@ -802,8 +997,7 @@ fn deal_fish(g: &Rules, env: &Env, i: i32, j: i32, a: Asked, cap: f64, rock: &[[
         if sea && !able.is_empty() && !baits.is_empty() {
             let pred = able[(rnd.next() * able.len() as f64).floor() as usize];
             let bait = baits[(rnd.next() * baits.len() as f64).floor() as usize];
-            if let Some(c) = g.chase(t, pred, bait, x, y, env, &mut rnd, id, cap) { n += c.n as f64; groups.push(Rc::new(c)); }
-            id = id.wrapping_add(1);
+            if let Some(c) = g.chase(t, pred, bait, x, y, env, &mut rnd, cap) { n += c.n as f64; groups.push(Rc::new(c)); }
         }
     }
     for (f, kind) in t.fish.iter().enumerate() {
@@ -821,8 +1015,7 @@ fn deal_fish(g: &Rules, env: &Env, i: i32, j: i32, a: Asked, cap: f64, rock: &[[
         }
         let count = js::max(1.0, js::round(kind.group[0] + (kind.group[1] - kind.group[0]) * size));
         if n + count > cap { continue; }
-        if let Some(c) = g.group(t, f, count, gx, gy, env, &mut rnd, id, Some(kind.depth)) { n += c.n as f64; groups.push(Rc::new(c)); }
-        id = id.wrapping_add(1);
+        if let Some(c) = g.group(t, f, count, gx, gy, env, &mut rnd, Some(kind.depth)) { n += c.n as f64; groups.push(Rc::new(c)); }
     }
     Shoals { groups }
 }
@@ -880,7 +1073,7 @@ fn change_fish(g: &Rules, env: &Env, c: Shoals, i: i32, j: i32, density: f64, ca
         if roll >= kind.odds * js::min(1.5, density) * js::min(1.0, s.many) { continue; }
         let count = js::max(1.0, js::round((kind.group[0] + (kind.group[1] - kind.group[0]) * size) * js::max(1.0, s.many)));
         if n + count > cap { continue; }
-        if let Some(c) = g.group(&g.kinds, f, count, x, y, env, &mut rnd, k0.wrapping_mul(32).wrapping_add(16 + f as u32), Some(kind.depth)) { n += c.n as f64; groups.push(Rc::new(c)); }
+        if let Some(c) = g.group(&g.kinds, f, count, x, y, env, &mut rnd, Some(kind.depth)) { n += c.n as f64; groups.push(Rc::new(c)); }
     }
     Shoals { groups }
 }
@@ -892,7 +1085,7 @@ struct Area { bed: Rc<Bed>, groups: Vec<Rc<Group>>, fish: f64, about: [f64; 5], 
 
 /// lay an area out (its plants, formations, shoals and chases). `nums`: its seed, density, shoal size and chases, then each plant's share and
 /// each fish's shoals
-fn lay_area(g: &Rules, env: &Env, ring: &[f64], nums: &[f64], fish_cap: f64, no: f64) -> Area {
+fn lay_area(g: &Rules, env: &Env, ring: &[f64], nums: &[f64], fish_cap: f64) -> Area {
     let (ring, seed) = (Ring::new(ring), nums[0] as u32);
     let seed = if seed == 0 { 1 } else { seed };
     let mut rnd = Rnd::new(seed);
@@ -966,7 +1159,7 @@ fn lay_area(g: &Rules, env: &Env, ring: &[f64], nums: &[f64], fish_cap: f64, no:
         }
     }
     // the shoals: each a group round a point under the water, its path kept under the water and over the bed
-    let (mut groups, mut n, mut id): (Vec<Rc<Group>>, f64, u32) = (Vec::new(), 0.0, (no * 4096.0) as u32);
+    let (mut groups, mut n): (Vec<Rc<Group>>, f64) = (Vec::new(), 0.0);
     let place = |rnd: &mut Rnd, groups: &mut Vec<Rc<Group>>, n: &mut f64, make: &mut dyn FnMut(&mut Rnd, f64, f64) -> Option<Group>| {
         for _ in 0..40 {
             let (x, y) = (b[0] + rnd.next() * (b[2] - b[0]), b[1] + rnd.next() * (b[3] - b[1]));
@@ -978,7 +1171,7 @@ fn lay_area(g: &Rules, env: &Env, ring: &[f64], nums: &[f64], fish_cap: f64, no:
         for _ in 0..js::max(0.0, shoals[f].floor()) as usize {
             let count = if kind.alone { 1.0 } else { js::max(1.0, js::round(js::max(1.0, shoal_size) * js::max(kind.shoal, 0.01) * (0.7 + 0.6 * rnd.next()))) };
             if n + count > fish_cap { break; }
-            place(&mut rnd, &mut groups, &mut n, &mut |rnd, x, y| { id = id.wrapping_add(1); g.group(t, f, count, x, y, env, rnd, id.wrapping_sub(1), None) });
+            place(&mut rnd, &mut groups, &mut n, &mut |rnd, x, y| g.group(t, f, count, x, y, env, rnd, None));
         }
     }
     // the chases asked for (a predator of the deep enough water's, its bait)
@@ -990,8 +1183,7 @@ fn lay_area(g: &Rules, env: &Env, ring: &[f64], nums: &[f64], fish_cap: f64, no:
         let has = n;
         place(&mut rnd, &mut groups, &mut n, &mut |rnd, x, y| {
             if has + 60.0 > fish_cap { return None; }
-            id = id.wrapping_add(1);
-            g.chase(t, pred, bait, x, y, env, rnd, id.wrapping_sub(1), fish_cap - has)
+            g.chase(t, pred, bait, x, y, env, rnd, fish_cap - has)
         });
     }
     Area { bed: Rc::new(bed.done()), groups, fish: n, about: [b[0], -b[3], b[2], -b[1], if top.is_finite() { top } else { 0.0 }], water }
@@ -1037,11 +1229,13 @@ pub struct Life {
     order: (f64, Vec<[i32; 2]>),
     /// groups pinned by the look-dev seam, always chosen
     pins: Vec<Rc<Group>>,
-    /// the groups chosen last, as one number: unchanged, no fish are sent; none: to be sent whatever
-    sig: Option<u32>,
+    /// the fish are to be sent whatever they are
+    anew: bool,
     beds: Vec<Rc<Bed>>, schools: Vec<Rc<Shoals>>, cand: Vec<Cand>, near: Vec<(Rc<Group>, f64, f64)>,
     /// the plants laid out now and those of the ask before, each with where its rows start
     now: Vec<f32>, now_at: Vec<usize>, then: Vec<f32>, then_at: Vec<usize>,
+    /// the fish chosen, a row a species a level, and those of the ask before
+    swum: Vec<Vec<f32>>, swam: Vec<Vec<f32>>,
     /// what is sent (HEAD numbers, the plants' rows that changed, the fish), and what is said with it
     out: Vec<f32>, said: [f64; 10],
     /// the nearest one found: seaLife.ts FOUND
@@ -1059,8 +1253,7 @@ impl Life {
     #[wasm_bindgen(constructor)]
     pub fn new(plants: &[f64], fish: &[f64], who: &[u32], surge: &[f64], look: &[f64]) -> Life {
         let made = Kinds::read(plants, fish);
-        let circle = |n: usize| (0..n).map(|a| { let t = (a as f64 / n as f64) * PI * 2.0; [cos(t), sin(t)] }).collect::<Vec<_>>();
-        let lin = (0..256).map(|c| { let s = c as f64 / 255.0; if s <= 0.04045 { s / 12.92 } else { pow((s + 0.055) / 1.055, 2.4) } }).collect();
+        let lin = lin_table();
         let who: Vec<usize> = who.iter().map(|k| *k as usize).collect();
         let (np, nf, n) = (made.plants.len(), made.fish.len(), crate::reefrock::TOPS.0);
         let g = Rules {
@@ -1071,8 +1264,9 @@ impl Life {
             four: std::array::from_fn(|a| { let t = a as f64 * 1.571 + 0.4; [cos(t), sin(t)] }), fan: atan2(surge[0], surge[1]), rings: Vec::new(),
         };
         Life {
-            g, look: Look::read(look), slots: Vec::new(), list: Vec::new(), grid: Cells::default(), k: Kitchen::default(), asked: None, stamp: 0, made: 0, made_ms: 0.0, order: (-1.0, Vec::new()), pins: Vec::new(), sig: None,
+            g, look: Look::read(look), slots: Vec::new(), list: Vec::new(), grid: Cells::default(), k: Kitchen::default(), asked: None, stamp: 0, made: 0, made_ms: 0.0, order: (-1.0, Vec::new()), pins: Vec::new(), anew: true,
             beds: Vec::new(), schools: Vec::new(), cand: Vec::new(), near: Vec::new(), now: Vec::new(), now_at: vec![0; np * LEVELS + 1], then: Vec::new(), then_at: vec![0; np * LEVELS + 1],
+            swum: vec![Vec::new(); nf * SWUM + 1], swam: vec![Vec::new(); nf * SWUM + 1],
             out: Vec::new(), said: [0.0; 10], found: Vec::new(),
         }
     }
@@ -1085,7 +1279,7 @@ impl Life {
         let any = |form: bool| g.kinds.plants.iter().zip(&g.plant_set).any(|(p, s)| p.formation == form && s.is_some());
         (g.rocks, g.plants, g.fish) = (any(true), any(false), g.fish_set.iter().any(|s| s.is_some()));
         self.reset();
-        self.sig = None;
+        self.anew = true;
     }
     /// a formation's top, when its model is made (reefrock.rs tops)
     pub fn tops(&mut self, form: usize, h: &[f32]) { self.g.tops[form] = h.to_vec(); }
@@ -1093,9 +1287,9 @@ impl Life {
     pub fn reset(&mut self) { self.k.clear(); }
 
     /// an area laid out into a slot; how many fish it has
-    pub fn area(&mut self, env: &Env, slot: usize, ring: &[f64], nums: &[f64], fish_cap: f64, no: f64) -> f64 {
+    pub fn area(&mut self, env: &Env, slot: usize, ring: &[f64], nums: &[f64], fish_cap: f64) -> f64 {
         if self.slots.len() <= slot { self.slots.resize_with(slot + 1, || None); }
-        let a = lay_area(&self.g, env, ring, nums, fish_cap, no);
+        let a = lay_area(&self.g, env, ring, nums, fish_cap);
         let n = a.fish;
         self.slots[slot] = Some(Rc::new(a));
         n
@@ -1121,7 +1315,7 @@ impl Life {
                 self.grid.entry(key((p[0] as f64 / GRID).floor() as i32, (p[2] as f64 / GRID).floor() as i32)).or_default().push([ai as u32, k as u32]);
             }
         }
-        self.sig = None;
+        self.anew = true;
     }
 
     /// which plants are drawn at which level of detail, and which fish, for an ask (seaLife.ts REQ). Plants: a row for each kind and level (kind
@@ -1208,7 +1402,7 @@ impl Life {
             js::max(1.0 / 16.0, if count[l] as f64 > lim { ((lim / count[l] as f64) * 16.0).floor() / 16.0 } else { 1.0 })
         });
         self.lay(&keep, rules & SIZES != 0, range, room, force);
-        self.school(&view, range, fish_cap, a.chases, fm, hunts, shoals, rules & SPLIT != 0, above.then_some((floor, level)), force);
+        self.school(&view, range, fish_cap, a.chases, fm, hunts, shoals, rules & SPLIT != 0, above.then_some((floor, level)), force, [q[32], q[33], q[34]]);
         self.said[0] = pending as u32 as f64;
         self.said[1] = now() - t0;
         self.said[5] = (self.k.cells.len() + self.k.forms.len()) as f64;
@@ -1228,17 +1422,16 @@ impl Life {
     #[allow(clippy::too_many_arguments)]
     pub fn show(&mut self, env: &Env, sp: usize, count: f64, pred: i32, bait: usize, x: f64, y: f64) -> Vec<f32> {
         let mut rnd = Rnd::new(hash32(int(x.floor()) ^ int(y.floor()).wrapping_mul(7919)));
-        let id = 0x7fff0000 + self.pins.len() as u32;
         let t = &self.g.kinds;
-        let c = if pred >= 0 { self.g.chase(t, pred as usize, bait, x, y, env, &mut rnd, id, 400.0) } else { self.g.group(t, sp, js::max(1.0, count), x, y, env, &mut rnd, id, None) };
+        let c = if pred >= 0 { self.g.chase(t, pred as usize, bait, x, y, env, &mut rnd, 400.0) } else { self.g.group(t, sp, js::max(1.0, count), x, y, env, &mut rnd, None) };
         let Some(c) = c else { return Vec::new() };
         let a = c.parts[c.parts.len() - 1].1[..FISH].to_vec();
         self.pins.push(Rc::new(c));
-        self.sig = None;
+        self.anew = true;
         a
     }
     /// the pins taken away
-    pub fn unpin(&mut self) { self.pins.clear(); self.sig = None; }
+    pub fn unpin(&mut self) { self.pins.clear(); self.anew = true; }
 
     /// the nearest of the kinds asked for (bits) to the camera: among the areas' and the cells round it; else round the nearest places where the
     /// first of them can live; else one made there. What was found (seaLife.ts FOUND; none: empty)
@@ -1280,8 +1473,8 @@ impl Life {
             else { let bed = env.height(x, y); n.plant(g, k, g.plant(p, x, y, bed, &mut rnd, size).0); }
         } else if let Some(f) = f {
             let p = &g.kinds.fish[f];
-            let c = if hunts && !shoals { g.chase(&g.kinds, f, g.baits[0], x, y, env, &mut rnd, 0x7ffe0000, 400.0) }
-                else { g.group(&g.kinds, f, js::max(1.0, js::round((p.group[0] + p.group[1]) / 2.0)), x, y, env, &mut rnd, 0x7ffe0000, None) };
+            let c = if hunts && !shoals { g.chase(&g.kinds, f, g.baits[0], x, y, env, &mut rnd, 400.0) }
+                else { g.group(&g.kinds, f, js::max(1.0, js::round((p.group[0] + p.group[1]) / 2.0)), x, y, env, &mut rnd, None) };
             if let Some(c) = c { n.group(&c); }
         }
         n.ans
@@ -1289,10 +1482,10 @@ impl Life {
 }
 
 /// where the levels of detail end, as the page's shaders have them too (species.ts, each by its name there)
-struct Look { lod_share: [f64; LEVELS], plant_lods: [f64; 2], plant_fade: f64, formation_lods: [f64; 2], thin_end: f64, size_lods: [[f64; 2]; 2], size_fade: f64, fish_near: f64, fish_near_len: f64 }
+struct Look { lod_share: [f64; LEVELS], plant_lods: [f64; 2], plant_fade: f64, formation_lods: [f64; 2], thin_end: f64, size_lods: [[f64; 2]; 2], size_fade: f64, fish_px: [f64; SWUM - 1], fish_fade: f64 }
 impl Look {
     fn read(v: &[f64]) -> Look {
-        Look { lod_share: [v[0], v[1], v[2]], plant_lods: [v[3], v[4]], plant_fade: v[5], formation_lods: [v[6], v[7]], thin_end: v[8], size_lods: [[v[9], v[10]], [v[11], v[12]]], size_fade: v[13], fish_near: v[14], fish_near_len: v[15] }
+        Look { lod_share: [v[0], v[1], v[2]], plant_lods: [v[3], v[4]], plant_fade: v[5], formation_lods: [v[6], v[7]], thin_end: v[8], size_lods: [[v[9], v[10]], [v[11], v[12]]], size_fade: v[13], fish_px: [v[14], v[15], v[16]], fish_fade: v[17] }
     }
 }
 
@@ -1373,6 +1566,8 @@ impl Life {
     fn window(&mut self, of: Of, env: &Env, a: Asked, to: [f64; 4], r: f64, budget: f64, t0: f64, deep: Option<f64>) -> bool {
         let size = if of == Of::Fish { FISH_CELL } else { CELL };
         let mut pending = false;
+        // (what keeps to the surface, or leaps, is seen over any bed)
+        let top = self.g.kinds.fish.iter().any(|k| k.surface || k.leap[0] > 0.0);
         for ahead in [false, true] {
             let (cx, cy) = if ahead { (to[2], to[3]) } else { (to[0], to[1]) };
             if ahead && cx == to[0] && cy == to[1] { break; }
@@ -1388,7 +1583,7 @@ impl Life {
                     let dx = js::max(js::max(i as f64 * size - cx, 0.0), cx - (i + 1) as f64 * size);
                     let dy = js::max(js::max(j as f64 * size - cy, 0.0), cy - (j + 1) as f64 * size);
                     if dx * dx + dy * dy > r * r { continue; }
-                    if let Some(deep) = deep {
+                    if let Some(deep) = deep.filter(|_| of != Of::Fish || !top) {
                         let up = if of == Of::Fish { (0..16).map(|q| self.k.bed(env, i * 4 + q % 4, j * 4 + q / 4)).fold(f64::NEG_INFINITY, f64::max) } else { self.k.bed(env, i, j) };
                         if up < deep { continue; }
                     }
@@ -1501,10 +1696,11 @@ impl Life {
         }
     }
 
-    /// the fish: the groups in range and view, nearest first, whole, up to the cap (the chases to theirs)
+    /// the fish: the groups in range and view, nearest first, whole, up to the cap (the chases to theirs); of those, by where each fish is at the
+    /// page's clock, the ones in the view and the levels they may be drawn at before the next answer. `at`: the clock (s), and how many pixels a
+    /// thing of a metre is high a metre off, and how high the sea stands (m)
     #[allow(clippy::too_many_arguments)]
-    fn school(&mut self, view: &View, range: f64, cap: f64, chases_most: f64, fm: u32, hunts: bool, shoals: bool, split: bool, above: Option<(f64, f64)>, force: bool) {
-        let kinds = self.g.kinds.fish.len();
+    fn school(&mut self, view: &View, range: f64, cap: f64, chases_most: f64, fm: u32, hunts: bool, shoals: bool, split: bool, above: Option<(f64, f64)>, force: bool, at: [f64; 3]) {
         // (how many of a group's fish are of kinds shown)
         let seen = |g: &Group| g.parts.iter().filter(|p| fm >> p.0 & 1 == 1).map(|p| p.1.len() / FISH).sum::<usize>();
         let near = &mut self.near;
@@ -1520,8 +1716,13 @@ impl Life {
         self.list.iter().flat_map(|a| &a.groups).for_each(&mut look);
         self.schools.iter().flat_map(|c| &c.groups).for_each(&mut look);
         self.near.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let (mut n, mut chases, mut sig) = (0usize, 0.0, 0x811c9dc5u32);
-        let mut chosen: Vec<(Rc<Group>, f64)> = Vec::new();
+        std::mem::swap(&mut self.swum, &mut self.swam);
+        self.swum.iter_mut().for_each(|r| r.clear());
+        // (the last row: those about to leap, or in a leap, over again)
+        let last_row = self.swum.len() - 1;
+        let mut leapers = std::mem::take(&mut self.swum[last_row]);
+        let (mut n, mut drawn, mut groups, mut chases, mut hunted) = (0usize, 0usize, 0.0, 0.0, 0.0);
+        let look = &self.look;
         for (g, _, off) in self.near.drain(..) {
             let gn = seen(&g);
             if (n + gn) as f64 > cap || (g.chase && chases >= chases_most && !self.pins.iter().any(|p| Rc::ptr_eq(p, &g))) { continue; }
@@ -1529,39 +1730,56 @@ impl Life {
             if g.chase { chases += 1.0; }
             // (one that cannot be seen takes its place in the count all the same: which others are drawn does not hang on where the eye looks)
             if view.past(std::array::from_fn(|a| g.at[a] - view.at[a]), g.r + 2.0) { continue; }
+            let mut hid = false;
             if let Some((floor, level)) = above {
                 let top = g.at[1] + if g.chase { 3.0 } else { 1.5 };
-                if g.bed < floor || (top < level - SHOAL && view.at[1] - top < HANDS * (off - g.r)) { continue; }
+                hid = (split && g.inland) || (g.bed < floor && !g.top) || (top < level - SHOAL && view.at[1] - top < HANDS * (off - g.r));
+                // (of a group that is not seen down there, those that leap: from a little before to a little after)
+                if hid && !(split && g.parts.iter().any(|p| self.g.kinds.fish[p.0].leap[0] > 0.0)) { continue; }
             }
-            sig = hash32(sig ^ g.id);
-            chosen.push((g, off));
-        }
-        // (which of them may be near enough for the near model before the next answer: its fish are first in their species' row)
-        let slack = 2.0 + view.go;
-        let is_near = |p: &(usize, Rc<Vec<f32>>), g: &Group, off: f64| !split || off - g.r - slack < js::max(self.look.fish_near * range, self.look.fish_near_len * p.1.chunks_exact(FISH).fold(0f32, |m, f| m.max(f[7])) as f64);
-        let mut lists: Vec<[Vec<&Rc<Vec<f32>>>; 2]> = (0..kinds).map(|_| Default::default()).collect();
-        for (g, off) in &chosen {
-            for p in &g.parts {
-                if fm >> p.0 & 1 == 0 { continue; }
-                let far = !is_near(p, g, *off);
-                if split { sig = hash32(sig ^ far as u32); }
-                lists[p.0][far as usize].push(&p.1);
+            if !hid { drawn += gn; }
+            groups += 1.0;
+            if g.chase { hunted += 1.0; }
+            for (sp, a) in &g.parts {
+                if fm >> sp & 1 == 0 { continue; }
+                let (rows, kind) = (&mut self.swum[sp * SWUM..(sp + 1) * SWUM], &self.g.kinds.fish[*sp]);
+                if !split { rows[0].extend_from_slice(a); continue; }
+                // (how far a fish and the eye may go before the next answer is in: the page asks three times a second while there are fish)
+                let slack = 0.3 + 0.5 * js::max(kind.speed * 1.5, if g.chase { kind.dash } else { 0.0 }) + 6.0 * view.go + if kind.leap[0] > 0.0 { 2.0 } else { 0.0 };
+                for f in a.chunks_exact(FISH) {
+                    if kind.leap[0] > 0.0 && f[13] > 0.0 {
+                        let ([u, up, air, _], every) = (leap_at(f, at[0], at[2]), f[14].abs() as f64);
+                        let soon = u > every - SOON || u < 2.0 * up + air + 1.5;
+                        if hid && !soon { continue; }
+                        // (its splashes: src/render/seaLife/splash.ts)
+                        if above.is_some() && soon { leapers.extend_from_slice(f); }
+                    } else if hid { continue; }
+                    if hid { drawn += 1; }
+                    let (p, len) = (pose(f, at[0], at[2]).0, f[7] as f64);
+                    let d: [f64; 3] = std::array::from_fn(|a| p[a] - view.at[a]);
+                    let off = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                    if off - slack > range || view.past(d, len + slack) { continue; }
+                    // (where each level ends, by how long it is on the screen)
+                    let end = |l: usize| len * at[1] / look.fish_px[l];
+                    for (l, row) in rows.iter_mut().enumerate() {
+                        if (l < SWUM - 1 && off - slack > end(l)) || (l > 0 && off + slack < end(l - 1) * (1.0 - look.fish_fade)) { continue; }
+                        row.extend_from_slice(f);
+                    }
+                }
             }
         }
-        self.said[2] = chosen.iter().map(|c| seen(&c.0)).sum::<usize>() as f64;
-        self.said[3] = chosen.len() as f64;
-        self.said[4] = chosen.iter().filter(|c| c.0.chase).count() as f64;
-        let send = force || self.sig != Some(sig);
+        self.swum[last_row] = leapers;
+        self.said[2] = drawn as f64;
+        self.said[3] = groups;
+        self.said[4] = hunted;
+        let send = force || self.anew || self.swum != self.swam;
         self.said[9] = send as u32 as f64;
         if !send { return; }
-        self.sig = Some(sig);
-        let at = self.g.kinds.plants.len() * LEVELS;
-        for (f, [close, far]) in lists.iter().enumerate() {
-            let from = self.out.len();
-            for a in close { self.out.extend_from_slice(a); }
-            self.out[at + kinds + f] = ((self.out.len() - from) / FISH) as f32;
-            for a in far { self.out.extend_from_slice(a); }
-            self.out[at + f] = ((self.out.len() - from) / FISH) as f32;
+        self.anew = false;
+        let from = self.g.kinds.plants.len() * LEVELS;
+        for (r, row) in self.swum.iter().enumerate() {
+            self.out[from + r] = (row.len() / FISH) as f32;
+            self.out.extend_from_slice(row);
         }
     }
 }

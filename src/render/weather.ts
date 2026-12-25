@@ -186,6 +186,10 @@ export class Weather {
     this.rainU.tDepth.value = on ? pass!.depth : null;
   }
 
+  /** the eye is under water (`on`): what falls is not drawn. It streaked through the water on Low and Medium, and stood as a grey band over it on High
+   *  (25 Dec 2026). A frame, after `over` */
+  under(on: boolean): void { if (on && this.rainMesh) this.rainMesh.visible = false; }
+
   private drawFlash(t: number, camera: THREE.Camera): void {
     if (!this.flash) {
       this.flash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({

@@ -742,6 +742,10 @@ scope.onmessage = (e: MessageEvent) => {
     sea.take(m);
   } else if (m.type === 'touch') {
     touch.set(m, game);
+  } else if (m.type === 'hands') {
+    game?.hands_take(m.item, m.mode, m.side);
+  } else if (m.type === 'rodFish') {
+    game?.rod_fish(m.kind, m.long, m.kg, m.wait);
   } else if (m.type === 'link') {
     link = new Link(m.port, m.sab);
   } else if (m.type === 'sound') {

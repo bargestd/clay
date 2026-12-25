@@ -67,7 +67,7 @@ export class PlacedAssets {
   drawn = 0;
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera,
-    private readonly terrain: TerrainSampler, shared: SharedUniforms,
+    private readonly terrain: TerrainSampler, private readonly shared: SharedUniforms,
     /** the draw range (m): batches whose block is farther are not drawn; 0 draws none */
     public range: number, private readonly shadows: boolean,
     /** the props kit's textures (Quality.kitTex: 2 all, 1 the colours, 0 its layers' mean colours) */
@@ -96,6 +96,9 @@ export class PlacedAssets {
   readonly kitFloat: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   /** the look material afloat (a mooring buoy) */
   private readonly lookFloat: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
+  /** the catch's (src/render/catch.ts), made with the first of them; the side of its pictures (px, Quality.fishPictures) */
+  private fish: THREE.Material | null = null;
+  pictures = 512;
   private warming: () => boolean;
   /** the floating batches' buoyancy attributes, in the order the place worker has their hulls (src/gen/place/buoy.ts),
    *  and the generation of those batches */
@@ -200,6 +203,7 @@ export class PlacedAssets {
       case 'kitD': return this.kit[1];
       case 'look': return this.look[0];
       case 'lookD': return this.look[1];
+      case 'fish': return (this.fish ??= catchMaterial(this.shared, fishMap));
       default: return ownMaterial(p.material!);
     }
   }
@@ -213,7 +217,8 @@ export class PlacedAssets {
     if (t) return t;
     const def = (assetStore.get(id) ?? carDef(id)) as AssetDef | undefined;
     t = (async (): Promise<Template | null> => {
-      if (id.startsWith('accra/') || def?.kind === 'procedural') await kitTextures(this.renderer, this.kitTex);
+      if (isCatch(id)) await catchPictures(this.renderer, this.pictures);
+      else if (id.startsWith('accra/') || def?.kind === 'procedural') await kitTextures(this.renderer, this.kitTex);
       const boat = isCraft(id);
       if (boat) await craftTextures(this.renderer, this.kitTex, this.kitTex > 1 && (this.lods === 0 || this.lods >= 1));
       const d = await place<TemplateData | null>({ type: 'template', asset: id, def: def ? { kind: def.kind, proto: def.proto, url: def.url ? new URL(def.url, location.href).href : undefined, category: def.category } : null,
@@ -273,7 +278,7 @@ export class PlacedAssets {
     // model, whole)
     const about = new Set(list.filter((p) => p.boat || this.holed.has(p.id)).map((p) => p.id));
     let levels: Levels | null = null;
-    if (this.lods > 0 && data.some((b) => isCraft(b.asset))) { await Levels.ready(); levels = new Levels(this.lods); }
+    if (this.lods > 0 && data.some((b) => isCraft(b.asset) || isCatch(b.asset))) { await Levels.ready(); levels = new Levels(this.lods); }
     for (const b of data) {
       const own = await this.template(b.asset), craft = own?.craft ?? null;
       if (b.rest) b.ids.forEach((id, k) => { if (b.rest![k] === b.rest![k]) rests.set(id, b.rest![k]); });

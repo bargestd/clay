@@ -32,7 +32,7 @@ function areaPanel(e: EntityBase): Items {
     section('Sea life', [
       row('Area', `${(areaOf(ringOf(e)) / 1e4).toFixed(2)} ha`),
       countsOf(e.id) && row('Now', countsOf(e.id)),
-      off && row('Drawn', 'not on this quality (High and Ultra: the water there can be seen into)'),
+      off ? row('Drawn', 'not on this quality') : host().q.seaLifeCap <= 0 && row('Drawn', 'its fish alone on this quality: the plants and rocks on High and Ultra'),
       button('Lay out again', () => setDataStep(e.id, 'seed', Math.floor(Math.random() * 1e6), 'Lay out again')),
     ], { hint: 'Draw it over the water: plants grow on the bed where it is deep enough for each kind and its patches suit it (seagrass on the shallow sand, sargassum and sea lettuce on the rocks near the surface, sea fans, whips and sponges deeper; tape grass in fresh water), and fish swim over it, kept under the water and over the bed. Drag a round handle to reshape it.' }),
     section('Plants', [
@@ -55,7 +55,7 @@ function ambientPanel(e: EntityBase): Items {
   const none = q.seaLife <= 0 || q.seaAmbient <= 0;
   return [group('Everywhere under the water', [
     section('Sea life', [
-      none && row('Drawn', 'not on this quality (High and Ultra: the water there can be seen into)'),
+      none ? row('Drawn', 'not on this quality') : q.seaLifeCap <= 0 && row('Drawn', 'the fish alone on this quality: the plants and rocks on High and Ultra'),
       toggle('Everywhere under the water', on, (v) => setDataStep(e.id, 'ambientOff', !v, v ? 'Sea life everywhere' : 'Sea life in the areas only'),
         { hint: 'plants, rock formations, shoals, big fish and chases laid out by rules round the camera wherever it goes under the water, the same every time; the drawn areas as well' }),
       on && slider('Density', Number(d.ambientDensity ?? 1), [0, 2, 0.05], (v) => setData(e.id, 'ambientDensity', v), { history: 'Sea life density', hint: 'of the plants, formations and fish, against the quality\'s' }),

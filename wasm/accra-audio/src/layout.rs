@@ -86,3 +86,23 @@ pub const SH_DOOR: u8 = 15;
 pub const SH_HORN: u8 = 16;
 /// someone walked into someone
 pub const SH_BUMP: u8 = 17;
+/// something small into water: a float, a nibble (param: 0 .. 1 how big, for its pitch, as the next)
+pub const SH_PLOP: u8 = 18;
+/// into water with a splash (param: 0 .. 1 a hand, a fish; 1 .. 2 a body, a hull)
+pub const SH_SPLASH: u8 = 19;
+/// a rod swung
+pub const SH_CAST: u8 = 20;
+/// a fishing line breaking
+pub const SH_SNAP: u8 = 21;
+/// a fish slapping about out of the water
+pub const SH_FLOP: u8 = 22;
+
+/// what runs on (run.rs): which (0 none; 1 a reel wound, 2 its drag giving line, 3 the line off the spool), how fast against how it was recorded,
+/// how loud (1: as a one-shot at its loudest would be), how far, from which side
+pub const RUN_CAP: usize = 4;
+pub const RUN_REC: usize = 5;
+pub const R_WHAT: usize = 0;
+pub const R_RATE: usize = 1;
+pub const R_LEVEL: usize = 2;
+pub const R_DIST: usize = 3;
+pub const R_PAN: usize = 4;

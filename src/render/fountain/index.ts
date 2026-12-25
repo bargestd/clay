@@ -187,7 +187,7 @@ export class Fountains {
   /** the rivers (made the first time asked: rivers()) */
   private riverHost: Rivers | null = null;
   /** what lives in the rivers: its range and caps (the game's Quality.riverLife, riverLifeCap, riverFish) */
-  private life: RiverDeps['life'] = { range: 0, cap: 0, fishCap: 0 };
+  private life: RiverDeps['life'] = { range: 0, cap: 0, fishCap: 0, pictures: 256 };
   /** a dirty river's trash: how much, how it is drawn and stepped (the game's Quality.riverTrash, riverTrashLod,
    *  riverTrashJump) */
   private trash: RiverDeps['trash'] = { amount: 0, lod: 4, jump: 0.5 };

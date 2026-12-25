@@ -4,13 +4,14 @@
 // 128 samples. The sound bank (the page decodes it once: src/sound/mixer.ts) arrives in pieces and goes into the
 // module a slice a quantum (FILL samples: about 30 µs), so its loading never holds up a quantum; nothing plays from it
 // until it is all in, with its tables. No allocation here after that, and no main thread in the loop.
-import { BUS_BYTES, busViews, ENG_CAP, ENG_REC, ENG_STREET, HDR, SHOT_REC, SHOT_RING, type BusViews } from './bus';
+import { BUS_BYTES, busViews, ENG_CAP, ENG_REC, ENG_STREET, HDR, RUN_CAP, RUN_REC, SHOT_REC, SHOT_RING, type BusViews } from './bus';
 
 interface Exports {
   memory: WebAssembly.Memory;
   init(rate: number, shots: number): void;
   eng_ptr(): number;
   eng_update(): void;
+  run_ptr(): number;
   shot_ptr(): number;
   shots(n: number): void;
   out_ptr(): number;
@@ -40,18 +41,22 @@ const scope = globalThis as unknown as {
 /** the module's one-shot queue (wasm/accra-audio layout.rs SHOT_Q), its fill buffer (lib.rs FILL) */
 const SHOT_Q = 32;
 const FILL = 16384;
+/** each ring's count in the header */
+const COUNTS = [HDR.shots, HDR.streetShots, HDR.pageShots];
 
 class Mixer extends scope.AudioWorkletProcessor {
   private readonly ex: Exports;
   private readonly bus: BusViews;
   private table!: Float32Array;
   private queue!: Float32Array;
+  private runs!: Float32Array;
   private outL!: Float32Array;
   private outR!: Float32Array;
   private readonly street = new Float32Array(ENG_STREET * ENG_REC);
   private readonly game = new Float32Array((ENG_CAP - ENG_STREET) * ENG_REC);
-  private read = 0;
-  private readStreet = 0;
+  private readonly going = new Float32Array(RUN_CAP * RUN_REC);
+  /** how far each ring has been read: the game's, the street's, the page's */
+  private readonly read = [0, 0, 0];
   private q = 0;
   /** the bank's pieces on their way in, how far into the first one, its tables when they have come */
   private readonly pieces: { piece: Float32Array; at: number }[] = [];
@@ -69,8 +74,7 @@ class Mixer extends scope.AudioWorkletProcessor {
     this.views();
     this.bus = busViews(p.sab);
     if (p.sab.byteLength < BUS_BYTES) throw new Error('sound bus too small');
-    this.read = Atomics.load(this.bus.hdr, HDR.shots);
-    this.readStreet = Atomics.load(this.bus.hdr, HDR.streetShots);
+    COUNTS.forEach((c, k) => { this.read[k] = Atomics.load(this.bus.hdr, c); });
     this.port.onmessage = (e: MessageEvent<{ master?: number; stats?: boolean; bank?: BankMsg }>) => {
       if (e.data.master !== undefined) this.ex.set_master(e.data.master);
       if (e.data.stats) this.port.postMessage({ engines: this.ex.engines_on(), shots: this.ex.shots_on(), bank: this.bankLen ? this.bankIn / this.bankLen : 0 });
@@ -91,6 +95,7 @@ class Mixer extends scope.AudioWorkletProcessor {
     const mem = this.ex.memory.buffer;
     this.table = new Float32Array(mem, this.ex.eng_ptr(), ENG_CAP * ENG_REC);
     this.queue = new Float32Array(mem, this.ex.shot_ptr(), SHOT_Q * SHOT_REC);
+    this.runs = new Float32Array(mem, this.ex.run_ptr(), RUN_CAP * RUN_REC);
     this.outL = new Float32Array(mem, this.ex.out_ptr(), 128);
     this.outR = new Float32Array(mem, this.ex.out_ptr() + 128 * 4, 128);
   }
@@ -114,20 +119,20 @@ class Mixer extends scope.AudioWorkletProcessor {
   }
 
   /** a writer's block, if it was whole while copied (else last time's stands) */
-  private take(seq: number, from: Float32Array, to: Float32Array, at: number): void {
+  private take(seq: number, from: Float32Array, to: Float32Array, into: Float32Array, at: number): void {
     const s0 = Atomics.load(this.bus.hdr, seq);
     if (s0 & 1) return;
     to.set(from);
     if (Atomics.load(this.bus.hdr, seq) !== s0) return;
-    this.table.set(to, at);
+    into.set(to, at);
   }
 
-  /** the one-shots written to a ring (the game's, or the street's) since last time into the queue from `k0`; returns
+  /** the one-shots written to a ring (0 the game's, 1 the street's, 2 the page's) since last time into the queue from `k0`; returns
    *  how many the queue holds now */
-  private ring(street: boolean, k0: number): number {
-    const ring = street ? this.bus.streetRing : this.bus.ring;
-    const written = Atomics.load(this.bus.hdr, street ? HDR.streetShots : HDR.shots);
-    let read = street ? this.readStreet : this.read;
+  private ring(which: number, k0: number): number {
+    const ring = which === 2 ? this.bus.pageRing : which ? this.bus.streetRing : this.bus.ring;
+    const written = Atomics.load(this.bus.hdr, COUNTS[which]);
+    let read = this.read[which];
     let k = k0;
     if (written - read > SHOT_RING) read = written - SHOT_RING;
     while (read < written && k < SHOT_Q) {
@@ -136,8 +141,7 @@ class Mixer extends scope.AudioWorkletProcessor {
       read++;
       k++;
     }
-    if (street) this.readStreet = read;
-    else this.read = read;
+    this.read[which] = read;
     return k;
   }
 
@@ -147,10 +151,11 @@ class Mixer extends scope.AudioWorkletProcessor {
     if (this.pieces.length || this.tablesIn) this.load();
     if ((this.q++ & 1) === 0) {
       const eng = this.bus.eng;
-      this.take(HDR.streetSeq, eng.subarray(0, ENG_STREET * ENG_REC), this.street, 0);
-      this.take(HDR.gameSeq, eng.subarray(ENG_STREET * ENG_REC), this.game, ENG_STREET * ENG_REC);
+      this.take(HDR.streetSeq, eng.subarray(0, ENG_STREET * ENG_REC), this.street, this.table, 0);
+      this.take(HDR.gameSeq, eng.subarray(ENG_STREET * ENG_REC), this.game, this.table, ENG_STREET * ENG_REC);
+      this.take(HDR.gameSeq, this.bus.runs, this.going, this.runs, 0);
       this.ex.eng_update();
-      const k = this.ring(true, this.ring(false, 0));
+      const k = this.ring(1, this.ring(2, this.ring(0, 0)));
       if (k) this.ex.shots(k);
     }
     this.ex.render(n);

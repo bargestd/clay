@@ -2,12 +2,15 @@
 // (wasm/accra-audio): its vehicles' engines from the physics (the player's revs, gear and throttle; the others' from
 // their speed), and one-shots for what happens: hits (metal, a wall, a person, something loose), glass and lamps
 // breaking, street furniture knocked down, trees struck, people falling and getting up, doors, starters, horns, and the
-// street's fights as the graphs play them (src/game/graphs/road.rage.graph.json: shoves, staggers, shouts, arguments).
+// street's fights as the graphs play them (src/game/graphs/road.rage.graph.json: shoves, staggers, shouts, arguments);
+// the fishing rod (its reel wound, its drag giving line, the line off the spool in a cast, a swing, a snap, the catch flapping) and
+// whatever goes into the water with a splash (wasm/accra-phys touch.rs EV_SPLASH: a float, a swimmer's strokes, a car, a hull).
 //
 // Cost (perf-gate): per tick (120 Hz) a pass over the snapshot's vehicles (16 at most) and four records written; per
 // event a record. Nothing allocated per tick; nothing at all while sound is off (no bus).
-import { BusWriter, E, EF, ENG_GAME, ENG_REC, K, SH, type SoundMsg } from '../sound/bus';
-import { CHR_OFF, CHR_REC, IN, ROADSIGN, S, STAND, V, VEH_OFF, VEH_REC, TREE } from './shared';
+import { BusWriter, E, EF, ENG_GAME, ENG_REC, K, R as RN, RUN, RUN_REC, SH, type SoundMsg } from '../sound/bus';
+import { Spare } from '../sound/page';
+import { BT, CHR_OFF, CHR_REC, HANDS_EV, HELD, IN, R, ROADSIGN, ROD, ROD_OFF, ROLE_BOAT, S, STAND, V, VEH_OFF, VEH_REC, TREE } from './shared';
 
 /** street furniture's types (src/render/props.ts PROP, kept here so the worker does not load three.js for them) */
 const PROP = {
@@ -30,6 +33,9 @@ const kindOfRec = (s: Float32Array, o: number): number => (s[o + V.role] === ROL
 
 /** a horn's voice by kind (src/npc/horn.ts VOICE): car, lorry or bus, okada, trotro */
 const hornOf = (kind: number): number => (kind === K.moto ? 2 : kind === K.truck || kind === K.bus ? 1 : kind === K.trotro ? 3 : 0);
+
+/** who splashes at the end of the player's line (wasm/accra-phys rod.rs: the `who` of its EV_SPLASH) */
+const LINE = 90;
 
 export class GameSound {
   private bus: BusWriter | null = null;
@@ -59,15 +65,25 @@ export class GameSound {
   /** the men among the street's people variants (the game worker's `look.riders`): the rest have women's voices */
   private men: Set<number> | null = null;
 
+  /** the splashes there is room for (Quality.splashSounds) */
+  private readonly spare = new Spare(0);
+  /** the rod as it was: what was done with it, its crank's turn, its line out, when its fish last flapped */
+  private rodDid = 0;
+  private crank = 0;
+  private line = 0;
+  private flapAt = 0;
+
   get on(): boolean { return this.bus !== null; }
 
   set(m: SoundMsg): void {
     if (!m.sab && this.bus) {
       this.bus.begin();
       this.bus.eng.fill(0);
+      this.bus.runs.fill(0);
       this.bus.end();
     }
     this.bus = m.sab ? new BusWriter(m.sab, true) : null;
+    this.spare.most = m.splashes;
   }
 
   setMen(riders: Uint8Array | undefined): void {
@@ -155,7 +171,60 @@ export class GameSound {
       // (a craft's engine is loud by its throttle: 8 dB under itself where it idles; the recordings were all evened out to one loudness)
       e[r + E.fade] = Math.min(1, Math.max(0, (200 - d) / 50)) * (boat ? 0.4 + 0.6 * Math.min(1, Math.abs(snap[o + BT.engine])) : 1);
     }
+    this.rod(snap, dt);
     bus.end();
+    // (every hull slaps, one that is paddled too)
+    for (let i = 0; i < n; i++) {
+      const o = VEH_OFF + i * VEH_REC;
+      if (snap[o + V.role] === ROLE_BOAT) this.slam(snap[o + V.slot] & 15, snap[o + BT.slam], snap[o] + snap[S.ox], snap[o + 1], snap[o + 2] - snap[S.oy]);
+    }
+  }
+
+  /** a hull that comes down on the water: once a blow, by how hard it is (BT_SLAM, g: two a slap, ten a jet ski off a breaker) and not while a harder one rings */
+  private readonly slams = new Float32Array(16);
+  private slam(slot: number, s: number, x: number, y: number, z: number): void {
+    if (s > 1.6 && s > this.slams[slot] + 0.6 && this.t - this.hitAt[slot] > 0.25) {
+      this.hitAt[slot] = this.t;
+      this.shot(SH.fall, Math.min(1, 0.05 + s * 0.09), x, y, z);
+      // (and the water it throws up)
+      this.splash(Math.min(1, 0.3 + s * 0.07), 2 + Math.min(0.99, s / 10), x, y, z);
+    }
+    this.slams[slot] = s;
+  }
+
+  /** the fishing rod (shared.ts ROD_OFF), inside the bus's block: its reel by how fast its handle goes round, line given by how fast it runs */
+  private rod(snap: Float32Array, dt: number): void {
+    const o = ROD_OFF, does = this.spare.most > 0 ? snap[o + R.does] : 0, runs = this.bus!.runs, crank = snap[o + R.crank], line = snap[o + R.out];
+    const x = snap[o + R.at] + snap[S.ox], y = snap[o + R.at + 1], z = snap[o + R.at + 2] - snap[S.oy];
+    runs.fill(0);
+    // (just taken out: what it was last says nothing)
+    if (does && this.rodDid && dt > 0) {
+      const w = this.at(x, y, z), turns = Math.abs(crank - this.crank) / (6.2832 * dt), goes = (line - this.line) / dt;
+      const say = (k: number, what: number, rate: number, level: number): void => {
+        const r = k * RUN_REC;
+        runs[r + RN.what] = what; runs[r + RN.rate] = rate; runs[r + RN.level] = level; runs[r + RN.dist] = w.d; runs[r + RN.pan] = w.pan;
+      };
+      // (recorded at 2.4 turns a second: slower is lower too, but not by as much. Its count goes back to nothing after 64 turns)
+      if (turns > 0.05 && turns < 20) say(0, RUN.reel, (turns / 2.375) ** 0.6, 0.5 * Math.min(1, turns / 0.5));
+      if (does === ROD.fly && goes > 0.5) say(1, RUN.cast, 0.5 + goes / 16, 0.5 * Math.min(1, goes / 8));
+      else if (does === ROD.play && goes > 0.02) say(1, RUN.runs, 0.65 + 0.4 * goes, 0.7 * Math.min(1, 0.3 + goes));
+      if (does === ROD.cast && this.rodDid !== ROD.cast) this.shot(SH.cast, 0.45 + 0.55 * snap[o + R.power], x, y + 1, z);
+      // (a fish on the line in the air, flapping, less and less)
+      if ((does === ROD.land || does === ROD.show) && snap[o + R.kind] >= 0 && snap[o + R.beat + 3] > 0.35 && this.t > this.flapAt) {
+        this.flapAt = this.t + 0.22 + 0.25 * Math.random();
+        this.shot(SH.flop, snap[o + R.beat + 3] * Math.min(0.55, 0.12 + 0.6 * snap[o + R.long]), snap[o + R.mouth] + snap[S.ox], snap[o + R.mouth + 1], snap[o + R.mouth + 2] - snap[S.oy]);
+      }
+    }
+    this.rodDid = does; this.crank = crank; this.line = line;
+  }
+
+  /** into the water: `s` how loud (0 .. 1), `big` how big (wasm/accra-sea heard.rs: to 1 a float, to 2 a hand or a fish, to 3 a body). `line`: at the end of the
+   *  player's own line, where they listen: as if at a third of the way or so, or a bite 30 m out would go unheard */
+  private splash(s: number, big: number, x: number, y: number, z: number, line = false): void {
+    const far = this.at(x, y, z).d;
+    // (one too far to be heard takes nobody's place)
+    if (far > 40 + 160 * s || !this.spare.one(this.t)) return;
+    this.shot(big < 1 ? SH.plop : SH.splash, s, x, y, z, 0, big < 1 ? big : big - 1, 0, line ? Math.min(1, 0.25 + 4 / far) : 1);
   }
 
   /** where a point (three.js) is heard from: distance and side; into `this.where` */
@@ -170,12 +239,13 @@ export class GameSound {
     return w;
   }
 
-  private shot(kind: number, s: number, x: number, y: number, z: number, delay = 0, param = 0, secs = 0): void {
+  /** `near`: heard from so much of the way */
+  private shot(kind: number, s: number, x: number, y: number, z: number, delay = 0, param = 0, secs = 0, near = 1): void {
     const w = this.at(x, y, z);
     // (beyond 250 m nothing of a one-shot is heard)
     if (!(w.d <= 250)) return;
     this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
-    this.bus!.shot(kind, s, w.d, w.pan, this.seed >>> 8, delay, param, secs);
+    this.bus!.shot(kind, s, w.d * near, w.pan, this.seed >>> 8, delay, param, secs);
   }
 
   /** a person's voice: a man's or a woman's pitch, the same for the same person (Hz) */
@@ -292,6 +362,13 @@ export class GameSound {
       const p = c[o + 1];
       if (!g.char_pos(p)) return;
       this.shot(SH.bump, Math.min(1, c[o + 3] / 2.5), g.scratch(0), g.scratch(1), g.scratch(2), 0, this.pitch(p));
+    } else if (kind === 23) this.hands(c[o + 1], c, o);
+    else if (kind === 24) this.splash(c[o + 4], c[o + 5], c[o + 1], c[o + 2], c[o + 3], c[o + 6] === LINE);
+    else if (kind === 22 && this.spare.most > 0) {
+      // (the rod: a nibble and a bite dip the float; the line breaks)
+      const what = c[o + 1], x = c[o + 2], y = c[o + 3], z = c[o + 4];
+      if (what === 5 || what === 6) this.splash(what === 5 ? 0.25 : 0.5, what === 5 ? 0.1 : 0.6, x, y, z, true);
+      else if (what === 9) { const s = this.snap; this.shot(SH.snap, 0.55, s ? s[ROD_OFF + R.at] + s[S.ox] : x, s ? s[ROD_OFF + R.at + 1] : y, s ? s[ROD_OFF + R.at + 2] - s[S.oy] : z); }
     }
   }
 
@@ -358,6 +435,7 @@ export class GameSound {
     if (!this.bus) return;
     this.bus.begin();
     this.bus.eng.fill(0);
+    this.bus.runs.fill(0);
     this.bus.end();
     this.id.fill(0);
   }

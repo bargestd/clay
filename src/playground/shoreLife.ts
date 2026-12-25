@@ -1,6 +1,6 @@
 // Who touches the sand, on the shore's own page (playground/shore.html, `?life=1` or its panel's switch; dev only): the
 // game's own player and a car on Labadi's beach (src/game/game.ts, its physics worker), and a horse, a dog, a goat and a
-// hen of the game's (src/animals), with no city, street or sound. Each mark they tell the shore's worker of
+// hen of the game's (src/animals), with no city or street. Each mark they tell the shore's worker of
 // (src/shore/touch.ts, wasm/accra-touch) is drawn where it was told: a sole, a hoof, a paw or a stretch of tyre, pointing the
 // way it was told to point. The street's people need the city's paths, so they are proved by their own check
 // (wasm/accra-sim examples/touchcheck.rs).
@@ -11,10 +11,15 @@ import { Animals, type AnimalRecord } from '../animals/animals';
 import type { Quality } from '../core/quality';
 import { DATA_ROOT, type Manifest } from '../data/manifest';
 import { GameMode } from '../game/game';
+import { Angling, type AnglingOptions } from '../game/angling';
+import { Held } from '../game/held';
+import { CraftLink, type CraftOptions } from '../game/craftLink';
+import { SeaFeed } from '../game/seaFeed';
 import { CHR_CAP, CHR_OFF, CHR_REC, S, type CollideChunk } from '../game/shared';
 import { MeshGround, type TerrainData, type TerrainSampler } from '../gen/terrainSampler';
 import { Frame } from '../geo/frame';
 import { StreetLife } from '../npc/life';
+import { SoundMixer } from '../sound/mixer';
 import type { SharedUniforms } from '../render/materials';
 import { touched, toucher } from '../shore/client';
 import type { SPt } from '../shore/settings';
@@ -82,7 +87,10 @@ export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer
   const height = (x: number, y: number) => ground.heightAt(x, y);
   const life = new StreetLife({ scene, renderer, camera, q, shared, dataRoot: DATA_ROOT, terrain: null as unknown as TerrainData, layer: 0, sun, sceneTarget: () => null, kitOnly: true });
   const game = new GameMode({ scene, camera, canvas, pool: new BeachPool(frame, ground) as unknown as GenPool, frame, manifest, dev: false, free: [], onFree: () => {}, life: () => life, night: () => false, layer: 0,
-    debris: () => null, signals: () => null, ground: height, player: q.playerModel, sweat: 0, cloth: 0, tiring: false, traffic: false, rage: false, tyres: { marks: 0, smoke: 0, grass: false }, shards: 0, blood: 0 });
+    debris: () => null, signals: () => null, ground: height, player: q.playerModel, shadows: q.gameShadows, sweat: q.heroSweat, cloth: 0, tiring: false, traffic: false, rage: false, tyres: { marks: 0, smoke: 0, grass: false }, shards: 0, blood: 0, craft: o.craft ? new CraftLink(o.craft) : undefined,
+    angling: o.angling && q.angling > 0 ? new Angling(o.angling) : undefined, held: q.heldMarks > 0 ? new Held({ scene, renderer, camera, shared, marks: q.heldMarks }) : undefined });
+  // (what the game sounds like here: the rod's reel and line, splashes, a craft's engine. From the first press or key, as in the game)
+  if (q.sfxVoices > 0) new SoundMixer(q.engineVoices, q.engineReach, q.sfxVoices, q.splashSounds).attach(game, true);
   const animals = new Animals({ renderer, scene, q, shared, layer: 0, ground: height, detail: frame.detail, root: DATA_ROOT, sun });
   // (round and round at the water's edge: a horse at a trot, out through the wash and back over the wet sand, the rest higher up)
   const loop = (a: number, i: number, w: number, h: number): [number, number][] => [o.at(a - w, i - h), o.at(a + w, i - h), o.at(a + w, i + h), o.at(a - w, i + h)] as [number, number][];

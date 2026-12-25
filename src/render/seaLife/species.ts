@@ -66,33 +66,61 @@ export interface FishKind {
   /** the depth of water it lives in (m, the bed's under the surface), and how high over the bed it swims (m: low,
    *  high; the high end is clipped by the surface) */
   depth: [number, number]; over: [number, number];
-  /** its swimming: the body's wave (radians along its length), its tail's beat (rad/s at cruising speed) and that
-   *  speed in body lengths a second (a faster fish beats faster) */
-  swim: [number, number, number];
   /** a group's number of fish in the ambient layer (smallest, largest) */
   group: [number, number];
+  /** how heavy it is: kg a cubic metre of its length (none: 10); null: none is caught with a rod */
+  heavy?: number | null;
+  /** it keeps just under the surface */
+  surface?: true;
+  /** it leaps out of the water: how high (m, the best of them), and how often a fish does (s) */
+  leap?: [number, number];
 }
 
 export const FISH: FishKind[] = [
-  { id: 'sardinella', name: 'Round sardinella', len: [0.16, 0.24], shoal: 1, spacing: 1.6, speed: 1.1, wander: [10, 22], water: 2, habit: 'shoal', depth: [3, 80], over: [1.5, 30], swim: [5.5, 9, 5], group: [60, 180] },
-  { id: 'pandora', name: 'Red pandora', len: [0.2, 0.32], shoal: 0.14, spacing: 3.5, speed: 0.55, wander: [6, 14], water: 0, habit: 'group', depth: [5, 70], over: [0.6, 3], swim: [5, 7, 2.2], group: [6, 16] },
-  { id: 'trigger', name: 'Grey triggerfish', len: [0.28, 0.42], shoal: 0.05, spacing: 5, speed: 0.35, wander: [4, 9], water: 0, habit: 'bottom', depth: [3, 45], over: [0.5, 2.5], swim: [4, 5, 1], group: [1, 4] },
-  { id: 'tilapia', name: 'Blackchin tilapia', len: [0.14, 0.24], shoal: 0.2, spacing: 3, speed: 0.45, wander: [5, 12], water: 2, habit: 'group', depth: [0.8, 12], over: [0.25, 1.5], swim: [5, 7, 2.5], group: [5, 14] },
+  { id: 'sardinella', name: 'Round sardinella', len: [0.16, 0.24], shoal: 1, spacing: 1.6, speed: 1.1, wander: [10, 22], water: 2, habit: 'shoal', depth: [3, 80], over: [1.5, 30], group: [60, 180] },
+  { id: 'pandora', name: 'Red pandora', heavy: 14, len: [0.2, 0.32], shoal: 0.14, spacing: 3.5, speed: 0.55, wander: [6, 14], water: 0, habit: 'group', depth: [5, 70], over: [0.6, 3], group: [6, 16] },
+  { id: 'trigger', name: 'Grey triggerfish', heavy: 18, len: [0.28, 0.42], shoal: 0.05, spacing: 5, speed: 0.35, wander: [4, 9], water: 0, habit: 'bottom', depth: [3, 45], over: [0.5, 2.5], group: [1, 4] },
+  { id: 'tilapia', name: 'Blackchin tilapia', heavy: 17, len: [0.14, 0.24], shoal: 0.2, spacing: 3, speed: 0.45, wander: [5, 12], water: 2, habit: 'group', depth: [0.8, 12], over: [0.25, 1.5], group: [5, 14] },
   // (Sardinella maderensis, the flat sardinella: Ghana's other sardine, nearer the coast and in its brackish mouths)
-  { id: 'maderensis', name: 'Madeiran sardinella', len: [0.15, 0.25], shoal: 0.8, spacing: 1.6, speed: 1.0, wander: [8, 20], water: 0, habit: 'shoal', depth: [3, 40], over: [1.2, 20], swim: [5.5, 9, 5], group: [50, 150] },
+  { id: 'maderensis', name: 'Madeiran sardinella', heavy: 10, len: [0.15, 0.25], shoal: 0.8, spacing: 1.6, speed: 1.0, wander: [8, 20], water: 0, habit: 'shoal', depth: [3, 40], over: [1.2, 20], group: [50, 150] },
   // ("tiger mackerel": Scomber colias, the Atlantic chub mackerel, whose back is barred with dark zigzags like a tiger's;
   // it schools in the Gulf of Guinea and is the mackerel Accra's cold stores sell)
-  { id: 'mackerel', name: 'Chub mackerel ("tiger mackerel")', len: [0.22, 0.36], shoal: 0.35, spacing: 2.2, speed: 1.4, wander: [12, 26], water: 0, habit: 'shoal', depth: [8, 120], over: [2, 40], swim: [4.5, 11, 4.5], group: [20, 70] },
-  { id: 'tuna', name: 'Yellowfin tuna', len: [0.8, 1.6], shoal: 0.07, spacing: 3, speed: 3.0, wander: [25, 50], water: 0, habit: 'school', depth: [25, 400], over: [4, 60], swim: [3, 15, 2.6], group: [5, 14] },
+  { id: 'mackerel', name: 'Chub mackerel ("tiger mackerel")', heavy: 9, len: [0.22, 0.36], shoal: 0.35, spacing: 2.2, speed: 1.4, wander: [12, 26], water: 0, habit: 'shoal', depth: [8, 120], over: [2, 40], group: [20, 70] },
+  { id: 'tuna', name: 'Yellowfin tuna', heavy: 17, len: [0.8, 1.6], shoal: 0.07, spacing: 3, speed: 3.0, wander: [25, 50], water: 0, habit: 'school', depth: [25, 400], over: [4, 60], group: [5, 14] },
   // (Lutjanus agennes, the African red snapper, by the rocks)
-  { id: 'snapper', name: 'African red snapper', len: [0.35, 0.75], shoal: 0.04, spacing: 4, speed: 0.45, wander: [4, 10], water: 0, habit: 'bottom', depth: [8, 90], over: [0.6, 3.5], swim: [5, 6, 1], group: [1, 5] },
+  { id: 'snapper', name: 'African red snapper', heavy: 14, len: [0.35, 0.75], shoal: 0.04, spacing: 4, speed: 0.45, wander: [4, 10], water: 0, habit: 'bottom', depth: [8, 90], over: [0.6, 3.5], group: [1, 5] },
   // (Chrysichthys nigrodigitatus: the silver catfish of Ghana's lagoons and rivers)
-  { id: 'catfish', name: 'Silver catfish', len: [0.25, 0.5], shoal: 0.04, spacing: 4, speed: 0.3, wander: [3, 8], water: 1, habit: 'bottom', depth: [0.6, 20], over: [0.12, 0.6], swim: [5.5, 5, 1], group: [2, 6] },
+  { id: 'catfish', name: 'Silver catfish', heavy: null, len: [0.25, 0.5], shoal: 0.04, spacing: 4, speed: 0.3, wander: [3, 8], water: 1, habit: 'bottom', depth: [0.6, 20], over: [0.12, 0.6], group: [2, 6] },
   // ("mudfish": Clarias, the African mud catfish, which breathes air and lives in the mud of swamps and lagoons)
-  { id: 'mudfish', name: 'Mudfish (mud catfish)', len: [0.35, 0.8], shoal: 0.02, spacing: 5, speed: 0.25, wander: [2, 6], water: 1, habit: 'bottom', depth: [0.5, 15], over: [0.08, 0.35], swim: [9, 4.5, 0.6], group: [1, 3] },
-  { id: 'white', name: 'Great white shark', len: [3.2, 4.8], shoal: 0, spacing: 6, speed: 1.4, wander: [30, 60], water: 0, habit: 'solitary', depth: [20, 400], over: [3, 40], swim: [4.5, 2.6, 0.35], group: [1, 1] },
-  { id: 'hammerhead', name: 'Scalloped hammerhead', len: [2.0, 3.2], shoal: 0.03, spacing: 3.5, speed: 1.2, wander: [25, 45], water: 0, habit: 'school', depth: [20, 400], over: [4, 40], swim: [4.5, 3.2, 0.45], group: [1, 7] },
-  { id: 'marlin', name: 'Blue marlin', len: [2.4, 3.6], shoal: 0, spacing: 6, speed: 1.8, wander: [35, 60], water: 0, habit: 'solitary', depth: [40, 400], over: [6, 60], swim: [3, 9, 0.6], group: [1, 1] },
+  { id: 'mudfish', name: 'Mudfish (mud catfish)', heavy: null, len: [0.35, 0.8], shoal: 0.02, spacing: 5, speed: 0.25, wander: [2, 6], water: 1, habit: 'bottom', depth: [0.5, 15], over: [0.08, 0.35], group: [1, 3] },
+  { id: 'white', name: 'Great white shark', heavy: null, len: [3.2, 4.8], shoal: 0, spacing: 6, speed: 1.4, wander: [30, 60], water: 0, habit: 'solitary', depth: [20, 400], over: [3, 40], group: [1, 1] },
+  { id: 'hammerhead', name: 'Scalloped hammerhead', heavy: null, len: [2.0, 3.2], shoal: 0.03, spacing: 3.5, speed: 1.2, wander: [25, 45], water: 0, habit: 'school', depth: [20, 400], over: [4, 40], group: [1, 7] },
+  { id: 'marlin', name: 'Blue marlin', heavy: null, len: [2.4, 3.6], shoal: 0, spacing: 6, speed: 1.8, wander: [35, 60], water: 0, habit: 'solitary', depth: [40, 400], over: [6, 60], group: [1, 1] },
+  // from here the fish the kit brought (25 Dec 2026), after the older ones: an area's shoals are saved in this order (docs/worklog/fish-session.md
+  // says which of the kit's each is, how near, and where each is known to live off Ghana)
+  // (Engraulis encrasicolus, the "Keta schoolboys", in the thickest shoals of the coast)
+  { id: 'anchovy', name: 'Anchovy (Keta schoolboys)', heavy: 7, len: [0.09, 0.14], shoal: 1.1, spacing: 1.7, speed: 0.6, wander: [8, 18], water: 0, habit: 'shoal', depth: [3, 60], over: [1.2, 25], group: [80, 200] },
+  // (Ethmalosa fimbriata, of the lagoons and the river mouths)
+  { id: 'bonga', name: 'Bonga shad', len: [0.2, 0.32], shoal: 0.4, spacing: 2, speed: 0.7, wander: [6, 16], water: 2, habit: 'shoal', depth: [1.4, 25], over: [0.4, 8], group: [20, 60] },
+  { id: 'horsemackerel', name: 'Horse mackerel', heavy: 9, len: [0.18, 0.32], shoal: 0.5, spacing: 2, speed: 1.0, wander: [10, 22], water: 0, habit: 'shoal', depth: [10, 120], over: [1.5, 25], group: [30, 90] },
+  { id: 'jack', name: 'Crevalle jack', heavy: 14, len: [0.4, 0.85], shoal: 0.08, spacing: 2.6, speed: 1.5, wander: [14, 30], water: 0, habit: 'school', depth: [4, 100], over: [1.5, 20], group: [6, 20] },
+  { id: 'skipjack', name: 'Skipjack tuna', heavy: 16, len: [0.4, 0.7], shoal: 0.12, spacing: 2.6, speed: 2.2, wander: [20, 45], water: 0, habit: 'school', depth: [25, 400], over: [5, 80], group: [10, 30] },
+  { id: 'barracuda', name: 'Barracuda', heavy: 6, len: [0.35, 0.8], shoal: 0.08, spacing: 2.4, speed: 0.6, wander: [8, 20], water: 0, habit: 'school', depth: [4, 80], over: [1.5, 15], group: [5, 25] },
+  // (Trichiurus lepturus, the ribbonfish: at rest it stands on its tail)
+  { id: 'cutlassfish', name: 'Cutlassfish (ribbonfish)', heavy: 0.9, len: [0.6, 1.1], shoal: 0.05, spacing: 1.2, speed: 0.12, wander: [3, 7], water: 0, habit: 'group', depth: [12, 120], over: [1, 12], group: [4, 14] },
+  // (Pseudotolithus: the cassava fish)
+  { id: 'croaker', name: 'Cassava fish (croaker)', len: [0.25, 0.5], shoal: 0.1, spacing: 3, speed: 0.35, wander: [4, 11], water: 0, habit: 'bottom', depth: [3, 60], over: [0.3, 1.6], group: [4, 14] },
+  { id: 'spanishmackerel', name: 'West African Spanish mackerel', heavy: 7, len: [0.45, 0.8], shoal: 0.08, spacing: 3, speed: 1.8, wander: [16, 36], water: 0, habit: 'school', depth: [8, 100], over: [3, 30], group: [4, 14] },
+  { id: 'dolphinfish', name: 'Dolphinfish (dorado)', heavy: 7, len: [0.6, 1.2], shoal: 0.03, spacing: 3, speed: 1.6, wander: [16, 36], water: 0, habit: 'school', depth: [25, 400], over: [15, 200], group: [2, 7], surface: true, leap: [1.2, 80] },
+  // (Mugil cephalus, of the shallows, the harbours and the lagoons: the one that leaps)
+  { id: 'mullet', name: 'Grey mullet', heavy: 11, len: [0.25, 0.5], shoal: 0.18, spacing: 2.4, speed: 0.6, wander: [6, 16], water: 2, habit: 'group', depth: [0.9, 14], over: [0.3, 5], group: [6, 24], leap: [0.75, 50] },
+  { id: 'grouper', name: 'Dusky grouper', heavy: 14, len: [0.5, 1.0], shoal: 0.01, spacing: 5, speed: 0.25, wander: [2, 6], water: 0, habit: 'bottom', depth: [8, 120], over: [0.4, 2], group: [1, 2] },
+  { id: 'grunt', name: 'Burrito (bigeye grunt)', heavy: 13, len: [0.14, 0.24], shoal: 0.35, spacing: 2.4, speed: 0.45, wander: [5, 13], water: 0, habit: 'group', depth: [6, 80], over: [0.5, 4], group: [12, 40] },
+  { id: 'amberjack', name: 'Greater amberjack', heavy: 12, len: [0.6, 1.2], shoal: 0.03, spacing: 3, speed: 1.4, wander: [14, 30], water: 0, habit: 'school', depth: [18, 200], over: [2, 20], group: [2, 8] },
+  { id: 'halfbeak', name: 'Halfbeak', heavy: 4, len: [0.2, 0.32], shoal: 0.2, spacing: 2.6, speed: 0.8, wander: [8, 18], water: 0, habit: 'school', depth: [2, 400], over: [1, 400], group: [8, 26], surface: true, leap: [0.35, 70] },
+  { id: 'porcupine', name: 'Porcupinefish', heavy: 28, len: [0.2, 0.4], shoal: 0.01, spacing: 5, speed: 0.2, wander: [2, 6], water: 0, habit: 'bottom', depth: [3, 50], over: [0.4, 2], group: [1, 2] },
+  { id: 'parrotfish', name: 'Guinean parrotfish', heavy: 17, len: [0.3, 0.5], shoal: 0.04, spacing: 3.5, speed: 0.45, wander: [4, 10], water: 0, habit: 'group', depth: [3, 35], over: [0.5, 2.5], group: [2, 8] },
+  { id: 'chromis', name: 'Chromis', heavy: 17, len: [0.07, 0.12], shoal: 0.3, spacing: 3, speed: 0.22, wander: [2, 5], water: 0, habit: 'group', depth: [3, 45], over: [0.6, 3], group: [14, 50] },
 ];
 export const FISH_INDEX: Record<string, number> = Object.fromEntries(FISH.map((f, k) => [f.id, k]));
 /** the predators of a chase, and the bait it hunts (FISH ids) */
@@ -112,10 +140,12 @@ export const REACH = PLANTS.map((p) => (p.formation ? 1 : Math.min(1, Math.max(0
 export const THIN_END = 0.3;
 /** a fish: its group's path (centre x, y, z, radius; turn rate, phase, bob, its own length), its place in the group
  *  (forward, up, across, in m; and its own phase) and its part in a chase (the predators' rose: its reach, turn rate,
- *  phase, and a code: species + 16 x role (0 a shoal's or a lone fish, 1 bait in a ball, 2 a predator) + 64 x how many
- *  predators). Bait: the third is its angle round the ball, the first its distance from the ball's axis; a predator's
- *  first is which of the predators it is. In a chase the bob is the predators' rise from below */
+ *  phase, and a code: species + ROLE_AT x role (0 a shoal's or a lone fish, 1 bait in a ball, 2 a predator) + HUNTERS_AT x how
+ *  many predators: life.rs `code`). Bait: the third is its angle round the ball, the first its distance from the ball's axis; a predator's
+ *  first is which of the predators it is. In a chase the bob is the predators' rise from below. Of a shoal's fish that leaps: where its water
+ *  stands (inland), how high it goes (m; 0: it does not) and how often (s, less than 0 inland) */
 export const FISH_INST = 16;
+export const ROLE_AT = 64, HUNTERS_AT = 256;
 export const ROLE_SHOAL = 0, ROLE_BAIT = 1, ROLE_PREDATOR = 2;
 
 /** the plants' levels of detail: where each ends, as shares of the draw range (the last is the range), and the fade
@@ -124,10 +154,16 @@ export const PLANT_LODS = [0.16, 0.38, 1] as const;
 export const PLANT_FADE = 0.06;
 /** a formation's levels end at the larger of the plants' and so many times its length */
 export const FORMATION_LODS = [1.6, 4] as const;
-/** the fish's: near and far (the near one to at least FISH_NEAR_LEN of its own lengths) */
-export const FISH_LODS = [0.22, 1] as const;
-export const FISH_FADE = 0.08;
-export const FISH_NEAR_LEN = 9;
+/** a formation's height against its length (its model's: models.ts outcrop, ledge, boulders; told to the kernel, seaAmbient.ts) */
+export const FORMATION_HEIGHT: Record<string, number> = { outcrop: 0.42, ledge: 0.24, boulders: 0.45 };
+/** a kind's levels of detail, and its rows in what the worker sends (life.rs SWUM) */
+export const FISH_ROWS = 4;
+/** the kit's: a level ends where the fish is so many pixels long on the screen. Each was made to look like the kit's own at this and at every
+ *  smaller size (tools/fish/levels.mjs: at most half a pixel off) */
+export const FISH_PX = [90, 28, 9] as const;
+/** the fade between two levels, as a share of the distance the nearer one ends at; and at the end of the draw range */
+export const FISH_FADE = 0.16;
+export const FISH_END = 0.08;
 /** and so many times its own size off, a plant's near and middle models are gone however near the plants' levels end (a loose rock's, whose
  *  corners show further: the second pair): a hand of sea lettuce is no bigger on the screen at 3 m than a sea fan is at 10, where that has
  *  long gone over. A fade is then no more of the way to its
@@ -146,7 +182,7 @@ export const AMB_FISH_CELL = 128;
 export const AMB_DENSITY = 70;
 
 /** how many numbers stand before the rows in what the place worker sends (life.rs HEAD): the rows' lengths */
-export const LIFE_HEAD = 64;
+export const LIFE_HEAD = 192;
 /** the most plants of a kind at a level (instances), of `cap` drawn in all (Quality.seaLifeCap): the worker thins a row to it, evenly, so
  *  nothing of one is ever cut off at a distance */
 export const plantRoom = (cap: number, lod: number): number => Math.max(1, Math.floor(cap * LOD_SHARE[lod]));

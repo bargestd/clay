@@ -13,7 +13,8 @@ import { fieldItem, type Field } from '../modules/settings';
 import { bitsOf, bringBack, goneFrom, whatOf } from '../modules/seaParts';
 import { GROUP as AREAS } from '../modules/seaLife';
 import { isKind, kindDepth, kindNumbers, SEA, SEA_PART, SEA_PARTS, seaShow, type SeaPart } from '../../render/water/seaParts';
-import { PLANTS } from '../../render/seaLife/species';
+import { FISH, PLANTS } from '../../render/seaLife/species';
+import KIT from '../../../tools/fish/kinds.json';
 import type { SeaLife } from '../../render/seaLife';
 import { seaFields, seaGroupNote } from './sea';
 import { drawnItems } from './seaObjects';
@@ -48,7 +49,7 @@ export function hereNow(id: string): Here {
   if (id !== SEA && !shownNow(only)) o.drawn = 'No: it is hidden';
   else if (under('sea:haze') || under('sea:shafts') || specks || only?.plant !== undefined || only?.fish !== undefined || id === 'sea:animals' || id === 'sea:plants' || id === 'sea:items' || id === 'sea:hunts') {
     const lives = !under('sea:haze') && !under('sea:shafts') && !specks;
-    if (id !== SEA) o.drawn = !g || (lives && h.q.seaLife <= 0) ? 'Not on this quality (High and Ultra)' : lives && !o.n && inWater ? (life ? 'None near the camera' : '…') : inWater || (!seaShow.water && o.n > 0) ? 'Yes' : 'When the camera is in the water';
+    if (id !== SEA) o.drawn = (lives ? h.q.seaLife <= 0 || (h.q.seaLifeCap <= 0 && !b.fish) : !g) ? 'Not on this quality (High and Ultra)' : lives && !o.n && inWater ? (life ? 'None near the camera' : '…') : inWater || (!seaShow.water && o.n > 0) ? 'Yes' : 'When the camera is in the water';
   } else if (!g && (id === 'sea:reflections' || (id === 'sea:foam' && !h.ocean()))) o.drawn = 'Not on its own on this quality (High and Ultra)';
   else if (id !== 'sea:bed') o.drawn = (g ? g.ocean.visible : true) ? 'Yes' : 'No sea in view';
   return o;
@@ -60,6 +61,8 @@ function shownNow(p: SeaPart | undefined): boolean {
 }
 
 const mb = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
+/** whose model a fish is drawn with, and how near that is to the fish it stands for (tools/fish/kinds.json) */
+const modelOf = (fish: number): string => { const k = (KIT.kinds as Record<string, { near: string } | undefined>)[FISH[fish].id]; return k ? `the Fish Kit’s: ${k.near.split(/[:;(]/)[0].trim()}` : 'made here'; };
 /** the first section of a part's pane; read twice a second, only while the pane is drawn */
 export function useHere(id: string): Item {
   const [, again] = useState(0);
@@ -69,6 +72,7 @@ export function useHere(id: string): Item {
   return section('What is here', [
     whatOf(id) && note(whatOf(id), { inline: true }),
     o.drawn && row('Drawn now', o.drawn),
+    p?.fish !== undefined && row('Model', modelOf(p.fish)),
     counted && row(one ? 'Near the camera' : 'How many', o.n.toLocaleString()),
     ...(one ? [] : o.kinds.map(([k, n]) => row(k, n.toLocaleString(), { key: `n:${k}` }))),
     id === 'sea:bed' ? row('Triangles', 'the ground’s own: it is the same surface') : !passOnly && !hunts && row('Triangles', Math.round(o.tris).toLocaleString()),
@@ -116,7 +120,7 @@ function everywhere(which: 'life' | 'hunts'): Items {
     { history: 'Hunts at once', hint: 'How many may be drawn at once, against the quality’s (High 1, Ultra 2).' });
   if (which === 'hunts') return [section('Hunts', [none && row('Drawn', 'not on this quality'), on && chases, !on && note('Off with the sea life everywhere: Sea animals.', { inline: true })])];
   return [section('Everywhere in the water', [
-    none && row('Drawn', 'not on this quality (High and Ultra: the water there can be seen into)'),
+    none ? row('Drawn', 'not on this quality') : q.seaLifeCap <= 0 && row('Drawn', 'the fish alone on this quality: the plants and rocks on High and Ultra'),
     toggle('Animals, plants and rocks everywhere', on, (v) => setDataStep(e.id, 'ambientOff', !v, v ? 'Sea life everywhere' : 'Sea life in the drawn areas only'),
       { hint: 'Laid out by rules round the camera wherever it goes under the water, the same every time. Off: only in the drawn areas.' }),
     on && slider('Density', Number(e.data.ambientDensity ?? 1), [0, 2, 0.05], (v) => setData(e.id, 'ambientDensity', v), { history: 'Sea life density', hint: 'Of all of it together; each kind has its own How many.' }),

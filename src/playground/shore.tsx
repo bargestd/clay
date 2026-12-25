@@ -1,6 +1,6 @@
 // The shore on a page of its own (playground/shore.html, dev only; docs/research/sea-shore/CONTRACT.md): the game's own
-// terrain on Labadi's real beach under the game's plain sky, with nothing else: no city, plants, people, traffic, sound
-// or sea simulation, only a still sheet of water at the sea's level (Kobina, 22 Dec 2026: "test in isolation so not load the
+// terrain on Labadi's real beach under the game's plain sky, with nothing else: no city, plants, people, traffic
+// or sea simulation, only a still sheet of water at the sea's level, and no sound until a key is pressed (shoreLife.ts) (Kobina, 22 Dec 2026: "test in isolation so not load the
 // machine"). Since 24 Dec 2026 the sea on it is the game's own. The sand's kinds as the presets have them (src/shore/settings.ts SHORE_FIELDS), sand patches drawn on the beach and the kinds' own settings, in the editor's panel. Kept in this browser.
 //   ?q=<preset>&qset=...   as in the game   &sand=0   the sand as it was   &view=<name>   one of VIEWS   &ui=0   the beach alone
 //   &hold=1   draws only when asked (__shore.draw(n)): nothing runs between the shots
@@ -49,6 +49,9 @@ import { setRainWet } from '../render/rainWet';
 import { shoreCraft, type ShoreCraft } from './shoreCraft';
 import { shoreFive, type ShoreFive } from './shoreFive';
 import type { ShoreLife } from './shoreLife';
+import { shoreFish, type ShoreFish } from './shoreFish';
+import { shoreRide, type ShoreRide } from './shoreRide';
+import { shoreSwim, type ShoreSwim } from './shoreSwim';
 import type { RealSea } from './shoreSea';
 import { BLOWS, BOAT, HOLES_MOST, HULL_HOLE, boatDiff, boatOf, engineOf, holeOf, howSay, loadRange, usualOf, type BoatSet, type HullHoleRec } from '../shore/boats';
 import type { AssetPlace } from '../data/worldEdits';
@@ -380,7 +383,11 @@ async function main(): Promise<object> {
   let lifeOn: Promise<void> | null = null;
   loadLife = () => (lifeOn ??= (async () => {
     const m = await import('./shoreLife');
-    live = m.shoreLife({ scene, renderer, camera, canvas, q, shared, ground: g, manifest, sun: () => sky.sun.position, at, heading: 75, tide: () => terrain.u.uTide.value });
+    live = m.shoreLife({ scene, renderer, camera, canvas, q, shared, ground: g, manifest, sun: () => sky.sun.position, at, heading: 75, tide: () => terrain.u.uTide.value,
+      water: real ? { coast: data.coast, root: DATA_ROOT, sea: () => real!.sea, shore: () => real!.shore, edits: () => ({}) } : undefined,
+      craft: real ? { runs: () => real!.runs(), assets: () => real?.assets ?? null, ground: (x, y) => g.heightAt(x, y) } : undefined,
+      angling: real ? { scene, renderer, camera, shared, template: async (id) => { layCanoe(); for (let i = 0; i < 200 && !real?.assets; i++) await new Promise((r) => setTimeout(r, 50)); return real?.assets?.template(id) ?? null; }, pictures: q.fishPictures,
+        caust: () => terrain.u.uCaust, level: (x, z) => real!.level(x, z), plain: () => (real!.sea ? null : 11.5) } : undefined });
     live.ready.catch((e: unknown) => console.error('who touches the sand', e));
     changed(false);
   })());
@@ -460,7 +467,7 @@ async function main(): Promise<object> {
       const places = l.map((b, i): AssetPlace => { const p = at(b.along, -b.out); return { id: `boat${i}`, asset: b.asset ?? `accra/canoe#${18 + ((b.n ?? i) % 4)}`, x: p[0], y: p[1], dz: b.lift ?? 0, turn: ((b.turn ?? 0) * Math.PI) / 180, scale: [1, 1, 1], ...(b.boat ? { boat: b.boat } : {}) }; });
       await real?.boats(places, l.flatMap((b, i) => (b.holes ?? []).map((h, k) => holeOf({ id: `h${i}-${k}`, name: '', boat: `boat${i}`, along: 0.5, round: 50, ...HULL_HOLE, seed: i * 7 + k + 1, ...h }))));
     },
-    get floods() { return real?.floods ?? null; }, canoe, layCanoe, get five() { return five; }, weather,
+    get floods() { return real?.floods ?? null; }, canoe, layCanoe, get five() { return five; }, get craft() { return craft; }, get ride() { return ride; }, get swim() { return swim; }, get angle() { return angle; }, weather,
     get patches() { return patches; }, get kinds() { return kinds; },
     set(l: SandPatchRec[], ks?: SandKindRec[]) { patches = l.map(patchOf); if (ks) kinds = kindsOf(ks); picked = -1; nodes = []; changed(); },
     allKinds, box, at,

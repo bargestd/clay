@@ -288,7 +288,7 @@ it is stored, traced or used as texture.
 
 ## Sounds from Freesound (`public/data/v1/sound`)
 
-The engines, impacts, horns and the street's voices (src/sound/mixer.ts, wasm/accra-audio) are cut from these
+The engines, impacts, horns, the street's voices, the fishing reel, its line and the splashes (src/sound/mixer.ts, wasm/accra-audio) are cut from these
 recordings by `tools/sound/bank.py` (trimmed, looped, levelled, resampled to 32 kHz, packed into `bank.mp3`), from
 Freesound's public previews (`tools/sound/fetch.mjs`, list in `tools/sound/sources.json`). The CC BY ones are credited
 in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no credit and are listed for the record.
@@ -327,6 +327,10 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 505180 | "Nigeria Street Yelling" by mkoop028 | freesound.org/people/mkoop028/sounds/505180/ | CC0 1.0 |
 | 505183 | "Nigeria Soccer Yelling 3" by mkoop028 | freesound.org/people/mkoop028/sounds/505183/ | CC0 1.0 |
 | 505519 | "Minibus SFX - start, idle drive, stop, engine off" by Aldergrove_Studios | freesound.org/people/Aldergrove_Studios/sounds/505519/ | CC BY 4.0 |
+| 507087 | "Einarrson Medium Pull_2.wav" by paulprit | freesound.org/people/paulprit/sounds/507087/ | CC0 1.0 |
+| 507092 | "Fish Jumping Splash 1.wav" by paulprit | freesound.org/people/paulprit/sounds/507092/ | CC0 1.0 |
+| 507093 | "Fish Splashing Release 2.wav" by paulprit | freesound.org/people/paulprit/sounds/507093/ | CC0 1.0 |
+| 507095 | "Fly Fishing Reel Running_4.wav" by paulprit | freesound.org/people/paulprit/sounds/507095/ | CC0 1.0 |
 | 510227 | "Suzuki_Gixxer_150cc Engine_Close_Idle_Turn On_Off_acceleration.wav" by Singular_Estudio | freesound.org/people/Singular_Estudio/sounds/510227/ | CC0 1.0 |
 | 527737 | "Angry frustrated and disappointed - Male - Various Sounds.wav" by khenshom | freesound.org/people/khenshom/sounds/527737/ | CC0 1.0 |
 | 536777 | "Smash.ogg" by egomassive | freesound.org/people/egomassive/sounds/536777/ | CC0 1.0 |
@@ -887,9 +891,11 @@ Stands, goods, kiosks and the shops' insides: shapes remeshed and pictures cut, 
 | tins, jars, bottles and packets in the shops | "Food pack" by Pasha, sketchfab.com/3d-models/food-pack-195c0c0d23e14e4693c640b16734714c | CC BY 4.0 |
 | shoes in the shops | "Croc" by Faceroblox, "Sneakers" by Nelesh_surve, "Suede sneaker" by grafi, "Leather shoes" by nguyenthiutminh0402 (Adam's shoes, listed above) | CC BY 4.0 |
 | the grain of the skins of onions, green peppers, melons, pineapple and roots | "FREE, Fruits and Vegetables Pack (CS2)" by 6lucius, sketchfab.com/3d-models/free-fruits-and-vegetables-pack-cs2-6706dd502e214389adc3245a3b019258 | marked CC BY 4.0, **to clear or replace**: by its name it comes from Counter-Strike 2, so the uploader may not have had the right to give it |
-| corn, charcoal and embers; the fan's weave; plantain flesh; every smoked and fried fish; scratches on the aluminium | Kobina's "Roasted Corn 001", "Straw Sun Hat" and "smoked-fish" zips | **to confirm**: no licence in the zips; Kobina to say where they came from before this ships |
+| corn, charcoal and embers; the fan's weave; scratches on the aluminium | Kobina's "Roasted Corn 001" and "Straw Sun Hat" zips | **unknown**: no author or licence in the zips; Kobina to say where they came from before this ships |
 | metal, wood, sacking, plastic, concrete, roofing, tyre | ambientCG Metal032, Wood089, Rubber004, CorrugatedSteel005, PaintedMetal004, PaintedMetal006, Metal041B, PaintedWood007A, Planks023A, Fabric030, Plastic010, Concrete034 | CC0 1.0 |
 | concrete, husks, yam, cassava, charcoal, poles; the snack case's boards | Poly Haven raw_plank_wall, dirty_concrete, palm_tree_bark, bark_willow_02, bark_platanus, chinese_cedar_bark, jolcham_oak_bark_01 | CC0 1.0 |
+| every smoked and fried fish (browned or smoked by us, `tools/trade/kitfish.py`; before 25 Dec 2026 a scan with no licence) | the "Fish Kit": mackerel and sardinella (under Fish, below) | CC0 1.0 |
+| roasted plantain's flesh (its grain, recoloured) | Poly Haven teak_veneer | CC0 1.0 |
 | the mint in the mixed drinks (half a leaf of it, its green changed) | Poly Haven potted_plant_02 | CC0 1.0 |
 | bofrot and nkate cake; slides, flip-flops, heels and leather shoes | Kobina's own pictures and models | his |
 

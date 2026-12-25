@@ -4,6 +4,7 @@
 // textures (material.ts: CC0 scans, and this project's signs: invented names, no real brand). A model id may carry a
 // variant after '#' (a sign's design, a colour) that is part of its geometry; a placement's own colour repaints its
 // painted parts. Sizes are real ones: a 20 ft container is 6.06 x 2.59 x 2.44 m.
+import { CATCHES } from '../catch';
 import * as THREE from 'three';
 import { Kit, L, at, signSurf, type Surf } from './build';
 

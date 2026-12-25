@@ -33,6 +33,50 @@ export class BoatRuns {
         return ret >>> 0;
     }
     /**
+     * she is as the physics has her (`driven_in` written): whether it had her before, how far from then to now, how long that is (s), where
+     * either counts its places from (east, north), the boats' clock, the eye, how many times as far her leaner levels are drawn
+     * @param {number} i
+     * @param {boolean} before
+     * @param {number} f
+     * @param {number} gap
+     * @param {number} pox
+     * @param {number} poy
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} t
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} times
+     */
+    driven(i, before, f, gap, pox, poy, ox, oy, t, x, y, z, times) {
+        wasm.boatruns_driven(this.__wbg_ptr, i, before, f, gap, pox, poy, ox, oy, t, x, y, z, times);
+    }
+    /**
+     * @returns {number}
+     */
+    driven_in() {
+        const ret = wasm.boatruns_driven_in(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    driven_out() {
+        const ret = wasm.boatruns_driven_out(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the player's boats (driven.rs), beside the runs: how many there may be, the numbers told of one (twice: before and now) and given back of one
+     * @returns {Uint32Array}
+     */
+    static driven_sizes() {
+        const ret = wasm.boatruns_driven_sizes();
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * the boats at `t` (the runs' clock), and the wakes of the nearest to (x, z): how many
      * @param {number} t
      * @param {number} x
@@ -142,6 +186,16 @@ export class BoatRuns {
     spray_ptr() {
         const ret = wasm.boatruns_spray_ptr(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * the `i`th is a craft of kind `kind` now; under 0: nobody's
+     * @param {number} i
+     * @param {number} kind
+     * @returns {boolean}
+     */
+    takes(i, kind) {
+        const ret = wasm.boatruns_takes(this.__wbg_ptr, i, kind);
+        return ret !== 0;
     }
     /**
      * @returns {number}
@@ -307,6 +361,132 @@ export class Buoys {
 }
 if (Symbol.dispose) Buoys.prototype[Symbol.dispose] = Buoys.prototype.free;
 
+export class Catch {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        CatchFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_catch_free(ptr, 0);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    static far() {
+        const ret = wasm.catch_far();
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * a kind of fish at a level of the pack's, one after the other: for each kind its nearer and its farther level (src/render/catch.ts KINDS)
+     * @param {number} layer
+     * @param {Int16Array} places
+     * @param {Int8Array} normals
+     * @param {Uint16Array} uvs
+     * @param {Uint16Array} index
+     */
+    fish(layer, places, normals, uvs, index) {
+        const ptr0 = passArray16ToWasm0(places, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(normals, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(uvs, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray16ToWasm0(index, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.catch_fish(this.__wbg_ptr, layer, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * catch `which` (src/render/catch.ts CATCHES) at a level, near to far
+     * @param {number} which
+     * @param {number} level
+     * @returns {CatchMesh}
+     */
+    make(which, level) {
+        const ret = wasm.catch_make(this.__wbg_ptr, which, level);
+        return CatchMesh.__wrap(ret);
+    }
+    constructor() {
+        const ret = wasm.catch_new();
+        this.__wbg_ptr = ret;
+        CatchFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+}
+if (Symbol.dispose) Catch.prototype[Symbol.dispose] = Catch.prototype.free;
+
+/**
+ * a catch made: corners (m), normals (4 x i8), places on the picture (2 x u16), its shade and which picture (4 x u8; 255: none, its colour alone)
+ */
+export class CatchMesh {
+    static __wrap(ptr) {
+        const obj = Object.create(CatchMesh.prototype);
+        obj.__wbg_ptr = ptr;
+        CatchMeshFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        CatchMeshFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_catchmesh_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    indices() {
+        const ret = wasm.catchmesh_indices(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    looks() {
+        const ret = wasm.catchmesh_looks(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Int8Array}
+     */
+    normals() {
+        const ret = wasm.catchmesh_normals(this.__wbg_ptr);
+        var v1 = getArrayI8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    places() {
+        const ret = wasm.catchmesh_places(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    uvs() {
+        const ret = wasm.catchmesh_uvs(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+}
+if (Symbol.dispose) CatchMesh.prototype[Symbol.dispose] = CatchMesh.prototype.free;
+
 export class CraftMesh {
     static __wrap(ptr) {
         const obj = Object.create(CraftMesh.prototype);
@@ -380,6 +560,16 @@ export class CraftMesh {
         return v1;
     }
     /**
+     * what of it turns when it is steered: where in its indices that begins, how many (0: nothing)
+     * @returns {Uint32Array}
+     */
+    steers() {
+        const ret = wasm.craftmesh_steers(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {Float32Array}
      */
     uvs() {
@@ -412,6 +602,17 @@ export class CraftPack {
      */
     static far(kind) {
         const ret = wasm.craftpack_far(kind);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * a canoe's flags: x, y, the pole's height, the flag's length and height of each (craft.rs)
+     * @param {number} kind
+     * @returns {Float32Array}
+     */
+    static flags(kind) {
+        const ret = wasm.craftpack_flags(kind);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -535,6 +736,16 @@ export class HullBlock {
         wasm.hullblock_set(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * another hull for one of them, and how many of the last stand by their matrices alone: the player's (driven.rs)
+     * @param {number} boat
+     * @param {Float32Array} hull
+     */
+    shape(boat, hull) {
+        const ptr0 = passArrayF32ToWasm0(hull, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.hullblock_shape(this.__wbg_ptr, boat, ptr0, len0);
+    }
+    /**
      * its length, a hull's length in it, and a boat's in `set`
      * @returns {Uint32Array}
      */
@@ -544,8 +755,112 @@ export class HullBlock {
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
     }
+    /**
+     * @param {number} n
+     */
+    stand(n) {
+        wasm.hullblock_stand(this.__wbg_ptr, n);
+    }
 }
 if (Symbol.dispose) HullBlock.prototype[Symbol.dispose] = HullBlock.prototype.free;
+
+/**
+ * those that leap, on the page: which of them goes through the surface now or is about to, and how high the drawn water stood there as it went out
+ * and as it fell back, for the fish's vertex shader (fishGlsl.ts uLeaps). A wave's crest stood over a small one from its leap to its splash
+ * before (25 Dec 2026)
+ */
+export class Leaps {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LeapsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_leaps_free(ptr, 0);
+    }
+    /**
+     * those that went through the surface in this frame, for the ear: how many, and where (x, y, z), how loud and how big each was (splash_heard)
+     * @returns {number}
+     */
+    heard() {
+        const ret = wasm.leaps_heard(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    heard_at() {
+        const ret = wasm.leaps_heard_at(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    static most() {
+        const ret = wasm.leaps_most();
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.leaps_new();
+        this.__wbg_ptr = ret;
+        LeapsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    row() {
+        const ret = wasm.leaps_row(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the leapers there are now (their FISH numbers)
+     * @param {Float32Array} rows
+     */
+    set(rows) {
+        const ptr0 = passArrayF32ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.leaps_set(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the water there, over its mean (m). One first met in the air (the clock sent on, or more at it than there is room for) is taken to have come
+     * out of water as high as that it falls to: from the mean, a small one flew under the swell
+     * @param {number} k
+     * @param {number} up
+     */
+    stands(k, up) {
+        wasm.leaps_stands(this.__wbg_ptr, k, up);
+    }
+    /**
+     * a frame, the sea's mean at `sea`: how many are at it. Each is then asked for (`x`, `z`: NaN when nothing more of it is wanted) and told (`stands`)
+     * @param {number} t
+     * @param {number} sea
+     * @returns {number}
+     */
+    tick(t, sea) {
+        const ret = wasm.leaps_tick(this.__wbg_ptr, t, sea);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} k
+     * @returns {number}
+     */
+    x(k) {
+        const ret = wasm.leaps_x(this.__wbg_ptr, k);
+        return ret;
+    }
+    /**
+     * @param {number} k
+     * @returns {number}
+     */
+    z(k) {
+        const ret = wasm.leaps_z(this.__wbg_ptr, k);
+        return ret;
+    }
+}
+if (Symbol.dispose) Leaps.prototype[Symbol.dispose] = Leaps.prototype.free;
 
 /**
  * which of its models each placement is drawn with (levels.rs; src/render/placedAssets.ts)
@@ -725,15 +1040,14 @@ export class Life {
      * @param {Float64Array} ring
      * @param {Float64Array} nums
      * @param {number} fish_cap
-     * @param {number} no
      * @returns {number}
      */
-    area(env, slot, ring, nums, fish_cap, no) {
+    area(env, slot, ring, nums, fish_cap) {
         const ptr0 = passArrayF64ToWasm0(ring, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArrayF64ToWasm0(nums, wasm.__wbindgen_malloc);
         const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.life_area(this.__wbg_ptr, env, slot, ptr0, len0, ptr1, len1, fish_cap, no);
+        const ret = wasm.life_area(this.__wbg_ptr, env, slot, ptr0, len0, ptr1, len1, fish_cap);
         return ret;
     }
     /**
@@ -1039,12 +1353,44 @@ export class PlainSurf {
         wasm.plainsurf_set_coast(this.__wbg_ptr, x0, y1, res, w, h, ptr0, len0, texels);
     }
     /**
+     * a window for the same (wasm/accra-phys water/sea.rs), `n` a side on the coast field's own texels from (`i`, `j`): how far each is from the
+     * waterline, half floats, less than 0 at sea; past the field's reach by the coarse map (shore.rs near; `near`: rows of `w` places of two
+     * bytes, the first at (nx, nz) world, `res` m each), as the sheet's shader has it, and 1000 inland. Once the coast is here (`set_coast`)
+     * @param {number} i
+     * @param {number} j
+     * @param {number} n
+     * @param {Uint8Array} near
+     * @param {number} w
+     * @param {number} nx
+     * @param {number} nz
+     * @param {number} res
+     * @returns {Uint16Array}
+     */
+    shore_window(i, j, n, near, w, nx, nz, res) {
+        const ptr0 = passArray8ToWasm0(near, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.plainsurf_shore_window(this.__wbg_ptr, i, j, n, ptr0, len0, w, nx, nz, res);
+        var v2 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v2;
+    }
+    /**
      * @returns {Uint32Array}
      */
     static size() {
         const ret = wasm.plainsurf_size();
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the waves as they are now, for what is in the water (swell.rs state)
+     * @returns {Float64Array}
+     */
+    state() {
+        const ret = wasm.plainsurf_state(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
         return v1;
     }
     /**
@@ -1180,6 +1526,120 @@ export class ReefRock {
     }
 }
 if (Symbol.dispose) ReefRock.prototype[Symbol.dispose] = ReefRock.prototype.free;
+
+/**
+ * the rivers of a build, and what is laid out in them
+ */
+export class RiverLife {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RiverLifeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_riverlife_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    groups() {
+        const ret = wasm.riverlife_groups(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * what was laid: five numbers each (a kind of plant with its cell's middle, or -1 and a kind of fish; where its numbers are in `inst`, how many)
+     * @returns {Float64Array}
+     */
+    heads() {
+        const ret = wasm.riverlife_heads(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    inst() {
+        const ret = wasm.riverlife_inst(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * what lives in them, from the built world: `grid` where its first corner is, its step and its sides, with the bed, the water's level and its flow
+     * on it; `most`: how far plants are drawn, the most plants, the most fish; `tape`: tape grass's sizes, then its colours; `kinds`: the rivers' fish
+     * (life.rs FISH_ROW numbers each) and `who`: which of the sea's kinds each is
+     * @param {Float64Array} grid
+     * @param {Float32Array} h
+     * @param {Float32Array} water
+     * @param {Float32Array} fx
+     * @param {Float32Array} fz
+     * @param {Float64Array} most
+     * @param {Float64Array} tape
+     * @param {Float64Array} kinds
+     * @param {Uint32Array} who
+     */
+    lay(grid, h, water, fx, fz, most, tape, kinds, who) {
+        const ptr0 = passArrayF64ToWasm0(grid, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(h, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(water, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(fx, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF32ToWasm0(fz, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(most, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArrayF64ToWasm0(tape, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ptr7 = passArrayF64ToWasm0(kinds, wasm.__wbindgen_malloc);
+        const len7 = WASM_VECTOR_LEN;
+        const ptr8 = passArray32ToWasm0(who, wasm.__wbindgen_malloc);
+        const len8 = WASM_VECTOR_LEN;
+        wasm.riverlife_lay(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8);
+    }
+    /**
+     * `nodes`: NODE numbers each, a river's after another's; `many`: how many each river has; `sets`: SET numbers a river; `ids`: its seed
+     * @param {Float64Array} nodes
+     * @param {Uint32Array} many
+     * @param {Float64Array} sets
+     * @param {Uint32Array} ids
+     */
+    constructor(nodes, many, sets, ids) {
+        const ptr0 = passArrayF64ToWasm0(nodes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(many, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(sets, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.riverlife_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        this.__wbg_ptr = ret;
+        RiverLifeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    plants() {
+        const ret = wasm.riverlife_plants(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the rocks, laid along each river before it is built: ROCK numbers each
+     * @returns {Float64Array}
+     */
+    rocks() {
+        const ret = wasm.riverlife_rocks(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+}
+if (Symbol.dispose) RiverLife.prototype[Symbol.dispose] = RiverLife.prototype.free;
 
 /**
  * one water's: the sea's, or the inland water's (no coast, no wash)
@@ -1518,6 +1978,93 @@ export class Sea {
 if (Symbol.dispose) Sea.prototype[Symbol.dispose] = Sea.prototype.free;
 
 /**
+ * a model, packed: what src/render/seaLife/models.ts SeaMesh holds
+ */
+export class SeaModel {
+    static __wrap(ptr) {
+        const obj = Object.create(SeaModel.prototype);
+        obj.__wbg_ptr = ptr;
+        SeaModelFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SeaModelFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_seamodel_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    col() {
+        const ret = wasm.seamodel_col(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    ext() {
+        const ret = wasm.seamodel_ext(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    idx() {
+        const ret = wasm.seamodel_idx(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Int8Array}
+     */
+    nrm() {
+        const ret = wasm.seamodel_nrm(this.__wbg_ptr);
+        var v1 = getArrayI8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * a plant by its number (models.ts GROWS) at level `lod` (0 near, 2 far; the rivers' have one), its flex times `sway`
+     * @param {number} kind
+     * @param {number} lod
+     * @param {number} sway
+     * @returns {SeaModel}
+     */
+    static plant(kind, lod, sway) {
+        const ret = wasm.seamodel_plant(kind, lod, sway);
+        return SeaModel.__wrap(ret);
+    }
+    /**
+     * (each handed over once)
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.seamodel_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    top() {
+        const ret = wasm.seamodel_top(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) SeaModel.prototype[Symbol.dispose] = SeaModel.prototype.free;
+
+/**
  * the wave noise, the same for every instance
  */
 export class SeaNoise {
@@ -1843,6 +2390,95 @@ export class WaveSums {
 if (Symbol.dispose) WaveSums.prototype[Symbol.dispose] = WaveSums.prototype.free;
 
 /**
+ * what lies on a fishing beach and off it (fleet.rs): `ask` how many drawn up, afloat, wooden boats, smokers, umbrellas, which canoes, the
+ * seed; rows of eight numbers
+ * @param {Float64Array} ring
+ * @param {Uint32Array} ask
+ * @param {any} on
+ * @returns {Float64Array}
+ */
+export function beachFleet(ring, ask, on) {
+    const ptr0 = passArrayF64ToWasm0(ring, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(ask, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.beachFleet(ptr0, len0, ptr1, len1, on);
+    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v3;
+}
+
+/**
+ * an open hull as something that takes on water (craft_table.rs floods); empty: nothing that fills
+ * @param {number} kind
+ * @param {number} load
+ * @param {number} stations
+ * @returns {Float32Array}
+ */
+export function craftFloods(kind, load, stations) {
+    const ret = wasm.craftFloods(kind, load, stations);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * how a craft lies on the ground (craft_table.rs lies): turned up towards her stern, towards her left (rad), her origin's height
+ * @param {number} kind
+ * @param {number} long
+ * @param {number} beam
+ * @param {number} foot
+ * @param {Float32Array} ground
+ * @returns {Float32Array}
+ */
+export function craftLies(kind, long, beam, foot, ground) {
+    const ptr0 = passArrayF32ToWasm0(ground, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.craftLies(kind, long, beam, foot, ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
+}
+
+/**
+ * what a craft is in numbers, for the page (craft_table.rs; src/render/craft.ts CraftData): her length, her beam, how high the still water
+ * stands against her with nobody aboard and with her usual crew, whether she takes water in over her sides, her rail (0: her sections are
+ * round), the point she is steered about (her model's x, y, z) and how far it turns; empty: a wreck, or no craft
+ * @param {number} kind
+ * @returns {Float32Array}
+ */
+export function craftNumbers(kind) {
+    const ret = wasm.craftNumbers(kind);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * the canoes' designs, for the one model that is all of them (craft.rs paints: nine fours a size)
+ * @returns {Float32Array}
+ */
+export function craftPaints() {
+    const ret = wasm.craftPaints();
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * her hull at `n` places from her bow to her stern: half her width, her keel, her side's top (m), each
+ * @param {number} kind
+ * @param {number} n
+ * @returns {Float32Array}
+ */
+export function craftStations(kind, n) {
+    const ret = wasm.craftStations(kind, n);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
  * a plate of the foam's (froth.rs) with its smaller copies: 0 the bubbles, 1 the foam's four layers, 2 the torn water of the boats'
  * spray (bytes)
  * @param {number} which
@@ -1894,6 +2530,42 @@ export function grid_vertices(n, cell, from, to) {
 }
 
 /**
+ * the same for the page, of one fish: where, and its heading
+ * @param {Float32Array} a
+ * @param {number} t
+ * @param {number} sea
+ * @returns {Float64Array}
+ */
+export function life_fish_at(a, t, sea) {
+    const ptr0 = passArrayF32ToWasm0(a, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.life_fish_at(ptr0, len0, t, sea);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
+}
+
+/**
+ * the first of these fish a ray meets (the editor's click), each a rod along it: which (-1: none) and how far
+ * @param {Float32Array} rows
+ * @param {number} t
+ * @param {number} sea
+ * @param {Float64Array} ray
+ * @param {number} within
+ * @returns {Float64Array}
+ */
+export function life_fish_pick(rows, t, sea, ray, within) {
+    const ptr0 = passArrayF32ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(ray, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.life_fish_pick(ptr0, len0, t, sea, ptr1, len1, within);
+    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v3;
+}
+
+/**
  * @param {number} x
  * @param {number} y
  * @returns {number}
@@ -1940,6 +2612,57 @@ export function ribbon_vertices(across, along, cell, linear) {
     var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
+}
+
+/**
+ * a place of the fishing rod's once it is bent (craft_table.rs rod_at)
+ * @param {number} x
+ * @param {number} y
+ * @param {number} z
+ * @param {number} up
+ * @param {number} aside
+ * @returns {Float32Array}
+ */
+export function rodAt(x, y, z, up, aside) {
+    const ret = wasm.rodAt(x, y, z, up, aside);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * how far a pull of so many newtons at its tip, as the rod lies, bends it up and aside (m)
+ * @param {number} x
+ * @param {number} y
+ * @param {number} z
+ * @returns {Float32Array}
+ */
+export function rodBend(x, y, z) {
+    const ret = wasm.rodBend(x, y, z);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * a frame's worth of a rod in the hand: `io` holds its x, y and z in the world (9) and is given the line's places (ROD_LINE of 3: craft_table.rs
+ * rod_line) from the rod's origin, whose end is at ex, ey, ez from there; the eye `far` off: the level of detail to draw, `was` the one drawn
+ * @param {Float32Array} io
+ * @param {number} up
+ * @param {number} aside
+ * @param {number} ex
+ * @param {number} ey
+ * @param {number} ez
+ * @param {number} slack
+ * @param {number} far
+ * @param {number} was
+ * @returns {number}
+ */
+export function rodLine(io, up, aside, ex, ey, ez, slack, far, was) {
+    var ptr0 = passArrayF32ToWasm0(io, wasm.__wbindgen_malloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ret = wasm.rodLine(ptr0, len0, io, up, aside, ex, ey, ez, slack, far, was);
+    return ret >>> 0;
 }
 
 /**
@@ -2074,6 +2797,9 @@ export function windsea_start() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_copy_to_typed_array_88899a52af046901: function(arg0, arg1, arg2) {
+            new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
+        },
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
@@ -2093,6 +2819,10 @@ function __wbg_get_imports() {
             const ret = arg0.height(arg1, arg2);
             return ret;
         },
+        __wbg_high_bb4646e3b5650751: function(arg0, arg1, arg2) {
+            const ret = arg0.high(arg1, arg2);
+            return ret;
+        },
         __wbg_kind_2ffb74916adb4ce8: function(arg0) {
             const ret = arg0.kind;
             return ret;
@@ -2107,6 +2837,10 @@ function __wbg_get_imports() {
         },
         __wbg_sin_9f703fa35391a739: function(arg0) {
             const ret = Math.sin(arg0);
+            return ret;
+        },
+        __wbg_water_50b1ddc22f951fd1: function(arg0, arg1, arg2) {
+            const ret = arg0.water(arg1, arg2);
             return ret;
         },
         __wbg_water_ed057d950392328c: function(arg0, arg1, arg2) {
@@ -2135,6 +2869,12 @@ const BoatRunsFinalization = (typeof FinalizationRegistry === 'undefined')
 const BuoysFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_buoys_free(ptr, 1));
+const CatchFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_catch_free(ptr, 1));
+const CatchMeshFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_catchmesh_free(ptr, 1));
 const CraftMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_craftmesh_free(ptr, 1));
@@ -2144,6 +2884,9 @@ const CraftPackFinalization = (typeof FinalizationRegistry === 'undefined')
 const HullBlockFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_hullblock_free(ptr, 1));
+const LeapsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_leaps_free(ptr, 1));
 const LevelsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_levels_free(ptr, 1));
@@ -2156,9 +2899,15 @@ const PlainSurfFinalization = (typeof FinalizationRegistry === 'undefined')
 const ReefRockFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_reefrock_free(ptr, 1));
+const RiverLifeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_riverlife_free(ptr, 1));
 const SeaFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_sea_free(ptr, 1));
+const SeaModelFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_seamodel_free(ptr, 1));
 const SeaNoiseFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_seanoise_free(ptr, 1));

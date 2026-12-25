@@ -5,7 +5,7 @@
 // it, and the main thread does nothing a frame. The game's sound switch (src/sound/master.ts) turns the level down,
 // tells the workers to stop writing and suspends the context.
 //
-// What it plays are recordings (tools/sound/bank.py: public/data/v1/sound/bank.mp3, 1.7 MB, and bank.json): fetched
+// What it plays are recordings (tools/sound/bank.py: public/data/v1/sound/bank.mp3, 2.1 MB, and bank.json): fetched
 // once sound starts, decoded at the bank's own rate (an offline context: the browser's decoder, off the main thread),
 // and handed to the worklet a piece a frame (a 2 MB copy each), with the tables saying where each clip is.
 //
@@ -15,18 +15,20 @@ import workletUrl from './mixer.worklet.ts?worker&url';
 import wasmUrl from '../wasm/audio/accra_audio.wasm?url';
 import { BUS_BYTES, ENG_GAME, type SoundMsg } from './bus';
 import { onSoundOn, soundOn } from './master';
+import { pageSound } from './page';
 import type { BankMsg, MixerOptions } from './mixer.worklet';
 
 /** the sound bank (tools/sound/bank.py) */
 const BANK = `${import.meta.env.BASE_URL}data/v1/sound/`;
 /** the bank's tables (wasm/accra-audio bank.rs: CLIP_*, KIT_*, SK_*, TABLE_LEN) */
-const CLIP_CAP = 128, CLIP_REC = 4, KIT_CAP = 8, KIT_REC = 6, SK_CAP = 24, SET_CAP = 16, SK_REC = 2 + 2 * SET_CAP;
-const TABLE_LEN = CLIP_CAP * CLIP_REC + KIT_CAP * KIT_REC + SK_CAP * SK_REC + 1;
+const CLIP_CAP = 128, CLIP_REC = 4, KIT_CAP = 8, KIT_REC = 6, SK_CAP = 24, SET_CAP = 16, SK_REC = 2 + 2 * SET_CAP, RUNS = 8;
+const TABLE_LEN = CLIP_CAP * CLIP_REC + KIT_CAP * KIT_REC + SK_CAP * SK_REC + RUNS + 1;
 interface BankMeta {
   rate: number; sync: number;
   clips: { name: string; start: number; len: number; loop: boolean; rpm: number }[];
   engines: { idle: number[]; drive: number; high: number; pitch: number; gain: number }[];
   shots: Record<string, [number[], number[]]>;
+  runs: number[];
 }
 
 /** the tables the module reads, every clip `delta` samples on (where the decoder put the bank's opening click) */
@@ -44,6 +46,8 @@ function bankTables(m: BankMeta, delta: number): Float32Array {
       t.set(set.slice(0, SET_CAP), r + 2 + j * SET_CAP);
     });
   }
+  o += SK_CAP * SK_REC;
+  for (let k = 0; k < RUNS; k++) t[o + k] = m.runs[k] ?? -1;
   t[TABLE_LEN - 1] = m.clips.findIndex((c) => c.name === 'airbrake');
   return t;
 }
@@ -79,7 +83,7 @@ export class SoundMixer {
   /** how much of the bank the audio thread has (0 .. 1) */
   bankIn = 0;
 
-  constructor(private readonly voices: number, private readonly reach: number, private readonly shotCap: number) {
+  constructor(private readonly voices: number, private readonly reach: number, private readonly shotCap: number, private readonly splashes = 0) {
     this.sab = shareable() ? new SharedArrayBuffer(BUS_BYTES) : null;
     if (!this.sab) {
       console.info('sound: the page is not cross-origin isolated, so no engines');
@@ -98,12 +102,13 @@ export class SoundMixer {
   }
 
   private msg(game: boolean, on: boolean): SoundMsg {
-    return { type: 'sound', sab: on ? this.sab : null, voices: game ? ENG_GAME : this.voices, reach: this.reach };
+    return { type: 'sound', sab: on ? this.sab : null, voices: game ? ENG_GAME : this.voices, reach: this.reach, splashes: this.splashes };
   }
 
   private send(on: boolean): void {
     if (on === this.live) return;
     this.live = on;
+    pageSound.set(on ? this.sab : null, this.splashes);
     for (const { t, game } of this.targets) t.sound(this.msg(game, on));
   }
 

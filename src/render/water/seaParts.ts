@@ -74,7 +74,7 @@ export const seaShow = {
   bed: true, hunts: true,
   /** the fish outside the hunts (out of the picture only while the hunts are inspected) */
   shoals: true,
-  plants: (1 << PLANTS.length) - 1, fish: (1 << FISH.length) - 1,
+  plants: (1 << PLANTS.length) - 1, fish: 2 ** FISH.length - 1,
   /** any of the surface (gpuocean draws a frame), any of the look from inside */
   surface: true, under: true,
   /** one part is being inspected: the rest is out of the picture, saved nowhere */
@@ -107,7 +107,7 @@ function refresh(): void {
   }
   // (a hunt is made of fish: inspected alone it shows its own, all of them)
   s.shoals = solo !== 'sea:hunts';
-  if (solo === 'sea:hunts') s.fish = (1 << FISH.length) - 1;
+  if (solo === 'sea:hunts') s.fish = 2 ** FISH.length - 1;
   s.surface = s.water || s.foam || s.reflections;
   s.under = s.haze || s.shafts;
   s.solo = solo !== null;

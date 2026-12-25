@@ -34,6 +34,7 @@ pub struct Mixer {
     pub runs: [Run; RUN_CAP],
     pub table: [f32; ENG_CAP * ENG_REC],
     pub queue: [f32; SHOT_Q * SHOT_REC],
+    pub going: [f32; RUN_CAP * RUN_REC],
     pub fill: [f32; FILL],
     pub out: [f32; 2 * MAX_FRAMES],
     pub master: f32,
@@ -51,8 +52,10 @@ impl Mixer {
             bank: Bank::new(),
             eng: (0..ENG_CAP).map(|_| Engine::new(rate)).collect(),
             shots: (0..shots.max(1)).map(|_| Shot::new(rate)).collect(),
+            runs: [Run::default(); RUN_CAP],
             table: [0.0; ENG_CAP * ENG_REC],
             queue: [0.0; SHOT_Q * SHOT_REC],
+            going: [0.0; RUN_CAP * RUN_REC],
             fill: [0.0; FILL],
             out: [0.0; 2 * MAX_FRAMES],
             master: 1.0,
@@ -66,6 +69,9 @@ impl Mixer {
     pub fn update(&mut self) {
         for (k, e) in self.eng.iter_mut().enumerate() {
             e.update(&self.table[k * ENG_REC..(k + 1) * ENG_REC], &self.bank);
+        }
+        for (r, rec) in self.runs.iter_mut().zip(self.going.chunks_exact(RUN_REC)) {
+            r.update(rec, &self.bank);
         }
     }
 
@@ -110,6 +116,9 @@ impl Mixer {
                 }
             }
             at += m;
+        }
+        for k in self.runs.iter_mut().filter(|k| k.live) {
+            k.render(&mut l[..n], &mut r[..n], n, self.rate, bank);
         }
         self.engines_on = self.eng.iter().filter(|e| e.live).count();
         // the master level, then a soft knee over 0.6 so a pile-up never clips
@@ -156,6 +165,12 @@ pub extern "C" fn init(rate: f32, shots: u32) {
 #[no_mangle]
 pub extern "C" fn eng_ptr() -> *mut f32 {
     mixer().table.as_mut_ptr()
+}
+
+/// where what runs on goes (RUN_CAP x RUN_REC floats), read with the engines
+#[no_mangle]
+pub extern "C" fn run_ptr() -> *mut f32 {
+    mixer().going.as_mut_ptr()
 }
 
 #[no_mangle]

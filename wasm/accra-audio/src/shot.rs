@@ -75,6 +75,8 @@ impl Shot {
             SH_STARTER => matches!(p as u8, K_PICKUP | K_TROTRO | K_TRUCK | K_BUS) as usize,
             // (a door's latch as it opens, else its slam)
             SH_DOOR => (p >= 1.0) as usize,
+            // (a body's or a hull's splash, else a hand's or a fish's)
+            SH_SPLASH => (p >= 1.0) as usize,
             _ => woman as usize,
         };
         if k.n[self.set] == 0 {
@@ -95,6 +97,9 @@ impl Shot {
             }
         }
         pitch *= match (kind as u8, p as u32) {
+            // (the bigger what went in, the lower: a plop by half again over its sizes, a splash by a third)
+            (SH_PLOP, _) => 1.2 - 0.4 * p.clamp(0.0, 1.0),
+            (SH_SPLASH, _) => 1.15 - 0.3 * (p - self.set as f32).clamp(0.0, 1.0),
             (SH_HORN, 1) => 0.72,
             (SH_HORN, 2) => 1.55,
             (SH_HORN, 3) => 1.18,
@@ -109,10 +114,17 @@ impl Shot {
             SH_GASP => 0.6,
             SH_BUMP => 0.5,
             SH_SCUFFLE => 0.8,
+            // (a rod through the air is a whisper beside a crash)
+            SH_CAST => 0.3,
+            SH_FLOP => 0.7,
+            // (a hand's or a foot's: there are many of them, one after another)
+            SH_SPLASH if self.set == 0 => 0.65,
             _ => 1.0,
         };
         let d = r[S_DIST];
-        self.gain = spread(d, 4.0) * level * (0.35 + 0.65 * s);
+        // (what goes into the water is as quiet as it is small: a hand's stroke is no diver, 20 dB under one)
+        let by = if (SH_PLOP..=SH_FLOP).contains(&(kind as u8)) { 0.05 + 0.95 * s } else { 0.35 + 0.65 * s };
+        self.gain = spread(d, 4.0) * level * by;
         let (gl, gr) = pan_gains(r[S_PAN]);
         self.gl = gl;
         self.gr = gr;

@@ -172,29 +172,53 @@ def thigh(m, at, rot, s=1.0, k=0):
     obj(ball('thigh', (0.046, 0.034, 0.020), 0.5, 34, 40, k + 11), m, at, rot, s)
 
 
+KITFISH = OUT.parents[1] / 'kitfish'                           # (tools/trade/kitfish.py: the sea's own fish, the Fish Kit's, CC0, fried)
+
+
 def fish(m, at, rot, s=1.0, k=0):
-    """a small fried fish, its tail curled up a little"""
-    import bmesh
-    n, v, f = 26, [], []
-    for i in range(n + 1):
-        t = i / n
-        w = 0.030 * (math.sin(math.pi * min(1, t * 1.02 + 0.03)) ** 0.7) * (1 - 0.62 * t) + 0.004
-        if t > 0.86:
-            w = 0.007 + (t - 0.86) * 0.17
-        th = 0.011 * (1 - t) ** 0.6 + 0.0012
-        bend = 0.016 * math.sin(t * 2.4 + k)
-        for j in range(12):
-            a = 2 * math.pi * j / 12
-            v.append((0.2 * (t - 0.5), w * math.cos(a) + bend, th * math.sin(a) + 0.012 * t * t))
-    for i in range(n):
-        f += [(i * 12 + j, i * 12 + (j + 1) % 12, i * 12 + 12 + (j + 1) % 12, i * 12 + 12 + j) for j in range(12)]
-    f += [tuple(range(12))[::-1], tuple(n * 12 + j for j in range(12))]
+    """a whole fried sardinella 0.2 m long lying on its side, its head towards -x, its body and tail curled a little"""
+    z = np.load(KITFISH / 'sardinella-fried.npz')
+    p, t = z['p'].reshape(-1, 3).astype(float) * 0.2, z['t'].reshape(-1, 2).astype(float)
+    _, first, i = np.unique(np.round(np.concatenate([p * 50000, t * 8000], 1)).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    i = i.reshape(-1, 3)
+    i = i[(i[:, 0] != i[:, 1]) & (i[:, 1] != i[:, 2]) & (i[:, 0] != i[:, 2])]
+    p, t = p[first], t[first]
+    v = np.stack([-p[:, 0], -p[:, 1], p[:, 2]], 1)
+    if k % 2:                                               # (as many with the back up the tray as down it)
+        v[:, 1], v[:, 2] = -v[:, 1], -v[:, 2]
+    x = v[:, 0] / 0.2 + 0.5
+    v[:, 1] += 0.012 * np.sin(x * 2.4 + k) * (1 if k % 3 else -1)
+    v[:, 2] += 0.014 * x ** 3
     me = bpy.data.meshes.new('fish')
-    me.from_pydata(v, [], f)
+    me.from_pydata(v.tolist(), [], i.tolist())
+    uv = me.uv_layers.new(name='uv')
+    uv.data.foreach_set('uv', np.stack([t[i.reshape(-1), 0], 1 - t[i.reshape(-1), 1]], 1).reshape(-1).astype(np.float32))
     for q in me.polygons:
         q.use_smooth = True
     obj(me, m, at, rot, s)
-    obj(ball('eye', (0.0035, 0.0035, 0.002), 0, 1, 8), EYE(), Vector(at) + Euler(rot).to_matrix() @ Vector((-0.086 * s, 0.004 * s, 0.009 * s)), rot, s)
+
+
+def FRIED(name='friedfish', tone=1.0):
+    """its skin out of the oil: its own scales and markings browned, the crust as a relief, a little lighter or darker on each"""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t, p = m.node_tree, m.node_tree.nodes['Principled BSDF']
+    c, h = t.nodes.new('ShaderNodeTexImage'), t.nodes.new('ShaderNodeTexImage')
+    c.image, h.image = bpy.data.images.load(str(KITFISH / 'sardinella-fried.png')), bpy.data.images.load(str(KITFISH / 'sardinella-fried_h.png'))
+    h.image.colorspace_settings.name = 'Non-Color'
+    g, oi, mr = t.nodes.new('ShaderNodeHueSaturation'), t.nodes.new('ShaderNodeObjectInfo'), t.nodes.new('ShaderNodeMapRange')
+    mr.inputs['To Min'].default_value, mr.inputs['To Max'].default_value = 0.72 * tone, 1.12 * tone
+    t.links.new(oi.outputs['Random'], mr.inputs['Value'])
+    t.links.new(mr.outputs[0], g.inputs['Value'])
+    t.links.new(c.outputs['Color'], g.inputs['Color'])
+    t.links.new(g.outputs[0], p.inputs['Base Color'])
+    b = t.nodes.new('ShaderNodeBump')
+    b.inputs['Strength'].default_value, b.inputs['Distance'].default_value = 0.5, 0.0015
+    t.links.new(h.outputs['Color'], b.inputs['Height'])
+    t.links.new(b.outputs[0], p.inputs['Normal'])
+    p.inputs['Roughness'].default_value = 0.36
+    p.inputs['Specular IOR Level'].default_value = 0.6
+    return m
 
 
 def EYE():
@@ -379,11 +403,11 @@ if do('dish4'):                                # kenkey, fried fish, pepper
     ks = KENKEY()
     obj(ball('k', (0.046, 0.044, 0.038), 0.12, 24, 48, 1), ks, (-0.045, 0.042, 0.036), (0.3, 0.2, 0))
     obj(ball('k', (0.044, 0.043, 0.037), 0.12, 24, 48, 2), ks, (0.048, 0.048, 0.035), (-0.2, 0.4, 1))
-    f = mat('friedfish', '#5c3212', '#b0742e', 0.35, 70, 0.7, 0.8)
+    f = FRIED()
     fish(f, (0.0, -0.028, 0.022), (0, 0, 0.12), 1.05, 1)
     fish(f, (0.01, -0.062, 0.02), (0, 0, -0.1), 0.95, 2)
     obj(ball('pe', (0.026, 0.02, 0.009), 0.35, 80, 24), mat('pepper', '#b2240c', '#e0521a', 0.2, 110, 0.8, 0.8), (-0.088, -0.02, 0.018))
-    obj(ball('pe', (0.016, 0.013, 0.007), 0.35, 80, 24), mat('shito', '#1d0c07', '#3a1a0c', 0.2, 150, bump=0.7), (0.095, -0.012, 0.018))
+    obj(ball('pe', (0.016, 0.013, 0.007), 0.35, 80, 24), mat('shito', '#1d0c07', '#3a1a0c', 0.2, 150, bump=0.7), (0.104, 0.004, 0.018))
     discs(mat('onion', '#e8d8e0', '#b06a90', 0.3), [(-0.07, -0.05, 0.02), (0.085, -0.055, 0.02), (0.07, -0.085, 0.018)], 0.016, 0.003)
     shoot('dish4', 336, 0.142, False, passes=False)
 
@@ -451,7 +475,7 @@ if do('fish'):
     floor('#7a6238')
     for lay in range(2):
         for k in range(13):
-            f = mat(f'ff{k}', '#4c2a10', '#b0742e' if k % 3 else '#c58c3c', 0.35, 70, 0.7, 0.8)
+            f = FRIED(f'ff{k}', 1.0 if k % 3 else 1.12)
             fish(f, (rnd.uniform(-0.05, 0.05), -H * 1.05 + 0.026 * k + rnd.uniform(-.006, .006), 0.006 + 0.016 * lay), (rnd.uniform(-.15, .15), 0, rnd.uniform(-.16, .16) + (math.pi if (k + lay) % 2 else 0)), rnd.uniform(1.25, 1.45), k + lay * 20)
     shoot('fish', 304, H, deep=0.05, zmid=0.015)
 if do('husk'):

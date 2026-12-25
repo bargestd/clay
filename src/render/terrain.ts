@@ -1616,8 +1616,19 @@ const FRAG_PARS = /* glsl */ `
   ${RAIN_RINGS_GLSL}
   #endif
   uniform float uBedRelief;
-  #if SEA_BED > 0
+  // (the bed of sand: where the surf's shore is, and on Low and Medium, which have no gpuocean, while the eye is under their
+  // plain sheet: water/plainUnder.ts. The photograph of the sea lay there, a dark smear with nothing on it, 25 Dec 2026)
+  #if SEA_BED > 0 || WATER_TEX == 0
+  #define BED_SAND 1
   ${SEA_BED_GLSL}
+  #else
+  #define BED_SAND 0
+  #endif
+  #if WATER_TEX == 0
+  uniform vec2 uCaust;                   // the net of light the waves throw on the bed: how strong, its clock (s)
+  ${SEA_NET_GLSL}
+  #endif
+  #if SEA_BED > 0
   uniform float uTide;                   // m over the mean sea
   varying vec3 vBeach;
   // how much of a shadow of the sun the water over the bed takes out of it: it throws the light about, and the lit sand all
@@ -2651,7 +2662,7 @@ const FRAG_MAP = /* glsl */ `
       // a pixel's length on the bed at 1080p (no derivatives in this branch): what is finer fades out before it aliases
       float bdPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.1);
       // wet sand at the waterline going to dark silt with depth; the mottling some 8 m across fades out from the air
-      #if SEA_BED > 0
+      #if BED_SAND > 0
       // the same sand, sorted by the waves: paler and greyer, then silt with depth (water/bedGlsl.ts, the rocks' drifts take
       // it too), in patches tens of metres across where weed, shell and silt lie, its grain the beach's own scan close by
       vec3 bed = seaBedCol(depth);
@@ -2680,7 +2691,7 @@ const FRAG_MAP = /* glsl */ `
       // are wave ripples: they give way below the depth the swell stirs. Both fade out before they could alias.
       if (uBedRelief > 0.0) {
         vec2 rpDir = vec2(0.6, 0.8);
-        #if SEA_BED > 0
+        #if BED_SAND > 0
         // (as wave ripples lie: a hand or two apart, breaking off and bending, and only in patches; from more than some
         // thirty metres they are gone. A metre apart and all one way they ruled the whole bed like a page, 23 Dec 2026)
         float rpPh = (dot(wxz, rpDir) + 2.2 * bn + 0.5 * gnoise(wxz * 0.9 + 5.1)) * 12.0;
@@ -2692,11 +2703,18 @@ const FRAG_MAP = /* glsl */ `
         // (sharper crests than troughs: the slope of sin + sin 2x / 4; the mounds 0.6 m high)
         vec2 rpG = (rpDir * ((cos(rpPh) + 0.5 * cos(2.0 * rpPh)) * 0.17 * rpK) + bnd.yz * (0.08 * bdFine)) * bedAmt * uBedRelief;
         gTn = normalize(gTn - vec3(rpG, 0.0));
-        #if SEA_BED > 0
+        #if BED_SAND > 0
         // (their crests washed pale, the darker coarse grains and shell bits lying in the troughs)
         diffuseColor.rgb *= 1.0 + (0.1 * sin(rpPh) - 0.04 * cos(2.0 * rpPh)) * rpK * bedAmt * smoothstep(0.4, 1.4, depth) * uBedRelief;
         #endif
       }
+      #if WATER_TEX == 0
+      // (under the plain sheet: the same net as on what swims over it, seaLife/light.ts seaNet)
+      float ntK = uCaust.x * 2.5 * exp(-0.12 * max(depth, 0.0)) * under * (1.0 - smoothstep(0.02, 0.1, bdPx));
+      if (ntK > 0.001) {
+        diffuseColor.rgb *= 1.0 + ntK * seaNet(vec2(wxz.x, -wxz.y), uCaust.y);
+      }
+      #endif
     }
   }
   #if SEA_BED > 0

@@ -25,7 +25,9 @@ body {
   font: 13px/1.4 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-user-select: none; user-select: none; touch-action: none;
 }
-#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+/* (black behind it: the ground leaves a mark of 0.9 in the picture's alpha for High's sea to read, src/render/terrain.ts GROUND_MARK. On Low and
+   Medium nothing takes it out again, and a tenth of the page's own colour showed through all the ground) */
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; background: #000; }
 #c:active { cursor: grabbing; }
 /* No backdrop-filter on anything over the canvas: with a blur over it Chromium can no longer hand the canvas to the
    screen as it is, and composites the whole frame through a pass of its own every frame, on the game's GPU. A panel

@@ -12,6 +12,9 @@
 //! - `craft`: the canoes and the jet skis as models, near, middle and far, for the place worker; `levels`: which of those each
 //!   placement is drawn with, on the page;
 //! - `reefrock`: the rocks of the sea bed as models, near, middle and far, for the place worker;
+//! - `catch`: the fish the canoes bring in, in heaps and pans, near, middle and far, for the place worker;
+//! - `seamodels`: the plants of the sea and the rivers and our own fish as models, near, middle and far, for the place worker;
+//! - `river_life`: what is in a river besides its water (rocks, plants, fish), for the rivers' worker;
 //! - `windsea`: the short waves the wind raises, as the spectrum a compute pass sets moving (windsea.wgsl);
 //! - `surf`, `swell`, `shore`: the waves that come in over the beach's bed and break there (Quality.surf).
 //!

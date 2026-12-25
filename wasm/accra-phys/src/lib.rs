@@ -570,6 +570,8 @@ impl Game {
             self.leaving = None;
         }
         let drive = if self.leaving.is_some() { Drive { brake: 1.0, ..Drive::default() } } else { drive };
+        // (fishing from a canoe the hands are on the rod, not on the paddle: rod.rs)
+        let drive = if self.rod_idles() && self.sailor.and_then(|s| self.vehicles.get(s.slot)?.as_ref()?.boat.as_ref()).is_some_and(|b| b.k.drive.is_none()) { Drive::default() } else { drive };
         let (cam_x, cam_z) = (i[IN_CAM_X] as f64, i[IN_CAM_Z] as f64);
         let (move_x, move_y, i_held) = (i[IN_MOVE_X], i[IN_MOVE_Y], i[IN_HELD] as u32);
         self.eye = eye;
@@ -633,7 +635,8 @@ impl Game {
             v.driverless = k as i32 != self.possessed;
             v.ridden = v.rider || k as i32 == self.possessed;
             v.sprint = k as i32 == self.possessed && i_held & B_SPRINT != 0;
-            v.drive = if k as i32 == self.possessed { drive }
+            // (a paddle is not in hands that hold the rod: rod.rs)
+            v.drive = if k as i32 == self.possessed { if self.rod.w > 0.0 && v.boat.as_ref().is_some_and(|b| b.k.drive.is_none()) { Drive::default() } else { drive } }
                 else if v.auto.is_some() { v.autopilot(&self.ph) }
                 else if v.free { Drive::default() }
                 else { Drive { brake: 1.0, handbrake: 1.0, ..Drive::default() } };

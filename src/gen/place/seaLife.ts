@@ -4,7 +4,7 @@
 // ask when it has moved or turned, from src/render/seaLife), which plants and rock formations are drawn at which level
 // of detail and which groups of fish: those within the draw range AND in the camera's view (its four sides a little
 // further out, so a turn between two asks shows nothing missing), nearest first, the plants by their level's share of
-// the cap (thinned evenly, never cut at a distance), the fish's groups whole up to the fish cap. The page gets those
+// the cap (thinned evenly, never cut at a distance), the fish's groups whole up to the fish cap, each fish at its level. The page gets those
 // rows in one block (eight numbers a plant, sixteen a fish) and nothing else: a row it has already is not sent again.
 //
 // The laying out, the choice and the block are Rust (wasm/accra-sea/src/life.rs); this file is the hand-over.
@@ -35,25 +35,24 @@ export function seaLifeKinds(plants: Record<number, SeaKindRec>, fish: Record<nu
 export function seaLifeSet(recs: SeaLifeRec[], t: TerrainSampler, waterAt: WaterAt, fishCap: number) {
   const k = seaLifeKernel(), env = seaLifeEnv(t, waterAt), ids = new Set(recs.map((r) => r.id));
   for (const [id, a] of [...areas]) if (!ids.has(id)) { areas.delete(id); k.drop_area(a.slot); spare.push(a.slot); }
-  let left = fishCap, no = 0;
+  let left = fishCap;
   for (const r of recs) {
     const key = JSON.stringify(r) + `|${left}|${kindsRev}`;
     let a = areas.get(r.id);
     if (!a || a.key !== key) {
       const slot = a?.slot ?? spare.pop() ?? slots++;
       const fish = k.area(env, slot, Float64Array.from(r.ring.flat()), Float64Array.from([Number(r.seed) >>> 0, r.density, r.shoalSize, Number(r.chases ?? 0),
-        ...PLANTS.map((_, q) => Math.max(0, Number(r.mix?.[q] ?? 0))), ...FISH.map((_, q) => Number(r.shoals?.[q] ?? 0))]), Math.max(0, left), no + 1);
+        ...PLANTS.map((_, q) => Math.max(0, Number(r.mix?.[q] ?? 0))), ...FISH.map((_, q) => Number(r.shoals?.[q] ?? 0))]), Math.max(0, left));
       areas.set(r.id, (a = { key, slot, fish }));
     }
     left -= a.fish;
-    no++;
   }
   k.areas(Uint32Array.from([...areas.values()], (a) => a.slot), Float64Array.from(recs.flatMap((r) => r.ring.flat())), Uint32Array.from(recs, (r) => r.ring.length));
   return { areas: [...areas].map(([id, a]) => { const [x0, z0, x1, z1, top, plants, fish, water] = k.about(a.slot); return { id, box: [x0, z0, x1, z1, top], plants, fish, water }; }) };
 }
 
-/** what of the choice is by the newer rules (life.rs SIZES, PLANES, SPLIT): a plant's levels by its own size; the view's four sides; a shoal in
- *  the near model's row only when it may be near */
+/** what of the choice is by the newer rules (life.rs SIZES, PLANES, SPLIT): a plant's levels by its own size; the view's four sides; each fish in
+ *  the rows of the levels it may be drawn at (else all in the first) */
 export const RULES = { sizes: 1, planes: 2, split: 4 };
 
 export interface SelectReq {
@@ -76,25 +75,30 @@ export interface SelectReq {
   /** the kinds shown (bits, PLANTS' and FISH's order; none given: all), the hunts, and the fish outside them
    *  (src/render/water/seaParts.ts) */
   plants?: number; fish?: number; hunts?: boolean; shoals?: boolean;
+  /** the page's clock the fish swim by (s), and how many pixels high a thing of a metre is a metre from the eye: which of its models each fish
+   *  is drawn with goes by where it is now */
+  t?: number; focal?: number;
   /** for the checks: which rules (RULES), and the time for making cells (ms) */
   rules?: number; budget?: number;
 }
 /** an ask as the kernel reads it (life.rs select) */
-const REQ = new Float64Array(32);
+const REQ = new Float64Array(35);
 const NO_ROOM = new Uint32Array(0);
 let room = NO_ROOM, roomFor = -1;
 /** the last answer's number */
 let no = 0;
 
 /** which plants are drawn at which level of detail, and which fish, for a camera (three.js coordinates). `rows`: LIFE_HEAD numbers, how many of
- *  each kind at each level (kind * 3 + level; -1: as sent last), of each species, and of each species near enough for its near model (the first
- *  so many of its row); then the rows, one after another, the plants' and, `fish` true (else the groups are the ones sent last), the fish's */
+ *  each kind at each level (kind * 3 + level; -1: as sent last) and of each species of fish at each of its (species * FISH_ROWS + level); then the
+ *  rows, one after another, the plants' and, `fish` true (else they are the ones sent last), the fish's: at a level those that may be drawn at it
+ *  before the next answer */
 export function seaLifeSelect(r: SelectReq, t: TerrainSampler | null, waterAt: WaterAt | undefined) {
   const k = seaLifeKernel(), rules = r.rules ?? RULES.sizes | RULES.split | (r.sides && r.up ? RULES.planes : 0);
   REQ.set(r.cam, 0); REQ.set(r.fwd, 3); REQ.set(r.up ?? r.fwd, 6); REQ.set(r.vel, 9); REQ.set(r.cone, 12); REQ.set(r.sides ?? r.cone, 14);
   REQ[18] = r.range; REQ[19] = r.cap; REQ[20] = r.fishCap; REQ[21] = t && waterAt ? r.amb : 0; REQ[22] = r.chases; REQ[23] = r.force || r.have !== no ? 1 : 0;
   REQ[24] = r.plants ?? -1; REQ[25] = r.fish ?? -1; REQ[26] = r.hunts === false ? 0 : 1; REQ[27] = r.shoals === false ? 0 : 1;
   REQ[28] = rules; REQ[29] = r.budget ?? 6; REQ[30] = r.floor ?? NaN; REQ[31] = r.water?.[0] ?? 0;
+  REQ[32] = r.t ?? 0; REQ[33] = r.focal ?? 900; REQ[34] = r.water?.[1] === 1 ? 0 : r.water?.[0] ?? 0;
   if (roomFor !== r.cap) { roomFor = r.cap; room = Uint32Array.from({ length: PLANTS.length * 3 }, (_, q) => plantRoom(r.cap, q % 3)); }
   k.select(seaLifeEnv(t, waterAt), REQ, rules & RULES.sizes ? room : NO_ROOM);
   const rows = new Float32Array(seaLifeMemory(), k.out(), k.len()).slice();

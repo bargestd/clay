@@ -80,14 +80,14 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     float sp = length(iB.xy), up = sqrt(19.62 * iB.z) * (0.35 + 0.65 * h.y), a = h.x * 6.2832, low = base.y - 0.015;
     vec2 dir = sp > 1e-3 ? iB.xy / sp : vec2(1.0, 0.0), sd = vec2(-dir.y, dir.x), o = vec2(cos(a), sin(a)), px = vec2(0.0), vx = vec2(0.0);
     float py = 0.0;
-    if (how < 0.5) { px = o * iC.x * (0.6 + 0.6 * h.z); vx = o * up * mix(0.15, 0.6, h.w) + iB.xy * 0.3 * g.x; }
-    else if (how < 1.5) { float b = (h.x - 0.5) * 2.2; vec2 d = dir * cos(b) + sd * sin(b); px = d * iC.x; vx = d * (sp * (0.3 + 0.6 * h.w) + 0.5 * up); }
-    else if (how < 2.5) { float s = sign(h.x - 0.5); px = sd * s * iC.x + dir * (h.z - 0.5) * 0.3; vx = sd * s * up * (0.25 + 0.7 * h.w) + dir * sp * (0.35 * g.x - 0.1); }
-    else if (how < 3.5) { t -= h.x * 0.5; px = iB.xy * h.x + sd * (h.z - 0.5) * 0.3; py = iB.z * (0.25 + 0.75 * h.w); up = 0.0; low = iC.y - 0.01; }
-    else if (how < 4.5) { t -= g.y * 0.1; px = o * iC.x * h.z; vx = (o * 0.3 * sqrt(h.w) + iB.xy * 0.4) * up; }
-    else if (how < 5.5) { t -= h.z * 0.07; px = o * iC.x * h.w; vx = o * up * 0.05; up *= 1.25 - 0.4 * h.z; }
+    if (how < 0.5) { px = o * wide * (0.6 + 0.6 * h.z); vx = o * up * mix(0.15, 0.6, h.w) + iB.xy * 0.3 * g.x; }
+    else if (how < 1.5) { float b = (h.x - 0.5) * 2.2; vec2 d = dir * cos(b) + sd * sin(b); px = d * wide; vx = d * (sp * (0.3 + 0.6 * h.w) + 0.5 * up); }
+    else if (how < 2.5) { float s = sign(h.x - 0.5); px = sd * s * wide + dir * (h.z - 0.5) * 0.3; vx = sd * s * up * (0.25 + 0.7 * h.w) + dir * sp * (0.35 * g.x - 0.1); }
+    else if (how < 3.5) { t -= h.x * 0.5; px = iB.xy * h.x + sd * (h.z - 0.5) * 0.3; py = iB.z * (0.25 + 0.75 * h.w); up = 0.0; low = floor0 - 0.01; }
+    else if (how < 4.5) { t -= g.y * 0.1; px = o * wide * h.z; vx = (o * 0.3 * sqrt(h.w) + iB.xy * 0.4) * up; }
+    else if (how < 5.5) { t -= h.z * 0.07; px = o * wide * h.w; vx = o * up * 0.05; up *= 1.25 - 0.4 * h.z; }
     // (beads: a handful of round drops at a time, some thrown far higher and wider than the rest)
-    else if (how > 8.5) { t -= h.x * 0.06; px = sd * (h.z - 0.5) * 2.4 * iC.x; vx = iB.xy * (0.45 + 0.85 * g.y) + sd * (g.x - 0.5) * 0.55 * sp; up = sqrt(19.62 * iB.z) * (0.45 + 0.85 * h.y); low = iC.y - 0.02; }
+    else if (how > 8.5) { t -= h.x * 0.06; px = sd * (h.z - 0.5) * 2.4 * wide; vx = iB.xy * (0.45 + 0.85 * g.y) + sd * (g.x - 0.5) * 0.55 * sp; up = sqrt(19.62 * iB.z) * (0.45 + 0.85 * h.y); low = floor0 - 0.02; }
     // (film: the way it is told, faster and slower side by side, so that it draws out into a fan)
     else if (how > 7.5) { t -= h.x * 0.05; px = sd * (h.z - 0.5) * 2.0 * wide; vx = iB.xy * (0.7 + 0.55 * g.y) + sd * (g.x - 0.5) * 0.3 * sp; up = sqrt(19.62 * iB.z) * (0.4 + 0.65 * h.y); low = floor0 - 0.04; }
     // (what spouts in through a hull's hole: the way it is told, breaking up as it goes)

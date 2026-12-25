@@ -38,7 +38,7 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'harbour.draw': return q.surf > 0 ? '' : 'the new sea is not switched on yet (Quality.surf)';
     case 'wrack.draw':
     case 'sand.draw': return q.sandKinds > 0 ? '' : 'the new beach sand is not switched on yet (Quality.sandKinds)';
-    case 'place.sealife': return q.seaLife > 0 ? '' : 'sea life is drawn on High and Ultra (the water there can be seen into)';
+    case 'place.sealife': return q.seaLife > 0 ? '' : 'sea life is not drawn on this quality';
     case 'road.edit': case 'spline.road': case 'carpark.draw': case 'place.bridge': return q.drawnRoads > 0 ? '' : 'drawn roads and bridges are off at this quality';
     default: return '';
   }

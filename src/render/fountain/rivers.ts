@@ -96,7 +96,7 @@ export class Rivers {
       const falls = this.scene?.last?.falls ?? [];
       d.setFalls(specs.filter((_, i) => !this.noFalls.has(falls[i]?.river ?? '')));
     }, d.renderer.getContext() as WebGL2RenderingContext);
-    this.life = d.life.range > 0 ? new RiverLifeDraw(d.scene, d.renderer, d.camera, d.life.range) : null;
+    this.life = d.life.range > 0 ? new RiverLifeDraw(d.scene, d.renderer, d.camera, d.life.range, d.life.pictures) : null;
     this.scene.extraMessage = () => ({ ...(this.life ? { life: d.life } : {}), trash: d.trash });
     this.scene.groundFor = (w) => this.groundOf(w);
     for (const m of this.scene.groundMaterials) ownGroundOnly(m);

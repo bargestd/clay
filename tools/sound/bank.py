@@ -42,7 +42,16 @@ LOOPS = [
 ]
 LOOP_DB = -20.0
 
-# ---- one-shots: name, source, start, length (s), loudness (dB, loudest 100 ms), fade out (s)
+# ---- what runs on while it goes (wasm/accra-audio run.rs), in the order of the bus's RUN: name, source, start and end (s). Each is a stretch whose
+# end lies as its start does (its clicks set against each other: the end is moved a hundredth of a second at most)
+RUNS = [
+    ('reel.wind', 464701, 0.590, 2.272, 300),   # a spinning reel wound: four turns of its handle, 2.4 a second
+    ('reel.runs', 507095, 0.700, 1.760, 300),   # a reel giving line against its click, steadily
+    ('reel.cast', 507087, 1.450, 3.844, 300),   # line drawn off a reel at an even pace
+]
+
+# ---- one-shots: name, source, start, length (s), loudness (dB, loudest 100 ms), fade out (s); and where what is under it is cut off (Hz: a field
+# recording's rumble), its one hard click then rounded off
 SHOTS = [
     ('crash.heavy.0', 237375, 0.0, 2.6, -9, 0.4), ('crash.heavy.1', 592388, 0.0, 2.1, -9, 0.3),
     ('crash.light.0', 151624, 0.0, 0.45, -14, 0.05), ('crash.light.1', 332056, 0.0, 0.25, -14, 0.04),
@@ -73,6 +82,17 @@ SHOTS = [
     ('argue.6', 537989, 2.0, 3.0, -14, 0.3), ('argue.7', 537989, 10.0, 3.0, -14, 0.3), ('argue.8', 537989, 20.0, 3.0, -14, 0.3),
     *[(f'what.{k}', 234041, t - 0.03, d + 0.1, -12, 0.05) for k, (t, d) in enumerate(
         [(0.44, .18), (1.55, .19), (2.61, .34), (4.19, .28), (5.34, .27)])],
+    # into water: a plop, a drop; fish at the surface and stones the size of one; what is as big as a body
+    ('plop.0', 447910, 0.0, 0.24, -16, 0.05, 90), ('plop.1', 792932, 0.10, 0.23, -18, 0.08, 90), ('plop.2', 507092, 1.51, 0.17, -17, 0.08, 200),
+    ('splash.0', 524524, 0.50, 0.55, -14, 0.25, 90), ('splash.1', 524524, 3.45, 0.90, -14, 0.35, 90), ('splash.2', 524524, 5.81, 0.75, -14, 0.30, 90),
+    ('splash.3', 524524, 7.88, 0.85, -14, 0.30, 90), ('splash.4', 524524, 10.42, 0.90, -14, 0.35, 90), ('splash.5', 507093, 0.51, 0.70, -14, 0.30, 120),
+    ('splash.6', 519006, 3.17, 0.85, -14, 0.45, 90),
+    ('plunge.0', 376198, 4.56, 1.20, -11, 0.4, 60), ('plunge.1', 376198, 35.17, 1.40, -11, 0.4, 60), ('plunge.2', 545823, 0.43, 1.40, -11, 0.5, 45),
+    ('plunge.3', 519006, 2.24, 0.95, -11, 0.4, 60), ('plunge.4', 519006, 4.25, 0.95, -11, 0.4, 60),
+    # a rod swung, a line that parts (a guitar string's, a cord's), a fish slapping about on wet ground
+    ('cast.0', 371313, 2.70, 0.32, -16, 0.08, 90), ('cast.1', 371313, 5.30, 0.33, -16, 0.08, 90), ('cast.2', 468861, 0.20, 0.7, -16, 0.15, 90),
+    ('snap.0', 537084, 11.57, 0.31, -13, 0.12, 120), ('snap.1', 537084, 8.14, 0.35, -13, 0.15, 120), ('snap.2', 337668, 2.47, 0.27, -13, 0.08, 120),
+    ('flop.0', 450830, 1.12, 0.19, -15, 0.06, 90), ('flop.1', 450830, 4.98, 0.26, -15, 0.08, 90), ('flop.2', 450830, 3.30, 0.19, -16, 0.08, 90), ('flop.3', 450830, 0.02, 0.18, -16, 0.06, 90),
 ]
 
 # ---- what each vehicle kind plays (wasm/accra-sim lib.rs M_*: sedan, hatch, SUV, pickup, trotro, truck, bus, okada):
@@ -93,14 +113,21 @@ SHOT_KITS = {
     1: ('crash.light', 'crash.heavy'), 2: ('glass', None), 3: ('body', None), 4: ('fall', None), 5: ('punch', None),
     6: ('scuffle', None), 7: ('grunt', None), 8: ('shout', 'what'), 9: ('argue', None), 10: ('grunt', None),
     11: ('clang.light', 'clang.heavy'), 12: ('wood', None), 13: ('leaves', None), 14: ('starter.car', 'starter.diesel'),
-    15: ('door', 'dooropen'), 16: ('horn', None), 17: ('scuffle', None),
+    15: ('door', 'dooropen'), 16: ('horn', None), 17: ('scuffle', None), 18: ('plop', None), 19: ('splash', 'plunge'),
+    20: ('cast', None), 21: ('snap', None), 22: ('flop', None),
 }
 
 
-def decode(sid: int) -> np.ndarray:
-    raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(SRC / f'{sid}.mp3'), '-af', 'highpass=f=30',
+def decode(sid: int, low: int = 30) -> np.ndarray:
+    raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(SRC / f'{sid}.mp3'), '-af', f'highpass=f={low}',
                           '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'], check=True, capture_output=True).stdout
     return np.frombuffer(raw, dtype=np.float32).copy()
+
+
+def rounded(y: np.ndarray) -> np.ndarray:
+    # (a splash's or a ratchet's one hard click, 20 dB over the rest of it: rounded off over 0.6, so the rest is as loud as was asked)
+    a = np.abs(y)
+    return np.where(a > 0.6, np.sign(y) * (0.6 + 0.37 * np.tanh((a - 0.6) / 0.37)), y)
 
 
 def loudest(x: np.ndarray) -> float:
@@ -130,7 +157,7 @@ def loop(x: np.ndarray, t0: float, t1: float, rpm: float) -> np.ndarray:
     return y * 10 ** ((LOOP_DB - 10 * np.log10((y ** 2).mean() + 1e-12)) / 20)
 
 
-def shot(x: np.ndarray, t0: float, length: float, db: float, fade: float) -> np.ndarray:
+def shot(x: np.ndarray, t0: float, length: float, db: float, fade: float, low: int = 0) -> np.ndarray:
     a = max(0, int(t0 * RATE))
     y = x[a:a + int(length * RATE)].copy()
     fi = int(0.003 * RATE)
@@ -138,14 +165,21 @@ def shot(x: np.ndarray, t0: float, length: float, db: float, fade: float) -> np.
     fo = min(len(y) // 2, int(fade * RATE))
     y[-fo:] *= np.cos(np.linspace(0, np.pi / 2, fo)) ** 2
     y *= 10 ** ((db - loudest(y)) / 20)
+    if low:
+        return rounded(y)
     peak = np.abs(y).max()
     return y / peak * 0.97 if peak > 0.97 else y
 
 
 def main() -> None:
     sources = {s['id']: s for s in json.loads((ROOT / 'tools/sound/sources.json').read_text())}
-    cache: dict[int, np.ndarray] = {}
-    src = lambda sid: cache.setdefault(sid, decode(sid))  # noqa: E731
+    cache: dict[tuple[int, int], np.ndarray] = {}
+
+    def src(sid: int, low: int = 30) -> np.ndarray:
+        if (sid, low) not in cache:
+            cache[sid, low] = decode(sid, low)
+        return cache[sid, low]
+
     gap = np.zeros(int(0.1 * RATE), dtype=np.float32)
     # a click to find the start by, whatever delay the decoder adds
     parts = [np.zeros(64, dtype=np.float32), np.array([1.0], dtype=np.float32), np.zeros(int(0.2 * RATE), dtype=np.float32)]
@@ -155,8 +189,13 @@ def main() -> None:
         y = loop(src(sid), t0, t1, rpm).astype(np.float32)
         clips.append({'name': name, 'start': at, 'len': len(y), 'loop': True, 'rpm': rpm})
         parts += [y, gap]; at += len(y) + len(gap); used.add(sid)
-    for name, sid, t0, length, db, fade in SHOTS:
-        y = shot(src(sid), t0, length, db, fade).astype(np.float32)
+    for name, sid, t0, t1, low in RUNS:
+        # (the revs only say how far the end may be moved: 120 / 12000 s)
+        y = rounded(loop(src(sid, low), t0, t1, 12000)).astype(np.float32)
+        clips.append({'name': name, 'start': at, 'len': len(y), 'loop': True, 'rpm': 0})
+        parts += [y, gap]; at += len(y) + len(gap); used.add(sid)
+    for name, sid, t0, length, db, fade, *low in SHOTS:
+        y = shot(src(sid, *low), t0, length, db, fade, *low).astype(np.float32)
         clips.append({'name': name, 'start': at, 'len': len(y), 'loop': False, 'rpm': 0})
         parts += [y, gap]; at += len(y) + len(gap); used.add(sid)
     bank = np.concatenate(parts)
@@ -175,7 +214,7 @@ def main() -> None:
                     '-c:a', 'libmp3lame', '-b:a', '96k', str(OUT / 'bank.mp3')], check=True)
     credits = [{'id': s, 'title': sources[s]['title'], 'user': sources[s]['user'], 'licence': sources[s]['licence'], 'page': sources[s]['page']}
                for s in sorted(used)]
-    meta = {'rate': RATE, 'sync': 64, 'samples': len(bank), 'clips': clips, 'engines': engines, 'shots': shots, 'sources': credits}
+    meta = {'rate': RATE, 'sync': 64, 'samples': len(bank), 'clips': clips, 'engines': engines, 'shots': shots, 'runs': [names.index(r[0]) for r in RUNS], 'sources': credits}
     (OUT / 'bank.json').write_text(json.dumps(meta, separators=(',', ':')) + '\n')
     print(f'{len(clips)} clips ({len(LOOPS)} loops), {len(bank) / RATE:.1f} s, bank.mp3 {(OUT / "bank.mp3").stat().st_size / 1024:.0f} KB, '
           f'{len(used)} recordings ({sum(1 for c in credits if c["licence"] != "CC0 1.0")} CC BY)')

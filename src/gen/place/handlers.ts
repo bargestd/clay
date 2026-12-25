@@ -12,7 +12,7 @@ import { settlementLayout } from './settlement';
 import { aquaticLayout } from './aquatic';
 import { seaLifeKinds, seaLifeNearest, seaLifeSelect, seaLifeSet, seaLifeShow, type NearReq, type SelectReq } from './seaLife';
 import { seaAmbientReset, seaLifeReady } from './seaAmbient';
-import { seaModels, seaModelsTransfer } from '../../render/seaLife/models';
+import { modelArrays, riverModels, seaModels } from '../../render/seaLife/models';
 import type { WaterAt } from '../../render/assetGeo';
 import { ghostGeometry, type GhostItem } from './ghost';
 import { setSelection, type Selection } from './selection';
@@ -91,6 +91,14 @@ export const placeHandlers: Record<string, Handler> = {
   async gateModel(m) {
     const g = gateGeometry(Number(m.look), Number(m.w), Number(m.h), Number(m.lod));
     return { data: g, transfer: gateTransfer(g) };
+  },
+  /** how high the lake, lagoon or river at a place stands (NaN: none there, or the sea; src/render/water/plainFresh.ts) */
+  async freshLevel(m, ctx) {
+    // (by the outlines its sheet is laid from, once they are here: along the ground's 10 m cells a narrow lagoon was dry. Rust: accra-ground lakes.rs)
+    if (m.rings) { lakes?.free(); lakes = new (groundApi().Lakes)(m.rings as Float64Array); }
+    if (lakes) return { data: lakes.level(Number(m.x), Number(m.y)), transfer: [] };
+    const w = ctx.terrain && ctx.classes ? ctx.waterAt?.(Number(m.x), Number(m.y)) : null;
+    return { data: w?.kind === 1 ? w.level : NaN, transfer: [] };
   },
   /** the road index's arrays, for the page's picking (a copy: the worker keeps its own) */
   async roads(m, ctx) {
@@ -250,10 +258,15 @@ export const placeHandlers: Record<string, Handler> = {
     const { terrain } = need(ctx);
     return { data: await aquaticLayout(m.rec as AquaticRec, terrain, (x, y) => classAt(ctx, x, y)), transfer: [] };
   },
-  /** the sea life's models (src/render/seaLife/models.ts), once; `rocks` false: without the rocks, for the rivers, which have none */
+  /** the sea life's models (src/render/seaLife/models.ts), once; `plants` false: none */
   async sealifeModels(m) {
-    const s = await seaModels(m.rocks !== false);
-    return { data: s, transfer: seaModelsTransfer(s) };
+    const s = await seaModels(m.plants !== false);
+    return { data: s, transfer: modelArrays(s.plants.flat()) };
+  },
+  /** what the rivers draw of them, and their own plants */
+  async riverModels(m) {
+    const s = await riverModels(m.plants as string[]);
+    return { data: s, transfer: modelArrays(s.plants) };
   },
   /** the Sea life areas now: laid out (those changed), kept here; their boxes and counts back */
   async sealifeSet(m, ctx) {

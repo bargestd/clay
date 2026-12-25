@@ -39,6 +39,9 @@ pub const B_SPAWN_BIKE: u32 = 2048; // (dev) an okada
 pub const B_SPAWN_FOOT: u32 = 4096; // (dev) the player on foot where the camera looks
 pub const B_WALK: u32 = 16384; // on foot, a walk (Ctrl or Cmd held; 8192 is the page's own: the player's road rage)
 
+pub const B_CAST: u32 = 1 << 20; // the rod: held winds up, let go casts; held reels (rod.rs)
+pub const B_ROD: u32 = 1 << 21; // the rod taken out, put away
+
 /// snapshot: floats
 pub const SNAP_LEN: usize = 4736;
 pub const S_TIME: usize = 0; // simulation seconds

@@ -1,5 +1,5 @@
 """The stands' three layers of pictures (docs/worklog/markets-stands.md), 19 Dec 2026, from the bakes of source.py and from
-photographs: his corn, popcorn, straw hat, smoked fish, dispenser and popcorn cart's pictures, and the project's CC0 scans
+photographs: his corn, popcorn, straw hat, dispenser and popcorn cart's pictures, and the project's CC0 scans
 (ambientCG PaintedMetal004, PaintedMetal006, Metal041B, PaintedWood007A, Planks023A, Fabric030, Plastic010; Poly Haven raw_plank_wall).
 
   layer 0  the fire: four cobs, husk, the drum, the bed of coals, soot, plantain, nuts, sacking, the fan
@@ -190,9 +190,10 @@ v = np.linspace(0, 1, h)[:, None]
 s = np.clip(step(1 - v + 0.5 * (fbm(w, h, 40, 33) - 0.5), 0.45, 0.95) + 0.2 * fbm(w, h, 20, 34), 0, 0.92)
 col = mix(st * hexlin('#b3aca4'), hexlin('#1f1b19') * np.ones((h, w, 1)), s)
 A.put('pot', 520, 856, col, sn, rough=0.55 + 0.35 * s, metal=0.5 * (1 - s))
-# roasted plantain: the smoked fish's own golden flesh, its fibres along the finger, blackened where it lay on the wire
+# roasted plantain: golden flesh, its fibres along the finger (the grain of Poly Haven's teak_veneer, CC0, softened), blackened where it lay on the wire
 w, h = 240, 112
-fl = Z(np.rot90(photo(PICS / 'flesh.png')), w, h)
+fl = Z(photo(TEXT / 'polyhaven2k/teak_veneer/teak_veneer_diff_2k.jpg')[900:1200, 200:1300], w, h)
+fl = mix(fl, np.ones((h, w, 1)) * fl.mean((0, 1)), np.full((h, w), 0.45))
 fl = fl / lum(fl).mean() * lum(hexlin('#cf9440')[None])[0]
 fl = mix(fl, hexlin('#dba54e') * np.clip(detail(lum(fl), 12), 0.6, 1.5)[..., None], np.full((h, w), 0.45))
 u = np.linspace(0, 1, w)[None]
@@ -560,7 +561,7 @@ rimm = np.exp(-((s - 0.18) / 0.13) ** 2)
 sh = 0.62 + 0.38 * step(np.abs(s - 0.62), 0.40, 0.05)
 col = np.ones((h, w, 1)) * hexlin('#eceae4') * (np.clip(sh + 0.25 * rimm, 0, 1) * (0.95 + 0.06 * fbm(w, h, 20, 151)))[..., None]
 C.put('cups', 8, 760, col, slope(rimm * 3, 0.9), rough=0.42, occ=np.clip(sh + 0.2, 0, 1))
-# a fried mackerel (fish.py: Kobina's scan through his remesher), near and in the middle distance
+# a fried mackerel (fish.py: the Fish Kit's through his remesher), near and in the middle distance
 for n, x, s in (('near', 600, 256), ('mid', 880, 128)):
     c, _, nn, o = baked(f'fish_{n}', s, s, s)
     C.put(f'fish-{n}', x, 760, c, nn, rough=o[..., 1], occ=o[..., 0])

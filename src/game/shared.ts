@@ -213,6 +213,13 @@ export type GameResponse =
   | { type: 'graphs'; ids: string[] }
   /** the worker needs a model's own vertices (its first dent), and a vehicle's dented ones */
   | { type: 'needMesh'; model: number }
+  /** a placed craft is the game's now (`id` as told by `crafts`), and one the player left is the page's again, where she lies */
+  | { type: 'craftTaken'; id: number; slot: number }
+  /** something happened to the fishing rod (wasm/accra-phys rod.rs EV_ROD: what), where (three.js), and three numbers of its own */
+  | { type: 'rod'; what: number; x: number; y: number; z: number; a: number; b: number; c: number }
+  /** something happened with what is in the hands (HANDS_EV: what), where (three.js), and three numbers of its own */
+  | { type: 'held'; what: number; x: number; y: number; z: number; a: number; b: number; c: number }
+  | { type: 'craftLeft'; id: number; x: number; y: number; z: number; heading: number; water: number }
   | { type: 'dented'; slot: number; model: number; pos: Float32Array; nrm: Float32Array; broken?: Uint8Array }
   /** what the game took from the street and handed back (src/game/link.ts commands): the page hides the street's copy */
   | { type: 'streetTaken'; c: Float32Array }

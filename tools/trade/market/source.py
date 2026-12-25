@@ -1,9 +1,9 @@
 """What the market family takes out of Kobina's models (read only), into pipeline/cache/trade/market/src, 19 Dec 2026:
 
   <name>.npz        a model's triangles as corners: positions (y up), uvs (v down), the mesh each is of
-  crate_*, fish_*, cs2/*, metal_scratched.png    the pictures of market_stock.glb, smoked-fish.zip, the CS2 pack, the corn
+  crate_*, cs2/*, metal_scratched.png    the pictures of market_stock.glb, the CS2 pack, the corn
 
-  $(uv run ...) python tools/trade/market/source.py "<his folder>" "<smoked-fish.zip, unpacked>"
+  $(uv run ...) python tools/trade/market/source.py "<his folder>"
 """
 import io
 import json
@@ -16,7 +16,7 @@ from PIL import Image
 
 OUT = Path(__file__).resolve().parents[3] / 'pipeline/cache/trade/market/src'
 (OUT / 'cs2').mkdir(parents=True, exist_ok=True)
-HIS, FISH = Path(sys.argv[1]), Path(sys.argv[2])
+HIS = Path(sys.argv[1])
 Image.MAX_IMAGE_PIXELS = None
 
 
@@ -63,29 +63,8 @@ def glb(f, pics):
     return np.concatenate(P).astype(np.float32), np.concatenate(T).astype(np.float32), np.array(M)
 
 
-def obj(f):
-    v, t, F = [], [], []
-    for line in open(f):
-        s = line.split()
-        if not s:
-            continue
-        if s[0] == 'v':
-            v.append([float(x) for x in s[1:4]])
-        elif s[0] == 'vt':
-            t.append([float(x) for x in s[1:3]])
-        elif s[0] == 'f':
-            q = [[int(x) for x in c.split('/')[:2]] for c in s[1:]]
-            F += [(q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)]
-    v, t, F = np.array(v), np.array(t), np.array(F)
-    F = np.where(F > 0, F - 1, F + np.array([len(v), len(t)]))
-    uv = t[F[..., 1]]
-    return v[F[..., 0]].astype(np.float32), np.stack([uv[..., 0], 1 - uv[..., 1]], -1).astype(np.float32), np.array(['fish'] * len(F))
-
-
 for name, r in {'cs2': glb(HIS / 'free__fruits_and_vegetables_pack_cs2.glb', lambda k: f'cs2/Image_{k}.png'),
-                'crate': glb(HIS / 'market_stock.glb', lambda k: ('crate_color.png', 'crate_normal.png')[k]), 'fish': obj(FISH / 'model_0.obj')}.items():
+                'crate': glb(HIS / 'market_stock.glb', lambda k: ('crate_color.png', 'crate_normal.png')[k])}.items():
     np.savez_compressed(OUT / f'{name}.npz', p=r[0], t=r[1], m=r[2])
     print(name, r[0].shape, r[0].reshape(-1, 3).min(0), r[0].reshape(-1, 3).max(0), sorted(set(r[2])))
-for k in ('color', 'normal'):
-    Image.open(FISH / f'Am151_052_{k}.png').convert('RGB').resize((2048, 2048), Image.LANCZOS).save(OUT / f'fish_{k}.png')
 Image.open(HIS / 'Roasted Corn 001/Metal_Texture_001.png').convert('RGB').save(OUT / 'metal_scratched.png')

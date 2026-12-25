@@ -266,7 +266,6 @@ if 'pics' in ONLY:
     d.mkdir(exist_ok=True)
     Image.MAX_IMAGE_PIXELS = None
     rgb = lambda n: Image.open(HIS / n).convert('RGB')
-    rgb('smoked-fish/Am151_052_color.png').crop((3400, 1850, 3680, 2600)).save(d / 'flesh.png')
     rgb('Straw Sun Hat/DefaultMaterial_Base_Color.png').crop((2300, 700, 3500, 1900)).resize((600, 600), Image.LANCZOS).save(d / 'weave.png')
     rgb('Roasted Corn 001/Metal_Texture_001.png').resize((512, 1024)).save(d / 'metal.png')
     _, _, pic = load(HIS / 'vintage_popcorn_cart.glb')

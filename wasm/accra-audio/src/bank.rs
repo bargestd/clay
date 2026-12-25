@@ -13,8 +13,10 @@ pub const KIT_CAP: usize = 8;
 pub const SET_CAP: usize = 16;
 pub const SK_REC: usize = 2 + 2 * SET_CAP;
 pub const SK_CAP: usize = 24;
-/// the tables' length: the clips, the kits, the one-shot kits, then the air brakes' clip
-pub const TABLE_LEN: usize = CLIP_CAP * CLIP_REC + KIT_CAP * KIT_REC + SK_CAP * SK_REC + 1;
+/// what runs on (run.rs): the clip of each
+pub const RUNS: usize = 8;
+/// the tables' length: the clips, the kits, the one-shot kits, what runs on, then the air brakes' clip
+pub const TABLE_LEN: usize = CLIP_CAP * CLIP_REC + KIT_CAP * KIT_REC + SK_CAP * SK_REC + RUNS + 1;
 
 #[derive(Clone, Copy, Default)]
 pub struct Clip {
@@ -46,6 +48,7 @@ pub struct Bank {
     pub clips: [Clip; CLIP_CAP],
     pub kits: [Kit; KIT_CAP],
     pub shots: [ShotKit; SK_CAP],
+    pub runs: [i32; RUNS],
     pub ready: bool,
     /// a lorry's or bus's air brakes (engine.rs)
     pub air_brake: i32,
@@ -61,6 +64,7 @@ impl Bank {
             clips: [Clip::default(); CLIP_CAP],
             kits: [Kit { idle: [-1, -1], drive: -1, high: -1, pitch: 1.0, gain: 1.0 }; KIT_CAP],
             shots: [ShotKit { n: [0, 0], set: [[-1; SET_CAP]; 2] }; SK_CAP],
+            runs: [-1; RUNS],
             ready: false,
             air_brake: -1,
             table: [0.0; TABLE_LEN],
@@ -108,6 +112,8 @@ impl Bank {
             }
             self.shots[k] = s;
         }
+        let o = o + SK_CAP * SK_REC;
+        self.runs = std::array::from_fn(|k| t[o + k] as i32);
         self.air_brake = t[TABLE_LEN - 1] as i32;
         self.ready = true;
     }

@@ -91,13 +91,14 @@ export function analyticDfg(fs: string): string {
   return s;
 }
 
-/** Replaces three's fog on ground-level surfaces: haze grows with distance, never quite hides distant terrain. */
+/** Replaces three's fog on ground-level surfaces: haze grows with distance, never quite hides distant terrain (under the plain sea, where it is a few
+ * metres deep, it hides all: src/render/water/plainUnder.ts). */
 export const HAZE_FOG = /* glsl */ `
   #ifdef USE_FOG
     {
       float hzd = length(vHazeW - cameraPosition);
       float hz = 1.0 - exp(-pow(hzd / uHaze, 1.3));
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(hz, 0.0, 0.9));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(hz, 0.0, uHaze < 100.0 ? 1.0 : 0.9));
     }
   #endif`;
 export const HAZE_PARS = /* glsl */ `uniform float uHaze;`;

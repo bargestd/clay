@@ -49,7 +49,7 @@ one: his pictures for them are smooth gradients, and Accra's roasted corn is pal
 | `corn-roast-2` | 328 | 36 | the same, other cobs up |
 | `corn-raw` | 552 | 90 | the same cobs, raw colours |
 | `corn-husk` | 763 | 56 | the same, husks and silk made |
-| `plantain-roast` | 292 | 60 | made; flesh from his smoked-fish scan recoloured, burns laid on |
+| `plantain-roast` | 292 | 60 | made; flesh from Poly Haven teak_veneer's grain recoloured (since 25 Dec 2026), burns laid on |
 | `groundnut-twists` | 346 | 54 | made; nuts thrown in and baked |
 | `drum-grill` | 529 | 44 | made 0.88 x 0.58; metal scans, embers from his charcoal |
 | `coal-pot` | 409 | 49 | made; metal scans, the same embers |
@@ -104,7 +104,7 @@ colours taken from the photograph. The photograph itself is a small mirrored one
 | popcorn_machine__boxes_psx.glb | Bonvikt | CC BY 4.0 | looked at, not used |
 | Roasted Corn 001.zip | not given | **none in the zip** | corn, charcoal, embers |
 | Straw Sun Hat | not given | **none in the zip** | the fan's weave |
-| smoked fish | not given | **none in the zip** | plantain flesh |
+| Poly Haven teak_veneer (since 25 Dec 2026, in place of the smoked fish scan, which had no licence) | Poly Haven | CC0 | plantain flesh |
 | ambientCG PaintedMetal004, PaintedMetal006, Metal041B, PaintedWood007A, Planks023A, Fabric030, Plastic010 | ambientCG | CC0 | metal, wood, sacking, plastic |
 
 No brand is on anything: the signs read POPCORN, "Fresh popcorn, hot & crispy" and "Ice cold, sobolo, pineapple, ginger, water".
@@ -156,7 +156,7 @@ at their true distances, and any cost in the frame.
 
 1. **ATTRIBUTION.md** needs three CC BY 4.0 entries: "Popcorn Machine" by Georgiy_Liahov, "Vintage Popcorn Cart" by
    Nikki_Maru (NK690), "Espresso Machine + Juice Dispenser (Low Poly)" by Renend Studio (links in the table above). The
-   three zips (corn, sun hat, smoked fish) carry no licence: whether they may ship is Kobina's to say.
+   two zips (corn, sun hat) carry no licence (a third, the smoked fish, is no longer used: 25 Dec 2026): whether they may ship is Kobina's to say.
 2. **Hours and names** (19 Dec, later): each recipe has `open` (corn and plantain 10 to 22, the coal pot 12 to 22, popcorn
    11 to 21, juice and the ice chest 9 to 20, after the research file's table of hours; the last two groups are my guess,
    it has no row for them) and `colourNames`. None has a `shut` form: the stand is packed up and gone. The seated sellers

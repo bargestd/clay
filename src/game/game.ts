@@ -170,6 +170,8 @@ export class GameMode {
 
   constructor(private readonly o: GameOptions) {
     this.input = new GameInput(o.canvas);
+    if (o.held) o.held.tell = (t, s) => this.hud(t, s);
+    if (o.angling) { o.angling.send = (m) => this.send(m); o.angling.tell = (t, s) => this.hud(t, s); }
     for (const p of o.manifest.packs) this.packs.set(`${p.i},${p.j}`, p);
     // the collision jobs' results come back through the pool's one handler, which the streaming owns: take ours first
     const pass = o.pool.onResult;
@@ -526,6 +528,7 @@ export class GameMode {
       for (const [k, job] of this.jobs) if (k >= 4 * (1 << 24)) { this.o.pool.cancel(job); this.jobs.delete(k); }
       this.send({ type: 'stands' });
     }
+    if (this.o.angling) inp.pressed = this.o.angling.presses(inp.pressed);
     const sh = this.shared;
     if (sh) {
       sh.input.set(a);

@@ -12,15 +12,18 @@
 //   Formations' levels end by their size (a 15 m outcrop stays detailed further than a sponge), and their stone is
 //   mottled in the fragment shader. In the fragment: the caustic web the terrain's bed has (the same noise, the same
 //   clock), its colour times its plant's.
-// - Fish: one instanced draw a species a level (near and far), the groups the worker chose (in range and in view), set
-//   when the choice changes. Each fish swims in the vertex shader from the clock: its group's path round its point, its
-//   place in the group, a little wander of its own, its body bending in its species' wave (a tuna's stiff body and fast
-//   tail, a shark's slow sweep, a mudfish's wriggle); in a chase, the bait mills round its ball's axis, squeezes as a
-//   predator comes and parts round its path, the predators on a rose through the ball. Their marks (a tuna's golden band,
-//   a mackerel's bars, a marlin's stripes, a shark's ragged belly line and gill slits) in the fragment shader.
+// - Fish: one instanced draw a species a level, each its own list of fish: the groups the worker chose (in range and in view), and of those the fish
+//   that may be drawn at the level before the next answer, by where each swims at the page's clock (the worker works that out as the shader does,
+//   and is asked three times a second while there are fish; a list like the last is not sent). Each fish swims in the vertex shader from the
+//   clock (fishGlsl.ts): its group's path round its point, its place in the group, a little wander of its own; in a chase, the bait mills round
+//   its ball's axis, squeezes as a predator comes and parts round its path, the predators on a rose through the ball. The bodies are the fish
+//   kit's, swimming its way, at four levels (kitFish.ts, 25 Dec 2026), fetched when the eye first comes to the water; those the kit has not (the silver catfish, the
+//   mudfish, the sharks, the marlin) are made the way its maker makes his (tools/fish/own), and drawn as his are.
 // - Plankton: plankton.ts.
-// Nothing is drawn or asked with the camera out of the water (from above, gpuocean's surface covers what is under it;
-// with the Water hidden in the editor it shows from above too); with no area and the ambient layer off nothing is made.
+// From over the water (`above`) what the surface lets through is drawn, shallow beds and what keeps to the surface or leaps out of it (leaps are
+// worked out from the clock, here and in Rust: life.rs), and out of sight of any water nothing is drawn or asked. With no area and the ambient
+// layer off nothing is made. With no room for
+// plants (Quality.seaLifeCap 0: Low and Medium, over and under their plain sheet) there are fish alone, and no plant's or rock's model is made.
 // Each kind has an eye in the editor and numbers of its own (src/render/water/seaParts.ts): the worker leaves a hidden
 // kind out of what it sends, and one kind may be held alone for a close look (`hold`: the editor's Inspect).
 import * as THREE from 'three';
@@ -28,44 +31,27 @@ import type { SeaKindRec, SeaLifeAmbientRec, SeaLifeRec } from '../../data/world
 import { memory } from '../../stream/memory';
 import type { SharedUniforms } from '../materials';
 import { place } from '../placeWorker';
-import { fishPose, FORMATION_HEIGHT } from '../../gen/place/seaLayout';
+import { warmPrograms } from '../warm';
+import { NO_PROBE_LAYER } from '../lighting/probes';
+import { fishAt, fishMet, fishReady, Leaping } from './fishAt';
+import { fishTold, LEAPS, FISH_HEAD, FISH_MAIN, FISH_THIN, type FishUniforms } from './fishGlsl';
+import { anotherKitGeometry, dropKitGeometry, fishStandIns, kitFishMaterial, loadKitFish, type KitFish } from './kitFish';
+import { CAUSTIC_GLSL } from './light';
 import type { NearAns } from '../../gen/place/seaLife';
 import { SEA_PART, seaShow } from '../water/seaParts';
 import { BED_GLSL, bedLook, lifeEnd } from '../water/bedGlsl';
 import type { SeaMesh, SeaModels } from './models';
 import { Plankton } from './plankton';
-import { FISH, FISH_FADE, FISH_INDEX, FISH_INST, FISH_LODS, FISH_NEAR_LEN, FORMATION_LODS, LIFE_HEAD, PLANTS, PLANT_FADE, PLANT_LODS, plantRoom, SEA_INST, SIZE_FADE, SIZE_LODS, SURGE } from './species';
+import { SPLASH_TRIS, splashGeometry, splashMaterial } from './splash';
+import { FISH, FISH_END, FISH_INDEX, FISH_INST, FISH_PX, FISH_ROWS, FORMATION_HEIGHT, FORMATION_LODS, LIFE_HEAD, PLANTS, PLANT_FADE, PLANT_LODS, plantRoom, ROLE_AT, SEA_INST, SIZE_FADE, SIZE_LODS, SURGE } from './species';
 
-export interface SeaLifeQuality { range: number; cap: number; fish: number; ambient: number; chase: number; plankton: number }
+export interface SeaLifeQuality { range: number; cap: number; fish: number; ambient: number; chase: number; plankton: number;
+  /** the side of the kit's fish's pictures (px), and how many of its pixels a fish counts for when its level of detail is chosen (1: all) */
+  pictures: number; fishLod: number;
+  /** the drawn sea's height at a place (`level`) */
+  level?: ((x: number, z: number) => number) | null }
 
 export interface SeaArea { id: string; box: [number, number, number, number, number]; plants: number; fish: number; water: number }
-
-/** the caustic web and the noise it is made of (as the terrain's: src/render/terrain.ts) */
-const CAUSTIC_GLSL = `
-  uniform vec2 uCaust;
-  float slHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-  float slNoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(slHash(i), slHash(i + vec2(1,0)), u.x), mix(slHash(i + vec2(0,1)), slHash(i + vec2(1,1)), u.x), u.y); }
-  float slCaustic(vec3 wp, vec3 n){
-    // (too little of it to change a colour: the noise is not worked out)
-    float k = uCaust.x * 2.5 * exp(-max(0.0, -wp.y) * 0.12) * clamp(n.y * 0.7 + 0.3, 0.0, 1.0);
-    if (k < 0.001) return 1.0;
-    vec2 cp = vec2(wp.x, -wp.z) * 0.45;
-    float c1 = slNoise(cp + vec2(uCaust.y * 0.31, uCaust.y * 0.17)), c2 = slNoise(cp * 1.37 - vec2(uCaust.y * 0.23, -uCaust.y * 0.29));
-    float web = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 6.0);
-    return 1.0 + web * k;
-  }
-  // a pixel's place in a dithered fade (interleaved gradient noise)
-  float slDither(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
-  // the light left at a depth under the surface (uWaterY): darker and less red the deeper, as the terrain's bed goes from
-  // wet sand to dark silt (terrain.ts), so what lives on it is not lit brighter than it
-  // (with step 2's bed, uBedLook, the water over a thing takes its light, over the bed as over what stands on it: the composite's
-  // fromIn, gpuocean/composite.ts. Darkened here as well, every rock was a black shape, 23 Dec 2026)
-  uniform float uWaterY;
-  uniform float uBedLook;
-  vec3 slDeep(vec3 wp){ if (uBedLook > 0.5) return vec3(1.0);
-    float d = max(0.0, uWaterY - wp.y);
-    return mix(1.0, 0.45, smoothstep(1.0, 14.0, d)) * mix(1.0, 0.8, smoothstep(10.0, 45.0, d)) * vec3(max(0.5, exp(-0.035 * d)), max(0.75, exp(-0.01 * d)), 1.0); }`;
 
 export interface PlantUniforms { uSeaLod: { value: THREE.Vector4 }; uSurge: { value: THREE.Vector4 }; uCaust: { value: THREE.Vector2 }; uSeaT: { value: number }; uWaterY: { value: number } }
 
@@ -272,191 +258,6 @@ export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false, 
   return m;
 }
 
-/** the fish's marks, by species (FISH's order), in linear colour: drawn on the body (not the fins or eyes) from where the
- *  pixel is along it (u) and round it (phi, 0 the back .. pi the belly) */
-const MARKS_GLSL = `
-  vec3 fishMarks(vec3 c, vec3 b, float sp) {
-    float u = b.x, phi = b.y * 3.14159;
-    if (b.z > 0.25) return c;
-    int s = int(sp + 0.5);
-    if (s == ${FISH_INDEX.sardinella} || s == ${FISH_INDEX.maderensis}) {
-      // the sardines: the round sardinella's golden stripe along its middle and a dark spot at its gill cover's top; the
-      // Madeiran's a faint stripe, a dark spot at its gill cover's back edge and one at its dorsal fin's front
-      bool r = s == ${FISH_INDEX.sardinella};
-      float stripe = (1.0 - smoothstep(0.035, 0.07, abs(phi - 1.32))) * smoothstep(0.14, 0.2, u) * (1.0 - smoothstep(0.7, 0.78, u));
-      c = mix(c, vec3(0.62, 0.48, 0.16), stripe * (r ? 0.8 : 0.3));
-      float spot = 1.0 - smoothstep(0.012, 0.02, length(vec2((u - (r ? 0.19 : 0.205)) * 1.6, (phi - (r ? 0.9 : 1.05)) * 0.12)));
-      float dor = r ? 0.0 : 1.0 - smoothstep(0.012, 0.02, length(vec2((u - 0.37) * 1.4, phi * 0.12)));
-      c = mix(c, vec3(0.03, 0.04, 0.05), max(spot, dor) * 0.85);
-    } else if (s == ${FISH_INDEX.mackerel}) {
-      // the chub mackerel's back: dark wavy bars, slanting, above the lateral line (the "tiger")
-      float z = sin(u * 92.0 + 3.2 * sin(phi * 8.0 + u * 26.0));
-      float on = smoothstep(0.1, 0.45, z) * (1.0 - smoothstep(0.95, 1.2, phi)) * smoothstep(0.06, 0.12, u) * (1.0 - smoothstep(0.76, 0.82, u));
-      c = mix(c, c * vec3(0.12, 0.16, 0.16), on * 0.9);
-    } else if (s == ${FISH_INDEX.tuna}) {
-      // the yellowfin's golden band along its flank, the rows of pale spots and bars on its belly
-      float band = (1.0 - smoothstep(0.05, 0.13, abs(phi - 1.18))) * smoothstep(0.06, 0.12, u) * (1.0 - smoothstep(0.55, 0.72, u));
-      c = mix(c, vec3(0.78, 0.48, 0.03), band * 0.9);
-      float spots = step(0.72, sin(u * 125.0)) * step(0.45, fract(phi * 5.0)) * smoothstep(1.85, 2.1, phi) * smoothstep(0.25, 0.3, u) * (1.0 - smoothstep(0.7, 0.75, u));
-      c = mix(c, vec3(0.92, 0.94, 0.96), spots * 0.55);
-    } else if (s == ${FISH_INDEX.mudfish}) {
-      // the mudfish's marbling
-      float m = slNoise(vec2(u * 26.0, phi * 4.0)) * 0.65 + slNoise(vec2(u * 61.0, phi * 9.0)) * 0.35;
-      c *= mix(1.0, 0.42, smoothstep(0.45, 0.7, m) * (1.0 - smoothstep(1.9, 2.3, phi)));
-    } else if (s == ${FISH_INDEX.white} || s == ${FISH_INDEX.hammerhead}) {
-      // a shark: the grey back meets the white belly on a sharp, ragged line; five gill slits
-      bool w = s == ${FISH_INDEX.white};
-      float edge = (w ? 1.6 : 1.68) + 0.16 * (slNoise(vec2(u * 15.0, 1.3)) - 0.5) + 0.05 * sin(u * 37.0);
-      float belly = smoothstep(edge - 0.03, edge + 0.03, phi);
-      c = mix(w ? vec3(0.1, 0.123, 0.14) : vec3(0.15, 0.138, 0.098), w ? vec3(0.8, 0.83, 0.83) : vec3(0.77, 0.75, 0.7), belly);
-      float g = step(0.165, u) * step(u, 0.255) * step(0.78, fract((u - 0.165) / 0.018)) * step(0.95, phi) * step(phi, 1.85);
-      c *= 1.0 - 0.65 * g;
-    } else if (s == ${FISH_INDEX.marlin}) {
-      // the blue marlin's pale cobalt stripes down its flanks
-      float bar = smoothstep(0.55, 0.85, sin(u * 6.2832 * 15.0)) * smoothstep(0.45, 0.7, phi) * (1.0 - smoothstep(1.65, 1.95, phi)) * smoothstep(0.14, 0.2, u) * (1.0 - smoothstep(0.72, 0.8, u));
-      c = mix(c, vec3(0.18, 0.4, 0.82), bar * 0.8);
-    }
-    return c;
-  }`;
-
-/** a fish's material (near or far level): its swimming in the vertex shader from the clock */
-export function fishMaterial(u: { uFishLod: { value: THREE.Vector4 }; uCaust: { value: THREE.Vector2 }; uSeaT: { value: number }; uSwim: { value: THREE.Vector4[] }; uWaterY: { value: number } }, far: boolean): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
-  m.defines = { FISH_FAR: far ? 1 : 0, FISH_SPECIES: FISH.length };
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uSeaT: u.uSeaT, uFishLod: u.uFishLod, uCaust: u.uCaust, uSwim: u.uSwim, uWaterY: u.uWaterY, uBedLook: bedLook });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute vec4 aFA; attribute vec4 aFB; attribute vec4 aFC; attribute vec4 aFD; attribute vec4 aExt; attribute vec2 aBody;
-        uniform float uSeaT; uniform vec4 uFishLod; uniform vec4 uSwim[FISH_SPECIES];
-        varying float vSeaW; varying vec3 vSeaP; varying vec2 vSeaMat; varying vec3 vBody; varying float vSp;
-        // a group's path round its point, and its rate of change
-        vec3 fPath(float a, vec3 c, float R, float bob, float ph) {
-          return c + vec3(R * (cos(a) + 0.25 * cos(2.0 * a + ph)), bob * sin(1.3 * a + ph * 2.0), R * (0.75 * sin(a) + 0.25 * sin(2.0 * a + 1.7))); }
-        vec3 fPathD(float a, float R, float bob, float ph) {
-          return vec3(R * (-sin(a) - 0.5 * sin(2.0 * a + ph)), bob * 1.3 * cos(1.3 * a + ph * 2.0), R * (0.75 * cos(a) + 0.5 * cos(2.0 * a + 1.7))); }
-        // a predator round its bait ball: a four-petalled rose through it, turned by rot, rising to it from below; and
-        // its rate of change with the angle
-        void fRose(float th, float rot, float A, float vA, out vec3 p, out vec3 d) {
-          float c2 = cos(2.0 * th), s2 = sin(2.0 * th), r = A * c2, dr = -2.0 * A * s2, cr = cos(th + rot), sr = sin(th + rot);
-          p = vec3(r * cr, -vA * c2 * c2, r * sr);
-          d = vec3(dr * cr - r * sr, 2.0 * vA * sin(4.0 * th), dr * sr + r * cr); }`)
-      .replace('#include <beginnormal_vertex>', `
-        float fT = uSeaT, fR = max(aFA.w, 1.0), fOm = aFB.x, fLen = aFB.w;
-        float fSpI = mod(aFD.w, 16.0), fRole = mod(floor(aFD.w / 16.0), 4.0), fNP = floor(aFD.w / 64.0);
-        vec3 fPos = vec3(0.0), fFwd = vec3(1.0, 0.0, 0.0);
-        float fBeatK = 1.0, fAmpK = 1.0;
-        // first where it is roughly (its place on its group's path, or its ball's middle) and how far from there it can
-        // be: none of the rest is worked out for a fish out of this level's band, or behind the camera
-        float fA0 = fOm * fT + aFB.y + (fRole < 0.5 ? aFC.x / fR * sign(fOm) : 0.0);
-        vec3 fAnchor = fPath(fA0, aFA.xyz, fR, fRole < 0.5 ? aFB.z : 0.25, aFB.y);
-        float fMargin = fLen + (fRole < 0.5 ? abs(aFC.y) + abs(aFC.z) + 0.5 : fRole < 1.5 ? aFC.x + abs(aFC.y) + 0.15 * aFD.x : aFD.x + 1.0);
-        float fD0 = distance(cameraPosition, fAnchor), fB1 = max(uFishLod.x, fLen * uFishLod.w);
-        vec3 fCamFwd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
-        #if FISH_FAR
-          bool fCull = fD0 + fMargin < fB1 - uFishLod.z || fD0 - fMargin > uFishLod.y;
-        #else
-          bool fCull = fD0 - fMargin > fB1;
-        #endif
-        fCull = fCull || dot(fAnchor - cameraPosition, fCamFwd) < -fMargin;
-        if (fCull) {
-          fPos = fAnchor;
-        } else if (fRole < 0.5) {
-          // a shoal's or a lone fish: where it is on its group's path, earlier for those behind (x: m forward)
-          float fA = fOm * fT + aFB.y + aFC.x / fR * sign(fOm);
-          vec3 fP = fPath(fA, aFA.xyz, fR, aFB.z, aFB.y), fV = fPathD(fA, fR, aFB.z, aFB.y) * fOm;
-          // (its heading: along the path, never steeper than it is level)
-          float fH = length(fV.xz) + 0.001;
-          fFwd = normalize(vec3(fV.x + 0.001, clamp(fV.y, -0.5 * fH, 0.5 * fH), fV.z));
-          vec3 fS0 = normalize(cross(fFwd, vec3(0.0, 1.0, 0.0))), fU0 = cross(fS0, fFwd);
-          // its own wander about its place, and its heading turned with it
-          float fW1 = sin(fT * 0.71 + aFC.w), fW2 = sin(fT * 0.53 + aFC.w * 1.7);
-          fPos = fP + fS0 * (aFC.z + 0.35 * fW1) + fU0 * (aFC.y + 0.15 * fW2);
-          fFwd = normalize(fFwd + fS0 * 0.18 * cos(fT * 0.71 + aFC.w));
-        } else {
-          // a chase: the ball's middle on its slow path; the predators' rose (reach, turn rate, phase) round it
-          float fA = fOm * fT + aFB.y, A = aFD.x, w = aFD.y, phi = aFD.z, vA = aFB.z;
-          vec3 C = fPath(fA, aFA.xyz, fR, 0.25, aFB.y), CV = fPathD(fA, fR, 0.25, aFB.y) * fOm, rp, rd;
-          if (fRole > 1.5) {
-            float j = aFC.x, th = w * fT + phi + j * 1.9;
-            fRose(th, phi * 1.7 + j * 0.8, A, vA, rp, rd);
-            fPos = C + rp + vec3(0.0, aFC.y, 0.0);
-            vec3 v = rd * w + CV;
-            float h = length(v.xz) + 0.001;
-            fFwd = normalize(vec3(v.x + 0.001, clamp(v.y, -0.6 * h, 0.6 * h), v.z));
-            // (a hard beat through the ball, easing at the turns)
-            fAmpK = 0.8 + 0.6 * smoothstep(0.4 * A * w, 1.6 * A * w, length(rd * w));
-            fBeatK = 1.25;
-          } else {
-            // the bait: milling round the ball's axis; the ball squeezed as a predator comes, parted round its path
-            float rh = aFC.x, th = aFC.z + 1.1 / max(rh, 0.35) * fT, rf = 0.2 * A, nearP = 0.0, flee = 0.0;
-            vec3 off = vec3(cos(th) * rh, aFC.y, sin(th) * rh), fw = vec3(-sin(th), 0.0, cos(th)), push = vec3(0.0);
-            for (int k = 0; k < 7; k++) {
-              if (float(k) >= fNP) break;
-              float pk = float(k);
-              fRose(w * fT + phi + pk * 1.9, phi * 1.7 + pk * 0.8, A, vA, rp, rd);
-              vec3 H = normalize(rd * w + CV + vec3(0.0, 1e-4, 0.0)), d = off - rp;
-              nearP = max(nearP, 1.0 - smoothstep(rf, 3.5 * rf, length(rp)));
-              float al = dot(d, H);
-              vec3 pp = d - H * al;
-              float pr = length(pp), wk = (1.0 - smoothstep(0.0, rf, pr)) * (1.0 - smoothstep(0.4 * rf, 2.0 * rf, abs(al - 0.3 * rf)));
-              vec3 pn = pr > 1e-3 ? pp / pr : vec3(0.0, 1.0, 0.0);
-              push += pn * wk * rf * 0.75;
-              fw += (pn * 2.5 + H * 0.6) * wk;
-              flee = max(flee, wk);
-            }
-            fPos = C + off * (1.0 - 0.28 * nearP) + push;
-            fFwd = normalize(fw + vec3(0.0, 1e-4, 0.0));
-            fAmpK = 1.0 + 0.8 * flee;
-            fBeatK = 1.35;
-          }
-        }
-        vec3 fSide = normalize(cross(fFwd, vec3(0.0, 1.0, 0.0)));
-        vec3 fUp = cross(fSide, fFwd);
-        // its level by its distance: the near one to at least so many of its own lengths
-        float fD = distance(cameraPosition, fPos);
-        float fS1 = smoothstep(fB1 - uFishLod.z, fB1, fD), fS2 = smoothstep(uFishLod.y - uFishLod.z, uFishLod.y, fD);
-        #if FISH_FAR
-          vSeaW = fS1 * (1.0 - fS2);
-        #else
-          vSeaW = 1.0 - fS1;
-        #endif
-        if (fCull) vSeaW = 0.0;
-        vSeaMat = aExt.zw;
-        vBody = vec3(aExt.x, aBody.x, aBody.y);
-        vSp = fSpI;
-        mat3 fRot = mat3(fFwd, fUp, fSide);
-        vec3 objectNormal = fRot * normal;
-        #ifdef USE_TANGENT
-          vec3 objectTangent = vec3(tangent.xyz);
-        #endif`)
-      .replace('#include <begin_vertex>', `
-        // swimming: the body bent side to side in its species' wave running to the tail (uSwim: the wave's radians along
-        // the body, the beat's rate), each fish its own phase and a little of its own rate
-        vec4 fSw = uSwim[int(fSpI + 0.5)];
-        float fBeat = sin(aExt.x * fSw.x - fT * fSw.y * fBeatK * (0.9 + 0.2 * fract(aFC.w * 1.7)) - aFC.w * 3.0);
-        vec3 transformed = position;
-        transformed.z += aExt.y * 0.2 * fAmpK * fBeat;
-        transformed = fRot * (transformed * fLen) + fPos;
-        if (vSeaW <= 0.0) transformed = fPos;
-        vSeaP = transformed;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying float vSeaW; varying vec3 vSeaP; varying vec2 vSeaMat; varying vec3 vBody; varying float vSp;
-        ${CAUSTIC_GLSL}
-        ${MARKS_GLSL}`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        { float n = slDither(); if ((FISH_FAR > 0 ? 1.0 - n : n) >= vSeaW) discard; }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb = fishMarks(diffuseColor.rgb, vBody, vSp);
-        diffuseColor.rgb *= slCaustic(vSeaP, vec3(0.0, 1.0, 0.0)) * slDeep(vSeaP);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.05, vSeaMat.x);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSeaMat.y;');
-  };
-  m.customProgramCacheKey = () => `sealife-fish-${far ? 1 : 0}`;
-  return m;
-}
-
 /** a model's arrays as a geometry for instancing */
 export function geometryOf(g: SeaMesh): THREE.InstancedBufferGeometry {
   const geo = new THREE.InstancedBufferGeometry();
@@ -464,7 +265,6 @@ export function geometryOf(g: SeaMesh): THREE.InstancedBufferGeometry {
   geo.setAttribute('normal', new THREE.BufferAttribute(g.nrm, 3, true));
   geo.setAttribute('color', new THREE.BufferAttribute(g.col, 3, true));
   geo.setAttribute('aExt', new THREE.BufferAttribute(g.ext, 4, true));
-  if (g.body) geo.setAttribute('aBody', new THREE.BufferAttribute(g.body, 2, true));
   geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
   geo.instanceCount = 0;
   return geo;
@@ -481,31 +281,48 @@ const bytesOf = (g: THREE.BufferGeometry): number => {
 
 /** room for this many of a kind at a level, and of a species of fish, to begin with: a row that needs more is given twice as much. (Room for
  *  the most there may be was 6 MB of plants on Ultra, for the few hundred there are) */
-const PLANT_ROOM = 128, FISH_ROOM = 64;
+const PLANT_ROOM = 128, FISH_ROOM = 16;
+/** how often the worker is asked while there are fish (ms): they swim from one level of detail into the next */
+const FISH_EVERY = 330;
+/** a fish far out of sight, for a program's first draw */
+const FAR_FISH = [0, -1e5, 0, 1, 1, 0, 0, 0.01, 0, 0, 0, 0, 0, 0, 0, 0];
 const dynamic = (n: number, stride: number) => new THREE.InstancedInterleavedBuffer(new Float32Array(n * stride), stride).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
 
 /** `most`: more than this it never holds */
 interface PlantDraw { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; buf: THREE.InstancedInterleavedBuffer; most: number; tris: number }
-/** a species' fish on one buffer: the near model draws the first of them (its geometry's own count), the far one all `n` */
-interface FishDraw { meshes: THREE.Mesh[]; geos: THREE.InstancedBufferGeometry[]; buf: THREE.InstancedInterleavedBuffer; n: number; tris: number[] }
+/** a kind of fish at a level of detail, with its own list of them; `kit`: of the fish kit's shared arrays */
+interface FishDraw { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; buf: THREE.InstancedInterleavedBuffer; tris: number; kit: boolean }
 /** src/gen/place/seaLife.ts seaLifeSelect */
 interface Answer { rows: Float32Array; no: number; fish: boolean; pending: boolean; ms: number; drawn: number; groups: number; chases: number; cells: [number, number, number, number] }
 
 export class SeaLife {
   readonly group = new THREE.Group();
   private readonly u = {
-    uSeaLod: { value: new THREE.Vector4() }, uFishLod: { value: new THREE.Vector4() },
+    uSeaLod: { value: new THREE.Vector4() }, uFishLod: { value: new THREE.Vector2() }, uFishPx: { value: new THREE.Vector4() }, uFishTop: { value: 1e5 }, uLeaps: { value: new Float32Array(LEAPS * 3).fill(-1) }, uFishClear: { value: 0 },
     // (the surge comes in from the south-south-west, as the swell does on Accra's coast: towards -z, a little east)
     uSurge: { value: new THREE.Vector4(SURGE[0], SURGE[1], 0.09, 0.78) },
     uSeaT: { value: 0 },
     /** the surface of the water the camera is in (the sea's 0, or an inland body's level) */
     uWaterY: { value: 0 },
-    // (each species' swimming: its body's wave, its beat, its cruising speed in lengths a second)
-    uSwim: { value: FISH.map((f) => new THREE.Vector4(f.swim[0], f.swim[1], f.swim[2], 0)) },
   };
   private readonly caust: { value: THREE.Vector2 };
   private plants: PlantDraw[] = [];
-  private fish: FishDraw[] = [];
+  /** the fish (FISH's order), each kind's levels; the kit's have none until they are in (`makeKit`) */
+  private fish: FishDraw[][] = FISH.map(() => []);
+  private kit: KitFish | null = null;
+  /** the water those that leap throw up (splash.ts) */
+  private splash: FishDraw | null = null;
+  /** the drawn sea's height at a place (three.js; m), for a fish that leaps out of it: gpuocean's `levelAt`. None: the water lies flat */
+  level: ((x: number, z: number) => number) | null = null;
+  private leaping: Leaping | null = null;
+  /** the sea is Low's and Medium's plain sheet: the fish seen into it from above are drawn after it (kitFish.ts) */
+  private plain = false;
+  private after = 0;
+  private kitMade: Promise<void> | null = null;
+  /** the materials of the stand-ins (standIn), which hold the fish's programs until the kit has come */
+  private standins: THREE.Material[] = [];
+  /** how many pixels high a thing of a metre is a metre off: what the fish's levels were last asked for with, and as they are drawn */
+  private focal = 900;
   private plankton: Plankton | null = null;
   private made: Promise<void> | null = null;
   /** the models made and their programs used: answers may be put in */
@@ -538,8 +355,12 @@ export class SeaLife {
   /** the water the camera is in (main.ts water()): its surface, inland or the sea */
   private wLevel = 0;
   private wInland = false;
+  /** how high the sea stands (m), as the fish's shader takes it (uFishTop) */
+  private get seaUp(): number { return this.above ? this.tide : this.wInland ? 0 : this.wLevel; }
   /** the look-dev seam's clock, held (null: the page's) */
   private held: number | null = null;
+  /** how far that clock is ahead of the page's (s): the surf page's buttons bring a leap nearer */
+  private ahead = 0;
   /** the plants and fish drawn now, and the worker's last answer, for the readout */
   drawnPlants = 0;
   drawnFish = 0;
@@ -570,6 +391,7 @@ export class SeaLife {
     this.bands();
     this.amb = q.ambient;
     this.chases = q.chase;
+    this.level = q.level ?? null;
     // (look-dev, dev builds only: a fish of a species, or a chase, pinned in front of the camera and held still for a
     // picture; tools/editor/sealifeshots.mjs)
     if (import.meta.env.DEV) (window as unknown as { __seaShow?: (sp: string) => Promise<unknown> }).__seaShow = (sp: string) => {
@@ -581,10 +403,9 @@ export class SeaLife {
   /** the models (once), the meshes round them, their programs used before anything shows */
   private make(): Promise<void> {
     return (this.made ??= (async () => {
-      const models = await place<SeaModels>({ type: 'sealifeModels' });
+      const models = await place<SeaModels>({ type: 'sealifeModels', plants: this.q.cap > 0 });
       const pu = { ...this.u, uCaust: this.caust };
       const front = plantMaterial(pu, THREE.FrontSide, false, true), double = plantMaterial(pu, THREE.DoubleSide, false, true), rock = plantMaterial(pu, THREE.FrontSide, true, true);
-      const fishMats = [fishMaterial(pu, false), fishMaterial(pu, true)];
       let bytes = models.bytes;
       // the plants: a draw a kind a level
       models.plants.forEach((levels, k) => levels.forEach((g, lod) => {
@@ -599,20 +420,6 @@ export class SeaLife {
         this.group.add(mesh);
         bytes += buf.array.byteLength;
       }));
-      // the fish: a draw a species a level, on one buffer of its fish
-      const fishCap = Math.max(1, this.q.fish);
-      this.fish = models.fish.map((levels, f) => {
-        const buf = dynamic(Math.min(fishCap, FISH_ROOM), FISH_INST);
-        const geos = levels.map((g) => { const geo = geometryOf(g); this.setFishBuffer(geo, buf); return geo; });
-        const meshes = geos.map((geo, lod) => {
-          const mesh = new THREE.Mesh(geo, fishMats[lod]);
-          Object.assign(mesh, { frustumCulled: false, matrixAutoUpdate: false, visible: false, name: `sealife_${FISH[f].id}_${lod}` });
-          this.group.add(mesh);
-          return mesh;
-        });
-        bytes += buf.array.byteLength;
-        return { meshes, geos, buf, n: 0, tris: levels.map((g) => g.tris) };
-      });
       if (this.q.plankton > 0) {
         this.plankton = new Plankton(this.q.plankton, this.u.uSeaT, this.u.uSurge);
         this.group.add(this.plankton.mesh);
@@ -623,17 +430,82 @@ export class SeaLife {
       // (each program drawn once, with a plant or fish far out of sight, before the first one shows: its first use is
       // then not in flight)
       for (const p of this.plants) { (p.buf.array as Float32Array).set([0, -1e5, 0, 1, 10, 1, 0, 0]); p.geo.instanceCount = 1; p.mesh.visible = true; }
-      for (const f of this.fish) { (f.buf.array as Float32Array).set([0, -1e5, 0, 1, 1, 0, 0, 0.01, 0, 0, 0, 0, 0, 0, 0, 0]); for (const g of f.geos) g.instanceCount = 1; }
-      for (const f of this.fish) for (const m of f.meshes) m.visible = true;
       if (this.plankton) this.plankton.mesh.visible = true;
       this.scene.add(this.group);
       await this.renderer.compileAsync(this.group, this.camera, this.scene);
       await new Promise((res) => setTimeout(res, 300));
       for (const p of this.plants) { p.geo.instanceCount = 0; p.mesh.visible = false; }
-      for (const f of this.fish) { for (const g of f.geos) g.instanceCount = 0; for (const m of f.meshes) m.visible = false; }
       if (this.plankton) this.plankton.mesh.visible = false;
       this.ready = true;
+      if (this.q.fish > 0 && !this.kitMade) void this.standIn();
     })());
+  }
+
+  /** left out of the city's reflections in glass, as small things are (src/render/lighting does it for what is in the scene when it is added; the fish
+   *  come after, and a page without the lighting has no such layer): six pictures of what is under the water a cell, and a pipeline more a program */
+  private out<T extends THREE.Object3D>(o: T): T {
+    if (this.scene.userData.nightLights) o.layers.set(NO_PROBE_LAYER);
+    return o;
+  }
+
+  /** the fish's programs and their splash's drawn while the game loads, on stand-ins (kitFish.ts fishStandIns): the kit comes at the water */
+  private async standIn(): Promise<void> {
+    const list = (g: THREE.InstancedBufferGeometry): void => { const b = dynamic(1, FISH_INST); (b.array as Float32Array).set(FAR_FISH); this.setFishBuffer(g, b); };
+    const s = splashGeometry(), splash = new THREE.Mesh(s, splashMaterial(this.u));
+    list(s);
+    s.instanceCount = 1;
+    const all = [...fishStandIns({ ...this.u, uCaust: this.caust }, this.plain, list), splash];
+    this.standins = all.map((m) => m.material as THREE.Material);
+    for (const m of all) { this.out(m); if (this.plain) m.renderOrder = this.after; }
+    const warmed = warmPrograms(this.group, all);
+    while (!warmed()) await new Promise((res) => setTimeout(res, 250));
+  }
+
+  /** the kit's fish, once: fetched when the eye first comes to the water */
+  private makeKit(): Promise<void> {
+    return (this.kitMade ??= (async () => {
+      const kit = await loadKitFish(this.renderer, this.q.pictures), pu = { ...this.u, uCaust: this.caust };
+      const mats = Array.from({ length: FISH_ROWS }, (_, l) => kitFishMaterial(pu, kit.uniforms, l, this.plain));
+      let bytes = kit.bytes;
+      FISH.forEach((k, f) => { this.fish[f] = mats.flatMap((m, l) => { const g = kit.geometry(k.id, l); return g ? [this.fishDraw(f, l, g, m, kit.tris(k.id, l))] : []; }); });
+      const s = splashGeometry(), sm = new THREE.Mesh(s, splashMaterial(this.u)), sb = dynamic(FISH_ROOM, FISH_INST);
+      this.setFishBuffer(s, sb);
+      Object.assign(sm, { frustumCulled: false, matrixAutoUpdate: false, visible: false, name: 'sealife_splash' });
+      // (after the plain sheet, which is seen through and drawn after the rest)
+      if (this.plain) for (const d of this.fish.flat()) d.mesh.renderOrder = this.after;
+      this.group.add(this.out(sm));
+      this.splash = { mesh: sm, geo: s, buf: sb, tris: SPLASH_TRIS, kit: false };
+      bytes += bytesOf(s);
+      const own = [...this.fish.flat(), this.splash];
+      for (const d of own) bytes += d.buf.array.byteLength;
+      this.kit = kit;
+      this.bytes += bytes;
+      memory.add('sealife', bytes);
+      // (as the rest, above: the four programs used, and the pictures sent, before one is seen)
+      await this.renderer.compileAsync(this.group, this.camera, this.scene);
+      this.far(own, true);
+      await new Promise((res) => setTimeout(res, 300));
+      this.far(own, false);
+      // (their programs are held by the fish's own materials now)
+      for (const m of this.standins) m.dispose();
+      this.standins = [];
+      this.forceFish = true;
+      this.askedAt.set(1e9, 0, 0);
+    })().catch((e) => { console.warn('the fish did not load', e); }));
+  }
+  private fishDraw(f: number, lod: number, geo: THREE.InstancedBufferGeometry, mat: THREE.Material, tris: number): FishDraw {
+    const buf = dynamic(Math.min(Math.max(1, this.q.fish), FISH_ROOM), FISH_INST), mesh = new THREE.Mesh(geo, mat);
+    this.setFishBuffer(geo, buf);
+    Object.assign(mesh, { frustumCulled: false, matrixAutoUpdate: false, visible: false, name: `sealife_${FISH[f].id}_${lod}` });
+    this.group.add(this.out(mesh));
+    return { mesh, geo, buf, tris, kit: true };
+  }
+  /** these drawn with one fish far out of sight, or not */
+  private far(d: FishDraw[], on: boolean): void {
+    for (const f of d) {
+      if (on) { (f.buf.array as Float32Array).set(FAR_FISH); f.buf.needsUpdate = true; }
+      f.geo.instanceCount = on ? 1 : 0; f.mesh.visible = on;
+    }
   }
 
   private setPlantBuffer(g: THREE.InstancedBufferGeometry, b: THREE.InstancedInterleavedBuffer): void {
@@ -647,36 +519,41 @@ export class SeaLife {
     g.setAttribute('aFD', new THREE.InterleavedBufferAttribute(b, 4, 12));
   }
 
-  /** `n` of a row's things of `stride` numbers, from `a` at `at`, put in its buffer: one with room for them (given back: `b`, or a new one,
-   *  which `set` puts on the row's geometries, taken off the graphics chip first: three keeps a geometry's most instances, and its old
-   *  buffer, until then) */
-  private fill(b: THREE.InstancedInterleavedBuffer, a: Float32Array, at: number, n: number, stride: number, most: number, geos: THREE.InstancedBufferGeometry[], set: (g: THREE.InstancedBufferGeometry, b: THREE.InstancedInterleavedBuffer) => void): THREE.InstancedInterleavedBuffer {
-    if (n > b.count) {
-      const old = b;
-      b = dynamic(Math.max(n, Math.min(most, THREE.MathUtils.ceilPowerOfTwo(n))), stride);
-      for (const g of geos) { g.dispose(); set(g, b); }
-      const more = b.array.byteLength - old.array.byteLength;
-      this.bytes += more;
-      memory.add('sealife', more);
+  /** `n` of a row's things of `stride` numbers, from `a` at `at`, put in a draw's buffer: one with room for them (its own, or a new one, the old
+   *  taken off the graphics chip first: three keeps a geometry's most instances, and its old buffer, until then) */
+  private fill(d: PlantDraw | FishDraw, a: Float32Array, at: number, n: number, stride: number, most: number): void {
+    if (n > d.buf.count) {
+      const old = d.buf.array.byteLength, b = (d.buf = dynamic(Math.max(n, Math.min(most, THREE.MathUtils.ceilPowerOfTwo(n))), stride));
+      if ('kit' in d) {
+        // (the kit's arrays stay where they are: a geometry like it round them)
+        if (d.kit) d.mesh.geometry = d.geo = anotherKitGeometry(d.geo); else d.geo.dispose();
+        this.setFishBuffer(d.geo, b);
+      } else { d.geo.dispose(); this.setPlantBuffer(d.geo, b); }
+      this.bytes += b.array.byteLength - old;
+      memory.add('sealife', b.array.byteLength - old);
     }
     if (n) {
-      (b.array as Float32Array).set(a.subarray(at, at + n * stride));
-      b.clearUpdateRanges();
-      b.addUpdateRange(0, n * stride);
-      b.needsUpdate = true;
+      (d.buf.array as Float32Array).set(a.subarray(at, at + n * stride));
+      d.buf.clearUpdateRanges();
+      d.buf.addUpdateRange(0, n * stride);
+      d.buf.needsUpdate = true;
     }
-    return b;
+    d.geo.instanceCount = n;
   }
-  /** a species' two draws shown or not: each when it has fish */
-  private fishSeen(f: FishDraw, i: number): void { f.meshes.forEach((m, lod) => { m.visible = this.fishOn && f.geos[lod].instanceCount > 0 && this.fishShown(i); }); }
+  /** a kind's draws shown or not: each when it has fish */
+  private fishSeen(f: number): void { const on = this.fishOn && this.fishShown(f); for (const d of this.fish[f]) d.mesh.visible = on && d.geo.instanceCount > 0; }
 
   /** the levels' bands for the draw range now */
   private bands(): void {
     const r = this.range;
     lifeEnd.value = r;
     this.u.uSeaLod.value.set(PLANT_LODS[0] * r, PLANT_LODS[1] * r, r, PLANT_FADE * r);
-    this.u.uFishLod.value.set(FISH_LODS[0] * r, r * FISH_LODS[1], FISH_FADE * r, FISH_NEAR_LEN);
+    this.u.uFishLod.value.set(r, FISH_END * r);
+    this.fishBands();
   }
+
+  /** where the kit's levels end, in a fish's own lengths off */
+  private fishBands(): void { this.u.uFishPx.value.set(this.focal / FISH_PX[0], this.focal / FISH_PX[1], this.focal / FISH_PX[2], 0); }
 
   /** whether anything is to be drawn at all (areas, or the ambient layer) */
   private get any(): boolean { return this.areas.length > 0 || this.amb > 0; }
@@ -691,7 +568,7 @@ export class SeaLife {
     this.shownAt = seaShow.version;
     if (!this.made && this.amb > 0 && (seaShow.plants || seaShow.fish || seaShow.specks)) void this.make();
     this.plants.forEach((p, i) => { p.mesh.visible = this.plantsOn && p.geo.instanceCount > 0 && this.plantShown(Math.floor(i / 3)); });
-    this.fish.forEach((f, i) => this.fishSeen(f, i));
+    FISH.forEach((_, f) => this.fishSeen(f));
     if (this.plankton) this.plankton.mesh.visible = this.plantsOn && this.specksIn && seaShow.specks;
     this.askedAt.set(1e9, 0, 0);
     this.forceFish = true;
@@ -700,9 +577,11 @@ export class SeaLife {
   }
 
   /** a kind's geometries, and its bytes on the graphics chip */
-  private kindGeos(k: number): THREE.InstancedBufferGeometry[] { return k < 100 ? this.plants.slice(k * 3, k * 3 + 3).map((p) => p.geo) : this.fish[k - 100]?.geos ?? []; }
+  private kindGeos(k: number): THREE.InstancedBufferGeometry[] { return k < 100 ? this.plants.slice(k * 3, k * 3 + 3).map((p) => p.geo) : this.fish[k - 100].map((d) => d.geo); }
   private kindBytes(k: number): number {
-    let b = k < 100 ? this.plants.slice(k * 3, k * 3 + 3).reduce((a, p) => a + p.buf.array.byteLength, 0) : this.fish[k - 100].buf.array.byteLength;
+    let b = (k < 100 ? this.plants.slice(k * 3, k * 3 + 3) : this.fish[k - 100]).reduce((a, p) => a + p.buf.array.byteLength, 0);
+    // (a fish: its share of what they are all in)
+    if (k >= 100) return b + (this.kit?.bytes ?? 0) / FISH.length;
     for (const g of this.kindGeos(k)) b += bytesOf(g);
     return b;
   }
@@ -722,7 +601,7 @@ export class SeaLife {
       memory.remove('sealife', b);
     };
     PLANTS.forEach((_, k) => { if (!this.plantShown(k)) drop(k); });
-    FISH.forEach((_, f) => { if (!this.fishShown(f)) drop(100 + f); });
+    // (the fish are in one another's arrays: they stay)
   }
 
   /** a kind about to be drawn again */
@@ -778,7 +657,8 @@ export class SeaLife {
   private setFishOn(on: boolean): void {
     if (on === this.fishOn) return;
     this.fishOn = on;
-    this.fish.forEach((f, i) => this.fishSeen(f, i));
+    FISH.forEach((_, f) => this.fishSeen(f));
+    if (this.splash) this.splash.mesh.visible = on && this.splash.geo.instanceCount > 0;
   }
 
   private setPlantsOn(on: boolean): void {
@@ -814,8 +694,9 @@ export class SeaLife {
    *  too, and all one saw down there was bare sand: Kobina, 24 Dec 2026, "0 translucency from above".) `vel`: the camera's
    *  velocity (m/s), for the ambient layer's prefetch. With `through`, `floor`: the lowest bed that shows through still water at 0 m (the sea's
    *  `bedCull`), and `tide`: how high the sea stands (m); what lives on or over a lower bed is not laid out, sent or drawn (`floor` not given:
-   *  all of it is) */
-  update(c: THREE.Vector3, now: number, inWater: boolean, vel: THREE.Vector3, through = false, floor = -1e9, tide = 0): void {
+   *  all of it is). `high`: how high the eye is over the ground or the water under it (m): inland water stands higher than the sea, and its fish
+   *  leap too, which is all that shows of them from over it */
+  update(c: THREE.Vector3, now: number, inWater: boolean, vel: THREE.Vector3, through = false, floor = -1e9, tide = 0, high = c.y): void {
     if (this.one) { this.u.uSeaT.value = now / 1000; return; }
     if (this.shownAt !== seaShow.version) this.reshow();
     if (this.freeAt !== 0 && this.ready) this.release(now);
@@ -823,7 +704,7 @@ export class SeaLife {
     if (!seaShow.water && c.y < this.q.range) inWater = true;
     this.setSpecks(inWater);
     const above = !inWater && through;
-    if (above && c.y < 0.85 * this.range) inWater = true;
+    if (above && high < 0.85 * this.range) inWater = true;
     // (into the water or out of it: more of it shows, or less, at once)
     if (above !== this.above) { this.above = above; this.askedAt.set(1e9, 0, 0); }
     this.floor = floor + tide;
@@ -833,14 +714,19 @@ export class SeaLife {
     this.setFishOn(near);
     this.setPlantsOn(near);
     if (!near) return;
-    this.u.uSeaT.value = this.held ?? now / 1000;
+    if (!this.kitMade && this.q.fish > 0) void this.makeKit();
+    // (no shoal in the air, nor where a wave's trough would bare it)
+    this.u.uFishTop.value = this.above ? tide - 0.5 : this.wLevel - (this.wInland ? 0.08 : 0.5);
+    this.u.uSeaT.value = this.held ?? now / 1000 + this.ahead;
+    this.u.uFishClear.value = this.plain && this.above ? 0.45 : 0;
+    if (this.level && this.above && this.splash && this.splash.geo.instanceCount > 0) this.leaping?.frame(this.u.uSeaT.value, this.u.uFishTop.value + 0.5, this.level, this.u.uLeaps.value, this.camera);
     if (this.asking || !(seaShow.plants || seaShow.fish)) return;
     this.camera.getWorldDirection(this.fwd);
     this.up.setFromMatrixColumn(this.camera.matrixWorld, 1).normalize();
     // (turned: either way it looks or over on its side, whichever is more. From over the water what shows of the bed goes by the eye's height)
     const moved = c.distanceToSquared(this.askedAt), turned = Math.min(this.fwd.dot(this.askedFwd), this.up.dot(this.askedUp));
     if (moved < 1 && turned > 0.978 && !this.pending && !(above && Math.abs(c.y - this.askedAt.y) > 0.5) && Math.abs(this.camera.fov - this.askedFov) < 2
-      && !(now - this.askedT > 1000 && (moved > 0.09 || turned < 0.9986))) return;
+      && !(now - this.askedT > 1000 && (moved > 0.09 || turned < 0.9986)) && !(this.fishOn && seaShow.fish && this.q.fish > 0 && now - this.askedT > (this.drawnFish > 0 ? FISH_EVERY : 4 * FISH_EVERY))) return;
     this.ask(c, vel);
   }
 
@@ -856,44 +742,52 @@ export class SeaLife {
     const aw = Math.min(Math.PI / 2, Math.atan(wide) + 0.35), av = Math.min(Math.PI / 2, Math.atan(tall) + 0.35);
     const a = Math.min(half, Math.PI * 0.75), force = this.forceFish;
     this.forceFish = false;
+    // (a window or a render scale a little other asks for nothing else)
+    const px = (this.renderer.domElement.height / (2 * tall)) * this.q.fishLod, focal = Math.abs(px / this.focal - 1) > 0.08 ? px : this.focal;
     const t0 = performance.now();
     void place<Answer>({ type: 'sealifeSelect', cam: [c.x, c.y, c.z], fwd: [this.fwd.x, this.fwd.y, this.fwd.z], vel: [vel.x, vel.y, vel.z], cone: [Math.cos(a), Math.sin(a)],
       up: [this.up.x, this.up.y, this.up.z], sides: [Math.sin(aw), Math.cos(aw), Math.sin(av), Math.cos(av)], have: this.got, ...(this.above ? { floor: this.floor } : {}),
-      range: this.range, cap: this.q.cap, fishCap: this.q.fish, amb: this.amb, chases: this.chases, force, water: this.above ? [this.tide, 0] : [this.wLevel, this.wInland ? 1 : 0],
-      plants: seaShow.plants, fish: seaShow.fish, hunts: seaShow.hunts, shoals: seaShow.shoals }).then((r) => {
+      range: this.range, cap: this.q.cap, fishCap: this.q.fish, amb: this.amb, chases: this.chases, force, t: this.u.uSeaT.value, focal, water: this.above ? [this.tide, 0] : [this.wLevel, this.wInland ? 1 : 0],
+      plants: this.q.cap > 0 ? seaShow.plants : 0, fish: seaShow.fish, hunts: seaShow.hunts, shoals: seaShow.shoals }).then((r) => {
       // (one is being inspected: its numbers are in the buffers)
       if (this.one) return;
       const t1 = performance.now();
       this.askMs = t1 - t0;
       this.workerMs = r.ms;
       this.pending = r.pending;
-      // (its numbers, one after another: how many of each kind at each level, -1 as they were; of each species, and of it for the near model;
-      // then themselves)
-      const rows = r.rows, N = this.plants.length, F = this.fish.length;
+      if (focal !== this.focal) { this.focal = focal; this.fishBands(); }
+      // (its numbers, one after another: how many of each kind at each level, -1 as they were; of each species of fish at each of its; then
+      // themselves)
+      const rows = r.rows, N = PLANTS.length * PLANT_LODS.length;
       let at = LIFE_HEAD, n = 0;
-      this.plants.forEach((p, i) => {
-        const sent = rows[i];
+      for (let i = 0; i < N; i++) {
+        const sent = rows[i], p = this.plants[i];
+        if (!p) { at += Math.max(0, sent) * SEA_INST; continue; }
         if (sent >= 0) {
-          p.buf = this.fill(p.buf, rows, at, sent, SEA_INST, p.most, [p.geo], this.setPlantBuffer);
+          this.fill(p, rows, at, sent, SEA_INST, p.most);
           at += sent * SEA_INST;
-          p.geo.instanceCount = sent;
           p.mesh.visible = this.plantsOn && sent > 0 && this.plantShown(Math.floor(i / 3));
         }
         n += p.geo.instanceCount;
-      });
+      }
       this.drawnPlants = n;
       if (r.fish) {
-        this.drawnFish = 0;
-        this.fish.forEach((d, f) => {
-          d.n = rows[N + f];
-          d.buf = this.fill(d.buf, rows, at, d.n, FISH_INST, Math.max(1, this.q.fish), d.geos, this.setFishBuffer);
-          at += d.n * FISH_INST;
-          d.geos[0].instanceCount = rows[N + F + f];
-          d.geos[1].instanceCount = d.n;
-          this.fishSeen(d, f);
-          this.drawnFish += d.n;
-        });
+        for (let f = 0; f < FISH.length; f++) {
+          for (let l = 0; l < FISH_ROWS; l++) {
+            const n = rows[N + f * FISH_ROWS + l], d = this.fish[f][l];
+            if (d) this.fill(d, rows, at, n, FISH_INST, Math.max(1, this.q.fish));
+            at += n * FISH_INST;
+          }
+          this.fishSeen(f);
+        }
+        const n = rows[N + FISH.length * FISH_ROWS], s = this.splash;
+        if (s) {
+          this.fill(s, rows, at, n, FISH_INST, Math.max(1, this.q.fish)); s.mesh.visible = this.fishOn && n > 0;
+          if (this.leaping) this.leaping.set(rows.subarray(at, at + n * FISH_INST));
+          else if (this.level && n > 0) void fishReady().then(() => { this.leaping ??= new Leaping(); this.forceFish = true; });
+        }
       }
+      this.drawnFish = r.drawn;
       this.got = r.no;
       const { rows: _r, fish: _f, no: _n, ...rest } = r;
       this.last = rest;
@@ -904,6 +798,8 @@ export class SeaLife {
   /** a frame under the water (main.ts, where the sea's view from inside is set): the surface's height over the camera,
    *  the water's turbidity, for the plankton */
   water(level: number, p: { uwTurbidity: number; chlorophyll: number; uwFog: number }, inland: boolean): void {
+    // (the sea is said to be at 0 m: at its tide)
+    if (!inland) level += this.tide;
     this.wLevel = level;
     this.wInland = inland;
     if (!this.plantsOn) return;
@@ -920,6 +816,17 @@ export class SeaLife {
     this.plankton.set(level - (bedLook.value > 0.5 && !inland ? 0.8 : 0), t, seaShow.solo && !seaShow.haze ? perPx * 4 : perPx);
   }
 
+  /** the same where the water is a plain sheet (Low and Medium: plainSea.ts, inlandSurface.ts), which has no murk: how high it stands (m), and
+   *  whether it is a lake's, a lagoon's or a river's */
+  plainWater(level: number, order: number, fresh = false): void {
+    this.plain = true;
+    this.after = order + 0.5;
+    if (fresh !== this.wInland) this.askedAt.set(1e9, 0, 0);
+    this.wLevel = level;
+    this.wInland = fresh;
+    this.u.uWaterY.value = level;
+  }
+
   /** the draw range now (m): the levels' bands with it, and the worker asked again when it moved by more than a metre */
   private setRange(r: number): void {
     if (Math.abs(r - this.range) < 1) return;
@@ -932,17 +839,18 @@ export class SeaLife {
   areaStats(id: string): SeaArea | undefined { return this.areas.find((a) => a.id === id); }
 
   /** look-dev: a pose beside a fish of `species` (or the predator of a chase), the clock held so it stays there; pinned
-   *  in front of the camera by the worker first. `clear`: the pins taken away, the clock let go */
-  async show(species: string, at: [number, number], clear = false): Promise<{ cam: number[]; look: number[] } | null> {
+   *  in front of the camera by the worker first. `clear`: the pins taken away, the clock let go. `where`: how that fish swims at a time (s) */
+  async show(species: string, at: [number, number], clear = false): Promise<{ cam: number[]; look: number[]; where: (t: number) => { p: number[]; fwd: number[] } } | null> {
     if (clear) { this.held = null; await place({ type: 'sealifeShow', clear: true }); this.forceFish = true; return null; }
     const chase = species === 'chase' || species.startsWith('chase:');
     const pred = chase ? FISH_INDEX[species.split(':')[1] ?? 'white'] : -1;
     const a = await place<Float32Array | null>({ type: 'sealifeShow', at, water: [this.wLevel, this.wInland ? 1 : 0], ...(chase ? { pred, bait: FISH_INDEX.sardinella } : { sp: FISH_INDEX[species], count: FISH[FISH_INDEX[species]]?.habit === 'shoal' ? 40 : 1 }) });
     if (!a) return null;
+    await fishReady();
     this.forceFish = true;
     this.askedAt.set(1e9, 0, 0);
     // (held where it shows best: a predator a little before it reaches the ball; any other now)
-    let t = performance.now() / 1000;
+    let t = performance.now() / 1000 + this.ahead;
     if (chase) {
       const w = a[13], phi = a[14];
       // (th = w t + phi; the ball is crossed where cos 2th = 0, at th = pi/4: hold it a little before)
@@ -951,7 +859,7 @@ export class SeaLife {
     }
     this.held = t;
     this.u.uSeaT.value = t;
-    const len = a[7], pose = fishPose(a, t), f = pose.fwd;
+    const len = a[7], pose = fishAt(a, t, this.seaUp), f = pose.fwd;
     // (a chase: looked at from beside the predator's way through the ball, the ball in the middle)
     const ang = a[4] * t + a[5], R = Math.max(a[3], 1);
     const p = chase ? [a[0] + R * (Math.cos(ang) + 0.25 * Math.cos(2 * ang + a[5])), a[1] + 0.25 * Math.sin(1.3 * ang + a[5] * 2), a[2] + R * (0.75 * Math.sin(ang) + 0.25 * Math.sin(2 * ang + 1.7))] : pose.p;
@@ -960,20 +868,43 @@ export class SeaLife {
     const [sd, up, fw] = chase ? [9 / len, 1.5 / len, 0] : ({ hammerhead: [0.7, 1.2, 1.3], catfish: [1.0, 0.9, 0.7], mudfish: [1.1, 0.8, 0.4] } as Record<string, number[]>)[species] ?? [2.6, 0.25, -0.65];
     const side = [-f[2], 0, f[0]], sl = Math.hypot(side[0], side[2]) || 1, k = Math.max((FISH[FISH_INDEX[species]]?.water === 1 ? 0.75 : 1.1) / Math.hypot(sd, up, fw), len);
     const cam = [p[0] + (side[0] / sl) * sd * k + f[0] * fw * k, Math.min(this.wLevel - 0.4, p[1] + up * k), p[2] + (side[2] / sl) * sd * k + f[2] * fw * k];
-    return { cam, look: [p[0] + f[0] * len * 0.15, p[1], p[2] + f[2] * len * 0.15] };
+    return { cam, look: [p[0] + f[0] * len * 0.15, p[1], p[2] + f[2] * len * 0.15], where: (t) => fishAt(a, t, this.seaUp) };
   }
+
+  /** a shoal of a kind that leaps pinned near `at` (east, north), and the next leap of its first fish: how long until it is out of the water (s),
+   *  where it goes through (three.js), its way then, how high and how long. null: nowhere for it, or a kind that does not (the playground, tools) */
+  async leapOf(species: string, at: [number, number]): Promise<{ wait: number; at: number[]; way: number[]; high: number; long: number } | null> {
+    const a = await place<Float32Array | null>({ type: 'sealifeShow', at, water: [this.wLevel, this.wInland ? 1 : 0], sp: FISH_INDEX[species], count: FISH[FISH_INDEX[species]].group[1] });
+    if (!a || !(a[13] > 0)) return null;
+    await fishReady();
+    this.forceFish = true;
+    this.askedAt.set(1e9, 0, 0);
+    const from = performance.now() / 1000 + this.ahead, sea = this.seaUp, top = a[14] < 0 ? a[12] : sea;
+    for (let t = from + 1.5; t < from + Math.abs(a[14]) * 2.2; t += 0.02) {
+      const q = fishAt(a, t, sea);
+      if (q.p[1] > top + 0.02) return { wait: t - from, at: q.p, way: q.fwd, high: a[13], long: a[7] };
+    }
+    return null;
+  }
+
+  /** the clock of what swims held at `t` (s), or let go: the pictures' */
+  clock(t: number | null): void { this.held = t; }
+  /** what it says now (s); sent on by `s` seconds: all that swims is where it will be then */
+  get time(): number { return this.held ?? performance.now() / 1000 + this.ahead; }
+  skip(s: number): void { this.ahead += s; this.forceFish = true; this.askedAt.set(1e9, 0, 0); }
 
   // ---- the editor's Inspect: the nearest of some kinds, and one of them held alone
 
   /** the nearest to the camera of the kinds asked for (bits), wherever it is; null: nowhere */
   async nearestOf(want: { plants: number; fish: number; hunts: boolean; shoals: boolean }): Promise<NearAns | null> {
-    await this.make();
+    if (this.q.cap <= 0) want = { ...want, plants: 0 };
+    await Promise.all([this.make(), fishReady(), want.fish ? this.makeKit() : null]);
     const c = this.camera.position;
     return place<NearAns | null>({ type: 'sealifeNearest', cam: [c.x, c.y, c.z], ...want, amb: Math.max(this.amb, this.q.ambient), chases: Math.max(1, this.chases), fishCap: this.q.fish });
   }
 
   /** how many levels of detail a kind is drawn at */
-  levels(n: NearAns): number { return n.plant >= 0 ? 3 : 2; }
+  levels(n: NearAns): number { return n.plant >= 0 ? 3 : FISH_ROWS; }
 
   /** one of them drawn alone at level `lod`, in the light just under the surface (null: everything as it was). A fish
    *  stays where it is, swimming on the spot; the camera goes round it */
@@ -981,7 +912,7 @@ export class SeaLife {
     if (this.one) {
       const w = this.one.n;
       if (w.plant >= 0) { const p = this.plants[w.plant * 3 + this.one.lod]; p.geo.instanceCount = 0; p.mesh.visible = false; }
-      else { const f = this.fish[w.fish]; f.n = 0; for (const g of f.geos) g.instanceCount = 0; for (const m of f.meshes) m.visible = false; }
+      else for (const f of this.fish[w.fish]) { f.geo.instanceCount = 0; f.mesh.visible = false; }
     }
     if (!n) {
       if (!this.one) return;
@@ -992,7 +923,7 @@ export class SeaLife {
       return;
     }
     for (const p of this.plants) p.mesh.visible = false;
-    for (const f of this.fish) for (const m of f.meshes) m.visible = false;
+    for (const f of this.fish.flat()) f.mesh.visible = false;
     if (this.plankton) this.plankton.mesh.visible = false;
     this.one = { n, lod, yaw: 0 };
     this.back(n.plant >= 0 ? n.plant : 100 + n.fish);
@@ -1011,15 +942,17 @@ export class SeaLife {
       p.mesh.visible = true;
       this.u.uSeaLod.value.set(lod > 0 ? -1 : 1e5, lod > 1 ? -1 : 1e5, 1e6, 0.5);
     } else {
-      const f = this.fish[n.fish], a = n.inst.slice();
-      // (a shoal's fish by itself: on its path, all but still, nothing of its group's or a chase's in it)
-      a[4] = 1e-4; a[6] = 0; a[8] = a[9] = a[10] = 0; a[12] = a[13] = a[14] = 0; a[15] = n.fish;
+      const f = this.fish[n.fish][lod], a = n.inst.slice();
+      if (!f) return;
+      // (a shoal's fish by itself: on its path, all but still, nothing of its group's or a chase's in it, its fins and tail as it cruises,
+      // fast enough that one which stands on its tail at rest lies level)
+      a[4] = 1e-4; a[6] = 0; a[8] = a[9] = a[10] = 0; a[12] = Math.max(FISH[n.fish].speed, 0.4 * a[7]); a[13] = a[14] = 0; a[15] = n.fish;
       n.inst.set(a);
       put(f.buf, a, FISH_INST);
-      f.n = 1;
-      for (const g of f.geos) g.instanceCount = 1;
-      f.meshes.forEach((m, i) => { m.visible = i === lod; });
-      this.u.uFishLod.value.set(lod > 0 ? -1 : 1e5, 1e6, 0.5, 0);
+      f.geo.instanceCount = 1;
+      f.mesh.visible = true;
+      this.u.uFishPx.value.w = 1;
+      this.u.uFishTop.value = 1e5;
     }
   }
 
@@ -1037,9 +970,9 @@ export class SeaLife {
   }
 
   /** where the fish `nearestOf` gave is now (the first of a group: it swims) */
-  whereIs(n: NearAns, out: THREE.Vector3): THREE.Vector3 { const q = fishPose(n.inst, this.u.uSeaT.value).p; return out.set(q[0], q[1], q[2]); }
+  whereIs(n: NearAns, out: THREE.Vector3): THREE.Vector3 { const q = fishAt(n.inst, this.u.uSeaT.value, this.seaUp).p; return out.set(q[0], q[1], q[2]); }
   /** the yaw of a camera that sees it from the side, its head a little towards it */
-  sideOf(n: NearAns): number { const f = fishPose(n.inst, this.u.uSeaT.value).fwd; return Math.atan2(-f[2], f[0]) + 0.35; }
+  sideOf(n: NearAns): number { const f = fishAt(n.inst, this.u.uSeaT.value, this.seaUp).fwd; return Math.atan2(-f[2], f[0]) + 0.35; }
 
   private probe: { mesh: THREE.Mesh; caster: THREE.Raycaster; hits: THREE.Intersection[]; a: THREE.Vector3; b: THREE.Vector3 } | null = null;
   /** the plant, rock or fish drawn now that a ray meets first (the editor's click): the plants and rocks by their own
@@ -1071,16 +1004,13 @@ export class SeaLife {
       }
     });
     if (by < at) { at = by; plant = byPlant; }
-    this.fish.forEach((f, i) => {
-      if (!f.n || !f.meshes.some((q) => q.visible)) return;
-      const a = f.buf.array as Float32Array;
-      for (let n = 0; n < f.n; n++) {
-        const one = a.subarray(n * FISH_INST, (n + 1) * FISH_INST), q = fishPose(one, this.u.uSeaT.value), L = one[7] * 0.4;
-        T.a.set(q.p[0] - q.fwd[0] * L, q.p[1] - q.fwd[1] * L, q.p[2] - q.fwd[2] * L);
-        T.b.set(q.p[0] + q.fwd[0] * L, q.p[1] + q.fwd[1] * L, q.p[2] + q.fwd[2] * L);
-        const t = (q.p[0] - o.x) * d.x + (q.p[1] - o.y) * d.y + (q.p[2] - o.z) * d.z;
-        if (t <= 0 || t >= at || ray.distanceSqToSegment(T.a, T.b) > (one[7] * 0.14 + 0.004 * t) ** 2) continue;
-        at = t; fish = i; plant = -1;
+    // (the fish by the kernel: there are none drawn before it is in)
+    const way = Float64Array.of(o.x, o.y, o.z, d.x, d.y, d.z);
+    this.fish.forEach((levels, i) => {
+      for (const f of levels) {
+        if (!f.mesh.visible) continue;
+        const t = fishMet((f.buf.array as Float32Array).subarray(0, f.geo.instanceCount * FISH_INST), this.u.uSeaT.value, this.seaUp, way, at);
+        if (t < at) { at = t; fish = i; plant = -1; }
       }
     });
     return at < Infinity ? { plant, fish, distance: at } : null;
@@ -1108,10 +1038,10 @@ export class SeaLife {
     });
     FISH.forEach((kind, k) => {
       const f = this.fish[k];
-      if (!((fish >>> k) & 1) || !f) return;
+      if (!((fish >>> k) & 1) || !f.length) return;
       if (!this.freed.has(100 + k)) o.bytes += this.kindBytes(100 + k);
       let n = 0;
-      f.meshes.forEach((m, lod) => { if (m.visible && f.n) { n = f.n; o.draws++; o.tris += f.tris[lod] * f.geos[lod].instanceCount; } });
+      for (const d of f) if (d.mesh.visible) { n += d.geo.instanceCount; o.draws++; o.tris += d.tris * d.geo.instanceCount; }
       if (n) o.kinds.push([kind.name, n]);
       o.n += n;
     });
@@ -1126,7 +1056,7 @@ export class SeaLife {
   counts(): { draws: number; tris: number } {
     let draws = 0, tris = 0;
     for (const p of this.plants) if (p.mesh.visible && p.geo.instanceCount > 0) { draws++; tris += p.tris * p.geo.instanceCount; }
-    this.fish.forEach((f) => f.meshes.forEach((m, lod) => { if (m.visible && f.n > 0) { draws++; tris += f.tris[lod] * f.geos[lod].instanceCount; } }));
+    for (const f of this.fish) for (const d of f) if (d.mesh.visible) { draws++; tris += d.tris * d.geo.instanceCount; }
     if (this.plankton?.mesh.visible) { draws++; tris += 2 * this.plankton.n; }
     return { draws, tris };
   }
@@ -1134,7 +1064,9 @@ export class SeaLife {
   dispose(): void {
     this.group.removeFromParent();
     for (const p of this.plants) p.geo.dispose();
-    for (const f of this.fish) for (const g of f.geos) g.dispose();
+    for (const f of this.fish.flat()) dropKitGeometry(f.geo);
+    this.kit?.dispose();
+    for (const m of this.standins) m.dispose();
     this.plankton?.dispose();
     memory.remove('sealife', this.bytes);
   }

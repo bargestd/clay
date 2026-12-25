@@ -1,42 +1,20 @@
 // The audio thread's cost of the engines and one-shots (src/wasm/audio/accra_audio.wasm, as the worklet runs it, in
 // V8): µs a 128-sample render quantum with each preset's caps all sounding (its engineVoices street engines plus the
-// game's four, its sfxVoices one-shots kept going), against the quantum's 2.67 ms at 48 kHz. Timed as the CPU the
+// game's four, its sfxVoices one-shots kept going, a fishing reel and its line), against the quantum's 2.67 ms at 48 kHz. Timed as the CPU the
 // process used (process.cpuUsage), not the wall clock: on a loaded machine the clock also counts the time node was not
 // running at all, which the worklet's real-time thread does not wait out. Plays the sound bank as built
 // (tools/sound/bank.py: tools/sound/build/bank.f32, public/data/v1/sound/bank.json).
 //
 //   node tools/audioprof.mjs [--secs=10]
-import { readFileSync } from 'node:fs';
+import { ENG_REC, mixer, RATE, RUN_REC, SHOT_REC } from './sound/mix.mjs';
 
 const secs = Number(process.argv.find((a) => a.startsWith('--secs='))?.slice(7) ?? 10);
-const RATE = 48000, ENG_REC = 12, SHOT_REC = 8;
 const PRESETS = { low: [3, 4], medium: [5, 6], high: [8, 10], ultra: [12, 16] };
-const mod = new WebAssembly.Module(readFileSync(new URL('../src/wasm/audio/accra_audio.wasm', import.meta.url)));
-const meta = JSON.parse(readFileSync(new URL('../public/data/v1/sound/bank.json', import.meta.url)));
-const raw = readFileSync(new URL('./sound/build/bank.f32', import.meta.url));
-const bank = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
-/** the tables as src/sound/mixer.ts lays them out (wasm/accra-audio bank.rs) */
-function tables(t) {
-  const CLIP_REC = 4, KIT_REC = 6, SET_CAP = 16, SK_REC = 34, o1 = 128 * CLIP_REC, o2 = o1 + 8 * KIT_REC;
-  meta.clips.forEach((c, k) => t.set([c.start, c.len, c.loop ? 1 : 0, c.rpm], k * CLIP_REC));
-  meta.engines.forEach((e, k) => t.set([e.idle[0], e.idle[1] ?? -1, e.drive, e.high, e.pitch, e.gain], o1 + k * KIT_REC));
-  for (const [k, sets] of Object.entries(meta.shots)) sets.forEach((set, j) => { t[o2 + k * SK_REC + j] = set.length; t.set(set, o2 + k * SK_REC + 2 + j * SET_CAP); });
-  t[t.length - 1] = meta.clips.findIndex((c) => c.name === 'airbrake');
-}
 
 function run(engines, shots) {
-  const ex = new WebAssembly.Instance(mod, {}).exports;
-  ex.init(RATE, shots);
-  ex.bank_alloc(bank.length, meta.rate);
-  for (let at = 0; at < bank.length; at += 16384) {
-    const n = Math.min(16384, bank.length - at);
-    new Float32Array(ex.memory.buffer, ex.fill_ptr(), 16384).set(bank.subarray(at, at + n));
-    ex.bank_fill(at, n);
-  }
-  tables(new Float32Array(ex.memory.buffer, ex.table_ptr(), 128 * 4 + 8 * 6 + 24 * 34 + 1));
-  ex.bank_tables();
-  const eng = new Float32Array(ex.memory.buffer, ex.eng_ptr(), 16 * ENG_REC);
-  const q = new Float32Array(ex.memory.buffer, ex.shot_ptr(), 32 * SHOT_REC);
+  const { ex, eng, queue: q, runs } = mixer(shots);
+  // (a rod played, its reel wound and its line running: three of what runs on, more than there ever are at once)
+  for (let k = 0; k < 3; k++) runs.set([k + 1, 1.1, 0.5, 2, 0.2], k * RUN_REC);
   const slots = [...Array.from({ length: engines }, (_, i) => i), 12, 13, 14, 15];
   const n = Math.round((secs * RATE) / 128);
   let t = 0, worst = 0, started = 0;

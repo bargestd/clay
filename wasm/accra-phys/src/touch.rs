@@ -18,6 +18,12 @@ const DRAGS: f32 = 0.2;
 /// what goes through the sea's level slower than this (m/s) makes no splash to speak of
 const DROPS: f32 = 0.8;
 
+/// what goes into the water with a splash, for the ear (src/game/sound.ts): where (three.js), how loud (0 .. 1), how big (0 .. 1 a float, 1 .. 2 a hand or a
+/// fish, 2 .. 3 a body, a hull), whose
+pub const EV_SPLASH: f32 = 24.0;
+/// the same one's next is heard only after so long (s), unless it is much louder
+const AGAIN: f32 = 0.16;
+
 /// Where a person's soles are in their rest pose: the middle of one, out from its ankle and ahead of it (m), and how far its
 /// toes turn out (rad)
 pub struct Lies {
@@ -40,17 +46,47 @@ pub struct Touching {
     soles: [[Sole; 2]; CHR_CAP],
     fell: [f32; CHR_CAP],
     tracks: [[Track; 4]; VEH_CAP],
+    /// the splashes of this step for the ear, and when (steps) and how loud each one's last was
+    loud: Vec<[f32; 8]>,
+    last: [(u32, f32); 256],
+    now: u32,
 }
 
 impl Touching {
+    /// something of a person's into the water (water/people.rs)
+    #[allow(clippy::too_many_arguments)]
+    pub fn splash(&mut self, x: f64, y: f32, z: f64, dir: f32, speed: f32, mass: f32, wide: f32, who: u32) {
+        self.hear(x, y, z, speed, mass, who);
+        if self.w.on() && self.w.near(x, z) {
+            self.w.push(x, z, Touch { y, dir, kind: kind(BODY, wide, WET, 0, who & 255), press: speed, len: mass, ..Touch::default() });
+        }
+    }
+    /// ... and for the ear, on a sand or off one: the same one's not over and over
+    fn hear(&mut self, x: f64, y: f32, z: f64, speed: f32, mass: f32, who: u32) {
+        let (s, big) = heard(speed, mass);
+        let (at, was) = self.last[(who & 255) as usize];
+        if !(s > 0.02) || self.loud.len() == self.loud.capacity() || ((self.now.wrapping_sub(at) as f32) * DT < AGAIN && s < was + 0.15) {
+            return;
+        }
+        self.last[(who & 255) as usize] = (self.now, s);
+        self.loud.push([EV_SPLASH, x as f32, y, z as f32, s.min(1.0), big, who as f32, 0.0]);
+    }
     pub fn new() -> Touching {
-        Touching { w: Writer::new(BY_GAME), his: None, sea: 0.0, soles: [[Sole::default(); 2]; CHR_CAP], fell: [0.0; CHR_CAP], tracks: [[Track::default(); 4]; VEH_CAP] }
+        Touching { w: Writer::new(BY_GAME), his: None, sea: 0.0, soles: [[Sole::default(); 2]; CHR_CAP], fell: [0.0; CHR_CAP], tracks: [[Track::default(); 4]; VEH_CAP], loud: Vec::with_capacity(8), last: [(0, 0.0); 256], now: 1 << 20 }
     }
 }
 
 impl Game {
     /// The marks of this step: after the people and vehicles have moved, before the physics' origin does.
     pub(crate) fn touches(&mut self) {
+        self.touch.now = self.touch.now.wrapping_add(1);
+        self.sinks();
+        for r in self.touch.loud.drain(..) {
+            crate::push_ev(&mut self.ev, r);
+        }
+    }
+    /// (what follows writes marks, and only where the page asked for them)
+    fn sinks(&mut self) {
         if !self.touch.w.on() {
             return;
         }
@@ -136,6 +172,32 @@ impl Game {
     }
 }
 
+#[cfg(test)]
+mod ear {
+    use super::*;
+    /// what is heard of a splash grows with the blow, by its size, and the same one's is not said over and over
+    #[test]
+    fn splashes_are_heard() {
+        let (f, fb) = heard(4.0, 0.12);
+        let (c, cb) = heard(2.0, 1.2);
+        let (d, db) = heard(7.0, 75.0);
+        assert!(f > 0.2 && f < 0.5 && fb < 1.0, "a float {f} {fb}");
+        assert!(c > 0.3 && c < 0.6 && (1.0..2.0).contains(&cb), "a fish {c} {cb}");
+        assert!(d > 0.95 && db >= 2.0, "a diver {d} {db}");
+        let mut t = Touching::new();
+        for _ in 0..4 { t.splash(0.0, 0.0, 0.0, 0.0, 2.0, 1.2, 0.2, 3); }
+        assert_eq!(t.loud.len(), 1);
+        t.splash(0.0, 0.0, 0.0, 0.0, 7.0, 75.0, 0.4, 3);
+        t.splash(0.0, 0.0, 0.0, 0.0, 2.0, 1.2, 0.2, 4);
+        assert_eq!(t.loud.len(), 3);
+        t.now += 60;
+        t.splash(0.0, 0.0, 0.0, 0.0, 2.0, 1.2, 0.2, 3);
+        assert_eq!(t.loud.len(), 4);
+        t.splash(f64::NAN, 0.0, 0.0, 0.0, f32::NAN, 1.2, 0.2, 9);
+        assert_eq!(t.loud.len(), 4);
+    }
+}
+
 #[wasm_bindgen]
 impl Game {
     /// write what touches the ground within `r` of (x, z), world metres, at most `cap` marks a list (0: nothing)
@@ -145,6 +207,7 @@ impl Game {
     /// the sea's level now (m over its mean)
     pub fn touch_sea(&mut self, level: f32) {
         self.touch.sea = level;
+        self.water.tide = level;
     }
     /// how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
     pub fn touch_n(&self) -> usize {

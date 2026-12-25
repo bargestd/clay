@@ -27,7 +27,7 @@ export const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? []
 /** a new area's plants (each kind's share, PLANTS' order: the formations a share of its floor each) and shoals (FISH's
  *  order) */
 export const DEFAULT_MIX = [1, 0.7, 0.5, 0.45, 0.4, 0.45, 0.35, 0.8, 0.3, 0.2, 0.3, 0.3];
-export const DEFAULT_SHOALS = [2, 2, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0];
+export const DEFAULT_SHOALS = [2, 2, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 2];
 
 /** the drawn areas' group, under the Sea (Kobina, 22 Dec 2026: the Sea life group became the Sea's parts): its row still
  *  carries the ambient layer's settings (world.json `sealifeAmbient`: everywhere else under the water,

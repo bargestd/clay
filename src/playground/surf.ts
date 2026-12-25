@@ -13,6 +13,7 @@
 //   &boats=0  no canoes and buoy on the water      &life=0   no plants, rocks or fish       &seaParts=<json>   a saved choice of parts to start with, as in world.json
 // Drag to turn round the point in the middle of the view, right-drag (or Shift and drag) to slide it, scroll or pinch to zoom to the
 // pointer, double-click to take another point; touch: one finger turns, two slide and zoom. W A S D and Q E fly (Shift faster).
+//   The bar at the bottom: a boat sent past, the fish (surfFish.ts), rain, the lagoon.
 // window.__surf: { ready, look(x, y, agl, heading, pitch), draw(n), views, params, terrain, sea, ocean, camera, life, ed }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -35,6 +36,7 @@ import { onSeaExtent, setSeaRing } from '../render/water/seaExtent';
 import type { GpuSea } from '../render/gpuocean';
 import type { Ocean } from '../render/water/ocean';
 import { placePlainSea, plainSea, plainSeaWeather } from '../render/water/plainSea';
+import { PlainUnder } from '../render/water/plainUnder';
 import { applySeaParts, seaShow } from '../render/water/seaParts';
 import { place, placeHeights, setPlaceInit } from '../render/placeWorker';
 import type { SeaLife } from '../render/seaLife';
@@ -60,7 +62,9 @@ const VIEWS: Record<string, Pose> = {
 /** what floats here (model, metres east and north of the centre, turn): off the beach by the views, one in the breakers; and what lies
  *  on the sand */
 const BOATS: [string, number, number, number][] = [['accra/canoe#18', 9008, -5352, 1.9], ['accra/canoe#19', 9026, -5392, 0.4], ['accra/canoe#20', 9034, -5330, 2.4], ['accra/canoe#21', 8980, -5420, 1.2], ['proc/buoy', 9012, -5372, 0],
-  ['accra/jetski#0', 9016, -5384, 0.9], ['accra/jetski#1', 9019, -5381, 1.3], ['accra/jetski#2', 9013.5, -5380, 0.5], ['accra/canoe#20', 9030, -5290, 1.75], ['accra/canoe#21', 9038, -5288, 1.65], ['accra/jetski#1', 9022, -5293, 2.0]];
+  ['accra/jetski#0', 9016, -5384, 0.9], ['accra/jetski#1', 9019, -5381, 1.3], ['accra/jetski#2', 9013.5, -5380, 0.5], ['accra/canoe#20', 9030, -5290, 1.75], ['accra/canoe#21', 9038, -5288, 1.65], ['accra/jetski#1', 9022, -5293, 2.0],
+  // (the catch by the canoes: in pans, on the sand, on a sheet, in one of them)
+  ['accra/catch#0', 9033.2, -5296, 0.3], ['accra/catch#1', 9034.1, -5296.5, 1.3], ['accra/catch#2', 9033.8, -5295.4, 2.1], ['accra/catch#3', 9035.6, -5294.6, 0.7], ['accra/catch#5', 9033.6, -5298.4, 0.2], ['accra/catch#4', 9030, -5290, 1.75]];
 const params = new URLSearchParams(location.search), q = getQuality(params), hold = params.get('hold') === '1';
 const ui = params.get('ui') === '1' || (!hold && params.get('ui') !== '0'), PANEL = 408;
 // (the sea as the game has it since 25 Dec 2026; `?qset=surf:0,hulls:0,wakes:0,wakeSpray:0` the sea as it was)
@@ -181,6 +185,9 @@ async function main(): Promise<object> {
   await shore?.stand(terrain, scene, shared, q.surf, !sea && !ocean);
   const low = shore?.low ?? null, hullU = q.hulls > 0 ? hullUniforms() : null;
   const plane = plainSea(shared, terrain.u.uCurv, 11, low, hullU);
+  const plainUnder = q.plainUnder > 0 && (q.ocean === 0 || !('gpu' in navigator)) ? new PlainUnder(scene, sky.fog, shared.uHaze, q.plainUnder) : null;
+  // (the eye under water, as of the last frame: the near plane at 5 cm there, as nothing is seen far off; at 20 a fish beside the eye was cut open, 25 Dec 2026)
+  let submerged = false;
   plane.visible = !sea && !ocean;
   scene.add(plane);
   const c = await w.classes;
@@ -266,10 +273,11 @@ async function main(): Promise<object> {
   if (q.seaLife > 0) onSeaExtent((x) => { void place({ type: 'searing', ring: x.ring }).catch((e: unknown) => console.warn('sea extent', e)); });
   let life: SeaLife | null = null, making: Promise<SeaLife> | null = null;
   const seaLife = (): Promise<SeaLife> => (making ??= import('../render/seaLife').then((m) => (life = new m.SeaLife(scene, renderer, camera, shared, terrain.u.uCaust,
-    { range: q.seaLife, cap: q.seaLifeCap, fish: q.fish, ambient: q.seaAmbient, chase: q.seaChase, plankton: q.plankton }))));
+    { range: q.seaLife, cap: q.seaLifeCap, fish: q.fish, ambient: q.seaAmbient, chase: q.seaChase, plankton: q.plankton, pictures: q.fishPictures, fishLod: q.fishLod,
+      level: q.ocean > 0 ? (x, z) => sea?.ocean.levelAt(x, z) ?? NaN : null }))));
   if (q.seaLife > 0 && params.get('life') !== '0') {
     say('Stocking the sea…');
-    const d = await seaLife(), amb = q.seaAmbient > 0 && q.underwater && !!sea;
+    const d = await seaLife(), amb = q.seaAmbient > 0 && (q.surf > 0 || (q.underwater && !!sea));
     if (world0.seaParts?.kinds) await d.setKinds(world0.seaParts.kinds);
     await d.setAmbient(amb ? world0.sealifeAmbient : { off: true });
     if (world0.sealife?.length) await d.set(world0.sealife);
@@ -304,6 +312,7 @@ async function main(): Promise<object> {
   if (params.get('boats') !== '0') {
     boats = new (await import('../render/placedAssets')).PlacedAssets(scene, renderer, camera, ground, shared, q.placedAssets, false, q.kitTex, false, q.assetLods);
     boats.waved = q.surf > 1;
+    boats.pictures = q.fishPictures;
     floats = new Floats(q.buoyHz, q.hulls, hullU);
     if (q.wakes > 0) floats.runs = runs = new BoatRuns(boats, q.wakes, q.hulls > 0, (x, y) => ground.heightAt(x, y), q.wakeSpray,
       { renderer, scene, view: camera, composer: post.composer, light: () => ({ sun, hemi: sky.hemi }) as unknown as SplashLight, fog: () => sky.fog.color });
@@ -344,12 +353,13 @@ async function main(): Promise<object> {
     p.y = Math.min(9000, Math.max(p.y, h + 0.3));
     // (over the sea the water is the ground, as in the game (main.ts): measured from the bed, the near plane went out to two metres and
     // cut the sea open at one's feet, Kobina's third picture of 23 Dec 2026)
-    const near = Math.min(2, Math.max(0.2, (p.y - Math.max(h, 0)) * 0.12));
+    const near = Math.min(2, Math.max(0.2, (p.y - Math.max(h, 0)) * 0.12), submerged ? 0.05 : 2, plainUnder?.near ?? 2);
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     const t = performance.now();
     if (dt > 0) vel.subVectors(p, was).divideScalar(dt);
     was.copy(p);
-    life?.update(p, t, !!sea && sea.on && sea.ocean.camDepth > -0.3, vel, q.surf > 1 && !!sea && sea.on && sea.ocean.visible && sea.ocean.offShore(p.x, p.z) > -q.seaLife, sea?.bedCull, sea?.ocean.tide);
+    if (life && !sea && !ocean) { const top = shore?.level(null, p.x, p.z) ?? 0; life.plainWater(top, plane.renderOrder); life.update(p, t, p.y < top, vel, q.surf > 0 && plane.visible && h < 3, -8, top, p.y - Math.max(h, 0)); }
+    else life?.update(p, t, !!sea && sea.on && sea.ocean.camDepth > -0.3, vel, q.surf > 1 && !!sea && ((sea.on && sea.ocean.visible && sea.ocean.offShore(p.x, p.z) > -q.seaLife) || (!!sea.inland?.on && sea.inland.ocean.visible)), sea?.bedCull, sea?.ocean.tide, p.y - Math.max(h, 0));
     hook?.(dt);
     h = ground.heightAt(p.x, -p.z);
     camera.updateMatrixWorld();
@@ -398,7 +408,12 @@ async function main(): Promise<object> {
     if (ocean) { if (seaShow.water) ocean.mesh.layers.enable(0); else ocean.mesh.layers.disable(0); }
     if (ocean?.mesh.visible && seaShow.water) ocean.update(dt, camera, sky.sun);
     if (q.surf > 0) weather.over(sea?.pass ?? null);
+    const dipped = plainUnder?.begin(camera.position, sea || ocean || !plane.visible ? -1e9 : shore?.level(null, camera.position.x, camera.position.z) ?? 0, t / 1000, weather.sunShare);
+    plainUnder?.bed(terrain, sea !== null);
+    submerged = dipped || (sea !== null && sea.on && sea.ocean.camDepth > 0);
+    weather.under(submerged);
     post.render(dt);
+    plainUnder?.end();
     if (overlay.visible && overlay.children.length) {
       renderer.autoClear = false;
       renderer.setRenderTarget(null);
@@ -426,7 +441,7 @@ async function main(): Promise<object> {
   let watch: (() => void) | null = null;
   if (params.get('ui') !== '0' && !hold) {
     const at = new THREE.Vector3(), cover = Number(params.get('cover') ?? 0.3), hard = Number(params.get('rain') ?? 0);
-    watch = (await import('./surfBar')).surfBar({ runs, look, lie: params.get('boats') === '0' ? [] : BOATS.map((b) => [b[1], b[2]] as const), ground: (x, y) => ground.heightAt(x, y), rain: (how) => skies(cover, how), hard, right: ui ? PANEL : 0,
+    watch = (await import('./surfBar')).surfBar({ runs, look, life: () => (q.seaLife > 0 && params.get('life') !== '0' ? seaLife() : null), lie: params.get('boats') === '0' ? [] : BOATS.map((b) => [b[1], b[2]] as const), ground: (x, y) => ground.heightAt(x, y), rain: (how) => skies(cover, how), hard, right: ui ? PANEL : 0,
       eye: () => { camera.getWorldDirection(at); return { x: camera.position.x, y: -camera.position.z, dx: at.x, dy: -at.z }; } });
   }
   if (!hold) {

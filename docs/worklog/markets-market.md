@@ -8,7 +8,6 @@ A side session of [markets-session.md](markets-session.md). It owns `tools/trade
 | File | What it does |
 |---|---|
 | `source.py` | his models read once into `pipeline/cache/trade/market/src` |
-| `fishview.py` | the smoked fish pictured flat from above, below and the side (after `source.py`) |
 | `kit.py`, `raster.py`, `pile.py` | charts and layers, shapes; a model pictured flat; heaps (fruit settled evenly over a mound, one sunk in every gap, a dark mound under them) |
 | `hard.py` | layer 0: tables, stools, vessels, basket, crate, sacks |
 | `produce.py` | layer 1: fruit, vegetables, roots |
@@ -158,7 +157,7 @@ sheet; 3 roofing, tarpaulin, poles, wheel, cart. The middle forms' charts fill t
 |---|---|---|
 | `market_stock.glb`, "Market Stock" by Francesco Coldesina (topfrank2013), https://sketchfab.com/3d-models/market-stock-d3959e2a0b6448c6b339cc0545af3d9b | the skins of most fruit, the crate's and tables' timber | CC BY 4.0: needs its line in `ATTRIBUTION.md` |
 | `free__fruits_and_vegetables_pack_cs2.glb`, "FREE, Fruits and Vegetables Pack (CS2)" by 6lucius, https://sketchfab.com/3d-models/free-fruits-and-vegetables-pack-cs2-6706dd502e214389adc3245a3b019258 | skin grain under onions, green peppers, melons, pineapple, roots | marked CC BY 4.0, **but its name says it comes from Counter-Strike 2, so the uploader may not have had the right to give it. To be cleared or replaced before release** |
-| `smoked-fish.zip` (Am151_052) | every smoked fish | no licence in the zip: Kobina is being asked |
+| the Fish Kit's mackerel and sardinella (`tools/trade/kitfish.py`; since 25 Dec 2026, in place of `smoked-fish.zip`, which had no licence) | every smoked fish | CC0 1.0 |
 | `Roasted Corn 001.zip`, its `Metal_Texture_001.png` | scratches on the aluminium | no licence in the zip: Kobina is being asked |
 | ambientCG: Wood089, PaintedWood007A, Metal032, Metal041B, Rubber004, Fabric030, CorrugatedSteel005 | timber, basket, steel, rust, tyre, sacking, roofing | CC0 |
 | Poly Haven: dirty_concrete, palm_tree_bark, bark_willow_02, bark_platanus, chinese_cedar_bark, jolcham_oak_bark_01 | the tyre foot's concrete, husks, yam, cassava, charcoal, poles | CC0 |

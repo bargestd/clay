@@ -12,10 +12,11 @@ import type { AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { anyDesign, craftTemplate, designOf, isAfloat, isCanoe, isCraft, lies, type CraftData } from './craft';
 import { Kit, L, type Surf } from './kit/build';
+import { catchTemplate, isCatch } from './catch';
 import { isKit, kitModel } from './kit/models';
 
-/** which of the page's materials a part is drawn with: the kit's (one-sided, two-sided), the look material's, or its own */
-export type Slot = 'kit' | 'kitD' | 'look' | 'lookD' | 'own';
+/** which of the page's materials a part is drawn with: the kit's (one-sided, two-sided), the look material's, the catch's (catch.ts), or its own */
+export type Slot = 'kit' | 'kitD' | 'look' | 'lookD' | 'fish' | 'own';
 type Arr = Float32Array | Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array;
 export interface AttrData { array: Arr; itemSize: number; normalized: boolean }
 export interface TexData { data: Uint8Array; w: number; h: number; srgb: boolean; wrapS: number; wrapT: number }
@@ -151,6 +152,7 @@ let gltf: { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.
 /** a model made: the kit's own, Clay's procedural made over, or a GLB loaded (null: nothing makes it) */
 export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?: boolean; craft?: string } = {}): Promise<TemplateData | null> {
   if (isCraft(id)) return craftTemplate(id, o.craft ?? '', o.flags !== false);
+  if (isCatch(id)) return catchTemplate(id);
   const parts: PartData[] = [], box = new THREE.Box3();
   let bytes = 0;
   const add = (g: THREE.BufferGeometry | null, slot: Slot, material?: MatData) => {
@@ -242,12 +244,25 @@ const UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Ve
 /** the model a placement is drawn with: a canoe's of any design (null: a landmark's) */
 export const modelOf = (p: AssetPlace): string | null => { const a = drawnAsset(p); return a && anyDesign(a); };
 
+/** the catch still in a canoe (wasm/accra-sea catch.rs, in the 14 m one's own axes) stands where she does and lies on the sand as she does: her box
+ *  (craft_table.rs MIDDLE) in place of its own */
+const HOLD = 'accra/catch#4', HOLD_IN = [-7, 0.05, -1.05, 7, 1.5, 1.05];
 /** a placement's matrix: on the ground (its model's lowest point at its foot), turned, stretched, fitted; or, keeping its
  *  model's own origin, at its height (`abs`). A craft on the ground lies along it (craft.ts lies) */
 export function placementMatrix(p: AssetPlace, box: number[], fit: number, terrain: TerrainSampler, out: THREE.Matrix4): THREE.Matrix4 {
   const f = p.fit === false ? 1 : fit;
   if (p.abs !== undefined) return out.compose(V.set(p.x, p.abs + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
+  const hold = p.asset === HOLD, b = hold ? HOLD_IN : box;
+  const on = hold || isCraft(p.asset) ? lies(hold ? 'accra/canoe' : p.asset, p.x, p.y, p.turn, (b[3] - b[0]) * p.scale[0] * f, (b[5] - b[2]) * p.scale[2] * f, b[1] * p.scale[1] * f, (x, y) => terrain.heightAt(x, y)) : null;
+  if (on) return out.compose(V.set(p.x, on[2] + p.dz, -p.y), Q.setFromEuler(E.set(-on[1], p.turn, on[0], 'YZX')), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
   const g = terrain.heightAt(p.x, p.y);
+  if (isCatch(p.asset)) {
+    // (a pan, a heap or a sheet of fish lies along the sand it is put down on: level, a sheet had its upper edge under the beach)
+    const c = Math.cos(p.turn), s = Math.sin(p.turn), a = Math.max(0.1, ((b[3] - b[0]) / 2) * p.scale[0] * f), w = Math.max(0.1, ((b[5] - b[2]) / 2) * p.scale[2] * f);
+    const fore = terrain.heightAt(p.x + c * a, p.y + s * a), aft = terrain.heightAt(p.x - c * a, p.y - s * a), left = terrain.heightAt(p.x - s * w, p.y + c * w), right = terrain.heightAt(p.x + s * w, p.y - c * w);
+    Q.setFromEuler(E.set(-Math.atan((right - left) / (2 * w)), p.turn, Math.atan((fore - aft) / (2 * a)), 'YZX'));
+    return out.compose(V.set(p.x, Math.max(g, (fore + aft + left + right) / 4) + p.dz, -p.y), Q, S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f)).multiply(M.makeTranslation(0, -b[1], 0));
+  }
   out.compose(V.set(p.x, g + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
   return out.multiply(M.makeTranslation(0, box[1] === box[4] ? 0 : -box[1], 0));
 }
