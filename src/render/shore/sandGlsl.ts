@@ -30,6 +30,7 @@ import { SAND_KIND_MOST, SAND_KINDS, SAND_WARM, kindsTable, type SandKindRec } f
 import { WRACK_STEP, type BeachRec } from '../../shore/lines';
 import { AT_CELL } from '../antiTile';
 import { TURF_MAP_GLSL } from '../grassGlsl';
+import { CLOUD_FOR } from './clouds';
 
 const table = new Float32Array(SAND_KIND_MOST * 12);
 // (the sea breeze's way, x east, y north: the ripples' crests lie across it, whatever the wind does today)
@@ -86,6 +87,17 @@ export const SAND_COVER_GLSL = /* glsl */ `
 
 /** in the fragment shader's head, after ANTI_TILE_GLSL */
 export const SAND_PARS = /* glsl */ `
+  #if SAND_KINDS > 0 || SAND_WIN > 0 || SAND_FLAT > 0
+  uniform vec4 uSwC; uniform vec3 uSwH, uSwV; uniform float uSwP;      // (how far the waves came: every tile has it, near and far)
+  // how wet the wash keeps the sand, up (m) up the beach from the mean waterline: as far as the edge runs now, soaked; past it by the
+  // last waves that stood so high; up to where they mostly come it never dries
+  // blur: how many metres more its edges take (the rain's doing)
+  float sandWashed(float up, float blur) {
+    vec3 on = uSwV * (1.0 - smoothstep(uSwH + 0.3, uSwH + 1.3 + blur, vec3(up)));
+    float w = max(mix(0.95, on.x, clamp((up - 0.3 - uSwC.w) / max(uSwH.x - uSwC.w, 0.5), 0.0, 1.0)), max(on.y, on.z));
+    return max(w, 0.76 * (1.0 - smoothstep(uSwC.z - 0.6, uSwC.z + 0.9 + blur, up)));
+  }
+  #endif
   #if SAND_KINDS + SAND_FLAT > 0
   uniform vec4 uSdK[${SAND_KIND_MOST * 3}];
   uniform vec4 uSdG; uniform vec3 uSdW; uniform vec2 uSdR;
@@ -99,6 +111,8 @@ export const SAND_PARS = /* glsl */ `
   float sdWr = 0.0, sdWs = 0.0;
   // how much of it lies under the sea (SAND_LAY): there the shine is the water's
   float sdSub = 0.0;
+  // the colour of the sand hanging in the water (SAND_CLOUD)
+  vec3 sdMud = vec3(0.3, 0.245, 0.165);
   vec3 sandNoise(vec2 p);
   // for the lights: how much is sand, how rough its slopes are, the grains that can flash (0..1 of them), and whether
   // the light is the sun or the moon
@@ -186,21 +200,20 @@ export const SAND_PARS = /* glsl */ `
     return h;
   }
   #endif
-  #if SAND_KINDS > 0 || SAND_WIN > 0
-  uniform vec4 uSwC; uniform vec3 uSwH, uSwV; uniform float uSwP;      // (how far the waves came: every tile has it, near and far)
-  #endif
   #if SAND_WIN > 0
   // what has been pressed into the sand (sandWindow.ts), of this pixel: how deep (m), how far into a print, how freshly
   // turned, how wet from water that has been over it, the slope of it (x, z), how far the eye's line went aside on its way
   // down (x, z), how much of the sun reaches it
   uniform highp sampler2DArray uSwT; uniform vec4 uSwA[4];
-  float swR = 0.0, swP = 0.0, swB = 0.0, swW = 0.0, swSh = 1.0, swF = 0.0, swL = 0.0, swK = 0.0; vec2 swS = vec2(0.0), swM = vec2(0.0);
+  float swR = 0.0, swP = 0.0, swB = 0.0, swW = 0.0, swSh = 1.0, swF = 0.0, swL = 0.0, swK = 0.0, swC = 0.0; vec2 swS = vec2(0.0), swM = vec2(0.0);
   vec4 swAt(vec2 p, vec4 a, float l) { return textureLod(uSwT, vec3(p * a.z + a.xy, l), 0.0); }
   float swH(vec2 p, vec4 a, float l) { vec2 v = swAt(p, a, l).rg; return v.g - v.r; }
   vec2 swG(vec2 p, vec4 a, float l, float e) { return vec2(swH(p + vec2(e, 0.0), a, l) - swH(p - vec2(e, 0.0), a, l), swH(p + vec2(0.0, e), a, l) - swH(p - vec2(0.0, e), a, l)) / (2.0 * e); }
   // the wash gone over it: how wet still, t (s, the window's clock) when it was last under water; and the foam it left lying,
   // which pops from its thin parts and is gone in a quarter of a minute
   float swWet(float t) { return exp((min(t, uSwC.x) - uSwC.x) / 90.0); }
+  // the sand stirred up in the water over it: a time of wetting still to come (clouds.ts)
+  float swCloud(float t) { return clamp((t - uSwC.x) / ${CLOUD_FOR.toFixed(1)}, 0.0, 1.0); }
   float swFoam(vec4 v) { return v.b < -0.2 ? smoothstep(0.0, 0.3, -v.b - 0.22 - (uSwC.x - v.a) / 22.0) : 0.0; }
   // eye: the way to the eye; px: a pixel on the ground, along the look (m); sun: the way to it (none: up to nothing)
   void sandPressed(vec3 eye, float dist, float px, vec3 sun) {
@@ -228,7 +241,7 @@ export const SAND_PARS = /* glsl */ `
     if (swL <= 0.0) return;
     vec2 p = vRel.xz;
     // (too far for a print: only how wet it is, and the foam)
-    if (far <= 0.0) { vec4 v = swAt(p, a, L); swW = swWet(v.a); swF = swFoam(v) * swL; return; }
+    if (far <= 0.0) { vec4 v = swAt(p, a, L); swW = swWet(v.a); swF = swFoam(v) * swL; swC = swCloud(v.a) * swL; return; }
     float r = 0.0;
     #if SAND_RELIEF > 0
     // the eye's line, from as high as a rim stands down to where it meets the sand, then the sun's from there
@@ -257,9 +270,9 @@ export const SAND_PARS = /* glsl */ `
       if (l + 1 < SAND_WIN) { vec4 b = uSwA[l + 1]; v2 = swAt(p, b, L + 1.0); g2 = swG(p, b, L + 1.0, max(1.0 / (b.z * 1024.0), px * 0.4)); }
       else v2.a = v.a;
       #endif
-      swW = mix(swWet(v2.a), swWet(v.a), k); swF = mix(swFoam(v2), swFoam(v), k);
+      swW = mix(swWet(v2.a), swWet(v.a), k); swF = mix(swFoam(v2), swFoam(v), k); swC = mix(swCloud(v2.a), swCloud(v.a), k);
       v = mix(v2, v, k); g = mix(g2, g, k);
-    } else { swW = swWet(v.a); swF = swFoam(v); }
+    } else { swW = swWet(v.a); swF = swFoam(v); swC = swCloud(v.a); }
     swR = v.r * far; swP = smoothstep(0.003, 0.012, v.r) * far; swB = clamp(v.b, 0.0, 1.0) * far; swS = g * far;
     #if SAND_RELIEF > 5
     if (sun.y > 0.02 && own.x + own.y > 0.0015) {      // (heights of one square alone: two of them differ by more than a shade does)
@@ -434,6 +447,9 @@ export const SAND_LAY = /* glsl */ `
       float wetB = uSwP > -50.0 ? max(wetS, cBeach * sdLow * (1.0 - smoothstep(uSwP - 7.0, uSwP + 0.5, sdUp))) : wetS;
       float sdA = max(0.6 * dmp, 0.95 * wetB), sdSea = 1.0 - smoothstep(0.2, 0.55, sdA), sdWash = smoothstep(0.72, 0.9, sdA);
       float sdStill = 0.95 * wetS;
+      #ifdef RAIN_WET
+      float sdMir = 0.0;
+      #endif
       // (where the sea's own wash runs, it says what is wet, on the whole beach in view: as far as the waves mostly come the
       // sand never dries, up and down with the tide; what the window saw them reach past that goes on top. While only the
       // tiles under the window had it, the wet sand ended 60 m off in a line ruled across the beach)
@@ -446,12 +462,43 @@ export const SAND_LAY = /* glsl */ `
         #endif
         // (and as wet as the window's own would be, by the last waves that stood so high: with less than that said here, the
         // window's shine ended 15 m off, in a ring that looks a ruled line from a standing eye)
-        vec3 on_ = uSwV * (1.0 - smoothstep(uSwH + 0.3, uSwH + 1.3, vec3(up)));
-        float wash_ = max(mix(0.95, on_.x, clamp((up - 0.3 - uSwC.w) / max(uSwH.x - uSwC.w, 0.5), 0.0, 1.0)), max(on_.y, on_.z));
-        sdStill = cBeach * sdLow * max(wash_, 0.76 * (1.0 - smoothstep(uSwC.z - 0.6, uSwC.z + 0.9, up)));
+        // (rained on for some minutes the sand is wet on both sides of the waves' line, and the line goes soft: hard, the last wave's reach lay in the wet sand
+        // as a pale tongue with a cut edge, 25 Dec 2026)
+        #ifdef RAIN_WET
+        sdStill = cBeach * sdLow * sandWashed(up, 6.0 * smoothstep(60.0, 420.0, uRain.y));
+        #else
+        sdStill = cBeach * sdLow * sandWashed(up, 0.0);
+        #endif
+        #ifdef RAIN_WET
+        // (what stands on the wet sand is mirrored in it, and less and less for some metres up the rained-on sand: the wet itself ends within half a metre,
+        // and a horse's image ended there in a ruled line while the shine went on, 25 Dec 2026)
+        sdMir = 0.7 * cBeach * sdLow * (1.0 - smoothstep(uSwC.z - 0.5, uSwC.z + 8.0, up));
+        #endif
         sdA = max(0.6 * dmp, sdStill);
       }
-      sdA = max(max(sandDamp(sdA), sdStill), max(uSdG.x, 0.9 * uWet));
+      #ifdef RAIN_WET
+      // (the rain, by its own stages: rainWet.ts. Sand lets it down among its grains, so it is late to shine and pools only in its deepest hollows)
+      float sdRn = 0.0, sdWet = 0.0, sdStd = 0.0, sdLv = 0.0;
+      if (uRain.y > 0.0) {
+        vec2 rp = (vec4(-vViewPosition, 0.0) * viewMatrix).xz + uRainAt.xz;
+        vec3 rw = rwGround(rp, gdPx, rwLies(nMacro), min(rwHigh(rp) + 0.02, 1.0));
+        // (dark, and hardly shining where none stands: each ridge of it glinted, and a wet beach looked like a rough sea)
+        // (after some minutes the water stands at the top of the grains here and there, patches of a stride or some, and round what lies deeper:
+        // all of it at one wetness lay dark and dull however long it rained, 24 Dec 2026)
+        // (none on what the waves wet: they plane it and it drains to the sea, a film all over. Pools laid there by the noise lay as brown holes in its shine, 25 Dec 2026)
+        float sdRun = 1.0 - smoothstep(0.25, 0.6, sdStill);
+        rw.z *= sdRun; rwRim *= sdRun; rwDeep *= sdRun;
+        sdStd = rw.z;
+        // (it lies between the ridges, never on them: with the ridges shining a wet beach looked like a rough sea)
+        sdLv = max(0.18 + 0.62 * smoothstep(0.4, 0.66, gn1.x * 0.45 + gn2.x * 0.55), 0.95 * rwRim) * smoothstep(200.0, 560.0, uRain.y) * (1.0 - uRain.z) * rw.y * sdRun;
+        sdRn = max(mix(0.62 * rw.x, 0.8, rw.y * rw.y), 0.94 * smoothstep(0.0, 0.3, sdStd)); sdWet = smoothstep(0.0, 130.0, uRain.y);
+      }
+      #define SD_WET sdWet
+      #else
+      float sdRn = 0.9 * uWet;
+      #define SD_WET uWet
+      #endif
+      sdA = max(max(sandDamp(sdA), sdStill), max(uSdG.x, sdRn));
       #if SAND_WIN > 0
       // (a foot on damp sand squeezes the water out from under it: the turned sand is paler for a while)
       sdA = max(sdA, 0.95 * swW);
@@ -569,16 +616,18 @@ export const SAND_LAY = /* glsl */ `
       // the sand dries; the first ones on dry sand are dark spots
       vec2 sdRing = vec2(0.0);
       #if SAND_RELIEF > 0
-      if (uWet > 0.004 && gdPx < 0.007) {
+      if (SD_WET > 0.004 && gdPx < 0.007) {
         float near_ = 1.0 - smoothstep(0.0025, 0.007, gdPx);
         vec2 q = vRel.xz / 0.027 + fract(uOrigin.xz / 0.027), c = floor(q); vec3 h = sandHash(mod(c + floor(uOrigin.xz / 0.027), 4096.0));
         vec2 d = (q - c - 0.3 - 0.4 * h.xy) * 0.027; float r = 0.0045 + 0.006 * h.z * h.z, x = length(d) / r;
-        float on = near_ * step(fract(h.x * 7.13 + h.y * 3.7), 1.6 * uWet) * (1.0 - 0.5 * smoothstep(0.5, 0.85, sdA)) * (1.0 - smoothstep(0.93, 1.0, sdA));
+        float on = near_ * step(fract(h.x * 7.13 + h.y * 3.7), 1.6 * SD_WET) * (1.0 - 0.5 * smoothstep(0.5, 0.85, sdA)) * (1.0 - smoothstep(0.93, 1.0, sdA));
         if (on > 0.0 && x < 1.6) {
           // (a bowl with a low rim: its height is -(1 - x2)2 inside and a hump round it)
           float dh = x < 1.0 ? 1.9 * x * (1.0 - x * x) : -0.5 * sin((x - 1.0) * 5.236);
           sg += vec2(d.x, -d.y) / max(length(d), 1e-5) * dh * 0.55 * on;
+          #ifndef RAIN_WET
           sdA = max(sdA, 0.62 * on * (1.0 - smoothstep(0.8, 1.3, x)) * (1.0 - smoothstep(0.1, 0.5, uWet)));
+          #endif
         }
         // rings on standing water: each drop's opens and dies in under half a second
         if (uSdR.x > 0.0 && sdA > 0.9) for (int k = 0; k < 2; k++) {
@@ -645,6 +694,25 @@ export const SAND_WEED = /* glsl */ `
           }
         }`;
 
+/** the sand stirred up under the water (clouds.ts), over all the bed has by then: it hangs in the water, as pale as it is dry, and
+ *  what lies under it is not seen. The water gone from over it, a little of it lies on the sand for a moment */
+export const SAND_CLOUD = /* glsl */ `
+  #if SAND_KINDS > 0 && SAND_WIN > 0
+  if (swC > 0.0) {
+    // (never darker than the bed it hides: out where the sand is pale it is a warm haze, not a stain)
+    // (the tide is told only where the sea's bed is drawn: with no such sea the mean water is all there is, 25 Dec 2026)
+    #if SEA_BED > 0
+    float clT = uTide;
+    #else
+    float clT = 0.0;
+    #endif
+    float cl = smoothstep(0.0, 0.85, swC) * mix(0.3, 0.85, smoothstep(-0.12, 0.05, clT - wpos.y));
+    diffuseColor.rgb = mix(diffuseColor.rgb, sdMud * max(1.0, 1.12 * glum(diffuseColor.rgb) / max(glum(sdMud), 0.01)), cl);
+    gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), cl));
+    tRough = mix(tRough, 0.9, cl); sdShade = mix(sdShade, vec2(1.0), cl);
+  }
+  #endif`;
+
 /** its water, its light and its sparkle: in place of the old block's last lines (mac, normal, roughness, sheen) */
 export const SAND_WET = /* glsl */ `
       float kD = smoothstep(0.0, 0.6, sdA), kW = smoothstep(0.6, 0.9, sdA), kF = smoothstep(0.93, 1.0, sdA);
@@ -655,17 +723,44 @@ export const SAND_WET = /* glsl */ `
       // little, and it lost the sky as well and lay as a band of ochre)
       float kT = clamp(0.5 - (0.55 - sc.z) * 0.7 * sdFr - (gn3.x - 0.5) * 0.3 * f3 - (gn2.x - 0.5) * 0.2 * f2, 0.0, 1.0);
       float kGw = mix(0.5, 0.42, sdFr);
+      #ifdef RAIN_WET
+      kF = max(kF, sdStd);
+      #endif
       kF *= 1.0 - sdSub; kS *= 1.0 - 0.8 * sdSub;
       float kG = max(smoothstep(kT - kGw, kT + kGw, kS * (1.0 + 2.0 * kGw) - kGw), kF) * (1.0 - sdSub), kM = 1.0 - 1.2 * kG * (1.0 - kG);
+      #ifdef RAIN_WET
+      float kR = sdLv > 0.0 ? mix(0.75 * smoothstep(0.1, 1.0, sdLv), smoothstep(-0.16, 0.12, sdLv - sc.z - (gn3.x - 0.5) * 0.3 * f3), sdFr) * (1.0 - sdSub) : 0.0;
+      kG = max(kG, smoothstep(0.55, 1.0, kR)); kM = mix(kM, 1.0, kR);      // (it shines where it lies level: shining before, its banks were pale outlines)
+      // (what slopes lets its water go: the far bank of every hollow caught the sky as a pale sickle)
+      float kB = uRain.y > 0.0 ? smoothstep(0.1, 0.34, length(sc.xy) * sdFr) * smoothstep(0.0, 130.0, uRain.y) * (1.0 - smoothstep(0.35, 0.8, kR)) * (1.0 - kF) : 0.0;
+      kG *= 1.0 - 0.85 * kB; kM *= 1.0 - 0.6 * kB;
+      // (rained on for some minutes the sand is full to the top, and a film shines on all of it but its ridges, broken up by its grain and lumps:
+      // looked down at, it lay dark and dull between the pools. Gone as soon as the rain stops: uRain.x)
+      float kH = smoothstep(90.0, 420.0, uRain.y) * smoothstep(0.02, 0.3, uRain.x) * (1.0 - sdSub) * (1.0 - kF) * (0.35 + 0.65 * smoothstep(0.8, 0.35, sc.z + ((gn3.x - 0.5) * 0.9 * f3 + (gn2.x - 0.5) * 0.5 * f2)));
+      // (and what stands shines no less than that film: duller, each sheet of it lay as a brown hole with a hard edge in the shine round it, and through
+      // the wash's own water too, 25 Dec 2026)
+      kG = max(kG, 0.75 * kH); kM = mix(kM, 1.9, max(kH, smoothstep(90.0, 420.0, uRain.y) * smoothstep(0.02, 0.3, uRain.x) * (1.0 - sdSub) * max(kR, kF)));
+      float sdLay = max(sdStd, 0.95 * smoothstep(0.1, 0.7, kR));
+      sg *= 1.0 - sdLay;      // (what stands is level, whatever lies under it)
+      // (the drops' rings on it, to be seen from some metres off)
+      if (sdLay > 0.3) { vec2 rg = rwRings((vec4(-vViewPosition, 0.0) * viewMatrix).xz + uRainAt.xz, gdPx * sqrt(max(abs(toCam.y) / dist, 0.08))); sdRing = mix(sdRing, vec2(rg.x, -rg.y) * 0.4, smoothstep(0.3, 0.9, sdLay)); }
+      #else
+      const float kR = 0.0;
+      #endif
       vec3 dry = min(sd, vec3(0.95));
       sd = mix(mix(dry, dry * 0.62, kD), dry * 0.493 / (1.0 - 0.472 * dry), kW);
+      #ifdef RAIN_WET
+      // (its depth is for the eye that stands over it: from the air every pool was a dark stain)
+      sd *= 1.0 - 0.16 * (1.0 - smoothstep(0.004, 0.016, gdPx)) * rwDeep * sdStd;
+      #endif
       #if SAND_WIN > 0
       sd = mix(sd, vec3(0.74, 0.75, 0.73), 0.9 * swF);
+      sdMud = mac * vec3(0.6, 0.505, 0.385);
       #endif
       mac = mix(mac, sd, sK);
       gMod = mix(gMod, mix(vec3(1.0), gMod, sdNk), sK);
       gAo *= 1.0 - 0.75 * sdHol * (1.0 - 0.7 * kW) * sK;
-      gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), max(mix(0.55, 0.85, sdHold) * kS, kF) * sK) - vec3((sg + sdRing) * sK, 0.0));
+      gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), max(max(mix(0.55, 0.85, sdHold) * kS, 0.97 * smoothstep(0.0, 0.6, kR)), kF) * sK) - vec3((sg + sdRing) * sK, 0.0));
       tRough = mix(tRough, mix(mix(mix(0.96, 0.8, kD), mix(0.3, 0.13, min(sdHold * 1.25, 1.0)), kG), 0.05, kF), sK);
       accraSpec = mix(accraSpec, mix(mix(0.5, 0.6, kD), 1.0, kG) * kM, sK);
       #if SAND_WIN > 0
@@ -673,6 +768,12 @@ export const SAND_WET = /* glsl */ `
       #endif
       // (the rain is in the wetness: the shine and the dark all materials take from it are not laid over it again)
       accraWetGloss *= 1.0 - sK; accraWetDark *= 1.0 - sK;
+      #ifdef RAIN_WET
+      // (and the rings the drops make, by what each side of them mirrors)
+      if (sdRing != vec2(0.0)) mac = max(mac + mix(0.1, mix(0.3, 0.6, smoothstep(0.15, 0.6, toCam.y / dist)), sdLay) * sK * clamp(dot(vec2(sdRing.x, -sdRing.y), normalize(1e-5 - toCam.xz)), -0.6, 1.0), vec3(0.0));
+      // (what the waves wet lies under one sheet of it as long as it rains: with the pools alone a mirror, who stood there was mirrored from the waist up)
+      rwOwn = max(rwOwn, sK); rwPool = max(rwPool, max(max(sdStd, 0.9 * smoothstep(0.55, 0.95, kR)), 0.8 * max(smoothstep(0.5, 0.85, sdStill), sdMir) * kG * smoothstep(90.0, 420.0, uRain.y) * smoothstep(0.02, 0.3, uRain.x)) * sK * (1.0 - sdSub));
+      #endif
       sdOn = sK;
       float sdS0 = mix(0.6, 0.35, kD) * (1.0 - kW), sdS1 = 0.24 * (1.0 - sdFr) * (1.0 - kW);
       sdSig = sqrt(sdS0 * sdS0 + sdS1 * sdS1);
@@ -683,6 +784,19 @@ export const SAND_WET = /* glsl */ `
 export const SAND_LOW = /* glsl */ `
   // (the beach itself in dry sand's colour with its own light and dark: the ground's grey earth lay there like dried mud)
   mac = mix(mac, vec3(0.312, 0.247, 0.132) * clamp(glum(mac) / 0.327, 0.35, 1.35), cBeach * (1.0 - gWet));
+  // (and wet where the wash has been, shining while the water still stands in it: two lookups, only as far up as the waves come. The older ones'
+  // places too, which lie farther up than the last one's: left out, their wet sand was cut off along the coast field's steps, 25 Dec 2026)
+  if (uSwC.w > -50.0 && cBeach > 0.0 && cDw < max(max(uSwC.z, uSwC.w), max(uSwH.x, max(uSwH.y, uSwH.z))) + 5.0) {
+    float lw_ = cBeach * sandWashed(cDw + (sandNoise(wxz * 0.11 + 3.1).x - 0.5) * 2.6 + (sandNoise(wxz * 0.9 + 7.7).x - 0.5) * 0.7, 0.0) * (1.0 - gWet);
+    // (planed by the waves: the trodden sand's bumps and spots gone from it, and what shines is the flat of the water in it)
+    float lp_ = smoothstep(0.35, 0.72, lw_);
+    mac = mix(mac, vec3(0.292, 0.231, 0.124) * mix(1.0, clamp(glum(mac) / 0.327, 0.6, 1.3), 0.25), 0.85 * lp_) * mix(1.0, 0.56, smoothstep(0.0, 0.62, lw_));
+    gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), 0.96 * lp_));
+    tRough = mix(tRough, 0.22, smoothstep(0.68, 0.94, lw_));
+    #ifdef RAIN_WET
+    rwRuns = smoothstep(0.25, 0.6, lw_);
+    #endif
+  }
   #if SAND_MAP > 0
   float sdPK = clamp(sdP1 + sdP2, 0.0, 1.0);
   if (sdPK + sdDmp.y + sdDmp.w + sdWr > 0.0) {

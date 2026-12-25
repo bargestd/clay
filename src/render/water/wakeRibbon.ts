@@ -106,11 +106,14 @@ const VERT = /* glsl */ `
     vec2 across = (-sin(angle) * dir + c * vec2(-dir.y, dir.x)) * (0.5 * U * t);
     float over = along.x * across.y - along.y * across.x;
     float soft = 0.175 * U * U * t * pow(max(4.905 * t / U, 1.0), -0.3333) + 4.0, k = 9.81 / (U * U * c * c);
-    float high = mix(0.15, 0.43, size) * how.z * smoothstep(1.4, 5.0, U) * sqrt(exp(-mix(0.05, 0.25, size) * k * k) / (c * c) / (abs(over) + soft)) * exp(-0.016 * k * t);
+    // (arm: the angle her two arms lie at, and how near to it this is: wake.wgsl armAt, armOf)
+    float lies = max(${FOLD}, acos(clamp(sqrt(mix(8.0, 9.0, size) * 9.81 / (6.2832 * U * U)), 0.05, 0.98))), out1 = (abs(angle) - lies) / (0.245 * cos(lies)), arm = exp(-out1 * out1);
+    float high = mix(0.6, 1.3, size) * how.z * smoothstep(0.5, 4.2, U) * sqrt(exp(-mix(0.05, 0.25, size) * k * k / (1.0 + 0.4 * k * k)) / (c * c) / (abs(over) + soft)) * exp(-0.006 * k * t);
+    high *= 1.0 + mix(6.0, 2.5, size) * arm;
     // (nothing at any edge of the band, nor at its two ends)
-    high *= smoothstep(0.1, 0.7, t) * (1.0 - smoothstep(0.7, 1.0, t / lasts)) * smoothstep(0.0, ${OUT.toFixed(6)}, s) * (1.0 - smoothstep(0.8, 1.0, s));
+    high *= smoothstep(0.1, 0.7, t) * (1.0 - smoothstep(0.8, 1.0, t / lasts)) * smoothstep(0.0, ${OUT.toFixed(6)}, s) * (1.0 - smoothstep(0.8, 1.0, s));
     at = w.xy + d * off + dir * (0.5 * U * c * t);
-    vA = vec4(t, angle, min(high, 0.28 / k), 0.0);
+    vA = vec4(t, angle, min(high, 0.28 / k), arm);
     // how far from the fold, 0 on it, in the breadth a wave has there: over, and how quickly it changes along and across, say how many metres that is.
     // (bend: how fast she was turning, rad/s to the right. Reckoned as on a straight run it came out up to twice as far as it is on the outside of a
     // bend, so the arm came up there within a foot, with a rim like a pane of glass, 23 Dec 2026)
@@ -217,7 +220,10 @@ const FRAG = /* glsl */ `
     lean = normalize(vWay) * 2.5 * (e * sin(at) + 3.0 * e * e * sin(2.0 * at)) + (ab.yx - 0.5) * 3.2 * e;
     rise = e * cos(at);
     // a crest that stands steep breaks: a sharp front, and foam left behind it that lasts a second
-    cover = 0.6 * smoothstep(0.07, 0.2, e) * max(exp(-past * 6.2832 * U * c / 9.81 / 1.1), smoothstep(0.94, 1.0, past));
+    // and along her two arms it is feathered with foam as far back as they stand up (wake.wgsl fs_wave)
+    float bows = vA.w * smoothstep(0.0, 0.5, abs(vB.x)) * smoothstep(0.02, 0.07, vA.z * k) * smoothstep(0.1, 0.5, vA.x) * mix(0.62, 1.0, smoothstep(2.0, 4.6, U));
+    cover = 0.95 * bows * mix(0.62, 1.0, smoothstep(-0.2, 0.9, cos(at + 0.35))) * exp(-vA.x / 6.0);
+    cover = max(cover, 0.6 * smoothstep(0.07, 0.2, e) * max(exp(-past * 6.2832 * U * c / 9.81 / 1.1), smoothstep(0.94, 1.0, past)));
   }
   // how much of the photograph shows: its whitest first. Half of it soft, so that thin foam is thin and not small
   float mask = mix(ab.x, ab.y, 0.5 + 0.2 * sin(vP.x * 0.15708 + vP.y * 0.11781));

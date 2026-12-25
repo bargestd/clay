@@ -24,6 +24,7 @@ import type { SplashSheet } from '../../shore/client';
 import { memory } from '../../stream/memory';
 import { initSea, seaMemory } from '../gpuocean/sea';
 import type { Ripples } from './ripples';
+import { shoreNow } from '../../shore/clock';
 
 const INST = 12, DROPS = 16;
 export const crownsOf = (drops: number): number => (drops >= 3000 ? 12 : drops >= 1000 ? 6 : drops >= 300 ? 2 : 0);
@@ -89,7 +90,9 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     float r = iB.w * 0.5 * mix(0.45, 1.6, g.z * g.z), pixel = -c.z * uPx, l = r + length(w.xy) * 0.006;
     // (a boat's drops are round, as drops are: drawn out along their way they were strokes of a brush, Kobina, 24 Dec 2026: "I see not real
     // water droplets in splashes")
-    if (uClear > 0.0) { r = min(r * mix(0.55, 1.5, h.w * h.w * h.w), 0.011); l = r + min(length(w.xy) * 0.0015, 0.5 * r); }
+    // (and the shore's, where its water is drawn finely: uFilmed)
+    bool round_ = uClear > 0.0 || uFilmed > 0.0;
+    if (round_) { r = min(r * mix(0.55, 1.5, h.w * h.w * h.w), 0.011); l = r + min(length(w.xy) * 0.0015, 0.5 * r); }
     float R = sqrt(r * r + 0.42 * pixel * pixel), L = sqrt(l * l + 0.42 * pixel * pixel);
     vec2 ax = length(w.xy) > 1e-3 ? normalize(w.xy) : vec2(0.0, 1.0);
     vPf = vec3(-1.0);
@@ -118,10 +121,10 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     vC = aC.xy; vAx = ax;
     vD = vec4((white1 ? 1.0 : min(1.0, (r * l) / (R * L))) * smoothstep(0.0, 0.03, t) * (white1 ? smoothstep(0.7, 2.4, -c.z) : smoothstep(0.12, 0.6, -c.z)), smoothstep(1.0, 3.0, r / pixel), clamp(pixel / R, 0.08, 1.0), -c.z);
     // (thrown fast, off a boat under way, it is a streak and no drop to see into: a hand long, they were panes of glass in the air, 24 Dec 2026)
-    if (!white1 && uClear <= 0.0) { float fast = smoothstep(3.0, 7.0, length(w)); vD.y *= 1.0 - fast; vD.x *= mix(1.0, min(1.0, 2.4 * R / L) * smoothstep(0.7, 2.2, -c.z), fast); }
+    if (!white1 && !round_) { float fast = smoothstep(3.0, 7.0, length(w)); vD.y *= 1.0 - fast; vD.x *= mix(1.0, min(1.0, 2.4 * R / L) * smoothstep(0.7, 2.2, -c.z), fast); }
     // (what a boat throws is seen into from two pixels up; one so near that it would be as big as a hand is not there. The small ones are
     // bright for their size: each has the sun in it)
-    if (!white1 && uClear > 0.0) { vD.y = smoothstep(1.1, 2.4, r / pixel); vD.x = pow(vD.x, 0.6) * (1.0 - smoothstep(0.012, 0.03, r / -c.z)); }
+    if (!white1 && round_) { vD.y = smoothstep(1.1, 2.4, r / pixel); vD.x = pow(vD.x, 0.6) * (1.0 - smoothstep(0.012, 0.03, r / -c.z)); }
     // (y: the largest a drop of the handful may be, in the handful's own measure: water holds together to a finger's breadth, and larger ones
     // were soap bubbles)
     if (how > 8.5) { vD.x = smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.25, 0.6, R / -c.z)); vD.y = 0.010 / R; }
@@ -177,7 +180,8 @@ const DROP_FS = /* glsl */ `${HEAD}${DEPTH}
       // own time (wasm/accra-sea froth.rs film: uFoam is that picture where this kind is thrown). White as a whole it was a petal, cut out of
       // foam a sheaf of brush strokes, 24 Dec 2026)
       float s = vPf.x, q = vPf.y, way = fract(s * 7.3) > 0.5 ? 1.0 : -1.0;
-      vec4 f = texture(uFoam, (floor(fract(vec2(s * 1.7, s * 3.1)) * 2.0) + vec2(vC.x * way, vC.y) * 0.5 + 0.5) * 0.5);
+      vec2 at = (floor(fract(vec2(s * 1.7, s * 3.1)) * 2.0) + vec2(vC.x * way, vC.y) * 0.5 + 0.5) * 0.5;
+      vec4 f = uFilmed > 0.0 ? texture(uFilm, at) : texture(uFoam, at);
       float a = min(f.r * 1.2, 1.0) * smoothstep(q - 0.30, q + 0.05, f.a * 1.05 + 0.10 * (1.0 - q)) * vD.x * smoothstep(1.0, 0.8, q) * smoothstep(0.0, 1.0, vD.y);
       if (a < 0.004) discard;
       // (lit as thrown water is: on the side that faces the sun, and through it where it is thin and the sun is behind it)
@@ -372,8 +376,8 @@ export class Splashes {
   private readonly at = new THREE.Vector2(NaN, NaN);
   private until = 0;
   /** the clock what is told is thrown by (s): the page's; the boats' spray goes by the boats' own (src/render/water/boatSpray.ts) */
-  now: () => number = () => performance.now() / 1000;
-  private readonly epoch = performance.now() / 1000;
+  now: () => number = shoreNow;
+  private readonly epoch = shoreNow();
   private readonly u = { uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uWhite: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
     uFoam: { value: null as THREE.Texture | null }, uFilm: { value: null as THREE.Texture | null }, uFilmed: { value: 0 }, uDepth: { value: null as THREE.Texture | null }, uRes: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() }, uPx: { value: 0.001 }, uClear: { value: 0 }, uAtR: { value: new THREE.Vector4(NaN, 0, NaN, 0) }, uRain: { value: new THREE.Vector2() }, uHigh: { value: null as THREE.Texture | null } };
   /** how much brighter than the shore's its white is: a boat's lies on the sea's own foam, which has more of the day in it */
@@ -509,24 +513,29 @@ export class Splashes {
     r.render(this.scene, this.view);
   }
   private lit(tall: number): void {
-    const u = this.u, { sun, hemi } = this.light(), v = this.view, fog = this.fog();
+    const u = this.u, v = this.view;
     u.uTime.value = this.now() - this.epoch;
-    u.uSunDir.value.copy(sun.position).normalize();
-    u.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
-    u.uSkyCol.value.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI);
-    u.uGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity / Math.PI).lerp(u.uSunCol.value, 0.12);
-    if (fog) u.uHor.value.copy(fog); else u.uHor.value.copy(u.uSkyCol.value);
-    // white water: sun and sky, the sun's own colour half out of it, as spray scatters it over and over. The haze lights it by
-    // day, less under a low sun; at night the haze stays pale over a black sea, and lit by it a splash glowed: the sky's own then
-    const c = u.uSunCol.value, h = u.uSunDir.value.y, g = (c.r + c.g + c.b) / 3, day = Math.min(1, g / 0.3), up = Math.min(1, Math.max(0, (h - 0.05) / 0.45));
-    const w = u.uWhite.value.copy(u.uHor.value).lerp(u.uSkyCol.value, 0.35).multiplyScalar(0.75 * day * (0.6 + 0.4 * up)), k = 0.3 + 0.45 * Math.max(h, 0), n = 0.7 * (1 - day), s = u.uSkyCol.value;
-    w.r += (c.r * 0.4 + g * 0.6) * k + s.r * n; w.g += (c.g * 0.4 + g * 0.6) * k + s.g * n; w.b += (c.b * 0.4 + g * 0.6) * k + s.b * n; w.multiplyScalar(this.glow);
+    airLight(u, this.light(), this.fog(), this.glow);
     u.uNF.value.set(v.near, v.far);
     u.uPx.value = (2 * Math.tan((v.fov * Math.PI) / 360)) / tall;
   }
 }
+/** the light water in the air is seen in: the sun, the sky over it and at its foot, the ground's own, and what white water is in them */
+export interface AirLight { uSunDir: { value: THREE.Vector3 }; uSunCol: { value: THREE.Color }; uSkyCol: { value: THREE.Color }; uGround: { value: THREE.Color }; uHor: { value: THREE.Color }; uWhite: { value: THREE.Color } }
+export function airLight(u: AirLight, { sun, hemi }: SplashLight, fog: THREE.Color | null, glow = 1): void {
+  u.uSunDir.value.copy(sun.position).normalize();
+  u.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
+  u.uSkyCol.value.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI);
+  u.uGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity / Math.PI).lerp(u.uSunCol.value, 0.12);
+  if (fog) u.uHor.value.copy(fog); else u.uHor.value.copy(u.uSkyCol.value);
+  // white water: sun and sky, the sun's own colour half out of it, as spray scatters it over and over. The haze lights it by
+  // day, less under a low sun; at night the haze stays pale over a black sea, and lit by it a splash glowed: the sky's own then
+  const c = u.uSunCol.value, h = u.uSunDir.value.y, g = (c.r + c.g + c.b) / 3, day = Math.min(1, g / 0.3), up = Math.min(1, Math.max(0, (h - 0.05) / 0.45));
+  const w = u.uWhite.value.copy(u.uHor.value).lerp(u.uSkyCol.value, 0.35).multiplyScalar(0.75 * day * (0.6 + 0.4 * up)), k = 0.3 + 0.45 * Math.max(h, 0), n = 0.7 * (1 - day), s = u.uSkyCol.value;
+  w.r += (c.r * 0.4 + g * 0.6) * k + s.r * n; w.g += (c.g * 0.4 + g * 0.6) * k + s.g * n; w.b += (c.b * 0.4 + g * 0.6) * k + s.b * n; w.multiplyScalar(glow);
+}
 /** the pass that draws them into the frame, after the sea's */
-class SplashPass extends Pass {
+export class SplashPass extends Pass {
   constructor(private readonly of: { readonly on: boolean }, private readonly go: (r: THREE.WebGLRenderer, into: THREE.WebGLRenderTarget) => void, private readonly depth: (t: THREE.Texture) => void) {
     super('ShoreSplashPass');
     this.needsDepthTexture = true;

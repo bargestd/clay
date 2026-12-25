@@ -716,3 +716,82 @@ Per preset: low and medium none (no such sea), high and ultra as above
 Bench flight: not run (the new sea is off in the game)
 Not measured: other hardware, the live game
 ```
+
+## 24 Dec, night: the Λ behind boats, rain with depth, rings on every water
+
+Not committed. All off in the live game: `Quality.wakes`, `rainLook` are 0 there; the playground has WAKES_DESIGN and RAIN_LOOK_DESIGN.
+
+- Why the Λ went missing: `run.rs` drew the wakes of the nearest boats, in the picture or not, and High had room for two: a jet ski coming by put out the canoe's whole wake. Now the nearest of those in the picture (of twelve asked), and room for 2 / 3 / 4 / 4.
+- Λ: `wake.wgsl` (High, Ultra), `wakeRibbon.ts` (Low, Medium); moored canoes rock on it (`buoy.rs`).
+- Buttons: `src/playground/surfBar.ts`, on `playground/surf.html`: Send past, Watch, Rain, Go to Lagoon. `floats.runs.pass(craft, from, to, speed, into)`, `passed()`, `sentAt()`; `run.rs` `last`.
+- Rain: `src/render/rain.ts` (streaks at three distances, mist, horizon veil). `weather.state.rain` is how hard, `weather.rained` how long.
+- Rings: `ocean.wgsl` `rainRings` (sea and lagoons, High and Ultra), `src/render/water/rainRings.ts` (plain sheet and terrain's painted water). No sun mirrored under rain cloud.
+- Waterline: a pixel with the eye in the air is no longer taken for under water before a breaking wave (`composite.ts`): the flat blue blocks. The line's corners stay: the mesh's rows are 0.35 m apart at the eye.
+- Checks: 67 Rust tests, boatcheck (its camera part now compares with the old kernel's eight nearest; 221 wakes past those not compared), framecheck, waterscheck, programscheck High and Ultra (`under` and the rain cases differ from draw to draw by themselves), `tsc` outside the shore session's files.
+- Looked at: Λ behind and above on four presets, calm; in 12 m/s wind on High; rain on High, Ultra, Low, drizzle and downpour; rings on High, Ultra, Medium, Low; lagoon High and Low.
+- Wrong or missing: the slow canoe's Λ is faint; from the sand at eye level the Λ hardly reads; wakes do not run up the sand; at night the rain cannot be seen (the page has no lamps); rivers not looked at; the lagoon is green on High and dark blue on Low, as before.
+
+```
+Perf: Λ, rain with depth, rings
+Scales with: wakes in the picture (2/3/4/4), streaks (1500/3500/7000/12000), pixels of water while it rains
+Frame, before -> after: NOT TIMED. High draws up to 4 wakes where it drew 2: dearer when four are in the picture
+Main thread / draws / GPU MB: not measured. Download: 733 KB of wasm (was 728)
+Per preset: live game 0 on all four
+Bench flight: not run (off in the game)
+```
+
+### After it: two reports from the shore session
+
+- Rain drew a white line across a dune at eye level: the far veil was on the rain's tubes, 44 m off, and lay over land behind them. It is now a ring laid on the sea at the sea's own distance (`rain.ts`, one draw, 1,248 triangles, only while it rains; the tubes' shader does less for it). Looked at: High and Low at rain 0.6 inland, along the sand and out to sea; High, Low and Medium in a downpour. Not looked at: Ultra, night, `shore.html`. Not timed. Left: about one shade in 255 between the veil and the sky at the horizon from the air.
+- Teal lines inside a canoe on `shore.html`, Medium: that page rocks her by two clocks (`shoreSea.ts`: `uGrass.x` is `shoreNow()`, `floats.frame` gets the sea's clock). Read from the code, not tried there; handed back to it. Dry on `surf.html`, Medium and Low.
+
+### The sea lines in the canoe on `shore.html`: proved (24 Dec 2026, 23:40)
+
+The shore session still saw them after its change. The cut (`hull.rs`) and the drawn hull (`FLOAT_NORMAL`) do the same sums, and the cut is wider than her inside planks all along, so it was not roll or
+shape. Shot in a headless page of its own on Medium, from inside over a seat, with the page stopped for 0.9 s four times:
+
+- `shoreSea.ts` with its old two clocks put back (only in the page served to the test): a line on the left after the third stop, on both sides after the fourth. Without stops: none.
+- `shoreSea.ts` as saved at 23:26 (one clock): none after any of the four.
+
+`shoreNow()` runs on through a stutter while the summed `clock` takes 0.1 s at most of it, so the two came apart only on a page that stutters or was in the background. That server has no hot reload: a tab
+opened before 23:26 still has the old code. Also dry with the one clock: Medium 8 and Low 4 pictures running, slow motion, pause, rain. No file of the game changed. Not looked at: High and Ultra for this.
+
+### Four faults seen from the shore page's own buttons (24 Dec 2026, 23:41 on)
+
+Not committed; all still off in the live game.
+
+- The Λ: the waves were there but only a few hundredths steep, and the foam came in gaps of fifty metres. `wake.wgsl`: they stand higher (jet ski 0.62 to 1.0, canoe 2.0 to 2.6), die more slowly, and a canoe's arms
+  are now 9 m waves as a jet ski's are 8 (they were 15); the foam runs on between crests and is gone sooner (6 s). `ocean.wgsl`: the water's own colour takes a wake's light side and shade side (`6.5 *` its slope), and the
+  noise tears the foam less. They are followed for 34 s or 200 m (26 s, 112 m), on a tile of 240 m with 768 texels (160 m, 512: the same 31 cm a texel), and run on over the bar and the wash. The picture is 1536 x 1536 on High
+  and Ultra: 30 MB, was 13. `run.rs` `passing` and `wakeRibbon.ts` have the same sums.
+- Rain: a near drop is as long as it falls in a hundredth of a second (was a fortieth), and all streaks only add what the picture behind them lacks of white (`CLEAR`, `rain.ts`): plain before a dark hull, hardly there before a pale sky.
+- The sea in rain: grey-green and cloudy (`ocean.wgsl`, `accra.air.y`; `plainSurf.ts`); fair weather untouched. The far veil begins nearer (all grey at some 540 m at 60%) and its rim stands over the horizon, where far crests stayed as a dark line.
+- Dry feet: `composite.ts` `stands` drew all that is solid above the mean sea level before the water. Whoever wades now says how high the wash is there: `sea.pass.waders` (x, level, z, radius; four of them). Writing them is the shore's half.
+
+Finished 25 Dec 2026, looked at on `shore.html` (jet ski and canoe from above, from the beach, their waves coming in; rain at 60% and 100% from the sand, from 20 and 40 m up, over the water) on all four presets, the feet on High and Ultra, the jet ski's wake at night on High and in rain on Ultra. Beyond the above:
+
+- Over pale sand a wake was only its foam: the light through the water to the bed is now gathered and spread by its waves too (`ocean.wgsl`, `lens`). Its outermost line faded in, no cut edge (`wake.wgsl` `fold`, `run.rs` the same).
+- The pieces of the wash were drawn without the wake (`lod.rs` `parts` dropped its bit): given back. Found by `programscheck`.
+- White scraps of a far breaker on a man's trousers: the spray, laid over the water by its share, also made the distance kept in the alpha smaller. `ocean.js`: the larger alpha is kept; `composite.ts` asks the four texels round a pixel, not the filtered one.
+- A hard curve across the beach in rain from 15 to 60 m up: the mist on the far rain now comes on over the first 12 m that lie behind it (`rain.ts`).
+- Checks: 67 Rust tests, boatcheck (wakes no longer held to the old kernel's numbers, changed on purpose; seen by a camera or not they agree), waterscheck, framecheck (before the `lod.rs` change), programscheck High; `tsc` clean. programscheck Ultra: `oblique deck` and `oblique rain` fail, `sea` too: 16 to 109 colour values differ in foam (rain differs from draw to draw by itself); cause not found, not known if older.
+- Still wrong: from eye level on the sand a wake reads out at sea, but its last ripples on the wash can hardly be told from the wash's own; in a breaking sea the jet ski's Λ is lost from the beach; at night rain cannot be seen without lamps. `sea.pass.waders` is not in `main.ts`. Rivers, and wakes from under water, not looked at.
+
+```
+Perf: the Λ as waves, rain that takes the light, wet feet
+Scales with: wakes in the picture (2/3/4/4), pixels of water
+Frame, before -> after: NOT TIMED (no timing allowed yet)
+GPU MB: the wakes' picture about 30, was 13 (High, Ultra; worked out, not measured). Draws: as before. Download: 733 KB of wasm, as before
+Per preset: live game 0 on all four
+Bench flight: not run (off in the game)
+```
+
+The feet on Low and Medium (25 Dec 2026, later): the wash there was all but clear, so shoes under it looked dry. It is now cloudy with sand and air (`plainSurf.ts` `murk`: up to 40% cover in water under half a metre, gone at two). Looked at on `shore.html`, both presets: at the feet, beside him, from 30 m up; fair weather only. Not looked at with it: rain, night, `surf.html`. Not timed (a few sums a pixel, no texture more). Left: on Medium the front of the wash close by shows faint straight edges.
+
+Second round, 25 Dec 2026, 01:00 to 02:30, from the main session's look:
+- Glitter in rain: the cloud's share of the sun was not nothing at 60%; where it rains harder than a third none is left (`ocean.wgsl`, `plainSurf.ts`). Seen on all four presets, two headings.
+- "From the beach": 62 m behind the boat, over the water's edge, 25 m up, going along with her (`shoreFive.ts`, agreed with the shore session). Tried at 9 and 16 m: the far arm was weak. The wake is as it was.
+- programscheck on Ultra: older than this work. The sea of d69857f8 run through the same five cases (sea, edge, oblique, oblique deck, oblique nofoam) fails one (33 colour values, 19 in another), today's fails one (45, and 15): a few pixels
+  of foam, none with the foam off. Which case fails changes from run to run. Cause still not found. High passes all.
+
+**Live in the game since 25 Dec 2026** (Kobina's word), with the shore: `docs/worklog/shore-session.md`, "Live". In the sea's own files that brought: under water its fog runs from 0.6 up and the bed is lit less than what stands on it (`composite.ts`), `Shore.stands` (`src/sea/live.ts`).

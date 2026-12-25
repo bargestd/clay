@@ -159,10 +159,102 @@ flat white patches of foam and a saw-tooth waterline under water (sea). **The be
   out of hulls (sea step 4) with floating, holes and flooding (shore step 5).
 - Both stop, with a last report, when all their steps are done.
 
+## Added 24 Dec 2026, 21:30: five things he has not seen (his words), and who does which
+
+Kobina: "things in our plan I'm yet to see or experience fully. even though you've made nice versions of some of them in the interactive doc. for some of them there's not tool in the play ground to test
+them, if they're in place. 1. the rain you implemented is shit. no realistic rain droplets. no objects around collecting droplets. no ground showing rain drops and getting wetter over time. no ripples
+from raindrops on water surface. 2. emerge and drop splash droplets. 3. Boats that keep the sea out, until you hole them 4. Λ or ripples from jet skis and boats movement 5. sand and water work together"
+
+Looked at on 24 Dec, 21:10 to 21:25, High, both test pages (`docs/screens/look/shore/five-*.jpg`, `docs/screens/look/sea/five-*.jpg`):
+
+| His point | What is there | What is wrong |
+|---|---|---|
+| 1 Rain | `surf.html`: thin white streaks. `shore.html`: none fall at all, only `__shore.rain()` from the console wets the sand | Streaks read as sticks under a bright blue sky; no ring to be seen on the sea from 1.4 m up; nothing on the canoes; the sand is wet at once and all over; no control on the shore page |
+| 2 Drop, lift | `__shore.drop()` from the console | A coconut is a small white puff with no ring; 80 kg is a frosted bowl, then streaks, gone in half a second; no round drops; no way to lift a thing out; no tool |
+| 3 Boats | Works, and looks right, but only with `?wash=2` typed in the address | A click cannot reach a plank under the water, so an axe and a rock both left her dry; "Whole" is shown with two holes in her; the water in a flooding boat is hard to see |
+| 4 Λ | Wakes are a strip of foam behind the boat | The two arms of the Λ do not show from behind, above or the side, though `wake.wgsl` has them |
+| 5 Together | The new sand and the real sea meet only with `?wash=2`; `surf.html` has the old sand | No page shows both by default |
+
+**Who does which**
+
+| | Sea session | Shore session |
+|---|---|---|
+| 1 Rain | What falls (`src/render/weather.ts`), the sky and light under it, rings on every water (sea, lagoons, plain sheet), spray it knocks up on the sea | What it lands on: ground, sand, roads, boats and things (`materials.ts` `wetPatch`, `sandGlsl.ts`, `splash.ts`) |
+| 2 Drop, lift | Rings on the water: `ripple.wgsl` as it reads them | All of it |
+| 3 Boats | The sea not drawn in her, let in when she is under (`hull.wgsl`) | Holes, the tool, the water in her |
+| 4 Λ | All of it, on all four presets | A button on the page |
+| 5 Together | The wash's edge as it is drawn | The page, wet sand, foam left, cloudy water, prints and ruts under water |
+
+- **One page for all five: `playground/shore.html`**, the shore session's, opened from the hub with the real sea, the new sand, rain, boats under way and the canoe, each with a button or a slider. No address setting is
+  needed for any of it. `surf.html` stays the sea session's bench, with a card in the hub.
+- **Today's rain is live** (`Quality.rain`): the new one is a field of its own, 0 in the game on all four presets, on in the playground. The same for the ground's and the things' wetness.
+- One number says how hard it rains, one how long it has (`Weather`), and both sides read them: nobody keeps a wetness of their own.
+- People's wetness is Adam's (`src/human/wet.ts`), taken as it is.
+- **The shore's part is built** (24 Dec, 23:30; `docs/worklog/shore-session.md`, "The five things"). Its three new fields, 0 on all four presets in the game and on in the playground: `shoreDrops` (drop and lift), `rainWet`
+  (ground and things in the rain), `shoreCloud` (sand stirred up under the water). It reads `Weather` for how hard and how long, and `BoatRuns.sentAt()` for the boat it follows.
+
+### Looked at from the page's own buttons, 24 Dec 2026, 23:33 to 23:42, High (main session)
+
+All five are there and reached by a button. Not looked at then: Low, Medium, Ultra, the live game. Nothing timed. What is still wrong (pictures `docs/screens/look/five/fault-*.jpg`):
+
+| | Fault | Whose |
+|---|---|---|
+| 1 | Wet concrete and road go strong blue under a grey sky | shore |
+| 1 | Puddles are flat pale cut-outs with hard edges; no rings to be seen in them | shore |
+| 1 | No beads to be seen on the canoe from the page's own view of her; sand soaked for a quarter of an hour is dark and dull, with no shine close to | shore |
+| 1 | Near streaks are solid white sticks; the sea stays turquoise with a sharp horizon at 60% | sea |
+| 3 | A holed canoe taken away leaves the water that was in her standing in the sea (twice out of twice; a whole one leaves nothing) | shore |
+| 4 | The arms of the Λ are broken strips of foam; no waves stand along them; from the beach it can hardly be seen | sea |
+| 5 | "Close to the water" sets the waves to 10 cm and they stay so for every other group | shore |
+| 5 | Shoes look dry and stand on the water, on High too | both |
+| Page | "Drop it" while facing inland drops it out of sight; "Walk through the wash" shows nothing for some 10 s while he loads | shore |
+
+**The shore's rows mended, 25 Dec 2026, 00:25** (shore session; looked at on Low, Medium, High and Ultra, on the page only; before beside after: `docs/screens/look/five/mended.jpg`). What was done and what is still wrong:
+`docs/worklog/shore-session.md`, "The five looked at from the buttons". The shoes: the shore fills the sea's `pass.waders` (`src/render/shore/waders.ts`, `wade.rs`) and the sea's pass draws what is under that level as under water.
+Seen on the way and the sea's: the rain's 44 m curtain (`rainMesh.children[3]`) draws a hard curved line across the beach where it meets the ground.
+
+### Looked at again after the mending, 25 Dec 2026, 00:53 to 00:57 (main session)
+
+By the page's own buttons on High, and the feet on Medium; pictures `docs/screens/look/five/again/`. Not looked at by the main session: Low, Ultra, night, the live game. Nothing timed.
+
+**Holds:** the Λ whole from above and behind (jet ski, canoe) at 0.80 m waves; the soles in the water on High, the shoes under it on Medium; nothing left when a holed canoe is taken away; "Drop it" from the beach's own view turns to
+the water; the waves go back to 0.80 m and the page says so; wet concrete grey; beads on the canoe; the canoe mirrored in the puddle; the sea grey-green in rain.
+
+**Still wrong, new or left:**
+
+| | Fault | Whose |
+|---|---|---|
+| 1 | "The sea" after 18 minutes of rain at 60%: smooth brown patches with hard curved edges lie on the sand the waves have wet, gone when it is dried (`fault-patches-glints.jpg`). Standing water on the wash's own film, it seems; from 30 m up the puddles read as dark stains (`rain-30m.jpg`) | shore |
+| 1 | Under the full rain cloud the sun still glitters on wet sand and on the sea to its right (same picture), and things throw a hard sun shadow (the horse: `fault-sun-shadow.jpg`; the dog from 30 m) | shadow and sand: shore; the sea's glints: sea |
+| 1 | What is mirrored in a puddle has blocky edges close to | shore |
+| 4 | From the beach the canoe's Λ cannot be seen in 0.80 m waves (`canoe-from-beach.jpg`) | sea |
+
+**The shore's three rows are mended** (shore session, 25 Dec, 01:35; `docs/worklog/shore-session.md`, "Three rain faults"), looked at by the buttons on all four presets. The sun's shape under a thing is shared code, the shadow session's
+(`castSun` in `src/npc/materials.ts`); this page sets it from the weather, the live game does not until Kobina says so. The sea's own glints under the cloud are still the sea's. By 01:50 also: the mirror fades up the
+sand in place of ending in a line, and the waves' wet line is soft in the rain. Still stepped in the mirror: the horse's legs and tail. What is left is listed there.
+
+### Third look, 25 Dec 2026, 01:46 to 01:49, High (main session)
+
+Pictures `docs/screens/look/five/third/`. **Holds:** no brown patches at "The sea", no dark stains from 30 m up, the puddle's mirror smooth at the jerrycans, no sun's shadow under the canoe and the car in rain; the glitter on
+wet sand goes out as the cloud closes, and none was seen on the sea. **Still wrong:**
+
+- **Shore, new:** once a boat view follows ("From behind", "From the side", "From the beach"; "From above" goes the same way in the code), no other view button moves the eye until "Send it away": `ride` in
+  `shoreFive.ts` puts it back each frame, and `look` in `shore.tsx` does not let go of `ship.follow` as a drag does (`moved()`).
+  **Mended, 25 Dec, 01:58 (shore session):** any sending of the eye lets go of the boat (`free` in `shoreFive.ts`), and of two asked for the last wins, also while a boat or the canoe is still coming. Tried on High: all 33 view buttons
+  after each of the four boat views, 132 of 132 let go, landed where the button puts the eye and stayed.
+- **Sea:** from the new, higher "From the beach" the canoe's wake shows behind her, but as a few thin lines, not a clear Λ; the jet ski's is one strip of foam.
+  **Mended, 25 Dec (sea session):** the eye now goes along the water's edge 62 m behind her and 25 m up (`ride` in `shoreFive.ts`; the wake itself unchanged): beside her both arms lie on one line, from
+  behind they open. Two arms seen on all four presets at 0.80 m waves, canoe and jet ski. It is no longer what a man on the sand sees: from his height the Λ stays lost in the waves. Glints on the sea at 60% rain: none on all four.
+
+**Both seen mended by the main session, 25 Dec, 02:08 to 02:10, High:** two arms from "From the beach" for the canoe and the jet ski (`five/third/canoe-from-beach-2.jpg`, `jetski-from-beach-2.jpg`); 43 of 43 presses of a view
+button let go of the boat, 28 of them after the new "From the beach". Still open: the Λ from a standing man's height; clothes and shoes darkening when wet (Adam's); Ultra's `programscheck`, older than this work; night and
+rain over 60% not looked at after the mending; the joining to `main.ts`; timings (his word first).
+
 ## Rules for both
 
 - Playground first. In the live game every new thing sits behind its `Quality` field, off on all four presets, until Kobina
-  has seen it and said yes.
+  has seen it and said yes. (He said yes to all that was built on 25 Dec 2026: the eighteen fields are on in the game. For
+  anything newer the rule stands.)
 - His answers (README, 22 Dec 2026) are the starting settings of objects he can edit. A new choice about the look goes to him, never decided quietly.
 - **No benchmarks or timings until he says so.** Write the bench a Rust port needs, do not run it. Proof that the results match
   is run.
@@ -187,7 +279,7 @@ uncommitted. The reasons are in `docs/worklog/beach-session.md`, "Sand, sea, tre
 **A new sea bed or beach slope undoes work on the beach.** People and riders walk on points in `traffic.bin`, seats keep clear of
 today's high water, and the bars' floors, steps and ramps follow `blender/sites/{labadi,laboma}-beach-heights.json`. So:
 
-- The new bed and slope stay in the playground. **Tell the beach session before either goes live.** Then
+- The new bed and slope stay in the playground (live since 25 Dec 2026). **Tell the beach session before either goes live.** Then
   `accra_pipeline.beach` runs again, `--people` after it, and bars near changed ground are rebuilt.
 - A full ground stage, or a run of `vegetation.py`, needs `python -m accra_pipeline.beach --floors` or `--fell` after it, then a
   second call with `--people`.
@@ -216,7 +308,8 @@ Port 5391 is the beach session's page server, in use by the drinks session.
 - **The hull block is written** (`wasm/accra-sea/src/hull.rs`: header 3, then 60 numbers a hull: place and turn 0 to 6, length 7, circle 8, the water inside 9 to 11 as its level and its lean along and
   across, then half-width, floor and side at 16 stations; a level of -1000 is no water). `src/render/water/floats.ts` fills it from the place worker's boats. Built and seen working on High
   (23 Dec, 04:12): dry inside from three sides; the composite reads the block too (`pass.hulls`), so the drowned ground is not tinted inside a hull either. Low, Medium and Ultra not looked at yet.
-- The new bed, tide and longer wash are still in the playground only.
+- The new bed, tide and longer wash are still in the playground only. (In the game since 25 Dec 2026. The street's people stay out of water deeper than 0.3 m by the tide: `wasm/accra-sim/src/ped.rs`,
+  told the sea's level by `src/npc/life.ts` `sea`; none is told where there is no new sea, and they walk as before.)
 - (23 Dec, asked for by the shore session) **The drawn water's level at one place**: `Shore.level(sea, x, z)` in `src/sea/live.ts` (three.js x, z; m over the mean sea; as of the last frame), out past
   the wash. High and Ultra: the waves, the surf and the tide (`Sea::level`). Low and Medium: their flat sheet's own height, the tide and 0.36 m, for waves are only shaded on it. Asked once for each
   splash made, never each frame.

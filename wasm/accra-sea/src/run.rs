@@ -16,8 +16,10 @@ pub const HEAD: usize = 8;
 pub const NODES: usize = 80;
 pub const TRAIL: usize = HEAD + NODES * 4;
 /// how far back it goes (s, and m at most: what a tile of the wakes' picture holds)
-pub const LASTS: f64 = 26.0;
-const LONGEST: f64 = 112.0;
+pub const LASTS: f64 = 34.0;
+/// the most waves of passing boats a hull is asked about at once (`passing`)
+pub const PASSING: usize = 12;
+const LONGEST: f64 = 200.0;
 /// the places lie closer together near her: the k'th is this old (0 to 1 of all of it)
 pub fn aged(k: usize) -> f64 { AGED.get_or_init(|| std::array::from_fn(|k| (k as f64 / (NODES - 1) as f64).powf(1.5)))[k] }
 static AGED: OnceLock<[f64; NODES]> = OnceLock::new();
@@ -32,6 +34,8 @@ pub const CRAFTS: [Craft; 2] = [
 /// how many paintings there are of all of them, the most boats all the runs may have, and how far off one is still drawn (m)
 pub const DESIGNS: usize = 7;
 const BOATS: usize = 48;
+/// of how many of the nearest it is asked whether their wakes are in the picture
+const NEAR: usize = 12;
 const SEEN: f64 = 1200.0;
 /// or where she is no more than this many pixels long
 const LEAST: f64 = 1.5;
@@ -219,8 +223,8 @@ fn sent(way: &[At; NODES], first: usize, last: usize, lasts: f64, half: f64) -> 
 }
 
 /// a tile of the wakes' picture: how wide (m), and how many texels
-pub const TILE: f64 = 160.0;
-pub const TEXELS: f64 = 512.0;
+pub const TILE: f64 = 240.0;
+pub const TEXELS: f64 = 768.0;
 
 impl Runs {
     pub fn set(&mut self, row: &[f64]) {
@@ -253,7 +257,67 @@ impl Runs {
     /// which craft a boat is, and where she is at `t`
     pub fn craft(&self, k: usize) -> usize { self.list[self.boats[k].0].craft }
     pub fn wake(&self, k: usize) -> f64 { self.list[self.boats[k].0].wake }
+    pub fn last(&self, t: f64) -> Option<At> { self.boats.iter().find(|b| b.0 + 1 == self.list.len()).map(|&(r, p)| self.list[r].at(t, p)) }
     pub fn boat(&self, k: usize, t: f64) -> At { let (r, p) = self.boats[k]; self.list[r].at(t, p) }
+    /// the waves of passing boats that are at (x, z) now, as wake.wgsl draws them (vs_wave, fs_wave): each its height (m), its phase, and its
+    /// slope of phase (x, z, rad/m). What is there now left a boat at the moment whose waves have come just that far; looked for back along her
+    /// way, from her bow and from her stern. How many
+    pub fn passing(&self, x: f64, z: f64, t: f64, out: &mut [[f64; 4]; PASSING]) -> usize {
+        const G: f64 = 9.81;
+        const LOOKS: usize = 36;
+        let mut n = 0;
+        for k in 0..self.boats.len() {
+            let (now, hf, wake, lasts) = (self.boat(k, t), CRAFTS[self.craft(k)].half, self.wake(k), self.list[self.boats[k].0].lasts);
+            let far = (x - now.x).hypot(z - now.z);
+            if wake <= 0.0 || far > 0.75 * now.speed.max(4.0) * lasts + 30.0 { continue; }
+            let size = ((hf - 1.14) / 5.86).clamp(0.0, 1.0);
+            for (off, part) in [(0.9 * hf, 1.0), (-0.92 * hf, -0.7)] {
+                // (how much farther it is than her waves of that moment have come; and what is needed of it)
+                let look = |s: f64| {
+                    let a = self.boat(k, t - s);
+                    let u = a.speed.max(0.5);
+                    let (rx, rz) = (x - a.x - a.ex * off, z - a.z - a.ez * off);
+                    (rx * rx + rz * rz - 0.5 * u * s * (rx * a.ex + rz * a.ez), a, u, rx, rz)
+                };
+                let (mut s0, mut g0) = (0.0, look(0.0).0);
+                for q in 1..=LOOKS {
+                    let s1 = lasts * (q as f64 / LOOKS as f64).powf(1.3);
+                    let g1 = look(s1).0;
+                    if (g0 > 0.0) != (g1 > 0.0) && n < PASSING {
+                        let (mut lo, mut hi, mut glo, mut ghi) = (s0, s1, g0, g1);
+                        for _ in 0..5 {
+                            let m = (lo - glo * (hi - lo) / (ghi - glo)).clamp(lo, hi);
+                            let g = look(m).0;
+                            if (g > 0.0) == (glo > 0.0) { lo = m; glo = g; ghi *= 0.5; } else { hi = m; ghi = g; glo *= 0.5; }
+                        }
+                        let s = lo - glo * (hi - lo) / (ghi - glo);
+                        let (_, a, u, rx, rz) = look(s);
+                        let r = rx.hypot(rz).max(1e-3);
+                        let (dx, dz) = (rx / r, rz / r);
+                        let c = (dx * a.ex + dz * a.ez).clamp(0.05, 1.0);
+                        let sn = (-a.ez * dx + a.ex * dz).clamp(-1.0, 1.0);
+                        let kk = G / (u * u * c * c);
+                        // how much of the water a moment of a degree lies over, and nothing where the sheet folds: her waves come and go there
+                        let (lx, lz) = (-u * a.ex + 0.5 * u * c * dx, -u * a.ez + 0.5 * u * c * dz);
+                        let (wx, wz) = ((-sn * dx - c * dz) * 0.5 * u * s, (-sn * dz + c * dx) * 0.5 * u * s);
+                        let over = (lx * wz - lz * wx).abs();
+                        let soft = 0.175 * u * u * s * (0.5 * G * s / u).max(1.0).powf(-0.3333) + 4.0;
+                        let share = (-(0.05 + 0.20 * size) * kk * kk / (1.0 + 0.4 * kk * kk)).exp() / (c * c);
+                        let lies = ((8.0 + size) * G / (6.2832 * u * u)).sqrt().clamp(0.05, 0.98).acos().max(0.6155);
+                        let arm = (-((c.acos() - lies) / (0.245 * lies.cos())).powi(2)).exp();
+                        let ease = |a: f64, b: f64, v: f64| { let v = ((v - a) / (b - a)).clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) };
+                        let high = (1.0 + 1.6 * size) * wake * ease(0.5, 4.2, u) * (share / (over + soft)).sqrt() * (-0.006 * kk * s).exp()
+                            * ease(0.1, 0.7, s) * (1.0 - ease(0.8 * lasts, lasts, s)) * (1.0 + (6.0 - 3.5 * size) * arm);
+                        let at = 0.5 * G * s / (u * c) - 0.7854 * (4.0 - 6.0 * c * c).clamp(-1.0, 1.0);
+                        out[n] = [part * high.min(0.28 / kk) * ease(0.0, 0.9 * (0.3 + 0.7 * size) * soft, over), at, -kk * dx, -kk * dz];
+                        n += 1;
+                    }
+                    (s0, g0) = (s1, g1);
+                }
+            }
+        }
+        n
+    }
     /// places along the runs for the page to say what the water is like there (x, z), and which rows of them are whose: every `EVERY`
     /// seconds of each run, one run after another
     pub fn along(&self) -> Vec<f32> {
@@ -263,7 +327,7 @@ impl Runs {
     /// are and how strong each wake is goes by how near they are, whichever way the camera looks, so a turn changes neither; what of them
     /// the picture has nothing of (view.rs) is left out after that, and has no tile
     pub fn frame(&mut self, t: f64, ex: f64, ez: f64, reach: f64, most: usize) -> usize {
-        let mut near: [(f64, usize); 9] = [(f64::INFINITY, 0); 9];
+        let mut near: [(f64, usize); NEAR] = [(f64::INFINITY, 0); NEAR];
         let most = most.min(8);
         let view = view::now();
         let reach = view.map_or(reach, |v| reach.min(v.wake_reach()));
@@ -276,7 +340,7 @@ impl Runs {
             self.place[k * 16..k * 16 + 16].copy_from_slice(&[-a.ex as f32 * one, 0.0, -a.ez as f32 * one, 0.0, 0.0, one, 0.0, 0.0, a.ez as f32 * one, 0.0, -a.ex as f32 * one, 0.0, a.x as f32, -sits, a.z as f32, 1.0]);
             if d > reach || self.list[self.boats[k].0].wake <= 0.0 { continue; }
             let mut v = (d, k);
-            for n in near.iter_mut().take(most + 1) { if v.0 < n.0 { std::mem::swap(n, &mut v); } }
+            for n in near.iter_mut().take(if view.is_some() { NEAR } else { most + 1 }) { if v.0 < n.0 { std::mem::swap(n, &mut v); } }
         }
         for d in 0..DESIGNS {
             let half = CRAFTS[(d >= CRAFTS[1].first) as usize].half;
@@ -287,6 +351,19 @@ impl Runs {
             }
             let far = if lo[0] > hi[0] { -1.0 } else { 0.5 * (hi[0] - lo[0]).hypot(hi[1] - lo[1]) + half as f32 + 3.0 };
             self.round[d * 4..d * 4 + 4].copy_from_slice(&if far < 0.0 { [0.0, 0.0, 0.0, -1.0] } else { [0.5 * (lo[0] + hi[0]), 1.0, 0.5 * (lo[1] + hi[1]), far] });
+        }
+        // (of the nearest those that are in the picture: one behind the eye took the place of the one that was looked at, whose whole wake went out
+        // as a jet ski came by, 24 Dec 2026)
+        if let Some(v) = view {
+            let mut n = 0;
+            for i in 0..NEAR {
+                if n > most || !near[i].0.is_finite() { break; }
+                let (r, p) = self.boats[near[i].1];
+                let run = &self.list[r];
+                let half = CRAFTS[run.craft].half;
+                if v.sees_some((0..NODES).map(|j| { let w = run.at(t - run.lasts * aged(j), p); ([w.x, 0.0, w.z], 0.5 * w.speed.max(0.5) * run.lasts * aged(j) + 1.6 * half + 13.0 + ROUND) })) { near[n] = near[i]; n += 1; }
+            }
+            for e in near.iter_mut().skip(n) { *e = (f64::INFINITY, 0); }
         }
         let count = near.iter().take(most).filter(|n| n.0.is_finite()).count();
         // (the nearest that gets none: a wake is gone by the time another boat's takes its place, or it went out from one frame to the next)
@@ -308,8 +385,6 @@ impl Runs {
                 lo = [lo[0].min(w.x), lo[1].min(w.z)];
                 hi = [hi[0].max(w.x), hi[1].max(w.z)];
             }
-            // (what a moment sent off is within half of how far she would have gone since, round where she was; and the white water along her way)
-            if view.is_some_and(|v| !v.sees_some(way.iter().enumerate().map(|(j, w)| ([w.x, 0.0, w.z], 0.5 * w.speed.max(0.5) * lasts * aged(j) + 1.6 * half + 13.0 + ROUND)))) { continue; }
             // (the tile over the middle of it, on whole texels of the sea: what it holds stays where it is while the tile goes along)
             let texel = TILE / TEXELS * 8.0;
             let corner = [((0.5 * (lo[0] + hi[0]) - 0.5 * TILE) / texel).round() * texel, ((0.5 * (lo[1] + hi[1]) - 0.5 * TILE) / texel).round() * texel];
@@ -472,7 +547,7 @@ mod tests {
                         for d in [-13.0, 13.0] { held(w[0] as f64 - dx * half - dz * d, w[1] as f64 - dz * half + dx * d); }
                     }
                 }
-                for i in 0..c { for w in s.trail[i * TRAIL + HEAD..(i + 1) * TRAIL].chunks_exact(4) { assert!(w[0] > 15.0 && w[1] > 15.0 && w[0] < 145.0 && w[1] < 145.0, "{w:?}"); } }
+                for i in 0..c { for w in s.trail[i * TRAIL + HEAD..(i + 1) * TRAIL].chunks_exact(4) { assert!(w[0] > 15.0 && w[1] > 15.0 && w[0] < TILE as f32 - 15.0 && w[1] < TILE as f32 - 15.0, "{w:?}"); } }
             }
         }
     }

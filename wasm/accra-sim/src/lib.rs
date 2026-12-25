@@ -192,6 +192,8 @@ pub struct Sim {
     /// library: set_wardrobe)
     pub(crate) pal: [Vec<u32>; ped::N_PAL],
     pub(crate) beach_share: f32,
+    /// how high the sea stands now (m, set_sea): nobody goes to a place on a beach deeper under it than ped.rs WADE
+    pub(crate) sea: f32,
     pub(crate) out_w: [f32; ped::N_OUTFIT],
     pub(crate) men_share: f32,
     pub(crate) v: veh::Vehicles,
@@ -378,7 +380,7 @@ impl Sim {
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
             rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, span: STEP, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hum: false, slot: [ped::Slot::default(); MAX_VARIANT], slot_ver: 0.0, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3,
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hum: false, slot: [ped::Slot::default(); MAX_VARIANT], slot_ver: 0.0, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3, sea: f32::NEG_INFINITY,
             out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
@@ -421,6 +423,8 @@ impl Sim {
     /// the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
     /// their heights every metre (graph.rs PSTEP_FINE)
     pub fn set_fine(&mut self, b: &[f32]) { self.g.set_fine(b) }
+    /// how high the sea stands (m over the mean sea; it moves with the tide, src/sea/live.ts): the people on the beaches keep out of the deep
+    pub fn set_sea(&mut self, level: f32) { self.sea = if level.is_nan() { f32::NEG_INFINITY } else { level } }
     /// the level crossings shut for a train, a byte each in set_fine's order (src/rail/timetable.ts shutAt): the
     /// street's vehicles stop short of them and its walkers wait at their track
     pub fn rail_shut(&mut self, b: &[u8]) { self.g.rail_set(b) }

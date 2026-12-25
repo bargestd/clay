@@ -10,6 +10,7 @@ import code from './ripples.wgsl?raw';
 import type { Deeps, DeepsAsk } from '../../shore/client';
 import { built, loadShore, memoryOf } from '../../shore/kernel';
 import { memory } from '../../stream/memory';
+import { shoreNow } from '../../shore/clock';
 
 const DEEP = 33, STEP = 1 / 120, SLOT = 256, MOST = 64, REST = 6, INST = 12;
 export interface RippleSea { gpu: GPUDevice; setRipples(r: { view: GPUTextureView; uniform: GPUBuffer } | null): void }
@@ -37,6 +38,8 @@ export class Ripples {
   /** gone in and not yet laid on the water (null: the kernel is still loading, and what falls in till then makes no rings) */
   private in: built.Laid | null = null;
   private heap = new Uint8Array(0);
+  /** the clock they run by (s): the page's; the shore's (src/shore/clock.ts) */
+  now: () => number = shoreNow;
 
   constructor(private readonly sea: RippleSea, rings: number) {
     this.n = rings >= 192 ? 512 : 256; this.cell = rings >= 192 ? 0.0625 : 0.1;
@@ -75,7 +78,7 @@ export class Ripples {
   get on(): boolean { return this.shown; }
   /** a frame, before the sea draws its own */
   update(cx: number, cz: number): void {
-    const now = performance.now() / 1000, d = this.deeps;
+    const now = this.now(), d = this.deeps;
     if (d && this.in?.waiting()) this.until = now + REST;
     if (now > this.until || !d) {
       if (this.shown) { this.shown = false; this.winData[3] = 0; this.sea.gpu.queue.writeBuffer(this.win, 0, this.winData); }

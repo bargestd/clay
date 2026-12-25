@@ -206,7 +206,8 @@ export class Floods {
   frame(dt: number, t: number, eye: { x: number; y: number; z: number }): void {
     const k = this.k;
     this.drawn++; this.now = t; this.from.x = eye.x; this.from.y = eye.y; this.from.z = eye.z;
-    if (!k || !this.list.length) return;
+    // (the last of them gone, the water that stood in her goes too: it was left in the sea as a pale boat, 24 Dec 2026)
+    if (!k || !this.list.length) { for (const s of this.sheets) s.visible = false; return; }
     const riding = buoyOn.value > 0.5, r = k.frame(dt, t, eye.x, eye.z, riding ? this.o.tide() : buoyLift.value, this.o.most, riding), near = r % 256, stood = Math.floor(r / 256), v = this.tmp;
     if (stood) {
       const F = this.view(), at = k.stands_ptr() >> 2;
@@ -257,7 +258,7 @@ export class Floods {
     const sp = this.o.splashes();
     if (sp && near && dt > 0) {
       const from = sp.from(eye), n = k.spouts(t, from.x, from.y);
-      if (n) { const o = k.jets_ptr() >> 2; sp.put({ type: 'splash', zero: 0, n: [n / 12, 0, 0, 0], ox: from.x, oz: from.y, data: this.view().slice(o, o + n).buffer }, true); }
+      if (n) { const o = k.jets_ptr() >> 2; sp.put({ type: 'splash', zero: 0, n: [n / 12, 0, 0, 0, 0], ox: from.x, oz: from.y, data: this.view().slice(o, o + n).buffer }, true); }
     }
   }
   /** the kernel's memory, looked at again only when it has grown */
@@ -289,14 +290,15 @@ export class Floods {
           if (vW.x < 0.002 && !pour) discard;
           vec2 wp = vAt.xz; float wt = uGrass.x;
           // (clear over her planks where it is thin, green and brown with what floats in it where it is deep)
-          vec3 through = exp(-vW.x * vec3(5.0, 2.4, 2.9));
+          // (bilge water: a hand of it already hides the ribs under it. At half this it could not be told from wet planks, Kobina, 24 Dec 2026)
+          vec3 through = exp(-vW.x * vec3(10.0, 5.6, 7.0));
           float f1 = texture2D(uFoamT, wp * 0.9 + vec2(0.03, 0.02) * wt).r, f2 = texture2D(uFoamT, wp * 2.3 - vec2(0.05, -0.04) * wt).r;
           float lace = smoothstep(0.75 - vW.y * 0.9, 1.05 - vW.y * 0.6, f1 * 0.7 + f2 * 0.6) * smoothstep(0.02, 0.35, vW.y);
           vec3 vv = normalize(cameraPosition - vAt);
           float fres = 0.02 + 0.98 * pow(1.0 - clamp(abs(vv.y), 0.0, 1.0), 5.0);
           float body = 1.0 - dot(through, vec3(0.333)), thin = smoothstep(0.002, 0.02, vW.x);
           float a = max(max(body, fres), lace) * thin;
-          diffuseColor.rgb = mix(vec3(0.085, 0.115, 0.085) * body, vec3(0.82), lace) * thin;
+          diffuseColor.rgb = mix(vec3(0.1, 0.135, 0.105) * body, vec3(0.82), lace) * thin;
           diffuseColor.a = a;
           if (pour) {
             // (the sea's own green where it comes through, torn into white strings by the edge and the air as it falls, broken at its foot)
@@ -312,7 +314,7 @@ export class Floods {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.07, 0.7, lace);')
         .replace('#include <normal_fragment_begin>', `
           float hurry = 1.0 + vW.y * 3.0;
-          vec2 sl = (vec2(1.0, 0.4) * cos(dot(wp, vec2(7.1, 2.9)) + wt * 3.1) + vec2(-0.5, 1.0) * cos(dot(wp, vec2(-4.3, 8.9)) + wt * 3.9) + vec2(0.8, -0.7) * cos(dot(wp, vec2(13.0, -11.0)) + wt * 5.3)) * 0.02 * hurry;
+          vec2 sl = (vec2(1.0, 0.4) * cos(dot(wp, vec2(7.1, 2.9)) + wt * 3.1) + vec2(-0.5, 1.0) * cos(dot(wp, vec2(-4.3, 8.9)) + wt * 3.9) + vec2(0.8, -0.7) * cos(dot(wp, vec2(13.0, -11.0)) + wt * 5.3)) * 0.034 * hurry;
           vec3 normal = normalize((viewMatrix * vec4(normalize(vec3(-sl.x, 1.0, -sl.y)), 0.0)).xyz);
           if (cameraPosition.y < vAt.y) normal = -normal;
           if (pour) {
@@ -359,12 +361,31 @@ export class Floods {
     });
     return best;
   }
-  /** where a hole stands: its middle on her outside and the way out of it, in the world (as she stands, the sea's own moving left out) */
-  spot(boat: string, along: number, round: number): { at: THREE.Vector3; out: THREE.Vector3 } | null {
+  /** where the first of her side is along a ray, between `from` and `to` m, whether the sea is over it or not: a click on her. (The place
+   *  where the ray first comes near her is short of her side, and above it where she is looked down on: a hole made there stood a hand
+   *  higher than the click, 24 Dec 2026.) Below her waterline she curves away under the sea, and the ray of a click a hand under it passes
+   *  beneath her: the plank it comes nearest is the one meant */
+  along(ray: THREE.Ray, from = 0.3, to = 60): THREE.Vector3 | null {
+    const p = new THREE.Vector3();
+    let by: { id: string; along: number; round: number; off: number } | null = null;
+    for (let t = from; t < to; t += 0.08) {
+      let h = this.hit(ray.at(t, p), true);
+      if (h && h.off < (by?.off ?? 0.5) && Math.sin((h.round * Math.PI) / 180) > 0.35 && h.along > 0.02 && h.along < 0.98) by = h;
+      if (!h || h.off > 0.12) continue;
+      for (let s = t + 0.01; s < t + 0.7; s += 0.01) { const n = this.hit(ray.at(s, p), true); if (!n || n.off > h.off) break; h = n; t = s; }
+      if (h.off > 0.035) { t += 0.3; continue; }      // (past her end, or over her gunwale)
+      return ray.at(t, p);
+    }
+    return by && (this.spot(by.id, by.along, by.round, true)?.at ?? null);
+  }
+  /** a boat as the sea holds her in the last picture; null: none, or nothing about her is worked out */
+  stands(id: string): THREE.Matrix4 | null { const a = this.list.find((x) => x.id === id); return a && a.on === this.drawn ? a.as : null; }
+  /** where a hole stands: its middle on her outside and the way out of it, in the world (as she stands, the sea's own moving left out; `drawn`: with it) */
+  spot(boat: string, along: number, round: number, drawn = false): { at: THREE.Vector3; out: THREE.Vector3 } | null {
     for (const b of this.o.assets.boats) {
       const i = b.ids.indexOf(boat);
       if (i < 0) continue;
-      const m = new THREE.Matrix4().fromArray(b.im.array, i * 16), a = (round * Math.PI) / 180, [z, y] = canoeSection(along, a), [half, top] = canoeSection(along, 0), keel = canoeSection(along, Math.PI / 2)[1];
+      const m = (drawn ? this.stands(boat) : null) ?? new THREE.Matrix4().fromArray(b.im.array, i * 16), a = (round * Math.PI) / 180, [z, y] = canoeSection(along, a), [half, top] = canoeSection(along, 0), keel = canoeSection(along, Math.PI / 2)[1];
       return { at: new THREE.Vector3((along - 0.5) * CANOE_LENGTH, y, z).applyMatrix4(m), out: new THREE.Vector3(0, -Math.sin(a) * half, Math.cos(a) * (top - keel)).transformDirection(m) };
     }
     return null;

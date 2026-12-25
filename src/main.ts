@@ -49,6 +49,8 @@ import { createDrainCoverMaterial } from './render/drainCover';
 import { concMeta, concTextures } from './surface/library';
 import { CanopyAtlas } from './render/canopyAtlas';
 import { setFade, setFadeReach, setFadeSplat } from './render/fade';
+import { rainFrame, setRainWet } from './render/rainWet';
+import { castSun } from './npc/materials';
 import { setAntiTile } from './render/antiTile';
 import { PROP, Props } from './render/props';
 import { AD_STAND, DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
@@ -103,6 +105,7 @@ import { Beach, beachNow } from './render/shore/beach';
 import { SandNear } from './shore/near';
 import { toucher } from './shore/client';
 import { Touchers } from './shore/touch';
+import { Waders } from './render/shore/waders';
 import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
@@ -371,6 +374,7 @@ async function main(): Promise<void> {
   setFadeReach('stoneRelief', q.stoneReliefFar);
   setFadeReach('thatchRelief', Math.max(q.thatchFar, 1));
   setFadeReach('leafSheet', Math.max(q.leafFar, 1));
+  setRainWet(q.rainWet);      // (before the first material: 0, and none of it is in any program)
   setRoofRanges(q.roofDepth, q.roofShadow);
   setAntiTile(q.antiTile);
   // stone pitching and riprap (src/surface/stone.ts): on, its depth's steps, and the technique (?stoneMethod=0..5: the
@@ -413,6 +417,8 @@ async function main(): Promise<void> {
   const sky = new Sky(renderer, scene, shared);
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
   if (lighting) lighting.local = localLights;
+  // (what stands about, mirrored in the puddles: High and Ultra, nothing until it has rained some minutes)
+  if (lighting && q.rainWet > 1) void import('./render/poolMirror').then((m) => m.mirrorPools(lighting.post.composer, camera)).catch((e: unknown) => console.error('the puddles\' mirror', e));
   // the render scale that holds the screen's rate (src/core/frameHold.ts; Quality.frameHold, the Debug panel's switch):
   // not in the harness (the bench and the shots hold quality fixed), nor where the page's frames are a timer's (the
   // look-check page), unless asked for there (frameHold 2). A change of scale is the window's resize: the drawing
@@ -687,7 +693,7 @@ async function main(): Promise<void> {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
-        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: q.ocean === 2, seaBed: q.ocean === 2 ? q.surf : 0 });
+        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: q.ocean === 2, seaBed: q.ocean === 2 ? q.surf : 0, rainRings: q.rainLook > 0 });
     terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
     const sx = seaExtentNow();
@@ -735,7 +741,9 @@ async function main(): Promise<void> {
 
   // the sea's extent (src/render/water/seaExtent.ts: where there may be sea; the editor's Sea row reshapes it): made
   // once the heightmaps and the world edits are in, and handed on whenever it changes. A reshape brings the sea beds too
-  void Promise.all([terrainData, worldLoaded]).then(([d]) => setSeaRing(worldEdits.data.sea?.ring ?? null, d, false))
+  // (and once the new sea's beds are in the heightmaps, as the test pages have it: made before that it was told to the place worker before
+  // that one could start, and whoever listens after it was never told: 25 Dec 2026)
+  void Promise.all([terrainData, worldLoaded, shoreP]).then(([d]) => setSeaRing(worldEdits.data.sea?.ring ?? null, d, false))
     .catch((e: unknown) => console.warn('sea extent', e));
   let seaMaskBytes = 0;
   onSeaExtent((x) => {
@@ -1097,7 +1105,9 @@ async function main(): Promise<void> {
       dust = Math.min(1, dust + soilLook[2] * 0.6) * (1 - 0.4 * soilLook[1]);
     }
     // (no dust off sand as high as the last waves came, nor through the wash: uSwP -100 without them, Quality.shoreSand)
-    if (winU.uSwP.value > -50 && terrain.heightAt(x, y) < winU.uSwP.value * 0.06 + 0.7) dust = -1;
+    // (and all of it as wet as the next: the 10 m classes have it dry in one cell and water in the next, and a track along the
+    // water's edge changed colour at each; under MUD_WET, for it is sand: src/game/tyres.ts)
+    if (winU.uSwP.value > -50 && terrain.heightAt(x, y) < winU.uSwP.value * 0.06 + 0.7) { dust = -1; wet = Math.max(0.34, shared.uWet.value); }
     out[0] = dust; out[1] = wet;
   };
 
@@ -1152,6 +1162,21 @@ async function main(): Promise<void> {
     heights: (xy) => (standGround ??= new MeshGround(terrain)).heights(xy), sun: () => (lighting?.sun ?? sky.sun).position,
     sea: (on) => (shore ? shore.block(gpuSea, on, camera.position.x, camera.position.z) : gpuSea?.ocean.block(on) ?? null), water: () => gpuSea?.ocean ?? null, level: (x, z) => shore?.level(gpuSea, x, z) ?? 0,
     rain: () => weather?.state.rain ?? 0, splash: { view: camera, composer: lighting?.post.composer ?? null, light: () => ({ sun: lighting?.sun ?? sky.sun, hemi: sky.hemi }), fog: () => sky.fog.color } }, beachFirst) : null;
+  // the player, or their car's two axles, told to the sea's pass, so that feet and wheels are drawn under the water over them
+  // (src/render/shore/waders.ts; High and Ultra: the plain sheet has a depth of its own). Only with sand near, when the beach has asked for
+  // the same block of the sea; nobody by the water, nothing copied
+  let waders: Waders | null = null, bySand = false;
+  const waderAt = new Float32Array(3);
+  const wade = (sea: GpuSea): void => {
+    const how = bySand && game ? game.where(waderAt) : 0;
+    if (!how && !waders) return;
+    const b = how && shore ? shore.block(sea, true, camera.position.x, camera.position.z) : null, w = (waders ??= new Waders());
+    if (w.begin(b)) {
+      const [x, z, turn] = waderAt, add = (x_: number, z_: number, round: number): void => w.add(x_, terrain.drawnAt(x_, -z_), z_, shore!.level(sea, x_, z_), round);
+      if (how === 2) { const s = Math.sin(turn), c = Math.cos(turn); add(x + s * 1.35, z + c * 1.35, 1.6); add(x - s * 1.35, z - c * 1.35, 1.6); } else add(x, z, 0.9);
+    }
+    w.end(b, sea.pass.waders);
+  };
   // a crash's pieces' and rubble's programs (and their shadows') made while the city loads, not on the first crash
   // (src/render/warm.ts): a batch of one piece and one instance of each rubble kind, of no size, for the first second or
   // two; nothing once warm
@@ -1877,7 +1902,7 @@ async function main(): Promise<void> {
   let weather: Weather | null = null;
   api.weather = () => weatherOf();
   const weatherOf = (): Weather => {
-    if (!weather) { weather = new Weather(scene, shared, q.rain); weather.onFlash = () => ambience?.flash(); }
+    if (!weather) { weather = new Weather(scene, shared, q.rain, q.rainLook); weather.onFlash = () => ambience?.flash(); }
     return weather;
   };
   // ambient sound (src/sound/ambience.ts; Quality.sounds): the sounds placed in the editor and the weather's own; an
@@ -2154,12 +2179,14 @@ async function main(): Promise<void> {
     leaves?.update(camera, sdt, p.y - ground, sNow / 1000);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     sandMap?.update(p);
-    if (beach && sandNear) { const sand = sandNear.update(p.x, -p.z, p.y - ground); touchers?.update(p.x, p.z, sand, terrainR!.u.uTide.value); beach.update(p, roadUniforms.uOrigin.value, sand); }
+    if (beach && sandNear) { const sand = bySand = sandNear.update(p.x, -p.z, p.y - ground); touchers?.update(p.x, p.z, sand, terrainR!.u.uTide.value); beach.update(p, roadUniforms.uOrigin.value, sand); }
     turfMap?.update(p);                              // (the patches' map, when the camera has left its middle)
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)
     grassWindSync();                                 // (the one wind into the grass's shaders, on a change)
+    if (q.rainLook > 0) terrainR?.setRain(weather?.state.rain ?? 0);
     weather?.update(camera, sdt, sNow);              // rain's three uniforms, the wet, the dust on the haze, a flash
+    if (q.rainWet > 0 && weather) rainFrame(weather.state.rain, weather.rained, sNow / 1000, camera.position, sdt);
     // the flags: the wind (the one, src/core/wind.ts) and the clock a frame; their levels chosen again when the camera
     // has moved 4 m
     if (flags) flags.update(camera.position, wind.from, wind.speed, sNow / 1000);
@@ -2191,6 +2218,7 @@ async function main(): Promise<void> {
     if (q.surf > 0 && sea.visible) plainSeaWeather(sea, weather?.sunShare ?? 1, weather?.state.rain ?? 0);
     if (shore) {
       shore.tide(sdt, seaHour(), gpuSea, p.x, p.z);
+      if (life) life.sea = shore.stands;
       if (shore.low && sea.visible) { const a = ((wind.from + 180) * Math.PI) / 180; shore.low.update(sea, sdt, p.x, p.z, wind.speed, Math.sin(a), -Math.cos(a)); }
       shore.frame(gpuSea);
     }
@@ -2222,7 +2250,11 @@ async function main(): Promise<void> {
       fountains.update(sdt, L);
     }
     // (a heavy sky takes the sun in: after the lighting has set it this frame)
+    // (Low and Medium, which have no lighting of their own: from the hour's light, on the sky's own sun)
     if (weather && lighting) weather.overcastLight(lighting.sun, sky.hemi, sky.night, sdt);
+    else if (weather && q.rainLook > 0) { [sky.sun.intensity, sky.hemi.intensity] = sky.lit; weather.overcastLight(sky.sun, sky.hemi, sky.night, sdt); }
+    // (no sun through a rain cloud, no sun's shadow under the street's and the game's things: gone from half the rain on)
+    if (weather && q.rainWet > 0) castSun.value = Math.max(0, (weather.sunShare - 0.3) / 0.7);
     if (seaShow.water) { sea.layers.enable(0); ocean?.mesh.layers.enable(0); } else { sea.layers.disable(0); ocean?.mesh.layers.disable(0); }
     if (ocean?.mesh.visible && seaShow.water) ocean.update(sdt, camera, lighting?.sun ?? sky.sun);
     let inlandFrame: GpuInland | null = null;
@@ -2284,6 +2316,7 @@ async function main(): Promise<void> {
           // (the surroundings in the sea: marched in the pass only while switched on and drawn)
           gpuSea.pass.env(gpuSea.ocean.envDrawn);
           gpuSea.shallows();
+          if (q.shoreWater > 0) wade(gpuSea);
           if (gpuSea.ocean.auxBytes !== seaAuxBytes) { memory.remove('oceanAux', seaAuxBytes); seaAuxBytes = gpuSea.ocean.auxBytes; memory.add('oceanAux', seaAuxBytes); }
         }
         // the inland water: a second frame, which the terrain lays on its own water

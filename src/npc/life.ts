@@ -185,7 +185,9 @@ export class StreetLife {
   private spare: ArrayBuffer | null = null;
   private current: ArrayBuffer | null = null;
   private readonly cam = new Float32Array(11);
-  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, railT: 0, cam: this.cam, spare: null };
+  /** how high the sea stands at the beaches (main.ts, src/sea/live.ts; NaN: no waves on the beaches) */
+  sea = NaN;
+  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, sea: NaN, railT: 0, cam: this.cam, spare: null };
   private readonly xfer: ArrayBuffer[] = [];
   private readonly none: ArrayBuffer[] = [];
   private readonly fwd = new THREE.Vector3();
@@ -845,6 +847,7 @@ export class StreetLife {
     m.dt = still ? 0 : Math.min(this.acc, 0.15);
     m.sigT = sigT;
     m.railT = railT;
+    m.sea = this.sea;
     m.spare = this.spare;
     this.acc = 0;
     this.pending = true;

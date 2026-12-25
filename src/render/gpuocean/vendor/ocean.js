@@ -257,7 +257,9 @@ export class Ocean {
         fragment: { module, entryPoint: 'fs_spray', targets, constants },
         primitive: { topology: 'triangle-strip' },
       })
-      const first = { format, blend: { color: over, alpha: over } }
+      // (the water's alpha is 1 and its distance, and laid over it by its share the spray made it nearer: a breaker forty metres off stood before a man
+      // five metres off, in white scraps on his trousers, 25 Dec 2026. The larger of the two is kept)
+      const first = { format, blend: { color: over, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'max' } } }
       this.sprayPipeline = spray([first])
       if (opts.auxFormat) this.envSprayPipeline = spray([first, { format: opts.auxFormat, writeMask: 0 }])
     }

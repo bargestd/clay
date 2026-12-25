@@ -146,7 +146,7 @@ export class Boats {
     }
     /**
      * the water in her as a sheet in her model's frame, 25 along by 7 across: x, y, z, how deep it is there and how foamy; then a tube
-     * of water a pouring hole. Nothing where she is dry, or as full as the sea outside, whose own water then stands in her
+     * of water a pouring hole. Nothing where she is dry, or going down, when the sea's own water stands in her
      * @param {number} boat
      * @returns {number}
      */
@@ -292,6 +292,249 @@ export class Laid {
     }
 }
 if (Symbol.dispose) Laid.prototype[Symbol.dispose] = Laid.prototype.free;
+
+export class Plunge {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PlungeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_plunge_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    begun() {
+        const ret = wasm.plunge_begun(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    begun_ptr() {
+        const ret = wasm.plunge_begun_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    bodies_ptr() {
+        const ret = wasm.plunge_bodies_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    clear() {
+        wasm.plunge_clear(this.__wbg_ptr);
+    }
+    /**
+     * one drop let go somewhere else (a boat's gunwale, a car's sill in the rain): its radius, and what is under it: water (`wet`) or not
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} r
+     * @param {number} level
+     * @param {boolean} wet
+     */
+    drip(x, y, z, r, level, wet) {
+        wasm.plunge_drip(this.__wbg_ptr, x, y, z, r, level, wet);
+    }
+    /**
+     * @returns {number}
+     */
+    drops() {
+        const ret = wasm.plunge_drops(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    drops_ptr() {
+        const ret = wasm.plunge_drops_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * what went in this step (HIT), and the rings begun in it (x, y, z, how high, how wide, foam)
+     * @returns {number}
+     */
+    hits() {
+        const ret = wasm.plunge_hits(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    hits_ptr() {
+        const ret = wasm.plunge_hits_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a thing let go at (x, y, z), its middle, already falling at `speed`; one of that id goes on from there. `r` half its width, `tall`
+     * half its height, `flat` 0 (round underneath) to 1, `dense` its weight against water's, `leak` how much of that it takes on a second
+     * @param {number} id
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} yaw
+     * @param {number} speed
+     * @param {number} r
+     * @param {number} tall
+     * @param {number} flat
+     * @param {number} mass
+     * @param {number} dense
+     * @param {number} leak
+     */
+    let_go(id, x, y, z, yaw, speed, r, tall, flat, mass, dense, leak) {
+        wasm.plunge_let_go(this.__wbg_ptr, id, x, y, z, yaw, speed, r, tall, flat, mass, dense, leak);
+    }
+    /**
+     * @returns {number}
+     */
+    many() {
+        const ret = wasm.plunge_many(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `most`: drops in the air at once; `side`: cells a side of the water that moves round a thing (0: none does)
+     * @param {number} most
+     * @param {number} side
+     */
+    constructor(most, side) {
+        const ret = wasm.plunge_new(most, side);
+        this.__wbg_ptr = ret;
+        PlungeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} k
+     * @returns {number}
+     */
+    pool_ptr(k) {
+        const ret = wasm.plunge_pool_ptr(this.__wbg_ptr, k);
+        return ret >>> 0;
+    }
+    /**
+     * how high the sea stands at the `k`th's middle, and how it leans there: its rise a metre east and a metre south
+     * @param {number} k
+     * @param {number} level
+     * @param {number} east
+     * @param {number} south
+     */
+    pool_sea(k, level, east, south) {
+        wasm.plunge_pool_sea(this.__wbg_ptr, k, level, east, south);
+    }
+    /**
+     * @returns {number}
+     */
+    pool_side() {
+        const ret = wasm.plunge_pool_side(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the waters that move: how many there may be, what is told of each (POOL floats), and the `k`th cell by cell: its height, how it leans across and along, its foam (half floats)
+     * @returns {number}
+     */
+    pools() {
+        const ret = wasm.plunge_pools(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pools_ptr() {
+        const ret = wasm.plunge_pools_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    rings() {
+        const ret = wasm.plunge_rings(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    rings_ptr() {
+        const ret = wasm.plunge_rings_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the water's level and the bed's height where the `k`th of them is
+     * @param {number} k
+     * @param {number} level
+     * @param {number} bed
+     */
+    sea(k, level, bed) {
+        wasm.plunge_sea(this.__wbg_ptr, k, level, bed);
+    }
+    /**
+     * @returns {number}
+     */
+    sheets() {
+        const ret = wasm.plunge_sheets(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sheets_ptr() {
+        const ret = wasm.plunge_sheets_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * numbers a drop, a sheet, a ring, a thing, a hit; most sheets, most rings; numbers a moving water
+     * @returns {Uint32Array}
+     */
+    static sizes() {
+        const ret = wasm.plunge_sizes();
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} id
+     * @returns {number}
+     */
+    state(id) {
+        const ret = wasm.plunge_state(this.__wbg_ptr, id);
+        return ret;
+    }
+    /**
+     * `dt` s on; whether there is anything to draw
+     * @param {number} dt
+     * @returns {boolean}
+     */
+    step(dt) {
+        const ret = wasm.plunge_step(this.__wbg_ptr, dt);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} id
+     */
+    take(id) {
+        wasm.plunge_take(this.__wbg_ptr, id);
+    }
+    /**
+     * where water runs off it: places on its lowest edges, in its own frame about its middle (none told: round its underside)
+     * @param {number} id
+     * @param {Float32Array} at
+     */
+    tips(id, at) {
+        const ptr0 = passArrayF32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.plunge_tips(this.__wbg_ptr, id, ptr0, len0);
+    }
+    /**
+     * lifted out of the water from where it lies, or, held over it, let go again
+     * @param {number} id
+     */
+    turn(id) {
+        wasm.plunge_turn(this.__wbg_ptr, id);
+    }
+}
+if (Symbol.dispose) Plunge.prototype[Symbol.dispose] = Plunge.prototype.free;
 
 export class Runs {
     __destroy_into_raw() {
@@ -556,7 +799,7 @@ export class Touches {
         return ret >>> 0;
     }
     /**
-     * what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots (how many of each)
+     * what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots, clouds of sand (how many of each)
      * @returns {Uint32Array}
      */
     splashed() {
@@ -567,11 +810,15 @@ export class Touches {
     }
     /**
      * Quality.shoreSplash: how many groups of drops one splash may have, and whether the big ones throw a crown (0: none of this)
+     * `fine`: what is dropped is drawn by the page itself (Quality.shoreDrops)
+     * `stirs`: the sand stirred up under the water is told of too (Quality.shoreCloud)
      * @param {number} most
      * @param {boolean} crowns
+     * @param {boolean} fine
+     * @param {boolean} stirs
      */
-    splashing(most, crowns) {
-        wasm.touches_splashing(this.__wbg_ptr, most, crowns);
+    splashing(most, crowns, fine, stirs) {
+        wasm.touches_splashing(this.__wbg_ptr, most, crowns, fine, stirs);
     }
     /**
      * the points whose time has come (`near` m about (x, z)); the surf's go as the wash turns to run up, at least `every` apart
@@ -725,6 +972,60 @@ export class TurfMap {
 }
 if (Symbol.dispose) TurfMap.prototype[Symbol.dispose] = TurfMap.prototype.free;
 
+export class Wade {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WadeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wade_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    at() {
+        const ret = wasm.wade_at(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `n`: the floats of the sea block
+     * @param {number} n
+     */
+    constructor(n) {
+        const ret = wasm.wade_new(n);
+        this.__wbg_ptr = ret;
+        WadeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    out() {
+        const ret = wasm.wade_out(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    room() {
+        const ret = wasm.wade_room(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the first `n` of those told: how many of them stand in water, theirs first in `out`, the rest nought
+     * @param {number} n
+     * @returns {number}
+     */
+    step(n) {
+        const ret = wasm.wade_step(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Wade.prototype[Symbol.dispose] = Wade.prototype.free;
+
 export class Wrack {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -785,6 +1086,58 @@ export class Wrack {
 if (Symbol.dispose) Wrack.prototype[Symbol.dispose] = Wrack.prototype.free;
 
 /**
+ * a mesh's triangles sorted by group: `of` each point's group (a triangle's is its first point's), `groups` of them; first how many indices each has
+ * @param {Uint32Array} idx
+ * @param {Uint8Array} of
+ * @param {number} groups
+ * @returns {Uint32Array}
+ */
+export function by_group(idx, of, groups) {
+    const ptr0 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(of, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.by_group(ptr0, len0, ptr1, len1, groups);
+    var v3 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
+
+/**
+ * up to `n` places water drips from: where its underside comes lowest within a hand or so, and round its overhangs' edges; x, y, z each
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {number} n
+ * @param {number} seed
+ * @returns {Float32Array}
+ */
+export function drip_points(pos, idx, n, seed) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.drip_points(ptr0, len0, ptr1, len1, n, seed);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
+
+/**
+ * a coconut in its husk lying on its side, about its middle, `r` m to its sides: a little longer than wide, three soft ridges along it,
+ * drawn in to the stem's end and dented there. As `stone`, then where each corner is in the picture of one (-1 to 1 about its middle:
+ * either half has the whole of it, so there is no seam)
+ * @param {number} r
+ * @param {number} seed
+ * @returns {Float32Array}
+ */
+export function husk(r, seed) {
+    const ret = wasm.husk(r, seed);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
  * the patches' outlines set in their map as `TurfMap.set` takes them, but where `half` is over 0 the points given are a line,
  * and its outline is `half` metres either side of it
  * @param {TurfMap} map
@@ -807,6 +1160,57 @@ export function outlines(map, pts, start, sharp, slots, half) {
     const ptr4 = passArrayF32ToWasm0(half, wasm.__wbindgen_malloc);
     const len4 = WASM_VECTOR_LEN;
     wasm.outlines(map.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+}
+
+/**
+ * a stone about its middle, some `r` m to its sides: a ball cut flat by planes, its edges worn, its faces uneven: the places of the
+ * corners of its 5,120 triangles (x, y, z each), then the way each faces
+ * @param {number} r
+ * @param {number} seed
+ * @returns {Float32Array}
+ */
+export function stone(r, seed) {
+    const ret = wasm.stone(r, seed);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * `n` places on the faces the sky sees, as likely as there is of each seen from above: x, y, z and the way it faces, six floats each
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {number} n
+ * @param {number} seed
+ * @returns {Float32Array}
+ */
+export function strike_points(pos, idx, n, seed) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.strike_points(ptr0, len0, ptr1, len1, n, seed);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
+
+/**
+ * a tile of `n` x `n` of `many` crossing waves (the sketch's own): its slopes across and along, how steep it is, its curving, in steps
+ * of 1/255 about the middle, six times its spread from one end to the other
+ * @param {number} n
+ * @param {number} many
+ * @param {number} lo
+ * @param {number} hi
+ * @param {number} spread
+ * @param {number} seed
+ * @returns {Uint8Array}
+ */
+export function waves_tile(n, many, lo, hi, spread, seed) {
+    const ret = wasm.waves_tile(n, many, lo, hi, spread, seed);
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
 }
 function __wbg_get_imports() {
     const import0 = {
@@ -836,6 +1240,9 @@ const BoatsFinalization = (typeof FinalizationRegistry === 'undefined')
 const LaidFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_laid_free(ptr, 1));
+const PlungeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_plunge_free(ptr, 1));
 const RunsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_runs_free(ptr, 1));
@@ -848,6 +1255,9 @@ const TouchesFinalization = (typeof FinalizationRegistry === 'undefined')
 const TurfMapFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_turfmap_free(ptr, 1));
+const WadeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wade_free(ptr, 1));
 const WrackFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wrack_free(ptr, 1));

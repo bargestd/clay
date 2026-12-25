@@ -121,8 +121,9 @@ impl Boat {
         b
     }
     fn v(&self, k: usize) -> f64 { self.row[17 + STATIONS * 3 + k] as f64 }
-    /// the sea stands in her as it does outside: over her sides, or level with it through a hole
-    fn flooded(&self) -> bool { self.state > WALLOWS || self.state == WALLOWS && self.level > -0.03 }
+    /// the sea stands in her as it does outside: her sides are under. (Full to the brim but swimming she keeps her own still water: the
+    /// waves drawn through her sides from outside met it in torn patches, 24 Dec 2026)
+    fn flooded(&self) -> bool { self.state > WALLOWS }
     fn afloat(&self) -> bool { self.v(6) > 0.0 }
     /// how high a place in her is over the water outside (m)
     fn up(&self, v: [f64; 3]) -> f64 {
@@ -236,7 +237,8 @@ impl Boat {
             }
         }
         if self.vol > self.cap * 0.995 { over = over.min(0.0); if top < 0.0 { over = 0.0; q = q.max(0.0); } }
-        if self.v(5) > 0.5 && self.vol > 0.02 && self.state < WALLOWS { q -= BUCKET * fast; }
+        // (a bucket is no use only once the sea comes over her sides: a boat filled through a hole can be baled when it is boarded)
+        if self.v(5) > 0.5 && self.vol > 0.02 && top > 0.1 && self.state <= WALLOWS { q -= BUCKET * fast; }
         let was = self.vol;
         self.vol = (self.vol + (q + over) * dt).clamp(0.0, self.cap);
         self.q += ((self.vol - was) / dt - self.q) * (dt * 2.0).min(1.0);
@@ -290,7 +292,7 @@ impl Boat {
         s[2] = (s[2] + s[3] * dt).clamp(-0.06, 0.06);
 
         let awash = top < 0.12 && self.vol > 0.75 * self.cap || top < 0.0;
-        self.state = if self.ground > 0.5 && top < 0.1 { SUNK } else if top < -1.2 || (top < -0.1 && self.vy < -0.03) { SINKING } else if awash || self.vol > 0.15 * self.cap && self.q < 2e-4 { WALLOWS } else if self.q > 2e-5 || self.vol > 0.02 { FILLING } else { WHOLE };
+        self.state = if self.ground > 0.5 && top < 0.1 { SUNK } else if top < -1.2 || (top < -0.1 && self.vy < -0.03) { SINKING } else if awash || self.vol > 0.15 * self.cap && self.q < 2e-4 && self.holes.iter().any(|h| h.open > 0.02 && h.head + h.over > 0.0) { WALLOWS } else if self.q > 2e-5 || self.vol > 0.02 { FILLING } else { WHOLE };
         self.share = (0.3 + 1.6 * top).clamp(0.3, 1.0) * (1.2 * top.min(0.0)).exp() * (1.0 - self.ground);
         let still = self.vy.abs() < 2e-3 && self.vp.abs() < 5e-4 && self.vr.abs() < 1e-3 && self.q.abs() < 2e-6;
         self.calm = if still { self.calm + dt } else { 0.0 };
@@ -485,7 +487,7 @@ impl Boats {
         self.all.get(boat).map_or(Vec::new(), |b| vec![b.state as f32, b.vol as f32, b.q as f32, (b.vol / b.cap) as f32, (-b.y - b.v(7)) as f32])
     }
     /// the water in her as a sheet in her model's frame, 25 along by 7 across: x, y, z, how deep it is there and how foamy; then a tube
-    /// of water a pouring hole. Nothing where she is dry, or as full as the sea outside, whose own water then stands in her
+    /// of water a pouring hole. Nothing where she is dry, or going down, when the sea's own water stands in her
     pub fn sheet(&mut self, boat: usize) -> usize {
         self.out.clear();
         let Some(b) = self.all.get(boat) else { return 0 };
@@ -518,7 +520,12 @@ impl Boats {
                     let d = (x - h.at[0]).hypot(z - (h.at[2] - h.out[1] * throw)) / (0.25 + h.r * 1.5);
                     (h.q * 30.0).min(1.0) * (-d * d).exp() * (-h.over * 2.0).exp()
                 }).sum();
-                self.out.extend([(x / b.size[0]) as f32, (y / b.size[1]) as f32, (z / b.size[2]) as f32, wet(z).max(0.0) as f32, foam.min(1.0) as f32]);
+                // (over an open hole there is no plank under it but the sea: as deep as that looks. Else the bare bed showed through the hole)
+                let into: f64 = if wet(z) <= 0.0 { 0.0 } else { b.holes.iter().filter(|h| h.open > 0.02 && h.r > 0.03).map(|h| {
+                    let d = ((x - h.at[0]) / (0.45 + h.r * h.long * 1.3)).hypot((z - h.at[2]) / (0.3 + h.r * 1.3));
+                    0.9 * (1.0 - d * d).max(0.0).sqrt()
+                }).fold(0.0, f64::max) };
+                self.out.extend([(x / b.size[0]) as f32, (y / b.size[1]) as f32, (z / b.size[2]) as f32, (wet(z).max(0.0) + into) as f32, foam.min(1.0) as f32]);
             }
         }
         // what pours in: a tube from the hole's torn edge, as high as the sea stands over it, thrown in at the speed of its head and
@@ -528,7 +535,8 @@ impl Boats {
         let dot = |v: [f64; 3]| v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
         let mut any = !dry;
         for h in &b.holes {
-            if h.q < 2e-5 || h.over > h.r * 0.8 { continue; }
+            // (a hand's breadth a second through it is water that slops there, no stream)
+            if h.q < (0.12 * std::f64::consts::PI * h.r * h.r * h.long).max(2e-5) || h.over > h.r * 0.8 { continue; }
             any = true;
             let side = |u: f64, v: f64, into: f64| on_side(&b.st, b.len, b.size[1], h, u, v, into);
             let mid = side(0.0, 0.0, 0.5);
@@ -838,6 +846,26 @@ mod tests {
         let (_, h) = run(&mut b, 300.0);
         println!("baled: {h:?}");
         assert!(h[1] < 0.1);
+    }
+    #[test]
+    fn boarded_up_she_can_be_baled() {
+        let mut b = Boats::new();
+        let mut r = canoe(400.0, 0.4, 1.0, 4.0);
+        let mut h = hole(0.2);
+        b.set(&r, &h, false);
+        for i in 0..900 { b.step(1.0 / 30.0, i as f64 / 30.0, 100.0, 50.0, 0.0, 1); }
+        let full = b.how(0);
+        h[5] = 0.0;
+        b.set(&r, &h, false);
+        for i in 0..300 { b.step(1.0 / 30.0, i as f64 / 30.0, 100.0, 50.0, 0.0, 1); }
+        let shut = b.how(0);
+        r[ROW - 3] = 1.0;
+        b.set(&r, &h, false);
+        for i in 0..3000 { b.step(1.0 / 30.0, i as f64 / 30.0, 100.0, 50.0, 0.0, 1); }
+        let baled = b.how(0);
+        println!("filled {full:?}, boarded {shut:?}, baled 100 s {baled:?}");
+        assert!(full[1] > 1.0 && (shut[1] - full[1]).abs() < 0.3 && shut[0] as u8 == FILLING);
+        assert!(baled[1] < shut[1] - 0.9);
     }
     #[test]
     fn what_pours_in_falls_to_the_water_in_her() {

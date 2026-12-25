@@ -195,6 +195,7 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
     weather(sun, rain) {
       if (surf === 0) return;
       const a = ocean.air, to = ((wind.from + 180) * Math.PI) / 180;
+      if (sea.inland) sea.inland.ocean.air.rain = rain;
       a.sun = sun; a.rain = rain; a.wind = wind.speed; a.wx = Math.sin(to); a.wz = -Math.cos(to);
     },
     shallows(own = true) {

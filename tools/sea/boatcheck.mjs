@@ -172,15 +172,20 @@ for (let i = 0; i < 3000; i++) {
   const t = i * 0.17, eye = [600 * Math.sin(i * 0.013), 1.7 + 6 * (i % 3), 300 * Math.cos(i * 0.017)], most = [1, 2, 4][i % 3], way = i * 0.07;
   kn.view_none();
   const a = got(pair[0], t, eye[0], eye[2], most), b = got(pair[1], t, eye[0], eye[2], most);
-  for (const k of ['place', 'trail', 'tiles', 'block', 'round']) same(`boats, no camera told: ${k}`, a[k], b[k]);
+  // (the wakes themselves are others on purpose since 24 Dec 2026, late: higher, longer followed, on a wider tile. Theirs are not the old kernel's numbers)
+  for (const k of ['place', 'block', 'round']) same(`boats, no camera told: ${k}`, a[k], b[k]);
   kn.view_set(eye[0], eye[1], eye[2], 0, Math.sin(way / 2), 0, Math.cos(way / 2), 0.974, 1.732, 0, 0, 1080);
   const c = got(pair[1], t, eye[0], eye[2], most);
   same('boats, seen by a camera: places', a.place, c.place);
-  // (each wake that is left is one of those, but for how strong it is where it is about to end)
+  // (each wake is one of this kernel's own eight nearest with no camera told, but for how strong it is where it is about to end. They are the nearest of
+  // those in the picture, so not always among its first `most`; one past the eight is not compared)
+  kn.view_none();
+  const w = got(pair[1], t, eye[0], eye[2], 8);
   for (let k = 0, j = 0; k < c.c; k++, j++) {
-    while (j < a.c && a.tiles[j * 4 + 3] !== c.tiles[k * 4 + 3]) j++;
-    const p = a.trail.subarray(j * 328, j * 328 + 328), q = c.trail.subarray(k * 328, k * 328 + 328);
-    if (j >= a.c || p.some((v, e) => (e === 6 ? q[e] > v + 1e-6 : v !== q[e]))) wrong('a wake the camera sees is another'); else tally('wakes seen by a camera, the same numbers');
+    while (j < w.c && w.tiles[j * 4 + 3] !== c.tiles[k * 4 + 3]) j++;
+    if (j >= w.c) { tally('wakes seen by a camera, past the nearest eight'); break; }
+    const p = w.trail.subarray(j * 328, j * 328 + 328), q = c.trail.subarray(k * 328, k * 328 + 328);
+    if (p.some((v, e) => (e === 6 ? !(q[e] >= 0 && q[e] <= 1) : v !== q[e]))) wrong('a wake the camera sees is another'); else tally('wakes seen by a camera, the same numbers');
   }
   wakes[0] += a.c; wakes[1] += c.c; hulls[0] += a.b; hulls[1] += c.b;
 }

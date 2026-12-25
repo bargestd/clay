@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { onSheets, printsIn, printsKeep, sheetBack, type PrintSheet } from '../../shore/client';
 import { PRINT_LIFE, shapeTable, type PrintShapeRec } from '../../shore/prints';
+import { shoreNow } from '../../shore/clock';
+import { CloudMarks } from './clouds';
 
 const CAP = 64, INST = 12, F = 12, LAID = 384, REACH = 24;
 export class PrintMarks {
@@ -17,12 +19,15 @@ export class PrintMarks {
   private readonly buf: THREE.InstancedInterleavedBuffer;
   private n = 0;
   private until = 0;
-  private readonly t0 = performance.now() / 1000;
+  private readonly t0 = shoreNow();
   /** about the camera's place at the first of them: metres nine kilometres off are a centimetre coarse in the shader */
   private readonly mid = new THREE.Vector3(NaN, 0, 0);
   drawn = 0;
+  /** the sand stirred up under the water (null: Quality.shoreCloud is 0) */
+  readonly clouds: CloudMarks | null;
 
-  constructor(pics: { tex: THREE.DataArrayTexture; squares: Float32Array }, shapes: readonly PrintShapeRec[], private readonly height: (x: number, y: number) => number, private readonly sun: () => THREE.Vector3) {
+  constructor(pics: { tex: THREE.DataArrayTexture; squares: Float32Array }, shapes: readonly PrintShapeRec[], private readonly height: (x: number, y: number) => number, private readonly sun: () => THREE.Vector3, clouds = 0) {
+    this.clouds = clouds > 0 ? new CloudMarks(clouds, this.t0, (x, z) => height(x, -z)) : null;
     const quads = (cap: number) => {
       const g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * F), F);
       g.setAttribute('aC', new THREE.Float32BufferAttribute([-1, -1, 1, -1, -1, 1, 1, 1], 2));
@@ -91,7 +96,7 @@ export class PrintMarks {
   /** the marks made in play of a sheet, from the `from`th on */
   private put(s: PrintSheet, from: number): void {
     const a = new Float32Array(s.data, 0, s.n * INST), b = this.buf.array as Float32Array;
-    const now = performance.now() / 1000 - this.t0;
+    const now = shoreNow() - this.t0;
     for (let i = Math.max(from, s.n - CAP); i < s.n; i++) {
       const p = i * INST, code = Math.floor(a[p + 6]), left = Math.max(0.05, Math.min(1, (a[p + 6] - code) / 0.99));
       if (code >= 128) continue;      // (tyres have the game's own tracks: src/game/tyres.ts)
@@ -123,15 +128,17 @@ export class PrintMarks {
   /** the sea has run over some: all of them asked for again as they are now, the ones made in play too */
   washed(): void { this.laidAt.x = NaN; this.anew = true; }
   private anew = false;
+  stirred(a: Float32Array, ox: number, oz: number): void { this.clouds?.put(a, ox, oz); }
   update(camera: THREE.Vector3, _origin: THREE.Vector3, sand: boolean, _sea?: Float32Array | null): void {
+    this.clouds?.update(shoreNow(), sand);
     const at = this.laidAt;
     if (sand && (this.many || this.anew) && !(Math.abs(camera.x - at.x) < 4 && Math.abs(camera.z - at.z) < 4)) { at.x = Math.round(camera.x); at.z = Math.round(camera.z); printsIn(0, ++at.gen, at.x, at.z, new Float32Array([-REACH, -REACH, REACH, REACH])); }
     this.laid.visible = sand && this.many > 0 && this.laid.geometry.instanceCount > 0;
-    const now = performance.now() / 1000 - this.t0, u = this.mesh.material.uniforms;
+    const now = shoreNow() - this.t0, u = this.mesh.material.uniforms;
     this.mesh.visible = sand && this.n > 0 && now < this.until;
     if (!this.mesh.visible && !this.laid.visible) return;
     u.uNow.value = now;
     (u.uSunWay.value as THREE.Vector3).copy(this.sun()).normalize();
   }
-  wipe(): void { this.n = 0; this.mesh.geometry.instanceCount = 0; }
+  wipe(): void { this.clouds?.wipe(); this.n = 0; this.mesh.geometry.instanceCount = 0; }
 }

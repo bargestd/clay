@@ -221,6 +221,8 @@ export class Tyres {
   private readonly last = new Float32Array(16 * 4 * 3);
   private readonly lastOn = new Uint8Array(16 * 4);
   private readonly lastKind = new Uint8Array(16 * 4);
+  /** what each wheel's last mark was of (1 .. 2: a dry track to a wet one), eased from one ground to the next */
+  private readonly lastMk = new Float32Array(16 * 4);
   private readonly owed = new Float32Array(16 * 4);
   /** per vehicle slot and wheel: the trail's dust and the mud owed */
   private readonly owedT = new Float32Array(16 * 4);
@@ -381,16 +383,20 @@ export class Tyres {
             const l = k * 3;
             if (this.lastOn[k] && this.lastKind[k] === kind) {
               const d = Math.hypot(x - this.last[l], z - this.last[l + 2]);
-              if (d > 3) { this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z; }
+              // (moved, not driven: further than it goes in 0.4 s. A plain 3 m broke a fast car's track at every slow frame)
+              if (d > 3 + speed * 0.4) { this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z; }
               else if (d > Math.max(0.3, speed * 0.03)) {
                 const strength = soft ? Math.min(0.95, 0.45 + 0.45 * skid + 0.015 * speed + 0.2 * wet) : 0.35 + 0.65 * skid;
-                this.segment(this.last[l], this.last[l + 1], this.last[l + 2], x, y, z, soft ? width * 1.35 : width, mk, strength, now);
+                // (from one ground to the next over a couple of metres: the classes are 10 m cells, and a track ended square at each)
+                if (kind) this.lastMk[k] += (mk - this.lastMk[k]) * Math.min(1, d / 1.5);
+                this.segment(this.last[l], this.last[l + 1], this.last[l + 2], x, y, z, soft ? width * 1.35 : width, kind ? this.lastMk[k] : mk, strength, now);
                 this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z;
               }
             } else {
               this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z;
               this.lastOn[k] = 1;
               this.lastKind[k] = kind;
+              this.lastMk[k] = mk;
             }
           } else this.lastOn[k] = 0;
           // smoke from a road, dust from soft ground: puffs owed by how hard it slides

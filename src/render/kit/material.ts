@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { memory } from '../../stream/memory';
 import { loadKtx2 } from '../ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../materials';
+import { rainPatch, rainThing, rainWet } from '../rainWet';
 
 export interface KitTextures { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; level: number; signs: string[] }
 
@@ -290,6 +291,7 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vKit.w * (0.15 + uNight * 1.4);
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5;`);
+    if (rainWet() > 0) { rainPatch(sh as Parameters<typeof rainPatch>[0]); rainThing(sh as Parameters<typeof rainThing>[0]); }
   };
   m.customProgramCacheKey = () => (float ? `propskit-float${holes ? '-holes' : ''}` : 'propskit');
   return m;

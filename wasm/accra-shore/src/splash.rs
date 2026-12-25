@@ -1,7 +1,7 @@
 //! What water does when something goes into it, moves in it and comes out (docs/research/sea-shore/03-interaction.md 4.5,
 //! 4.6): each foot, hoof, paw and tyre told (touches.rs), each body dropped in, each Splash point set in the editor, made
 //! into sprays of drops, a crown, a jet and rings, by its energy and by how deep the water is there; and what runs off a
-//! wet leg on dry sand. What comes out is what the page draws, `INST` floats each: src/render/shore/splash.ts copies it
+//! wet leg on dry sand; and the sand it stirs up from under the water. What comes out is what the page draws, `INST` floats each: src/render/shore/splash.ts copies it
 //! into its buffers and the GPU does the rest from the clock.
 //!
 //! Cost: a mark, one look at the sea's block. Nothing is kept but a row for each of 1,024 creatures and vehicles.
@@ -10,7 +10,7 @@ use crate::touches::Touches;
 use accra_touch::{Touch, BODY, CLAW, CLOVEN, FOOT, HOOF, PAW, RUN, WHEEL};
 use wasm_bindgen::prelude::*;
 
-/// floats an instance: a group of drops, a crown, a ring, or a dark spot a drip leaves
+/// floats an instance: a group of drops, a crown, a ring, a dark spot a drip leaves, or a cloud of stirred sand
 pub const INST: usize = 12;
 /// drops in a group
 pub const DROPS: f32 = 16.0;
@@ -23,6 +23,9 @@ const SPRAY: f32 = 4.0;
 const JET: f32 = 5.0;
 /// clumps of spray too fine to draw drop by drop, each a torn patch of it
 const PUFF: f32 = 6.0;
+/// torn film and handfuls of round drops, thrown one way: a big thing's crown as it breaks up (src/render/shore/splash.ts 8, 9)
+const FILM: f32 = 8.0;
+const BEADS: f32 = 9.0;
 const G: f32 = 9.81;
 
 /// one creature or vehicle's wetness: when it was last in water (s), how deep, its last mark, how far its wheels have rolled lately (m)
@@ -32,17 +35,21 @@ struct Wet { t: f32, deep: f32, last: f32, run: f32 }
 struct Point { x: f64, y: f32, z: f64, high: f32, every: f32, surf: bool, next: f32, up: bool, n: u32 }
 
 pub struct Splashes {
-    /// groups of drops, crowns, rings, dark spots: how many the page's preset lets a splash have of the first two
-    out: [Vec<f32>; 4],
+    /// groups of drops, crowns, rings, dark spots, clouds of sand: how many the page's preset lets a splash have of the first two
+    out: [Vec<f32>; 5],
     most: f32,
     crowns: bool,
+    /// a thing dropped is drawn drop by drop on the page (plunge.rs): what is told of it here is its spray and its ring
+    fine: bool,
+    /// whether the sand they stir up is wanted (Quality.shoreCloud)
+    pub(crate) stirs: bool,
     all: Vec<f32>,
     wet: Vec<Wet>,
     points: Vec<Point>,
     dice: u32,
 }
 impl Default for Splashes {
-    fn default() -> Self { Splashes { out: Default::default(), most: 0.0, crowns: false, all: Vec::new(), wet: Vec::new(), points: Vec::new(), dice: 1 } }
+    fn default() -> Self { Splashes { out: Default::default(), most: 0.0, crowns: false, fine: false, stirs: false, all: Vec::new(), wet: Vec::new(), points: Vec::new(), dice: 1 } }
 }
 
 impl Splashes {
@@ -104,8 +111,40 @@ impl Splashes {
             self.ring(at, t + late * 2.0, 0.5, wide * 0.6, q.depth, 0.6);
         }
     }
-    /// a mark told by writer `who`, and the water there
-    pub(crate) fn mark(&mut self, m: &Touch, who: usize, q: Option<Water>, ground: f32) {
+    /// a thing gone in that the page draws itself near the eye: the spray it is torn into, the more the harder it struck, and its ring
+    fn heave(&mut self, x: f32, z: f32, q: &Water, t: f32, mass: f32, speed: f32, wide: f32) {
+        let e = 0.5 * mass * speed * speed;
+        let (at, floor) = ([x, q.level, z], q.level - q.depth);
+        // (its rings are the page's: plunge.rs)
+        if self.most <= 0.0 || e < 90.0 { return; }
+        let size = (wide * 0.5 / 0.1).sqrt();
+        let up = (3.0 * size).min(0.55 * speed * (1.0 + 0.35 * (wide * 5.0).ln()).max(0.6));
+        let high = up * up / (2.0 * G);
+        let ways = (5.0 + 3.0 * size).min(self.most) as usize;
+        let turn = self.die() * 6.2832;
+        for k in 0..ways {
+            let a = turn + 6.2832 * (k as f32 + 0.5 * self.die()) / ways as f32;
+            let (s, c) = a.sin_cos();
+            let h = high * (0.6 + 0.7 * self.die());
+            let from = [x + s * wide * 0.5, q.level, z + c * wide * 0.5];
+            let out = up * (0.42 + 0.2 * self.die());
+            let late = 0.05 * size * self.die();
+            self.drops(from, t + late, [s * out, c * out], h, 0.05 + 0.14 * wide, wide * 0.16, floor, FILM, 5.0 + 3.0 * size);
+            self.drops(from, t + 0.06 * size, [s * out * 1.15, c * out * 1.15], h * 1.15, 0.05 + 0.06 * wide, wide * 0.2, floor, BEADS, 8.0);
+        }
+        self.drops(at, t, [0.0, 0.0], high * 0.8, 0.05 + 0.3 * wide, wide * 0.45, floor, PUFF, (1.6 * e.powf(0.27)).min(self.most * 4.0));
+    }
+    /// sand stirred up from the bed at a place, `r` m wide at first, `much` of it (0 to 1), carried off at (vx, vz) m/s: none out of a film,
+    /// and less of it seen the more water lies over it
+    fn stir(&mut self, x: f32, z: f32, t: f32, deep: f32, r: f32, much: f32, go: [f32; 2]) {
+        let s = ((deep - 0.02) / 0.08).clamp(0.0, 1.0);
+        let much = much * s * s * (3.0 - 2.0 * s) * (1.0 - 0.6 * (deep / 1.4).min(1.0));
+        if !self.stirs || much < 0.03 || deep > 1.6 { return; }
+        let die = self.die();
+        self.out[4].extend([x, z, r, t, much.min(1.0), go[0], go[1], die, 0.0, 0.0, 0.0, 0.0]);
+    }
+    /// a mark told by writer `who`, and the water there; `up`: the way up the beach (x, z)
+    pub(crate) fn mark(&mut self, m: &Touch, who: usize, q: Option<Water>, up: [f32; 2], ground: f32) {
         if self.most <= 0.0 { return; }
         if self.wet.is_empty() { self.wet = vec![Wet { t: -1e6, deep: 0.0, last: -1e6, run: 0.0 }; 1024]; }
         let what = m.what();
@@ -121,6 +160,8 @@ impl Splashes {
             if m.t - w.t > 2.0 { w.deep = 0.0; }
             w.t = m.t;
             w.deep = w.deep.max(q.depth).min(1.6);
+            // (the sand goes with the water, and a little with whoever kicked it up)
+            let go = |v: f32| [up[0] * q.speed * 0.7 + s * v, up[1] * q.speed * 0.7 + c * v];
             match what {
                 WHEEL => {
                     // (four wheels tell of each stretch, a motorbike's two)
@@ -128,6 +169,7 @@ impl Splashes {
                     let mass = 1000.0 * m.size() * q.depth.min(0.3) * m.len.min(1.0);
                     let e = 0.075 * mass * v * v;
                     if v > 0.6 {
+                        self.stir(m.x, m.z, m.t, q.depth, m.size() * 0.9, 0.35 + 0.65 * (v / 5.0).min(1.0), go((v * 0.12).min(1.0)));
                         let high = (0.05 * v * v / G * (4.0 * q.depth.min(0.25)).sqrt() + 0.03).min(2.2);
                         self.drops([m.x, q.level, m.z], m.t, [s * v, c * v], high, 0.005, m.size() * 0.5, q.level - q.depth, FLING, 6.0 * e.sqrt());
                         if v > 2.5 { self.drops([m.x, q.level, m.z], m.t, [s * v, c * v], high, 0.05 + 0.25 * high, m.size() * 0.5, q.level - q.depth, PUFF, (v * q.depth.min(0.3) * 6.0).min(12.0)); }
@@ -147,6 +189,7 @@ impl Splashes {
                     };
                     let way = if what == BODY { [0.0, 0.0] } else { [s * v, c * v] };
                     self.hit(m.x, m.z, &q, m.t, way, mass, v, wide);
+                    self.stir(m.x, m.z, m.t, q.depth, wide * 1.3 + 0.03, if what == BODY { (mass * v / 120.0).min(1.0) } else { (0.3 + 0.35 * (mass * v).sqrt() * 0.7).min(1.0) }, go(if what == BODY { 0.0 } else { 0.08 * v }));
                 }
             }
         } else if what != BODY && w.deep > 0.0 {
@@ -173,13 +216,18 @@ impl Splashes {
 #[wasm_bindgen]
 impl Touches {
     /// Quality.shoreSplash: how many groups of drops one splash may have, and whether the big ones throw a crown (0: none of this)
-    pub fn splashing(&mut self, most: f32, crowns: bool) {
-        (self.splash.most, self.splash.crowns) = (most, crowns);
+    /// `fine`: what is dropped is drawn by the page itself (Quality.shoreDrops)
+    /// `stirs`: the sand stirred up under the water is told of too (Quality.shoreCloud)
+    pub fn splashing(&mut self, most: f32, crowns: bool, fine: bool, stirs: bool) {
+        (self.splash.most, self.splash.crowns, self.splash.fine, self.splash.stirs) = (most, crowns, fine, stirs);
     }
     /// something of `mass` kg and `wide` m going in at `speed` m/s at a world place, `now`; false where there is no water
     pub fn dropped(&mut self, x: f64, z: f64, mass: f32, speed: f32, wide: f32, now: f32) -> bool {
         let Some(q) = self.wash.at(x as f32, z as f32).filter(|q| q.depth > 0.004) else { return false };
-        self.splash.hit((x - self.ox) as f32, (z - self.oz) as f32, &q, now, [0.0, 0.0], mass, speed, wide);
+        let (x, z) = ((x - self.ox) as f32, (z - self.oz) as f32);
+        // (what goes in where it is shallow strikes the bed)
+        if speed > 0.0 { self.splash.stir(x, z, now + 0.1, q.depth, wide * 0.8, (mass * speed / 60.0).min(1.0) * (1.0 - q.depth / (1.0 + 2.0 * wide)).max(0.0), [0.0, 0.0]); }
+        if self.splash.fine { self.splash.heave(x, z, &q, now, mass, speed, wide); } else { self.splash.hit(x, z, &q, now, [0.0, 0.0], mass, speed, wide); }
         true
     }
     /// the Splash points: x, y, z (world m), how high (m), how often (s), 1 tied to the surf; six floats each
@@ -215,7 +263,7 @@ impl Touches {
         }
         self.splash.points = pts;
     }
-    /// what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots (how many of each)
+    /// what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots, clouds of sand (how many of each)
     pub fn splashed(&mut self) -> Vec<u32> {
         let s = &mut self.splash;
         s.all.clear();
@@ -231,7 +279,7 @@ mod tests {
 
     fn sea() -> Touches {
         let mut t = Touches::new(64);
-        t.splashing(20.0, true);
+        t.splashing(20.0, true, false, true);
         let mut s = crate::wash::StandIn::new(&(0..160).flat_map(|k| [9000.0 + k as f32, 5300.0, 0.0, -1.0]).collect::<Vec<f32>>());
         s.step(0.0);
         let to = t.sea_room(s.len());
@@ -256,20 +304,22 @@ mod tests {
         let foot = |f: u32| Touch { kind: kind(FOOT, 0.28, f, 0, 7), press: 55.0, y: 1.0, ..Touch::default() };
         // 12 m out is 72 cm deep; on the dry beach, nothing
         let dry = tell(&mut t, BY_GAME, &[(9080.0, 5290.0, foot(0))], 1.0);
-        assert_eq!(dry, [0, 0, 0, 0]);
+        assert_eq!(dry, [0; 5]);
         let walk = tell(&mut t, BY_GAME, &[(9080.0, 5312.0, foot(0))], 2.0);
-        assert!(walk[0] == 1 && walk[1] == 0 && walk[2] == 1, "{walk:?}");
+        assert!(walk[0] == 1 && walk[1] == 0 && walk[2] == 1 && walk[4] == 1, "{walk:?}");
+        let cloud: Vec<f32> = t.splash.all[(walk[0] + walk[1] + walk[2] + walk[3]) as usize * INST..].to_vec();
+        assert!(cloud.len() == INST && cloud[4] > 0.1 && cloud[4] <= 1.0 && cloud[2] < 0.5, "{cloud:?}");
         let level = t.splash.all[1];
         assert!(level.abs() < 0.01, "at the sea's level: {level}");
         let hoof = Touch { kind: kind(HOOF, 0.14, RUN, 0, 3), press: 200.0, y: 0.0, ..Touch::default() };
         let run = tell(&mut t, BY_ANIMALS, &[(9080.0, 5312.0, hoof)], 2.2);
-        assert!(run[0] > walk[0], "{run:?}");
+        assert!(run[0] > walk[0] && t.splash.all[(run[0] + run[1] + run[2] + run[3]) as usize * INST + 4] > cloud[4], "{run:?}");
         // out again: drips and their spots, fewer and fewer
         let a = tell(&mut t, BY_GAME, &[(9080.0, 5290.0, foot(0))], 3.0);
-        assert!(a[0] >= 1 && a[3] >= 1 && a[2] == 0, "{a:?}");
+        assert!(a[0] >= 1 && a[3] >= 1 && a[2] == 0 && a[4] == 0, "{a:?}");
         let first = t.splash.all[10];
         for k in 0..400 { tell(&mut t, BY_GAME, &[(9080.0, 5290.0, foot(0))], 4.0 + k as f32 * 0.5); }
-        assert_eq!(tell(&mut t, BY_GAME, &[(9080.0, 5290.0, foot(0))], 260.0), [0, 0, 0, 0]);
+        assert_eq!(tell(&mut t, BY_GAME, &[(9080.0, 5290.0, foot(0))], 260.0), [0; 5]);
         assert!(first > DRIP);
         // a coconut from 12 m, a person, a car
         assert!(t.dropped(9080.0, 5320.0, 1.5, 15.3, 0.2, 300.0));

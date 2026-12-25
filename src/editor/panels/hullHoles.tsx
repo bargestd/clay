@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { BLOWS, BOAT, BOAT_RANGE, HOLES_MOST, HOLE_RANGE, HOW, boatDiff, boatOf, isBoat, type BoatSet, type HullHoleRec } from '../../shore/boats';
+import { BLOWS, BOAT, BOAT_RANGE, HOLES_MOST, HOLE_RANGE, howSay, boatDiff, boatOf, isBoat, type BoatSet, type HullHoleRec } from '../../shore/boats';
 import { host } from '../host';
 import { addHole, changeHole, holeRec, holesIn, isHole } from '../modules/hullHoles';
 import { armTool } from '../toolAvailability';
@@ -36,7 +36,7 @@ export function useBoatSection(e: EntityBase): Item | false {
     else s.updateEntity(e.id, { data: { ...s.entities[e.id].data, boat: d } });
   };
   return section('Boat', [
-    row('How she is', how ? HOW[how.state] : 'Whole'),
+    row('How she is', howSay(holes.map(holeRec), how)),
     !!how && how.water > 0.005 && row('Water in her', `${how.water < 1 ? `${(how.water * 1000).toFixed(0)} litres` : `${how.water.toFixed(1)} m³`}, ${Math.round(how.full * 100)}% full`),
     !!how && how.flow > 0.02 && row('Coming in', `${litres(how.flow)} litres a second`),
     !!how && how.down > 0.02 && row('Lower than she was', `${how.down.toFixed(2)} m`),
@@ -68,7 +68,7 @@ export function hullHolePanel(e: EntityBase): Items {
     all.length > 1 && note(`Changes go to the ${all.length} holes picked.`, { inline: true }),
     section('Hole', [
       row('In', boat?.name ?? 'no boat'),
-      !!how && row('The boat', HOW[how.state]),
+      !!how && row('The boat', howSay(holesIn(e.parentId ?? '').map(holeRec), how)),
       num('Across', +(r.r * 200).toFixed(1), [HOLE_RANGE.r[0] * 200, HOLE_RANGE.r[1] * 200, 0.2], (q, v) => { q.r = v / 200; }, ' cm'),
       num('Along the planks', r.long, [HOLE_RANGE.long[0], HOLE_RANGE.long[1], 0.1], (q, v) => { q.long = v; }, '×', 'How many times longer than high'),
       num('From the bow', Math.round(r.along * 100), [2, 98, 1], (q, v) => { q.along = v / 100; }, '%'),

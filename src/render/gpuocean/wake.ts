@@ -5,7 +5,7 @@ import code from './wake.wgsl?raw';
 import mipCode from './windseaMip.wgsl?raw';
 
 /** the picture's width and a tile's side (texels: two tiles to a row, and one row where there are no more than two), its smaller copies; the places of a trail, and the strips' and the waves' cells: wake.wgsl */
-const SIDE = 1024, TEXELS = 512, LEVELS = 4, NODES = 80, ANGLES = 56, ALONG = 20, ACROSS = 26;
+const SIDE = 1536, TEXELS = 768, LEVELS = 4, NODES = 80, ANGLES = 56, ALONG = 20, ACROSS = 26;
 /** the most wakes the picture holds, and the numbers of each (run.rs TRAIL) */
 export const MOST_WAKES = 4;
 const TRAIL = 328;

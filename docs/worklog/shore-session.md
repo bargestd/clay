@@ -309,6 +309,137 @@ Low, Medium and Ultra again after these changes (`washRibbon.ts` runs on Medium 
 "Not now". **High is to be looked at again where the wash meets the sand**: after the run above the sea session gave the wash's edge lobes some metres wide and began its wave table 12 m up the beach, which
 it says cures the ruled wash edge. The shore's code fits those changes on paper (types clean, `read.rs` untouched, the hull rows' size read from the module, no new vertex attribute); not seen drawn. Any timing. Other beaches. The boats' spray and wakes. The editor's shore tools by mouse.
 
+## The five things, 24 Dec 2026, 21:30 to 23:55 (Kobina: "things in our plan I'm yet to see or experience fully")
+
+His words and who does which: `docs/research/sea-shore/CONTRACT.md`, "five things he has not seen". All of it is on **one page, `playground/shore.html`** (:5403, the hub's Shore card), with no address settings. A group for
+each, plus Time (pause, half, a quarter, a tenth). **Uncommitted, not timed, and 0 in the live game on all four presets.**
+
+| | What is there | `Quality` field | Where |
+|---|---|---|---|
+| 1 Rain on what it lands on | Single spots that join, dark all over, a film, water in the hollows; beads that sit and run on boats, goods and cars; crowns where drops strike a thing and drips off its edges; dries again. By `Weather`'s two numbers | `rainWet` 0 to 2 | `src/render/rainWet.ts` (through `wetPatch`), `src/render/shore/rainOn.ts`, `thing.rs` |
+| 2 Drop and lift | A coconut, stone, jerrycan, sack of coal or car: crown, jet, round drops that bend the scene, the water that domes and hangs off it as it is lifted, drips and their rings; the water round it moves | `shoreDrops` | `plunge.rs`, `pool.rs`, `src/render/shore/{plunge,pools}.ts` |
+| 3 Canoe | Holes that can go under the waterline, by button or by a click with an axe, a rock or a bullet; how she is said in words; water seen pouring in and lying in her | `floodBodies` (as before) | `boats.rs`, `src/render/shore/boats.ts`, `src/shore/boats.ts` |
+| 4 Boats under way | The sea session's boats and wakes; here a button to send one past, and the eye behind, above, beside or on the beach | the sea's | `src/playground/shoreFive.ts` |
+| 5 Sand and water | The real sea on the new sand; feet and wheels stir up clouds of it that spread and thin in ten seconds; Low's sand gets wet too | `shoreCloud` | `src/render/shore/clouds.ts`, `sandWindow.ts`, `sandGlsl.ts` (`SAND_CLOUD`, `sandWashed`), `washRibbon.ts` (`WashReach`) |
+
+Two choices of 23 Dec changed with it: near drops bend the scene, and there is a web as a thing leaves the water.
+
+**Found and mended in the look check** (`docs/screens/look/five/`: `drops`, `rain`, `holes`, `boats`, `sand`.jpg)
+
+- Low's sand never got wet: the same pale colour down to the water. It now has a dark, smooth, shining band as far up as the waves come (`sandWashed`, the same sum High uses past its window; two noise lookups a pixel, on the beach only).
+- After the eye jumped along the beach the wet sand had a ruled step across it: the sea's block still lay at the old place. The guess is drawn again when the block moves on.
+- Clouds of sand were clean discs, then hidden by the sea bed's colour under half a metre of water, then too pale on Medium.
+- "From behind" looked at a jet ski from the front: her model's axis is not the canoe's. The way she goes now comes from the run (`sentAt`). "From the beach" showed an empty sea once she was past: the eye now turns with her.
+
+- A boarded canoe could not be baled, and read "Wallowing, filled to the sea outside" with 39% in her: a bucket is now refused only once the sea comes over her sides, and she wallows only with an open hole
+  under water (`boats.rs`, a test for it).
+- "Hole her under the water" measured from the wave passing just then, so on a crest the hole came out dry. From her own waterline now: six of six leaked at 14 to 18 litres a second, four of four "just above it" stayed dry.
+- The lagoon behind the beach took no rain rings, and on High and Ultra it was a bare dark bed: the page never laid its water. Rings on it now on Medium and High (`setRain`, by the page's own clock), and gpuocean's inland
+  water is laid the first time the eye is up or far enough back to see it (`src/playground/shoreSea.ts`, `shore.tsx`; page only). From above its edge is straight-sided with a pale rim: the inland water's own look.
+- On Low and Medium a line of sea came and went along the planks inside a dry canoe. The page's fault, found by the sea session: she was drawn by the shore's clock and cut out of the sea by the sea's own, so the two rocked
+  out of step once the page had stuttered or been in the background (the shore's clock runs on through a stutter, the sea's takes at most 0.1 s of it). All that floats has the one clock now, as in the game (`src/playground/shoreSea.ts`). Looked at from inside her, whole: Medium 6 frames over 9 s and once from above, Low 4 frames, High 3; holed and filling on High and Medium.
+
+**Still wrong or not looked at**
+
+- Not looked at: any of it in the full game; the sea's side at night. (Ultra has been since: next section.)
+- Drops: a thin jet is dull; a sack's loose coal comes up with it. A car's rims are too pale. Rain: beads on a car only within a couple of metres; streams down steep sides not looked at close up.
+- Canoe: no chips of wood fly; rain gathering in her was not looked at (a bullet's hole is too small to see from the page's views; it lets in under a tenth of a litre a second).
+- Sand and water: ruts look flat from far off and start square; prints under standing water are flat; on Low and Medium the shallows are so clear that shoes look nearly dry standing in them (the sea session's sheet).
+- **The game's player and his car have no shadow**, on dry sand too, so he looks a little afloat; the horse, the canoe and dropped things have theirs. Nothing in `src/game` draws one (`src/game/draw.ts`; the street's people
+  have theirs from `src/npc/materials.ts` `castMaterial`). Not the shore's to mend: read in the code and seen on this page, not looked at in the full game.
+- Nobody is on the jet ski or in the canoe (people come from Adam alone). At Labadi the waves still reach the front tables.
+
+**TypeScript in it, and why**: `plunge.ts`, `pools.ts`, `rainOn.ts`, `clouds.ts`, `rainWet.ts` are shader text, GPU buffers and one copy out of the wasm; `clock.ts` holds the page's time; `shoreFive.ts`, `shoreThings.ts` are the
+page's buttons and its loading of models. `WashReach` hands the sea's block to Rust and three uniforms back. What is thrown, falls, floats, strikes and is stirred up is worked out in `accra-shore` (35 tests pass).
+
+    Perf: the five things
+    Scales with: drops in the air, things in the water, clouds spreading (each capped by its field), pixels of wet ground; never the city
+    Per preset, on trial (SHORE_TRIAL): shoreCloud 12 / 32 / 64 / 96, shoreDrops 150 / 400 / 900 / 1,400, rainWet 1 / 1 / 2 / 2. Live: 0, 0, 0, 0
+    accra_shore_bg.wasm 247 KB, loaded only with one of the shore's fields on
+    Not measured: everything timed (Kobina: no benchmarks until he says)
+
+## The five looked at from the buttons, 24 Dec 23:45 to 25 Dec 2026, 00:25 (the main session's list of faults, in CONTRACT.md)
+
+On the page only, all four presets. **Uncommitted, not timed, 0 in the live game.** Before beside after: `docs/screens/look/five/mended.jpg`.
+
+| Fault | Cause | Now |
+|---|---|---|
+| A holed canoe taken away left the water that was in her standing in the sea | `Floods.frame` returned early with no boat left and never hid its sheets (`src/render/shore/boats.ts`) | Nothing left, on all four |
+| "Close to the water" left the waves at 10 cm | Nothing put them back | They go back to what they were on leaving the drop views, unless the slider was moved; a line under Time says so |
+| Wet concrete and road blue under a grey sky; wet sand white from the air | The environment is made once from the clear sky, and the sun kept its image in wet things | Under the rain's cloud (`uRainAt.w`) the light from all round and what is mirrored go to the haze's grey, and the sun's image goes (`GREY` in `rainWet.ts`). Lamps keep theirs |
+| Puddles flat pale cut-outs, no rings | One flat colour, a hard threshold | Soft dark margin, depth, the cloud's own dark and pale, rings, and on High and Ultra what stands about mirrored (`src/render/poolMirror.ts`) |
+| No beads on the canoe | Too small and too faint at that range | Beads and runs on her side, on all four |
+| Sand soaked for a quarter of an hour dark and dull | It shone only where water stood | A film over all of it but its ridges, broken by its grain, coming on from 90 to 420 s of rain and gone when the rain stops (`kH` in `sandGlsl.ts`) |
+| Shoes dry, on the water | The sea was drawn under whatever stands in it | Where the wash stands on a leg, a wheel or a hoof is worked out in Rust (`wade.rs`) and given to the sea's pass; High and Ultra |
+| "Drop it" facing inland; "Walk through the wash" with nothing to see | | The eye turns to the water; the page says he is coming, and goes to him only once he stands there |
+
+**Still wrong**
+
+- Low: sand soaked by rain stays dull close to (its shine shows only at a low angle). Low and Medium: no mirrored things in puddles, by design, and shoes are only a little tinted in the water.
+- His shoes and trousers do not turn darker when wet: that is Adam's (`src/human/wet.ts`), not to be imitated here.
+- The rain's 44 m curtain draws a hard curved line across the beach (the sea session's; told).
+- Low in the rain, from 30 m up: a brown curved band in the ground; faint in the dry too.
+- Once, right after the waves were brought down from 0.8 m, a dying crest stood as a hard edge at the lower right of "Close to the water"; not seen again.
+
+**To join to the game when it is switched on**: `src/main.ts` needs two lines, `mirrorPools(composer, camera)` and the `Waders` as `wade()` in `src/playground/shore.tsx` has it. Not done: another session has that file open.
+
+    Perf: the faults mended
+    Scales with: pixels of wet ground and of standing water within 50 m; who is in the water (4 at most); never the city
+    Per preset, on trial: rainWet 1 / 1 / 2 / 2 (the mirror pass from 2), waders High and Ultra. Live: 0, 0, 0, 0
+    The film on wet sand: no texture read, some ten sums a pixel of beach sand, only in programs with rainWet over 0
+    accra_shore_bg.wasm 249 KB (was 247)
+    Not measured: everything timed (Kobina: no benchmarks until he says). Counted only.
+
+## Three rain faults, 25 Dec 2026, 00:58 to 01:50 (the main session's second look, in CONTRACT.md)
+
+On the page only: nothing in the live game changed, nothing committed, nothing timed. Pictures `docs/screens/look/shore/again2-*`, `again3-*`, `again4-*`, `again5-*` to `again7-*`, `lap*`, `hlap*`, `ulap*`, the sheets `docs/screens/look/five/mended2.jpg` and `mended3.jpg`.
+
+| Fault | What it was | What was done |
+|---|---|---|
+| Brown patches with hard edges on the sand the waves have wet | Not the pools: where thin water stood, the shine was set to 1.0 inside a rain film that shines at 1.9, so standing water was duller than the wet sand round it | Standing water shines no less than the film (`sandGlsl.ts`, `kM`, `kG`); no pools and no rim on what the waves wet: there the water runs off (`sdRun`, `rwRuns` on Low) |
+| Puddles read as dark stains from 30 m, and on Low from eye level | A puddle's depth and its soaked rim were darkened alike at every distance | The darkening is about half what it was and gone some 10 m off (`rwNear` in `rainWet.ts`, the same in `sandGlsl.ts`) |
+| Sun glitter on wet sand under the cloud | The greying took the sky's blue, not the sun's own image | The sun's direct shine goes with the cloud, on lacquer too (`rainWet.ts` GREY) |
+| Hard sun shadow under the horse in the rain | The shape laid on the ground is shared code, the shadow session's | They added `castSun` (`src/npc/materials.ts`, 1 = as before); `shore.tsx` sets it from `weather.sunShare` |
+| Blocky edges in what a puddle mirrors | The ray's crossing was found by halves alone; at an outline the colour and the depth came from the one pixel on the line, which goes in steps | `poolMirror.ts`: the crossing by a straight line between the last two halves; over an outline four colours from inside it and three depths, with a wide fade |
+| Found on the way: who stood on the wash was mirrored from the waist up | The pools alone were a mirror, the wave-wet sand beside them was not | In the rain that sand is one sheet of water and mirrors too, High and Ultra |
+| Found on the way: the horse's image ended in a ruled line on the sand | The mirror stopped with the waves' wet, which ends within half a metre, while the rain's shine went on up the beach | It fades over some 8 m above that line (`sdMir` in `sandGlsl.ts`) |
+| Found on the way: a pale tongue with a cut edge in the wet sand at "Wet edge", there for 25 s and more | The line the last waves came to, a metre wide, on sand the rain had soaked on both sides of it. Not the sand's window: it stayed with the window off | After some minutes of rain that line is up to 6 m softer (`sandWashed(up, blur)`), Medium, High and Ultra; dry sand and Low as before |
+| Found on the way: one frame with a white bar under a splash | A streak of falling rain in front of the sand. The mirror could have drawn one too, so a thing that ends before the ray passes it now counts as passed (`in3` in `poolMirror.ts`) | |
+
+**Looked at** after 18 minutes of rain at 60%, by the buttons: "The sea", "The jerrycans", "Oblique 30 m" and "Eye level" on all four; "The sand", "Close to the sand", "Earth, concrete, road", "All of her", "The jet ski", "The car", 25 m and
+60 m up, "Wet edge", "Seaward", walking in the wash, and the horse beside the water on some of them. Dried on High and Medium: shadows and glitter come back (before the last two mends, which do nothing without rain). After those: "Eye level", "Wet edge" twice, "The sea", "Oblique 30 m" and "The jerrycans" on all four, the horse's lap past "The sea" on High and Ultra (the last mend: High only), and "Show today's sand" on High; no errors logged.
+
+**Still not right:**
+
+- The mirror, High and Ultra: a trace of stripes in the puddles right under the canoe and a line of dots along her mirrored bow, seen when enlarged. What is off the picture is not mirrored: her name fades out at the screen's edge.
+- The mirror again: the horse's legs and tail stand in it with stepped edges, seen at full size. The ray's steps grow with its way, and a thin slanting thing falls between two of them. Finer steps would mend it and cost more looks a pixel: not done while nothing may be timed.
+- The horse's underside is lit too pale in some poses, a flat grey patch with a hard edge under the belly. That is the animals' shading (`src/animals`), not looked into.
+- Where the trodden sand meets what the waves have planed, the edge is still sharp, wet or dry.
+- Dry, after a view button jumps far: for one wave a straight-edged wedge can lie on the sand, seen twice, once plainly. I took it for the sand window's guess (`sandWindow.ts` `wetted`); not proven, and the like of it in the rain was the waves' own line.
+- Low: rain-soaked sand has little shine close to; no mirror on Low and Medium (as designed).
+- The sea's: its own glints under the cloud; the rain curtain's hard line.
+- Not looked at: night, heavier rain than 60%, the full game.
+
+**The sand without the game's sea, 25 Dec** (found by the shadow session: `shore.html?wash=0` or `1` on High, the ground's shader failed): the stirred-up sand asked for the tide (`uTide`), which is declared only where the sea's bed is drawn
+(`SEA_BED`). It takes the mean water there now (`SAND_CLOUD` in `sandGlsl.ts`). It would have broken the ground in the live game on any preset given the new sand without the new surf (`sandKinds` over 0, `surf` 0). No other use of it is unguarded. Looked at on High with `wash=0`, `1` and the default, and on Medium with `wash=0`: the sand draws, no shader errors (Low has no such code; Ultra not opened). Pictures `wash-*`.
+
+**A boat view that would not let go, 25 Dec, 01:58** (found by the main session): with "From behind", "From the side", "From the beach" or "From above" on, `ride` put the eye back each frame and no view button moved it. `free` (called by every
+sending of the eye: `look`, `eye`, `seeHer`) now ends the following too; `riding` marks `ride`'s own moves so that it does not end itself. Beside it: a boat view, or a canoe's view, that had to wait for its boat pulled the eye away from whatever was
+pressed meanwhile; `sends` counts the sendings and only the last one counts. Page code only (`src/playground/shoreFive.ts`, `shore.tsx`), nothing of the game's. Tried on High by the page's buttons (`docs/screens/look/five/eyes.js`, sheet `eyes.jpg`):
+33 views after each of 4 boat views, 132 of 132; the walker's three views after each, 12 of 12; "Walk through the wash" from a boat view and back; a view pressed while the boat or the canoe is still coming; each boat view goes on following, one after
+another; a drag still lets go; no console errors. Not tried: "Drive through it" from a boat view (the same code as walking), the other presets.
+
+**To join to the game when it is switched on**, added to the two lines above: `castSun.value = ...` beside `weather.overcastLight` in `src/main.ts`, as `shore.tsx` has it.
+
+```
+Perf: three rain faults
+Scales with: pixels. The mirror: puddle pixels within 50 m, High and Ultra (rainWet 2)
+Per pixel: at most 33 looks at the depth (was 31) and 4 at the half-size copy over an outline (was 1); wave-wet sand in the rain, and some 8 m above it, is now mirrored too, so more pixels do it. The rest is a few sums in shaders that ran already
+No new pass, texture, memory, draw or download; nothing in Rust to add (shader code alone, and one number a frame)
+Off (rainWet 0, the live game on all four presets): nothing
+Not measured: everything. No timings until Kobina says so
+```
+
 ## TypeScript left in steps 2 to 5, and why
 
 - `src/shore/client.ts`, `touch.ts`, `prints.ts`, `splash.ts`, `boats.ts`, `lines.ts`, `settings.ts`: worker messages, records, and the tables of what a
@@ -396,6 +527,11 @@ this worklog; and in shared files the ten `Quality` fields (0 on every preset), 
 Nothing in the committed game calls the shore's code yet. `accra-shore` is not in the committed `build-wasm.mjs`: it compiles in the sea session's `wasm/accra-sea/src/read.rs`, which is not in git, so
 from a clean checkout it does not build until the sea's crate is in.
 
+**Third part, not committed** (the five things, 24 Dec, late; on Kobina's word only). New: `src/playground/{shoreFive,shoreThings}.ts`, `src/render/{rainWet,poolMirror}.ts`, `src/render/shore/{clouds,plunge,pools,rainOn,waders}.ts`, `src/shore/clock.ts`,
+`wasm/accra-shore/src/{plunge,pool,thing,wade}.rs`. Changed, the shore's alone: `src/render/shore/{beach,boats,printMarks,prints,ripples,sandGlsl,sandWindow,splash,washRibbon}.ts`, `src/shore/{boats,client,settings}.ts`, `src/workers/shore.worker.ts`,
+`src/playground/{shore.tsx,shoreLife.ts,shoreSea.ts,hub.ts}`, `src/editor/panels/hullHoles.tsx`, `wasm/accra-shore/src/{boats,lib,splash,touches}.rs`, `src/wasm/shore/*`, this worklog. Shared, only the shore's lines: `src/core/quality.ts` (`shoreDrops`,
+`rainWet`, `shoreCloud`), `src/main.ts` (`rainFrame`, `setRainWet`), `src/render/{terrain,materials}.ts`, `src/render/kit/material.ts`. The page needs the sea session's uncommitted files too (`weather.ts`, `rain.ts`, `water/*`, `src/wasm/sea`): commit together.
+
 **Second part, the same day** (Kobina: "commit your specific file"): every other file that is the shore's alone: `beach.ts`, `boats.ts`, `prints.ts`, the editor's sand, wrack, track, splash and hull tools
 with their Inspect, the playground with its server, all of `tools/shore/`, and the marks' `src/touch.rs`
 in `accra-phys`, `accra-sim` and `accra-animals` (nothing names them there yet; the two `examples/touchcheck.rs` wait for those crates' lines, or their tests would not build). Several import the sea session's uncommitted files (`src/sea`, `src/render/water/{floats,boatSpray,hullGlsl,plainSea,plainSurf,seaParts}.ts`,
@@ -440,3 +576,42 @@ They belong together: terrain.ts and main.ts import the new files, so a commit w
 
 **Stays out of git:** `public/textures/{ground_normal_sand.ktx2,prints.bin,wrack.bin}` (the whole folder is ignored; made again by `sands.py`, `printbake.py`, `wrackbake.py`; needed
 only once their `Quality` fields are over 0), the scans the pipeline reads, `docs/screens/look/shore/`. Nothing of mine is staged.
+
+## Live (25 Dec 2026)
+
+Kobina: "turn the new sea on as default for the game and commit". The main session switched the sea and the shore on together, all eighteen fields on all four presets (`src/core/quality.ts`; the `*_DESIGN` values of the
+playground are the game's now), joined the last pieces to `main.ts` (`Waders`, the puddles' mirror, `castSun`), and looked at the full game at Labadi and Laboma. What only the full game showed, and what was done:
+
+- **People stood to the chest in the sea at high tide.** The crowd is told the sea's level and does not go where the water is over 0.3 m deep (`ped.rs`; `examples/tidecheck.rs`: deepest 0.33 m, 1.36 without; with no sea told `crowdcheck` is unchanged).
+- **Models white in the rain's haze** (`weather.ts`), **the soaked beach white as snow**: the wet shine of 1.9 gave back up to twice the sky at low angles (`rainWet.ts`, `specularF90` held to 1).
+- **The foam's edge in dots and steps, square pale gaps in tracks**: what the wash left was copied from a wider square to a finer with the card's own smoothing, which mixes "never" with a time (`sandWindow.ts` `handDown`, `TAKEN_FS`).
+- **Low: the wet sand's edge in steps** where an older wave had come higher (`sandGlsl.ts` `SAND_LOW`).
+- **Tyre tracks ended square**: the game's own marks asked the 10 m ground classes how wet it is, dry in one cell and water in the next (`main.ts` `soilAt`, `tyres.ts` `lastMk`: eased over 1.5 m, on every ground).
+- **Tyre tracks in dashes when frames are slow** (seen on Ultra in a hidden pane): a piece longer than 3 m was dropped as a car that had been moved; now 3 m and what it goes in 0.4 s (`tyres.ts`).
+- **Under water all white, the far rocks cut out in flat blue**: the city's sea has its fog at 0.1 (`world.json`, set in October against gpuocean's own murk), the playground 1. The new water's fog runs from 0.6 to 1 by that setting, and the bed gets
+  less of the day than what stands on it (`composite.ts`). His setting is as it was.
+- "Sea extent" was told before there was ground (`shoreP`).
+
+Looked at in the full game (`tools/look/run.html?game=1`), Labadi, each preset: along, back, out to sea and at the feet at eye level; 12, 25, 30, 60, 150 m up; straight down from 25, 60, 150 m; from the sea; the canoes; long rain from eight sides; high water in the evening;
+wading; a car through the wash; night. High also: Laboma from nine sides, the open sea from 8 to 2,500 m, under water from nine. Ultra under water too.
+
+Under water on Low and Medium the camera stays over the surface, as it did (`underwater` is High's and Ultra's); a man set down on the bed there stands in clear air over a dark, bare floor, the same with the old sea. Tyre tracks after
+their last fix: High, Low and Ultra; not Medium.
+
+Clouds and rain now take the flattened shadows of everyone in the street away too (`castSun`, set in `main.ts` with `rainWet`), as on the test page.
+
+The player's own shadow (`gameShadows`, `docs/worklog/game-shadows-session.md`) is another session's work in some of the same files. It was in the pictures above and is not in this commit; `castSun` alone was taken from it.
+
+Still open: no boat is under way in the live world (a run is drawn in the editor), so no wake is seen there yet; at high tide waves run about 14 m up at Labadi and the front tables stand at 12 to 13; clothes and shoes do not darken when wet (Adam's); a horse's legs are stepped in the wet sand's
+mirror; nobody but the player and his car stirs the water by wading; one `GL_INVALID_OPERATION: glDrawArrays: Mismatch between texture format and sampler type` a page load on High, cause not looked for. Four heavy page loads in one tab run it out of wasm memory (models then lack their
+textures): a fresh tab for each preset.
+
+TypeScript left in what was touched: handing the game's numbers to the workers and shaders (`main.ts`, `live.ts`, `life.ts`, `game.ts` `where`), GL calls and shader text. The tyres' marks (`tyres.ts`) are a small loop over at most sixteen vehicles that writes into three.js buffers, older than this work and not ported here.
+
+```
+Perf: the new sea and shore, live
+Scales with: the preset's caps (quality.ts), pixels of water and sand
+Frame, before -> after: NOT TIMED in the full game (Kobina has not taken it up). Known from the test page, sea alone, High, before the last 0.5 to 1.1 ms saved: beside the sea 6.8 -> 9.8 ms, from 30 m 8.0 -> 12.8 ms. Shore, rain and puddles never timed.
+Per preset: surf 1/1/2/3 and the rest in quality.ts, a value of its own for each
+Bench flight: not run
+```

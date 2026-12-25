@@ -18,6 +18,7 @@ export const __wbg_wavesums_free: (a: number, b: number) => void;
 export const boatruns_along: (a: number) => [number, number];
 export const boatruns_boxes_ptr: (a: number) => number;
 export const boatruns_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const boatruns_last: (a: number, b: number) => [number, number];
 export const boatruns_new: () => number;
 export const boatruns_paintings: (a: number) => [number, number];
 export const boatruns_place_ptr: (a: number) => number;

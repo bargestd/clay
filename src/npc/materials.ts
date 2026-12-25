@@ -124,13 +124,19 @@ export function castMaterial(): THREE.ShadowMaterial {
   return m;
 }
 
-export function castFragment(sh: { vertexShader: string; fragmentShader: string }): void {
+/** the share of the sun that casts a shadow: 1 a clear sky, 0 under full cloud, when the flattened shapes go and the soft
+ *  patches stay (what they stand for is the sky a thing hides). One value for the street, the animals and the game's own
+ *  things. The weather sets it (src/main.ts, with Quality.rainWet): gone from half the rain on */
+export const castSun = { value: 1 };
+
+export function castFragment(sh: { vertexShader: string; fragmentShader: string; uniforms: { [k: string]: THREE.IUniform } }): void {
   // the flattened shape lies on the ground: it asks the city's shadows about the ground's normal, not the model's (a
   // side or underside normal pushes the lookup into the ground, which then shades itself)
   sh.vertexShader = sh.vertexShader.replace('#include <defaultnormal_vertex>', 'objectNormal = vec3( 0.0, 1.0, 0.0 );\n#include <defaultnormal_vertex>');
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uNight;')
-    .replace('( 1.0 - getShadowMask() )', '( getShadowMask() * ( 1.0 - uNight ) )');
+    .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform float uCastSun;')
+    .replace('( 1.0 - getShadowMask() )', '( getShadowMask() * ( 1.0 - uNight ) * uCastSun )');
+  sh.uniforms.uCastSun = castSun;
 }
 
 /** after normal_fragment_maps, in the near level's body where the finish is drawn: a material's texture

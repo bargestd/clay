@@ -1,4 +1,5 @@
 // The page's side of the shore's worker (src/workers/shore.worker.ts): one worker, made the first time it is asked.
+import { setClock, shoreNow, type Clock } from './clock';
 export type ShoreRequest =
   /** the sand patches' outlines (x, z world m; where each begins and the end; each node's sharpness; each one's slot);
    *  `half` over 0: a line, a wrack's, that much either side of it */
@@ -18,9 +19,11 @@ export type ShoreRequest =
   | { type: 'strips'; layer: number; gen: number; ox: number; oz: number; strips: Float32Array }
   /** the sea block (docs/research/sea-shore/CONTRACT.md): what its water runs over goes; the buffer comes back */
   | { type: 'sea'; data: ArrayBuffer; n: number; deeps?: DeepsAsk }
-  /** splashes told from now on (splash.rs): how many groups of drops one may have, and whether the big ones have a crown; the
+  /** splashes told from now on (splash.rs): how many groups of drops one may have, and whether the big ones have a crown, whether what is dropped is drawn by the page (plunge.ts), whether the sand stirred up is wanted; the
    *  Splash points (six numbers each: src/shore/splash.ts); those near a place whose time has come; something gone in */
-  | { type: 'splashing'; most: number; crowns: boolean }
+  | { type: 'splashing'; most: number; crowns: boolean; fine: boolean; stirs: boolean }
+  /** a test page's clock, held or slowed (clock.ts) */
+  | { type: 'clock'; clock: Clock }
   | { type: 'points'; list: Float64Array }
   | { type: 'spout'; x: number; z: number; near: number }
   | { type: 'dropped'; x: number; z: number; mass: number; speed: number; wide: number }
@@ -36,9 +39,9 @@ export type ShoreReply = { id: number; data: Uint8Array | Uint32Array | Float32A
  *  those that reach into the strips asked for, the first `still` of them the tracks' laid by hand */
 export interface PrintSheet { type: 'sheet'; layer: number; gen: number; n: number; still: number; ox: number; oz: number; data: ArrayBuffer }
 
-/** water thrown up (wasm/accra-shore splash.rs INST floats each, about (ox, oz)): how many groups of drops, crowns, rings, dark spots, one after another;
+/** water thrown up (wasm/accra-shore splash.rs INST floats each, about (ox, oz)): how many groups of drops, crowns, rings, dark spots, clouds of sand, one after another;
  *  their times are by the worker's clock, which began at `zero` (ms, performance.timeOrigin), and are put on the page's here */
-export interface SplashSheet { type: 'splash'; zero: number; n: [number, number, number, number]; ox: number; oz: number; data: ArrayBuffer }
+export interface SplashSheet { type: 'splash'; zero: number; n: [number, number, number, number, number]; ox: number; oz: number; data: ArrayBuffer }
 
 /** the sea block's buffer back, and how many prints its water took (or half took) */
 interface Washed { type: 'washed'; n: number; data: ArrayBuffer }
@@ -90,8 +93,10 @@ export function washTell(block: Float32Array, deeps?: DeepsAsk): boolean {
 }
 export const sheetBack = (data: ArrayBuffer): void => w().postMessage({ type: 'spare', data } satisfies ShoreRequest, [data]);
 export const printsForget = (ring?: Float32Array): void => w().postMessage({ type: 'forget', ring } satisfies ShoreRequest);
+/** the shore's clock on at `rate` from here (clock.ts), on the page and in the worker: a test page's slow motion and pause */
+export const clockAt = (rate: number): void => { const clock: Clock = { at: shoreNow(), real: performance.timeOrigin + performance.now(), rate, zero: performance.timeOrigin }; setClock(clock); w().postMessage({ type: 'clock', clock } satisfies ShoreRequest); };
 /** the splashes (src/render/shore/splash.ts), each lot as it is thrown */
-export const onSplash = (most: number, crowns: boolean, f: (s: SplashSheet) => void): void => { thrown = f; w().postMessage({ type: 'splashing', most, crowns } satisfies ShoreRequest); };
+export const onSplash = (most: number, crowns: boolean, fine: boolean, stirs: boolean, f: (s: SplashSheet) => void): void => { thrown = f; w().postMessage({ type: 'splashing', most, crowns, fine, stirs } satisfies ShoreRequest); };
 export const splashPoints = (list: Float64Array): void => w().postMessage({ type: 'points', list } satisfies ShoreRequest);
 export const spout = (x: number, z: number, near: number): void => w().postMessage({ type: 'spout', x, z, near } satisfies ShoreRequest);
 /** something of `mass` kg, `wide` m across, gone into the water at world (x, z) at `speed` m/s */

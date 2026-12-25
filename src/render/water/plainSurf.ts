@@ -5,6 +5,7 @@
 // (plainwind.rs). The maths is ../gpuocean/surf.wgsl's, less what a flat sheet cannot show. Under it the ground is the
 // terrain's own (SEA_BED), seen through the shallows, so the sheet lets its colour through as clear water does: red goes
 // first, which is what makes pale sand turquoise.
+import { RAIN_RINGS_GLSL } from './rainRings';
 import * as THREE from 'three';
 import type { CoastGrid } from '../../gen/terrainSampler';
 import { COAST_FIELD_GLSL } from '../terrain';
@@ -198,6 +199,9 @@ export const PLAIN_SURF_PARS = /* glsl */ `
   // mirror is not one soft shine but a few of them at a time that catch it: cells of the water, each dark nearly always, with a flash now and then,
   // 1 on the mean. l: how wide a cell is (its log2, m); k: how wide one is straight below the eye, one number for the whole picture, by which it is
   // drawn out away from the eye; bend: its borders by the slopes there, or they were squares
+  // (x how hard it rains, y how overcast it is, z the clock)
+  uniform vec3 uRainOn;
+  ${RAIN_RINGS_GLSL}
   float sunFlash(vec2 q, float l, float k, vec2 bend, float time) {
     vec2 c = floor(q / vec2(exp2(l + clamp(floor(l - k + 0.5), 0.0, 7.0)), exp2(l)) + bend);
     uint h = ripHash(ivec2(c) + ivec2(int(l) * 7919, 0));
@@ -378,6 +382,9 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
   vec3 bedC = seaBedCol(max(still, 0.0));
   vec3 seaC = mix(vec3(0.012, 0.062, 0.08), lkC.rgb * lkC.rgb, lkC.a) * (1.0 - T) + bedC * (T - T.r);
   float cover = 1.0 - T.r;
+  // the wash is cloudy with the sand and the air it carries: clear, a hand of water over the sand was not to be seen, and feet in it looked dry (25 Dec 2026)
+  float murk = 0.4 * smoothstep(0.0, 0.07, dSea) * (1.0 - smoothstep(0.5, 2.0, dSea)) * (sT < 0.5 ? film : 1.0) * (1.0 - lkC.a);
+  if (murk > 0.0) { float all = cover + (1.0 - cover) * murk; seaC = mix(vec3(0.2, 0.29, 0.255), seaC, cover / max(all, 1e-4)); cover = all; }
   // the wind's waves, 7 cm to 9 m long in two sizes; close to the eye the short crisp ones too, and far off, where the small are too fine for a pixel,
   // the sea's long ones in their place. The small ones stand steeper in the wind's patches. What is too fine to see (lost, by its slope squared) goes
   // to the roughness, so the sun's path widens to a sheen far off
@@ -395,6 +402,9 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
   vec2 outN = vec2(0.0);
   // (by the field two metres on, not from pixel to pixel: this far from the map's middle a place is known to a millimetre and the
   // field in steps of three centimetres, and near the eye that was rows of dashes)
+  // rain: rings where the drops strike, and further off a surface beaten rough (gpuocean's rainRings)
+  float drops = 0.0;
+  if (uRainOn.x > 0.0) { vec3 ring = rainRings(fromEye, px, uRainOn.x, uRainOn.z); rip -= vec2(ring.x, ring.y); drops = ring.z; lost += 0.045 * uRainOn.x * smoothstep(0.004, 0.08, px); }
   if (abs(sf.y) > 0.004) {
     outN = sea.z > 0.0 ? vec2(farAt(pN + vec2(24.0, 0.0)).x, farAt(pN + vec2(0.0, 24.0)).x) - sea.z : vec2(coastAt(pN + vec2(2.0, 0.0)), coastAt(pN + vec2(0.0, 2.0))) - s;
     outN /= max(length(outN), 1e-3);
@@ -412,11 +422,14 @@ export const PLAIN_SURF_COLOUR = /* glsl */ `
     white = smoothstep(0.0, 0.3, froth - (1.02 - foamK * (1.1 - 0.36 * foamK) - 0.08 * smoothstep(0.5, 0.8, foamK)));   // (never quite whole: at its thickest it was one white sheet)
     white = mix(white, foamK * 0.7, smoothstep(120.0, 500.0, distW));
   }
+  white = max(white, 0.8 * drops);
   cover = mix(cover, 1.0, white);
   // (held at nothing: straight above flat water the two come to a hair over 1, and a power of less than nothing is not a number: that one pixel went
   // through the bloom over the whole picture, 23 Dec 2026)
   float mirror = 0.02 + 0.98 * pow(clamp(1.0 - dot(seaN, eyeW), 0.0, 1.0), 5.0);
-  diffuseColor.rgb = mix(seaC * (0.9 + 0.2 * gust), vec3(0.82, 0.84, 0.85) * (0.62 + 0.6 * clamp(froth, 0.3, 0.9)), white);
+  // (under rain grey-green, as ocean.wgsl has it; fair weather is as it was)
+  seaC = mix(seaC, dot(seaC, vec3(0.25, 0.6, 0.15)) * vec3(1.15, 1.0, 0.72), 0.8 * smoothstep(0.03, 0.5, uRainOn.x));
+  diffuseColor.rgb = mix(seaC * (0.9 + 0.2 * gust) * mix(vec3(1.0), vec3(0.62, 0.55, 0.52), uRainOn.y), vec3(0.82, 0.84, 0.85) * (0.62 + 0.6 * clamp(froth, 0.3, 0.9)), white);
   diffuseColor.a = cover + (1.0 - cover) * mirror * (sT < 0.5 ? film : 1.0);`;
 export const PLAIN_SURF_NORMAL = /* glsl */ `normal = normalize((viewMatrix * vec4(seaN, 0.0)).xyz);`;
 /** never so smooth that a flat piece mirrors the sun as a disc (the 0.0006: the ripples under the tile's finest) */
@@ -429,7 +442,8 @@ export const PLAIN_SURF_SUN = /* glsl */ `
     float nh = max(dot(normal, normalize(directLight.direction + geometryViewDir)), 0.01), x = (1.0 / (nh * nh) - 1.0) / pow4(material.roughness);
     float many = smoothstep(0.002, 0.012, unseen) * smoothstep(0.004, 0.018, px) * (1.0 - film) * (1.0 - white), lit = exp(-x) * (1.0 + x) * (1.0 + x);
     if (many > 0.0) lit *= mix(1.0, sunTwinkle(pN, eyeW, pxA / max(pxL, 1e-9), pxA, vViewPosition.z / length(vViewPosition), 0.8 * (fine.xy + wide.xy), uWindNow.z / 4.5), many);
-    reflectedLight.directSpecular *= lit;
+    // (behind cloud there is no sun in it: ocean.wgsl)
+    reflectedLight.directSpecular *= lit * (1.0 - uRainOn.y) * (1.0 - uRainOn.y) * max(1.0 - 3.0 * uRainOn.x, 0.0);
   }
   #endif`;
 
@@ -487,7 +501,7 @@ export class PlainSurf {
       uFoamTile: { value: foam }, uRipTile: { value: rip }, uTabN: { value: new THREE.Vector4(ns, rows, blocks, 1000) },
       // (no waves till the first update has brought them)
       uSurfNow: { value: new THREE.Vector4(0, 0, SWELL.period, WAVES) }, uWindNow: { value: new THREE.Vector4(1, 0, 0, 1) }, uDrift: { value: this.drift },
-      uWaves: { value: new Float32Array(WAVES * 4) },
+      uWaves: { value: new Float32Array(WAVES * 4) }, uRainOn: { value: new THREE.Vector3() },
     };
   }
   static async make(near: NearMap, shared: Shared, beach: Beach, row: Float64Array): Promise<PlainSurf> {

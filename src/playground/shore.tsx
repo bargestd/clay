@@ -1,12 +1,13 @@
 // The shore on a page of its own (playground/shore.html, dev only; docs/research/sea-shore/CONTRACT.md): the game's own
 // terrain on Labadi's real beach under the game's plain sky, with nothing else: no city, plants, people, traffic, sound
 // or sea simulation, only a still sheet of water at the sea's level (Kobina, 22 Dec 2026: "test in isolation so not load the
-// machine"). The sand's kinds as the presets are meant to have them (src/shore/settings.ts SHORE_TRIAL; the live presets
-// have them off), sand patches drawn on the beach and the kinds' own settings, in the editor's panel. Kept in this browser.
-//   ?q=<preset>&qset=...   as in the game   &sand=0   today's sand   &view=<name>   one of VIEWS   &ui=0   the beach alone
+// machine"). Since 24 Dec 2026 the sea on it is the game's own. The sand's kinds as the presets have them (src/shore/settings.ts SHORE_FIELDS), sand patches drawn on the beach and the kinds' own settings, in the editor's panel. Kept in this browser.
+//   ?q=<preset>&qset=...   as in the game   &sand=0   the sand as it was   &view=<name>   one of VIEWS   &ui=0   the beach alone
 //   &hold=1   draws only when asked (__shore.draw(n)): nothing runs between the shots
 // A wrack line and a track are lines: made in front of you, their nodes edited the same way.
-//   &wash=0|1|2   no wash; a back-and-forth edge of our own (wasm/accra-shore wash.rs StandIn; the default); the game's sea itself
+//   &wash=0|1|2   no wash; a back-and-forth edge of our own (wasm/accra-shore wash.rs StandIn); the game's sea itself (the default)
+// The panel's first groups are what Kobina asked on 24 Dec 2026 to be able to try: rain, drop and lift, the canoe, boats under way, sand
+// and water, and the page's time (shoreFive.ts).
 //   &life=1   the game's player and a car, a horse, a dog, a goat and a hen, and each mark they tell of drawn (shoreLife.ts)
 // Drag to look, W A S D and Q E to move (Shift faster). A click in a patch picks it, a click on a node picks the node (Ctrl or
 // ⌘ adds, Shift a run), a drag moves it, a double-click on the outline adds one, Delete takes the picked out.
@@ -16,7 +17,7 @@ import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowLeft, Waves } from 'lucide-react';
 import * as THREE from 'three';
-import { getQuality, HULLS_DESIGN, SURF_DESIGN } from '../core/quality';
+import { getQuality } from '../core/quality';
 import { DATA_ROOT, fetchJson, type Manifest } from '../data/manifest';
 import { sandKindSettings, sandPatchSettings } from '../editor/panels/sandSettings';
 import { beachSettings, printShapeSettings, trackSettings, wrackSettings, splashSettings } from '../editor/panels/shoreLineSettings';
@@ -34,17 +35,23 @@ import { SandMap, sandPlaces } from '../render/shore/sandMap';
 import { Sky } from '../render/sky';
 import { TerrainRenderer } from '../render/terrain';
 import { turfRows } from '../render/turfMap';
-import { SAND_KINDS, SHORE_TRIAL, copyKind, freshPatch, kindsOf, kindsToSave, patchOf, withoutKind, type SandKindRec, type SandPatchRec, type SPt } from '../shore/settings';
+import { SAND_KINDS, SHORE_FIELDS, copyKind, freshPatch, kindsOf, kindsToSave, patchOf, withoutKind, type SandKindRec, type SandPatchRec, type SPt } from '../shore/settings';
 import { Beach } from '../render/shore/beach';
+import { Waders } from '../render/shore/waders';
 import { droppedIn } from '../shore/client';
 import { SPLASH_POINT, splashOf, type SplashPointRec } from '../shore/splash';
 import { beachOf, trackOf, wrackOf, type BeachRec, type TrackRec, type WrackRec } from '../shore/lines';
 import { SandNear } from '../shore/near';
 import { PRINT_SHAPES, PRINT_SHAPE_MOST, shapesOf, shapesToSave, type PrintShapeRec } from '../shore/prints';
+import { shoreNow } from '../shore/clock';
+import { Weather } from '../render/weather';
+import { setRainWet } from '../render/rainWet';
+import { shoreFive, type ShoreFive } from './shoreFive';
 import type { ShoreLife } from './shoreLife';
 import type { RealSea } from './shoreSea';
-import { BLOWS, BOAT, BOAT_RANGE, HOLES_MOST, HOW, HULL_HOLE, boatDiff, holeOf, type BoatSet, type HullHoleRec } from '../shore/boats';
+import { BLOWS, BOAT, BOAT_RANGE, HOLES_MOST, HULL_HOLE, boatDiff, holeOf, howSay, type BoatSet, type HullHoleRec } from '../shore/boats';
 import type { AssetPlace } from '../data/worldEdits';
+import { castSun } from '../npc/materials';
 import type { TerrainMaps, WorldInit, WorldLater, WorldResponse } from '../workers/protocol';
 import '../editor/ui/carsLibrary.css';
 import './playground.css';
@@ -63,7 +70,8 @@ const VIEWS: Record<string, Pose> = {
   'Low sun side': [...at(0, 24), 0.5, 250, -8], 'Oblique 30 m': [...at(-20, 22), 30, 75, -35], '25 m up': [...at(0, 22), 25, 345, -89], '60 m up': [...at(0, 22), 60, 345, -89], '150 m up': [...at(0, 22), 150, 345, -89],
 };
 const params = new URLSearchParams(location.search), q = getQuality(params), hold = params.get('hold') === '1', ui = params.get('ui') !== '0';
-if (params.get('sand') !== '0') { const set = params.get('qset') ?? ''; for (const [k, v] of Object.entries(SHORE_TRIAL[q.preset])) if (!set.includes(`${k}:`)) (q as unknown as Record<string, unknown>)[k] = v; }
+// (the game's own values, on since 25 Dec 2026; the beach as it was before with `sand=0`)
+if (params.get('sand') === '0') for (const k of SHORE_FIELDS) q[k] = 0;
 const canvas = document.getElementById('pg-view') as HTMLCanvasElement, svg = document.getElementById('gr-lines') as unknown as SVGSVGElement;
 const say = (t: string) => { document.getElementById('pg-note')!.textContent = t; };
 
@@ -74,14 +82,55 @@ let kinds: SandKindRec[] = kindsOf(undefined), patches: SandPatchRec[] = [], wra
 type What = 'patch' | 'wrack' | 'track' | 'splash';
 let what: What = 'patch', beach: Beach | null = null, picked = -1, kindOpen = 'trodden', nodes: number[] = [], last = -1, version = 0, seq = 1;
 const world0 = { wet: 0, rain: 0, sunEl: 45, sunHd: 215, water: true, sparkle: 1 };
-let live: ShoreLife | null = null, stand: { step(dt: number): void; block(): Float32Array | null; time: number } | null = null;
-const washOn = Number(params.get('wash') ?? 1);
-if (washOn === 2) for (const [k, v] of Object.entries({ surf: SURF_DESIGN[q.preset], hulls: HULLS_DESIGN[q.preset] })) if (!new RegExp(`(^|,)${k}:`).test(params.get('qset') ?? '')) (q as unknown as Record<string, unknown>)[k] = v;
+let five: ShoreFive | null = null, live: ShoreLife | null = null, stand: { step(dt: number): void; block(): Float32Array | null; time: number } | null = null;
+const washOn = Number(params.get('wash') ?? 2);
+if (washOn !== 2) q.surf = q.hulls = q.wakes = q.wakeSpray = q.rainLook = 0;
 let real: RealSea | null = null;
+/** who stands in the water, told to the sea's pass each frame (src/render/shore/waders.ts): him, or his car's two axles, and the horse by her last hoofprint */
+let waders: Waders | null = null;
+const wade = (): void => {
+  const sea = real?.sea;
+  if (!sea || !live || !(q.shoreWater > 0)) return;
+  const p = live.player(), m = live.marks, b = p ? real!.block(true) : null, w = (waders ??= new Waders());
+  if (!w.begin(b)) return;
+  const add = (x: number, y: number, round: number): void => w.add(x, ground!.heightAt(x, y), -y, real!.level(x, -y), round);
+  if (p && live.driving()) { const s = Math.sin((p[3] * Math.PI) / 180), c = Math.cos((p[3] * Math.PI) / 180); for (const k of [1.35, -1.35]) add(p[0] + s * k, p[1] + c * k, 1.6); } else if (p) add(p[0], p[1], 0.9);
+  for (let i = m.length - 1, n = 0; i >= 0 && n < 40; i--, n++) if (m[i].what === 2) { add(m[i].x, -m[i].z, 1.8); break; }
+  w.end(b, sea.pass.waders);
+};
 /** the canoe to try things on, on the game's own sea (`wash=2`): how she is, her holes, and what a click on her does */
 const canoe: { on: boolean; boat: typeof BOAT; holes: HullHoleRec[]; with: keyof typeof STRIKES } = { on: false, boat: { ...BOAT }, holes: [], with: 'none' };
 const STRIKES = { none: ['Nothing', null], bullet: ['A bullet', () => BLOWS.bullet()], blow: ['An axe', () => BLOWS.blow()], rock: ['A rock', () => BLOWS.rock(60)], crash: ['A crash', () => BLOWS.crash(150)] } as const;
-let layCanoe: () => void = () => {};
+/** where she is on the water now, and which way: her middle, the way her bow points (x, z of the world) */
+const herNow = (): { m: THREE.Matrix4; p: THREE.Vector3; d: THREE.Vector3 } | null => {
+  const m = canoe.on ? real?.floods?.stands('canoe') ?? null : null;
+  return m && { m, p: new THREE.Vector3().setFromMatrixPosition(m), d: new THREE.Vector3(1, 0, 0).transformDirection(m).setY(0).normalize() };
+};
+/** `f` as soon as she is there: she is a second or two coming (a button pressed in it did nothing, 24 Dec 2026) */
+const whenHer = (f: () => void, tries = 50): void => { if (herNow()) f(); else if (canoe.on && tries > 0) setTimeout(() => whenHer(f, tries - 1), 200); };
+/** the eye by her: `on` m along her from her middle, `off` m from it on the side toward the beach, `up` m over the water, looking at her middle there */
+const seeHer = (on: number, off: number, up: number): void => {
+  const h = herNow();
+  if (!h) { const n = five?.sends; whenHer(() => { if (five?.sends === n) seeHer(on, off, up); }); return; }      // (sent elsewhere meanwhile, the eye stays there)
+  const s = new THREE.Vector3(h.d.z, 0, -h.d.x);      // (one of her sides: the one the beach is on)
+  if (s.x * IN[0] - s.z * IN[1] < 0) s.negate();
+  const e = h.p.clone().addScaledVector(h.d, on).addScaledVector(s, off), t = h.p.clone().addScaledVector(h.d, on * 0.35), y = (real?.level(h.p.x, h.p.z) ?? 0);
+  five?.free();
+  camera.position.set(e.x, y + up, e.z);
+  hd = (Math.atan2(t.x - e.x, -(t.z - e.z)) * 180) / Math.PI; pt = (Math.atan2(0.1 - up, Math.hypot(t.x - e.x, t.z - e.z)) * 180) / Math.PI;
+  aim();
+};
+/** a hole in the side of her the eye is on, `over` m over the water there now */
+const holeHer = (over: number): void => {
+  const f = real?.floods, h = herNow();
+  if (!f || !h) { whenHer(() => holeHer(over)); return; }
+  const s = new THREE.Vector3(0, 0, 1).transformDirection(h.m), near = s.dot(camera.position.clone().sub(h.p)) > 0, on = 0.44 + 0.12 * ((canoe.holes.length * 0.618) % 1), y = (f.how('canoe')?.down ?? 0) + over;
+  // (from her own waterline, as she lies at rest and as low as the water in her has put her: measured from the wave then passing, a hole made on a crest was dry)
+  let best = 0, d = 1e9;
+  for (let a = 0; a <= 90; a += 1) { const o = Math.abs(f.spot('canoe', on, near ? a : 180 - a)!.at.y - y); if (o < d) { d = o; best = near ? a : 180 - a; } }
+  void f.strike(f.spot('canoe', on, best, true)!.at, (STRIKES[canoe.with][1] ?? STRIKES.blow[1])()).then((r) => { if (r) { canoe.holes = r.holes; changed(false); } });
+};
+let layCanoe: () => void = () => {}, others: AssetPlace[] = [], loadLife: () => Promise<void> = () => Promise.resolve();
 let lay: () => void = () => {}, light: () => void = () => {}, look: (...p: Pose) => void = () => {};
 if (ui) try {
   const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { kinds?: SandKindRec[]; patches?: SandPatchRec[]; wracks?: WrackRec[]; tracks?: TrackRec[]; shapes?: PrintShapeRec[]; points?: SplashPointRec[]; own?: BeachRec } | null;
@@ -118,8 +167,8 @@ function items(): Items {
     slider('Sun\'s bearing', world0.sunHd, [0, 360, 5], (v) => { world0.sunHd = v; light(); changed(false); }, { suffix: '°' }),
     toggle('Water at the sea\'s level', world0.water, (v) => { world0.water = v; light(); changed(false); }),
     select('Quality', q.preset, ['low', 'medium', 'high', 'ultra'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })), (v) => { params.set('q', v); location.search = params.toString(); }),
-    button(params.get('sand') === '0' ? 'Show the new sand' : 'Show today\'s sand', () => { if (params.get('sand') === '0') params.delete('sand'); else params.set('sand', '0'); location.search = params.toString(); }, { title: 'The game as it is now, from the same page' }),
-    toggle('People, animals and a car', !!live, (v) => { if (v) params.set('life', '1'); else params.delete('life'); location.search = params.toString(); }, { hint: 'The game\'s own, and a coloured mark wherever a foot, hoof, paw or tyre touches the sand' }),
+    button(params.get('sand') === '0' ? 'Show the new sand' : 'Show the sand as it was', () => { if (params.get('sand') === '0') params.delete('sand'); else params.set('sand', '0'); location.search = params.toString(); }, { title: 'The game as it is now, from the same page' }),
+    toggle('People, animals and a car', !!live, (v) => { if (v) { void loadLife(); return; } params.delete('life'); location.search = params.toString(); }, { hint: 'The game\'s own, and a coloured mark wherever a foot, hoof, paw or tyre touches the sand' }),
     q.shorePrints > 0 && button('Clear prints', () => beach?.prints?.clear(), { title: 'Every print made by walking gone; tracks laid by hand stay' }),
     q.sandKinds === 0 && note('This is the sand as the game has it now: kinds and patches are not drawn.', { inline: true }),
   ], { key: 'shore-beach' });
@@ -175,21 +224,25 @@ function items(): Items {
     }),
   ], { key: 'shore-kinds' });
   const how = canoe.on ? real?.floods?.how('canoe') : null, her = (f: () => void) => { f(); layCanoe(); changed(false); };
-  const canoePane = washOn === 2 && q.floodBodies > 0 && group('Canoe', [
-    !canoe.on && buttons(button('Put a canoe in the water', () => her(() => { canoe.on = true; }), { title: 'Off this beach, past the first waves' })),
-    canoe.on && row('How she is', how ? HOW[how.state] : 'Whole'),
-    !!how && how.water > 0.005 && row('Water in her', `${(how.water * 1000).toFixed(0)} litres, ${Math.round(how.full * 100)}% full; ${how.flow.toFixed(how.flow < 10 ? 1 : 0)} litres a second coming in`),
+  const canoePane = washOn === 2 && q.floodBodies > 0 && group('3. Canoe', [
+    !canoe.on && buttons(button('Put a canoe in the water', () => { her(() => { canoe.on = true; }); seeHer(0, 5.2, 1.5); }, { title: 'Off this beach, past the first waves' })),
+    canoe.on && row('How she is', howSay(canoe.holes, how)),
+    !!how && how.water > 0.005 && row('Water in her', `${(how.water * 1000).toFixed(0)} litres${how.state >= 2 ? '' : `, ${Math.round(how.full * 100)}% of what she holds`}${how.flow > 0.05 && how.state < 3 ? `; ${how.flow.toFixed(how.flow < 10 ? 1 : 0)} litres a second coming in` : how.flow < -0.5 ? `; ${(-how.flow).toFixed(0)} litres a second going out` : ''}`),
     canoe.on && select('A click on her is', canoe.with, Object.entries(STRIKES).map(([value, [label]]) => ({ value, label })), (v) => { canoe.with = v as typeof canoe.with; changed(false); }),
     canoe.on && slider('Load', canoe.boat.load, [BOAT_RANGE.load[0], BOAT_RANGE.load[1], 50], (v) => her(() => { canoe.boat.load = v; }), { suffix: ' kg' }),
     canoe.on && slider('Age', Math.round(canoe.boat.age * 100), [0, 100, 5], (v) => her(() => { canoe.boat.age = v / 100; }), { suffix: '%' }),
     canoe.on && check('Engine on', canoe.boat.engine, (v) => her(() => { canoe.boat.engine = v; })), canoe.on && check('Somebody baling', canoe.boat.bail, (v) => her(() => { canoe.boat.bail = v; })),
-    canoe.on && buttons(button('Go to her', () => { const c = CANOE_AT; look(...at(c[0] - 6, c[1] + 6), 2.6, 130, -14); }),
+    canoe.on && buttons(button('Hole her under the water', () => holeHer(-0.22), { title: 'On the side you see, a hand and a half under the waterline, with what is chosen above (an axe where it is nothing)' }),
+      button('Hole her just above it', () => holeHer(0.12), { title: 'Dry until she is loaded, heels or meets a wave' })),
+    canoe.on && buttons(button('Her side', () => seeHer(0, 5.2, 1.5)), button('Along the waterline', () => seeHer(-2.6, 2.4, 0.45)), button('Look down into her', () => seeHer(-1.2, 1.7, 3.1)), button('From inside, over a seat', () => seeHer(-3.4, 0.2, 1.75)), button('From further off', () => seeHer(-9, 9, 3.4))),
+    canoe.on && buttons(
       canoe.holes.some((h) => !h.plug) && button('Board the holes up', () => her(() => { canoe.holes = canoe.holes.map((h) => ({ ...h, plug: true })); })),
       !!canoe.holes.length && button('Mend her', () => her(() => { canoe.holes = []; }), { title: 'Her holes gone; the water in her stays till it is baled' }),
       button('Take her away', () => her(() => { canoe.on = false; canoe.holes = []; }))),
     canoe.on && note(`${canoe.holes.length} of ${HOLES_MOST} holes. What she does comes from her load, her age and her holes, never from chance.`, { inline: true }),
   ], { key: 'shore-canoe' });
-  return [beachPane, canoePane, list, patch, linesPane, line, splashPane, splashOne, kind, shape];
+  const f = five;
+  return [...(f ? [...f.time(), ...f.rain(), ...f.dropping()] : []), canoePane, ...(f ? [...f.boats(), ...f.together()] : []), beachPane, list, patch, linesPane, line, splashPane, splashOne, kind, shape];
 }
 function ShorePanel() {
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => version);
@@ -241,6 +294,7 @@ async function main(): Promise<object> {
   renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;      // (as the game: src/main.ts)
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   setFade(q.fade, q.splatFar);
+  setRainWet(q.rainWet);
   const scene = new THREE.Scene(), blank = new THREE.DataArrayTexture(new Uint8Array(8), 1, 1, 2);
   blank.needsUpdate = true;
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: blank }, uGroundRect: { value: new THREE.Vector4(detail[0], detail[3], 1 / (detail[2] - detail[0]), 1 / (detail[3] - detail[1])) },
@@ -250,11 +304,12 @@ async function main(): Promise<object> {
   const post = new Post(renderer, scene, camera, { ao: 0, aoSamples: 16, bloom: false, aa: 'smaa' });
   // (the game's day look: src/render/lighting/index.ts)
   post.setGrade({ ...DAY_GRADE, exposure: 0.62, saturation: 0.92, contrast: 1.04, balance: [0.98, 1, 1.03] });
+  if (q.rainWet > 1) void import('../render/poolMirror').then((m) => m.mirrorPools(post.composer, camera)).catch((e: unknown) => console.error('the puddles\' mirror', e));
   const origin = new THREE.Vector3();
   const [data, maps, macro] = await Promise.all([w.data, w.maps, loadKtx2(renderer, [mf.carpetHalf, mf.ringHalf].map((f) => DATA_ROOT + f)), initGround()]);
   const g = ground = new TerrainSampler(data), sm = washOn === 2 ? await import('./shoreSea') : null, bay = sm ? await sm.laySea(g, data, maps, q) : null;
   const terrain = new TerrainRenderer(data, maps, shared, { value: origin }, { mode: 'cdlod', ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar,
-    splat: q.splat, grass: 0, grassCanopy: 0, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: false, seaBed: bay ? q.surf : 0 });
+    splat: q.splat, grass: 0, grassCanopy: 0, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: washOn === 2 && q.ocean >= 2, seaBed: bay ? q.surf : 0, rainRings: q.rainLook > 0 });
   terrain.u.uBedRelief.value = q.bedRelief;
   terrain.setMacro(macro.textures[0], macro.textures[1], null);
   scene.add(terrain.object);
@@ -291,41 +346,64 @@ async function main(): Promise<object> {
   if (sm && bay) real = await sm.realSea(bay, { data, ground: g, terrain, scene, shared, camera, renderer, composer: post.composer, sky, q, manifest, classes: c, splashes: () => beach?.splashes ?? null });
   layCanoe = () => {
     const p = at(CANOE_AT[0], CANOE_AT[1]), her: AssetPlace = { id: 'canoe', asset: 'accra/canoe#18', x: p[0], y: p[1], dz: 0, turn: 0.2, scale: [1, 1, 1], boat: boatDiff(canoe.boat) ?? {} };
-    void real?.boats(canoe.on ? [her] : [], canoe.on ? canoe.holes.map((h) => ({ ...h, boat: 'canoe' })) : []);
+    void real?.boats([...(canoe.on ? [her] : []), ...others], canoe.on ? canoe.holes.map((h) => ({ ...h, boat: 'canoe' })) : []);
   };
   if (ui && real) setInterval(() => { if (canoe.on && !document.hidden) changed(false); }, 500);
   await beach?.ready;
   lay = () => beach?.set(now());
+  let lit = [3.5, 0.5];
+  const weather = new Weather(scene, shared, q.rain, q.rainLook);
   light = () => {
     const e = THREE.MathUtils.degToRad(world0.sunEl), a = THREE.MathUtils.degToRad(world0.sunHd);
     sky.setSunDirection(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)));
     const k = sky.sun.intensity / 2.5;
-    sky.sun.intensity = 3.5 * k; sky.hemi.intensity = 0.5 * sky.fill; scene.environmentIntensity = 1;      // (the game's day light: src/render/lighting/index.ts)
+    lit = [3.5 * k, 0.5 * sky.fill];
+    sky.sun.intensity = lit[0]; sky.hemi.intensity = lit[1]; scene.environmentIntensity = 1;      // (the game's day light: src/render/lighting/index.ts)
     setSandSparkle(q.sandSparkle, renderer.getPixelRatio());
     sandU.uSdG.value.x = world0.wet;
     water.visible = world0.water && !real;
   };
-  look = (x, y, agl, heading, pitch) => { camera.position.set(x, g.heightAt(x, y) + agl, -y); hd = heading; pt = pitch; aim(); };
+  look = (x, y, agl, heading, pitch) => { five?.free(); camera.position.set(x, g.heightAt(x, y) + agl, -y); hd = heading; pt = pitch; aim(); };
   light();
   lay();
-  look(...(VIEWS[params.get('view') ?? ''] ?? VIEWS['Eye level']));
-  if (params.get('life') === '1' && q.shorePrints > 0) {
+  // (the page opens on what it is about: the sea on the sand, not a dune's back)
+  { const v = VIEWS[params.get('view') ?? ''], [x, y] = at(-24, 13); look(...(v ?? (bay ? [x, y, 3.2, 85, -14] as Pose : VIEWS['Eye level']))); }
+  let lifeOn: Promise<void> | null = null;
+  loadLife = () => (lifeOn ??= (async () => {
     const m = await import('./shoreLife');
     live = m.shoreLife({ scene, renderer, camera, canvas, q, shared, ground: g, manifest, sun: () => sky.sun.position, at, heading: 75, tide: () => terrain.u.uTide.value });
     live.ready.catch((e: unknown) => console.error('who touches the sand', e));
     changed(false);
-  }
+  })());
+  if (params.get('life') === '1' && q.shorePrints > 0) await loadLife();
+  const fix = five = shoreFive({ q, scene, renderer, camera, canvas, shared, ground: g, weather, rock: { albedo: tex.textures[0], normal: tex.textures[1] }, beach: () => beach, real, life: () => live, loadLife, at,
+    back: (x, y) => [(x - O[0]) * AL[0] + (y - O[1]) * AL[1], (x - O[0]) * IN[0] + (y - O[1]) * IN[1]], look: (...p) => look(...p), eye: (x, y, z, heading, pitch) => { five?.free(); camera.position.set(x, z, -y); hd = heading; pt = pitch; aim(); }, heading: () => hd,
+    changed, under, stand: (l) => { others = l; layCanoe(); }, her: () => { const h = herNow(); return h && { asset: 'accra/canoe#18', m: h.m }; } });
+  changed(false);
 
   const v = new THREE.Vector3();
-  const draw = (dt: number) => {
-    const p = camera.position, fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 1;
+  let clock = shoreNow(), herTold = 0;
+  /** a frame: the eye goes on by the wall's clock (`real` s), all else by the shore's, which may be slowed or held (src/shore/clock.ts) */
+  const draw = (real_: number) => {
+    const now_ = shoreNow(), dt = Math.min(0.1, Math.max(0, now_ - clock));
+    clock = now_;
+    const p = camera.position, own = !fix.hands, fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6 : 1;
     v.set(axis('KeyD', 'KeyA'), 0, axis('KeyS', 'KeyW')).applyQuaternion(camera.quaternion);
     v.y += axis('KeyE', 'KeyQ');
     const h0 = g.heightAt(p.x, -p.z);
-    p.addScaledVector(v, dt * fast * Math.max(1.6, (p.y - h0) * 0.8));
+    if (own && v.lengthSq() > 0) { fix.moved(); p.addScaledVector(v, real_ * fast * Math.max(1.6, (p.y - Math.max(h0, 0)) * 0.8)); }
     const h = g.heightAt(p.x, -p.z);
-    p.y = Math.max(p.y, h + 0.15);
-    const near = Math.min(2, Math.max(0.05, (p.y - h) * 0.12));
+    if (own) p.y = Math.max(p.y, h + 0.15);
+    if (canoe.on && (herTold += real_) > 0.5) { herTold = 0; changed(false); }      // (the water in her, as it comes)
+    // (the weather's share of the light, on the light as the sun has it)
+    sky.sun.intensity = lit[0]; sky.hemi.intensity = lit[1];
+    fix.frame(dt, real_);
+    weather.overcastLight(sky.sun, sky.hemi, false, dt);
+    castSun.value = Math.max(0, (weather.sunShare - 0.3) / 0.7);      // (no sun through a rain cloud, no sun's shadow: gone from half the rain on)
+    world0.rain = weather.state.rain;
+    // (the rings on the water painted on the ground, the lagoon behind the beach; by the page's own clock, which can be slowed)
+    if (q.rainLook > 0) { terrain.setRain(weather.state.rain); terrain.u.uRainOn.value.z = shoreNow() % 3600; }
+    const near = Math.min(2, Math.max(0.05, (p.y - Math.max(h, real ? 0 : h)) * 0.12));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
     sky.follow(camera);
@@ -334,7 +412,9 @@ async function main(): Promise<object> {
     stand?.step(dt);
     beach?.update(p, origin, sandNear.update(p.x, -p.z, p.y - h));
     void live?.update(dt);
-    real?.frame(dt, sky.sun.position, world0.rain);
+    real?.frame(dt, sky.sun.position, world0.rain, weather.sunShare);
+    if (real) weather.over(real.sea?.pass ?? null);
+    wade();
     post.render(dt);
     if (ui) lines();
   };
@@ -363,11 +443,11 @@ async function main(): Promise<object> {
       const places = l.map((b, i): AssetPlace => { const p = at(b.along, -b.out); return { id: `boat${i}`, asset: `accra/canoe#${18 + ((b.n ?? i) % 4)}`, x: p[0], y: p[1], dz: b.lift ?? 0, turn: ((b.turn ?? 0) * Math.PI) / 180, scale: [1, 1, 1], ...(b.boat ? { boat: b.boat } : {}) }; });
       await real?.boats(places, l.flatMap((b, i) => (b.holes ?? []).map((h, k) => holeOf({ id: `h${i}-${k}`, name: '', boat: `boat${i}`, along: 0.5, round: 50, ...HULL_HOLE, seed: i * 7 + k + 1, ...h }))));
     },
-    get floods() { return real?.floods ?? null; }, canoe,
+    get floods() { return real?.floods ?? null; }, canoe, layCanoe, get five() { return five; }, weather,
     get patches() { return patches; }, get kinds() { return kinds; },
     set(l: SandPatchRec[], ks?: SandKindRec[]) { patches = l.map(patchOf); if (ks) kinds = kindsOf(ks); picked = -1; nodes = []; changed(); },
     allKinds, box, at,
-    rain(k: number) { world0.rain = k; shared.uWet.value = Math.min(1, k * 1.6); },
+    rain(k: number) { fix.pour(k); },
     wet(k: number) { world0.wet = k; light(); changed(false); }, sun(el: number, bearing: number) { world0.sunEl = el; world0.sunHd = bearing; light(); changed(false); },
     water(on: boolean) { world0.water = on; light(); changed(false); },
     /** n frames of a 60th, until the patches' map has settled */
@@ -442,7 +522,7 @@ if (ui) {
   canvas.addEventListener('pointermove', (e) => {
     if (!down || Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) < 4) return;
     if (down[0] >= 0) { down = [-1e4, -1e4]; return; }
-    if (drag < 0) { hd -= e.movementX * 0.15; pt = Math.max(-89, Math.min(89, pt + e.movementY * 0.15)); aim(); return; }
+    if (drag < 0) { if (five?.hands) return; five?.moved(); hd -= e.movementX * 0.15; pt = Math.max(-89, Math.min(89, pt + e.movementY * 0.15)); aim(); return; }
     const t = sel(), g = under(e, what === 'splash');
     if (g && t) put(withNodes(t, nodesOf(t).map((r, j) => (j === drag ? g : r))));
   });
@@ -471,15 +551,12 @@ if (ui) {
     } else {
       if (canoe.on && canoe.with !== 'none' && real?.floods) {
         // (the first of her along the pointer's ray)
-        const f = real.floods, p = new THREE.Vector3(), blow = STRIKES[canoe.with][1]!();
+        const f = real.floods, blow = STRIKES[canoe.with][1]!();
         ray.setFromCamera(new THREE.Vector2((e.offsetX / canvas.clientWidth) * 2 - 1, 1 - (e.offsetY / canvas.clientHeight) * 2), camera);
-        for (let t = 0.5; t < 60; t += 0.08) {
-          const h = f.hit(ray.ray.at(t, p), true);
-          if (!h || h.off > 0.12) continue;
-          void f.strike(p, blow).then((r) => { if (r) { canoe.holes = r.holes; changed(false); } });
-          return;
-        }
+        const p = f.along(ray.ray);
+        if (p) { void f.strike(p, blow).then((r) => { if (r) { canoe.holes = r.holes; changed(false); } }); return; }
       }
+      if (five?.click(e)) return;
       const g = under(e);
       nodes = []; last = -1;
       if (onOutline(e)) { changed(false); return; }      // (on its own outline it stays picked: the first of a double-click)

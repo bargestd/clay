@@ -19,6 +19,10 @@ export class BoatRuns {
      * the boats at `t` (the runs' clock), and the wakes of the nearest to (x, z): how many
      */
     frame(t: number, x: number, z: number, reach: number, most: number): number;
+    /**
+     * where the first boat of the last run is: x, z, the way she goes (x, z), how fast (the one the test page sends past)
+     */
+    last(t: number): Float64Array;
     constructor();
     /**
      * where each painting's boats begin, and the end of the last
@@ -653,6 +657,7 @@ export interface InitOutput {
     readonly boatruns_along: (a: number) => [number, number];
     readonly boatruns_boxes_ptr: (a: number) => number;
     readonly boatruns_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly boatruns_last: (a: number, b: number) => [number, number];
     readonly boatruns_new: () => number;
     readonly boatruns_paintings: (a: number) => [number, number];
     readonly boatruns_place_ptr: (a: number) => number;

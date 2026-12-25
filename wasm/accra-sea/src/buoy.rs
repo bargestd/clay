@@ -2,7 +2,7 @@
 //! hull's water at its middle, bow, stern and both sides, and out of that its heave, pitch and roll and how fast each is
 //! changing. With the wind's own waves (Quality.surf) a hull is a weight on the water: it is asked at eight places round its waterline,
 //! she comes after it in her own time, and where it stands against her sides goes along with the answer (`ride`).
-use crate::{bed::Beach, run::{holds, leans, marks, stands, Runs, CRAFTS}, swell::Surf, waves::{Noise, Waves}, windsea::Heights};
+use crate::{bed::Beach, run::{holds, leans, marks, stands, Runs, CRAFTS, PASSING}, swell::Surf, waves::{Noise, Waves}, windsea::Heights};
 
 /// numbers a floater: x, z, its length's direction (cos, sin of its turn), its length and beam (m), sea or inland, the
 /// water's depth (src/render/assetGeo.ts FLOATER)
@@ -223,8 +223,12 @@ impl Buoys {
             // (the shares each has there: ocean.wgsl vs_grid)
             let long = (1.0 - calm) * still * surf.map_or(1.0, |s| off.map_or(1.0, |o| s.chop(o[0] as f64)));
             let short = if kind == 0 { (1.0 - 0.85 * calm) * still } else { 0.0 };
+            // (what lies is rocked by the boats that pass; one under way meets their waves too fast to tell them from the sea's)
+            let mut passing = [[0.0; 4]; PASSING];
+            let met = if kind == 0 && i < self.lying { self.runs.passing(x, z, run, &mut passing) } else { 0 };
             let at = |dx: f64, dz: f64| {
                 let mut y = w.height(&self.noise, x + dx - ox, z + dz - oz) * long;
+                for p in &passing[..met] { y += p[0] * (p[1] + p[2] * dx + p[3] * dz).cos(); }
                 if short > 0.0 { if let Some(f) = wind { y += f.height(x + dx, z + dz) * short; } }
                 if let (Some(s), Some(o)) = (surf, off) { y += s.height(x + dx, -(z + dz), o[0] as f64 + o[1] as f64 * dx + o[2] as f64 * dz, calm).0; }
                 y
@@ -297,6 +301,30 @@ impl Buoys {
 mod tests {
     use super::*;
     use crate::waves::{COPIES, LAYER, MAX_LAYERS};
+    /// a canoe that lies in flat water, and another that passes thirty metres off: still before, rocked after, still again
+    #[test]
+    fn rocked_by_a_wake() {
+        let mut b = Buoys::new(4);
+        b.floaters(&[30.0, 0.0, 1.0, 0.0, 14.0, 1.9, 0.0, 9.0]);
+        b.waves[0] = Some((0.0, 0.0, { let mut w = Waves::new(); w.set(&[0.0; COPIES * 4], &[0.0; MAX_LAYERS * LAYER], 0); w }));
+        b.wind = Some(Box::new(Heights::new()));
+        // (up a line a kilometre long and back; she turns at its ends, far from here)
+        b.under_way(&[1.0, 2.0, 0.0, 6.0, 1.0, 1.0, 10.0, 0.0, -500.0, 0.0, 500.0], &[]);
+        let round = b.runs.list[0].round();
+        let abeam = (0..4000).map(|k| round * k as f64 / 4000.0).min_by(|p, q| { let d = |t: f64| { let a = b.runs.boat(0, t); a.x.hypot(a.z) }; d(*p).total_cmp(&d(*q)) }).unwrap();
+        let (mut roll, mut heave) = ([0.0f64; 3], [0.0f64; 3]);
+        b.last_t = 0.0;
+        for k in 0..2400 {
+            let s = -20.0 + k as f64 / 30.0;
+            b.step(100.0 + s, abeam + s);
+            assert!(b.at[..3].iter().all(|v| v.is_finite()));
+            let e = if s < 0.0 { 0 } else if s < 30.0 { 1 } else if s > 45.0 { 2 } else { continue };
+            roll[e] = roll[e].max(b.at[2].abs() as f64);
+            heave[e] = heave[e].max(b.at[0].abs() as f64);
+        }
+        println!("a canoe passed at 30 m: rolls {:.1} deg, heaves {:.2} m (before {:.2}, after {:.2})", roll[1].to_degrees(), heave[1], heave[0], heave[2]);
+        assert!(heave[0] < 0.01 && heave[2] < 0.02 && heave[1] > 0.03 && heave[1] < 0.6 && roll[1].to_degrees() > 0.8 && roll[1].to_degrees() < 20.0);
+    }
     /// a boat under way beside one that lies: where her run has her, bow up and riding the waves she meets
     #[test]
     fn goes_and_rides() {

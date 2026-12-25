@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { built, loadShore, memoryOf, shoreLoaded } from '../../shore/kernel';
 import { memory } from '../../stream/memory';
+import { winU } from './sandGlsl';
 
 /** the block's header (wasm/accra-sea/src/read.rs) */
 export const SEA = { version: 0, time: 1, columns: 2, stride: 3, nodes: 4, atColumns: 5, atNodes: 6, tide: 7, runUp: 8 } as const;
@@ -95,15 +96,9 @@ const FOAM_FS = /* glsl */ `
     o = vec4(1e3, 1e3, -much, uNow);
   }`;
 
-export class WashRibbon {
-  private readonly cols: THREE.DataTexture;
-  private readonly nodes: THREE.DataTexture;
-  private readonly wipe: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.RawShaderMaterial>;
-  private readonly foam: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.RawShaderMaterial>;
-  private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly u = { uCols: { value: null as THREE.Texture | null }, uNodes: { value: null as THREE.Texture | null }, uN: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector4() },
-    uFrac: { value: new THREE.Vector2() }, uNow: { value: 0 }, uFoam: { value: null as THREE.Texture | null } };
-  private was = NaN;
+/** how far the wash comes near the eye, of the sea's block (wasm/accra-shore runs.rs): on Low, which has no window, all there is of it */
+export class WashReach {
+  protected was = NaN;
   /** how far up the beach the edge is and lately was near the camera, on the ground's own measure (m from the mean waterline) */
   tip = -100; high = -100;
   /** how far up the waves have planed the sand (m, as `tip`): up with a wave, back slowly as the tide falls and feet tread it */
@@ -120,8 +115,47 @@ export class WashRibbon {
   private head: Float32Array = new Float32Array(0);
   /** no water in reach when last asked */
   far = true;
+  /** whether the block has moved on far enough, and its water comes within `reach` m of (x, z) */
+  due(b: Float32Array, x: number, z: number, reach: number): boolean {
+    const t = b[SEA.time];
+    if (!(b[SEA.version] >= 1) || (t >= this.was && t - this.was < 1 / 32)) return false;
+    const n = b[SEA.atColumns] + b[SEA.columns] * b[SEA.stride], k = this.runs ??= shoreLoaded() ? new built.Runs(n) : null;
+    if (!k) return false;
+    if (this.room.buffer !== memoryOf().buffer) { this.room = new Float32Array(memoryOf().buffer, k.room(), n); this.out = new Float64Array(memoryOf().buffer, k.out(), 9); }
+    if (this.head.buffer !== b.buffer || this.head.byteOffset !== b.byteOffset) this.head = b.subarray(0, n);
+    this.room.set(this.head);
+    this.far = !k.step(x, z, reach);
+    if (this.far) this.was = t;
+    const o = this.out;
+    this.tip = o[0]; this.high = o[1]; this.came.set(o[2], o[3], o[4]); this.wet.set(o[5], o[6], o[7]); this.planed = o[8];
+    return !this.far;
+  }
+  /** a block taken in for its numbers alone (Low) */
+  read(b: Float32Array, x: number, z: number, reach: number): void { if (this.due(b, x, z, reach)) this.was = b[SEA.time]; }
+  /** those numbers to the sand's shader; `on`: there is a sea */
+  tell(on: boolean): void {
+    winU.uSwH.value.copy(this.came); winU.uSwV.value.copy(this.wet);
+    winU.uSwC.value.z = on ? this.high : -100; winU.uSwC.value.w = on ? this.tip : -100;
+    winU.uSwP.value = on ? this.planed : -100;
+  }
+}
+
+export class WashRibbon extends WashReach {
+  private readonly cols: THREE.DataTexture;
+  private readonly nodes: THREE.DataTexture;
+  private readonly wipe: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.RawShaderMaterial>;
+  private readonly foam: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.RawShaderMaterial>;
+  private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly u = { uCols: { value: null as THREE.Texture | null }, uNodes: { value: null as THREE.Texture | null }, uN: { value: new THREE.Vector4() }, uAt: { value: new THREE.Vector4() },
+    uFrac: { value: new THREE.Vector2() }, uNow: { value: 0 }, uFoam: { value: null as THREE.Texture | null } };
+  /** the block has moved on along the beach since the squares were last filled by it (the shore's worker of the sea lays its
+   *  columns round the eye): there is wet sand it knows of now and did not then */
+  moved = false;
+  private fx = NaN;
+  private fz = NaN;
 
   constructor(columns: number, nodes: number, foam: THREE.Texture) {
+    super();
     void loadShore();
     const tex = (w: number, h: number, f: THREE.PixelFormat, n: number) => { const t = new THREE.DataTexture(new Float32Array(w * h * n), w, h, f, THREE.FloatType); t.needsUpdate = true; return t; };
     this.cols = tex(2, columns, THREE.RGBAFormat, 4);
@@ -142,21 +176,6 @@ export class WashRibbon {
     for (const m of [this.wipe, this.foam]) m.frustumCulled = false;
   }
 
-  /** whether the block has moved on far enough, and its water comes within `reach` m of (x, z) */
-  due(b: Float32Array, x: number, z: number, reach: number): boolean {
-    const t = b[SEA.time];
-    if (!(b[SEA.version] >= 1) || (t >= this.was && t - this.was < 1 / 32)) return false;
-    const n = b[SEA.atColumns] + b[SEA.columns] * b[SEA.stride], k = this.runs ??= shoreLoaded() ? new built.Runs(n) : null;
-    if (!k) return false;
-    if (this.room.buffer !== memoryOf().buffer) { this.room = new Float32Array(memoryOf().buffer, k.room(), n); this.out = new Float64Array(memoryOf().buffer, k.out(), 9); }
-    if (this.head.buffer !== b.buffer || this.head.byteOffset !== b.byteOffset) this.head = b.subarray(0, n);
-    this.room.set(this.head);
-    this.far = !k.step(x, z, reach);
-    if (this.far) this.was = t;
-    const o = this.out;
-    this.tip = o[0]; this.high = o[1]; this.came.set(o[2], o[3], o[4]); this.wet.set(o[5], o[6], o[7]); this.planed = o[8];
-    return !this.far;
-  }
   /** the block as it is now, for every square drawn after */
   take(b: Float32Array): void {
     const t = b[SEA.time], n = b[SEA.columns], m = b[SEA.nodes], c = this.cols, d = this.nodes;
@@ -165,6 +184,7 @@ export class WashRibbon {
     if (i.buffer !== b.buffer || i.byteOffset !== b.byteOffset + at * 4 || i.length !== n * 8) c.image.data = b.subarray(at, at + n * 8) as Float32Array<ArrayBuffer>;
     if (j.buffer !== b.buffer || j.byteOffset !== b.byteOffset + on * 4 || j.length !== n * m * 2) d.image.data = b.subarray(on, on + n * m * 2) as Float32Array<ArrayBuffer>;
     c.needsUpdate = d.needsUpdate = true;
+    if (!(Math.abs(b[at] - this.fx) + Math.abs(b[at + 1] - this.fz) < 6)) { this.moved = true; this.fx = b[at]; this.fz = b[at + 1]; }
     this.u.uN.value.set(n, m, b[SEA.runUp], this.was === this.was ? Math.min(0.25, Math.max(0, t - this.was)) : 0);
     this.was = t;
   }

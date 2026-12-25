@@ -38,6 +38,9 @@ export class BoatRuns {
   /** the wakes on the plain sheet (Low and Medium) */
   ribbons: Ribbons | null = null;
   private row: Float64Array | null = null;
+  /** the runs that are drawn, and the row with a boat sent past beside them (pass) */
+  private drawn: Float64Array | null = null;
+  private sent: Float64Array | null = null;
   private lot = 0;
   /** the water along the runs is still to be told to the place worker */
   private tell = false;
@@ -107,6 +110,27 @@ export class BoatRuns {
     this.tell = true;
     this.made++;
   }
+
+  /** sends one boat past (the test pages): a canoe (0) or a jet ski (1) from one place to another (x, y north, m) at that speed (m/s), out and
+   *  back, beside the runs that are drawn; the one sent before goes. `into`: how far on her way she already is (s), with her wake behind her */
+  async pass(craft: 0 | 1, from: readonly [number, number], to: readonly [number, number], speed: number, into = 6): Promise<void> {
+    const own = this.row && this.row !== this.sent ? this.row : (this.drawn ?? new Float64Array([0]));
+    this.drawn = own;
+    // (two nodes and no more: a run is a way round, and through four it is a wide bend)
+    const n = 2, row = new Float64Array(own.length + 6 + n * 2);
+    row.set(own);
+    row[0] = own[0] + 1;
+    row.set([n, craft, speed, 1, 1, 16, from[0], from[1], to[0], to[1]], own.length);
+    this.sent = row;
+    await this.set(row);
+    this.clock = into;
+  }
+
+  /** the boat that was sent past goes, and the runs that are drawn are as they were */
+  async passed(): Promise<void> { if (this.drawn && this.row === this.sent) await this.set(this.drawn); }
+
+  /** where the boat that was sent past is now: x, z, the way she goes, how fast; none: empty */
+  sentAt(): ArrayLike<number> { return this.drawn && this.row === this.sent ? this.kernel?.last(this.clock) ?? [] : []; }
 
   private clear(): void {
     this.group.removeFromParent();

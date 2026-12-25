@@ -686,6 +686,8 @@ mod page {
         pub fn paintings(&self) -> Vec<u32> { self.0.of.to_vec() }
         /// the boats at `t` (the runs' clock), and the wakes of the nearest to (x, z): how many
         pub fn frame(&mut self, t: f64, x: f64, z: f64, reach: f64, most: usize) -> usize { self.0.frame(t, x, z, reach, most) }
+        /// where the first boat of the last run is: x, z, the way she goes (x, z), how fast (the one the test page sends past)
+        pub fn last(&self, t: f64) -> Vec<f64> { self.0.last(t).map_or(Vec::new(), |a| vec![a.x, a.z, a.ex, a.ez, a.speed]) }
         pub fn place_ptr(&self) -> *const f32 { self.0.place.as_ptr() }
         pub fn round_ptr(&self) -> *const f32 { self.0.round.as_ptr() }
         pub fn trail_ptr(&self) -> *const f32 { self.0.trail.as_ptr() }

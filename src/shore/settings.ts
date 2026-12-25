@@ -162,9 +162,5 @@ export function wrackRow(w: WrackRec): number[] {
   return [128, b(w.weed), b(w.damp), 255, b(w.shells), 255, 255, 255, Math.max(1, Math.min(255, Math.round(w.width / 2 / WRACK_STEP))), b(w.broken)];
 }
 
-/** The shore's values on each preset as they are to be once Kobina has seen it and said so; the live presets
- *  (src/core/quality.ts) are 0 until then. The shore playground runs with these */
-export const SHORE_TRIAL: Record<Quality['preset'], Pick<Quality, 'sandKinds' | 'sandSparkle' | 'sandRelief' | 'shorePrints' | 'shoreSand' | 'shoreSplash' | 'shoreWater' | 'shoreRain' | 'shoreLitter' | 'floodBodies'>> = {
-  low: { sandKinds: 1, sandSparkle: 0, sandRelief: 0, shorePrints: 8, shoreSand: 0, shoreSplash: 128, shoreWater: 16, shoreRain: 0, shoreLitter: 0, floodBodies: 2 }, medium: { sandKinds: 1, sandSparkle: 8, sandRelief: 4, shorePrints: 24, shoreSand: 1, shoreSplash: 400, shoreWater: 48, shoreRain: 150, shoreLitter: 16, floodBodies: 4 },
-  high: { sandKinds: 1, sandSparkle: 14, sandRelief: 10, shorePrints: 64, shoreSand: 3, shoreSplash: 1500, shoreWater: 96, shoreRain: 400, shoreLitter: 28, floodBodies: 6 }, ultra: { sandKinds: 1, sandSparkle: 22, sandRelief: 18, shorePrints: 128, shoreSand: 4, shoreSplash: 4000, shoreWater: 192, shoreRain: 900, shoreLitter: 42, floodBodies: 8 },
-};
+/** The shore's fields of Quality: what `?sand=0` on its test page puts to 0, for the beach as it was before 25 Dec 2026 */
+export const SHORE_FIELDS = ['sandKinds', 'sandSparkle', 'sandRelief', 'shorePrints', 'shoreSand', 'shoreSplash', 'shoreWater', 'shoreRain', 'shoreDrops', 'shoreCloud', 'rainWet', 'shoreLitter', 'floodBodies'] as const satisfies readonly (keyof Quality)[];

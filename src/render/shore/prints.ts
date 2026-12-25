@@ -4,6 +4,7 @@
 import type * as THREE from 'three';
 import type { Quality } from '../../core/quality';
 import { onWashed, printsForget, tracksLay, washTell, type DeepsAsk } from '../../shore/client';
+import { loadShore } from '../../shore/kernel';
 import { tracksSet, type TrackRec } from '../../shore/lines';
 import type { PrintShapeRec } from '../../shore/prints';
 import type { SPt } from '../../shore/settings';
@@ -22,6 +23,8 @@ export interface ShorePrints {
   clear(ring?: readonly SPt[]): void;
   /** the dark spots drops leave (sandWindow.ts spotted); Low has none */
   spotted(a: Float32Array, ox: number, oz: number): void;
+  /** sand stirred up under the water (wasm/accra-shore splash.rs stir), Quality.shoreCloud of them at once */
+  stirred(a: Float32Array, ox: number, oz: number): void;
   readonly drawn: number;
 }
 export interface PrintsOptions { q: Quality; renderer: THREE.WebGLRenderer; scene: THREE.Scene; terrain: TerrainRenderer; pics: string; shapes: readonly PrintShapeRec[]; wet: { value: number };
@@ -31,9 +34,12 @@ export async function makePrints(o: PrintsOptions): Promise<ShorePrints | null> 
   if (!(o.q.shorePrints > 0) || !(o.q.sandKinds > 0)) return null;
   const { printPics, SandWindow } = await import('./sandWindow'), pics = await printPics(o.pics), told = o.q.shorePrints;
   const flat = !(o.q.shoreSand > 0), foam = flat ? null : await (await import('./washRibbon')).foamPicture();
-  const p = flat ? new (await import('./printMarks')).PrintMarks(pics, o.shapes, o.height, o.sun)
-    : new SandWindow(o.renderer, o.terrain.u, COAST_FIELD_GLSL, pics, o.q.shoreSand, told, o.shapes, sandSoft, o.wet, foam);
-  if ('mesh' in p) o.scene.add(p.mesh, p.laid); else p.onBox = (b) => o.terrain.setSandWindow(b);
+  const p = flat ? new (await import('./printMarks')).PrintMarks(pics, o.shapes, o.height, o.sun, o.q.shoreCloud)
+    : new SandWindow(o.renderer, o.terrain.u, COAST_FIELD_GLSL, pics, o.q.shoreSand, told, o.shapes, sandSoft, o.wet, foam, o.q.shoreCloud);
+  if ('mesh' in p) { o.scene.add(p.mesh, p.laid); if (p.clouds) o.scene.add(p.clouds.mesh); } else p.onBox = (b) => o.terrain.setSandWindow(b);
+  // (Low has no window for the wash to be drawn into: how far it comes, and its sand is wet up to there)
+  const reach = flat ? new (await import('./washRibbon')).WashReach() : null;
+  if (reach) void loadShore();
   let shapes = o.shapes, tracks: readonly TrackRec[] = [], turn = 0, tellAt = 0;
   // (Low's marks lie as they were made until they are asked for again)
   onWashed((n) => { if (n && 'mesh' in p) p.washed(); });
@@ -41,6 +47,7 @@ export async function makePrints(o: PrintsOptions): Promise<ShorePrints | null> 
   return {
     update(c, g, sand, sea, deeps) {
       p.update(c, g, sand, sea);
+      if (reach) { if (sand && sea) reach.read(sea, c.x, c.z, 40); reach.tell(!!sea); }
       // (the worker takes what the wash runs over out of what it keeps, eight times a second: no more than one block on its way)
       if (sand && sea && performance.now() - tellAt > 125 && washTell(sea, deeps)) tellAt = performance.now();
     },
@@ -49,6 +56,7 @@ export async function makePrints(o: PrintsOptions): Promise<ShorePrints | null> 
     again() { p.refresh(); },
     clear(ring) { printsForget(ring ? Float32Array.from(ring.flatMap(([x, y]) => [x, -y])) : undefined); if (!ring) p.wipe(); p.refresh(); },
     spotted(a, ox, oz) { if (!('mesh' in p)) p.spotted(a, ox, oz); },
+    stirred(a, ox, oz) { p.stirred(a, ox, oz); },
     get drawn() { return p.drawn; },
   };
 }

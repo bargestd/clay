@@ -50,6 +50,7 @@ export function plainSeaMaterial(sea: THREE.Mesh, shared: SharedUniforms, curve:
     }
     if (!surf) return;
     Object.assign(sh.uniforms, surf.uniforms);
+    sea.userData.rain = surf.uniforms.uRainOn;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PLAIN_SURF_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${PLAIN_SURF_COLOUR}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${PLAIN_SURF_ROUGH}`)
@@ -80,4 +81,6 @@ export function plainSeaWeather(sea: THREE.Mesh, sun: number, rain: number): voi
   const m = sea.material as THREE.MeshStandardMaterial, dull = Math.min(1, (1 - sun) * 0.35 + rain * 0.65);
   m.roughness = 0.12 + 0.3 * dull;
   m.envMapIntensity = 0.9 - 0.25 * dull;
+  const on = (sea.userData.rain as { value: THREE.Vector3 } | undefined)?.value;
+  if (on) on.set(rain, Math.min(1, Math.max(0, (1 - sun) / 0.82)) * Math.min(1, rain * 4), (performance.now() / 1000) % 3600);
 }

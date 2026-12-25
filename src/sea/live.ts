@@ -79,6 +79,8 @@ export class Shore {
     if (this.low) this.low.tide = l;
     this.rocks?.update(x, z);
   }
+  /** how high the still sea stands now (m over the mean sea): the people on the beaches keep out of the deep by it */
+  get stands(): number { return this.shape.tide; }
   /** the wash near the camera as numbers (docs/research/sea-shore/CONTRACT.md, "the sea block"), for the sand and whoever wades: of
    *  the last frame drawn, a view to be read at once. Asked for only with sand near; `on` false: no longer wanted. null: none */
   block(sea: GpuSea | null, on: boolean, x: number, z: number): Float32Array | null {

@@ -8,6 +8,9 @@
 //! `wash`: the sea running over them.
 //! `boats`: the water that comes into a holed one, and whether she floats, wallows or goes down.
 //! `laid`: what has gone into the water, cut up for the ripples' square.
+//! `plunge`: a thing dropped into the water near the eye and lifted out again, and the drops off it.
+//! `pool`: the water that moves round it.
+//! `thing`: where the rain strikes a model and where water drips off it.
 //! `runs`: how far up the last waves came.
 //! `lines`: what is laid on it along a line drawn by hand: a wrack line and its rubbish, a track.
 #[path = "../../accra-grass/src/turf.rs"]
@@ -18,8 +21,12 @@ pub mod read;
 pub mod boats;
 pub mod laid;
 pub mod lines;
+pub mod plunge;
+pub mod pool;
 pub mod prints;
 pub mod runs;
 pub mod touches;
+pub mod wade;
 pub mod splash;
+pub mod thing;
 pub mod wash;

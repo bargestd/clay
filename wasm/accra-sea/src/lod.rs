@@ -318,8 +318,8 @@ impl Lod {
             let n = self.picked[k..].iter().take_while(|p| p.0 == list).count();
             let (at, dry) = ((list & 255) as usize * (CUTS.len() - 1), (list >> 8 & 7) as usize);
             let theirs = (list >> 13) as u32;
-            // (what a wake does ends where the sheet begins)
-            for (a, b, own) in [(0, 1, theirs), (1, dry, theirs & 1 | SHEET), (dry, CUTS.len() - 1, theirs & 1 | SHEET | DRY)] {
+            // (a wake runs on up the sheet to the sand, so its bit goes with every part: 25 Dec 2026)
+            for (a, b, own) in [(0, 1, theirs), (1, dry, theirs | SHEET), (dry, CUTS.len() - 1, theirs | SHEET | DRY)] {
                 let count: u32 = self.wash[at + a..at + b].iter().map(|r| r.1).sum();
                 if count == 0 { continue; }
                 self.draws.push([count, n as u32, self.wash[at + a].0, own, (first + k) as u32]);

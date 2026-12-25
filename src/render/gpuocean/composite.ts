@@ -36,6 +36,10 @@ const FRAG = /* glsl */ `
   uniform vec3 uCamPos;
   uniform float uGain;
   uniform float uSwash;
+  #if SURF > 0
+  /** who stands in the wash (x, z, how far round it goes for: 0 nobody) and how high the water stands there: wade() */
+  uniform vec4 uWade[4];
+  #endif
   uniform float uHaze;
   uniform vec3 uFogColor;
   uniform float uDebug;
@@ -48,8 +52,8 @@ const FRAG = /* glsl */ `
   /** with the eye by the water or in it: 1 by it (which side a ray starts on is asked for each), 2 well under; 0 from the air, and for
    *  water that does not tell its underside (the inland water's) */
   uniform float uPort;
-  /** x how fast the daylight goes with depth, against what a ray loses; y how much brighter the water is towards the sun; z how much
-   *  brighter what stands in it is, to an eye used to it; w all of it, less while the eye is only just in */
+  /** x how fast the daylight goes with depth, against what a ray loses; y how much brighter the water is towards the sun; z 1 with the
+   *  sea's haze on: what stands in it is brighter then, to an eye used to it; w all of it, less while the eye is only just in */
   uniform vec4 uInto;
   /** how deep the water is where the eye is (m), and how far off what lives on the bed is drawn */
   uniform float uInto4, uLifeEnd;
@@ -293,7 +297,8 @@ const FRAG = /* glsl */ `
     if (first > 0.0) {
       // (the day that reaches it has come through the water over it)
       float D = max(uSub.x - dir.y * tScene, 0.0);
-      scene.rgb *= uInto.z * exp(-uSigma * (uInto.x * D));
+      // (less of it off the bed than off what stands on it: under the game's own sun the sand at 1.6 was white all over, 25 Dec 2026)
+      scene.rgb *= mix(1.0, GROUND(scene.a) ? 0.78 : 1.6, uInto.z) * exp(-uSigma * (uInto.x * D));
       #if GOD_STEPS > 0 && SURF > 1
       if (uNet.w > 0.0) {
         vec3 N = normalize(faceAt(dir * tScene));
@@ -442,14 +447,17 @@ const FRAG = /* glsl */ `
       // (with the eye in the air the water stands up the glass from below: where the sea is seen from the air anywhere under this pixel,
       // this ray starts in the air too. What it meets the underside of is a far crest folded over, whose light lay over the boats in pale
       // smears, and where it meets nothing a boat stands before the sea, 23 Dec 2026)
-      if (uSub.x < 0.0 && uPort < 1.5 && uSeaOn > 0.5 && (dot(low, vec4(1.0)) > 0.5 || min(min(A.x, A.y), min(A.z, A.w)) < 0.004)) {
-        bool dry = false;
+      // (and where it meets the upper side of the water it started in the air, whatever crest is folded over farther up the picture: asked of the
+      // column all the same, blocks of flat blue stood in the water before a breaking wave, 24 Dec 2026)
+      bool dry = uSub.x < 0.0 && uPort < 1.5 && uSeaOn > 0.5;
+      if (dry && (dot(low, vec4(1.0)) > 0.5 || min(min(A.x, A.y), min(A.z, A.w)) < 0.004)) {
+        dry = false;
         for (int k = 3; k < 1600 && !dry && i.y + k < n.y; k = k * 2 + 3) dry = texelFetch(tOcean, ivec2(clamp(i.x, 0, n.x - 1), i.y + k), 0).a > 0.004;
         if (dry) { A = abs(A); low = vec4(0.0); inside = false; }
       }
       bool lost = uPort > 1.5, over = max(max(A.x, A.y), max(A.z, A.w)) > 0.004;
       // (asked of the column in which one of the pixel's own four is not the underside)
-      if (!lost && uSeaOn > 0.5 && dot(low, vec4(1.0)) < 3.5) for (int k = 1; k < 1600; k = k < 3 ? 3 : k * 2) {
+      if (!lost && !dry && uSeaOn > 0.5 && dot(low, vec4(1.0)) < 3.5) for (int k = 1; k < 1600; k = k < 3 ? 3 : k * 2) {
         ivec2 u = i + ivec2(low.x * low.z > 0.5 ? 1 : 0, -k), w = ivec2(n.x / 50, 0);
         float a = texelFetch(tOcean, clamp(u, ivec2(0), n - 1), 0).a;
         // (a band of it, not a crest that crosses itself: a few pixels of one hung a ladder of dark rungs under it, 23 Dec 2026)
@@ -568,6 +576,14 @@ const FRAG = /* glsl */ `
     #endif
     bool stands = !drowned && z < 1.0 && tScene >= tWater && tScene < tSea && (solid || steepAt(rel) > 0.0);
     #if SURF > 0
+    // (but not what of it is under the water it stands in: the wash runs up over the sea's own level, and feet in it to the shin were as dry
+    // as on the sand. How high the water is there is not known here, so whoever wades says it: 24 Dec 2026)
+    float wades = 0.0;
+    if (stands) {
+      vec3 P = uCamPos + rel;
+      for (int k = 0; k < 4 && uWade[k].w > 0.0; k++) if (distance(P.xz, uWade[k].xz) < uWade[k].w) wades = max(wades, uWade[k].y - P.y);
+      if (wades > 0.0) stands = false;
+    }
     // (a wave that stands before it hides it. The farthest of three pixels: where the water's share goes over 1 the filter makes
     // something in between of it, which reads as very near, and drew a line across the boats)
     // (and over 1 in all three: at the wave's own edge the boat stays. Spray over the wave takes the share towards 1, never to it)
@@ -581,7 +597,12 @@ const FRAG = /* glsl */ `
       vec2 at = vec2(vUv.x, 1.0 - vUv.y), up = vec2(0.0, 1.6) / vec2(textureSize(tOcean, 0));
       float a1 = texture2D(tOcean, at + up).a, a2 = texture2D(tOcean, at - up).a;
       tWave = max(tWave, 100.0 * max(a1, a2) - 100.0);
-      if (min(a1, a2) > 1.002 && tWave < 0.94 * tScene - 0.8) { above = false; drowned = true; stands = false; }
+      // (and in each of the four texels round it, unfiltered: between a wave ten metres off and the spray beside it the filter makes a wave a metre
+      // off, and white scraps of a breaker lay on the trousers of a man standing before it, 25 Dec 2026)
+      ivec2 n = textureSize(tOcean, 0), i = ivec2(floor(at * vec2(n) - 0.5));
+      vec4 A = vec4(texelFetch(tOcean, clamp(i, ivec2(0), n - 1), 0).a, texelFetch(tOcean, clamp(i + ivec2(1, 0), ivec2(0), n - 1), 0).a, texelFetch(tOcean, clamp(i + ivec2(0, 1), ivec2(0), n - 1), 0).a, texelFetch(tOcean, clamp(i + 1, ivec2(0), n - 1), 0).a);
+      tWave = max(tWave, 100.0 * max(max(A.x, A.y), max(A.z, A.w)) - 100.0);
+      if (min(min(min(A.x, A.y), min(A.z, A.w)), min(a1, a2)) > 1.002 && tWave < 0.94 * tScene - 0.8) { above = false; drowned = true; stands = false; }
     }
     #endif
     if (z < 1.0 && (above || stands || (!drowned && tScene < tWater))) { gl_FragColor = OUT(c.rgb); return; }
@@ -621,6 +642,8 @@ const FRAG = /* glsl */ `
       if (o.a > 0.02) oc = seaShade(oc, o.a, dir, dir * min(tSea, tScene));
       #endif
       if (uBed.x > 0.5 && o.a < 0.996) back = seaBack(c.rgb, z, rel, dir, tSea, ax);
+      // (seen through what water lies over it; wet, it is darker; and the water climbs what stands in it, a line of the sky's light round it)
+      if (wades > 0.0) back = mix(c.rgb * 0.72 * exp(-uSeaSigma * (wades * (1.0 / max(-dir.y, 0.35) + 1.4))), uFogColor * 0.8, 0.45 * (1.0 - smoothstep(0.0, 0.012, wades)));
     }
     #endif
     vec3 w = mix(oc, uFogColor * o.a, hz);
@@ -847,7 +870,7 @@ export class OceanCompositePass extends Pass {
       defines: { ENV_STEPS: envSteps, GOD_STEPS: god, SURF: surf, SEA_CASCADES: surf > 0 && shadow ? shadow.cascades : 0, HULLS: hulls ? 1 : 0 },
       uniforms: {
         tColor: { value: null }, tDepth: { value: null }, tOcean: { value: null }, uProjInv: { value: new THREE.Matrix4() },
-        uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uGain: { value: 1 }, uSwash: { value: 0.7 },
+        uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uGain: { value: 1 }, uSwash: { value: 0.7 }, ...(surf > 0 ? { uWade: { value: this.waders } } : {}),
         uHaze: haze, uFogColor: { value: new THREE.Color() }, uDebug: { value: 0 },
         uSub: { value: new THREE.Vector2(-1e9, 0.17) }, uSigma: { value: new THREE.Vector3() }, uMurk: { value: new THREE.Vector3() },
         uEnv: { value: new THREE.Vector3(0, envSteps, 3000) }, uEnvStep: { value: new THREE.Vector2(0.03, envSteps > 24 ? 1.15 : 1.3) },
@@ -1045,6 +1068,8 @@ export class OceanCompositePass extends Pass {
   set gain(v: number) { this.material.uniforms.uGain.value = v; }
 
   /** height the film may reach above sea level near the camera (m) */
+  /** who wades: up to four, each x, z's level of the water there and how far round (m) it holds, as world x, level y, world z, radius; the rest 0. Written over in place */
+  readonly waders = new Float32Array(16);
   set swash(v: number) { this.material.uniforms.uSwash.value = v; }
 
   /**
@@ -1066,7 +1091,9 @@ export class OceanCompositePass extends Pass {
     const u = this.material.uniforms, t = Math.min(1, Math.max(0, p.uwTurbidity)), ch = Math.max(0, p.chlorophyll), L = this.look, gain = u.uGain.value as number;
     // (clear warm water: the red is gone in some metres, green and blue in some thirty. gpuocean's own took the red in two and gave back a
     // third as much of it as of the green: every rock was a flat dark shape in milk, 23 Dec 2026)
-    const k = (0.55 + 1.2 * t) * p.uwFog, haze = !show || show.haze ? 1 : 0, w = water.inWater!, s = this.portSigma, h = this.portHue;
+    // (its fog from 0.6 up: the city's sea is set to 0.1, against gpuocean's own murk, twice as thick and more; of this water a tenth is none:
+    // white sand to the horizon and the far rocks cut out of it in one flat blue, 25 Dec 2026. All of it off: the sea's Haze and colour)
+    const k = (0.55 + 1.2 * t) * (0.6 + 0.4 * p.uwFog), haze = !show || show.haze ? 1 : 0, w = water.inWater!, s = this.portSigma, h = this.portHue;
     s[0] = (0.2 + 0.02 * ch) * k; s[1] = (0.053 + 0.006 * ch) * k; s[2] = (0.04 + 0.05 * ch) * k;
     const pale = Math.exp(-Math.max(this.bed, 0) / 3), green = Math.min(1, ch / 1.5) - 0.27, milk = 0.6 * t * t;
     h[0] = 0.010 + 0.025 * pale + 0.05 * green; h[1] = (0.175 + 0.225 * pale) * (1 + 0.15 * green); h[2] = (0.255 + 0.145 * pale) * (1 - 0.5 * green);
@@ -1079,7 +1106,7 @@ export class OceanCompositePass extends Pass {
     u.uPort.value = camDepth > -EYE_NEAR ? (camDepth > 1 ? 2 : 1) : 0;
     if (camDepth <= -EYE_NEAR) return;
     const d = Math.max(camDepth, 0), S = u.uSigma.value as THREE.Vector3, M = u.uMurk.value as THREE.Vector3, I = u.uInto.value as THREE.Vector4;
-    I.z = 1 + 0.6 * haze; I.w = 0.62 + 0.38 * smooth(-0.1, 0.8, camDepth);
+    I.z = haze; I.w = 0.62 + 0.38 * smooth(-0.1, 0.8, camDepth);
     this.godSigma.value.set(s[0], s[1], s[2]);
     S.set(s[0] * haze, s[1] * haze, s[2] * haze);
     M.set(h[0] * Math.exp(-INTO * s[0] * d), h[1] * Math.exp(-INTO * s[1] * d), h[2] * Math.exp(-INTO * s[2] * d)).multiplyScalar(sun * gain * haze);

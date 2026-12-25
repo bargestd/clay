@@ -15,6 +15,7 @@ import { NOISE_CELLS } from './wearNoise';
 import { CONC_GLSL } from '../surface/glsl';
 import { THATCH_GLSL } from '../surface/thatch';
 import { concUniforms } from '../surface/library';
+import { rainPatch, rainWet } from './rainWet';
 
 export const BAY = 3.0;      // facade bay width (m)
 export const FLOOR = 3.2;    // storey height (m)
@@ -49,6 +50,8 @@ export interface SharedUniforms {
  */
 export function wetPatch(sh: { uniforms: Record<string, unknown>; fragmentShader: string }, shared: SharedUniforms): void {
   sh.uniforms.uWet = shared.uWet;
+  // (Quality.rainWet: spots that join, a film, water in the hollows, in place of the one even gloss)
+  if (rainWet() > 0) { rainPatch(sh); return; }
   // (a ground's shader may set the three globals per pixel, before its lighting: how much of the rain's gloss its surface
   // takes (earth soaks it up and goes dark, it is not a mirror unless water stands on it: groundLook), how much darker
   // it goes, and how much of the dielectric's specular it keeps (dry earth and dust have next to none at a grazing

@@ -16,7 +16,7 @@
 // window.__surf: { ready, look(x, y, agl, heading, pitch), draw(n), views, params, terrain, sea, ocean, camera, life, ed }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { getQuality, HULLS_DESIGN, SURF_DESIGN, WAKE_SPRAY_DESIGN, WAKES_DESIGN } from '../core/quality';
+import { getQuality } from '../core/quality';
 import { DATA_ROOT, fetchJson, type Manifest } from '../data/manifest';
 import { initGround } from '../gen/groundKernel';
 import { Frame } from '../geo/frame';
@@ -63,11 +63,7 @@ const BOATS: [string, number, number, number][] = [['accra/canoe#18', 9008, -535
   ['accra/jetski#0', 9016, -5384, 0.9], ['accra/jetski#1', 9019, -5381, 1.3], ['accra/jetski#2', 9013.5, -5380, 0.5], ['accra/canoe#20', 9030, -5290, 1.75], ['accra/canoe#21', 9038, -5288, 1.65], ['accra/jetski#1', 9022, -5293, 2.0]];
 const params = new URLSearchParams(location.search), q = getQuality(params), hold = params.get('hold') === '1';
 const ui = params.get('ui') === '1' || (!hold && params.get('ui') !== '0'), PANEL = 408;
-// (the sea's new look, off in the live game until Kobina has seen it: here it is on, `?qset=surf:0` the sea as it was)
-if (!/(^|,)surf:/.test(params.get('qset') ?? '')) q.surf = SURF_DESIGN[q.preset];
-if (!/(^|,)hulls:/.test(params.get('qset') ?? '')) q.hulls = HULLS_DESIGN[q.preset];
-if (!/(^|,)wakes:/.test(params.get('qset') ?? '')) q.wakes = WAKES_DESIGN[q.preset];
-if (!/(^|,)wakeSpray:/.test(params.get('qset') ?? '')) q.wakeSpray = WAKE_SPRAY_DESIGN[q.preset];
+// (the sea as the game has it since 25 Dec 2026; `?qset=surf:0,hulls:0,wakes:0,wakeSpray:0` the sea as it was)
 /** gpuocean's settings pane (oceanPane.ts), on the water of High and Ultra */
 const paned = q.ocean >= 2 && (params.get('pane') === '1' || (!hold && params.get('pane') !== '0'));
 const viewW = () => Math.max(200, innerWidth - (ui ? PANEL : 0));
@@ -135,7 +131,7 @@ async function main(): Promise<object> {
     shadow.far = q.shadowFar;
     scene.add(jetty());
   }
-  const weather = new Weather(scene, shared, q.rain), skies = (cover: number, rain: number) => { weather.set({ cover, rain }); weather.overcastLight(sun, sky.hemi, false, 1e6); };
+  const weather = new Weather(scene, shared, q.rain, q.rainLook), skies = (cover: number, rain: number) => { weather.set({ cover, rain }); weather.overcastLight(sun, sky.hemi, false, 1e6); };
   skies(Number(params.get('cover') ?? 0.3), Number(params.get('rain') ?? 0));
   const post = new Post(renderer, scene, camera, { ao: 0, aoSamples: 16, bloom: false, aa: 'smaa' });
   // (the game's day and night looks: src/render/lighting/index.ts)
@@ -157,8 +153,10 @@ async function main(): Promise<object> {
   const drawn = SEA_KINDS.some((d) => saved[d.key]?.length) ? saved : params.get('first') === '0' ? {} : ((await import('./surfFirst.json')).default as unknown as Partial<WorldEditsData>);
   for (const k of [...SEA_KINDS.map((d) => d.key), 'waveStyles'] as const) if (drawn[k]) (world0 as unknown as Record<string, unknown>)[k] = structuredClone(drawn[k]);
   const ground = new TerrainSampler(data), shore = surfy ? await Shore.lay(ground, data, maps, world0, q.ocean === 0) : null, shape = shore?.shape ?? null;
+  // (the lagoons and rivers as the game has them, only where they are what is looked at)
+  const lagoon = params.get('view') === 'korle' && q.ocean >= 2;
   const terrain = new TerrainRenderer(data, maps, shared, { value: new THREE.Vector3() }, { mode: 'cdlod', ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar,
-    splat: q.splat, grass: 0, grassCanopy: 0, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, water: false, seaBed: surfy ? q.surf : 0 });
+    splat: q.splat, grass: 0, grassCanopy: 0, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, water: lagoon, seaBed: surfy ? q.surf : 0, rainRings: q.rainLook > 0 });
   terrain.u.uBedRelief.value = q.bedRelief;
   terrain.setMacro(macro.textures[0], macro.textures[1], null);
   if (shadow) for (const o of terrain.meshes) o.receiveShadow = true;
@@ -187,6 +185,7 @@ async function main(): Promise<object> {
   scene.add(plane);
   const c = await w.classes;
   terrain.setClasses(c.classes, c.w, c.h);
+  if (lagoon && sea) await sea.addInland({ ...c, data, levels: [] });
   terrain.setWaterOwned(sea !== null);      // (as the game: what lies under gpuocean's water is its bed, not the photograph)
   const tex = await loadKtx2(renderer, ['ground_albedo.ktx2', q.sandKinds > 0 && q.groundDetail > 0 ? 'ground_normal_sand.ktx2' : 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => `${import.meta.env.BASE_URL}textures/${f}`), { repeat: true, color: [true, false, false] });
   terrain.setGroundTextures(tex.textures[0], tex.textures[1], tex.textures[2]);
@@ -361,6 +360,7 @@ async function main(): Promise<object> {
     // (the light as the game sets it afresh every frame, then the weather's share of it)
     sun.intensity = dark ? 0 : 3.5; sky.hemi.intensity = dark ? 0.35 : 0.5;
     weather.update(camera, dt, t);
+    if (q.rainLook > 0) terrain.setRain(weather.state.rain);
     weather.overcastLight(sun, sky.hemi, dark, dt);
     if (shadow) { renderer.shadowMap.needsUpdate = true; shadow.beginFrame(camera, sun.position); }
     if (plane.visible) { placePlainSea(plane, p.x, p.z); if (q.surf > 0) plainSeaWeather(plane, weather.sunShare, weather.state.rain); if (low) { low.update(plane, dt, p.x, p.z, 4.5, -0.45, -0.9); shore!.frame(null); } }
@@ -377,6 +377,14 @@ async function main(): Promise<object> {
       sea.weather(weather.sunShare, weather.state.rain);
       shore?.frame(sea);
       if (sea.on) sea.ocean.render(dt, camera, sd, seaSky, size.x, size.y);
+      const inl = sea.inland;
+      if (inl) {
+        inl.ocean.gain = sea.ocean.gain;
+        inl.ocean.env = false;
+        inl.ocean.render(dt, camera, sd, seaSky, size.x, size.y);
+        inl.looks.update(dt);
+        terrain.setWater(inl.ocean.visible ? inl.ocean.texture : null, size.x, size.y, inl.ocean.gain, camera);
+      }
       sea.pass.enabled = sea.on && (sea.ocean.visible || (seaShow.under && sea.ocean.camDepth > -0.2));
       sea.pass.bare = !seaShow.water;
       const sunK = dark ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)), op = sea.ocean.params as unknown as { uwCaustics: number };
@@ -417,9 +425,15 @@ async function main(): Promise<object> {
     sea: () => sea, ocean: () => ocean, plane, seaLife, frame: (f) => { hook = f; }, views: Object.keys(VIEWS), goto: (k) => look(...VIEWS[k]) }) : null;
   say('');
   const pane = paned && sea ? (await import('./oceanPane')).oceanPane({ sea, shape, eye: () => ({ x: camera.position.x, y: -camera.position.z }), preset: q.preset, old: q.surf === 0, weather: skies, cover: Number(params.get('cover') ?? 0.3), rain: Number(params.get('rain') ?? 0), night, dark, shade }) : null;
+  let watch: (() => void) | null = null;
+  if (params.get('ui') !== '0' && !hold) {
+    const at = new THREE.Vector3(), cover = Number(params.get('cover') ?? 0.3), hard = Number(params.get('rain') ?? 0);
+    watch = (await import('./surfBar')).surfBar({ runs, look, lie: params.get('boats') === '0' ? [] : BOATS.map((b) => [b[1], b[2]] as const), ground: (x, y) => ground.heightAt(x, y), rain: (how) => skies(cover, how), hard, right: ui ? PANEL : 0,
+      eye: () => { camera.getWorldDirection(at); return { x: camera.position.x, y: -camera.position.z, dx: at.x, dy: -at.z }; } });
+  }
   if (!hold) {
     let was = performance.now();
-    const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - was) / 1000)); draw(dt); pane?.tick(dt); was = t; };
+    const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - was) / 1000)); watch?.(); draw(dt); pane?.tick(dt); was = t; };
     requestAnimationFrame(loop);
   }
   return { look, sky: skies, night, weather, views: VIEWS, params: sea?.ocean.params ?? ocean?.params, terrain, sea, ocean, camera, ground, cam, show: seaShow, ed, life: () => life, shape, shore, rocks: shore?.rocks, low, boats, floats, pane, step: draw, info: () => renderer.info.render, hour: (h: number) => { hour = h; },

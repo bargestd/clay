@@ -76,6 +76,7 @@ export const sim_set_palette: (a: number, b: number, c: number, d: number) => vo
 export const sim_set_porters: (a: number, b: number, c: number) => void;
 export const sim_set_rides: (a: number, b: number, c: number, d: number, e: number) => void;
 export const sim_set_room: (a: number, b: number, c: number) => number;
+export const sim_set_sea: (a: number, b: number) => void;
 export const sim_set_slots: (a: number, b: number, c: number, d: number) => void;
 export const sim_set_stands: (a: number, b: number, c: number) => number;
 export const sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;

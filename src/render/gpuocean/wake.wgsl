@@ -1,5 +1,5 @@
 // The wakes of the boats under way (Quality.wakes; wasm/accra-sea run.rs), drawn anew each frame into one picture that the sea reads
-// (wakeRead.wgsl): a tile of the water 160 m a side for each boat, four tiles to the picture. Nothing is kept from frame to frame: all
+// (wakeRead.wgsl): a tile of the water 240 m a side for each boat, four tiles to the picture. Nothing is kept from frame to frame: all
 // of a wake follows from the way she came by, eighty places of it, the newest close together. Two things are drawn, one over another:
 //  - her waves. At every moment a boat sends waves off in all directions, each as fast as keeps its crest abreast of her (her speed
 //    times the cosine of its angle off her heading), and what it carries goes half that fast. So a moment and an angle are a place on
@@ -22,7 +22,7 @@ struct Wake {
 const NODES: u32 = 80u;
 // (run.rs aged)
 fn aged(j: u32) -> f32 { return pow(f32(j) / f32(NODES - 1u), 1.5); }
-const TILE: f32 = 160.0;
+const TILE: f32 = 240.0;
 fn onTile(p: vec2f) -> vec4f { return vec4f(2.0 * p.x / TILE - 1.0, 1.0 - 2.0 * p.y / TILE, 0.5, 1.0); }
 
 // how much of a big canoe she is: 0 a jet ski, 1 fourteen metres of canoe (run.rs CRAFTS)
@@ -45,7 +45,16 @@ struct Wave {
   @location(0) w: vec4f,
   // the way it goes
   @location(1) dir: vec2f,
+  // the angle off her heading her arms are made of (armAt)
+  @location(2) arm: f32,
+  // how far from where the sheet folds, 0 on it, as shares of a wave's breadth there
+  @location(3) fold: f32,
 }
+// the waves that her two arms are: of no more than so many metres, for a hull that long sends little that is longer. Along the outermost line,
+// 19 degrees off her way, a canoe's are fifteen metres long and a jet ski's fifty, a swell that nobody sees (24 Dec 2026: "no waves stand along them"); what is
+// seen of either is a pair of short steep ones inside it, one behind the other like steps, that go on out until they come to the beach (M. Rabaud, F. Moisy, "Ship wakes: Kelvin or Mach angle?", 2013)
+fn armAt(U: f32, half: f32) -> f32 { return max(0.6155, acos(clamp(sqrt(mix(8.0, 9.0, size(half)) * G / (6.2832 * U * U)), 0.05, 0.98))); }
+fn armOf(angle: f32, at: f32) -> f32 { let q = (abs(angle) - at) / (0.245 * cos(at)); return exp(-q * q); }
 // where what was sent at place j, at that angle, is now
 fn sent(who: u32, j: u32, angle: f32, off: f32) -> vec2f {
   let w = wakes[who].way[j];
@@ -74,21 +83,26 @@ fn vs_wave(@builtin(vertex_index) v: u32, @builtin(instance_index) which: u32) -
   let b = min(j + 1u, NODES - 1u);
   let along = (sent(who, b, angle, off) - sent(who, a, angle, off)) / (how.w * (aged(b) - aged(a)));
   let across = (-sin(angle) * dir + c * vec2f(-dir.y, dir.x)) * (0.5 * U * t);
-  let over = abs(along.x * across.y - along.y * across.x);
+  let lies = along.x * across.y - along.y * across.x;
+  let over = abs(lies);
   // (where the sheet folds they would stand up without end: there the waves are as wide as they are, and what lies in them is spread
   // over that: Airy's own share, the cube root)
   let soft = 0.175 * U * U * t * pow(max(0.5 * G * t / U, 1.0), -0.3333) + 4.0;
   let k = G / (U * U * c * c);
   // (a hull is no point: waves shorter than she is deep and wide are little of what she sends; and the short ones die on the way)
-  let share = exp(-mix(0.05, 0.25, size(how.y)) * k * k) / (c * c);
+  let share = exp(-mix(0.05, 0.25, size(how.y)) * k * k / (1.0 + 0.4 * k * k)) / (c * c);
   // (a big canoe at eleven knots stands some forty centimetres of water up beside her)
-  var high = mix(0.24, 0.80, size(how.y)) * how.z * smoothstep(1.4, 5.0, U) * sqrt(share / (over + soft)) * exp(-0.016 * k * t);
-  high *= smoothstep(0.1, 0.7, t) * (1.0 - smoothstep(0.7, 1.0, t / how.w)) * (1.0 - smoothstep(0.84, 1.0, abs(side)));
+  var high = mix(1.0, 2.6, size(how.y)) * how.z * smoothstep(0.5, 4.2, U) * sqrt(share / (over + soft)) * exp(-0.006 * k * t);
+  high *= smoothstep(0.1, 0.7, t) * (1.0 - smoothstep(0.8, 1.0, t / how.w)) * (1.0 - smoothstep(0.84, 1.0, abs(side)));
+  let arm = armAt(U, how.y);
+  high *= 1.0 + mix(6.0, 2.5, size(how.y)) * armOf(angle, arm);
   high = min(high, 0.28 / k);
   var out: Wave;
   out.clip = onTile(sent(who, j, angle, off));
   out.w = vec4f(t, angle, select(-0.7, 1.0, bow) * high, U);
   out.dir = dir;
+  out.arm = arm;
+  out.fold = lies / (soft * mix(0.3, 1.0, size(how.y)));
   return out;
 }
 @fragment
@@ -97,9 +111,18 @@ fn fs_wave(in: Wave) -> Laid {
   let k = G / (in.w.w * in.w.w * c * c);
   // (a quarter of a turn apart on the two sides of the fold)
   let at = 0.5 * G * in.w.x / (in.w.w * c) - 0.7854 * clamp(4.0 - 6.0 * c * c, -1.0, 1.0);
-  let a = in.w.z;
+  // (the fold is the wake's outermost line, and both its sides came up to it at their full height: seen from above over pale sand it ended there like cut
+  // glass, 25 Dec 2026. run.rs passing has the same)
+  let a = in.w.z * smoothstep(0.0, 0.9, abs(in.fold));
   let e = a * k;
   let dir = in.dir / max(length(in.dir), 1e-4);
+  // its white: near her on every crest that stands too steep; and all down the two arms, where the waves of a moment pile up along the outermost
+  // line, each crest has its own feather of foam, that is torn and gone some eighty metres back
+  let arm = armOf(in.w.y, in.arm);
+  let near = 0.6 * smoothstep(0.12, 0.30, e * cos(at)) * exp(-max(in.w.x - 0.6, 0.0) / 1.8);
+  let bows = step(0.0, a) * arm * smoothstep(0.02, 0.07, abs(e)) * smoothstep(0.1, 0.5, in.w.x) * mix(0.62, 1.0, smoothstep(2.0, 4.6, in.w.w));
+  let white = max(near, 1.5 * bows * mix(0.62, 1.0, smoothstep(-0.2, 0.9, cos(at + 0.35))) * exp(-in.w.x / 6.0));
+  let light = bows * smoothstep(-0.6, 0.9, cos(at)) * exp(-in.w.x / 12.0);
   var out: Laid;
   // (sharp at the crest and flat in the trough, as steep water stands)
   let up = cos(at);
@@ -108,7 +131,7 @@ fn fs_wave(in: Wave) -> Laid {
   out.high = (a * up + 0.5 * a * e * cos(2.0 * at)) * smoothstep(1.5, 3.0, 6.2832 / k);
   // (its crest breaks where it stands too steep)
   // (near her: farther off they have sorted themselves out into long smooth ones)
-  out.a = vec4f(lean * dir, 0.6 * smoothstep(0.12, 0.30, e * up) * exp(-max(in.w.x - 0.6, 0.0) / 1.8), 0.0);
+  out.a = vec4f(lean * dir, white, 0.55 * light);
   return out;
 }
 

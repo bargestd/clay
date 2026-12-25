@@ -45,6 +45,17 @@ export class BoatRuns {
         const ret = wasm.boatruns_frame(this.__wbg_ptr, t, x, z, reach, most);
         return ret >>> 0;
     }
+    /**
+     * where the first boat of the last run is: x, z, the way she goes (x, z), how fast (the one the test page sends past)
+     * @param {number} t
+     * @returns {Float64Array}
+     */
+    last(t) {
+        const ret = wasm.boatruns_last(this.__wbg_ptr, t);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
     constructor() {
         const ret = wasm.boatruns_new();
         this.__wbg_ptr = ret;

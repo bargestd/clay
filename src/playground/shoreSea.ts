@@ -4,6 +4,7 @@ import type { EffectComposer } from 'postprocessing';
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import { DATA_ROOT, type Manifest } from '../data/manifest';
+import { shoreNow } from '../shore/clock';
 import type { AssetPlace, WorldEditsData } from '../data/worldEdits';
 import { Frame } from '../geo/frame';
 import type { CoastGrid, TerrainData, TerrainSampler } from '../gen/terrainSampler';
@@ -13,9 +14,10 @@ import type { SharedUniforms } from '../render/materials';
 import type { PlacedAssets } from '../render/placedAssets';
 import { setPlaceInit } from '../render/placeWorker';
 import type { Floods } from '../render/shore/boats';
-import type { Splashes } from '../render/shore/splash';
+import type { SplashLight, Splashes } from '../render/shore/splash';
 import type { Sky } from '../render/sky';
 import type { TerrainRenderer } from '../render/terrain';
+import type { BoatRuns } from '../render/water/boatRuns';
 import type { Floats } from '../render/water/floats';
 import { hullUniforms } from '../render/water/hullGlsl';
 import { placePlainSea, plainSea, plainSeaWeather } from '../render/water/plainSea';
@@ -57,12 +59,19 @@ export async function standIn(coast: CoastGrid, o: SPt, along: SPt, up: SPt) {
 export interface RealSea {
   /** the sea block of the last frame (src/sea/live.ts), and the sea that reads the ripples, if there is one */
   block(on: boolean): Float32Array | null; level(x: number, z: number): number; water(): GpuSea['ocean'] | null; sea: GpuSea | null; low: PlainSurf | null; shore: Shore;
-  /** a frame, before the passes; `tide` over the mean sea is the hour's */
-  frame(dt: number, sun: THREE.Vector3, rain: number): void;
+  /** a frame, before the passes, `dt` s on (0: held); `clear` how much of the sun comes through the cloud; `tide` over the mean sea is the hour's */
+  frame(dt: number, sun: THREE.Vector3, rain: number, clear?: number): void;
   hour: number;
   /** canoes there, with whatever is wrong with them (src/shore/boats.ts) */
   boats(places: AssetPlace[], holes: HullHoleRec[]): Promise<void>;
   floods: Floods | null; assets: PlacedAssets | null; flags: Flags | null;
+  /** the boats under way (src/render/water/boatRuns.ts), made the first time they are asked for; null where Quality.wakes is 0 */
+  runs(): Promise<BoatRuns | null>;
+  /** those drawn off this beach (surfFirst.json: two canoes, two jet skis), going or not */
+  fleet(on: boolean): Promise<void>;
+  under: BoatRuns | null;
+  /** how high the waves stand off this beach, m; asked for, they are that high from now on */
+  waves(high?: number): number;
 }
 export async function laySea(g: TerrainSampler, data: TerrainData, maps: TerrainMaps, q: Quality): Promise<Shore> {
   void setSeaRing(null, data, false);
@@ -74,7 +83,7 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
   const { data, ground, terrain, scene, shared, camera, renderer, composer, sky, q } = o;
   onSeaExtent((x) => terrain.setSeaNodes(x.nodes));
   const sea = q.ocean < 2 ? null : await (await import('../render/gpuocean')).createGpuSea({ data, ground: () => ground.k, camera, composer, ao: null, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
-    refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays, surf: q.surf, lod: q.seaLod, plain: q.seaPlain, apart: q.seaWorker > 0, hulls: q.hulls, ripples: q.shoreWater > 0, shadow: null });
+    refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays, surf: q.surf, lod: q.seaLod, plain: q.seaPlain, apart: q.seaWorker > 0, hulls: q.hulls, ripples: q.shoreWater > 0, wakes: q.wakes, shadow: null });
   await shore.stand(terrain, scene, shared, q.surf, !sea);
   const low = shore.low, hullU = q.hulls > 0 ? hullUniforms() : null, plane = plainSea(shared, terrain.u.uCurv, 11, low, hullU);
   plane.visible = !sea;
@@ -82,58 +91,97 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
   terrain.setWaterOwned(sea !== null);
   const frame0 = new Frame(o.manifest.frame), detail = data.detail.bounds;
   setPlaceInit(() => ({ terrain: data, classes: { data: o.classes.classes, w: o.classes.w, h: o.classes.h, x0: detail[0], y1: detail[3] }, frame: { detail: frame0.detail, chunk: frame0.chunk, chunksX: frame0.chunksX, chunksY: frame0.chunksY }, dataRoot: DATA_ROOT }));
-  shore.start(() => sea, () => Promise.resolve());
+  let runRow: Float64Array | null = null, going = false, clock = shoreNow() * 1000, lagoon = false;
+  shore.start(() => sea, () => Promise.resolve(), (row) => { runRow = row; if (going) void me.under?.set(row); });
   let assets: PlacedAssets | null = null, floats: Floats | null = null;
   const size = new THREE.Vector2(), sd = new THREE.Vector3(), top = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0.18 };
+  // what floats, made once, the first time anything is put on the water
+  let making: Promise<void> | null = null;
+  const afloat = () => (making ??= (async () => {
+    const [a, f, b, w, g] = await Promise.all([import('../render/placedAssets'), import('../render/water/floats'), import('../render/shore/boats'), import('../render/shore/washRibbon'), import('../render/flags/flags')]);
+    a.registerAssetFiles([]);
+    assets = me.assets = new a.PlacedAssets(scene, renderer, camera, ground, shared, q.placedAssets, false, q.kitTex, q.floodBodies > 0, q.assetLods);
+    assets.waved = q.surf > 1;
+    floats = new f.Floats(q.buoyHz, q.hulls, hullU);
+    if (q.flags > 0) {
+      const flags = (me.flags = new g.Flags(scene, shared, q.flags, q.flagTex));
+      assets.flagsOn = true;
+      assets.onFlags = (l) => flags.setGroup('canoes', l);
+      assets.onBuoy = () => flags.buoyChanged();
+    }
+    if (q.floodBodies > 0) me.floods = new b.Floods({ scene, assets, shared, most: q.floodBodies, floats: () => floats, splashes: o.splashes, tide: () => terrain.u.uTide.value, flags: me.flags, foam: w.foamPicture() });
+  })());
   const me: RealSea = {
-    sea, low, shore, hour: 9.5, floods: null, assets: null, flags: null,
+    sea, low, shore, hour: 9.5, floods: null, assets: null, flags: null, under: null,
     async boats(places, holes) {
-      if (!assets) {
-        const [a, f, b, w, g] = await Promise.all([import('../render/placedAssets'), import('../render/water/floats'), import('../render/shore/boats'), import('../render/shore/washRibbon'), import('../render/flags/flags')]);
-        a.registerAssetFiles([]);
-        assets = me.assets = new a.PlacedAssets(scene, renderer, camera, ground, shared, q.placedAssets, false, q.kitTex, q.floodBodies > 0, q.assetLods);
-        assets.waved = q.surf > 1;
-        floats = new f.Floats(q.buoyHz, q.hulls, hullU);
-        if (q.flags > 0) {
-          const flags = (me.flags = new g.Flags(scene, shared, q.flags, q.flagTex));
-          assets.flagsOn = true;
-          assets.onFlags = (l) => flags.setGroup('canoes', l);
-          assets.onBuoy = () => flags.buoyChanged();
-        }
-        if (q.floodBodies > 0) me.floods = new b.Floods({ scene, assets, shared, most: q.floodBodies, floats: () => floats, splashes: o.splashes, tide: () => terrain.u.uTide.value, flags: me.flags, foam: w.foamPicture() });
-      }
+      await afloat();
       await me.floods?.set(places, holes);
-      await assets.set(places);
+      await assets!.set(places);
+    },
+    async runs() {
+      if (q.wakes === 0) return null;
+      await afloat();
+      if (me.under) return me.under;
+      const { BoatRuns } = await import('../render/water/boatRuns');
+      const runs = (me.under = floats!.runs = new BoatRuns(assets!, q.wakes, q.hulls > 0, (x, y) => ground.heightAt(x, y), q.wakeSpray,
+        { renderer, scene, view: camera, composer: q.preset === 'low' ? null : composer, light: () => sky as unknown as SplashLight, fog: () => sky.fog.color }));
+      if (low) {
+        const { WakeRibbons } = await import('../render/water/wakeRibbon');
+        const w = new WakeRibbons(q.wakes, low.uniforms.uFoamTile.value as THREE.Texture, { uHaze: shared.uHaze, uCurv: terrain.u.uCurv }, 0x20);
+        w.object.layers = plane.layers;
+        scene.add(w.object);
+        runs.ribbons = w;
+      }
+      return runs;
+    },
+    async fleet(on) { going = on; const r = on || me.under ? await me.runs() : null; await r?.set(on && runRow ? runRow : new Float64Array([0])); },
+    waves(high) {
+      const { things, styles } = shore.shape.now, set = (r: (typeof things.surf)[number]) => styles.find((k) => k.id === r.style)?.set ?? r.set, l = things.surf;
+      if (high === undefined) return l.length ? set(l[0]).height : 0;
+      // (each stretch its own numbers from now on: its style's, the ordinary waves and the sets as high as asked for)
+      shore.shape.change({ things: { ...things, surf: l.map(({ style: _, ...r }, k) => { const s = set(l[k]); return { ...r, set: { ...s, height: high, sets: (high * s.sets) / Math.max(s.height, 0.01) } }; }) } });
+      return high;
     },
     block: (on) => shore.block(sea, on, camera.position.x, camera.position.z),
     level: (x, z) => shore.level(sea, x, z),
     water: () => sea?.ocean ?? null,
-    frame(dt, sun, rain) {
+    frame(dt, sun, rain, clear = 1) {
       const p = camera.position;
       shore.tide(dt, me.hour, sea, p.x, p.z);
-      const now = performance.now();
+      // (one clock, the sea's own, for all that floats: her drawing by uGrass.x, the water kept out of her, the water in her and her flags,
+      // as the game has it. With the shore's for some of them she rocked out of step with her own cut, and a strip of sea lay in her: 24 Dec 2026)
+      const now = (clock += dt * 1000), t = now / 1000;
       if (assets) {
-        shared.uGrass.value.x = now / 1000;
+        shared.uGrass.value.x = t;
         assets.update(p);
-        me.flags?.update(p, 215, 4.5, now / 1000);
-        me.floods?.frame(dt, now / 1000, p);
-        floats?.frame(now, dt <= 0, assets, sea, p, sea ? 0 : low?.level);
+        me.flags?.update(p, 215, 4.5, t);
+        me.floods?.frame(dt, t, p);
+        floats?.frame(now, dt <= 0, assets, sea, p, sea ? 0 : low?.level, dt);
       }
       terrain.setSeaCull(p.y > 1 && (!sea || sea.ocean.visible) ? sea?.bedCull ?? (low ? -6 : -1) : -Infinity);
       sd.copy(sun).normalize();
-      if (!sea) { placePlainSea(plane, p.x, p.z); plainSeaWeather(plane, 1, rain); if (low) { low.update(plane, dt, p.x, p.z, 4.5, -0.45, -0.9); shore.frame(null); } return; }
+      if (!sea) { placePlainSea(plane, p.x, p.z); plainSeaWeather(plane, clear, rain); if (low) { low.update(plane, dt, p.x, p.z, 4.5, -0.45, -0.9); shore.frame(null); } return; }
       renderer.getDrawingBufferSize(size);
       const u = (sky.mesh.material as THREE.ShaderMaterial).uniforms, day = Math.min(1, Math.max(0, (sd.y + 0.07) / 0.21));
       top.top = u.uTop.value as THREE.Color; top.horizon = u.uHorizon.value as THREE.Color;
       sea.ocean.gain = sea.pass.gain = sea.gain * (sea.nightGain + (1 - sea.nightGain) * day * day * (3 - 2 * day));
       sea.ocean.env = sea.env;
-      sea.weather(1, rain);
+      sea.weather(clear, rain);
       shore.frame(sea);
       if (sea.on) sea.ocean.render(dt, camera, sd, top, size.x, size.y);
+      // (the lagoon behind the beach: laid the first time the eye is up, or far enough back to see it; a bare dark bed until 24 Dec 2026)
+      if (!lagoon && (p.y > 14 || (data.coast ? inland(data.coast, p.x, -p.z) : 0) > 55)) { lagoon = true; void sea.addInland({ ...o.classes, data, levels: [] }).catch((e: unknown) => console.error('the lagoon', e)); }
+      const inl = sea.inland;
+      if (inl) {
+        inl.ocean.gain = sea.ocean.gain; inl.ocean.env = false;
+        inl.ocean.render(dt, camera, sd, top, size.x, size.y);
+        inl.looks.update(dt);
+        terrain.setWater(inl.ocean.visible ? inl.ocean.texture : null, size.x, size.y, inl.ocean.gain, camera);
+      }
       sea.pass.enabled = sea.on && (sea.ocean.visible || sea.ocean.camDepth > -0.2);
       sea.pass.bare = false;
       const sunK = Math.max(0.1, Math.min(1, sd.y * 2.5)), op = sea.ocean.params as unknown as { uwCaustics: number };
-      terrain.u.uCaust.value.set(sea.ocean.camDepth > 0 && q.surf < 2 ? op.uwCaustics * sunK : 0, (performance.now() / 1000) % 1000);
+      terrain.u.uCaust.value.set(sea.ocean.camDepth > 0 && q.surf < 2 ? op.uwCaustics * sunK : 0, t % 1000);
       sea.pass.look = sea.ocean.lookIn;
       sea.pass.under(sea.ocean.camDepth, sea.ocean.params as unknown as Parameters<typeof sea.pass.under>[1], sunK, sea.ocean, seaShow);
       sea.pass.env(sea.ocean.envDrawn);

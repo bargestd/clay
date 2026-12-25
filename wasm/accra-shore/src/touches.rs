@@ -74,7 +74,14 @@ impl Touches {
             let q = self.wash.at(t.x + self.ox as f32, t.z + self.oz as f32);
             // (no print is left under more than a hand's breadth of water: the sand there is never still)
             if prints && !q.is_some_and(|q| q.depth > 0.12) && t.what() != accra_touch::BODY { self.marks.put(&t); }
-            self.splash.mark(&t, who as usize, q, t.y);
+            let up = match &q {
+                Some(q) if self.splash.stirs && q.depth > 0.02 => {
+                    let s = |dx: f32, dz: f32| self.wash.at(t.x + self.ox as f32 + dx, t.z + self.oz as f32 + dz).map_or(0.0, |p| (p.s - q.s) * 2.0);
+                    [s(0.5, 0.0), s(0.0, 0.5)]
+                }
+                _ => [0.0; 2],
+            };
+            self.splash.mark(&t, who as usize, q, up, t.y);
         }
         n
     }

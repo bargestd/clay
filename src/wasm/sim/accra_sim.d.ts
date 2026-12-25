@@ -239,6 +239,10 @@ export class Sim {
      */
     set_room(d: Uint8Array): boolean;
     /**
+     * how high the sea stands (m over the mean sea; it moves with the tide, src/sea/live.ts): the people on the beaches keep out of the deep
+     */
+    set_sea(level: number): void;
+    /**
      * Adam's slots from now on (src/npc/outfits.ts): `ver` the table's version (given back with the slots' wearers:
      * out.rs H_WEAR), then for each slot ped::SLOT_F numbers (ped.rs Slot::from). The variants become the slots: their
      * sex, walk, stride, skeleton and shoe are the slot's body's and outfit's. A slot not live dresses no one new; the
@@ -386,6 +390,7 @@ export interface InitOutput {
     readonly sim_set_porters: (a: number, b: number, c: number) => void;
     readonly sim_set_rides: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_set_room: (a: number, b: number, c: number) => number;
+    readonly sim_set_sea: (a: number, b: number) => void;
     readonly sim_set_slots: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_stands: (a: number, b: number, c: number) => number;
     readonly sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;

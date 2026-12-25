@@ -13,6 +13,17 @@ kinds; nothing touches either; anything that can be Rust becomes Rust. Research 
 
 Nothing was benchmarked, by his word on the beach. Every cost is an estimate.
 
+## Where it stands, 24 Dec 2026, 15:35
+
+- **Timed on the shore test page** (High, 1920 x 1080; `docs/worklog/sea-session.md`, `docs/perf/2026-12-24-seaab-*.json`). Whole picture beside the sea: 19.0 ms in the morning, 11.1 ms after the sea session's speed work, 6.9 ms with the old sea. **The new sea is still slower than the old one on every preset**, so his wish for a faster one is not met yet.
+- That speed work is not committed. All switches are still 0. Not timed: the full city, night, rain.
+- What could be done next, ranked: `docs/research/sea-speed/README.md` (15 measures; every gain is an estimate, nothing built).
+
+## Where it stands, 24 Dec 2026, 05:30
+
+- **All of it is committed** (sea db7fcaef, shore 8a28d2a5, the beaches 8c2db77f, the animals 002180d2), not pushed. A clean copy of b5d1f4cc type-checks with no error, so the note on commits below is settled.
+- Open: the final sea in the full game on every preset, all timing, switching it on, Labadi's run-up against the front tables.
+
 ## Where it stands, 24 Dec 2026, 05:15
 
 - **The sea session is done with its list** (its word from him: "finish in 15 mins"): the white block at high tide is gone, the wash comes in lobes, Low and Medium's sheet is made again, boats have wakes. Seen on the small page only.
@@ -84,7 +95,7 @@ Both sessions finished their steps on the small test pages. What each made, chos
 | Light net | **None** where waves break or the wash runs, nor on the lagoons (22 Dec 2026). Changed 23 Dec 2026 ("I no more see caustics."): with the new sea it lies on the open water's bed, in the shallows and on hulls | Scaling it by depth, my first plan; none anywhere (22 to 23 Dec) |
 | Weather on the sea | It takes rain, cloud cover, wind and the game's shadows; moonlight and sky from the game's sky | A sea with its own fixed fair day |
 | Harbours, lagoons | Quays marked, with a dredged floor beside them; Korle dark and murky | Depth by distance to land alone; one look for all lagoons |
-| Drops | Near ones bend the scene and stretch with speed; crown and web as small tearing sheets (built 23 Dec 2026: stretched, lit by sun and sky; they do not bend the scene, and no web) | White dots near the camera |
+| Drops | Near ones bend the scene and stretch with speed; crown and web as small tearing sheets (built 23 Dec 2026: stretched, lit by sun and sky, not bending the scene, no web. **Changed 24 Dec 2026** on "emerge and drop splash droplets": what a thing throws up near the eye is round drops that bend the scene, a crown that tears, and a web and strings as it is lifted out, `Quality.shoreDrops`; the small splashes of feet and wheels stay as they were) | White dots near the camera |
 | Boats | Each hull is a volume the sea is not drawn in; holes let it in by size and depth; water inside has weight; plug, bail, sink, break in two (built 23 Dec 2026, all but drifting and breaking in two) | A lid or a screen mask; a sinking animation; ready-made damaged boats |
 | Sand | Nine kinds laid by the place; `Ground080` (on disk, unused) as the trodden sand; three layers in the ground's normal array, one read each | A finer mesh round the camera; computer-made sand; touching the colour array |
 | Wetness | One number sets colour, roughness, grain and sparkle; colour goes first, shine last | Wet band fixed by height only |
@@ -138,6 +149,11 @@ The sea makes them, the shore reads them, and the page sends the same edges to b
   than today's on every preset, not merely fit. See "Paying for it".
 - **22 Dec 2026, testing**: "test in isolation so not load the machine". One small page, one system, one page open at a time (CONTRACT, "Testing").
 
+- **24 Dec 2026, evening, what he has not seen**: rain that is real (drops, things that collect them, ground that wets over time, rings on water), splash drops going in and coming out, boats that keep the sea out until
+  holed, the Λ behind boats and jet skis, sand and water together; "for some of them there's not tool in the play ground to test them". What was found, and who does which, is in [CONTRACT.md](CONTRACT.md), "five things he has
+  not seen". Three decisions change with it: drops near the eye **do** bend the scene and the web on leaving the water **is** built (both were left out on 23 Dec), and rain is more than a formula on the sand. All of it is reached by
+  a button on one page.
+
 ## His calls (open)
 
 None. What he has not been asked about is decided here and shown to him in the playground.
@@ -186,3 +202,5 @@ Sea: the net of light out (back in open water since 23 Dec 2026), weather and sh
 Shore: the events; the sand and its kinds; the sand map; the wash wiping it; ripples, splashes, drips, rain, sound; then floating and
 flooding in the physics. The sea kept out of hulls is small and can go in early, on its own.
 Both in a playground first. Nothing in the live game changes until he has seen it.
+**On in the live game since 25 Dec 2026, on all four presets** (Kobina: "turn the new sea on as default for the game and commit"): the sea, the shore, the rain and the wet ground together, as he tried them on
+`playground/shore.html`. The values are in `src/core/quality.ts`; what was put right on the way is in `docs/worklog/shore-session.md`, "Live". Not timed in the full game.

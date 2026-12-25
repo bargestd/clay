@@ -278,6 +278,9 @@ pub const K_STAND: u8 = 1;
 pub const K_STRAY: u8 = 2;
 /// on foot away from the roads: between the wander points of a market, a beach, a park, a yard
 pub const K_AREA: u8 = 3;
+/// how deep somebody on a beach stands in the sea at the most (m under its still level: a wave brings as much again). Without it the points by
+/// the old waterline had clothed people to their waists at high tide (25 Dec 2026)
+const WADE: f32 = 0.3;
 /// selling along the queue at a red light; at one of the stands the page places (hawk.rs)
 pub const K_HAWK: u8 = 4;
 pub const K_STALL: u8 = 5;
@@ -1580,7 +1583,7 @@ impl Sim {
                             * if kind == 4 { 1.0 } else { self.g.activity(x, y).0.clamp(0.4, 1.7) };
                         let share = share as u32;
                         let d2 = (x - cx).powi(2) + (y - cy).powi(2);
-                        if hsh % 100 >= share || d2 > r * r || z.is_nan() || (!warm && d2 < 70.0 * 70.0 && self.cam.sees(x, y, z + 1.0, 2.0)) {
+                        if hsh % 100 >= share || d2 > r * r || z.is_nan() || self.too_deep(k) || (!warm && d2 < 70.0 * 70.0 && self.cam.sees(x, y, z + 1.0, 2.0)) {
                             continue;
                         }
                         if self.p.n >= walkers_cap {
@@ -2243,11 +2246,23 @@ impl Sim {
             self.p.x[i] = self.g.wx[w] + ox;
             self.p.y[i] = self.g.wy[w] + oy;
             self.p.timer[i] -= dt;
-            if self.p.timer[i] <= 0.0 {
-                let c = self.p.e[i] as usize;
+            let c = self.p.e[i] as usize;
+            // (the tide has come up round them: they wait no longer. Asked every three seconds)
+            let deep = self.step_no.wrapping_add(i as u32) & 63 == 0 && self.too_deep(c);
+            if self.p.timer[i] <= 0.0 || deep {
                 let (a, b) = (self.g.woff[c], self.g.woff[c + 1]);
+                // one of the places a way leads to, by chance; the next that is not under the sea, where that one is; for one who stands in it
+                // with every way as deep, straight up the sand to the nearest that is dry
+                let mut to = NONE;
                 if b > a {
-                    self.p.goal[i] = self.g.wadj[(a + self.rng.below(b - a)) as usize];
+                    let r = self.rng.below(b - a);
+                    to = (0..b - a).map(|q| self.g.wadj[(a + (r + q) % (b - a)) as usize]).find(|&g| !self.too_deep(g as usize)).unwrap_or(NONE);
+                }
+                if to == NONE && self.too_deep(c) {
+                    to = self.nearest_dry(c);
+                }
+                if to != NONE {
+                    self.p.goal[i] = to;
                     self.p.state[i] = S_WALK;
                     let sp = self.p.speed[i];
                     self.walk_clip(i, sp);
@@ -2290,6 +2305,30 @@ impl Sim {
             p.z[i] += (gz - p.z[i]) * (step / d).min(1.0);
             p.h[i] += turn(p.h[i], dx.atan2(-dy)) * 0.3;
         }
+    }
+
+    /// whether a wander point on a beach stands deeper in the sea than anyone wades in their clothes
+    #[inline]
+    fn too_deep(&self, k: usize) -> bool { self.g.wkind[k] == 1 && self.g.wz[k] < self.sea - WADE }
+
+    /// the nearest wander point of a beach, within 60 m of this one, that is not too deep in the sea (NONE: there is none)
+    fn nearest_dry(&self, c: usize) -> u32 {
+        const FAR: f32 = 60.0;
+        let (g, x, y) = (&self.g, self.g.wx[c], self.g.wy[c]);
+        let w = &g.wgrid;
+        let (mut best, mut to) = (FAR * FAR, NONE);
+        for j in w.row(y - FAR)..=w.row(y + FAR) {
+            for i in w.col(x - FAR)..=w.col(x + FAR) {
+                for q in w.start[j * w.w + i] as usize..w.start[j * w.w + i + 1] as usize {
+                    let k = w.items[q] as usize;
+                    let d = (g.wx[k] - x).powi(2) + (g.wy[k] - y).powi(2);
+                    if d < best && g.wkind[k] == 1 && !g.wz[k].is_nan() && !self.too_deep(k) {
+                        (best, to) = (d, k as u32);
+                    }
+                }
+            }
+        }
+        to
     }
 
     pub(crate) fn step_peds(&mut self) {

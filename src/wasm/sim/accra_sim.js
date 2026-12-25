@@ -690,6 +690,13 @@ export class Sim {
         return ret !== 0;
     }
     /**
+     * how high the sea stands (m over the mean sea; it moves with the tide, src/sea/live.ts): the people on the beaches keep out of the deep
+     * @param {number} level
+     */
+    set_sea(level) {
+        wasm.sim_set_sea(this.__wbg_ptr, level);
+    }
+    /**
      * Adam's slots from now on (src/npc/outfits.ts): `ver` the table's version (given back with the slots' wearers:
      * out.rs H_WEAR), then for each slot ped::SLOT_F numbers (ped.rs Slot::from). The variants become the slots: their
      * sex, walk, stride, skeleton and shoe are the slot's body's and outfit's. A slot not live dresses no one new; the

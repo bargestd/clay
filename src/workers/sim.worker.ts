@@ -348,6 +348,7 @@ function sound(s: Sim, m: WebAssembly.Memory, out: Float32Array, cam: Float32Arr
   }
 }
 
+let seaAt = NaN;
 function step(m: Extract<SimRequest, { type: 'step' }>): void {
   if (!sim || !memory) return;
   const t0 = performance.now();
@@ -360,6 +361,7 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
     shutT = m.railT;
     if (shutAt(trainsOn, xings.route, xings.rs, xings.half, xings.warn, m.railT, shut)) sim.rail_shut(shut);
   }
+  if (m.sea !== seaAt) { seaAt = m.sea; if (seaAt === seaAt) sim.set_sea(seaAt); }
   sim.step(m.dt, m.sigT, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
   profiles(sim);
   if (link) {

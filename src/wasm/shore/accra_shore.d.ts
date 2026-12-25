@@ -51,7 +51,7 @@ export class Boats {
     set(rows: Float32Array, holes: Float32Array, settled: boolean): void;
     /**
      * the water in her as a sheet in her model's frame, 25 along by 7 across: x, y, z, how deep it is there and how foamy; then a tube
-     * of water a pouring hole. Nothing where she is dry, or as full as the sea outside, whose own water then stands in her
+     * of water a pouring hole. Nothing where she is dry, or going down, when the sea's own water stands in her
      */
     sheet(boat: number): number;
     /**
@@ -96,6 +96,73 @@ export class Laid {
     put(a: Float32Array, ox: number, oz: number, epoch: number): void;
     read(): number;
     waiting(): number;
+}
+
+export class Plunge {
+    free(): void;
+    [Symbol.dispose](): void;
+    begun(): number;
+    begun_ptr(): number;
+    bodies_ptr(): number;
+    clear(): void;
+    /**
+     * one drop let go somewhere else (a boat's gunwale, a car's sill in the rain): its radius, and what is under it: water (`wet`) or not
+     */
+    drip(x: number, y: number, z: number, r: number, level: number, wet: boolean): void;
+    drops(): number;
+    drops_ptr(): number;
+    /**
+     * what went in this step (HIT), and the rings begun in it (x, y, z, how high, how wide, foam)
+     */
+    hits(): number;
+    hits_ptr(): number;
+    /**
+     * a thing let go at (x, y, z), its middle, already falling at `speed`; one of that id goes on from there. `r` half its width, `tall`
+     * half its height, `flat` 0 (round underneath) to 1, `dense` its weight against water's, `leak` how much of that it takes on a second
+     */
+    let_go(id: number, x: number, y: number, z: number, yaw: number, speed: number, r: number, tall: number, flat: number, mass: number, dense: number, leak: number): void;
+    many(): number;
+    /**
+     * `most`: drops in the air at once; `side`: cells a side of the water that moves round a thing (0: none does)
+     */
+    constructor(most: number, side: number);
+    pool_ptr(k: number): number;
+    /**
+     * how high the sea stands at the `k`th's middle, and how it leans there: its rise a metre east and a metre south
+     */
+    pool_sea(k: number, level: number, east: number, south: number): void;
+    pool_side(): number;
+    /**
+     * the waters that move: how many there may be, what is told of each (POOL floats), and the `k`th cell by cell: its height, how it leans across and along, its foam (half floats)
+     */
+    pools(): number;
+    pools_ptr(): number;
+    rings(): number;
+    rings_ptr(): number;
+    /**
+     * the water's level and the bed's height where the `k`th of them is
+     */
+    sea(k: number, level: number, bed: number): void;
+    sheets(): number;
+    sheets_ptr(): number;
+    /**
+     * numbers a drop, a sheet, a ring, a thing, a hit; most sheets, most rings; numbers a moving water
+     */
+    static sizes(): Uint32Array;
+    state(id: number): number;
+    /**
+     * `dt` s on; whether there is anything to draw
+     */
+    step(dt: number): boolean;
+    take(id: number): void;
+    /**
+     * where water runs off it: places on its lowest edges, in its own frame about its middle (none told: round its underside)
+     */
+    tips(id: number, at: Float32Array): void;
+    /**
+     * lifted out of the water from where it lies, or, held over it, let go again
+     */
+    turn(id: number): void;
 }
 
 export class Runs {
@@ -199,13 +266,15 @@ export class Touches {
     splash_points(p: Float64Array, now: number): void;
     splash_sheet(): number;
     /**
-     * what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots (how many of each)
+     * what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots, clouds of sand (how many of each)
      */
     splashed(): Uint32Array;
     /**
      * Quality.shoreSplash: how many groups of drops one splash may have, and whether the big ones throw a crown (0: none of this)
+     * `fine`: what is dropped is drawn by the page itself (Quality.shoreDrops)
+     * `stirs`: the sand stirred up under the water is told of too (Quality.shoreCloud)
      */
-    splashing(most: number, crowns: boolean): void;
+    splashing(most: number, crowns: boolean, fine: boolean, stirs: boolean): void;
     /**
      * the points whose time has come (`near` m about (x, z)); the surf's go as the wash turns to run up, at least `every` apart
      */
@@ -261,6 +330,22 @@ export class TurfMap {
     set(pts: Float32Array, start: Uint32Array, sharp: Float32Array, slots: Uint8Array): void;
 }
 
+export class Wade {
+    free(): void;
+    [Symbol.dispose](): void;
+    at(): number;
+    /**
+     * `n`: the floats of the sea block
+     */
+    constructor(n: number);
+    out(): number;
+    room(): number;
+    /**
+     * the first `n` of those told: how many of them stand in water, theirs first in `out`, the rest nought
+     */
+    step(n: number): number;
+}
+
 export class Wrack {
     free(): void;
     [Symbol.dispose](): void;
@@ -279,10 +364,44 @@ export class Wrack {
 }
 
 /**
+ * a mesh's triangles sorted by group: `of` each point's group (a triangle's is its first point's), `groups` of them; first how many indices each has
+ */
+export function by_group(idx: Uint32Array, of: Uint8Array, groups: number): Uint32Array;
+
+/**
+ * up to `n` places water drips from: where its underside comes lowest within a hand or so, and round its overhangs' edges; x, y, z each
+ */
+export function drip_points(pos: Float32Array, idx: Uint32Array, n: number, seed: number): Float32Array;
+
+/**
+ * a coconut in its husk lying on its side, about its middle, `r` m to its sides: a little longer than wide, three soft ridges along it,
+ * drawn in to the stem's end and dented there. As `stone`, then where each corner is in the picture of one (-1 to 1 about its middle:
+ * either half has the whole of it, so there is no seam)
+ */
+export function husk(r: number, seed: number): Float32Array;
+
+/**
  * the patches' outlines set in their map as `TurfMap.set` takes them, but where `half` is over 0 the points given are a line,
  * and its outline is `half` metres either side of it
  */
 export function outlines(map: TurfMap, pts: Float32Array, start: Uint32Array, sharp: Float32Array, slots: Uint8Array, half: Float32Array): void;
+
+/**
+ * a stone about its middle, some `r` m to its sides: a ball cut flat by planes, its edges worn, its faces uneven: the places of the
+ * corners of its 5,120 triangles (x, y, z each), then the way each faces
+ */
+export function stone(r: number, seed: number): Float32Array;
+
+/**
+ * `n` places on the faces the sky sees, as likely as there is of each seen from above: x, y, z and the way it faces, six floats each
+ */
+export function strike_points(pos: Float32Array, idx: Uint32Array, n: number, seed: number): Float32Array;
+
+/**
+ * a tile of `n` x `n` of `many` crossing waves (the sketch's own): its slopes across and along, how steep it is, its curving, in steps
+ * of 1/255 about the middle, six times its spread from one end to the other
+ */
+export function waves_tile(n: number, many: number, lo: number, hi: number, spread: number, seed: number): Uint8Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -290,10 +409,12 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_boats_free: (a: number, b: number) => void;
     readonly __wbg_laid_free: (a: number, b: number) => void;
+    readonly __wbg_plunge_free: (a: number, b: number) => void;
     readonly __wbg_runs_free: (a: number, b: number) => void;
     readonly __wbg_standin_free: (a: number, b: number) => void;
     readonly __wbg_touches_free: (a: number, b: number) => void;
     readonly __wbg_turfmap_free: (a: number, b: number) => void;
+    readonly __wbg_wade_free: (a: number, b: number) => void;
     readonly __wbg_wrack_free: (a: number, b: number) => void;
     readonly boats_again: (a: number) => void;
     readonly boats_base: (a: number, b: number, c: number, d: number) => void;
@@ -316,12 +437,43 @@ export interface InitOutput {
     readonly boats_stands_ptr: (a: number) => number;
     readonly boats_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly boats_strike: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly by_group: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly drip_points: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly husk: (a: number, b: number) => [number, number];
     readonly laid_lay: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly laid_new: (a: number) => number;
     readonly laid_put: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly laid_read: (a: number) => number;
     readonly laid_waiting: (a: number) => number;
     readonly outlines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly plunge_begun: (a: number) => number;
+    readonly plunge_begun_ptr: (a: number) => number;
+    readonly plunge_bodies_ptr: (a: number) => number;
+    readonly plunge_clear: (a: number) => void;
+    readonly plunge_drip: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly plunge_drops: (a: number) => number;
+    readonly plunge_drops_ptr: (a: number) => number;
+    readonly plunge_hits: (a: number) => number;
+    readonly plunge_hits_ptr: (a: number) => number;
+    readonly plunge_let_go: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly plunge_many: (a: number) => number;
+    readonly plunge_new: (a: number, b: number) => number;
+    readonly plunge_pool_ptr: (a: number, b: number) => number;
+    readonly plunge_pool_sea: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly plunge_pool_side: (a: number) => number;
+    readonly plunge_pools: (a: number) => number;
+    readonly plunge_pools_ptr: (a: number) => number;
+    readonly plunge_rings: (a: number) => number;
+    readonly plunge_rings_ptr: (a: number) => number;
+    readonly plunge_sea: (a: number, b: number, c: number, d: number) => void;
+    readonly plunge_sheets: (a: number) => number;
+    readonly plunge_sheets_ptr: (a: number) => number;
+    readonly plunge_sizes: () => [number, number];
+    readonly plunge_state: (a: number, b: number) => number;
+    readonly plunge_step: (a: number, b: number) => number;
+    readonly plunge_take: (a: number, b: number) => void;
+    readonly plunge_tips: (a: number, b: number, c: number, d: number) => void;
+    readonly plunge_turn: (a: number, b: number) => void;
     readonly runs_new: (a: number) => number;
     readonly runs_out: (a: number) => number;
     readonly runs_room: (a: number) => number;
@@ -330,6 +482,8 @@ export interface InitOutput {
     readonly standin_len: (a: number) => number;
     readonly standin_new: (a: number, b: number) => number;
     readonly standin_step: (a: number, b: number) => void;
+    readonly stone: (a: number, b: number) => [number, number];
+    readonly strike_points: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly touches_deeps: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly touches_dropped: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly touches_forget: (a: number) => void;
@@ -346,7 +500,7 @@ export interface InitOutput {
     readonly touches_splash_points: (a: number, b: number, c: number, d: number) => void;
     readonly touches_splash_sheet: (a: number) => number;
     readonly touches_splashed: (a: number) => [number, number];
-    readonly touches_splashing: (a: number, b: number, c: number) => void;
+    readonly touches_splashing: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly touches_spout: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly touches_take: (a: number, b: number) => number;
     readonly touches_theirs: (a: number) => number;
@@ -358,6 +512,12 @@ export interface InitOutput {
     readonly turfmap_draw: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly turfmap_new: () => number;
     readonly turfmap_set: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wade_at: (a: number) => number;
+    readonly wade_new: (a: number) => number;
+    readonly wade_out: (a: number) => number;
+    readonly wade_room: (a: number) => number;
+    readonly wade_step: (a: number, b: number) => number;
+    readonly waves_tile: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wrack_near: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wrack_new: () => number;
     readonly wrack_set: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;

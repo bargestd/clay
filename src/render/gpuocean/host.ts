@@ -765,6 +765,8 @@ export class GpuOcean {
     a[46] = Number(params.edgeOffset ?? 0);
     // (6 m: what the highest waves stand over the tide)
     if (this.surf > 0) this.weather(params.pause ? 0 : dt, camera, p.y - this.tide - 6);
+    // (the lagoons and rivers know of the rain alone)
+    else a[65] = this.air.rain;
 
     // the game's projection is OpenGL's clip space (z in -1..1); gpuocean's is WebGPU's (0..1). Then the view, and the
     // shift into the local frame, multiplied in doubles

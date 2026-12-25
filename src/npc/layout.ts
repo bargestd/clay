@@ -144,6 +144,8 @@ export interface SimStep {
   type: 'step';
   /** game seconds since the last step message, and the signals' clock */
   dt: number; sigT: number;
+  /** how high the sea stands at the beaches (m over the mean sea; NaN: no beach waves on this preset): nobody stands deep in it */
+  sea: number;
   /** the trains' clock (s: main.ts sNow / 1000, as src/rail/trains.ts draws them): the level crossings shut from it */
   railT: number;
   /** the camera: east, north, height; velocity; view direction (east, north, up); cosine of the view cone's half angle;

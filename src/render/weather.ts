@@ -10,6 +10,7 @@
 // Nothing exists until a weather is set; a clear sky costs nothing.
 import * as THREE from 'three';
 import type { SharedUniforms } from './materials';
+import { Rain } from './rain';
 import { setWind, wind } from '../core/wind';
 
 export interface WeatherState {
@@ -37,8 +38,13 @@ export class Weather {
   };
   /** a flash, as it happens (its thunder: src/sound/ambience.ts) */
   onFlash: (() => void) | null = null;
-  private rainMesh: THREE.Mesh | null = null;
-  private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 },
+  /** how long it has rained (s, half an hour at most): it runs back down at a quarter of the pace once it is dry. With `state.rain`, how hard
+   *  it rains now, all that lies out in it goes by these two; nobody keeps a wetness of their own */
+  rained = 0;
+  private rainMesh: THREE.Object3D | null = null;
+  /** the new rain's low grey sky (rain.ts) */
+  private low: THREE.Mesh | null = null;
+  private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 }, uGrey: { value: new THREE.Color() },
     uOver: { value: new THREE.Vector2() }, tDepth: { value: null as THREE.Texture | null } };
   /** the rain on its own, while the sea's pass draws it (over()) */
   private readonly alone = new THREE.Scene();
@@ -53,10 +59,16 @@ export class Weather {
   private readonly fogSet = new THREE.Color(-1, -1, -1);
   private nearBase = 0; private farBase = 0; private nearSet = -1; private farSet = -1;
 
-  constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly drops: number) {}
+  constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly drops: number,
+    /** Quality.rainLook: how many near drops of the rain with depth (rain.ts); 0: the streaks below */
+    private readonly look = 0) {}
 
   set(s: Partial<WeatherState>): void {
     Object.assign(this.state, s);
+    if (this.state.rain > 0 && this.look > 0 && !this.rainMesh) {
+      const r = new Rain(this.look, this.rainU);
+      this.scene.add((this.rainMesh = r.object), (this.low = r.sky));
+    }
     if (this.state.rain > 0 && this.drops > 0 && !this.rainMesh) this.makeRain();
   }
 
@@ -100,11 +112,11 @@ export class Weather {
           gl_FragColor = vec4(vec3(0.74, 0.78, 0.82) * (1.0 - 0.75 * uNight), vA.x * (1.0 - vA.x) * 4.0 * vA.y * 0.5);
         }`,
     });
-    this.rainMesh = new THREE.Mesh(g, m);
-    this.rainMesh.name = 'weather_rain';
-    this.rainMesh.frustumCulled = false;
-    this.rainMesh.renderOrder = 50;
-    this.scene.add(this.rainMesh);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'weather_rain';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 50;
+    this.scene.add((this.rainMesh = mesh));
   }
 
   /** a frame: the rain's few uniforms, the wet coming on and drying, the dust on the haze, a storm's flash */
@@ -112,6 +124,7 @@ export class Weather {
     const s = this.state, rad = ((s.windFrom + 180) * Math.PI) / 180;
     if (this.rainMesh) {
       this.rainMesh.visible = s.rain > 0;
+      if (this.low) this.low.visible = s.rain > 0;
       if (s.rain > 0) {
         this.rainU.uCam.value.copy(camera.position);
         this.rainU.uTime.value = (now / 1000) % 600;
@@ -121,6 +134,7 @@ export class Weather {
         this.rainU.uNight.value = this.shared.uNight.value;
       }
     }
+    this.rained = s.rain > 0 ? Math.min(1800, this.rained + dt) : Math.max(0, this.rained - dt / 4);
     // wet comes on in a minute or so of rain, dries in five once it stops
     const want = Math.min(1, s.rain * 1.6);
     this.wet += (want - this.wet) * Math.min(1, dt / (want > this.wet ? 40 : 300));
@@ -131,13 +145,22 @@ export class Weather {
     if (this.shared.uHaze.value !== this.hazeSet) this.hazeBase = this.shared.uHaze.value;
     if (fog && !fog.color.equals(this.fogSet)) this.fogBase.copy(fog.color);
     if (fog && (fog.near !== this.nearSet || fog.far !== this.farSet)) { this.nearBase = fog.near; this.farBase = fog.far; }
-    const k = s.dust, f = k > 0 ? Math.exp((1 - k) * Math.log(this.hazeBase) + k * Math.log(Math.min(this.hazeBase, 900))) / this.hazeBase : 1;
+    // (the rain with depth hides what is far behind a grey veil the same way: some 900 m in a downpour, several kilometres in a drizzle)
+    const veil = this.look > 0 ? Math.pow(s.rain, 0.6) : 0, k = Math.max(s.dust, veil), f = k > 0 ? Math.exp((1 - k) * Math.log(this.hazeBase) + k * Math.log(Math.min(this.hazeBase, 900))) / this.hazeBase : 1;
     this.hazeSet = this.hazeBase * f;
     this.shared.uHaze.value = this.hazeSet;
     if (fog) {
-      fog.color.copy(this.fogBase).lerp(DUST, k * 0.85); this.fogSet.copy(fog.color);
-      // (three's own fog, which the vegetation and others use, comes in with it)
-      fog.near = this.nearSet = this.nearBase * f; fog.far = this.farSet = this.farBase * Math.max(f, 0.08);
+      fog.color.copy(this.fogBase).lerp(DUST, s.dust * 0.85);
+      if (veil > 0) {
+        const c = fog.color, l = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * (1 - 0.3 * s.rain), t = Math.min(1, s.rain * 3);
+        c.setRGB(c.r + (l * 0.96 - c.r) * t, c.g + (l - c.g) * t, c.b + (l * 1.04 - c.b) * t);
+        this.rainU.uGrey.value.copy(c);
+      }
+      this.fogSet.copy(fog.color);
+      // (three's own fog, which the people, the seats and others use, comes in with it: the straight line nearest the haze's own curve, never
+      // farther than the city's edge has it. As a share of that edge it had everything 30 m off gone white in a downpour while the sand under it
+      // was clear: 25 Dec 2026)
+      fog.near = this.nearSet = k > 0 ? Math.min(this.nearBase, 0.05 * this.hazeSet) : this.nearBase; fog.far = this.farSet = k > 0 ? Math.min(this.farBase, 1.7 * this.hazeSet) : this.farBase;
     }
     // lightning
     if (s.lightning && s.rain > 0) {

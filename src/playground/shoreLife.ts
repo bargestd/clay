@@ -69,6 +69,8 @@ export interface ShoreLife {
   put(what: 'player' | 'drive', x: number, y: number, heading: number): void;
   /** where the player is (east, north, height, heading), once there is one */
   player(): [number, number, number, number] | null;
+  /** at a wheel, or on a saddle */
+  driving(): boolean;
   show(on: boolean): void;
 }
 
@@ -80,10 +82,10 @@ export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer
   const game = new GameMode({ scene, camera, canvas, pool: new BeachPool(frame, ground) as unknown as GenPool, frame, manifest, dev: false, free: [], onFree: () => {}, life: () => life, night: () => false, layer: 0,
     debris: () => null, signals: () => null, ground: height, player: q.playerModel, sweat: 0, cloth: 0, tiring: false, traffic: false, rage: false, tyres: { marks: 0, smoke: 0, grass: false }, shards: 0, blood: 0 });
   const animals = new Animals({ renderer, scene, q, shared, layer: 0, ground: height, detail: frame.detail, root: DATA_ROOT, sun });
-  // (round and round at the water's edge: a horse at a trot on the wet sand, the rest higher up)
+  // (round and round at the water's edge: a horse at a trot, out through the wash and back over the wet sand, the rest higher up)
   const loop = (a: number, i: number, w: number, h: number): [number, number][] => [o.at(a - w, i - h), o.at(a + w, i - h), o.at(a + w, i + h), o.at(a - w, i + h)] as [number, number][];
   const walk = (kind: string, a: number, i: number, w: number, h: number, gait: AnimalRecord['gait'] = 'walk'): AnimalRecord => { const p = loop(a, i, w, h); return { kind, x: p[0][0], y: p[0][1], do: 'path', path: p, loop: 'loop', gait }; };
-  const recs = [walk('horse', 0, 5, 14, 2, 'trot'), walk('dog', -3, 9, 6, 2.5), walk('goat', 6, 27, 4, 2), walk('hen', 2, 20, 2.5, 1.2)];
+  const recs = [walk('horse', 0, -2.5, 14, 2.5, 'trot'), walk('dog', -3, 9, 6, 2.5), walk('goat', 6, 27, 4, 2), walk('hen', 2, 20, 2.5, 1.2)];
   const touchers = new Touchers(q.shorePrints, toucher);
   // the marks: a flat drop a metre long and wide, its point ahead; a tyre's a plain strip
   const CAP = 4096, flat = (pts: number[][]): THREE.BufferGeometry => {
@@ -123,7 +125,11 @@ export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer
     }
     return null;
   };
-  const place = (what: 'player' | 'drive', x: number, y: number, heading: number): void => game.pg.scene(what, { x, z: -y, heading, model: 'sedan' });
+  const place = (what: 'player' | 'drive', x: number, y: number, heading: number): void => {
+    // (one car: asked for again, the last one goes, or the new one stood on it)
+    if (what === 'drive') game.pg.scene('clear');
+    game.pg.scene(what, { x, z: -y, heading, model: 'sedan' });
+  };
   const ready = life.start().then(async () => {
     game.touch((post) => touchers.add('game', post));
     game.start();
@@ -134,6 +140,7 @@ export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer
     const p = o.at(-4, 20); place('player', p[0], p[1], o.heading);
   });
   return { ready, game, animals, marks, told, player, put: place,
+    driving: () => { const c = game.snapshot; return !!c && (c[S.mode] === 2 || c[S.mode] === 3); },
     show(on) { group.visible = on; },
     update(dt) {
       clock += dt;

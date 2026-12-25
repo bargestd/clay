@@ -26,6 +26,9 @@ const TUNED_M = airMass(elOf(TUNED_SUN));
 export class Sky {
   readonly mesh: THREE.Mesh;
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  /** the sun's and the fill's light as the hour has them, before any cloud (Low and Medium: a rain cloud takes from these each frame,
+   *  Weather.overcastLight) */
+  readonly lit: [number, number] = [0, 0];
   /** the look's exposure without the lighting chain (which has its own) */
   exposure = 1;
   readonly sun = new THREE.DirectionalLight(SUN_COLOUR, 2.5);
@@ -94,9 +97,9 @@ export class Sky {
     }
     this.uni.uTop.value.set(P.top).multiplyScalar(this.fill); this.uni.uHorizon.value.set(P.horizon).multiplyScalar(this.fill);
     this.uni.uNight.value = this.shared.uNight.value;
-    this.hemi.color.set(P.hemiSky); this.hemi.groundColor.set(P.hemiGround); this.hemi.intensity = P.hemi * this.fill;
+    this.hemi.color.set(P.hemiSky); this.hemi.groundColor.set(P.hemiGround); this.hemi.intensity = this.lit[1] = P.hemi * this.fill;
     this.sun.color.set(SUN_COLOUR).multiply(this.tint);
-    this.sun.intensity = P.sun * k;
+    this.sun.intensity = this.lit[0] = P.sun * k;
     this.renderer.toneMappingExposure = this.exposure = P.exposure;
     this.fog.color.set(P.fog).multiplyScalar(this.fill);
     if (this.override) {

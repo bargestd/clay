@@ -20,12 +20,13 @@ import { BED_N, COAST, COAST_ACTIVE, CUT_TILE, EDGE_FADE, FLAT_TOL, GRADE_REACH,
 import { BED_PER_ROW, type BedAtlas } from './bedAtlas';
 import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_LOOK_GLSL, TURF_MAP_GLSL, grassCanopyLight, grassDry, grassWind, turfU } from './grassGlsl';
+import { RAIN_RINGS_GLSL } from './water/rainRings';
 import { seaMaskTexture } from './water/seaExtent';
 import { warmPrograms } from './warm';
 import { BED_GLSL as SEA_BED_GLSL, bedLook } from './water/bedGlsl';
 import { BEACH_GLSL, BEACH_NEAR, BEACH_REACH, SHORE_MAP_GLSL } from './water/beachGlsl';
 import { ownBedVectors } from './water/beach';
-import { SAND_CELL, SAND_EARLY, SAND_GRAIN, SAND_GROUND, SAND_LAY, SAND_LOW, SAND_NOISE, SAND_PARS, SAND_SHELLS, SAND_WEED, SAND_WET, sandLight, sandU, winU } from './shore/sandGlsl';
+import { SAND_CELL, SAND_EARLY, SAND_GRAIN, SAND_GROUND, SAND_LAY, SAND_LOW, SAND_NOISE, SAND_PARS, SAND_SHELLS, SAND_WEED, SAND_CLOUD, SAND_WET, sandLight, sandU, winU } from './shore/sandGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, analyticDfg, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform, setFadeSplat } from './fade';
@@ -130,6 +131,8 @@ export interface TerrainOptions {
   /** gpuocean's inland water may be laid on this terrain (Quality.ocean 2; see setWater). Without it the water
    *  frame's sampler is not in the shader: one of the fragment stage's 16 texture units back */
   water?: boolean;
+  /** rain makes rings on the water the terrain paints itself (Quality.rainLook) */
+  rainRings?: boolean;
   /** the sea bed of the new look (Quality.surf, with gpuocean only): the beach's own sand running on under the water into
    *  a bed with grain, ripple marks and patches; 0 the flat one as it was (nothing of it in the shader) */
   seaBed?: number;
@@ -171,6 +174,8 @@ export class TerrainRenderer {
     uWaterMark: { value: 0 },
     /** 1 while gpuocean is the water (setWaterOwned): the terrain then never paints water of its own, only the wet bed */
     uWaterOwn: { value: 0 },
+    /** rain on the water the terrain paints (setRain; Quality.rainLook): how hard, 0, the clock */
+    uRainOn: { value: new THREE.Vector3() },
     /** the camera under the sea: the light's caustic web on what lives there (src/render/seaLife; the bed has none, Kobina,
      *  22 Dec 2026): x its strength, 0 above the water, y the clock */
     uCaust: { value: new THREE.Vector2(0, 0) },
@@ -394,9 +399,9 @@ export class TerrainRenderer {
     // (with no ground detail, Low: the editor's sand patches alone, as flat colour; no scans, no prints)
     const sand = gd > 0 ? Math.max(0, Math.min(2, Math.round(o.sandKinds ?? 0))) : 0, sandFlat = gd === 0 && (o.sandKinds ?? 0) > 0 ? 1 : 0, sandDeep = sand ? Math.max(0, Math.round(o.sandRelief ?? 0)) : 0;
     this.sandKinds = sand + sandFlat > 0;
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd, SAND_KINDS: sand, SAND_FLAT: sandFlat, SAND_RELIEF: sandDeep, SAND_MAP: 0, SAND_WIN: 0, SEA_BED: bed };
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, RAIN_RINGS: o.rainRings ? 1 : 0, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd, SAND_KINDS: sand, SAND_FLAT: sandFlat, SAND_RELIEF: sandDeep, SAND_MAP: 0, SAND_WIN: 0, SEA_BED: bed };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, grassDry, turfU, sand || sandFlat ? sandU : null, sand || sh.defines?.SAND_WIN ? winU : null, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+      Object.assign(sh.uniforms, u, grassDry, turfU, sand || sandFlat ? sandU : null, sand || sandFlat || sh.defines?.SAND_WIN ? winU : null, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
       sh.vertexShader = patchVertex(sh.vertexShader);
       // (the grass's light: read from the defines, which the program's key carries)
@@ -411,6 +416,11 @@ export class TerrainRenderer {
         .replace('#include <map_fragment>', FRAG_MAP)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
         .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if RAIN_RINGS > 0
+        // (behind the rain's cloud there is no sun in the water)
+        if (uWaterOwn < 0.5) reflectedLight.directSpecular *= 1.0 - gWet * min(uRainOn.x * 3.0, 1.0);
+        #endif`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`)
         // gpuocean's inland water goes on where the terrain has water (gLay), under the haze (see setWater): its frame is
@@ -748,6 +758,8 @@ export class TerrainRenderer {
    * is switched off or hidden. Without gpuocean (Low, Medium, a browser without WebGPU) it is still the water there.
    */
   setWaterOwned(own: boolean): void { this.u.uWaterOwn.value = own ? 1 : 0; }
+  /** how hard it rains on the water the terrain paints (0: nothing is worked out for it) */
+  setRain(rain: number): void { this.u.uRainOn.value.set(rain, 0, (performance.now() / 1000) % 3600); }
 
   setMacro(carpet: THREE.Texture | null, ring: THREE.Texture | null, ground: THREE.Texture | null): void {
     if (carpet) this.u.uMacC.value = carpet;
@@ -1599,6 +1611,10 @@ const FRAG_PARS = /* glsl */ `
   uniform float uWaterOn;
   uniform float uWaterMark;
   uniform float uWaterOwn;
+  #if RAIN_RINGS > 0
+  uniform vec3 uRainOn;
+  ${RAIN_RINGS_GLSL}
+  #endif
   uniform float uBedRelief;
   #if SEA_BED > 0
   ${SEA_BED_GLSL}
@@ -2591,6 +2607,16 @@ const FRAG_MAP = /* glsl */ `
   diffuseColor.rgb = mix(mac * gMod * gAo, waterCol, gWet);
   tRough = mix(tRough, wBed ? 0.45 : 0.05, gWet);
   gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWet));
+  #if RAIN_RINGS > 0
+  // (rings where the drops strike, a dull surface beaten rough farther off, and no sun in it: water/plainSurf.ts)
+  if (!wBed && gWet > 0.02 && uRainOn.x > 0.0) {
+    float rnPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.1);
+    vec3 ring = rainRings(wxz, rnPx, uRainOn.x, uRainOn.z) * gWet;
+    gTn = normalize(gTn - vec3(ring.xy, 0.0));
+    tRough = mix(tRough, 0.2 + 0.25 * smoothstep(0.004, 0.08, rnPx), gWet * min(uRainOn.x * 3.0, 1.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5), 0.8 * ring.z);
+  }
+  #endif
   // ---- while gpuocean is the water (uWaterOwn), what is under it is its bed, not the photograph (which, taken from
   // above, is the water's own colour): under the sea wet sand at the waterline going to dark silt with depth, under
   // the lagoons and rivers mud. Seen through the water's thin edge, or with the water hidden in the editor.
@@ -2677,6 +2703,7 @@ const FRAG_MAP = /* glsl */ `
     #endif
   }
   #endif
+  ${SAND_CLOUD}
   #if GRADE_N > 0
   if (gWall > 0.0) {
     // cast concrete, weathered: streaks down the face, a darker foot
@@ -2696,4 +2723,7 @@ const FRAG_NORMAL = /* glsl */ `
     vec3 T = normalize(vec3(1.0, 0.0, 0.0) - nMacro * nMacro.x), B = cross(nMacro, T);
     vec3 nP = normalize(T * gTn.x + B * gTn.y + nMacro * gTn.z);
     normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
+    #ifdef RAIN_WET
+    rwUp = nMacro;
+    #endif
   }`;

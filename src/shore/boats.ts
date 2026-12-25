@@ -46,4 +46,14 @@ export const BLOWS = {
   blow: () => ({ r: 0.07, long: 1.4 }),
 } as const;
 export type Blow = keyof typeof BLOWS;
-export const HOW = ['Whole', 'Taking on water', 'Wallowing, full of water', 'Going down', 'On the bottom'] as const;
+export const HOW = ['Whole', 'Taking on water', 'Wallowing, filled to the sea outside', 'Going down', 'On the bottom'] as const;
+/** how a boat is, in words: by her holes and what comes in through them, not by her water alone (one with two holes over the waterline read
+ *  "Whole" until 24 Dec 2026). `how`: src/render/shore/boats.ts `how`; null: whole, or not worked out */
+export function howSay(holes: readonly { plug: boolean }[], how: { state: number; water: number; flow: number } | null | undefined): string {
+  const open = holes.filter((h) => !h.plug).length, many = open === 1 ? 'one hole' : `${open} holes`;
+  if (how && how.state >= 2) return HOW[how.state];
+  if (how && how.flow > 0.02) return `Holed: water is coming in`;
+  if (open) return how && how.water > 0.005 ? `Holed (${many}), no water coming in now` : `Holed (${many}), above the water: dry inside`;
+  if (how && how.water > 0.005) return holes.length ? 'Boarded up, water still in her' : 'Whole, water still in her';
+  return holes.length ? 'Boarded up' : 'Whole';
+}

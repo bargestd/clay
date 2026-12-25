@@ -14,12 +14,14 @@ import { kindsOf, patchesLaid, type SandKindRec, type SandPatchRec, type SPt } f
 import { splashOf, splashSet, type SplashPointRec } from '../../shore/splash';
 import type { SharedUniforms } from '../materials';
 import type { TerrainRenderer } from '../terrain';
+import type { Plunges } from './plunge';
 import type { ShorePrints } from './prints';
 import type { RippleSea, Ripples } from './ripples';
 import { sandU, setBeach, setSandKinds } from './sandGlsl';
 import type { SandMap } from './sandMap';
 import type { SplashLight, Splashes } from './splash';
 import type { Strewn } from './strewn';
+import { shoreNow } from '../../shore/clock';
 
 /** the world file's records of the beach (src/data/worldEdits.ts) */
 export interface BeachSaved { sandKinds?: SandKindRec[]; sandPatches?: SandPatchRec[]; wracks?: WrackRec[]; tracks?: TrackRec[]; printShapes?: PrintShapeRec[]; sandBeach?: BeachRec; splashPoints?: SplashPointRec[] }
@@ -53,6 +55,8 @@ export class Beach {
   prints: ShorePrints | null = null;
   strewn: Strewn | null = null;
   splashes: Splashes | null = null;
+  /** things dropped into the water and lifted out, drop by drop (Quality.shoreDrops): whoever drops them steps it (its `frame`) */
+  drops: Plunges | null = null;
   readonly ready: Promise<void>;
   private now: BeachNow;
   private readonly was = { map: '', wracks: '[]', tracks: '[]', shapes: '', points: '[]' };
@@ -74,28 +78,36 @@ export class Beach {
     if (!at || !(q.shoreSplash > 0)) return;
     const [m, { foamPicture }, { onSplash }, { EffectPass }] = await Promise.all([import('./splash'), import('./washRibbon'), import('../../shore/client'), import('postprocessing')]);
     const s = new m.Splashes(renderer, at.view, at.light, at.fog, q.shoreSplash, q.shoreWater, q.shoreRain, await foamPicture(), at.composer ? null : this.o.scene);
+    const fine = q.shoreDrops > 0 ? new (await import('./plunge')).Plunges(renderer, at.view, at.light, at.fog, q.shoreDrops, at.view.position.x, at.view.position.z, await foamPicture(), at.composer ? null : this.o.scene) : null;
     if (at.composer && s.pass) {
-      const c = at.composer, own = s.pass;
+      const c = at.composer, own = fine?.pass ? [s.pass, fine.pass] : [s.pass];
       let many = 0;
       const first = c.passes.findIndex((p) => p instanceof EffectPass);
-      c.addPass(own, first < 0 ? undefined : first);
+      own.forEach((p, i) => c.addPass(p, first < 0 ? undefined : first + i));
       // over the sea's frame, whichever of the two is made first: just before the first of the effects, looked at again when
       // a pass has come or gone (under it, the drops were seen bent through the water beside them)
       this.order = () => {
         const l = c.passes;
         if (l.length === many) return;
         many = l.length;
-        l.splice(l.indexOf(own), 1);
+        for (const p of own) l.splice(l.indexOf(p), 1);
         const k = l.findIndex((p) => p instanceof EffectPass);
-        l.splice(k < 0 ? l.length : k, 0, own);
+        l.splice(k < 0 ? l.length : k, 0, ...own);
       };
       this.order();
     }
-    onSplash(Math.max(1, Math.round(q.shoreSplash / 16 / 6)), m.crownsOf(q.shoreSplash) > 0, (t) => {
+    onSplash(Math.max(1, Math.round(q.shoreSplash / 16 / 6)), m.crownsOf(q.shoreSplash) > 0, !!fine, q.shoreCloud > 0, (t) => {
       s.put(t);
-      if (t.n[3]) this.prints?.spotted(new Float32Array(t.data, (t.n[0] + t.n[1] + t.n[2]) * 48, t.n[3] * 12), t.ox, t.oz);
+      const at = t.n[0] + t.n[1] + t.n[2];
+      if (t.n[3]) this.prints?.spotted(new Float32Array(t.data, at * 48, t.n[3] * 12), t.ox, t.oz);
+      if (t.n[4]) this.prints?.stirred(new Float32Array(t.data, (at + t.n[3]) * 48, t.n[4] * 12), t.ox, t.oz);
     });
     s.level = this.o.level ?? null;
+    if (fine) {
+      fine.level = (x, z) => Math.max(this.o.level?.(x, z) ?? 0, -50); fine.bed = (x, z) => this.o.height(x, -z);
+      fine.onHit = (x, z, mass, speed, wide) => { void import('../../shore/client').then((l) => { l.droppedIn(x, z, mass, speed, wide); }); };
+      this.drops = fine;
+    }
     // (the sea's module makes it: its loops are Rust's, 1.4 MB with its smaller copies)
     void Promise.all([import('../water/boatSpray'), import('../gpuocean/sea').then((w) => w.initSea())]).then(([b]) => { s.film = b.torn(); }).catch((e: unknown) => console.error('the spray\'s picture', e));
     this.splashes = s;
@@ -146,7 +158,7 @@ export class Beach {
     this.prints?.update(camera, origin, sand, this.o.sea?.(sand) ?? null, this.ripples?.ask(camera.x, camera.z));
     this.strewn?.update(camera, sand);
     const rain = sand ? this.o.rain?.() ?? 0 : 0;
-    if (sand) sandU.uSdR.value.set(rain, (performance.now() / 1000) % 512);
+    if (sand) sandU.uSdR.value.set(rain, shoreNow() % 512);
     if (!this.splashes) return;
     this.order?.();
     this.splashes.tide = this.o.terrain.u.uTide.value;
@@ -162,10 +174,11 @@ export class Beach {
     const s = this.splashes, sea = s ? this.o.water?.() ?? null : null;
     if (s && sea !== this.rippling) {
       this.rippling = sea;
-      this.ripples?.dispose(); s.ripples = this.ripples = null;
+      this.ripples?.dispose(); s.ripples = this.ripples = null; if (this.drops) this.drops.ripples = null;
       if (sea) void Promise.all([import('./ripples'), import('../../shore/client')]).then(([m, c]) => {
         if (sea !== this.rippling) return;
         const r = (s.ripples = this.ripples = new m.Ripples(sea, this.o.q.shoreWater));
+        if (this.drops) this.drops.ripples = r;
         c.onDeeps((d) => { r.depths(d); });
       }).catch((e: unknown) => console.error('ripples', e));
     }

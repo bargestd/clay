@@ -17,7 +17,7 @@ import type { GenResponse } from '../workers/protocol';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
 import { GameInput } from './input';
-import { BOX_OFF, BOX_REC, C, CHUNK, IN, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
+import { BOX_OFF, BOX_REC, C, CHR_CAP, CHR_OFF, CHR_REC, CHUNK, IN, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
 import { DRIVERS } from '../npc/driver';
@@ -725,6 +725,19 @@ export class GameMode {
 
   /** the newest snapshot (tests) */
   get snapshot(): Float32Array { return this.cur; }
+  /** where the player is by the newest snapshot (three.js x, z; their turn about up, rad) into `out`: 0 nobody, 1 on foot, 2 at a wheel or
+   *  on a bike. At most CHR_CAP records looked at */
+  where(out: Float32Array): number {
+    const c = this.cur;
+    if (!this.running || !(c[S.player] >= 0)) return 0;
+    for (let i = 0, n = Math.min(CHR_CAP, c[S.nChr]); i < n; i++) {
+      const p = CHR_OFF + i * CHR_REC;
+      if (c[p + 8] !== c[S.player]) continue;
+      out[0] = c[p] + c[S.ox]; out[1] = c[p + 2] - c[S.oy]; out[2] = c[p + 3];
+      return c[S.mode] === 2 || c[S.mode] === 3 ? 2 : 1;
+    }
+    return 0;
+  }
   /** the game's vehicles as boxes, for the grass they press (GameDraw.pressBoxes) */
   pressBoxes(out: Float32Array, cap: number): number { return this.draw?.pressBoxes(out, cap) ?? 0; }
 

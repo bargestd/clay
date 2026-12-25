@@ -977,25 +977,45 @@ fn dropHash(a: vec3i) -> vec3f {
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   return vec3f(v >> vec3u(8u)) / 16777216.0;
 }
-fn rainRings(xz: vec2f, px: f32) -> vec2f {
-  let near = 1.0 - smoothstep(0.012, 0.05, px);
-  if (near <= 0.0) { return vec2f(0.0); }
-  var g = vec2f(0.0);
-  for (var k = 0; k < 2; k++) {
-    let size = select(0.41, 0.28, k == 0);
-    let q = xz / size + f32(k) * 17.3;
+// Three sheets of cells, 33 to 62 cm wide, a drop in each at a place and a moment of its own: it strikes, a little spout stands up where it went in,
+// and two or three rings run out from it at a walking child's pace and die in most of a second, across those of the others. As wide as a pixel can
+// show; from where it can not, some fifteen metres off, the water is only beaten rough. x, y the slope, z how white (24 Dec 2026)
+fn rainRings(xz: vec2f, px: f32) -> vec3f {
+  let near = 1.0 - smoothstep(0.045, 0.14, px);
+  if (near <= 0.0) { return vec3f(0.0); }
+  var g = vec3f(0.0);
+  // (how long one of its waves is: 5 cm, and no less than three pixels)
+  let wave = max(0.05, 3.0 * px);
+  for (var k = 0; k < 3; k++) {
+    let size = 0.33 + 0.145 * f32(k);
+    let turn = vec2f(0.8 + 0.1 * f32(k), 0.6 - 0.15 * f32(k)) / length(vec2f(0.8 + 0.1 * f32(k), 0.6 - 0.15 * f32(k)));
+    let p = vec2f(xz.x * turn.x + xz.y * turn.y, xz.y * turn.x - xz.x * turn.y);
+    let q = p / size + f32(k) * 17.3;
     let c = floor(q);
-    let t = u.time * 1.6 + dropHash(vec3i(vec2i(c), k)).x;
-    let h = dropHash(vec3i(vec2i(c), i32(t) * 2 + k + 7)).xy;
-    if (h.x * 0.9 > accra.air.y) { continue; }
-    let d = (q - c - (0.3 + 0.4 * h)) * size;
+    let t = u.time * 1.4 + dropHash(vec3i(vec2i(c), k)).x;
+    let h = dropHash(vec3i(vec2i(c), i32(t) * 3 + k + 7));
+    if (h.z > 0.2 + 1.2 * accra.air.y) { continue; }
+    let d = (q - c - (0.32 + 0.36 * h.xy)) * size;
     let r = length(d);
     let age = fract(t);
-    let w = (r - age * 0.3 * size) / (0.05 * size + 0.004);
-    g += d / max(r, 1e-3) * (sin(3.0 * w) * exp(-w * w) * (1.0 - age) * 0.5);
+    // (none past its own cell: it has died by there)
+    let ends = 1.0 - smoothstep(0.22, 0.32, r / size);
+    let behind = (age * 0.36 * size + 0.01 - r) / wave;
+    let ring = sin(6.2832 * behind) * smoothstep(-0.5, 0.0, behind) * exp(-max(behind, 0.0) * 0.9) * (1.0 - age) * (1.0 - age);
+    let dir = d / max(r, 1e-3);
+    g += vec3f(vec2f(dir.x * turn.x - dir.y * turn.y, dir.x * turn.y + dir.y * turn.x) * (ring * 1.5 * ends), 0.0);
+    // the spout: white for a tenth of a second, a bead wide
+    // (a bead in a torn little crown: one drop in three is big enough to throw one)
+    if (h.x < 0.35 && age < 0.2) {
+      let foot = max(0.0045 + 0.004 * h.y, 0.55 * px);
+      let crown = abs(r - 0.014 - 0.05 * age) / foot + 0.9 * step(-0.2, sin(atan2(d.y, d.x) * 5.0 + 40.0 * h.y) + sin(atan2(d.y, d.x) * 3.0 + 70.0 * h.x));
+      g.z = max(g.z, (1.0 - smoothstep(0.5, 1.1, min(r / foot, crown))) * (1.0 - smoothstep(0.08, 0.2, age)) * clamp(0.008 / foot, 0.2, 1.0) * smoothstep(0.15, 0.5, accra.air.y));
+    }
   }
   return g * near;
 }
+// how white the drops that strike make this pixel (rainRings)
+var<private> rainWhite: f32 = 0.0;
 
 // ACCRA: fpx and fpy are dpdx(xz) and dpdy(xz), which gpuocean took in here; the caller takes them now, before it can
 // leave early (see fs)
@@ -1082,17 +1102,18 @@ fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32, f
   // a hand's breadth, a little more of them in a gust and at a crest; and like the layers above, those that a pixel can no
   // longer resolve are not lost but go into the roughness, so nothing ends at a line where they do. (hold: how much of each
   // of their three sheets there is here.) From far off their crests count for the whitecaps too
+  // rain: rings opening where the drops land, close by; farther off, a surface beaten rough
+  if (MAY_RAIN && accra.air.y > 0.0) {
+    let ring = rainRings(rippleXZ, mpp);
+    dPx.y += ring.x; dPz.y += ring.y;
+    rainWhite = ring.z;
+    lost += 0.045 * accra.air.y * smoothstep(0.004, 0.08, mpp);
+  }
   if (SURF > 0.5) {
     let w = wind;
     let k = blow * mix(1.0, conc, u.rippleBias * 0.4);
     dPx.y += w.x * k; dPz.y += w.y * k;
     lost += w.z * blow * blow;
-    // rain: rings opening where the drops land, close by; farther off, a surface beaten rough
-    if (MAY_RAIN && accra.air.y > 0.0) {
-      let ring = rainRings(rippleXZ, mpp);
-      dPx.y += ring.x; dPz.y += ring.y;
-      lost += 0.02 * accra.air.y;
-    }
   } else
   if (fade > 0.0) {
     for (var i = 0; i < 6; i++) {
@@ -1196,7 +1217,7 @@ fn fromBelow(in: VSOut, up: vec3f, v: vec3f, dist: f32, lost: f32, ty: f32, foam
     sky *= vec3f(0.98, 1.28, 1.36);
     // (the sun through it: it gathers in the backs of the waves)
     let s = max(dot(d, SKY.sunDir), 0.0);
-    sky += sunTint(SKY) * (SKY.day * accra.air.x * accra.air.x * (pow(s, 700.0) * 26.0 + pow(s, 60.0) * 1.6));
+    sky += sunTint(SKY) * (SKY.day * accra.air.x * accra.air.x * select(1.0, max(1.0 - 3.0 * accra.air.y, 0.0), MAY_RAIN) * (pow(s, 700.0) * 26.0 + pow(s, 60.0) * 1.6));
     col = sky * open;
   }
   let R = normalize(vec3f(to.x, 0.0, to.z) - up * (2.0 * c) + vec3f(0.0, to.y, 0.0));
@@ -1335,18 +1356,19 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // ACCRA (WAKES): the wakes of boats under way: their slope along x and z, their foam, how much air they beat into the water
   var wake = vec4f(0.0);
   if (WAKES > 0.5 && accra.wakes[0].w > 0.5) {
-    wake = wakeAt(in.world.xz, P.x, P.y) * (1.0 - sbF);
+    // (their waves go on in over the bar and lean on the wash; what was beaten white out there is not brought along)
+    wake = wakeAt(in.world.xz, P.x, P.y) * (vec4f(1.0) - vec4f(0.45, 0.45, 1.0, 1.0) * sbF);
     // (no propeller stirs evenly: thick here and gone there, in clouds that stay where they were made)
     if (max(wake.z, wake.w) > 0.01) {
       let m = 0.6 * slowAt(foamXZ, 8.3, PF) + 0.4 * plateAt(foamXZ, TURN_B, 3.1, TORN, PF).x;
       let m1 = smoothstep(0.15, 0.85, m);
-      wake.z *= mix(mix(0.15, 1.75, m1), mix(0.66, 1.1, m1), smoothstep(0.7, 1.0, wake.z));
+      wake.z *= mix(mix(0.55, 1.45, m1), mix(0.75, 1.1, m1), smoothstep(0.5, 1.0, wake.z));
       wake.w *= mix(0.35, 1.4, smoothstep(0.2, 0.8, m));
     }
   }
   // ACCRA: (and with the share of the waves that sheltered water keeps: gpuocean passed 1.0 - sbF)
   // (SURF: the wind's own waves: the longest are not in sheltered water nor on the wash, the shortest are nearly everywhere)
-  let hold = (vec3f(1.0) - vec3f(0.85, 0.5, 0.25) * in.calm) * mix(vec3f(1.0), vec3f(0.0, 0.3, 1.0), sbF) * ((1.0 - 0.8 * K.calm) * (1.0 - 0.7 * min(1.4 * wake.w, 1.0)));
+  let hold = (vec3f(1.0) - vec3f(0.85, 0.5, 0.25) * in.calm) * mix(vec3f(1.0), vec3f(0.0, 0.3, 1.0), sbF) * ((1.0 - 0.8 * K.calm) * (1.0 - 0.7 * min(1.4 * wake.w + 6.0 * length(wake.xy), 1.0)));
   var PR = P;
   if (SURF > 0.5) { PR = PF; }
   let ns = surfaceNormal(in.waveXZ, rippleXZ, dist, max(in.world.y * u.ampInv, 0.0), (1.0 - sbF) * (1.0 - accra.calmLook.z * in.calm) * chop,
@@ -1494,8 +1516,11 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var spec = sunTint(SKY) * (specSun * cloudShade(in.world, SKY) + specMoon);
   // ACCRA (SURF): behind cloud nothing of it is left
   if (SURF > 0.5) {
-    spec *= accra.air.x * accra.air.x;
-  }
+    let shines = max(accra.air.x - 0.2, 0.0) / 0.8;
+    spec *= shines * shines;
+    // (and where it rains there is no hole in the cloud over it, however thin the page says the cloud is: it glittered at 60%, 25 Dec 2026)
+    if (MAY_RAIN) { spec *= max(1.0 - 3.0 * accra.air.y, 0.0); }
+  } else if (MAY_RAIN) { spec *= max(1.0 - 3.0 * accra.air.y, 0.0); }
   let fCenter = vec2f(u.foamCX, u.foamCZ);
   // (ACCRA (SURF): on a wave's front as the rest of its water lies there: from straight above they were white boards standing on it, 24 Dec 2026)
   let fuv = (select(in.gridXZ, foamXZ, onSheet) - fCenter) / (2.0 * u.foamRegion) + 0.5;
@@ -1692,7 +1717,8 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // Caustics need some water column to focus in; a centimeters-thin film
   // (or the residual softmax offset on dry sand) must not carry the web
   // ACCRA (SURF): (and none where the waves break and the sheet runs up the sand: Kobina, 22 Dec 2026)
-  let focus = u.causticStrength * exp(-column * 0.12) * clamp(1.0 - dist / (120.0 * u.lodScale), 0.0, 1.0) * smoothstep(0.04, 0.25, column)
+  // (ACCRA (SURF): under cloud the light comes from everywhere, and draws no web)
+  let focus = u.causticStrength * select(1.0, smoothstep(0.3, 0.85, accra.air.x), SURF > 0.5) * exp(-column * 0.12) * clamp(1.0 - dist / (120.0 * u.lodScale), 0.0, 1.0) * smoothstep(0.04, 0.25, column)
             * select(1.0, smoothstep(1.0, 2.4, -ty) * accra.air.x, SURF > 0.5);
   // Analytic flat bottom, kept as the fallback wherever the screen-space tap
   // has nothing valid to say
@@ -1778,6 +1804,15 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   let sunIn = select(-1.0, 1.0, u.sunDir.y > 0.0) * u.sunDir;
   let facet = select(1.0, clamp(1.0 + 0.2 * accra.air.x * (dot(n.xz, sunIn.xz) / max(n.y, 0.3)) / max(sunIn.y, 0.45), 0.5, 1.8), SURF > 0.5);
   water *= facet;
+  var lens = 1.0;
+  // ACCRA (WAKES): and a boat's waves by as much more: long and low among the wind's own, they are told by one side of each standing in the
+  // light and the other out of it (under cloud, by which side is turned to the eye)
+  if (WAKES > 0.5) {
+    let to = mix(-v0.xz * 0.7, sunIn.xz / max(length(sunIn.xz), 0.25), accra.air.x);
+    let s = 9.0 * dot(wake.xy, to);
+    lens = 1.0 - 0.62 * s / (1.0 + abs(s));
+    water *= lens;
+  }
   // ACCRA (SURF): from straight above one looks through to the bright sand; looked along, every wavelet's near side is in its own water and
   // the look goes far through it: the sea is deeper and bluer there, between its strips of sky, and only what stands up thin against the
   // light is as bright as from above (Kobina, 24 Dec 2026: "at the waterline the surface look seems to be the same as the look from straight
@@ -1912,6 +1947,22 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     }
     water = mix(water, glow, wall);
     through *= body;
+  }
+  // ACCRA (WAKES): over pale sand it is the bed that shows, and a wave gathers and spreads the light on it as it does its own: without this a wake
+  // was only its foam as soon as it came over the bar
+  if (WAKES > 0.5 && through > 0.0) {
+    let k = mix(1.0, lens, 0.6 * smoothstep(0.05, 0.6, column));
+    water += vec3f(0.25, 0.42, 0.36) * lightTint * (sunLev * mix(0.55, 1.0, accra.air.x) * through * max(k - 1.0, 0.0));
+    through *= min(k, 1.0);
+  }
+  // ACCRA (SURF): under rain the sea has no blue sky to be turquoise by: grey-green, a little darker (fair weather is as it was)
+  if (MAY_RAIN && accra.air.y > 0.0) {
+    let g = dot(water, vec3f(0.25, 0.6, 0.15));
+    water = mix(water, g * vec3f(0.80, 0.97, 0.90), 0.8 * smoothstep(0.03, 0.5, accra.air.y));
+    // (and what runs off the land and is stirred up makes it cloudy: the pale sand came up through it as turquoise as on a fair day)
+    let murk = 0.86 * smoothstep(0.03, 0.5, accra.air.y) * (1.0 - exp(-1.1 * column));
+    water = mix(water, vec3f(0.150, 0.215, 0.195) * lightTint * (sunLev * mix(0.55, 1.0, accra.air.x)), murk * through);
+    through *= 1.0 - murk;
   }
   // ACCRA: the reflected sky is the game's where the host provides it (accraSky below)
   var skyR: vec3f;
@@ -2110,6 +2161,10 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
       f.col = mix(f.col, whiteWater(nw, boil.z * (1.0 - 0.62 * low), I) * mix(1.04, 0.80, smoothstep(0.35, 0.95, grain)), wild);
       f.hide = max(f.hide, 0.985 * wild);
       foamNew = vec4f(foamNew.rgb * (1.0 - f.hide) + f.col * f.hide, 1.0 - (1.0 - foamNew.a) * (1.0 - f.hide));
+    }
+    if (MAY_RAIN && rainWhite > 0.02) {
+      let a = 0.8 * min(rainWhite, 1.0);
+      foamNew = vec4f(foamNew.rgb * (1.0 - a) + lightTint * (0.62 * mix(0.45, 1.0, sunLev)) * a, 1.0 - (1.0 - foamNew.a) * (1.0 - a));
     }
     // (WAKES: solid where it was just beaten up, then a net, then strings of it)
     if (WAKES > 0.5 && wake.z > 0.02) {
