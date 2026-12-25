@@ -96,6 +96,11 @@ export const sim_step: (a: number, b: number, c: number, d: number, e: number, f
 export const sim_sx_ptr: (a: number) => number;
 export const sim_sy_ptr: (a: number) => number;
 export const sim_sz_ptr: (a: number) => number;
+export const sim_tilt_begin: (a: number) => number;
+export const sim_tilt_commit: (a: number) => void;
+export const sim_tilt_x: (a: number) => number;
+export const sim_tilt_y: (a: number) => number;
+export const sim_tilt_z: (a: number) => number;
 export const sim_touch_clear: (a: number) => void;
 export const sim_touch_n: (a: number) => number;
 export const sim_touch_sheet: (a: number) => number;

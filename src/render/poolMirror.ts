@@ -36,7 +36,10 @@ const frag = (): string => /* glsl */ `
     float F = 0.02 + 0.98 * pow(1.0 - clamp(-dot(V, N), 0.0, 1.0), 5.0);
     vec3 Rv = transpose(mat3(uCam)) * R;
     // (steps that grow: a can stands a hand from its own feet in the water, a hut ten metres off)
-    float t = 0.03 + 0.004 * d, dt = t, hit = 0.0, was = -1.0; vec2 at = vUv, in_ = vec2(0.0);
+    // (each pixel's begin at a place of its own: with the same steps for all, what is thinner than a step where the ray crosses it, a horse's slanting leg, its
+    // tail, was met in one band of rows and missed in the next, and stood in the water in blocks, 25 Dec 2026)
+    float own = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float t = (0.03 + 0.004 * d) * (1.0 + 0.26 * own), dt = t, hit = 0.0, was = -1.0; vec2 at = vUv, in_ = vec2(0.0);
     for (int i = 0; i < 22; i++) {
       vec3 Q = P + Rv * t;
       if (Q.z > -0.05) break;
@@ -59,7 +62,7 @@ const frag = (): string => /* glsl */ `
         // thing is over before that, a drop's splash say, there is nothing to pass behind: taken as met, a splash hung a white bar under itself)
         float len = max(length((ub - vUv) * vec2(textureSize(tDepth, 0))), 5.0), thick = 0.1 + 0.02 * d, in3 = 0.0;
         for (int j = 1; j < 4; j++) {
-          vec3 M = P + Rv * (b * (1.0 + 4.0 * float(j) / len)); vec4 qm = uProj * vec4(M, 1.0);
+          vec3 M = P + Rv * (b * (1.0 + 4.0 * (float(j) - 0.5 + own) / len)); vec4 qm = uProj * vec4(M, 1.0);
           float over = seen(qm.xy / qm.w * 0.5 + 0.5).z - M.z; in3 += over < -0.5 * thick ? 0.0 : 1.0 - smoothstep(0.1, 1.5, over / thick);
         }
         hit = mix(1.0, in3 / 3.0, smoothstep(0.03, 0.2, -da));

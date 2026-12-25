@@ -430,9 +430,11 @@ async function main(): Promise<object> {
     terrain.update(camera, p.y - Math.max(h, 0));
     map?.update(p);
     stand?.step(dt);
-    beach?.update(p, origin, sandNear.update(p.x, -p.z, p.y - h));
+    const sand = sandNear.update(p.x, -p.z, p.y - h);
+    beach?.update(p, sand);
     void live?.update(dt);
     real?.frame(dt, sky.sun.position, world0.rain, weather.sunShare);
+    beach?.wash(p, origin, sand);
     craft?.step(dt);
     live?.game.told();
     if (real) weather.over(real.sea?.pass ?? null);

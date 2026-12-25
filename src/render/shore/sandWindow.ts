@@ -109,9 +109,13 @@ const STAMP_FS = /* glsl */ `
     // coarse they blur it enough; and nothing of it reaches the square's edge)
     vec2 dx = dFdx(vUv) * vec2(64.0, 128.0), dy = dFdy(vUv) * vec2(64.0, 128.0);
     float l0 = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy))), 0.0);
-    vec2 t = textureLod(uPics, vec3(uv, vPic.x), min(l0 + vPic.y * 3.0 * (1.0 - smoothstep(2.0, 3.4, l0)), 4.2)).rg;
-    vec2 in2 = smoothstep(vec2(0.0), vec2(0.1, 0.07), 0.5 - abs(vUv - 0.5));
-    t *= in2.x * (vSz.z > 0.5 ? 1.0 : in2.y);
+    float lod = min(l0 + vPic.y * 3.0 * (1.0 - smoothstep(2.0, 3.4, l0)), 4.2);
+    vec2 t = textureLod(uPics, vec3(uv, vPic.x), lod).rg;
+    vec2 off = abs(vUv - 0.5), in2 = smoothstep(vec2(0.0), vec2(0.1, 0.07), 0.5 - off);
+    // (a foot's, the coarser its picture, inside a round and not a square: at four texels across, a shoe's lay some metres off as a faint box with corners)
+    if (vSz.z > 0.5) t *= in2.x;
+    else if (vPic.x > 7.5) t *= in2.x * in2.y;
+    else { vec2 q = 2.0 * off; q *= q; t *= mix(in2.x * in2.y, 1.0 - smoothstep(0.5, 1.0, sqrt(dot(q * q, vec2(1.0)))), smoothstep(1.2, 3.0, lod)); }
     t.g *= mix(1.0, 0.35 + 1.3 * n3, 0.75) * (1.0 + 1.2 * n1);
     // the sole pressed down until its lowest point is as deep as the sand lets it: what is higher on it goes in less
     float in_ = smoothstep(0.02, mix(0.14, 0.95, vPic.y), t.r), pit = vK.y > 0.0 ? in_ * max(vK.x - (1.0 - t.r) * vK.y, 0.0) : t.r * vK.x;

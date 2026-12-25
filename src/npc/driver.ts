@@ -292,8 +292,13 @@ export function driverGlsl(steps: number, fingers: boolean, first = 0, open: Rid
     // the seat's hip point on the vehicle, as its body is turned and tilted
     vec3 sc = vec3(seat.x, seat.y + seat.x * (floor(VM.z) / 4000.0 - 0.5), seat.z);
     float ya = VA.w - 1.5707963, yb = VB.w - 1.5707963;
-    A = vec4(VA.xyz + turnY(sc, cos(ya), sin(ya)), VA.w);
-    B = vec4(VB.xyz + turnY(sc, cos(yb), sin(yb)), VB.w);
+    // (the whole turns in a person's heading say how their ground lies, materials.ts lifeTilt: none of the vehicle's own${open ? `, and a quad's rider's lies as
+    // the quad climbs` : ''})
+    float lie = clamp(VA.w - 6.2831853 * floor(VA.w * 0.15915494 + 0.5), -3.1396, 3.1396) - VA.w;${open ? /* glsl */ `
+    vec2 rise = clamp(floor((floor(VM.z) / 4000.0 - 0.5) * vec2(cos(ya), -sin(ya)) * 50.0 + 0.5), -15.0, 15.0) + 15.0;
+    lie += 6.2831853 * (rise.x * 31.0 + rise.y - 480.0);` : ''}
+    A = vec4(VA.xyz + turnY(sc, cos(ya), sin(ya)), VA.w + lie);
+    B = vec4(VB.xyz + turnY(sc, cos(yb), sin(yb)), VB.w + lie);
     // (which vehicles have a driver drawn, and whose, is the simulation's: wasm/accra-sim out.rs; a model without a seat
     // has none)
     hide = seat.w < 0.5 || uLifeWarm > 0.5;

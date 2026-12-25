@@ -461,6 +461,9 @@ impl Sim {
             }
             let p = &mut self.p;
             let h = p.oh[i] + turn(p.oh[i], p.h[i]);
+            // (as they are sent: the ground's slope with them, tilt.rs)
+            let oh_ = crate::tilt::onto(p.oh[i], self.tl.sent[i]);
+            let h_ = oh_ + (h - p.oh[i]);
             let raw = self.scratch[i];
             if raw != SKIP {
                 let stray = p.kind[i] == K_STRAY;
@@ -489,11 +492,11 @@ impl Sim {
                     o[0] = p.ox[i] - ox;
                     o[1] = p.oz[i] + lift;
                     o[2] = -(p.oy[i] - oy);
-                    o[3] = p.oh[i];
+                    o[3] = oh_;
                     o[4] = p.x[i] - ox;
                     o[5] = p.z[i] + lift;
                     o[6] = -(p.y[i] - oy);
-                    o[7] = h;
+                    o[7] = h_;
                     if stray {
                         let moving = p.state[i] == 0;
                         o[8] = p.speed[i] * 6.6;
@@ -576,11 +579,11 @@ impl Sim {
                         o[0] = d0.0 - ox;
                         o[1] = d0.2;
                         o[2] = -(d0.1 - oy);
-                        o[3] = p.oh[i];
+                        o[3] = oh_;
                         o[4] = d1.0 - ox;
                         o[5] = d1.2;
                         o[6] = -(d1.1 - oy);
-                        o[7] = h;
+                        o[7] = h_;
                         o[8] = p.speed[i] * 6.6 / ds;
                         o[9] = if moving { 1.0 } else { 0.0 };
                         o[10] = unit(p.seed[i]);

@@ -153,9 +153,8 @@ export class Beach {
   /** the patches' map drawn anew: the tracks lie as deep as the sand under them now lets them */
   sandChanged(): void { if (this.now.tracks.length) this.prints?.again(); }
   /** a frame: `sand` whether any is near the camera (src/shore/near.ts) */
-  update(camera: THREE.Vector3, origin: THREE.Vector3, sand: boolean): void {
+  update(camera: THREE.Vector3, sand: boolean): void {
     this.ripple(camera);
-    this.prints?.update(camera, origin, sand, this.o.sea?.(sand) ?? null, this.ripples?.ask(camera.x, camera.z));
     this.strewn?.update(camera, sand);
     const rain = sand ? this.o.rain?.() ?? 0 : 0;
     if (sand) sandU.uSdR.value.set(rain, shoreNow() % 512);
@@ -167,6 +166,9 @@ export class Beach {
     // (the Splash points whose time has come, asked ten times a second)
     if (this.spouts && performance.now() - this.spoutAt > 100) { this.spoutAt = performance.now(); this.spout?.(camera.x, camera.z, 250); }
   }
+  /** the sand's window, and how far up the waves have wet it: a frame, once the sea has moved its waves on and before the ground is drawn. Told in `update`,
+   *  before the sea, the sand lay a frame behind the water: after a hitch a wave stood on a strip of dry sand (25 Dec 2026) */
+  wash(camera: THREE.Vector3, origin: THREE.Vector3, sand: boolean): void { this.prints?.update(camera, origin, sand, this.o.sea?.(sand) ?? null, this.ripples?.ask(camera.x, camera.z)); }
   private ripples: Ripples | null = null;
   private rippling: RippleSea | null = null;
   /** the rings on the water, once there is a sea to read them, and again for each new one */

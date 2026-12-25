@@ -74,7 +74,7 @@ export const winU = {
 export const SAND_REACH_GLSL = /* glsl */ `
   uniform vec4 uSwR; uniform vec2 uSwQ;
   vec2 sandReach(vec2 d) {
-    float t = dot(d, uSwR.zw), sure = smoothstep(uSwQ.x, uSwQ.x + 20.0, t) * (1.0 - smoothstep(uSwQ.y - 20.0, uSwQ.y, t));
+    float t = dot(d, uSwR.zw), sure = smoothstep(uSwQ.x + 4.0, uSwQ.x + 12.0, t) * (1.0 - smoothstep(uSwQ.y - 12.0, uSwQ.y - 4.0, t));
     if (sure <= 0.0) return vec2(0.0);
     vec2 px = 1.0 / vec2(textureSize(uCoast, 0));
     // (how far the first of the places up the beach lies from the line there, which column of the sea's that is in, and what a metre farther is up the beach and along)
@@ -584,7 +584,10 @@ export const SAND_LAY = /* glsl */ `
         if (w2 > 0.22 * w1) s2 = sandScan(i2, srel, swd, tc, sn, spx, sh2);
         sdShade = vec2(sh1, sh2);
       }
-      if (w2 > 0.0) sdX = smoothstep(-0.16, 0.16, (w1 - w2) / (w1 + w2) + clamp((s1.z - s2.z) * 0.6, -0.3, 0.3) * sdFr + (gn3.x - 0.5) * 0.3 * f3);
+      // (from the trodden sand to what the waves planed it goes over all of the stretch where both are read, a metre or so: in a quarter of that the
+      // two met in a ruled line, 25 Dec 2026)
+      float sdBd = 4.0 * sdWash * (1.0 - sdWash), sdBw = mix(0.16, 0.5, sdBd);
+      if (w2 > 0.0) sdX = smoothstep(-sdBw, sdBw, (w1 - w2) / (w1 + w2) + (clamp((s1.z - s2.z) * 0.6, -0.3, 0.3) * sdFr + (gn3.x - 0.5) * 0.3 * f3) * (1.0 - 0.7 * sdBd));
       vec4 sc = mix(s2, s1, sdX);
       // (the last waves have planed what was trodden, more the nearer the water: full pits up to a contour and none past it
       // drew that contour. A patch laid there keeps its own)
@@ -819,13 +822,14 @@ export const SAND_LOW = /* glsl */ `
   // places too, which lie farther up than the last one's: left out, their wet sand was cut off along the coast field's steps, 25 Dec 2026)
   if (uSwC.w > -50.0 && cBeach > 0.0 && cDw < max(max(uSwC.z, uSwC.w), max(uSwH.x, max(uSwH.y, uSwH.z))) + 5.0) {
     vec2 lr_ = sandReach(vRel.xz - uSwR.xy);
-    float lw_ = lr_.y < 1.0 ? sandWashed(cDw + (sandNoise(wxz * 0.11 + 3.1).x - 0.5) * 2.6 + (sandNoise(wxz * 0.9 + 7.7).x - 0.5) * 0.7, 0.0) : 0.0;
+    float lw_ = lr_.y < 1.0 ? sandWashed(cDw + (sandNoise(wxz * 0.11 + 3.1).x - 0.5) * 2.6, 0.0) : 0.0;
     lw_ = cBeach * mix(lw_, 0.95 * lr_.x, lr_.y) * (1.0 - gWet);
     // (planed by the waves: the trodden sand's bumps and spots gone from it, and what shines is the flat of the water in it)
     float lp_ = smoothstep(0.35, 0.72, lw_);
     mac = mix(mac, vec3(0.292, 0.231, 0.124) * mix(1.0, clamp(glum(mac) / 0.327, 0.6, 1.3), 0.25), 0.85 * lp_) * mix(1.0, 0.56, smoothstep(0.0, 0.62, lw_));
     gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), 0.96 * lp_));
-    tRough = mix(tRough, 0.22, smoothstep(0.68, 0.94, lw_));
+    // (as far up and as clear as the packed sand's film on High (kS, kG): begun at 0.68 and dull, it shone only right behind a wave, 25 Dec 2026)
+    tRough = mix(tRough, 0.14, smoothstep(0.48, 0.86, lw_));
     #ifdef RAIN_WET
     rwRuns = smoothstep(0.25, 0.6, lw_);
     #endif

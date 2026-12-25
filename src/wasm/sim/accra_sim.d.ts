@@ -304,6 +304,15 @@ export class Sim {
     sx_ptr(): number;
     sy_ptr(): number;
     sz_ptr(): number;
+    /**
+     * The ground round those off the roads, for their shadows (tilt.rs): how many heights are wanted, at `tilt_x`, `tilt_y`
+     * (east, north), to be written into `tilt_z`; then that they are
+     */
+    tilt_begin(): number;
+    tilt_commit(): void;
+    tilt_x(): number;
+    tilt_y(): number;
+    tilt_z(): number;
     touch_clear(): void;
     /**
      * how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
@@ -426,6 +435,11 @@ export interface InitOutput {
     readonly sim_sx_ptr: (a: number) => number;
     readonly sim_sy_ptr: (a: number) => number;
     readonly sim_sz_ptr: (a: number) => number;
+    readonly sim_tilt_begin: (a: number) => number;
+    readonly sim_tilt_commit: (a: number) => void;
+    readonly sim_tilt_x: (a: number) => number;
+    readonly sim_tilt_y: (a: number) => number;
+    readonly sim_tilt_z: (a: number) => number;
     readonly sim_touch_clear: (a: number) => void;
     readonly sim_touch_n: (a: number) => number;
     readonly sim_touch_sheet: (a: number) => number;

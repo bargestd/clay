@@ -602,8 +602,8 @@ Clouds and rain now take the flattened shadows of everyone in the street away to
 
 The player's own shadow (`gameShadows`, `docs/worklog/game-shadows-session.md`) is another session's work in some of the same files. It was in the pictures above and is not in this commit; `castSun` alone was taken from it.
 
-Still open: no boat is under way in the live world (a run is drawn in the editor), so no wake is seen there yet; at high tide waves run about 14 m up at Labadi and the front tables stand at 12 to 13; clothes and shoes do not darken when wet (Adam's); a horse's legs are stepped in the wet sand's
-mirror; nobody but the player and his car stirs the water by wading; one `GL_INVALID_OPERATION: glDrawArrays: Mismatch between texture format and sampler type` a page load on High, cause not looked for. Four heavy page loads in one tab run it out of wasm memory (models then lack their
+Still open: no boat is under way in the live world (a run is drawn in the editor), so no wake is seen there yet; at high tide waves run about 14 m up at Labadi and the front tables stand at 12 to 13; clothes and shoes do not darken when wet (Adam's); (a horse's legs stepped in the wet sand's
+mirror: "The faults that were left" below); nobody but the player and his car stirs the water by wading; one `GL_INVALID_OPERATION: glDrawArrays: Mismatch between texture format and sampler type` a page load on High, cause not looked for (not seen since: the same part). Four heavy page loads in one tab run it out of wasm memory (models then lack their
 textures): a fresh tab for each preset.
 
 TypeScript left in what was touched: handing the game's numbers to the workers and shaders (`main.ts`, `live.ts`, `life.ts`, `game.ts` `where`), GL calls and shader text. The tyres' marks (`tyres.ts`) are a small loop over at most sixteen vehicles that writes into three.js buffers, older than this work and not ported here.
@@ -641,7 +641,7 @@ The main session went through the game's shots and passed them; the fainter edge
 - **A fainter edge was left on Medium**, about 4.5 m from the eye, where the sand stopped asking the window what is wet and went by one number for the whole beach. Mended the same evening: the next part.
 - A strip newly come in was a guess of where the water had been. Now it is known: the next part.
 - From before: the legs and tail of a horse stepped in the wet sand's mirror; faint stripes under the canoe in it; the line between trodden and planed sand along the last wave's reach is sharp; Low's wet sand shines little; Medium's sand is a little
-  yellow for the first seconds; faint shoe prints with square corners in High's and Ultra's wet sand from 3 m.
+  yellow for the first seconds; faint shoe prints with square corners in High's and Ultra's wet sand from 3 m. (All but the yellow worked on since: "The faults that were left" below.)
 
 **TypeScript left, and why.** `sandWindow.ts` and `washRibbon.ts`: GL calls (two copies and a draw when the square moves) and shader text. The splash is Rust. `cargo test` of the crate: 39 passed; `tsc` clean.
 
@@ -680,7 +680,7 @@ where one had run 2 m farther than the mean, the wet sand stopped in an arc roun
 the full game at Labadi on all four presets (along the shore, out to sea, 3 m straight down, 25 m up, three moments each; a walk along the water's edge); the shore's own page on all four, on Medium also set down 150 m along the beach, walked, with a low sun, at night, and
 in rain just begun, two minutes old and ten. On Medium the dry tongue round the eye is gone; on Low the step in the wet sand and its ragged edge; on High and Ultra a dry or wet tongue 10 to 20 m off. Long rain looks as it did.
 
-**Still wrong.** Beyond about 60 to 80 m along the shore the one number for the whole beach still holds, giving way over 20 m; no edge was seen there. After a hitch the sand is a frame behind a climbing wave: a pale strip under the water's edge, about 0.3 m wide after 0.3 s at 1.5 m/s, gone
+**Still wrong** (then; see the next part). Beyond about 60 to 80 m along the shore the one number for the whole beach still holds, giving way over 20 m; no edge was seen there. After a hitch the sand is a frame behind a climbing wave: a pale strip under the water's edge, about 0.3 m wide after 0.3 s at 1.5 m/s, gone
 in a frame or two; in steps of 1/60 s only a few centimetres. Two of the game's shots (Low, Medium) show it 2 m wide. That fits the page standing still while its picture is taken, but it was not looked at in the game at a running frame rate. Not timed, and the terrain's texture count
 was not counted again (none was added). Seen in the pictures as it was too, and left: on Medium a walker's shadow cut off straight at its far end from 3 m above; the older ones listed further up.
 
@@ -698,6 +698,46 @@ Draws: none more in a still frame. Programs: +1 where there is a window (KNOWN_F
 GPU memory: +132 kB (160 rows of 103 texels at 8 bytes in the coast field's texture, now 103 by 3600)
 Module: accra_shore_bg.wasm 266,514 -> 277,571 bytes
 Per preset: no new Quality field; there with shorePrints and the sea (all four), nothing sent without them
+Bench flight: not run
+```
+
+## The faults that were left (25 Dec 2026)
+
+Kobina, 25 Dec: "fix the remaining faults you listed". One by one, what it was and what was done:
+
+- **A pale strip under a climbing wave after a hitch.** The sand was wetted from the waves of the frame before: `Beach.update` ran before the sea's own frame. The part that goes by the waves (`Beach.wash`: the reach, the window, the prints) is now called after it, in `main.ts` and on the shore's page. Same work, later in the frame.
+- **Shadows cut off straight on a slope.** The street people's and dogs' shadows were laid level at their feet, so on any rise the uphill end lay under the ground; on the beach, where the sun is over the sea, that was nearly all of it. `wasm/accra-sim/src/tilt.rs` now gives each person near the eye the slope they stand on, as whole turns added to the two headings of their record (no room of its own, no byte more a snapshot), and `materials.ts` lays the shape and the patch along it. On roads it is the road's own height; off them the worker is asked for four heights once every 0.7 m walked, 96 heights a step at most. A quad's rider has the quad's climb.
+- **The ruled line between trodden and planed sand.** Two kinds of sand were swapped in a quarter of the stretch where both are read. It takes all of it now, about a metre.
+- **Low's wet sand shone little**: its roughness stopped at 0.22 and only began to fall where the sand was nearly soaked. Now 0.14, from half wet.
+- **Square-cornered shoe prints a few metres off**: a print's picture that far away is four texels across, and what was left of it was cut to its square. A foot's print now fades inside a round as its picture gets coarse; tyres and hooves as they were.
+- **The far shore.** Past the 80 m the reach map covers, Low's wet edge broke into teeth a metre or two long: a second, finer noise used only there, gone now (one noise read less a pixel). The two answers now meet over 8 m, 68 to 76 m off, and not over 20. (The soft dark lobes in the dry sand 60 to 75 m off are not from that: they lie in the same place in every picture, the damp's own patches, and are as they were.)
+- **The horse's legs and tail stepped in the wet sand's mirror, stripes under the canoe.** Every pixel's ray took the same steps, and what is thinner than a step was met in one band of rows and missed in the next (`src/render/poolMirror.ts`). Each pixel's now begins at a place of its own; not a look more.
+- **The mismatched texture on High**: not seen in any run on the shore's page now, before these changes or after, with a trap set for it. The full game was not looked at.
+
+**Looked at.** The shore's page before and after, on Medium and High: along the wet edge, from 3 m, after a stutter, 60 to 110 m along the shore from 6 and 25 m up, the player walking (from behind, 3 and 6 m up), the horse and the canoe in rain. The strip, the ruled line, the boxes round the prints and the ruled patches under the canoe are gone.
+**Not looked at when this was committed** (Kobina: "commit your specific files now"): Low and Ultra after the changes, so Low's shine and its far edge are not seen yet; the horse's mirror on High, which stood in water in the pictures taken; the people's shadows on a slope; the full game on any preset.
+
+**Still wrong**
+
+- The sand is a little yellow for the first four seconds or so after loading, on all four presets. No light and none of the ground's or the sand's own settings changes meanwhile; what does was not found.
+- The player's shadow that was seen cut off on Medium: whole in every picture taken now, before and after. Either it was one of the street people's, or it shows somewhere else.
+- The small pale patch in shallow water seen once on Medium did not show again; not explained.
+- New: on Medium, some 74 m along, the wave's water can end in a corner where it steps about 1.5 m up the sand. By its shader that is the sea's timing from one stretch of a wave to the next; not the sand's, not changed.
+
+**TypeScript left, and why.** `beach.ts`, `sandGlsl.ts`, `sandWindow.ts`, `materials.ts`, `driver.ts`: GL calls and shader text. `sim.worker.ts` `tilts`: at most 96 heights a step handed from the ground's sampler (one wasm module, `accra-ground`) to the simulation's (another), one call into wasm each; the choosing and the sums are Rust. `cargo test` of `accra-sim`: 12 passed, one of them new (the slope is read back as it was sent, whatever the heading). `tsc` clean.
+
+```
+Perf: the faults that were left
+Scales with: people within 70 m of the eye, 24 of them asked a step; pixels of near sand
+Frame, before -> after: NOT TIMED (no timings until Kobina says so). By count:
+  main thread: nothing more (the same calls in another order); snapshot: not a byte more
+  simulation's worker, a step (20 a second): an eighth of those on the roads, four height sums each; 96 heights of the ground at most, 0 while nobody off the roads moves
+  the wet sand's mirror (High, Ultra): the same looks a pixel, a few sums more
+  shapes and patches of people: about ten more sums a vertex, no fetch
+  ground on Low past 60 m: one noise read less; on the others the same reads; a foot's print as it is pressed: a few sums a texel, once
+Draws, programs, GPU memory: none more
+Module: accra_sim_bg.wasm 758,278 -> 762,512 bytes
+Per preset: no new Quality field; the people's by Quality.gameShadows' and the street's own shadows, nothing where those are off
 Bench flight: not run
 ```
 
@@ -729,4 +769,24 @@ src/wasm/shore/accra_shore_bg.wasm (built 25 Dec, 21:17)
 src/wasm/shore/accra_shore.js
 src/wasm/shore/accra_shore.d.ts
 src/wasm/shore/accra_shore_bg.wasm.d.ts
+docs/worklog/shore-session.md
+
+Since 25e076e7 (the faults that were left). Where others changed a file too, only the part named is this session's:
+
+wasm/accra-sim/src/tilt.rs (new)
+wasm/accra-sim/src/lib.rs
+wasm/accra-sim/src/out.rs
+src/wasm/sim/accra_sim_bg.wasm (built 25 Dec, 22:00)
+src/wasm/sim/accra_sim.js
+src/wasm/sim/accra_sim.d.ts
+src/wasm/sim/accra_sim_bg.wasm.d.ts
+src/workers/sim.worker.ts
+src/npc/materials.ts
+src/npc/driver.ts
+src/render/shore/beach.ts
+src/render/shore/sandGlsl.ts
+src/render/shore/sandWindow.ts
+src/render/poolMirror.ts
+src/playground/shore.tsx
+src/main.ts (mine: the two lines that call `beach.update` and `beach.wash`)
 docs/worklog/shore-session.md

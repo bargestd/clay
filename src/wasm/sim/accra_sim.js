@@ -898,6 +898,39 @@ export class Sim {
         const ret = wasm.sim_sz_ptr(this.__wbg_ptr);
         return ret >>> 0;
     }
+    /**
+     * The ground round those off the roads, for their shadows (tilt.rs): how many heights are wanted, at `tilt_x`, `tilt_y`
+     * (east, north), to be written into `tilt_z`; then that they are
+     * @returns {number}
+     */
+    tilt_begin() {
+        const ret = wasm.sim_tilt_begin(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    tilt_commit() {
+        wasm.sim_tilt_commit(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    tilt_x() {
+        const ret = wasm.sim_tilt_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    tilt_y() {
+        const ret = wasm.sim_tilt_y(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    tilt_z() {
+        const ret = wasm.sim_tilt_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
     touch_clear() {
         wasm.sim_touch_clear(this.__wbg_ptr);
     }

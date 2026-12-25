@@ -2230,7 +2230,7 @@ async function main(): Promise<void> {
     leaves?.update(camera, sdt, p.y - ground, sNow / 1000);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     sandMap?.update(p);
-    if (beach && sandNear) { const sand = bySand = sandNear.update(p.x, -p.z, p.y - ground); touchers?.update(p.x, p.z, sand, terrainR!.u.uTide.value); beach.update(p, roadUniforms.uOrigin.value, sand); }
+    if (beach && sandNear) { const sand = bySand = sandNear.update(p.x, -p.z, p.y - ground); touchers?.update(p.x, p.z, sand, terrainR!.u.uTide.value); beach.update(p, sand); }
     turfMap?.update(p);                              // (the patches' map, when the camera has left its middle)
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)
@@ -2414,6 +2414,7 @@ async function main(): Promise<void> {
         }
       }
     }
+    beach?.wash(p, roadUniforms.uOrigin.value, bySand);      // (the sand, wet as far as this frame's waves: after the sea)
     // (without it the terrain paints the inland water itself; with gpuocean running it never does: its bed only; nor
     // where the editor hides the flat surface: inlandWater)
     terrainR?.setWaterOwned(gpuSea !== null || inlandBed || inLake);

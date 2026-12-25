@@ -26,6 +26,7 @@ mod placed;
 mod rides;
 mod sit;
 mod sound;
+mod tilt;
 pub mod touch;
 pub mod util;
 mod veh;
@@ -290,6 +291,8 @@ pub struct Sim {
     pub(crate) paths_fill: Vec<u32>,
     pub(crate) paths_up: Vec<f32>,
     pub(crate) paths_hits: u32,
+    /// how the ground lies under those on foot, for their shadows (tilt.rs)
+    pub(crate) tl: tilt::Tilts,
 }
 
 impl Sim {
@@ -406,7 +409,7 @@ impl Sim {
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
             drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, tl: tilt::Tilts::new(cfg.ped_cap + cfg.dog_cap), g,
         }
     }
 
@@ -449,8 +452,16 @@ impl Sim {
         let c = self.cam;
         let live = (self.cfg.veh_radius * 1.18).max(self.cfg.ped_radius * 1.25) + 1.5 * c.vx.hypot(c.vy) + 60.0;
         self.paths_ground.forget_box(x0, y0, x1, y1);
+        self.tilts_again();
         self.g.refresh_box(x0, y0, x1, y1, c.x, c.y, live)
     }
+    /// The ground round those off the roads, for their shadows (tilt.rs): how many heights are wanted, at `tilt_x`, `tilt_y`
+    /// (east, north), to be written into `tilt_z`; then that they are
+    pub fn tilt_begin(&mut self) -> usize { self.tilts_wanted() }
+    pub fn tilt_commit(&mut self) { self.tilts_given() }
+    pub fn tilt_x(&self) -> *const f32 { self.tl.x.as_ptr() }
+    pub fn tilt_y(&self) -> *const f32 { self.tl.y.as_ptr() }
+    pub fn tilt_z(&mut self) -> *mut f32 { self.tl.z.as_mut_ptr() }
     pub fn qx_ptr(&self) -> *const f32 { self.g.qx.as_ptr() }
     pub fn qy_ptr(&self) -> *const f32 { self.g.qy.as_ptr() }
     pub fn qz_ptr(&mut self) -> *mut f32 { self.g.qz.as_mut_ptr() }
@@ -759,6 +770,7 @@ impl Sim {
                     self.spawn_peds();
                 }
                 self.step_peds();
+                self.step_tilts();
             } else if self.p.n > 0 {
                 self.clear_peds();
             }

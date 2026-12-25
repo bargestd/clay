@@ -75,6 +75,16 @@ function profiles(s: Sim): void {
   s.profile_commit();
 }
 
+/** the ground round those off the roads who have gone a stride since it was last measured, for their shadows (wasm/accra-sim tilt.rs): at
+ *  most 96 heights a step */
+function tilts(s: Sim): void {
+  const n = s.tilt_begin();
+  if (!n || !memory || !drawn) return;
+  const buf = memory.buffer, x = new Float32Array(buf, s.tilt_x(), n), y = new Float32Array(buf, s.tilt_y(), n), z = new Float32Array(buf, s.tilt_z(), n);
+  for (let i = 0; i < n; i++) z[i] = drawn.at(x[i], y[i]);
+  s.tilt_commit();
+}
+
 /** The street paths near a point for the editor (wasm/accra-sim lib.rs paths_near): the heights its layers leave to the
  *  ground (no profile made there yet, and none kept from an answer before: pathgeom.rs GroundMemo) given here, with the
  *  ground the vehicles and walkers stand on (as profiles()), so the page does none of it; their places, listed at the
@@ -367,6 +377,7 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
   if (m.sea !== seaAt) { seaAt = m.sea; if (seaAt === seaAt) sim.set_sea(seaAt); }
   sim.step(m.dt, m.sigT, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
   profiles(sim);
+  tilts(sim);
   if (link) {
     gameViews(sim, memory);
     link.putNear(nearView!);

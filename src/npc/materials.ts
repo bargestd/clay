@@ -73,6 +73,8 @@ const READ = /* glsl */ `
   // a colour packed into one float by the simulation (square-root encoded, 8 bits a channel)
   vec3 unpackRGB(float f) { float r = floor(f / 65536.0); float g = floor((f - r * 65536.0) / 256.0); float b = f - r * 65536.0 - g * 256.0; vec3 c = vec3(r, g, b) / 255.0; return c * c; }
   vec3 turnY(vec3 p, float c, float s) { return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+  // how much the ground rises a metre along x and z under someone on foot: whole turns in their heading (wasm/accra-sim tilt.rs)
+  vec2 lifeTilt(float w) { float k = floor(w * 0.15915494 + 0.5) + 480.0; return (vec2(floor(k / 31.0), mod(k, 31.0)) - 15.0) * 0.02; }
   // a unit normal whatever comes in: a reduced mesh can carry a zero one, and one NaN pixel is the whole frame once bloom has it
   vec3 safeN(vec3 n) { float l = dot(n, n); return l > 1e-8 ? n * inversesqrt(l) : vec3(0.0, 1.0, 0.0); }
   // a lamp's lens: its own colour, or where that is too dark to be a lens (a model whose lamps' look was a texture lost
@@ -108,12 +110,14 @@ function base(u: LifeUniforms, shared: SharedUniforms, extra: Record<string, { v
 // redraw. three's ShadowMaterial supplies the test against the city's shadows, turned round: the flattened shape darkens
 // only ground the sun reaches, so a car under a building's shadow adds none of its own. A stencil bit keeps a pixel from
 // being darkened twice where shapes overlap. Not drawn at night.
+// Someone on foot's lies as the ground does under them (lifeTilt): level, its uphill end was under the sand, cut off along a line.
 const FLATTEN = /* glsl */ `
         {
           vec3 lG = mix(lA.xyz, lB.xyz, uAlpha);
+          vec2 lTilt = lifeTilt(lA.w), lRay = uSun.xz / max(uSun.y, 0.24);
           // along the rays; a low sun's shadow is cut off at about four times the height
-          transformed.xz -= uSun.xz / max(uSun.y, 0.24) * max(transformed.y - lG.y, 0.0);
-          transformed.y = lG.y + 0.04;
+          transformed.xz -= lRay * (max(transformed.y - lG.y - dot(lTilt, transformed.xz - lG.xz), 0.0) / max(1.0 - dot(lTilt, lRay), 0.5));
+          transformed.y = lG.y + dot(lTilt, transformed.xz - lG.xz) + 0.04;
         }`;
 /** a vehicle's on a climb: the ground goes up with it, as its body does (level, the uphill half of the shadow was under the
  *  ground, cut off along a line: the beach's quads, 25 Dec 2026). Across a slope the record says nothing */
@@ -1699,7 +1703,7 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
         vec2 dir = far > 0.02 ? normalize(away) : vec2(sin(yaw), cos(yaw)), q = position.xz * vec2(min(hs.x, hs.y) + 0.16, far * 0.8 + max(hs.x, hs.y) + 0.12);
         vec2 w = vec2(dir.y, -dir.x) * q.x + dir * (q.y + far * 0.8);`}
         vFeet = w;
-        vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03${stride === 3 ? ' + (floor(m.z) / 4000.0 - 0.5) * dot(w, vec2(s, c))' : ''}, w.y);
+        vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03${stride === 3 ? ' + (floor(m.z) / 4000.0 - 0.5) * dot(w, vec2(s, c))' : ' + dot(lifeTilt(a.w), w)'}, w.y);
         vFade = 1.0;`}
         vQ = position.xz;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
