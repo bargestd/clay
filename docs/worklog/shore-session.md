@@ -719,10 +719,10 @@ Kobina, 25 Dec: "fix the remaining faults you listed". One by one, what it was a
 
 **Still wrong**
 
-- The sand is a little yellow for the first four seconds or so after loading, on all four presets. No light and none of the ground's or the sand's own settings changes meanwhile; what does was not found.
+- (The yellow sand after loading: found and mended, next section.)
 - The player's shadow that was seen cut off on Medium: whole in every picture taken now, before and after. Either it was one of the street people's, or it shows somewhere else.
-- The small pale patch in shallow water seen once on Medium did not show again; not explained.
-- New: on Medium, some 74 m along, the wave's water can end in a corner where it steps about 1.5 m up the sand. By its shader that is the sea's timing from one stretch of a wave to the next; not the sand's, not changed.
+- (The small pale patch in shallow water on Medium: most likely the stirred sand, next section.)
+- New: on Medium, some 74 m along, the wave's water can end in a corner where it steps about 1.5 m up the sand. That is where two stretches of one wave meet: looked for in the sea's own sum over 200 m of shore and 100 s at three swells, the front never jumps, it turns by at most 20 cm in 25 cm there, and the shader's two waves are the sum's to the centimetre. As swash does; not changed.
 
 **TypeScript left, and why.** `beach.ts`, `sandGlsl.ts`, `sandWindow.ts`, `materials.ts`, `driver.ts`: GL calls and shader text. `sim.worker.ts` `tilts`: at most 96 heights a step handed from the ground's sampler (one wasm module, `accra-ground`) to the simulation's (another), one call into wasm each; the choosing and the sums are Rust. `cargo test` of `accra-sim`: 12 passed, one of them new (the slope is read back as it was sent, whatever the heading). `tsc` clean.
 
@@ -740,6 +740,39 @@ Module: accra_sim_bg.wasm 758,278 -> 762,512 bytes
 Per preset: no new Quality field; the people's by Quality.gameShadows' and the street's own shadows, nothing where those are off
 Bench flight: not run
 ```
+
+## What the full game showed (25 Dec 2026, evening)
+
+After 13c5bb12 the full game was opened at Labadi on all four presets (along the wet edge, from 3 m, from 25 m up, far off from 25 and 6 m, three people from above and beside). High and Ultra were right in every view, people's and dogs' shadows lie whole along the sand on all four, and no graphics error was logged on High or Ultra. Three things were mended:
+
+- **The sand yellow for the first seconds.** Not the light: `new THREE.Vector4()` begins with its fourth number at 1, and the fourth of `uRainAt` (`src/render/rainWet.ts`) is how far the sky has gone to the rain's grey. Every material began under a rain sky and eased out of it over some three seconds. Both of its vectors now begin at nought.
+- **On Low and Medium a wave's water lay on dry, trodden sand for up to two metres.** The sheet draws its front where the coast's field says it is so far up the beach; the sand was wetted that many metres along a straight way up. The field does not rise a metre a metre: measured at Labadi from 80 m one way to 120 m the other it rises 0.73 to 0.95, so ten metres up the two were 0.5 to 2.7 m apart (`wash` in `wasm/accra-sea`, its columns in `plain.rs`). Each column's edge is now put where the field has what the wash runs up, and the block says how steep the field is near the eye (header 9, `read.rs STEEP`) for the numbers the ground reads by the field itself (`wasm/accra-shore runs.rs`). The columns are told 12 m up and not 10. High and Ultra draw the water and wet the sand from the same columns; nothing changed for them.
+- **Pale streaks with a straight side in the shallows** (Ultra, where the horse had trotted; most likely the small pale patch seen once on Medium too). They are the clouds of sand feet stir up. The window keeps the thickest a cloud has been at a place until it has thinned out, and a cloud carried off by the backwash took its billows along, so they were combed into streaks. The billows and the torn rim now lie still on the ground and the cloud goes over them (`sandWindow.ts CLOUD_VS`, one sum moved). Low draws a cloud afresh each frame and is as it was.
+
+Looked at (25 Dec, late evening):
+- Shore page, Low and Ultra: the first seconds, the edge, after a stall, far, a walk's prints, rain and the canoe's mirror. The sand
+  keeps one colour from the first picture on.
+- Full game at Labadi, Medium and Low, 16 pictures each while waves climb and draw back: no water on the dry, printed sand, the edge
+  smooth near and far, shadows on the slope.
+- Stirred sand: the window's own map read back on High, before and after, four ages a second apart: combed streaks before, ragged
+  clouds that spread and thin after. Eight Ultra views of the shallows with the horse in them show no streaks, but the sea was at
+  another moment than in the views that had shown them, so the map is the proof.
+
+Not checked: the stirred sand in the full game, and on Medium and Ultra by the map (the same code draws it). Nothing timed.
+
+```
+Perf: the edge of the wash on Low and Medium
+Scales with: 128 columns a frame, whatever the coast; nothing on High and Ultra (their block is chain.rs)
+Frame, before -> after: NOT TIMED (no timings until Kobina says so). By count:
+  main thread, a frame: at most 7 readings of the coast field more a column (it stops within 2 cm), beside the 20 waves already summed for it; nothing allocated
+  GPU: nothing more
+Draws, programs, GPU memory: none more
+Module: accra_sea_bg.wasm 958,820 -> 959,272 bytes; accra_shore_bg.wasm 277,571 -> 277,642
+Per preset: no new Quality field; goes with Quality.surf over 0
+Bench flight: not run
+```
+
+`cargo test`: accra-sea 89 passed (one new: the edge handed out lies within 2 cm of the sheet's for fields that rise 0.73 to 1.1; it was up to 3.5 m off), accra-shore 43 passed. `tsc` clean.
 
 ## Files
 
@@ -789,4 +822,16 @@ src/render/shore/sandWindow.ts
 src/render/poolMirror.ts
 src/playground/shore.tsx
 src/main.ts (mine: the two lines that call `beach.update` and `beach.wash`)
+docs/worklog/shore-session.md
+
+Since 13c5bb12 (what the full game showed). All of it this session's:
+
+src/render/rainWet.ts
+src/render/shore/sandWindow.ts
+wasm/accra-sea/src/plain.rs
+wasm/accra-sea/src/read.rs
+wasm/accra-shore/src/runs.rs
+src/wasm/sea/accra_sea_bg.wasm
+src/wasm/shore/accra_shore_bg.wasm
+docs/research/sea-shore/CONTRACT.md (header 9, and the run-up of the plain block)
 docs/worklog/shore-session.md

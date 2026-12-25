@@ -252,7 +252,9 @@ impl Runs {
         if k > 0.0 {
             // (on the ground's own measure: from the mean waterline, not from where the tide has it now)
             let t = b[read::TIME] as f64;
-            self.mark(tip / k + up, high / k + up, t);
+            // (which the ground has by the coast field: read.rs STEEP)
+            let by = if b[read::STEEP] > 0.0 { b[read::STEEP] as f64 } else { 1.0 };
+            self.mark((tip / k + up) * by, (high / k + up) * by, t);
         }
         near <= (reach + 24.0) * (reach + 24.0)
     }

@@ -23,9 +23,10 @@ export const setRainWet = (n: number): void => { level = n; };
 export const rainWet = (): number => level;
 
 /** x how hard it rains (0..1), y how much has fallen (s of the heaviest rain), z 1 while it dries, w the clock (s) */
-const uRain = { value: new THREE.Vector4() };
-/** where the eye is within its 64 m of the world (w: how far the sky has gone to the rain's grey, 0..1), and which 64 m those are */
-const uRainAt = { value: new THREE.Vector4() }, uRainIs = { value: new THREE.Vector3() };
+const uRain = { value: new THREE.Vector4(0, 0, 0, 0) };
+/** where the eye is within its 64 m of the world (w: how far the sky has gone to the rain's grey, 0..1), and which 64 m those are.
+ *  (Four noughts: three makes a Vector4's last one 1, and the ground began under a rain sky, its light grey for the first seconds: 25 Dec 2026) */
+const uRainAt = { value: new THREE.Vector4(0, 0, 0, 0) }, uRainIs = { value: new THREE.Vector3() };
 let hard = 0.6, most = 0;
 /** a frame: how hard it rains and how long it has (Weather `state.rain`, `rained`), the clock, the eye; `dt` s on */
 export function rainFrame(rain: number, rained: number, clock: number, eye: THREE.Vector3, dt: number): void {

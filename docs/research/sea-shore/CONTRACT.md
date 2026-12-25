@@ -28,7 +28,7 @@ One flat block of 32-bit floats, written by `accra-sea` once a wash step, read b
 header, 16 floats
   0 version (1)      1 time, s          2 columns C         3 floats a column (8)
   4 nodes a column N 5 offset of columns 6 offset of nodes  7 tide level, m
-  8 longest run-up, m (22)   9 to 15 zero
+  8 longest run-up, m (22)   9 how much the coast field rises a metre up the beach near the eye (0: a metre; Low and Medium tell it)   10 to 15 zero
 columns, C x 8, in order along the shore
   0 x, 1 z   the still shoreline         2 nx, 3 nz  unit vector pointing up the beach
   4 tip      metres up the beach from the still shoreline to the wash's edge now (negative when drawn back)
@@ -315,7 +315,7 @@ Port 5391 is the beach session's page server, in use by the drinks session.
   splash made, never each frame.
 - (23 Dec, 05:30) The new bed is deeper than 01 has it, so that waves crash at the shore: bar's top 2.2 m under at 40 m off, trough 2.8 m, 3.5 m past it (`Bed::default` in `wasm/accra-sea/src/bed.rs`).
 - **The sea block from outside** (23 Dec, at the shore session's asking): `GpuOcean.block(on)` on High and Ultra; on Low and Medium the same layout from the plain sheet's own wash
-  (`wasm/accra-sea/src/plain.rs`, 128 columns, 16 nodes, run-up 10 m: read the header's numbers), only with `Quality.surf` over 0. `Shore.block(sea, on, x, z)` in `src/sea/live.ts` is the one call for both.
+  (`wasm/accra-sea/src/plain.rs`, 128 columns, 16 nodes, run-up 12 m: read the header's numbers), only with `Quality.surf` over 0. `Shore.block(sea, on, x, z)` in `src/sea/live.ts` is the one call for both.
 - **The rings' slot**: the sea reads them itself (`src/render/gpuocean/ripple.wgsl`), so the shore's `ripples.wgsl` holds only what makes them and `shore_ripple` is not needed. Group 0 of the sea's
   shaders: 22 the picture (rgba16float: height in m, slope along x, along z, foam 0 to 1), 23 its sampler, 24 a 32-byte uniform (least x, least z, one over the side, strength, four spare).
   `GpuOcean.gpu` is the device, `GpuOcean.setRipples` binds them once. Compiled in only with `ripples` in `createGpuSea`'s options (`Quality.shoreWater` over 0).

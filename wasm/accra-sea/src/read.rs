@@ -13,6 +13,9 @@ pub const AT_COLUMNS: usize = 5;
 pub const AT_NODES: usize = 6;
 pub const TIDE: usize = 7;
 pub const RUN_UP: usize = 8;
+/// how much the coast field rises a metre up the beach near the eye (0: not told, a metre): what the ground is told by that field takes the places along
+/// the columns by it (Low and Medium: plain.rs)
+pub const STEEP: usize = 9;
 pub const HEADER: usize = 16;
 /// the slope of the beach the wash runs on (vendor/chain.js SLOPE: the game's beach above the waterline)
 pub const SLOPE: f32 = 0.06;

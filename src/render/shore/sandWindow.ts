@@ -159,8 +159,10 @@ const CLOUD_VS = /* glsl */ `
   ${CLOUD_GLSL}
   void main() {
     vec2 off; float r, c; cloudAt(iA, iB, uAge - iA.w, off, r, c);
-    vC = aC.xy * 1.3; vP = iA.xy + vC * r; vK = vec2(c, iB.w);
-    vIn = (vP + off + uAt.xy) * uAt.z;
+    // (its billows and its torn rim lie where they are on the ground, and it goes over them: what is drawn stays till it has thinned out, and a cloud that
+    // took them along on the backwash was combed into streaks with ruled sides, 25 Dec 2026)
+    vC = aC.xy * 1.3; vP = iA.xy + off + vC * r; vK = vec2(c, iB.w);
+    vIn = (vP + uAt.xy) * uAt.z;
     gl_Position = c > 0.01 ? vec4((vec2(uAt.w, uAtZ) + vIn - vec2(mod(aC.z, 2.0), floor(aC.z * 0.5))) * 2.0 - 1.0, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const CLOUD_FS = /* glsl */ `
