@@ -802,4 +802,29 @@ Second round, 25 Dec 2026, 01:00 to 02:30, from the main session's look:
 - An upright step where the water's edge leaves the picture's top: the glow under the edge read the top row again for what lies over the picture. Now that counts as water. Seen gone at both ends of the edge in one Ultra picture; on High no
   picture had the edge there.
 - Hard patches on a fish at 20 cm: the camera's near plane, not the sea (the fish session's mend). A wider step in `faceAt` changed nothing to be seen and was taken out.
-- Open: thin scraps of the sea's colour at a hat's brim before a wave, Ultra (there without the change too).
+- Open, cause not found: thin scraps of the sea's colour beside a hat's brim, Ultra. Looked into the same afternoon, below.
+- 25 Dec, later: the net of light on a fish's flat triangles (`fromIn`, `up`), asked by the fish session. Five kinds at 3.6 m of water, High and Ultra, the same moment as it is, eased 0.7 towards 1, by a softer curve, and with no net on them:
+  the triangles are there only with the difference made four times stronger. Left as it was. Sharks and a low sun not tried.
+
+25 Dec 2026, 15:00 to 18:10, the scraps beside the hat (held moments of the shore's page, 1.1 m waves, the small canoe; not timed). **Not mended; the sea's code is as it was before.**
+- What they are: straight strips on the water itself, 10 pixels wide and 20 to 60 long at some five metres, that mirror less of the sky than what lies round them. They are in the sea's own picture with nobody in it; the hat is only where they were noticed.
+  Seen on Ultra in some of the moments. On High none was picked out in the pictures looked at (two views, 14 moments; six of them close), but they were not all gone through close; the swimming session's `g_high_tread_side2.jpg` has a small upright mark like them.
+- Not the cause, each switched off in the same moment with the marks still there: the reflections' march (`envReflect`), the mesh's levels (`seaLod`), `seaPlain`, the waves' own sheet, the swell's slope, the slope of the wind's waves, the clouds in the
+  mirror, the shade beside a hull, the wake. The rings round waders were switched off too, but whether there were any in the picture is not known: not ruled out.
+- Trap: `ocean.wakes = null` in a test leaves the last wakes in the shader's numbers, and an early "no wake" picture still had one. Read as nothing in the shader (`wakeAt` times 0) the marks stay.
+- What is left: the water's own colour (no mirror) has none of them, so it is how much it mirrors there. That goes by the normal and by the roughness of waves too small to see (`ns.lost`, from `sheetAt`'s variance, by the pixel's footprint `PF`), and the
+  roughness was never switched off by itself. Not proved. Next to it the surf's slope (`surfEta`) and its heaps (`churn`).
+- A drifting canoe's wake was tried as the cause (she drifts at 0.2 to 1.8 m/s; under 1.34 m/s her waves are shorter than the shortest that is drawn, `wake.wgsl` SHORTEST). Leaving those out took no mark away and was not put in.
+- The edges asked about (hat, rod and line, canoe's rim, stand-ins for hair and an umbrella) were clean on Ultra in the pictures looked at close. High: hat, rod and rim seen in a few pictures only, hair and umbrella not at all.
+
+Told by the swimming session, seen in its pictures, not looked into: pale patches under the trunks and along the bank of a lagoon (Ultra); a fishing boat's keel, propeller and rudder drawn as if no water stood before them (High). And, not checked here:
+`wasm/accra-sea/src/waves.rs` reads the waves half a texel, 0.45 m, beside where the shaders draw them (3.8 cm rms); its physics takes that off in `host.ts` `tellWaves`, floats, the wash and the level at the eye do not. To be mended in one change with it.
+
+TypeScript added: none.
+
+## Files
+
+Since b71f6328, this session's:
+
+docs/worklog/sea-session.md
+src/render/gpuocean/composite.ts (mine: `aboard` and the water's edge at the picture's top, both already in fe2710c2; what is uncommitted in it, `hullOf`'s `in_`, is another session's)
