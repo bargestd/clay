@@ -181,6 +181,15 @@ impl Heights {
         }
         now[0] * size
     }
+    /// the same as a mesh with cells `cell` m wide draws it (froth.wgsl windHigh): from a coarser copy of the picture the wider they are, and none of
+    /// it past some 2 m. That copy's softness is taken as it is for a wave of 4.2 m, the middle of the sheet's
+    pub fn height_in(&self, x: f64, z: f64, cell: f64) -> f64 {
+        let l = (cell * self.at[2] * N as f64).max(1.0).log2() + 0.9;
+        let left = 1.0 - smooth(2.4, 4.0, l);
+        if left <= 0.0 { return 0.0; }
+        let a = std::f64::consts::PI * l.exp2() / (self.at[2] * N as f64) / 4.2;
+        self.height(x, z) * left * if l > 0.9 { (a.sin() / a).powi(2) } else { 1.0 }
+    }
 }
 
 /// The strongest of the first sheet's waves, for the height at one place a frame: the water at the eye, which says what side of it the

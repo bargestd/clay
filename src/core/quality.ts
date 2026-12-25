@@ -785,6 +785,14 @@ export interface Quality {
    *  its caustics; only while gpuocean is the sea). Off: the sea's surface is the camera's floor, as with the plain
    *  sea, which has no inside. Costs nothing above the water */
   underwater: boolean;
+  /** the same under the plain sheet, which has no inside of its own: how far one sees under it (m); 0: its surface is the camera's floor. While the eye
+   *  is under, the city's haze is the water's and a plane lies over it (src/render/water/plainUnder.ts: 2 triangles, no pass, no texture); over the
+   *  water one comparison a frame */
+  plainUnder: number;
+  /** whoever and whatever is in a lagoon, a lake or a river seen through its water (src/render/gpuocean/lakeThings.ts), where gpuocean lays that water on
+   *  the ground alone. 0: drawn before it, as if it hung there. In the sea's composite pass: one texture read on what is not the ground, no draw,
+   *  no memory; off more than 60 m over the water. (The plain sheets of Low and Medium stand before what is under them by themselves) */
+  lakeThings: number;
   /** the sea bed's relief finer than its heightmap (31 m texels), in the terrain's normal: sand ripples a metre apart
    *  and low mounds (terrain.ts: the bed's mottling noise with its gradient, and two cosines; no lookup of its own).
    *  0: none (the branch is skipped). The bed is only drawn under the water, with the water hidden, or through its

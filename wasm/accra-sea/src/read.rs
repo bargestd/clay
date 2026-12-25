@@ -33,6 +33,10 @@ pub struct Water {
     /// the wash's edge here now, and the furthest it reached lately, on the same measure
     pub tip: f32,
     pub high: f32,
+    /// the surface's height at the wash's foot (`FOOT`), where the waves hand over to it, how deep it is there, and the way up the beach (x, z)
+    pub foot: f32,
+    pub start: f32,
+    pub up: [f32; 2],
 }
 
 /// the water at world (x, z), from the nearest column of the shore and the one beside it. None where there is no block, or
@@ -86,12 +90,15 @@ pub fn water_at(b: &[f32], x: f32, z: f32) -> Option<Water> {
     let (x0, z0, nx, nz) = (mix(q[0], p[0]), mix(q[1], p[1]), mix(q[2], p[2]), mix(q[3], p[3]));
     let s = (x - x0) * nx + (z - z0) * nz;
     let (tip, high, tide) = (mix(q[4], p[4]), mix(q[6], p[6]), b[TIDE]);
+    let up = [nx, nz];
+    let start = mix(b[nodes + best * n * 2], b[nodes + other * n * 2]).max(0.0);
+    let foot = tide + FOOT * SLOPE + start;
     if s <= FOOT {
         // (seaward of the wash: the sea's level until the wave tables are in the block)
-        return Some(Water { level: tide, depth: -s * SLOPE, speed: 0.0, s, tip, high });
+        return Some(Water { level: tide, depth: -s * SLOPE, speed: 0.0, s, tip, high, foot, start, up });
     }
     if s > tip {
-        return Some(Water { level: tide + s * SLOPE, depth: 0.0, speed: 0.0, s, tip, high });
+        return Some(Water { level: tide + s * SLOPE, depth: 0.0, speed: 0.0, s, tip, high, foot, start, up });
     }
     let f = ((s - FOOT) / (b[RUN_UP] - FOOT) * (n - 1) as f32).clamp(0.0, (n - 1) as f32);
     let i = (f as usize).min(n - 2);
@@ -101,5 +108,5 @@ pub fn water_at(b: &[f32], x: f32, z: f32) -> Option<Water> {
         b[o] * (1.0 - a) + b[o + 2] * a
     };
     let depth = mix(at(best, 0), at(other, 0)).max(0.0);
-    Some(Water { level: tide + s * SLOPE + depth, depth, speed: mix(at(best, 1), at(other, 1)), s, tip, high })
+    Some(Water { level: tide + s * SLOPE + depth, depth, speed: mix(at(best, 1), at(other, 1)), s, tip, high, foot, start, up })
 }

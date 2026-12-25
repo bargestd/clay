@@ -12,7 +12,7 @@ import type { Quality } from '../core/quality';
 import { DATA_ROOT, type Manifest } from '../data/manifest';
 import { GameMode } from '../game/game';
 import { CHR_CAP, CHR_OFF, CHR_REC, S, type CollideChunk } from '../game/shared';
-import type { TerrainData, TerrainSampler } from '../gen/terrainSampler';
+import { MeshGround, type TerrainData, type TerrainSampler } from '../gen/terrainSampler';
 import { Frame } from '../geo/frame';
 import { StreetLife } from '../npc/life';
 import type { SharedUniforms } from '../render/materials';
@@ -27,6 +27,7 @@ class BeachPool {
   onResult: (r: GenResponse, job: Job) => void = () => {};
   private next = 1;
   private readonly live = new Set<number>();
+  private drawn: MeshGround | null = null;
   constructor(private readonly frame: Frame, private readonly ground: TerrainSampler) {}
   submit(job: Omit<Job, 'id'>): Job {
     const j = { ...job, id: this.next++ } as Job;
@@ -36,8 +37,9 @@ class BeachPool {
       const part = j.file.startsWith('r|') ? 1 : j.file.startsWith('d|') ? 2 : 0, [cx, cy] = this.frame.chunkCentre(j.ci, j.cj), k = this.frame.chunk;
       const c: CollideChunk = { key: j.ci * 4096 + j.cj + part * (1 << 24), cx, cy, tiles: [], meshes: [], prims: new Float32Array(0), roads: new Float32Array(0), ms: 0 };
       if (part === 0) {
-        const n = 257, cell = k / (n - 1), h = new Float32Array(n * n);
-        for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) h[r * n + q] = this.ground.heightAt(cx - k / 2 + q * cell, cy + k / 2 - r * cell);
+        // (the ground as it is drawn, as src/gen/collide.ts has it: the curve through its corners stood up to 7 cm off that, and they stood on the
+        // lagoon's bed to half their shoes in it)
+        const n = 257, cell = k / (n - 1), h = Float32Array.from((this.drawn ??= new MeshGround(this.ground)).field(cx - k / 2, cy + k / 2, cell, n));
         c.tiles.push({ nx: n, nz: n, cell, e0: -k / 2, n0: k / 2, h });
       }
       this.onResult({ type: 'chunk', id: j.id, ci: j.ci, cj: j.cj, file: j.file, kind: j.kind, collide: c } as unknown as GenResponse, j);
@@ -75,7 +77,7 @@ export interface ShoreLife {
 }
 
 export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement; q: Quality; shared: SharedUniforms; ground: TerrainSampler; manifest: Manifest;
-  sun: () => THREE.Vector3; at: (along: number, inland: number) => SPt; heading: number; tide?: () => number }): ShoreLife {
+  sun: () => THREE.Vector3; at: (along: number, inland: number) => SPt; heading: number; tide?: () => number; water?: ConstructorParameters<typeof SeaFeed>[0]; craft?: CraftOptions; angling?: AnglingOptions }): ShoreLife {
   const { scene, renderer, camera, canvas, q, shared, ground, manifest, sun } = o, frame = new Frame(manifest.frame), dir = new THREE.Vector3();
   const height = (x: number, y: number) => ground.heightAt(x, y);
   const life = new StreetLife({ scene, renderer, camera, q, shared, dataRoot: DATA_ROOT, terrain: null as unknown as TerrainData, layer: 0, sun, sceneTarget: () => null, kitOnly: true });
@@ -132,6 +134,7 @@ export function shoreLife(o: { scene: THREE.Scene; renderer: THREE.WebGLRenderer
   };
   const ready = life.start().then(async () => {
     game.touch((post) => touchers.add('game', post));
+    if (o.water) game.setWater(new SeaFeed(o.water));
     game.start();
     game.setView('editor');
     animals.add(recs);

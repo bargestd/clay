@@ -10,7 +10,8 @@
 // Cost (perf-gate): per frame of the worker one copy of the input into wasm and one of the snapshot (16 kB) out; per
 // step one call. Allocation: none per step (the want list only when the set changes).
 import init, { Game, get_tune, set_tune, tune_info, tune_reset } from '../wasm/phys/accra_phys.js';
-import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, AD_STAND, ROADSIGN, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
+import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, AD_STAND, ROADSIGN, SNAP_LEN, ROLE_BOAT, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
+import { WATER_CLIPS } from '../game/water';
 import type { WorkerScope } from './protocol';
 import { MODELS } from '../npc/layout';
 import type { VehiclesJson } from '../npc/assets';
@@ -50,6 +51,8 @@ let running = false;
 const sound = new GameSound();
 /** the marks the characters' feet and the tyres leave, for the shore's worker (Quality.shorePrints) */
 const touch = new TouchOut();
+/** the water the page draws, into the physics (src/game/seaFeed.ts) */
+const sea = new SeaIn((buf) => post({ type: 'seaBack', buf }, [buf]), (v) => post({ type: 'waterHere', v }));
 
 // the message path's state (no shared memory)
 const axes = new Float32Array(IN_LEN);
@@ -735,6 +738,8 @@ scope.onmessage = (e: MessageEvent) => {
   } else if (m.type === 'params') {
     paramsNow = { ...paramsNow, ...m.values };
     graphs?.ctx.takeParams(m.values);
+  } else if (m.type === 'sea' || m.type === 'seaNoise' || m.type === 'seaBeach' || m.type === 'seaWindow' || m.type === 'waters' || m.type === 'waterAsk') {
+    sea.take(m);
   } else if (m.type === 'touch') {
     touch.set(m, game);
   } else if (m.type === 'link') {

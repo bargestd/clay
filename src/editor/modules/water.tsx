@@ -281,7 +281,7 @@ function inlandAgain(ms = 1200): void {
         // (the bodies with looks of their own: slots of their own in the inland water's looks)
         const custom = bodies.filter((e) => ownLook(e)).map((e) => ({ id: e.id, pts: ptsOf(e) as [number, number][], river: isRiver(e), width: Number(e.data.width ?? 16), params: bodyParams(e),
           more: e.data.more as Pt[][] | undefined, lines: e.data.lines as Line[] | undefined }));
-        return g.refreshInland({ classes: gp.classesNow(), w: gp.w, h: gp.h, data: host().terrain.t, levels, custom });
+        return g.refreshInland({ classes: gp.classesNow(), w: gp.w, h: gp.h, data: host().terrain.t, levels, custom, waters: `${DATA_ROOT}water.json` });
       });
     })).catch((err: unknown) => console.warn('inland water', err));
   }, ms);

@@ -8,7 +8,8 @@ use crate::character::State;
 use crate::vehicle::{astride, ROLE_QUAD};
 use crate::world::DT;
 use crate::{Game, CHR_CAP, VEH_CAP};
-use accra_touch::{kind, sole_press, MID, Sole, Step, Touch, Track, Writer, BIKE, BODY, BY_GAME, CAR, FOOT, LEFT, QUAD, RUN, SHOE, SLID, TRAINER, WHEEL};
+use accra_touch::{kind, sole_press, MID, Sole, Step, Touch, Track, Writer, BIKE, BODY, BY_GAME, CAR, FOOT, LEFT, QUAD, RUN, SHOE, SLID, TRAINER, WET, WHEEL};
+use accra_sea::heard::splash_heard as heard;
 use rapier3d::prelude::*;
 use wasm_bindgen::prelude::*;
 
@@ -124,8 +125,13 @@ impl Game {
             let Some(c) = b.colliders().first().and_then(|c| self.ph.w.colliders.get(*c)) else { continue };
             let a = c.compute_aabb();
             if a.mins.y > sea || a.mins.y - v.y * DT <= sea { continue; }
+            // (where the water itself is known its own face is told, and nothing over dry land; a vehicle's splash is water/cars.rs's and boat.rs's)
+            let known = self.water.any();
+            let level = if known { self.water.level(&self.ph, x, z) } else { Some(sea) };
+            let Some(level) = level.filter(|_| !known || !self.vehicles.iter().flatten().any(|v| v.body == h)) else { continue };
             let e = a.extents();
-            t.w.push(x, z, Touch { y: sea, dir: v.x.atan2(v.z), kind: kind(BODY, 0.5 * (e.x * e.z).max(0.0).sqrt().clamp(0.03, 2.5), 0, 0, h.into_raw_parts().0 & 255), press: v.length(), len: b.mass(), ..Touch::default() });
+            t.w.push(x, z, Touch { y: level, dir: v.x.atan2(v.z), kind: kind(BODY, 0.5 * (e.x * e.z).max(0.0).sqrt().clamp(0.03, 2.5), if known { WET } else { 0 }, 0, h.into_raw_parts().0 & 255), press: v.length(), len: b.mass(), ..Touch::default() });
+            if known { t.hear(x, level, z, v.length(), b.mass(), 128 + (h.into_raw_parts().0 & 127)); }
         }
     }
 }

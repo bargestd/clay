@@ -30,6 +30,8 @@ pub struct Camera {
     body: Option<RigidBodyHandle>,
     target: Vector,
     carry: Vector,
+    /// the water's face where the camera is (y), and whether what it follows is under it: it stays on the same side (water/people.rs)
+    pub water: Option<(f32, bool)>,
 }
 
 /// what the camera follows this step
@@ -48,8 +50,8 @@ pub struct Follow {
 
 impl Camera {
     pub fn new() -> Self {
-        Camera { pos: Vector::ZERO, rot: Rotation::IDENTITY, fov: 60.0, yaw: 0.0, pitch: -0.18, look_yaw: 0.0, look_pitch: 0.0, idle: 9.0, zoom: 1.0, dist: 6.0, started: false,
-            body: None, target: Vector::ZERO, carry: Vector::ZERO }
+        Camera { hold: false, pos: Vector::ZERO, rot: Rotation::IDENTITY, fov: 60.0, yaw: 0.0, pitch: -0.18, look_yaw: 0.0, look_pitch: 0.0, idle: 9.0, zoom: 1.0, dist: 6.0, started: false,
+            body: None, target: Vector::ZERO, carry: Vector::ZERO, water: None }
     }
 
     /// the way the camera looks (unit)
@@ -106,7 +108,9 @@ impl Camera {
         } else {
             self.idle += DT;
         }
-        self.look_yaw = (self.look_yaw - look_x).clamp(-std::f32::consts::PI, std::f32::consts::PI);
+        // (on past half a turn it comes round the other side: held there, whoever turned about under it dragged the look along with them)
+        let l = self.look_yaw - look_x;
+        self.look_yaw = l - std::f32::consts::TAU * (l / std::f32::consts::TAU).round();
         self.look_pitch = (self.look_pitch + look_y).clamp(-0.9, 0.6);
         if self.idle > 2.0 {
             // settle back behind
@@ -149,7 +153,10 @@ impl Camera {
             Some((_, t)) => (t - 0.35).max(0.6),
             None => self.dist,
         };
-        let goal = target - back * reach;
+        let mut goal = target - back * reach;
+        if let Some((level, under)) = self.water {
+            goal.y = if under { goal.y.min(level - 0.3) } else { goal.y.max(level + 0.28) };
+        }
         // a short spring on the place itself, so a bump of the car is not a jolt of the view
         self.pos = if self.pos == Vector::ZERO { goal } else { self.pos + (goal - self.pos) * (DT * 18.0).min(1.0) };
         // look at the target from there

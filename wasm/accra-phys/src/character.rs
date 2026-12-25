@@ -53,6 +53,8 @@ pub struct Moves {
     pub car_out: Option<(usize, [f32; 6])>,
     /// up a ladder a rung at a time, facing it (a loop that rises: board.rs climbs a truck's steps by it)
     pub ladder: Option<usize>,
+    /// in the water (character/swim.rs)
+    pub water: swim::Clips,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -393,6 +395,8 @@ impl Character {
         self.prev = self.pose;
         // (a cut stays until the snapshot has it: lib.rs write clears it)
         self.asked = want;
+        // (the water has them, whole: character/swim.rs)
+        let swims = self.state == State::Animated && self.swims(anim);
         match self.state {
             State::Seated => {
                 self.shown = false;
@@ -404,6 +408,7 @@ impl Character {
                     }
                 }
             }
+            State::Animated if swims => self.swim_step(ph, anim, gaits, want),
             // (an act, a climb: the whole body, moved by it)
             State::Animated if self.trav.whole() && anim.kit.is_some() => {
                 self.travel(ph, anim, gaits, want);
@@ -418,6 +423,10 @@ impl Character {
                     else if let Some(r) = self.rise.as_ref().filter(|_| self.state == State::GettingUp) { r.carry(DT * get(T::RiseRate), self.heading) }
                     else { Vector::ZERO };
                 // (the moves kit's: an old person's gaits, a crouch, a jump under way)
+                let (want, carry) = self.wade(ph, anim, want, carry);
+                if self.state == State::Down {
+                    return;
+                }
                 let asked = want;
                 let kit = self.state == State::Animated && anim.kit.is_some();
                 let (own, want, carry) = if kit { let (g, w, c) = self.trav_want(ph, anim, gaits, want); (Some(g), w, carry + c) } else { (None, want, carry) };
@@ -468,7 +477,7 @@ impl Character {
                 // (a pose handed over, blended into the clips' own)
                 if self.state == State::Animated && self.ease > 0.0 {
                     self.ease -= DT;
-                    let w = 1.0 - (self.ease / EASE).max(0.0);
+                    let w = 1.0 - (self.ease / self.ease_len).max(0.0);
                     let mut l = self.from;
                     blend(&mut l, &self.local, w * w * (3.0 - 2.0 * w));
                     self.local = l;
@@ -1159,6 +1168,7 @@ impl Character {
         self.gesture = None;
         self.queued = None;
         self.trav_stop();
+        self.dry();
         if self.state == State::Down || self.state == State::Seated {
             if let Some(r) = &self.ragdoll {
                 r.push(ph, impulse);
@@ -1222,6 +1232,10 @@ impl Character {
     }
 
     fn down(&mut self, ph: &mut Phys, anim: &Anim, g: &Gaits) {
+        // (in the water they float, and come to swimming: character/swim.rs)
+        if self.wash_down(ph, anim) {
+            return;
+        }
         let Some(r) = self.ragdoll.as_mut() else { self.state = State::Animated; return };
         // the muscles aim at the standing pose (the behaviour bends it into a fall when it falls)
         let mut aim = Local::default();
@@ -1325,12 +1339,15 @@ impl Character {
         self.gesture = None;
         self.queued = None;
         self.trav_stop();
+        self.dry();
         self.shown = false;
         self.ease = 0.0;
         self.state = if seated { State::Seated } else { State::Animated };
         self.cut = true;
         if !seated {
             self.pos = at;
+            // (where they are drawn too: in the water the stroke starts from there)
+            self.root = at;
             self.heading = heading;
             self.vel = Vector::ZERO;
         }

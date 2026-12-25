@@ -278,6 +278,21 @@ impl Surf {
         self.ages(s[3], s[4]);
     }
 
+    /// `follow` for one that is asked many times a second (the game's physics): where only the tide has moved the tables are made some steps
+    /// a call, as `step` makes them, not all of them in one
+    pub fn keep_up(&mut self, s: &[f64]) {
+        let whose = match s[6] { -1.0 => COAST, -2.0 => UNSET, k => k as usize };
+        let near = if s[7] < 0.0 { usize::MAX } else { s[7] as usize };
+        if whose == UNSET || whose != self.whose || near != self.near || self.made.iter().any(|m| m.is_nan()) { return self.follow(s); }
+        self.on = s[0]; self.tide = s[2]; self.ease = s[5]; self.at = [s[3], s[4]];
+        let behind = |b: &usize| (self.made[*b] - self.tide).abs();
+        let b = self.making.as_ref().map(|m| m.0).or_else(|| (0..BLOCKS).filter(|b| behind(b) >= TIDE_STEP).max_by(|a, b| behind(a).total_cmp(&behind(b))));
+        if let Some(b) = b { self.go(b, STEPS / FRAMES + 1); }
+        self.at_time(s[1]);
+    }
+    /// the waves as they are at another moment of their clock, all else as it was
+    pub fn at_time(&mut self, time: f64) { self.time = time; self.ages(self.at[0], self.at[1]); }
+
     /// a frame: the clock, the waves, a table if the tide has moved, some of the map. (x, y): the camera, east and north
     pub fn step(&mut self, dt: f64, x: f64, y: f64) {
         self.time += dt;
@@ -434,9 +449,11 @@ impl Surf {
 
     /// the surf's surface over the still sea at world (x, y north), `s` m off the mean waterline, `calm` how sheltered it is;
     /// and how broken the water is there (0 to 1). surf.wgsl surfHere and surfEta
-    pub fn height(&self, x: f64, y: f64, s: f64, calm: f64) -> (f64, f64) {
+    pub fn height(&self, x: f64, y: f64, s: f64, calm: f64) -> (f64, f64) { let h = self.height_in(x, y, s, calm); (h.0, h.1) }
+    /// the same, and how wide the cells of the mesh are that draws it there (m; 0: as fine as any): what stands on it is faded by that (waves.rs held)
+    pub fn height_in(&self, x: f64, y: f64, s: f64, calm: f64) -> (f64, f64, f64) {
         let on = self.share_on(s, calm);
-        if on <= 0.001 || s < -crate::surf::IN { return (0.0, 0.0); }
+        if on <= 0.001 || s < -crate::surf::IN { return (0.0, 0.0, 0.0); }
         self.height_at(x, y, s, on, &self.spot(x, y), &self.out(s))
     }
     fn share_on(&self, s: f64, calm: f64) -> f64 { self.on * self.ease * (1.0 - calm) * (1.0 - smooth(0.6 * self.reach, self.reach, s)) }
@@ -465,7 +482,7 @@ impl Surf {
         }
     }
 
-    fn height_at(&self, x: f64, y: f64, s: f64, on: f64, spot: &Spot, out: &Out) -> (f64, f64) {
+    fn height_at(&self, x: f64, y: f64, s: f64, on: f64, spot: &Spot, out: &Out) -> (f64, f64, f64) {
         let Spot([bar, share, late, own]) = *spot;
         // (the third of a wave's four is its clock; the way's is its speed, never less than 0)
         let between = |k: usize, a: f64, b: f64, f: f64| if k == 2 { crate::surf::stage(a, b, f) } else { a + (b - a) * f };
@@ -522,7 +539,32 @@ impl Surf {
         let len = (xp + xq).max(1.0);
         let f = (xp / (xp + xq).max(0.1)).clamp(0.0, 1.0);
         let low = (mix(hp, hq, f) * (1.0 / (kp * len)).min(0.45)).min(0.3 * d);
-        (hp * back + front - low, (bq * (1.0 - smooth(0.8, 1.1, xq / toe))).max(bp * (1.0 - smooth(1.5, 5.5, xp / hp.max(0.12)))))
+        (hp * back + front - low, (bq * (1.0 - smooth(0.8, 1.1, xq / toe))).max(bp * (1.0 - smooth(1.5, 5.5, xp / hp.max(0.12)))), self.row(s, xp, xq, wide, toe, bq))
+    }
+    /// how far apart the rows of the surf's mesh lie at a place `xp` m behind one crest and `xq` before the next (surfMesh.wgsl sheetPiece `dx`): close on
+    /// a wave's front, and up to some metres on its long back. `wide`, `toe`, `heap`: how wide that front is, how far its foot, how much of a heap it is
+    fn row(&self, s: f64, xp: f64, xq: f64, wide: f64, toe: f64, heap: f64) -> f64 {
+        // (the mesh lies from the wash's ribbon, REST_DEPTH / slope + 3.5 m out, to SHEET_OUT)
+        let foot = 0.25 / SHORE_SLOPE - 0.5 - self.up();
+        let there = smooth(foot + 3.0, foot + 5.0, s) * (1.0 - smooth(108.0, 111.0, s));
+        if there <= 0.0 { return 0.0; }
+        let dx = if xp <= xq {
+            let half = (0.5 * (xp + xq)).min(111.0 - s + xp).max(0.01);
+            half * 1.5 / 19.0 * (xp / half).min(1.0).cbrt()
+        } else {
+            let half = (xq + s - (s + 0.5 * (xq - xp)).max(foot)).max(0.01);
+            let fit = (0.7 * half / (4.0 * wide)).min(1.0) * wide;
+            let last = mix(4.0 * fit, toe, heap);
+            if xq <= last {
+                let u = xq / fit;
+                mix(if u < 0.3 { 0.033 * fit } else if u < 0.8 { 0.083 * fit } else { 0.48 * fit * ((u - 0.8) / 3.2).min(1.0).cbrt() }, 0.036 * toe, heap)
+            } else {
+                let rest = (half - last).max(0.01);
+                let w = ((xq - last) / rest).min(1.0).cbrt();
+                mix(rest, half, w * w) * 1.5 * w / 18.0
+            }
+        };
+        dx * there
     }
 }
 

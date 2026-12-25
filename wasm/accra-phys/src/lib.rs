@@ -107,6 +107,8 @@ pub struct Game {
     surface: surface::Surface,
     /// what touches the ground near the camera, written down for the shore (touch.rs; off: nothing)
     touch: touch::Touching,
+    /// the water at a place (water.rs)
+    pub(crate) water: water::Water,
     part: (u32, f64, f64),
     /// the pose at the wheel (rage.rs set_seat_pose), and road rage's watch (rage.rs)
     seat: Option<anim::Local>,
@@ -443,6 +445,7 @@ impl Game {
             car_in: marked(get(9), 4),
             car_out: marked(get(10), 10),
             ladder: get(11),
+            water: self.gaits.moves.water,
         };
     }
 
@@ -554,6 +557,8 @@ impl Game {
 
     /// One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
     pub fn step(&mut self, first: bool) {
+        // (the sea as it is at this step's own time, for all who are in it: water.rs)
+        self.water.step(&self.ph);
         let i = &self.input;
         let pressed = if first { i[IN_PRESSED] as u32 } else { 0 };
         let (look_x, look_y, zoom) = if first { (i[IN_LOOK_X], i[IN_LOOK_Y], i[IN_ZOOM]) } else { (0.0, 0.0, 0.0) };
@@ -632,6 +637,7 @@ impl Game {
                 else if v.auto.is_some() { v.autopilot(&self.ph) }
                 else if v.free { Drive::default() }
                 else { Drive { brake: 1.0, handbrake: 1.0, ..Drive::default() } };
+            v.drive = self.water.cars.drive(k, v.speed, v.drive);
             // (a quad on sand handles as one: is it off the carriageways?)
             if v.role == ROLE_QUAD {
                 let t = self.ph.w.bodies[v.body].translation();
@@ -643,6 +649,8 @@ impl Game {
                 v.step(&mut self.ph);
             }
         }
+        // (in the water: water/cars.rs)
+        self.cars_wet();
         if let Some(t) = self.leaving {
             let speed = self.veh(self.possessed).map(|v| v.speed.abs()).unwrap_or(0.0);
             self.leaving = Some(t + world::DT);
@@ -654,6 +662,10 @@ impl Game {
         // (walking to a vehicle's door to get in: board.rs; a direction held gives it up)
         let board_want = self.board_want(move_x.abs() + move_y.abs() > 0.1);
         let board_want = board_want.or_else(|| self.bike_want(move_x.abs() + move_y.abs() > 0.1));
+        let board_want = board_want.or_else(|| self.craft_want(move_x.abs() + move_y.abs() > 0.1));
+        self.people_wet(self.cam.aim(), move_x, move_y, i_held, pressed);
+        let board_want = board_want.or_else(|| self.swim_want(move_x.abs() + move_y.abs() > 0.1));
+        let mut walks = Vector::ZERO;
         if let Some(a) = self.anim.as_ref() {
             // the player walks the way the camera looks: forward is the view along the ground
             let fwd = Vector::new(view.x, 0.0, view.z).normalize_or(Vector::X);
@@ -678,11 +690,15 @@ impl Game {
                     if kit && pressed & B_SHOVE != 0 {
                         c.dive(&self.ph, a, want);
                     }
-                    if pressed & B_CROUCH != 0 && c.state == State::Animated {
+                    if pressed & B_CROUCH != 0 && c.state == State::Animated && !c.swim.on() {
                         if kit && held & B_SPRINT == 0 { c.duck(&self.ph); } else { c.crawl = !c.crawl; }
                     }
                 }
             }
+            // (someone swimming walks nowhere: up against a craft they take hold of her side, they do not push her off)
+            let swims = self.chars.get(self.player.max(0) as usize).and_then(|c| c.as_ref()).is_some_and(|c| c.swim.on());
+            walks = want;
+            self.deck_want = if on_foot && !swims { want } else { Vector::ZERO };
             let want = board_want.unwrap_or(want);
             // (the player's breathing, into their chest: character.rs breathe)
             let breath = (self.stamina.pant * tune::get(tune::T::StamPant), self.stamina.breath, self.stamina.tired);
@@ -692,10 +708,12 @@ impl Game {
                 c.step(&mut self.ph, a, &self.gaits, if k as i32 == self.player && on_foot { want } else if k as i32 == self.player { Vector::ZERO } else { c.stroll });
             }
         }
+        self.people_board();
+        let wet = self.player_effort();
         // the player's energy and sweat, by what their body did this step: on their feet by how fast they went along the
         // ground and how steeply up; at the wheel, down or getting up, at rest
         if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0) {
-            let doing = if c.state == State::Animated && self.possessed < 0 {
+            let doing = if let Some(d) = wet { d } else if c.state == State::Animated && self.possessed < 0 {
                 stamina::Doing::Feet { speed: Vector::new(c.vel.x, 0.0, c.vel.z).length(), grade: c.climb().tan() }
             } else {
                 stamina::Doing::Rest
@@ -787,7 +805,8 @@ impl Game {
                 // (a game vehicle; or, the player on foot being the one who feels them, a car of the street's: -1)
                 let Some(vs) = self.vehicles.iter().position(|v| v.as_ref().is_some_and(|v| v.body == car)).map(|v| v as i32)
                     .or_else(|| self.traffic.car_of(car).map(|_| -1)) else { continue };
-                let vel = self.ph.w.bodies[car].linvel();
+                // (a craft only when she runs at them: water/people.rs)
+                let Some(vel) = self.hull_hit(k, vs, self.ph.w.bodies[car].linvel()) else { continue };
                 if vel.length() < tune::get(tune::T::HitMin) {
                     continue;
                 }
@@ -1521,8 +1540,9 @@ impl Game {
             }
             let t = self.ph.w.bodies[v.body].translation();
             let m = &self.models[v.model as usize * MODEL_REC..];
-            let d = (Vector::new(t.x - me.x, 0.0, t.z - me.z)).length() - m[1] * 0.5;
-            if d < radius && d < best.1 {
+            let gap = self.craft_gap(k, me);
+            let d = gap.unwrap_or((Vector::new(t.x - me.x, 0.0, t.z - me.z)).length() - m[1] * 0.5);
+            if d < if gap.is_some() { afar } else { radius } && d < best.1 {
                 best = (k as i32, d);
             }
         }
@@ -1598,6 +1618,12 @@ impl Game {
         if self.leaving.is_some() {
             return true;
         }
+        if self.afloat(self.possessed).is_some() {
+            return self.craft_leave(now);
+        }
+        // (in deep water nobody steps out onto the ground: water/cars.rs)
+        let wet = self.car_wet(self.possessed);
+        let now = now || wet.is_some();
         if !now && self.board_out() {
             return true;
         }
@@ -1625,7 +1651,8 @@ impl Game {
             .map(|(_, t)| at.y + 2.0 - t).unwrap_or(at.y);
         self.possessed = -1;
         if let Some(Some(c)) = self.chars.get_mut(self.player.max(0) as usize).filter(|_| self.player >= 0) {
-            c.seat(&mut self.ph, false, Vector::new(at.x, ground, at.z), heading);
+            let y = wet.map_or(ground, |level| water::cars::out_at(at.y, level));
+            c.seat(&mut self.ph, false, Vector::new(at.x, y, at.z), heading);
         }
         if let Some(Some(v)) = self.vehicles.get_mut(slot) {
             v.running = false;
@@ -1784,8 +1811,7 @@ impl Game {
         o[S_PLAYER] = self.player as f32;
         o[S_ENERGY] = self.stamina.energy;
         o[S_TIRED] = self.stamina.tired;
-        o[S_SWEAT] = self.stamina.sweat;
-        o[S_WET] = self.stamina.wet;
+        [o[S_SWEAT], o[S_WET]] = self.stamina.wetness();
         o[S_PACE] = (self.stamina.level + 4 * self.pace) as f32;
         o[S_SEA] = self.water.wants(self.focus[0], self.focus[1]) as f32;
         o[S_GRIPS..S_GRIPS + 2].copy_from_slice(&closed);
@@ -1877,7 +1903,8 @@ impl Game {
         o[S_MODE] = 0.0;
         if self.possessed < 0 && self.player >= 0 {
             if let Some(Some(c)) = self.chars.get(self.player as usize) {
-                o[S_MODE] = if c.state == State::Down { 4.0 } else { 1.0 };
+                o[S_MODE] = if c.state == State::Down { 4.0 } else if c.swim.on() { 6.0 } else { 1.0 };
+                o[S_BREATH] = c.swim.breath;
                 o[S_SPEED] = c.vel.length();
                 let (p, q) = (self.cam.pos, self.cam.rot);
                 o[S_CAM..S_CAM + 8].copy_from_slice(&[p.x, p.y, p.z, q.x, q.y, q.z, q.w, self.cam.fov]);

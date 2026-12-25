@@ -11,11 +11,16 @@ name = "accra-phys"
 version = "0.1.0"
 dependencies = [
  "accra-clips",
+ "accra-sea",
  "accra-touch",
  "rapier3d",
  "serde_json",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "accra-sea"
+version = "0.1.0"
 
 [[package]]
 name = "accra-touch"

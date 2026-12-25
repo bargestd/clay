@@ -571,14 +571,28 @@ export class PlainSurf {
    *  `update` left them: a view of the module's memory. `coast`: the coast field, taken in when it is first asked for */
   block(coast: CoastGrid, x: number, z: number): Float32Array {
     const k = this.k;
-    if (!this.hasCoast) {
-      this.hasCoast = true;
-      k.set_coast(coast.bounds[0], coast.bounds[3], coast.res, coast.w, coast.h, coast.rows, coast.data.length / 4);
-      for (let o = 0; o < coast.data.length; o += 1 << 18) k.coast_texels(coast.data.subarray(o, o + (1 << 18)));
-    }
+    this.coastIn(coast);
     const n = k.film(x, z), at = k.film_ptr(), m = seaMemory();
     if (this.film.buffer !== m.buffer || this.film.byteOffset !== at || this.film.length !== n) this.film = new Float32Array(m.buffer, at, n);
     return this.film;
+  }
+  private coastIn(coast: CoastGrid): void {
+    if (this.hasCoast) return;
+    this.hasCoast = true;
+    this.k.set_coast(coast.bounds[0], coast.bounds[3], coast.res, coast.w, coast.h, coast.rows, coast.data.length / 4);
+    for (let o = 0; o < coast.data.length; o += 1 << 18) this.k.coast_texels(coast.data.subarray(o, o + (1 << 18)));
+  }
+  /** for whoever is in the water (src/game/seaFeed.ts): the surf's waves now (swell.rs state), and how far off the shore the places round about are,
+   *  `n` a side of the coast field's own texels from (`i`, `j`), half floats, less than 0 at sea */
+  surfState(): Float64Array { return this.k.state(); }
+  shoreWindow(coast: CoastGrid, i: number, j: number, n: number): Uint16Array {
+    this.coastIn(coast);
+    const near = this.uniforms.uNear.value as THREE.DataTexture, r = this.uniforms.uNearR.value as THREE.Vector4, im = near.image as { data: Uint8Array; width: number; height: number };
+    const res = 1 / (r.z * im.width), x0 = coast.bounds[0] + i * coast.res, z0 = -coast.bounds[3] + j * coast.res, side = Math.ceil((n * coast.res) / res) + 1;
+    const a = Math.max(0, Math.floor((x0 - r.x) / res)), b = Math.max(0, Math.floor((z0 + r.y) / res)), w = Math.max(0, Math.min(side, im.width - a)), h = Math.max(0, Math.min(side, im.height - b));
+    const cut = new Uint8Array(w * h * 2);
+    for (let q = 0; q < h; q++) cut.set(im.data.subarray(((b + q) * im.width + a) * 2, ((b + q) * im.width + a + w) * 2), q * w * 2);
+    return this.k.shore_window(i, j, n, cut, w, r.x + a * res, -r.y + b * res, res);
   }
   private hasCoast = false;
   private film = new Float32Array(0);

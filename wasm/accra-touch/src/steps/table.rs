@@ -158,4 +158,22 @@ pub const CLIPS: &[Clip] = &[
     Clip { len: 136, falls: &[] },
     // sitPhone
     Clip { len: 60, falls: &[] },
+    // callStand
+    Clip { len: 124, falls: &[Fall { foot: 0, from: 0.0, to: 123.0, x: -0.0038, z: 0.0518, dir: 0.2440 }, Fall { foot: 1, from: 0.0, to: 123.0, x: -0.2363, z: 0.0346, dir: -0.2787 }] },
+    // callStandF
+    Clip { len: 96, falls: &[Fall { foot: 0, from: 0.0, to: 95.0, x: 0.2216, z: 0.0519, dir: 0.5482 }, Fall { foot: 1, from: 0.0, to: 95.0, x: 0.0146, z: -0.0401, dir: -0.1122 }] },
+    // callStandL
+    Clip { len: 124, falls: &[Fall { foot: 0, from: 0.0, to: 123.0, x: 0.2363, z: 0.0346, dir: 0.2787 }, Fall { foot: 1, from: 0.0, to: 123.0, x: 0.0038, z: 0.0518, dir: -0.2440 }] },
+    // textStand
+    Clip { len: 108, falls: &[Fall { foot: 0, from: 0.0, to: 107.0, x: 0.2109, z: 0.0651, dir: 0.3368 }, Fall { foot: 1, from: 0.0, to: 107.0, x: -0.0782, z: -0.0058, dir: -0.3619 }] },
+    // textStandF
+    Clip { len: 122, falls: &[Fall { foot: 0, from: 0.0, to: 121.0, x: 0.1924, z: 0.0704, dir: 0.4908 }, Fall { foot: 1, from: 0.0, to: 121.0, x: -0.0121, z: -0.0281, dir: -0.1562 }] },
+    // walkCall
+    Clip { len: 35, falls: &[Fall { foot: 0, from: 10.0, to: 24.0, x: 0.0532, z: 0.3137, dir: 0.0847 }, Fall { foot: 1, from: 27.0, to: 40.0, x: -0.0664, z: 0.3086, dir: -0.1420 }] },
+    // walkCallF
+    Clip { len: 35, falls: &[Fall { foot: 0, from: 8.0, to: 22.0, x: 0.0736, z: 0.3212, dir: -0.0901 }, Fall { foot: 1, from: 26.0, to: 40.0, x: -0.0602, z: 0.3015, dir: -0.0127 }] },
+    // walkCallL
+    Clip { len: 35, falls: &[Fall { foot: 1, from: 10.0, to: 24.0, x: -0.0532, z: 0.3137, dir: -0.0847 }, Fall { foot: 0, from: 27.0, to: 40.0, x: 0.0664, z: 0.3086, dir: 0.1420 }] },
+    // walkHold
+    Clip { len: 35, falls: &[Fall { foot: 0, from: 10.0, to: 24.0, x: 0.0532, z: 0.3137, dir: 0.0847 }, Fall { foot: 1, from: 27.0, to: 40.0, x: -0.0664, z: 0.3086, dir: -0.1420 }] },
 ];

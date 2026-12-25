@@ -23,6 +23,7 @@ import { FLOAT_ABOVE, FLOAT_UNDER } from '../kit/material';
 import { memory } from '../../stream/memory';
 import { HULLS_ROUND, HULLS_ROUND_PARS, SEA_LIGHT, SURF_PARS } from './surfGlsl';
 import { EYE_NEAR, PORT } from './port';
+import { LAKE_MAIN, LAKE_PARS, lakeSigma } from './lakeThings';
 
 /** how far off the shafts of light are followed with the eye by the water's new look (m) */
 const GOD_FAR = 60;
@@ -38,7 +39,7 @@ const FRAG = /* glsl */ `
   uniform float uSwash;
   #if SURF > 0
   /** who stands in the wash (x, z, how far round it goes for: 0 nobody) and how high the water stands there: wade() */
-  uniform vec4 uWade[4];
+  uniform vec4 uWade[8];
   #endif
   uniform float uHaze;
   uniform vec3 uFogColor;
@@ -356,11 +357,17 @@ const FRAG = /* glsl */ `
   }
   #endif
   #endif
+  #if SURF > 0
+  ${LAKE_PARS}
+  #endif
   void main() {
     vec4 c = texture2D(tColor, vUv);
     #if ENV_STEPS > 0
     // (inland water the terrain laid, marked in alpha: the surroundings in it, and nothing of the sea there)
     if (uEnvIn.x > 0.0 && abs(c.a - ${WATER_MARK.toFixed(3)}) < 0.025) { gl_FragColor = vec4(envInland(c.rgb), 1.0); return; }
+    #endif
+    #if SURF > 0
+    ${LAKE_MAIN}
     #endif
     vec4 o = uSeaOn > 0.5 ? texture2D(tOcean, vec2(vUv.x, 1.0 - vUv.y)) : vec4(0.0);
     #if SURF > 0
@@ -411,7 +418,7 @@ const FRAG = /* glsl */ `
     // before them is for the sea's own frame to say. That mark is a plane bent along her, and the short waves at her side and her own wake stand off
     // it by a hand or two: by it alone the foam along her side showed in dashes, her sternpost was cut off square, and a strip of a jet ski's bottom
     // stood in the water before her, 24 Dec 2026
-    if (uHullN > 0.5 && z < 1.0 && ((c.a > ${(FLOAT_ABOVE - 0.03).toFixed(3)} && c.a < (port ? ${(FLOAT_ABOVE + 0.03).toFixed(3)} : ${(FLOAT_ABOVE - 0.025 + (0.05 / 0.4) * 0.28).toFixed(4)})) || abs(c.a - ${FLOAT_UNDER.toFixed(3)}) < 0.015)) hull = hullOf(uCamPos + rel);
+    if (uHullN > 0.5 && z < 1.0 && ((c.a > ${(FLOAT_ABOVE - 0.03).toFixed(3)} && c.a < (port ? ${(FLOAT_ABOVE + 0.03).toFixed(3)} : ${(FLOAT_ABOVE - 0.025 + (0.05 / 0.4) * 0.28).toFixed(4)})) || abs(c.a - ${FLOAT_UNDER.toFixed(3)}) < 0.015)) hull = hullOf(uCamPos + rel, false);
     if (coded && hull >= 0) {
       // (what lies behind a boat nearer than this one stands before this one)
       vec4 k = part * vec4(lessThan(behind, vec4(float(hull))));
@@ -587,11 +594,14 @@ const FRAG = /* glsl */ `
     #if SURF > 0
     // (but not what of it is under the water it stands in: the wash runs up over the sea's own level, and feet in it to the shin were as dry
     // as on the sand. How high the water is there is not known here, so whoever wades says it: 24 Dec 2026)
+    // (and by that alone, over the sea's own level and under it: on a crest a swimmer was cut off along that level, dry over it, and in a trough
+    // his shoulders lay under water that was not there, 25 Dec 2026. Where two tell of a place, between them by how near each is)
     float wades = 0.0;
-    if (stands) {
+    if (uWade[0].w > 0.0 && z < 1.0 && !above && !drowned && (stands || solid)) {
       vec3 P = uCamPos + rel;
-      for (int k = 0; k < 4 && uWade[k].w > 0.0; k++) if (distance(P.xz, uWade[k].xz) < uWade[k].w) wades = max(wades, uWade[k].y - P.y);
-      if (wades > 0.0) stands = false;
+      vec2 n = vec2(0.0);
+      for (int k = 0; k < 8 && uWade[k].w > 0.0; k++) { float w = max(1.0 - distance(P.xz, uWade[k].xz) / uWade[k].w, 0.0); n += w * w * vec2(uWade[k].y, 1.0); }
+      if (n.y > 0.0) { wades = n.x / n.y - P.y; stands = wades < -0.01; wades = max(wades, 0.0); }
     }
     // (a wave that stands before it hides it. The farthest of three pixels: where the water's share goes over 1 the filter makes
     // something in between of it, which reads as very near, and drew a line across the boats)
@@ -614,7 +624,7 @@ const FRAG = /* glsl */ `
       if (min(min(min(A.x, A.y), min(A.z, A.w)), min(a1, a2)) > 1.002 && tWave < 0.94 * tScene - 0.8) { above = false; drowned = true; stands = false; }
     }
     #endif
-    if (z < 1.0 && (above || stands || (!drowned && tScene < tWater))) { gl_FragColor = OUT(c.rgb); return; }
+    if (z < 1.0 && (above || stands || (!drowned && wades <= 0.0 && tScene < tWater))) { gl_FragColor = OUT(c.rgb); return; }
     vec3 oc = o.rgb * uGain;
     #if SURF > 0
     // (the surface here, once for its mirror and for the bed seen through it)
@@ -652,7 +662,12 @@ const FRAG = /* glsl */ `
       #endif
       if (uBed.x > 0.5 && o.a < 0.996) back = seaBack(c.rgb, z, rel, dir, tSea, ax);
       // (seen through what water lies over it; wet, it is darker; and the water climbs what stands in it, a line of the sky's light round it)
-      if (wades > 0.0) back = mix(c.rgb * 0.72 * exp(-uSeaSigma * (wades * (1.0 / max(-dir.y, 0.35) + 1.4))), uFogColor * 0.8, 0.45 * (1.0 - smoothstep(0.0, 0.012, wades)));
+      // (under the sea's own level that is seaBack's, which counts from there: the rest of the way up to the water as it stands round them)
+      if (wades > 0.0) {
+        float d = uLevel - uCamPos.y - rel.y, way = 1.0 / sqrt(1.0 - (1.0 - dir.y * dir.y) * 0.5655) + 1.4;
+        back = d > 0.0 ? back * exp(-uSeaSigma * ((wades - d) * way)) : c.rgb * mix(0.72, 0.86, smoothstep(0.02, 0.5, wades)) * exp(-uSeaSigma * (wades * way));
+        back = mix(back, uFogColor * 0.8, 0.45 * (1.0 - smoothstep(0.0, 0.012, wades)));
+      }
     }
     #endif
     vec3 w = mix(oc, uFogColor * o.a, hz);
@@ -892,6 +907,7 @@ export class OceanCompositePass extends Pass {
         uGodR: { value: new THREE.Vector4(GOD_REACH, GOD_GONE, GOD_FADE, GOD_NEAR) }, uGodK: { value: new THREE.Vector2(0.5, 0.3) },
         tGod: { value: null }, uGodTex: { value: new THREE.Vector4(1, 1, 1, 1) },
         uBed: { value: new THREE.Vector4() }, uSeaSigma: { value: new THREE.Vector3() },
+        tLake: { value: null }, uLake: { value: new THREE.Vector4() }, uLakeY: { value: 0 },
         uPort: { value: 0 }, uInto: { value: new THREE.Vector4(INTO, 0.9, 1, 1) },
         ...hulls,
         ...(surf > 0 && shadow ? { tShadow: { value: null }, uShadowM: { value: shadow.matrices }, uShadowC: { value: shadow.ranges }, uShadowK: { value: new THREE.Vector2() } } : {}),
@@ -1044,6 +1060,17 @@ export class OceanCompositePass extends Pass {
     (u.uLevelRect.value as THREE.Vector4).set(rect[0], rect[1], 1 / rect[2], 1 / rect[3]);
   }
 
+  private lakeTex: (() => THREE.Texture | null) | null = null;
+  /** what stands and swims in the inland water through it, this frame (lakeThings.ts): its frame, gain and numbers, and how high it
+   *  stands; null: off */
+  lake(frame: (() => THREE.Texture | null) | null, gain = 0, p: Parameters<typeof lakeSigma>[0] | null = null, level = NaN): void {
+    const u = this.material.uniforms, on = this.surf > 0 && frame !== null && p !== null && level === level;
+    this.lakeTex = on ? frame : null;
+    if (!on) { (u.uLake.value as THREE.Vector4).w = 0; return; }
+    lakeSigma(p, u.uLake.value as THREE.Vector4, gain);
+    u.uLakeY.value = level;
+  }
+
   /** whether the pass has anything to do for the inland water this frame */
   get inlandOn(): boolean { return (this.material.uniforms.uEnvIn.value as THREE.Vector2).x > 0; }
   /** profiling (tools/waterprof.mjs): false leaves the march out while gpuocean still draws its second target */
@@ -1077,8 +1104,8 @@ export class OceanCompositePass extends Pass {
   set gain(v: number) { this.material.uniforms.uGain.value = v; }
 
   /** height the film may reach above sea level near the camera (m) */
-  /** who wades: up to four, each x, z's level of the water there and how far round (m) it holds, as world x, level y, world z, radius; the rest 0. Written over in place */
-  readonly waders = new Float32Array(16);
+  /** who wades and swims: up to eight places, each x, z's level of the water there and how far round (m) it holds, as world x, level y, world z, radius; the rest 0. Written over in place */
+  readonly waders = new Float32Array(32);
   set swash(v: number) { this.material.uniforms.uSwash.value = v; }
 
   /**
@@ -1219,6 +1246,7 @@ export class OceanCompositePass extends Pass {
     u.tOcean.value = this.src ?? this.ocean();
     if (u.uEnv.value.x > 0 || u.uBed.value.z > 0) u.tAux.value = this.aux();
     if (u.uEnvIn.value.x > 0) u.tAuxIn.value = this.auxIn();
+    if (this.lakeTex) u.tLake.value = this.lakeTex();
     u.uProjInv.value.copy(this.viewCamera.projectionMatrixInverse);
     u.uProj.value.copy(this.viewCamera.projectionMatrix);
     u.uCamWorld.value.copy(this.viewCamera.matrixWorld);

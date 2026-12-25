@@ -6,6 +6,7 @@
 // flyable (main.ts); the editor makes its geometry again from the outlines as they are edited (surfaceGeometry).
 import * as THREE from 'three';
 import type { WorldEditsData } from '../../data/worldEdits';
+import { freshRings } from './plainFresh';
 
 interface CityBody { osm: string; level: number; ring: [number, number][] }
 
@@ -34,6 +35,7 @@ export async function inlandSurface(dataRoot: string, edits: WorldEditsData, col
 
 /** the surfaces of these outlines, each flat at its level, as one geometry (null: none) */
 export function surfaceGeometry(rings: readonly { ring: readonly (readonly [number, number])[]; level: number }[]): THREE.BufferGeometry | null {
+  freshRings(rings);
   const pos: number[] = [], idx: number[] = [];
   for (const { ring, level } of rings) {
     if (ring.length < 3) continue;

@@ -117,6 +117,8 @@ export interface InlandScene extends WaterScene {
  *  water bodies (terrain.bin) */
 export interface InlandSource {
   classes: Uint8Array; w: number; h: number; data: TerrainData;
+  /** where the outlines of the city's waters are (water.json; water.worker.ts outlines) */
+  waters?: string;
   /** the surface of water the editor drew or reshaped: a point inside it and its level (water.worker.ts inland) */
   levels?: { x: number; y: number; level: number }[];
   /** bodies with a look of their own (inland.ts InlandCustom): slots after the three kinds */
@@ -133,7 +135,7 @@ export async function inlandScene(src: InlandSource, ground: () => GroundTerrain
   const { detail, hOffset, hStep, coast } = src.data, bounds = detail.bounds, res = (bounds[2] - bounds[0]) / src.w;
   const a = await ask<InlandRequest, InlandAssets>({
     inland: true, classes: src.classes, w: src.w, h: src.h, bounds, res,
-    detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res }, hOffset, hStep, coast, bodies: src.data.water ?? [], levels: src.levels,
+    detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res }, hOffset, hStep, coast, bodies: src.data.water ?? [], waters: src.waters, levels: src.levels,
     custom: (src.custom ?? []).slice(0, 250 - INLAND_LOOKS.length).map((c, k) => ({ slot: INLAND_LOOKS.length + 1 + k, pts: c.pts, river: c.river, width: c.width, more: c.more, lines: c.lines })),
   });
   const land: Grid16 = { data: new Uint16Array([toHalf(0.5)]), w: 1, h: 1, bounds, res: bounds[2] - bounds[0] };

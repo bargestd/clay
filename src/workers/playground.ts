@@ -276,7 +276,8 @@ export class Playground {
       this.b.set(Math.sin(h), 0, -Math.cos(h));
       if (name === 'player') {
         this.dropCar();
-        const p = g.player_spawn(x, this.ground(x, z, 0), z, h);
+        // (`y`: on something over the ground, a jetty of the shore page's)
+        const p = g.player_spawn(x, num('y', this.ground(x, z, 0)), z, h);
         done(p >= 0, p >= 0 ? 'on foot' : 'no people slot');
         return;
       }
@@ -426,6 +427,22 @@ export class Playground {
         const bx = b.x * Math.cos(ang) - b.z * Math.sin(ang), bz = b.x * Math.sin(ang) + b.z * Math.cos(ang);
         const s = this.car(str('model', 'sedan'), a.x - bx * run, a.z - bz * run, a.y, Playground.heading(bx, bz), kmh, args);
         done(o >= 0 && s >= 0, `${str('model', 'sedan')} at ${kmh} km/h into a ${str('otherModel', 'sedan')} at ${other}, ${num('angle', 90)} degrees`);
+        return;
+      }
+      case 'block': {
+        g.pg_wall(num('x', a.x), num('y', a.y), num('z', a.z), num('hx', 3), num('hy', 0.5), num('hz', 1), (num('heading', 0) * Math.PI) / 180);
+        done(true, 'a block');
+        return;
+      }
+      case 'boulder': {
+        const mesh = g.pg_boulder(num('x', a.x), num('y', a.y), num('z', a.z), num('half', 1.6), num('high', 0.6), num('lump', 0.12));
+        this.post({ type: 'pgScene', name, ok: true, note: 'a boulder', mesh });
+        return;
+      }
+      case 'someone': {
+        const x = num('x', a.x), z = num('z', a.z), y = num('y', a.y), s = this.person(x, z, y, (num('heading', 0) * Math.PI) / 180, Math.max(0, y - this.ground(x, z, y)));
+        if (s >= 0 && args.out) g.char_fall(s);
+        done(s >= 0, 'someone');
         return;
       }
       case 'crashWall': {

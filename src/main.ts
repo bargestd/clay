@@ -153,6 +153,8 @@ import type { Ocean } from './render/water/ocean';
 import { onSeaExtent, seaExtentNow, setSeaRing } from './render/water/seaExtent';
 import { applySeaParts, seaShow } from './render/water/seaParts';
 import { placePlainSea, plainSea, plainSeaMaterial, plainSeaWeather } from './render/water/plainSea';
+import { PlainUnder } from './render/water/plainUnder';
+import { PlainFresh } from './render/water/plainFresh';
 import { hullUniforms } from './render/water/hullGlsl';
 import type { Floats } from './render/water/floats';
 import type { BoatRuns } from './render/water/boatRuns';
@@ -160,6 +162,7 @@ import type { Floods } from './render/shore/boats';
 import type { Shore } from './sea/live';
 import { pointIn } from './gen/place/geom';
 import type { GpuInland, GpuSea } from './render/gpuocean';
+import { LakeLevel, type LakeWater } from './render/gpuocean/lakeThings';
 
 interface AccraApi {
   ready: Promise<void>;
@@ -461,7 +464,7 @@ async function main(): Promise<void> {
     if (!gpuSea || !groundClasses || inlandAsked) return;
     inlandAsked = true;
     const g = gpuSea, c = groundClasses;
-    terrainData.then((data) => g.addInland({ ...c, classes: paintedClasses?.() ?? c.classes, data, levels: editedLevels() })).catch((e: unknown) => console.error('gpuocean inland', e));
+    terrainData.then((data) => g.addInland({ ...c, classes: paintedClasses?.() ?? c.classes, data, levels: editedLevels(), waters: `${DATA_ROOT}water.json` })).catch((e: unknown) => console.error('gpuocean inland', e));
   };
   /** why gpuocean is not drawing the water although the quality asks for it (shown in the HUD); '' while it is */
   let seaNote = '';
@@ -694,7 +697,7 @@ async function main(): Promise<void> {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
-        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: q.ocean === 2, seaBed: q.ocean === 2 ? q.surf : 0, rainRings: q.rainLook > 0 });
+        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, sandKinds: q.sandKinds, sandRelief: q.sandRelief, sandWindow: q.shoreSand, water: q.ocean === 2, seaBed: laid ? q.surf : 0, rainRings: q.rainLook > 0 });
     terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
     const sx = seaExtentNow();
@@ -833,7 +836,7 @@ async function main(): Promise<void> {
       // (gpuocean's inland water is made from the painted classes: the editor's water bodies are in them)
       paintedClasses = () => gp.classesNow();
       classesToGrass?.();
-      if (gpuSea?.inland) void gpuSea.refreshInland({ classes: gp.classesNow(), w: gc.w, h: gc.h, data: tdata, levels: editedLevels() }).catch((e: unknown) => console.error('gpuocean inland', e));
+      if (gpuSea?.inland) void gpuSea.refreshInland({ classes: gp.classesNow(), w: gc.w, h: gc.h, data: tdata, levels: editedLevels(), waters: `${DATA_ROOT}water.json` }).catch((e: unknown) => console.error('gpuocean inland', e));
       return gp;
     }));
   };
@@ -1156,6 +1159,8 @@ async function main(): Promise<void> {
       streaming.refresh(['walls'], x - r, y - r, x + r, y + r);
     } }) : null;
   if (touchers) game?.touch((post) => touchers.add('game', post));
+  // (the water as it is drawn, told to the physics after each frame it is near: src/game/seaFeed.ts)
+  game?.setWater(new SeaFeed({ coast: tdata.coast, root: DATA_ROOT, sea: () => gpuSea, shore: () => shore, edits: () => worldEdits.data }));
   // the beach (src/render/shore/beach.ts): its patches, wrack lines, tracks and what is left in the sand by whoever walks
   // there; whether any sand is near
   const sandNear = beachFirst && terrainR ? new SandNear(tdata.coast, (x, y) => { const gc = groundClasses, d = tdata.detail.bounds; if (groundPaintNow) return groundPaintNow.classAt(x, y); if (!gc) return 1; const i = Math.floor((x - d[0]) / 10), j = Math.floor((d[3] - y) / 10); return i >= 0 && j >= 0 && i < gc.w && j < gc.h ? gc.classes[j * gc.w + i] : 1; }) : null;
@@ -1165,16 +1170,22 @@ async function main(): Promise<void> {
     rain: () => weather?.state.rain ?? 0, splash: { view: camera, composer: lighting?.post.composer ?? null, light: () => ({ sun: lighting?.sun ?? sky.sun, hemi: sky.hemi }), fog: () => sky.fog.color } }, beachFirst) : null;
   // the player, or their car's two axles, told to the sea's pass, so that feet and wheels are drawn under the water over them
   // (src/render/shore/waders.ts; High and Ultra: the plain sheet has a depth of its own). Only with sand near, when the beach has asked for
-  // the same block of the sea; nobody by the water, nothing copied
+  // the same block of the sea; nobody by the water, nothing copied. Who swims is told of wherever they are
   let waders: Waders | null = null, bySand = false;
-  const waderAt = new Float32Array(3);
+  const waderAt = new Float32Array(3), othersAt = new Float32Array(8);
+  let waderSea: GpuSea | null = null;
+  const bedAt = (x: number, z: number): number => terrain.drawnAt(x, -z), seaAt = (x: number, z: number): number => shore?.level(waderSea, x, z) ?? 0;
   const wade = (sea: GpuSea): void => {
-    const how = bySand && game ? game.where(waderAt) : 0;
-    if (!how && !waders) return;
-    const b = how && shore ? shore.block(sea, true, camera.position.x, camera.position.z) : null, w = (waders ??= new Waders());
-    if (w.begin(b)) {
+    const is = game ? game.where(waderAt) : 0, how = bySand || is === 3 || (is === 2 && terrain.drawnAt(waderAt[0], -waderAt[1]) < 0) ? is : 0;
+    const others = game ? game.low(othersAt) : 0;
+    if (!shore || (!how && !others && !waders)) return;
+    waderSea = sea;
+    const b = how && bySand ? shore.block(sea, true, camera.position.x, camera.position.z) : null, w = (waders ??= new Waders());
+    if (w.begin(b, how >= 2 || others > 0)) {
       const [x, z, turn] = waderAt, add = (x_: number, z_: number, round: number): void => w.add(x_, terrain.drawnAt(x_, -z_), z_, shore!.level(sea, x_, z_), round);
-      if (how === 2) { const s = Math.sin(turn), c = Math.cos(turn); add(x + s * 1.35, z + c * 1.35, 1.6); add(x - s * 1.35, z - c * 1.35, 1.6); } else add(x, z, 0.9);
+      if (how === 3) w.swims(x, z, turn, bedAt, seaAt);
+      else if (how === 2) w.drives(x, z, turn, bedAt, seaAt); else if (how) add(x, z, 0.9);
+      for (let k = 0; k < others; k++) add(othersAt[k * 2], othersAt[k * 2 + 1], 1.3);
     }
     w.end(b, sea.pass.waders);
   };
@@ -2362,6 +2373,10 @@ async function main(): Promise<void> {
         if (seaLife) seaLife.water(underInland ? inl!.scene.levelAt(p.x, p.z) : 0, (underInland ? inl!.ocean.params : gpuSea.ocean.params) as unknown as Parameters<SeaLife['water']>[1], underInland);
         gpuSea.pass.envInland(inlandEnv ? () => inl!.ocean.auxTexture : null, inl?.levelTex ?? null, inl?.levelRect ?? null);
         gpuSea.pass.envAmount(gpuSea.envAmount, inlandAmt);
+        // (whoever swims or floats in it, through its water: gpuocean/lakeThings.ts; near it only)
+        const lakeY = q.lakeThings > 0 && inlandFrame !== null ? lakeLevel.at(inl!.scene, p, camera.matrixWorld) : NaN;
+        if (lakeY === lakeY) gpuSea.pass.enabled = true;
+        gpuSea.pass.lake(lakeY === lakeY ? lakeTex : null, inl?.ocean.gain, inl?.ocean.params as unknown as LakeWater, lakeY);
         terrainR?.setWaterMark(inlandEnv);
         }
       }

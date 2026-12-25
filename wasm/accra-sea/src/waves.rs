@@ -69,6 +69,9 @@ fn pairs(heights: &[f32], size: usize, copies: &[f64; COPIES * 4], u0: f64, v0: 
     sh
 }
 
+/// how much of a layer is left in a mesh with cells `cell` m wide
+pub fn held(l: &[f64], size: usize, cell: f64) -> f64 { 1.0 - crate::bed::smooth(2.0, 6.0, cell * l[2] * size as f64) }
+
 impl Waves {
     pub fn new() -> Self { Waves { copies: [0.0; COPIES * 4], layers: [0.0; MAX_LAYERS * LAYER], n: 0 } }
     pub fn set(&mut self, copies: &[f64], layers: &[f64], n: usize) {
@@ -78,20 +81,24 @@ impl Waves {
     }
 
     /// the height (m) at (x, z) in the local frame the layers' scrolls are for
-    pub fn height(&self, noise: &Noise, x: f64, z: f64) -> f64 {
+    pub fn height(&self, noise: &Noise, x: f64, z: f64) -> f64 { self.height_in(noise, x, z, 0.0) }
+    /// the same as a mesh with cells `cell` m wide draws it: a layer too short for it is faded out (ocean.wgsl sampleWaves `att`)
+    pub fn height_in(&self, noise: &Noise, x: f64, z: f64, cell: f64) -> f64 {
         let n2 = noise.size * noise.size;
         let mut sum = 0.0;
         for l in self.layers[..self.n * LAYER].chunks_exact(LAYER) {
+            let held = held(l, noise.size, cell);
+            if held <= 0.0 { continue; }
             let u0 = (x * l[0] + z * l[1]) * l[2] + l[4];
             let v0 = (-x * l[1] + z * l[0]) * l[2] + l[5];
             #[cfg(target_arch = "wasm32")]
-            if noise.size.is_power_of_two() { sum += l[3] * pairs(&noise.heights, noise.size, &self.copies, u0, v0); continue; }
+            if noise.size.is_power_of_two() { sum += held * l[3] * pairs(&noise.heights, noise.size, &self.copies, u0, v0); continue; }
             let mut sh = 0.0;
             for k in 0..COPIES {
                 let c = &self.copies[k * 4..k * 4 + 4];
                 sh += c[2] * bilinear(&noise.heights[k * n2..(k + 1) * n2], noise.size, u0 + c[0], v0 + c[1]);
             }
-            sum += l[3] * sh;
+            sum += held * l[3] * sh;
         }
         sum
     }

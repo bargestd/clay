@@ -44,7 +44,7 @@ pub const SNAP_LEN: usize = 4736;
 pub const S_TIME: usize = 0; // simulation seconds
 pub const S_OX: usize = 1; // origin, east (m)
 pub const S_OY: usize = 2; // origin, north (m)
-pub const S_MODE: usize = 3; // 0 nothing, 1 on foot, 2 driving, 3 riding, 4 down (a ragdoll)
+pub const S_MODE: usize = 3; // 0 nothing, 1 on foot, 2 driving, 3 riding, 4 down (a ragdoll), 5 at a craft's helm or with her paddle, 6 in the water (swimming, under it, diving in, holding on, climbing out)
 pub const S_CAM: usize = 4; // camera: x, y, z, quaternion x, y, z, w, vertical fov (degrees)
 pub const S_SPEED: usize = 12; // m/s of what the player controls
 pub const S_RPM: usize = 13;
@@ -71,6 +71,8 @@ pub const S_ENERGY: usize = 33; // the player's energy, deep tiredness, sweat on
 pub const S_TIRED: usize = 34;
 pub const S_SWEAT: usize = 35;
 pub const S_WET: usize = 36;
+pub const S_SEA: usize = 38; // what of the sea the page is to tell (water.rs wants): 0 nothing, 1 it, 2 the wash too
+pub const S_BREATH: usize = 39; // the breath the player has left (0 .. 1: character/swim.rs)
 pub const S_PACE: usize = 37; // the fastest pace they have the energy for (2 a run, 1 a jog, 0 a walk) + 4 x the pace asked now
 pub const S_GRIPS: usize = 40; // how closed the player's left hand is, and their right (0 open .. 1 round what it holds: grip.rs; 2 a fist with nothing in it: hands.rs closed), two
 

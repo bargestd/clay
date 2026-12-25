@@ -25,6 +25,8 @@ export interface InlandRequest {
   hStep: number;
   coast?: CoastGrid;
   bodies: WaterBody[];
+  /** where the bodies' outlines are (water.json): each cell of water gets the level of the body it is in */
+  waters?: string;
   /** the surface of water the editor drew or reshaped (a point inside it, its level): over the bodies' own */
   levels?: { x: number; y: number; level: number }[];
   /** bodies the editor gave a look of their own (InlandCustom): its slot in the look grid (from INLAND_LOOKS.length
@@ -237,11 +239,17 @@ function ownLooks(custom: InlandRequest['custom']): Float64Array {
   }));
 }
 
+/** the city's waters' outlines (water.json) as the kernel reads them (waters.rs within): level, how many points, x and y each */
+async function outlines(url: string): Promise<Float64Array> {
+  const r = await fetch(url).catch(() => null), bodies = r?.ok ? ((await r.json()) as { bodies: { level: number; ring: Pt[] }[] }).bodies : [];
+  return Float64Array.from(bodies.flatMap((b) => [b.level, b.ring.length, ...b.ring.flat()]));
+}
+
 /** inland water (waters.rs InlandMaps) */
 async function inland(m: InlandRequest): Promise<InlandAssets> {
-  const k = await groundKernel(), t0 = performance.now(), { w, h, coast: c, bounds: B } = m, wetW = w >> 1, wetH = h >> 1;
+  const [k, rings] = await Promise.all([groundKernel(), m.waters ? outlines(m.waters) : new Float64Array(0)]), t0 = performance.now(), { w, h, coast: c, bounds: B } = m, wetW = w >> 1, wetH = h >> 1;
   const x = new k.InlandMaps(m.classes, Float64Array.of(...gridOf(m), B[2], B[1]), m.detail.data, gridOf(m.detail), m.hOffset, m.hStep, c?.rows ?? new Int32Array(0), c?.data ?? new Float32Array(0),
-    c ? gridOf(c) : new Float64Array(0), Float64Array.from(m.bodies.flatMap((b) => [b.x, b.y, b.level ?? NaN, b.area_m2, lookOf(b)])),
+    c ? gridOf(c) : new Float64Array(0), Float64Array.from(m.bodies.flatMap((b) => [b.x, b.y, b.level ?? NaN, b.area_m2, lookOf(b)])), rings,
     Float64Array.from((m.levels ?? []).flatMap((l) => [l.x, l.y, l.level])), ownLooks(m.custom));
   const [low, high] = x.range();
   return { shore: x.shore(), wet: levelsOf(x.wet(), wetW, wetH, 1).map((l) => l.data), wetW, wetH, level: x.level(), levelRange: [low, high],

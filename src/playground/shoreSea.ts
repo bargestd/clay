@@ -22,6 +22,8 @@ import type { Floats } from '../render/water/floats';
 import { hullUniforms } from '../render/water/hullGlsl';
 import { placePlainSea, plainSea, plainSeaWeather } from '../render/water/plainSea';
 import type { PlainSurf } from '../render/water/plainSurf';
+import { PlainUnder } from '../render/water/plainUnder';
+import { PlainFresh } from '../render/water/plainFresh';
 import { onSeaExtent, setSeaRing } from '../render/water/seaExtent';
 import { seaShow } from '../render/water/seaParts';
 import { Shore } from '../sea/live';
@@ -29,6 +31,7 @@ import type { HullHoleRec } from '../shore/boats';
 import type { SPt } from '../shore/settings';
 import type { TerrainMaps } from '../workers/protocol';
 import init, { StandIn } from '../wasm/shore/accra_shore.js';
+import { LakeLevel, type LakeWater } from '../render/gpuocean/lakeThings';
 
 /** m inland of the waterline at local (x, y), by the coast's field; NaN off it */
 export function inland(c: CoastGrid, x: number, y: number): number {
@@ -70,6 +73,9 @@ export interface RealSea {
   /** those drawn off this beach (surfFirst.json: two canoes, two jet skis), going or not */
   fleet(on: boolean): Promise<void>;
   under: BoatRuns | null;
+  /** Low's and Medium's view from under the water, the sea's and the lagoon's (Quality.plainUnder, as main.ts has it), round the main view alone;
+   *  null with gpuocean */
+  dip: { before(t: number, sun: number): void; after(): void } | null;
   /** how high the waves stand off this beach, m; asked for, they are that high from now on */
   waves(high?: number): number;
 }
@@ -93,6 +99,7 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
   setPlaceInit(() => ({ terrain: data, classes: { data: o.classes.classes, w: o.classes.w, h: o.classes.h, x0: detail[0], y1: detail[3] }, frame: { detail: frame0.detail, chunk: frame0.chunk, chunksX: frame0.chunksX, chunksY: frame0.chunksY }, dataRoot: DATA_ROOT }));
   let runRow: Float64Array | null = null, going = false, clock = shoreNow() * 1000, lagoon = false;
   shore.start(() => sea, () => Promise.resolve(), (row) => { runRow = row; if (going) void me.under?.set(row); });
+  const lakeLevel = new LakeLevel(), lakeTex = (): THREE.Texture | null => sea?.inland?.ocean.texture ?? null;
   let assets: PlacedAssets | null = null, floats: Floats | null = null;
   const size = new THREE.Vector2(), sd = new THREE.Vector3(), top = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0.18 };
   // what floats, made once, the first time anything is put on the water
@@ -102,17 +109,27 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
     a.registerAssetFiles([]);
     assets = me.assets = new a.PlacedAssets(scene, renderer, camera, ground, shared, q.placedAssets, false, q.kitTex, q.floodBodies > 0, q.assetLods);
     assets.waved = q.surf > 1;
+    assets.pictures = q.fishPictures;
     floats = new f.Floats(q.buoyHz, q.hulls, hullU);
     if (q.flags > 0) {
       const flags = (me.flags = new g.Flags(scene, shared, q.flags, q.flagTex));
       assets.flagsOn = true;
       assets.onFlags = (l) => flags.setGroup('canoes', l);
+      assets.flagsTo = flags;
       assets.onBuoy = () => flags.buoyChanged();
     }
     if (q.floodBodies > 0) me.floods = new b.Floods({ scene, assets, shared, most: q.floodBodies, floats: () => floats, splashes: o.splashes, tide: () => terrain.u.uTide.value, flags: me.flags, foam: w.foamPicture() });
   })());
+  // (and the lagoon's own sheet there, src/render/water/inlandSurface.ts, laid with it the first time the eye is up; without it a swimmer hung dry over
+  // its painted bed, 25 Dec 2026)
+  let pond: THREE.Mesh | null = null, inLake = false;
+  const layPond = async (): Promise<void> => {
+    pond = await (await import('../render/water/inlandSurface')).inlandSurface(DATA_ROOT, { v: 1, settings: {}, blocks: {}, landmarks: {} }, terrain.u.uWater.value);
+    if (pond) scene.add(pond);
+  };
+  const dive = sea || q.plainUnder <= 0 ? null : new PlainUnder(scene, sky.fog, shared.uHaze, q.plainUnder), fresh = dive ? new PlainFresh() : null;
   const me: RealSea = {
-    sea, low, shore, hour: 9.5, floods: null, assets: null, flags: null, under: null,
+    sea, low, shore, hour: 9.5, floods: null, assets: null, flags: null, under: null, dip: null,
     async boats(places, holes) {
       await afloat();
       await me.floods?.set(places, holes);
@@ -160,6 +177,7 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
       }
       terrain.setSeaCull(p.y > 1 && (!sea || sea.ocean.visible) ? sea?.bedCull ?? (low ? -6 : -1) : -Infinity);
       sd.copy(sun).normalize();
+      if (!sea && !lagoon && (p.y > 14 || (data.coast ? inland(data.coast, p.x, -p.z) : 0) > 55)) { lagoon = true; void layPond().catch((e: unknown) => console.warn('the lagoon', e)); }
       if (!sea) { placePlainSea(plane, p.x, p.z); plainSeaWeather(plane, clear, rain); if (low) { low.update(plane, dt, p.x, p.z, 4.5, -0.45, -0.9); shore.frame(null); } return; }
       renderer.getDrawingBufferSize(size);
       const u = (sky.mesh.material as THREE.ShaderMaterial).uniforms, day = Math.min(1, Math.max(0, (sd.y + 0.07) / 0.21));
@@ -170,15 +188,21 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
       shore.frame(sea);
       if (sea.on) sea.ocean.render(dt, camera, sd, top, size.x, size.y);
       // (the lagoon behind the beach: laid the first time the eye is up, or far enough back to see it; a bare dark bed until 24 Dec 2026)
-      if (!lagoon && (p.y > 14 || (data.coast ? inland(data.coast, p.x, -p.z) : 0) > 55)) { lagoon = true; void sea.addInland({ ...o.classes, data, levels: [] }).catch((e: unknown) => console.error('the lagoon', e)); }
+      if (!lagoon && (p.y > 14 || (data.coast ? inland(data.coast, p.x, -p.z) : 0) > 55)) { lagoon = true; void sea.addInland({ ...o.classes, data, levels: [], waters: `${DATA_ROOT}water.json` }).catch((e: unknown) => console.error('the lagoon', e)); }
       const inl = sea.inland;
+      let lake = false, underLake = false;
       if (inl) {
         inl.ocean.gain = sea.ocean.gain; inl.ocean.env = false;
         inl.ocean.render(dt, camera, sd, top, size.x, size.y);
         inl.looks.update(dt);
-        terrain.setWater(inl.ocean.visible ? inl.ocean.texture : null, size.x, size.y, inl.ocean.gain, camera);
+        // (the eye in it: its frame and murk are laid as the sea's are, from its own level: main.ts `underInland`)
+        underLake = inl.ocean.visible && inl.ocean.camDepth > -0.2;
+        terrain.setWater(inl.ocean.visible && !underLake ? inl.ocean.texture : null, size.x, size.y, inl.ocean.gain, camera);
+        const y = q.lakeThings > 0 && inl.ocean.visible && !underLake ? lakeLevel.at(inl.scene, p, camera.matrixWorld) : NaN;
+        lake = y === y;
+        sea.pass.lake(lake ? lakeTex : null, inl.ocean.gain, inl.ocean.params as unknown as LakeWater, y);
       }
-      sea.pass.enabled = sea.on && (sea.ocean.visible || sea.ocean.camDepth > -0.2);
+      sea.pass.enabled = lake || underLake || (sea.on && (sea.ocean.visible || sea.ocean.camDepth > -0.2));
       sea.pass.bare = false;
       const sunK = Math.max(0.1, Math.min(1, sd.y * 2.5)), op = sea.ocean.params as unknown as { uwCaustics: number };
       terrain.u.uCaust.value.set(sea.ocean.camDepth > 0 && q.surf < 2 ? op.uwCaustics * sunK : 0, t % 1000);
@@ -187,7 +211,22 @@ export async function realSea(shore: Shore, o: { data: TerrainData; ground: Terr
       sea.pass.env(sea.ocean.envDrawn);
       sea.shallows();
       sea.pass.seaOn = sea.on && sea.ocean.visible;
+      if (inl && underLake) {
+        sea.pass.source(inl.ocean.texture, inl.scene.levelAt(p.x, p.z));
+        sea.pass.under(inl.ocean.camDepth, inl.ocean.params as unknown as Parameters<typeof sea.pass.under>[1], sunK, inl.ocean);
+        sea.pass.env(false); sea.shallows(false); sea.pass.seaOn = true;
+      } else sea.pass.source(null);
     },
+  };
+  if (dive && fresh) me.dip = {
+    before(t, sun) {
+      const p = camera.position, lake = fresh.frame(p, ground.heightAt(p.x, -p.z), t * 1000);
+      inLake = p.y < lake;
+      dive.begin(p, inLake ? lake : shore.level(null, p.x, p.z), t, sun, inLake);
+      dive.bed(terrain, inLake);
+      if (pond) pond.visible = !inLake;      // (it lies where the surface from below does)
+    },
+    after() { dive.end(); if (pond) pond.visible = true; },
   };
   return me;
 }

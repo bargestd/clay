@@ -7,7 +7,7 @@
 import type { PgRequest, PgResponse, PgStatus, SceneArgs, SceneName, TuneDef } from './pgProtocol';
 
 export interface PgInfo { defs: TuneDef[]; values: number[]; gestures: string[] }
-export interface PgScene { name: SceneName; ok: boolean; note: string; at?: [number, number, number]; way?: [number, number] }
+export interface PgScene { name: SceneName; ok: boolean; note: string; at?: [number, number, number]; way?: [number, number]; mesh?: Float32Array }
 
 export class GamePlayground {
   /** slow motion (a share of real time) and pause, as the worker's clock and the page's both run them */
@@ -30,7 +30,7 @@ export class GamePlayground {
   hear(m: PgResponse): void {
     if (m.type === 'pgInfo') this.info = { defs: m.defs, values: m.values, gestures: m.gestures };
     else if (m.type === 'pgStatus') this.status = m.s;
-    else this.last = { name: m.name, ok: m.ok, note: m.note, at: m.at, way: m.way };
+    else this.last = { name: m.name, ok: m.ok, note: m.note, at: m.at, way: m.way, mesh: m.mesh };
     for (const f of this.fns) f();
   }
 

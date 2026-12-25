@@ -276,6 +276,26 @@ export class GpuOcean {
     return { ox: this.origin[0], oz: this.origin[1], copies: this.waveField.data.slice(), layers, ...(this.surfy ? { surf: this.sea.surfState() } : {}), ...(this.windSea ? { wind: this.windSea.now.slice() } : {}) };
   }
 
+  /** the same waves for whoever is in the water, written each frame into `out` from `o` on (src/game/seaFeed.ts; wasm/accra-phys water/sea.rs WAVE_ROW):
+   *  how many layers, the origin, the copies, the layers. And the surf's and the wind's (4 and 12: SURF, WIND), where the water has them */
+  tellWaves(out: Float64Array, o: number): void {
+    const ls = this.ocean.layerCache as unknown as { dx: number; dz: number; invL: number; amp: number; su: number; sv: number }[], c = this.waveField.data;
+    out[o] = ls.length; out[o + 1] = this.origin[0]; out[o + 2] = this.origin[1];
+    for (let k = 0; k < c.length; k++) out[o + 3 + k] = c[k];
+    // (the shaders read the frame's picture of the waves between its texels' middles, wasm/accra-sea waves.rs between their corners: half a texel, 0.45 m of the
+    // longest waves, and up to 15 cm of height, 25 Dec 2026. Told moved by it; if waves.rs comes to read as they do, this goes)
+    const half = 0.5 / this.noise.size;
+    for (let k = 0, q = o + 3 + 20; k < ls.length; k++, q += 6) { const l = ls[k]; out[q] = l.dx; out[q + 1] = l.dz; out[q + 2] = l.invL; out[q + 3] = l.amp; out[q + 4] = l.su - half; out[q + 5] = l.sv - half; }
+  }
+  tellSurf(out: Float64Array, surf: number, wind: number): void { if (this.surfy) out.set(this.sea.surfState(), surf); if (this.windSea) out.set(this.windSea.now, wind); }
+  /** how they lean (ocean.wgsl sampleWaves `disp`): choppiness, the lean of tall crests (x, z), 1 over their height, their number a metre */
+  tellLean(out: Float64Array): void {
+    const p = this.params as unknown as { choppiness: number; amplitude: number; wavelength: number }, s = this.ocean.sums;
+    out[0] = p.choppiness; out[1] = s?.[112] ?? 0; out[2] = s?.[113] ?? 0; out[3] = 1 / Math.max(p.amplitude, 0.01); out[4] = (2 * Math.PI) / p.wavelength;
+  }
+  /** its fields a place is looked up in, and what the calm one is taken times: how far off the shore, how sheltered (scenes.ts) */
+  get fields(): { shore: WaterScene['shore']; calm: WaterScene['calm']; calmBy: number } { const s = this.o.scene; return { shore: s.shore, calm: s.calm, calmBy: s.calmLook[2] }; }
+
   /** the boats near the camera (../water/floats.ts): the block of numbers hull.wgsl reads, and how many are in it */
   setHulls(block: Float32Array, n: number): void {
     this.accraData[167] = n;

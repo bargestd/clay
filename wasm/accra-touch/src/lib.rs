@@ -25,6 +25,8 @@ pub const LEFT: u32 = 1;
 pub const SLID: u32 = 2;
 pub const RUN: u32 = 4;
 pub const HIND: u32 = 8;
+/// a body's flag: into the water, whose face is at `y`; without it whoever draws it finds out whether there is any there
+pub const WET: u32 = 1;
 /// a sole's shape, in the flags' upper four bits
 pub const TRAINER: u32 = 0;
 pub const LEATHER: u32 = 1;

@@ -56,6 +56,12 @@ export const S = {
    *  stamina.rs), and their pace: the fastest they have the energy for (2 a run, 1 a jog, 0 a walk) + 4 x the pace
    *  asked of them now */
   energy: 33, tired: 34, sweat: 35, wet: 36, pace: 37,
+  /** what of the drawn sea the physics is to be told (src/game/seaFeed.ts): 0 nothing, 1 it, 2 the wash too */
+  sea: 38,
+  /** the player's breath under water (1 full: wasm/accra-phys character/swim.rs) */
+  breath: 39,
+  /** how closed the player's left hand is, and their right (0 .. 1, two numbers: wasm/accra-phys grip.rs) */
+  grips: 40,
 } as const;
 /** a vehicle's record: place, turn (x, y, z, w), model (vehicles.json), flags (1 brake lights, 2 reverse, 4 the
  *  player's, 8 lamps on, 16 an okada someone rides: its model's own rider shows), steering (rad), the front and rear wheels' turn (rad), the four wheels' centres' height in the model, speed
@@ -124,6 +130,8 @@ export const COLLIDE_AHEAD = 5;
 /** messages to the game worker */
 export type GameRequest =
   | TouchAsk
+  /** the water the page draws (src/game/seaFeed.ts) */
+  | SeaMsg
   | { type: 'init'; sab: SharedArrayBuffer | null; detail: [number, number]; chunksX: number; chunksY: number; dataRoot: string; log?: boolean;
     /** (dev, ?gamelag=ms) the worker's ticks held this far apart, as a busy machine or browser holds them: for checking
      *  that the game keeps real time */
@@ -194,6 +202,10 @@ export type GameRequest =
 /** messages from it */
 export type GameResponse =
   | { type: 'ready'; ms: number; wasmKB: number }
+  /** the sea's buffer back (src/game/seaFeed.ts) */
+  | { type: 'seaBack'; buf: ArrayBuffer }
+  /** the physics' water at the places asked for (GameMode.waterAt) */
+  | { type: 'waterHere'; v: Float32Array }
   | { type: 'snap'; buf: ArrayBuffer }
   | { type: 'want'; keys: number[] }
   /** what the graphs send: a sound at a place, a line on the HUD (src/game/graph/runtime.ts) */

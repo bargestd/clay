@@ -498,6 +498,22 @@ mod page {
         pub fn ease(&self) -> f64 { self.0.ease }
         pub fn period(&self) -> f64 { self.0.swell.pace() }
         pub fn beach(&mut self, row: &[f64]) { self.0.set_beach(bed::Beach::read(row)); }
+        /// the waves as they are now, for what is in the water (swell.rs state)
+        pub fn state(&self) -> Vec<f64> { self.0.state().to_vec() }
+        /// a window for the same (wasm/accra-phys water/sea.rs), `n` a side on the coast field's own texels from (`i`, `j`): how far each is from the
+        /// waterline, half floats, less than 0 at sea; past the field's reach by the coarse map (shore.rs near; `near`: rows of `w` places of two
+        /// bytes, the first at (nx, nz) world, `res` m each), as the sheet's shader has it, and 1000 inland. Once the coast is here (`set_coast`)
+        pub fn shore_window(&self, i: usize, j: usize, n: usize, near: &[u8], w: usize, nx: f64, nz: f64, res: f64) -> Vec<u16> {
+            let Some(f) = self.1.as_ref().and_then(|f| f.coast.field()) else { return Vec::new() };
+            (0..n * n).map(|k| {
+                let (x, z) = (f.x0 + ((i + k % n) as f64 + 0.5) * f.res, -f.y1 + ((j + k / n) as f64 + 0.5) * f.res);
+                let d = f.at(x, z);
+                if !d.is_nan() { return swell::half(d as f32); }
+                let (a, b) = (((x - nx) / res).max(0.0) as usize, ((z - nz) / res).max(0.0) as usize);
+                let v = if a < w { near.get((b * w + a) * 2 + 1).copied().unwrap_or(0) } else { 0 };
+                swell::half(if v == 0 { 1000.0 } else { -(v as f32 / 255.0 * 512.0 + 2.0) })
+            }).collect()
+        }
         /// a frame at (x east, y north). 1: the tables changed, 2: the map did
         pub fn step(&mut self, dt: f64, x: f64, y: f64, tide: f64) -> u32 {
             let s = &mut self.0;

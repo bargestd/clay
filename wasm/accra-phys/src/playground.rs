@@ -60,6 +60,7 @@ impl Game {
             }
         }
         self.props.clear(&mut self.ph);
+        self.boulder_gone();
     }
 
     /// person `slot` walks on their own at `speed` (m/s) the way `heading` (clockwise from north, rad); 0 stands. Not

@@ -213,6 +213,50 @@ impl Ragdoll {
         (least + self.hard * get(T::GroundPer)).min(get(T::GroundMax).max(least)) + self.seed * 0.5
     }
 
+    /// In the water (character/swim.rs): each part held up by what it displaces (the chest most, for its breath; the legs least), taken along by the
+    /// water's own way and slowed by it. `a`: the water at the hips
+    pub fn float(&self, ph: &mut Phys, a: &crate::water::At, dead: bool) {
+        let c = ph.w.bodies[self.bodies[0]].translation();
+        let flow = a.flow();
+        for i in 0..NPB {
+            let Some(b) = ph.w.bodies.get_mut(self.bodies[i]) else { continue };
+            let p = b.center_of_mass();
+            let level = a.level + a.slope_x * (p.x - c.x) + a.slope_z * (p.z - c.z);
+            // (half as thick as the part is)
+            let r = if i < 4 { 0.12 } else { 0.07 };
+            let under = ((level - p.y + r) / (2.0 * r)).clamp(0.0, 1.0);
+            if under <= 0.0 {
+                continue;
+            }
+            // (how much lighter than water: a breath in the chest; the dead lie lower)
+            let light = match i { 2 => 1.16, 3 => 1.02, 0 | 1 => 1.03, 4..=7 => 1.0, _ => 0.97 } - if dead { 0.02 } else { 0.0 };
+            let v = b.linvel();
+            let past = flow * (-((level - p.y - 0.5).max(0.0) / 1.2)).exp() - v;
+            let slow = (1.4 + 1.5 * past.length()) * under * DT;
+            let dv = Vector::Y * (get(T::Gravity) * light * under * DT) + past * slow.min(0.4);
+            b.set_linvel(v + dv, true);
+            b.set_angvel(b.angvel() * (1.0 - (2.2 * under * DT)), true);
+        }
+    }
+
+    /// the whole body `dv` faster (tossed.rs)
+    pub fn shift(&self, ph: &mut Phys, dv: Vector) {
+        for h in self.bodies {
+            if let Some(b) = ph.w.bodies.get_mut(h) {
+                b.set_linvel(b.linvel() + dv, true);
+            }
+        }
+    }
+    /// whether vehicles stop it: not the one it comes off, while it is still in her (tossed.rs)
+    pub fn meets_vehicles(&self, ph: &mut Phys, on: bool) {
+        for h in self.bodies {
+            let Some(c) = ph.w.bodies.get(h).and_then(|b| b.colliders().first().copied()) else { continue };
+            if let Some(c) = ph.w.colliders.get_mut(c) {
+                c.set_collision_groups(groups(G_RAGDOLL, MEETS & if on { u32::MAX } else { !(G_VEHICLE | G_TRAFFIC) }));
+            }
+        }
+    }
+
     pub fn remove(&self, ph: &mut Phys) {
         for h in self.bodies {
             ph.w.remove_body(h);

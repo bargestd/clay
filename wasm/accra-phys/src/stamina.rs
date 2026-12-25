@@ -35,6 +35,8 @@ pub struct Stamina {
     pub tired: f32,
     pub sweat: f32,
     pub wet: f32,
+    /// what the water left on the skin and in the top (soak): it dries by itself, whether they sweat or not
+    dip: [f32; 2],
     /// the fastest pace there is energy for: 2 a run, 1 a jog, 0 a walk
     pub level: u8,
     /// how hard they breathe (0 .. 1, eased) and where in a breath they are (0 .. 1)
@@ -47,7 +49,7 @@ pub struct Stamina {
 
 impl Default for Stamina {
     fn default() -> Self {
-        Stamina { energy: 1.0, tired: 0.0, sweat: 0.0, wet: 0.0, level: 2, pant: 0.0, breath: 0.0, jogged: 0.0, ran: 0.0 }
+        Stamina { energy: 1.0, tired: 0.0, sweat: 0.0, wet: 0.0, dip: [0.0; 2], level: 2, pant: 0.0, breath: 0.0, jogged: 0.0, ran: 0.0 }
     }
 }
 
@@ -56,6 +58,8 @@ impl Default for Stamina {
 pub enum Doing {
     /// on their feet: how fast along the ground (m/s) and how steeply up (the grade: rise over run, 0 on the flat or down)
     Feet { speed: f32, grade: f32 },
+    /// in the water (character/swim.rs Swim::effort): energy a second they spend, or (below 0) get back
+    Swim { effort: f32 },
     /// sitting (at the wheel), or lying on the ground
     Rest,
 }
@@ -77,14 +81,20 @@ impl Stamina {
         let (speed, grade, resting) = match doing {
             Doing::Feet { speed, grade } => (speed, grade.max(0.0), false),
             Doing::Rest => (0.0, 0.0, true),
+            Doing::Swim { .. } => (0.0, 0.0, false),
         };
         let per_m = if speed <= walk { 0.0 }
             else if speed <= jog { per_jog * (speed - walk) / (jog - walk) }
             else { per_jog + (per_run - per_jog) * ((speed - jog) / (run - jog)).min(1.5) };
         let uphill = 1.0 + get(T::StamSlope) * grade;
-        let effort = per_m * speed * uphill;
+        let effort = match doing { Doing::Swim { effort } => effort.max(0.0), _ => per_m * speed * uphill };
         if on(T::StamOn) {
-            if effort > 0.0 {
+            if let Doing::Swim { effort } = doing {
+                // (treading water gives a little back, not the deep tiredness)
+                let spent = (effort * k).min(self.energy);
+                self.energy = (self.energy - spent).min(self.cap());
+                if spent > 0.0 { self.tired = (self.tired + spent * get(T::StamTire)).min(get(T::StamTiredMax)); }
+            } else if effort > 0.0 {
                 let spent = (effort * k).min(self.energy);
                 self.energy -= spent;
                 self.tired = (self.tired + spent * get(T::StamTire)).min(get(T::StamTiredMax));
@@ -116,7 +126,7 @@ impl Stamina {
                 self.level = 2;
             }
         } else {
-            *self = Stamina { sweat: self.sweat, wet: self.wet, pant: self.pant, breath: self.breath, ..Stamina::default() };
+            *self = Stamina { sweat: self.sweat, wet: self.wet, dip: self.dip, pant: self.pant, breath: self.breath, ..Stamina::default() };
         }
         // sweat: by the metre faster than a walk (all of it from a jog up), drying while they go no faster than one; the
         // top soaks towards what the sweat over its level asks, and dries slower
@@ -132,10 +142,24 @@ impl Stamina {
             self.sweat = 0.0;
             self.wet = 0.0;
         }
+        self.dip[0] = (self.dip[0] - k / get(T::SweatDry).max(1.0)).max(0.0);
+        self.dip[1] = (self.dip[1] - k / get(T::SweatClothDry).max(1.0)).max(0.0);
         // the breathing: harder the further the energy is under what they could have, a breath faster with it
         let asks = (1.0 - self.energy / self.cap().max(0.05)).clamp(0.0, 1.0);
         self.pant += (asks - self.pant) * (PANT_EASE * DT).min(1.0);
         self.breath = (self.breath + (BREATH_REST + (BREATH_HARD - BREATH_REST) * self.pant) * DT).fract();
+    }
+
+    /// In water this deep (m, over the feet): what is under it is wet, skin and cloth. Up without a breath: winded
+    pub fn soak(&mut self, deep: f32, gasp: f32) {
+        if deep > 0.95 {
+            self.dip = [1.0; 2];
+        }
+        self.pant = self.pant.max(gasp);
+    }
+    /// how wet the skin and the top are, of sweat or of the water: what the page draws
+    pub fn wetness(&self) -> [f32; 2] {
+        [self.sweat.max(self.dip[0]), self.wet.max(self.dip[1])]
     }
 
     /// set from outside (a test page's buttons): each 0 .. 1, a negative one left as it is
@@ -149,9 +173,11 @@ impl Stamina {
         self.energy = self.energy.min(self.cap());
         if sweat >= 0.0 {
             self.sweat = sweat.min(1.0);
+            self.dip[0] = 0.0;
         }
         if wet >= 0.0 {
             self.wet = wet.min(1.0);
+            self.dip[1] = 0.0;
         }
         // (the pace that energy allows, at once: no waiting for the gap)
         let needs = get(T::StamRunNeeds);

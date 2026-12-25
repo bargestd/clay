@@ -36,6 +36,10 @@ export type SceneName =
   // the moves kit (wasm/accra-phys character/traverse.rs): how someone walks (old, with a stick ...); made to crouch, stand,
   // squat, jump, dive; a clip of it shown where they stand; old people walking across; a ladder to climb
   | 'style' | 'moves' | 'show' | 'old' | 'ladder'
+  // a plain block to stand on, dive off and climb out onto (its middle, half extents along, up and across, heading);
+  // somebody else put somewhere, knocked out or not
+  // a boulder in the water (`half` as wide, `high` over it, `lump`: how uneven), its corners sent back to draw
+  | 'block' | 'someone' | 'boulder'
   // everything of the game's gone but the player
   | 'clear';
 export type SceneArgs = Record<string, number | string | boolean>;
@@ -76,7 +80,7 @@ export type PgResponse =
   | { type: 'pgInfo'; defs: TuneDef[]; values: number[]; gestures: string[] }
   | { type: 'pgStatus'; s: PgStatus }
   /** a scene set up (or why not), where it is (three.js) and the way along it (unit, x and z), for the camera */
-  | { type: 'pgScene'; name: SceneName; ok: boolean; note: string; at?: [number, number, number]; way?: [number, number] };
+  | { type: 'pgScene'; name: SceneName; ok: boolean; note: string; at?: [number, number, number]; way?: [number, number]; mesh?: Float32Array };
 
 /** what a person's body is doing, by PgPerson.mode */
 export const MODES = ['on their feet', 'standing a shove out', 'struck', 'falling', 'down', 'limp', 'getting up', 'at the wheel'] as const;

@@ -71,7 +71,12 @@ impl Touches {
             let at = self.all as usize & (self.ring.len() - 1);
             self.ring[at] = t.words();
             self.all = self.all.wrapping_add(1);
-            let q = self.wash.at(t.x + self.ox as f32, t.z + self.oz as f32);
+            let mut q = self.wash.at(t.x + self.ox as f32, t.z + self.oz as f32);
+            // (whoever told of a body in the water told how high the water stands: out past the wash, which is all that is known here)
+            if t.what() == accra_touch::BODY && t.flags() & accra_touch::WET != 0 {
+                let w = q.filter(|q| q.depth > 0.004).unwrap_or(crate::read::Water { level: t.y, depth: 1.7, speed: 0.0, s: -50.0, tip: 0.0, high: 0.0, foot: t.y, start: 1.7, up: [0.0; 2] });
+                q = Some(crate::read::Water { level: t.y, ..w });
+            }
             // (no print is left under more than a hand's breadth of water: the sand there is never still)
             if prints && !q.is_some_and(|q| q.depth > 0.12) && t.what() != accra_touch::BODY { self.marks.put(&t); }
             let up = match &q {

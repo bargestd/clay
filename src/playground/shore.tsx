@@ -95,10 +95,12 @@ const waderAt = new Float32Array(3);
 const wade = (): void => {
   const sea = real?.sea;
   if (!sea || !live || !(q.shoreWater > 0)) return;
-  const p = live.player(), m = live.marks, b = p ? real!.block(true) : null, w = (waders ??= new Waders());
-  if (!w.begin(b)) return;
+  const p = live.player(), m = live.marks, b = p ? real!.block(true) : null, w = (waders ??= new Waders()), how = live.game.where(waderAt);
+  if (!w.begin(b, how >= 2)) return;
   const add = (x: number, y: number, round: number): void => w.add(x, ground!.heightAt(x, y), -y, real!.level(x, -y), round);
-  if (p && live.driving()) { const s = Math.sin((p[3] * Math.PI) / 180), c = Math.cos((p[3] * Math.PI) / 180); for (const k of [1.35, -1.35]) add(p[0] + s * k, p[1] + c * k, 1.6); } else if (p) add(p[0], p[1], 0.9);
+  const bed = (x: number, z: number): number => ground!.heightAt(x, -z), level = (x: number, z: number): number => real!.level(x, z);
+  if (how === 3) w.swims(waderAt[0], waderAt[1], waderAt[2], bed, level);
+  else if (how === 2) w.drives(waderAt[0], waderAt[1], waderAt[2], bed, level); else if (p) add(p[0], p[1], 0.9);
   for (let i = m.length - 1, n = 0; i >= 0 && n < 40; i--, n++) if (m[i].what === 2) { add(m[i].x, -m[i].z, 1.8); break; }
   w.end(b, sea.pass.waders);
 };
@@ -428,7 +430,9 @@ async function main(): Promise<object> {
     live?.game.told();
     if (real) weather.over(real.sea?.pass ?? null);
     wade();
+    real?.dip?.before(performance.now() / 1000, weather.sunShare);
     post.render(dt);
+    real?.dip?.after();
     if (ui) lines();
   };
   say('');
@@ -463,6 +467,8 @@ async function main(): Promise<object> {
     rain(k: number) { fix.pour(k); },
     wet(k: number) { world0.wet = k; light(); changed(false); }, sun(el: number, bearing: number) { world0.sunEl = el; world0.sunHd = bearing; light(); changed(false); },
     water(on: boolean) { world0.water = on; light(); changed(false); },
+    /** one frame, `dt` s on (a check that keeps its own clock) */
+    frame(dt: number) { draw(dt); },
     /** n frames of a 60th, until the patches' map has settled */
     async draw(n = 1) {
       // (a square of the map comes in between two frames: the picture is the one drawn after the last of them)

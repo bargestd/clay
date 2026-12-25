@@ -1,11 +1,11 @@
 //! Who stands in the wash, and how high the water is there: what the sea's pass needs to draw feet under it (src/render/shore/waders.ts,
 //! `waders` in src/render/gpuocean/composite.ts). The wash is drawn as the ground there and the sea block's depth on it, so it is told so.
 //!
-//! Cost: a copy of the block a frame (90 KB) and one look at it a wader, four at most, only while someone is by the water.
+//! Cost: a copy of the block a frame (90 KB) and one look at it a wader, eight at most, only while someone is by the water.
 use crate::read;
 use wasm_bindgen::prelude::*;
 
-const MOST: usize = 4;
+const MOST: usize = 8;
 
 #[wasm_bindgen]
 pub struct Wade {
@@ -64,6 +64,6 @@ mod tests {
         assert_eq!(w.step(3), 2);
         assert!((w.out[1] - 0.2).abs() < 1e-5 && w.out[3] == 0.9, "{:?}", w.out);
         assert!((w.out[5] - 0.2).abs() < 1e-5 && w.out[7] == 2.0, "{:?}", w.out);
-        assert_eq!(w.out[8..], [0.0; 8]);
+        assert!(w.out[8..].iter().all(|v| *v == 0.0));
     }
 }

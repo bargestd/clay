@@ -185,7 +185,7 @@ async function main(): Promise<object> {
   scene.add(plane);
   const c = await w.classes;
   terrain.setClasses(c.classes, c.w, c.h);
-  if (lagoon && sea) await sea.addInland({ ...c, data, levels: [] });
+  if (lagoon && sea) await sea.addInland({ ...c, data, levels: [], waters: `${DATA_ROOT}water.json` });
   terrain.setWaterOwned(sea !== null);      // (as the game: what lies under gpuocean's water is its bed, not the photograph)
   const tex = await loadKtx2(renderer, ['ground_albedo.ktx2', q.sandKinds > 0 && q.groundDetail > 0 ? 'ground_normal_sand.ktx2' : 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => `${import.meta.env.BASE_URL}textures/${f}`), { repeat: true, color: [true, false, false] });
   terrain.setGroundTextures(tex.textures[0], tex.textures[1], tex.textures[2]);

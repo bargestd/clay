@@ -4,7 +4,7 @@
 // src/gen/terrainSampler.ts is what everything else uses; it needs one of the two loaded before the first sampler.
 import init, * as alone from '../wasm/ground/accra_ground.js';
 
-export type { GroundBed, GroundMesh, GroundTerrain, RailCrossings, WaterSeen } from '../wasm/ground/accra_ground.js';
+export type { GroundBed, GroundMesh, GroundTerrain, RailCrossings, WaterSeen, Lakes } from '../wasm/ground/accra_ground.js';
 type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'RailCrossings'>
   // (the page's alone, the grass's and the water's: wasm/accra-ground turf.rs, seen.rs, feature `turf`)
   & Pick<typeof alone, 'ring_cells' | 'ring_tris' | 'carry_edges' | 'ring_boxes' | 'turf_bound' | 'rows_most' | 'rows_least' | 'grass_shares' | 'ring_tris_ground' | 'Wear' | 'mown_rings' | 'WaterSeen'>;

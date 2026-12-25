@@ -35,6 +35,11 @@ import { Tyres, type Soil } from './tyres';
 import { GrassWear } from '../render/grassWear';
 import type { SoundMsg } from '../sound/bus';
 import type { TouchAsk } from '../shore/touch';
+import type { SeaFeed } from './seaFeed';
+import type { Angling } from './angling';
+import type { Held } from './held';
+import { IN_WATER } from './water';
+import type { CraftLink } from './craftLink';
 import { loadHero, type HeroModel } from '../npc/hero';
 import { onParam, paramValues, setParam } from './params';
 
@@ -214,6 +219,7 @@ export class GameMode {
       lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);
     this.touchers?.((m, t) => this.send(m, t));
+    this.water?.join((m, t) => this.send(m, t));
     // (the page's live values for the graphs' param.get, and each change after: src/game/params.ts)
     this.send({ type: 'params', values: paramValues() });
     onParam((key, value) => this.send({ type: 'params', values: { [key]: value } }));
@@ -229,6 +235,23 @@ export class GameMode {
   /** the marks its feet and tyres leave asked for (src/shore/touch.ts Touchers; Quality.shorePrints): told each time a
    *  worker is made */
   private touchers: ((post: (m: TouchAsk, t: Transferable[]) => void) => void) | null = null;
+  /** the water the page draws, for whoever is in it (src/game/seaFeed.ts): from now on the physics is told of it */
+  setWater(w: SeaFeed): void { this.water = w; if (this.worker) w.join((m, t) => this.send(m, t)); }
+  private water: SeaFeed | null = null;
+  private readonly asks = { time: 0, want: 0, x: 0, z: 0 };
+  /** a frame, once its water is drawn */
+  told(): void {
+    const c = this.cur, a = this.asks;
+    if (!this.water || !this.running || this.have < 2) return;
+    a.time = this.drawnAt; a.want = c[S.sea]; a.x = c[S.focusX]; a.z = c[S.focusZ];
+    this.water.frame(a);
+  }
+  /** the physics' time that was drawn last */
+  drawnAt = 0;
+  /** (checks) the water as the physics has it at world places (x, z each): its time, then eight numbers a place (wasm/accra-phys water.rs waters_here) */
+  waterAt(at: number[]): Promise<Float32Array> { return new Promise((r) => { this.waterAsked.push(r); this.send({ type: 'waterAsk', at: Float64Array.from(at) }); }); }
+  private readonly waterAsked: ((v: Float32Array) => void)[] = [];
+
   touch(join: (post: (m: TouchAsk, t: Transferable[]) => void) => void): void {
     this.touchers = join;
     if (this.worker) join((m, t) => this.send(m, t));
@@ -250,6 +273,7 @@ export class GameMode {
   private mastsV = -1;
   private tradeV = -1;
   private standsV = 0;
+  private craftV = -1;
 
   start(): void {
     // (dev: the worker is made once a page and kept through stop and start, so a physics or graphs rebuilt since the page
@@ -297,6 +321,8 @@ export class GameMode {
 
   private onMessage(m: GameResponse): void {
     if (m.type === 'pgInfo' || m.type === 'pgStatus' || m.type === 'pgScene') { this.pg.hear(m); return; }
+    if (m.type === 'seaBack') { this.water?.back(m.buf); return; }
+    if (m.type === 'waterHere') { this.waterAsked.shift()?.(m.v); return; }
     if (m.type === 'ready') {
       this.pg.ready();
       this.ready = true;
@@ -524,6 +550,7 @@ export class GameMode {
     const p = this.prev, t0 = p[S.time], t1 = c[S.time];
     // (held, the newest: a step taken while held shows at once)
     const f = t1 > t0 && !this.pg.paused ? Math.min(1, Math.max(0, (tNow - t0) / (t1 - t0))) : 1;
+    this.drawnAt = t0 + f * (t1 - t0);
     this.drawBoxes(p, c, f);
     if (!this.draw) this.makeDraw();
     // (the main character, once both he and the drawing have come)
@@ -769,9 +796,20 @@ export class GameMode {
       const p = CHR_OFF + i * CHR_REC;
       if (c[p + 8] !== c[S.player]) continue;
       out[0] = c[p] + c[S.ox]; out[1] = c[p + 2] - c[S.oy]; out[2] = c[p + 3];
-      return c[S.mode] === 2 || c[S.mode] === 3 ? 2 : 1;
+      return c[S.mode] === 2 || c[S.mode] === 3 ? 2 : c[S.mode] === IN_WATER ? 3 : 1;
     }
     return 0;
+  }
+  /** the others the game has (knocked down, thrown off a boat) who are lower than 2 m, where the sea may be: x, z each into `out`, four at most; how many */
+  low(out: Float32Array): number {
+    const c = this.cur;
+    let k = 0;
+    if (this.running) for (let i = 0, n = Math.min(CHR_CAP, c[S.nChr]); i < n && k < 4; i++) {
+      const p = CHR_OFF + i * CHR_REC;
+      if (c[p + 1] > 2 || c[p + 8] === c[S.player]) continue;
+      out[k * 2] = c[p] + c[S.ox]; out[k++ * 2 + 1] = c[p + 2] - c[S.oy];
+    }
+    return k;
   }
   /** the game's vehicles as boxes, for the grass they press (GameDraw.pressBoxes) */
   pressBoxes(out: Float32Array, cap: number): number { return this.draw?.pressBoxes(out, cap) ?? 0; }

@@ -31,6 +31,7 @@ import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
 import { gateGeometry, gateTransfer } from './gateModels';
+import { groundApi, type Lakes } from '../groundKernel';
 
 export interface PlaceCtx {
   terrain: TerrainSampler | null; classes: Classes | null; frame: FrameInfo | null; dataRoot: string; roads?: RoadIndex;
@@ -81,6 +82,9 @@ export function roadsOf(ctx: PlaceCtx): Promise<RoadIndex> {
 const need = (ctx: PlaceCtx) => { if (!ctx.terrain || !ctx.frame) throw new Error('place worker: no ground yet'); return { terrain: ctx.terrain, frame: ctx.frame }; };
 
 type Handler = (m: Record<string, unknown>, ctx: PlaceCtx) => Promise<{ data: unknown; transfer: Transferable[] }>;
+
+/** the waters laid as plain sheets (freshLevel) */
+let lakes: Lakes | null = null;
 
 export const placeHandlers: Record<string, Handler> = {
   /** a compound gate's model at a level, or a pier's lamp (src/render/gates.ts) */

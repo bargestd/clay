@@ -127,6 +127,7 @@ impl Coast {
 }
 
 impl Coast {
+    pub fn field(&self) -> Option<&Field> { self.field.as_ref() }
     pub fn new(field: Option<Field>) -> Self {
         let mut c = Coast { field, origin: [0.0; 2], shift: 0.0, range: [1.0, -1.0], p: vec![[0.0; 2]; TABLE_N], n: vec![[0.0; 2]; TABLE_N], up: vec![[1.0, 0.0]; TABLE_N], soft: false, k0: 1, k1: 0, room: ([f64::NAN; 2], [0.0; 2], [0.0; 2]),
             texels: vec![0.0; TABLE_N * 4], dirty: false };

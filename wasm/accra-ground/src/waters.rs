@@ -640,10 +640,11 @@ pub struct InlandMaps { shore: Vec<u16>, wet: Vec<u16>, level: Vec<u16>, coarse:
 impl InlandMaps {
     /// `classes` over `g` (cells a row, rows, west, north, size, east, south); `detail` over `dg`, metres as `off` + n x `step`; the
     /// coast field's rows and numbers over `cg` (none: empty); `bodies`: x, y, level (NaN: none), area, look (0: its name does
-    /// not say) each; `levels`: x, y, level each, the editor's; `own`: see own_looks
+    /// not say) each; `rings`: their outlines, one after another: level, how many points, x and y each (none: empty); `levels`: x, y,
+    /// level each, the editor's; `own`: see own_looks
     #[wasm_bindgen(constructor)]
     #[allow(clippy::too_many_arguments)]
-    pub fn new(classes: &[u8], g: &[f64], detail: &[u16], dg: &[f64], off: f64, step: f64, coast_rows: &[i32], coast: &[f32], cg: &[f64], bodies: &[f64], levels: &[f64], own: &[f64]) -> InlandMaps {
+    pub fn new(classes: &[u8], g: &[f64], detail: &[u16], dg: &[f64], off: f64, step: f64, coast_rows: &[i32], coast: &[f32], cg: &[f64], bodies: &[f64], rings: &[f64], levels: &[f64], own: &[f64]) -> InlandMaps {
         let (east, south, g, dg) = (g[5], g[6], Grid::read(g), Grid::read(dg));
         let (w, h, res) = (g.w, g.h, g.res);
         let bodies: Vec<&[f64]> = bodies.chunks_exact(5).collect();
@@ -701,6 +702,17 @@ impl InlandMaps {
         let mut over = vec![false; settled.len()];
         for s in &seeds { if s.3 { over[s.1 as usize] = true; } }
         let mut level = vec![f32::NAN; w * h];
+        // (first the cells inside a body's own outline, where its bed is under its level, the smaller body's over the larger's: a flood from one point a
+        // body does not come through a neck narrower than a cell, and the lagoon behind Labadi's beach was drawn at its bed, 1.2 m under its level, and
+        // half of the salt ponds at their neighbour's: 25 Dec 2026)
+        for o in within(&g, rings) {
+            let (o, lv) = (o.0 as usize, o.1);
+            let c = stretch[o];
+            if c == u32::MAX || over[c as usize] || height(o) >= lv { continue; }
+            level[o] = lv as f32;
+            settled[c as usize] = true;
+            todo.push(o as u32);
+        }
         for (o, c, lv, mine) in seeds { if (mine || !over[c as usize]) && level[o].is_nan() { level[o] = lv as f32; todo.push(o as u32); } }
         let mut head = 0;
         while head < todo.len() {
@@ -755,6 +767,41 @@ impl InlandMaps {
     pub fn look(&mut self) -> Vec<u8> { take(&mut self.look) }
     pub fn range(&self) -> Vec<f64> { self.range.to_vec() }
     pub fn cells(&self) -> usize { self.cells }
+}
+
+/// the cells whose middles lie in the waters' outlines (`rings`: level, how many points, x and y each), each with its water's level, 0.3 m under its
+/// shore's as the pipeline laid it: the largest water's first
+fn within(g: &Grid, rings: &[f64]) -> Vec<(u32, f64)> {
+    let mut all: Vec<(f64, f64, &[f64])> = Vec::new();
+    let mut i = 0;
+    while i + 2 <= rings.len() {
+        let (level, n) = (rings[i], rings[i + 1] as usize);
+        let Some(p) = rings.get(i + 2..i + 2 + 2 * n) else { break };
+        i += 2 + 2 * n;
+        let area: f64 = (0..n).map(|k| { let q = (k + 1) % n; p[2 * k] * p[2 * q + 1] - p[2 * q] * p[2 * k + 1] }).sum();
+        if n > 2 && level.is_finite() { all.push((area.abs(), level - 0.3, p)); }
+    }
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let (mut out, mut cut) = (Vec::new(), Vec::new());
+    for (_, level, p) in all {
+        let (n, mut lo_y, mut hi_y) = (p.len() / 2, f64::INFINITY, f64::NEG_INFINITY);
+        for k in 0..n { lo_y = lo(lo_y, p[2 * k + 1]); hi_y = hi(hi_y, p[2 * k + 1]); }
+        let row = |y: f64| ((g.y1 - y) / g.res).floor().clamp(0.0, g.h as f64 - 1.0) as usize;
+        for j in row(hi_y)..=row(lo_y) {
+            let y = g.y(j);
+            cut.clear();
+            for k in 0..n {
+                let (q, a, b) = ((k + 1) % n, p[2 * k + 1], p[2 * ((k + 1) % n) + 1]);
+                if (a > y) != (b > y) { cut.push(p[2 * k] + (y - a) / (b - a) * (p[2 * q] - p[2 * k])); }
+            }
+            cut.sort_by(f64::total_cmp);
+            for c in cut.chunks_exact(2) {
+                let (a, b) = (((c[0] - g.x0) / g.res - 0.5).ceil().max(0.0), ((c[1] - g.x0) / g.res - 0.5).floor().min(g.w as f64 - 1.0));
+                if a <= b { out.extend((a as usize..=b as usize).map(|i| ((j * g.w + i) as u32, level))); }
+            }
+        }
+    }
+    out
 }
 
 /// the coast field as it is stored (terrainSampler.ts CoastGrid)
