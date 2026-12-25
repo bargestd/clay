@@ -110,6 +110,10 @@ import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
 import { GameMode } from './game/game';
+import { SeaFeed } from './game/seaFeed';
+import { Angling } from './game/angling';
+import { Held } from './game/held';
+import { CraftLink } from './game/craftLink';
 import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { Minimap } from './ui/minimap';
@@ -1161,6 +1165,10 @@ async function main(): Promise<void> {
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
     // (the power lines' poles stand in its collision: struck, they lean over or come down, src/render/powerLines.ts)
     powerPoles: () => powerLines,
+    craft: craftLink ?? undefined,
+    angling: angling ?? undefined,
+    // (what the player holds: its models are fetched when something is first taken out)
+    held: (q.game || withEditor) && q.heldMarks > 0 ? new Held({ scene, renderer, camera, shared, marks: q.heldMarks }) : undefined,
     // (the walls are drawn, so a crash's real pieces fly off them: src/destruct/pieces.ts)
     fracture: q.m5,
     // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)

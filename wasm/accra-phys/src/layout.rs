@@ -50,7 +50,7 @@ pub const B_CAST: u32 = 1 << 20; // the rod: held winds up, let go casts; held r
 pub const B_ROD: u32 = 1 << 21; // the rod taken out, put away
 
 /// snapshot: floats
-pub const SNAP_LEN: usize = 4736;
+pub const SNAP_LEN: usize = 5056;
 pub const S_TIME: usize = 0; // simulation seconds
 pub const S_OX: usize = 1; // origin, east (m)
 pub const S_OY: usize = 2; // origin, north (m)
@@ -120,4 +120,46 @@ pub const EV_OFF: usize = BOX_OFF + BOX_REC * BOX_CAP; // 4576
 pub const EV_REC: usize = 8; // kind, then what the kind says
 pub const EV_CAP: usize = 16;
 
-const _: () = assert!(EV_OFF + EV_REC * EV_CAP <= SNAP_LEN);
+/// the ground each thing's shadow falls on (shade.rs), by the order of the records above: the vehicles, the people, the
+/// first SHADE_LOADS head loads lying loose. Heights under it, half way along its shadow and at
+/// the end, the ground's slope across the shadow; the shadow's way (x, z), how far the end is, the slope along it; 1
+/// where there is ground
+pub const SHADE_OFF: usize = EV_OFF + EV_REC * EV_CAP; // 4704
+pub const SHADE_REC: usize = 9;
+pub const SHADE_LOADS: usize = 8;
+pub const SHADE_CAP: usize = VEH_CAP + CHR_CAP + SHADE_LOADS;
+
+const _: () = assert!(SHADE_OFF + SHADE_REC * SHADE_CAP <= ROD_OFF);
+
+/// The fishing rod in the player's hands (rod.rs): what is done with it (its Doing; 0: none is out); its place and turn (x, y, z, w: x along it to
+/// the tip, y away from the reel), how its tip is bent (up, aside: accra_sea craft_table rod_at), its crank's turn; the line's end and how much
+/// slack there is to it (m), how far it is wound up (0 .. 1), the pull (1: it breaks), the line out (m); then the fish on it: its kind (the page's
+/// number, -1: none), length (m), its mouth, its turn (x ahead), its tail's place in a beat, how wide it beats, how it bends, how hard it goes, what
+/// it has left (0 .. 1)
+pub const ROD_OFF: usize = 4992;
+pub const ROD_REC: usize = 32;
+const _: () = assert!(ROD_OFF + ROD_REC <= HELD_OFF);
+
+/// What is in the player's hands (hands.rs): which thing (0 nothing), which is to be, how far it is out (0 .. 1); its place and turn (x, y, z, w: x along
+/// it to the muzzle, the bat's end or the phone's right, y up, or to the phone's top); aiming (0 .. 1), the rounds in it and how many it holds, how wide a
+/// shot may go (rad), how far through loading it is (0: not), its slide back; the phone looked at, held or at the ear, in the right hand, the left or both,
+/// its glass pressed; how hurt the player is (1: down) and how far they cover up; the magazine in the left hand (1, its place and turn)
+pub const HELD_OFF: usize = 5024;
+pub const HELD_REC: usize = 32;
+pub const H_ITEM: usize = 0;
+pub const H_WANT: usize = 1;
+pub const H_OUT: usize = 2;
+pub const H_AT: usize = 3;
+pub const H_AIM: usize = 10;
+pub const H_ROUNDS: usize = 11;
+pub const H_HOLDS: usize = 12;
+pub const H_WIDE: usize = 13;
+pub const H_LOADS: usize = 14;
+pub const H_SLIDE: usize = 15;
+pub const H_MODE: usize = 16;
+pub const H_WHICH: usize = 17;
+pub const H_PRESS: usize = 18;
+pub const H_HURT: usize = 19;
+pub const H_COVERS: usize = 20;
+pub const H_MAG: usize = 21;
+const _: () = assert!(HELD_OFF + HELD_REC <= SNAP_LEN && H_MAG + 8 <= HELD_REC);

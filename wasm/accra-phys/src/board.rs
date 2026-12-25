@@ -11,7 +11,7 @@
 // seat, the left hand out to pull the door shut (the slam), the hands to the wheel, blended into the seat pose; and drives
 // (EV_ENTER: the starter). Out: the vehicle braked to a stop first, then the clip: the door pushed open from inside,
 // the swing out onto the feet, turned back to push the door shut, a step away, and on their feet. Between the ground and
-// the seat (marks in moves.json) the body's height goes from the ground's to the seat's, so a high seat or a low one
+// the seat (marks in clips.game.json) the body's height goes from the ground's to the seat's, so a high seat or a low one
 // takes the same clip. Mixamo's car is not the game's: placed by the seat alone, the person stood 0.3 m ahead of the
 // door's handle and the door swung through their legs, so on their feet the clip is slid along the car until the hand
 // that takes the handle (in, as the door opens; out, as it shuts) comes to the game's handle, the slide going as the body

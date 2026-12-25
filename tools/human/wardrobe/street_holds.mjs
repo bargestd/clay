@@ -33,9 +33,9 @@ const under = (pts) => (d) => {
  *  how far that may slide), its height, how far over it tips to drink (degrees) */
 export const HOLDS = {
   // (the highball, the beer glass and the plastic cups are within 3 mm of it between the fingers)
-  glass: { r: under([[0, 0.0385], [0.02, 0.037], [0.05, 0.0345], [0.08, 0.0328], [0.14, 0.0304]]), lip: 0.037, up: [0.20, 0.965, 0.16], along: 0.74, over: [0.068, 0.055, 0.082], tall: 0.149, tip: 68 },
+  glass: { r: under([[0, 0.0385], [0.02, 0.037], [0.05, 0.0345], [0.08, 0.0328], [0.14, 0.0304]]), lip: 0.037, up: [0.20, 0.965, 0.16], along: 0.74, over: [0.068, 0.055, 0.082], tall: 0.149, tip: 68, shut: 0.75 },
   // (the longnecks and the soft drinks' glass bottles by the shoulder)
-  bottle: { r: under([[0, 0.0125], [0.05, 0.0145], [0.06, 0.0155], [0.07, 0.0182], [0.08, 0.0216], [0.09, 0.0252], [0.10, 0.0287], [0.11, 0.0304], [0.22, 0.0304]]), lip: 0.011, up: [0.18, 0.97, 0.16], along: 0.76, over: [0.086, 0.070, 0.105], tall: 0.225, tip: 92 },
+  bottle: { r: under([[0, 0.0125], [0.05, 0.0145], [0.06, 0.0155], [0.07, 0.0182], [0.08, 0.0216], [0.09, 0.0252], [0.10, 0.0287], [0.11, 0.0304], [0.22, 0.0304]]), lip: 0.011, up: [0.18, 0.97, 0.16], along: 0.76, over: [0.086, 0.070, 0.105], tall: 0.225, shut: 0.75, tip: 92 },
 };
 const MOTIONS = ['drink', 'drinkF'];
 
@@ -126,14 +126,30 @@ function close(B, hold, over) {
   const palm = B.P.filter((v) => v.at === HAND && v.share > 0.6), of = (f, j, most = 0.6) => B.P.filter((v) => v.at === FIRST + f * 3 + j && v.share > most);
   // laid against the palm: out from it until nothing of it is inside
   for (let out = 0; out < 0.09; out += 0.0004) { c = B.world([B.span * hold.along, 0, out]); if (least(palm) >= -0.0015) break; }
-  // each finger: bent at the knuckle, near straight, until it lies along the thing, then at its next joint until the rest of it
-  // does, then at its last: so it wraps the thing from the knuckle out and no part of it goes in
-  const bend = [];
+  // each finger beside the middle one (as modelled they fan out, and a hand round a glass has them side by side), and of all the ways
+  // its three joints bend, the one that lays all three parts of it nearest the thing along their whole length without going in, the last joint going with the
+  // middle one as a finger's do. (Bent at the knuckle first until it met the glass, the finger lay along it like a stick, its tip
+  // alone on it. 25 Dec 2026)
+  const bend = [], ahead = (f) => V.unit(V.sub(B.J[f * 3 + 1], B.J[f * 3])), across = V.unit(B.way([0, 0, 1])), flat = (v) => V.unit(V.sub(v, V.sc(across, V.dot(v, across)))), mid0 = flat(ahead(2));
   for (let f = 1; f < 5; f++) {
-    const parts = [0, 1, 2].map((j) => of(f, j)), a = [-10, 4, 3], most = [78, 100, 60];
-    const set = () => { for (let j = 0; j < 3; j++) L[f * 3 + j] = axisTurn(B.curl[f * 3 + j], a[j] * D); m = chain(B, L); };
-    for (let j = 0; j < 3; j++) for (set(); a[j] < most[j];) { a[j] += 1; set(); if (Math.min(...parts.slice(j).map(least)) < -0.0006) { a[j] -= 1; set(); break; } }
-    bend.push(a.map(Math.round));
+    const parts = [0, 1, 2].map((j) => of(f, j)), d = flat(ahead(f)), fan = Math.asin(Math.max(-1, Math.min(1, V.dot(V.cross(d, mid0), across)))) * hold.shut;
+    const set = (a) => { for (let j = 0; j < 3; j++) L[f * 3 + j] = axisTurn(B.curl[f * 3 + j], a[j] * D); L[f * 3] = mul(axisTurn(across, fan), L[f * 3]); m = chain(B, L); };
+    // (each part in four pieces along it: how far each is off, so that a straight finger that grazes the thing is not taken for one round it)
+    const pieces = parts.map((q, j) => { const w = V.unit(j < 2 ? V.sub(B.J[f * 3 + j + 1], B.J[f * 3 + j]) : V.sub(B.J[f * 3 + 2], B.J[f * 3 + 1])), h = q.map((v) => V.dot(v.p, w)), lo = Math.min(...h), l = Math.max(...h) - lo; return [0, 1, 2, 3].map((k) => q.filter((_, i) => Math.min(3, Math.floor((h[i] - lo) / l * 4)) === k)).filter((q) => q.length); });
+    const thin_ = pieces.map((q) => q.map((v) => v.filter((_, i) => i % 3 === 0)));
+    let top = null;
+    const look = (a, of_) => {
+      if (a[0] < -15 || a[1] < 0 || a[2] < 0 || a[0] > 78 || a[1] > 100 || a[2] > 65) return;
+      set(a);
+      let cost = 1.6e-6 * (a[2] - 0.6 * a[1]) ** 2;
+      of_.forEach((q, j) => q.forEach((v) => { const g = least(v); cost += (Math.min(0.03, Math.max(0, g)) * (0.7 + 0.3 * j)) / q.length + 40 * Math.max(0, -0.0006 - g); }));
+      if (!top || cost < top.cost) top = { a, cost };
+    };
+    for (let a = -15; a <= 60; a += 5) for (let b = 0; b <= 95; b += 5) for (const c of [0.35, 0.6, 0.85]) look([a, b, b * c], thin_);
+    top = { a: top.a, cost: 1 };
+    for (const s of [4, 2, 1, 0.5]) for (let again = 0; again < 3; again++) { const [x, y, z] = top.a; for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const k of [-1, 0, 1]) look([x + i * s, y + j * s, z + k * s], pieces); }
+    set(top.a);
+    bend.push([...top.a.map(Math.round), ...parts.map((q) => +(least(q) * 1e3).toFixed(1))]);
   }
   // the thumb: its root swung (about its nail's width, and across that) and rolled, then its two joints bent until they meet the
   // thing: of all ways the one that lays its pad on it with the least turning, clear of the lip
@@ -151,7 +167,9 @@ function close(B, hold, over) {
     // (not through the fingertips that come round the other way)
     let near = 1;
     for (const v of parts[2]) { const p = posed(m, v); for (const f of fingers) near = Math.min(near, V.len(V.sub(p, f))); }
-    const cost = Math.max(0, g[2]) * 1.6 + Math.max(0, g[1]) * 0.5 + Math.max(0, -Math.min(...g)) * 3 + 0.012 * (1 - face) + 3e-6 * (al * al + be * be + 1.5 * ro * ro) + 0.6 * Math.max(0, 0.007 - near) + 0.4 * Math.max(0, h - (over - 0.022)) + 0.25 * Math.max(0, 0.005 - h);
+    // (round the other side of the thing from the fingers: laid along the palm beside them it touched too, and held nothing)
+    const with_ = V.dot(V.unit(V.sub(d, V.sc(up, h))), V.unit(B.way([0.8, 0, -0.6])));
+    const cost = 0.02 * Math.max(0, with_ + 0.35) + Math.max(0, g[2]) * 1.6 + Math.max(0, g[1]) * 0.5 + Math.max(0, -Math.min(...g)) * 3 + 0.012 * (1 - face) + 3e-6 * (al * al + be * be + 1.5 * ro * ro) + 0.6 * Math.max(0, 0.007 - near) + 0.4 * Math.max(0, h - (over - 0.022)) + 0.25 * Math.max(0, 0.005 - h);
     if (!best || cost < best.cost) best = { cost, al, be, ro, a: [...a], g, face, h };
   };
   for (let al = -60; al <= 60; al += 12) for (let be = -60; be <= 60; be += 12) for (const ro of [-30, 0, 30]) attempt(al, be, ro);

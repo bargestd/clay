@@ -13,6 +13,9 @@ const FILES: [&str; 3] = ["clips", "clips.game", "clips.kit"];
 /// the body's own moves in the order Game::set_moves takes them (game.worker.ts MOVES)
 pub const MOVES: [&str; 12] = ["shoved", "getUpBack", "getUpFront", "jump", "runJump", "falling", "landing", "crawl", "scramble", "carIn", "carOut", "ladderUp"];
 
+/// the hands' clips in the order Game::set_hand_clips takes them (game.worker.ts HAND_CLIPS)
+pub const HANDS: [&str; 33] = ["fightIdle", "guard", "clubIdle", "clubGuard", "jab", "cross", "hookL", "hookR", "uppercut", "elbow", "kickFront", "kickLow", "kickHigh", "clubDown", "clubSwing", "clubBack", "pistolWhip", "block", "duck", "dodgeR", "dodgeL", "dodgeBack", "hitHead", "hitHead2", "hitBody", "aimPistol", "aimRifle", "callStand", "textStand", "textStandF", "batonUp", "batonBack", "batonDown"];
+
 pub struct Pack {
     /// the three files as they are
     pub bins: [Vec<u8>; 3],
@@ -96,7 +99,7 @@ impl Pack {
     }
 
     /// A game set up with all of it, as the page's setAnim does: those, how the road rage's, the moves' and the kit's
-    /// play, and the body's own moves
+    /// play, and the body's own moves (not what is done in the water: examples/swim.rs)
     pub fn set_all(&self, g: &mut Game) {
         self.set_gaits(g);
         g.set_rage(&self.records("rage"));
@@ -107,6 +110,7 @@ impl Pack {
         for n in ["carIn", "carOut"] {
             air.extend(self.parts(n, "marks", 6).unwrap_or(vec![-1.0; 6]));
         }
+        g.set_hand_clips(&HANDS.map(|n| self.find(n).map_or(-1, |i| i as i32)), &HANDS.map(|n| self.find(n).map_or(0.0, |i| num(&self.clips[i]["marks"][0]))));
         g.set_moves(&MOVES.map(|n| self.find(n).map_or(-1, |i| i as i32)), &air);
     }
 }

@@ -14,7 +14,8 @@ import { createRoot } from 'react-dom/client';
 import { getQuality } from '../core/quality';
 import { DATA_ROOT } from '../data/manifest';
 import { GameMode } from '../game/game';
-import { CHR_CAP, CHR_OFF, CHR_REC, S } from '../game/shared';
+import { Held } from '../game/held';
+import { BTN, CHR_CAP, CHR_OFF, CHR_REC, HAND, S } from '../game/shared';
 import { StreetLife } from '../npc/life';
 import type { SharedUniforms } from '../render/materials';
 import type { TerrainData } from '../gen/terrainSampler';
@@ -80,8 +81,9 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
   life: () => life, night: () => false, layer: 0, debris: () => null, signals: () => null, ground: (x, y) => arenaHeight(x, y, parts),
   // (the pages about the main character draw the player as him, sweat and all, at the preset's level, at least his
   // light one; the others keep the street's man)
-  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true && !subject.fresh, mocap: parts.course === true,
-  traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16 });
+  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true && !subject.fresh, mocap: parts.course === true || subject.id === 'hands',
+  held: new Held({ scene, renderer, camera, shared, marks: q.heldMarks }),
+  traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16, shadows: q.gameShadows });
 
 // (the moves page's old people: their sticks and frames)
 const props = parts.course ? new Props(scene) : null;
@@ -98,6 +100,13 @@ const view: PgView = {
     if (on) game.input.lock();
   },
   following: () => game.view === 'game',
+  hands: { take: (item, mode, side) => game.handsTake(item, mode, side), hold: (bits) => game.handsHold(bits), press: (bits) => game.handsPress(bits),
+    // (guarding, a jump is a dodge the way one goes: src/game/input.ts)
+    dodge: (key) => {
+      game.handsHold(HAND.guard);
+      setTimeout(() => { if (key) game.input.keys.add(key); game.input.pressed |= BTN.jump; }, 350);
+      setTimeout(() => { if (key) game.input.keys.delete(key); game.handsHold(0); }, 700);
+    } },
   where: (x, z) => arenaWhere(x, z, parts),
   facing() {
     const c = game.snapshot;

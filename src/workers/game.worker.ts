@@ -22,6 +22,7 @@ import { Playground } from './playground';
 import { GameSound } from '../game/sound';
 import { kitTable, type KitClip } from '../game/moves';
 import { TouchOut } from '../shore/touch';
+import { SeaIn } from './seaIn';
 
 const scope = self as unknown as WorkerScope;
 const post = (m: GameResponse, t: Transferable[] = []) => scope.postMessage(m, t);
@@ -56,7 +57,7 @@ const sea = new SeaIn((buf) => post({ type: 'seaBack', buf }, [buf]), (v) => pos
 
 // the message path's state (no shared memory)
 const axes = new Float32Array(IN_LEN);
-let held = 0, pressed = 0, lookX = 0, lookY = 0, zoom = 0;
+let held = 0, pressed = 0, hands = 0, handsPressed = 0, lookX = 0, lookY = 0, zoom = 0;
 const spare: ArrayBuffer[] = [];
 
 let inView: Float32Array | null = null, outView: Float32Array | null = null;
@@ -75,6 +76,8 @@ function readInput(g: Game): void {
     iv.set(shared.input);
     iv[IN.held] = Atomics.load(shared.ctl, C.held);
     iv[IN.pressed] = Atomics.exchange(shared.ctl, C.pressed, 0);
+    iv[IN.hands] = Atomics.load(shared.ctl, C.hands);
+    iv[IN.handsPressed] = Atomics.exchange(shared.ctl, C.handsPressed, 0);
     iv[IN.lookX] = Atomics.exchange(shared.ctl, C.lookX, 0) * 1e-6;
     iv[IN.lookY] = Atomics.exchange(shared.ctl, C.lookY, 0) * 1e-6;
     iv[IN.zoom] = Atomics.exchange(shared.ctl, C.zoom, 0);
@@ -82,10 +85,12 @@ function readInput(g: Game): void {
     iv.set(axes);
     iv[IN.held] = held;
     iv[IN.pressed] = pressed;
+    iv[IN.hands] = hands;
+    iv[IN.handsPressed] = handsPressed;
     iv[IN.lookX] = lookX;
     iv[IN.lookY] = lookY;
     iv[IN.zoom] = zoom;
-    pressed = 0; lookX = 0; lookY = 0; zoom = 0;
+    pressed = 0; handsPressed = 0; lookX = 0; lookY = 0; zoom = 0;
   }
   if (pgPressed) { iv[IN.pressed] = iv[IN.pressed] | pgPressed; pgPressed = 0; }
 }
@@ -181,6 +186,9 @@ const MOVES = ['shoved', 'getUpBack', 'getUpFront', 'jump', 'runJump', 'falling'
 /** The people's clips into the physics (anim.rs), each file as it came: the street's, the player's own (the road rage's
  *  left out of the names where the page plays without it) and the moves kit's; and how those play (gesture.rs,
  *  character.rs). */
+/** the hands' clips in the order wasm/accra-phys hands.rs has them: the stances, the strikes, the dodges, the blows taken, the two aims, and the street's phone clips */
+const HAND_CLIPS = ['fightIdle', 'guard', 'clubIdle', 'clubGuard', 'jab', 'cross', 'hookL', 'hookR', 'uppercut', 'elbow', 'kickFront', 'kickLow', 'kickHigh', 'clubDown', 'clubSwing', 'clubBack',
+  'pistolWhip', 'block', 'duck', 'dodgeR', 'dodgeL', 'dodgeBack', 'hitHead', 'hitHead2', 'hitBody', 'aimPistol', 'aimRifle', 'callStand', 'textStand', 'textStandF', 'batonUp', 'batonBack', 'batonDown'];
 function setAnim(g: Game, files: { meta: ClipsMeta | null; bin: ArrayBuffer | null }[], rage: boolean): void {
   const ok = files.map((f) => (f.meta && f.bin ? { clips: f.meta.clips, bin: new Uint8Array(f.bin) } : { clips: [], bin: new Uint8Array(0) }));
   g.set_anim(ok[0].bin, ok[1].bin, ok[2].bin);
@@ -210,6 +218,12 @@ function setAnim(g: Game, files: { meta: ClipsMeta | null; bin: ArrayBuffer | nu
     const c = clip(n);
     return c?.marks?.length === 6 ? c.marks.map((m) => m / c.len) : [-1, -1, -1, -1, -1, -1];
   };
+  // (in the water: wasm/accra-phys character/swim.rs)
+  g.set_water_clips(Int32Array.from(WATER_CLIPS, (n) => clipIndex.get(n) ?? -1), Float32Array.from(WATER_CLIPS, (n) => clip(n)?.line ?? -1));
+  // (what the hands hold and do: wasm/accra-phys hands.rs, whose order this is; a strike's frame of contact)
+  g.set_hand_clips(Int32Array.from(HAND_CLIPS, (n) => clipIndex.get(n) ?? -1), Float32Array.from(HAND_CLIPS, (n) => clip(n)?.marks?.[0] ?? 0));
+  // (the rod: wasm/accra-phys rod.rs)
+  g.set_rod_clips(Int32Array.from(['rodIdle', 'rodCast'], (n) => clipIndex.get(n) ?? -1));
   g.set_moves(Int32Array.from(MOVES, (n) => clipIndex.get(n) ?? -1), new Float32Array([...air('jump'), ...air('runJump'), ...marks('carIn'), ...marks('carOut')]));
 }
 
@@ -646,6 +660,7 @@ scope.onmessage = (e: MessageEvent) => {
       memory = w.memory;
       game = new Game();
       touch.on(game);
+      sea.on(game, memory);
       game.set_models(modelTable(vj));
       // (the page throws a crash's real pieces off walls and jersey units: src/destruct/pieces.ts)
       game.set_wall_debris(!fractureOn);
@@ -757,7 +772,7 @@ scope.onmessage = (e: MessageEvent) => {
     if (shared) Atomics.store(shared.ctl, C.run, 0);
   } else if (m.type === 'input') {
     axes.set(m.axes);
-    held = m.held; pressed |= m.pressed; lookX += m.lookX; lookY += m.lookY; zoom += m.zoom;
+    held = m.held; pressed |= m.pressed; hands = m.hands; handsPressed |= m.handsPressed; lookX += m.lookX; lookY += m.lookY; zoom += m.zoom;
   } else if (m.type === 'chunk') {
     if (m.data) chunkQueue.push(m.data);
   } else if (m.type === 'pg') {

@@ -152,6 +152,7 @@ fn main() {
             run(&mut g, 2.0);
         }
         println!("  hands and feet at most {:.1} mm from the grips and boards", worst * 1000.0);
+        println!("  wrists (bent, turned, deg): {:.0?}", g.wrists());
         fail(worst < 0.02, "a hand or a foot off its place");
         let t0 = Instant::now();
         run(&mut g, 10.0);

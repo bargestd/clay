@@ -62,7 +62,7 @@ export const UPPER = [
   { name: 'sitLap', from: [MX, 'seatCrossed'], who: 'any', on: 'back', legs: ['overL', 'close', 'ankles'] },
   { name: 'sitChair', from: [RB, 'm-sit-chair-idle-relaxed-01', 180, 240], back: true, who: 'm', on: 'back', legs: ['ankles', 'ahead', 'wide'] },
   { name: 'sitChairF', from: [RB, 'f-sit-chair-idle-relaxed-01', 500, 560], back: true, who: 'w', on: 'back', legs: ['close', 'ankles', 'closeBack'] },
-  { name: 'sitOld', from: [MX, 'seatWait', 0, 100], back: true, who: 'o', on: 'chair', lean: 15, legs: ['flat', 'wide', 'close'] },
+  { name: 'sitOld', from: [MX, 'seatWait', 0, 100], back: true, who: 'o', on: 'chair', lean: 4, legs: ['flat', 'close', 'ankles'] },
   { name: 'gndIdle', from: [MX, 'groundIdle'], who: 'any', on: 'ground', legs: ['gndFold'] },
   { name: 'gndKnees', from: [MX, 'groundKnees'], still: 0, who: 'any', on: 'ground', legs: ['gndKnees'] },
   { name: 'gndLean', from: [MX, 'groundRecline'], yaw: 90, who: 'any', on: 'ground', legs: ['gndLong', 'gndOut'] },

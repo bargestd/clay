@@ -24,6 +24,8 @@ export interface TuneDef {
 export type SceneName =
   // road rage: people round the player, a gesture, a bump, a car passing close, the player's own rage
   | 'crowd' | 'gesture' | 'bump' | 'nearMiss' | 'playerRage' | 'stroll'
+  // someone in front of the player who takes against them and fights (wasm/accra-phys hands.rs hands_rile); people and a wall further off
+  | 'spar' | 'targets'
   // crashes: a car into someone, into an okada and its rider, into another car, into a wall; someone shoved, dropped;
   // the street's person right in front of the player knocked down (taken from the street: a head load falls off)
   | 'crashPerson' | 'crashOkada' | 'crashCar' | 'crashWall' | 'shove' | 'drop' | 'knockStreet'

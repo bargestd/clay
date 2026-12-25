@@ -1,6 +1,7 @@
 import type { PgRequest, PgResponse } from './pgProtocol';
 import type { GraphPost, ParamsMsg } from './graph/runtime';
 import type { SoundMsg } from '../sound/bus';
+import type { SeaMsg } from './seaFeed';
 import type { TouchAsk } from '../shore/touch';
 
 // The game's two blocks of numbers (wasm/accra-phys/src/layout.rs, keep in step) and the shared memory they cross in.
@@ -41,8 +42,12 @@ export const BTN = {
   cast: 1 << 20, rod: 1 << 21,
 } as const;
 
+/** the hands' buttons (bits of IN.hands and IN.handsPressed; wasm/accra-phys hands.rs H_): strike, fire or press; guard, aim or put the phone to the ear;
+ *  kick or load; the next thing in the hands, the one before; the phone; which hand it is in */
+export const HAND = { hit: 1, guard: 2, kick: 4, next: 8, back: 16, phone: 32, side: 64 } as const;
+
 /** snapshot: floats */
-export const SNAP_LEN = 4736;
+export const SNAP_LEN = 5056;
 export const S = {
   time: 0, ox: 1, oy: 2, mode: 3, cam: 4, speed: 12, rpm: 13, gear: 14, nVeh: 15, nChr: 16, nBox: 17, nEv: 18,
   chunks: 19, bodies: 20, colliders: 21, focusX: 22, focusZ: 23, focusVx: 24, focusVz: 25,
@@ -99,10 +104,30 @@ export const CHR_HEAD = 20;
 export const CHR_OFF = VEH_OFF + VEH_REC * VEH_CAP, CHR_REC = CHR_HEAD + 18 * 12 + 18 * 4, CHR_CAP = 8;
 export const BOX_OFF = CHR_OFF + CHR_REC * CHR_CAP, BOX_REC = 12, BOX_CAP = 128;
 export const EV_OFF = BOX_OFF + BOX_REC * BOX_CAP, EV_REC = 8, EV_CAP = 16;
+/** the ground a thing's shadow falls on (wasm/accra-phys shade.rs), a record each in the order of theirs above: the
+ *  vehicles, then the people, then the first head loads lying loose. Its height under the thing, half way out along the
+ *  shadow and at the end, its slope across; the shadow's way (x, z), how far the end is, the slope along; 1 where there
+ *  is ground at all */
+export const SHADE_OFF = EV_OFF + EV_REC * EV_CAP, SHADE_REC = 9, SHADE_LOADS = 8, SHADE_CAP = VEH_CAP + CHR_CAP + SHADE_LOADS;
+/** the fishing rod in the player's hands (wasm/accra-phys layout.rs ROD_OFF): what is done with it (0: none is out), its place (3) and turn (4), how
+ *  its tip is bent (2), its crank's turn, the line's end (3) and slack (m), how far it is wound up, the pull (1: it breaks), the line out (m); the
+ *  fish on it: kind (-1 none), length, mouth (3), turn (4), its tail's beat (place, width, bend, how hard), what it has left */
+export const ROD_OFF = 4992, ROD_REC = 32;
+export const R = { does: 0, at: 1, turn: 4, bend: 8, crank: 10, end: 11, slack: 14, power: 15, pull: 16, out: 17, kind: 18, long: 19, mouth: 20, swims: 23, beat: 27, left: 31 } as const;
+/** what is in the player's hands (wasm/accra-phys layout.rs HELD_OFF): which thing (HELD) and which is to be, how far it is out; its place (3) and turn (4: x
+ *  along it to the muzzle, the bat's end or the phone's right, y up or to the phone's top); aiming, rounds in it, how many it holds, how wide a shot may go
+ *  (rad), how far through loading, its slide back; the phone looked at (0), held (1) or at the ear (2), in the right hand (0), the left (1) or both (2), its
+ *  glass pressed; how hurt the player is (1: down), how far they cover up; the magazine in the left hand (1, place, turn) */
+export const HELD_OFF = 5024, HELD_REC = 32;
+export const H = { item: 0, want: 1, out: 2, at: 3, turn: 6, aim: 10, rounds: 11, holds: 12, wide: 13, loads: 14, slide: 15, mode: 16, which: 17, press: 18, hurt: 19, covers: 20, mag: 21 } as const;
+export const HELD = { none: 0, phone: 1, wood: 2, baton: 3, pistol: 4, rifle: 5 } as const;
+/** what happens with them (event 23, wasm/accra-phys hands.rs) */
+export const HANDS_EV = { out: 1, shot: 2, into: 3, blow: 4, swing: 5, empty: 6, loads: 7, tap: 8 } as const;
+export const ROD = { away: 0, idle: 1, wind: 2, cast: 3, fly: 4, wait: 5, nibble: 6, take: 7, play: 8, land: 9, show: 10 } as const;
 
 /** the control block (Int32): which slot was written last and each slot's sequence (odd while it is being written),
  *  the buttons, and what accumulates between the worker's reads (presses, look in micro-radians, wheel steps) */
-export const C = { latest: 0, seq: 1, held: 4, pressed: 5, lookX: 6, lookY: 7, zoom: 8, run: 9 } as const;
+export const C = { latest: 0, seq: 1, held: 4, pressed: 5, lookX: 6, lookY: 7, zoom: 8, run: 9, hands: 10, handsPressed: 11 } as const;
 export const C_LEN = 16;
 export const SLOTS = 3;
 
@@ -156,7 +181,7 @@ export type GameRequest =
   | { type: 'pieces'; bodies: Float32Array; boxes: Float32Array;
       /** the chunk part's walls collision as it is now (in pieces, as src/gen/collide.ts makes them), put in first */
       walls?: { key: number; meshes: { kind: number; v: Float32Array; i: Uint32Array; m?: Uint8Array }[] } }
-  | { type: 'input'; axes: Float32Array; held: number; pressed: number; lookX: number; lookY: number; zoom: number }
+  | { type: 'input'; axes: Float32Array; held: number; pressed: number; hands: number; handsPressed: number; lookX: number; lookY: number; zoom: number }
   | { type: 'chunk'; key: number; data: CollideChunk | null }
   | { type: 'snapBack'; buf: ArrayBuffer }
   | { type: 'start'; x: number; y: number; z: number; yaw: number }

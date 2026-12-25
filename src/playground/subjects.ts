@@ -4,7 +4,7 @@
 // numbers it tunes (wasm/accra-phys tune.rs, by key, grouped as the subject thinks of them) and the events its log
 // keeps. The hub (/playground.html) lists them; each page is /playground/<id>.html, all on the dev server only.
 
-export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage' | 'moves';
+export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage' | 'moves' | 'hands';
 
 export interface Subject {
   id: SubjectId;
@@ -87,6 +87,18 @@ export const SUBJECTS: Subject[] = [
     // (its course has a wall of 5 m: the game's people stop at 3.5)
     starts: { 'foot.climbWall': 6.5 },
     events: ['personDown', 'personUp'],
+    hero: true, fresh: true,
+  },
+  {
+    id: 'hands',
+    title: 'In the hands',
+    blurb: 'What you hold and what you do with it: a phone looked at, pressed or at the ear, in either hand or both; fists, kicks, guard and dodges; a length of wood, a baton, a handgun and a rifle. Someone to spar with, people and a wall to shoot at.',
+    tests: ['The phone, eight ways, walking or standing', 'Five strikes, three kicks, guard, duck, dodge', 'Wood and baton: swings and guard', 'Handgun and rifle: carry, aim, shoot, load'],
+    arena: { kerbs: false, ramps: false },
+    start: { x: -40, z: 30, heading: 0, follow: false },
+    look: { x: -40, z: 30, heading: 0 },
+    tunes: [{ title: 'Paces', keys: ['foot.walk', 'foot.jog', 'foot.sprint'] }],
+    events: ['personDown', 'personUp', 'personKilled'],
     hero: true, fresh: true,
   },
   {

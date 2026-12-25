@@ -45,6 +45,9 @@ import { GESTURES } from '../game/graph/nodes';
 import type { PgDoing, PgDrive, PgEvent, PgPerson, PgResponse, PgStamina, PgStatus, PgVehicle, SceneArgs, SceneName, TuneDef } from '../game/pgProtocol';
 
 const CHR_CAP = 8, VEH_CAP = 16;
+/** the skeletons of children and teenagers (people.json; wasm/accra-phys hands.rs `young`): not staged in a test */
+const YOUNG = new Set([3, 4, 8, 9]);
+
 /** the log of what happened, kept to its last this many */
 const LOG = 24;
 const KMH = 1 / 3.6;
@@ -136,10 +139,10 @@ export class Playground {
   /** radians clockwise from north of a way along the ground */
   private static heading(x: number, z: number): number { return Math.atan2(x, -z); }
 
-  /** someone of the game's (a street look at random) standing at (x, z) on the ground, `lift` metres over it */
+  /** someone of the game's (a grown person's street look at random) standing at (x, z) on the ground, `lift` metres over it */
   private person(x: number, z: number, y: number, heading: number, lift = 0): number {
-    const sk = this.skels(), n = sk?.length ?? 1;
-    const variant = Math.floor(Math.random() * n);
+    const sk = this.skels(), of = sk ? [...sk.keys()].filter((v) => !YOUNG.has(sk[v])) : [];
+    const variant = of.length ? of[Math.floor(Math.random() * of.length)] : 0;
     return this.g.char_spawn(variant, sk?.[variant] ?? 0, x, this.ground(x, z, y) + lift, z, heading);
   }
 
@@ -330,6 +333,25 @@ export class Playground {
         }
         a.set(px, py, pz);
         done(made > 0, `${made} people`);
+        return;
+      }
+      case 'spar':
+      case 'targets': {
+        const me = g.player_char();
+        if (me < 0 || !g.char_pos(me)) { done(false, 'no player'); return; }
+        const px = g.scratch(0), py = g.scratch(1), pz = g.scratch(2), face = Playground.heading(-b.x, -b.z);
+        a.set(px, py, pz);
+        if (name === 'spar') {
+          const far = num('far', 1.6), s = this.person(px + b.x * far, pz + b.z * far, py, face);
+          if (s >= 0 && args.fights !== false) g.hands_rile(s);
+          done(s >= 0, s >= 0 ? `person ${s}${args.fights === false ? '' : ', against you'}` : 'no people slot');
+          return;
+        }
+        // (a wall 14 m off, and three people before it at 9 to 12 m)
+        const wx = px + b.x * 14, wz = pz + b.z * 14;
+        g.pg_wall(wx, this.ground(wx, wz, py) + 1.25, wz, 5, 1.25, 0.15, Playground.heading(rx, rz));
+        for (let i = -1; i < 2; i++) this.person(px + b.x * (10.5 + i * 1.5) + rx * i * 2, pz + b.z * (10.5 + i * 1.5) + rz * i * 2, py, face);
+        done(true, 'a wall and three people');
         return;
       }
       case 'old': {

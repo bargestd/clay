@@ -91,8 +91,8 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     // (film: the way it is told, faster and slower side by side, so that it draws out into a fan)
     else if (how > 7.5) { t -= h.x * 0.05; px = sd * (h.z - 0.5) * 2.0 * wide; vx = iB.xy * (0.7 + 0.55 * g.y) + sd * (g.x - 0.5) * 0.3 * sp; up = sqrt(19.62 * iB.z) * (0.4 + 0.65 * h.y); low = floor0 - 0.04; }
     // (what spouts in through a hull's hole: the way it is told, breaking up as it goes)
-    else if (how > 6.5) { t -= h.x * 0.09; px = sd * (h.z - 0.5) * 2.0 * iC.x; py = (h.w - 0.5) * 2.0 * iC.x; vx = iB.xy * (0.9 + 0.2 * g.y) + sd * (g.x - 0.5) * 0.25 * sp; up = sqrt(19.62 * iB.z) * (0.6 + 0.5 * h.y); low = iC.y - 0.01; }
-    else { t -= g.y * 0.04; up *= 1.1; px = o * iC.x * (0.3 + 0.7 * h.z); vx = o * up * mix(0.08, 0.38, h.w) + iB.xy * 0.25 * g.x; }
+    else if (how > 6.5) { t -= h.x * 0.09; px = sd * (h.z - 0.5) * 2.0 * wide; py = (h.w - 0.5) * 2.0 * wide; vx = iB.xy * (0.9 + 0.2 * g.y) + sd * (g.x - 0.5) * 0.25 * sp; up = sqrt(19.62 * iB.z) * (0.6 + 0.5 * h.y); low = floor0 - 0.01; }
+    else { t -= g.y * 0.04; up *= 1.1; px = o * wide * (0.3 + 0.7 * h.z); vx = o * up * mix(0.08, 0.38, h.w) + iB.xy * 0.25 * g.x; }
     // (the air holds the small ones back)
     float drag = 0.9, f = (1.0 - exp(-drag * max(t, 0.0))) / drag;
     vec3 p = vec3(base.x + px.x + vx.x * f, base.y + py + up * t - 4.905 * t * t, base.z + px.y + vx.y * f), v = vec3(vx.x * exp(-drag * t), up - 9.81 * t, vx.y * exp(-drag * t));

@@ -535,7 +535,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           vLCol = c * mix(1.0, aCol.a, 0.6);
           vLMat = vec3(rough, glow, metal);
         }
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN_CLIMB : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? cast === true ? FLATTEN_CLIMB : cast.flat : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide || uLifeWarm > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
     if (cast) castFragment(sh, laying(cast));
     else {
@@ -971,8 +971,13 @@ ${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, l
         vec3 lLapP = position, lLapN = normal;
         if (gLegs > 0.5 && !lHide && aRA.x > 0.5 && aRA.x < 2.5 && mod(floor(lF.y / 4194304.0), 2.0) > 0.5) {
           float lK;
-          vec4 lLw = lapOf(lLapP, lLapN, lK);
-          if (lK > 0.001) {
+${skirtUnit > 0 ? `          // (as long as it is drawn, not as it was made: a short one's hem lay on the lap as cloth below the knee, went with the
+          // shins and stood out past the knees; the length itself is put on further down, with everybody's)
+          float lDrop = ${LENGTHS ? `lKind > 10.5 && lKind < 11.5 ? aChild.y * ${skirtUnit.toFixed(4)} * (uSkirt * L_SKIRT[int(lLenF + 0.5)] - 1.0) : lKind > 38.5 && lKind < 39.5 ? aChild.y * ${skirtUnit.toFixed(4)} * (L_TUNIC[int(lLenF + 0.5)] - 1.0) : 0.0`
+    : `lKind > 10.5 && lKind < 11.5 ? aChild.y * ${skirtUnit.toFixed(4)} * (uSkirt - 1.0) : 0.0`};
+          lLapP.y += lDrop;
+` : ''}          vec4 lLw = lapOf(lLapP, lLapN, lK);
+${skirtUnit > 0 ? '          lLapP.y -= lDrop;\n' : ''}          if (lK > 0.001) {
             mat4 lLm = mat4(0.0);
             if (lLw.x > 0.0) lLm += poseBone(lC, lD, 0.0) * lLw.x;
             if (lLw.y > 0.0) lLm += poseBone(lC, lD, 11.0) * lLw.y;
@@ -981,6 +986,7 @@ ${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, l
             lSk = lSk * (1.0 - lK) + lLm * lK;
           }
         }
+        if (gLegs > 0.5 && !lHide && aRA.x > 0.5 && aRA.x < 1.5) lLapP = overLap(lLapP, normal);
 ` : ''}        // the pose laid under the clip (POSE_GLSL), its code above the build in the record's last float
         float lCode = floor((lF.w + 1.0) * 0.5);
         vec3 lGaze = gazeOf(lD, uAlpha);
@@ -1248,7 +1254,7 @@ ${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, l
       }
     } else fragment(sh, cut ? '\nvarying float vLCut;' : '', cut ? '\n        if (vLCut < 0.5) discard;' : '');
   };
-  mat.customProgramCacheKey = () => `life-ped11${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-dm${dmFaces}${dmCloth ? 1 : 0}${dmMarks ? 1 : 0}-r${frames}.${look?.animW ?? 0}.${look?.legsAt ?? 0}`;
+  mat.customProgramCacheKey = () => `life-ped11${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? laying(cast).id : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-dm${dmFaces}${dmCloth ? 1 : 0}${dmMarks ? 1 : 0}-r${frames}.${look?.animW ?? 0}.${look?.legsAt ?? 0}`;
   return mat;
 }
 

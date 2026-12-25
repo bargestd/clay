@@ -278,6 +278,15 @@ All of it is in one store of shared parts (`clips.bin` the street's, `clips.game
 | CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu). "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | free to use, the data itself not resold | crouched walks, the elderly man's walk, jumps, the dive and roll |
 | Microsoft Rocketbox (github.com/microsoft/Microsoft-Rocketbox) | MIT | squatting; at the beach bars, sitting, drinking and dancing (22 Dec 2026, `tools/npc/mocap/bake.mjs --set=bar`) |
 | Mixamo, Adobe (mixamo.com; the project's own downloads) | Mixamo's terms: free inside a game, **the files themselves may not be passed on** (kept out of git and of `public/` as downloaded) | the street's walks, runs, starts, stops, turns, starting back and cowering, sitting on chairs and on the ground, calls and typing on a phone (`clips.bin`); getting up, jumps, ladders, walls, getting in and out of cars, road rage, swimming, holding the side of a boat, climbing out of the water and aboard, paddling, driving a boat, fishing, fists, kicks, guards, dodges, being hit, the bat's and the baton's strokes, the handgun and the rifle (`clips.game.bin`); the ragdoll page's clips (`engine/clips.bin`). Which file is which clip: `docs/worklog/moves-share-session.md` |
+| spiderbench | see its section | standing, talking, phoning, waving; the walk with a load |
+
+## In the player's hands (`public/textures/held.*`)
+
+| Thing | Model | Source | Licence |
+|---|---|---|---|
+| The handgun, the rifle and its magazine, the bat, the baton (25 Dec 2026, `tools/models/heldpack.mjs`; scaled to metres, made lighter with Kobina's remesher, the baton without its side handle) | "Weapons Pack Lowpoly Pro" by 00amza | sketchfab.com/3d-models/weapons-pack-lowpoly-pro-094a428a5dc54bb1a7a06eabae6b7f87 | CC BY 4.0 |
+
+The phone is our own (`src/game/held.ts`).
 
 ## Street vehicles from Sketchfab (`public/data/v1/npc`, `public/data/v1/cars`)
 

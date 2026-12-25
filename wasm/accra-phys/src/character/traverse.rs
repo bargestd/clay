@@ -127,6 +127,12 @@ fn smooth(x: f32) -> f32 {
 fn way(h: f32) -> Vector {
     Vector::new(h.sin(), 0.0, h.cos())
 }
+/// a hand's turn from its fingers' way and its palm's
+fn laid(f: Vector, p: Vector) -> Rotation {
+    let p = (p - f * f.dot(p)).normalize();
+    Rotation::from_mat3(&Mat3::from_cols(f, p, f.cross(p)))
+}
+
 /// the shorter way round from `a` to `b`
 fn turn_to(a: f32, b: f32) -> f32 {
     (b - a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
@@ -319,6 +325,9 @@ pub const RUNG0: f32 = 0.30;
 /// a wall's edge is climbed over from this far under it, and held from this far under it
 const OVER: f32 = 0.78;
 const EDGE: f32 = 2.05;
+/// how high over the feet the shoulders are on a wall (m), and how far the chest leans in over its edge by the time it is climbed over (rad)
+const SHOULDER: f32 = 1.75;
+const EDGE_LEAN: f32 = 1.0;
 /// the frame of climbOn its hands are on the top and its feet off the ground
 const ON_FROM: f32 = 17.0;
 /// a walking frame's grips ahead of the body: how far apart, how high, how far on (m)
@@ -388,16 +397,40 @@ impl Character {
     fn probe(&self, ph: &Phys, dir: Vector, reach: f32) -> Option<Ob> {
         let f = self.filter();
         let y0 = self.pos.y;
-        let mut near: Option<(f32, Vector)> = None;
-        for k in [0.3, 0.45, 0.65, 0.9, 1.25, 1.7] {
-            let r = Ray::new(self.pos + Vector::new(0.0, k, 0.0), dir);
-            if let Some((_, h)) = ph.w.cast_ray_and_get_normal(&r, reach, true, f) {
-                if h.normal.y.abs() < 0.5 && h.time_of_impact > 0.01 && near.is_none_or(|(d, _)| h.time_of_impact < d - 0.02) {
-                    near = Some((h.time_of_impact, h.normal));
+        let mut near: Option<(f32, Vector, ColliderHandle)> = None;
+        // (past the point where the round ends of two of a guard rail's spans meet, a ray straight on slips between them)
+        let aside = Vector::new(dir.z, 0.0, -dir.x) * 0.12;
+        for off in [Vector::ZERO, aside, -aside] {
+            // (close enough together that a guard rail's beam, 15 to 20 cm through, never lies between two of them)
+            for k in [0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.94, 1.02, 1.1, 1.25, 1.7] {
+                let r = Ray::new(self.pos + off + Vector::new(0.0, k, 0.0), dir);
+                if let Some((c, h)) = ph.w.cast_ray_and_get_normal(&r, reach, true, f) {
+                    if h.normal.y.abs() < 0.5 && h.time_of_impact > 0.01 && near.is_none_or(|(d, _, _)| h.time_of_impact < d - 0.02) {
+                        near = Some((h.time_of_impact, h.normal, c));
+                    }
                 }
             }
+            if near.is_some() {
+                break;
+            }
         }
-        let (hit, n) = near?;
+        // a guard rail's span (statics.rs PRIM_RAIL): its line, top and depth are its own, not the round shape's where it is met
+        if let Some((c, r)) = near.and_then(|n| ph.w.colliders.get(n.2)).and_then(|c| c.shape().as_capsule().map(|s| (c, s.radius))) {
+            let along = c.rotation() * Vector::X;
+            if along.y.abs() < 0.3 && (c.rotation() * Vector::Y).y > 0.9 && c.shape().as_capsule().is_some_and(|s| s.segment.a.y == s.segment.b.y) {
+                let across = Vector::new(-along.z, 0.0, along.x).normalize_or(dir);
+                let into = if across.dot(dir) < 0.0 { -across } else { across };
+                if into.dot(dir) <= 0.6 {
+                    return None;
+                }
+                let mid = (c.translation() - self.pos).dot(into);
+                let (dist, h) = ((mid - r).max(0.0), c.translation().y + r - y0);
+                let past = self.pos + dir * ((mid + r + 0.45) / into.dot(dir));
+                let y1 = self.ground_at(ph, past.x, past.z, y0 + h + 0.5, h + 4.5).unwrap_or(y0 - 4.0) - y0;
+                return Some(Ob { dist, dir: into, h, depth: 2.0 * r, y1 });
+            }
+        }
+        let (hit, n, _) = near?;
         // (square into its face, where it is met more or less head on)
         let sq = Vector::new(-n.x, 0.0, -n.z).normalize_or(dir);
         let into = if sq.dot(dir) > 0.6 { sq } else { return None };
@@ -1046,6 +1079,13 @@ impl Character {
                     l.rot[HIPS] = (q * l.rot[HIPS]).normalize();
                     l.hips = q * l.hips;
                 }
+                if c.kind != 0 {
+                    // (his chest in over the edge as it comes below his shoulders, his face kept up: upright there, 42 cm off the wall for his knees,
+                    // the hands were lifted up to 45 cm off the top, the arms being 52 cm long)
+                    let lean = EDGE_LEAN * smooth((SHOULDER - (c.h - c.y)) / (SHOULDER - OVER));
+                    l.rot[SPINE] = (Rotation::from_rotation_x(lean) * l.rot[SPINE]).normalize();
+                    l.rot[NECK] = (Rotation::from_rotation_x(-0.6 * lean) * l.rot[NECK]).normalize();
+                }
                 self.pose(&l);
                 self.heading += turn_to(self.heading, c.dir) * (12.0 * DT).min(1.0);
                 let at = self.climb_at(&c) + c.off * (1.0 - smooth(c.t / 0.3));
@@ -1173,12 +1213,8 @@ impl Character {
                 self.reach(k == 1, free.lerp(to, hold[k]), fade);
                 // (the hand over its rung: up and on, the palm to it)
                 let out = if k == 0 { 1.0 } else { -1.0 };
-                let basis = |f: Vector, p: Vector| {
-                    let p = (p - f * f.dot(p)).normalize();
-                    Rotation::from_mat3(&Mat3::from_cols(f, p, f.cross(p)))
-                };
                 let face = Rotation::from_rotation_y(c.dir - self.yaw);
-                let q = basis(face * Vector::new(-0.15 * out, 0.82, 0.55).normalize(), face * Vector::new(0.0, -0.5, 0.85)) * basis(-Vector::Y, -Vector::X * out).inverse();
+                let q = laid(face * Vector::new(-0.15 * out, 0.82, 0.55).normalize(), face * Vector::new(0.0, -0.5, 0.85)) * laid(-Vector::Y, -Vector::X * out).inverse();
                 self.pose.rot[bone] = self.pose.rot[bone].slerp(q, 0.5 * fade).normalize();
             }
             return;
@@ -1189,6 +1225,11 @@ impl Character {
             let face = c.at + Vector::new(0.0, c.h + 0.03, 0.0) + d * 0.04;
             for k in 0..2 {
                 self.reach(k == 1, face + side * if k == 0 { 0.24 } else { -0.24 }, w);
+                // (the palm flat on the top, its fingers on over it)
+                let (bone, out) = if k == 0 { (HAND_L, 1.0) } else { (HAND_R, -1.0) };
+                let face = Rotation::from_rotation_y(c.dir - self.yaw);
+                let q = laid(face * Vector::new(-0.12 * out, -0.08, 1.0).normalize(), face * Vector::NEG_Y) * laid(-Vector::Y, -Vector::X * out).inverse();
+                self.pose.rot[bone] = self.pose.rot[bone].slerp(q, 0.9 * w).normalize();
             }
         }
     }

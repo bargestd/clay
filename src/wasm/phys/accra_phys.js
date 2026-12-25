@@ -32,6 +32,15 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * how full of water a car is (0 .. 1), for the test page and the checks
+     * @param {number} slot
+     * @returns {number}
+     */
+    car_water(slot) {
+        const ret = wasm.game_car_water(this.__wbg_ptr, slot);
+        return ret;
+    }
+    /**
      * person `slot` made to do one of the kit's: 0 crouch, 1 stand up, 2 squat, 3 jump (or go over what is ahead), 4 dive
      * @param {number} slot
      * @param {number} what
@@ -297,6 +306,79 @@ export class Game {
         wasm.game_chunk_walls_clear(this.__wbg_ptr, key);
     }
     /**
+     * Person `person` (a slot; the player's alone for now) gets into `craft` (a slot) at `seat` (-1: the first free), from where their hips are
+     * drawn now: from the sand, a craft alongside, or `from_water` hanging on her side (slower, over the place they hold). Turned over, she is turned
+     * back first. False when they cannot
+     * @param {number} person
+     * @param {number} craft
+     * @param {number} seat
+     * @param {boolean} from_water
+     * @returns {boolean}
+     */
+    craft_board(person, craft, seat, from_water) {
+        const ret = wasm.game_craft_board(this.__wbg_ptr, person, craft, seat, from_water);
+        return ret !== 0;
+    }
+    /**
+     * what the player does with a craft: 0 nothing, 1 walks to her, 2 gets in, 3 at the helm, 4 on her deck, 5 gets out, 6 walks along her to her helm
+     * @returns {number}
+     */
+    craft_doing() {
+        const ret = wasm.game_craft_doing(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The nearest craft within `within` m of person `who` (their hips): its slot, or -1. For who swims: the placed ones are looked at too
+     * @param {number} who
+     * @param {number} within
+     * @returns {number}
+     */
+    craft_near(who, within) {
+        const ret = wasm.game_craft_near(this.__wbg_ptr, who, within);
+        return ret;
+    }
+    /**
+     * One put there by the page with the ground at y (a test page's, a graph's), on the water over it or on the sand, the one put before gone; `board`: the
+     * player put with it, at its helm. Its slot, or -1
+     * @param {number} kind
+     * @param {number} design
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @param {boolean} board
+     * @returns {number}
+     */
+    craft_put(kind, design, x, y, z, heading, board) {
+        const ret = wasm.game_craft_put(this.__wbg_ptr, kind, design, x, y, z, heading, board);
+        return ret;
+    }
+    /**
+     * a seat of `craft` (a slot) nobody has: the one who steers' first; -1 none
+     * @param {number} craft
+     * @returns {number}
+     */
+    craft_seat_free(craft) {
+        const ret = wasm.game_craft_seat_free(this.__wbg_ptr, craft);
+        return ret;
+    }
+    /**
+     * A craft of `kind` (accra_sea craft_table) and `design` at a city point (three.js x, y, z), heading clockwise from north (rad), with `water`
+     * m3 in her. Her slot, or -1: a wreck, or no slot free (the farthest one nobody is in gives hers up first)
+     * @param {number} kind
+     * @param {number} design
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @param {number} water
+     * @returns {number}
+     */
+    craft_spawn(kind, design, x, y, z, heading, water) {
+        const ret = wasm.game_craft_spawn(this.__wbg_ptr, kind, design, x, y, z, heading, water);
+        return ret;
+    }
+    /**
      * what of each vertex is broken (damage.rs BROKE_*), a byte a vertex, after deform
      * @returns {number}
      */
@@ -415,6 +497,44 @@ export class Game {
         return ret;
     }
     /**
+     * (checks) where a person's 18 joints are drawn (physics, x y z each), then where what is held is (its place, and its x and its y), and the fists
+     * @param {number} slot
+     * @returns {Float32Array}
+     */
+    hands_joints(slot) {
+        const ret = wasm.game_hands_joints(this.__wbg_ptr, slot);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * person `slot` takes against the player (a test's sparring partner)
+     * @param {number} slot
+     */
+    hands_rile(slot) {
+        wasm.game_hands_rile(this.__wbg_ptr, slot);
+    }
+    /**
+     * (checks) what is held, how far out, aiming, rounds; then each person's hurt and mood (0 calm, 1 fights, 2 runs)
+     * @returns {Float32Array}
+     */
+    hands_state() {
+        const ret = wasm.game_hands_state(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * what is to be in the player's hands (0 nothing, 1 the phone, 2 wood, 3 a baton, 4 a handgun, 5 a rifle), and for the phone how: 0 looked at, 1 held, 2 at
+     * the ear, and in which hand (0 the right, 1 the left, 2 both)
+     * @param {number} item
+     * @param {number} mode
+     * @param {number} side
+     */
+    hands_take(item, mode, side) {
+        wasm.game_hands_take(this.__wbg_ptr, item, mode, side);
+    }
+    /**
      * @param {number} model
      * @returns {boolean}
      */
@@ -471,6 +591,24 @@ export class Game {
         return ret;
     }
     /**
+     * A boulder at a city point (three.js x, z), `y` the water's level there: solid at once, in place of the last one. What to draw comes back:
+     * its corners about (x, y - FOOT, z), a face's three after one another, six numbers each: where it is, and which way its face looks there
+     * (round, not a facet at a time)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} half
+     * @param {number} high
+     * @param {number} lump
+     * @returns {Float32Array}
+     */
+    pg_boulder(x, y, z, half, high, lump) {
+        const ret = wasm.game_pg_boulder(this.__wbg_ptr, x, y, z, half, high, lump);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * person `slot` bumped as if the player had walked into them at `speed` (m/s): the event the graphs answer
      * @param {number} slot
      * @param {number} speed
@@ -487,6 +625,14 @@ export class Game {
      */
     pg_clear(keep_vehicle) {
         wasm.game_pg_clear(this.__wbg_ptr, keep_vehicle);
+    }
+    /**
+     * (a check) how far each ankle and wrist is from where it is put (left foot, right, left hand, right; m) in scratch 0 .. 3
+     * @returns {boolean}
+     */
+    pg_craft_gap() {
+        const ret = wasm.game_pg_craft_gap(this.__wbg_ptr);
+        return ret !== 0;
     }
     /**
      * A ladder to climb (the moves kit's): its foot at a city point (three.js x, y, z), climbed facing `heading` (clockwise
@@ -611,12 +757,125 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * the page's answer to ASKS: which kind comes (its number there), how long (m), how heavy (kg), in how many seconds; `kind` under 0: nothing swims there
+     * @param {number} kind
+     * @param {number} long
+     * @param {number} kg
+     * @param {number} wait
+     */
+    rod_fish(kind, long, kg, wait) {
+        wasm.game_rod_fish(this.__wbg_ptr, kind, long, kg, wait);
+    }
+    /**
+     * (checks) what it does, how much line is out, the pull (N), what the fish has left (-1: none on it)
+     * @returns {Float32Array}
+     */
+    rod_state() {
+        const ret = wasm.game_rod_state(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @param {number} i
      * @returns {number}
      */
     scratch(i) {
         const ret = wasm.game_scratch(this.__wbg_ptr, i);
         return ret;
+    }
+    /**
+     * the beaches, when they change (accra-sea bed.rs Beach::read)
+     * @param {Float64Array} row
+     */
+    sea_beach(row) {
+        const ptr0 = passArrayF64ToWasm0(row, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_sea_beach(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    sea_block() {
+        const ret = wasm.game_sea_block(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} res
+     * @param {number} w
+     * @param {number} by
+     * @param {Uint16Array} d
+     */
+    sea_calm(x0, z0, res, w, by, d) {
+        const ptr0 = passArray16ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_sea_calm(this.__wbg_ptr, x0, z0, res, w, by, ptr0, len0);
+    }
+    /**
+     * a flat sea at `level` everywhere, for a test page with no sea of its own
+     * @param {number} level
+     */
+    sea_flat(level) {
+        wasm.game_sea_flat(this.__wbg_ptr, level);
+    }
+    /**
+     * where a telling is written (sea.rs HEAD 64-bit floats, then the wash's block of 32-bit ones), before `sea_told`
+     * @returns {number}
+     */
+    sea_inbox() {
+        const ret = wasm.game_sea_inbox(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how the page draws its waves leaning: choppiness, the lean of tall crests (east, south), 1 over their height, their number a metre
+     * @param {number} chop
+     * @param {number} x
+     * @param {number} z
+     * @param {number} amp
+     * @param {number} k
+     */
+    sea_lean(chop, x, z, amp, k) {
+        wasm.game_sea_lean(this.__wbg_ptr, chop, x, z, amp, k);
+    }
+    /**
+     * one of the five fields of the swell's noise, once
+     * @param {number} k
+     * @param {number} size
+     * @param {Float32Array} heights
+     */
+    sea_noise(k, size, heights) {
+        const ptr0 = passArrayF32ToWasm0(heights, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_sea_noise(this.__wbg_ptr, k, size, ptr0, len0);
+    }
+    /**
+     * a window of the page's fields round the player, half floats: how far off the shore (less than 0 at sea), how sheltered. The first
+     * texel's own corner (world x, z), a texel's size, how many in a row, what they are taken times. No texels: none
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} res
+     * @param {number} w
+     * @param {Uint16Array} d
+     */
+    sea_shore(x0, z0, res, w, d) {
+        const ptr0 = passArray16ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_sea_shore(this.__wbg_ptr, x0, z0, res, w, ptr0, len0);
+    }
+    /**
+     * how long each is
+     * @returns {Uint32Array}
+     */
+    static sea_sizes() {
+        const ret = wasm.game_sea_sizes();
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    sea_told() {
+        wasm.game_sea_told(this.__wbg_ptr);
     }
     /**
      * The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
@@ -655,6 +914,15 @@ export class Game {
         wasm.game_set_clip_moves(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The page's placed craft near the player, CRAFT_REC numbers each: what F can find besides the game's own
+     * @param {Float64Array} v
+     */
+    set_crafts(v) {
+        const ptr0 = passArrayF64ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_crafts(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * Each vehicle model's driver's door, board.rs DOOR_REC floats a model in set_models' order (src/workers/game.worker.ts
      * doorTable, from vehicles.json `panels` and `steps`): its hinge's pivot (x, z), full angle, window belt, 1 where it
      * has one; then the steps up to it where its sill is high (a truck's): the sill, the door's back edge, where along
@@ -686,6 +954,18 @@ export class Game {
      */
     set_gaits(idle, walk, jog, run, fast) {
         wasm.game_set_gaits(this.__wbg_ptr, idle, walk, jog, run, fast);
+    }
+    /**
+     * the hands' clips by their numbers (-1: none) in this file's order, and each strike's frame of contact; without them there is nothing of it
+     * @param {Int32Array} at
+     * @param {Float32Array} lands
+     */
+    set_hand_clips(at, lands) {
+        const ptr0 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(lands, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.game_set_hand_clips(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
      * The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
@@ -783,6 +1063,15 @@ export class Game {
         wasm.game_set_riders(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * the anglers' clips by their numbers (-1: none): standing with it, the cast
+     * @param {Int32Array} at
+     */
+    set_rod_clips(at) {
+        const ptr0 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_rod_clips(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * the pose at the wheel (vehicles.json driver.poses.rig: the drivers' own, tools/npc/cabin.py), the rig's 18
      * skinning matrices by rows with the hips' joint at the origin
      * @param {Float32Array} m
@@ -828,6 +1117,19 @@ export class Game {
         wasm.game_set_wall_debris(this.__wbg_ptr, on);
     }
     /**
+     * The water's clips by their index in the game's clips (-1: none), in src/game/water.ts CLIPS' order, and how high the water stands in each
+     * (m; below 0: as swim.rs has it)
+     * @param {Int32Array} at
+     * @param {Float32Array} line
+     */
+    set_water_clips(at, line) {
+        const ptr0 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(line, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.game_set_water_clips(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
      * energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
      * were last set: in scratch 0 .. 7 (stamina.rs)
@@ -851,6 +1153,17 @@ export class Game {
      */
     step(first) {
         wasm.game_step(this.__wbg_ptr, first);
+    }
+    /**
+     * What the player does in the water (character/swim.rs Swim::state), the breath left, how deep the hips are under its face, how much the arms
+     * and legs go, the nose up (rad), the seconds of it: a read-out for the test page and the checks
+     * @returns {Float32Array}
+     */
+    swim_state() {
+        const ret = wasm.game_swim_state(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     touch_clear() {
         wasm.game_touch_clear(this.__wbg_ptr);
@@ -1069,6 +1382,40 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * the water at a world place (x, z): level, bed, slope x and z, flow x and z, broken, the surf's height; empty: none (tests, the editor)
+     * @param {number} x
+     * @param {number} z
+     * @returns {Float32Array}
+     */
+    water_here(x, z) {
+        const ret = wasm.game_water_here(this.__wbg_ptr, x, z);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the city's lakes, lagoons and rivers (inland.rs Inland::read)
+     * @param {Float64Array} v
+     */
+    waters(v) {
+        const ptr0 = passArrayF64ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_waters(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the same for many places at once (x, z each), eight numbers a place (level NaN: none), after the physics' own time
+     * @param {Float64Array} xz
+     * @returns {Float32Array}
+     */
+    waters_here(xz) {
+        const ptr0 = passArrayF64ToWasm0(xz, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.game_waters_here(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * Writes the snapshot of the world as it now is.
      */
     write() {
@@ -1148,6 +1495,11 @@ const GameFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_game_free(ptr, 1));
 
+function getArrayF32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
 function getArrayU32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
@@ -1161,8 +1513,24 @@ function getFloat32ArrayMemory0() {
     return cachedFloat32ArrayMemory0;
 }
 
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
+
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
 }
 
 let cachedUint32ArrayMemory0 = null;
@@ -1179,6 +1547,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray16ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 2, 2) >>> 0;
+    getUint16ArrayMemory0().set(arg, ptr / 2);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArray32ToWasm0(arg, malloc) {
@@ -1198,6 +1573,13 @@ function passArray8ToWasm0(arg, malloc) {
 function passArrayF32ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 4, 4) >>> 0;
     getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
 }
@@ -1224,6 +1606,8 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();

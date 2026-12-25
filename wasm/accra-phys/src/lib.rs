@@ -172,6 +172,9 @@ pub const EV_DOWN: f32 = 2.0;
 pub const EV_UP: f32 = 3.0;
 pub const EV_ENTER: f32 = 4.0;
 
+/// the way to the right of a view, along the ground
+fn flat_right(view: Vector) -> Vector { Vector::new(-view.z, 0.0, view.x).normalize_or(Vector::ZERO) }
+
 /// lowbias32 (C. Wellons), as src/core/hash.ts has it: the page and the game pick the same from the same bits
 pub(crate) fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
@@ -618,7 +621,10 @@ impl Game {
         } else if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0 && self.possessed < 0) {
             let at = c.ragdoll.as_ref().map(|r| self.ph.w.bodies[r.bodies[0]].translation() - Vector::new(0.0, 0.9, 0.0)).unwrap_or(c.pos);
             let h = Vector::new(c.heading.sin(), 0.0, c.heading.cos());
-            follow = Some(Follow { at, heading: h, speed: c.vel.length(), size: 1.2, height: 1.55, body: Some(c.body), swing: 0.25 });
+            // (aiming, the eye comes in over the right shoulder: hands.rs)
+            let near = self.hands.close_eye();
+            let side = flat_right(view) * (0.42 * near);
+            follow = Some(Follow { at: at + side, heading: h, speed: c.vel.length(), size: 1.2 - 1.75 * near, height: 1.55, body: Some(c.body), swing: 0.25 });
             self.focus = [at.x as f64 + self.ph.ox, at.z as f64 - self.ph.oy, c.vel.x as f64, c.vel.z as f64];
         } else {
             self.focus = [cam_x, cam_z, 0.0, 0.0];
@@ -676,7 +682,7 @@ impl Game {
             let held = i_held;
             // the pace: a jog with a direction held, a walk with Ctrl or Cmd held too, a run with Shift (Kobina, 18 Nov
             // 2026), and no faster than the energy left allows (stamina.rs: tired, a run is a jog and a jog a walk)
-            let asks = if held & B_WALK != 0 { 0 } else if held & B_SPRINT != 0 { 2 } else { 1 };
+            let asks = if held & B_WALK != 0 || self.hands.strolls(self.input[IN_HANDS] as u32, held & B_SPRINT != 0) { 0 } else if held & B_SPRINT != 0 { 2 } else { 1 };
             self.pace = asks.min(self.stamina.level);
             let pace = tune::get([tune::T::Walk, tune::T::Jog, tune::T::Sprint][self.pace as usize]);
             let mv = Vector::new(move_x, 0.0, move_y);
@@ -687,7 +693,8 @@ impl Game {
                     // (with the moves kit, the playground's: Space goes over, onto, up or off what is there, Z crouches
                     // (Shift and Z on all fours), X dives)
                     let kit = a.kit.is_some();
-                    if pressed & B_JUMP != 0 {
+                    // (with the guard up it is a dodge: hands.rs)
+                    if pressed & B_JUMP != 0 && !self.hands.guards(self.input[IN_HANDS] as u32) && !c.leap_in(&self.ph, &self.water, a, want) {
                         if kit { c.spring(&self.ph, a, want); } else { c.jump(&self.gaits); }
                     }
                     if kit && pressed & B_SHOVE != 0 {
@@ -743,6 +750,8 @@ impl Game {
                 }
             }
             self.cam.shift(d);
+            self.rod.shift(d);
+            (self.hands.at, self.hands.place) = (self.hands.at + d, self.hands.place + d);
             self.eye += d;
             if let Some(f) = follow.as_mut() {
                 f.at += d;
@@ -751,6 +760,14 @@ impl Game {
         self.ph.step();
         self.seat_people();
         self.ride_people();
+        self.rod_walks();
+        self.craft_people();
+        self.rod_step(i_held, pressed);
+        let (hands, hands_pressed) = (self.input[IN_HANDS] as u32, if first { self.input[IN_HANDS_PRESSED] as u32 } else { 0 });
+        self.cam.hold = false;
+        self.hands_step(hands, hands_pressed, pressed & B_JUMP != 0, walks);
+        self.grips.step();
+        self.hands_loose();
         self.board_step();
         self.turn_limbs();
         self.props.age(&mut self.ph, world::DT);

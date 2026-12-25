@@ -8,9 +8,13 @@
 //   Z                  crouch (again: up); with Shift, down on all fours to crawl or back up; standing still and held, a squat (src/game/moves.ts)
 //   F                  get in or out of a vehicle
 //   E                  horn          H   headlights        C   camera        R   reset (vehicle upright)
+//   Tab, Shift+Tab     the next thing in the hands, the one before (nothing, the phone, a length of wood, a baton, a handgun, a rifle: wasm/accra-phys hands.rs)
+//   left mouse         a punch (a row of them, pressed again), a swing, a shot (held: the rifle goes on), a press of the phone's glass
+//   right mouse        guard, held: covering up, and Space with a direction dodges; with a gun, aim; with the phone, to the ear and back
+//   R                  on foot a kick; with a gun, load it          I   the phone out, only held, away          O   in which hand, or both
 //   Q                  road rage: at whoever is in front (a shove when they are close enough); at the wheel, the horn
 //                      and an arm out
-//   B                  (dev) drop a box and a ball where the camera looks      X   (dev) shove
+//   B                  (dev) drop a box and a ball where the camera looks      X   dive and roll
 //   1, 2               (dev) a car, an okada where the camera looks, and you at its wheel
 //   3                  (dev) you on foot where the camera looks (then F gets into the nearest vehicle)
 //   Y                  the fishing rod out, or away; with it the left mouse button: held it winds up, let go it casts;
@@ -30,7 +34,7 @@
 //     the tab as ⌘W does here, and is asked about the same way.)
 //
 // Cost: event handlers set numbers; per frame a dozen stores and, with a gamepad connected, one getGamepads() read.
-import { BTN, IN, IN_LEN } from './shared';
+import { BTN, HAND, IN, IN_LEN } from './shared';
 
 const KEYS: Record<string, number> = {
   Space: BTN.jump, KeyF: BTN.use, KeyE: BTN.horn, KeyH: BTN.lights, KeyC: BTN.camera, KeyR: BTN.reset, KeyQ: BTN.rage,
@@ -40,24 +44,32 @@ const KEYS: Record<string, number> = {
   Digit4: BTN.spawnQuad, Digit5: BTN.spawnSki, Digit6: BTN.spawnPaddle, Digit7: BTN.spawnCanoe, Digit8: BTN.spawnBoat,
   KeyY: BTN.rod,
 };
+/** the hands' own (Tab is with Shift the one before) */
+const HANDS: Record<string, number> = { KeyR: HAND.kick, KeyI: HAND.phone, KeyO: HAND.side, Tab: HAND.next };
 
 /** the direction keys: what ⌘ or Ctrl held with them must not do in the browser, and what ⌘ let go lets go of */
 const MOVES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const isMeta = (code: string) => code === 'MetaLeft' || code === 'MetaRight';
 
-/** gamepad buttons (standard mapping: A, B, X, Y, LB, RB) as actions */
-const PAD = [BTN.jump, BTN.use, BTN.rage, BTN.camera, 0, BTN.horn] as const;
+/** gamepad buttons (standard mapping: A, B, X, Y, LB, RB, then up on the pad's cross, the thirteenth) as actions: the rod out or away by the cross, cast and reeled by LB */
+const PAD = [BTN.jump, BTN.use, BTN.rage, BTN.camera, BTN.cast, BTN.horn, 0, 0, 0, 0, 0, 0, BTN.rod] as const;
+/** and as the hands': RB strikes or fires, LB guards or aims, the right stick pressed kicks or loads, the cross's sides change what is held, its foot the phone */
+const PAD_HANDS = [0, 0, 0, 0, HAND.guard, HAND.hit, 0, 0, 0, 0, 0, HAND.kick, 0, HAND.phone, HAND.back, HAND.next] as const;
 
 export class GameInput {
   /** what the worker reads: axes and buttons as they are now */
   readonly axes = new Float32Array(IN_LEN);
   held = 0;
+  /** the hands' buttons (HAND), held and pressed */
+  hands = 0;
+  handsPressed = 0;
   /** accumulated since the last take(): presses, look (radians), wheel steps */
   pressed = 0;
   lookX = 0;
   lookY = 0;
   zoom = 0;
-  private readonly keys = new Set<string>();
+  /** (the test pages hold one too) */
+  readonly keys = new Set<string>();
   private pads = 0;
   enabled = false;
 
@@ -73,7 +85,9 @@ export class GameInput {
       this.keys.add(e.code);
       const b = KEYS[e.code];
       if (b) { this.held |= b; this.pressed |= b; }
-      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      const h = e.code === 'Tab' && e.shiftKey ? HAND.back : HANDS[e.code];
+      if (h && !e.metaKey && !e.ctrlKey) { this.hands |= h; this.handsPressed |= h; }
+      if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
     });
     // (walking with ⌘ or Ctrl and a direction: W with it closes the tab, which no page can stop, so the browser asks)
     addEventListener('beforeunload', (e) => {
@@ -86,17 +100,27 @@ export class GameInput {
       const b = KEYS[e.code];
       // (a button two keys hold, Ctrl and ⌘ or the two Shifts, stays held while the other is down)
       if (b && !this.other(e.code, b)) this.held &= ~b;
+      this.hands &= ~(e.code === 'Tab' ? HAND.next | HAND.back : HANDS[e.code] ?? 0);
       // (macOS never said which keys were let go while ⌘ was down: the directions are let go with it)
       if (isMeta(e.code)) for (const k of MOVES) this.keys.delete(k);
       if (b === BTN.walk && !(this.held & BTN.walk)) this.guard = false;
     }, true);
-    addEventListener('blur', () => { this.keys.clear(); this.held = 0; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.held = 0; } });
+    addEventListener('blur', () => { this.keys.clear(); this.held = this.hands = 0; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.held = this.hands = 0; } });
     canvas.addEventListener('mousemove', (e) => {
       if (!this.enabled || document.pointerLockElement !== canvas) return;
       this.lookX += e.movementX * 0.0025;
       this.lookY -= e.movementY * 0.0025;
     });
+    // (the button with which the rod is cast and reeled: only while the pointer is the game's, whose first click takes it)
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled || (e.button !== 0 && e.button !== 2) || document.pointerLockElement !== canvas) return;
+      if (e.button === 0) { this.held |= BTN.cast; this.pressed |= BTN.cast; }
+      const h = e.button === 0 ? HAND.hit : HAND.guard;
+      this.hands |= h; this.handsPressed |= h;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.held &= ~BTN.cast; this.hands &= ~(e.button === 0 ? HAND.hit : e.button === 2 ? HAND.guard : 0); }, true);
+    canvas.addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
     canvas.addEventListener('wheel', (e) => { if (this.enabled) this.zoom += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('gamepadconnected', () => this.pads++);
     addEventListener('gamepaddisconnected', () => (this.pads = Math.max(0, this.pads - 1)));
@@ -132,12 +156,20 @@ export class GameInput {
           if (on && !(this.padHeld & b)) this.pressed |= b;
           this.padHeld = on ? this.padHeld | b : this.padHeld & ~b;
         }
+        for (let i = 0; i < PAD_HANDS.length; i++) {
+          const b = PAD_HANDS[i];
+          if (!b) continue;
+          const on = p.buttons[i]?.pressed ?? false;
+          if (on && !(this.padHands & b)) this.handsPressed |= b;
+          this.padHands = on ? this.padHands | b : this.padHands & ~b;
+        }
       }
     }
     a[IN.moveX] = mx; a[IN.moveY] = my;
     a[IN.throttle] = thr; a[IN.brake] = brk; a[IN.steer] = steer; a[IN.handbrake] = hand;
   }
   private padHeld = 0;
+  private padHands = 0;
   /** a direction was pressed with ⌘ or Ctrl down since they went down: leaving the page is asked about */
   private guard = false;
 
@@ -148,9 +180,10 @@ export class GameInput {
   }
 
   get buttons(): number { return this.held | this.padHeld; }
+  get handButtons(): number { return this.hands | this.padHands; }
 
   /** what accumulated since the last call, and start again */
   take(): void {
-    this.pressed = 0; this.lookX = 0; this.lookY = 0; this.zoom = 0;
+    this.pressed = 0; this.handsPressed = 0; this.lookX = 0; this.lookY = 0; this.zoom = 0;
   }
 }

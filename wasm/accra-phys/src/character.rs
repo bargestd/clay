@@ -17,7 +17,17 @@ use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterCo
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::*;
 
+pub mod along;
+pub mod astride;
+pub mod over_side;
+pub mod dive;
+pub mod edge;
+pub mod haul;
+pub mod limbs;
+pub mod ready;
+pub mod swim;
 pub mod traverse;
+use swim::Swim;
 use traverse::Traverse;
 
 /// the clips it plays, by their index in people.json (src/workers/game.worker.ts finds them by name)
@@ -214,6 +224,7 @@ pub struct Character {
     rise: Option<Gesture>,
     /// on its feet from a pose it was handed (ease_from, in `from`): the seconds of blending left
     ease: f32,
+    ease_len: f32,
     /// killed (lib.rs injure, run_over): down for good, limp, never getting up
     pub dead: bool,
     /// how badly it bleeds once it lies still (0 none .. 1), and whether that blood has been told (EV_BLOOD)
@@ -221,6 +232,12 @@ pub struct Character {
     pub bled: bool,
     /// what it does past walking, where the page has the moves kit (character/traverse.rs): nothing without it
     pub trav: Traverse,
+    /// in the water: wading, swimming, diving in, climbing out (character/swim.rs)
+    pub swim: Swim,
+    /// how their limbs are turned about their own length (character/limbs.rs)
+    pub(crate) limbs: limbs::Limbs,
+    /// fists up, a bat back, facing one way and going another (character/ready.rs)
+    pub ready: ready::Ready,
 }
 
 impl Character {
@@ -296,10 +313,14 @@ impl Character {
             ik_w: 0.0,
             rise: None,
             ease: 0.0,
+            ease_len: EASE,
             dead: false,
             bleed: 0.0,
             bled: false,
             trav: Traverse::new(),
+            swim: Swim::new(),
+            limbs: limbs::Limbs::new(),
+            ready: ready::Ready::default(),
         }
     }
 
@@ -388,6 +409,7 @@ impl Character {
             }
         }
         self.trav.shift(d);
+        self.swim.shift(d);
     }
 
     /// One step. `want`: the velocity asked for along the ground (m/s, physics axes).
@@ -441,6 +463,7 @@ impl Character {
                     let ground = Vector::new(self.vel.x, 0.0, self.vel.z).length();
                     self.trav_pose(ph, anim, asked, ground);
                 }
+                self.readies(anim);
                 if playing {
                     self.perform(anim, want);
                 }
@@ -489,6 +512,8 @@ impl Character {
                 self.yaw = self.heading;
                 self.feet(ph, anim, gaits);
                 self.plant(ph, anim, gaits);
+                self.stand_up();
+                self.wade_hands();
                 if kit {
                     self.frame_hands();
                 }
@@ -594,6 +619,7 @@ impl Character {
         l.rot[HIPS] = (Rotation::from_rotation_y(self.heading).inverse() * Rotation::from_rotation_y(self.yaw) * l.rot[HIPS]).normalize();
         self.from = l;
         self.ease = EASE;
+        self.ease_len = EASE;
     }
 
     /// On a bicycle and drawn there (ride.rs): the seat's pose (`seat`, as sit has it) with the trunk bent forward by
@@ -772,7 +798,8 @@ impl Character {
         }
         // turn to face the way it goes (on all fours, slowly)
         let speed = Vector::new(self.vel.x, 0.0, self.vel.z).length();
-        if want.length() > 0.2 {
+        let legs = self.sidles(want);
+        if want.length() > 0.2 && self.ready.faces.is_none() {
             let face = want.x.atan2(want.z);
             let mut d = face - self.heading;
             while d > std::f32::consts::PI { d -= std::f32::consts::TAU; }
@@ -811,7 +838,7 @@ impl Character {
             let (sa, sb) = (speeds[k], speeds[(k + 1).min(3)]);
             let w = if sb > sa { ((speed - sa) / (sb - sa)).clamp(0.0, 1.0) } else { 0.0 };
             let stride = anim.clips[a].stride * (1.0 - w) + anim.clips[b].stride * w;
-            self.phase = (self.phase + DT * ground / stride.max(0.3)).fract();
+            self.phase = (self.phase + legs * DT * ground / stride.max(0.3)).rem_euclid(1.0);
             let mut la = Local::default();
             let mut lb = Local::default();
             anim.sample(a, self.phase, &mut la);
@@ -1115,7 +1142,7 @@ impl Character {
     fn plant(&mut self, ph: &Phys, anim: &Anim, g: &Gaits) {
         let speed = self.pace;
         // (a gesture of the whole body moves the feet itself)
-        let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0).max(self.trav.own);
+        let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0).max(self.trav.own).max(self.ready.legs);
         let w = (1.0 - speed / 0.6).clamp(0.0, 1.0) * (1.0 - own);
         if w <= 0.0 || self.state != State::Animated {
             return;

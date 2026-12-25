@@ -372,6 +372,19 @@ export class GameSound {
     }
   }
 
+  /** what the hands did (HANDS_EV; its place, then three numbers of its own), from the recordings the bank has. A shot itself
+   *  is silent: there is no recording of one yet */
+  private hands(what: number, c: Float32Array, o: number): void {
+    const x = c[o + 2], y = c[o + 3], z = c[o + 4], a = c[o + 5], item = c[o + 7];
+    if (what === HANDS_EV.blow) {
+      // (how hard, whether it was blocked, with what)
+      this.shot(SH.body, Math.min(1, a * (c[o + 6] ? 0.5 : 1)), x, y, z, 0, this.pitch(-1));
+      if (item === HELD.wood || item === HELD.baton) this.shot(SH.wood, 0.35 * Math.min(1, a), x, y, z);
+    } else if (what === HANDS_EV.swing) this.shot(SH.scuffle, 0.25, x, y, z);
+    else if (what === HANDS_EV.into && a === 1) this.shot(SH.clang, 0.4, x, y, z);
+    else if (what === HANDS_EV.loads) this.shot(SH.clang, 0.12, x, y, z, 0.5);
+  }
+
   /** a vehicle's lamps or windows broke (the game worker's dents(): how many of its vertices are broken now) */
   broken(slot: number, n: number, g: SoundGame): void {
     const s = slot & 15, more = n - this.glassN[s];

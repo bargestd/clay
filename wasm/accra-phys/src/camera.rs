@@ -11,6 +11,8 @@ use rapier3d::prelude::*;
 const HAND_T: f32 = 0.35;
 
 pub struct Camera {
+    /// where the player looks is kept while they aim or guard: it neither follows them round nor settles behind them
+    pub hold: bool,
     pub pos: Vector,
     pub rot: Rotation,
     pub fov: f32,
@@ -112,7 +114,7 @@ impl Camera {
         let l = self.look_yaw - look_x;
         self.look_yaw = l - std::f32::consts::TAU * (l / std::f32::consts::TAU).round();
         self.look_pitch = (self.look_pitch + look_y).clamp(-0.9, 0.6);
-        if self.idle > 2.0 {
+        if self.idle > 2.0 && !self.hold {
             // settle back behind
             let k = (DT * 2.5).min(1.0);
             self.look_yaw -= self.look_yaw * k;
@@ -123,7 +125,7 @@ impl Camera {
         let mut d = want_yaw - self.yaw;
         while d > std::f32::consts::PI { d -= std::f32::consts::TAU; }
         while d < -std::f32::consts::PI { d += std::f32::consts::TAU; }
-        let follow = (0.4 + f.speed.abs() * 0.25).min(4.0) * f.swing;
+        let follow = if self.hold { 0.0 } else { (0.4 + f.speed.abs() * 0.25).min(4.0) * f.swing };
         self.yaw += d * (DT * follow).min(1.0);
         let yaw = self.yaw + self.look_yaw;
         let pitch = (self.pitch + self.look_pitch).clamp(-1.2, 0.5);

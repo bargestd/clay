@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FlaskConical } from 'lucide-react';
 import { Panel } from '../editor/ui/panel/Panel';
 import { button, buttons, custom, group, note, row, section, select, slider, sub, toggle, type Items } from '../editor/ui/panel/items';
+import { HAND, HELD } from '../game/shared';
 import { MODES, type PgPerson, type PgStatus, type SceneArgs, type SceneName, type TuneDef } from '../game/pgProtocol';
 import type { GamePlayground } from '../game/playground';
 import type { Subject } from './subjects';
@@ -37,6 +38,8 @@ export interface PgView {
   onPlayer(round: number, dist: number, height: number): void;
   /** the way the player faces (degrees clockwise from north); null: no player */
   facing(): number | null;
+  /** the player's hands (src/game/game.ts): what is in them, their buttons held from now on, and pressed for one frame (HAND) */
+  hands: { take(item: number, mode?: number, side?: number): void; hold(bits: number): void; press(bits: number): void; dodge(key?: string): void };
 }
 
 // ---- the scenes' settings, kept in this browser
@@ -366,6 +369,39 @@ function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings,
           ),
         ], { open: true }),
         note('W A S D jog; with Ctrl (or ⌘) held he walks, with Shift he runs. Speed (above) slows the cloth with everything else, and Held freezes it with the wind he felt, to look at from every side. The views are the page\'s own camera (drag to turn): Follow the player gives the keys back.', { inline: true }),
+      ];
+    }
+    case 'hands': {
+      const h = view.hands, once = (bits: number) => () => h.press(bits), hold = (bits: number, ms: number) => () => { h.hold(bits); setTimeout(() => h.hold(0), ms); };
+      const phone = (mode: number, side: number) => () => h.take(HELD.phone, mode, side);
+      const guns = (item: number) => [
+        button('Take it out', () => h.take(item)),
+        button('Aim', () => h.hold(HAND.guard), { title: 'Until lowered' }),
+        button('Lower it', () => h.hold(0)),
+        button('Shoot', () => { h.hold(HAND.guard); setTimeout(() => h.press(HAND.hit), 450); }),
+        ...(item === HELD.rifle ? [button('A burst', () => { h.hold(HAND.guard); setTimeout(() => h.hold(HAND.guard | HAND.hit), 450); setTimeout(() => h.hold(HAND.guard), 1150); })] : []),
+        button('Load', once(HAND.kick)),
+      ];
+      const club = (item: number) => [button('Take it out', () => h.take(item)), button('Swing', once(HAND.hit), { title: 'Across, back, down: the next each time' }), button('Three swings', () => [0, 750, 1500].forEach((t) => setTimeout(once(HAND.hit), t))), button('Guard', hold(HAND.guard, 2500))];
+      return [
+        section('The phone, looked at', [buttons(button('Right hand', phone(0, 0)), button('Left hand', phone(0, 1)), button('Both hands', phone(0, 2)), button('Press it', once(HAND.hit), { title: 'The other hand\'s finger, or the thumbs' }))], { open: true }),
+        section('Held, not looked at', [buttons(button('Right hand', phone(1, 0)), button('Left hand', phone(1, 1)), button('Both hands', phone(1, 2)))], { open: true }),
+        section('A call', [buttons(button('Right ear', phone(2, 0)), button('Left ear', phone(2, 1)), button('Put it away', () => h.take(HELD.none)))], { open: true }),
+        section('Fists', [
+          buttons(button('Strike', once(HAND.hit), { title: 'Jab, cross, hook, hook, uppercut: the next each time' }), button('All five', () => [0, 620, 1240, 1860, 2480].forEach((t) => setTimeout(once(HAND.hit), t))), button('Kick', once(HAND.kick), { title: 'Front, low, high: the next each time' }), button('Three kicks', () => [0, 1100, 2200].forEach((t) => setTimeout(once(HAND.kick), t)))),
+          buttons(button('Guard', hold(HAND.guard, 2500)), button('Duck', () => h.dodge('KeyW')), button('Dodge left', () => h.dodge('KeyA')), button('Dodge right', () => h.dodge('KeyD')), button('Dodge back', () => h.dodge('KeyS'))),
+          buttons(button('Someone to fight', () => run('spar'), { title: 'In front of you, and against you' }), button('Someone standing', () => run('spar', { fights: false }))),
+        ], { open: true }),
+        section('Wood', [buttons(...club(HELD.wood))], { open: true }),
+        section('Baton', [buttons(...club(HELD.baton))], { open: true }),
+        section('Handgun', [buttons(...guns(HELD.pistol))], { open: true }),
+        section('Rifle', [buttons(...guns(HELD.rifle), button('A wall and people', () => run('targets')))], { open: true }),
+        section('Look at yourself', [
+          buttons(button('Front', () => view.onPlayer(0, 2.4, 1.2)), button('Back', () => view.onPlayer(180, 2.4, 1.2)), button('Left', () => view.onPlayer(90, 2.4, 1.2)), button('Right', () => view.onPlayer(-90, 2.4, 1.2))),
+          buttons(button('Hands, front', () => view.onPlayer(20, 0.9, 1.3)), button('Hands, left', () => view.onPlayer(80, 0.9, 1.3)), button('Hands, right', () => view.onPlayer(-80, 0.9, 1.3)), button('Follow me', () => view.follow(true))),
+        ], { open: true }),
+        note('Playing: Tab and Shift+Tab change what is held. The left mouse strikes, swings, shoots or presses the phone; the right one guards, aims or takes the phone to the ear; R kicks or loads; I is the phone, O the other hand; guarding, Space and a way dodge that way. Shots go where the game\'s camera looks.', { inline: true }),
+        clear,
       ];
     }
     case 'ragdoll': return [

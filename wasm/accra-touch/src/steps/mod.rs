@@ -77,7 +77,7 @@ mod tests {
         for (k, (c, t)) in st.clips.iter().zip(CLIPS).enumerate() {
             let name = &j["clips"][k]["name"];
             // (standing clips stand, walks do not, those who sit have none)
-            assert_eq!(t.stands(), matches!(k, 8..=17 | 36 | 37 | 39..=41), "{name}");
+            assert_eq!(t.stands(), matches!(k, 8..=17 | 36 | 37 | 39..=41 | 78..=82), "{name}");
             assert_eq!(c.len, t.len, "{name}: bake the table again (examples/bake.rs)");
         }
     }

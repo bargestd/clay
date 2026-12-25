@@ -42,6 +42,8 @@ pub struct Gesture {
     /// the person it is aimed at (a slot of the game's, -1: a place or nobody): `at` follows them, and it ends once
     /// they have walked or driven off (rage.rs rage_follow)
     pub who: i32,
+    /// how long it takes to come in and to go (s)
+    pub fade: [f32; 2],
 }
 
 impl Gesture {
@@ -51,7 +53,7 @@ impl Gesture {
         let mv = anim.moves.get(clip).copied().unwrap_or_default();
         let natural = if mv.hold > 0.0 { mv.hold + 2.0 * get(T::Fade) } else { len };
         let secs = if secs > 0.0 { secs } else { natural };
-        Gesture { clip, len, t: 0.0, secs, mv, round: mv.hold <= 0.0 && secs > len + 0.05, at, who: -1 }
+        Gesture { clip, len, t: 0.0, secs, mv, round: mv.hold <= 0.0 && secs > len + 0.05, at, who: -1, fade: [get(T::Fade); 2] }
     }
 
     pub fn done(&self) -> bool {
@@ -60,8 +62,14 @@ impl Gesture {
 
     /// how much of it shows now: faded in at its start and out at its end
     pub fn weight(&self) -> f32 {
-        let fade = get(T::Fade);
-        (self.t / fade).min((self.secs - self.t) / fade).clamp(0.0, 1.0)
+        let [a, b] = self.fade.map(|f| f.max(1e-3));
+        ((self.t + 1e-3) / a).min((self.secs - self.t) / b).clamp(0.0, 1.0)
+    }
+
+    /// played `k` times as fast
+    pub fn faster(mut self, k: f32) -> Gesture {
+        (self.len, self.secs) = (self.len / k, self.secs / k);
+        self
     }
 
     pub fn step(&mut self, dt: f32) {
@@ -71,7 +79,7 @@ impl Gesture {
     /// let it go now: faded out from where it is over the fade (at once if it was still fading in)
     pub fn stop(&mut self) {
         let w = self.weight();
-        self.secs = self.secs.min(self.t + get(T::Fade) * w);
+        self.secs = self.secs.min(self.t + self.fade[1] * w);
         self.round = false;
     }
 

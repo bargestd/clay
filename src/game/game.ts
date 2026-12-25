@@ -115,6 +115,12 @@ export interface GameOptions {
   tiring?: boolean;
   /** the moves kit loaded (src/game/moves.ts; Quality.gameMoves): the game's, and the playground's moves page */
   mocap?: boolean;
+  /** the craft on the water: those placed the player may take, and what draws those of the game (src/game/craftLink.ts) */
+  craft?: CraftLink;
+  /** the fishing rod in the player's hands: what draws it and says what bites (src/game/angling.ts) */
+  angling?: Angling;
+  /** the phone, the wood, the baton and the guns in the player's hands: what draws them (src/game/held.ts) */
+  held?: Held;
   /** a crash's pieces are thrown by the page (src/destruct/pieces.ts, with the walls drawn: Quality.m5) */
   fracture?: boolean;
 }
@@ -313,6 +319,8 @@ export class GameMode {
   stop(): void {
     this.running = false;
     this.input.enabled = false;
+    this.o.angling?.hide();
+    this.o.held?.hide();
     if (document.pointerLockElement) document.exitPointerLock();
     this.send({ type: 'stop' });
     for (const f of this.viewers) f();
@@ -540,12 +548,14 @@ export class GameMode {
       sh.input.set(a);
       Atomics.store(sh.ctl, C.held, inp.buttons);
       if (inp.pressed) Atomics.or(sh.ctl, C.pressed, inp.pressed);
+      Atomics.store(sh.ctl, C.hands, inp.handButtons);
+      if (inp.handsPressed) Atomics.or(sh.ctl, C.handsPressed, inp.handsPressed);
       if (inp.lookX) Atomics.add(sh.ctl, C.lookX, Math.round(inp.lookX * 1e6));
       if (inp.lookY) Atomics.add(sh.ctl, C.lookY, Math.round(inp.lookY * 1e6));
       if (inp.zoom) Atomics.add(sh.ctl, C.zoom, inp.zoom);
       this.poll();
     } else if (this.worker) {
-      this.send({ type: 'input', axes: a, held: inp.buttons, pressed: inp.pressed, lookX: inp.lookX, lookY: inp.lookY, zoom: inp.zoom });
+      this.send({ type: 'input', axes: a, held: inp.buttons, pressed: inp.pressed, hands: inp.handButtons, handsPressed: inp.handsPressed, lookX: inp.lookX, lookY: inp.lookY, zoom: inp.zoom });
     }
     inp.take();
     if (this.o.traffic && !this.linked && this.ready) this.link();
@@ -574,6 +584,8 @@ export class GameMode {
     this.tellSkels();
     if (this.draw) this.draw.update(p, c, f, this.o.night());
     else this.drawVehicles(p, c, f);
+    this.o.angling?.frame(p, c, f);
+    this.o.held?.frame(p, c, f);
     // the tyres' marks, smoke and screech (src/game/tyres.ts), made with the first drawing
     const ty = this.o.tyres;
     if (this.draw && ty && !this.tyres && (ty.marks > 0 || ty.smoke > 0)) {
@@ -831,6 +843,12 @@ export class GameMode {
 
   /** presses buttons as if from the keyboard for one frame (tests, the harness) */
   press(bits: number): void { this.input.pressed |= bits; }
+  /** the hands' buttons (HAND) as if held from now on, and pressed for one frame (tests, the pages' buttons) */
+  handsHold(bits: number): void { this.input.hands = bits; }
+  handsPress(bits: number): void { this.input.handsPressed |= bits; }
+  /** something into the player's hands (HELD); the phone: 0 looked at, 1 only held, 2 at the ear, in the right hand (0), the left (1) or both (2) */
+  handsTake(item: number, mode = 0, side = 0): void { this.send({ type: 'hands', item, mode, side }); }
+  get held(): Held | undefined { return this.o.held; }
 
   /** a line for the perf overlay */
   get note(): string {

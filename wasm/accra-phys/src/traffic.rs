@@ -74,6 +74,8 @@ const HIRE: f32 = ((1u32 << 22) + (1 << 21)) as f32;
 pub const CMD_TAKE_CAR: f32 = 1.0;
 pub const CMD_TAKE_PERSON: f32 = 2.0;
 pub const CMD_GIVE_PERSON: f32 = 3.0;
+/// shots: whoever is within so far (the slot's place) of there runs
+pub const CMD_ALARM: f32 = 4.0;
 const CMD_CAP: usize = 32;
 
 /// an obstacle that is a thing knocked down or loose in the street (a pole, a street light, a signal, a sign, a palm, a
@@ -1049,6 +1051,21 @@ impl Game {
         let r = &self.traffic.near[NP_OFF + w.rec * NP_REC..];
         let walk = Vector::new(r[2] - r[6], 0.0, r[7] - r[3]) / self.traffic.interval;
         Some((self.ph.w.bodies[w.body].translation(), walk, w.key))
+    }
+    /// the skeleton of street person `k` of the pool (people.json)
+    pub(crate) fn walker_skel(&self, k: usize) -> usize {
+        let w = &self.traffic.walkers[k];
+        let v = self.traffic.near[NP_OFF + w.rec * NP_REC + 11] as usize;
+        self.skels.get(v).copied().unwrap_or(0) as usize
+    }
+    /// person `s` of the game's is not done: not handed back to the street yet
+    pub(crate) fn street_busy(&mut self, s: usize) {
+        self.traffic.street[s].up = 0.0;
+    }
+    /// the street told of shots at `at` (physics), heard `far` off
+    pub(crate) fn alarm_street(&mut self, at: Vector, far: f32) {
+        let (e, n) = ((at.x as f64 + self.ph.ox) as f32, (self.ph.oy - at.z as f64) as f32);
+        self.traffic.cmd([CMD_ALARM, far, 0.0, e, n, at.y, 0.0, 0.0]);
     }
     pub(crate) fn street_walkers(&self) -> usize {
         self.traffic.walkers.len()

@@ -308,3 +308,84 @@ anywhere in the city but over one street wall. (The market on Low and Ultra has 
 | `src/npc/clipNames.ts` | plain names for the People window |
 | `tools/npc/*.mjs`, `clips.py`, `shins.py` | run once on this machine when clips or people are remade; nothing of them ships |
 
+
+## Second round, 25 Dec afternoon (nothing of it committed)
+
+- **Climbing, in the full game, from the committed version** (`docs/screens/look/moves/climb-high-before.jpg`): over walls of about 2 m, up the first part of 3.3 and 3.4 m ones,
+  crouch, crawl and squat. Found: past the edge the hands left the wall, by up to 45 cm. His chest stayed 46 cm back from it, for his knees, with arms 52 cm long. Now the chest leans
+  in over the edge as he rises, the face is kept up and the palms lie flat (`traverse.rs`, `EDGE_LEAN`, `SHOULDER`). New native check `examples/scale.rs` (walls of 0.45 to 3.4 m:
+  where the wrists are against the edge, whether he gets over): over all ten. The shared physics wasm does not have this yet: it was built into a copy of the committed version to look at it.
+  Ladders stand only on the test page; no ladder of the city is climbed.
+- **Low walls** (vaults, 0.6 to 1.2 m): over them in the native check; not yet seen in the game.
+- **Phone, bat, baton, pistol, rifle** on the beach, beside a canoe and wading to the waist, High (`hands-craft-sea-high.jpg`): phone and rifle stay in the hands in the water, and
+  things are put away on the jet ski and the quad and back in the hand on getting off.
+- **The hand round a glass** (`grip-drawn-before-after.jpg`, drawn from the numbers): the fingers fanned out and lay nearly straight, and most women's thumbs lay along the palm.
+  `tools/human/wardrobe/street_holds.mjs` now lays each finger along the glass, side by side, with the thumb round the other side; ten bodies, only `fingers.holds` of `people.json` changed.
+- **Dresses behind and at the hip**: `lap.ts` shaped the skirt only below the hip joint, so what flared above it stood out behind and made a point at the side. The same drawing-in now runs
+  up to the waist. Not seen yet.
+- **Hair black by day**: read off the pictures, 0 to 2 of 255 in the bars' shade. Two causes together: the blackest of the four colours is 0.1% reflecting (`slots.ts` melanin 1), and
+  `src/hair/street.ts` gives hair its sheen only from direct lights (the sky's is cut to 0.12), so in shade nothing is left to see. Not changed: it is Kobina's hair's look.
+- **Second climbing run** (High, my build of the committed version): he walked through house walls that had stopped him in the first run, so it shows nothing of the hands. Cause not known: the test did not check that the walls were in the physics
+  yet. It now waits for them and prints the count, and the same walls are in line again with my build and with the committed one.
+- **Low walls** (`low-walls-first-run.jpg`, Alajo): over a parapet wall (step1) and a kerb (step2). At two steel guard rails (low3, on2) he hops and stays behind them: no vault. The other spots were in tall grass or open ground and show nothing.
+- **Seated dresses** (`dress-after1.jpg`): the long dress is right behind and at the hip; the short pink one had holes at the hip and loose tops still slope out behind. Both changed since, not seen yet.
+- **Grip and skirts seen** (High, `grip-dress-after.jpg`): the hand closes round the glass (a woman, an old man) and the bottle (a man), thumb on the other side. Flared short skirts (red, blue): no holes, no cone at the hip; the red one's hem still stands
+  up off the thigh as a ridge. The pink dress and the loose sleeveless tops were not among the people shown, so those two are not seen again.
+- **Second round's end** (High, my build; `climb-high-after.jpg`): over a 2.2 m wall with the hands on its edge, up two of 3.3 and 3.4 m onto the roofs. Left: on the two high ones the hands hover 20 to 30 cm over the top until near the
+  end, and where a roof sheet overhangs its wall he comes up through it (the sheet's overhang is not in what the probe climbs by).
+  The run in which he walked through walls did not come again with the same build and all walls in; its cause was not found.
+- **Guard rails**: two faults. The probe looked ahead at six heights, so a thin rail could fall between two of them (thirteen now); and a rail is a row of 2 m capsules (`walls.rs` barrier_prims) whose round ends meet in
+  a point, where a ray slips through and the surface faces sideways, so he hopped into it and stood there. The probe now knows a rail's span and takes its line, top and depth. The first check of this passed on a rail
+  laid end on to him, which proved nothing: corrected (`RAIL=0.31 SIDE=0 scale`). Vaulted natively at 0.62, 0.75, 0.81 and 1.0 m, at a joint, beside it and mid-span, one-sided and two-sided; the ten walls as before.
+  **Seen in the game** on High at Alajo, four rails of 0.65 to 1.03 m (`guard-rails-high.jpg`): vaulted, a hand to the rail, down on the footway behind. Where the footway is narrow his head and arm reach through the brown
+  railing past it as he comes over: the vault looks at what it lands on, not at what stands a metre behind. On Low at (238, -2354) he went past a roadside rail with a plain hop; whether that one is solid was not established.
+  Shared `src/wasm/phys` built at 17:52 (and again by another session at 17:55) with all this, and with riding's `boat.rs` and `craft_table.rs` as they stood (17:46).
+- **Fists**: with nothing in them they shut further (`heroGrip.ts` g, `hands.rs` closed: S_GRIPS up to 2); round bars, paddles and handles as before. Seen on High (`hands-front-high-fists.jpg`): the jab's fist is shut; in the guard the fingers
+  are in and the thumb still stands a little loose.
+- **The holds from the front and the side** (High `hands-front-high.jpg`, `hands-front-high-close.jpg`; Low `hands-front-low-close.jpg`): phone in the palm, in both hands and at the ear, both hands on the rifle and the bat, the pistol's grip in the palm. The guard's
+  fists are beside and above the face, not square before it: the capture's own.
+
+## Files
+
+Since 43124489. "Mine:" says which parts, where others changed the file too.
+
+ATTRIBUTION.md  (mine: the section "In the player's hands", the phone's line, the Mixamo rows for the strokes)
+docs/worklog/moves-share-session.md
+playground/hands.html
+src/core/quality.ts  (mine: `heldMarks`, its comment and four values)
+src/credits/models.json  (mine: the rows "Weapons Pack Lowpoly Pro" and the bat's and baton's; the file is another session's)
+src/game/game.ts  (mine: `held`, `handsTake`, `handsHold`, `handsPress`, the 'held' message, `playground` hands)
+src/game/held.ts
+src/game/input.ts  (mine: the keys and buttons of the hands: Tab, I, O, R, both mouse buttons, the pad's)
+src/game/pgProtocol.ts  (mine: the rile message's comment and field)
+src/game/shared.ts  (mine: HELD, HAND, HANDS_EV, the held block's offsets)
+src/game/sound.ts  (mine: `hands()` and its call for event 23)
+src/human/lap.ts
+src/main.ts  (mine: the import of Held and `held:` in the game's options)
+src/npc/heroGrip.ts  (a new file of water-ride's; mine: `g`, the empty fist, and the uniform's comment)
+src/npc/materials.ts  (mine: the `overLap` call and `lDrop`)
+src/playground/Panel.tsx  (mine: the case 'hands' and `hands` in the view)
+src/playground/main.tsx  (mine: Held and `hands`)
+src/playground/subjects.ts  (mine: the subject 'hands')
+src/render/tradeBottles.ts
+src/workers/game.worker.ts  (mine: HAND_CLIPS, set_hand_clips, the 'held' message)
+src/workers/playground.ts  (mine: hands_rile and who may be staged)
+src/wasm/phys/accra_phys.d.ts, accra_phys.js, accra_phys_bg.wasm, accra_phys_bg.wasm.d.ts  (one build of everybody's sources)
+tools/human/wardrobe/street_holds.mjs
+tools/models/heldpack.mjs
+tools/npc/seat_bake.mjs
+wasm/accra-phys/examples/hands.rs
+wasm/accra-phys/examples/pack/mod.rs  (mine: HANDS and set_hand_clips)
+wasm/accra-phys/examples/scale.rs
+wasm/accra-phys/src/camera.rs  (mine: the look held at half a turn, the aim)
+wasm/accra-phys/src/character.rs  (mine: `ready`)
+wasm/accra-phys/src/character/ready.rs
+wasm/accra-phys/src/character/traverse.rs
+wasm/accra-phys/src/gesture.rs  (mine: `fade`, `faster`)
+wasm/accra-phys/src/hands.rs
+wasm/accra-phys/src/layout.rs  (mine: the held block, S_GRIPS' comment)
+wasm/accra-phys/src/lib.rs  (mine: the hands' calls, `closed`)
+wasm/accra-phys/src/traffic.rs  (mine: CMD_ALARM, `walker_skel`, `street_busy`)
+
+Remade, git-ignored, so not in a commit but needed beside it: `public/textures/held.bin`, `held.ktx2` (`tools/models/heldpack.mjs` makes them), `public/data/v1/npc/people.json` (only `fingers.holds`), `npc/human/dressed/holds.json`, `npc/seat.bin`, `seat.json`, `clips.bin`, `clips.json`.
+Nothing deleted.

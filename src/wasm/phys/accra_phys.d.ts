@@ -17,6 +17,10 @@ export class Game {
      */
     camera_hit(): boolean;
     /**
+     * how full of water a car is (0 .. 1), for the test page and the checks
+     */
+    car_water(slot: number): number;
+    /**
      * person `slot` made to do one of the kit's: 0 crouch, 1 stand up, 2 squat, 3 jump (or go over what is ahead), 4 dive
      */
     char_do(slot: number, what: number): boolean;
@@ -97,6 +101,34 @@ export class Game {
      */
     chunk_walls_clear(key: number): void;
     /**
+     * Person `person` (a slot; the player's alone for now) gets into `craft` (a slot) at `seat` (-1: the first free), from where their hips are
+     * drawn now: from the sand, a craft alongside, or `from_water` hanging on her side (slower, over the place they hold). Turned over, she is turned
+     * back first. False when they cannot
+     */
+    craft_board(person: number, craft: number, seat: number, from_water: boolean): boolean;
+    /**
+     * what the player does with a craft: 0 nothing, 1 walks to her, 2 gets in, 3 at the helm, 4 on her deck, 5 gets out, 6 walks along her to her helm
+     */
+    craft_doing(): number;
+    /**
+     * The nearest craft within `within` m of person `who` (their hips): its slot, or -1. For who swims: the placed ones are looked at too
+     */
+    craft_near(who: number, within: number): number;
+    /**
+     * One put there by the page with the ground at y (a test page's, a graph's), on the water over it or on the sand, the one put before gone; `board`: the
+     * player put with it, at its helm. Its slot, or -1
+     */
+    craft_put(kind: number, design: number, x: number, y: number, z: number, heading: number, board: boolean): number;
+    /**
+     * a seat of `craft` (a slot) nobody has: the one who steers' first; -1 none
+     */
+    craft_seat_free(craft: number): number;
+    /**
+     * A craft of `kind` (accra_sea craft_table) and `design` at a city point (three.js x, y, z), heading clockwise from north (rad), with `water`
+     * m3 in her. Her slot, or -1: a wreck, or no slot free (the farthest one nobody is in gives hers up first)
+     */
+    craft_spawn(kind: number, design: number, x: number, y: number, z: number, heading: number, water: number): number;
+    /**
      * what of each vertex is broken (damage.rs BROKE_*), a byte a vertex, after deform
      */
     def_broken_ptr(): number;
@@ -148,6 +180,23 @@ export class Game {
      * the ground's height under a city point (three.js x, z), NaN where no collision is loaded
      */
     ground(x: number, z: number): number;
+    /**
+     * (checks) where a person's 18 joints are drawn (physics, x y z each), then where what is held is (its place, and its x and its y), and the fists
+     */
+    hands_joints(slot: number): Float32Array;
+    /**
+     * person `slot` takes against the player (a test's sparring partner)
+     */
+    hands_rile(slot: number): void;
+    /**
+     * (checks) what is held, how far out, aiming, rounds; then each person's hurt and mood (0 calm, 1 fights, 2 runs)
+     */
+    hands_state(): Float32Array;
+    /**
+     * what is to be in the player's hands (0 nothing, 1 the phone, 2 wood, 3 a baton, 4 a handgun, 5 a rifle), and for the phone how: 0 looked at, 1 held, 2 at
+     * the ear, and in which hand (0 the right, 1 the left, 2 both)
+     */
+    hands_take(item: number, mode: number, side: number): void;
     has_mesh(model: number): boolean;
     input_ptr(): number;
     /**
@@ -164,6 +213,12 @@ export class Game {
      */
     person_near(slot: number, radius: number): number;
     /**
+     * A boulder at a city point (three.js x, z), `y` the water's level there: solid at once, in place of the last one. What to draw comes back:
+     * its corners about (x, y - FOOT, z), a face's three after one another, six numbers each: where it is, and which way its face looks there
+     * (round, not a facet at a time)
+     */
+    pg_boulder(x: number, y: number, z: number, half: number, high: number, lump: number): Float32Array;
+    /**
      * person `slot` bumped as if the player had walked into them at `speed` (m/s): the event the graphs answer
      */
     pg_bump(slot: number, speed: number): boolean;
@@ -172,6 +227,10 @@ export class Game {
      * what lies loose, the walls
      */
     pg_clear(keep_vehicle: boolean): void;
+    /**
+     * (a check) how far each ankle and wrist is from where it is put (left foot, right, left hand, right; m) in scratch 0 .. 3
+     */
+    pg_craft_gap(): boolean;
     /**
      * A ladder to climb (the moves kit's): its foot at a city point (three.js x, y, z), climbed facing `heading` (clockwise
      * from north, rad), leaning `lean` from upright (rad), its top `h` over its foot
@@ -221,7 +280,47 @@ export class Game {
      * in 3; false, with nothing written, when no road is near.
      */
     road_near(x: number, y: number, z: number, heading: number, person: boolean): boolean;
+    /**
+     * the page's answer to ASKS: which kind comes (its number there), how long (m), how heavy (kg), in how many seconds; `kind` under 0: nothing swims there
+     */
+    rod_fish(kind: number, long: number, kg: number, wait: number): void;
+    /**
+     * (checks) what it does, how much line is out, the pull (N), what the fish has left (-1: none on it)
+     */
+    rod_state(): Float32Array;
     scratch(i: number): number;
+    /**
+     * the beaches, when they change (accra-sea bed.rs Beach::read)
+     */
+    sea_beach(row: Float64Array): void;
+    sea_block(): number;
+    sea_calm(x0: number, z0: number, res: number, w: number, by: number, d: Uint16Array): void;
+    /**
+     * a flat sea at `level` everywhere, for a test page with no sea of its own
+     */
+    sea_flat(level: number): void;
+    /**
+     * where a telling is written (sea.rs HEAD 64-bit floats, then the wash's block of 32-bit ones), before `sea_told`
+     */
+    sea_inbox(): number;
+    /**
+     * how the page draws its waves leaning: choppiness, the lean of tall crests (east, south), 1 over their height, their number a metre
+     */
+    sea_lean(chop: number, x: number, z: number, amp: number, k: number): void;
+    /**
+     * one of the five fields of the swell's noise, once
+     */
+    sea_noise(k: number, size: number, heights: Float32Array): void;
+    /**
+     * a window of the page's fields round the player, half floats: how far off the shore (less than 0 at sea), how sheltered. The first
+     * texel's own corner (world x, z), a texel's size, how many in a row, what they are taken times. No texels: none
+     */
+    sea_shore(x0: number, z0: number, res: number, w: number, d: Uint16Array): void;
+    /**
+     * how long each is
+     */
+    static sea_sizes(): Uint32Array;
+    sea_told(): void;
     /**
      * The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
      * clips.kit.bin (the moves kit's), whole, in this order; an empty one where the page has none (anim.rs)
@@ -238,6 +337,10 @@ export class Game {
      */
     set_clip_moves(meta: Float32Array): void;
     /**
+     * The page's placed craft near the player, CRAFT_REC numbers each: what F can find besides the game's own
+     */
+    set_crafts(v: Float64Array): void;
+    /**
      * Each vehicle model's driver's door, board.rs DOOR_REC floats a model in set_models' order (src/workers/game.worker.ts
      * doorTable, from vehicles.json `panels` and `steps`): its hinge's pivot (x, z), full angle, window belt, 1 where it
      * has one; then the steps up to it where its sill is high (a truck's): the sill, the door's back edge, where along
@@ -253,6 +356,10 @@ export class Game {
      * which clips stand and move: idle, then walk, jog, run, fast run
      */
     set_gaits(idle: number, walk: number, jog: number, run: number, fast: number): void;
+    /**
+     * the hands' clips by their numbers (-1: none) in this file's order, and each strike's frame of contact; without them there is nothing of it
+     */
+    set_hand_clips(at: Int32Array, lands: Float32Array): void;
     /**
      * The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
      * tracks, the game's clips holding theirs already (set_anim). Only the page that asks for it has it.
@@ -294,6 +401,10 @@ export class Game {
      */
     set_riders(v: Uint8Array): void;
     /**
+     * the anglers' clips by their numbers (-1: none): standing with it, the cast
+     */
+    set_rod_clips(at: Int32Array): void;
+    /**
      * the pose at the wheel (vehicles.json driver.poses.rig: the drivers' own, tools/npc/cabin.py), the rig's 18
      * skinning matrices by rows with the hips' joint at the origin
      */
@@ -314,6 +425,11 @@ export class Game {
      */
     set_wall_debris(on: boolean): void;
     /**
+     * The water's clips by their index in the game's clips (-1: none), in src/game/water.ts CLIPS' order, and how high the water stands in each
+     * (m; below 0: as swim.rs has it)
+     */
+    set_water_clips(at: Int32Array, line: Float32Array): void;
+    /**
      * the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
      * energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
      * were last set: in scratch 0 .. 7 (stamina.rs)
@@ -327,6 +443,11 @@ export class Game {
      * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
      */
     step(first: boolean): void;
+    /**
+     * What the player does in the water (character/swim.rs Swim::state), the breath left, how deep the hips are under its face, how much the arms
+     * and legs go, the nose up (rad), the seconds of it: a read-out for the test page and the checks
+     */
+    swim_state(): Float32Array;
     touch_clear(): void;
     /**
      * how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
@@ -413,6 +534,18 @@ export class Game {
      */
     vehicle_velocity(slot: number): boolean;
     /**
+     * the water at a world place (x, z): level, bed, slope x and z, flow x and z, broken, the surf's height; empty: none (tests, the editor)
+     */
+    water_here(x: number, z: number): Float32Array;
+    /**
+     * the city's lakes, lagoons and rivers (inland.rs Inland::read)
+     */
+    waters(v: Float64Array): void;
+    /**
+     * the same for many places at once (x, z each), eight numbers a place (level NaN: none), after the physics' own time
+     */
+    waters_here(xz: Float64Array): Float32Array;
+    /**
      * Writes the snapshot of the world as it now is.
      */
     write(): void;
@@ -447,6 +580,7 @@ export interface InitOutput {
     readonly game_camera_eye: (a: number) => void;
     readonly game_camera_forward: (a: number) => void;
     readonly game_camera_hit: (a: number) => number;
+    readonly game_car_water: (a: number, b: number) => number;
     readonly game_char_do: (a: number, b: number, c: number) => number;
     readonly game_char_doing: (a: number, b: number) => number;
     readonly game_char_down: (a: number, b: number) => number;
@@ -473,6 +607,12 @@ export interface InitOutput {
     readonly game_chunk_roads: (a: number, b: number, c: number) => void;
     readonly game_chunk_walls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_chunk_walls_clear: (a: number, b: number) => void;
+    readonly game_craft_board: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly game_craft_doing: (a: number) => number;
+    readonly game_craft_near: (a: number, b: number, c: number) => number;
+    readonly game_craft_put: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly game_craft_seat_free: (a: number, b: number) => number;
+    readonly game_craft_spawn: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly game_def_broken_ptr: (a: number) => number;
     readonly game_def_nrm_ptr: (a: number) => number;
     readonly game_def_pos_ptr: (a: number) => number;
@@ -486,6 +626,10 @@ export interface InitOutput {
     readonly game_fracture: (a: number, b: number, c: number) => void;
     readonly game_fracture_boxes: (a: number, b: number, c: number) => void;
     readonly game_ground: (a: number, b: number, c: number) => number;
+    readonly game_hands_joints: (a: number, b: number) => [number, number];
+    readonly game_hands_rile: (a: number, b: number) => void;
+    readonly game_hands_state: (a: number) => [number, number];
+    readonly game_hands_take: (a: number, b: number, c: number, d: number) => void;
     readonly game_has_mesh: (a: number, b: number) => number;
     readonly game_input_ptr: (a: number) => number;
     readonly game_nearest_vehicle: (a: number, b: number) => number;
@@ -493,8 +637,10 @@ export interface InitOutput {
     readonly game_out_len: (a: number) => number;
     readonly game_out_ptr: (a: number) => number;
     readonly game_person_near: (a: number, b: number, c: number) => number;
+    readonly game_pg_boulder: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_pg_bump: (a: number, b: number, c: number) => number;
     readonly game_pg_clear: (a: number, b: number) => void;
+    readonly game_pg_craft_gap: (a: number) => number;
     readonly game_pg_ladder: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_pg_ladders_clear: (a: number) => void;
     readonly game_pg_launch: (a: number, b: number, c: number, d: number, e: number) => number;
@@ -507,13 +653,27 @@ export interface InitOutput {
     readonly game_possess: (a: number, b: number) => void;
     readonly game_possessed: (a: number) => number;
     readonly game_road_near: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly game_rod_fish: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_rod_state: (a: number) => [number, number];
     readonly game_scratch: (a: number, b: number) => number;
+    readonly game_sea_beach: (a: number, b: number, c: number) => void;
+    readonly game_sea_block: (a: number) => number;
+    readonly game_sea_calm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly game_sea_flat: (a: number, b: number) => void;
+    readonly game_sea_inbox: (a: number) => number;
+    readonly game_sea_lean: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_sea_noise: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_sea_shore: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly game_sea_sizes: () => [number, number];
+    readonly game_sea_told: (a: number) => void;
     readonly game_set_anim: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_set_bikes: (a: number, b: number, c: number) => void;
     readonly game_set_clip_moves: (a: number, b: number, c: number) => void;
+    readonly game_set_crafts: (a: number, b: number, c: number) => void;
     readonly game_set_doors: (a: number, b: number, c: number) => void;
     readonly game_set_drivers: (a: number, b: number, c: number) => void;
     readonly game_set_gaits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_set_hand_clips: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_kit: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_loads: (a: number, b: number, c: number) => void;
     readonly game_set_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
@@ -522,14 +682,17 @@ export interface InitOutput {
     readonly game_set_player_look: (a: number, b: number, c: number) => void;
     readonly game_set_rage: (a: number, b: number, c: number) => void;
     readonly game_set_riders: (a: number, b: number, c: number) => void;
+    readonly game_set_rod_clips: (a: number, b: number, c: number) => void;
     readonly game_set_seat_pose: (a: number, b: number, c: number) => void;
     readonly game_set_skeleton: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_skeletons: (a: number, b: number, c: number) => void;
     readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
     readonly game_set_wall_debris: (a: number, b: number) => void;
+    readonly game_set_water_clips: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_stamina: (a: number) => void;
     readonly game_stamina_set: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_step: (a: number, b: number) => void;
+    readonly game_swim_state: (a: number) => [number, number];
     readonly game_touch_clear: (a: number) => void;
     readonly game_touch_n: (a: number) => number;
     readonly game_touch_sea: (a: number, b: number) => void;
@@ -557,6 +720,9 @@ export interface InitOutput {
     readonly game_vehicle_upset: (a: number, b: number) => number;
     readonly game_vehicle_valid: (a: number, b: number) => number;
     readonly game_vehicle_velocity: (a: number, b: number) => number;
+    readonly game_water_here: (a: number, b: number, c: number) => [number, number];
+    readonly game_waters: (a: number, b: number, c: number) => void;
+    readonly game_waters_here: (a: number, b: number, c: number) => [number, number];
     readonly game_write: (a: number) => void;
     readonly get_tune: (a: number) => number;
     readonly set_tune: (a: number, b: number) => number;

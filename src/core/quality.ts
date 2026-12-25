@@ -1756,6 +1756,13 @@ export interface Quality {
    *  crouching and squatting. 1 on every preset (gameplay), 0 = the plain jump and the crawl alone, nothing downloaded. 117 kB in the game worker once
    *  the game is on (clips.kit.bin); nothing on the main thread or the GPU: the player is posed by the same bones either way */
   gameMoves: number;
+  /** the fishing rod in the player's hands drawn: rod, line, float and the fish on the hook (src/game/angling.ts): 1, or 0. Put away it costs nothing;
+   *  out, 3 draws and about 5,000 triangles, the fish's pictures those of the shoals (`fishPictures`). The fishing itself is the same whatever it is */
+  angling: number;
+  /** what the player holds drawn (src/game/held.ts: phone, bat, baton, handgun, rifle, a shot's flash and streak), and how many marks of shots stay on walls;
+   *  0 = none of it drawn. Nothing in the hands: one compare a frame, nothing downloaded. Out: 1 or 2 draws, at most 1,200 triangles, 75 kB and a picture
+   *  of 0.56 MB (1.4 MB on the GPU) fetched the first time; the marks 1 draw of two triangles each. What it does is the same whatever the value is */
+  heldMarks: number;
   /** the minimap (src/ui/minimap.ts): bottom left, turned with the camera, closer on foot and further out with speed
    *  and height. Drawn by its own worker on an OffscreenCanvas (src/workers/minimap.worker.ts, wasm/accra-map) as 256 px
    *  tiles painted from the ground classes and the overview's lines, which the game has already downloaded (read again
