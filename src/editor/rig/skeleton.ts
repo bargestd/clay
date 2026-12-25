@@ -6,6 +6,7 @@
 // matrices, a clip's frame read back from the clips' texture as the shader reads it, a frame made into a pose, an arm or
 // a leg solved to reach a point, and a pose mirrored. Editor only: nothing here runs in the game.
 import { DataUtils, type DataTexture } from 'three';
+import { ANIM_BAND } from '../../npc/clips';
 import { B, BONES, CONTROL, N_BONE, PARENT, add, app, applyControls, axisTurn, cross, dot, len, mul, noTurns, posePerson, rad, sc, sub, tr, unit,
   type Bone, type M3, type Turns, type V3 } from '../../npc/pose';
 
@@ -252,10 +253,10 @@ export function poseOf(m: ArrayLike<number>, rest: ArrayLike<number>): PoseData 
 
 // ---- the clips' texture read (src/npc/assets.ts loadPeople lays it out; src/npc/materials.ts skinGlsl reads it)
 
-const ANIM_BAND = 2048;
 /** frame `row` of skeleton `sk`'s clips in `anim` (a band `bandW` texels wide where the frames run past a band; 0: one
- *  band): the bones' matrices, 3 x 4 by rows each, into `out` */
-export function clipMatrices(anim: DataTexture, bandW: number, sk: number, row: number, out: Float32Array): Float32Array {
+ *  band): the bones' matrices, 3 x 4 by rows each, into `out`; `legs`: the texture's row of the legs of one who sits, which
+ *  has them whole for each skeleton (src/npc/clips.ts), in place of the clip's */
+export function clipMatrices(anim: DataTexture, bandW: number, sk: number, row: number, out: Float32Array, legs = -1): Float32Array {
   const img = anim.image as { data: Uint16Array; width: number }, d = img.data, W = img.width;
   const band = bandW > 0 ? Math.floor(row / ANIM_BAND) : 0, y = bandW > 0 ? row - band * ANIM_BAND : row, x0 = band * bandW;
   const f = DataUtils.fromHalfFloat;
@@ -268,6 +269,10 @@ export function clipMatrices(anim: DataTexture, bandW: number, sk: number, row: 
       const o = (y * W + x0 + N_BONE * 3 + (sk - 1) * N_BONE + b) * 4;
       out[b * 12 + 3] = f(d[o]); out[b * 12 + 7] = f(d[o + 1]); out[b * 12 + 11] = f(d[o + 2]);
     }
+  }
+  if (legs >= 0) {
+    const at = ((legs % ANIM_BAND) * W + Math.floor(legs / ANIM_BAND) * bandW + sk * 18) * 4;
+    for (let i = 0; i < 6 * 12; i++) out[11 * 12 + i] = f(d[at + i]);
   }
   return out;
 }

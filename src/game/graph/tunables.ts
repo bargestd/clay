@@ -59,6 +59,7 @@ export const TUNABLES: readonly Tunable[] = [
   { key: "foot.scrambleV", group: "On foot", label: "Scrambling pace", unit: "m/s", def: 0.9, min: 0.1, max: 3, step: 0.05, switch: false, spawn: false },
   { key: "foot.crawlV", group: "On foot", label: "Crawling pace", unit: "m/s", def: 0.5, min: 0.1, max: 2, step: 0.05, switch: false, spawn: false },
   { key: "foot.jumpV", group: "On foot", label: "Jump", unit: "m/s", def: 3.7, min: 0, max: 10, step: 0.1, switch: false, spawn: false },
+  { key: "foot.climbWall", group: "On foot", label: "Highest wall climbed", unit: "m", def: 3.5, min: 1.2, max: 6.5, step: 0.1, switch: false, spawn: false },
   { key: "foot.fallPose", group: "On foot", label: "Falling pose from", unit: "m/s", def: 3.2, min: 0, max: 10, step: 0.1, switch: false, spawn: false },
   { key: "foot.hardLand", group: "On foot", label: "Hard landing from", unit: "m/s", def: 6.5, min: 1, max: 20, step: 0.5, switch: false, spawn: false },
   { key: "world.gravity", group: "World", label: "Gravity", unit: "m/s2", def: 9.81, min: 1, max: 20, step: 0.1, switch: false, spawn: false },

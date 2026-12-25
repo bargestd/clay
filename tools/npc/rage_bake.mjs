@@ -5,13 +5,13 @@
 //
 // They are the game's alone: the game draws its people from live bones (src/game/draw.ts), so a clip of theirs is
 // read only by the game worker, which adds it to its clips after the people's (wasm/accra-phys gesture.rs plays it,
-// from the waist up over what the legs are doing, or whole). They stay out of people.bin and the street's clip
-// texture, which holds 2,015 of the 2,048 rows WebGL2 promises.
+// from the waist up over what the legs are doing, or whole). They stay out of the street's clip
+// texture. What this writes is a source: tools/npc/clips.py packs it into clips.game.bin.
 //
-//   node tools/npc/rage_bake.mjs [--out=public/data/v1/npc] [--only=rageYell,shove] [--dry] [--stand-in]
+//   node tools/npc/rage_bake.mjs [--out=public/data/v1/npc/src] [--only=rageYell,shove] [--dry] [--stand-in]
 //
 // Writes rage.bin (half floats, a frame the rig's 18 bones x 12: each bone's 3 x 4 skinning matrix by rows, as
-// people.bin's rig columns) and rage.json { nb, fps, clips: [{ name, row, len, kind, whole, seated, stride, hold?,
+// the baked rows' rig columns) and rage.json { nb, fps, clips: [{ name, row, len, kind, whole, seated, stride, hold?,
 // path?, src }] }. Each faces the way it faced at its start (mixamo_bake.mjs, kind 'once').
 // --stand-in bakes every clip from a walk already here, to try the path before Mixamo's files are.
 import fs from 'node:fs';
@@ -52,7 +52,7 @@ function half(v) {
 
 function main() {
   const a = args();
-  const outDir = path.resolve(ROOT, a.out ?? 'public/data/v1/npc');
+  const outDir = path.resolve(ROOT, a.out ?? 'public/data/v1/npc/src');
   const only = a.only ? new Set(a.only.split(',')) : null;
   const standIn = 'stand-in' in a;
   const rig = loadRig();

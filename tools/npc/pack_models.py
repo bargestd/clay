@@ -28,7 +28,7 @@ Writes:
   its models look them up, and in place of everything that carried New York or brand text: Ghanaian-style number
   plates with invented numbers (four white, four yellow, a motorbike's), a plain box side for the truck, a blank
   destination board and roof band for the bus. Nothing else of the original is in it.
-- people.json + people.bin (the middle and far levels of 8 people, the dog, the clips) and people0.bin (the near
+- people.json + people.bin (the middle and far levels of 8 people, the dog; the clips are in clips.bin: clips.py) and people0.bin (the near
   level, fetched on the presets that draw it). The people are made here, by tools/npc/people (their own bodies, heads,
   clothes and footwear, on spiderbench's rig so that its clips play on them; their heads are bald, the game draws its
   card hair on them, src/hair). A vertex is 32 bytes: position (3 x f32), normal (3 x i8) and region (u8), four bones
@@ -52,6 +52,7 @@ import json
 import math
 import re
 import struct
+import subprocess
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -979,8 +980,8 @@ def axis_turn(u: np.ndarray, a: float) -> np.ndarray:
     return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * (K @ K)
 
 
-def grip_phones(rows: np.ndarray, clips: list[dict], palms: dict) -> np.ndarray:
-    """In the clips that hold the phone (PHONE_CLIPS), each holding hand turned about its own length until its palm
+def grip_phones(rows: np.ndarray, clips: list[dict], palms: dict, hands: dict = PHONE_CLIPS) -> np.ndarray:
+    """In the clips that hold the phone (`hands`: which, by name), each holding hand turned about its own length until its palm
     (`palms`: the rig's rest way to the fingers and palm normal by hand) faces the eyes, as much as PHONE_TURN allows,
     smoothed over the clip; the forearm takes half the turn about its own length (the wrist stays where it is) and the
     prop bone, which carries the phone, goes with the right hand. `rows`: the rig's frames (bones x 12)."""
@@ -991,7 +992,7 @@ def grip_phones(rows: np.ndarray, clips: list[dict], palms: dict) -> np.ndarray:
     P = np.einsum("fbij,bj->fbi", A, H) + t
     head = B["head"]
     for c in clips:
-        for hn in PHONE_CLIPS.get(c["name"], ()):
+        for hn in hands.get(c["name"], ()):
             hb, fb = B[hn], B["forearm" + hn[-1]]
             d0, n0 = palms[hn]
             span = np.arange(c["row"], c["row"] + c["len"])
@@ -1029,28 +1030,6 @@ def dog_vertices(src: bytes, L: dict) -> tuple[np.ndarray, np.ndarray]:
     v["si"] = np.frombuffer(src, "u1", nv * 4, L["si"]).reshape(-1, 4)
     v["sw"] = np.frombuffer(src, "u1", nv * 4, L["sw"]).reshape(-1, 4)
     return v, np.frombuffer(src, "<u2", L["nt"] * 3, L["idx"])
-
-
-def hold_feet(t: np.ndarray, rows: np.ndarray, h: np.ndarray) -> np.ndarray:
-    """A standing clip on another skeleton (`t`: frames x bones x 3, each bone's translation as lowpoly.retarget left
-    it; `rows`: the rig's frames, whose turns it plays) with its feet held as tools/npc/stand_bake.mjs holds the rig's:
-    each ankle at its mean place over the clip, at this skeleton's ankle height. The rig's legs were solved for the
-    rig's proportions, and the same turns slid these feet up to 25 mm. What the two feet share is taken out by moving
-    the whole body; what is left (up to 5 mm, one foot against the other) by the knee and the ankle, the thigh and the
-    shin lengthened or shortened by half of it each."""
-    from people import rig
-    B = rig.B
-    P = np.einsum("fbij,bj->fbi", rows.reshape(len(rows), rig.NB, 3, 4)[..., :3].astype(np.float64), h) + t
-    feet = [B["footL"], B["footR"]]
-    goal = P[:, feet].mean(0)
-    goal[:, 1] = h[feet, 1]
-    off = P[:, feet] - goal
-    out = t - off.mean(1)[:, None]
-    for k, (shin, foot) in enumerate(((B["shinL"], B["footL"]), (B["shinR"], B["footR"]))):
-        own = off[:, k] - off.mean(1)
-        out[:, shin] -= own / 2
-        out[:, foot] -= own
-    return out
 
 
 def with_fingers(w: np.ndarray, fw: np.ndarray | None) -> np.ndarray:
@@ -1174,9 +1153,9 @@ def pack_people() -> None:
 
     walk_id = {c: k for k, c in enumerate(CLIPS)}
     variants = []
-    # (the rig's right hand's way to the fingers and palm normal, from the first built person: the clips' turns are
-    # worked out on it, and it says which side of a Sketchfab hand is its palm)
-    rig_palm, palm_ref = None, None
+    # (the rig's right hand's palm normal, from the first built person: it says which side of a Sketchfab hand is its palm.
+    # The clips' turns are worked out on the same hand: clips.py PALM)
+    palm_ref = None
     for spec, meshes in build.variants():
         name, shape = spec["name"], LOADS.get(spec["name"])
         seat = None
@@ -1188,7 +1167,7 @@ def pack_people() -> None:
             if k == 0:
                 frame = hand_frame(v, rig.HEAD, rig.B["handR"], rig.B["forearmR"])
                 if palm_ref is None:
-                    rig_palm, palm_ref = frame[:2], frame[1]
+                    palm_ref = frame[1]
             pv, pi = phones[k]
             pv = phone_in_palm(pv, *frame)
             v, idx = np.concatenate([v, pv]), np.concatenate([idx, pi + len(v)])
@@ -1356,62 +1335,16 @@ def pack_people() -> None:
     print(f"  Adam: {len(hbodies)} bodies, {len(houtfits)} outfits ({sum(o['police'] for o in houtfits)} police); largest levels (vertices, triangles) {hmax}; "
           f"files {[round(b / 1048576, 1) for b in hbytes]} MB; faces {len(ftab) / 1048576:.1f} MB", file=sys.stderr)
     dog = {"lods": [put(far, *dog_vertices(src, L)) for L in meta["dog"]["lods"]], "parts": meta["dog"]["parts"], "pivots": meta["dog"]["pivots"]}
-    # the clips the game plays, their rows renumbered: Mixamo's where it has one of the name, else the gait's
-    nb = meta["nb"]
-    anim = np.frombuffer(src, "<f4", meta["frames"] * nb * 12, meta["anim"]).reshape(meta["frames"], nb * 12)
-    gj = json.loads((OUT / "src" / "gait.json").read_text())
-    gait = np.frombuffer((OUT / "src" / "gait.bin").read_bytes(), "<f4").reshape(-1, nb * 12)
-    baked = {c["name"]: c for c in gj["clips"]}
-    mj = json.loads((OUT / "src" / "mixamo.json").read_text()) if (OUT / "src" / "mixamo.json").exists() else {"clips": []}
-    mixamo = np.frombuffer((OUT / "src" / "mixamo.bin").read_bytes(), "<f4").reshape(-1, nb * 12) if mj["clips"] else None
-    mocap = {c["name"]: c for c in mj["clips"]}
-    sj = json.loads((OUT / "src" / "stand.json").read_text()) if (OUT / "src" / "stand.json").exists() else {"clips": []}
-    stand = np.frombuffer((OUT / "src" / "stand.bin").read_bytes(), "<f4").reshape(-1, nb * 12) if sj["clips"] else None
-    held = {c["name"]: c for c in sj["clips"]}
-    rows, clips, at = [], [], 0
-    for c in CLIPS:
-        if c in mocap:
-            k, data, made = mocap[c], mixamo, "mixamo"
-        elif c in baked:
-            k, data, made = baked[c], gait, "gait"
-        elif c in held:
-            # (still his clip: only the legs and the hips' height are new)
-            k, data, made = held[c], stand, "spiderbench"
-        else:
-            k, data, made = meta["clips"][c], anim, "spiderbench"
-        rows.append(data[k["row"]:k["row"] + k["len"]])
-        # (a one-off clip's stride is how far it carries the body: mixamo_bake.mjs)
-        clips.append({"name": c, "row": at, "len": k["len"], "stride": round(float(k.get("stride", 0)), 4), "gait": made == "gait", "made": made,
-                      **({"kind": k["kind"]} if made == "mixamo" else {}), **({"turn": k["turn"]} if "turn" in k else {}),
-                      **({"planted": True} if data is stand else {})})
-        at += k["len"]
-    # The other skeletons' clips beside the rig's in each frame's row (the texture stays as tall as the clips are long):
-    # retargeted, a bone turns as it does on the rig and only where it is differs, so of theirs only that is kept, one
-    # RGBA texel a bone (the translation; the shader takes the turn from the rig's)
-    rig_rows = np.concatenate(rows)
-    # (the phone held: the holding hands turned to the eyes; the rig's palms, the left the right's mirror)
-    d0, n0 = rig_palm
-    mirror = np.array([-1.0, 1.0, 1.0])
-    rig_rows = grip_phones(rig_rows, clips, {"handR": (d0, n0), "handL": (d0 * mirror, n0 * mirror)})
-    extra = []
-    for h in skeletons[1:]:
-        t = lowpoly.retarget(rig_rows, rig.HEAD, h).reshape(len(rig_rows), nb, 3, 4)[..., 3]
-        for c in clips:
-            if c.get("planted"):
-                span = slice(c["row"], c["row"] + c["len"])
-                t[span] = hold_feet(t[span], rig_rows[span], h)
-        extra.append(np.concatenate([t, np.zeros((len(rig_rows), nb, 1), np.float32)], -1).reshape(len(rig_rows), nb * 4))
-    a16 = np.concatenate([rig_rows] + extra, axis=1).astype("<f2")
-    anim_off = len(far)
-    far.extend(a16.tobytes())
+    # (the clips are no part of this pack: tools/npc/clips.py puts them in a store of their own, after it, as it needs the
+    # skeletons this one lists)
     info = pack_faces(faces)
     (PEOPLE_OUT / "people.bin").write_bytes(far)
     (PEOPLE_OUT / "people0.bin").write_bytes(near)
     (PEOPLE_OUT / "people00.bin").write_bytes(close)
     (PEOPLE_OUT / "people.json").write_text(json.dumps({
-        "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "humans": "humans/index.json", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
+        "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "humans": "humans/index.json", "nb": meta["nb"], "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
-        "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "loadBit": LOAD_BIT,
+        "variants": variants, "dog": dog, "faces": info, "loadBit": LOAD_BIT,
         # the finger bones (bones nb on, the Sketchfab people's near and close levels): their parents and each skeleton's
         # finger joints in the rest pose (null for the rig's, which has none), and which hands each clip holds something
         # in (a bit a hand: 1 the left, 2 the right): src/npc/fingers.ts
@@ -1424,7 +1357,7 @@ def pack_people() -> None:
         "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO,
         # a tunic's and a skirt's lengths, as shares of the longest (the simulation picks one a person: ped.rs)
         "lengths": lowpoly.LENGTHS, "cloth": lowpoly.cloth_info()}, separators=(",", ":")))
-    print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
+    print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
           f"faces {(PEOPLE_OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(PEOPLE_OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}; "
           f"Adam's outfits {hbytes[1] / 1e6:.2f} MB (middle and far), {hbytes[0] / 1e6:.2f} MB (near), in {len(houtfits)} of each", file=sys.stderr)
 
@@ -1436,3 +1369,6 @@ if __name__ == "__main__":
         pack_vehicles()
     if "--vehicles" not in sys.argv:
         pack_people()
+        # (their clips after them: the store is laid out on this pack's skeletons)
+        if PEOPLE_OUT == OUT:
+            subprocess.run([sys.executable, str(Path(__file__).with_name("clips.py")), "street"], check=True)

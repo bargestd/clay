@@ -23,7 +23,7 @@ const ORDER: readonly (readonly [number, boolean, boolean])[] = [
  *  last wearer before it gives up and is live again (someone standing for good) */
 const TURN_S = 8, KEEP_S = 30, GIVE_UP_S = 120;
 
-const SF_POLICE = 1, SF_BEACH = 2, SF_HAT = 4, SF_LOAD = 8, SF_DRESSY = 16, SF_SPORT = 32;
+const SF_POLICE = 1, SF_BEACH = 2, SF_HAT = 4, SF_LOAD = 8, SF_DRESSY = 16, SF_SPORT = 32, SF_SKIRT = 64;
 
 interface Slot {
   outfit: number;
@@ -41,6 +41,8 @@ export class OutfitWindow {
   private readonly slots: Slot[];
   private readonly table: Float32Array;
   private ver = 0;
+  /** outfits put in so far */
+  private filled = 0;
   private turnAt = 0;
   /** the outfits in the window or coming into it */
   private readonly held = new Set<number>();
@@ -102,6 +104,7 @@ export class OutfitWindow {
     const s = this.slots[k];
     if (s.outfit >= 0) this.held.delete(s.outfit);
     s.outfit = outfit;
+    this.filled++;
     this.held.add(outfit);
   }
 
@@ -111,7 +114,9 @@ export class OutfitWindow {
     const o = this.h.meta.outfits[s.outfit], b = this.h.meta.bodies[o.body];
     // (a civilian's cap is not worn yet: Adam's were fitted over its own hair, 6 cm over the bare crown, and are drawn
     // at the near level alone; the police's sit on the crown and are carried to the middle level, adam.py)
-    const flags = (o.police ? SF_POLICE : 0) | (o.beach ? SF_BEACH : 0) | (o.hat && o.police ? SF_HAT : 0) | (o.load ? SF_LOAD : 0) | (o.dressy ? SF_DRESSY : 0) | (o.sport ? SF_SPORT : 0);
+    const flags = (o.police ? SF_POLICE : 0) | (o.beach ? SF_BEACH : 0) | (o.hat && o.police ? SF_HAT : 0) | (o.load ? SF_LOAD : 0) | (o.dressy ? SF_DRESSY : 0) | (o.sport ? SF_SPORT : 0)
+      // (a skirt or a dress: who wears one sits with the knees together, wasm/accra-sim sit.rs)
+      | (/skirt|dress-/.test(o.kind) ? SF_SKIRT : 0);
     t[at] = s.live ? 1 : 0; t[at + 1] = b.age; t[at + 2] = b.female ? 1 : 0; t[at + 3] = b.walk; t[at + 4] = b.stride; t[at + 5] = b.skel * this.frames;
     t[at + 6] = o.shoe; t[at + 7] = flags; t[at + 8] = o.weight;
     for (let i = 0; i < 4; i++) { t[at + 9 + i] = o.palettes[i] ?? 0; t[at + 13 + i] = o.colours[i] ?? -1; }
@@ -203,6 +208,20 @@ export class OutfitWindow {
       this.held.delete(next);
       s.since = performance.now() / 1000;
     });
+  }
+
+  /** the slots as the game's physics takes them (src/game/game.ts): each one's skeleton, and those of grown men and of
+   *  grown women out of uniform; made again when a slot's outfit has changed (`skelsVer`) */
+  get skelsVer(): number { return this.filled; }
+  bodies(): { skels: Uint8Array; men: number[]; women: number[] } {
+    const skels = new Uint8Array(this.slots.length), men: number[] = [], women: number[] = [];
+    this.slots.forEach((s, k) => {
+      if (s.outfit < 0) return;
+      const o = this.h.meta.outfits[s.outfit], b = this.h.meta.bodies[o.body];
+      skels[k] = b.skel;
+      if (b.age === 2 && !o.police && !o.beach && !o.load) (b.female ? women : men).push(k);
+    });
+    return { skels, men, women };
   }
 
   /** what the window holds now (the bench and the look pages: src/npc/life.ts `outfits`) */

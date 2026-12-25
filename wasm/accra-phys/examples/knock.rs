@@ -18,6 +18,8 @@ use accra_phys::traffic::*;
 use accra_phys::Game;
 use rapier3d::prelude::*;
 
+mod pack;
+
 pub fn set(g: &mut Game, i: usize, v: f32) { unsafe { *(g.input_ptr() as *mut f32).add(i) = v; } }
 pub fn out(g: &Game, i: usize) -> f32 { unsafe { *g.out_ptr().add(i) } }
 
@@ -98,23 +100,9 @@ pub fn world() -> (Game, Vec<Vector>) {
     let n = 65usize;
     g.chunk_heightfield(n as u32, n as u32, 7.8125, -250.0, 250.0, &vec![0.0; n * n]);
     g.chunk_end();
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
-    let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}people.json")).unwrap()).unwrap();
-    let bin = std::fs::read(format!("{root}people.bin")).unwrap();
-    let frames = meta["frames"].as_u64().unwrap() as usize;
-    let skeletons = meta["skeletons"].as_u64().unwrap() as usize;
-    let nb = meta["nb"].as_u64().unwrap() as usize;
-    let w = nb * 3 + nb * (skeletons - 1);
-    let off = meta["anim"].as_u64().unwrap() as usize;
-    let halves: Vec<u16> = bin[off..off + frames * w * 8].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    let heads: Vec<f32> = meta["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>()).collect();
-    let clips_json = meta["clips"].as_array().unwrap();
-    let clips: Vec<f32> = clips_json.iter().flat_map(|c| [c["row"].as_f64().unwrap() as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]).collect();
-    let name = |n: &str| clips_json.iter().position(|c| c["name"] == n).unwrap() as u32;
-    g.set_anim(&halves, frames as u32, skeletons as u32, &heads, &clips);
-    g.set_gaits(name("idle"), name("walk"), name("jog"), name("run"), name("runFast"));
+    pack::pack().set_gaits(&mut g);
     g.set_skeletons(&[0; 16]);
-    let rig = heads.chunks_exact(3).map(|h| Vector::new(h[0], h[1], h[2])).collect();
+    let rig = pack::pack().anim().heads[0].to_vec();
     (g, rig)
 }
 

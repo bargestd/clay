@@ -1,8 +1,8 @@
 // Getting into a car's driver's seat and out of it by Mixamo's clips (board.rs), as the game worker sets it up: the
-// people's clips and the moves pack's (tools/npc/moves_bake.mjs carIn, carOut) as one block, the drivers' seat pose,
-// the model's numbers and its driver's door from vehicles.json. For each model asked: how long in and out take, the
-// door's latch and slam, that the player ends at the wheel (and out, on their feet beside the car), and what a step
-// costs while it plays (the walk to the door included) against as many steps standing after it.
+// people's clips (carIn and carOut among them: tools/npc/moves_bake.mjs), the drivers' seat pose, the model's numbers
+// and its driver's door from vehicles.json. For each model asked: how long in and out take, the door's latch and slam,
+// that the player ends at the wheel (and out, on their feet beside the car), and what a step costs while it plays (the
+// walk to the door included) against as many steps standing after it.
 // With `--jack=1|2|3` the car has its driver at the wheel and the player takes it from them (board.rs jacks: 1 they get
 // out and run, 2 pulled out, 3 thrown down): when they come out, how they are (on their feet, down, getting up), how far
 // from the car they are after it, and whether getting in started the engine (EV_ENTER's 1: it was left running).
@@ -11,7 +11,8 @@ use accra_phys::layout::*;
 use accra_phys::Game;
 use std::time::Instant;
 
-const MOVES: [&str; 12] = ["shoved", "getUpBack", "getUpFront", "jump", "runJump", "falling", "landing", "crawl", "scramble", "carIn", "carOut", "ladderUp"];
+mod pack;
+
 const ROLES: [&str; 8] = ["sedan", "hatch", "suv", "pickup", "trotro", "truck", "bus", "moto"];
 
 /// a model's length and width (vehicles.json)
@@ -30,75 +31,9 @@ fn json(p: &str) -> serde_json::Value {
 
 /// a game with the clips, the seat pose and the vehicle models set as src/workers/game.worker.ts sets them
 fn game() -> (Game, Vec<String>) {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
-    let (pj, mj, vj) = (json(&format!("{root}people.json")), json(&format!("{root}moves.json")), json(&format!("{root}vehicles.json")));
-    let (pb, mb) = (std::fs::read(format!("{root}people.bin")).unwrap(), std::fs::read(format!("{root}moves.bin")).unwrap());
-    // (the road rage's clips before the moves', as the worker has them: the stagger a push gives is one)
-    let (rj, rb) = (json(&format!("{root}rage.json")), std::fs::read(format!("{root}rage.bin")).unwrap());
-    let frames = pj["frames"].as_u64().unwrap() as usize;
-    let sk = pj["skeletons"].as_u64().unwrap() as usize;
-    let nb = pj["nb"].as_u64().unwrap() as usize;
-    let w = nb * 3 + nb * (sk - 1);
-    let off = pj["anim"].as_u64().unwrap() as usize;
-    let rclips = rj["clips"].as_array().unwrap();
-    let rframes = rclips.iter().map(|c| (c["row"].as_u64().unwrap() + c["len"].as_u64().unwrap()) as usize).max().unwrap();
-    let mclips = mj["clips"].as_array().unwrap();
-    let mframes = mclips.iter().map(|c| (c["row"].as_u64().unwrap() + c["len"].as_u64().unwrap()) as usize).max().unwrap();
-    let extra = rframes + mframes;
-    let mut halves = vec![0u16; (frames + extra) * w * 4];
-    for (i, c) in pb[off..off + frames * w * 8].chunks_exact(2).enumerate() {
-        halves[i] = u16::from_le_bytes([c[0], c[1]]);
-    }
-    let rig = nb * 12;
-    for (bin, n, at) in [(&rb, rframes, frames), (&mb, mframes, frames + rframes)] {
-        for f in 0..n {
-            for k in 0..rig {
-                let o = (f * rig + k) * 2;
-                halves[(at + f) * w * 4 + k] = u16::from_le_bytes([bin[o], bin[o + 1]]);
-            }
-        }
-    }
-    let heads: Vec<f32> = pj["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>()).collect();
-    let (mut clips, mut names) = (Vec::new(), Vec::new());
-    for c in pj["clips"].as_array().unwrap() {
-        clips.extend_from_slice(&[c["row"].as_f64().unwrap() as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]);
-        names.push(c["name"].as_str().unwrap().to_string());
-    }
-    let first_rage = names.len();
-    for (cs, at) in [(rclips, frames), (mclips, frames + rframes)] {
-        for c in cs {
-            clips.extend_from_slice(&[(c["row"].as_u64().unwrap() as usize + at) as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]);
-            names.push(c["name"].as_str().unwrap().to_string());
-        }
-    }
+    let vj = json(&format!("{}vehicles.json", pack::ROOT));
     let mut g = Game::new();
-    g.set_anim(&halves, (frames + extra) as u32, sk as u32, &heads, &clips);
-    let at = |n: &str| names.iter().position(|x| x == n).map(|i| i as i32).unwrap_or(-1);
-    g.set_gaits(at("idle") as u32, at("walk") as u32, at("jog") as u32, at("run") as u32, at("runFast") as u32);
-    let clip = |n: &str| mclips.iter().find(|c| c["name"] == n);
-    let mut air = Vec::new();
-    for n in ["jump", "runJump"] {
-        let c = clip(n).unwrap();
-        let (a, l) = (c["air"].as_array().unwrap(), c["len"].as_f64().unwrap() as f32);
-        air.extend_from_slice(&[a[0].as_f64().unwrap() as f32 / l, a[1].as_f64().unwrap() as f32 / l]);
-    }
-    for n in ["carIn", "carOut"] {
-        let c = clip(n).expect("the moves pack has no car clips: node tools/npc/moves_bake.mjs");
-        let l = c["len"].as_f64().unwrap() as f32;
-        air.extend(c["marks"].as_array().unwrap().iter().map(|m| m.as_f64().unwrap() as f32 / l));
-    }
-    g.set_moves(&MOVES.map(at), &air);
-    let mut meta = vec![0.0f32; rclips.len() * 22];
-    for (i, c) in rclips.iter().enumerate() {
-        let b = |k: &str| c[k].as_bool().unwrap_or(false) as u32 as f32;
-        meta[i * 22..i * 22 + 4].copy_from_slice(&[(first_rage + i) as f32, b("whole"), b("seated"), c["hold"].as_f64().unwrap_or(0.0) as f32]);
-        if let Some(p) = c["path"].as_array().filter(|p| p.len() == 18) {
-            for (j, x) in p.iter().enumerate() {
-                meta[i * 22 + 4 + j] = x.as_f64().unwrap() as f32;
-            }
-        }
-    }
-    g.set_rage(&meta);
+    pack::pack().set_all(&mut g);
     g.set_seat_pose(&vj["driver"]["poses"]["rig"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>());
     // (the models and their doors, as modelTable and doorTable make them)
     let (mut models, mut doors, mut mnames) = (Vec::new(), Vec::new(), Vec::new());

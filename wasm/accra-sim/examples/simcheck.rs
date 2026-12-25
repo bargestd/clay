@@ -2,6 +2,7 @@
 //!   gunzip -c public/data/v1/traffic.bin > /tmp/traffic.raw
 //!   cargo run --release --example simcheck -- /tmp/traffic.raw [x y] [seconds]
 //! Heights are zero here (the host writes the terrain's); nothing in the rules depends on them.
+use accra_clips::{rows, Store};
 use accra_sim::Sim;
 use std::time::Instant;
 
@@ -15,12 +16,11 @@ fn main() {
     // length, width, wheel radius, role, weight (lib.rs MODEL_STRIDE): the eight roles' own models
     let sizes = [4.45, 1.7, 0.31, 3.8, 1.64, 0.29, 4.6, 1.84, 0.365, 5.3, 1.8, 0.37, 5.0, 1.72, 0.33, 7.6, 2.4, 0.47, 12.8, 2.6, 0.5, 2.0, 0.8, 0.3];
     let models: Vec<f32> = (0..8).flat_map(|m| [sizes[m * 3], sizes[m * 3 + 1], sizes[m * 3 + 2], m as f32, 1.0]).collect();
-    let mut clips = [0.0f32; 60];
-    for k in 0..20 {
-        clips[k * 3] = k as f32 * 40.0;
-        clips[k * 3 + 1] = 32.0;
-        clips[k * 3 + 2] = if k < 8 { 1.15 } else if k == 18 { 2.13 } else if k == 19 { 1.15 } else { 0.0 };
-    }
+    // the clips as the page has them: first row, frames, stride (m a cycle), rows
+    let st = Store::read(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/clips.bin")).unwrap()).unwrap();
+    let lay = rows::layout(&st, 7, false);
+    let clips: Vec<f32> = lay.table.iter().flat_map(|k| [k[0], k[1], k[2]]).collect();
+    let table: Vec<f32> = lay.table.iter().zip(&st.clips).flat_map(|(k, c)| [k[0], k[1], k[2], k[3], c.flags as f32, c.legs as f32]).collect();
     // the eight people as public/data/v1/npc/people.json has them: woman, walk clip, what they wear (ped.rs VK_*), closed
     // shoe, stride against the rig's, first clip row (the Sketchfab people after them are left out here)
     let variants = [0.0, 0.0, 32.0, 0.0, 1.0, 0.0, 1.0, 1.0, 33.0, 2.0, 1.0, 0.0, 0.0, 0.0, 48.0, 0.0, 1.0, 0.0, 1.0, 1.0, 32.0, 0.0, 1.0, 0.0,
@@ -28,6 +28,8 @@ fn main() {
     let t0 = Instant::now();
     let mut sim = Sim::new(&data, &cfg, &models, &clips, &variants, 12345);
     assert!(sim.ok(), "not a lane graph");
+    // (nobody sits here: no legs for them)
+    sim.set_clips(&table, &[], (lay.rows + lay.legs) as f32);
     // flat ground
     unsafe {
         let n = sim.n_parking();

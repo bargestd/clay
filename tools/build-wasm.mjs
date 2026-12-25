@@ -4,6 +4,8 @@
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
 //   wasm/accra-veg -> src/wasm/veg      vegetation: which plants are drawn at which level of detail, on the main thread
 //   wasm/accra-phys -> src/wasm/phys    the game: physics (Rapier), vehicles, characters, ragdolls; loaded by the game worker
+//   wasm/accra-clips -> src/wasm/clips  the people's motions: the store of shared parts made into the street's rows, once, in a
+//                                       worker (src/workers/clips.worker.ts), and a pose at a time for the editor
 //   wasm/accra-audio -> src/wasm/audio  engines, impacts and voices, run in an AudioWorklet: no wasm-bindgen (its glue needs
 //                                       a TextDecoder the worklet has not), the plain module only
 //   wasm/accra-map -> src/wasm/map      the minimap: the ground and the overview's lines, painted a tile at a time in its worker
@@ -61,6 +63,9 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   crowd: ['wasm/accra-crowd', 'src/wasm/crowd', 'accra_crowd'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
   tops: ['wasm/accra-tops', 'src/wasm/tops', 'accra_tops'],
+  // the people's motions: the shared store made into the rows their shader reads (src/workers/clips.worker.ts), a pose at a
+  // time for the editor; the physics and the simulation hold the same crate as a library
+  clips: ['wasm/accra-clips', 'src/wasm/clips', 'accra_clips', '', 'module'],
   // the TV aerials: their models, where they stand (generation worker), which are drawn at which level (the page)
   aerials: ['wasm/accra-aerials', 'src/wasm/aerials', 'accra_aerials'],
   // the waste bins: which are drawn at which level (the page; where they stand is accra-gen bins.rs)

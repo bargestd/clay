@@ -330,10 +330,10 @@ impl Game {
         self.models = t.to_vec();
     }
 
-    /// The people's clips (people.bin's block as halves, `frames` rows), the rig's bone heads, and per clip its row,
-    /// length and stride (people.json's order)
-    pub fn set_anim(&mut self, data: &[u16], frames: u32, skeletons: u32, heads: &[f32], clips: &[f32]) {
-        self.anim = Some(Anim::new(data, frames as usize, skeletons as usize, heads, clips));
+    /// The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
+    /// clips.kit.bin (the moves kit's), whole, in this order; an empty one where the page has none (anim.rs)
+    pub fn set_anim(&mut self, street: &[u8], own: &[u8], kit: &[u8]) {
+        self.anim = Some(Anim::new(&[street, own, kit]));
     }
 
     /// which clips stand and move: idle, then walk, jog, run, fast run

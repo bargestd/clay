@@ -13,6 +13,7 @@ mod crowd;
 mod edits;
 mod flow;
 pub mod game;
+mod gaze;
 pub mod graph;
 mod hawk;
 mod mind;
@@ -23,6 +24,7 @@ mod pathlines;
 mod ped;
 mod placed;
 mod rides;
+mod sit;
 mod sound;
 pub mod touch;
 pub mod util;
@@ -53,7 +55,7 @@ pub const M_BUS: u8 = 6;
 pub const M_MOTO: u8 = 7;
 /// people variants a preset can show, and animation clips (src/npc/assets.ts CLIPS, same order)
 pub const MAX_VARIANT: usize = 16;
-pub const N_CLIP: usize = 48;
+pub const N_CLIP: usize = 128;
 
 #[derive(Default, Clone, Copy)]
 pub struct Cam {
@@ -168,6 +170,18 @@ pub struct Sim {
     pub(crate) role_w: [f32; N_ROLE],
     /// clip rows, lengths (frames) and strides (m a cycle; 0 = not a walk)
     pub(crate) clip: [[f32; 3]; N_CLIP],
+    /// what the picture has of each: its rows, how many a frame (`set_clips`; before it a row is a frame), and its flags and
+    /// legs (accra-clips store.rs F_*, a bit a pose of seat.rs)
+    pub(crate) clip_rows: [[f32; 2]; N_CLIP],
+    pub(crate) clip_is: [(u16, u32); N_CLIP],
+    /// shots heard: where (east, north), how far off, until when (Sim::t)
+    pub(crate) alarm: [f32; 4],
+    /// the poses of legs, each body's hip joints' height at rest, and the rows a body has
+    pub(crate) sits: Vec<accra_clips::seat::Pose>,
+    pub(crate) mids: Vec<f32>,
+    /// which way the head goes in each motion of those who sit (gaze.rs)
+    pub(crate) looks: gaze::Looks,
+    pub(crate) rows: f32,
     /// per people variant: 1 = a woman, and its walk clip
     pub(crate) var_f: [u8; MAX_VARIANT],
     pub(crate) var_walk: [u8; MAX_VARIANT],
@@ -380,7 +394,7 @@ impl Sim {
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
             rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, span: STEP, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hum: false, slot: [ped::Slot::default(); MAX_VARIANT], slot_ver: 0.0, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3, sea: f32::NEG_INFINITY,
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip_rows: clip.map(|c| [c[1], 1.0]), clip_is: [(0, 0); N_CLIP], alarm: [0.0; 4], sits: Vec::new(), mids: Vec::new(), looks: gaze::Looks::default(), rows: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hum: false, slot: [ped::Slot::default(); MAX_VARIANT], slot_ver: 0.0, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3, sea: f32::NEG_INFINITY,
             out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
@@ -652,6 +666,32 @@ impl Sim {
             self.var_kind[k] = s.kind_bits();
             self.slot[k] = s;
         }
+    }
+
+    /// The clips as the picture has them (accra-clips module.rs): `table` six numbers a clip (its first row, its frames at 30
+    /// a second, the metres a loop carries the body, its rows, its flags, the legs that go with it), `seats` the poses of legs
+    /// and each body's hip joints' height at rest, `rows` those of one body, its legs' among them. The clocks here go on in
+    /// frames; only what is written for the picture is in rows
+    pub fn set_clips(&mut self, table: &[f32], seats: &[f32], rows: f32) {
+        use accra_clips::{seat::Pose, store::F_LOOP};
+        for (k, q) in table.chunks_exact(6).take(N_CLIP).enumerate() {
+            let (len, n) = (q[1].max(1.0), q[3].max(1.0));
+            self.clip[k] = [q[0], len, q[2]];
+            // (a loop's rows are the starts of even stretches, a one-off's run from its first frame to its last: rows.rs)
+            self.clip_rows[k] = [n, if q[4] as u16 & F_LOOP != 0 { n / len } else { (n - 1.0) / (len - 1.0).max(1.0) }];
+            self.clip_is[k] = if q[3] > 0.0 { (q[4] as u16, q[5] as u32) } else { (0, 0) };
+        }
+        let n = seats.first().map_or(0, |n| *n as usize).min(seats.len() / 4);
+        // (of the feet only whether both are down is wanted here: `legs` are made where the rows are)
+        self.sits = seats.get(1..1 + n * 4).unwrap_or(&[]).chunks_exact(4).map(|q| { let mut p = Pose { ground: q[0] > 0.5, narrow: q[1] > 0.5, from: q[2], ..Pose::default() }; p.feet[1].down = q[3] < 0.5; p }).collect();
+        self.mids = seats.get(1 + n * 4..).unwrap_or(&[]).to_vec();
+        self.rows = rows.max(1.0);
+    }
+
+    /// Which way the head goes in each motion of those who sit (accra-clips look.rs `all`), after `set_clips`: without it
+    /// nobody at a table looks up at anybody
+    pub fn set_looks(&mut self, v: &[f32]) {
+        self.looks.set(v);
     }
 
     /// How common each vehicle model is among its role's from now on (vehicles that appear after this): a weight per

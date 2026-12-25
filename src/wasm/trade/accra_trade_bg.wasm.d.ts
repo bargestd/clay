@@ -54,6 +54,7 @@ export const trade_set_long: (a: number, b: number) => void;
 export const trade_set_near_cap: (a: number, b: number) => void;
 export const trade_set_people: (a: number, b: number, c: number) => void;
 export const trade_set_placed: (a: number, b: number, c: number) => void;
+export const trade_set_seats: (a: number, b: number, c: number) => void;
 export const trade_set_solids: (a: number, b: number, c: number) => void;
 export const trade_stations_near: (a: number, b: number, c: number, d: number) => [number, number];
 export const trade_total: (a: number) => number;

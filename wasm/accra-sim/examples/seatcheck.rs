@@ -6,10 +6,11 @@
 //! Prints a line a second: tables with somebody and people at them within 40 m ahead, within 40 m behind, 40 to 64 m
 //! ahead; those with a seller near and how many of them have theirs (the distances less where fewer people go round, as
 //! share_out has them). Fails when somebody came to a table in view closer than 45 m, more are there than may be, or over the walk the tables ahead are taken less than half as often as those behind.
+use accra_clips::{rows, seat, Store};
 use accra_sim::Sim;
 use std::collections::{BTreeMap, BTreeSet};
 
-const F: usize = 27;
+const F: usize = 47;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -30,16 +31,19 @@ fn main() {
     let cfg = [0.0, 900.0, 320.0 + most, 280.0, 0.0, 3.0, 256.0, 48.0, 8.0, 0.0, 2500.0, 400.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 14.0, 45.0, 280.0, most, 14.0];
     let sizes = [4.45, 1.7, 0.31, 0.0, 1.0f32];
     let models: Vec<f32> = (0..8).flat_map(|_| sizes).collect();
-    let mut clips = [0.0f32; 200];
-    for k in 0..52 {
-        clips[k * 3] = k as f32 * 40.0;
-        clips[k * 3 + 1] = 32.0;
-        clips[k * 3 + 2] = if k < 8 { 1.15 } else { 0.0 };
-    }
+    // (the clips as the page has them, and the legs of those who sit: sitcheck.rs)
+    let st = Store::read(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/clips.bin")).unwrap()).unwrap();
+    let lay = rows::layout(&st, 7, false);
+    let clips: Vec<f32> = lay.table.iter().flat_map(|k| [k[0], k[1], k[2]]).collect();
+    let table: Vec<f32> = lay.table.iter().zip(&st.clips).flat_map(|(k, c)| [k[0], k[1], k[2], k[3], c.flags as f32, c.legs as f32]).collect();
+    let mut legs = vec![st.poses.len() as f32];
+    legs.extend(st.poses.iter().flat_map(|p| [p.ground as u32 as f32, p.narrow as u32 as f32, p.from, (!p.ground && p.feet[0].down != p.feet[1].down) as u32 as f32]));
+    legs.extend(st.heads.iter().map(|h| seat::middle(h)[1]));
     let variants = [0.0, 0.0, 32.0, 0.0, 1.0, 0.0, 1.0, 1.0, 33.0, 2.0, 1.0, 0.0, 0.0, 0.0, 48.0, 0.0, 1.0, 0.0, 1.0, 1.0, 32.0, 0.0, 1.0, 0.0,
         1.0, 1.0, 38.0, 2.0, 1.0, 0.0, 0.0, 0.0, 96.0, 1.0, 1.0, 0.0, 1.0, 1.0, 34.0, 2.0, 1.0, 0.0, 0.0, 3.0, 8.0, 1.0, 1.0, 0.0];
     let mut sim = Sim::new(&data, &cfg, &models, &clips, &variants, 12345);
     assert!(sim.ok(), "not a lane graph");
+    sim.set_clips(&table, &legs, (lay.rows + lay.legs) as f32);
     unsafe {
         std::slice::from_raw_parts_mut(sim.kz_ptr(), sim.n_parking()).fill(0.0);
         std::slice::from_raw_parts_mut(sim.wz_ptr(), sim.n_wander()).fill(5.0);

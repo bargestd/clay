@@ -1,6 +1,6 @@
 # Where the mocap pack's motion is from
 
-`bake.mjs` cuts these into `mocap.bin` (2 Dec 2026). The takes are in `src/` (git-ignored, `node tools/npc/mocap/fetch.mjs`
+`bake.mjs` cuts these into `public/data/v1/npc/src/mocap.bin` (2 Dec 2026), and `tools/npc/clips.py` packs that into the game's `clips.kit.bin`. The takes are in `src/` (git-ignored, `node tools/npc/mocap/fetch.mjs`
 gets them again); which frames of which take each clip is, is in `bake.mjs` CLIPS.
 
 | Source | What it gives | Licence | Where |

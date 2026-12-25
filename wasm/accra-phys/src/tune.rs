@@ -103,6 +103,7 @@ tunables! {
     ScrambleV = "On foot", "foot.scrambleV", "Scrambling pace", "m/s", 0.9, [0.1, 3.0, 0.05]; "How fast up a slope on hands and feet."
     CrawlV = "On foot", "foot.crawlV", "Crawling pace", "m/s", 0.5, [0.1, 2.0, 0.05]; "How fast on hands and knees (Z)."
     JumpV = "On foot", "foot.jumpV", "Jump", "m/s", 3.7, [0.0, 10.0, 0.1]; "How fast the feet leave the ground (3.7 m/s: 0.7 m up)."
+    ClimbWall = "On foot", "foot.climbWall", "Highest wall climbed", "m", 3.5, [1.2, 6.5, 0.1]; "The highest wall a person gets up (Space at it): over 2.55 m they scale it, below that they hang and pull up (a compound wall is 2 to 3 m; a blank 5 m one has no holds)."
     FallPose = "On foot", "foot.fallPose", "Falling pose from", "m/s", 3.2, [0.0, 10.0, 0.1]; "Off the ground without a jump, the falling clip only once falling this fast (3.2 m/s: about half a metre down); a kerb's drop is stepped."
     HardLand = "On foot", "foot.hardLand", "Hard landing from", "m/s", 6.5, [1.0, 20.0, 0.5]; "A fall faster than this lands hard (the landing clip)."
     Gravity = "World", "world.gravity", "Gravity", "m/s2", 9.81, [1.0, 20.0, 0.1]; "Gravity, for everything the physics moves."

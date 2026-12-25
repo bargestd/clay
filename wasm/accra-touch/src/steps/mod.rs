@@ -1,4 +1,4 @@
-//! The street's clips' footfalls (table.rs, baked from the people's pack by examples/bake.rs): a walker whose clip, phase
+//! The street's clips' footfalls (table.rs, baked from the people's clips by examples/bake.rs): a walker whose clip, phase
 //! and place are known marks the ground where the shader draws the foot, without the simulation posing anyone.
 mod table;
 pub use table::CLIPS;
@@ -18,8 +18,7 @@ pub struct Fall {
     pub dir: f32,
 }
 pub struct Clip {
-    /// the clip's place in the pack, to know it by
-    pub row: u32,
+    /// how long it is, to know it by (frames)
     pub len: u32,
     pub falls: &'static [Fall],
 }
@@ -31,9 +30,9 @@ impl Clip {
     }
 }
 
-/// The clip that begins at `row` and is `len` frames long; none: a clip the table was not baked from.
-pub fn find(row: f32, len: f32) -> Option<&'static Clip> {
-    CLIPS.iter().find(|c| c.row as f32 == row && c.len as f32 == len)
+/// The pack's `k`th clip, `len` frames long; none: another clip than the table was baked from.
+pub fn find(k: usize, len: f32) -> Option<&'static Clip> {
+    CLIPS.get(k).filter(|c| c.len as f32 == len)
 }
 
 /// Each footfall as a clip's frame goes from `a` to `b` (frames since its start, not wrapped, b > a), with how far
@@ -71,13 +70,15 @@ mod tests {
     /// the table is the pack's: every clip where it was, and as long (else bake it again)
     #[test]
     fn as_baked() {
-        let Ok(s) = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/people.json")) else { return };
-        let j: serde_json::Value = serde_json::from_str(&s).unwrap();
-        for (k, c) in j["clips"].as_array().unwrap().iter().enumerate() {
-            let t = &CLIPS[k];
-            // (standing clips stand, walks do not)
-            assert_eq!(t.stands(), matches!(k, 8..=17 | 36 | 37), "{}", c["name"]);
-            assert_eq!((c["row"].as_u64().unwrap() as u32, c["len"].as_u64().unwrap() as u32), (t.row, t.len), "{}: bake the table again (examples/bake.rs)", c["name"]);
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
+        let (Ok(b), Ok(s)) = (std::fs::read(format!("{root}clips.bin")), std::fs::read_to_string(format!("{root}clips.json"))) else { return };
+        let (st, j): (_, serde_json::Value) = (accra_clips::Store::read(&b).unwrap(), serde_json::from_str(&s).unwrap());
+        assert_eq!(st.clips.len(), CLIPS.len(), "bake the table again (examples/bake.rs)");
+        for (k, (c, t)) in st.clips.iter().zip(CLIPS).enumerate() {
+            let name = &j["clips"][k]["name"];
+            // (standing clips stand, walks do not, those who sit have none)
+            assert_eq!(t.stands(), matches!(k, 8..=17 | 36 | 37 | 39..=41), "{name}");
+            assert_eq!(c.len, t.len, "{name}: bake the table again (examples/bake.rs)");
         }
     }
 

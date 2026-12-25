@@ -27,14 +27,14 @@ if (HELD.length !== 16 || HELD.findIndex((h) => !DRINKS[drinkRow(h[0])].open) !=
 /** a level's rings, sides and cap sides (how far each goes: src/npc/layout.ts heldReach); all but the last are seen through */
 const LEVELS: [number, number, number][] = [[48, 32, 84], [14, 14, 21], [12, 10, 21]];
 
-const pars = (frames: number, animW: number, grips: readonly [number, number][]): string => /* glsl */ `
+const pars = (frames: number, animW: number, grips: readonly [number, number][], legsAt: number): string => /* glsl */ `
         uniform highp sampler2D uLife; uniform highp sampler2D uAnim;
         uniform float uAlpha, uLifeTime;
         uniform vec4 uHeld[16];                   // its row in the drinks' table, its height, how full at most
         attribute float aList;                    // the list's first texel, one for all its instances
         vec4 lifeAt(float i) { int k = int(i + 0.5); return texelFetch(uLife, ivec2(k & 255, k >> 8), 0); }
         vec3 turnY(vec3 p, float c, float s) { return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
-        ${poseGlsl(frames, true, animW)}
+        ${poseGlsl(frames, true, animW, legsAt)}
         ${fingerGlsl(grips, frames)}
         vec4 heldQuat(mat3 m) {
           vec4 q = vec4(m[1][2] - m[2][1], m[2][0] - m[0][2], m[0][1] - m[1][0], 1.0 + m[0][0] + m[1][1] + m[2][2]);
@@ -48,6 +48,7 @@ const PLACE = (frames: number): string => /* glsl */ `
         {
           float hWho = lifeAt(aList + float(gl_InstanceID >> 2))[gl_InstanceID & 3];
           vec4 hA = lifeAt(hWho), hB = lifeAt(hWho + 1.0), hC = lifeAt(hWho + 2.0), hD = lifeAt(hWho + 3.0);
+          hC = legsOf(hC);
           int hG = fingerGrips(hC.x), hSk = int(floor((hC.x + 0.5) / ${frames.toFixed(1)}));
           vec4 hDrink = uHeld[heldPick(hD.y)];
           // where the hold has its lip and which way it stands, then as the hand goes
@@ -76,7 +77,7 @@ export class HeldDrinks {
     const drinks = trade.drinks, c = life.drinkers;
     if (!drinks || !c) return null;
     const t = new HeldDrinks(), carry = {
-      pars: pars(c.frames, c.animW, c.grips), place: PLACE(c.frames),
+      pars: pars(c.frames, c.animW, c.grips, c.legsAt), place: PLACE(c.frames),
       uniforms: { uLife: c.u.uLife, uAnim: { value: c.anim }, uAlpha: c.u.uAlpha, uLifeTime: c.u.uLifeTime, uFingers: { value: c.holds },
         uHeld: { value: HELD.map(([id, full]) => { const k = drinkRow(id); return new THREE.Vector4(k, DRINKS[k].h, full, 0); }) } } };
     // (programs of their own: a load's bottles are placed otherwise)

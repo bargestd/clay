@@ -425,7 +425,7 @@ export class StreetLife {
       const mats = [0, 1, 2, 3].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
       if (this.hawkers > 0) this.carry = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, crowns: this.crowns };
       const held = ppl.look.holds;
-      if (held && this.heldTo[2] > 0) this.drink = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, holds: held.tex, grips: held.grips };
+      if (held && this.heldTo[2] > 0) this.drink = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, legsAt: ppl.look.legsAt ?? 0, group: this.group, holds: held.tex, grips: held.grips };
       pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, cut);
       // (his own sum of the shop lights only where the pass that draws them is: the lighting chain's)
       const pools = this.o.scene.userData.nightLights ? q.heroPools : 0;
@@ -551,6 +551,8 @@ export class StreetLife {
       // the street's groups not at all)
       lifeWarm.value = 0;
       this.o.scene.remove(this.group);
+      // (the people's outfits in, so the game's are drawn from the start)
+      await filling;
       return;
     }
     // ---- the simulation
@@ -587,7 +589,7 @@ export class StreetLife {
       this.hawkers, q.tradeNear || q.drinks, Math.min(q.trade, q.peopleRadius), this.standPeople, Math.min(q.tradeClose, q.tradeNear),
       full ? q.lifeFull : 0, q.lifeNear, hair?.geoms.some((g) => g) ? q.hairFull : 0, ...(ppl?.look.holds ? this.heldTo : [0, 0, 0])]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
-      models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
+      models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), ...(ppl ? { motions: { table: ppl.motions.table, seats: ppl.motions.seats, looks: ppl.motions.looks, frames: ppl.motions.frames } } : {}), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}),
       // (the level crossings' tables: the wheels and feet ride them, src/rail/crossings.ts)
       ...(this.o.q.railCrossings > 0 ? { crossings: true } : {}),
@@ -625,8 +627,8 @@ export class StreetLife {
   get carriers(): { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; crowns: THREE.Vector2[] } | null { return this.carry; }
   private carry: { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; crowns: THREE.Vector2[] } | null = null;
   /** and what a glass in a hand needs (src/render/heldDrinks.ts); null: nobody drinks, or no drink is drawn */
-  get drinkers(): { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; holds: THREE.Texture; grips: readonly [number, number][] } | null { return this.drink; }
-  private drink: { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; holds: THREE.Texture; grips: readonly [number, number][] } | null = null;
+  get drinkers(): { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; legsAt: number; group: THREE.Group; holds: THREE.Texture; grips: readonly [number, number][] } | null { return this.drink; }
+  private drink: { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; legsAt: number; group: THREE.Group; holds: THREE.Texture; grips: readonly [number, number][] } | null = null;
   private readonly watchers: ((f: Float32Array) => void)[] = [];
   /** told each snapshot, after its buffer is on its way to the GPU */
   watch(f: (snapshot: Float32Array) => void): void { this.watchers.push(f); }

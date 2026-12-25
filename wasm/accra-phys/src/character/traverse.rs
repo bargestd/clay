@@ -1,11 +1,11 @@
-// What a person does past walking, where the page has the moves kit (tools/npc/mocap/bake.mjs mocap.bin; Kobina, 2 Dec
+// What a person does past walking, where the page has the moves kit (tools/npc/mocap/bake.mjs, clips.kit.bin; Kobina, 2 Dec
 // 2026: "we need crouching, squatting ... the old man walking is funny ... a forward jump, and jumps+dives from higher
 // ground ... climbing obstacles+ladders+walls"): crouching and squatting, old people's gaits (slow, shuffling, with a
 // stick, with a walking frame), a jump forward, down or into a dive and roll, vaults fitted to the obstacle that is
 // there, up onto one, up a wall or a ladder.
 //
-// The kit is in Anim and is None where nobody asked for it (the game, for now: the playground's moves page alone loads
-// it, src/workers/game.worker.ts `mocap`), and then nothing here runs.
+// The kit is in Anim and is None where nobody asked for it (Quality.gameMoves,
+// src/workers/game.worker.ts `mocap`), and then nothing here runs.
 //
 // How a captured move is fitted to the world: an act's frames stand in place, its travel is a root track beside them (z
 // ahead, x left). Where it starts in the clip is where the clip's distance to its obstacle is the real one; its height
@@ -301,7 +301,7 @@ const RUN_GATHER: f32 = 5.0;
 /// how much of its speed a running jump keeps as it comes down and runs on
 const RUN_ON: f32 = 0.78;
 const HURDLE_UP: f32 = 0.16;
-/// the highest obstacle vaulted, climbed straight onto, pulled up onto, climbed at all (m)
+/// the highest obstacle vaulted, climbed straight onto, pulled up onto, looked for at all (m; the highest climbed: tune.rs foot.climbWall)
 const VAULT_MAX: f32 = 1.12;
 const ON_MAX: f32 = 1.2;
 const PULL_MAX: f32 = 2.55;
@@ -512,7 +512,7 @@ impl Character {
 
     /// the act or climb (its kind + 100) an obstacle is met with, going at `speed`
     fn choose(&self, kit: &Kit, o: &Ob, speed: f32) -> Option<usize> {
-        if o.h < 0.3 || o.h > WALL_MAX {
+        if o.h < 0.3 || o.h > get(T::ClimbWall).min(WALL_MAX) {
             return None;
         }
         // (over: a drop of more than a metre past it is not vaulted blind)

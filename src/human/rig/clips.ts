@@ -1,9 +1,8 @@
-// Clay's street clips (src/npc/assets.ts loadPeople's: people.json and people.bin in Clay's public data, read here as
-// the game reads them, never written): the rig's 18 bones a frame, 30 frames a second. Only the clips' part of the
-// pack is kept: a frame is a row of 3 half-float RGBA texels a bone for the rig's own skeleton, then one texel a bone
-// for each other skeleton (where it stands), Clay's layout before its banding for the GPU.
-import type { DataTexture } from 'three';
-import { clipMatrices, poseOf, type PoseData } from '../../editor/rig/skeleton';
+// Clay's street clips (public/data/v1/npc/clips.bin, the motions the street and the bars are drawn with; the player's own
+// and the moves kit's beside it), read here a pose at a time and never written: the rig's 18 bones, 30 frames a second. The
+// store keeps a motion by parts that clips share; wasm/accra-clips puts a pose together (src/npc/clips.ts has the street's).
+import init, { Motions } from '../../wasm/clips/accra_clips.js';
+import { poseOf, type PoseData } from '../../editor/rig/skeleton';
 import { N_BONE } from '../../npc/pose';
 
 export interface ClipInfo {
@@ -18,60 +17,40 @@ export interface Clips {
   rest: Float32Array;
   /** frames a second */
   fps: number;
-  /** frame `f` (whole) of a clip as the rig's matrices (18 × 12, 3 × 4 by rows), the head's scale taken out: their
-   *  turns and the hips' place are meant (the other bones' places are the scaled head's; ownMatrices and poseOf read
-   *  only those two) */
+  /** frame `f` (whole) of a clip as the rig's matrices (18 × 12, 3 × 4 by rows): their turns and the hips' place are
+   *  meant (ownMatrices and poseOf read only those two) */
   frame(c: ClipInfo, f: number, out?: Float32Array): Float32Array;
-  /** time `t` (s) of a clip as a pose on the rig (its bones' own turns, the hips' move from the rig's rest): the two
-   *  nearest frames' matrices blended (as Clay's skinning does), looped or held */
+  /** time `t` (s) of a clip as a pose on the rig (its bones' own turns, the hips' move from the rig's rest), looped
+   *  or held */
   poseAt(c: ClipInfo, t: number, loop?: boolean): PoseData;
 }
 
 const FPS = 30;
 
-/** the clips from Clay's people pack at `root` (e.g. '/data/v1/npc/') */
-export async function loadClips(root: string): Promise<Clips> {
-  const meta = await (await fetch(`${root}people.json`)).json() as { nb: number; skeletons?: number; frames: number; anim: number; bones: { head: number[] }[]; clips: ClipInfo[] };
-  if (meta.nb !== N_BONE) throw new Error(`clips: the pack's rig has ${meta.nb} bones, Clay's pose ${N_BONE}`);
-  const w = meta.nb * 3 + meta.nb * ((meta.skeletons ?? 1) - 1);
-  const r = await fetch(`${root}people.bin`, { headers: { Range: `bytes=${meta.anim}-${meta.anim + meta.frames * w * 8 - 1}` } });
-  const buf = await r.arrayBuffer();
-  // (a server that ignores the range sends the whole pack)
-  const data = new Uint16Array(r.status === 206 ? buf : buf.slice(meta.anim, meta.anim + meta.frames * w * 8));
-  const tex = { image: { data, width: w } } as unknown as DataTexture;
-  const rest = new Float32Array(meta.bones.flatMap((b) => b.head));
-  const a = new Float32Array(N_BONE * 12), b = new Float32Array(N_BONE * 12), m = new Float32Array(N_BONE * 12);
-  const frame = (c: ClipInfo, f: number, out = new Float32Array(N_BONE * 12)) => {
-    clipMatrices(tex, 0, 0, c.row + Math.max(0, Math.min(c.len - 1, f)), out);
-    unscale(out);
-    return out;
-  };
+/** how high a seat a seated clip is shown on (m): a plastic chair's */
+const SEAT = 0.41;
+/** the files a caller may want: the street's and the bars'; the player's (src/npc/clips.ts); the moves kit's */
+export const CLIP_FILES = ['clips', 'clips.game', 'clips.kit'] as const;
+
+/** the clips of Clay's files at `root` (e.g. '/data/v1/npc/'): the street's alone, or `files` after one another */
+export async function loadClips(root: string, files: readonly string[] = CLIP_FILES.slice(0, 1)): Promise<Clips> {
+  const get = async (f: string) => { const r = await fetch(root + f); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
+  const [people, , ...packs] = await Promise.all([get('people.json').then((r) => r.json() as Promise<{ nb: number; bones: { head: number[] }[] }>), init(),
+    ...files.map(async (f) => { const [j, b] = await Promise.all([get(f + '.json').then((r) => r.json() as Promise<{ fps: number; clips: ClipInfo[] }>), get(f + '.bin').then((r) => r.arrayBuffer())]); return { j, b: new Uint8Array(b) }; })]);
+  if (people.nb !== N_BONE) throw new Error(`clips: the pack's rig has ${people.nb} bones, Clay's pose ${N_BONE}`);
+  const rest = new Float32Array(people.bones.flatMap((b) => b.head)), of = new Map<ClipInfo, [Motions, number]>(), clips: ClipInfo[] = [];
+  let row = 0;
+  for (const { j, b } of packs) {
+    const m = new Motions(b);
+    j.clips.forEach((c, k) => { const t = { ...c, row }; row += c.len; of.set(t, [m, k]); clips.push(t); });
+  }
+  const byName = new Map(clips.map((c) => [c.name, c]));
+  const at = (c: ClipInfo, f: number) => { const [m, k] = of.get(c) ?? of.get(byName.get(c.name)!)!; return m.pose(k, f, -1, SEAT); };
+  const frame = (c: ClipInfo, f: number, out = new Float32Array(N_BONE * 12)) => { out.set(at(c, Math.max(0, Math.min(c.len - 1, f)))); return out; };
   const poseAt = (c: ClipInfo, t: number, loop = c.kind === 'loop') => {
     let fr = t * FPS;
     fr = loop ? ((fr % c.len) + c.len) % c.len : Math.max(0, Math.min(c.len - 1, fr));
-    const f0 = Math.floor(fr), f1 = f0 + 1 >= c.len ? (loop ? 0 : f0) : f0 + 1, k = fr - f0;
-    frame(c, f0, a);
-    frame(c, f1, b);
-    for (let i = 0; i < m.length; i++) m[i] = a[i] * (1 - k) + b[i] * k;
-    unscale(m);
-    return poseOf(m, rest);
+    return poseOf(at(c, fr), rest);
   };
-  return { clips: meta.clips, rest, fps: FPS, frame, poseAt };
-}
-
-/** each bone's 3 × 3 made a pure turn again (the clips draw the old people's head 6 % large; a blend shrinks a turn a
- *  little): its rows made orthonormal */
-function unscale(m: Float32Array): void {
-  for (let b = 0; b < N_BONE; b++) {
-    const o = b * 12;
-    const x = [m[o], m[o + 1], m[o + 2]], y = [m[o + 4], m[o + 5], m[o + 6]];
-    const lx = Math.hypot(x[0], x[1], x[2]) || 1;
-    for (let i = 0; i < 3; i++) x[i] /= lx;
-    const d = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
-    for (let i = 0; i < 3; i++) y[i] -= d * x[i];
-    const ly = Math.hypot(y[0], y[1], y[2]) || 1;
-    for (let i = 0; i < 3; i++) y[i] /= ly;
-    const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
-    m.set(x, o); m.set(y, o + 4); m.set(z, o + 8);
-  }
+  return { clips, rest, fps: FPS, frame, poseAt };
 }

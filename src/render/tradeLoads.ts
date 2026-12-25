@@ -9,6 +9,7 @@
 // own (22 Dec 2026, src/render/tradeDrinks.ts), one instance a bottle: which stand where is laid once in Rust, in LOOKS
 // ways, into a small texture their vertices read; they follow the same head.
 import * as THREE from 'three';
+import { ANIM_BAND } from '../npc/clips';
 import { H, LOADS } from '../npc/layout';
 import type { StreetLife } from '../npc/life';
 import { memory } from '../stream/memory';
@@ -21,9 +22,9 @@ import { warmPrograms } from './warm';
 /** how far over the crown the ring's foot and the load's stand (m). The crown in the rest pose is the carrier's own body's
  *  (src/npc/life.ts crowns: Adam's bodies are 1.59 to 1.81 m to it), by the skeleton the clips' row tells */
 const RING = 0.0, LOAD = 0.03;
-/** the rig's bones and the clips' bands of rows (src/npc/materials.ts NB, src/npc/assets.ts ANIM_BAND) */
+/** the rig's bones and the clips' bands of rows (src/npc/materials.ts NB, src/npc/clips.ts) */
 const MAX_BASES = 8;
-const NB = 18, BAND = 2048, HEAD = 4;
+const NB = 18, BAND = ANIM_BAND, HEAD = 4;
 /** a pan of bottles is packed so many ways, a carrier's for good */
 const LOOKS = 4;     // (trade.ts SEEN_GLSL knows it: a load's painted drinks)
 /** rings, sides and cap sides of a carried bottle, close and near (src/render/tradeDrinks.ts has the stands') */
@@ -54,6 +55,8 @@ const PLACE = (who = 'gl_InstanceID') => /* glsl */ `
         int cyI = ${who};
         float cyWho = lifeAt(aList.x + float(cyI >> 2))[cyI & 3];
         vec4 cyA = lifeAt(cyWho), cyB = lifeAt(cyWho + 1.0), cyC = lifeAt(cyWho + 2.0), cyD = lifeAt(cyWho + 3.0);
+        // (who carries does not sit; the legs of one who does would be over C.x: src/npc/materials.ts legsOf)
+        cyC.x = mod(cyC.x, 65536.0);
         float cyFr = mod((uLifeTime - cyC.w) * cyC.z * 30.0, cyC.y), cyF0 = min(floor(cyFr), cyC.y - 1.0), cyF1 = cyF0 + 1.0 >= cyC.y ? 0.0 : cyF0 + 1.0;
         vec3 cyP = mix(crownAt(cyC.x + cyF0), crownAt(cyC.x + cyF1), cyFr - cyF0);
         float cyW = clamp((uLifeTime - cyD.w) * 4.0, 0.0, 1.0);

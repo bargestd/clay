@@ -44,6 +44,7 @@ import numpy as np
 from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).parent))
+import seats  # noqa: E402
 from common import BED, CACHE, CLEAR, CLOTH, Mesh, PLAIN, ROOT, TEX, read, rgb, weld  # noqa: E402
 
 FAMILIES = ['umbrella', 'stands', 'market', 'booths', 'shops', 'hawkers', 'beach', 'drinks']
@@ -306,13 +307,14 @@ for i, rid in enumerate(order):
         recipe_rows.append([0] * 10 + [1, 1, -1, 0, 0, -1] + [0] * (RECIPE - 16))
         kinds.append({'id': rid, 'gone': True})
         continue
-    first, mids, tri = len(piece_rows), [], 0
+    first, mids, tri, row_names = len(piece_rows), [], 0, []
     # (the middle mesh: every piece a stand has half the time or more, then, while there is room, the rarer ones and the others
     # of a group's. A piece some stands are without has a slot, its number over its vertices' kind: wasm/accra-trade `look`)
     cand = []
     for g, p in enumerate(r['pieces'], 1):
         names = [n for n in (p['any'] if 'any' in p else [p['piece']]) if n in pieces]
         count0 = len(piece_rows)
+        row_names += names
         for k, n in enumerate(names):
             piece_rows.append(row(*near[n], p, g if len(names) > 1 else 0, k, len(names), 0, SET[pieces[n]['set']] + 1 if 'set' in pieces[n] else 0))
             paints.append(paint_of(p))
@@ -381,25 +383,11 @@ for i, rid in enumerate(order):
     rr = [first, count, far, len(piece_rows) - far, *pal, radius, float(max(hi[1], -lo[1])), mid, *opens, shut, 1 if r.get('level') else 0, *bx, 1 if r.get('long') else 0, 1 if airy else 0, 1 if r.get('light') else 0]
     recipe_rows.append(rr + [0] * (RECIPE - len(rr)))
     rd = lambda v: [round(float(x), 3) for x in v]
-    # (a seller who would sit stands beside the stool until Adam has a seated clip: the freest place within a step of it;
-    # the stool's own place is kept as `seat`)
-    if r.get('seller', {}).get('pose') == 'sit':
-        ax, ay, az = r['seller']['at']
-        near_by = [(q[0], q[2]) for q in (p.get('at', [0, 0, 0]) for p in r['pieces']) if q[1] < 1.0]
-        boxes = [(b[0], b[2], b[3] / 2 + 0.2, b[5] / 2 + 0.2) for b in r.get('solid', [])]
-        best = None
-        for k in range(24):
-            for d in (0.42, 0.5, 0.58):
-                x, z = ax + d * np.cos(k * np.pi / 12), az + d * np.sin(k * np.pi / 12)
-                if any(abs(x - q[0]) < q[2] and abs(z - q[1]) < q[3] for q in boxes):
-                    continue
-                gap = min([np.hypot(x - q[0], z - q[1]) for q in near_by] + [0.6])
-                score = gap - 0.35 * d - 0.25 * max(0.0, z - az) - 0.1 * abs(x)
-                if best is None or score > best[0]:
-                    best = (score, x, z)
-        r = {**r, 'seller': {**r['seller'], 'seat': [ax, ay, az], 'at': [round(float(best[1]), 2), ay, round(float(best[2]), 2)]}} if best else r
+    # (what they sit on and at, for those who do: seats.py)
+    sits = r.get('seller', {}).get('pose') == 'sit' or any(len(c) > 2 and c[2] in ('sit', 'lounge') for c in r.get('customers', []))
+    r = {**r, 'seats': seats.of(row_names, sits)} if sits else r
     kinds.append({'id': rid, 'name': r['name'], 'icon': r.get('icon', '⛱'), 'tags': r.get('tags', ''), 'family': r['family'], 'box': rd(bx),
-                  'colours': {k: r.get('colours', {}).get(k, []) for k in 'abc'}, **{k: r[k] for k in ('seller', 'customers', 'solid', 'lamp', 'group', 'goods', 'hidden', 'colourNames') if k in r},
+                  'colours': {k: r.get('colours', {}).get(k, []) for k in 'abc'}, **{k: r[k] for k in ('seller', 'customers', 'seats', 'solid', 'lamp', 'group', 'goods', 'hidden', 'colourNames') if k in r},
                   # (what the editor offers for it: goods that run out, hours it keeps)
                   **({'stocks': True} if any(q.get('stock') for q in r['pieces']) else {}), **({'hours': True} if 'open' in r else {}),
                   # (drinks or sachets, warm to iced: the pieces with a clear close mesh, below)

@@ -1,11 +1,12 @@
 // The horse riders' and handlers' poses (docs/worklog/animals-session.md): Adam's street bodies (public/data/v1/npc/humans/index.json) posed by the people's own posing (src/npc/pose.ts), as
 // the quad bikes' riders are (tools/npc/quadpose.mjs). A rider astride: the seat on the saddle, the feet in the stirrups, the hands at the reins, over a stride of each gait (sitting to the walk, rising
-// to the trot, seat rocking in the canter) and at the halt. A handler: Adam's own walk and idle clips (npc/people.bin) with the right arm raised to the lead rope. Where the saddle, the stirrups and
+// to the trot, seat rocking in the canter) and at the halt. A handler: Adam's own walk and idle clips (npc/clips.bin) with the right arm raised to the lead rope. Where the saddle, the stirrups and
 // the reins are is the horse's tack's (tools/animals/tack.py, in animals.json `ride`).
 // Writes animals/riders.bin: half floats, a row a frame, 18 bones' 3 x 4 matrices by rows; a rider's from the saddle's seat, a handler's from the ground between the feet. And animals/riders.json: who, their
 // clips (idle, walk, trot, canter: first row, rows), each row's hands. node tools/animals/ridepose.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { posePerson, noTurns, mul, tr, app, rx, ry, rz, add, sub, sc, dot, len, cross, unit, rad, B } from '../../src/npc/pose.ts';
+import { openClips } from '../npc/clipstore.mjs';
 
 const D = 'public/data/v1', people = JSON.parse(readFileSync(`${D}/npc/people.json`)), bodies = JSON.parse(readFileSync(`${D}/npc/humans/index.json`)).bodies;
 const horse = Object.values(JSON.parse(readFileSync(`${D}/animals/animals.json`)).models).find((m) => m.ride), S = horse.scale ?? 1, ride = horse.ride;
@@ -62,14 +63,13 @@ for (const id of ['man-1', 'woman']) {
   who.push(W);
 }
 // ---- the handlers, from the people's clips
-const buf = readFileSync(`${D}/npc/people.bin`), nb = people.nb, w = nb * 3 + nb * (people.skeletons - 1), anim = new Uint16Array(buf.buffer.slice(buf.byteOffset + people.anim, buf.byteOffset + people.anim + people.frames * w * 8));
-const clip = (row, sk) => { const m = new Float32Array(216); for (let b = 0; b < nb; b++) for (let a = 0; a < 3; a++) { for (let k = 0; k < 4; k++) m[b * 12 + a * 4 + k] = unhalf(anim[(row * w + b * 3 + a) * 4 + k]); if (sk) m[b * 12 + a * 4 + 3] = unhalf(anim[(row * w + nb * 3 + (sk - 1) * nb + b) * 4 + a]); } return m; };
+const clips = await openClips();
 for (const id of ['man-2', 'man-1']) {
   const rest = bodies[id].joints, J = (b) => [rest[B[b] * 3], rest[B[b] * 3 + 1], rest[B[b] * 3 + 2]], sk = bodies[id].skel, W = { body: id, skel: sk, kind: 'handler', clips: [], hands: [], stride: 0 }, tall = J('head')[1] / 1.6;
   for (const [name, n, step] of [['idle', 60, 2], ['walk', 0, 1]]) {
-    const c = people.clips.find((x) => x.name === name), N = n || c.len; W.clips.push([rows.length, N]); if (name === 'walk') W.stride = c.stride * bodies[id].stride;
+    const c = clips.clip(name), N = n || c.len; W.clips.push([rows.length, N]); if (name === 'walk') W.stride = c.stride * bodies[id].stride;
     for (let f = 0; f < N; f++) {
-      const m = clip(c.row + f * step, sk), Sh = at(m, B.upperArmR, J('upperArmR')), hipY = at(m, B.hips, J('hips'))[1] - J('hips')[1], ua = B.upperArmR, fa = B.forearmR, ha = B.handR;
+      const m = clips.pose(name, f * step, sk), Sh = at(m, B.upperArmR, J('upperArmR')), hipY = at(m, B.hips, J('hips'))[1] - J('hips')[1], ua = B.upperArmR, fa = B.forearmR, ha = B.handR;
       const T0 = [-0.34, 1.14 * tall + hipY * 0.6, 0.27], la = len(sub(J('forearmR'), J('upperArmR'))), lb = len(sub(J('handR'), J('forearmR'))), d = Math.min(len(sub(T0, Sh)), la + lb - 1e-3), u = unit(sub(T0, Sh)), pole = [-0.35, -1, -0.5], q = unit(sub(pole, sc(u, dot(pole, u)))), k = (la * la + d * d - lb * lb) / (2 * la * d);
       const E = add(Sh, sc(add(sc(u, k), sc(q, Math.sqrt(Math.max(0, 1 - k * k)))), la)), T = add(Sh, sc(u, d)), t1 = unit(sub(E, Sh)), t2 = unit(sub(T, E)), sd = unit(cross(t1, t2)), X = [-1, 0, 0];
       const Wa = mul(col(t1, sd), tr(col(sub(J('forearmR'), J('upperArmR')), X))), Wf = mul(col(t2, sd), tr(col(sub(J('handR'), J('forearmR')), X))), Wd = mul(col(unit([-0.35, 0.25, 1]), [1, -0.2, 0]), tr(col(unit(sub(J('handR'), J('forearmR'))), [1, 0, 0])));

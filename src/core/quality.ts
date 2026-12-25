@@ -258,9 +258,9 @@ export interface Quality {
    *  cone and a box, 18 triangles in the two draws the far stands already make. 0: as far as the rest. Costs:
    *  docs/worklog/beach-session.md */
   tradeLong: number;
-  /** people sitting, drinking and dancing at the bars and the beaches' benches (src/npc/barClips.ts): 2, all of it, 1.5 MB
-   *  to download, in rows the clips' texture already had spare; 1, only the sitting, in a fifteenth of that; 0, only those
-   *  who stand are there. How many they are is `tradePeople`. At 2 those who drink have a glass or a bottle in their hand
+  /** people sitting, drinking and dancing at the bars and the beaches' benches (src/npc/clips.ts): 2, all of it; 1,
+   *  only the sitting, every motion in fewer rows; 0, only those who stand are there. One download either way (clips.bin, 0.15
+   *  MB for the street's and the bars' motions), and the clips' texture is 8.9 MB at 2, 7.8 at 1, less at 0. How many they are is `tradePeople`. At 2 those who drink have a glass or a bottle in their hand
    *  within `drinks` metres (src/render/heldDrinks.ts: the drinks' own shapes and shader, three draws at most, 64 people at
    *  most, placed in the vertex shader; bent light within `drinksReal`, not measured yet). Needs `trade` and `people`. Costs:
    *  docs/worklog/beach-session.md */
@@ -1691,7 +1691,7 @@ export interface Quality {
    *  in the two workers only (the step's numbers in docs/worklog/game-session.md); the main thread, the channel once */
   gameTraffic: number;
   /** with the game on, road rage (wasm/accra-phys rage.rs, gesture.rs; src/game/graphs/road.rage.graph.json): the
-   *  road-rage clips (rage.bin, 426 kB, the game worker's), the watch for near misses and bumps (the street's people
+   *  road-rage clips (in clips.game.bin, 115 kB with the player's other moves, the game worker's), the watch for near misses and bumps (the street's people
    *  passed close by the player's vehicle or bumped become the game's to react), and the player drawn at the wheel as
    *  themselves (two draws, in place of the stand-in driver's two). 1 on every preset (gameplay), 0 = none of it: no
    *  download, nobody rages, the stand-in at the wheel. Costs microseconds in the game worker (the step's numbers in
@@ -1713,6 +1713,10 @@ export interface Quality {
    *  every preset): pools at most at once, the oldest go first, 0 none. One instanced draw of a quad a pool, its pixels
    *  under the body only (a metre or so across), drawn only while any lies (two minutes); 32 B a pool */
   gameBlood: number;
+  /** the player's moves by the kit (wasm/accra-phys character/traverse.rs; src/game/moves.ts): over, onto and up walls, off edges, dives, ladders,
+   *  crouching and squatting. 1 on every preset (gameplay), 0 = the plain jump and the crawl alone, nothing downloaded. 117 kB in the game worker once
+   *  the game is on (clips.kit.bin); nothing on the main thread or the GPU: the player is posed by the same bones either way */
+  gameMoves: number;
   /** the minimap (src/ui/minimap.ts): bottom left, turned with the camera, closer on foot and further out with speed
    *  and height. Drawn by its own worker on an OffscreenCanvas (src/workers/minimap.worker.ts, wasm/accra-map) as 256 px
    *  tiles painted from the ground classes and the overview's lines, which the game has already downloaded (read again
@@ -1815,7 +1819,7 @@ const PRESETS: Record<PresetName, Quality> = {
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPlumes: 0, grassPress: 0, grassStand: 0, grassTurf: 256, grassMown: 0, roadGrass: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegCanopy: 0, vegSelfShade: true, vegPrepass: 0, vegImpostor: 0, vegImpostorPx: 0, vegHide: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: true,
     beachRides: 2, traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, humanPeople: 8, humanClose: 0, lifeFull: 0, lifeNear: 0, humanFaces: 0, humanCloth: 0, humanLadder: [0, 0, 4, 52, 520], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 0, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 0, playerModel: 1, heroSweat: 1, heroPools: 0, heroCloth: 1, faceShapes: 1, hairCards: 8, hairFull: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
-    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8, gameMoves: 1,
     minimap: 1, minimapHz: 30, bigMap: 1,
     viewCull: 10,
     occlusion: 400, nearTops: true,
@@ -1834,7 +1838,7 @@ const PRESETS: Record<PresetName, Quality> = {
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPlumes: 0, grassPress: 0, grassStand: 0, grassTurf: 512, grassMown: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 1, vegImpostorPx: 22, vegHide: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
     beachRides: 4, traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, humanPeople: 12, humanClose: 0, lifeFull: 0, lifeNear: 0, humanFaces: 1, humanCloth: 0, humanLadder: [0, 2, 8, 104, 800], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 0, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, hairFull: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 50, lifeHeadlightMax: 4, lifeBeams: 0, lifeHeadlightRes: 1,
-    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12, gameMoves: 1,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
     viewCull: 10,
     occlusion: 500, nearTops: true,
@@ -1853,7 +1857,7 @@ const PRESETS: Record<PresetName, Quality> = {
     grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPlumes: 1.2, grassPress: 64, grassStand: 2, grassTurf: 512, grassMown: 16000, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 2, vegImpostorPx: 22, vegHide: 0, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
     beachRides: 6, traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, lifeFull: 8, lifeNear: 44, humanFaces: 1, humanCloth: 1, humanLadder: [1, 8, 20, 160, 1300], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 64, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 5, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, hairFull: 4, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
-    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16, gameMoves: 1,
     minimap: 2, minimapHz: 0, bigMap: 1,
     viewCull: 10,
     occlusion: 600, nearTops: true,
@@ -1872,7 +1876,7 @@ const PRESETS: Record<PresetName, Quality> = {
     grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPlumes: 1.6, grassPress: 128, grassStand: 2, grassTurf: 512, grassMown: 22000, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 2, vegImpostorPx: 16, vegHide: 0, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
     beachRides: 8, traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, lifeFull: 16, lifeNear: 88, humanFaces: 1, humanCloth: 2, humanLadder: [2, 8, 24, 220, 1900], humanLineScale: 1.5, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 96, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 7, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, hairFull: 8, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
-    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24, gameMoves: 1,
     minimap: 2, minimapHz: 0, bigMap: 1.5,
     viewCull: 10,
     occlusion: 800, nearTops: true,

@@ -70,7 +70,7 @@ export class Game {
         return ret !== 0;
     }
     /**
-     * Person `slot` plays clip `clip` (the game's clips: people.json's, then rage.json's) for `secs` (0: once, its
+     * Person `slot` plays clip `clip` (the game's clips: clips.json's, then clips.game.json's) for `secs` (0: once, its
      * own length), turning to face a city point (x, y, z) when `aim`; `queue`: after the one it plays. False when there
      * is no such person, or they are down.
      * @param {number} slot
@@ -619,22 +619,20 @@ export class Game {
         return ret;
     }
     /**
-     * The people's clips (people.bin's block as halves, `frames` rows), the rig's bone heads, and per clip its row,
-     * length and stride (people.json's order)
-     * @param {Uint16Array} data
-     * @param {number} frames
-     * @param {number} skeletons
-     * @param {Float32Array} heads
-     * @param {Float32Array} clips
+     * The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
+     * clips.kit.bin (the moves kit's), whole, in this order; an empty one where the page has none (anim.rs)
+     * @param {Uint8Array} street
+     * @param {Uint8Array} own
+     * @param {Uint8Array} kit
      */
-    set_anim(data, frames, skeletons, heads, clips) {
-        const ptr0 = passArray16ToWasm0(data, wasm.__wbindgen_malloc);
+    set_anim(street, own, kit) {
+        const ptr0 = passArray8ToWasm0(street, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArrayF32ToWasm0(heads, wasm.__wbindgen_malloc);
+        const ptr1 = passArray8ToWasm0(own, wasm.__wbindgen_malloc);
         const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passArrayF32ToWasm0(clips, wasm.__wbindgen_malloc);
+        const ptr2 = passArray8ToWasm0(kit, wasm.__wbindgen_malloc);
         const len2 = WASM_VECTOR_LEN;
-        wasm.game_set_anim(this.__wbg_ptr, ptr0, len0, frames, skeletons, ptr1, len1, ptr2, len2);
+        wasm.game_set_anim(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
     }
     /**
      * Each vehicle model's bicycle numbers, ride.rs BIKE_REC floats a model in set_models' order (src/workers/game.worker.ts
@@ -647,7 +645,7 @@ export class Game {
         wasm.game_set_bikes(this.__wbg_ptr, ptr0, len0);
     }
     /**
-     * How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
+     * How a pack's clips play as moves of the whole body or gestures (clips.game.json): per clip 22 numbers as
      * set_rage takes them
      * @param {Float32Array} meta
      */
@@ -766,7 +764,7 @@ export class Game {
         wasm.game_set_player_look(this.__wbg_ptr, variant, skel);
     }
     /**
-     * How the road-rage pack's clips play (rage.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
+     * How the road-rage pack's clips play (clips.game.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
      * the game's clips, whole (1), seated (1), a still pose's seconds held, then its path (nine x, z points).
      * @param {Float32Array} meta
      */
@@ -1167,14 +1165,6 @@ function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
 }
 
-let cachedUint16ArrayMemory0 = null;
-function getUint16ArrayMemory0() {
-    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
-        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
-    }
-    return cachedUint16ArrayMemory0;
-}
-
 let cachedUint32ArrayMemory0 = null;
 function getUint32ArrayMemory0() {
     if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
@@ -1189,13 +1179,6 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
-}
-
-function passArray16ToWasm0(arg, malloc) {
-    const ptr = malloc(arg.length * 2, 2) >>> 0;
-    getUint16ArrayMemory0().set(arg, ptr / 2);
-    WASM_VECTOR_LEN = arg.length;
-    return ptr;
 }
 
 function passArray32ToWasm0(arg, malloc) {
@@ -1241,7 +1224,6 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
-    cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();

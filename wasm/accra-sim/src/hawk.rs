@@ -10,6 +10,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::graph::{F_KERB_L, F_KERB_R, F_ROUNDABOUT, NO_SIG, SIDEWALK_UP};
 use crate::ped::*;
+use crate::sit::Seat;
 use crate::util::{hash32, turn, unit};
 use crate::{Sim, M_MOTO, NONE, STEP};
 
@@ -65,12 +66,15 @@ const LOOKING: f32 = 0.3;
 /// 1), the seller's place (right of it, behind it: the recipe's x and z) and pose (below 0 no seller; 0 standing, 1
 /// seated), how many customers' places, then four of them; and how far over the stand's height the seller's feet are (m: a
 /// kiosk's floor, the slope) and each customer's; then what each customer does there: 0 stands and looks at it, else a
-/// thousand times A_SIT and on, and the way they face (degrees, as the stand's yaw goes, from its front)
-pub const STAND_F: usize = 27;
+/// thousand times A_SIT and on, and the way they face (degrees, as the stand's yaw goes, from its front); then what the seller
+/// and each customer sits on, four numbers each (sit.rs Seat)
+pub const STAND_F: usize = 47;
 const A_SIT: u32 = 1;
 const A_LOUNGE: u32 = 2;
 const A_DRINK: u32 = 3;
-const A_DANCE: u32 = 4;
+pub(crate) const A_DANCE: u32 = 4;
+/// within this (m) nobody sits as another does
+pub(crate) const K_NEAR: f32 = 3.2;
 /// circles where porters go (stations, lorry parks, wholesale streets)
 const MAX_PORT: usize = 64;
 
@@ -146,6 +150,10 @@ pub struct Stand {
     pub floor: f32,
     pub feet: [f32; 4],
     pub act: [f32; 4],
+    /// what each sits on: the seller, then the customers
+    pub sits: [Seat; 5],
+    /// who is at each place, the seller first (NONE: nobody): those who share a table look at one another (gaze.rs)
+    pub who: [u32; 5],
     /// people there now; `done`: looked at since it came into range (with or without anyone)
     pub n: u8,
     pub done: bool,
@@ -234,7 +242,8 @@ impl Sim {
                 continue;
             }
             next.push(Stand { key: q[0] as u32, x: q[1], y: q[2], z: q[3], yaw: q[4], busy: q[5].clamp(0.0, 1.0), seller: [q[6], q[7]], pose: q[8] as i8, nc: (q[9].max(0.0) as u8).min(4),
-                cust: core::array::from_fn(|k| [q[10 + k * 2], q[11 + k * 2]]), floor: if q[18].is_finite() { q[18] } else { 0.0 }, feet: core::array::from_fn(|k| if q[19 + k].is_finite() { q[19 + k] } else { 0.0 }), act: core::array::from_fn(|k| q[23 + k].max(0.0)), n: 0, done: false, fresh: true, rank: next.len() as u16 });
+                cust: core::array::from_fn(|k| [q[10 + k * 2], q[11 + k * 2]]), floor: if q[18].is_finite() { q[18] } else { 0.0 }, feet: core::array::from_fn(|k| if q[19 + k].is_finite() { q[19 + k] } else { 0.0 }), act: core::array::from_fn(|k| q[23 + k].max(0.0)),
+                sits: core::array::from_fn(|k| core::array::from_fn(|j| { let v = q[27 + k * 4 + j]; if v.is_finite() { v } else { 0.0 } })), who: [NONE; 5], n: 0, done: false, fresh: true, rank: next.len() as u16 });
         }
         // (by key, to find each person's stand again)
         next.sort_unstable_by_key(|s| s.key);
@@ -265,12 +274,13 @@ impl Sim {
                 let o = old[self.p.spot[i] as usize];
                 let at = self.hk.stands.binary_search_by_key(&o.key, |s| s.key).ok().filter(|&k| {
                     let s = &self.hk.stands[k];
-                    (s.x - o.x).abs() + (s.y - o.y).abs() + (s.z - o.z).abs() < 0.05 && (s.yaw - o.yaw).abs() < 0.01 && s.seller == o.seller && s.cust == o.cust && s.act == o.act && (s.floor - o.floor).abs() < 0.01 && (0..4).all(|k| (s.feet[k] - o.feet[k]).abs() < 0.01)
+                    (s.x - o.x).abs() + (s.y - o.y).abs() + (s.z - o.z).abs() < 0.05 && (s.yaw - o.yaw).abs() < 0.01 && s.seller == o.seller && s.cust == o.cust && s.act == o.act && s.sits == o.sits && (s.floor - o.floor).abs() < 0.01 && (0..4).all(|k| (s.feet[k] - o.feet[k]).abs() < 0.01)
                 });
                 match at {
                     Some(k) => {
                         self.p.spot[i] = k as u32;
                         self.hk.stands[k].n += 1;
+                        self.hk.stands[k].who = o.who;
                         self.hk.stands[k].done = true;
                     }
                     None => {
@@ -451,21 +461,26 @@ impl Sim {
             self.hk.stands[k].done = true;
             let h = hash32(s.key ^ 0x57A2_D001);
             // (every open stand has its seller: one in twenty without was the same stand for good, and read as a fault)
+            let share = SEATED * s.busy;
+            let a = if seats { 1.0 } else { self.g.activity(s.x, s.y).0.clamp(0.5, 1.4) * if night { 0.5 } else { 1.0 } };
+            // (a table is taken or free as a whole: a few with company, the rest empty, not one person at each)
+            let taken = !seats || unit(hash32(h ^ 0x7AB1E)) < share * self.hk.seats / TAKEN;
+            let comes: [bool; 4] = core::array::from_fn(|c| {
+                if !taken || c >= s.nc as usize {
+                    return false;
+                }
+                let looks = s.act[c] < 1000.0;
+                let p = match (seats, looks) { (true, true) => LOOKING, (true, false) => TAKEN.max(share), _ => self.stand_share(&s, c, a) };
+                unit(hash32(h ^ c as u32 + 1)) < p
+            });
+            let company = comes.iter().filter(|c| **c).count() + (s.pose >= 0) as usize > 1;
             if s.pose >= 0 {
-                self.spawn_at_stand(k, 0);
+                self.spawn_at_stand(k, 0, company);
                 to_come -= 1;
             }
-            // (a table is taken or free as a whole: a few with company, the rest empty, not one person at each)
-            let share = SEATED * s.busy;
-            if seats && unit(hash32(h ^ 0x7AB1E)) >= share * self.hk.seats / TAKEN {
-                continue;
-            }
-            let a = if seats { 1.0 } else { self.g.activity(s.x, s.y).0.clamp(0.5, 1.4) * if night { 0.5 } else { 1.0 } };
-            for c in 0..s.nc as u32 {
-                let looks = s.act[c as usize] < 1000.0;
-                let p = match (seats, looks) { (true, true) => LOOKING, (true, false) => TAKEN.max(share), _ => self.stand_share(&s, c as usize, a) };
-                if self.p.n < cap && self.hk.at_stands + to_come + spare < most && unit(hash32(h ^ c + 1)) < p {
-                    self.spawn_at_stand(k, c + 1);
+            for c in (0..4).filter(|&c| comes[c]) {
+                if self.p.n < cap && self.hk.at_stands + to_come + spare < most {
+                    self.spawn_at_stand(k, c as u32 + 1, company);
                 }
             }
         }
@@ -481,13 +496,15 @@ impl Sim {
         }
     }
 
-    /// `role`: 0 the seller, 1 and on the customer at that place
-    fn spawn_at_stand(&mut self, k: usize, role: u32) {
+    /// `role`: 0 the seller, 1 and on the customer at that place; `company`: somebody else is there or comes with them
+    fn spawn_at_stand(&mut self, k: usize, role: u32, company: bool) {
         let s = self.hk.stands[k];
         let does = if role == 0 { 0.0 } else { s.act[role as usize - 1] };
         let (act, turned) = ((does / 1000.0) as u32, (does % 1000.0).to_radians());
-        // (a pack without the bars' motions: nobody stands in a chair)
-        if (A_SIT..=A_DANCE).contains(&act) && act != A_DRINK && !self.has_clip(C_SIT) {
+        // (a pack without the bars' motions, a place whose chair is not there: nobody stands in a chair. A seller stands then)
+        let seat = s.sits[role as usize];
+        let sits = seat[0] != 0.0 && self.seated() && if role == 0 { s.pose == 1 } else { act == A_SIT || act == A_LOUNGE };
+        if (act == A_SIT || act == A_LOUNGE) && !sits || act == A_DANCE && !self.has_clip(C_DANCE) {
             return;
         }
         let Some(i) = self.p.alloc() else { return };
@@ -507,6 +524,7 @@ impl Sim {
             }
         }
         self.hk.stands[k].n += 1;
+        self.hk.stands[k].who[role as usize] = i as u32;
         self.hk.at_stands += 1;
         let u = unit(hash32(seed ^ 9)) - 0.5;
         let p = &mut self.p;
@@ -523,26 +541,23 @@ impl Sim {
         p.z[i] = s.z + if role == 0 { s.floor } else { s.feet[role as usize - 1] };
         let (dx, dy) = if role == 0 { (-sn, c) } else { (s.x - p.x[i], s.y - p.y[i]) };
         let (dx, dy) = if act > 0 { (-(s.yaw + turned).sin(), (s.yaw + turned).cos()) } else { (dx, dy) };
-        p.h[i] = dx.atan2(-dy) + u * if act == A_SIT || act == A_LOUNGE { 0.12 } else { 0.5 };
+        p.h[i] = dx.atan2(-dy) + u * if sits { if seat[1] != 0.0 { 0.0 } else { 0.16 } } else { 0.5 };
+        let floor = self.p.z[i];
+        let sat = if sits { self.sit_down(i, &seat, floor, seed, role > 0 && s.seats() && seat[2] > 0.0, company) } else { None };
         self.placed(i);
         let pick = (hash32(seed ^ 2) % 4) as usize;
         let clip = if role == 0 { [C_IDLE + 4, C_IDLE + 2, C_IDLE + 1, C_TALK + 1][pick] } else { [C_TALK, C_TALK + 2, C_IDLE + 1, C_IDLE][pick] };
         let woman = self.var_f[self.p.variant[i] as usize] != 0;
         let clip = match act {
-            A_SIT if woman => C_SIT_F,
-            A_SIT => if pick == 0 { C_SIT_TALK } else { C_SIT },
-            A_LOUNGE => if woman { C_LOUNGE_F } else { C_LOUNGE },
             A_DRINK if self.has_clip(C_DRINK) => if woman { C_DRINK_F } else { C_DRINK },
             A_DANCE => if woman { C_DANCE_F } else { C_DANCE },
-            _ => clip,
+            _ => sat.unwrap_or(clip),
         };
         let p = &mut self.p;
         p.speed[i] = 0.0;
         p.clip[i] = clip;
         p.clip_t0[i] = -unit(hash32(seed ^ 3)) * 8.0;
-        // (a clip whose rows are further apart than its frames, Low's: a stride below 0 says how many frames a row is)
-        let apart = (-self.clip[clip as usize][2]).max(1.0);
-        p.clip_rate[i] = (0.9 + 0.2 * unit(hash32(seed ^ 4))) / apart;
+        p.clip_rate[i] = 0.9 + 0.2 * unit(hash32(seed ^ 4));
     }
 
     /// Someone near (x, y) already wears what this one does: an outfit in a colour of its own, which the palettes do not
@@ -588,6 +603,7 @@ impl Sim {
             if spot != NONE {
                 let s = &mut self.hk.stands[spot as usize];
                 s.n = s.n.saturating_sub(1);
+                s.who.iter_mut().filter(|w| **w == i as u32).for_each(|w| *w = NONE);
             }
         } else if kind == K_HAWK {
             let g = self.hk.man[home].grp as usize;

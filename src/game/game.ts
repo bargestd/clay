@@ -106,7 +106,7 @@ export interface GameOptions {
    *  once he had tried it on its own page: "Yes, switch on"), and its playground page (src/playground/subjects.ts
    *  `hero`); the other playground pages do not, so a test of paces or kerbs is not cut short by a tired player */
   tiring?: boolean;
-  /** the moves kit loaded (src/game/moves.ts): the playground's moves page */
+  /** the moves kit loaded (src/game/moves.ts; Quality.gameMoves): the game's, and the playground's moves page */
   mocap?: boolean;
   /** a crash's pieces are thrown by the page (src/destruct/pieces.ts, with the walls drawn: Quality.m5) */
   fracture?: boolean;
@@ -520,6 +520,7 @@ export class GameMode {
       if (h.heads && this.look && this.people) h.skeleton = this.people.skeletons ?? 1;
       if (this.draw.setHero(h) && h.heads && this.look) this.send({ ...this.look, skel: h.skeleton, own: h.heads });
     }
+    this.tellSkels();
     if (this.draw) this.draw.update(p, c, f, this.o.night());
     else this.drawVehicles(p, c, f);
     // the tyres' marks, smoke and screech (src/game/tyres.ts), made with the first drawing
@@ -608,6 +609,8 @@ export class GameMode {
     if (!kit?.ppl || !this.people) return;
     // (a skeleton more than the pack's: the main character's own, whose joints the live rows carry in its columns)
     this.draw = new GameDraw(kit, this.o.scene, this.o.layer, (this.people.skeletons ?? 1) + 1, this.o.debris);
+    // (Adam's people have no names, a slot each: their skeletons and who is grown are the outfits' to say)
+    const w = this.o.life()?.outfits?.bodies();
     const names = kit.ppl.names;
     const name = ['lp_m_tee', 'm_tee', 'm_shirt', 'm_shorts', 'm_office'].find((n) => names.includes(n)) ?? names[0];
     const skel = this.people.variants.find((v) => v.name === name)?.skel ?? 0;
@@ -620,8 +623,24 @@ export class GameMode {
     const drivers = Uint8Array.from([DRIVERS.m, DRIVERS.f], (n) => (names.includes(n) ? names.indexOf(n) : 255));
     // (and each variant's head load, for one knocked off: draw.ts loadBoxes)
     this.look = { type: 'look', variant: names.indexOf(name), skel, skels, riders, drivers, loads: this.draw.loadBox };
+    if (w) {
+      this.skelsVer = this.o.life()!.outfits!.skelsVer;
+      const man = w.men[0] ?? 0;
+      Object.assign(this.look, { variant: man, skel: w.skels[man], skels: w.skels, riders: Uint8Array.from(w.men), drivers: Uint8Array.from([w.men[0] ?? 255, w.women[0] ?? 255]) });
+    }
     this.send(this.look);
     if (this.vBody) { this.vBody.visible = false; this.vWheel!.visible = false; }
+  }
+
+  /** the outfits' slots as the physics was last told them (OutfitWindow.skelsVer) */
+  private skelsVer = 0;
+  private tellSkels(): void {
+    const o = this.o.life()?.outfits;
+    if (!o || !this.look || o.skelsVer === this.skelsVer) return;
+    this.skelsVer = o.skelsVer;
+    const w = o.bodies(), now = { skels: w.skels, riders: Uint8Array.from(w.men), drivers: Uint8Array.from([w.men[0] ?? 255, w.women[0] ?? 255]) };
+    Object.assign(this.look, now);
+    this.send({ type: 'skels', ...now });
   }
 
   /** the game worker and street life's talk to each other from now on (src/game/link.ts): a channel and, when the page

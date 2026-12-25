@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_sim_free: (a: number, b: number) => void;
+export const sim_alarm: (a: number, b: number, c: number, d: number) => void;
 export const sim_birds: (a: number) => number;
 export const sim_bx_ptr: (a: number) => number;
 export const sim_by_ptr: (a: number) => number;
@@ -67,8 +68,10 @@ export const sim_rides_ready: (a: number) => void;
 export const sim_rides_x_ptr: (a: number) => number;
 export const sim_rides_y_ptr: (a: number) => number;
 export const sim_rides_z_ptr: (a: number) => number;
+export const sim_set_clips: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const sim_set_fine: (a: number, b: number, c: number) => void;
 export const sim_set_hair_weights: (a: number, b: number, c: number) => void;
+export const sim_set_looks: (a: number, b: number, c: number) => void;
 export const sim_set_model_taxi: (a: number, b: number, c: number) => void;
 export const sim_set_model_weights: (a: number, b: number, c: number) => void;
 export const sim_set_near_limits: (a: number, b: number, c: number, d: number) => void;

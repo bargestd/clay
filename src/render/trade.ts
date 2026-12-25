@@ -479,6 +479,8 @@ const PEOPLE = new Float32Array(KINDS.kinds.flatMap((r) => {
   return [...at, s ? (s.pose === 'sit' ? 1 : 0) : -1, Math.min(4, c.length), ...Array.from({ length: 4 }, (_, i) => (c[i] ?? [0, 0]).slice(0, 2) as number[]).flat(),
     ...Array.from({ length: 4 }, (_, i) => (c[i]?.[2] ? Math.max(0, ACTS.indexOf(c[i][2] as string)) * 1000 + ((((c[i][3] as number) ?? 0) % 360) + 360) % 360 : 0))];
 }));
+/** what is sat on and at in the recipes, eight floats each (set_seats; tools/trade/seats.py) */
+const SEATS = new Float32Array(KINDS.kinds.flatMap((r, i) => ((r as { seats?: number[][] }).seats ?? []).flatMap((q) => [i, ...q])));
 /** each recipe's lamp for the core (set_lamps): x, height (-1: none), z */
 const LAMPS = new Float32Array(KINDS.kinds.flatMap((r) => (r as { lamp?: number[] }).lamp ?? [0, -1, 0]));
 /** what each kind of shop puts out in front of it (src/gen/openings.ts SHOP_KINDS) */
@@ -591,6 +593,7 @@ export class Trade {
     })], true);
     core.set_solids(SOLIDS);
     core.set_people(PEOPLE);
+    core.set_seats(SEATS);
     core.set_near_cap(this.nearCap);
     core.set_long(this.long);
     core.set_lamps(LAMPS);

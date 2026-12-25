@@ -11,23 +11,13 @@ use accra_phys::world::{groups, Phys, DT, G_ALL, G_GROUND};
 use rapier3d::prelude::*;
 use std::time::Instant;
 
+mod pack;
+
 fn main() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
-    let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}people.json")).unwrap()).unwrap();
-    let bin = std::fs::read(format!("{root}people.bin")).unwrap();
-    let frames = meta["frames"].as_u64().unwrap() as usize;
-    let skeletons = meta["skeletons"].as_u64().unwrap() as usize;
-    let nb = meta["nb"].as_u64().unwrap() as usize;
-    assert_eq!(nb, NB);
-    let w = nb * 3 + nb * (skeletons - 1);
-    let off = meta["anim"].as_u64().unwrap() as usize;
-    let halves: Vec<u16> = bin[off..off + frames * w * 8].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    let heads: Vec<f32> = meta["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>()).collect();
-    let clips_json = meta["clips"].as_array().unwrap();
-    let clips: Vec<f32> = clips_json.iter().flat_map(|c| [c["row"].as_f64().unwrap() as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]).collect();
-    let name = |n: &str| clips_json.iter().position(|c| c["name"] == n).unwrap();
+    let p = pack::pack();
+    let name = |n: &str| p.at(n);
     let t0 = Instant::now();
-    let anim = Anim::new(&halves, frames, skeletons, &heads, &clips);
+    let anim = p.anim();
     println!("clips read in {:.1} ms; skeletons {}; skeleton 2's hips at {:.3}, the rig's at {:.3}", t0.elapsed().as_secs_f64() * 1e3, anim.heads.len(), anim.heads[2][HIPS].y, anim.heads[0][HIPS].y);
     for n in ["idle", "walk", "jog", "run", "runFast"] {
         let c = anim.clips[name(n)];

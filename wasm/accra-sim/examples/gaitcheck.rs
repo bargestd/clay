@@ -5,8 +5,9 @@
 //! and how often the clip plays in slow motion (under 0.8 of its own pace) or hurried (over 1.25); and how much of their
 //! time children spend running.
 //!   cargo run --release --example gaitcheck -- /tmp/traffic.raw [x y] [seconds]
-//! DBG=1 prints men whose clip plays in slow motion. PEOPLE=<people.json> measures that pack's clips (a staged one) in
-//! place of the live pack's.
+//! DBG=1 prints men whose clip plays in slow motion. CLIPS=<clips.bin> measures that file's clips (a staged one) in
+//! place of the live ones.
+use accra_clips::{rows, Store};
 use accra_sim::Sim;
 
 fn main() {
@@ -18,27 +19,20 @@ fn main() {
     let cfg = [700.0, 900.0, 600.0, 300.0, 300.0, 3.0, 256.0, 48.0, 8.0, 24.0, 2500.0, 400.0, 350.0];
     let sizes = [4.45, 1.7, 0.31, 3.8, 1.64, 0.29, 4.6, 1.84, 0.365, 5.3, 1.8, 0.37, 5.0, 1.72, 0.33, 7.6, 2.4, 0.47, 12.8, 2.6, 0.5, 2.0, 0.8, 0.3];
     let models: Vec<f32> = (0..8).flat_map(|m| [sizes[m * 3], sizes[m * 3 + 1], sizes[m * 3 + 2], m as f32, 1.0]).collect();
-    // the clips as people.json has them (PEOPLE=<path>, else the live pack's): first frame, frames, stride (m a cycle)
-    let pj = std::env::var("PEOPLE").unwrap_or_else(|_| "../../public/data/v1/npc/people.json".into());
-    let text = std::fs::read_to_string(&pj).expect("people.json");
-    let list = &text[text.find("\"clips\":[").expect("clips")..];
-    let list = &list[..list.find(']').unwrap()];
-    let num = |rec: &str, key: &str| -> f32 {
-        let at = rec.find(key).map(|k| k + key.len()).unwrap_or(rec.len());
-        rec[at..].chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-').collect::<String>().parse().unwrap_or(0.0)
-    };
-    let mut clips = [0.0f32; 120];
-    for (k, rec) in list.split('}').filter(|r| r.contains("\"len\"")).take(40).enumerate() {
-        clips[k * 3] = num(rec, "\"row\":");
-        clips[k * 3 + 1] = num(rec, "\"len\":");
-        clips[k * 3 + 2] = num(rec, "\"stride\":");
-    }
-    println!("clips from {}: walk {} frames, {} m a cycle", pj, clips[1], clips[2]);
+    // the clips as the page has them (CLIPS=<path>, else the live file): first row, frames, stride (m a cycle), rows
+    let from = std::env::var("CLIPS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/clips.bin").into());
+    let st = Store::read(&std::fs::read(&from).expect("clips.bin")).unwrap();
+    let lay = rows::layout(&st, 7, false);
+    let clips: Vec<f32> = lay.table.iter().flat_map(|k| [k[0], k[1], k[2]]).collect();
+    let table: Vec<f32> = lay.table.iter().zip(&st.clips).flat_map(|(k, c)| [k[0], k[1], k[2], k[3], c.flags as f32, c.legs as f32]).collect();
+    println!("clips from {}: walk {} frames, {} m a cycle", from, clips[1], clips[2]);
     // the eight people as people.json has them: woman, walk clip, what they wear, shoe, stride against the rig's, row
     let variants = [0.0, 0.0, 32.0, 0.0, 1.0, 0.0, 1.0, 1.0, 33.0, 2.0, 1.0, 0.0, 0.0, 0.0, 48.0, 0.0, 1.0, 0.0, 1.0, 1.0, 32.0, 0.0, 1.0, 0.0,
         1.0, 1.0, 38.0, 2.0, 1.0, 0.0, 0.0, 0.0, 96.0, 1.0, 1.0, 0.0, 1.0, 1.0, 34.0, 2.0, 1.0, 0.0, 0.0, 3.0, 8.0, 1.0, 1.0, 0.0];
     let mut sim = Sim::new(&data, &cfg, &models, &clips, &variants, 12345);
     assert!(sim.ok(), "not a lane graph");
+    // (nobody sits here: no legs for them)
+    sim.set_clips(&table, &[], (lay.rows + lay.legs) as f32);
     unsafe {
         std::slice::from_raw_parts_mut(sim.kz_ptr(), sim.n_parking()).fill(0.0);
         std::slice::from_raw_parts_mut(sim.wz_ptr(), sim.n_wander()).fill(0.0);

@@ -234,7 +234,7 @@ def rest_pose(parts: list[dict], heads: dict[str, np.ndarray], female: bool) -> 
     return h2 * k
 
 
-# ---- the clips on this skeleton
+# ---- the clips on this skeleton (the game works this out at load, wasm/accra-clips store.rs fk; here for the sheets)
 def retarget(rows: np.ndarray, h_rig: np.ndarray, h_new: np.ndarray) -> np.ndarray:
     """Baked clips (frames x bones x 12: each bone's skinning matrix by rows, [s R | t], every rest orientation the
     identity) made for the rig's bone heads `h_rig`, played on a skeleton whose heads are `h_new`: every bone turns as

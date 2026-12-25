@@ -245,7 +245,9 @@ there; colours per person by the game. Credited in the game's credits (`src/edit
 | "Low Poly Male" by Loves_Art | sketchfab.com/3d-models/low-poly-male-7d601a034c1c45e68151bddf386e48b3 | CC BY 4.0 |
 | "Low Poly Female" by Donte_Loves_Art | sketchfab.com/3d-models/low-poly-female-07eeb124d210402bbc061e543d0b97a1 | CC BY 4.0 |
 
-## Motion capture for the moves playground (`public/data/v1/npc/mocap.bin`, not loaded by the game)
+## Motion capture (`public/data/v1/npc`)
+
+All of it is in one store of shared parts (`clips.bin` the street's, `clips.game.bin` the player's, `clips.kit.bin` the crouching, jumping and climbing; `tools/npc/clips.py`, 25 Dec 2026).
 
 | Source | Licence | What it gives |
 |---|---|---|
@@ -253,7 +255,7 @@ there; colours per person by the game. Credited in the game's credits (`src/edit
 | The 100STYLE Dataset - Ian Mason (ianxmason.github.io/100style, zenodo.org/record/8127870) | CC BY 4.0; changed: retargeted to our rig, cut, the trunk's bend altered | old people's shuffle and stand, walking with a stick |
 | CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu). "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | free to use, the data itself not resold | crouched walks, the elderly man's walk, jumps, the dive and roll |
 | Microsoft Rocketbox (github.com/microsoft/Microsoft-Rocketbox) | MIT | squatting; at the beach bars, sitting, drinking and dancing (22 Dec 2026, `tools/npc/mocap/bake.mjs --set=bar`) |
-| Mixamo (the project's own downloads) | Mixamo's terms | the ladder's and the wall's climbing |
+| Mixamo, Adobe (mixamo.com; the project's own downloads) | Mixamo's terms: free inside a game, **the files themselves may not be passed on** (kept out of git and of `public/` as downloaded) | the street's walks, runs, starts, stops, turns, starting back and cowering, sitting on chairs and on the ground, calls and typing on a phone (`clips.bin`); getting up, jumps, ladders, walls, getting in and out of cars, road rage, swimming, holding the side of a boat, climbing out of the water and aboard, paddling, driving a boat, fishing, fists, kicks, guards, dodges, being hit, the bat's and the baton's strokes, the handgun and the rifle (`clips.game.bin`); the ragdoll page's clips (`engine/clips.bin`). Which file is which clip: `docs/worklog/moves-share-session.md` |
 
 ## Street vehicles from Sketchfab (`public/data/v1/npc`, `public/data/v1/cars`)
 

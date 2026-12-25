@@ -134,6 +134,7 @@ export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; vie
     restored.current = true;
     let kept = '{}';
     try { kept = localStorage.getItem(tuneKey(subject.id)) ?? '{}'; } catch { /* a private window: nothing kept */ }
+    if (subject.starts) applyValues(pg, subject, JSON.stringify(subject.starts));
     applyValues(pg, subject, kept);
   }, [info, pg, subject]);
   // (the changed numbers kept as they change)

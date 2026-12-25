@@ -8,9 +8,9 @@
 //
 // Like the road-rage pack (tools/npc/rage_bake.mjs) they are the game's alone, read by the game worker only, which adds
 // them to its clips after the people's and the road rage's (wasm/accra-phys character.rs plays them): they stay out of
-// people.bin and the street's clip texture.
+// the street's clip texture. What this writes is a source: tools/npc/clips.py packs it into clips.game.bin.
 //
-//   node tools/npc/moves_bake.mjs [--out=public/data/v1/npc] [--only=jump,crawl] [--dry]
+//   node tools/npc/moves_bake.mjs [--out=public/data/v1/npc/src] [--only=jump,crawl] [--dry]
 //
 // Writes moves.bin (half floats, a frame the rig's 18 bones x 12, as rage.bin) and moves.json { nb, fps, clips: [{ name,
 // row, len, kind, whole, stride, path?, air?, marks?, src }] }: a one-off faces the way it faced at its start and records
@@ -65,7 +65,7 @@ function half(v) {
 
 function main() {
   const a = args();
-  const outDir = path.resolve(ROOT, a.out ?? 'public/data/v1/npc');
+  const outDir = path.resolve(ROOT, a.out ?? 'public/data/v1/npc/src');
   const only = a.only ? new Set(a.only.split(',')) : null;
   const rig = loadRig();
   const scales = boneScales(rig);

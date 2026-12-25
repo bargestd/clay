@@ -213,6 +213,8 @@ export function bakeClip(c, rig, scales, source = null) {
     // (a fixed one keeps its travel too: the hips go where Mixamo's go from where they start, as getting into a car
     // goes from the kerb into its seat, which the game places by the car's own seat)
     else if (c.kind === 'fixed') { const y0 = yaw[0]; yaw = yaw.map(() => y0); px = hx.map(() => hx[0]); pz = hz.map(() => hz[0]); }
+    // (a fighter stands side on: facing as the capture's own front has it, or the blows would land beside whom they are for)
+    if (c.front) yaw = yaw.map(() => 0);
   }
   // the hand that holds the phone: the one Mixamo carries higher
   let phoneHand = null;
@@ -241,6 +243,21 @@ export function bakeClip(c, rig, scales, source = null) {
   const feet = { L: [], R: [] }, hipsY = [], knees = [];
   const legLen = { L: H('shinL').distanceTo(H('thighL')) + H('footL').distanceTo(H('shinL')), R: H('shinR').distanceTo(H('thighR')) + H('footR').distanceTo(H('shinR')) };
   let reachMax = 0;
+  // which way each knee bends as its own thigh has it, frame by frame: the frames about it by how far each is bent
+  const bends = {};
+  for (const S of ['L', 'R']) {
+    const side = S === 'L' ? 'Left' : 'Right', own = mx.frames.slice(0, n).map((fr) => {
+      const u = fr[side + 'Foot'].p.clone().sub(fr[side + 'UpLeg'].p).normalize(), v = fr[side + 'Leg'].p.clone().sub(fr[side + 'UpLeg'].p);
+      v.addScaledVector(u, -v.dot(u)).multiplyScalar(s);
+      const by = Math.min(1, v.length() / 0.06);
+      return v.normalize().multiplyScalar(by ** 3).applyQuaternion(fr[side + 'UpLeg'].q.clone().multiply(dRest[side + 'UpLeg']).invert());
+    });
+    bends[S] = own.map((_, f) => {
+      const t = V(0, 0, 0.004);
+      for (let k = -12; k <= 12; k++) { const g = f + k; if (c.kind === 'loop' || (g >= 0 && g < n)) t.addScaledVector(own[((g % n) + n) % n], Math.exp(-(k * k) / 30)); }
+      return t.normalize();
+    });
+  }
   for (let f = 0; f < n; f++) {
     const fr = mx.frames[f];
     // (in place the body faces +z, as Mixamo's T-pose does)
@@ -280,7 +297,14 @@ export function bakeClip(c, rig, scales, source = null) {
       const mh = at(side + 'UpLeg'), mk = at(side + 'Leg'), ma = at(side + 'Foot');
       const axis = ma.clone().sub(mh), u = axis.clone().normalize();
       let pole = mk.clone().sub(mh); pole.sub(u.clone().multiplyScalar(pole.dot(u)));
-      if (pole.lengthSq() < 1e-8) pole = V(0, 0, 1).applyQuaternion(R.hips);
+      const bend = pole.length();
+      if (bend < 0.05) {
+        // (a leg all but straight: which way it bends is not the few millimetres its knee is off the line, or a capture's
+        // knee a little behind it turns the whole leg about for a frame; it is the way it bends just before and after)
+        const sure = Math.max(0, (bend - 0.015) / 0.035), on = bends[S][f].clone().applyQuaternion(D(side + 'UpLeg'));
+        on.addScaledVector(u, -on.dot(u)).normalize();
+        pole = bend < 1e-4 ? on : pole.divideScalar(bend).multiplyScalar(sure).addScaledVector(on, 1 - sure);
+      }
       pole.normalize();
       const l1 = H('shin' + S).distanceTo(H('thigh' + S)), l2 = H('foot' + S).distanceTo(H('shin' + S));
       const toT = target.clone().sub(hip);

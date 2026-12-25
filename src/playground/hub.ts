@@ -79,5 +79,8 @@ hub.append(
     { title: 'Shore', blurb: 'Labadi\'s real beach with the game\'s own sea on it, and time you can slow down or stop: rain that wets the sand and stands on things, a coconut or a car dropped into the water and lifted out, a canoe to hole and sink, jet skis and canoes going past, and walking and driving through the wash.', tests: ['Rain, drying, drops on things', 'Drop it in, lift it out', 'Hole the canoe under the water', 'Wakes from behind, above, the side', 'Prints, wash and wet sand'], href: '/playground/shore.html' },
     { title: 'Surf', blurb: 'The sea itself off Labadi: its waves as they come in, stand up and break over bars, rocks and rips, foam, rain rings, wakes, and everything about them that can be drawn or set.', tests: ['Waves, bars, rocks, rips', 'Rain and grey skies on the sea', 'Boats and their wakes'], href: '/playground/surf.html' },
   ]),
+  family('The people', 'The street\'s own people, one motion at a time, on bare ground.', [
+    { title: 'Motions', blurb: 'Every way the street walks, stands, drinks, dances and sits, on all ten bodies side by side: a seat as high as you like, the legs crossed or not, what is in the hands.', tests: ['Seats from 34 to 80 cm', 'Eighteen ways to have the legs', 'Glass, bottle and phone in the hand'], href: '/playground/hold.html' },
+  ]),
   family('Places', 'One place at a time, in the game\'s materials, nothing of the city round it.', [{ title: 'Beach bars', blurb: 'Any bar of Labadi or Laboma, by day or at night, from its counter, its shelves and the sand.', tests: ['The preset views', 'Day and night', 'A bar just built (&model=)'], href: '/playground/bar.html' }]),
 );

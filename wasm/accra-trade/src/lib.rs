@@ -23,6 +23,7 @@
 mod barlight;
 mod bottles;
 mod drinks;
+mod seats;
 use barlight::BarLamps;
 use drinks::{piece_at, Drinks, Want, BOTTLE};
 use std::collections::HashMap;
@@ -56,6 +57,8 @@ const FIXED: f32 = 12.0;
 const SLOPE: f32 = 0.14;
 /** stands whose ground is asked for at a refresh, four points each */
 const ASK: usize = 128;
+/** floats a stand in `crowd` (wasm/accra-sim hawk.rs STAND_F, src/npc/layout.ts SimStands) */
+const CROWD_F: usize = 47;
 /** floats a recipe and a piece of one in the table (tools/trade/pack.py) */
 const RECIPE: usize = 32;
 const PIECE: usize = 20;
@@ -275,8 +278,9 @@ pub struct Trade {
     drawn: [f32; 20],
     /** the boxes of the recipes walked into: middle, half the size */
     posts: Vec<f32>,
-    /** who stands at each recipe (set_people) */
+    /** who stands at each recipe (set_people), and what in it is sat on and sat at (set_seats: seats.rs) */
     people: Vec<[f32; 17]>,
+    seats: Vec<Vec<seats::Place>>,
     /// each recipe's lamp (set_lamps)
     lamps: Vec<[f32; 3]>,
     /** the stations: middle and reach */
@@ -373,6 +377,7 @@ impl Trade {
             drawn: [0.0; 20],
             posts: Vec::new(),
             people: Vec::new(),
+            seats: Vec::new(),
             lamps: Vec::new(),
             stations: Vec::new(),
             grids: std::array::from_fn(|_| Grid::default()),
@@ -1323,6 +1328,16 @@ impl Trade {
         self.people = t.chunks_exact(17).map(|q| q.try_into().unwrap()).collect();
     }
 
+    /// what in the recipes is sat on, and the tables: eight floats each (seats.rs Place, after the recipe's number)
+    pub fn set_seats(&mut self, t: &[f32]) {
+        self.seats = vec![Vec::new(); self.recipes.len()];
+        for q in t.chunks_exact(8) {
+            if let Some(l) = self.seats.get_mut(q[0] as usize) {
+                l.push(seats::Place::from(q));
+            }
+        }
+    }
+
     /// where each recipe's lamp hangs: three floats a recipe, x, height (below 0: it has none), z
     pub fn set_lamps(&mut self, t: &[f32]) {
         self.lamps = t.chunks_exact(3).map(|q| q.try_into().unwrap()).collect();
@@ -1349,8 +1364,9 @@ impl Trade {
     }
 
     /// the stands open near a place, the nearest `cap` of them, for the street life (wasm/accra-sim hawk.rs set_stands,
-    /// 27 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
-    /// places, four of them, how far the seller's feet are over the foot, and each customer's). The places are sized with the stand; a key is
+    /// CROWD_F floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
+    /// places, four of them, how far the seller's feet are over the foot, and each customer's, what each does; then what each
+    /// sits on, the seller first: seats.rs). The places are sized with the stand; a key is
     /// the stand's for good (the city's its record's number, a placed one's from its seed)
     pub fn crowd(&self, x: f32, y: f32, r: f32, cap: usize, hour: f32) -> Vec<f32> {
         let list = self.around(x, y, r, cap, hour, |s| {
@@ -1360,7 +1376,7 @@ impl Trade {
         // (mornings, the lunch hour and the way home are busiest)
         let peak = |at: f32, wide: f32| (1.0 - ((hour - at) / wide).abs()).max(0.0);
         let rush = 0.35 + 0.4 * peak(7.5, 2.0).max(peak(13.0, 1.8)).max(peak(18.5, 3.0));
-        let mut out = Vec::with_capacity(list.len() * 27);
+        let mut out = Vec::with_capacity(list.len() * CROWD_F);
         for s in list {
             let p = &self.people[s.recipe];
             let key = if s.own >= 0 { s.own as u32 } else { 0x80_0000 | (s.seed & 0x7f_ffff) };
@@ -1375,6 +1391,15 @@ impl Trade {
                 if s.fixed { 0.0 } else { s.ground[0] + up + s.ground[1] * (x * s.cos - z * s.sin) + s.ground[2] * (x * s.sin + z * s.cos) }
             };
             let seller = if self.recipes[s.recipe].level || s.fixed { p[1] * s.size } else { p[1] * s.size + foot(p[0] * s.size, p[2] * s.size, 256) };
+            let mut sits = [0.0f32; 20];
+            let mut own_at = [p[0] * s.size, p[2] * s.size];
+            if p[3] == 1.0 {
+                // (a seller's stool is where it stands, turned as it is; they look the way their stand does)
+                if let Some(q) = self.seat_of(s, p[0], p[2]) {
+                    own_at = [q.x, q.z];
+                    sits[..4].copy_from_slice(&q.over(seller));
+                }
+            }
             let mut at = [0.0f32; 16];
             let mut n = 0;
             for c in 0..(p[4] as usize).min(4) {
@@ -1382,15 +1407,23 @@ impl Trade {
                 let danced = (4000.0..5000.0).contains(&p[13 + c]) && (3.0..17.0).contains(&hour);
                 if s.feet & 16 << c == 0 && !danced {
                     at[12 + n] = p[13 + c];
-                    let (x, z) = (p[5 + c * 2] * s.size, p[6 + c * 2] * s.size);
+                    let (mut x, mut z) = (p[5 + c * 2] * s.size, p[6 + c * 2] * s.size);
+                    if (1000.0..3000.0).contains(&p[13 + c]) {
+                        // (on their own chair, wherever its table's shuffle has put it, and facing as it does)
+                        if let Some(q) = self.seat_of(s, p[5 + c * 2], p[6 + c * 2]) {
+                            (x, z, at[12 + n]) = (q.x, q.z, (p[13 + c] / 1000.0).floor() * 1000.0 + q.faces);
+                            sits[4 + n * 4..8 + n * 4].copy_from_slice(&q.over(foot(x, z, 1 << c)));
+                        }
+                    }
                     (at[n * 2], at[n * 2 + 1], at[8 + n]) = (x, z, foot(x, z, 1 << c));
                     n += 1;
                 }
             }
-            out.extend_from_slice(&[key as f32, s.x, s.y, s.z, -s.sin.atan2(s.cos), busy, p[0] * s.size, p[2] * s.size, p[3], n as f32]);
+            out.extend_from_slice(&[key as f32, s.x, s.y, s.z, -s.sin.atan2(s.cos), busy, own_at[0], own_at[1], p[3], n as f32]);
             out.extend_from_slice(&at[..8]);
             out.push(seller);
             out.extend_from_slice(&at[8..]);
+            out.extend_from_slice(&sits);
         }
         out
     }
@@ -2238,7 +2271,7 @@ mod tests {
         }
         t.grounded();
         let c = t.crowd(100., 50., 50., 8, 12.);
-        assert_eq!((c.len(), c[9]), (27, 2.0));
+        assert_eq!((c.len(), c[9]), (CROWD_F, 2.0));
         assert_eq!(c[25], 0.0);
         let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} is not {b}: {c:?}");
         near(c[3], 5.0 + RAISED);

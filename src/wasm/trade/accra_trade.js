@@ -78,8 +78,9 @@ export class Trade {
     }
     /**
      * the stands open near a place, the nearest `cap` of them, for the street life (wasm/accra-sim hawk.rs set_stands,
-     * 27 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
-     * places, four of them, how far the seller's feet are over the foot, and each customer's). The places are sized with the stand; a key is
+     * CROWD_F floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
+     * places, four of them, how far the seller's feet are over the foot, and each customer's, what each does; then what each
+     * sits on, the seller first: seats.rs). The places are sized with the stand; a key is
      * the stand's for good (the city's its record's number, a placed one's from its seed)
      * @param {number} x
      * @param {number} y
@@ -554,6 +555,15 @@ export class Trade {
         const ptr0 = passArrayF32ToWasm0(recs, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.trade_set_placed(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * what in the recipes is sat on, and the tables: eight floats each (seats.rs Place, after the recipe's number)
+     * @param {Float32Array} t
+     */
+    set_seats(t) {
+        const ptr0 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.trade_set_seats(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * the recipes' solid boxes, seven floats each (the recipe, its middle and size in the stand's frame): a stand is

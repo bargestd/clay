@@ -15,7 +15,8 @@
 //! the first vehicles driven into another of that kind ("same road", "another road"); RING=1 each vehicle standing on a
 //! ring once a minute and what holds it; TRACE_NODE=<node> everyone near that junction the first time it is stuck past a
 //! minute; TRACE_DE=<directed edge> TRACE_T=<s> everyone on it and bound for it then; DBG=1 the lights' count;
-//! PEOPLE=<people.json> that pack's clips (with Mixamo's, people start, stop and turn as they do in the game).
+//! CLIPS=<clips.bin> that file's clips (a staged one) in place of the live ones.
+use accra_clips::{rows, Store};
 use accra_sim::Sim;
 use std::collections::BTreeMap;
 
@@ -31,33 +32,20 @@ fn main() {
     // length, width, wheel radius, role, weight (lib.rs MODEL_STRIDE): the eight roles' own models
     let sizes = [4.45, 1.7, 0.31, 3.8, 1.64, 0.29, 4.6, 1.84, 0.365, 5.3, 1.8, 0.37, 5.0, 1.72, 0.33, 7.6, 2.4, 0.47, 12.8, 2.6, 0.5, 2.0, 0.8, 0.3];
     let models: Vec<f32> = (0..8).flat_map(|m| [sizes[m * 3], sizes[m * 3 + 1], sizes[m * 3 + 2], m as f32, 1.0]).collect();
-    let mut clips = [0.0f32; 120];
-    for k in 0..20 {
-        clips[k * 3] = k as f32 * 40.0;
-        clips[k * 3 + 1] = 32.0;
-        clips[k * 3 + 2] = if k < 8 { 1.15 } else if k == 18 { 2.13 } else if k == 19 { 1.15 } else { 0.0 };
-    }
-    // (PEOPLE=<people.json>: that pack's clips instead, Mixamo's starts, stops and turns with them)
-    if let Ok(pj) = std::env::var("PEOPLE") {
-        let text = std::fs::read_to_string(&pj).expect("people.json");
-        let list = &text[text.find("\"clips\":[").expect("clips")..];
-        let list = &list[..list.find(']').unwrap()];
-        let num = |rec: &str, key: &str| -> f32 {
-            let at = rec.find(key).map(|k| k + key.len()).unwrap_or(rec.len());
-            rec[at..].chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-').collect::<String>().parse().unwrap_or(0.0)
-        };
-        for (k, rec) in list.split('}').filter(|r| r.contains("\"len\"")).take(40).enumerate() {
-            clips[k * 3] = num(rec, "\"row\":");
-            clips[k * 3 + 1] = num(rec, "\"len\":");
-            clips[k * 3 + 2] = num(rec, "\"stride\":");
-        }
-    }
+    // the clips as the page has them (CLIPS=<path>, else the live file): first row, frames, stride (m a cycle), rows
+    let from = std::env::var("CLIPS").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/clips.bin").into());
+    let st = Store::read(&std::fs::read(&from).expect("clips.bin")).unwrap();
+    let lay = rows::layout(&st, 7, false);
+    let clips: Vec<f32> = lay.table.iter().flat_map(|k| [k[0], k[1], k[2]]).collect();
+    let table: Vec<f32> = lay.table.iter().zip(&st.clips).flat_map(|(k, c)| [k[0], k[1], k[2], k[3], c.flags as f32, c.legs as f32]).collect();
     // the eight people as public/data/v1/npc/people.json has them (simcheck.rs)
     let variants = [0.0, 0.0, 32.0, 0.0, 1.0, 0.0, 1.0, 1.0, 33.0, 2.0, 1.0, 0.0, 0.0, 0.0, 48.0, 0.0, 1.0, 0.0, 1.0, 1.0, 32.0, 0.0, 1.0, 0.0,
         1.0, 1.0, 38.0, 2.0, 1.0, 0.0, 0.0, 0.0, 96.0, 1.0, 1.0, 0.0, 1.0, 1.0, 34.0, 2.0, 1.0, 0.0, 0.0, 3.0, 8.0, 1.0, 1.0, 0.0];
     let seed: u32 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(12345);
     let mut sim = Sim::new(&data, &cfg, &models, &clips, &variants, seed);
     assert!(sim.ok(), "not a lane graph");
+    // (nobody sits here: no legs for them)
+    sim.set_clips(&table, &[], (lay.rows + lay.legs) as f32);
     unsafe {
         std::slice::from_raw_parts_mut(sim.kz_ptr(), sim.n_parking()).fill(0.0);
         std::slice::from_raw_parts_mut(sim.wz_ptr(), sim.n_wander()).fill(0.0);

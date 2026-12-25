@@ -31,8 +31,9 @@ export class Trade {
     count(mesh: number): number;
     /**
      * the stands open near a place, the nearest `cap` of them, for the street life (wasm/accra-sim hawk.rs set_stands,
-     * 27 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
-     * places, four of them, how far the seller's feet are over the foot, and each customer's). The places are sized with the stand; a key is
+     * CROWD_F floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
+     * places, four of them, how far the seller's feet are over the foot, and each customer's, what each does; then what each
+     * sits on, the seller first: seats.rs). The places are sized with the stand; a key is
      * the stand's for good (the city's its record's number, a placed one's from its seed)
      */
     crowd(x: number, y: number, r: number, cap: number, hour: number): Float32Array;
@@ -202,6 +203,10 @@ export class Trade {
      */
     set_placed(recs: Float32Array): void;
     /**
+     * what in the recipes is sat on, and the tables: eight floats each (seats.rs Place, after the recipe's number)
+     */
+    set_seats(t: Float32Array): void;
+    /**
      * the recipes' solid boxes, seven floats each (the recipe, its middle and size in the stand's frame): a stand is
      * solid as the one box round them
      */
@@ -300,6 +305,7 @@ export interface InitOutput {
     readonly trade_set_near_cap: (a: number, b: number) => void;
     readonly trade_set_people: (a: number, b: number, c: number) => void;
     readonly trade_set_placed: (a: number, b: number, c: number) => void;
+    readonly trade_set_seats: (a: number, b: number, c: number) => void;
     readonly trade_set_solids: (a: number, b: number, c: number) => void;
     readonly trade_stations_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly trade_total: (a: number) => number;

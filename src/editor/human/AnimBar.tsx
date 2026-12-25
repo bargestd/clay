@@ -25,6 +25,7 @@ import { Toggle } from '@sculptor/ui/controls';
 import GraduatedSlider, { type GraduatedSliderMark } from '@sculptor/ui/GraduatedSliderView';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import type { ClipInfo } from '../../human/rig/clips';
+import { clipTitle } from '../../npc/clipNames';
 import { usePose, type PoseEditor } from './pose';
 import './anim.css';
 
@@ -60,19 +61,21 @@ function Glyph({ name, size = 18 }: { name: keyof typeof GLYPHS; size?: number }
 
 // ---- the clips by how they were made (the bar's menu, the Anim panel's lists)
 export const CLIP_KINDS = [
-  { id: 'mixamo', title: 'Motion capture', hint: 'Captured walks, runs, starts, stops, turns and reactions (Mixamo)' },
+  { id: 'mixamo', title: 'Motion capture', hint: 'Captured walks, runs, turns, reactions, seated, swimming and the player\'s own (Mixamo)' },
+  { id: 'rocketbox', title: 'At the bars', hint: 'Sitting at a table, drinking, dancing: captured (Microsoft Rocketbox)' },
+  { id: 'mocap', title: 'Free motion capture', hint: 'Crouching, old age, jumps, vaults and climbs (CMU, 100STYLE, parkour takes)' },
   { id: 'spiderbench', title: 'Hand-keyed: idles & gestures', hint: 'Standing, talking, listening, the phone, a wave: keyed by hand (spiderbench)' },
   { id: 'gait', title: 'Procedural gait', hint: 'Walks under a load, carried or on the head: made by the gait solver' },
   { id: 'other', title: 'Other', hint: 'Clips whose making the pack does not say' },
 ] as const;
 export type ClipKind = (typeof CLIP_KINDS)[number]['id'];
-export const kindOf = (c: ClipInfo): ClipKind => (c.made === 'mixamo' || c.made === 'spiderbench' || c.made === 'gait' ? c.made : 'other');
+export const kindOf = (c: ClipInfo): ClipKind => (CLIP_KINDS.some((k) => k.id === c.made) ? c.made as ClipKind : 'other');
 /** the kinds that have clips, each with its clips in the pack's order */
 export function clipGroups(clips: readonly ClipInfo[]): ((typeof CLIP_KINDS)[number] & { clips: ClipInfo[] })[] {
   return CLIP_KINDS.map((k) => ({ ...k, clips: clips.filter((c) => kindOf(c) === k.id) })).filter((g) => g.clips.length > 0);
 }
 /** a clip's name, with what it is when it is not a loop (a start, a stop, a turn, once) */
-export const clipLabel = (c: ClipInfo): string => `${c.name}${c.kind && c.kind !== 'loop' ? ` (${c.kind})` : ''}`;
+export const clipLabel = (c: ClipInfo): string => clipTitle(c.name);
 
 /** a time (s) as the bar shows it */
 const secs = (t: number) => `${t.toFixed(2)} s`;
@@ -112,7 +115,7 @@ export function AnimBar({ pe }: { pe: PoseEditor }) {
     // (a fieldset: every control off until the clips are in)
     <fieldset className="chm-animbar" aria-label="Animation" disabled={!info}>
       <div className="chm-ab-controls">
-        <div className="chm-ab-info" title={info ? `${clipLabel(info)}: ${kind?.title ?? ''}, ${frames} frames at ${fps} a second, ${info.kind === 'loop' ? 'a loop' : 'played once'}` : 'Loading the clips…'}>
+        <div className="chm-ab-info" title={info ? `${clipLabel(info)} (${info.name}): ${kind?.title ?? ''}, ${frames} frames at ${fps} a second, ${info.kind === 'loop' ? 'a loop' : 'played once'}` : 'Loading the clips…'}>
           {info ? <><b>{clipLabel(info)}</b><span>{kind?.title}</span><span>{frames} frames · {fps} fps</span></> : <span>Loading the clips…</span>}
         </div>
         <div className="chm-ab-buttons" role="toolbar" aria-label="Playback">
@@ -315,7 +318,7 @@ function ClipMenu({ clips, clip, onPick }: { clips: readonly ClipInfo[]; clip: s
     <>
       <button type="button" className="chm-ab-clip" aria-haspopup="menu" aria-expanded={!!anchor} title="Another clip: the clips by how they were made"
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
-        <Glyph name="film" size={14} /><span>{clip}</span><ChevronDown size={14} />
+        <Glyph name="film" size={14} /><span>{clipTitle(clip)}</span><ChevronDown size={14} />
       </button>
       {anchor && (
         <Popover anchor={anchor} className="chm-clipmenu" onClose={close}>
@@ -325,8 +328,8 @@ function ClipMenu({ clips, clip, onPick }: { clips: readonly ClipInfo[]; clip: s
               <div className="chm-clipmenu-list" role="menu" aria-label={g.title}>
                 {g.clips.map((c) => (
                   <button key={c.name} type="button" role="menuitemradio" aria-checked={c.name === clip} className={c.name === clip ? 'on' : ''} data-autofocus={c.name === clip || undefined}
-                    title={`${clipLabel(c)}: ${c.len} frames${c.kind === 'loop' ? ', a loop' : ''}`} onClick={() => { onPick(c.name); close(); }}>
-                    <span>{c.name}</span>{c.kind && c.kind !== 'loop' && <small>{c.kind}</small>}
+                    title={`${clipLabel(c)} (${c.name}): ${c.len} frames${c.kind === 'loop' ? ', a loop' : ''}`} onClick={() => { onPick(c.name); close(); }}>
+                    <span>{clipLabel(c)}</span>{c.kind && c.kind !== 'loop' && <small>{c.kind}</small>}
                   </button>
                 ))}
               </div>

@@ -79,7 +79,7 @@ pub(crate) fn kerb_up(q: f32, hw: f32) -> f32 {
 }
 pub(crate) const T_LOAD: u8 = 1;
 pub(crate) const T_OLD: u8 = 2;
-const T_CHILD: u8 = 4;
+pub(crate) const T_CHILD: u8 = 4;
 /// in a school's colours
 const T_UNIFORM: u8 = 8;
 
@@ -142,6 +142,8 @@ pub const SF_HAT: u8 = 4;
 pub const SF_LOAD: u8 = 8;
 pub const SF_DRESSY: u8 = 16;
 pub const SF_SPORT: u8 = 32;
+/// a skirt or a dress: they sit with their knees together (sit.rs)
+pub const SF_SKIRT: u8 = 64;
 impl Slot {
     pub fn from(t: &[f32]) -> Slot {
         Slot { live: t[0] > 0.5, age: (t[1] as u8).min(3), female: t[2] > 0.5, walk: t[3] as u8, stride: t[4], row: t[5], shoe: (t[6] as u8).min(2), flags: t[7] as u8,
@@ -152,6 +154,7 @@ impl Slot {
     pub fn kind_bits(&self) -> u16 {
         (if self.flags & SF_LOAD != 0 { VK_LOAD } else { 0 }) | (if self.flags & SF_BEACH != 0 { VK_BEACH } else { 0 })
             | (if self.flags & SF_DRESSY != 0 { VK_FORMAL } else { 0 }) | (if self.flags & SF_SPORT != 0 { VK_SPORT } else { 0 })
+            | (if self.flags & SF_SKIRT != 0 { VK_SKIRT } else { 0 })
     }
 }
 
@@ -208,7 +211,7 @@ const PAT_KAFTAN: u32 = 13;
 const PAT_TIE: u32 = 14;
 /// the wax prints: ripples, fronds, beads, a tortoise's shell
 const PAT_WAX: [u32; 4] = [8, 9, 10, 12];
-// a bottom's finish (look2's bits 20 and 21)
+// a bottom's finish (look2's bits 20 and 21; bit 22: one of Adam's in a skirt, laid on the lap when they sit)
 const FIN_JEANS: u32 = 1;
 const FIN_CHINO: u32 = 2;
 /// the shapes of a body (VK_*) an outfit asks for
@@ -335,17 +338,28 @@ pub const C_WALK_BACK: u8 = 35;
 pub const C_REACT: u8 = 36;
 pub const C_REACT_L: u8 = 37;
 pub const C_COWER: u8 = 38;
-/// the bars' (tools/npc/people/bar.py; Quality.barLife, a pack without them has nobody seated): at a table, a man's, a
-/// woman's and a man leaning in; back in a chair, his and hers; standing with a drink; dancing
-pub const C_SIT: u8 = 39;
-pub const C_SIT_F: u8 = 40;
-pub const C_SIT_TALK: u8 = 41;
-pub const C_LOUNGE: u8 = 42;
-pub const C_LOUNGE_F: u8 = 43;
-pub const C_DRINK: u8 = 44;
-pub const C_DRINK_F: u8 = 45;
-pub const C_DANCE: u8 = 46;
-pub const C_DANCE_F: u8 = 47;
+/// the bars' (Quality.barLife 2): standing with a drink; dancing. After them those who sit, picked by what the pack says of
+/// each and not by number (sit.rs)
+pub const C_DRINK: u8 = 39;
+pub const C_DRINK_F: u8 = 40;
+pub const C_DANCE: u8 = 41;
+pub const C_DANCE_F: u8 = 42;
+// the phone (tools/npc/hands_bake.mjs; after the seated ones): on a call, standing (a man, a woman, in the left hand), typing (a man with both, a woman with
+// one), and walking: on a call the same three, the phone only held
+pub const C_CALL: u8 = 78;
+pub const C_CALL_F: u8 = 79;
+pub const C_CALL_L: u8 = 80;
+pub const C_TEXT: u8 = 81;
+pub const C_TEXT_F: u8 = 82;
+pub const C_WALK_CALL: u8 = 83;
+pub const C_WALK_HOLD: u8 = 86;
+
+/// someone standing with their phone: which way, of a man's, a woman's, by their seed. The old look at theirs as they did
+fn phone_clip(clip: &[[f32; 3]; crate::N_CLIP], female: bool, seed: u32) -> u8 {
+    let k = match hash32(seed ^ 0xF04E) % 10 { 0..=2 => if female { C_CALL_F } else { C_CALL }, 3 | 4 => C_CALL_L, 5..=7 => if female { C_TEXT_F } else { C_TEXT }, _ => C_PHONE };
+    if clip[k as usize][0] > 0.5 { k } else { C_PHONE }
+}
+fn on_phone(clip: u8) -> bool { clip == C_PHONE || (C_CALL..=C_TEXT_F).contains(&clip) }
 
 // a clip played once from its first frame, and what it is for
 const ONCE_START: u8 = 1;
@@ -412,6 +426,8 @@ pub struct Peds {
     pub clip_rate: Vec<f32>,
     /// the pose being left (an absolute frame row) and when the change began
     pub clipb: Vec<f32>,
+    /// the legs of one who sits: their row (accra-clips seat.rs), read only while the clip is one of those
+    pub legs: Vec<u16>,
     pub clipb_t: Vec<f32>,
     pub x: Vec<f32>,
     pub y: Vec<f32>,
@@ -445,6 +461,8 @@ pub struct Peds {
     pub lean: Vec<u8>,
     pub lean_to: Vec<u8>,
     pub brace: Vec<f32>,
+    /// the head of one who sits, turned to whoever they look at (gaze.rs)
+    pub gaze: Vec<crate::gaze::Gaze>,
     /// their look round at the kerb (s since it began), what they watch (a vehicle coming: where, east and north, and
     /// until when it counts), and when they last let something they carried drop (the game picks it up: game.rs)
     pub look_t: Vec<f32>,
@@ -467,9 +485,9 @@ impl Peds {
             side: vec![1; cap], dir: vec![1; cap], s: f(), off: f(), raise: f(), speed: f(), state: b(), timer: f(),
             wait_kind: b(), wait_d: b(), cs: f(), cq: f(), cvq: f(), cq_to: f(), cq0: f(), react: b(), react_t: f(), cnext: vec![NONE; cap], variant: b(),
             c_top: f(), c_bot: f(), c_out: f(), c_acc: f(), look: f(), skin: f(), shoe: f(), look2: f(), build: f(), traits: b(), load: b(), scale: f(), seed: vec![0; cap], flags: b(), dog_col: f(),
-            clip: b(), clip_t0: f(), clip_rate: f(), clipb: f(), clipb_t: vec![-10.0; cap], x: f(), y: f(), z: f(), h: f(),
+            clip: b(), clip_t0: f(), clip_rate: f(), clipb: f(), legs: vec![0; cap], clipb_t: vec![-10.0; cap], x: f(), y: f(), z: f(), h: f(),
             ox: f(), oy: f(), oz: f(), oh: f(), spot: vec![NONE; cap], home: vec![NONE; cap], goal: vec![NONE; cap],
-            play: f(), play_key: vec![0; cap], play_n: vec![0; cap], aside: f(), aside_to: f(), aside_pend: f(), aside_t: f(), hyaw: f(), hpitch: b(), lean: b(), lean_to: b(), brace: f(), look_t: f(),
+            play: f(), play_key: vec![0; cap], play_n: vec![0; cap], aside: f(), aside_to: f(), aside_pend: f(), aside_t: f(), hyaw: f(), hpitch: b(), lean: b(), lean_to: b(), brace: f(), gaze: vec![Default::default(); cap], look_t: f(),
             watch_x: f(), watch_y: f(), watch_t: vec![-1.0; cap], drop_t: vec![-100.0; cap], once: b(), once_t0: f(), once_end: f(),
         }
     }
@@ -622,7 +640,8 @@ impl Sim {
         if p.clip[i] != clip {
             let c = self.clip[p.clip[i] as usize];
             let fr = ((self.t - p.clip_t0[i]) * p.clip_rate[i] * 30.0).rem_euclid(c[1]);
-            p.clipb[i] = c[0] + fr;
+            let (n, k) = (self.clip_rows[p.clip[i] as usize][0], self.clip_rows[p.clip[i] as usize][1]);
+            p.clipb[i] = c[0] + (fr * k).min(n - 0.01);
             p.clipb_t[i] = self.t;
             p.clip[i] = clip;
             p.clip_t0[i] = self.t - unit(hash32(p.seed[i] ^ self.step_no)) * 3.0;
@@ -759,6 +778,10 @@ impl Sim {
             else if tr & T_OLD != 0 && self.var_f[p.variant[i] as usize] == 0 && speed < 0.98 { C_WALK_OLD }
             // reading a phone, not in a hurry
             else if tr & T_CHILD == 0 && sd >> 28 == 3 && fl & PF_DOG == 0 && speed < 1.25 { if female && mocap { C_WALK_PHONE_F } else { C_WALK_PHONE } }
+            // on a call (in the right hand or the left), or the phone in the hand as they go
+            else if tr & T_CHILD == 0 && sd >> 28 == 5 && fl & PF_DOG == 0 && speed < 1.7 && self.has_clip(C_WALK_HOLD) {
+                match sd >> 24 & 15 { 0..=5 => C_WALK_CALL + female as u8, 6..=8 => C_WALK_CALL + 2, _ => C_WALK_HOLD }
+            }
             // (the plain walk of their sex as well as their own: a person whose own walk is the brisk one, at a plain
             // walking pace, played it in slow motion). A woman has her own quick-stepping and brisk walks, a man his hurried one
             else if female && mocap { cadence(&[own, C_WALK_F, C_WALK_F_QUICK, C_WALK_F_BRISK]) }
@@ -1089,7 +1112,7 @@ impl Sim {
         p.look[i] = ((style + if female { 8 } else { 0 }) << 5 | mask << 9 | hair_col << 22) as f32;
         p.skin[i] = skin;
         p.shoe[i] = shoe;
-        p.look2[i] = (sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 | (female as u32) << 9) as f32;
+        p.look2[i] = (sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 | (female as u32) << 9 | ((s.flags & SF_SKIRT != 0) as u32) << 22) as f32;
         // build: Adam's bodies are their own shapes; a little either way
         let b = unit(h(37));
         p.build[i] = if child { -0.02 + 0.04 * b } else if jog { -0.04 + 0.05 * b } else if b < 0.16 { -0.06 + 0.03 * unit(h(38)) } else if b < 0.80 { -0.03 + 0.06 * unit(h(38)) } else { 0.04 + 0.1 * unit(h(38)) };
@@ -1284,6 +1307,7 @@ impl Sim {
         p.lean[i] = 0;
         p.lean_to[i] = 0;
         p.brace[i] = 0.0;
+        p.gaze[i] = Default::default();
         p.watch_t[i] = -1.0;
         p.drop_t[i] = -100.0;
         p.look_t[i] = 0.0;
@@ -1495,7 +1519,7 @@ impl Sim {
         let clip = if kind >= 2 { [C_IDLE, C_IDLE + 1, C_PHONE, C_IDLE + 3, C_IDLE + 2][(pick % 5) as usize] }
             else if vendor { [C_IDLE + 4, C_IDLE + 2, C_IDLE + 1, C_TALK + 1][(pick % 4) as usize] }
             else { [C_TALK, C_TALK + 2, C_IDLE + 1, C_PHONE][(pick % 4) as usize] };
-        p.clip[i] = clip;
+        p.clip[i] = if clip == C_PHONE { phone_clip(&self.clip, self.var_f[p.variant[i] as usize] != 0, seed) } else { clip };
         p.clip_t0[i] = -unit(hash32(seed ^ 3)) * 8.0;
         p.clip_rate[i] = 0.9 + 0.2 * unit(hash32(seed ^ 4));
         p.clipb_t[i] = -10.0;
@@ -1621,6 +1645,7 @@ impl Sim {
                         p.oz[i] = p.z[i];
                         p.oh[i] = p.h[i];
                         p.clip[i] = [C_IDLE, C_IDLE + 1, C_PHONE, C_TALK, C_IDLE + 3, C_TALK + 2][(hsh >> 20) as usize % 6];
+                        if p.clip[i] == C_PHONE { p.clip[i] = phone_clip(&self.clip, self.var_f[p.variant[i] as usize] != 0, hsh) }
                         p.clip_t0[i] = -unit(hsh.rotate_right(6)) * 8.0;
                         p.clip_rate[i] = 0.9 + 0.2 * unit(hsh.rotate_right(14));
                         p.clipb_t[i] = -10.0;
@@ -2291,6 +2316,7 @@ impl Sim {
             let kind = self.g.wkind[gk];
             let wait = match kind { 2 => 0.5 + 6.0 * self.rng.f(), 4 => 8.0 + 40.0 * self.rng.f(), _ => 3.0 + 18.0 * self.rng.f() };
             let clip = [C_IDLE, C_IDLE + 1, C_PHONE, C_TALK, C_IDLE + 3, C_IDLE + 2][self.rng.below(6) as usize];
+            let clip = if clip == C_PHONE { phone_clip(&self.clip, self.var_f[self.p.variant[i] as usize] != 0, self.p.seed[i]) } else { clip };
             let p = &mut self.p;
             p.x[i] = gx + ox;
             p.y[i] = gy + oy;
@@ -2356,6 +2382,9 @@ impl Sim {
             if self.p.kind[i] == K_AREA {
                 self.step_area(i);
                 continue;
+            }
+            if self.p.kind[i] == K_STALL {
+                self.step_seated(i);
             }
             if self.p.kind[i] == K_HAWK {
                 self.step_hawk(i);
@@ -2463,6 +2492,15 @@ impl Sim {
                             }
                             if self.p.play[i] > 0.0 {
                                 pace = 2.4 + 0.9 * unit(self.p.play_key[i]);
+                            }
+                        }
+                        // shots heard: away from them, at a run, back the way they came if they were going to them
+                        if self.alarm[3] > self.t {
+                            let (dx, dy) = (self.p.x[i] - self.alarm[0], self.p.y[i] - self.alarm[1]);
+                            if dx * dx + dy * dy < self.alarm[2] * self.alarm[2] {
+                                pace = 3.1 + 1.3 * unit(hash32(self.p.seed[i] ^ 0xA1A));
+                                let (a, d) = (self.g.at(e, self.p.s[i]), self.p.dir[i] as f32);
+                                if self.p.once[i] == 0 && (dx * a.tx + dy * a.ty) * d < -2.0 { self.p.dir[i] = -self.p.dir[i]; }
                             }
                         }
                         // in a turn: round, as far as its steps carry them (nearly on the spot); left or right, a little
@@ -2703,8 +2741,8 @@ impl Sim {
                         // (the way they wait: some step back while it is not clear, some look at their phone after a while)
                         let style = unit(hash32(self.p.seed[i] ^ 0x5714));
                         self.p.aside_to[i] = if lean_in { -0.12 } else if !go && style < 0.35 && self.street_off & 4 == 0 { 0.3 + 0.25 * style } else { 0.0 };
-                        if !go && waited > 8.0 && style > 0.75 && self.has_clip(C_PHONE) && self.p.clip[i] != C_PHONE && self.street_off & 4 == 0 {
-                            self.set_clip(i, C_PHONE, 1.0);
+                        if !go && waited > 8.0 && style > 0.75 && self.has_clip(C_PHONE) && !on_phone(self.p.clip[i]) && self.street_off & 4 == 0 {
+                            self.set_clip(i, phone_clip(&self.clip, self.var_f[self.p.variant[i] as usize] != 0, self.p.seed[i]), 1.0);
                         }
                         if go {
                             self.p.state[i] = S_CROSS;

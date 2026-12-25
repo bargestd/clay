@@ -25,7 +25,7 @@ export const NV_OFF = 4, NP_OFF = NV_OFF + NV_CAP * NV_REC, NEAR_LEN = NP_OFF + 
 /** commands (game -> street), CMD_REC floats each: what, the street's slot and key, then for a person handed back their
  *  place (east, north, height) and yaw */
 export const CMD_REC = 8;
-export const CMD = { takeCar: 1, takePerson: 2, givePerson: 3 } as const;
+export const CMD = { takeCar: 1, takePerson: 2, givePerson: 3, alarm: 4 } as const;
 /** obstacles older than this are not believed (the game stopped, or its worker stalled): ms */
 const STALE_MS = 400;
 

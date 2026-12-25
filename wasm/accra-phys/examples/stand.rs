@@ -1,22 +1,12 @@
 // does the powered ragdoll stand with no push? prints hips height, chest tilt, mode every 0.1 s
-use accra_phys::anim::{Anim, BonePose, Local, HIPS, NB};
+use accra_phys::anim::{BonePose, Local, HIPS, NB};
 use accra_phys::ragdoll::Ragdoll;
 use accra_phys::world::{groups, Phys, DT, G_ALL, G_GROUND};
 use rapier3d::prelude::*;
+mod pack;
 fn main() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
-    let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}people.json")).unwrap()).unwrap();
-    let bin = std::fs::read(format!("{root}people.bin")).unwrap();
-    let frames = meta["frames"].as_u64().unwrap() as usize;
-    let skeletons = meta["skeletons"].as_u64().unwrap() as usize;
-    let w = NB * 3 + NB * (skeletons - 1);
-    let off = meta["anim"].as_u64().unwrap() as usize;
-    let halves: Vec<u16> = bin[off..off + frames * w * 8].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    let heads: Vec<f32> = meta["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>()).collect();
-    let cj = meta["clips"].as_array().unwrap();
-    let clips: Vec<f32> = cj.iter().flat_map(|c| [c["row"].as_f64().unwrap() as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]).collect();
-    let idle = cj.iter().position(|c| c["name"] == "idle").unwrap();
-    let anim = Anim::new(&halves, frames, skeletons, &heads, &clips);
+    let p = pack::pack();
+    let (idle, anim) = (p.at("idle"), p.anim());
     let mut ph = Phys::new();
     ph.w.colliders.insert(ColliderBuilder::cuboid(500.0, 1.0, 500.0).translation(Vector::new(0.0, -1.0, 0.0)).friction(1.0).collision_groups(groups(G_GROUND, G_ALL)).build());
     let mut l = Local::default();

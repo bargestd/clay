@@ -35,9 +35,8 @@ export const N_SHAPE = HOLD0 + HOLDS.length;
 export const FINGER_W = N_FINGER * 3 + 6 + 2;
 export const HOLD_AT = N_FINGER * 3 + 6;
 
-/** people.json `fingers`: the finger bones' parents, each skeleton's rest finger joints (null: none), which hands each
- *  clip holds something in (a bit a hand: 1 the left, 2 the right) */
-export interface FingerMeta { parents: number[]; rest: (number[] | null)[]; grips: Record<string, number>; holds?: { name: string; by: (Hold | null)[] }[] }
+/** people.json `fingers`: the finger bones' parents, each skeleton's rest finger joints (null: none) */
+export interface FingerMeta { parents: number[]; rest: (number[] | null)[]; holds?: { name: string; by: (Hold | null)[] }[] }
 /** a body's right hand round a thing: its fifteen finger joints' turns (an axis times an angle each), the hand's about its
  *  wrist, the thing's lip, way up and front, in the body's rest */
 export interface Hold { fingers: number[]; turn: number[]; wrist: number[]; lip: number[]; up: number[]; front: number[] }
@@ -91,10 +90,9 @@ export function fingerTexture(meta: FingerMeta | undefined, skeletons: number): 
 }
 
 /** the clips whose hands grip, as [first row, hands] (rows of the rig's skeleton; a record's row less its skeleton's
- *  offset) */
-export function gripRows(meta: FingerMeta | undefined, clips: readonly { name: string; row: number }[]): [number, number][] {
-  if (!meta) return [];
-  return clips.filter((c) => meta.grips[c.name]).map((c) => [c.row, meta.grips[c.name]] as [number, number]);
+ *  offset). `grips` (clips.json): which hands a clip holds something in, by name (a bit a hand: 1 the left, 2 the right) */
+export function gripRows(grips: Readonly<Record<string, number>>, clips: readonly { name: string; row: number }[]): [number, number][] {
+  return clips.filter((c) => grips[c.name]).map((c) => [c.row, grips[c.name]] as [number, number]);
 }
 
 /** GLSL: what a person who drinks has in their hand, theirs for good (`look`: the record's look number): one of sixteen, the

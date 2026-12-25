@@ -62,7 +62,7 @@ impl Rage {
 
 #[wasm_bindgen]
 impl Game {
-    /// How the road-rage pack's clips play (rage.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
+    /// How the road-rage pack's clips play (clips.game.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
     /// the game's clips, whole (1), seated (1), a still pose's seconds held, then its path (nine x, z points).
     pub fn set_rage(&mut self, meta: &[f32]) {
         if self.anim.is_none() {
@@ -72,7 +72,7 @@ impl Game {
         self.set_clip_moves(meta);
     }
 
-    /// How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
+    /// How a pack's clips play as moves of the whole body or gestures (clips.game.json): per clip 22 numbers as
     /// set_rage takes them
     pub fn set_clip_moves(&mut self, meta: &[f32]) {
         let Some(a) = self.anim.as_mut() else { return };
@@ -94,7 +94,7 @@ impl Game {
         }
     }
 
-    /// Person `slot` plays clip `clip` (the game's clips: people.json's, then rage.json's) for `secs` (0: once, its
+    /// Person `slot` plays clip `clip` (the game's clips: clips.json's, then clips.game.json's) for `secs` (0: once, its
     /// own length), turning to face a city point (x, y, z) when `aim`; `queue`: after the one it plays. False when there
     /// is no such person, or they are down.
     pub fn char_gesture(&mut self, slot: i32, clip: u32, secs: f32, x: f64, y: f64, z: f64, aim: bool, queue: bool) -> bool {

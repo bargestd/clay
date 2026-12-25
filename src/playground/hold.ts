@@ -1,12 +1,14 @@
-// The people drinking at the beach bars on a page of their own (playground/hold.html, dev only; Kobina, 22 Dec 2026: "You can
-// make a play ground to test things in isolation first"): the game's own people (src/npc/materials.ts), the bars' drinking
-// motions, the hands closed round a glass and a bottle (src/npc/fingers.ts) and the drinks in them (src/render/heldDrinks.ts),
-// on bare ground under a sun. Nothing of the city, no simulation: their records are written here.
-//   ?who=man-2,woman   which bodies (all ten without it); &clip=drink|drinkF|both, or any of the pack's own (walkPhone, phone,
-//   walkLoad, idle: what their hands do); &pick=0..15 what they hold (one each otherwise)
+// The street's motions on a page of their own (playground/hold.html, from the hub, dev only; Kobina, 22 Dec 2026: "You can
+// make a play ground to test things in isolation first"): the game's own people (src/npc/materials.ts) in any clip of the
+// street's and the bars' (clips.bin), seated ones on a stool as high as asked with any legs that go with the clip, the hands
+// closed round a glass, a bottle or a phone (src/npc/fingers.ts) and the drinks in them (src/render/heldDrinks.ts), on bare
+// ground under a sun. Nothing of the city, no simulation: their records are written here.
+//   ?who=man-2,woman   which bodies (all ten without it); &wear=skirt|dress|shorts.. what they wear, by the outfit's name
+//   &clip=both (the two drinking) or any of the street's (sitTable, walkPhone, gndCross ..); &legs=over the legs' pose;
+//   &seat=0.43 (m); &pick=0..15 what they hold (one each otherwise)
 //   &t=1.4   the motion's second (without it, it plays); &q=low|medium|high|ultra; &level=0..3 the people's mesh
 //   &cam=x,y,z&to=x,y,z&fov=   metres, they stand along x and face +z; drag and wheel otherwise
-// window.__hold: { ready, look(cam, to, fov), at(t), pick(k), draw() }
+// window.__hold: { ready, look(cam, to, fov), at(t), set({ clip, legs, seat }), draw() }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getQuality } from '../core/quality';
@@ -14,9 +16,12 @@ import { fetchOutfit, humanGeometry, loadHumans, loadPeople } from '../npc/asset
 import { H } from '../npc/layout';
 import type { StreetLife } from '../npc/life';
 import { peopleMaterial, type LifeUniforms } from '../npc/materials';
+import { CLIP } from '../npc/clips';
+import { CLIP_GROUPS, LEG_TITLES, clipTitle } from '../npc/clipNames';
 import { HeldDrinks } from '../render/heldDrinks';
 import type { SharedUniforms } from '../render/materials';
 import { Trade } from '../render/trade';
+import initClips, { seat_at } from '../wasm/clips/accra_clips.js';
 
 const params = new URLSearchParams(location.search), num = (k: string, d: number) => Number(params.get(k) ?? d);
 const list = (k: string) => params.get(k)?.split(',').map(Number);
@@ -58,7 +63,7 @@ size();
 
 let draw = (): void => {};
 const until = async (ok: () => boolean): Promise<void> => { while (!ok()) await new Promise((r) => { setTimeout(r, 30); }); };
-let time = num('t', -1), names: string[] = [];
+let time = num('t', -1), names: string[] = [], set: (o: { clip?: string; legs?: string; seat?: number }) => void = () => {};
 const u: LifeUniforms = { uSun: { value: sun.position.clone().normalize() }, uLife: { value: null }, uAlpha: { value: 1 }, uLifeTime: { value: 0 } };
 const PICK = Array.from({ length: 16 }, () => -1);
 // (a look number for each thing to hold, fingers.ts heldPick: of the face's and the hair colour's bits alone, nothing on their heads)
@@ -66,16 +71,19 @@ for (let n = 0; n < 1 << 11 && PICK.includes(-1); n++) { const look = ((n >> 5) 
 
 const ready = (async () => {
   const [ppl, hum] = await Promise.all([loadPeople(NPC, 0, 0, q.lifeDetail, q.lifeArt, false, q.faceShapes, q.lifeFingers, 2), loadHumans(NPC, 0, q.lifeDetail, q.humanClose > 0, q.humanFaces > 0, q.humanCloth)]);
-  names = ((await (await fetch(`${NPC}people.json`)).json()) as { clips: { name: string }[] }).clips.map((c) => c.name);
-  const bodies = Object.keys(hum.meta.bodies), who = (params.get('who')?.split(',') ?? bodies), clip = params.get('clip') ?? 'both', own = params.get('pick');
-  const wear: Record<string, RegExp> = { default: /beach-shirt\.men-shorts-beach$|unisex-tee|unisex-hoodie\.unisex-jeans$/ };
-  const people = who.flatMap((b) => (clip === 'both' ? ['drink', 'drinkF'] : [clip]).map((c) => ({ body: b, clip: c })));
+  names = ppl.motions.meta.clips.map((c) => c.name);
+  await initClips();
+  const bodies = Object.keys(hum.meta.bodies), who = params.get('who')?.split(',') ?? bodies, own = params.get('pick'), M = ppl.motions, legNames = M.meta.legs ?? [];
+  const now = { clip: params.get('clip') ?? 'sitTable', legs: params.get('legs') ?? '', seat: num('seat', 0.43) };
+  const wear = params.has('wear') ? new RegExp(params.get('wear')!) : /beach-shirt\.men-shorts-beach$|unisex-tee|unisex-hoodie\.unisex-jeans$/;
+  const people = who.flatMap((b) => (now.clip === 'both' ? ['drink', 'drinkF'] : ['']).map((c) => ({ body: b, clip: c })));
   const cards = new Float32Array(256 * 4 * 4), F = ppl.look.frames, look0 = ppl.look, level = num('level', q.lifeDetail >= 2 ? (q.humanClose > 0 ? 3 : 0) : 1);
   const PER = 6, at0 = 512, tex = new THREE.DataTexture(cards, 256, 4, THREE.RGBAFormat, THREE.FloatType);
   const mat = peopleMaterial(u, shared, ppl.anim, level, false, { ...look0, dm: hum.dm }), group = new THREE.Group();
   const gap = num('gap', 0.85), files = new Map<string, Promise<Awaited<ReturnType<typeof fetchOutfit>>>>();
-  await Promise.all(people.map(async (p, i) => {
-    const o = hum.meta.outfits.find((x) => x.body === p.body && wear.default.test(x.file)) ?? hum.meta.outfits.find((x) => x.body === p.body)!;
+  const outfit = people.map((p) => hum.meta.outfits.find((x) => x.body === p.body && wear.test(x.file)) ?? hum.meta.outfits.find((x) => x.body === p.body)!);
+  await Promise.all(people.map(async (_, i) => {
+    const o = outfit[i];
     if (!files.has(o.file)) files.set(o.file, fetchOutfit(NPC, o, q.lifeDetail >= 2, q.humanClose > 0));
     const f = await files.get(o.file)!, buf = level === 3 ? f.close! : level === 0 ? f.near! : f.rest;
     const { geom } = humanGeometry(buf, level === 3 ? { ...o.lods[3], uv: true } as never : o.lods[level]), mesh = new THREE.Mesh(geom, mat);
@@ -83,10 +91,29 @@ const ready = (async () => {
     geom.instanceCount = 1;
     mesh.frustumCulled = false; mesh.receiveShadow = true;
     group.add(mesh);
-    const row = clipRow(ppl, p.clip), x = (i - (people.length - 1) / 2) * gap, pick = own === null ? i % 16 : Number(own), k = (at0 + i * PER) * 4;
-    const base = hum.meta.bodies[p.body].skel * F, hue = [0xe8b32a, 0x2c7a6b, 0xc84a3a, 0xe9e4d8, 0x5a4a8a, 0x3a6ea8][i % 6];
-    cards.set([x, o.lift ?? 0, 0, 0, x, o.lift ?? 0, 0, 0, row[0] + base, row[1], 1, 0, base, PICK[pick], 1, -100, hue, 0x3b4a66, hue, 0x222222, 0x6b4630, 0, 0x2a2420, 0], k);
   }));
+  const stools = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.17, 1, 24).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.8 }), people.length);
+  stools.receiveShadow = true; group.add(stools);
+  set = (o) => {
+    Object.assign(now, o);
+    const m = new THREE.Matrix4();
+    people.forEach((p, i) => {
+      const c = Math.max(0, names.indexOf(p.clip || now.clip)), [row, len, , rows, flags, legs] = M.table.subarray(c * 6, c * 6 + 6), sk = hum.meta.bodies[p.body].skel, base = sk * F;
+      const x = (i - (people.length - 1) / 2) * gap, pick = own === null ? i % 16 : Number(own), lift = outfit[i].lift ?? 0, hue = [0xe8b32a, 0x2c7a6b, 0xc84a3a, 0xe9e4d8, 0x5a4a8a, 0x3a6ea8][i % 6];
+      let at = 0, y = lift, high = 0;
+      if (flags & CLIP.seated) {
+        // (as sit.rs sets one down: the legs' row over the clip's, the hips as low as the seat has them)
+        const fit = legNames.map((_, k) => k).filter((k) => legs / 2 ** k & 1), pose = fit.includes(legNames.indexOf(now.legs)) ? legNames.indexOf(now.legs) : fit[0];
+        const ground = legNames[pose].startsWith('gnd'), [n, hip] = seat_at(M.seats, pose, now.seat - (ground ? 0 : lift));
+        at = n; high = ground ? 0 : now.seat; y = hip - M.seats[1 + legNames.length * 4 + sk] + (ground ? 0 : lift);
+      }
+      cards.set([x, y, 0, 0, x, y, 0, 0, row + base + 65536 * at, rows, flags & CLIP.loop ? rows / len : (rows - 1) / Math.max(1, len - 1), 0, base, PICK[pick], 1, -100, hue, 0x3b4a66, hue, 0x222222, 0x6b4630,
+        /skirt|dress/.test(outfit[i].file) ? 1 << 22 : 0, 0x2a2420, 0], (at0 + i * PER) * 4);
+      stools.setMatrixAt(i, m.makeScale(1, Math.max(high, 1e-4), 1).setPosition(x, high, 0));
+    });
+    stools.instanceMatrix.needsUpdate = true; tex.needsUpdate = true;
+  };
+  set({});
   // (all of them in the finest list of what is held)
   people.forEach((_, i) => { cards[(at0 - 64) * 4 + i] = at0 + i * PER; });
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
@@ -101,21 +128,40 @@ const ready = (async () => {
   if (!held) throw new Error('no drink is drawn on this preset');
   head[H.held + 2 * num('mesh', 0)] = at0 - 64; head[H.held + 2 * num('mesh', 0) + 1] = people.length;
   for (const w of watchers) w(head);
-  document.getElementById('at')!.textContent = people.map((p) => `${p.body} ${p.clip}`).join(' · ');
+  panel(now, M.table, legNames, `${who.length > 3 ? `${who.length} bodies` : who.join(', ')}`);
   look(list('cam') ?? [0, 1.45, 4.5 + people.length * gap * 0.62], list('to') ?? [0, 1.2, 0], num('fov', 30));
   const frame = () => { trade.update(camera.position, 12); renderer.render(scene, camera); };
   draw = () => { u.uLifeTime.value = time < 0 ? performance.now() / 1000 : time; frame(); };
   // (some hundred frames: the programs' warm-up and the pictures on their way)
   for (let i = 0; i < 40; i++) { draw(); await new Promise((r) => { setTimeout(r, 15); }); }
 })();
-/** a clip's first row and length, by name */
-function clipRow(ppl: Awaited<ReturnType<typeof loadPeople>>, name: string): [number, number] {
-  const own = names.indexOf(name);
-  if (own >= 0) return [ppl.clips[own * 3], ppl.clips[own * 3 + 1]];
-  const k = (ppl.look.holds?.grips ?? []).find(([, g]) => (name === 'drink' ? g === 6 : g === 14));
-  const row = k?.[0] ?? 0, c = Array.from({ length: ppl.clips.length / 3 }, (_, i) => i).find((i) => ppl.clips[i * 3] === row);
-  return [row, c === undefined ? 1 : ppl.clips[c * 3 + 1]];
+/** the page's own controls: the clip, and where it is a seated one the legs and the seat */
+function panel(now: { clip: string; legs: string; seat: number }, table: Float32Array, legNames: string[], who: string): void {
+  const at = document.getElementById('at')!, el = <K extends keyof HTMLElementTagNameMap>(tag: K, o: Record<string, string>, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); Object.assign(e, o); e.append(...kids); return e; };
+  const back = el('a', { href: '/playground.html', textContent: 'All pages' }), pick = el('select', { id: 'clip' }), legs = el('select', { id: 'legs' }), high = el('input', { id: 'seat', type: 'range', min: '34', max: '80', step: '1' });
+  const cm = el('span', {}), play = el('button', { id: 'play', textContent: time < 0 ? 'Pause' : 'Play' }), seated = el('div', {}, el('label', {}, 'Legs ', legs), el('label', {}, 'Seat ', high, cm));
+  if (now.clip === 'both') pick.append(el('option', { value: 'both', textContent: 'Drinking, both' }));
+  for (const [title, list] of [...CLIP_GROUPS, ['Standing', names.filter((n) => !CLIP_GROUPS.some(([, l]) => l.includes(n)))] as [string, string[]]]) {
+    const here = list.filter((n) => names.includes(n));
+    if (here.length) pick.append(el('optgroup', { label: title }, ...here.map((n) => el('option', { value: n, textContent: clipTitle(n) }))));
+  }
+  const sync = (): void => {
+    const c = names.indexOf(now.clip), fit = c < 0 ? [] : legNames.filter((_, k) => table[c * 6 + 5] / 2 ** k & 1);
+    pick.value = now.clip;
+    seated.hidden = !fit.length;
+    if (fit.length && !fit.includes(now.legs)) now.legs = fit[0];
+    legs.replaceChildren(...fit.map((n) => el('option', { value: n, textContent: LEG_TITLES[n] ?? n })));
+    legs.value = now.legs; high.value = String(Math.round(now.seat * 100)); cm.textContent = ` ${high.value} cm`;
+    high.disabled = fit[0]?.startsWith('gnd') ?? false;
+  };
+  const put = (o: { clip?: string; legs?: string; seat?: number }): void => { set(o); sync(); };
+  pick.onchange = () => put({ clip: pick.value });
+  legs.onchange = () => put({ legs: legs.value });
+  high.oninput = () => put({ seat: Number(high.value) / 100 });
+  play.onclick = () => { time = time < 0 ? performance.now() / 1000 : -1; play.textContent = time < 0 ? 'Pause' : 'Play'; };
+  at.replaceChildren(back, el('b', {}, who), el('label', {}, 'Motion ', pick), seated, play);
+  sync();
 }
 ready.catch((e: Error) => { document.getElementById('at')!.textContent = e.message; console.error(e); });
 renderer.setAnimationLoop(() => { orbit.update(); draw(); });
-Object.assign(window, { __hold: { ready, look: (c: number[], t: number[], f?: number) => { look(c, t, f); draw(); }, at: (t: number) => { time = t; draw(); }, draw: () => draw(), info: renderer.info } });
+Object.assign(window, { __hold: { ready, look: (c: number[], t: number[], f?: number) => { look(c, t, f); draw(); }, at: (t: number) => { time = t; draw(); }, set: (o: { clip?: string; legs?: string; seat?: number }) => { set(o); draw(); }, draw: () => draw(), info: renderer.info } });

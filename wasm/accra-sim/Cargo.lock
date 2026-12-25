@@ -3,9 +3,14 @@
 version = 4
 
 [[package]]
+name = "accra-clips"
+version = "0.1.0"
+
+[[package]]
 name = "accra-sim"
 version = "0.1.0"
 dependencies = [
+ "accra-clips",
  "accra-touch",
  "serde_json",
  "wasm-bindgen",

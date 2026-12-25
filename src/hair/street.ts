@@ -142,8 +142,8 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         varying vec4 vHD; varying vec3 vHT; varying vec2 vHUv; varying vec3 vHLook; varying float vHFade;
         // (the head bone alone, all of it: what the people's skinning and pose read as the vertex's bones)
         vec4 aSI = vec4(4.0, 4.0, 4.0, 4.0), aSW = vec4(1.0, 0.0, 0.0, 0.0);
-        ${peopleSkinGlsl(look.frames, 1, look.animW ?? 0)}
-        ${PEOPLE_POSE_GLSL.replace('POSE_BLEND', 'return layerBone(si.x, yaw, pitch, lean, brace);')}`)
+        ${peopleSkinGlsl(look.frames, 1, look.animW ?? 0, null, false, look.legsAt ?? 0)}
+        ${PEOPLE_POSE_GLSL.replace('POSE_BLEND', 'return layerBone(si.x, yaw, pitch, roll, lean, brace);')}`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         // this instance's person: the style's list holds their record's first texel, four to a texel
         float lI = float(gl_InstanceID), lI4 = floor(lI * 0.25);
@@ -151,6 +151,7 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         float lQ = lI - lI4 * 4.0;
         float lBase = lQ < 0.5 ? lIx.x : lQ < 1.5 ? lIx.y : lQ < 2.5 ? lIx.z : lIx.w;
         vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lC = lifeAt(lBase + 2.0), lD = lifeAt(lBase + 3.0), lF = lifeAt(lBase + 5.0);
+        lC = legsOf(lC);
         float lLook = lD.y;
         int lFi = int(min(mod(lLook, 32.0), 15.0));
         vec3 lG = mix(lA.xyz, lB.xyz, uAlpha);
@@ -158,7 +159,8 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         vHFade = 1.0 - smoothstep(uHairReach.y, uHairReach.x, distance((modelMatrix * vec4(lG, 1.0)).xyz, cameraPosition));
         mat4 lSk = skin(lC, lD);
         float lCode = floor((lF.w + 1.0) * 0.5);
-        mat4 lPose = lCode > 0.5 ? poseLayer(lCode, aSI, aSW) : mat4(1.0);
+        vec3 lGaze = gazeOf(lD, uAlpha);
+        mat4 lPose = lCode > 0.5 || lGaze != vec3(0.0) ? poseLayer(lCode, lGaze, aSI, aSW) : mat4(1.0);
         float lYaw = mix(lA.w, lB.w, uAlpha);
         float lCs = cos(lYaw), lSn = sin(lYaw);
         // (a person built here, on the rig: the style's head fitted to theirs, src/hair/scalp.ts; a child's head grown about

@@ -1,0 +1,37 @@
+[package]
+name = "accra-clips"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight: the people's motions kept once, by parts (hips, each leg, trunk, each arm) that several clips share, and made into poses and the rows the people shader reads"
+license = "UNLICENSED"
+publish = false
+
+# (a library of the physics' crate, and a module of its own that makes the rows once at load: src/workers/clips.worker.ts)
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# the module's own exports (tools/build-wasm.mjs builds it with this; the crates that hold it as a library do not)
+module = ["dep:wasm-bindgen"]
+# the packer (examples/pack.rs): never in a page
+pack = []
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.129", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[[example]]
+name = "pack"
+required-features = ["pack"]
+
+[[example]]
+name = "need"
+required-features = ["pack"]

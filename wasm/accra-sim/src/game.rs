@@ -161,6 +161,10 @@ impl Sim {
         self.p.flags[i] |= PF_GAME;
         true
     }
+    /// shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
+    pub fn alarm(&mut self, x: f32, y: f32, far: f32) {
+        self.alarm = [x, y, far, self.t + 9.0];
+    }
     /// a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
     /// there they walk back to where they were going (or stand there). `flags` 1: the load they carried on their head
     /// fell off it in the game (wasm/accra-phys traffic.rs drop_loads): they go on without it. `flags` 2: killed in the

@@ -126,8 +126,8 @@ export type GameRequest =
       /** the player tires and sweats (wasm/accra-phys stamina.rs: its switches stam.on and sweat.on left on; without
        *  it both are turned off at the start, and the player is always fresh and dry) */
       tiring?: boolean;
-      /** the moves kit too (src/game/moves.ts: crouching, old people's walks, jumps, vaults, climbs): the playground's moves
-       *  page alone, the game without it plays as it did */
+      /** the moves kit too (src/game/moves.ts: crouching, old people's walks, jumps, vaults, climbs): the game's by Quality.gameMoves, and the
+       *  playground's moves page */
       mocap?: boolean }
   /** a crash's pieces, loose (src/destruct/pieces.ts; wasm/accra-phys lib.rs fracture, fracture_boxes) */
   | { type: 'pieces'; bodies: Float32Array; boxes: Float32Array;
@@ -143,6 +143,8 @@ export type GameRequest =
    *  variant's skeleton, for the people the game takes from the street. `own`: that skeleton's rest joints (eighteen,
    *  x y z) where it is not one of the pack's: the main character's, which the physics then poses the player on */
   | { type: 'look'; variant: number; skel: number; own?: Float32Array; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array }
+  /** the same three lists again, an outfit's slot having another body in it now (src/npc/outfits.ts bodies) */
+  | { type: 'skels'; skels: Uint8Array; riders: Uint8Array; drivers: Uint8Array }
   /** its end of the channel to the street-life worker (src/game/link.ts), and the shared block when isolated */
   | { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
   /** the traffic signals' poles, 5 floats each (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts) */

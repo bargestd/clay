@@ -5,6 +5,7 @@
 
 /// the pose code's steps (src/npc/materials.ts POSE_YAW: keep in step): the head's yaw a step (rad)
 const POSE_YAW: f32 = 0.0203;
+use accra_clips::store::{F_SEATED, F_SIPS};
 use crate::birds::{B_GROUND, B_TRANSIT, SP_EGRET};
 use crate::ped::{K_STAND, K_STRAY, PF_DOG, PF_GAME};
 use crate::util::{hash32, turn, unit};
@@ -95,7 +96,7 @@ const FULL_BIT: u16 = 0x2000;
 /// drank without a pause (Kobina's beach bars, 22 Dec 2026). A sip of theirs is the clip at its own pace; between two of
 /// them the drink stays low for some seconds, SIP_LOW frames either side of the lowest gone through at a crawl, so it and
 /// its holder sway instead of standing still. The pace changes over SIP_EASE seconds. Everybody has a round of their own.
-fn sip(t: f32, seed: u32, len: f32, rate: f32) -> f64 {
+pub(crate) fn sip(t: f32, seed: u32, len: f32, rate: f32) -> f64 {
     let (own, own2) = (unit(hash32(seed ^ 0x51b0)) as f64, unit(hash32(seed ^ 0x51b1)) as f64);
     let (len, fast, rest) = (len as f64, 30.0 * rate as f64, SIP_REST.0 + (SIP_REST.1 - SIP_REST.0) * own);
     let slow = 2.0 * SIP_LOW / rest;
@@ -475,7 +476,7 @@ impl Sim {
                         self.loads.push(((k / 4) as u32) << 8 | (if d2 < load_c2 { 2 } else { (d2 >= load_n2) as u32 }) << 4 | p.load[i] as u32);
                     }
                 }
-                if held2[2] > 0.0 && !stray && matches!(p.clip[i], crate::ped::C_DRINK | crate::ped::C_DRINK_F) && k + PED_TEXELS * 4 <= len && self.held.len() < HELD_CAP {
+                if held2[2] > 0.0 && !stray && self.clip_is[p.clip[i] as usize].0 & F_SIPS != 0 && k + PED_TEXELS * 4 <= len && self.held.len() < HELD_CAP {
                     let d2 = (p.x[i] - cam.x).powi(2) + (p.y[i] - cam.y).powi(2) + (p.z[i] - cam.z).powi(2);
                     if let Some(l) = held2.iter().position(|&r| d2 < r) {
                         self.held.push(((k / 4) as u32) << 2 | l as u32);
@@ -509,20 +510,29 @@ impl Sim {
                         // (rows on from the rig's are a skeleton's of its own: the Sketchfab people's)
                         let c = self.clip[p.clip[i] as usize];
                         let base = self.var_row[p.variant[i] as usize];
-                        o[8] = c[0] + base;
-                        o[9] = c[1];
-                        o[10] = p.clip_rate[i];
+                        // (the row the clip begins at, and over it the row of the legs of one who sits: materials.ts LEGS)
+                        let ([rows, a_frame], (is, _)) = (self.clip_rows[p.clip[i] as usize], self.clip_is[p.clip[i] as usize]);
+                        o[8] = c[0] + base + if is & F_SEATED != 0 { 65_536.0 * p.legs[i] as f32 } else { 0.0 };
+                        o[9] = rows;
+                        o[10] = p.clip_rate[i] * a_frame;
                         o[11] = p.clip_t0[i];
-                        if matches!(p.clip[i], crate::ped::C_DRINK | crate::ped::C_DRINK_F) {
+                        if is & F_SIPS != 0 {
                             // (between this snapshot and the last their motion runs straight from one place to the other)
                             let (a, b) = (sip(self.t - self.span, p.seed[i], c[1], p.clip_rate[i]), sip(self.t, p.seed[i], c[1], p.clip_rate[i]));
-                            o[10] = (((b - a) as f32) / (self.span * 30.0)).max(1e-3);
-                            o[11] = self.t - (b.rem_euclid(c[1] as f64) as f32) / (o[10] * 30.0);
+                            let rate = (((b - a) as f32) / (self.span * 30.0)).max(1e-3);
+                            o[11] = self.t - (b.rem_euclid(c[1] as f64) as f32) / (rate * 30.0);
+                            o[10] = rate * a_frame;
                         }
                         o[12] = p.clipb[i] + base;
                         o[13] = p.look[i];
                         o[14] = p.scale[i];
                         o[15] = p.clipb_t[i];
+                        if is & F_SEATED != 0 {
+                            // (nobody who sits goes from one motion to another: where that would be is how the head is
+                            // turned, now and at the last snapshot, a time long past: src/npc/materials.ts gazeOf)
+                            o[12] = crate::gaze::word(p.gaze[i].turn);
+                            o[15] = -10.0 - crate::gaze::word(p.gaze[i].was);
+                        }
                         o[16] = p.c_top[i];
                         o[17] = p.c_bot[i];
                         o[18] = p.c_out[i];
@@ -604,6 +614,7 @@ impl Sim {
             p.oy[i] = p.y[i];
             p.oz[i] = p.z[i];
             p.oh[i] = p.h[i];
+            p.gaze[i].was = p.gaze[i].turn;
         }
         // the leash count is what was written (a dog can fall outside its 60 m between the two passes' tests)
         count[B_LEASH] = (cur[B_LEASH] - start[B_LEASH]) / LEASH_TEXELS;

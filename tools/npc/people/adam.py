@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from . import fingers, rig
+from .shins import LEFT, shins
 
 DRESSED = Path(__file__).resolve().parents[3] / "public" / "data" / "v1" / "npc" / "human" / "dressed"
 #: Adam's classes (dressed.ts DRESSED_CLASSES) as the people program's regions: SKIN, KNIT, TOP, BOTTOM, SHOES,
@@ -386,7 +387,7 @@ def pad_extra(x: dict, n: int) -> dict:
             "uv": np.concatenate([x["uv"], np.zeros((k, 2), "<f4")])}
 
 
-def _vertices(VERTEX: np.dtype, lv: dict, h: np.ndarray, heel: dict | None, shade: bool) -> tuple[np.ndarray, np.ndarray]:
+def _vertices(VERTEX: np.dtype, lv: dict, h: np.ndarray, heel: dict | None, shade: bool, legs: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """one kind's level in the game's vertex (pack_models.py VERTEX)"""
     from . import ao
     si, sw = lv["skinIndex"].astype(np.int64), lv["skinWeight"].astype(np.int64)
@@ -401,6 +402,11 @@ def _vertices(VERTEX: np.dtype, lv: dict, h: np.ndarray, heel: dict | None, shad
     v["p"], v["n"] = p, np.round(np.clip(n, -1, 1) * 127)
     v["reg"] = REGION[np.minimum(lv["cls"], len(REGION) - 1)]
     v["si"], v["sw"] = si, lv["skinWeight"]
+    if legs:
+        # (and cloth below the knee that went with the thigh goes with the shin: shins.py)
+        a, w = v["si"].copy(), v["sw"].copy()
+        shins(v["p"], lv["index"].astype(np.int64).reshape(-1, 3), v["reg"], a, w, h)
+        v["si"], v["sw"] = a, w
     # (the hat: the person's cap bit shows it)
     v["opt"] = np.where(lv["opt"] > 0, rig.O_CAP, 0)
     v["hair"] = 0
@@ -466,7 +472,7 @@ def outfits(VERTEX: np.dtype, shade: bool = True):
         levels, extras = [], []
         for name in GAME_ORDER:
             lv = lvs[name]
-            v, idx = _vertices(VERTEX, lv, body["joints"], c.get("heel"), shade)
+            v, idx = _vertices(VERTEX, lv, body["joints"], c.get("heel"), shade, not LEFT.search(c["kind"]))
             if name in ("near", "close"):
                 fingers.put(c["variant"], v["p"], v["si"], v["sw"])
             assert len(v) < 65536, f"{c['file']}: {len(v)} vertices (the game's index is 16 bits)"

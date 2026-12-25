@@ -25,11 +25,13 @@ import { MAX_RINGS, heroRingUniform } from './heroRings';
 import { HERO_POOLS_MAX, HERO_STENCIL, heroPoolUniforms, heroClothTune, heroSweatUniform, heroWindUniform } from './hero';
 import { BODY_SHAPE } from './bodyShape';
 import { SHAPE, fingerGlsl } from './fingers';
+import { ANIM_BAND } from './clips';
 import { FACE_VEC4, faceTexture } from './faces';
 import { HEAD_LMS, HEAD_Q, headGlsl } from './headMorph';
 import { LIFT_UNIT, faceHairGlsl } from './faceHair';
 import { SCALP_GLSL, SKEL_FITS, scalpUniforms } from '../hair/scalp';
 import { EYE_FRAGMENT_GLSL, EYE_VERTEX_GLSL, eyesUniforms } from './eyes';
+import { LAP_GLSL } from '../human/lap';
 import { skirtUniform } from './clothing';
 import { clothLookGlsl, clothMeanGlsl } from './clothLook';
 import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, LAMP_FRAG, LOOK_FRAG_PARS, LOOK_PARTS, MAPS_FRAG, PANE_FRAG, PANE_PARTS, lifeWarm, lookUniforms, vehicleMats, vehicleRole, paneMaterial, type VehicleLook } from './vehicleLook';
@@ -112,6 +114,18 @@ const FLATTEN = /* glsl */ `
           transformed.xz -= uSun.xz / max(uSun.y, 0.24) * max(transformed.y - lG.y, 0.0);
           transformed.y = lG.y + 0.04;
         }`;
+/** a vehicle's on a climb: the ground goes up with it, as its body does (level, the uphill half of the shadow was under the
+ *  ground, cut off along a line: the beach's quads, 25 Dec 2026). Across a slope the record says nothing */
+const FLATTEN_CLIMB = /* glsl */ `
+        {
+          vec3 lG = mix(lA.xyz, lB.xyz, uAlpha);
+          float lRise = floor(lM.z) / 4000.0 - 0.5;
+          vec2 lFwd = vec2(lCs, -lSn), lRay = uSun.xz / max(uSun.y, 0.24);
+          float lDown = max(transformed.y - lG.y - lRise * dot(transformed.xz - lG.xz, lFwd), 0.0) / max(1.0 - lRise * dot(lRay, lFwd), 0.5);
+          transformed.xz -= lRay * lDown;
+          transformed.y = lG.y + lRise * dot(transformed.xz - lG.xz, lFwd) + 0.04;
+        }`;
+
 
 export function castMaterial(): THREE.ShadowMaterial {
   const m = new THREE.ShadowMaterial({ opacity: 0.44, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
@@ -509,7 +523,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           vLCol = c * mix(1.0, aCol.a, 0.6);
           vLMat = vec3(rough, glow, metal);
         }
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN_CLIMB : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide || uLifeWarm > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
     if (cast) castFragment(sh);
     else {
@@ -554,6 +568,8 @@ const HEAD_JOINT = [0.0, 1.5109, 0.005];
 
 /** the pose code's steps (wasm/accra-sim out.rs POSE_YAW, POSE_LEAN: keep in step) */
 const POSE_YAW = 0.0203, POSE_LEAN = 0.035;
+/** a step of the head's turn of one who sits (rad; wasm/accra-sim gaze.rs GAZE: keep in step) */
+const GAZE = 0.0123;
 
 /** A pose laid under a person's clip, in the rest pose (Kobina's list, 7 Nov 2026: tracking a car with the head, the look
  *  right, left and right again, leaning forward to show they are about to cross, bracing with the arms up before a hit
@@ -569,8 +585,9 @@ const POSE_GLSL = /* glsl */ `
         const vec3 P_SJ = vec3(0.0, 1.0559, 0.0);
         mat3 pRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
         mat3 pRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+        mat3 pRotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
         mat4 pAbout(mat3 r, vec3 p) { return mat4(vec4(r[0], 0.0), vec4(r[1], 0.0), vec4(r[2], 0.0), vec4(p - r * p, 1.0)); }
-        mat4 layerBone(float bf, float yaw, float pitch, float lean, bool brace) {
+        mat4 layerBone(float bf, float yaw, float pitch, float roll, float lean, bool brace) {
           int b = int(bf + 0.5);
           if (b >= 18) b = b < 33 ? 7 : 10;   // (a finger with its hand)
           mat4 t = mat4(1.0);
@@ -582,17 +599,20 @@ const POSE_GLSL = /* glsl */ `
           }
           if (b == 3 || b == 4) {
             float k = b == 4 ? 1.0 : 0.5;
-            t = pAbout(pRotY(yaw * k) * pRotX(pitch * k), P_HJ) * t;
+            t = pAbout(pRotY(yaw * k) * pRotX(pitch * k) * pRotZ(roll * k), P_HJ) * t;
           }
           if (lean > 0.0 && (b >= 1 && b <= 10 || b == 17)) t = pAbout(pRotX(lean * (b == 1 ? 0.5 : 1.0)), P_SJ) * t;
           return t;
         }
-        mat4 poseLayer(float code, vec4 si, vec4 sw) {
+        // (gaze: the head of one who sits, turned to whom they look at, gazeOf, in the code's place)
+        mat4 poseLayer(float code, vec3 gaze, vec4 si, vec4 sw) {
           float yaw = (mod(code, 128.0) - 64.0) * ${POSE_YAW.toFixed(5)};
           float pc = mod(floor(code / 128.0), 4.0);
           float pitch = pc < 0.5 ? 0.0 : pc < 1.5 ? -0.12 : pc < 2.5 ? 0.22 : 0.45;
           float lean = mod(floor(code / 512.0), 8.0) * ${POSE_LEAN.toFixed(4)};
           bool brace = code > 4095.5;
+          float roll = 0.0;
+          if (code < 0.5) { yaw = gaze.x; pitch = gaze.y; roll = gaze.z; lean = 0.0; }
           POSE_BLEND
         }`;
 
@@ -615,11 +635,24 @@ const GRAIN_GLSL = /* glsl */ `
 
 /** the people's rig's bones (tools/npc/people/rig.py): a frame of a skeleton's clips is this many bones' matrices */
 const NB = 18;
-/** the clips' texture's rows a band (src/npc/assets.ts ANIM_BAND: keep in step) */
-const ANIM_BAND = 2048;
 
 /** a bone's matrix at a whole row of the clips, and its pose at the clock (`blend`: between two frames) */
-export const poseGlsl = (frames: number, blend: boolean, bandW = 0): string => /* glsl */ `mat4 boneRow(float row, float b) {
+/** `legsAt`: the first row of the legs of who sits (src/npc/clips.ts; 0: the rows are whole poses, as the game's live ones
+ *  are). A record's C goes through legsOf as it is read: it takes those legs' row out of C.x and keeps it for poseBone */
+export const poseGlsl = (frames: number, blend: boolean, bandW = 0, legsAt = 0): string => /* glsl */ `${legsAt > 0 ? `float gLegs = 0.0;
+        vec4 legsOf(vec4 C) { gLegs = floor(C.x / 65536.0); return vec4(C.x - gLegs * 65536.0, C.yzw); }
+        // (who sits never goes from one motion to another: their record's D has the head's turn there, three angles of 8 bits,
+        // now and at the last snapshot, the last below -10, a time long past: wasm/accra-sim gaze.rs)
+        vec3 gazeRead(float w) { return w < 0.5 ? vec3(0.0) : (mod(floor(vec3(w, w / 256.0, w / 65536.0)), 256.0) - 128.0) * ${GAZE.toFixed(4)}; }
+        vec3 gazeOf(vec4 D, float at) { return gLegs > 0.5 ? mix(gazeRead(-10.0 - D.w), gazeRead(D.x), at) : vec3(0.0); }
+        // (still, whole for each skeleton: three texels, nothing to blend)
+        mat4 legRow(float row, float b) {
+          int fr = ${legsAt - 1} + int(gLegs + 0.5), sk = int(floor((row + 0.5) / ${frames.toFixed(1)}));
+          ivec2 c = ivec2(fr / ${ANIM_BAND} * ${bandW} + sk * 18 + (int(b + 0.5) - 11) * 3, fr % ${ANIM_BAND});
+          vec4 r0 = texelFetch(uAnim, c, 0), r1 = texelFetch(uAnim, c + ivec2(1, 0), 0), r2 = texelFetch(uAnim, c + ivec2(2, 0), 0);
+          return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+        }` : 'vec4 legsOf(vec4 C) { return C; }\n        vec3 gazeOf(vec4 D, float at) { return vec3(0.0); }'}
+        mat4 boneRow(float row, float b) {
           // (rows past the clips' frames are another skeleton's, the Sketchfab people's: the bone turns as on the rig, and
           // where it is comes from that skeleton's own texel, after the rig's bones: tools/npc/pack_models.py)
           float sk = floor((row + 0.5) / ${frames.toFixed(1)});
@@ -633,7 +666,8 @@ export const poseGlsl = (frames: number, blend: boolean, bandW = 0): string => /
           return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
         }
         // C: clip row, frames, rate, start. D.x: the pose being left, D.w: when the change began
-        mat4 poseBone(vec4 C, vec4 D, float b) {
+        mat4 poseBone(vec4 C, vec4 D, float b) {${legsAt > 0 ? `
+          if (gLegs > 0.5 && b > 10.5 && b < 16.5) return legRow(C.x, b);` : ''}
           float fr = mod((uLifeTime - C.w) * C.z * 30.0, C.y);
           float f0 = min(floor(fr), C.y - 1.0);
           ${blend ? 'float f1 = f0 + 1.0 >= C.y ? 0.0 : f0 + 1.0; float ft = fr - f0;\n          mat4 m = boneRow(C.x + f0, b) * (1.0 - ft) + boneRow(C.x + f1, b) * ft;' : 'mat4 m = boneRow(C.x + f0, b);'}
@@ -645,7 +679,7 @@ export const poseGlsl = (frames: number, blend: boolean, bandW = 0): string => /
 /** The people's skinning (their baked clips' rows, or the game's live rows laid out as they are): a bone's matrix at a
  *  row, a clip's pose of a bone at the clock, and a vertex's blend of its bones (four at `level` 0, two at 1, one at 2;
  *  frames blended below 2). `frames`: a skeleton's rows; the next skeleton's start this many on, in the next columns */
-function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [number, number][] | null = null, hands = false): string {
+function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [number, number][] | null = null, hands = false, legsAt = 0): string {
   const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
   // (finger bones, 18 on, at the near and close levels: their hand's matrix over their place in the hand's shape, the
   // grip while the clip holds something in that hand: src/npc/fingers.ts)
@@ -653,7 +687,7 @@ function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [n
   // (finger bones with the shapes off: each with its hand, rigid, as before)
   const B = (b: string) => (fb ? `boneM(C, D, ${b})` : hands && level === 0 ? `poseBone(C, D, ${b} > 17.5 ? (${b} < 32.5 ? 7.0 : 10.0) : ${b})` : `poseBone(C, D, ${b})`);
   return /* glsl */ `
-        ${poseGlsl(frames, level < 2, bandW)}${fb ? `
+        ${poseGlsl(frames, level < 2, bandW, legsAt)}${fb ? `
         ${fingerGlsl(fingers!, frames)}
         mat4 boneM(vec4 C, vec4 D, float b) {
           int sk = int(floor((C.x + 0.5) / ${frames.toFixed(1)}));
@@ -786,6 +820,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
   const childUnit = look?.childUnit ?? 0;
   // (the Sketchfab people's brows, lashes and beards: faceHair.ts; a pack with their data, childUnit's, has them)
   const faceHair = childUnit > 0;
+  // the near levels lay a skirt on the lap of who sits (the levels past them have it on the legs already)
+  const LAP = level === 0 && (look?.legsAt ?? 0) > 0;
   const skirtUnit = childUnit > 0 ? look?.skirtUnit ?? 0 : 0;
   // (a skeleton's clips are its frames' rows; the rows of the next skeleton's start this many on, in the next columns)
   const frames = look?.frames ?? 1e6;
@@ -879,13 +915,14 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         #define aSI lSIh
         ${BODY_SHAPE}
         #undef aSI
-        ${skinGlsl(frames, level, look?.animW ?? 0, look?.fingers ? look.fingers.grips : null, !!look?.fingerBones)}
-        ${POSE_GLSL.replace('POSE_BLEND', bones === 1 ? 'return layerBone(si.x, yaw, pitch, lean, brace);'
-    : bones === 2 ? 'float w1 = sw.y / max(sw.x + sw.y, 1e-4);\n          return layerBone(si.x, yaw, pitch, lean, brace) * (1.0 - w1) + (w1 > 0.01 ? layerBone(si.y, yaw, pitch, lean, brace) * w1 : mat4(0.0));'
-      : 'mat4 t = layerBone(si.x, yaw, pitch, lean, brace) * sw.x;\n          if (sw.y > 0.0) t += layerBone(si.y, yaw, pitch, lean, brace) * sw.y;\n          if (sw.z > 0.0) t += layerBone(si.z, yaw, pitch, lean, brace) * sw.z;\n          if (sw.w > 0.0) t += layerBone(si.w, yaw, pitch, lean, brace) * sw.w;\n          return t;')}`)
+        ${skinGlsl(frames, level, look?.animW ?? 0, look?.fingers ? look.fingers.grips : null, !!look?.fingerBones, look?.legsAt ?? 0)}${LAP ? LAP_GLSL : ''}
+        ${POSE_GLSL.replace('POSE_BLEND', bones === 1 ? 'return layerBone(si.x, yaw, pitch, roll, lean, brace);'
+    : bones === 2 ? 'float w1 = sw.y / max(sw.x + sw.y, 1e-4);\n          return layerBone(si.x, yaw, pitch, roll, lean, brace) * (1.0 - w1) + (w1 > 0.01 ? layerBone(si.y, yaw, pitch, roll, lean, brace) * w1 : mat4(0.0));'
+      : 'mat4 t = layerBone(si.x, yaw, pitch, roll, lean, brace) * sw.x;\n          if (sw.y > 0.0) t += layerBone(si.y, yaw, pitch, roll, lean, brace) * sw.y;\n          if (sw.z > 0.0) t += layerBone(si.z, yaw, pitch, roll, lean, brace) * sw.z;\n          if (sw.w > 0.0) t += layerBone(si.w, yaw, pitch, roll, lean, brace) * sw.w;\n          return t;')}`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         float lBase = aStart + float(gl_InstanceID) * 6.0;
         vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lC = lifeAt(lBase + 2.0), lD = lifeAt(lBase + 3.0), lE = lifeAt(lBase + 4.0), lF = lifeAt(lBase + 5.0);
+        lC = legsOf(lC);
         // who this is: face (5 bits), hairstyle (4), optional parts (8), print (3) and where worn (2), hair colour (2)
         float lLook = lD.y;
         float lHairId = mod(floor(lLook / 32.0), 16.0), lMask = mod(floor(lLook / 512.0), 256.0);
@@ -918,12 +955,27 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
             : lKind < 8.5 ? lBeard != lKind - 5.0 : !(lBeard < 0.5 || lBeard > 1.5 && lBeard < 2.5));
         }
         mat4 lSk = lHide ? mat4(0.0) : skin(lC, lD);
-        // the pose laid under the clip (POSE_GLSL), its code above the build in the record's last float
+${LAP ? `        // (who sits in a skirt, look2's bit 22, has it on their lap, laid as Adam lays it: src/human/lap.ts)
+        vec3 lLapP = position, lLapN = normal;
+        if (gLegs > 0.5 && !lHide && aRA.x > 0.5 && aRA.x < 2.5 && mod(floor(lF.y / 4194304.0), 2.0) > 0.5) {
+          float lK;
+          vec4 lLw = lapOf(lLapP, lLapN, lK);
+          if (lK > 0.001) {
+            mat4 lLm = mat4(0.0);
+            if (lLw.x > 0.0) lLm += poseBone(lC, lD, 0.0) * lLw.x;
+            if (lLw.y > 0.0) lLm += poseBone(lC, lD, 11.0) * lLw.y;
+            if (lLw.z > 0.0) lLm += poseBone(lC, lD, 14.0) * lLw.z;
+            if (lLw.w > 0.0) lLm += (poseBone(lC, lD, 12.0) * lapLeft + poseBone(lC, lD, 15.0) * (1.0 - lapLeft)) * lLw.w;
+            lSk = lSk * (1.0 - lK) + lLm * lK;
+          }
+        }
+` : ''}        // the pose laid under the clip (POSE_GLSL), its code above the build in the record's last float
         float lCode = floor((lF.w + 1.0) * 0.5);
-        mat4 lPose = lCode > 0.5 && !lHide ? poseLayer(lCode, aSI, aSW) : mat4(1.0);
+        vec3 lGaze = gazeOf(lD, uAlpha);
+        mat4 lPose = (lCode > 0.5 || lGaze != vec3(0.0)) && !lHide ? poseLayer(lCode, lGaze, aSI, aSW) : mat4(1.0);
         float lYaw = mix(lA.w, lB.w, uAlpha);
         float lCs = cos(lYaw), lSn = sin(lYaw);
-        vec3 lNrm = normal, lMo = vec3(0.0), lPos = position;${DM_FACE}${heads ? /* glsl */ `
+        vec3 lNrm = ${LAP ? 'lLapN' : 'normal'}, lMo = vec3(0.0), lPos = ${LAP ? 'lLapP' : 'position'};${DM_FACE}${heads ? /* glsl */ `
         // a Sketchfab head in its face's shape (headMorph.ts), and the normal through it; a beard as the face under it
         // goes (aRA.z: how far over it it stands), so it keeps to it
         if (lOwn && !lHide && lPos.y > headLow(lFi > 7)) {
@@ -1184,7 +1236,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       }
     } else fragment(sh, cut ? '\nvarying float vLCut;' : '', cut ? '\n        if (vLCut < 0.5) discard;' : '');
   };
-  mat.customProgramCacheKey = () => `life-ped11${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-dm${dmFaces}${dmCloth ? 1 : 0}${dmMarks ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-ped11${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-dm${dmFaces}${dmCloth ? 1 : 0}${dmMarks ? 1 : 0}-r${frames}.${look?.animW ?? 0}.${look?.legsAt ?? 0}`;
   return mat;
 }
 
@@ -1623,7 +1675,7 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
         vec2 dir = far > 0.02 ? normalize(away) : vec2(sin(yaw), cos(yaw)), q = position.xz * vec2(min(hs.x, hs.y) + 0.16, far * 0.8 + max(hs.x, hs.y) + 0.12);
         vec2 w = vec2(dir.y, -dir.x) * q.x + dir * (q.y + far * 0.8);`}
         vFeet = w;
-        vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03, w.y);
+        vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03${stride === 3 ? ' + (floor(m.z) / 4000.0 - 0.5) * dot(w, vec2(s, c))' : ''}, w.y);
         vQ = position.xz;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vFade = 1.0 - smoothstep(350.0, 800.0, -mv.z);

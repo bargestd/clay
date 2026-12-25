@@ -4,6 +4,10 @@
 export class Sim {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
+     */
+    alarm(x: number, y: number, far: number): void;
     birds(): number;
     bx_ptr(): number;
     by_ptr(): number;
@@ -188,6 +192,13 @@ export class Sim {
     rides_y_ptr(): number;
     rides_z_ptr(): number;
     /**
+     * The clips as the picture has them (accra-clips module.rs): `table` six numbers a clip (its first row, its frames at 30
+     * a second, the metres a loop carries the body, its rows, its flags, the legs that go with it), `seats` the poses of legs
+     * and each body's hip joints' height at rest, `rows` those of one body, its legs' among them. The clocks here go on in
+     * frames; only what is written for the picture is in rows
+     */
+    set_clips(table: Float32Array, seats: Float32Array, rows: number): void;
+    /**
      * the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
      * their heights every metre (graph.rs PSTEP_FINE)
      */
@@ -200,6 +211,11 @@ export class Sim {
      * weights (the editor's hair library). Fewer than sixteen, or none above zero for a sex: that sex's as built.
      */
     set_hair_weights(w: Float32Array): void;
+    /**
+     * Which way the head goes in each motion of those who sit (accra-clips look.rs `all`), after `set_clips`: without it
+     * nobody at a table looks up at anybody
+     */
+    set_looks(v: Float32Array): void;
     /**
      * How often each vehicle model is the one a taxi is, from now on: a weight per model slot (0: never a taxi; the
      * editor's vehicles' viewer, src/npc/carEdits.ts). None above zero: a taxi a sedan or a hatchback, as built.
@@ -316,6 +332,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_sim_free: (a: number, b: number) => void;
+    readonly sim_alarm: (a: number, b: number, c: number, d: number) => void;
     readonly sim_birds: (a: number) => number;
     readonly sim_bx_ptr: (a: number) => number;
     readonly sim_by_ptr: (a: number) => number;
@@ -381,8 +398,10 @@ export interface InitOutput {
     readonly sim_rides_x_ptr: (a: number) => number;
     readonly sim_rides_y_ptr: (a: number) => number;
     readonly sim_rides_z_ptr: (a: number) => number;
+    readonly sim_set_clips: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly sim_set_fine: (a: number, b: number, c: number) => void;
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
+    readonly sim_set_looks: (a: number, b: number, c: number) => void;
     readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;
     readonly sim_set_model_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_near_limits: (a: number, b: number, c: number, d: number) => void;

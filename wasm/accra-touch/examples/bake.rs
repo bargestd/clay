@@ -28,63 +28,45 @@ mod jsmath {
 mod m3;
 #[path = "../../accra-rig/src/pose.rs"]
 mod pose;
-use clips::{unscale, ClipSet, FPS};
+use clips::{ClipSet, FPS};
 use pose::{moved, pose_matrices, Controls, TurnCache, FOOT_L, FOOT_R, NB};
-
-/// half to single
-fn half(h: u16) -> f32 {
-    let (s, e, m) = ((h >> 15) as u32, (h >> 10 & 31) as u32, (h & 1023) as u32);
-    let v = if e == 0 { m as f32 / 16_777_216.0 } else if e == 31 { f32::NAN } else { f32::from_bits((e + 112) << 23 | m << 13) };
-    if s == 1 { -v } else { v }
-}
 
 fn main() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
-    let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}people.json")).unwrap()).unwrap();
-    let u = |k: &str| j[k].as_u64().unwrap() as usize;
-    let (nb, sk, frames, at) = (u("nb"), u("skeletons"), u("frames"), u("anim"));
-    assert_eq!(nb, NB);
-    let w = nb * 3 + nb * (sk - 1);
-    let bin = std::fs::read(format!("{root}people.bin")).unwrap();
-    let mut all = Vec::with_capacity(frames * NB * 12);
-    for f in 0..frames {
-        let o = at + f * w * 8;
-        let mut m: Vec<f32> = bin[o..o + NB * 24].chunks_exact(2).map(|b| half(u16::from_le_bytes([b[0], b[1]]))).collect();
-        unscale(&mut m);
-        all.extend(m);
-    }
-    let rest: Vec<f64> = j["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap())).collect();
-    let mut list = j["clips"].as_array().unwrap().clone();
-    // the bars' motions after them, as src/npc/barClips.ts lays them (Quality.barLife 2): those there and back kept as half
-    let bar: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}bar.json")).unwrap()).unwrap();
-    let bb = std::fs::read(format!("{root}bar.bin")).unwrap();
-    assert_eq!(bar["skeletons"].as_u64().unwrap() as usize, sk);
-    for c in bar["clips"].as_array().unwrap() {
-        let g = |k: &str| c[k].as_u64().unwrap() as usize;
-        assert_eq!(all.len(), (frames + g("row")) * NB * 12);
-        for f in 0..g("len") {
-            let o = (g("at") + if f < g("keep") { f } else { g("len") - f }) * w * 8;
-            let mut m: Vec<f32> = bb[o..o + NB * 24].chunks_exact(2).map(|b| half(u16::from_le_bytes([b[0], b[1]]))).collect();
-            unscale(&mut m);
-            all.extend(m);
+    let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}clips.json")).unwrap()).unwrap();
+    let st = accra_clips::Store::read(&std::fs::read(format!("{root}clips.bin")).unwrap()).unwrap();
+    let list = j["clips"].as_array().unwrap().clone();
+    assert_eq!((list.len(), accra_clips::store::NB), (st.clips.len(), NB));
+    // every frame of every clip as the rig's matrices (the store's own turns: accra-clips)
+    let (h, mut l, mut all, mut info) = (st.heads[0], accra_clips::Local::default(), Vec::new(), Vec::new());
+    for c in &st.clips {
+        info.extend([(all.len() / (NB * 12)) as f64, c.len as f64, c.stride as f64, c.loops() as u32 as f64]);
+        for f in 0..c.len {
+            st.row(c, f, c.len, &mut l);
+            let (mut q, mut p) = ([[0.0f32; 4]; NB], [[0.0f32; 3]; NB]);
+            accra_clips::store::fk(&l, &h, &h, &mut q, &mut p);
+            for b in 0..NB {
+                let m = accra_clips::math::mat(q[b]);
+                let t = accra_clips::math::sub(p[b], accra_clips::math::mv(&m, h[b]));
+                for r in 0..3 {
+                    all.extend([m[r][0], m[r][1], m[r][2], t[r]]);
+                }
+            }
         }
-        let mut c = c.clone();
-        c["row"] = (frames + g("row")).into();
-        list.push(c);
     }
-    // (one that is not played once is played round and round, whatever the pack calls it)
-    let looped = |c: &serde_json::Value| !matches!(c["kind"].as_str(), Some("once" | "start" | "stop" | "turn"));
-    let info: Vec<f64> = list.iter().flat_map(|c| [c["row"].as_f64().unwrap(), c["len"].as_f64().unwrap(), c["stride"].as_f64().unwrap(), looped(c) as u32 as f64]).collect();
+    let rest: Vec<f64> = h.iter().flatten().map(|x| *x as f64).collect();
     let mut set = ClipSet::new(&info, all, &rest);
-    let mut out = String::from("//! Written by examples/bake.rs from the people's pack (public/data/v1/npc/people.json, .bin): not by hand.\nuse super::{Clip, Fall};\n\npub const CLIPS: &[Clip] = &[\n");
+    let mut out = String::from("//! Written by examples/bake.rs from the people's clips (public/data/v1/npc/clips.bin): not by hand.\nuse super::{Clip, Fall};\n\npub const CLIPS: &[Clip] = &[\n");
     let (ctl, mut cache) = (Controls { list: vec![] }, TurnCache::new());
     let mut n = 0;
     for (c, cj) in list.iter().enumerate() {
         set.ensure(c);
         let k = set.clips[c];
-        out += &format!("    // {}\n    Clip {{ row: {}, len: {}, falls: &[", cj["name"].as_str().unwrap(), k.row, k.len);
+        out += &format!("    // {}\n    Clip {{ len: {}, falls: &[", cj["name"].as_str().unwrap(), k.len);
         let mut falls: Vec<(f64, u8, f64, f64, f64, f64)> = Vec::new();
-        for q in set.contacts[c].clone().unwrap() {
+        // (those who sit have their legs from the seat: accra-clips seat.rs)
+        let sits = st.clips[c].flags & accra_clips::store::F_SEATED != 0;
+        for q in set.contacts[c].clone().unwrap().into_iter().filter(|_| !sits) {
             // the ankle and the toes' way over the contact, in the body's frame where it begins
             let (mut x, mut z, mut tx, mut tz, mut m) = (0.0, 0.0, 0.0, 0.0, 0.0);
             for f in q.from as usize..=q.to as usize {

@@ -5,7 +5,7 @@
 //   Shift              run
 //   Ctrl or ⌘          walk while held (Kobina, 18 Nov 2026: "moving should be jogging now, walking when ctrl/cmd is
 //                      held and running when shift is held")
-//   Z                  down on all fours to crawl, or back up (it was Ctrl's)
+//   Z                  crouch (again: up); with Shift, down on all fours to crawl or back up; standing still and held, a squat (src/game/moves.ts)
 //   F                  get in or out of a vehicle
 //   E                  horn          H   headlights        C   camera        R   reset (vehicle upright)
 //   Q                  road rage: at whoever is in front (a shove when they are close enough); at the wheel, the horn

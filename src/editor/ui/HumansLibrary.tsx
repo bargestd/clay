@@ -31,6 +31,7 @@ import { saveAll } from '../actions';
 import { openAdam } from '../human/clay';
 import { button, buttons, check, color, custom, group, note, row, section, select, slider, sub, toggle, type Items } from './panel/items';
 import { B, BONES, CONTROL, CONTROLS, PARENT, add as vadd, sub as vsub, type V3 } from '../../npc/pose';
+import { CLIP_GROUPS, CLIP_MADE, LEG_TITLES, clipTitle } from '../../npc/clipNames';
 import { onHeroWeights, staleWeights } from '../../npc/heroRig';
 import { LIMB, boneTitle, childrenOf, controlTurns, copySide, isRest, jointOf, mirrorPose, poseFingers, poseMatrices, poseOf, poseTurns, reachTo, restPose, restTails, setBoneWorld,
   turnLabels, type PoseData } from '../rig/skeleton';
@@ -259,22 +260,6 @@ class Guard extends Component<{ children: ReactNode }, { err: string | null }> {
   }
 }
 
-// the clips as the right panel groups them (a name not here goes under Standing)
-const GROUPS: [string, string[]][] = [
-  ['Walks', ['walk', 'walkF', 'walkStroll', 'walkHurry', 'walkBrisk', 'walkFQuick', 'walkFBrisk', 'walkOld', 'walkPhone', 'walkPhoneF', 'walkCarry', 'walkLoad']],
-  ['Starts and stops', ['walkStart', 'walkStop', 'walkStartF', 'walkStopF']],
-  ['Turns', ['walkTurnL', 'walkTurnR', 'walkTurn180']],
-  ['Runs', ['jog', 'run', 'runFast', 'sprint', 'runF', 'runPlay']],
-];
-const TITLES: Record<string, string> = {
-  walk: 'Walk', walkF: 'Woman\'s walk', walkStroll: 'Stroll', walkBrisk: 'Brisk walk', walkFBrisk: 'Woman\'s brisk walk', walkOld: 'Old man\'s walk', walkFQuick: 'Woman\'s quick steps', walkHurry: 'Quick steps',
-  walkPhone: 'Texting', walkPhoneF: 'Woman texting', walkCarry: 'Head load', walkLoad: 'Head load, hand up', walkStart: 'Start', walkStop: 'Stop', walkStartF: 'Woman\'s start',
-  walkStopF: 'Woman\'s stop', walkTurnL: 'Turn left', walkTurnR: 'Turn right', walkTurn180: 'Turn round', jog: 'Jog', run: 'Run', runFast: 'Fast run', sprint: 'Quick run',
-  runF: 'Woman\'s run', runPlay: 'Child at play', idle: 'Idle', idleShift: 'Idle, shifting', idleHip: 'Hand on hip', idlePockets: 'Hands in pockets', idleCrossed: 'Arms crossed',
-  talk: 'Talking', talk2: 'Talking 2', listen: 'Listening', phone: 'On the phone', wave: 'Waving',
-};
-const MADE: Record<string, string> = { mixamo: 'Mixamo motion capture, retargeted (tools/npc/mixamo_bake.mjs)', gait: 'Baked from spiderbench\'s gait for this rig (tools/npc/gait_bake.mjs)',
-  spiderbench: 'spiderbench\'s own clip' };
 const LIB_W = 260, CTL_W = 320, GAP = 10, EDGE = 18, RAIL = 36;
 /** the view gizmo's bubbles here (Kobina, 1 Nov 2026: "also add the xyz view gizmo"): the person's axes, X their left, Y
  *  up, Z their front */
@@ -296,6 +281,8 @@ function Window({ body }: { body: number }) {
   const [err, setErr] = useState<string | null>(null);
   const [clips, setClips] = useState<ClipInfo[]>([]);
   const [clip, setClipState] = useState(kept.clip);
+  // (a seated clip's legs, by the store's pose, and how high the seat is: m)
+  const [legs, setLegs] = useState(0), [seat, setSeat] = useState(0.43);
   const [look, setLookState] = useState<PersonLook>(kept.look);
   const [rate, setRateState] = useState(kept.rate);
   const [moving, setMovingState] = useState(kept.moving);
@@ -519,13 +506,13 @@ function Window({ body }: { body: number }) {
   useEffect(() => {
     const st = stage.current;
     if (!st) return;
-    st.look = look; st.rate = rate; st.moving = moving; st.playing = playing;
+    st.look = look; st.rate = rate; st.moving = moving; st.playing = playing; st.legPose = legs; st.seatHigh = seat;
     st.inset = { l: lib ? GAP + LIB_W + GAP : 0, r: ctl ? GAP + CTL_W + GAP : 0 };
-  }, [look, rate, moving, playing, lib, ctl, ready]);
+  }, [look, rate, moving, playing, legs, seat, lib, ctl, ready]);
 
   // the keys: Esc shuts it, ← → the next person, ↑ ↓ the next clip, Space pauses (taken before the editor sees them)
   const order = useMemo(() => {
-    const named = GROUPS.flatMap(([, ns]) => ns).filter((n) => clips.some((c) => c.name === n));
+    const named = CLIP_GROUPS.flatMap(([, ns]) => ns).filter((n) => clips.some((c) => c.name === n));
     return [...named, ...clips.map((c) => c.name).filter((n) => !named.includes(n))];
   }, [clips]);
   // (shut, asking first where his clothes, the poses or his weights changed and are not saved)
@@ -752,12 +739,12 @@ function Window({ body }: { body: number }) {
     if (!x) return null;
     return (
       <button key={name} type="button" className={`ppl-chip ${clip === name ? 'on' : ''}`} onClick={() => setClip(name)}
-        title={`${TITLES[name] ?? name} (${name}): ${x.len} frames${x.src ? `\nMixamo: ${x.src}` : ''}\n${MADE[x.made] ?? x.made}`}>
-        {TITLES[name] ?? name}{x.made === 'mixamo' && <span className="ppl-chip-tag">mocap</span>}
+        title={`${clipTitle(name)} (${name}): ${x.len} frames${x.src ? `\n${x.src}` : ''}\n${CLIP_MADE[x.made]?.title ?? x.made}`}>
+        {clipTitle(name)}{(x.made === 'mixamo' || x.made === 'mocap' || x.made === 'rocketbox') && <span className="ppl-chip-tag">mocap</span>}
       </button>
     );
   };
-  const grouped = new Set(GROUPS.flatMap(([, ns]) => ns));
+  const grouped = new Set(CLIP_GROUPS.flatMap(([, ns]) => ns));
   const standing = clips.map((x) => x.name).filter((n) => !grouped.has(n));
   // ---- the main character's panel in Edit: his garments as tiles, the part of one picked (the whole first, then its
   // rings), its numbers, and back as made; a garment or a part changed from as made has a dot
@@ -884,23 +871,28 @@ function Window({ body }: { body: number }) {
   const fromFrame = () => {
     const st = stage.current, m = st?.clipBones();
     if (!st || !m) return;
-    writePose(poseOf(m, st.restOf()), `Pose: from ${(TITLES[clip] ?? clip).toLowerCase()}`);
+    writePose(poseOf(m, st.restOf()), `Pose: from ${clipTitle(clip).toLowerCase()}`);
     setMode('pose');
   };
   const animItems: Items = [
     isHero && note('His clothes as sized in Clothes: he plays the clips in them, as the game draws him.', { tone: 'tip' }),
     section('Clip', [
-      c ? row('Clip', `${TITLES[c.name] ?? c.name} (${c.name})`) : note('Loading the clips…'),
-      c && row('Made', MADE[c.made] ?? c.made),
-      c?.src && row('Mixamo', c.src),
+      c ? row('Clip', `${clipTitle(c.name)} (${c.name})`) : note('Loading the clips…'),
+      c && row('Made', CLIP_MADE[c.made]?.title ?? c.made),
+      c?.src && row('Taken from', c.src),
       c && row('Length', `${c.len} frames, ${(c.len / 30).toFixed(2)} s`),
       c && speed > 0 && (loop ? row('Speed', `${speed.toFixed(2)} m/s at its own pace; ${c.stride.toFixed(2)} m a cycle`)
         : row('Carries', `${c.stride.toFixed(2)} m over it${c.kind === 'turn' && c.turn ? `, turning ${Math.abs(c.turn).toFixed(0)}° ${c.turn > 0 ? 'left' : 'right'}` : ''}`)),
       c && steps > 0 && row('Steps', `${steps.toFixed(0)} a minute at its own pace (${(steps * rate).toFixed(0)} as played)`),
       note('In the game a clip is played at the person\'s own speed against the clip\'s, so the feet keep to the ground: the pace below does the same here.', { tone: 'tip' }),
     ]),
-    ...GROUPS.map(([title, names]) => group(title, [custom(title, () => <div className="ppl-chips">{names.map(clipButton)}</div>)], { tone: 'plain', key: title })),
+    ...CLIP_GROUPS.map(([title, names]) => group(title, [custom(title, () => <div className="ppl-chips">{names.map(clipButton)}</div>)], { tone: 'plain', key: title })),
     standing.length > 0 && group('Standing', [custom('standing', () => <div className="ppl-chips">{standing.map(clipButton)}</div>)], { tone: 'plain', key: 'standing', open: false }),
+    c?.legs && c.legs.length > 0 && section('Seat', [
+      select('Legs', String(c.legs.includes(legs) ? legs : c.legs[0]), c.legs.map((k) => ({ value: String(k), label: LEG_TITLES[stage.current?.legNames[k] ?? ''] ?? stage.current?.legNames[k] ?? String(k) })), (v) => setLegs(Number(v)),
+        { hint: 'The ways the legs may be under this clip: the game picks one a person, by the seat and what they wear' }),
+      !stage.current?.legNames[c.legs[0]]?.startsWith('gnd') && slider('Seat height (cm)', Math.round(seat * 100), [34, 60, 1], (v) => setSeat(v / 100), { hint: 'The feet stay on the floor; past a high seat they hang' }),
+    ]),
     section('Play', [
       toggle('Playing', playing, setPlaying, { hint: 'Space' }),
       slider('Pace', rate, [0.25, 2, 0.05], setRate, { hint: 'Against the clip\'s own: a person walking faster than the clip plays it faster' }),
@@ -1009,7 +1001,7 @@ function Window({ body }: { body: number }) {
       custom('starts', () => (
         <div className="ppl-chips">
           {STARTS.map((x) => <button key={x.name} type="button" className="ppl-chip" title={x.hint} onClick={() => writePose(x.pose, `Pose: ${x.name.toLowerCase()}`)}>{x.name}</button>)}
-          <button type="button" className="ppl-chip" title={`The frame of ${TITLES[clip] ?? clip} showing in Animations, as a pose`} onClick={fromFrame}>From the clip's frame</button>
+          <button type="button" className="ppl-chip" title={`The frame of ${clipTitle(clip)} showing in Animations, as a pose`} onClick={fromFrame}>From the clip's frame</button>
         </div>
       )),
       buttons(

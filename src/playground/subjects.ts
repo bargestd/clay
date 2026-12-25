@@ -23,11 +23,15 @@ export interface Subject {
   look: { x: number; z: number; heading: number };
   /** the numbers it tunes, by tune.rs key, in groups */
   tunes: { title: string; keys: string[] }[];
+  /** what of them starts at another value on this page */
+  starts?: Record<string, number>;
   /** the events the log keeps (src/workers/game.worker.ts EV_NAMES) */
   events: string[];
   /** the player drawn as the main character (src/npc/hero.ts, at the preset's level) and not the street's man, and
    *  tiring and sweating as he goes (wasm/accra-phys stamina.rs): the pages about him */
   hero?: boolean;
+  /** he does not tire (a page of moves, not of what they take out of him) */
+  fresh?: boolean;
 }
 
 export const SUBJECTS: Subject[] = [
@@ -70,7 +74,7 @@ export const SUBJECTS: Subject[] = [
   {
     id: 'moves',
     title: 'Crouch, jump, climb',
-    blurb: 'The captured moves: crouching and squatting, old people walking slowly, with a stick or a walking frame, jumps and dives, vaults, walls and ladders, on a course of their own. Not in the game.',
+    blurb: 'The captured moves: crouching and squatting, old people walking slowly, with a stick or a walking frame, jumps and dives, vaults, walls and ladders, on a course of their own.',
     tests: ['Vaults of 43 to 98 cm, walls to 5 m, two ladders', 'Jumps forward, down off ledges, dives', 'Crouch, squat, old people, every clip by itself'],
     arena: { kerbs: false, ramps: false, course: true },
     start: { x: -40, z: -10, heading: 0, follow: true },
@@ -78,8 +82,12 @@ export const SUBJECTS: Subject[] = [
     tunes: [
       { title: 'Paces', keys: ['foot.walk', 'foot.jog', 'foot.sprint'] },
       { title: 'Jumps and landings', keys: ['foot.hardLand', 'world.gravity'] },
+      { title: 'Climbing', keys: ['foot.climbWall'] },
     ],
+    // (its course has a wall of 5 m: the game's people stop at 3.5)
+    starts: { 'foot.climbWall': 6.5 },
     events: ['personDown', 'personUp'],
+    hero: true, fresh: true,
   },
   {
     id: 'stamina',

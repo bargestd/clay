@@ -4,7 +4,7 @@
 // itself, as a hand closes: the thing laid against the palm, then each finger bent joint by joint from the knuckle out until
 // its skin meets it, and the thumb swung round it from its own side, its pad to the thing. So a small hand opens wider round
 // the same glass than a big one, and no finger goes through it. Then the wrist turned a little, and the thing slid in the
-// hand, for its rim to come to that body's own lips at the top of the drinking motion (bar.py's drink and drinkF, one set of
+// hand, for its rim to come to that body's own lips at the top of the drinking motion (the clips' drink and drinkF, one set of
 // turns for ten bodies of different arms and heads) and stand upright when the arm is down.
 // Writes public/data/v1/npc/human/dressed/holds.json: per hold, motion and body the right hand's finger turns (fifteen
 // joints, a turn about an axis each: x y z, radians, in the street rest), the hand's own turn about its wrist, and the
@@ -13,12 +13,12 @@ import '../ts_hooks.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { here } from '../../clay.mjs';
 
-const { axisTurn, mul, app, fingerAxes } = await import('../../../src/npc/pose.ts');
+const { axisTurn, mul, app, fingerAxes } = await import('../../../src/npc/pose.ts'), { openClips } = await import('../../npc/clipstore.mjs');
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : null; };
 const only = arg('variant'), draw = arg('draw'), DIR = here('public/data/v1/npc/human/dressed/'), NPC = here('public/data/v1/npc/');
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const meta = json(`${DIR}fingers.json`), bin = readFileSync(`${DIR}fingers.bin`), bodies = json(`${NPC}humans/index.json`).bodies;
-const bar = json(`${NPC}bar.json`), rows = readFileSync(`${NPC}bar.bin`);
+const clips = await openClips();
 
 /** a radius by how far under the lip (m) */
 const under = (pts) => (d) => {
@@ -167,10 +167,10 @@ function close(B, hold, over) {
 
 /** a motion's hand and head in a body, frame by frame: the turn and the place of each */
 function motion(B, name) {
-  const c = bar.clips.find((q) => q.name === name), W = 18 * 12 + (bar.skeletons - 1) * 18 * 4, out = [];
-  const half = (i) => { const h = rows.readUInt16LE(i * 2), s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, f = h & 1023; return s * (e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * (f / 1024)); };
-  for (let k = 0; k < c.keep; k++) {
-    const o = (c.at + k) * W, bone = (b) => ({ m: [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => half(o + b * 12 + i)), t: [0, 1, 2].map((i) => half(o + 18 * 12 + (B.skel - 1) * 18 * 4 + b * 4 + i)) });
+  const c = clips.clip(name), out = [];
+  // (the drink goes up in the first half and comes back the way it went)
+  for (let f = 0; f <= c.len / 2; f++) {
+    const m = clips.pose(name, f, B.skel), bone = (b) => ({ m: [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => m[b * 12 + i]), t: [3, 7, 11].map((i) => m[b * 12 + i]) });
     const h = bone(HAND), q = bone(HEAD);
     // (the lips and the world's up as the resting hand sees them)
     const mouth = app(back(h.m), V.sub(V.add(app(q.m, B.mouth), q.t), h.t));

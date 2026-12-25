@@ -4,9 +4,10 @@
 // forward, down and into a dive, vaults, climbs. Cut from the sources SOURCES.md lists, retargeted onto the street rig by
 // tools/npc/mixamo_bake.mjs (its bakeClip) from what load.mjs reads.
 //
-// The pack is the playground's alone for now (src/playground/moves.html): the game does not load it.
+// The game's on every preset since 25 Dec 2026 (Quality.gameMoves). What this writes is a source: tools/npc/clips.py packs it into
+// clips.kit.bin.
 //
-//   node tools/npc/mocap/bake.mjs [--only=a,b] [--dry] [--dump=DIR] [--out=public/data/v1/npc]
+//   node tools/npc/mocap/bake.mjs [--only=a,b] [--dry] [--dump=DIR] [--out=public/data/v1/npc/src]
 //
 // Writes mocap.bin (half floats, a frame the rig's 18 bones x 12, as moves.bin) and mocap.json { nb, fps, clips: [{ name,
 // row, len, kind, stride, whole, src, ... }] }:
@@ -43,9 +44,9 @@ const FPS = 30;
 const CMU = 'CMU Graphics Lab Motion Capture Database', S100 = '100STYLE (Ian Mason)', PK = 'parkour-mocap-glb', RB = 'Microsoft Rocketbox', MX = 'Mixamo';
 export const CLIPS = [
   // ---- crouching and squatting
-  { name: 'crouchIdle', from: ['cmu', '136_09', 44, 66], kind: 'loop', pingpong: true, lower: 0.16, lean: 14, src: `${CMU} 136_09 Walk Crouched` },
-  { name: 'crouchWalk', from: ['cmu', '136_09', 95, 260], kind: 'loop', cycle: [30, 52], lower: 0.16, lean: 14, src: `${CMU} 136_09 Walk Crouched` },
-  { name: 'crouchBack', from: ['cmu', '136_11', 80, 300], kind: 'loop', cycle: [26, 60], back: true, lower: 0.16, lean: 14, src: `${CMU} 136_11 Walk Backwards Crouched` },
+  { name: 'crouchIdle', from: ['cmu', '136_09', 44, 66], kind: 'loop', pingpong: true, plant: true, lower: 0.16, lean: 14, src: `${CMU} 136_09 Walk Crouched` },
+  { name: 'crouchWalk', from: ['cmu', '136_09', 95, 260], kind: 'loop', cycle: [30, 52], plant: true, lower: 0.16, lean: 14, src: `${CMU} 136_09 Walk Crouched` },
+  { name: 'crouchBack', from: ['cmu', '136_11', 80, 300], kind: 'loop', cycle: [26, 60], back: true, plant: true, lower: 0.16, lean: 14, src: `${CMU} 136_11 Walk Backwards Crouched` },
   { name: 'squatIn', from: ['rocketbox', 'f-crouch-in', 12, 58], kind: 'act', clear: 0.175, src: `${RB} f crouch in` },
   { name: 'squatIdle', from: ['rocketbox', 'm-crouch-idle', 0, 180], kind: 'loop', pingpong: true, clear: 0.175, src: `${RB} m crouch idle` },
   { name: 'squatIdleF', from: ['rocketbox', 'f-crouch-idle', 0, 180], kind: 'loop', pingpong: true, clear: 0.175, src: `${RB} f crouch idle` },
@@ -59,7 +60,7 @@ export const CLIPS = [
   // ---- jumps
   { name: 'jumpFwd', from: ['cmu', '16_09', 40, 120], kind: 'leap', src: `${CMU} 16_09 forward jump` },
   { name: 'jumpRun', from: ['cmu', '127_25', 0, 60], kind: 'leap', straight: true, src: `${CMU} 127_25 Run Jump Over` },
-  { name: 'jumpDown', from: ['cmu', '82_04', 40, 104], kind: 'leap', air: [24, 34], ledge: 0.8, src: `${CMU} 82_04 Jump off ledge` },
+  { name: 'jumpDown', from: ['cmu', '82_04', 40, 104], kind: 'leap', air: [24, 34], ledge: 0.8, mend: [['LeftArm', 13, 18], ['RightArm', 13, 18], ['LeftArm', 25, 30], ['RightArm', 29, 34]], src: `${CMU} 82_04 Jump off ledge` },
   { name: 'diveRoll', from: ['cmu', '127_23', 0, 60], kind: 'leap', straight: [10, 36], air: [16, 23], reach: [8, 16, 19, 25], src: `${CMU} 127_23 Run Dive Over Roll Run` },
   // ---- over an obstacle: low (0.44 m), middling (0.63), high (0.83) and higher (0.99); standing, walking, running
   { name: 'vaultLowWalk', from: ['parkour', 'box-vault-low-000', 188, 262], kind: 'act', src: `${PK} box-vault-low-000` },
@@ -72,7 +73,7 @@ export const CLIPS = [
   { name: 'vaultHighStand', from: ['parkour', 'box-vault-high-036', 94, 168], kind: 'act', src: `${PK} box-vault-high-036` },
   { name: 'vaultHighRun', from: ['parkour', 'box-vault-high-028', 128, 190], kind: 'act', src: `${PK} box-vault-high-028` },
   { name: 'vaultKong', from: ['parkour', 'box-vault-high-034', 132, 192], kind: 'act', src: `${PK} box-vault-high-034` },
-  { name: 'vaultDive', from: ['parkour', 'box-vault-high-041', 156, 250], kind: 'act', src: `${PK} box-vault-high-041` },
+  { name: 'vaultDive', from: ['parkour', 'box-vault-high-041', 156, 250], kind: 'act', mend: [['LeftFoot', 48, 52]], src: `${PK} box-vault-high-041` },
   { name: 'vaultWideWalk', from: ['parkour', 'box-vault-high-wide-115', 140, 226], kind: 'act', src: `${PK} box-vault-high-wide-115` },
   { name: 'vaultWideRun', from: ['parkour', 'box-vault-high-wide-119', 140, 205], kind: 'act', src: `${PK} box-vault-high-wide-119` },
   // ---- up onto one, down off one, up a wall, up a ladder
@@ -81,12 +82,12 @@ export const CLIPS = [
   { name: 'ladderClimb', from: ['mixamo', 'ladderStep', 0, 47], kind: 'act', rise: true, src: `${MX} Climbing (Ladder Climb One Step At A Time)` },
   // ---- tricks
   { name: 'flipBack', from: ['parkour', 'back-flip-146', 92, 172], kind: 'act', src: `${PK} back-flip-146` },
-  { name: 'flipFront', from: ['parkour', 'front-flip-148', 84, 178], kind: 'act', src: `${PK} front-flip-148` },
+  { name: 'flipFront', from: ['parkour', 'front-flip-148', 84, 178], kind: 'act', mend: [['RightFoot', 60, 62]], src: `${PK} front-flip-148` },
   { name: 'flipSide', from: ['parkour', 'side-flip-144', 112, 192], kind: 'act', src: `${PK} side-flip-144` },
 ];
 
 // The bars' (docs/worklog/beach-session.md): seated at a table and on a chair, drinking, dancing. A pack of their own,
-// baked/bar.bin and .json here, which tools/npc/people/bar.py lays out for the street's people.
+// baked/bar.bin and .json here, which tools/npc/clips.py puts in the clips' store with the street's.
 //   node tools/npc/mocap/bake.mjs --set=bar --out=tools/npc/mocap/baked
 export const BAR = [
   { name: 'sitTable', from: ['rocketbox', 'm-sit-table-idle-neutral-01', 930, 1000], kind: 'loop', pingpong: true, lower: 0.085, src: `${RB} m sit table idle neutral 01` },
@@ -149,6 +150,16 @@ function take(c) {
       const q = new THREE.Quaternion().setFromAxisAngle(UP, -off[i]), at = f.Hips.p.clone();
       for (const x of Object.values(f)) { x.q.premultiply(q); x.p.sub(at).applyQuaternion(q).add(at); }
     });
+  }
+  for (const [limb, a, b] of c.mend ?? []) {
+    // (the capture lost it: a foot covered in a tuck, an arm's marker swapped, seen as a jump of 60 to 140 degrees from one
+    // frame to the next. Between frame `a` and frame `b`, both good, it turns from the one's to the other's)
+    const [A, B] = [frames[a], frames[b]];
+    for (let f = a + 1; f < b; f++) for (const k of limb.endsWith('Foot') ? [limb] : [limb, limb.replace('Arm', 'ForeArm'), limb.replace('Arm', 'Hand')]) {
+      frames[f][k].q.slerpQuaternions(A[k].q, B[k].q, (f - a) / (b - a));
+      const tip = k.replace('Foot', 'Toe_End');
+      if (tip !== k) frames[f][tip].p.copy(A[tip].p).sub(A[k].p).applyQuaternion(frames[f][k].q.clone().multiply(A[k].q.clone().invert())).add(frames[f][k].p);
+    }
   }
   if (c.lower) {
     const d = c.lower * mx.rest.Hips.p.y / 0.936;
@@ -341,6 +352,25 @@ function turnAll(data, n, rig, yaw) {
     for (let k = 0; k < 4; k++) { const x = data[o + k], z = data[o + 8 + k]; data[o + k] = c * x + s * z; data[o + 8 + k] = -s * x + c * z; }
   }
 }
+/** A loop whose feet hover (the crouched captures' own floor is up to 8 cm out, more behind them than ahead): each foot let
+ *  down on to the ground for as long as it carries, and in between by what lies between the two. The knees are solved again
+ *  by the bake */
+function planted(mx, data, out, c, rig) {
+  const n = out.n - (c.pingpong ? 1 : 0), at = (f) => ((f % n) + n) % n;
+  for (const [S, b] of [['Left', rig.index.footL], ['Right', rig.index.footR]]) {
+    const low = Array.from({ length: n }, (_, f) => sole(data, f, b, rig)), z = Array.from({ length: n }, (_, f) => joint(data, f, b, rig)[2]);
+    // (it carries while the ground takes it back under the body; standing, always)
+    const on = z.map((_, f) => c.pingpong || (z[at(f + 1)] - z[at(f - 1)]) * (c.back ? -1 : 1) < -0.02), off = low.slice();
+    for (let f = 0; f < n; f++) if (!on[f]) {
+      let p = 1, q = 1;
+      while (!on[at(f - p)]) p++;
+      while (!on[at(f + q)]) q++;
+      off[f] = (low[at(f - p)] * q + low[at(f + q)] * p) / (p + q);
+    }
+    const by = off.map((_, f) => { let t = 0, w = 0; for (let k = -3; k <= 3; k++) { const g = Math.exp(-(k * k) / 4); t += g * off[at(f + k)]; w += g; } return t / w; });
+    mx.frames.forEach((fr, f) => { for (const k of [`${S}Foot`, `${S}Toe_End`]) fr[k].p.y -= by[at(f)] / out.s; });
+  }
+}
 /** the longest run of frames both feet are off the ground */
 function airOf(data, n, rig, L, R, over = 0.035) {
   let best = [0, 0], from = -1;
@@ -356,7 +386,7 @@ const levelAt = (lv, f) => ease((f - lv[0]) / Math.max(1, lv[1] - lv[0])) ;
 
 function main() {
   const a = args();
-  const outDir = path.resolve(ROOT, a.out ?? 'public/data/v1/npc');
+  const outDir = path.resolve(ROOT, a.out ?? 'public/data/v1/npc/src');
   const only = a.only ? new Set(a.only.split(',')) : null;
   const rig = loadRig(), scales = boneScales(rig), I = rig.index;
   const parts = [], clips = [];
@@ -370,7 +400,9 @@ function main() {
     else if (c.pingpong) mx = pingpong(mx);
     const start = mx.frames[0].Hips.p.clone(), stop = mx.frames[mx.n - 1].Hips.p.clone();
     // (a pingpong stands where it stands: a loop whose ends meet goes nowhere)
-    const { data, out, fail } = bakeClip({ name: c.name, kind: c.kind === 'loop' && !c.pingpong ? 'loop' : 'fixed', back: c.back }, rig, scales, { ...mx, frames: mx.frames.map(copy) });
+    const bake = () => bakeClip({ name: c.name, kind: c.kind === 'loop' && !c.pingpong ? 'loop' : 'fixed', back: c.back }, rig, scales, { ...mx, frames: mx.frames.map(copy) });
+    let { data, out, fail } = bake();
+    if (c.plant) { planted(mx, data, out, c, rig); ({ data, out, fail } = bake()); }
     let n = out.n;
     const clip = { name: c.name, row, len: 0, kind: c.kind, whole: true, stride: 0, src: c.src };
     let obs = null;

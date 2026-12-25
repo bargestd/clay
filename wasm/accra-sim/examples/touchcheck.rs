@@ -1,11 +1,12 @@
 //! The crowd's footmarks against their feet as the page's shader draws them (touch.rs; src/npc/materials.ts poseBone):
 //! the real lane graph and people's pack, a snapshot every 50 ms, each drawn person's ankles worked out at every 5 ms
-//! between two of them from the pack's own rows.
+//! between two of them from the rows the page makes of the clips (accra-clips rows.rs).
 //!   gunzip -c public/data/v1/traffic.bin > traffic.raw
 //!   cargo run --release --example touchcheck -- traffic.raw [x y] [seconds]
 //! Fails (exit 1) when: anything is marked with no window set; a walker's mark is over 6 cm (one in a hundred: 15 cm) from
 //! that foot's sole as drawn then; under 97 in 100 of the times a drawn foot stands have a mark; one stand has two marks
 //! more often than one time in 50; a dog's paws or a quad's tyres leave gaps or mark away from it.
+use accra_clips::{rows, store::{FOOT_L, FOOT_R}, Store};
 use accra_sim::Sim;
 use accra_touch::{FOOT, LEFT, PAW, WHEEL};
 
@@ -15,12 +16,15 @@ fn half(h: u16) -> f32 {
     if s == 1 { -v } else { v }
 }
 
-struct Pack { rows: Vec<[[f32; 12]; 2]>, rest: [[f32; 3]; 2] }
+/// `clips`: each one's first row, its rows, and how many of them a frame is (accra-sim lib.rs set_clips)
+struct Pack { rows: Vec<[[f32; 12]; 2]>, clips: Vec<[f32; 3]>, rest: [[f32; 3]; 2] }
 impl Pack {
-    /// a foot's matrix at a clip's frame, two rows blended as the shader does
-    fn at(&self, row: f32, len: f32, fr: f32, foot: usize) -> [f32; 12] {
-        let f0 = fr.floor().min(len - 1.0);
-        let f1 = if f0 + 1.0 >= len { 0.0 } else { f0 + 1.0 };
+    /// a foot's matrix `fr` frames into the clip that begins at `row`, two rows blended as the shader does
+    fn at(&self, row: f32, fr: f32, foot: usize) -> [f32; 12] {
+        let [_, n, a_frame] = *self.clips.iter().find(|c| c[0] == row).expect("a clip that begins there");
+        let fr = (fr * a_frame).rem_euclid(n);
+        let f0 = fr.floor().min(n - 1.0);
+        let f1 = if f0 + 1.0 >= n { 0.0 } else { f0 + 1.0 };
         let (a, b, u) = (self.rows[(row + f0) as usize][foot], self.rows[(row + f1) as usize][foot], fr - f0);
         std::array::from_fn(|k| a[k] * (1.0 - u) + b[k] * u)
     }
@@ -40,23 +44,21 @@ fn main() {
     let cy: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(-6845.0);
     let secs: f32 = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(60.0);
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/");
-    let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}npc/people.json")).unwrap()).unwrap();
-    let u = |k: &str| j[k].as_u64().unwrap() as usize;
-    let w = u("nb") * 3 + u("nb") * (u("skeletons") - 1);
-    let bin = std::fs::read(format!("{root}npc/people.bin")).unwrap();
-    let rest = |b: usize| -> [f32; 3] { std::array::from_fn(|a| j["bones"][b]["head"][a].as_f64().unwrap() as f32) };
+    let st = Store::read(&std::fs::read(format!("{root}npc/clips.bin")).unwrap()).unwrap();
+    let lay = rows::layout(&st, 7, false);
+    let clips: Vec<f32> = lay.table.iter().flat_map(|k| [k[0], k[1], k[2]]).collect();
+    let table: Vec<f32> = lay.table.iter().zip(&st.clips).flat_map(|(k, c)| [k[0], k[1], k[2], k[3], c.flags as f32, c.legs as f32]).collect();
+    // (every row in one band: the feet's matrices are the rig's, the first in a row)
+    let (w, band) = (rows::width(st.heads.len()), (lay.rows + lay.legs) as usize);
+    let mut halves = vec![0u16; w * band * 4];
+    rows::write(&st, &lay, band, &mut halves);
     let pack = Pack {
-        rows: (0..u("frames")).map(|f| [13usize, 16].map(|b| {
-            let o = u("anim") + f * w * 8 + b * 24;
-            std::array::from_fn(|k| half(u16::from_le_bytes([bin[o + k * 2], bin[o + k * 2 + 1]])))
-        })).collect(),
-        rest: [rest(13), rest(16)],
+        rows: (0..lay.rows as usize).map(|f| [FOOT_L, FOOT_R].map(|b| std::array::from_fn(|k| half(halves[(f * w + b * 3) * 4 + k])))).collect(),
+        clips: lay.table.iter().zip(&st.clips).map(|(k, c)| [k[0], k[3], if c.loops() { k[3] / k[1] } else { (k[3] - 1.0) / (k[1] - 1.0).max(1.0) }]).collect(),
+        rest: [st.heads[0][FOOT_L], st.heads[0][FOOT_R]],
     };
-    let mut clips = [0.0f32; 48 * 3];
-    let names: Vec<String> = j["clips"].as_array().unwrap().iter().enumerate().map(|(k, c)| {
-        for (a, n) in ["row", "len", "stride"].iter().enumerate() { clips[k * 3 + a] = c[*n].as_f64().unwrap() as f32 }
-        c["name"].as_str().unwrap().to_string()
-    }).collect();
+    let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}npc/clips.json")).unwrap()).unwrap();
+    let names: Vec<String> = j["clips"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect();
     let rides: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}beach-rides.json")).unwrap()).unwrap();
     let f = |v: &serde_json::Value| v.as_f64().unwrap() as f32;
     let list = rides["rides"].as_array().unwrap();
@@ -80,6 +82,8 @@ fn main() {
     let make = || {
         let mut s = Sim::new(&data, &cfg, &models, &clips, &variants, 4242);
         assert!(s.ok(), "not a lane graph");
+        // (nobody sits here: no legs for them)
+        s.set_clips(&table, &[], (lay.rows + lay.legs) as f32);
         unsafe {
             std::slice::from_raw_parts_mut(s.kz_ptr(), s.n_parking()).fill(0.0);
             std::slice::from_raw_parts_mut(s.wz_ptr(), s.n_wander()).fill(0.0);
@@ -154,8 +158,7 @@ fn main() {
         // everybody near, at every 5 ms of the way from the last snapshot to this one
         let sole = |a: &[f32; 13], b: &[f32; 13], u: f32, foot: usize| -> (f64, f64, f32, f32) {
             let now = b[11] - b[12] * (1.0 - u);
-            let fr = ((now - b[7]) * b[6] * 30.0).rem_euclid(b[5]);
-            let mut m = pack.at(b[4], b[5], fr, foot);
+            let mut m = pack.at(b[4], (now - b[7]) * b[6] * 30.0, foot);
             let w = ((now - b[9]) * 4.0).clamp(0.0, 1.0);
             if w < 1.0 { let q = pack.rows[b[8].floor() as usize][foot]; for k in 0..12 { m[k] = q[k] * (1.0 - w) + m[k] * w } }
             let (an, s) = pack.sole(&m, foot);

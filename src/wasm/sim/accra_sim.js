@@ -12,6 +12,15 @@ export class Sim {
         wasm.__wbg_sim_free(ptr, 0);
     }
     /**
+     * shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
+     * @param {number} x
+     * @param {number} y
+     * @param {number} far
+     */
+    alarm(x, y, far) {
+        wasm.sim_alarm(this.__wbg_ptr, x, y, far);
+    }
+    /**
      * @returns {number}
      */
     birds() {
@@ -589,6 +598,22 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * The clips as the picture has them (accra-clips module.rs): `table` six numbers a clip (its first row, its frames at 30
+     * a second, the metres a loop carries the body, its rows, its flags, the legs that go with it), `seats` the poses of legs
+     * and each body's hip joints' height at rest, `rows` those of one body, its legs' among them. The clocks here go on in
+     * frames; only what is written for the picture is in rows
+     * @param {Float32Array} table
+     * @param {Float32Array} seats
+     * @param {number} rows
+     */
+    set_clips(table, seats, rows) {
+        const ptr0 = passArrayF32ToWasm0(table, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(seats, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.sim_set_clips(this.__wbg_ptr, ptr0, len0, ptr1, len1, rows);
+    }
+    /**
      * the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
      * their heights every metre (graph.rs PSTEP_FINE)
      * @param {Float32Array} b
@@ -610,6 +635,16 @@ export class Sim {
         const ptr0 = passArrayF32ToWasm0(w, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.sim_set_hair_weights(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * Which way the head goes in each motion of those who sit (accra-clips look.rs `all`), after `set_clips`: without it
+     * nobody at a table looks up at anybody
+     * @param {Float32Array} v
+     */
+    set_looks(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_looks(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * How often each vehicle model is the one a taxi is, from now on: a weight per model slot (0: never a taxi; the

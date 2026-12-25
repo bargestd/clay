@@ -5,6 +5,9 @@
 use accra_phys::layout::*;
 use accra_phys::Game;
 use accra_touch::*;
+use rapier3d::prelude::Vector;
+
+mod pack;
 
 const ROLES: [&str; 10] = ["sedan", "hatch", "suv", "pickup", "trotro", "truck", "bus", "moto", "bicycle", "quad"];
 const FEET: [usize; 2] = [13, 16];
@@ -16,12 +19,12 @@ fn input(g: &Game, k: usize, v: f32) {
     unsafe { *(g.input_ptr() as *mut f32).add(k) = v };
 }
 /// an ankle and where its toes point, as the snapshot's rows draw the first person: world x, height, z, angle
-fn drawn(g: &mut Game, heads: &[f32], k: usize) -> (f64, f32, f64, f32) {
+fn drawn(g: &mut Game, rig: &[Vector], k: usize) -> (f64, f32, f64, f32) {
     g.write();
     let o = unsafe { std::slice::from_raw_parts(g.out_ptr(), g.out_len()) };
     let r = &o[CHR_OFF..];
     let m = &r[CHR_HEAD + FEET[k] * 12..][..12];
-    let h = &heads[FEET[k] * 3..][..3];
+    let h = rig[FEET[k]];
     let p: Vec<f32> = (0..3).map(|i| m[i * 4] * h[0] + m[i * 4 + 1] * h[1] + m[i * 4 + 2] * h[2] + m[i * 4 + 3]).collect();
     let (s, c) = r[3].sin_cos();
     let (tx, tz) = (m[2], m[10]);
@@ -35,29 +38,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let base = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
     let npc = args.iter().find_map(|a| a.strip_prefix("--npc=")).map(|p| format!("{base}{p}/")).unwrap_or(format!("{base}public/data/v1/npc/"));
-    let root = format!("{base}public/data/v1/npc/");
-    let (pj, vj) = (json(&format!("{root}people.json")), json(&format!("{npc}vehicles.json")));
-    let pb = std::fs::read(format!("{root}people.bin")).unwrap();
-    let frames = pj["frames"].as_u64().unwrap() as usize;
-    let sk = pj["skeletons"].as_u64().unwrap() as usize;
-    let nb = pj["nb"].as_u64().unwrap() as usize;
-    let w = nb * 3 + nb * (sk - 1);
-    let off = pj["anim"].as_u64().unwrap() as usize;
-    let halves: Vec<u16> = pb[off..off + frames * w * 8].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    let heads: Vec<f32> = pj["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>()).collect();
-    let (mut clips, mut names) = (Vec::new(), Vec::new());
-    for c in pj["clips"].as_array().unwrap() {
-        clips.extend_from_slice(&[c["row"].as_f64().unwrap() as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]);
-        names.push(c["name"].as_str().unwrap().to_string());
-    }
-    let _ = &npc;
+    let vj = json(&format!("{npc}vehicles.json"));
+    let rig = pack::pack().anim().heads[0];
     let mut bad = 0;
     let mut fail = |ok: bool, what: String| if !ok { bad += 1; println!("  WRONG: {what}"); };
     let make = || {
         let mut g = Game::new();
-        g.set_anim(&halves, frames as u32, sk as u32, &heads, &clips);
-        let at = |n: &str| names.iter().position(|x| x == n).map(|i| i as u32).unwrap();
-        g.set_gaits(at("idle"), at("walk"), at("jog"), at("run"), at("runFast"));
+        pack::pack().set_gaits(&mut g);
         g.set_seat_pose(&vj["driver"]["poses"]["rig"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>());
         let (mut models, mut bikes) = (Vec::new(), Vec::new());
         for x in vj["models"].as_array().unwrap() {
@@ -130,7 +117,7 @@ fn main() {
         for i in 0..(secs * 120.0) as usize {
             input(&g, IN_MOVE_X, if (i / 120) % 2 == 0 { side } else { -side });
             g.step(false);
-            let d = [drawn(&mut g, &heads, 0), drawn(&mut g, &heads, 1)];
+            let d = [drawn(&mut g, &rig, 0), drawn(&mut g, &rig, 1)];
             for k in 0..2 { path[k].push((d[k].0, d[k].1, d[k].2)); }
             for (x, z, t) in g.touch_take() {
                 let k = if t.flags() & LEFT != 0 { 0 } else { 1 };

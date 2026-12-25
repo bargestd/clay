@@ -7,63 +7,30 @@
 //   - slopes of 15 to 55 degrees walked up: the speed, how far up, whether the hands came down;
 //   - a jump standing and running: how high, how long in the air, how far.
 // `cargo run --release --example climb`
-use accra_phys::anim::{Anim, HAND_L, HAND_R, HIPS, NB};
+use accra_phys::anim::{Anim, HAND_L, HAND_R, HIPS};
 use accra_phys::character::{Character, Gaits, Moves};
 use accra_phys::world::{groups, Phys, DT, G_ALL, G_GROUND};
 use rapier3d::prelude::*;
 
+mod pack;
+
 pub fn load() -> (Anim, Gaits) {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/data/v1/npc/");
-    let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}people.json")).unwrap()).unwrap();
-    let bin = std::fs::read(format!("{root}people.bin")).unwrap();
-    let frames = meta["frames"].as_u64().unwrap() as usize;
-    let skeletons = meta["skeletons"].as_u64().unwrap() as usize;
-    let nb = meta["nb"].as_u64().unwrap() as usize;
-    assert_eq!(nb, NB);
-    let w = nb * 3 + nb * (skeletons - 1);
-    let off = meta["anim"].as_u64().unwrap() as usize;
-    let halves: Vec<u16> = bin[off..off + frames * w * 8].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    let heads: Vec<f32> = meta["bones"].as_array().unwrap().iter().flat_map(|b| b["head"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect::<Vec<_>>()).collect();
-    let clips_json = meta["clips"].as_array().unwrap();
-    let mut clips: Vec<f32> = clips_json.iter().flat_map(|c| [c["row"].as_f64().unwrap() as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]).collect();
-    let name = |n: &str| clips_json.iter().position(|c| c["name"] == n).unwrap();
-    // the body's moves (moves.bin: the rig's columns a frame, widened to the people's rows as the game worker does)
-    let mj: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(format!("{root}moves.json")).unwrap()).unwrap();
-    let mb = std::fs::read(format!("{root}moves.bin")).unwrap();
-    let mc = mj["clips"].as_array().unwrap();
-    let extra = mc.iter().map(|c| c["row"].as_u64().unwrap() + c["len"].as_u64().unwrap()).max().unwrap() as usize;
-    let mut all = halves.clone();
-    all.resize((frames + extra) * w * 4, 0);
-    let rig = nb * 12;
-    for f in 0..extra {
-        for k in 0..rig {
-            all[(frames + f) * w * 4 + k] = u16::from_le_bytes([mb[(f * rig + k) * 2], mb[(f * rig + k) * 2 + 1]]);
-        }
-    }
-    let first = clips_json.len();
-    for c in mc {
-        clips.extend_from_slice(&[(c["row"].as_u64().unwrap() as usize + frames) as f32, c["len"].as_f64().unwrap() as f32, c["stride"].as_f64().unwrap() as f32]);
-    }
-    let anim = Anim::new(&all, frames + extra, skeletons, &heads, &clips);
-    let mv = |n: &str| mc.iter().position(|c| c["name"] == n).map(|i| first + i);
-    let air = |n: &str| mc.iter().find(|c| c["name"] == n).map(|c| {
-        let (a, len) = (c["air"].as_array().unwrap(), c["len"].as_f64().unwrap() as f32);
-        (a[0].as_f64().unwrap() as f32 / len, a[1].as_f64().unwrap() as f32 / len)
-    }).unwrap();
+    let p = pack::pack();
+    let leap = |n: &str| p.find(n).map(|c| (c, p.air(n)[0], p.air(n)[1]));
     let moves = Moves {
         shoved: None,
-        up_back: mv("getUpBack"),
-        up_front: mv("getUpFront"),
-        jump: mv("jump").map(|c| (c, air("jump").0, air("jump").1)),
-        run_jump: mv("runJump").map(|c| (c, air("runJump").0, air("runJump").1)),
-        falling: mv("falling"),
-        landing: mv("landing"),
-        crawl: mv("crawl"),
-        scramble: mv("scramble"),
+        up_back: p.find("getUpBack"),
+        up_front: p.find("getUpFront"),
+        jump: leap("jump"),
+        run_jump: leap("runJump"),
+        falling: p.find("falling"),
+        landing: p.find("landing"),
+        crawl: p.find("crawl"),
+        scramble: p.find("scramble"),
         ..Moves::default()
     };
-    let gaits = Gaits { idle: name("idle"), moving: [name("walk"), name("jog"), name("run"), name("runFast")], moves };
-    (anim, gaits)
+    let gaits = Gaits { idle: p.at("idle"), moving: [p.at("walk"), p.at("jog"), p.at("run"), p.at("runFast")], moves };
+    (p.anim(), gaits)
 }
 
 fn ground() -> Phys {

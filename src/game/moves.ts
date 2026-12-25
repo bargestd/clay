@@ -1,8 +1,8 @@
-// The moves kit (tools/npc/mocap/bake.mjs mocap.json, mocap.bin): crouching, squatting, old people's walks, jumps, vaults and
+// The moves kit (tools/npc/mocap/bake.mjs; clips.kit.json, clips.kit.bin): crouching, squatting, old people's walks, jumps, vaults and
 // climbs, as the physics is told of them (wasm/accra-phys character/traverse.rs set_kit). Read only where a page asks for it
-// (GameRequest init `mocap`: the playground's moves page).
+// (GameRequest init `mocap`: the game's Quality.gameMoves, the playground's moves and hands pages).
 
-/** the kit's clips in traverse.rs's order (its constants), as mocap.json has them, and what each is called on the page */
+/** the kit's clips in traverse.rs's order (its constants), as clips.kit.json has them, and what each is called on the page */
 export const KIT: [name: string, title: string][] = [
   ['crouchIdle', 'Crouched, still'], ['crouchWalk', 'Crouched, walking'], ['crouchBack', 'Crouched, backwards'],
   ['squatIn', 'Squat, going down'], ['squatIdle', 'Squatting (man)'], ['squatIdleF', 'Squatting (woman)'], ['squatOut', 'Squat, getting up'],
@@ -19,7 +19,7 @@ export const KIT: [name: string, title: string][] = [
 /** floats a clip in set_kit (traverse.rs ACT_REC) */
 const REC = 22;
 
-/** what of mocap.json the kit is made from (past what every pack has: game.worker.ts RageMeta) */
+/** what of clips.kit.json the kit is made from (past what every pack has: game.worker.ts RageMeta) */
 export interface KitClip {
   name: string; len: number; stride: number; kind?: 'loop' | 'act' | 'leap';
   root?: number[]; ob?: { h: number; z0: number; z1: number }; lv?: number[]; foot?: number[]; end?: number;

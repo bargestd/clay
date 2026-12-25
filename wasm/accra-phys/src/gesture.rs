@@ -14,7 +14,7 @@ const UPPER: [usize; 10] = [SPINE, CHEST, NECK, HEAD, UARM_L, FARM_L, HAND_L, UA
 // tunables (tune.rs rage.fade, rage.turn).
 use crate::tune::{get, T};
 
-/// how a clip plays as a gesture (rage.json; the people's own clips play from the waist up, in place)
+/// how a clip plays as a gesture (clips.game.json; the people's own clips play from the waist up, in place)
 #[derive(Clone, Copy, Default)]
 pub struct Move {
     pub whole: bool,

@@ -159,6 +159,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   const raw = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   memory = wasm.memory;
   const s = new Sim(raw, m.cfg, m.models, m.clips, m.variants, m.seed);
+  if (m.motions) { s.set_clips(m.motions.table, m.motions.seats, m.motions.frames); s.set_looks(m.motions.looks); }
   if (!s.ok()) throw new Error('traffic.bin is not a lane graph this build reads');
   // the room beside the roads before the first roof or wall (pipeline walkroom.py): walkers keep inside it, and a
   // vehicle going round something in its lane keeps inside it on the verge. Optional: without it all counts as open
@@ -318,6 +319,8 @@ function gameCommands(c: Float32Array): void {
   for (let o = 0; o + CMD_REC <= c.length; o += CMD_REC) {
     if (c[o] === CMD.takeCar) sim.game_take_vehicle(c[o + 1], c[o + 2]);
     else if (c[o] === CMD.takePerson) sim.game_take_person(c[o + 1], c[o + 2]);
+    // (shots: whoever hears them runs)
+    else if (c[o] === CMD.alarm) sim.alarm(c[o + 3], c[o + 4], c[o + 1]);
     else if (c[o] === CMD.givePerson) sim.game_give_person(c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7]);
   }
 }
@@ -339,7 +342,7 @@ function sound(s: Sim, m: WebAssembly.Memory, out: Float32Array, cam: Float32Arr
   for (let k = 0; k < out[H.events]; k++) {
     const e = H.event + k * 4, dx = out[e] - cam[0], dy = out[e + 1] - cam[1], dz = out[e + 2] - cam[2];
     const d = Math.max(0.5, Math.hypot(dx, dy, dz));
-    if (d >= 250) continue;
+    if (!(d < 250)) continue;
     // (the voice's two low bits are the vehicle's kind, those above the pattern its driver chose: wasm/accra-sim
     // mind.rs horn_voice. A tap; two taps; a long one, as three overlapping)
     const v = out[e + 3] | 0, kind = v & 3, pattern = v >> 2, pan = (dx * rx + dy * ry) / d, seed = (out[e] * 7919 + out[e + 1] * 104729) | 0;

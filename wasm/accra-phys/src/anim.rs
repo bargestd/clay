@@ -1,13 +1,13 @@
-// The people's animation for the game: the street-life rig's 18 bones and its baked clips (tools/npc/pack_models.py
-// -> people.bin), read once into local rotations so they can be sampled, blended and turned into poses here, and
-// written back out as the rows the people shader reads (src/npc/materials.ts boneRow), so a game-driven person is drawn
-// by the same shader as every other person in the street.
+// The people's animation for the game: the street-life rig's 18 bones and its clips, from the clips' store
+// (wasm/accra-clips: tools/npc/clips.py -> clips.bin the street's, clips.game.bin the player's own, clips.kit.bin the
+// moves kit's), as local rotations, so they can be sampled, blended and turned into poses here, and written back out as
+// the rows the people shader reads (src/npc/materials.ts boneRow), so a game-driven person is drawn by the same shader
+// as every other person in the street.
 //
-// A baked frame holds each bone's skinning matrix [R | t] with every rest orientation the identity, so R is the bone's
-// turn in model space and its joint is at R * head + t. Here a pose is kept as each bone's turn relative to its parent
-// (the parent's rest frame is the model's axes) and the hips' place; forward kinematics with a skeleton's own bone
-// heads gives the model-space pose of that skeleton (the rig's, or one of the Sketchfab people's, whose heads are
-// recovered from the clips' extra columns, as tools/npc/people/lowpoly.py retarget lays them out). Model space: X the
+// The store keeps a clip's parts at as few keys as hold it; here each clip is put together at its own keys once, at
+// load. A pose is each bone's turn relative to its parent (the parent's rest frame is the model's axes: every rest
+// orientation is the identity) and the hips' place; forward kinematics with a skeleton's own bone heads gives the
+// model-space pose of that skeleton (the rig's, or another body's: the store has every body's). Model space: X the
 // person's left, Y up, Z forward, feet on y = 0.
 //
 // Cost: a sample is 18 quaternion lerps; a pose 18 rotations and adds; the rows 18 matrices. Nothing allocated after
@@ -42,7 +42,11 @@ pub const ROWS: usize = ROWS_RIG + NB * 4;
 
 #[derive(Clone, Copy)]
 pub struct Clip {
-    pub row: u32,
+    /// where its keys start in `Anim::rot` and `hips`
+    row: u32,
+    /// how many it is known at, evenly over it
+    pub keys: u32,
+    /// its length in frames at 30 a second
     pub len: u32,
     /// metres a loop carries the body (0: standing)
     pub stride: f32,
@@ -84,7 +88,6 @@ impl Default for BonePose {
 pub struct Anim {
     /// bone heads per skeleton (0: the rig)
     pub heads: Vec<[Vector; NB]>,
-    frames: usize,
     rot: Vec<Rotation>,
     hips: Vec<Vector>,
     pub clips: Vec<Clip>,
@@ -93,32 +96,6 @@ pub struct Anim {
     pub moves: Vec<crate::gesture::Move>,
     /// the moves kit (character/traverse.rs; lib.rs set_kit): None where the page did not ask for it (the game)
     pub kit: Option<crate::character::traverse::Kit>,
-}
-
-/// IEEE half to float
-fn half(h: u16) -> f32 {
-    let s = ((h >> 15) & 1) as u32;
-    let e = ((h >> 10) & 0x1f) as i32;
-    let m = (h & 0x3ff) as u32;
-    let bits = if e == 0 {
-        if m == 0 {
-            s << 31
-        } else {
-            // subnormal
-            let mut e2 = -1i32;
-            let mut m2 = m;
-            while m2 & 0x400 == 0 {
-                m2 <<= 1;
-                e2 -= 1;
-            }
-            (s << 31) | (((e2 + 1 + 127 - 15) as u32) << 23) | ((m2 & 0x3ff) << 13)
-        }
-    } else if e == 31 {
-        (s << 31) | 0x7f80_0000 | (m << 13)
-    } else {
-        (s << 31) | (((e - 15 + 127) as u32) << 23) | (m << 13)
-    };
-    f32::from_bits(bits)
 }
 
 /// a turn from a 3 x 3 that may carry a scale (the prop bone folds a phone): columns made orthonormal first
@@ -131,54 +108,25 @@ fn turn(c0: Vector, c1: Vector, c2: Vector) -> Rotation {
 }
 
 impl Anim {
-    /// `data`: the clips' block of people.bin as halves, `frames` rows of `w` RGBA texels (the rig's three a bone, then
-    /// one a bone for each other skeleton); `heads`: the rig's bone heads (people.json bones); `clips`: row, length,
-    /// stride for each clip, in people.json's order
-    pub fn new(data: &[u16], frames: usize, skeletons: usize, heads: &[f32], clips: &[f32]) -> Anim {
-        let w = NB * 3 + NB * skeletons.saturating_sub(1);
-        let mut rig = [Vector::ZERO; NB];
-        for b in 0..NB {
-            rig[b] = Vector::new(heads[b * 3], heads[b * 3 + 1], heads[b * 3 + 2]);
-        }
-        let mut rot = vec![Rotation::IDENTITY; frames * NB];
-        let mut hips = vec![Vector::ZERO; frames];
-        let mut world = [Rotation::IDENTITY; NB];
-        let texel = |f: usize, t: usize, c: usize| half(data[(f * w + t) * 4 + c]);
-        for f in 0..frames {
-            for b in 0..NB {
-                let r = |i: usize, c: usize| texel(f, b * 3 + i, c);
-                let c0 = Vector::new(r(0, 0), r(1, 0), r(2, 0));
-                let c1 = Vector::new(r(0, 1), r(1, 1), r(2, 1));
-                let c2 = Vector::new(r(0, 2), r(1, 2), r(2, 2));
-                world[b] = turn(c0, c1, c2);
-                if b == HIPS {
-                    let a = Mat3::from_cols(c0, c1, c2);
-                    hips[f] = a * rig[HIPS] + Vector::new(r(0, 3), r(1, 3), r(2, 3));
+    /// The clips of `files` (clips.bin first: every body's joints are its), one after another in their order; an empty
+    /// one adds none. A file that does not read adds none either, and the game goes without its clips.
+    pub fn new(files: &[&[u8]]) -> Anim {
+        let mut a = Anim { heads: Vec::new(), rot: Vec::new(), hips: Vec::new(), clips: Vec::new(), moves: Vec::new(), kit: None };
+        for st in files.iter().filter(|f| !f.is_empty()).filter_map(|f| accra_clips::Store::read(f).ok()) {
+            if a.heads.is_empty() {
+                a.heads = st.heads.iter().map(|h| h.map(|v| Vector::new(v[0], v[1], v[2]))).collect();
+            }
+            let mut l = accra_clips::Local::default();
+            for c in &st.clips {
+                a.clips.push(Clip { row: a.hips.len() as u32, keys: c.keys, len: c.len, stride: c.stride });
+                for k in 0..c.keys {
+                    st.row(c, k, c.keys, &mut l);
+                    a.rot.extend(l.rot.iter().map(|q| Rotation::from_xyzw(q[0], q[1], q[2], q[3])));
+                    a.hips.push(Vector::new(l.hips[0], l.hips[1], l.hips[2]));
                 }
             }
-            for b in 0..NB {
-                let p = PARENT[b];
-                rot[f * NB + b] = if p < 0 { world[b] } else { (world[p as usize].inverse() * world[b]).normalize() };
-            }
         }
-        // the other skeletons' heads, from a frame of the clips: their joint is where the rig's is, so
-        // h = h_rig + A^-1 (t_rig - t_s)
-        let mut all = vec![rig];
-        for s in 1..skeletons {
-            let f = 0usize;
-            let mut h = [Vector::ZERO; NB];
-            for b in 0..NB {
-                let r = |i: usize, c: usize| texel(f, b * 3 + i, c);
-                let a = Mat3::from_cols(Vector::new(r(0, 0), r(1, 0), r(2, 0)), Vector::new(r(0, 1), r(1, 1), r(2, 1)), Vector::new(r(0, 2), r(1, 2), r(2, 2)));
-                let t_rig = Vector::new(r(0, 3), r(1, 3), r(2, 3));
-                let x = NB * 3 + (s - 1) * NB + b;
-                let t_s = Vector::new(texel(f, x, 0), texel(f, x, 1), texel(f, x, 2));
-                h[b] = rig[b] + a.inverse() * (t_rig - t_s);
-            }
-            all.push(h);
-        }
-        let clips = clips.chunks_exact(3).map(|c| Clip { row: c[0] as u32, len: c[1] as u32, stride: c[2] }).collect();
-        Anim { heads: all, frames, rot, hips, clips, moves: Vec::new(), kit: None }
+        a
     }
 
     /// Skeleton `s`'s rest joints given outright (18 x 3, the rig's order), not worked out from the clips: the next
@@ -220,15 +168,15 @@ impl Anim {
         l
     }
 
-    /// clip `c` at `phase` (0 .. 1 of a loop) into `out`, between its two nearest frames
+    /// clip `c` at `phase` (0 .. 1 of a loop) into `out`, between its two nearest keys
     pub fn sample(&self, c: usize, phase: f32, out: &mut Local) {
         let Some(clip) = self.clips.get(c) else { return };
-        let len = clip.len.max(1) as usize;
-        let fr = phase.rem_euclid(1.0) * len as f32;
-        let f0 = (fr as usize).min(len - 1);
-        let f1 = (f0 + 1) % len;
+        let n = clip.keys as usize;
+        let fr = phase.rem_euclid(1.0) * n as f32;
+        let f0 = (fr as usize).min(n - 1);
+        let f1 = (f0 + 1) % n;
         let t = fr - f0 as f32;
-        let (a, b) = ((clip.row as usize + f0).min(self.frames - 1), (clip.row as usize + f1).min(self.frames - 1));
+        let (a, b) = (clip.row as usize + f0, clip.row as usize + f1);
         for k in 0..NB {
             out.rot[k] = nlerp(self.rot[a * NB + k], self.rot[b * NB + k], t);
         }
@@ -254,12 +202,14 @@ impl Anim {
     }
 
     /// The rows the people shader reads for a person of skeleton `s` in pose `rig` (the rig's, from the same turns)
-    /// and `own` (theirs): the rig's skinning matrices by rows, then their own skeleton's translations.
+    /// and `own` (theirs): the rig's skinning matrices by rows, then their own skeleton's translations. The phone every
+    /// street person has is folded to nothing in the hand, as the clips that do not use it have it.
     pub fn write_rows(&self, rig: &BonePose, own: &BonePose, s: usize, out: &mut [f32]) {
         let hr = &self.heads[0];
         let hs = &self.heads[s.min(self.heads.len() - 1)];
         for b in 0..NB {
-            let m = Mat3::from_quat(rig.rot[b]);
+            let phone = b == PROP;
+            let m = if phone { Mat3::ZERO } else { Mat3::from_quat(rig.rot[b]) };
             let t = rig.pos[b] - m * hr[b];
             let o = b * 12;
             for i in 0..3 {
@@ -270,7 +220,7 @@ impl Anim {
             out[o + 3] = t.x;
             out[o + 7] = t.y;
             out[o + 11] = t.z;
-            let ts = own.pos[b] - Mat3::from_quat(own.rot[b]) * hs[b];
+            let ts = own.pos[b] - if phone { Vector::ZERO } else { Mat3::from_quat(own.rot[b]) * hs[b] };
             let x = ROWS_RIG + b * 4;
             out[x..x + 4].copy_from_slice(&[ts.x, ts.y, ts.z, 0.0]);
         }

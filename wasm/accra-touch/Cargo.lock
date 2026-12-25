@@ -3,9 +3,14 @@
 version = 4
 
 [[package]]
+name = "accra-clips"
+version = "0.1.0"
+
+[[package]]
 name = "accra-touch"
 version = "0.1.0"
 dependencies = [
+ "accra-clips",
  "serde_json",
 ]
 

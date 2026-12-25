@@ -148,7 +148,7 @@ impl Sim {
             q.upto = vec![0.0; self.p.alive.len()];
             q.gone = vec![0.0; self.p.alive.len()];
             for (k, c) in self.clip.iter().enumerate() {
-                q.clips[k] = find(c[0], c[1]);
+                q.clips[k] = find(k, c[1]).filter(|_| c[0] > 0.5 || k == 0);
                 q.stands[k] = q.clips[k].is_some_and(|c| c.stands());
             }
         }

@@ -79,7 +79,7 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
   life: () => life, night: () => false, layer: 0, debris: () => null, signals: () => null, ground: (x, y) => arenaHeight(x, y, parts),
   // (the pages about the main character draw the player as him, sweat and all, at the preset's level, at least his
   // light one; the others keep the street's man)
-  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true, mocap: parts.course === true,
+  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true && !subject.fresh, mocap: parts.course === true,
   traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16 });
 
 // (the moves page's old people: their sticks and frames)

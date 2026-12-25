@@ -128,6 +128,8 @@ export interface SimInit {
   dataRoot: string;
   terrain: import('../gen/terrainSampler').TerrainData;
   /** wasm/accra-sim Sim::new: caps and radii, vehicle sizes, clips, people variants */
+  /** then set_clips: the clips' table, how people may sit, rows a skeleton, and set_looks (src/npc/clips.ts ClipRows) */
+  motions?: { table: Float32Array; seats: Float32Array; looks: Float32Array; frames: number };
   cfg: Float32Array; models: Float32Array; clips: Float32Array; variants: Float32Array;
   seed: number;
   /** the bridges (src/bridges): the lanes they carry take their decks' heights */
@@ -169,7 +171,9 @@ export interface SimWardrobe { type: 'wardrobe'; w: Float32Array; men: number; b
 export interface SimSlots { type: 'slots'; ver: number; t: Float32Array }
 /** the markets' and the roadside's stands near the player, STAND_F floats each: key, east, north, height, yaw (three's),
  *  how busy (0 to 1), the seller's x and z (the recipe's) and pose (-1 none, 0 standing, 1 seated), how many customers'
- *  places, four of them (x, z), and how far over the height the seller's feet and each of the four's are (m). Sent when the set round the player changes or the editor moves one; and the circles
+ *  places, four of them (x, z), how far over the height the seller's feet and each of the four's are (m), what each of the four
+ *  does, then for the seller and each of the four what they sit on (its height over their feet, 0 none; 1 with a back; the
+ *  table's top over their feet, 0 none; how far its edge is). Sent when the set round the player changes or the editor moves one; and the circles
  *  (east, north, radius) where porters go besides the markets (hawk.rs set_stands, set_porters) */
 export interface SimStands { type: 'stands'; d: Float32Array }
 export interface SimPorters { type: 'porters'; d: Float32Array }

@@ -32,7 +32,7 @@ import { expect } from '../../human/client';
 import { limitsAt, type Limits } from '../../human/rig/limits';
 import { goalOf, LIMB_BONES, LIMBS, streetMatrices, type Limb } from '../../human/rig/ik';
 import { extraOf, extraQuats, faceWeights, solvePose, type HumanPose } from '../../human/rig/full';
-import { loadClips, type ClipInfo, type Clips } from '../../human/rig/clips';
+import { CLIP_FILES, loadClips, type ClipInfo, type Clips } from '../../human/rig/clips';
 import { ClipPlayer } from '../../human/rig/retarget';
 import { HumanRig } from '../../human/rig/controller';
 import { headMatrix, headMoved, onRest } from '../../human/rig/posed';
@@ -347,7 +347,7 @@ export class PoseEditor {
   dispose(): void { for (const u of this.unsub) u(); this.unsub = []; this.gizmo.dispose(); this.skeleton.dispose(); }
 
   private loadClips(): Promise<Clips> {
-    this.clipsLoad ??= loadClips(PEOPLE_URL).then((c) => {
+    this.clipsLoad ??= loadClips(PEOPLE_URL, CLIP_FILES).then((c) => {
       this.clips = c;
       set({ clips: c.clips });
       this.newClip();

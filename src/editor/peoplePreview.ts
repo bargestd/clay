@@ -13,6 +13,9 @@ import { loadPeople, VTAB, type PeopleModels } from '../npc/assets';
 import { FINGER_W, N_SHAPE, SHAPE } from '../npc/fingers';
 import { N_BONE, fingerSkins, type FingerTurns } from '../npc/pose';
 import { clipMatrices, ownMatrices } from './rig/skeleton';
+import initClips, { Motions, seat_at } from '../wasm/clips/accra_clips.js';
+import { CLIP, type ClipsJson } from '../npc/clips';
+import { CLIP_FILES } from '../human/rig/clips';
 import { SkeletonView } from './rig/skeletonView';
 import { heroMaterial, peopleMaterial, type LifeUniforms } from '../npc/materials';
 import { loadHero, type HeroModel } from '../npc/hero';
@@ -20,9 +23,16 @@ import { onRings } from '../npc/heroRings';
 import { HeroRingsView } from './heroRingsView';
 import type { SharedUniforms } from '../render/materials';
 
-/** a clip as the pack lists it (people.json), with where it came from (tools/npc/mixamo_bake.mjs's mixamo.json) */
+/** a clip as the store lists it (clips.json), with where it came from (tools/npc/mixamo_bake.mjs's mixamo.json) */
 export interface ClipInfo {
-  name: string; row: number; len: number;
+  name: string;
+  /** its frames, 30 a second; where they are in the texture: its first row, its rows, how many of them a frame */
+  len: number; row: number; rows: number; per: number;
+  /** one the street has not (the player's own, the moves kit's): its file read here and its number there. It is worked out
+   *  a frame at a time on the page and drawn through the pose's row */
+  pack?: { of: Motions; k: number };
+  /** one who sits: the legs that go with it, by the store's number (`legNames`); none: it stands */
+  legs?: number[];
   /** a loop's metres a cycle; a start's, stop's or turn's metres it carries the body (0: a clip that goes nowhere) */
   stride: number;
   /** mixamo, gait (spiderbench's Spider-Man gait for this rig) or spiderbench (his clips as they are) */
@@ -337,14 +347,39 @@ export class PeopleStage {
    *  them out (ownMatrices) and drawn through the pose's row */
   private heroOwn(): Float32Array | null { return this.heroOn ? this.heroModel?.heads ?? null : null; }
   /** a frame of the body's clips as its bones' matrices: the pack's own for a street body's skeleton */
-  private frameM(row: number, out: Float32Array): Float32Array {
+  private frameM(row: number, out: Float32Array, legs = -1): Float32Array {
     const ppl = this.ppl!, own = this.heroOwn();
-    if (!own) return clipMatrices(ppl.anim, ppl.look.animW ?? 0, this.skelOf(), row, out);
-    return ownMatrices(clipMatrices(ppl.anim, ppl.look.animW ?? 0, 0, row, this.tmpC), this.rests.rig, own, out);
+    if (!own) return clipMatrices(ppl.anim, ppl.look.animW ?? 0, this.skelOf(), row, out, legs);
+    return ownMatrices(clipMatrices(ppl.anim, ppl.look.animW ?? 0, 0, row, this.tmpC, legs), this.rests.rig, own, out);
+  }
+  /** the store's leg poses by name; which of a seated clip's is shown (its first where it does not go with it), and how
+   *  high the seat is (m) */
+  legNames: string[] = [];
+  legPose = 0;
+  seatHigh = 0.43;
+  /** where a seated clip's legs are in the texture (-1: it stands), and how far under their standing height the hips are (m) */
+  private sat(c: ClipInfo): { row: number; at: number; down: number } {
+    const ppl = this.ppl!;
+    if (!c.legs?.length) return { row: -1, at: 0, down: 0 };
+    const [n, hip] = seat_at(ppl.motions.seats, c.legs.includes(this.legPose) ? this.legPose : c.legs[0], this.seatHigh);
+    return { row: ppl.motions.legsAt + n - 1, at: n, down: ppl.motions.seats[1 + this.legNames.length * 4 + this.skelOf()] - hip };
+  }
+  /** the store's rows round frame `f` of `c` blended, the body as high as it sits */
+  private frameAt(c: ClipInfo, f: number, out: Float32Array): Float32Array {
+    if (c.pack) {
+      const m = c.pack.of.pose(c.pack.k, f, -1, this.seatHigh), rest = this.restOf();
+      if (rest === this.rests.rig) { out.set(m); return out; }
+      return ownMatrices(m, this.rests.rig, rest, out);
+    }
+    const x = Math.min(c.rows - 1, f * c.per), r0 = Math.floor(x), r1 = r0 + 1 < c.rows ? r0 + 1 : !c.kind || c.kind === 'loop' ? 0 : r0, u = x - r0, s = this.sat(c);
+    this.frameM(c.row + r0, out, s.row);
+    if (u > 0) { const b = this.frameM(c.row + r1, this.tmpB, s.row); for (let i = 0; i < out.length; i++) out[i] += (b[i] - out[i]) * u; }
+    for (let b = 0; b < N_BONE; b++) out[b * 12 + 7] -= s.down;
+    return out;
   }
   /** which texture the programs read their bones from: the pose's row (a pose held, or the main character on his
    *  own joints, whose every frame is put there), else the pack's clips */
-  private syncAnim(): void { if (this.ppl) this.animU.value = this.bodyMode === 'pose' || this.heroOwn() ? this.poseTex : this.ppl.anim; }
+  private syncAnim(): void { if (this.ppl) this.animU.value = this.bodyMode === 'pose' || this.heroOwn() || this.clip?.pack ? this.poseTex : this.ppl.anim; }
   /** the body shown has finger bones (the Sketchfab people's near levels: the main character has none) */
   hasFingers(): boolean { return !this.heroOn && this.skelOf() > 0 && !!this.ppl?.look.fingers && !!this.fingerRest(); }
   private fingerRest(): number[] | null { return this.ppl ? (this.bodies[this.body]?.female ? this.ppl.fingerRest.f : this.ppl.fingerRest.m) : null; }
@@ -409,7 +444,7 @@ export class PeopleStage {
   clipBones(): Float32Array | null {
     const ppl = this.ppl, c = this.clip;
     if (!ppl || !c) return null;
-    return this.frameM(c.row + Math.min(c.len - 1, Math.floor(this.frameNow().f)), new Float32Array(N_BONE * 12));
+    return this.frameAt(c, Math.min(c.len - 1, Math.floor(this.frameNow().f)), new Float32Array(N_BONE * 12));
   }
 
   /** the bones' matrices as the programs have them this frame: the pose's, or the clip's two nearest frames blended,
@@ -417,12 +452,14 @@ export class PeopleStage {
   private bones(): void {
     const ppl = this.ppl, c = this.clip;
     if (this.bodyMode === 'pose' || !ppl || !c) { this.bonesNow.set(this.poseM); return; }
+    if (c.pack) { this.frameAt(c, this.frameNow().f, this.bonesNow); return; }
     const C = this.cur;
     let fr = ((this.t - C.t0) * C.rate * 30) % C.len;
     if (fr < 0) fr += C.len;
     const f0 = Math.min(Math.floor(fr), C.len - 1), f1 = f0 + 1 >= C.len ? 0 : f0 + 1, ft = fr - f0;
-    const A = this.frameM(C.row + f0, this.tmpA), Bm = this.frameM(C.row + f1, this.tmpB);
+    const S = this.sat(c), A = this.frameM(C.row + f0, this.tmpA, S.row), Bm = this.frameM(C.row + f1, this.tmpB, S.row);
     for (let i = 0; i < A.length; i++) this.bonesNow[i] = A[i] * (1 - ft) + Bm[i] * ft;
+    for (let b = 0; b < N_BONE; b++) this.bonesNow[b * 12 + 7] -= S.down;
     const w = Math.max(0, Math.min(1, (this.t - this.leftAt) * 4));
     if (w < 1) {
       const Lm = this.frameM(Math.floor(this.leftRow), this.tmpA);
@@ -472,8 +509,8 @@ export class PeopleStage {
   ready(): Promise<void> {
     return (this.loading ??= (async () => {
       const [ppl, meta, mix, veh] = await Promise.all([
-        loadPeople(this.root, 8, 4, 2, true, true, 2, false),
-        fetch(`${this.root}people.json`).then((r) => r.json() as Promise<{ clips: ClipInfo[]; bones: { head: number[] }[] }>),
+        loadPeople(this.root, 8, 4, 2, true, true, 2, false, 2),
+        fetch(`${this.root}people.json`).then((r) => r.json() as Promise<{ bones: { head: number[] }[] }>),
         fetch(`${this.root}src/mixamo.json`).then((r) => (r.ok ? r.json() as Promise<{ clips: { name: string; src: string; cycles?: number }[] }> : { clips: [] })).catch(() => ({ clips: [] })),
         // (the Sketchfab skeletons' rest joints are kept with the drivers' poses: tools/npc/cabin.py)
         fetch(`${this.root}vehicles.json`).then((r) => r.json() as Promise<{ driver?: { rest?: Record<string, number[]> } }>).catch(() => ({} as { driver?: { rest?: Record<string, number[]> } })),
@@ -491,7 +528,18 @@ export class PeopleStage {
       this.poseTex = pt;
       this.animU.value = ppl.anim;
       const from = new Map(mix.clips.map((c) => [c.name, c]));
-      this.clips = meta.clips.map((c) => ({ ...c, src: from.get(c.name)?.src, cycles: from.get(c.name)?.cycles }));
+      await initClips();
+      const T = ppl.motions.table;
+      this.legNames = ppl.motions.meta.legs ?? [];
+      this.clips = ppl.motions.meta.clips.map((c, k) => {
+        const [row, , , rows, flags, legs] = T.subarray(k * 6, k * 6 + 6), loop = (flags & CLIP.loop) !== 0;
+        return { ...c, made: c.made ?? '', kind: c.kind as ClipInfo['kind'], legs: flags & CLIP.seated ? this.legNames.flatMap((_, i) => (legs / 2 ** i & 1 ? [i] : [])) : undefined,
+          row, rows, per: loop ? rows / c.len : (rows - 1) / Math.max(1, c.len - 1), src: from.get(c.name)?.src ?? c.src, cycles: from.get(c.name)?.cycles };
+      });
+      for (const f of CLIP_FILES.slice(1)) {
+        const [j, b] = await Promise.all([fetch(`${this.root}${f}.json`).then((r) => r.json() as Promise<ClipsJson>), fetch(`${this.root}${f}.bin`).then((r) => r.arrayBuffer())]), of = new Motions(new Uint8Array(b));
+        j.clips.forEach((c, k) => { if (!this.clips.some((x) => x.name === c.name)) this.clips.push({ ...c, made: c.made ?? '', kind: c.kind as ClipInfo['kind'], legs: undefined, pack: { of, k }, row: 0, rows: c.len, per: 1 }); });
+      }
       this.bodies = ppl.names.map((name, index) => ({ index, name, female: ppl.variants[index * VTAB] > 0.5, own: ppl.lods[index].length > 3 || name.startsWith('lp_') }));
     })());
   }
@@ -525,10 +573,14 @@ export class PeopleStage {
   play(name: string): void {
     const c = this.clips.find((x) => x.name === name);
     if (!c || c === this.clip) return;
-    this.leftRow = this.clip ? this.clip.row + this.frameOf(this.clip) : c.row;
+    this.leftRow = this.clip ? this.clip.row + Math.floor(this.frameOf(this.clip) * this.clip.per) : c.row;
     this.leftAt = this.t;
+    const own = !!(c.pack || this.clip?.pack);
     this.clip = c;
+    this.syncAnim();
     this.t0 = this.t;
+    // (nothing blended between the street's texture and the pose's row)
+    if (own) this.leftAt = -10;
     this.walked = 0;
   }
 
@@ -574,7 +626,8 @@ export class PeopleStage {
     if (!ppl || !c || this.body < 0) return;
     const base = ppl.variants[this.body * VTAB + 5];
     const female = this.bodies[this.body]?.female ?? false;
-    let yaw = 0, row = c.row + base, frames = c.len, t0 = this.t0, rate = this.rate;
+    const s = this.sat(c);
+    let yaw = 0, row = c.row + base, frames = c.rows, t0 = this.t0, rate = this.rate;
     if (c.kind && c.kind !== 'loop') {
       const { u, hold } = this.once(c);
       // (holding: its last frame; else played from the start of this round)
@@ -583,18 +636,20 @@ export class PeopleStage {
       // a turn turns them over it, as the simulation's facing comes round
       if (c.kind === 'turn' && c.turn) { const s = u * u * (3 - 2 * u); yaw = (c.turn * Math.PI / 180) * s; }
     }
+    rate *= c.per;
     // (a pose held: the one row of the stage's own texture, this skeleton's)
     const posed = this.bodyMode === 'pose';
     if (posed) { yaw = 0; row = base; frames = 1; rate = 1; t0 = 0; }
     this.cur = { row: row - base, len: frames, rate, t0 };
     // (the main character on his own joints: the frame showing is worked out here (bones) and put in that row, so
     // his record holds the row as a pose's does)
-    const held = posed || !!this.heroOwn();
+    const held = posed || !!this.heroOwn() || !!c.pack;
     if (held && !posed) { row = base; frames = 1; rate = 1; t0 = 0; }
     this.yawNow = yaw;
-    r[0] = 0; r[1] = 0; r[2] = 0; r[3] = yaw;
-    r[4] = 0; r[5] = 0; r[6] = 0; r[7] = yaw;
-    r[8] = row; r[9] = frames; r[10] = rate; r[11] = t0;
+    // (who sits: as low as the seat has them, their legs' row over the clip's: src/npc/materials.ts legsOf)
+    r[0] = 0; r[1] = held ? 0 : -s.down; r[2] = 0; r[3] = yaw;
+    r[4] = 0; r[5] = r[1]; r[6] = 0; r[7] = yaw;
+    r[8] = row + (held ? 0 : s.at * 65536); r[9] = frames; r[10] = rate; r[11] = t0;
     const pat = L.pattern ?? 0;
     const look = (L.face & 7) + (female ? 8 : 0) | ((L.style & 7) + (female ? 8 : 0)) << 5 | (L.sandals ? O_OPEN : O_CLOSED) << 9 | (pat & 7) << 17 | (L.worn ?? (pat ? 1 : 0)) << 20 | (L.hair & 3) << 22;
     // (the seed the shader takes from the look, the bottom's colour and the height: a scale a hair off 1 moves it)
@@ -619,7 +674,7 @@ export class PeopleStage {
     this.write();
     this.bones();
     // (the main character's frame, on his own joints, into the row his record holds)
-    if (this.bodyMode !== 'pose' && this.heroOwn() && this.poseTex) {
+    if (this.bodyMode !== 'pose' && (this.heroOwn() || this.clip.pack) && this.poseTex) {
       const d = this.poseTex.image.data as Float32Array, m = this.bonesNow, sk = this.skelOf();
       d.set(m);
       if (sk > 0) for (let b = 0; b < N_BONE; b++) { const o = (N_BONE * 3 + (sk - 1) * N_BONE + b) * 4; d[o] = m[b * 12 + 3]; d[o + 1] = m[b * 12 + 7]; d[o + 2] = m[b * 12 + 11]; d[o + 3] = 0; }

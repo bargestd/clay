@@ -13,6 +13,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
+import { openClips } from './clipstore.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const [k, ...v] = a.slice(2).split('=');
@@ -22,9 +23,9 @@ const base = args.base ?? 'http://127.0.0.1:5183/';
 const [W, H] = (args.size ?? '1600x900').split('x').map(Number);
 const poses = JSON.parse(await readFile(join(ROOT, 'tools/npc/poses.json'), 'utf8'));
 const at = poses.find((p) => p.id === (args.at ?? 'kerb'));
-const meta = JSON.parse(await readFile(join(ROOT, 'public/data/v1/npc/people.json'), 'utf8'));
+const store = await openClips(), frames = store.frames;
 const want = (args.clip ?? 'walk,walkF,walkBrisk,walkStroll').split(',');
-const rows = args.clip === 'any' ? [] : meta.clips.filter((c) => want.includes(c.name)).map((c) => c.row);
+const rows = args.clip === 'any' ? [] : store.clips.filter((c) => want.includes(c.name)).map((c) => c.row);
 const outDir = join(ROOT, 'docs/screens/citylife', args.out ?? 'people-wip');
 await mkdir(outDir, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -41,7 +42,7 @@ try {
   await page.waitForTimeout(Number(args.settle ?? 8) * 1000);
   // someone to look at: the pick-th nearest to the pose playing one of the wanted clips
   const filt = { child: args.child ? 1 : args.adult ? 0 : -1, face: args.face === undefined ? -1 : Number(args.face), hair: args.hair === undefined ? -1 : Number(args.hair), nocap: args.nocap ? 1 : 0,
-    own: args.own === undefined ? -1 : Number(args.own), frames: meta.frames, variant: args.variant === undefined ? -1 : Number(args.variant) };
+    own: args.own === undefined ? -1 : Number(args.own), frames, variant: args.variant === undefined ? -1 : Number(args.variant) };
   const find = (rows_, origin, pick, lock) => page.evaluate(([rows__, o, pk, lk, fl]) => {
     const f = window.__accra.life.u.uLife.value.image.data;
     const start = f[12], n = f[13], ox = f[2], oy = f[3];
@@ -52,8 +53,8 @@ try {
       const k = (start + i * 6) * 4;
       if (runs && !runs.some(([s0, c0]) => start + i * 6 >= s0 && start + i * 6 < s0 + c0 * 6)) continue;
       // (a clip row past the clips' frames is a Sketchfab person's: the same clip on a skeleton of their own)
-      const own = f[k + 8] >= fl.frames ? 1 : 0;
-      if ((rows__.length && !rows__.includes(f[k + 8] % fl.frames)) || f[k + 14] < 0 || (fl.own >= 0 && own !== fl.own)) continue;
+      const row = f[k + 8] % 65536, own = row >= fl.frames ? 1 : 0;
+      if ((rows__.length && !rows__.includes(row % fl.frames)) || f[k + 14] < 0 || (fl.own >= 0 && own !== fl.own)) continue;
       const child = (f[k + 21] >> 8) & 1;
       if ((fl.child >= 0 && child !== fl.child) || (fl.face >= 0 && (f[k + 13] & 31) !== fl.face) || (fl.hair >= 0 && ((f[k + 13] >> 5) & 15) !== fl.hair)
         || (fl.nocap && ((f[k + 13] >> 9) & (4 | 64)) !== 0)) continue;

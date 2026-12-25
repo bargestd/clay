@@ -21,6 +21,7 @@ const people = new Float32Array(K.flatMap((r) => {
 const m = await import(join(ROOT, 'src/wasm/trade/accra_trade.js')), w = m.initSync({ module: readFileSync(join(ROOT, 'src/wasm/trade/accra_trade_bg.wasm')) });
 const t = new m.Trade(nm, recipes, pieces, colours);
 t.set_people(people);
+t.set_seats(new Float32Array(K.flatMap((r, i) => (r.seats ?? []).flatMap((q) => [i, ...q]))));
 t.set_city_file(new Uint8Array(readFileSync(join(ROOT, 'public/data/v1/stands.bin'))));
 // (a flat ground under those that stand on it: where they are is what counts)
 const view = new Float32Array(64), flat = () => { for (let n; (n = t.asked());) { new Float64Array(w.memory.buffer, t.heights_ptr(), n * 4).fill(5); t.grounded(); } };
@@ -31,13 +32,14 @@ else for (let i = 0; i + 1 < pts.length; i++) {
   for (let s = 0; s < d; s += 20) lists.push([a[0] + ((b[0] - a[0]) * s) / d, a[1] + ((b[1] - a[1]) * s) / d, (b[0] - a[0]) / d, (b[1] - a[1]) / d]);
 }
 const parts = [new Float32Array([lists.length])];
+const F = 47; // (wasm/accra-trade CROWD_F)
 let most = 0, seats = 0;
 for (const [x, y, dx, dy] of lists) {
   for (let k = 0; k < 6; k++) { t.select(view, x, 8, -y, 45, 140, +reach, +hour); flat(); }
   const c = t.crowd(x, y, +reach, 1024, +hour);
-  most = Math.max(most, c.length / 27);
-  for (let k = 0; k < c.length; k += 27) if (c[k + 8] < 0) seats++;
-  parts.push(new Float32Array([x, y, dx, dy, c.length / 27]), c);
+  most = Math.max(most, c.length / F);
+  for (let k = 0; k < c.length; k += F) if (c[k + 8] < 0) seats++;
+  parts.push(new Float32Array([x, y, dx, dy, c.length / F]), c);
 }
 const all = new Float32Array(parts.reduce((s, p) => s + p.length, 0));
 let at = 0;

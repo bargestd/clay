@@ -30,7 +30,7 @@ export class Game {
     char_down(slot: number): boolean;
     char_fall(slot: number): boolean;
     /**
-     * Person `slot` plays clip `clip` (the game's clips: people.json's, then rage.json's) for `secs` (0: once, its
+     * Person `slot` plays clip `clip` (the game's clips: clips.json's, then clips.game.json's) for `secs` (0: once, its
      * own length), turning to face a city point (x, y, z) when `aim`; `queue`: after the one it plays. False when there
      * is no such person, or they are down.
      */
@@ -223,17 +223,17 @@ export class Game {
     road_near(x: number, y: number, z: number, heading: number, person: boolean): boolean;
     scratch(i: number): number;
     /**
-     * The people's clips (people.bin's block as halves, `frames` rows), the rig's bone heads, and per clip its row,
-     * length and stride (people.json's order)
+     * The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
+     * clips.kit.bin (the moves kit's), whole, in this order; an empty one where the page has none (anim.rs)
      */
-    set_anim(data: Uint16Array, frames: number, skeletons: number, heads: Float32Array, clips: Float32Array): void;
+    set_anim(street: Uint8Array, own: Uint8Array, kit: Uint8Array): void;
     /**
      * Each vehicle model's bicycle numbers, ride.rs BIKE_REC floats a model in set_models' order (src/workers/game.worker.ts
      * bikeTable, from vehicles.json `bike`; all 0 for a model that is not one)
      */
     set_bikes(v: Float32Array): void;
     /**
-     * How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
+     * How a pack's clips play as moves of the whole body or gestures (clips.game.json): per clip 22 numbers as
      * set_rage takes them
      */
     set_clip_moves(meta: Float32Array): void;
@@ -285,7 +285,7 @@ export class Game {
      */
     set_player_look(variant: number, skel: number): void;
     /**
-     * How the road-rage pack's clips play (rage.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
+     * How the road-rage pack's clips play (clips.game.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
      * the game's clips, whole (1), seated (1), a still pose's seconds held, then its path (nine x, z points).
      */
     set_rage(meta: Float32Array): void;
@@ -508,7 +508,7 @@ export interface InitOutput {
     readonly game_possessed: (a: number) => number;
     readonly game_road_near: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly game_scratch: (a: number, b: number) => number;
-    readonly game_set_anim: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly game_set_anim: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_set_bikes: (a: number, b: number, c: number) => void;
     readonly game_set_clip_moves: (a: number, b: number, c: number) => void;
     readonly game_set_doors: (a: number, b: number, c: number) => void;

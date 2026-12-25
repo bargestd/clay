@@ -2,22 +2,19 @@
 // the dog. One geometry per model per level of detail, made once here and instanced by src/npc/life.ts; the far
 // vehicles of every model share one geometry and one draw. With the near level (lifeDetail 2 and up) come its two
 // textures, and only then: the vehicles' atlas (lamp lenses, grilles, number plates) and the people's faces.
-import { barMeta, fetchBar, withBar } from './barClips';
 import * as THREE from 'three';
 import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
 import { HK, type FaceHairMeta } from './faceHair';
 import type { ClothMeta } from './clothLook';
 import { FINGER_W, N_SHAPE, fingerTexture, gripRows, type FingerMeta } from './fingers';
+import { ANIM_BAND, N_CLIP, loadClipRows, type ClipRows } from './clips';
 import { cabinData, type CabinData, type CabinJson } from './vehicleLook';
 import type { DriverJson } from './driver';
 import { memory } from '../stream/memory';
 import { setSkelFits } from '../hair/scalp';
 import { setSkelEyes } from './eyes';
 
-/** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
-export const N_CLIP = 48;
-/** the clips' texture's rows a band (src/npc/materials.ts skinGlsl: keep in step) */
-export const ANIM_BAND = 2048;
+export { ANIM_BAND, N_CLIP };
 
 export interface LodRec { nv: number; ni?: number; nt?: number; v: number; i: number; /** 1: in the converted cars' near file */ f?: number; /** 1: in the editor's own file (a car left out of the game) */ e?: number; /** 1: 32-bit indices (a level of more than 65,535 vertices) */ i32?: number }
 export interface VehiclesJson {
@@ -272,8 +269,10 @@ export function splitNear(g: THREE.InstancedBufferGeometry, pane: boolean, okada
  *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
  *  the preset whose nearest level is the middle one), and whether prints are drawn */
 export interface PeopleLook {
-  /** frames of clips a skeleton has (a record's clip row is the frame plus this times its skeleton) */
+  /** rows a skeleton has (a record's clip row is its own plus this times its skeleton) */
   frames: number;
+  /** the first row of the legs of who sits (src/npc/clips.ts; none: every row is a whole pose) */
+  legsAt?: number;
   /** the clips' texture's width a band of ANIM_BAND frames (0: one band, as a live texture of the game's is) */
   animW?: number;
   /** and of a Sketchfab skirt's drop from the waist */
@@ -311,7 +310,8 @@ export interface PeopleModels {
   anim: THREE.DataTexture;
   /** row, frames, stride per clip, and per variant woman / walk clip / what it wears / its closed shoe / its stride
    *  against the rig's / its skeleton's first row (VTAB numbers each): the simulation's tables */
-  clips: Float32Array; variants: Float32Array;
+  /** three numbers a clip: its first row, its rows, its stride; and all there is of them (src/npc/clips.ts) */
+  clips: Float32Array; motions: ClipRows; variants: Float32Array;
   /** the variants' names, in the simulation's order */
   names: string[];
   look: PeopleLook;
@@ -784,11 +784,9 @@ export const VTAB = 6;
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
 /** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
 export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, fingersOn = true, bars = 0): Promise<PeopleModels> {
-  const [read, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
-    detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
-  // (Quality.barLife: the bars' motions after the pack's own)
-  const bar = bars > 0 ? await fetchBar(root, read.nb, read.skeletons ?? 1, bars) : null;
-  const meta: PeopleJson = bar ? { ...read, frames: read.frames + bar.meta.frames, ...barMeta(read.clips, read.frames, read.fingers, bar) } as PeopleJson : read;
+  // (the motions, and which of them: Quality.barLife. src/npc/clips.ts)
+  const [meta, buf, buf0, C] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
+    detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null), loadClipRows(root, bars)]);
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
   // the faces where there is a level close enough to show them: the near one, or the middle one where that is the nearest
   // (none for Adam's people, the only ones where `variants` and `own` are 0: their faces are their own)
@@ -810,37 +808,32 @@ export async function loadPeople(root: string, variants: number, own: number, de
     // (and from bit 10 the garments it has for some to wear: ped.rs G_*)
     const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0)
       | (V.beach ? 128 : 0) | (V.own ? 256 : 0) | (closeGeom ? 512 : 0) | ((V.garments ?? 0) & 63) * 1024;
-    vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0, V.stride ?? 1, (V.skel ?? 0) * meta.frames], v * VTAB);
+    vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0, V.stride ?? 1, (V.skel ?? 0) * C.frames], v * VTAB);
   }
   const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L, meta.vertex); bytes += r.bytes; return r.geom; });
-  // the clips: per frame a row of bones, three RGBA half-float texels a bone (a 3 x 4 matrix by rows), then for each
-  // other skeleton one texel a bone (where it is: it turns as the rig's does)
-  // (frames past ANIM_BAND go in a band of columns beside the first, and so on: WebGL2 promises 2048 rows, and the clips
-  // passed them on 7 Nov 2026 with the street's manners. src/npc/materials.ts skinGlsl reads a frame's band)
-  const w = meta.nb * 3 + meta.nb * ((meta.skeletons ?? 1) - 1);
-  const bands = Math.ceil(meta.frames / ANIM_BAND), rowsTex = Math.min(meta.frames, ANIM_BAND);
-  const packed = new Uint16Array(buf.slice(meta.anim, meta.anim + read.frames * w * 8));
-  const src = bar ? withBar(packed, read.frames, w, bar) : packed;
-  const texels = bands > 1 ? new Uint16Array(w * bands * rowsTex * 4) : src;
-  if (bands > 1) for (let f = 0; f < meta.frames; f++) texels.set(src.subarray(f * w * 4, (f + 1) * w * 4), ((f % ANIM_BAND) * w * bands + Math.floor(f / ANIM_BAND) * w) * 4);
-  const anim = new THREE.DataTexture(texels, w * bands, rowsTex, THREE.RGBAFormat, THREE.HalfFloatType);
+  // the clips: a row a pose, three RGBA half-float texels a bone (a 3 x 4 matrix by rows), then for each other skeleton
+  // one texel a bone (where it is: it turns as the rig's does); after them the legs of who sits. In bands of ANIM_BAND rows
+  // side by side (src/npc/clips.ts)
+  const anim = new THREE.DataTexture(C.texels, C.width, C.height, THREE.RGBAFormat, THREE.HalfFloatType);
   anim.minFilter = anim.magFilter = THREE.NearestFilter;
   anim.generateMipmaps = false;
   anim.needsUpdate = true;
-  bytes += texels.byteLength;
-  const clips = new Float32Array(N_CLIP * 3);
-  meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
+  bytes += C.texels.byteLength;
+  // (three numbers a clip for whoever plays one by its row: its row, its rows, its stride)
+  const clips = new Float32Array(N_CLIP * 3), rows = C.meta.clips.map((c, k) => ({ name: c.name, row: C.table[k * 6] }));
+  for (let k = 0; k < C.meta.clips.length; k++) clips.set([C.table[k * 6], C.table[k * 6 + 3], C.table[k * 6 + 2]], k * 3);
   // the hand shapes (src/npc/fingers.ts): made once here, for every skeleton
   // (off, Quality.lifeFingers: no texture; a finger bone is drawn with its hand)
-  const fingers = meta.fingers && fingersOn ? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(meta.fingers, meta.clips) } : null;
-  const holds = meta.fingers?.holds && Object.values(meta.fingers.grips).some((g) => g > 3) ? fingers ?? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(meta.fingers, meta.clips) } : null;
+  const grips = C.meta.grips ?? {};
+  const fingers = meta.fingers && fingersOn ? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(grips, rows) } : null;
+  const holds = meta.fingers?.holds && bars > 1 ? fingers ?? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(grips, rows) } : null;
   if (fingers ?? holds) bytes += FINGER_W * (meta.skeletons ?? 1) * N_SHAPE * 16;
   const restOf = (female: boolean) => { const V = meta.variants.find((x) => x.own && x.female === female && x.skel !== undefined); return V ? meta.fingers?.rest[V.skel!] ?? null : null; };
-  return { fingerRest: fingersOn ? { m: restOf(false), f: restOf(true) } : { m: null, f: null }, lods, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
+  return { fingerRest: fingersOn ? { m: restOf(false), f: restOf(true) } : { m: null, f: null }, lods, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, motions: C, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
-    look: { frames: meta.frames, animW: bands > 1 ? w : 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, prints: art,
+    look: { frames: C.frames, legsAt: C.legsAt, animW: C.bandW, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, prints: art,
       childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null,
       lengths: meta.lengths ?? null, cloth: meta.cloth ?? null, fingers, holds, fingerBones: !!meta.fingers },
-    download: (bar?.bin.byteLength ?? 0) + buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
+    download: C.download + buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

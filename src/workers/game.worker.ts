@@ -163,58 +163,42 @@ function doorTable(vj: VehiclesJson): Float32Array {
   return t;
 }
 
-/** what the worker reads of people.json */
-interface PeopleMeta { frames: number; nb: number; skeletons?: number; anim: number; bones: { head: number[] }[]; clips: { name: string; row: number; len: number; stride: number }[] }
+/** what is told by name of a file of clips (tools/npc/clips.py: clips.json the street's, clips.game.json the player's
+ *  own, clips.kit.json the moves kit's), in the order the .bin beside it has them. `from`: the pack a clip of the
+ *  player's belongs to, the road rage's or the body's moves' */
+interface ClipsMeta { clips: { name: string; len: number; stride: number; line?: number; from?: string; whole?: boolean; seated?: boolean; hold?: number; path?: number[]; air?: number[]; marks?: number[] }[] }
 let look: { variant: number; skel: number; own?: Float32Array; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array } | null = null;
 
-/** what the worker reads of rage.json (tools/npc/rage_bake.mjs) and moves.json (tools/npc/moves_bake.mjs): a pack of
- *  the game's own clips, the rig's columns only */
-interface RageMeta { nb: number; clips: { name: string; row: number; len: number; stride: number; whole: boolean; seated?: boolean; hold?: number; path?: number[]; air?: number[]; marks?: number[] }[] }
-/** every clip the game has by name (people.json's, then rage.json's, then moves.json's): its index, for the graphs'
+/** every clip the game has by name (the street's, then the player's own, then the kit's): its index, for the graphs'
  *  gestures and the body's moves */
 const clipIndex = new Map<string, number>();
-/** the body's own moves' clips (wasm/accra-phys lib.rs set_moves), in its order, by their names in moves.json and
- *  rage.json */
+/** the body's own moves' clips (wasm/accra-phys lib.rs set_moves), in its order, by their names in clips.game.json */
 const MOVES = ['shoved', 'getUpBack', 'getUpFront', 'jump', 'runJump', 'falling', 'landing', 'crawl', 'scramble', 'carIn', 'carOut', 'ladderUp'] as const;
 
-/** The people's clips into the physics (anim.rs): the block of people.bin that holds them, as halves, read once; then
- *  the game's own packs after them, the road rage's and the body's moves' (each frame of theirs widened to the
- *  people's row with the other skeletons' columns empty, which only the first frame's are read for), and how those
- *  play (gesture.rs, character.rs). */
-function setAnim(g: Game, pj: PeopleMeta, pb: ArrayBuffer, packs: { meta: RageMeta | null; bin: ArrayBuffer | null; rage: boolean }[]): void {
-  const sk = pj.skeletons ?? 1;
-  const w = pj.nb * 3 + pj.nb * (sk - 1);
-  const ok = packs.filter((p) => p.meta && p.bin && p.meta.nb === pj.nb).map((p) => ({ ...p, frames: p.meta!.clips.reduce((n, c) => Math.max(n, c.row + c.len), 0) }));
-  const extra = ok.reduce((n, p) => n + p.frames, 0);
-  const halves = new Uint16Array((pj.frames + extra) * w * 4);
-  halves.set(new Uint16Array(pb.slice(pj.anim, pj.anim + pj.frames * w * 8)));
-  const all: { name: string; row: number; len: number; stride: number }[] = [...pj.clips];
-  let row = pj.frames;
-  const firsts: number[] = [];
-  for (const p of ok) {
-    const src = new Uint16Array(p.bin!), rig = pj.nb * 12;
-    for (let f = 0; f < p.frames; f++) halves.set(src.subarray(f * rig, (f + 1) * rig), (row + f) * w * 4);
-    firsts.push(all.length);
-    for (const c of p.meta!.clips) all.push({ ...c, row: c.row + row });
-    row += p.frames;
-  }
-  const heads = new Float32Array(pj.bones.flatMap((b) => b.head));
-  const clips = new Float32Array(all.flatMap((c) => [c.row, c.len, c.stride]));
-  g.set_anim(halves, pj.frames + extra, sk, heads, clips);
+/** The people's clips into the physics (anim.rs), each file as it came: the street's, the player's own (the road rage's
+ *  left out of the names where the page plays without it) and the moves kit's; and how those play (gesture.rs,
+ *  character.rs). */
+function setAnim(g: Game, files: { meta: ClipsMeta | null; bin: ArrayBuffer | null }[], rage: boolean): void {
+  const ok = files.map((f) => (f.meta && f.bin ? { clips: f.meta.clips, bin: new Uint8Array(f.bin) } : { clips: [], bin: new Uint8Array(0) }));
+  g.set_anim(ok[0].bin, ok[1].bin, ok[2].bin);
   clipIndex.clear();
-  all.forEach((c, i) => clipIndex.set(c.name, i));
-  const at = (n: string) => Math.max(0, pj.clips.findIndex((c) => c.name === n));
+  const all = ok.flatMap((f) => f.clips);
+  all.forEach((c, i) => { if (rage || c.from !== 'rage') clipIndex.set(c.name, i); });
+  const at = (n: string) => clipIndex.get(n) ?? 0;
   g.set_gaits(at('idle'), at('walk'), at('jog'), at('run'), at('runFast'));
-  ok.forEach((p, k) => {
-    const meta = new Float32Array(p.meta!.clips.length * 22);
-    p.meta!.clips.forEach((c, i) => {
-      meta.set([firsts[k] + i, c.whole ? 1 : 0, c.seated ? 1 : 0, c.hold ?? 0], i * 22);
+  const own = all.slice(ok[0].clips.length);
+  for (const from of ['rage', 'moves', 'hands', 'mocap']) {
+    const cs = own.filter((c) => c.from === from && clipIndex.has(c.name));
+    if (!cs.length) continue;
+    const meta = new Float32Array(cs.length * 22);
+    cs.forEach((c, i) => {
+      meta.set([clipIndex.get(c.name)!, c.whole ? 1 : 0, c.seated ? 1 : 0, c.hold ?? 0], i * 22);
       if (c.path?.length === 18) meta.set(c.path, i * 22 + 4);
     });
-    if (p.rage) g.set_rage(meta); else g.set_clip_moves(meta);
-  });
+    if (from === 'rage') g.set_rage(meta); else g.set_clip_moves(meta);
+  }
   // the body's own moves, where each jump leaves the ground and lands, and the car clips' marks (parts of them)
-  const clip = (n: string) => ok.flatMap((p) => p.meta!.clips).find((x) => x.name === n);
+  const clip = (n: string) => own.find((x) => x.name === n);
   const air = (n: string) => {
     const c = clip(n);
     return c?.air ? [c.air[0] / c.len, c.air[1] / c.len] : [0.25, 0.6];
@@ -235,7 +219,7 @@ let log = false;
 /** (dev, ?gamelag=ms) the ticks held this far apart (src/game/shared.ts init) */
 let lag = 0;
 let started = false, prevHeld = 0;
-/** the moves kit is in (init `mocap`: the playground's moves page) */
+/** the moves kit is in (init `mocap`: Quality.gameMoves) */
 let kit = false;
 /** the actions' names by their bits (src/game/shared.ts BTN) */
 const ACTION_BITS = Object.entries(BTN) as [string, number][];
@@ -637,17 +621,14 @@ scope.onmessage = (e: MessageEvent) => {
     shared = m.sab ? makeShared(m.sab) : null;
     const t0 = performance.now();
     const npc = m.dataRoot + 'npc/';
-    // (the road-rage pack is the game's alone, Quality.gameRage: without it the people do not rage, nobody is drawn at
-    // the wheel but the stand-in, nothing else changes)
+    // (the road rage's clips play only with Quality.gameRage: without it the people do not rage, nobody is drawn at the
+    // wheel but the stand-in, nothing else changes)
     const opt = <T,>(p: Promise<Response>, read: (r: Response) => Promise<T>) => p.then((r) => (r.ok ? read(r) : null)).catch(() => null);
     const rage = m.rage !== false;
     // (the body's own moves are gameplay: on every preset)
     Promise.all([init(), fetch(npc + 'vehicles.json').then((r) => r.json() as Promise<VehiclesJson>),
-      fetch(npc + 'people.json').then((r) => r.json() as Promise<PeopleMeta>), fetch(npc + 'people.bin').then((r) => r.arrayBuffer()),
-      rage ? opt(fetch(npc + 'rage.json'), (r) => r.json() as Promise<RageMeta>) : null, rage ? opt(fetch(npc + 'rage.bin'), (r) => r.arrayBuffer()) : null,
-      opt(fetch(npc + 'moves.json'), (r) => r.json() as Promise<RageMeta>), opt(fetch(npc + 'moves.bin'), (r) => r.arrayBuffer()),
       // (the moves kit only where the page asks for it: src/game/moves.ts)
-      m.mocap ? opt(fetch(npc + 'mocap.json'), (r) => r.json() as Promise<RageMeta>) : null, m.mocap ? opt(fetch(npc + 'mocap.bin'), (r) => r.arrayBuffer()) : null]).then(([w, vj, pj, pb, rj, rb, mj, mb, kj, kb]) => {
+      ...['clips', 'clips.game', ...(m.mocap ? ['clips.kit'] : [])].map((f) => Promise.all([opt(fetch(`${npc}${f}.json`), (r) => r.json() as Promise<ClipsMeta>), opt(fetch(`${npc}${f}.bin`), (r) => r.arrayBuffer())]).then(([meta, bin]) => ({ meta, bin })))]).then(([w, vj, ...packs]) => {
       memory = w.memory;
       game = new Game();
       touch.on(game);
@@ -656,9 +637,9 @@ scope.onmessage = (e: MessageEvent) => {
       game.set_wall_debris(!fractureOn);
       game.set_doors(doorTable(vj));
       game.set_bikes(bikeTable(vj));
-      setAnim(game, pj, pb, [{ meta: rj, bin: rb, rage: true }, { meta: mj, bin: mb, rage: false }, { meta: kj, bin: kb, rage: false }]);
-      if (kj && kb) {
-        const k = kitTable(kj.clips as KitClip[], clipIndex);
+      setAnim(game, [0, 1, 2].map((k) => packs[k] ?? { meta: null, bin: null }), rage);
+      if (packs[2]?.meta && packs[2].bin) {
+        const k = kitTable(packs[2].meta.clips as KitClip[], clipIndex);
         game.set_kit(k.recs, k.roots);
         kit = true;
       }
@@ -717,6 +698,12 @@ scope.onmessage = (e: MessageEvent) => {
     cityStands = true;
     if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === STANDS) game.chunk_remove(k);
     wanted = new Set();
+  } else if (m.type === 'skels') {
+    // (an outfit's slot has another body in it: src/npc/outfits.ts)
+    if (look) Object.assign(look, { skels: m.skels, riders: m.riders, drivers: m.drivers });
+    game?.set_skeletons(m.skels);
+    game?.set_riders(m.riders);
+    game?.set_drivers(m.drivers);
   } else if (m.type === 'look') {
     look = m;
     // (a skeleton of his own, the main character's: its joints first, then the player is put on it)
