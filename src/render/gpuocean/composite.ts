@@ -502,7 +502,9 @@ const FRAG = /* glsl */ `
         if (uw > 0.002 && !lost) {
           // (looked for over it at six heights, closer together near it, begun at another place in each pixel: a slope of light, no stripes)
           float g = fract(52.9829189 * fract(dot(vec2(i), vec2(0.06711056, 0.00583715)))), lit = 0.0;
-          for (int k = 0; k < 6; k++) { float h = (float(k) + g) / 6.0; lit += 1.0 - wetAt(i - ivec2(0, 1 + int(0.07 * H * h * h)), n, inside); }
+          // (over the picture's top nothing is told of it, and it counts as water: the row at the top read again lit a whole column or none, and an
+          // upright step stood where the line left the picture, 25 Dec 2026)
+          for (int k = 0; k < 6; k++) { float h = (float(k) + g) / 6.0; int up = 1 + int(0.07 * H * h * h); if (up <= i.y) lit += 1.0 - wetAt(i - ivec2(0, up), n, inside); }
           under *= 1.0 + 0.055 * lit;
         }
         if (uw < 0.998) rim = 1.0 - 0.35 * wetAt(i + ivec2(0, 1 + int(0.0018 * H)), n, inside);
@@ -573,6 +575,11 @@ const FRAG = /* glsl */ `
     bool solid = c.a > ${((1 + GROUND_MARK) / 2 + 0.035).toFixed(3)} || (c.a > 0.2 && c.a < ${(GROUND_MARK - 0.04).toFixed(3)});
     #else
     const bool solid = false;
+    #endif
+    #if HULLS > 0 && SURF > 0
+    // (and who sits in her: a crest higher than the seat, beside her, lay over a rider's hips, 25 Dec 2026. To two hands over her rail: they sit higher than she is deep)
+    bool aboard = solid && !above && !drowned && uHullN > 0.5 && z < 1.0 && tScene >= tWater && hullOf(uCamPos + rel) >= 0;
+    if (aboard) above = true;
     #endif
     bool stands = !drowned && z < 1.0 && tScene >= tWater && tScene < tSea && (solid || steepAt(rel) > 0.0);
     #if SURF > 0

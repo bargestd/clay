@@ -795,3 +795,11 @@ Second round, 25 Dec 2026, 01:00 to 02:30, from the main session's look:
   of foam, none with the foam off. Which case fails changes from run to run. Cause still not found. High passes all.
 
 **Live in the game since 25 Dec 2026** (Kobina's word), with the shore: `docs/worklog/shore-session.md`, "Live". In the sea's own files that brought: under water its fog runs from 0.6 up and the bed is lit less than what stands on it (`composite.ts`), `Shore.stands` (`src/sea/live.ts`).
+
+25 Dec 2026, 09:00 to 11:00, three reports from the fish session (`gpuocean/composite.ts`; the same moment drawn with and without each change; not timed):
+- A rider's hips under water in a canoe: whoever is within her outline, to two hands over her rail (`hullOf`), is dry (`aboard`). High 6 of 6 moments mended, Ultra 4 of 4 (two more showed no fault either way), both sides, 1.1 m waves, the small canoe
+  only. To the rail alone (`inHull`) was too little: they sit higher than she is deep.
+- An upright step where the water's edge leaves the picture's top: the glow under the edge read the top row again for what lies over the picture. Now that counts as water. Seen gone at both ends of the edge in one Ultra picture; on High no
+  picture had the edge there.
+- Hard patches on a fish at 20 cm: the camera's near plane, not the sea (the fish session's mend). A wider step in `faceAt` changed nothing to be seen and was taken out.
+- Open: thin scraps of the sea's colour at a hat's brim before a wave, Ultra (there without the change too).
