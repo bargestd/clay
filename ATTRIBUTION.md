@@ -158,8 +158,10 @@ Dave Hoskins). None of its pictures or sounds are used.
 
 | Model | Author | Licence | Used for |
 |---|---|---|---|
-| ["UNDERPOLY: Free Jet-Ski + Trailer"](https://sketchfab.com/3d-models/underpoly-free-jet-ski-trailer-c9e324b0a9284904b4a442080fc2a6ef) (Sketchfab) | [UNDERPOLY Project](https://sketchfab.com/underpolyproject) | CC BY 4.0 | the jet skis: remeshed to 989, 419 and 235 triangles, resized; the trailer left out |
-| Outboard motor ("Pamaha 5HP", from Kobina's drive) | not known | **not known**: no licence came with it; to be cleared before the game is published | the canoes' motor: remeshed to 899, 480 and 161 triangles, resized |
+| Jet ski ("Jet Ski", from Kobina's drive) | unknown | **unknown**: no licence came with it; to be cleared before the game is published | the jet skis: remeshed to 10,000 (the ridden one), 5,499, 2,399 and 362 triangles, the paint and hire number our own |
+| ["Fishing Ship game-ready asset"](https://sketchfab.com/3d-models/fishing-ship-game-ready-asset-f791868a8b5f4996a49a3c8cd99336f6) (Sketchfab) | [Dominik Biały](https://sketchfab.com/crazyyuan) | CC BY 4.0 | the fishing boat: outside 6,199 and inside 3,499 triangles near by, 3,516 and 696 for all of her farther off; the maker's names and number taken out, ours put on, her wood the game's timber |
+| ["Fishing Rod, Rigged and Animated"](https://sketchfab.com/3d-models/fishing-rod-rigged-and-animated-78991bf44cf54acb8660bef317d72c7a) (Sketchfab) | [Ergin ERYILDIR](https://sketchfab.com/ergin3d.com) | CC BY 4.0 | the fishing rod: remeshed to 1,340 and 437 triangles, its reel 2,596, 592 and 251; the rig and animation left out |
+| Outboard motor ("Pamaha 5HP", from Kobina's drive) | unknown | **unknown**: no licence came with it; to be cleared before the game is published | the canoes' motor: remeshed to 899, 480 and 161 triangles, resized |
 
 ## Vegetation (`public/veg`, `src/render/vegetation.ts`)
 

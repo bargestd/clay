@@ -9,6 +9,13 @@ export class Boats {
      */
     again(): void;
     /**
+     * where the first of a boat's side is along a ray, between `from` and `to` m, whether the sea is over it or not: a click on her. (The
+     * place where the ray first comes near her is short of her side, and above it where she is looked down on: a hole made there stood a
+     * hand higher than the click, 24 Dec 2026.) Below her waterline she curves away under the sea, and the ray of a click a hand under it
+     * passes beneath her: the plank it comes nearest is the one meant. Empty: no boat is on it
+     */
+    along(boats: Float32Array, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, from: number, to: number): Float64Array;
+    /**
      * she was put elsewhere (the editor's drag): her matrix as she stands with nothing wrong
      */
     base(boat: number, m: Float32Array): void;
@@ -16,7 +23,9 @@ export class Boats {
      * what the ship's program cuts out of her side and paints round it, in fours: how many holes, whether her engine is off, her
      * scale along and across; her scale up, half her width by the engine and how that changes along her, her engine's place;
      * then three fours a hole: where along her (m), its radius, how many times as long, its seed; half her width there, her keel,
-     * and how each changes along her; her sides' top and its change, the way round her, and metres a radian of that
+     * and how each changes along her; her sides' top and its change, the way round her, and metres a radian of that. In a hull that is
+     * not round, its seed less than 0 by 1 more; how high it is, how far to her +z side, and how each changes along her; the way straight
+     * out of her there (up, to her +z side), and how far in it goes
      */
     cuts(boat: number): Float32Array;
     /**
@@ -25,9 +34,18 @@ export class Boats {
      */
     frame(dt: number, t: number, x: number, z: number, tide: number, most: number, riding: boolean): number;
     /**
+     * which of `boats` (a kind and a matrix each) a place of the world is on, where along her and round her, and how far off her side it
+     * is (m); empty: none is near
+     */
+    hit(boats: Float32Array, x: number, y: number, z: number): Float64Array;
+    /**
      * how she is: her state, the water in her (m3), what more of it comes a second (m3), how full (0..1), how far down she is (m)
      */
     how(boat: number): Float32Array;
+    /**
+     * a kind of hull (HULL), before any boat of it
+     */
+    hull(kind: number, data: Float32Array): void;
     jets_ptr(): number;
     near_ptr(): number;
     constructor();
@@ -55,13 +73,13 @@ export class Boats {
      */
     sheet(boat: number): number;
     /**
-     * where a place of the world is on her side: along her, round her, and how far off it that is (m)
-     */
-    side(boat: number, x: number, y: number, z: number): Float32Array;
-    /**
      * numbers a boat, a hole, most holes in one, numbers a place of the near and a telling of one that moved
      */
     static sizes(): Uint32Array;
+    /**
+     * a place on the outside of a hull of a kind that stands as `m`, `t` along her and `a` round her, and the way out of her there, in the world
+     */
+    spot(kind: number, m: Float32Array, t: number, a: number): Float64Array;
     /**
      * what spouts in through the near boats' holes since last asked: groups of drops for the page's splashes (their twelve numbers:
      * splash.rs), about (ox, oz)
@@ -417,10 +435,13 @@ export interface InitOutput {
     readonly __wbg_wade_free: (a: number, b: number) => void;
     readonly __wbg_wrack_free: (a: number, b: number) => void;
     readonly boats_again: (a: number) => void;
+    readonly boats_along: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly boats_base: (a: number, b: number, c: number, d: number) => void;
     readonly boats_cuts: (a: number, b: number) => [number, number];
     readonly boats_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly boats_hit: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly boats_how: (a: number, b: number) => [number, number];
+    readonly boats_hull: (a: number, b: number, c: number, d: number) => void;
     readonly boats_jets_ptr: (a: number) => number;
     readonly boats_near_ptr: (a: number) => number;
     readonly boats_new: () => number;
@@ -431,8 +452,8 @@ export interface InitOutput {
     readonly boats_rims: (a: number, b: number) => number;
     readonly boats_set: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly boats_sheet: (a: number, b: number) => number;
-    readonly boats_side: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly boats_sizes: () => [number, number];
+    readonly boats_spot: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly boats_spouts: (a: number, b: number, c: number, d: number) => number;
     readonly boats_stands_ptr: (a: number) => number;
     readonly boats_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;

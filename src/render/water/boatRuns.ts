@@ -19,8 +19,8 @@ import { floatDraft } from '../assetGeo';
 const PAINTED = ['accra/canoe#18', 'accra/canoe#19', 'accra/canoe#20', 'accra/canoe#21', 'accra/jetski#0', 'accra/jetski#1', 'accra/jetski#2'];
 /** from how far off a boat's wake is drawn at most (m); from low over the water less far, where it is too flat to be seen (view.rs) */
 const REACH = 900;
-/** how much deeper a canoe sits when the sea is kept out of her (Quality.hulls): laden, 0.42 of her 0.95 m */
-const LADEN = 0.14;
+/** how much higher a canoe sits when the sea is not kept out of her (Quality.hulls 0): it is not to stand over her boards */
+const DRY = 0.14;
 
 /** a frame's wakes, for the plain sheet (wakeRibbon.ts) */
 export interface Ribbons { set(trail: Float32Array, tiles: Float64Array, n: number, level: number): void }
@@ -70,7 +70,7 @@ export class BoatRuns {
     const lot = ++this.lot;
     await initSea();
     if (lot !== this.lot) return;
-    const k = (this.kernel ??= new built.BoatRuns()), canoe = (floatDraft(PAINTED[0]) ?? 0) + (this.laden ? LADEN : 0), ski = floatDraft(PAINTED[4]) ?? 0;
+    const k = (this.kernel ??= new built.BoatRuns()), canoe = craftData(0)!.laden - (this.laden ? 0 : DRY), ski = craftData(4)!.laden;
     this.sizes = [...built.BoatRuns.sizes()];
     // (the models first, then the boats: until then those that went before are gone with the list)
     this.clear();

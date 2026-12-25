@@ -1,8 +1,7 @@
 // Aquatic zones (Clay's Aquatic, made Accra's: a fishing beach and the water off it, as at Jamestown, Chorkor, Teshie
 // and Nungua). An outline drawn over the beach and the sea (Fishing Beach tool: click round it, Enter closes it) is
-// filled with the props kit's things: painted canoes drawn up on the sand with their bows to the sea, canoes afloat
-// off the beach riding the swell (the kit's floating program: a heave and roll in the vertex shader, nothing on the
-// CPU), fish smokers behind them and umbrellas between. Sand and sea are told apart by the ground (below the sea's
+// filled with the props kit's things: painted canoes, from a paddler's dugout to the purse-seiners, drawn up on the sand
+// with their bows to the sea, canoes and wooden boats at anchor off the beach riding the swell, fish smokers behind them and umbrellas between. Sand and sea are told apart by the ground (below the sea's
 // level, or the water class). They are placed assets (src/render/placedAssets.ts: instanced, one draw a model a block)
 // the zone owns, not rows of their own, laid out again from its numbers and seed when it changes. Saved in world.json
 // `aquatic`, its placements in `assets` marked with its id.
@@ -33,7 +32,7 @@ function addZone(ring: Pt[]): void {
   const s = useEditor.getState(), id = nextId('aquatic');
   const n = Object.values(s.entities).filter(isZone).length + 1;
   const e = entity({ id, name: `Fishing beach ${n}`, kind: 'aquatic', parentId: GROUP, position: [ring[0][0], host().terrain.heightAt(...ring[0]), -ring[0][1]],
-    data: { zone: true, ring, beached: 12, afloat: 6, smokers: 4, umbrellas: 3, seed: Math.floor(Math.random() * 1e6) } });
+    data: { zone: true, ring, beached: 12, afloat: 6, boats: 1, fleet: 'mixed', smokers: 4, umbrellas: 3, seed: Math.floor(Math.random() * 1e6) } });
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Fishing beach');
 }
 /** a new one round `ring` laid as `look` is (Merge: the first picked), under its group */
@@ -58,7 +57,8 @@ export const useCounts = () => useSyncExternalStore((f) => { subs.add(f); return
 /** a zone's record from its row */
 function recOf(e: EntityBase): AquaticRec {
   return { id: e.id, name: e.name, ring: ringOf(e), beached: Number(e.data.beached), afloat: Number(e.data.afloat), smokers: Number(e.data.smokers),
-    umbrellas: Number(e.data.umbrellas), seed: Number(e.data.seed), ...(!e.visible ? { hidden: true } : {}) };
+    umbrellas: Number(e.data.umbrellas), seed: Number(e.data.seed), ...(Number(e.data.boats) ? { boats: Number(e.data.boats) } : {}),
+    ...(e.data.fleet && e.data.fleet !== 'mixed' ? { fleet: e.data.fleet as AquaticRec['fleet'] } : {}), ...(!e.visible ? { hidden: true } : {}) };
 }
 
 /** the zone's placements, laid out in the place worker (src/gen/place/aquatic.ts; a newer ask replaces one on its way) */
@@ -77,7 +77,7 @@ async function write(e: EntityBase | null, id: string): Promise<void> {
   setZoneSounds(id, list && e ? beachSounds(id, ringOf(e)) : null);
   if (list) {
     const c = (k: (p: AssetPlace) => boolean) => list.filter(k).length;
-    counts.set(id, `${c((p) => p.asset.startsWith('accra/canoe') && !p.float)} canoes drawn up, ${c((p) => !!p.float)} afloat, ${c((p) => p.asset === 'accra/fish-smoker')} smokers, ${c((p) => p.asset.startsWith('accra/umbrella'))} umbrellas`);
+    counts.set(id, `${c((p) => p.asset.startsWith('accra/canoe') && !p.float)} canoes drawn up, ${c((p) => !!p.float && p.asset !== 'accra/fishing-boat')} afloat, ${c((p) => p.asset === 'accra/fishing-boat')} boats, ${c((p) => p.asset === 'accra/fish-smoker')} smokers, ${c((p) => p.asset.startsWith('accra/umbrella'))} umbrellas`);
   }
   version++;
   for (const f of subs) f();
@@ -118,7 +118,7 @@ export function aquaticModule(): AccraModule {
       const saved = host().worldEdits.data.aquatic ?? [];
       return [groupEntity(), ...saved.map((r) => entity({ id: r.id, name: r.name, kind: 'aquatic', parentId: GROUP, visible: !r.hidden,
         position: [r.ring[0][0], host().terrain.heightAt(...r.ring[0]), -r.ring[0][1]],
-        data: { zone: true, ring: r.ring, beached: r.beached, afloat: r.afloat, smokers: r.smokers, umbrellas: r.umbrellas, seed: r.seed } }))];
+        data: { zone: true, ring: r.ring, beached: r.beached, afloat: r.afloat, smokers: r.smokers, umbrellas: r.umbrellas, seed: r.seed, boats: r.boats ?? 0, fleet: r.fleet ?? 'mixed' } }))];
     },
     apply(e, prev) {
       if (!isZone(e)) return;

@@ -38,6 +38,7 @@ woman (as the okada's is), so their clothes change as they come off.
 
 - Scales with: riders within reach of the camera, capped by `beachRides`: Low 2, Medium 4, High 6, Ultra 8. 0: nothing
   fetched, made, stepped or drawn. No quad in view: no draws.
+- (25 Dec 2026: the quad's levels made again with Kobina's remesher, 11,999 / 4,180 / 1,268: `craft-models-session.md`.)
 - Triangles: quad 14,925 near (High and Ultra, within 30 m), 3,323 middle, 1,328 far. Rider about 6,100, 1,600, 450; hair cards
   2,212 (man) on the near and middle levels.
 - Counted in the game, 6 m from a rider at Labadi with the row for hire in view (main view, and the near
@@ -70,7 +71,7 @@ The five vehicle pack files as they were: `pipeline/cache/quads-backup/`.
 - Fingers do not close round the grips: the street's bodies have no finger bones.
 - The woman's vest gapes at the shoulders and the man's sleeves stand open, seen close (Adam's street outfits in this pose).
 - No vehicle of the game mode's casts a shadow, so the player's quad has none.
-- The far level's racks come apart into slats seen close; it is drawn only past 30 m.
+- ~~The far level's racks come apart into slats seen close; it is drawn only past 30 m.~~ They hold together since 25 Dec 2026.
 - Hairstyle 5 (braided top fade) has an empty crown in its scalp map: anyone of the street's wearing it is bald on top
   wherever the cards are not drawn. In the hair pack, not touched here.
 - Quads do not know of the animals session's horses.

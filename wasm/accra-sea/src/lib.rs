@@ -8,6 +8,7 @@
 //! - `buoy`: what floats, in the place worker; `hull`: the boats the sea is kept out of;
 //! - `bed`: a beach's bed, and what a stretch of shore is like (wasm/accra-ground takes this one too);
 //! - `froth`: the plates the surf's foam is drawn with, made once at load;
+//! - `craft_table`: what each craft is in numbers, her hull, her seats, her motor (as `craft::kind`), for the physics too;
 //! - `craft`: the canoes and the jet skis as models, near, middle and far, for the place worker; `levels`: which of those each
 //!   placement is drawn with, on the page;
 //! - `reefrock`: the rocks of the sea bed as models, near, middle and far, for the place worker;
@@ -16,15 +17,24 @@
 //!
 //! All but the last three lines' was JavaScript until 23 Dec 2026 and gives the same bits (tools/sea/washcheck.mjs).
 pub mod bed;
+pub mod coast;
+pub mod craft;
+pub mod craft_table;
+pub mod fleet;
+pub mod froth;
+pub mod js;
 pub mod sheet;
 pub mod rock;
 pub mod hull;
+pub mod plain;
 pub mod plainwind;
 pub mod read;
 pub mod shore;
 pub mod surf;
 pub mod swell;
 pub mod view;
+pub mod waves;
+pub mod windsea;
 
 #[cfg(feature = "wasm")]
 pub mod blocks;
@@ -33,17 +43,14 @@ pub mod buoy;
 #[cfg(feature = "wasm")]
 pub mod chain;
 #[cfg(feature = "wasm")]
-pub mod coast;
-#[cfg(feature = "wasm")]
-pub mod craft;
-#[cfg(feature = "wasm")]
-pub mod froth;
-#[cfg(feature = "wasm")]
-pub mod js;
-#[cfg(feature = "wasm")]
 pub mod levels;
+pub mod heard;
 #[cfg(feature = "wasm")]
 pub mod life;
+#[cfg(feature = "wasm")]
+pub mod river_life;
+#[cfg(feature = "wasm")]
+pub mod seamodels;
 #[cfg(feature = "wasm")]
 pub mod lod;
 #[cfg(feature = "wasm")]
@@ -53,19 +60,17 @@ pub mod grid;
 #[cfg(feature = "wasm")]
 pub mod frame;
 #[cfg(feature = "wasm")]
-pub mod plain;
-#[cfg(feature = "wasm")]
 pub mod reefrock;
+#[cfg(feature = "wasm")]
+pub mod catch;
+#[cfg(feature = "wasm")]
+pub mod driven;
 #[cfg(feature = "wasm")]
 pub mod run;
 #[cfg(feature = "wasm")]
 pub mod splashes;
 #[cfg(feature = "wasm")]
 pub mod spray;
-#[cfg(feature = "wasm")]
-pub mod waves;
-#[cfg(feature = "wasm")]
-pub mod windsea;
 
 #[cfg(feature = "wasm")]
 mod page {
@@ -597,7 +602,67 @@ mod page {
         pub fn hull(&self, kind: u32) -> Vec<f32> { craft::hull(&self.0, kind).unwrap_or_default() }
         /// from how far off (m) her middle and her far model are drawn
         pub fn far(kind: u32) -> Vec<f32> { craft::far(kind).to_vec() }
+        /// a canoe's flags: x, y, the pole's height, the flag's length and height of each (craft.rs)
+        pub fn flags(kind: u32) -> Vec<f32> { craft::flags(kind) }
     }
+    /// the canoes' designs, for the one model that is all of them (craft.rs paints: nine fours a size)
+    #[wasm_bindgen(js_name = craftPaints)]
+    pub fn craft_paints() -> Vec<f32> { craft::paints() }
+    /// what a craft is in numbers, for the page (craft_table.rs; src/render/craft.ts CraftData): her length, her beam, how high the still water
+    /// stands against her with nobody aboard and with her usual crew, whether she takes water in over her sides, her rail (0: her sections are
+    /// round), the point she is steered about (her model's x, y, z) and how far it turns; empty: a wreck, or no craft
+    #[wasm_bindgen(js_name = craftNumbers)]
+    pub fn craft_numbers(kind: u32) -> Vec<f32> {
+        craft::kind(kind).map_or(vec![], |k| {
+            let p = k.drive.map_or([0.0; 3], |d| craft::model(d.pivot));
+            vec![k.long, k.beam, k.moored(), k.water, k.open as u32 as f32, k.rail, p[0], p[1], p[2], k.drive.map_or(0.0, |d| d.turns)]
+        })
+    }
+    /// how a craft lies on the ground (craft_table.rs lies): turned up towards her stern, towards her left (rad), her origin's height
+    #[wasm_bindgen(js_name = craftLies)]
+    pub fn craft_lies(kind: u32, long: f32, beam: f32, foot: f32, ground: &[f32]) -> Vec<f32> { crate::craft_table::lies(kind, long, beam, foot, ground).to_vec() }
+    /// her hull at `n` places from her bow to her stern: half her width, her keel, her side's top (m), each
+    #[wasm_bindgen(js_name = craftStations)]
+    pub fn craft_stations(kind: u32, n: usize) -> Vec<f32> {
+        craft::kind(kind).map_or(vec![], |k| (0..n).flat_map(|i| { let s = k.section(k.long * (0.5 - i as f32 / (n - 1) as f32)); [s.half, s.keel, s.side] }).collect())
+    }
+    #[wasm_bindgen]
+    extern "C" {
+        /// the ground under a beach that is laid out (src/gen/place/aquatic.ts)
+        pub type Beach;
+        #[wasm_bindgen(method)]
+        fn high(this: &Beach, x: f64, y: f64) -> f64;
+        #[wasm_bindgen(method)]
+        fn water(this: &Beach, x: f64, y: f64) -> bool;
+    }
+    /// what lies on a fishing beach and off it (fleet.rs): `ask` how many drawn up, afloat, wooden boats, smokers, umbrellas, which canoes, the
+    /// seed; rows of eight numbers
+    #[wasm_bindgen(js_name = beachFleet)]
+    pub fn beach_fleet(ring: &[f64], ask: &[u32], on: &Beach) -> Vec<f64> {
+        let ring: Vec<[f64; 2]> = ring.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+        let n = |k: usize| ask.get(k).copied().unwrap_or(0);
+        let ask = crate::fleet::Ask { beached: n(0) as usize, afloat: n(1) as usize, boats: n(2) as usize, smokers: n(3) as usize, umbrellas: n(4) as usize, fleet: n(5), seed: n(6) };
+        crate::fleet::lay(&ring, ask, |x, y| on.high(x, y), |x, y| on.water(x, y))
+    }
+    /// an open hull as something that takes on water (craft_table.rs floods); empty: nothing that fills
+    #[wasm_bindgen(js_name = craftFloods)]
+    pub fn craft_floods(kind: u32, load: f32, stations: usize) -> Vec<f32> { crate::craft_table::floods(kind, load, stations).unwrap_or_default() }
+    /// a place of the fishing rod's once it is bent (craft_table.rs rod_at)
+    #[wasm_bindgen(js_name = rodAt)]
+    pub fn rod_at(x: f32, y: f32, z: f32, up: f32, aside: f32) -> Vec<f32> { craft::rod_at([x, y, z], [up, aside]).to_vec() }
+    /// a frame's worth of a rod in the hand: `io` holds its x, y and z in the world (9) and is given the line's places (ROD_LINE of 3: craft_table.rs
+    /// rod_line) from the rod's origin, whose end is at ex, ey, ez from there; the eye `far` off: the level of detail to draw, `was` the one drawn
+    #[wasm_bindgen(js_name = rodLine)]
+    pub fn rod_line(io: &mut [f32], up: f32, aside: f32, ex: f32, ey: f32, ez: f32, slack: f32, far: f32, was: u32) -> u32 {
+        if io.len() < craft::ROD_LINE * 3 { return was; }
+        let turned = std::array::from_fn(|k| [io[k * 3], io[k * 3 + 1], io[k * 3 + 2]]);
+        craft::rod_line(turned, [up, aside], [ex, ey, ez], slack, io);
+        // (a tenth further to go leaner than to come back)
+        craft::far(craft::ROD).iter().enumerate().filter(|(l, d)| far > **d * if (*l as u32) < was { 0.9 } else { 1.0 }).count() as u32
+    }
+    /// how far a pull of so many newtons at its tip, as the rod lies, bends it up and aside (m)
+    #[wasm_bindgen(js_name = rodBend)]
+    pub fn rod_bend(x: f32, y: f32, z: f32) -> Vec<f32> { craft::rod_bend([x, y, z]).to_vec() }
     #[wasm_bindgen]
     pub struct CraftMesh(craft::Mesh);
     #[wasm_bindgen]
@@ -608,6 +673,8 @@ mod page {
         pub fn uvs(&self) -> Vec<f32> { self.0.uv.clone() }
         pub fn kit(&self) -> Vec<u8> { self.0.kit.clone() }
         pub fn indices(&self) -> Vec<u16> { self.0.index.clone() }
+        /// what of it turns when it is steered: where in its indices that begins, how many (0: nothing)
+        pub fn steers(&self) -> Vec<u32> { self.0.steers.to_vec() }
         /// least x, y, z, most x, y, z
         pub fn bounds(&self) -> Vec<f32> { [self.0.lo, self.0.hi].concat() }
     }

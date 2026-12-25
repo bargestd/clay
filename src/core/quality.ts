@@ -768,12 +768,19 @@ export interface Quality {
    *  colours only, so the signs read (1.0 MB, about 8 MB); 0: each layer its mean colour (nothing loaded). The same
    *  program at every level. 300 kit models within 300 m on High: +0.3 ms */
   kitTex: number;
-  /** the levels of detail of what is placed (the canoes, whole and broken, and the jet skis: src/render/craft.ts, levels.ts): the
-   *  middle and far models begin this many times as far off as designed (canoe 16 and 60 m, 3,600, 1,500 and 600 triangles; jet ski 9
-   *  and 35 m, 989, 419 and 235); 0: the near model everywhere. Which one is picked in Rust when the eye has moved half a metre; a
-   *  batch is a draw a level that has any in it. From 1 on their pictures are 1024 texels a side (10.2 MB on the GPU), under it 512
-   *  (3.3 MB), loaded with the first of them placed; none placed: nothing loaded or drawn */
+  /** the levels of detail of what is placed (the canoes of four sizes, the broken ones, the jet skis, the fishing boat, paddles, the rod:
+   *  src/render/craft.ts, levels.ts): the middle and far models begin this many times as far off as designed (canoe 16 and 60 m, 4,531,
+   *  1,806 and 595 triangles; the largest 7,309, 2,812 and 737; jet ski 9 and 50 m, 5,855, 2,589 and 362; fishing boat 16 and 70 m, 12,374,
+   *  4,485 and 696); 0: the near model everywhere. Which one is picked in Rust when the eye has moved half a metre; a batch (a size of
+   *  canoe, whatever its designs) is a draw a level that has any in it. From 1 on their pictures are 1024 texels a side (19 MB on the GPU
+   *  with the normals), under it 512 (4.2 MB), loaded with the first of them placed; none placed: nothing loaded or drawn */
   assetLods: number;
+  /** the craft drawn up on a beach cast their shape on the sand (src/render/craftShade.ts, 25 Dec 2026), up to this height (m); 0: none. Every one where
+   *  street furniture is in no shadow map (Low and Medium); on High and Ultra the skis, dugouts, paddles and rods, too low for the maps' 9 cm texels,
+   *  which then leave the maps. Their far model (a ski's middle one) flattened along the sun's rays, as `lifeShadows` has the vehicles'. A draw a size of
+   *  craft ashore in a block, 282 to 737 triangles each (a ski 2,576, where the maps drew her 5,500 a cascade), 80 bytes a craft; no pass, nothing
+   *  where none is placed */
+  craftShade: number;
   /** the camera may go under the sea (gpuocean's view from inside the water: the sea's composite pass, the bed drawn,
    *  its caustics; only while gpuocean is the sea). Off: the sea's surface is the camera's floor, as with the plain
    *  sea, which has no inside. Costs nothing above the water */
@@ -1515,7 +1522,7 @@ export interface Quality {
   /** the shadows street life casts: 0 = a soft patch under each thing; 1 = vehicles cast their shape (their far model
    *  flattened along the sun's rays: one more draw, about 200 triangles a vehicle, no shadow map and no shadow pass);
    *  2 = people and dogs too (a draw per people variant and one for dogs, 215 triangles a person). Sunlit ground only:
-   *  the shapes test the city's own shadows, so nothing is darkened twice */
+   *  the shapes test the city's own shadows, so nothing is darkened twice. */
   lifeShadows: number;
   /** the far tier of traffic (src/npc/flow.ts, wasm/accra-sim flow.rs): beyond `trafficRadius` and out to this many
    *  metres the major roads (motorways to tertiary) carry moving dots, vehicle-coloured specks by day, a white point

@@ -81,8 +81,8 @@ export function kitTextures(renderer: THREE.WebGLRenderer, level: number): Promi
 }
 
 let craft: Promise<void> | null = null;
-/** the boats' pictures, once, before the first of them is drawn: `full` 1024 texels a side (9.2 MB on the GPU), else 512 (2.3); their
- *  normals (1 MB) where the kit has its own (Quality.kitTex 2) */
+/** the boats' pictures, once, before the first of them is drawn: `full` 1024 texels a side (15.4 MB on the GPU), else 512 (3.8); their
+ *  normals (2.1 MB) where the kit has its own (Quality.kitTex 2) */
 export function craftTextures(renderer: THREE.WebGLRenderer, level: number, full: boolean): Promise<void> {
   return (craft ??= (async () => {
     if (level <= 0) return;
@@ -94,6 +94,29 @@ export function craftTextures(renderer: THREE.WebGLRenderer, level: number, full
     } catch (e) { console.warn('craft textures', e); }
   })());
 }
+
+/** the canoes' designs (wasm/accra-sea craft.rs paints, from the place worker with the first of them): what each size's sides and paint are in
+ *  each. A size of canoe is one model, and its design is in its placement's colour, two a design over its red (src/render/assetGeo.ts batchesOf) */
+export const craftPaints = { value: new Float32Array(36 * 4) };
+const CRAFT_PARS = '#ifdef KIT_CRAFT\nuniform vec4 uCraftPaint[36];\nvec2 gCraft;\n#endif';
+const CRAFT_COLOUR = `#include <color_vertex>
+  #ifdef KIT_CRAFT
+    gCraft = vec2(aKit.x, 0.0);
+    float kOf = 0.0;
+    #ifdef USE_INSTANCING_COLOR
+      kOf = floor(instanceColor.r * 0.5);
+      vColor.rgb = color * vec3(instanceColor.r - 2.0 * kOf, instanceColor.gb);
+    #endif
+    if (aKit.x > 95.5) {
+      int kCode = int(aKit.x + 0.5) - 96, kSize = kCode / 3, kWhat = kCode - kSize * 3;
+      vec4 kFirst = uCraftPaint[kSize * 9];
+      if (kWhat < 2) { gCraft.x = kFirst.w; vColor.rgb *= uCraftPaint[kSize * 9 + 1 + kWhat * 4 + int(kOf)].rgb; }
+      else { float kN = mod(kOf, kFirst.z), kIn = floor((kN + 0.5) / kFirst.y); gCraft = vec2(kFirst.x + kIn, (kN - kIn * kFirst.y) / kFirst.y); }
+    }
+  #endif`;
+
+/** the first layer in `aKit` of the canoes' painted sides (wasm/accra-sea craft.rs CRAFT + BANDS, tools/models/craftpack.mjs) */
+const CRAFT_SIDES = 39;
 
 /** whether what floats rides gpuocean's waves (1: the place worker's buoyancy, src/gen/place/buoy.ts, in each floating
  *  batch's aBuoy and aBuoyV) or the clock's slow swell (0: no gpuocean) */
@@ -174,17 +197,26 @@ const HOLES_PARS = `uniform highp sampler2D uBoatHoles;
     int r = int(vHole + 0.5);
     vec4 h = texelFetch(uBoatHoles, ivec2(0, r), 0), e = texelFetch(uBoatHoles, ivec2(1, r), 0);
     vec3 p = vMP * vec3(h.z, e.x, h.w);
-    if (h.y > 0.5 && abs(vKit.x - 35.5) < 0.75) return 1.0;
+    if (h.y > 0.5 && abs(vKit.x - 33.5) < 0.75) return 1.0;
     float raw = 0.0;
     for (int k = 0; k < int(h.x); k++) {
       vec4 a = texelFetch(uBoatHoles, ivec2(2 + k * 3, r), 0);
       float u = p.x - a.x;
       if (abs(u) > a.y * a.z * 1.3 + 0.2) continue;
       vec4 b = texelFetch(uBoatHoles, ivec2(3 + k * 3, r), 0), c = texelFetch(uBoatHoles, ivec2(4 + k * 3, r), 0);
-      float side = c.x + c.y * u;
-      vec2 q = vec2(p.z / (b.x + b.z * u), (side - p.y) / (side - b.y - b.w * u));
-      if (abs(length(q) - 0.98) > 0.16) continue;
-      vec2 d = vec2(u / a.z, (atan(q.y, q.x) - c.z) * c.w) / a.y;
+      vec2 d;
+      if (a.w < 0.0) {       // (a hull that is not round: straight in, from a hand outside of her to past her inside, or past her planks and no further)
+        a.w = -1.0 - a.w;
+        vec2 q = p.yz - b.xy - b.zw * u;
+        float v = q.y * c.x - q.x * c.y, in1 = -dot(q, c.xy);
+        if (in1 < -0.1 || in1 > c.z + c.w * abs(v)) continue;
+        d = vec2(u / a.z, v) / a.y;
+      } else {
+        float side = c.x + c.y * u;
+        vec2 q = vec2(p.z / (b.x + b.z * u), (side - p.y) / (side - b.y - b.w * u));
+        if (abs(length(q) - 0.98) > 0.16) continue;
+        d = vec2(u / a.z, (atan(q.y, q.x) - c.z) * c.w) / a.y;
+      }
       float f = atan(d.y, d.x), edge = 1.0 + 0.13 * sin(3.0 * f + a.w) + 0.09 * sin(7.0 * f + 2.0 * a.w) + 0.06 * sin(13.0 * f + 5.0 * a.w), l = length(d);
       if (l < edge) return 1.0;
       raw = max(raw, 1.0 - smoothstep(0.0, 1.0, (l - edge) * a.y / (0.025 + 0.02 * sin(9.0 * f + a.w))));
@@ -195,16 +227,18 @@ export const FLOAT_VERTEX = 'transformed = bRot * transformed + vec3(0.0, bHeave
 
 /** the kit material, one-sided or two-sided (its program shared by every kit model); `float`: its own program for
  *  things afloat, which ride the water (FLOAT_NORMAL) */
-export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = false, holes = false): THREE.MeshStandardMaterial {
+/** (`craft`: it draws canoes of any design from one model a size) */
+export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = false, holes = false, craft = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side });
-  if (float) m.defines = holes ? { KIT_FLOAT: 1, KIT_HOLES: 1 } : { KIT_FLOAT: 1 };
+  m.defines = { ...(float ? { KIT_FLOAT: 1 } : {}), ...(float && holes ? { KIT_HOLES: 1 } : {}), ...(craft ? { KIT_CRAFT: 1 } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn, uBuoyLift: buoyLift, ...(holes ? { uBoatHoles: boatHoles } : {}) }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn, uBuoyLift: buoyLift, ...(holes ? { uBoatHoles: boatHoles } : {}), ...(craft ? { uCraftPaint: craftPaints } : {}) }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aKit;\nattribute vec2 aKUv;\nvarying vec4 vKit;\nvarying vec2 vKUv;\nvarying vec3 vPW;\nuniform vec4 uGrass;
         #ifdef KIT_FLOAT
         ${FLOAT_PARS}
-        #endif${holes ? `\n${LEAN_PARS}` : ''}`)
+        #endif${holes ? `\n${LEAN_PARS}` : ''}\n${CRAFT_PARS}`)
+      .replace('#include <color_vertex>', CRAFT_COLOUR)
       .replace('#include <beginnormal_vertex>', `#ifdef KIT_FLOAT
         ${holes ? LEAN_NORMAL : FLOAT_NORMAL}
         #else
@@ -216,6 +250,9 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         #endif
         vKit = aKit * vec4(1.0, 1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0);
         vKUv = aKUv;
+        #ifdef KIT_CRAFT
+        vKit.x = gCraft.x; vKUv.y += gCraft.y;
+        #endif
         #ifdef USE_INSTANCING
           vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
         #else
@@ -246,11 +283,15 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         float kRaw = vHole > 0.5 ? hullCut() : 0.0;
         if (kRaw >= 1.0) discard;` : ''}
         // (a boat's own picture, and a canoe's painted side, which lies on the painted wood as the rest of her hull has it: craft.rs)
-        bool kPic = vKit.x > 31.5, kSide = vKit.x > 36.5;
-        vec3 kP = kSide ? vec3(vKUv.x * 3.7333 + 0.9333, vKUv.y * 1.152, 6.0) : vec3(vKUv, vKit.x);
-        vec3 kC = kPic ? texture(uCraftA, vec3(vKUv, vKit.x - 32.0)).rgb : vec3(0.0);
+        // (a picture's fourth channel is how rough it is, none of it polished metal; a larger canoe's planks have their grain under a longer
+        // picture: vKit.z)
+        bool kPic = vKit.x > 31.5, kSide = vKit.x > ${CRAFT_SIDES - 0.5};
+        vec3 kP = kSide ? vec3(vec2(vKUv.x * 3.7333 + 0.9333, vKUv.y * 1.152) * (vKit.z > 0.0 ? 2.0 * vKit.z : 1.0), 6.0) : vec3(vKUv, vKit.x);
+        vec4 kD = kPic ? texture(uCraftA, vec3(vKUv, vKit.x - 32.0)) : vec4(0.0);
+        vec3 kC = kD.rgb;
         vec4 kA = vec4(kC, 1.0);
-        vec3 kO = vec3(1.0, mix(0.62, vKit.z, smoothstep(0.02, 0.2, kC.g)), 0.0);
+        float kShine = 1.0 - smoothstep(0.06, 0.16, kD.a);
+        vec3 kO = vec3(1.0, mix(kD.a, 0.28, kShine), 0.0);
         if (kSide || !kPic) { kA = texture(uKitA, kP); kO = texture(uKitO, kP).rgb; }
         float kPaint = kO.b * vKit.y;
         // the paint: the scan's shading of it, in the vertex's (and the placement's) colour; the rest as scanned, or on a
@@ -267,11 +308,11 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * 0.43 * (1.0 + (kL - 1.0) * 0.8), vKit.y);
         }
         // (the scan's paint is 0.2 bright: its lights and darks over the picture, and the wood where it has chipped)
-        if (kPic) diffuseColor.rgb = kSide ? mix(kA.rgb, kC * mix(1.0, kA.g * 5.0, 0.6), kPaint) : kC;${holes ? `
+        if (kPic) diffuseColor.rgb = kSide ? mix(kA.rgb, kC * mix(1.0, kA.g * 5.0, 0.6), kPaint) : kC * vColor.rgb;${holes ? `
         // (the wood under the paint, round a hole)
         if (kRaw > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture(uKitA, vec3(vKUv.yx * 0.7, 5.0)).rgb * vec3(1.35, 1.2, 0.95), kRaw);` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kO.g, 0.04, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kPic ? 0.0 : vKit.z * (1.0 - kPaint);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kPic ? (kSide ? 0.0 : kShine) : vKit.z * (1.0 - kPaint);')
       .replace('#include <normal_fragment_maps>', `{
           vec3 kN = vec3(0.0, 0.0, 1.0);
           if (kSide || !kPic) kN = texture(uKitN, kP).xyz * 2.0 - 1.0;

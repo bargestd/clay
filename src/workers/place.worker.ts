@@ -117,7 +117,7 @@ const waterAt: WaterAt = (x, y) => {
 ctx.waterAt = waterAt;
 
 /** the models made, by id: their boxes and fit (what the batches need) */
-const models = new Map<string, { box: number[]; fit: number; kit: boolean }>();
+const models = new Map<string, { box: number[]; fit: number; kit: boolean; draft?: number }>();
 
 const reply = (id: number, data: unknown, transfer: Transferable[] = []) => scope.postMessage({ id, ok: true, data }, transfer);
 
@@ -159,7 +159,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       case 'template': {
         const r = m as Extract<PlaceRequest, { type: 'template' }>;
         const t: TemplateData | null = await makeTemplate(r.asset, r.def, { flags: !r.noFlags, craft: r.craft });
-        if (t) models.set(r.asset, { box: t.box, fit: t.fit, kit: t.parts.some((p) => p.slot === 'kit' || p.slot === 'kitD') });
+        if (t) models.set(r.asset, { box: t.box, fit: t.fit, kit: t.parts.some((p) => p.slot === 'kit' || p.slot === 'kitD'), draft: t.draft });
         return reply(m.id, t, t ? transferOf(t) : []);
       }
       case 'batches': {

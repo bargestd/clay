@@ -241,10 +241,10 @@ export const placeHandlers: Record<string, Handler> = {
     const t = await cityMarkets(ctx.dataRoot);
     return { data: t, transfer: [t.buffer] };
   },
-  /** a fishing beach's canoes, smokers and umbrellas */
+  /** a fishing beach's canoes, boats, smokers and umbrellas */
   async aquatic(m, ctx) {
     const { terrain } = need(ctx);
-    return { data: aquaticLayout(m.rec as AquaticRec, terrain, (x, y) => classAt(ctx, x, y)), transfer: [] };
+    return { data: await aquaticLayout(m.rec as AquaticRec, terrain, (x, y) => classAt(ctx, x, y)), transfer: [] };
   },
   /** the sea life's models (src/render/seaLife/models.ts), once; `rocks` false: without the rocks, for the rivers, which have none */
   async sealifeModels(m) {

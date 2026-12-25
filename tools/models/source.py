@@ -7,6 +7,7 @@ a .glb or an .obj with its pictures, turned to our frame (metres, y up), as one 
   --axes=x,y,z          ours from theirs: which of their axes, with its sign, is our x, y and z ("z,y,-x")
   --scale=1             their unit in metres                     --at=x,y,z      then moved (m)
   --stand               then its lowest point on y 0
+  --pieces=x0,y0,z0,x1,y1,z1    only its pieces (triangles that hang together) that lie wholly in that box, there; --rest=... all but those
   --albedo= --normal= --orm=   an .obj's pictures (orm: occlusion, roughness, metal); --rough=0.6 --metal=0 where it has none
 
 Out: <name>_src.bin (ACS1: positions, uvs, indices, a material a triangle), <name>_nrm.bin (its own normals, where it has them: they
@@ -91,15 +92,17 @@ else:
             if a is None:
                 a = flat([*(np.round(srgb(c[:3]) * 255)), 255])
             elif (c[:3] < 0.999).any():
-                q = np.asarray(a.convert('RGBA'), float)
-                q[..., :3] *= srgb(c[:3])        # (near enough: the factor is light, the picture its sRGB)
-                a = Image.fromarray(np.round(q).astype(np.uint8), 'RGBA')
+                e = np.asarray(a.convert('RGBA'), float)
+                e[..., :3] *= srgb(c[:3])        # (near enough: the factor is light, the picture its sRGB)
+                a = Image.fromarray(np.round(e).astype(np.uint8), 'RGBA')
             mr, rough, metal = img(pbr.get('metallicRoughnessTexture')), pbr.get('roughnessFactor', 1), pbr.get('metallicFactor', 1)
             if mr is None:
                 orm = flat([255, round(rough * 255), round(metal * 255), 255])
             else:
-                q = np.asarray(mr.convert('RGBA'), float)
-                orm = Image.fromarray(np.round(np.stack([np.full(q.shape[:2], 255.0), q[..., 1] * rough, q[..., 2] * metal, np.full(q.shape[:2], 255.0)], -1)).astype(np.uint8), 'RGBA')
+                e = np.asarray(mr.convert('RGBA'), float)
+                # (what its maker shaded into its corners: in the first channel, where it is in the same picture)
+                shut = e[..., 0] if x.get('occlusionTexture', {}).get('index') == pbr['metallicRoughnessTexture']['index'] else np.full(e.shape[:2], 255.0)
+                orm = Image.fromarray(np.round(np.stack([shut, e[..., 1] * rough, e[..., 2] * metal, np.full(e.shape[:2], 255.0)], -1)).astype(np.uint8), 'RGBA')
             n = img(x.get('normalTexture'))
             mats.append({'name': x.get('name'), 'albedo': picture('albedo', a, k), 'normal': picture('normal', n or flat([128, 128, 255, 255]), k), 'orm': picture('orm', orm, k)})
         P.append(p)
@@ -124,6 +127,26 @@ if np.linalg.det(np.array([[s if a == k else 0 for k in range(3)] for a, s in ax
 P = P + np.array([float(x) for x in opt.get('at', '0,0,0').split(',')])
 if 'stand' in opt:
     P[..., 1] -= P[..., 1].min()
+for tag in ('pieces', 'rest'):
+    if tag in opt:
+        lo, hi = np.array([float(x) for x in opt[tag].split(',')]).reshape(2, 3)
+        w = np.unique(np.round(P.reshape(-1, 3) * 1e4).astype(int), axis=0, return_inverse=True)[1].reshape(-1, 3)
+        of = np.arange(w.max() + 1)
+        while True:                              # (each corner the least number any triangle of its piece has: a few rounds)
+            m = of[w].min(1)
+            to = of.copy()
+            np.minimum.at(to, w.reshape(-1), np.repeat(m, 3))
+            to = to[to]
+            if (to == of).all():
+                break
+            of = to
+        r = of[w[:, 0]]
+        n = r.max() + 1
+        a, b = np.full((n, 3), np.inf), np.full((n, 3), -np.inf)
+        np.minimum.at(a, r, P.min(1))
+        np.maximum.at(b, r, P.max(1))
+        keep = ((a > lo).all(1) & (b < hi).all(1))[r] == (tag == 'pieces')
+        P, U, L, N = P[keep], U[keep], L[keep], None if N is None else N[keep]
 key = np.concatenate([np.round(P.reshape(-1, 3) * 1e5), np.round(U.reshape(-1, 2) * 1e5), *([] if N is None else [np.round(N.reshape(-1, 3) * 1e3)])], 1).astype(np.int64)
 _, a, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
 p, u, i = P.reshape(-1, 3)[a].astype('<f4'), U.reshape(-1, 2)[a].astype('<f4'), inv.reshape(-1).astype('<u4')

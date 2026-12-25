@@ -14,8 +14,9 @@ them, their scuffs and dried mud kept from the texture; the rest rubber, plastic
 show close up laid small in the vehicles' atlas (`draw`, called by pack_models.py build_atlas) in the blue field beside
 the motorbike's plate, which nothing else reads.
 
-Three levels, made here: the near one as it came; the middle one reduced to MID_ERR; and a far one to FAR_ERR and a
-triangle budget, which it brings itself (the cars' far level is their role's; no role is a quad: src/npc/life.ts).
+Three levels, each made from the source by Kobina's remesher (tools/npc/quadlod.mjs; the steps tried and what gave first are in
+docs/worklog/craft-models-session.md): NEAR_TRIS (12,000), under which the fuel cap and the grips lose their round; MID_TRIS and
+FAR_TRIS for the body and bars, their wheels drums (4,180 and 1,268 with them). The far level it brings itself (the cars' far level is their role's; no role is a quad: src/npc/life.ts).
 
 What moves, marked as the cars' are: the front wheels (axle 0: spun, steered each about its own upright), the rear
 wheels (axle 1), the handlebar (axle 3: turned about the steering column by the wheels' own angle).
@@ -49,11 +50,12 @@ LENGTH = 2.08
 #: the parts of src/npc/materials.ts, and what turns (tools/npc/bikes.py)
 TRIM, PAINT, CHROME, SIGNAL, RUBBER, PLASTIC, HEAD, TAIL = 0, 1, 2, 4, 5, 6, 7, 8
 FRONT, REAR, BARS = 1, 2, 4
-#: the lower levels: the body's and bars' most triangles, and how far a surface may move (m)
+#: each level's triangles (the lower ones': the body's and bars', their wheels are drums), by his remesher
 #: the rim's radius, of the tyre's
 RIM = 0.60
-MID_TRIS, MID_ERR = 2300, 0.02
-FAR_TRIS, FAR_ERR = 1000, 0.05
+NEAR_TRIS = int(next((a[7:] for a in sys.argv if a.startswith("--near=")), 12000))
+MID_TRIS = int(next((a[6:] for a in sys.argv if a.startswith("--mid=")), 3200))
+FAR_TRIS = int(next((a[6:] for a in sys.argv if a.startswith("--far=")), 1000))
 
 #: the pieces of its two textures kept in the atlas: (texture, source rectangle in its pixels, where in the 1024 px
 #: atlas, how bright). The paint's are brought up to white where the panel is clean, as the paint multiplies them
@@ -133,15 +135,44 @@ def draw(at: Image.Image) -> None:
         at.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), (u0, v0))
 
 
-def _reduced(P, N, col, tri, most: int, err: float) -> np.ndarray:
-    """the triangles left of `tri` by tools/npc/quadlod.mjs (indices into P)"""
-    n, t = len(P), np.ascontiguousarray(tri, np.uint32).reshape(-1)
+def _remeshed(P, N, uv, col, tri, num, how: str, most: int) -> dict:
+    """`tri` taken down to about `most` triangles by Kobina's remesher (tools/npc/quadlod.mjs: `keep` or `whole`)"""
+    n, tri = len(P), np.ascontiguousarray(tri, np.uint32).reshape(-1, 3)
     with tempfile.TemporaryDirectory() as tmp:
-        src, dst = Path(tmp) / "near.bin", Path(tmp) / "out.bin"
-        head = np.array([n, len(t)], np.uint32).tobytes() + P.astype("<f4").tobytes() + N.astype("<f4").tobytes() + np.ascontiguousarray(col, np.uint8).tobytes() + bytes(n)
-        src.write_bytes(head + bytes((4 - len(head) % 4) % 4) + t.astype("<u4").tobytes())
-        subprocess.run(["node", str(ROOT / "tools" / "npc" / "quadlod.mjs"), str(src), str(dst), str(most), str(err)], check=True, cwd=ROOT)
-        return np.frombuffer(dst.read_bytes(), "<u4").astype(np.int64).reshape(-1, 3)
+        src, dst = Path(tmp) / "in.bin", Path(tmp) / "out.bin"
+        rgba = np.c_[np.asarray(col, np.float32) / 255, np.ones(n, np.float32)]
+        src.write_bytes(np.array([n, len(tri)], "<u4").tobytes() + b"".join(np.ascontiguousarray(a, d).tobytes() for a, d in ((P, "<f4"), (N, "<f4"), (uv, "<f4"), (rgba, "<f4"), (tri, "<u4"), (num, "<u4"))))
+        subprocess.run(["node", str(ROOT / "tools" / "npc" / "quadlod.mjs"), str(src), str(dst), how, str(most)], check=True, cwd=ROOT)
+        b = dst.read_bytes()
+    nv, nt = np.frombuffer(b, "<u4", 2)
+    out, at = {}, 16
+    for k, c, d, m in ((("P", 3, "<f4", nv), ("U", 2, "<f4", nv), ("C", 4, "<f4", nv), ("T", 3, "<u4", nt), ("K", 1, "<u4", nt), ("N", 3, "<f4", nv)) if how == "keep" else
+                       (("P", 3, "<f4", nv), ("N", 3, "<f4", nv), ("T", 3, "<u4", nt))):
+        out[k] = np.frombuffer(b, d, int(m) * c, at).reshape(-1, c).copy()
+        at += int(m) * c * 4
+    return out
+
+
+def _nearest(P, tri, q, qn):
+    """the triangle of (P, tri) each point of q lies on, of those that face as it does (qn)"""
+    from scipy.spatial import cKDTree
+    # (a spread of points on every triangle, one each 12 mm at most of its longest side)
+    A, B, C = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]
+    n = np.cross(B - A, C - A)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    k = np.clip(np.ceil(np.max([np.linalg.norm(B - A, axis=1), np.linalg.norm(C - A, axis=1), np.linalg.norm(C - B, axis=1)], 0) / 0.012), 1, 24).astype(int)
+    S, O = [], []
+    for m in np.unique(k):
+        s = np.flatnonzero(k == m)
+        u, v = [w.reshape(-1) for w in np.meshgrid((np.arange(m) + 1 / 3) / m, (np.arange(m) + 1 / 3) / m)]
+        ok = u + v < 1
+        u, v = u[ok], v[ok]
+        S.append((A[s][:, None] + (B - A)[s][:, None] * u[None, :, None] + (C - A)[s][:, None] * v[None, :, None]).reshape(-1, 3))
+        O.append(np.repeat(s, len(u)))
+    S, O = np.concatenate(S), np.concatenate(O)
+    d, i = cKDTree(S).query(q, k=24)
+    score = d + 0.05 * np.maximum(0, 0.6 - (n[O[i]] * qn[:, None]).sum(2))
+    return O[i[np.arange(len(q)), score.argmin(1)]]
 
 
 def _drum(c, r: float, half: float, sides: int, mark: int, rim, tyre, round_: bool) -> dict:
@@ -177,29 +208,44 @@ def _drum(c, r: float, half: float, sides: int, mark: int, rim, tyre, round_: bo
     return {"P": P, "N": N, "C": np.array(C), "R": np.array(R), "M": np.full(len(P), mark), "T": T}
 
 
-def _lower(P, N, col, part, mark, tri, wheels: list, most: int, err: float, sides: int, round_: bool) -> dict:
-    """a lower level: the body and the bars reduced (each triangle then of one part, its corners' commonest), the wheels
-    drums of `sides`"""
+def _lower(P, col, part, mark, tri, wheels: list, most: int, sides: int, round_: bool) -> dict:
+    """a lower level: the body, its lamps and the bars through the remesher, each from the source (a triangle then of the part it lies on,
+    its colour a corner read there), the wheels drums of `sides`"""
     turning = np.isin(mark, (FRONT, REAR))
-    got = []
-    lens = np.isin(part[tri], (HEAD, TAIL)).all(1)
-    for sel, m, e in ((tri[(mark[tri] == 0).all(1) & ~lens], int(most * 0.88), err), (tri[lens], 32, 0.03), (tri[(mark[tri] == BARS).all(1)], max(40, int(most * 0.12)), err)):
-        got.append(_reduced(P, N, col, sel, m, e))
-    t = np.concatenate(got)
-    # each triangle one part: its corners' commonest (a tie: the first's)
-    pt = part[t]
-    one = np.where((pt[:, 1] == pt[:, 2]), pt[:, 1], pt[:, 0])
-    key = np.c_[t.reshape(-1), np.repeat(one, 3)]
-    u, inv = np.unique(key, axis=0, return_inverse=True)
-    v = u[:, 0]
-    C = col[v].astype(float)
-    # (a corner that came from another part takes this one's colour, not that one's)
-    for q in np.unique(one):
-        s = (u[:, 1] == q) & (part[v] != q)
-        if s.any():
-            C[s] = np.median(col[part == q], 0)
-    out = {"P": [P[v]], "N": [N[v]], "C": [C], "R": [u[:, 1]], "M": [mark[v]], "T": [inv.reshape(-1, 3)]}
-    n = len(v)
+    tp, tm = part[tri[:, 0]], mark[tri[:, 0]]
+    lens = np.isin(tp, (HEAD, TAIL, SIGNAL))
+    out = {k: [] for k in "PNCRMT"}
+    n = 0
+    for sel, m in ((tri[(tm == 0) & ~lens], int(most * 0.84)), (tri[lens], max(24, int(most * 0.03))), (tri[tm == BARS], max(60, int(most * 0.13)))):
+        u, inv = np.unique(sel, return_inverse=True)
+        s = inv.reshape(-1, 3)
+        r = _remeshed(P[u], np.zeros((len(u), 3)), np.zeros((len(u), 2)), col[u], s, np.zeros(len(s)), "whole", m)
+        q = r["P"][r["T"]]
+        fn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        area = np.linalg.norm(fn, axis=1)
+        q, t = q[area > 1e-9], r["T"][area > 1e-9]
+        fn = fn[area > 1e-9] / area[area > 1e-9][:, None]
+        # its part: what most of seven points of it lie on; its corners' colours: that part's by each corner
+        W = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [2, 2, 1], [1, 2, 2], [2, 1, 2]], float)
+        W /= W.sum(1, keepdims=True)
+        near = _nearest(P, sel, (W @ q).reshape(-1, 3), np.repeat(fn, 7, 0))
+        votes = part[sel[near, 0]].reshape(-1, 7)
+        one = np.array([np.bincount(v).argmax() for v in votes], np.uint8)
+        c = col[sel[near]].mean(1).reshape(-1, 7, 3).astype(float)
+        same = (votes == one[:, None])[..., None]
+        flat = (c * same).sum(1) / same.sum(1)
+        out["P"].append(q.reshape(-1, 3)); out["N"].append(r["N"][t].reshape(-1, 3)); out["R"].append(np.repeat(one, 3))
+        out["C"].append(np.repeat(flat, 3, 0)); out["M"].append(np.repeat(mark[sel[near[::7], 0]], 3)); out["T"].append(np.arange(len(t) * 3).reshape(-1, 3) + n)
+        n += len(t) * 3
+    # (corners that say the same are one again; a colour is its corners' mean over the triangles of one part that meet there)
+    d = {k: np.concatenate(v) for k, v in out.items()}
+    key = np.c_[np.round(d["P"] * 5000), np.round(d["N"] * 60), d["R"], d["M"]].astype(np.int64)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    inv = inv.reshape(-1)
+    C = np.zeros((len(first), 3))
+    np.add.at(C, inv, d["C"])
+    out = {"P": [d["P"][first]], "N": [d["N"][first]], "C": [C / np.bincount(inv)[:, None]], "R": [d["R"][first]], "M": [d["M"][first]], "T": [inv[d["T"]]]}
+    n = len(first)
     rim, tyre = np.median(col[(part == CHROME) & turning], 0), np.median(col[(part == RUBBER) & turning], 0)
     r = max(np.abs(P[turning][:, 1] - wheels[0][1]))
     for c in wheels:
@@ -356,20 +402,21 @@ def quads() -> list[dict]:
         return np.round(np.clip(ao, 0, 1) * 255).astype(np.uint8)
     wmeta = {"axles": [round(xf, 4), round(xr, 4)], "r": round(r, 4), "track": round(track, 4), "steer": 1}
 
-    near = {"pos": vp, "nrm": vn, "uv": vuv, "part": vpart, "idx": tri.reshape(-1).astype(np.uint32), "col": vcol, "ao": occ(vp, vn, vmark), "wheel": vmark,
-            "wmeta": wmeta, "pan": np.zeros(len(vp), np.uint8)}
-    # (the reductions weld what only the atlas parted: vertices by place, normal, part and mark)
-    k2 = np.c_[np.round(vp * 5000), np.round(vn * 40), vpart, vmark].astype(np.int64)
-    _, f2, i2 = np.unique(k2, axis=0, return_index=True, return_inverse=True)
-    t2 = i2.reshape(-1)[tri]
-    t2 = t2[(t2[:, 0] != t2[:, 1]) & (t2[:, 1] != t2[:, 2]) & (t2[:, 0] != t2[:, 2])]
+    # the near level: the source through the remesher, its atlas places, colours and parts kept
+    k = _remeshed(vp, vn, vuv, vcol, tri, vpart[tri[:, 0]].astype(np.uint32) | vmark[tri[:, 0]].astype(np.uint32) << 4, "keep", NEAR_TRIS)
+    key = np.c_[k["T"].reshape(-1), np.repeat(k["K"][:, 0], 3)]
+    u, inv = np.unique(key, axis=0, return_inverse=True)
+    v, kp = u[:, 0], u[:, 1]
+    np_, nn, npart, nmark = k["P"][v], k["N"][v], (kp & 15).astype(np.uint8), (kp >> 4).astype(np.uint8)
+    near = {"pos": np_.astype(np.float32), "nrm": nn.astype(np.float32), "uv": k["U"][v].astype(np.float32), "part": npart, "idx": inv.reshape(-1).astype(np.uint32),
+            "col": np.round(np.clip(k["C"][v][:, :3], 0, 1) * 255).astype(np.uint8), "ao": occ(np_, nn, nmark), "wheel": nmark, "wmeta": wmeta, "pan": np.zeros(len(v), np.uint8)}
 
     def lower(*a) -> dict:
-        d = _lower(vp[f2], vn[f2], vcol[f2], vpart[f2], vmark[f2], t2, list(ce), *a)
+        d = _lower(vp, vcol, vpart, vmark, tri, list(ce), *a)
         q = {"pos": d["P"].astype(np.float32), "nrm": d["N"].astype(np.float32), "part": d["R"].astype(np.uint8), "idx": d["T"].reshape(-1).astype(np.uint32),
              "col": np.round(d["C"]).astype(np.uint8), "wheel": d["M"].astype(np.uint8), "wmeta": wmeta}
         return q | {"uv": np.zeros((len(q["pos"]), 2), np.float32), "ao": occ(q["pos"], q["nrm"], q["wheel"]), "pan": np.zeros(len(q["pos"]), np.uint8)}
-    midl, far = lower(MID_TRIS, MID_ERR, 18, True), lower(FAR_TRIS, FAR_ERR, 10, False)
+    midl, far = lower(MID_TRIS, 18, True), lower(FAR_TRIS, 10, False)
     # ---- the rider's places
     hv = P[T[B == handle].reshape(-1)]
     # (the steering column: the line through the stem, up)
@@ -383,7 +430,7 @@ def quads() -> list[dict]:
     r4 = lambda v: [round(float(x), 4) for x in v]
     rec = {"head": r4(hc) + r4(ax), "saddle": r4(SADDLE), "grip": r4(grip), "foot": r4(FOOT), "lean": LEAN}
     H = float(vp[:, 1].max())
-    print(f"  {NAME}: {LENGTH:.2f} x {(hi[2] - lo[2]) * sc:.2f} x {H:.2f} m, tyre {2 * r:.3f} m, axles {xf:.3f} {xr:.3f}, track {track:.3f}; triangles {len(tri)} / {len(midl['idx']) // 3} / "
+    print(f"  {NAME}: {LENGTH:.2f} x {(hi[2] - lo[2]) * sc:.2f} x {H:.2f} m, tyre {2 * r:.3f} m, axles {xf:.3f} {xr:.3f}, track {track:.3f}; triangles {len(tri)} as it came, {len(near['idx']) // 3} / {len(midl['idx']) // 3} / "
           f"{len(far['idx']) // 3}; {rec}", file=sys.stderr)
     return [{"name": NAME, "role": "quad", "weight": 0.0, "title": "Quad bike", "levels": [near, midl, far],
              "len": LENGTH, "wid": float((hi[2] - lo[2]) * sc), "hgt": H,

@@ -5,7 +5,8 @@ nearly three times as wide as they were drawn and its stars were squashed pentag
 
   uv run --no-project --with numpy --with pillow python tools/models/canoebands.py <out dir>
 
-Out: bands0.rgb and bands1.rgb, 1024 x 1024 x 3: two sides of 1024 x 512 each, 5.6 m along and 1.08 m from the gunwale down. The
+Out: bands0.rgb and bands1.rgb, 1024 x 1024 x 3: two sides of 1024 x 512 each, 5.6 m along and 1.08 m from the gunwale down, for the
+14 m canoe; bands2 the large canoes' two (6.8 by 1.33 m), bands3 the purse-seiners' (8.4 by 1.68 m), bands4 the dugouts' four (5 by 0.5 m). The
 wear here is the paint's own (faded, streaked by rain, grimy at the bottom); what the planks do to it, their relief, lines and
 chips, comes from the kit's scan of painted wood in the shader (src/render/kit/material.ts), so it is one with the rest of the
 hull. A side's two ends meet without a step: a hull has it twice, end to end."""
@@ -122,7 +123,115 @@ def wear(im, seed):
     return np.clip(a * 255, 0, 255).astype(np.uint8)
 
 
+# ---- the other sizes (25 Dec 2026): from FAO's drawing of a canoe measured at Chorkor (GHA-1: carved arrows, a framed panel amidships, a
+# cross in a ring, wavy snakes, a strip over the seam) and photographs of Jamestown's harbour (white sides, a blue panel amidships, rows of
+# teeth). The mottoes are ones people write there; none is a boat's of theirs copied whole
+INK, WHITE, CREAM = (22, 22, 26), (240, 238, 228), (232, 222, 196)
+RED, YELLOW, GREEN, BLUE, SKY = (206, 38, 32), (244, 196, 34), (26, 118, 62), (24, 78, 160), (96, 168, 206)
+
+
+def large(w_m, h_m, seam, text, seed, ground, panel, mark, ink, teeth, kind):
+    """a side of a large canoe: `w_m` along her by `h_m` down; the seam between her planks and the dugout at `seam`"""
+    w, h = int(w_m * P), int(h_m * P)
+    im = Image.new('RGB', (w, h), ground)
+    d = ImageDraw.Draw(im)
+    X = lambda x: x * P
+    # the dugout under the seam in the panel's colour, a line of the mark's over it
+    d.rectangle([0, X(seam), w, h], fill=panel)
+    d.rectangle([0, X(seam + 0.14), w, X(seam + 0.19)], fill=mark)
+    # along the gunwale: teeth hanging down
+    n = round(w_m / 0.3)
+    for k in range(n):
+        d.polygon([(k / n * w, 0), ((k + 0.5) / n * w, X(0.11)), ((k + 1) / n * w, 0)], fill=teeth[k % len(teeth)])
+    d.rectangle([0, 0, w, X(0.035)], fill=ink)
+    # amidships a framed panel with the motto, arrows from it to a ringed cross at the picture's ends
+    top, low = 0.15, seam - 0.055
+    s = 900
+    while True:
+        f = ImageFont.truetype(str(FONT), s)
+        l, t, r, b = d.textbbox((0, 0), text, font=f)
+        if r - l <= 0.56 * w and b - t <= (low - top - 0.07) * P:
+            break
+        s -= 4
+    half = (r - l) / 2 / P + 0.16
+    mid, y = w_m / 2, (top + low) / 2
+    d.rectangle([X(mid - half - 0.04), X(top - 0.04), X(mid + half + 0.04), X(low + 0.04)], fill=ink)
+    d.rectangle([X(mid - half), X(top), X(mid + half), X(low)], fill=panel)
+    d.text((X(mid) - (l + r) / 2, X(y) - (t + b) / 2), text, font=f, fill=WHITE, stroke_width=int(0.016 * P), stroke_fill=ink)
+    for out in (-1, 1):
+        x0, x1 = mid + out * (half + 0.16), mid + out * (w_m / 2 - 0.86)
+        for dy, c in ((-0.09, mark), (0.09, ink)):
+            d.line([(X(x0), X(y + dy)), (X(x1), X(y + dy))], fill=c, width=int(0.035 * P))
+            for a, e in ((x0, 1), (x1, -1)):
+                d.polygon([(X(a), X(y + dy)), (X(a + out * e * 0.17), X(y + dy - 0.055)), (X(a + out * e * 0.17), X(y + dy + 0.055))], fill=c)
+        sign(d, kind, mid + out * (w_m / 2 - 0.42), y, 0.165 if kind != 'fish' else 0.15, out, mark, ink)
+    # under the seam: a snake the length of her, a dot in each of its bends
+    n = round(w_m / 0.55)
+    pts = [(X(x), X(seam + 0.36 + 0.05 * math.sin(2 * math.pi * n * x / w_m))) for x in np.linspace(0, w_m, 400)]
+    d.line(pts, fill=WHITE, width=int(0.03 * P), joint='curve')
+    for k in range(2 * n):
+        x, yy = (k + 0.5) / (2 * n) * w_m, seam + 0.36 + (0.035 if k % 2 else -0.035)
+        d.ellipse([X(x - 0.022), X(yy - 0.022), X(x + 0.022), X(yy + 0.022)], fill=mark)
+    return im
+
+
+def small(w_m, h_m, seed, ground, bands, motto, ink):
+    """a dugout's side: her own wood, a painted band under her rim that has mostly worn off, a name on two of them"""
+    w, h = int(w_m * P), int(h_m * P)
+    im = Image.new('RGB', (w, h), ground)
+    d = ImageDraw.Draw(im)
+    y = 0.03
+    for c, tall in bands:
+        d.rectangle([0, int(y * P), w, int((y + tall) * P)], fill=c)
+        y += tall
+    if motto:
+        f = ImageFont.truetype(str(FONT), int(0.2 * P))
+        l, t, r, b = d.textbbox((0, 0), motto, font=f)
+        d.text((w / 2 - (l + r) / 2, (0.05 + (y - 0.05) / 2) * P - (t + b) / 2), motto, font=f, fill=ink, stroke_width=int(0.006 * P), stroke_fill=INK)
+    # the grain, long and dark, where there is no paint
+    rnd = np.random.default_rng(seed)
+    a = np.asarray(im, np.float32)
+    n = np.asarray(Image.fromarray((rnd.random((90, 12)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32)[..., None] / 255
+    return Image.fromarray(np.clip(a * (0.8 + 0.4 * n), 0, 255).astype(np.uint8))
+
+
+def laid(im, w_m, h_m, high, seed, bare=None, gone=0.0):
+    """worn (wear() goes by LONG, DEEP, H), and with `bare` its paint gone in patches to that wood"""
+    global LONG, DEEP, H
+    was = LONG, DEEP, H
+    LONG, DEEP, H = w_m, h_m, high
+    a = wear(im.resize((W, H), Image.LANCZOS), seed)
+    LONG, DEEP, H = was
+    if bare is not None:
+        rnd = np.random.default_rng(seed + 7)
+        n = np.zeros((high, W))
+        for cell, k in ((60, 0.5), (22, 0.3), (8, 0.2)):
+            g = np.pad(rnd.random((high // max(cell // 4, 3) + 2, W // cell)), ((0, 0), (1, 1)), mode='wrap')
+            n += k * np.asarray(Image.fromarray((g * 255).astype(np.uint8)).resize((round(W * g.shape[1] / (g.shape[1] - 2)), high), Image.BICUBIC), np.float32)[:, round(W / (g.shape[1] - 2)):][:, :W] / 255
+        k = np.clip((n - (1 - gone) * 0.62) * 14, 0, 1)[..., None]
+        a = (a * (1 - k) + np.array(bare) * (0.75 + 0.5 * n[..., None]) * k).astype(np.uint8)
+    return a
+
+
+# (what a picture covers: wasm/accra-sea craft.rs FITS `times`, craft_table.rs' hulls; the seam at 0.4 of the round, the band 0.36 pi of it)
+def larges():
+    L1, D1, L2, D2 = 6.8, 1.33, 8.4, 1.68
+    one = [('WAIT AND SEE', 41, WHITE, BLUE, YELLOW, INK, (RED, YELLOW, GREEN), 'fish'), ('NYAMEKYE', 42, YELLOW, GREEN, RED, INK, (RED, WHITE), 'star')]
+    two = [('HAD I KNOWN', 43, CREAM, RED, YELLOW, INK, (BLUE, RED), 'crown'), ('GOD NEVER SLEEPS', 44, WHITE, BLUE, RED, INK, (GREEN, YELLOW, RED), 'fish')]
+    for list_, L, D in ((one, L1, D1), (two, L2, D2)):
+        yield np.concatenate([laid(large(L, D, D * 0.4 / (0.36 * math.pi), t, s, g, p, m, i, te, k), L, D, 512, s) for t, s, g, p, m, i, te, k in list_])
+
+
+def smalls():
+    wood = (104, 74, 48)
+    of = [(51, wood, [((158, 148, 128), 0.05)], None, WHITE), (52, (52, 102, 134), [(WHITE, 0.05), ((52, 102, 134), 0.2), (YELLOW, 0.04)], 'TSUI', WHITE),
+          (53, (120, 82, 50), [(BLUE, 0.07), (YELLOW, 0.035), (RED, 0.07)], None, WHITE), (54, (130, 50, 38), [(YELLOW, 0.05), ((130, 50, 38), 0.21), (WHITE, 0.03)], 'PARADISE', YELLOW)]
+    return np.concatenate([laid(small(4.96, 0.5, s, g, b, m, i), 4.96, 0.5, 256, s, bare=wood, gone={51: 0.52, 53: 0.3}.get(s, 0.17)) for s, g, b, m, i in of])
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    for k in range(0, 4, 2):
-        (OUT / f'bands{k // 2}.rgb').write_bytes(np.concatenate([band(*SIDES[k]), band(*SIDES[k + 1])]).tobytes())
+    of = [np.concatenate([band(*SIDES[k]), band(*SIDES[k + 1])]) for k in range(0, 4, 2)] + [*larges(), smalls()]
+    for k, a in enumerate(of):
+        assert a.shape == (1024, 1024, 3), a.shape
+        (OUT / f'bands{k}.rgb').write_bytes(a.astype(np.uint8).tobytes())

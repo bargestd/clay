@@ -141,7 +141,7 @@ export interface AssetPlace {
   colour?: string;
   /** afloat: it rides the swell (a kit model; `abs` is then its waterline's height) */
   float?: boolean;
-  /** false: a thing that floats (src/render/assetGeo.ts floatDraft) lies on the ground under the water instead (a canoe
+  /** false: a thing that floats (src/render/assetGeo.ts canFloat) lies on the ground under the water instead (a canoe
    *  sunk on the sea bed); otherwise, placed over water, it floats at the water's level less its draft, plus `dz` */
   buoyant?: false;
   /** made by an aquatic zone (its id): the zone's row owns it, and lays it out again when it changes */
@@ -560,7 +560,7 @@ export interface SeaLifeRec {
   /** shoals of each fish (FISH's order), and how many fish a shoal of the first has (the others scale it by their own
    *  shoal size) */
   shoals: number[]; shoalSize: number;
-  /** predators hunting a bait ball in it (src/gen/place/seaLayout.ts buildChase) */
+  /** predators hunting a bait ball in it (wasm/accra-sea/src/life.rs `chase`) */
   chases?: number;
   seed: number; hidden?: true;
 }
@@ -581,6 +581,9 @@ export interface AquaticRec {
   id: string; name: string; ring: [number, number][];
   /** canoes drawn up on the sand, canoes afloat, fish smokers, umbrellas */
   beached: number; afloat: number; smokers: number; umbrellas: number;
+  /** wooden fishing boats with a wheelhouse at anchor off it (none: 0); which canoes: every size, the big ones of James Town and Chorkor, the
+   *  small ones of La and Osu (none: every size) */
+  boats?: number; fleet?: 'mixed' | 'big' | 'small';
   seed: number; hidden?: boolean;
 }
 

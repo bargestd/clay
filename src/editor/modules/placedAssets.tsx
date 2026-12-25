@@ -26,7 +26,7 @@ import { hasCompound, mastFence, refitFence } from '../mastFence';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import type { HullHoleRec } from '../../shore/boats';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
-import { floatDraft } from '../../render/assetGeo';
+import { canFloat as floats } from '../../render/assetGeo';
 import { exportOrigin } from '../exportGlb';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { KIT_DEFS } from '../../render/kit/models';
@@ -100,7 +100,7 @@ export function afloat(e: EntityBase): boolean {
 }
 
 /** whether it is a thing that can float (a whole canoe, a buoy): the Floats switch is for these */
-export const canFloat = (e: EntityBase): boolean => floatDraft(String(e.data.assetId)) !== null;
+export const canFloat = (e: EntityBase): boolean => floats(String(e.data.assetId));
 
 /** after a build: what floats has its gizmo and box at its height on the water (and what stopped floating, on the
  *  ground), without a history step */
@@ -251,7 +251,7 @@ export function placeLibraryAsset(id: string, point: readonly number[]): void {
   // it stands where it was clicked: on the ground, or on the roof the click met (a thing that floats, at its waterline:
   // a click on the water is not a lift)
   const lift = point[1] - host().terrain.heightAt(point[0], -point[2]);
-  const dz = lift > 0.05 && floatDraft(def.id) === null ? +lift.toFixed(2) : 0;
+  const dz = lift > 0.05 && !floats(def.id) ? +lift.toFixed(2) : 0;
   const e = assetEntity({ id: pid, asset: def.id, x: point[0], y: -point[2], dz, turn, scale: [1, 1, 1] });
   // (a telecom mast on the ground comes with its fence: src/editor/mastFence.ts)
   s.addEntities([e, ...(dz === 0 && hasCompound(def.id) ? [mastFence(e.id, def.id, 1)] : [])], [e.id], `Add ${def.name}`);

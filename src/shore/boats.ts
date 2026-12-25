@@ -3,19 +3,29 @@
 // (`assets`, its `boat`) and the holes in it (`hullHoles`, each a thing of its own on the hull). Floating, filling and going down
 // are Rust's (wasm/accra-shore boats.rs), drawn by src/render/shore/boats.ts.
 
-/** a boat's own: only what is not as it comes (400 kg of nets and crew, 40% worn, her engine on, no water in her, nobody baling) */
+/** what each kind of open boat carries as a rule: nets, catch, ice and crew (kg), by its number in src/render/craft.ts KINDS */
+export const USUAL_LOAD: Record<number, number> = { 0: 400, 5: 40, 6: 900, 7: 1600, 8: 500 };
+/** a boat's own: only what is not as it comes (her usual load, 40% worn, her engine on, no water in her, nobody baling) */
 export interface BoatSet { load?: number; age?: number; engine?: false; water?: number; bail?: true }
 export const BOAT = { load: 400, age: 0.4, engine: true, water: 0, bail: false };
 export const BOAT_RANGE = { load: [0, 4000], age: [0, 1], water: [0, 12] } as const;
 const num = (v: unknown, d: number, [lo, hi]: readonly [number, number]): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
-export const boatOf = (b?: BoatSet): typeof BOAT => ({ load: num(b?.load, BOAT.load, BOAT_RANGE.load), age: num(b?.age, BOAT.age, BOAT_RANGE.age), engine: b?.engine !== false, water: num(b?.water, 0, BOAT_RANGE.water), bail: b?.bail === true });
+/** `usual`: what her kind carries (`usualOf`) */
+export const boatOf = (b?: BoatSet, usual = BOAT.load): typeof BOAT => ({ load: num(b?.load, usual, BOAT_RANGE.load), age: num(b?.age, BOAT.age, BOAT_RANGE.age), engine: b?.engine !== false, water: num(b?.water, 0, BOAT_RANGE.water), bail: b?.bail === true });
 /** what of `b` the world file keeps; undefined: nothing */
-export function boatDiff(b: typeof BOAT): BoatSet | undefined {
-  const d: BoatSet = { ...(b.load !== BOAT.load ? { load: b.load } : {}), ...(b.age !== BOAT.age ? { age: b.age } : {}), ...(b.engine ? {} : { engine: false as const }), ...(b.water > 0 ? { water: b.water } : {}), ...(b.bail ? { bail: true as const } : {}) };
+export function boatDiff(b: typeof BOAT, usual = BOAT.load): BoatSet | undefined {
+  const d: BoatSet = { ...(b.load !== usual ? { load: b.load } : {}), ...(b.age !== BOAT.age ? { age: b.age } : {}), ...(b.engine ? {} : { engine: false as const }), ...(b.water > 0 ? { water: b.water } : {}), ...(b.bail ? { bail: true as const } : {}) };
   return Object.keys(d).length ? d : undefined;
 }
-/** the assets that are hulls: the props kit's whole canoes */
-export const isBoat = (asset: string): boolean => asset.startsWith('accra/canoe#');
+/** the assets that are open hulls: the whole canoes, every size, and the fishing boat */
+const OPEN: Record<string, number> = { 'accra/canoe': 0, 'accra/canoe-small': 5, 'accra/canoe-large': 6, 'accra/canoe-largest': 7, 'accra/fishing-boat': 8 };
+const openKind = (asset: string): number | undefined => OPEN[asset.split(/[#~]/)[0]];
+export const isBoat = (asset: string): boolean => openKind(asset) !== undefined;
+/** what she carries as a rule (kg), and the most the editor offers: four men, a net and their catch would swamp a dugout */
+export const usualOf = (asset: string): number => USUAL_LOAD[openKind(asset) ?? 0];
+export const loadRange = (asset: string): [number, number, number] => { const u = usualOf(asset); return u < 100 ? [0, 400, 10] : [0, BOAT_RANGE.load[1], 50]; };
+/** she has an engine to leave off (a dugout is paddled); in the fishing boat a diesel under her deck, else an outboard at her quarter */
+export const engineOf = (asset: string): 'outboard' | 'diesel' | null => { const k = openKind(asset); return k === 5 ? null : k === 8 ? 'diesel' : 'outboard'; };
 
 export interface HullHoleRec {
   id: string; name: string; hidden?: boolean;

@@ -83,7 +83,7 @@ const SHOAL: f64 = 2.0;
 
 /// core/hash.ts hash32
 #[inline]
-fn hash32(mut x: u32) -> u32 { x ^= x >> 16; x = x.wrapping_mul(0x7feb352d); x ^= x >> 15; x = x.wrapping_mul(0x846ca68b); x ^ (x >> 16) }
+pub(crate) fn hash32(mut x: u32) -> u32 { x ^= x >> 16; x = x.wrapping_mul(0x7feb352d); x ^= x >> 15; x = x.wrapping_mul(0x846ca68b); x ^ (x >> 16) }
 /// a whole number as JavaScript's integer sums take it
 #[inline]
 fn int(x: f64) -> u32 { x as i64 as u32 }

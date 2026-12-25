@@ -16,13 +16,14 @@ import { DATA_ROOT } from '../data/manifest';
 import { memory } from '../stream/memory';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { Kit, L } from './kit/build';
-import { FLOAT_FRAG_PARS, FLOAT_MARK, FLOAT_NORMAL, FLOAT_PARS, FLOAT_VERTEX, buoyLift, buoyOn, craftTextures, kitMaterial, kitTextures } from './kit/material';
-import { drawnAsset, floatDraft, folded, placementMatrix, BLOCK, FLOATER, type BatchData, type MatData, type PartData, type Slot, type TemplateData } from './assetGeo';
+import { catchMaterial, catchPictures, fishMap, isCatch } from './catch';
+import { FLOAT_FRAG_PARS, FLOAT_MARK, FLOAT_NORMAL, FLOAT_PARS, FLOAT_VERTEX, buoyLift, buoyOn, craftPaints, craftTextures, kitMaterial, kitTextures } from './kit/material';
+import { BUOY_DRAFT, folded, modelOf, placementMatrix, BLOCK, FLOATER, type BatchData, type MatData, type PartData, type Slot, type TemplateData } from './assetGeo';
 import { place } from './placeWorker';
 import { hash32 } from '../core/hash';
-import { DRAWN_UP, isCraft } from './craft';
+import { DRAWN_UP, isCraft, tilts, type CraftData } from './craft';
 import { Levels, sharing, unshare, type Leveled } from './levels';
-import { CANOE_FLAGS } from './kit/models';
+import { CraftShade } from './craftShade';
 import { CANOE_DESIGNS } from './flags/designs';
 import type { FlagRec } from './flags/flags';
 import { gamePropAt, gamePropBox, isGameProp, sendGameProps, type GamePropSinks } from './gameProps';
@@ -30,14 +31,14 @@ import { gamePropAt, gamePropBox, isGameProp, sendGameProps, type GamePropSinks 
 export { drawnAsset } from './assetGeo';
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material; slot: Slot }
-interface Template { parts: Part[]; box: THREE.Box3; boxA: number[]; fit: number; bytes: number; lods?: { far: number[]; parts: Part[][] }; hull?: Float32Array }
+interface Template { parts: Part[]; box: THREE.Box3; boxA: number[]; fit: number; bytes: number; lods?: { far: number[]; parts: Part[][] }; hull?: Float32Array; craft?: CraftData; draft?: number }
 /** (`mesh`: one of a batch's parts; `levels`: the batch, where it has levels of detail) */
 interface Batch { mesh: THREE.InstancedMesh | null; levels: Leveled | null; x: number; z: number; r: number; reach: number }
-/** the whole canoes of a batch as the boats that take on water find them (src/render/shore/boats.ts): their placements, their
+/** the open boats of a batch as the boats that take on water find them (src/render/shore/boats.ts): what they are, their placements, their
  *  matrices (what is drawn), their buoyancy with its place in the order the place worker has, and each one's hull there (assetGeo.ts
  *  FLOATER; afloat where `rest` is a number), waterlines and flags */
 export interface BoatBatch {
-  ids: string[]; im: THREE.InstancedBufferAttribute; meshes: THREE.InstancedMesh[]; flags: FlagRec[];
+  craft: CraftData; ids: string[]; im: THREE.InstancedBufferAttribute; meshes: THREE.InstancedMesh[]; flags: FlagRec[];
   float: { at: number; a: THREE.InstancedBufferAttribute; v: THREE.InstancedBufferAttribute; hulls: Float32Array; rest: Float32Array; wl: THREE.InstancedBufferAttribute } | null;
 }
 
@@ -72,8 +73,8 @@ export class PlacedAssets {
     this.group.name = 'placed_assets';
     this.group.matrixAutoUpdate = false;
     this.look = [lookMaterial(shared, THREE.FrontSide), lookMaterial(shared, THREE.DoubleSide)];
-    this.kit = [kitMaterial(shared, THREE.FrontSide), kitMaterial(shared, THREE.DoubleSide)];
-    this.kitFloat = [kitMaterial(shared, THREE.FrontSide, true, holes), kitMaterial(shared, THREE.DoubleSide, true, holes)];
+    this.kit = [kitMaterial(shared, THREE.FrontSide, false, false, true), kitMaterial(shared, THREE.DoubleSide, false, false, true)];
+    this.kitFloat = [kitMaterial(shared, THREE.FrontSide, true, holes, true), kitMaterial(shared, THREE.DoubleSide, true, holes, true)];
     this.lookFloat = [lookMaterial(shared, THREE.FrontSide, true), lookMaterial(shared, THREE.DoubleSide, true)];
     // the look and kit materials' programs (each side, instanced, in every pass that draws street furniture) are used
     // now, by a triangle of no size each with the real vertex layout, not on the frame the first asset appears
@@ -113,6 +114,16 @@ export class PlacedAssets {
   boatHook: { built: () => void; dragged: (id: string, m: THREE.Matrix4) => void; rode: () => void; stands: (id: string) => THREE.Matrix4 | null } | null = null;
   /** called after each build (the editor puts the gizmo of what floats at its height) */
   onBuilt: (() => void) | null = null;
+  onPlaced: (() => void) | null = null;
+  /** the placements as they are just now, where the game has moved some (src/game/craftLink.ts) */
+  now: ((list: AssetPlace[]) => AssetPlace[]) | null = null;
+  /** all that were placed, as they were asked for */
+  get placed(): readonly AssetPlace[] { return this.last; }
+  /** the beached craft's shadows laid flat, where street furniture casts none: `sun` is where it stands (asked a few times a second) */
+  private shade: CraftShade | null = null;
+  shadeBy(sun: () => THREE.Vector3, upTo: number, lit: () => boolean): void { this.shade ??= new CraftShade(this.shared, sun, this.terrain, upTo, lit); }
+  /** they cast shadows */
+  get casts(): boolean { return this.shadows; }
   /** where a placement afloat floats at rest (the height of its model's origin, before its lift); undefined: it does
    *  not float (on land, made not to, or not built yet) */
   restOf(id: string): number | undefined { return this.rests.get(id); }
@@ -205,10 +216,11 @@ export class PlacedAssets {
         return { geometry: g, material: this.materialOf(p), slot: p.slot };
       };
       const parts = d.parts.map(partOf);
+      if (d.craft?.paints) craftPaints.value.set(d.craft.paints);
       memory.add('assets', d.bytes);
       const box = new THREE.Box3(new THREE.Vector3(d.box[0], d.box[1], d.box[2]), new THREE.Vector3(d.box[3], d.box[4], d.box[5]));
       if (d.box.every((v) => v === 0)) box.makeEmpty();
-      const made: Template = { parts, box, boxA: d.box, fit: d.fit, bytes: d.bytes, ...(d.lods ? { lods: { far: d.lods.far, parts: d.lods.parts.map((l) => l.map(partOf)) } } : {}), ...(d.hull ? { hull: d.hull } : {}) };
+      const made: Template = { parts, box, boxA: d.box, fit: d.fit, bytes: d.bytes, ...(d.lods ? { lods: { far: d.lods.far, parts: d.lods.parts.map((l) => l.map(partOf)) } } : {}), ...(d.hull ? { hull: d.hull } : {}), ...(d.craft ? { craft: d.craft } : {}), ...(d.draft !== undefined ? { draft: d.draft } : {}) };
       this.made.set(id, made);
       return made;
     })().catch((e: unknown) => { console.error('asset', id, e); return null; });
@@ -236,7 +248,7 @@ export class PlacedAssets {
     }
     // every model first (the worker batches what it has made), then the batches
     const assets = new Set<string>();
-    for (const p of list) { const a = drawnAsset(p); if (a && !p.hidden) assets.add(a); }
+    for (const p of list) { const a = modelOf(p); if (a && !p.hidden) assets.add(a); }
     await Promise.all([...assets].map((a) => this.template(a)));
     const gen = this.buoyGen + 1;
     const data = await place<BatchData[]>({ type: 'batches', list, gen, ...(this.holed.size ? { holed: [...this.holed] } : {}) });
@@ -252,6 +264,7 @@ export class PlacedAssets {
     let levels: Levels | null = null;
     if (this.lods > 0 && data.some((b) => isCraft(b.asset))) { await Levels.ready(); levels = new Levels(this.lods); }
     for (const b of data) {
+      const own = await this.template(b.asset), craft = own?.craft ?? null;
       if (b.rest) b.ids.forEach((id, k) => { if (b.rest![k] === b.rest![k]) rests.set(id, b.rest![k]); });
       // (a floating batch's buoyancy, in the order the worker has the hulls: one pair of attributes for its parts)
       const fa = b.float && b.fl ? { a: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 4), 4), v: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 3), 3),
@@ -260,27 +273,28 @@ export class PlacedAssets {
       // FLOAT_MARK)
       const wl = fa ? new THREE.InstancedBufferAttribute(Float32Array.from(b.ids, (_, k) => {
         const e = b.m, o = k * 16, sy = Math.hypot(e[o + 4], e[o + 5], e[o + 6]) || 1, dz = b.rest ? e[o + 13] - b.rest[k] : 0;
-        return ((floatDraft(b.asset) ?? 0.25) - (Number.isFinite(dz) ? dz : 0)) / sy;
+        return ((own?.draft ?? BUOY_DRAFT) - (Number.isFinite(dz) ? dz : 0)) / sy;
       }), 1) : null;
       if (fa) {
         fa.a.setUsage(THREE.DynamicDrawUsage); fa.v.setUsage(THREE.DynamicDrawUsage); fa.w?.setUsage(THREE.DynamicDrawUsage); floats.push(fa);
-        boats.push({ asset: b.asset, m: b.m, hull: (await this.template(b.asset))?.hull ?? null });
+        boats.push({ asset: b.asset, m: b.m, hull: own?.hull ?? null });
         hulls.push(Float32Array.from({ length: b.ids.length * 2 }, (_, k) => b.fl![(k >> 1) * FLOATER + (k & 1)]));
       }
-      const canoe = b.asset.startsWith('accra/canoe#'), whole = b.ids.some((id) => about.has(id));
-      const boat: BoatBatch | null = this.holes && canoe && whole ? { ids: b.ids, im: null!, meshes: [], flags: [], float: fa ? { at: floats.length - 1, a: fa.a, v: fa.v, hulls: b.fl!, rest: b.rest!, wl: wl! } : null } : null;
-      // a whole canoe's three flags: on its hull, riding its buoyancy (each canoe its designs, by where it lies)
-      if (this.flagsOn && canoe) {
+      const whole = b.ids.some((id) => about.has(id));
+      const boat: BoatBatch | null = this.holes && craft?.open && whole ? { craft, ids: b.ids, im: null!, meshes: [], flags: [], float: fa ? { at: floats.length - 1, a: fa.a, v: fa.v, hulls: b.fl!, rest: b.rest!, wl: wl! } : null } : null;
+      // a whole canoe's flags (the 14 m one's three, a purse-seiner's four, a dugout's none: craft.rs FITS): on its hull, riding its buoyancy (each canoe its designs, by where it lies)
+      const F = craft?.flags ?? NONE, poles = F.length / 5;
+      if (this.flagsOn && poles) {
         for (let k = 0; k < b.ids.length; k++) {
           const frame = new THREE.Matrix4().fromArray(b.m, k * 16), h = hash32(((b.m[k * 16 + 12] * 10) ^ (b.m[k * 16 + 14] * 31)) >>> 0);
           CANOE_FLAGS.forEach((f, j) => flags.push({ frame, foot: [f.x, f.y, f.z], height: f.h, diameter: 0.045, finish: 2, fly: f.fly, hoist: f.hoist,
             design: CANOE_DESIGNS[((h >>> (j * 5)) & 31) % CANOE_DESIGNS.length], seed: ((h >>> 3) % 97) / 10 + j * 2.1, float: fa ? { a: fa.a, v: fa.v, k } : undefined }));
         }
       }
-      if (boat && this.flagsOn) boat.flags = flags.slice(-3 * b.ids.length);
+      if (boat && this.flagsOn && poles) boat.flags = flags.slice(-poles * b.ids.length);
       // (a canoe that does not float has her motor tilted up out of the sand)
-      const ashore = canoe && (!b.float || b.rest!.every((r) => r !== r));
-      const t = await this.template(ashore ? `${b.asset}${DRAWN_UP}` : b.asset);
+      const ashore = tilts(b.asset) && (!b.float || b.rest!.every((r) => r !== r));
+      const t = ashore ? await this.template(`${b.asset}${DRAWN_UP}`) : own;
       if (!t || !t.parts.length) continue;
       count += b.ids.length;
       const reach = reachOf(t.box) * b.scale;
@@ -290,6 +304,14 @@ export class PlacedAssets {
       const im = lv ? null : new THREE.InstancedBufferAttribute(b.m, 16), ic = b.c && !lv ? new THREE.InstancedBufferAttribute(b.c, 3) : null;
       if (boat) { boat.im = im!; sinkable.push(boat); }
       const sphere = new THREE.Sphere(new THREE.Vector3(b.sphere[0], b.sphere[1], b.sphere[2]), b.sphere[3]), r = Math.max(BLOCK * 0.71, b.sphere[3]);
+      // the craft of it that lie ashore (on land, or where the ground is over the water they would float on), if they are of a height whose shadow is laid flat
+      // on the sand: of her far model; of a ski's or a rod's middle one, whose far one's edge is ragged from where the player stands
+      const half = (t.boxA[3] - t.boxA[0]) / 2;
+      const dry = this.shade && isCraft(b.asset) && t.boxA[4] - t.boxA[1] <= this.shade.upTo ? b.ids.flatMap((_, k) => {
+        const y = b.rest ? b.rest[k] : NaN, o = k * 16;
+        return !b.float || y !== y || this.terrain.heightAt(b.m[o + 12], -b.m[o + 14]) > y + (own?.draft ?? BUOY_DRAFT) ? [k] : [];
+      }) : [];
+      const casts = this.shadows && dry.length < b.ids.length;
       const draw = (part: Part, level: number): THREE.InstancedMesh => {
         // (afloat: the kit's or the look's floating program, on the model's geometry with the batch's buoyancy)
         const material = b.float ? this.floatOf(part.material) : part.material;
@@ -306,7 +328,7 @@ export class PlacedAssets {
         // (a kit material's batch always has its placements' colours, white for their own paint: one program)
         if ((part.slot === 'kit' || part.slot === 'kitD') && ic) mesh.instanceColor = ic;
         mesh.boundingSphere = sphere.clone();
-        mesh.castShadow = this.shadows;
+        mesh.castShadow = casts;
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
         // (named as street furniture: the lighting gives it the props' shadows, nearest cascades only, and the
@@ -326,6 +348,15 @@ export class PlacedAssets {
         boat?.meshes.push(mesh);
         batches.push({ mesh, levels: null, ...at });
       }
+      for (const p of dry.length ? t.lods?.parts.at(half < 2.5 ? 0 : -1) ?? [] : []) {
+        const m = new Float32Array(dry.length * 16);
+        dry.forEach((k, i) => m.set(b.m.subarray(k * 16, k * 16 + 16), i * 16));
+        const mesh = this.shade!.add(p.geometry, dry.map((k) => b.ids[k]), m, half);
+        mesh.boundingSphere = sphere.clone();
+        next.add(mesh);
+        batches.push({ mesh, levels: null, ...at });
+        bytes += dry.length * 80;
+      }
       bytes += b.ids.length * (lv ? 124 * lv.levels.length : 64);
     }
     levels?.pick(this.camera.getWorldPosition(new THREE.Vector3()));
@@ -335,6 +366,7 @@ export class PlacedAssets {
     this.group.removeFromParent();
     for (const c of [...this.group.children]) {
       this.group.remove(c);
+      this.shade?.forget(c);
       (c as THREE.InstancedMesh).dispose();
       // (a floating batch's own geometry: the model's buffers, with its buoyancy)
       if (c.userData.ownGeometry) unshare((c as THREE.InstancedMesh).geometry);
@@ -358,6 +390,7 @@ export class PlacedAssets {
     this.boatHook?.built();
     if (this.flagsOn) this.onFlags?.(flags);
     this.onBuilt?.();
+    this.onPlaced?.();
   }
 
   private lastX = NaN;
@@ -367,6 +400,7 @@ export class PlacedAssets {
   update(cam: THREE.Vector3): void {
     this.warming();
     this.levels?.pick(cam);
+    this.shade?.turn();
     if (!this.batches.length || (Math.abs(cam.x - this.lastX) < 25 && Math.abs(cam.z - this.lastZ) < 25)) return;
     this.lastX = cam.x;
     this.lastZ = cam.z;
@@ -388,10 +422,11 @@ export class PlacedAssets {
       if (i >= 0 && this.gameProps) { this.gameOwn[i] = p; sendGameProps(this.gameOwn, this.gameProps, this.terrain); }
       return;
     }
-    const t = this.made.get(drawnAsset(p) ?? p.asset);
+    const t = this.made.get(modelOf(p) ?? p.asset);
     if (!t) return;
     const m = placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4());
     this.boatHook?.dragged(p.id, m);
+    this.shade?.move(p.id, m);
     const round = new THREE.Sphere(new THREE.Vector3().setFromMatrixPosition(m), t.box.isEmpty() ? 2 : t.box.max.distanceTo(t.box.min));
     for (const [mesh, ids] of this.owners) {
       const k = ids.indexOf(p.id);
@@ -426,7 +461,7 @@ export class PlacedAssets {
   /** a placement's box (three.js coordinates) as it is drawn, if its model is made already (the selection box asks) */
   boxNow(p: AssetPlace, out: THREE.Box3): boolean {
     if (isGameProp(p.asset)) return gamePropBox(p, this.terrain, out);
-    const t = this.made.get(drawnAsset(p) ?? p.asset);
+    const t = this.made.get(modelOf(p) ?? p.asset);
     if (!t || t.box.isEmpty()) return false;
     out.copy(t.box).applyMatrix4(this.boatHook?.stands(p.id) ?? placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4()));
     return true;

@@ -18,6 +18,30 @@ export class Boats {
         wasm.boats_again(this.__wbg_ptr);
     }
     /**
+     * where the first of a boat's side is along a ray, between `from` and `to` m, whether the sea is over it or not: a click on her. (The
+     * place where the ray first comes near her is short of her side, and above it where she is looked down on: a hole made there stood a
+     * hand higher than the click, 24 Dec 2026.) Below her waterline she curves away under the sea, and the ray of a click a hand under it
+     * passes beneath her: the plank it comes nearest is the one meant. Empty: no boat is on it
+     * @param {Float32Array} boats
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} oz
+     * @param {number} dx
+     * @param {number} dy
+     * @param {number} dz
+     * @param {number} from
+     * @param {number} to
+     * @returns {Float64Array}
+     */
+    along(boats, ox, oy, oz, dx, dy, dz, from, to) {
+        const ptr0 = passArrayF32ToWasm0(boats, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.boats_along(this.__wbg_ptr, ptr0, len0, ox, oy, oz, dx, dy, dz, from, to);
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
+    }
+    /**
      * she was put elsewhere (the editor's drag): her matrix as she stands with nothing wrong
      * @param {number} boat
      * @param {Float32Array} m
@@ -31,7 +55,9 @@ export class Boats {
      * what the ship's program cuts out of her side and paints round it, in fours: how many holes, whether her engine is off, her
      * scale along and across; her scale up, half her width by the engine and how that changes along her, her engine's place;
      * then three fours a hole: where along her (m), its radius, how many times as long, its seed; half her width there, her keel,
-     * and how each changes along her; her sides' top and its change, the way round her, and metres a radian of that
+     * and how each changes along her; her sides' top and its change, the way round her, and metres a radian of that. In a hull that is
+     * not round, its seed less than 0 by 1 more; how high it is, how far to her +z side, and how each changes along her; the way straight
+     * out of her there (up, to her +z side), and how far in it goes
      * @param {number} boat
      * @returns {Float32Array}
      */
@@ -58,6 +84,23 @@ export class Boats {
         return ret >>> 0;
     }
     /**
+     * which of `boats` (a kind and a matrix each) a place of the world is on, where along her and round her, and how far off her side it
+     * is (m); empty: none is near
+     * @param {Float32Array} boats
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {Float64Array}
+     */
+    hit(boats, x, y, z) {
+        const ptr0 = passArrayF32ToWasm0(boats, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.boats_hit(this.__wbg_ptr, ptr0, len0, x, y, z);
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
+    }
+    /**
      * how she is: her state, the water in her (m3), what more of it comes a second (m3), how full (0..1), how far down she is (m)
      * @param {number} boat
      * @returns {Float32Array}
@@ -67,6 +110,16 @@ export class Boats {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * a kind of hull (HULL), before any boat of it
+     * @param {number} kind
+     * @param {Float32Array} data
+     */
+    hull(kind, data) {
+        const ptr0 = passArrayF32ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.boats_hull(this.__wbg_ptr, kind, ptr0, len0);
     }
     /**
      * @returns {number}
@@ -155,20 +208,6 @@ export class Boats {
         return ret >>> 0;
     }
     /**
-     * where a place of the world is on her side: along her, round her, and how far off it that is (m)
-     * @param {number} boat
-     * @param {number} x
-     * @param {number} y
-     * @param {number} z
-     * @returns {Float32Array}
-     */
-    side(boat, x, y, z) {
-        const ret = wasm.boats_side(this.__wbg_ptr, boat, x, y, z);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v1;
-    }
-    /**
      * numbers a boat, a hole, most holes in one, numbers a place of the near and a telling of one that moved
      * @returns {Uint32Array}
      */
@@ -177,6 +216,22 @@ export class Boats {
         var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * a place on the outside of a hull of a kind that stands as `m`, `t` along her and `a` round her, and the way out of her there, in the world
+     * @param {number} kind
+     * @param {Float32Array} m
+     * @param {number} t
+     * @param {number} a
+     * @returns {Float64Array}
+     */
+    spot(kind, m, t, a) {
+        const ptr0 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.boats_spot(this.__wbg_ptr, kind, ptr0, len0, t, a);
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
     }
     /**
      * what spouts in through the near boats' holes since last asked: groups of drops for the page's splashes (their twelve numbers:

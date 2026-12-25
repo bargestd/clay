@@ -307,9 +307,7 @@ async function main(): Promise<object> {
     floats = new Floats(q.buoyHz, q.hulls, hullU);
     if (q.wakes > 0) floats.runs = runs = new BoatRuns(boats, q.wakes, q.hulls > 0, (x, y) => ground.heightAt(x, y), q.wakeSpray,
       { renderer, scene, view: camera, composer: post.composer, light: () => ({ sun, hemi: sky.hemi }) as unknown as SplashLight, fog: () => sky.fog.color });
-    // (with the sea kept out of them the canoes sit as deep as laden ones do, 0.42 m of their 0.95: at assetGeo.ts floatDraft's
-    // 0.28 the bow and the stern, whose floor rises, hung over the water)
-    await boats.set(BOATS.map(([asset, x, y, turn], i) => ({ id: `boat${i}`, asset, x, y, dz: q.hulls > 0 && asset.startsWith('accra/canoe') ? -0.14 : 0, turn, scale: [1, 1, 1] as [number, number, number] })));
+    await boats.set(BOATS.map(([asset, x, y, turn], i) => ({ id: `boat${i}`, asset, x, y, dz: 0, turn, scale: [1, 1, 1] as [number, number, number] })));
     if (runs && runRow) await runs.set(runRow);
     // (their wakes on the plain sheet of Low and Medium)
     if (runs && low) {

@@ -46,10 +46,11 @@ import { PRINT_SHAPES, PRINT_SHAPE_MOST, shapesOf, shapesToSave, type PrintShape
 import { shoreNow } from '../shore/clock';
 import { Weather } from '../render/weather';
 import { setRainWet } from '../render/rainWet';
+import { shoreCraft, type ShoreCraft } from './shoreCraft';
 import { shoreFive, type ShoreFive } from './shoreFive';
 import type { ShoreLife } from './shoreLife';
 import type { RealSea } from './shoreSea';
-import { BLOWS, BOAT, BOAT_RANGE, HOLES_MOST, HULL_HOLE, boatDiff, holeOf, howSay, type BoatSet, type HullHoleRec } from '../shore/boats';
+import { BLOWS, BOAT, HOLES_MOST, HULL_HOLE, boatDiff, boatOf, engineOf, holeOf, howSay, loadRange, usualOf, type BoatSet, type HullHoleRec } from '../shore/boats';
 import type { AssetPlace } from '../data/worldEdits';
 import { castSun } from '../npc/materials';
 import type { TerrainMaps, WorldInit, WorldLater, WorldResponse } from '../workers/protocol';
@@ -82,12 +83,15 @@ let kinds: SandKindRec[] = kindsOf(undefined), patches: SandPatchRec[] = [], wra
 type What = 'patch' | 'wrack' | 'track' | 'splash';
 let what: What = 'patch', beach: Beach | null = null, picked = -1, kindOpen = 'trodden', nodes: number[] = [], last = -1, version = 0, seq = 1;
 const world0 = { wet: 0, rain: 0, sunEl: 45, sunHd: 215, water: true, sparkle: 1 };
-let five: ShoreFive | null = null, live: ShoreLife | null = null, stand: { step(dt: number): void; block(): Float32Array | null; time: number } | null = null;
+/** what else stands here, a list from each group that puts something down */
+const others = new Map<string, AssetPlace[]>();
+let five: ShoreFive | null = null, craft: ShoreCraft | null = null, ride: ShoreRide | null = null, swim: ShoreSwim | null = null, angle: ShoreFish | null = null, live: ShoreLife | null = null, stand: { step(dt: number): void; block(): Float32Array | null; time: number } | null = null;
 const washOn = Number(params.get('wash') ?? 2);
 if (washOn !== 2) q.surf = q.hulls = q.wakes = q.wakeSpray = q.rainLook = 0;
 let real: RealSea | null = null;
 /** who stands in the water, told to the sea's pass each frame (src/render/shore/waders.ts): him, or his car's two axles, and the horse by her last hoofprint */
 let waders: Waders | null = null;
+const waderAt = new Float32Array(3);
 const wade = (): void => {
   const sea = real?.sea;
   if (!sea || !live || !(q.shoreWater > 0)) return;
@@ -99,7 +103,9 @@ const wade = (): void => {
   w.end(b, sea.pass.waders);
 };
 /** the canoe to try things on, on the game's own sea (`wash=2`): how she is, her holes, and what a click on her does */
-const canoe: { on: boolean; boat: typeof BOAT; holes: HullHoleRec[]; with: keyof typeof STRIKES } = { on: false, boat: { ...BOAT }, holes: [], with: 'none' };
+const canoe: { on: boolean; asset: string; boat: typeof BOAT; holes: HullHoleRec[]; with: keyof typeof STRIKES } = { on: false, asset: 'accra/canoe#18', boat: { ...BOAT }, holes: [], with: 'none' };
+/** any open boat there is */
+const HULLS = [['accra/canoe-small#1', 'Dugout, 6 m'], ['accra/canoe#18', 'Canoe, 14 m'], ['accra/canoe-large#0', 'Large canoe, 17 m'], ['accra/canoe-largest#0', 'Purse-seine canoe, 21 m'], ['accra/fishing-boat', 'Fishing boat']];
 const STRIKES = { none: ['Nothing', null], bullet: ['A bullet', () => BLOWS.bullet()], blow: ['An axe', () => BLOWS.blow()], rock: ['A rock', () => BLOWS.rock(60)], crash: ['A crash', () => BLOWS.crash(150)] } as const;
 /** where she is on the water now, and which way: her middle, the way her bow points (x, z of the world) */
 const herNow = (): { m: THREE.Matrix4; p: THREE.Vector3; d: THREE.Vector3 } | null => {
@@ -130,7 +136,7 @@ const holeHer = (over: number): void => {
   for (let a = 0; a <= 90; a += 1) { const o = Math.abs(f.spot('canoe', on, near ? a : 180 - a)!.at.y - y); if (o < d) { d = o; best = near ? a : 180 - a; } }
   void f.strike(f.spot('canoe', on, best, true)!.at, (STRIKES[canoe.with][1] ?? STRIKES.blow[1])()).then((r) => { if (r) { canoe.holes = r.holes; changed(false); } });
 };
-let layCanoe: () => void = () => {}, others: AssetPlace[] = [], loadLife: () => Promise<void> = () => Promise.resolve();
+let layCanoe: () => void = () => {}, loadLife: () => Promise<void> = () => Promise.resolve();
 let lay: () => void = () => {}, light: () => void = () => {}, look: (...p: Pose) => void = () => {};
 if (ui) try {
   const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { kinds?: SandKindRec[]; patches?: SandPatchRec[]; wracks?: WrackRec[]; tracks?: TrackRec[]; shapes?: PrintShapeRec[]; points?: SplashPointRec[]; own?: BeachRec } | null;
@@ -226,12 +232,13 @@ function items(): Items {
   const how = canoe.on ? real?.floods?.how('canoe') : null, her = (f: () => void) => { f(); layCanoe(); changed(false); };
   const canoePane = washOn === 2 && q.floodBodies > 0 && group('3. Canoe', [
     !canoe.on && buttons(button('Put a canoe in the water', () => { her(() => { canoe.on = true; }); seeHer(0, 5.2, 1.5); }, { title: 'Off this beach, past the first waves' })),
+    canoe.on && select('Which boat', canoe.asset, HULLS.map(([value, label]) => ({ value, label })), (v) => her(() => { canoe.asset = v; canoe.boat = boatOf(undefined, usualOf(v)); canoe.holes = []; })),
     canoe.on && row('How she is', howSay(canoe.holes, how)),
     !!how && how.water > 0.005 && row('Water in her', `${(how.water * 1000).toFixed(0)} litres${how.state >= 2 ? '' : `, ${Math.round(how.full * 100)}% of what she holds`}${how.flow > 0.05 && how.state < 3 ? `; ${how.flow.toFixed(how.flow < 10 ? 1 : 0)} litres a second coming in` : how.flow < -0.5 ? `; ${(-how.flow).toFixed(0)} litres a second going out` : ''}`),
     canoe.on && select('A click on her is', canoe.with, Object.entries(STRIKES).map(([value, [label]]) => ({ value, label })), (v) => { canoe.with = v as typeof canoe.with; changed(false); }),
-    canoe.on && slider('Load', canoe.boat.load, [BOAT_RANGE.load[0], BOAT_RANGE.load[1], 50], (v) => her(() => { canoe.boat.load = v; }), { suffix: ' kg' }),
+    canoe.on && slider('Load', canoe.boat.load, loadRange(canoe.asset), (v) => her(() => { canoe.boat.load = v; }), { suffix: ' kg' }),
     canoe.on && slider('Age', Math.round(canoe.boat.age * 100), [0, 100, 5], (v) => her(() => { canoe.boat.age = v / 100; }), { suffix: '%' }),
-    canoe.on && check('Engine on', canoe.boat.engine, (v) => her(() => { canoe.boat.engine = v; })), canoe.on && check('Somebody baling', canoe.boat.bail, (v) => her(() => { canoe.boat.bail = v; })),
+    canoe.on && !!engineOf(canoe.asset) && check('Engine on', canoe.boat.engine, (v) => her(() => { canoe.boat.engine = v; })), canoe.on && check('Somebody baling', canoe.boat.bail, (v) => her(() => { canoe.boat.bail = v; })),
     canoe.on && buttons(button('Hole her under the water', () => holeHer(-0.22), { title: 'On the side you see, a hand and a half under the waterline, with what is chosen above (an axe where it is nothing)' }),
       button('Hole her just above it', () => holeHer(0.12), { title: 'Dry until she is loaded, heels or meets a wave' })),
     canoe.on && buttons(button('Her side', () => seeHer(0, 5.2, 1.5)), button('Along the waterline', () => seeHer(-2.6, 2.4, 0.45)), button('Look down into her', () => seeHer(-1.2, 1.7, 3.1)), button('From inside, over a seat', () => seeHer(-3.4, 0.2, 1.75)), button('From further off', () => seeHer(-9, 9, 3.4))),
@@ -242,7 +249,7 @@ function items(): Items {
     canoe.on && note(`${canoe.holes.length} of ${HOLES_MOST} holes. What she does comes from her load, her age and her holes, never from chance.`, { inline: true }),
   ], { key: 'shore-canoe' });
   const f = five;
-  return [...(f ? [...f.time(), ...f.rain(), ...f.dropping()] : []), canoePane, ...(f ? [...f.boats(), ...f.together()] : []), beachPane, list, patch, linesPane, line, splashPane, splashOne, kind, shape];
+  return [...(f ? [...f.time(), ...f.rain(), ...f.dropping()] : []), canoePane, ...(craft ? craft.items() : []), ...(ride ? ride.items() : []), ...(swim ? swim.items() : []), ...(angle ? angle.items() : []), ...(f ? [...f.boats(), ...f.together()] : []), beachPane, list, patch, linesPane, line, splashPane, splashOne, kind, shape];
 }
 function ShorePanel() {
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => version);
@@ -345,8 +352,8 @@ async function main(): Promise<object> {
   if (washOn === 1 && q.shorePrints > 0 && data.coast) stand = await (await import('./shoreSea')).standIn(data.coast, O, AL, IN);
   if (sm && bay) real = await sm.realSea(bay, { data, ground: g, terrain, scene, shared, camera, renderer, composer: post.composer, sky, q, manifest, classes: c, splashes: () => beach?.splashes ?? null });
   layCanoe = () => {
-    const p = at(CANOE_AT[0], CANOE_AT[1]), her: AssetPlace = { id: 'canoe', asset: 'accra/canoe#18', x: p[0], y: p[1], dz: 0, turn: 0.2, scale: [1, 1, 1], boat: boatDiff(canoe.boat) ?? {} };
-    void real?.boats([...(canoe.on ? [her] : []), ...others], canoe.on ? canoe.holes.map((h) => ({ ...h, boat: 'canoe' })) : []);
+    const p = at(CANOE_AT[0], CANOE_AT[1]), her: AssetPlace = { id: 'canoe', asset: canoe.asset, x: p[0], y: p[1], dz: 0, turn: 0.2, scale: [1, 1, 1], boat: boatDiff(canoe.boat, usualOf(canoe.asset)) ?? {} };
+    void real?.boats([...(canoe.on ? [her] : []), ...[...others.values()].flat()], canoe.on ? canoe.holes.map((h) => ({ ...h, boat: 'canoe' })) : []);
   };
   if (ui && real) setInterval(() => { if (canoe.on && !document.hidden) changed(false); }, 500);
   await beach?.ready;
@@ -378,7 +385,11 @@ async function main(): Promise<object> {
   if (params.get('life') === '1' && q.shorePrints > 0) await loadLife();
   const fix = five = shoreFive({ q, scene, renderer, camera, canvas, shared, ground: g, weather, rock: { albedo: tex.textures[0], normal: tex.textures[1] }, beach: () => beach, real, life: () => live, loadLife, at,
     back: (x, y) => [(x - O[0]) * AL[0] + (y - O[1]) * AL[1], (x - O[0]) * IN[0] + (y - O[1]) * IN[1]], look: (...p) => look(...p), eye: (x, y, z, heading, pitch) => { five?.free(); camera.position.set(x, z, -y); hd = heading; pt = pitch; aim(); }, heading: () => hd,
-    changed, under, stand: (l) => { others = l; layCanoe(); }, her: () => { const h = herNow(); return h && { asset: 'accra/canoe#18', m: h.m }; } });
+    changed, under, stand: (l) => { others.set('five', l); layCanoe(); }, her: () => { const h = herNow(); return h && { asset: canoe.asset, m: h.m }; } });
+  if (real) craft = shoreCraft({ at, ground: (x, y) => g.heightAt(x, y), look: (...p) => look(...p), stand: (l) => { others.set('craft', l); layCanoe(); }, changed, scene, shared, camera, canvas, assets: () => real?.assets ?? null });
+  if (real) ride = shoreRide({ at, look: (...p) => look(...p), life: () => live, loadLife, seat: () => fix.seat(), seated: () => fix.hands, free: () => fix.free(), waves: (m) => real!.waves(m), changed, wakes: q.wakes });
+  if (real) swim = shoreSwim({ scene, at, ground: (x, y) => g.heightAt(x, y), life: () => live, loadLife, seat: () => fix.seat(), seated: () => fix.hands, free: () => fix.free(), changed });
+  if (real) angle = shoreFish({ at, ground: (x, y) => g.heightAt(x, y), life: () => live, loadLife, seat: () => fix.seat(), seated: () => fix.hands, free: () => fix.free(), changed });
   changed(false);
 
   const v = new THREE.Vector3();
@@ -413,6 +424,8 @@ async function main(): Promise<object> {
     beach?.update(p, origin, sandNear.update(p.x, -p.z, p.y - h));
     void live?.update(dt);
     real?.frame(dt, sky.sun.position, world0.rain, weather.sunShare);
+    craft?.step(dt);
+    live?.game.told();
     if (real) weather.over(real.sea?.pass ?? null);
     wade();
     post.render(dt);
@@ -438,9 +451,9 @@ async function main(): Promise<object> {
     points(l: (Partial<SplashPointRec> & { p: SPt })[]) { points = l.map((r, i) => splashOf({ ...SPLASH_POINT, id: `s${i}`, name: '', ...r })); changed(); }, get splashes() { return beach?.splashes ?? null; },
     drop(p: SPt, mass: number, speed: number, wide: number) { droppedIn(p[0], -p[1], mass, speed, wide); },
     get life() { return live; }, get stand() { return stand; }, get real() { return real; },
-    /** canoes on the real sea (`wash=2`): each `along` the beach and `out` to sea (m), turned (degrees), with what is wrong with her and her holes (src/shore/boats.ts) */
-    async boats(l: { along: number; out: number; turn?: number; n?: number; lift?: number; boat?: BoatSet; holes?: Partial<HullHoleRec>[] }[]) {
-      const places = l.map((b, i): AssetPlace => { const p = at(b.along, -b.out); return { id: `boat${i}`, asset: `accra/canoe#${18 + ((b.n ?? i) % 4)}`, x: p[0], y: p[1], dz: b.lift ?? 0, turn: ((b.turn ?? 0) * Math.PI) / 180, scale: [1, 1, 1], ...(b.boat ? { boat: b.boat } : {}) }; });
+    /** canoes (or the open boat `asset`) on the real sea (`wash=2`): each `along` the beach and `out` to sea (m), turned (degrees), with what is wrong with her and her holes (src/shore/boats.ts) */
+    async boats(l: { along: number; out: number; turn?: number; n?: number; asset?: string; lift?: number; boat?: BoatSet; holes?: Partial<HullHoleRec>[] }[]) {
+      const places = l.map((b, i): AssetPlace => { const p = at(b.along, -b.out); return { id: `boat${i}`, asset: b.asset ?? `accra/canoe#${18 + ((b.n ?? i) % 4)}`, x: p[0], y: p[1], dz: b.lift ?? 0, turn: ((b.turn ?? 0) * Math.PI) / 180, scale: [1, 1, 1], ...(b.boat ? { boat: b.boat } : {}) }; });
       await real?.boats(places, l.flatMap((b, i) => (b.holes ?? []).map((h, k) => holeOf({ id: `h${i}-${k}`, name: '', boat: `boat${i}`, along: 0.5, round: 50, ...HULL_HOLE, seed: i * 7 + k + 1, ...h }))));
     },
     get floods() { return real?.floods ?? null; }, canoe, layCanoe, get five() { return five; }, weather,

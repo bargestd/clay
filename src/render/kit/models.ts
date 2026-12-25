@@ -367,22 +367,8 @@ function signPost(design: number, tint: number): Kit {
 }
 
 // ------------------------------------------------------------------ the coast
-// (the canoes and the jet skis themselves are made in Rust, at three levels of detail: src/render/craft.ts, wasm/accra-sea craft.rs;
-// what the page needs of a canoe's shape is here: her section, the same as craft.rs `section`)
-const CANOE_LN = 14, CANOE_B = 1.05;
-export const CANOE_LENGTH = CANOE_LN;
-/** a canoe's section at t along it (0 bow, 1 stern), a round it from the +z gunwale (0..pi): (z, y) in its model */
-export function canoeSection(t: number, a: number): [number, number] {
-  const D = 0.95;
-  const half = CANOE_B * Math.max(0.07, Math.pow(Math.sin(Math.PI * Math.min(0.999, Math.max(0.001, t))), 0.55));
-  const depth = D * (1 + 0.55 * Math.pow(2 * t - 1, 4)), sheer = 0.45 * Math.pow(2 * t - 1, 6);
-  return [Math.cos(a) * half, sheer + depth * (1 - Math.sin(a) * 0.95) + 0.05 - depth * 0.05];
-}
-
-/** a whole canoe's flags, bow, stern and amidships: where each pole stands in its model (on the gunwales' line, on the
- *  middle), its height, and its flag's size; drawn by the flag asset (src/render/flags) where Quality.flags is on, and
- *  then left out of the model (assetGeo.ts makeTemplate's `flags`) */
-export const CANOE_FLAGS = [0.04, 0.96, 0.5].map((t) => ({ x: (t - 0.5) * CANOE_LN, y: canoeSection(t, 0)[1], z: 0, h: 1.6, fly: 0.7, hoist: 0.45 }));
+// (the canoes, the jet skis, the fishing boat, the paddles and the rod are made in Rust, at three levels of detail: src/render/craft.ts,
+// wasm/accra-sea craft.rs; what each is in numbers, her sections and her flags' places, is craft_table.rs')
 
 /** a Chorkor fish smoker: a long oven of cement-rendered block, fire mouths along the front, trays of fish on top */
 function fishSmoker(): Kit {
@@ -480,11 +466,20 @@ export const KIT_DEFS: KitDef[] = [
   ...BOARDS.map(([d, n]) => ({ id: `accra/billboard#${d}`, name: `Billboard: ${n}`, category: 'Accra signs', icon: '🪧', tags: 'billboard advert sign' })),
   { id: `accra/signpost#${SIGN.chapel}`, name: 'Signboard: chapel', category: 'Accra signs', icon: '⛪', tags: 'sign church chapel' },
   { id: `accra/signpost#${SIGN.school}`, name: 'Signboard: school', category: 'Accra signs', icon: '🏫', tags: 'sign school' },
-  ...[0, 1, 2, 3].map((i) => ({ id: `accra/canoe#${SIGN.canoe0 + i}`, name: `Fishing canoe ${i + 1}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat fishing' })),
+  ...[0, 1, 2, 3].map((i) => ({ id: `accra/canoe#${SIGN.canoe0 + i}`, name: `Fishing canoe, 14 m, ${i + 1}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat fishing' })),
   ...[0, 2].map((i) => ({ id: `accra/canoe-bow#${SIGN.canoe0 + i}`, name: `Half canoe, bow end ${i / 2 + 1}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat wreck broken half old' })),
   ...[1, 3].map((i) => ({ id: `accra/canoe-stern#${SIGN.canoe0 + i}`, name: `Half canoe, stern end ${(i + 1) / 2}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat wreck broken half old' })),
   { id: `accra/canoe-broken#${SIGN.canoe2}`, name: 'Canoe broken diagonally', category: 'Accra coast', icon: '🛶', tags: 'canoe boat wreck broken diagonal old' },
-  ...['blue and pink', 'green', 'black and red'].map((c, i) => ({ id: `accra/jetski#${i}`, name: `Jet ski, ${c}`, category: 'Accra coast', icon: '🌊', tags: 'jet ski jetski boat water beach' })),
+  ...['bare wood', 'blue', 'striped', 'red'].map((c, i) => ({ id: `accra/canoe-small#${i}`, name: `Dugout, 6 m, ${c}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat fishing small dugout paddle one man' })),
+  ...['white and blue', 'yellow and green', 'white, blue and red', 'yellow, green and black'].map((c, i) => ({ id: `accra/canoe-large#${i}`, name: `Large canoe, 17 m, ${c}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat fishing large ali poli watsa' })),
+  ...['cream and red', 'white and blue', 'cream, red and green', 'white, blue and black'].map((c, i) => ({ id: `accra/canoe-largest#${i}`, name: `Purse-seine canoe, 21 m, ${c}`, category: 'Accra coast', icon: '🛶', tags: 'canoe boat fishing largest purse seine' })),
+  { id: 'accra/fishing-boat', name: 'Fishing boat with a wheelhouse', category: 'Accra coast', icon: '🚤', tags: 'fishing boat ship trawler wheelhouse tema' },
+  ...['white and blue', 'red', 'yellow'].map((c, i) => ({ id: `accra/jetski#${i}`, name: `Jet ski, ${c}`, category: 'Accra coast', icon: '🌊', tags: 'jet ski jetski boat water beach' })),
+  ...['red', 'white', 'blue', 'yellow'].map((c, i) => ({ id: `accra/paddle#${i}`, name: `Paddle, ${c}`, category: 'Accra coast', icon: '🛶', tags: 'paddle canoe oar' })),
+  { id: 'accra/oar', name: 'Steering oar', category: 'Accra coast', icon: '🛶', tags: 'oar steering canoe paddle' },
+  { id: 'accra/fishing-rod', name: 'Fishing rod', category: 'Accra coast', icon: '🎣', tags: 'fishing rod reel angling' },
+  // (the catch in pans and heaps is laid out in Rust: src/render/catch.ts)
+  ...CATCHES,
   { id: 'accra/fish-smoker', name: 'Fish smoker', category: 'Accra coast', icon: '🐟', tags: 'fish smoker oven chorkor' },
   { id: 'accra/handcart', name: "Truck pusher's cart", category: 'Accra trade', icon: '🛒', tags: 'cart truck pusher' },
 ];

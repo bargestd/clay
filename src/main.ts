@@ -1737,6 +1737,8 @@ async function main(): Promise<void> {
     m.registerAssetFiles(worldEdits.data.assetFiles ?? []);
     placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps, q.kitTex, q.floodBodies > 0, q.assetLods);
     placedAssets.waved = q.surf > 1;
+    placedAssets.pictures = q.fishPictures;
+    if (q.craftShade > 0) placedAssets.shadeBy(() => (lighting?.sun ?? sky.sun).position, q.craftShade, () => !!lighting);
     const drawn = placedAssets;
     void import('./render/water/floats').then(async (f) => {
       const fl = new f.Floats(q.buoyHz, q.hulls, hullU);

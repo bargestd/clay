@@ -1,27 +1,26 @@
-// Boats that take on water, drawn (Quality.floodBodies; docs/research/sea-shore/05, 4.3): canoes with holes in them, a load, water
+// Boats that take on water, drawn (Quality.floodBodies; docs/research/sea-shore/05, 4.3): open boats, a dugout to the fishing boat, with holes in them, a load, water
 // already aboard or an engine gone. How each floats, fills, wallows or goes down is Rust's (wasm/accra-shore boats.rs), one call a
 // frame for all of them; here is only the hand-over to what draws: her matrix in her batch (so her shadow, her flags and a click
 // on her follow), her waterline, the table of holes her program cuts out of her sides (src/render/kit/material.ts KIT_HOLES), and
 // for the few near ones the holes' broken edges, the water standing in her and what spouts in.
 //
 // A boat with nothing about her is not here at all: she costs what she always did, one compare a pixel. With none, nothing is
-// loaded or made. Cost otherwise: a compare a frame a boat, the nearest `floodBodies` in full, for each of those one small draw of
+// made but the kernel, to say where on a boat a click is. Cost otherwise: a compare a frame a boat, the nearest `floodBodies` in full, for each of those one small draw of
 // her holes' edges and one of her water (350 triangles), and a hull's pixels with a texel or five read.
 // (TypeScript: GPU objects and hand-over; her motion, the edges, the sheet and the spray are made in Rust.)
 import * as THREE from 'three';
 import type { AssetPlace } from '../../data/worldEdits';
 import { built, loadShore as load, memoryOf } from '../../shore/kernel';
-import { HOLES_MOST, boatOf, holeOf, isBoat, type HullHoleRec } from '../../shore/boats';
+import { HOLES_MOST, boatOf, holeOf, isBoat, usualOf, type HullHoleRec } from '../../shore/boats';
 import { memory } from '../../stream/memory';
 import type { FlagRec } from '../flags/flags';
 import { boatHoles, buoyLift, buoyOn } from '../kit/material';
-import { CANOE_LENGTH, canoeSection } from '../kit/models';
 import type { SharedUniforms } from '../materials';
 import type { BoatBatch, PlacedAssets } from '../placedAssets';
 import type { Floats } from '../water/floats';
 import type { Splashes } from './splash';
 
-const STATIONS = 29, LONG = 25, WIDE = 7, ROUND = 13, ON = 9, FLAT = (LONG - 1) * (WIDE - 1) * 6, TUBE = (ROUND - 1) * (ON - 1) * 6, MOST = LONG * WIDE + HOLES_MOST * ROUND * ON, WIDTH = 2 + HOLES_MOST * 3, SEEN = 160;
+const LONG = 25, WIDE = 7, ROUND = 13, ON = 9, FLAT = (LONG - 1) * (WIDE - 1) * 6, TUBE = (ROUND - 1) * (ON - 1) * 6, MOST = LONG * WIDE + HOLES_MOST * ROUND * ON, WIDTH = 2 + HOLES_MOST * 3, SEEN = 160;
 
 export interface FloodOptions {
   scene: THREE.Scene; assets: PlacedAssets; shared: SharedUniforms; most: number;
@@ -37,6 +36,8 @@ interface Aboard { id: string; b: BoatBatch; k: number; flags: FlagRec[]; rim: T
 
 export class Floods {
   private k: built.Boats | null = null;
+  /** the kinds of hull it has been told */
+  private readonly told = new Set<number>();
   private list: Aboard[] = [];
   private holes: HullHoleRec[] = [];
   private places = new Map<string, AssetPlace>();
@@ -58,6 +59,7 @@ export class Floods {
     this.group.name = 'boats';
     this.group.matrixAutoUpdate = false;
     o.scene.add(this.group);
+    void this.kernel();
     o.assets.boatHook = {
       built: () => { for (const b of o.assets.boats) this.base.set(b.im, (b.im.array as Float32Array).slice()); this.gather(); },
       dragged: (id, m) => {
@@ -72,6 +74,16 @@ export class Floods {
     };
   }
 
+  private async kernel(): Promise<built.Boats> {
+    await load();
+    return (this.k ??= new built.Boats());
+  }
+  /** a kind of hull, before the kernel is asked anything of one */
+  private tell(b: BoatBatch): number {
+    if (this.k && !this.told.has(b.craft.kind)) { this.told.add(b.craft.kind); this.k.hull(b.craft.kind, b.craft.floods); }
+    return b.craft.kind;
+  }
+
   /** the boats' records and their holes as they are now. `loaded`: with the world, where a holed boat has long ended; one holed
    *  later fills before your eyes */
   async set(places: readonly AssetPlace[], holes: readonly HullHoleRec[], loaded = false): Promise<void> {
@@ -79,12 +91,11 @@ export class Floods {
     this.holes = holes.map(holeOf).filter((h) => !h.hidden && this.places.has(h.boat));
     const holed = new Set(this.holes.map((h) => h.boat)), about = [...this.places.values()].filter((p) => p.boat || holed.has(p.id)).map((p) => `${p.id}${holed.has(p.id) ? '*' : ''}`).sort().join();
     this.o.assets.holed = holed;
-    if (!this.k && !about) return;
-    await load();
+    if (!this.about && !about) return;
+    await this.kernel();
     const [row, , , pose, stand, round, on] = built.Boats.sizes();
-    if (row !== 16 + 1 + STATIONS * 3 + 8 || round !== ROUND || on !== ON) throw new Error('boats: the page and the kernel disagree');
+    if (row !== 16 + 1 + 8 || round !== ROUND || on !== ON) throw new Error('boats: the page and the kernel disagree');
     this.pose = pose; this.stand = stand;
-    this.k ??= new built.Boats();
     if (loaded) this.first = !!about;
     if (about !== this.about) { this.about = about; this.o.assets.rebuild(); } else this.gather();
   }
@@ -100,7 +111,7 @@ export class Floods {
       b.ids.forEach((id, i) => {
         if (!this.places.get(id)?.boat && !holed.has(id)) return;
         this.dress(b);
-        const flags = b.flags.slice(i * 3, i * 3 + 3);
+        const poles = b.flags.length / b.ids.length, flags = b.flags.slice(i * poles, (i + 1) * poles);
         const m = new THREE.Matrix4().fromArray(this.base.get(b.im) ?? b.im.array, i * 16);
         // (her flags stand where she is put, all her moving in it)
         for (const f of flags) { f.float = undefined; f.frame = m; }
@@ -108,15 +119,11 @@ export class Floods {
       });
     }
     this.list = list;
-    const at = 17 + STATIONS * 3, size = at + 8, rows = new Float32Array(list.length * size), holes: number[] = [];
+    const at = 17, size = at + 8, rows = new Float32Array(list.length * size), holes: number[] = [];
     list.forEach((a, i) => {
-      const p = this.places.get(a.id)!, s = boatOf(p.boat), o = i * size, f = a.b.float!, afloat = Number.isFinite(f.rest[a.k]) && p.buoyant !== false;
+      const p = this.places.get(a.id)!, s = boatOf(p.boat, usualOf(p.asset)), o = i * size, f = a.b.float!, afloat = Number.isFinite(f.rest[a.k]) && p.buoyant !== false;
       rows.set(a.m.elements, o);
-      rows[o + 16] = CANOE_LENGTH;
-      for (let j = 0; j < STATIONS; j++) {
-        const t = j / (STATIONS - 1), [half, top] = canoeSection(t, 0);
-        rows.set([half, canoeSection(t, Math.PI / 2)[1], top], o + 17 + j * 3);
-      }
+      rows[o + 16] = this.tell(a.b);
       let key = this.keys.get(a.id);
       if (key === undefined) this.keys.set(a.id, (key = this.keys.size + 1));
       const e = a.m.elements, sy = Math.hypot(e[4], e[5], e[6]);
@@ -343,40 +350,30 @@ export class Floods {
     memory.add('shore', this.o.most * MOST * 20);
   }
 
+  /** every open boat there is, a kind and a matrix each, for the kernel to be asked where on one a place is: as she is put; `drawn`: as the
+   *  sea holds her in the last picture */
+  private laid(drawn: boolean): { ids: string[]; at: Float32Array } {
+    const ids: string[] = [], n = this.o.assets.boats.reduce((s, b) => s + b.ids.length, 0), at = new Float32Array(n * 17);
+    for (const b of this.o.assets.boats) {
+      const kind = this.tell(b);
+      b.ids.forEach((id, i) => {
+        const o = ids.push(id) * 17 - 17, a = drawn ? this.list.find((x) => x.id === id) : undefined;
+        at[o] = kind;
+        if (a && a.on === this.drawn) at.set(a.as.elements, o + 1); else at.set((b.im.array as Float32Array).subarray(i * 16, i * 16 + 16), o + 1);
+      });
+    }
+    return { ids, at };
+  }
   /** the boat a place of the world is on, and where on her side: along her, round her (degrees), how far off it (m). As she is
    *  put; `drawn`: as the sea holds her in the last picture (a blow, a click on what is seen) */
   hit(at: THREE.Vector3, drawn = false): { id: string; along: number; round: number; off: number } | null {
-    let best: { id: string; along: number; round: number; off: number } | null = null;
-    const l = new THREE.Vector3(), m = new THREE.Matrix4();
-    for (const b of this.o.assets.boats) b.ids.forEach((id, i) => {
-      m.fromArray(b.im.array, i * 16);
-      if (drawn) { const a = this.list.find((x) => x.id === id); if (a && a.on === this.drawn) m.copy(a.as); }
-      const off0 = l.setFromMatrixPosition(m).distanceTo(at);
-      if (off0 > 12) return;
-      const sx = new THREE.Vector3().setFromMatrixScale(m), s = at.clone().applyMatrix4(m.invert()), t = s.x / CANOE_LENGTH + 0.5;
-      const [half, top] = canoeSection(t, 0), keel = canoeSection(t, Math.PI / 2)[1], c = s.z / half, u = Math.max(0, (top - s.y) / (top - keel));
-      // (over her gunwales it is that far off them: the air over her counted as her side, 23 Dec 2026)
-      const off = Math.hypot((Math.hypot(c, u) - 1) * half * sx.z, Math.max(0, s.y - top) * sx.y) + Math.max(0, Math.abs(t - 0.5) - 0.5) * CANOE_LENGTH * sx.x;
-      if (!best || off < best.off) best = { id, along: Math.min(0.98, Math.max(0.02, t)), round: (Math.min(Math.PI, Math.max(0, Math.atan2(u, c))) * 180) / Math.PI, off };
-    });
-    return best;
+    const l = this.laid(drawn), h = this.k?.hit(l.at, at.x, at.y, at.z);
+    return h?.length ? { id: l.ids[h[0]], along: h[1], round: (h[2] * 180) / Math.PI, off: h[3] } : null;
   }
-  /** where the first of her side is along a ray, between `from` and `to` m, whether the sea is over it or not: a click on her. (The place
-   *  where the ray first comes near her is short of her side, and above it where she is looked down on: a hole made there stood a hand
-   *  higher than the click, 24 Dec 2026.) Below her waterline she curves away under the sea, and the ray of a click a hand under it passes
-   *  beneath her: the plank it comes nearest is the one meant */
+  /** where the first of a boat's side is along a ray, between `from` and `to` m, the sea over it or not: a click on her (boats.rs `along`) */
   along(ray: THREE.Ray, from = 0.3, to = 60): THREE.Vector3 | null {
-    const p = new THREE.Vector3();
-    let by: { id: string; along: number; round: number; off: number } | null = null;
-    for (let t = from; t < to; t += 0.08) {
-      let h = this.hit(ray.at(t, p), true);
-      if (h && h.off < (by?.off ?? 0.5) && Math.sin((h.round * Math.PI) / 180) > 0.35 && h.along > 0.02 && h.along < 0.98) by = h;
-      if (!h || h.off > 0.12) continue;
-      for (let s = t + 0.01; s < t + 0.7; s += 0.01) { const n = this.hit(ray.at(s, p), true); if (!n || n.off > h.off) break; h = n; t = s; }
-      if (h.off > 0.035) { t += 0.3; continue; }      // (past her end, or over her gunwale)
-      return ray.at(t, p);
-    }
-    return by && (this.spot(by.id, by.along, by.round, true)?.at ?? null);
+    const { origin: o, direction: d } = ray, p = this.k?.along(this.laid(true).at, o.x, o.y, o.z, d.x, d.y, d.z, from, to);
+    return p?.length ? new THREE.Vector3(p[0], p[1], p[2]) : null;
   }
   /** a boat as the sea holds her in the last picture; null: none, or nothing about her is worked out */
   stands(id: string): THREE.Matrix4 | null { const a = this.list.find((x) => x.id === id); return a && a.on === this.drawn ? a.as : null; }
@@ -385,14 +382,15 @@ export class Floods {
     for (const b of this.o.assets.boats) {
       const i = b.ids.indexOf(boat);
       if (i < 0) continue;
-      const m = (drawn ? this.stands(boat) : null) ?? new THREE.Matrix4().fromArray(b.im.array, i * 16), a = (round * Math.PI) / 180, [z, y] = canoeSection(along, a), [half, top] = canoeSection(along, 0), keel = canoeSection(along, Math.PI / 2)[1];
-      return { at: new THREE.Vector3((along - 0.5) * CANOE_LENGTH, y, z).applyMatrix4(m), out: new THREE.Vector3(0, -Math.sin(a) * half, Math.cos(a) * (top - keel)).transformDirection(m) };
+      const m = (drawn ? this.stands(boat) : null)?.elements, v = this.k?.spot(this.tell(b), m ? new Float32Array(m) : (b.im.array as Float32Array).subarray(i * 16, i * 16 + 16), along, (round * Math.PI) / 180);
+      return v?.length ? { at: new THREE.Vector3(v[0], v[1], v[2]), out: new THREE.Vector3(v[3], v[4], v[5]) } : null;
     }
     return null;
   }
   /** she is struck at a place of the world (src/shore/boats.ts BLOWS): the holes she has now, for whoever keeps them (the game for
    *  the while, the editor as things of their own). One near another joins it. null: no boat there */
   async strike(at: THREE.Vector3, blow: { r: number; long: number }, near = 0.6): Promise<{ boat: string; holes: HullHoleRec[] } | null> {
+    await this.kernel();
     let h = this.hit(at, true);
     if (!h || !Number.isFinite(blow.r + blow.long)) return null;
     let i = this.list.findIndex((a) => a.id === h!.id);
@@ -410,8 +408,7 @@ export class Floods {
       const p = this.places.get(h.id);
       if (!p) return null;
       this.places.set(h.id, { ...p, boat: p.boat ?? {} });
-      await load();
-      this.k ??= new built.Boats();
+      await this.kernel();
       this.gather();
       i = this.list.findIndex((a) => a.id === who);
       if (i < 0) return null;

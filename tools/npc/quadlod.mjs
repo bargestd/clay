@@ -1,24 +1,28 @@
-// The quad bike's middle and far levels (tools/npc/quad.py): its near level's triangles reduced by meshoptimizer to a
-// count, or until a surface would move `err` metres, across seams (Permissive) and dropping small loose pieces the error
-// allows (Prune). Unlike midlod.mjs (the cars') no edge between parts is held: a quad is a hundred small tubes and
-// brackets whose edges alone are thousands of triangles; quad.py gives each kept triangle one part afterwards.
-//   node tools/npc/quadlod.mjs <in.bin> <out.bin> <triangles> <err>      (the files as midlod.mjs has them)
+// The quad bike's three levels (tools/npc/quad.py) by Kobina's remesher (CLAUDE.md, "Every model from outside goes through the
+// remesher"), in triangles, each level from the source itself. His core as it is built for the editor (src/wasm/remesh), in Node.
+//   node tools/npc/quadlod.mjs <in.bin> <out.bin> <keep | whole> <triangles>
+// in: u32 vertices, triangles; positions f32x3, normals f32x3, uvs f32x2, colours f32x4, indices u32x3, a number a triangle u32.
+// keep: the near level. Its creases, its atlas places, its colours and the lines between its parts stay as they are (his Keep UVs reduction), but for
+//   that it stops at about 5,400 triangles: a quad is a hundred small tubes, brackets and panels.
+// whole: the lower levels. The surface alone, the lines between parts let go; quad.py reads each part and colour off the source again.
+// out: u32 vertices, triangles, f32 how far off it is, on the whole and at most (m); keep: the same arrays and normals f32x3 at the end;
+// whole: positions, normals, indices.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { MeshoptSimplifier as M } from 'meshoptimizer';
+import { initSync, Remesher } from '../../src/wasm/remesh/remesh_core.js';
 
-const [inPath, outPath, most, err] = process.argv.slice(2);
-await M.ready;
-const b = readFileSync(inPath);
-let at = 0;
-const take = (bytes) => { const s = b.buffer.slice(b.byteOffset + at, b.byteOffset + at + bytes); at += bytes; return s; };
-const [n, ni] = new Uint32Array(take(8));
-const pos = new Float32Array(take(n * 12)), nrm = new Float32Array(take(n * 12));
-const col = new Uint8Array(take(n * 3));
-take(n);
-at += (4 - (at % 4)) % 4;
-const idx = new Uint32Array(take(ni * 4));
-const attr = new Float32Array(n * 6);
-for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { attr[i * 6 + k] = nrm[i * 3 + k]; attr[i * 6 + 3 + k] = col[i * 3 + k] / 255; }
-const [out, e] = M.simplifyWithAttributes(idx, pos, 3, attr, 6, [0.05, 0.05, 0.05, 0.15, 0.15, 0.15], null, Number(most) * 3, Number(err), ['ErrorAbsolute', 'Permissive', 'Prune']);
-writeFileSync(outPath, Buffer.from(out.buffer, out.byteOffset, out.byteLength));
-console.error(`  quadlod: ${ni / 3} -> ${out.length / 3} triangles, ${(e * 1000).toFixed(1)} mm`);
+const [from, to, how, most] = process.argv.slice(2);
+initSync({ module: readFileSync(new URL('../../src/wasm/remesh/remesh_core_bg.wasm', import.meta.url)) });
+const b = readFileSync(from), nv = b.readUInt32LE(0), nt = b.readUInt32LE(4), none = new Float32Array(0);
+let o = 8;
+const take = (T, n) => { const a = new T(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + n * 4)); o += n * 4; return a; };
+const pos = take(Float32Array, nv * 3), nrm = take(Float32Array, nv * 3), uv = take(Float32Array, nv * 2), col = take(Float32Array, nv * 4), idx = take(Uint32Array, nt * 3), mat = take(Uint32Array, nt);
+const R = new Remesher(), keep = how === 'keep';
+// (its own normals near by: its creases are where its maker had them; the lower levels' are made anew at a 40 degree crease)
+R.set_geometry(pos, keep ? nrm : none, keep ? uv : none, keep ? col : none, idx, mat);
+const said = JSON.parse(keep ? R.decimate_keep_uv(+most, 40) : R.decimate(+most, 40));
+if (!keep) R.unwrap(180, 40, 0.001);
+const p = R.positions(), n = R.normals(), i = R.indices(), head = Buffer.alloc(16);
+head.writeUInt32LE(p.length / 3, 0); head.writeUInt32LE(i.length / 3, 4); head.writeFloatLE(said.deviation, 8); head.writeFloatLE(said.deviationMax, 12);
+const parts = keep ? [p, R.uvs(), R.colors(), i, R.tri_materials(), n] : [p, n, i];
+writeFileSync(to, Buffer.concat([head, ...parts.map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength))]));
+console.error(`  quadlod ${how}: ${nt} -> ${i.length / 3} triangles, ${(said.deviation * 1000).toFixed(2)} mm off, ${(said.deviationMax * 1000).toFixed(1)} at most`);

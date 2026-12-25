@@ -10,7 +10,7 @@ import { fitScale, fitTargetFor } from '../editor/vendor/sculptor/modules/assets
 import { protoTemplate } from '../editor/vendor/sculptor/modules/assets/proceduralAssets';
 import type { AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
-import { craftTemplate, isCraft } from './craft';
+import { anyDesign, craftTemplate, designOf, isAfloat, isCanoe, isCraft, lies, type CraftData } from './craft';
 import { Kit, L, type Surf } from './kit/build';
 import { isKit, kitModel } from './kit/models';
 
@@ -25,8 +25,9 @@ export interface MatData {
 }
 export interface PartData { slot: Slot; attrs: Record<string, AttrData>; index: Uint16Array | Uint32Array | null; material?: MatData }
 /** a model: its parts, its box (min x y z, max x y z, in its own frame), the scale that fits it to its category; `lods`: its leaner
- *  levels, each drawn from `far` (m) on; `hull`: a boat's inside as a volume (wasm/accra-sea craft.rs hull) */
-export interface TemplateData { parts: PartData[]; box: number[]; fit: number; bytes: number; lods?: { far: number[]; parts: PartData[][] }; hull?: Float32Array }
+ *  levels, each drawn from `far` (m) on; `hull`: a boat's inside as a volume (wasm/accra-sea craft.rs hull), `craft`: what else is known of
+ *  her; `draft`: it floats, its origin that deep under the water's level (m) */
+export interface TemplateData { parts: PartData[]; box: number[]; fit: number; bytes: number; lods?: { far: number[]; parts: PartData[][] }; hull?: Float32Array; craft?: CraftData; draft?: number }
 /** what the page says a model is (its library entry) */
 export interface ModelDef { kind: 'procedural' | 'gltf' | 'group'; proto?: string; url?: string; category: string }
 
@@ -46,11 +47,10 @@ export interface BatchData {
 
 export const BLOCK = 500;
 
-/** what floats, and how deep it sits (m: its model's origin under the water's level): the props kit's whole canoes
- *  (their keel 0.05 m over the origin amidships, so 0.23 m in the water; not the broken ones), its jet skis and Clay's mooring buoy */
-export function floatDraft(asset: string): number | null {
-  return asset.startsWith('accra/canoe#') ? 0.28 : asset.startsWith('accra/jetski#') ? 0.2 : asset === 'proc/buoy' ? 0.25 : null;
-}
+/** what floats: the whole craft (src/render/craft.ts; how deep each lies is its template's `draft`, worked out from what it weighs) and Clay's
+ *  mooring buoy */
+export const canFloat = (asset: string): boolean => asset === 'proc/buoy' || isAfloat(asset);
+export const BUOY_DRAFT = 0.25;
 
 /** the water at a point: its level (m), sea (0) or inland (1), and how deep it is there (m), or null on land */
 export type WaterAt = (x: number, y: number) => { level: number; kind: 0 | 1; depth: number } | null;
@@ -223,7 +223,7 @@ export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?
     const sz = rootBox.getSize(new THREE.Vector3());
     fit = fitScale([sz.x, sz.y, sz.z], fitTargetFor(def.category));
   }
-  return { parts, box: rootBox.isEmpty() ? [0, 0, 0, 0, 0, 0] : [...rootBox.min.toArray(), ...rootBox.max.toArray()], fit, bytes };
+  return { parts, box: rootBox.isEmpty() ? [0, 0, 0, 0, 0, 0] : [...rootBox.min.toArray(), ...rootBox.max.toArray()], fit, bytes, ...(canFloat(id) ? { draft: BUOY_DRAFT } : {}) };
 }
 
 /** every typed array of a template (to transfer it) */
@@ -237,10 +237,13 @@ export function transferOf(t: TemplateData): ArrayBuffer[] {
   return [...out];
 }
 
-const UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
+const UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), M = new THREE.Matrix4();
+
+/** the model a placement is drawn with: a canoe's of any design (null: a landmark's) */
+export const modelOf = (p: AssetPlace): string | null => { const a = drawnAsset(p); return a && anyDesign(a); };
 
 /** a placement's matrix: on the ground (its model's lowest point at its foot), turned, stretched, fitted; or, keeping its
- *  model's own origin, at its height (`abs`) */
+ *  model's own origin, at its height (`abs`). A craft on the ground lies along it (craft.ts lies) */
 export function placementMatrix(p: AssetPlace, box: number[], fit: number, terrain: TerrainSampler, out: THREE.Matrix4): THREE.Matrix4 {
   const f = p.fit === false ? 1 : fit;
   if (p.abs !== undefined) return out.compose(V.set(p.x, p.abs + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
@@ -250,17 +253,20 @@ export function placementMatrix(p: AssetPlace, box: number[], fit: number, terra
 }
 
 /** the placements as batches (by model, block and whether afloat), their matrices and colours, from the models' boxes */
-export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box: number[]; fit: number; kit: boolean }>, terrain: TerrainSampler,
+export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box: number[]; fit: number; kit: boolean; draft?: number }>, terrain: TerrainSampler,
   waterAt?: WaterAt, holed?: ReadonlySet<string>): BatchData[] {
   const by = new Map<string, { asset: string; bx: number; by: number; float: boolean; its: AssetPlace[] }>();
   /** where a placement afloat is: on the water at its level, sunk by its draft */
   const water = new Map<AssetPlace, { level: number; kind: 0 | 1; depth: number }>();
   for (let p of list) {
-    const asset = drawnAsset(p);
+    const asset = modelOf(p);
     if (p.hidden || !asset || !models.has(asset)) continue;
     // (a thing that floats, placed over the water, floats: at the water's level, riding its waves, its lift on top; one
     // made not to float lies on the ground under the water)
-    const draft = p.buoyant === false ? null : floatDraft(asset), w = draft !== null && waterAt ? waterAt(p.x, p.y) : null;
+    const draft = p.buoyant === false ? null : models.get(asset)!.draft ?? null, on = draft !== null && waterAt ? waterAt(p.x, p.y) : null;
+    // (a craft only where the ground is under it: the classes are 10 m cells, and where a lagoon's mouth has moved, or on a bank, they say
+    // water over dry sand; she hung in the air there, riding waves)
+    const w = on && isCraft(asset) && on.level < terrain.heightAt(p.x, p.y) + 0.05 ? null : on;
     if (w && draft !== null) { p = { ...p, float: true, abs: w.level - draft }; water.set(p, w); }
     // (a boat with a hole in her is drawn by the program of those afloat, wherever she lies: it is the one that cuts it)
     const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = (!!p.float && (isKit(asset) || draft !== null)) || !!holed?.has(p.id), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
@@ -279,6 +285,8 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
       placementMatrix(p, t.box, t.fit, terrain, m);
       m.toArray(mats, k * 16);
       if (cols && p.colour) { c.set(p.colour); cols.set([c.r, c.g, c.b], k * 3); }
+      // (a canoe's design with it: kit/material.ts KIT_CRAFT)
+      if (cols && isCanoe(asset)) cols[k * 3] += 2 * designOf(drawnAsset(p)!);
       const s = Math.max(...p.scale) * (p.fit === false ? 1 : t.fit);
       big = Math.max(big, ...p.scale);
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(r * s));

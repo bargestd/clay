@@ -9,7 +9,7 @@ export function eye(from: THREE.Vector3, to: THREE.Vector3): void {
   const S = s(), d = to.clone().sub(from), h = S.ground.heightAt(from.x, -from.z);
   S.look(from.x, -from.z, from.y - h, (Math.atan2(d.x, -d.z) * 180) / Math.PI, (Math.atan2(d.y, Math.hypot(d.x, d.z)) * 180) / Math.PI);
 }
-export async function lay(boat: object, holes: object[], out = 26, turn = 0, n = 0): Promise<void> { await s().boats([{ along: 0, out, turn, n, boat, holes }]); }
+export async function lay(boat: object, holes: object[], out = 26, turn = 0, n = 0, asset?: string): Promise<void> { await s().boats([{ along: 0, out, turn, n, asset, boat, holes }]); }
 /** her own frame now: middle at the rail's height, ahead (to the bow) and to the side the first hole is on */
 export function her(id = 'boat0', round = 40): { mid: THREE.Vector3; fore: THREE.Vector3; side: THREE.Vector3 } {
   const F = s().floods, bow = F.spot(id, 0.06, 20).at, aft = F.spot(id, 0.94, 20).at, bow2 = F.spot(id, 0.06, 160).at, aft2 = F.spot(id, 0.94, 160).at;
