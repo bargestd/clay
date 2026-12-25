@@ -64,6 +64,18 @@ def built(P, idx, J, n):
         edge = np.minimum(np.minimum(np.arange(rs), np.arange(rs)[::-1])[:, None], np.minimum(np.arange(cs), np.arange(cs)[::-1])[None]) == 0
         c0 = np.stack([np.zeros((rs, cs)), np.full((rs, cs), 1.08), G[..., 2]], 2); G = np.where(edge[..., None], G + (c0 - G) / np.linalg.norm(c0 - G, axis=2, keepdims=True) * 0.013, G)
     V.append((*sheet(G, box(rs, cs, (0.02, 0.98), (0.98, 0.52)), flip=False), None, 4, 90))
+    over = lambda *vs: [caster(v[0], v[3]) for v in vs]; lay = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
+    def clear(F, on, gap=0.006, o=np.array([0, 1.08, 0]), ax=np.array([0, 0, 1.0]), most=0.05):
+        """a coarse sheet's corners moved out until the whole of it, not its corners alone, stands `gap` off the surfaces `on` (seen from the axis `ax` through `o`): its flat
+        pieces cut inside the horse's round and let what is under them through"""
+        G = F.reshape(-1, 3).copy(); ix = sheet(F, np.zeros((*F.shape[:2], 2)))[3]; out = lambda p: (p - o) - ((p - o) @ ax)[:, None] * ax
+        for _ in range(12):
+            p = np.einsum('kc,tcx->tkx', lay, G[ix]).reshape(-1, 3); d = out(p); r = np.linalg.norm(d, axis=1); d /= r[:, None]; a = p - d * r[:, None]; top = np.fmax.reduce([c(a, d) for c in on])
+            need = np.nan_to_num(top + gap - r); need[need > most] = 0 # (that far off is another part, the neck seen past the throat)
+            need = need.reshape(len(ix), -1).clip(0); push = np.zeros(len(G)); np.maximum.at(push, ix, (need[..., None] * lay / (lay ** 2).sum(1)[:, None]).max(1))
+            if push.max() < 1e-4: break
+            d = out(G); G += d / np.linalg.norm(d, axis=1, keepdims=True) * push[:, None]
+        return G.reshape(F.shape)
     ztop = lambda q: float(np.nanmax(cast(np.array([[0, 1.08, q]]), np.array([[0, 1.0, 0]])))) + 1.08
     seatz = -0.13; seaty = ztop(seatz) + 0.055
     # the saddle: a seat between a low pommel and a cantle, flaps down the sides
@@ -76,33 +88,35 @@ def built(P, idx, J, n):
         for s in (-1, 1): # the flaps
             c2, r2 = [(9, 9), (5, 5), (3, 3)][n]; F = ring(np.linspace(-0.20, 0.13, c2), s * np.linspace(0.50, 1.72, r2), off=0.024)
             k = np.linspace(0, 1, r2)[None, :]; mid = -0.02; F[..., 2] = mid + (F[..., 2] - mid) * (1 - 0.35 * np.clip(k - 0.55, 0, 1) ** 1.5 * 3) + 0.03 * k
+            if n == 2: F = clear(F, over(V[0]))
             V.append((*sheet(F, box(c2, r2, (0.50, 0.02), (0.74, 0.46)), flip=s > 0), None, 5, 84))
     # the girth, all the way round behind the elbows
     c, r = [(33, 3), (17, 2), (11, 2), (0, 0)][n]
     if c:
-        zg = np.linspace(0.02, 0.105, r); g = ring(zg, np.linspace(-np.pi, np.pi, c), off=0.007); V.append((*sheet(g, box(r, c, (0.76, 0.02), (0.98, 0.46)).transpose(0, 1, 2)), None, 5, 70))
+        zg = np.linspace(0.02, 0.105, r); g = ring(zg, np.linspace(-np.pi, np.pi, c), off=0.007) if n < 2 else clear(ring(zg, np.linspace(1.75, 2 * np.pi - 1.75, c), off=0.006), [cast], 0.004); V.append((*sheet(g, box(r, c, (0.76, 0.02), (0.98, 0.46)).transpose(0, 1, 2)), None, 5, 70))
     # stirrups: a strap over the flap and an iron the foot stands in
     out = []
     for s in (-1, 1):
         top = ring(np.array([0.0]), np.array([s * 1.0]), off=0.04)[0, 0]; foot = np.array([s * (abs(ring(np.array([0.02]), np.array([s * 1.75]), off=0.055)[0, 0, 0]) + 0.02), 0.745, 0.03]); out.append(foot)
         if n == 3: continue
-        m = [7, 4, 2][n]; k = np.linspace(0, 1, m)[:, None]; mid = ring(np.array([0.0]), np.array([s * 1.55]), off=0.042)[0, 0]; C = (1 - k) ** 2 * top + 2 * k * (1 - k) * (mid + [s * .02, 0, 0]) + k ** 2 * (foot + [0, 0.13, 0]); w = np.array([0, 0, 0.016])
-        V.append((*sheet(np.stack([C - w, C + w], 1), box(m, 2, (0.80, 0.02), (0.86, 0.46)), flip=s < 0), None, 5, 60))
-        if n < 2:
-            a = np.linspace(0, 2 * np.pi, [15, 9][n]); q = np.stack([foot[0] + 0.0 * a, foot[1] + 0.062 + 0.066 * np.cos(a), foot[2] + 0.058 * np.sin(a)], 1); q[:, 1] = np.maximum(q[:, 1], foot[1]); V.append((*tube(q, 0.0055, [6, 4][n], (0.9, 0.1), (0.95, 0.2)), 'spine', 7, 110))
+        m = [7, 4, 4][n]; k = np.linspace(0, 1, m)[:, None]; mid = ring(np.array([0.0]), np.array([s * 1.55]), off=0.042)[0, 0]; C = (1 - k) ** 2 * top + 2 * k * (1 - k) * (mid + [s * .02, 0, 0]) + k ** 2 * (foot + [0, 0.13, 0]); w = np.array([0, 0, 0.016])
+        B = np.stack([C - w, C + w], 1); B = clear(B, [cast, *over(V[0], V[2 if s < 0 else 3])], 0.005) if n == 2 else B
+        V.append((*sheet(B, box(m, 2, (0.80, 0.02), (0.86, 0.46)), flip=s < 0), None, 5, 60))
+        if n < 3:
+            a = np.linspace(0, 2 * np.pi, [15, 9, 7][n]); q = np.stack([foot[0] + 0.0 * a, foot[1] + 0.062 + 0.066 * np.cos(a), foot[2] + 0.058 * np.sin(a)], 1); q[:, 1] = np.maximum(q[:, 1], foot[1]); V.append((*tube(q, 0.0055, [6, 4, 3][n], (0.9, 0.1), (0.95, 0.2)), 'spine', 7, 110))
     # the halter: a noseband, a band behind the ears, cheeks between them, a throat strap
     hd, tl = np.array(J['head'][bone['head']]), np.array(J['tail'][bone['jaw']]); ax = np.array([0, tl[1] - hd[1], tl[2] - hd[2]]); L = np.linalg.norm(ax); ax /= L; fw = np.array([0, -ax[2], ax[1]]); fw = fw if fw[2] > 0 else -fw
     def band(at, tilt, wide, c, off=0.005, cut=(0, 2 * np.pi)):
         o = hd + ax * L * at + fw * 0.0; a = np.linspace(*cut, c); e = fw * np.cos(tilt) + ax * np.sin(tilt); d = np.array([1.0, 0, 0])[None] * np.sin(a)[:, None] + e[None] * np.cos(a)[:, None]
         R = cast(np.repeat(o[None], c, 0), d, 0.32)[None]; R = fill(R)[0] + off; p = o + d * R[:, None]; w = np.cross(np.gradient(p, axis=0), d); w /= np.linalg.norm(w, axis=1, keepdims=True) + 1e-9
         return np.stack([p - w * wide / 2, p + w * wide / 2], 0), p
-    c = [21, 13, 7, 0][n]
+    c = [21, 13, 11, 0][n]; hug = lambda G: clear(G, [cast], 0.003, hd, ax, 0.015) if n == 2 else G
     if c:
-        nose, np_ = band(0.66, 0.10, 0.022, c); V.append((*sheet(nose, box(2, c, (0.88, 0.02), (0.92, 0.46))), 'head', 6, 90))
-        poll, pp = band(0.13, -0.42, 0.022, c); V.append((*sheet(poll, box(2, c, (0.93, 0.02), (0.97, 0.46))), 'head', 6, 90))
+        nose, np_ = band(0.66, 0.10, 0.022, c); V.append((*sheet(hug(nose), box(2, c, (0.88, 0.02), (0.92, 0.46))), 'head', 6, 90))
+        poll, pp = band(0.13, -0.42, 0.022, c); V.append((*sheet(hug(poll), box(2, c, (0.93, 0.02), (0.97, 0.46))), 'head', 6, 90))
         for s in (-1, 1): # (a cheek strap: along the skin between the two bands)
-            m = [7, 4, 2][n]; A, B = np_[np.argmax(np_[:, 0] * s)], pp[np.argmax(pp[:, 0] * s)]; k = np.linspace(0, 1, m)[:, None]; C = A + (B - A) * k; o = C * [0, 1, 1]; R = cast(o, np.repeat([[float(s), 0, 0]], m, 0), 0.3)[None]
-            C[:, 0] = s * (fill(R)[0] + 0.006) if not np.isnan(R).all() else C[:, 0]; w = fw * 0.010; V.append((*sheet(np.stack([C - w, C + w], 1), box(m, 2, (0.88, 0.02), (0.92, 0.46)), flip=s < 0), 'head', 6, 90))
+            m = [7, 4, 4][n]; A, B = np_[np.argmax(np_[:, 0] * s)], pp[np.argmax(pp[:, 0] * s)]; k = np.linspace(0, 1, m)[:, None]; C = A + (B - A) * k; o = C * [0, 1, 1]; R = cast(o, np.repeat([[float(s), 0, 0]], m, 0), 0.3)[None]
+            C[:, 0] = s * (fill(R)[0] + (0.006 if n < 2 else 0.010)) if not np.isnan(R).all() else C[:, 0]; w = fw * 0.010; V.append((*sheet(np.stack([C - w, C + w], 1), box(m, 2, (0.88, 0.02), (0.92, 0.46)), flip=s < 0), 'head', 6, 90))
     bit = [np_[np.argmax(np_[:, 0] * s)] if c else np.array([s * 0.07, 1.28, 0.9]) for s in (-1, 1)]; hand = np.array([0, seaty + 0.20, seatz + 0.30])
     # (every sheet faced away from what it lies on: the barrel's middle, or the head's; the reins and the lead are the ropes the
     # worker hangs between hands and halter: wasm/accra-animals riders.rs)

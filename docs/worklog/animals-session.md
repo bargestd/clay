@@ -125,8 +125,15 @@ own, vertex part code -1). Eyeballs and noses that shine: `wet` in `models.json`
   level's picture, laid out for another shape; those presets now draw the shape the picture belongs to (`src/animals/animals.ts`).
   Checked by the beach session (22 Dec, about 22:20): type check clean; in the playground chestnut, bay, red cattle, calf, village
   dog, poodle and goat whole on Low, Medium and High; bay and chestnut with saddle and rider right on Medium and High.
-- **OPEN, Low only, close up:** the bay's saddle cloth comes through the saddle's flap (ragged lower edge); the chestnut's is right.
-- Not seen: the led horse in the game itself on Low and Medium after the fix.
+- Fixed 25 Dec 2026: the tack's third level (`tools/animals/tack.py`, drawn close up on Low, further off on the others). Its flat
+  pieces cut inside the horse's round, so the bay's cloth showed through the flap (up to 5.6 mm under it), the girth was mostly
+  buried, the strap sank into the flap and the chestnut's halter was in bits. `clear()` now moves a coarse piece's corners out until
+  all of it stands off what is under it; the girth is built only where it shows; the stirrup irons are there at this level too.
+  180 -> 284 triangles a saddled horse at that level, 6 KB of pack; every other shape in the pack is byte for byte the same.
+  Seen: playground on Low, both horses, 16 views each, and the bay ridden at a trot; in the game at Labadi on Low, a led bay with its
+  rider and a standing chestnut, 6 views (docs/screens/look/animals-saddle, animals-saddle-game). The bay's noseband stands 1 to
+  2 cm off its nose at this level. Frame cost not measured (measuring is paused).
+- Not seen: the led horse in the game itself on Medium after the coat fix.
 - Not measured: the frame cost of these four. Kobina asked on 22 Dec to pause measuring and free the machine.
 
 ## Known limits
