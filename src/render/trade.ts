@@ -651,9 +651,10 @@ export class Trade {
     if (m.castShadow) {
       m.customDepthMaterial = this.depth;
       // (the shadow pass ends before its painted drinks: tools/trade/pack.py)
+      // and it alone draws the ones at the end of the list, whose own picture is made of pieces or is out of the view
       const casts = this.pack!.casts[k];
-      m.onBeforeShadow = () => { g.drawRange.count = casts; };
-      m.onAfterShadow = () => { g.drawRange.count = Infinity; };
+      m.onBeforeShadow = () => { g.drawRange.count = casts; m.count = this.casting[k]; };
+      m.onAfterShadow = () => { g.drawRange.count = Infinity; m.count = this.seen[k]; };
     }
     m.receiveShadow = !(flag & CLEAR) || (flag & NEAR_AT) !== 0;
     // (glass and film over the bottles that stand behind them, which hide what is behind them)
@@ -671,6 +672,9 @@ export class Trade {
     return o;
   }
 
+  /** each mesh's instances in the picture, and with those that only throw their shadow into it */
+  private readonly seen: number[] = [];
+  private readonly casting: number[] = [];
   private readonly depth: THREE.MeshDepthMaterial;
   private readonly told = { say: (): void => {} };
   /** resolves once the city's own are in: world.json's edits are laid over them then */
@@ -792,7 +796,7 @@ export class Trade {
 
   setShown(on: boolean): void {
     this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
+    this.meshes.forEach((m, k) => { if (m) m.visible = on && this.casting[k] + this.seen[k] > 0; });
     if (this.drinks) this.drinks.group.visible = on;
   }
   /** stands at the near level at most (Quality.tradeNearCap), changed while running: an A/B in one page */
@@ -812,7 +816,11 @@ export class Trade {
     if (++this.frontsAt > 180 && core.fronts_moved()) { this.frontsAt = 0; this.version++; }
     const step = this.step;
     if (!this.dirty && Math.abs(p.x - this.lastX) < step && Math.abs(p.z - this.lastZ) < step && Math.abs(p.y - this.lastY) < step
-      && Math.abs(hour - this.lastHour) < HOUR && this.cullVersion === viewCull.version) return;
+      && Math.abs(hour - this.lastHour) < HOUR && this.cullVersion === viewCull.version) {
+      // (the same stands, the eye a step nearer to a drink or further: their drinks dealt to their meshes again, no more)
+      if (this.drinks && p.distanceToSquared(this.dealtAt) > this.dealt) { core.deal_drinks(p.x, p.y, p.z); this.serve(core, p); }
+      return;
+    }
     this.dirty = false;
     // (what is shut for the night and gone is not solid either: asked for again at each half hour)
     if (Math.floor(hour * 2) !== this.halfHour) {
@@ -825,8 +833,8 @@ export class Trade {
     viewCull.pack(this.view, 0);
     core.select(this.view, p.x, p.y, p.z, this.near, this.far * MID, this.far, hour);
     if (this.close > 0) this.step = Math.min(REFRESH, Math.max(CLOSE_STEP, core.closest() - this.close));
-    // (a bottle near enough to read goes from one level to the next within half a metre)
-    if (this.drinks) this.step = Math.min(this.close > 0 ? this.step : REFRESH, core.drinks_step());
+    // (sooner where a stand comes within its drinks' reach, or one was left out for being beside the view)
+    this.step = Math.min(this.close > 0 ? this.step : REFRESH, core.stands_step());
     // (stands come in reach for the first time: the ground under them, then the lists at the next frame)
     const n = core.asked();
     if (n) {
@@ -839,15 +847,16 @@ export class Trade {
     this.group.position.set(core.origin_x(), 0, -core.origin_y());
     this.group.updateMatrix();
     const buf = this.mem.buffer;
-    this.drinks?.show(core, buf, true);
+    this.serve(core, p);
     for (let i = 0; i < 3; i++) this.shown[i] = core.at_level(i);
     for (let k = 0; k < this.meshes.length; k++) {
       const c = core.count(k);
       let m = this.meshes[k];
       if (c && (!m || c > m.instanceMatrix.count)) m = this.mesh(k, Math.max(8, Math.ceil(c * 1.5)));
       if (!m) continue;
-      m.count = c;
-      m.visible = this.visible && c > 0;
+      this.casting[k] = m.castShadow ? c : 0; this.seen[k] = core.seen(k);
+      m.count = this.seen[k];
+      m.visible = this.visible && this.casting[k] + this.seen[k] > 0;
       if (!c) continue;
       const a = m.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute, l = m.geometry.getAttribute('aLit') as THREE.InstancedBufferAttribute;
       (m.instanceMatrix.array as Float32Array).set(new Float32Array(buf, core.mats_ptr(k), c * 16));
@@ -857,6 +866,16 @@ export class Trade {
       (l.array as Float32Array).set(new Float32Array(buf, core.lits_ptr(k), c));
       l.clearUpdateRanges(); l.addUpdateRange(0, c); l.needsUpdate = true;
     }
+  }
+
+  /** where the eye was when the drinks were dealt to their meshes, and how far it may go before they are again (squared) */
+  private readonly dealtAt = new THREE.Vector3();
+  private dealt = Infinity;
+  private serve(core: TradeCore, p: THREE.Vector3): void {
+    if (!this.drinks) return;
+    this.drinks.show(core, this.mem!.buffer);
+    this.dealtAt.copy(p);
+    this.dealt = core.drinks_step() ** 2;
   }
 
   get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; this.drinks?.group.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }

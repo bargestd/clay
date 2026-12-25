@@ -15,7 +15,7 @@ import type { StreetLife } from '../npc/life';
 import { memory } from '../stream/memory';
 import { tradeMaterial, type Trade } from './trade';
 import { closeClearMaterial } from './tradeClose';
-import { BOTTLE_REC, bottleGeometry } from './tradeBottles';
+import { BOTTLE_REC, bottleMesh } from './tradeBottles';
 import KINDS from './tradeKinds.json';
 import { warmPrograms } from './warm';
 
@@ -27,8 +27,9 @@ const MAX_BASES = 8;
 const NB = 18, BAND = ANIM_BAND, HEAD = 4;
 /** a pan of bottles is packed so many ways, a carrier's for good */
 const LOOKS = 4;     // (trade.ts SEEN_GLSL knows it: a load's painted drinks)
-/** rings, sides and cap sides of a carried bottle, close and near (src/render/tradeDrinks.ts has the stands') */
-const BOTTLES = [[40, 28, 63], [12, 10, 21]];
+/** which of the drinks' meshes (tradeBottles.ts MESHES) a carried bottle is drawn on, one for all in a list: close by (Quality.tradeClose),
+ *  and near; and near where there is no close form (Low, Medium), at arm's length too */
+const CLOSE = 1, NEAR = 4, NEAR_ALONE = 3;
 
 const pars = (frames: number, animW: number, bottles = false) => /* glsl */ `
         uniform highp sampler2D uLife; uniform highp sampler2D uAnim;
@@ -111,7 +112,7 @@ export class TradeLoads {
       const tex = new THREE.DataTexture(packs.subarray(0, row * wide * BOTTLE_REC), wide * BOTTLE_REC / 4, row, THREE.RGBAFormat, THREE.FloatType);
       tex.needsUpdate = true;
       const bCarry = { pars: pars(c.frames, c.animW, true), place: BOTTLE, uniforms: { ...carry.uniforms, uPack: { value: tex } } };
-      for (const [i, [r, g, k]] of BOTTLES.entries()) bottles.push({ mat: drinks.carried(bCarry, i === 0 && far > 0), geom: bottleGeometry(r, g, k) });
+      for (const [i, k] of [CLOSE, far ? NEAR : NEAR_ALONE].entries()) bottles.push({ mat: drinks.carried(bCarry, i === 0 && far > 0), geom: bottleMesh(k) });
       memory.add('trade', packs.byteLength);
     }
     // (without the painted ones the middle mesh has, for where the real ones stand in it)

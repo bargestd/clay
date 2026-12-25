@@ -9,11 +9,16 @@
 --sheets: the labels' sheets and the water on a cold bottle as KTX2 too (public/textures/trade_bottles_{albedo,print,wet}.ktx2,
 and at half the size for Low and Medium, trade_bottles_small_*), for the game; the drinks' own page reads the drawn ones.
 
-trade_bottles.bin, little-endian: 'BTL1', u32 rows, u32 W (the table's width), u32 S (the shape's); then the table f32x4,
+trade_bottles.bin, little-endian: 'BTL2', u32 rows, u32 W (the table's width), u32 S (the shape's), u32 the
+rings' width, u32 the meshes; then the table f32x4,
 W x (3 rows a drink): its parameters (P_* below) and, from texel 64, how far round it a place is (ARC); its outline, N
 samples of (radius, height, normal out, normal up); its cap's outline, NC samples, and from texel 64 how high its liquid
 stands when it leans (LEVEL); then the shape f16x4, S x (2 rows a drink): (half its width, the hollow's, their slopes) by
-height, the same for its depth. Metres. Last, f16x4, 128 x 128: the light a round one gathers (gathered())."""
+height, the same for its depth. Metres. Then, f16x4, 128 x 128: the light a round one gathers (gathered()). Last, rings.py's:
+the rings each drink is drawn with on each of the meshes, a picture of bytes (rings.WIDE x 4, a row a drink), and from how many
+metres each of the meshes is good enough for it, f32, a drink's together: its cap on, its cap off, from right over it. How far round it is seen from how high (its reach) is
+in the parameters' texels 64 to 96, g with its cap on, b with it off, the last of them how that goes on over them; and in 97 how
+far along its outline it stands on the ground."""
 import hashlib
 import json
 import math
@@ -26,6 +31,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 import drinks as dr  # noqa: E402
+import rings  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / 'pipeline/cache/trade/bottles'
@@ -313,6 +319,7 @@ def main():
     names = dr.NAMES
     T = np.zeros((len(names) * 3, W, 4), np.float32)
     SH = np.zeros((len(names) * 2, S, 4), np.float16)
+    RING, NEED = np.zeros((len(names), rings.WIDE, 4), np.uint8), np.zeros((len(names), 3, rings.HEAD), np.float32)
     info = []
     for i, n in enumerate(names):
         d = dr.D[n]
@@ -389,12 +396,15 @@ def main():
         T[i * 3 + 1, :dr.N] = P
         T[i * 3 + 2, :dr.NC] = dr.cap(n)
         T[i * 3 + 2, 64:64 + NLEVEL, 0] = levels(n, A, B)
+        RING[i], far, most, NEED[i] = rings.fitted(n, T[i * 3:i * 3 + 3])
+        p[64:64 + rings.NF, 1], p[64:64 + rings.NF, 2], p[64 + rings.NF, 1:3] = far[0], far[1], most
+        p[65 + rings.NF, 1] = rings.stands_on(T[i * 3 + 1, :, :2] * 1000) / (dr.N - 1)
         info.append(dict(id=n, fizz=dr.FIZZ.get(n, 0.0), h=d['H'] * MM, w=2 * body * MM, d=2 * body * MM * d['flat'], fill=d['fill'] * MM, open=bool(d['open']), pet=bool(d['pet']), **({'handle': True} if 'handle' in d else {}),
                          glass=[round(float(x), 3) for x in d['glass']], drink=[round(float(x), 3) for x in tl]))
     OUT.mkdir(parents=True, exist_ok=True)
     f = OUT / 'trade_bottles.bin'
-    f.write_bytes(b'BTL1' + struct.pack('<III', len(names), W, S) + T.astype('<f4').tobytes() + SH.astype('<f2').tobytes() + gathered().astype('<f2').tobytes())
-    (ROOT / 'src/render/tradeBottles.json').write_text('{ "layers": %d, "drinks": [\n  %s\n] }\n' % (max(v['layer'] for v in where.values()) + 1, ',\n  '.join(json.dumps(k) for k in info)))
+    f.write_bytes(b'BTL2' + struct.pack('<IIIII', len(names), W, S, rings.WIDE, rings.HEAD) + T.astype('<f4').tobytes() + SH.astype('<f2').tobytes() + gathered().astype('<f2').tobytes() + RING.tobytes() + NEED.astype('<f4').tobytes())
+    (ROOT / 'src/render/tradeBottles.json').write_text('{ "layers": %d, "meshes": %s, "drinks": [\n  %s\n] }\n' % (max(v['layer'] for v in where.values()) + 1, json.dumps(rings.MESHES), ',\n  '.join(json.dumps(k) for k in info)))
     print(f'{f.name}: {f.stat().st_size // 1024} KB, {len(names)} drinks')
     if '--sheets' in sys.argv:
         sheets(max(v['layer'] for v in where.values()) + 1)

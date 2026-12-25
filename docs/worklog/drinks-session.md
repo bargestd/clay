@@ -3,7 +3,7 @@
 Kobina: "the bottles look like trash. no realistic looking plastic and glass bottles. the drinks look like shit as well.
 let's bump it up. bring in the drinks they sell by the road ... photorealitic platic and glass bottles up close. the city has
 has an alcoholic beverage brand. use it and mimic the drinks kasapreko makes"; "visual qaulity first. them high performance
-tuning"; "No benchmarks until we're ready". A session of the beaches' session. Nothing committed. **Nothing has been timed.**
+tuning"; "No benchmarks until we're ready". A session of the beaches' session. Committed in two parts ("Committed", below). **Nothing has been timed.**
 
 ## The kinds to set on counters and shelves
 
@@ -101,7 +101,8 @@ benches with a white-topped table (benches slot A, table slot B). 158 `beach-ten
 | Which stand there, drawn in the game: levels, the picture of what is behind them, the reach | `src/render/tradeDrinks.ts` |
 | Crates, tubs, cool boxes, fridge, trays, rows, loads: 53 pieces, 43 kinds, 54 lists of what may stand in a place, and the bottles on the provision shops' shelves | `tools/trade/drinks/make.py` (pictures: `art.py`) -> `recipes.json`, `kinds.json` |
 | Where each bottle stands, which it is, how full and cold, by the stand's own number | `wasm/accra-trade/src/drinks.rs` |
-| The bottles' mesh at each level (rings, segments, cap) | `wasm/accra-trade/src/bottles.rs` |
+| The bottles' six meshes, the half towards the eye; where each drink's rings lie on each, and from how near each will do | `tools/trade/bottles/rings.py` (worked out once, into `trade_bottles.bin`), `wasm/accra-trade/src/bottles.rs` (laid out for the shader) |
+| The hawkers' heaps taken down in Kobina's remesher | `lean()` in `tools/trade/pack.py`, `tools/trade/lean.mjs` |
 | The hawkers' loads | `src/render/tradeLoads.ts` |
 | What colour each drink is from far off, photographed | `tools/trade/drinks/seen.py` -> `seen.json` |
 | A bar's lamps on its goods, where they are no real lights | `wasm/accra-trade/src/barlight.rs`, `src/render/barLight.ts` |
@@ -150,11 +151,9 @@ A scan taken down for a stand (Kobina, 22 Dec: "if you need to lower tri count u
   band, cap; a can its foot, middle and top. Which drink stands in a place is the stand's own pick from the same seed as close up (`SEEN_GLSL` in
   `trade.ts`), and its colours are read off photographs of the real ones (`seen.py`), one set for under a roof and one for the open. A glass is
   painted as full as it is as a rule, and lit from above. They are the last triangles of their middle mesh and are left out of the shadow pass (`Pack.casts`).
-- Triangles a bottle by its distance (since 23 Dec, 00:20; cap, inside and drink's face counted), High and Ultra: 14,476 under 0.6 m, 4,210 to 1.2 m, 1,740 to 2.6 m, 574 to the end of
-  the real reach, 234 past it. Low and Medium: 6,624, 2,760, 1,330, 486, 234, changing at 0.44, 0.95, 1.75, 4.9 m on Low and 0.66, 1.4, 2.6, 7.4 m on Medium. Each level has room for a
-  share of `drinksMost` only (`FINE`, `PLAIN` in `src/render/tradeDrinks.ts`). The shape is cut coarser than the eye would let it be, because **the slopes are not**: each pixel reads its
-  own off the outline's table (`bWallN`, `bCapN`), so the rings pressed into a shoulder and a can's rim are whole at every level. An open glass's rim has two rings at least of its own
-  (`along` in `bottles.rs`). A plastic bottle's foot has five toes and a square bottle four corners, so the level of 1 to 1.75 m on Low (1.4 to 2.6 on Medium) has 20 sides. The soft shadows have a distance of their own (`FEET_TO`).
+- Triangles a bottle: 2,744, 1,120, 504, 248, 124 or 48, only the side towards the eye, by its own shape and its distance (since 25 Dec: "The lean meshes", below). The shape is cut coarser than the eye would let
+  it be, because **the slopes are not**: each pixel reads its own off the outline's table (`bWallN`, `bCapN`), so the rings pressed into a shoulder and a can's rim are whole on every mesh. A plastic bottle's
+  toes and a square bottle's corners have columns that stand still on them. The soft shadows have a distance of their own (`FEET_TO`).
 - **The surroundings are worked out, not read from the city's map**, whose ground is one flat colour: under a roof the thatch,
   the back wall with its shelves, the eave, posts, people outside and the sunlit ground beyond the shadow; under an umbrella
   the day all round; the board it stands on. A stand's front and whether it is open all round come with it (`recipe[24]`,
@@ -166,7 +165,7 @@ A scan taken down for a stand (Kobina, 22 Dec: "if you need to lower tri count u
   it by stand: one number, worked out once in Rust from the same lamps by the same law (`barlight.rs`), read by the goods, the bottles and the ice.
 - A bottle is a record of 16 floats in the kernel and 84 bytes an instance: place, turn, which drink, fill, cold, its own number, flags (1 cap off,
   2 under a roof, 4 nothing to throw a shadow on, 8 no wall behind, 16 a pale wall close behind, 32 its place's own wall close behind), the lamps' number.
-- One draw a level for all bottles, one for their feet, one for the ice; every shader is compiled at load.
+- One draw a mesh for all bottles (six seen through, six plain), three for the mugs' handles, one for all their feet, two for the ice; one with nothing in view is not made. Every shader is compiled at load.
 
 `Quality`: `drinks` 12 / 18 / 28 / 45 m, `drinksReal` 0 / 0 / 9 / 14 m, `drinksMost` 420 / 640 / 1,100 / 2,400 (nearest stands first).
 
@@ -308,15 +307,14 @@ metres off, and at a low chiller (every pass, 50 degrees):
 | High | 2,135 to 2,664 -> 718 to 1,458 | 6.37 -> 5.45 (its gate 6.0) |
 | Ultra | 2,933 to 4,813 -> 1,079 to 2,225 | 9.41 -> 7.78 |
 
-The playground draws the finest mesh whatever the distance (`src/playground/drinks.ts`): what a level looks like is seen in the game only.
-An idea for the tuning: a sealed bottle still carries an open one's inside and drink's face, 17 to 21% of its triangles, folded to a point.
+(Since 25 Dec the playground picks the mesh as the game does, and one grid serves for a sealed bottle's cap or an open one's inside, not both.)
 
 ### What each drink is drawn with, counted (23 Dec, 10:32 on; Kobina: "a fridge costing 5.45 million triangles is crazy work ... show me the tri count for each of these")
 
-The 5.45 million was the whole picture at one bar's fridge on Ultra (people, bar, buildings, ground), not the fridge. The bottles' own share of what is on screen, in four views at the fridges:
+The 5.45 million was the whole picture at the fullest fridge view on High (people, bar, buildings, ground), not the fridge. The bottles' own share of what is on screen, in four views at the fridges:
 0.74 to 1.49 million on High, 1.11 to 2.27 on Ultra, 0.38 to 0.66 on Medium, 0.22 to 0.42 on Low; the painted goods beside them 0.07 to 0.30.
 
-Every drink has the same mesh today, a tot as many triangles as a big water bottle, the finest only where one is within arm's length:
+Every drink had the same mesh until 25 Dec, a tot as many triangles as a big water bottle, the finest only where one was within arm's length:
 
 | Level | High, Ultra | till (High / Ultra) | Low, Medium | till (Low / Medium) |
 |---|---|---|---|---|
@@ -326,9 +324,89 @@ Every drink has the same mesh today, a tot as many triangles as a big water bott
 | 3 | 574 | 9 / 14 m | 486 | 4.9 / 7.4 m |
 | 4 | 234 | 28 / 45 m | 234 | 12 / 18 m |
 
-A mug's handle is 1,008 close up, then 100 (High, Ultra) or 252; a lump of ice 192. They are instanced already: some eight draws for every drink in view. Of a sealed bottle's triangles 17 to 21% are an open glass's inside, drawn as nothing; half of
-all are on the side turned away. Next: a mesh of its own for each shape, only on the side that faces the eye.
-The playground shows a mesh and its wires for this: `&row=a,b,c` (which drinks stand in the row), `&mesh=0..4` (the game's level), `&wire=1`, and the count in its panel; `shots.mjs` with `BOTTLES_STILL=1` holds the bubbles, so two sets of pictures can be laid over each other.
+A mug's handle was 1,008 close up, then 100 (High, Ultra) or 252; a lump of ice 192. They were instanced already: some eight draws for every drink in view. Of a sealed bottle's triangles 17 to 21% were an open glass's inside, drawn as nothing; half of
+all were on the side turned away. So, next, a mesh for each shape, only on the side that faces the eye.
+The playground shows a mesh and its wires for this: `&row=a,b,c` (which drinks stand in the row), `&mesh=0..5` (one of the six; 0..4 before 25 Dec), `&away=` (the row stood further off), `&wire=1`, and the count in its panel; `shots.mjs` with `BOTTLES_STILL=1` holds the bubbles, so two sets of pictures can be laid over each other.
+
+### The lean meshes: only the side that faces you (23 to 25 Dec; Kobina: "we need to remesh these meshes and reduce tri count by a lot. I believe we can also try half the mesh like we do for the trees")
+
+It works. No bottle's triangles are stored, so there was no mesh to put through the remesher: a bottle is a line turned about an axis, and the vertex shader lays a grid of columns and
+rings on that line. What changed is the grid:
+
+- **Only the half towards the eye** is laid, and slides round with it; a foot with toes, a square bottle and a flat one have columns that stand still on their corners. The far wall was never needed for the look: a pixel
+  finds it from the outline's table.
+- **Each drink has its own rings**, where its own outline bends, at every size of grid (`tools/trade/bottles/rings.py`, worked out once; they are in `trade_bottles.bin`). A can needs few, a ribbed water bottle many.
+- **Each is drawn on the leanest grid that still does from where the eye is**: off by less than 0.6 of a pixel at 1,080 rows in the game's own view, looked up for that drink, its cap on or off, seen from the side, from over it and
+  from under it. It was one distance for all. Low lets 1.8 times as much go, Medium 1.2.
+
+| Mesh | Triangles | A beer in glass | A can | A wine glass | Water, 500 ml | A juice tank |
+|---|---|---|---|---|---|---|
+| 0 | 2,744 | nearer than 0.4 m | 0.15 | 0.22 | 0.83 | 1.2 |
+| 1 | 1,120 | to 0.4 | to 0.45 | to 0.59 | to 2.0 | to 2.5 |
+| 2 | 504 | to 0.6 | to 0.8 | to 1.5 | to 2.5 | to 5.1 |
+| 3 | 248 | to 1.0 | to 1.8 | to 3.4 | to 3.9 | to 15 |
+| 4 | 124 | to 6.4 | to 6.9 | to 16 | to 3.9 | to 16 |
+| 5 | 48 | past that | past that | past that | past that | past that |
+
+(On High and Ultra at the game's 62 degrees, from the side; from steeply over it a finer one is taken. Before: 14,476 / 4,210 / 1,740 / 574 / 234 for every drink alike, at 0.6, 1.2, 2.6, 9 and 28 m.) A mug's handle 1,008 and 100 -> 288 and 48, a lump
+of ice 192 -> 192 near and 48 past 1.4 m. The feet's shadows are one square each, in one draw of their own.
+
+- **Nothing is made for a drink that is out of view.** Over half of those near the eye were behind it or beside it. They are dealt to the meshes again after a turn of 5 degrees or a step (`Drinks::deal`), without being laid again. The same for the stands'
+  middle meshes, on every preset: out of the picture they only cast (`PAST_OUT`, `ROUND`, `BESIDE` in `lib.rs`). In a fridge seen from behind none is drawn.
+- **The hawkers' heaps went through the remesher** (`lean()` in `tools/trade/pack.py`, `tools/trade/lean.mjs`; from the made mesh itself, at 1.0 mm): the pan of bofrot 8,756 -> 4,240 triangles (0.21 mm off on average, 0.95 at most), of nkate 11,760 -> 8,356
+  (0.08, 0.99), the heap of bofrot on a stand 11,440 -> 6,558 (0.18, 0.99). A step further, 1.5 mm (3,655 / 7,964 / 5,200), the balls had corners at 0.4 m, so 1.0 it is. `trade_close.bin` 963 -> 663 KB.
+- **The crates, tubs, trays and boxes were tried and left**: the nineteen heaviest together 22,385 -> 21,356 at an eighth of a hundredth of their size. They are boxes and boards already.
+
+**One fridge alone**, two doors, all 74 drinks in it, High: at 37 cm 538,200 -> 89,552 triangles; stepped back till it fits the picture (1.37 m) 129,568 -> 6,288.
+
+**Counted in the game**, triangles before -> now (everything on screen, in every pass; under it the drinks' own share; then draws):
+
+| View | High | Ultra | Medium | Low |
+|---|---|---|---|---|
+| The four fridges of a beach bar (`f3`) | 2.96 M -> 2.28 M<br>drinks 739 k -> 136 k<br>draws 594 -> 526 | 3.83 M -> 3.19 M<br>drinks 1,107 k -> 136 k<br>draws 675 -> 658 | 1.37 M -> 0.93 M<br>drinks 379 k -> 76 k<br>draws 203 -> 201 | 0.97 M -> 0.66 M<br>drinks 219 k -> 38 k<br>draws 169 -> 163 |
+| Low fridges behind a counter, from above (`nh`) | 3.87 M -> 2.63 M<br>drinks 1,232 k -> 112 k<br>draws 494 -> 452 | 5.00 M -> 3.00 M<br>drinks 1,964 k -> 112 k<br>draws 468 -> 407 | 1.59 M -> 0.99 M<br>drinks 612 k -> 62 k<br>draws 176 -> 169 | 0.89 M -> 0.50 M<br>drinks 379 k -> 29 k<br>draws 151 -> 143 |
+| A shelf in a fridge (`cw`) | 3.35 M -> 1.80 M<br>drinks 1,310 k -> 189 k<br>draws 514 -> 492 | 4.69 M -> 2.64 M<br>drinks 1,700 k -> 230 k<br>draws 651 -> 617 | 1.26 M -> 0.75 M<br>drinks 608 k -> 136 k<br>draws 199 -> 194 | 0.90 M -> 0.58 M<br>drinks 365 k -> 79 k<br>draws 165 -> 160 |
+| Cans at arm's length (`a1`) | 4.59 M -> 3.43 M<br>drinks 1,487 k -> 206 k<br>draws 617 -> 540 | 5.90 M -> 4.27 M<br>drinks 2,263 k -> 206 k<br>draws 687 -> 652 | 1.96 M -> 1.33 M<br>drinks 659 k -> 118 k<br>draws 223 -> 209 | 1.18 M -> 0.72 M<br>drinks 416 k -> 56 k<br>draws 174 -> 162 |
+
+**What is left in those views, by what draws it** (High, every pass, thousands of triangles):
+
+| View | All | Cars | The bars' own models | City buildings | Ground, roads, grass | People | Drinks | The rest |
+|---|---|---|---|---|---|---|---|---|
+| `f3` | 2,277 | 126 | 719 | 532 | 496 | 24 | 136 | 244 |
+| `nh` | 2,627 | 972 | 633 | 75 | 92 | 591 | 112 | 152 |
+| `cw` | 1,800 | 101 | 494 | 156 | 344 | 354 | 189 | 162 |
+| `a1` | 3,427 | 1,016 | 689 | 529 | 392 | 351 | 206 | 244 |
+
+**No car can be seen in `nh` or `a1`**, where cars (their flattened shadows with them) are the largest cost of all: 30 to 37% on High, 27 to 34% on Ultra, 44 to 48% on Medium, 16 to 22% on Low. Read, not yet tried: the simulation keeps every car within 30 m whichever way
+the eye looks and past that takes a round cone out to the frame's corner (`Cam::sees` in `wasm/accra-sim/src/lib.rs`, dealt out in `out.rs`), and nothing tests a car against a wall (`src/render/occlusion.ts` judges city meshes only; its walls leave out hand-made buildings, so a
+bar's own hide nothing). Not the drinks' code: proposed as a task of its own.
+
+**Looked at, old beside new**, the same views by the same code, both served by one dev server: on High seventeen by day and four by night, on Low, Medium and Ultra eleven and six (a fridge from 37 cm, the bars from 5 to 30 m, counters from above, low
+chillers from over them, shelves at arm's length); the water and the drinks on hawkers' heads from five sides; the heap of bofrot from 42 cm; a cup lifted and a bottle poured at a table; the playground's rows of every kind. Equal but for what is listed under "Still wrong", and for the people, whose clothes
+are drawn afresh at every load. **Turned and walked frame by frame** on High and Low (570 frames: a turn of 4 degrees a frame, one of 47, behind and back, up to the bars and away, through the market), each frame against the same frame with every list made anew:
+nothing comes a frame late that did not before.
+
+**After it went live** (25 Dec, 20:53): the project's own game shot again on all four settings, eleven views by day and six by night on each. Where nobody stands in the picture it is the same to the pixel as the shots from the trial copy;
+elsewhere only people and their clothes differ. 38 kernel tests, the type check, the model checks; the wasm built again and all six packs made again from the project's own tools, every file equal to the byte.
+(The first view after a load can still lack a bar's signs and counter pattern: their textures arrive later. Shot again, they are there.)
+
+**The editor** (25 Dec, 21:24; `tools/trade/editcheck.mjs`): a fridge's row, a bar's table and the roadside stands picked, changed, deleted, moved and put back, `world.json` untouched. One fault met on the way, not of the drinks: **nothing that stands on bare
+ground can be clicked since the new sea**, because the ground's picking shader does not build (`src/render/terrain.ts:495` leaves out `SEA_BED`, which its height code asks for). Tried with `SEA_BED: bed` added, on a copy: every check passes. Left for the
+beach's session, whose file it is. (`bar-table` can only pass by itself, `--only=city:bar-table`: the whole round is at Makola, where no bar stands.)
+
+Where: `rings.py` (the grids, the needs), `pack.py` (its table, format BTL2), `wasm/accra-trade/src/bottles.rs` (the table laid out for the shader), `drinks.rs` (`deal`: which mesh, what is in view), `lib.rs` (stands out of view), `src/render/tradeBottles.ts`
+(`PLACE`: the vertex shader; `bottleMesh`), `tradeDrinks.ts` (the draws: six meshes seen through, six plain, handles, ice, feet). `src/render/heldDrinks.ts` takes the same meshes by its old call, `bottleGeometry(rings)`.
+In the playground `&mesh=0..5` holds one mesh, without it the page picks as the game does; `&away=` stands the row further off; `&wire=1` shows the edges.
+
+**The packs are not in git, and code and pack go together** (the new `trade_bottles.bin` is format BTL2: older code cannot read it, nor the new code the old one). A checkout from before 25 Dec needs the old two, kept in
+`pipeline/cache/trade/drinks/before-lean/` with the files they replaced; or `python tools/trade/bottles/pack.py` and `python tools/trade/pack.py --geo` of that checkout make them.
+
+**An idea for the tuning**: past 12 m on Low (18 on Medium) a bottle gives way to its painted stand-in, which has one shape a place, so a row of wine bottles turns squat there. A far drink is 48 triangles now, not 234, so `Quality.drinks` could reach further on those two.
+
+**Other ways looked at**: a flat card a bottle saves little over 48 triangles and shows as one near by; a plain box of 12 with the outline traced for every pixel would do for the closest too, at more work a pixel, kept as the next step if vertices ever count
+again. Instancing was there already (eight or so draws for every drink in view): it saves draws and memory, not triangles.
+
+**The Mac restarted on 24 Dec at 03:20 and took the scratch folder with it**, the only copy. It was made again from the session's own record, to the byte. Since then a copy lies in `pipeline/cache/trade/drinks/`.
 
 ## Looking at them
 
@@ -453,8 +531,7 @@ The playground shows a mesh and its wires for this: `&row=a,b,c` (which drinks s
 
 ## Still wrong, or not checked
 
-- **Nothing has been timed**, by Kobina's order: no frame time, no bench flight, on any preset. `drinksMost`, `drinksReal` and the
-  levels' reach are chosen by counting ("Fewer triangles for the bottles at arm's length", above). High and Ultra shade up to nine bends a pixel of a bottle close up: that is the
+- **Nothing has been timed**, by Kobina's order: no frame time, no bench flight, on any preset. `drinksMost` and `drinksReal` are chosen by counting, and which mesh a drink gets by how far off its true shape it may be ("The lean meshes", above). High and Ultra shade up to nine bends a pixel of a bottle close up: that is the
   number to take first. The beaches' tables and the drinks' own room in the middle meshes add to the main pass, in the worst of all views counted:
   Low 23,034 triangles (2.3% of its budget), Medium 30,394, High 42,526 (1.1%), Ultra 58,436. The evening's rack, bucket, mugs and pairs add to the middle meshes round the worst place,
   looking every way at once: Low 39,218 (3.9% of its budget), Medium 43,283, High 46,453 (1.2%), Ultra 60,707.
@@ -466,6 +543,7 @@ The playground shows a mesh and its wires for this: `&row=a,b,c` (which drinks s
   `waakye` 688 and `kenkey` 800 (the fish trays, 162 each), `container-grace-sons`, `container-20`, `front-provisions`, `hawker-base`, `bar-kitchen`,
   `bar-table`, `bar-table-two`, `bar-shelf-b`, `bar-stores`, `drinks-crates`, both `drinks-cooler*`, `drinks-pan`. `bar-stores` and `bar-kitchen` are sets of many small
   flat-faced goods, with nothing in one of them for the remesher to take down; the others were not looked into.
+- With the lean meshes, seen only enlarged: the light's lines at a plastic bottle's feet and under a foil cap lie a little differently. A can's underside is plain metal now; the old one wore the label's rings there by mistake.
 - Other bottles are not seen through a bottle, only the scene behind them. A label has no thickness at its edge; film labels have no
   wrinkles or lifted seam.
 - Enlarged five times, slight dots at rims and outlines. Clear drinks from above show sharp-edged patches at the far wall (the light's real
@@ -493,8 +571,8 @@ The playground shows a mesh and its wires for this: `&row=a,b,c` (which drinks s
 
 ## What TypeScript is left, and why
 
-`bottleGeometry` is a thin wrapper round the kernel's arrays. `bottleTables` puts bytes into textures (WebGL). `iceGeometry` is three's own box, once at
-load. `StandDrinks.show` copies one typed array a level. `tradeLoads.ts`: row copies by `set` at load; `stores` compares at most 32 numbers a
+`bottleMesh`, `bottleGeometry` and `handleGeometry` are thin wrappers round the kernel's arrays. `bottleTables` puts bytes into textures (WebGL); the kernel lays them out. `iceGeometry` is three's own box, once at
+load. `StandDrinks.show` copies one typed array a mesh; which drink goes to which is the kernel's (`deal_drinks`). `tradeLoads.ts`: row copies by `set` at load; `stores` compares at most 32 numbers a
 snapshot (14 ns against 63 ns as a call into wasm, measured on 20 Dec, so kept); `snap` sets counts on three's objects. `barLight.ts` is GLSL.
 `gameProps.ts` hands an edit's kind, place and height to the kernel, which finds the stand. `remesh.mjs` runs offline; the work in it is the remesher's Rust.
 
@@ -502,13 +580,14 @@ snapshot (14 ns against 63 ns as a call into wasm, measured on 20 Dec, so kept);
 
 | File | KB |
 |---|---|
-| `trade_bottles.bin` (tables) | 878 -> 948 with the mixed drinks and the mug |
+| `trade_bottles.bin` (tables) | 878 -> 948 with the mixed drinks and the mug -> 1,102 with each drink's own rings and distances |
+| `trade_close.bin` (what is looked at from arm's length, High and Ultra) | 963 -> 663 with the heaps from the remesher |
 | `trade_bottles_{albedo,print,wet}.ktx2` (High, Ultra) | 6,328 + 6,438 + 4,277 |
 | `trade_bottles_small_{albedo,print,wet}.ktx2` (Low, Medium) | 1,866 + 1,484 + 1,262 |
 | `trade.bin` (all goods' meshes and recipes: 437 meshes, 152 kinds) | 7,160 -> 7,353 with the straw parasol and the loungers; 7,380 since the beaches' session gave the umbrellas their caps and hoops (22 Dec, night: beach-session.md); 7,852 with the evening's (469 meshes, 158 kinds); 7,937 with the beaches' tent and food case (160 kinds); 8,475 with the fridges' rows (497 meshes, 168 kinds), 8,662 with the labels on their plain bottles |
 | `trade_{albedo,normal,orm}.ktx2` (High, Ultra), with the straw's layer | 3,484 + 2,707 + 618 -> 3,734 + 3,002 + 679; with the slices, leaves and paper 3,763 + 3,023 + 681 |
 | `trade_small.ktx2` (Low, Medium), with it | 1,042 -> 1,104 -> 1,111 |
-| `accra_trade_bg.wasm` | 116 -> 169 |
+| `accra_trade_bg.wasm` | 116 -> 169 -> 172 with the seats of the people who sit -> 210 with the lean meshes |
 
 They load with the trade's other files after the city is up, not in the first download. The straw's layer is about 2 MB of GPU memory on High and Ultra and
 0.3 on Low and Medium (worked out from its size).
@@ -535,6 +614,11 @@ They load with the trade's other files after the city is up, not in the first do
 ## Committed
 
 By this session on 23 Dec 2026 at 11:58, at Kobina's word ("commit progress before the doing the side facing you only"): everything the game runs today, before the bottles' lean meshes, which are not in it. What is open is under "Still wrong, or not checked": above all, nothing has been timed.
+
+**And on 25 Dec 2026, live since 20:53 that evening, at Kobina's word**: the lean meshes. `tools/trade/bottles/{rings.py (new),pack.py,drinks.py}`, `tools/trade/lean.mjs` (new), `tools/trade/pack.py` (`lean()`, `HEAPS`), `wasm/accra-trade/src/{lib,drinks,bottles}.rs`,
+`src/wasm/trade/` (four files), `src/render/{trade,tradeBottles,tradeDrinks,tradeLoads}.ts`, `src/render/tradeBottles.json`, `src/playground/drinks.ts`, one comment in `src/core/quality.ts` (`drinks`), this file. Left out, being another session's: the three lines on a clear cup's rolled
+lip in `tradeBottles.ts` (`docs/worklog/moves-share-session.md`), still uncommitted in the project. **The packs are not in git** (`public/textures/trade_bottles.bin` is now `BTL2`, `trade_close.bin` changed with it): code from before this commit needs the old ones, kept in
+`pipeline/cache/trade/drinks/before-lean`, and this code the new ones; `tools/trade/bottles/pack.py` and `tools/trade/pack.py` make them.
 
 **New, all this session's**
 

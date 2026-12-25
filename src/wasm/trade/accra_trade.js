@@ -96,14 +96,31 @@ export class Trade {
         return v1;
     }
     /**
-     * the bottles at a level after a `select` (drinks.rs LEVELS: the lumps of ice; the two after it: the mugs' handles near and far),
-     * BOTTLE floats each at `drinks_ptr`
+     * the drinks of the last `select` dealt to their meshes again, the eye having gone further than `drinks_step` (three's axes)
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} cz
+     */
+    deal_drinks(cx, cy, cz) {
+        wasm.trade_deal_drinks(this.__wbg_ptr, cx, cy, cz);
+    }
+    /**
+     * the bottles of a list after a `select` or a `deal_drinks` (drinks.rs LISTS; after them the lumps of ice near and further, the
+     * mugs' handles near, further and plain, those whose feet are drawn), BOTTLE floats each at `drinks_ptr`
      * @param {number} level
      * @returns {number}
      */
     drinks_count(level) {
         const ret = wasm.trade_drinks_count(this.__wbg_ptr, level);
         return ret >>> 0;
+    }
+    /**
+     * how far off the nearest of them is (m)
+     * @returns {number}
+     */
+    drinks_nearest() {
+        const ret = wasm.trade_drinks_nearest(this.__wbg_ptr);
+        return ret;
     }
     /**
      * @param {number} level
@@ -114,7 +131,7 @@ export class Trade {
         return ret >>> 0;
     }
     /**
-     * how far the eye may go before the drinks' levels are due again (m; infinite: none are near)
+     * how far the eye may go before they are dealt again (m; infinite: there are none)
      * @returns {number}
      */
     drinks_step() {
@@ -379,6 +396,15 @@ export class Trade {
         return v1;
     }
     /**
+     * how many of them, the first, are in the picture; the others only throw a shadow into it
+     * @param {number} mesh
+     * @returns {number}
+     */
+    seen(mesh) {
+        const ret = wasm.trade_seen(this.__wbg_ptr, mesh);
+        return ret >>> 0;
+    }
+    /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats, the camera in three's axes, the levels' reach (m;
      * near 0: none are made into pieces), the hour (0..24)
      * @param {Float32Array} view
@@ -450,22 +476,31 @@ export class Trade {
         wasm.trade_set_close(this.__wbg_ptr, reach, meshes, ptr0, len0);
     }
     /**
-     * within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks); the levels'
-     * reaches (m) and room; the ice's; how near their feet are drawn
+     * from how far off each mesh is good enough for each drink (bottles.rs `bottle_needs`)
+     * @param {Float32Array} needs
+     */
+    set_drink_needs(needs) {
+        const ptr0 = passArrayF32ToWasm0(needs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.trade_set_drink_needs(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks), seen through nearer than
+     * `real`; what their meshes' distances are taken by; each list's room (drinks.rs LISTS); the ice's reach and room; how near
+     * their feet are drawn
      * @param {number} reach
      * @param {number} most
-     * @param {Float32Array} to
+     * @param {number} real
+     * @param {number} near
      * @param {Uint32Array} room
      * @param {number} ice_to
      * @param {number} ice_room
      * @param {number} feet_to
      */
-    set_drink_reach(reach, most, to, room, ice_to, ice_room, feet_to) {
-        const ptr0 = passArrayF32ToWasm0(to, wasm.__wbindgen_malloc);
+    set_drink_reach(reach, most, real, near, room, ice_to, ice_room, feet_to) {
+        const ptr0 = passArray32ToWasm0(room, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArray32ToWasm0(room, wasm.__wbindgen_malloc);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.trade_set_drink_reach(this.__wbg_ptr, reach, most, ptr0, len0, ptr1, len1, ice_to, ice_room, feet_to);
+        wasm.trade_set_drink_reach(this.__wbg_ptr, reach, most, real, near, ptr0, len0, ice_to, ice_room, feet_to);
     }
     /**
      * the drinks' places at the end of trade.bin (drinks.rs `put`)
@@ -576,6 +611,15 @@ export class Trade {
         wasm.trade_set_solids(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * how far the eye may go before the stands are chosen again (m; infinite: none has drinks to draw soon, and none near was left out
+     * for being beside the view)
+     * @returns {number}
+     */
+    stands_step() {
+        const ret = wasm.trade_stands_step(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * the stations nearest a place, at most `cap`: middle (east, north) and reach each, for the porters (hawk.rs
      * set_porters)
      * @param {number} x
@@ -620,32 +664,64 @@ export class Trade {
 if (Symbol.dispose) Trade.prototype[Symbol.dispose] = Trade.prototype.free;
 
 /**
- * its triangles
- * @param {number} rings
- * @param {number} segs
- * @param {number} caps
+ * its triangles, the wall's first: it hides most of the rest
+ * @param {Uint32Array} sizes
+ * @param {number} k
  * @returns {Uint16Array}
  */
-export function bottle_faces(rings, segs, caps) {
-    const ret = wasm.bottle_faces(rings, segs, caps);
-    var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+export function bottle_faces(sizes, k) {
+    const ptr0 = passArray32ToWasm0(sizes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.bottle_faces(ptr0, len0, k);
+    var v2 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
-    return v1;
+    return v2;
 }
 
 /**
- * its vertices: how far round, how far along, which part (a cap's with the wall's sides in thousandths, for a can's lid: it lies
- * inside the seam, and on corners of its own it came out through it wherever the wall has fewer)
- * @param {number} rings
- * @param {number} segs
- * @param {number} caps
+ * each drink's height (m), then from how many metres each mesh is good enough for it, its cap on, then off
+ * @param {Uint8Array} file
  * @returns {Float32Array}
  */
-export function bottle_points(rings, segs, caps) {
-    const ret = wasm.bottle_points(rings, segs, caps);
-    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+export function bottle_needs(file) {
+    const ptr0 = passArray8ToWasm0(file, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.bottle_needs(ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v1;
+    return v2;
+}
+
+/**
+ * its vertices: which column (0 the one towards the eye, whole numbers either way), which ring (of all the meshes' together), and
+ * packed in one: 1 for the top's · 4 x the mesh · 64 x how many columns there are each side of the middle
+ * @param {Uint32Array} sizes
+ * @param {number} k
+ * @returns {Float32Array}
+ */
+export function bottle_points(sizes, k) {
+    const ptr0 = passArray32ToWasm0(sizes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.bottle_points(ptr0, len0, k);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
+}
+
+/**
+ * the drinks' table as the shader reads it, four floats a texel: the file's own rows, then for each drink the rows its rings take.
+ * A mesh's head: steps, columns on them each side, a cork's steps, flags (rings.py) · a wall's ring: how far along
+ * the outline, the least and the greatest rise of its faces, the outline's sample · a top's ring: how far along, 1 a hem, 0, its part
+ * @param {Uint8Array} file
+ * @returns {Float32Array}
+ */
+export function bottle_table(file) {
+    const ptr0 = passArray8ToWasm0(file, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.bottle_table(ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
 }
 
 /**
@@ -662,7 +738,8 @@ export function handle_faces(along, round) {
 }
 
 /**
- * a mug's handle (part 4): how far round it, how far up it; the vertex shader bends it by its row's bow
+ * half a mug's handle (part 4): how far round the half towards the eye 0..1, how far up it; the vertex shader bends it by its
+ * row's bow
  * @param {number} along
  * @param {number} round
  * @returns {Float32Array}

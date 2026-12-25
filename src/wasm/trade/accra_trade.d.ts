@@ -38,13 +38,21 @@ export class Trade {
      */
     crowd(x: number, y: number, r: number, cap: number, hour: number): Float32Array;
     /**
-     * the bottles at a level after a `select` (drinks.rs LEVELS: the lumps of ice; the two after it: the mugs' handles near and far),
-     * BOTTLE floats each at `drinks_ptr`
+     * the drinks of the last `select` dealt to their meshes again, the eye having gone further than `drinks_step` (three's axes)
+     */
+    deal_drinks(cx: number, cy: number, cz: number): void;
+    /**
+     * the bottles of a list after a `select` or a `deal_drinks` (drinks.rs LISTS; after them the lumps of ice near and further, the
+     * mugs' handles near, further and plain, those whose feet are drawn), BOTTLE floats each at `drinks_ptr`
      */
     drinks_count(level: number): number;
+    /**
+     * how far off the nearest of them is (m)
+     */
+    drinks_nearest(): number;
     drinks_ptr(level: number): number;
     /**
-     * how far the eye may go before the drinks' levels are due again (m; infinite: none are near)
+     * how far the eye may go before they are dealt again (m; infinite: there are none)
      */
     drinks_step(): number;
     /**
@@ -131,6 +139,10 @@ export class Trade {
      */
     record(i: number): Float32Array;
     /**
+     * how many of them, the first, are in the picture; the others only throw a shadow into it
+     */
+    seen(mesh: number): number;
+    /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats, the camera in three's axes, the levels' reach (m;
      * near 0: none are made into pieces), the hour (0..24)
      */
@@ -160,10 +172,15 @@ export class Trade {
      */
     set_close(reach: number, meshes: number, swaps: Int32Array): void;
     /**
-     * within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks); the levels'
-     * reaches (m) and room; the ice's; how near their feet are drawn
+     * from how far off each mesh is good enough for each drink (bottles.rs `bottle_needs`)
      */
-    set_drink_reach(reach: number, most: number, to: Float32Array, room: Uint32Array, ice_to: number, ice_room: number, feet_to: number): void;
+    set_drink_needs(needs: Float32Array): void;
+    /**
+     * within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks), seen through nearer than
+     * `real`; what their meshes' distances are taken by; each list's room (drinks.rs LISTS); the ice's reach and room; how near
+     * their feet are drawn
+     */
+    set_drink_reach(reach: number, most: number, real: number, near: number, room: Uint32Array, ice_to: number, ice_room: number, feet_to: number): void;
     /**
      * the drinks' places at the end of trade.bin (drinks.rs `put`)
      */
@@ -212,6 +229,11 @@ export class Trade {
      */
     set_solids(boxes: Float32Array): void;
     /**
+     * how far the eye may go before the stands are chosen again (m; infinite: none has drinks to draw soon, and none near was left out
+     * for being beside the view)
+     */
+    stands_step(): number;
+    /**
      * the stations nearest a place, at most `cap`: middle (east, north) and reach each, for the porters (hawk.rs
      * set_porters)
      */
@@ -228,15 +250,27 @@ export class Trade {
 }
 
 /**
- * its triangles
+ * its triangles, the wall's first: it hides most of the rest
  */
-export function bottle_faces(rings: number, segs: number, caps: number): Uint16Array;
+export function bottle_faces(sizes: Uint32Array, k: number): Uint16Array;
 
 /**
- * its vertices: how far round, how far along, which part (a cap's with the wall's sides in thousandths, for a can's lid: it lies
- * inside the seam, and on corners of its own it came out through it wherever the wall has fewer)
+ * each drink's height (m), then from how many metres each mesh is good enough for it, its cap on, then off
  */
-export function bottle_points(rings: number, segs: number, caps: number): Float32Array;
+export function bottle_needs(file: Uint8Array): Float32Array;
+
+/**
+ * its vertices: which column (0 the one towards the eye, whole numbers either way), which ring (of all the meshes' together), and
+ * packed in one: 1 for the top's · 4 x the mesh · 64 x how many columns there are each side of the middle
+ */
+export function bottle_points(sizes: Uint32Array, k: number): Float32Array;
+
+/**
+ * the drinks' table as the shader reads it, four floats a texel: the file's own rows, then for each drink the rows its rings take.
+ * A mesh's head: steps, columns on them each side, a cork's steps, flags (rings.py) · a wall's ring: how far along
+ * the outline, the least and the greatest rise of its faces, the outline's sample · a top's ring: how far along, 1 a hem, 0, its part
+ */
+export function bottle_table(file: Uint8Array): Float32Array;
 
 /**
  * its triangles
@@ -244,7 +278,8 @@ export function bottle_points(rings: number, segs: number, caps: number): Float3
 export function handle_faces(along: number, round: number): Uint16Array;
 
 /**
- * a mug's handle (part 4): how far round it, how far up it; the vertex shader bends it by its row's bow
+ * half a mug's handle (part 4): how far round the half towards the eye 0..1, how far up it; the vertex shader bends it by its
+ * row's bow
  */
 export function handle_points(along: number, round: number): Float32Array;
 
@@ -254,7 +289,9 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_trade_free: (a: number, b: number) => void;
     readonly bottle_faces: (a: number, b: number, c: number) => [number, number];
+    readonly bottle_needs: (a: number, b: number) => [number, number];
     readonly bottle_points: (a: number, b: number, c: number) => [number, number];
+    readonly bottle_table: (a: number, b: number) => [number, number];
     readonly handle_faces: (a: number, b: number) => [number, number];
     readonly handle_points: (a: number, b: number) => [number, number];
     readonly trade_asked: (a: number) => number;
@@ -264,7 +301,9 @@ export interface InitOutput {
     readonly trade_closest: (a: number) => number;
     readonly trade_count: (a: number, b: number) => number;
     readonly trade_crowd: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly trade_deal_drinks: (a: number, b: number, c: number, d: number) => void;
     readonly trade_drinks_count: (a: number, b: number) => number;
+    readonly trade_drinks_nearest: (a: number) => number;
     readonly trade_drinks_ptr: (a: number, b: number) => number;
     readonly trade_drinks_step: (a: number) => number;
     readonly trade_find: (a: number, b: number, c: number, d: number, e: number) => number;
@@ -289,12 +328,14 @@ export interface InitOutput {
     readonly trade_points_ptr: (a: number) => number;
     readonly trade_press_boxes: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly trade_record: (a: number, b: number) => [number, number];
+    readonly trade_seen: (a: number, b: number) => number;
     readonly trade_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly trade_set_bar_lamps: (a: number, b: number, c: number) => void;
     readonly trade_set_bases: (a: number, b: number, c: number, d: number) => void;
     readonly trade_set_city: (a: number, b: number, c: number) => void;
     readonly trade_set_city_file: (a: number, b: number, c: number) => number;
     readonly trade_set_close: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly trade_set_drink_needs: (a: number, b: number, c: number) => void;
     readonly trade_set_drink_reach: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly trade_set_drinks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly trade_set_edits: (a: number, b: number, c: number) => void;
@@ -307,13 +348,14 @@ export interface InitOutput {
     readonly trade_set_placed: (a: number, b: number, c: number) => void;
     readonly trade_set_seats: (a: number, b: number, c: number) => void;
     readonly trade_set_solids: (a: number, b: number, c: number) => void;
+    readonly trade_stands_step: (a: number) => number;
     readonly trade_stations_near: (a: number, b: number, c: number, d: number) => [number, number];
     readonly trade_total: (a: number) => number;
     readonly trade_unground: (a: number) => void;
     readonly trade_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

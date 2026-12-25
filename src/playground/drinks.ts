@@ -3,6 +3,8 @@
 // reflect. Drag turns, the wheel goes as close as 3 cm. Nothing of the city loads, and it only draws when something changed.
 //   ?drink=hb-bitters &set=one|row|shelf|stand &light=noon|shade|evening &fill=0..1 &cold=0..1 &open=1
 //   &cam=x,y,z &to=x,y,z &fov=40 &plain=1 (the simple form, as on Low with &q=low)
+//   &row=a,b,c: these in the row, not the drink's own neighbours · &mesh=0..5: on that one of the game's meshes, where it takes the
+//   leanest that does for how near the nearest of them is · &wire=1: the mesh's edges over it, its triangles counted in the panel
 //   set=stand: what the stands and bars keep their drinks in (tools/trade/drinks), drawn by the game's own src/render/trade.ts
 //   at the preset &q=low|medium|high|ultra: &kinds=drinks-tub-beer,drinks-crate-lager along the counter (&on=sand: on the
 //   sand; &on=shelf: on the back shelf; &on=hung: under the roof over the counter), &chill=0..3, &map=place to reflect the place itself, not the city's map of the sky
@@ -16,8 +18,7 @@ import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { getQuality } from '../core/quality';
 import type { SharedUniforms } from '../render/materials';
 import { Trade } from '../render/trade';
-import { Behind, BOTTLE_REC, BottleSet, bottleGeometry, bottleMaterial, bottleTables, bottleTime, footMaterial, footPlainMaterial, handleGeometry, plainMaterial, lightAround, DRINKS, drinkRow, type BottleMaps } from '../render/tradeBottles';
-import { FINE, PLAIN } from '../render/tradeDrinks';
+import { Behind, BOTTLE_REC, BottleSet, bottleMaterial, bottleMesh, bottleTables, bottleTime, footMaterial, footPlainMaterial, footSet, handleGeometry, plainMaterial, lightAround, DRINKS, MESHES, drinkRow, type BottleMaps } from '../render/tradeBottles';
 import tableInfo from '../render/tradeBottles.json';
 import KINDS from '../render/tradeKinds.json';
 import kernel from '../wasm/trade/accra_trade.js';
@@ -31,7 +32,7 @@ type On = 'counter' | 'sand' | 'shelf' | 'hung';
 const state = { drink: params.get('drink') ?? 'hb-bitters', set: (params.get('set') ?? 'one') as Where, light: (params.get('light') ?? 'noon') as Light, fill: num('fill', 1), cold: num('cold', 0), open: params.get('open') === '1', turn: num('turn', 0),
   kinds: params.get('kinds') ?? 'drinks-crate-lager,drinks-tub-beer', on: (params.get('on') ?? 'counter') as On, chill: num('chill', 2), seed: num('seed', 101), gap: num('gap', 0.12), map: params.get('map') ?? 'sky', cells: null as Cells | null,
   /** what stands in the row, where that is not the drink's own neighbours */
-  row: params.get('row') ?? '', mesh: params.get('mesh') ?? 'page', wire: params.get('wire') === '1' };
+  away: +(params.get('away') ?? 0), row: params.get('row') ?? '', mesh: params.get('mesh') ?? 'game', wire: params.get('wire') === '1' };
 type State = typeof state;
 
 // (as the game does: High and Ultra through its buffers, Low and Medium straight onto the screen, where what is let by is mixed in the
@@ -75,15 +76,30 @@ async function wetPicture(): Promise<THREE.Texture> {
 const BUG: Record<string, string> = {
   end: 'outgoingLight = clear_ < 0.5 ? vec3(0.0) : bEnd == 0 ? vec3(0.0, 0.3, 0.0) : bEnd == 1 ? vec3(0.5) : bEnd == 2 ? vec3(0.5, 0.2, 0.0) : bEnd == 3 ? vec3(0.4, 0.0, 0.4) : bEnd == 4 ? vec3(1.0) : vec3(1.0, 0.0, 0.0);',
   path: 'outgoingLight = vec3(bGlassLen * 20.0, bWetLen * 8.0, 0.0);',
-  part: 'outgoingLight = part == 0 ? vec3(0.4, 0.0, 0.0) : part == 1 ? vec3(0.0, 0.4, 0.0) : part == 2 ? vec3(0.0, 0.0, 0.8) : vec3(0.7);',
   glint: 'outgoingLight = bGlint * 0.1 * clear_;', second: 'outgoingLight = bSecond;', dir: 'outgoingLight = (bW(bD) * 0.5 + 0.5) * clear_;', normal: 'outgoingLight = nl * 0.5 + 0.5;',
+  part: 'outgoingLight = part == 0 ? vec3(0.4, 0.0, 0.0) : part == 1 ? vec3(0.0, 0.4, 0.0) : part == 2 ? vec3(0.0, 0.0, 0.8) : vec3(0.7);',
   world: 'outgoingLight = bW(nl) * 0.5 + 0.5;', polar: 'outgoingLight = max(outgoingLight - 0.75 * (1.0 - metalnessFactor) * totalSpecular, vec3(0.0));', soft: 'outgoingLight = 0.9 * bSoft(bW(nl));', stay: 'outgoingLight = vec3(clear_, clear_ * bLeft, 1.0 - bGone(clamp(-dot(nl, bV), 0.0, 1.0)));', lit: 'outgoingLight = 0.9 * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse) / max(alb, vec3(0.02));',
 };
-let near: BottleSet, grips: BottleSet;
-/** the meshes to look at them on: the page's own, or one the game has for a distance (src/render/tradeDrinks.ts); and their edges, drawn over them */
-let shapes: Record<string, THREE.InstancedBufferGeometry> = {}, wires: THREE.Mesh | null = null;
+let near: BottleSet, grips: BottleSet, feet: BottleSet;
+/** the meshes they can be drawn on (src/render/tradeBottles.ts); the one they are on; its edges, drawn over them; from how far off
+ *  each does for each drink, its cap on, its cap off */
+let shapes: THREE.InstancedBufferGeometry[] = [], wires: THREE.Mesh | null = null, needs: Float32Array = new Float32Array(0);
+const E = new THREE.Vector3();
+/** the leanest mesh that does for all of them from here, as the game picks it for each (wasm/accra-trade drinks.rs) */
+function forHere(): number {
+  const M = MESHES.length;
+  let k = M - 1;
+  for (const p of spots) {
+    const row = drinkRow(p.id), h = DRINKS[row].h, 
+      y = camera.position.y - p.y, far = E.set(p.x, p.y + Math.min(Math.max(y, 0), h), p.z).distanceTo(camera.position),
+      d = far / (1 + 1.2 * Math.max((y - h) / far - 0.35, 0) + (state.set === 'hand' ? 2.5 * Math.max(-y / far, 0) : 0)), at = row * (1 + 3 * M) + 1,
+      own = at + (state.open ? M : 0), round = THREE.MathUtils.smoothstep((y - h) / far, 0.85, 1);
+    while (k > 0 && (needs[own + k] > d || needs[at + 2 * M + k] * round > far)) k--;
+  }
+  return k;
+}
 function onMesh(): void {
-  const g = shapes[state.mesh] ?? shapes.page, was = near.mesh.geometry;
+  const g = shapes[state.mesh === 'game' ? forHere() : +state.mesh] ?? shapes[0], was = near.mesh.geometry;
   if (g !== was) { for (const n of ['aAt', 'aTurn', 'aHow', 'aLit']) g.setAttribute(n, was.getAttribute(n)); g.instanceCount = was.instanceCount; near.mesh.geometry = g; }
   if (wires) { wires.geometry = g; wires.visible = state.wire && near.mesh.visible; }
 }
@@ -136,7 +152,7 @@ function layOut(): void {
     let w = 0;
     for (const id of like) w += DRINKS[drinkRow(id)].w + 0.035;
     let x = -w / 2;
-    for (const id of like) { const d = DRINKS[drinkRow(id)]; spots.push({ x: x + d.w / 2, y: COUNTER, z: 0, id, yaw: Math.PI + state.turn }); x += d.w + 0.035; }
+    for (const id of like) { const d = DRINKS[drinkRow(id)]; spots.push({ x: x + d.w / 2, y: COUNTER, z: -state.away, id, yaw: Math.PI + state.turn }); x += d.w + 0.035; }
   } else if (state.set === 'stand') { standOut(); }
   else if (state.set === 'cells') cellsOut();
   else {
@@ -155,7 +171,7 @@ function layOut(): void {
     o += BOTTLE_REC;
   });
   near.show(Math.min(spots.length, room));
-  onMesh();
+  feet.rec.set(rec); feet.show(Math.min(spots.length, room));
   // (the mugs' handles: the same instances over again)
   let n = 0;
   spots.slice(0, room).forEach((p, i) => { if (DRINKS[drinkRow(p.id)].handle && n < grips.room) grips.rec.set(rec.subarray(i * BOTTLE_REC, (i + 1) * BOTTLE_REC), n++ * BOTTLE_REC); });
@@ -186,6 +202,7 @@ function standOut(): void {
 
 let dirty = 3;
 function draw(): void {
+  onMesh();
   if (trade) {
     trade.setShown(state.set === 'stand');
     if (state.set === 'stand') {
@@ -232,7 +249,7 @@ function apply(o: Partial<State>): void {
     renderer.toneMappingExposure = exposure;
     // (a printed picture's bottles have their own wall round them, not the beach bar)
     const at = bare ? new THREE.Vector3(0, ALOFT + (state.cells?.h ?? 2.4) / 2, -0.2) : state.set === 'stand' ? new THREE.Vector3(0, state.on === 'sand' ? 0.3 : 1.2, state.on === 'sand' ? -2.3 : state.on === 'shelf' ? 1.0 : 0) : state.set === 'shelf' ? new THREE.Vector3(0, 1.5, 1.15) : state.set === 'hand' ? new THREE.Vector3(0, 1.45, -0.55) : new THREE.Vector3(0, COUNTER + 0.14, 0);
-    place.setLight(renderer, state.light, at, [near.mesh, near.feet!, grips.mesh, ...(trade ? [trade.group] : [])], state.set === 'stand' && state.map === 'sky' ? new THREE.Vector3(0, 70, -40) : at);
+    place.setLight(renderer, state.light, at, [near.mesh, feet.mesh, grips.mesh, ...(trade ? [trade.group] : [])], state.set === 'stand' && state.map === 'sky' ? new THREE.Vector3(0, 70, -40) : at);
   }
   dirty = 3;
 }
@@ -258,9 +275,9 @@ function panel(): void {
   slide('Fill', 'fill', 0, 1.1); slide('Cold', 'cold', 0, 1); slide('Turn', 'turn', -3.14, 3.14);
   const tick = (name: string, key: 'open' | 'wire', out?: HTMLElement) => { const c = document.createElement('input'); c.type = 'checkbox'; c.checked = state[key]; c.onchange = () => apply({ [key]: c.checked } as Partial<State>); row(name, c, out); };
   tick('Cap off', 'open');
-  // (what it is drawn on: the page's own mesh, or the game's for how far off it is; how many triangles that is)
+  // (what it is drawn on; how many triangles that is)
   const s = document.createElement('select');
-  for (const [k, name] of [['page', 'this page\'s, closest'], ...(plain ? PLAIN : FINE).map((l, i) => [String(i), `game, ${i ? 'further off ' + i : 'nearest'}`])]) s.add(new Option(name, k, false, k === state.mesh));
+  for (const [k, name] of [['game', 'as the game picks it'], ...MESHES.map((m, i) => [String(i), `${i ? 'further off ' + i : 'closest'}: ${2 * ((m[0] - 1) * (m[1] - 1) + (m[2] - 1) * (m[3] - 1))}`])]) s.add(new Option(name, k, false, k === state.mesh));
   s.onchange = () => { apply({ mesh: s.value }); s.blur(); };
   row('Mesh', s);
   tick('Wires', 'wire', count);
@@ -269,16 +286,17 @@ function panel(): void {
 const plain = params.get('plain') === '1', count = document.createElement('output');
 const ready = (async () => {
   const [buf, ink, print, wet] = await Promise.all([fetch(`/public/textures/trade_bottles.bin?${Date.now()}`).then((r) => r.arrayBuffer()), sheets('albedo'), sheets('print'), wetPicture(), place.ready, kernel()]);
-  const maps: BottleMaps = { ...bottleTables(buf), ink, print, wet };
+  const table = bottleTables(buf), maps: BottleMaps = { ...table, ink, print, wet };
+  needs = table.needs;
+  shapes = MESHES.map((_, k) => bottleMesh(k));
   // (?plain=1: as they are drawn further off, and at arm's length on Low and Medium; with &q=low as it is there)
-  near = plain ? new BottleSet(bottleGeometry(40, 28), 260, plainMaterial(maps, true), footPlainMaterial(maps))
-    : new BottleSet(bottleGeometry(127, 96, 126), 260, bottleMaterial(maps, behind, BUG[params.get('bug') ?? ''] ?? ''), footMaterial(maps, place.sunDir));
-  near.mesh.renderOrder = 5; near.feet!.renderOrder = 4; near.mesh.receiveShadow = true;
-  grips = new BottleSet(plain ? handleGeometry(18, 7) : handleGeometry(64, 28), 60, near.mesh.material);
-  grips.mesh.renderOrder = 5.1; grips.mesh.receiveShadow = true;
+  near = new BottleSet(shapes[0], 260, plain ? plainMaterial(maps, true, undefined, BUG[params.get('bug') ?? ''] ?? '') : bottleMaterial(maps, behind, BUG[params.get('bug') ?? ''] ?? ''));
+  feet = footSet(260, plain ? footPlainMaterial(maps) : footMaterial(maps, place.sunDir));
+  near.mesh.renderOrder = 5; feet.mesh.renderOrder = 4;
+  grips = new BottleSet(handleGeometry(24, 6), 60, near.mesh.material);
+  grips.mesh.renderOrder = 5.1;
   if (!plain) near.mesh.onBeforeRender = grips.mesh.onBeforeRender = (r, _, cam) => { if (cam === camera) behind.once(r, cam); };
-  place.scene.add(near.feet!, near.mesh, grips.mesh);
-  shapes = { page: near.mesh.geometry, ...Object.fromEntries((plain ? PLAIN : FINE).map(([r, g, c], i) => [String(i), bottleGeometry(r, g, c)])) };
+  place.scene.add(feet.mesh, near.mesh, grips.mesh);
   const wire = bottleMaterial(maps, behind, 'outgoingLight = vec3(1.6, 1.25, 0.35);');
   wire.wireframe = true;
   wires = new THREE.Mesh(near.mesh.geometry, wire); wires.renderOrder = 5.05; wires.frustumCulled = false; wires.matrixAutoUpdate = false; wires.visible = false; wires.onBeforeRender = near.mesh.onBeforeRender;

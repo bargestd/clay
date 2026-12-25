@@ -1,8 +1,9 @@
 // The stands' bottles, glasses, cups and ice as the city draws them (Kobina, 22 Dec 2026: docs/worklog/drinks-session.md):
 // which stand where, wasm/accra-trade (drinks.rs), on the stands' own refresh; how they look, src/render/tradeBottles.ts.
 //
-// Five levels of detail by each bottle's own distance, each one instanced draw, nearest first so the near ones' pixels hide
-// the far ones' before they are worked out. Within Quality.drinksReal m a pixel follows its ray through the glass and the
+// Six meshes (2,744 triangles to 48), each bottle on the leanest that looks as the finest does from where the eye is, by its own shape
+// and by how large it is seen; each mesh one instanced draw, nearest first so the near ones' pixels hide the far ones' before they are
+// worked out. None is drawn that is out of view, or in a fridge seen from behind. Within Quality.drinksReal m a pixel follows its ray through the glass and the
 // drink to what stands behind, out of one half-size copy of the scene; past it, and at every distance on Low and Medium, the
 // plain ones: the same outlines and labels, the drink's bend worked out as an upright cylinder's, no copy. Past
 // Quality.drinks m a stand shows painted faces that are part of its middle mesh (src/render/trade.ts).
@@ -10,18 +11,21 @@ import * as THREE from 'three';
 import type { Trade as TradeCore } from '../wasm/trade/accra_trade.js';
 import { memory } from '../stream/memory';
 import { loadKtx2 } from './ktx2';
-import { Behind, BOTTLE_REC, BottleSet, bottleGeometry, bottleMaterial, bottleTables, bottleTime, footMaterial, footPlainMaterial, handleGeometry, iceGeometry, iceMaterial, lightAround, plainMaterial, type BottleCarry, type BottleMaps } from './tradeBottles';
+import { Behind, BOTTLE_REC, BottleSet, bottleMaterial, bottleMesh, bottleTables, bottleTime, footMaterial, footPlainMaterial, footSet, handleGeometry, iceGeometry, iceMaterial, lightAround, MESHES, plainMaterial, type BottleCarry, type BottleMaps } from './tradeBottles';
 
 /** how the bottles are drawn on a preset (src/core/quality.ts drinks, drinksReal, drinksMost) */
 export interface DrinksQuality { reach: number; real: number; most: number }
 
-/** a level: rings along the outline, sides, sides of its cap (a crown cork has 21 teeth: in sevenths of them, or they beat),
- *  how far it reaches (m; REAL: as far as the real ones go), its share of the room. A side of n cuts 5 r / n^2 off a bottle of
- *  radius r, 200 / (d n^2) of a pixel at d metres on a 1080 screen: each level ends where the next one's is half a pixel. (A
- *  plastic bottle's foot has five toes and a square one four corners: 20 serves both; 16 had the toes look torn off) */
-const REAL = -1;
-export const FINE = [[80, 56, 126, 0.6, 0.02], [40, 32, 63, 1.2, 0.07], [24, 20, 42, 2.6, 0.3], [13, 14, 21, REAL, 0.9], [9, 8, 7, Infinity, 1]];
-export const PLAIN = [[56, 36, 84, 0.8, 0.025], [36, 24, 42, 1.75, 0.1], [20, 20, 21, 3.2, 0.35], [12, 12, 21, 9, 0.9], [9, 8, 7, Infinity, 1]];
+/** the kernel's lists (wasm/accra-trade drinks.rs `list`): the bottles that are seen through, a mesh each, the finest first; the plain
+ *  ones; the ice near and further; the mugs' handles near, further and plain; what the bottles do to what they stand on */
+const M = MESHES.length, PLAIN = M, ICE = 2 * M, GRIPS = ICE + 2, FEET = GRIPS + 3;
+/** room on the two finest meshes, as a share of all there are: what is over goes to the next. (The finest is for the ribs and toes of a
+ *  plastic bottle within a metre, or a glass within 20 cm) */
+const ROOM = [0.06, 0.15];
+/** the mugs' handles: along, round, at most; as drinks.rs GRIPS has them */
+const HANDLES = [[24, 6, 48], [8, 3, 64], [8, 3, 64]];
+/** nearer than this (m) the bubbles in a drink are seen to rise */
+const BUBBLES = 1.6;
 /** what they do to what they stand on: within (m), the real ones, the plain ones */
 const FEET_TO = [7, 5];
 /** lumps of ice: within (m), at most */
@@ -37,10 +41,9 @@ export class StandDrinks {
   readonly group = new THREE.Group();
   /** bottles drawn now, and lumps of ice */
   readonly shown = [0, 0];
-  private sets: BottleSet[] = [];
-  /** the mugs' handles, near and far (drinks.rs GRIPS: at most) */
-  private grips: BottleSet[] = [];
-  private ice: BottleSet | null = null;
+  /** the bottles' meshes that this preset draws; and all that is drawn, by its list's number */
+  private readonly sets: BottleSet[] = [];
+  private readonly lists: { at: number; set: BottleSet }[] = [];
   private sun: THREE.DirectionalLight | null = null;
   private readonly sunDir = new THREE.Vector3(0.3, 0.9, 0.3);
   private readonly behind = new Behind();
@@ -50,7 +53,7 @@ export class StandDrinks {
   /** whether the scene's map holds the sky alone (the city's), and what stands round a bottle is worked out for it */
   skyAlone = true;
 
-  private constructor(private readonly q: DrinksQuality, readonly maps: BottleMaps) { this.group.name = 'trade_drinks'; }
+  private constructor(private readonly q: DrinksQuality, readonly maps: BottleMaps, private readonly needs: Float32Array) { this.group.name = 'trade_drinks'; }
 
   /** the tables, the labels and the water, at half the size where nothing is seen through (Low, Medium); `kernel`: once
    *  wasm/accra-trade is in, which makes the meshes; `night`: the city's painted lamps */
@@ -60,70 +63,72 @@ export class StandDrinks {
       fetch(`${ROOT}.bin`).then((r) => { if (!r.ok) throw new Error(`trade_bottles.bin: HTTP ${r.status}`); return r.arrayBuffer(); }),
       loadKtx2(renderer, ['albedo', 'print'].map((k) => `${ROOT}_${tag}${k}.ktx2`), { color: [true, false], aniso: q.real > 0 ? 8 : 4 }),
       loadKtx2(renderer, [`${ROOT}_${tag}wet.ktx2`], { repeat: true, color: [false], aniso: 4 }),
+      kernel,
     ]);
     memory.add('trade', buf.byteLength + labels.gpuBytes + wet.gpuBytes);
-    const d = new StandDrinks(q, { ...bottleTables(buf), ink: labels.textures[0], print: labels.textures[1], wet: wet.textures[0], night });
-    await kernel;
+    const { needs, ...tables } = bottleTables(buf);
+    const d = new StandDrinks(q, { ...tables, ink: labels.textures[0], print: labels.textures[1], wet: wet.textures[0], night }, needs);
     d.make();
     return d;
   }
 
+  /** how many each of the bottles' lists holds at most. Past `real` none is near enough for the three finest */
+  private get rooms(): Uint32Array {
+    const { most, real } = this.q, of = (k: number) => Math.ceil(most * (ROOM[k] ?? 1));
+    return Uint32Array.from({ length: 2 * M }, (_, i) => (i < PLAIN ? (real > 0 ? of(i) : 0) : real > 0 && i < PLAIN + 3 ? 0 : of(i - PLAIN)));
+  }
+
   private make(): void {
-    const { q, maps } = this, real = q.real > 0, feet = this.feet;
-    const far = plainMaterial(maps, !real), near = real ? bottleMaterial(maps, this.behind) : far, foot = real ? footMaterial(maps, this.sunDir, feet) : footPlainMaterial(maps, feet);
-    (real ? FINE : PLAIN).forEach(([rings, segs, caps, , share], k) => {
-      const room = Math.max(8, Math.ceil(q.most * share)), s = new BottleSet(bottleGeometry(rings, segs, caps), room, k < 4 ? near : far, k < 4 ? foot : undefined);
-      this.add(s, `trade_bottles${k}`, ORDER + k * 0.01, real && k < 4);
+    const { q, maps, feet } = this, real = q.real > 0;
+    const plain = plainMaterial(maps, !real), near = real ? bottleMaterial(maps, this.behind) : plain;
+    this.rooms.forEach((room, i) => {
+      if (!room) return;
+      const s = new BottleSet(bottleMesh(i % M), room, i < PLAIN ? near : plain);
+      this.add(i, s, `trade_bottles${i % M}${real && i >= PLAIN ? 'p' : ''}`, ORDER + i * 0.005, i < PLAIN);
       this.sets.push(s);
     });
-    [[36, 14, 48], real ? [10, 5, 64] : [18, 7, 64]].forEach(([along, round, room], k) => {
-      const s = new BottleSet(handleGeometry(along, round), room, k ? far : near);
-      this.add(s, `trade_handles${k}`, ORDER + 0.06 + k * 0.01, real && k === 0);
-      this.grips.push(s);
+    HANDLES.forEach(([along, round, room], k) => {
+      if (k === 2 && !real) return;
+      this.add(GRIPS + k, new BottleSet(handleGeometry(along, round), room, k === 2 ? plain : near), `trade_handles${k}`, ORDER + 0.07 + k * 0.005, real && k < 2);
     });
+    this.add(FEET, footSet(q.most, real ? footMaterial(maps, this.sunDir, feet) : footPlainMaterial(maps, feet)), 'trade_feet', FEET_ORDER, false);
     if (real) {
-      this.ice = new BottleSet(iceGeometry(), ICE_ROOM, iceMaterial(this.behind, maps.night));
-      this.add(this.ice, 'trade_ice', ICE_ORDER, true);
+      const ice = iceMaterial(this.behind, maps.night);
+      [4, 2].forEach((n, k) => this.add(ICE + k, new BottleSet(iceGeometry(n), ICE_ROOM, ice), 'trade_ice', ICE_ORDER, true));
     }
     this.group.matrixAutoUpdate = false;
   }
 
-  private add(s: BottleSet, name: string, order: number, looks: boolean): void {
-    s.mesh.name = name; s.mesh.renderOrder = order; s.mesh.receiveShadow = true;
+  private add(at: number, s: BottleSet, name: string, order: number, looks: boolean): void {
+    s.mesh.name = name; s.mesh.renderOrder = order;
     if (looks) s.mesh.onBeforeRender = (r, _, cam) => { this.behind.once(r, cam); };
-    if (s.feet) { s.feet.name = 'trade_feet'; s.feet.renderOrder = FEET_ORDER; }
-    for (const m of [s.mesh, s.feet]) if (m) this.group.add(m);
+    this.group.add(s.mesh);
+    this.lists.push({ at, set: s });
     memory.add('trade', s.rec.byteLength * 2);
   }
 
-  /** the plain ones' levels closer in on Low, whose screen has fewer pixels for them */
+  /** the plain ones' meshes changed closer in on Low, whose screen has fewer pixels for them */
   private get near(): number { return this.q.real > 0 ? 1 : Math.min(1, this.q.reach / 22); }
   private get feet(): number { return FEET_TO[this.q.real > 0 ? 0 : 1] * this.near; }
 
-  /** what the kernel is told of the levels, once */
+  /** what the kernel is told of them, once */
   tell(core: TradeCore): void {
-    const { q, near } = this, L = q.real > 0 ? FINE : PLAIN;
-    core.set_drink_reach(q.reach, q.most, new Float32Array(L.map((l) => (l[3] === REAL ? q.real : Math.min(l[3] * near, 1e4)))), new Uint32Array(this.sets.map((s) => s.room)), this.ice ? ICE_TO : 0, this.ice ? ICE_ROOM : 0, this.feet);
+    const { q, near, rooms, feet } = this, ice = q.real > 0;
+    core.set_drink_needs(this.needs);
+    core.set_drink_reach(q.reach, q.most, q.real, near, rooms, ice ? ICE_TO : 0, ice ? ICE_ROOM : 0, feet);
   }
 
-  /** after the kernel's lists were made: each level's into its buffer, no more copied than there are */
-  show(core: TradeCore, mem: ArrayBuffer, visible: boolean): void {
-    let n = 0;
-    for (let k = 0; k <= this.sets.length; k++) {
-      const s = k < this.sets.length ? this.sets[k] : this.ice;
-      if (!s) continue;
-      const c = visible ? core.drinks_count(k) : 0;
-      if (c) s.rec.set(new Float32Array(mem, core.drinks_ptr(k), c * BOTTLE_REC));
-      s.show(c);
-      if (s === this.ice) this.shown[1] = c; else n += c;
+  /** after the kernel's lists were made: each into its buffer, no more copied than there are */
+  show(core: TradeCore, mem: ArrayBuffer): void {
+    let n = 0, ice = 0;
+    for (const { at, set } of this.lists) {
+      const c = core.drinks_count(at);
+      if (c) set.rec.set(new Float32Array(mem, core.drinks_ptr(at), c * BOTTLE_REC));
+      set.show(c);
+      if (at < ICE) n += c; else if (at < GRIPS) ice += c;
     }
-    this.grips.forEach((s, k) => {
-      const at = this.sets.length + 1 + k, c = visible ? core.drinks_count(at) : 0;
-      if (c) s.rec.set(new Float32Array(mem, core.drinks_ptr(at), c * BOTTLE_REC));
-      s.show(c);
-    });
-    this.shown[0] = n;
-    this.bubbling = this.sets[0].mesh.visible || this.sets[1].mesh.visible;
+    this.shown[0] = n; this.shown[1] = ice;
+    this.bubbling = n > 0 && core.drinks_nearest() < BUBBLES;
   }
 
   /** once a frame: where the sun is and what the ground gives back of it, and the bubbles' clock while any are near enough to see */
@@ -141,17 +146,16 @@ export class StandDrinks {
   /** one of each material on nothing, for the warm-up (src/render/warm.ts), under the names the real ones carry */
   warm(): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
-    for (const s of [...new Map([...this.sets, ...(this.ice ? [this.ice] : [])].map((s) => [s.mesh.material, s])).values()]) for (const m of [s.mesh, s.feet]) {
-      if (!m || out.some((o) => o.material === m.material)) continue;
+    for (const { at, set: { mesh } } of new Map(this.lists.map((l) => [l.set.mesh.material, l])).values()) {
       const g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(new Float32Array(BOTTLE_REC), BOTTLE_REC, 1);
-      for (const [n, a] of Object.entries(m.geometry.attributes)) if (!(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) g.setAttribute(n, a);
+      g.setAttribute('position', mesh.geometry.getAttribute('position'));
       // (row -1 and no size: nothing is drawn, by the program that will draw them)
-      b.array.set([0, -50, 0, s === this.ice ? 0 : -1, 0, 0, 0, 1, 0, 0, 0, 4]);
+      b.array.set([0, -50, 0, at === ICE || at === ICE + 1 ? 0 : -1, 0, 0, 0, 1, 0, 0, 0, 4]);
       ['aAt', 'aTurn', 'aHow', 'aLit'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, i < 3 ? 4 : 1, i * 4)));
-      g.setIndex(m.geometry.getIndex());
+      g.setIndex(mesh.geometry.getIndex());
       g.instanceCount = 1;
-      const w = new THREE.Mesh(g, m.material);
-      w.name = m.name; w.renderOrder = m.renderOrder; w.receiveShadow = true;
+      const w = new THREE.Mesh(g, mesh.material);
+      w.name = mesh.name; w.renderOrder = mesh.renderOrder; w.receiveShadow = true;
       out.push(w);
     }
     return out;

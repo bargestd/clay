@@ -311,7 +311,20 @@ pub struct Trade {
     drinks: Drinks,
     /** how far the eye may go before the lists are due again, for the drinks' sake (m) */
     step: f32,
+    /** a middle mesh's instances that the shadow pass alone draws: near stands (their pieces are drawn), and those out of the view
+     *  whose shadow may fall in it. Which mesh, its matrix, its instance, its light: last in their lists, after the `seen` ones */
+    unseen: Vec<(usize, [f32; 16], [f32; 4], f32)>,
+    seen: Vec<u32>,
 }
+
+/// how far the eye may go before the stands are chosen again where one that is near was left out for being out of the view (m), and
+/// how far out of it that one is at least: a step along two axes at once, and a little
+const BESIDE: f32 = 1.5;
+const BESIDE_OUT: f32 = 2.2;
+/// the same for a middle mesh's: the page asks again within 8 m along either axis (src/render/trade.ts REFRESH). Within ROUND it is
+/// as a near one's: what stands round the eye fills those 12 m by itself (85 shelves of a bar's fridges on Low, 31 of them in view)
+const PAST_OUT: f32 = 12.0;
+const ROUND: f32 = 30.0;
 
 #[wasm_bindgen]
 impl Trade {
@@ -398,6 +411,8 @@ impl Trade {
             closest: f32::INFINITY,
             drinks: Drinks::default(),
             step: f32::INFINITY,
+            unseen: Vec::new(),
+            seen: vec![0; meshes],
         }
     }
 
@@ -408,21 +423,41 @@ impl Trade {
             r.drinks = self.drinks.of(&self.pieces[r.first..r.first + r.count]);
         }
     }
-    /// within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks); the levels'
-    /// reaches (m) and room; the ice's; how near their feet are drawn
-    pub fn set_drink_reach(&mut self, reach: f32, most: usize, to: &[f32], room: &[u32], ice_to: f32, ice_room: usize, feet_to: f32) {
-        self.drinks.set_reach(reach, most, to, room, ice_to, ice_room, feet_to);
+    /// within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks), seen through nearer than
+    /// `real`; what their meshes' distances are taken by; each list's room (drinks.rs LISTS); the ice's reach and room; how near
+    /// their feet are drawn
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_drink_reach(&mut self, reach: f32, most: usize, real: f32, near: f32, room: &[u32], ice_to: f32, ice_room: usize, feet_to: f32) {
+        self.drinks.set_reach(reach, most, real, near, room, ice_to, ice_room, feet_to);
     }
-    /// the bottles at a level after a `select` (drinks.rs LEVELS: the lumps of ice; the two after it: the mugs' handles near and far),
-    /// BOTTLE floats each at `drinks_ptr`
+    /// from how far off each mesh is good enough for each drink (bottles.rs `bottle_needs`)
+    pub fn set_drink_needs(&mut self, needs: &[f32]) {
+        self.drinks.set_needs(needs);
+    }
+    /// the drinks of the last `select` dealt to their meshes again, the eye having gone further than `drinks_step` (three's axes)
+    pub fn deal_drinks(&mut self, cx: f32, cy: f32, cz: f32) {
+        let o = self.drinks.origin;
+        self.drinks.deal([cx - o[0], cy, cz + o[1]]);
+    }
+    /// how far the eye may go before they are dealt again (m; infinite: there are none)
+    pub fn drinks_step(&self) -> f32 {
+        self.drinks.step()
+    }
+    /// how far off the nearest of them is (m)
+    pub fn drinks_nearest(&self) -> f32 {
+        self.drinks.nearest()
+    }
+    /// the bottles of a list after a `select` or a `deal_drinks` (drinks.rs LISTS; after them the lumps of ice near and further, the
+    /// mugs' handles near, further and plain, those whose feet are drawn), BOTTLE floats each at `drinks_ptr`
     pub fn drinks_count(&self, level: usize) -> u32 {
         (self.drinks.list(level).len() / BOTTLE) as u32
     }
     pub fn drinks_ptr(&self, level: usize) -> *const f32 {
         self.drinks.list(level).as_ptr()
     }
-    /// how far the eye may go before the drinks' levels are due again (m; infinite: none are near)
-    pub fn drinks_step(&self) -> f32 {
+    /// how far the eye may go before the stands are chosen again (m; infinite: none has drinks to draw soon, and none near was left out
+    /// for being beside the view)
+    pub fn stands_step(&self) -> f32 {
         self.step
     }
     /// what somebody carries on their head: the bottles of a set in its own frame, packed one of 64 ways (BOTTLE floats each;
@@ -874,6 +909,7 @@ impl Trade {
         self.shown = [0; 3];
         self.closest = f32::INFINITY;
         self.step = f32::INFINITY;
+        self.unseen.clear();
         self.drinks.clear();
         self.ask.clear();
         self.points.clear();
@@ -917,31 +953,49 @@ impl Trade {
                         let s = &self.from_origin(s);
                         let is_near = d2 < n2 * k2;
                         let d = (d2.sqrt() - r.radius * s.size).max(0.0);
+                        // (`keeps` lets by all within 30 m, whichever way the eye looks: more than half of what a bar holds)
+                        let (mid_at, ball) = ([dx, dz + r.height * s.size / 2.0, -dy], (r.radius + r.height / 2.0) * s.size);
+                        let seen = vw.ahead(mid_at, ball + BESIDE_OUT);
                         // (its drinks one by one, if it turns out there is room: below. A table with none on it is not waited for)
                         let past = d - self.drinks.reach;
                         let drinks = if r.drinks > 0 && past < self.step { self.drinks.held(&self.pieces[r.first..r.first + r.count], s) } else { 0 };
-                        let served = drinks > 0 && past < 0.0;
-                        if drinks > 0 && !served {
+                        let within = drinks > 0 && past < 0.0;
+                        let served = within && seen;
+                        if drinks > 0 && !within {
                             self.step = self.step.min(past.max(1.5));
+                        }
+                        if !seen && (is_near || within) {
+                            self.step = self.step.min(BESIDE);
                         }
                         if is_near {
                             self.shown[0] += 1;
                             self.closest = self.closest.min(d);
-                            self.lay(s, &r, r.first, r.count, dark, d < self.close);
-                            if r.drinks > 0 && !served {
-                                self.painted(s, &r, dark);
+                            if seen {
+                                self.lay(s, &r, r.first, r.count, dark, d < self.close);
+                                if r.drinks > 0 && !served {
+                                    self.painted(s, &r, dark);
+                                }
                             }
                         }
                         let has_mid = d2 < m2 * k2 && r.mid >= 0;
+                        // (its middle mesh throws the shadow of a near one, and is not in the picture itself)
+                        let shade = is_near || !vw.ahead(mid_at, ball + if d < ROUND { BESIDE_OUT } else { PAST_OUT });
+                        if shade && !is_near && has_mid && d < ROUND {
+                            self.step = self.step.min(BESIDE);
+                        }
                         if served {
-                            let mid = has_mid.then(|| (r.mid as usize, self.insts[r.mid as usize].len()));
+                            let mid = has_mid.then(|| (r.mid as usize, if shade { self.unseen.len() } else { self.insts[r.mid as usize].len() }, shade));
                             self.drinks.wants.push(Want { d, stand: *s, recipe: ri, near: is_near, mid, dark, drinks });
                         }
                         if has_mid {
                             self.shown[1] += !is_near as u32;
                             let m = frame(s, [0.0; 3], 0.0, [0.0; 2], [1.0; 3]);
                             let w = out_lamp(look(&self.pieces, &r, s, true, is_near), dark);
-                            self.put(r.mid as usize, &m, w, s.col, s.lit);
+                            if shade {
+                                self.unseen.push((r.mid as usize, m, [s.col[0], s.col[1], s.col[2], w], s.lit));
+                            } else {
+                                self.put(r.mid as usize, &m, w, s.col, s.lit);
+                            }
                         } else if !is_near {
                             self.shown[2] += 1;
                             self.lay(s, &r, r.far, r.far_count, dark, false);
@@ -990,6 +1044,13 @@ impl Trade {
             }
         }
         self.grids = grids;
+        self.seen.clear();
+        self.seen.extend(self.insts.iter().map(|i| (i.len() / 4) as u32));
+        let unseen = std::mem::take(&mut self.unseen);
+        for (mesh, m, i, lit) in &unseen {
+            self.put(*mesh, m, i[3], [i[0], i[1], i[2]], *lit);
+        }
+        self.unseen = unseen;
     }
 
     /// what the matrices of the last `select` are told from (the city's x and y, m): the page sets the group there. Far from
@@ -1081,13 +1142,13 @@ impl Trade {
                     self.drinks.lay(p.set - 1, &m, s, n, r.airy, eye, Some(vw));
                 }
             }
-            if let Some((mesh, at)) = w.mid.filter(|_| !w.near || self.drinks.feet(w.d)) {
-                let c = &mut self.insts[mesh][at + 2];
+            if let Some((mesh, at, shade)) = w.mid.filter(|_| !w.near || self.drinks.feet(w.d)) {
+                let c = if shade { &mut self.unseen[at].2[2] } else { &mut self.insts[mesh][at + 2] };
                 *c = -*c - 1.0;
             }
         }
-        self.drinks.deal();
-        self.step = self.step.min(self.drinks.step());
+        self.drinks.see(vw);
+        self.drinks.deal(eye);
         self.drinks.wants = wants;
     }
 
@@ -1431,6 +1492,10 @@ impl Trade {
     pub fn count(&self, mesh: usize) -> u32 {
         (self.insts[mesh].len() / 4) as u32
     }
+    /// how many of them, the first, are in the picture; the others only throw a shadow into it
+    pub fn seen(&self, mesh: usize) -> u32 {
+        self.seen.get(mesh).copied().unwrap_or(0)
+    }
     pub fn mats_ptr(&self, mesh: usize) -> *const f32 {
         self.mats[mesh].as_ptr()
     }
@@ -1589,8 +1654,11 @@ fn hit(m: &[f32; 16], b: &[f32; 6], o: [f32; 3], d: [f32; 3]) -> Option<f32> {
 }
 
 /// the view as src/render/viewCull.ts packs it (the same test as wasm/accra-bins and accra-gen balcony_select.rs)
+#[derive(Clone, Default)]
 struct View {
     on: bool,
+    /// how much wider than the camera's it is on every side (radians)
+    margin: f32,
     c: [f32; 3],
     sx: f32,
     sz: f32,
@@ -1603,10 +1671,24 @@ impl View {
     fn of(v: &[f32]) -> View {
         let mut pl = [0.0; 24];
         pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
+        View { on: v[0] > 0.0, margin: v[0].to_radians(), c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
     }
     fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
         self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
+    }
+    /// a ball at `p` from the eye (three's axes) in the view the eye has from where it is now: past the four sides alone, which
+    /// meet in it, so they go with it. (`sees` has them where the view was last chosen, and `keeps` lets by all that is near)
+    fn ahead(&self, p: [f32; 3], r: f32) -> bool {
+        !self.on || self.pl[..16].chunks_exact(4).all(|q| q[0] * p[0] + q[1] * p[1] + q[2] * p[2] >= -r)
+    }
+    /// how large things are seen in it, beside a view 50 degrees high: the drinks' meshes are told for one (rings.py)
+    fn size(&self) -> f32 {
+        if !self.on {
+            return 1.0;
+        }
+        // (between its lower and its upper side, less the margin)
+        let half = (-(0..3).map(|k| self.pl[8 + k] * self.pl[12 + k]).sum::<f32>()).clamp(-1.0, 1.0).acos() * 0.5 - self.margin;
+        (0.466_31 / half.max(0.1).tan()).clamp(0.5, 3.0)
     }
     fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
         if !self.on {
@@ -1747,8 +1829,29 @@ mod tests {
         let mut ice = place(-1., 0.3, 0., 0., 0.);
         (ice[9], ice[10]) = (0.01, 0.02);
         t.set_drinks(&[0., 4., 0.4, 8., 1., 0., 0., 0.], &[place(0., -0.1, 0., 1., -1.), place(0., 0.1, 0., 1., -2.), place(1., 0.2, 30f32.to_radians(), 0., 0.6), ice].concat(), &[0., 5., 5., 1.], &[3, 4, 5, 6, 7, 9]);
-        t.set_drink_reach(reach, most, &[3., 6., 12., 16., 99.], &[2, 8, 8, 8, 8], 5., 10, 12.);
+        // (seen through nearer than 10 m; with its cap off each mesh is good from 3, 6, 12, 16 and 40 m, with it on from 1, 2 and so on)
+        t.set_drink_reach(reach, most, 10., 1., &[2, 8, 8, 8, 8, 8, 0, 0, 0, 8, 8, 8], 5., 10, 12.);
+        t.set_drink_needs(&[0.2, 0.1, 1., 2., 3., 4., 5., 0.1, 3., 6., 12., 16., 40., 0.1, 1., 2., 3., 4., 5.].repeat(10));
         t
+    }
+    /// how many of the lists have any, and how many: the bottles' (which, how many), the ice near and further, the feet
+    fn dealt(t: &Trade) -> (Vec<(usize, u32)>, [u32; 2], u32) {
+        ((0..12).map(|k| (k, t.drinks_count(k))).filter(|l| l.1 > 0).collect(), [t.drinks_count(12), t.drinks_count(13)], t.drinks_count(17))
+    }
+    /// viewCull.pack's numbers for an eye 1.6 m over the middle that looks along a heading, 50 degrees high and 80 wide, 10 more all round
+    fn looking(h: f32) -> [f32; 33] {
+        let (f, r, u) = ([h.sin(), 0., -h.cos()], [h.cos(), 0., h.sin()], [0., 1., 0.]);
+        let side = |v: [f32; 3], k: f32, a: f32| -> [f32; 4] {
+            let n: [f32; 3] = std::array::from_fn(|i| f[i] * a.sin() - k * v[i] * a.cos());
+            [n[0], n[1], n[2], -n[1] * 1.6]
+        };
+        let (w, t) = (50f32.to_radians(), 35f32.to_radians());
+        let mut v = [0.; 33];
+        v[..9].copy_from_slice(&[10., 0., 1.6, 0., 0., 0., 0., 30., 120.]);
+        for (k, p) in [side(r, 1., w), side(r, -1., w), side(u, -1., t), side(u, 1., t), [-f[0], 0., -f[2], 1000.], [f[0], 0., f[2], 0.]].iter().enumerate() {
+            v[9 + k * 4..13 + k * 4].copy_from_slice(p);
+        }
+        v
     }
 
     #[test]
@@ -1865,7 +1968,9 @@ mod tests {
         t.set_drinks(&[0., 2., 0.1, -1., 1., 0., 0., 0.], &[ice, ice].concat(), &[0., 1.], &[3]);
         t.set_placed(&rec(0., 3., 0., 0., 0., 1.));
         t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-        assert_eq!((0..6).map(|k| t.drinks_count(k)).collect::<Vec<_>>(), [0, 0, 0, 0, 0, 2]);
+        assert_eq!(dealt(&t), (vec![], [0, 2], 0));
+        t.deal_drinks(2., 1., 0.);
+        assert_eq!(dealt(&t), (vec![], [2, 0], 0));
     }
 
     #[test]
@@ -1873,8 +1978,8 @@ mod tests {
         let mut t = with_drinks(20., 100);
         t.set_placed(&rec(0., 4.6, 0., 0., std::f32::consts::FRAC_PI_2, 1.));
         t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-        let n = |t: &Trade| (0..6).map(|k| t.drinks_count(k)).collect::<Vec<_>>();
-        assert_eq!(n(&t), [0, 3, 0, 0, 0, 1], "in the second level, and the ice");
+        let n = |t: &Trade| dealt(t).0.iter().map(|l| l.1).sum::<u32>();
+        assert_eq!(dealt(&t), (vec![(1, 3)], [0, 1], 3), "on the second mesh, the ice, and what they do to the table");
         assert_eq!(t.count(8), 0, "none painted");
         let b = &t.drinks.out[1];
         // (nearest first; the group's two hold the same drink, the third its own list's)
@@ -1895,30 +2000,97 @@ mod tests {
         assert!(t.insts[7][2] < 0.);
         t.set_placed(&rec(0., 17., 0., 0., 0., 1.));
         t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-        assert_eq!(n(&t), [0, 0, 0, 0, 3, 0]);
+        assert_eq!(dealt(&t), (vec![(6 + 4, 3)], [0, 0], 0), "plain, the last mesh but one");
         assert!(t.insts[7][2] >= 0. && t.count(8) == 0);
         // past their reach, and past the cap, they are painted; and with no near level the middle mesh keeps its own
         t.set_placed(&rec(0., 24., 0., 0., 0., 1.));
         t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-        assert_eq!((n(&t).iter().sum::<u32>(), t.count(8)), (0, 1));
-        assert!(t.drinks_step() < 4.);
+        assert_eq!((n(&t), t.count(8)), (0, 1));
+        assert!(t.stands_step() < 4.);
         let mut t = with_drinks(20., 4);
         t.set_placed(&[rec(0., 4., 0., 0., 0., 1.), rec(0., 9., 0., 0., 0., 1.)].concat());
         t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-        assert_eq!((n(&t)[..5].iter().sum::<u32>(), t.count(8)), (3, 1));
+        assert_eq!((n(&t), t.count(8)), (3, 1));
         t.select(&ALL, 0., 1.6, 0., 0., 110., 280., 12.);
-        assert_eq!((n(&t)[..5].iter().sum::<u32>(), t.count(8), t.count(7)), (3, 0, 2));
+        assert_eq!((n(&t), t.count(8), t.count(7), t.seen(7)), (3, 0, 2, 2));
         assert!(t.insts[7][2] < 0. && t.insts[7][6] >= 0.);
-        // a level that is full spills into the next
+        // a list that is full spills into the next
         let mut t = with_drinks(20., 100);
         t.set_placed(&rec(0., 1.5, 0., 0., 0., 1.));
         t.select(&ALL, 0., 0.8, 0., 28., 110., 280., 12.);
-        assert_eq!(n(&t)[..2], [2, 1]);
+        assert_eq!(dealt(&t).0, [(0, 2), (1, 1)]);
         // the same stand holds the same drinks each time
         let was = t.drinks.out[0].clone();
         t.select(&ALL, 0., 0.8, 0., 28., 110., 280., 12.);
         assert_eq!(was, t.drinks.out[0]);
         assert_eq!(t.carried_drinks(0, 7, 2).len(), 3 * BOTTLE);
+    }
+
+    #[test]
+    fn what_is_beside_or_behind_the_eye_throws_its_shadow_and_is_not_drawn() {
+        assert!((View::of(&looking(0.)).size() - 1.).abs() < 1e-3);
+        let mut t = with_drinks(20., 100);
+        // 8 m to the north, and 60 m; and one 25 m to the south, past the near level
+        t.set_placed(&[rec(0., 0., 8., 0., 0., 1.), rec(0., 0., 60., 0., 0., 1.), rec(0., 0., -25., 0., 0., 1.)].concat());
+        let mut at = |heading: f32| {
+            t.select(&looking(heading), 0., 1.6, 0., 20., 110., 280., 12.);
+            // (the near one's table; its bottles, and their feet; the middle meshes in the picture, and with those for a shadow alone)
+            (t.count(2), dealt(&t).0.iter().map(|l| l.1).sum::<u32>(), t.drinks_count(17), t.seen(7), t.count(7), t.stands_step() <= BESIDE)
+        };
+        // (the one behind is left out though its level is the middle one: soon asked about again)
+        assert_eq!(at(0.), (1, 3, 3, 1, 3, true));
+        assert_eq!(at(std::f32::consts::PI), (0, 0, 0, 1, 2, true));
+        assert_eq!(at(std::f32::consts::FRAC_PI_2), (0, 0, 0, 0, 2, true));
+        // (at the edge of the wider view it is drawn, before it comes into the camera's own)
+        assert_eq!(at(45f32.to_radians()).0, 1);
+        // the ones that throw a shadow alone come last: each instance has its own matrix still
+        t.select(&looking(0.), 0., 1.6, 0., 20., 110., 280., 12.);
+        assert_eq!(t.mats[7].chunks_exact(16).map(|m| -m[14]).collect::<Vec<_>>()[0], 60.);
+        assert_eq!(t.insts[7].chunks_exact(4).map(|i| i[3] as u32 >> 12 & 1).sum::<u32>(), 1);
+        // one past the near level but close by, to the side: left out like a near one, and asked about again as soon
+        t.set_placed(&[rec(0., 25., 0., 0., 0., 1.)].concat());
+        t.select(&looking(0.), 0., 1.6, 0., 20., 110., 280., 12.);
+        assert_eq!((t.count(7), t.seen(7), t.stands_step() <= BESIDE), (1, 0, true));
+        t.select(&looking(std::f32::consts::FRAC_PI_2), 0., 1.6, 0., 20., 110., 280., 12.);
+        assert_eq!((t.count(7), t.seen(7)), (1, 1));
+    }
+
+    #[test]
+    fn a_step_nearer_deals_the_drinks_again() {
+        let mut t = with_drinks(20., 100);
+        t.set_placed(&rec(0., 0., 8., 0., 0., 1.));
+        let from = |t: &mut Trade, y: f32, laid: bool| {
+            if laid { t.select(&ALL, 0., 1.6, -y, 28., 110., 280., 12.) } else { t.deal_drinks(0., 1.6, -y) }
+            (dealt(t), t.drinks.out.concat(), t.drinks_step(), t.drinks_nearest())
+        };
+        let far = from(&mut t, 0., true);
+        assert_eq!(far.0, (vec![(2, 3)], [0, 0], 3));
+        for y in [4., 7.6, 12.] {
+            let (a, b) = (from(&mut t, y, false), from(&mut t, y, true));
+            assert!(a.0.1 == b.0.1 || y == 4., "{a:?} {b:?}");
+            assert_eq!((a.0.0, a.1, a.2, a.3), (b.0.0, b.1, b.2, b.3));
+        }
+        assert_eq!(from(&mut t, 0., true).1, far.1);
+        // (its step is a fifth of the way to the nearest, 1.5 m at most)
+        assert!(far.2 == 1.5 && far.3 > 7.9);
+        let near = from(&mut t, 7., false);
+        assert!((near.2 - near.3 * 0.2).abs() < 1e-5 && near.3 < 1.5, "{near:?}");
+    }
+
+    #[test]
+    fn a_fridge_shows_its_drinks_through_its_door_alone() {
+        let mut t = with_drinks(20., 100);
+        let place = |x: f32, z: f32| [0., x, 1., z, 0., 0., 0., 0., 0., 0.5, 0.5, 0.4, 0., 0., 1., 0.];
+        t.set_drinks(&[0., 3., 0.4, -1., 4., 2., 0., 0.], &[place(-0.1, -0.1), place(0.1, -0.1), place(0.1, -0.03)].concat(), &[0., 1.], &[3]);
+        // its door to the north: 1.5 m before it the two in front, and the one behind them on the next mesh; from the back, and from beside
+        for (y, seen) in [(-1.5, vec![(1, 2), (2, 1)]), (1.5, vec![])] {
+            t.set_placed(&rec(0., 0., y, 0.4, 0., 1.));
+            t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+            assert_eq!(dealt(&t).0, seen);
+        }
+        t.set_placed(&rec(0., 1.5, 0.8, 0.4, 0., 1.));
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!(dealt(&t).0, []);
     }
 
     #[test]
@@ -1928,7 +2100,7 @@ mod tests {
         t.set_placed(&rec(0., 4.6, 0., 0., 0., 1.));
         let mut third = |near: f32| {
             t.select(&ALL, 0., 1.6, 0., near, 110., 280., 12.);
-            let q = (0..5).flat_map(|k| t.drinks.out[k].chunks_exact(BOTTLE)).find(|q| q[3] == 9.).unwrap();
+            let q = t.drinks.out.iter().flat_map(|o| o.chunks_exact(BOTTLE)).find(|q| q[3] == 9.).unwrap();
             (q[0] - 4.6, q[2])
         };
         // the middle mesh: the third bottle 0.2 m along its piece, to the millimetre; the pieces: moved and turned with theirs
@@ -1952,7 +2124,7 @@ mod tests {
         // room for four: the empty table in front takes none of it, so the one behind has its three
         t.set_placed(&[at(&t, bare, 4.).0, at(&t, laid, 9.).0].concat());
         t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-        let n = |t: &Trade| ((0..5).map(|k| t.drinks_count(k)).sum::<u32>(), t.count(8));
+        let n = |t: &Trade| ((0..12).map(|k| t.drinks_count(k)).sum::<u32>(), t.count(8));
         assert_eq!(n(&t), (3, 0));
         // (one that has them, in front of another: the second's are painted, as before)
         t.set_placed(&[at(&t, laid, 4.).0, at(&t, laid, 9.).0].concat());
@@ -1962,7 +2134,7 @@ mod tests {
         let mut step = |seed: f32| {
             t.set_placed(&at(&t, seed, 23.).0);
             t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
-            t.drinks_step()
+            t.stands_step()
         };
         assert!(step(laid) < 4. && step(bare) > 1e6);
     }
@@ -1992,7 +2164,7 @@ mod tests {
                     assert_eq!(*l == 0., far(m, i), "mesh {m}: {l}");
                 }
             }
-            let lit: Vec<_> = t.drinks.out.iter().flat_map(|o| o.chunks_exact(BOTTLE)).chain(t.drinks.ice.chunks_exact(BOTTLE)).map(|q| (q[0] > 8., q[12])).collect();
+            let lit: Vec<_> = t.drinks.out.iter().flat_map(|o| o.chunks_exact(BOTTLE)).chain(t.drinks.ice.iter().flat_map(|o| o.chunks_exact(BOTTLE))).map(|q| (q[0] > 8., q[12])).collect();
             // (three bottles each, and the near one's ice: the other is past its reach)
             assert!(seen > 3 && lit.len() == 7 && lit.iter().all(|(far, l)| (*l == 0.) == *far), "{seen} {lit:?}");
             // (moved off with its lamps)

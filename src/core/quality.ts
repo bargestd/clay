@@ -272,10 +272,11 @@ export interface Quality {
   tradeClose: number;
   /** every bottle, can, glass and cup of the bars, stands and hawkers, and the ice they lie in, drawn one by one within this
    *  many metres (Kobina, 22 Dec 2026: "photorealitic platic and glass bottles up close"; src/render/tradeDrinks.ts,
-   *  tools/trade/{bottles,drinks}, wasm/accra-trade drinks.rs): one mesh and one shader for all 74 drinks, at five levels
-   *  by distance, a draw each; past it painted faces in the stand's middle mesh. Each level is one instanced draw, its lists
-   *  made on the stands' refresh. 0: painted faces only (no tables, no label sheets, no draws). Needs `trade`. Costs: not
-   *  measured yet (Kobina, 22 Dec 2026: no benchmarks until he says so); docs/worklog/drinks-session.md */
+   *  tools/trade/{bottles,drinks}, wasm/accra-trade drinks.rs): one shader for all 82 drinks, and only the side towards the
+   *  eye, on the leanest of six meshes (2,744 to 48 triangles) that does from where the eye is; past it painted faces in the
+   *  stand's middle mesh. One instanced draw a mesh, dealt again on the stands' refresh and as the view turns. 0: painted
+   *  faces only (no tables, no label sheets, no draws). Needs `trade`. Costs: not timed yet (Kobina, 22 Dec 2026: no
+   *  benchmarks until he says so); triangles in docs/worklog/drinks-session.md */
   drinks: number;
   /** within this many metres (at most `drinks`) their glass and what is in it bend what stands behind them: each pixel
    *  follows its ray through the wall, the drink and out, into one half-size copy of the scene taken once a frame when any

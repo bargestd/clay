@@ -131,6 +131,45 @@ for e in range(8):
     cone.add(c, np.tile(nn / np.linalg.norm(nn), (3, 1)), None, [0, 1, 2], layer=255, kind=PLAIN, paint=1 + e % 2, gloss=40)
 put(cone.arrays(), 0)
 
+def lean(ms, off):
+    """meshes taken down by Kobina's remesher as far as they stay within `off` metres of what they were (lean.mjs; 23 Dec 2026): their
+    pictures' places, colours, occlusion and seams kept. A result is kept by what went in"""
+    here = CACHE / 'pack/lean'
+    here.mkdir(parents=True, exist_ok=True)
+    tool, buf = Path(__file__).with_name('lean.mjs'), [struct.pack('<I', len(ms))]
+    for pos, nrm, uv, at, idx in ms:
+        tri = idx.reshape(-1, 3)
+        # (what a triangle's three corners share, which no two are joined over; the rest goes along with the corners)
+        keys, mat = np.unique(at[tri[:, 0]][:, [0, 1, 3, 7]], axis=0, return_inverse=True)
+        for k in (0, 1, 3, 7):
+            assert (at[tri, k] == at[tri[:, :1], k]).all(), 'a triangle of two materials'
+        with_ = at[:, [4, 5, 6, 2]].astype('<f4') / 255
+        buf += [struct.pack('<IIf', len(pos), len(tri), off), *(x.astype(t).tobytes() for x, t in ((pos, '<f4'), (nrm, '<f4'), (uv, '<f4'), (with_, '<f4'), (tri, '<u4'), (mat, '<u4')))]
+    data = b''.join(buf)
+    got = here / f'{hashlib.sha1(data + tool.read_bytes()).hexdigest()}.bin'
+    if not got.exists():
+        got.with_suffix('.in').write_bytes(data)
+        subprocess.run([sys.executable, str(ROOT / 'tools/trade/slot.py'), 'nice', 'node', str(tool), str(got.with_suffix('.in')), str(got)], check=True)
+        got.with_suffix('.in').unlink()
+    b, o, out = got.read_bytes(), 4, []
+    for pos, nrm, uv, at, idx in ms:
+        tri = idx.reshape(-1, 3)
+        keys = np.unique(at[tri[:, 0]][:, [0, 1, 3, 7]], axis=0)
+        nv, nt, mean, most = struct.unpack_from('<IIff', b, o)
+        o, a = o + 16, []
+        for n, w, t in ((nv, 3, '<f4'), (nv, 3, '<f4'), (nv, 2, '<f4'), (nv, 4, '<f4'), (nt, 3, '<u4'), (nt, 1, '<u4')):
+            a.append(np.frombuffer(b, t, n * w, o).reshape(n, w))
+            o += n * w * 4
+        # (a corner of two materials is two corners again)
+        corner, first, inv = np.unique(np.stack([a[4].reshape(-1), np.repeat(a[5][:, 0], 3)], 1), axis=0, return_index=True, return_inverse=True)
+        v, m = corner[:, 0], keys[corner[:, 1]]
+        c = np.round(np.clip(a[3][v], 0, 1) * 255).astype(np.uint8)
+        n_ = a[1][v] / np.maximum(np.linalg.norm(a[1][v], axis=1, keepdims=True), 1e-9)
+        out.append((a[0][v], n_, a[2][v], np.stack([m[:, 0], m[:, 1], c[:, 3], m[:, 2], c[:, 0], c[:, 1], c[:, 2], m[:, 3]], 1).astype(np.uint8), inv.reshape(-1).astype(np.uint32)))
+        say.append(f'taken down by the remesher: {len(tri)} -> {nt} triangles, off by {1000 * mean:.2f} mm, {1000 * most:.2f} at most')
+    return out
+
+
 def numbered(m, n):
     """a mesh's painted drinks told which of their stand's pieces they are of: what they hold hangs on it (tools/trade/drinks/make.py
     `prism`; 126: a load on somebody's head, 127: as the instance says)"""
@@ -463,6 +502,8 @@ CLOSE, close_layers = CACHE / 'hawkers/close', 0
 if (CLOSE / 'pieces.json').exists():
     # (a near piece's own number first: 'swaps' is what wasm/accra-trade set_close takes)
     swaps, carried, cm = [], {}, []
+    # (dough balls and nut cake, a few centimetres each: 9 to 14 thousand triangles a heap as they were made)
+    HEAPS = ('load-bofrot', 'load-nkate', 'bofrot-heap')
     for name in json.loads((CLOSE / 'pieces.json').read_text()):
         # (a bottle row or a load the drinks have taken over has no use for its old close mesh)
         if name not in near or pieces[name].get('replace'):
@@ -471,6 +512,7 @@ if (CLOSE / 'pieces.json').exists():
         # (thin panes, a seller's glass box, stay the near level's own glass mesh)
         solid, pane = part((q['p'], q['n'], q['t'], q['a'], q['i']), False), part((q['p'], q['n'], q['t'], q['a'], q['i']), True)
         if solid:
+            solid = lean([solid], 0.001)[0] if name in HEAPS else solid
             at[0] = len(meshes) + len(cm)
             cm.append((*solid, None))
         if pane:
@@ -498,6 +540,7 @@ if (CLOSE / 'pieces.json').exists():
         body += b'\0' * (-len(body) % 4)
     (OUT / 'trade_close.bin').write_bytes(bytes(head + body))
     (ROOT / 'src/render/tradeClose.json').write_text(json.dumps({'swaps': swaps, 'loads': carried}) + '\n')
+    print(*(q for q in say if q.startswith('taken down')), sep='\n')
     print(f"trade_close.bin {(OUT / 'trade_close.bin').stat().st_size // 1024} KB: {len(cm)} meshes of {len(swaps)} pieces, {sum(len(m[4]) for m in cm) // 3} triangles; {close_layers} layers")
 if '--geo' in sys.argv or not layers:
     sys.exit()

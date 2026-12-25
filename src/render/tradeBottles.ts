@@ -1,9 +1,16 @@
 // Every bottle, glass and cup of the bars, stalls and hawkers, close enough to read the label (Kobina, 22 Dec 2026: "no
 // realistic looking plastic and glass bottles ... AAA. photorealitic platic and glass bottles up close").
 //
-// One mesh (a grid) and one shader draw them all. A drink is a row of numbers (tools/trade/bottles/drinks.py, laid out by
-// pack.py into public/textures/trade_bottles.bin): its outline, its glass, its hollow, what is in it, its labels, its cap.
-// The vertices read the outline from that table, so another drink is another row and another label, not another mesh.
+// One shader and one short row of meshes draw them all (six grids, 2,744 triangles down to 48, each drawn once for every bottle
+// that has it). A drink is a row of numbers (tools/trade/bottles/drinks.py, laid out by pack.py into
+// public/textures/trade_bottles.bin): its outline, its glass, its hollow, what is in it, its labels, its cap. The vertices read
+// the outline from that table, so another drink is another row and another label, not another mesh.
+//
+// A grid is laid only on the half of a bottle that faces the eye, as the trees' trunks are (tools/veg/plants.ts), its last columns
+// just where the round turns away, so the outline seen is the true one; and its rings lie, for each drink and each grid, where they
+// miss that drink's shape least (tools/trade/bottles/rings.py, Kobina 23 Dec 2026: "we need to remesh these meshes and reduce tri
+// count by a lot ... half the mesh like we do for the trees"). The mesh is the shape alone: which way the skin looks is worked out
+// from the drink's own lines at every pixel, so glass bends the same light on a few hundred triangles as on fourteen thousand.
 //
 // What makes glass read as glass is what is seen through it, so a pixel follows its ray: into the wall, into the hollow or
 // past it round the rim, through the drink and its face, off the walls that turn it back, out of the far side or onto the back
@@ -17,11 +24,12 @@
 //   on a shop's shelf, 32 its place's own wall close behind it, as clean glasses on a bar's shelf have; under a roof their fraction is the way the stand looks out, of a whole turn).
 //   wasm/accra-trade drinks.rs writes them.
 //
-// The mesh's vertices are (how far round, how far along the outline, part): 0 the wall, 1 the cap, 2 the inside of an open
-// glass, 3 the drink's face in it. Its front (the middle of its label) looks along -z.
+// The mesh's vertices say which column and which ring they are (wasm/accra-trade bottles.rs); what a pixel is told is how far round
+// it is, how far along the outline, and its part: 0 the wall, 1 the cap, 2 the inside of an open glass, 3 the drink's face in it,
+// 4 a mug's handle. Its front (the middle of its label) looks along -z.
 import * as THREE from 'three';
 import { memory } from '../stream/memory';
-import { bottle_faces, bottle_points, handle_faces, handle_points } from '../wasm/trade/accra_trade.js';
+import { bottle_faces, bottle_needs, bottle_points, bottle_table, handle_faces, handle_points } from '../wasm/trade/accra_trade.js';
 import { BAR_LIGHT, BAR_LIT, CASE_LIGHT, CASE_ON } from './barLight';
 import table from './tradeBottles.json';
 
@@ -29,6 +37,11 @@ export const DRINKS = table.drinks as { id: string; h: number; w: number; d: num
 export const drinkRow = (id: string): number => DRINKS.findIndex((d) => d.id === id);
 /** floats an instance takes */
 export const BOTTLE_REC = 16;
+/** the meshes, finest first: columns round the wall's near half, rings along it, columns round its top, rings along that */
+export const MESHES = table.meshes as [number, number, number, number][];
+const SIZES = new Uint32Array(MESHES.flat());
+/** how a drink's rings lie in the table (rings.py): a texel a mesh, four sets of the wall's rings, two of the top's */
+const HEADS = MESHES.length, WALLS = MESHES.reduce((n, m) => n + m[1], 0), TOPS = MESHES.reduce((n, m) => n + m[3], 0), RING_ROWS = Math.ceil((HEADS + 4 * WALLS + 2 * TOPS) / 128);
 
 export interface BottleMaps {
   tab: THREE.DataTexture; shape: THREE.DataTexture;
@@ -42,16 +55,18 @@ export interface BottleMaps {
   night?: Record<string, THREE.IUniform>;
 }
 
-export function bottleTables(buf: ArrayBuffer): Pick<BottleMaps, 'tab' | 'shape' | 'gather'> {
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x314c5442) throw new Error('trade_bottles.bin: not a bottle table');
-  const rows = dv.getUint32(4, true), W = dv.getUint32(8, true), S = dv.getUint32(12, true), n = W * rows * 3 * 4;
-  const tab = new THREE.DataTexture(new Float32Array(buf.slice(16, 16 + n * 4)), W, rows * 3, THREE.RGBAFormat, THREE.FloatType);
-  const shape = new THREE.DataTexture(new Uint16Array(buf.slice(16 + n * 4, 16 + n * 4 + S * rows * 2 * 8)), S, rows * 2, THREE.RGBAFormat, THREE.HalfFloatType);
-  const gather = new THREE.DataTexture(new Uint16Array(buf.slice(16 + n * 4 + S * rows * 2 * 8)), 128, 128, THREE.RGBAFormat, THREE.HalfFloatType);
+/** trade_bottles.bin as the shader reads it, and from how far off each mesh is good enough for each drink (`needs`: wasm/accra-trade
+ *  bottles.rs bottle_needs). Once wasm/accra-trade is in */
+export function bottleTables(buf: ArrayBuffer): Pick<BottleMaps, 'tab' | 'shape' | 'gather'> & { needs: Float32Array } {
+  const dv = new DataView(buf), file = new Uint8Array(buf);
+  if (dv.getUint32(0, true) !== 0x324c5442 || dv.getUint32(4, true) !== DRINKS.length || dv.getUint32(20, true) !== HEADS) throw new Error('trade_bottles.bin: not the table tradeBottles.json is of');
+  const rows = DRINKS.length, W = dv.getUint32(8, true), S = dv.getUint32(12, true), at = 24 + W * rows * 3 * 16, to = at + S * rows * 2 * 8;
+  const tab = new THREE.DataTexture(bottle_table(file) as Float32Array<ArrayBuffer>, W, rows * (3 + RING_ROWS), THREE.RGBAFormat, THREE.FloatType);
+  const shape = new THREE.DataTexture(new Uint16Array(buf.slice(at, to)), S, rows * 2, THREE.RGBAFormat, THREE.HalfFloatType);
+  const gather = new THREE.DataTexture(new Uint16Array(buf.slice(to, to + 128 * 128 * 8)), 128, 128, THREE.RGBAFormat, THREE.HalfFloatType);
   shape.minFilter = shape.magFilter = gather.minFilter = gather.magFilter = THREE.LinearFilter;
   tab.needsUpdate = shape.needsUpdate = gather.needsUpdate = true;
-  return { tab, shape, gather };
+  return { tab, shape, gather, needs: bottle_needs(file) };
 }
 
 /** the scene as it was before the bottles, at half its size with its smaller sizes: what is seen through them. In the game
@@ -147,16 +162,21 @@ const DISPLAY = /* glsl */ `
     #define BSCENE(c) (c)
   #endif`;
 
-/** a grid of `rings` along the outline and `segs` round it, with a cap, the inside of an open one and the drink's face
- *  (wasm/accra-trade bottles.rs, which has to be in) */
-export function bottleGeometry(rings: number, segs: number, capSegs = segs): THREE.InstancedBufferGeometry {
+/** one of MESHES: a grid for the wall's near half, one for the top (wasm/accra-trade bottles.rs, which has to be in) */
+export function bottleMesh(k: number): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(bottle_points(rings, segs, capSegs), 3));
-  g.setIndex(new THREE.BufferAttribute(bottle_faces(rings, segs, capSegs), 1));
+  g.setAttribute('position', new THREE.BufferAttribute(bottle_points(SIZES, k), 3));
+  g.setIndex(new THREE.BufferAttribute(bottle_faces(SIZES, k), 1));
   return g;
 }
+/** the mesh that does for so many rings all the way round, for who still asks by them (src/render/heldDrinks.ts) */
+export function bottleGeometry(rings: number, segs?: number, capSegs?: number): THREE.InstancedBufferGeometry;
+export function bottleGeometry(rings: number): THREE.InstancedBufferGeometry {
+  return bottleMesh(rings >= 60 ? 0 : rings >= 30 ? 1 : rings >= 18 ? 2 : rings >= 13 ? 3 : rings >= 10 ? 4 : 5);
+}
 
-/** a mug's handle: how far round it, how far up it, part 4 (the same program as the glass it is on, its own few instances) */
+/** half a mug's handle: how far round the half that faces the eye, how far up it, part 4 (the same program as the glass it is on, its
+ *  own few instances) */
 export function handleGeometry(along: number, round: number): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(handle_points(along, round), 3));
@@ -174,22 +194,10 @@ const ROUND = /* glsl */ `
     return textureLod(uShape, vec2((clamp(y / H, 0.0, 1.0) * (uShapeK.x - 1.0) + 0.5) / uShapeK.x, (float(bR) * 2.0 + k + 0.5) * uShapeK.y), 0.0);
   }
   vec3 bTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-  // which way a cap's skin looks a share s of the way along it: out of its outline, not out of the rings it is cut into. (Between few
-  // of them the slope inside a can's seam took the lean of the bends at both its ends, and the bright rim went out.) ds: how much of
-  // it half a pixel covers; where that is more than the outline's own steps, of all of it
-  vec3 bCapN(vec2 xz, float s, float ds) {
-    vec2 n = bLine(2, s, 32.0).zw, e = bLine(2, s + ds, 32.0).xy - bLine(2, s - ds, 32.0).xy;
-    n = normalize(mix(n, vec2(e.y, -e.x) / max(length(e), 1e-6), smoothstep(0.02, 0.05, ds)));
-    return vec3(n.x * xz / max(length(xz), 1e-5), n.y).xzy;
-  }
-  // and a wall's: what its outline does between two rings of the mesh is added to what the rings say (N, of which was: the outline's
-  // own share out and up at those rings), so the rings pressed into a shoulder are there however few the mesh has. ds as above
-  vec3 bWallN(vec3 N, vec2 was, vec2 xz, float s, float ds) {
-    ds = max(ds, 0.0045);
-    vec2 e = bLine(1, s + ds, 128.0).xy - bLine(1, s - ds, 128.0).xy, n = vec2(e.y, -e.x) / max(length(e), 1e-6) - was;
-    vec2 h = length(N.xz) > 0.2 ? N.xz * (dot(N.xz, xz) < 0.0 ? -1.0 : 1.0) : xz;
-    h /= max(length(h), 1e-5);
-    return normalize(N + vec3(h.x * n.x, n.y, h.y * n.x));
+  // a plastic one's five feet: the hollows between them run up the side (its outline there; how far round; how many)
+  vec2 bToes(vec2 o, float a, float many) {
+    float k = smoothstep(0.30, 0.98, 0.5 - 0.5 * cos(many * a)) * smoothstep(0.004, 0.017, o.x);
+    return vec2(o.x - 0.0042 * k * smoothstep(0.0, 0.008, o.y) * smoothstep(0.032, 0.012, o.y), o.y + 0.0080 * k * smoothstep(0.022, 0.0, o.y));
   }
   // a mug's handle, a share s of the way up it: its middle (out, up), which way it runs, half as thick and half as wide there (more
   // where it grows out of the wall)
@@ -205,112 +213,278 @@ const ROUND = /* glsl */ `
     wide = vec2(k.x * (1.0 + 0.60 * foot), h.w * (1.0 + 0.28 * foot));
   }`;
 
+/** which way the skin looks at a pixel: out of the drink's own lines, not out of the rings and columns it is cut into */
+const LOOKS = /* glsl */ `
+  #define BY_HEIGHT 0.0011
+  // the place on a part's line (row k) that lies over a share t of the way along the mesh's face, which runs straight between two of the
+  // line's samples, A and B: halved down to two that are next to each other. at: which sample that is (a, toes: round a plastic one's
+  // feet)
+  vec4 bOver(int k, vec4 A, vec4 B, float t, float a, float toes, out float at) {
+    int i = int(vGap.x + 0.5), j = int(vGap.y + 0.5);
+    vec2 o = toes > 0.0 ? bToes(A.xy, a, toes) : A.xy, c = (toes > 0.0 ? bToes(B.xy, a, toes) : B.xy) - o;
+    float to = dot(c, c), want = clamp(t, 0.0, 1.0) * to, from = 0.0;
+    for (int n = 0; n < 7 && j - i > 1; n++) {
+      int m = (i + j) >> 1;
+      vec4 M = bTab(m, k);
+      float d = dot((toes > 0.0 ? bToes(M.xy, a, toes) : M.xy) - o, c);
+      if (d > want) { j = m; B = M; to = d; } else { i = m; A = M; from = d; }
+    }
+    float f = clamp((want - from) / max(to - from, 1e-12), 0.0, 1.0);
+    at = float(i) + f;
+    return mix(A, B, f);
+  }
+  // which way a line looks (out, up) where a pixel is on it, and how far out it is there: out of its own samples, not out of the rings
+  // the mesh is cut into. (Between few of them the slope inside a can's seam took the lean of the bends at both its ends, and the bright
+  // rim went out.) s: how far along it by the mesh, of n samples more than one, if no place on the line itself is known (at: out, up);
+  // ds: how much of it half a pixel covers. Where that is more than its samples lie apart, of all it covers
+  vec2 bLooks(int k, float n, float s, float ds, vec2 at, out float r) {
+    vec4 A = bTab(int(vGap.x + 0.5), k), B = bTab(int(vGap.y + 0.5), k);
+    vec2 c = B.xy - A.xy;
+    float gap = max(vGap.y - vGap.x, 1.0), t = at.x > 0.0 ? dot(at - A.xy, c) / max(dot(c, c), 1e-12) : (s * n - vGap.x) / gap, d = ds * n / gap, i, j;
+    vec4 p = bOver(k, A, B, t - d, 0.0, 0.0, i), q = bOver(k, A, B, t + d, 0.0, 0.0, j);
+    vec2 e = q.xy - p.xy;
+    r = 0.5 * (p.x + q.x);
+    return normalize(mix(normalize(p.zw + q.zw + vec2(1e-6, 0.0)), vec2(e.y, -e.x) / max(length(e), 1e-7), smoothstep(1.0, 3.0, j - i)));
+  }
+  // a cap's skin
+  vec3 bCapN(vec3 P, float s, float ds) {
+    float r;
+    vec2 n = bLooks(2, 31.0, s, ds, vec2(-1.0), r);
+    return vec3(n.x * P.xz / max(length(P.xz), 1e-5), n.y).xzy;
+  }
+  // a wall's (a: how far round; px: metres a pixel). Where a pixel is coarser than BY_HEIGHT its height says it well enough, but for the
+  // foot's underside
+  vec3 bWallN(vec3 P, float a, float s, float ds, float px) {
+    vec4 k1 = bTab(1, 0), g = bTab(16, 0);
+    float toes = bTab(17, 0).x, H = bTab(0, 0).x, r;
+    vec2 n, h;
+    vec3 u = vec3(sin(a), 0.0, -cos(a)), t = vec3(-u.z, 0.0, u.x);
+    if (toes > 0.0 && mod(vGap.z, 2.0) > 0.5 && P.y < 0.034) {
+      float at;
+      bOver(1, bTab(int(vGap.x + 0.5), 1), bTab(int(vGap.y + 0.5), 1), (s * 127.0 - vGap.x) / max(vGap.y - vGap.x, 1.0), a, toes, at);
+      s = at / 127.0; ds = max(ds, 0.0025);
+      vec2 p0 = bLine(1, s - ds, 128.0).xy, p1 = bLine(1, s + ds, 128.0).xy, p = 0.5 * (p0 + p1);
+      vec2 x = bToes(p, a + 0.012, toes) - bToes(p, a - 0.012, toes), y = bToes(p1, a, toes) - bToes(p0, a, toes);
+      float w = 0.024 * bToes(p, a, toes).x;
+      return normalize(u * w * y.y + t * (x.y * y.x - x.x * y.y) - vec3(0.0, w * y.x, 0.0) + vec3(0.0, 1e-12, 0.0));
+    }
+    if (px > BY_HEIGHT && vGap.z < 1.5 && s > bTab(97, 0).y) {
+      // (by how much wider it gets over the pixel; that is known no better than its widths are, and within it its own slopes say it)
+      float e = max(0.5 * px, 0.0006), y0 = max(P.y - e, 0.0), y1 = min(P.y + e, H), up = max(y1 - y0, 1e-5);
+      vec4 h0 = bHalf(y0, H, 0.0), h1 = bHalf(y1, H, 0.0);
+      r = 0.5 * (h0.x + h1.x);
+      float lean = (h1.x - h0.x) / up, q = 0.0011 * r / up;
+      n = normalize(vec2(1.0, -clamp(0.5 * (h0.z + h1.z), lean - q, lean + q)));
+    } else {
+      bool round_ = k1.y < 2.01 && k1.x > 0.999 && k1.x < 1.001;
+      // (a square bottle's neck is round. How wide it is by its height says nothing of where on the flat of its lip this is)
+      r = bHalf(P.y, H, 0.0).x;
+      n = bLooks(1, 127.0, s, ds, round_ || r < k1.z ? vec2(length(P.xz), P.y) : s > bTab(97, 0).y ? vec2(r, P.y) : vec2(-1.0), r);
+    }
+    float k = smoothstep(k1.z, k1.w, r), m = 2.0 + (k1.y - 2.0) * k, b = 1.0 + (k1.x - 1.0) * k;
+    if (m < 2.01) h = P.xz / max(length(P.xz), 1e-5);
+    else {
+      vec2 q = vec2(P.x, P.z / b), w = max(abs(q) / max(max(abs(q.x), abs(q.y)), 1e-6), 1e-4);
+      h = sign(q) * pow(w * pow(pow(w.x, m) + pow(w.y, m), -1.0 / m), vec2(m - 1.0)) / vec2(1.0, b);
+    }
+    vec3 N = vec3(h.x * n.x, n.y, h.y * n.x);
+    // flutes pressed into it: they lean the way their depth runs, round it and up it, till they are finer than a pixel
+    if (g.z > 0.0 && P.y < g.y + 0.002) {
+      vec2 on = clamp(vec2(P.y - g.x, g.y - P.y) / 0.014, 0.0, 1.0), up = on * on * (3.0 - 2.0 * on), go = 6.0 * on * (1.0 - on) / 0.014;
+      r = max(r, 0.004);
+      N += n.x * g.w * (1.0 - smoothstep(0.7, 2.2, g.z * px / r)) * (t * (0.5 * g.z * sin(g.z * a) * up.x * up.y / r) + vec3(0.0, (0.5 - 0.5 * cos(g.z * a)) * (go.x * up.y - go.y * up.x), 0.0));
+    }
+    return normalize(N + vec3(0.0, 1e-7, 0.0));
+  }
+  // any part's (up: the world's, as it stands)
+  vec3 bSkinN(vec3 P, int part, float a, float s, float ds, float px, vec3 up) {
+    if (part == 0) return bWallN(P, a, s, ds, px);
+    if (part == 1) return bCapN(P, s, ds);
+    if (part == 4) return normalize(vNl);
+    if (part == 3) return up;
+    vec2 u = P.xz / max(length(P.xz), 1e-5);
+    // (a bottle's lip, its cap off; an open glass's rim; its inside)
+    if (bTab(17, 0).y < 0.5) return normalize(vec3(-u.x * s, 1.001 - s, -u.y * s));
+    if (s < 0.15) { float f = s / 0.15 * 3.14159265; return normalize(vec3(u.x * cos(f), sin(f) + 1e-4, u.y * cos(f))); }
+    return normalize(vec3(-u.x, bHalf(P.y, bTab(0, 0).x, 0.0).w, -u.y));
+  }
+  // where the look through a place on the mesh meets the true round wall: between its corners the mesh lies a little inside it.
+  // h: half its width at that height, its hollow's, their slopes; at the place found when it is done
+  vec3 bOnto(vec3 P, vec3 v, inout vec4 h) {
+    // (the picture by height is good to a 2,000th of a width, a hundredth of a millimetre or three: on a straight wall that is grain.
+    // Within it the mesh's own line, corner to corner, says how wide it is)
+    float o = h.x - vTSP.w, q = 0.0006 * h.x;
+    h.x -= clamp(o, -q, q);
+    float A = dot(v.xz, v.xz) - h.z * h.z * v.y * v.y, B = dot(P.xz, v.xz) - h.x * h.z * v.y, D = B * B - A * (dot(P.xz, P.xz) - h.x * h.x);
+    if (A < 0.02 || D < 0.0) return P;
+    // (never further than it lies inside, along the look: where four faces go round what is seen, a sixth of its width near its edge)
+    float most = 0.004 + sqrt(max(h.x * h.x - dot(P.xz, P.xz), 0.0)), t = clamp((-B - sqrt(D)) / A, -most, most);
+    h.xy += h.zw * (v.y * t);
+    return P + v * t;
+  }`;
+
 const PLACE = /* glsl */ `
   attribute vec4 aAt, aTurn, aHow; attribute float aLit;
   uniform highp sampler2D uTab, uShape;
   uniform vec2 uShapeK;
   ${ROUND}
-  vec4 bv0, bv1, bv16, bv17;
-  vec2 bWas = vec2(0.0);              // a wall's vertex: its outline's share out and up there
-  // a cross-section's point: how far out, its normal's share out and up, which way round
-  vec3 bAcross(float r, float a, vec2 nr, out vec3 N) {
-    float k = smoothstep(bv1.z, bv1.w, r), n = 2.0 + (bv1.y - 2.0) * k, b = r * (1.0 + (bv1.x - 1.0) * k);
-    vec2 cs = vec2(sin(a), -cos(a));
-    vec2 q = n < 2.01 ? cs : sign(cs) * pow(abs(cs), vec2(2.0 / n));
-    vec2 g = n < 2.01 ? cs : sign(cs) * pow(abs(q), vec2(n - 1.0));
-    N = normalize(vec3(g.x * nr.x, nr.y, g.y * nr.x * r / max(b, 1e-5)) + vec3(0.0, 1e-7, 0.0));
-    return vec3(r * q.x, 0.0, b * q.y);
+  vec4 bv0, bv1, bv17;
+  // how the columns of a mesh stand on this drink and where its rings lie (tools/trade/bottles/rings.py; wasm/accra-trade bottles.rs)
+  vec4 bRing(int i) { return texelFetch(uTab, ivec2(i & 127, ${3 * DRINKS.length} + bR * ${RING_ROWS} + (i >> 7)), 0); }
+  // a cross-section's place, so far round by its own turn
+  vec3 bAcross(float r, float a) {
+    float k = smoothstep(bv1.z, bv1.w, r), n = 2.0 + (bv1.y - 2.0) * k;
+    vec2 q = vec2(sin(a), -cos(a));
+    if (n > 2.01) q = sign(q) * pow(abs(q), vec2(2.0 / n));
+    return vec3(r * q.x, 0.0, r * (1.0 + (bv1.x - 1.0) * k) * q.y);
   }
-  vec3 bWall(float t, float s, out vec3 N) {
-    vec4 o = bLine(1, s, 128.0);
-    float a = (t - 0.5) * B_2PI, r = o.x, y = o.y;
-    // a plastic one's five feet: the hollows between them run up the side
-    if (bv17.x > 0.0 && y < 0.032) {
-      float v = smoothstep(0.30, 0.98, 0.5 - 0.5 * cos(bv17.x * a)), k = v * smoothstep(0.004, 0.017, r);
-      r -= 0.0042 * k * smoothstep(0.0, 0.008, y) * smoothstep(0.032, 0.012, y);
-      y += 0.0080 * k * smoothstep(0.022, 0.0, y);
-    }
-    // flutes pressed into it
-    if (bv16.z > 0.0) r -= bv16.w * (0.5 - 0.5 * cos(bv16.z * a)) * smoothstep(bv16.x, bv16.x + 0.014, y) * (1.0 - smoothstep(bv16.y - 0.014, bv16.y, y));
-    vec3 P = bAcross(r, a, o.zw, N);
-    P.y = y;
-    return P;
+  // columns all the way round a top, r wide, the eye d from its middle and so far over it: h of them from the middle to where it turns
+  // away from the eye, as many on round the far side; closest where it turns, the more so the flatter it is looked at (from right over
+  // it they stand alike all the way round)
+  float bAll(float c, float h, float r, float d, float over) {
+    float q = d * d + over * over, s = sqrt(abs(over) / sqrt(q)), k = min(0.1114, 0.3183 * (1.0 - s) / (1.0 + s)), w = acos(clamp(r * d / q, 0.0, 1.0));
+    float u = min(abs(c), h) / h, v = max(abs(c) - h, 0.0) / h;
+    return sign(c) * (w * (u + k * sin(3.14159265 * u)) + (3.14159265 - w) * (v - k * sin(3.14159265 * v)));
   }
-  void bPlace(vec3 at, out vec3 P, out vec3 N) {
-    P = vec3(0.0); N = vec3(0.0, 1.0, 0.0);
+  // at: which column, which ring, the rest (bottles.rs bottle_points) · E: the eye, as the bottle stands · T: how far round it is,
+  // how far along its line, its part
+  void bPlace(vec3 at, vec3 E, out vec3 P, out vec3 N, out vec4 T) {
+    P = vec3(0.0); N = vec3(0.0, 1.0, 0.0); T = vec4(0.0); vGap = vec3(0.0);
     if (aAt.w < -0.5) return;
-    bool bOpened = mod(floor(aHow.w), 2.0) > 0.5;
     bR = int(aAt.w + 0.5);
-    bv0 = bTab(0, 0); bv1 = bTab(1, 0); bv16 = bTab(16, 0); bv17 = bTab(17, 0);
-    float t = at.x, s = at.y, a = (t - 0.5) * B_2PI, H = bv0.x;
-    vec2 cs = vec2(sin(a), -cos(a));
-    vec3 none;
-    if (at.z > 3.5) {
+    if (at.z < 63.5) {
       if (bTab(22, 0).w <= 0.0) return;
-      vec2 C, T, w, o = vec2(cos(a), sin(a));
-      bGrip(s, C, T, w);
-      P = vec3(C + vec2(T.y, -T.x) * o.x * w.x, o.y * w.y); N = normalize(vec3(vec2(T.y, -T.x) * o.x / w.x, o.y / w.y));
+      vec2 C, L, w;
+      bGrip(at.y, C, L, w);
+      // (the half of the rod that faces the eye)
+      vec2 M = vec2(L.y, -L.x), e = vec2(dot(E.xy - C, M) / w.x, E.z / w.y);
+      float a = atan(e.y, e.x) + acos(clamp(1.0 / max(length(e), 1e-4), 0.0, 1.0)) * (2.0 * at.x - 1.0);
+      vec2 o = vec2(cos(a), sin(a));
+      P = vec3(C + M * o.x * w.x, o.y * w.y); N = normalize(vec3(M * o.x / w.x, o.y / w.y));
       // (one piece with the mug: where it grows out of the wall it turns into it)
       N = normalize(mix(N, normalize(vec3(P.x, 0.0, P.z)), 0.85 * smoothstep(0.0062, 0.0012, C.x - bTab(23, 0).z)));
-    } else if (at.z < 0.5) {
-      P = bWall(t, s, N);
-      bWas = bLine(1, s, 128.0).zw;
-      if (bv17.x <= 0.0 && bv16.z > 0.0 && P.y < bv16.y + 0.002) {
-        // (flutes lean the way their depth runs, round it and up it: by steps along the outline's samples they came out beaded)
-        float w = 0.5 - 0.5 * cos(bv16.z * a), y0 = P.y - 0.0004, y1 = P.y + 0.0004;
-        vec2 on = smoothstep(vec2(bv16.x), vec2(bv16.x + 0.014), vec2(y0, y1)) * (1.0 - smoothstep(vec2(bv16.y - 0.014), vec2(bv16.y), vec2(y0, y1)));
-        N = normalize(N + vec3(cs.y, 0.0, -cs.x) * (-0.5 * bv16.w * bv16.z * sin(bv16.z * a) * 0.5 * (on.x + on.y) / max(length(P.xz), 0.004)) + vec3(0.0, bv16.w * w * (on.y - on.x) / 0.0008, 0.0));
-      } else if (bv17.x > 0.0 && P.y < 0.034 || bv16.z > 0.0 && P.y < bv16.y + 0.002) {
-        vec3 u = bWall(t + 0.002, s, none) - bWall(t - 0.002, s, none), v = bWall(t, s + 0.0025, none) - bWall(t, s - 0.0025, none), c = cross(v, u);
-        if (dot(c, c) > 1e-16) N = normalize(c);
+      T = vec4(a, at.y, 4.0, 0.0);
+      return;
+    }
+    int what = int(at.z + 0.5), slot = int(at.y + 0.5);
+    bool opened = mod(floor(aHow.w), 2.0) > 0.5;
+    bv0 = bTab(0, 0); bv1 = bTab(1, 0); bv17 = bTab(17, 0);
+    vec4 c5 = bTab(5, 0), hd = bRing(what >> 2 & 15);
+    float c = at.x, m = float(what >> 6), H = bv0.x, d = max(length(E.xz), 1e-4), mid = atan(E.x, -E.z), from = mid, turn = 0.0;
+    // (how steeply it is looked down on, by the sine: from well over it its far side is seen too, and its columns stand alike all round)
+    float over = E.y - H, down = over / sqrt(over * over + d * d);
+    vGap.z = step(0.5, hd.x);
+    // (the two ends of a grid that goes all the way round meet in the same place, to the bit)
+    #define B_AT (turn < -3.14159 ? from - turn : from + turn)
+    if ((what & 1) == 0) {
+      // ---- the wall
+      int at_ = ${HEADS} + ((opened ? 2 : 0) + (E.y < 0.0 ? 1 : 0)) * ${WALLS} + slot;
+      vec4 g = bRing(at_), o = bTab(int(g.w + 0.5), 1);
+      vGap.xy = vec2(g.w, bRing(at_ + 1).w);
+      vec2 l = o.xy, far_ = abs(bTab(int(vGap.y + 0.5), 1).xy - l);
+      if (far_.x > 1.5 * far_.y) vGap.z += 2.0;
+      // how far round it faces the eye at this ring, by how the faces over and under it lean: past that a column waits there
+      float w = acos(clamp(min(l.x + g.y * (l.y - E.y), l.x + g.z * (l.y - E.y)) / d, -1.0, 1.0));
+      if (hd.x < 0.5) {
+        // a round one: they slide with the eye, spread as far as any of it is seen
+        float W = 3.14159265;
+        if (E.y >= 0.0) {
+          int j = opened ? 2 : 1;
+          float f = E.y / (H * 2.5) * 31.0, i = min(floor(f), 30.0), F = f < 31.0 ? mix(bTab(64 + int(i), 0)[j], bTab(65 + int(i), 0)[j], f - i) : bTab(95, 0)[j] - bTab(96, 0)[j] * (E.y - H * 2.5);
+          W = acos(clamp(F / d, -1.0, 1.0));
+        }
+        float x = c / m, u = max(0.0, 1.0 - 1.5707963 / max(W, 1e-3)) * (1.0 - smoothstep(0.45, 0.9, down));
+        // (from well under it the far edge of its foot is an outline too)
+        turn = clamp(W * x * (E.y < -0.15 * d ? 1.35 - 0.35 * abs(x) : 1.0 - u + u * x * x), -w, w);
+        // (flutes are left to the pixels, but for the outline: there it is as far out as the nearest ridge or the hollow itself)
+        vec4 f = bTab(16, 0);
+        if (f.z > 0.0 && abs(turn) > w - 1e-4) {
+          float a = from + turn, by = a - B_2PI / f.z * floor(a * f.z / B_2PI + 0.5);
+          l.x = max(l.x * cos(by), l.x - f.w * (0.5 - 0.5 * cos(f.z * a)) * smoothstep(f.x, f.x + 0.014, l.y) * (1.0 - smoothstep(f.y - 0.014, f.y, l.y)));
+        }
+      } else {
+        // one with corners or feet: on steps of its own turn (seen from just over it, the far side of its open lip shows)
+        vec3 on = down > 0.45 || (bv17.x <= 0.0 && (E.y < -0.15 * d || (opened && over > 0.0))) ? vec3(2.0 * m, m, 0.5 * floor(0.5 * hd.w)) : vec3(hd.xy, 0.5 * mod(hd.w, 2.0));
+        float st = B_2PI / on.x, h = on.z, far = on.y * st;
+        if (bv1.y > 2.01) {
+          // (as far round by its own turn as the place that faces the eye)
+          vec2 e = vec2(E.x, E.z / bv1.x);
+          e = sign(e) * pow(abs(e) / max(max(abs(e.x), abs(e.y)), 1e-6), vec2(0.5 * bv1.y / (bv1.y - 1.0)));
+          from = atan(e.x, -e.y);
+        }
+        from = (floor(from / st - h + 0.5) + h) * st;
+        turn = sign(c) * (min(abs(c), on.y) * st + (3.14159265 - far) * max(abs(c) - on.y, 0.0) / max(m - on.y, 1.0));
+        if (bv17.x > 0.0) {
+          if (l.y < 0.032) l = bToes(l, B_AT, bv17.x);
+          else if (w < 3.14159265 - 0.5 * st) { turn = clamp(from + turn - mid, -w, w); from = mid; }
+        }
       }
-    } else if (at.z < 1.5) {
-      vec4 c5 = bTab(5, 0);
-      if (c5.x < 0.5 || bOpened && abs(c5.x - 5.0) > 0.5) return;
-      vec4 c = bLine(2, s, 32.0);
-      float r = c.x;
-      // (a can's lies inside its seam: on the wall's own corners)
-      if (abs(c5.x - 5.0) < 0.5) { float n = floor((at.z - 1.0) * 1000.0 + 0.5); a = (floor(t * n + 0.5) / n - 0.5) * B_2PI; cs = vec2(sin(a), -cos(a)); }
-      if (c5.x < 1.5) r += 0.00050 * cos(bTab(6, 0).w * a) * (1.0 - smoothstep(c5.z, mix(c5.z, c5.w, 0.62), c.y));
-      P = vec3(cs.x * r, c.y, cs.y * r); N = normalize(vec3(c.z * cs.x, c.w, c.z * cs.y));
+      P = bAcross(l.x, B_AT);
+      P.y = l.y;
+      T = vec4(from + turn, g.x, 0.0, l.x);
+      return;
+    }
+    // ---- its top: a cap; an open glass's rim, inside and drink; a bottle's lip and hole. (A machine's tank has none, nor a loose cork)
+    bool open_ = bv17.y > 0.5, cap = !open_ && (!opened || abs(c5.x - 5.0) < 0.5);
+    if (cap ? c5.x < 0.5 : !open_ && H < 0.01) return;
+    vec4 g = bRing(${HEADS + 4 * WALLS} + (opened ? ${TOPS} : 0) + slot);
+    if (cap) {
+      vec4 o = bTab(int(g.x * 31.0 + 0.5), 2);
+      vGap.xy = 31.0 * vec2(g.x, bRing(${HEADS + 4 * WALLS} + (opened ? ${TOPS} : 0) + slot + 1).x);
+      float r = o.x, low = min(c5.z, c5.w), high = max(c5.z, c5.w);
+      if (hd.z > 0.5 && (m > 20.5 || E.y < high)) {
+        // (a crown cork's teeth, two columns each)
+        float st = B_2PI / hd.z, n = 0.5 * hd.z;
+        from = floor(mid / st + 0.5) * st; turn = clamp(c, -n, n) * st;
+        r += 0.00050 * cos(n * (from + turn)) * (1.0 - smoothstep(c5.z, mix(c5.z, c5.w, 0.62), o.y));
+      } else if (E.y > high || E.y < low - 0.25 * d) turn = bAll(c, 0.5 * m, c5.y, d, E.y > high ? E.y - high : low - E.y);
+      else turn = 1.62 * c / m;
+      P = vec3(sin(B_AT) * r, o.y, -cos(B_AT) * r);
+      T = vec4(from + turn, g.x, 1.0, 0.0);
+      return;
+    }
+    vec4 rim = bTab(127, 1);
+    turn = bAll(c, 0.5 * m, rim.x, d, E.y - rim.y);
+    vec2 cs = vec2(sin(B_AT), -cos(B_AT));
+    float s = g.x, r, y;
+    T = vec4(from + turn, s, g.w, 0.0);
+    if (g.y > 0.5) {
+      // (its hem, tucked in behind the wall: their corners are not the same)
+      P = bAcross(bHalf(rim.y - 0.0012, H, 0.0).x - 0.0003, B_AT);
+      P.y = rim.y - 0.0012;
+      return;
+    }
+    if (!open_) {
+      float ri = bHalf(H - 0.006, H, 0.0).y;
+      y = rim.y - 0.006 * (g.w < 2.5 ? max(s * 1.5 - 0.5, 0.0) : 1.0);
+      // (as square as the bottle is up there: a machine's tank)
+      P = bAcross(g.w < 2.5 ? mix(rim.x, ri, min(s * 3.0, 1.0)) : ri, B_AT) * (g.w < 2.5 ? 1.0 : 1.0 - s);
+      P.y = y;
+      return;
     } else {
-      if (bv17.y < 0.5) {
-        // (a bottle with its cap off: its lip, and the hole)
-        if (!bOpened || H < 0.01 || abs(bTab(5, 0).x - 5.0) < 0.5) return;
-        vec4 lip = bLine(1, 1.0, 128.0);
-        float ri = bHalf(H - 0.006, H, 0.0).y;
-        P = bAcross(at.z < 2.5 ? mix(lip.x, ri, min(s * 3.0, 1.0)) : ri, a, vec2(1.0, 0.0), none);
-        if (at.z < 2.5) { P.y = lip.y - 0.006 * max(s * 1.5 - 0.5, 0.0); N = normalize(vec3(-none.x * s, 1.0 - s + 1e-3, -none.z * s)); }
-        else P = vec3(P.x * (1.0 - s), lip.y - 0.006, P.z * (1.0 - s));
-        return;
-      }
-      // an open one: over the rim, down its inside, across the drink's face
-      vec4 rim = bLine(1, 1.0, 128.0);
+      // over the rim, down its inside, across the drink's face
       vec3 up = bTurn(vec4(-aTurn.xyz, aTurn.w), vec3(0.0, 1.0, 0.0));
       float foam = bTab(7, 0).w, level = bv0.z + (bv0.y - bv0.z) * aHow.x + foam * step(0.02, aHow.x);
       float rl = bHalf(level, H, 0.0).y, ye = clamp((level * up.y - dot(cs, up.xz) * rl) / max(up.y, 0.2), bv0.z, rim.y);
-      if (at.z < 2.5) {
-        float ri = bHalf(rim.y, H, 0.0).y;
+      if (g.w < 2.5) {
         if (s < 0.15) {
-          float f = s / 0.15 * 3.14159265, h = 0.5 * (rim.x - ri), r = ri + h + h * cos(f);
-          P = vec3(cs.x * r, rim.y + h * 0.9 * sin(f), cs.y * r); N = normalize(vec3(cs.x * cos(f), sin(f) + 1e-4, cs.y * cos(f)));
-        } else {
-          float y = mix(rim.y, ye, (s - 0.15) / 0.85);
-          vec4 w = bHalf(y, H, 0.0);
-          P = vec3(cs.x * w.y, y, cs.y * w.y); N = normalize(vec3(-cs.x, w.w, -cs.y));
-        }
+          float f = s / 0.15 * 3.14159265, ri = bHalf(rim.y, H, 0.0).y, h = 0.5 * (rim.x - ri);
+          r = ri + h + h * cos(f); y = rim.y + h * 0.9 * sin(f);
+        } else { y = mix(rim.y, ye, (s - 0.15) / 0.85); r = bHalf(y, H, 0.0).y; }
       } else {
         if (aHow.x < 0.02) return;
-        float r = rl * (1.0 - s);
-        P = vec3(cs.x * r, 0.0, cs.y * r);
-        P.y = (level * up.y - dot(P.xz, up.xz)) / max(up.y, 0.2); N = up;
+        r = rl * (1.0 - s);
+        y = (level * up.y - dot(cs * r, up.xz)) / max(up.y, 0.2);
       }
     }
+    P = vec3(cs.x * r, y, cs.y * r);
   }`;
 
 const VARY = /* glsl */ `
-  varying vec3 vLoc, vNl, vTSP;
-  varying vec2 vWas;
+  varying vec3 vPos, vNl;            // the place on the mesh; a handle's normal
+  varying vec4 vTSP;                 // how far round, how far along its line, its part, how wide its ring is there
+  flat varying vec3 vGap;            // the two of its line's samples its face runs between (its first corner's ring and the next: bottles.rs
+                                     // strip); 1 a plastic one's feet are in its mesh, 2 more a face that runs out rather than up
   flat varying vec3 vEye, vRx, vRy, vRz;
   flat varying vec4 vAt, vHow; flat varying vec3 vFoot;
   flat varying float vRoof;
@@ -1096,10 +1270,23 @@ const DIRECT = /* glsl */ `
 /** where the pixel is on the bottle and what covers it there: label, scuffs, cap */
 const SKIN = /* glsl */ `
   bR = int(vAt.w + 0.5);
+  vLoc = vPos;
   b0 = bTab(0, 0); b1 = bTab(1, 0); b2 = bTab(2, 0); b3 = bTab(3, 0); b4 = bTab(4, 0); b5 = bTab(5, 0); b6 = bTab(6, 0); b7 = bTab(7, 0);
   b15 = bTab(15, 0); b16 = bTab(16, 0); b17 = bTab(17, 0); b20 = bTab(20, 0); b21 = bTab(21, 0);
   bRoundOne = b1.x > 0.999 && b1.y < 2.05; bThin = b15.w > 0.5; bOpen = b17.y > 0.5;
   bUp = vec3(vRx.y, vRy.y, vRz.y);
+  int part = int(vTSP.z + 0.5);
+  vec3 bV = normalize(vPos - vEye);                                 // the way the eye looks
+  if (part == 0 && bRoundOne && vTSP.y > bTab(97, 0).y && (b17.x < 0.5 || vPos.y > 0.034)) { vec4 h = bHalf(vPos.y, b0.x, 0.0); vLoc = bOnto(vPos, bV, h); }
+  else if (part == 0 && !bRoundOne && vTSP.y > bTab(97, 0).y && vGap.z < 1.5) {
+    // (one with corners: along the look to its true wall. Where the glass is thin the mesh lay in its hollow, and the look went by the
+    // drink. Not on the flat of its lip: that is no wall)
+    for (int i = 0; i < 2; i++) {
+      vec3 g; float f = bField(vLoc, 0, g), c = dot(g, bV);
+      if (c > -0.06) break;
+      vLoc -= bV * clamp(f / c, -0.004, 0.004);
+    }
+  }
   {
     float lean = clamp(bUp.y, -1.0, 1.0), f = (1.0 - lean) * 0.5 * 31.0, i = min(floor(f), 30.0);
     float full = mix(bTab(64 + int(i), 2).x, bTab(65 + int(i), 2).x, f - i), least = b0.z * lean - 0.9 * b2.w * sqrt(max(0.0, 1.0 - lean * lean));
@@ -1120,11 +1307,10 @@ const SKIN = /* glsl */ `
   bFine = bPx;
   bCurl = smoothstep(0.00075, 0.0003, bPx);
   float bAlong = 0.5 * fwidth(vTSP.y);
-  vec3 bOwn = vTSP.z < 0.5 ? bWallN(vNl, vWas, vLoc.xz, vTSP.y, bAlong) : vTSP.z < 1.5 ? bCapN(vLoc.xz, vTSP.y, bAlong) : normalize(vNl);
-  vec3 nl = bOwn, bV = normalize(vLoc - vEye);                      // the skin's own normal, the way the eye looks
-  float ang = (vTSP.x - 0.5) * B_2PI, clear_ = 1.0, rgh = 0.045, met = 0.0;
+  // (how far round: on the wall by the place itself. Along a wide face of the mesh it does not go evenly, and a label came out narrow)
+  float ang = part == 0 ? bRoundTo(vLoc) : vTSP.x - B_2PI * floor(vTSP.x / B_2PI + 0.5), clear_ = 1.0, rgh = 0.045, met = 0.0;
+  vec3 bOwn = bSkinN(vLoc, part, ang, vTSP.y, bAlong, bPx, bUp), nl = bOwn;      // the skin's own normal
   vec3 alb = vec3(0.0), tanU = normalize(cross(vec3(0.0, 1.0, 0.0), nl) + vec3(1e-6, 0.0, 0.0)), tanV = cross(nl, tanU);   // to a reader's right, and up
-  int part = int(vTSP.z + 0.5);
   bool tin = abs(b5.x - 5.0) < 0.5;
   vec4 water = vec4(0.0);             // how it leans, a drop, mist
   float coat = 0.0, stip = 0.0;                   // drops standing on something that is not clear: a skin of their own over it
@@ -1135,7 +1321,7 @@ const SKIN = /* glsl */ `
     vec2 gx, gy;
     if (part == 1 && nl.y > 0.6) { at = vec3(vLoc.xz / WET_M + vHow.z * 5.0, vHow.y * 0.75); gx = bX.xz / WET_M; gy = bY.xz / WET_M; }
     else {
-      at = part == 1 ? vec3(vec2(-ang * b5.y, -vLoc.y) / WET_M + vHow.z * 9.0, vHow.y * 0.75) : bWetAt(bRoundOne ? ang : bRoundTo(vLoc), vLoc.y, bHalf(vLoc.y, b0.x, 0.0).x, q);
+      at = part == 1 ? vec3(vec2(-ang * b5.y, -vLoc.y) / WET_M + vHow.z * 9.0, vHow.y * 0.75) : bWetAt(ang, vLoc.y, bHalf(vLoc.y, b0.x, 0.0).x, q);
       gx = vec2(dot(bX, tanU) * q, -bX.y) / WET_M; gy = vec2(dot(bY, tanU) * q, -bY.y) / WET_M;
     }
     // (too small to see one by one: they are mist, the same all over)
@@ -1238,7 +1424,7 @@ const SKIN = /* glsl */ `
     vec3 q = vLoc * (bThin ? 150.0 : tin ? 90.0 : 210.0) + seed;
     bool tank = b5.x < 0.5 && !bOpen;            // (the juice machine's: moulded flat and even)
     float wavy = bThin ? 0.045 : tin ? 0.006 : tank ? 0.0022 : 0.011 + 0.014 * b15.z;
-    if (tin) { clear_ = 0.0; met = 1.0; rgh = 0.28; alb = vec3(0.86, 0.87, 0.88) * (0.94 + 0.06 * sin(ang * 260.0) * smoothstep(3e-4, 5e-5, bPx)) * tinFoot(vNl.y, vLoc.y); }
+    if (tin) { clear_ = 0.0; met = 1.0; rgh = 0.28; alb = vec3(0.86, 0.87, 0.88) * (0.94 + 0.06 * sin(ang * 260.0) * smoothstep(3e-4, 5e-5, bPx)) * tinFoot(bOwn.y, vLoc.y); }
     nl = normalize(nl + wavy * vec3(sin(q.y * 0.8 + 1.9 * sin(q.x * 0.7)), 0.5 * sin(q.z * 1.2 + q.x), sin(q.y * 0.9 + 1.7 * sin(q.z * 0.8) + 2.0)));
     if (bThin && bOpen) {
       stip = smoothstep(b0.z + 0.0060, b0.z + 0.0022, vLoc.y);
@@ -1262,7 +1448,7 @@ const SKIN = /* glsl */ `
       on = min(on, 1.0) * 0.62;
       alb = vec3(0.50, 0.51, 0.50) * on; clear_ = 1.0 - on; rgh = mix(rgh, 0.42, on);
     }
-    float rw = bHalf(vLoc.y, b0.x, 0.0).x, arc = bArc(bRoundOne ? ang : bRoundTo(vLoc), rw), whole = bArc(3.14159265, rw), layer;
+    float rw = bHalf(vLoc.y, b0.x, 0.0).x, arc = bArc(ang, rw), whole = bArc(3.14159265, rw), layer;
     vec2 f; vec4 uv = bTab(19, 0);
     // ---- what the mould pressed into it
     if (uv.y > 0.0 && vLoc.y > uv.z && vLoc.y < uv.w) {
@@ -1274,8 +1460,8 @@ const SKIN = /* glsl */ `
         nl = normalize(nl + (tanU * e.x + tanV * e.y) * 0.85);
       }
     }
-    // ---- its labels
-    for (int k = 0; k < 3; k++) if (bLabelAt(k, arc, whole, vLoc.y, f, uv, layer)) {
+    // ---- its labels (none on what is under its foot: a can's dome is as high as the foot of its print)
+    for (int k = 0; k < 3 && vTSP.y > bTab(97, 0).y; k++) if (bLabelAt(k, arc, whole, vLoc.y, f, uv, layer)) {
       vec4 at = bTab(9 + 2 * k, 0);
       vec2 mm = vec2(floor(at.x / 16.0) / at.y, 1.0 / (at.w - at.z)) * uv.zw;
       vec2 gx = vec2(dot(bX, tanU), -bX.y) * mm, gy = vec2(dot(bY, tanU), -bY.y) * mm;
@@ -1332,6 +1518,18 @@ const SKIN = /* glsl */ `
       held = true; heldP = M + bV * t; nl = n;
       if (iK > 0.5) { alb = bHue(); clear_ = 0.0; rgh = 0.42; } else { alb = vec3(0.0); clear_ = 1.0; }
     }
+  }
+  // (a stopper pushed into its neck, through the glass)
+  if (part == 0 && b5.x > 5.5 && vHow.w < 0.5 && vLoc.y > b5.z - 0.001 && abs(vLoc.x * bV.z - vLoc.z * bV.x) < (b5.y - 0.0024) * length(bV.xz)) { clear_ = 0.0; alb = 0.62 * b6.rgb; }
+  nl = normalize(nl - bV * max(dot(nl, bV), 0.0));
+  // how far the skin turns within the pixel. (Over the outline of one with corners the pixel's neighbours are no part of it and look
+  // any way at all: it cannot turn further there than square to the eye. Else its light went dull, and it had black dashes down its sides)
+  float bTurns = length(fwidth(nl));
+  bool bCorners = part == 0 && !bRoundOne;
+  if (bCorners) {
+    float most = 1.5 * max(-dot(nl, bV), 0.0) + 0.02;
+    vec3 w = max(abs(dFdx(bOwn)), abs(dFdy(bOwn)));
+    bTurns = min(bTurns, most); rgh += min(max(w.x, max(w.y, w.z)), most);
   }
   diffuseColor = vec4(alb, 1.0);`;       // (alb: already by how much of the pixel it covers)
 
@@ -1396,7 +1594,7 @@ const COMPOSE = /* glsl */ `
     vec3 out_ = bW(bD), at = vAt.xyz + bW(bQ), eyeW = bW(bV);
     float spread = clamp(length(fwidth(bD)), 0.0, 1.2), rough = clamp(0.69 * sqrt(spread), 0.03, 0.6), lod = max(0.0, log2(max(spread * uBackPx, 1e-3))) + 2.0 * water.w;
     rough = max(rough, 0.30 * water.w);
-    float nv = clamp(-dot(nl, bV) + 0.4 * length(fwidth(nl)), 0.0, 1.0);      // (over the whole pixel: a rim turns away within one)
+    float nv = clamp(-dot(nl, bV) + 0.4 * bTurns, 0.0, 1.0);      // (over the whole pixel: a rim turns away within one)
     vec3 sky = bSoft(vec3(0.0, 1.0, 0.0)), side = bSoft(bW(nl)), c;
     if (bEnd == 0) c = bSeen(at, out_, rough, lod) + bGlint;
     else if (bEnd == 1) {
@@ -1527,7 +1725,9 @@ export function bottleMaterial(maps: BottleMaps, behind: Behind, bug = '', carry
         uniform sampler2D uBack, uWetTex;
         uniform vec4 uBackEye; uniform vec2 uShapeK, uBackLit; uniform float uBackPx, uTime;
         ${DISPLAY}
-        ${VARY}\n${ROUND}\n${HOLD}
+        ${VARY}
+        vec3 vLoc;                    // the place on the bottle itself
+        ${ROUND}\n${LOOKS}\n${HOLD}
         vec3 tan_0(float a) { return vec3(cos(a), 0.0, sin(a)); }
         ${TRACE}`)
       .replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n#define AROUND_BOARD\n${AROUND}\n${LOOK}`)
@@ -1537,8 +1737,8 @@ export function bottleMaterial(maps: BottleMaps, behind: Behind, bug = '', carry
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = met * (1.0 - clear_);')
       .replace('#include <normal_fragment_begin>', `${THROUGH}
         float faceDirection = 1.0;
-        vec3 bEdge = normalize(nl - bV * min(0.5 * length(fwidth(nl)), 0.55));      // (over the whole pixel: a side turns away within one)
-        vec3 normal = normalize((viewMatrix * vec4(bW(bEdge), 0.0)).xyz), nonPerturbedNormal = normalize((viewMatrix * vec4(bW(bOwn), 0.0)).xyz);`)
+        vec3 bEdge = normalize(nl - bV * min(0.5 * bTurns, 0.55));      // (over the whole pixel: a side turns away within one)
+        vec3 normal = normalize((viewMatrix * vec4(bW(bEdge), 0.0)).xyz), nonPerturbedNormal = bCorners ? vec3(0.0, 0.0, 1.0) : normalize((viewMatrix * vec4(bW(bOwn), 0.0)).xyz);`)
       .replace('#include <normal_fragment_maps>', '')
       .replace('#include <lights_fragment_maps>', AROUND_MAPS)
       .replace('#include <opaque_fragment>', `${COMPOSE}\n${bug}\n#include <opaque_fragment>`);
@@ -1589,16 +1789,26 @@ const PLAIN = /* glsl */ `
   bR = int(vAt.w + 0.5);
   vec4 b0 = bTab(0, 0), b2 = bTab(2, 0), b3 = bTab(3, 0), b4 = bTab(4, 0), b5 = bTab(5, 0), b6 = bTab(6, 0), b7 = bTab(7, 0), b15 = bTab(15, 0), b17 = bTab(17, 0);
   bool thin = b15.w > 0.5, open_ = b17.y > 0.5, tin = abs(b5.x - 5.0) < 0.5;
-  float along = 0.5 * fwidth(vTSP.y);
-  vec3 up_ = vec3(vRx.y, vRy.y, vRz.y), nl = vTSP.z < 0.5 ? bWallN(vNl, vWas, vLoc.xz, vTSP.y, along) : vTSP.z < 1.5 ? bCapN(vLoc.xz, vTSP.y, along) : normalize(vNl), d = normalize(vLoc - vEye), bX = dFdx(vLoc), bY = dFdy(vLoc);
-  float px = max(length(bX), length(bY)), level;
+  vec4 b1 = bTab(1, 0), way_ = bHalf(vPos.y, b0.x, 0.0);
+  vec3 up_ = vec3(vRx.y, vRy.y, vRz.y), d = normalize(vPos - vEye);
+  int part = int(vTSP.z + 0.5);
+  bool round_ = b1.x > 0.999 && b1.y < 2.05;
+  vLoc = part == 0 && round_ && vTSP.y > bTab(97, 0).y && (b17.x < 0.5 || vPos.y > 0.034) ? bOnto(vPos, d, way_) : vPos;
+  vec3 bX = dFdx(vLoc), bY = dFdy(vLoc);
+  float along = 0.5 * fwidth(vTSP.y), px = max(length(bX), length(bY)), level;
+  float ang = part != 0 ? vTSP.x - B_2PI * floor(vTSP.x / B_2PI + 0.5) : round_ ? atan(vLoc.x, -vLoc.z) : atan(vLoc.x / max(way_.x, 1e-5), -vLoc.z / max(bHalf(vLoc.y, b0.x, 1.0).x, 1e-5));
+  vec3 own = bSkinN(vLoc, part, ang, vTSP.y, along, px, up_), nl = own, vWay;
+  {
+    // how far round from the middle of its front, how far to the middle of its back, how wide its hollow is here
+    float f = min(abs(ang) / 3.14159265, 1.0) * 63.0, i = min(floor(f), 62.0);
+    vWay = vec3(sign(ang) * way_.x * mix(bTab(64 + int(i), 0).x, bTab(65 + int(i), 0).x, f - i), way_.x * bTab(127, 0).x, way_.y);
+  }
   {
     float lean = clamp(up_.y, -1.0, 1.0), f = (1.0 - lean) * 0.5 * 31.0, i = min(floor(f), 30.0);
     float full = mix(bTab(64 + int(i), 2).x, bTab(65 + int(i), 2).x, f - i), least = b0.z * lean - 0.9 * b2.w * sqrt(max(0.0, 1.0 - lean * lean));
     level = mix(least, full, vHow.x);
   }
-  int part = int(vTSP.z + 0.5);
-  float ang = (vTSP.x - 0.5) * B_2PI, clear_ = 1.0, rgh = 0.06, met = 0.0, high = dot(vLoc, up_) - level;
+  float clear_ = 1.0, rgh = 0.06, met = 0.0, high = dot(vLoc, up_) - level;
   vec3 alb = vec3(0.0), tu = normalize(cross(vec3(0.0, 1.0, 0.0), nl) + vec3(1e-6, 0.0, 0.0));
   vec4 water = vec4(0.0), over = vec4(0.0);          // (over: what stands in it before the drink itself, its colour and how much it hides)
   b24 = bTab(24, 0);
@@ -1648,9 +1858,9 @@ const PLAIN = /* glsl */ `
       }
     }
   } else if (part == 0) {
-    if (tin) { clear_ = 0.0; met = 1.0; rgh = 0.28; alb = vec3(0.81, 0.82, 0.83) * tinFoot(vNl.y, vLoc.y); }
+    if (tin) { clear_ = 0.0; met = 1.0; rgh = 0.28; alb = vec3(0.81, 0.82, 0.83) * tinFoot(own.y, vLoc.y); }
     float whole = vWay.y;
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 3 && vTSP.y > bTab(97, 0).y; k++) {
       vec4 q = bTab(9 + 2 * k, 0);
       if (q.y <= 0.0) continue;
       float arc = vWay.x, times = floor(q.x / 16.0);
@@ -1685,7 +1895,17 @@ const PLAIN = /* glsl */ `
   // ---- the way through: as through an upright cylinder of what is in it
   float iced = 0.0, inside = 0.0;         // (inside: how much of what hides the way through is a thing that stands there, not the drink's cloud)
   bool wet = vHow.x > 0.02 && high < 0.0, head = b7.w > 0.0 && vHow.x > 0.02 && high >= 0.0 && high < b7.w;
-  float nv = clamp(-dot(nl, d) + 0.4 * length(fwidth(nl)), 0.0, 1.0), cover = 0.0, sees = 0.0;         // (over the whole pixel: a rim turns away within one)
+  // (a stopper in its neck, and the way a neighbour past its outline looks, as above)
+  if (part == 0 && b5.x > 5.5 && vHow.w < 0.5 && vLoc.y > b5.z - 0.001 && abs(vLoc.x * d.z - vLoc.z * d.x) < (b5.y - 0.0024) * length(d.xz)) { clear_ = 0.0; alb = 0.62 * b6.rgb; }
+  nl = normalize(nl - d * max(dot(nl, d), 0.0));
+  float pTurns = length(fwidth(nl));
+  bool pCorners = part == 0 && !round_;
+  if (pCorners) {
+    float most = 1.5 * max(-dot(nl, d), 0.0) + 0.02;
+    vec3 w = max(abs(dFdx(own)), abs(dFdy(own)));
+    pTurns = min(pTurns, most); rgh += min(max(w.x, max(w.y, w.z)), most);
+  }
+  float nv = clamp(-dot(nl, d) + 0.4 * pTurns, 0.0, 1.0), cover = 0.0, sees = 0.0;         // (over the whole pixel: a rim turns away within one)
   // (a drawn beer's own light is over 1, for where it is traced and takes the dark behind it too: here it is laid on whole)
   vec3 T = vec3(1.0), way = d, dye = b4.rgb / max(b4.r, 1.0), foamy = mix(vec3(0.93, 0.89, 0.80), dye, 0.14 + 0.5 * smoothstep(0.85, 0.97, b3.w));
   vec4 thru = vec4(0.0);
@@ -1705,7 +1925,7 @@ const PLAIN = /* glsl */ `
   if (clear_ > 0.004) {
     if (bits && part == 0 && !wet && vLoc.y > b0.z) {
       // (over the drink: what stands out of it, seen through the wall)
-      float ch = max(length(d.xz), 1e-3), sn = clamp((d.x * vNl.z - d.z * vNl.x) / ch, -0.998, 0.998);
+      float ch = max(length(d.xz), 1e-3), sn = clamp((d.x * own.z - d.z * own.x) / ch, -0.998, 0.998);
       over = pHeld(vLoc, d, onto ? length(face - vLoc) : 2.0 * vWay.z * sqrt(1.0 - sn * sn) / max(ch, 0.1), false, vec3(1.0), 0.0, vec3(0.0));
       iced = pWays.y;
     }
@@ -1739,7 +1959,7 @@ const PLAIN = /* glsl */ `
       vec3 G = pow(max(b2.rgb, vec3(1e-3)), vec3(wall / 0.006));
       vec4 c = vec4(0.0);
       if (bits && part == 0 && wet && solid < 0.5) {
-        vec3 v = refract(d, normalize(vNl), 1.0 / 1.35);
+        vec3 v = refract(d, own, 1.0 / 1.35);
         float most = run, rise = dot(v, up_);
         if (v.y < 0.0) most = min(most, (vLoc.y - b0.z) / -v.y);
         if (rise > 0.0) most = min(most, -high / rise);
@@ -1800,7 +2020,7 @@ const PLAIN_DIRECT = /* glsl */ `
   #undef RE_Direct
   #define RE_Direct RE_Direct_Plain`;
 
-export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarry): THREE.MeshStandardMaterial {
+export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarry, bug = ''): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.transparent = true; m.depthWrite = true;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
@@ -1809,22 +2029,15 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
   const uniforms = { ...tableUniforms(maps), uInk: { value: maps.ink }, uPrint: { value: maps.print }, uWetTex: { value: maps.wet } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, carry?.uniforms);
-    placed(sh, carry, 'varying vec3 vWay;', `
-        {
-          // (how far round from the middle of its front, how far to the middle of its back, how wide its hollow is here)
-          vec4 h = bHalf(bP.y, bv0.x, 0.0);
-          float pa = bv1.x > 0.999 && bv1.y < 2.05 ? (position.x - 0.5) * B_2PI : atan(bP.x / max(h.x, 1e-5), -bP.z / max(bHalf(bP.y, bv0.x, 1.0).x, 1e-5));
-          if (abs(position.x - 0.5) > 0.499) pa = sign(position.x - 0.5) * 3.14159265;
-          float pf = min(abs(pa) / 3.14159265, 1.0) * 63.0, pi_ = min(floor(pf), 62.0);
-          vWay = vec3(sign(pa) * h.x * mix(bTab(64 + int(pi_), 0).x, bTab(65 + int(pi_), 0).x, pf - pi_), h.x * bTab(127, 0).x, h.y);
-        }`);
+    placed(sh, carry);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform highp sampler2D uTab, uShape;
         uniform highp sampler2DArray uInk, uPrint;
         uniform sampler2D uWetTex; uniform vec2 uShapeK;
-        varying vec3 vWay;
-        ${VARY}\n${ROUND}\n${HOLD}\n${HELD}
+        ${VARY}
+        vec3 vLoc;                    // the place on the bottle itself
+        ${ROUND}\n${LOOKS}\n${HOLD}\n${HELD}
         vec3 pBack = vec3(0.0), pSoft = vec3(0.0), pInner = vec3(0.0);`)
       .replace('#include <lights_pars_begin>', `#include <lights_pars_begin>\n#define AROUND_BOARD\n${AROUND}`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${PLAIN_DIRECT}`)
@@ -1833,8 +2046,8 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = met * (1.0 - clear_);')
       .replace('#include <normal_fragment_begin>', `
         float faceDirection = 1.0;
-        vec3 pEdge = normalize(nl - d * min(0.5 * length(fwidth(nl)), 0.55));       // (likewise)
-        vec3 normal = normalize((viewMatrix * vec4(vRx * pEdge.x + vRy * pEdge.y + vRz * pEdge.z, 0.0)).xyz), nonPerturbedNormal = normal;
+        vec3 pEdge = normalize(nl - d * min(0.5 * pTurns, 0.55));       // (likewise)
+        vec3 normal = normalize((viewMatrix * vec4(vRx * pEdge.x + vRy * pEdge.y + vRz * pEdge.z, 0.0)).xyz), nonPerturbedNormal = pCorners ? vec3(0.0, 0.0, 1.0) : normal;
         vec3 wayW = vRx * way.x + vRy * way.y + vRz * way.z;
         pWay = normalize((viewMatrix * vec4(wayW, 0.0)).xyz); pUpV = viewMatrix[1].xyz; pFront = vRoof >= 1.0 ? (viewMatrix * vec4(aFront().x, 0.0, aFront().y, 0.0)).xyz : vec3(0.0); pBack = clear_ * cover * thru.rgb + 0.14 * milky; pSoft = 0.24 * milky; pInner = 0.30 * inner;`)
       .replace('#include <normal_fragment_maps>', '')
@@ -1877,6 +2090,7 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
           if (inner.r + inner.g + inner.b > 0.01) outgoingLight += 0.46 * inner * aBeyond(vRx * d.x + vRy * d.y + vRz * d.z);
         #endif
         outgoingLight = clamp(outgoingLight, vec3(0.0), vec3(16.0));
+        ${bug ? bug + ' diffuseColor.a = 1.0;' : ''}
         #include <opaque_fragment>`)
       // (Low and Medium draw straight onto the screen: what a bottle lets by is mixed there in the screen's own values and not in light,
       //  and clear glass with the wall seen through it added up to white. What it lays on is worked out so that the two together are
@@ -1892,7 +2106,7 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
           #include <colorspace_fragment>
         #endif`);
   };
-  m.customProgramCacheKey = () => `tradePlain${wet ? 'W' : ''}${carry ? 'H' : ''}${maps.night ? 'N' : ''}`;
+  m.customProgramCacheKey = () => `tradePlain${bug}${wet ? 'W' : ''}${carry ? 'H' : ''}${maps.night ? 'N' : ''}`;
   return m;
 }
 
@@ -1908,14 +2122,16 @@ function tableUniforms(maps: BottleMaps): Record<string, THREE.IUniform> {
 function placed(sh: THREE.WebGLProgramParametersWithUniforms, carry: BottleCarry | undefined, more = '', then = ''): void {
   const place = carry ? PLACE.replace('attribute vec4 aAt, aTurn, aHow; attribute float aLit;', `${carry.pars}\n  vec4 aAt, aTurn, aHow; const float aLit = 0.0;`) : PLACE;
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', `#include <common>\n${place}\n${VARY}\n${CASE_ON}\n${STREET}\n${more}`)
+    .replace('#include <common>', `#include <common>\n${VARY}\n${place}\n${CASE_ON}\n${STREET}\n${more}`)
     .replace('#include <beginnormal_vertex>', `${carry ? carry.place : ''}
-        vec3 bP, bN;
-        bPlace(position, bP, bN);
+        // (the eye in the frame the bottles are placed in, by a matrix worked out in full precision)
+        vEye = bTurn(vec4(-aTurn.xyz, aTurn.w), -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz) - aAt.xyz);
+        vec3 bP, bN; vec4 bT;
+        bPlace(position, vEye, bP, bN, bT);
         vec3 objectNormal = bTurn(aTurn, bN);`)
     .replace('#include <begin_vertex>', `
         vec3 transformed = aAt.xyz + bTurn(aTurn, bP);
-        vLoc = bP; vNl = bN; vWas = bWas; vTSP = position; vAt = aAt; vHow = vec4(aHow.xyz, mod(floor(aHow.w), 2.0)); vRoof = mod(floor(aHow.w), 4.0) > 1.5 ? (aHow.w >= 64.0 ? 4.0 : aHow.w >= 32.0 ? 1.0 : aHow.w >= 16.0 ? 3.0 : aHow.w >= 8.0 ? 2.0 : 1.0) + fract(aHow.w) : 0.0;
+        vPos = bP; vNl = bN; vTSP = bT; vAt = aAt; vHow = vec4(aHow.xyz, mod(floor(aHow.w), 2.0)); vRoof = mod(floor(aHow.w), 4.0) > 1.5 ? (aHow.w >= 64.0 ? 4.0 : aHow.w >= 32.0 ? 1.0 : aHow.w >= 16.0 ? 3.0 : aHow.w >= 8.0 ? 2.0 : 1.0) + fract(aHow.w) : 0.0;
         vCase = vec3(0.0);
         if (aHow.w >= 64.0) {
           // (how far along the shelf it stands is told within the 32nd of a turn: wasm/accra-trade/src/drinks.rs CASE)
@@ -1923,8 +2139,6 @@ function placed(sh: THREE.WebGLProgramParametersWithUniforms, carry: BottleCarry
           vRoof = 4.0 + floor(bT) / 32.0; vCase = vec3(caseOn(0.0), (fract(bT) - 0.5) * 0.6, step(8.0, mod(aHow.w, 16.0)));
         }
         vRx = bTurn(aTurn, vec3(1.0, 0.0, 0.0)); vRy = bTurn(aTurn, vec3(0.0, 1.0, 0.0)); vRz = bTurn(aTurn, vec3(0.0, 0.0, 1.0));
-        // (the eye in the frame the bottles are placed in, by a matrix worked out in full precision)
-        vEye = bTurn(vec4(-aTurn.xyz, aTurn.w), -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz) - aAt.xyz);
         vFoot = (modelViewMatrix * vec4(aAt.xyz, 1.0)).xyz;
         ${STREET_AT}
         #ifdef BOTTLE_STREET
@@ -2235,38 +2449,34 @@ export function iceMaterial(behind: Behind, night?: BottleMaps['night']): THREE.
 export class BottleSet {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
   readonly rec: Float32Array<ArrayBuffer>;
-  /** what they do to what they stand on (if asked for) */
-  readonly feet: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> | null = null;
   private buf: THREE.InstancedInterleavedBuffer;
 
-  constructor(g: THREE.InstancedBufferGeometry, readonly room: number, material: THREE.Material, foot?: THREE.Material) {
+  constructor(g: THREE.InstancedBufferGeometry, readonly room: number, material: THREE.Material) {
     this.rec = new Float32Array(room * BOTTLE_REC);
     this.buf = new THREE.InstancedInterleavedBuffer(this.rec, BOTTLE_REC, 1);
     this.buf.setUsage(THREE.DynamicDrawUsage);
-    const inst = (to: THREE.InstancedBufferGeometry) => {
-      to.setAttribute('aAt', new THREE.InterleavedBufferAttribute(this.buf, 4, 0));
-      to.setAttribute('aTurn', new THREE.InterleavedBufferAttribute(this.buf, 4, 4));
-      to.setAttribute('aHow', new THREE.InterleavedBufferAttribute(this.buf, 4, 8));
-      to.setAttribute('aLit', new THREE.InterleavedBufferAttribute(this.buf, 1, 12));
-      to.instanceCount = 0;
-    };
-    inst(g);
+    g.setAttribute('aAt', new THREE.InterleavedBufferAttribute(this.buf, 4, 0));
+    g.setAttribute('aTurn', new THREE.InterleavedBufferAttribute(this.buf, 4, 4));
+    g.setAttribute('aHow', new THREE.InterleavedBufferAttribute(this.buf, 4, 8));
+    g.setAttribute('aLit', new THREE.InterleavedBufferAttribute(this.buf, 1, 12));
+    g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, material);
-    if (foot) {
-      const q = new THREE.InstancedBufferGeometry();
-      q.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
-      q.setIndex([0, 2, 1, 1, 2, 3]);
-      inst(q);
-      this.feet = new THREE.Mesh(q, foot);
-      this.feet.onBeforeRender = () => { (foot.userData.sun as () => void)(); };
-      this.feet.receiveShadow = true;
-    }
-    for (const m of [this.mesh, this.feet]) if (m) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; }
+    this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.visible = false; this.mesh.receiveShadow = true;
   }
 
   /** `n` of them, laid into `rec` before */
   show(n: number): void {
-    for (const m of [this.mesh, this.feet]) if (m) { m.geometry.instanceCount = n; m.visible = n > 0; }
+    this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0;
     if (n > 0) { this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, n * BOTTLE_REC); this.buf.needsUpdate = true; }
   }
+}
+
+/** what they do to what they stand on, by the same records: two triangles each (`footMaterial`, `footPlainMaterial`) */
+export function footSet(room: number, foot: THREE.Material): BottleSet {
+  const q = new THREE.InstancedBufferGeometry();
+  q.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
+  q.setIndex([0, 2, 1, 1, 2, 3]);
+  const s = new BottleSet(q, room, foot);
+  s.mesh.onBeforeRender = () => { (foot.userData.sun as () => void)(); };
+  return s;
 }

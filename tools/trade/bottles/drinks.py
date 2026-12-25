@@ -230,8 +230,9 @@ drink('lamugin', HOME, 187, PET, 150, ((0.88, 0.64, 0.38), 0.84, (0.80, 0.545, 0
 
 # cans: drawn from one sheet of aluminium, printed all round, a lid seamed on
 def can(name, H, r, art):
-    b = r - 7.5
-    drink(name, [(0, 10), (b - 7, 7.5, 9), (b - 1.6, 0.5, 1.2), (b, 0, 0.8), (b + 1.2, 0.5, 1), (r, 9.5, 7), (r, H - 17, 7), (r - 5.4, H - 5.2, 2.5), (r - 4.2, H - 2.2, 0.8), (r - 4.2, H - 0.4, 0.8), (r - 5.2, H, 0.5), (r - 6.0, H - 0.4, 0)],
+    b, R = r - 7.5, 49.0
+    q = b - 7                           # (its base is a dome, not a cone: the corners of the lines that touch it)
+    drink(name, [(0, 10), (q / 6, 10, R), (q / 2, 10 - q * q / (9 * R), R), (5 * q / 6, 10 - q * q / (3 * R), R), (q + 1.5, 10 - q * (0.5 * q + 1.5) / R, 5), (b - 1.6, 0.5, 1.2), (b, 0, 0.8), (b + 1.2, 0.5, 1), (r, 9.5, 7), (r, H - 17, 7), (r - 5.4, H - 5.2, 2.5), (r - 4.2, H - 2.2, 0.8), (r - 4.2, H - 0.4, 0.8), (r - 5.2, H, 0.5), (r - 6.0, H - 0.4, 0)],
           H, (0.01, 0.01, 0.01), H - 14, STOUT, cap=(LID, '#d6d8da', r - 5.6, H - 6.5, H, '#ffffff', 0), front=(2 * math.pi * r, 6.0, H - 12.5), wall=0.3, floor=2, paper=3, can=1, art=art)
 
 
@@ -352,8 +353,8 @@ def cap(name):
         q = [(r - 1.2, a), (r, a + 0.1, 0.3), (r, a + 2.0, 0.2), (r - 0.35, a + 2.2, 0), (r - 0.35, a + 2.7, 0), (r, a + 2.9, 0.2), (r - 0.4, b - 0.1, 1.2), (0, b)]
     elif kind == ROLLON:
         q = [(r - 0.8, a), (r - 0.2, a + 0.1, 0.3), (r - 0.2, a + 11, 0.4), (r - 0.9, a + 11.8, 0.4), (r - 0.2, a + 12.6, 0.4), (r - 0.2, b - 15.5, 0.5), (r - 1.0, b - 14.6, 0.5), (r, b - 13.4, 0.5), (r, b - 0.1, 1.4), (0, b)]
-    elif kind == LID:           # (a can's: down inside the seam, up again to a flat end)
-        q = [(r + 0.2, b - 0.2), (r - 0.4, b - 1.2, 0.5), (r - 1.7, a - 0.2, 0.7), (r - 3.0, a - 0.2, 0.6), (r - 3.9, a + 1.6, 0.6), (0, a + 1.6)]
+    elif kind == LID:           # (a can's: over the seam from its widest, down inside it, up again to a flat end. It starts a hair inside the wall)
+        q = [(r + 1.2, b - 1.9), (r + 1.4, b - 1.1, 0.2), (r + 1.4, b, 0.8), (r - 0.35, b, 0.5), (r - 0.4, b - 1.2, 0.5), (r - 1.7, a - 0.2, 0.7), (r - 3.0, a - 0.2, 0.6), (r - 3.9, a + 1.6, 0.6), (0, a + 1.6)]
     elif kind == WOOD:          # (a turned stopper)
         q = [(r - 1.2, a), (r, a + 0.8, 0.8), (r, b - 2.4, 2.2), (r - 2.4, b, 2.2), (0, b)]
     elif kind == COB:           # (a bit of corn cob, pushed in)
