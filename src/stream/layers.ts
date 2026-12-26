@@ -13,6 +13,7 @@ import type { Props } from '../render/props';
 import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
 import { geometry as landmarkGeometry } from '../render/landmarks';
 import { warmPrograms, type Warm } from '../render/warm';
+import { openBase } from './openLayer';
 import { wireGeometry } from '../render/wireMesh';
 import type { GenChunkResult } from '../workers/protocol';
 import type { BalconyParts } from '../gen/balconies';
@@ -73,7 +74,9 @@ function maskGeometry(m: MaskMesh, bufs: THREE.BufferAttribute[]): THREE.BufferG
 
 /** Procedural buildings and compound walls: the same attributes and material. */
 export function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
-  const g = new Geo(bufs).set('position', m.positions, 3).set('uv', m.uvs, 2).set('color', m.colors, 3, true);
+  const g = new Geo(bufs).set('position', m.positions, 3).set('uv', m.uvs, 2).set('color', m.colors, m.around ? 4 : 3, true);
+  // (a near mesh of the buildings open at the ground: src/stream/openLayer.ts)
+  if (m.around) g.set('aAround', m.around, 4);
   if (m.styles) g.set('aStyle', m.styles, 4);
   if (m.walls) g.set('aWall', m.walls, 4);
   // (the openings' tags, Quality.openings: src/gen/openings.ts)
@@ -141,7 +144,7 @@ const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.laye
 export const concBytes = (m: ConcMesh | null | undefined) => (m ? m.positions.byteLength + m.colors.byteLength + m.lookA.byteLength * 3 + m.heights.byteLength + m.along.byteLength + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 const maskBytes = (m: MaskMesh | null) => (m ? m.positions.byteLength + m.indices.byteLength : 0);
-const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + (m.opens?.byteLength ?? 0) + m.indices.byteLength : 0);
+export const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + (m.opens?.byteLength ?? 0) + (m.around?.byteLength ?? 0) + m.indices.byteLength : 0);
 /** the authored buildings of a result: whichever streams it holds, in whichever format */
 function heroMeshBytes(h: HeroMesh | null | undefined): number {
   if (!h) return 0;
@@ -151,7 +154,7 @@ function heroMeshBytes(h: HeroMesh | null | undefined): number {
   return n;
 }
 
-function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T {
+export function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T {
   o.name = name;
   o.renderOrder = renderOrder;
   return o;
@@ -168,7 +171,7 @@ interface Built { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[]; byte
  * the result arrives; the streamer uploads `bufs`, then `attach` hands the same objects over (`shown`: what else
  * the layer does when they appear).
  */
-function staged(build: (c: Cell, r: GenChunkResult) => Built | null, shown?: (c: Cell, r: GenChunkResult, b: Built) => void): Pick<LayerSpec, 'stage' | 'unstage' | 'attach'> {
+export function staged(build: (c: Cell, r: GenChunkResult) => Built | null, shown?: (c: Cell, r: GenChunkResult, b: Built) => void): Pick<LayerSpec, 'stage' | 'unstage' | 'attach'> {
   const made = new WeakMap<GenChunkResult, Built | null>();
   return {
     stage(c, r) {
@@ -272,6 +275,8 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
         // (its buildings' openings records go to the texture when it is shown: Quality.openings)
         if (m.openRec) mesh.userData.openRec = m.openRec;
         if (m.openDoors) mesh.userData.openDoors = m.openDoors;
+        // (its buildings open at the ground, drawn by another mesh near the camera: Quality.openNear)
+        if (m.head) mesh.userData.head = m.head;
         objects.push(mesh);
         tris += m.indices.length / 3; items += m.buildings;
       }
@@ -286,6 +291,7 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
       return { objects, bufs, bytes: meshBytes(m) + heroMeshBytes(h), tris, items };
     }, (c, r, b) => {
       track(pick, b.objects, true);
+      openBase(c.key, b.objects, true);
       // the buildings' openings records into their rows (src/render/openings.ts), the slot kept on the mesh
       if (openings) for (const o of b.objects) if (o.userData.openRec) { o.userData.openSlot = openings.attach(c.ci, c.cj, o.userData.openRec); delete o.userData.openRec; }
       // the buildings' walls for the occlusion worker (Quality.occlusion; src/render/occlusion.ts)
@@ -293,6 +299,7 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
     }),
     detach(c, a) {
       track(pick, a.objects, false); occlusion.removeChunk(c.key);
+      openBase(c.key, a.objects, false);
       if (openings) for (const o of a.objects) if (o.userData.openSlot) { openings.detach(o.userData.openSlot); o.userData.openSlot = null; }
     },
   };

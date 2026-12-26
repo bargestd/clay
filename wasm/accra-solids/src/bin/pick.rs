@@ -5,7 +5,7 @@
 //! open footprint, `cut`: the height its own outline is pulled up from to its top as before (0: never, it is drawn open
 //! all the way up: a stand, a canopy, a bare frame), and its triangles by the ground they stand on.
 //! `met` then looks at them on the ground they really stand on, and what it finds missing (met-<kind>.json) is taken here too.
-use accra_solids::items::{from_edge, inside, Items, Tri};
+use accra_solids::items::{area, from_edge, inside, Foot, Items, Tri, DRAPED};
 use accra_solids::reach::{Grid, Over, CELL};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -25,6 +25,8 @@ const APRON: f32 = 45.0;
 const SHUT: f32 = 0.7;
 /// a ceiling higher than this is an eave (m)
 const EAVE: f32 = 12.0;
+/// how far in from its outline a roof's eaves are looked for
+const EAVES: f32 = 1.6;
 
 /// a model's footprint with this share of it walked over is no building as drawn: the ground of a square, a yard, a car
 /// park the map has a house on. Solid is what is drawn there, which may be nothing
@@ -34,8 +36,21 @@ const TROD: f32 = 0.45;
 const PAST: f32 = 15.0;
 const LID: f32 = 4.0;
 
+/// how far a closed building's outline may stand over its roof as drawn (m)
+const OVER: f32 = 0.5;
+/// or how far under it
+const UNDER: f32 = 2.0;
+/// paving and lawns laid on the terrain are taken whole where they lie higher than this over it (m), or this share of them is taken
+const LAID: f32 = 0.15;
+const MOST: f32 = 0.4;
+/// a wall in stripes keeps them: two faces beside each other in one plane, each this large (m2), their colours this far apart
+/// (the bake folded the cladding of the University's stadium into faces half as wide again as its red and grey stripes)
+const STRIPE: f32 = 2.0;
+const APART: i32 = 90;
+const PANE: [u8; 3] = [60, 69, 77];
+
 /// tools/solids/choices.json, and what `plans` found
-struct Choices { leave: Vec<String>, whole: Vec<String>, also: Vec<String>, bare: Vec<String>, porch: std::collections::HashMap<String, ([f64; 4], f32)> }
+struct Choices { leave: Vec<String>, whole: Vec<String>, also: Vec<String>, bare: Vec<String>, block: Vec<String>, short: Vec<String>, tall: Vec<String>, porch: std::collections::HashMap<String, ([f64; 4], f32)> }
 
 struct Pick { item: usize, foot: usize, cut: f32, porch: bool, stats: [f32; 6], tris: Vec<(u8, Tri)> }
 
@@ -55,15 +70,37 @@ fn main() {
     let hollow: std::collections::HashMap<String, f32> = std::fs::read_to_string(dir.join(format!("open-{kind}.tsv"))).unwrap_or_default().lines()
         .filter_map(|l| { let c: Vec<&str> = l.split('\t').collect(); Some((c.get(2)?.to_string(), c.iter().find_map(|v| v.strip_prefix("shell "))?.parse().ok()?)) }).collect();
     let past = trod.iter().filter(|t| t.1 <= TROD && t.1 * t.2 >= PAST && hollow.get(&t.0).copied().unwrap_or(0.0) < 5.0 * t.1 * t.2).map(|t| t.0.clone());
-    let ch = Choices { leave: ids("leave"), whole: ids("whole"), also: ids("also").into_iter().chain(past).chain(porch.keys().cloned()).collect(), bare, porch };
+    let ch = Choices { leave: ids("leave"), whole: ids("whole"), also: ids("also").into_iter().chain(past).chain(porch.keys().cloned()).collect(), bare, block: ids("block"), short: Vec::new(), tall: Vec::new(), porch };
     // (the landmarks' open footprints: `plans`, walked over whole models, so none is entered through a neighbour's shell)
     let known: Option<std::collections::HashSet<(String, String)>> = (kind == "landmark").then(|| {
         std::fs::read_to_string(dir.join("open-landmark.tsv")).expect("run plans first").lines().map(|l| { let c: Vec<&str> = l.split('\t').collect(); (c[0].into(), c[2].into()) }).collect()
     });
+    // (a closed building beside an open one of its model whose outline, as high as the map has it, stands over the roof that is drawn:
+    // as drawn too. STEM Academy's long wing was 36 m tall and is 17.7, and UG's gate had its two wings' blocks through their roofs.
+    // One that stands far under it is closed up to its eaves where it is drawn shut up to them, else as high as on record, and solid as
+    // drawn over that (`met`): Kotoka Terminal 3's hall was solid to 10 m of its 23, and near the camera on Low and Medium had no roof)
+    let mut ch = ch;
+    if let Some(open) = &known {
+        for it in its.list.iter().filter(|it| it.feet.iter().any(|f| open.contains(&(it.id.clone(), f.id.clone())))) {
+            for f in &it.feet {
+                if [&ch.also, &ch.bare, &ch.block, &ch.whole].iter().any(|l| l.contains(&f.id)) { continue; }
+                let (Some((mid, eaves)), left) = (roofs(&its, it, f), ch.leave.contains(&f.id)) else { continue };
+                let h = mid.min(eaves);
+                if !left && f.top > h + OVER { ch.tall.push(f.id.clone()); continue; }
+                if f.top < mid - UNDER && (left || !open.contains(&(it.id.clone(), f.id.clone()))) {
+                    let shut = h < f.top + UNDER || drawn_shut(&its, it, f, f.top, h);
+                    eprintln!("{} {}: closed, {:.1} m on record, {mid:.1} as drawn, {h:.1} at its eaves: {}", it.id, f.id, f.top, if shut { "closed up to those" } else { "as drawn over its record" });
+                    if !shut { ch.short.push(f.id.clone()); }
+                    ch.block.push(f.id.clone());
+                    ch.leave.retain(|l| *l != f.id);
+                }
+            }
+        }
+    }
     // (what stands under a fuel station's canopy is the station's: src/gen/fuel/kit.ts, its solids wasm/accra-gen solids.rs)
     let fuel: std::collections::HashSet<String> = if kind == "spec" { Items::read(&dir, "fuel").list.iter().flat_map(|i| i.feet.iter().map(|f| f.id.clone())).collect() } else { Default::default() };
     let jobs: Vec<(usize, usize)> = its.list.iter().enumerate().flat_map(|(i, it)| (0..it.feet.len()).map(move |f| (i, f)))
-        .filter(|&(i, f)| !ch.leave.contains(&its.list[i].feet[f].id) && (kind != "landmark" || !its.list[i].meta["low"].as_bool().unwrap_or(its.list[i].meta["low"].is_string())) && !fuel.contains(&its.list[i].feet[f].id) && (ch.also.contains(&its.list[i].feet[f].id) || ch.bare.contains(&its.list[i].feet[f].id) || known.as_ref().is_none_or(|k| k.contains(&(its.list[i].id.clone(), its.list[i].feet[f].id.clone()))))).collect();
+        .filter(|&(i, f)| !ch.leave.contains(&its.list[i].feet[f].id) && (kind != "landmark" || !its.list[i].meta["low"].as_bool().unwrap_or(its.list[i].meta["low"].is_string())) && !fuel.contains(&its.list[i].feet[f].id) && (ch.also.contains(&its.list[i].feet[f].id) || ch.tall.contains(&its.list[i].feet[f].id) || ch.block.contains(&its.list[i].feet[f].id) || ch.bare.contains(&its.list[i].feet[f].id) || known.as_ref().is_none_or(|k| k.contains(&(its.list[i].id.clone(), its.list[i].feet[f].id.clone()))))).collect();
     // (ONLY=<ids,>: a look at some of them, nothing written; PAST=1: where a landmark's walk still differs)
     let only = std::env::var("ONLY").ok();
     let jobs: Vec<(usize, usize)> = jobs.into_iter().filter(|j| only.as_ref().is_none_or(|o| o.split(',').any(|v| v == its.list[j.0].id))).collect();
@@ -77,19 +114,36 @@ fn main() {
         }
     });
     let mut picks = out.into_inner().unwrap();
+    for p in &picks { let f = &its.list[p.item].feet[p.foot]; if ch.tall.contains(&f.id) && p.stats[0] < ROOFED { eprintln!("{} {}: closed, {:.1} m on record, {:.1} as drawn: as drawn", its.list[p.item].id, f.id, f.top, p.stats[4]); } }
     picks.sort_by_key(|p| (p.item, p.foot));
     if kind == "landmark" { strays(&its, &mut picks); }
     met(&dir, kind, &its, &mut picks);
+    if kind == "landmark" { laid(&dir, &its, &mut picks); }
+    // (`all`: a model whose building stands over none of its footprints. In one piece, so the bake leaves no seams in it)
+    for (id, v) in j["all"].as_object().unwrap() {
+        let Some(to) = picks.iter().position(|p| its.list[p.item].id == *id && its.list[p.item].feet[p.foot].id == v["with"].as_str().unwrap()) else { continue };
+        let it = &its.list[picks[to].item];
+        let item = picks[to].item;
+        // (and what lies at its floor's level or under it where the land falls away: `met` and `laid` found that)
+        let mut had: std::collections::HashSet<[u32; 9]> = Default::default();
+        for p in picks.iter_mut().filter(|p| p.item == item) { had.extend(p.tris.drain(..).map(|t| t.1.map(f32::to_bits))); }
+        let grounds = its.grounds(it);
+        picks[to].tris = its.tris(it).enumerate().filter(|(_, t)| t[2].max(t[5]).max(t[8]) >= 0.03 || had.contains(&t.map(f32::to_bits))).map(|(k, t)| (grounds.get(k).copied().unwrap_or(0), *t)).collect();
+        eprintln!("{id}: all of it, {} triangles, with {}", picks[to].tris.len(), v["with"]);
+    }
     if only.is_some() { return; }
     // (paving two of a model's buildings come down to is the first one's)
     let mut had: std::collections::HashSet<(usize, [u32; 9])> = Default::default();
     for p in &mut picks { let i = p.item; p.tris.retain(|t| had.insert((i, t.1.map(f32::to_bits)))); }
-    let (mut bin, mut list, mut at) = (Vec::<u8>::new(), Vec::new(), 0usize);
+    let (mut bin, mut keep, mut list, mut at) = (Vec::<u8>::new(), Vec::<u8>::new(), Vec::new(), 0usize);
+    let rgb = std::fs::read(dir.join(format!("{kind}.rgb"))).expect("run tools/solids/dump.mjs first");
     for p in &mut picks {
         let (it, f) = (&its.list[p.item], &its.list[p.item].feet[p.foot]);
         p.tris.sort_by_key(|t| t.0);
         let mut parts = Vec::new();
+        let of: std::collections::HashMap<[u32; 9], [u8; 3]> = it.parts.iter().flat_map(|(_, a, n)| *a..*a + *n).map(|k| (its.tri(k).map(f32::to_bits), std::array::from_fn(|q| rgb[k * 3 + q]))).collect();
         for g in p.tris.chunk_by(|a, b| a.0 == b.0) {
+            keep.extend(striped(g, &of));
             for t in g { for v in t.1 { bin.extend_from_slice(&v.to_le_bytes()); } }
             parts.push(json!({ "ground": g[0].0, "first": at, "count": g.len() }));
             at += g.len();
@@ -99,6 +153,8 @@ fn main() {
         list.push(json!({ "id": it.id, "name": it.name, "foot": f.id, "at": it.meta["feet"][p.foot]["at"], "ground": it.meta["ground"], "groups": it.meta["groups"], "cut": p.cut, "porch": ch.porch.get(&f.id).map(|p| p.0), "top": s[4], "x": it.at[0], "y": it.at[1], "parts": parts }));
     }
     std::fs::write(dir.join(format!("pick-{kind}.bin")), bin).unwrap();
+    eprintln!("{kind}: {} triangles of stripes kept as they are", keep.iter().filter(|k| **k > 0).count());
+    std::fs::write(dir.join(format!("pick-{kind}.keep")), keep).unwrap();
     std::fs::write(dir.join(format!("pick-{kind}.json")), serde_json::to_vec(&list).unwrap()).unwrap();
     eprintln!("{kind}: {} open footprints, {at} triangles", picks.len());
 }
@@ -123,6 +179,67 @@ fn met(dir: &std::path::Path, kind: &str, its: &Items, picks: &mut [Pick]) {
         }
     }
     eprintln!("{kind}: {n} triangles more that are met on the real ground");
+    // what stands over the roof an outline is pulled up to is solid as drawn, all of it: of the National Mosque's minarets
+    // the rays had met the balcony and the tip and not the shaft between them, which hung in the air
+    for p in picks.iter_mut().filter(|p| p.cut > 0.0) {
+        let it = &its.list[p.item];
+        let f = &it.feet[p.foot];
+        let over = p.stats[4] + 0.3;
+        let high = |t: &Tri| t[2].max(t[5]).max(t[8]) > over;
+        let had: std::collections::HashSet<[u32; 9]> = p.tris.iter().map(|t| t.1.map(f32::to_bits)).collect();
+        let grounds = its.grounds(it);
+        let n = p.tris.len();
+        for (k, t) in its.tris(it).enumerate().filter(|(_, t)| high(t) && !had.contains(&t.map(f32::to_bits))) {
+            let (x, y) = ((t[0] + t[3] + t[6]) / 3.0, (t[1] + t[4] + t[7]) / 3.0);
+            let far = |f: &Foot| if inside(f, x, y) { 0.0 } else { from_edge(f, x, y) };
+            let mine = far(f);
+            if mine < STRAY && it.feet.iter().all(|o| far(o) >= mine) { p.tris.push((grounds.get(k).copied().unwrap_or(0), *t)); }
+        }
+        if p.tris.len() > n { eprintln!("{} {}: {} triangles more over its roof at {over:.1}", it.id, f.id, p.tris.len() - n); }
+    }
+}
+
+/// Paving and lawns laid on the terrain, of which only what lies in reach was taken: the rest of each that lies high enough to be
+/// stepped up on, or that is mostly taken, with the building that has most of it, and then whatever lies on one of those (Jubilee
+/// House's lawns are laid on the paving of its whole court). (Of the others `paint` draws nothing: Low and Medium had torn-off
+/// corners of them)
+fn laid(dir: &std::path::Path, its: &Items, picks: &mut [Pick]) {
+    let rgb = std::fs::read(dir.join("landmark.rgb")).unwrap();
+    let (mut n, mut whole) = (0, 0);
+    for run in picks.chunk_by_mut(|a, b| a.item == b.item) {
+        let it = &its.list[run[0].item];
+        let had: std::collections::HashMap<[u32; 9], usize> = run.iter().enumerate().flat_map(|(k, p)| p.tris.iter().map(move |t| (t.1.map(f32::to_bits), k))).collect();
+        let l = its.laid(it, &rgb);
+        let mut to: Vec<Option<usize>> = l.iter().map(|l| {
+            let mut by = vec![0.0f32; run.len()];
+            for &k in &l.tris { if let Some(&p) = had.get(&its.tri(k).map(f32::to_bits)) { by[p] += area(&its.tri(k)); } }
+            let got = by.iter().sum::<f32>();
+            if got == 0.0 || (l.up <= LAID && got < MOST * l.area) { return None; }
+            (0..by.len()).max_by(|a, b| by[*a].total_cmp(&by[*b]))
+        }).collect();
+        // (how much of one lies over another, by the middles of its triangles)
+        let middle = |t: &Tri| [(t[0] + t[3] + t[6]) / 3.0, (t[1] + t[4] + t[7]) / 3.0];
+        let over = |t: &Tri, p: [f32; 2]| {
+            let side = |a: usize, b: usize| (t[b] - t[a]) * (p[1] - t[a + 1]) - (t[b + 1] - t[a + 1]) * (p[0] - t[a]);
+            let (a, b, c) = (side(0, 3), side(3, 6), side(6, 0));
+            (a >= 0.0 && b >= 0.0 && c >= 0.0) || (a <= 0.0 && b <= 0.0 && c <= 0.0)
+        };
+        let mut next: Vec<usize> = (0..l.len()).filter(|&k| to[k].is_some()).collect();
+        while let Some(u) = next.pop() {
+            for k in (0..l.len()).filter(|&k| k != u) {
+                if to[k].is_some() { continue; }
+                let on: f32 = l[k].tris.iter().map(|&t| its.tri(t)).filter(|t| { let m = middle(t); l[u].tris.iter().any(|&b| over(&its.tri(b), m)) }).map(|t| area(&t)).sum();
+                if on > 0.5 * l[k].area { to[k] = to[u]; next.push(k); }
+            }
+        }
+        for (l, to) in l.iter().zip(to).filter_map(|(l, t)| t.map(|t| (l, t))) {
+            let more: Vec<(u8, Tri)> = l.tris.iter().map(|&k| its.tri(k)).filter(|t| !had.contains_key(&t.map(f32::to_bits))).map(|t| (DRAPED, t)).collect();
+            whole += !more.is_empty() as usize;
+            n += more.len();
+            run[to].tris.extend(more);
+        }
+    }
+    eprintln!("landmark: {n} triangles more of {whole} pavings and lawns taken whole");
 }
 
 /// What a landmark with open buildings draws round them past every outline (a wing the map has not, a forecourt, gates,
@@ -158,12 +275,14 @@ fn stray(its: &Items, run: &mut [Pick]) {
     let mut walls: Vec<(usize, f32, f32)> = Vec::new();
     for f in &it.feet {
         let p = run.iter().find(|p| it.feet[p.foot].id == f.id);
+        // (a block stands as high as its roof is drawn)
+        let hi = p.filter(|p| p.porch && p.cut > 0.0 && p.tris.is_empty()).map_or(f.top, |p| p.stats[4]);
         let lo = match p { Some(p) if p.porch => f.base, Some(p) if p.cut > 0.0 => p.cut, Some(_) => continue, None => f.base };
         let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
         for p in &f.rings[0] { b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]; }
         let col = |v: f32, o: f32, n: usize| (((v - o) / CELL).max(0.0) as usize).min(n - 1);
         for y in col(b[1], g.y0, g.ny)..=col(b[3], g.y0, g.ny) {
-            for x in col(b[0], g.x0, g.nx)..=col(b[2], g.x0, g.nx) { let i = y * g.nx + x; let c = g.centre(i); if inside(f, c[0], c[1]) { walls.push((i, lo, f.top)); } }
+            for x in col(b[0], g.x0, g.nx)..=col(b[2], g.x0, g.nx) { let i = y * g.nx + x; let c = g.centre(i); if inside(f, c[0], c[1]) { walls.push((i, lo, hi)); } }
         }
     }
     let stood = |w: &Vec<f32>| w.iter().any(|h| *h < 3.0);
@@ -217,6 +336,79 @@ fn stray(its: &Items, run: &mut [Pick]) {
     for (k, t) in more { run[k].tris.push(t); }
 }
 
+/// how high the roof of a footprint is drawn: the highest level face over each of its columns, half of them no higher. All
+/// of the model, not only what is under 30 m: the outlines of KASS Towers, Number One Oxford Street and a tower by the airport
+/// ended at 28 m, and a bullet or a helicopter met nothing over that. And as drawn, not as on record: the Law Courts stood 16 m over their roof
+/// But no higher than its eaves (a fifth of the columns along the outline are no higher): pulled up to the middle of a pitched roof,
+/// the walls of Achimota School's wings stood 1.5 m over their eaves. The roof over that is solid as drawn (below)
+fn roof(its: &Items, it: &accra_solids::items::Item, f: &Foot) -> Option<f32> { roofs(its, it, f).map(|(mid, eaves)| mid.min(eaves)) }
+/// (over the middle of it, at its eaves)
+fn roofs(its: &Items, it: &accra_solids::items::Item, f: &Foot) -> Option<(f32, f32)> {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for p in &f.rings[0] { b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]; }
+    let mut g = Grid::new(b);
+    for t in its.tris(it) { g.cap(t); }
+    let (mut tops, mut edge): (Vec<f32>, Vec<f32>) = Default::default();
+    for i in 0..g.nx * g.ny {
+        let (c, h) = (g.centre(i), g.top_lid(i));
+        if h <= 0.5 || !inside(f, c[0], c[1]) { continue; }
+        tops.push(h);
+        if from_edge(f, c[0], c[1]) < EAVES { edge.push(h); }
+    }
+    tops.sort_by(f32::total_cmp);
+    edge.sort_by(f32::total_cmp);
+    let mid = tops.get(tops.len() / 2).copied()?;
+    Some((mid, edge.get(edge.len() / 5).copied().unwrap_or(mid)))
+}
+
+/// which of a part's triangles are stripes on a wall (`STRIPE`): 1, else 0
+fn striped(part: &[(u8, Tri)], of: &std::collections::HashMap<[u32; 9], [u8; 3]>) -> Vec<u8> {
+    let mut out = vec![0u8; part.len()];
+    let mut edges: std::collections::HashMap<[[i32; 3]; 2], Vec<usize>> = Default::default();
+    let face: Vec<([f32; 3], f32, [u8; 3])> = part.iter().map(|(_, t)| {
+        let e = |a: usize| [t[a] - t[0], t[a + 1] - t[1], t[a + 2] - t[2]];
+        let (a, b) = (e(3), e(6));
+        let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        (n.map(|v| v / l.max(1e-9)), l / 2.0, of.get(&t.map(f32::to_bits)).copied().unwrap_or(PANE))
+    }).collect();
+    for (k, (_, t)) in part.iter().enumerate().filter(|(k, _)| face[*k].1 > 0.2 && face[*k].0[2].abs() < 0.3 && face[*k].2 != PANE) {
+        let c: [[i32; 3]; 3] = std::array::from_fn(|q| std::array::from_fn(|a| (t[q * 3 + a] * 100.0).round() as i32));
+        for q in 0..3 { let (a, b) = (c[q], c[(q + 1) % 3]); edges.entry([a.min(b), a.max(b)]).or_default().push(k); }
+    }
+    for l in edges.values() {
+        for (i, &a) in l.iter().enumerate() {
+            for &b in &l[i + 1..] {
+                let (p, q) = (&face[a], &face[b]);
+                let apart = (0..3).map(|k| (p.2[k] as i32 - q.2[k] as i32).abs()).sum::<i32>() > APART;
+                if apart && p.1 + q.1 > 2.0 * STRIPE && (0..3).map(|k| p.0[k] * q.0[k]).sum::<f32>() > 0.95 { out[a] = 1; out[b] = 1; }
+            }
+        }
+    }
+    // (the other half of a stripe)
+    for l in edges.values() {
+        for &a in l { for &b in l { if out[a] == 1 && out[b] == 0 && face[a].2 == face[b].2 && (0..3).map(|k| face[a].0[k] * face[b].0[k]).sum::<f32>() > 0.95 { out[b] = 2; } } }
+    }
+    out.iter().map(|k| (*k > 0) as u8).collect()
+}
+
+/// is a footprint drawn shut between two heights: the air round it does not get into `SHUT` of it, half metre by half metre
+fn drawn_shut(its: &Items, it: &accra_solids::items::Item, f: &Foot, lo: f32, hi: f32) -> bool {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for p in &f.rings[0] { b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]; }
+    let mut g = Grid::new([b[0] - 2.0, b[1] - 2.0, b[2] + 2.0, b[3] + 2.0]);
+    for t in its.tris(it) { g.add(t); }
+    g.settle();
+    let within: Vec<bool> = (0..g.nx * g.ny).map(|i| { let c = g.centre(i); inside(f, c[0], c[1]) }).collect();
+    let (mut shut, mut all, mut z) = (0usize, 0usize, lo + 0.25);
+    while z < hi - 0.4 {
+        let air = g.air(z);
+        for i in (0..within.len()).filter(|&i| within[i]) { all += 1; shut += !air[i] as usize; }
+        z += 0.5;
+    }
+    shut as f32 >= SHUT * all as f32
+}
+
 /// a closed building with one porch: what is drawn in the porch's box, and the outline's walls round the rest of it
 fn porch(its: &Items, item: usize, foot: usize, b: [f32; 4], from: f32) -> Pick {
     let (it, f) = (&its.list[item], &its.list[item].feet[foot]);
@@ -244,12 +436,14 @@ fn porch(its: &Items, item: usize, foot: usize, b: [f32; 4], from: f32) -> Pick 
             }
         }
     }
-    Pick { item, foot, cut: from, porch: true, stats: [0.0, 0.0, 1.0, from, f.top, 0.0], tris }
+    Pick { item, foot, cut: from, porch: true, stats: [0.0, 0.0, 1.0, from, roof(its, it, f).unwrap_or(f.top).max(from), 0.0], tris }
 }
 
 fn pick(its: &Items, ch: &Choices, item: usize, foot: usize) -> Option<Pick> {
     let (it, f) = (&its.list[item], &its.list[item].feet[foot]);
     if let Some((b, from)) = ch.porch.get(&f.id) { return Some(porch(its, item, foot, [(b[0] - it.at[0]) as f32, (b[1] - it.at[1]) as f32, (b[2] - it.at[0]) as f32, (b[3] - it.at[1]) as f32], *from)); }
+    // (`block`: closed from the ground up, but no higher than it is drawn. Like one open at a porch it counts as closed in `stray`)
+    if ch.block.contains(&f.id) { return Some(Pick { item, foot, cut: 0.02, porch: true, stats: [0.0, 0.0, 1.0, 0.0, if ch.short.contains(&f.id) { f.top } else { roof(its, it, f)? }, 0.0], tris: Vec::new() }); }
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for p in &f.rings[0] { b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]; }
     let r = ROUND + 1.0;
@@ -275,7 +469,9 @@ fn pick(its: &Items, ch: &Choices, item: usize, foot: usize) -> Option<Pick> {
     let low = roofed >= ROOFED && deep >= DEEP;
     if !low { (roofed, deep, lids) = sum(f32::MAX); }
     // (`also`: too little of it walked under to count as open, but a wall across what is open beside it if left closed)
-    let also = ch.also.contains(&f.id);
+    // (`tall`: the same for a closed one that would stand over its own roof)
+    let tall = ch.tall.contains(&f.id) && (roofed < ROOFED || deep < DEEP);
+    let also = ch.also.contains(&f.id) || tall;
     let bare = ch.bare.contains(&f.id) && (roofed < ROOFED || deep < DEEP);
     if !also && !bare && (roofed < ROOFED || deep < DEEP) { return None; }
     lids.sort_by(f32::total_cmp);
@@ -283,18 +479,18 @@ fn pick(its: &Items, ch: &Choices, item: usize, foot: usize) -> Option<Pick> {
     // the roof as drawn: the highest face over most of the footprint
     let mut tops: Vec<f32> = (0..within.len()).filter(|i| within[*i]).map(|i| g.top_lid(i)).filter(|h| *h > 0.5).collect();
     tops.sort_by(f32::total_cmp);
-    let roof = tops.get(tops.len() / 2).copied().unwrap_or(f.top).max(lid);
+    let under30 = tops.get(tops.len() / 2).copied().unwrap_or(f.top).max(lid);
     // closed over that? how much of the outline the air round it does not get into, half metre by half metre to the roof
     let whole = within.iter().filter(|w| **w).count() as f32;
     let (mut shut, mut n, mut z) = (0.0f32, 0, lid + 0.8);
-    while z < (roof - 0.4).min(28.0) {
+    while z < (under30 - 0.4).min(28.0) {
         let air = g.air(z);
         shut += within.iter().zip(&air).filter(|(w, a)| **w && !**a).count() as f32 / whole;
         n += 1;
         z += 0.5;
     }
     let shut = if n > 0 { shut / n as f32 } else { 0.0 };
-    let cut = if (low || also) && shut >= SHUT && !bare && !ch.whole.contains(&f.id) { lid + 0.02 } else { 0.0 };
+    let cut = if (low || also) && shut >= SHUT && !bare && !ch.whole.contains(&f.id) && !(tall && roof(its, it, f).is_some_and(|h| h < lid)) { lid + 0.02 } else { 0.0 };
     // (the hollow inside of a model drawn from outside only is walked into where it is drawn open: filled, it was a wall
     // nobody could see across the opening. Filled is only what is drawn shut and cannot be kept so, below)
     let mut plug = Vec::new();
@@ -348,7 +544,7 @@ fn pick(its: &Items, ch: &Choices, item: usize, foot: usize) -> Option<Pick> {
             let set: std::collections::HashSet<usize> = (0..leak.len()).filter(|i| leak[*i]).collect();
             let mut lids: Vec<f32> = set.iter().map(|i| g.top_lid(*i)).collect();
             lids.sort_by(f32::total_cmp);
-            let top = lids.get(lids.len() / 2).copied().unwrap_or(0.0).min(if cut > 0.0 { cut } else { roof.min(12.0) });
+            let top = lids.get(lids.len() / 2).copied().unwrap_or(0.0).min(if cut > 0.0 { cut } else { under30.min(12.0) });
             if top > 0.5 { plug.extend(g.plug(&set, top)); }
             break;
         }
@@ -386,5 +582,5 @@ fn pick(its: &Items, ch: &Choices, item: usize, foot: usize) -> Option<Pick> {
     for t in &tris { by[t.0 as usize] += 1; }
     let on = (0..256).max_by_key(|k| by[*k]).unwrap() as u8;
     tris.extend(plug.into_iter().map(|t| (on, t)));
-    Some(Pick { item, foot, cut, porch: false, stats: [roofed, deep, shut, lid, roof, plugs], tris })
+    Some(Pick { item, foot, cut, porch: false, stats: [roofed, deep, shut, lid, if cut > 0.0 { roof(its, it, f).unwrap_or(f.top).max(lid) } else { under30 }, plugs], tris })
 }

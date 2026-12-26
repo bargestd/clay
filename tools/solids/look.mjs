@@ -21,7 +21,7 @@ try {
   for (const q of arg('q', 'high').split(',')) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.on('pageerror', (e) => { bad++; console.log('page error', e.message.slice(0, 300)); });
-    page.on('console', (m) => { if (m.type() === 'error' && ++bad < 8) console.log('page:', m.text().slice(0, 300)); });
+    page.on('console', (m) => { if (m.type() === 'error' && ++bad < 8) console.log('page:', m.text().slice(0, 300), (m.location().url ?? '').replace(/^https?:\/\/[^/]+/, '')); });
     await page.goto(`http://127.0.0.1:${vite.httpServer.address().port}/tools/look/run.html?q=${q}&game=1&ui=0&qset=sounds:0,engineVoices:0,sfxVoices:0,gameTraffic:0`, { timeout: 60000 });
     await page.waitForFunction(() => window.__accra !== undefined, null, { timeout: 150000, polling: 250 });
     await page.evaluate(async (m) => { await window.__accra.ready; window.J = await import(m); }, JOBS);

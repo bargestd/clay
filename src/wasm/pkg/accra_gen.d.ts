@@ -497,6 +497,48 @@ export class NearKit {
 }
 
 /**
+ * one a worker, its buffers kept
+ */
+export class PlainShells {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a chunk's mesh, its middle here; `near`: its open buildings' and stations' near one
+     */
+    begin(x: number, y: number, near: boolean): void;
+    /**
+     * the box round it: east, up, south, the least and the most
+     */
+    bounds(): Float32Array;
+    /**
+     * The chunk's buildings: the pack's columns (solids.rs `buildings` has the first), `mark` (SKIP and the others),
+     * `opens` the chunk's open buildings (ROW), `edits` as solids.rs has them; for a near mesh the chunk's solids file and
+     * its triangles' colours (RGB565 each). -1: a file that is not one
+     */
+    buildings(g: GroundTerrain, quant: number, kind: Uint8Array, h: Uint16Array, minh: Uint16Array, rings: Uint8Array, len: Uint16Array, verts: Int32Array, flags: Uint8Array, key: Uint32Array, roof: Uint8Array, col: Uint16Array, rcol: Uint16Array, mark: Uint8Array, opens: Float64Array, edits: Float64Array, file: Uint8Array, paint: Uint16Array): number;
+    /**
+     * Where the mesh lies: the positions, the facade numbers, the colours (three bytes a corner, four in a near mesh) and
+     * the indices, each with how many numbers; whether those are 16 bits; how many of them are the open buildings' blocks;
+     * how many buildings; and a near mesh's boxes, four numbers a corner
+     */
+    finish(): number;
+    /**
+     * the buildings whose blocks come first, by their numbers in the slice
+     */
+    heads(): Uint32Array;
+    /**
+     * `counts`: how many colours each list has, `colours`: theirs one after another; `lut`: the 32 levels of a tagged
+     * colour's red and blue, then the 64 of its green
+     */
+    constructor(colours: Uint8Array, counts: Uint8Array, lut: Uint8Array);
+    /**
+     * The fuel stations whose canopies stand in the chunk (a near mesh's): stations.rs's rows, and their colours
+     * (src/gen/opens.ts stationPaint)
+     */
+    stations(g: GroundTerrain, rows: Float64Array, paint: Float64Array): void;
+}
+
+/**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
 export class RailCrossings {
@@ -1156,6 +1198,12 @@ export function carriageways(ax: Int32Array, len: Uint16Array, w: Uint8Array, v:
 export function crack_pattern(p: Float64Array): CrackPatternOut;
 
 /**
+ * `out`: 1 for each building left out (drawn by someone else, moved, a roof on posts); the rest as solids.rs `buildings` has
+ * it, `verts` from the chunk's middle (ox, oy)
+ */
+export function occluders(g: GroundTerrain, ox: number, oy: number, q: number, h: Uint16Array, minh: Uint16Array, rings: Uint8Array, len: Uint16Array, verts: Int32Array, out: Uint8Array): Int16Array;
+
+/**
  * which of these points (x, y pairs) lie on a station's forecourt (`rows`: src/fuel/index.ts fuelCutRows): 1 each
  * (src/gen/roads.ts: the rule-placed billboards stand off them)
  */
@@ -1211,6 +1259,7 @@ export interface InitOutput {
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_landmark_free: (a: number, b: number) => void;
     readonly __wbg_nearkit_free: (a: number, b: number) => void;
+    readonly __wbg_plainshells_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly __wbg_roadcollide_free: (a: number, b: number) => void;
     readonly __wbg_roadkernel_free: (a: number, b: number) => void;
@@ -1368,10 +1417,18 @@ export interface InitOutput {
     readonly nearkit_verts: (a: number) => number;
     readonly nearkit_x: (a: number) => number;
     readonly nearkit_z: (a: number) => number;
+    readonly occluders: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number];
     readonly on_forecourt: (a: number, b: number, c: number, d: number) => [number, number];
     readonly on_ramps: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pit_open: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pit_tris: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly plainshells_begin: (a: number, b: number, c: number, d: number) => void;
+    readonly plainshells_bounds: (a: number) => [number, number];
+    readonly plainshells_buildings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number, d1: number, e1: number, f1: number, g1: number, h1: number, i1: number) => number;
+    readonly plainshells_finish: (a: number) => number;
+    readonly plainshells_heads: (a: number) => [number, number];
+    readonly plainshells_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly plainshells_stations: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly point_along: (a: number, b: number, c: number) => [number, number];
     readonly railcrossings_boxes: (a: number) => [number, number];
     readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];

@@ -1,11 +1,15 @@
 // Chunk building geometry (runs in generation workers). M0 = the reference viewer's look on the new data:
 // extruded walls with metre-space facade UVs (u along the wall, v above ground), flat earcut roofs (courtyards kept),
 // hipped / gabled / pyramidal metal roofs on near-rectangular houses, tagged roof:shape and colours respected.
+// Made in Rust (wasm/accra-gen/src/shells.rs); what the pack holds goes over and the mesh comes back.
 // M5 replaces the roofs with the straight skeleton and the facades with LOD0 geometry and trim sheets.
-import earcut from 'earcut';
-import { osmSeed, locationSeed, rand01 } from '../core/hash';
+import { rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
+import { PlainShells } from '../wasm/pkg/accra_gen.js';
+import { kernelMemory } from './roadKernel';
+import { editRows } from './solids';
 import type { TerrainSampler } from './terrainSampler';
+import type { ChunkBuildingEdits } from './worldEdits';
 import { CONCRETE, CONTAINER, INDUSTRIAL, METAL, TALL, TILE, WALLS, WORSHIP, rgb565ToLinear, type RGB } from './palettes';
 import type { ConcMesh } from './roads';
 
@@ -60,6 +64,12 @@ export interface ChunkMesh {
   /** with ?opendbg=1: the doors' spots, 6 a door [x, y, outward nx, ny, kind, building] (tools/looks/openings.mjs) */
   openDoors?: Float32Array;
   indices: Uint16Array | Uint32Array;
+  /** Low and Medium, a chunk with buildings open at the ground: how many of the indices, the first ones, are their blocks
+   *  (src/gen/opens.ts; Quality.openNear) */
+  head?: number;
+  /** ... and its near mesh: each corner's building's box (steps of 2 m: west, north, east, south in the scene's axes); its
+   *  colours have a fourth byte, 0 on the closed blocks and 255 on the open forms (less on a face laid on another: shells.rs LAYER) */
+  around?: Int16Array;
   bounds: Float32Array;     // minX, minY, minZ, maxX, maxY, maxZ (three.js axes)
   genMs: number;
   /** the roofs' parts (Quality.roofParts, src/gen/buildingsM5.ts PART_TILES): the chunk cut into tiles, each its own
@@ -86,12 +96,6 @@ export interface ChunkMesh {
 // type codes (pipeline common.py BTYPE)
 const T = { kiosk: 4, industrial: 5, church: 6, mosque: 7, shed: 12, roof: 13, construction: 14 } as const;
 const NO_WINDOWS = new Set<number>([T.kiosk, T.industrial, T.shed, T.roof, T.construction]);
-// roof:shape codes (common.py ROOF_SHAPE)
-const RS = { flat: 1, gabled: 2, hipped: 3, pyramidal: 4, halfHipped: 7 } as const;
-// roof:material codes (common.py ROOF_MATERIAL)
-const RM = { metal: 1, concrete: 2, tile: 3 } as const;
-
-const NO_WINDOW_U = 10000; // facade u offset the shader reads as "no windows"
 /** whether a plain shell has no windows (its coarse type, common.py BTYPE) */
 export const plainBlind = (type: number): boolean => NO_WINDOWS.has(type);
 /** a plain shell's wall colour (`seed`: the building's) */
@@ -104,236 +108,61 @@ export function plainWallColour(p: DecodedPack, b: number, seed: number): RGB {
   return hgt > 20 ? TALL[(r1 * TALL.length) | 0] : WALLS[(r1 * WALLS.length) | 0];
 }
 
+/** a chunk's buildings that are open at the ground, for its shells (Quality.openNear) */
+export interface OpenShells {
+  /** src/gen/opens.gen.ts OPENS: five numbers a building */
+  rows: Float64Array;
+  /** pack indices of the footprints under a fuel station's canopy */
+  under: ReadonlySet<number> | undefined;
+  edits: ChunkBuildingEdits | null;
+  /** the near mesh instead of the chunk's own: the solids' file, its triangles' colours, the stations' numbers and colours */
+  /** written here: the buildings (pack indices) whose blocks come first */
+  heads?: Set<number>;
+  near?: { file: Uint8Array | null; paint: Uint16Array | null; stations: [Float64Array, Float64Array] | null };
+}
+
+const NO8 = new Uint8Array(0), NO16 = new Uint16Array(0), NO64 = new Float64Array(0);
+let kernel: PlainShells | null = null;
+function shells(): PlainShells {
+  if (kernel) return kernel;
+  // (the lists in the order shells.rs Colours names them; a tagged colour's levels, 32 of red and blue, 64 of green)
+  const lists = [CONTAINER, INDUSTRIAL, WORSHIP, TALL, WALLS, TILE, METAL, CONCRETE], lut = new Uint8Array(96);
+  for (let k = 0; k < 32; k++) lut[k] = rgb565ToLinear(k << 11)[0];
+  for (let k = 0; k < 64; k++) lut[32 + k] = rgb565ToLinear(k << 5)[1];
+  return (kernel = new PlainShells(Uint8Array.from(lists.flat(2)), Uint8Array.from(lists, (l) => l.length), lut));
+}
+
 /** `skip`: buildings left out (hidden in the editor: src/gen/worldEdits.ts, which also makes the edited `p`) */
-export function buildChunkMesh(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>): ChunkMesh | null {
-  const t0 = performance.now();
-  if (s.count === 0) return null;
-  const q = p.quant;
-  const [ox, oy] = chunkCentre;
-  const oqx = Math.round(ox / q), oqy = Math.round(oy / q);
-
-  // ---- pass 1: upper bounds for the buffers
-  let nv = 0, ni = 0;
-  for (let b = s.first; b < s.first + s.count; b++) {
-    let tot = 0;
-    const r0 = p.ringFirst[b];
-    for (let r = r0; r < r0 + p.rings[b]; r++) {
-      const n = p.ringLen[p.ringFirst[b] + (r - r0)];
-      nv += 2 * (n + 1); ni += 6 * n; tot += n;
-    }
-    nv += Math.max(tot, 12); ni += Math.max(3 * (tot + 2 * p.rings[b]), 18);
+export function buildChunkMesh(p: DecodedPack | null, s: Pick<ChunkSlice, 'ci' | 'cj' | 'first' | 'count'>, chunkCentre: [number, number], terrain: TerrainSampler, skip?: ReadonlySet<number>, opens?: OpenShells | null): ChunkMesh | null {
+  const t0 = performance.now(), near = opens?.near;
+  if (s.count === 0 && !near?.stations) return null;
+  const K = shells();
+  K.begin(chunkCentre[0], chunkCentre[1], !!near);
+  if (p && s.count) {
+    const a = s.first, b = a + s.count, r0 = p.ringFirst[a], r1 = b < p.rings.length ? p.ringFirst[b] : p.ringLen.length;
+    const v0 = p.ringVert[r0], v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
+    // (shells.rs: 1 left out, 2 under a canopy, 4 and 8 the walls' and the roof's colour are the editor's)
+    const mark = new Uint8Array(s.count), put = (k: number, v: number) => { if (k >= a && k < b) mark[k - a] |= v; };
+    if (skip) for (const k of skip) put(k, 1);
+    if (opens?.under) for (const k of opens.under) put(k, 2);
+    if (opens?.edits) for (const [k, e] of opens.edits.raw) put(k, (e.wallColour || e.wallMat ? 4 : 0) | (e.roofColour || e.roofMat ? 8 : 0));
+    const ok = K.buildings(terrain.k, p.quant, p.type.subarray(a, b), p.h.subarray(a, b), p.minh.subarray(a, b), p.rings.subarray(a, b), p.ringLen.subarray(r0, r1), p.verts.subarray(v0 * 2, v1 * 2),
+      p.flags.subarray(a, b), p.key.subarray(a, b), p.roof.subarray(a, b), p.col.subarray(a, b), p.rcol.subarray(a, b), mark,
+      opens?.rows ?? NO64, opens ? editRows(opens.edits, a) : NO64, near?.file ?? NO8, near?.paint ?? NO16);
+    if (ok < 0) console.warn(`solids ${s.ci}_${s.cj}: a file that is not one`);
   }
-  const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Uint8Array(nv * 3);
-  const idx = new Uint32Array(ni);
-  let v = 0, ii = 0;
-  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-
-  const vert = (x: number, y: number, z: number, u: number, w: number, c: RGB): number => {
-    const o = v * 3;
-    pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
-    uv[v * 2] = u; uv[v * 2 + 1] = w;
-    col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2];
-    if (x < minX) minX = x; if (x > maxX) maxX = x;
-    if (y < minY) minY = y; if (y > maxY) maxY = y;
-    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
-    return v++;
-  };
-  // emit a roof triangle wound to face +Y
-  const triUp = (a: number, b: number, c: number): void => {
-    const ax = pos[a * 3], az = pos[a * 3 + 2];
-    const cy = (pos[b * 3 + 2] - az) * (pos[c * 3] - ax) - (pos[b * 3] - ax) * (pos[c * 3 + 2] - az);
-    if (cy >= 0) { idx[ii++] = a; idx[ii++] = b; idx[ii++] = c; } else { idx[ii++] = a; idx[ii++] = c; idx[ii++] = b; }
-  };
-  // emit a vertical triangle wound to face away from (cx, cz)
-  const triOut = (a: number, b: number, c: number, cx: number, cz: number): void => {
-    const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
-    const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
-    const wx = pos[c * 3] - ax, wy = pos[c * 3 + 1] - ay, wz = pos[c * 3 + 2] - az;
-    const nx = uy * wz - uz * wy, nz = ux * wy - uy * wx;
-    const mx = (ax + pos[b * 3] + pos[c * 3]) / 3 - cx, mz = (az + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3 - cz;
-    if (nx * mx + nz * mz >= 0) { idx[ii++] = a; idx[ii++] = b; idx[ii++] = c; } else { idx[ii++] = a; idx[ii++] = c; idx[ii++] = b; }
-  };
-
-  const ring = new Float64Array(2 * 1024);
-  const flat: number[] = [];
-  const holes: number[] = [];
-  let built = 0;
-
-  for (let b = s.first; b < s.first + s.count; b++) {
-    if (skip?.has(b)) continue;
-    const src = p.flags[b] & 3;
-    const r0 = p.ringFirst[b], nr = p.rings[b];
-    const v0 = p.ringVert[r0];
-    const seed = src === 2
-      ? locationSeed(oqx + p.verts[v0 * 2], oqy + p.verts[v0 * 2 + 1])
-      : osmSeed(p.key[b], src);
-    const type = p.type[b];
-    const hgt = Math.max(p.h[b] / 10, 2.5);
-    const minh = p.minh[b] / 10;
-    const shapeTag = p.roof[b] & 15, roofMat = p.roof[b] >> 4;
-
-    // outer ring -> local metres, counter-clockwise (x east, y north)
-    const n0 = p.ringLen[r0];
-    if (n0 < 3 || n0 > 1024) continue;
-    let area2 = 0, sx = 0, sy = 0;
-    for (let k = 0; k < n0; k++) {
-      ring[2 * k] = ox + p.verts[(v0 + k) * 2] * q;
-      ring[2 * k + 1] = oy + p.verts[(v0 + k) * 2 + 1] * q;
-      sx += ring[2 * k]; sy += ring[2 * k + 1];
-    }
-    for (let k = 0; k < n0; k++) {
-      const k2 = (k + 1) % n0;
-      area2 += ring[2 * k] * ring[2 * k2 + 1] - ring[2 * k2] * ring[2 * k + 1];
-    }
-    if (area2 < 0) reverse(ring, n0);
-    const area = Math.abs(area2) / 2;
-    const cx = sx / n0, cy = sy / n0;
-
-    // ground: centroid for the facade datum, lowest corner for the base so slopes never show a gap
-    const g = terrain.heightAt(cx, cy);
-    let gmin = g;
-    for (let k = 0; k < n0; k++) gmin = Math.min(gmin, terrain.heightAt(ring[2 * k], ring[2 * k + 1]));
-    const yt = g + Math.max(hgt, minh + 0.5);
-    const yb = type === T.roof ? yt - 0.6 : minh > 0 ? g + minh : gmin - 0.6;
-
-    // colours
-    const r2 = rand01(seed, 2), wallC = plainWallColour(p, b, seed);
-    const uOff = NO_WINDOWS.has(type) ? NO_WINDOW_U : 0;
-
-    // walls: outer ring + courtyards (holes come in clockwise, so their walls face into the courtyard)
-    for (let r = 0; r < nr; r++) {
-      const n = p.ringLen[r0 + r];
-      const rv = p.ringVert[r0 + r];
-      let rx: Float64Array = ring;
-      if (r > 0) {
-        rx = new Float64Array(2 * n);
-        for (let k = 0; k < n; k++) { rx[2 * k] = ox + p.verts[(rv + k) * 2] * q; rx[2 * k + 1] = oy + p.verts[(rv + k) * 2 + 1] * q; }
-        // holes must be clockwise
-        let a2 = 0;
-        for (let k = 0; k < n; k++) { const k2 = (k + 1) % n; a2 += rx[2 * k] * rx[2 * k2 + 1] - rx[2 * k2] * rx[2 * k + 1]; }
-        if (a2 > 0) reverse(rx, n);
-      }
-      const w0 = v;
-      let u = uOff;
-      for (let k = 0; k <= n; k++) {
-        const kk = k % n;
-        if (k > 0) { const pk = k - 1; u += Math.hypot(rx[2 * kk] - rx[2 * pk], rx[2 * kk + 1] - rx[2 * pk + 1]); }
-        vert(rx[2 * kk], yb, -rx[2 * kk + 1], u, yb - g, wallC);
-        vert(rx[2 * kk], yt, -rx[2 * kk + 1], u, yt - g, wallC);
-      }
-      for (let k = 0; k < n; k++) {
-        const b0 = w0 + 2 * k, t0 = b0 + 1, b1 = b0 + 2, t1 = b0 + 3;
-        idx[ii++] = b0; idx[ii++] = b1; idx[ii++] = t1;
-        idx[ii++] = b0; idx[ii++] = t1; idx[ii++] = t0;
-      }
-    }
-
-    // roof style
-    const rect = n0 === 4 && nr === 1 && nearRect(ring);
-    let style: 'flat' | 'hipped' | 'gabled' | 'pyramidal' = 'flat';
-    if (rect && shapeTag !== RS.flat) {
-      if (shapeTag === RS.gabled) style = 'gabled';
-      else if (shapeTag === RS.hipped || shapeTag === RS.halfHipped) style = 'hipped';
-      else if (shapeTag === RS.pyramidal) style = 'pyramidal';
-      else if (shapeTag === 0 && hgt <= 7.5 && area >= 15 && area <= 400 && type !== T.industrial && type !== T.roof) {
-        style = r2 < 0.62 ? 'hipped' : 'gabled';
-      }
-    }
-    let roofC: RGB;
-    if ((p.flags[b] >> 5) & 1) roofC = rgb565ToLinear(p.rcol[b]);
-    else if (roofMat === RM.tile) roofC = TILE[(r2 * TILE.length) | 0];
-    else if (style !== 'flat' || roofMat === RM.metal || type === T.kiosk || type === T.shed) roofC = METAL[(rand01(seed, 3) * METAL.length) | 0];
-    else roofC = CONCRETE[(r2 * CONCRETE.length) | 0];
-
-    if (style === 'flat') {
-      flat.length = 0; holes.length = 0;
-      const base = v;
-      for (let k = 0; k < n0; k++) { flat.push(ring[2 * k], ring[2 * k + 1]); vert(ring[2 * k], yt, -ring[2 * k + 1], 0, yt - g, roofC); }
-      for (let r = 1; r < nr; r++) {
-        holes.push(flat.length / 2);
-        const n = p.ringLen[r0 + r], rv = p.ringVert[r0 + r];
-        for (let k = 0; k < n; k++) {
-          const x = ox + p.verts[(rv + k) * 2] * q, y = oy + p.verts[(rv + k) * 2 + 1] * q;
-          flat.push(x, y); vert(x, yt, -y, 0, yt - g, roofC);
-        }
-      }
-      const tris = earcut(flat, holes.length ? holes : undefined);
-      for (let t = 0; t < tris.length; t += 3) triUp(base + tris[t], base + tris[t + 1], base + tris[t + 2]);
-    } else {
-      pitchedRoof(style, ring, yt, g, roofC, wallC, cx, cy);
-    }
-    built++;
-  }
-
-  function pitchedRoof(style: 'hipped' | 'gabled' | 'pyramidal', rg: Float64Array, yt: number, g: number, roofC: RGB, wallC: RGB,
-    cx: number, cy: number): void {
-    const len = (a: number, b: number) => Math.hypot(rg[2 * b] - rg[2 * a], rg[2 * b + 1] - rg[2 * a + 1]);
-    const o = len(0, 1) >= len(1, 2) ? 0 : 1;          // q0 -> q1 is a long side
-    const qd = (k: number) => (k + o) % 4;
-    const L = (len(qd(0), qd(1)) + len(qd(2), qd(3))) / 2;
-    const W = (len(qd(1), qd(2)) + len(qd(3), qd(0))) / 2;
-    let ux = rg[2 * qd(1)] - rg[2 * qd(0)], uy = rg[2 * qd(1) + 1] - rg[2 * qd(0) + 1];
-    const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-    const rh = Math.min(Math.max(W * 0.21, 0.7), 2.2);   // ~12 deg: Accra's low-pitch metal sheet
-    const qi: number[] = [];
-    for (let k = 0; k < 4; k++) qi.push(vert(rg[2 * qd(k)], yt, -rg[2 * qd(k) + 1], 0, yt - g, roofC));
-    if (style === 'pyramidal') {
-      const apex = vert(cx, yt + rh * 1.15, -cy, 0, yt - g, roofC);
-      for (let k = 0; k < 4; k++) triUp(qi[k], qi[(k + 1) % 4], apex);
-      return;
-    }
-    if (style === 'hipped') {
-      const rl = Math.max(0, L / 2 - W / 2);
-      const ra = vert(cx - ux * rl, yt + rh, -(cy - uy * rl), 0, yt - g, roofC);
-      const rb = vert(cx + ux * rl, yt + rh, -(cy + uy * rl), 0, yt - g, roofC);
-      triUp(qi[0], qi[1], rb); triUp(qi[0], rb, ra);
-      triUp(qi[1], qi[2], rb);
-      triUp(qi[2], qi[3], ra); triUp(qi[2], ra, rb);
-      triUp(qi[3], qi[0], ra);
-      return;
-    }
-    // gabled: ridge across the full length, vertical gable triangles in the wall colour (no windows)
-    const mid = (a: number, c: number): [number, number] => [(rg[2 * a] + rg[2 * c]) / 2, (rg[2 * a + 1] + rg[2 * c + 1]) / 2];
-    const [ax, ay] = mid(qd(3), qd(0)), [bx, by] = mid(qd(1), qd(2));
-    const ra = vert(ax, yt + rh, -ay, 0, yt - g, roofC);
-    const rb = vert(bx, yt + rh, -by, 0, yt - g, roofC);
-    triUp(qi[0], qi[1], rb); triUp(qi[0], rb, ra);
-    triUp(qi[2], qi[3], ra); triUp(qi[2], ra, rb);
-    const g1 = vert(rg[2 * qd(1)], yt, -rg[2 * qd(1) + 1], NO_WINDOW_U, -1, wallC);
-    const g2 = vert(rg[2 * qd(2)], yt, -rg[2 * qd(2) + 1], NO_WINDOW_U, -1, wallC);
-    const g3 = vert(bx, yt + rh, -by, NO_WINDOW_U, -1, wallC);
-    triOut(g1, g2, g3, cx, -cy);
-    const h1 = vert(rg[2 * qd(3)], yt, -rg[2 * qd(3) + 1], NO_WINDOW_U, -1, wallC);
-    const h2 = vert(rg[2 * qd(0)], yt, -rg[2 * qd(0) + 1], NO_WINDOW_U, -1, wallC);
-    const h3 = vert(ax, yt + rh, -ay, NO_WINDOW_U, -1, wallC);
-    triOut(h1, h2, h3, cx, -cy);
-  }
-
-  if (v === 0) return null;
-  const indices = v < 65536 ? new Uint16Array(idx.subarray(0, ii)) : idx.slice(0, ii);   // typed-array ctor = bulk copy
-  return {
+  if (near?.stations) K.stations(terrain.k, near.stations[0], near.stations[1]);
+  if (opens && !near) opens.heads = new Set(Array.from(K.heads(), (k) => k + s.first));
+  const at = K.finish(), M = kernelMemory(), [pa, pn, ua, un, ca, cn, ia, n, short, head, built, ra, rn] = new Uint32Array(M, at, 13);
+  if (!pn) return null;
+  const mesh: ChunkMesh = {
     ci: s.ci, cj: s.cj, buildings: built,
-    positions: pos.slice(0, v * 3), uvs: uv.slice(0, v * 2), colors: col.slice(0, v * 3), indices,
-    bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),
-    genMs: performance.now() - t0,
+    positions: new Float32Array(M, pa, pn).slice(), uvs: new Float32Array(M, ua, un).slice(), colors: new Uint8Array(M, ca, cn).slice(),
+    indices: short ? new Uint16Array(M, ia, n).slice() : new Uint32Array(M, ia, n).slice(),
+    bounds: K.bounds(), genMs: 0,
   };
-}
-
-function reverse(a: Float64Array, n: number): void {
-  for (let k = 0; k < n >> 1; k++) {
-    const o = n - 1 - k;
-    const tx = a[2 * k], ty = a[2 * k + 1];
-    a[2 * k] = a[2 * o]; a[2 * k + 1] = a[2 * o + 1]; a[2 * o] = tx; a[2 * o + 1] = ty;
-  }
-}
-
-function nearRect(rg: Float64Array): boolean {
-  for (let k = 0; k < 4; k++) {
-    const a = (k + 3) % 4, c = (k + 1) % 4;
-    const ex = rg[2 * a] - rg[2 * k], ey = rg[2 * a + 1] - rg[2 * k + 1];
-    const fx = rg[2 * c] - rg[2 * k], fy = rg[2 * c + 1] - rg[2 * k + 1];
-    const cos = (ex * fx + ey * fy) / (Math.hypot(ex, ey) * Math.hypot(fx, fy) + 1e-9);
-    if (Math.abs(cos) > 0.25) return false;
-  }
-  return true;
+  if (near) mesh.around = new Int16Array(M, ra, rn).slice();
+  else if (head) mesh.head = head;
+  mesh.genMs = performance.now() - t0;
+  return mesh;
 }

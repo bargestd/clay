@@ -20,6 +20,7 @@ import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming, type LayerSpec } from './stream/streaming';
 import { LANDMARKS } from './hero/landmarks.gen';
 import { bridgeLayer, buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, roofPartsLayer, wallLayer } from './stream/layers';
+import { openLayer } from './stream/openLayer';
 import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
@@ -885,7 +886,7 @@ async function main(): Promise<void> {
   /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
   const fencesAlone = !q.m5 && !(q.plainWalls > 0) && q.fences > 0;
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, openNear: !q.m5 && q.openNear > 0, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -1017,6 +1018,8 @@ async function main(): Promise<void> {
   const fracturePieces = new FracturePiecesDraw((b, x, w) => throwPieces(b, x, w));
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene, openStore, concMat),
+    // without M5 (Low, Medium) the buildings open at the ground and the fuel stations drawn open near the camera
+    ...(!q.m5 && q.openNear > 0 ? [openLayer(createBuildingMaterial(shared, false, { glass: 0, relief: 0, ssr: false, roofKit: 0, near: q.openNear }), q, frame, manifest, scene)] : []),
     roadLayer(roadMat, decalMat, q, scene, (ci, cj, tile) => {
       roadBed.set(ci, cj, tile);
       bedAtlas.set(ci, cj, tile);
@@ -1050,7 +1053,7 @@ async function main(): Promise<void> {
     const [cx, cy] = frame.chunkCentre(ci, cj), h = frame.chunk / 2;
     return trade.outlines(cx - h, cy - h, cx + h, cy + h);
   };
-  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('nearkit').add('lines').add('rparts');
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('nearkit').add('lines').add('rparts').add('opens');
   structures.onZones = (zones, dirty) => {
     pool.setZones({ type: 'zones', zones });
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);

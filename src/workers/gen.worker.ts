@@ -50,6 +50,7 @@ import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } fr
 import { cutDrains } from '../gen/drainConc';
 import { DS } from '../gen/drains';
 import { solidsFile } from '../gen/solids';
+import { buildOpenMesh, openShells, opensNear, opensPaint } from '../gen/opens';
 import { collideBase, collideStands, collideRoads, drawnPits } from '../gen/collide';
 import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
@@ -100,6 +101,7 @@ let yardPlantsShare = 0, yardPlantsLevel = 0;
 /** the preset's, kept while a live A/B has the yards' plants off (GenYardShare) */
 let yardPreset: [number, number] = [0, 0];
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
+let openNear = false;                      // the buildings open at the ground drawn open near the camera (Quality.openNear, without M5)
 let nearTops = false;                      // each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
  *  browser's cache */
@@ -207,13 +209,19 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   return out;
 }
 
-/** the walls' cuts in a chunk: the forecourts (the hand-built landmarks', those setForecourts was given; `forecourts`, with M5
- *  and the authored buildings: the fuel stations' too, src/fuel: off with Quality.fuel), tested in the walls' own Rust, and the railway
+/** the fuel stations' forecourts round a chunk, which its walls and rule-placed kiosks keep off (null: none near). On every
+ *  preset: the stations are solid on all of them (src/gen/solids.ts), and drawn (from near on Low and Medium: Quality.openNear) */
+function forecourtsAt(centre: [number, number]): Float64Array | null {
+  const r = chunkSize / 2;
+  return fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r, true);
+}
+
+/** the walls' cuts in a chunk: the forecourts (the hand-built landmarks', those setForecourts was given, and
+ *  the fuel stations': src/fuel), tested in the walls' own Rust, and the railway
  *  crossings' track, which every wall stops either side of (a median's guard rail across the track between Aflao Road's
  *  two tables, 10 Dec), drawn and in the collision alike, on every preset */
-function wallCutsAt(centre: [number, number], forecourts: boolean): WallCuts {
-  const r = chunkSize / 2, stations = forecourts ? fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r) : null, X = xings;
-  const h = r + 64, near = X?.w.within(centre[0] - h, centre[1] - h, centre[0] + h, centre[1] + h).length;
+function wallCutsAt(centre: [number, number]): WallCuts {
+  const stations = forecourtsAt(centre), X = xings, h = chunkSize / 2 + 64, near = X?.w.within(centre[0] - h, centre[1] - h, centre[0] + h, centre[1] + h).length;
   return { forecourts: true, stations, ...(X && near ? { rail: (x: number, y: number) => X.onTrack(x, y, 0.4) } : {}) };
 }
 
@@ -262,6 +270,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
     return;
   }
+  if (m.kind === 'opens') return handleOpens(m, t0);
   if (m.kind === 'nearkit') {
     // a beach bar's fittings: its own small file, read and set out by the kernel in one call
     const entry = LANDMARKS[m.cj], [gx, gy] = entry.ground ?? [0, 0], res = await fetch(url(m.file));
@@ -358,7 +367,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const lms = part === 'r' ? (await landmarkColsIn(x0, y0, x0 + chunkSize, y0 + chunkSize)).filter((l): l is LandmarkMesh => !!l) : [];
       collide = collideRoads(key, centreC, terrain, rb,
         p1 && sl && part === 'd' ? buildRoadDetail(p1, sl, centreC, chunkSize, terrain,
-          m5 && hero ? fuelCutRows(centreC[0] - chunkSize / 2, centreC[1] - chunkSize / 2, centreC[0] + chunkSize / 2, centreC[1] + chunkSize / 2) : null, block,
+          forecourtsAt(centreC), block,
           blocksAround(m.ci, m.cj), pits ?? undefined) : null,
         p1 && sl && part === 'r' ? carriageways(p1, sl) : null, pits,
         rb ? rb.bed : p1 && sl ? roadBed(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null, lms);
@@ -376,7 +385,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       collide = collideBase(key, centreC, chunkSize, terrain,
         { pack: p1 && ed && sl ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: gone && ed ? new Set([...gone, ...ed.skip]) : gone ?? ed?.skip, edits: ed, open,
           stations: stationsIn(centreC[0] - r, centreC[1] - r, centreC[0] + r, centreC[1] + r, true) },
-        wd ? buildWallSolids(wd, m.ci, m.cj, centreC, terrain, wallCutsAt(centreC, !!(m5 && hero)), block, round, false, chunkSize, true, true, false, false) : null, plants,
+        wd ? buildWallSolids(wd, m.ci, m.cj, centreC, terrain, wallCutsAt(centreC), block, round, false, chunkSize, true, true, false, false) : null, plants,
         p4 && s4 ? roadBed(p4, s4, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     }
     if (collide) collide.ms = performance.now() - t0 - fetchMsC;
@@ -401,7 +410,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, wallCutsAt(centreW, !!(m5 && hero)), own, round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh, wallConc, fencesOnly) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, wallCutsAt(centreW), own, round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh, wallConc, fencesOnly) : null;
     // (a crash's pieces made here: the chunk's walls collision as they are now goes with them, src/destruct/pieces.ts)
     if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: wallSolids().meshes };
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
@@ -502,8 +511,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
           }
         }
       }
+      // (Quality.openNear: the ones drawn open near the camera, their blocks first in the mesh)
+      const openHere = openNear && !m5 && opensNear(m.ci, m.cj) ? openShells(m.ci, m.cj, underStations(pack, slice, centre), ed) : null;
       mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed, parts)
-        : await buildPlainChunk(pack, slice, centre, terrain, skip, ed?.overrides, ed, fractureKernelReady);
+        : await buildPlainChunk(pack, slice, centre, terrain, skip, ed?.overrides, ed, fractureKernelReady, openHere);
       // the buildings placed in the editor (src/gen/placedBuildings.ts): their own small pack, merged into this mesh
       const placed = blockEditsOf(m.ci, m.cj)?.placed;
       if (placed?.length) {
@@ -514,8 +525,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
           if (pm?.tiles) mesh = mesh?.tiles ? { ...mesh, buildings: mesh.buildings + pm.buildings, tiles: [...mesh.tiles, ...pm.tiles] } : pm;
         } else if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, parts, slice.count) : await buildPlainChunk(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, null, fractureKernelReady));
       }
-      // the occluders: the pack's buildings this mesh draws, less the ones the editor changed (src/gen/occluders.ts)
-      if (mesh && occluders && !parts) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed ? { has: (b: number) => ed.moved.has(b) || ed.shaped.has(b) } : undefined) ?? undefined;
+      // the occluders: the pack's buildings this mesh draws, less the ones the editor changed (src/gen/occluders.ts) and the
+      // ones drawn open near the camera, which hide nothing
+      const seen = openHere?.heads;
+      if (mesh && occluders && !parts) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, seen ? { has: (b: number) => seen.has(b) || !!overrides?.has(b) } : overrides, ed ? { has: (b: number) => ed.moved.has(b) || ed.shaped.has(b) } : undefined) ?? undefined;
     }
     else if (m.kind === 'hdetail') {
       // the same buildings again, for their small parts only (the camera has come near enough to see them)
@@ -528,7 +541,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     else if (m.kind === 'bridges') road = buildBridgeChunk(pack, slice, centre, chunkSize, terrain, blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
     // (the rule-placed kiosks, stalls and billboards keep off the fuel stations' forecourts: null without stations near)
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain,
-      m5 && hero ? fuelCutRows(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null,
+      forecourtsAt(centre),
       blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
   }
   // a block the packs have no buildings in, with buildings placed in the editor: theirs alone
@@ -618,12 +631,36 @@ function replacedBy(pack: DecodedPack, slice: ChunkSlice, centre: [number, numbe
 /** the footprints that are not in the collision: a hand-built model with a low version stands in for them (replacedBy), or a
  *  fuel station's canopy, whose columns and islands are solid as its kit draws them (src/gen/solids.ts), on every preset */
 function notSolid(pack: DecodedPack, slice: ChunkSlice, centre: [number, number]): Set<number> | undefined {
-  const r = chunkSize / 2, box = [centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r] as const;
-  const models = replacedBy(pack, slice, centre), skips = fuelSkips(...box, true);
+  const models = replacedBy(pack, slice, centre), under = underStations(pack, slice, centre);
+  return models && under ? new Set([...models, ...under]) : models ?? under;
+}
+/** the footprints under the fuel stations' canopies, whatever the preset draws there */
+function underStations(pack: DecodedPack, slice: ChunkSlice, centre: [number, number]): Set<number> | undefined {
+  const r = chunkSize / 2, box = [centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r] as const, skips = fuelSkips(...box, true);
   const zones = stationsIn(box[0] - 30, box[1] - 30, box[2] + 30, box[3] + 30, true);
-  if (!skips.length && !zones.length) return models;
-  const under = heroIndices(pack, slice, centre, new Map(skips.map((k) => [k.id, k])), zones);
-  return models ? new Set([...models, ...under]) : under;
+  return skips.length || zones.length ? heroIndices(pack, slice, centre, new Map(skips.map((k) => [k.id, k])), zones) : undefined;
+}
+
+/** A chunk's near mesh of its open buildings and fuel stations (src/gen/opens.ts), the same buildings left out and changed as
+ *  in its own mesh: `cj` is the chunk's key (the layer has its own sites) */
+async function handleOpens(m: GenChunk, t0: number): Promise<void> {
+  const ci = m.cj >> 12, cj = m.cj & 4095, { pack: pp, cached } = getPack(m.file);
+  const [pack, file, paint] = await Promise.all([pp, solidsFile(ci, cj, url), opensPaint(ci, cj, url)]);
+  await fractureKernelReady;
+  const fetchMs = cached && !file ? 0 : performance.now() - t0, gone = cancelled.delete(m.id);
+  let mesh: ChunkMesh | null = null;
+  if (!gone && terrain) {
+    const centre: [number, number] = [detail[0] + (ci + 0.5) * chunkSize, detail[1] + (cj + 0.5) * chunkSize], r = chunkSize / 2;
+    const slice = pack.chunks.find((c) => c.ci === ci && c.cj === cj) ?? null, ed = slice && buildingEditsFor(pack, slice, centre);
+    const models = slice ? replacedBy(pack, slice, centre) : undefined, skip = ed ? new Set([...(models ?? []), ...ed.skip]) : models;
+    const opens = openShells(ci, cj, slice ? underStations(pack, slice, centre) : undefined, ed);
+    if (opens) mesh = buildOpenMesh(ed ? editedPack(pack, slice!, centre, ed) : pack, slice ?? { ci, cj, first: 0, count: 0 }, centre, terrain, skip, opens, file, paint,
+      stationsIn(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r, true));
+  }
+  active.delete(m.id);
+  if (gone) scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
+  else scope.postMessage({ type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, road: null, detail: null, fetchMs, fetchBytes: cached ? 0 : pack.bytes } satisfies GenResponse,
+    mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer, mesh.around!.buffer] as Transferable[] : []);
 }
 
 /** the messages that came while the kernel was loading (null: it is in): the ground is in its memory (src/gen/
@@ -674,6 +711,7 @@ function handle(m: GenRequest): void {
     setShopRooms(m.shopRooms === true);
     occluders = m.occluders === true;
     nearTops = m.nearTops === true;
+    openNear = m.openNear === true;
     setLandmarkTs(m.landmarkTs === true);
     if (nearTops) void initTops(); // (the Rust raster, wasm/accra-tops: fetched and compiled only when the tops are on)
     setRoofKit((m.roofKit ?? 0) > 0);
@@ -692,9 +730,9 @@ function handle(m: GenRequest): void {
     // the first under the buildings' mesher: "memory access out of bounds")
     fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).then(() => {
       useGround(genKernel, genKernel.wasm_memory() as WebAssembly.Memory);
-      // (forecourts with no compound walls: the hand-built landmarks')
-      // (without the authored buildings, Low and Medium: those with a low version, drawn and walked through there too)
-      setForecourts(Float64Array.from(LANDMARKS.filter((l) => (m5 && hero) || (l.low && l.replace.length)).flatMap((l) => l.noWalls ?? []).flat()));
+      // (forecourts with no compound walls: the hand-built landmarks', on every preset, whatever it draws there: a wall is
+      // solid on all of them, and Low and Medium draw none, so one across a forecourt stopped you with nothing to see)
+      setForecourts(Float64Array.from(LANDMARKS.flatMap((l) => l.noWalls ?? []).flat()));
     }).catch((e: unknown) => { console.error("fracture kernel", e); });
     if (railFile) xingReady = fractureKernelReady.then(() => initGround()).then(() => railFile).then((f) => { xings = f && new Crossings(f); setRailCrossings(xings); })
       .catch((e: unknown) => { console.error('level crossings', e); });

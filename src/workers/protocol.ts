@@ -35,13 +35,16 @@ import type { CarportEdit } from '../gen/carports';
  *  packs joined by '|' */
 /** 'nearkit': a beach bar's fittings (src/render/nearKits.ts, Quality.barKit); the layer has its own sites, the job's `cj` is the
  *  model's index in the registry and `file` the bar's own file */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges' | 'rparts' | 'nearkit';
+/** 'opens': a chunk's buildings open at the ground and its fuel stations as Low and Medium draw them near the camera
+ *  (src/stream/openLayer.ts, Quality.openNear); the layer has its own sites, the job's `cj` is the chunk's key, `file` its pack */
+export type LayerKind = 'buildings' | 'opens' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges' | 'rparts' | 'nearkit';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
   /** each building chunk's occluders for the occlusion worker (Quality.occlusion > 0; src/gen/occluders.ts) */ occluders?: boolean;
   /** each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts) */ nearTops?: boolean;
   /** the hand-built models by the TypeScript, not the Rust (?landmark=ts: src/gen/landmarkKernel.ts) */ landmarkTs?: boolean;
+  /** the buildings open at the ground drawn open near the camera (Quality.openNear, without M5) */ openNear?: boolean;
   /** the route streets' authored buildings (Quality.heroRoutes; default on) */ heroRoutes?: boolean;
   /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;

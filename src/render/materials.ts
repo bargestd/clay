@@ -1097,7 +1097,7 @@ const concOrigin = (u: RoadUniforms): { value: THREE.Vector2 } => {
   return { get value() { const o = u.uOrigin.value as THREE.Vector3; return v.set(o.x, -o.z); } };
 };
 
-export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look: { glass: number; relief: number; ssr: boolean; roofKit: number; openings?: number; openU?: OpeningsUniforms | null; conc?: RoadUniforms | null; shops?: { level: number; u: ShopStockUniforms } | null } = { glass: 0, relief: 0, ssr: false, roofKit: 0 }): THREE.MeshStandardMaterial {
+export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look: { glass: number; relief: number; ssr: boolean; roofKit: number; openings?: number; openU?: OpeningsUniforms | null; conc?: RoadUniforms | null; shops?: { level: number; u: ShopStockUniforms } | null; near?: number } = { glass: 0, relief: 0, ssr: false, roofKit: 0 }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   const glass = m5 ? look.glass : 0, relief = m5 && look.relief > 0, ssr = glass > 0 && look.ssr;
   const roofKit = m5 ? Math.min(2, Math.max(0, look.roofKit | 0)) : 0;
@@ -1110,10 +1110,16 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
   const shops = openings > 0 && glass > 0 && look.shops && look.shops.level > 0 ? look.shops : null;
   m.defines = { USE_UV: '', SHOP_ROOM: shops?.level ?? 0, FACADE_GLASS: glass, FACADE_RELIEF: relief ? 1 : 0, ROOF_KIT: roofKit, RK_STEPS: roofKit > 1 ? 16 : 8, RK_REFINE: roofKit > 1 ? 4 : 3, OPENINGS: openings, CONC: conc ? 1 : 0 };
   if (m5) (m.defines as Record<string, string>).M5 = '';
+  // (Quality.openNear, without M5: `near`, how far the buildings open at the ground are drawn open. Their closed blocks, alpha
+  // 0, are dithered into their open forms, alpha 1, over its last third, by the distance from the camera to the building's box,
+  // so a building changes as one: by each pixel's own, its near side was open while its far side was still closed, and the sky
+  // showed between. What does not show at all is put outside the view by its vertices. src/stream/openLayer.ts)
+  const near = m5 ? 0 : look.near ?? 0;
+  if (near) { (m.defines as Record<string, string>).OPEN_NEAR = `vec2(${(near * 0.62).toFixed(1)}, ${(near * 0.9).toFixed(1)})`; m.side = THREE.DoubleSide; }
   if (ssr) (m.defines as Record<string, string>).FACADE_SSR = '';
   FACADE.uFacade.value.set(glass > 0 ? 1 : 0, relief ? look.relief : 0);
   const rt = relief ? reliefTexture() : null;
-  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}${roofKit}${openings}${conc ? 'c' : ''}s${shops?.level ?? 0}` : 'building-m0');
+  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}${roofKit}${openings}${conc ? 'c' : ''}s${shops?.level ?? 0}` : near ? 'building-m0-open' : 'building-m0');
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, uShopR: FACADE.uShopR, ...CITY_PROBE, ...ROOF_KIT_U, uFade: fadeUniform,
       uRelief: { value: rt?.tex ?? null }, uReliefG: { value: rt?.g ?? new THREE.Vector2() } });
@@ -1134,11 +1140,28 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', chunk.replace(at, `${at}\n\t\tdirectLight.color *= rkSun;`));
     }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#if OPENINGS > 0\n' + OPENINGS_VERT_PARS + '\n#endif\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef OPEN_NEAR\nattribute vec4 aAround;\nvarying vec2 vOpenF;\n#endif\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#if OPENINGS > 0\n' + OPENINGS_VERT_PARS + '\n#endif\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#if OPENINGS > 0\n' + OPENINGS_VERT + '\n#endif\n#endif')
       // (a crack's strip lies on its wall's face: drawn a hair nearer along the view ray, so it covers the face without
       // moving on screen: src/destruct/crackStrips.ts)
-      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef M5\nif (aWall.w > 7.5) { mvPosition.xyz *= 0.9995; gl_Position = projectionMatrix * mvPosition; }\n#endif');
+      .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+        #ifdef M5
+        if (aWall.w > 7.5) { mvPosition.xyz *= 0.9995; gl_Position = projectionMatrix * mvPosition; }
+        #endif
+        #ifdef OPEN_NEAR
+        {
+          // (the ground it stands on: a corner less its height over it; the first metres above count for nothing)
+          vec3 oD = vec3(max(aAround.xy * 2.0 - cameraPosition.xz, cameraPosition.xz - aAround.zw * 2.0), cameraPosition.y - (position.y - max(uv.y, 0.0)) - 40.0);
+          vOpenF = vec2(smoothstep(OPEN_NEAR.x, OPEN_NEAR.y, length(max(oD, 0.0))), color.a);
+          if (vOpenF.y < 0.5 ? vOpenF.x <= 0.0 : vOpenF.x >= 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          else if (color.a > 0.5 && color.a < 0.99) {
+            // (a face laid on another, up to three deep, 40 less each: pressed into one plane with it, it is drawn nearer the eye)
+            float oL = length(mvPosition.xyz);
+            mvPosition.xyz *= 1.0 - min((1.0 - color.a) * 6.375 * max(0.0008, 0.015 / oL), 0.05);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        }
+        #endif`);
     if (m5 && (glass > 0 || relief)) {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${SURFACE_GLSL}`)
@@ -1171,9 +1194,15 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           // interleaved gradient noise: no visible hatching, unlike an ordered pattern
           float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
           if (fade > ign + 0.001) discard;
+          #ifdef OPEN_NEAR
+          if (vOpenF.y < 0.5 ? ign >= vOpenF.x : ign < vOpenF.x) discard;
+          #endif
         }`)
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec3 vHazeW;
+        #ifdef OPEN_NEAR
+        varying vec2 vOpenF;
+        #endif
         ${HAZE_PARS}
         uniform float uFadeR;
         uniform float uNight;

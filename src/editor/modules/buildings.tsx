@@ -154,7 +154,7 @@ function writeEdit(e: EntityBase): void {
   if (!Object.keys(b).length) delete blocks[key];
   // (the authored buildings' small parts too: 'hdetail' is the same buildings again, near the camera)
   // (and its collision, where the game has it: a moved or reshaped building is solid where it now stands)
-  regenBlock(key, ['buildings', 'bdetail', 'hdetail', 'rparts', 'collide']);
+  regenBlock(key, ['buildings', 'opens', 'bdetail', 'hdetail', 'rparts', 'collide']);
   // (and its plants: the yard's dealt again, src/editor/panels/yardPlants.tsx)
   yardRegen(key);
 }

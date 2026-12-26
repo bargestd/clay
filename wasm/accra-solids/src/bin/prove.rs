@@ -13,8 +13,9 @@ struct Solid { cut: f32, top: f32, tris: Vec<Tri>, /** each one's part's origin 
 /// every building of the files, by its middle to the millimetre
 fn read(dir: &std::path::Path) -> HashMap<(i64, i64), Solid> {
     let mut out = HashMap::new();
-    for f in std::fs::read_dir(dir).unwrap() {
-        let b = std::fs::read(f.unwrap().path()).unwrap();
+    // (`paint`'s colours lie beside them)
+    for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "bin")) {
+        let b = std::fs::read(f).unwrap();
         let mut o = 4;
         let u = |o: &mut usize| { let v = u32::from_le_bytes(b[*o..*o + 4].try_into().unwrap()); *o += 4; v };
         let f3 = |o: &mut usize| { let v = f32::from_le_bytes(b[*o..*o + 4].try_into().unwrap()); *o += 4; v };

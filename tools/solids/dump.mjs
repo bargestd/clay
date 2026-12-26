@@ -6,7 +6,9 @@
 //
 // The three kinds are made side by side, a process each (--kind=<one> makes one alone).
 // <kind>.bin: triangles, nine floats each (east, north, up; metres from the item's origin, up from its ground datum).
-// landmark.grp: a byte a triangle, the ground it stands on (0 the anchor's, n the item's nth ground group, 255 draped).
+// <kind>.rgb: three bytes a triangle, its colour (sRGB, a street spec's baked occlusion worked in; glass as the plain
+// shells' windows). landmark.grp: a byte a triangle, the ground it stands on (0 the anchor's, n the item's nth ground group,
+// 255 draped).
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -92,11 +94,24 @@ const find = (id) => {
 };
 
 // ---- the items
-const items = [], chunksOut = [], grp = [];
+const items = [], chunksOut = [], rgbOut = [], grp = [];
 let at = 0;
-/** triangles in three.js axes (x east, y up, z south; world) as east, north, up from (ox, oy) */
-function push(tri, ox, oy) {
+/** a pane as the plain shells' windows are drawn (src/render/materials.ts: linear 0.045, 0.06, 0.075) */
+const PANE = [60, 69, 77];
+/** the triangles' colours from their first corners' (four bytes each), `ao`: the third byte of `extra` darkens them */
+function rgbOf(col, extra, corners, ao, glass) {
+  const o = new Uint8Array(corners.length), lin = (v) => (v / 255) ** 2.2, srgb = (v) => Math.round(255 * v ** (1 / 2.2));
+  for (let k = 0; k < corners.length; k += 3) {
+    const a = ao ? (extra[corners[k] * 4 + 2] + extra[corners[k + 1] * 4 + 2] + extra[corners[k + 2] * 4 + 2]) / 765 : 1;
+    for (let c = 0; c < 3; c++) o[k + c] = glass ? PANE[c] : a === 1 ? col[corners[k] * 4 + c] : srgb(lin(col[corners[k] * 4 + c]) * a);
+  }
+  return o;
+}
+/** triangles in three.js axes (x east, y up, z south; world) as east, north, up from (ox, oy), and their colours */
+function push(tri, ox, oy, rgb) {
   const o = new Float32Array(tri.length);
+  if (rgb.length !== tri.length / 3) throw new Error(`${rgb.length} colour bytes for ${tri.length / 9} triangles`);
+  rgbOut.push(Buffer.from(rgb));
   for (let k = 0; k < tri.length; k += 3) { o[k] = tri[k] - ox; o[k + 1] = -tri[k + 2] - oy; o[k + 2] = tri[k + 1]; }
   chunksOut.push(Buffer.from(o.buffer));
   const r = [at, o.length / 9];
@@ -104,16 +119,15 @@ function push(tri, ox, oy) {
   return r;
 }
 const feet = (fs, ox, oy) => fs.map((f) => ({ id: f.id, top: f.top, base: f.base, type: f.type, at: [f.cx, f.cy, f.ci, f.cj], rings: f.rings.map((r) => r.map(([x, y]) => [+(x - ox).toFixed(3), +(y - oy).toFixed(3)])) }));
-/** streams' faces as plain triangles */
-function tris(...streams) {
-  const out = [];
-  for (const [st, glass] of streams) {
-    const m = st.part(glass);
-    if (!m) continue;
-    for (const i of m.indices) out.push(m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]);
-  }
-  return Float32Array.from(out);
+/** a stream's faces as plain triangles, put away */
+function stream(st, glass, ox, oy) {
+  const m = st.part(glass);
+  if (!m) return push(new Float32Array(0), ox, oy, new Uint8Array(0));
+  const out = new Float32Array(m.indices.length * 3);
+  m.indices.forEach((i, k) => out.set(m.positions.subarray(i * 3, i * 3 + 3), k * 3));
+  return push(out, ox, oy, rgbOf(m.colors, m.extra, m.indices, true, glass));
 }
+const each = (n) => Uint32Array.from({ length: n }, (_, k) => k);
 
 let missing = 0, kernel = 0, skipped = 0;
 for (const [id, { s, area }] of specs) {
@@ -123,7 +137,7 @@ for (const [id, { s, area }] of specs) {
   if (!f) { missing++; continue; }
   const ox = f.cx, oy = f.cy, op = new G.Stream(0, 0), dt = new G.Stream(0, 0), gl = new G.Stream(0, 0);
   G.buildHero(s, { ring: f.rings[0].map(([x, y]) => [x - ox, y - oy]), g: 0, gmin: 0, seed: 7, shops: { out: [] } }, op, dt, gl);
-  const T = (st, g) => push(tris([st, g]), 0, 0);
+  const T = (st, g) => stream(st, !!g, 0, 0);
   items.push({ kind: 'spec', id, name: s.name ?? '', area, x: ox, y: oy, ci: f.ci, cj: f.cj, parts: { op: T(op), dt: T(dt), gl: T(gl, true) }, feet: feet([f], ox, oy) });
 }
 if (kind === 'spec') console.log(`specs: ${items.length} built, ${skipped} skip, ${kernel} drawn by the roof kernel, ${missing} with no footprint found`);
@@ -132,18 +146,19 @@ for (const l of kind === 'landmark' ? G.LANDMARKS : []) {
   const fs = l.replace.map(find).filter(Boolean), [ox, oy] = l.anchor;
   const m = G.buildLandmark(unz(join(V1, l.file)), l.anchor, l.ground ?? [0, 0], FLAT);
   const P = {};
-  for (const [k, p] of [['op', m.opaque], ['gl', m.glass], ['cl', m.clear]]) if (p) P[k] = push(p.positions, ox, oy);
-  const ins = [], insAt = [];
+  for (const [k, p] of [['op', m.opaque], ['gl', m.glass], ['cl', m.clear]]) if (p) P[k] = push(p.positions, ox, oy, rgbOf(p.colors, p.extra, each(p.positions.length / 3), false, k !== 'op'));
+  const ins = [], insAt = [], insRgb = [];
   for (const i of m.instanced) {
-    const v = i.shape.positions;
+    const v = i.shape.positions, rgb = rgbOf(i.shape.colors, i.shape.extra, each(v.length / 3), false, i.glass);
     for (let c = 0; c < i.count; c++) {
       const e = i.matrices.subarray(c * 16, c * 16 + 16);
       insAt.push([v.length / 9, ox + e[12], oy - e[14]]);
+      insRgb.push(rgb);
       for (let k = 0; k < v.length; k += 3) ins.push(e[0] * v[k] + e[4] * v[k + 1] + e[8] * v[k + 2] + e[12], e[1] * v[k] + e[5] * v[k + 1] + e[9] * v[k + 2] + e[13], e[2] * v[k] + e[6] * v[k + 1] + e[10] * v[k + 2] + e[14]);
     }
   }
   // (instances stand in the model's own frame: at the anchor)
-  if (ins.length) P.dt = push(Float32Array.from(ins), 0, 0);
+  if (ins.length) P.dt = push(Float32Array.from(ins), 0, 0, Buffer.concat(insRgb));
   // which ground each triangle stands on (src/gen/landmark.ts: a group's own, by its box; else the anchor's; 255: it lies
   // on the terrain, vertex by vertex), the parts in the order the builder lays them
   const glb = unz(join(V1, l.file)), sc = G.landmarkScene(glb), groups = [], no = new Map();
@@ -179,9 +194,10 @@ for (const st of stations) {
   for (const f of all) if (Math.abs(f.cx - st.x) < 40 && Math.abs(f.cy - st.y) < 40 && G.underCanopy(f.cx, f.cy, [st])) fs.add(f);
   const op = new G.Stream(0, 0), dt = new G.Stream(0, 0);
   G.buildStation({ ...st }, FLAT, op, dt);
-  items.push({ kind: 'fuel', id: st.id, name: st.b ?? st.brand ?? '', x: st.x, y: st.y, parts: { op: push(tris([op]), st.x, st.y), dt: push(tris([dt]), st.x, st.y) }, feet: feet([...fs], st.x, st.y) });
+  items.push({ kind: 'fuel', id: st.id, name: st.b ?? st.brand ?? '', x: st.x, y: st.y, parts: { op: stream(op, false, st.x, st.y), dt: stream(dt, false, st.x, st.y) }, feet: feet([...fs], st.x, st.y) });
 }
 console.log(`${kind}: ${items.length} items, ${at} triangles`);
 writeFileSync(join(OUT, `${kind}.bin`), Buffer.concat(chunksOut));
+writeFileSync(join(OUT, `${kind}.rgb`), Buffer.concat(rgbOut));
 writeFileSync(join(OUT, `${kind}.json`), JSON.stringify(items));
 if (grp.length) writeFileSync(join(OUT, `${kind}.grp`), Buffer.concat(grp));

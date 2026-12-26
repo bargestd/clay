@@ -1,11 +1,14 @@
 {
-  "about": "Choices made by eye for the open buildings' solids (wasm/accra-solids pick): a footprint in `leave` keeps its outline pulled straight up, as every closed building does; one in `whole` is solid as drawn all the way up, its outline not pulled up over its ground floor; one in `also` is taken though little of it is walked under, because its closed outline would be a wall across what is drawn open beside it; one in `bare` is no building as drawn, only what is drawn there is solid, which may be nothing (`real` found them: on flat ground, where `plans` walks, nobody gets to them); `porch`: a closed building open at one porch only: as drawn inside that box (west, south, east, north), its outline as before all round but there, and over it from `from` up (m over its model's ground)",
+  "about": "Choices made by eye for the open buildings' solids (wasm/accra-solids pick): a footprint in `leave` keeps its outline pulled straight up, as every closed building does; one in `whole` is solid as drawn all the way up, its outline not pulled up over its ground floor; one in `also` is taken though little of it is walked under, because its closed outline would be a wall across what is drawn open beside it; one in `bare` is no building as drawn, only what is drawn there is solid, which may be nothing (`real` found them: on flat ground, where `plans` walks, nobody gets to them); one in `block` is closed from the ground up but no higher than it is drawn; `porch`: a closed building open at one porch only: as drawn inside that box (west, south, east, north), its outline as before all round but there, and over it from `from` up (m over its model's ground); `all`: a model whose building stands over none of its footprints (the houses that stood there before it, on the map still): all that is drawn of it is solid, with the footprint named in `with`",
   "leave": {
-    "w598559575": "Kotoka Terminal 3's own hall: closed, only a strip of 14 m2 under a canopy's edge",
     "w169866119": "Movenpick: a porch of 22 m2 under a hotel of 14,000 triangles"
   },
   "whole": {
+    "w598559575": "Kotoka Terminal 3's own hall: its walls are drawn shut to 15.8 m; its outline, 9.8 m high, lay in the plane of the lower row of its glass",
     "w881616803": "State Banquet Hall: its outside steps climb to 3.7 m under a roof at 12 m",
+    "r13161605": "National Mosque: its front court's arcade is 9 m under the hall's roof, an outline to that roof stood over it",
+    "w403277958": "Perez Dome: its low ring is far under the dome, the same",
+    "p775888068": "Holy Trinity Cathedral: its aisles are under the nave's roof, the same",
     "w1273337671": "UG Stadium's stands: as drawn all the way up, their passages open",
     "w1273337672": "UG Stadium",
     "w1273337673": "UG Stadium",
@@ -61,6 +64,16 @@
     "ob@8584.9,-5292.3": "La Palm: a thatched gazebo on four posts",
     "ob@8544.9,-5346.0": "La Palm: open lawn beside a hut, a gazebo on the terrace",
     "ob@8594.4,-5366.8": "La Palm: open lawn beside a hut, a gazebo on the terrace"
+  },
+  "block": {
+    "w888719649": "Law Courts Complex: a closed wing, 7.9 m on record and 6.3 as drawn; what is drawn of it is 15,000 triangles",
+    "w888719650": "Law Courts Complex: a closed wing, 6.4 m on record and 3.6 as drawn; what is drawn of it is 6,000 triangles"
+  },
+  "all": {
+    "national-cathedral": {
+      "why": "National Cathedral: its hall, 59 m high, stands up to 69 m from any of its 27 footprints; a corner of its roof hung over the paving by itself",
+      "with": "w609903998"
+    }
   },
   "porch": {
     "r8448044": {

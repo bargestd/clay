@@ -8,6 +8,7 @@
 //! One call a chunk each; metres from the chunk's middle, heights absolute. What is walked on goes to the ground's pieces,
 //! the rest to the buildings' (wasm/accra-phys statics.rs).
 use crate::roads::collide::{Out, Tris};
+use crate::stations::Faces;
 use accra_ground::js::hyp;
 use accra_ground::GroundTerrain;
 use earcut::Earcut;
@@ -41,10 +42,14 @@ impl<'a> Bytes<'a> {
 }
 
 /// a part of an open building that stands on one ground
-struct Part { at: [f64; 2], /** the box its ground is read by, and how */ on: [f64; 4], how: u32, v: Vec<u16>, i: Vec<u16>, walk: usize }
-struct Open { at: [f64; 2], cut: f64, top: f64, parts: Vec<Part> }
+pub(crate) struct Part { at: [f64; 2], /** the box its ground is read by, and how */ on: [f64; 4], pub(crate) how: u32, v: Vec<u16>, pub(crate) i: Vec<u16>, walk: usize }
+impl Part {
+    /// other corners that stand on its ground (centimetres, as its own are)
+    pub(crate) fn with(&self, v: Vec<u16>) -> Part { Part { at: self.at, on: self.on, how: self.how, v, i: Vec::new(), walk: 0 } }
+}
+pub(crate) struct Open { at: [f64; 2], pub(crate) cut: f64, pub(crate) top: f64, pub(crate) parts: Vec<Part> }
 
-fn read(file: &[u8]) -> Option<Vec<Open>> {
+pub(crate) fn read(file: &[u8]) -> Option<Vec<Open>> {
     let mut b = Bytes(file, 0);
     if b.u32()? != 0x314c_4f53 { return None; }
     (0..b.u32()?).map(|_| {
@@ -62,8 +67,9 @@ fn read(file: &[u8]) -> Option<Vec<Open>> {
 
 /// where a building was moved to in the editor, about its middle (src/gen/worldEdits.ts moveInPlace)
 #[derive(Clone, Copy)]
-struct Move { c: [f64; 2], d: [f64; 2], cos: f64, sin: f64, s: [f64; 2] }
+pub(crate) struct Move { c: [f64; 2], d: [f64; 2], cos: f64, sin: f64, s: [f64; 2] }
 impl Move {
+    pub(crate) fn of(e: &[f64; EDIT]) -> Move { Move { c: [e[2], e[3]], d: [e[4], e[5]], cos: e[6].cos(), sin: e[6].sin(), s: [e[7], e[8]] } }
     fn at(&self, x: f64, y: f64) -> [f64; 2] {
         let (x, y) = ((x - self.c[0]) * self.s[0], (y - self.c[1]) * self.s[1]);
         [self.c[0] + self.d[0] + x * self.cos - y * self.sin, self.c[1] + self.d[1] + x * self.sin + y * self.cos]
@@ -71,7 +77,7 @@ impl Move {
 }
 
 /// the middle of an outline by its area (src/gen/hero/outline.ts centroid)
-fn centroid(r: &[[f64; 2]]) -> [f64; 2] {
+pub(crate) fn centroid(r: &[[f64; 2]]) -> [f64; 2] {
     let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
     for (i, p) in r.iter().enumerate() {
         let q = r[(i + 1) % r.len()];
@@ -81,6 +87,51 @@ fn centroid(r: &[[f64; 2]]) -> [f64; 2] {
         cy += (p[1] + q[1]) * c;
     }
     if a.abs() < 1e-9 { r[0] } else { [cx / (3.0 * a), cy / (3.0 * a)] }
+}
+
+/// the editor's changes to a chunk's buildings, EDIT numbers each
+#[derive(Clone, Copy)]
+pub(crate) struct Edits<'a>(pub(crate) &'a [f64]);
+impl<'a> Edits<'a> {
+    /// a building's, by its number in the slice
+    pub(crate) fn of(self, b: usize) -> Option<&'a [f64; EDIT]> { self.0.as_chunks::<EDIT>().0.iter().find(|e| e[0] as usize == b) }
+}
+
+/// which building each open one is: the one whose middle, as the data has it, is nearest (its number in the slice, how far)
+pub(crate) fn which(mids: &[[f64; 2]], [ox, oy]: [f64; 2], q: f64, rings: &[u8], len: &[u16], verts: &[i32], edits: Edits) -> Vec<(usize, f64)> {
+    let mut is: Vec<(usize, f64)> = vec![(usize::MAX, MATCH); mids.len()];
+    if mids.is_empty() { return is; }
+    let (mut r, mut v) = (0usize, 0usize);
+    let mut ring = Vec::new();
+    for (b, &nr) in rings.iter().enumerate() {
+        let n = len[r] as usize;
+        if n >= 3 {
+            let c = edits.of(b).map_or_else(|| {
+                ring.clear();
+                ring.extend(verts[v * 2..(v + n) * 2].as_chunks::<2>().0.iter().map(|p| [ox + p[0] as f64 * q, oy + p[1] as f64 * q]));
+                centroid(&ring)
+            }, |e| [e[2], e[3]]);
+            for (k, at) in mids.iter().enumerate() {
+                let d = hyp(at[0] - c[0], at[1] - c[1]);
+                if d < is[k].1 { is[k] = (b, d); }
+            }
+        }
+        for _ in 0..nr { v += len[r] as usize; r += 1; }
+    }
+    is
+}
+
+/// the ground an open building stands on: under its footprint's middle, and its lowest corner's
+#[derive(Clone, Copy)]
+pub(crate) struct Ground { pub(crate) mid: f64, low: f64 }
+impl Ground {
+    pub(crate) fn under(ring: &[[f64; 2]], height: Height) -> Ground {
+        let c = centroid(ring);
+        let mid = height(c[0], c[1]);
+        Ground { mid, low: ring.iter().fold(mid, |m, p| m.min(height(p[0], p[1]))) }
+    }
+    /// where its outline starts: from `cut` up (one closed from the ground on goes down into it, as every closed building does)
+    pub(crate) fn closes(&self, cut: f64) -> f64 { if cut < 0.1 { self.low - SUNK } else { self.mid + cut } }
 }
 
 /// a chunk's buildings as solids: one a worker, its buffers kept
@@ -117,7 +168,7 @@ impl ChunkSolids {
 
     /// The fuel stations whose canopies stand in the chunk (src/gen/solids.ts stationRows)
     pub fn stations(&mut self, g: &GroundTerrain, rows: &[f64]) {
-        g.with(|t| crate::stations::lay(rows, &|x, y| t.height_at(x, y), &mut Faces { o: self.o, walk: &mut self.walk, solid: &mut self.solid }));
+        g.with(|t| crate::stations::lay(rows, &|x, y| t.height_at(x, y), &mut Pieces { o: self.o, walk: &mut self.walk, solid: &mut self.solid }));
     }
 
     /// everything as pieces (roads/collide.rs Out): where the pieces' rows, the corners and the indices lie, each with how
@@ -137,28 +188,8 @@ impl ChunkSolids {
     fn lay(&mut self, height: Height, q: f64, kind: &[u8], h: &[u16], minh: &[u16], rings: &[u8], len: &[u16], verts: &[i32], skip: &[u8], edits: &[f64]) {
         let ChunkSolids { o, walk, solid, open, earcut, flat, holes, tris, .. } = self;
         let [ox, oy] = *o;
-        let edit = |b: usize| edits.as_chunks::<EDIT>().0.iter().find(|e| e[0] as usize == b);
-        // which building each open one is: the one whose middle, as the data has it, is nearest
-        let mut is: Vec<(usize, f64)> = vec![(usize::MAX, MATCH); open.len()];
-        if !open.is_empty() {
-            let (mut r, mut v) = (0usize, 0usize);
-            let mut ring = Vec::new();
-            for b in 0..kind.len() {
-                let n = len[r] as usize;
-                if n >= 3 {
-                    let c = edit(b).map_or_else(|| {
-                        ring.clear();
-                        ring.extend(verts[v * 2..(v + n) * 2].as_chunks::<2>().0.iter().map(|p| [ox + p[0] as f64 * q, oy + p[1] as f64 * q]));
-                        centroid(&ring)
-                    }, |e| [e[2], e[3]]);
-                    for (k, op) in open.iter().enumerate() {
-                        let d = hyp(op.at[0] - c[0], op.at[1] - c[1]);
-                        if d < is[k].1 { is[k] = (b, d); }
-                    }
-                }
-                for _ in 0..rings[b] { v += len[r] as usize; r += 1; }
-            }
-        }
+        let edits = Edits(edits);
+        let is = which(&open.iter().map(|o| o.at).collect::<Vec<_>>(), *o, q, rings, len, verts, edits);
         let (mut r, mut v) = (0usize, 0usize);
         for b in 0..kind.len() {
             let (r0, v0, nr) = (r, v, rings[b] as usize);
@@ -179,17 +210,15 @@ impl ChunkSolids {
             let mut yb = if kind[b] == 13 { yt - 0.6 } else if low > 0.0 { g + low } else { gmin - SUNK };
             // drawn open at the ground: as drawn, and its outline only from where it closes (one the editor gave another
             // outline or other storeys is built anew on them: its outline from the ground, as it was)
-            let ed = edit(b);
+            let ed = edits.of(b);
             if let Some(op) = open.iter().zip(&is).find(|(_, i)| i.0 == b).map(|x| x.0).filter(|_| ed.is_none_or(|e| e[1] == 1.0)) {
-                let mv = ed.map(|e| Move { c: [e[2], e[3]], d: [e[4], e[5]], cos: e[6].cos(), sin: e[6].sin(), s: [e[7], e[8]] });
+                let mv = ed.map(Move::of);
                 let ring: Vec<[f64; 2]> = outer.iter().map(|p| [ox + p[0] as f64 * q, oy + p[1] as f64 * q]).collect();
-                let c = centroid(&ring);
-                let gc = height(c[0], c[1]);
-                let gl = ring.iter().fold(gc, |m, p| m.min(height(p[0], p[1])));
-                for p in &op.parts { place(p, mv, [gc, gl], *o, height, walk, solid); }
+                let on = Ground::under(&ring, height);
+                for p in &op.parts { place(p, &stand(p, mv, on, *o, height), walk, solid); }
                 if op.cut <= 0.0 { continue; }
-                yb = gc + op.cut;
-                yt = gc + op.top.max(op.cut + 0.5);
+                yb = on.closes(op.cut);
+                yt = on.mid + op.top.max(op.cut + 0.5);
             }
             // walls round every ring (courtyards too), the roof over the outer ring less its holes
             holes.clear();
@@ -221,12 +250,12 @@ impl ChunkSolids {
     }
 }
 
-/// a part of an open building stood on its ground (`on`: the ground at its footprint's middle, and its lowest corner)
-fn place(p: &Part, mv: Option<Move>, on: [f64; 2], o: [f64; 2], height: Height, walk: &mut Tris, solid: &mut Tris) {
+/// a part's corners stood on its ground: east, north from `o`, up
+pub(crate) fn stand(p: &Part, mv: Option<Move>, on: Ground, o: [f64; 2], height: Height) -> Vec<[f64; 3]> {
     let to = |x: f64, y: f64| mv.map_or([x, y], |m| m.at(x, y));
     let [x0, y0, x1, y1] = p.on;
     let ground = match p.how {
-        3 => on[0],
+        3 => on.mid,
         // (each corner on the terrain under it: landmark.rs, draped)
         4 => 0.0,
         0 => { let q = to(p.at[0] + x0, p.at[1] + y0); height(q[0], q[1]) }
@@ -236,12 +265,16 @@ fn place(p: &Part, mv: Option<Move>, on: [f64; 2], o: [f64; 2], height: Height, 
             if how == 1 { s.iter().copied().fold(f64::INFINITY, f64::min) } else { s.iter().sum::<f64>() / 5.0 }
         }
     };
-    let v: Vec<[f64; 3]> = p.v.as_chunks::<3>().0.iter().map(|c| {
+    p.v.as_chunks::<3>().0.iter().map(|c| {
         let [x, y, z] = c.map(|k| k as i16 as f64 / 100.0);
         let q = to(p.at[0] + x, p.at[1] + y);
         // (a drawn base goes down with the footprint's lowest corner)
-        [q[0] - o[0], q[1] - o[1], match p.how { 3 if z <= FOOT => on[1] - SUNK, 4 => height(q[0], q[1]) + z, _ => ground + z }]
-    }).collect();
+        [q[0] - o[0], q[1] - o[1], match p.how { 3 if z <= FOOT => on.low - SUNK, 4 => height(q[0], q[1]) + z, _ => ground + z }]
+    }).collect()
+}
+
+/// a part of an open building as solids
+fn place(p: &Part, v: &[[f64; 3]], walk: &mut Tris, solid: &mut Tris) {
     for (list, out) in [(&p.i[..p.walk], walk), (&p.i[p.walk..], solid)] {
         let mut at = vec![u32::MAX; v.len()];
         for &k in list {
@@ -253,10 +286,9 @@ fn place(p: &Part, mv: Option<Move>, on: [f64; 2], o: [f64; 2], height: Height, 
 }
 
 /// faces laid by which way they look: what is walked on, and the rest (city metres in)
-pub struct Faces<'a> { o: [f64; 2], walk: &'a mut Tris, solid: &'a mut Tris }
-impl Faces<'_> {
-    /// a face of three or four corners, wound anticlockwise from the side it is seen from
-    pub fn face(&mut self, c: &[[f64; 3]]) {
+struct Pieces<'a> { o: [f64; 2], walk: &'a mut Tris, solid: &'a mut Tris }
+impl Faces for Pieces<'_> {
+    fn face(&mut self, c: &[[f64; 3]]) {
         let e = |i: usize, k: usize| c[i][k] - c[0][k];
         let n = [e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), e(1, 2) * e(2, 0) - e(1, 0) * e(2, 2), e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0)];
         let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();

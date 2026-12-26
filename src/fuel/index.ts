@@ -75,9 +75,9 @@ export function fuelSkips(x0: number, y0: number, x1: number, y1: number, always
  *  billboards, src/gen/roads.ts): within 6 m of the canopy, along the frontage from the canopy to the totem by the road,
  *  and within 3 m of the entry and exit signs (the plots' compound walls otherwise closed the forecourts off, and the
  *  roadside kiosks stood on the totems). Tested in wasm/accra-gen forecourts.rs: a station its middle, its axes, half its
- *  sides, the way to its totem, how many signs and their ends (null: none near, most chunks) */
-export function fuelCutRows(x0: number, y0: number, x1: number, y1: number): Float64Array | null {
-  const near = stationsIn(x0 - 90, y0 - 90, x1 + 90, y1 + 90);
+ *  sides, the way to its totem, how many signs and their ends (null: none near, most chunks). `always`: as stationsIn has it */
+export function fuelCutRows(x0: number, y0: number, x1: number, y1: number, always = false): Float64Array | null {
+  const near = stationsIn(x0 - 90, y0 - 90, x1 + 90, y1 + 90, always);
   return near.length ? Float64Array.from(near.flatMap((s) => { const c = forecourtOf(s); return [c.x, c.y, c.ux, c.uy, c.hu, c.hv, c.ax, c.ay, c.e.length, ...c.e.flatMap((g) => [g[0], g[1]])]; })) : null;
 }
 function forecourtOf(s: StationRow) {

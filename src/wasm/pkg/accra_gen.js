@@ -1860,6 +1860,157 @@ export class NearKit {
 if (Symbol.dispose) NearKit.prototype[Symbol.dispose] = NearKit.prototype.free;
 
 /**
+ * one a worker, its buffers kept
+ */
+export class PlainShells {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PlainShellsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_plainshells_free(ptr, 0);
+    }
+    /**
+     * a chunk's mesh, its middle here; `near`: its open buildings' and stations' near one
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} near
+     */
+    begin(x, y, near) {
+        wasm.plainshells_begin(this.__wbg_ptr, x, y, near);
+    }
+    /**
+     * the box round it: east, up, south, the least and the most
+     * @returns {Float32Array}
+     */
+    bounds() {
+        const ret = wasm.plainshells_bounds(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The chunk's buildings: the pack's columns (solids.rs `buildings` has the first), `mark` (SKIP and the others),
+     * `opens` the chunk's open buildings (ROW), `edits` as solids.rs has them; for a near mesh the chunk's solids file and
+     * its triangles' colours (RGB565 each). -1: a file that is not one
+     * @param {GroundTerrain} g
+     * @param {number} quant
+     * @param {Uint8Array} kind
+     * @param {Uint16Array} h
+     * @param {Uint16Array} minh
+     * @param {Uint8Array} rings
+     * @param {Uint16Array} len
+     * @param {Int32Array} verts
+     * @param {Uint8Array} flags
+     * @param {Uint32Array} key
+     * @param {Uint8Array} roof
+     * @param {Uint16Array} col
+     * @param {Uint16Array} rcol
+     * @param {Uint8Array} mark
+     * @param {Float64Array} opens
+     * @param {Float64Array} edits
+     * @param {Uint8Array} file
+     * @param {Uint16Array} paint
+     * @returns {number}
+     */
+    buildings(g, quant, kind, h, minh, rings, len, verts, flags, key, roof, col, rcol, mark, opens, edits, file, paint) {
+        _assertClass(g, GroundTerrain);
+        const ptr0 = passArray8ToWasm0(kind, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(h, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(minh, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArray8ToWasm0(flags, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ptr7 = passArray32ToWasm0(key, wasm.__wbindgen_malloc);
+        const len7 = WASM_VECTOR_LEN;
+        const ptr8 = passArray8ToWasm0(roof, wasm.__wbindgen_malloc);
+        const len8 = WASM_VECTOR_LEN;
+        const ptr9 = passArray16ToWasm0(col, wasm.__wbindgen_malloc);
+        const len9 = WASM_VECTOR_LEN;
+        const ptr10 = passArray16ToWasm0(rcol, wasm.__wbindgen_malloc);
+        const len10 = WASM_VECTOR_LEN;
+        const ptr11 = passArray8ToWasm0(mark, wasm.__wbindgen_malloc);
+        const len11 = WASM_VECTOR_LEN;
+        const ptr12 = passArrayF64ToWasm0(opens, wasm.__wbindgen_malloc);
+        const len12 = WASM_VECTOR_LEN;
+        const ptr13 = passArrayF64ToWasm0(edits, wasm.__wbindgen_malloc);
+        const len13 = WASM_VECTOR_LEN;
+        const ptr14 = passArray8ToWasm0(file, wasm.__wbindgen_malloc);
+        const len14 = WASM_VECTOR_LEN;
+        const ptr15 = passArray16ToWasm0(paint, wasm.__wbindgen_malloc);
+        const len15 = WASM_VECTOR_LEN;
+        const ret = wasm.plainshells_buildings(this.__wbg_ptr, g.__wbg_ptr, quant, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10, ptr11, len11, ptr12, len12, ptr13, len13, ptr14, len14, ptr15, len15);
+        return ret;
+    }
+    /**
+     * Where the mesh lies: the positions, the facade numbers, the colours (three bytes a corner, four in a near mesh) and
+     * the indices, each with how many numbers; whether those are 16 bits; how many of them are the open buildings' blocks;
+     * how many buildings; and a near mesh's boxes, four numbers a corner
+     * @returns {number}
+     */
+    finish() {
+        const ret = wasm.plainshells_finish(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the buildings whose blocks come first, by their numbers in the slice
+     * @returns {Uint32Array}
+     */
+    heads() {
+        const ret = wasm.plainshells_heads(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `counts`: how many colours each list has, `colours`: theirs one after another; `lut`: the 32 levels of a tagged
+     * colour's red and blue, then the 64 of its green
+     * @param {Uint8Array} colours
+     * @param {Uint8Array} counts
+     * @param {Uint8Array} lut
+     */
+    constructor(colours, counts, lut) {
+        const ptr0 = passArray8ToWasm0(colours, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(counts, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(lut, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.plainshells_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        this.__wbg_ptr = ret;
+        PlainShellsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The fuel stations whose canopies stand in the chunk (a near mesh's): stations.rs's rows, and their colours
+     * (src/gen/opens.ts stationPaint)
+     * @param {GroundTerrain} g
+     * @param {Float64Array} rows
+     * @param {Float64Array} paint
+     */
+    stations(g, rows, paint) {
+        _assertClass(g, GroundTerrain);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(paint, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.plainshells_stations(this.__wbg_ptr, g.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+}
+if (Symbol.dispose) PlainShells.prototype[Symbol.dispose] = PlainShells.prototype.free;
+
+/**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
 export class RailCrossings {
@@ -3925,6 +4076,41 @@ export function crack_pattern(p) {
 }
 
 /**
+ * `out`: 1 for each building left out (drawn by someone else, moved, a roof on posts); the rest as solids.rs `buildings` has
+ * it, `verts` from the chunk's middle (ox, oy)
+ * @param {GroundTerrain} g
+ * @param {number} ox
+ * @param {number} oy
+ * @param {number} q
+ * @param {Uint16Array} h
+ * @param {Uint16Array} minh
+ * @param {Uint8Array} rings
+ * @param {Uint16Array} len
+ * @param {Int32Array} verts
+ * @param {Uint8Array} out
+ * @returns {Int16Array}
+ */
+export function occluders(g, ox, oy, q, h, minh, rings, len, verts, out) {
+    _assertClass(g, GroundTerrain);
+    const ptr0 = passArray16ToWasm0(h, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray16ToWasm0(minh, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(rings, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ptr5 = passArray8ToWasm0(out, wasm.__wbindgen_malloc);
+    const len5 = WASM_VECTOR_LEN;
+    const ret = wasm.occluders(g.__wbg_ptr, ox, oy, q, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5);
+    var v7 = getArrayI16FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+    return v7;
+}
+
+/**
  * which of these points (x, y pairs) lie on a station's forecourt (`rows`: src/fuel/index.ts fuelCutRows): 1 each
  * (src/gen/roads.ts: the rule-placed billboards stand off them)
  * @param {Float64Array} rows
@@ -4193,6 +4379,9 @@ const LandmarkFinalization = (typeof FinalizationRegistry === 'undefined')
 const NearKitFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_nearkit_free(ptr, 1));
+const PlainShellsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_plainshells_free(ptr, 1));
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
@@ -4237,6 +4426,11 @@ function getArrayF64FromWasm0(ptr, len) {
     return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
 }
 
+function getArrayI16FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getInt16ArrayMemory0().subarray(ptr / 2, ptr / 2 + len);
+}
+
 function getArrayU32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
@@ -4269,6 +4463,14 @@ function getFloat64ArrayMemory0() {
         cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
     }
     return cachedFloat64ArrayMemory0;
+}
+
+let cachedInt16ArrayMemory0 = null;
+function getInt16ArrayMemory0() {
+    if (cachedInt16ArrayMemory0 === null || cachedInt16ArrayMemory0.byteLength === 0) {
+        cachedInt16ArrayMemory0 = new Int16Array(wasm.memory.buffer);
+    }
+    return cachedInt16ArrayMemory0;
 }
 
 function getStringFromWasm0(ptr, len) {
@@ -4364,6 +4566,7 @@ function __wbg_finalize_init(instance, module) {
     cachedDataViewMemory0 = null;
     cachedFloat32ArrayMemory0 = null;
     cachedFloat64ArrayMemory0 = null;
+    cachedInt16ArrayMemory0 = null;
     cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;

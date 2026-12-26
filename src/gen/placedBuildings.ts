@@ -125,6 +125,8 @@ export function mergeMeshes(a: ChunkMesh | null, b: ChunkMesh | null): ChunkMesh
     ...(a.opens || b.opens ? { opens: cat(a.opens ?? new Uint8Array(na * 4), b.opens ?? new Uint8Array(nv * 4 - na * 4), Uint8Array),
       openRec: cat(a.openRec ?? new Uint8Array(0), b.openRec ?? new Uint8Array(0), Uint8Array) } : {}),
     indices: idx,
+    // (a's indices come first, so its open buildings' blocks still do: src/gen/opens.ts)
+    ...(a.head ? { head: a.head } : {}),
     bounds: new Float32Array([Math.min(ab[0], bb[0]), Math.min(ab[1], bb[1]), Math.min(ab[2], bb[2]), Math.max(ab[3], bb[3]), Math.max(ab[4], bb[4]), Math.max(ab[5], bb[5])]),
     genMs: a.genMs + b.genMs,
   };

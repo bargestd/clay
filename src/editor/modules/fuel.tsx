@@ -29,7 +29,7 @@ export const SID = (sid: string) => `fuel:${sid}`;
 export const TID = (sid: string) => `fuel:${sid}:totem`;
 const EID = (sid: string, k: number) => `fuel:${sid}:sign${k}`;
 /** the layers a station is in: its structure, its small parts, the roofs and walls round it, the kiosks by the road */
-const LAYERS: LayerKind[] = ['buildings', 'hdetail', 'bdetail', 'rparts', 'walls', 'detail'];
+const LAYERS: LayerKind[] = ['buildings', 'opens', 'hdetail', 'bdetail', 'rparts', 'walls', 'detail'];
 const deg = (r: number) => (r * 180) / Math.PI, rad = (d: number) => (d * Math.PI) / 180;
 const norm360 = (d: number) => ((d % 360) + 360) % 360;
 

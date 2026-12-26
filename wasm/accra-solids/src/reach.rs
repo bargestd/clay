@@ -132,6 +132,15 @@ impl Grid {
         x < 2 || y < 2 || x + 3 > self.nx || y + 3 > self.ny
     }
 
+    /// a triangle's level faces alone, for `top_lid`
+    pub fn cap(&mut self, t: &Tri) {
+        let at = |v: f32, o: f32| ((v - o) / CELL).floor();
+        let (lo, hi) = (|k: usize| t[k].min(t[k + 3]).min(t[k + 6]), |k: usize| t[k].max(t[k + 3]).max(t[k + 6]));
+        let (i1, j1) = (at(hi(0), self.x0), at(hi(1), self.y0));
+        if i1 < 0.0 || j1 < 0.0 { return; }
+        self.lid(t, at(lo(0), self.x0).max(0.0) as usize, (i1 as usize).min(self.nx - 1), at(lo(1), self.y0).max(0.0) as usize, (j1 as usize).min(self.ny - 1));
+    }
+
     /// the highest level face over a column (0: none)
     pub fn top_lid(&self, i: usize) -> f32 { self.lids[i].iter().map(|l| l.0).fold(0.0, f32::max) }
 

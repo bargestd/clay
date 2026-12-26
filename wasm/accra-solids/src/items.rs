@@ -26,6 +26,19 @@ pub struct Item {
 /// nine floats a triangle: east, north, up of its corners
 pub type Tri = [f32; 9];
 
+/// the ground of a triangle laid on the terrain, each corner on what is under it (dump.mjs)
+pub const DRAPED: u8 = 255;
+
+/// one paving or lawn laid on the terrain: its triangles (in the kind's file), how high over it they lie at most, how large it is
+pub struct Laid { pub tris: Vec<usize>, pub up: f32, pub area: f32 }
+
+/// a triangle's area
+pub fn area(t: &Tri) -> f32 {
+    let (a, b) = ([t[3] - t[0], t[4] - t[1], t[5] - t[2]], [t[6] - t[0], t[7] - t[1], t[8] - t[2]]);
+    let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0
+}
+
 pub struct Items {
     pub list: Vec<Item>,
     tris: Vec<Tri>,
@@ -62,6 +75,38 @@ impl Items {
 
     pub fn tris<'a>(&'a self, it: &'a Item) -> impl Iterator<Item = &'a Tri> + 'a {
         it.parts.iter().flat_map(move |(_, a, n)| self.tris[*a..*a + *n].iter())
+    }
+
+    pub fn tri(&self, k: usize) -> Tri { self.tris[k] }
+
+    /// the pavings and lawns an item lays on the terrain: flat triangles of one colour that share corners (`rgb`: the kind's colours)
+    pub fn laid(&self, it: &Item, rgb: &[u8]) -> Vec<Laid> {
+        if self.grp.is_empty() { return Vec::new(); }
+        let flat: Vec<usize> = it.parts.iter().flat_map(|(_, a, n)| *a..*a + *n).filter(|&k| {
+            let t = &self.tris[k];
+            let over = ((t[3] - t[0]) * (t[7] - t[1]) - (t[6] - t[0]) * (t[4] - t[1])).abs() / 2.0;
+            self.grp[k] == DRAPED && t[2].max(t[5]).max(t[8]) < 0.6 && over > 0.97 * area(t) && over > 0.001
+        }).collect();
+        let mut up: Vec<usize> = (0..flat.len()).collect();
+        fn root(up: &mut [usize], mut i: usize) -> usize { while up[i] != i { up[i] = up[up[i]]; i = up[i]; } i }
+        let mut at: std::collections::HashMap<([i32; 3], [u8; 3]), usize> = Default::default();
+        for (i, &k) in flat.iter().enumerate() {
+            let (t, c) = (&self.tris[k], [rgb[k * 3], rgb[k * 3 + 1], rgb[k * 3 + 2]]);
+            for q in 0..3 {
+                let o = *at.entry((std::array::from_fn(|a| (t[q * 3 + a] * 50.0).round() as i32), c)).or_insert(i);
+                let (a, b) = (root(&mut up, i), root(&mut up, o));
+                up[a] = b;
+            }
+        }
+        let mut of: std::collections::BTreeMap<usize, Laid> = Default::default();
+        for (i, &k) in flat.iter().enumerate() {
+            let t = &self.tris[k];
+            let l = of.entry(root(&mut up, i)).or_insert(Laid { tris: Vec::new(), up: 0.0, area: 0.0 });
+            l.tris.push(k);
+            l.up = l.up.max(t[2]).max(t[5]).max(t[8]);
+            l.area += area(t);
+        }
+        of.into_values().collect()
     }
 
     pub fn part<'a>(&'a self, it: &Item, name: &str) -> &'a [Tri] {

@@ -46,6 +46,18 @@ export function stationRows(list: readonly StationRow[]): Float64Array {
   return Float64Array.from(out);
 }
 
+/** what the editor changed of a chunk's buildings, for its open ones (solids.rs EDIT); `first`: the slice's first building */
+export function editRows(edits: ChunkBuildingEdits | null, first: number): Float64Array {
+  const ed: number[] = [];
+  if (edits) {
+    // (given another outline or other storeys, it is built anew on them: its outline from the ground, as before)
+    const anew = (k: number) => { const e = edits.raw.get(k); return edits.shaped.has(k) || !!e?.floors || (!!e?.sh && e.sh !== 1); };
+    for (const [k, m] of edits.moved) if (!anew(k)) ed.push(k - first, 1, m.cx, m.cy, m.dx, m.dy, m.turn, m.sx, m.sz);
+    for (const k of edits.raw.keys()) if (anew(k)) ed.push(k - first, 0, NaN, NaN, 0, 0, 0, 1, 1);
+  }
+  return Float64Array.from(ed);
+}
+
 let kernel: ChunkSolids | null = null;
 
 /** the chunk's buildings and stations as pieces for the physics. `p`: the pack as the buildings now stand (the editor's
@@ -59,15 +71,8 @@ export function buildingSolids(p: DecodedPack | null, s: ChunkSlice | null, cent
     const v0 = p.ringVert[r0], v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
     const out = new Uint8Array(s.count);
     if (skip) for (const k of skip) if (k >= a && k < b) out[k - a] = 1;
-    const ed: number[] = [];
-    if (edits && file) {
-      // (given another outline or other storeys, it is built anew on them: its outline from the ground, as before)
-      const anew = (k: number) => { const e = edits.raw.get(k); return edits.shaped.has(k) || !!e?.floors || (!!e?.sh && e.sh !== 1); };
-      for (const [k, m] of edits.moved) if (!anew(k)) ed.push(k - a, 1, m.cx, m.cy, m.dx, m.dy, m.turn, m.sx, m.sz);
-      for (const k of edits.raw.keys()) if (anew(k)) ed.push(k - a, 0, NaN, NaN, 0, 0, 0, 1, 1);
-    }
     K.buildings(t.k, p.quant, p.type.subarray(a, b), p.h.subarray(a, b), p.minh.subarray(a, b), p.rings.subarray(a, b),
-      p.ringLen.subarray(r0, r1), p.verts.subarray(v0 * 2, v1 * 2), out, Float64Array.from(ed));
+      p.ringLen.subarray(r0, r1), p.verts.subarray(v0 * 2, v1 * 2), out, file ? editRows(edits, a) : new Float64Array(0));
   }
   if (stations.length) K.stations(t.k, stationRows(stations));
   const at = K.finish(), M = kernelMemory(), [pa, pn, va, , ia] = new Uint32Array(M, at, 6), P = new Uint32Array(M, pa, pn);
