@@ -21,6 +21,7 @@ import { placeAsset } from '../../modules/assets';
 import { FloatingDockWindows, TabPortals, showTab } from '../../ui/dockFloat';
 import { useDock } from '../../frame/dock';
 import { DockPanels, DockRail, ListPane, dockVars } from '../../frame/DockSide';
+import { ListCount, ListMenu } from '../../frame/ListHead';
 import { CITY, useDocs } from '../../frame/docs';
 import { Find } from '../../frame/Find';
 import { registerFrameIcons } from '../../frame/icons';
@@ -31,6 +32,10 @@ import { CameraBar, Toolbox } from '../../frame/Toolbox';
 import { TopBar } from '../../frame/TopBar';
 import { LowPane, WideWindow } from '../../frame/Wide';
 import '../../frame/frame.css';
+import '../../frame/props.css';
+import '../../frame/menus.css';
+import '../../frame/docparts.css';
+import '../../frame/browse.css';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -121,7 +126,7 @@ export default function App() {
           width on each element: a resize drag then only has to touch this one
           node, which is what keeps it off React's render path entirely. */}
       <div className="workspace" data-kit="city" inert={editing && covered && !inGame} style={dockVars(widths)}>
-        {chrome && <ListPane />}
+        {chrome && <ListPane count={<ListCount />} acts={<ListMenu />} />}
         {/* (Accra Flight: the canvas fills this box and takes its cursor per tool from CSS, src/editor/editor.css:
             Clay baked its tool glyphs into cursors with renderToStaticMarkup, a render inside this one) */}
         <main

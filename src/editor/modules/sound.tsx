@@ -19,7 +19,7 @@ import { useTools } from '../tools';
 import { timeOfDayFromSun } from '../../sound/ambience';
 import { domePress, refreshDomes } from './soundDomes';
 import { from, type Emitter } from './soundEmitters';
-import { SoundPanel } from '@sculptor/modules/sound/SoundModule';
+import { SoundsBrowser } from '../frame/Sounds';
 import type { SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:sounds';
@@ -192,7 +192,7 @@ export function soundModule(): AccraModule {
     duplicable: (e) => isSound(e),
     contextMenu: { hitTest: soundHit, provider: () => null },
     // Clay's Sound panel (its library, the selected sound's settings and its preview), the Sound tool's dock tab
-    PanelComponent: SoundPanel,
+    PanelComponent: SoundsBrowser,
   };
 }
 

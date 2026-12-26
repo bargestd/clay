@@ -7,21 +7,17 @@ import RangeSlider from '@sculptor/ui/RangeSlider';
 import { host } from '../../host';
 import { useTools } from '../../tools';
 import { armTool } from '../../toolAvailability';
-import { AssetCard } from '../../modules/assets';
+import type { BrowseItem } from '../../frame/browse';
 import { SPECIES_NAMES } from './module';
 import { VEG_BEND_MAX, VEG_BEND_STEP } from '../../../veg/species';
 
-export function PlantsAssets() {
-  const tool = useEditor((s) => s.activeTool);
-  const t = useTools();
-  return (
-    <div className="asset-grid">
-      {SPECIES_NAMES.map((n, i) => (
-        <AssetCard key={n} id={`plant:${i}`} icon="plant" label={n} on={(tool === 'place.plant' || tool === 'paint.plant') && t.plantSpecies === i}
-          onClick={() => { t.set({ plantSpecies: i }); if (tool !== 'paint.plant') armTool('place.plant', 'Place Plant'); }} />
-      ))}
-    </div>
-  );
+export function usePlantItems(): BrowseItem[] {
+  const tool = useEditor((s) => s.activeTool), kind = useTools((s) => s.plantSpecies);
+  return SPECIES_NAMES.map((n, i): BrowseItem => ({
+    id: `plant:${i}`, name: n, cat: 'Plants', icon: 'plant', on: (tool === 'place.plant' || tool === 'paint.plant') && kind === i,
+    // (with the plant brush in hand, the brush goes on with this kind)
+    place: () => { useTools.getState().set({ plantSpecies: i }); return tool === 'paint.plant' || armTool('place.plant', 'Place Plant'); },
+  }));
 }
 
 /** the Place Plant and Paint Plants tools' bar: species, size (and, painting, the brush) */

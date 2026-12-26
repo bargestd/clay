@@ -12,10 +12,14 @@ import { FloatingDockWindows, KitCtx, KitPortals, type DockKit } from '../ui/doc
 import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { DockPanels, DockRail, ListPane, dockVars } from './DockSide';
 import { useDocs } from './docs';
+import { counted, setFind, useFind } from './listFind';
 import { useFrame } from './prefs';
 import type { PTool } from './Toolbox';
 import './frame.css';
+import './props.css';
+import './menus.css';
 import './docs.css';
+import './docparts.css';
 
 export interface ShellTab { title: string; icon: string; node: ReactNode }
 export interface ShellProps {
@@ -35,10 +39,13 @@ export interface ShellProps {
   /** the tool in hand, its options, and what to do next */
   tool?: { icon: string; name: string };
   options?: ReactNode;
+  /** over the view at its top left, a small bar each: which side of the thing is shown, in what light */
+  chips?: ReactNode;
   /** at the row's right end, whatever the tool: how the view is framed, whose keys */
   optionsEnd?: ReactNode;
   hint?: string;
-  list?: ShellTab & { acts?: ReactNode };
+  /** `find`: a search over the list, what it looks for (the list keeps what matches: listFind.ts) */
+  list?: ShellTab & { acts?: ReactNode; find?: string };
   tabs: Record<string, ShellTab>;
   /** the view: a `main.viewport-host` with what is over it */
   view: ReactNode;
@@ -50,7 +57,10 @@ export interface ShellProps {
 }
 
 export function DocShell(p: ShellProps) {
-  const { kit, list, tabs } = p;
+  const { kit, tabs } = p;
+  const q = useFind((s) => s.q[kit.id] ?? '');
+  const head = p.list && counted(p.list.title);
+  const list = p.list && (p.list.find ? { ...p.list, title: head!.name, node: <><Find id={kit.id} label={p.list.find} q={q} />{p.list.node}</> } : { ...p.list, title: head!.name });
   const bar = useDocs((s) => s.bar), widths = useDockLayout((s) => s.widths);
   const side = useFrame((s) => s.list), listOpen = useFrame((s) => s.listOpen), size = useFrame((s) => s.size), next = useFrame((s) => s.next), calm = useFrame((s) => s.calm);
   const docked = list && side === 'dock', all: Record<string, ShellTab> = list ? { layers: list, ...tabs } : tabs;
@@ -78,8 +88,9 @@ export function DocShell(p: ShellProps) {
           {p.optionsEnd && <div className="fr-oend">{p.optionsEnd}</div>}
         </div>
         <div className="workspace" data-kit={kit.id} style={dockVars(widths)}>
-          {list && <ListPane title={list.title} acts={list.acts} />}
+          {list && <ListPane title={list.title} acts={list.acts} count={head!.count && <small>{head!.count}</small>} />}
           {p.view}
+          {p.chips && <div className="fr-chips">{p.chips}</div>}
           {p.under && <div className="fr-under">{p.under}</div>}
           <DockPanels />
           {ids && <DockRail />}
@@ -90,6 +101,16 @@ export function DocShell(p: ShellProps) {
         {p.children}
       </div>
     </KitCtx.Provider>
+  );
+}
+
+function Find({ id, label, q }: { id: string; label: string; q: string }) {
+  return (
+    <label className="fr-find" onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setFind(id, ''); } }}>
+      <Icon name="search" size={13} />
+      <input value={q} onChange={(e) => setFind(id, e.target.value)} placeholder="Search" aria-label={label} spellCheck={false} />
+      {q && <button type="button" className="fr-ib" aria-label="Clear the search" onClick={() => setFind(id, '')}><Icon name="x" size={12} /></button>}
+    </label>
   );
 }
 

@@ -1,0 +1,209 @@
+/* Properties as the drawing has it (docs/editor/08-visual-style.md): one line a row, the name on the left and one control
+   on the right; sections told apart by a hairline and a bold title, never by a box; grey and white, the accent only on what
+   is picked. Scoped to `.fr-props`, which every panel's place has but the list's (ui/dockFloat.tsx SlotHost). */
+.clay .fr-props { font-size: 12px; line-height: 1.35; color: var(--text-strong); }
+.clay .fr-props .panel-body { padding: 0 18px 20px; }
+.clay .fr-props .panel-body > .hint { color: var(--fr-t3); margin: 4px 0; }
+
+/* what is picked */
+.fr-pick { grid-column: 1 / -1; margin: 0 -18px; }
+.fr-who { display: flex; align-items: center; gap: 11px; padding: 4px 16px 8px; }
+.fr-who > div { flex: 1; min-width: 0; }
+.fr-wi { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 9px; background: #29292b; color: #ff9a55; }
+.fr-who h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; color: var(--text-strong); }
+.fr-who p { margin: 2px 0 0; font-size: 11px; color: var(--fr-t3); }
+.fr-qa { display: flex; align-items: center; gap: 1px; padding: 0 12px 10px 16px; }
+.clay .fr-qa .fr-ib { width: 28px; height: 26px; }
+.clay .fr-qa .fr-ib.on { background: var(--fr-f2); color: var(--text-strong); }
+.clay .fr-qa .fr-ib:disabled { opacity: .35; cursor: default; background: none; color: var(--fr-t2); }
+.clay .fr-props .fr-qa .fr-open { width: auto; margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.fr-open svg { color: var(--fr-t2); }
+
+/* tabs */
+.clay .fr-props .ctv-flow { margin: 0; --ctv-pane-bg: var(--bg); --ctv-head-bg: var(--bg); }
+.clay .fr-props .ctv-flow > .ctv-head { margin: 0 -6px 10px; box-shadow: none; }
+.clay .fr-props .ctv-track { gap: 2px; }
+.clay .fr-props .ctv-tab { padding: 0 7px; gap: 5px; color: var(--fr-t3); box-shadow: inset 0 -1px 0 var(--fr-ln); }
+.clay .fr-props .ctv-tab:hover:not(:disabled):not([aria-selected='true']) { background: none; color: var(--text-strong); }
+.clay .fr-props .ctv-tab[aria-selected='true'] { background: none; color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--accent); }
+.clay .fr-props .ctv-kebab { box-shadow: none; }
+.clay .fr-props .ctv-flow > .ctv-pane { padding: 0; }
+
+/* sections: a panel group's and a section's head are one look, a section inside a group the quieter one */
+.clay .fr-props .panel-group { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.clay .fr-props .section, .clay .fr-props .section-card { margin: 0; padding: 0; border-radius: 0; background: none; }
+.clay .fr-props .section::before { display: none; }
+.clay .fr-props :is(.panel-group:not(.panel-group-bare), .section) { border-top: 1px solid var(--fr-ln); }
+.clay .fr-props :is(.fr-pick + .panel-group, .fr-pick + .panel-group-bare > .panel-group-body > :first-child,
+  .panel-tab-body > :first-child, .panel-tab-body > .panel-group-bare:first-child > .panel-group-body > :first-child) { border-top: 0; }
+.clay .fr-props .panel-group-label, .clay .fr-props .section-title { height: 38px; margin: 0; padding: 0 20px 0 0; font-size: 12px; font-weight: 600;
+  text-transform: none; letter-spacing: 0; color: var(--text-strong); background: none; border: 0; }
+.clay .fr-props .panel-group-label { padding-right: 0; }
+.clay .fr-props .panel-group-chev { color: var(--fr-t3); stroke-width: 1.6; margin-right: 0; }
+.clay .fr-props .panel-group-hued > .panel-group-label .panel-group-name { color: var(--group-hue); }
+.clay .fr-props .section-head { position: relative; margin: 0; gap: 0; }
+.clay .fr-props .section-caret { position: absolute; right: 0; top: 50%; width: 12px; height: 12px; margin-top: -6px; font-size: 0; transform: rotate(-90deg); color: var(--fr-t3); }
+.clay .fr-props .section-caret.open { transform: none; }
+.clay .fr-props .section-caret::before { content: ""; position: absolute; left: 3px; top: 1.5px; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.2px 1.2px 0; transform: rotate(45deg); }
+.clay .fr-props .hint-slot { position: absolute; right: 18px; top: 9px; }
+.clay .fr-props .section-title:has(+ .hint-slot) { padding-right: 44px; }
+.clay .fr-props .section-content, .clay .fr-props .panel-group:not(.panel-group-bare) > .panel-group-body { padding-bottom: 12px; }
+.clay .fr-props .section-content > *:last-child { margin-bottom: 0; }
+.clay .fr-props .panel-group:not(.panel-group-bare) .section { border-top: 0; }
+.clay .fr-props .panel-group:not(.panel-group-bare) .section-title { height: 32px; font-weight: 500; color: var(--fr-t2); }
+.clay .fr-props .panel-group:not(.panel-group-bare) .section-title:hover { color: var(--text-strong); }
+.clay .fr-props .panel-group:not(.panel-group-bare) .section-content { padding-bottom: 6px; }
+.clay .fr-props .panel-group:not(.panel-group-bare) .hint-slot { top: 6px; }
+/* (the grip comes with the pointer, in the gutter, so no title moves over for it) */
+.clay .fr-props .panel-group-movable > .panel-group-label { padding-left: 0; }
+.clay .fr-props .panel-group-grip { left: -15px; top: 13px; opacity: 0; }
+.clay .fr-props .panel-group:has(> .panel-group-label:hover) > .panel-group-grip-at > .panel-group-grip,
+.clay .fr-props .panel-group:has(> .panel-group-label:focus-visible) > .panel-group-grip-at > .panel-group-grip,
+.clay .fr-props .panel-group-grip:hover, .clay .fr-props .panel-group-dragging > .panel-group-grip-at > .panel-group-grip { opacity: 1; }
+.clay .fr-props .panel-group-drop { margin: -1px 0; }
+.clay .fr-props .panel-sub { margin: 0; min-height: 32px; display: flex; align-items: center; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--fr-t2); }
+.clay .fr-props .divider { margin: 6px 0; background: var(--fr-ln); }
+
+/* rows */
+.clay .fr-props .field { flex-direction: row; align-items: center; gap: 6px; min-height: 28px; margin: 0; padding: 1px 0; box-sizing: border-box; }
+.clay .fr-props .field > .field-label { flex: 0 0 40%; font-size: 12px; color: var(--fr-t2); overflow-wrap: anywhere; }
+.clay .fr-props .field > :not(.field-label) { flex: 1; min-width: 0; }
+.clay .fr-props .kv { align-items: center; gap: 6px; min-height: 28px; padding: 1px 0; box-sizing: border-box; border: 0; }
+.clay .fr-props .kv > span:first-child { flex: 0 0 40%; color: var(--fr-t2); overflow-wrap: anywhere; }
+.clay .fr-props .kv > :not(:first-child) { flex: 1; min-width: 0; text-align: right; font-weight: 400; overflow-wrap: anywhere; color: var(--text-strong); }
+.clay .fr-props .kv code { font: inherit; font-size: 11px; color: var(--fr-t3); }
+.clay .fr-props :is(.field input:not([type='color'], [type='checkbox'], [type='range']), select, textarea) { height: 26px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 6px;
+  background-color: var(--fr-f); color: var(--text-strong); font: inherit; outline: 0; }
+.clay .fr-props textarea { height: auto; padding: 6px 9px; }
+.clay .fr-props :is(.field input, select, textarea):is(:hover, :focus) { background-color: var(--fr-f2); }
+.clay .fr-props :is(input, select, textarea, .btn, .sw):focus-visible { outline: 2px solid #ffb27d; outline-offset: 1px; }
+.clay :is(.fr-props, .fr-opts) select { appearance: none; padding: 0 24px 0 9px; text-overflow: ellipsis; cursor: pointer; background-repeat: no-repeat; background-position: right 7px center; background-size: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868686' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.clay :is(.fr-props, .fr-opts) select option { background: #232323; }
+
+/* a number: the value in its field, a faint fill for its place in the range, a drag sideways to change it */
+.clay :is(.fr-props, .fr-opts) .acc-scrub { --scrubby-height: 26px; --scrubby-radius: 6px; --scrubby-bg: var(--fr-f); --scrubby-bg-hover: var(--fr-f2); --scrubby-bg-active: var(--fr-f2);
+  --scrubby-fill: #ffffff12; --scrubby-border: transparent; --scrubby-label-color: var(--fr-t2); --scrubby-suffix: var(--fr-t3); --scrubby-muted: var(--fr-t3); }
+.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby { border: 0; padding: 0 9px; font-weight: 400; line-height: 26px; }
+.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby-field { font-weight: 400; }
+.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby__fill { opacity: 1; }
+.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby__handle { display: none; }
+.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby--editing { background: var(--fr-f2); }
+.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby--editing .scrubby__fill { opacity: 0; }
+.clay .fr-props .acc-scrub--dock { margin: 0; padding: 1px 0; min-height: 28px; align-items: center; box-sizing: border-box; }
+.clay .fr-props .acc-scrub--dock .scrubby-field { gap: 6px; --scrubby-label-width: 40%; }
+
+/* buttons: two to a row; switches and tick boxes */
+.clay .fr-props .btn { min-height: 26px; box-sizing: border-box; margin: 2px 0; padding: 4px 10px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--text-strong); font: inherit; }
+.clay .fr-props .btn:hover:not(.btn-active, :disabled) { background: var(--fr-f3); }
+.clay .fr-props .btn:disabled { opacity: .35; cursor: default; }
+.clay .fr-props .btn-active { background: #ffffff2b; filter: none; }
+.clay .fr-props :is(.btn-row, .btn-grid) { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 0; }
+.clay .fr-props :is(.btn-row, .btn-grid) .btn { width: 100%; min-width: 0; margin: 0; }
+.clay .fr-props :is(.btn-row, .btn-grid) .btn:only-child { grid-column: 1 / -1; }
+.clay .fr-props .switch-row { min-height: 28px; box-sizing: border-box; margin: 0; padding: 1px 0; }
+.clay .fr-props .switch-label { color: var(--fr-t2); }
+.clay .fr-props .switch-row .sw { width: 28px; border: 0; background: #ffffff26; }
+.clay .fr-props .switch-row .sw i { left: 2px; top: 2px; background: #bbb; }
+.clay .fr-props .switch-row .sw.on { background: #e4e4e4; }
+.clay .fr-props .switch-row .sw.on i { left: 14px; background: #1b1b1b; }
+.clay .fr-props .switch-row .sw.mixed i { left: 8px; background: #fff; }
+.clay .fr-props .toggle { min-height: 28px; margin: 0; color: var(--fr-t2); }
+.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox'] { appearance: none; flex: none; width: 15px; height: 15px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: var(--fr-f3) center / 11px no-repeat; cursor: pointer; }
+.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox']:checked { background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+.clay .fr-props .color-row input[type='color'] { appearance: none; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff2b; }
+.clay .fr-props input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.clay .fr-props input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.clay .fr-props .color-row .color-hex { font-family: inherit; }
+.clay .fr-props .hint { color: var(--fr-t3); }
+
+/* ---- the list: folders white, what they hold grey; the search over it, what is done to the picked under it */
+.fr-list h2 { flex: 1; min-width: 0; }
+.fr-list h2 small { margin-left: 7px; font-size: 12px; font-weight: 400; color: var(--fr-t3); }
+.clay .fr-list > header .fr-ib { width: 26px; height: 26px; color: var(--fr-t3); }
+.clay .hierarchy .hier-row { gap: 8px; padding-right: 8px; }
+.clay .hierarchy .hier-row .hier-grip + * { margin-left: 0; }
+.clay .hierarchy .hier-row > span.hier-twisty { display: none; }
+.clay .hierarchy .hier-twisty { flex: 0 0 11px; width: 11px; padding: 0; opacity: 1; color: var(--fr-t3); }
+.clay .hierarchy .hier-icon { flex: none; width: 14px; color: var(--fr-t3); }
+.clay .hierarchy .hier-fo { color: var(--text-strong); font-weight: 500; }
+.clay .hierarchy .hier-row > .hier-btn:not(.hier-twisty) { width: 20px; height: 28px; margin-right: -4px; padding: 0; justify-content: center; opacity: 1; color: var(--fr-t3); }
+.clay .hierarchy .hier-row > .hier-btn:not(.hier-twisty):hover { color: #fff; }
+.clay .hierarchy .hier-row > .hier-del:hover { color: var(--danger); }
+.clay .hierarchy .hier-row > .hier-btn svg { width: 13px; height: 13px; }
+.clay .hierarchy .hier-twisty svg { width: 11px; height: 11px; }
+.clay .hierarchy .hier-list { flex: 1 0 auto; overflow: visible; padding-bottom: 16px; }
+.clay .hierarchy .hier-list > .hint { margin: 8px 18px; }
+.clay .hierarchy .hier-foot { top: 0; bottom: auto; margin: 0; padding: 0 12px 10px; background: var(--bg); border: 0; }
+.clay .hierarchy .hier-search { height: 30px; box-sizing: border-box; gap: 8px; padding: 0 32px 0 10px; border: 0; border-radius: 7px; background: var(--fr-f); color: var(--fr-t3); }
+.clay .hierarchy .hier-search:focus-within { background: var(--fr-f2); }
+.clay .hierarchy .hier-search input { color: var(--text-strong); }
+.clay .hierarchy .hier-search input::placeholder { color: var(--fr-t3); }
+.clay .hierarchy .hier-foot-btn { position: absolute; right: 16px; top: 4px; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--fr-t3); }
+.clay .hierarchy .hier-foot-btn:hover { background: var(--fr-f2); color: var(--text-strong); }
+.clay .hierarchy .hier-foot-btn[aria-expanded='true'] { color: #ff9a55; background: none; }
+.clay .hierarchy .hier-filter-pop { top: calc(100% - 6px); bottom: auto; left: 12px; right: 12px; border: 0; border-radius: 10px; background: #1f1f1f; box-shadow: var(--fr-sh); }
+.clay .hierarchy .hier-filter-head { background: #1f1f1f; border-color: var(--fr-ln); padding: 8px; }
+.clay .hierarchy .hier-filter-head button { height: 26px; border: 0; border-radius: 6px; background: var(--fr-f); font-size: 12px; }
+.clay .hierarchy .hier-filter-head button:hover:not(:disabled) { background: var(--fr-f3); }
+.clay .hierarchy .hier-filter-title { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--fr-t3); }
+.clay .hierarchy .hier-filter-row:hover { background: var(--fr-f); }
+.clay .hierarchy .hier-actions { position: sticky; top: auto; bottom: 0; z-index: 2; height: 36px; box-sizing: border-box; flex: none; flex-wrap: nowrap; gap: 1px; padding: 0 10px; background: var(--bg); border: 0; border-top: 1px solid var(--fr-ln); }
+.clay .hierarchy .hier-action-group { flex: 0 1 auto; gap: 1px; }
+.clay .hierarchy .hier-action { width: 26px; height: 26px; border: 0; border-radius: 7px; background: none; color: var(--fr-t2); }
+.clay .hierarchy .hier-action:hover:not(:disabled) { background: var(--fr-f2); color: var(--text-strong); }
+.clay .hierarchy .hier-action-danger:hover:not(:disabled) { color: #ff8a78; }
+.clay .hierarchy .hier-action:disabled { opacity: .35; cursor: default; }
+.clay .hierarchy .hier-name-input { width: 90px; height: 26px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 6px; background: var(--fr-f2); font-size: 12px; }
+.hier-picked { flex: 1; text-align: right; font-size: 11px; color: var(--fr-t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+
+/* ---- the options bar: one line of it, always */
+.clay .fr-opts { height: 38px; min-height: 0; flex-wrap: nowrap; padding: 0 8px 0 14px; gap: 8px; position: relative; z-index: 12; }
+.clay .fr-opts .fr-o1 { height: 32px; padding-right: 12px; border-color: var(--fr-ln); }
+.clay .fr-opts .fr-o1 svg { color: #ff9a55; }
+.clay .fr-opts.to-picked .fr-o1 { border: 0; padding-right: 0; }
+.fr-osb { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; position: relative; height: 100%; }
+.fr-os { flex: 0 1 auto; min-width: 0; height: 26px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 14px; overflow: hidden; color: var(--fr-t2); }
+.fr-os > * { min-height: 26px; }
+.fr-os.open { position: absolute; left: 0; top: 6px; right: 36px; height: auto; overflow: visible; padding: 10px 12px 10px 6px; margin: -10px 0 0 -6px; gap: 10px 14px; border-radius: 10px; background: #1f1f1f; box-shadow: var(--fr-sh); }
+.fr-os.open ~ .fr-om { margin-left: auto; }
+.clay .fr-om { width: 26px; height: 26px; }
+.clay .fr-opts.to-picked .to-name { display: inline-flex; align-items: center; gap: 6px; max-width: 190px; padding-right: 12px; border-right: 1px solid var(--fr-ln); box-sizing: border-box; font-size: 12px; }
+.clay .fr-opts .to-name svg { flex: none; color: var(--fr-t3); }
+.clay .fr-opts .to-col { flex-wrap: nowrap; gap: 6px; padding: 0; border: 0; }
+.clay .fr-opts .to-col-title { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--fr-t2); }
+.clay .fr-opts .to-col-body { flex-wrap: nowrap; gap: 6px; }
+.clay .fr-opts :is(.to-col, .to-col-body):is(:has(> .to-col-body > :nth-child(4)), :has(> :nth-child(4))), .clay .fr-opts .to-layers { display: contents; }
+.clay .fr-opts .to-field { gap: 6px; flex: none; white-space: nowrap; }
+.clay .fr-opts .to-field > span, .clay .fr-opts .to-readout { font-size: 12px; color: var(--fr-t2); }
+.clay .fr-opts select { height: 26px; max-width: 180px; padding: 0 24px 0 9px; border: 0; border-radius: 6px; background-color: var(--fr-f); color: var(--text-strong); font: inherit; text-transform: none; }
+.clay .fr-opts select:hover { background-color: var(--fr-f2); }
+.clay .fr-opts .to-btn { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--text-strong); font: inherit; flex: none; }
+.clay .fr-opts .to-btn:hover:not(:disabled) { background: var(--fr-f3); }
+.clay .fr-opts .to-btn-on { background: #ffffff2b; }
+.clay .fr-opts .to-layer { height: 26px; border: 0; border-radius: 6px; background: var(--fr-f); font: inherit; }
+.clay .fr-opts .to-layer-on { background: #ffffff2b; box-shadow: none; color: #fff; }
+.clay .fr-opts .to-swatch { border-radius: 50%; }
+.to-axes { display: flex; gap: 6px; }
+.to-num { position: relative; overflow: hidden; width: 62px; height: 26px; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 9px; border-radius: 6px; background: var(--fr-f); cursor: ew-resize; touch-action: none; }
+.to-axis { width: 72px; }
+.to-num:hover, .to-num.typing { background: var(--fr-f2); }
+.to-num i { position: absolute; inset: 0 auto 0 0; background: #ffffff12; pointer-events: none; }
+.clay .fr-opts .to-num span { flex: none; font-size: 11px; color: var(--fr-t3); }
+.clay .to-num input { position: relative; flex: 1; width: 0; min-width: 0; padding: 0; border: 0; background: none; outline: 0; color: var(--text-strong); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clay .to-num.typing, .clay .to-num.typing input { cursor: text; pointer-events: auto; }
+/* (a curved range, the brushes' radius: the same field, over the track that knows the curve) */
+.to-curve { position: relative; width: 62px; height: 26px; }
+.clay .to-curve .rs, .clay .to-curve .rs-row { display: block; }
+.clay .to-curve .rs-track { width: 62px; height: 26px; border: 0; border-radius: 6px; background: var(--fr-f); }
+.clay .to-curve .rs-track:hover { background: var(--fr-f2); }
+.clay .to-curve .rs-fill, .clay .to-curve .rs-track:hover .rs-fill { background: #ffffff12; border-radius: 0; }
+.clay .to-curve > b { position: absolute; left: 9px; top: 0; line-height: 26px; font-weight: 400; color: var(--text-strong); pointer-events: none; font-variant-numeric: tabular-nums; }
+.clay .fr-opts .fr-next { flex: 0 1 auto; max-width: 300px; margin-left: auto; color: var(--fr-t3); }
+.clay .fr-props :is(.btn-row, .btn-grid) .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.clay .fr-opts .to-readout { border: 0; background: none; padding: 0; }
+.clay .fr-props :is(.car-role, .face-cards h4, .veh-tiles h4) { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--fr-t2); margin-top: 10px; }
+.clay .hierarchy .hier-actions[inert] .hier-action { opacity: .35; }
+.clay :is(.fr-props, .fr-opts, .hierarchy) input[type='checkbox']:indeterminate { background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }

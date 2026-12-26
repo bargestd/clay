@@ -165,26 +165,41 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .clay :is(.fr-hits, .fr-kc) kbd { margin-left: auto; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 5px; border: 0; background: var(--fr-f2); color: var(--text-strong); font: 11px Inter, system-ui, sans-serif; }
 
 /* Settings */
-.fr-sets { width: min(900px, 100%); height: min(680px, 100%); display: grid; grid-template: 56px minmax(0, 1fr) / 196px minmax(0, 1fr); }
-.fr-sets > header { grid-column: 1 / -1; }
-.fr-sets nav { padding: 4px 12px; }
-.clay .fr-sets nav button { width: 100%; height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 7px; color: var(--fr-t2); font-size: 13px; }
+.fr-sets { width: min(920px, 100%); height: min(680px, 100%); display: grid; grid-template: 60px minmax(0, 1fr) / 196px minmax(0, 1fr); }
+.fr-sets > header { grid-column: 1 / -1; padding: 0 14px 0 24px; gap: 8px; }
+.fr-sets > header h2 { flex: 0 0 160px; font-size: 17px; letter-spacing: -.01em; }
+.fr-sets nav { display: flex; flex-direction: column; padding: 4px 12px 16px; }
+.clay .fr-sets nav button { flex: none; width: 100%; height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 7px; color: var(--fr-t2); font-size: 13px; }
+.fr-sets nav button svg { color: var(--fr-t3); }
 .clay .fr-sets nav button:hover { color: #fff; }
-.clay .fr-sets nav button.on { background: var(--fr-f2); color: #fff; }
+.clay .fr-sets nav button.on { background: var(--fr-f2); color: #fff; font-weight: 550; }
+.fr-sets nav button.on svg { color: #ff9a55; }
+.clay .fr-sets nav button:disabled { opacity: .35; }
 .fr-page { overflow: auto; padding: 0 28px 28px 16px; color: var(--text-strong); }
-.fr-page h3 { margin: 4px 0 10px; font-size: 14px; font-weight: 600; }
-.fr-sr { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 7px 0; box-sizing: border-box; border-bottom: 1px solid var(--fr-ln); }
+.fr-page h4 { margin: 22px 0 4px; font-size: 13px; font-weight: 600; }
+.fr-page > :first-child h4 { margin-top: 6px; }
+.fr-sr { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 7px 0; box-sizing: border-box; border-bottom: 1px solid var(--fr-ln); }
+.fr-sr.big { align-items: flex-start; padding: 14px 0; }
 .fr-sr > div:first-child { flex: 1; min-width: 0; }
 .fr-sr b { font-weight: 400; font-size: 13px; }
 .fr-sr p { margin: 2px 0 0; color: var(--fr-t3); }
+.clay .fr-sr > .fr-ib { width: 24px; height: 24px; }
+.fr-pics { display: flex; gap: 14px; flex: none; }
+.clay .fr-pics button { width: 132px; padding: 0; border: 0; background: none; color: var(--fr-t2); font: inherit; text-align: center; cursor: pointer; }
+.clay .fr-pics button:hover, .clay .fr-pics button.on { color: #fff; }
+.fr-pics svg { display: block; width: 132px; height: 78px; margin-bottom: 6px; border-radius: 7px; }
+.fr-pics rect { fill: #3a3a3c; }
+.fr-pics .b { fill: #161616; } .fr-pics .v { fill: #28323a; } .fr-pics .a { fill: #8f8f92; }
+.fr-pics button.on svg { box-shadow: 0 0 0 2px var(--accent); }
+.fr-pics button.on .a { fill: var(--accent); }
 .fr-seg { display: flex; flex: none; padding: 2px; border-radius: 8px; background: var(--fr-f); }
 .clay .fr-seg button { height: 26px; padding: 0 12px; border-radius: 6px; color: var(--fr-t2); }
 .clay .fr-seg button:hover { color: #fff; }
 .clay .fr-seg button.on { background: var(--fr-f3); color: #fff; }
-.clay .fr-sw { width: 34px; height: 20px; padding: 2px; border-radius: 10px; background: var(--fr-f3); flex: none; }
-.clay .fr-sw i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #cfcfcf; transition: transform .12s; }
-.clay .fr-sw.on { background: var(--accent); }
-.clay .fr-sw.on i { transform: translateX(14px); background: #fff; }
+.clay .fr-sw { width: 28px; height: 16px; padding: 2px; border-radius: 9px; background: #ffffff26; flex: none; }
+.clay .fr-sw i { display: block; width: 12px; height: 12px; border-radius: 50%; background: #bbb; transition: transform .12s; }
+.clay .fr-sw.on { background: #e4e4e4; }
+.clay .fr-sw.on i { transform: translateX(12px); background: #1b1b1b; }
 .clay .fr-bt { height: 28px; padding: 0 12px; border-radius: 7px; background: var(--fr-f2); color: var(--text-strong); flex: none; }
 .clay .fr-bt:hover { background: var(--fr-f3); }
 .fr-rng { display: flex; align-items: center; gap: 10px; }

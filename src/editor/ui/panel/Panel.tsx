@@ -26,9 +26,12 @@ import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
 import { Icon } from '@sculptor/ui/icons';
 import { browserPreferenceStore, readPreference, writePreference } from '@sculptor/state/preferences';
-import { ScrubField, fitsScrub } from '../ScrubField';
+import { AllFields, ScrubField, fitsScrub } from '../ScrubField';
 import { CompactTabbedView } from '../CompactTabbedView';
 import type { GroupItem, Item, Items, TabItem, TabsItem } from './items';
+
+/** the name over the pane (Properties' head): a band of that name draws no head of its own */
+export const PaneName = createContext<string | null>(null);
 
 /** each item's key among its siblings: its own, else its kind and name, made unique (a key stays the same while
  *  its item's value changes: the control keeps its state, a drag in particular) */
@@ -132,7 +135,7 @@ function List({ items, own, reorder }: { items: Items; own?: string; reorder: bo
   const list = keyed(items);
   const bands = list.filter(([, it]) => it.type === 'group').map(([k]) => k);
   const movable = reorder && bands.length > 1;
-  const parent = useContext(OrderScope);
+  const parent = useContext(OrderScope), named = useContext(PaneName);
   const scope = own ? (parent ? `${parent}/${own}` : own) : parent ?? `bands:${[...bands].sort().join('|')}`;
   const kept = useOrders((s) => (movable ? s[scope] : undefined));
   const order = kept ? (() => { const on = new Set(bands); return mergeOrder(kept, bands).filter((k) => on.has(k)); })() : bands;
@@ -231,7 +234,7 @@ function List({ items, own, reorder }: { items: Items; own?: string; reorder: bo
     const at = b++, key = order[at], band = byKey.get(key) as GroupItem;
     if (line === at) out.push(dropLine);
     out.push(
-      <PanelGroup key={key} kind={band.tone ?? 'selection'} title={band.title} defaultOpen={band.open} hue={band.hue} stateKey={`${scope}/${key}`}
+      <PanelGroup key={key} kind={band.tone ?? 'selection'} bare={band.title === named} title={band.title} defaultOpen={band.open} hue={band.hue} stateKey={`${scope}/${key}`}
         className={movable ? `panel-group-movable${drag?.key === key ? ' panel-group-dragging' : ''}` : undefined}
         grip={movable ? (
           <span className="panel-group-grip-at">
@@ -284,21 +287,23 @@ function Tabs({ it }: { it: TabsItem }) {
 function Node({ it, k }: { it: Item; k: string }): ReactNode {
   // (a band's open or shut is kept under the scope it stands in, where there is one)
   const scope = useContext(OrderScope);
+  const all = useContext(AllFields), named = useContext(PaneName);
   switch (it.type) {
     case 'group':
       // (a band among a section's items where it has no other, or an inner section's; a list's own bands are List's)
-      return <PanelGroup kind={it.tone ?? 'selection'} title={it.title} defaultOpen={it.open} hue={it.hue} stateKey={scope ? `${scope}/${k}` : undefined}><PanelOrderPart name={k}><List items={it.items} reorder /></PanelOrderPart></PanelGroup>;
+      return <PanelGroup kind={it.tone ?? 'selection'} bare={it.title === named} title={it.title} defaultOpen={it.open} hue={it.hue} stateKey={scope ? `${scope}/${k}` : undefined}><PanelOrderPart name={k}><PaneName.Provider value={it.title}><List items={it.items} reorder /></PaneName.Provider></PanelOrderPart></PanelGroup>;
     case 'section':
-      return it.card
+      // (a band in it of the same name would say it twice: PaneName)
+      return <PaneName.Provider value={it.title}>{it.card
         ? <CollapsibleCard title={it.title} defaultOpen={it.open} wide={it.wide}>{sectionItems(it.items, k)}</CollapsibleCard>
-        : <Section title={it.title} defaultOpen={it.open} wide={it.wide} tip={it.hint}>{sectionItems(it.items, k)}</Section>;
+        : <Section title={it.title} defaultOpen={it.open} wide={it.wide} tip={it.hint}>{sectionItems(it.items, k)}</Section>}</PaneName.Provider>;
     case 'sub':
       return <><div className="panel-sub">{it.title}</div>{renderItems(it.items)}</>;
     case 'slider': {
       // a range of few steps is Kobina's scrub field, its unit after the number; a larger one Clay's slider, the unit
       // in its label (ScrubField.tsx `fitsScrub`; Kobina, 9 Nov 2026: "about 40% of them when the range not large")
       const step = it.step ?? 0.01;
-      if (it.scrub || fitsScrub(it.min, it.max, step)) {
+      if (all || it.scrub || fitsScrub(it.min, it.max, step)) {
         return <ScrubField label={it.label} history={it.history} hint={it.hint} value={it.value} min={it.min} max={it.max} step={step} suffix={it.suffix} precision={it.precision} onChange={it.onChange} />;
       }
       const label = it.suffix ? `${it.label} (${it.suffix.trim()})` : it.label;
@@ -307,6 +312,8 @@ function Node({ it, k }: { it: Item; k: string }): ReactNode {
     case 'switch':
       return <Tip text={it.hint}><Toggle label={it.label} value={it.value} mixed={it.mixed} title={it.title} onChange={it.onChange} /></Tip>;
     case 'check':
+      // (one kind of switch in Properties; 26 Dec 2026)
+      if (all) return <Tip text={it.hint}><Toggle label={it.label} value={it.value} onChange={it.onChange} /></Tip>;
       return <Tip text={it.hint}><Check label={it.label} value={it.value} onChange={it.onChange} /></Tip>;
     case 'select':
       return <Tip text={it.hint}><Select label={it.label} value={it.value} options={it.options} onChange={it.onChange} /></Tip>;

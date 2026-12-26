@@ -16,6 +16,7 @@ import { DocShell } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
 import { makeKit } from './dockFloat';
+import { useKeeps } from '../frame/listFind';
 import { setData, setDataStep } from './props';
 import { Panel } from './panel/Panel';
 import { button, buttons, color, custom, group, note, section, select, slider, sub, toggle, type Items } from './panel/items';
@@ -89,7 +90,8 @@ export function refreshPictures(): void {
 }
 
 function Card({ id, label, sub, on, title, onClick }: { id: string; label: string; sub?: string; on: boolean; title: string; onClick: () => void }) {
-  const url = usePics((s) => s.urls[id]);
+  const url = usePics((s) => s.urls[id]), keep = useKeeps();
+  if (!keep(label, sub)) return null;
   return (
     <button type="button" className={`face-card ${on ? 'on' : ''}`} title={title} onClick={onClick}>
       {url ? <img src={url} alt="" draggable={false} /> : <span className="face-card-wait" />}
@@ -524,7 +526,7 @@ function Window({ tab, slot, front }: { tab: PeopleTab; slot: number; front: boo
           </label>
         </div>
       )}
-      optionsEnd={
+      chips={
         <div className="fmod-tools fmod-tabs" role="tablist" aria-label="What is shown">
           {TABS.map((t) => (
             <button key={t.tab} type="button" role="tab" aria-selected={t.tab === tab} className={t.tab === tab ? 'on' : ''} disabled={!!t.off} title={t.off}
@@ -532,7 +534,7 @@ function Window({ tab, slot, front }: { tab: PeopleTab; slot: number; front: boo
           ))}
         </div>
       }
-      list={{ title: tab === 'hair' ? 'Hairstyles' : tab === 'clothing' ? 'Outfits' : 'Faces', icon: 'face', node: (
+      list={{ title: tab === 'hair' ? 'Hairstyles' : tab === 'clothing' ? 'Outfits' : 'Faces', icon: 'face', find: 'Search the list', node: (
         <div className="fmod-cards">
           {tab === 'hair' ? <HairCards selected={slot} onPick={openHair} /> : tab === 'clothing' ? <OutfitCards selected={slot} onPick={openClothing} /> : <FaceCards selected={slot} onPick={openFaces} />}
         </div>

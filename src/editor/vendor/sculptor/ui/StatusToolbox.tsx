@@ -28,7 +28,7 @@ export default function StatusToolbox() {
           {open === t.id && (
             <div className="status-dropup su-thin">
               <div className="status-dropup-title"><Icon name={t.icon} size={14} /> {t.title}</div>
-              <div className="status-dropup-body"><t.Comp /></div>
+              <div className="status-dropup-body fr-props"><t.Comp /></div>
             </div>
           )}
           <button

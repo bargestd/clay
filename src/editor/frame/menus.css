@@ -1,0 +1,71 @@
+/* Menus as the drawing has them (docs/editor/08-visual-style.md, Menus): #262626, rows 30 high with round corners, grey
+   icons and keys, one hairline between groups; the row under the pointer is white laid thin, never orange. One look for all
+   of them: the right-click menu, undo's history, a combobox's list, a drop-down's, the status bar's and Debug. */
+.ctx-root, .cbx-pop, .ctv-menu { --fr-f: rgba(255, 255, 255, .047); --fr-f2: rgba(255, 255, 255, .09); --fr-f3: rgba(255, 255, 255, .14); --fr-ln: rgba(255, 255, 255, .063);
+  --fr-t2: #a6a6a6; --fr-t3: #868686; --fr-sh: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .07); }
+:is(.ctx-root .ctx-pane, .clay .hist-menu, .clay .chm-menu, .clay .status-dropup, .cbx-pop.cbx-pop, .ctx-root .ctv-menu) {
+  background: #262626; border: 0; border-radius: 12px; box-shadow: var(--fr-sh); color: var(--text-strong); font-size: 12px; }
+.ctx-root .ctx-pane { padding: 6px; min-width: 212px; }
+.ctx-root .ctx-title { padding: 7px 10px 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-root .ctx-group[data-separated] { margin-top: 6px; padding-top: 6px; border: 0; background: linear-gradient(var(--fr-ln), var(--fr-ln)) 10px 0 / calc(100% - 20px) 1px no-repeat; }
+.ctx-root .ctx-group-label { padding: 5px 10px 4px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--fr-t3); }
+/* (the first heading of a menu is the name of what it is for) */
+.ctx-root .ctx-pane > .ctx-group:first-child > .ctx-group-label { padding: 7px 10px 6px; font-size: 12px; font-weight: 600; color: var(--text-strong); }
+.ctx-root .ctx-item { min-height: 30px; gap: 10px; padding: 0 10px; border-radius: 7px; font: inherit; color: var(--text-strong); }
+.ctx-root .ctx-item-on, .ctx-root .ctx-item-off.ctx-item-on { background: var(--fr-f2); color: #fff; }
+.ctx-root .ctx-item-off, .ctx-root .ctx-item-off.ctx-item-on { color: #ededed59; }
+.ctx-root .ctx-item-danger:not(.ctx-item-off) { color: #ff8a78; }
+.ctx-root .ctx-item-mark { width: 16px; height: 16px; color: var(--fr-t2); }
+.ctx-root .ctx-item-danger .ctx-item-mark { color: inherit; }
+.ctx-root .ctx-item-on:not(.ctx-item-danger) .ctx-item-mark { color: #fff; }
+.ctx-root .ctx-item-off .ctx-item-mark, .ctx-root .ctx-item-off .ctx-item-key { opacity: .5; }
+.ctx-root .ctx-item-key, .ctx-root .ctx-item-more { color: var(--fr-t3); }
+
+/* a tabbed pane's list of its tabs, and a combobox's */
+.ctx-root .ctv-menu { padding: 6px; }
+.ctx-root .ctv-menu-item { min-height: 30px; padding: 0 10px; border-radius: 7px; font: inherit; }
+.ctx-root .ctv-menu-item:is(:hover, :focus-visible) { background: var(--fr-f2); }
+.ctx-root .ctv-menu-mark { color: #fff; }
+.cbx-pop .cbx-list { padding: 6px; }
+.cbx-pop .cbx-bar { padding: 5px 6px 5px 12px; border-color: var(--fr-ln); font-size: 11px; color: var(--fr-t3); }
+.cbx-pop .cbx-views { background: var(--fr-f); border-radius: 7px; }
+.cbx-pop .cbx-views button.on { background: var(--fr-f3); color: #fff; }
+.cbx-pop .cbx-head { padding-left: 10px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--fr-t3); }
+.cbx-pop .cbx-head:not(:first-child) { border-color: var(--fr-ln); }
+.cbx-pop .cbx-option { min-height: 28px; padding: 0 10px 0 4px; border-radius: 7px; font-size: 12px; }
+.cbx-pop :is(.cbx-option, .cbx-tile).cbx-active { background: var(--fr-f2); }
+.cbx-pop .cbx-mark { color: #fff; }
+.cbx-pop .cbx-detail { font-size: 11px; color: var(--fr-t3); }
+.cbx-pop .cbx-pic { border: 0; background: #1b1b1b; }
+.cbx-pop .cbx-tile.cbx-chosen { border-color: transparent; }
+.cbx-pop .cbx-tile.cbx-chosen .cbx-pic { box-shadow: 0 0 0 2px #262626, 0 0 0 3px #fff; }
+
+/* undo's and redo's lists, and a field's presets */
+.clay .tool.hist-chev { color: var(--fr-t3); }
+.clay .tool.hist-chev:hover, .clay .tool.hist-chev.on { color: #fff; background: var(--fr-f2); }
+.clay .hist-title, .clay .chm-menu-title { padding: 12px 16px 6px; background: none; border: 0; font-size: 12px; font-weight: 600; }
+.clay .hist-title span, .clay .hist-n { color: var(--fr-t3); }
+.clay .hist-list, .clay .chm-menu-list { padding: 0 6px 6px; }
+.clay .hist-menu .hist-row, .clay .chm-menu-row { min-height: 30px; padding: 0 10px; border-radius: 7px; font: inherit; color: var(--text-strong); }
+.clay .hist-menu .hist-row.on, .clay .chm-menu-row.mark { background: var(--fr-f2); color: #fff; }
+.clay .hist-row.on .hist-n { color: var(--fr-t2); }
+.clay .hist-row:focus-visible { outline-color: #ffb27d; }
+.clay .chm-menu-row.on, .clay .chm-menu-row.on .chm-menu-value { color: #ff9a55; }
+.clay .hist-foot { white-space: normal; line-height: 1.45; padding: 8px 16px; border-color: var(--fr-ln); color: var(--fr-t3); }
+.clay .hist-clear { padding: 0 10px 10px; }
+.clay .hist-clear-btn { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--fr-f); font: inherit; color: var(--text-strong); }
+.clay .hist-clear-btn:hover { background: var(--fr-f3); }
+.clay .hist-clear-btn.sure { background: var(--danger); color: #fff; }
+
+/* what opens over the status bar: Debug, where you are, the camera, the credits */
+.clay .status-dropup { width: 310px; }
+.clay .status-dropup-title { padding: 12px 18px 8px; background: #262626; border: 0; font-size: 13px; font-weight: 600; color: var(--text-strong); }
+.clay .status-dropup-title svg { display: none; }
+.clay .status-dropup .fr-dbq { margin: 0 12px 8px; height: 30px; box-sizing: border-box; padding: 0 10px; gap: 8px; border-radius: 7px; background: #303030; }
+.clay .status-dropup .fr-dbq input { padding: 0; background: none; }
+.clay .status-dropup .fr-dbq:focus-within { background: #363636; }
+.clay .status-dropup .panel-body { display: flex; flex-direction: column; }
+/* (the credits last, quiet) */
+.clay .status-dropup .panel-body > .debug-credits { order: 1; margin: 12px 0 0; }
+.clay .status-dropup .link { color: var(--fr-t2); }
+.clay .status-dropup .link:hover { color: #fff; }

@@ -62,6 +62,7 @@ import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit } from './dockFloat';
+import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from './ToolTip';
 import './carsLibrary.css';
 
@@ -177,7 +178,8 @@ function Card({ v, on, onPick }: { v: VehicleInfo; on: boolean; onPick: (slot: n
     <button type="button" className={`face-card veh-card ${on ? 'on' : ''} ${hidden ? 'veh-card-off' : ''}`} onClick={() => onPick(v.slot)}
       title={`${v.title}: ${v.len.toFixed(2)} × ${v.wid.toFixed(2)} × ${v.hgt.toFixed(2)} m, ${tris.toLocaleString()} triangles near\n${hidden ? 'Not in the game' : inTraffic(v, list, ed)}${changed ? '\nEdited in this viewer' : ''}\n\nClick to view it`}>
       {url ? <img src={url} alt="" draggable={false} /> : <span className="face-card-wait" />}
-      <span className="face-card-name">{changed ? '• ' : ''}{v.title.replace(/ \(built here\)$/, '')}</span>
+      <span className="face-card-name">{v.title.replace(/ \(built here\)$/, '')}</span>
+      {changed && <span className="face-card-dot" />}
       {(v.built || off || hidden) && <span className="face-card-sub">{hidden ? 'not in game' : off ? 'far only' : 'built'}</span>}
     </button>
   );
@@ -206,13 +208,16 @@ export function VehicleCards({ selected, onPick }: { selected?: number; onPick?:
 
 /** the same cards in the window's list: a panel group a role, each collapsible */
 function VehicleGroups({ selected, onPick }: { selected: number; onPick: (slot: number) => void }) {
+  const keep = useKeeps();
   const list = useList((s) => s.list), failed = useList((s) => s.failed);
   const removed = useCatalogue((s) => s.removed), busy = useCatalogue((s) => s.busy), packing = usePack((s) => s.running);
   if (failed) return <p className="veh-note">The vehicles could not be read: {failed}</p>;
   if (!list) return <p className="veh-note">Reading the vehicles…</p>;
-  const roles = Object.keys(ROLE_TITLES).filter((r) => list.some((v) => v.role === r));
+  const kept = list.filter((v) => keep(v.title, ROLE_TITLES[v.role]));
+  const roles = Object.keys(ROLE_TITLES).filter((r) => kept.some((v) => v.role === r));
+  if (!kept.length) return <p className="veh-note">No vehicle matches.</p>;
   return <Panel body items={[...roles.map((r) => {
-    const of = list.filter((v) => v.role === r);
+    const of = kept.filter((v) => v.role === r);
     return group(`${ROLE_TITLES[r]} · ${of.length}`, [custom(r, () => (
       <div className="face-grid veh-grid">{of.map((v) => <Card key={v.slot} v={v} on={selected === v.slot} onPick={onPick} />)}</div>
     ))], { tone: 'plain', key: r });
@@ -2432,6 +2437,15 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
             <input type="range" min={-0.6} max={0.6} step={0.01} value={look.steer} disabled={!v?.wheels || lv === 2} onChange={(e) => setLook({ ...look, steer: Number(e.target.value) })} /></label>
         </div>
       )}
+      chips={<>
+        <div className="fmod-tools veh-tabs" role="tablist" aria-label="View or edit">
+          <button type="button" role="tab" aria-selected={!edit} className={!edit ? 'on' : ''} onClick={() => setTk({ mode: 'view' })}>View</button>
+          <button type="button" role="tab" aria-selected={edit} className={edit ? 'on' : ''} disabled={!editable}
+            title={editable ? 'Its parts, triangles, wheels, plates, driver, and how common it is' : 'The eight built here are made by tools/npc/cars.py: their parts are set there'}
+            onClick={() => setTk({ mode: 'edit' })}>Edit</button>
+        </div>
+        {ready && v && studioBox}
+      </>}
       optionsEnd={<>
         {edit && v && (
           <div className="veh-view" role="toolbar" aria-label="View">
@@ -2454,14 +2468,8 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
             <button type="button" className={`fr-ib ${t.through ? 'on' : ''}`} aria-pressed={t.through} title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" /></button>
           </div>
         )}
-        <div className="fmod-tools veh-tabs" role="tablist" aria-label="View or edit">
-          <button type="button" role="tab" aria-selected={!edit} className={!edit ? 'on' : ''} onClick={() => setTk({ mode: 'view' })}>View</button>
-          <button type="button" role="tab" aria-selected={edit} className={edit ? 'on' : ''} disabled={!editable}
-            title={editable ? 'Its parts, triangles, wheels, plates, driver, and how common it is' : 'The eight built here are made by tools/npc/cars.py: their parts are set there'}
-            onClick={() => setTk({ mode: 'edit' })}>Edit</button>
-        </div>
       </>}
-      list={{ title: `Vehicles${list ? ` · ${list.length}` : ''}`, icon: 'streetlife', node: <div className="veh-lib"><VehicleGroups selected={slot} onPick={openVehicles} /></div>,
+      list={{ title: `Vehicles${list ? ` · ${list.length}` : ''}`, icon: 'streetlife', find: 'Search the vehicles', node: <div className="veh-lib"><VehicleGroups selected={slot} onPick={openVehicles} /></div>,
         acts: <button type="button" className="fr-ib" aria-label="Add a vehicle" aria-disabled={!!packBlocked()} onClick={() => { if (!packBlocked()) setAdding(true); }}
           {...tipAttrs({ name: 'Add a vehicle', hint: packBlocked() || 'A model file (glTF, FBX, OBJ, COLLADA, Blender, or a zip of one), converted and packed' })}><Icon name="car.add" /></button> }}
       tabs={nodes}
@@ -2484,7 +2492,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         </main>
       }
       status={<>
-        {ready && v && studioBox}
         <span className="push-right" />
         {drawn && !busy && <span className={edit ? 'veh-count' : 'veh-drawn'}>{drawn.tris.toLocaleString()} triangles · {drawn.calls} draw{drawn.calls === 1 ? '' : 's'}</span>}
         <button type="button" className="status-tool-btn" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="car.help" size={14} /></button>

@@ -5,11 +5,13 @@
 import type { ComponentType } from 'react';
 import type { ToolId } from '@sculptor/core/types';
 import type { Field } from './modules/settings';
+import type { BrowseItem } from './frame/browse';
 
 export interface Extension { register(): void }
 
 /** a section of the Assets panel */
-export interface AssetSection { order: number; title: string; Component: ComponentType }
+/** (a category of the Assets window: its items, or a page that draws itself) */
+export interface AssetSection { order: number; title: string; Component?: ComponentType; useItems?: () => BrowseItem[] }
 /** a tool button in the toolbar's place group */
 export interface ToolButton { id: ToolId; icon: string; label: string }
 /** a group a block opens into in Layers ("Plants"), materialised by `expand` */

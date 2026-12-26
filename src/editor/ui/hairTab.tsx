@@ -27,6 +27,7 @@ import { host } from '../host';
 import { setData, setDataStep } from './props';
 import { button, buttons, custom, group, note, section, select, slider, sub, type Items } from './panel/items';
 import './hairTab.css';
+import { useKeeps } from '../frame/listFind';
 
 /** the Hair row's entity (src/editor/modules/hair.tsx) */
 export const HAIR = 'hair';
@@ -61,9 +62,10 @@ const slotGroomed = (k: number, s: HairSlot): boolean =>
  *  (or `onPick`) */
 export function HairCards({ selected, onPick, open }: { selected?: number; onPick?: (slot: number) => void; open?: (slot: number) => void }) {
   const rec = useEditor((s) => s.entities[HAIR]?.data);
-  const slots = slotsFrom(rec);
+  const slots = slotsFrom(rec), keep = useKeeps();
   const card = (k: number) => {
     const s = slots[k], groomed = slotGroomed(k, s);
+    if (!keep(styleName(s.style), groomed ? 'groomed' : '')) return null;
     return (
       <button key={k} type="button" className={`face-card ${selected === k ? 'on' : ''}`} title={`${styleName(s.style)} (the ${SLOT_ROLES[k]} slot)${groomed ? ', groomed' : ''}: click to edit`}
         onClick={() => (onPick ?? open)?.(k)}>

@@ -175,7 +175,11 @@ try {
     await page.evaluate(() => window.__accra.editor.host && 0);
     const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.78 }; });
     await page.evaluate(() => { /* the species the Assets panel would set */ });
+    // (the Assets window: picked, then "Place in the city" puts the tool in hand with it and shuts the window)
+    await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets'));
+    await page.click('.fr-br [data-cat="Plants"]');
     await page.click('.asset-card[title^="Coconut palm"]');
+    await page.click('.fr-br .fr-pri');
     // (the trees load after the city is flyable: wait for them, then plant)
     await page.waitForFunction(() => window.__accra.veg?.ready, null, { timeout: 60000, polling: 500 }).catch(() => console.log('  no vegetation'));
     await page.waitForTimeout(3000);
@@ -270,7 +274,7 @@ try {
     // (G: B is Clay's paint brush, K the Dropped Kerb tool since 6 Nov 2026)
     await page.keyboard.press('KeyG');
     await page.waitForTimeout(1500);
-    const ok = await page.evaluate(() => !!document.querySelector('.bmod'));
+    const ok = await page.evaluate(() => !!document.querySelector('.blk-win'));
     const key = await page.evaluate(() => {
       const h = window.__accra.editor.host, c = h.camera.position, f = h.frame;
       return `${Math.floor((c.x - f.detail[0]) / f.chunk)},${Math.floor((-c.z - f.detail[1]) / f.chunk)}`;
@@ -278,9 +282,9 @@ try {
     const [ci, cj] = key.split(',').map(Number), other = `${ci + 1},${cj}`;
     await page.evaluate((k) => window.__accra.editor.store.getState().setBlocks([k]), other);
     await page.waitForTimeout(300);
-    await page.fill('.bmod-field input', 'Checked block');
-    await page.press('.bmod-field input', 'Enter');
-    await page.click('.bmod button:has-text("Lock")');
+    await page.fill('.blk-win .bm-name', 'Checked block');
+    await page.press('.blk-win .bm-name', 'Enter');
+    await page.click('.blk-win [aria-label^="Lock"]');
     await page.waitForTimeout(300);
     await shot('18-blocks-window');
     console.log('blocks window:', ok, 'named and locked', other, JSON.stringify(await page.evaluate((k) => window.__accra.editor.host.worldEdits.data.blocks[k], other)));
@@ -288,7 +292,7 @@ try {
     await page.waitForTimeout(300);
     console.log('  isolating the locked block ->', JSON.stringify(await page.evaluate(() => window.__accra.editor.store.getState().isolated)));
     await page.evaluate((k) => window.__accra.editor.store.getState().setBlocks([k]), key);
-    await page.click('.bmod button:has-text("Isolate and edit")');
+    await page.click('.blk-win [aria-label^="Isolate and edit"]');
     await page.waitForTimeout(4000);
     await page.evaluate(() => window.__accra.idle(60000));
     await shot('19-isolated-veiled');
@@ -355,6 +359,8 @@ try {
     // Group and Ungroup; and the armed tool's cursor
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); });
     const row = (name) => page.locator('.hier-row', { has: page.locator('.hier-name', { hasText: new RegExp(`^${name}$`) }) }).first();
+    // (a row's eye and padlock come with the pointer)
+    await row('Sky').hover();
     await row('Sky').locator('button[title="Hide"]').click();
     const skyOff = await page.evaluate(() => !window.__accra.editor.host.sky.mesh.visible);
     await row('Sky').locator('button[title="Show"]').click();
@@ -368,8 +374,12 @@ try {
     await page.click('.hier-action[aria-label="Delete"]');
     console.log('  Duplicate a structure:', n0, '->', n1, '; Delete the copy ->', await n());
     await page.evaluate((id) => window.__accra.editor.store.getState().select([id]), sids[0][0]);
+    // (the list draws only the rows in sight: brought there by its own button)
+    await page.click('.hier-action[aria-label="Scroll to selected"]');
+    await page.waitForTimeout(400);
     await page.keyboard.press('Escape');
     const r0 = row(sids[0][1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    await r0.hover();
     await r0.locator('button[title="Lock"]').click();
     console.log('  padlock: locked', await page.evaluate((id) => window.__accra.editor.store.getState().entities[id].locked, sids[0][0]));
     await r0.locator('button[title="Unlock"]').click();
@@ -655,6 +665,9 @@ try {
   if (steps.has('layermenu')) {
     // a Layers row's right-click: View, Hide, Lock, Duplicate, Delete
     const row = page.locator('.hier-row', { hasText: 'Road structures' }).first();
+    // (the list draws only the rows in sight: scrolled down until this one is)
+    await page.locator('.hierarchy .hier-row').first().hover();
+    for (let i = 0; i < 80 && !(await row.count()); i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(60); }
     await row.click({ button: 'right' });
     await page.waitForTimeout(400);
     console.log('layer menu:', await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"], .ctx-item')].map((el) => `${el.textContent.trim()}${el.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}`).join(' · ')));

@@ -16,6 +16,7 @@
 // once at the end; React draws the windows only when one is opened, docked, raised or let go.
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { AllFields } from './ScrubField';
 import { create } from 'zustand';
 import { EllipsisVertical, PanelRightOpen, PictureInPicture2, X } from 'lucide-react';
 import { Ray } from 'three';
@@ -122,7 +123,8 @@ export function SlotHost({ id, className }: { id: string; className?: string }) 
     el.dispatchEvent(new Event(DOCK_MOVED, { bubbles: false }));
     return () => { if (el.parentNode === host) host.removeChild(el); };
   }, [id, kit]);
-  return <div ref={ref} className={className ?? 'dock-slot-host'} />;
+  // (every panel but the list is drawn as Properties is: frame/props.css)
+  return <div ref={ref} className={`${className ?? 'dock-slot-host'} ${id === 'layers' ? '' : 'fr-props'}`} />;
 }
 
 /** what a tab is called, its icon and what it draws (dockTabs.ts makes these known); the dock, a window, the list's pane
@@ -159,7 +161,7 @@ export function TabPortals() {
     if (low) ids.add(low);
     return [...ids].filter((id) => cityKit.info.has(id));
   }, [groups, wins, list, modal, low]);
-  return <>{shown.map((id) => { const C = cityKit.info.get(id)!.C!; return createPortal(<C />, slotFor(id, cityKit), id); })}</>;
+  return <>{shown.map((id) => { const C = cityKit.info.get(id)!.C!; return createPortal(<AllFields.Provider value={id !== 'layers'}><C /></AllFields.Provider>, slotFor(id, cityKit), id); })}</>;
 }
 /** the same for a document's dock, whose tabs are drawn by the document (`list`: the list's pane is open) */
 export function KitPortals({ nodes, list }: { nodes: Record<string, ReactNode>; list: boolean }) {
@@ -167,7 +169,7 @@ export function KitPortals({ nodes, list }: { nodes: Record<string, ReactNode>; 
   const ids = new Set<string>(Object.keys(wins));
   for (const g of groups) if (g.active) ids.add(g.active);
   if (list) ids.add('layers');
-  return <>{[...ids].filter((id) => id in nodes).map((id) => createPortal(nodes[id], slotFor(id, kit), id))}</>;
+  return <>{[...ids].filter((id) => id in nodes).map((id) => createPortal(<AllFields.Provider value={id !== 'layers'}>{nodes[id]}</AllFields.Provider>, slotFor(id, kit), id))}</>;
 }
 
 // ---------------------------------------------------------------------------------------------------- the button
@@ -267,8 +269,8 @@ export function openDockMenu(id: string, at: { x: number; y: number }, group?: s
 }
 /** a menu of the frame's at a point of the page */
 export function menuAt(sections: MenuSection[], at: { x: number; y: number }): void {
-  const s = useEditor.getState();
-  openMenuAt(sections, at, { pointer: at, ray: new Ray(), selection: s.selectedIds, tool: s.activeTool, hit: null });
+  // (about the frame, not what is picked: no name of it over the rows)
+  openMenuAt(sections, at, { pointer: at, ray: new Ray(), selection: [], tool: useEditor.getState().activeTool, hit: null });
 }
 
 /** a dock or window head's right-click: the tab's menu where the pointer is (Kobina, 12 Dec 2026) */

@@ -163,7 +163,7 @@ function SoundSettings({ entity }: Readonly<{ entity: EntityBase }>) {
       <Select
         label="Source"
         value={params.sourceId}
-        options={SOUND_CATALOGUE.map((d) => ({ value: d.id, label: `${d.icon} ${d.name}` }))}
+        options={SOUND_CATALOGUE.map((d) => ({ value: d.id, label: d.name }))}
         // Changing the source keeps the radii the author tuned — swapping Wind
         // for Ocean is a change of *material*, not a request to throw away the
         // reach they just dialled in. "Reset to preset" below is the other

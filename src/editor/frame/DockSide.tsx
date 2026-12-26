@@ -103,14 +103,14 @@ export function DockRail() {
 
 /** the list (the city's entities, a model's objects, the vehicles…), in a pane of its own (Settings can make it a tab of
  *  the dock instead); `acts` are its own buttons, in its head */
-export function ListPane({ title = 'Entities', acts }: { title?: string; acts?: ReactNode }) {
+export function ListPane({ title = 'Entities', acts, count }: { title?: string; acts?: ReactNode; count?: ReactNode }) {
   const on = useFrame((s) => s.list === 'left' && s.listOpen);
   const width = useDockLayout((s) => s.widths.left), setWidth = useDockLayout((s) => s.setWidth), reset = useDockLayout((s) => s.resetWidth);
   if (!on) return null;
   const hide = () => setFrame({ listOpen: false });
   return (
     <aside className="left-dock fr-list" aria-label={title}>
-      <header onDoubleClick={hide} title={`Double-click to hide the list${keyOf('list') ? ` (${shown(keyOf('list'))})` : ''}`}><h2>{title}</h2>{acts}</header>
+      <header onDoubleClick={hide} title={`Double-click to hide the list${keyOf('list') ? ` (${shown(keyOf('list'))})` : ''}`}><h2>{title}{count}</h2>{acts}</header>
       <SlotHost id="layers" className="dock-group-body su-thin" />
       <DockResizer side={DOCK_SIDES.LEFT} width={width} onCommit={setWidth} onReset={reset} />
     </aside>

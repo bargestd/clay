@@ -41,10 +41,10 @@ try {
   await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets'));
   await page.waitForTimeout(1200);
   const before = carsAsked.length;
-  const title = page.locator('.section-title', { hasText: /^\W*Cars$/ });
-  await title.first().scrollIntoViewIfNeeded();
+  const title = page.locator('.fr-br nav button', { hasText: /^Cars\b/ });
+  await title.last().scrollIntoViewIfNeeded();
   console.log('shut: cars files asked', before);
-  await title.first().click();
+  await title.last().click();
   await page.waitForSelector('.car-card', { timeout: 20000 });
   await page.waitForFunction(() => [...document.querySelectorAll('.car-thumb img')].slice(0, 4).every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
   const cards = await page.evaluate(() => ({
@@ -68,7 +68,7 @@ try {
   const s0 = await stats();
   // (its card's View button, clicked)
   // (the Assets window steps aside once a car is set down: opened again for the next card)
-  const again = async () => { await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets')); await page.waitForTimeout(900); if (!(await page.locator('.car-card').count())) await page.locator('.section-title', { hasText: /^\W*Cars$/ }).first().click(); await page.waitForSelector('.car-card'); };
+  const again = async () => { await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets')); await page.waitForTimeout(900); if (!(await page.locator('.car-card').count())) await page.locator('.fr-br nav button', { hasText: /^Cars\b/ }).last().click(); await page.waitForSelector('.car-card'); };
   const cardOf = async (id) => page.locator('.car-card').filter({ has: page.locator(`img[src$="/${id}.jpg"]`) }).first();
   await (await cardOf(CAR)).getByRole('button', { name: 'View' }).click();
   await settle(1);

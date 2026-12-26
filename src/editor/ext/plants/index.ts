@@ -9,14 +9,14 @@ import {
 } from '../../extensions';
 import { expandPlants, plantsModule } from './module';
 import { paintTool } from './paint';
-import { ImpostorsSwitch, PlantBar, PlantsAssets, TreesSwitch } from './ui';
+import { ImpostorsSwitch, PlantBar, usePlantItems, TreesSwitch } from './ui';
 import { createElement } from 'react';
 
 const ext: Extension = {
   register() {
     registerAccra(plantsModule());
     addBlockGroup({ key: 'plants', title: 'Plants', expand: (block) => void expandPlants(block) });
-    addAssetSection({ order: 0, title: 'Plants', Component: PlantsAssets });
+    addAssetSection({ order: 0, title: 'Plants', useItems: usePlantItems });
     addToolButton({ id: 'place.plant', icon: 'place.plant', label: 'Place a plant (the species in Assets)' });
     addToolButton({ id: 'paint.plant', icon: 'paint.plant', label: 'Paint plants: drag on the ground, Shift-drag takes them out' });
     addToolBar('place.plant', () => createElement(PlantBar));

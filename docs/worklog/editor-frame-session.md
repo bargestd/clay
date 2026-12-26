@@ -45,3 +45,44 @@ ate its keys; Adam's own page had none of the frame's icons; the surf page showe
 Checks, all passed: dockcheck, reloadcheck, modelcheck, vehcheck, vehedit, vehtopo, vehshapes, blockmenucheck, selectcheck,
 toolscheck, powercheck, carscheck; Adam's expr_ui, head_shots, editor_shots. Seen on Low at 1024 to 1920 px. Not run:
 the wardrobe's `i_flows`, `partsheet`. Save & pack of the vehicles was not pressed. No frame time was measured (editor only).
+
+## Properties, the list and the options bar to the design (the same day)
+
+Kobina: "Properties, the list and the options bar first; menus, windows and other tabs later". The look is chapter 8 of
+`docs/editor`; what is left is the table in chapter 9.
+
+- `frame/props.css` holds the look, scoped to `.fr-props` (the Inspector), `.hierarchy` and `.fr-opts`, so the other tabs keep
+  theirs until their turn: put `fr-props` on a pane to bring it over.
+- `frame/Picked.tsx`: icon, name, folder, Open, and frame, alone, hide, lock. A band named after the thing picked draws no head
+  (`PaneName`), and every number in Properties is a scrub field (`AllFields`), every tick a switch.
+- `frame/ListHead.tsx`: the count and the list's menu. The search is at the top; what is done to the picked is along the foot.
+- `frame/BarFields.tsx`: X, Y and Z with the letter inside; the pane's first three choices or numbers; one line always, the rest
+  behind "…". Its number field drags from where the value is: the scrub field takes the value under the pointer, and at 62 px wide
+  12 px of a drag made an 8 m building 84 m.
+- A drag in Position, Rotation or Scale is now one undo step (each keystroke was one before).
+- Inter is still not loaded: it has to be downloaded.
+
+Checks, all passed: dockcheck; toolscheck groups, clear, keys, scrollsel, avail; powercheck, all six parts; selectcheck;
+reloadcheck flyout, seg; `check.mjs` editor; vehcheck; carscheck; modelcheck (its first argument is the output folder, and it needs a server that
+starts with it: `tools/vite.model.config.ts` on :5391, warm). Not run: reloadcheck resume and reload. Seen on Medium.
+
+## The rest to the design (the same day)
+
+Kobina: "do the rest. one after the other". Menus, windows, the other dock tabs, the other editors.
+
+- `frame/menus.css`: every menu, the history lists, Debug, hover names. `frame/docparts.css`: the documents (chips, list search, rows, tiles,
+  graph cards, switches); `frame/browse.css`: Assets, Sounds, Settings.
+- `frame/Browser.tsx` + `browse.ts`: Assets and Sounds as categories, cards and the picked one. **A click picks; the button, a double-click or
+  Enter places** (one click placed before). `frame/Sounds.tsx`: hear, see and place. Plants, buildings and assets give lists of items
+  (`useItems`) in place of sections; `ui/AssetCard.tsx` is gone, nothing used it.
+- `DocShell`: `chips` over the view, `list.find` for a search (`frame/listFind.ts`: `useKeeps`), the count beside the title. The chips move aside
+  when the toolbox folds into two or three columns.
+- Adam: only his window's look. Framing, lens and level stayed in the options bar (his age ruler needs the room over the view); the light is in the
+  status bar.
+- Checks changed to the new ways in: `check.mjs` (plant, layers, layermenu, blocks), `toolscheck.mjs` (panel), `vehcheck`, `carscheck`.
+
+Checks, all passed: dockcheck; toolscheck panel, history, clear, groups; check.mjs editor, plant, layers, layermenu, statusbar, assets, sound, text, sky, block,
+blocks, debug; selectcheck; reloadcheck flyout, seg, resume, reload; vehcheck; vehedit (picks, views, tools); carscheck; powercheck, all six;
+modelcheck; Adam's editor_shots (its own server start fails on this Node: run with `vite --config tools/vite.human.config.ts` and `--base`; its old pictures
+put back). Seen at 1600 x 920 on Medium and 1100 x 720 on Low. Not run: check.mjs road, sculpt, lines and the like (tools whose working did not change), Save & pack,
+Adam's wardrobe `i_flows`.

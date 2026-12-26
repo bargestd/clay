@@ -18,7 +18,7 @@ import { soundId, useHear } from '../frame/soundView';
 const QUARTER_HOUR = 1 / 96;
 
 // ------------------------------------------------------------------ properties: Clay's SoundSettings and its preview
-const SOURCE_OPTIONS = SOUND_CATALOGUE.map((d) => ({ value: d.id, label: `${d.icon} ${d.name}` }));
+const SOURCE_OPTIONS = SOUND_CATALOGUE.map((d) => ({ value: d.id, label: d.name }));
 
 /** Clay's SoundPreviewSection: its SoundPreview, one per pane, stopped when the selection changes (a hook: call it once,
  *  unconditionally, where the pane draws) */

@@ -85,6 +85,7 @@ export function LayerRow({
   const className = [
     'hier-row',
     selected ? 'hier-sel' : '',
+    row.expandable || entity.kind === 'group' ? 'hier-fo' : '',
     hidden || !entity.visible ? 'hier-hid' : '',
     dragging ? 'hier-dragging' : '',
     dropZone ? `hier-drop-${dropZone}` : '',
@@ -97,7 +98,7 @@ export function LayerRow({
       className={className}
       // Accra Flight: the row's id, for Layers' Scroll to selected (Hierarchy.tsx)
       data-id={row.id}
-      style={{ paddingLeft: 6 + row.depth * 14 }}
+      style={{ paddingLeft: 16 + row.depth * 20 }}
       draggable
       onPointerEnter={() => { if (countOf && row.expandable && !row.open) setHeld(countOf(row.id)); }}
       onPointerLeave={() => { if (held) setHeld(0); }}
@@ -127,13 +128,13 @@ export function LayerRow({
             onToggleOpen(row);
           }}
         >
-          <Icon name={row.open ? 'chevronDown' : 'chevronRight'} size={13} />
+          <Icon name={row.open ? 'chevronDown' : 'chevronRight'} size={11} />
         </button>
       ) : (
         <span className="hier-twisty" />
       )}
       <span className="hier-icon">
-        <Icon name={iconFor(entity)} size={15} />
+        <Icon name={iconFor(entity)} size={14} />
       </span>
       {/* The name is ellipsified by a width-constrained dock, so the full text has
           to be reachable somehow: `title` is the one tooltip that costs nothing. */}

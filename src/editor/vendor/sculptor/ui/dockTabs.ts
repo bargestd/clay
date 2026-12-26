@@ -40,7 +40,7 @@ const BUILT_IN_TABS: readonly DockTab[] = [
   // Accra Flight (Kobina, 6 Nov 2026): Entities, "they're not stacked composite layers like photoshop" (the id stays
   // 'layers', so a saved dock layout still finds it)
   { id: 'layers', title: 'Entities', icon: 'group', Component: Hierarchy },
-  { id: 'inspector', title: 'Properties', icon: 'select', Component: Inspector },
+  { id: 'inspector', title: 'Properties', icon: 'fr.props', Component: Inspector },
   { id: 'materials', title: 'Materials', icon: 'materials', Component: MaterialsTab },
   { id: 'graphs', title: 'Graphs', icon: 'graphs', Component: GraphsTab },
 ];

@@ -1,0 +1,447 @@
+# 1. The frame
+
+Everything around the city: the bars, the list, the dock, the windows and the menus. The same frame holds every editor.
+What each tool does is in [2. Tools](02-tools.md); what the dock shows for a picked thing is in [3. Properties](03-properties.md).
+
+Contents: [Opening and closing](#opening-and-closing) · [The screen](#the-screen) · [Top bar](#top-bar) ·
+[Clay menu](#clay-menu) · [Tabs](#tabs) · [Undo and history](#undo-and-history) · [Save](#save) ·
+[Options bar](#options-bar) · [Toolbox](#toolbox) · [Camera bar](#camera-bar) · [The list](#the-list-entities) ·
+[The dock](#the-dock) · [Assets](#assets) · [Sounds](#sounds) · [Find any tool](#find-any-tool) ·
+[Settings](#settings) · [Keyboard](#keyboard) · [Status bar](#status-bar) · [Debug](#debug) · [The view](#the-view) ·
+[Right-click menus](#right-click-menus) · [Inspecting one thing](#inspecting-one-thing) · [What is remembered](#what-is-remembered)
+
+## Opening and closing
+
+- **T** opens Clay and closes it. When it is closed, the status bar has an **Edit** button that opens it too.
+- **Play** (top right) closes Clay and puts you on foot where the camera is looking. **T** closes it and leaves you flying.
+- The editor is only in the development version of the game. A shipped build does not contain it.
+- If the page reloads while you are editing, Clay opens again at the same view with the same tool (for up to 12 hours,
+  in the same browser tab).
+- While a document covers the city, the city is held still underneath it.
+
+## The screen
+
+```
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ Clay ▾ │ City │ other tabs … │ ＋        find  undo ▾ redo ▾  Save   ▶ Play    │ top bar
+├───────────────────────────────────────────────────────────────────────────────┤
+│ tool │ its options …                                    what to do next (grey) │ options bar
+├──────────┬──────────────────────────────────────────────────┬──────────────┬──┤
+│ Entities │ ▮ toolbox                            camera bar ▬ │ Properties   │▫ │
+│ (the     │                                                  │ Materials    │▫ │
+│  list)   │                 the view                         │ Bridges      │▫ │
+│          │                                        axes gizmo │ Graphs …     │▫ │
+│ search ⛛ │                                                  │ (the dock)   │  │ rail
+├──────────┴──────────────────────────────────────────────────┴──────────────┴──┤
+│ Fly to…   place  fps  selected  history       blocks  view modes … quality  ⚙ │ status bar
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+Hold the pointer on any button for its name, its key and a line on what it does. If a button is greyed, the tooltip says
+why ("Not available: …").
+
+## Top bar
+
+Left to right:
+
+| Control | What it does |
+|---|---|
+| **Clay ▾** | The [Clay menu](#clay-menu) |
+| **City**, then other tabs | What is open. See [Tabs](#tabs) |
+| **＋** New or open | Make a model, or open another editor |
+| Note | "Reloading the city…" while that runs |
+| **Magnifier** | [Find any tool](#find-any-tool), ⌘K. City only |
+| Document's own buttons | Shown when a tab brings its own (the model editor, Adam) |
+| **Undo / Redo**, each with **▾** | One step; ▾ lists the steps. See [Undo and history](#undo-and-history) |
+| **Save** / **Saved** | "Save" when something is unsaved; "Saved" and quiet when nothing is |
+| **▶ Play** | Closes Clay and plays on foot |
+
+## Clay menu
+
+| Item | Key | Notes |
+|---|---|---|
+| Save, Undo, Redo | ⌘S, ⌘Z, ⇧⌘Z | Missing in a tab that keeps its own history (its buttons are in the bar) |
+| Duplicate, Delete | ⌘D, Del | City only; greyed until something is picked |
+| List | ⌘\ | Ticked when the list is showing |
+| Dock tabs ▸ | | Every dock tab, ticked when it is there. Then **New group (n of 5)**, **Dock every window back**, **Put every tab back where it began** |
+| Assets, Sounds | | Open their windows |
+| Files ▸ Download the edit files | | Saves copies of the edit files to your downloads |
+| Files ▸ Open a world file | | **Replaces the edits** with the file's and loads the page again |
+| Files ▸ Export the block as a GLB | | The isolated blocks, or the block in the middle of the view. Brought back through Assets, it stands where it came from |
+| Reload the city from its files | | Remakes the city in place, without reloading the page. See below |
+| Settings | ⌘, | [Settings](#settings) |
+| Keyboard shortcuts | | Settings, at the Keyboard page |
+| Copyright and map data | | Credits, model licences and the map's licence. Esc, × or a click outside closes it |
+
+**Reload the city** fetches the packed city again and remakes each chunk, under a cover that counts the chunks left. Keys and
+pointer are blocked meanwhile; it can take up to two minutes. It does **not** read again: terrain, sky, water or the
+hand-written building specs. Those need a page reload. A road bake that finishes while you work swaps itself in with no
+cover and says so in the status bar.
+
+## Tabs
+
+**City** is always first and cannot be closed. Every other editor opens as a tab beside it, with its own list, tools,
+dock and undo.
+
+- Click brings a tab forward. **×** or a middle-click closes it. A dot means changes that are not saved.
+- Opening something already open brings its tab forward.
+
+**＋** offers:
+
+| Under | Item | Opens |
+|---|---|---|
+| Make or edit | New model | An empty model in its own tab → [4. Models](04-models.md) |
+| | New model, in the city | An empty model made in place in the city |
+| | Open a model file | A model file from the computer |
+| Open | People (Adam) | → [5. Adam](05-adam.md) |
+| | People library | → [6. Vehicles, people, graphs, blocks](06-vehicles-people-graphs-blocks.md) |
+| | Vehicles | → the same chapter |
+| | City blocks (G) | → the same chapter |
+| | Graphs | → the same chapter |
+
+Over the view of a tab stand small **chips**: what you are looking at (View or Edit, Studio or In the game, Graph or JSON). Its list has a
+search at the top and a count beside its title.
+
+While another tab is in front, the only city keys that work are save, undo, redo, the list and settings. The rest belong
+to that editor.
+
+## Undo and history
+
+- ⌘Z and ⇧⌘Z (or ⌘Y) go one step. **▾** beside each opens its list, nearest step first, numbered.
+- Resting on a step marks every step before it as well: a click takes them all, and the bottom line says how many.
+- ↑ ↓ Home End move, Enter takes, Esc or a click outside closes.
+- **Clear undo history**, **Clear redo history** and **Clear all** ask for a second click. They empty the list only; what
+  you made stays.
+- A slider drag is one step, not one per movement.
+
+## Save
+
+⌘S writes the city's edits into two files, `public/edits/city-edits.json` and `public/edits/world.json`. The status bar
+answers "Saved to public/edits…", or "Not saved: …" with the reason. On a static build, with nowhere to write, it says
+"Saved in this browser". Nothing saves by itself; the count of unsaved edits is in the status bar.
+
+Models, vehicles, Adam and graphs save to their own files, each described in its chapter.
+
+## Options bar
+
+Left: the tool in your hand. Then its options, from the brush radius to the kind of wall. An ⓘ holds longer notes.
+Right, in grey: what to do next. The grey line can be switched off in Settings.
+
+With ground selected, a **Deselect** button (⌘D) joins the bar. For drawing tools it shows **✓** (end or close it),
+**↶** (take back the last point) and **✕ Drop** (abandon it). Every tool's options: [2. Tools](02-tools.md).
+
+## Toolbox
+
+The upright strip at the top left of the view. In order: Select, Move, Turn, Stretch · **Ground, Plants, Build, Water,
+Roads, Bridges, Scene** · Place Asset, Sound Emitter.
+
+- A button with a small corner mark is a family: a click opens its tray of tools, grouped under headings.
+- **To move the toolbox**, bring the pointer to its top edge. A handle appears; drag it. Double-click puts the toolbox back.
+- Where the view is too short, it folds into two to four columns.
+- **Place Asset** opens and closes Assets, **Sound Emitter** opens and closes Sounds. Place Building opens Assets at Buildings.
+- A tool that cannot work now is greyed, and the tooltip says why.
+
+## Camera bar
+
+Top right of the view.
+
+| Tool | Key | What a drag does |
+|---|---|---|
+| Orbit Camera | O | Turns about the ground in the middle of the view |
+| Pan Camera | H | Slides the view. Up and down moves the camera up and down, never nearer |
+| Fly Camera | none | Looks round. W A X D fly, Space goes up, Q down, Shift is faster |
+| Zoom | Z | Right or up zooms in. Click steps in, ⌥-click steps out |
+
+The mouse also works with any tool in hand; see [The view](#the-view).
+
+## The list (Entities)
+
+Everything in the city that can be edited, in folders: Sounds, Road signs, Bridges, Rivers, Water features, Flags, Street
+lights and signals, Effects, Grass, Beach sand, Fishing beaches, Settlements, Planted areas, Hedges, Drains, Dropped
+kerbs, Drawn surfaces, Drawn markings, Drawn kerbs, Placed gates, Drawn walls and fences, Lights, Text, Tunnels, Power
+lines, Placed assets, Placed buildings, Hand-built models, Road edits, Named areas, Road structures, Street life, City,
+Water bodies, Sea, Ground, Painted ground, Sculpted ground, Sky, Placed plants.
+
+It stands on the left. In Settings it can be a dock tab instead. ⌘\ shows and hides it.
+
+**A row**
+
+| Part | What it does |
+|---|---|
+| Grip (on hover) | Drag to reorder, or into a folder |
+| ▸ | Opens and shuts a folder |
+| Icon, name | Click picks. A shut folder shows its count while the pointer is on it |
+| Inspect | Shows it alone. A double-click on the row does the same |
+| Eye | Hides and shows. On a folder: everything inside |
+| Lock | A locked thing cannot be picked in the view or moved. On a folder: everything inside |
+| Bin | Deletes it |
+
+**Picking**: click one; **Shift-click a range**; **Ctrl/⌘-click adds or takes out**. Ctrl/⌘ with + or − opens or
+shuts the picked folders, and with Shift every folder.
+
+**Right-click a row**: View, Inspect, Hide or Show, Lock or Unlock, Duplicate, Delete. What cannot be done is greyed,
+with the reason.
+
+**Along the foot**: Scroll to selected, Group, Ungroup, Merge, Duplicate, Delete.
+
+**At the top**: a search, and in it a funnel: Show all, Hide all, and which kinds and groups to list.
+
+## The dock
+
+The right side: panels, and a narrow **rail** of tabs at the edge.
+
+In the city the tabs are **Properties**, **Materials**, **Bridges** and **Graphs**. **Entities** joins them when the list is
+set to be a dock tab. Assets and Sounds are never dock tabs.
+
+| To do this | Do this |
+|---|---|
+| Show or shut a tab | Click it on the rail. The tab showing is grey |
+| Reorder a tab | Drag it along the rail |
+| Put it in another group | Drag it to that group. The **＋** at the foot makes a new group |
+| Make it a window | Drag it out into the view, or press **Pop out** on its panel. It leaves the rail |
+| Dock a window again | Drop it on a group, double-click its head, or **Dock it back** in its menu |
+| Change your mind while dragging | Esc |
+| Make the dock wider | Drag its left edge |
+| Share the height between two groups | Drag the line between them. Double-click evens them |
+| Minimise | **−** on the panel, or double-click its head |
+
+There are one to five groups; each shows one tab at a time. A window is sized from any edge or corner, 280 × 180 px at the smallest.
+
+**⋮ on a panel**: Pop out into a window / Dock it back · Move to (or Dock it into) a group · A new group · Minimise · Fill the
+work area / Restore its size · Back to its first size in the middle · Dismiss it · Dismiss this group · the dock's own items.
+
+A dismissed tab stays away until you tick it in **Clay ▸ Dock tabs**.
+
+**What each tab holds**
+
+- **Properties**: what is picked. All of it: [3. Properties](03-properties.md). It opens by itself on a pick (Settings can stop that).
+- **Materials**: the material of a building, a jersey barrier (kind, age and weathering), a bridge made of nodes, or a
+  footbridge. For anything else it says that the thing has no material of its own to set there.
+- **Bridges**: for Clay's bridges and drawn roads. The picked bridge's Structure (structure, material) and Deck (what it
+  carries, length or clearance and steepest grade, swap which road goes over). **Grade separation** lists up to eight
+  places where drawn roads cross, each a button that lifts one over the other. **Interchanges**: a form, a rotation, and Add.
+  **Build** is a read-out. The city's own flyovers are not here; they are nodes in the view, with their settings in Properties.
+- **Graphs**: the node graph of what is picked → [6](06-vehicles-people-graphs-blocks.md).
+
+## Assets
+
+A window over the view, or a pane along the bottom (Settings). The bottom pane is sized by its top edge; double-click returns
+it to 300 px. The window closes once something is taken.
+
+**Left**: the categories, each with its count, and **All**. **Middle**: the cards. **Right**: the picked one, large, with what it is
+and **Place in the city**. The search at the top looks through every category; several words narrow it.
+
+**To place something**: click a card, press **Place in the city**, then click the ground. Quicker: double-click the card, or drag it into
+the view. A click alone only picks the card. (Before 26 Dec 2026 one click placed it.)
+
+| Under the categories | What is there |
+|---|---|
+| Things to place | Buildings, the library's own categories (trade, events, utilities, signs, coast, adverts, markets, telecom masts, groups, nature, beach, props, placeholders), Plants, Footbridges |
+| Coming next | Not built yet: greyed, with the reason |
+| People, Vehicles, Cars, below the line | Pages of their own. **People** and **Vehicles** open those editors. **Cars** are the city's cars by role, with author and licence; **View** puts one down and flies to it, **Levels side by side** lines up its levels of detail |
+
+A model you added yourself has more buttons at the right (rename, edit, remove): see [4](04-models.md).
+
+## Sounds
+
+A window or a bottom pane, as Assets, with the same three parts.
+
+- **Categories**: Weather, Water, Wildlife, Urban, Machinery.
+- **A row**: a button to hear it, its name, a drawing of its loudness, how far it carries.
+- **At the right**: what it is, and two ways to place it. **Place in the city** puts the Sound Emitter tool in hand: click the ground.
+  **Put it where the view looks** places it at once. A double-click on a row is the same as Place in the city.
+
+What a placed sound is set to is in its Properties: [3](03-properties.md#123-placed-sound).
+
+To see how far sounds carry: [Debug ▸ Sound](#debug), or ⇧L.
+
+## Find any tool
+
+⌘K, or the magnifier. Type part of a name; ↑ ↓ choose, Enter takes it in hand, Esc closes. Up to 60 results. Tools that
+cannot work now are listed in grey. It finds tools and commands, not places (that is **Fly to**) and not things in the
+city (that is **Search entities**).
+
+## Settings
+
+⌘, · **Clay ▸ Settings**. Five pages, and a search over all of them and every key. A setting you have changed shows a small arrow that puts
+it back.
+
+**Interface**
+
+| Setting | Choices | At first |
+|---|---|---|
+| The list | A pane on the left · A tab in the dock (small pictures) | Left |
+| Assets open as | Window · Bottom pane (small pictures) | Window |
+| Sounds open as | Window · Bottom pane (small pictures) | Window |
+| Tool, camera and tab buttons | Small 26 px · Normal 30 px · Large 36 px | Normal |
+| Name and key on hover | At once · After a moment · Never | At once |
+| Say what to do next | the grey line in the options bar | On |
+| Open Properties when something is picked | | On |
+| Less motion | no fades and no sliding | Off |
+
+The button at the foot of the page list starts the layout again: dock groups, windows, toolbox place and this whole page.
+
+**Keymap**: click a key, then press the new one. Del clears it, Esc leaves it as it was. If the new key belongs to something else you
+are asked first. A changed key has its own way back.
+
+**Camera**: Zoom speed (the wheel, the Zoom tool and the zoom keys), and the camera's keys.
+
+**Picture and speed**: Quality (Low, Medium, High, Ultra), Hold the screen's rate (draws the city a little smaller when a frame would be
+late), the performance overlay. **Changing Quality reloads the page: save first.**
+
+**Sound**: The game's sound, and Show sound in the view.
+
+## Keyboard
+
+These are the keys at first. All but the last table can be changed in Settings.
+
+| Work | | Getting about | |
+|---|---|---|---|
+| Save | ⌘S | Find any tool | ⌘K |
+| Undo | ⌘Z | Show or hide the list | ⌘\ |
+| Redo | ⇧⌘Z (⌘Y too) | Settings | ⌘, |
+| Duplicate | ⌘D | Assets, Sounds | none |
+| Delete | Del (Backspace too) | | |
+
+| Tools | | Ground | | City and camera | |
+|---|---|---|---|---|---|
+| Select | V | Raise | P | City blocks | G |
+| Move | M | Lower | L | Isolate the picked blocks | I |
+| Turn | R | Flatten | F | Smaller, bigger brush | [ ] |
+| Stretch | S | Smooth | E | Show sound | ⇧L |
+| Zoom | Z | Paint Ground | B | Orbit | O |
+| | | Dropped Kerb | K | Pan | H |
+
+Every other tool has no key until you give it one.
+
+| Cannot be changed | |
+|---|---|
+| Fly forward, left, back, right | W A X D |
+| Fly up, down | Space, Q |
+| Fly to a place | / |
+| Join the picked nodes | J |
+| Break a line at the picked nodes | ⌘K, with nodes picked |
+| Zoom in, out, all | ⌘+ ⌘− ⌘0 |
+| Frame what is picked | ⇧⌘0 |
+| Let go of everything | Esc |
+| Open or close Clay | T |
+
+- On Windows, Ctrl stands for ⌘.
+- With ground selected, ⌘D lets the selection go instead of duplicating, and ⇧⌘I turns it inside out.
+- The browser keeps ⌘W, ⌘T, ⌘N, ⌘Q, ⌘R, ⌘L, ⇧⌘T, ⇧⌘N and ⇧⌘W for itself; they cannot be given to a tool.
+- Single letters do nothing while you type in a box or a window is open over the editor.
+
+**Picking more than one thing, everywhere**: Ctrl/⌘ adds or takes out. Shift picks a range, and only where things have an
+order (rows, nodes along a line, blocks). Shift never adds.
+
+## Status bar
+
+Left to right:
+
+| Item | What it does |
+|---|---|
+| **Fly to…** (/) | Type a place; ↑ ↓ and Enter flies there. ⇧Enter, or the road button on a result, draws a route. Esc closes |
+| Pin | The district and area under the view |
+| Speed | Frames a second: green from 110, grey from 58, amber below |
+| Arrow and number | How many things are picked |
+| Triangle and number | How many steps undo can take back |
+| Amber number | Edits not saved. Hidden at zero |
+| Work and messages | What is being built; what was just done or why it was not |
+| **Blocks** (G) | The map of 500 m blocks |
+| Isolate (I) | Only the picked blocks stay; again shows the whole city |
+| Three balls | **Textured** (as the game), **White box** (plain, faster), **Normals** (coloured by which way faces point) |
+| Camera | The editor's camera, or the game's |
+| Speaker | The game's sound, on and off |
+| Freeze | Nothing moves; the camera still flies |
+| Graphs | Opens the Graphs tab |
+| Quality | Low, Medium, High, Ultra. **Reloads the page** |
+| Bug | [Debug](#debug) |
+
+## Debug
+
+The bug at the bottom right. All groups are shut at first; the search box finds an option in any of them.
+
+| Group | What is in it |
+|---|---|
+| (top) | Copyright and map data |
+| World | Trees on and off. Extra switches some layers add |
+| Labels | Labels as a whole; Districts, Neighbourhoods and localities, Estates, Landmarks, Junctions, Trotro stops, Public places, Street names, Areas named in the editor, Text placed in the editor |
+| Frame rate | Hold the screen's rate, and what it is doing now |
+| Overlays | Performance overlay; Block grid (while editing); Street life |
+| Sound | See below |
+| Street paths | Lanes vehicles drive · Turns through junctions · Where people walk · Where people cross · Where a few cross anywhere · Stop lines (as their lights are) · Walking spots and their links. All off at first |
+| Terrain | Relief × (a look only; roads and buildings keep their true heights), Earth curvature, Wireframe, Terrain LOD (CDLOD or Clipmap) |
+| City layers | Buildings, Roads, Road markings, Street detail, Props, Overhead cables |
+| Drawn roads | A read-out of the drawn network, and Copy road graph JSON |
+| Scene Info | The preset and how many things the editor holds |
+
+**Debug ▸ Sound**
+
+- **Show how far sounds carry** (⇧L).
+- **Which**: every sound near · what the listener hears · the one picked. **Drawn as**: domes · rings on the ground.
+  **Coloured by**: how loud it is · what it is.
+- **Listen from**: the camera, or a spot in the city. The spot is a white ball: drag it along the ground, or press **Bring
+  the listener here**.
+- **Heard**: the loudest eight there, with how far and how loud. A click picks one. Each can be muted, or be the only
+  one heard. **Hear everything again** undoes both.
+
+## The view
+
+| Mouse | What it does |
+|---|---|
+| Click | The tool's work. With Select: picks what is under the pointer |
+| Ctrl/⌘-click | Adds it or takes it out |
+| Alt-click | Picks the road's surface under whatever lies on it |
+| Drag | Orbits, unless the tool uses the drag (a brush, an arrow, a node) |
+| Right-drag | Pans |
+| Wheel | Zooms |
+| Double-click | Flies there; on a line being drawn or edited it is the line's |
+
+A hidden, locked or not-isolated thing is not picked; the status bar says why.
+
+**The coloured handles**: Move has an arrow for each way, and a ring to turn things that float. Turn is about the upright only.
+Stretch has a handle for each way and a **yellow cube** for all three together: 150 px of drag doubles or halves.
+
+**The axes** (bottom right): X red, Y green, Z blue. Drag it to orbit. Click an end to look along it: +Y is straight down;
+−Y (from under the ground) does nothing. The middle goes back to north, 35° down.
+
+**Brushes** show their size as a ring on the ground.
+
+## Right-click menus
+
+What you get depends on what is under the pointer.
+
+| Where | Items |
+|---|---|
+| Something picked | Duplicate, Group…, Ungroup, Merge · Hidden, Locked, Rename… · Frame · Delete |
+| An asset or a hand-built model | Also: Edit it in the game, Edit it alone, Open in Blender |
+| A street path, a water wall, a laminar jet, a bridge | Also: turn it round |
+| A node of a line | [Its own menu](02-tools.md#nodes-reshaping-a-line-or-an-area) |
+| Any ground | The block's name and number: Select block, Add to the selected blocks, Take out, Isolate block, Isolate it too, Stop isolating, Isolate the n selected, Show the whole city |
+| | Place … here, when a placing tool is in hand (greyed otherwise) |
+| | Frame all ⌘0 · Camera ▸ Orbit, Pan, Fly, Zoom in, Zoom out |
+
+## Inspecting one thing
+
+**Inspect** on a row, or a double-click on it, shows that thing alone on grey. The bar above has its name, its group, which of
+how many, its levels of detail, **Previous**, **Next** and **Done** (Esc). It turns slowly by itself; drag turns it, the wheel
+zooms. It is for looking: nothing is changed or saved.
+
+To keep part of the city instead, pick blocks and press I.
+
+## What is remembered
+
+In this browser, not in the project: the settings, the keys, the dock's groups and windows (each editor has its own), the
+toolbox's place, the Debug choices for sound and street paths. Another browser starts fresh. **Settings ▸ Start the layout again**
+clears the layout; **Put every key back** clears the keys. Neither touches your edits.
+
+| Kept under | What |
+|---|---|
+| `accra.frame.v1` | The Interface page and the toolbox's place |
+| `accra.keys.v1` | Keys you changed |
+| `accra.dock.v2`, `accra.dockFloat.v1` | The city's dock and windows |
+| `accra.dock.<editor>`, `accra.dockFloat.<editor>` | Each other editor's |
+| `accra.soundView.v1`, `accra.streetPaths.layers` | Debug's sound and street path choices |
+| `accra.editorResume` | The view and tool to come back to after a reload (this tab only) |
+
+The code is in `src/editor/frame/` (bars, toolbox, dock, settings, keys, documents) and `src/editor/ui/` (panels, menus, windows).

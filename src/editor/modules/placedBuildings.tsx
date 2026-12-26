@@ -16,8 +16,8 @@ import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { useTools } from '../tools';
-import { AssetCard } from '../ui/AssetCard';
-import { Note } from '../ui/props';
+import { armTool } from '../toolAvailability';
+import type { BrowseItem } from '../frame/browse';
 import { placedHeight, placedRings } from '../../gen/placedBuildings';
 import { CTX, TYP } from '../../gen/typology';
 import type { BuildingPlace } from '../../data/worldEdits';
@@ -205,18 +205,11 @@ export function placedOutline(e: EntityBase): number[] {
 
 /** every kind that can be placed, in Assets (Kobina, 26 Dec 2026: the Buildings dock tab "is like an assets browser, its
  *  content should go to assets") */
-export function BuildingCards() {
+export function useBuildingItems(): BrowseItem[] {
   const tool = useEditor((s) => s.activeTool), kind = useTools((s) => s.buildingCategory);
-  const n = useEditor((s) => Object.values(s.entities).filter(isPlaced).length);
-  return (
-    <>
-      <div className="asset-grid">
-        {Object.entries(CATEGORIES).map(([k, c]) => (
-          <AssetCard key={k} id={`building:${k}`} icon={hasIcon(`g:${k}`) ? `g:${k}` : 'building'} label={c.label} sub={`${c.w} × ${c.d} m · ${c.floors} fl`}
-            on={tool === 'place.building' && kind === k} onClick={() => { useTools.getState().set({ buildingCategory: k }); useEditor.getState().setTool('place.building'); }} />
-        ))}
-      </div>
-      <Note>{n} placed. They are built like the city's own buildings, into each block's one mesh; Entities → Placed buildings lists them.</Note>
-    </>
-  );
+  return Object.entries(CATEGORIES).map(([k, c]): BrowseItem => ({
+    id: `building:${k}`, name: c.label, cat: 'Buildings', icon: hasIcon(`g:${k}`) ? `g:${k}` : 'building', on: tool === 'place.building' && kind === k,
+    note: `${c.w} × ${c.d} m, ${c.floors} floor${c.floors === 1 ? '' : 's'}. Built like the city's own buildings`,
+    place: () => { useTools.getState().set({ buildingCategory: k }); return armTool('place.building', 'Place Building'); },
+  }));
 }

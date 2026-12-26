@@ -236,7 +236,8 @@ try {
     await page.waitForTimeout(800);
     const cards = await page.evaluate(() => [...document.querySelectorAll('.asset-card')].map((b) => b.textContent).filter((t) => /Surf|Crowd|Traffic|Wind/.test(t)).slice(0, 4));
     console.log('panel: Clay\'s library cards', JSON.stringify(cards), '| the group button', await page.evaluate(() => !!document.querySelector('[data-tip-hint*="Sound & Text"]')));
-    await page.getByRole('button', { name: /Ocean Surf/ }).first().click();
+    await page.locator('.fr-sb', { hasText: 'Ocean Surf' }).first().click();
+    await page.getByRole('button', { name: 'Put it where the view looks' }).click();
     await page.waitForTimeout(800);
     const r = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; return e ? { kind: e.kind, name: e.name, src: e.data.sourceId, parent: e.parentId } : null; });
     console.log('panel: the surf card made', JSON.stringify(r));

@@ -37,10 +37,11 @@ import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
 import { Palette, type PTool } from '../frame/Toolbox';
 import { makeKit, useFloat } from './dockFloat';
+import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from './ToolTip';
 import { ScrubField } from './ScrubField';
 import { CommentNode, NodeSearch, commentOf, getClip, setClip, type CData, type CNode, type Clip, type SearchAt } from './graphEditing';
-import { Panel } from './panel/Panel';
+import { PaneName, Panel } from './panel/Panel';
 import { custom, group, note, row, section, sub, type Items } from './panel/items';
 import { BY_TYPE, NODES } from '../../game/graph/nodes';
 import { compile, type Issue } from '../../game/graph/compile';
@@ -694,6 +695,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
       <span>{l.graph?.title ?? l.file}</span><small>{l.graph?.graph ?? l.error ?? ''}</small>
     </button>
   );
+  const keep = useKeeps('graphs'), found = list.filter((l) => !doc || keep(l.graph?.title ?? l.file, l.graph?.graph, l.file));
   const listItems: Items = [
     kind ? group(entity!.name, [custom('mine', () => (
       <div className="gx-list">
@@ -701,7 +703,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
         {!listed.length && <p className="gx-none">No graph is written for “{kind}” yet: + makes one for it.</p>}
       </div>
     ))], { tone: 'selection', key: 'mine' })
-      : group(`Graphs · ${list.length}`, [custom('graphs', () => <div className="gx-list">{list.map(graphButton)}</div>)], { tone: 'plain', key: 'graphs' }),
+      : group(`Graphs · ${list.length}`, [custom('graphs', () => <div className="gx-list">{found.map(graphButton)}{!found.length && <p className="gx-none">No graph matches.</p>}</div>)], { tone: 'plain', key: 'graphs' }),
   ];
   const nodeItems: Items = [
     !none && group('Add a node', [
@@ -855,7 +857,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
           multiSelectionKeyCode={MULTI} selectionKeyCode={MULTI}
           deleteKeyCode={doc && !doc.front ? null : ['Backspace', 'Delete']} colorMode="dark" fitView fitViewOptions={{ padding: fitPad }} minZoom={0.15} proOptions={{ hideAttribution: true }}
         >
-          <Background gap={24} color="rgba(255,255,255,.07)" />
+          <Background gap={24} size={1.5} color="rgba(255,255,255,.16)" />
         </ReactFlow>
       ) : (
         <div className="gx-json">
@@ -899,13 +901,13 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
         </>}
         tool={{ icon: 'graphs', name: title || 'Graphs' }}
         hint="Drag from a pin to a pin of its colour to wire them · right-click adds a node · Ctrl or ⌘ and a drag boxes nodes in"
-        options={!none && (
+        chips={!none && (
           <div className="fmod-tools" role="tablist" aria-label="Graph or JSON">
             <button type="button" role="tab" aria-selected={tab === 'graph'} className={tab === 'graph' ? 'on' : ''} onClick={() => setTab('graph')}>Graph</button>
             <button type="button" role="tab" aria-selected={tab === 'json'} className={tab === 'json' ? 'on' : ''} title="The graph as JSON: paste one written by hand or by an AI" onClick={() => setTab('json')}>JSON</button>
           </div>
         )}
-        list={{ title: kind ? 'Its graphs' : 'Graphs', icon: 'graphs', node: <div className="gx-pane">{newGraph}<Panel body items={listItems} /></div>, acts: <>
+        list={{ title: kind ? 'Its graphs' : `Graphs · ${list.length}`, icon: 'graphs', find: kind ? undefined : 'Search the graphs', node: <div className="gx-pane">{newGraph}<PaneName.Provider value={kind ? null : `Graphs · ${list.length}`}><Panel body items={listItems} /></PaneName.Provider></div>, acts: <>
           <button type="button" className={`fr-ib ${follow ? 'on' : ''}`} aria-pressed={follow} aria-label="Follow the selection" onClick={() => setFollow(!follow)}
             {...tipAttrs({ name: 'Follow the selection', hint: follow ? 'Something selected in the city shows its own graphs only' : 'Every graph is listed' })}>{follow ? <Pin size={15} /> : <PinOff size={15} />}</button>
           <button type="button" className="fr-ib" aria-label="A new graph" onClick={() => setNaming(naming === null ? '' : null)} {...tipAttrs({ name: kind ? `A new graph for “${kind}”` : 'A new graph' })}><Plus size={15} /></button>

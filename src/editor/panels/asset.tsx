@@ -39,7 +39,7 @@ export function assetsPanel (e: EntityBase): Items {
   ], [all, r.asset]);
   return [group(e.name, [
     section('Placed asset', [
-      row('Model', `${def ? `${def.icon} ${def.name}` : car ? `🚗 ${carModelName(r.asset)}` : r.asset}${def?.ephemeral ? ' (session only)' : ''}`),
+      row('Model', `${def ? def.name : car ? carModelName(r.asset) : r.asset}${def?.ephemeral ? ' (session only)' : ''}`),
       select('Swap model', r.asset, car ? [{ value: r.asset, label: `Cars: ${e.name}` }, ...models] : models, (v) => {
         const st = useEditor.getState();
         st.pushHistory('Swap model');

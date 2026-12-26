@@ -6,13 +6,12 @@
 // for a custom model of the library (drawn in its place). Saved in world.json `assets`; the imported models in
 // public/edits/assets (`assetFiles`); "Placed assets" in Layers holds them all.
 import * as THREE from 'three';
-import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
+import { useMemo, useRef, useSyncExternalStore, type MouseEvent } from 'react';
 import { MENU_HIT, MENU_ITEM, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn } from '@sculptor/ui/controls';
 import { hashString } from '@sculptor/math/prng';
-import { assetStore, filterAssets, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
+import { assetStore, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
 import { ASSET_GROUPS, groupById, resolveGroup, type AssetGroupDef } from '@sculptor/modules/assets/assetGroups';
 import { formatBytes, parseAssetPath } from '@sculptor/modules/assets/assetPath';
 import { entity, moduleOf, shown, teardown, worldOf } from '../accra';
@@ -21,7 +20,9 @@ import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { armTool } from '../toolAvailability';
-import { Note, setData } from '../ui/props';
+import { menuAt } from '../ui/dockFloat';
+import type { BrowseItem } from '../frame/browse';
+import { setData } from '../ui/props';
 import { hasCompound, mastFence, refitFence } from '../mastFence';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import type { HullHoleRec } from '../../shore/boats';
@@ -415,36 +416,29 @@ function useAssets(): readonly AssetDef[] {
   return useSyncExternalStore(assetStore.subscribe, assetStore.list, assetStore.list);
 }
 
-function LibraryCard({ def, on }: { def: AssetDef; on: boolean }) {
-  const pieces = def.kind === 'group' && def.group ? groupById(def.group)?.members.length : undefined;
-  const size = def.sizeBytes ? formatBytes(def.sizeBytes) : '';
-  const arm = () => { useTools.getState().set({ assetId: def.id }); armTool('place.asset', 'Place Asset'); };
-  return (
-    <button type="button" className={`asset-card ${def.kind === 'group' ? 'asset-card-group' : ''} ${on ? 'on' : ''}`} draggable
-      title={`${def.name}${def.ephemeral ? ' — session only, re-import after a reload' : ''} · click to arm, then click the ground; or drag into the view${def.kind === 'gltf' && def.url && !def.ephemeral ? ' · double-click to edit it in the model editor' : ''}`}
-      onDragStart={(e: DragEvent) => { e.dataTransfer.setData('text/plain', `asset:${def.id}`); e.dataTransfer.effectAllowed = 'copy'; }}
-      onClick={arm}
-      onDoubleClick={() => { if (def.kind === 'gltf' && def.url && !def.ephemeral) void import('../model/assetModel').then((m) => m.openAssetModel(def.id, 'window')); }}>
-      <span className="asset-icon">{def.icon}</span>
-      <span className="asset-name">{def.name}</span>
-      {pieces !== undefined && <span className="asset-badge">{pieces} pieces</span>}
-      {size && <span className="asset-badge">{size}</span>}
-      {def.ephemeral && <span className="asset-badge asset-badge-warn">session</span>}
-    </button>
-  );
+/** the line icon of a category (no emoji: docs/editor/08-visual-style.md) */
+const SHAPES: Record<string, string> = { Nature: 'plant', Beach: 'g:parasol', Buildings: 'building', Groups: 'group', Props: 'g:bench', 'Accra trade': 'g:shop', 'Accra events': 'g:tent',
+  'Accra utilities': 'powerline', 'Accra signs': 'g:sign', 'Accra coast': 'g:boat', 'Accra adverts': 'g:board', 'Accra markets': 'g:market', 'Accra telecom masts': 'g:mast' };
+const shapeOf = (d: AssetDef): string => SHAPES[d.kind === 'group' ? 'Groups' : d.category] ?? 'place.asset';
+const editable = (d: AssetDef): boolean => d.kind === 'gltf' && !!d.url && !d.ephemeral;
+
+/** the library as the Assets window lists it (src/editor/frame/Browser.tsx) */
+export function useLibraryItems(): BrowseItem[] {
+  const all = useAssets(), armed = useTools((s) => s.assetId), tool = useEditor((s) => s.activeTool);
+  return useMemo(() => all.map((d): BrowseItem => {
+    const pieces = d.kind === 'group' && d.group ? groupById(d.group)?.members.length : undefined;
+    return {
+      id: `asset:${d.id}`, name: d.name, cat: d.category, icon: shapeOf(d), words: d.tags.join(' '), on: tool === 'place.asset' && armed === d.id,
+      note: [pieces !== undefined && `${pieces} pieces, each its own row in Entities`, d.sizeBytes && formatBytes(d.sizeBytes), d.ephemeral && 'for this session only: import it again after a reload'].filter(Boolean).join('. '),
+      place: () => { useTools.getState().set({ assetId: d.id }); return armTool('place.asset', 'Place Asset'); },
+      acts: editable(d) ? [{ label: 'Edit its model', icon: 'fr.open', run: () => void import('../model/assetModel').then((m) => m.openAssetModel(d.id, 'window')) }] : undefined,
+    };
+  }), [all, armed, tool]);
 }
 
-/** Clay's asset library: search, shelves, cards; Import adds a model of your own */
-export function AssetLibrary() {
-  const all = useAssets();
-  const [query, setQuery] = useState('');
-  const [cat, setCat] = useState('All');
-  const tool = useEditor((s) => s.activeTool);
-  const armed = useTools((s) => s.assetId);
+/** Import, and the models made here: the buttons at the Assets window's head. `done` is told what came in, to show it */
+export function LibraryActs({ done }: { done: (id: string) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const cats = useMemo(() => ['All', ...new Set(all.map((a) => a.category))], [all]);
-  const filtered = useMemo(() => filterAssets(all, cat, query), [all, cat, query]);
-  const n = useEditor((s) => Object.values(s.entities).filter(isAsset).length);
   const onImport = async (files: FileList | null) => {
     if (!files) return;
     let last = '';
@@ -453,33 +447,22 @@ export function AssetLibrary() {
       // (a piece of the city exported from here, and back: it stands where it came from)
       if (o) placeAtOrigin(id, o); else last = id;
     }
-    setCat('Imported');
-    if (last) { useTools.getState().set({ assetId: last }); armTool('place.asset', 'Place Asset'); }
+    if (last) { useTools.getState().set({ assetId: last }); armTool('place.asset', 'Place Asset'); done(`asset:${last}`); }
+  };
+  const model = (run: (m: typeof import('../model/assetModel')) => void) => () => void import('../model/assetModel').then(run);
+  const more = (e: MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    menuAt([{ id: 'models', items: [
+      { kind: MENU_ITEM.ACTION, id: 'new', label: 'New model', icon: 'plus', run: model((m) => m.newModel('window')) },
+      { kind: MENU_ITEM.ACTION, id: 'new-here', label: 'New model in the game', icon: 'model.world', run: model((m) => m.newModel('world')) },
+      { kind: MENU_ITEM.ACTION, id: 'open', label: 'Open a .glb to edit…', icon: 'fr.open', run: model((m) => m.openModelFile('window')) },
+    ] }], { x: r.left, y: r.bottom + 6 });
   };
   return (
     <>
-      <input className="asset-search" placeholder="Search assets…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <div className="asset-cats">
-        {cats.map((c) => (
-          <button key={c} type="button" className={`asset-cat ${cat === c ? 'asset-cat-active' : ''}`} onClick={() => setCat(c)}>
-            {c}
-          </button>
-        ))}
-      </div>
-      <div className="asset-grid">
-        {filtered.map((a) => <LibraryCard key={a.id} def={a} on={tool === 'place.asset' && armed === a.id} />)}
-      </div>
-      {filtered.length === 0 && <Note>Nothing matches “{query}”.</Note>}
-      <Note>{filtered.length} of {all.length} · {n} placed · a group card places a whole arrangement, each piece its own row. Models dropped into src/editor/vendor/sculptor/model-assets/&lt;Category&gt;/ join the library on the next build.</Note>
-      <input ref={fileRef} type="file" accept=".glb,.gltf" multiple hidden onChange={(e) => void onImport(e.target.files)} />
-      <Btn onClick={() => fileRef.current?.click()}>⤒ Import GLTF / GLB</Btn>
-      {/* (the model editor: a new model, or a file opened and edited before it joins the library) */}
-      <div className="asset-model-btns" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
-        <Btn onClick={() => void import('../model/assetModel').then((m) => m.newModel('window'))}>New model</Btn>
-        <Btn onClick={() => void import('../model/assetModel').then((m) => m.newModel('world'))}>New model in the game</Btn>
-        <Btn onClick={() => void import('../model/assetModel').then((m) => m.openModelFile('window'))}>Open a .glb to edit…</Btn>
-      </div>
+      <input ref={fileRef} type="file" accept=".glb,.gltf" multiple hidden onChange={(e) => { void onImport(e.target.files); e.target.value = ''; }} />
+      <button type="button" className="fr-bt" title="A .glb or .gltf of your own, into the library" onClick={() => fileRef.current?.click()}>Import…</button>
+      <button type="button" className="fr-bt" aria-haspopup="menu" onClick={more}>Model…</button>
     </>
   );
 }
-

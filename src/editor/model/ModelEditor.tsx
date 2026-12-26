@@ -24,6 +24,7 @@ import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit, showTab } from '../ui/dockFloat';
+import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from '../ui/ToolTip';
 import { MODEL, answered, leaving, useLeaving } from './leave';
 import { CAMERA_TOOLS, TRANSFORM_TOOLS, gizmoMode, toolCursor } from '../gizmo';
@@ -718,7 +719,11 @@ function Editor({ open }: { open: ModelOpen }) {
       </>}
       tool={inHand && { icon: tk.tool === 'add' ? `model.${tk.prim}` : inHand.icon, name: labelled(inHand.label).name }} hint={hint}
       options={<div className="veh-options mdl-options"><Options ss={ss} /></div>} optionsEnd={<KeysBar />}
-      list={{ title: 'Objects', icon: 'model.objects', node: doc && ss ? <Objects doc={doc} ss={ss} scenery={hosted?.scenery ?? NO_SCENERY} /> : null }}
+      chips={!hosted && <span className="view-modes mdl-where" role="radiogroup" aria-label="Where the model is shown">
+          <button type="button" role="radio" aria-checked={!world} className={`status-tool-btn status-tool-wide ${!world ? 'on' : ''}`} title="The model alone, in a studio" onClick={() => world && switchTo('window')}><Icon name="model.window" size={13} /><span className="status-tool-label">Studio</span></button>
+          <button type="button" role="radio" aria-checked={world} className={`status-tool-btn status-tool-wide ${world ? 'on' : ''}`} title="Where it stands: its blocks of the city round it, drawn by the game's own materials and light" onClick={() => !world && switchTo('world')}><Icon name="model.world" size={13} /><span className="status-tool-label">In the game</span></button>
+        </span>}
+      list={{ title: doc ? `Objects · ${doc.order.length}` : 'Objects', icon: 'model.objects', find: 'Search the objects', node: doc && ss ? <Objects doc={doc} ss={ss} scenery={hosted?.scenery ?? NO_SCENERY} /> : null }}
       tabs={tabs}
       view={
         <main className={`mdl-view viewport-host ${world ? '' : 'veh-editing'}`} ref={box} style={world ? undefined : { cursor }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
@@ -736,10 +741,6 @@ function Editor({ open }: { open: ModelOpen }) {
         </main>
       }
       status={<>
-        {!hosted && <span className="view-modes mdl-where" role="radiogroup" aria-label="Where the model is shown">
-          <button type="button" role="radio" aria-checked={!world} className={`status-tool-btn status-tool-wide ${!world ? 'on' : ''}`} title="The model alone, in a studio" onClick={() => world && switchTo('window')}><Icon name="model.window" size={13} /><span className="status-tool-label">Studio</span></button>
-          <button type="button" role="radio" aria-checked={world} className={`status-tool-btn status-tool-wide ${world ? 'on' : ''}`} title="Where it stands: its blocks of the city round it, drawn by the game's own materials and light" onClick={() => !world && switchTo('world')}><Icon name="model.world" size={13} /><span className="status-tool-label">In the game</span></button>
-        </span>}
         <span className="status-stats">
           {doc && <Count doc={doc} />}
           {doc && <span title="Objects"><Icon name="model.objects" size={13} /> <b>{doc.order.length}</b></span>}
@@ -1257,7 +1258,9 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
   const drag = useRef<string[] | null>(null), [drop, setDrop] = useState<{ key: string; where: 'before' | 'after' | 'into' } | null>(null);
   useScenery(scenery);
   const { isolatedOn, nameOf, scrollTo, isolate, showAll, hideOrShow, withRows, view, nHidden } = objTools(doc, ss);
-  const rowList = rowsOf(doc);
+  const keep = useKeeps();
+  /** (a search on: the objects it finds, wherever they are filed; a group by its own name) */
+  const finding = !keep(''), rowList = rowsOf(doc).filter((r) => !finding || keep(r.group ? doc.groups![r.key].name : doc.objs[r.key].name));
   /** the objects a row stands for: a group's members, or the object */
   const objsAt = (r: Row) => (r.group ? objsOf(doc, r.key) : [r.key]);
   const click = (r: Row, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
@@ -1382,7 +1385,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
         })}
         {rowList.map((r) => {
           const g = r.group ? doc.groups![r.key] : null;
-          if (r.of && doc.groups?.[r.of]?.shut) return null;
+          if (r.of && doc.groups?.[r.of]?.shut && !finding) return null;
           const mine = objsAt(r), o = g ? null : doc.objs[r.key];
           const on = mine.length > 0 && mine.every((k) => osel.includes(k));
           const hidden = mine.length > 0 && mine.every((k) => doc.objs[k].hidden), tris = mine.reduce((n, k) => n + trisOf(doc.objs[k]), 0);

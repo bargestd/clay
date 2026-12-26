@@ -11,7 +11,7 @@
 // The rule is applied where a pane draws a slider item (ui/panel/Panel.tsx, with the item's unit) and where Clay draws
 // a slider (vendor/sculptor/ui/controls.tsx `Slider`, which the rest go through, and ToolOptions.tsx `MiniSlider`, the
 // options bars'), with no exceptions (Kobina, 9 Nov 2026: the grass pane's large ranges too).
-import { useRef } from 'react';
+import { createContext, useRef } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { ScrubbySlider } from '../vendor/scrubby-slider/scrubby-slider';
 import './scrub.css';
@@ -21,6 +21,10 @@ export const SCRUB_MAX_STEPS = 60;
 /** a range small enough for a scrub field */
 export const fitsScrub = (min: number, max: number, step: number): boolean =>
   Number.isFinite(min) && Number.isFinite(max) && step > 0 && (max - min) / step <= SCRUB_MAX_STEPS + 1e-6;
+
+/** where every number is a scrub field, however large its range: the new frame's Properties (Kobina, 26 Dec 2026: one line
+ *  a row, the number inside its field, no slider under it) */
+export const AllFields = createContext(false);
 
 export interface ScrubFieldProps {
   label: string;

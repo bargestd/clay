@@ -194,6 +194,8 @@ export interface ContextMenuProps {
   /** Client coordinates of the press the menu opened on. */
   readonly at: { readonly x: number; readonly y: number };
   readonly onClose: () => void;
+  /** Accra Flight (26 Dec 2026): what was pressed on, over the rows, where no section of the menu names it */
+  readonly title?: string;
   /** Injected by suites and by anything rendering into a sub-window. */
   readonly viewport?: MenuViewport;
 }
@@ -217,7 +219,7 @@ const windowViewport = (): MenuViewport =>
         height: document.documentElement.clientHeight,
       };
 
-export function ContextMenu({ model, at, onClose, viewport }: Readonly<ContextMenuProps>) {
+export function ContextMenu({ model, at, onClose, title, viewport }: Readonly<ContextMenuProps>) {
   const [cursor, setCursor] = useState<MenuCursor>(MENU_CURSOR_NONE);
   const [placements, setPlacements] = useState<readonly MenuPlacement[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -337,6 +339,7 @@ export function ContextMenu({ model, at, onClose, viewport }: Readonly<ContextMe
         cursor={cursor}
         activeId={active === null ? undefined : rowId(baseId, active)}
         baseId={baseId}
+        title={title}
         placements={placements}
         onKeyDown={onKeyDown}
         registerPane={registerPane}
@@ -354,6 +357,7 @@ interface MenuPaneProps {
   readonly cursor: MenuCursor;
   readonly activeId?: string;
   readonly baseId: string;
+  readonly title?: string;
   readonly placements: readonly MenuPlacement[];
   readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   readonly registerPane: (depth: number, el: HTMLDivElement | null) => void;
@@ -378,6 +382,7 @@ function MenuPane({
   cursor,
   activeId,
   baseId,
+  title,
   placements,
   onKeyDown,
   registerPane,
@@ -415,6 +420,7 @@ function MenuPane({
       }
       onKeyDown={root ? onKeyDown : undefined}
     >
+      {root && title && <div className="ctx-title" role="presentation">{title}</div>}
       {paneGroups(root ? sections : null, pane.rows).map((group, groupIndex) => (
         <div
           key={group.id}
@@ -586,9 +592,13 @@ export function ContextMenuHost() {
     if (openedWith !== undefined && openedWith !== tool) closeContextMenu();
   }, [openedWith, tool]);
 
+  // Accra Flight: a menu starts with the name of what it is for
+  const { hit, selection = [] } = session?.model.context ?? {}, named = session?.model.sections[0]?.label !== undefined;
+  const title = useEditor((s) => (named ? undefined : selection.length > 1 ? `${selection.length} picked` : s.entities[hit?.entityId ?? selection[0]]?.name));
+
   if (session === null || typeof document === 'undefined') return null;
   return createPortal(
-    <ContextMenu model={session.model} at={session.at} onClose={closeContextMenu} />,
+    <ContextMenu model={session.model} at={session.at} title={title} onClose={closeContextMenu} />,
     document.body,
   );
 }

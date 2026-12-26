@@ -25,6 +25,8 @@ function onKeys(e: KeyboardEvent<HTMLDivElement>): void {
   setPanelGroupsOpen(e.currentTarget, open);
 }
 import { ObjectGroup } from '../../../ui/panel/ObjectGroup';
+import { PaneName } from '../../../ui/panel/Panel';
+import { PickedHead } from '../../../frame/Picked';
 
 export default function Inspector() {
   const selected = useSelectedEntities();
@@ -34,13 +36,15 @@ export default function Inspector() {
   if (!e) {
     return (
       <div className="panel-body">
-        <p className="hint">Select something in the view or in Entities to edit its properties.</p>
+        <p className="hint">Pick something in the city or in Entities.</p>
       </div>
     );
   }
 
   return (
+    <PaneName.Provider value={e.name}>
     <div className="panel-body" tabIndex={-1} onKeyDown={onKeys}>
+      <PickedHead picked={selected} />
       {/* Accra Flight: the properties pane. The module that owns the kind draws
           its panel groups (src/editor/panels, as config: src/editor/ui/panel);
           Clay's raw data list is the fallback. The Object group (name, kind,
@@ -58,5 +62,6 @@ export default function Inspector() {
       )}
       {!(Props as { ownsObject?: boolean } | undefined)?.ownsObject && <ObjectGroup key={`object:${e.id}`} entity={e} />}
     </div>
+    </PaneName.Provider>
   );
 }

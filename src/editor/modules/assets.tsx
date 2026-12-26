@@ -1,9 +1,8 @@
-// Assets: what can be placed, as Clay's asset browser offers its own (a card to click, or to drag into the view). A
-// card arms its place tool with that kind; a drag drops one where it lands. The footbridge designs here; extensions
-// add their sections (the plants: src/editor/ext/plants). A placed asset's Properties are src/editor/panels/asset.tsx
+// Assets: what can be placed, as Clay's asset browser offers its own (a card to pick and place, or to drag into the view). Placing
+// arms its tool with that kind; a drag drops one where it lands. The footbridge designs here; extensions
+// add theirs (the plants: src/editor/ext/plants). A placed asset's Properties are src/editor/panels/asset.tsx
 // (its record, drawing and library: src/editor/modules/placedAssets.tsx).
 import { useEditor } from '@sculptor/state/store';
-import { Section } from '@sculptor/ui/controls';
 import { placeAtPoint } from '@sculptor/modules/placement';
 import type { AccraModule } from '../accra';
 import { useTools } from '../tools';
@@ -15,9 +14,11 @@ import { placeCar } from '../carLibrary';
 import { DESIGNS } from '../../roads/footbridge';
 import type { FootbridgeStyle } from '../../roads/types';
 import { assetSectionList } from '../extensions';
-import { AssetCard } from '../ui/AssetCard';
-import { BuildingCards } from './placedBuildings';
-import { afloat, AssetLibrary, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
+import { Browser } from '../frame/Browser';
+import type { BrowseItem, BrowsePage } from '../frame/browse';
+import { armTool, toolBlocked } from '../toolAvailability';
+import { useBuildingItems } from './placedBuildings';
+import { afloat, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, useLibraryItems, warmAssets } from './placedAssets';
 
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */
 export function placeAsset(id: string, point: readonly number[]): void {
@@ -27,51 +28,40 @@ export function placeAsset(id: string, point: readonly number[]): void {
   else if (kind === 'building') { if (arg) t.set({ buildingCategory: arg }); placeAtPoint('place.building', point[0], point[1], point[2]); }
   else if (kind === 'asset') placeLibraryAsset(id.slice(6), point);
   else if (kind === 'footbridge') { t.set({ bridgeStyle: arg in DESIGNS ? arg as FootbridgeStyle : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
+  else if (kind === 'sound') { t.set({ soundId: arg }); if (!toolBlocked('place.sound')) placeAtPoint('place.sound', point[0], point[1], point[2]); }
   else if (kind === 'car' && arg) placeCar(arg, 0, point);
 }
 
-export { AssetCard };
+/** the footbridges' designs, and what is not made yet */
+function useOwnItems(): BrowseItem[] {
+  const tool = useEditor((s) => s.activeTool), style = useTools((s) => s.bridgeStyle);
+  return [
+    ...Object.entries(DESIGNS).map(([k, d]): BrowseItem => ({
+      id: `footbridge:${k}`, name: d.label, cat: 'Footbridges', icon: 'place.structure', words: 'bridge road structure', on: tool === 'place.structure' && style === k,
+      place: () => { useTools.getState().set({ bridgeStyle: k as FootbridgeStyle }); return armTool('place.structure', 'Footbridge'); },
+    })),
+    { id: 'vehicle', name: 'Parked vehicle', cat: 'Coming next', icon: 'streetlife', off: 'The street-life simulation cannot keep a vehicle it did not make yet. The streets\' own are in Entities, Street life.', place: () => false },
+  ];
+}
+function PeoplePage() {
+  return <><PeopleAssets /><Note>The street's Sketchfab people's faces, hairstyles and outfits. Click one to edit it in the people library: a change shows on everyone who wears it.</Note></>;
+}
+function VehiclesPage() {
+  return <><VehicleCards /><Note>The traffic's models: the eight built here and the converted cars. Click one to view it large, at each level of detail, as the game draws it.</Note></>;
+}
 
+/** Assets (src/editor/frame/Browser.tsx): what can be placed, by category; under the line, what opens an editor of its own.
+ *  (Nothing of the traffic's models or the cars is read until its page is opened.) */
 function AssetsPanel() {
-  const tool = useEditor((s) => s.activeTool);
-  const setTool = useEditor((s) => s.setTool);
-  const t = useTools();
-  return (
-    <div className="panel-body">
-      <div className="section"><AssetLibrary /></div>
-      {assetSectionList().map((sec) => <Section key={sec.title} title={sec.title}><sec.Component /></Section>)}
-      <Section title="Buildings"><BuildingCards /></Section>
-      <Section title="People">
-        <PeopleAssets />
-        <Note>The street's Sketchfab people's faces, hairstyles and outfits. Click one to edit it in the people library: a change shows on everyone who wears it.</Note>
-      </Section>
-      {/* (the full-body people are Adam's since 6 Dec 2026: its section, above, opens its window) */}
-      {/* (shut at first: nothing of the traffic's models is read, and no picture drawn, until it is opened) */}
-      <Section title="Vehicles" defaultOpen={false} tip="Every model the traffic draws, at each level of detail, drawn as the game draws it">
-        <VehicleCards />
-        <Note>The traffic's models: the eight built here and the converted cars. Click one to view it large, at each level of detail, as the game draws it.</Note>
-      </Section>
-      {/* (shut at first: nothing of the cars is read until it is opened) */}
-      <Section title="Cars" defaultOpen={false} wide tip="The cars of tools/models (public/data/v1/cars): view each one in the world, at each level of detail">
-        <CarsLibrary />
-      </Section>
-      <Section title="Road structures">
-        <div className="asset-grid">
-          {Object.entries(DESIGNS).map(([k, d]) => (
-            <AssetCard key={k} id={`footbridge:${k}`} icon="place.structure" label="Footbridge" sub={d.label.toLowerCase()} on={tool === 'place.structure' && t.bridgeStyle === k}
-              onClick={() => { t.set({ bridgeStyle: k as FootbridgeStyle }); setTool('place.structure'); }} />
-          ))}
-        </div>
-      </Section>
-      <Section title="Coming next" defaultOpen={false}>
-        <div className="asset-grid">
-          <AssetCard id="vehicle" icon="streetlife" label="Parked vehicle" off="Placed vehicles need the street-life simulation (wasm/accra-sim) to keep agents it did not spawn: the next step" />
-
-        </div>
-        <Note>Vehicles, people and the street-life densities are in Entities → Street life meanwhile.</Note>
-      </Section>
-    </div>
-  );
+  const own = useOwnItems(), more = assetSectionList();
+  // (the sections are registered at the start and stay: the same hooks each time)
+  const added = more.flatMap((s) => s.useItems?.() ?? []);
+  const items = [...useBuildingItems(), ...useLibraryItems(), ...added, ...own];
+  const pages: BrowsePage[] = [
+    ...more.flatMap((s) => (s.Component ? [{ id: `page:${s.title}`, name: s.title, Component: s.Component }] : [])),
+    { id: 'page:people', name: 'People', Component: PeoplePage }, { id: 'page:vehicles', name: 'Vehicles', Component: VehiclesPage }, { id: 'page:cars', name: 'Cars', Component: CarsLibrary },
+  ];
+  return <Browser id="assets" items={items} pages={pages} />;
 }
 
 /** the Assets panel, and the assets placed from Clay's library (kind `asset`: src/editor/modules/placedAssets.tsx) */

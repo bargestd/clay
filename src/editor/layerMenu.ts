@@ -8,6 +8,7 @@ import { useEditor } from '@sculptor/state/store';
 import { openMenuAt } from '@sculptor/ui/ContextMenu';
 import { moduleOf } from './accra';
 import { flyToEntities } from './actions';
+import { keyOf, shown } from './frame/keys';
 import { inspect, inspectionOf } from './inspect';
 
 interface RowActions {
@@ -26,7 +27,7 @@ export function openLayerMenu(e: EntityBase, at: { x: number; y: number }, act: 
     { id: 'hide', kind: MENU_ITEM.ACTION, label: e.visible ? 'Hide' : 'Show', icon: e.visible ? 'eyeOff' : 'eye', run: () => act.setVisible(e.id, !e.visible) },
     { id: 'lock', kind: MENU_ITEM.ACTION, label: e.locked ? 'Unlock' : 'Lock', icon: e.locked ? 'unlock' : 'lock', run: () => act.setLocked(e.id, !e.locked) },
     {
-      id: 'duplicate', kind: MENU_ITEM.ACTION, label: 'Duplicate', icon: 'duplicate', shortcut: 'Ctrl+D',
+      id: 'duplicate', kind: MENU_ITEM.ACTION, label: 'Duplicate', icon: 'duplicate', shortcut: shown(keyOf('duplicate')),
       disabled: copyable ? undefined : 'The game has nothing to copy this into',
       run: () => useEditor.getState().duplicateEntities([e.id]),
     },

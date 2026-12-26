@@ -403,80 +403,17 @@ export default function Hierarchy() {
     setDraftName('Group');
   }, [draftName, groupEntities, selectedIds]);
 
+  // Accra Flight: the list's menu (src/editor/frame/ListHead.tsx) opens and shuts every group, as the keys do
+  useEffect(() => {
+    const f = (e: Event) => { const open = (e as CustomEvent<boolean>).detail; setOpen(new Map([...parentIds(useEditor.getState().entities)].map((id) => [id, open]))); };
+    addEventListener('accra:list-open', f);
+    return () => removeEventListener('accra:list-open', f);
+  }, [setOpen]);
+
   return (
     <div className="hierarchy" tabIndex={-1} onKeyDown={onKeys}>
-      {selectedIds.length > 0 && (
-        <div className="hier-actions">
-          {/* Structuring verbs on the left, destructive/copying ones on the
-              right, so the two that cannot be undone by re-selecting are not
-              adjacent to the three that can. */}
-          <div className="hier-action-group">
-            {/* Accra Flight: the list scrolled to the selected layer (the first in the list) */}
-            <ActionButton
-              icon="scrollToSelected"
-              label="Scroll to selected"
-              detail={selectedIds.length > 1 ? 'show the first of the selected entities in the list' : 'show the selected entity in the list'}
-              onClick={scrollToSelected}
-            />
-            {naming ? (
-              <input
-                className="hier-name-input"
-                autoFocus
-                value={draftName}
-                aria-label="Group name"
-                onChange={(event) => setDraftName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') commitGroup();
-                  if (event.key === 'Escape') setNaming(false);
-                }}
-                onBlur={() => setNaming(false)}
-              />
-            ) : (
-              <ActionButton
-                icon="groupSelection"
-                label="Group"
-                detail="collect the selection into a named folder"
-                onClick={() => setNaming(true)}
-              />
-            )}
-            <ActionButton
-              icon="ungroup"
-              label="Ungroup"
-              detail={
-                ungroupable.length > 0
-                  ? 'dissolve the selected group(s); their contents stay where they are'
-                  : 'select a group with contents to ungroup'
-              }
-              disabled={ungroupable.length === 0}
-              onClick={() => ungroupEntities(ungroupable)}
-            />
-            <ActionButton
-              icon="combine"
-              label="Merge"
-              detail={merge.ok ? merge.summary : merge.reason}
-              disabled={!merge.ok}
-              onClick={() => mergeEntities([...selectedIds])}
-            />
-          </div>
-          <div className="hier-action-group hier-action-group-end">
-            <ActionButton
-              icon="duplicate"
-              label="Duplicate"
-              detail={countedDetail('copy', selectedIds.length)}
-              onClick={() => duplicateEntities([...selectedIds])}
-            />
-            {/* Acts on the whole selection, unlike the trash on an individual
-                row — that one still deletes only the row it sits on. */}
-            <ActionButton
-              icon="delete"
-              label="Delete"
-              danger
-              detail={countedDetail('remove', selectedIds.length)}
-              onClick={() => remove([...selectedIds])}
-            />
-          </div>
-        </div>
-      )}
+      {/* Accra Flight (Kobina, 18 Oct 2026): the search and the kinds-and-groups list, at the list's head since 26 Dec 2026 */}
+      <LayersFoot applied={q} onQuery={onQuery} found={found ? found.matches.size : null} entities={entities} boxHeight={view.height} />
       <div
         className="hier-list"
         ref={listRef}
@@ -519,8 +456,78 @@ export default function Hierarchy() {
         ))}
         {windowed && last < rows.length && <div style={{ height: (rows.length - last) * rowH.current }} />}
       </div>
-      {/* Accra Flight (Kobina, 18 Oct 2026): the search and the kinds-and-groups list, pinned to the panel's foot */}
-      <LayersFoot applied={q} onQuery={onQuery} found={found ? found.matches.size : null} entities={entities} boxHeight={view.height} />
+      {/* (the foot is always there, greyed with nothing picked, so the list never changes height) */}
+      <div className="hier-actions" inert={!selectedIds.length}>
+        {/* Structuring verbs on the left, destructive/copying ones on the
+            right, so the two that cannot be undone by re-selecting are not
+            adjacent to the three that can. */}
+        <div className="hier-action-group">
+          {/* Accra Flight: the list scrolled to the selected layer (the first in the list) */}
+          <ActionButton
+            icon="scrollToSelected"
+            label="Scroll to selected"
+            detail={selectedIds.length > 1 ? 'show the first of the selected entities in the list' : 'show the selected entity in the list'}
+            onClick={scrollToSelected}
+          />
+          {naming ? (
+            <input
+              className="hier-name-input"
+              autoFocus
+              value={draftName}
+              aria-label="Group name"
+              onChange={(event) => setDraftName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') commitGroup();
+                if (event.key === 'Escape') setNaming(false);
+              }}
+              onBlur={() => setNaming(false)}
+            />
+          ) : (
+            <ActionButton
+              icon="groupSelection"
+              label="Group"
+              detail="collect the selection into a named folder"
+              onClick={() => setNaming(true)}
+            />
+          )}
+          <ActionButton
+            icon="ungroup"
+            label="Ungroup"
+            detail={
+              ungroupable.length > 0
+                ? 'dissolve the selected group(s); their contents stay where they are'
+                : 'select a group with contents to ungroup'
+            }
+            disabled={ungroupable.length === 0}
+            onClick={() => ungroupEntities(ungroupable)}
+          />
+          <ActionButton
+            icon="combine"
+            label="Merge"
+            detail={merge.ok ? merge.summary : merge.reason}
+            disabled={!merge.ok}
+            onClick={() => mergeEntities([...selectedIds])}
+          />
+        </div>
+        <div className="hier-action-group hier-action-group-end">
+          <ActionButton
+            icon="duplicate"
+            label="Duplicate"
+            detail={countedDetail('copy', selectedIds.length)}
+            onClick={() => duplicateEntities([...selectedIds])}
+          />
+          {/* Acts on the whole selection, unlike the trash on an individual
+              row — that one still deletes only the row it sits on. */}
+          <ActionButton
+            icon="delete"
+            label="Delete"
+            danger
+            detail={countedDetail('remove', selectedIds.length)}
+            onClick={() => remove([...selectedIds])}
+          />
+        </div>
+        <span className="hier-picked">{selectedIds.length.toLocaleString()} picked</span>
+      </div>
     </div>
   );
 }

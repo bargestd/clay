@@ -32,9 +32,9 @@ try {
   await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets'));
   await page.waitForTimeout(1200);
   const n0 = asked.length;
-  const title = page.locator('.section-title', { hasText: /^\W*Vehicles$/ });
-  await title.first().scrollIntoViewIfNeeded();
-  await title.first().click();
+  const title = page.locator('.fr-br nav button', { hasText: /^Vehicles\b/ });
+  await title.last().scrollIntoViewIfNeeded();
+  await title.last().click();
   const t0 = Date.now();
   await page.waitForFunction(() => { const i = [...document.querySelectorAll('.veh-card img')]; return i.length > 10 && i.every((x) => x.complete && x.naturalWidth > 0); }, null, { timeout: 60000, polling: 200 });
   console.log(`opened: ${await page.locator('.veh-card').count()} cards, their pictures in ${Date.now() - t0} ms; asked`, JSON.stringify(asked.slice(n0)));

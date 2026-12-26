@@ -8,17 +8,14 @@ import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
 import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
 import { FIXED, bindings, clash, comboOf, firstKey, keyOf, resetKeys, setKey, shown, useKeys, type Binding } from './keys';
-import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet } from './prefs';
+import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type Where } from './prefs';
 import { useSoundView } from './soundView';
 
 const PAGES = [
-  { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keyboard', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
+  { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keymap', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
   { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
 ];
 
-function Row({ name, note, children }: { name: string; note?: string; children: ReactNode }) {
-  return <div className="fr-sr"><div><b>{name}</b>{note && <p>{note}</p>}</div>{children}</div>;
-}
 function Seg<T extends string | number>({ name, value, options, onChange }: { name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return <span className="fr-seg" role="radiogroup" aria-label={name}>{options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</span>;
 }
@@ -26,30 +23,59 @@ function Switch({ name, value, onChange }: { name: string; value: boolean; onCha
   return <button type="button" role="switch" aria-checked={value} aria-label={name} className={`fr-sw ${value ? 'on' : ''}`} onClick={() => onChange(!value)}><i /></button>;
 }
 
-function Interface() {
-  const f = useFrame(), set = (p: Partial<FrameSet>) => setFrame(p);
+/** the screen in small, the part in question lit: [x, y, w, h, class] over 132 × 78 */
+type Box5 = [number, number, number, number, string?];
+const SCREENS: Record<string, Box5[]> = {
+  left: [[4, 14, 30, 56, 'a'], [37, 14, 54, 56, 'v'], [94, 14, 26, 56], [123, 14, 5, 56]],
+  dock: [[4, 14, 87, 56, 'v'], [94, 14, 26, 17, 'a'], [94, 33, 26, 20], [94, 55, 26, 15], [123, 14, 5, 17, 'a'], [123, 33, 5, 20], [123, 55, 5, 15]],
+  window: [[4, 14, 20, 56], [27, 14, 68, 56, 'v'], [98, 14, 30, 56], [30, 20, 72, 44, 'a']],
+  bottom: [[4, 14, 20, 34], [27, 14, 68, 34, 'v'], [98, 14, 30, 34], [4, 51, 124, 20, 'a']],
+};
+function Pics<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <>
-      <Row name="The list" note="A pane of its own on the left, or a tab in the dock">
-        <Seg name="The list" value={f.list} options={[['left', 'Left pane'], ['dock', 'Dock tab']]} onChange={(list) => set({ list, listOpen: true })} /></Row>
-      <Row name="Assets" note="A window over the view, or a pane along the bottom you can size">
-        <Seg name="Assets" value={f.assets} options={[['window', 'Window'], ['bottom', 'Bottom pane']]} onChange={(w) => setWhere('assets', w)} /></Row>
-      <Row name="Sounds"><Seg name="Sounds" value={f.sound} options={[['window', 'Window'], ['bottom', 'Bottom pane']]} onChange={(w) => setWhere('sound', w)} /></Row>
-      <Row name="Button size" note="The toolbox, the camera bar and the dock's tabs">
-        <Seg name="Button size" value={f.size} options={[[26, 'Small'], [30, 'Medium'], [36, 'Large']]} onChange={(size) => set({ size })} /></Row>
-      <Row name="Names on hover"><Seg name="Names on hover" value={f.tips} options={[['on', 'At once'], ['slow', 'After a moment'], ['off', 'Never']]} onChange={(tips) => set({ tips })} /></Row>
-      <Row name="Say what to do next" note="The grey line at the end of the options bar"><Switch name="Say what to do next" value={f.next} onChange={(next) => set({ next })} /></Row>
-      <Row name="Open Properties when something is picked"><Switch name="Open Properties when something is picked" value={f.openOnPick} onChange={(openOnPick) => set({ openOnPick })} /></Row>
-      <Row name="Less motion" note="No fades and no sliding in the editor"><Switch name="Less motion" value={f.calm} onChange={(calm) => set({ calm })} /></Row>
-      <Row name="Start the layout again" note="The dock's groups, the windows, the toolbox's place and everything on this page">
-        <button type="button" className="fr-bt" onClick={() => { resetDocks(); setWhere('assets', 'window'); setWhere('sound', 'window'); setFrame({ ...FRAME_DEFAULTS }); }}>Reset</button></Row>
-    </>
+    <span className="fr-pics" role="radiogroup" aria-label={name}>
+      {options.map(([v, l]) => (
+        <button key={v} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
+          <svg viewBox="0 0 132 78" aria-hidden="true"><rect width="132" height="78" className="b" /><rect x="4" y="4" width="124" height="7" rx="2" />
+            {SCREENS[v].map(([x, y, w, h, c]) => <rect key={`${x} ${y}`} x={x} y={y} width={w} height={h} rx="2" className={c} />)}</svg>
+          {l}</button>
+      ))}
+    </span>
   );
 }
 
-function Keys() {
+/** one setting: what it is, its control, and how it came (given: a changed one can be put back alone) */
+interface Set1 { name: string; note?: string; big?: boolean; at: ReactNode; back?: () => void }
+interface Group { title: string; rows: Set1[] }
+const Row = ({ name, note, big, at, back }: Set1) => (
+  <div className={`fr-sr ${big ? 'big' : ''}`}><div><b>{name}</b>{note && <p>{note}</p>}</div>
+    {back && <button type="button" className="fr-ib" title="Back to how it came" aria-label={`${name}: back to how it came`} onClick={back}><Icon name="undo" size={13} /></button>}{at}</div>
+);
+
+function useInterface(): Group[] {
+  const f = useFrame();
+  const back = <K extends keyof FrameSet>(k: K) => (f[k] === FRAME_DEFAULTS[k] ? undefined : () => (k === 'assets' || k === 'sound' ? setWhere(k, 'window') : setFrame({ [k]: FRAME_DEFAULTS[k] })));
+  const sw = (k: 'next' | 'openOnPick' | 'calm', name: string, note?: string): Set1 => ({ name, note, back: back(k), at: <Switch name={name} value={f[k]} onChange={(v) => setFrame({ [k]: v })} /> });
+  const WHERE: [Where, string][] = [['window', 'A window'], ['bottom', 'Along the bottom']];
+  return [
+    { title: 'Where things are', rows: [
+      { name: 'The list', note: 'Entities, and each other workspace’s own list', big: true, back: back('list'), at: <Pics name="The list" value={f.list} options={[['left', 'A pane on the left'], ['dock', 'A tab in the dock']]} onChange={(list) => setFrame({ list, listOpen: true })} /> },
+      { name: 'Assets open as', note: 'Drag the pane’s top edge to size it', big: true, back: back('assets'), at: <Pics name="Assets open as" value={f.assets} options={WHERE} onChange={(w) => setWhere('assets', w)} /> },
+      { name: 'Sounds open as', big: true, back: back('sound'), at: <Pics name="Sounds open as" value={f.sound} options={WHERE} onChange={(w) => setWhere('sound', w)} /> },
+    ] },
+    { title: 'How it feels', rows: [
+      { name: 'Tool, camera and tab buttons', back: back('size'), at: <Seg name="Button size" value={f.size} options={[[26, 'Small'], [30, 'Normal'], [36, 'Large']]} onChange={(size) => setFrame({ size })} /> },
+      { name: 'Name and key on hover', back: back('tips'), at: <Seg name="Name and key on hover" value={f.tips} options={[['on', 'At once'], ['slow', 'After a moment'], ['off', 'Never']]} onChange={(tips) => setFrame({ tips })} /> },
+      sw('next', 'Say what to do next', 'The grey line at the end of the options bar'),
+      sw('openOnPick', 'Picking a thing opens its Properties'),
+      sw('calm', 'Less movement', 'No fades and no sliding in the editor'),
+    ] },
+  ];
+}
+
+function Keys({ q }: { q: string }) {
   useKeys((s) => s.set);
-  const [q, setQ] = useState(''), [rec, setRec] = useState<string | null>(null);
+  const [rec, setRec] = useState<string | null>(null);
   const [no, setNo] = useState<{ at: string; key: string; why?: string; with: Binding[] } | null>(null);
   // (the press is taken before anything else hears it, the editor's own keys included)
   useEffect(() => {
@@ -71,11 +97,10 @@ function Keys() {
   const groups = [...new Set(list.map((b) => b.group))];
   return (
     <>
-      <div className="fr-kt"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an action or a key" aria-label="Find an action or a key" />
-        <button type="button" className="fr-bt" onClick={() => { resetKeys(); setNo(null); }}>Put every key back</button></div>
-      <p className="fr-t3">Click a key, then press the new one. Del clears it, Esc leaves it.</p>
+      {!w && <div className="fr-kt"><p className="fr-t3">Click a key, then press the new one. Del clears it, Esc leaves it.</p>
+        <button type="button" className="fr-bt" onClick={() => { resetKeys(); setNo(null); }}>Put every key back</button></div>}
       {groups.map((g) => (
-        <div key={g} className="fr-kg"><h6>{g}</h6>
+        <div key={g} className="fr-kg"><h4>{g}</h4>
           {list.filter((b) => b.group === g).map((b) => (
             <div key={b.at} className="fr-kr">
               {b.icon && <Icon name={b.icon} />}<span>{b.name}</span>
@@ -92,56 +117,63 @@ function Keys() {
           ))}
         </div>
       ))}
-      {!w && <div className="fr-kg"><h6>Fixed</h6>{FIXED.map((f) => <div key={f.name} className="fr-kr fixed"><span>{f.name}</span><span className="fr-kc"><kbd>{shown(f.key)}</kbd></span></div>)}</div>}
-      {!list.length && <p className="fr-t3">Nothing by that name.</p>}
+      {!w && <div className="fr-kg"><h4>Fixed</h4>{FIXED.map((f) => <div key={f.name} className="fr-kr fixed"><span>{f.name}</span><span className="fr-kc"><kbd>{shown(f.key)}</kbd></span></div>)}</div>}
     </>
   );
 }
 
-function Camera() {
+function useCamera(): Group[] {
   const v = useEditor((s) => s.zoomSpeed), set = useEditor((s) => s.setZoomSpeed);
-  return (
-    <>
-      <Row name="Zoom speed" note="The wheel, the Zoom tool and the zoom keys">
-        <span className="fr-rng"><input type="range" aria-label="Zoom speed" min={MIN_ZOOM_SPEED} max={MAX_ZOOM_SPEED} step={0.05} value={v} onChange={(e) => set(Number(e.target.value))} /><b>{v.toFixed(2)}×</b></span></Row>
-      <Row name="Keys" note={`Orbit ${shown(keyOf('orbit')) || 'none'}, Pan ${shown(keyOf('pan')) || 'none'}, Fly ${shown(keyOf('fly')) || 'none'}`}>
-        <button type="button" className="fr-bt" onClick={() => useOpenNow.setState({ page: 'keys' })}>Change</button></Row>
-    </>
-  );
+  return [{ title: 'Moving about', rows: [
+    { name: 'Zoom speed', note: 'The wheel, the Zoom tool and the zoom keys', back: v === 1 ? undefined : () => set(1),
+      at: <span className="fr-rng"><input type="range" aria-label="Zoom speed" min={MIN_ZOOM_SPEED} max={MAX_ZOOM_SPEED} step={0.05} value={v} onChange={(e) => set(Number(e.target.value))} /><b>{v.toFixed(2)}×</b></span> },
+    { name: 'Camera keys', note: `Orbit ${shown(keyOf('orbit')) || 'none'}, Pan ${shown(keyOf('pan')) || 'none'}, Fly ${shown(keyOf('fly')) || 'none'}`,
+      at: <button type="button" className="fr-bt" onClick={() => useOpenNow.setState({ page: 'keys' })}>Change</button> },
+  ] }];
 }
-function Picture() {
+function usePicture(): Group[] {
   const h = host(), [hold, setHold] = useState(h.frameHold.enabled), [perf, setPerf] = useState(h.perf.visible);
-  return (
-    <>
-      <Row name="Hold the screen's rate" note="Draws the city a little smaller when a frame would be late"><Switch name="Hold the screen's rate" value={hold} onChange={(v) => { h.frameHold.setEnabled(v); setHold(v); }} /></Row>
-      <Row name="Performance overlay"><Switch name="Performance overlay" value={perf} onChange={(v) => { if (v !== h.perf.visible) h.perf.toggle(); setPerf(v); }} /></Row>
-      <Row name="Quality" note="Reloads the page where you are; save first">
-        <Seg name="Quality" value={h.q.preset} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]} onChange={(q) => h.reloadHere((u) => u.searchParams.set('q', q))} /></Row>
-    </>
-  );
+  return [{ title: 'While editing', rows: [
+    { name: 'Quality', note: 'Reloads the page where you are; save first',
+      at: <Seg name="Quality" value={h.q.preset} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]} onChange={(q) => h.reloadHere((u) => u.searchParams.set('q', q))} /> },
+    { name: 'Hold the screen’s rate', note: 'Draws the city a little smaller when a frame would be late', at: <Switch name="Hold the screen’s rate" value={hold} onChange={(v) => { h.frameHold.setEnabled(v); setHold(v); }} /> },
+    { name: 'Show the performance overlay', at: <Switch name="Show the performance overlay" value={perf} onChange={(v) => { if (v !== h.perf.visible) h.perf.toggle(); setPerf(v); }} /> },
+  ] }];
 }
-function Sound() {
+function useSound(): Group[] {
   const on = useSyncExternalStore(onSoundOn, soundOn), v = useSoundView();
-  return (
-    <>
-      <Row name="The game's sound"><Switch name="The game's sound" value={on} onChange={setSoundOn} /></Row>
-      <Row name="Show sound in the view" note={`How far each placed sound carries${keyOf('soundview') ? ` (${shown(keyOf('soundview'))})` : ''}. Its options are in Debug, Sound`}><Switch name="Show sound in the view" value={v.on} onChange={(x) => v.put({ on: x })} /></Row>
-    </>
-  );
+  return [{ title: 'Listening', rows: [
+    { name: 'The game’s sound', at: <Switch name="The game’s sound" value={on} onChange={setSoundOn} /> },
+    { name: 'Show sound in the view', note: `How far each placed sound carries${keyOf('soundview') ? ` (${shown(keyOf('soundview'))})` : ''}. Its options are in Debug, Sound`, at: <Switch name="Show sound in the view" value={v.on} onChange={(x) => v.put({ on: x })} /> },
+  ] }];
 }
 
 export function Settings() { return useOpenNow((s) => s.modal === 'settings') ? <Box /> : null; }
 function Box() {
-  const page = useOpenNow((s) => s.page), now = PAGES.find((p) => p.id === page) ?? PAGES[0];
+  const page = useOpenNow((s) => s.page), now = PAGES.find((p) => p.id === page) ?? PAGES[0], [q, setQ] = useState(''), w = q.toLowerCase().trim();
+  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound() };
+  // (a search looks through every page at once, and the keys)
+  const found = !w ? [] : PAGES.flatMap((p) => {
+    const rows = (all[p.id] ?? []).flatMap((g) => g.rows.filter((r) => `${p.name} ${g.title} ${r.name} ${r.note ?? ''}`.toLowerCase().includes(w)));
+    return rows.length ? [{ title: p.name, rows }] : [];
+  });
+  const keys = !!w && bindings().some((b) => `${b.name} ${b.group} ${shown(b.key)}`.toLowerCase().includes(w));
+  const go = (id: string) => { setQ(''); useOpenNow.setState({ page: id }); };
+  const list = (gs: Group[]) => gs.map((g) => <section key={g.title}><h4>{g.title}</h4>{g.rows.map((r) => <Row key={r.name} {...r} />)}</section>);
   return (
     <div className="fr-veil" onPointerDown={(e) => { if (e.target === e.currentTarget) closeModal(); }}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeModal(); } }}>
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (q) setQ(''); else closeModal(); } }}>
       <div className="fr-mod fr-sets" role="dialog" aria-modal="true" aria-label="Settings">
-        <header><h2>Settings</h2><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={closeModal}><Icon name="x" /></button></header>
-        <nav>{PAGES.map((p) => <button key={p.id} type="button" className={p === now ? 'on' : ''} onClick={() => useOpenNow.setState({ page: p.id })}><Icon name={p.icon} />{p.name}</button>)}</nav>
-        <div className="fr-page su-thin" key={now.id}>
-          <h3>{now.name}</h3>
-          {now.id === 'ui' ? <Interface /> : now.id === 'keys' ? <Keys /> : now.id === 'camera' ? <Camera /> : now.id === 'picture' ? <Picture /> : <Sound />}
+        <header><h2>Settings</h2>
+          <label className="fr-bfind"><Icon name="fr.search" size={13} /><input value={q} autoFocus placeholder="Search settings and keys" aria-label="Search settings and keys" onChange={(e) => setQ(e.target.value)} /></label>
+          <span className="fr-sp" /><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={closeModal}><Icon name="x" /></button></header>
+        <nav>{PAGES.map((p) => <button key={p.id} type="button" className={!w && p === now ? 'on' : ''} onClick={() => go(p.id)}><Icon name={p.icon} />{p.name}</button>)}
+          <span className="fr-sp" />
+          <button type="button" title="The dock's groups, the windows, the toolbox's place and everything on the Interface page"
+            onClick={() => { resetDocks(); setWhere('assets', 'window'); setWhere('sound', 'window'); setFrame({ ...FRAME_DEFAULTS }); }}><Icon name="undo" />Reset the layout</button></nav>
+        <div className="fr-page su-thin" key={w ? 'q' : now.id}>
+          {w ? <>{list(found)}{keys && <Keys q={q} />}{!found.length && !keys && <p className="fr-t3">Nothing by that name.</p>}</>
+            : now.id === 'keys' ? <Keys q="" /> : list(all[now.id])}
         </div>
       </div>
     </div>

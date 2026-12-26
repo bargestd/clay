@@ -1,10 +1,10 @@
 /** Small reusable, dependency-free control widgets used across all panels. */
-import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, useState } from 'react';
+import { Children, cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import RangeSlider from './RangeSlider';
 import { HintChip, type HintTone } from './Hint';
 import { Icon } from './icons';
-import { ScrubField, fitsScrub } from '../../../ui/ScrubField'; // ACCRA: Kobina's scrub field for small ranges
+import { AllFields, ScrubField, fitsScrub } from '../../../ui/ScrubField'; // ACCRA: Kobina's scrub field for small ranges
 import { browserPreferenceStore, readPreference, writePreference } from '../state/preferences';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -42,8 +42,10 @@ export function Slider({
   /** Called when that gesture ends — see `RangeSliderProps.onEditEnd`. */
   onEditEnd?: () => void;
 }) {
-  // ACCRA: a range of few steps is Kobina's scrub field (src/editor/ui/ScrubField.tsx, `fitsScrub`; 9 Nov 2026)
-  if (fitsScrub(min, max, step)) {
+  // ACCRA: a range of few steps is Kobina's scrub field (src/editor/ui/ScrubField.tsx, `fitsScrub`; 9 Nov 2026), and
+  // every one in Properties (`AllFields`; 26 Dec 2026)
+  const all = useContext(AllFields);
+  if (all || fitsScrub(min, max, step)) {
     return <ScrubField label={label} value={value} min={min} max={max} step={step} onChange={onChange} history={false} onStart={onEditStart} onEnd={onEditEnd} />;
   }
   return (
@@ -259,6 +261,12 @@ function keepOpen(key: string, open: boolean, byDefault: boolean): void {
   writePreference(openPrefs, OPEN_KEY, all);
 }
 
+/** ACCRA: "Sedans · 7": the count after a band's name is the quieter grey (the text itself as it was) */
+const bandName = (name: string): ReactNode => {
+  const m = /^(.*?)( · )([\d,]+)$/.exec(name);
+  return m ? <>{m[1]}<i>{m[2]}</i><small>{m[3]}</small></> : name;
+};
+
 export function PanelGroup({
   kind,
   title,
@@ -269,7 +277,10 @@ export function PanelGroup({
   className,
   onHeadKeyDown,
   stateKey,
+  bare,
 }: {
+  /** ACCRA: no head and always open: the band named after the thing picked, whose name is over the pane already */
+  bare?: boolean;
   /** ACCRA: `plain`, a band of its own subject (neither adding to the world nor the selection) */
   kind: 'create' | 'selection' | 'plain';
   /** Defaults to the band's own name; a selection band should pass what is selected. */
@@ -313,13 +324,14 @@ export function PanelGroup({
     bandListeners.add(f);
     return () => { bandListeners.delete(f); };
   }, []);
+  if (bare) return <div ref={ref} className="panel-group panel-group-bare"><div className="panel-group-body">{children}</div></div>;
   const name = title ?? (kind === 'create' ? 'Add to scene' : kind === 'plain' ? '' : 'Selected');
   return (
     <div ref={ref} className={`panel-group panel-group-${kind}${hue ? ' panel-group-hued' : ''}${open ? '' : ' panel-group-collapsed'}${className ? ` ${className}` : ''}`}
       style={hue ? ({ '--group-hue': hue } as CSSProperties) : undefined}>
       {grip}
       <button type="button" className="panel-group-label" onClick={() => put(!open)} onKeyDown={onHeadKeyDown} aria-expanded={open}>
-        <span className="panel-group-name">{name}</span>
+        <span className="panel-group-name">{bandName(name)}</span>
         <Icon name="chevronDown" size={12} strokeWidth={2.5} className="panel-group-chev" />
       </button>
       {open && <div className="panel-group-body">{children}</div>}

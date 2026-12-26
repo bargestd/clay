@@ -12,11 +12,13 @@
 // and the road surface; Clay's own road bars (Road, Paint Road) came back with its roads (14 Oct 2026), Add Spline
 // Road putting the road where you look. Clay's sculpt, paint, river, rock and power-line bars are gone with those tools.
 import { NextLine, ToolChip } from '../../../frame/OptionsBar';
+import { Axes, BarRow, MainFields, Ranged } from '../../../frame/BarFields';
+import { Icon } from './icons';
+import { iconFor } from './LayerRow';
 import { RoadCreate } from '../../../panels/roads';
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import RangeSlider from './RangeSlider';
-import { ScrubField, fitsScrub } from '../../../ui/ScrubField'; // ACCRA: Kobina's scrub field for small ranges
 import { Hint } from './Hint';
 import { CURVE_TRACK_STEPS, curvedToValue, snapToStep, valueToCurve } from './sliderCurve';
 import { useTools } from '../../../tools';
@@ -99,16 +101,14 @@ export function MiniSlider({
     console.warn(`MiniSlider "${label}": expected a number, got ${String(value)} — falling back to ${min}.`);
   }
   // ACCRA: a straight range of few steps is Kobina's scrub field (src/editor/ui/ScrubField.tsx, `fitsScrub`; 9 Nov 2026)
-  if (curve === 1 && fitsScrub(min, max, step)) {
-    return <ScrubField variant="bar" label={label} value={usable} min={min} max={max} step={step} onChange={onChange} history={false} />;
+  // (26 Dec 2026: every straight one, its label before it; a curved one keeps the track that knows its curve)
+  if (curve === 1) {
+    return <label className="to-field"><span>{label}</span><Ranged label={label} value={usable} min={min} max={max} step={step} onChange={onChange} /></label>;
   }
   return (
     <label className="to-field">
       <span>{label}</span>
-      {curve === 1 ? (
-        <RangeSlider value={usable} min={min} max={max} step={step} onChange={onChange} size="sm" showValue={false} />
-      ) : (
-        <RangeSlider
+      <div className="to-curve"><RangeSlider
           value={Math.round(valueToCurve(usable, min, max, curve) * CURVE_TRACK_STEPS)}
           min={0}
           max={CURVE_TRACK_STEPS}
@@ -119,8 +119,7 @@ export function MiniSlider({
           size="sm"
           showValue={false}
         />
-      )}
-      <b>{step < 1 ? usable.toFixed(2) : usable}</b>
+      <b>{step < 1 ? usable.toFixed(2) : usable}</b></div>
     </label>
   );
 }
@@ -165,36 +164,6 @@ function MiniToggle({ label, value, onChange }: { label: string; value: boolean;
   );
 }
 
-function ToVec3({
-  value,
-  step = 0.5,
-  onChange,
-}: {
-  value: [number, number, number];
-  step?: number;
-  onChange: (v: [number, number, number]) => void;
-}) {
-  return (
-    <div className="to-vec3">
-      {(['X', 'Y', 'Z'] as const).map((ax, i) => (
-        <label key={ax} className="to-vec3-field">
-          <span>{ax}</span>
-          <input
-            type="number"
-            step={step}
-            value={Number(value[i].toFixed(3))}
-            onChange={(e) => {
-              const next = [...value] as [number, number, number];
-              next[i] = parseFloat(e.target.value) || 0;
-              onChange(next);
-            }}
-          />
-        </label>
-      ))}
-    </div>
-  );
-}
-
 function Col({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <div className="to-col">
@@ -209,7 +178,6 @@ export default function ToolOptions() {
   const navMode = useEditor((s) => s.navMode);
   const cameraMode = useEditor((s) => s.cameraMode);
   const updateEntity = useEditor((s) => s.updateEntity);
-  const pushHistory = useEditor((s) => s.pushHistory);
   const blocks = useEditor((s) => s.blocks);
   const isolated = useEditor((s) => s.isolated);
   const isolate = useEditor((s) => s.isolate);
@@ -226,9 +194,9 @@ export default function ToolOptions() {
   const setZoomSpeed = useEditor((s) => s.setZoomSpeed);
 
   /* ---- transform columns (shared) ---- */
-  const posCol = (e: EntityBase) => <Col title="Position"><ToVec3 value={e.position} onChange={(v) => { pushHistory('Move'); updateEntity(e.id, { position: v }); }} /></Col>;
-  const rotCol = (e: EntityBase) => <Col title="Rotation"><ToVec3 value={e.rotation} step={0.05} onChange={(v) => { pushHistory('Turn'); updateEntity(e.id, { rotation: v }); }} /></Col>;
-  const sclCol = (e: EntityBase) => <Col title="Scale"><ToVec3 value={e.scale} step={0.1} onChange={(v) => { pushHistory('Stretch'); updateEntity(e.id, { scale: v }); }} /></Col>;
+  const posCol = (e: EntityBase) => <Col title="Position"><Axes undo="Move" step={0.1} digits={1} value={e.position} onChange={(v) => { updateEntity(e.id, { position: v }); }} /></Col>;
+  const rotCol = (e: EntityBase) => <Col title="Rotation"><Axes undo="Turn" step={0.01} digits={2} value={e.rotation} onChange={(v) => { updateEntity(e.id, { rotation: v }); }} /></Col>;
+  const sclCol = (e: EntityBase) => <Col title="Scale"><Axes undo="Stretch" step={0.01} digits={2} value={e.scale} onChange={(v) => { updateEntity(e.id, { scale: v }); }} /></Col>;
 
   /* ---- per-kind editors (reused by place tools and the Select tool) ---- */
   /**
@@ -326,6 +294,8 @@ export default function ToolOptions() {
     </>
   );
 
+  const nameOf = (e: EntityBase) => <span className="to-name" title={e.name}><Icon name={iconFor(e)} size={14} />{selected.length > 1 ? `${selected.length} picked` : e.name}</span>;
+
   let content: React.ReactNode = null;
   /**
    * A tool with nothing selected yet. The name has to stay on the face of the
@@ -371,12 +341,13 @@ export default function ToolOptions() {
         : needsSelection(tool === 'scale' ? 'stretch' : tool === 'rotate' ? 'turn' : tool);
     } else {
       const g = gizmoFor(e);
-      content = e.kind === 'road' && tool === 'select' ? <><span className="to-name">{e.name}</span>{editRoad(e)}</> : (
+      content = e.kind === 'road' && tool === 'select' ? <>{nameOf(e)}{editRoad(e)}</> : (
         <>
-          <span className="to-name">{e.name}</span>
+          {nameOf(e)}
           {g?.translate && (tool === 'select' || tool === 'move') && posCol(e)}
           {g?.rotate && (tool === 'select' || tool === 'rotate') && rotCol(e)}
           {g?.scale && (tool === 'select' || tool === 'scale') && sclCol(e)}
+          {tool === 'select' && selected.length === 1 && <MainFields e={e} />}
           {!g && <Hint>its properties are on the right; it does not move</Hint>}
         </>
       );
@@ -623,7 +594,7 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">sound</span>
-        <MiniSelect label="Sound" value={t.soundId} options={SOUND_CATALOGUE.map((d) => ({ value: d.id, label: `${d.icon} ${d.name}` }))} onChange={(v) => t.set({ soundId: v })} />
+        <MiniSelect label="Sound" value={t.soundId} options={SOUND_CATALOGUE.map((d) => ({ value: d.id, label: d.name }))} onChange={(v) => t.set({ soundId: v })} />
         <Hint>click the ground to put it down · heard in play, louder the nearer, from its side · its reach, level and hours in Properties, with a preview</Hint>
       </>
     );
@@ -716,5 +687,5 @@ export default function ToolOptions() {
   // (26 Dec 2026: the bar begins with the tool in hand and ends with what to do next: src/editor/frame/OptionsBar.tsx; a
   // `.to-name` is shown only where it names what is picked)
   const picked = !navMode && selected.length > 0 && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale');
-  return <div className={`tool-options ${picked ? 'to-picked' : ''}`}><ToolChip />{content}<SelectionTail /><NextLine /></div>;
+  return <div className={`tool-options fr-opts ${picked ? 'to-picked' : ''}`}><ToolChip /><BarRow>{content}</BarRow><SelectionTail />{!picked && <NextLine />}</div>;
 }

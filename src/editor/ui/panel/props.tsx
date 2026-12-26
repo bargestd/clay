@@ -8,7 +8,7 @@ import type { GroupItem, Items } from './items';
 import { Panel } from './Panel';
 import { OBJECT, ObjectGroup } from './ObjectGroup';
 
-export type PaneComponent = ComponentType<{ entity: EntityBase }> & { ownsObject?: boolean };
+export type PaneComponent = ComponentType<{ entity: EntityBase }> & { ownsObject?: boolean; build?: (e: EntityBase) => Items };
 
 export function panelProps(build: (e: EntityBase) => Items): PaneComponent {
   const PanelProps: PaneComponent = function PanelProps({ entity }: { entity: EntityBase }) {
@@ -17,5 +17,7 @@ export function panelProps(build: (e: EntityBase) => Items): PaneComponent {
   };
   // (the Inspector leaves its own Object group out)
   PanelProps.ownsObject = true;
+  // (the options bar takes the pane's first few choices and numbers: src/editor/frame/BarFields.tsx)
+  PanelProps.build = build;
   return PanelProps;
 }

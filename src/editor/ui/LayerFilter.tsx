@@ -306,7 +306,7 @@ export function LayersFoot({
           ref={inputRef}
           type="text"
           value={text}
-          placeholder="Search entities"
+          placeholder="Search"
           aria-label="Search entities by name or kind"
           spellCheck={false}
           autoComplete="off"
