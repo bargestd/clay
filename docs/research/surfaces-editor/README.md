@@ -122,3 +122,8 @@ icons changed over, an icon for erosion, selected dock tabs not orange, and what
   the count of changes not saved in the status bar, and in the keymap J, Ctrl or ⌘ K, zoom and frame all.
   `page/editor-more.js`.
 - What a game engine needs beyond this: `docs/ENGINE-GAPS.md`.
+
+**In the real editor, 26 Dec 2026** (Kobina: "let's build this new UI"): `src/editor/frame/`, `docs/worklog/editor-frame-session.md`.
+Not carried over yet: the other workspaces as documents in the same frame (a model, a vehicle, a person, the blocks and a
+graph still open in their own windows), and the sound view's movable listener with its mute and "only this one" (Debug
+lists what reaches the camera instead).

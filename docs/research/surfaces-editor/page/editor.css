@@ -222,3 +222,6 @@ kbd{font:inherit;font-size:11px;color:var(--t2);padding:0 5px;border-radius:4px;
 .busy{display:flex;align-items:center;gap:6px;color:var(--t2);white-space:nowrap}.busy i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--f3);border-top-color:var(--ac);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}.uns i{width:7px;height:7px;border-radius:50%;background:var(--ac)}
 /* the dock tab showing: a quiet grey with a bright icon (Kobina, 26 Dec 2026: orange was too loud). Orange stays the tool in hand */
 .rail .tl.on,.rail .tl.on:hover{background:var(--f3);color:#fff}
+
+/* a parent says how many it holds only while it is shut and under the pointer (Kobina, 26 Dec 2026: the counts were noisy) */
+.li.fo small{display:none}.li.fo.sh:hover small{display:inline}
