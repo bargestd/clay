@@ -86,3 +86,19 @@ blocks, debug; selectcheck; reloadcheck flyout, seg, resume, reload; vehcheck; v
 modelcheck; Adam's editor_shots (its own server start fails on this Node: run with `vite --config tools/vite.human.config.ts` and `--base`; its old pictures
 put back). Seen at 1600 x 920 on Medium and 1100 x 720 on Low. Not run: check.mjs road, sculpt, lines and the like (tools whose working did not change), Save & pack,
 Adam's wardrobe `i_flows`.
+
+## Inter, and the windows left over (the same day)
+
+Kobina: "download the Inter font and use it and then continue with the rest of the UI".
+
+- Inter 6.0.0 (npm `@fontsource-variable/inter`, OFL): two files, 128 KB, `frame/fonts/`, `frame/font.css`. Buttons, fields, codes and keys inherit it;
+  the vendored number slider is told from outside. In the editor's own folder, so the shipped game has none of it.
+- `frame/windows.css`, one sheet for every window that asks or tells and every list that opens: help, add, new, save, Copyright, node search, Fly to,
+  pick-lists, the list's filter, Adam's Wet and Dirt, Inspect's bar, a graph's JSON.
+- Broken, now right: New character was squeezed into the list's column (it is put over the whole editor now); the graph's JSON began under the toolbox and
+  chips; in Blocks a long line of changes lay over the block's name; Debug's search ring was cut.
+- The emoji locks and ruler are line icons (`.lk`, `padlock` in `ui/BlockMap.tsx`).
+- Kept: the picked wardrobe layer's orange outline (Kobina's, 25 Nov); orange ticks (the design's).
+- Checks, all passed on Medium: dockcheck; toolscheck panel, history, clear, groups; check.mjs editor, plant, layers, layermenu, statusbar, debug, assets, sound,
+  text, search, sky, block, blocks (**blocks needs `editor` in the same `--steps`**); vehcheck; reloadcheck, all four; selectcheck; blockmenucheck; carscheck;
+  modelcheck (hung once with its browser's graphics process dead: run it with a time limit). Seen at 1600 x 920 on Medium and 1100 x 720 on Low. Not run: Adam's editor_shots, powercheck, vehedit; no frame time measured.

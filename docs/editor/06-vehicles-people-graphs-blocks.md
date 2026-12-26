@@ -1009,7 +1009,7 @@ North is up. It opens on the camera. "Painting the map…" shows until it is dra
 | Orange fill | picked |
 | Orange outline | isolated |
 | White outline | under the pointer (outlined in the city too) |
-| Hatched, with 🔒 | locked |
+| Hatched, with a small lock | locked |
 | Yellow dot | has edits |
 | Name in peach | a name of its own. In white: the nearest place, within 2 km |
 | Blue dot and wedge | the camera and where it looks |

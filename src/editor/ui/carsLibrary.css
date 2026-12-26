@@ -283,7 +283,7 @@
 .veh-snap-on { fill: #f04438; stroke: #0b0d12; stroke-width: 1.5; }
 .veh-snap-vert { fill: rgba(255, 138, 42, .25); stroke: #ff8a2a; stroke-width: 2.2; }
 .veh-snap-edge { stroke: #ff8a2a; stroke-width: 3; stroke-linecap: round; opacity: .8; }
-.veh-snap-tip { font: 500 11.5px/1 system-ui, sans-serif; fill: #ffffff; paint-order: stroke; stroke: rgba(8, 9, 12, .75); stroke-width: 3px; stroke-linejoin: round; }
+.veh-snap-tip { font: 500 11.5px/1 Inter, system-ui, sans-serif; fill: #ffffff; paint-order: stroke; stroke: rgba(8, 9, 12, .75); stroke-width: 3px; stroke-linejoin: round; }
 .veh-win .veh-path-pick button { height: 30px; padding: 0 10px; border-radius: 6px; }
 /* the shapes and Push/Pull (src/editor/carShapes.ts): the shape as it would be made, the face Push/Pull takes (its rim, where
    it goes, posts between), the measurement in the options bar (what is typed lit) */

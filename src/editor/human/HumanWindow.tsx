@@ -607,7 +607,7 @@ function hintFor(tool: ToolId): string {
   if (tool === 'levels') return levelsHint();
   if (tool === 'presets') return 'Click a face to start from it · the body stays';
   if (tool === 'measurements') return 'Type or drag a measurement: it is pinned, and the body solves to every pin';
-  return 'Drag a value: the body follows as you drag · ⇧ ×10, Alt ×0.1 · 🔒 keeps it through randomise';
+  return 'Drag a value: the body follows as you drag · ⇧ ×10, Alt ×0.1 · the lock keeps it through randomise';
 }
 
 // ---- the status bar's numbers (each its own subscription: the window doesn't redraw for them)
@@ -677,7 +677,7 @@ function Options({ editor, tool }: { editor: HumanEditor; tool: ToolId }) {
       <input type="search" placeholder="Find a parameter" value={v.q} onChange={(e) => useView.setState({ q: e.target.value })} aria-label="Find a parameter" /></label>
     <label className="switch-row mdl-sw" title="Only the values moved from their defaults"><span>Changed only</span>
       <button type="button" role="switch" aria-checked={v.changed} className={`sw${v.changed ? ' on' : ''}`} onClick={() => useView.setState({ changed: !v.changed })}><i /></button></label>
-    <span className="veh-hint" title={`Pinned values are kept through randomise; a DNA keeps ${PINS_MAX}`}>🔒 {pins}/{PINS_MAX}</span>
+    <span className="veh-hint" title={`Pinned values are kept through randomise; a DNA keeps ${PINS_MAX}`}><Icon name="lock" size={11} className="lk" />{pins}/{PINS_MAX}</span>
   </>);
 }
 
@@ -877,7 +877,7 @@ function measureItems(editor: HumanEditor): Items {
     group('Measurements', MEASURES.map((m) => custom(`m-${m}`, () => <MeasureRow editor={editor} name={m} measured={measures[m]} pinned={locked[m]} />)), { key: 'measures' }),
     solve && note(`Solve ${solve.converged ? '✓' : 'stopped'}: ${solve.pins} pinned, worst ${solve.worstPct.toFixed(1)}% off, ${solve.iterations} steps${solve.changed.length ? `, ${solve.changed.length} values set` : ''}.`, { tone: solve.converged && solve.worstPct < 1 ? 'info' : 'warn', inline: true }),
     unusual && note(`The face is outside the typical range (D ${report.face.d.toFixed(1)}).`, { tone: 'warn', inline: true }),
-    note('A measurement typed or dragged is pinned there, and the body solves to every pin. 🔒 pins it where it is; ↺ lets the pin go.', { tone: 'tip' }),
+    note('A measurement typed or dragged is pinned there, and the body solves to every pin. The lock pins it where it is; ↺ lets the pin go.', { tone: 'tip' }),
   ];
 }
 
@@ -920,13 +920,13 @@ function CharacterPanel({ editor, saveTo }: { editor: HumanEditor; saveTo: strin
       nPins ? (
         <ul className="chm-pins">
           {dna.pins.map((p) => (
-            <li key={p}><span>🔒 {paramTitle(p)}</span><button type="button" className="veh-ghost" title="Unpin" aria-label={`Unpin ${paramTitle(p)}`} onClick={() => void editor.pin(p, false)}><Icon name="x" size={12} /></button></li>
+            <li key={p}><span><Icon name="lock" size={11} className="lk" />{paramTitle(p)}</span><button type="button" className="veh-ghost" title="Unpin" aria-label={`Unpin ${paramTitle(p)}`} onClick={() => void editor.pin(p, false)}><Icon name="x" size={12} /></button></li>
           ))}
           {locked.map(([m, cm]) => (
-            <li key={m}><span>📏 {MEASURE_TITLES[m as MeasureName] ?? m} <em>{cm.toFixed(1)} cm</em></span><button type="button" className="veh-ghost" title="Let the pin go" aria-label={`Let ${m} go`} onClick={() => void editor.pinMeasure(m as MeasureName, false)}><Icon name="x" size={12} /></button></li>
+            <li key={m}><span><Icon name="chm.measurements" size={11} className="lk" />{MEASURE_TITLES[m as MeasureName] ?? m} <em>{cm.toFixed(1)} cm</em></span><button type="button" className="veh-ghost" title="Let the pin go" aria-label={`Let ${m} go`} onClick={() => void editor.pinMeasure(m as MeasureName, false)}><Icon name="x" size={12} /></button></li>
           ))}
         </ul>
-      ) : <p className="hint">Nothing pinned. 🔒 by a value keeps it through randomise; a measurement typed is pinned and solved to.</p>
+      ) : <p className="hint">Nothing pinned. The lock by a value keeps it through randomise; a measurement typed is pinned and solved to.</p>
     ))], { key: 'pins' }),
     report && (report.issues.length > 0 || report.unknown.length > 0) && group('The validator', [
       ...report.issues.map((x, i) => note(`${x.path}: ${x.what}`, { tone: 'warn', inline: true, key: `issue-${i}` })),
@@ -1010,7 +1010,7 @@ function Help({ onClose }: { onClose: () => void }) {
     ] },
     { title: 'Body', icon: 'chm.body', rows: [
       [['P', 'M', 'Tab'], 'Parameters, measurements; the next tool'], [['Drag a value'], 'The body follows as you drag; the release is one undo step'],
-      [['⇧', 'Alt'], 'While dragging: ten times, a tenth'], [['↺'], 'Back to the default'], [['🔒'], `Pinned: kept through randomise (a DNA keeps ${PINS_MAX})`],
+      [['⇧', 'Alt'], 'While dragging: ten times, a tenth'], [['↺'], 'Back to the default'], [['Lock'], `Pinned: kept through randomise (a DNA keeps ${PINS_MAX})`],
       [['Find'], 'In the top bar: the parameters whose names have it; Changed only, the ones moved'],
       [['Measurement'], 'Typed or dragged, it is pinned, and the body solves to every pin'],
     ] },

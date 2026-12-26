@@ -6,6 +6,7 @@
 //   as on a cheek (no named tones), or the defaults.
 // Enter creates, Esc cancels; Create is one undo step (model.ts create).
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '@sculptor/ui/icons';
 import { skinRgb } from '../../human/skin';
 import type { HumanEditor, NewCharacter } from './model';
@@ -37,7 +38,8 @@ export function NewCharacterDialog({ editor, onClose }: { editor: HumanEditor; o
     void editor.create(o).finally(onClose);
   };
   useEffect(() => { box.current?.querySelector<HTMLInputElement>('input')?.select(); }, []);
-  return (
+  // (over the whole editor, not in the list it is asked from)
+  return createPortal(
     <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onKeyDownCapture={(e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
@@ -74,6 +76,5 @@ export function NewCharacterDialog({ editor, onClose }: { editor: HumanEditor; o
           <button type="button" className="veh-ask-main" disabled={busy} onClick={create}>Create</button>
         </div>
       </div>
-    </div>
-  );
+    </div>, document.querySelector('.fr-docw:not(.back)') ?? document.body);
 }

@@ -417,7 +417,7 @@ class Labels3D {
         const el = this.pool[n] ?? this.make();
         n++;
         const locked = isLocked(k) || (iso.length > 0 && !iso.includes(k));
-        const text = `${locked ? '🔒 ' : ''}${blockLabel(k) || 'Block'}`;
+        const text = blockLabel(k) || 'Block';
         if (el.dataset.t !== text + k) { el.dataset.t = text + k; el.firstChild!.textContent = text; el.lastChild!.textContent = k; }
         el.className = `block-label${locked ? ' locked' : ''}${iso.includes(k) ? ' iso' : ''}`;
         el.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -50%)`;

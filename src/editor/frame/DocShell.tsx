@@ -15,11 +15,13 @@ import { useDocs } from './docs';
 import { counted, setFind, useFind } from './listFind';
 import { useFrame } from './prefs';
 import type { PTool } from './Toolbox';
+import './font.css';
 import './frame.css';
 import './props.css';
 import './menus.css';
 import './docs.css';
 import './docparts.css';
+import './windows.css';
 
 export interface ShellTab { title: string; icon: string; node: ReactNode }
 export interface ShellProps {

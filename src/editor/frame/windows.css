@@ -1,0 +1,139 @@
+/* Every window that asks or tells, over any editor: the help, a new vehicle, model or character, Save as, Save the changes?,
+   Copyright; the lists that open beside the pointer or a field (node search, Fly to, pick-lists). One look: the frame's grey
+   #1f1f1f, no glass, no line round a field, words in small letters, one light button to a window
+   (docs/editor/08-visual-style.md). The sheets these had from when each editor was a window are laid over here. */
+.clay .veh-help-scrim.veh-help-scrim { position: absolute; z-index: 60; padding: 24px; background: rgba(0, 0, 0, .6); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 12px; }
+.clay .veh-help-scrim :is(.veh-help, .veh-ask) { border: 0; border-radius: 16px; background: #1f1f1f; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 30px 90px rgba(0, 0, 0, .8), 0 0 0 1px rgba(255, 255, 255, .08); }
+.clay .veh-help-scrim button:focus-visible { outline: 2px solid #ffb27d; outline-offset: 1px; }
+
+/* the help: columns of keys, told apart by space */
+.clay .veh-help-scrim .veh-help { width: min(1120px, 100%); padding: 0 0 18px; }
+.clay .veh-help > header { position: sticky; top: 0; z-index: 1; height: 56px; margin: 0; padding: 0 14px 0 24px; background: #1f1f1f; }
+.clay .veh-help h3 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.clay .veh-help h3 svg { display: none; }
+.clay .veh-help .veh-ghost { width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: var(--fr-t2); }
+.clay .veh-help .veh-ghost:hover { background: var(--fr-f2); color: #fff; }
+.clay .veh-help-grid { display: block; columns: 300px; column-gap: 36px; padding: 4px 24px 0; }
+.clay .veh-help section { break-inside: avoid; padding: 0 0 22px; border-radius: 0; background: none; box-shadow: none; }
+.clay.clay .veh-help section > h4 { margin: 0 0 4px; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-strong); }
+.clay .veh-help h4 svg { color: var(--fr-t2); }
+.clay .veh-help dl { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 14px; row-gap: 0; align-items: stretch; }
+.clay .veh-help :is(dt, dd) { padding: 6px 0; border-top: 1px solid var(--fr-ln); line-height: 1.45; }
+.clay .veh-help :is(dt:first-of-type, dd:first-of-type) { border-top: 0; }
+.clay .veh-help dt { justify-content: flex-start; align-content: flex-start; max-width: none; margin-right: -14px; padding-right: 14px; }
+.clay .veh-help dd { color: var(--fr-t2); }
+.clay :is(.veh-help, .veh-help-foot) kbd { min-width: 20px; box-sizing: border-box; padding: 0 6px; border-radius: 5px; font: 11px/20px Inter, system-ui, sans-serif; text-align: center; color: var(--text-strong); background: var(--fr-f2); box-shadow: none; white-space: normal; }
+.clay .veh-help-foot { margin: 0 24px; color: var(--fr-t3); }
+
+/* what asks: a title, a line, the fields, then the light button at the right end */
+.clay .veh-help-scrim .veh-ask { box-sizing: border-box; max-height: 100%; overflow: auto; padding: 20px 24px; }
+.clay .veh-ask h3 { margin: 0 0 6px; font-size: 16px; }
+.clay .veh-ask h3 svg { display: none; }
+.clay .veh-ask p { margin: 0 0 14px; font-size: 12px; color: var(--fr-t2); }
+.clay .veh-ask p b { color: var(--text-strong); font-weight: 550; }
+.clay .veh-ask-btns { margin-top: 18px; }
+.clay .veh-ask-btns button { height: 32px; padding: 0 14px; border: 0; border-radius: 7px; background: var(--fr-f2); color: var(--text-strong); font-size: 12px; font-weight: 500; }
+.clay .veh-ask-btns button:hover:not(:disabled) { background: var(--fr-f3); color: #fff; }
+.clay .veh-ask-btns .veh-ask-main.veh-ask-main { order: 1; background: #ededed; color: #141414; font-weight: 600; }
+.clay .veh-ask-btns .veh-ask-main.veh-ask-main:hover:not(:disabled) { background: #fff; color: #141414; filter: none; }
+.clay .veh-ask-btns .veh-ask-main.veh-danger.veh-danger { background: #c62f28; color: #fff; }
+.clay .veh-ask-btns .veh-ask-main.veh-danger.veh-danger:hover:not(:disabled) { background: #d93a32; color: #fff; }
+.clay .veh-ask-btns button:disabled { opacity: .35; }
+.clay .veh-ask :is(.veh-field input, .veh-field select, .chm-new-row input, .mdl-addm-q) { height: 30px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--text-strong); font-size: 12px; outline: 0; }
+.clay .veh-ask :is(.veh-field input, .veh-field select, .chm-new-row input, .mdl-addm-q):hover { background-color: var(--fr-f2); }
+.clay .veh-ask :is(.veh-field input, .veh-field select, .chm-new-row input, .mdl-addm-q):focus { box-shadow: 0 0 0 1px var(--fr-t3); }
+.clay .veh-ask .veh-field select { appearance: none; padding-right: 24px; text-overflow: ellipsis; cursor: pointer; background: var(--fr-f) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' fill='none' stroke='%23868686' stroke-width='1.5'%3E%3Cpath d='m2 3.5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 9px center; }
+.clay .veh-ask ::placeholder { color: var(--fr-t3); }
+.clay .veh-ask :is(.veh-drop, .mdl-addm-drop) { border: 1px dashed rgba(255, 255, 255, .16); border-radius: 8px; background: none; color: var(--fr-t2); }
+.clay .veh-ask .veh-drop.over { border-color: var(--accent); }
+.clay .veh-ask .veh-add-foot { margin: 14px 0 0 !important; font-size: 11px; color: var(--fr-t3) !important; }
+.clay .veh-ask .mdl-addm-list button { height: 30px; padding: 0 9px; border-radius: 6px; align-items: center; font-size: 12px; }
+.clay .veh-ask .mdl-addm-list button b { font-weight: 500; }
+.clay .veh-ask .mdl-addm-list button span { font-size: 11px; color: var(--fr-t3); }
+.clay .veh-ask .chm-new-row { grid-template-columns: 64px minmax(0, 1fr); }
+.clay .veh-ask .chm-new-row > span { color: var(--fr-t2); }
+.clay .veh-ask .chm-seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--fr-t2); }
+.clay .veh-ask .chm-seg button:hover { color: #fff; }
+.clay .veh-ask .chm-seg button.on { background: var(--fr-f3); color: #fff; }
+.clay .veh-ask .chm-new-note { margin-left: 72px; color: var(--fr-t3); }
+
+/* Copyright and map data */
+.clay .fr-mod.fr-credits { width: min(760px, 100%); }
+.clay .fr-credits .credits { flex: 1; min-height: 0; max-width: none; overflow: auto; padding: 0 24px 24px; font-size: 12px; line-height: 1.5; color: var(--fr-t2); }
+.clay .fr-credits .credits h4 { margin: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--text-strong); }
+.clay .fr-credits .credits a { color: var(--text-strong); text-decoration-color: var(--fr-t3); text-underline-offset: 2px; }
+
+/* the lists that open where the pointer or a field is: a menu's grey, the row in hand grey */
+.ctx-root .gx-search.gx-search { border: 0; border-radius: 10px; background: #262626; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .07); font-size: 12px; }
+.ctx-root .gx-search > input { height: 30px; box-sizing: border-box; border: 0; border-radius: 7px; background: #303030; font-size: 12px; }
+.ctx-root .gx-search-cat { padding: 8px 8px 4px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #868686; }
+.ctx-root .gx-search-list button { min-height: 28px; padding: 5px 8px; font-size: 12px; }
+.ctx-root .gx-search-list button b { font-weight: 400; }
+.ctx-root .gx-search-list button :is(small, kbd) { font-size: 11px; color: #868686; }
+.ctx-root .gx-search-list button.on { background: rgba(255, 255, 255, .09); }
+.clay .search-list.search-list { border: 0; border-radius: 10px; padding: 6px; background: #262626; box-shadow: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .07); font-size: 12px; }
+.clay .search-list li { min-height: 28px; box-sizing: border-box; border-radius: 6px; }
+.clay .search-list li[aria-selected='true'] { background: rgba(255, 255, 255, .09); color: #fff; }
+.clay .search-list li :is(.tag, .far), .clay .search-list li[aria-selected='true'] :is(.tag, .far) { font-size: 11px; color: #868686; }
+.clay .search-list li mark, .clay .search-list li[aria-selected='true'] mark { color: #fff; font-weight: 600; }
+.clay .search-list li .name { color: var(--fr-t2); }
+.clay .search-list li[aria-selected='true'] :is(.name, .route) { color: #fff; }
+.clay input[type='search']::-webkit-search-cancel-button { appearance: none; width: 12px; height: 12px; margin: 0 2px; cursor: pointer; background: center / 12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a6a6a6' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='m3 3 6 6m0-6-6 6'/%3E%3C/svg%3E"); }
+.cbx-pop.cbx-pop { border: 0; border-radius: 10px; background: #262626; box-shadow: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .07); font-size: 12px; }
+.cbx-pop .cbx-list { padding: 6px; }
+.cbx-pop .cbx-head { padding-left: 26px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #868686; }
+.cbx-pop .cbx-head:not(:first-child) { border-color: rgba(255, 255, 255, .063); }
+.cbx-pop .cbx-option { min-height: 28px; border-radius: 6px; }
+.cbx-pop :is(.cbx-option, .cbx-tile).cbx-active { background: rgba(255, 255, 255, .09); color: #fff; }
+.cbx-pop :is(.cbx-option, .cbx-tile) mark { color: #fff; }
+.cbx-pop :is(.cbx-mark, .cbx-views button.on) { color: #fff; }
+.cbx-pop .cbx-detail { font-size: 11px; color: #868686; }
+
+/* a graph as JSON: under the chips, beside the toolbox, on the view's own dark */
+.fr-docw .gx-json { inset: 62px 12px 12px calc(var(--fr-tl) + 28px); }
+.fr-docw .gx-json textarea { border: 0; border-radius: 8px; padding: 14px 16px; background: #181818; }
+.fr-docw .gx-json textarea:focus { box-shadow: 0 0 0 1px var(--fr-t3); }
+
+/* Debug's search: the ring is the box's, not the words' */
+.clay .status-dropup .fr-dbq input:focus-visible { outline: 0; }
+.clay .status-dropup .fr-dbq:focus-within { box-shadow: 0 0 0 1px var(--fr-t3); }
+
+/* Inspect's bar over the view */
+.inspect .inspect-bar { border: 0; border-radius: 10px; background: var(--fr-pop); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--fr-sh); }
+.inspect .inspect-icon { color: var(--fr-t2); }
+.inspect .inspect-bar button { border-radius: 6px; background: none; color: var(--fr-t2); }
+.inspect .inspect-bar button:hover:not(:disabled) { background: var(--fr-f2); }
+.inspect .inspect-levels button[aria-pressed='true'] { background: var(--fr-f3); color: #fff; }
+.inspect .inspect-bar .inspect-done, .inspect .inspect-bar .inspect-done:hover:not(:disabled) { background: #ededed; color: #141414; font-weight: 600; filter: none; }
+
+/* a small lock before words (it was an emoji) */
+.clay .lk { flex: none; display: inline-block; vertical-align: -1px; margin-right: 4px; color: var(--fr-t3); }
+.block-label.locked > :first-child::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; background: currentColor; -webkit-mask: var(--lk) center / contain no-repeat; mask: var(--lk) center / contain no-repeat;
+  --lk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='3' y='11' width='18' height='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E"); }
+
+/* Adam's Wet, Dirt, Wind and Speed, over the status bar: the choice taken is grey, room between the parts */
+.clay.fr-docw .status-dropup .chm-seg button { height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: var(--fr-f); color: var(--fr-t2); font-size: 12px; }
+.clay.fr-docw .status-dropup .chm-seg button:hover { color: #fff; }
+.clay.fr-docw .status-dropup .chm-seg button.on { background: var(--fr-f3); color: #fff; }
+.clay.fr-docw .status-dropup .chm-dirt-soil button.on { box-shadow: 0 0 0 1.5px #e6e6e6; }
+.clay.fr-docw .status-dropup .chm-wet-presets { margin-bottom: 14px; }
+.clay.fr-docw .status-dropup .chm-wet-dry { margin: 12px 0 8px; font-size: 12px; color: var(--fr-t2); }
+.clay.fr-docw .status-dropup .chm-dirt-sub { margin: 14px 0 6px; font-size: 12px; color: var(--fr-t2); }
+.clay.fr-docw .chm-wet-btn.on svg { color: var(--text-strong); }
+.clay.fr-docw :is(.chm-wd-status, .hair-now) { margin-top: 12px; }
+.clay .veh-ask .mdl-addm-list button { flex: none; }
+.ctx-root .gx-search-cat::first-letter { text-transform: uppercase; }
+
+/* the list's filter */
+.clay .hier-filter-pop { border: 0; border-radius: 10px; background: #262626; box-shadow: var(--fr-sh); }
+.clay .hier-filter-head { padding: 8px; border: 0; background: #262626; }
+.clay .hier-filter-head button { height: 26px; border: 0; border-radius: 6px; background: var(--fr-f2); font-size: 12px; color: var(--text-strong); }
+.clay .hier-filter-head button:hover:not(:disabled) { background: var(--fr-f3); }
+.clay .hier-filter-title { padding: 8px 12px 4px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--fr-t3); }
+.clay .hier-filter-row.toggle { min-height: 26px; color: var(--text-strong); }
+.clay .hier-filter-row:hover { background: var(--fr-f); }
+.clay .hier-filter-count { font-size: 11px; color: var(--fr-t3); }
+
+/* a block's row: its name keeps room, what was changed is cut short */
+.clay.fr-docw .fr-list .bm-row { grid-template-columns: auto minmax(56px, 1fr) fit-content(52%); }
+.clay.fr-docw .fr-list .bm-row em { min-width: 0; white-space: nowrap; text-align: right; }

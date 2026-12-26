@@ -170,7 +170,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .view-gizmo .vg-disc { fill: rgba(255, 255, 255, 0); transition: fill 0.15s; }
 .view-gizmo:hover .vg-disc, .view-gizmo.on .vg-disc { fill: rgba(20, 22, 26, 0.38); }
 .vg-bubble { cursor: pointer; }
-.vg-bubble text { font: 700 11px system-ui, sans-serif; fill: #111317; pointer-events: none; }
+.vg-bubble text { font: 700 11px Inter, system-ui, sans-serif; fill: #111317; pointer-events: none; }
 .vg-bubble:hover circle { stroke: #ffffff; stroke-width: 2; }
 .vg-bubble.off { cursor: not-allowed; opacity: 0.45; }
 .vg-bubble.off:hover circle { stroke-width: 1.5; }
@@ -225,8 +225,8 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 /* the blocks' names over the view (src/editor/modules/blocks.tsx Labels3D) */
 .block-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 .block-label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
-  font: 600 12px system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); }
-.block-label span { font: 500 10px system-ui, sans-serif; color: rgba(255,255,255,.7); }
+  font: 600 12px Inter, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); }
+.block-label span { font: 500 10px Inter, system-ui, sans-serif; color: rgba(255,255,255,.7); }
 .block-label.locked { color: rgba(220,224,232,.62); }
 .block-label.iso { color: #ffb27a; }
 

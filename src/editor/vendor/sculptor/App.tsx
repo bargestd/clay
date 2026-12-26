@@ -31,11 +31,13 @@ import { Settings } from '../../frame/Settings';
 import { CameraBar, Toolbox } from '../../frame/Toolbox';
 import { TopBar } from '../../frame/TopBar';
 import { LowPane, WideWindow } from '../../frame/Wide';
+import '../../frame/font.css';
 import '../../frame/frame.css';
 import '../../frame/props.css';
 import '../../frame/menus.css';
 import '../../frame/docparts.css';
 import '../../frame/browse.css';
+import '../../frame/windows.css';
 
 export default function App() {
   const [ready, setReady] = useState(false);

@@ -102,7 +102,7 @@ there. The hint line can be switched off in Settings.
 | Tool | Options | Hint |
 |---|---|---|
 | Presets | **Find a preset** box, "16 placeholders" | Click a face to start from it · the body stays |
-| Parameters | **Find a parameter** box; **Changed only** (only values moved from default); 🔒 n/32 (pins used, 32 at most) | Drag a value: the body follows as you drag · ⇧ ×10, Alt ×0.1 · 🔒 keeps it through randomise |
+| Parameters | **Find a parameter** box; **Changed only** (only values moved from default); a lock and n/32 (pins used, 32 at most) | Drag a value: the body follows as you drag · ⇧ ×10, Alt ×0.1 · 🔒 keeps it through randomise |
 | Measurements | Units **cm** or **in**; **Solve to measurements** (off: "Pin a measurement first"); "n pinned" or "none pinned" | Type or drag a measurement: it is pinned, and the body solves to every pin |
 | Transform | **Symmetry** (X), **Dots** (D) | Drag a feature's dot: it moves · ⇧ drag scales it · Alt drag turns it · X symmetry |
 | Sculpt | **Symmetry** (X), **Dots** (D) | Drag a dot: the face follows as near as a real face can · X symmetry |
@@ -324,7 +324,7 @@ The pieces are chosen from the library for this body's age and sex.
 | **Kept** | "Not yet: a new character is kept on its first change", or "In the world edits (settings.humans), on Save" |
 | **Stature** | The height of the body as baked |
 | **Face** | D, how far the face is from the average, and what is typical |
-| **Pins · n** | Each pinned value with an x to let it go. 📏 marks a measurement. Empty: "Nothing pinned. 🔒 by a value keeps it through randomise; a measurement typed is pinned and solved to." |
+| **Pins · n** | Each pinned value with an x to let it go. A ruler marks a measurement. Empty: "Nothing pinned. The lock by a value keeps it through randomise; a measurement typed is pinned and solved to." |
 | **The validator** | Only when it changed or refused something |
 | **Duplicate** | A copy of this character |
 | **Reset the body** | Age, sex, build, proportions, regional shape and measurement pins back to default. The face and the name stay |

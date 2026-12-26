@@ -53,13 +53,11 @@ export function CreditsModal() {
   }, [open]);
   if (!open) return null;
   return (
-    <div className="bmod-back clay" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="bmod credits-mod" role="dialog" aria-label="Copyright and map data">
-        <header className="bmod-head">
-          <Icon name="credits" size={15} />
-          <b>Copyright and map data</b>
-          <span className="bmod-sub">what the city is made from, and the licences it is shown under</span>
-          <button type="button" className="bmod-x" title="Close (Esc)" onClick={close}><Icon name="close" size={14} /></button>
+    <div className="fr-veil clay" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="fr-mod fr-credits" role="dialog" aria-modal="true" aria-label="Copyright and map data">
+        <header>
+          <h2>Copyright and map data</h2>
+          <button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </header>
         <Credits />
       </div>

@@ -3,7 +3,7 @@
 Taken from the approved design, `docs/research/surfaces-editor/page/editor.html` (its styles: `editor.css`), on 26 Dec 2026.
 Main parts were measured in the browser at 1600 × 960; the rest is read from the stylesheet. Sizes are in pixels.
 
-This is the look to build to. The editor inside the game does not match it yet: see
+This is the look to build to. The editor in the game has it since 26 Dec 2026; the few differences left are in
 [chapter 9](09-game-editor-today.md).
 
 The pictures stay on Kobina's Mac, out of git.
@@ -83,6 +83,8 @@ chosen in Debug, by loudness, from blue through sand to orange. A picked sound's
 ## Text
 
 **Inter**, then the system's font. Loaded in weights 400, 500, 550, 600 and 650. Line height 1.35.
+In the game the font comes with the editor (`src/editor/frame/font.css`, `frame/fonts/`): latin and extended latin, so ɔ, ɛ and ŋ
+are Inter too. Only a graph's JSON is in a fixed-width font.
 
 | Size | Weight | Where |
 |---|---|---|

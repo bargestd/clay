@@ -1032,3 +1032,9 @@ built from source).
 - `reference/accra-3d.html`: the previous single-file viewer (data packing by the accra-flood-grid project).
 - `reference/accra-buildings/`: the earlier Python pipeline.
 - [spiderbench](https://github.com/xikhar/spiderbench) (view-only licence): what of it is in the game is in its own section above.
+
+## The editor's font (`src/editor/frame/fonts/`, 26 Dec 2026)
+
+Inter, by The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (`OFL.txt` beside it), taken
+from the npm package `@fontsource-variable/inter` 6.0.0: the latin and extended latin files. Only the editor loads it; the
+game players get does not have it.

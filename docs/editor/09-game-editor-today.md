@@ -7,10 +7,26 @@ tabs and the other editors were all rebuilt to it on 26 Dec 2026.
 
 | Part | Design | Game |
 |---|---|---|
-| Font | Inter, loaded | The system's font: Inter has to be downloaded |
 | Notes in Properties | Not drawn | A section keeps its small (i) or sparkle, which holds the notes the panels have |
 | Open, beside a picked thing's name | On everything | Only on hand-built models: nothing else has an editor to open |
 | Adam's options bar | Not drawn | Framing, lens and level are there, not over the view: the age ruler needs that room |
+
+## Windows that ask or tell, and lists that open
+
+All in one sheet, `frame/windows.css`, whichever editor they open over.
+
+| Part | Look |
+|---|---|
+| Help (`?`) in the model editor, Vehicles, Adam and Graphs | `#1f1f1f`, 16 corners, up to 1120 wide. Title 17 at 600, stays while it scrolls. Columns of keys 300 wide: section names 13 at 600, keys on 9% tiles, a hairline between rows; no cards, no capitals |
+| New vehicle, Add a model, New character, Save as, Save the changes? | Same grey; title 16; fields 30 high, 5% white, no line, a grey ring when typing. Buttons 32 high at the bottom right, the main one light and last. Remove is red |
+| Copyright and map data | 760 wide, scrolls inside |
+| Node search, Fly to, pick-lists with pictures, the list's filter | `#262626`, 10 corners; rows 28; the row in hand 9% white; found letters white and bold |
+| Adam's Wet, Dirt, Wind, Speed | As menus; the choice taken is 14% white |
+| Inspect's bar over the view | As the camera bar; Done is the light button |
+| A graph's JSON | Beside the toolbox and under the chips, on `#181818` |
+| Locked | A small line lock, in lists, over the view and on the map (it was an emoji) |
+
+**New character** opens over the whole editor. It was squeezed into the list's column.
 
 ## How it looked before
 

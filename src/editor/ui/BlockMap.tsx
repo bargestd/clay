@@ -45,6 +45,13 @@ export interface BlockMapApi {
 
 interface View { cx: number; cy: number; mpp: number }
 
+/** a small lock on the map, its top left at x, y */
+function padlock(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillRect(x, y + 4, 8, 5.5);
+  ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(x + 4, y + 4, 2.4, Math.PI, 0); ctx.stroke();
+}
+
 export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
   api: MutableRefObject<BlockMapApi | null>;
   follow: boolean;
@@ -143,13 +150,15 @@ export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
       const own = blockOwnLabel(k), locked = all[k]?.locked === true;
       const x = sx(X0 + i * f.chunk) + 4, y = sy(Y0 + (j + 1) * f.chunk) + 3;
       if (bpx >= 46) {
-        ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = own ? '#ffd9b8' : 'rgba(255,255,255,0.92)';
+        ctx.font = '600 11px Inter, system-ui, sans-serif'; ctx.fillStyle = own ? '#ffd9b8' : 'rgba(255,255,255,0.92)';
         ctx.fillText(clip(ctx, blockLabel(k), bpx - 8), x, y);
-        ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.6)';
-        ctx.fillText(locked ? `${k}  🔒` : k, x, y + 13);
+        ctx.font = '10px Inter, system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillText(k, x, y + 13);
+        if (locked) padlock(ctx, x + ctx.measureText(k).width + 7, y + 13);
       } else if (bpx >= 16 && (own || locked)) {
-        ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = own ? '#ffd9b8' : 'rgba(255,255,255,0.9)';
-        ctx.fillText(locked ? `🔒 ${own}` : own, x - 2, y - 1);
+        ctx.font = '600 10px Inter, system-ui, sans-serif'; ctx.fillStyle = own ? '#ffd9b8' : 'rgba(255,255,255,0.9)';
+        if (locked) padlock(ctx, x - 2, y);
+        ctx.fillText(own, locked ? x + 9 : x - 2, y - 1);
       }
     }
     ctx.shadowBlur = 0;

@@ -4,6 +4,7 @@
 // lock them, and isolate them for editing (which closes it and flies there). + and − zoom the map; Esc, G or its tab's
 // close shut it and give back the tool that was in hand (src/editor/blocksWindow.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';
 import { host } from '../host';
 import { useHoldGame } from '../hold';
@@ -187,7 +188,7 @@ function List({ keys, onPick }: { keys: string[]; onPick: (k: string) => void })
     <div className="bm-list">
       {keys.map((k) => (
         <button key={k} type="button" className="bm-row" title="Pick it and show it on the map" onClick={() => onPick(k)}>
-          <b>{k}</b><span>{isLocked(k) ? '🔒 ' : ''}{blockLabel(k)}</span><em>{blockEditsLine(k)}</em>
+          <b>{k}</b><span>{isLocked(k) && <Icon name="bm.lock" size={11} className="lk" />}{blockLabel(k)}</span><em>{blockEditsLine(k)}</em>
         </button>
       ))}
     </div>
