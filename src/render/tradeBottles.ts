@@ -1431,6 +1431,9 @@ const SKIN = /* glsl */ `
       vec2 g = vec2(ang * r, vLoc.y) * 5200.0;
       nl = normalize(nl + stip * (tan_0(ang) * (bNoise(g) - 0.5) + vec3(0.0, 1.0, 0.0) * (bNoise(g + 9.0) - 0.5)) * 0.22 * smoothstep(2e-4, 5e-5, bPx));
       alb = mix(vec3(0.55), pow(max(b3.rgb, vec3(1e-3)), vec3(0.4)), 0.65 * step(0.02, vHow.x)) * 0.30 * stip; clear_ = 1.0 - 0.30 * stip; rgh = mix(rgh, 0.32, stip);
+      // (its rolled lip, and the plastic's own faint cloud: before something dark only these say that a clear cup is there)
+      float lip = 0.42 * smoothstep(b0.x - 0.0036, b0.x - 0.0022, vLoc.y) + 0.035;
+      alb += vec3(0.80) * lip * clear_; clear_ *= 1.0 - lip; rgh = mix(rgh, 0.35, lip);
     }
     // where the two halves of the mould met
     if (!bThin && !tin && !tank && !bOpen && vLoc.y > 0.004) {
