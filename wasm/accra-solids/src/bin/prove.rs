@@ -2,6 +2,8 @@
 //!   cargo run --release --bin prove -- <pipeline/cache/solids> <spec|landmark> <data>/solids
 //! A line a building: how much of it is walked in under something drawn, how much of that the solids shut (a wall nobody
 //! sees), how much the solids open that is drawn shut (walked through what is drawn), and how far the floors are apart.
+//! And tops-<kind>.tsv: from above, outline by outline, how much of it is solid over what is drawn there (stood on in the air: the
+//! terrace of Jubilee House lay half a metre under the block the rest of its outline ends at) and how much is drawn over what is solid.
 use accra_solids::items::{from_edge, inside, Foot, Items, Tri};
 use accra_solids::reach::{Grid, Over, CELL};
 use std::collections::HashMap;
@@ -77,8 +79,55 @@ fn main() {
     for r in &l { println!("{}", r.1); }
     let ways: Vec<_> = l.iter().filter_map(|r| r.3.clone()).collect();
     std::fs::write(std::path::Path::new(&a[0]).join(format!("routes-{}.json", a[1])), serde_json::to_vec(&ways).unwrap()).unwrap();
+    let mut t: Vec<_> = (0..its.list.len()).flat_map(|i| tops(&its, &solids, &theirs, i)).collect();
+    t.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let head = "id\tfootprint\tsolid\tm2\tm2 solid over what is drawn\tby (m, the middle one)\tat\tm2 drawn over what is solid\tby (m)\n";
+    std::fs::write(std::path::Path::new(&a[0]).join(format!("tops-{}.tsv", a[1])), head.to_string() + &t.iter().map(|l| l.1.as_str()).collect::<Vec<_>>().join("\n") + "\n").unwrap();
     let sum = |k: usize| l.iter().map(|r| r.2[k]).sum::<f32>();
-    eprintln!("{} buildings: {:.0} m2 walked under what is drawn, {:.0} of it shut by the solids; {:.0} m2 open in the solids and drawn shut; {:.0} m2 with another ceiling", l.len(), sum(0), sum(1), sum(2), sum(3));
+    eprintln!("{} buildings: {:.0} m2 walked under what is drawn, {:.0} of it shut by the solids; {:.0} m2 open in the solids and drawn shut; {:.0} m2 with another ceiling; from above {:.0} m2 solid over what is drawn", l.len(), sum(0), sum(1), sum(2), sum(3), t.iter().map(|l| l.0).sum::<f32>());
+}
+
+/// how far apart the highest solid and the highest thing drawn may be at a place (m), and how much of an outline further apart is told (m2)
+const OFF: f32 = 0.25;
+const TOLD: f32 = 4.0;
+
+/// from above: a line for each outline of a model with an open building whose solids end elsewhere than what is drawn
+fn tops(its: &Items, solids: &HashMap<(i64, i64), Solid>, theirs: &std::collections::HashSet<String>, i: usize) -> Vec<(f32, String)> {
+    let it = &its.list[i];
+    if !(0..it.feet.len()).any(|j| !theirs.contains(&it.feet[j].id) && key(its, i, j).is_some_and(|q| solids.contains_key(&q))) { return Vec::new(); }
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for p in it.feet.iter().flat_map(|f| &f.rings[0]) { b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]; }
+    let (mut d, mut s) = (Grid::new(b), Grid::new(b));
+    for t in its.tris(it) { d.cap(t); }
+    let mut block = vec![0.0f32; s.nx * s.ny];
+    let cells = |g: &Grid, f: &Foot| -> Vec<usize> { (0..g.nx * g.ny).filter(|&c| { let p = g.centre(c); inside(f, p[0], p[1]) }).collect() };
+    let of: Vec<Vec<usize>> = it.feet.iter().map(|f| cells(&s, f)).collect();
+    for (j, c) in of.iter().enumerate() {
+        let top = match key(its, i, j).and_then(|q| solids.get(&q)) {
+            Some(q) => {
+                for (t, c) in q.tris.iter().zip(&q.from) {
+                    let (x, y) = ((c.0 - it.at[0]) as f32, (c.1 - it.at[1]) as f32);
+                    s.cap(&[t[0] + x, t[1] + y, t[2], t[3] + x, t[4] + y, t[5], t[6] + x, t[7] + y, t[8]]);
+                }
+                if q.cut <= 0.0 { continue; }
+                q.top.max(q.cut + 0.5)
+            }
+            None => it.feet[j].top,
+        };
+        for &c in c { block[c] = block[c].max(top); }
+    }
+    let m = CELL * CELL;
+    it.feet.iter().zip(&of).enumerate().filter_map(|(j, (f, c))| {
+        let off: Vec<(f32, usize)> = c.iter().map(|&c| (s.top_lid(c).max(block[c]) - d.top_lid(c), c)).collect();
+        let mut over: Vec<(f32, usize)> = off.iter().copied().filter(|h| h.0 > OFF).collect();
+        let under: Vec<f32> = off.iter().map(|h| -h.0).filter(|h| *h > OFF).collect();
+        let (o, u) = (over.len() as f32 * m, under.len() as f32 * m);
+        if o.max(u) < TOLD { return None; }
+        over.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (h, at) = over.get(over.len() / 2).map_or((0.0, [0.0; 2]), |h| (h.0, d.centre(h.1)));
+        let open = key(its, i, j).and_then(|q| solids.get(&q)).map_or("closed".into(), |q| format!("open, cut {:.1}, top {:.1}", q.cut, q.top));
+        Some((o, format!("{}\t{}\t{open}\t{:.0}\t{o:.0}\t{h:.2}\t{:.1},{:.1}\t{u:.0}\t{:.2}", it.id, f.id, c.len() as f32 * m, at[0] as f64 + it.at[0], at[1] as f64 + it.at[1], under.iter().sum::<f32>() / under.len().max(1) as f32)))
+    }).collect()
 }
 
 fn key(its: &Items, i: usize, f: usize) -> Option<(i64, i64)> {

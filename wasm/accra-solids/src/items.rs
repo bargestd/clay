@@ -80,12 +80,12 @@ impl Items {
     pub fn tri(&self, k: usize) -> Tri { self.tris[k] }
 
     /// the pavings and lawns an item lays on the terrain: flat triangles of one colour that share corners (`rgb`: the kind's colours)
-    pub fn laid(&self, it: &Item, rgb: &[u8]) -> Vec<Laid> {
+    pub fn laid(&self, it: &Item, rgb: &[u8], group: u8) -> Vec<Laid> {
         if self.grp.is_empty() { return Vec::new(); }
         let flat: Vec<usize> = it.parts.iter().flat_map(|(_, a, n)| *a..*a + *n).filter(|&k| {
             let t = &self.tris[k];
             let over = ((t[3] - t[0]) * (t[7] - t[1]) - (t[6] - t[0]) * (t[4] - t[1])).abs() / 2.0;
-            self.grp[k] == DRAPED && t[2].max(t[5]).max(t[8]) < 0.6 && over > 0.97 * area(t) && over > 0.001
+            self.grp[k] == group && t[2].max(t[5]).max(t[8]) < 0.6 && over > 0.97 * area(t) && over > 0.001
         }).collect();
         let mut up: Vec<usize> = (0..flat.len()).collect();
         fn root(up: &mut [usize], mut i: usize) -> usize { while up[i] != i { up[i] = up[up[i]]; i = up[i]; } i }
@@ -99,8 +99,11 @@ impl Items {
             }
         }
         let mut of: std::collections::BTreeMap<usize, Laid> = Default::default();
+        // (one drawn twice counts once: a third of the dark grass of the University's practice pitch is, and it was taken for torn)
+        let mut had: std::collections::HashSet<([u32; 9], [u8; 3])> = Default::default();
         for (i, &k) in flat.iter().enumerate() {
             let t = &self.tris[k];
+            if !had.insert((t.map(f32::to_bits), [rgb[k * 3], rgb[k * 3 + 1], rgb[k * 3 + 2]])) { continue; }
             let l = of.entry(root(&mut up, i)).or_insert(Laid { tris: Vec::new(), up: 0.0, area: 0.0 });
             l.tris.push(k);
             l.up = l.up.max(t[2]).max(t[5]).max(t[8]);

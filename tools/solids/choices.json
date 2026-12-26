@@ -5,6 +5,8 @@
   },
   "whole": {
     "w598559575": "Kotoka Terminal 3's own hall: its walls are drawn shut to 15.8 m; its outline, 9.8 m high, lay in the plane of the lower row of its glass",
+    "r7892588": "Jubilee House: its outline takes in the terrace, drawn at 7 m between wings of 7.5: pulled up to those it stood half a metre over the terrace",
+    "w1336499411": "the Bank Square's tower: 105 m2 of its entrance is walked in under it, and its record is 16 m short of its roof",
     "w881616803": "State Banquet Hall: its outside steps climb to 3.7 m under a roof at 12 m",
     "r13161605": "National Mosque: its front court's arcade is 9 m under the hall's roof, an outline to that roof stood over it",
     "w403277958": "Perez Dome: its low ring is far under the dome, the same",
@@ -41,6 +43,7 @@
     "ob@6502.2,-6137.8": "Sandbox Beach Club: a terrace of its deck, open all round",
     "ob@6506.7,-6148.8": "Sandbox Beach Club: a terrace of its deck, open all round",
     "ob@6532.7,-6135.3": "Sandbox Beach Club: a terrace of its deck, open all round",
+    "w1336499411": "the Bank Square's tower: walked in under its entrance",
     "w25414035": "Conference Centre: the grand stair and the canopy over it, which its outline takes in",
     "w169866131": "Sports Stadium's bowl: rows of seats, walked up from the pitch"
   },
@@ -77,14 +80,14 @@
   },
   "porch": {
     "r8448044": {
-      "why": "Law Courts Complex: the porch before its doors, 9 m deep between two wings",
+      "why": "Law Courts Complex: the porch before its doors, 9 m deep between two wings and open 24 m up, and the glass fronts either side of it",
       "box": [
-        2403,
-        -6800,
+        2400,
+        -6819,
         2430,
-        -6777
+        -6762.3
       ],
-      "from": 5.12
+      "from": 24.4
     }
   }
 }

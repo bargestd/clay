@@ -43,10 +43,17 @@ const UNDER: f32 = 2.0;
 /// paving and lawns laid on the terrain are taken whole where they lie higher than this over it (m), or this share of them is taken
 const LAID: f32 = 0.15;
 const MOST: f32 = 0.4;
-/// a wall in stripes keeps them: two faces beside each other in one plane, each this large (m2), their colours this far apart
-/// (the bake folded the cladding of the University's stadium into faces half as wide again as its red and grey stripes)
+/// or this share of them lies on one that is: a thin one, and one that high (two of the roundabouts at Jubilee House's corners lie
+/// mostly outside its court)
+const ON: [f32; 2] = [0.5, 0.1];
+/// a wall in stripes or a floor of two pavings keeps them: two faces beside each other in one plane, each this large (m2), their colours this far apart
+/// (the bake folded the cladding of the University's stadium into faces half as wide again as its red and grey stripes, and the
+/// conference centre's dark terrace into its light one)
 const STRIPE: f32 = 2.0;
 const APART: i32 = 90;
+const ALIKE: i32 = 40;
+/// and lines painted on a floor, no wider than this (m): half of the lanes of the University's tracks were folded away
+const LINE: f32 = 0.2;
 const PANE: [u8; 3] = [60, 69, 77];
 
 /// tools/solids/choices.json, and what `plans` found
@@ -81,11 +88,17 @@ fn main() {
     // drawn over that (`met`): Kotoka Terminal 3's hall was solid to 10 m of its 23, and near the camera on Low and Medium had no roof)
     let mut ch = ch;
     if let Some(open) = &known {
-        for it in its.list.iter().filter(|it| it.feet.iter().any(|f| open.contains(&(it.id.clone(), f.id.clone())))) {
+        // (open by its walk or by a choice: Holy Spirit Cathedral, of which only the forecourt is, kept a block 16 m over its roof)
+        let any = |it: &accra_solids::items::Item| it.feet.iter().any(|f| open.contains(&(it.id.clone(), f.id.clone())) || [&ch.also, &ch.bare, &ch.whole].iter().any(|l| l.contains(&f.id)));
+        // (not one solid as drawn whole, `all`: the map's old houses under the National Cathedral's floor stay as they are)
+        let with: Vec<&accra_solids::items::Item> = its.list.iter().filter(|it| j["all"].get(&it.id).is_none() && any(it)).collect();
+        for it in with {
             for f in &it.feet {
                 if [&ch.also, &ch.bare, &ch.block, &ch.whole].iter().any(|l| l.contains(&f.id)) { continue; }
                 let (Some((mid, eaves)), left) = (roofs(&its, it, f), ch.leave.contains(&f.id)) else { continue };
                 let h = mid.min(eaves);
+                // (one the map holds up over the ground, a canopy: never closed down to it)
+                if !left && f.base > 0.0 { ch.tall.push(f.id.clone()); continue; }
                 if !left && f.top > h + OVER { ch.tall.push(f.id.clone()); continue; }
                 if f.top < mid - UNDER && (left || !open.contains(&(it.id.clone(), f.id.clone()))) {
                     let shut = h < f.top + UNDER || drawn_shut(&its, it, f, f.top, h);
@@ -118,6 +131,7 @@ fn main() {
     picks.sort_by_key(|p| (p.item, p.foot));
     if kind == "landmark" { strays(&its, &mut picks); }
     met(&dir, kind, &its, &mut picks);
+    if kind == "landmark" { sheets(&its, &mut picks); }
     if kind == "landmark" { laid(&dir, &its, &mut picks); }
     // (`all`: a model whose building stands over none of its footprints. In one piece, so the bake leaves no seams in it)
     for (id, v) in j["all"].as_object().unwrap() {
@@ -143,7 +157,7 @@ fn main() {
         let mut parts = Vec::new();
         let of: std::collections::HashMap<[u32; 9], [u8; 3]> = it.parts.iter().flat_map(|(_, a, n)| *a..*a + *n).map(|k| (its.tri(k).map(f32::to_bits), std::array::from_fn(|q| rgb[k * 3 + q]))).collect();
         for g in p.tris.chunk_by(|a, b| a.0 == b.0) {
-            keep.extend(striped(g, &of));
+            keep.extend(striped(g, &of).iter().zip(coloured(g, &of)).map(|(s, c)| s | c << 1));
             for t in g { for v in t.1 { bin.extend_from_slice(&v.to_le_bytes()); } }
             parts.push(json!({ "ground": g[0].0, "first": at, "count": g.len() }));
             at += g.len();
@@ -199,17 +213,76 @@ fn met(dir: &std::path::Path, kind: &str, its: &Items, picks: &mut [Pick]) {
     }
 }
 
+/// A canopy, a flat roof or a ramp held up over the ground clear of every footprint is taken whole where a piece of it is: of the covered way behind
+/// the Law Courts a corner between two footprints was in the reach of neither, a hole in it for a bullet on every preset and to be seen from the air on Low
+fn sheets(its: &Items, picks: &mut [Pick]) {
+    let mut n = 0;
+    for run in picks.chunk_by_mut(|a, b| a.item == b.item) {
+        let it = &its.list[run[0].item];
+        let had: std::collections::HashSet<[u32; 9]> = run.iter().flat_map(|p| p.tris.iter().map(|t| t.1.map(f32::to_bits))).collect();
+        let tris: Vec<Tri> = its.tris(it).copied().collect();
+        let way = |t: &Tri| {
+            let (a, b) = (std::array::from_fn::<f32, 3, _>(|k| t[3 + k] - t[k]), std::array::from_fn::<f32, 3, _>(|k| t[6 + k] - t[k]));
+            let c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+            let l = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+            (c.map(|v| v / l.max(1e-9)), l / 2.0)
+        };
+        // (lying, or the edge strip of one that does; the rest are walls)
+        let of: Vec<Option<([f32; 3], bool)>> = tris.iter().map(|t| {
+            let (w, size) = way(t);
+            let (lo, hi) = (t[2].min(t[5]).min(t[8]), t[2].max(t[5]).max(t[8]));
+            if size < 0.05 || lo < 1.5 || !(w[2].abs() > 0.5 || w[2].abs() < 0.2 && hi - lo < 0.6) { return None; }
+            let (x, y) = ((t[0] + t[3] + t[6]) / 3.0, (t[1] + t[4] + t[7]) / 3.0);
+            Some((w, size > 0.3 && !it.feet.iter().any(|f| inside(f, x, y))))
+        }).collect();
+        let edges = |t: &Tri| {
+            let c = |k: usize| std::array::from_fn::<i32, 3, _>(|a| (t[k * 3 + a] * 20.0).round() as i32);
+            [[0, 1], [1, 2], [2, 0]].map(|[a, b]| { let (a, b) = (c(a), c(b)); [a.min(b), a.max(b)] })
+        };
+        let mut by: std::collections::HashMap<[[i32; 3]; 2], Vec<usize>> = Default::default();
+        for (k, t) in tris.iter().enumerate().filter(|(k, _)| of[*k].is_some()) { for e in edges(t) { by.entry(e).or_default().push(k); } }
+        let mut taken: Vec<bool> = tris.iter().map(|t| had.contains(&t.map(f32::to_bits))).collect();
+        let mut go: Vec<usize> = (0..tris.len()).filter(|&k| taken[k] && of[k].is_some()).collect();
+        let (grounds, first) = (its.grounds(it), n);
+        while let Some(k) = go.pop() {
+            for j in edges(&tris[k]).iter().flat_map(|e| by[e].clone()) {
+                let (Some((a, _)), Some((b, free))) = (of[k], of[j]) else { continue };
+                if taken[j] || !free || (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).abs() < 0.99 { continue; }
+                taken[j] = true;
+                let t = &tris[j];
+                let (x, y) = ((t[0] + t[3] + t[6]) / 3.0, (t[1] + t[4] + t[7]) / 3.0);
+                let to = (0..run.len()).min_by(|a, b| from_edge(&it.feet[run[*a].foot], x, y).total_cmp(&from_edge(&it.feet[run[*b].foot], x, y))).unwrap();
+                run[to].tris.push((grounds.get(j).copied().unwrap_or(0), *t));
+                n += 1;
+                go.push(j);
+            }
+        }
+        if n > first { eprintln!("{}: {} triangles more of canopies, flat roofs and ramps partly taken", it.id, n - first); }
+    }
+}
+
 /// Paving and lawns laid on the terrain, of which only what lies in reach was taken: the rest of each that lies high enough to be
 /// stepped up on, or that is mostly taken, with the building that has most of it, and then whatever lies on one of those (Jubilee
 /// House's lawns are laid on the paving of its whole court). (Of the others `paint` draws nothing: Low and Medium had torn-off
 /// corners of them)
 fn laid(dir: &std::path::Path, its: &Items, picks: &mut [Pick]) {
     let rgb = std::fs::read(dir.join("landmark.rgb")).unwrap();
-    let (mut n, mut whole) = (0, 0);
+    let (mut n, mut whole, mut level) = (0, 0, 0);
     for run in picks.chunk_by_mut(|a, b| a.item == b.item) {
         let it = &its.list[run[0].item];
         let had: std::collections::HashMap<[u32; 9], usize> = run.iter().enumerate().flat_map(|(k, p)| p.tris.iter().map(move |t| (t.1.map(f32::to_bits), k))).collect();
-        let l = its.laid(it, &rgb);
+        // (one on the model's own level, not the terrain's: whole where it is mostly taken. Half of a light stripe was left out at the end of
+        // the University's pitch)
+        for s in its.laid(it, &rgb, 0) {
+            let mut by = vec![0.0f32; run.len()];
+            for &k in &s.tris { if let Some(&p) = had.get(&its.tri(k).map(f32::to_bits)) { by[p] += area(&its.tri(k)); } }
+            if by.iter().sum::<f32>() < MOST * s.area { continue; }
+            let to = (0..by.len()).max_by(|a, b| by[*a].total_cmp(&by[*b])).unwrap();
+            let more: Vec<(u8, Tri)> = s.tris.iter().map(|&k| its.tri(k)).filter(|t| !had.contains_key(&t.map(f32::to_bits))).map(|t| (0, t)).collect();
+            level += more.len();
+            run[to].tris.extend(more);
+        }
+        let l = its.laid(it, &rgb, DRAPED);
         let mut to: Vec<Option<usize>> = l.iter().map(|l| {
             let mut by = vec![0.0f32; run.len()];
             for &k in &l.tris { if let Some(&p) = had.get(&its.tri(k).map(f32::to_bits)) { by[p] += area(&its.tri(k)); } }
@@ -229,7 +302,7 @@ fn laid(dir: &std::path::Path, its: &Items, picks: &mut [Pick]) {
             for k in (0..l.len()).filter(|&k| k != u) {
                 if to[k].is_some() { continue; }
                 let on: f32 = l[k].tris.iter().map(|&t| its.tri(t)).filter(|t| { let m = middle(t); l[u].tris.iter().any(|&b| over(&its.tri(b), m)) }).map(|t| area(&t)).sum();
-                if on > 0.5 * l[k].area { to[k] = to[u]; next.push(k); }
+                if on > ON[(l[k].up > LAID) as usize] * l[k].area { to[k] = to[u]; next.push(k); }
             }
         }
         for (l, to) in l.iter().zip(to).filter_map(|(l, t)| t.map(|t| (l, t))) {
@@ -239,7 +312,7 @@ fn laid(dir: &std::path::Path, its: &Items, picks: &mut [Pick]) {
             run[to].tris.extend(more);
         }
     }
-    eprintln!("landmark: {n} triangles more of {whole} pavings and lawns taken whole");
+    eprintln!("landmark: {n} triangles more of {whole} pavings and lawns taken whole, {level} of those on their model's own level");
 }
 
 /// What a landmark with open buildings draws round them past every outline (a wing the map has not, a forecourt, gates,
@@ -361,7 +434,18 @@ fn roofs(its: &Items, it: &accra_solids::items::Item, f: &Foot) -> Option<(f32, 
     Some((mid, edge.get(edge.len() / 5).copied().unwrap_or(mid)))
 }
 
-/// which of a part's triangles are stripes on a wall (`STRIPE`): 1, else 0
+/// a number for each of a part's triangles by its colour, two within `ALIKE` the same: `bake.mjs` gives them to the remesher as materials, whose
+/// borders it keeps (it slid the edge of the grey foot of the stadium's walls a metre down, for the wall is flat over it)
+fn coloured(part: &[(u8, Tri)], of: &std::collections::HashMap<[u32; 9], [u8; 3]>) -> Vec<u8> {
+    let mut kinds: Vec<[u8; 3]> = Vec::new();
+    part.iter().map(|(_, t)| {
+        let c = of.get(&t.map(f32::to_bits)).copied().unwrap_or(PANE);
+        kinds.iter().position(|k| (0..3).map(|a| (k[a] as i32 - c[a] as i32).abs()).sum::<i32>() <= ALIKE)
+            .unwrap_or_else(|| { if kinds.len() < 127 { kinds.push(c); } kinds.len() - 1 }) as u8
+    }).collect()
+}
+
+/// which of a part's triangles are stripes on a wall or meet another paving on a floor (`STRIPE`): 1, else 0
 fn striped(part: &[(u8, Tri)], of: &std::collections::HashMap<[u32; 9], [u8; 3]>) -> Vec<u8> {
     let mut out = vec![0u8; part.len()];
     let mut edges: std::collections::HashMap<[[i32; 3]; 2], Vec<usize>> = Default::default();
@@ -372,7 +456,7 @@ fn striped(part: &[(u8, Tri)], of: &std::collections::HashMap<[u32; 9], [u8; 3]>
         let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         (n.map(|v| v / l.max(1e-9)), l / 2.0, of.get(&t.map(f32::to_bits)).copied().unwrap_or(PANE))
     }).collect();
-    for (k, (_, t)) in part.iter().enumerate().filter(|(k, _)| face[*k].1 > 0.2 && face[*k].0[2].abs() < 0.3 && face[*k].2 != PANE) {
+    for (k, (_, t)) in part.iter().enumerate().filter(|(k, _)| face[*k].1 > 0.2 && (face[*k].0[2].abs() < 0.3 || face[*k].0[2].abs() > 0.99) && face[*k].2 != PANE) {
         let c: [[i32; 3]; 3] = std::array::from_fn(|q| std::array::from_fn(|a| (t[q * 3 + a] * 100.0).round() as i32));
         for q in 0..3 { let (a, b) = (c[q], c[(q + 1) % 3]); edges.entry([a.min(b), a.max(b)]).or_default().push(k); }
     }
@@ -389,7 +473,10 @@ fn striped(part: &[(u8, Tri)], of: &std::collections::HashMap<[u32; 9], [u8; 3]>
     for l in edges.values() {
         for &a in l { for &b in l { if out[a] == 1 && out[b] == 0 && face[a].2 == face[b].2 && (0..3).map(|k| face[a].0[k] * face[b].0[k]).sum::<f32>() > 0.95 { out[b] = 2; } } }
     }
-    out.iter().map(|k| (*k > 0) as u8).collect()
+    out.iter().zip(part).zip(&face).map(|((k, (_, t)), f)| {
+        let long = (0..3).map(|q| { let r = (q + 1) % 3; (0..3).map(|a| (t[q * 3 + a] - t[r * 3 + a]).powi(2)).sum::<f32>() }).fold(0.0, f32::max).sqrt();
+        (*k > 0 || (f.0[2].abs() > 0.999 && t[2].max(t[5]).max(t[8]) < 1.0 && long > 2.0 * LINE && 2.0 * f.1 < LINE * long)) as u8
+    }).collect()
 }
 
 /// is a footprint drawn shut between two heights: the air round it does not get into `SHUT` of it, half metre by half metre

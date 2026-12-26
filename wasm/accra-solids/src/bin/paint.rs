@@ -3,11 +3,12 @@
 //! roof for the closed block it is from afar:
 //!   cargo run --release --bin paint -- <pipeline/cache/solids> <public/data/v1> <src/gen/opens.gen.ts>
 //! Writes <data>/solids/<chunk>.rgb (a u16 a triangle, RGB565 of the sRGB colour, in the solids file's order; then two bits a
-//! triangle, eight to a u16: how many layers lie right under it, which the simplified solids may have pressed into one plane;
+//! triangle, eight to a u16: how much nearer the eye it is drawn, for the layers right under it that the simplified solids have pressed into
+//! one plane with it, and never less than what it lies on;
 //! then each building's panes, thinner than what the solids keep: how many, and fourteen numbers a pane: the solid part whose
 //! ground it stands on, its colour, and four corners in centimetres as that part's are) and the table.
 //! Run after `bake.mjs`; it reads what dump.mjs and bake.mjs wrote and leaves the solids as they are.
-use accra_solids::items::{from_edge, inside, Item, Items, Tri};
+use accra_solids::items::{from_edge, inside, Foot, Item, Items, Tri};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::PathBuf;
@@ -15,8 +16,23 @@ use std::path::PathBuf;
 const CELL: f32 = 1.0;
 /// a pane (dump.mjs PANE): never what a wall is coloured with
 const PANE: [u8; 3] = [60, 69, 77];
-/// how near under a face another counts as a layer of it (m; bake.mjs simplifies to 12 cm)
+/// how near under a face another counts as a layer of it (m; bake.mjs moves a face up to 5 cm, and this leaves room)
 const LAYERS: f32 = 0.14;
+/// one the solids keep this far over what lies under it is drawn where it is (m), and one pressed under it by no more than the other counts as pressed
+const APART: f32 = 0.025;
+const PRESSED: f32 = 0.1;
+/// two colours this near one another are one (the sum over red, green and blue)
+const SAME: i32 = 40;
+/// a face larger than this is one colour with a few things on it (m2): a small one may be a rib that its samples miss
+const BROAD: f32 = 4.0;
+/// two colours nearer than this are one (sum of differences)
+const ALIKE: i32 = 16;
+/// a triangle whose corners are all this near a face's of the model is that face (m)
+const KEPT: f32 = 0.025;
+/// a large triangle is laid beside the others each so many metres
+const EVERY: f32 = 2.5;
+/// where a triangle is looked at: the shares of its corners
+const PLACES: [[f32; 3]; 7] = [[1.0 / 3.0; 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.45, 0.45, 0.1], [0.45, 0.1, 0.45], [0.1, 0.45, 0.45]];
 /// a model with less of its sides in glass than this has no windows on its closed block either
 const GLASS: f32 = 0.06;
 /// panes nearer each other than this are drawn as one (m: a mullion), and no pane smaller than this is (m2)
@@ -29,17 +45,27 @@ const LARGE: f32 = 6.0;
 /// how far in front of a pane a solid wall still stands for the wall the pane is in (m; its reveal), and how far before it the pane is laid
 const REVEAL: f32 = 0.7;
 const PROUD: f32 = 0.03;
+/// a pane is drawn up to 4.5 cm nearer the eye (materials.ts), through a slab it stands on or hangs from: its edge there keeps this
+/// far off it (m), if the pane is not lower than that is worth
+const CLEAR: f32 = 0.05;
+const LOW: f32 = 0.4;
 /// how far behind the outline's wall a window over an open ground floor is still drawn on it (m: a gallery's, a round tower's)
-const GALLERY: f32 = 6.0;
+const GALLERY: f32 = 20.0;
+/// clear glass no higher than this is a balustrade, looked through: Number One Oxford's were dark bands across its windows (m)
+const RAIL: f32 = 1.4;
+/// how far before the outline's wall what hides a window may stand (m)
+const OUT: f32 = 2.5;
 /// how near the outline's wall one counts as in it, and what is looked at in steps of (m)
-const FLUSH: f32 = 0.1;
+const FLUSH: f32 = 0.5;
+/// and glass (m): a corner of KASS Towers' inner half stands 1.1 m out of the outline, and was a white stripe up the whole wall
+const CORNER: f32 = 1.2;
 const STEP: f32 = 0.1;
 /// a wall with more than one box of glass in this much of it is drawn plainer (m2)
 const CROWDED: f32 = 4.0;
 /// a model with little glass has its patches of another colour drawn on the outline's wall instead: how far from the wall's (red,
 /// green and blue together, of 255 each), and none smaller than this (m2)
 const OTHER: i32 = 90;
-const PATCH: f32 = 1.5;
+const PATCH: f32 = 1.2;
 /// a paving or lawn laid on the terrain is drawn when the solids have this share of it
 const WHOLE: f32 = 0.97;
 
@@ -87,17 +113,18 @@ fn r565(c: [f32; 3]) -> u16 { let q = |v: f32, m: f32| (srgb(v).clamp(0.0, 1.0) 
 
 /// a model's triangles by the metre they pass through
 #[derive(Default)]
-struct Model { t: Vec<[V; 3]>, n: Vec<V>, out: Vec<V>, c: Vec<[u8; 3]>, grid: HashMap<[i32; 3], Vec<u32>> }
+struct Model { t: Vec<[V; 3]>, n: Vec<V>, out: Vec<V>, c: Vec<[u8; 3]>, grid: HashMap<[i32; 3], Vec<u32>>, rails: std::collections::HashSet<usize> }
 impl Model {
     fn new(its: &Items, rgb: &[u8], it: &Item, near: &[[f32; 6]]) -> Model {
         let mut m = Model::default();
-        for (_, a, n) in &it.parts {
+        for (part, a, n) in &it.parts {
             for k in *a..a + n {
                 let t = corners(&its.tri(k));
                 let lo: V = std::array::from_fn(|q| t[0][q].min(t[1][q]).min(t[2][q]) - 0.2);
                 let hi: V = std::array::from_fn(|q| t[0][q].max(t[1][q]).max(t[2][q]) + 0.2);
                 if !near.iter().any(|b| (0..3).all(|q| lo[q] <= b[q + 3] && hi[q] >= b[q])) { continue; }
-                m.add(t, [rgb[k * 3], rgb[k * 3 + 1], rgb[k * 3 + 2]]);
+                let on = m.add(t, [rgb[k * 3], rgb[k * 3 + 1], rgb[k * 3 + 2]]);
+                if on && part == "cl" && hi[2] - lo[2] - 0.4 < RAIL { m.rails.insert(m.t.len() - 1); }
             }
         }
         m
@@ -143,7 +170,22 @@ impl Model {
     fn missing(&self, o: &Model, next: &Model, q: [V; 4], n: V) -> Vec<([V; 4], Option<f32>)> {
         let side = |a: V, b: V| dot(sub(b, a), sub(b, a)).sqrt();
         let (l, t) = (side(q[0], q[1]), side(q[1], q[2]));
-        if l * t < LARGE { return vec![(q, None)]; }
+        if l * t < LARGE {
+            // (one with a wall or a beam of the model before all of it is not laid over that: a window alone on a front of the Bank Square;
+            // and one the solids have a part of is laid whole: a fourth of the Supreme Court's windows had one half of their glass)
+            let (w, h) = ((l / 0.25).ceil().max(3.0) as usize, (t / 0.25).ceil().max(3.0) as usize);
+            let (mut hid, mut shown, mut gone, mut up) = (true, 0usize, 0usize, 0.0f32);
+            for i in 0..w * h {
+                let (x, y) = (((i % w) as f32 + 0.5) / w as f32, ((i / w) as f32 + 0.5) / h as f32);
+                let p: V = std::array::from_fn(|a| (q[0][a] * (1.0 - x) + q[1][a] * x) * (1.0 - y) + (q[3][a] * (1.0 - x) + q[2][a] * x) * y);
+                let f = self.front(p, n);
+                hid &= f.is_some_and(|f| f.0 > 0.005 && self.c[f.1] != PANE);
+                if f.is_none_or(|f| self.c[f.1] != PANE) { continue; }
+                shown += 1;
+                if let Some(f) = o.front(p, n).filter(|f| o.c[f.1] != PANE) { gone += 1; up = up.max(f.0); }
+            }
+            return if hid { Vec::new() } else if gone < shown && gone * 4 >= shown { vec![(q, Some(up))] } else { vec![(q, None)] };
+        }
         // (steps of 10 cm, wider ones on a front longer than 100 m)
         let k = (l.max(t) / (STEP * 1000.0)).ceil().max(1.0);
         let (w, h) = ((l / (STEP * k)).ceil() as usize, (t / (STEP * k)).ceil() as usize);
@@ -180,7 +222,7 @@ impl Model {
         let up = if let Some(up) = up { up } else if hits.len() > 2 { hits.iter().map(|h| h.0).fold(0.0, f32::max) } else { 0.0 } + if wide && c == PANE { 2.0 * PROUD } else { PROUD };
         // (the wall's it is in, or the nearest solid's)
         let part = hits.iter().map(|h| of[h.1]).find(|&p| p != usize::MAX).unwrap_or_else(|| (0..self.t.len()).filter(|&k| of[k] != usize::MAX).min_by(|&a, &b| far(mid, &self.t[a]).total_cmp(&far(mid, &self.t[b]))).map_or(0, |k| of[k]));
-        Some((part, q.map(|v| std::array::from_fn(|k| v[k] + n[k] * up)), c))
+        Some((part, self.clear(q.map(|v| std::array::from_fn(|k| v[k] + n[k] * up)), n), c))
     }
     /// the glass seen straight before a stretch of the outline's wall (from `p` along `u` for `l` m, `z0` to `z1` up, `n` out of it):
     /// boxes on it, along and up, those a mullion apart as one; and for a building with little (`wall`: the colour of its walls)
@@ -201,10 +243,10 @@ impl Model {
                 let z = a[2] + (b[2] - a[2]) * s + (c[2] - a[2]) * t;
                 // (another wing before it is not looked at)
                 let e = &mut near[y * w + x];
-                if z > -2.0 && z < e.0 { *e = (z, self.c[k]); }
+                if z > -OUT && z < e.0 { *e = (z, self.c[k]); }
             } }
         }
-        let there = |&(z, _): &(f32, [u8; 3])| (-FLUSH..GALLERY).contains(&z);
+        let there = |&(z, c): &(f32, [u8; 3])| (-(if c == PANE { CORNER } else { FLUSH })..GALLERY).contains(&z);
         let set = |on: Vec<bool>, small: f32| {
             let all = on.iter().filter(|&&g| g).count() as f32 * STEP * STEP;
             // (a wall of many small ones, or of ones too small to keep, a lattice before its glass, is joined over wider gaps)
@@ -231,15 +273,26 @@ impl Model {
         out.extend(set(near.iter().map(|e| there(e) && e.1 == PANE).collect(), SMALL).into_iter().map(|b| (b, PANE)));
         out.into_iter().map(|(b, c)| ([b[0], z0 + b[1], b[2].min(l), (z0 + b[3]).min(z1)], c)).collect()
     }
-    /// the model's panes seen from eight sides (`list`: its faces at this footprint), as few as they can be drawn with: one for
+    /// the model's panes seen from sixteen sides and from above (`list`: its faces at this footprint), as few as they can be drawn with: one for
     /// a row or a column of them a mullion apart, each just before the wall the solids have there (`o`; `of`: whose part a triangle is). What `shut` says is behind the outline is left to `lit`
     fn panes(&self, list: &[usize], o: &Model, next: &Model, of: &[usize], side: V, shut: impl Fn(V) -> bool) -> Vec<(usize, [V; 4], [u8; 3])> {
         // (each with whether it is seen from behind: a model's panes look either way)
-        let mut seen: Vec<(usize, bool)> = (0..8).flat_map(|k| {
-            let (s, c) = (k as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-            let d = [side[0] * c - side[1] * s, side[0] * s + side[1] * c, 0.0];
-            self.seen(list, d, [0.0, 0.0, 1.0], 0.2).into_iter().map(move |k| (k, d)).collect::<Vec<_>>()
+        // (sixteen level and eight from above at 45 degrees: from eight, one wing of the NPA's offices always hid seven windows of the other)
+        let mut seen: Vec<(usize, bool)> = (0..24).flat_map(|k| {
+            let (s, c) = (k as f32 * std::f32::consts::FRAC_PI_8 * if k < 16 { 1.0 } else { 2.0 }).sin_cos();
+            let h = if k < 16 { 0.0 } else { std::f32::consts::FRAC_1_SQRT_2 };
+            let w = (1.0 - h * h).sqrt();
+            let e = [side[0] * c - side[1] * s, side[0] * s + side[1] * c];
+            let d = [e[0] * w, e[1] * w, -h];
+            self.seen(list, d, [e[0] * h, e[1] * h, w], 0.2).into_iter().map(move |k| (k, d)).collect::<Vec<_>>()
         }).filter(|&(k, _)| self.c[k] == PANE && self.n[k][2].abs() < 0.35).map(|(k, d)| (k, dot(self.n[k], d) > 0.0)).collect();
+        // (and the other half of each: two triangles in one box. A fourth of the Supreme Court's windows had one half of their glass)
+        let boxed = |k: usize| -> [i32; 6] { std::array::from_fn(|a| (self.t[k].iter().map(|c| c[a % 3]).fold(if a < 3 { f32::MAX } else { f32::MIN }, |m, v| if a < 3 { m.min(v) } else { m.max(v) }) * 100.0).round() as i32) };
+        let whole: HashMap<[i32; 6], (usize, bool)> = seen.iter().map(|&(k, back)| (boxed(k), (k, back))).collect();
+        for &k in list {
+            if self.c[k] != PANE || self.n[k][2].abs() >= 0.35 { continue; }
+            if let Some(&(j, back)) = whole.get(&boxed(k)) { let c = dot(self.n[k], self.n[j]); if j != k && c.abs() > 0.99 { seen.push((k, back != (c < 0.0))); } }
+        }
         seen.sort_unstable();
         seen.dedup();
         // the planes they lie in: the way they look, and how far out (each with its triangles' boxes in it)
@@ -304,6 +357,20 @@ impl Model {
         let last = l.iter().map(|&k| k as usize).filter(|&k| k > best.1 && dot(self.n[best.1], self.n[k]) > 0.999 && (far(p, &self.t[k]).sqrt() - far(p, &self.t[best.1]).sqrt()).abs() < 0.002 && dot(sub(self.t[k][0], self.t[best.1][0]), self.n[k]).abs() < 0.002).max();
         Some((last.unwrap_or(best.1), best.0))
     }
+    /// the face of the model a triangle is, where the simplifying left it as it was (each corner within `KEPT` of the face's own; of two
+    /// in one place the one laid last). A window 12 mm before its wall had been moved 10 mm toward it and took the wall's colour, half of it
+    fn same(&self, c: &[V; 3], n: V) -> Option<usize> {
+        let l = self.grid.get(&std::array::from_fn(|a| ((c[0][a] + c[1][a] + c[2][a]) / 3.0 / CELL).floor() as i32))?;
+        let mut best = (f32::MAX, 0usize);
+        for &k in l {
+            let k = k as usize;
+            let way = dot(n, self.n[k]);
+            if way.abs() < 0.9 { continue; }
+            let off = (0..3).map(|a| { let d: [f32; 3] = std::array::from_fn(|b| { let e = sub(c[a], self.t[k][b]); dot(e, e).sqrt() }); d[0].min(d[1]).min(d[2]) }).fold(0.0, f32::max) + if way < 0.0 { 0.01 } else { 0.0 };
+            if off < KEPT && (off < best.0 - 0.001 || off < best.0 + 0.001 && k > best.1) { best = (off, k); }
+        }
+        (best.0 < KEPT).then_some(best.1)
+    }
     /// how much of the model's faces has another face of another colour in the same plane (m2, by three points of each)
     fn twice(&self) -> f32 {
         (0..self.t.len()).map(|k| {
@@ -339,11 +406,104 @@ impl Model {
         let top = up(k);
         let mut under: Vec<f32> = l.iter().map(|&j| j as usize).filter(|&j| j != k && dot(n, self.out[j]) > 0.98).filter_map(|j| {
             let h = up(j);
-            (top - h > 0.002 && top - h < LAYERS && far([0, 1, 2].map(|q| p[q] + n[q] * h), &self.t[j]) < 1e-5).then_some(h)
+            // (one of another colour in the very same plane, and larger: the patch is what was meant to be seen. On High the two flicker)
+            let one = (top - h).abs() <= 0.002 && self.c[j] != self.c[k] && (normal(&self.t[j]).1, k) > (normal(&self.t[k]).1, j);
+            ((one || top - h > 0.002 && top - h < LAYERS) && far([0, 1, 2].map(|q| p[q] + n[q] * h), &self.t[j]) < 1e-5).then_some(h)
         }).collect();
         under.sort_by(f32::total_cmp);
         under.dedup_by(|a, b| (*a - *b).abs() < 0.003);
         under.len().min(3)
+    }
+    /// a pane that looks along `n` with each edge that touches a face standing out before it (a slab, a floor, a wall at its side) drawn in from it
+    fn clear(&self, q: [V; 4], n: V) -> [V; 4] {
+        let mid: V = std::array::from_fn(|a| (q[0][a] + q[1][a] + q[2][a] + if q[3] == q[2] { 0.0 } else { q[3][a] }) / if q[3] == q[2] { 3.0 } else { 4.0 });
+        let mut out = q;
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+            let d = sub(q[b], q[a]);
+            let l = dot(d, d).sqrt();
+            if l < 0.05 { continue; }
+            let e = d.map(|v| v / l);
+            let mut m = cross(n, e);
+            let deep = dot(sub(mid, q[a]), m);
+            if deep < 0.0 { m = m.map(|v| -v); }
+            if deep.abs() * 2.0 < LOW { continue; }
+            let steps = (l / 0.5).ceil() as usize;
+            let touches = (0..steps).any(|s| {
+                let p: V = std::array::from_fn(|x| q[a][x] + d[x] * (s as f32 + 0.5) / steps as f32 + n[x] * 0.06);
+                self.grid.get(&p.map(|v| (v / CELL).floor() as i32)).into_iter().flatten().map(|&j| j as usize).any(|j| {
+                    let f = self.n[j];
+                    dot(f, n).abs() < 0.35 && dot(f, e).abs() < 0.2 && dot(sub(p, self.t[j][0]), f).abs() < CLEAR && far(p, &self.t[j]) < CLEAR * CLEAR
+                })
+            });
+            if touches { for c in [a, b] { for x in 0..3 { out[c][x] += m[x] * CLEAR; } } }
+        }
+        if q[3] == q[2] { let two: V = std::array::from_fn(|x| out[2][x] + out[3][x] - q[2][x]); out[2] = two; out[3] = two; }
+        out
+    }
+    /// of a whole model's solids (`on`: the layers each lies on in the model at its PLACES, and the way it looks) the layers of those that are not
+    /// clear of a lower one any more, and nought for the others; but whatever lies on another is lifted as much as that is, clear of
+    /// it or not: the lift grows with the distance (16 cm at 200 m), and the University's pitch, which lies on its track, came
+    /// through its own stripes 2 cm over it to who saw it from the air. The whole model at once: they were of two footprints
+    fn pressed(&self, on: &[([u8; 7], V)]) -> (Vec<usize>, usize) {
+        let most: Vec<usize> = on.iter().map(|o| *o.0.iter().max().unwrap() as usize).collect();
+        // (the place of a triangle's nearest a point)
+        let place = |k: usize, p: V| (0..7).map(|w| (w, sub(std::array::from_fn(|a| (0..3).map(|c| self.t[k][c][a] * PLACES[w][c]).sum()), p))).min_by(|a, b| dot(a.1, a.1).total_cmp(&dot(b.1, b.1))).unwrap().0;
+        let mut out = vec![0; on.len()];
+        // (the one over, the one under, and by how much more it is lifted)
+        let mut laid: Vec<(usize, usize, usize)> = Vec::new();
+        // (how far a pair stands over one another at the least and at the most: two that cross, a tilted canopy through the flat sheet in it, have no order)
+        let mut gaps: std::collections::HashMap<(usize, usize), [f32; 2]> = Default::default();
+        for (k, t) in self.t.iter().enumerate() {
+            // (a large one every few metres: two of the track's and the grass, 100 m long, crossed between their places)
+            let long = (0..3).map(|c| { let e = sub(t[(c + 1) % 3], t[c]); dot(e, e) }).fold(0.0, f32::max).sqrt();
+            let steps = if long > 6.0 { (long / EVERY).ceil().min(60.0) as usize } else { 0 };
+            let more = (0..steps).flat_map(|u| (0..steps - u).map(move |v| { let (u, v) = ((u as f32 + 0.33) / steps as f32, (v as f32 + 0.33) / steps as f32); [u, v, 1.0 - u - v] }));
+            for w in PLACES.into_iter().chain(more) {
+                let p: V = std::array::from_fn(|a| (0..3).map(|c| t[c][a] * w[c]).sum());
+                let i = place(k, p);
+                for &j in self.grid.get(&p.map(|v| (v / CELL).floor() as i32)).into_iter().flatten() {
+                    let j = j as usize;
+                    if j == k || dot(self.n[k], self.n[j]).abs() < 0.97 { continue; }
+                    // (two of one colour need no order: a terrace of Jubilee House lifted for its neighbour's sake, white like it, came through the green roof over it)
+                    if (0..3).map(|c| (self.c[k][c] as i32 - self.c[j][c] as i32).abs()).sum::<i32>() < ALIKE { continue; }
+                    let steep = dot(sub(self.t[j][0], p), self.n[j]);
+                    if steep.abs() > LAYERS { continue; }
+                    // (which has more under it there: a wall with a band at its far end counted as laid on the window in front of it)
+                    let (mut a, mut b) = (on[k].0[i] as usize, on[j].0[place(j, p)] as usize);
+                    if a == b { (a, b) = (most[k], most[j]); }
+                    let n = on[if a > b { k } else { j }].1;
+                    let h = steep / dot(n, self.n[j]);
+                    if h.abs() > LAYERS || far([0, 1, 2].map(|q| p[q] + n[q] * h), &self.t[j]) >= 1e-4 { continue; }
+                    // (over whichever comes first, seen the one way)
+                    let first = if k < j { h } else { -h } * if dot(n, self.n[k.min(j)]) < 0.0 { -1.0 } else { 1.0 };
+                    let g = gaps.entry((k.min(j), k.max(j))).or_insert([0.0; 2]);
+                    *g = [g[0].min(first), g[1].max(first)];
+                    // (how far the one with more under it stands over the other)
+                    let up = if a > b { -h } else { h };
+                    if a != b && up < APART && up > -PRESSED {
+                        let (u, v) = if a > b { (k, j) } else { (j, k) };
+                        laid.push((u, v, 1));
+                    } else if h.abs() >= if a == b { 0.005 } else { APART } && dot(on[k].1, on[j].1) > 0.97 {
+                        laid.push(if h > 0.0 { (j, k, 0) } else { (k, j, 0) });
+                    }
+                }
+            }
+        }
+        laid.sort_unstable();
+        laid.dedup();
+        laid.retain(|&(u, v, _)| { let g = gaps[&(u.min(v), u.max(v))]; g[0] > -APART || g[1] < APART });
+        // (those that cross are lifted alike, whichever of them lies on something else)
+        for (&(u, v), g) in &gaps { if g[0] <= -APART && g[1] >= APART { laid.extend([(u, v, 0), (v, u, 0)]); } }
+        laid.sort_unstable();
+        for &(u, ..) in laid.iter().filter(|l| l.2 == 1) { out[u] = most[u]; }
+        let was = out.clone();
+        for _ in 0..4 {
+            let mut more = false;
+            for &(u, v, by) in &laid { if out[v] > 0 && out[u] < (out[v] + by).min(3) { (out[u], more) = ((out[v] + by).min(3), true); } }
+            if !more { break; }
+        }
+        let raised = was.iter().zip(&out).filter(|(a, b)| a != b).count();
+        (out, raised)
     }
     /// what is seen of the triangles in `list` from far off along `d` (`up`: the picture's upward), a pixel each `px` m
     fn seen(&self, list: &[usize], d: V, up: V, px: f32) -> Vec<usize> {
@@ -442,6 +602,16 @@ impl Part {
     fn corner(&self, k: usize, of: [f64; 2]) -> [f64; 3] { let c = |q: usize| self.v[k * 3 + q] as i16 as f64 / 100.0; [self.at[0] - of[0] + c(0), self.at[1] - of[1] + c(1), c(2)] }
 }
 
+/// the colour most of a triangle's places have, linear (a wall of which one place in seven falls on a window came out a shade darker
+/// than its other half); of all of them where no half agrees, and on a small one (the ribs of the National Museum's dome went)
+fn shared(seen: &[[u8; 3]], size: f32) -> [f32; 3] {
+    let near = |a: &[u8; 3], b: &[u8; 3]| (0..3).map(|k| (a[k] as i32 - b[k] as i32).abs()).sum::<i32>() < SAME;
+    let of = seen.iter().max_by_key(|a| seen.iter().filter(|b| near(a, b)).count()).unwrap();
+    let half = size > BROAD && seen.iter().filter(|b| near(of, b)).count() * 2 > seen.len();
+    let of: Vec<_> = seen.iter().filter(|b| !half || near(of, b)).collect();
+    std::array::from_fn(|k| of.iter().map(|c| lin(c[k])).sum::<f32>() / of.len() as f32)
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (dir, data) = (PathBuf::from(&a[0]), PathBuf::from(&a[1]));
@@ -460,17 +630,27 @@ fn main() {
     let mut files: Vec<_> = std::fs::read_dir(data.join("solids")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "bin")).collect();
     files.sort();
     // the pavings and lawns laid on the terrain of which the solids have a part only: a torn-off corner of a lawn is not drawn
-    // (the thin ones; pick.rs `laid` took the others whole). Their triangles by their corners, to the centimetre
-    let cms = |t: [[f64; 3]; 3]| { let mut t = t.map(|c| c.map(|v| (v * 100.0).round() as i64)); t.sort_unstable(); t };
+    // (the thin ones; pick.rs `laid` took the others whole). Their triangles by their middles' 10 cm squares: the bake
+    // welds corners 5 mm apart and rounds them to the centimetre, so one is known by its corners to within 2 cm, and
+    // counted with its own area (a 6 cm line loses a thirtieth of it to the rounding)
     let (its, rgb) = &kinds[0];
     let mut laid: Vec<(f32, f32)> = Vec::new();
-    let mut lies: HashMap<(usize, [[i64; 3]; 3]), usize> = HashMap::new();
+    let square = |t: &[[f64; 3]; 3]| [0, 1].map(|a| ((t[0][a] + t[1][a] + t[2][a]) / 0.3).floor() as i64);
+    let mut lies: HashMap<(usize, [i64; 2]), Vec<([[f64; 3]; 3], usize, f32)>> = HashMap::new();
     for (i, it) in its.list.iter().enumerate() {
-        for l in its.laid(it, rgb) {
-            for &k in &l.tris { lies.insert((i, cms(corners(&its.tri(k)).map(|c| c.map(f64::from)))), laid.len()); }
+        for l in its.laid(it, rgb, accra_solids::items::DRAPED) {
+            for &k in &l.tris { let t = corners(&its.tri(k)).map(|c| c.map(f64::from)); lies.entry((i, square(&t))).or_default().push((t, laid.len(), normal(&corners(&its.tri(k))).1)); }
             laid.push((l.area, 0.0));
         }
     }
+    let lying = |i: usize, t: &[[f64; 3]; 3]| -> Option<(usize, f32)> {
+        let [x, y] = square(t);
+        let same = |o: &[[f64; 3]; 3]| t.iter().all(|c| o.iter().any(|d| (0..3).all(|a| (c[a] - d[a]).abs() < 0.02))) && o.iter().all(|d| t.iter().any(|c| (0..3).all(|a| (c[a] - d[a]).abs() < 0.02)));
+        (0..9).find_map(|k| lies.get(&(i, [x + k % 3 - 1, y + k / 3 - 1]))?.iter().find(|q| same(&q.0)).map(|q| (q.1, q.2)))
+    };
+    // the city's own water: a model's sheet for the water of a pool is not drawn over it (the Mausoleum's lake was half blue and half grey)
+    let water: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("water.json")).unwrap()).unwrap();
+    let water: Vec<Foot> = water["bodies"].as_array().unwrap().iter().map(|b| Foot { id: String::new(), base: 0.0, top: 0.0, kind: 0, rings: vec![b["ring"].as_array().unwrap().iter().map(|p| [0, 1].map(|a| p[a].as_f64().unwrap() as f32)).collect()] }).collect();
     let mut rows: Vec<(String, Vec<[f64; 5]>)> = Vec::new();
     let mut boxes: HashMap<(i64, i64), [f64; 4]> = HashMap::new();
     let grow = |boxes: &mut HashMap<(i64, i64), [f64; 4]>, key: (i64, i64), x: f64, y: f64| {
@@ -491,19 +671,22 @@ fn main() {
                 if let Some(&(_, i, _)) = of.filter(|_| p.how == 4) {
                     for t in p.i.as_chunks::<3>().0 {
                         let c = t.map(|k| p.corner(k as usize, its.list[i].at));
-                        if let Some(&l) = lies.get(&(i, cms(c))) { laid[l].1 += normal(&c.map(|c| c.map(|v| v as f32))).1; }
+                        if let Some((l, area)) = lying(i, &c) { laid[l].1 += area; }
                     }
                 }
             }
         }
     }
-    let (mut done, mut lost, mut off, mut bytes, mut layered, mut set, mut blank, mut hidden) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
-    let made: Vec<_> = files.iter().map(|path| {
+    let mut kept = 0usize;
+    let (mut done, mut lost, mut off, mut bytes, mut layered, mut set, mut blank, mut hidden, mut unseen, mut under, mut raised) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    // (each model's solids at all its footprints: how many layers of it each lies on and which way it looks, and where its lift goes)
+    let mut layers: std::collections::BTreeMap<(usize, usize), (Model, Vec<([u8; 7], V)>, Vec<(usize, usize)>)> = Default::default();
+    let mut made: Vec<_> = files.iter().enumerate().map(|(file, path)| {
         let key = path.file_stem().unwrap().to_str().unwrap().to_string();
         let (ci, cj) = key.split_once('_').map(|(i, j)| (i.parse::<i64>().unwrap(), j.parse::<i64>().unwrap())).unwrap();
         let mut b = Bytes(std::fs::read(path).unwrap(), 4);
         let (mut out, mut row): (Vec<u16>, Vec<[f64; 5]>) = (Vec::new(), Vec::new());
-        let (mut ranks, mut glazed): (Vec<u16>, Vec<u16>) = Default::default();
+        let mut glazed: Vec<u16> = Vec::new();
         let pane = r565(PANE.map(lin));
         for _ in 0..b.u32() {
             let (at, cut, top, n) = ([b.f64(), b.f64()], b.f32(), b.f32(), b.u32());
@@ -527,36 +710,45 @@ fn main() {
             if tw > 1.0 { println!("  {} {}: {tw:.0} m2 of faces with another in the same plane", it.id, it.name); }
             // (its solids, whose part each is, and over an open ground floor its outline's walls)
             let (mut o, mut of) = (Model::default(), Vec::new());
+            let (laid_on, lies_on, goes) = layers.entry((k, i)).or_default();
             for (part, p) in parts.iter().enumerate() {
                 for t in p.i.as_chunks::<3>().0 {
                     let c = t.map(|k| local(p, k as usize));
-                    let (nn, _) = normal(&c);
-                    let mut sum = ([0.0f32; 3], 0.0f32);
-                    let mut rank = 0;
-                    for w in [[1.0f32 / 3.0; 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7], [0.45, 0.45, 0.1], [0.45, 0.1, 0.45], [0.1, 0.45, 0.45]] {
+                    let (nn, size) = normal(&c);
+                    let mut seen: Vec<[u8; 3]> = Vec::with_capacity(PLACES.len());
+                    let (mut rank, mut ranks, mut way, mut rail) = (0, [0u8; 7], nn, 0.0);
+                    let own = m.same(&c, nn);
+                    kept += own.is_some() as usize;
+                    for (at, w) in PLACES.iter().enumerate() {
                         let q: V = std::array::from_fn(|a| (0..3).map(|k| c[k][a] * w[k]).sum());
-                        if let Some((k, d)) = m.at(q, nn) { if d < 0.5 { for a in 0..3 { sum.0[a] += lin(m.c[k][a]); } sum.1 += 1.0; rank = rank.max(m.over(k, q)); } else { off += 1; } }
+                        if let Some((k, d)) = own.map(|k| (k, 0.0)).or_else(|| m.at(q, nn)) { if d < 0.5 { seen.push(m.c[k]); if m.rails.contains(&k) { rail += 1.0; } let l = m.over(k, q); ranks[at] = l as u8; if l >= rank { (rank, way) = (l, m.out[k]); } } else { off += 1; } }
                     }
-                    if sum.1 == 0.0 { lost += 1; }
+                    if seen.is_empty() { lost += 1; }
                     done += 1;
                     // (0: not drawn. Black itself is a little blue)
-                    let torn = k == 0 && p.how == 4 && lies.get(&(i, cms(t.map(|k| p.corner(k as usize, it.at))))).is_some_and(|&l| laid[l].1 < WHOLE * laid[l].0);
-                    hidden += torn as usize;
-                    out.push(if torn { 0 } else if sum.1 > 0.0 { r565(sum.0.map(|v| v / sum.1)).max(1) } else { 0xa514 });
-                    let at = out.len() - 1;
-                    if at % 8 == 0 { ranks.push(0); }
-                    ranks[at / 8] |= (rank as u16) << (at % 8 * 2);
-                    layered += (rank > 0) as usize;
-                    if o.add(c, if out[at] == pane { PANE } else { [0; 3] }) { of.push(part); }
+                    let torn = k == 0 && p.how == 4 && lying(i, &t.map(|k| p.corner(k as usize, it.at))).is_some_and(|(l, _)| laid[l].1 < WHOLE * laid[l].0);
+                    // (a clear balustrade is solid and all but unseen on High: the Kempinski's was a dark band along the foot of its white wall)
+                    let clear = rail > seen.len() as f32 / 2.0;
+                    let colour = if seen.is_empty() { 0xa514 } else { r565(shared(&seen, size)).max(1) };
+                    let pool = p.how == 4 && colour == pane && nn[2].abs() > 0.99 && { let at = [0, 1].map(|a| (it.at[a] + c.iter().map(|c| c[a] as f64).sum::<f64>() / 3.0) as f32); water.iter().any(|w| inside(w, at[0], at[1])) };
+                    (hidden, unseen, under) = (hidden + torn as usize, unseen + clear as usize, under + pool as usize);
+                    out.push(if torn || clear || pool { 0 } else { colour });
+                    if !clear && o.add(c, if out[out.len() - 1] == pane { PANE } else { [0; 3] }) {
+                        of.push(part);
+                        let own = out[out.len() - 1];
+                        laid_on.add(c, [(own >> 11 << 3) as u8, (own >> 5 << 2) as u8, (own << 3) as u8]);
+                        lies_on.push((ranks, way));
+                        goes.push((file, out.len() - 1));
+                    }
                 }
             }
             // its walls and its roof as they are seen from its four sides and from above, over where it closes (or all of it)
-            let over = |hi: f32| (0..m.t.len()).filter_map(|k| {
+            let over = |hi: f32, out: f32| (0..m.t.len()).filter_map(|k| {
                 let t = &m.t[k];
                 let c: V = std::array::from_fn(|a| (t[0][a] + t[1][a] + t[2][a]) / 3.0);
-                (c[2] > hi && (inside(foot, c[0], c[1]) || from_edge(foot, c[0], c[1]) < 1.5)).then_some(k)
+                (c[2] > hi && (inside(foot, c[0], c[1]) || from_edge(foot, c[0], c[1]) < out)).then_some(k)
             }).collect::<Vec<_>>();
-            let list = over(if cut > 0.0 { cut } else { 0.3 });
+            let list = over(if cut > 0.0 { cut } else { 0.3 }, 1.5);
             let long = (0..ring.len()).map(|k| { let (p, q) = (ring[k], ring[(k + 1) % ring.len()]); [q[0] - p[0], q[1] - p[1]] }).max_by(|a, b| (a[0] * a[0] + a[1] * a[1]).total_cmp(&(b[0] * b[0] + b[1] * b[1]))).unwrap();
             let l = (long[0] * long[0] + long[1] * long[1]).sqrt().max(1e-6);
             let (x, y) = (long[0] / l, long[1] / l);
@@ -583,13 +775,29 @@ fn main() {
                         if (0..2).all(|a| t.iter().any(|c| c[a] >= b[a] - 1.0) && t.iter().any(|c| c[a] <= b[a + 2] + 1.0)) { next.add(*t, [0; 3]); }
                     }
                 }
-                let (all, top) = (over(0.3), top.max(cut + 0.5));
+                let (mut all, top) = (over(0.3, 1.5), top.max(cut + 0.5));
+                // (and what lies on its solids out of every outline: a wing of the NPA's offices is drawn metres beside its own, seven windows of it left out)
+                all.extend((0..m.t.len()).filter(|&k| {
+                    let t = &m.t[k];
+                    let c: V = std::array::from_fn(|a| (t[0][a] + t[1][a] + t[2][a]) / 3.0);
+                    c[2] > 0.3 && it.feet.iter().all(|f| !inside(f, c[0], c[1]) && from_edge(f, c[0], c[1]) >= 1.5)
+                        && [m.n[k], m.n[k].map(|v| -v)].iter().any(|&n| o.front(c, n).is_some_and(|h| h.0.abs() < 0.1 && of[h.1] != usize::MAX))
+                }));
+                all.retain(|k| !m.rails.contains(k));
                 panes = m.panes(&all, &o, &next, &of, [x, y, 0.0], |c| cut > 0.0 && c[2] > cut && c[2] < top && (inside(foot, c[0], c[1]) || from_edge(foot, c[0], c[1]) < FLUSH));
                 if cut > 0.0 {
                     // (the colour most of its walls are, if there is little glass in them)
                     let mut tally: HashMap<[u8; 3], usize> = HashMap::new();
                     for &k in &sides { *tally.entry(m.c[k]).or_default() += 1; }
                     let wall = if glass < GLASS { tally.into_iter().max_by_key(|e| (e.1, e.0)).map(|e| e.0) } else { None };
+                    // (and what stands further out before its walls: the white bands of KASS Towers do by 1.6 m, and one side was all glass)
+                    let wide: Vec<usize> = over(0.3, OUT).into_iter().filter(|&k| {
+                        if m.rails.contains(&k) { return false; }
+                        let (t, d) = (&m.t[k], |f: &Foot, c: [f32; 2]| if inside(f, c[0], c[1]) { 0.0 } else { from_edge(f, c[0], c[1]) });
+                        let c = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
+                        let mine = d(foot, c);
+                        mine < 1.5 || it.feet.iter().all(|f| d(f, c) >= mine)
+                    }).collect();
                     for r in &foot.rings { for (k, p) in r.iter().enumerate() {
                         let q = r[(k + 1) % r.len()];
                         let l = ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2)).sqrt();
@@ -597,7 +805,9 @@ fn main() {
                         let u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l, 0.0];
                         let side = |s: f32| inside(foot, (p[0] + q[0]) / 2.0 + u[1] * s, (p[1] + q[1]) / 2.0 - u[0] * s);
                         let n = if side(0.05) { [-u[1], u[0], 0.0] } else { [u[1], -u[0], 0.0] };
-                        for (b, c) in m.lit(&all, *p, u, n, l, cut, top, wall) {
+                        for (b, c) in m.lit(&wide, *p, u, n, l, cut, top, wall) {
+                            // (the top of a ground floor's glass, behind its columns, is not a window of the wall over them)
+                            if b[1] < cut + 0.15 && b[3] - b[1] < 1.0 && b[2] - b[0] < 1.0 { continue; }
                             let at = |a: f32, z: f32| [p[0] + u[0] * a, p[1] + u[1] * a, z];
                             panes.extend(o.lay(&of, [at(b[0], b[1]), at(b[2], b[1]), at(b[2], b[3]), at(b[0], b[3])], n, true, c, None));
                         }
@@ -627,11 +837,23 @@ fn main() {
             let cut = if glass < GLASS { -cut.max(1.0) } else { cut };
             row.push([at[0], at[1], walls.map_or(-1.0, |c| c as f64), roof.map_or(-1.0, |c| c as f64), cut as f64]);
         }
-        out.extend(ranks);
+        let first = out.len();
+        out.resize(first + first.div_ceil(8), 0);
         out.extend(glazed);
-        (path.with_extension("rgb"), key, out, row)
+        (path.with_extension("rgb"), key, out, row, first)
     }).collect();
-    for (path, key, out, row) in made {
+    // (drawn nearer the eye only where the solids have pressed the two together: a wall that stands on a slab showed its foot
+    // through it as a line, Jubilee House's ceiling)
+    for (all, lies_on, goes) in layers.values() {
+        let (lift, more) = all.pressed(lies_on);
+        raised += more;
+        for (&(file, at), l) in goes.iter().zip(lift) {
+            let first = made[file].4;
+            made[file].2[first + at / 8] |= (l as u16) << (at % 8 * 2);
+            layered += (l > 0) as usize;
+        }
+    }
+    for (path, key, out, row, _) in made {
         if !out.is_empty() {
             let raw: Vec<u8> = out.iter().flat_map(|c| c.to_le_bytes()).collect();
             bytes += raw.len();
@@ -663,6 +885,6 @@ fn main() {
     for ((i, j), b) in &sites { writeln!(ts, "  {i}, {j}, {}, {}, {}, {},", b[0].floor(), b[1].floor(), b[2].ceil(), b[3].ceil()).unwrap(); }
     ts.push_str("];\n");
     std::fs::write(&a[2], &ts).unwrap();
-    println!("{done} triangles coloured ({lost} with nothing drawn near them, {off} samples off the model, {layered} on another), {hidden} of torn pavings and lawns not drawn, {set} more for panes ({blank} buildings with little of their glass), {} KB; {} buildings, {} chunks with something open; the table {} KB",
+    println!("{done} triangles coloured ({kept} as the model has them, {lost} with nothing drawn near them, {off} samples off the model, {layered} on another, {raised} of them for what lies under them), {hidden} of torn pavings and lawns and {unseen} of clear balustrades and {under} of pools the city has water for not drawn, {set} more for panes ({blank} buildings with little of their glass), {} KB; {} buildings, {} chunks with something open; the table {} KB",
         bytes / 1024, rows.iter().map(|r| r.1.len()).sum::<usize>(), sites.len(), ts.len() / 1024);
 }

@@ -15,25 +15,28 @@
 // the origin), how (0 the ground at the box's corner, 1 the lowest under the box, 2 the mean, 3 the footprint's, 4 each corner on
 // the ground under itself), how many corners, how many indices are walked on and how many not; the corners (int16 centimetres from the origin and that
 // ground), the indices (uint16), each padded to four bytes. Little-endian.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MeshoptSimplifier as M } from 'meshoptimizer';
-await M.ready;
+import { thin } from './thin.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname, arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const SRC = arg('src') ?? join(ROOT, 'pipeline/cache/solids'), OUT = arg('out') ?? join(ROOT, 'public/data/v1/solids');
-/** how far a face may move (m): in reach of somebody on foot, and above that */
-const NEAR = 0.04, FAR = 0.12, REACH = 5;
+/** how far a face may move (m): in reach of somebody on foot, and above that (at 12 cm a flat roof of the Kempinski came out tilted) */
+const NEAR = 0.04, FAR = 0.05, REACH = 5;
 /** pieces smaller than this across are left out (m): letters, handles, brackets; higher up, more */
 const SMALL = 0.25, SMALL_FAR = 0.7;
 /** a face whose normal's up part is over this is walked on (wasm/accra-gen/src/roads/collide.rs COL_UP) */
 const UP = 0.7;
 
+/** loose pieces that came out of the remesher further off than they may be, and stayed as they were */
+let kept = 0;
+
 /** a part's triangles welded, its loose small pieces dropped, simplified: corners and indices. The two faces of a wall
- *  drawn from both sides are kept apart (a flat closed shape without an edge costs the simplifier nothing to fold away:
+ *  drawn from both sides are kept apart (a flat closed shape without an edge costs nothing to fold away:
  *  whole walls were gone), and one of two flat faces with the same corners is enough */
 function simplify(T, keep, first, count, draped) {
-  const map = new Map(), pos = [], tri = [], side = [], stripe = [];
+  const map = new Map(), pos = [], tri = [], side = [], stripe = [], hue = [];
   for (let k = first * 9; k < (first + count) * 9; k += 9) {
     const t = [0, 3, 6].map((o) => {
       const key = `${Math.round(T[k + o] * 200)},${Math.round(T[k + o + 1] * 200)},${Math.round(T[k + o + 2] * 200)}`;
@@ -45,7 +48,7 @@ function simplify(T, keep, first, count, draped) {
     const e = (i, a) => pos[t[i] * 3 + a] - pos[t[0] * 3 + a], n = [e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), e(1, 2) * e(2, 0) - e(1, 0) * e(2, 2), e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0)], l = Math.hypot(...n);
     if (l < 1e-9) continue;
     const main = [2, 1, 0].find((a) => Math.abs(n[a]) > 0.02 * l);   // (up, else north, else east)
-    tri.push(t); side.push(n[main] > 0 ? 0 : 1); stripe.push(keep[k / 9]);
+    tri.push(t); side.push(n[main] > 0 ? 0 : 1); stripe.push(keep[k / 9] & 1); hue.push(keep[k / 9] >> 1);
   }
   // flat faces: triangles of one side joined over an edge in one plane; the back one of two with the same corners goes
   const face = Int32Array.from(tri, (_, i) => i), top = (i) => { while (face[i] !== i) i = face[i] = face[face[i]]; return i; }, edges = new Map();
@@ -57,10 +60,10 @@ function simplify(T, keep, first, count, draped) {
   for (const r of corners.keys()) if (!side[r]) fronts.add(name(r));
   const back = new Set([...corners.keys()].filter((r) => side[r] && fronts.has(name(r))));
   // (each side its own corners)
-  const idx = [], held = [], own = new Map(), nv = pos.length / 3, same = Array.from({ length: nv }, (_, i) => i);
+  const idx = [], held = [], tint = [], own = new Map(), nv = pos.length / 3, same = Array.from({ length: nv }, (_, i) => i);
   tri.forEach((t, i) => {
     if (back.has(top(i))) return;
-    held.push(stripe[i]);
+    held.push(stripe[i]); tint.push(hue[i]);
     for (const v of t) { if (!side[i]) { idx.push(v); continue; } let w = own.get(v); if (w === undefined) { w = pos.length / 3; own.set(v, w); pos.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); same.push(v); } idx.push(w); }
   });
   // loose pieces: corners joined by triangles
@@ -72,25 +75,25 @@ function simplify(T, keep, first, count, draped) {
     for (let a = 0; a < 3; a++) { b[a] = Math.min(b[a], pos[i * 3 + a]); b[a + 3] = Math.max(b[a + 3], pos[i * 3 + a]); }
   }
   // (a wall's stripes, `pick`'s .keep, are left as they are)
-  const sets = [[], []], out = [];
+  const sets = [[], []], hues = [[], []], out = [];
   for (let k = 0; k < idx.length; k += 3) {
     const b = box.get(root(idx[k])), high = b[2] > REACH, d = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
     if (d < (high ? SMALL_FAR : SMALL)) continue;
-    (held[k / 3] ? out : sets[high ? 1 : 0]).push(idx[k], idx[k + 1], idx[k + 2]);
+    if (held[k / 3]) out.push(idx[k], idx[k + 1], idx[k + 2]);
+    else { sets[high ? 1 : 0].push(idx[k], idx[k + 1], idx[k + 2]); hues[high ? 1 : 0].push(tint[k / 3]); }
   }
   const P = Float32Array.from(pos);
   // (draped: its corners are what follows the terrain, so none is taken away)
   if (draped) return { P, out: [...out, ...sets[0], ...sets[1]] };
+  // (thinned by Kobina's remesher: its corners are new ones, put after the others)
+  const Q = [...pos];
   for (const [k, err] of [NEAR, FAR].entries()) if (sets[k].length) {
-    const less = M.simplify(Uint32Array.from(sets[k]), P, 3, 0, err, ['ErrorAbsolute', 'Prune'])[0];
-    // (a rail or a post no thicker than that costs nothing to fold away: a piece that came out shorter by more is kept as it was)
-    const now = new Map();
-    for (const i of less) { const r = root(i), b = now.get(r) ?? now.set(r, [9e9, 9e9, 9e9, -9e9, -9e9, -9e9]).get(r); for (let a = 0; a < 3; a++) { b[a] = Math.min(b[a], P[i * 3 + a]); b[a + 3] = Math.max(b[a + 3], P[i * 3 + a]); } }
-    const gone = new Map(), lost = (r) => { let g = gone.get(r); if (g === undefined) { const a = box.get(r), b = now.get(r); g = !b || a.some((v, q) => Math.abs(v - b[q]) > err * 2.5); gone.set(r, g); } return g; };
-    for (let i = 0; i < less.length; i += 3) if (!lost(root(less[i]))) out.push(less[i], less[i + 1], less[i + 2]);
-    for (let i = 0; i < sets[k].length; i += 3) if (lost(root(sets[k][i]))) out.push(sets[k][i], sets[k][i + 1], sets[k][i + 2]);
+    const { p, tri: left, held = 0 } = thin(P, sets[k], (t) => root(sets[k][t * 3]) * 128 + hues[k][t], err), o = Q.length / 3;
+    kept += held;
+    for (const v of p) Q.push(v);
+    for (const i of left) out.push(o + i);
   }
-  return { P, out };
+  return { P: Q, out };
 }
 
 const chunks = new Map();
@@ -159,6 +162,9 @@ writeFileSync(arg('out') ? join(OUT, 'solids.gen.ts') : join(ROOT, 'src/gen/soli
 // <data>/solids/<column>_<row>.bin (src/gen/solids.ts).
 export const SOLID_CHUNKS: ReadonlySet<string> = new Set('${rows.map((r) => r[0]).join(' ')}'.split(' '));
 `);
+// (the hairline gaps the rounding leaves: wasm/accra-solids/src/bin/close.rs)
+const closed = execFileSync(join(ROOT, 'wasm/accra-solids/target/release/close'), [OUT], { encoding: 'utf8' });
 rows.sort((a, b) => b[2] - a[2]);
-console.log(`${[...chunks.values()].reduce((n, l) => n + l.length, 0)} buildings in ${rows.length} chunks; ${before} triangles picked, ${after} kept, ${(bytes / 1024).toFixed(0)} KB`);
+console.log(`${[...chunks.values()].reduce((n, l) => n + l.length, 0)} buildings in ${rows.length} chunks; ${before} triangles picked, ${after} kept, ${(bytes / 1024).toFixed(0)} KB; ${kept} loose pieces the remesher took too far, left as they were`);
+process.stdout.write(closed);
 console.log('the largest:', rows.slice(0, 8).map((r) => `${r[0]}: ${r[1]} buildings, ${r[2]} triangles, ${(r[3] / 1024).toFixed(0)} KB`).join('; '));

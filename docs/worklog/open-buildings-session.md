@@ -1,7 +1,7 @@
 # Buildings open at the ground are solid as they are drawn (25 Dec 2026)
 
-The solids are committed (3fe41771). Low and Medium: Kobina chose "Draw them open", then "Near the player": built the same evening, not
-committed ("Low and Medium" and "Files, second part" below).
+The solids are committed (3fe41771). Low and Medium: Kobina chose "Draw them open", then "Near the player": built the same evening and committed
+(44f9232c; "Low and Medium" and "Files, second part" below). What the pictures still showed after that commit, and the remesher, are in "After the second commit".
 
 ## What was wrong
 
@@ -18,7 +18,7 @@ more kinds of the same fault turned up on the way:
 
 | | |
 |---|---|
-| Open buildings (columns, walls, floors, steps, the slab over them) | their own drawn triangles, simplified to 4 cm in reach of somebody on foot and 12 cm over 5 m |
+| Open buildings (columns, walls, floors, steps, the slab over them) | their own drawn triangles, thinned by Kobina's remesher to within 4 cm in reach of somebody on foot and 5 cm over 5 m |
 | over a ground floor that is closed above it | the outline pulled up as before, from the ceiling (`cut`) to the top |
 | a footprint walked over as drawn (over 45 % of it) | only what is drawn there, which may be nothing |
 | petrol stations | canopy, columns, islands with their pumps, sign, laid from the station's numbers |
@@ -34,8 +34,12 @@ The same on Low, Medium, High and Ultra: the preset is never asked.
 node tools/solids/dump.mjs                                  # every authored building as High draws it -> pipeline/cache/solids
 accra-solids plans <cache> landmark <folder for pictures>   # walks whole models: open-landmark.tsv, trod-landmark.tsv
 accra-solids pick  <cache> spec|landmark                    # which are open, and which of their triangles are met
-node tools/solids/bake.mjs                                  # simplified -> public/data/v1/solids/<chunk>.bin, src/gen/solids.gen.ts
+node tools/solids/bake.mjs                                  # thinned -> public/data/v1/solids/<chunk>.bin, src/gen/solids.gen.ts
+                                                            # (runs accra-solids close on them at its end: the hairline gaps)
 accra-solids paint <cache> public/data/v1 src/gen/opens.gen.ts   # their colours for Low and Medium -> solids/<chunk>.rgb, opens.gen.ts (after every bake)
+                                                            # (reads manifest.json and water.json of that folder too)
+uv run --no-project --with numpy --with pillow python tools/solids/fromabove.py [--sides]    # those colours against the models', from above; from the sides
+uv run --no-project --with numpy --with pillow python tools/solids/straighton.py             # the glass on closed walls against the models'
 accra-solids prove <cache> spec|landmark public/data/v1/solids   # walked as drawn against walked in the solids, m2
 node tools/solids/world.mjs <with> <cache>/pick-landmark.json <cache>/pick-spec.json --near=60          # the city's collision round each
 node tools/solids/world.mjs <bare> <cache>/pick-landmark.json <cache>/pick-spec.json --near=60 --bare   # without the open buildings
@@ -132,7 +136,7 @@ Left closed on purpose, each open for a strip or a few square metres only: Kotok
 main block, the National Theatre, Accra Academy's hall, ICGC Christ Temple's main hall, Bank Square's two towers (a strip 0.9 m deep behind
 their columns), La Palm's gate (eaves 1.1 m), MultiChoice's annexe (7 m2).
 
-## Checked (the bake of 25 Dec, 19:05: 316 buildings, 467,357 triangles, 105 files; the last one, 520,205, under "Last checks" below)
+## Checked (the bake of 25 Dec, 19:05: 316 buildings, 467,357 triangles, 105 files; the later ones under "Last checks" and "After the second commit" below)
 
 - **Drawn against solid, on the real ground** (`met`): 372 million rays round the 294 buildings of the bake before (17:53), and 85 million round the nine
   sites changed since: nothing left that `pick` has not. What still ends on something drawn and not solid (97,136 rays, 1,544 m2 from above)
@@ -206,26 +210,26 @@ Kobina, 25 Dec: "Draw them open", and of the two ways to do it, "Near the player
   as its canopy, columns, islands, pumps and signs in its brand's colours. Further off it is the closed block, as before. Between 62 and 90 % of
   that distance the one is dithered into the other, each building as a whole, by how far the camera is from its box: faded pixel by pixel, a deep
   building's front was open while its back was still closed, with the sky between them.
-- **How it is made.** `paint` finds the colour of each of the solids' triangles on the model High draws (520,205 of them) and the wall and roof
-  colour of its closed block, as they are seen from its four sides and from above: `solids/<chunk>.rgb` (1,306 KB in all, one small file as a chunk comes near) and `src/gen/opens.gen.ts` (370 buildings,
+- **How it is made.** `paint` finds the colour of each of the solids' triangles on the model High draws (537,969 of them) and the wall and roof
+  colour of its closed block, as they are seen from its four sides and from above: `solids/<chunk>.rgb` (1,372 KB in all, one small file as a chunk comes near) and `src/gen/opens.gen.ts` (386 buildings,
   534 chunks). A worker job of its own (`opens`, `src/gen/opens.ts`) hands them to Rust (`wasm/accra-gen/src/shells.rs`; the stations by the same
   `stations.rs` the collision uses). `src/stream/openLayer.ts` holds a chunk's near mesh and, while it is in, leaves those blocks out of the chunk's
   own mesh by its draw range (they are first in its index), so nothing is uploaded twice and no building is drawn twice.
-- **Faces laid on faces.** The solids are simplified to 4 cm near the ground and 12 cm above, which presses a stripe and the beam it is painted on
+- **Faces laid on faces.** The solids are thinned to 4 cm near the ground and 5 cm above, which presses a stripe and the beam it is painted on
   into one plane, and the two flickered (the stand's red band). `paint` writes with each triangle how many layers lie right under it (two bits;
-  135,325 triangles lie on another), and the shader draws those nearer the eye by that much. Two faces of a model in the very same plane
-  (the arch's roof finish and its slab, both at 21.60 m) both get the colour of the one laid last.
+  69,622 triangles are lifted so), and the shader draws those nearer the eye by that much, the more the further off. Two faces of a model in the very same plane
+  (the arch's roof finish and its slab, both at 21.60 m) both get the colour of the one laid last; where they only partly cover each other the smaller lies on
+  the larger (a band of windows in the plane of its wall at Parliament, MultiChoice's grey part): on High such two flicker.
 - **Windows on the closed block** only where glass is 6 % or more of what is seen of the model from its four sides (two in three have less, and their blocks
   are plain: the arch, the stands, the cathedrals).
-- **Windows near the camera are the model's own.** A pane is thinner than what the simplifier keeps, so the solids had lost the windows of 38
+- **Windows near the camera are the model's own.** A pane is thinner than what the thinning keeps, so the solids had lost the windows of 38
   buildings, and their plain walls stood a few centimetres before the block's made-up ones: Achimota School's upper floors were blank from near.
   `paint` puts them back, drawn and not solid, in two ways. On the walls the solids have: the model's panes as they are seen from eight sides,
   those a mullion apart as one, each 3 cm before the wall it is in. On the outline pulled up over an open ground floor: the model is looked at
   straight before each of its walls (10 cm a step) and the glass seen up to 6 m behind it is laid on it as boxes, so a gallery's windows (Accra
   Academy) and a round tower's in a square outline (KASS Towers) show too; a wall of many small ones (the lattice of Standard Chartered's
   podium) is joined over wider gaps. A model with little glass has its big patches of other colours laid there instead (Kaneshie Market's
-  screens, two rows of bays). Fourteen numbers a pane after the colours in the `.rgb`; 11,658 triangles in the whole city, 2,844 of them the Law Courts'. Each building is looked at again with them on: all but one show 60 % or more of their model's glass from the four sides (the one
-  is a wing of Holy Spirit Cathedral whose windows look into its own nave).
+  screens, two rows of bays). Fourteen numbers a pane after the colours in the `.rgb`; 13,734 triangles in the whole city. Each building is looked at again with them on: all show 60 % or more of their model's glass from the four sides.
 - **One chunk was drawn from everywhere.** A part of a stand at Independence Square that the simplifier left nothing of had a box without end, so on Low and
   Medium the open forms of the arch and the stands (9,899 triangles) were loaded and drawn wherever the camera was. `paint` stops at such a box now.
   With it gone the worst place was 72,707 triangles, windows and all, where it had been 79,732 without them.
@@ -259,7 +263,7 @@ Kobina, 25 Dec: "Draw them open", and of the two ways to do it, "Near the player
   are far apart are left as they are (`STRIPE` in `pick.rs`, `pick-<kind>.keep`): 4,671 triangles.
 - **Torn paving and lawns.** The solids take of a paving or a lawn laid on the terrain only what somebody walking at the building reaches, which drawn was a ragged
   corner of it (Perez Dome, STEM, Jubilee House). One that lies over 15 cm up, or is taken for 40 % and more, is taken whole now, and with it whatever is laid
-  on it (Jubilee House's lawns on the paving of its court): 220 of them, 10,200 triangles. What is taken of the others stays solid and is not drawn (5,929
+  on it (Jubilee House's lawns on the paving of its court). What is taken of the others stays solid and is not drawn (1,842
   triangles, colour 0 in the `.rgb`), as Low and Medium have none of the rest. And Low's coarser terrain came up through a paving between its far apart
   corners (a brown hole in the Perez Dome's forecourt): a paving laid on the terrain is drawn two layers nearer the eye (`shells.rs`, `how == 4`).
 - **Standard Chartered's podium**: the glass behind its lattice was left torn in the middle of the wall by a white strip with teeth and a row of white squares.
@@ -276,7 +280,7 @@ Kobina, 25 Dec: "Draw them open", and of the two ways to do it, "Near the player
 | at the worst place | Low | Medium |
 |---|---|---|
 | closed blocks | 345,000 triangles | 459,000 |
-| added near the camera | 73,198 (within 260 m, at the Supreme Court) | 73,344 (within 350 m, there too) |
+| added near the camera | 76,985 (within 260 m, at the Supreme Court) | 77,131 (within 350 m, there too) |
 | draws added | 5 | 6 |
 | held in memory | 3.1 MB | 3.1 MB |
 
@@ -322,12 +326,12 @@ fades into the drawn form 160 to 230 m away on Low and 215 to 315 m on Medium, a
 ```
 Perf: open buildings drawn open near the camera on Low and Medium
 Scales with: the open buildings within Quality.openNear of the camera (Low 260 m, Medium 350, High and Ultra 0 = none of it runs)
-Triangles at the worst place (the Supreme Court): Low +73,198, Medium +73,344, on 345,000 and 459,000 of closed blocks; at most 5 and 6 draws more
+Triangles at the worst place (the Supreme Court): Low +76,985, Medium +77,131, on 345,000 and 459,000 of closed blocks; at most 5 and 6 draws more
   no new pass, no texture; one program more on Low and Medium (building-m0-open), made at load
 Main thread: the layer's own distance test for the few chunks near the camera; nothing for the city
-Worker: 0.06 ms a job, the longest 2.8 to 7.5 ms (which chunk differs from run to run). The closed blocks, now in Rust: 1.63 -> 0.66 ms in the densest of five chunks timed, 2 to 2.7 times faster
-Memory: at most 3.1 MB. Download: one .rgb of a few KB (107 files, 1,306 KB for the whole city) and the solids file the collision loads anyway
-  accra_gen_bg.wasm 1,316,527 -> 1,399,869 bytes; the table 34 KB
+Worker: 0.06 ms a job, the longest 2.8 to 8.2 ms (which chunk differs from run to run). The closed blocks, now in Rust: 1.63 -> 0.66 ms in the densest of five chunks timed, 2 to 2.7 times faster
+Memory: at most 3.1 MB. Download: one .rgb of a few KB (107 files, 1,372 KB for the whole city) and the solids file the collision loads anyway
+  accra_gen_bg.wasm 1,316,527 -> 1,399,869 bytes; the table 35 KB
 Not measured: the frame (side sessions do not time frames), and a real phone
 ```
 
@@ -351,7 +355,7 @@ Not measured: the frame; how long the physics takes to take in the two heaviest 
 
 TypeScript left, and why: `src/gen/solids.ts` fetches the file and hands columns over; `stationRows` flattens the brands' liveries, which are
 TypeScript tables; `furniture` and `trunks` in `src/gen/collide.ts` are as they were (placement tables read there; next to be ported when that
-file is next touched). `tools/solids/*.mjs` run on this machine only; `bake.mjs` uses meshoptimizer's simplifier.
+file is next touched). `tools/solids/*.mjs` run on this machine only; the thinning is Kobina's remesher's (Rust, `thin.mjs`).
 `src/wasm/pkg/accra_gen*` was built last at 19:28 on 25 Dec, from the sources as they stand: `accra-ground` had changed since the build before
 (51 bytes, line numbers only; every sixth chunk checked again with it, the 530 changed ones among them: the same totals).
 
@@ -399,7 +403,7 @@ wasm/accra-solids/src/reach.rs (new)
 
 Nothing was deleted. Nothing under public/ is to be committed (all of public/data is ignored by git). Live on this machine, needed by the game:
 
-public/data/v1/solids/*.bin (107 files, 6,242 KB, new). Without them the open buildings have no walls at all at the ground. To make them again: `dump.mjs`,
+public/data/v1/solids/*.bin (107 files, 6,412 KB, new). Without them the open buildings have no walls at all at the ground. To make them again: `dump.mjs`,
   `plans`, `pick` for both kinds, `bake.mjs` (above). They must match `src/gen/solids.gen.ts`, which `bake.mjs` writes with them
 public/data/v1/landmarks/banquet-hall.glb (the name of its group; or export it again from blender/landmarks/banquet_hall.py)
 pipeline/cache/solids/met-landmark.json, met-spec.json (kept for the next bake; without them the `met` rounds have to be run again)
@@ -455,7 +459,7 @@ wasm/accra-solids/src/bin/prove.rs
 wasm/accra-solids/src/items.rs
 wasm/accra-solids/src/reach.rs
 
-Last checks, 26 Dec, 01:22 to 01:40, on the last bake and paint (370 buildings, 520,205 triangles, 107 files, 6,242 KB) and the last kernel (25 Dec, 23:33). `prove`,
+Last checks before the commit 44f9232c, 26 Dec, 01:22 to 01:40, on that bake and paint (370 buildings, 520,205 triangles, 107 files, 6,242 KB) and the last kernel (25 Dec, 23:33). `prove`,
 `met` and `collidecheck --all` were run on the very last bake (01:33, one face of Terminal 3 more), the others on the one before it (01:22):
 
 - `met` (498 million rays at what is drawn): 107,121 end on something drawn and not solid (UG Stadium's seats over 5 m, on purpose, and 6 at the
@@ -474,5 +478,117 @@ Last checks, 26 Dec, 01:22 to 01:40, on the last bake and paint (370 buildings, 
 - That build was started with the crate's folder name (`accra-gen`; the script wants `gen`) and so rebuilt nine other crates before it was stopped. Eight
   came out byte for byte as committed; `src/wasm/sim/*` was built from the street session's own saved sources (21:58), and is theirs to commit.
 
-Not in git, live on this machine and needed by the game: public/data/v1/solids/*.rgb (107 files, 1,306 KB, new). Without them the open forms are drawn
+Not in git, live on this machine and needed by the game: public/data/v1/solids/*.rgb (107 files, 1,372 KB, new). Without them the open forms are drawn
 in one grey.
+
+## After the second commit (26 Dec, 02:00 on)
+
+44f9232c went in before two faults its own pictures showed had been seen: blue gaps across the University's practice pitch and pale patches on Jubilee
+House's terrace. They led to more of the same kinds, and to two checks that find them without a picture:
+
+- `prove` writes `tops-<kind>.tsv`: what stands higher or lower in the solids than drawn, seen from above.
+- `tools/solids/fromabove.py` (run it after every bake and paint, nine seconds): the colours of the solids against the model's from straight above. On
+  what was committed 6,135 of 422,290 m2 differed, on this bake 910 of 446,706 (612 of them Terminal 3's clear canopy, not drawn: below).
+- `tools/solids/straighton.py` (new, two seconds): the glass on the closed walls over open ground floors, against the model's seen straight on.
+
+What was wrong and is put right:
+
+- **Closed blocks over buildings opened by a choice.** `pick` brought a model's closed blocks to the height they are drawn at only where `plans` had found
+  an open building, not where `choices.json` had opened one. Holy Spirit Cathedral's wing stood solid 15.8 m over its roof (1,783 m2), the Bank Square's four
+  blocks up to 2 m, Sal Heights' two 8.2 and 3.1 m, on every preset. The Bank Square's tower is `whole` as well: 105 m2 of its entrance is walked in under it.
+- **Jubilee House's terrace**: the closed block over its open floor stood 0.5 m over the terrace (876 m2), so the player stood half a metre above it, on
+  every preset. `whole` now.
+- **Sheets taken for torn that were not**, and so not drawn on Low and Medium: a sheet the model draws twice counted twice (the practice pitch's dark
+  stripes), and the match between the model's corners and the bake's was exact where the bake welds and rounds them (Jubilee House's lawns, the Supreme Court's,
+  La Palm's pool, the lanes of the University's practice track). Corners within 2 cm are the same now, and a sheet drawn twice counts once.
+- **Two pavings in one plane** were folded into wedges of a mixed colour (the Conference Centre's terrace, the Kempinski's pool deck): kept apart as the
+  stripes on walls are, and painted lines no wider than 20 cm on a floor are kept as they are.
+- **Two of the four roundabouts at Jubilee House's corners** were left out, being mostly off its court: a sheet over 15 cm up goes with one a tenth of it lies on.
+
+Seen by `fromabove.py` and left: the stands' arch at Independence Square (444 m2: two colours in one plane at 21.6 m in the model itself), La Palm's paths round the
+huts, STEM's red court, and under 80 m2 anywhere else.
+
+- **Half of a light stripe** at the north end of the University's pitch was missing (55 m2): the model lays it on its own level, not on the terrain, and only the
+  half in one building's reach was taken. A sheet on the model's own level that is mostly taken is taken whole now (66 triangles in the city).
+- **The Bank Square's tower** ended 16.4 m under its roof, solid and drawn, on every preset (80 m on record, 96.4 in the model). `whole` alone did nothing for it
+  and kept the height rule off it: it is in `also` too now, solid as drawn, its entrance (105 m2) open.
+
+**Thinned by Kobina's remesher, not meshoptimizer** (Kobina, 26 Dec: "let's build it into ours and not use meshoptimizer again"). It could do it already:
+`decimate_keep_uv` in its core, which keeps openings and separate pieces. `tools/solids/thin.mjs` halves its way down to the fewest triangles that leave no face
+further off than 4 cm in reach and 5 cm over 5 m, then measures each loose piece the other way, from the source: one further off than 2.5 times that stays as
+it was (177 of about 41,000). Its `decimate` is for closed shapes: an open stand lost two thirds of itself in it.
+
+| All open buildings | meshoptimizer, 4 and 12 cm | The remesher, 4 and 12 cm | The remesher, 4 and 5 cm, colours' borders kept (what is live) |
+|---|---|---|---|
+| Triangles kept | 537,130 | 508,721 | 537,969 |
+| Faces tilted over 6 degrees from the model's (of 1.5 million m2) | 5,700 m2 and more | not measured | 2,532 m2 |
+| Added near the player, Low / Medium | 73,443 / 73,589 | 70,587 / 70,733 | 76,985 / 77,131 |
+
+12 cm let the flat roof of the Kempinski's stair tower come out tilted, half of it under the slab below (59 m2, `fromabove.py`); at 5 cm it is as drawn.
+And the first pictures showed the edge of the grey foot of the stadium's walls slid a metre down and a window beside it crumpled: the wall is flat over that edge, so
+moving it costs nothing by shape. `pick` writes each triangle's colour into the `.keep` now, and the remesher gets one material a colour, whose borders it keeps. (The last two columns have the Bank Square's tower in them, which the first had not.)
+
+**Thin lines.** A dark line ran across Jubilee House's ceiling between two lamps, a light one along the foot of the stadium's wall, another down a wall of the University's
+gate. Two causes:
+
+- A pane is drawn up to 4.5 cm nearer the eye, so that no wall behind it comes through: one that stands on a slab came through the slab, seen from under it. `paint` keeps
+  a pane's edge 5 cm off a slab, a floor or a side wall it touches. The faces laid on others are drawn nearer in the same way: now only where the solids have pressed the two within
+  2.5 cm of each other (and what lies over such a one, below: 69,622 of them, 124,887 before).
+- In the models a corner of one face often lies on the middle of another's edge. Rounded to the centimetre it lay some millimetres short of it, or before or behind it, and what is
+  behind showed between. `accra-solids close`, run by `bake.mjs` on what it wrote (6 s), moves such a corner a centimetre (two at most) to where the two overlap: 21,213 such places,
+  873 left, no triangle more and no face tilted by it (faces over 6 degrees 2,532 -> 2,580 m2). What is laid on the terrain is left out of it.
+
+At one and the same count (a stand of the University's stadium, 5,446 triangles) the furthest any point is off: 8 cm against under 1 mm.
+
+The University's stadium is the one model of the 39 that came from outside (`models/bhim/stadium.glb`, 30 Oct; the others have Blender scripts of our own), so it was
+brought down step by step, each step from the source:
+
+| Stand | Source | 90 % | 75 % | 56 % |
+|---|---|---|---|---|
+| `w1273337670` | 8,026 | 6 cm off at most | 8 cm | 29 cm |
+| `w1273337671` | 7,475 | 0 | 0 | 10 m2 lost |
+| `w1273337672` | 20,924 | 0.2 m2 lost | rows of seats crumpled, 620 m2 | gone, 6,143 m2 |
+| `w1273337673` | 21,319 | 0.2 m2 lost | 700 m2 | 6,334 m2 |
+
+(Counts after the small pieces and the doubled faces are out.) What is live of the four: 5,929 of 8,387 triangles picked, 5,283 of 12,314, 21,517 of 33,128, 29,514 of 41,742; no face
+further off than 4 cm in reach and 5 cm above. The sheet of the steps: `docs/screens/look/stadium-steps.jpg` (not in git).
+
+**The last round** (04:00 to 06:00: every open building on Low and Medium beside High, twice). Each fault was in the pictures before it was in a number:
+
+- **The University's pitch was torn, seen from the air**: its dark base came through its own light stripes, 2 cm over it. This was the cure for the thin lines, not the first commit: a face
+  laid on another is drawn nearer the eye by more the further off it is (16 cm at 200 m), and only the base, pressed on the track, was still lifted. What lies on a lifted face is lifted as much now, in the
+  order they really lie in at that place, over a whole model at once (the stripes and the base are of two footprints on the map), a large triangle compared every 2.5 m. `fromabove.py` had passed it: it
+  drew the lift as 2 cm at any distance. It looks from beside and from 300 m up now, and `--sides` from twelve sides: 1,015 m2 lost far off before, 8 at most now.
+- **Windows missing.** Seven of the NPA's (its wing stands outside every outline of the map), halves of windows at the Supreme Court and others, KASS Towers' blank rounded ends and a bare stripe 1.5 m
+  wide up its whole height; the two unfinished towers by the airport had an uneven grid. `straighton.py` counts them: of 18,049 m2 of glass on such walls 300 are missing (the Qodesh 71 in a wall set back, Kotoka
+  68, STEM 58, KASS Towers 20, NPA 19), 2,144 of 17,086 before. It also finds 10,493 m2 of glass where the model has bars and lattices: those are drawn plain, on purpose.
+- **Windows too many**: 101 panes behind other walls, and one window alone on the Bank Square's blank side.
+- **The Law Courts' front porch** is open to 24.4 m, not to 5: on Low and Medium a blank wall hung over it, and on High an invisible one stopped bullets there, from the first part on (3fe41771). Solid and drawn as
+  the model now (`from` in `choices.json`). The first cure of it was wrong in its turn: the box was drawn too narrow, and the glass fronts either side of the porch lost all their white uprights.
+- **One colour a triangle.** The colour was the mean of seven places on it: one half of a wall came out a shade darker than the other where one place fell on a window (the Law Courts, Standard Chartered),
+  and a window that the thinning had moved to within 3 mm of its wall took the wall's colour, half of it. A triangle that is still the model's own (471,136 of 537,969) takes that face's colour outright; a large
+  one the colour most of its places have; only a small one the mean. The roof of the stand opposite the arch (443 m2) has its colour with it, and the ribs of the National Museum's dome are there.
+- **Raised sheets cut off at the reach of the footprints**: a corner of the covered way behind the Law Courts was not there, and a piece of Terminal 3's canopies, Sal Heights' and others', 24 models. `pick` takes a
+  canopy, a flat roof or a ramp whole now where a piece of it is taken (`sheets`: 446 triangles), so they are solid there on every preset too.
+- **White through a green roof**: a terrace of Jubilee House was lifted for its white neighbour's sake and came through the roof half a metre over it, from 150 m off. Two faces of one colour are not ordered any more, and two that
+  cross are lifted alike.
+- **Dark bands that High does not have**: clear balustrades were painted as dark glass (the Kempinski's along the foot of a white wall, Number One Oxford Street's, the University's stands, Terminal 3's canopy). They
+  are as good as invisible on High, so they are not drawn; still solid (1,043 triangles). And a white stripe on Standard Chartered's leaning glass is glass again.
+- **The Mausoleum's lake** was half blue, half dark grey: the model's own sheet of water and the city's. The model's is not drawn where the city has water (`paint` reads `water.json` for it).
+
+Of all glass of these 386 buildings 3,845 m2 is not seen from its four sides: 1,427 at the Bank Square (inner faces), 1,170 at KASS (its bands are painted on the square outline), 587 inside Jubilee House's tower,
+500 of the Accra Academy's galleries.
+
+Left on Low and Medium besides the list above: the Supreme Court's raised colonnade on the long side is a flat wall with windows; Number One Oxford Street's fronts are darker than High's white balconies; the grey
+map houses under the National Cathedral's hall can be seen from inside it, where only the free camera gets; from over 180 m a dark strip 1.6 m high behind a wall of the University's stand shows through it (19 m2).
+
+**Stopped here at Kobina's word** (26 Dec, "don't worry about how those look. wrap it up"): on Low and Medium about a quarter of the upright fins on two sides of Parliament House are behind dark window panes. The
+panes are laid as far out as the furthest thing `paint` finds within 0.70 m before the model's glass; the fins stand 0.70 m out themselves, so some are seen and some are missed. A longer look (0.85 m) for that one
+test in `paint.rs` was written and taken out again before its result was seen. Looked at in the game on the build that is live: 29 of the 41 places on Low, beside High. The last 12 on Low were shot and not looked at, and Medium was not looked at on this build.
+
+Checked on this version: `prove` (0 m2 shut of 20,725 and 20,862 walked under; 1,811 m2 solid over what is drawn), `met` (519 million rays: 107,376 end on something drawn and not solid, all out of reach; 0 triangles left to
+add), `under` (190 of 237 walked in and stood, 176 of 177 stopped by what is drawn), `ways` (214 of 237 from the street), `collidecheck --presets` (10,736 jobs, none different), `nearcount`, `fromabove.py`, `straighton.py`.
+The solids and their colours are both of 05:07: 694,731 triangles picked, 537,969 kept.
+
+Files of this commit: this worklog, `src/gen/opens.gen.ts`, `tools/solids/bake.mjs`, `tools/solids/thin.mjs` (new), `tools/solids/fromabove.py` (new), `tools/solids/straighton.py` (new),
+`tools/solids/choices.json`, `wasm/accra-solids/src/bin/close.rs` (new), `wasm/accra-solids/src/bin/{paint,pick,prove}.rs`, `wasm/accra-solids/src/items.rs`. No code the game runs changed: only the data it reads.
