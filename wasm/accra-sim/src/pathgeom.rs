@@ -261,6 +261,7 @@ impl Sim {
         // (across section `e` at `u`: from the middle of its left band to the middle of its right one)
         let across = |e: usize, u: f32, out: &mut Vec<f32>| -> bool {
             let (Some((l, lu)), Some((r, ru))) = (self.walk_band(e, 1), self.walk_band(e, -1)) else { return false };
+            if g.nofoot.at(e, 1, u) || g.nofoot.at(e, -1, u) { return false; }
             self.geo_pt(e, u, (l[0] + l[1]) * 0.5, (lu[0] + lu[1]) * 0.5, out);
             self.geo_pt(e, u, -(r[0] + r[1]) * 0.5, (ru[0] + ru[1]) * 0.5, out);
             true
@@ -315,7 +316,7 @@ impl Sim {
                 while u <= len - END_ANY {
                     let at = out.len();
                     out.extend_from_slice(&[2.0, e as f32, u, off]);
-                    if across(e, u, out) { n += 1 } else { out.truncate(at); break }
+                    if across(e, u, out) { n += 1 } else { out.truncate(at) }
                     u += ANY_STEP;
                 }
             }

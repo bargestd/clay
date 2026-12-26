@@ -333,6 +333,8 @@ pub struct Graph {
     /// where people may not cross a section: (section, bits: 1 at its first end, 2 at its last, 4 anywhere along it),
     /// sorted
     pub nocross: Vec<(u32, u8)>,
+    /// the stretches of a side nobody walks: bridges with no footway where the lane data has one (nofoot.rs)
+    pub nofoot: crate::nofoot::NoFoot,
 }
 
 fn u32le(d: &[u8], o: usize) -> u32 {

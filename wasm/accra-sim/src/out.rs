@@ -629,16 +629,18 @@ impl Sim {
                     // half a metre to the owner's left and a leash length ahead; the leash from the hand to the collar
                     let ds = 0.75 + 0.35 * unit(hash32(p.seed[i] ^ 0xD06));
                     let sc = p.scale[i];
-                    let place = |x: f32, y: f32, z: f32, hd: f32| {
+                    let place = |x: f32, y: f32, z: f32, hd: f32, up: f32| {
                         let (fx, fy) = (hd.sin(), -hd.cos());
                         let (lx, ly) = (-fy, fx);
-                        let dog = (x + lx * 0.5 + fx * 0.95, y + ly * 0.5 + fy * 0.95, z);
+                        let dog = (x + lx * 0.5 + fx * 0.95, y + ly * 0.5 + fy * 0.95, z + up);
                         let hand = (x + lx * 0.27 * sc + fx * 0.1, y + ly * 0.27 * sc + fy * 0.1, z + 0.84 * sc);
-                        let collar = (dog.0 + fx * 0.3 * ds, dog.1 + fy * 0.3 * ds, z + 0.6 * ds);
+                        let collar = (dog.0 + fx * 0.3 * ds, dog.1 + fy * 0.3 * ds, z + up + 0.6 * ds);
                         (dog, hand, collar)
                     };
-                    let (d0, h0, c0) = place(p.ox[i], p.oy[i], p.oz[i], p.oh[i]);
-                    let (d1, h1, c1) = place(p.x[i], p.y[i], p.z[i], h);
+                    // (on its own ground across a slope, not at its owner's height: foot.rs)
+                    let (up0, up1) = self.ft.beside(i, p.x[i], p.y[i], h.cos() * 0.5 + h.sin() * 0.95, h.sin() * 0.5 - h.cos() * 0.95, self.step_no);
+                    let (d0, h0, c0) = place(p.ox[i], p.oy[i], p.oz[i], p.oh[i], up0);
+                    let (d1, h1, c1) = place(p.x[i], p.y[i], p.z[i], h, up1);
                     let b = B_DOG + (dog as usize >> 1).min(1);
                     let k = cur[b] * 4;
                     cur[b] += PED_TEXELS;

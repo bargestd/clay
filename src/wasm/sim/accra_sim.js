@@ -51,6 +51,34 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * A bridge as built (src/bridges/path.ts Stations: its height now, `z0` as it was made; its road's reach left and right): nobody walks
+     * past the edge of one that has no footway (nofoot.rs). Once all are given, and after an edit of the street paths: how many places
+     * that may be, whose ground the worker writes to `sides_z`, then `sides_commit`, which returns how many stretches it closed
+     * @param {Float64Array} x
+     * @param {Float64Array} y
+     * @param {Float64Array} z
+     * @param {Float64Array} z0
+     * @param {Float64Array} nx
+     * @param {Float64Array} ny
+     * @param {number} el
+     * @param {number} er
+     */
+    bridge_side(x, y, z, z0, nx, ny, el, er) {
+        const ptr0 = passArrayF64ToWasm0(x, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(y, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(z, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(z0, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF64ToWasm0(nx, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(ny, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        wasm.sim_bridge_side(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, el, er);
+    }
+    /**
      * @returns {number}
      */
     bx_ptr() {
@@ -141,6 +169,46 @@ export class Sim {
      */
     flow_qz_ptr() {
         const ret = wasm.sim_flow_qz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The ground right under those who go along a road (foot.rs): how many heights are wanted, at `foot_x`, `foot_y` (east,
+     * north; `foot_high` 1: as it was beside a cutting), to be written into `foot_z`; then that they are
+     * @returns {number}
+     */
+    foot_begin() {
+        const ret = wasm.sim_foot_begin(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    foot_commit() {
+        wasm.sim_foot_commit(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    foot_high() {
+        const ret = wasm.sim_foot_high(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    foot_x() {
+        const ret = wasm.sim_foot_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    foot_y() {
+        const ret = wasm.sim_foot_y(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    foot_z() {
+        const ret = wasm.sim_foot_z(this.__wbg_ptr);
         return ret >>> 0;
     }
     /**
@@ -858,6 +926,41 @@ export class Sim {
         wasm.sim_set_wardrobe(this.__wbg_ptr, ptr0, len0, men, beach);
     }
     /**
+     * @returns {number}
+     */
+    sides_begin() {
+        const ret = wasm.sim_sides_begin(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sides_commit() {
+        const ret = wasm.sim_sides_commit(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sides_x() {
+        const ret = wasm.sim_sides_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sides_y() {
+        const ret = wasm.sim_sides_y(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sides_z() {
+        const ret = wasm.sim_sides_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
      * @param {Float32Array} timing
      * @param {number} amber
@@ -1178,6 +1281,14 @@ function getFloat32ArrayMemory0() {
     return cachedFloat32ArrayMemory0;
 }
 
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
+
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
 }
@@ -1234,6 +1345,13 @@ function passArrayF32ToWasm0(arg, malloc) {
     return ptr;
 }
 
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
@@ -1256,6 +1374,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
     cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;

@@ -203,10 +203,127 @@ The afternoon of 25 Dec, on the lead's list of what was still open (choices 45 t
 60. **The page no longer stops on the first fast ride** (High; the ski went from 45 m out to 11 m up the sand between two looks). The spray's programs were compiled ahead for the
     screen, but on Medium, High and Ultra the scene goes into the post chain's buffer, for which three makes another program: made again on the frame the first spray
     flew. `compileAheadFor` (`src/render/warm.ts`, one line in `main.ts`) has whatever anyone compiles ahead compiled for that buffer; on Low the spray is compiled ahead too (`splash.ts`).
-    `ridegame.mjs --stuck` says where a page stands whenever it stands, and which programs were made. After it: Low has no stop; High has none from the spray, one left from a fountain (Open).
+    `ridegame.mjs --stuck` says where a page stands whenever it stands, and which programs were made. After it: Low has no stop; High has none from the spray, one left from a fountain (mended since: 61).
+61. **The two fountains no longer stop the page at their first sight** (High and Ultra, the only presets that draw them; asked for on 25 Dec, evening). Three causes, seen with
+    `tools/look/featuregame.mjs --cold`, which marks their shaders so that no cache knows them: the water, jets and mist were compiled ahead as part of the city's scene but are drawn in scenes of
+    their own, which makes them other programs, so all five were made again; the stone, the ripples and the pass's own steps were not asked for at all; and a program that is made still has its
+    pipeline to come, at its first draw. Now each is compiled as it is drawn (`vendor/fountain/system.ts` `compile`, `FountainPass.compile`), and the features stay out of the picture until each
+    program has been drawn once by the passes that will draw it: one triangle of the real mesh, another program every other frame, the stone first (`index.ts` `made`, `warm`). Before: ten programs
+    made and first drawn in one stop of 1.2 s (everything cold) or 0.8 s (theirs cold). After: none made and none first drawn into the picture at first sight; the draws fall in the seconds
+    round the end of the loading screen. A step of a slider in the editor: there again in the next frame, no program made (before, the ripples' was made again at each step).
+62. **What arrives after the loading screen no longer stops the picture** (every preset; asked for on 25 Dec, evening: "Yes, fix them"). About a hundred programs on High, forty on Low, belong to what
+    loads once the city is flyable: people, cars, trees, grass, stalls, masts, sea life. three made each on the very frame that first drew it and waited there. `tools/look/loadgame.mjs` lists
+    them, each with the thing it draws, and every stop with what was in it.
+    - **A draw whose program is not linked is left out of that frame and asked again in the next** (`src/render/firstDraws.ts`; the main view and the sun's shadows only), then one first draw every
+      other frame. An object that has been in the picture before waits as three does, so that it does not blink. Bakes, the reflection picture, the picker and full-screen passes wait as before.
+    - **A first visit keeps its loading screen until all that has been drawn** (`main.ts` `opening`; "first time on this computer"). There macOS has each program's pipeline still to make at its first
+      draw, 0.05 to 2 s each, and nothing on the page can put that off its one thread: before, the picture stood still for those seconds after the screen had gone. A first visit is told by how long
+      first uses took while the city loaded (`slow`: over 20 ms each and 1.2 s in all). So is the first visit after an update (`known`: the shipped file's name, which changes with every
+      update, kept in the browser for each preset once all was drawn): an update that changes some shaders leaves the loading quick and what follows new, 16 stops and 8 s in one run on High. At most a minute; `ready` comes when it did, so nothing starts later. Not on pages with `harness` or `ui=0`
+      (the tools'), unless they ask with `loading=whole`; `idle()` waits until no draw is left out.
+    - **The sea's and the lagoons' own pipelines are made off the thread that draws** (`gpuocean/pipesAhead.ts`): 0.7 s and 0.2 s at once before.
+    - **Where the sea can be seen is found over 64 frames** (`accra-ground` `sea_boxes`): 80 ms at once before, 2.5 ms the longest part now; the same boxes (`tools/terrain/seencheck.mjs`).
+    - First tried: a material that has been drawn before waits, a new one is left out. The plain sea of Low and Medium gets a new material as its surf comes in and would have gone out for some frames:
+      it goes by the object now. And what an object does after its draw was first never done where the draw was left out: a query to the card would have stayed open (`seaSeen.ts`), a count not put
+      back (the stalls', the trees' shadows). It is done where the object has a step before its draw too.
+
+    At Labadi with the game on, stops of 0.1 s and more after the loading screen (`loadgame.mjs`, one to three runs each, the page's WebGL calls wrapped, other sessions at work on the machine):
+
+    | | Loading before | Stops before | Loading now | Stops now |
+    |---|---|---|---|---|
+    | High, ordinary visit | 4.8 s | 13, 3.5 s in all | 3.6 to 3.9 s | 1 to 5, 0.1 to 1.8 s in all |
+    | Medium, ordinary | 2.5 s | 6, 4.0 s | 2.7 s | 1, 0.2 s |
+    | Low, ordinary | 2.4 s | 4, 1.5 s | 2.5 s | none |
+    | Ultra, ordinary | 17.2 s (its shaders new that time) | 9, 19.6 s | 5.1 s | 4, 0.6 s |
+    | High, first visit | 20.9 s | 20, 21.5 s (longest 5.9) | 58.8 s | none |
+    | Medium, first visit | 13.0 s | 14, 13.2 s (3.0) | 31.5 s | none |
+    | Low, first visit | 9.4 s | 10, 9.3 s (2.1) | 18.3 s | none |
+    | Ultra, first visit | 21.3 s | 18, 23.5 s (8.6) | 66.0 s | none |
+    | High, first visit after an update | | 16, 8.0 s, before `known` was in | 34.2 s, of it 29.6 s after the city was there | none |
+    | Low, first visit after an update | | | 6.5 s, of it 2.5 s | none |
+
+    A first visit's loading is the whole of it now: what used to stop the picture for ten to thirty seconds after it is behind the screen. (Low's and Medium's first visits were measured while the street's
+    simulation was being rebuilt by its session, with an error in it; the later runs of both, without, had no stops either.)
+
+    Looked at in the game, on all four presets, High with the gate on beside off: Kojo Thompson Avenue with the player (stalls, people, their shadows, night), Osu, Labadi from the air, the Korle lagoon,
+    Achimota's trees, a fountain at Circle by day and night, Legon from 600 m: nothing missing, nothing different but who walks by. The first nine seconds after the loading screen, every frame kept small:
+    nothing went and came back but foam (off Labadi, all four presets). Pictures in `docs/screens/look/firstdraws/` (git-ignored). Not looked at: the editor open while a material changes; Windows or another graphics card.
+    Seen there and not of this: a walker knee-deep in the road's slope at Ussher Town, and the player's trousers glowing white at night. Both mended since: 63 and 64.
+63. **Nobody in front of a car turns white at night** (Medium, High and Ultra, the presets with real lamps; asked for on 26 Dec: "Fix the glowing trousers"). It was not the light he carries, as 62 first said: held still at
+    Makola with one kind of light off after another, his trousers went dark with the moving lights off and with nothing else. They were the head lamps of the car waiting behind him: 20,000 candela a lamp,
+    as real ones, on somebody five metres off is some twenty times a street lamp's pool, which the night's exposure is set for; an eye or a camera draws back from that, the picture did not. White up to
+    the waist, where a low beam stops, and the bicycle beside him with it. So for everybody and everything a car stops behind, not only him.
+    - What a surface gets from one head lamp now bends over at `LocalLights.glare`, 5 (a street lamp's pool on the road is about 4): `src/render/lights/glsl.ts`, sent in a spare word of the lights' block,
+      so nothing is compiled and `__accra.lightsDebug({ glare: 0 })` shows it without. It goes by what the surface gets, not by the beam: the road, which a beam only grazes, stays as Kobina had it.
+    - Tried first and dropped: a limit on the beam itself. It took as much off the road ahead of every car as off the man in front of it.
+    - Seen at Makola at night with the street held still, without the limit and with it, from six sides (behind him, beside, in front, from over the car, from 22 m up): on High (a van 11 m
+      behind him), Ultra (a taxi 7.5 m) and Medium (a car 12 m, a van 11 m). His trousers go from white to dark grey cloth; the road by the car and near him keeps its brightness to 1 % (197 against 197,
+      177 against 176 of 255 on Ultra). Low has no real lamps and nothing changes. A bicycle painted white, full in the beam, still reads white: less glare round it, no more than that. Not seen: a car
+      closer than 6 m with this last form of it, a police car's or a lorry's lamps, a place by the sea.
+64. **Whoever goes along a road walks on the ground under their own feet** (every preset; asked for on 26 Dec). The street's people had their height from the road's own: its two edges and its middle every four
+    metres, an edge more than 12 % off the middle taken for a wall and left out (`graph.rs` `CROSS_MAX`; it is there for cuttings, where it is needed). On a street across a hillside, whose surface is
+    drawn as steep as the ground, that put them in it on one side and over it on the other: at the hump at Ussher Town 1.24 m in, 1.44 m over. It was never one place: of the people looked at in 500 places
+    0.72 % were over 10 cm in the ground, one in 700 over 25 cm, the worst 79 cm.
+    - `wasm/accra-sim/src/foot.rs`: the worker gives the ground as drawn under each of them and half a metre east and north of it, every step within 60 m of the eye, every fourth beyond; between two answers
+      they walk that plane. Ground both steeper than anyone walks and more than a big step off is a wall and not theirs; decks keep the road's height. Whoever stands at a stop or a stall is put on their
+      own ground once (they stood up to 14 cm in it on slopes, having the height of the stall's middle), whoever wanders over a beach or a field is kept on it as they go, a dog on a lead has the ground
+      it is on, not its owner's, and a shadow lies along the same slope.
+    - Vehicles are as they were: with four wheels on a road's height they were already within a few centimetres.
+    - `node tools/npc/feetcheck.mjs [places] [seconds] [x,y]` runs the built simulation off the page and lays everybody's height on the ground as drawn (`FEET_SIM=<folder>` for another build). 300 places,
+      the same people before and after:
+
+      | | before | after |
+      |---|---|---|
+      | over 10 cm in the ground | 0.78 % | 1 look of 24,375 |
+      | over 25 cm in it | 0.28 % | none |
+      | the deepest | 56 cm | 13 cm |
+      | over 25 cm above it | 0.34 % | 0.01 % (beside a deck) |
+      | up or down faster than 0.8 m/s against the ground (a hop) | none | 1 look |
+      | a step of the simulation | 0.217 ms | 0.218 ms |
+      | the heights the worker gives | 0.009 ms, 130 a step | 0.018 ms, 297 a step |
+
+      The check has no road beds (where the ground is let down under a road, 10 cm at most) and no level crossings; the game's worker has both.
+    - **On a bridge** the same thing came from somewhere else, and was found by looking at more places (a man over his shoes in a ramp by Circle, 770,-4323). A road's height is taken at its middle and at
+      both edges, 1.2 m or a footway outside it. The middle asked the bridge as it is now; the edges lie beside the deck, found no bridge there and had the height from the lanes' record, from before the
+      bridge was changed: half a metre lower beside him, so whoever walked at the edge sank, and cars leaned. A bridge is level across, so its edges now take its middle's height (`profiles()` in
+      `sim.worker.ts`, one line). By him: 33 cm in before, 5 cm after. At all 709 bridges (`AT_BRIDGES=1 node tools/npc/feetcheck.mjs 709 8`): people over 10 cm in a deck 27 looks of 173 before,
+      12 of 146 after; vehicles 207 of 4,017 before, 99 of 3,934 after. Tried first and dropped: looking for the deck 3.5 m further out; it found the ramp next to it at some places.
+    - Seen, on foot and from beside, behind and above: the hump at Ussher Town on Low, Medium, High and Ultra; a kerb by a drain and a bus stop on the Accra-Tema road; on High also a lane by a level crossing at
+      Agbogbloshie, Old Fadama Road, and after the bridges' line the ramp by Circle and Ring Road West's ramp. Feet on the ground, shadows from the feet. The bridges' line was not looked at on the
+      other three presets (the same numbers go to all four). Not seen: a beach, a dog on its lead close up, somebody on the crossing's rails, a footbridge; Windows.
+    - Found on the way: (a) at 28 of the 709 bridges people walked in the air up to 2 m outside the railing, where the bridge has no footway (516 looks; seen at Graphic Road, 38,-5995): since put right,
+      see 65. There before and left: (b) cars up to a metre in a deck at a few bridges' ends (9379,-4938; -5608,6153; -85,-5977), where the lanes' record says ground and
+      the deck is over it: numbers only, not looked at; (c) a grill seller standing in the bridge's wall at Graphic Road (43,-6011); (d) on Medium at night dark round patches with a hard edge on the
+      pavement at Makola, with the limit and without.
+    - Pictures: `docs/screens/look/nightwalk/` (git-ignored), `sheet-lamps-{medium,high,ultra}.jpg` (each pair: without, with) and `sheet-bridges-high.jpg`.
+65. **Nobody walks in the air beside a bridge** (every preset; asked for on 26 Dec: "if you won't build the entire city or all the roads stage again and will just remove what needs to be removed, then fix
+    it. else leave it"). Nothing was built but the simulation; no road, bridge, city data or world.json was touched.
+    - Cause: the lane data gives a road its sidewalks from its class; the bridges as built (`public/edits/world.json`) have the sides they were given, and none of the raised ones has a footway where the
+      lane data says there is one. So the walking line ran up to 2 m past the deck's edge.
+    - `wasm/accra-sim/src/nofoot.rs` (new): the worker hands each bridge's stations and edges over once, as it makes them for the heights (`StreetGround`'s fourth argument). Every metre of a deck section
+      is laid on the bridge that carries it (same place, height within 1.2 m); where the far line of a side's walking band is past that bridge's edge and the ground there is over 25 cm below the deck,
+      nobody walks. At a bridge's ends and over a culvert level with the road the ground is beside the deck, and stays walked. A walker turns back where such a stretch starts, nobody is put there, nobody
+      crosses to it, no seller waits there, and a side closed in part gets fewer people, not the same number in less room.
+    - **The hand-built Circle and Flowerpot** are models, not bridges of world.json, so the first form missed them, and so did the count: the pictures showed three people in the air at the Circle. Their
+      models were looked through under every walking line: a wall 0.3 m past the road's edge and nothing outside it, on all of their raised decks. The two are named in `nofoot.rs` (`BARE`, by their
+      models' reach); 16 more stretches closed. Alajo is left alone: its bank has a crest, and people walk on it.
+    - **Stepping aside for a car** went through the wall too: the room beside a road (walkroom.bin) does not know where a bridge ends. On a bridge it now ends at the bridge's edge (`step_room`).
+    - 121 stretches in all. A walking band set in the editor stays as it was set. A bridge given a footway in the editor has its people back at the next load. The editor's drawing of "Where people walk"
+      leaves out a side closed from end to end; one closed in part is still drawn whole.
+    - Tried first and dropped: closing a stretch without asking for the ground (22 more, all level with it), closing whatever is left up to 10 m on either side, and going by the middle of the band, not its
+      far line (it left whoever walked on the outer half outside).
+    - All 709 bridges, 8 s at each: people in the air beside a bridge 516 looks at 28 bridges before, none after. The Circle, Flowerpot and Alajo, 19 places, 14 s: 635 before, 67 after, all of them on
+      a deck's own edge or on Alajo's crest. Seen once in another run: one person cutting the corner by 0.7 m at 16510,1102, where a narrower bridge follows. The rest of the city, 60 places: the same.
+      (`tools/npc/feetcheck.mjs` hands the bridges over as the worker does; `NO_GAPS=1` leaves the rule out.)
+    - Seen in the game, from both sides, along and from above, and close up on whoever was high off the ground: on High Graphic Road, Guggisberg Avenue, Kanda, Ridge, Achimota (these five with the first form,
+      which the last one only adds to), the Circle's main deck and north ramp, Faanofaa Street's ramp, Flowerpot, Alajo and Ashaiman; the Circle's ramp and Faanofaa Street also on Low, Medium and Ultra.
+      Everybody on a deck, a bank or the ground. Not seen: a walker turning back at a stretch's start; the other 690 bridges (numbers only); night; Windows.
+    - Pictures: `docs/screens/look/nightwalk/sheet-bridges-air.jpg` (git-ignored; the top row before).
 
 ## Changed in files that belong to other sessions
 
+- `src/render/lights/{glsl,index}.ts` (the lights session's, committed): `glare`, see 63.
+- `wasm/accra-sim/src/{lib,ped,out,tilt}.rs`, `src/workers/sim.worker.ts` (the street's, committed): the calls to `foot.rs` and a bridge's edges, see 64. Each walker's height split into the road's and the sidewalk's over it.
 - `wasm/accra-sea/src/{craft,craft_table}.rs` (craft): see 50, and `motor_beams`, which tells where the beams are. Craft knows (15:45).
 - `src/render/gpuocean/hull.wgsl` (the sea's): see 56; told at 16:33.
 - `wasm/accra-sea/src/hull.rs` (the sea's): `OVER` and its line in `frame`, a test: see 56.
@@ -310,6 +427,13 @@ On Ultra the reflection of the clouds has a straight-edged patch beside the ski 
 
 Sounds, measured in the page on High (dB, idle to flat out): ski -46 to -39, outboard -51 to -44, fishing boat -49 to -40.5.
 
+### The two water features after 61 (`docs/screens/look/features/`, git-ignored; 16 pictures each: from above, all round at three distances, over the rim, from low down)
+
+| | Low, Medium | High | Ultra |
+|---|---|---|---|
+| The one at (688, -4479) | not drawn there, nothing made | day: right, the same as the committed code from the same places; night: right | day: right |
+| The one at (-1155, -6192) | the same | day: right, the same as the committed code; night: right | day: right |
+
 ## Open
 
 - Flat out at a slant through the breakers with nobody steering, the ski threw its rider twice in five goes of some twelve seconds, on landings on her
@@ -329,8 +453,15 @@ Sounds, measured in the page on High (dB, idle to flat out): ski -46 to -39, out
   Nothing was seen of it.
 - High and Ultra write `glDrawArrays: Mismatch between texture format and sampler type` once while loading, before any craft is there; not from here, nothing seen of it.
 - A canoe rolled on her side by the breakers, with the sea drawn in her (56, `OVER`), is proved by the sea's test only: in the last run on High she came ashore upright.
-- **One stop of the page is left on High in the first half minute, wherever the player is: the world's two water features** (`src/render/fountain/index.ts` `apply`; not from here). They are put in the
-  scene in the same breath as their programs are asked for, and the basins' own (`system.world`) are not asked for at all: ten programs in one frame. Mend: compile the four scenes first, show them after.
+- A program first drawn into something other than the main view or the sun's shadows still waits: the grass's own bake, the sky's last step, the glass's reflection picture. Single stops of 0.1 to 0.3 s on
+  High are left on an ordinary visit (62).
+- On the development server the file's name never changes, so after an edit to a shader the screen goes as usual and each new program's pipeline can still hold a frame (0.2 to 2 s). The shipped game does not
+  have this.
+- On High 48 programs are made and never drawn (compiled ahead under a key nothing asks for): work for nothing while loading. Listed by `loadgame.mjs --all`; not looked into.
+- The small pool's ripples at (-1155, -6192) read as a fine maze close up on High, less so on Ultra. The committed code draws them the same; not touched.
+- A water feature in the view's cone counts as in view at any distance (`FountainSystem.update` has no far limit), so its passes run from kilometres away. Older than 61; not touched.
+- Low and Medium print `glGetProgramiv: Program object expected` a few times while loading, in `featuregame.mjs`. No fountain exists there; who asks was not looked into.
+- From cold the fountain's stone alone, one program, can hold the page for 0.2 to 1.2 s, once, in the seconds after loading. The stone is also still drawn into the glass's reflection picture, a pipeline more there.
 - F reaches her from 2.5 m, as every vehicle: a rider thrown further walks back first.
 - `examples/swim` (swimming's, being worked on as this was written) finds faults in its own climb from the water and its limbs' bends; `examples/draincut.rs`
   does not compile. Neither is from here.
@@ -355,7 +486,49 @@ Not measured: frame time (Kobina's word: no timings until he says), other hardwa
 TypeScript left: driven.ts, craftLink.ts, draw.ts, sound.ts (three.js objects, messages, the hand-over); shoreRide.ts (buttons); heroGrip.ts (GLSL text)
 ```
 
+```
+Perf: the fountains' programs made and drawn once before they are shown (Quality.fountains: 0 / 0 / on / on, unchanged)
+Scales with: the programs they have (ten for the two of today), never with the city; once a session
+Draws / triangles / pixels: one triangle for each program, once, in the first seconds; nothing after. In the frame: one comparison
+Memory: one material more, which holds the ripples' program. Download: nothing to speak of
+Not measured: frame time (Kobina's word). How long the page stood is from a page with its WebGL calls wrapped, one to four runs
+TypeScript: all of it orders three.js's own compiles and draws; nothing to compute
+```
+
+```
+Perf: what arrives after loading, without stopping the picture (62). No Quality field: it is how things arrive, the same on every preset
+Scales with: draw calls (High's budget is 1,200): a few comparisons and assignments each, by reading; a program not drawn yet, one question to the driver that does not wait
+Draws / triangles / pixels: none added. While something is not ready its draws are left out
+Memory: 256 KB (which objects have been drawn). Download: about 2 KB of script; accra-ground's wasm 310 KB as before
+Main thread: `sea_boxes` 80 ms once -> 64 parts, 2.5 ms the longest (Node, seencheck.mjs)
+Not measured: frame time (Kobina's word). Seen in passing on High at six places, off, on, off, on: 120 frames in 2.0 s at 60 Hz either way, none late. The stops are from a page with its WebGL calls wrapped, one to three runs each, with other sessions at work on the machine
+TypeScript: all of it orders three.js's and WebGPU's own calls; what computes (`sea_boxes`) is Rust
+```
+
+```
+Perf: head lamps that do not blow out (63), walkers on the ground under them (64). No Quality fields: both are how a thing already there comes out right, the same on every preset that has it
+Scales with: 63, the pixels a head lamp's beam already lights (one dot product, two roots each; no texture, light, draw or program more); 64, the people within 60 m of the eye, a quarter of the rest, capped by the
+preset's own count of people
+Draws / triangles / pixels / download: none added; the simulation's wasm 751 -> 753 KB. Memory: some 90 bytes a person in the worker, made once
+Worker: a step of the simulation 0.217 -> 0.218 ms, the heights given to it 0.009 -> 0.018 ms (300 places, Node, feetcheck.mjs). Main thread: nothing
+Not measured: frame time (Kobina's word); the lamps' lines are counted, not timed
+TypeScript: `feet()` in sim.worker.ts hands the ground's heights over as `profiles()` and `tilts()` do, and `profiles()` has one line more for a bridge's edges. What computes is Rust and GLSL, but for
+the bridges' own look-up (`src/bridges/path.ts` BridgeIndex), TypeScript from before, which the generation workers and the editor share: not touched, not ported here
+```
+
+```
+Perf: nobody walks past the edge of a bridge without a footway (65). No Quality field: it takes people out of the air, the same on every preset; where the bridges are off (Quality.bridgePaths) none are handed over
+Scales with: once at load and after an edit of the street paths, the metres of deck (17 ms in the worker, never the page). A step: one bit's test a walker, a short search on a section that has a gap
+Draws / triangles / pixels / download: none; the simulation's wasm some 10 KB more (built together with the cars session's, so not told apart exactly). Memory: the bridges' stations, 24 bytes each, in the worker
+Worker: a step 0.494 -> 0.492 ms (60 places, Node, feetcheck.mjs, the two side by side with others on the machine; alone it is 0.218 either way). Main thread: nothing
+Not measured: frame time (Kobina's word)
+TypeScript: `sides()` in sim.worker.ts asks for the ground's heights as `tilts()` does. What computes is Rust
+```
+
 ## Files
+wasm/accra-sim/src/nofoot.rs (new; 65), wasm/accra-sim/src/{graph,hawk,pathgeom}.rs (65: a line or two each), src/npc/streetGround.ts (65: the constructor's fourth argument; the file is the cars session's, new)
+wasm/accra-sim/src/foot.rs (new), wasm/accra-sim/src/{lib,ped,out,tilt}.rs, src/wasm/sim/ (built, all four files), src/workers/sim.worker.ts (`feet`, a line in `profiles`; 65: `sides` and its two calls), tools/npc/feetcheck.mjs (new; its proof)
+src/render/lights/glsl.ts, src/render/lights/index.ts (`glare`); src/main.ts (one word in `lightsDebug`'s type)
 
 Added (all of it from here):
 
@@ -380,6 +553,10 @@ tools/shore/ridegame.mjs
 tools/shore/ridegame.ts
 tools/shore/ridepage.mjs
 tools/shore/rideshots.ts
+tools/look/featuregame.mjs
+tools/look/loadgame.mjs
+src/render/firstDraws.ts
+src/render/gpuocean/pipesAhead.ts
 docs/worklog/water-ride-session.md
 
 Changed or added by others too (what is from here):
@@ -405,8 +582,14 @@ wasm/accra-sea/src/hull.rs (`OVER`, its line in `frame`, a test; the sea's file)
 wasm/accra-sea/src/craft.rs, wasm/accra-sea/src/craft_table.rs (`motor_beams`, the tillers of the 14 and 21 m canoes, `bed` made public; craft's files)
 wasm/accra-audio/src/engine.rs, wasm/accra-audio/src/shot.rs, wasm/accra-audio/src/lib.rs (a number that is none is shut out; the rest is fish's)
 src/core/quality.ts (`heroHands`, `gameWheels`, `wakeSpray`)
-src/main.ts (`CraftLink`: made, handed to the game, joined with the placed assets and the boats' runs; `compileAheadFor`: its import and one line after the lighting)
+src/main.ts (`CraftLink`: made, handed to the game, joined with the placed assets and the boats' runs; `compileAheadFor`: its import and one line after the lighting; 62: `firstDraws`, `later`, `opening`, `openMs`)
 src/render/warm.ts (`compileAheadFor`)
+src/render/vegetation.ts (`missed`: an import and one test; 62)
+src/render/gpuocean/host.ts, src/render/gpuocean/programs.ts, src/render/gpuocean/scenes.ts (62: all that is changed in them since the last commit)
+wasm/accra-ground/src/seen.rs, src/wasm/ground/ (`sea_boxes` in parts; all four built files), tools/terrain/seencheck.mjs (its proof)
+  **When this is committed, build accra-gen again in the same commit** (`node tools/build-wasm.mjs gen`, `src/wasm/pkg/`): it is built on accra-ground, and the build in 44f9232c was made with this `seen.rs` still
+  uncommitted. Nothing in it calls the function, so nothing is wrong meanwhile. (`src/wasm/sim/` is up to date: built 26 Dec 00:18:21, after its last source.)
+src/render/fountain/index.ts, src/render/fountain/vendor/fountain/system.ts, src/render/fountain/vendor/README.md (choice 61: all that is changed in them since the last commit)
 src/game/game.ts (`craft`, the messages `craft`, `crafts`, `craftTaken`, `craftLeft`, `putCraft`)
 src/game/shared.ts (mode 5, the craft's records and requests)
 src/game/draw.ts (the ridden craft, the hands)

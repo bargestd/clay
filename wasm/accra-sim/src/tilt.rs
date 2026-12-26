@@ -1,7 +1,7 @@
 //! How the ground lies under those on foot, for their shadows (src/npc/materials.ts lifeTilt). A shadow was laid level at its owner's feet: on
 //! a slope its uphill end was under the ground, cut off along a line; on the beach, with the sun over the sea, nearly all of it (25 Dec 2026).
 //!
-//! Who goes along a road has the slope from the road's own heights, a deck's too. Whoever is off the roads (the beach, a market, a yard, a stall)
+//! Who goes along a road has the slope of the ground right under them (foot.rs), or from the road's own heights, a deck's too. Whoever is off the roads (the beach, a market, a yard, a stall)
 //! stands on the ground the worker samples: it is asked for four heights round each (`tilt_begin`, `tilt_commit`), once where they stand and again
 //! for every stride or so they go, ASK of them a step at the most. Nobody farther off than NEAR has any: a shadow's end is a pixel or two there.
 //!
@@ -72,6 +72,11 @@ impl Sim {
             self.tl.ax[i] = f32::MAX;
             let (dx, dy) = (p.x[i] - cam.x, p.y[i] - cam.y);
             self.tl.sent[i] = if p.kind[i] == K_HAWK || dx * dx + dy * dy > NEAR * NEAR { 0.0 } else {
+                // (the ground right under them where it is known: foot.rs)
+                if let Some((ex, ey)) = self.ft.rise(i, p.x[i], p.y[i], self.step_no) {
+                    self.tl.sent[i] = turns(ex, ey);
+                    continue;
+                }
                 let (e, s) = (p.e[i] as usize, p.s[i]);
                 let a = self.g.at(e, s);
                 let q = (p.x[i] - a.x) * -a.ty + (p.y[i] - a.y) * a.tx;

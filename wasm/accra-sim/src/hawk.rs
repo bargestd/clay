@@ -702,7 +702,7 @@ impl Sim {
         let of_edge = |right: f32| -> i8 { if (right > 0.0) == (d == 0) { -1 } else { 1 } };
         let there = |right: f32| -> Option<Group> {
             let sd = of_edge(right);
-            if let Some((off, raise)) = self.walk_off_u(e, sd, 0.2) {
+            if let Some((off, raise)) = self.walk_off_u(e, sd, 0.2).filter(|_| !self.g.nofoot.at(e, sd, s)) {
                 // (a lane's width of the road itself is not a place to wait)
                 if off > hw + 0.15 {
                     return Some(Group { de, n: 0, side: right, s, r: right * off.min(hw + 1.6), raise, lo: s, hi: s });

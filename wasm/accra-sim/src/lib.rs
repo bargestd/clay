@@ -31,6 +31,8 @@ mod sit;
 mod sound;
 mod stand;
 mod tilt;
+mod foot;
+mod nofoot;
 pub mod touch;
 pub mod util;
 mod veh;
@@ -297,6 +299,8 @@ pub struct Sim {
     pub(crate) paths_hits: u32,
     /// how the ground lies under those on foot, for their shadows (tilt.rs)
     pub(crate) tl: tilt::Tilts,
+    /// the ground right under those who go along a road (foot.rs)
+    pub(crate) ft: foot::Feet,
     /// the points things stand at that want the ground's height (stand.rs)
     pub(crate) st: stand::Stands,
     /// which vehicles the picture needs (cull.rs; Quality.lifeCull)
@@ -419,7 +423,7 @@ impl Sim {
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
             drv: Vec::with_capacity(crate::out::DRV_ROUND), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, tl: tilt::Tilts::new(cfg.ped_cap + cfg.dog_cap), st: stand::Stands::default(), cull: cull::Cull::new(cfg.veh_cap + cfg.park_cap + rides::RIDE_CAP + rides::HIRE_CAP), lamps: lamps::Lamps::default(), g,
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, tl: tilt::Tilts::new(cfg.ped_cap + cfg.dog_cap), ft: foot::Feet::new(cfg.ped_cap + cfg.dog_cap), st: stand::Stands::default(), cull: cull::Cull::new(cfg.veh_cap + cfg.park_cap + rides::RIDE_CAP + rides::HIRE_CAP), lamps: lamps::Lamps::default(), g,
         }
     }
 
@@ -463,6 +467,7 @@ impl Sim {
         let live = (self.cfg.veh_radius * 1.18).max(self.cfg.ped_radius * 1.25) + 1.5 * c.vx.hypot(c.vy) + 60.0;
         self.paths_ground.forget_box(x0, y0, x1, y1);
         self.tilts_again();
+        self.ft.again();
         self.g.refresh_box(x0, y0, x1, y1, c.x, c.y, live)
     }
     /// The ground round those off the roads, for their shadows (tilt.rs): how many heights are wanted, at `tilt_x`, `tilt_y`
@@ -472,6 +477,14 @@ impl Sim {
     pub fn tilt_x(&self) -> *const f32 { self.tl.x.as_ptr() }
     pub fn tilt_y(&self) -> *const f32 { self.tl.y.as_ptr() }
     pub fn tilt_z(&mut self) -> *mut f32 { self.tl.z.as_mut_ptr() }
+    /// The ground right under those who go along a road (foot.rs): how many heights are wanted, at `foot_x`, `foot_y` (east,
+    /// north; `foot_high` 1: as it was beside a cutting), to be written into `foot_z`; then that they are
+    pub fn foot_begin(&mut self) -> usize { self.feet_wanted() }
+    pub fn foot_commit(&mut self) { self.feet_given() }
+    pub fn foot_x(&self) -> *const f32 { self.ft.x.as_ptr() }
+    pub fn foot_y(&self) -> *const f32 { self.ft.y.as_ptr() }
+    pub fn foot_z(&mut self) -> *mut f32 { self.ft.z.as_mut_ptr() }
+    pub fn foot_high(&self) -> *const u8 { self.ft.high.as_ptr() }
     pub fn qx_ptr(&self) -> *const f32 { self.g.qx.as_ptr() }
     pub fn qy_ptr(&self) -> *const f32 { self.g.qy.as_ptr() }
     pub fn qz_ptr(&mut self) -> *mut f32 { self.g.qz.as_mut_ptr() }
@@ -617,6 +630,17 @@ impl Sim {
         self.paths_lines_of(&self.paths_kept, sel, layers, mode)
     }
 
+    /// A bridge as built (src/bridges/path.ts Stations: its height now, `z0` as it was made; its road's reach left and right): nobody walks
+    /// past the edge of one that has no footway (nofoot.rs). Once all are given, and after an edit of the street paths: how many places
+    /// that may be, whose ground the worker writes to `sides_z`, then `sides_commit`, which returns how many stretches it closed
+    #[allow(clippy::too_many_arguments)]
+    pub fn bridge_side(&mut self, x: &[f64], y: &[f64], z: &[f64], z0: &[f64], nx: &[f64], ny: &[f64], el: f32, er: f32) { self.g.nofoot.bridge(x, y, z, z0, nx, ny, el, er) }
+    pub fn sides_begin(&mut self) -> usize { self.no_foot_begin() }
+    pub fn sides_commit(&mut self) -> usize { self.no_foot_commit() }
+    pub fn sides_x(&self) -> *const f32 { self.g.nofoot.x.as_ptr() }
+    pub fn sides_y(&self) -> *const f32 { self.g.nofoot.y.as_ptr() }
+    pub fn sides_z(&mut self) -> *mut f32 { self.g.nofoot.z.as_mut_ptr() }
+
     /// Lay the street paths' edits over the city's lane graph (edits.rs `edits_apply`; an empty list takes them all
     /// off). Every vehicle and person starts afresh: the sections they were on may be gone or elsewhere. Returns per
     /// record what it found or made (-1: nothing). An edit's work, not a step's.
@@ -651,6 +675,7 @@ impl Sim {
         tm.at("sim tables");
         self.flow = self.flow.renew(&self.g);
         tm.at("flow");
+        self.g.nofoot.forget();
         // (the street filled at once again, as after a camera jump)
         self.warm = 2.5;
         out

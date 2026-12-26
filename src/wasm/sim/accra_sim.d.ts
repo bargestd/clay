@@ -16,6 +16,12 @@ export class Sim {
      */
     alarm(x: number, y: number, far: number): void;
     birds(): number;
+    /**
+     * A bridge as built (src/bridges/path.ts Stations: its height now, `z0` as it was made; its road's reach left and right): nobody walks
+     * past the edge of one that has no footway (nofoot.rs). Once all are given, and after an edit of the street paths: how many places
+     * that may be, whose ground the worker writes to `sides_z`, then `sides_commit`, which returns how many stretches it closed
+     */
+    bridge_side(x: Float64Array, y: Float64Array, z: Float64Array, z0: Float64Array, nx: Float64Array, ny: Float64Array, el: number, er: number): void;
     bx_ptr(): number;
     by_ptr(): number;
     bz_ptr(): number;
@@ -45,6 +51,16 @@ export class Sim {
     flow_qx_ptr(): number;
     flow_qy_ptr(): number;
     flow_qz_ptr(): number;
+    /**
+     * The ground right under those who go along a road (foot.rs): how many heights are wanted, at `foot_x`, `foot_y` (east,
+     * north; `foot_high` 1: as it was beside a cutting), to be written into `foot_z`; then that they are
+     */
+    foot_begin(): number;
+    foot_commit(): void;
+    foot_high(): number;
+    foot_x(): number;
+    foot_y(): number;
+    foot_z(): number;
     /**
      * a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
      * there they walk back to where they were going (or stand there). `flags` 1: the load they carried on their head
@@ -308,6 +324,11 @@ export class Sim {
      * people at a beach in the beach's own clothes.
      */
     set_wardrobe(weights: Float32Array, men: number, beach: number): void;
+    sides_begin(): number;
+    sides_commit(): number;
+    sides_x(): number;
+    sides_y(): number;
+    sides_z(): number;
     /**
      * the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
      */
@@ -387,6 +408,7 @@ export interface InitOutput {
     readonly sim_add_uprights: (a: number, b: number, c: number, d: number) => void;
     readonly sim_alarm: (a: number, b: number, c: number, d: number) => void;
     readonly sim_birds: (a: number) => number;
+    readonly sim_bridge_side: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
     readonly sim_bx_ptr: (a: number) => number;
     readonly sim_by_ptr: (a: number) => number;
     readonly sim_bz_ptr: (a: number) => number;
@@ -399,6 +421,12 @@ export interface InitOutput {
     readonly sim_flow_qx_ptr: (a: number) => number;
     readonly sim_flow_qy_ptr: (a: number) => number;
     readonly sim_flow_qz_ptr: (a: number) => number;
+    readonly sim_foot_begin: (a: number) => number;
+    readonly sim_foot_commit: (a: number) => void;
+    readonly sim_foot_high: (a: number) => number;
+    readonly sim_foot_x: (a: number) => number;
+    readonly sim_foot_y: (a: number) => number;
+    readonly sim_foot_z: (a: number) => number;
     readonly sim_game_give_person: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly sim_game_near_len: (a: number) => number;
     readonly sim_game_near_ptr: (a: number) => number;
@@ -472,6 +500,11 @@ export interface InitOutput {
     readonly sim_set_stands: (a: number, b: number, c: number) => number;
     readonly sim_set_view: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly sim_sides_begin: (a: number) => number;
+    readonly sim_sides_commit: (a: number) => number;
+    readonly sim_sides_x: (a: number) => number;
+    readonly sim_sides_y: (a: number) => number;
+    readonly sim_sides_z: (a: number) => number;
     readonly sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_signal_clear: (a: number, b: number, c: number) => void;
     readonly sim_signal_off: (a: number, b: number, c: number, d: number) => void;

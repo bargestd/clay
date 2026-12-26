@@ -113,7 +113,15 @@ if ( llHead[1].w > 0.5 ) {
         llf = saturate( 1.0 - llf * llf );
         IncidentLight llI;
         llI.direction = lll;
-        llI.color = llC.rgb * ( llf * llf * llc / ( lld2 + llD.x ) );
+        float llk = llf * llf * llc / ( lld2 + llD.x );
+        // (what faces a head lamp a few metres off is held near the most it may get (llHead[2].y: 1 over that), not blown out
+        // to white; the road, which the beam only grazes, stays under that and as it was)
+        if ( llD.y > 0.0 ) {
+          float llg = llk * llC.g * dot( lll, geometryNormal ) * llHead[2].y;
+          llg *= llg;
+          llk *= inversesqrt( sqrt( 1.0 + llg * llg ) );
+        }
+        llI.color = llC.rgb * llk;
         llI.visible = true;
         #ifdef LL_HAIR
         LL_HAIR = 0.5;        // (hair: its strands shade one another, and a lamp has no shadow of its own to show it)

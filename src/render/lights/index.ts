@@ -28,6 +28,8 @@ const CAM = 32;
 type Wasm = typeof import('../../wasm/lights/accra_lights.js');
 type LightsCore = InstanceType<Wasm['Lights']>;
 
+/** the most light a surface gets from one head lamp (LocalLights.glare) */
+const GLARE = 5;
 /** a float's bits, without allocating (the per-pixel cap into the block) */
 const ONE_F = new Float32Array(1), ONE_U = new Uint32Array(ONE_F.buffer);
 
@@ -64,6 +66,11 @@ export class LocalLights {
   /** at most this many lights light one pixel (Quality.lightsPerPixel), sent in the block's head each frame (word 8,
    *  spare until 10 Dec 2026), so it changes with no shader compiled */
   perPixel: number;
+  /** The most light a surface gets from one head lamp, however near, in the scene's units (a street lamp's pool on the road is about 4; 0:
+   *  no such limit). Its 20,000 candela on somebody five metres in front of a car are some twenty times that pool: an eye or a camera draws back
+   *  from it, the night's exposure here does not, and dark trousers came out white up to the beam's sharp top (Makola, 25 Dec 2026).
+   *  What is well under it is left as it was: the road, which the beam only grazes. Sent in the block's head (word 9) */
+  glare = GLARE;
   cap: number;
   radius: number;
   /** candela to the scene's light units (tuned by eye against the night grade: a sodium lamp's pool on the road) */
@@ -202,6 +209,8 @@ export class LocalLights {
     // (the per-pixel cap into the head's spare word 8, as the float the shader reads: llHead[2].x)
     ONE_F[0] = this.perPixel;
     this.outV[8] = ONE_U[0];
+    ONE_F[0] = this.glare > 0 ? 1 / this.glare : 0;
+    this.outV[9] = ONE_U[0];
     const gl = this.gl;
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.lit);
     // (whole: on this driver a part of a buffer in use costs a new buffer and a copy of the rest)
@@ -222,7 +231,8 @@ export class LocalLights {
 
   /** measuring and look-dev: on/off, the cap, the radius, the units, the wash left within the radius, the kinds of
    *  light left out (`skip`: owners' prefixes, 'dyn' the moving lights; [] gives them all back) */
-  debug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number }): void {
+  debug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number; glare?: number }): void {
+    if (o.glare !== undefined) this.glare = o.glare;
     if (o.stop !== undefined) this.stopBeams = o.stop;
     if (o.perPixel !== undefined) this.perPixel = Math.max(1, o.perPixel | 0);
     if (o.reach !== undefined) this.beamReach = o.reach;

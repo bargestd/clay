@@ -4,7 +4,7 @@
 // calls and a look-up in a map. What a point stands on is decided there: a bridge's deck, a deck of the lane data, the ground as
 // drawn with a level crossing's table on it. The bridges' lines are still worked out here, once at the start, by what the editor and
 // the road chunks' workers have them from (src/bridges/path.ts).
-import { joined, stationsOf } from '../bridges/path';
+import { joined, stationsOf, type Stations } from '../bridges/path';
 import { extentsOf, type BridgeDef } from '../bridges/types';
 import { groundApi, groundMemory, type StreetGround as Kernel } from '../gen/groundKernel';
 import type { MeshGround } from '../gen/terrainSampler';
@@ -13,7 +13,8 @@ import type { Crossings } from '../rail/crossings';
 export class StreetGround {
   private readonly k: Kernel;
 
-  constructor(g: MeshGround, xings: Crossings | null, bridges: readonly BridgeDef[]) {
+  /** `each`: told each bridge's stations and its road's reach left and right too (the simulation's: where a bridge has no footway) */
+  constructor(g: MeshGround, xings: Crossings | null, bridges: readonly BridgeDef[], each?: (t: Stations, eL: number, eR: number) => void) {
     const k = this.k = new (groundApi().StreetGround)(g.k);
     if (xings) k.crossings(xings.w);
     for (const d of joined(bridges)) {
@@ -21,6 +22,7 @@ export class StreetGround {
       if (!t) continue;
       const { eL, eR } = extentsOf(d);
       k.bridge(t.x, t.y, t.z, t.z0, t.nx, t.ny, eL, eR);
+      each?.(t, eL, eR);
     }
     k.ready();
   }

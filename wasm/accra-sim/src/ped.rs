@@ -578,6 +578,11 @@ impl Sim {
         Some(if a.0 <= b.0 { ([a.0, b.0], [a.1, b.1]) } else { ([b.0, a.0], [b.1, a.1]) })
     }
 
+    /// walk_off for a walker `s` metres along the section: None too where a bridge has no footway (nofoot.rs)
+    pub(crate) fn walk_off_at(&self, e: usize, side: i8, seed: u32, s: f32) -> Option<(f32, f32)> {
+        if self.g.nofoot.at(e, side, s) { None } else { self.walk_off(e, side, seed) }
+    }
+
     /// walk_off for a walker at `u` (0..1) across their side's band
     pub(crate) fn walk_off_u(&self, e: usize, side: i8, u: f32) -> Option<(f32, f32)> {
         let g = &self.g;
@@ -587,7 +592,8 @@ impl Sim {
         }
         let k = if side > 0 { 0 } else { 1 };
         // (nobody on a side whose walking line lies on another road's carriageway: two ways mapped closer than their widths)
-        if g.enowalk[e] & (1 << k) != 0 {
+        // (nor on the side of a bridge that has no footway there: nofoot.rs)
+        if g.enowalk[e] & (1 << k) != 0 || g.nofoot.closed(e, side) {
             return None;
         }
         let sw = g.esw[e][k];
@@ -1361,7 +1367,7 @@ impl Sim {
 
     /// `lead`: the child this one walks with
     fn spawn_walker_as(&mut self, e: usize, side: i8, s: f32, seed: u32, kind: u8, lead: Option<usize>) -> Option<usize> {
-        let (off, raise) = self.walk_off(e, side, seed)?;
+        let (off, raise) = self.walk_off_at(e, side, seed, s)?;
         let i = self.p.alloc()?;
         let h = hash32(seed ^ 0x7777);
         // about one in fifty is out for a run
@@ -1457,6 +1463,7 @@ impl Sim {
         p.x[i] = a.x - a.ty * side as f32 * off;
         p.y[i] = a.y + a.tx * side as f32 * off;
         p.z[i] = z + raise;
+        self.ft.anew(i);
         p.h[i] = (a.tx * p.dir[i] as f32).atan2(-a.ty * p.dir[i] as f32);
         p.ox[i] = p.x[i];
         p.oy[i] = p.y[i];
@@ -1508,6 +1515,7 @@ impl Sim {
         p.y[i] = sy + fy * ahead + ry * across;
         // (on the sidewalk's top where they stand on one: a stop's pole and its shelter stand on it, src/gen/roads.ts)
         p.z[i] = sz + 0.02 + self.g.walk_raise(p.x[i], p.y[i]);
+        self.ft.stands(i, sz);
         let (dx, dy) = match face { 1 => (-fx, -fy), 2 => (-rx, -ry), _ => (fx, fy) };
         p.h[i] = dx.atan2(-dy) + u * 0.5;
         p.ox[i] = p.x[i];
@@ -1639,6 +1647,7 @@ impl Sim {
                         p.x[i] = x;
                         p.y[i] = y;
                         p.z[i] = z + 0.02;
+                        self.ft.anew(i);
                         p.h[i] = unit(hsh.rotate_right(12)) * core::f32::consts::TAU;
                         p.ox[i] = x;
                         p.oy[i] = y;
@@ -1709,7 +1718,8 @@ impl Sim {
                     let per100 = (0.35 + 4.2 * built) * match cls { 2 | 3 => 1.5, 4 | 9 => 1.3, 10 | 11 | 12 => 0.8, 13 => 0.5, _ => 0.6 } * time_f
                         * self.g.activity(here.x, here.y).0 * 0.6;
                     for (si, side) in [(0usize, 1i8), (1, -1)] {
-                        let want = per100 * len * 0.01 * inside as f32 * 0.25;
+                        // (over the part of it that is walked: a bridge may have no footway, nofoot.rs)
+                        let want = per100 * len * 0.01 * inside as f32 * 0.25 * self.g.nofoot.open(e, side, len);
                         let target = (want + unit(hash32(e as u32 * 2 + si as u32 ^ 0x1234_5678))) as u8;
                         if self.eside_n[e * 2 + si] >= target {
                             continue;
@@ -2154,7 +2164,7 @@ impl Sim {
 
     fn begin_wait(&mut self, i: usize, why: u8, toward: u8) {
         let e = self.p.e[i] as usize;
-        let Some((off2, _)) = self.walk_off(e, -self.p.side[i], self.p.seed[i]) else { return };
+        let Some((off2, _)) = self.walk_off_at(e, -self.p.side[i], self.p.seed[i], self.p.s[i]) else { return };
         let walking = self.p.state[i] == S_WALK && self.plain_walker(i);
         let p = &mut self.p;
         p.state[i] = S_WAIT;
@@ -2205,13 +2215,14 @@ impl Sim {
         let e2 = (o >> 1) as usize;
         let side2 = if o & 1 == 0 { -sigma } else { sigma };
         let r = self.rng.f();
-        let Some((off2, raise2)) = self.walk_off(e2, side2, self.p.seed[i]) else { self.p.dir[i] = -dir; return };
+        let len2 = self.g.elen[e2];
+        let cr2 = self.g.nrad[n].min(0.45 * len2);
+        let s2 = if o & 1 == 0 { cr2 } else { len2 - cr2 };
+        let Some((off2, raise2)) = self.walk_off_at(e2, side2, self.p.seed[i], s2) else { self.p.dir[i] = -dir; return };
         if r < if deg == 2 { 0.03 } else { 0.08 } {
             self.p.dir[i] = -dir;
             return;
         }
-        let len2 = self.g.elen[e2];
-        let cr2 = self.g.nrad[n].min(0.45 * len2);
         let k0 = e * 2 + if side > 0 { 0 } else { 1 };
         self.eside_n[k0] = self.eside_n[k0].saturating_sub(1);
         let k1 = e2 * 2 + if side2 > 0 { 0 } else { 1 };
@@ -2222,13 +2233,8 @@ impl Sim {
         p.side[i] = side2;
         p.off[i] = off2;
         p.raise[i] = raise2;
-        if o & 1 == 0 {
-            p.s[i] = cr2;
-            p.dir[i] = 1;
-        } else {
-            p.s[i] = len2 - cr2;
-            p.dir[i] = -1;
-        }
+        p.s[i] = s2;
+        p.dir[i] = if o & 1 == 0 { 1 } else { -1 };
         // across the arm just joined (never at a plain bend of one road). The traffic to wait for runs into the node
         if deg >= 3 && r > 0.6 && self.g.ecls[e2] <= 12 && self.g.nocross_of(e2) & if o & 1 == 0 { 1 } else { 2 } == 0 {
             let stray = self.p.kind[i] == K_STRAY;
@@ -2436,7 +2442,8 @@ impl Sim {
             }
             let e = self.p.e[i] as usize;
             let len = self.g.elen[e];
-            let (tx, ty, tz): (f32, f32, f32);
+            // (`up`: how far over the road's own height, a sidewalk's)
+            let (tx, ty, tz, up): (f32, f32, f32, f32);
             // whether they move the way they face, and for one walking along a road its way out across it and how far over
             // it may go (crowd.rs)
             let crowd: (bool, Option<(f32, f32, f32, f32)>);
@@ -2527,6 +2534,11 @@ impl Sim {
                             pace = 0.0;
                             rail_held = true;
                         }
+                        // (a bridge with no footway: back the way they came, nofoot.rs)
+                        if let Some(w) = self.g.nofoot.stop(e, self.p.side[i], s0, self.p.s[i]) {
+                            self.p.s[i] = w;
+                            self.p.dir[i] = -self.p.dir[i];
+                        }
                         let cls = self.g.ecls[e];
                         // mid-block: a marked crossing as it is passed, or (the few who do) anywhere at all
                         let mut waiting = false;
@@ -2587,7 +2599,7 @@ impl Sim {
                         if (self.step_no.wrapping_add(i as u32)) % 3 == 0 {
                             let (need, ahead) = if off < hw + 0.35 { self.vehicle_reach(e, self.p.s[i], q, 6.0 + pace.max(1.0) * 2.0, self.p.dir[i]) } else { (0.0, 0.0) };
                             // (no further out than the verge has room before a roof or a wall: walkroom.bin)
-                            let out = (hw + ASIDE_MAX).min(hw + self.g.room(e, if self.p.side[i] > 0 { 0 } else { 1 }) - BODY_ROOM);
+                            let out = (hw + ASIDE_MAX).min(hw + self.step_room(e, if self.p.side[i] > 0 { 0 } else { 1 }) - BODY_ROOM);
                             let want = if need > 0.0 { (need.max(hw + 0.3) + extra - off).clamp(0.0, (out - off).max(0.0)) } else { 0.0 };
                             if (want - self.p.aside_pend[i]).abs() > 0.05 {
                                 // (a step out: after their moment to see it; back in: after a while once it has gone by)
@@ -2619,7 +2631,7 @@ impl Sim {
                         // and face the road (Kobina, 7 Nov 2026: "sometime when close to walls they should turn their back
                         // against the wall"); the rest keep facing their way
                         if self.p.flags[i] & PF_BLOCKED != 0 && (self.p.aside_to[i] - self.p.aside[i]).abs() < 0.05
-                            && off + self.p.aside[i] > hw + self.g.room(e, if self.p.side[i] > 0 { 0 } else { 1 }) - BODY_ROOM - 0.3
+                            && off + self.p.aside[i] > hw + self.step_room(e, if self.p.side[i] > 0 { 0 } else { 1 }) - BODY_ROOM - 0.3
                             && unit(hash32(self.p.seed[i] ^ 0xBAC7)) < 0.65
                         {
                             let sg = self.p.side[i] as f32;
@@ -2630,7 +2642,8 @@ impl Sim {
                     ty = a.y + a.tx * q;
                     // (stepped aside off the pavement for a vehicle: down the kerb, as crossing; none over a railway
                     // crossing's track, where the sidewalk stops: Graph::kerb_keep)
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw) * self.g.kerb_keep(e, tx, ty);
+                    tz = self.g.z_at(e, self.p.s[i], q).0;
+                    up = self.p.raise[i] * kerb_up(q, hw) * self.g.kerb_keep(e, tx, ty);
                     // (passing whoever is ahead, over across the road no further than its sidewalk lets them: crowd.rs)
                     {
                         let k = if self.p.side[i] > 0 { 0 } else { 1 };
@@ -2640,7 +2653,7 @@ impl Sim {
                         // (on a road without a sidewalk: no further out into it, over onto the verge if need be)
                         let (lo, hi) = if sw > 0.3 { (hw + kerb + 0.2, hw + kerb + sw - 0.2) } else if now < hw { (now, now + 0.9) } else { ((now - 0.6).max(hw + 0.2), now + 0.6) };
                         // (and no nearer a roof or a wall than a body's room: walkroom.bin)
-                        let hi = hi.min(hw + self.g.room(e, k) - BODY_ROOM);
+                        let hi = hi.min(hw + self.step_room(e, k) - BODY_ROOM);
                         let sg = self.p.side[i] as f32;
                         // (moving: walking, or standing only because they found no way round: still looking for one)
                         crowd = (pace > 0.05 || (stuck && self.p.state[i] == S_WALK), Some((-a.ty * sg, a.tx * sg, (lo - now).min(0.0), (hi - now).max(0.0))));
@@ -2672,18 +2685,19 @@ impl Sim {
                     // (stepped back from the kerb while a vehicle comes, by some: they show it they are waiting (Kobina's list,
                     // 7 Nov 2026: body language), no nearer a wall than a body's room)
                     let q0 = self.p.cq[i];
-                    let back_room = (self.g.ehw[e] + self.g.room(e, if q0 < 0.0 { 1 } else { 0 }) - BODY_ROOM - q0.abs()).max(0.0);
+                    let back_room = (self.g.ehw[e] + self.step_room(e, if q0 < 0.0 { 1 } else { 0 }) - BODY_ROOM - q0.abs()).max(0.0);
                     let da = self.p.aside_to[i] - self.p.aside[i];
                     self.p.aside[i] += da.clamp(-0.6 * dt, 0.8 * dt);
                     let q = q0 + q0.signum() * self.p.aside[i].min(back_room);
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * self.g.kerb_keep(e, tx, ty);
+                    tz = self.g.z_at(e, self.p.s[i], q).0;
+                    up = self.p.raise[i] * self.g.kerb_keep(e, tx, ty);
                     pace = self.p.speed[i];
                     // (several waiting at one place stand apart, back from the road rather than out into it: crowd.rs)
                     let sg = if q < 0.0 { -1.0 } else { 1.0 };
                     // (back no nearer a roof or a wall than a body's room: walkroom.bin)
-                    let back = (self.g.ehw[e] + self.g.room(e, if q < 0.0 { 1 } else { 0 }) - BODY_ROOM - q.abs()).clamp(0.0, 1.3);
+                    let back = (self.g.ehw[e] + self.step_room(e, if q < 0.0 { 1 } else { 0 }) - BODY_ROOM - q.abs()).clamp(0.0, 1.3);
                     crowd = (false, Some((-a.ty * sg, a.tx * sg, -0.05, back)));
                     // coming to the spot from a walk: walking on to it at their pace (not sprinting the corner cut), Mixamo's
                     // stop over the last of the way, its steps carrying them in at its speed, slowing to nothing; then
@@ -2927,7 +2941,8 @@ impl Sim {
                     let q = self.p.cq[i];
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw) * self.g.kerb_keep(e, tx, ty);
+                    tz = self.g.z_at(e, self.p.s[i], q).0;
+                    up = self.p.raise[i] * kerb_up(q, hw) * self.g.kerb_keep(e, tx, ty);
                     crowd = (true, None);
                 }
             }
@@ -2942,7 +2957,7 @@ impl Sim {
                 self.cw.stuck[i] = 0;
                 let e = self.p.e[i] as usize;
                 let across = (2..=12).contains(&self.g.ecls[e]) && self.g.nocross_of(e) & 4 == 0 && unit(hash32(self.p.seed[i] ^ self.step_no)) < 0.6
-                    && self.walk_off(e, -self.p.side[i], self.p.seed[i]).is_some();
+                    && self.walk_off_at(e, -self.p.side[i], self.p.seed[i], self.p.s[i]).is_some();
                 if across {
                     self.begin_wait(i, W_GAP, 0);
                 } else {
@@ -2963,6 +2978,10 @@ impl Sim {
                 p.y[i] += dy / d * reach;
             }
             if !tz.is_nan() {
+                // (on the ground right under them as the worker gives it, foot.rs: its rise and fall simply walked)
+                let (gz, went) = self.ft.under(i, p.x[i], p.y[i], tz, (p.x[i] - x0).hypot(p.y[i] - y0), self.step_no);
+                p.z[i] += went;
+                let tz = gz + up;
                 // (eased, and no faster up or down than a step's rise at their pace: where a pavement with a kerb meets
                 // one without, at a corner, its height changed at once; a long way off, placed anew, it is taken at once)
                 let dz = (tz - p.z[i]) * 0.35;

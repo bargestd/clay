@@ -44,12 +44,23 @@ let flowSpare: ArrayBuffer | null = null;
 
 /** The height profiles the simulation has asked for (roads newly in range): at most 4,000 points a step, about a
  *  millisecond, and only while new roads keep coming. A road on a deck brings its own heights; the rest are the
- *  terrain's, or the ground as it was beside a cutting for a ring over one. */
+ *  terrain's, or the ground as it was beside a cutting for a ring over one. Three points a station: left, right,
+ *  centre. A bridge is level across, so both edges have its centre's height: they lie beside the deck, where the lanes'
+ *  own record gave the height from before the bridge was changed, and a raised ramp leaned under those on it. */
 function profiles(s: Sim): void {
   const n = s.profile_begin(4000);
   if (!n || !memory || !heights) return;
   heights.stations(memory.buffer, n, s.qx_ptr(), s.qy_ptr(), s.qz_ptr(), s.qh_ptr());
   s.profile_commit();
+}
+
+/** the ground right under those who go along a road, a bridge's deck and a crossing's table with it, for their feet (wasm/accra-sim foot.rs):
+ *  three heights each for those near the eye, a quarter of the rest a step */
+function feet(s: Sim): void {
+  const n = s.foot_begin();
+  if (!n || !memory || !heights) return;
+  heights.road(memory.buffer, n, s.foot_x(), s.foot_y(), s.foot_z(), s.foot_high(), true);
+  s.foot_commit();
 }
 
 /** the ground round those off the roads who have gone a stride since it was last measured, for their shadows (wasm/accra-sim tilt.rs): at
@@ -149,7 +160,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   for (const w of wallsWaiting) solid(s, w);
   wallsWaiting.length = 0;
   if (m.rides) await rides(s, m.dataRoot, m.rides);
-  heights = new StreetGround(new MeshGround(terrain), xings, m.bridges ?? []);
+  heights = new StreetGround(new MeshGround(terrain), xings, m.bridges ?? [], (t, eL, eR) => s.bridge_side(t.x, t.y, t.z, t.z0, t.nx, t.ny, eL, eR));
   standOn(s, false, -Infinity, -Infinity, Infinity, Infinity);
   // (the street paths as edited in the world editor, over the city's own: its copy of the city keeps the heights just
   // given, and only spots the edits placed or moved need theirs)
@@ -159,6 +170,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
     standOn(s, true);
     pathsMs = performance.now() - t1;
   }
+  sides(s);
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
   s.rides_ready();
   sim = s;
@@ -217,6 +229,7 @@ function pathsEdit(id: number, d: Float32Array): void {
   const out = new Float32Array(sim.paths_edit(d));
   const rust = performance.now() - t0;
   standOn(sim, true);
+  sides(sim);
   scope.postMessage({ type: 'pathsEdit', id, out, ms: performance.now() - t0, rustMs: rust } satisfies SimResponse, [out.buffer]);
 }
 /** road chunks' ground laid flat under their roads that came before the simulation (src/gen/terrainSampler.ts RoadBed) */
@@ -234,6 +247,14 @@ function solid(s: Sim, m: SimWalls): void {
 function standOn(s: Sim, fresh: boolean, x0 = 0, y0 = 0, x1 = 0, y1 = 0): void {
   if (!memory || !heights) return;
   for (let n = s.stand_begin(fresh, x0, y0, x1, y1); n > 0; n = s.stand_commit()) heights.stand(memory.buffer, n, s.stand_x(), s.stand_y(), s.stand_z());
+}
+/** nobody walks past the edge of a bridge that has no footway, where the ground is below it (wasm/accra-sim nofoot.rs): once the bridges are
+ *  given, and after the street paths' edits */
+function sides(s: Sim): void {
+  if (!memory || !heights) return;
+  const n = s.sides_begin();
+  if (n) heights.stand(memory.buffer, n, s.sides_x(), s.sides_y(), s.sides_z());
+  s.sides_commit();
 }
 /** A road chunk's ground laid flat came, changed or went: what stands in it is put on it again, and the roads that
  *  reach into it ask for their heights again (those in use keep their old ones until the new come; those far from the
@@ -295,6 +316,7 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
   if (v) sim.set_view(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
   sim.step(m.dt, m.sigT, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
   profiles(sim);
+  feet(sim);
   tilts(sim);
   if (link) {
     gameViews(sim, memory);
