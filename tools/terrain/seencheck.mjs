@@ -36,6 +36,21 @@ try {
   seen.extent(mask);
   seen.inland(look, W, H, cell, x0, y1, LOOKS);
 
+  // the sea's boxes, found in parts (one a frame in the game): as found in one, and the same again after the extent is told anew halfway
+  {
+    const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]), whole = seen.sea_boxes(21, 1), ms = [];
+    let calls = 0, parts, early = 0;
+    for (let k = 0; k < 9; k++) if (seen.sea_boxes(21, 64)) early++;
+    seen.extent(mask);
+    while (!parts && calls < 100) { const t = performance.now(); parts = seen.sea_boxes(21, 64); ms.push(performance.now() - t); calls++; }
+    const ok = parts && whole.length > 0 && same(whole, parts) && !early;
+    console.log(`the sea's boxes: ${whole.length / 6}, in ${calls} parts ${ok ? 'the same' : 'NOT the same'}; the longest part ${Math.max(...ms).toFixed(1)} ms of ${ms.reduce((x, y) => x + y, 0).toFixed(0)}`);
+    if (process.env.SEEN_WAS) { const O = await import(join(process.env.SEEN_WAS, 'accra_ground.js')); O.initSync({ module: readFileSync(join(process.env.SEEN_WAS, 'accra_ground_bg.wasm')) });
+      const g = new O.GroundTerrain(D.data, D.w, D.h, b(D.bounds), D.res, ring.data, ring.w, ring.h, b(B), ring.res, hOffset, hStep); g.coast(b(coast.bounds), coast.res, coast.w, coast.h, coast.rows, coast.data);
+      const o = new O.WaterSeen(g); o.extent(mask); console.log('against the module in', process.env.SEEN_WAS, same(o.sea_boxes(21), parts) ? 'the same' : 'NOT the same'); }
+    if (!ok) throw new Error('the boxes differ');
+  }
+
   // ---- as it was
   const inSea = (x, y) => { const i = Math.floor((x - B[0]) / ring.res), j = Math.floor((B[3] - y) / ring.res); return i >= 0 && j >= 0 && i < ring.w && j < ring.h && mask[j * ring.w + i] === 1; };
   const byRing = (x, z) => {

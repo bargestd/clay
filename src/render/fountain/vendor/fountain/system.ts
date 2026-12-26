@@ -127,6 +127,8 @@ export class FountainSystem {
   private readonly quad: THREE.Mesh;
   private readonly quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly bowlWater: THREE.ShaderMaterial;
+  /** ACCRA: holds the simulation's program from one set of fountains to the next (compile) */
+  private simKept: THREE.ShaderMaterial | null = null;
   private readonly tmp = new THREE.Vector3();
   private readonly frustum = new THREE.Frustum();
   private readonly pv = new THREE.Matrix4();
@@ -530,10 +532,27 @@ export class FountainSystem {
     return false;
   }
 
-  /** the pools' simulations for this frame (before the frame is drawn): drops into the impact targets, one step */
-  simulate(renderer: THREE.WebGLRenderer, dt: number): void {
+  /** ACCRA: every program it draws with made in the background, each as it will be drawn: the stone with the city's scene, the water, the jets and
+   *  the mist in their own (asked for with the city's they are other programs, which nothing draws), the simulation's on its own quad */
+  compile(renderer: THREE.WebGLRenderer, camera: THREE.Camera, city: THREE.Scene): Promise<unknown> {
+    const made: Promise<unknown>[] = [renderer.compileAsync(this.world, camera, city)];
+    for (const s of [this.waterScene, this.fxScene, this.mistScene]) made.push(renderer.compileAsync(s, camera));
+    const f = this.live.find((l) => l.sim && l.water);
+    if (f?.impacts) made.push(renderer.compileAsync(f.impacts, this.quadCam));
+    if (f) {
+      // (a pool's own goes with the pool, and its program with it, made again at every change: one is kept that holds it)
+      const m = f.sim!.material;
+      this.quad.material = this.simKept ??= new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, depthTest: false, depthWrite: false });
+      made.push(renderer.compileAsync(this.quad, this.quadCam));
+    }
+    return Promise.all(made);
+  }
+
+  /** the pools' simulations for this frame (before the frame is drawn): drops into the impact targets, one step.
+   *  ACCRA: `first`: one pool's alone, in view or not, shown or not: its programs' first draw */
+  simulate(renderer: THREE.WebGLRenderer, dt: number, first = false): void {
     this.stats.sims = 0;
-    if (!this.enabled) return;
+    if (!this.enabled && !first) return;
     const prev = renderer.getRenderTarget();
     renderer.getClearColor(this.clear);
     const alpha = renderer.getClearAlpha();
@@ -542,7 +561,8 @@ export class FountainSystem {
       if (!f.sim || !f.water || !this.layers.sims) continue;
       // (a pool out of view, or far, keeps its last state; past the near range it steps every other frame, its
       // ripples too small there to show the difference)
-      if (!this.frustum.intersectsSphere(f.sphere) || f.dist > this.q.lodNear * 3) continue;
+      if (first) { if (this.stats.sims) break; }
+      else if (!this.frustum.intersectsSphere(f.sphere) || f.dist > this.q.lodNear * 3) continue;
       f.simOwed += dt;
       if (f.dist > this.q.lodNear * 1.2 && f.simOwed < 1 / 50) continue;
       const step = Math.min(f.simOwed, 1 / 30);

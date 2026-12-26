@@ -156,7 +156,7 @@ export const waterseen_inland_seen: (a: number, b: number) => number;
 export const waterseen_looks_ptr: (a: number) => number;
 export const waterseen_new: (a: number) => number;
 export const waterseen_sea: (a: number, b: number, c: number) => number;
-export const waterseen_sea_boxes: (a: number, b: number) => [number, number];
+export const waterseen_sea_boxes: (a: number, b: number, c: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;

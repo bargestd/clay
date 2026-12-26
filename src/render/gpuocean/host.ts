@@ -22,6 +22,7 @@ import { WindSea } from './windsea';
 import { foamSkin } from './foamSkin';
 import { MOST_WAKES, Wakes } from './wake';
 import { MAY, Programs } from './programs';
+import { PipesAhead } from './pipesAhead';
 import type { SeaMeshes } from './vendor/ocean';
 import { SkyOnce } from './skyOnce';
 import { SprayDrops } from './sprayDrops';
@@ -516,12 +517,14 @@ export class GpuOcean {
     this.sea = new SeaKernel(device, shared.seaNoise, q, scene.coast, scene.wet, this.surfy, o.apart);
     this.hullBuffer = device.createBuffer({ size: o.hulls ? HULL_BYTES : 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const bare = this.surfy ? null : noFroth(device);
-    if (this.surfy) this.windSea = new WindSea(device);
+    // (what makes pipelines is given a device that has them made off the thread that draws: pipesAhead.ts; seated in `create`)
+    const ahead = (this.ahead = new PipesAhead(device)).device;
+    if (this.surfy) this.windSea = new WindSea(ahead);
     if (this.surfy && o.wakes) (this.wakeKit = new Wakes(device, o.wakes)).dispose();
     const lod = this.surfy ? this.sea.lod() : null;
-    if (lod) { this.columns = new SurfColumns(device, lod.along); this.thrown = new SprayDrops(device, SPRAY[Math.min(3, o.surf ?? 0)]); }
+    if (lod) { this.columns = new SurfColumns(ahead, lod.along); this.thrown = new SprayDrops(ahead, SPRAY[Math.min(3, o.surf ?? 0)]); }
     this.lod = o.lod ?? 0; this.plain = o.plain ?? 0;
-    this.skyOnce = new SkyOnce(device);
+    this.skyOnce = new SkyOnce(ahead);
     const accra = { sky: this.skyOnce.buffer, columns: this.columns?.buffer ?? null, along: this.columns?.along ?? null, drops: this.thrown?.drops ?? null, dropList: this.thrown?.list ?? null, bedDetailView, bedRingView, buffer: this.accra, levelView: grid(scene.level),
       calmView: grid(scene.calm), surfView: this.sea.surfView, placeView: this.sea.placeView, hulls: this.hullBuffer,
       froth: bare ?? (shared.froth ??= frothPlates(device, shared.frothMade!)), windSea: this.windSea?.view ?? bare!.mats, wakes: this.wakeKit !== null };
@@ -542,7 +545,7 @@ export class GpuOcean {
     this.foam = new FoamSim(device, waveCommonCode + beach + foamCode);
     this.filmFoam = new FoamSim(device, waveCommonCode + beach + filmFoamCode, [128, 256]);
     this.clouds = new Clouds(device);
-    this.ocean = new Ocean(device, atmosphereCode + waveCommonCode + skyOnceCode + surfCode + hullCode + rippleCode + frothCode + wakeReadCode + oceanCode + (this.surfy ? surfMeshCode : ''), this.waveField.texture, this.capField.texture,
+    this.ocean = new Ocean(ahead, atmosphereCode + waveCommonCode + skyOnceCode + surfCode + hullCode + rippleCode + frothCode + wakeReadCode + oceanCode + (this.surfy ? surfMeshCode : ''), this.waveField.texture, this.capField.texture,
       this.foam.views, this.filmFoam.views, foamPattern, shared.foamPlates, this.sea.view, this.sea.coastView,
       coastView, this.sea.tableView, this.clouds.buffer, FORMAT,
       { gridN: q.gridN, ribbonCells: q.ribbonCells, cell: q.cell, linearCells: q.linearCells, sampleCount: o.samples, accra, ownIndices: true, lod: this.surfy, clip: this.surfy && device.features.has('clip-distances'), surf: o.surf ?? 0, hulls: o.hulls ?? 0, ripples: !!o.ripples, plain: this.surfy ? o.plain ?? 0 : 0, sheet: this.surfy,
@@ -567,6 +570,7 @@ export class GpuOcean {
     device.lost.then(() => { this.failed = true; });
     this.times = seaTimes.want && device.features.has('timestamp-query') ? new GpuTimes(device) : null;
   }
+  private ahead: PipesAhead | null;
   /** what each pass takes on the card, where it was asked for (gpuTimes.ts; the surf page's settings pane) */
   readonly times: GpuTimes | null;
 
@@ -594,6 +598,8 @@ export class GpuOcean {
     const ocean = new GpuOcean(shared, o);
     const err = await shared.device.popErrorScope();
     if (err) throw new Error(`gpuocean: ${err.message}`);
+    await ocean.ahead!.seat([ocean.ocean, ocean.windSea, ocean.columns, ocean.thrown, ocean.skyOnce]);
+    ocean.ahead = null;
     return ocean;
   }
 

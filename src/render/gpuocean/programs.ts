@@ -13,15 +13,13 @@ const HULLS = 1 << 8, WAKES = 1 << 9, SECOND = 1 << 10, FILM = 11;
 
 export class Programs {
   private readonly made = new Map<number, SeaMeshes | null>();
-  /** the whole one's, with one target and with two */
-  private readonly whole: [SeaMeshes, SeaMeshes | null];
+  /** the whole one's, with one target and with two (from the first draw on: pipesAhead.ts puts them in the sea after it is made) */
+  private whole: [SeaMeshes, SeaMeshes | null] | null = null;
   private waiting: Promise<unknown> = Promise.resolve();
   /** the whole one draws everything (to compare: tools) */
   off = false;
 
-  constructor(private readonly ocean: Ocean, private readonly wakes: boolean, private readonly hulls: boolean, private readonly failed: () => boolean) {
-    this.whole = [this.all(false), ocean.envGridPipeline ? this.all(true) : null];
-  }
+  constructor(private readonly ocean: Ocean, private readonly wakes: boolean, private readonly hulls: boolean, private readonly failed: () => boolean) {}
 
   private all(second: boolean): SeaMeshes {
     const o = this.ocean;
@@ -45,6 +43,7 @@ export class Programs {
     if (this.off || this.frame & MAY.hide) return this.all(second);
     const key = this.frame | (own & 1 && this.hulls ? HULLS : 0) | (own & 2 && this.wakes ? WAKES : 0) | (own >> 2) << FILM, p = this.made.get(key);
     if (p === undefined) this.make(key);
+    this.whole ??= [this.all(false), this.ocean.envGridPipeline ? this.all(true) : null];
     return p ?? this.whole[second ? 1 : 0]!;
   }
 

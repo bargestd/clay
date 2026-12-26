@@ -1564,14 +1564,19 @@ export class WaterSeen {
     /**
      * Where the sea and its shore can show, as boxes (min x, y, z, max x, y, z; three's axes), for whether any of it is seen
      * (src/render/gpuocean/seaSeen.ts; Quality.seaHide): squares of LEAF m wherever some of one is sea or shore as `sea` has them, four in one as far as they go, to
-     * 512 m. As high as the waves and the swash stand, and a little wider
+     * 512 m. As high as the waves and the swash stand, and a little wider.
+     * The whole map is a tenth of a second: it is done in `parts` calls, one a frame, and nothing is told before the last
      * @param {number} wash
-     * @returns {Float32Array}
+     * @param {number} parts
+     * @returns {Float32Array | undefined}
      */
-    sea_boxes(wash) {
-        const ret = wasm.waterseen_sea_boxes(this.__wbg_ptr, wash);
-        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    sea_boxes(wash, parts) {
+        const ret = wasm.waterseen_sea_boxes(this.__wbg_ptr, wash, parts);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        }
         return v1;
     }
     /**

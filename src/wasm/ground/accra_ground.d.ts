@@ -426,9 +426,10 @@ export class WaterSeen {
     /**
      * Where the sea and its shore can show, as boxes (min x, y, z, max x, y, z; three's axes), for whether any of it is seen
      * (src/render/gpuocean/seaSeen.ts; Quality.seaHide): squares of LEAF m wherever some of one is sea or shore as `sea` has them, four in one as far as they go, to
-     * 512 m. As high as the waves and the swash stand, and a little wider
+     * 512 m. As high as the waves and the swash stand, and a little wider.
+     * The whole map is a tenth of a second: it is done in `parts` calls, one a frame, and nothing is told before the last
      */
-    sea_boxes(wash: number): Float32Array;
+    sea_boxes(wash: number, parts: number): Float32Array | undefined;
     /**
      * whether the sea can be in view within `range` m. Below sea level on the ring heightmap and inside the extent is sea,
      * and so is the shore itself, up to `wash` m up the beach from its waterline: the ring's cells are as wide as a beach
@@ -676,7 +677,7 @@ export interface InitOutput {
     readonly waterseen_looks_ptr: (a: number) => number;
     readonly waterseen_new: (a: number) => number;
     readonly waterseen_sea: (a: number, b: number, c: number) => number;
-    readonly waterseen_sea_boxes: (a: number, b: number) => [number, number];
+    readonly waterseen_sea_boxes: (a: number, b: number, c: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

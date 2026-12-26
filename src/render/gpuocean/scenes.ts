@@ -77,10 +77,13 @@ export async function seaScene(data: TerrainData, ground: () => GroundTerrain, s
     boxes(camera) {
       const x = seaExtentNow() ?? null;
       if (x === boxesOf) return null;
-      boxesOf = x;
       const k = seen.with(camera);
       if (x && x !== extent) { extent = x; k.extent(x.mask); }
-      return k.sea_boxes(surf ? WASH_SURF : WASH);
+      // (found over a second's frames, not in one)
+      const boxes = k.sea_boxes(surf ? WASH_SURF : WASH, 64);
+      if (!boxes) return null;
+      boxesOf = x;
+      return boxes;
     },
     bedDetail: { data: a.bedDetail, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },
     bedRing: { data: a.bedRing, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res },

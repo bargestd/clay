@@ -47,6 +47,8 @@ pub struct WaterSeen {
     looks: Looks,
     /// the squares of `sea_boxes` with some sea or shore in them: how many across, theirs in rows
     leaves: (usize, Vec<bool>),
+    /// those of the ones being found (`sea_boxes`), row by row
+    found: Vec<bool>,
 }
 
 /// the walk itself: `at` is given points along each ray (world x, z and the way from the camera along the ground) until it
@@ -87,13 +89,14 @@ fn sweep(c: &[f64; CAM], range: f64, mut at: impl FnMut(f64, f64, f64) -> bool) 
 #[wasm_bindgen]
 impl WaterSeen {
     #[wasm_bindgen(constructor)]
-    pub fn new(t: &GroundTerrain) -> WaterSeen { WaterSeen { t: t.inner(), cam: [0.0; CAM], extent: Vec::new(), looks: Looks::default(), leaves: (0, Vec::new()) } }
+    pub fn new(t: &GroundTerrain) -> WaterSeen { WaterSeen { t: t.inner(), cam: [0.0; CAM], extent: Vec::new(), looks: Looks::default(), leaves: (0, Vec::new()), found: Vec::new() } }
 
     /// where the page writes the frame's camera (CAM numbers)
     pub fn cam_ptr(&self) -> *const f64 { self.cam.as_ptr() }
 
     /// the sea's extent on the ring heightmap's grid: 1 inside (empty: everywhere)
     pub fn extent(&mut self, mask: &[u8]) {
+        self.found.clear();
         self.extent = mask.chunks(64).map(|c| c.iter().enumerate().fold(0u64, |a, (k, &v)| a | (((v == 1) as u64) << k))).collect();
     }
 
@@ -106,23 +109,26 @@ impl WaterSeen {
 
     /// Where the sea and its shore can show, as boxes (min x, y, z, max x, y, z; three's axes), for whether any of it is seen
     /// (src/render/gpuocean/seaSeen.ts; Quality.seaHide): squares of LEAF m wherever some of one is sea or shore as `sea` has them, four in one as far as they go, to
-    /// 512 m. As high as the waves and the swash stand, and a little wider
-    pub fn sea_boxes(&mut self, wash: f64) -> Vec<f32> {
+    /// 512 m. As high as the waves and the swash stand, and a little wider.
+    /// The whole map is a tenth of a second: it is done in `parts` calls, one a frame, and nothing is told before the last
+    pub fn sea_boxes(&mut self, wash: f64, parts: usize) -> Option<Vec<f32>> {
         const PAD: f64 = 1.5;
         let held = self.t.clone();
         let t = &*held.borrow();
         let r = &t.ring;
         let (x0, z0) = (r.x0, -r.y1);
         let mut n = [(r.w as f64 * r.res / LEAF).ceil() as usize, (r.h as f64 * r.res / LEAF).ceil() as usize];
-        let mut on: Vec<bool> = Vec::with_capacity(n[0] * n[1]);
+        let mut on = std::mem::take(&mut self.found);
+        let from = on.len() / n[0].max(1);
         // (every cell of the heightmap in it, and the shore's distance at nine places: between them it changes by no more than the way there)
         let steps = (LEAF / r.res).ceil().max(3.0) as usize;
-        for j in 0..n[1] { for i in 0..n[0] {
+        for j in from..n[1].min(from + n[1].div_ceil(parts.max(1))) { for i in 0..n[0] {
             on.push((0..steps * steps).any(|k| {
                 let at = |q: usize| (q as f64 + 0.5) / steps as f64 * LEAF;
                 self.sea_at(t, x0 + i as f64 * LEAF + at(k % steps), z0 + j as f64 * LEAF + at(k / steps), wash + LEAF / steps as f64)
             }));
         } }
+        if on.len() < n[0] * n[1] { self.found = on; return None; }
         self.leaves = (n[0], on.clone());
         let (wide, high) = (n[0] as f64 * LEAF, n[1] as f64 * LEAF);
         let mut out = Vec::new();
@@ -142,7 +148,7 @@ impl WaterSeen {
                     out.extend([x0 + lo(x), -3.0, z0 + lo(z), x0 + hi(x + size, wide), 8.0, z0 + hi(z + size, high)].map(|v| v as f32));
                 }
             } }
-            if size >= 512.0 { return out; }
+            if size >= 512.0 { return Some(out); }
             (on, n, size) = (more, up, size * 2.0);
         }
     }

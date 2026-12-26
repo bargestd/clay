@@ -31,6 +31,7 @@
 //
 // Cost (perf-gate): `Quality.veg*`. Nothing here runs, loads or draws when `vegRadius` is 0.
 import * as THREE from 'three';
+import { missed } from './firstDraws';
 import type { Quality } from '../core/quality';
 import { SEA_BREEZE, wind, windToward } from '../core/wind';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
@@ -1415,7 +1416,7 @@ export class Vegetation implements VegHost {
       // three draws the first run (the geometry's draw range); the others follow in one call, with the program and
       // the vertex array three has just bound
       mesh.onAfterRender = (renderer) => {
-        if (made.n < 2) return;
+        if (made.n < 2 || missed.object === mesh) return;
         const g = renderer.getContext();
         if (this.multiDraw) this.multiDraw.multiDrawElementsWEBGL(g.TRIANGLES, made.counts, 1, g.UNSIGNED_SHORT, made.starts, 1, made.n - 1);
         else for (let k = 1; k < made.n; k++) g.drawElements(g.TRIANGLES, made.counts[k], g.UNSIGNED_SHORT, made.starts[k]);

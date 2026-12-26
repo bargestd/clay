@@ -99,6 +99,11 @@ class FountainPass extends Pass {
 
   override setSize(w: number, h: number): void { this.host.setSize(w, h); }
 
+  /** its own full-screen programs, made in the background */
+  compile(renderer: THREE.WebGLRenderer): Promise<unknown> {
+    return Promise.all([this.copy, ...(this.host.mist ? [this.mistMat] : [])].map((m) => { this.quad.material = m; return renderer.compileAsync(this.quadScene, this.cam); }));
+  }
+
   override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
     const h = this.host, s = h.system, cam = h.camera, rivers = h.riversSeen;
     // (the frame's depth as the passes after this one read it is the composer's copy, taken after the scene's pass: the
@@ -184,6 +189,17 @@ export class Fountains {
     colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilWriteMask: 0xff,
   });
+  /** the features stay out of the picture until each of their programs has been made and drawn once (apply, warm) */
+  private hidden = false;
+  /** what is left to draw a first time, one for each program not drawn yet; null while the programs are being made */
+  private first: THREE.Mesh[] | null = null;
+  private step = 0;
+  /** the one drawn a first time now, and how many instances it has when all of it is */
+  private now: THREE.Mesh | null = null;
+  private nowCount = 0;
+  private turn = 0;
+  private passesDrawn = false;
+  private readonly drawn = new WeakSet<object>();
   /** the rivers (made the first time asked: rivers()) */
   private riverHost: Rivers | null = null;
   /** what lives in the rivers: its range and caps (the game's Quality.riverLife, riverLifeCap, riverFish) */
@@ -268,7 +284,7 @@ export class Fountains {
     if (this.mist) this.mistRes.value.set(mw, mh); else this.mistRes.value.set(w, h);
   }
 
-  /** the water features to show (replaces those before); their programs are compiled before they are drawn */
+  /** the water features to show (replaces those before); their programs are made, and drawn once, before they are shown */
   set(specs: FountainSpec[]): void {
     this.features = specs;
     this.apply();
@@ -282,6 +298,9 @@ export class Fountains {
       heightAt, setCut, setFalls: (f) => { this.falls = f; this.apply(); }, life: this.life, trash: this.trash, drains: this.drains,
     }));
   }
+
+  /** the features shown (none, or none left to make ready), for scripted checks */
+  get shown(): boolean { return !this.hidden; }
 
   private apply(): void {
     this.system.set([...this.features, ...this.falls]);
@@ -304,13 +323,65 @@ export class Fountains {
       this.system.world.add(m);
       this.masks.push(m);
     }
+    this.now = this.first = null;
+    this.hidden = this.features.length + this.falls.length > 0;
+    this.system.enabled = !this.hidden;
     this.system.update(this.camera, this.clock);
-    // (each program the first time it is used costs a compile: in the background, before the first frame needs it)
-    void Promise.all([
-      this.renderer.compileAsync(this.system.waterScene, this.camera, this.scene),
-      this.renderer.compileAsync(this.system.fxScene, this.camera, this.scene),
-      this.renderer.compileAsync(this.system.mistScene, this.camera, this.scene),
-    ]).catch(() => {});
+    const turn = ++this.turn;
+    if (this.hidden) void Promise.all([this.system.compile(this.renderer, this.camera, this.scene), this.pass.compile(this.renderer)]).catch(() => {}).then(() => { if (turn === this.turn) this.made(); });
+  }
+
+  /** the programs are made: shown at once where each has been drawn before (an edit in the editor: before the next frame), else first drawn one by one */
+  private made(): void {
+    const s = this.system, seen = new Set<object>(), first: THREE.Mesh[] = [];
+    // (the stone's first: the longest to make, and the nearest to the loading screen then)
+    for (const g of [s.world, s.waterScene, s.fxScene, s.mistScene]) for (const o of g.children as THREE.Mesh[]) {
+      const p = this.programOf(o);
+      if (p && !this.drawn.has(p) && !seen.has(p)) { seen.add(p); first.push(o); }
+    }
+    if (!first.length && this.passesDrawn) { this.hidden = false; return; }
+    this.first = first;
+    this.step = 0;
+  }
+
+  private programOf(o: THREE.Mesh): object | undefined { return (this.renderer.properties.get(o.material) as { currentProgram?: object }).currentProgram; }
+
+  /**
+   * A program made is not finished: on a Mac the driver makes its pipeline at the first draw, and the page waits for it (docs/research/water-play/PLAN.md,
+   * "First sight of the sea"). All of a feature's together, at its first sight, were one stop of 1.2 s (High, 25 Dec 2026). So each is drawn once before
+   * the features are shown, by the very passes that will draw it, wherever the features are: one triangle of its real mesh, another program every other
+   * frame. Under half a second of frames after loading; nothing afterwards.
+   */
+  private warm(light: FountainLight): void {
+    if (this.now) {
+      const g = this.now.geometry as THREE.InstancedBufferGeometry;
+      g.setDrawRange(0, Infinity);
+      if (g.isInstancedBufferGeometry) g.instanceCount = this.nowCount;
+      this.now.frustumCulled = true;
+      this.now.visible = false;
+      this.now = null;
+    }
+    const first = this.first!, k = this.step++;
+    if (k & 1) return;
+    const i = (k >> 1) - 3;
+    if (i < 0) {
+      // (the sky's cube; the pass's own steps, with nothing in its scenes; a pool's ripples)
+      if (i === -3) this.probe(light);
+      else if (i === -2) this.system.anyVisible = true;
+      else this.system.simulate(this.renderer, 1 / 120, true);
+    } else if (i < first.length) {
+      const o = (this.now = first[i]), g = o.geometry as THREE.InstancedBufferGeometry;
+      g.setDrawRange(0, 3);
+      if (g.isInstancedBufferGeometry) { this.nowCount = g.instanceCount; g.instanceCount = 1; }
+      o.frustumCulled = false;
+      o.visible = true;
+      this.system.anyVisible = o.parent !== this.system.world;
+    } else {
+      for (const o of first) { const p = this.programOf(o); if (p) this.drawn.add(p); }
+      this.passesDrawn = true;
+      this.first = null;
+      this.hidden = false;
+    }
   }
 
   /** a frame: the light, the clock, each fountain's detail; and the pools' ripples stepped (their own small passes) */
@@ -323,7 +394,10 @@ export class Fountains {
     u.uGroundCol.value.copy(light.groundCol);
     u.uNight.value = light.night;
     u.uWind.value.copy(light.wind);
+    this.system.enabled = !this.hidden;
     this.system.update(this.camera, this.clock);
+    for (const m of this.masks) m.visible = !this.hidden;
+    if (this.first) this.warm(light);
     for (const f of this.onFrame) f(dt);
     this.riversSeen = this.riverHost?.update(dt, this.clock, this.camera) ?? false;
     // (the storm drains' water is drawn in the scene's own pass, not here (riversSeen leaves it out), but mirrors the

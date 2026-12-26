@@ -59,6 +59,7 @@ import { AD_STAND, DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
 import { rubbleDebris, rubbleWarm } from './render/rubbleDebris';
 import { compileAheadFor, warmPrograms, warmSrgbWrites } from './render/warm';
+import { FirstDraws } from './render/firstDraws';
 import { FracturePiecesDraw, PIECE_VARIANT } from './destruct/pieces';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
@@ -175,6 +176,10 @@ interface AccraApi {
   /** the road materials' uniforms (the measuring tools: tools/streetedit/reliefprof.mjs sets the relief's range live) */
   roadUniforms: ReturnType<typeof createRoadUniforms>;
   flyableMs: number | null;
+  /** when the loading screen went: with the city flyable, or later on a machine that had every shader still to make (src/render/firstDraws.ts) */
+  openMs: number | null;
+  /** the programs drawn a first time so far and how long the page waited for them (tools) */
+  firstDraws: { drawn: number; waited: number };
   /** compressed bytes downloaded (main thread + workers) when the loading screen went away */
   flyableBytes: number | null;
   gpu: string;
@@ -427,6 +432,8 @@ async function main(): Promise<void> {
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
   if (lighting) lighting.local = localLights;
   if (lighting) compileAheadFor(renderer, () => lighting.post.composer.inputBuffer);
+  // (what arrives after loading is drawn once its programs are linked, one first draw at a time: no frame waits for them)
+  const firstDraws = new FirstDraws(renderer, scene, camera);
   // (what stands about, mirrored in the puddles: High and Ultra, nothing until it has rained some minutes)
   if (lighting && q.rainWet > 1) void import('./render/poolMirror').then((m) => m.mirrorPools(lighting.post.composer, camera)).catch((e: unknown) => console.error('the puddles\' mirror', e));
   // the render scale that holds the screen's rate (src/core/frameHold.ts; Quality.frameHold, the Debug panel's switch):
@@ -1365,32 +1372,40 @@ async function main(): Promise<void> {
   let gpuMemMax = 0;
   let readyResolve!: () => void;
   const ready = new Promise<void>((r) => (readyResolve = r));
+  // what follows once the city is flyable: how much of it is still to come (the loading screen waits for it where first draws are slow)
+  let lateAll = 0, lateLeft = 0;
+  const later = <T>(what: string, p: Promise<T>): Promise<T> => {
+    lateAll++; lateLeft++;
+    const done = (): void => { lateLeft--; timings[`late ${what}`] = Math.round(performance.now()); };
+    p.then(done, done);
+    return p;
+  };
   if (game && q.game) void ready.then(() => game.start());
   if (minimap) void ready.then(() => minimap.start());
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
-  if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
-  if (roofTanks) void ready.then(() => roofTanks.load(renderer)).catch((e) => console.warn('roof tanks', e));
-  if (aerials) void ready.then(() => aerials.load(renderer)).catch((e) => console.warn('aerials', e));
-  if (acUnits) void ready.then(() => acUnits.load(renderer)).catch((e) => console.warn('ac units', e));
-  if (wasteBins) void ready.then(() => wasteBins.load(renderer)).catch((e) => console.warn('waste bins', e));
+  if (streetLights || shelters || gates || shopGates) void later('kit', ready.then(() => kitTextures(renderer, q.kitTex)));
+  if (roofTanks) void later('roof tanks', ready.then(() => roofTanks.load(renderer))).catch((e) => console.warn('roof tanks', e));
+  if (aerials) void later('aerials', ready.then(() => aerials.load(renderer))).catch((e) => console.warn('aerials', e));
+  if (acUnits) void later('ac units', ready.then(() => acUnits.load(renderer))).catch((e) => console.warn('ac units', e));
+  if (wasteBins) void later('waste bins', ready.then(() => wasteBins.load(renderer))).catch((e) => console.warn('waste bins', e));
   // (the city's own as the editor left them: taken out, moved, painted, switched)
   if (wasteBins) void worldLoaded.then(() => { if (worldEdits.data.bins) wasteBins.setEdits(worldEdits.data.bins); });
   // (what the shops sell: their pictures once the city is flyable, the shelves' mean colours until then)
   if (shopLight.on) void ready.then(() => loadShopStock(renderer, shopLight.u, `${import.meta.env.BASE_URL}textures/`)).then((b) => memory.add('shops', b)).catch((e) => console.warn('shop goods', e));
   if (trade) {
-    void ready.then(() => trade.load(renderer)).catch((e) => console.warn('selling points', e));
+    void later('trade', ready.then(() => trade.load(renderer))).catch((e) => console.warn('selling points', e));
     // (the city's own, where the pipeline stands them: pipeline/accra_pipeline/trade.py; and as the editor left them)
     void ready.then(() => fetch(`${DATA_ROOT}stands.bin`)).then((r) => { if (!r.ok) throw new Error(`stands.bin: HTTP ${r.status}`); return r.arrayBuffer(); })
       .then((b) => trade.setCityFile(new Uint8Array(b))).catch((e) => console.warn('selling points', e));
     void Promise.all([worldLoaded, trade.cityIn]).then(() => { if (worldEdits.data.stands) trade.setEdits(standEdits(worldEdits.data.stands, trade, (x, y) => terrain.drawnAt(x, y))); });
   }
-  if (adStands) void ready.then(() => adStands.load(renderer)).catch((e) => console.warn('ad stands', e));
-  if (masts) void ready.then(() => masts.load(renderer)).catch((e) => console.warn('telecom masts', e));
+  if (adStands) void later('ad stands', ready.then(() => adStands.load(renderer))).catch((e) => console.warn('ad stands', e));
+  if (masts) void later('masts', ready.then(() => masts.load(renderer))).catch((e) => console.warn('telecom masts', e));
   // (the bus shelters' posters, with the stands: src/render/ads/stands.ts shelterAds, tools/ads/shelters.py)
   if (adStands && shelters) void ready.then(() => adStands.shelterAds(renderer)).then((t) => shelters.setAds(t, SHELTER_CAMPAIGNS)).catch((e) => console.warn('shelter ads', e));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
-  const roadTextures = ready.then(async () => {
+  const roadTextures = later('road textures', ready.then(async () => {
     if (q.roadTex === 'none') return (roadTexInfo = 'off');
     const t0 = performance.now();
     try {
@@ -1404,7 +1419,7 @@ async function main(): Promise<void> {
       console.error('road textures', e);
       return (roadTexInfo = 'failed');
     }
-  });
+  }));
   // the roads' crack networks, grown once in a worker of their own after the road textures are in (src/render/crackNet.ts):
   // till then the cracked places show no network
   if (q.crackNet > 0) {
@@ -1454,7 +1469,7 @@ async function main(): Promise<void> {
 
   const api: AccraApi = {
     grassPatches: async (list) => { api.grass?.setPatches(patchesIn(list)); await layPatches(list); },
-    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms, minimap, waypoint,
+    ready, flyableMs: null, openMs: null, firstDraws, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms, minimap, waypoint,
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
     get seaNote() { return seaNote; },
@@ -1479,7 +1494,7 @@ async function main(): Promise<void> {
         let settled = 0;
         const tick = () => {
           groundDone ||= Object.values(laterParts).every(Boolean);
-          const ok = terrainReady && macroReady && (!loaded || (groundDone && vegSettled)) && streaming.idle() && !cam.flying && (lighting?.skySettled ?? true);
+          const ok = terrainReady && macroReady && (!loaded || (groundDone && vegSettled)) && streaming.idle() && !cam.flying && (lighting?.skySettled ?? true) && !firstDraws.leftOut;
           settled = ok ? settled + 1 : 0;
           if (settled >= 30) resolve(true);
           else if (performance.now() - start > timeoutMs) resolve(false);
@@ -1652,7 +1667,7 @@ async function main(): Promise<void> {
   // the lane graph load once the city is flyable and the road textures are up
   let life: StreetLife | null = null;
   if (q.traffic > 0 || q.people > 0 || q.birds > 0) {
-    roadTextures.then(() => worldLoaded).then(() => {
+    later('street life', roadTextures.then(() => worldLoaded).then(() => {
       // (how many: the preset's caps times the world edits' street-life changes, src/editor's Street life row)
       const ls = worldEdits.data.settings.life;
       // (the faces as the editor's face library left them: src/npc/faces.ts)
@@ -1674,13 +1689,13 @@ async function main(): Promise<void> {
       lifeBed = (ci, cj, tile) => l.bed(ci, cj, tile);
       mixer?.attach(l, false);
       return l.start();
-    }).catch((e: unknown) => console.error('street life', e));
+    })).catch((e: unknown) => console.error('street life', e));
   }
   // vegetation (src/render/vegetation.ts): its code, the models, the textures and the selector's wasm load once the city
   // is flyable; the layer starts streaming when they are in and every program is compiled
   let veg: Vegetation | null = null, vegSettled = !vegShell;
   if (vegShell) {
-    ready.then(() => import('./render/vegetation')).then(async (m) => {
+    later('trees', ready.then(() => import('./render/vegetation')).then(async (m) => {
       const dome = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
       const season = params.get('season');
       const v = new m.Vegetation({ renderer, scene, camera, q, shared, sun: () => lighting?.sun ?? sky.sun, hemi: sky.hemi,
@@ -1700,7 +1715,7 @@ async function main(): Promise<void> {
       city.arrived('trees');
       if (hedgeLeaves && v.leafKit) hedgeLeaves.setKit(v.leafKit);
       streamT = 1;
-    }).catch((e: unknown) => console.error('vegetation', e)).finally(() => { vegSettled = true; });
+    })).catch((e: unknown) => console.error('vegetation', e)).finally(() => { vegSettled = true; });
   }
   // grass blades (src/render/grass.ts; Quality.grassBlades): their programs and their first field once the city is flyable
   let grass: GrassBlades | null = null;
@@ -1708,7 +1723,7 @@ async function main(): Promise<void> {
   void worldLoaded.catch(() => {}).then(() => { const w = worldEdits.data; setGrassDry(grassOf(w.grass), w.grassRoad?.rec ? grassOf(w.grassRoad.rec) : null); });
   if (q.grassBlades > 0) {
     // (after the world's edits: the grass's settings are in them)
-    Promise.all([ready, worldLoaded.catch(() => {})]).then(() => import('./render/grass')).then(async (m) => {
+    later('grass', Promise.all([ready, worldLoaded.catch(() => {})]).then(() => import('./render/grass')).then(async (m) => {
       if (!terrainR) return;
       const g = new m.GrassBlades({ renderer, scene, camera, q, shared, terrain: terrainR, groundAt: (x, y) => terrain.heightAt(x, y),
         sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, layer: lighting ? 2 : 0, settings: worldEdits.data.grass,
@@ -1728,7 +1743,7 @@ async function main(): Promise<void> {
       const road = worldEdits.data.grassRoad;
       if (road) g.setRoad(road.rec ? grassOf(road.rec) : null, !!road.hidden);
       city.arrived('trees');
-    }).catch((e: unknown) => console.error('grass', e));
+    })).catch((e: unknown) => console.error('grass', e));
   }
   // the city's own layers shown or hidden as wholes (the editor's Layers rows under City: src/stream/cityLayers.ts); the
   // trees, the grass and the signal heads come later, and are taken out of the view as they come if theirs is hidden
@@ -2056,6 +2071,13 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------------ loop
   const hudWhere = $('hud').querySelector('.where') as HTMLElement, hudStats = $('hud').querySelector('.stats') as HTMLElement;
   let last = performance.now(), streamT = 1, hudT = 1, frameNo = 0, loaded = false;
+  // the loading screen kept past `loaded` (when that began, 0: not), how far its bar is, and taking it away
+  let opening = 0, opened = 0;
+  // (this build, by its file's name, which every update changes, is known to have had all its programs drawn on this machine: with an update some are new)
+  const build = import.meta.url.split('/').pop()!.split('?')[0], readyKey = `accra.ready.${q.preset}`;
+  let known = true;
+  try { known = localStorage.getItem(readyKey) === build; } catch { /* private mode: by the first draws alone */ }
+  const open = (): void => { api.openMs = Math.round(performance.now()); $('loading').style.display = 'none'; };
   const camVel = new THREE.Vector3(), prevPos = camera.position.clone(), tmpV = new THREE.Vector3();
   // culling by view for the systems that keep their own instance lists (Quality.viewCull): src/render/viewCull.ts
   const cullSun = new THREE.Vector3();
@@ -2447,6 +2469,7 @@ async function main(): Promise<void> {
       weather?.under(submerged);
       const lakes = inLake && inlandSurf?.visible ? inlandSurf : null;
       if (lakes) lakes.visible = false;   // (its sheet lies where the surface from below does)
+      firstDraws.frame();
       if (lighting) lighting.render(sdt);
       else { localLights?.bind(true); mainCull.begin(); renderer.render(scene, camera); mainCull.end(); localLights?.bind(false); }
       plainUnder?.end();
@@ -2483,8 +2506,21 @@ async function main(): Promise<void> {
           void Promise.race([trade.cityIn, new Promise((r) => setTimeout(r, 8000))]).then(() => { streaming.held.delete('bdetail'); streamT = 1; });
         }
         streamT = 1;
-        $('loading').style.display = 'none';
+        // (from here a draw may wait its turn; where first draws are slow, the loading screen stays until what follows has had its own)
+        firstDraws.on = true;
+        timings.firstDraws = firstDraws.drawn; timings.firstDrawsWaited = Math.round(firstDraws.waited); timings.firstDrawsLong = firstDraws.long; timings.firstDrawsLongWaited = Math.round(firstDraws.longWaited);
+        // (not before the tools' pages, which wait for what they want themselves: `idle`)
+        if (firstDraws.slow || !known) { firstDraws.many = 4; opening = now; }
+        if (!opening || ((harness || params.get('ui') === '0') && params.get('loading') !== 'whole')) open();
         readyResolve();
+      }
+    } else if (opening) {
+      const p = 0.5 * (1 - lateLeft / Math.max(1, lateAll)) + 0.5 * Math.min(1, firstDraws.drawn / Math.max(1, renderer.info.programs?.length ?? 1));
+      setProgress((opened = Math.max(opened, p)), 'only the first time on this computer, and after an update: getting the city\'s materials ready…');
+      if ((!lateLeft && now - firstDraws.lastNew > 700) || now - opening > 60000) {
+        opening = 0; firstDraws.many = 0;
+        if (!api.openMs) open();
+        try { localStorage.setItem(readyKey, build); } catch { /* private mode */ }
       }
     }
     // (twice a second while shown; hidden, the time runs on so U shows it up to date in the next frame)

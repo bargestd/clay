@@ -18,7 +18,7 @@ The game's side is `src/render/fountain/` (`index.ts` the water features and the
 |---|---|
 | `fountain/spec.ts` | `FountainSpec.yaw` (a fountain turned about its centre) and `ground` (the level it stands on); `Basin.plinth` (its outer wall down to the lowest ground under it), `stone`, `tiles` (their colours) |
 | `fountain/basin.ts` | `roundRim`, `rectRim`: the outer wall from `-plinth` |
-| `fountain/system.ts` | `build`: nozzles turned by the yaw and raised by the ground; the landing test in the fountain's own frame; meshes turned and raised; a turned fountain's pool not simulated; the wall film's frame (`uFilmRot`), its top raised; the basin's stone and tile colours |
+| `fountain/system.ts` | `build`: nozzles turned by the yaw and raised by the ground; the landing test in the fountain's own frame; meshes turned and raised; a turned fountain's pool not simulated; the wall film's frame (`uFilmRot`), its top raised; the basin's stone and tile colours; `compile` (every program made ahead, each as it is drawn; `simKept`), `simulate`'s `first` (one pool's, for its programs' first draw) |
 | `fountain/glsl.ts` | `landY`: a turned long pool tested in its own frame (1 + yaw in texel 5's z) |
 | `fountain/pool.ts` | `patchFilm`: the film in the wall's own frame (`uFilmRot`) |
 | `river/ground.ts` | `HostGround`, `setHostGround`, `hostGround`: the game's ground (heights round the rivers, its dry ground's colours) instead of the gorge |
