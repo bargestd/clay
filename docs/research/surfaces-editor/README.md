@@ -124,6 +124,7 @@ icons changed over, an icon for erosion, selected dock tabs not orange, and what
 - What a game engine needs beyond this: `docs/ENGINE-GAPS.md`.
 
 **In the real editor, 26 Dec 2026** (Kobina: "let's build this new UI"): `src/editor/frame/`, `docs/worklog/editor-frame-session.md`.
-Not carried over yet: the other workspaces as documents in the same frame (a model, a vehicle, a person, the blocks and a
-graph still open in their own windows), and the sound view's movable listener with its mute and "only this one" (Debug
-lists what reaches the camera instead).
+Carried over the same day: every other workspace as a document in the frame (models, vehicles, Adam, street people,
+graphs, blocks), each a tab in the top bar with its own list, tools, options, dock and undo; and the sound view's listener
+(drag it, or hear from the camera), mute and "only this one". The material library, paint and UV tools drawn for a model
+are not built: they wait for the calls above.
