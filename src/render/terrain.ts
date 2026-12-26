@@ -476,6 +476,8 @@ export class TerrainRenderer {
         return mesh;
       });
       this.win = { material: mw, meshes, inst, n: [0, 0, 0], box: null };
+      // (in the list with the rest of the ground: left out of it, no click landed on the sand near the camera, main.ts)
+      this.meshes.push(...meshes);
       this.warmWin(patch);
     }
     this.setFine(o.fine ?? 0);
@@ -492,7 +494,8 @@ export class TerrainRenderer {
 
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, GRASS: 0, SCULPT: 0, SCULPT_FINE: fine };
+    // (every switch the height code asks for: without one it does not build, and nothing on bare ground can be clicked)
+    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, GRASS: 0, SCULPT: 0, SCULPT_FINE: fine, SEA_BED: bed };
     this.pickMaterial.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, { uOrigin: origin, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);

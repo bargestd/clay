@@ -391,8 +391,16 @@ elsewhere only people and their clothes differ. 38 kernel tests, the type check,
 (The first view after a load can still lack a bar's signs and counter pattern: their textures arrive later. Shot again, they are there.)
 
 **The editor** (25 Dec, 21:24; `tools/trade/editcheck.mjs`): a fridge's row, a bar's table and the roadside stands picked, changed, deleted, moved and put back, `world.json` untouched. One fault met on the way, not of the drinks: **nothing that stands on bare
-ground can be clicked since the new sea**, because the ground's picking shader does not build (`src/render/terrain.ts:495` leaves out `SEA_BED`, which its height code asks for). Tried with `SEA_BED: bed` added, on a copy: every check passes. Left for the
-beach's session, whose file it is. (`bar-table` can only pass by itself, `--only=city:bar-table`: the whole round is at Makola, where no bar stands.)
+ground could be clicked since the new sea**. Mended on 25 Dec at Kobina's word ("Fix it"), both in `src/render/terrain.ts`:
+
+- The ground's picking shader did not build: it was not given `SEA_BED`, which its height code asks for. On every setting, all over the city. It has the ground's own value now.
+- The sand near the camera is drawn by pieces of its own (the footprints' window, `Quality.shoreSand`: Medium, High, Ultra), and they were not in the list of the ground's pieces that a click is tested against (`src/main.ts`, `terrainR.meshes`).
+  They are in it now, and so are drawn after the drain masks, as the rest of the ground is.
+
+Checked in the editor itself: a grid of clicks over the sand, the waterline, the shallows and a street at Makola on all four settings, and the beach from 60 m up on High: every one that meets ground lands on it (0.6 to 5.4 cm off in the middle, 19 cm at most, and none through it;
+on High 168 of 210 went through the sand with only the first mended). An umbrella put on the sand by a click stands where the click was and is picked by the next; the stands at Makola as before; with `SEA_BED` taken out again the clicks are lost again.
+One instant drawn with those pieces before the masks and after: the same to the pixel in twelve of thirteen views; along the beach on Ultra one pixel of 864,000 differs, the tip of a rock (`sealife_outcrop_2`) at the very height of the sand, a dark speck before
+and sand now. Not timed. (`bar-table` can only pass by itself, `--only=city:bar-table`: the whole round is at Makola, where no bar stands.)
 
 Where: `rings.py` (the grids, the needs), `pack.py` (its table, format BTL2), `wasm/accra-trade/src/bottles.rs` (the table laid out for the shader), `drinks.rs` (`deal`: which mesh, what is in view), `lib.rs` (stands out of view), `src/render/tradeBottles.ts`
 (`PLACE`: the vertex shader; `bottleMesh`), `tradeDrinks.ts` (the draws: six meshes seen through, six plain, handles, ice, feet). `src/render/heldDrinks.ts` takes the same meshes by its old call, `bottleGeometry(rings)`.
