@@ -15,6 +15,7 @@ import { ContextMenuHost } from '@sculptor/ui/ContextMenu';
 import { createRoot } from 'react-dom/client';
 import { useEditor } from '@sculptor/state/store';
 import { registerAccraIcons } from '../../src/editor/icons';
+import { registerFrameIcons } from '../../src/editor/frame/icons';
 import { HUMANS, HumanEditor, charactersOf, humansRow, useHuman } from '../../src/editor/human/model';
 import { skinRgb } from '../../src/human/skin';
 import { HumanWindow } from '../../src/editor/human/HumanWindow';
@@ -28,6 +29,7 @@ import '../../src/editor/editor.css';
 import { setWind } from '../../src/core/wind';
 
 registerAccraIcons();
+registerFrameIcons();
 
 async function saved(): Promise<Record<string, string>> {
   const r = await fetch('/edits/world.json', { cache: 'no-store' });

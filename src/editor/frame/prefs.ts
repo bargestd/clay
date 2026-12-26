@@ -71,8 +71,10 @@ export function setWhere(w: Wide, where: Where): void {
   if (where === 'bottom' && o.modal === w) useOpenNow.setState({ modal: null, low: w });
   else if (where === 'window' && o.low === w) useOpenNow.setState({ low: null });
 }
-export const toggleList = (): void => {
+/** the list shown or hidden: its pane, or its tab in `dock` (the city's, or the document's in front) */
+export const toggleList = (dock?: { getState(): { toggle(tab: string): void } }): void => {
   const f = useFrame.getState();
   if (f.list === 'left') setFrame({ listOpen: !f.listOpen });
+  else if (dock) dock.getState().toggle('layers');
   else void import('./dock').then((m) => m.useDock.getState().toggle('layers'));
 };

@@ -5,7 +5,7 @@ import {
   Move3d, PersonStanding, Ruler, ScanFace, Shirt, SlidersHorizontal, Smile, Sun, Timer, Users, Waypoints, Zap, Play, Pause, Activity, Repeat,
   Pipette, Droplets, Fingerprint, CircleDot, Brush, Dices, ImagePlus, Eraser, Aperture, ScanEye, Scissors, Ear, Baby,
   FileUp, Flame, CircleDashed, Lock, EyeOff, Box, ArrowDownToLine, Target, Grid2x2, PackageCheck, ClipboardCheck, Paintbrush, Spool,
-  Pin, PinOff, Droplet, Footprints, Gem, Shield,
+  Pin, PinOff, Droplet, Footprints, Gem, Shield, BookUser,
 } from 'lucide-react';
 import { registerIcon } from '@sculptor/ui/icons';
 import { BodyHairGlyph, FaceBlendGlyph, HairGlyph, HumanFaceGlyph, SkinGlyph, StyleHairGlyph, TalkGlyph } from '../ui/glyphs';
@@ -14,7 +14,7 @@ import { ResetIcon } from '../ui/ResetIcon';
 for (const [k, v] of Object.entries({
   human: PersonStanding, people: Users, presets: LayoutGrid, body: SlidersHorizontal, card: IdCard, help: CircleHelp, frame: Focus,
   home: House, mesh: Grid3x3, parameters: SlidersHorizontal, measurements: Ruler, blend: Blend, head: HumanFaceGlyph, skin: SkinGlyph, eyes: Eye,
-  hair: HairGlyph, bodyHair: BodyHairGlyph, wardrobe: Shirt, rig: Bone, pose: PersonStanding, anim: Film, expr: Laugh, levels: Layers, export: Package,
+  hair: HairGlyph, bodyHair: BodyHairGlyph, wardrobe: Shirt, rig: Bone, pose: PersonStanding, poses: BookUser, anim: Film, expr: Laugh, levels: Layers, export: Package,
   faceBlend: FaceBlendGlyph, transform: Move3d, sculpt: Waypoints, mouth: ScanFace,
   play: Play, pause: Pause, idle: Activity, cycle: Repeat, talk: TalkGlyph, duplicate: CopyPlus, reset: ResetIcon, studio: Lamp, game: Sun, bake: Timer, live: Zap, drag: Gauge,
   tone: Droplets, detail: Fingerprint, marks: CircleDot, makeup: Brush, pick: Pipette, picture: ImagePlus, seed: Dices, clear: Eraser,

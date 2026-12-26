@@ -388,7 +388,6 @@ export function SkinOptions({ editor }: { editor: HumanEditor }) {
   const face = j ? hex(skinRgb(j, skin, true)) : null;
   const mk = MAKEUP_LAYERS.filter((k) => (skin.makeup?.[k]?.amount ?? 0) > 0).length;
   return (<>
-    <span className="chm-opt"><Icon name="chm.skin" size={14} /><span>Skin</span></span>
     {face && <span className="veh-hint" title="The tone on show, as on the cheek"><i className="chm-swatch" style={{ background: face }} /> {face}</span>}
     {mk > 0 && <span className="veh-hint" title="Makeup layers on">{mk} makeup layer{mk > 1 ? 's' : ''}</span>}
   </>);

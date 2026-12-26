@@ -2,17 +2,20 @@
 // modal, even clothing and hair styles library"): the Sketchfab people's sixteen faces (src/npc/faces.ts), the
 // street's outfits, and the sixteen hairstyle slots with everyone's four hair colours (src/hair; the Hair tab is his
 // hair editor: hairTab.tsx), as cards (here, in the Assets panel's People, and in the Faces, Hair and Clothing rows under
-// Street life), and a window over the editor with tabs, one of them large and turning, and its controls. A change is
+// Street life), and a tab of the editor's frame, one of them large and turning, and its controls. A change is
 // its row's (src/editor/modules/faces.tsx, hair.tsx, clothing.tsx): it shows on everyone in the game who wears it as it
 // is made (a hairstyle's shape once baked), an undo takes it back, Save keeps it. What the picture wears besides (skin,
 // a face, a colour) is the picture's only. Esc or the close button close it.
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
-import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import { useHoldGame } from '../hold';
 import { useTools, type PeopleTab } from '../tools';
+import { DocShell } from '../frame/DocShell';
+import { layoutOf } from '../frame/dock';
+import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { makeKit } from './dockFloat';
 import { setData, setDataStep } from './props';
 import { Panel } from './panel/Panel';
 import { button, buttons, color, custom, group, note, section, select, slider, sub, toggle, type Items } from './panel/items';
@@ -32,6 +35,7 @@ const root = () => `${host().dataRoot}npc/`;
 
 export function openPeople(tab: PeopleTab, slot: number): void {
   useTools.getState().set({ peopleOpen: { tab, slot: Math.max(0, Math.min(15, slot)) } });
+  bringFront(PEOPLE);
 }
 export const openFaces = (slot: number) => openPeople('faces', slot);
 export const openHair = (slot: number) => openPeople('hair', slot);
@@ -147,14 +151,17 @@ export function PeopleAssets() {
   );
 }
 
-// ---- the window
+// ---- the window: a document of the editor's frame (src/editor/frame/DocShell.tsx), a tab beside the city
+const PEOPLE = 'people';
+const kit = makeKit(PEOPLE, layoutOf([[['details'], 'details']]));
 export function PeopleModal() {
   const open = useTools((s) => s.peopleOpen);
   const editing = useEditor((s) => s.editing);
+  const front = useDoc(PEOPLE, open ? { title: 'Street people', icon: 'face', kit, close } : null);
   // (the game held still under it: src/editor/hold.ts)
-  useHoldGame('people', !!open && editing);
+  useHoldGame('people', !!open && editing && front);
   if (!open || !editing) return null;
-  return <Guard><Window tab={open.tab} slot={open.slot} /></Guard>;
+  return <Guard><Window tab={open.tab} slot={open.slot} front={front} /></Guard>;
 }
 
 /** (a fault in the window shows here and closes with it, instead of taking the editor down) */
@@ -164,9 +171,9 @@ class Guard extends Component<{ children: ReactNode }, { err: string | null }> {
   override render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div className="fmod clay" role="dialog" aria-label="People">
-        <header className="fmod-title"><h2><Icon name="face" size={18} /> People</h2><p>The library failed: {this.state.err}</p></header>
-        <button type="button" className="bgrid-x fmod-x" title="Close" aria-label="Close" onClick={() => { this.setState({ err: null }); close(); }}><Icon name="x" size={20} /></button>
+      <div className="clay fr-docw" role="region" aria-label="People">
+        <p className="veh-note">The library failed: {this.state.err}</p>
+        <button type="button" className="car-btn" onClick={() => { this.setState({ err: null }); close(); }}>Close</button>
       </div>
     );
   }
@@ -393,7 +400,7 @@ const TABS: { tab: PeopleTab; label: string; off?: string }[] = [
   { tab: 'faces', label: 'Faces' }, { tab: 'hair', label: 'Hair' }, { tab: 'clothing', label: 'Clothing' },
 ];
 
-function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
+function Window({ tab, slot, front }: { tab: PeopleTab; slot: number; front: boolean }) {
   const faceRec = useEditor((s) => s.entities[FACES]?.data[faceKey(slot)]);
   const hairRec = useEditor((s) => s.entities[HAIR]?.data);
   const q = faceFrom(faceRec as number[] | undefined, slot);
@@ -443,7 +450,9 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
   }, [ready, slot, tab, look, faceRec, hairRec, clothRec, pictureFace, wear]);
 
   useEffect(() => {
+    if (!front) return;
     const key = (e: KeyboardEvent) => {
+      if (frameTakes(e)) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -454,7 +463,7 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
-  }, [slot, tab, count]);
+  }, [front, slot, tab, count]);
 
   const drag = useRef<{ x: number; turn: number } | null>(null);
   const down = (e: React.PointerEvent) => {
@@ -479,65 +488,65 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
   const title = tab === 'hair' ? `${styleName(slotsFrom(hairRec)[slot].style)} (${man ? 'men' : 'women'})` : out ? `${out.label} (${out.female ? 'women' : 'men'})` : faceName(slot);
   const faceSex = out ? !out.female : man;
 
+  const about = tab === 'hair' ? 'Groomed in the hair editor on the street\'s own heads: how common and the colours show at once, a style once baked'
+    : tab === 'clothing' ? 'How common, prints and colours: the people dressed from now on; the skirt at once'
+      : 'Everyone in the street wears one of these sixteen faces: a change shows on all who wear it as you make it';
   return (
-    <div className="fmod clay" role="dialog" aria-modal="true" aria-label="People">
-      <header className="fmod-title">
-        <h2><Icon name="face" size={18} /> People <span className="fmod-name">{title}</span></h2>
-        <div className="fmod-tabs" role="tablist">
+    <DocShell kit={kit} front={front} title="Street people" icon="face" label="People" className="ppl-win" close={close}
+      tool={{ icon: 'face', name: title }} hint={about}
+      options={tab === 'hair' ? undefined : (
+        <div className="fmod-look">
+          <label title="The picture's skin only: in the game each person has their own">
+            <span>Skin</span>
+            <input type="range" min={0} max={1} step={0.01} value={look.skin} onChange={(e) => setLook({ ...look, skin: Number(e.target.value) })} />
+          </label>
+          {tab !== 'faces' && (
+            <label title="The picture's face only">
+              <span>Face</span>
+              <select value={pictureFace} onChange={(e) => setPictureFace(Number(e.target.value))}>
+                {[...Array(8).keys()].map((k) => { const f = (faceSex ? 0 : 8) + k; return <option key={f} value={f}>{faceName(f)}</option>; })}
+              </select>
+            </label>
+          )}
+          {tab === 'clothing' && wear && (
+            <>
+              <label title="The picture's top only: in the game each person's is one of its palette"><span>Top</span>
+                <input type="color" value={wear.top} onChange={(e) => setWear({ ...wear, top: e.target.value })} /></label>
+              <label title="The picture's bottom only"><span>Bottom</span>
+                <input type="color" value={wear.bottom} onChange={(e) => setWear({ ...wear, bottom: e.target.value })} /></label>
+            </>
+          )}
+          <label title="The picture's hair colour only (the beard and brows): in the game each person has one of the four">
+            <span>Colour</span>
+            <select value={look.hair} onChange={(e) => setLook({ ...look, hair: Number(e.target.value) })}>
+              {COLOUR_NAMES.map((c, i) => <option key={c} value={i}>{c}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      optionsEnd={
+        <div className="fmod-tools fmod-tabs" role="tablist" aria-label="What is shown">
           {TABS.map((t) => (
             <button key={t.tab} type="button" role="tab" aria-selected={t.tab === tab} className={t.tab === tab ? 'on' : ''} disabled={!!t.off} title={t.off}
               onClick={() => openPeople(t.tab, slot)}>{t.label}</button>
           ))}
         </div>
-        <p>{tab === 'hair'
-          ? 'The street\'s sixteen hairstyles, groomed in his hair editor on the street\'s own heads. How common and the colours show at once; a style and its grooming once baked. Save keeps it.'
-          : tab === 'clothing'
-            ? 'The street\'s outfits and the colours everyone\'s clothes are dyed from. How common, prints and colours: the people dressed from now on; the skirt at once. Save keeps it.'
-            : 'Everyone in the street wears one of these sixteen faces. A change shows on all who wear it as you make it; Save keeps it.'} ← → the next, Esc to close.</p>
-      </header>
-      <button type="button" className="bgrid-x fmod-x" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" size={20} /></button>
-      <aside className="fmod-lib">
-        {tab === 'hair' ? <HairCards selected={slot} onPick={openHair} /> : tab === 'clothing' ? <OutfitCards selected={slot} onPick={openClothing} /> : <FaceCards selected={slot} onPick={openFaces} />}
-      </aside>
-      <div className={`fmod-stage ${tab === 'hair' ? 'hair-on' : ''}`} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
-        <canvas ref={canvas} style={tab === 'hair' ? { visibility: 'hidden' } : undefined} />
-        {tab === 'hair' && <HairStage slot={slot} />}
-        {tab !== 'hair' && !ready && <div className="fmod-wait">{err ? `The people could not be loaded: ${err}` : 'Loading the people…'}</div>}
-        {tab !== 'hair' && (
-          <div className="fmod-look" onPointerDown={(e) => e.stopPropagation()}>
-            <label title="The picture's skin only: in the game each person has their own">
-              <span>Skin</span>
-              <input type="range" min={0} max={1} step={0.01} value={look.skin} onChange={(e) => setLook({ ...look, skin: Number(e.target.value) })} />
-            </label>
-            {tab !== 'faces' && (
-              <label title="The picture's face only">
-                <span>Face</span>
-                <select value={pictureFace} onChange={(e) => setPictureFace(Number(e.target.value))}>
-                  {[...Array(8).keys()].map((k) => { const f = (faceSex ? 0 : 8) + k; return <option key={f} value={f}>{faceName(f)}</option>; })}
-                </select>
-              </label>
-            )}
-            {tab === 'clothing' && wear && (
-              <>
-                <label title="The picture's top only: in the game each person's is one of its palette"><span>Top</span>
-                  <input type="color" value={wear.top} onChange={(e) => setWear({ ...wear, top: e.target.value })} /></label>
-                <label title="The picture's bottom only"><span>Bottom</span>
-                  <input type="color" value={wear.bottom} onChange={(e) => setWear({ ...wear, bottom: e.target.value })} /></label>
-              </>
-            )}
-            <label title="The picture's hair colour only (the beard and brows): in the game each person has one of the four">
-              <span>Colour</span>
-              <select value={look.hair} onChange={(e) => setLook({ ...look, hair: Number(e.target.value) })}>
-                {COLOUR_NAMES.map((c, i) => <option key={c} value={i}>{c}</option>)}
-              </select>
-            </label>
-            <span className="fmod-hint">drag to turn, wheel to come closer</span>
+      }
+      list={{ title: tab === 'hair' ? 'Hairstyles' : tab === 'clothing' ? 'Outfits' : 'Faces', icon: 'face', node: (
+        <div className="fmod-cards">
+          {tab === 'hair' ? <HairCards selected={slot} onPick={openHair} /> : tab === 'clothing' ? <OutfitCards selected={slot} onPick={openClothing} /> : <FaceCards selected={slot} onPick={openFaces} />}
+        </div>
+      ) }}
+      tabs={{ details: { title: 'Properties', icon: 'select', node: <Panel body items={items} /> } }}
+      view={
+        <main className="viewport-host">
+          <div className={`fmod-stage ${tab === 'hair' ? 'hair-on' : ''}`} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
+            <canvas ref={canvas} style={tab === 'hair' ? { visibility: 'hidden' } : undefined} />
+            {tab === 'hair' && <HairStage slot={slot} />}
+            {tab !== 'hair' && !ready && <div className="fmod-wait">{err ? `The people could not be loaded: ${err}` : 'Loading the people…'}</div>}
           </div>
-        )}
-      </div>
-      <aside className="fmod-ctl">
-        <Panel body items={items} />
-      </aside>
-    </div>
+        </main>
+      }
+      status={<><span>Drag to turn, wheel to come closer</span><span className="push-right" /><span>← → the next</span></>} />
   );
 }

@@ -35,6 +35,8 @@ export function WideWindow() {
     let t = 0;
     // a card that put a tool in hand, or a sound in the city: on to the view (a moment later: a second click on it edits its model)
     const click = (e: Event) => {
+      // (a converted car set down and flown to: the view is what was asked for)
+      if ((e.target as HTMLElement).closest?.('.car-thumb, .car-acts button')) { closeModal(); return; }
       if (!card(e)) return;
       clearTimeout(t);
       t = window.setTimeout(() => { if (id === 'sound' || String(useEditor.getState().activeTool).startsWith('place.')) closeModal(); }, 260);

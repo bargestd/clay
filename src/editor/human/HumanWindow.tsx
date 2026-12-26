@@ -1,14 +1,10 @@
-// The Adam window (docs/adam/ui-spec.md), in the frame of Clay's model editor (src/editor/model/ModelEditor.tsx,
-// model.css: `mdl-v2`):
-// - a bar at the top: the character and its row id; Save, undo, redo; the tool's options; the camera's tools, the
-//   framings and the lens; help and close;
-// - the main editor's tab groups either side of the view (Characters and Presets on the left, Body and Character on
-//   the right), a top and a bottom group sharing each column's height; a tab dragged to another group moves there;
-// - the view, with the age slider floating at its top (AgeSlider.tsx), the view gizmo at its top right (under the
-//   slider where they would meet) and the toolbox floating at its foot (Presets, Body's tools, Head's
-//   tools, and the later modes, off, naming the phase that brings each);
-// - a status bar: the lighting (studio, or the game's sun at an hour), the numbers, the tool's hint, the age slider
-//   on or off, and how the body is shown (the mesh, skin or clay).
+// Adam (docs/adam/ui-spec.md), a document of the editor's one frame (src/editor/frame/DocShell.tsx, 26 Dec 2026):
+// - the top bar: undo, redo, Save and Save as; the options bar: the tool's options, the framings, the lens and the level;
+// - the characters in the list; the presets, the wardrobe and the character's card over the body's own tabs in the dock;
+// - the view, with the toolbox at its top left, the camera at its top right with the view gizmo under it, and the age
+//   slider between them (AgeSlider.tsx); Anim's transport under it;
+// - a status bar: the lighting (studio, or the game's sun at an hour), the numbers, the age slider on or off, and how
+//   the body is shown (the mesh, skin or clay).
 // The state and the worker are model.ts's; this file draws them.
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Ray, type Quaternion } from 'three';
@@ -55,6 +51,12 @@ import { disposeImporter } from './wardrobe/ImporterPanel';
 import { ANIM_TOOL_DEF, AnimPanel, POSE_TOOL_DEF, PoseOptions, PosePanel, RIG_TOOL_DEF, RigPanel, animHint, poseHint, rigHint } from './PosePanel';
 import { PoseEditor, STARTS, poseKey, savedPoses, savedState, startState, usePose, type PoseState } from './pose';
 import { AnimBar } from './AnimBar';
+import { DocCamera, DocShell, SaveButton, toolOf, type ShellTab } from '../frame/DocShell';
+import { layoutOf } from '../frame/dock';
+import { frameTakes } from '../frame/docs';
+import { Palette, type PItem, type PTool } from '../frame/Toolbox';
+import { makeKit, showTab } from '../ui/dockFloat';
+import { tipAttrs } from '../ui/ToolTip';
 import { AgeSlider, ageSliderKey } from './AgeSlider';
 import { AgeNotice } from './wardrobe/AgeNotice';
 import { NewCharacterDialog } from './NewCharacter';
@@ -164,75 +166,37 @@ function paramTitle(path: string): string {
   return MACRO_TITLES[k]?.[0] ?? (head === 'body' ? 'The whole body' : head === 'body.proportions' ? 'Every proportion' : head === 'body.regionalShape' ? 'The regional shape' : head);
 }
 
-// ---- the tab groups (the model editor's, with this window's tabs)
-type ZoneId = 'lt' | 'lb' | 'rt' | 'rb';
-interface Zones { tabs: Record<ZoneId, string[]>; on: Record<ZoneId, string | null>; wl: number; wr: number; sl: number; sr: number }
+// ---- its dock (src/editor/frame): who they are over what is made of them
+const kit = makeKit('adam', layoutOf([[['presets', 'wardrobe', 'character'], 'presets'], [['body', 'head', 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'garment', 'rig', 'pose', 'anim', 'levels'], 'body']]));
 const TABS: Record<string, { title: string; icon: string }> = {
-  characters: { title: 'Characters', icon: 'chm.people' }, presets: { title: 'Presets', icon: 'chm.presets' },
+  presets: { title: 'Presets', icon: 'chm.presets' },
   body: { title: 'Body', icon: 'chm.body' }, head: { title: 'Head', icon: 'chm.head' }, expr: { title: 'Expression', icon: 'chm.expr' }, skin: { title: 'Skin', icon: 'chm.skin' }, eyes: { title: 'Eyes', icon: 'chm.eyes' }, hair: { title: 'Hair', icon: 'chm.hair' }, bodyHair: { title: 'Body hair', icon: 'chm.bodyHair' }, wardrobe: { title: 'Wardrobe', icon: 'chm.wardrobe' }, garment: { title: 'Garment', icon: 'chm.garment' },
   rig: { title: 'Rig', icon: 'chm.rig' }, pose: { title: 'Pose', icon: 'chm.pose' }, anim: { title: 'Anim', icon: 'chm.anim' }, levels: { title: 'Levels', icon: 'chm.levels' },
   character: { title: 'Character', icon: 'chm.card' },
 };
-const HOME_ZONE: Record<string, ZoneId> = { characters: 'lt', presets: 'lb', wardrobe: 'lb', garment: 'rt', body: 'rt', head: 'rt', expr: 'rt', skin: 'rt', eyes: 'rt', hair: 'rt', bodyHair: 'rt', rig: 'rt', pose: 'rt', anim: 'rt', levels: 'rt', character: 'rb' };
-const TAB_MIME = 'application/x-Adam-tab';
-const ZONE_IDS: ZoneId[] = ['lt', 'lb', 'rt', 'rb'];
-const ZONES_KEY = 'Adam.zones';
+export const ADAM = 'adam';
+export const adamKit = kit;
 /** the age slider on show (the status bar's toggle), kept for the next opening */
 const AGE_BAR_KEY = 'Adam.ageSlider';
 function ageBarShown(): boolean { try { return localStorage.getItem(AGE_BAR_KEY) !== 'off'; } catch { return true; } }
 function keepAgeBar(on: boolean): void { try { localStorage.setItem(AGE_BAR_KEY, on ? 'on' : 'off'); } catch { /* (a convenience) */ } }
-const zoneOf = (side: 'l' | 'r', end: 't' | 'b') => `${side}${end}` as ZoneId;
-const ZONES0: Zones = { tabs: { lt: ['characters'], lb: ['presets', 'wardrobe'], rt: ['body', 'head', 'expr', 'skin', 'eyes', 'hair', 'bodyHair', 'rig', 'pose', 'anim', 'levels'], rb: ['character'] }, on: { lt: 'characters', lb: 'presets', rt: 'body', rb: 'character' }, wl: 270, wr: 340, sl: 0.5, sr: 0.64 };
-/** the layout with every tab in one cluster, and each cluster showing a tab it has (or none) */
-function soundZones(z: Partial<Zones>): Zones {
-  const tabs = { lt: [...(z.tabs?.lt ?? [])], lb: [...(z.tabs?.lb ?? [])], rt: [...(z.tabs?.rt ?? [])], rb: [...(z.tabs?.rb ?? [])] }, seen = new Set<string>();
-  for (const k of ZONE_IDS) tabs[k] = tabs[k].filter((t) => TABS[t] && !seen.has(t) && !!seen.add(t));
-  for (const t of Object.keys(TABS)) if (!seen.has(t)) tabs[HOME_ZONE[t]].push(t);
-  const on = { lt: null, lb: null, rt: null, rb: null, ...z.on } as Zones['on'];
-  for (const k of ZONE_IDS) if (on[k] && !tabs[k].includes(on[k]!)) on[k] = null;
-  return { tabs, on, wl: Math.min(520, Math.max(200, z.wl || 270)), wr: Math.min(560, Math.max(240, z.wr || 340)), sl: Math.min(0.85, Math.max(0.15, z.sl || 0.5)), sr: Math.min(0.85, Math.max(0.15, z.sr || 0.64)) };
-}
-function moveTab(z0: Zones, id: string, to: ZoneId, index: number): Zones {
-  const z = soundZones(z0), from = ZONE_IDS.find((k) => z.tabs[k].includes(id));
-  if (!from) return z;
-  const at = z.tabs[from].indexOf(id);
-  z.tabs[from].splice(at, 1);
-  if (z.on[from] === id) z.on[from] = z.tabs[from][0] ?? null;
-  z.tabs[to].splice(Math.min(from === to && at < index ? index - 1 : index, z.tabs[to].length), 0, id);
-  z.on[to] = id;
-  return z;
-}
-function loadZones(): Zones {
-  try { const t = localStorage.getItem(ZONES_KEY); if (t) return soundZones(JSON.parse(t) as Partial<Zones>); } catch { /* (private window, blocked storage: the default) */ }
-  return soundZones(ZONES0);
-}
-function keepZones(z: Zones): void { try { localStorage.setItem(ZONES_KEY, JSON.stringify(z)); } catch { /* (the layout is a convenience) */ } }
-/** the tab showing in its group (made to show if it was not) */
-function reveal(z0: Zones, id: string): Zones {
-  const z = soundZones(z0), zone = ZONE_IDS.find((k) => z.tabs[k].includes(id));
-  return zone && z.on[zone] !== id ? { ...z, on: { ...z.on, [zone]: id } } : z;
-}
-const shown = (z: Zones, id: string) => ZONE_IDS.some((k) => z.on[k] === id);
 /** the dock tab in use, for the panel groups' keys: the one under the pointer, else the one with the focus, else the
  *  one last clicked or focused in (`last`), else the only one showing */
+const DOCKED = '.fr-dg, .dfw';
 function dockInUse(last: Element | null): Element | null {
   const win = document.querySelector('.chm-win');
   if (!win) return null;
-  const at = win.querySelector('.mdl-col .dock-group:hover') ?? document.activeElement?.closest('.chm-win .mdl-col .dock-group');
+  const at = win.querySelector(DOCKED.split(', ').map((x) => `${x}:hover`).join()) ?? (win.contains(document.activeElement) ? document.activeElement!.closest(DOCKED) : null);
   if (at) return at;
   if (last?.isConnected && win.contains(last)) return last;
-  const all = win.querySelectorAll('.mdl-col .dock-group');
+  const all = win.querySelectorAll(DOCKED);
   return all.length === 1 ? all[0] : null;
 }
 /** the tabs that are a mode's own: one brought to show picks its mode, so the toolbox lights what the dock shows (Rig,
  *  Pose and Anim, and the other modes' tabs likewise; Presets is a list to browse beside any mode, and stays out) */
 const TAB_MODES: Partial<Record<string, Mode>> = { body: 'body', head: 'head', expr: 'expr', skin: 'skin', eyes: 'eyes', hair: 'hair', bodyHair: 'bodyHair', wardrobe: 'wardrobe', rig: 'rig', pose: 'pose', anim: 'anim', levels: 'levels' };
-/** the mode whose tab `z` shows that `was` did not (the last in the groups' order), or null */
-function modeShownNow(was: Zones, z: Zones): Mode | null {
-  let out: Mode | null = null;
-  for (const k of ZONE_IDS) { const t = z.on[k], m = t ? TAB_MODES[t] : undefined; if (t && m && was.on[k] !== t) out = m; }
-  return out;
-}
+/** the tabs showing: in the dock's groups in their order, then in windows of their own */
+const showing = (): string[] => [...kit.useDock.getState().groups.flatMap((g) => (g.active ? [g.active] : [])), ...Object.keys(kit.useFloat.getState().wins)];
 
 export interface HumanWindowProps {
   editor: HumanEditor;
@@ -241,6 +205,10 @@ export interface HumanWindowProps {
   save(): Promise<void>;
   /** the characters as Save last wrote them (Save As puts the one it came from back to its saved text) */
   saved(): Readonly<Record<string, string>>;
+  /** it is the document in front (else it waits: no keys, no drawing) */
+  front?: boolean;
+  /** given the window's own way to shut (it asks about changes first), for its tab's close */
+  shutter?: { current: (() => void) | null };
   /** where Save writes, for its tooltip */
   saveTo: string;
 }
@@ -248,27 +216,19 @@ export interface HumanWindowProps {
 /** the Pose tool's poses (Kobina, 26 Nov 2026: "add a chevron to the pose view tool in the toolbox that shows a drop up
  *  for the common poses and reset pose"): At rest, T and A, the poses kept by name, and Reset pose (the A pose), the
  *  pose in hand checked. Picked in any mode, the pose stays on the body there and in every other (pose.ts) */
-function PosesButton({ pe, ready }: { pe: PoseEditor; ready: boolean }) {
-  return (
-    <button type="button" className="tool chm-tool-more" aria-label="Poses" aria-haspopup="menu" disabled={!ready}
-      title="Poses: the body put in one from any mode (at rest, T, A or one you saved), or Reset pose (the A pose)"
-      onClick={(e) => {
-        const r = (e.currentTarget.parentElement ?? e.currentTarget).getBoundingClientRect();
-        const now = poseKey(usePose.getState());
-        const radio = (id: string, label: string, to: PoseState | null, run: () => void): MenuItem =>
-          ({ kind: MENU_ITEM.RADIO, id, label, checked: !!to && poseKey(to) === now, run });
-        const saved = Object.keys(savedPoses());
-        // (at the toolbox's top: Clay's menu opens upward where there is no room below; the saved poses' heading only
-        // over some)
-        menuAt([
-          { id: 'starts', items: STARTS.map((x) => radio(`start-${x.kind}`, x.label, startState(x.kind), () => pe.start(x.kind))) },
-          ...(saved.length ? [{ id: 'saved', label: 'Saved', items: saved.map((n) => radio(`saved-${n}`, n, savedState(n), () => pe.load(n))) }] : []),
-          { id: 'reset', items: [{ kind: MENU_ITEM.ACTION, id: 'reset', label: 'Reset pose', icon: 'chm.reset', run: () => pe.reset() }] },
-        ], r.left, r.top - 4);
-      }}>
-      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 5.5 4 2.5 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </button>
-  );
+function openPoses(pe: PoseEditor, at: HTMLElement): void {
+  const r = at.getBoundingClientRect();
+  const now = poseKey(usePose.getState());
+  const radio = (id: string, label: string, to: PoseState | null, run: () => void): MenuItem =>
+    ({ kind: MENU_ITEM.RADIO, id, label, checked: !!to && poseKey(to) === now, run });
+  const saved = Object.keys(savedPoses());
+  // (at the toolbox's top: Clay's menu opens upward where there is no room below; the saved poses' heading only
+  // over some)
+  menuAt([
+    { id: 'starts', items: STARTS.map((x) => radio(`start-${x.kind}`, x.label, startState(x.kind), () => pe.start(x.kind))) },
+    ...(saved.length ? [{ id: 'saved', label: 'Saved', items: saved.map((n) => radio(`saved-${n}`, n, savedState(n), () => pe.load(n))) }] : []),
+    { id: 'reset', items: [{ kind: MENU_ITEM.ACTION, id: 'reset', label: 'Reset pose', icon: 'chm.reset', run: () => pe.reset() }] },
+  ], r.right + 8, r.top);
 }
 
 /** Save As's name prompt: open from the Save button's menu, the characters' context menu or Ctrl/⌘ Shift S */
@@ -281,21 +241,25 @@ function menuAt(sections: MenuSection[], x: number, y: number): void {
   openMenuAt(sections, at, { pointer: at, ray: new Ray(), selection: [], tool: useEditor.getState().activeTool, hit: null });
 }
 
-export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindowProps) {
+export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true, shutter }: HumanWindowProps) {
+  const inFront = useRef(front);
+  inFront.current = front;
   // (what the frame shows only: a drag changes the DNA many times a second, and only the panel and the picture follow it)
   const ui = useHuman(useShallow((s) => ({ phase: s.phase, error: s.error, mode: s.mode, tool: s.tool, headTool: s.headTool, current: s.current, draft: s.draft,
     name: s.dna?.name ?? '', thumbsN: Object.keys(s.thumbs).length })));
   const dirty = useEditor((s) => s.dirty > 0);
   const box = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [zones, setZonesState] = useState<Zones>(loadZones);
-  const setZones = (z: Zones) => {
-    setZonesState(z);
-    keepZones(z);
-    // (a mode's tab brought to show, clicked or dragged there, picks its mode: the toolbox shows it as the tool in hand)
-    const m = modeShownNow(zones, z);
+  const groups = kit.useDock((d) => d.groups), wins = kit.useFloat((f) => f.wins);
+  const show = (tab: string) => showTab(tab, false, kit);
+  // (a mode's tab brought to show, clicked or dragged there, picks its mode: the toolbox shows it as the tool in hand)
+  const before = useRef<string[] | null>(null);
+  useEffect(() => {
+    const now = showing(), was = before.current;
+    before.current = now;
+    const m = was && now.filter((t) => TAB_MODES[t] && !was.includes(t)).map((t) => TAB_MODES[t]!).pop();
     if (m && m !== useHuman.getState().mode) useHuman.setState({ mode: m });
-  };
+  }, [groups, wins]);
   const [look, setLook] = useState<Look>('skin');
   const [wire, setWire] = useState(false);
   const [ageBar, setAgeBar] = useState(ageBarShown);
@@ -329,11 +293,13 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      id = requestAnimationFrame(tick);
+      // (behind another document: nothing is worked out or drawn)
+      if (!inFront.current) return;
       poser.tick(now);
       expr.tick(now);
       wardrobe.tick(dt);
       stage.draw(b.clientWidth, b.clientHeight, dt);
-      id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
     const wheel = (e: WheelEvent) => { e.preventDefault(); stage.wheel(e); };
@@ -351,8 +317,8 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
   useWetSync(editor, ui.phase === 'ready');
   useDirtSync(editor, ui.phase === 'ready');
   useEffect(() => { if (editor.stage) editor.stage.leftPans = cam === 'pan'; }, [editor, cam, ui.phase]);
-  // (the view is the room between the columns: only the toolbox, at its foot, is kept clear of the body)
-  useEffect(() => { editor.stage?.setInset({ l: 0, r: 0, t: 0, b: 64 }); }, [editor, ui.phase]);
+  // (the view is the room between the list and the dock: nothing at its foot)
+  useEffect(() => { editor.stage?.setInset({ l: 0, r: 0, t: 0, b: 12 }); }, [editor, ui.phase]);
   const frameTo = (f: Framing) => { setFraming(f); editor.stage?.frame(f); };
   // (a panel's points on the head, the hairline's: the age slider goes away meanwhile, as in the Face framing)
   const [pointsOn, setPointsOn] = useState(false);
@@ -382,7 +348,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
     if (isModeTool(t)) useHuman.setState({ mode: t });
     else if (isHead(t)) useHuman.setState({ mode: 'head', headTool: t });
     else useHuman.setState({ mode: 'body', tool: t });
-    setZones(reveal(zones, isModeTool(t) ? t : isHead(t) ? 'head' : 'body'));
+    show(isModeTool(t) ? t : isHead(t) ? 'head' : 'body');
   };
   // Head mode: its tool takes the picture's pointer; coming into it frames the face
   const headNow = ui.mode === 'head' ? ui.headTool : null;
@@ -395,17 +361,18 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
     if (ui.mode === 'expr' && ui.phase === 'ready') editor.ensureCarry();
     wasFace.current = faceWork;
   }, [faceWork, ui.mode, ui.phase]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (headNow) setZones(reveal(zones, 'head')); }, [headNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (headNow) show('head'); }, [headNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // (the Garment tab shown when a garment is taken in hand or asked for: wardrobe/garmentTab.ts, ADR-0039)
   const garmentAsked = useGarmentTab((s) => s.reveal);
-  useEffect(() => { if (garmentAsked) setZones(reveal(zones, 'garment')); }, [garmentAsked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (garmentAsked) show('garment'); }, [garmentAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   // (opening on a dock kept from last time: its mode tab on show, not the mode's own, picks that mode, as a click would)
   const docked = useRef(false);
   useEffect(() => {
     if (ui.phase !== 'ready' || docked.current) return;
     docked.current = true;
-    if (!TAB_MODES[ui.mode] || shown(zones, ui.mode)) return;
-    const tab = ZONE_IDS.map((k) => zones.on[k]).find((t) => t && TAB_MODES[t]);
+    const now = showing();
+    if (!TAB_MODES[ui.mode] || now.includes(ui.mode)) return;
+    const tab = now.find((t) => TAB_MODES[t]);
     if (tab) useHuman.setState({ mode: TAB_MODES[tab]! });
   }, [ui.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   // Rig, Pose and Anim: the body posed while one is open (after Head's effect: the picture's pointer is theirs)
@@ -414,19 +381,22 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
   useEffect(() => { if (ui.mode === 'eyes' && ui.phase === 'ready') { setFraming('face'); editor.stage?.frameEyes(); } }, [ui.mode, ui.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the presets' pictures, while their tab shows (again for another character)
-  const presetsShown = shown(zones, 'presets') || headNow === 'head-blend';
+  const presetsShown = (groups.some((g) => g.active === 'presets') || 'presets' in wins) || headNow === 'head-blend';
   useEffect(() => { if (presetsShown && ui.phase === 'ready' && !ui.thumbsN) void editor.thumbs(); }, [editor, presetsShown, ui.phase, ui.current, ui.thumbsN]);
 
   // ---- the window's keys, taken before the editor's: Ctrl/⌘ Z, Y, S go through
   // (the dock tab last clicked or focused in: the panel groups' keys act on it when the pointer is over none)
   const lastDock = useRef<Element | null>(null);
-  const noteDock = (e: { target: EventTarget }) => { const g = (e.target as Element).closest?.('.dock-group'); if (g) lastDock.current = g; };
+  const noteDock = (e: { target: EventTarget }) => { const g = (e.target as Element).closest?.(DOCKED); if (g) lastDock.current = g; };
   const shut = () => {
     const now = JSON.stringify(charactersOf(useEditor.getState().entities[HUMANS]));
     if (useEditor.getState().dirty > 0 && now !== atOpen.current) setAsking(true); else onClose();
   };
+  useEffect(() => { if (shutter) shutter.current = shut; });
   useEffect(() => {
+    if (!front) return;
     const down = (e: KeyboardEvent) => {
+      if (frameTakes(e)) return;
       if (document.querySelector('.chm-new')) return; // the New and Save As dialogs keep their own keys (NewCharacter.tsx)
       if (contextMenuSession()) return; // an open menu's keys are its own (Escape shuts the menu, not the window)
       // (an open drop-up's Escape shuts it, not the window: the speed's, the wind's, the wet's (useDismissOnOutside, on
@@ -503,8 +473,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
     return () => { removeEventListener('keydown', down, true); removeEventListener('keyup', up, true); };
   });
 
-  const tabs: Record<string, ReactNode> = {
-    characters: <Characters editor={editor} saved={saved} />,
+  const nodes: Record<string, ReactNode> = {
     presets: ui.phase === 'ready' ? <Presets editor={editor} /> : null,
     body: ui.phase === 'ready' ? <BodyPanel editor={editor} /> : null,
     head: ui.phase === 'ready' ? <HeadPanel editor={editor} /> : null,
@@ -521,48 +490,23 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
     levels: ui.phase === 'ready' ? <LevelsPanel editor={editor} /> : null,
     character: ui.phase === 'ready' ? <CharacterPanel editor={editor} saveTo={saveTo} /> : null,
   };
-  const toolButton = (x: ToolDef) => {
-    const b = (
-      <button key={x.id} type="button" className={`tool ${toolNow === x.id ? 'tool-active' : ''}`} disabled={!!x.off} aria-pressed={toolNow === x.id} aria-label={x.label}
-        title={`${x.label}${x.key ? ` (${x.key})` : ''}: ${x.hint}`} onClick={() => !x.off && pickTool(x.id as ToolId)}>
-        <Icon name={x.icon} />
-      </button>
-    );
-    // (the Pose tool's poses, a chevron beside it: a pose put on from any mode, and kept there)
-    return x.id === 'pose' ? <span key={x.id} className="chm-tool-split">{b}<PosesButton pe={poser} ready={ui.phase === 'ready'} /></span> : b;
-  };
+  const tabs = Object.fromEntries(Object.entries(TABS).map(([k, t]): [string, ShellTab] => [k, { ...t, node: <PanelOrderScope name={`adam/${k}`}>{nodes[k]}</PanelOrderScope> }]));
+  const btn = (x: ToolDef): PTool => ({ id: x.id, name: x.label, icon: x.icon, key: x.key, hint: x.hint, off: x.off && `waits for ${x.off}`, on: toolNow === x.id, run: () => { if (!x.off) pickTool(x.id as ToolId); } });
+  // (the Pose tool's poses under it: a pose put on from any mode, and kept there)
+  const poses: PTool = { id: 'poses', name: 'Poses', icon: 'chm.poses', hint: 'The body put in one from any mode (at rest, T, A or one you saved), or Reset pose (the A pose)',
+    off: ui.phase === 'ready' ? undefined : 'Adam is still loading', on: false, run: (at) => { if (at && ui.phase === 'ready') openPoses(poser, at); } };
+  const toolbox = TOOLBOX.flatMap((g, i): PItem[] => [...(i ? [null] : []), ...g.flatMap((x) => (x.id === 'pose' ? [btn(x), poses] : [btn(x)]))]);
+  const inHand = TOOLBOX.flat().find((x) => x.id === toolNow);
   const hint = hintFor(toolNow);
 
   return (
-    <div className="fmod veh-win clay mdl-win mdl-v2 chm-win" role="dialog" aria-modal="true" aria-label="Adam" onPointerDownCapture={noteDock} onFocusCapture={noteDock}>
-      <header className="mdl-top">
-        <div className="mdl-top-l">
-          <h2 className="mdl-title"><Icon name="chm.human" size={16} /> Adam</h2>
-          <span className="mdl-sep" />
-          <span className="chm-save-split">
-            <button type="button" className="tool chm-save" disabled={!dirty} onClick={() => void save()} aria-label={dirty ? 'Save' : 'Saved'}
-              title={dirty ? `Save the characters (${mod('S')}) into ${saveTo}` : 'Saved: nothing new to save'}><Icon name="save" />{dirty && <i className="chm-save-dot" aria-hidden="true" />}</button>
-            <button type="button" className="tool chm-save-more" aria-label="Save options" aria-haspopup="menu" title={`Save, Save as… (${mod('S', true)})`}
-              onClick={(e) => {
-                const r = (e.currentTarget.previousElementSibling ?? e.currentTarget).getBoundingClientRect();
-                menuAt([{ id: 'save', items: [
-                  { kind: MENU_ITEM.ACTION, id: 'save', label: 'Save', icon: 'save', shortcut: mod('S'), disabled: dirty ? undefined : 'Nothing new to save', run: () => void save() },
-                  { kind: MENU_ITEM.ACTION, id: 'save-as', label: 'Save as…', shortcut: mod('S', true), disabled: ui.phase === 'ready' && ui.current ? undefined : 'No character open', run: openSaveAs },
-                ] }], r.left, r.bottom + 2);
-              }}><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 2.5 4 5.5 7 2.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
-          </span>
-          <UndoRedo />
-        </div>
-        <div className="mdl-top-m">
-          <div className="veh-options mdl-options">{ui.phase === 'ready' && <Options editor={editor} tool={toolNow} />}</div>
-          <span className="mdl-sep" />
-          <div className="mdl-cam" role="toolbar" aria-label="Camera">
-            {CAMERA_TOOLS.map((t) => (
-              <button key={t.id} type="button" className={`tool ${cam === t.id ? 'tool-active' : ''}`} title={`${t.label}: with the left button`} aria-label={t.label} aria-pressed={cam === t.id} onClick={() => setCam(t.id)}><Icon name={t.id} /></button>
-            ))}
-            <button type="button" className="tool" title="Frame the body again (F)" aria-label="Frame" onClick={() => editor.stage?.frame()}><Icon name="chm.frame" /></button>
-            <button type="button" className="tool" title="The body from the front (Home)" aria-label="Home" onClick={() => { setFraming('body'); editor.stage?.reset(); }}><Icon name="chm.home" /></button>
-            <span className="mdl-sep" />
+    <DocShell kit={kit} front={front} title="Adam" icon="chm.human" label="Adam" className="veh-win mdl-win chm-win" close={shut} onTab={noteDock}
+      bare={<><UndoRedo /><SaveButton dirty={dirty} onSave={() => void save()} keys={mod('S')} hint={`The characters, into ${saveTo}`} /></>}
+      bar={<button type="button" className="fr-save" aria-disabled={ui.phase !== 'ready' || !ui.current} onClick={() => { if (ui.phase === 'ready') openSaveAs(); }}
+        {...tipAttrs({ name: 'Save as…', key: mod('S', true), hint: 'The character as it is now under a new name; the one it came from goes back to as last saved' })}>Save as…</button>}
+      tool={inHand && { icon: inHand.icon, name: inHand.label }} hint={hint}
+      options={<div className="veh-options mdl-options">{ui.phase === 'ready' && <Options editor={editor} tool={toolNow} />}</div>}
+      optionsEnd={<>
             <div className="fmod-tools" role="radiogroup" aria-label="Framing">
               {FRAMINGS.map((f, i) => (
                 <button key={f} type="button" role="radio" aria-checked={framing === f} className={framing === f ? 'on' : ''} title={`${FRAMING_TITLES[f]} (${i + 1})`} onClick={() => frameTo(f)}>{FRAMING_TITLES[f]}</button>
@@ -574,21 +518,13 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
             <select className="chm-lens" value={level} onChange={(e) => showLevel(Number(e.target.value))} aria-label="Level" title="The level, as the game draws it: the body, its hair, its clothes and its shoes (Shift 0 to 4; the Levels tool, V, remeshes it)">
               {SHOWN_LEVELS.map((l) => <option key={l} value={l}>L{l} {LEVEL_NAMES[l]}</option>)}
             </select>
-          </div>
-        </div>
-        <div className="mdl-top-r">
-          <button type="button" className="tool" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="chm.help" /></button>
-          <button type="button" className="tool mdl-close" title="Close (Esc)" aria-label="Close" onClick={shut}><Icon name="x" size={18} /></button>
-        </div>
-      </header>
-
-      <div className="mdl-work">
-        <Rail side="l" zones={zones} set={setZones} />
-        <Column side="l" zones={zones} set={setZones} tabs={tabs} />
-        {/* (the view, and under it Anim's transport and timeline: between the panes, on the status bar: AnimBar.tsx) */}
-        <div className="chm-center">
-          {/* (the face edited, the arrow: Kobina, 21 Nov 2026: "when editing the face, it must always be chevron pointer") */}
-          <main className="mdl-view chm-view" ref={box} style={{ cursor: headNow ? 'default' : toolCursor(cam) }}
+      </>}
+      list={{ title: 'Characters', icon: 'chm.people', node: <Characters editor={editor} saved={saved} /> }}
+      tabs={tabs}
+      under={ui.phase === 'ready' && ui.mode === 'anim' ? <AnimBar pe={poser} /> : undefined}
+      view={
+          /* (the face edited, the arrow: Kobina, 21 Nov 2026: "when editing the face, it must always be chevron pointer") */
+          <main className="mdl-view viewport-host chm-view" ref={box} style={{ cursor: headNow ? 'default' : toolCursor(cam) }}
             onPointerDown={(e) => { if (e.target !== canvas.current) return; canvas.current.setPointerCapture?.(e.pointerId); editor.stage?.pointerDown(e.nativeEvent); }}
             onPointerMove={(e) => editor.stage?.pointerMove(e.nativeEvent)}
             onPointerUp={() => editor.stage?.pointerUp()} onPointerCancel={() => editor.stage?.pointerUp()}
@@ -601,17 +537,13 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
             {gizmo && <ViewGizmo driver={gizmo} />}
             {headNow === 'head-blend' && ui.phase === 'ready' && <BlendSlots />}
             {ui.phase === 'ready' && <RefImagesView editor={editor} />}
-            <div className="veh-glass veh-toolbar mdl-toolbox" role="toolbar" aria-label="Tools" onPointerDown={(e) => e.stopPropagation()}>
-              {TOOLBOX.map((g, i) => <div key={i} className="veh-tool-group">{g.map(toolButton)}</div>)}
-            </div>
+            <Palette items={toolbox} className="mdl-toolbox" />
+            <DocCamera tools={[...CAMERA_TOOLS.map((t): PTool => ({ ...toolOf({ id: t.id, label: t.label, hint: 'With the left button' }, cam === t.id, () => setCam(t.id)) })),
+              { id: 'frame', name: 'Frame the body again', icon: 'chm.frame', key: 'F', on: false, run: () => editor.stage?.frame() },
+              { id: 'home', name: 'The body from the front', icon: 'chm.home', key: 'Home', on: false, run: () => { setFraming('body'); editor.stage?.reset(); } }]} />
           </main>
-          {ui.phase === 'ready' && ui.mode === 'anim' && <AnimBar pe={poser} />}
-        </div>
-        <Column side="r" zones={zones} set={setZones} tabs={tabs} />
-        <Rail side="r" zones={zones} set={setZones} />
-      </div>
-
-      <footer className="statusbar mdl-foot">
+      }
+      status={<>
         <span className="view-modes mdl-where" role="radiogroup" aria-label="Lighting">
           <button type="button" role="radio" aria-checked={lighting === 'studio'} className={`status-tool-btn status-tool-wide ${lighting === 'studio' ? 'on' : ''}`} title="Studio: key, fill and rim (L + drag turns the key)" onClick={() => setLighting('studio')}><Icon name="chm.studio" size={13} /><span className="status-tool-label">Studio</span></button>
           <button type="button" role="radio" aria-checked={lighting === 'game'} className={`status-tool-btn status-tool-wide ${lighting === 'game' ? 'on' : ''}`} title="The game's sun and sky over Accra at the hour (L + drag turns the sun)" onClick={() => setLighting('game')}><Icon name="chm.game" size={13} /><span className="status-tool-label">In the game</span></button>
@@ -628,7 +560,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
         {ui.phase === 'ready' && <WindControl />}
         {ui.phase === 'ready' && <WetControl />}
         {ui.phase === 'ready' && <DirtControl />}
-        <span className="push-right" title={hint}>{hint}</span>
+        <span className="push-right" />
         <span className="gamectl" role="toolbar" aria-label="How the body is shown">
           <button type="button" className={`status-tool-btn ${ageBar ? 'on' : ''}`} aria-pressed={ageBar}
             title={ageBar ? 'Age slider: on, over the view (it steps away in the Face framing and while points are on the head)' : 'Age slider: off (click to show it over the view)'}
@@ -640,8 +572,8 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
             ))}
           </span>
         </span>
-      </footer>
-
+        <button type="button" className="status-tool-btn" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="chm.help" size={14} /></button>
+      </>}>
       {help && <Help onClose={() => setHelp(false)} />}
       {savingAs && <SaveAsDialog editor={editor} save={save} saved={saved} onClose={() => useSaveAs.setState({ open: false })} />}
       {asking && (
@@ -657,7 +589,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo }: HumanWindo
           </div>
         </div>
       )}
-    </div>
+    </DocShell>
   );
 }
 
@@ -747,80 +679,6 @@ function Options({ editor, tool }: { editor: HumanEditor; tool: ToolId }) {
       <button type="button" role="switch" aria-checked={v.changed} className={`sw${v.changed ? ' on' : ''}`} onClick={() => useView.setState({ changed: !v.changed })}><i /></button></label>
     <span className="veh-hint" title={`Pinned values are kept through randomise; a DNA keeps ${PINS_MAX}`}>🔒 {pins}/{PINS_MAX}</span>
   </>);
-}
-
-// ---- the tab groups: a rail of tabs at each edge, a top and a bottom cluster; each cluster's tab showing is a group
-// in that side's column, the two sharing its height (the model editor's, ModelEditor.tsx)
-function Rail({ side, zones, set }: { side: 'l' | 'r'; zones: Zones; set: (z: Zones) => void }) {
-  const z = soundZones(zones);
-  const [drop, setDrop] = useState<{ zone: ZoneId; at: number } | null>(null);
-  const cluster = (end: 't' | 'b') => {
-    const zone = zoneOf(side, end), list = z.tabs[zone];
-    const accept = (e: React.DragEvent, at: number) => { if (!e.dataTransfer.types.includes(TAB_MIME)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setDrop({ zone, at }); };
-    const dropAt = (e: React.DragEvent, at: number) => { const id = e.dataTransfer.getData(TAB_MIME); setDrop(null); if (!id) return; e.preventDefault(); e.stopPropagation(); set(moveTab(z, id, zone, at)); };
-    return (
-      <div className={`dock-rail-cluster dock-rail-cluster-${end === 't' ? 'top' : 'bottom'}`} data-drop-active={drop?.zone === zone ? 'true' : undefined}
-        onDragOver={(e) => accept(e, list.length)} onDragLeave={() => setDrop(null)} onDrop={(e) => dropAt(e, list.length)}>
-        {list.map((id, i) => (
-          <button key={id} type="button" className={`dock-rail-tab ${z.on[zone] === id ? 'dock-rail-tab-active' : ''}`} data-drop-before={drop?.zone === zone && drop.at === i ? 'true' : undefined}
-            title={`${TABS[id].title} (drag to another group)`} aria-label={TABS[id].title} aria-pressed={z.on[zone] === id} draggable
-            onDragStart={(e) => { e.dataTransfer.setData(TAB_MIME, id); e.dataTransfer.setData('text/plain', TABS[id].title); e.dataTransfer.effectAllowed = 'move'; }}
-            onDragOver={(e) => accept(e, i)} onDrop={(e) => dropAt(e, i)}
-            onClick={() => set({ ...z, on: { ...z.on, [zone]: z.on[zone] === id ? null : id } })}>
-            <Icon name={TABS[id].icon} size={17} />
-          </button>
-        ))}
-      </div>
-    );
-  };
-  return <nav className={`dock-rail mdl-rail mdl-rail-${side}`} aria-label={`${side === 'l' ? 'Left' : 'Right'} tabs`}>{cluster('t')}{cluster('b')}</nav>;
-}
-
-function Column({ side, zones, set, tabs }: { side: 'l' | 'r'; zones: Zones; set: (z: Zones) => void; tabs: Record<string, ReactNode> }) {
-  const z = soundZones(zones), top = z.on[zoneOf(side, 't')], bottom = z.on[zoneOf(side, 'b')];
-  const col = useRef<HTMLElement>(null), dragW = useRef<{ x: number; w: number; now: number } | null>(null), dragS = useRef<number | null>(null);
-  if (!top && !bottom) return null;
-  const w = side === 'l' ? z.wl : z.wr, share = side === 'l' ? z.sl : z.sr;
-  const group = (zone: ZoneId, id: string, end: 'top' | 'bottom') => (
-    <section className={`dock-group dock-group-${end}`} aria-label={TABS[id].title} style={top && bottom ? { flex: `${end === 'top' ? share : 1 - share} 1 0` } : undefined}>
-      <header className="dock-group-header">
-        <Icon name={TABS[id].icon} size={14} /><span className="dock-group-title">{TABS[id].title}</span>
-        <div className="dock-group-actions">
-          <button type="button" className="dock-group-action" title={`Minimise ${TABS[id].title}`} aria-label={`Minimise ${TABS[id].title}`} onClick={() => set({ ...z, on: { ...z.on, [zone]: null } })}>
-            <Icon name={end === 'bottom' ? 'chevronDown' : side === 'l' ? 'panelLeftClose' : 'panelRightClose'} size={15} /></button>
-        </div>
-      </header>
-      {/* (each dock tab a scope of its own for its panes' panel groups' order, the user's: Clay's Panel.tsx) */}
-      <div className="dock-group-body su-thin"><PanelOrderScope name={`adam/${id}`}>{tabs[id]}</PanelOrderScope></div>
-    </section>
-  );
-  const bar = (
-    <div className="mdl-wbar" role="separator" aria-orientation="vertical" title="Drag to make the panels wider or narrower"
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragW.current = { x: e.clientX, w, now: w }; }}
-      onPointerMove={(e) => { const d = dragW.current, c = col.current; if (!d || !c) return; d.now = Math.min(side === 'l' ? 520 : 560, Math.max(side === 'l' ? 200 : 240, d.w + (side === 'l' ? 1 : -1) * (e.clientX - d.x))); c.style.width = `${d.now}px`; }}
-      onPointerUp={() => { const d = dragW.current; dragW.current = null; if (d) set(side === 'l' ? { ...z, wl: d.now } : { ...z, wr: d.now }); }} />
-  );
-  return (
-    <>
-      {side === 'r' && bar}
-      <aside className={`mdl-col mdl-col-${side}`} ref={col} style={{ width: w }}>
-        {top && group(zoneOf(side, 't'), top, 'top')}
-        {top && bottom && (
-          <div className="mdl-colbar" role="separator" aria-orientation="horizontal" title="Drag to share the height between the two groups"
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragS.current = share; }}
-            onPointerMove={(e) => {
-              const c = col.current;
-              if (dragS.current === null || !c) return;
-              const r = c.getBoundingClientRect(), x = dragS.current = Math.min(0.85, Math.max(0.15, (e.clientY - r.top) / r.height)), g = c.querySelectorAll<HTMLElement>(':scope > .dock-group');
-              if (g.length === 2) { g[0].style.flex = `${x} 1 0`; g[1].style.flex = `${1 - x} 1 0`; }
-            }}
-            onPointerUp={() => { const x = dragS.current; dragS.current = null; if (x !== null) set(side === 'l' ? { ...z, sl: x } : { ...z, sr: x }); }} />
-        )}
-        {bottom && group(zoneOf(side, 'b'), bottom, 'bottom')}
-      </aside>
-      {side === 'l' && bar}
-    </>
-  );
 }
 
 // ---- Save As: the new character's name, then the character as it is now kept under it and saved, the one it came from

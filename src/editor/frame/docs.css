@@ -1,0 +1,69 @@
+/* A document in the frame (DocShell.tsx): under the top bar, over the city, in the city's own places and tones. */
+.clay.fr-docw.fr-docw { position: fixed; inset: 46px 0 0; z-index: 150; display: flex; flex-direction: column; padding: 0; gap: 0; background: var(--bg); color: var(--text); overflow: hidden;
+  font: 12px/1.45 Inter, system-ui, -apple-system, sans-serif; }
+.clay.fr-docw.bare.bare { inset: 0; }
+.clay.fr-docw.back { visibility: hidden; pointer-events: none; }
+.clay.fr-docw.back * { visibility: hidden; }
+.fr-bare { margin: 0 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.fr-docw > .workspace { grid-template: "left view right rail" minmax(0, 1fr) "left under right rail" auto / auto minmax(0, 1fr) auto auto; }
+.fr-under { grid-area: under; min-width: 0; }
+.fr-docw .viewport-host { overflow: hidden; touch-action: none; background: radial-gradient(ellipse at 50% 35%, #2b2b2b 0, #171717 72%); }
+.fr-docw .viewport-host > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.fr-docw .viewport-host .view-gizmo { top: 58px; right: 12px; bottom: auto; }
+.fr-docw .fr-pal.wait { opacity: .38; }
+.fr-docw .fr-pal.wait > * { pointer-events: none; }
+.fr-list > header { gap: 4px; }
+.fr-list > header h2 { flex: 1; }
+.fr-docw .tool-options { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+.fr-docw .tool-options::-webkit-scrollbar { display: none; }
+.fr-docw > .statusbar { flex: none; position: relative; z-index: 6; }
+.fr-sepv { width: 1px; height: 20px; flex: none; background: var(--border); }
+
+/* the tabs */
+.fr-docs { min-width: 0; overflow: hidden; }
+.clay .fr-doc { font: inherit; font-weight: 550; border: 0; color: var(--fr-t2); background: none; cursor: pointer; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 7px; min-width: 0; max-width: 220px; }
+.clay .fr-doc:hover { color: #fff; background: var(--fr-f); }
+.clay .fr-doc.on { background: var(--fr-f2); color: var(--text-strong); }
+.clay .fr-doc.can { padding-right: 4px; }
+.fr-doc > span { overflow: hidden; text-overflow: ellipsis; }
+.fr-doc > i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; }
+.clay .fr-docx { font: inherit; border: 0; background: none; color: var(--fr-t3); width: 22px; height: 22px; padding: 0; border-radius: 5px; display: grid; place-items: center; cursor: pointer; flex: none; }
+.clay .fr-docx:hover { background: var(--fr-f3); color: #fff; }
+.fr-docbar { display: flex; align-items: center; gap: 4px; }
+.fr-docbar:empty { display: none; }
+.clay .fr-top { position: relative; z-index: 160; }
+/* a document's own options as they were made for a window of its own */
+.fr-docw .tool-options > .veh-options.veh-options { position: static; flex: none; max-width: none; height: auto; min-height: 0; padding: 0; gap: 10px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--muted); white-space: nowrap; overflow: visible; }
+.fr-docw .tool-options .fmod-tools.fmod-tools { background: var(--fr-f); border: 0; border-radius: 7px; padding: 2px; gap: 1px; flex: none; align-items: center; height: 28px; box-sizing: border-box; }
+.fr-docw .tool-options .fmod-tools.fmod-tools button { height: 24px; min-height: 0; padding: 0 9px; font-size: 12px; border-radius: 5px; color: var(--fr-t2); background: none; box-shadow: none; }
+.fr-docw .tool-options .fmod-tools.fmod-tools button:hover { color: #fff; }
+.fr-docw .tool-options .fmod-tools.fmod-tools button.on { background: var(--fr-f3); color: #fff; }
+.fr-docw .tool-options .fmod-tools > .veh-hint { padding: 0 4px 0 8px; }
+/* (a tool that says in its own options what to do needs no second line) */
+.fr-docw .tool-options:has(> .veh-options > .veh-hint) > .fr-next { visibility: hidden; }
+.fr-docw .fr-next { min-width: 0; }
+/* (the vehicles' and the people's own: the picture's paint and lamps, how it is seen) */
+.fr-docw .tool-options > .fmod-look.fmod-look { position: static; transform: none; flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; max-width: none; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; white-space: nowrap; }
+.fr-docw .fmod-look select, .fr-docw .veh-options select { height: 26px; box-sizing: border-box; }
+.fr-docw .veh-view { display: flex; align-items: center; gap: 2px; flex: none; }
+.fr-docw .veh-view .fr-ib { position: relative; }
+.fr-docw .veh-view .fr-ib.on { background: var(--fr-f3); color: #fff; }
+.fr-docw .veh-view .veh-wide { width: auto; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; }
+.fr-docw .veh-view .veh-tool-label { font-size: 12px; white-space: nowrap; }
+.fr-docw .veh-view .veh-busy { animation: veh-busy .9s ease-in-out infinite alternate; }
+@keyframes veh-busy { from { opacity: 1; } to { opacity: .35; } }
+.fr-docw .veh-view .veh-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.fr-docw .statusbar .fmod-look.fmod-look { position: static; transform: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 0; max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
+.fr-docw .statusbar .fmod-look select { height: 20px; padding: 0 4px; font-size: 11px; }
+.fr-docw .statusbar .fmod-look input[type=range] { width: 72px; }
+.fr-docw .statusbar .veh-count, .fr-docw .statusbar .veh-drawn { position: static; padding: 0; opacity: 1; }
+.fr-docw .fmod-stage.fmod-stage { position: absolute; inset: 0; border-radius: 0; min-height: 0; }
+.fr-docw .fmod-cards { padding: 8px; }
+.fr-docw .veh-lib .face-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fr-docw .fmod-cards .face-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fr-docw .fr-dg .veh-note { padding: 4px 14px 10px; }
+.fr-docw .fr-dg .panel-group .veh-note { padding: 0; }
+.fr-docw .bm-row em { white-space: nowrap; }
+/* the right end stays in sight on a narrow page: the rest of the row scrolls under it */
+.fr-docw .fr-oend { position: sticky; right: -14px; flex: none; display: flex; align-items: center; gap: 10px; margin-right: -14px; padding: 0 14px 0 8px; background: var(--bg); }

@@ -162,7 +162,6 @@ export function BodyHairOptions({ editor }: { editor: HumanEditor }) {
   const st = useBodyStatus(editor);
   if (!dna) return null;
   return (<>
-    <span className="chm-opt"><Icon name="chm.bodyHair" size={14} /><span>Body hair</span></span>
     <span className="veh-hint" title="The body's hair on show"><i className="chm-swatch" style={{ background: hairCss(bodyHairColourOf(dna)) }} /> {st && st.body ? `${st.body.toLocaleString()} strands` : 'none'}</span>
   </>);
 }

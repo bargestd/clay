@@ -3,6 +3,7 @@
 // docs/research/surfaces-editor/page/editor-icons.js and brought over as they are. Registered into Clay's icons under
 // `g:<name>`, and under the names of the tools and rows that take them (./icons.tsx).
 export const GLYPHS: Record<string, string> = {
+  min: 'M5 13h14',
   wave: 'M3 10v4M7.5 6.5v11M12 3v18M16.5 7.5v9M21 10v4',
   keys: 'M3 6.5h18v11H3zM6.5 10v0M10 10v0M13.5 10v0M17 10v0M8 14h8',
   panel: 'M3.5 4.5h17v15h-17zM3.5 13.5h17',
@@ -58,4 +59,6 @@ export const GLYPHS: Record<string, string> = {
   roundabout: 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M12 2v5.5M12 16.5V22M2 12h5.5M16.5 12H22',
   parking: 'M4 4h16v16H4zM9.5 16.5v-9h3.2a2.7 2.7 0 0 1 0 5.4H9.5',
   erosion: 'M2 20h20M4 20 9.5 5c1.5 1 .3 3 1.8 4.5S10.5 13 12.5 14.5 12.5 18 14.5 20M8 13l1.5 1.5M6.5 17l2 1M15.5 12v0M18 15v0M16.5 17.3v0M20 17.3v0',
+  // lucide's folder-box (ISC, lucide-static 1.96; the installed lucide-react has not got it yet): Assets (Kobina, 26 Dec 2026)
+  assets: 'M8.25 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.95M12.264 13.752 17 16.5l4.737-2.748M12.995 13.014a2 2 0 0 0-.995 1.73v3.516a2 2 0 0 0 .996 1.73l3 1.74a2 2 0 0 0 2.008 0l3-1.74A2 2 0 0 0 22 18.26v-3.517a2 2 0 0 0-.995-1.73l-3-1.742a2 2 0 0 0-1.892-.064zM17 16.5V22',
 };

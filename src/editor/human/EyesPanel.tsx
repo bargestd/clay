@@ -92,7 +92,6 @@ export function EyesOptions(_: { editor: HumanEditor }) {
   const p = (IRIS_PATTERNS as readonly string[]).includes(e.irisPattern) ? IRIS_PATTERN_TITLES[e.irisPattern as IrisPattern][0] : 'Default';
   const name = IRIS_SWATCHES.find((s) => hex(s.c) === hex(e.irisColor))?.name;
   return (<>
-    <span className="chm-opt"><Icon name="chm.eyes" size={14} /><span>Eyes</span></span>
     <span className="veh-hint" title="The iris on show"><i className="chm-swatch" style={{ background: hex(e.irisColor) }} /> {name ?? hex(e.irisColor)} · {p}</span>
   </>);
 }

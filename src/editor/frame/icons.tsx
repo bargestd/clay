@@ -1,7 +1,7 @@
 // The frame's own icons (./glyphs.ts) put into Clay's registry: each under `g:<name>`, and under the tool or the row
 // that takes it (Kobina, 26 Dec 2026: an icon of its own for Erosion, the Water tools and the Lake tool swapped, a
 // waveform for Sounds).
-import { ChevronDown, Keyboard, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
+import { Headphones, VolumeX, ChevronDown, Keyboard, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
 import { registerIcon, type IconProps } from '@sculptor/ui/icons';
 import { GLYPHS } from './glyphs';
 
@@ -15,6 +15,8 @@ export function registerFrameIcons(): void {
   registerIcon('place.water', Waves);
   registerIcon('place.sound', glyph(GLYPHS.wave));
   registerIcon('sound', glyph(GLYPHS.wave));
+  registerIcon('place.asset', glyph(GLYPHS.assets));
+  registerIcon('assets', glyph(GLYPHS.assets));
   registerIcon('place.building', glyph(GLYPHS.house));
   registerIcon('bridgepath', glyph(GLYPHS.road));
   registerIcon('bridge.draw', glyph(GLYPHS.road));
@@ -22,6 +24,8 @@ export function registerFrameIcons(): void {
   registerIcon('place.structure', glyph(GLYPHS.foot));
   registerIcon('place.tunnel', glyph(GLYPHS.tunnel));
   registerIcon('grass', Sprout);
+  registerIcon('fr.mute', VolumeX);
+  registerIcon('fr.solo', Headphones);
   registerIcon('fr.menu', ChevronDown);
   registerIcon('fr.keys', Keyboard);
   registerIcon('fr.settings', Settings2);

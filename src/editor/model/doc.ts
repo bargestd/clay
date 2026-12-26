@@ -177,9 +177,6 @@ export type Pick = 'object' | 'face' | 'triangle' | 'joined' | 'material';
 export type Primitive = 'box' | 'cylinder' | 'cone' | 'sphere' | 'plane' | 'wedge' | 'stairs';
 export type ViewMode = 'finish' | 'objects' | 'plain' | 'normals';
 export type Brush = 'raise' | 'lower' | 'draw' | 'clay' | 'layer' | 'inflate' | 'crease' | 'pinch' | 'smooth' | 'flatten' | 'fill' | 'scrape' | 'grab' | 'snake' | 'nudge' | 'twist';
-/** the window's tab groups: which tabs each holds, which shows (null: the group shut) */
-export type ZoneId = 'lt' | 'lb' | 'rt' | 'rb';
-export interface Zones { tabs: Record<ZoneId, string[]>; on: Record<ZoneId, string | null>; wl: number; wr: number; sl: number; sr: number }
 
 export interface ToolSettings {
   tool: Tool; pick: Pick; path: 'both' | 'verts' | 'edges';
@@ -212,7 +209,6 @@ export interface ToolSettings {
   /** edges rounded (bevel.ts): round (a fillet), bevelled flat, or scalloped; how far back each face is cut (m); the
    *  segments across a round */
   bevel: { kind: 'round' | 'chamfer' | 'scallop'; w: number; segs: number };
-  zones: Zones;
   /** an axis lock (Kobina, 15 Dec 2026: "toggle axis lock when using any transform tool"): 0 east-west (X), 1 up (Y), 2
    *  north-south (Z), null none. Alt+X, Alt+Y, Alt+Z or an Alt-click on the view gizmo's ball turns it on and off. The
    *  gizmo shows that axis's handles alone; Move, Turn and Stretch with the keys, the Line tool and the rotation origin's
@@ -276,8 +272,7 @@ type Pick2 = { active: string | null; sel: number[]; vsel: P3[]; esel: [P3, P3][
 
 const TK_KEY = 'accra.model.tk';
 const TK0: ToolSettings = { tool: 'select', pick: 'face', path: 'both', shape: 'rect', segs: 24, sides: 6, prim: 'box', view: 'finish', wire: true, through: false, alone: false,
-  apart: false, grid: 0, look: 'op_render_f0ede4_r75_w25', lib: true, ctl: true, brush: 'draw', radius: 1, strength: 1, falloff: 'soft', sym: 'off', corner: 'sharp', cornerR: 0.5, alignAxis: 1, bevel: { kind: 'round', w: 0.02, segs: 4 }, remesh: { mode: 'tris', share: 0.5, crease: 30, smooth: 2 }, keys: 'clay', prop: false, propR: 0.05, propFall: 'smooth', rideDrop: 'cut', lock: null, worldFade: 1,
-  zones: { tabs: { lt: ['objects'], lb: [], rt: ['edit', 'remesh', 'model'], rb: ['material'] }, on: { lt: 'objects', lb: null, rt: 'edit', rb: 'material' }, wl: 270, wr: 330, sl: 0.6, sr: 0.5 } };
+  apart: false, grid: 0, look: 'op_render_f0ede4_r75_w25', lib: true, ctl: true, brush: 'draw', radius: 1, strength: 1, falloff: 'soft', sym: 'off', corner: 'sharp', cornerR: 0.5, alignAxis: 1, bevel: { kind: 'round', w: 0.02, segs: 4 }, remesh: { mode: 'tris', share: 0.5, crease: 30, smooth: 2 }, keys: 'clay', prop: false, propR: 0.05, propFall: 'smooth', rideDrop: 'cut', lock: null, worldFade: 1, };
 function tkFrom(): ToolSettings {
   try { return { ...TK0, ...(JSON.parse(localStorage.getItem(TK_KEY) ?? '{}') as Partial<ToolSettings>), tool: 'select', lock: null, worldFade: 1 }; } catch { return TK0; }
 }

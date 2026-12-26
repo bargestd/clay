@@ -75,15 +75,8 @@
 .veh-options input[type=range] { width: 100px; accent-color: var(--accent); }
 .veh-options select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
 .veh-hint { font-size: 11.5px; color: var(--muted); }
-.veh-view { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 2px; padding: 4px; z-index: 2;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow-pop); cursor: default; }
 /* the Pack preview button: packing (a slow pulse), out of date (a dot at its corner) */
-.veh-view .tool { position: relative; }
-.veh-view .tool:has(.veh-tool-label) { width: auto; gap: 6px; padding: 0 10px; display: inline-flex; align-items: center; }
-.veh-view .veh-tool-label { font-size: 12px; white-space: nowrap; }
-.veh-view .tool.veh-busy { animation: veh-busy 0.9s ease-in-out infinite alternate; }
 @keyframes veh-busy { from { opacity: 1; } to { opacity: 0.35; } }
-.veh-view .veh-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f0a030; }
 .veh-count { padding: 0 6px 0 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .veh-marquee { position: absolute; border: 1px dashed #ff8a2a; background: rgba(255, 138, 42, .08); pointer-events: none; }
 .veh-every { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 2px 0 4px; }
@@ -119,12 +112,9 @@
 .veh-piece .car-btn { padding: 2px 7px; display: inline-flex; align-items: center; }
 .veh-chip-piece { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 
-/* ---- the vehicles' window (Kobina, 22 Oct 2026: "more premium"): the picture fills the window, 18 px round it and 50
-   at the top for the header; the lists, the bars and the tabs float over it on the editor's own panels and the car is framed in
-   the room between the panels (VehicleStage.inset). Its own class (veh-win): the people's window keeps .fmod's grid. */
-.fmod.veh-win { display: block; padding: 0; background: var(--bg);
-  /* (Kobina, 22 Dec 2026: the main editor's greys, in place of the blue-black frosted glass; the names stay, as the
-     people's, the model editor's and Adam's windows draw with them) */
+/* ---- the vehicles' tab (src/editor/frame/DocShell.tsx), and what the playgrounds, the model editor and Adam draw of it:
+   the editor's own greys under the names of its first frosted glass (Kobina, 22 Dec 2026) */
+.veh-win {
   --glass: var(--panel); --glass-strong: var(--panel); --glass-line: var(--border); --glass-hi: transparent;
   --glass-blur: none; --glass-shadow: 0 4px 14px rgba(0, 0, 0, .28); }
 .veh-glass, .veh-float, .veh-round, .veh-help { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
@@ -143,24 +133,11 @@
 .veh-close { right: 18px; }
 
 /* the picture */
-.fmod-stage.veh-stage { background: radial-gradient(ellipse at 50% 35%, #3d3d3d 0%, #262626 58%, #1a1a1a 100%); position: absolute; left: 18px; right: 18px; top: 50px; bottom: 18px; border-radius: 16px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+.fmod-stage.veh-stage { position: absolute; inset: 0; border-radius: 0; background: radial-gradient(ellipse at 50% 35%, #3d3d3d 0%, #262626 58%, #1a1a1a 100%); }
 
 /* the floating panels: the list at the left, the details or the edits at the right; each hides to a button */
 .veh-float { position: absolute; top: 60px; bottom: 28px; z-index: 3; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; }
-.veh-lib { left: 28px; width: var(--veh-lib); }
-.veh-ctl { right: 28px; width: var(--veh-ctl); }
-/* Edit: the right column as two panels, one over the other (Kobina, 24 Oct 2026: "two rows of resizable panels"): what the
-   selection is and can be above, its look below (./look/LookPanel.tsx); the gap between them is dragged to share the
-   height (VehiclesLibrary: --veh-split, the upper one's share), a double click shares it as at first */
-.veh-col { position: absolute; top: 60px; bottom: 28px; right: 28px; width: var(--veh-ctl); z-index: 3; display: flex; flex-direction: column; }
-.veh-col > .veh-float { position: relative; top: auto; bottom: auto; min-height: 110px; }
-.veh-col-top { flex: 0 0 var(--veh-split, 55%); }
 .veh-col-look { flex: 1 1 0; }
-.veh-col-bar { flex: none; height: 10px; cursor: row-resize; position: relative; touch-action: none; }
-.veh-col-bar::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 4px; border-radius: 2px; transform: translate(-50%, -50%);
-  background: rgba(255, 255, 255, .22); transition: background-color .12s, width .12s; }
-.veh-col-bar:hover::after { background: var(--accent); width: 52px; }
 .veh-float-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 7px 0 14px;
   border-bottom: 1px solid var(--glass-line); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .veh-ghost { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
@@ -187,20 +164,9 @@
 .veh-keep .tool { height: 30px; }
 .veh-keep .tool.wide { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; width: auto; font: inherit; font-size: 12.5px; white-space: nowrap; }
 .veh-keep-sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--glass-line, var(--border)); }
-/* the studio's light: a toolbox at the picture's top left, right of the left panel
-   (.veh-top, below) */
-.veh-win .fmod-look.veh-light { margin-right: auto; min-height: 36px; padding: 4px 10px; gap: 8px; border-radius: 11px; flex-wrap: nowrap; }
-.veh-win .fmod-look.veh-light input[type=range] { width: 84px; }
-/* the picture's top row: View | Edit and Save at the right, the light at the left; where they do not fit the light goes to
-   a row of its own (Kobina, 22 Dec 2026: it lay over "View"), and how many triangles are drawn under both */
-.veh-top { position: absolute; left: var(--veh-tl); right: var(--veh-tr); top: 60px; z-index: 3; display: flex; flex-flow: row-reverse wrap; align-items: center; gap: 8px; pointer-events: none; }
-.veh-top > * { pointer-events: auto; }
-.veh-top > .veh-topbar { position: static; flex-wrap: wrap; justify-content: flex-end; }
-.veh-win .veh-top > .veh-drawn { position: static; flex: 0 0 100%; pointer-events: none; }
-.veh-pack-pop { position: absolute; top: 104px; right: var(--veh-tr); z-index: 3; width: 320px; }
+.veh-pack-pop { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 3; width: 320px; }
 .veh-pack-head { display: flex; align-items: flex-start; gap: 6px; }
 .veh-pack-head > span { flex: 1; }
-.veh-float-acts { display: inline-flex; gap: 2px; }
 .veh-card-off { opacity: .55; }
 .veh-card-off:hover, .veh-card-off.on { opacity: .85; }
 .veh-danger { color: #ff8a80; }
@@ -238,12 +204,7 @@
 .veh-tabs button:hover:not(:disabled):not(.on) { background: rgba(255, 255, 255, .07); }
 .veh-tabs button.on { background: var(--accent); color: var(--accent-on); }
 .veh-tabs button:disabled { opacity: .4; cursor: default; }
-.veh-win .veh-drawn { left: var(--veh-fl); right: var(--veh-fr); top: 104px; text-align: center; opacity: .75; }
 
-/* the view gizmo (src/editor/ui/ViewGizmo.tsx, the main editor's) in Edit: over the views, at the room's right */
-/* (over the bars, which are two rows, or three in a narrow window) */
-.veh-win .view-gizmo { right: calc(var(--veh-fr) + 4px); bottom: 132px; }
-@media (max-width: 1300px) { .veh-win .view-gizmo { bottom: 232px; } }
 
 /* the bars along the bottom, between the panels: the options, the tools in the middle, the views */
 .veh-bars { position: absolute; left: var(--veh-fl); right: var(--veh-fr); bottom: 28px; z-index: 3; display: flex;
@@ -262,7 +223,6 @@
 .veh-win .veh-options input[type=range] { width: 84px; }
 .veh-win .veh-options select, .veh-win .fmod-look select { background: rgba(0, 0, 0, .25); border-color: var(--glass-line); }
 .veh-paint { gap: 7px; }
-.veh-win .veh-view { position: static; height: 44px; padding: 0 4px; border-radius: 13px; }
 .veh-win .fmod-look { position: static; transform: none; max-width: 100%; gap: 9px; padding: 6px 12px; border-radius: 13px; min-height: 44px; }
 .veh-win .fmod-look input[type=range] { width: 76px; }
 .veh-win .fmod-look .fmod-tools { background: rgba(0, 0, 0, .22); border-color: var(--glass-line); }
@@ -335,6 +295,3 @@
 .veh-measure { min-width: 92px; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .22); border: 1px solid var(--glass-line, var(--border)); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .veh-measure.typed { border-color: var(--accent); color: var(--text-strong); }
 /* the Shapes group's button: its list opens above it, on the bar's glass */
-.veh-win .veh-group .tgb-flyout { top: auto; bottom: calc(100% + 10px); left: -4px; min-width: 170px; padding: 5px; border-radius: 11px; }
-.veh-win .veh-group .tgb-item { white-space: nowrap; }
-.veh-win .veh-group .veh-group-key { margin-left: auto; padding-left: 14px; font: 500 11px/1 system-ui, sans-serif; color: var(--muted); background: none; border: 0; }

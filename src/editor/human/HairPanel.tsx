@@ -1091,7 +1091,6 @@ export function HairOptions({ editor }: { editor: HumanEditor }) {
   if (!dna) return null;
   const id = styleOf(dna);
   return (<>
-    <span className="chm-opt"><Icon name="chm.hair" size={14} /><span>Hair</span></span>
     <span className="veh-hint" title="The hair on show"><i className="chm-swatch" style={{ background: hairCss(hairColourOf(dna)) }} /> {id ? hairStyle(id)?.name ?? id : 'No hair'}{st?.growing ? ' · growing…' : ''}</span>
   </>);
 }

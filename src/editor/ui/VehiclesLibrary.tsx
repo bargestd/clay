@@ -15,19 +15,17 @@
 // src/npc/carEdits.ts): an undo takes one back, Save keeps them, and Pack makes them the game's. And SketchUp's way with
 // edges and vertices (Kobina, 22 Oct 2026): Select Vertices and Edges (A, the main editor's node arrow and cursor) and the
 // Line tool (L, with SketchUp's Endpoint, Midpoint and On Edge), their rules in src/editor/carTopo.ts.
-import { Component, Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Component, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { ArrowUpFromLine, Circle, ScanEye, Triangle, CircleDot, CircleHelp, DoorOpen, Eraser, FlipVertical2, Grid3x3, Hexagon, Merge, Package, Pencil, Plus, RectangleHorizontal, Scissors, Shapes, Sparkles, Square, Trash2 } from 'lucide-react';
 import { Matrix4, Ray, Vector3 } from 'three';
 import { useEditor } from '@sculptor/state/store';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { contextMenuSession, openMenuAt } from '@sculptor/ui/ContextMenu';
-import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { Icon, registerIcon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import { useHoldGame } from '../hold';
 import { saveAll } from '../actions';
-import { UndoRedo } from './HistoryMenu';
 import { Panel } from './panel/Panel';
 import { button, buttons, custom, group, note, row, section, select, slider, toggle, type Items } from './panel/items';
 import { setData, setDataStep } from './props';
@@ -59,6 +57,12 @@ import { addCar, editsHash, needsPack, onPacked, packBlocked, packCars, packedWi
 import { PickIcon } from './pickIcons';
 import { GRIP_PATH } from './gripIcon';
 import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from './ViewGizmo';
+import { DocCamera, DocShell, toolOf, type ShellTab } from '../frame/DocShell';
+import { layoutOf } from '../frame/dock';
+import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { Palette, type PItem, type PTool } from '../frame/Toolbox';
+import { makeKit } from './dockFloat';
+import { tipAttrs } from './ToolTip';
 import './carsLibrary.css';
 
 const root = () => `${host().dataRoot}npc/`;
@@ -134,7 +138,7 @@ onPacked(() => {
 
 // ---- the window's state: open on a model's slot, or closed
 const useOpen = create<{ slot: number | null }>(() => ({ slot: null }));
-export const openVehicles = (slot: number) => useOpen.setState({ slot });
+export const openVehicles = (slot: number) => { useOpen.setState({ slot }); bringFront(VEHICLES); };
 const close = () => useOpen.setState({ slot: null });
 
 /** the cars' edits now (the Cars row's record) */
@@ -238,14 +242,24 @@ export function PackStatus() {
   );
 }
 
-// ---- the window
+// ---- the window: a document of the editor's frame (src/editor/frame/DocShell.tsx), a tab beside the city: the vehicles in
+// the list, what the one in hand is (or, in Edit, what its selection is and can be) over its look in the dock, the tools
+// over the picture in Edit; the paint, the lamps and the level of the picture in the options bar in View
+const VEHICLES = 'vehicles';
+const kit = makeKit('vehicles', layoutOf([[['details'], 'details'], [['look'], 'look']]));
 export function VehiclesModal() {
   const slot = useOpen((s) => s.slot);
   const editing = useEditor((s) => s.editing);
+  const v = useList((s) => s.list?.find((x) => x.slot === slot));
+  const shutter = useRef<(() => void) | null>(null);
+  const front = useDoc(VEHICLES, slot === null ? null : {
+    title: v ? v.title.replace(/ \(built here\)$/, '') : 'Vehicles', icon: 'streetlife', kit,
+    close: () => { if (shutter.current) { bringFront(VEHICLES); shutter.current(); } else close(); },
+  });
   // (the game held still under it: src/editor/hold.ts)
-  useHoldGame('vehicles', slot !== null && editing);
+  useHoldGame('vehicles', slot !== null && editing && front);
   if (slot === null || !editing) return null;
-  return <Guard><Window slot={slot} /></Guard>;
+  return <Guard><Window slot={slot} front={front} shutter={shutter} /></Guard>;
 }
 
 /** (a fault in the window shows here and closes with it, instead of taking the editor down) */
@@ -255,9 +269,9 @@ class Guard extends Component<{ children: ReactNode }, { err: string | null }> {
   override render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div className="fmod clay" role="dialog" aria-label="Vehicles">
-        <header className="fmod-title"><h2><Icon name="streetlife" size={18} /> Vehicles</h2><p>The viewer failed: {this.state.err}</p></header>
-        <button type="button" className="bgrid-x fmod-x" title="Close" aria-label="Close" onClick={() => { this.setState({ err: null }); close(); }}><Icon name="x" size={20} /></button>
+      <div className="clay fr-docw" role="region" aria-label="Vehicles">
+        <p className="veh-note">The viewer failed: {this.state.err}</p>
+        <button type="button" className="car-btn" onClick={() => { this.setState({ err: null }); close(); }}>Close</button>
       </div>
     );
   }
@@ -481,7 +495,7 @@ const tk = { mode: 'view' as 'view' | 'edit', tool: 'select' as Tool, pick: 'pie
   through: false,
   /** the selection alone shown (View menu: Selection only) */
   alone: false,
-  driver: null as 'm' | 'f' | null, lib: true, ctl: true, path: 'both' as PathPick, segs: 24, sides: 6,
+  driver: null as 'm' | 'f' | null, path: 'both' as PathPick, segs: 24, sides: 6,
   /** the Shapes group's tool shown on its button (the last chosen) */
   shape: 'rect' as Tool };
 
@@ -499,10 +513,7 @@ function axisT(o: Vector3, n: Vector3, ray: Ray): number {
   return den < 1e-9 ? NaN : (b * ray.direction.dot(w0) - n.dot(w0)) / den;
 }
 
-/** the floating panels' widths and the room round them (px; the window's frame: 18 round the picture, 50 at its top) */
-const LIB_W = 300, CTL_W = 340, GAP = 10, EDGE = 18, RAIL = 36;
-
-function Window({ slot }: { slot: number }) {
+function Window({ slot, front, shutter }: { slot: number; front: boolean; shutter: { current: (() => void) | null } }) {
   const list = useList((s) => s.list);
   const version = useList((s) => s.version);
   const { cars } = useCars(true);
@@ -547,11 +558,8 @@ function Window({ slot }: { slot: number }) {
   const [typed, setTyped] = useState('');
   const [held, setHeld] = useState(false);
   const pushKey = useRef<{ of: Topo | null; id: number }>({ of: null, id: -1 });
-  const flyout = useRef(false);
   const helpOpen = useRef(false);
   helpOpen.current = help;
-  // (the picture's pixels the floating panels cover: the car is framed in the room between them)
-  const insetL = t.lib ? GAP + LIB_W + GAP : 0, insetR = t.ctl ? GAP + CTL_W + GAP : 0;
   // the selection: triangles by id, or a plate (0 front, 1 rear)
   const [sel, setSel] = useState<number[]>([]);
   const [plateSel, setPlateSel] = useState<number | null>(null);
@@ -585,6 +593,8 @@ function Window({ slot }: { slot: number }) {
   /** closed, or first asked what to do with changes not saved, or saved and not packed (Kobina, 24 Oct 2026: "it should
    *  ask you to save and pack if not done"); while a pack runs it has the changes already */
   const tryClose = () => { if (!usePack.getState().running && (useEditor.getState().dirty > 0 || needsPack())) setAsking(true); else close(); };
+  useEffect(() => { shutter.current = tryClose; });
+  useEffect(() => () => { shutter.current = null; }, [shutter]);
   const endDraw = () => { setDraft(null); setPush(null); setPushFace(null); setTyped(''); pushKey.current = { of: null, id: -1 }; };
   useEffect(() => { setSel([]); setPlateSel(null); setVsel([]); setEsel([]); setChain(null); setWsel([]); setRemoving(false); endDraw(); }, [slot]);
   useEffect(() => { if (t.tool !== 'line') setChain(null); setHover(null); endDraw(); }, [t.tool, t.mode]);
@@ -690,7 +700,7 @@ function Window({ slot }: { slot: number }) {
     st.showLoose = edit;
     // (the wheels' rings in the parts view and on wheels selected: the finish is the car as the game draws it)
     st.wheels = edit && (t.view === 'parts' || wheelSel) && wheels ? { ...wheels, moves: movesRec ?? null } : null;
-    st.inset = { l: insetL, r: insetR };
+    st.inset = { l: 0, r: 0 };
     st.draw(pictureLook(), Math.max(64, b.clientWidth), Math.max(64, b.clientHeight));
     const d = st.drawn;
     setDrawn((o) => (o && o.tris === d.tris && o.calls === d.calls ? o : d));
@@ -1448,7 +1458,9 @@ function Window({ slot }: { slot: number }) {
 
   // ---- the keys: the tools, delete, all, Esc (the selection first, then the window)
   useEffect(() => {
+    if (!front) return;
     const key = (e: KeyboardEvent) => {
+      if (frameTakes(e)) return;
       // (a question over the window has its own keys)
       if (asking || adding || removing) return;
       const tg = e.target as HTMLElement | null;
@@ -1456,8 +1468,6 @@ function Window({ slot }: { slot: number }) {
       // (the help's Esc, and nothing else, while it is open; the menu's own keys while it is open: Esc, the arrows, Enter)
       if (helpOpen.current) { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); setHelp(false); } e.stopPropagation(); return; }
       if (contextMenuSession()) return;
-      // (the Shapes group's list open: its Esc closes it, src/editor/vendor/sculptor/ui/useDismissOnOutside.ts)
-      if (flyout.current && e.key === 'Escape') return;
       if (e.key === '?') { e.preventDefault(); e.stopPropagation(); setHelp(true); return; }
       if (edit && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); e.stopPropagation(); setPlateSel(null); setSel(stage.current?.allIds() ?? []); return; }
       if (edit && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
@@ -1495,7 +1505,7 @@ function Window({ slot }: { slot: number }) {
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
-  }, [slot, list, edit, sel, plateSel, ops, pieces, vsel, esel, chain, asking, adding, removing, draft, push, typed, held, oPanel, oPoint, outlines]);
+  }, [front, slot, list, edit, sel, plateSel, ops, pieces, vsel, esel, chain, asking, adding, removing, draft, push, typed, held, oPanel, oPoint, outlines]);
 
   // ---- the picture's drags: the camera's (orbit, pan; right-drag orbits, middle-drag pans in any tool), a selection's
   // click or box, a brush's stroke; the gizmo takes its own
@@ -2282,11 +2292,10 @@ function Window({ slot }: { slot: number }) {
       anyOpen && note('Opened as in the game: the doors\' and lids\' insides in the body\'s colour.', { inline: true }),
     ].filter(Boolean) as Items, { tone: 'plain', key: 'parts' });
   }
-  // the studio's light (the picture's alone): a toolbox at the picture's top left (Kobina, 12 Nov
-  // 2026: "move the studio light settings in the edit panel into a toolbox at the top right corner of the canvas area
-  // and make the max brightness 3x the current value": 2.5 then, 7.5 now; then "should be at the top left, my bad")
+  // the studio's light (the picture's alone), in the status bar as Adam's is; its brightness goes to three times what it
+  // was made at (Kobina, 12 Nov 2026)
   const studioBox = (
-    <div className="veh-glass fmod-look veh-light" role="toolbar" aria-label="Studio light">
+    <div className="fmod-look veh-light" role="toolbar" aria-label="Studio light">
       <Icon name="light" size={15} />
       <label title="What the car reflects and is lit by: the softboxes run clean highlights over the panels">
         <select value={look.env} onChange={(e) => setLook({ ...look, env: e.target.value as CarLook['env'] })} aria-label="Light">
@@ -2309,36 +2318,16 @@ function Window({ slot }: { slot: number }) {
   const shapeNow = edit && draft ? outlineOf(draft, pointer, liveHover) : null;
   const pushNow = edit && push ? pushBy(push, pointer) : 0;
   const measure = typed || (shapeNow ? shapeNow.label : push ? `${pushNow < 0 ? '−' : ''}${mmOf(Math.abs(pushNow))}` : '');
-  const toolButton = (x: { id: string; label: string }, icon = x.id) => (
-    <button key={x.id} type="button" className={`tool ${t.tool === x.id ? 'tool-active' : ''}`} title={x.label} aria-pressed={t.tool === x.id} onClick={() => setTk({ tool: x.id as Tool })}>
-      <Icon name={icon} />
-    </button>
-  );
-
-  // ---- the right column's two panels in Edit: the share of its height the upper one has, dragged (written to the
-  // column's style as it moves, kept when it stops)
-  const col = useRef<HTMLDivElement>(null);
-  const [share, setShare] = useState<number>(() => { try { const x = Number(localStorage.getItem('accra.veh.split')); return x > 0.15 && x < 0.85 ? x : 0.55; } catch { return 0.55; } });
-  const keep = (k: string, x: number) => { try { localStorage.setItem(k, String(x)); } catch { /* (private window) */ } };
-  const splitAt = useRef<number | null>(null);
-  const splitDown = (e: ReactPointerEvent<HTMLDivElement>) => { e.currentTarget.setPointerCapture(e.pointerId); splitAt.current = share; };
-  const splitMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const c = col.current;
-    if (splitAt.current === null || !c) return;
-    const r = c.getBoundingClientRect();
-    splitAt.current = Math.min(0.85, Math.max(0.15, (e.clientY - r.top) / r.height));
-    c.style.setProperty('--veh-split', `${splitAt.current * 100}%`);
+  const pickTool = (id: string) => setTk(SHAPES.has(id as Tool) ? { tool: id as Tool, shape: id as Tool } : { tool: id as Tool });
+  const btn = (x: { id: string; icon?: string; label: string }): PTool => {
+    const m = /^(.*?\)): (.*)$/s.exec(x.label);
+    return { ...toolOf({ id: x.id, icon: x.icon, label: m ? m[1] : x.label, hint: m?.[2] }, t.tool === x.id, () => pickTool(x.id)) };
   };
-  const splitUp = () => { const x = splitAt.current; splitAt.current = null; if (x !== null) { setShare(x); keep('accra.veh.split', x); } };
+  const toolbox: PItem[] = [...TRANSFORM_TOOLS.map(btn), ...PATH_TOOLS.map(btn), null,
+    { id: 'shapes', name: 'Shapes', icon: SHAPE_TOOLS.find((x) => x.id === t.shape)?.icon ?? 'car.rect', groups: [['Shapes', SHAPE_TOOLS.filter((x) => SHAPES.has(x.id)).map(btn)]] },
+    ...SHAPE_TOOLS.filter((x) => !SHAPES.has(x.id)).map(btn), null, ...BRUSH_TOOLS.map(btn)];
+  const inHand = [...TRANSFORM_TOOLS, ...PATH_TOOLS, ...SHAPE_TOOLS, ...BRUSH_TOOLS, ...CAMERA_TOOLS].map(btn).find((x) => x.id === t.tool);
 
-  // ---- the window: the picture fills it (EDGE round it, 50 at the top for the header); the lists, the bars and the tabs
-  // float over it on frosted glass, the car framed in the room between the panels (VehicleStage.inset)
-  const freeL = EDGE + (t.lib ? GAP + LIB_W + GAP : GAP), freeR = EDGE + (t.ctl ? GAP + CTL_W + GAP : GAP);
-  const frame = {
-    '--veh-lib': `${LIB_W}px`, '--veh-ctl': `${CTL_W}px`, '--veh-fl': `${freeL}px`, '--veh-fr': `${freeR}px`,
-    '--veh-tr': `${t.ctl ? freeR : EDGE + GAP + RAIL + 8}px`,
-    '--veh-tl': `${t.lib ? freeL : EDGE + GAP + RAIL + 8}px`,
-  } as CSSProperties;
   const options = t.tool === 'select' ? (
     <div className="fmod-tools veh-picks" role="radiogroup" aria-label="What a click selects">
       {PICKS.map((p, k) => (
@@ -2384,49 +2373,12 @@ function Window({ slot }: { slot: number }) {
       </select></label>
   ) : null;
 
-  return (
-    <div className="fmod veh-win clay" style={frame} role="dialog" aria-modal="true" aria-label="Vehicles">
-      <header className="veh-head">
-        <button type="button" className="veh-round veh-help-btn" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="car.help" size={18} /></button>
-        <h2><Icon name="streetlife" size={17} /> Vehicles {title && <span className="fmod-name">{title}</span>}</h2>
-        <button type="button" className="veh-round veh-close" title="Close (Esc)" aria-label="Close" onClick={tryClose}><Icon name="x" size={18} /></button>
-      </header>
-      <div className={`fmod-stage veh-stage ${edit ? 'veh-editing' : ''}`} ref={box} style={{ cursor: stageCursor }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-        onPointerLeave={() => { setCursor(null); setHover(null); setPointer(null); }} onWheel={wheel} onContextMenu={(e) => e.preventDefault()}>
-        <canvas ref={canvas} />
-        {(!ready || busy || err) && <div className="fmod-wait">{err ? `It could not be shown: ${err}` : busy || 'Loading the vehicles…'}</div>}
-        {brushing && cursor && <div className="veh-brush" style={{ left: cursor.x - t.brush, top: cursor.y - t.brush, width: t.brush * 2, height: t.brush * 2 }} />}
-        {marquee && <div className="veh-marquee" style={{ left: Math.min(marquee[0], marquee[2]), top: Math.min(marquee[1], marquee[3]), width: Math.abs(marquee[2] - marquee[0]), height: Math.abs(marquee[3] - marquee[1]) }} />}
-        {edit && (t.tool === 'line' || t.tool === 'vsel' || (SHAPES.has(t.tool) && !draft)) && <SnapMarks st={stage.current} tool={t.tool === 'vsel' ? 'vsel' : 'line'} hover={hover} chain={t.tool === 'line' ? chain : null} pointer={pointer} />}
-        {edit && drawTool && <DrawMarks st={stage.current} outline={shapeNow?.pts ?? null} first={draft?.a ?? null} face={push ?? pushFace} off={push ? push.n.clone().multiplyScalar(pushNow) : null} label={draft || push ? measure : ''} pointer={pointer} />}
-      </div>
-
-      {t.lib ? (
-        <aside className="veh-float veh-lib" aria-label="The vehicles">
-          <div className="veh-float-head"><span>Vehicles{list ? ` · ${list.length}` : ''}</span>
-            <span className="veh-float-acts">
-              <button type="button" className="veh-ghost" title={packBlocked() || 'Add a vehicle: a model file (glTF, FBX, OBJ, COLLADA, Blender, or a zip of one), converted and packed'} aria-label="Add a vehicle"
-                disabled={!!packBlocked()} onClick={() => setAdding(true)}><Icon name="car.add" size={15} /></button>
-              <button type="button" className="veh-ghost" title="Hide the list" aria-label="Hide the list" onClick={() => setTk({ lib: false })}><Icon name="panelLeftClose" size={15} /></button>
-            </span></div>
-          <div className="veh-float-body"><VehicleGroups selected={slot} onPick={openVehicles} /></div>
-        </aside>
-      ) : (
-        <button type="button" className="veh-glass veh-rail veh-rail-l" title="Show the vehicles" aria-label="Show the vehicles" onClick={() => setTk({ lib: true })}><Icon name="panelLeftOpen" size={16} /></button>
-      )}
-      {t.ctl && edit ? (
-        // (Edit: two panels, one over the other, the line between them dragged to share the height: what the selection
-        // is and can be, and its look)
-        <div className="veh-col" ref={col} style={{ '--veh-split': `${share * 100}%` } as CSSProperties}>
-          <aside className="veh-float veh-col-top" aria-label="Edit">
-            <div className="veh-float-head"><span>Edit</span>
-              <button type="button" className="veh-ghost" title="Hide the panels" aria-label="Hide the panels" onClick={() => setTk({ ctl: false })}><Icon name="panelRightClose" size={15} /></button></div>
-            <div className="veh-float-body"><Panel body items={items} /></div>
-          </aside>
-          <div className="veh-col-bar" role="separator" aria-orientation="horizontal" aria-label="Share the height between the panels" title="Drag to share the height between the panels"
-            onPointerDown={splitDown} onPointerMove={splitMove} onPointerUp={splitUp} onPointerCancel={splitUp} onDoubleClick={() => { setShare(0.55); keep('accra.veh.split', 0.55); }} />
-          <aside className="veh-float veh-col-look" aria-label="Look" onPointerEnter={() => stage.current?.markClear(true)} onPointerLeave={() => stage.current?.markClear(false)}>
-            <div className="veh-float-head"><span>Look{sel.length ? ` · ${plural(sel.length)}` : ''}</span></div>
+  const nodes: Record<string, ShellTab> = {
+    details: { title: edit ? 'Edit' : 'Details', icon: 'select', node: <div className="veh-ctl"><Panel body items={items} /></div> },
+    look: {
+      title: 'Look', icon: 'materials', node: edit ? (
+        <div className="veh-col-look" onPointerEnter={() => stage.current?.markClear(true)} onPointerLeave={() => stage.current?.markClear(false)}>
+          {sel.length > 0 && <p className="veh-note">{plural(sel.length)} selected</p>}
             <LookPanel spec={lookNow} history={`${title}: surface`} own={ownLooks.length ? { label: 'The model\'s', items: ownLooks } : null} hint="Select a surface (click the car) to give it a colour, a material and a texture."
               begin={(label) => useEditor.getState().pushHistory(label)} onChange={onLook}
               body={isGlass(lookNow) || !sel.length ? null : {
@@ -2435,124 +2387,113 @@ function Window({ slot }: { slot: number }) {
                 pick: () => applyLook(selMat > 0 ? lookNow : null, `${title}: ${plural(sel.length)} in the body colour`, 1),
               }}
               onReset={selMat !== 0 ? () => applyLook(null, `${title}: ${plural(sel.length)} as the model has them`) : null} resetLabel="As the model has it: no look of its own" />
-          </aside>
         </div>
-      ) : t.ctl ? (
-        <aside className="veh-float veh-ctl" aria-label="Details">
-          <div className="veh-float-head"><span>Details</span>
-            <button type="button" className="veh-ghost" title="Hide the panel" aria-label="Hide the panel" onClick={() => setTk({ ctl: false })}><Icon name="panelRightClose" size={15} /></button></div>
-          <div className="veh-float-body"><Panel body items={items} /></div>
-        </aside>
-      ) : (
-        <button type="button" className="veh-glass veh-rail veh-rail-r" title="Show the panel" aria-label="Show the panel" onClick={() => setTk({ ctl: true })}><Icon name="panelRightOpen" size={16} /></button>
+      ) : <p className="veh-note">{editable ? <>The surfaces' colours, materials and textures are changed in Edit. <button type="button" className="car-btn" onClick={() => setTk({ mode: 'edit' })}>Edit it</button></> : 'The eight built here are made by tools/npc/cars.py: their surfaces are set there.'}</p>,
+    },
+  };
+  return (
+    <DocShell kit={kit} front={front} title="Vehicles" icon="streetlife" label="Vehicles" className={`veh-win ${edit ? 'veh-edit' : 'veh-look'}`} close={tryClose}
+      bar={<button type="button" className={`fr-save veh-save-pack ${unpacked && !packing ? 'dirty' : ''}`} aria-disabled={packing || !!packBlocked()} onClick={() => { if (!packing && !packBlocked()) void packCars(); }}
+        {...tipAttrs({ name: 'Save and pack', hint: packBlocked() || (unpacked ? 'Save, then pack the vehicles: the game then has the parts, triangles, looks, wheels and plates (about 12 s; reload the game after)' : 'Save, then pack the vehicles again (the game has every change already)') })}>
+        {packing ? 'Packing…' : 'Save & pack'}</button>}
+      tool={edit ? inHand && { icon: inHand.icon, name: inHand.name } : { icon: 'streetlife', name: title || 'Vehicle' }}
+      hint={edit ? inHand?.hint : undefined}
+      options={edit ? options && <div className="veh-options">{options}</div> : (
+        <div className="fmod-look">
+          <div className="fmod-tools" role="radiogroup" aria-label="Level of detail">
+            {LEVELS.map((name, k) => {
+              const has = !!v?.levels[k] || k === 2;
+              return (
+                <button key={k} type="button" role="radio" aria-checked={lv === k} className={lv === k ? 'on' : ''} disabled={!has}
+                  title={`${name}: ${LEVEL_WHERE[k]}`} onClick={() => setLevel(k)}>{name.replace(/ \(.*\)/, '')}</button>
+              );
+            })}
+          </div>
+          <span className="veh-sep" />
+          <label title="The paint: the picture's only (in the game each vehicle has its own)">
+            <input type="color" value={look.paint} aria-label="Paint" onChange={(e) => setLook({ ...look, paint: e.target.value })} /></label>
+          <label title="The paint's finish as the game picks it from the paint: metallic (about half the private cars), solid, or older (a duller coat). Trotros, lorries, buses and taxis are never metallic.">
+            <select value={look.finish} onChange={(e) => setLook({ ...look, finish: e.target.value as CarLook['finish'] })} aria-label="Finish">
+              <option value="metallic">Metallic</option><option value="solid">Solid</option><option value="older">Older</option>
+            </select>
+          </label>
+          <span className="veh-sep" />
+          <label title={taxiOk ? 'A taxi: its four wings yellow, its plates yellow' : 'Never a taxi (its Edit tab sets it)'}>
+            <input type="checkbox" checked={look.taxi && taxiOk} disabled={!taxiOk} onChange={(e) => setLook({ ...look, taxi: e.target.checked })} /><span>Taxi</span></label>
+          <label title="The brake lamps lit"><input type="checkbox" checked={look.brake} onChange={(e) => setLook({ ...look, brake: e.target.checked })} /><span>Brakes</span></label>
+          <label title="The driver at the wheel, as posed (the Edit tab poses them)"><input type="checkbox" checked={!!t.driver} disabled={lv !== 0} onChange={(e) => setTk({ driver: e.target.checked ? 'm' : null })} /><span>Driver</span></label>
+          <label title="Night: the lamps lit, the studio dark"><input type="checkbox" checked={look.night} onChange={(e) => setLook({ ...look, night: e.target.checked })} /><span>Night</span></label>
+          <label title="High and Ultra's finish: the paint's clear coat and flakes, reflections, chrome, mirrors, see-through windows with the cabin behind (off: as Medium draws it)">
+            <input type="checkbox" checked={look.gloss} onChange={(e) => setLook({ ...look, gloss: e.target.checked })} /><span>High finish</span></label>
+          <label title={lv === 0 ? 'The windows as High and Ultra draw them near: see-through, the cabin behind (off: closed dark glass, as further out)' : 'The windows are see-through at the near level only'}>
+            <input type="checkbox" checked={look.glass} disabled={lv !== 0 || !look.gloss} onChange={(e) => setLook({ ...look, glass: e.target.checked })} /><span>Glass</span></label>
+          <span className="veh-sep" />
+          <label title={v?.wheels ? 'The front wheels\' steering' : 'Its wheels were not found: they do not steer'}><span>Steer</span>
+            <input type="range" min={-0.6} max={0.6} step={0.01} value={look.steer} disabled={!v?.wheels || lv === 2} onChange={(e) => setLook({ ...look, steer: Number(e.target.value) })} /></label>
+        </div>
       )}
-
-      {/* (View and Edit, then what keeps the changes (Kobina, 24 Oct 2026: "a new tool group ... next to the View|Edit
-          button group before the right side panel"): undo and redo as the main editor's, Save alone (quick), and Save
-          and pack (what the game reads, about 12 s)) */}
-      <div className="veh-top">
-      <div className="veh-topbar">
-        <div className="veh-glass veh-tabs" role="tablist">
+      optionsEnd={<>
+        {edit && v && (
+          <div className="veh-view" role="toolbar" aria-label="View">
+            <button type="button" className={`fr-ib ${t.view === 'finish' ? 'on' : ''}`} title="The car as the game draws it" onClick={() => setTk({ view: 'finish' })}><Icon name="car.finish" /></button>
+            <button type="button" className={`fr-ib ${t.view === 'parts' ? 'on' : ''}`} title="The parts in false colours (the swatches), the wheels tinted" onClick={() => setTk({ view: 'parts' })}><Icon name="car.parts" /></button>
+            {v && !v.built && <button type="button" className={`fr-ib ${t.view === 'panels' ? 'on' : ''}`} aria-pressed={t.view === 'panels'}
+              title="Panels: the doors, the bonnet, the boot and the bumpers (what opens or comes off) each in its colour, the body grey; select triangles and put them in a panel, or draw its outline (again: the parts)"
+              onClick={() => setTk({ view: t.view === 'panels' ? 'parts' : 'panels' })}><Icon name="car.panels" /></button>}
+            {v && !v.built && (
+              <button type="button" className={`fr-ib veh-wide ${prev.on && previewMade ? 'on' : ''} ${prev.busy ? 'veh-busy' : ''}`} aria-pressed={prev.on && !!previewMade} disabled={prev.busy || !!packBlocked()}
+                title={packBlocked() || (prev.busy ? 'Packing this car alone…'
+                  : prev.error ? `The preview failed: ${prev.error.split('\n').slice(-1)[0]} (click to try again)`
+                    : previewMade && previewStale ? 'Pack preview: out of date, the edits changed since (click to pack it again)'
+                      : previewMade && prev.on ? 'Pack preview: shown, click for the editor\'s copy'
+                        : 'Pack preview: this car packed alone as the game will have it, from the edits as they are, saved or not (its doors\' trim, the seals between skin and lining, the cut), drawn in place of the editor\'s copy. Nothing in the game changes')}
+                onClick={previewClick}><Icon name="car.pack" /><span className="veh-tool-label">{prev.busy ? 'Packing…' : 'Pack preview'}</span>
+                {previewMade && previewStale && !prev.busy && <span className="veh-dot" />}</button>
+            )}
+            <button type="button" className={`fr-ib ${t.wire ? 'on' : ''}`} title="The mesh: its triangles' edges over it" onClick={() => setTk({ wire: !t.wire })}><Icon name="car.mesh" /></button>
+            <button type="button" className={`fr-ib ${t.through ? 'on' : ''}`} aria-pressed={t.through} title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" /></button>
+          </div>
+        )}
+        <div className="fmod-tools veh-tabs" role="tablist" aria-label="View or edit">
           <button type="button" role="tab" aria-selected={!edit} className={!edit ? 'on' : ''} onClick={() => setTk({ mode: 'view' })}>View</button>
           <button type="button" role="tab" aria-selected={edit} className={edit ? 'on' : ''} disabled={!editable}
             title={editable ? 'Its parts, triangles, wheels, plates, driver, and how common it is' : 'The eight built here are made by tools/npc/cars.py: their parts are set there'}
             onClick={() => setTk({ mode: 'edit' })}>Edit</button>
         </div>
-        <div className="veh-glass veh-keep" role="toolbar" aria-label="Changes">
-          <UndoRedo />
-          <span className="veh-keep-sep" />
-          <button type="button" className={`tool wide ${dirty ? 'tool-active' : ''}`} disabled={!dirty} onClick={() => void saveAll()}
-            title={dirty ? `Save the changes into the world data (${mod('S')}); the game has those the packer reads once packed` : 'Saved: nothing new to save'}><Icon name="save" /> {dirty ? 'Save' : 'Saved'}</button>
-          <button type="button" className={`tool wide ${unpacked && !packing ? 'tool-active' : ''}`} disabled={packing || !!packBlocked()} onClick={() => void packCars()}
-            title={packBlocked() || (unpacked ? 'Save, then pack the vehicles: the game then has the parts, triangles, looks, wheels and plates (about 12 s; reload the game after)' : 'Save, then pack the vehicles again (the game has every change already)')}>
-            <Icon name="car.pack" /> {packing ? 'Packing…' : 'Save & pack'}</button>
-        </div>
-      </div>
-      {ready && v && studioBox}
-      {drawn && !busy && !edit && <div className="veh-drawn">{drawn.tris.toLocaleString()} triangles · {drawn.calls} draw{drawn.calls === 1 ? '' : 's'}</div>}
-      </div>
-      {(packing || packOk !== null) && <div className="veh-pack-pop"><PackStatus /></div>}
-
-      {edit && ready && v && <ViewGizmo driver={gizmo} />}
-      <div className="veh-bars">
-        <div className="veh-bar-side veh-bar-l">{edit && options && <div className="veh-glass veh-options">{options}</div>}</div>
-        {edit ? (
-          <div className="veh-glass veh-toolbar" role="toolbar" aria-label="Tools">
-            <div className="veh-tool-group">{TRANSFORM_TOOLS.map((x) => toolButton(x))}</div>
-            <div className="veh-tool-group">{PATH_TOOLS.map((x) => toolButton(x, x.icon))}</div>
-            <div className="veh-tool-group">
-              <ToolGroup tools={SHAPE_TOOLS.filter((x) => SHAPES.has(x.id))} face={SHAPES.has(t.tool) ? t.tool : t.shape} on={SHAPES.has(t.tool)} title="Shapes"
-                onPick={(x) => setTk({ tool: x, shape: x })} onOpen={(o) => { flyout.current = o; }} />
-              {SHAPE_TOOLS.filter((x) => !SHAPES.has(x.id)).map((x) => toolButton(x, x.icon))}
-            </div>
-            <div className="veh-tool-group">{BRUSH_TOOLS.map((x) => toolButton(x, x.icon))}</div>
-            <div className="veh-tool-group">{CAMERA_TOOLS.map((x) => toolButton(x))}</div>
+      </>}
+      list={{ title: `Vehicles${list ? ` · ${list.length}` : ''}`, icon: 'streetlife', node: <div className="veh-lib"><VehicleGroups selected={slot} onPick={openVehicles} /></div>,
+        acts: <button type="button" className="fr-ib" aria-label="Add a vehicle" aria-disabled={!!packBlocked()} onClick={() => { if (!packBlocked()) setAdding(true); }}
+          {...tipAttrs({ name: 'Add a vehicle', hint: packBlocked() || 'A model file (glTF, FBX, OBJ, COLLADA, Blender, or a zip of one), converted and packed' })}><Icon name="car.add" /></button> }}
+      tabs={nodes}
+      view={
+        <main className="viewport-host">
+          <div className={`fmod-stage veh-stage ${edit ? 'veh-editing' : ''}`} ref={box} style={{ cursor: stageCursor }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+            onPointerLeave={() => { setCursor(null); setHover(null); setPointer(null); }} onWheel={wheel} onContextMenu={(e) => e.preventDefault()}>
+            <canvas ref={canvas} />
+            {(!ready || busy || err) && <div className="fmod-wait">{err ? `It could not be shown: ${err}` : busy || 'Loading the vehicles…'}</div>}
+            {brushing && cursor && <div className="veh-brush" style={{ left: cursor.x - t.brush, top: cursor.y - t.brush, width: t.brush * 2, height: t.brush * 2 }} />}
+            {marquee && <div className="veh-marquee" style={{ left: Math.min(marquee[0], marquee[2]), top: Math.min(marquee[1], marquee[3]), width: Math.abs(marquee[2] - marquee[0]), height: Math.abs(marquee[3] - marquee[1]) }} />}
+            {edit && (t.tool === 'line' || t.tool === 'vsel' || (SHAPES.has(t.tool) && !draft)) && <SnapMarks st={stage.current} tool={t.tool === 'vsel' ? 'vsel' : 'line'} hover={hover} chain={t.tool === 'line' ? chain : null} pointer={pointer} />}
+            {edit && drawTool && <DrawMarks st={stage.current} outline={shapeNow?.pts ?? null} first={draft?.a ?? null} face={push ?? pushFace} off={push ? push.n.clone().multiplyScalar(pushNow) : null} label={draft || push ? measure : ''} pointer={pointer} />}
           </div>
-        ) : (
-          <div className="veh-glass fmod-look">
-            <div className="fmod-tools" role="radiogroup" aria-label="Level of detail">
-              {LEVELS.map((name, k) => {
-                const has = !!v?.levels[k] || k === 2;
-                return (
-                  <button key={k} type="button" role="radio" aria-checked={lv === k} className={lv === k ? 'on' : ''} disabled={!has}
-                    title={`${name}: ${LEVEL_WHERE[k]}`} onClick={() => setLevel(k)}>{name.replace(/ \(.*\)/, '')}</button>
-                );
-              })}
-            </div>
-            <span className="veh-sep" />
-            <label title="The paint: the picture's only (in the game each vehicle has its own)">
-              <input type="color" value={look.paint} aria-label="Paint" onChange={(e) => setLook({ ...look, paint: e.target.value })} /></label>
-            <label title="The paint's finish as the game picks it from the paint: metallic (about half the private cars), solid, or older (a duller coat). Trotros, lorries, buses and taxis are never metallic.">
-              <select value={look.finish} onChange={(e) => setLook({ ...look, finish: e.target.value as CarLook['finish'] })} aria-label="Finish">
-                <option value="metallic">Metallic</option><option value="solid">Solid</option><option value="older">Older</option>
-              </select>
-            </label>
-            <span className="veh-sep" />
-            <label title={taxiOk ? 'A taxi: its four wings yellow, its plates yellow' : 'Never a taxi (its Edit tab sets it)'}>
-              <input type="checkbox" checked={look.taxi && taxiOk} disabled={!taxiOk} onChange={(e) => setLook({ ...look, taxi: e.target.checked })} /><span>Taxi</span></label>
-            <label title="The brake lamps lit"><input type="checkbox" checked={look.brake} onChange={(e) => setLook({ ...look, brake: e.target.checked })} /><span>Brakes</span></label>
-            <label title="The driver at the wheel, as posed (the Edit tab poses them)"><input type="checkbox" checked={!!t.driver} disabled={lv !== 0} onChange={(e) => setTk({ driver: e.target.checked ? 'm' : null })} /><span>Driver</span></label>
-            <label title="Night: the lamps lit, the studio dark"><input type="checkbox" checked={look.night} onChange={(e) => setLook({ ...look, night: e.target.checked })} /><span>Night</span></label>
-            <label title="High and Ultra's finish: the paint's clear coat and flakes, reflections, chrome, mirrors, see-through windows with the cabin behind (off: as Medium draws it)">
-              <input type="checkbox" checked={look.gloss} onChange={(e) => setLook({ ...look, gloss: e.target.checked })} /><span>High finish</span></label>
-            <label title={lv === 0 ? 'The windows as High and Ultra draw them near: see-through, the cabin behind (off: closed dark glass, as further out)' : 'The windows are see-through at the near level only'}>
-              <input type="checkbox" checked={look.glass} disabled={lv !== 0 || !look.gloss} onChange={(e) => setLook({ ...look, glass: e.target.checked })} /><span>Glass</span></label>
-            <span className="veh-sep" />
-            <label title={v?.wheels ? 'The front wheels\' steering' : 'Its wheels were not found: they do not steer'}><span>Steer</span>
-              <input type="range" min={-0.6} max={0.6} step={0.01} value={look.steer} disabled={!v?.wheels || lv === 2} onChange={(e) => setLook({ ...look, steer: Number(e.target.value) })} /></label>
-          </div>
-        )}
-        <div className="veh-bar-side veh-bar-r">
-          {edit && (
-            <div className="veh-glass veh-view" role="toolbar" aria-label="View">
-              <button type="button" className={`tool ${t.view === 'finish' ? 'tool-active' : ''}`} title="The car as the game draws it" onClick={() => setTk({ view: 'finish' })}><Icon name="car.finish" /></button>
-              <button type="button" className={`tool ${t.view === 'parts' ? 'tool-active' : ''}`} title="The parts in false colours (the swatches), the wheels tinted" onClick={() => setTk({ view: 'parts' })}><Icon name="car.parts" /></button>
-              {v && !v.built && <button type="button" className={`tool ${t.view === 'panels' ? 'tool-active' : ''}`} aria-pressed={t.view === 'panels'}
-                title="Panels: the doors, the bonnet, the boot and the bumpers (what opens or comes off) each in its colour, the body grey; select triangles and put them in a panel, or draw its outline (again: the parts)"
-                onClick={() => setTk({ view: t.view === 'panels' ? 'parts' : 'panels' })}><Icon name="car.panels" /></button>}
-              {v && !v.built && (
-                <button type="button" className={`tool ${prev.on && previewMade ? 'tool-active' : ''} ${prev.busy ? 'veh-busy' : ''}`} aria-pressed={prev.on && !!previewMade} disabled={prev.busy || !!packBlocked()}
-                  title={packBlocked() || (prev.busy ? 'Packing this car alone…'
-                    : prev.error ? `The preview failed: ${prev.error.split('\n').slice(-1)[0]} (click to try again)`
-                      : previewMade && previewStale ? 'Pack preview: out of date, the edits changed since (click to pack it again)'
-                        : previewMade && prev.on ? 'Pack preview: shown, click for the editor\'s copy'
-                          : 'Pack preview: this car packed alone as the game will have it, from the edits as they are, saved or not (its doors\' trim, the seals between skin and lining, the cut), drawn in place of the editor\'s copy. Nothing in the game changes')}
-                  onClick={previewClick}><Icon name="car.pack" /><span className="veh-tool-label">{prev.busy ? 'Packing…' : 'Pack preview'}</span>
-                  {previewMade && previewStale && !prev.busy && <span className="veh-dot" />}</button>
-              )}
-              <button type="button" className={`tool ${t.wire ? 'tool-active' : ''}`} title="The mesh: its triangles' edges over it" onClick={() => setTk({ wire: !t.wire })}><Icon name="car.mesh" /></button>
-              <button type="button" className={`tool ${t.through ? 'tool-active' : ''}`} aria-pressed={t.through} title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" /></button>
-              {drawn && <span className="veh-count">{drawn.tris.toLocaleString()} tris</span>}
-            </div>
-          )}
-        </div>
-      </div>
-
+          {edit && <Palette items={toolbox} />}
+          <DocCamera tools={[...CAMERA_TOOLS.map((x) => (edit ? btn(x) : { ...btn(x), on: x.id === 'orbit' })).filter((x) => edit || x.id === 'orbit'),
+            { id: 'frame', name: 'Frame the vehicle', icon: 'model.frame', key: 'F', on: false, run: () => { stage.current?.home(); draw(); } }]} />
+          {front && ready && v && <ViewGizmo driver={gizmo} />}
+          {(packing || packOk !== null) && <div className="veh-pack-pop"><PackStatus /></div>}
+        </main>
+      }
+      status={<>
+        {ready && v && studioBox}
+        <span className="push-right" />
+        {drawn && !busy && <span className={edit ? 'veh-count' : 'veh-drawn'}>{drawn.tris.toLocaleString()} triangles · {drawn.calls} draw{drawn.calls === 1 ? '' : 's'}</span>}
+        <button type="button" className="status-tool-btn" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="car.help" size={14} /></button>
+      </>}>
       {help && <VehiclesHelp onClose={() => setHelp(false)} />}
       {asking && <ClosePrompt unsaved={dirty > 0} unpacked={unpacked} onCancel={() => setAsking(false)} onClose={() => { setAsking(false); close(); }} />}
       {adding && <AddVehicle list={list ?? []} onCancel={() => setAdding(false)} onAdded={() => setAdding(false)} />}
       {removing && v && !v.built && <RemovePrompt title={title} id={v.name} onCancel={() => setRemoving(false)} onDone={() => setRemoving(false)} />}
-    </div>
+    </DocShell>
   );
 }
 
@@ -2690,41 +2631,6 @@ function SnapMarks({ st, tool, hover: found, chain, pointer }: { st: VehicleStag
       {at && tool === 'line' && kind !== 'edge' && <circle className={kind === 'mid' ? 'veh-snap-mid' : 'veh-snap-end'} cx={at.x} cy={at.y} r={5.5} />}
       {at && tool === 'line' && <text className="veh-snap-tip" x={at.x + 12} y={at.y + 22}>{name}</text>}
     </svg>
-  );
-}
-
-// ---- a button for several tools, as the main editor's toolbox has them (src/editor/vendor/sculptor/ui/ToolGroupButton.tsx;
-// Kobina, 24 Oct 2026: "group the shape tools, like the tools groups in the main editor tool box that show when you long
-// click"): a click takes the tool on its face (the last chosen), a long press, its corner or a right click lists them all,
-// above it (the bar is at the picture's foot)
-function ToolGroup({ tools, face, on, title, onPick, onOpen }: { tools: { id: Tool; icon: string; label: string }[]; face: Tool; on: boolean; title: string; onPick: (t: Tool) => void; onOpen: (open: boolean) => void }) {
-  const [open, setOpenNow] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null), timer = useRef<number | null>(null), long = useRef(false);
-  const setOpen = (o: boolean) => { setOpenNow(o); onOpen(o); };
-  useDismissOnOutside(open, wrap, () => setOpen(false));
-  const cur = tools.find((x) => x.id === face) ?? tools[0];
-  const endPress = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  return (
-    <div className="tool-group-btn veh-group" ref={wrap}>
-      <button type="button" className={`tool ${on ? 'tool-active' : ''}`} title={`${cur.label} · ${title} (hold for more)`} aria-pressed={on} aria-haspopup="menu" aria-expanded={open}
-        onPointerDown={() => { long.current = false; endPress(); timer.current = window.setTimeout(() => { long.current = true; setOpen(true); }, 350); }}
-        onPointerUp={endPress} onPointerLeave={endPress}
-        onClick={() => { if (!long.current) onPick(cur.id); }}
-        onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
-        <Icon name={cur.icon} />
-      </button>
-      <span className="tgb-tri" title={`${title}: all of them`} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
-      {open && (
-        <div className="tgb-flyout veh-glass" role="menu" aria-label={title}>
-          {tools.map((x) => (
-            <button key={x.id} type="button" role="menuitemradio" aria-checked={x.id === cur.id} className={`tgb-item ${x.id === cur.id ? 'tgb-item-on' : ''}`} title={x.label}
-              onClick={() => { onPick(x.id); setOpen(false); }}>
-              <Icon name={x.icon} /><span>{x.label.replace(/ \(.*$/, '')}</span><kbd className="veh-group-key">{/\((.+?)\)/.exec(x.label)?.[1]}</kbd>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 

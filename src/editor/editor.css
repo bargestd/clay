@@ -202,21 +202,8 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 /* the Blocks tool's Shift-drag rectangle */
 .block-rect { position: fixed; z-index: 50; border: 1px solid #f06808; background: rgba(240, 104, 8, 0.12); pointer-events: none; }
 
-/* the Blocks window (src/editor/ui/BlocksModal.tsx, BlockMap.tsx): no window round it. The map is centre stage, 80% of
-   the screen each way, on a dark backdrop; the title above it, the toolbox below it, the close button in the screen's
-   top right corner, the help in its bottom left. No blur behind it: the view keeps drawing under the backdrop. */
-.bgrid { position: fixed; inset: 0; z-index: 60; background: rgba(9, 10, 13, 0.92); color: var(--text); outline: none; }
-.bgrid-title { position: absolute; top: 0; left: 50%; transform: translateX(-50%); height: 10vh; width: min(80vw, 900px);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; pointer-events: none; }
-.bgrid-title h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: .01em; color: var(--text-strong); }
-.bgrid-title h2 svg { color: var(--accent); }
-.bgrid-title p { margin: 0; max-width: 100%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bgrid-title p b { color: var(--text-strong); font-weight: 600; }
-.bgrid-x { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--text-strong); cursor: pointer; box-shadow: var(--shadow-pop); }
-.bgrid-x:hover { background: var(--accent); border-color: transparent; color: var(--accent-on); }
-.bgrid-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bgrid-map { position: absolute; left: 10vw; top: 10vh; width: 80vw; height: 80vh; }
+/* the Blocks tab's map (src/editor/ui/BlocksModal.tsx, BlockMap.tsx) */
+.bgrid-map { position: absolute; inset: 0; }
 /* the canvas draws only the city (the grid's empty corners are cut out); its edges fade so a panned map does not end
    on a hard line */
 .bgrid-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none;
@@ -225,33 +212,9 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent),
     linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask-composite: intersect; }
 .bgrid-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; pointer-events: none; }
-.bgrid-tools { position: absolute; left: 2vw; right: 2vw; top: 90vh; height: 10vh; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.bgrid-tools > * { pointer-events: auto; }
-.bgrid-box { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 5px; background: var(--panel);
-  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop); }
-.bgrid-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px;
-  background: transparent; color: var(--accent); cursor: pointer; }
-.bgrid-btn:hover:not(:disabled) { background: var(--accent-tint-strong); color: var(--accent-text); }
-.bgrid-btn.on { background: var(--accent); color: var(--accent-on); }
-.bgrid-btn.on:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-on); }
-.bgrid-btn:disabled { opacity: .32; cursor: default; }
-.bgrid-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.bgrid-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--border); }
-.bgrid-anchor { position: relative; display: inline-flex; }
-.bgrid-pop { position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%); z-index: 2; background: var(--panel);
-  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop-up); padding: 10px 12px; font-size: 12px; text-align: left; }
-.bgrid-name { width: 280px; }
-.bgrid-name label { display: flex; flex-direction: column; gap: 6px; }
-.bgrid-name label span { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.bgrid-name input { font: inherit; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
-.bgrid-name input:focus { outline: none; border-color: var(--accent); }
-.bgrid-name p { margin: 8px 0 0; color: var(--muted); }
-.bgrid-lists { width: 340px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.bgrid-lists h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.bgrid-help { position: absolute; left: 14px; bottom: 14px; }
-.bgrid-help .hint-btn { width: 40px; height: 40px; border: 1px solid var(--border); background: var(--panel); color: var(--accent); box-shadow: var(--shadow-pop); }
-.bgrid-help .hint-btn svg { width: 20px; height: 20px; }
-.bgrid-help .hint-btn:hover, .bgrid-help .hint-btn-on { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.bm-name { width: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.bm-name:focus { outline: none; border-color: var(--accent); }
+.bm-info b { color: var(--text-strong); font-weight: 600; }
 .bmod-note { margin: 4px 0; color: var(--muted); font-size: 12px; }
 .bm-list { display: flex; flex-direction: column; gap: 2px; }
 .bm-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: baseline; text-align: left; font: inherit; font-size: 12px;
@@ -259,13 +222,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .bm-row:hover { background: var(--accent-2-tint); }
 .bm-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm-row em { font-style: normal; color: var(--muted); font-size: 11px; }
-@media (max-width: 640px) {
-  .bgrid-map { left: 3vw; width: 94vw; top: 11vh; height: 68vh; }
-  .bgrid-tools { top: 80vh; height: 20vh; align-items: flex-start; padding-top: 8px; }
-  .bgrid-btn { width: 32px; height: 32px; }
-  .bgrid-x { width: 36px; height: 36px; top: 10px; right: 10px; }
-}
-
 /* the blocks' names over the view (src/editor/modules/blocks.tsx Labels3D) */
 .block-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 .block-label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;

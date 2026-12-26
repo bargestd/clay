@@ -15,6 +15,7 @@
 import { useEditor } from './store';
 import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/viewport/zoomShortcut';
 import { seedScene } from '../../../seed';
+import { frontDoc } from '../../../frame/docs';
 import { run } from '../../../frame/commands';
 import { actionOf, comboOf } from '../../../frame/keys';
 import { closeModal, useOpenNow } from '../../../frame/prefs';
@@ -34,6 +35,7 @@ function isTyping() {
   );
 }
 
+const DOC_KEYS = new Set(['save', 'undo', 'redo', 'list', 'settings']);
 let hotkeysInstalled = false;
 
 /**
@@ -71,6 +73,13 @@ export function installHotkeys() {
 
     // (everything else is the keymap's: src/editor/frame/keys.ts, changed in Settings; what each does, commands.ts)
     const combo = comboOf(e);
+    // (a document in front has keys of its own: only the frame's and the shared history's are for here)
+    if (frontDoc()) {
+      const at = actionOf(combo);
+      if (useOpenNow.getState().modal) { if (combo === 'Esc' && !isTyping()) closeModal(); }
+      else if (at && DOC_KEYS.has(at)) { e.preventDefault(); run(at); }
+      return;
+    }
     if (combo === 'Esc') {
       if (isTyping()) return;
       if (useOpenNow.getState().modal) { closeModal(); return; }

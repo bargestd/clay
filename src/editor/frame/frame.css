@@ -223,6 +223,11 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-heard i { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #4aa8ff, #3fe0b0, #ffd21a, #ff4a2b); }
 .fr-heard small { color: var(--fr-t3); width: 74px; text-align: right; }
 .clay .fr-heard:not(:disabled):hover { color: #fff; }
+.fr-hrow { display: flex; align-items: center; gap: 2px; }
+.fr-hrow .fr-heard { flex: 1; min-width: 0; width: auto; }
+.fr-hrow.off .fr-heard { opacity: .5; }
+.clay .fr-hrow .fr-ib { width: 24px; height: 24px; }
+.clay .fr-hrow .fr-ib.on { color: var(--accent-text); }
 
 /* the lines inside a panel stop short of its edges, so they are not taken for the lines between groups */
 .clay .dock-group-body .section { position: relative; border-top-color: transparent; border-bottom-color: transparent; }
@@ -238,3 +243,6 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 /* in a window or the bottom pane a panel's bands are plain: the window is their frame */
 .clay :is(.fr-mod, .fr-low) .panel-group { background: none; border-color: transparent; box-shadow: none; }
 .clay :is(.fr-mod, .fr-low) .panel-group-label { color: var(--fr-t3); }
+
+/* what scrolls inside a small window of the status bar stays under its heading */
+.clay .status-dropup-title { z-index: 3; }

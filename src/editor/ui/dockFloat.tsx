@@ -14,12 +14,12 @@
 //
 // Cost: nothing a frame. A move or a resize writes the window's style directly while the pointer moves and the store
 // once at the end; React draws the windows only when one is opened, docked, raised or let go.
-import { useLayoutEffect, useMemo, useRef, type ComponentType, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ComponentType, type ReactNode, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { EllipsisVertical, PanelRightOpen, PictureInPicture2, X } from 'lucide-react';
 import { Ray } from 'three';
-import { MAX_GROUPS, groupOf, useDock } from '../frame/dock';
+import { MAX_GROUPS, createDock, groupOf, useDock, type Layout, type UseDock } from '../frame/dock';
 import { openWide, useFrame, useOpenNow } from '../frame/prefs';
 import { dropAt, hoverAt, showGhost } from '../frame/dockDrag';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
@@ -47,27 +47,26 @@ interface FloatState {
   raise(id: string): void;
 }
 
-const KEY = 'accra.dockFloat.v1';
 const MIN_W = 280, MIN_H = 180;
 
-function load(): Pick<FloatState, 'wins' | 'order'> {
+function load(key: string): Pick<FloatState, 'wins' | 'order'> {
   try {
-    const j = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Pick<FloatState, 'wins' | 'order'> | null;
+    const j = JSON.parse(localStorage.getItem(key) ?? 'null') as Pick<FloatState, 'wins' | 'order'> | null;
     if (j && typeof j.wins === 'object' && Array.isArray(j.order)) return { wins: j.wins, order: j.order.filter((id) => j.wins[id]) };
   } catch { /* none kept */ }
   return { wins: {}, order: [] };
 }
 
-export const useFloat = create<FloatState>((set, get) => {
+const createFloat = (key: string, dock: UseDock) => create<FloatState>((set, get) => {
   const commit = (wins: Record<string, FloatRect>, order: string[]) => {
     set({ wins, order });
-    try { localStorage.setItem(KEY, JSON.stringify({ wins, order })); } catch { /* private mode */ }
+    try { localStorage.setItem(key, JSON.stringify({ wins, order })); } catch { /* private mode */ }
   };
   return {
-    ...load(),
+    ...load(key),
     popOut: (id, at) => commit({ ...get().wins, [id]: at }, [...get().order.filter((x) => x !== id), id]),
     // (back in its group, shown)
-    dockBack: (id) => { get().shut(id); useDock.getState().show(id); },
+    dockBack: (id) => { get().shut(id); dock.getState().show(id); },
     shut: (id) => {
       const { [id]: _gone, ...wins } = get().wins;
       commit(wins, get().order.filter((x) => x !== id));
@@ -77,17 +76,33 @@ export const useFloat = create<FloatState>((set, get) => {
   };
 });
 
+// ---------------------------------------------------------------------------------------------------- a dock's kit
+
+/** one editor's dock: its groups, its windows, what its tabs are called, and each tab's content element, made once and
+ *  moved between the dock and its window. The city has one, and so has each kind of document (frame/DocShell.tsx) */
+export interface DockKit {
+  id: string;
+  useDock: UseDock;
+  useFloat: ReturnType<typeof createFloat>;
+  info: Map<string, { title: string; icon: string; C?: ComponentType }>;
+  slots: Map<string, HTMLDivElement>;
+}
+const kitOf = (id: string, dock: UseDock, key: string): DockKit => ({ id, useDock: dock, useFloat: createFloat(key, dock), info: new Map(), slots: new Map() });
+export const cityKit = kitOf('city', useDock, 'accra.dockFloat.v1');
+export const makeKit = (id: string, first: (tabs: readonly string[]) => Layout): DockKit => kitOf(id, createDock(`accra.dock.${id}`, first), `accra.dockFloat.${id}`);
+/** the dock what is drawn here belongs to */
+export const KitCtx = createContext<DockKit>(cityKit);
+export const useFloat = cityKit.useFloat;
+
 // ---------------------------------------------------------------------------------------------------- the slots
 
-/** each tab's content element: made once, moved between the dock and its window */
-const slots = new Map<string, HTMLDivElement>();
-function slotFor(id: string): HTMLDivElement {
-  let el = slots.get(id);
+function slotFor(id: string, kit: DockKit): HTMLDivElement {
+  let el = kit.slots.get(id);
   if (!el) {
     el = document.createElement('div');
     el.className = 'dock-slot';
     el.dataset.tab = id;
-    slots.set(id, el);
+    kit.slots.set(id, el);
   }
   return el;
 }
@@ -96,40 +111,37 @@ function slotFor(id: string): HTMLDivElement {
  *  the box round it listens on its nearest `.dock-slot` and looks again */
 export const DOCK_MOVED = 'accra:dock-moved';
 
-/** the tabs' own components, by id (dockTabs.ts docked) */
-const raw = new Map<string, { title: string; icon: string; C: ComponentType }>();
-
 /** lends a tab's slot a place in the page (the dock's pane, or its window) */
 export function SlotHost({ id, className }: { id: string; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), kit = useContext(KitCtx);
   useLayoutEffect(() => {
-    const host = ref.current, el = slotFor(id);
+    const host = ref.current, el = slotFor(id, kit);
     if (!host) return;
     host.appendChild(el);
     // (content that measures the scroll box round it, as Layers' windowed rows do, finds it again: DOCK_MOVED)
     el.dispatchEvent(new Event(DOCK_MOVED, { bubbles: false }));
     return () => { if (el.parentNode === host) host.removeChild(el); };
-  }, [id]);
+  }, [id, kit]);
   return <div ref={ref} className={className ?? 'dock-slot-host'} />;
 }
 
 /** what a tab is called, its icon and what it draws (dockTabs.ts makes these known); the dock, a window, the list's pane
  *  and the frame's own windows each show it with SlotHost */
 export function docked(id: string, title: string, icon: string, C: ComponentType): ComponentType {
-  raw.set(id, { title, icon, C });
+  cityKit.info.set(id, { title, icon, C });
   function Docked() { return <SlotHost id={id} />; }
   Docked.displayName = `Docked(${id})`;
   return Docked;
 }
-export const tabInfo = (id: string): { title: string; icon: string } => raw.get(id) ?? { title: id, icon: 'group' };
+export const tabInfo = (id: string, kit: DockKit = cityKit): { title: string; icon: string } => kit.info.get(id) ?? { title: id, icon: 'group' };
 
 /** bring what tab `id` shows on screen: its window in front, its tab in the dock, or, for Assets and Sounds, where they
  *  open; `soft` leaves a dismissed tab dismissed (a tool or a pick asked, not the person) */
-export function showTab(id: string, soft = false): void {
-  const f = useFloat.getState(), d = useDock.getState();
+export function showTab(id: string, soft = false, kit: DockKit = cityKit): void {
+  const f = kit.useFloat.getState(), d = kit.useDock.getState();
   if (f.wins[id]) f.raise(id);
   else if (d.tabs.includes(id)) { if (soft) d.reveal(id); else d.show(id); }
-  else if ((id === 'assets' || id === 'sound') && !soft) openWide(id);
+  else if (kit === cityKit && (id === 'assets' || id === 'sound') && !soft) openWide(id);
 }
 
 /** every tab showing (in an open group, or in a window), drawn into its slot. Mounted after the docks and the windows,
@@ -145,9 +157,17 @@ export function TabPortals() {
     if (list) ids.add('layers');
     if (modal) ids.add(modal);
     if (low) ids.add(low);
-    return [...ids].filter((id) => raw.has(id));
+    return [...ids].filter((id) => cityKit.info.has(id));
   }, [groups, wins, list, modal, low]);
-  return <>{shown.map((id) => { const { C } = raw.get(id)!; return createPortal(<C />, slotFor(id), id); })}</>;
+  return <>{shown.map((id) => { const C = cityKit.info.get(id)!.C!; return createPortal(<C />, slotFor(id, cityKit), id); })}</>;
+}
+/** the same for a document's dock, whose tabs are drawn by the document (`list`: the list's pane is open) */
+export function KitPortals({ nodes, list }: { nodes: Record<string, ReactNode>; list: boolean }) {
+  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
+  const ids = new Set<string>(Object.keys(wins));
+  for (const g of groups) if (g.active) ids.add(g.active);
+  if (list) ids.add('layers');
+  return <>{[...ids].filter((id) => id in nodes).map((id) => createPortal(nodes[id], slotFor(id, kit), id))}</>;
 }
 
 // ---------------------------------------------------------------------------------------------------- the button
@@ -164,23 +184,24 @@ function firstRect(id: string, from?: Element | null): FloatRect {
 }
 
 /** a docked tab into a window of its own, at `at` (its head under the pointer that dropped it) or by its group */
-export function popOutTab(id: string, from?: Element | null, at?: { x: number; y: number }): void {
+export function popOutTab(id: string, from?: Element | null, at?: { x: number; y: number }, kit: DockKit = cityKit): void {
   const r = firstRect(id, from);
   if (at) { r.x = Math.max(8, Math.min(at.x - 70, innerWidth - r.w - 8)); r.y = Math.max(8, Math.min(at.y - 18, innerHeight - 120)); }
-  useFloat.getState().popOut(id, r);
-  const d = useDock.getState(), g = groupOf(d, id);
+  kit.useFloat.getState().popOut(id, r);
+  const d = kit.useDock.getState(), g = groupOf(d, id);
   if (g?.active === id) d.shut(g.id);
 }
 
 /** a tab put away until it is ticked again in the Clay menu */
-export function dismissTab(id: string): void { useFloat.getState().shut(id); useDock.getState().dismiss(id); }
+export function dismissTab(id: string, kit: DockKit = cityKit): void { kit.useFloat.getState().shut(id); kit.useDock.getState().dismiss(id); }
 /** a group and its tabs put away; the windows of its tabs stay open */
-export const dismissGroup = (id: string): void => useDock.getState().dismissGroup(id, new Set(Object.keys(useFloat.getState().wins)));
+export const dismissGroup = (id: string, kit: DockKit = cityKit): void => kit.useDock.getState().dismissGroup(id, new Set(Object.keys(kit.useFloat.getState().wins)));
 
 export function PopOutButton({ id, title }: { id: string; title: string }) {
+  const kit = useContext(KitCtx);
   return (
     <button type="button" className="dock-group-action" title={`Pop ${title} out into a window`} aria-label={`Pop ${title} out into a window`}
-      onClick={(e) => popOutTab(id, e.currentTarget)}>
+      onClick={(e) => popOutTab(id, e.currentTarget, undefined, kit)}>
       <PictureInPicture2 size={14} />
     </button>
   );
@@ -191,44 +212,44 @@ export function PopOutButton({ id, title }: { id: string; title: string }) {
 // button for controlling them"): Clay's context menu, opened under the button
 
 /** "Group 2: Graphs" */
-export const groupName = (i: number, tabs: readonly string[]): string => `Group ${i + 1}${tabs.length ? `: ${tabs.map((t) => tabInfo(t).title).slice(0, 2).join(', ')}${tabs.length > 2 ? '…' : ''}` : ''}`;
+export const groupName = (i: number, tabs: readonly string[], kit: DockKit = cityKit): string => `Group ${i + 1}${tabs.length ? `: ${tabs.map((t) => tabInfo(t, kit).title).slice(0, 2).join(', ')}${tabs.length > 2 ? '…' : ''}` : ''}`;
 
 /** the work area a window may fill: the editor's workspace, under the toolbar and over the status bar */
-function workArea(): FloatRect {
-  const r = document.querySelector('.clay .workspace')?.getBoundingClientRect();
+function workArea(kit: DockKit): FloatRect {
+  const r = document.querySelector(`.workspace[data-kit="${kit.id}"]`)?.getBoundingClientRect();
   return r && r.width > 0 ? { x: Math.round(r.left) + 6, y: Math.round(r.top) + 6, w: Math.round(r.width) - 12, h: Math.round(r.height) - 12 }
     : { x: 8, y: 48, w: innerWidth - 16, h: innerHeight - 88 };
 }
 
 /** every window docked back, every tab where it began */
-export function resetDocks(): void {
-  const f = useFloat.getState();
+export function resetDocks(kit: DockKit = cityKit): void {
+  const f = kit.useFloat.getState();
   for (const id of Object.keys(f.wins)) f.shut(id);
-  useDock.getState().reset();
+  kit.useDock.getState().reset();
 }
 
-export function dockSections(): MenuSection {
-  const out = Object.keys(useFloat.getState().wins).length, n = useDock.getState().groups.length;
+export function dockSections(kit: DockKit = cityKit): MenuSection {
+  const out = Object.keys(kit.useFloat.getState().wins).length, n = kit.useDock.getState().groups.length;
   return { id: 'docks', label: 'Dock', items: [
-    { id: 'addgroup', kind: MENU_ITEM.ACTION, label: `New group (${n} of ${MAX_GROUPS})`, icon: 'plus', disabled: n < MAX_GROUPS ? undefined : `${MAX_GROUPS} is the most there can be`, run: () => useDock.getState().addGroup() },
+    { id: 'addgroup', kind: MENU_ITEM.ACTION, label: `New group (${n} of ${MAX_GROUPS})`, icon: 'plus', disabled: n < MAX_GROUPS ? undefined : `${MAX_GROUPS} is the most there can be`, run: () => kit.useDock.getState().addGroup() },
     { id: 'allback', kind: MENU_ITEM.ACTION, label: 'Dock every window back', icon: 'dockBack',
-      disabled: out ? undefined : 'No tab is in a window of its own', run: () => { const f = useFloat.getState(); for (const id of Object.keys(f.wins)) f.dockBack(id); } },
-    { id: 'reset', kind: MENU_ITEM.ACTION, label: 'Put every tab back where it began', icon: 'dockReset', run: resetDocks },
+      disabled: out ? undefined : 'No tab is in a window of its own', run: () => { const f = kit.useFloat.getState(); for (const id of Object.keys(f.wins)) f.dockBack(id); } },
+    { id: 'reset', kind: MENU_ITEM.ACTION, label: 'Put every tab back where it began', icon: 'dockReset', run: () => resetDocks(kit) },
   ] };
 }
 
 /** the menu of tab `id`, docked in group `group` or (none) in its window */
-export function openDockMenu(id: string, at: { x: number; y: number }, group?: string): void {
-  const f = useFloat.getState(), d = useDock.getState();
+export function openDockMenu(id: string, at: { x: number; y: number }, group?: string, kit: DockKit = cityKit): void {
+  const f = kit.useFloat.getState(), d = kit.useDock.getState();
   const home = groupOf(d, id)?.id, win = f.wins[id];
   const items: MenuItem[] = [];
-  if (group) items.push({ id: 'pop', kind: MENU_ITEM.ACTION, label: 'Pop out into a window', icon: 'popOut', run: () => popOutTab(id, document.querySelector(`[data-dock-menu="${id}"]`)) });
+  if (group) items.push({ id: 'pop', kind: MENU_ITEM.ACTION, label: 'Pop out into a window', icon: 'popOut', run: () => popOutTab(id, document.querySelector(`[data-dock-menu="${id}"]`), undefined, kit) });
   else items.push({ id: 'back', kind: MENU_ITEM.ACTION, label: 'Dock it back', icon: 'dockBack', run: () => f.dockBack(id) });
-  const to = (g: string) => { useFloat.getState().shut(id); useDock.getState().move(id, g); };
+  const to = (g: string) => { kit.useFloat.getState().shut(id); kit.useDock.getState().move(id, g); };
   items.push({
     id: 'move', kind: MENU_ITEM.SUBMENU, label: group ? 'Move to' : 'Dock it into', icon: 'dockMove',
     items: [
-      ...d.groups.map((g, i) => ({ id: `to-${g.id}`, kind: MENU_ITEM.RADIO, label: groupName(i, g.tabs.filter((t) => t !== id)), checked: home === g.id, run: () => to(g.id) })),
+      ...d.groups.map((g, i) => ({ id: `to-${g.id}`, kind: MENU_ITEM.RADIO, label: groupName(i, g.tabs.filter((t) => t !== id), kit), checked: home === g.id, run: () => to(g.id) })),
       ...(d.groups.length < MAX_GROUPS ? [{ id: 'to-new', kind: MENU_ITEM.ACTION, label: 'A new group', icon: 'plus', run: () => to('new') }] : []),
     ],
   });
@@ -237,12 +258,12 @@ export function openDockMenu(id: string, at: { x: number; y: number }, group?: s
   } else if (win) {
     items.push(win.prev
       ? { id: 'restore', kind: MENU_ITEM.ACTION, label: 'Restore its size', icon: 'restoreSize', run: () => f.place(id, { ...win.prev! }) }
-      : { id: 'fill', kind: MENU_ITEM.ACTION, label: 'Fill the work area', icon: 'fillArea', run: () => f.place(id, { ...workArea(), prev: { x: win.x, y: win.y, w: win.w, h: win.h } }) });
+      : { id: 'fill', kind: MENU_ITEM.ACTION, label: 'Fill the work area', icon: 'fillArea', run: () => f.place(id, { ...workArea(kit), prev: { x: win.x, y: win.y, w: win.w, h: win.h } }) });
     items.push({ id: 'centre', kind: MENU_ITEM.ACTION, label: 'Back to its first size, in the middle', icon: 'centre', run: () => f.place(id, firstRect(id)) });
   }
-  const away: MenuItem[] = [{ id: 'gone', kind: MENU_ITEM.ACTION, label: `Dismiss ${tabInfo(id).title}`, icon: 'x', run: () => dismissTab(id) }];
-  if (group) away.push({ id: 'gonegroup', kind: MENU_ITEM.ACTION, label: 'Dismiss this group', icon: 'x', disabled: d.groups.length > 1 || d.groups[0].tabs.length ? undefined : 'It is the last one, and empty', run: () => dismissGroup(group) });
-  menuAt([{ id: 'tab', label: tabInfo(id).title, items }, { id: 'away', items: away }, dockSections()], at);
+  const away: MenuItem[] = [{ id: 'gone', kind: MENU_ITEM.ACTION, label: `Dismiss ${tabInfo(id, kit).title}`, icon: 'x', run: () => dismissTab(id, kit) }];
+  if (group) away.push({ id: 'gonegroup', kind: MENU_ITEM.ACTION, label: 'Dismiss this group', icon: 'x', disabled: d.groups.length > 1 || d.groups[0].tabs.length ? undefined : 'It is the last one, and empty', run: () => dismissGroup(group, kit) });
+  menuAt([{ id: 'tab', label: tabInfo(id, kit).title, items }, { id: 'away', items: away }, dockSections(kit)], at);
 }
 /** a menu of the frame's at a point of the page */
 export function menuAt(sections: MenuSection[], at: { x: number; y: number }): void {
@@ -251,20 +272,21 @@ export function menuAt(sections: MenuSection[], at: { x: number; y: number }): v
 }
 
 /** a dock or window head's right-click: the tab's menu where the pointer is (Kobina, 12 Dec 2026) */
-export function dockHeadMenu(id: string, group?: string) {
+export function dockHeadMenu(id: string, group?: string, kit: DockKit = cityKit) {
   return (e: RMouseEvent) => {
     e.preventDefault();
-    openDockMenu(id, { x: e.clientX, y: e.clientY }, group);
+    openDockMenu(id, { x: e.clientX, y: e.clientY }, group, kit);
   };
 }
 
 /** the menu button: after a dock group's minimise button, and in a window's head after its Dock back button; a left
  *  or a right click opens it under the button */
 export function DockMenuButton({ id, group, title, className }: { id: string; group?: string; title: string; className?: string }) {
+  const kit = useContext(KitCtx);
   // (under the button, its right edges in line)
   const open = (b: HTMLElement) => {
     const r = b.getBoundingClientRect();
-    openDockMenu(id, { x: Math.round(r.right - 200), y: Math.round(r.bottom + 4) }, group);
+    openDockMenu(id, { x: Math.round(r.right - 200), y: Math.round(r.bottom + 4) }, group, kit);
   };
   return (
     <button
@@ -288,8 +310,8 @@ type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
 const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
 function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
-  const t = raw.get(id);
-  const place = useFloat((s) => s.place), raise = useFloat((s) => s.raise), dockBack = useFloat((s) => s.dockBack);
+  const kit = useContext(KitCtx), t = kit.info.get(id);
+  const place = kit.useFloat((s) => s.place), raise = kit.useFloat((s) => s.raise), dockBack = kit.useFloat((s) => s.dockBack);
   const ref = useRef<HTMLDivElement>(null);
   // (kept on the screen when the page is smaller than when it was placed)
   const w = Math.max(MIN_W, Math.min(at.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(at.h, innerHeight - 16));
@@ -325,7 +347,7 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
-      if (to) { useFloat.getState().shut(id); useDock.getState().move(id, to.group, to.before); return; }
+      if (to) { kit.useFloat.getState().shut(id); kit.useDock.getState().move(id, to.group, to.before); return; }
       place(id, now);
     };
     target.addEventListener('pointermove', move);
@@ -337,7 +359,7 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
   return (
     <div ref={ref} className="dfw" role="dialog" aria-label={t.title} style={{ left: x, top: y, width: w, height: h, zIndex: 60 + z }}
       onPointerDownCapture={() => raise(id)}>
-      <header className="dfw-head" onPointerDown={(e) => drag(e, 'move')} onContextMenu={dockHeadMenu(id)} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) dockBack(id); }}
+      <header className="dfw-head" onPointerDown={(e) => drag(e, 'move')} onContextMenu={dockHeadMenu(id, undefined, kit)} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) dockBack(id); }}
         title="Drag to move, or onto a group to dock it there; double-click to dock it back; right-click for its menu">
         <Icon name={t.icon} size={14} />
         <span className="dfw-title">{t.title}</span>
@@ -345,7 +367,7 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
           <PanelRightOpen size={15} />
         </button>
         <DockMenuButton id={id} title={t.title} className="dfw-btn" />
-        <button type="button" className="dfw-btn" title={`Dismiss ${t.title}: tick it again in the Clay menu, Dock tabs`} aria-label={`Dismiss ${t.title}`} onClick={() => dismissTab(id)}>
+        <button type="button" className="dfw-btn" title={`Dismiss ${t.title}: tick it again in the Clay menu, Dock tabs`} aria-label={`Dismiss ${t.title}`} onClick={() => dismissTab(id, kit)}>
           <X size={15} />
         </button>
       </header>
@@ -357,7 +379,7 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
 
 /** the tabs popped out, each in its window (App.tsx, with the docks) */
 export function FloatingDockWindows() {
-  const wins = useFloat((s) => s.wins), order = useFloat((s) => s.order);
+  const kit = useContext(KitCtx), wins = kit.useFloat((s) => s.wins), order = kit.useFloat((s) => s.order);
   // (in a steady order, their stacking by z: raising one moves no element, so nothing in it is disturbed)
   return <>{Object.keys(wins).sort().map((id) => <FloatWindow key={id} id={id} at={wins[id]} z={Math.max(0, order.indexOf(id))} />)}</>;
 }

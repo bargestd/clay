@@ -12,6 +12,7 @@
 // world.json `assetFiles` at the editor's next Save); a new model made in the game is placed where it was made, the
 // first time it is saved. Any model in hand (a landmark, a host's document) can be added to the library as a copy.
 // Nothing here runs in the game: the editor's only (the shipped build has none).
+import { leaving } from './leave';
 import * as THREE from 'three';
 import { useEditor } from '@sculptor/state/store';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
@@ -42,7 +43,8 @@ function opened(open: ModelOpen, doc: Doc, status: string): void {
 }
 
 /** a new model, empty: alone in the studio, or in the game at the middle of the view */
-export function newModel(where: ModelOpen['where'] = 'window'): void {
+export function newModel(where: ModelOpen['where'] = 'window'): void { leaving(() => makeNew(where)); }
+function makeNew(where: ModelOpen['where']): void {
   const open: ModelOpen = { kind: 'asset', id: '', level: 'full', stem: 'new-model', title: 'New model', where, asset: '', ...(where === 'world' ? { spot: spotHere() } : {}) };
   const doc: Doc = { order: [], objs: {}, deleted: [] };
   // (made, not opened: a new model has nothing to save until something is drawn)
@@ -94,6 +96,9 @@ export function openModelFile(where: ModelOpen['where'] = 'window', f?: File): v
     input.click();
     return;
   }
+  leaving(() => openRead(where, f));
+}
+function openRead(where: ModelOpen['where'], f: File): void {
   const title = titleOf(f.name);
   const open: ModelOpen = { kind: 'asset', id: '', level: 'full', stem: f.name.replace(/\.glb$/i, ''), title, where, asset: '', ...(where === 'world' ? { spot: spotHere() } : {}) };
   useModel.setState({ open, loading: `Opening ${f.name}…`, doc: null, saved: null, ...fresh(), status: '' });
@@ -117,6 +122,10 @@ export function canOpenAsset(id: string): boolean {
 export function openAssetModel(id: string, where: ModelOpen['where'] = 'window', place?: string): void {
   const def = assetStore.get(id);
   if (!def || !canOpenAsset(id)) { useEditor.getState().setStatus(`${def?.name ?? id}: no model file to open (made in code, or an arrangement)`); return; }
+  leaving(() => openDef(def, where, place));
+}
+function openDef(def: NonNullable<ReturnType<typeof assetStore.get>>, where: ModelOpen['where'], place?: string): void {
+  const id = def.id;
   const stem = def.url!.replace(/\?.*$/, '').replace(/^.*\//, '').replace(/\.glb$/i, '');
   const open: ModelOpen = { kind: 'asset', id, level: 'full', stem, title: def.name, where, asset: def.category === 'Imported' ? id : '' };
   useModel.setState({ open, loading: `Opening ${def.name}…`, doc: null, saved: null, ...fresh(), status: '' });

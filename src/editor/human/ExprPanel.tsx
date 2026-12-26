@@ -186,7 +186,6 @@ export function ExprOptions({ editor }: { editor: HumanEditor }) {
   const info = editor.topologyNow()?.expressions;
   const cap = info ? ageCap(info, age) : 1;
   return (<>
-    <span className="chm-opt"><Icon name="chm.expr" size={14} /><span>Expression</span></span>
     <span className="veh-hint">{clip === 'cycle' ? 'Cycle' : clip === 'talk' ? 'Talk' : PRESET_TITLES[preset ?? 'neutral']}</span>
     <label className="switch-row mdl-sw" title="Idle life (I): blinks, small eye movements and breathing"><span>Idle life</span>
       <button type="button" role="switch" aria-checked={idle} className={`sw${idle ? ' on' : ''}`} onClick={() => useExpr.setState({ idle: !idle })}><i /></button></label>

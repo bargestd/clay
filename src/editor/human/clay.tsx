@@ -4,10 +4,11 @@
 //   settings.humans (ui-spec.md §7). In the sandbox that POST keeps settings.humans alone, in data/edits
 //   (tools/sandbox-server.mjs); Clay's own world.json is never written.
 // - addAssetSection: "Open Adam" in the Assets panel; the row's pane has the button too.
-// - The window is a React root of its own on <body> (`fmod` is fixed, over Clay's #ui), shown while the editor is open,
-//   with the game held still under it (useHoldGame), as the People window is.
+// - The window is a document of the editor's frame, a tab beside the city (src/editor/frame/docs.ts), its own React root
+//   drawing into Clay's #ui while the editor is open, with the game held still under it while it is in front.
 // Imported by the sandbox's street page before Clay's main.ts, so the module is registered before the editor seeds.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
@@ -18,7 +19,8 @@ import { addAssetSection } from '../extensions';
 import { useHoldGame } from '../hold';
 import { button, custom, note, type Items } from '../ui/panel/items';
 import { HUMANS, HumanEditor, charactersOf, humansRow } from './model';
-import { HumanWindow } from './HumanWindow';
+import { bringFront, useDoc } from '../frame/docs';
+import { ADAM, HumanWindow, adamKit } from './HumanWindow';
 
 const useOpen = create<{ open: boolean }>(() => ({ open: false }));
 let root: Root | null = null;
@@ -33,6 +35,7 @@ export function openAdam(): void {
     root.render(<AdamRoot />);
   }
   useOpen.setState({ open: true });
+  bringFront(ADAM);
 }
 
 export function closeAdam(): void { useOpen.setState({ open: false }); }
@@ -40,16 +43,20 @@ export function closeAdam(): void { useOpen.setState({ open: false }); }
 function AdamRoot() {
   const open = useOpen((s) => s.open);
   const editing = useEditor((s) => s.editing);
-  const shown = open && editing;
-  useHoldGame('adam', shown);
-  return shown ? <Shown /> : null;
+  const shutter = useRef<(() => void) | null>(null);
+  // (its tab stays while the game is played; behind another tab the window waits, and the game is let go)
+  const front = useDoc(ADAM, open ? { title: 'Adam', icon: 'chm.human', kit: adamKit, close: () => { if (!shutter.current) { closeAdam(); return; } bringFront(ADAM); shutter.current(); } } : null);
+  const shown = open && editing, ui = document.getElementById('ui');
+  useHoldGame('adam', shown && front);
+  // (in the editor's own layer, under what the top bar opens)
+  return !shown ? null : ui ? createPortal(<Shown front={front} shutter={shutter} />, ui) : <Shown front={front} shutter={shutter} />;
 }
 
 /** the window and its worker, made when it opens and let go when it shuts */
-function Shown() {
+function Shown({ front, shutter }: { front: boolean; shutter: { current: (() => void) | null } }) {
   const [editor] = useState(() => new HumanEditor());
-  useEffect(() => () => editor.dispose(), [editor]);
-  return <HumanWindow editor={editor} onClose={closeAdam} save={saveAll} saved={savedHumans} saveTo="the world edits (settings.humans)" />;
+  useEffect(() => () => { shutter.current = null; editor.dispose(); }, [editor, shutter]);
+  return <HumanWindow editor={editor} front={front} shutter={shutter} onClose={closeAdam} save={saveAll} saved={savedHumans} saveTo="the world edits (settings.humans)" />;
 }
 
 /** the characters as Save last wrote them: the world edits' settings.humans (humansModule's save) */
@@ -65,7 +72,7 @@ function AssetSection() {
   return (
     <div className="chm-asset">
       <p className="veh-note">{n ? `${n} character${n === 1 ? '' : 's'}` : 'No characters yet'}: parametric people, made in a window of their own.</p>
-      <button type="button" className="tool wide" onClick={openAdam}>Open Adam</button>
+      <button type="button" className="car-btn chm-open" onClick={openAdam}>Open Adam</button>
     </div>
   );
 }
@@ -74,7 +81,7 @@ function pane(): Items {
   const n = count();
   return [
     note(`Adam's characters: ${n || 'none yet'}. Each is a DNA (age, sex, build, proportions, face); Save writes them to the world edits.`, { inline: true }),
-    custom('chm-open', () => <button type="button" className="tool wide" onClick={openAdam}>Open Adam</button>),
+    custom('chm-open', () => <button type="button" className="car-btn chm-open" onClick={openAdam}>Open Adam</button>),
   ];
 }
 

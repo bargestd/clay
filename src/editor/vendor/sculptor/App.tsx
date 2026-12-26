@@ -21,6 +21,7 @@ import { placeAsset } from '../../modules/assets';
 import { FloatingDockWindows, TabPortals, showTab } from '../../ui/dockFloat';
 import { useDock } from '../../frame/dock';
 import { DockPanels, DockRail, ListPane, dockVars } from '../../frame/DockSide';
+import { CITY, useDocs } from '../../frame/docs';
 import { Find } from '../../frame/Find';
 import { registerFrameIcons } from '../../frame/icons';
 import { installKeys } from '../../frame/keys';
@@ -74,7 +75,7 @@ export default function App() {
    * navigated away from. A multi-selection follows its first member, which is
    * also the entity the options bar and the Inspector describe.
    */
-  const modelOpen = useModel((m) => m.open !== null);
+  const modelOpen = useModel((m) => m.open !== null), modelWorld = useModel((m) => m.open?.where === 'world'), front = useDocs((d) => d.front);
   const primaryId = useEditor((s) => s.selectedIds[0] ?? null);
   useEffect(() => {
     if (!ready || primaryId === null) return;
@@ -107,17 +108,19 @@ export default function App() {
 
   if (!ready) return null;
   // (Accra Flight, Kobina 19 Nov 2026: while a model is open in the model editor, whose window covers the editor, the
-  // main editor's toolbox, options and docks are not kept mounted)
-  const chrome = editing && !modelOpen;
+  // main editor's toolbox, options and docks are not kept mounted; under any other document they are as they were)
+  const chrome = editing && !(modelOpen && front === 'model'), covered = front !== CITY;
+  // (a model edited where it stands: the game's view under it takes the pointer)
+  const inGame = front === 'model' && modelWorld;
 
   return (
     <div className={`editor clay ${editing ? 'editing' : 'playing'} ${calm ? 'fr-calm' : ''}`} style={{ '--fr-tl': `${size}px` } as CSSProperties}>
-      {chrome && <TopBar />}
+      {editing && <TopBar />}
       {chrome && <ToolOptions />}
       {/* Every pane's width rides as a CSS custom property rather than as a
           width on each element: a resize drag then only has to touch this one
           node, which is what keeps it off React's render path entirely. */}
-      <div className="workspace" style={dockVars(widths)}>
+      <div className="workspace" data-kit="city" inert={editing && covered && !inGame} style={dockVars(widths)}>
         {chrome && <ListPane />}
         {/* (Accra Flight: the canvas fills this box and takes its cursor per tool from CSS, src/editor/editor.css:
             Clay baked its tool glyphs into cursors with renderToStaticMarkup, a render inside this one) */}
@@ -146,10 +149,10 @@ export default function App() {
       </div>
       {/* (Accra Flight: the tabs popped out, then every tab showing drawn into its own element, last, so the docks and
           the windows have put those elements in the page before what is drawn there measures itself) */}
-      {chrome && <FloatingDockWindows />}
-      {chrome && <WideWindow />}
-      {chrome && <Settings />}
-      {chrome && <Find />}
+      {chrome && !covered && <FloatingDockWindows />}
+      {chrome && !covered && <WideWindow />}
+      {editing && <Settings />}
+      {chrome && !covered && <Find />}
       {chrome && <TabPortals />}
       <StatusBar />
       <ContextMenuHost />

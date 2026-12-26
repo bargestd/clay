@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type * as THREE from 'three';
 import type { MeshArrays } from '../carMesh';
 import { docTris, useModel, type Doc } from './doc';
+import { leaving } from './leave';
 import type { Session } from './session';
 import type { ModelStage, Placer } from './stage';
 import type { Studio } from './studio';
@@ -54,8 +55,6 @@ export interface ModelHost {
   mount?(kit: { studio: Studio; stage: ModelStage; session: Session }): () => void;
   /** tabs of its own by key (the landmark's Model tab is not shown) */
   tabs?: Record<string, HostTab>;
-  /** where its tabs sit the first time (the zone of each, by key: lt, lb, rt, rb) */
-  zones?: Record<string, 'lt' | 'lb' | 'rt' | 'rb'>;
   /** a key the host takes before the editor's own (true: taken) */
   key?(e: KeyboardEvent): boolean;
   /** what the camera frames as it opens (else the objects) */
@@ -80,6 +79,10 @@ export const hostNow = (): ModelHost | null => (useModel.getState().open?.kind =
 
 /** a host's document opened in the editor's window */
 export function openHosted(h: ModelHost): void {
+  // (the same one opened again, its edits let go: what it was is not asked about)
+  if (now && now.file === h.file) take(h); else leaving(() => take(h));
+}
+function take(h: ModelHost): void {
   if (now && now !== h) now.closed?.();
   now = h;
   const open = { kind: 'host' as const, id: h.file, level: 'full' as const, stem: h.file, title: h.title, where: 'window' as const };

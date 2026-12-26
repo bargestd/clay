@@ -142,6 +142,8 @@ export function HairStage({ slot }: { slot: number }) {
   return <HairFrame key={`${slot}:${gen}`} slot={slot} gen={gen} />;
 }
 
+/** the narrowest page his editor's panels fit side by side on (px) */
+const ROOM = 1240;
 function HairFrame({ slot, gen }: { slot: number; gen: number }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [src] = useState(() => {
@@ -162,9 +164,20 @@ function HairFrame({ slot, gen }: { slot: number; gen: number }) {
     return () => removeEventListener('storage', on);
   }, [slot]);
   const wide = useHairUi((u) => u.wide);
+  // (his panels lie over each other on a page narrower than this: between the list and the dock it is drawn smaller)
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: ROOM, h: 800 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => { if (el.clientWidth) setSize({ w: el.clientWidth, h: el.clientHeight }); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const k = Math.min(1, size.w / ROOM);
   return (
-    <div className={`hair-frame ${wide ? 'wide' : ''}`}>
-      <iframe ref={frame} className="hair-editor" src={src} title="Hair editor" onLoad={() => void atStreetLevel(frame.current)} />
+    <div ref={box} className={`hair-frame ${wide ? 'wide' : ''}`}>
+      <iframe ref={frame} className="hair-editor" src={src} title="Hair editor" style={k < 1 ? { width: ROOM, height: size.h / k, transform: `scale(${k})`, transformOrigin: '0 0' } : undefined} onLoad={() => void atStreetLevel(frame.current)} />
       <button type="button" className="hair-wide-btn" title={wide ? 'His editor back in the window, the slots and the panel beside it' : 'His editor over the whole window, as his own page has it'}
         onClick={() => useHairUi.setState({ wide: !wide })}>{wide ? 'Back to the slots' : 'Wider'}</button>
     </div>

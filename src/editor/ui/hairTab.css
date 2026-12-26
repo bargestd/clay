@@ -1,16 +1,13 @@
 /* The People window's Hair tab (hairTab.tsx): his hair editor filling the picture, the colours' swatches, the bake's
-   note. The window itself is the faces' and clothing's (editor.css .fmod). */
+   note. The window itself is the faces' and clothing's (src/editor/frame/DocShell.tsx). */
 .fmod-stage.hair-on { cursor: default; touch-action: auto; }
 .fmod-stage .hair-editor { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #1b1b1f; }
 .hair-swatch { display: block; height: 14px; border-radius: 4px; margin: 2px 0 4px; border: 1px solid rgba(255, 255, 255, 0.15); }
 .hair-bake { margin: 0 0 6px; font-size: 12px; line-height: 1.4; opacity: 0.85; }
 .hair-bake.warn { color: #f0a35a; opacity: 1; }
-/* (his editor wants room: the slots' cards in two columns and the panel narrower while the Hair tab shows; Wider gives
-   it the whole window under the title, as his own page has it) */
-.fmod:has(.fmod-stage.hair-on) { grid-template-columns: 170px minmax(0, 1fr) minmax(240px, 290px); }
-.fmod:has(.fmod-stage.hair-on) .fmod-lib .face-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* (Wider gives his editor everything between the options and the status bar, as his own page has it) */
 .hair-frame { position: absolute; inset: 0; }
-.hair-frame.wide { position: fixed; inset: 104px 70px 18px 18px; z-index: 5; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.hair-frame.wide { position: fixed; inset: 84px 0 32px; z-index: 5; overflow: hidden; }
 .hair-wide-btn { position: absolute; left: 10px; bottom: 10px; z-index: 1; font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 7px;
   border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; box-shadow: var(--shadow-pop); }
 .hair-wide-btn:hover { border-color: var(--accent); }

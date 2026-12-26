@@ -104,12 +104,18 @@ export async function start(p: Page): Promise<object> {
 
   const box = document.createElement('div');
   document.body.appendChild(box);
-  createRoot(box).render(<><SurfPanel views={p.views} goto={p.goto} /><InspectBar /><ContextMenuHost /><div className="surf-tool"><ToolOptions /></div></>);
+  createRoot(box).render(<><SurfPanel views={p.views} goto={p.goto} /><InspectBar /><ContextMenuHost /><SurfTool /></>);
   return {
     store: useEditor, inspect, inspectDone, inspectStep, inspecting, pick, here: hereNow,
     /** what Save would write for the Sea */
     record: () => { for (const m of accraModules()) m.save?.(); return JSON.parse(JSON.stringify(w.data)) as WorldEditsData; },
   };
+}
+
+/** the options of a tool that has some (a brush), over the view: selecting is the panel's own */
+function SurfTool() {
+  const idle = useEditor((e) => e.activeTool === 'select');
+  return idle ? null : <div className="surf-tool clay"><ToolOptions /></div>;
 }
 
 function SurfPanel({ views, goto }: { views: string[]; goto: (v: string) => void }) {

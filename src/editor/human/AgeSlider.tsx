@@ -120,23 +120,29 @@ export function AgeSlider({ editor, hidden = false }: { editor: HumanEditor; hid
     if (host.current && document.activeElement === host.current) host.current.blur();
   }, [hidden]);
 
-  // ---- fitted to the view: the gizmo under it where they would meet, scaled down in a view narrower than it
+  // ---- fitted to the view
   useLayoutEffect(() => {
     const view = host.current?.parentElement;
     if (!view) return;
     const fit = () => {
       const vw = view.clientWidth;
-      const gz = view.querySelector<HTMLElement>('.view-gizmo');
-      const room = (gz?.offsetWidth ?? 96) + 12 + 10;
-      const s = Math.min(1, (vw - 32) / W);
+      // (between the toolbox at the view's left and the camera at its right; in a view too narrow for that, under the
+      // camera, the gizmo under it in turn)
+      const l = (view.querySelector<HTMLElement>('.fr-pal')?.offsetWidth ?? 40) + 24, r = (view.querySelector<HTMLElement>('.fr-cam')?.offsetWidth ?? 140) + 24;
+      const under = vw - l - r < W * 0.6, w = under ? vw - l - 16 : vw - l - r, s = Math.min(1, w / W), top = under ? 58 : 10;
       setScale(s);
-      setLow(vw < W + 2 * room);
-      view.style.setProperty('--chm-age-under', `${Math.round(10 + H * s + 4)}px`);
+      setLow(under);
+      view.style.setProperty('--chm-age-x', `${Math.round(l + w / 2)}px`);
+      view.style.setProperty('--chm-age-y', `${top}px`);
+      view.style.setProperty('--chm-age-under', `${Math.round(top + H * s + 4)}px`);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(view);
+    // (and as the toolbox takes a second column)
+    const pal = view.querySelector('.fr-pal');
+    if (pal) ro.observe(pal);
     fit();
-    return () => { ro.disconnect(); view.style.removeProperty('--chm-age-under'); };
+    return () => { ro.disconnect(); for (const v of ['--chm-age-x', '--chm-age-y', '--chm-age-under']) view.style.removeProperty(v); };
   }, [raw === null]);
 
   const segs = useMemo(() => STAGES.map((p, i) => {
@@ -262,7 +268,7 @@ export function AgeSlider({ editor, hidden = false }: { editor: HumanEditor; hid
         <Figure age={age} cx={x} className="me" style={{ color: `var(--chm-st-${stage.i})` }} />
       </svg>
       <div className="chm-age-rail" aria-hidden="true">
-        {STAGES.map((p, i) => <i key={p.i} className="seg" style={{ left: segs[i].left, width: segs[i].width, background: `var(--chm-st-${p.i})` }} />)}
+        {STAGES.map((p, i) => <i key={p.i} className="chm-age-seg" style={{ left: segs[i].left, width: segs[i].width, background: `var(--chm-st-${p.i})` }} />)}
         <i className="dim" style={{ left: f1(x) }} />
         {!at && <i className="notch" style={{ left: f1(x) }} />}
         {STAGES.map((p) => {

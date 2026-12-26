@@ -301,7 +301,6 @@ function hostOf(style: string, sex: Sex): ModelHost {
       paths: { title: 'Paths', icon: 'model.vsel', render: () => <PathsTab /> },
       refs: { title: 'Reference', icon: 'model.window', render: () => <RefsTab /> },
     },
-    zones: { garment: 'lb', fabric: 'rb', stitches: 'rb', paths: 'rb', refs: 'rb' },
     frame: () => { const b = new THREE.Box3(); if (!g) return null; const p = g.copy.levels[0].main.pos; for (let i = 0; i < p.length; i += 3) b.expandByPoint(new THREE.Vector3(p[i], p[i + 1], p[i + 2])); return b; },
     floor: 0,
     closed() { g = null; },

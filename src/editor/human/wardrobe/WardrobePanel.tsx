@@ -849,7 +849,6 @@ export function WardrobePanel({ editor, driver }: { editor: HumanEditor; driver:
 export function WardrobeOptions() {
   const n = useWardrobe((s) => s.worn.length);
   return (<>
-    <span className="chm-opt"><Icon name="chm.wardrobe" size={14} /><span>Wardrobe</span></span>
     <OverlayControls />
     <span className="veh-hint">{n ? `${n} worn` : 'nothing worn'}</span>
   </>);

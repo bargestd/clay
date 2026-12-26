@@ -6,6 +6,7 @@ import { closeBlocks, openBlocks } from '../blocksWindow';
 import { openAdam } from '../human/clay';
 import { toolBlocked } from '../toolAvailability';
 import { useTools } from '../tools';
+import { CITY, bringFront, frontDoc } from './docs';
 import { BRUSH_MAX, BRUSH_MIN, stepDown, stepUp } from './brush';
 import { openModal, openWide, toggleList, useOpenNow } from './prefs';
 import { ADAM } from './tools';
@@ -28,12 +29,12 @@ const RUN: Record<string, () => void> = {
   duplicate: () => { const s = useEditor.getState(); if (s.selectedIds.length) s.duplicateEntities(s.selectedIds); },
   delete: () => { const s = useEditor.getState(); if (s.selectedIds.length) s.removeEntities(s.selectedIds); },
   find: () => { if (useOpenNow.getState().modal === 'find') useOpenNow.setState({ modal: null }); else openModal('find'); },
-  list: toggleList,
+  list: () => toggleList(frontDoc()?.kit?.useDock),
   settings: () => openModal('settings'),
-  assets: () => openWide('assets'),
-  sounds: () => openWide('sound'),
+  assets: () => { bringFront(CITY); openWide('assets'); },
+  sounds: () => { bringFront(CITY); openWide('sound'); },
   soundview: () => { const v = useSoundView.getState(); v.put({ on: !v.on }); },
-  blocks: () => { if (useTools.getState().blocksOpen) closeBlocks(); else openBlocks(); },
+  blocks: () => { if (useTools.getState().blocksOpen && frontDoc()?.id === 'blocks') closeBlocks(); else openBlocks(); },
   isolate: () => { const s = useEditor.getState(); if (s.isolated.length) s.showWholeCity(); else s.isolate(s.blocks); },
   smaller: () => { const s = useEditor.getState(); s.setBrush({ radius: clamp(stepDown(s.brush.radius)) }); },
   bigger: () => { const s = useEditor.getState(); s.setBrush({ radius: clamp(stepUp(s.brush.radius)) }); },

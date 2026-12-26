@@ -13,7 +13,7 @@ import { tipAttrs } from '../ui/ToolTip';
 import { takeTool } from './commands';
 import { keyOf, shown, useKeys } from './keys';
 import { openWide, setFrame, useFrame, useOpenNow } from './prefs';
-import { ADAM, TOOLBOX, added, loose, toolInfo, type Family } from './tools';
+import { ADAM, TOOLBOX, added, loose, toolInfo } from './tools';
 
 /** a click on a tool: Assets, Sounds and the buildings show what there is to place first, the rest are in hand at once */
 function pick(id: string): void {
@@ -28,20 +28,24 @@ function toggleWide(w: 'assets' | 'sound'): void {
   if (useOpenNow.getState().low === w) useOpenNow.setState({ low: null }); else openWide(w);
 }
 
-function Tool({ id, on }: { id: string; on: boolean }) {
-  const t = toolInfo(id), why = id === ADAM ? '' : toolBlocked(id as ToolId);
+/** a tool's button; `off` says why it cannot be used now */
+export interface PTool { id: string; name: string; icon: string; key?: string; hint?: string; off?: string; on: boolean; /** (its button, where a menu is opened by it) */ run: (at?: HTMLElement) => void }
+/** a family of tools: its button opens them beside it */
+export interface PFamily { id: string; name: string; icon: string; groups: [string, PTool[]][] }
+export type PItem = PTool | PFamily | null;
+const isFamily = (x: PTool | PFamily): x is PFamily => 'groups' in x;
+
+export function ToolButton({ t, side }: { t: PTool; side?: 'right' }) {
   return (
-    <button type="button" className={`fr-tl ${on ? 'on' : ''} ${why ? 'off' : ''}`} aria-disabled={!!why} aria-pressed={on} onClick={() => pick(id)}
-      {...tipAttrs({ name: t.name, key: TOOL_KEYS[id as ToolId], hint: t.hint, off: why || undefined, side: 'right' })}>
+    <button type="button" className={`fr-tl ${t.on ? 'on' : ''} ${t.off ? 'off' : ''}`} aria-disabled={!!t.off} aria-pressed={t.on} onClick={(e) => t.run(e.currentTarget)}
+      {...tipAttrs({ name: t.name, key: t.key, hint: t.hint, off: t.off || undefined, side })}>
       <Icon name={t.icon} />
     </button>
   );
 }
 
-const ADAM_ROW = { name: 'People (Adam)', icon: 'chm.human', hint: 'the game\'s people and characters, made and edited in a window of their own' };
-
 /** a family's tools, beside its button: kept inside the view */
-function Tray({ f, tool, close }: { f: Family; tool: string | null; close: () => void }) {
+function Tray({ f, close }: { f: PFamily; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current, view = el?.closest('.viewport-host')?.getBoundingClientRect(), b = el?.parentElement?.getBoundingClientRect();
@@ -55,47 +59,41 @@ function Tray({ f, tool, close }: { f: Family; tool: string | null; close: () =>
   }, []);
   return (
     <div ref={ref} className="fr-tray" role="menu" aria-label={f.name}>
-      {f.groups.map(([name, ids]) => (
+      {f.groups.map(([name, tools]) => (
         <div key={name}>
           <h6>{name}</h6>
-          {ids.filter(added).map((id) => {
-            const t = id === ADAM ? ADAM_ROW : toolInfo(id), why = id === ADAM ? '' : toolBlocked(id as ToolId), key = TOOL_KEYS[id as ToolId];
-            return (
-              <button key={id} type="button" role="menuitem" className={`${tool === id ? 'on' : ''} ${why ? 'off' : ''}`} aria-disabled={!!why} aria-label={t.name}
-                title={why ? `Not available: ${why}` : t.hint} onClick={() => { if (why) return; close(); pick(id); }}>
-                <Icon name={t.icon!} /><span>{t.name}</span>{key && <small>{key}</small>}
-              </button>
-            );
-          })}
+          {tools.map((t) => (
+            <button key={t.id} type="button" role="menuitem" className={`${t.on ? 'on' : ''} ${t.off ? 'off' : ''}`} aria-disabled={!!t.off} aria-label={t.name}
+              title={t.off ? `Not available: ${t.off}` : t.hint} onClick={() => { if (t.off) return; close(); t.run(); }}>
+              <Icon name={t.icon} /><span>{t.name}</span>{t.key && <small>{t.key}</small>}
+            </button>
+          ))}
         </div>
       ))}
     </div>
   );
 }
 
-function FamilyButton({ f, tool, open, setOpen }: { f: Family; tool: string | null; open: boolean; setOpen: (o: boolean) => void }) {
-  const on = f.groups.some((g) => tool !== null && g[1].includes(tool));
+function FamilyButton({ f, open, setOpen }: { f: PFamily; open: boolean; setOpen: (o: boolean) => void }) {
+  const now = f.groups.flatMap((g) => g[1]).find((t) => t.on);
   return (
     <span className="fr-fam">
-      <button type="button" className={`fr-tl fam ${on ? 'on' : ''} ${open ? 'open' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        {...tipAttrs({ name: f.name, hint: on && tool ? `In hand: ${toolInfo(tool).name}` : undefined, side: 'right' })}>
+      <button type="button" className={`fr-tl fam ${now ? 'on' : ''} ${open ? 'open' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        {...tipAttrs({ name: f.name, hint: now ? `In hand: ${now.name}` : undefined, side: 'right' })}>
         <Icon name={f.icon} />
       </button>
-      {open && <Tray f={f} tool={tool} close={() => setOpen(false)} />}
+      {open && <Tray f={f} close={() => setOpen(false)} />}
     </span>
   );
 }
 
-export function Toolbox() {
-  useKeys((s) => s.set);
-  const tool = useEditor((s) => (s.navMode ? null : s.activeTool as string));
+/** the toolbox: the city's and every document's (`off`: it waits, and why) */
+export function Palette({ items, className = '', off }: { items: PItem[]; className?: string; off?: string }) {
   const at = useFrame((s) => s.pal), size = useFrame((s) => s.size);
   const [open, setOpen] = useState<string | null>(null);
   const [cols, setCols] = useState(1);
   const ref = useRef<HTMLDivElement>(null);
   useDismissOnOutside(open !== null, ref, () => setOpen(null));
-
-  const items: (string | Family | null)[] = [...TOOLBOX.filter((x) => typeof x !== 'string' || added(x)), ...loose()];
   const n = items.filter((x) => x !== null).length, lines = items.length - n;
   // as many columns as the view's height asks for, and inside it wherever it was dragged to
   useEffect(() => {
@@ -138,16 +136,30 @@ export function Toolbox() {
   };
 
   return (
-    <div ref={ref} className="fr-pal toolbox" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    <div ref={ref} className={`fr-pal toolbox ${className} ${off ? 'wait' : ''}`} role="toolbar" aria-label="Tools" aria-orientation="vertical" aria-disabled={!!off} title={off} onPointerDown={(e) => e.stopPropagation()}>
       <div className="fr-gtop">
         <div className="fr-grip" onPointerDown={drag} onDoubleClick={() => setFrame({ pal: null })} title="Drag to move the toolbox; double-click to put it back"><i /></div>
       </div>
       <div className={`fr-bar ${cols > 1 ? 'cols' : ''}`} style={{ '--n': cols } as CSSProperties}>
-        {items.map((x, i) => (x === null ? <u key={i} /> : typeof x === 'string' ? <Tool key={x} id={x} on={tool === x} />
-          : <FamilyButton key={x.id} f={x} tool={tool} open={open === x.id} setOpen={(o) => setOpen(o ? x.id : null)} />))}
+        {items.map((x, i) => (x === null ? <u key={i} /> : isFamily(x) ? <FamilyButton key={x.id} f={x} open={open === x.id} setOpen={(o) => setOpen(o ? x.id : null)} />
+          : <ToolButton key={x.id} t={x} side="right" />))}
       </div>
     </div>
   );
+}
+
+const ADAM_ROW = { name: 'People (Adam)', icon: 'chm.human', hint: 'the game\'s people and characters, made and edited in a tab of their own' };
+
+export function Toolbox() {
+  useKeys((s) => s.set);
+  const tool = useEditor((s) => (s.navMode ? null : s.activeTool as string));
+  const one = (id: string): PTool => {
+    const t = id === ADAM ? ADAM_ROW : toolInfo(id);
+    return { id, name: t.name, icon: t.icon!, hint: t.hint, key: TOOL_KEYS[id as ToolId], off: id === ADAM ? undefined : toolBlocked(id as ToolId) || undefined, on: tool === id, run: () => pick(id) };
+  };
+  const items = [...TOOLBOX.filter((x) => typeof x !== 'string' || added(x)), ...loose()].map((x): PItem => (x === null ? null : typeof x === 'string' ? one(x)
+    : { id: x.id, name: x.name, icon: x.icon, groups: x.groups.map(([name, ids]): [string, PTool[]] => [name, ids.filter(added).map(one)]) }));
+  return <Palette items={items} />;
 }
 
 const CAMERAS = [

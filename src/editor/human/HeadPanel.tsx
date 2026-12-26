@@ -569,9 +569,7 @@ export function BlendSlots() {
 // ---- the top bar while a Head tool is in hand
 export function HeadOptions({ tool }: { tool: HeadTool }) {
   const { symmetry, dots } = useHead(useShallow((h) => ({ symmetry: h.symmetry, dots: h.dots })));
-  const t = HEAD_TOOL_DEFS.find((x) => x.id === tool)!;
   return (<>
-    <span className="chm-opt"><Icon name={t.icon} size={14} /><span>{t.label}</span></span>
     {(tool === 'sculpt' || tool === 'transform') && (<>
       <label className="switch-row mdl-sw" title="Mirror each move to the other side (X)"><span>Symmetry</span>
         <button type="button" role="switch" aria-checked={symmetry} className={`sw${symmetry ? ' on' : ''}`} onClick={() => useHead.setState({ symmetry: !symmetry })}><i /></button></label>

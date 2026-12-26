@@ -4,7 +4,7 @@
 // a window (a studio: src/editor/model/studio.ts) and the game itself round the model (src/editor/model/world.ts), with
 // the same toolbox, panels, undo and Save, in the car editor's look (src/editor/ui/carsLibrary.css). What a tool does is
 // src/editor/model/session.ts; what is drawn and picked, stage.ts; the document, doc.ts; the file, glb.ts.
-import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Box3, Ray, Vector3, type Quaternion } from 'three';
 import {
   AppWindow, ArrowUpFromLine, Box, Boxes, Crosshair, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Grid3x3, Hexagon,
@@ -19,6 +19,13 @@ import { useEditor } from '@sculptor/state/store';
 import { LANDMARKS, type LandmarkEntry } from '../../hero/landmarks.gen';
 import { viewRect } from '../../ui/viewport';
 import { onFrame } from '../frame';
+import { DocCamera, DocShell, SaveButton, labelled, toolOf, type ShellTab } from '../frame/DocShell';
+import { layoutOf } from '../frame/dock';
+import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { Palette, type PItem, type PTool } from '../frame/Toolbox';
+import { makeKit, showTab } from '../ui/dockFloat';
+import { tipAttrs } from '../ui/ToolTip';
+import { MODEL, answered, leaving, useLeaving } from './leave';
 import { CAMERA_TOOLS, TRANSFORM_TOOLS, gizmoMode, toolCursor } from '../gizmo';
 import { ARROW as NODE_ARROW, NODE_CURSOR } from '../handleHover';
 import { useHoldGame } from '../hold';
@@ -29,7 +36,7 @@ import { button, buttons, custom, group, note, row, section, select, slider, tex
 import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from '../ui/ViewGizmo';
 import '../ui/carsLibrary.css';
 import './model.css';
-import { docOf, docTris, isDirty, meshOf, overlayOf, slotAt, trisOf, useModel, type Brush, type Doc, type ModelOpen, type Obj, type Pick, type Tool, type ToolSettings, type ViewMode, type ZoneId, type Zones } from './doc';
+import { docOf, docTris, isDirty, meshOf, overlayOf, slotAt, trisOf, useModel, type Brush, type Doc, type ModelOpen, type Obj, type Pick, type Tool, type ToolSettings, type ViewMode } from './doc';
 import { glbRsReady, readModel, writeOverlay } from './glb';
 import { unzipped } from '../../data/unzip';
 import { nearKitsPacked, type NearKitIndex } from '../../render/nearKitList';
@@ -113,6 +120,13 @@ async function modelFile(stem: string, file: string): Promise<{ buf: ArrayBuffer
 export function openModel(id: string, where: ModelOpen['where'] = 'window', level: ModelOpen['level'] = 'full'): void {
   const l = LANDMARKS.find((x) => x.id === id), file = l ? fileOf(l, level) : null;
   if (!l || !file) { useEditor.getState().setStatus(`${id}: no such model file`); return; }
+  // (in hand already: brought to the front as it is)
+  const was = useModel.getState();
+  if (was.open?.kind === 'landmark' && was.doc && was.open.id === id && was.open.where === where && was.open.level === level) { bringFront(MODEL); return; }
+  leaving(() => openFile(l, file, where, level));
+}
+function openFile(l: LandmarkEntry, file: string, where: ModelOpen['where'], level: ModelOpen['level']): void {
+  const id = l.id;
   const open: ModelOpen = { kind: 'landmark', id, level, stem: stemOf(file), title: l.name.split(':')[0], where };
   useModel.setState({ open, loading: `Opening ${open.title}…`, doc: null, saved: null, past: [], future: [], active: null, sel: [], vsel: [], esel: [], osel: [], fade: {}, status: '' });
   void (async () => {
@@ -271,10 +285,19 @@ function cursorOf(tool: Tool): string {
 
 // ---- the window, mounted with the editor's other windows (src/editor/boot.tsx)
 
+/** its dock: the material over what is edited; a garment's, its pieces over its cloth */
+const modelKit = makeKit('model', layoutOf([[['material'], 'material'], [['edit', 'remesh', 'model'], 'edit']]));
+const hostedKit = makeKit('model.host', layoutOf([[['garment', 'edit', 'remesh'], 'garment'], [['fabric', 'stitches', 'paths', 'refs'], 'fabric']]));
+
+/** the model's tab: open until it is closed, its editor drawn while it is in front (what it holds is the store's, so
+ *  going to the city and back, or playing, loses nothing; its camera is kept by the editor) */
 export function ModelEditorHost() {
   const open = useModel((s) => s.open), editing = useEditor((s) => s.editing) || open?.kind === 'host';
-  useEffect(() => { if (!editing && open) closeModel(); }, [editing, open]);
-  if (!open || !editing) return null;
+  const dirty = useModel((s) => !!s.doc && isDirty(s)), own = open?.kind === 'host' && !!hostNow()?.tabs;
+  const front = useDoc(MODEL, open && { title: open.title, icon: 'model.objects', dirty, kit: own ? hostedKit : modelKit, own: true, close: () => leaving(closeModel) });
+  // (another opened in its place comes to the front too)
+  useEffect(() => { if (open) bringFront(MODEL); }, [open]);
+  if (!open || !editing || !front) return null;
   return <Guard key={`${open.stem}:${open.where}`}><Editor open={open} /></Guard>;
 }
 
@@ -286,7 +309,7 @@ class Guard extends Component<{ children: ReactNode }, { err: string | null }> {
   override render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div className="fmod veh-win clay mdl-win"><div className="fmod-wait">The model editor stopped: {this.state.err}
+      <div className="fr-docw clay"><div className="fmod-wait" style={{ pointerEvents: 'auto' }}>The model editor stopped: {this.state.err}
         <button type="button" className="car-btn" style={{ marginLeft: 12 }} onClick={closeModel}>Close</button></div></div>
     );
   }
@@ -295,13 +318,17 @@ class Guard extends Component<{ children: ReactNode }, { err: string | null }> {
 /** the session of the model in hand, for the game's own pointer routing (src/editor/modules/models.tsx) */
 export const worldSession: { now: Session | null } = { now: null };
 
+/** the studio's camera as the model was last left (its tab put behind another) */
+let kept: { open: ModelOpen; yaw: number; pitch: number; dist: number; target: Vector3 } | null = null;
+
 function Editor({ open }: { open: ModelOpen }) {
   const world = open.where === 'world';
   const doc = useModel((s) => s.doc), loading = useModel((s) => s.loading), tk = useModel((s) => s.tk), setTk = useModel((s) => s.setTk);
   const dirty = useModel((s) => isDirty(s)), status = useModel((s) => s.status);
   const box = useRef<HTMLDivElement>(null);
   const [kit, setKit] = useState<{ stage: ModelStage; session: Session; studio: Studio | null } | null>(null);
-  const [help, setHelp] = useState(false), [asking, setAsking] = useState<null | (() => void)>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false);
+  const asking = useLeaving((s) => s.then !== null), docKit = open.kind === 'host' && hostNow()?.tabs ? hostedKit : modelKit;
+  const [help, setHelp] = useState(false), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false);
   const hosted: ModelHost | null = open.kind === 'host' ? hostNow() : null;
   const entry = useMemo(() => (open.kind !== 'landmark' ? null : LANDMARKS.find((l) => l.id === open.id) ?? null), [open.kind, open.id]);
   // (a model of the asset library in the game: where it stands; the stage made again only when that moves)
@@ -310,8 +337,6 @@ function Editor({ open }: { open: ModelOpen }) {
   // (a placement of it in the game, held out of the game's drawing while its model is drawn in its place here)
   const placed = spot?.place ?? null;
   useEffect(() => { if (!placed) return; holdAsset(placed.slice(6), true); return () => holdAsset(placed.slice(6), false); }, [placed]);
-  // (a host's tabs on the rails while its document is in hand; the landmark's Model tab is not one of them)
-  useHostTabs(hosted);
   // (the game is held still under the window, as under every window; a model in its blocks is drawn by the game when
   // the picture changed: host().holdDraw)
   useHoldGame('model', !hosted || !!maybeHost());
@@ -358,7 +383,13 @@ function Editor({ open }: { open: ModelOpen }) {
     if (!b.isEmpty()) { st.setGrid(b.getSize(new Vector3()).length() / 2, hosted?.floor ?? 0); st.frame(b, true); }
     // (a new model, empty: a floor to draw on, the view on ten metres of it)
     else { st.setGrid(10, hosted?.floor ?? 0); st.frame(new Box3(new Vector3(-5, 0, -5), new Vector3(5, 2, 5)), true); }
+    // (come back to: as it was looked at)
+    if (kept && kept.open === open) { const { yaw, pitch, dist, target } = kept; Object.assign(st, { yaw, pitch, dist }); st.target.copy(target); st.redraw(); }
   }, [kit, doc]);
+  useEffect(() => {
+    const st = kit?.studio;
+    return st ? () => { const now = useModel.getState().open; kept = now && framed.current ? { open: now, yaw: st.yaw, pitch: st.pitch, dist: st.dist, target: st.target.clone() } : null; } : undefined;
+  }, [kit]);
 
   const frameSel = () => {
     if (!kit) return;
@@ -371,22 +402,21 @@ function Editor({ open }: { open: ModelOpen }) {
   useEffect(() => { if (kit) kit.session.onFrame = frameSel; });
 
   // ---- closing, switching: asked when something is not saved
-  const leave = (then: () => void) => { if (isDirty(useModel.getState())) setAsking(() => then); else then(); };
-  const tryClose = () => leave(closeModel);
+  const tryClose = () => leaving(closeModel);
   const save = async () => { if (busy) return; setBusy(true); await saveModel(); setBusy(false); };
 
   // ---- keys
   const helpOpen = useRef(false);
   helpOpen.current = help;
   const askOpen = useRef(false);
-  askOpen.current = asking !== null;
+  askOpen.current = asking;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement | null;
       if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable)) { if (e.key === 'Escape') tgt.blur(); return; }
-      if (contextMenuSession()) return;
+      if (contextMenuSession() || frameTakes(e)) return;
       const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-      if (askOpen.current) { if (e.key === 'Escape') { take(); setAsking(null); } else if (!world) e.stopImmediatePropagation(); return; }
+      if (askOpen.current) { if (e.key === 'Escape') { take(); answered(false); } else if (!world) e.stopImmediatePropagation(); return; }
       if (helpOpen.current) { if (e.key === 'Escape' || e.key === '?') { take(); setHelp(false); } else e.stopImmediatePropagation(); return; }
       if (e.key === '?') { take(); setHelp(true); return; }
       // (the remesh preview open: the tools' keys wait with the toolbox; Esc closes it; undo, redo and Save stay)
@@ -641,31 +671,24 @@ function Editor({ open }: { open: ModelOpen }) {
   const ss = kit?.session ?? null;
   // (in the game A is the camera's: the vertices' tool has its button only)
   const named = (x: T) => (world && x.id === 'vsel' ? x.label.replace(/ \(A\)$/, '') : x.label);
-  const toolButton = (x: T) => (
-    <button key={x.id} type="button" className={`tool ${tk.tool === x.id ? 'tool-active' : ''}`} title={x.hint ? `${named(x)}: ${x.hint}` : named(x)} aria-label={named(x)} aria-pressed={tk.tool === x.id} onClick={() => ss?.setTool(x.id)}>
-      <Icon name={x.icon} />
-    </button>
-  );
+  const btn = (x: T) => toolOf({ ...x, label: named(x) }, tk.tool === x.id, () => ss?.setTool(x.id));
   // (an asset's model goes on as it is, in the studio or in the game: it may have no file yet)
-  const switchTo = (where: ModelOpen['where'], level = open.level) => (open.kind === 'asset' ? switchAsset(where) : leave(() => openModel(open.id, where, level)));
-  const zones = tk.zones, setZones = (z: Zones) => setTk({ zones: z });
+  const switchTo = (where: ModelOpen['where'], level = open.level) => (open.kind === 'asset' ? switchAsset(where) : openModel(open.id, where, level));
   // (Remesh in hand: its tab shown, and what it would work on read into the remesher as the selection changes)
   const rmSel = useModel((s) => `${s.active}|${s.sel.length}|${s.sel[0]}|${s.osel.join()}`), rmPreview = useRemesh((r) => r.preview);
   useEffect(() => {
-    if (tk.tool !== 'remesh') return;
-    const z = soundZones(useModel.getState().tk.zones), zone = ZONE_IDS.find((k) => z.tabs[k].includes('remesh'));
-    if (zone && z.on[zone] !== 'remesh') setTk({ zones: { ...z, on: { ...z.on, [zone]: 'remesh' } } });
+    if (tk.tool === 'remesh') showTab('remesh', false, docKit);
   }, [tk.tool]);
   useEffect(() => { if (tk.tool === 'remesh' && ss && doc) ss.remeshLoad(); }, [tk.tool, ss, doc, rmSel]);
   useEffect(() => () => disposeRemesh(), []);
-  const tabs: Record<string, ReactNode> = {
-    objects: doc && ss ? <Objects doc={doc} ss={ss} scenery={hosted?.scenery ?? NO_SCENERY} /> : null,
-    edit: <EditTab doc={doc} ss={ss} />,
-    material: doc && ss ? <MaterialTab doc={doc} ss={ss} /> : null,
-    remesh: <RemeshTab ss={ss} />,
-    model: entry ? <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} onAssets={() => setAdding(true)} />
-      : open.kind === 'asset' ? <AssetTab open={open} onWhere={(w) => switchTo(w)} onSave={() => void save()} /> : null,
-    ...Object.fromEntries(Object.entries(hosted?.tabs ?? {}).map(([k, t]) => [k, t.render()])),
+  const tabs: Record<string, ShellTab> = {
+    edit: { title: 'Edit', icon: 'model.edit', node: <EditTab doc={doc} ss={ss} /> },
+    // (a host's tabs take the place of the landmark's own that say nothing of its document: the material, the files)
+    ...(hosted?.tabs ? {} : { material: { title: 'Material', icon: 'model.paint', node: doc && ss ? <MaterialTab doc={doc} ss={ss} /> : null } }),
+    remesh: { title: 'Remesh', icon: 'model.remesh', node: <RemeshTab ss={ss} /> },
+    ...(hosted?.tabs ? {} : { model: { title: 'Model', icon: 'model.file', node: entry ? <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} onAssets={() => setAdding(true)} />
+      : open.kind === 'asset' ? <AssetTab open={open} onWhere={(w) => switchTo(w)} onSave={() => void save()} /> : null } }),
+    ...Object.fromEntries(Object.entries(hosted?.tabs ?? {}).map(([k, t]) => [k, { title: t.title, icon: t.icon, node: t.render() }])),
   };
   const VIEWS: [ViewMode, string, string][] = [
     ['finish', 'textured', world ? 'Textured: its materials, as the game draws them' : 'Textured: its materials (colour, roughness, metal, glass; the finishes\' patterns show in its blocks)'],
@@ -674,40 +697,31 @@ function Editor({ open }: { open: ModelOpen }) {
   const hint = tk.tool === 'select' ? `click selects · ${ADD_KEY}-click adds or takes out · drag a box · right-drag turns the view · wheel zooms` : tk.tool === 'move' || tk.tool === 'rotate' ? 'drag turns the view · right-drag moves it across · wheel zooms · F frames the selection' : ALL_TOOLS.find((x) => x.id === tk.tool)?.hint || 'drag turns the view · wheel zooms · F frames the selection';
   const nSel = useModel((s) => (s.osel.length ? s.osel.length : s.sel.length + s.vsel.length + s.esel.length)), nPast = useModel((s) => s.past.length);
 
-  return (
-    <div className={`fmod veh-win clay mdl-win mdl-v2 ${world ? 'mdl-world' : ''}`} role="dialog" aria-modal="true" aria-label="Model editor">
-      <header className="mdl-top">
-        <div className="mdl-top-l">
-          <h2 className="mdl-title"><Icon name="model.objects" size={16} /> {open.title}
-            <span className="mdl-file" title={hosted ? 'The file in hand' : 'The file in hand (Model, in the tabs, has its far version and what cars hit)'}>{hosted ? open.stem : `${open.stem}.glb`}</span></h2>
-          <span className="mdl-sep" />
-          <button type="button" className={`tool wide ${dirty ? 'tool-active' : ''}`} disabled={!dirty || busy} onClick={() => void save()}
-            title={dirty ? (hosted?.saveHint ? `Save (${mod('S')}): ${hosted.saveHint}` : `Save (${mod('S')}): the model's file is written, and the game draws it`) : 'Saved: every change is kept'}><Icon name="save" /> {busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
-          <History />
-          {/* (a landmark or a host's document: a copy of it into the asset library; an asset's model is added by Save) */}
-          {open.kind !== 'asset' && <button type="button" className="tool" title="Add to the assets: a copy of the model as it is now, whole, in the asset library (Imported), to place anywhere" aria-label="Add to the assets" disabled={!doc} onClick={() => setAdding(true)}><Icon name="model.toAssets" /></button>}
-        </div>
-        <div className="mdl-top-m">
-          <div className="veh-options mdl-options"><Options ss={ss} /></div>
-          <span className="mdl-sep" />
-          <KeysBar />
-          <span className="mdl-sep" />
-          <div className="mdl-cam" role="toolbar" aria-label="Camera">
-            {CAM_TOOLS.map(toolButton)}
-            <button type="button" className="tool" title="Frame the selection, or the model (F)" aria-label="Frame the selection" onClick={frameSel}><Icon name="model.alone" /></button>
-            {kit?.studio && <button type="button" className="tool" title="The whole model, as it opened (0)" aria-label="The whole model" onClick={() => kit.studio?.home()}><Icon name="model.home" /></button>}
-          </div>
-        </div>
-        <div className="mdl-top-r">
-          <button type="button" className="tool" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="model.help" /></button>
-          <button type="button" className="tool mdl-close" title="Close (Esc)" aria-label="Close" onClick={tryClose}><Icon name="x" size={18} /></button>
-        </div>
-      </header>
+  const inHand = ALL_TOOLS.find((x) => x.id === tk.tool), waits = rmPreview && tk.tool === 'remesh';
+  const family = (id: string, name: string, icon: string, groups: [string, PTool[]][]): PItem => ({ id, name, icon, groups });
+  const prims = PRIMITIVES.map((p) => toolOf({ id: p.id, icon: p.icon, label: p.name, hint: p.hint }, tk.tool === 'add' && tk.prim === p.id, () => { setTk({ prim: p.id }); ss?.setTool('add'); }));
+  const brushes = BRUSHES.map((b) => toolOf({ id: b.id, icon: b.icon, label: `${b.name} (⇧${b.key.toUpperCase()})`, hint: b.hint }, tk.tool === 'sculpt' && tk.brush === b.id, () => { setTk({ brush: b.id }); ss?.setTool('sculpt'); }));
+  const toolbox: PItem[] = [
+    ...TRANSFORM_TOOLS.map((x) => btn({ id: x.id as Tool, icon: x.id, label: x.label, hint: '' })), null,
+    ...PATH_TOOLS.map(btn), family('shapes', 'Shapes', 'model.rect', [['Shapes', SHAPE_TOOLS.map(btn)], ['Curves', CURVE_TOOLS.map(btn)]]), ...FACE_TOOLS.map(btn), null,
+    family('add', 'Add a shape (G)', 'model.box', [['Add a shape', prims]]), family('sculpt', 'Sculpt (Q)', 'model.sculpt', [['Sculpt', brushes]]), ...BRUSH_TOOLS.map(btn), null,
+    ...FIX_TOOLS.map(btn),
+  ];
 
-      <div className="mdl-work">
-        <Rail side="l" zones={zones} set={setZones} />
-        <Column side="l" zones={zones} set={setZones} tabs={tabs} />
-        <main className={`mdl-view ${world ? '' : 'veh-editing'}`} ref={box} style={world ? undefined : { cursor }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+  return (
+    <DocShell kit={docKit} front title={open.title} icon="model.objects" label="Model editor" className={`veh-win mdl-win ${world ? 'mdl-world' : ''}`} close={tryClose}
+      bar={<>
+        <History />
+        {/* (a landmark or a host's document: a copy of it into the asset library; an asset's model is added by Save) */}
+        {open.kind !== 'asset' && <button type="button" className="fr-ib" disabled={!doc} onClick={() => setAdding(true)} {...tipAttrs({ name: 'Add to the assets', hint: 'A copy of the model as it is now, whole, in the asset library, to place anywhere' })}><Icon name="model.toAssets" /></button>}
+        <SaveButton dirty={dirty} busy={busy} onSave={() => void save()} keys={mod('S')} hint={hosted?.saveHint ?? "The model's file is written, and the game draws it"} />
+      </>}
+      tool={inHand && { icon: tk.tool === 'add' ? `model.${tk.prim}` : inHand.icon, name: labelled(inHand.label).name }} hint={hint}
+      options={<div className="veh-options mdl-options"><Options ss={ss} /></div>} optionsEnd={<KeysBar />}
+      list={{ title: 'Objects', icon: 'model.objects', node: doc && ss ? <Objects doc={doc} ss={ss} scenery={hosted?.scenery ?? NO_SCENERY} /> : null }}
+      tabs={tabs}
+      view={
+        <main className={`mdl-view viewport-host ${world ? '' : 'veh-editing'}`} ref={box} style={world ? undefined : { cursor }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
           onPointerLeave={() => { if (!world) ss?.leave(); }} onWheel={wheel} onDoubleClick={(e) => { if (e.target === kit?.studio?.canvas) { kit.studio.settle(); ss?.double(local(e)); } }} onContextMenu={(e) => e.preventDefault()}>
           {loading && <div className="fmod-wait">{loading}</div>}
           {kit && <Marks stage={kit.stage} />}
@@ -715,29 +729,13 @@ function Editor({ open }: { open: ModelOpen }) {
           {(gizmo || world) && <ViewGizmo driver={gizmo ?? undefined} locked={tk.lock} onLock={(a) => ss?.toggleLock(a)} />}
           {kit && <RotOrigin stage={kit.stage} />}
           {rmPreview && tk.tool === 'remesh' && <RemeshPreview />}
-          <div className={`veh-glass veh-toolbar mdl-toolbox ${rmPreview && tk.tool === 'remesh' ? 'mdl-off' : ''}`} role="toolbar" aria-label="Tools" aria-disabled={rmPreview && tk.tool === 'remesh'}
-            title={rmPreview && tk.tool === 'remesh' ? 'The tools wait while the remesh preview is open: close it (its ×, the Preview switch, or Esc) to use them' : undefined} onPointerDown={(e) => e.stopPropagation()}>
-            <div className="veh-tool-group">{TRANSFORM_TOOLS.map((x) => toolButton({ id: x.id as Tool, icon: x.id, label: x.label, hint: '' }))}</div>
-            <div className="veh-tool-group">{PATH_TOOLS.map(toolButton)}</div>
-            <div className="veh-tool-group">
-              <ToolGroup tools={[...SHAPE_TOOLS, ...CURVE_TOOLS]} face={SHAPES.has(tk.tool) ? tk.tool : tk.shape} on={SHAPES.has(tk.tool)} title="Shapes" onPick={(x) => ss?.setTool(x as Tool)} />
-              {FACE_TOOLS.map(toolButton)}
-            </div>
-            <div className="veh-tool-group">
-              <ToolGroup tools={PRIMITIVES.map((p) => ({ id: p.id, icon: p.icon, label: p.name, hint: p.hint }))} face={tk.prim} on={tk.tool === 'add'} title="Add a shape (G)" onPick={(x) => { setTk({ prim: x as typeof tk.prim }); ss?.setTool('add'); }} />
-              {BRUSH_TOOLS.map(toolButton)}
-            </div>
-            <div className="veh-tool-group">{FIX_TOOLS.map(toolButton)}</div>
-            <div className="veh-tool-group">
-              <ToolGroup tools={BRUSHES.map((b) => ({ id: b.id, icon: b.icon, label: `${b.name} (⇧${b.key.toUpperCase()})`, hint: b.hint }))} face={tk.brush} on={tk.tool === 'sculpt'} title="Sculpt (Q)" onPick={(x) => { setTk({ brush: x as Brush }); ss?.setTool('sculpt'); }} />
-            </div>
-          </div>
+          <Palette items={toolbox} off={waits ? 'The tools wait while the remesh preview is open: close it (its ×, the Preview switch, or Esc) to use them' : undefined} />
+          {!waits && <DocCamera tools={[...CAM_TOOLS.map(btn),
+            { id: 'frame', name: 'Frame the selection', icon: 'model.alone', key: 'F', hint: 'or the whole model, where nothing is selected', on: false, run: frameSel },
+            ...(kit?.studio ? [{ id: 'home', name: 'The whole model', icon: 'model.home', key: '0', hint: 'As it opened', on: false, run: () => kit.studio?.home() }] : [])]} />}
         </main>
-        <Column side="r" zones={zones} set={setZones} tabs={tabs} />
-        <Rail side="r" zones={zones} set={setZones} />
-      </div>
-
-      <footer className="statusbar mdl-foot">
+      }
+      status={<>
         {!hosted && <span className="view-modes mdl-where" role="radiogroup" aria-label="Where the model is shown">
           <button type="button" role="radio" aria-checked={!world} className={`status-tool-btn status-tool-wide ${!world ? 'on' : ''}`} title="The model alone, in a studio" onClick={() => world && switchTo('window')}><Icon name="model.window" size={13} /><span className="status-tool-label">Studio</span></button>
           <button type="button" role="radio" aria-checked={world} className={`status-tool-btn status-tool-wide ${world ? 'on' : ''}`} title="Where it stands: its blocks of the city round it, drawn by the game's own materials and light" onClick={() => !world && switchTo('world')}><Icon name="model.world" size={13} /><span className="status-tool-label">In the game</span></button>
@@ -745,12 +743,13 @@ function Editor({ open }: { open: ModelOpen }) {
         <span className="status-stats">
           {doc && <Count doc={doc} />}
           {doc && <span title="Objects"><Icon name="model.objects" size={13} /> <b>{doc.order.length}</b></span>}
+          <span className="mdl-file" title={hosted ? 'The file in hand' : 'The file in hand (Model, in the dock, has its far version and what cars hit)'}>{hosted ? open.stem : `${open.stem}.glb`}</span>
           <span title="Selected"><Icon name="select" size={13} /> <b>{nSel.toLocaleString()}</b></span>
           <span title="History: the steps undo can take back"><Icon name="delta" size={12} /> <b>{nPast}</b></span>
           {dirty && <span title={`Changes not saved yet (${mod('S')} saves)`}><Icon name="unsaved" size={13} /> <b style={{ color: 'var(--warn)' }}>not saved</b></span>}
         </span>
         {status && <span className="status-msg" title={status}>{status}</span>}
-        <span className="push-right" title={hint}>{hint}</span>
+        <span className="push-right" />
         {world && <span className="mdl-worldfade" title="The game round the model: faded toward a backdrop, the model drawn over it, so what the city's surfaces hide (under the ground, inside walls) shows. 100%: the game as it is">
           <ScrubField variant="bar" history={false} label="Game" value={Math.round(tk.worldFade * 100)} min={0} max={100} step={5} precision={0} suffix="%"
             hint="How much of the game shows round the model (drag, or type)" onChange={(n) => setTk({ worldFade: Math.min(1, Math.max(0, n / 100)) })} /></span>}
@@ -765,25 +764,25 @@ function Editor({ open }: { open: ModelOpen }) {
             ))}
           </span>
         </span>
-      </footer>
-
+        <button type="button" className="status-tool-btn" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="model.help" size={14} /></button>
+      </>}>
       {help && <Help world={world} onClose={() => setHelp(false)} />}
       <AddModel hosted={hosted} />
       {adding && <AddToAssets title={open.title} onClose={() => setAdding(false)} />}
       {asking && (
-        <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) setAsking(null); }}>
+        <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) answered(false); }}>
           <div className="veh-ask" role="alertdialog" aria-modal="true" aria-label="Changes not saved">
             <h3>Save the changes?</h3>
             <p>{open.title} has changes that are not saved{hosted ? '' : ': the game does not have them yet'}.</p>
             <div className="veh-ask-btns">
-              <button type="button" className="veh-ask-main" autoFocus onClick={() => { const then = asking; setAsking(null); void saveModel().then((ok) => { if (ok) then(); }); }}>Save</button>
-              <button type="button" onClick={() => { const then = asking; setAsking(null); then(); }}>Leave without saving</button>
-              <button type="button" onClick={() => setAsking(null)}>Cancel</button>
+              <button type="button" className="veh-ask-main" autoFocus onClick={() => { void saveModel().then((ok) => { if (ok) answered(true); }); }}>Save</button>
+              <button type="button" onClick={() => answered(true)}>Leave without saving</button>
+              <button type="button" onClick={() => answered(false)}>Cancel</button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </DocShell>
   );
 }
 
@@ -814,34 +813,6 @@ function History() {
 function Count({ doc }: { doc: Doc }) {
   const was = useModel((s) => s.tris0), n = useMemo(() => docTris(doc), [doc]), d = n - was;
   return <span title="Triangles: every one is drawn in the view and again in the shadow passes, so fewer is faster (after it: more or fewer than when the model opened)"><Icon name="model.mesh" size={13} /> <b>{n.toLocaleString()}</b>{d ? <b className={d > 0 ? 'mdl-up' : 'mdl-down'}>{d > 0 ? '+' : '−'}{Math.abs(d).toLocaleString()}</b> : null}</span>;
-}
-
-// ---- a button for several tools (the car editor's: a click takes the one on its face, a long press lists them)
-function ToolGroup({ tools, face, on, title, onPick }: { tools: { id: string; icon: string; label: string; hint: string }[]; face: string; on: boolean; title: string; onPick: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null), timer = useRef<number | null>(null), long = useRef(false);
-  useDismissOnOutside(open, wrap, () => setOpen(false));
-  const cur = tools.find((x) => x.id === face) ?? tools[0];
-  const endPress = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  return (
-    <div className="tool-group-btn veh-group" ref={wrap}>
-      <button type="button" className={`tool ${on ? 'tool-active' : ''}`} title={`${cur.label}: ${cur.hint} · ${title} (hold for more)`} aria-label={cur.label} aria-pressed={on} aria-haspopup="menu" aria-expanded={open}
-        onPointerDown={() => { long.current = false; endPress(); timer.current = window.setTimeout(() => { long.current = true; setOpen(true); }, 350); }}
-        onPointerUp={endPress} onPointerLeave={endPress} onClick={() => { if (!long.current) onPick(cur.id); }} onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
-        <Icon name={cur.icon} />
-      </button>
-      <span className="tgb-tri" title={`${title}: all of them`} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
-      {open && (
-        <div className="tgb-flyout veh-glass" role="menu" aria-label={title}>
-          {tools.map((x) => (
-            <button key={x.id} type="button" role="menuitemradio" aria-checked={x.id === cur.id} className={`tgb-item ${x.id === cur.id ? 'tgb-item-on' : ''}`} title={x.hint} onClick={() => { onPick(x.id); setOpen(false); }}>
-              <Icon name={x.icon} /><span>{x.label.replace(/ \(.*$/, '')}</span><kbd className="veh-group-key">{/\((.+?)\)/.exec(x.label)?.[1]}</kbd>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ---- the options of the tool in hand
@@ -1472,131 +1443,6 @@ function Num({ label, value, min, max, step, unit, hint, onChange }: { label: st
     <label className="mdl-num" title={hint}><span>{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
       <b>{Math.round(value * 100)}{unit ?? '%'}</b></label>
-  );
-}
-
-// ---- the tab groups (the main editor's: src/editor/vendor/sculptor/ui/DockRail.tsx and DockGroup.tsx, with this
-// window's own tabs): a rail of tabs at each edge, a top and a bottom cluster; each cluster's tab showing is a group in
-// that side's column, the two sharing the column's height. A tab dragged to another cluster moves there.
-const TABS: Record<string, { title: string; icon: string }> = {
-  objects: { title: 'Objects', icon: 'model.objects' }, edit: { title: 'Edit', icon: 'model.edit' }, material: { title: 'Material', icon: 'model.paint' }, remesh: { title: 'Remesh', icon: 'model.remesh' }, model: { title: 'Model', icon: 'model.file' },
-};
-/** a host's tabs on the rails while its document is in hand (each where it asks to be the first time, the first shown),
- *  and the landmark's own that say nothing of its document (Model: the landmark's files; Material: a building's
- *  finishes) taken off; put back as they were when it is let go */
-function useHostTabs(h: ModelHost | null): void {
-  useLayoutEffect(() => {
-    if (!h?.tabs) return;
-    const was = { ...TABS };
-    delete TABS.model; delete TABS.material;
-    for (const [k, t] of Object.entries(h.tabs)) TABS[k] = { title: t.title, icon: t.icon };
-    const s = useModel.getState(), z = soundZones(s.tk.zones), tabs = { ...z.tabs }, on = { ...z.on };
-    for (const [k, zone] of Object.entries(h.zones ?? {})) {
-      if (!TABS[k]) continue;
-      for (const id of ZONE_IDS) tabs[id] = tabs[id].filter((t) => t !== k);
-      tabs[zone] = [...tabs[zone], k];
-      if (!on[zone] || !h.tabs[on[zone]!]) on[zone] = k;
-    }
-    s.setTk({ zones: soundZones({ ...z, tabs, on }) });
-    return () => {
-      for (const k of Object.keys(TABS)) delete TABS[k];
-      Object.assign(TABS, was);
-      const s2 = useModel.getState();
-      s2.setTk({ zones: soundZones(s2.tk.zones) });
-    };
-  }, [h]);
-}
-const TAB_MIME = 'application/x-accra-model-tab';
-const zoneOf = (side: 'l' | 'r', end: 't' | 'b') => `${side}${end}` as ZoneId;
-const ZONE_IDS: ZoneId[] = ['lt', 'lb', 'rt', 'rb'];
-/** the layout with every tab there is in one cluster, and each cluster showing a tab it has (or none) */
-function soundZones(z: Zones): Zones {
-  const tabs = { lt: [...(z.tabs?.lt ?? [])], lb: [...(z.tabs?.lb ?? [])], rt: [...(z.tabs?.rt ?? [])], rb: [...(z.tabs?.rb ?? [])] }, seen = new Set<string>();
-  for (const k of ZONE_IDS) tabs[k] = tabs[k].filter((t) => TABS[t] && !seen.has(t) && !!seen.add(t));
-  for (const t of Object.keys(TABS)) if (!seen.has(t)) tabs[t === 'objects' ? 'lt' : t === 'material' ? 'rb' : 'rt'].push(t);
-  const on = { ...z.on };
-  for (const k of ZONE_IDS) if (on[k] && !tabs[k].includes(on[k]!)) on[k] = null;
-  return { tabs, on, wl: Math.min(520, Math.max(200, z.wl || 270)), wr: Math.min(560, Math.max(240, z.wr || 330)), sl: Math.min(0.85, Math.max(0.15, z.sl || 0.6)), sr: Math.min(0.85, Math.max(0.15, z.sr || 0.5)) };
-}
-function moveTab(z0: Zones, id: string, to: ZoneId, index: number): Zones {
-  const z = soundZones(z0), from = ZONE_IDS.find((k) => z.tabs[k].includes(id));
-  if (!from) return z;
-  const at = z.tabs[from].indexOf(id);
-  z.tabs[from].splice(at, 1);
-  if (z.on[from] === id) z.on[from] = z.tabs[from][0] ?? null;
-  z.tabs[to].splice(Math.min(from === to && at < index ? index - 1 : index, z.tabs[to].length), 0, id);
-  z.on[to] = id;
-  return z;
-}
-
-function Rail({ side, zones, set }: { side: 'l' | 'r'; zones: Zones; set: (z: Zones) => void }) {
-  const z = soundZones(zones);
-  const [drop, setDrop] = useState<{ zone: ZoneId; at: number } | null>(null);
-  const cluster = (end: 't' | 'b') => {
-    const zone = zoneOf(side, end), list = z.tabs[zone];
-    const accept = (e: React.DragEvent, at: number) => { if (!e.dataTransfer.types.includes(TAB_MIME)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setDrop({ zone, at }); };
-    const dropAt = (e: React.DragEvent, at: number) => { const id = e.dataTransfer.getData(TAB_MIME); setDrop(null); if (!id) return; e.preventDefault(); e.stopPropagation(); set(moveTab(z, id, zone, at)); };
-    return (
-      <div className={`dock-rail-cluster dock-rail-cluster-${end === 't' ? 'top' : 'bottom'}`} data-drop-active={drop?.zone === zone ? 'true' : undefined}
-        onDragOver={(e) => accept(e, list.length)} onDragLeave={() => setDrop(null)} onDrop={(e) => dropAt(e, list.length)}>
-        {list.map((id, i) => (
-          <button key={id} type="button" className={`dock-rail-tab ${z.on[zone] === id ? 'dock-rail-tab-active' : ''}`} data-drop-before={drop?.zone === zone && drop.at === i ? 'true' : undefined}
-            title={`${TABS[id].title} (drag to another group)`} aria-label={TABS[id].title} aria-pressed={z.on[zone] === id} draggable
-            onDragStart={(e) => { e.dataTransfer.setData(TAB_MIME, id); e.dataTransfer.setData('text/plain', TABS[id].title); e.dataTransfer.effectAllowed = 'move'; }}
-            onDragOver={(e) => accept(e, i)} onDrop={(e) => dropAt(e, i)}
-            onClick={() => set({ ...z, on: { ...z.on, [zone]: z.on[zone] === id ? null : id } })}>
-            <Icon name={TABS[id].icon} size={17} />
-          </button>
-        ))}
-      </div>
-    );
-  };
-  return <nav className={`dock-rail mdl-rail mdl-rail-${side}`} aria-label={`${side === 'l' ? 'Left' : 'Right'} tabs`}>{cluster('t')}{cluster('b')}</nav>;
-}
-
-function Column({ side, zones, set, tabs }: { side: 'l' | 'r'; zones: Zones; set: (z: Zones) => void; tabs: Record<string, ReactNode> }) {
-  const z = soundZones(zones), top = z.on[zoneOf(side, 't')], bottom = z.on[zoneOf(side, 'b')];
-  const col = useRef<HTMLElement>(null), dragW = useRef<{ x: number; w: number; now: number } | null>(null), dragS = useRef<number | null>(null);
-  if (!top && !bottom) return null;
-  const w = side === 'l' ? z.wl : z.wr, share = side === 'l' ? z.sl : z.sr;
-  const group = (zone: ZoneId, id: string, end: 'top' | 'bottom') => (
-    <section className={`dock-group dock-group-${end}`} aria-label={TABS[id].title} style={top && bottom ? { flex: `${end === 'top' ? share : 1 - share} 1 0` } : undefined}>
-      <header className="dock-group-header">
-        <Icon name={TABS[id].icon} size={14} /><span className="dock-group-title">{TABS[id].title}</span>
-        <div className="dock-group-actions">
-          <button type="button" className="dock-group-action" title={`Minimise ${TABS[id].title}`} aria-label={`Minimise ${TABS[id].title}`} onClick={() => set({ ...z, on: { ...z.on, [zone]: null } })}>
-            <Icon name={end === 'bottom' ? 'chevronDown' : side === 'l' ? 'panelLeftClose' : 'panelRightClose'} size={15} /></button>
-        </div>
-      </header>
-      <div className="dock-group-body su-thin">{tabs[id]}</div>
-    </section>
-  );
-  const bar = (
-    <div className="mdl-wbar" role="separator" aria-orientation="vertical" title="Drag to make the panels wider or narrower"
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragW.current = { x: e.clientX, w, now: w }; }}
-      onPointerMove={(e) => { const d = dragW.current, c = col.current; if (!d || !c) return; d.now = Math.min(side === 'l' ? 520 : 560, Math.max(side === 'l' ? 200 : 240, d.w + (side === 'l' ? 1 : -1) * (e.clientX - d.x))); c.style.width = `${d.now}px`; }}
-      onPointerUp={() => { const d = dragW.current; dragW.current = null; if (d) set(side === 'l' ? { ...z, wl: d.now } : { ...z, wr: d.now }); }} />
-  );
-  return (
-    <>
-      {side === 'r' && bar}
-      <aside className={`mdl-col mdl-col-${side}`} ref={col} style={{ width: w }}>
-        {top && group(zoneOf(side, 't'), top, 'top')}
-        {top && bottom && (
-          <div className="mdl-colbar" role="separator" aria-orientation="horizontal" title="Drag to share the height between the two groups"
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragS.current = share; }}
-            onPointerMove={(e) => {
-              const c = col.current;
-              if (dragS.current === null || !c) return;
-              const r = c.getBoundingClientRect(), x = dragS.current = Math.min(0.85, Math.max(0.15, (e.clientY - r.top) / r.height)), g = c.querySelectorAll<HTMLElement>(':scope > .dock-group');
-              if (g.length === 2) { g[0].style.flex = `${x} 1 0`; g[1].style.flex = `${1 - x} 1 0`; }
-            }}
-            onPointerUp={() => { const x = dragS.current; dragS.current = null; if (x !== null) set(side === 'l' ? { ...z, sl: x } : { ...z, sr: x }); }} />
-        )}
-        {bottom && group(zoneOf(side, 'b'), bottom, 'bottom')}
-      </aside>
-      {side === 'l' && bar}
-    </>
   );
 }
 

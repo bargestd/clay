@@ -1,31 +1,13 @@
 /* The Adam window's few additions to the model editor's frame (model.css `mdl-v2`, carsLibrary.css): `chm-` */
 
 /* ---- the top bar: the character's name by the window's; the framings and the lens with the camera's tools */
-.chm-win .mdl-top .chm-save { position: relative; }
-.chm-win .mdl-top .chm-save:disabled { opacity: .45; cursor: default; }
-.chm-win .chm-save-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn, #e3a857); }
-/* Save and its menu (Save, Save as…: Kobina, 24 Nov 2026), one control */
-.chm-win .chm-save-split { display: inline-flex; align-items: stretch; }
-.chm-win .mdl-top .chm-save-split .chm-save { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.chm-win .mdl-top .chm-save-more { width: 16px; min-width: 16px; padding: 0; display: grid; place-items: center; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
-.chm-win .mdl-top .chm-save-more:hover { color: var(--text); }
-.chm-win .mdl-cam .fmod-tools button { padding: 4px 8px; font-size: 11.5px; }
-.chm-win .mdl-cam .chm-lens { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; margin-left: 4px; }
+.chm-win .chm-lens { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; margin-left: 4px; }
 .chm-win .veh-options .chm-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
-/* (a narrow window: the tool's options give way first (they scroll), the camera's row keeps its size, and nothing in the
-   middle runs over the help and close buttons) */
-.chm-win .mdl-top-m { overflow: hidden; }
-.chm-win .mdl-top-m > .mdl-cam { flex: none; }
-.chm-win .mdl-top-m > .mdl-options { flex: 0 1 auto; min-width: 0; }
 
 /* ---- a find box: in the top bar's options and over the characters */
 .chm-find { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--border); color: var(--muted); }
 .chm-find input { width: 118px; min-width: 0; font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 0; outline: 0; }
 .chm-find:focus-within { border-color: var(--accent); }
-
-/* ---- the view: the toolbox's later modes are off until their phase */
-.chm-win .mdl-toolbox .tool:disabled { opacity: .32; cursor: default; }
-.chm-win .mdl-toolbox .tool:disabled:hover { background: transparent; }
 
 /* ---- the status bar: the hour by the lighting */
 .chm-hour { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -83,8 +65,8 @@
 .chm-obj-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--muted); }
 .chm-obj.on .chm-obj-icon { color: var(--accent-text, var(--accent)); }
 .chm-none { margin: 6px 10px; }
-.chm-btns { display: flex; gap: 6px; padding: 6px 8px 10px; border-top: 1px solid var(--border); background: var(--panel); position: sticky; bottom: 0; }
-.chm-btns .car-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.chm-btns { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px 10px; border-top: 1px solid var(--border); background: var(--panel); position: sticky; bottom: 0; }
+.chm-btns .car-btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 
 /* ---- Character: the name, what the bake says, the pins */
 .chm-name { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
@@ -269,11 +251,6 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 1px 4px rgba(0, 0, 0, .4); transition: width .1s, margin-left .1s; }
 .chm-lip-strip:hover i, .chm-lip-strip.is-drag i { width: 6px; margin-left: -3px; }
 
-/* ---- the toolbox's Pose tool and its poses (a drop-up: Kobina, 26 Nov 2026), one control; its chevron the editor's
-   cyan, as the undo and redo lists' */
-.chm-win .mdl-toolbox .chm-tool-split { display: inline-flex; align-items: stretch; }
-.chm-win .mdl-toolbox .tool.chm-tool-more { width: 14px; min-width: 14px; padding: 0; margin-left: -1px; display: grid; place-items: center; color: #3fd0ff; }
-.chm-win .mdl-toolbox .tool.chm-tool-more svg { flex: none; }
 
 /* ---- Levels (LevelsPanel.tsx): the ladder's levels side by side, each with its triangles */
 .chm-levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 6px 0; }
@@ -286,3 +263,6 @@
 .chm-over { color: var(--warn); }
 .chm-levels-save { display: flex; gap: 6px; margin: 10px 0 6px; }
 .chm-levels-save .car-btn { flex: 1; }
+
+/* Open Adam, in the Assets window and in his row's Properties */
+.chm-open.chm-open { width: 100%; padding: 6px 10px; font-size: 12px; }

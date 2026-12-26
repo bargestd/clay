@@ -250,7 +250,6 @@ export function PoseOptions({ mode }: { mode: 'rig' | 'pose' | 'anim' }) {
   const what = mode === 'anim' ? `${s.clip}${s.playing ? ' ▶' : ''}` : mode === 'pose' ? (s.bone ? boneTitle(B[s.bone]) : 'no bone picked')
     : s.sweep ? `sweeping ${s.sweep.bone}` : picked !== null ? `${streetBoneTitle(picked)}${s.weights ? '\'s weights' : ''}` : 'skeleton';
   return (<>
-    <span className="chm-opt"><Icon name={`chm.${mode}`} size={14} /><span>{mode === 'rig' ? 'Rig' : mode === 'pose' ? 'Pose' : 'Anim'}</span></span>
     {/* (not in Anim: the clip and its play are the bar's under the view; Kobina, 26 Nov: "remove it") */}
     {mode !== 'anim' && <span className="veh-hint">{what} · limits {s.limitsOn ? `at ${Math.round(age)}` : 'off'}</span>}
   </>);

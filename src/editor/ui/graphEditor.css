@@ -3,9 +3,16 @@
    set here, as the tab is not inside its window). What is here: the tab's bar, its side lists, the canvas, the nodes and
    their pins, the status line. (12 Dec 2026: it was a full-screen modal, .gx-win) */
 .gx-tab { position: relative; height: 100%; min-height: 220px; display: flex; flex-direction: column; overflow: hidden; color: var(--text);
+  background: rgba(7, 8, 11, .6); }
+/* (in a tab of its own: src/editor/frame/DocShell.tsx) */
+.gx-doc .gx-stage { position: absolute; inset: 0; }
+.gx-doc .gx-pane { min-height: 100%; }
+.gx-doc .gx-state.gx-state > .bad, .gx-doc .gx-state > .warn { color: var(--warn); }
+.gx-away { padding: 18px 16px; font-size: 12px; color: var(--muted); }
+.gx-tab, .gx-doc {
   --glass: rgba(26, 27, 31, .58); --glass-strong: rgba(30, 31, 36, .9); --glass-line: rgba(255, 255, 255, .09); --glass-hi: rgba(255, 255, 255, .06);
   --glass-blur: blur(20px) saturate(1.6); --glass-shadow: 0 8px 22px rgba(0, 0, 0, .34);
-  --muted: color-mix(in srgb, var(--text-strong) 60%, transparent); background: rgba(7, 8, 11, .6); }
+  --muted: color-mix(in srgb, var(--text-strong) 60%, transparent); }
 .gx-bar { flex: none; height: 34px; display: flex; align-items: center; gap: 4px; padding: 0 6px; border-bottom: 1px solid var(--glass-line); }
 .gx-title { flex: 1; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--text-strong); padding: 0 6px; }
 .gx-ib { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted);
@@ -32,10 +39,10 @@
 .gx-side .panel-group { background: rgba(255, 255, 255, .025); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); margin-bottom: 8px; }
 .gx-none { margin: 4px 2px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 .gx-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, .025), transparent 70%); }
-.gx-tab .react-flow { --xy-background-color: transparent; --xy-edge-stroke: rgba(255, 255, 255, .35); --xy-selection-background-color: var(--accent-tint-strong);
+:is(.gx-tab, .gx-doc) .react-flow { --xy-background-color: transparent; --xy-edge-stroke: rgba(255, 255, 255, .35); --xy-selection-background-color: var(--accent-tint-strong);
   --xy-selection-border: 1px solid var(--accent); --xy-node-border-radius: 10px; }
-.gx-tab .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent) !important; }
-.gx-tab .react-flow__node { font-family: inherit; }
+:is(.gx-tab, .gx-doc) .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent) !important; }
+:is(.gx-tab, .gx-doc) .react-flow__node { font-family: inherit; }
 .gx-help-scrim { padding: 20px; }
 
 /* a node: a glass card, its category's colour as a thin band along its title */
@@ -158,7 +165,7 @@
 .gx-note-swatches { display: inline-flex; gap: 3px; flex: none; }
 .gx-note-swatches button { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .4); cursor: pointer; }
 .gx-note-swatches button.on { box-shadow: 0 0 0 1.5px var(--text-strong); }
-.gx-tab .react-flow__node-note { background: none; border: none; padding: 0; }
+:is(.gx-tab, .gx-doc) .react-flow__node-note { background: none; border: none; padding: 0; }
 .gx-note-handle { width: 8px !important; height: 8px !important; border-radius: 2px !important; }
 
 /* the node search: where a wire was let go or the canvas right-clicked */
@@ -178,3 +185,11 @@
 .gx-search-none { margin: 6px 8px 8px; color: var(--muted); font-size: 12px; }
 /* (this list is narrower than Properties' own columns: one column, as wide as it is, not a scroll sideways) */
 .gx-lib .panel-body, .gx-lib .panel-group-body { grid-template-columns: minmax(0, 1fr); }
+
+/* a narrow dock tab: the bar's buttons by their icons, so all of them are in reach */
+.gx-tab { container-type: inline-size; }
+@container (max-width: 520px) {
+  .gx-bar .gx-chip > svg + span { display: none; }
+  .gx-bar .gx-chip { padding: 0 6px; }
+  .gx-bar { gap: 2px; padding: 0 4px; }
+}

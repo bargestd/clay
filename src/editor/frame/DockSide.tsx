@@ -1,27 +1,27 @@
 // The dock: the panels on the right, one over the other, and the rail of their tabs on the outer edge; and the list's
 // own pane on the left (Kobina, 26 Dec 2026). A click on a tab shows or minimises it; a drag moves it along the rail, to
 // another group or a new one, or out into a window; the line between two panels sizes them, a double-click evens them.
-import { useRef, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useContext, useRef, type CSSProperties, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { DockResizer } from '@sculptor/ui/DockResizer';
 import { DOCK_SIDES, useDockLayout } from '@sculptor/state/dockLayout';
-import { DockMenuButton, PopOutButton, SlotHost, dockHeadMenu, menuAt, dockSections, openDockMenu, popOutTab, tabInfo, useFloat } from '../ui/dockFloat';
+import { DockMenuButton, KitCtx, PopOutButton, SlotHost, dockHeadMenu, menuAt, dockSections, openDockMenu, popOutTab, tabInfo, type DockKit } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
-import { MAX_GROUPS, useDock, type Group } from './dock';
+import { MAX_GROUPS, type Group } from './dock';
 import { carryTab, type Drop } from './dockDrag';
 import { setFrame, useFrame } from './prefs';
 import { keyOf, shown } from './keys';
 
-const land = (id: string) => (to: Drop | null, at: { x: number; y: number }) => {
-  if (to) useDock.getState().move(id, to.group, to.before); else popOutTab(id, null, at);
+const land = (id: string, kit: DockKit) => (to: Drop | null, at: { x: number; y: number }) => {
+  if (to) kit.useDock.getState().move(id, to.group, to.before); else popOutTab(id, null, at, kit);
 };
 
 function Panel({ g, id }: { g: Group; id: string }) {
-  const t = tabInfo(id), shut = useDock((s) => s.shut);
+  const kit = useContext(KitCtx), t = tabInfo(id, kit), shut = kit.useDock((s) => s.shut);
   return (
     <section className="fr-dg" data-dock-group={g.id} style={{ flexGrow: g.share }} aria-label={t.title}>
-      <header className="dock-group-header" onContextMenu={dockHeadMenu(id, g.id)} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) shut(g.id); }}
-        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) carryTab(e, id, t.title, land(id)); }}
+      <header className="dock-group-header" onContextMenu={dockHeadMenu(id, g.id, kit)} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) shut(g.id); }}
+        onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) carryTab(e, id, t.title, land(id, kit)); }}
         title="Double-click to minimise; drag to another group, or out into a window; right-click for its menu">
         <Icon name={t.icon} size={14} />
         <h2 className="dock-group-title">{t.title}</h2>
@@ -38,7 +38,7 @@ function Panel({ g, id }: { g: Group; id: string }) {
 
 /** the line between two panels */
 function Split({ a, b }: { a: Group; b: Group }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), dock = useContext(KitCtx).useDock;
   const drag = (e: RPointerEvent<HTMLDivElement>) => {
     const el = ref.current, up = el?.previousElementSibling as HTMLElement | null, dn = el?.nextElementSibling as HTMLElement | null;
     if (e.button !== 0 || !el || !up || !dn) return;
@@ -53,15 +53,15 @@ function Split({ a, b }: { a: Group; b: Group }) {
     };
     const end = () => {
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
-      useDock.getState().shares({ [a.id]: s, [b.id]: share - s });
+      dock.getState().shares({ [a.id]: s, [b.id]: share - s });
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   };
-  return <div ref={ref} className="fr-spl" role="separator" aria-orientation="horizontal" onPointerDown={drag} onDoubleClick={() => useDock.getState().shares({ [a.id]: 1, [b.id]: 1 })} title="Drag to size; double-click for equal heights" />;
+  return <div ref={ref} className="fr-spl" role="separator" aria-orientation="horizontal" onPointerDown={drag} onDoubleClick={() => dock.getState().shares({ [a.id]: 1, [b.id]: 1 })} title="Drag to size; double-click for equal heights" />;
 }
 
 export function DockPanels() {
-  const groups = useDock((s) => s.groups), wins = useFloat((s) => s.wins);
+  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
   const width = useDockLayout((s) => s.widths.right), setWidth = useDockLayout((s) => s.setWidth), reset = useDockLayout((s) => s.resetWidth);
   const open = groups.filter((g) => g.active && !wins[g.active]);
   if (!open.length) return null;
@@ -74,21 +74,21 @@ export function DockPanels() {
 }
 
 export function DockRail() {
-  const groups = useDock((s) => s.groups), wins = useFloat((s) => s.wins);
+  const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
   return (
-    <nav className="fr-rail" aria-label="Dock tabs" onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); menuAt([dockSections()], { x: e.clientX, y: e.clientY }); } }}>
+    <nav className="fr-rail" aria-label="Dock tabs" onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); menuAt([dockSections(kit)], { x: e.clientX, y: e.clientY }); } }}>
       {groups.map((g) => {
         const tabs = g.tabs.filter((t) => !wins[t]);
         return (
           <div key={g.id} className={`fr-cl ${tabs.length ? '' : 'mt'}`} data-dock-group={g.id} title={tabs.length ? undefined : 'An empty group: drop a tab here'}>
             {tabs.map((id) => {
-              const t = tabInfo(id), on = g.active === id;
+              const t = tabInfo(id, kit), on = g.active === id;
               return (
                 <button key={id} type="button" className={`fr-tl ${on ? 'on' : ''}`} data-dock-tab={id} aria-pressed={on}
                   {...tipAttrs({ name: t.title, side: 'left' })}
-                  onPointerDown={(e) => carryTab(e, id, t.title, land(id), () => useDock.getState().toggle(id))}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); useDock.getState().toggle(id); } }}
-                  onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, { x: e.clientX, y: e.clientY }, g.id); }}>
+                  onPointerDown={(e) => carryTab(e, id, t.title, land(id, kit), () => kit.useDock.getState().toggle(id))}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); kit.useDock.getState().toggle(id); } }}
+                  onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, { x: e.clientX, y: e.clientY }, g.id, kit); }}>
                   <Icon name={t.icon} />
                 </button>
               );
@@ -101,15 +101,16 @@ export function DockRail() {
   );
 }
 
-/** the entities, in a pane of their own (Settings can make them a tab of the dock instead) */
-export function ListPane() {
+/** the list (the city's entities, a model's objects, the vehicles…), in a pane of its own (Settings can make it a tab of
+ *  the dock instead); `acts` are its own buttons, in its head */
+export function ListPane({ title = 'Entities', acts }: { title?: string; acts?: ReactNode }) {
   const on = useFrame((s) => s.list === 'left' && s.listOpen);
   const width = useDockLayout((s) => s.widths.left), setWidth = useDockLayout((s) => s.setWidth), reset = useDockLayout((s) => s.resetWidth);
   if (!on) return null;
   const hide = () => setFrame({ listOpen: false });
   return (
-    <aside className="left-dock fr-list" aria-label="Entities">
-      <header onDoubleClick={hide} title={`Double-click to hide the list${keyOf('list') ? ` (${shown(keyOf('list'))})` : ''}`}><h2>Entities</h2></header>
+    <aside className="left-dock fr-list" aria-label={title}>
+      <header onDoubleClick={hide} title={`Double-click to hide the list${keyOf('list') ? ` (${shown(keyOf('list'))})` : ''}`}><h2>{title}</h2>{acts}</header>
       <SlotHost id="layers" className="dock-group-body su-thin" />
       <DockResizer side={DOCK_SIDES.LEFT} width={width} onCommit={setWidth} onReset={reset} />
     </aside>
