@@ -12,6 +12,7 @@ import { FloatingDockWindows, KitCtx, KitPortals, type DockKit } from '../ui/doc
 import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { DockPanels, DockRail, ListPane, dockVars } from './DockSide';
 import { useDocs } from './docs';
+import { keyHere } from './docKeys';
 import { counted, setFind, useFind } from './listFind';
 import { useFrame } from './prefs';
 import type { PTool } from './Toolbox';
@@ -130,7 +131,7 @@ export function DocCamera({ tools, children }: { tools: PTool[]; children?: Reac
   return (
     <div className="fr-bar h fr-cam" role="toolbar" aria-label="Camera" onPointerDown={(e) => e.stopPropagation()}>
       {tools.map((t) => (
-        <button key={t.id} type="button" className={`fr-tl ${t.on ? 'on' : ''}`} aria-pressed={t.on} onClick={() => t.run()} {...tipAttrs({ name: t.name, key: t.key, hint: t.hint })}><Icon name={t.icon} /></button>
+        <button key={t.id} type="button" className={`fr-tl ${t.on ? 'on' : ''}`} aria-pressed={t.on} onClick={() => t.run()} {...tipAttrs({ name: t.name, key: keyHere(t.key), hint: t.hint })}><Icon name={t.icon} /></button>
       ))}
       {children}
     </div>

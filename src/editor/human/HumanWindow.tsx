@@ -54,6 +54,7 @@ import { AnimBar } from './AnimBar';
 import { DocCamera, DocShell, SaveButton, toolOf, type ShellTab } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { frameTakes } from '../frame/docs';
+import { docKey, keyHere } from '../frame/docKeys';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit, showTab } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
@@ -395,8 +396,9 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true
   useEffect(() => { if (shutter) shutter.current = shut; });
   useEffect(() => {
     if (!front) return;
-    const down = (e: KeyboardEvent) => {
-      if (frameTakes(e)) return;
+    const down = (e0: KeyboardEvent) => {
+      if (frameTakes(e0)) return;
+      const e = docKey('person', e0);
       if (document.querySelector('.chm-new')) return; // the New and Save As dialogs keep their own keys (NewCharacter.tsx)
       if (contextMenuSession()) return; // an open menu's keys are its own (Escape shuts the menu, not the window)
       // (an open drop-up's Escape shuts it, not the window: the speed's, the wind's, the wet's (useDismissOnOutside, on
@@ -467,7 +469,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true
       e.preventDefault();
       e.stopPropagation();
     };
-    const up = (e: KeyboardEvent) => { if ((e.key === 'l' || e.key === 'L') && editor.stage) editor.stage.lightKey = false; };
+    const up = (e0: KeyboardEvent) => { const e = docKey('person', e0); if ((e.key === 'l' || e.key === 'L') && editor.stage) editor.stage.lightKey = false; };
     addEventListener('keydown', down, true);
     addEventListener('keyup', up, true);
     return () => { removeEventListener('keydown', down, true); removeEventListener('keyup', up, true); };
@@ -503,7 +505,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true
     <DocShell kit={kit} front={front} title="Adam" icon="chm.human" label="Adam" className="veh-win mdl-win chm-win" close={shut} onTab={noteDock}
       bare={<><UndoRedo /><SaveButton dirty={dirty} onSave={() => void save()} keys={mod('S')} hint={`The characters, into ${saveTo}`} /></>}
       bar={<button type="button" className="fr-save" aria-disabled={ui.phase !== 'ready' || !ui.current} onClick={() => { if (ui.phase === 'ready') openSaveAs(); }}
-        {...tipAttrs({ name: 'Save as…', key: mod('S', true), hint: 'The character as it is now under a new name; the one it came from goes back to as last saved' })}>Save as…</button>}
+        {...tipAttrs({ name: 'Save as…', key: keyHere(mod('S', true), 'person'), hint: 'The character as it is now under a new name; the one it came from goes back to as last saved' })}>Save as…</button>}
       tool={inHand && { icon: inHand.icon, name: inHand.label }} hint={hint}
       options={<div className="veh-options mdl-options">{ui.phase === 'ready' && <Options editor={editor} tool={toolNow} />}</div>}
       optionsEnd={<>

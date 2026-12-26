@@ -60,6 +60,7 @@ import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from './ViewGizmo';
 import { DocCamera, DocShell, toolOf, type ShellTab } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { docKey, keyHere } from '../frame/docKeys';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit } from './dockFloat';
 import { useKeeps } from '../frame/listFind';
@@ -1464,8 +1465,10 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   // ---- the keys: the tools, delete, all, Esc (the selection first, then the window)
   useEffect(() => {
     if (!front) return;
-    const key = (e: KeyboardEvent) => {
-      if (frameTakes(e)) return;
+    const key = (e0: KeyboardEvent) => {
+      if (frameTakes(e0)) return;
+      // (a measurement being typed: the figures as they are)
+      const e = edit && (draft || push) ? e0 : docKey('vehicle', e0);
       // (a question over the window has its own keys)
       if (asking || adding || removing) return;
       const tg = e.target as HTMLElement | null;
@@ -1613,9 +1616,9 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     const inPieces = ids.some((x) => pieceOf.has(x));
     const pk = n ? pieceOf.get(ids[0]) : undefined, whole = pk !== undefined && pieces[pk].ids.length === n && pieces[pk].ids.every((x) => ids.includes(x));
     const act = (id: string, label: string, run: () => void, o: Partial<MenuItem> & { checked?: boolean; destructive?: boolean } = {}): MenuItem =>
-      ({ kind: MENU_ITEM.ACTION, id, label, run, ...o } as MenuItem);
+      ({ kind: MENU_ITEM.ACTION, id, label, run, ...o, ...('shortcut' in o && { shortcut: keyHere(o.shortcut) }) } as MenuItem);
     const radio = (id: string, label: string, checked: boolean, run: () => void, o: Partial<MenuItem> = {}): MenuItem =>
-      ({ kind: MENU_ITEM.RADIO, id, label, checked, run, ...o } as MenuItem);
+      ({ kind: MENU_ITEM.RADIO, id, label, checked, run, ...o, ...('shortcut' in o && { shortcut: keyHere(o.shortcut) }) } as MenuItem);
     const sub = (id: string, label: string, items: MenuItem[], o: Partial<MenuItem> = {}): MenuItem => ({ kind: MENU_ITEM.SUBMENU, id, label, items, ...o } as MenuItem);
     const tool = (x: Tool) => () => setTk({ tool: x });
     const sections: MenuSection[] = [];

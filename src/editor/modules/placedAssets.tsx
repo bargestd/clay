@@ -417,10 +417,16 @@ function useAssets(): readonly AssetDef[] {
 }
 
 /** the line icon of a category (no emoji: docs/editor/08-visual-style.md) */
-const SHAPES: Record<string, string> = { Nature: 'plant', Beach: 'g:parasol', Buildings: 'building', Groups: 'group', Props: 'g:bench', 'Accra trade': 'g:shop', 'Accra events': 'g:tent',
+/** the icon of a thing with no picture yet: by what it is called, then by its category */
+const NAMED: [RegExp, string][] = [
+  [/umbrella|parasol/, 'g:parasol'], [/canoe|boat|dugout|paddle|jet ski/, 'g:boat'], [/fish|mackerel|sardinella|catch|rod/, 'g:fish'], [/chair|stool/, 'g:chair'], [/bench|table/, 'g:bench'],
+  [/bin|refuse|skip/, 'g:bin'], [/air conditioner/, 'g:fan'], [/polytank|water tower|silo/, 'g:tank'], [/generator/, 'powerline'], [/mast|antenna|tower|pole \(/, 'g:mast'], [/billboard|lightbox/, 'g:board'],
+  [/sign/, 'g:sign'], [/lamp/, 'place.streetlight'], [/canopy|tent|shed|tarpaulin/, 'g:tent'], [/crate|pallet|barrel|box/, 'g:crate'], [/rock|boulder|driftwood|log|stump/, 'g:rock'],
+  [/beer|drink|bottle|glass|spirit|bitter|cooler|water|cup|mug|can|wine/, 'g:drink'], [/food|kitchen|waakye|kenkey|grill|noodle|fruit|yam|corn|chop/, 'g:food'], [/container|kiosk|shop|booth|store/, 'g:shop'], [/fence|barrier|windbreak|bollard|post/, 'g:fence'],
+];
+const SHAPES: Record<string, string> = { Nature: 'plant', Beach: 'g:parasol', Buildings: 'building', Groups: 'group', Props: 'g:crate', 'Accra trade': 'g:shop', 'Accra events': 'g:tent',
   'Accra utilities': 'powerline', 'Accra signs': 'g:sign', 'Accra coast': 'g:boat', 'Accra adverts': 'g:board', 'Accra markets': 'g:market', 'Accra telecom masts': 'g:mast' };
-const shapeOf = (d: AssetDef): string => SHAPES[d.kind === 'group' ? 'Groups' : d.category] ?? 'place.asset';
-const editable = (d: AssetDef): boolean => d.kind === 'gltf' && !!d.url && !d.ephemeral;
+const shapeOf = (d: AssetDef): string => (d.kind === 'group' ? 'group' : NAMED.find(([r]) => r.test(d.name.toLowerCase()))?.[1] ?? SHAPES[d.category] ?? 'place.asset');
 
 /** the library as the Assets window lists it (src/editor/frame/Browser.tsx) */
 export function useLibraryItems(): BrowseItem[] {
@@ -431,7 +437,6 @@ export function useLibraryItems(): BrowseItem[] {
       id: `asset:${d.id}`, name: d.name, cat: d.category, icon: shapeOf(d), words: d.tags.join(' '), on: tool === 'place.asset' && armed === d.id,
       note: [pieces !== undefined && `${pieces} pieces, each its own row in Entities`, d.sizeBytes && formatBytes(d.sizeBytes), d.ephemeral && 'for this session only: import it again after a reload'].filter(Boolean).join('. '),
       place: () => { useTools.getState().set({ assetId: d.id }); return armTool('place.asset', 'Place Asset'); },
-      acts: editable(d) ? [{ label: 'Edit its model', icon: 'fr.open', run: () => void import('../model/assetModel').then((m) => m.openAssetModel(d.id, 'window')) }] : undefined,
     };
   }), [all, armed, tool]);
 }

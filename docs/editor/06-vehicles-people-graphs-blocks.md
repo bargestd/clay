@@ -1115,8 +1115,8 @@ From reading the code. None was tried in the running editor. Paths are under `sr
 7. `ui/VehiclesLibrary.tsx:255`. The tab is never marked unsaved, though closing asks. `ui/PeopleLibrary.tsx:160` and `ui/BlocksModal.tsx:27` the same, and those close without a word.
 8. `ui/VehiclesLibrary.tsx:595`. Closing asks about any unsaved change in the whole world, not only the vehicles'.
 9. `ui/VehiclesLibrary.tsx:168`. The "•" for an edited car looks for the edit letters k p w x g n d q only. Looks, panels, outlines, hinges, hands, wheel moves, cabin, finish, reflectors, headlights and "out of the game" are missed.
-10. `ui/BlocksModal.tsx:109`. **Isolate and edit** shows the key I, but the map's own key handler (`:64-69`) stops every single key but Esc, G, + and −. I does nothing there.
-11. `ui/BlocksModal.tsx:67`. G to close is fixed in the code. If City blocks is given another key in Settings, that key opens the map but does not close it, and G still closes it.
+10. (Fixed 26 Dec 2026.) **I** isolates in the map too.
+11. (Fixed 26 Dec 2026.) The key that closes the map is changed in Settings, under City blocks. The key that opens it is the City's own.
 12. `ui/GraphEditor.tsx:273-283`. No graph has a kind (`for`), and following the selection is on at first. So Graphs opens empty whenever something is selected in the city.
 13. `ui/PeopleLibrary.tsx:550`. On **Hair** the status bar still says "Drag to turn, wheel to come closer". That is not how the hair page works.
 14. `src/npc/faces.ts:160` and `ui/PeopleLibrary.tsx:261`. **Tip lift** goes to -3, its hint says "down (towards -1)".

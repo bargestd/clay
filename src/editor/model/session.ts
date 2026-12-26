@@ -1967,6 +1967,9 @@ export class Session {
   /** whether a tool has something in hand that takes typed figures */
   get typing(): boolean { return !!(this.draft || this.bev || this.insetFace || this.ride || useLive.getState().push || (this.pen && this.s.tk.tool === 'line')); }
 
+  /** something in hand that figures or X, Y, Z are typed into: every key is its own */
+  get busy(): boolean { return this.typing || this.blender.active || this.cage.active; }
+
   /** a key: true where it was taken */
   key(e: KeyboardEvent): boolean {
     const s = this.s, k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, L = useLive.getState();

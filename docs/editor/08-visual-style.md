@@ -187,7 +187,8 @@ No words, no corner marks. Short lines split the tools into three groups.
 | Family open | 14% white tile, white icon |
 | In hand | Solid orange, white icon |
 
-The handle appears only when the top edge is pointed at.
+A family's button shows the tool of it used last. The handle, eight grey dots on the toolbox's own grey, appears only when the top
+edge is pointed at; the two are then one shape, with no gap and no notch at the corners.
 
 ### Tray (a family's tools)
 ![](img/design-tray.jpg)
@@ -215,7 +216,8 @@ Title and count, search with its filter, the rows, then small actions along the 
 Top to bottom:
 1. **Heading**: icon, title; pop out, fold and more on the right.
 2. **What is picked**: a 38 × 38 tile with its orange icon, its name, its folder under it.
-3. **Open**, and four quick buttons.
+   At the right of the name, very small (20 px, 12 px icons): bring into view, alone, hide, lock, and the panel's tip.
+3. **Open**, where there is an editor for it.
 4. **Tabs**: small words, a 2 px orange line under the open one. Arrows only when they do not all fit.
 5. **Sections**: a bold title and a small grey arrow, a hairline above. No box, no capitals.
 6. **Rows**: grey label on the left, control on the right.
@@ -265,7 +267,8 @@ white ring. In the results the matching letters are orange, and the row's button
 | Settings, Keymap | 920 × 680 | Pages 196, then the settings |
 | The same along the bottom | 252 high | Categories 168, cards, the picked one 220 |
 
-A picked asset has a 2 px orange ring. Assets with no picture show a line icon on `#29292b`, never an emoji. Settings that
+A picked asset has a 2 px orange ring. An asset's picture is the thing alone on `#29292b`, seen from its front left and a little above, all lit alike. The
+lines between the parts are orange only while under the pointer or pulled. Assets with no picture show a line icon on `#29292b`, never an emoji. Settings that
 move things show a small drawing of the screen, with the choice in orange.
 [The keymap](img/design-keymap.jpg) · [Assets along the bottom](img/design-assets-low.jpg) ·
 [Sounds along the bottom](img/design-sounds-low.jpg)

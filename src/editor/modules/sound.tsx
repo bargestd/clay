@@ -14,6 +14,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { soundParamsFrom, soundSourceOrDefault } from '@sculptor/modules/sound/soundCatalogue';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
+import { viewPoint } from '../pick';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { timeOfDayFromSun } from '../../sound/ambience';
@@ -199,13 +200,7 @@ export function soundModule(): AccraModule {
 // ------------------------------------------------------------------ for Clay's Sound panel (vendor/.../SoundModule.tsx)
 /** a sound of `sourceId` where the view looks (the ground under the middle of the view), selected; one undo step */
 export function placeSoundHere(sourceId: string): void {
-  const h = host();
-  const r = h.canvas.getBoundingClientRect();
-  const p = h.pick(r.left + r.width / 2, r.top + r.height / 2);
-  const c = h.camera.position, d = new THREE.Vector3();
-  h.camera.getWorldDirection(d);
-  const at = p ?? new THREE.Vector3(c.x + d.x * 150, 0, c.z + d.z * 150);
-  const e = createSound([at.x, h.terrain.heightAt(at.x, -at.z), at.z], sourceId);
+  const e = createSound(viewPoint(), sourceId);
   useEditor.getState().addEntity(e, true, `Add ${soundSourceOrDefault(sourceId).name}`);
 }
 

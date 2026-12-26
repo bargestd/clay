@@ -3,6 +3,9 @@ import type { ComponentType } from 'react';
 import { create } from 'zustand';
 import type { Wide } from './prefs';
 
+/** a button of the preview's; `off`: why it cannot be pressed now */
+export interface Act { label: string; icon: string; run(): void; title?: string; off?: string | false }
+
 export interface BrowseItem {
   /** also what a drag into the view carries (src/editor/modules/assets.tsx placeAsset) */
   id: string;
@@ -21,7 +24,7 @@ export interface BrowseItem {
   /** put its tool in hand; false: it could not be */
   place(): boolean | void;
   /** what else can be done with it */
-  acts?: { label: string; icon: string; run(): void }[];
+  acts?: Act[];
 }
 /** a category that draws itself: the people, the vehicles */
 export interface BrowsePage { id: string; name: string; Component: ComponentType }

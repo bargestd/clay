@@ -3,12 +3,13 @@
 // (src/editor/ui/dockFloat.tsx), so moving one keeps its state. One placed or carried out closes the window: the
 // view is what is wanted next.
 import { useEffect, useRef } from 'react';
+import { drag } from './resize';
 import { Icon } from '@sculptor/ui/icons';
 import { SlotHost, tabInfo } from '../ui/dockFloat';
 import { LibraryActs } from '../modules/placedAssets';
 import { BrowseFind } from './Browser';
 import { look } from './browse';
-import { closeModal, openWide, setFrame, setWhere, useFrame, useOpenNow, type Wide } from './prefs';
+import { closeModal, FRAME_DEFAULTS, openWide, setFrame, setWhere, useFrame, useOpenNow, type Wide } from './prefs';
 
 /** open on the category the toolbox asked for (Buildings) */
 function useSection(id: Wide | null): void {
@@ -24,7 +25,7 @@ const Acts = ({ id }: { id: Wide }) => (id === 'assets' ? <LibraryActs done={(at
 
 export function WideWindow() {
   const id = useOpenNow((s) => (s.modal === 'assets' || s.modal === 'sound' ? s.modal : null));
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), win = useRef<HTMLDivElement>(null), size = useFrame((s) => s.wide);
   useSection(id);
   // (heard on the element: what the window holds is drawn into it through a portal, so React's own events pass it by)
   useEffect(() => {
@@ -40,14 +41,29 @@ export function WideWindow() {
   }, [id]);
   if (!id) return null;
   const t = tabInfo(id);
+  // (it stays in the middle, so an edge pulled a little moves the other as far: twice the pull)
+  const pull = (sx: number, sy: number) => (e: React.PointerEvent<HTMLElement>) => {
+    const el = win.current;
+    if (!el) return;
+    const w0 = el.offsetWidth, h0 = el.offsetHeight, clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
+    let now: { w: number; h: number } | null = null;
+    drag(e, (dx, dy) => {
+      now = { w: clamp(w0 + 2 * dx * sx, 680, innerWidth - 48), h: clamp(h0 + 2 * dy * sy, 380, innerHeight - 48) };
+      el.style.width = `${now.w}px`; el.style.height = `${now.h}px`;
+    }, () => { if (now) setFrame({ wide: now }); });
+  };
   return (
     <div ref={ref} className="fr-veil" onPointerDown={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
+      <div ref={win} className="fr-wsz" style={size ? { width: size.w, height: size.h } : undefined}>
+       {([['n', 0, -1], ['s', 0, 1], ['w', -1, 0], ['e', 1, 0], ['nw', -1, -1], ['ne', 1, -1], ['sw', -1, 1], ['se', 1, 1]] as const).map(([k, x, y]) => (
+         <div key={k} className={`fr-wrz ${k}`} title="Drag to size; double-click for its first size" onPointerDown={pull(x, y)} onDoubleClick={() => setFrame({ wide: FRAME_DEFAULTS.wide })} />))}
       <div className="fr-mod fr-wide" role="dialog" aria-modal="true" aria-label={t.title}>
         <header><h2>{t.title}</h2><BrowseFind id={id} /><span className="fr-sp" /><Acts id={id} />
           <button type="button" className="fr-ib" title="Keep it along the bottom instead" aria-label="Keep it along the bottom instead" onClick={() => setWhere(id, 'bottom')}><Icon name="popOut" size={14} /></button>
           <button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={closeModal}><Icon name="x" /></button></header>
         <SlotHost id={id} className="dock-group-body su-thin" />
       </div>
+     </div>
     </div>
   );
 }
@@ -57,20 +73,16 @@ export function LowPane() {
   const ref = useRef<HTMLElement>(null);
   useSection(low);
   if (!low) return null;
-  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = ref.current, grip = e.currentTarget;
-    if (e.button !== 0 || !el) return;
-    e.preventDefault();
-    const y0 = e.clientY, h0 = el.offsetHeight, max = Math.max(200, innerHeight - 360);
+  const pull = (e: React.PointerEvent<HTMLElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    const h0 = el.offsetHeight, max = Math.max(200, innerHeight - 360);
     let now = h0;
-    grip.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => { now = Math.round(Math.max(140, Math.min(max, h0 + y0 - ev.clientY))); el.style.height = `${now}px`; };
-    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); setFrame({ lowH: now }); };
-    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    drag(e, (_x, dy) => { now = Math.round(Math.max(140, Math.min(max, h0 - dy))); el.style.height = `${now}px`; }, () => setFrame({ lowH: now }));
   };
   return (
     <section ref={ref} className="fr-low" style={{ height: h }} aria-label={tabInfo(low).title}>
-      <div className="fr-lowrz" role="separator" aria-orientation="horizontal" onPointerDown={drag} onDoubleClick={() => setFrame({ lowH: 300 })} title="Drag to size; double-click for its first height" />
+      <div className="fr-lowrz" role="separator" aria-orientation="horizontal" onPointerDown={pull} onDoubleClick={() => setFrame({ lowH: 300 })} title="Drag to size; double-click for its first height" />
       <header>
         {(['assets', 'sound'] as const).filter((w) => w === low || (w === 'assets' ? as : so) === 'bottom').map((w) => (
           <button key={w} type="button" className={`fr-ltab ${w === low ? 'on' : ''}`} onClick={() => openWide(w)}><Icon name={tabInfo(w).icon} size={14} />{tabInfo(w).title}</button>

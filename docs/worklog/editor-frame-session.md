@@ -102,3 +102,28 @@ Kobina: "download the Inter font and use it and then continue with the rest of t
 - Checks, all passed on Medium: dockcheck; toolscheck panel, history, clear, groups; check.mjs editor, plant, layers, layermenu, statusbar, debug, assets, sound,
   text, search, sky, block, blocks (**blocks needs `editor` in the same `--steps`**); vehcheck; reloadcheck, all four; selectcheck; blockmenucheck; carscheck;
   modelcheck (hung once with its browser's graphics process dead: run it with a time limit). Seen at 1600 x 920 on Medium and 1100 x 720 on Low. Not run: Adam's editor_shots, powercheck, vehedit; no frame time measured.
+
+## The toolbox, the keymap, the head of Properties (the same day)
+
+Kobina: the last-used tool on a family's button; hover opens the next family; the handle; "the keymap setting screen is not the one we made which has
+a way to set custom shortcuts"; the head's buttons very small, beside the name.
+
+- `frame/Toolbox.tsx`: `FrameSet.last` keeps the tool used last by family, however it was taken. Hover opens at once when the pointer goes up or down, after
+  160 ms going across. The handle and the bar are one shape; it could be cut at the view's top (now 12 px clear at least).
+- `frame/Keymap.tsx`, the drawing's screen whole. `frame/keyTable.ts`: every editor's actions. `frame/keys.ts`: the sets, clashes by editor, the file.
+- `frame/docKeys.ts`: each editor's handler still knows its own keys; `docKey` turns a changed key into the one the handler knows, and returns the press
+  itself where nothing was changed. Not while figures or a move are in hand. `keyHere` gives tooltips and menus the key as it is now.
+- The head: `frame/Picked.tsx`. A band with no head sends its tip up there (`useHeadHints`, `TabShown` in `vendor/sculptor/ui/controls.tsx`, marked ACCRA).
+
+## The Assets window (the same day)
+
+Kobina: pictures and right icons, a window and three panes that can be sized, action buttons in the preview, research first. Findings and his open calls:
+`docs/research/asset-browser`.
+
+- `assetPics.ts` photographs library models in a small scene of its own (drawing in the game's scene gave blanks), `frame/Pic.tsx` shows them as cards come into sight.
+- What the game draws itself has a ready picture in `frame/pics`, made by `tools/editor/assetpics.mjs` (two parts at once, then `--only=plant`). **Run it again when
+  one of those is added or changes its look**, then restart a running dev server: it does not notice new pictures.
+- `frame/resize.ts`, `Wide.tsx`, `Browser.tsx`: the sizes, kept in the frame's settings. The window never passes a small screen's edges.
+- `assetActs.ts`: the buttons. Starred and Placed lately are lists in `Browser.tsx`.
+- Found, not changed: the arrangements Beach, Car Park and Roadside place plain white boxes for pieces that have no model.
+- Checks passed on High: `tools/editor/assetscheck.mjs`, dockcheck, toolscheck panel, history, clear, groups; check.mjs editor, plant, assets, sound. Seen at 1440 x 900 and 1600 x 920 on High, 1100 x 720 on Low. Medium and Ultra not looked at.

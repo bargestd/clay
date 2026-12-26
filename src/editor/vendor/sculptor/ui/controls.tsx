@@ -1,5 +1,7 @@
 /** Small reusable, dependency-free control widgets used across all panels. */
-import { Children, cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { create } from 'zustand';
+import { Children, cloneElement, createContext, Fragment, isValidElement, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import RangeSlider from './RangeSlider';
 import { HintChip, type HintTone } from './Hint';
@@ -267,6 +269,12 @@ const bandName = (name: string): ReactNode => {
   return m ? <>{m[1]}<i>{m[2]}</i><small>{m[3]}</small></> : name;
 };
 
+/** ACCRA: where the head over the pane takes the tips of a band without a head; whether a tip is of such a band; and
+ *  whether the tab it is in is the one showing */
+export const useHeadHints = create<{ el: HTMLElement | null }>(() => ({ el: null }));
+const HintsUp = createContext(false);
+export const TabShown = createContext(true);
+
 export function PanelGroup({
   kind,
   title,
@@ -307,7 +315,7 @@ export function PanelGroup({
   // its right end (as the undo and redo lists have), down while open
   const byDefault = defaultOpen ?? true;
   const [open, setOpen] = useState(() => (stateKey !== undefined ? keptOpens()[stateKey] : undefined) ?? byDefault);
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), up = useContext(TabShown);
   // (the user's setting kept as it is made, by the key and the default the band has then)
   const now = useRef({ stateKey, byDefault });
   now.current = { stateKey, byDefault };
@@ -324,7 +332,7 @@ export function PanelGroup({
     bandListeners.add(f);
     return () => { bandListeners.delete(f); };
   }, []);
-  if (bare) return <div ref={ref} className="panel-group panel-group-bare"><div className="panel-group-body">{children}</div></div>;
+  if (bare) return <div ref={ref} className="panel-group panel-group-bare"><div className="panel-group-body"><HintsUp.Provider value={up}>{children}</HintsUp.Provider></div></div>;
   const name = title ?? (kind === 'create' ? 'Add to scene' : kind === 'plain' ? '' : 'Selected');
   return (
     <div ref={ref} className={`panel-group panel-group-${kind}${hue ? ' panel-group-hued' : ''}${open ? '' : ' panel-group-collapsed'}${className ? ` ${className}` : ''}`}
@@ -334,7 +342,7 @@ export function PanelGroup({
         <span className="panel-group-name">{bandName(name)}</span>
         <Icon name="chevronDown" size={12} strokeWidth={2.5} className="panel-group-chev" />
       </button>
-      {open && <div className="panel-group-body">{children}</div>}
+      {open && <HintsUp.Provider value={false}><div className="panel-group-body">{children}</div></HintsUp.Provider>}
     </div>
   );
 }
@@ -375,6 +383,9 @@ export function SelectionGroup({ children, title }: { children: ReactNode; title
  * worth trying", and "mind this".
  */
 export function InfoCard({ children, tone = 'info' }: { children: ReactNode; tone?: HintTone }) {
+  // ACCRA: of a band with no head of its own, it goes up beside the name over the pane (frame/Picked.tsx)
+  const up = useContext(HintsUp), el = useHeadHints((s) => s.el);
+  if (up && el) return createPortal(<HintChip tone={tone}>{children}</HintChip>, el);
   return (
     <div className="hint-row">
       <HintChip tone={tone}>{children}</HintChip>
@@ -532,7 +543,7 @@ function SectionShell({
             *before* deciding to open it. */}
         {hints.length > 0 && <span className="hint-slot">{hints}</span>}
       </div>
-      {shown && <div className="section-content">{rest}</div>}
+      {shown && <HintsUp.Provider value={false}><div className="section-content">{rest}</div></HintsUp.Provider>}
     </div>
   );
 }

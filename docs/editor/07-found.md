@@ -51,11 +51,9 @@ Ctrl/⌘ adds or takes out; Shift is only a range.
 | Seen | Debug says **Labels (L)** and **Performance overlay (P)**. While editing, L is Lower and P is Raise |
 | Seen | Right-click ▸ Camera ▸ **Fly** shows F. F is Flatten; Fly has no key |
 | Read | **⌘K** is both Find any tool and Break a line at the picked nodes |
-| Read | The keys in right-click menus and in some buttons are typed in, so they stay the same after you change a key in Settings |
+| Read | The help sheets, and a few names with their key in brackets (the model editor's view menu), keep the first keys after you change them in Settings |
 | Seen | Redo's tooltip says ⌘⇧Z; the menu and Settings say ⇧⌘Z |
 | Read | Model editor in the city: ⇧A, ⇧D, ⇧X and D do not reach their brushes, though they are shown |
-| Read | Model editor with Blender's keys: the toolbox still shows Clay's letters |
-| Read | City blocks: "Isolate and edit" shows I, but the map swallows it |
 | Read | Adam: with Anim in hand, `,` and `.` step the clip even from another tab |
 
 ## Words that mislead

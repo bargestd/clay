@@ -287,7 +287,8 @@ From the top. The key in the third column is for the Clay keys.
 | **Align** | Button | J |
 | **Remesh** | Button | Y |
 
-- A click on a family opens its tools beside it. The family's button lights up while one of them is in hand.
+- A family's button is the tool of it used last: a click takes it and opens the rest beside it. With one open, the pointer over
+  another opens that one. The button lights up while one of its tools is in hand.
 - **Distort** (D) and **Skew** (D again) are not in the toolbox. They are in the **Transform** part of the right-click
   menus and on their key.
 - While the remesh preview is open the toolbox waits: "The tools wait while the remesh preview is open: close it (its ×,

@@ -1,6 +1,8 @@
 // The toolbox over the view's top left, and the camera's bar at its top right (Kobina, 26 Dec 2026). One button a tool
-// or a family of them; a family opens its tools beside it. It is dragged by a handle that shows only while its top edge
-// is under the pointer (a double-click puts it back), and folds into more columns where the view is too low for one.
+// or a family of them. A family's button is the tool of it used last: a click takes that tool in hand and opens the rest
+// beside it, and while one family is open the pointer over another opens that one. The toolbox is dragged by a handle
+// that shows only while its top edge is under the pointer (a double-click puts it back), and folds into more columns
+// where the view is too low for one.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
@@ -12,8 +14,9 @@ import { TOOL_KEYS } from '../toolKeys';
 import { tipAttrs } from '../ui/ToolTip';
 import { takeTool } from './commands';
 import { keyOf, shown, useKeys } from './keys';
-import { openWide, setFrame, useFrame, useOpenNow } from './prefs';
-import { ADAM, TOOLBOX, added, loose, toolInfo } from './tools';
+import { keyHere } from './docKeys';
+import { openWide, setFrame, setLastTool, useFrame, useOpenNow } from './prefs';
+import { ADAM, TOOLBOX, added, familyId, familyOf, loose, toolInfo } from './tools';
 
 /** a click on a tool: Assets, Sounds and the buildings show what there is to place first, the rest are in hand at once */
 function pick(id: string): void {
@@ -29,7 +32,7 @@ function toggleWide(w: 'assets' | 'sound'): void {
 }
 
 /** a tool's button; `off` says why it cannot be used now */
-export interface PTool { id: string; name: string; icon: string; key?: string; hint?: string; off?: string; on: boolean; /** (its button, where a menu is opened by it) */ run: (at?: HTMLElement) => void }
+export interface PTool { id: string; name: string; icon: string; key?: string; hint?: string; off?: string; on: boolean; /** it opens a window or a tab in place of being held */ opens?: boolean; /** (its button, where a menu is opened by it) */ run: (at?: HTMLElement) => void }
 /** a family of tools: its button opens them beside it */
 export interface PFamily { id: string; name: string; icon: string; groups: [string, PTool[]][] }
 export type PItem = PTool | PFamily | null;
@@ -38,7 +41,7 @@ const isFamily = (x: PTool | PFamily): x is PFamily => 'groups' in x;
 export function ToolButton({ t, side }: { t: PTool; side?: 'right' }) {
   return (
     <button type="button" className={`fr-tl ${t.on ? 'on' : ''} ${t.off ? 'off' : ''}`} aria-disabled={!!t.off} aria-pressed={t.on} onClick={(e) => t.run(e.currentTarget)}
-      {...tipAttrs({ name: t.name, key: t.key, hint: t.hint, off: t.off || undefined, side })}>
+      {...tipAttrs({ name: t.name, key: keyHere(t.key), hint: t.hint, off: t.off || undefined, side })}>
       <Icon name={t.icon} />
     </button>
   );
@@ -65,7 +68,7 @@ function Tray({ f, close }: { f: PFamily; close: () => void }) {
           {tools.map((t) => (
             <button key={t.id} type="button" role="menuitem" className={`${t.on ? 'on' : ''} ${t.off ? 'off' : ''}`} aria-disabled={!!t.off} aria-label={t.name}
               title={t.off ? `Not available: ${t.off}` : t.hint} onClick={() => { if (t.off) return; close(); t.run(); }}>
-              <Icon name={t.icon} /><span>{t.name}</span>{t.key && <small>{t.key}</small>}
+              <Icon name={t.icon} /><span>{t.name}</span>{keyHere(t.key) && <small>{keyHere(t.key)}</small>}
             </button>
           ))}
         </div>
@@ -74,13 +77,34 @@ function Tray({ f, close }: { f: PFamily; close: () => void }) {
   );
 }
 
-function FamilyButton({ f, open, setOpen }: { f: PFamily; open: boolean; setOpen: (o: boolean) => void }) {
-  const now = f.groups.flatMap((g) => g[1]).find((t) => t.on);
+function FamilyButton({ f, open, any, setOpen }: { f: PFamily; open: boolean; /** (some family of the toolbox is open) */ any: boolean; setOpen: (o: boolean) => void }) {
+  const tools = f.groups.flatMap((g) => g[1]), now = tools.find((t) => t.on), last = useFrame((s) => s.last[f.id]);
+  // (the one in hand, or the one used last; a family not used yet shows its own icon)
+  const face = now ?? tools.find((t) => t.id === last);
+  // (however it was taken: its button, its key, Find any tool)
+  useEffect(() => { if (now) setLastTool(f.id, now.id); }, [now?.id, f.id]);
+  // (one open: the pointer over another opens it, at once going up or down the toolbox; going across, to a tool in the open
+  // tray, only if it stays)
+  const timer = useRef(0);
+  const go = () => { clearTimeout(timer.current); timer.current = 0; setOpen(true); };
+  const wait = () => { clearTimeout(timer.current); timer.current = window.setTimeout(go, 160); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const click = () => {
+    clearTimeout(timer.current);
+    timer.current = 0;
+    if (open) { setOpen(false); return; }
+    // (one that opens a window of its own is not opened by the way)
+    if (face && !face.on && !face.off && !face.opens) face.run();
+    setOpen(true);
+  };
   return (
     <span className="fr-fam">
-      <button type="button" className={`fr-tl fam ${now ? 'on' : ''} ${open ? 'open' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        {...tipAttrs({ name: f.name, hint: now ? `In hand: ${now.name}` : undefined, side: 'right' })}>
-        <Icon name={f.icon} />
+      <button type="button" className={`fr-tl fam ${now ? 'on' : ''} ${open ? 'open' : ''}`} aria-haspopup="menu" aria-expanded={open} data-family={f.id} onClick={click}
+        onPointerEnter={(e) => { if (any && !open && e.pointerType !== 'touch') wait(); }}
+        onPointerMove={(e) => { if (timer.current && Math.abs(e.movementX) <= Math.abs(e.movementY)) go(); }}
+        onPointerLeave={() => { clearTimeout(timer.current); timer.current = 0; }}
+        {...(any ? { 'aria-label': f.name } : tipAttrs({ name: face ? face.name : f.name, key: keyHere(face?.key), hint: face ? `${f.name}: click for the others` : undefined, side: 'right' }))}>
+        <Icon name={face?.icon ?? f.icon} />
       </button>
       {open && <Tray f={f} close={() => setOpen(false)} />}
     </span>
@@ -106,7 +130,7 @@ export function Palette({ items, className = '', off }: { items: PItem[]; classN
       setCols(c);
       const pw = c * (size + 2) + 8, high = Math.ceil(n / c) * (size + 2) + lines * (c > 1 ? 9 : 7) + 10;
       el.style.left = `${Math.max(4, Math.min(at?.x ?? 12, w - pw - 4))}px`;
-      el.style.top = `${Math.max(4, Math.min(at?.y ?? 12, view.clientHeight - high - 4))}px`;
+      el.style.top = `${Math.max(12, Math.min(at?.y ?? 12, view.clientHeight - high - 4))}px`;
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -124,7 +148,7 @@ export function Palette({ items, className = '', off }: { items: PItem[]; classN
     grip.classList.add('mv');
     setOpen(null);
     const move = (ev: PointerEvent) => {
-      to = { x: Math.max(4, Math.min(ev.clientX - x0, view.clientWidth - el.offsetWidth - 4)), y: Math.max(4, Math.min(ev.clientY - y0, view.clientHeight - el.offsetHeight - 4)) };
+      to = { x: Math.max(4, Math.min(ev.clientX - x0, view.clientWidth - el.offsetWidth - 4)), y: Math.max(12, Math.min(ev.clientY - y0, view.clientHeight - el.offsetHeight - 4)) };
       el.style.left = `${to.x}px`; el.style.top = `${to.y}px`;
     };
     const up = () => {
@@ -138,10 +162,10 @@ export function Palette({ items, className = '', off }: { items: PItem[]; classN
   return (
     <div ref={ref} className={`fr-pal toolbox ${className} ${off ? 'wait' : ''}`} role="toolbar" aria-label="Tools" aria-orientation="vertical" aria-disabled={!!off} title={off} onPointerDown={(e) => e.stopPropagation()}>
       <div className="fr-gtop">
-        <div className="fr-grip" onPointerDown={drag} onDoubleClick={() => setFrame({ pal: null })} title="Drag to move the toolbox; double-click to put it back"><i /></div>
+        <div className="fr-grip" onPointerDown={drag} onDoubleClick={() => setFrame({ pal: null })} title="Drag to move the toolbox; double-click to put it back"><svg viewBox="0 0 14 6" aria-hidden="true">{[1, 5, 9, 13].map((x) => <g key={x}><circle cx={x} cy="1" r="1" /><circle cx={x} cy="5" r="1" /></g>)}</svg></div>
       </div>
       <div className={`fr-bar ${cols > 1 ? 'cols' : ''}`} style={{ '--n': cols } as CSSProperties}>
-        {items.map((x, i) => (x === null ? <u key={i} /> : isFamily(x) ? <FamilyButton key={x.id} f={x} open={open === x.id} setOpen={(o) => setOpen(o ? x.id : null)} />
+        {items.map((x, i) => (x === null ? <u key={i} /> : isFamily(x) ? <FamilyButton key={x.id} f={x} open={open === x.id} any={open !== null} setOpen={(o) => setOpen(o ? x.id : null)} />
           : <ToolButton key={x.id} t={x} side="right" />))}
       </div>
     </div>
@@ -155,7 +179,7 @@ export function Toolbox() {
   const tool = useEditor((s) => (s.navMode ? null : s.activeTool as string));
   const one = (id: string): PTool => {
     const t = id === ADAM ? ADAM_ROW : toolInfo(id);
-    return { id, name: t.name, icon: t.icon!, hint: t.hint, key: TOOL_KEYS[id as ToolId], off: id === ADAM ? undefined : toolBlocked(id as ToolId) || undefined, on: tool === id, run: () => pick(id) };
+    return { id, name: t.name, icon: t.icon!, hint: t.hint, key: TOOL_KEYS[id as ToolId], off: id === ADAM ? undefined : toolBlocked(id as ToolId) || undefined, on: tool === id, opens: id === ADAM || id === 'place.building', run: () => { if (familyOf(id)) setLastTool(familyId(id), id); pick(id); } };
   };
   const items = [...TOOLBOX.filter((x) => typeof x !== 'string' || added(x)), ...loose()].map((x): PItem => (x === null ? null : typeof x === 'string' ? one(x)
     : { id: x.id, name: x.name, icon: x.icon, groups: x.groups.map(([name, ids]): [string, PTool[]] => [name, ids.filter(added).map(one)]) }));

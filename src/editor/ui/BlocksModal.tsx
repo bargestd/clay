@@ -14,6 +14,7 @@ import { blockAt, blockBounds, blockPickable, clickBlock } from '../modules/bloc
 import { DocCamera, DocShell } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { frameTakes, useDoc } from '../frame/docs';
+import { docKey } from '../frame/docKeys';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { BlockMap, blockEditsLine, type BlockMapApi } from './BlockMap';
 import { blockLabel, blockOwnLabel, blockPlace, isLocked, namedOrLocked, setBlockMeta } from '../blockMeta';
@@ -43,6 +44,7 @@ function Blocks({ front }: { front: boolean }) {
   const api = useRef<BlockMapApi | null>(null);
   const [follow, setFollow] = useState(true);
   const [hover, setHover] = useState<string | null>(null);
+  const isolateRef = useRef(() => {});
   const s = useEditor.getState();
 
   // the window's keys, before the editor's and the camera's: + and − zoom the map, Esc and G close it;
@@ -50,8 +52,9 @@ function Blocks({ front }: { front: boolean }) {
   // editor (save, undo), except + and −, which zoom the map rather than the page.
   useEffect(() => {
     if (!front) return;
-    const key = (e: KeyboardEvent) => {
-      if (frameTakes(e)) return;
+    const key = (e0: KeyboardEvent) => {
+      if (frameTakes(e0)) return;
+      const e = docKey('blocks', e0);
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.altKey) return;
@@ -68,6 +71,9 @@ function Blocks({ front }: { front: boolean }) {
       if (k === 'escape' || k === 'g') {
         e.preventDefault();
         close();
+      } else if (k === 'i' && s.blocks.length) {
+        e.preventDefault();
+        isolateRef.current();
       }
     };
     addEventListener('keydown', key, true);
@@ -82,6 +88,7 @@ function Blocks({ front }: { front: boolean }) {
     s.isolate(ok);
     close();
   };
+  isolateRef.current = () => isolateNow(blocks);
   const flyThere = (keys: string[]) => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of keys) { const b = blockBounds(k); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }

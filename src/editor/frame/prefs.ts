@@ -16,6 +16,12 @@ export interface FrameSet {
   sound: Where;
   /** the bottom pane's height (px) */
   lowH: number;
+  /** the Assets and Sounds window's size, or its own (px) */
+  wide: { w: number; h: number } | null;
+  /** its category list's and preview's widths, in the window and along the bottom (px) */
+  cats: number; info: number; lowCats: number; lowInfo: number;
+  /** the assets starred, and those placed last (the newest first) */
+  stars: string[]; recent: string[];
   /** the tool, camera and tab buttons' size (px) */
   size: 26 | 30 | 36;
   /** a button's name and key on hover: at once, after a moment, never */
@@ -28,9 +34,11 @@ export interface FrameSet {
   calm: boolean;
   /** where the toolbox was dragged to in the view (px from its top left), or its own place */
   pal: { x: number; y: number } | null;
+  /** the tool used last of each of the toolbox's families, by the family's id */
+  last: Record<string, string>;
 }
 export const FRAME_DEFAULTS: FrameSet = {
-  list: 'left', listOpen: true, assets: 'window', sound: 'window', lowH: 300, size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null,
+  list: 'left', listOpen: true, assets: 'window', sound: 'window', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {},
 };
 
 const KEY = 'accra.frame.v1';
@@ -45,6 +53,14 @@ export function setFrame(p: Partial<FrameSet>): void {
   for (const k of Object.keys(FRAME_DEFAULTS) as (keyof FrameSet)[]) if (s[k] !== FRAME_DEFAULTS[k]) out[k] = s[k];
   try { localStorage.setItem(KEY, JSON.stringify(out)); } catch { /* private mode */ }
 }
+
+export function setLastTool(family: string, id: string): void {
+  const last = useFrame.getState().last;
+  if (family && last[family] !== id) setFrame({ last: { ...last, [family]: id } });
+}
+
+export const star = (id: string): void => { const s = useFrame.getState().stars; setFrame({ stars: s.includes(id) ? s.filter((x) => x !== id) : [id, ...s] }); };
+export const placedNow = (id: string): void => setFrame({ recent: [id, ...useFrame.getState().recent.filter((x) => x !== id)].slice(0, 24) });
 
 export type Modal = Wide | 'settings' | 'find';
 interface OpenNow {

@@ -14,7 +14,7 @@ import { VEG_BEND_MAX, VEG_BEND_STEP } from '../../../veg/species';
 export function usePlantItems(): BrowseItem[] {
   const tool = useEditor((s) => s.activeTool), kind = useTools((s) => s.plantSpecies);
   return SPECIES_NAMES.map((n, i): BrowseItem => ({
-    id: `plant:${i}`, name: n, cat: 'Plants', icon: 'plant', on: (tool === 'place.plant' || tool === 'paint.plant') && kind === i,
+    id: `plant:${i}`, name: n, cat: 'Plants', icon: i > 5 ? 'g:palm' : i === 5 ? 'place.plant' : 'g:tree', on: (tool === 'place.plant' || tool === 'paint.plant') && kind === i,
     // (with the plant brush in hand, the brush goes on with this kind)
     place: () => { useTools.getState().set({ plantSpecies: i }); return tool === 'paint.plant' || armTool('place.plant', 'Place Plant'); },
   }));

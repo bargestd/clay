@@ -22,6 +22,8 @@ import { onFrame } from '../frame';
 import { DocCamera, DocShell, SaveButton, labelled, toolOf, type ShellTab } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { docKey, keyHere } from '../frame/docKeys';
+import { setModelPreset, useKeys } from '../frame/keys';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit, showTab } from '../ui/dockFloat';
 import { useKeeps } from '../frame/listFind';
@@ -407,15 +409,20 @@ function Editor({ open }: { open: ModelOpen }) {
   const save = async () => { if (busy) return; setBusy(true); await saveModel(); setBusy(false); };
 
   // ---- keys
+  // (the set the keymap starts from, unless the host has its own)
+  const from = useKeys((k) => k.model);
+  useEffect(() => { if (!hosted) setTk({ keys: from }); }, [from, hosted]);
   const helpOpen = useRef(false);
   helpOpen.current = help;
   const askOpen = useRef(false);
   askOpen.current = asking;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e0: KeyboardEvent) => {
+      // (figures being typed, a move in hand: the keys as they are)
+      const e = kit?.session.busy ? e0 : docKey('model', e0, useModel.getState().tk.keys);
       const tgt = e.target as HTMLElement | null;
       if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable)) { if (e.key === 'Escape') tgt.blur(); return; }
-      if (contextMenuSession() || frameTakes(e)) return;
+      if (contextMenuSession() || frameTakes(e0)) return;
       const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
       if (askOpen.current) { if (e.key === 'Escape') { take(); answered(false); } else if (!world) e.stopImmediatePropagation(); return; }
       if (helpOpen.current) { if (e.key === 'Escape' || e.key === '?') { take(); setHelp(false); } else e.stopImmediatePropagation(); return; }
@@ -827,7 +834,7 @@ function KeysBar() {
       <div className="fmod-tools veh-path-pick">
         {(['clay', 'blender'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={t.keys === k} className={t.keys === k ? 'on' : ''}
           title={k === 'clay' ? `Keys: the editor's own (M, R, S tools, L line...), with Blender's tools on keys of their own: M, R, S again move, turn, stretch with the pointer; Alt+E extrude; Alt+F fill; Alt+M merge; Alt+S fatten; ⇧O proportional; ${mod('L')} linked; ${mod('M')} mirror; Alt+H hide (all in the Help, ?)` : 'Keys: Blender\'s edit mode. G R S move, turn, stretch (then X Y Z to lock, twice for its own axes, Shift for a plane, figures typed); O proportional; E extrude; F fill; M merge; Alt+M by distance; L, Ctrl+L linked; Alt+S fatten; Ctrl+M mirror; H hide'}
-          onClick={() => setTk({ keys: k })}>{k === 'clay' ? 'Clay' : 'Blender'}</button>)}
+          onClick={() => { setTk({ keys: k }); setModelPreset(k); }}>{k === 'clay' ? 'Clay' : 'Blender'}</button>)}
         <button type="button" className={t.prop ? 'on' : ''} aria-pressed={t.prop} title={`Proportional editing (${t.keys === 'blender' ? 'O' : '⇧O'}): in a move with the keys (${t.keys === 'blender' ? 'G, R, S' : 'M, R, S again'}), what is round the selection follows, fading over its reach (the wheel while moving)`} onClick={() => setTk({ prop: !t.prop })}>Proportional</button>
       </div>
       {t.prop && <label title="How far proportional editing reaches, in mm (the wheel, or Page Up and Down, while moving)"><span>Reach</span>
@@ -1228,7 +1235,7 @@ function objTools(doc: Doc, ss: Session) {
 /** the layer items of a menu (src/editor/model/layers.ts) on the objects `keys`: Group, Ungroup, Sit on the layer
  *  below, Sit on (any below), Let go */
 function layerItems(doc: Doc, ss: Session, keys: readonly string[], withRows: (keys: readonly string[], run: () => void) => void): MenuItem[] {
-  const act = (id: string, label: string, run: () => void, x: { icon?: string; disabled?: string; shortcut?: string } = {}): MenuItem => ({ kind: MENU_ITEM.ACTION, id, label, run, ...x });
+  const act = (id: string, label: string, run: () => void, x: { icon?: string; disabled?: string; shortcut?: string } = {}): MenuItem => ({ kind: MENU_ITEM.ACTION, id, label, run, ...x, ...(x.shortcut && { shortcut: keyHere(x.shortcut, 'model') }) });
   const layers = layersOfSel(doc, keys), below = layers.length ? layerBelow(doc, layers) : null, all = layers.length ? layersBelow(doc, layers) : [];
   const sits = layers.filter((l) => sitOf(doc, l)), grouped = keys.some((k) => groupOf(doc, k));
   const locked = keys.length > 0 && keys.every((k) => doc.objs[k]?.locked), nLocked = doc.order.filter((k) => doc.objs[k].locked).length;
@@ -1287,7 +1294,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
     const s = useModel.getState(), mine = objsAt(r);
     if (!mine.every((k) => s.osel.includes(k))) { s.select({ osel: mine, active: mine[0] ?? null, sel: [], vsel: [], esel: [] }); anchor.current = r.key; }
     const keys = useModel.getState().osel.filter((x) => doc.objs[x]), one = keys.length === 1 || (r.group && mine.length === keys.length);
-    const act = (id: string, label: string, run: () => void, x: { icon?: string; disabled?: string; destructive?: boolean; shortcut?: string } = {}): MenuItem => ({ kind: MENU_ITEM.ACTION, id, label, run, ...x });
+    const act = (id: string, label: string, run: () => void, x: { icon?: string; disabled?: string; destructive?: boolean; shortcut?: string } = {}): MenuItem => ({ kind: MENU_ITEM.ACTION, id, label, run, ...x, ...(x.shortcut && { shortcut: keyHere(x.shortcut, 'model') }) });
     const hidden = keys.every((x) => doc.objs[x].hidden), alone = isolatedOn(keys);
     const sections: MenuSection[] = [
       { id: 'obj', label: r.group && mine.length === keys.length ? layerName(doc, r.key) : keys.length === 1 ? doc.objs[keys[0]].name : nameOf(keys), items: [

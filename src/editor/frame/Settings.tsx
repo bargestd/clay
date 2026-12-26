@@ -1,13 +1,14 @@
 // Settings (Kobina, 26 Dec 2026: "in our current app we don't have settings: we need it"): how the editor is laid out,
 // the keymap, the camera, the picture and speed, the sound. Every control here does something now; nothing is a promise.
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
 import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
-import { FIXED, bindings, clash, comboOf, firstKey, keyOf, resetKeys, setKey, shown, useKeys, type Binding } from './keys';
+import { Keymap, keysFound } from './Keymap';
+import { keyOf, shown } from './keys';
 import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type Where } from './prefs';
 import { useSoundView } from './soundView';
 
@@ -73,55 +74,6 @@ function useInterface(): Group[] {
   ];
 }
 
-function Keys({ q }: { q: string }) {
-  useKeys((s) => s.set);
-  const [rec, setRec] = useState<string | null>(null);
-  const [no, setNo] = useState<{ at: string; key: string; why?: string; with: Binding[] } | null>(null);
-  // (the press is taken before anything else hears it, the editor's own keys included)
-  useEffect(() => {
-    if (!rec) return;
-    const down = (e: KeyboardEvent) => {
-      const k = comboOf(e);
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (!k) return;
-      setRec(null);
-      if (k === 'Esc') return;
-      if (k === 'Del' && rec !== 'delete') { setKey(rec, ''); setNo(null); return; }
-      const c = clash(rec, k);
-      if (c.why || c.with.length) setNo({ at: rec, key: k, ...c }); else { setKey(rec, k); setNo(null); }
-    };
-    addEventListener('keydown', down, true);
-    return () => removeEventListener('keydown', down, true);
-  }, [rec]);
-  const w = q.toLowerCase().trim(), list = bindings().filter((b) => !w || `${b.name} ${b.group} ${shown(b.key)}`.toLowerCase().includes(w));
-  const groups = [...new Set(list.map((b) => b.group))];
-  return (
-    <>
-      {!w && <div className="fr-kt"><p className="fr-t3">Click a key, then press the new one. Del clears it, Esc leaves it.</p>
-        <button type="button" className="fr-bt" onClick={() => { resetKeys(); setNo(null); }}>Put every key back</button></div>}
-      {groups.map((g) => (
-        <div key={g} className="fr-kg"><h4>{g}</h4>
-          {list.filter((b) => b.group === g).map((b) => (
-            <div key={b.at} className="fr-kr">
-              {b.icon && <Icon name={b.icon} />}<span>{b.name}</span>
-              {b.key !== firstKey(b.at) && <button type="button" className="fr-ib" title={`Back to ${shown(firstKey(b.at)) || 'no key'}`} aria-label={`Put ${b.name}'s key back`}
-                onClick={() => { const k = firstKey(b.at), c = k ? clash(b.at, k) : { with: [] }; if (c.with.length) setNo({ at: b.at, key: k, ...c }); else setKey(b.at, k); }}><Icon name="undo" size={13} /></button>}
-              <button type="button" className={`fr-kc ${rec === b.at ? 'rec' : ''}`} aria-label={`${b.name}: ${shown(b.key) || 'no key'}`} onClick={() => { setNo(null); setRec(rec === b.at ? null : b.at); }}>
-                {rec === b.at ? 'Press a key' : b.key ? <kbd>{shown(b.key)}</kbd> : <i>none</i>}</button>
-              {no?.at === b.at && (
-                <p className="fr-kn" role="alert">{no.why ? `${no.why}.` : `${shown(no.key)} is ${no.with.map((x) => x.name).join(' and ')}.`}
-                  {!no.why && <button type="button" className="fr-bt" onClick={() => { setKey(no.at, no.key, no.with.map((x) => x.at)); setNo(null); }}>Take it</button>}
-                  <button type="button" className="fr-bt" onClick={() => setNo(null)}>Leave it</button></p>
-              )}
-            </div>
-          ))}
-        </div>
-      ))}
-      {!w && <div className="fr-kg"><h4>Fixed</h4>{FIXED.map((f) => <div key={f.name} className="fr-kr fixed"><span>{f.name}</span><span className="fr-kc"><kbd>{shown(f.key)}</kbd></span></div>)}</div>}
-    </>
-  );
-}
-
 function useCamera(): Group[] {
   const v = useEditor((s) => s.zoomSpeed), set = useEditor((s) => s.setZoomSpeed);
   return [{ title: 'Moving about', rows: [
@@ -157,7 +109,7 @@ function Box() {
     const rows = (all[p.id] ?? []).flatMap((g) => g.rows.filter((r) => `${p.name} ${g.title} ${r.name} ${r.note ?? ''}`.toLowerCase().includes(w)));
     return rows.length ? [{ title: p.name, rows }] : [];
   });
-  const keys = !!w && bindings().some((b) => `${b.name} ${b.group} ${shown(b.key)}`.toLowerCase().includes(w));
+  const keys = !!w && keysFound(w).length > 0;
   const go = (id: string) => { setQ(''); useOpenNow.setState({ page: id }); };
   const list = (gs: Group[]) => gs.map((g) => <section key={g.title}><h4>{g.title}</h4>{g.rows.map((r) => <Row key={r.name} {...r} />)}</section>);
   return (
@@ -172,8 +124,8 @@ function Box() {
           <button type="button" title="The dock's groups, the windows, the toolbox's place and everything on the Interface page"
             onClick={() => { resetDocks(); setWhere('assets', 'window'); setWhere('sound', 'window'); setFrame({ ...FRAME_DEFAULTS }); }}><Icon name="undo" />Reset the layout</button></nav>
         <div className="fr-page su-thin" key={w ? 'q' : now.id}>
-          {w ? <>{list(found)}{keys && <Keys q={q} />}{!found.length && !keys && <p className="fr-t3">Nothing by that name.</p>}</>
-            : now.id === 'keys' ? <Keys q="" /> : list(all[now.id])}
+          {w ? <>{list(found)}{keys && <Keymap q={q} />}{!found.length && !keys && <p className="fr-t3">Nothing by that name.</p>}</>
+            : now.id === 'keys' ? <Keymap q="" /> : list(all[now.id])}
         </div>
       </div>
     </div>

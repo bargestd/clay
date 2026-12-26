@@ -21,7 +21,7 @@
 // keeps it, and only where it is set otherwise than the pane opens it).
 import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { Btn, Check, CollapsibleCard, Color, Divider, InfoCard, PanelGroup, Section, Select, Toggle } from '@sculptor/ui/controls';
+import { Btn, Check, CollapsibleCard, Color, Divider, InfoCard, PanelGroup, Section, Select, TabShown, Toggle } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
 import { Icon } from '@sculptor/ui/icons';
@@ -276,10 +276,11 @@ export function openPanelTab(key: string, id: string): void {
 function Tabs({ it }: { it: TabsItem }) {
   const open = useTabs((s) => s[it.key]);
   const shown = it.tabs.filter((t): t is TabItem => !!t && t.items.some(Boolean));
+  const now = shown.some((t) => t.id === open) ? open : shown[0]?.id;
   return (
     <PanelOrderScope name={it.key}>
       <CompactTabbedView className="ctv-flow" paneClassName="panel-tab-body" activeId={open ?? shown[0]?.id} onActiveChange={(id) => openPanelTab(it.key, id)}
-        tabs={shown.map((t) => ({ id: t.id, label: t.label, icon: t.icon, title: t.title, content: <List items={t.items} reorder /> }))} />
+        tabs={shown.map((t) => ({ id: t.id, label: t.label, icon: t.icon, title: t.title, content: <TabShown.Provider value={t.id === now}><List items={t.items} reorder /></TabShown.Provider> }))} />
     </PanelOrderScope>
   );
 }

@@ -35,6 +35,7 @@ import { moduleOf } from '../accra';
 import { DocCamera, DocShell, SaveButton } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { docKey, keyHere } from '../frame/docKeys';
 import { Palette, type PTool } from '../frame/Toolbox';
 import { makeKit, useFloat } from './dockFloat';
 import { useKeeps } from '../frame/listFind';
@@ -781,8 +782,9 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
   const title = none ? entity!.name : (meta.title ?? meta.graph);
   // (in a tab of its own its keys work wherever the focus is, but in a field)
   const keysNow = useRef<(e: KeyboardEvent) => void>(() => {});
-  keysNow.current = (e) => {
-    if (frameTakes(e) || document.querySelector('.gx-search')) return;
+  keysNow.current = (e0) => {
+    const e = docKey('graph', e0);
+    if (frameTakes(e0) || document.querySelector('.gx-search')) return;
     const t = e.target as HTMLElement | null, mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     const run = (f: () => void) => { e.preventDefault(); e.stopPropagation(); f(); };
     if (mod && k === 's') return run(() => { if (dirty) void save(); });
@@ -895,8 +897,8 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
     return (
       <DocShell kit={kit} front={doc.front} title="Graphs" icon="graphs" label="Graphs" className="gx-doc" close={closeGraphs}
         bar={<>
-          <button type="button" className="fr-ib" aria-disabled={!past.current.length} onClick={undo} {...tipAttrs({ name: 'Undo', key: '⌘Z' })}><Icon name="undo" /></button>
-          <button type="button" className="fr-ib" aria-disabled={!future.current.length} onClick={redo} {...tipAttrs({ name: 'Redo', key: '⇧⌘Z' })}><Icon name="redo" /></button>
+          <button type="button" className="fr-ib" aria-disabled={!past.current.length} onClick={undo} {...tipAttrs({ name: 'Undo', key: keyHere('⌘Z') })}><Icon name="undo" /></button>
+          <button type="button" className="fr-ib" aria-disabled={!future.current.length} onClick={redo} {...tipAttrs({ name: 'Redo', key: keyHere('⇧⌘Z') })}><Icon name="redo" /></button>
           <SaveButton dirty={dirty && !!graphFile} onSave={() => void save()} keys="⌘S" hint="Save the graph and compile every graph: the game runs them from its next load" />
         </>}
         tool={{ icon: 'graphs', name: title || 'Graphs' }}

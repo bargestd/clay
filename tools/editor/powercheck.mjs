@@ -144,12 +144,15 @@ try {
     check(/Stretch/.test(t2), `Stretch next to it, at once: "${t2}"`);
     // the Roads group's fly-out: Dropped Kerb's K
     // (its face is the tool picked last in it: Dropped Kerb, after K)
-    await page.locator('.fr-fam .fr-tl[data-tip*="oad"]').first().click();
+    await page.locator('.fr-fam .fr-tl[data-family="roads"]').click();
     await page.waitForTimeout(400);
     const rows = await state(() => [...document.querySelectorAll('.fr-tray button')].map((b) => b.textContent));
     check(rows.some((r) => /Dropped Kerb\s*K$/.test(r ?? '')), `the Roads fly-out shows Dropped Kerb's key (${rows.filter((r) => /Kerb/.test(r ?? '')).join(' | ')})`);
     await shot('2b-flyout-keys');
-    await page.keyboard.press('Escape');
+    // (the click took that tool too: the first Escape shuts the fly-out, the second puts the tool down)
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    check((await state(() => window.__accra.editor.store.getState().activeTool)) === 'select', 'Escape twice: the fly-out shut, then its tool put down');
     // the transform tools and Zoom
     const move = at('Move');
     await page.mouse.move(800, 600); await page.waitForTimeout(600);

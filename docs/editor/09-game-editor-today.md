@@ -9,6 +9,8 @@ tabs and the other editors were all rebuilt to it on 26 Dec 2026.
 |---|---|---|
 | Notes in Properties | Not drawn | A section keeps its small (i) or sparkle, which holds the notes the panels have |
 | Open, beside a picked thing's name | On everything | Only on hand-built models: nothing else has an editor to open |
+| The quick buttons in Properties | 26 px, on a row of their own | 20 px, at the right of the name, with the panel's tip beside them (Kobina, 26 Dec 2026) |
+| The keymap's keyboard | Four layers | A fifth, ⌥, as the model editor uses it a lot |
 | Adam's options bar | Not drawn | Framing, lens and level are there, not over the view: the age ruler needs that room |
 
 ## Windows that ask or tell, and lists that open
@@ -162,7 +164,7 @@ Capitals are only for headings inside panels, menus and Debug.
 | Toolbox and camera bar | 12 from the view's edges, 4 inside, 2 between buttons |
 | Tray | 9 beside the toolbox, columns of 172, rows 30 high |
 | Settings | 900 × 680, page list 196 wide |
-| Assets, Sounds | 1080 × 760, or a pane 300 high along the bottom |
+| Assets, Sounds | 1120 × 720 at first, pulled from 680 × 380 up to the screen less 24 a side; or a pane along the bottom |
 | Find | 560 wide, 11% down from the top |
 | A panel's flow into columns | from 560 wide |
 
@@ -200,14 +202,14 @@ Play is the one light button (`#ededed`, dark text), so it is found at once. "Sa
 |---|---|
 | At rest | Grey icon, no tile |
 | Pointer on it | 9% tile, white icon |
-| Its tray open | 14% tile, white icon |
+| Its tray open | 14% tile, white icon. The pointer over another family opens that one |
 | In hand | Orange tile, white icon |
 | Not available | 35% strength, no hover |
 | Reached by keyboard | Pale orange ring, 2 px |
 
 ![The Water tray](img/tray.jpg)
 
-A tray has quiet headings (11, not capitals) over columns of icon and name.
+A family's button shows the tool of it used last. A tray has quiet headings (11, not capitals) over columns of icon and name.
 
 ### Options bar
 
@@ -298,7 +300,7 @@ Seen in the running editor on 26 Dec 2026 unless marked. Nothing here has been c
    these are not told to. Everything round them is the system font.
 3. **Inter is named but never loaded**, so the editor looks different on a machine that has it.
 4. **Bright cyan arrows** (`#3fd0ff`) on panel bands and beside Undo and Redo. It is in no palette and belongs to no meaning.
-5. **Assets has its own manner**: emoji pictures beside line icons, orange tree icons on every plant card, hard edges on cards.
+5. **Assets had its own manner**: put right on 26 Dec 2026 (a picture on every card, line icons).
    The Properties of a picked thing also sit in an edged box, against "never a box in a box".
 6. **Two kinds of list row**: a picked entity is a flat 10% tone; a picked graph or character is an orange-edged box.
 7. **Picked choices differ**: a strip in the new frame marks its choice in grey; the camera buttons in Vehicles, Blocks and Adam

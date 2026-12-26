@@ -26,6 +26,7 @@
 // (Clay's, the default) the same tools are on keys of their own that the editor's do not take: `clayKey`.
 import * as THREE from 'three';
 import { OP, type AddTri, type GeoOp, type Ref } from '../carMesh';
+import { ownKey } from '../frame/docKeys';
 import { cornerOf, earClip, open as openEdge, refAt, vpos, type Topo } from '../carTopo';
 import { addOps, drawOf, meshOf, topoOf, useModel, type Obj, type P3 } from './doc';
 import { Stroke } from './sculpt';
@@ -127,7 +128,7 @@ export class Blender {
   key(e: KeyboardEvent): boolean {
     if (this.m) return this.modalKey(e);
     const s = this.s;
-    if (s.tk.keys !== 'blender' || !s.doc) return false;
+    if (s.tk.keys !== 'blender' || !s.doc || ownKey(e)) return false;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, code = e.code;
     if (this.mirrorNext) {
       this.mirrorNext = false;
@@ -204,7 +205,7 @@ export class Blender {
   clayKey(e: KeyboardEvent): boolean {
     if (this.m) return this.modalKey(e);
     const s = this.s;
-    if (s.tk.keys !== 'clay' || !s.doc) return false;
+    if ((s.tk.keys !== 'clay' && !ownKey(e)) || !s.doc) return false;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, code = e.code, letter = /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : k;
     if (this.mirrorNext) {
       this.mirrorNext = false;

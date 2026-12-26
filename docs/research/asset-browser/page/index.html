@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Assets window</title>
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}img{display:block;max-width:100%}
+figure>img{width:100%;border-radius:10px}figcaption{font-size:13px;color:#9a9a9a;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#9a9a9a;font-weight:500}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.demo{background:#1f1f1f;border-radius:14px;height:480px;display:grid;grid-template-columns:var(--c,150px) 9px minmax(0,1fr) 9px var(--i,230px);padding:16px;overflow:hidden}
+.demo nav{display:grid;align-content:start;gap:2px;overflow:hidden}.demo nav button{background:none;text-align:left;white-space:nowrap}.demo nav button[aria-pressed=true]{background:#343434;color:#fff}
+.ln{cursor:ew-resize;touch-action:none;position:relative}.ln::after{content:"";position:absolute;inset:0 4px;background:#333}.ln:hover::after,.ln:focus::after{background:#f06808}
+.grid{overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--z,130px),1fr));gap:12px;align-content:start;padding:4px 10px}
+.card{background:none;padding:0;text-align:left;font-size:12px;color:#bdbdbd}.card:hover{background:none}.card span{display:block;aspect-ratio:4/3;background:#29292b;border-radius:8px;margin-bottom:6px;padding:4px}.card img{width:100%;height:100%;object-fit:contain}
+.card[aria-pressed=true]{background:none;color:#fff}.card[aria-pressed=true] span{outline:2px solid #f06808}
+.grid.list{grid-template-columns:1fr;gap:2px}.list .card{display:flex;align-items:center;gap:10px}.list .card span{width:44px;margin:0;flex:none}
+.det{padding-left:10px;overflow:hidden}.det div{background:#29292b;border-radius:8px;height:180px;padding:8px}.det img{width:100%;height:100%;object-fit:contain}.det h3{font-size:15px;margin:12px 0 2px}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}input[type=range]{accent-color:#ececec;width:180px}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block;margin-bottom:4px}.q div{display:flex;flex-wrap:wrap;gap:8px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+</style></head><body><main>
+<h1>The Assets window</h1>
+<p>A picture on every asset, a window and three parts that can be pulled to any size, and buttons for what comes next. It is built; the last section holds what is still yours to choose.</p>
+<div class="two"><figure><img src="img/before.jpg" alt="The Assets window before"><figcaption>Before: icons for most things, one size</figcaption></figure>
+<figure><img src="img/assets-window.jpg" alt="The Assets window now"><figcaption>Now: every asset photographed the same way, with buttons at the right</figcaption></figure></div>
+<h2>Along the bottom</h2>
+<figure><img src="img/assets-bottom.jpg" alt="The Assets pane along the bottom of the editor"><figcaption>The same three parts, pulled the same way. The buttons shrink to icons, each with a name on hover</figcaption></figure>
+<h2>How others do it</h2>
+<div class="two"><figure><img src="img/blender.jpg" alt="Blender's Asset Browser"><figcaption>Blender's Asset Browser. Picture from the <a href="https://docs.blender.org/manual/en/latest/editors/asset_browser.html">Blender Manual</a> by the Blender Documentation Team, CC BY-SA 4.0</figcaption></figure>
+<div class="wrap"><table><tr><th>Browser</th><th>What it does well</th><th>Here</th></tr>
+<tr><td><a href="https://docs.blender.org/manual/en/latest/editors/asset_browser.html">Blender</a></td><td>Pictures in the middle, details at the right</td><td>The same three parts</td></tr>
+<tr><td><a href="https://docs.unity3d.com/Manual/ProjectView.html">Unity</a></td><td>Favourites; a slider from big pictures to a list</td><td>Starred. The slider is your call</td></tr>
+<tr><td><a href="https://create.roblox.com/docs/projects/assets/toolbox">Roblox Studio</a></td><td>A Recent list; click or drag to insert</td><td>Placed lately; click or drag</td></tr>
+<tr><td><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/content-browser-interface-in-unreal-engine">Unreal</a></td><td>Floats, or docks along the bottom (from a search result; page not read)</td><td>Window or bottom pane</td></tr></table>
+<p style="margin-top:12px;font-size:13px">The other companies' pictures are on their own pages: they are not free to copy here.</p></div></div>
+<h2>What was decided</h2>
+<div class="wrap"><table><tr><th>Decision</th><th>Why</th><th>Turned down</th></tr>
+<tr><td>A picture of the thing itself, same light, same grey</td><td>Easier to find by look than by name</td><td>Pictures with the city behind</td></tr>
+<tr><td>Library models are photographed as you scroll</td><td>Never out of date, imports included</td><td>Making them all beforehand</td></tr>
+<tr><td>Stands, masts, buildings and plants bring a ready picture</td><td>The game draws those itself</td><td>Icons</td></tr>
+<tr><td>Pull any edge, corner or dividing line; double-click for the first size</td><td>Your sizes are kept</td><td>Fixed sizes</td></tr>
+<tr><td>Buttons that cannot work yet stay, grey, and say why</td><td>You learn they exist</td><td>Hiding them</td></tr></table></div>
+<p style="margin-top:12px">Cost in the game on Low, Medium, High and Ultra: none. It exists in the editor only, with 3.3 MB of pictures.</p>
+<h2>Try the sizes</h2>
+<p>Pull the two lines. The slider and the list are not in the editor yet: see if you want them.</p>
+<div class="bar"><label>Picture size <input id="z" type="range" min="80" max="260" value="130"></label><button id="ls" aria-pressed="false">As a list</button></div>
+<div class="demo" id="demo"><nav id="nav"></nav><div class="ln" data-v="c" tabindex="0" role="separator" aria-label="Width of the categories"></div><div class="grid" id="grid"></div><div class="ln" data-v="i" tabindex="0" role="separator" aria-label="Width of the preview"></div><div class="det" id="det"></div></div>
+<h2>Your calls</h2>
+<div id="qs"></div><div class="bar"><button class="go" id="copy">Copy my answers</button></div><div id="out"></div>
+</main><script>
+const P='../../../../src/editor/frame/pics/',T=[['asset_accra_trade_coconut','Coconut cart','Markets'],['asset_accra_trade_juice','Fresh juice','Markets'],['building_house','House','Buildings'],['building_kiosk','Kiosk','Buildings'],['building_warehouse','Warehouse','Buildings'],['plant_1','Tree','Plants'],['plant_4','Yellow tree','Plants'],['plant_6','Coconut palm','Plants']];
+const $=i=>document.getElementById(i);let cat='All',pick=0;
+function draw(){$('nav').innerHTML=['All','Markets','Buildings','Plants'].map(c=>`<button aria-pressed="${c===cat}" data-c="${c}">${c}</button>`).join('');
+$('grid').innerHTML=T.map((t,i)=>cat==='All'||t[2]===cat?`<button class="card" aria-pressed="${i===pick}" data-i="${i}"><span><img alt="" src="${P+t[0]}.webp"></span>${t[1]}</button>`:'').join('');
+$('det').innerHTML=`<div><img alt="" src="${P+T[pick][0]}.webp"></div><h3>${T[pick][1]}</h3><p>${T[pick][2]}</p>`}
+$('nav').onclick=e=>{const c=e.target.dataset.c;if(c){cat=c;pick=Math.max(0,T.findIndex(t=>c==='All'||t[2]===c));draw()}};
+$('grid').onclick=e=>{const c=e.target.closest('.card');if(c){pick=+c.dataset.i;draw()}};
+$('z').oninput=e=>$('grid').style.setProperty('--z',e.target.value+'px');
+$('ls').onclick=e=>{const on=$('grid').classList.toggle('list');e.target.setAttribute('aria-pressed',on)};
+const W={c:150,i:230},set=(v,n)=>{W[v]=Math.max(90,Math.min(380,n));$('demo').style.setProperty('--'+v,W[v]+'px')};
+document.querySelectorAll('.ln').forEach(l=>{const v=l.dataset.v,s=v==='c'?1:-1;l.onpointerdown=e=>{l.setPointerCapture(e.pointerId);const x=e.clientX,w=W[v];l.onpointermove=m=>set(v,w+s*(m.clientX-x));l.onpointerup=()=>l.onpointermove=null};
+l.ondblclick=()=>set(v,v==='c'?150:230);l.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();set(v,W[v]+s*(e.key==='ArrowRight'?16:-16))}}});
+const Q=[['Size of the pictures',['Leave as it is','Add the slider','Add the slider and the list']],['The preview',['A still picture','Drag to turn the model']],['More buttons',['Enough as they are','Add Rename and Remove for imports beside them','Add Scatter several at once']]],A={};
+$('qs').innerHTML=Q.map((q,i)=>`<div class="q"><b>${q[0]}</b><div>${q[1].map((o,j)=>`<button aria-pressed="false" data-q="${i}" data-o="${j}">${o}</button>`).join('')}</div></div>`).join('');
+const say=()=>'Assets window: '+(Q.map((q,i)=>i in A?q[0]+': '+q[1][A[i]]:null).filter(Boolean).join('. ')||'nothing chosen yet')+'.';
+$('qs').onclick=e=>{const d=e.target.dataset;if(d.q===undefined)return;A[d.q]=+d.o;document.querySelectorAll(`[data-q="${d.q}"]`).forEach(b=>b.setAttribute('aria-pressed',b===e.target));$('out').textContent=say()};
+$('copy').onclick=async()=>{$('out').textContent=say();try{await navigator.clipboard.writeText(say());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+draw();
+</script></body></html>

@@ -186,4 +186,6 @@ export const familyOf = (id: string): { family: string; group: string } | null =
   for (const f of TOOLBOX) if (f && typeof f !== 'string') for (const [g, l] of f.groups) if (l.includes(id)) return { family: f.name, group: g };
   return null;
 };
+/** the id its family is kept by ('': none) */
+export const familyId = (id: string): string => (TOOLBOX.find((f): f is Family => !!f && typeof f !== 'string' && f.groups.some((g) => g[1].includes(id)))?.id ?? '');
 export type { ToolId };

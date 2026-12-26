@@ -135,8 +135,11 @@ With ground selected, a **Deselect** button (⌘D) joins the bar. For drawing to
 The upright strip at the top left of the view. In order: Select, Move, Turn, Stretch · **Ground, Plants, Build, Water,
 Roads, Bridges, Scene** · Place Asset, Sound Emitter.
 
-- A button with a small corner mark is a family: a click opens its tray of tools, grouped under headings.
-- **To move the toolbox**, bring the pointer to its top edge. A handle appears; drag it. Double-click puts the toolbox back.
+- A button with a small corner mark is a family, and shows **the tool of it you used last** (kept when you come back; its own icon
+  until you have used one). A click takes that tool in hand and opens the tray with the rest, grouped under headings.
+- **With one tray open, the pointer over another family opens that one**: at once going up or down the toolbox, after a short
+  rest going across, so crossing a button on the way to an open tray does not change it.
+- **To move the toolbox**, bring the pointer to its top edge. A dotted handle grows out of it; drag it. Double-click puts the toolbox back.
 - Where the view is too short, it folds into two to four columns.
 - **Place Asset** opens and closes Assets, **Sound Emitter** opens and closes Sounds. Place Building opens Assets at Buildings.
 - A tool that cannot work now is greyed, and the tooltip says why.
@@ -225,14 +228,32 @@ A dismissed tab stays away until you tick it in **Clay ▸ Dock tabs**.
 
 ## Assets
 
-A window over the view, or a pane along the bottom (Settings). The bottom pane is sized by its top edge; double-click returns
-it to 300 px. The window closes once something is taken.
+![](img/assets.jpg)
 
-**Left**: the categories, each with its count, and **All**. **Middle**: the cards. **Right**: the picked one, large, with what it is
+A window over the view, or a pane along the bottom (the button beside ✕, or Settings). The window closes once something is taken.
+
+**Every card has a picture** of the thing itself. What has no picture (the ones coming next) has an icon of what it is.
+
+**Sizes.** Pull any edge or corner of the window: it stays in the middle. Pull the line between the categories and the cards, or
+between the cards and the preview; the arrow keys move a line too. The bottom pane is pulled by its top edge and has the same two lines.
+A double-click gives back the first size. Every size is kept. Sounds shares them.
+
+**Left**: the categories, each with its count, and **All**. **Starred** and **Placed lately** come after All once there is something in them. **Middle**: the cards. **Right**: the picked one, large, with what it is
 and **Place in the city**. The search at the top looks through every category; several words narrow it.
 
 **To place something**: click a card, press **Place in the city**, then click the ground. Quicker: double-click the card, or drag it into
 the view. A click alone only picks the card. (Before 26 Dec 2026 one click placed it.)
+
+**The preview at the right** has the picture, a star, the size in metres and the triangles (where known), and buttons. One that cannot work
+yet is grey and says why. Along the bottom they are small icons, named on hover.
+
+| Button | What it does |
+|---|---|
+| Place in the city | Puts the tool in hand: click the ground |
+| Put it where the view looks | Sets it on the ground in the middle of the view, picked |
+| Show the 3 placed | Picks those placed by hand and flies there |
+| Swap the picked one for this | It takes the place, turn and size of what is picked in the city; several at once too. One undo. The old one's own settings (goods, paint, pictures) go with it. Not for arrangements |
+| Edit its model, Open in Blender | Imported models only |
 
 | Under the categories | What is there |
 |---|---|
@@ -281,8 +302,22 @@ it back.
 
 The button at the foot of the page list starts the layout again: dock groups, windows, toolbox place and this whole page.
 
-**Keymap**: click a key, then press the new one. Del clears it, Esc leaves it as it was. If the new key belongs to something else you
-are asked first. A changed key has its own way back.
+**Keymap**, for every editor:
+
+![](img/design-keymap.jpg)
+
+| Part | What it does |
+|---|---|
+| Clay, Blender | The set the keys start from. What you set yourself stays. In the model editor it is the same choice as in its options bar |
+| "As it came", "3 changed" | How many you have changed. **Reset all** puts them all back |
+| Import…, Export | Your keys as a small file, to take to another browser or computer |
+| City, Model, Vehicle, Person, City blocks, Graph | Which editor's keys show. It opens on the one you are in |
+| The keyboard | Lit keys are taken. Click one to see only what it does; again for all. **Alone, ⇧, ⌘, ⇧⌘, ⌥**: the same keys with those held |
+| The list | Every action and its key. **Click the key, then press the new one.** Del: no key. Esc, or a click elsewhere: leave it |
+
+If the new key belongs to something else, the row says to what: **Give it to this one** or **Leave it**. A key the browser or the
+flight keeps is refused: **Try again**. A changed key has its own way back. The keys that never change are at the end.
+The search at the top finds an action in any editor, by its name or its key.
 
 **Camera**: Zoom speed (the wheel, the Zoom tool and the zoom keys), and the camera's keys.
 
@@ -293,7 +328,7 @@ late), the performance overlay. **Changing Quality reloads the page: save first.
 
 ## Keyboard
 
-These are the keys at first. All but the last table can be changed in Settings.
+These are the city's keys at first. All but the last table can be changed in Settings.
 
 | Work | | Getting about | |
 |---|---|---|---|
@@ -324,6 +359,7 @@ Every other tool has no key until you give it one.
 | Zoom in, out, all | ⌘+ ⌘− ⌘0 |
 | Frame what is picked | ⇧⌘0 |
 | Let go of everything | Esc |
+| Night or day | N |
 | Open or close Clay | T |
 
 - On Windows, Ctrl stands for ⌘.

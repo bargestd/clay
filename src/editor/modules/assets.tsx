@@ -5,6 +5,7 @@
 import { useEditor } from '@sculptor/state/store';
 import { placeAtPoint } from '@sculptor/modules/placement';
 import type { AccraModule } from '../accra';
+import { assetActs } from '../assetActs';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
 import { PeopleAssets } from '../ui/PeopleLibrary';
@@ -61,7 +62,9 @@ function AssetsPanel() {
     ...more.flatMap((s) => (s.Component ? [{ id: `page:${s.title}`, name: s.title, Component: s.Component }] : [])),
     { id: 'page:people', name: 'People', Component: PeoplePage }, { id: 'page:vehicles', name: 'Vehicles', Component: VehiclesPage }, { id: 'page:cars', name: 'Cars', Component: CarsLibrary },
   ];
-  return <Browser id="assets" items={items} pages={pages} />;
+  // (its buttons follow what is picked in the city: the bottom pane stays open beside it)
+  useEditor((s) => s.selectedIds);
+  return <Browser id="assets" items={items} pages={pages} acts={(i) => assetActs(i.id, i.name, placeAsset)} />;
 }
 
 /** the Assets panel, and the assets placed from Clay's library (kind `asset`: src/editor/modules/placedAssets.tsx) */
