@@ -13,6 +13,7 @@
 // object arrives. In the worker: the walls in range and in view, drawn at 512 x 256.
 import * as THREE from 'three';
 import { mainCull } from './mainCull';
+import { solidWalls } from './solidWalls';
 import type { VisAnswer, VisRequest } from '../workers/vis.worker';
 
 /** objects judged: the streamed city's meshes (the drains' stencil masks, cables and anything three cannot bound are not) */
@@ -65,11 +66,15 @@ export class Occlusion {
 
   /** a building chunk's occluders arrived (src/stream/layers.ts); `ox`, `oy` its centre (m; x east, y north) */
   addChunk(key: number, ox: number, oy: number, data: Int16Array | null | undefined): void {
-    if (!this.worker || !data || !data.length) return;
+    if (!data || !data.length) return;
+    // (and for the vehicles behind them: a copy, this one goes to the worker)
+    if (solidWalls.on) solidWalls.add(key, { ox, oy, rings: data.slice() });
+    if (!this.worker) return;
     this.post({ type: 'chunk', key, ox, oy, data }, [data.buffer]);
   }
 
   removeChunk(key: number): void {
+    solidWalls.remove(key);
     if (this.worker) this.post({ type: 'drop', key });
   }
 

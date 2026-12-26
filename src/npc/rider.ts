@@ -64,13 +64,13 @@ export async function loadRiders(root: string, humans: HumansJson, quad: NonNull
  *  shadow the far one casts), its batch and how many of them it spans */
 export function riderGroups(r: QuadRiders, veh: VehicleModels, person: (level: number, cast: boolean) => THREE.Material, cast: boolean, alias: (g: THREE.BufferGeometry) => THREE.InstancedBufferGeometry,
   hair: { pack: StreetHair; mat: () => THREE.Material } | null):
-  { name: string; geom: THREE.InstancedBufferGeometry; mat: THREE.Material; batch: number; span: number }[] {
+  { name: string; geom: THREE.InstancedBufferGeometry; mat: THREE.Material; batch: number; span: number; cast?: boolean }[] {
   const out: ReturnType<typeof riderGroups> = [];
   r.levels.forEach((levels, sex) => {
     levels.forEach((geom, l) => {
       if (geom) out.push({ name: `rider${l}${sex}`, geom, mat: driverMaterial(person(l, false), r.data, sex, veh.cabin, r.look), batch: B.rider + sex * 3 + l, span: 1 });
     });
-    if (cast) out.push({ name: `ridercast${sex}`, geom: alias(levels[2]!), mat: driverMaterial(person(2, true), r.data, sex, veh.cabin, r.look), batch: B.rider + sex * 3, span: 3 });
+    if (cast) out.push({ name: `ridercast${sex}`, geom: alias(levels[2]!), mat: driverMaterial(person(2, true), r.data, sex, veh.cabin, r.look), batch: B.rider + sex * 3, span: 3, cast: true });
     // (their hair's cards, the light ones, over the near and the middle levels: gone by Quality.hairCards as the street's)
     const cards = hair && (hair.pack.light[STYLE[sex]] ?? hair.pack.geoms[STYLE[sex]]);
     if (hair && cards) out.push({ name: `riderhair${sex}`, geom: alias(cards), mat: riderHair(hair.mat(), r, sex, veh), batch: B.rider + sex * 3, span: 2 });

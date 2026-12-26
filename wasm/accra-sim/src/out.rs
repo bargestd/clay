@@ -1,12 +1,14 @@
 //! The snapshot: one float texture of instance records, grouped by what draws them (a model at a level of detail),
 //! with a header in its first row saying where each group starts and how many it holds. Each record carries the
 //! entity's place at the last snapshot and at this one, so the vertex shader moves it between the two and the main
-//! thread touches nothing per entity. What cannot be in view is left out here. src/npc/layout.ts mirrors the layout.
+//! thread touches nothing per entity. What cannot be in view is left out here (the vehicles, Quality.lifeCull: put last
+//! in their groups instead, cull.rs). src/npc/layout.ts mirrors the layout.
 
 /// the pose code's steps (src/npc/materials.ts POSE_YAW: keep in step): the head's yaw a step (rad)
 const POSE_YAW: f32 = 0.0203;
 use accra_clips::store::{F_SEATED, F_SIPS};
 use crate::birds::{B_GROUND, B_TRANSIT, SP_EGRET};
+use crate::cull::{self, CELLS, COUNTS, C_DRV, C_RIDER, NC, QUADS};
 use crate::ped::{K_STAND, K_STRAY, PF_DOG, PF_GAME};
 use crate::util::{hash32, turn, unit};
 use crate::{Sim, M_MOTO, M_PICKUP, N_MODEL};
@@ -15,6 +17,8 @@ use crate::veh::VF_TAXI;
 pub const H_TIME: usize = 1;
 pub const H_OX: usize = 2;
 pub const H_OY: usize = 3;
+/// where the vehicles' own header row begins, in floats (cull.rs; 0: there is none, the groups are drawn whole)
+pub const H_CULL: usize = 4;
 pub const H_EVENTS: usize = 5;
 pub const H_VEH: usize = 6;
 pub const H_PED: usize = 7;
@@ -22,6 +26,8 @@ pub const H_BIRD: usize = 8;
 /// the vehicles' records as one run (their shadows), and the people's and dogs'
 pub const H_VEH_RUN: usize = 10;
 pub const H_PED_RUN: usize = 12;
+/// the vehicles whose lamps light the street (lamps.rs): their first texel, and how many
+pub const H_LAMPS: usize = 14;
 pub const H_BATCH: usize = 16;
 /// (after the groups' starts and counts, two floats a group: with sixteen people variants and 48 vehicle models those
 /// run to float 450)
@@ -50,6 +56,8 @@ pub const B_DRV_F1: usize = B_BIRD + 4;
 pub const N_BATCH: usize = B_DRV_F1 + 1;
 /// drivers at most (src/npc/layout.ts DRV_CAP)
 pub const DRV_CAP: usize = 48;
+/// (and looked at where the list holds the vehicles all round: the first DRV_CAP of these by class)
+pub const DRV_ROUND: usize = 4 * DRV_CAP;
 /// The hairstyles drawn as cards (src/hair/street.ts): a group a style, a man's eight then a woman's, each a list of
 /// the people within Cfg::hair_r who wear it, by their record's first texel (four to a texel), after the drivers. Their
 /// starts and counts after the horns: a group's start texel and count at H_HAIR + 2 x style (src/npc/layout.ts B.hair)
@@ -82,6 +90,9 @@ pub const H_HELD: usize = 700;
 pub const HELD_LISTS: usize = 3;
 pub const HELD_CAP: usize = 64;
 const _: () = assert!(H_RIDER + 12 <= H_HELD && H_HELD + 2 * HELD_LISTS <= 1024);
+/// (a vehicle's group in a byte or two: its cell times NC, and its class; the cells are the groups up to the far one, then
+/// the far one's by role: cull.rs)
+const _: () = assert!(CELLS == B_VEH_FAR + crate::N_ROLE);
 const _: () = assert!(H_HAIR_L + 4 * HAIR_SLOTS <= 1024 && H_RIDER >= H_HAIR_L + 2 * HAIR_SLOTS && H_RIDER + 12 <= 1024 && (H_RIDER - H_BATCH) % 2 == 0);
 const LOAD_LISTS: usize = 3 * crate::hawk::LOAD_KINDS;
 const _: () = assert!(H_SLOT_VER < H_LOAD && H_LOAD + 2 * LOAD_LISTS <= H_BASES && H_BASE + 4 * crate::hawk::MAX_GROUP <= H_HAIR_L && H_HAIR_L + 2 * HAIR_SLOTS <= 1024);
@@ -198,9 +209,17 @@ impl Sim {
         let w = self.cfg.tex_w;
         let cam = self.cam;
         let (ox, oy) = ((cam.x / 64.0).round() * 64.0, (cam.y / 64.0).round() * 64.0);
-        for v in &mut self.out[..w * 4] {
+        // (Quality.lifeCull: every vehicle in range has its record, those the camera could come to see soonest first in
+        // their group; the counts, the view they were made for and the shadows' lists have a header row of their own)
+        let culled = self.cull.mode > 0;
+        let head = if culled { 2 * w } else { w };
+        if culled {
+            self.cull.begin(&cam);
+        }
+        for v in &mut self.out[..head * 4] {
             *v = 0.0;
         }
+        let mut cells = [0u32; CELLS * NC];
         let mut count = [0usize; N_BATCH];
         let mut start = [0usize; N_BATCH];
         let detail = self.cfg.detail;
@@ -214,12 +233,21 @@ impl Sim {
             let mut b = SKIP;
             if self.v.alive[i] {
                 let (x, y, z) = (self.v.x[i], self.v.y[i], self.v.z[i]);
-                if cam.sees(x, y, z + 1.0, 9.0) {
+                let m = self.v.model[i] as usize;
+                let (class, shade) = if culled {
+                    self.cull.classes(m, [self.v.ox[i], self.v.oy[i], self.v.oz[i], self.v.oh[i]], [x, y, z, self.v.h[i]], self.v.slope[i])
+                } else {
+                    (0, 0)
+                };
+                if culled || cam.sees(x, y, z + 1.0, 9.0) {
                     let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
-                    let m = self.v.model[i] as usize;
-                    let k = if d2 < outer * outer { B_VEH_NEAR + m } else if d2 < near * near { B_VEH_OUT + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
-                    count[k] += 1;
-                    b = k as u16;
+                    let far = B_VEH_FAR + if culled { self.model_role[m] as usize } else { 0 };
+                    let k = if d2 < outer * outer { B_VEH_NEAR + m } else if d2 < near * near { B_VEH_OUT + m } else if d2 < mid * mid { B_VEH_MID + m } else { far };
+                    b = (k * NC + class) as u16;
+                    cells[b as usize] += 1;
+                    if culled {
+                        self.cull.shade[i] = shade as u8;
+                    }
                 }
             }
             self.scratch[i] = b;
@@ -229,13 +257,18 @@ impl Sim {
         for k in 0..self.k.n {
             let mut b = SKIP;
             let (x, y, z) = (self.k.x[k], self.k.y[k], self.k.z[k]);
-            if cam.sees(x, y, z + 1.0, 9.0) {
+            let m = self.k.model[k] as usize;
+            let (class, shade) = if culled { let p = [x, y, z, self.k.h[k]]; self.cull.classes(m, p, p, 0.0) } else { (0, 0) };
+            if culled || cam.sees(x, y, z + 1.0, 9.0) {
                 let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
-                let m = self.k.model[k] as usize;
                 let pn = (near * near).min(900.0);
-                let g = if d2 < (outer * outer).min(pn) { B_VEH_NEAR + m } else if d2 < pn { B_VEH_OUT + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
-                count[g] += 1;
-                b = g as u16;
+                let far = B_VEH_FAR + if culled { self.model_role[m] as usize } else { 0 };
+                let g = if d2 < (outer * outer).min(pn) { B_VEH_NEAR + m } else if d2 < pn { B_VEH_OUT + m } else if d2 < mid * mid { B_VEH_MID + m } else { far };
+                b = (g * NC + class) as u16;
+                cells[b as usize] += 1;
+                if culled {
+                    self.cull.shade[n_veh + k] = shade as u8;
+                }
             }
             self.scratch[n_veh + k] = b;
         }
@@ -248,24 +281,43 @@ impl Sim {
         for k in 0..n_ride + n_hire {
             let (on, x, y, z) = if k < n_ride { let g = &rd.ride[k]; (g.alive && !g.taken, g.x, g.y, g.z) } else { let h = &rd.hire[k - n_ride]; (!h.taken, h.x, h.y, h.z) };
             rd.b[k] = SKIP;
-            if on && cam.sees(x, y, z + 1.0, 2.0) {
+            if on && (culled || cam.sees(x, y, z + 1.0, 2.0)) {
                 let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
                 // (past this a quad is a couple of pixels)
                 if d2 < 600.0 * 600.0 {
                     let g = rd.model + if d2 < (near * near).min(900.0) { B_VEH_NEAR } else if d2 < quad_mid * quad_mid { B_VEH_MID } else { B_VEH_OUT };
-                    count[g] += 1;
-                    rd.b[k] = g as u16;
+                    let mut class = 0;
+                    if culled {
+                        let (o, h, slope) = if k < n_ride { let g = &rd.ride[k]; ([g.ox, g.oy, g.oz, g.oh], g.h, g.slope) } else { let h = &rd.hire[k - n_ride]; ([x, y, z, h.h], h.h, h.slope) };
+                        let (body, shade) = self.cull.classes(rd.model, o, [x, y, z, h], slope);
+                        class = body;
+                        self.cull.shade[n_veh + self.k.n + k] = shade as u8;
+                    }
+                    rd.b[k] = (g * NC + class) as u16;
+                    cells[rd.b[k] as usize] += 1;
                 }
             }
         }
-        let mut at = w; // records begin in the second row
-        for k in 0..=B_VEH_FAR {
-            start[k] = at;
-            at += count[k] * VEH_TEXELS;
+        // records begin after the header's row, or rows
+        let mut at = head;
+        let mut cur = [0usize; CELLS * NC];
+        for (k, &n) in cells.iter().enumerate() {
+            let g = (k / NC).min(B_VEH_FAR);
+            if k % NC == 0 && k / NC == g {
+                start[g] = at;
+            }
+            cur[k] = at;
+            count[g] += n as usize;
+            at += n as usize * VEH_TEXELS;
         }
-        let veh_run = (w, (at - w) / VEH_TEXELS);
-        let mut cur = start;
+        let veh_run = (head, (at - head) / VEH_TEXELS);
+        // (and where a record's shadow is listed: cull.rs)
+        let listed = |k: usize, role: u32, shade: u8| ((k / 4) as u32) << 7 | role << 3 | shade as u32;
         let night = if cam.night > 0.5 { 4.0 } else { 0.0 };
+        // (the nearest with their lamps on: lamps.rs)
+        self.lamps.begin();
+        let lit = night > 0.0 && self.lamps.on();
+        let eye = [cam.x as f64 - ox as f64, cam.z as f64, -(cam.y as f64) + oy as f64];
         for i in 0..self.v.hi {
             if !self.v.alive[i] {
                 continue;
@@ -295,23 +347,31 @@ impl Sim {
                     // steering about a half), then how far the wheels have turned
                     o[10] = ((v.slope[i] + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + (v.steer[i] / 1.4 + 0.5).clamp(0.002, 0.998);
                     o[11] = v.spin[i];
+                    if lit && (b as usize) < B_VEH_FAR * NC && (!culled || cam.sees(v.x[i], v.y[i], v.z[i] + 1.0, 9.0)) {
+                        self.lamps.look(k, o, eye);
+                    }
                     // a driver at its wheel: a near vehicle (not the okada, whose rider is its own) within the drivers'
                     // range and in the view's cone itself (not only within the 30 m everything is kept in); a private
                     // car's driver is a woman one time in three
                     let m = v.kind[i];
-                    if (b as usize) < B_VEH_MID && m != M_MOTO && self.drv.len() < DRV_CAP {
+                    // (with the vehicles all round in the list, all of theirs, by their vehicles' classes)
+                    let class = b as usize % NC;
+                    if (b as usize) < B_VEH_MID * NC && m != M_MOTO && self.drv.len() < if culled { DRV_ROUND } else { DRV_CAP } {
                         let (dx, dy, dz) = (v.x[i] - cam.x, v.y[i] - cam.y, v.z[i] + 1.2 - cam.z);
                         let d2 = dx * dx + dy * dy + dz * dz;
                         let dr = self.cfg.driver_r;
                         if d2 < dr * dr {
                             let d = d2.sqrt().max(0.1);
-                            if dx * cam.fx + dy * cam.fy + dz * cam.fz > (cam.cos_half - 3.5 / d - 0.04) * d {
+                            if culled || dx * cam.fx + dy * cam.fy + dz * cam.fz > (cam.cos_half - 3.5 / d - 0.04) * d {
                                 let woman = m <= M_PICKUP && v.flags[i] & VF_TAXI == 0 && hash32(v.col[i].to_bits()) % 3 == 0;
                                 // (the people's levels: the near one within its range, the middle one beyond)
                                 let far = d2 > dnear * dnear;
-                                self.drv.push((k as u32) << 2 | (far as u32) << 1 | woman as u32);
+                                self.drv.push((k as u32) << 5 | (class as u32) << 2 | (far as u32) << 1 | woman as u32);
                             }
                         }
+                    }
+                    if culled {
+                        self.cull.cast.push(listed(k, self.model_role[v.model[i] as usize] as u32, self.cull.shade[i]));
                     }
                 }
             }
@@ -344,10 +404,13 @@ impl Sim {
                 // its wheels as they happened to stop, below zero: a parked car (a moving one's turn is never below
                 // zero), which has nobody at the wheel (src/npc/driver.ts)
                 o[11] = -1.0 - p.col[k] * 0.37 % 6.2832;
+                if culled {
+                    self.cull.cast.push(listed(q, self.model_role[p.model[k] as usize] as u32, self.cull.shade[n_veh + k]));
+                }
             }
         }
-        // (the beaches' quads, and their riders: where the record is, the level, the sex)
-        let mut riders = [(0u32, 0u8); crate::rides::RIDE_CAP];
+        // (the beaches' quads, and their riders: where the record is, the level, the sex, the quad's class)
+        let mut riders = [(0u32, 0u8, 0u8); crate::rides::RIDE_CAP];
         let mut n_riders = 0;
         for k in 0..n_ride + n_hire {
             let rd = &mut self.rd;
@@ -362,18 +425,24 @@ impl Sim {
                         let g = &rd.ride[k];
                         o.copy_from_slice(&[g.ox - ox, g.oz, -(g.oy - oy), g.oh, g.x - ox, g.z, -(g.y - oy), g.oh + turn(g.oh, g.h), g.col,
                             g.brake as u32 as f32 + night + model, ((g.slope + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + (g.steer / 1.4 + 0.5).clamp(0.002, 0.998), g.spin]);
+                        if lit && (!culled || cam.sees(g.x, g.y, g.z + 1.0, 2.0)) {
+                            self.lamps.look(q, o, eye);
+                        }
                         // (a rider at the people's levels by their distance: the near one is drawn where the preset has it)
                         let d2 = (g.x - cam.x).powi(2) + (g.y - cam.y).powi(2) + (g.z + 1.2 - cam.z).powi(2);
                         let (rn, rm) = match detail { 0 => (0.0f32, 12.0f32), 1 => (0.0, 30.0), 2 => (13.0, 46.0), _ => (20.0, 70.0) };
                         if d2 < 260.0 * 260.0 {
                             let l = if d2 < rn * rn { 0 } else if d2 < rm * rm { 1 } else { 2 };
-                            riders[n_riders] = (q as u32, l + if g.woman { 3 } else { 0 });
+                            riders[n_riders] = (q as u32, l + if g.woman { 3 } else { 0 }, (b as usize % NC) as u8);
                             n_riders += 1;
                         }
                     } else {
                         let h = &rd.hire[k - n_ride];
                         o.copy_from_slice(&[h.x - ox, h.z, -(h.y - oy), h.h, h.x - ox, h.z, -(h.y - oy), h.h, h.col, model,
                             ((h.slope + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + 0.5, -1.0 - h.col * 0.37 % 6.2832]);
+                    }
+                    if culled {
+                        self.cull.cast.push(listed(q, QUADS, self.cull.shade[n_veh + self.k.n + k]));
                     }
                 }
             }
@@ -682,36 +751,53 @@ impl Sim {
         count[B_BIRD] = nb;
         // ---- the drivers: their vehicles' records copied after the birds, a group a sex a level
         let mut at = k / 4;
+        if culled {
+            // (those in the picture soonest first: the cap leaves out the ones behind it, and behind walls)
+            self.drv.sort_unstable_by_key(|&e| ((e >> 2 & 7) as u64) << 32 | e as u64);
+            self.drv.truncate(DRV_CAP);
+        }
         for (key, b) in [(0u32, B_DRV_M), (1u32, B_DRV_F), (2u32, B_DRV_M1), (3u32, B_DRV_F1)] {
             start[b] = at;
             let mut n = 0;
+            let mut of = [0u32; NC];
             for q in 0..self.drv.len() {
                 let e = self.drv[q];
                 if e & 3 != key {
                     continue;
                 }
-                let (src, dst) = ((e >> 2) as usize, at * 4);
+                let (src, dst) = ((e >> 5) as usize, at * 4);
                 if dst + VEH_TEXELS * 4 > len {
                     break;
                 }
                 self.out.copy_within(src..src + VEH_TEXELS * 4, dst);
                 at += VEH_TEXELS;
                 n += 1;
+                of[(e >> 2 & 7) as usize] += 1;
             }
             count[b] = n;
+            if culled {
+                cull::counts(&mut self.out, w * 4 + C_DRV + key as usize * COUNTS, &of);
+            }
         }
         self.drv.clear();
         // (the beach riders', a group a sex a level, the levels of one next to each other: their shadows are one run)
         let mut rider_run = [(0usize, 0usize); 6];
+        // (by their quads' classes, else as they come; at most RIDE_CAP: a stable sort of so few allocates nothing)
+        riders[..n_riders].sort_by_key(|r| r.2);
         for (b, run) in rider_run.iter_mut().enumerate() {
             run.0 = at;
-            for &(src, _) in riders[..n_riders].iter().filter(|r| r.1 as usize == b) {
+            let mut of = [0u32; NC];
+            for &(src, _, class) in riders[..n_riders].iter().filter(|r| r.1 as usize == b) {
                 if at * 4 + VEH_TEXELS * 4 > len {
                     break;
                 }
                 self.out.copy_within(src as usize..src as usize + VEH_TEXELS * 4, at * 4);
                 at += VEH_TEXELS;
                 run.1 += 1;
+                of[class as usize] += 1;
+            }
+            if culled {
+                cull::counts(&mut self.out, w * 4 + C_RIDER + b * COUNTS, &of);
             }
         }
         // ---- the hairstyles' lists: a style's people, four record starts to a texel, each style from a texel of its own;
@@ -774,6 +860,11 @@ impl Sim {
             }
             at += n.div_ceil(4);
         }
+        // ---- the vehicles' shadows' lists, and the row that says how the vehicles are ordered (cull.rs)
+        if culled {
+            at = self.cull.write(&mut self.out, w, at, &cells, start[B_VEH_FAR], mid, (ox, oy));
+        }
+        let lamps = (at, if lit { self.lamps.write(&mut self.out, at).0 } else { 0 });
         // ---- header
         let bases = self.hawk_bases(ox, oy);
         let o = &mut self.out;
@@ -801,6 +892,11 @@ impl Sim {
         o[H_VEH] = self.v.n as f32;
         o[H_PED] = self.p.n as f32;
         o[H_BIRD] = nb as f32;
+        o[H_CULL] = if culled { (w * 4) as f32 } else { 0.0 };
+        if lamps.1 > 0 {
+            o[H_LAMPS] = lamps.0 as f32;
+            o[H_LAMPS + 1] = lamps.1 as f32;
+        }
         o[H_VEH_RUN] = veh_run.0 as f32;
         o[H_VEH_RUN + 1] = veh_run.1 as f32;
         o[H_PED_RUN] = ped_run.0 as f32;

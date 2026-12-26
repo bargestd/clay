@@ -19,13 +19,11 @@ import type { Quality } from '../../core/quality';
 import { memory } from '../../stream/memory';
 import { llFade } from '../materials';
 import { LL_LOOP, LL_PARS } from './glsl';
-import { REC } from './records';
 import { Coronas } from './coronas';
 
 /** the block's size in 32-bit words (wasm/accra-lights WORDS) */
 const WORDS = 2704;
 const CAM = 32;
-const DYN_CAP = 256;
 
 type Wasm = typeof import('../../wasm/lights/accra_lights.js');
 type LightsCore = InstanceType<Wasm['Lights']>;
@@ -40,7 +38,6 @@ export class LocalLights {
   private core: LightsCore | null = null;
   private mem: WebAssembly.Memory | null = null;
   private camV = new Float32Array(0);
-  private dynV = new Float32Array(0);
   private outV = new Uint32Array(0);
   /** checking: the block as the shaders get it (`__accra.lightsBlock`) */
   get block(): Uint32Array { return this.outV; }
@@ -53,7 +50,7 @@ export class LocalLights {
   private skip: readonly string[] = [];
   private readonly skipped = new Map<string, Float32Array>();
   private readonly size = new THREE.Vector2();
-  /** moving lights written this frame (dyn) */
+  /** moving lights written this frame (`vehicles`) */
   private nDyn = 0;
   /** lights kept last frame, candidates looked at */
   kept = 0;
@@ -62,8 +59,7 @@ export class LocalLights {
   on = true;
   /** a head lamp's light stops at the vehicle ahead (wasm stop_beams; off only to measure it) */
   stopBeams = true;
-  /** how far the vehicles' head lamps reach, as a share of their look's length (Quality.lightsBeamReach; read by
-   *  src/npc/headlights.ts each frame) */
+  /** how far the vehicles' head lamps reach, as a share of their look's length (Quality.lightsBeamReach) */
   beamReach: number;
   /** at most this many lights light one pixel (Quality.lightsPerPixel), sent in the block's head each frame (word 8,
    *  spare until 10 Dec 2026), so it changes with no shader compiled */
@@ -148,7 +144,6 @@ export class LocalLights {
     const c = this.core!, buf = this.mem!.buffer;
     if (this.camV.buffer === buf) return;
     this.camV = new Float32Array(buf, c.cam_ptr(), CAM);
-    this.dynV = new Float32Array(buf, c.dyn_ptr(), DYN_CAP * REC);
     this.outV = new Uint32Array(buf, c.out_ptr(), WORDS);
   }
 
@@ -173,17 +168,14 @@ export class LocalLights {
     this.core.set_owner(id, recs);
   }
 
-  /** room for `n` moving lights this frame: the array and the record offset to write at, or -1 when full (written
-   *  every frame by their owner; the frame's call takes what was written since the last) */
-  dyn(n: number): { a: Float32Array; o: number } | null {
-    if (!this.core || this.nDyn + n > DYN_CAP) return null;
-    this.views();
-    const o = this.nDyn * REC;
+  /** the street's vehicles' lamps among this frame's moving lights (src/npc/headlights.ts, once a frame): written in the
+   *  module itself, from one of its objects to the other (wasm/accra-lights lamps.rs); how many lights */
+  vehicles(lamps: InstanceType<Wasm['Lamps']>, alpha: number, haze: number): number {
+    if (!this.core) return 0;
+    const n = lamps.light(this.core, this.nDyn, alpha, haze, this.beamReach);
     this.nDyn += n;
-    this.dynSlot.a = this.dynV; this.dynSlot.o = o;
-    return this.dynSlot;
+    return n;
   }
-  private readonly dynSlot = { a: new Float32Array(0), o: 0 };
 
   /** Once a frame before the scene is drawn: the lights chosen for this camera and uploaded. `sig`: the signals' clock
    *  and amber (s) */

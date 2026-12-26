@@ -4,10 +4,11 @@
 // src/gen/terrainSampler.ts is what everything else uses; it needs one of the two loaded before the first sampler.
 import init, * as alone from '../wasm/ground/accra_ground.js';
 
-export type { GroundBed, GroundMesh, GroundTerrain, RailCrossings, WaterSeen, Lakes } from '../wasm/ground/accra_ground.js';
+export type { GroundBed, GroundMesh, GroundTerrain, RailCrossings, StreetGround, WaterSeen, Lakes } from '../wasm/ground/accra_ground.js';
 type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'RailCrossings'>
-  // (the page's alone, the grass's, the water's and the tyres': wasm/accra-ground turf.rs, seen.rs, tyres.rs, feature `turf`)
-  & Pick<typeof alone, 'ring_cells' | 'ring_tris' | 'carry_edges' | 'ring_boxes' | 'turf_bound' | 'rows_most' | 'rows_least' | 'grass_shares' | 'ring_tris_ground' | 'Tyres' | 'mown_rings' | 'WaterSeen' | 'Lakes'>;
+  // (the page's alone, the grass's, the water's and the tyres': wasm/accra-ground turf.rs, seen.rs, tyres.rs, feature `turf`; the
+  // simulation's worker's alone: street.rs, feature `street`)
+  & Pick<typeof alone, 'ring_cells' | 'ring_tris' | 'carry_edges' | 'ring_boxes' | 'turf_bound' | 'rows_most' | 'rows_least' | 'grass_shares' | 'ring_tris_ground' | 'Tyres' | 'mown_rings' | 'WaterSeen' | 'Lakes' | 'StreetGround'>;
 
 let api: Api | null = null;
 let memory: WebAssembly.Memory | null = null;

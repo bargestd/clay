@@ -140,6 +140,14 @@ export interface Laying { id: string; pars: string; flat: string; up: string; pa
 const STREET: Laying = { id: '1', pars: '', flat: FLATTEN, up: 'vec3( 0.0, 1.0, 0.0 )', patch: () => '' };
 const laying = (cast: true | Laying): Laying => (cast === true ? STREET : cast);
 
+/** an instance's record where its group is a list of them, four record starts to a texel (layout.ts C: the vehicles'
+ *  shadows, Quality.lifeCull) */
+const LISTED = /* glsl */ `
+  float listAt(float s) {
+    float i = float(gl_InstanceID), t = floor(i * 0.25), k = i - t * 4.0;
+    vec4 v = lifeAt(s + t);
+    return k < 0.5 ? v.x : k < 1.5 ? v.y : k < 2.5 ? v.z : v.w;
+  }`;
 export function castMaterial(): THREE.ShadowMaterial {
   const m = new THREE.ShadowMaterial({ opacity: 0.44, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   m.stencilWrite = true;
@@ -261,7 +269,7 @@ function panelGlsl(check: boolean): string {
 
 export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast: boolean | Laying = false, atlas: THREE.Texture | null = null,
   wheels: VehicleWheels | null = null, look: VehicleLook | null = null, lamps = 0,
-  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null, treads = true): THREE.Material {
+  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null, treads = true, listed = false): THREE.Material {
   const lk = !far && !cast ? look : null;
   const pane = lk?.pane ?? false;
   // (the lamps when off, Quality.lifeLamps: 1 a glossy lens over a reflector; 2 and the bowls in parallax, where the
@@ -308,7 +316,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
     }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        ${READ}
+        ${READ}${listed ? LISTED : ''}
         attribute vec4 aCol;
         attribute vec2 aPM;          // part (with a wheel's mark and its axle above it), model
         ${wheels ? `uniform vec4 uAxle[${N_MODEL}]; uniform vec4 uWheel[${N_MODEL}];   // per model: the axles' x; the wheel's radius, the front pair's centre from the middle, whether they steer
@@ -325,7 +333,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         uniform float uLifeWarm;     // (1 while street life loads: drawn, and nothing of it on screen: vehicleLook.ts lifeWarm)
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
-        float lBase = aStart + float(gl_InstanceID) * 3.0;
+        float lBase = ${listed ? 'listAt(aStart)' : 'aStart + float(gl_InstanceID) * 3.0'};
         vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lM = lifeAt(lBase + 2.0);
         // the models face +X; the record's yaw turns +Z onto the way of travel
         float lYaw = mix(lA.w, lB.w, uAlpha) - 1.5707963;
@@ -575,7 +583,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       }
     }
   };
-  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? laying(cast).id : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}`;
+  mat.customProgramCacheKey = () => `life-veh4-${listed ? 'x' : ''}${far ? 1 : 0}-${cast ? laying(cast).id : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}`;
   return mat;
 }
 
@@ -1676,20 +1684,21 @@ export function birdMaterial(u: LifeUniforms, shared: SharedUniforms): THREE.Mes
  * shadow cascades redraw every frame, which the static city never needs. `stride`: texels a record (3 vehicles, 5
  * people and dogs). A person's or a dog's runs from its feet out along the sun's way, and is darkest at the feet: a
  * round patch pushed out whole lay apart from them, and on the beaches' open sand everyone seemed to float (22 Dec 2026).
- * `on`: the game's own things' (src/game/shade.ts), whose place and ground are measured.
+ * `on`: the game's own things' (src/game/shade.ts), whose place and ground are measured. `listed`: its instances are a
+ * list's (LISTED) and not a run of records.
  */
 export function shadowMaterial(u: LifeUniforms, night: { value: number },
-  stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5, on: Laying = STREET): THREE.ShaderMaterial {
+  stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5, on: Laying = STREET, listed = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { uLife: u.uLife, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: night, uDay: { value: day },
       uHalf: { value: half }, uHalfW: { value: halfW }, uHeight: { value: height } },
     vertexShader: /* glsl */ `
-      ${READ}
+      ${READ}${listed ? LISTED : ''}
       uniform float uNight; uniform float uHalf[${N_MODEL}]; uniform float uHalfW[${N_MODEL}]; uniform float uHeight[${N_MODEL}];
       varying vec2 vQ; varying float vFade; varying vec2 vShape; varying vec2 vFeet;
       ${on.pars}
       void main() {${on.patch(stride === 3) || /* glsl */ `
-        float base = aStart + float(gl_InstanceID) * ${stride.toFixed(1)};
+        float base = ${listed ? 'listAt(aStart)' : `aStart + float(gl_InstanceID) * ${stride.toFixed(1)}`};
         vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
         ${stride === 3
     ? 'vec4 m = lifeAt(base + 2.0); int k = int(mod(floor(m.y / 8.0), 64.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'

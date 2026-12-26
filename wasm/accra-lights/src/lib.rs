@@ -3,7 +3,7 @@
 //!
 //! Lights are records of `REC` floats in world space (three's axes). Static ones (street lamps, signals, lobby spill,
 //! placed lights) live here for as long as their owner (a chunk, a junction, the editor's set) is loaded, in a hash grid
-//! of `CELL` m cells; moving ones (vehicles' lamps) are written by the page every frame into the dynamic buffer.
+//! of `CELL` m cells; moving ones (vehicles' lamps) are written every frame into the dynamic buffer (lamps.rs).
 //!
 //! Once a frame (`frame`, on the main thread: the frame needs the answer now, and it is a few hundred records at most):
 //!   1. the grid cells within the preset's radius of the camera are walked (each bucket once a frame, by a stamp), and
@@ -19,6 +19,8 @@
 
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
+
+pub mod lamps;
 
 /// floats a light record (src/render/lights/records.ts keeps the same layout):
 ///   0-2 position, 3 range (m: the light is nothing beyond it)
@@ -221,9 +223,6 @@ impl Lights {
     pub fn cam_ptr(&mut self) -> *mut f32 {
         self.cam.as_mut_ptr()
     }
-    pub fn dyn_ptr(&mut self) -> *mut f32 {
-        self.dyn_buf.as_mut_ptr()
-    }
     pub fn out_ptr(&self) -> *const u32 {
         self.out.as_ptr()
     }
@@ -231,7 +230,7 @@ impl Lights {
         WORDS as u32
     }
 
-    /// This frame's block from the camera (`cam_ptr`) and `n_dyn` moving lights (`dyn_ptr`); returns the lights kept.
+    /// This frame's block from the camera (`cam_ptr`) and `n_dyn` moving lights (lamps.rs `light`); returns the lights kept.
     pub fn frame(&mut self, n_dyn: u32) -> u32 {
         self.frame_no = self.frame_no.wrapping_add(1);
         let stamp_now = self.frame_no;

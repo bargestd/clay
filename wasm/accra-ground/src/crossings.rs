@@ -292,6 +292,16 @@ impl RailCrossings {
         self.f.x.iter().flat_map(|c| [c.a, c.b, c.k, c.d, c.cx, c.cy, c.half, c.warn as f64]).collect()
     }
     pub fn boxes(&self) -> Vec<f64> { self.f.x.iter().flat_map(|c| c.bb).collect() }
+    /// ten numbers a crossing for the street's graph (wasm/accra-sim graph.rs set_fine): its box, and its strip of track, where the
+    /// sidewalks stop: the middle, the way there, half its length, half its width
+    #[cfg(feature = "street")]
+    pub fn strips(&self) -> Vec<f32> {
+        self.f.x.iter().flat_map(|c| {
+            let [a, b, w] = c.strip();
+            let ([px, py], [dx, dy]) = (c.point((a + b) / 2.0, 0.0), c.dir((a + b) / 2.0));
+            [c.bb[0], c.bb[1], c.bb[2], c.bb[3], px, py, dx, dy, (b - a) / 2.0, w].map(|v| v as f32)
+        }).collect()
+    }
     pub fn dir(&self, i: usize, s: f64) -> Vec<f64> { self.f.x[i].dir(s).to_vec() }
     pub fn point(&self, i: usize, s: f64, d: f64) -> Vec<f64> { self.f.x[i].point(s, d).to_vec() }
     pub fn strip(&self, i: usize) -> Vec<f64> { self.f.x[i].strip().to_vec() }

@@ -155,7 +155,7 @@ export interface PressOptions {
   /** the map's half size (m): Quality.grassPress */
   range: number;
   /** the street life's kit and group, once it runs (null: no street vehicles) */
-  life: () => { kit: LifeKit | null; group: THREE.Object3D; ready: boolean } | null;
+  life: () => { kit: LifeKit | null; group: THREE.Object3D; ready: boolean; nearVehicles(f: Float32Array, reach: number): number } | null;
   /** the game's vehicles as boxes (PRESS_BOX floats each, at most `cap`), the number written */
   game: (out: Float32Array, cap: number) => number;
   /** the stands' ground round a place (three x, z) within r, at most `cap`, as the two attributes take it: four floats
@@ -259,12 +259,12 @@ export class GrassPress {
   frame(x: number, z: number): void {
     const life = this.o.life();
     if (life?.ready && life.kit && !this.street) this.makeStreet(life.kit, life.group);
-    // the street's vehicles: the run of every vehicle record in the snapshot now
+    // the street's vehicles: the run of vehicle records in the snapshot now, as far as the near ones go (they come first)
     let ns = 0;
     const s = this.street;
     if (s) {
       const f = (life?.kit?.u.uLife.value?.image as { data?: Float32Array } | undefined)?.data;
-      ns = life?.group.visible && f ? f[H.vehRun + 1] : 0;
+      ns = life?.group.visible && f ? life.nearVehicles(f, this.size * Math.SQRT1_2 + TEXEL) : 0;
       if (ns > 0 && s.start.array[0] !== f![H.vehRun]) { s.start.array[0] = f![H.vehRun]; s.start.needsUpdate = true; }
       s.geom.instanceCount = ns;
       s.mesh.visible = ns > 0;

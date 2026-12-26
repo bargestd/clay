@@ -24,9 +24,15 @@ export const PANEL_AT = 112;
 export const PANEL_CAP = 16;
 
 export const H = {
-  time: 1, ox: 2, oy: 3, events: 5, vehicles: 6, people: 7, birds: 8,
+  time: 1, ox: 2, oy: 3,
+  /** where the vehicles' own header row begins, in floats (C below; 0: there is none, their groups are drawn whole) */
+  cull: 4,
+  events: 5, vehicles: 6, people: 7, birds: 8,
   /** the vehicles' records as one run (start texel, count), and the people's and dogs' */
   vehRun: 10, pedRun: 12,
+  /** the vehicles whose lamps light the street (wasm/accra-sim lamps.rs, src/npc/headlights.ts): their first texel, and
+   *  how many, LAMP_F floats each */
+  lamps: 14,
   /** per group: start texel, count */
   batch: 16,
   /** horns: east, north, height, voice (after the groups' starts and counts: 2 x B.count floats from `batch`) */
@@ -87,6 +93,29 @@ export const B = {
    *  middle and far, then the woman's */
   rider: (680 - 16) / 2,
 } as const;
+/** Which vehicles a frame needs (Quality.lifeCull; wasm/accra-sim/src/cull.rs, keep in step). With it on every vehicle in
+ *  range has a record, and in each group those the camera could come to see soonest stand first. A second header row
+ *  (its floats from H.cull on) says how the list was made and, per group and bin, how many from the front are enough while
+ *  the camera has turned no more than TURNS[bin] degrees and moved no more than C.eps + bin metres since: `cell` + COUNTS x
+ *  the vehicles' group (the far one's by role, after the others: the 3 x N_MODEL + role th). What stands behind solid walls
+ *  comes after the bins: it is left out while the camera has moved no more than `wall` metres and its near plane is no
+ *  further off than `near`; else all of the bins and it are drawn (countOf BINS). `mid`: how far off (m, in a straight
+ *  line) the far models begin, whose vehicles are the last of the run. `far`: per role the far cell's first texel and how
+ *  many it holds. `cast` per role and for the beaches' quads (CASTS of them), and `patch`: lists of
+ *  LIST floats, the first texel of the record starts (four to a texel), how many, and the counts: whose flattened
+ *  shadow is that role's, and every vehicle for its soft patch. `drv`, `rider`: the drivers' four groups' and the beach
+ *  riders' six groups' counts */
+export const BINS = 5;
+export const TURNS = [1, 4, 10, 22, 45] as const;
+/** floats a group's counts take: BINS + 1 of them, two to a float, the second MOST_OF + 1 times over; so many a group may hold */
+export const COUNTS = Math.ceil((BINS + 1) / 2), MOST_OF = 4095;
+export const LIST = 2 + COUNTS, CASTS = N_ROLE + 1;
+const CELL = 24, FAR = CELL + (3 * N_MODEL + N_ROLE) * COUNTS, CAST = FAR + 2 * N_ROLE, PATCH = CAST + LIST * CASTS, DRV = PATCH + LIST;
+export const C = { mode: 0, quat: 1, at: 5, tan: 8, eps: 10, sun: 15, wall: 18, near: 19, mid: 20, cell: CELL, far: FAR, cast: CAST, patch: PATCH, drv: DRV, rider: DRV + 4 * COUNTS } as const;
+/** how many from the front of a group, whose counts stand at `at`, bin `i` needs (BINS: every bin, and what is behind walls) */
+export const countOf = (f: Float32Array, at: number, i: number): number => (f[at + (i >> 1)] >> (12 * (i & 1))) & MOST_OF;
+/** floats a vehicle whose lamps light the street (wasm/accra-sim lamps.rs SEL), and such vehicles at most (its MOST) */
+export const LAMP_F = 14, LAMPS_MOST = 24;
 /** the hairstyles' groups (out.rs HAIR_SLOTS) */
 export const HAIR_GROUPS = 16;
 /** what is carried on the head, by its piece (wasm/accra-sim hawk.rs L_*): the first is under every one of them */
@@ -110,13 +139,16 @@ export const heldReach = (drinks: number, real: number, barLife: number): number
 export const RIDES_MAX = 48;
 
 /** rows a snapshot needs for these caps (header row included) */
-export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false, hawkers = 0, rides = false, held = false): number {
+export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false, hawkers = 0, rides = false, held = false, lamps = 0, cull = false): number {
   // (`vehicles`: the moving ones and the parked; `hair`: the hairstyles' lists, four people a texel and a texel a style,
-  // full and light, to spare; `hawkers`: the loads' lists, three carriers a hawker at most, each in two lists of the thirty)
+  // full and light, to spare; `hawkers`: the loads' lists, three carriers a hawker at most, each in two lists of the thirty;
+  // `lamps`: the vehicles whose lamps light the street; `cull`: the vehicles' own header row and their shadows' lists, each
+  // vehicle in two at most)
   const texels = vehicles * TEXELS.veh + (people + 2 * dogs) * TEXELS.ped + dogs * TEXELS.leash + (birds + 16) * TEXELS.bird + drivers * TEXELS.veh
     + (hair ? Math.ceil(people / 4) + 2 * HAIR_GROUPS : 0) + (hawkers > 0 ? Math.ceil(hawkers * 3 / 2) + 3 * LOADS.length : 0)
-    + (rides ? RIDES_MAX * TEXELS.veh : 0) + (held ? HELD_CAP / 4 + HELD_LISTS : 0);
-  return 1 + Math.ceil(texels / TEX_W);
+    + (rides ? RIDES_MAX * TEXELS.veh : 0) + (held ? HELD_CAP / 4 + HELD_LISTS : 0) + Math.ceil(Math.min(lamps, LAMPS_MOST) * LAMP_F / 4)
+    + (cull ? Math.ceil((vehicles + (rides ? RIDES_MAX : 0)) / 2) + CASTS + 1 : 0);
+  return (cull ? 2 : 1) + Math.ceil(texels / TEX_W);
 }
 
 /** the simulation's step (s) */
@@ -141,6 +173,10 @@ export interface SimInit {
   /** the beaches' quad bikes (Quality.beachRides; beach-rides.json, wasm/accra-sim rides.rs): the quad's model slot, how
    *  many ridden at most */
   rides?: { model: number; most: number };
+  /** the vehicles whose lamps light the street at night (src/npc/headlights.ts): at most, with beams at most, how far (m) */
+  lamps?: [number, number, number];
+  /** Quality.lifeCull above 0: each vehicle model's height (m), and whether the flattened shadows are drawn */
+  cull?: { heights: Float32Array; casts: boolean };
 }
 export interface SimStep {
   type: 'step';
@@ -153,6 +189,9 @@ export interface SimStep {
   /** the camera: east, north, height; velocity; view direction (east, north, up); cosine of the view cone's half angle;
    *  height above ground; night */
   cam: Float32Array;
+  /** Quality.lifeCull: its mode, the camera's quaternion, the tangents of its half angles across and up, how far off its near
+   *  plane is, its speed (m/s) and the way to the sun as the shaders have it (null: off) */
+  view: Float32Array | null;
   /** a snapshot buffer handed back for the next one */
   spare: ArrayBuffer | null;
 }
@@ -218,9 +257,11 @@ export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
 export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimRailProbe | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
+  | SimSigProbe | SimRailProbe | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
+/** solid walls by the key of what draws them, or gone (null): what stands behind them is left out (src/render/solidWalls.ts) */
+export interface SimWalls { type: 'walls'; key: number; w: import('../render/solidWalls').SolidWall | null }
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
  *  bytes, the first `n` records in use), relative to the origin (`ox` east, `oy` north). `reach`: how far from the
  *  camera the layout is complete (m); `fill`: the share of its wanted vehicles the near tier's cap leaves it (the page

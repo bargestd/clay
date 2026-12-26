@@ -10,6 +10,9 @@
 
 mod birds;
 mod crowd;
+pub mod cull;
+pub mod walls;
+pub mod lamps;
 mod edits;
 mod flow;
 pub mod game;
@@ -26,6 +29,7 @@ mod placed;
 mod rides;
 mod sit;
 mod sound;
+mod stand;
 mod tilt;
 pub mod touch;
 pub mod util;
@@ -293,6 +297,12 @@ pub struct Sim {
     pub(crate) paths_hits: u32,
     /// how the ground lies under those on foot, for their shadows (tilt.rs)
     pub(crate) tl: tilt::Tilts,
+    /// the points things stand at that want the ground's height (stand.rs)
+    pub(crate) st: stand::Stands,
+    /// which vehicles the picture needs (cull.rs; Quality.lifeCull)
+    pub(crate) cull: cull::Cull,
+    /// whose lamps light the street (lamps.rs; Quality.lifeHeadlights)
+    pub(crate) lamps: lamps::Lamps,
 }
 
 impl Sim {
@@ -408,8 +418,8 @@ impl Sim {
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
-            drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, tl: tilt::Tilts::new(cfg.ped_cap + cfg.dog_cap), g,
+            drv: Vec::with_capacity(crate::out::DRV_ROUND), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, tl: tilt::Tilts::new(cfg.ped_cap + cfg.dog_cap), st: stand::Stands::default(), cull: cull::Cull::new(cfg.veh_cap + cfg.park_cap + rides::RIDE_CAP + rides::HIRE_CAP), lamps: lamps::Lamps::default(), g,
         }
     }
 
@@ -494,7 +504,10 @@ impl Sim {
         self.snd.reach = reach;
     }
     /// after a step: the engine records for where the camera is, read at `sound_ptr` (SND_CAP x SND_REC floats)
-    pub fn sound(&mut self) { self.sound_pass() }
+    pub fn sound(&mut self) { self.sound_pass(); self.horns() }
+    /// the step's horns as the bus has them (sound.rs `horns`): SHOT numbers a sounding
+    pub fn horns_ptr(&self) -> *const f32 { self.snd.shots.as_ptr() }
+    pub fn horns_len(&self) -> usize { self.snd.shots.len() }
     pub fn sound_ptr(&self) -> *const f32 { self.snd.out.as_ptr() }
     pub fn sound_len(&self) -> usize { self.snd.out.len() }
 
@@ -744,6 +757,42 @@ impl Sim {
             self.out_w[o] = weights.get(o).copied().filter(|w| w.is_finite()).unwrap_or(ped::OUTFITS[o].w).max(0.0);
         }
         self.men_share = if men >= 0.0 { men.clamp(0.0, 1.0) } else { ped::MEN_SHARE };
+    }
+
+    /// Before the first `set_view` (cull.rs): each vehicle model's height (m), for the ball round it, and whether the
+    /// vehicles' flattened shadows are drawn at all (Quality.lifeShadows 1 and up): their lists are written then
+    pub fn set_cull(&mut self, heights: &[f32], casts: bool) {
+        self.cull.sizes(&self.model_len, &self.model_wid, &self.model_role, heights);
+        self.cull.ridden(self.rd.model);
+        self.cull.casts = casts;
+    }
+
+    /// The view the next steps' snapshots are for (cull.rs): `mode` 0 as before (`step`'s cone), 1 the vehicles ordered by
+    /// when the camera could come to see them, 2 and those behind walls after them; the camera's quaternion (three's axes),
+    /// the tangents of its half angles across and up, how far off its near plane is (m), its speed (m/s), and the sun as the
+    /// shaders have it
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_view(&mut self, mode: u8, qx: f32, qy: f32, qz: f32, qw: f32, tan_x: f32, tan_y: f32, near: f32, speed: f32, sx: f32, sy: f32, sz: f32) {
+        self.cull.view(mode, [qx, qy, qz, qw], [tan_x, tan_y], near, speed, [sx, sy, sz]);
+    }
+
+    /// The solid walls that can hide a vehicle (walls.rs), as what draws them comes and goes: a chunk's buildings
+    /// (src/gen/occluders.ts), about (`ox` east, `oy` north), or a model's uprights (wasm/accra-tops uprights.rs), by a key;
+    /// whatever had the key before is gone
+    pub fn add_buildings(&mut self, key: i32, ox: f32, oy: f32, rings: Vec<i16>) {
+        self.cull.walls.add(key, ox, oy, rings);
+    }
+    pub fn add_uprights(&mut self, key: i32, panels: Vec<f32>) {
+        self.cull.walls.add_panels(key, panels);
+    }
+    pub fn remove_walls(&mut self, key: i32) {
+        self.cull.walls.remove(key);
+    }
+
+    /// How many vehicles' lamps light the street at night at most, how many show their beams in the air, and how far off (m;
+    /// lamps.rs): they stand at the end of each snapshot (out.rs H_LAMPS). 0 at most: none looked for
+    pub fn set_lamps(&mut self, most: usize, beams: usize, reach: f32) {
+        self.lamps.set(most, beams, reach);
     }
 
     pub fn step(&mut self, dt: f32, sig_t: f32, cx: f32, cy: f32, cz: f32, vx: f32, vy: f32, fx: f32, fy: f32, fz: f32,

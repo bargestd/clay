@@ -3,6 +3,7 @@
 export const memory: WebAssembly.Memory;
 export const __wbg_tops_free: (a: number, b: number) => void;
 export const tops_begin: (a: number, b: number, c: number, d: number, e: number) => void;
+export const tops_col_ptr: (a: number, b: number) => number;
 export const tops_corner_nx: (a: number) => number;
 export const tops_corner_ny: (a: number) => number;
 export const tops_corner_ptr: (a: number) => number;
@@ -26,5 +27,7 @@ export const tops_out_x0: (a: number) => number;
 export const tops_out_y0: (a: number) => number;
 export const tops_pos_ptr: (a: number, b: number) => number;
 export const tops_turned: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+export const tops_walls: (a: number, b: number) => number;
+export const tops_walls_ptr: (a: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_start: () => void;

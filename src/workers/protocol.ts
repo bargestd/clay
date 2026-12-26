@@ -43,6 +43,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
   /** each building chunk's occluders for the occlusion worker (Quality.occlusion > 0; src/gen/occluders.ts) */ occluders?: boolean;
   /** each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts) */ nearTops?: boolean;
+  /** each hand-built model's solid walls, for the vehicles behind them (Quality.lifeCull 2; src/render/solidWalls.ts) */ solidWalls?: boolean;
   /** the hand-built models by the TypeScript, not the Rust (?landmark=ts: src/gen/landmarkKernel.ts) */ landmarkTs?: boolean;
   /** the buildings open at the ground drawn open near the camera (Quality.openNear, without M5) */ openNear?: boolean;
   /** the route streets' authored buildings (Quality.heroRoutes; default on) */ heroRoutes?: boolean;
@@ -148,6 +149,8 @@ export interface GenChunkResult {
   kit?: NearKitMesh | null;
   /** the tops of its flat surfaces (roofs, decks) for the near plane (Quality.nearTops; src/gen/tops.ts) */
   tops?: Tops | null;
+  /** the solid walls of a landmark job's model (Quality.lifeCull 2; src/gen/tops.ts uprights) */
+  walls?: Float32Array | null;
   /** the plants of a 'veg' job */
   veg?: VegChunk | null;
   /** the drains and hedges of a 'lines' job */

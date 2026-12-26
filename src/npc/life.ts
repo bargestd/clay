@@ -5,6 +5,8 @@
 //
 // Cost (perf-gate), on the main thread: per frame two uniforms and an accumulator; per snapshot (20 a second) one
 // texture upload of 20 to 60 kB, the header's 45 (start, count) pairs copied into mesh counts, and a message each way.
+// (Quality.lifeCull: and how far the camera has turned and moved since the snapshot was made, a dozen sums a frame, which
+// says how many of each vehicles' group are drawn: cut().)
 // Nothing per entity, nothing allocated but the snapshot's own typed-array view. Groups of a kind share one material
 // (a group's place in the texture is a one-value attribute), so three changes no state between them. Draws: one per group that has
 // anything in view (vehicles: 8 models near and middle, one draw for every far one; people: a draw per variant per
@@ -14,6 +16,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { RoadBed, TerrainData } from '../gen/terrainSampler';
 import type { SharedUniforms } from '../render/materials';
+import { solidWalls } from '../render/solidWalls';
 import { memory } from '../stream/memory';
 import { N_CLIP, VTAB, fetchOutfit, humanGeometry, loadHumans, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
 import { OutfitWindow } from './outfits';
@@ -23,8 +26,8 @@ import { hairWeightsTo } from '../hair/library';
 import { hairMaterial, loadStreetHair, type StreetHair } from '../hair/street';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
-import { B, DRV_CAP, H, HAIR_GROUPS, heldReach, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
-import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type Laying, type LifeUniforms } from './materials';
+import { B, BINS, C, COUNTS, countOf, DRV_CAP, H, HAIR_GROUPS, heldReach, LIST, MAX_VARIANT, MODEL_STRIDE, MOST_OF, N_MODEL, N_ROLE, PED_LEVELS, RIDES_MAX, STEP, TEXELS, TEX_W, TURNS, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
+import { birdMaterial, castSun, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type Laying, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { loadRiders, riderGroups, type QuadRiders } from './rider';
@@ -88,7 +91,21 @@ export interface LifeKit {
 
 /** `start`: the group's first texel, as a one-value attribute every instance reads. `span`: how many of the snapshot's
  *  groups it draws, from `batch` on (a cast shadow draws a variant's three levels with one shape) */
-interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: THREE.InstancedBufferAttribute; batch: number; texels: number; off: boolean; span: number }
+interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: THREE.InstancedBufferAttribute; batch: number; texels: number; off: boolean; span: number;
+  /** Quality.lifeCull, in the vehicles' own header row (layout.ts C): where its start and whole count stand (-1: with its
+   *  batch's), its counts (-1: it is always drawn whole), its whole count now, and whether it is a shadow, whose place hangs
+   *  on the sun too, and one the sun casts (not a soft patch). `any`: it goes over several groups' records one after the
+   *  other, and is drawn whole while any in so many counts from `by` on is needed, else not at all (0: so many from the front) */
+  at: number; by: number; n: number; dark: boolean; cast: boolean; any: number }
+
+/** a turn's half angle as its sine, for each of the bins' (a hair less: what is summed in floats) */
+const HALF_TURN = TURNS.map((d) => Math.sin(((d - 0.01) * Math.PI) / 360));
+/** what of a group is drawn: a bin's, or BINS all of them and what is behind walls, or the whole of it */
+const WHOLE = BINS + 1;
+/** no vehicle stands lower than this (m over the sea); and a bus's half length with its way in a step (m): StreetLife.nearVehicles */
+const LOWEST = -10, CAR_LONG = 10;
+/** the most a ray of the picture has gone out (rad) when its half angle's tangent has grown by 1 / k */
+const opened = (k: number): number => (k < 1 ? Math.atan((1 - k) / (2 * Math.sqrt(k))) : 0);
 
 /** the same vertex buffers under another instance count and start (a model's shadow is drawn over a different run) */
 function alias(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
@@ -178,6 +195,20 @@ export class StreetLife {
   private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uLife: { value: null }, uAlpha: { value: 0 }, uLifeTime: { value: 0 } };
   private tex: THREE.DataTexture | null = null;
   private readonly groups: Group[] = [];
+  /** Quality.lifeCull, once the vehicles are there: the snapshot in use, the bins drawn now, and whether it has just come;
+   *  how many walls had gone when it was asked for, and when the one on its way was */
+  private culls: boolean;
+  private snapped: Float32Array | null = null;
+  private bin = -1;
+  private darkBin = -1;
+  private sunny = true;
+  private fresh = false;
+  private wallsGone = 0;
+  private wallsAsked = 0;
+  /** measuring (debugCull): every group whole */
+  private whole = false;
+  private readonly view = new Float32Array(12);
+  private drawnRest = 0;
   private vehShadow: Group | null = null;
   private vehCast: Group | null = null;
   private pedShadow: Group | null = null;
@@ -193,12 +224,23 @@ export class StreetLife {
   private simSpan = STEP;
   /** the game seconds between the snapshot's two places of each vehicle (the fallen leaves' wakes: src/render/leaves.ts) */
   get stepSeconds(): number { return this.simSpan; }
+  /** How many of a snapshot's vehicles, from the first of their run (layout.ts H.vehRun), hold every one within `reach` m of the camera's foot, for
+   *  what only a car near by touches (the grass it presses, the leaves it stirs). Those drawn as far models come last, and are left out where the
+   *  far models begin further off than any such place can be: a straight line down to the city's lowest ground, what the camera has gone since the
+   *  list was made, and the car's own length and way in a step. With the camera high up, on Low and with the culling off: all of them */
+  nearVehicles(f: Float32Array, reach: number): number {
+    const r = f[H.cull], n = f[H.vehRun + 1];
+    if (!(r > 0)) return n;
+    const p = this.o.camera.position, o = this.group.position, dx = p.x - o.x - f[r + C.at], dy = p.y - f[r + C.at + 1], dz = p.z - o.z - f[r + C.at + 2];
+    const down = p.y - LOWEST, far = Math.sqrt(reach * reach + down * down) + Math.sqrt(dx * dx + dy * dy + dz * dz) + CAR_LONG;
+    return far < f[r + C.mid] ? n - f[H.batch + B.vehFar * 2 + 1] : n;
+  }
   private spare: ArrayBuffer | null = null;
   private current: ArrayBuffer | null = null;
   private readonly cam = new Float32Array(11);
   /** how high the sea stands at the beaches (main.ts, src/sea/live.ts; NaN: no waves on the beaches) */
   sea = NaN;
-  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, sea: NaN, railT: 0, cam: this.cam, spare: null };
+  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, sea: NaN, railT: 0, cam: this.cam, view: null, spare: null };
   private readonly xfer: ArrayBuffer[] = [];
   private readonly none: ArrayBuffer[] = [];
   private readonly fwd = new THREE.Vector3();
@@ -226,7 +268,10 @@ export class StreetLife {
     this.standPeople = q.people > 0 && q.trade > 0 ? q.tradePeople : 0;
     // (what those who drink at the bars hold: src/render/heldDrinks.ts)
     this.heldTo = this.standPeople > 0 ? heldReach(q.drinks, q.drinksReal, q.barLife) : [0, 0, 0];
-    this.rows = snapshotRows(q.traffic + this.parkCap, q.people + this.standPeople, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0, this.hawkers, q.beachRides > 0, this.heldTo[2] > 0);
+    // (its counts are kept twelve bits each: a street several times as busy as any preset's goes without)
+    this.culls = q.lifeCull > 0 && q.traffic + this.parkCap + RIDES_MAX <= MOST_OF;
+    this.rows = snapshotRows(q.traffic + this.parkCap, q.people + this.standPeople, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0, this.hawkers, q.beachRides > 0, this.heldTo[2] > 0,
+      q.lifeHeadlights > 0 ? q.lifeHeadlightMax : 0, this.culls);
     this.group.name = 'life';
     this.group.matrixAutoUpdate = false;
   }
@@ -324,6 +369,10 @@ export class StreetLife {
     this.tex = tex;
     this.u.uLife.value = tex;
     let bytes = TEX_W * this.rows * 16;
+    // (Quality.lifeCull: the vehicles' groups' counts, by the group; the drivers' and the beach riders' too)
+    this.culls &&= !!veh;
+    const byOf = (batch: number): number => (!this.culls || batch < 0 ? -1 : batch < B.vehFar ? C.cell + batch * COUNTS
+      : batch >= B.drvM && batch <= B.drvF1 ? C.drv + (batch - B.drvM) * COUNTS : batch >= B.rider && batch < B.rider + 6 ? C.rider + (batch - B.rider) * COUNTS : -1);
     const add = (name: string, geom: THREE.InstancedBufferGeometry, material: THREE.Material, batch: number, texels: number): Group => {
       const start = new THREE.InstancedBufferAttribute(new Float32Array(1), 1, false, 1e9);
       start.setUsage(THREE.DynamicDrawUsage);
@@ -335,10 +384,17 @@ export class StreetLife {
       mesh.visible = false;
       mesh.layers.set(this.o.layer);
       this.group.add(mesh);
-      const g = { mesh, geom, start, batch, texels, off: this.hidden.some((h) => name.startsWith(h)), span: 1 };
+      const g = { mesh, geom, start, batch, texels, off: this.hidden.some((h) => name.startsWith(h)), span: 1, at: -1, by: byOf(batch), n: 0, dark: false, cast: false, any: 0 };
       this.groups.push(g);
       return g;
     };
+    // (Quality.lifeCull: a draw of one of the vehicles' shadows' lists; the material of those they cast)
+    const shadowsOf = (name: string, geom: THREE.InstancedBufferGeometry, material: THREE.Material, at: number): Group => {
+      const g = add(name, geom, material, -1, 3);
+      g.at = at; g.by = at + 2; g.dark = true; g.cast = at < C.patch;
+      return g;
+    };
+    const castMat = this.culls && q.lifeShadows >= 1 ? vehicleMaterial(this.u, shared, veh!.half, true, true, null, null, null, 0, null, true, true) : null;
     let vehKit: LifeKit['vehicle'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null, heroKit: LifeKit['hero'] = null;
     const z8 = new Float32Array(8);
     const shadeKit: NonNullable<LifeKit['shade']> = { vehicle: null, person: null, hero: null, quad: quadGeometry, night: shared.uNight,
@@ -381,7 +437,8 @@ export class StreetLife {
       if (veh.quad) {
         const { m, far } = veh.quad;
         add(`vehf_${m}`, far, body, B.vehOut + m, 3);
-        if (q.lifeShadows >= 1) {
+        if (castMat) shadowsOf('vehcast_quad', alias(far), castMat, C.cast + LIST * N_ROLE).mesh.renderOrder = 19;
+        else if (q.lifeShadows >= 1) {
           const cast = vehicleMaterial(this.u, shared, half, true, true);
           for (const b of [B.vehNear, B.vehOut, B.vehMid]) add(`vehfcast_${b + m}`, alias(far), cast, b + m, 3).mesh.renderOrder = 19;
         }
@@ -427,14 +484,33 @@ export class StreetLife {
           if (panes[1]) for (const g of glass) g.mesh.material = (panes[mode] ?? panes[1]) as THREE.Material;
         };
       }
-      add('vehfar', veh.far as THREE.InstancedBufferGeometry, vehicleMaterial(this.u, shared, half, true), B.vehFar, 3);
-      // the shadow every vehicle casts: its far model flattened along the sun's rays, one draw for all of them
-      if (q.lifeShadows >= 1) {
-        this.vehCast = add('vehcast', alias(veh.far), vehicleMaterial(this.u, shared, half, true, true), -1, 3);
-        this.vehCast.mesh.renderOrder = 19;
+      const farMat = vehicleMaterial(this.u, shared, half, true), dayPatch = q.lifeShadows >= 1 ? 0.2 : 0.5;
+      if (this.culls) {
+        // (Quality.lifeCull: a role at a time, its own model's triangles alone and not all eight models' for each vehicle;
+        // the shadows, cast and soft, from their own lists)
+        for (let r = 0; r < N_ROLE; r++) {
+          const first = veh.farOf[r * 2], count = veh.farOf[r * 2 + 1];
+          if (!count) continue;
+          const part = (): THREE.InstancedBufferGeometry => {
+            const geom = alias(veh!.far);
+            geom.setDrawRange(first, count);
+            return geom;
+          };
+          const g = add(`vehfar_${r}`, part(), farMat, -1, 3);
+          g.at = C.far + 2 * r; g.by = C.cell + (3 * N_MODEL + r) * COUNTS;
+          if (castMat) shadowsOf(`vehcast_${r}`, part(), castMat, C.cast + LIST * r).mesh.renderOrder = 19;
+        }
+        shadowsOf('vehshadow', quadGeometry(), shadowMaterial(this.u, shared.uNight, 3, half, halfW, height, dayPatch, undefined, true), C.patch).mesh.renderOrder = 20;
+      } else {
+        add('vehfar', veh.far as THREE.InstancedBufferGeometry, farMat, B.vehFar, 3);
+        // the shadow every vehicle casts: its far model flattened along the sun's rays, one draw for all of them
+        if (q.lifeShadows >= 1) {
+          this.vehCast = add('vehcast', alias(veh.far), vehicleMaterial(this.u, shared, half, true, true), -1, 3);
+          this.vehCast.mesh.renderOrder = 19;
+        }
+        this.vehShadow = add('vehshadow', quadGeometry(), shadowMaterial(this.u, shared.uNight, 3, half, halfW, height, dayPatch), -1, 3);
+        this.vehShadow.mesh.renderOrder = 20;
       }
-      this.vehShadow = add('vehshadow', quadGeometry(), shadowMaterial(this.u, shared.uNight, 3, half, halfW, height, q.lifeShadows >= 1 ? 0.2 : 0.5), -1, 3);
-      this.vehShadow.mesh.renderOrder = 20;
       bytes += veh.bytes;
       this.counts.downloadMB += veh.download / 1048576;
     }
@@ -491,7 +567,11 @@ export class StreetLife {
           hair && q.hairCards > 0 ? { pack: hair, mat: () => hairMaterial(this.u, shared, ppl.anim, ppl.look, hair!, q.hairCards) } : null)) {
           const g = add(r.name, r.geom, r.mat, r.batch, 3);
           g.span = r.span;
-          if (r.span > 1) g.mesh.renderOrder = 19;
+          if (r.span === 1) continue;
+          g.mesh.renderOrder = 19;
+          // (their hair over two levels, their shadows over three: while any of those is needed, or any quad's shadow)
+          g.any = r.span;
+          if (r.cast && g.by >= 0) { g.by = C.cast + LIST * N_ROLE + 2; g.any = 1; g.dark = g.cast = true; }
         }
         bytes += riders.bytes;
         this.counts.downloadMB += riders.download / 1048576;
@@ -561,7 +641,7 @@ export class StreetLife {
     // (the headlights': the head lamps' light and beams at night, in the lighting's night light pass where there is one,
     // its program used once now: src/npc/headlights.ts, Quality.lifeHeadlights)
     if (veh) {
-      this.headlights = Headlights.create(veh, q, this.o.scene.userData.nightLights as HeadlightSink | undefined, this.o.scene.userData.localLights as LampLights | undefined);
+      this.headlights = await Headlights.create(veh, q, this.o.scene.userData.nightLights as HeadlightSink | undefined, this.o.scene.userData.localLights as LampLights | undefined);
       await this.headlights?.warm(renderer, this.o.sceneTarget());
     }
 
@@ -613,7 +693,9 @@ export class StreetLife {
       // (the level crossings' tables: the wheels and feet ride them, src/rail/crossings.ts)
       ...(this.o.q.railCrossings > 0 ? { crossings: true } : {}),
       // (the beaches' quads: beach-rides.json; none ridden without their riders)
-      ...(veh?.quad ? { rides: { model: veh.quad.m, most: riders ? q.beachRides : 0 } } : {}) };
+      ...(veh?.quad ? { rides: { model: veh.quad.m, most: riders ? q.beachRides : 0 } } : {}),
+      // (whose lamps light the street at night, and which vehicles the camera can see: chosen there)
+      ...(this.headlights ? { lamps: this.headlights.asks } : {}), ...(this.culls ? { cull: { heights: veh!.height, casts: q.lifeShadows >= 1 } } : {}) };
     // (Adam's window's first outfits in before the simulation starts, and its table from now on: src/npc/outfits.ts)
     if (filling && this.outfits) {
       await filling;
@@ -626,6 +708,10 @@ export class StreetLife {
     this.touchers?.((m, t) => worker.postMessage(m satisfies SimRequest, t));
     // (the road chunks' ground laid flat so far; the rest as it comes: bed())
     this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile } satisfies SimRequest, [tile.buffer]));
+    // (the solid walls so far, and the rest as they come and go: what stands behind them is left out)
+    if (this.culls && q.lifeCull > 1) {
+      solidWalls.follow((key, w) => worker.postMessage({ type: 'walls', key, w } satisfies SimRequest, w ? [('rings' in w ? w.rings : w.uprights).buffer] : []));
+    }
     if (this.soundMsg) worker.postMessage(this.soundMsg satisfies SimRequest);
     // (how common each hairstyle is, as the editor's hair library has it: now and whenever it changes)
     hairWeightsTo((w) => worker.postMessage({ type: 'hairWeights', w } satisfies SimRequest));
@@ -678,12 +764,18 @@ export class StreetLife {
     this.group.position.set(f[H.ox], 0, -f[H.oy]);
     this.group.updateMatrix();
     let drawn = 0;
+    const row = f[H.cull];
+    this.snapped = f;
+    this.fresh = true;
+    this.wallsGone = this.wallsAsked;
     for (const g of this.groups) {
-      if (g.batch < 0) continue;
-      const start = f[H.batch + g.batch * 2];
-      let count = f[H.batch + g.batch * 2 + 1];
+      if (g.batch < 0 && g.at < 0) continue;
+      const h = g.at < 0 ? H.batch + g.batch * 2 : row + g.at, start = f[h];
+      let count = f[h + 1];
       for (let k = 1; k < g.span; k++) count += f[H.batch + (g.batch + k) * 2 + 1];
       if (count > 0 && g.start.array[0] !== start) { g.start.array[0] = start; g.start.needsUpdate = true; }
+      g.n = count;
+      if (row > 0 && g.by >= 0) continue;                    // (how many of them each frame draws: cut)
       g.geom.instanceCount = count;
       g.mesh.visible = count > 0 && !g.off;
       if (g.span === 1) drawn += count;
@@ -694,9 +786,9 @@ export class StreetLife {
     this.run(this.vehShadow, f, H.vehRun);
     this.run(this.vehCast, f, H.vehRun);
     this.run(this.pedShadow, f, H.pedRun);
-    this.headlights?.snap(f, this.o.camera.position);        // (the headlights': the nearest vehicles with lamps on)
+    this.headlights?.snap(f);                                // (the headlights': the nearest vehicles with lamps on)
     const c = this.counts;
-    c.vehicles = f[H.vehicles]; c.people = f[H.people]; c.birds = f[H.birds]; c.drawn = drawn;
+    c.vehicles = f[H.vehicles]; c.people = f[H.people]; c.birds = f[H.birds]; c.drawn = this.drawnRest = drawn;
     c.stepMs += (ms - c.stepMs) * 0.1;
     // horns, heard from where the camera is
     const n = f[H.events], p = this.o.camera.position;
@@ -719,6 +811,57 @@ export class StreetLife {
     g.geom.instanceCount = f[at + 1];
     g.mesh.visible = f[at + 1] > 0 && !g.off;
   }
+
+  /** How many from the front of each of the vehicles' groups this frame can show (Quality.lifeCull; the snapshot's order:
+   *  wasm/accra-sim/src/cull.rs): by how far the camera has turned, moved and opened since the snapshot in use was made for
+   *  it. Past the last bin the groups are drawn whole, so whatever the camera does nothing it sees is missing or late. What
+   *  is behind solid walls (2) is left out only of a snapshot whose walls all still stand, for a camera as near to where it was
+   *  asked for as it holds: a step or so.
+   *  Rate: these few sums a frame; one number a group (a hundred at most) when the bin changes or a snapshot has come */
+  private cut(): void {
+    const f = this.snapped, r = f ? f[H.cull] : 0;
+    if (!f || !(r > 0)) return;
+    const cam = this.o.camera, p = cam.position, q = cam.quaternion, e = cam.projectionMatrix.elements, o = this.group.position;
+    // the turn between the two quaternions: the sine of its half is the length of the vector part of q x conj(q0)
+    const x = f[r + C.quat], y = f[r + C.quat + 1], z = f[r + C.quat + 2], w = f[r + C.quat + 3];
+    const ax = w * q.x - q.w * x - q.y * z + q.z * y, ay = w * q.y - q.w * y - q.z * x + q.x * z, az = w * q.z - q.w * z - q.x * y + q.y * x;
+    let turn = Math.sqrt(ax * ax + ay * ay + az * az);
+    // (a picture that has opened since, either way: as far as its rays have gone out, on top of the turn)
+    const kx = f[r + C.tan] * e[0], ky = f[r + C.tan + 1] * e[5];
+    if (kx < 0.9999 || ky < 0.9999) {
+      turn = Math.sin(Math.min(Math.PI / 2, Math.asin(Math.min(1, turn)) + (opened(kx) + opened(ky)) / 2));
+    }
+    const dx = p.x - o.x - f[r + C.at], dy = p.y - f[r + C.at + 1], dz = p.z - o.z - f[r + C.at + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    let b = this.whole ? BINS : 0;
+    while (b < BINS && !(turn <= HALF_TURN[b] && d <= f[r + C.eps + b])) b++;
+    if (b === BINS) b = WHOLE;
+    else if (f[r + C.wall] < 1e6 && (d > f[r + C.wall] || cam.near > f[r + C.near] || kx < 0.98 || ky < 0.98 || solidWalls.off || this.wallsGone !== solidWalls.gone)) b = BINS;
+    // (the shadows were listed for the sun of then: half a degree of it is allowed for)
+    const s = this.u.uSun.value, sx = s.x - f[r + C.sun], sy = s.y - f[r + C.sun + 1], sz = s.z - f[r + C.sun + 2];
+    const k = sx * sx + sy * sy + sz * sz > 7e-5 ? WHOLE : b;
+    // (nothing casts at night, nor under full cloud: src/npc/materials.ts castFragment, src/game/shade.ts)
+    const sunny = this.o.shared.uNight.value < 0.99 && castSun.value > 0.01;
+    if (b === this.bin && k === this.darkBin && sunny === this.sunny && !this.fresh) return;
+    this.bin = b; this.darkBin = k; this.sunny = sunny; this.fresh = false;
+    let drawn = this.drawnRest;
+    for (const g of this.groups) {
+      if (g.by < 0) continue;
+      const i = g.dark ? k : b, off = g.cast && !sunny && !this.whole;
+      let n = off ? 0 : i === WHOLE ? g.n : countOf(f, r + g.by, i);
+      if (g.any > 0 && i !== WHOLE && !off) {
+        for (let l = 1; l < g.any; l++) n += countOf(f, r + g.by + l * COUNTS, i);
+        if (n > 0) n = g.n;
+      }
+      g.geom.instanceCount = n;
+      g.mesh.visible = n > 0 && !g.off;
+      if (!g.dark && !g.any) drawn += n;
+    }
+    for (const c of this.repeats) for (const m of c.c) m.visible = c.g.mesh.visible;
+    this.counts.drawn = drawn;
+  }
+
+  /** measuring (Quality.lifeCull): every group drawn whole, all round and near and far, or as the camera needs them */
+  debugCull(on: boolean): void { this.whole = !on; this.fresh = true; }
 
   /** The game has taken the vehicle (or the person) at (x, z) (three.js): its record in the last snapshot, and a driver's
    *  copy of it, sunk out of sight until the next snapshot, which leaves it out. Once an event: a pass over the run's
@@ -854,7 +997,7 @@ export class StreetLife {
     this.headlights?.frame(this.u.uAlpha.value, night);       // (the headlights': the lamps where the vehicles are drawn)
     this.flow?.frame(still ? 0 : dt, this.o.camera.position.x, this.o.camera.position.z, vel.x, vel.z, agl);
     this.acc += dt;
-    if (this.pending || this.acc < STEP) { this.counts.frameMs += (performance.now() - now - this.counts.frameMs) * 0.02; return; }
+    if (this.pending || this.acc < STEP) { this.cut(); this.counts.frameMs += (performance.now() - now - this.counts.frameMs) * 0.02; return; }
     const cam = this.o.camera, p = cam.position, c = this.cam;
     cam.getWorldDirection(this.fwd);
     c[0] = p.x; c[1] = -p.z; c[2] = p.y;
@@ -864,7 +1007,16 @@ export class StreetLife {
     c[8] = Math.cos(Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(1, cam.aspect)));
     c[9] = agl; c[10] = night ? 1 : 0;
     this.u.uSun.value.copy(this.o.sun()).normalize();
+    this.cut();
     const m = this.msg;
+    if (this.culls) {
+      const v = this.view, q = cam.quaternion, e = cam.projectionMatrix.elements, s = this.u.uSun.value;
+      v[0] = solidWalls.off ? 1 : this.o.q.lifeCull; v[1] = q.x; v[2] = q.y; v[3] = q.z; v[4] = q.w;
+      v[5] = 1 / e[0]; v[6] = 1 / e[5]; v[7] = cam.near; v[8] = vel.length();
+      v[9] = s.x; v[10] = s.y; v[11] = s.z;
+      m.view = v;
+      this.wallsAsked = solidWalls.gone;
+    }
     m.dt = still ? 0 : Math.min(this.acc, 0.15);
     m.sigT = sigT;
     m.railT = railT;

@@ -14,6 +14,7 @@ import type { Cell, LayerSpec } from '../stream/streaming';
 import type { GenChunkResult } from '../workers/protocol';
 import type { HeroMaterials } from './heroMaterial';
 import { kitMeans } from './kit/material';
+import { solidWalls } from './solidWalls';
 
 /** Bytes a part holds on the GPU (its vertex attributes), for the memory estimate and the upload budget. */
 function partBytes(p: LandmarkPart | null): number {
@@ -57,6 +58,8 @@ const _P = new THREE.Matrix4(), _R = new THREE.Matrix4(), _T = new THREE.Matrix4
  */
 export function placeLandmark(objects: THREE.Object3D[], anchor: readonly [number, number], e: LandmarkPlacement | undefined, dz = 0): void {
   const [ax, ay] = anchor;
+  // (its walls are known where it was built: moved, it hides nothing until it comes in again)
+  dropWalls(objects);
   const sc = e?.scale ?? [1, 1, 1];
   _P.makeTranslation(ax + (e?.dx ?? 0), dz, -(ay + (e?.dy ?? 0)))
     .multiply(_R.makeRotationY(e?.turn ?? 0)).multiply(_S.makeScale(sc[0], sc[1], sc[2])).multiply(_T.makeTranslation(-ax, 0, ay));
@@ -66,6 +69,24 @@ export function placeLandmark(objects: THREE.Object3D[], anchor: readonly [numbe
     o.updateMatrix();
     o.visible = !e?.hidden;
     o.userData.hidden = !!e?.hidden;
+  }
+}
+
+/** its solid walls, for the vehicles behind them (src/render/solidWalls.ts), from the first time `m` is drawn in the main view: until then it hides nothing */
+function giveWalls(m: THREE.Object3D, key: number, walls: Float32Array, view: () => THREE.Camera | null): void {
+  m.userData.walls = key;
+  m.onAfterRender = (_r, _s, camera) => {
+    if (camera !== view()) return;
+    m.onAfterRender = THREE.Object3D.prototype.onAfterRender;
+    solidWalls.add(key, { uprights: walls });
+  };
+}
+function dropWalls(objects: readonly THREE.Object3D[]): void {
+  for (const o of objects) {
+    if (o.userData.walls === undefined) continue;
+    solidWalls.remove(o.userData.walls as number);
+    o.userData.walls = undefined;
+    o.onAfterRender = THREE.Object3D.prototype.onAfterRender;
   }
 }
 
@@ -139,6 +160,7 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
   // them out over its last 30%, and beyond it (with 25 m of hysteresis) they are not drawn at all. At the streamer's
   // 4 Hz, over the near parts of the models that are in (a few dozen meshes at most).
   const near = new Set<THREE.InstancedMesh>();
+  let view: THREE.Camera | null = null;
   const _c = new THREE.Vector3();
   const reach = (camera: THREE.Camera): void => {
     const R = mats.detailR.value;
@@ -214,7 +236,7 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
       staged.set(r, s);
       return s.bufs;
     },
-    update(camera) { warmed(); reach(camera); },
+    update(camera) { view = camera; warmed(); reach(camera); },
     unstage(_c, r) { staged.delete(r); },
     attach(c, r) {
       const model = r.landmark!;
@@ -227,9 +249,12 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
         placeLandmark(s.objects, entry.anchor, e, placement.groundAt(ax + (e.dx ?? 0), ay + (e.dy ?? 0)) - placement.groundAt(ax, ay));
       }
       for (const o of s.objects) if (o.userData.near) near.add(o as THREE.InstancedMesh);
+      // (the opaque part comes first: build; a model's keys are below the chunks')
+      if (r.walls && !e) giveWalls(s.objects[0], -1 - c.cj, r.walls, () => view);
       return { objects: s.objects, bytes: modelBytes(model), tris: model.tris, items: 1 };
     },
     detach(_c, a) {
+      dropWalls(a.objects);
       // (the streamer disposes the geometries; an instanced mesh holds its matrices' buffer itself)
       for (const o of a.objects) if ((o as THREE.InstancedMesh).isInstancedMesh) { near.delete(o as THREE.InstancedMesh); (o as THREE.InstancedMesh).dispose(); }
     },

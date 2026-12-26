@@ -31,8 +31,7 @@ export function kelvin(k: number, out: number[] = [0, 0, 0]): number[] {
 export const SODIUM = [1.85, 0.86, 0.19];
 /** a signal's lenses (LED): red 625 nm, amber 595 nm, green 505 nm (the blue-green of LED signals); luminance 1 */
 export const SIGNAL_RGB = { red: [4.2, 0.12, 0.02], amber: [2.1, 0.78, 0.02], green: [0.05, 1.12, 0.95] } as const;
-/** tail and brake lamps (red LED / filtered bulb) */
-export const TAIL_RGB = [4.3, 0.06, 0.03];
+// (tail and brake lamps' red: wasm/accra-lights/src/lamps.rs TAIL_RGB, which writes their records)
 
 /** a light record's fields, for writing one */
 export interface LightSpec {

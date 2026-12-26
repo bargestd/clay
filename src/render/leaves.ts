@@ -49,6 +49,8 @@ export interface LeavesOptions {
 /** the terrain's corners the leaves ask for are this far apart (m; wasm game.rs STEP), and this many are answered a frame */
 const CORNER = 3.90625, CORNERS = 384;
 const GAME_CARS = 16;
+/** how far off a vehicle of the street's stirs any leaf (m from the camera's foot; wasm/accra-leaves game.rs street) */
+const STIR = 60;
 /** sheet tiles a row of the heights' texture */
 const SLOTW = 32;
 /** what lies on the ground and bears leaves (grass.ts LIE, without the drains' masks), and what does not */
@@ -638,7 +640,7 @@ export class FallenLeaves {
     const life = this.o.life(), kit = life?.kit, img = (kit?.u.uLife.value?.image as { data?: Float32Array } | undefined)?.data;
     if (life && kit?.veh && img && life.group.visible) {
       if (!this.halves) { this.halves = true; this.tell({ type: 'halves', half: kit.veh.half.slice(), halfW: kit.veh.halfW.slice() }); }
-      const at = img[H.vehRun] * 4, n = Math.min(img[H.vehRun + 1], STREET_MAX);
+      const at = img[H.vehRun] * 4, n = Math.min(life.nearVehicles(img, STIR), STREET_MAX);
       u[10] = n;
       if (n) f.set(img.subarray(at, at + n * 12), CARS_AT + GAME_CARS * 8);
       f[12] = kit.u.uAlpha.value; f[13] = life.stepSeconds; f[14] = life.group.position.x; f[15] = life.group.position.z;

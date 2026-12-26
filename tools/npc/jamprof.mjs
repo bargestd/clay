@@ -93,16 +93,15 @@ try {
       else if (v === 'g') {
         // the near level as shipped (vehicles0g.bin), made by the game's own functions
         if (!L.__g) {
-          const A = await import('/src/npc/assets.ts');
+          const A = await import('/src/npc/assets.ts'), C = await import('/src/npc/carLevels.ts'), kernel = await C.carKernel();
           const meta = await (await fetch('data/v1/npc/vehicles.json')).json();
           const buf = await (await fetch('data/v1/npc/' + meta.near_g)).arrayBuffer();
           L.__g = new Map();
           for (let mm = 8; mm < N; mm++) {
             const rec = meta.models.find((x) => x.name === veh.names[mm]);
             if (!rec?.g) continue;
-            const geom = A.toGeometry([A.vehicleGeometry(buf, rec.g, mm, meta.vertex0)], rec.len).geom;
-            const sp = A.splitNear(geom, true, rec.role === 'moto');
-            L.__g.set(mm, { body: geom, glass: sp.glass });
+            const l = A.levelGeometry(C.carArrays(kernel, buf, [{ L: rec.g, slot: mm }], meta.vertex0, C.HOW.split | C.HOW.pane | (rec.role === 'moto' ? C.HOW.okada : 0)), rec.len);
+            L.__g.set(mm, { body: l.geom, glass: l.glass });
           }
         }
         const src = L.__g.get(m);

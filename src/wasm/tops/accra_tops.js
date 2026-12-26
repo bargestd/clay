@@ -22,6 +22,15 @@ export class Tops {
         wasm.tops_begin(this.__wbg_ptr, cx0, cy0, cx1, cy1);
     }
     /**
+     * room for n bytes of colours, four a corner: the fourth is the finish (src/render/heroMaterial.ts)
+     * @param {number} n
+     * @returns {number}
+     */
+    col_ptr(n) {
+        const ret = wasm.tops_col_ptr(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+    /**
      * @returns {number}
      */
     corner_nx() {
@@ -209,6 +218,23 @@ export class Tops {
      */
     turned(n_pos, n_idx, ox, oy, oz, c, s) {
         wasm.tops_turned(this.__wbg_ptr, n_pos, n_idx, ox, oy, oz, c, s);
+    }
+    /**
+     * The solid upright walls among listed triangles (n_pos floats, nine a triangle, in world axes, and their colours, as
+     * staged) drawn from both sides: how many (uprights.rs WALL numbers each at `walls_ptr`)
+     * @param {number} n_pos
+     * @returns {number}
+     */
+    walls(n_pos) {
+        const ret = wasm.tops_walls(this.__wbg_ptr, n_pos);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    walls_ptr() {
+        const ret = wasm.tops_walls_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
 }
 if (Symbol.dispose) Tops.prototype[Symbol.dispose] = Tops.prototype.free;

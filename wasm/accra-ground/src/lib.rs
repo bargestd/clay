@@ -14,6 +14,8 @@ pub mod js;
 pub mod kit;
 pub mod mesh;
 pub mod small;
+#[cfg(feature = "street")]
+pub mod street;
 pub mod terrain;
 #[cfg(feature = "turf")]
 pub mod lakes;

@@ -249,6 +249,11 @@ export class RailCrossings {
     rows(): Float64Array;
     strip(i: number): Float64Array;
     /**
+     * ten numbers a crossing for the street's graph (wasm/accra-sim graph.rs set_fine): its box, and its strip of track, where the
+     * sidewalks stop: the middle, the way there, half its length, half its width
+     */
+    strips(): Float32Array;
+    /**
      * the crossings whose middle is in the box
      */
     within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
@@ -294,6 +299,53 @@ export class SeaExtent {
     constructor(detail: Uint16Array, dg: Float64Array, ring: Uint16Array, rg: Float64Array, off: number, step: number, pts: Float64Array);
     nodes(): Uint8Array;
     ring(): Float64Array;
+}
+
+export class StreetGround {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a bridge (src/bridges/path.ts Stations): what each station has (`Line`), and its road's reach left and right
+     */
+    bridge(x: Float64Array, y: Float64Array, z: Float64Array, z0: Float64Array, nx: Float64Array, ny: Float64Array, el: number, er: number): void;
+    /**
+     * the level crossings' tables a road rises onto
+     */
+    crossings(x: RailCrossings): void;
+    high_ptr(): number;
+    constructor(g: GroundMesh);
+    /**
+     * The editor's street paths, as points (east, north, height) or as lines in the graphics card's order (east, height, -north):
+     * the heights left to the ground, whose places are listed at the end (their number last), given with a crossing's table; a
+     * height of -1000 and a little is that much over the ground (a walker on a raised sidewalk). Returns how much is the answer
+     */
+    paths(raw: Float32Array, lines: boolean): number;
+    /**
+     * all the bridges given: which are over each cell
+     */
+    ready(): void;
+    /**
+     * `n` points of roads made what they stand on: each brings its own height (NaN: it is on the ground), or with `bare` none does
+     */
+    road(n: number, bare: boolean): void;
+    /**
+     * room for `n` points; where to write them, and where their heights are read
+     */
+    room(n: number): void;
+    /**
+     * `n` points on the ground as drawn
+     */
+    stand(n: number): void;
+    /**
+     * The same for stations of roads, three points each: left, right, centre. A bridge is level across, so where the centre's own
+     * height is not the one it gets, both edges have the centre's: they lie beside the deck, where the lanes' own record has the
+     * height from before the bridge was changed. (What it gets is rounded to be kept and its own is not, so nearly every deck is
+     * made level, a bridge's or not; as the TypeScript had it, and the record is level across too)
+     */
+    stations(n: number): void;
+    x_ptr(): number;
+    y_ptr(): number;
+    z_ptr(): number;
 }
 
 export class Tyres {
@@ -478,6 +530,7 @@ export interface InitOutput {
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly __wbg_seabedmaps_free: (a: number, b: number) => void;
     readonly __wbg_seaextent_free: (a: number, b: number) => void;
+    readonly __wbg_streetground_free: (a: number, b: number) => void;
     readonly __wbg_tyres_free: (a: number, b: number) => void;
     readonly __wbg_waterseen_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
@@ -566,6 +619,7 @@ export interface InitOutput {
     readonly railcrossings_point: (a: number, b: number, c: number, d: number) => [number, number];
     readonly railcrossings_rows: (a: number) => [number, number];
     readonly railcrossings_strip: (a: number, b: number) => [number, number];
+    readonly railcrossings_strips: (a: number) => [number, number];
     readonly railcrossings_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly ring_boxes: (a: number, b: number, c: number, d: number) => [number, number];
     readonly ring_cells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
@@ -587,6 +641,19 @@ export interface InitOutput {
     readonly seaextent_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly seaextent_nodes: (a: number) => [number, number];
     readonly seaextent_ring: (a: number) => [number, number];
+    readonly streetground_bridge: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly streetground_crossings: (a: number, b: number) => void;
+    readonly streetground_high_ptr: (a: number) => number;
+    readonly streetground_new: (a: number) => number;
+    readonly streetground_paths: (a: number, b: number, c: number, d: any, e: number) => number;
+    readonly streetground_ready: (a: number) => void;
+    readonly streetground_road: (a: number, b: number, c: number) => void;
+    readonly streetground_room: (a: number, b: number) => void;
+    readonly streetground_stand: (a: number, b: number) => void;
+    readonly streetground_stations: (a: number, b: number) => void;
+    readonly streetground_x_ptr: (a: number) => number;
+    readonly streetground_y_ptr: (a: number) => number;
+    readonly streetground_z_ptr: (a: number) => number;
     readonly turf_bound: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly tyres_ask_ptr: (a: number) => number;
     readonly tyres_feet: (a: number, b: number, c: number, d: number, e: number) => number;

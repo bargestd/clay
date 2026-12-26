@@ -5,6 +5,13 @@ export class Sim {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * The solid walls that can hide a vehicle (walls.rs), as what draws them comes and goes: a chunk's buildings
+     * (src/gen/occluders.ts), about (`ox` east, `oy` north), or a model's uprights (wasm/accra-tops uprights.rs), by a key;
+     * whatever had the key before is gone
+     */
+    add_buildings(key: number, ox: number, oy: number, rings: Int16Array): void;
+    add_uprights(key: number, panels: Float32Array): void;
+    /**
      * shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
      */
     alarm(x: number, y: number, far: number): void;
@@ -67,6 +74,11 @@ export class Sim {
      */
     game_take_vehicle(slot: number, key: number): boolean;
     honks(): number;
+    horns_len(): number;
+    /**
+     * the step's horns as the bus has them (sound.rs `horns`): SHOT numbers a sounding
+     */
+    horns_ptr(): number;
     kx_ptr(): number;
     ky_ptr(): number;
     kz_ptr(): number;
@@ -179,6 +191,7 @@ export class Sim {
      * and 60 m) given up until next used
      */
     refresh_box(x0: number, y0: number, x1: number, y1: number): number;
+    remove_walls(key: number): void;
     /**
      * a line about the traffic's state, for the checks: mean speed, how many stand still and why
      */
@@ -199,6 +212,11 @@ export class Sim {
      */
     set_clips(table: Float32Array, seats: Float32Array, rows: number): void;
     /**
+     * Before the first `set_view` (cull.rs): each vehicle model's height (m), for the ball round it, and whether the
+     * vehicles' flattened shadows are drawn at all (Quality.lifeShadows 1 and up): their lists are written then
+     */
+    set_cull(heights: Float32Array, casts: boolean): void;
+    /**
      * the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
      * their heights every metre (graph.rs PSTEP_FINE)
      */
@@ -211,6 +229,11 @@ export class Sim {
      * weights (the editor's hair library). Fewer than sixteen, or none above zero for a sex: that sex's as built.
      */
     set_hair_weights(w: Float32Array): void;
+    /**
+     * How many vehicles' lamps light the street at night at most, how many show their beams in the air, and how far off (m;
+     * lamps.rs): they stand at the end of each snapshot (out.rs H_LAMPS). 0 at most: none looked for
+     */
+    set_lamps(most: number, beams: number, reach: number): void;
     /**
      * Which way the head goes in each motion of those who sit (accra-clips look.rs `all`), after `set_clips`: without it
      * nobody at a table looks up at anybody
@@ -273,6 +296,13 @@ export class Sim {
      */
     set_stands(d: Float32Array): number;
     /**
+     * The view the next steps' snapshots are for (cull.rs): `mode` 0 as before (`step`'s cone), 1 the vehicles ordered by
+     * when the camera could come to see them, 2 and those behind walls after them; the camera's quaternion (three's axes),
+     * the tangents of its half angles across and up, how far off its near plane is (m), its speed (m/s), and the sun as the
+     * shaders have it
+     */
+    set_view(mode: number, qx: number, qy: number, qz: number, qw: number, tan_x: number, tan_y: number, near: number, speed: number, sx: number, sy: number, sz: number): void;
+    /**
      * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
      * none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
      * people at a beach in the beach's own clothes.
@@ -300,6 +330,18 @@ export class Sim {
      * The engines heard (sound.rs, src/sound/bus.ts): how many at most and how far (m); 0 none
      */
     sound_set(k: number, reach: number): void;
+    /**
+     * The points in a box, or only those with no height yet (`new`): how many heights are wanted first, at `stand_x`, `stand_y`
+     * (east, north), to be written into `stand_z`; then `stand_commit`
+     */
+    stand_begin(_new: boolean, x0: number, y0: number, x1: number, y1: number): number;
+    /**
+     * they are written: how many more are wanted, in the same places (0: that was all)
+     */
+    stand_commit(): number;
+    stand_x(): number;
+    stand_y(): number;
+    stand_z(): number;
     step(dt: number, sig_t: number, cx: number, cy: number, cz: number, vx: number, vy: number, fx: number, fy: number, fz: number, cos_half: number, agl: number, night: number): number;
     sx_ptr(): number;
     sy_ptr(): number;
@@ -341,6 +383,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_sim_free: (a: number, b: number) => void;
+    readonly sim_add_buildings: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly sim_add_uprights: (a: number, b: number, c: number, d: number) => void;
     readonly sim_alarm: (a: number, b: number, c: number, d: number) => void;
     readonly sim_birds: (a: number) => number;
     readonly sim_bx_ptr: (a: number) => number;
@@ -363,6 +407,8 @@ export interface InitOutput {
     readonly sim_game_take_person: (a: number, b: number, c: number) => number;
     readonly sim_game_take_vehicle: (a: number, b: number, c: number) => number;
     readonly sim_honks: (a: number) => number;
+    readonly sim_horns_len: (a: number) => number;
+    readonly sim_horns_ptr: (a: number) => number;
     readonly sim_kx_ptr: (a: number) => number;
     readonly sim_ky_ptr: (a: number) => number;
     readonly sim_kz_ptr: (a: number) => number;
@@ -401,6 +447,7 @@ export interface InitOutput {
     readonly sim_rail_probe: (a: number) => [number, number];
     readonly sim_rail_shut: (a: number, b: number, c: number) => void;
     readonly sim_refresh_box: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly sim_remove_walls: (a: number, b: number) => void;
     readonly sim_report: (a: number) => [number, number];
     readonly sim_rides_n: (a: number) => number;
     readonly sim_rides_ready: (a: number) => void;
@@ -408,8 +455,10 @@ export interface InitOutput {
     readonly sim_rides_y_ptr: (a: number) => number;
     readonly sim_rides_z_ptr: (a: number) => number;
     readonly sim_set_clips: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly sim_set_cull: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_fine: (a: number, b: number, c: number) => void;
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
+    readonly sim_set_lamps: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_looks: (a: number, b: number, c: number) => void;
     readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;
     readonly sim_set_model_weights: (a: number, b: number, c: number) => void;
@@ -421,6 +470,7 @@ export interface InitOutput {
     readonly sim_set_sea: (a: number, b: number) => void;
     readonly sim_set_slots: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_stands: (a: number, b: number, c: number) => number;
+    readonly sim_set_view: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_signal_clear: (a: number, b: number, c: number) => void;
@@ -431,6 +481,11 @@ export interface InitOutput {
     readonly sim_sound_len: (a: number) => number;
     readonly sim_sound_ptr: (a: number) => number;
     readonly sim_sound_set: (a: number, b: number, c: number) => void;
+    readonly sim_stand_begin: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly sim_stand_commit: (a: number) => number;
+    readonly sim_stand_x: (a: number) => number;
+    readonly sim_stand_y: (a: number) => number;
+    readonly sim_stand_z: (a: number) => number;
     readonly sim_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly sim_sx_ptr: (a: number) => number;
     readonly sim_sy_ptr: (a: number) => number;
@@ -450,8 +505,8 @@ export interface InitOutput {
     readonly sim_wy_ptr: (a: number) => number;
     readonly sim_wz_ptr: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

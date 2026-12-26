@@ -23,7 +23,8 @@ import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MODELS, N_MODEL, N_ROLE, PANEL_AT } from '../npc/layout';
-import { loadPeople, newPanels, newWheels, setPanels, setSteering, setWheels, splitNear, toGeometry, vehicleGeometry, type LodRec, type VehiclesJson, type VehicleWheels, type WheelJson } from '../npc/assets';
+import { loadPeople, newPanels, newWheels, setPanels, setSteering, setWheels, levelGeometry, type LodRec, type VehiclesJson, type VehicleWheels, type WheelJson } from '../npc/assets';
+import { HOW, carArrays, carKernel, splitCorners, type CarKernel } from '../npc/carLevels';
 import { peopleMaterial, vehicleMaterial, type LifeUniforms } from '../npc/materials';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver, type DriverData, type DriverJson } from '../npc/driver';
 import { cabinData, setLampExtents, setVehicleMats, type CabinData, type VehicleLook } from '../npc/vehicleLook';
@@ -427,7 +428,7 @@ function partsMaterial(): THREE.ShaderMaterial {
   });
 }
 
-/** a car's arrays as a geometry the game's programs draw (src/npc/assets.ts toGeometry's layout) */
+/** a car's arrays as a geometry the game's programs draw (src/npc/assets.ts levelGeometry's layout) */
 function geometryOf(m: MeshArrays, slot: number, radius: number): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   const pm = m.pm;
@@ -443,11 +444,11 @@ function geometryOf(m: MeshArrays, slot: number, radius: number): THREE.Instance
   return g;
 }
 
-/** a geometry over the same vertices as `g`, with its index */
-function sharing(g: THREE.InstancedBufferGeometry): THREE.InstancedBufferGeometry {
+/** a geometry over the same vertices as `g`, with the corners `idx` (null: its own) */
+function sharing(g: THREE.InstancedBufferGeometry, idx: Uint16Array | Uint32Array | null): THREE.InstancedBufferGeometry {
   const c = new THREE.InstancedBufferGeometry();
   for (const k in g.attributes) if (k !== 'aStart') c.setAttribute(k, g.attributes[k]);
-  c.setIndex(g.index);
+  c.setIndex(idx ? new THREE.BufferAttribute(idx, 1) : g.index);
   c.boundingSphere = g.boundingSphere;
   started(c);
   return c;
@@ -733,9 +734,18 @@ export class VehicleStage {
     this.gizmo.addEventListener('change', () => this.onChange?.());
   }
 
+  /** the game's own loops over a packed level (wasm/accra-cars), here on the page: a car at a time, when it is looked at */
+  private cars: CarKernel | null = null;
+  /** a packed near level's arrays */
+  private near(buf: ArrayBuffer, L: LodRec, slot: number, size: number): Near['base'] {
+    const { pos, nrm, col, pm, uv, idx } = carArrays(this.cars!, buf, [{ L, slot }], size, HOW.wide);
+    return { pos, nrm, col, pm, uv, idx: idx as Uint32Array };
+  }
+
   async ready(): Promise<void> {
     if (this.p) return;
-    const p = await pack(this.root);
+    const [p, cars] = await Promise.all([pack(this.root), carKernel()]);
+    this.cars = cars;
     // (which car is in which slot, for the paint finishes where street life is not running: src/npc/carEdits.ts)
     carSlotsAre(Array.from({ length: N_MODEL }, (_, m) => p.recs[m]?.name ?? null));
     this.p = p;
@@ -787,10 +797,7 @@ export class VehicleStage {
       const file = B || L.e ? p.json.near_e! : L.f ? p.json.near_c! : 'vehicles0.bin';
       const { buf, at } = await levelBytes(`${this.root}${file}`, L, size, !B && !L.f && !L.e);
       if (this.nears.has(slot)) return;
-      const g = vehicleGeometry(buf, { ...L, v: L.v - at, i: L.i - at }, slot, size);
-      const pm = new Uint8Array(g.part.length * 2);
-      for (let v = 0; v < g.part.length; v++) { pm[v * 2] = g.part[v]; pm[v * 2 + 1] = slot; }
-      const base = { pos: g.pos, nrm: g.nrm, col: g.col, pm, uv: g.uv, idx: g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx) };
+      const base = this.near(buf, { ...L, v: L.v - at, i: L.i - at }, slot, size);
       this.nears.set(slot, this.build(slot, base, len, rec.name === 'moto'));
       await this.loadPacked(slot, !!B);
       // (keep three near levels besides this one: the largest converted cars are 30 MB and more on the GPU)
@@ -803,7 +810,7 @@ export class VehicleStage {
     // (the far level is the role's built model's)
     const r = p.role[slot], L = level === 1 ? rec.lods[1] : p.recs[r]?.lods[2];
     if (!L) throw new Error(`${rec.name} has no ${LEVELS[level].toLowerCase()} level`);
-    const body = toGeometry([vehicleGeometry(p.mid, L, level === 2 ? r : slot)], len).geom as THREE.InstancedBufferGeometry;
+    const body = levelGeometry(carArrays(this.cars!, p.mid, [{ L, slot: level === 2 ? r : slot }], 20, 0), len).geom;
     started(body);
     this.made.set(key, { body });
   }
@@ -815,10 +822,7 @@ export class VehicleStage {
     if (!uncut || !rec?.panels || !P0?.f || this.nearsView.has(slot)) return;
     const size = p.json.vertex0 ?? p.json.vertex, pk = await levelBytes(`${this.root}${p.json.near_c!}`, P0, size, false);
     if (this.nearsView.has(slot)) return;
-    const g = vehicleGeometry(pk.buf, { ...P0, v: P0.v - pk.at, i: P0.i - pk.at }, slot, size);
-    const pm = new Uint8Array(g.part.length * 2);
-    for (let v = 0; v < g.part.length; v++) { pm[v * 2] = g.part[v]; pm[v * 2 + 1] = slot; }
-    const base = { pos: g.pos, nrm: g.nrm, col: g.col, pm, uv: g.uv, idx: g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx) };
+    const base = this.near(pk.buf, { ...P0, v: P0.v - pk.at, i: P0.i - pk.at }, slot, size);
     this.nearsView.set(slot, this.build(slot, base, rec.len ?? 4, rec.name === 'moto', undefined, true));
   }
 
@@ -838,10 +842,7 @@ export class VehicleStage {
     const r = await fetch(`/__carpreview?id=${encodeURIComponent(rec.name)}${(globalThis as { __carBox?: number }).__carBox === 0 ? '&box=0' : ''}`, { method: 'POST', body: JSON.stringify(edits) });
     if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
     const L = JSON.parse(r.headers.get('x-lod') ?? '{}') as LodRec, buf = await r.arrayBuffer(), size = p.json.vertex0 ?? p.json.vertex;
-    const g = vehicleGeometry(buf, L, slot, size);
-    const pm = new Uint8Array(g.part.length * 2);
-    for (let v = 0; v < g.part.length; v++) { pm[v * 2] = g.part[v]; pm[v * 2 + 1] = slot; }
-    const base = { pos: g.pos, nrm: g.nrm, col: g.col, pm, uv: g.uv, idx: g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx) };
+    const base = this.near(buf, L, slot, size);
     this.dropPreview(slot);
     this.previews.set(slot, { near: this.build(slot, base, rec.len ?? 4, rec.name === 'moto', undefined, true), hash });
     this.previewOn = true;
@@ -870,10 +871,9 @@ export class VehicleStage {
     const edited = geometryOf(mesh, slot, len);
     // (its lamps where they are now, for the reflectors seen through them: the packer measures the same, vehicles.json `lamps`)
     setLampExtents(slot, lampExtents(mesh.pos, mesh.pm, 2, mesh.idx));
-    const body = sharing(edited), closed = sharing(edited);
-    splitNear(closed, false, moto);
-    const glass = splitNear(body, true, moto).glass;
-    if (glass) started(glass);
+    // (its cabin out, behind closed glass; or its windows apart)
+    const shut = splitCorners(this.cars!, mesh.pm, mesh.idx, false, moto), open = splitCorners(this.cars!, mesh.pm, mesh.idx, true, moto);
+    const body = sharing(edited, open.keep), closed = sharing(edited, shut.keep), glass = open.glass && sharing(edited, open.glass);
     const atlas = this.p?.json.atlas;
     const plates = e?.plates && atlas ? geometryOf(plateMesh(e.plates, atlas), slot, len) : null;
     const marks = new THREE.BufferGeometry();
@@ -1890,7 +1890,7 @@ export class VehicleStage {
     const o = this.opened;
     if (o && o.mesh === n.mesh && o.table === table) return o;
     this.dropOpened();
-    const { pos, nrm } = openedMesh(n.mesh, table), g = sharing(n.edited);
+    const { pos, nrm } = openedMesh(n.mesh, table), g = sharing(n.edited, null);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
     // (the selection's mark over it: the copy's own list of marked triangles, on the opened places)

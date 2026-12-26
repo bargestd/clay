@@ -7,7 +7,7 @@ import { buildPlainChunk } from '../gen/plainThatch';
 import { buildChunkMeshM5, initBuildingKernel, setOpenings, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { yardGardens } from '../gen/yardPlants';
 import { buildOccluders } from '../gen/occluders';
-import { TopsGrid, initTops, type Tops } from '../gen/tops';
+import { TopsGrid, initTops, uprights, type Tops } from '../gen/tops';
 import { setRoadLooks } from '../gen/roadLooks';
 import { buildWallMesh, buildWallSolids, cityFence, hasFence, setBarrierDamage, setForecourts, setFractureLook, wallSolids, type WallCuts } from '../gen/walls';
 import { initFractureKernel } from '../destruct/kernel';
@@ -102,6 +102,7 @@ let yardPlantsShare = 0, yardPlantsLevel = 0;
 let yardPreset: [number, number] = [0, 0];
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
 let openNear = false;                      // the buildings open at the ground drawn open near the camera (Quality.openNear, without M5)
+let solidWalls = false;                    // each hand-built model's solid walls (Quality.lifeCull 2; src/render/solidWalls.ts)
 let nearTops = false;                      // each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
  *  browser's cache */
@@ -265,9 +266,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
       /-low\.glb/.test(m.file) ? 0.07 : 0.25) : null;
     const lmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, landmark: model,
       tops: model && nearTops && terrain && await initTops() ? landmarkTops(model, entry.anchor) : null,
+      walls: model?.opaque && solidWalls && await initTops() ? uprights(model.opaque.positions, model.opaque.colors) : null,
       fetchMs: fetchMsL, fetchBytes: Number(res.headers.get('content-length')) || glb.byteLength };
     active.delete(m.id);
-    scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
+    scope.postMessage(lmsg, [...landmarkTransfer(model), ...(lmsg.walls ? [lmsg.walls.buffer] : [])] as Transferable[]);
     return;
   }
   if (m.kind === 'opens') return handleOpens(m, t0);
@@ -711,6 +713,7 @@ function handle(m: GenRequest): void {
     setShopRooms(m.shopRooms === true);
     occluders = m.occluders === true;
     nearTops = m.nearTops === true;
+    solidWalls = m.solidWalls === true;
     openNear = m.openNear === true;
     setLandmarkTs(m.landmarkTs === true);
     if (nearTops) void initTops(); // (the Rust raster, wasm/accra-tops: fetched and compiled only when the tops are on)

@@ -8,6 +8,10 @@ export class Tops {
      * a new grid over the chunk's square (world x east, y north, m) and REACH round it
      */
     begin(cx0: number, cy0: number, cx1: number, cy1: number): void;
+    /**
+     * room for n bytes of colours, four a corner: the fourth is the finish (src/render/heroMaterial.ts)
+     */
+    col_ptr(n: number): number;
     corner_nx(): number;
     corner_ny(): number;
     corner_ptr(): number;
@@ -66,6 +70,12 @@ export class Tops {
      * and standing at (ox, oy, oz) in three's axes
      */
     turned(n_pos: number, n_idx: number, ox: number, oy: number, oz: number, c: number, s: number): void;
+    /**
+     * The solid upright walls among listed triangles (n_pos floats, nine a triangle, in world axes, and their colours, as
+     * staged) drawn from both sides: how many (uprights.rs WALL numbers each at `walls_ptr`)
+     */
+    walls(n_pos: number): number;
+    walls_ptr(): number;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -74,6 +84,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_tops_free: (a: number, b: number) => void;
     readonly tops_begin: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tops_col_ptr: (a: number, b: number) => number;
     readonly tops_corner_nx: (a: number) => number;
     readonly tops_corner_ny: (a: number) => number;
     readonly tops_corner_ptr: (a: number) => number;
@@ -97,6 +108,8 @@ export interface InitOutput {
     readonly tops_out_y0: (a: number) => number;
     readonly tops_pos_ptr: (a: number, b: number) => number;
     readonly tops_turned: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly tops_walls: (a: number, b: number) => number;
+    readonly tops_walls_ptr: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_start: () => void;
 }

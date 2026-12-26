@@ -6,6 +6,7 @@
 //! Cost: a pass over the live vehicles (the preset's cap, never the city) with a squared distance each, and for those
 //! in reach a score and an insertion into a list of at most twelve; nothing allocated. Off (no voices): not called.
 
+use crate::out::{H_EVENT, H_EVENTS};
 use crate::veh::VF_BRAKE;
 use crate::{Sim, M_BUS, M_MOTO, M_TROTRO, M_TRUCK};
 
@@ -23,13 +24,32 @@ const E_RADIAL: usize = 9;
 const E_FLAGS: usize = 10;
 const E_FADE: usize = 11;
 const EF_BRAKE: f32 = 8.0;
+/// a horn on the bus: how far, from which side, its seed (24 bits), how long after the step (s), the vehicle's kind; and how far one is heard (m)
+pub const SHOT: usize = 5;
+const EAR: f64 = 250.0;
 /// a vehicle already heard keeps its slot unless one this much louder wants it
 const KEEP: f32 = 1.6;
+
+/// how long a vector is, as JavaScript's Math.hypot adds it up (over its greatest, what each sum loses taken off the next)
+fn long(v: [f64; 3]) -> f64 {
+    let m = v.iter().fold(0.0f64, |m, c| m.max(c.abs()));
+    if m == 0.0 { return 0.0; }
+    let (mut sum, mut lost) = (0.0f64, 0.0f64);
+    for c in v {
+        let n = c.abs() / m;
+        let (add, was) = (n * n - lost, sum);
+        sum = was + add;
+        lost = (sum - was) - add;
+    }
+    sum.sqrt() * m
+}
 
 pub struct Sound {
     pub k: usize,
     pub reach: f32,
     pub out: [f32; SND_CAP * SND_REC],
+    /// the step's horns (`horns`)
+    pub shots: Vec<f32>,
     /// per slot: the vehicle (index + 1, 0 free), when it was born (an index reused is someone else), its speed last
     /// time, its acceleration eased
     veh: [u32; SND_CAP],
@@ -45,13 +65,33 @@ pub struct Sound {
 impl Sound {
     pub fn new() -> Sound {
         Sound {
-            k: 0, reach: 0.0, out: [0.0; SND_CAP * SND_REC], veh: [0; SND_CAP], born: [0.0; SND_CAP], v0: [0.0; SND_CAP],
+            k: 0, reach: 0.0, out: [0.0; SND_CAP * SND_REC], shots: Vec::with_capacity(8 * 3 * SHOT), veh: [0; SND_CAP], born: [0.0; SND_CAP], v0: [0.0; SND_CAP],
             acc: [0.0; SND_CAP], id: [0; SND_CAP], ids: 0, best: [(0.0, 0); SND_CAP], t: 0.0,
         }
     }
 }
 
 impl Sim {
+    /// The horns of the snapshot just written (east, north, height, voice each), heard from the camera. The voice's two low bits are the
+    /// vehicle's kind, those above the pattern its driver chose (mind.rs horn_voice): a tap; two taps; a long one, as three overlapping
+    pub(crate) fn horns(&mut self) {
+        let (c, o, s) = (&self.cam, &self.out, &mut self.snd);
+        s.shots.clear();
+        let (fx, fy) = (c.fx as f64, c.fy as f64);
+        let fl = long([fx, fy, 0.0]);
+        let fl = if fl == 0.0 { 1.0 } else { fl };
+        let (rx, ry) = (fy / fl, -fx / fl);
+        for e in o[H_EVENT..].chunks_exact(4).take(o[H_EVENTS] as usize) {
+            let (dx, dy, dz) = (e[0] as f64 - c.x as f64, e[1] as f64 - c.y as f64, e[2] as f64 - c.z as f64);
+            let d = long([dx, dy, dz]).max(0.5);
+            if !(d < EAR) { continue; }
+            let (v, pan) = (e[3] as i32, (dx * rx + dy * ry) / d);
+            let seed = (e[0] as f64 * 7919.0 + e[1] as f64 * 104729.0) as i64 as i32;
+            let (n, gap) = match v >> 2 { 0 => (1, 0.0), 1 => (2, 0.28), _ => (3, 0.3) };
+            for r in 0..n { s.shots.extend_from_slice(&[d as f32, pan as f32, (seed.wrapping_add(r) & 0xff_ffff) as f32, r as f32 * gap, (v & 3) as f32]); }
+        }
+    }
+
     /// the engine records for where the camera is now
     pub(crate) fn sound_pass(&mut self) {
         let (k, reach) = (self.snd.k.min(SND_CAP), self.snd.reach);

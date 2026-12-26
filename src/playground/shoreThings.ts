@@ -91,13 +91,13 @@ export class Things {
   }
   /** a Golf as the street has it near by (vehicles0g.bin), in plain paint, glass and rubber */
   private async car(done: (g: THREE.BufferGeometry, make: (soak: { value: THREE.Vector2 }) => THREE.Object3D, tips?: number) => Thing): Promise<Thing> {
-    const json = await fetch(`${DATA_ROOT}npc/vehicles.json`).then((r) => r.json()) as { models: { g: LodRec }[]; vertex0: number; atlas: { file: string } }, { vehicleGeometry } = await import('../npc/assets');
+    const json = await fetch(`${DATA_ROOT}npc/vehicles.json`).then((r) => r.json()) as { models: { g: LodRec }[]; vertex0: number; atlas: { file: string } }, { carArrays, carKernel } = await import('../npc/carLevels');
     const L = json.models[20].g, size = json.vertex0, ni = L.ni!, from = Math.min(L.v, L.i), to = Math.max(L.v + L.nv * size, L.i + ni * (L.i32 ? 4 : 2));
     const r = await fetch(`${DATA_ROOT}npc/vehicles0g.bin`, { headers: { Range: `bytes=${from}-${to - 1}` } }), b = await r.arrayBuffer(), at = r.status === 206 ? from : 0;
-    const v = vehicleGeometry(b, { ...L, v: L.v - at, i: L.i - at }, 20, size), g0 = new THREE.BufferGeometry(), n = v.part.length;
+    const v = carArrays(await carKernel(), b, [{ L: { ...L, v: L.v - at, i: L.i - at }, slot: 20 }], size, 0), g0 = new THREE.BufferGeometry(), n = v.pm.length / 2;
     const col = new Float32Array(n * 3), of = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
-      const p = v.part[i] % 32;
+      const p = v.pm[i * 2] % 32;
       // (a taxi: its four wings, part 24, are yellow, as npc/materials.ts has them)
       for (let k = 0; k < 3; k++) col[i * 3 + k] = p === 24 ? [0.86, 0.44, 0.02][k] : (v.col[i * 4 + k] / 255) ** 2.2;
       of[i] = p === 24 ? 3 : p === 1 ? 0 : p === 3 ? 1 : p === 2 ? 2 : v.uv && (v.uv[i * 2] || v.uv[i * 2 + 1]) ? 4 : 3;

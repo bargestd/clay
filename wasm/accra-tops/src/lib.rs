@@ -11,8 +11,13 @@
 //! caller wrote into the staging buffers), then `marked`, the lattice's heights, `finish`. Every buffer is kept and
 //! reused, so once they have grown to the busiest chunk nothing is allocated. The arithmetic is f64 on the f32 inputs
 //! and the tops are stored as f32, as the TypeScript it replaced did, so the result is the same byte for byte.
+//!
+//! And the solid upright walls of a landmark, which hide what stands behind them (uprights.rs, Quality.lifeCull): the same
+//! meshes, staged the same way.
 
 use wasm_bindgen::prelude::*;
+
+pub mod uprights;
 
 /// cell size (m); src/gen/tops.ts TOPS_CELL
 const CELL: f64 = 8.0;
@@ -56,6 +61,9 @@ pub struct Tops {
     onx: u32,
     ony: u32,
     base: f64,
+    /// the walls that can hide a vehicle, and the colours staged for them
+    up: uprights::Uprights,
+    col: Vec<u8>,
 }
 
 #[wasm_bindgen]
@@ -66,7 +74,7 @@ impl Tops {
             x0: 0.0, y0: 0.0, nx: 0, ny: 0, top: Vec::new(), any: false,
             pos: Vec::new(), idx: Vec::new(), idx16: Vec::new(), corner: Vec::new(), need: Vec::new(),
             i0: 0, j0: 0, i1: -1, j1: -1, lx: 0, ly: 0, low: Vec::new(),
-            out: Vec::new(), ox0: 0.0, oy0: 0.0, onx: 0, ony: 0, base: 0.0,
+            out: Vec::new(), ox0: 0.0, oy0: 0.0, onx: 0, ony: 0, base: 0.0, up: Default::default(), col: Vec::new(),
         }
     }
 
@@ -274,6 +282,30 @@ impl Tops {
     pub fn out_nx(&self) -> u32 { self.onx }
     pub fn out_ny(&self) -> u32 { self.ony }
     pub fn out_base(&self) -> f64 { self.base }
+
+    /// room for n bytes of colours, four a corner: the fourth is the finish (src/render/heroMaterial.ts)
+    pub fn col_ptr(&mut self, n: usize) -> *mut u8 {
+        if self.col.len() < n { self.col.resize(n, 0); }
+        self.col.as_mut_ptr()
+    }
+
+    /// The solid upright walls among listed triangles (n_pos floats, nine a triangle, in world axes, and their colours, as
+    /// staged) drawn from both sides: how many (uprights.rs WALL numbers each at `walls_ptr`)
+    pub fn walls(&mut self, n_pos: usize) -> usize {
+        let (pos, col) = (&self.pos[..n_pos], &self.col[..n_pos / 3 * 4]);
+        if n_pos < 9 { return 0; }
+        let u = &mut self.up;
+        u.begin(pos[0] as f64, -pos[2] as f64);
+        u.two = true;
+        for (p, c) in pos.as_chunks::<9>().0.iter().zip(col.as_chunks::<12>().0) {
+            if uprights::holed(c[3]) { continue; }
+            let p = p.map(f64::from);
+            u.tri(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+        }
+        u.finish()
+    }
+
+    pub fn walls_ptr(&self) -> *const f32 { self.up.out.as_ptr() }
 }
 
 impl Default for Tops {

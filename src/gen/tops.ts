@@ -12,6 +12,8 @@
 //
 // Cost: one pass over the result's triangles in the worker (measured in docs/worklog/near-plane-session.md); on the
 // page a byte a cell over the box of the cells holding something.
+//
+// The same kernel finds a hand-built model's solid upright walls (`uprights`; Quality.lifeCull 2), for the vehicles behind them.
 import init, { Tops as Kernel } from '../wasm/tops/accra_tops.js';
 import type { TerrainSampler } from './terrainSampler';
 
@@ -47,6 +49,19 @@ export const topsReady = (): boolean => kernel !== null;
  *  grown the memory) */
 function stageF32(ptr: number, src: ArrayLike<number>, n: number, at = 0): void {
   new Float32Array(memory!.buffer, ptr + at * 4, n).set(n === src.length ? src : (src as Float32Array).subarray(0, n));
+}
+
+/** numbers to an upright wall (the kernel's uprights.rs WALL) */
+const WALL = 11;
+
+/** The solid upright walls among a model's listed triangles, in world axes as they are drawn, with their colours (the fourth of each is its finish: a mesh's, a
+ *  net's or a pane's hide nothing): what the vehicles behind them are left out by (src/render/solidWalls.ts). Null when it has none */
+export function uprights(pos: Float32Array, colors: Uint8Array): Float32Array | null {
+  const k = kernel!, p = k.pos_ptr(pos.length), c = k.col_ptr(colors.length);
+  new Float32Array(memory!.buffer, p, pos.length).set(pos);
+  new Uint8Array(memory!.buffer, c, colors.length).set(colors);
+  const n = k.walls(pos.length);
+  return n ? new Float32Array(memory!.buffer, k.walls_ptr(), n * WALL).slice() : null;
 }
 
 /** One grid at a time a worker: made, fed meshes, finished, synchronously (the kernel holds its state). */

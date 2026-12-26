@@ -12,6 +12,29 @@ export class Sim {
         wasm.__wbg_sim_free(ptr, 0);
     }
     /**
+     * The solid walls that can hide a vehicle (walls.rs), as what draws them comes and goes: a chunk's buildings
+     * (src/gen/occluders.ts), about (`ox` east, `oy` north), or a model's uprights (wasm/accra-tops uprights.rs), by a key;
+     * whatever had the key before is gone
+     * @param {number} key
+     * @param {number} ox
+     * @param {number} oy
+     * @param {Int16Array} rings
+     */
+    add_buildings(key, ox, oy, rings) {
+        const ptr0 = passArray16ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_add_buildings(this.__wbg_ptr, key, ox, oy, ptr0, len0);
+    }
+    /**
+     * @param {number} key
+     * @param {Float32Array} panels
+     */
+    add_uprights(key, panels) {
+        const ptr0 = passArrayF32ToWasm0(panels, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_add_uprights(this.__wbg_ptr, key, ptr0, len0);
+    }
+    /**
      * shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
      * @param {number} x
      * @param {number} y
@@ -191,6 +214,21 @@ export class Sim {
      */
     honks() {
         const ret = wasm.sim_honks(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    horns_len() {
+        const ret = wasm.sim_horns_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the step's horns as the bus has them (sound.rs `horns`): SHOT numbers a sounding
+     * @returns {number}
+     */
+    horns_ptr() {
+        const ret = wasm.sim_horns_ptr(this.__wbg_ptr);
         return ret >>> 0;
     }
     /**
@@ -548,6 +586,12 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * @param {number} key
+     */
+    remove_walls(key) {
+        wasm.sim_remove_walls(this.__wbg_ptr, key);
+    }
+    /**
      * a line about the traffic's state, for the checks: mean speed, how many stand still and why
      * @returns {string}
      */
@@ -614,6 +658,17 @@ export class Sim {
         wasm.sim_set_clips(this.__wbg_ptr, ptr0, len0, ptr1, len1, rows);
     }
     /**
+     * Before the first `set_view` (cull.rs): each vehicle model's height (m), for the ball round it, and whether the
+     * vehicles' flattened shadows are drawn at all (Quality.lifeShadows 1 and up): their lists are written then
+     * @param {Float32Array} heights
+     * @param {boolean} casts
+     */
+    set_cull(heights, casts) {
+        const ptr0 = passArrayF32ToWasm0(heights, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_cull(this.__wbg_ptr, ptr0, len0, casts);
+    }
+    /**
      * the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
      * their heights every metre (graph.rs PSTEP_FINE)
      * @param {Float32Array} b
@@ -635,6 +690,16 @@ export class Sim {
         const ptr0 = passArrayF32ToWasm0(w, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.sim_set_hair_weights(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * How many vehicles' lamps light the street at night at most, how many show their beams in the air, and how far off (m;
+     * lamps.rs): they stand at the end of each snapshot (out.rs H_LAMPS). 0 at most: none looked for
+     * @param {number} most
+     * @param {number} beams
+     * @param {number} reach
+     */
+    set_lamps(most, beams, reach) {
+        wasm.sim_set_lamps(this.__wbg_ptr, most, beams, reach);
     }
     /**
      * Which way the head goes in each motion of those who sit (accra-clips look.rs `all`), after `set_clips`: without it
@@ -759,6 +824,27 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * The view the next steps' snapshots are for (cull.rs): `mode` 0 as before (`step`'s cone), 1 the vehicles ordered by
+     * when the camera could come to see them, 2 and those behind walls after them; the camera's quaternion (three's axes),
+     * the tangents of its half angles across and up, how far off its near plane is (m), its speed (m/s), and the sun as the
+     * shaders have it
+     * @param {number} mode
+     * @param {number} qx
+     * @param {number} qy
+     * @param {number} qz
+     * @param {number} qw
+     * @param {number} tan_x
+     * @param {number} tan_y
+     * @param {number} near
+     * @param {number} speed
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} sz
+     */
+    set_view(mode, qx, qy, qz, qw, tan_x, tan_y, near, speed, sx, sy, sz) {
+        wasm.sim_set_view(this.__wbg_ptr, mode, qx, qy, qz, qw, tan_x, tan_y, near, speed, sx, sy, sz);
+    }
+    /**
      * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
      * none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
      * people at a beach in the beach's own clothes.
@@ -856,6 +942,49 @@ export class Sim {
      */
     sound_set(k, reach) {
         wasm.sim_sound_set(this.__wbg_ptr, k, reach);
+    }
+    /**
+     * The points in a box, or only those with no height yet (`new`): how many heights are wanted first, at `stand_x`, `stand_y`
+     * (east, north), to be written into `stand_z`; then `stand_commit`
+     * @param {boolean} _new
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {number}
+     */
+    stand_begin(_new, x0, y0, x1, y1) {
+        const ret = wasm.sim_stand_begin(this.__wbg_ptr, _new, x0, y0, x1, y1);
+        return ret >>> 0;
+    }
+    /**
+     * they are written: how many more are wanted, in the same places (0: that was all)
+     * @returns {number}
+     */
+    stand_commit() {
+        const ret = wasm.sim_stand_commit(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    stand_x() {
+        const ret = wasm.sim_stand_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    stand_y() {
+        const ret = wasm.sim_stand_y(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    stand_z() {
+        const ret = wasm.sim_stand_z(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * @param {number} dt
@@ -1053,6 +1182,14 @@ function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
 }
 
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
+}
+
 let cachedUint32ArrayMemory0 = null;
 function getUint32ArrayMemory0() {
     if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
@@ -1067,6 +1204,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray16ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 2, 2) >>> 0;
+    getUint16ArrayMemory0().set(arg, ptr / 2);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArray32ToWasm0(arg, malloc) {
@@ -1112,6 +1256,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();

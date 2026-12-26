@@ -13,6 +13,8 @@
 //   wasm/accra-turf -> src/wasm/turf    the editor's grass picks: the loops behind a click on road or site grass (editor only)
 //   wasm/accra-sea -> src/wasm/sea      the sea: the wash, the waves' height, the waterline, what floats
 //   wasm/accra-shore -> src/wasm/shore  the shore: the sand patches' map (shore worker)
+//   wasm/accra-cars -> src/wasm/cars    the street's vehicles' models as the graphics card takes them, once at load, in a worker of
+//                                       their own (src/workers/cars.worker.ts); a car at a time in the car editor
 //   wasm/accra-vis -> src/wasm/vis      occlusion: the nearest buildings rasterised small, the city's objects tested (vis worker)
 //   wasm/accra-lights -> src/wasm/lights the local lights: which light the frame, in screen tiles and depth bins, a call a
 //                                       frame on the main thread (src/render/lights)
@@ -62,7 +64,7 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
   crowd: ['wasm/accra-crowd', 'src/wasm/crowd', 'accra_crowd'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
-  tops: ['wasm/accra-tops', 'src/wasm/tops', 'accra_tops'],
+  tops: ['wasm/accra-tops', 'src/wasm/tops', 'accra_tops'], cars: ['wasm/accra-cars', 'src/wasm/cars', 'accra_cars'],
   // the people's motions: the shared store made into the rows their shader reads (src/workers/clips.worker.ts), a pose at a
   // time for the editor; the physics and the simulation hold the same crate as a library
   clips: ['wasm/accra-clips', 'src/wasm/clips', 'accra_clips', '', 'module'],

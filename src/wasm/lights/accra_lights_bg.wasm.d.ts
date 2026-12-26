@@ -1,14 +1,27 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_get_lamps_beams: (a: number) => number;
+export const __wbg_get_lamps_passed: (a: number) => number;
 export const __wbg_get_lights_kept: (a: number) => number;
 export const __wbg_get_lights_looked: (a: number) => number;
+export const __wbg_lamps_free: (a: number, b: number) => void;
 export const __wbg_lights_free: (a: number, b: number) => void;
+export const __wbg_set_lamps_beams: (a: number, b: number) => void;
+export const __wbg_set_lamps_passed: (a: number, b: number) => void;
 export const __wbg_set_lights_kept: (a: number, b: number) => void;
 export const __wbg_set_lights_looked: (a: number, b: number) => void;
+export const lamps_block_ptr: (a: number) => number;
+export const lamps_chosen: (a: number, b: number, c: number, d: number, e: number) => void;
+export const lamps_light: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const lamps_look: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const lamps_new: (a: number, b: number) => number;
+export const lamps_pass_only: (a: number, b: number, c: number) => void;
+export const lamps_placed: (a: number, b: number) => [number, number];
+export const lamps_places: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const lamps_sel_ptr: (a: number) => number;
 export const lights_cam_ptr: (a: number) => number;
 export const lights_count: (a: number) => number;
-export const lights_dyn_ptr: (a: number) => number;
 export const lights_frame: (a: number, b: number) => number;
 export const lights_new: () => number;
 export const lights_out_ptr: (a: number) => number;

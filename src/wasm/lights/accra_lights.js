@@ -1,5 +1,150 @@
 /* @ts-self-types="./accra_lights.d.ts" */
 
+export class Lamps {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LampsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_lamps_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    get beams() {
+        const ret = wasm.__wbg_get_lamps_beams(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the pass's entries written by the last frame's call, and how many of the chosen have a beam
+     * @returns {number}
+     */
+    get passed() {
+        const ret = wasm.__wbg_get_lamps_passed(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the pass's block (ENTRY floats an entry, `passed` of them)
+     * @returns {number}
+     */
+    block_ptr() {
+        const ret = wasm.lamps_block_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * They are in: `n` of them, the snapshot's origin (east, north); `beams` false: none shows its beam
+     * @param {number} n
+     * @param {number} ox
+     * @param {number} oy
+     * @param {boolean} beams
+     */
+    chosen(n, ox, oy, beams) {
+        wasm.lamps_chosen(this.__wbg_ptr, n, ox, oy, beams);
+    }
+    /**
+     * Once a frame at night: every chosen vehicle's lamps where they are now (`alpha`: how far between its two places),
+     * among `lights`' moving lights from the `at`th on, two head lamps (one on a motorbike, one for both far off) and the
+     * tail lamps as one; and into the pass's block the ones whose beam shows. How many lights were written.
+     * `reach`: the head lamps' reach as a share of their look's length (Quality.lightsBeamReach)
+     * @param {Lights} lights
+     * @param {number} at
+     * @param {number} alpha
+     * @param {number} haze
+     * @param {number} reach
+     * @returns {number}
+     */
+    light(lights, at, alpha, haze, reach) {
+        _assertClass(lights, Lights);
+        const ret = wasm.lamps_light(this.__wbg_ptr, lights.__wbg_ptr, at, alpha, haze, reach);
+        return ret >>> 0;
+    }
+    /**
+     * How model `m`'s head lamps light (src/npc/headlights.ts HeadlightLook: the same names and units)
+     * @param {number} m
+     * @param {number} length
+     * @param {number} spread
+     * @param {number} spread_v
+     * @param {number} aim
+     * @param {number} intensity
+     * @param {number} warmth
+     * @param {number} haze
+     */
+    look(m, length, spread, spread_v, aim, intensity, warmth, haze) {
+        wasm.lamps_look(this.__wbg_ptr, m, length, spread, spread_v, aim, intensity, warmth, haze);
+    }
+    /**
+     * `room`: entries of the night light pass's block (0: no pass)
+     * @param {number} room
+     * @param {number} merge_at
+     */
+    constructor(room, merge_at) {
+        const ret = wasm.lamps_new(room, merge_at);
+        this.__wbg_ptr = ret;
+        LampsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The same with no local lights: every chosen vehicle in the pass's block, which lights the surfaces too
+     * @param {number} alpha
+     * @param {number} haze
+     */
+    pass_only(alpha, haze) {
+        wasm.lamps_pass_only(this.__wbg_ptr, alpha, haze);
+    }
+    /**
+     * checking: model `m`'s head lamps and tail lamps, five numbers each
+     * @param {number} m
+     * @returns {Float32Array}
+     */
+    placed(m) {
+        const ret = wasm.lamps_placed(this.__wbg_ptr, m);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Where every model's lamps are: `found`, FOUND numbers a model, as its geometry has them (wasm/accra-cars `lamps`), and a
+     * guess from its size (`sizes`, `heights`) for one with none
+     * @param {Float32Array} found
+     * @param {Float32Array} sizes
+     * @param {Float32Array} heights
+     */
+    places(found, sizes, heights) {
+        const ptr0 = passArrayF32ToWasm0(found, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(sizes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(heights, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.lamps_places(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * where a new snapshot's chosen vehicles go (SEL floats each)
+     * @returns {number}
+     */
+    sel_ptr() {
+        const ret = wasm.lamps_sel_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set beams(arg0) {
+        wasm.__wbg_set_lamps_beams(this.__wbg_ptr, arg0);
+    }
+    /**
+     * the pass's entries written by the last frame's call, and how many of the chosen have a beam
+     * @param {number} arg0
+     */
+    set passed(arg0) {
+        wasm.__wbg_set_lamps_passed(this.__wbg_ptr, arg0);
+    }
+}
+if (Symbol.dispose) Lamps.prototype[Symbol.dispose] = Lamps.prototype.free;
+
 export class Lights {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -42,14 +187,7 @@ export class Lights {
         return ret >>> 0;
     }
     /**
-     * @returns {number}
-     */
-    dyn_ptr() {
-        const ret = wasm.lights_dyn_ptr(this.__wbg_ptr);
-        return ret >>> 0;
-    }
-    /**
-     * This frame's block from the camera (`cam_ptr`) and `n_dyn` moving lights (`dyn_ptr`); returns the lights kept.
+     * This frame's block from the camera (`cam_ptr`) and `n_dyn` moving lights (lamps.rs `light`); returns the lights kept.
      * @param {number} n_dyn
      * @returns {number}
      */
@@ -141,9 +279,18 @@ function __wbg_get_imports() {
     };
 }
 
+const LampsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_lamps_free(ptr, 1));
 const LightsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_lights_free(ptr, 1));
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

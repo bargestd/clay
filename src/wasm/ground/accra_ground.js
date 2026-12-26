@@ -1000,6 +1000,17 @@ export class RailCrossings {
         return v1;
     }
     /**
+     * ten numbers a crossing for the street's graph (wasm/accra-sim graph.rs set_fine): its box, and its strip of track, where the
+     * sidewalks stop: the middle, the way there, half its length, half its width
+     * @returns {Float32Array}
+     */
+    strips() {
+        const ret = wasm.railcrossings_strips(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * the crossings whose middle is in the box
      * @param {number} x0
      * @param {number} y0
@@ -1208,6 +1219,144 @@ export class SeaExtent {
     }
 }
 if (Symbol.dispose) SeaExtent.prototype[Symbol.dispose] = SeaExtent.prototype.free;
+
+export class StreetGround {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        StreetGroundFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_streetground_free(ptr, 0);
+    }
+    /**
+     * a bridge (src/bridges/path.ts Stations): what each station has (`Line`), and its road's reach left and right
+     * @param {Float64Array} x
+     * @param {Float64Array} y
+     * @param {Float64Array} z
+     * @param {Float64Array} z0
+     * @param {Float64Array} nx
+     * @param {Float64Array} ny
+     * @param {number} el
+     * @param {number} er
+     */
+    bridge(x, y, z, z0, nx, ny, el, er) {
+        const ptr0 = passArrayF64ToWasm0(x, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(y, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(z, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(z0, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF64ToWasm0(nx, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(ny, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        wasm.streetground_bridge(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, el, er);
+    }
+    /**
+     * the level crossings' tables a road rises onto
+     * @param {RailCrossings} x
+     */
+    crossings(x) {
+        _assertClass(x, RailCrossings);
+        wasm.streetground_crossings(this.__wbg_ptr, x.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    high_ptr() {
+        const ret = wasm.streetground_high_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {GroundMesh} g
+     */
+    constructor(g) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.streetground_new(g.__wbg_ptr);
+        this.__wbg_ptr = ret;
+        StreetGroundFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The editor's street paths, as points (east, north, height) or as lines in the graphics card's order (east, height, -north):
+     * the heights left to the ground, whose places are listed at the end (their number last), given with a crossing's table; a
+     * height of -1000 and a little is that much over the ground (a walker on a raised sidewalk). Returns how much is the answer
+     * @param {Float32Array} raw
+     * @param {boolean} lines
+     * @returns {number}
+     */
+    paths(raw, lines) {
+        var ptr0 = passArrayF32ToWasm0(raw, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.streetground_paths(this.__wbg_ptr, ptr0, len0, raw, lines);
+        return ret >>> 0;
+    }
+    /**
+     * all the bridges given: which are over each cell
+     */
+    ready() {
+        wasm.streetground_ready(this.__wbg_ptr);
+    }
+    /**
+     * `n` points of roads made what they stand on: each brings its own height (NaN: it is on the ground), or with `bare` none does
+     * @param {number} n
+     * @param {boolean} bare
+     */
+    road(n, bare) {
+        wasm.streetground_road(this.__wbg_ptr, n, bare);
+    }
+    /**
+     * room for `n` points; where to write them, and where their heights are read
+     * @param {number} n
+     */
+    room(n) {
+        wasm.streetground_room(this.__wbg_ptr, n);
+    }
+    /**
+     * `n` points on the ground as drawn
+     * @param {number} n
+     */
+    stand(n) {
+        wasm.streetground_stand(this.__wbg_ptr, n);
+    }
+    /**
+     * The same for stations of roads, three points each: left, right, centre. A bridge is level across, so where the centre's own
+     * height is not the one it gets, both edges have the centre's: they lie beside the deck, where the lanes' own record has the
+     * height from before the bridge was changed. (What it gets is rounded to be kept and its own is not, so nearly every deck is
+     * made level, a bridge's or not; as the TypeScript had it, and the record is level across too)
+     * @param {number} n
+     */
+    stations(n) {
+        wasm.streetground_stations(this.__wbg_ptr, n);
+    }
+    /**
+     * @returns {number}
+     */
+    x_ptr() {
+        const ret = wasm.streetground_x_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    y_ptr() {
+        const ret = wasm.streetground_y_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    z_ptr() {
+        const ret = wasm.streetground_z_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) StreetGround.prototype[Symbol.dispose] = StreetGround.prototype.free;
 
 export class Tyres {
     __destroy_into_raw() {
@@ -1747,6 +1896,9 @@ const SeaBedMapsFinalization = (typeof FinalizationRegistry === 'undefined')
 const SeaExtentFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_seaextent_free(ptr, 1));
+const StreetGroundFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_streetground_free(ptr, 1));
 const TyresFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_tyres_free(ptr, 1));

@@ -119,9 +119,9 @@ pub struct Rides {
     pub model: usize,
     loops: Vec<Loop>,
     /// the loops' points three abreast (left, middle, right), then two for each quad for hire (its axles)
-    px: Vec<f32>,
-    py: Vec<f32>,
-    pz: Vec<f32>,
+    pub(crate) px: Vec<f32>,
+    pub(crate) py: Vec<f32>,
+    pub(crate) pz: Vec<f32>,
     pub ride: [Ride; RIDE_CAP],
     pub n: usize,
     pub hire: [Hire; HIRE_CAP],
@@ -319,6 +319,7 @@ impl Sim {
         }
         r.pz = vec![0.0; r.px.len()];
         r.model = if r.n + r.n_hire > 0 { (model as usize).min(crate::N_MODEL - 1) } else { 0 };
+        self.cull.ridden(r.model);
         self.rd = r;
     }
     pub fn rides_n(&self) -> usize { self.rd.px.len() }

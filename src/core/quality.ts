@@ -1801,6 +1801,23 @@ export interface Quality {
    *  on High: 96-99% of these triangles were outside the view or hidden (docs/worklog/culling-session.md).
    *  0 = off: every instance in range drawn, as before */
   viewCull: number;
+  /** Street life's vehicles (moving, parked, the beaches' quads, with their windows, drivers and shadows) that no one can
+   *  see are not drawn (wasm/accra-sim/src/cull.rs, src/npc/life.ts cut; Kobina's session on the drinks counted a million
+   *  triangles of them behind a beach bar's fridges, 25 Dec 2026). 1: by the view. The simulation, which writes the list
+   *  of vehicles in its worker 20 times a second, puts those the camera could come to see soonest first in every group,
+   *  their flattened shadows judged by where the sun throws them; each frame draws so many from the front as the camera's
+   *  turn and way since then call for, and all of them past 45 degrees, so nothing is missing or late however quick the
+   *  turn. The far vehicles and the shadows are drawn a role at a time, each with its own model's triangles and not all
+   *  eight models', and no sun's shadow at night or under full cloud, when it has no strength.
+   *  2: and not those behind solid walls (walls.rs): the buildings' outlines the occlusion worker has too (`occlusion`; at
+   *  0 there are none) and, of the hand-built landmarks near by, the walls with no opening in them, found once as a model
+   *  is made (wasm/accra-tops/src/uprights.rs; src/render/solidWalls.ts brings both). The simulation draws those within
+   *  160 m into a small round depth picture with each list, and what lies behind it, with the way the camera may go until
+   *  the next list allowed for, comes last in its group; a camera gone further, or a wall gone, and it is drawn.
+   *  Cost: a dozen sums a frame on the main thread, no loop over vehicles; in the worker, a step, two tests a vehicle and
+   *  the walls near by once; up to 14 draws more; 0.3 to 2 MB of walls held in that worker. Nothing on the graphics
+   *  card. 0 = off: everything within 30 m and in a round cone about the view, as before */
+  lifeCull: number;
   /** Occlusion: the city's drawn objects wholly behind the buildings near the camera are left out of the main view
    *  (src/render/occlusion.ts; they still cast shadows). The generation workers send each building chunk's walls
    *  (src/gen/occluders.ts, some tens of kB a chunk, held in the worker); a worker of its own (wasm/accra-vis, 29 kB)
@@ -1876,7 +1893,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8, gameShadows: 1, gameMoves: 1, angling: 1, heldMarks: 12,
     minimap: 1, minimapHz: 30, bigMap: 1,
-    viewCull: 10,
+    viewCull: 10, lifeCull: 2,
     occlusion: 400, nearTops: true,
     shadowCull: false,
     lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
@@ -1895,7 +1912,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 50, lifeHeadlightMax: 4, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 24,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
-    viewCull: 10,
+    viewCull: 10, lifeCull: 2,
     occlusion: 500, nearTops: true,
     shadowCull: false,
     lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
@@ -1914,7 +1931,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 48,
     minimap: 2, minimapHz: 0, bigMap: 1,
-    viewCull: 10,
+    viewCull: 10, lifeCull: 2,
     occlusion: 600, nearTops: true,
     shadowCull: true,
     lights: 96, lightsRadius: 140, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
@@ -1933,7 +1950,7 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 96,
     minimap: 2, minimapHz: 0, bigMap: 1.5,
-    viewCull: 10,
+    viewCull: 10, lifeCull: 2,
     occlusion: 800, nearTops: true,
     shadowCull: true,
     lights: 128, lightsRadius: 200, lightsPerPixel: 12, lightsMergeAt: 25, lightsBeamReach: 1,
