@@ -13,6 +13,7 @@ import { host } from '../host';
 import { button, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
 import { timeOfDayFromSun } from '../../sound/ambience';
 import { isSound } from '../modules/sound';
+import { soundId, useHear } from '../frame/soundView';
 
 const QUARTER_HOUR = 1 / 96;
 
@@ -41,7 +42,7 @@ function useSoundPreview(e: EntityBase) {
 /** a sound's pane: the sound, its reach, its hours, its preview (none for the sounds' group or the Sound settings) */
 export function soundPanel(e: EntityBase): Items {
   if (!isSound(e)) return [];
-  const pv = useSoundPreview(e);
+  const pv = useSoundPreview(e), hear = useHear();
   const s = useEditor.getState();
   const params = soundParamsFrom(e.data), def = soundSourceOrDefault(params.sourceId);
   const set = (patch: Partial<SoundParams>) => { const cur = useEditor.getState().entities[e.id]; useEditor.getState().updateEntity(e.id, { data: { ...cur.data, ...patch } }); };
@@ -72,6 +73,8 @@ export function soundPanel(e: EntityBase): Items {
       tw.enabled && row(`Heard at ${formatClock(now)} (the sky's time)`, isAudibleAt(now, tw) ? 'yes' : 'no', { key: 'heard' }),
     ]),
     section('Preview', [
+      toggle('Muted while editing', hear.mute.includes(soundId(e.id)), () => hear.muteIt(e.id), { key: 'mute' }),
+      toggle('Only this one', hear.solo.includes(soundId(e.id)), () => hear.soloIt(e.id), { key: 'solo' }),
       button(pv.playing ? '■ Stop preview' : '▶ Play preview', pv.playStop, { active: pv.playing, title: def.blurb, key: 'play' }),
       pv.failed && note('This browser would not start an audio context: click in the page first, or check the tab is not muted.', { inline: true }),
     ]),

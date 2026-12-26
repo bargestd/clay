@@ -3,19 +3,22 @@
 // controls"). A dome at the distance a sound falls silent, a smaller one inside it at the distance it is still at full
 // volume, and both as rings on the ground; coloured by how loud or by what it is. Switched in Debug, Sound, or by ⇧L.
 // The picked sound's rings show whether the domes are on or not, each with a handle to drag it by. Made on a change and
-// once a second while on; the editor only, nothing in play.
+// once a second while on; the editor only, nothing in play. The listener can stand on a spot of its own (Debug, Sound):
+// a ball on a pole, dragged along the ground, with a line to each sound that reaches it.
 import * as THREE from 'three';
 import type { MenuProbe } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 import { soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams } from '@sculptor/modules/sound/soundCatalogue';
 import type { PressDrag } from '../accra';
 import { EDITOR_LINE, FatLine } from '../fatLine';
-import { useSoundView } from '../frame/soundView';
+import { isQuiet, useHear, useSoundView } from '../frame/soundView';
 import { host } from '../host';
 import { emitters, type Emitter } from './soundEmitters';
 
 const MAX = 48, SEG = 72;
 const KIND: Record<string, number> = { Weather: 0x8fb8ff, Water: 0x35c4e8, Wildlife: 0x7ddc6f, Urban: 0xffa24a, Machinery: 0xd58bff };
+/** a sound kept quiet (muted, or another heard alone) */
+const QUIET = 0x6b6f78;
 /** quiet to loud, in four steps */
 const LOUDNESS = [0x4aa8ff, 0x3fe0b0, 0xffd21a, 0xff4a2b];
 
@@ -37,6 +40,8 @@ function domeMaterial(): THREE.MeshBasicMaterial {
 }
 
 let group: THREE.Group | null = null, outer: THREE.InstancedMesh, inner: THREE.InstancedMesh, rings: FatLine[], picked: FatLine[], grips: THREE.Mesh[];
+/** the listener's ball, and the lines from it: its pole, and to each sound it hears */
+let earBall: THREE.Mesh, earLines: FatLine;
 /** the picked sound's handles, where they stand */
 let held: { id: string; x: number; z: number; r: number[] } | null = null;
 
@@ -65,12 +70,20 @@ function build(): THREE.Group {
     group!.add(m);
     return m;
   });
+  earLines = new FatLine(MAX + 1, EAR, 2, 'editor_sound_ear');
+  group.add(earLines.group);
+  earBall = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({ color: EAR, depthTest: false, transparent: true, toneMapped: false }));
+  earBall.renderOrder = 1004; earBall.raycast = () => {}; earBall.visible = false;
+  // (about eleven pixels at any distance)
+  earBall.onBeforeRender = (_r, _s, cam) => { const k = Math.max(0.3, cam.position.distanceTo(earBall.position) * 0.014); if (Math.abs(earBall.scale.x - k) > k * 0.02) earBall.scale.setScalar(k); };
+  group.add(earBall);
   host().scene.add(group);
   return group;
 }
-const RAMP = [...LOUDNESS, ...Object.values(KIND)].map((c) => new THREE.Color(c));
+const RAMP = [...LOUDNESS, ...Object.values(KIND), QUIET].map((c) => new THREE.Color(c));
 const KINDS = Object.keys(KIND);
-const step = (p: SoundParams): number => {
+const step = (id: string, p: SoundParams): number => {
+  if (isQuiet(id)) return RAMP.length - 1;
   if (useSoundView.getState().colour === 'kind') return 4 + Math.max(0, KINDS.indexOf(soundSourceOrDefault(p.sourceId).category));
   return Math.min(3, Math.round(Math.sqrt(Math.max(0, p.volume)) * 3));
 };
@@ -84,6 +97,11 @@ function circle(out: Float32Array, at: number, x: number, z: number, r: number):
     px = qx; py = qy; pz = qz;
   }
 }
+/** the listener's own colour, and how high its ears are over the ground (m) */
+const EAR = 0xffffff, HEAD = 1.7;
+/** where it is heard from: the spot chosen, or the camera */
+const EARS = new THREE.Vector3();
+const ears = (): THREE.Vector3 => { const e = useHear.getState().ear; return e ? EARS.set(e.x, heightAt(e.x, e.z) + HEAD, e.z) : host().camera.position; };
 const dist = (e: Emitter, c: THREE.Vector3): number => Math.hypot(e.x - c.x, e.y - c.y, e.z - c.z);
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3();
@@ -92,17 +110,19 @@ export function refreshDomes(): void {
   const s = useEditor.getState(), v = useSoundView.getState();
   const sel = s.selectedIds.length === 1 ? s.selectedIds[0] : null;
   const all = s.editing ? emitters() : [], one = all.find((e) => e.id === sel && e.entity) ?? null;
-  if (!group && !one && !v.on) return;
+  const ear = useHear.getState().ear;
+  if (!group && !one && !v.on && !ear) return;
   const g = group ?? build();
   g.visible = s.editing;
   if (!s.editing) { held = null; return; }
   const cam = host().camera.position;
-  let list = !v.on ? [] : v.which === 'picked' ? (one ? [one] : []) : all;
+  let list = !v.on ? [] : v.which === 'picked' ? (one ? [one] : []) : v.which === 'heard' ? all.filter((e) => reaches(e, ears())) : all;
   if (list.length > MAX) list = [...list].sort((a, b) => dist(a, cam) - dist(b, cam)).slice(0, MAX);
+  drawEar(!!ear, all);
   const n = rings.map(() => 0);
   outer.count = inner.count = 0;
   for (const e of list) {
-    const k = step(e.params), c = RAMP[k], y = heightAt(e.x, e.z);
+    const k = step(e.id, e.params), c = RAMP[k], y = heightAt(e.x, e.z);
     if (v.shape === 'domes') for (const [m, r] of [[outer, e.params.outerRadius], [inner, e.params.innerRadius]] as const) {
       if (!(r > 0.5)) continue;
       M.compose(P.set(e.x, y, e.z), Q, S.setScalar(r));
@@ -125,9 +145,43 @@ export function refreshDomes(): void {
   });
 }
 
+/** whether a sound is heard from there, quiet or not */
+const reaches = (e: Emitter, at: THREE.Vector3): boolean => soundGainAt(dist(e, at), e.params) > 0.003;
+function drawEar(on: boolean, all: readonly Emitter[]): void {
+  earBall.visible = on;
+  let n = 0;
+  if (on) {
+    const p = ears(), b = earLines.points, line = (x: number, y: number, z: number) => { if (n > MAX) return; const o = n++ * 6; b[o] = p.x; b[o + 1] = p.y; b[o + 2] = p.z; b[o + 3] = x; b[o + 4] = y; b[o + 5] = z; };
+    earBall.position.copy(p);
+    line(p.x, p.y - HEAD, p.z);
+    for (const e of all) if (!isQuiet(e.id) && reaches(e, p)) line(e.x, e.y, e.z);
+    earLines.segments(b, n);
+  }
+  earLines.visible = on;
+}
+
+/** a press on the listener: it is carried along the ground */
+function earPress(probe: MenuProbe): PressDrag | null {
+  if (!earBall.visible) return null;
+  const cam = host().camera.position, at = earBall.position;
+  if (probe.ray.distanceToPoint(at) / Math.max(1, cam.distanceTo(at)) > 0.02) return null;
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -at.y), hit = new THREE.Vector3();
+  return {
+    move(ray) {
+      if (!ray.intersectPlane(plane, hit) || hit.distanceTo(cam) > 6000) return;
+      plane.constant = -(heightAt(hit.x, hit.z) + HEAD);
+      useHear.getState().stand({ x: hit.x, z: hit.z });
+    },
+    end() { /* it stands where it was let go */ },
+  };
+}
+
 /** a press on the picked sound's handle: its reach, or the reach of its full volume, dragged along the ground */
 export function domePress(probe: MenuProbe): PressDrag | null {
-  if (!held || !group?.visible) return null;
+  if (!group?.visible) return null;
+  const ear = earPress(probe);
+  if (ear) return ear;
+  if (!held) return null;
   const cam = host().camera.position;
   let best = -1, bd = Infinity;
   grips.forEach((g, i) => {
@@ -154,18 +208,28 @@ export function domePress(probe: MenuProbe): PressDrag | null {
   };
 }
 
-export interface Heard { id: string; name: string; entity: boolean; distance: number; level: number }
-/** what of the placed sounds reaches the camera, loudest first (the hours they keep are left out: this is their reach) */
+export interface Heard { id: string; name: string; entity: boolean; distance: number; level: number; quiet: boolean }
+/** what of the placed sounds reaches the listener, loudest first (the hours they keep are left out: this is their reach) */
 export function heardHere(): Heard[] {
-  const cam = host().camera.position, out: Heard[] = [];
+  const cam = ears(), out: Heard[] = [];
   for (const e of emitters()) {
     const distance = dist(e, cam), level = soundGainAt(distance, e.params);
-    if (level > 0.003) out.push({ id: e.id, name: e.name, entity: e.entity, distance, level });
+    if (level > 0.003) out.push({ id: e.id, name: e.name, entity: e.entity, distance, level, quiet: isQuiet(e.id) });
   }
   return out.sort((a, b) => b.level - a.level);
 }
 
 let timer = 0;
+/** the game's own sound told what the editor hears, and from where; all let go with the editor shut */
+function listen(): void {
+  const a = host().ambience, s = useHear.getState(), on = useEditor.getState().editing;
+  if (a) {
+    a.ear = on && s.ear ? { x: s.ear.x, y: heightAt(s.ear.x, s.ear.z) + HEAD, z: s.ear.z } : null;
+    a.quiet = on && (s.mute.length || s.solo.length) ? isQuiet : null;
+  }
+  refreshDomes();
+}
+useHear.subscribe(listen);
 /** drawn again at each change of the switches; while on, once a second for the camera (the nearest are shown) */
 function follow(): void {
   clearInterval(timer);
@@ -175,4 +239,4 @@ function follow(): void {
 }
 useSoundView.subscribe(follow);
 let was = false;
-useEditor.subscribe((s) => { if (s.editing !== was) { was = s.editing; follow(); } });
+useEditor.subscribe((s) => { if (s.editing !== was) { was = s.editing; listen(); follow(); } });

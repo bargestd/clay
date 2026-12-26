@@ -170,11 +170,18 @@ export class Ambience {
   /** how many voices sound now */
   get playing(): number { let n = 0; for (const v of this.voices.values()) if (!v.dying) n++; return n; }
 
+  /** the editor's only (src/editor/frame/soundView.ts): heard from a spot and not from the camera, and what is kept
+   *  quiet (a placed sound by its id; true for the city's own and the weather, asked as '') */
+  ear: { x: number; y: number; z: number } | null = null;
+  quiet: ((id: string) => boolean) | null = null;
+  private readonly at: Listener = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };
+
   private want = new Map<string, { gain: number; pan: number; def: SoundSourceDef; params: SoundParams }>();
   private pick: { k: string; g: number }[] = [];
 
   /** five times a second: who is heard, how loud, from which side */
   update(l: Listener, timeOfDay: number): void {
+    if (this.ear) { const a = this.at; a.x = this.ear.x; a.y = this.ear.y; a.z = this.ear.z; a.rx = l.rx; a.rz = l.rz; l = a; }
     const ctx = this.ctx;
     // (nothing weighed or asked for while the game's sound is off: the voices fade out under the master level)
     if (!ctx || ctx.state !== 'running' || this.maxVoices <= 0 || !soundOn()) return;
@@ -227,7 +234,7 @@ export class Ambience {
         if (g > 0.003) this.bed(want, 'traffic', g, n.road[0] > 15 ? side(n.road) * 0.7 : 0, 'c:traffic');
       }
     }
-    if (this.city) {
+    if (this.city && !this.quiet?.('')) {
       this.bars ??= new BarMusic(ctx, this.master!);
       this.bars.volume = this.musicVolume;
       this.bars.update(l, timeOfDay * 24);
@@ -235,7 +242,7 @@ export class Ambience {
     // the loudest, up to the preset's count
     const pick = this.pick;
     pick.length = 0;
-    for (const [k, w] of want) pick.push({ k, g: w.gain });
+    for (const [k, w] of want) { if (this.quiet?.(k.startsWith('e:') ? k.slice(2) : '')) want.delete(k); else pick.push({ k, g: w.gain }); }
     pick.sort((a, b) => b.g - a.g);
     if (pick.length > this.maxVoices) for (let i = this.maxVoices; i < pick.length; i++) want.delete(pick[i].k);
     for (const [k, v] of this.voices) {
