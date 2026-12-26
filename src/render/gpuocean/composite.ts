@@ -113,12 +113,9 @@ const FRAG = /* glsl */ `
   vec3 envReflect(vec3 col, float cov, vec4 ax, vec3 dir, float t, float floorY, vec2 steps, float amt, float bare) {
     // (a reflected ray climbs the screen nearly straight up: with nothing of the scene above this pixel, nor in the
     // columns either side, it meets nothing)
-    // (with the new look it still mirrors the sky itself: skyIn)
-    #if SURF > 1
-    bool open = steps.x < 1.0 || texture2D(tSky, vec2(vUv.x, 0.5)).r < vUv.y;
-    #else
+    // (nor is the game's sky laid on it here: the sea's own shader has it already, ocean.wgsl accraSky. The two over each other were a mirror twice
+    // as strong as water's, chalky sheets that slid about on the waves, Kobina, 26 Dec 2026)
     if (texture2D(tSky, vec2(vUv.x, 0.5)).r < vUv.y) return col;
-    #endif
     if (ax.a < 0.02) return col;
     vec3 a = ax.rgb / ax.a;
     vec2 nxz = a.xy * 2.0 - 1.0;
@@ -129,18 +126,11 @@ const FRAG = /* glsl */ `
     if (F < 0.03) return col;
     // (over unresolved waves the facets that reflect towards the eye tilt towards it: gpuocean's rSky)
     vec3 Rw = normalize(reflect(dir, N) + vec3(0.0, 1.5 * roughS, 0.0));
-    #if SURF > 1
-    // (what a ray that goes down is mirrored in is the sea, and it goes over to the sky softly)
-    float rise = smoothstep(-0.06, 0.1, Rw.y);
-    #endif
     Rw.y = max(Rw.y, 0.01);
     Rw = normalize(Rw);
     mat3 toView = transpose(mat3(uCamWorld));
     vec3 P = toView * (dir * t), R = toView * Rw;
     if (R.z > 0.3) return col;
-    #if SURF > 1
-    if (open) return skyIn(col, cov, R, F * rise);
-    #endif
     // (nothing by the shore stands 150 m above the water: the ray's reach ends there)
     float reach = min(uEnv.z, 150.0 / Rw.y);
     float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -174,11 +164,7 @@ const FRAG = /* glsl */ `
       dt *= steps.y;
       if (tr > reach) break;
     }
-    #if SURF > 1
-    if (hit < 0.5) return skyIn(col, cov, R, F * rise);
-    #else
     if (hit < 0.5) return col;
-    #endif
     // (what lies under the water is not in the reflection: the ray stays above it, so a hit there is the march's
     // mistake along the shore)
     vec4 hv = uProjInv * vec4(huv * 2.0 - 1.0, texture2D(tDepth, huv).r * 2.0 - 1.0, 1.0);
@@ -632,7 +618,7 @@ const FRAG = /* glsl */ `
     if (uBed.z > 0.5 && !sub && dir.y < -1e-4) ax = texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y));
     #endif
     #if ENV_STEPS > 0 && SURF > 1
-    if ((uEnv.x > 0.0 || uBed.w > 0.5) && uBed.z > 0.5 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, ax, dir, tSea, uLevel, vec2(uEnv.x > 0.0 ? uEnv.y : 0.0, uEnvStep.y), uEnvAmt.x, uBare);
+    if (uEnv.x > 0.0 && uBed.z > 0.5 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, ax, dir, tSea, uLevel, vec2(uEnv.y, uEnvStep.y), uEnvAmt.x, uBare);
     #elif ENV_STEPS > 0
     if (uEnv.x > 0.0 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y)), dir, tSea, uLevel, vec2(uEnv.y, uEnvStep.y), uEnvAmt.x, uBare);
     #endif
@@ -1032,12 +1018,11 @@ export class OceanCompositePass extends Pass {
   envAmount(sea: number, inland: number): void { (this.material.uniforms.uEnvAmt.value as THREE.Vector2).set(sea, inland); }
 
   /** the new look, a frame: `through` while the shallows are seen through (the sea's water and bed both shown), `p` the sea's
-   *  parameters (its turbidity and chlorophyll: gpuocean's waterSigma), `aux` while its normals are drawn, `sky` while its
-   *  sky's reflection shows, `bend` how far it bends what is under it, `sun` how much of the city's shadows shows on it */
-  shallows(through: boolean, p: { sTurbidity: number; chlorophyll: number; sChlorophyll: number }, aux: boolean, sky: boolean, bend: number, sun: number): void {
+   *  parameters (its turbidity and chlorophyll: gpuocean's waterSigma), `aux` while its normals are drawn, `bend` how far it bends what is under it, `sun` how much of the city's shadows shows on it */
+  shallows(through: boolean, p: { sTurbidity: number; chlorophyll: number; sChlorophyll: number }, aux: boolean, bend: number, sun: number): void {
     if (this.surf === 0) return;
     const u = this.material.uniforms, ch = p.chlorophyll * p.sChlorophyll, k = 1 + 3.5 * p.sTurbidity;
-    (u.uBed.value as THREE.Vector4).set(through ? 1 : 0, bend, aux ? 1 : 0, sky ? 1 : 0);
+    (u.uBed.value as THREE.Vector4).set(through ? 1 : 0, bend, aux ? 1 : 0, 0);
     (u.uSeaSigma.value as THREE.Vector3).set((0.25 + 0.02 * ch) * k, (0.04 + 0.004 * ch) * k, (0.02 + 0.085 * ch) * k);
     if (!this.shadow) return;
     const map = sun > 0 ? this.shadow.map() : null;

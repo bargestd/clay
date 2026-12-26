@@ -100,7 +100,9 @@ fn hullSide(p: vec3f, eye: vec3f, zero: vec3f, boats: u32) -> vec3f {
     if (ends > 0.0) { faces = vec2f(sign(l.x) * ends, across * max(abs(l.z) - s.x, 0.0)); }
     var hid = dot(faces, e0.xz - l.xz) < 0.0;
     if (ends <= 0.0) {
-      if (abs(l.z) < s.x) { hid = l.y < s.y || (hid && l.y <= s.z); }
+      // (under her floor: past her keel from the eye, or through her: hullOver. All that lay there counted as behind her, and where she stood high on
+      // a wave her keel, her screw and her rudder were drawn with no water before them, 26 Dec 2026)
+      if (abs(l.z) < s.x) { hid = select(hid && l.y <= s.z, l.z * e0.z < 0.0, l.y < s.y); }
       hid = hid || (l.y <= s.z && hullOver(a, l, e0 - l, s));
     }
     if (hid) {

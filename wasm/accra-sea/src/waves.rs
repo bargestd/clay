@@ -84,13 +84,15 @@ impl Waves {
     pub fn height(&self, noise: &Noise, x: f64, z: f64) -> f64 { self.height_in(noise, x, z, 0.0) }
     /// the same as a mesh with cells `cell` m wide draws it: a layer too short for it is faded out (ocean.wgsl sampleWaves `att`)
     pub fn height_in(&self, noise: &Noise, x: f64, z: f64, cell: f64) -> f64 {
-        let n2 = noise.size * noise.size;
+        // (a texel's height stands in its middle, as the shaders read the picture of it. Read from its corner the waves lay half a texel off the drawn ones,
+        // 0.45 m along the longest, 26 Dec 2026)
+        let (n2, half) = (noise.size * noise.size, 0.5 / noise.size as f64);
         let mut sum = 0.0;
         for l in self.layers[..self.n * LAYER].chunks_exact(LAYER) {
             let held = held(l, noise.size, cell);
             if held <= 0.0 { continue; }
-            let u0 = (x * l[0] + z * l[1]) * l[2] + l[4];
-            let v0 = (-x * l[1] + z * l[0]) * l[2] + l[5];
+            let u0 = (x * l[0] + z * l[1]) * l[2] + l[4] - half;
+            let v0 = (-x * l[1] + z * l[0]) * l[2] + l[5] - half;
             #[cfg(target_arch = "wasm32")]
             if noise.size.is_power_of_two() { sum += held * l[3] * pairs(&noise.heights, noise.size, &self.copies, u0, v0); continue; }
             let mut sh = 0.0;

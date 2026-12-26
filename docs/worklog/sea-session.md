@@ -818,11 +818,40 @@ Second round, 25 Dec 2026, 01:00 to 02:30, from the main session's look:
 - The edges asked about (hat, rod and line, canoe's rim, stand-ins for hair and an umbrella) were clean on Ultra in the pictures looked at close. High: hat, rod and rim seen in a few pictures only, hair and umbrella not at all.
 
 Told by the swimming session, seen in its pictures, not looked into: pale patches under the trunks and along the bank of a lagoon (Ultra); a fishing boat's keel, propeller and rudder drawn as if no water stood before them (High). And, not checked here:
-`wasm/accra-sea/src/waves.rs` reads the waves half a texel, 0.45 m, beside where the shaders draw them (3.8 cm rms); its physics takes that off in `host.ts` `tellWaves`, floats, the wash and the level at the eye do not. To be mended in one change with it.
+`wasm/accra-sea/src/waves.rs` reads the waves half a texel, 0.45 m, beside where the shaders draw them (3.8 cm rms); its physics takes that off in `host.ts` `tellWaves`, floats, the wash and the level at the eye do not. Mended 26 Dec, below.
+
+**26 Dec 2026, night: one sky in the water, the straight marks, the lagoon's pale patches, the keel.** Not timed, not committed, not looked at in the full game.
+- **The two sheets of ripples that changed fast** (Kobina's picture, 14 m over the open sea, High): the water mirrored the sky twice, once by its own shader (`accraSky`) and once more by the composite (`skyIn`, the game's picture of the sky read back), and on High
+  the second went by waves a frame old every other frame. Kobina: "can't we combine the separate job into the cheap Sea's own sky". `skyIn` is gone; `accraSky` has the game's colours high up and at the horizon as before, and new: a wide orange glow to both
+  sides of a low sun, and the moon's glow. Change from frame to frame, even / odd: 6.50 / 4.34 before, 4.41 / 4.39 now (14 m, High). What it costs: less than before, not measured (three reads of the game's picture and one of its depth a pixel are gone).
+  Lost by it: the shapes of the game's own clouds in the water; the made-up ones (`cloudsIn`) stand there, softer the more a wave leans away.
+- The surface's second picture (its slopes, for the bed bent under it) is drawn every frame on High, not every other, and not at all from 60 m up (`BEND_UP`).
+- **The straight marks (scraps beside the hat), found**: they are in the roughness. A plate's variance is its mean square less the square of its mean; where a screen pixel is smaller than a texel, that is the difference of two texels blended, a dull strip along the
+  edge between them. `froth.wgsl` `finer`: it counts only where a pixel holds more than a texel. (What the paragraph above says of the pixel's footprint was tried first, by holding it to what flat water would give: it was not that.)
+- **The lagoon's pale patches, Ultra**: `lakeThings.ts` laid the water over a trunk's foot and the bank under the level without what the water mirrors there. `lakeEnv` gives it the same march as the terrain's own pixels have.
+- **The fishing boat's keel, screw and rudder, High**: all water under the level of her floor counted as behind her. `hull.wgsl`: only past her keel, or through her. Eight sides looked at.
+- **The waves' half texel**: `waves.rs` `height_in` and accra-phys `sideways.rs` read as the shaders do; `tellWaves` takes nothing off any more.
 
 TypeScript added: none.
 
 ## Files
+
+26 Dec 2026, this session's, uncommitted:
+
+docs/worklog/sea-session.md
+src/render/gpuocean/composite.ts
+src/render/gpuocean/surfGlsl.ts
+src/render/gpuocean/index.ts
+src/render/gpuocean/lakeThings.ts
+src/render/gpuocean/froth.wgsl
+src/render/gpuocean/hull.wgsl
+src/render/gpuocean/vendor/shaders/ocean.wgsl
+src/render/gpuocean/host.ts (mine: `tellWaves`, `BEND_UP`; `PipesAhead` is another session's)
+wasm/accra-sea/src/waves.rs, wasm/accra-phys/src/water/sideways.rs (`- half`)
+src/wasm/sea, src/wasm/phys (rebuilt)
+
+Before it:
+
 
 Since b71f6328, this session's:
 

@@ -6,7 +6,7 @@
 // surface's mirror over that. And over the ground under the level that the terrain left dry: it lays the frame by its cells of land cover, 10 m each, so
 // a shore ended in straight cuts, with a tree in the water before dry earth.
 //
-// Cost: on the sky and the sea nothing but the mark's test; one read of the frame on everything else; the depth only where the frame has water. Off away from a lake (LAKE_FAR over it), under water, and on Low and Medium, whose lakes are sheets with a depth of their own.
+// Cost: on the sky and the sea nothing but the mark's test; one read of the frame on everything else; the depth only where the frame has water; on Ultra the march of the surroundings there, as on the water beside it. Off away from a lake (LAKE_FAR over it), under water, and on Low and Medium, whose lakes are sheets with a depth of their own.
 import type { Matrix4, Vector3 } from 'three';
 import { FLOAT_UNDER } from '../kit/material';
 import { GROUND_MARK } from '../terrain';
@@ -39,6 +39,17 @@ export const LAKE_PARS = /* glsl */ `
   uniform sampler2D tLake;
   uniform vec4 uLake;
   uniform float uLakeY;
+  /** the surroundings in what is laid here, k of them, as the terrain's own pixels of the lake have them (composite.ts envInland). Without, a trunk's foot
+   *  and the bank under the level showed the bare sky, pale patches with straight edges in the trees' reflection (Ultra, 26 Dec 2026) */
+  vec3 lakeEnv(vec3 seen, vec3 rel, float deep, float k) {
+    #if ENV_STEPS > 0
+    if (uEnvIn.x > 0.0 && k > 0.0 && rel.y < -1e-3) {
+      float far = length(rel), t = clamp(far * (1.0 + deep / rel.y), 0.0, far);
+      return mix(seen, envReflect(seen, 1.0, texture2D(tAuxIn, vec2(vUv.x, 1.0 - vUv.y)), rel / far, t, uLakeY, uEnvStepIn, uEnvAmt.y, 0.0), k);
+    }
+    #endif
+    return seen;
+  }
   /** the scene's c at this pixel (its mark in alpha) through the lake it lies in; false: it lies in none */
   bool inLake(vec4 c, out vec3 seen) {
     // (the ground, solid things, and a hull's planks under her waterline: not what of a boat is over it)
@@ -57,6 +68,7 @@ export const LAKE_PARS = /* glsl */ `
       float k = smoothstep(0.5, 0.75, w.a) * smoothstep(0.0, 0.05, deep) * (1.0 - smoothstep(${(LAKE_FAR * 0.55).toFixed(1)}, ${(LAKE_FAR * 0.9).toFixed(1)}, length(rel)));
       if (k <= 0.0) return false;
       seen = mix(c.rgb, c.rgb * (1.0 - w.a) + w.rgb * uLake.a, k);
+      seen = lakeEnv(seen, rel, deep, k);
       return true;
     }
     #if HULLS > 0
@@ -75,6 +87,7 @@ export const LAKE_PARS = /* glsl */ `
     // stood out dark)
     float hz = clamp(1.0 - exp(-pow(far / uHaze, 1.3)), 0.0, 0.9);
     seen = c.rgb * through + mix(sky + (face - sky) * (1.0 - left * (1.0 - mirror)), uFogColor * (1.0 - through), hz);
+    seen = lakeEnv(seen, rel, deep, smoothstep(0.0, 0.04, deep));
     return true;
   }`;
 

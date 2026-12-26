@@ -339,12 +339,20 @@ fn cellsAt(xz: vec2f, k: f32) -> Cells {
   let i = i32(s);
   return Cells(cellFrom(B.x + i, B.y + i), cellFrom(B.x + i, B.y + 1 - i), cellFrom(B.x + 1 - i, B.y + i), w);
 }
+// The share of a plate's variance (its mean square less the square of its mean) that is waves too fine for the pixel. Where a pixel is smaller than a
+// texel there are none: what the sums give there is the difference of two texels blended, a straight dull strip along the edge between them (at five metres
+// ten pixels wide and up to sixty long, 26 Dec 2026). gx, gy: the pixel on the plate
+fn finer(gx: vec2f, gy: vec2f) -> f32 {
+  let n = f32(textureDimensions(seaTex).x);
+  return smoothstep(0.25, 2.25, max(dot(gx, gx), dot(gy, gy)) * n * n);
+}
 // a sheet's slope there, the variance of the slopes too fine for the pixel, and (of the first) how much more than 1 the water is drawn out; far: 0 read plainly, 1 in its cells
 fn sheetAt(xz: vec2f, i: i32, far: f32, P: Px) -> vec4f {
   let a = accra.sheets[2 * i];
   let q = turnBy(xz, a.xy) * a.z + accra.sheets[2 * i + 1].xy;
   let gx = turnBy(P.x, a.xy) * (READ * a.z);
   let gy = turnBy(P.y, a.xy) * (READ * a.z);
+  let fine = finer(gx, gy);
   var o = vec4f(0.0);
   if (far < 1.0) {
     let s = textureSampleGrad(seaTex, plates, q, i, gx, gy);
@@ -358,7 +366,7 @@ fn sheetAt(xz: vec2f, i: i32, far: f32, P: Px) -> vec4f {
     if (c.w.y > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.b, i, gx, gy); o += vec4f(s.xy * w.y, max(s.z - dot(s.xy, s.xy), 0.0) * w.y * w.y, (s.w - 1.0) * w.y); }
     if (c.w.z > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.c, i, gx, gy); o += vec4f(s.xy * w.z, max(s.z - dot(s.xy, s.xy), 0.0) * w.z * w.z, (s.w - 1.0) * w.z); }
   }
-  return vec4f(turnBack(o.xy, a.xy), o.zw);
+  return vec4f(turnBack(o.xy, a.xy), o.z * fine, o.w);
 }
 // how far a sheet is cut into its cells `dist` m from the eye. (The water's mesh has the first one's heights to some 75 m, and the foam's
 // own window goes out to 80)
@@ -391,8 +399,10 @@ fn windWaves(xz: vec2f, hold: vec3f, P: Px, dist: f32) -> vec4f {
     let b = accra.sheets[4];
     let c = vec2f(b.x * 0.36 - b.y * 0.933, b.y * 0.36 + b.x * 0.933);
     let z = b.z * 3.3;
-    let s = textureSampleGrad(seaTex, plates, turnBy(xz, c) * z, 2, turnBy(P.x, c) * (READ * z), turnBy(P.y, c) * (READ * z));
-    o += vec4f(turnBack(s.xy, c) * near, max(s.z - dot(s.xy, s.xy), 0.0) * near * near, 0.0);
+    let gx = turnBy(P.x, c) * (READ * z);
+    let gy = turnBy(P.y, c) * (READ * z);
+    let s = textureSampleGrad(seaTex, plates, turnBy(xz, c) * z, 2, gx, gy);
+    o += vec4f(turnBack(s.xy, c) * near, max(s.z - dot(s.xy, s.xy), 0.0) * finer(gx, gy) * near * near, 0.0);
   }
   return o;
 }
@@ -461,7 +471,10 @@ fn windFine(xz: vec2f, cell: f32) -> f32 {
 fn cloudsIn(d: vec3f, rough: f32) -> f32 {
   let up = max(d.y, 0.0);
   let p = d.xz / (up + 0.16) * 0.17 + accra.wind.zw * 0.00004;
-  let n = textureSampleLevel(matTex, plates, p, TORN, clamp(log2(1.0 + 340.0 * rough), 2.0, 7.0)).a;
+  // (a slant no larger than the roughness moves the place looked at the farther the lower the ray: near the horizon by whole clouds. As sharp there as
+  // overhead they were a sheet of smoke that ran over the water at every ripple, 26 Dec 2026)
+  let l = clamp(log2(1.0 + 340.0 * rough / ((up + 0.16) * (up + 0.16))), 2.0, 9.0);
+  let n = textureSampleLevel(matTex, plates, p, TORN, min(l, 8.0)).a;
   let c = 1.0 - accra.air.w;
-  return smoothstep(c - 0.1, c + 0.22, n) * smoothstep(0.0, 0.1, up);
+  return mix(smoothstep(c - 0.1, c + 0.22, n), 0.8 * accra.air.w, smoothstep(5.5, 8.0, l)) * smoothstep(0.0, 0.1, up);
 }

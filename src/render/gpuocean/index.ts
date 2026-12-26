@@ -145,8 +145,9 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
     o.godSteps ?? 0, { size: shared.capNoise.size, height: shared.capHeights! }, surf,
     surf > 0 && o.shadow ? cityShade(o.shadow) : null, o.hulls ? hullUniforms() : null);
   shared.capHeights = null;
-  // (the surface's normals for the surroundings: every frame on Ultra's longer march, every other frame below it)
-  ocean.envEvery = o.envSteps > 24 ? 1 : 2;
+  // (the surface's normals for what it mirrors and for the bed bent under it: every frame with the new look. Every other frame, as High had it, they
+  // were the waves of the frame before: Kobina, 26 Dec 2026)
+  ocean.envEvery = surf > 0 || o.envSteps > 24 ? 1 : 2;
   // (the new look's waves stand higher in front of the beach than the wash ever ran)
   pass.swash = surf > 0 ? 1.4 : 0.7;
   pass.gain = GAIN;
@@ -200,7 +201,7 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
     },
     shallows(own = true) {
       const p = ocean.params as unknown as { sTurbidity: number; chlorophyll: number; sChlorophyll: number; distortionStrength: number };
-      pass.shallows(own && seaShow.water && seaShow.bed, p, own && ocean.auxDrawn, own && seaShow.reflections, 0.25 * p.distortionStrength, ocean.look.shade * ocean.air.sun);
+      pass.shallows(own && seaShow.water && seaShow.bed, p, own && ocean.auxDrawn, 0.25 * p.distortionStrength, ocean.look.shade * ocean.air.sun);
     },
     async addInland(src) {
       if (sea.inland) return;

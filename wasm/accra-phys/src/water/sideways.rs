@@ -76,11 +76,13 @@ impl Sideways {
     /// wide the cells of the mesh are there (waves.rs held)
     fn shift(&self, w: &Waves, noise: &Noise, x: f64, z: f64, cell: f64) -> [f64; 2] {
         let (n2, s, m) = (self.size * self.size, self.size as f64, self.size - 1);
+        // (a texel stands in its middle: waves.rs height_in)
+        let half = 0.5 / s;
         let (mut dx, mut dz, mut h) = (0.0, 0.0, 0.0);
         for l in w.layers[..w.n * LAYER].chunks_exact(LAYER) {
             let held = held(l, self.size, cell);
             if held <= 0.0 { continue; }
-            let (u0, v0) = ((x * l[0] + z * l[1]) * l[2] + l[4], (-x * l[1] + z * l[0]) * l[2] + l[5]);
+            let (u0, v0) = ((x * l[0] + z * l[1]) * l[2] + l[4] - half, (-x * l[1] + z * l[0]) * l[2] + l[5] - half);
             let (mut side, mut up) = (0.0, 0.0);
             for k in 0..COPIES {
                 let c = &w.copies[k * 4..k * 4 + 4];

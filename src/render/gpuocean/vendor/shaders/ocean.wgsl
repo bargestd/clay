@@ -1151,7 +1151,11 @@ const SWEEP_K: f32 = 1.2;
 fn accraSky(dir: vec3f, s: SkyState) -> vec3f {
   let d = normalize(dir);
   let sky = mix(accra.skyHorizon.rgb, accra.skyTop.rgb, pow(clamp(d.y, 0.0, 1.0), 0.55));
-  return sky + vec3f(1.0, 0.8, 0.55) * (accra.skyHorizon.w * s.day * pow(max(dot(d, s.sunDir), 0.0), 8.0));
+  // (SURF: and low down it glows far to both sides, orange. This is all the sky there is in the new look's water: ../../composite.ts envReflect)
+  let low = select(0.0, sunWarmth(s), SURF > 0.5);
+  // (by night the moon's glow, as wide, against how light the horizon is)
+  let moon = select(0.0, s.nightMix * s.moonLit * max(1.0 - 1.6 * accra.air.w, 0.0) * pow(max(dot(d, s.moonDir), 0.0), 6.0), SURF > 0.5);
+  return sky + accra.skyHorizon.rgb * (2.0 * moon) + mix(vec3f(1.0, 0.8, 0.55), vec3f(1.5, 0.62, 0.24), low) * (accra.skyHorizon.w * s.day * (1.0 + low) * pow(max(dot(d, s.sunDir), 0.0), mix(8.0, 3.5, low)));
 }
 
 // ACCRA: the surface's frame and, for the game's reflection of its surroundings (src/render/gpuocean/composite.ts
@@ -1985,7 +1989,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   }
   // (SURF: at the foot of a wave that stands up it is the wave that is mirrored, its green face or its white water: with the sky there it
   // stood on the sea like a thing cut out and laid on it, 23 Dec 2026)
-  // (`met`: how much of the mirror that is, which the game lays no sky of its own over: composite.ts skyIn)
+  // (`met`: how much of the mirror that is, which the game lays nothing of its own over: composite.ts envReflect)
   var met = 0.85 * hollow;
   if (S.on > 0.0 && S.hq > 0.15 && S.xq > 0.2) {
     let to = dot(r.xz, in.seaward) / sqrt(gOff);

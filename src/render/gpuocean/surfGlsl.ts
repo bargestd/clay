@@ -1,7 +1,7 @@
 // The new look's part of the composite (Quality.surf; composite.ts lays gpuocean's frame over the game's picture): what the
 // surface's own shader (vendor ocean.wgsl, SURF) cannot know, because it runs on another device and has never seen the
 // game. The ground, rocks, plants, posts and feet standing in the shallows, seen through the water and bent by it
-// (seaBack); the city's shadows on it (seaSun, seaShade); and the game's own sky, clouds and all, in its mirror (skyIn).
+// (seaBack); and the city's shadows on it (seaSun, seaShade).
 //
 // How the two share a pixel: gpuocean's frame carries, premultiplied, the light the water sends out itself (what it
 // scatters, its mirror, its foam), and in alpha how much it hides, the water standing above sea level counted in. What is
@@ -146,7 +146,7 @@ export const SURF_PARS = /* glsl */ `
   #define SHADED(A) false
   #endif
   /** x: 1 while the shallows are seen through, y: how far the water bends what lies under it (m a metre of depth and unit of
-   *  slope), z: 1 while the surface's normals are there (tAux), w: 1 while the real sky is mirrored */
+   *  slope), z: 1 while the surface's normals are there (tAux), w: free */
   uniform vec4 uBed;
   /** the sea's extinction (1/m, rgb), as its own shader has it */
   uniform vec3 uSeaSigma;
@@ -225,17 +225,5 @@ export const SURF_PARS = /* glsl */ `
     // under water of one pale mint, 23 Dec 2026. host.ts BED_PALE is this bed in the sea's own units)
     return here * mix(1.0, 0.86, smoothstep(0.02, 0.5, d)) * exp(-uSeaSigma * (d * (1.0 / sqrt(1.0 - (1.0 - dir.y * dir.y) * 0.5655) + 1.4)));
   }
-  #if ENV_STEPS > 0 && SURF > 1
-  /** the game's own sky in the water, where the mirrored ray (R in view space) looks at a piece of it that is on screen: its
-   *  clouds, its glow, at night its moon. Off screen gpuocean's gradient stays, and it goes over to that softly */
-  vec3 skyIn(vec3 col, float cov, vec3 R, float F) {
-    if (uBed.w < 0.5 || R.z > -0.05) return col;
-    vec4 q = uProj * vec4(R * 1000.0, 1.0);
-    vec2 uv = q.xy / q.w * 0.5 + 0.5, e = smoothstep(0.0, 0.12, uv) * smoothstep(0.0, 0.12, 1.0 - uv);
-    if (e.x * e.y <= 0.0 || texture2D(tDepth, uv).r < 1.0) return col;
-    vec3 s = min(texture2D(tColor, uv).rgb, uFogColor * 1.6);
-    return mix(col, s * cov, clamp(F / max(cov, 0.02), 0.0, 1.0) * e.x * e.y);
-  }
-  #endif
   #endif
 `;

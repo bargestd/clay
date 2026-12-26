@@ -56,6 +56,8 @@ const FORMAT: GPUTextureFormat = 'rgba16float';
 /** the surface's second target (its normal, roughness and foam for the reflection of the surroundings) */
 const AUX_FORMAT: GPUTextureFormat = 'rgba8unorm';
 /** the local frame's origin moves in steps of this (a whole number of foam-buffer texels and foam-plate tiles) */
+/** the height (m) over the sea from which its bending of what is seen through it is not drawn */
+const BEND_UP = 60;
 const ORIGIN_STEP = 1000;
 
 /** gpuocean's quality levels (src/ui.js QUALITY): the grid's near cell and extent, wave layers, ripple range */
@@ -283,10 +285,7 @@ export class GpuOcean {
     const ls = this.ocean.layerCache as unknown as { dx: number; dz: number; invL: number; amp: number; su: number; sv: number }[], c = this.waveField.data;
     out[o] = ls.length; out[o + 1] = this.origin[0]; out[o + 2] = this.origin[1];
     for (let k = 0; k < c.length; k++) out[o + 3 + k] = c[k];
-    // (the shaders read the frame's picture of the waves between its texels' middles, wasm/accra-sea waves.rs between their corners: half a texel, 0.45 m of the
-    // longest waves, and up to 15 cm of height, 25 Dec 2026. Told moved by it; if waves.rs comes to read as they do, this goes)
-    const half = 0.5 / this.noise.size;
-    for (let k = 0, q = o + 3 + 20; k < ls.length; k++, q += 6) { const l = ls[k]; out[q] = l.dx; out[q + 1] = l.dz; out[q + 2] = l.invL; out[q + 3] = l.amp; out[q + 4] = l.su - half; out[q + 5] = l.sv - half; }
+    for (let k = 0, q = o + 3 + 20; k < ls.length; k++, q += 6) { const l = ls[k]; out[q] = l.dx; out[q + 1] = l.dz; out[q + 2] = l.invL; out[q + 3] = l.amp; out[q + 4] = l.su; out[q + 5] = l.sv; }
   }
   tellSurf(out: Float64Array, surf: number, wind: number): void { if (this.surfy) out.set(this.sea.surfState(), surf); if (this.windSea) out.set(this.windSea.now, wind); }
   /** how they lean (ocean.wgsl sampleWaves `disp`): choppiness, the lean of tall crests (x, z), 1 over their height, their number a metre */
@@ -911,7 +910,8 @@ export class GpuOcean {
     // (and with the new look whatever is reflected: the game bends the ground seen through the water by this normal. Not with the eye more
     // than a metre under: every ray then ends in the water, and nothing reads it: composite.ts, uPort 2)
     const canAux = this.auxContext !== null && ocean.envGridPipeline !== undefined && !targets.msaa, wantEnv = this.env && show.reflections;
-    const envOn = canAux && (this.surf > 0 ? camDepth <= 1 : wantEnv);
+    // (nor, with no surroundings mirrored, from BEND_UP over it: the ground seen through it is moved less than two pixels by then)
+    const envOn = canAux && (this.surf > 0 ? camDepth <= 1 && (wantEnv || camDepth > -BEND_UP) : wantEnv);
     // (drawn the first frame it is on, then every envEvery frames)
     const env = envOn && (!this.auxDrawn || ++this.envFrame % this.envEvery === 0);
     const into = this.surfacePass!;
