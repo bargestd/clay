@@ -29,7 +29,6 @@
  * | `roadMeshes`      | the whole network → two buffer geometries                  |
  * | `roadEditing`     | every store mutation (create, edit, paint, split)          |
  * | `RoadsScene`      | R3F scene content                                          |
- * | `RoadsPanel`      | dock panel                                                 |
  *
  * The names re-exported below are the ones other parts of the editor already
  * import from this path (`ui/ToolOptions`, `modules/terrain/TerrainRenderer`),
@@ -38,7 +37,6 @@
 import * as THREE from 'three';
 import type { EditorModule } from '@sculptor/core/EditorModule';
 // Accra Flight: no RoadsScene (an R3F scene: the game draws the network itself, src/editor/roadsScene.ts)
-import RoadsPanel from './RoadsPanel';
 import { roadsHitTest, roadsMenuProvider } from './roadsMenu';
 
 export {
@@ -186,6 +184,5 @@ export const RoadsModule: EditorModule = {
   id: 'roads',
   title: 'Roads',
   kind: 'road',
-  PanelComponent: RoadsPanel,
   contextMenu: { hitTest: roadsHitTest, provider: roadsMenuProvider },
 };

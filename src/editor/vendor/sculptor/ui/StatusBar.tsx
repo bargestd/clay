@@ -4,6 +4,7 @@
 // as icons in a row (frames a second, selected, the history's steps, edits not saved), the status line, the Blocks
 // window and Isolate, and the view modes (Kobina, 15 Oct 2026: the bar cleaned up, the Play button gone: the toolbar has it;
 // 21 Oct 2026: white box became a segmented control of three, textured, white box and normals, as round swatches);
+// the line saying what to do next is the options bar's since 26 Dec 2026 (src/editor/frame/OptionsBar.tsx);
 // after the readouts, what is still being made (Kobina, 18 Oct 2026: src/editor/busy.ts).
 import { useEditor } from '@sculptor/state/store';
 import StatusToolbox from './StatusToolbox';
@@ -14,24 +15,6 @@ import { GameControls, LocationPin } from '../../../ui/GameStatus';
 import { useTools, type ViewMode } from '../../../tools';
 import { openBlocks } from '../../../blocksWindow';
 import { useBusy } from '../../../busy';
-
-/**
- * The old hint read "LMB sculpt/paint · drag to orbit" for every tool, which stopped being
- * true once navigation was restricted to the dedicated camera tools — a drag no longer
- * orbits while a tool is active. Telling the user otherwise is worse than saying nothing.
- */
-const navigationHint = (navMode: boolean, cameraMode: string, tool: string): string => {
-  if (navMode) {
-    return `${cameraMode} camera — drag to navigate · scroll to zoom`;
-  }
-  // Accra Flight: the game's mouse keeps the camera in every tool; a click (not a drag) is the tool's
-  if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
-    return 'click selects · Ctrl/⌘-click adds or takes out · drag orbits · right-drag pans · wheel zooms · Ctrl/⌘+Shift+0 frames the selection';
-  }
-  if (tool === 'blocks') return 'click a block · Ctrl/⌘-click adds or removes · Shift-click a range · Ctrl/⌘-drag a rectangle · I isolates';
-  if (tool === 'area.draw') return 'click the corners · Enter or double-click closes · Esc cancels';
-  return `${tool} — click to use · drag orbits · wheel zooms`;
-};
 
 /** Accra Flight (Kobina, 18 Oct 2026): what is still being made off the page (src/editor/busy.ts), after the readouts:
  *  a spinner, the oldest job's name and how many more (all of them in the tooltip) */
@@ -90,9 +73,6 @@ function EditSwitches() {
 }
 
 export default function StatusBar() {
-  const tool = useEditor((s) => s.activeTool);
-  const navMode = useEditor((s) => s.navMode);
-  const cam = useEditor((s) => s.cameraMode);
   const sel = useEditor((s) => s.selectedIds.length);
   const past = useEditor((s) => s.past.length);
   const editing = useEditor((s) => s.editing);
@@ -116,7 +96,7 @@ export default function StatusBar() {
       </span>
       {editing && <BusyNote />}
       {status && <span className="status-msg">{status}</span>}
-      <span className="push-right">{editing ? navigationHint(navMode, cam, tool) : ''}</span>
+      <span className="push-right" />
       {editing && <EditSwitches />}
       <GameControls />
       <StatusToolbox />

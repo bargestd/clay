@@ -1,5 +1,5 @@
 // A drawn road's pane as config (src/editor/ui/panel), out of Clay's Roads dock tab (its RoadsPanel.tsx, which now
-// draws this): the Roads tab is the creation band, the selected road's settings in every road's compact tabs
+// draws this): the options bar has what adds a road, Debug the network, and a road's Properties its settings in every road's compact tabs
 // (./roadTabs.ts: Road, Surface, Markings, Sides, Furniture; 18 Dec 2026) and the network read-out; a road's Properties
 // are the same for the road selected (Kobina, 18 Oct 2026: "externalise the road
 // dock tab one and make it available to the road properties panel"). What each control does is Clay's (its
@@ -224,38 +224,40 @@ export function roadSelectionItems(e: EntityBase, st: RoadPanelState): Items {
   ], { tone: 'selection', key: 'selected' })];
 }
 
-// ------------------------------------------------------------------ the Roads tab
-function createItems(newClass: RoadClassId, setNewClass: (c: RoadClassId) => void): Items {
-  return [group('Add to scene', [section('Create', [
-    select('Class', newClass, CLASS_OPTIONS, (v) => setNewClass(v as RoadClassId)),
-    button('＋ Road', () => addSplineRoad(newClass)),
-    button('＋ Roundabout', () => addRoundabout()),
-    button('＋ Car park', () => addCarPark()),
-    button('＋ Traffic signals', () => addSignalScheme(), { title: 'Signalises every junction that qualifies' }),
-  ])], { tone: 'create', key: 'create' })];
+// ------------------------------------------------------------------ what the Roads tab held
+/** the Road tool's options (Kobina, 26 Dec 2026: the Roads dock tab is gone): a road of a class, a roundabout, a car park
+ *  or the traffic signals, put down in the middle of the view */
+export function RoadCreate() {
+  const [cls, setCls] = useState<RoadClassId>('residential');
+  return (
+    <span className="fr-make">
+      <select aria-label="Class of road" title="Class of road" value={cls} onChange={(e) => setCls(e.target.value as RoadClassId)}>
+        {CLASS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <button type="button" onClick={() => addSplineRoad(cls)}>Add road</button>
+      <button type="button" onClick={() => addRoundabout()}>Add roundabout</button>
+      <button type="button" onClick={() => addCarPark()}>Add car park</button>
+      <button type="button" title="Puts signals at every junction that qualifies" onClick={() => addSignalScheme()}>Add traffic signals</button>
+    </span>
+  );
 }
 
 /** every road at once, not the selected one */
 function networkItems(report: RoadPanelState['report']): Items {
-  if (!report) return [section('Network', [note('No roads yet.', { inline: true })], { open: false, wide: true })];
+  if (!report) return [note('No roads drawn yet.', { inline: true })];
   const s = report.stats, f = s.furniture;
-  return [section('Network', [
+  return [
     row('Network', `${s.edges} edges · ${s.nodes} nodes · ${s.junctions} junctions · ${s.carParks} car parks (${s.bays} bays)`),
     row('Drawn', `${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} triangles · ${(s.surfaceVertices + s.markingVertices).toLocaleString()} vertices · rebuilt in ${s.buildMs.toFixed(1)} ms`),
     row('Furniture', `${f.curbedEdges} kerb runs · ${f.pavedBands} paved bands · ${f.busStops} bus stops · ${f.signalHeads} signal heads · ${f.plants} plants (${f.propInstances} instances in ${f.propDrawCalls} batches)`),
     ...report.skipped.map((x) => note(`skipped ${x.entityId}: ${x.reason}`, { inline: true, key: `skip:${x.entityId}` })),
     ...report.notes.map((n) => note(`capped ${n.what}: ${n.requested.toLocaleString()} requested, ${n.allowed.toLocaleString()} drawn`, { inline: true, key: `cap:${n.what}` })),
     button('⧉ Copy road graph JSON', () => { void navigator.clipboard?.writeText(JSON.stringify(report.graph)); }),
-  ], { open: false, wide: true })];
+  ];
 }
 
-/** Clay's Roads dock tab: the creation band, the selected road's bands, the network */
-export function RoadsDock() {
-  const selected = useSelectedEntities(), st = useRoadPanelState();
-  const [newClass, setNewClass] = useState<RoadClassId>('residential');
-  const road = selected.find((e) => e.kind === 'road');
-  return <Panel body items={[...createItems(newClass, setNewClass), ...(road ? roadSelectionItems(road, st) : []), divider(), ...networkItems(st.report)]} />;
-}
+/** the drawn roads' network, in Debug */
+export function RoadNetwork() { return <Panel items={networkItems(useRoadReport())} />; }
 
 /** a drawn road's Properties: the same bands as the tab's for the road selected (a hook: it reads the picked nodes) */
 export function roadsPanel(e: EntityBase): Items {

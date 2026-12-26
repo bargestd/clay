@@ -43,9 +43,10 @@ try {
   const groundAt = (sx, sy) => page.evaluate(([x, y]) => { const h = window.__accra.editor.host, p = h.pick(x, y); return p ? [p.x, -p.z] : null; }, [sx, sy]);
   const heights = (pts) => page.evaluate((q) => q.map(([x, y]) => window.__accra.editor.host.terrain.heightAt(x, y)), pts);
 
-  // the toolbar's Selection group
-  const group = await page.evaluate(() => [...document.querySelectorAll('.toolbar button')].some((b) => /Rectangular Select/.test(b.dataset.tip ?? '')));
-  check(group, 'the toolbar has the Selection group');
+  // the toolbox has the selections, in one of its families
+  let group = false;
+  for (const f of await page.locator('.fr-fam .fr-tl').all()) { await f.click(); group ||= (await page.locator('.fr-tray button[aria-label="Rectangular Select"]').count()) > 0; await page.keyboard.press('Escape'); }
+  check(group, 'the toolbox has the selections');
 
   // a rectangle dragged on the ground
   await page.evaluate(() => window.__accra.editor.store.getState().setTool('mask.rect'));

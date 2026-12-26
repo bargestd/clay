@@ -17,7 +17,8 @@ import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { timeOfDayFromSun } from '../../sound/ambience';
-import { EDITOR_LINE, FatLine } from '../fatLine';
+import { domePress, refreshDomes } from './soundDomes';
+import { from, type Emitter } from './soundEmitters';
 import { SoundPanel } from '@sculptor/modules/sound/SoundModule';
 import type { SoundPlace } from '../../data/worldEdits';
 
@@ -76,25 +77,21 @@ export function setZoneSounds(zone: string, list: SoundPlace[] | null): void {
 }
 
 // ------------------------------------------------------------------ the badges (the editor only)
-/** Clay's badge (an octahedron of 1.5 m) for every sound, and the selected one's radii drawn on the ground: made on
+/** Clay's badge (an octahedron of 1.5 m) for every sound: made on
  *  change, shown while the editor is open; nothing in play */
 class Badges {
   private group: THREE.Group | null = null;
   private mesh: THREE.InstancedMesh | null = null;
-  private rings: FatLine[] = [];
   private readonly geo = new THREE.OctahedronGeometry(1.5, 0);
   private readonly mat = new THREE.MeshBasicMaterial({ color: '#5ad2ff', transparent: true, opacity: 0.85, depthWrite: false });
 
   refresh(): void {
+    // (the reach of the picked one, and every dome that is on: ./soundDomes.ts)
+    refreshDomes();
     const s = useEditor.getState(), list = Object.values(s.entities).filter((e) => isSound(e) && shown(e));
     if (!list.length && !this.group) return;
     if (!this.group) { this.group = new THREE.Group(); this.group.name = 'editor_sounds'; host().scene.add(this.group); }
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.dispose(); this.mesh = null; }
-    if (!this.rings.length) {
-      this.rings = [new FatLine(96, EDITOR_LINE.reach, 3, 'editor_sound_reach'), new FatLine(96, EDITOR_LINE.core, 2.5, 'editor_sound_core')];
-      for (const r of this.rings) this.group.add(r.group);
-    }
-    for (const r of this.rings) r.visible = false;
     if (list.length) {
       const m = new THREE.InstancedMesh(this.geo, this.mat, list.length), o = new THREE.Object3D();
       list.forEach((e, i) => { const w = worldOf(e); o.position.set(w.x, w.y, w.z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
@@ -104,25 +101,21 @@ class Badges {
       this.mesh = m;
       this.group.add(m);
     }
-    // the selected one's reach: full volume within the green ring, silent past the yellow
-    const sel = s.selectedIds.length === 1 ? s.entities[s.selectedIds[0]] : null;
-    if (sel && isSound(sel)) {
-      const w = worldOf(sel), p = soundParamsFrom(sel.data);
-      [p.outerRadius, p.innerRadius].forEach((rad, k) => {
-        if (!(rad > 0)) return;
-        const n = 96, pts = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2, x = w.x + Math.cos(a) * rad, z = w.z + Math.sin(a) * rad;
-          pts.set([x, host().terrain.heightAt(x, -z) + 1.5, z], i * 3);
-        }
-        this.rings[k].through(pts, n, true);
-        this.rings[k].visible = true;
-      });
-    }
     this.group.visible = s.editing;
   }
 }
 const badges = new Badges();
+// (every sound shown: the rows', and the fishing beaches' own)
+from(() => {
+  const s = useEditor.getState(), out: Emitter[] = [];
+  for (const e of Object.values(s.entities)) {
+    if (!isSound(e) || !shown(e)) continue;
+    const w = worldOf(e);
+    out.push({ id: e.id, name: e.name, x: w.x, y: w.y, z: w.z, params: soundParamsFrom(e.data), entity: true });
+  }
+  for (const r of [...zones.values()].flat()) out.push({ id: r.id, name: r.name ?? soundSourceOrDefault(r.sourceId).name, x: r.x, y: host().terrain.heightAt(r.x, r.y) + (r.lift ?? LIFT), z: -r.y, params: soundParamsFrom(r as unknown as Record<string, unknown>), entity: false });
+  return out;
+});
 let lastSel: unknown = null, lastOn = false;
 useEditor.subscribe((s) => {
   if (s.selectedIds === lastSel && s.editing === lastOn) return;
@@ -181,6 +174,8 @@ export function soundModule(): AccraModule {
       sounds.delete(pidOf(e));
       flush();
     },
+    // (the picked sound's reach, dragged by its rings' handles)
+    pressAt: (probe) => domePress(probe),
     gizmo: (e) => (isSound(e) ? { translate: true, rotate: false, planar: false } : null),
     bounds(e, out) {
       if (!isSound(e)) return false;

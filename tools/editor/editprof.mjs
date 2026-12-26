@@ -42,13 +42,11 @@ try {
     edit: () => page.evaluate(async () => { await window.__accra.editor.setOpen(true); window.__accra.editor.store.getState().isolate([]); }),
     whitebox: () => page.evaluate(async () => {
       await window.__accra.editor.setOpen(true);
-      if (!document.querySelector('.toolbar button.tool-active .lucide-box') && ![...document.querySelectorAll('.toolbar button')].find((b) => b.textContent.includes('White box'))?.className.includes('tool-active')) {
-        [...document.querySelectorAll('.toolbar button')].find((b) => b.textContent.includes('White box')).click();
-      }
+      window.__accra.editor.tools.getState().set({ viewMode: 'white' });
     }),
     isolated: (key) => page.evaluate(async (k) => { await window.__accra.editor.setOpen(true); window.__accra.editor.store.getState().isolate([k]); }, key),
   };
-  const whiteOff = () => page.evaluate(() => { const b = [...document.querySelectorAll('.toolbar button')].find((x) => x.textContent.includes('White box')); if (b?.className.includes('tool-active')) b.click(); });
+  const whiteOff = () => page.evaluate(() => window.__accra.editor.tools.getState().set({ viewMode: 'textured' }));
 
   for (const pid of poses) {
     const p = POSES[pid];

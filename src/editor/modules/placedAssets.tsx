@@ -12,7 +12,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn } from '@sculptor/ui/controls';
 import { hashString } from '@sculptor/math/prng';
-import { assetStore, filterAssets, iconForCategory, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
+import { assetStore, filterAssets, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
 import { ASSET_GROUPS, groupById, resolveGroup, type AssetGroupDef } from '@sculptor/modules/assets/assetGroups';
 import { formatBytes, parseAssetPath } from '@sculptor/modules/assets/assetPath';
 import { entity, moduleOf, shown, teardown, worldOf } from '../accra';
@@ -462,7 +462,7 @@ export function AssetLibrary() {
       <div className="asset-cats">
         {cats.map((c) => (
           <button key={c} type="button" className={`asset-cat ${cat === c ? 'asset-cat-active' : ''}`} onClick={() => setCat(c)}>
-            {c === 'All' ? 'All' : `${iconForCategory(c)} ${c}`}
+            {c}
           </button>
         ))}
       </div>

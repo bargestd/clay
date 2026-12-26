@@ -11,6 +11,8 @@
 // the transform readouts for whatever the gizmo can move, and a bar each for the blocks, the place tools, the area
 // and the road surface; Clay's own road bars (Road, Paint Road) came back with its roads (14 Oct 2026), Add Spline
 // Road putting the road where you look. Clay's sculpt, paint, river, rock and power-line bars are gone with those tools.
+import { NextLine, ToolChip } from '../../../frame/OptionsBar';
+import { RoadCreate } from '../../../panels/roads';
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import RangeSlider from './RangeSlider';
@@ -369,7 +371,7 @@ export default function ToolOptions() {
         : needsSelection(tool === 'scale' ? 'stretch' : tool === 'rotate' ? 'turn' : tool);
     } else {
       const g = gizmoFor(e);
-      content = e.kind === 'road' && tool === 'select' ? <><span className="to-name">road</span>{editRoad(e)}</> : (
+      content = e.kind === 'road' && tool === 'select' ? <><span className="to-name">{e.name}</span>{editRoad(e)}</> : (
         <>
           <span className="to-name">{e.name}</span>
           {g?.translate && (tool === 'select' || tool === 'move') && posCol(e)}
@@ -415,7 +417,7 @@ export default function ToolOptions() {
       <>
         <span className="to-name">building</span>
         <MiniSelect label="Kind" value={t.buildingCategory} options={Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: `${c.label} · ${c.w}×${c.d} m · ${c.floors} fl` }))} onChange={(v) => t.set({ buildingCategory: v })} />
-        <Hint>click the ground to place one (or arm a kind in the Buildings panel) · then move, turn and stretch it with the gizmo · it is built like the city's own buildings, into the block's mesh</Hint>
+        <Hint>click the ground to place one (or pick a kind in Assets, Buildings) · then move, turn and stretch it with the gizmo · it is built like the city's own buildings, into the block's mesh</Hint>
       </>
     );
   } else if (tool === 'paint.texture') {
@@ -646,8 +648,8 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">road</span>
-        <Col title="Create"><MiniBtn onClick={addRoadHere}>＋ Add Spline Road</MiniBtn></Col>
-        {road ? editRoad(road) : <Hint>click a road to edit it · hold the toolbox button for Paint Road</Hint>}
+        <RoadCreate />
+        {road ? editRoad(road) : <Hint>click a road to edit it · Paint Road is in the toolbox, under Roads</Hint>}
       </>
     );
   } else if (tool === 'spline.road') {
@@ -711,5 +713,8 @@ export default function ToolOptions() {
   }
 
   // Accra Flight: while the ground is selected, every tool's options end with Deselect (src/editor/selection.tsx)
-  return <div className="tool-options">{content}<SelectionTail /></div>;
+  // (26 Dec 2026: the bar begins with the tool in hand and ends with what to do next: src/editor/frame/OptionsBar.tsx; a
+  // `.to-name` is shown only where it names what is picked)
+  const picked = !navMode && selected.length > 0 && (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale');
+  return <div className={`tool-options ${picked ? 'to-picked' : ''}`}><ToolChip />{content}<SelectionTail /><NextLine /></div>;
 }

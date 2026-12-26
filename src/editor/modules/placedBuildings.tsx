@@ -1,6 +1,6 @@
-// Buildings placed in the editor: Clay's Place Building (its categories, its Buildings panel) with the game's own kinds
+// Buildings placed in the editor: Clay's Place Building (its categories, their cards in Assets) with the game's own kinds
 // of building, built by the game's generators like any building of the city (src/gen/placedBuildings.ts) and merged
-// into the block's mesh. Arm a category in the Buildings panel (or the Place Building tool's bar) and click the ground;
+// into the block's mesh. Arm a category in Assets (or the Place Building tool's bar) and click the ground;
 // move, turn and stretch it with the gizmo (stretching changes its footprint and, upwards, its floors); its floors,
 // roof, walls and kind in Properties (src/editor/panels/building.tsx). A placed building can stand in for a hand-built
 // model: linked to one, the model stands where the building is placed, turned and stretched with it, and the
@@ -10,13 +10,13 @@ import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Section } from '@sculptor/ui/controls';
-import { Icon } from '@sculptor/ui/icons';
+import { hasIcon } from '@sculptor/ui/icons';
 import { entity, shown, teardown, worldOf } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { useTools } from '../tools';
+import { AssetCard } from '../ui/AssetCard';
 import { Note } from '../ui/props';
 import { placedHeight, placedRings } from '../../gen/placedBuildings';
 import { CTX, TYP } from '../../gen/typology';
@@ -203,27 +203,20 @@ export function placedOutline(e: EntityBase): number[] {
   return pts;
 }
 
-export function BuildingsPanel() {
-  const tool = useEditor((s) => s.activeTool);
-  const t = useTools();
-  const arm = (k: string) => { t.set({ buildingCategory: k }); useEditor.getState().setTool('place.building'); };
+/** every kind that can be placed, in Assets (Kobina, 26 Dec 2026: the Buildings dock tab "is like an assets browser, its
+ *  content should go to assets") */
+export function BuildingCards() {
+  const tool = useEditor((s) => s.activeTool), kind = useTools((s) => s.buildingCategory);
   const n = useEditor((s) => Object.values(s.entities).filter(isPlaced).length);
   return (
-    <div className="panel-body">
-      <Section title="Place Building" wide>
-        <div className="asset-grid">
-          {Object.entries(CATEGORIES).map(([k, c]) => (
-            <button key={k} type="button" className={`asset-card ${tool === 'place.building' && t.buildingCategory === k ? 'on' : ''}`}
-              title={`${c.label}: ${c.w} × ${c.d} m, ${c.floors} floor${c.floors === 1 ? '' : 's'}${c.clay ? ' (Clay\'s category)' : ''} · click to arm, then click the ground`}
-              onClick={() => arm(k)}>
-              <Icon name="building" size={18} />
-              <span className="asset-name">{c.label}</span>
-              <span className="asset-sub">{c.w} × {c.d} m · {c.floors} fl</span>
-            </button>
-          ))}
-        </div>
-      </Section>
+    <>
+      <div className="asset-grid">
+        {Object.entries(CATEGORIES).map(([k, c]) => (
+          <AssetCard key={k} id={`building:${k}`} icon={hasIcon(`g:${k}`) ? `g:${k}` : 'building'} label={c.label} sub={`${c.w} × ${c.d} m · ${c.floors} fl`}
+            on={tool === 'place.building' && kind === k} onClick={() => { useTools.getState().set({ buildingCategory: k }); useEditor.getState().setTool('place.building'); }} />
+        ))}
+      </div>
       <Note>{n} placed. They are built like the city's own buildings, into each block's one mesh; Entities → Placed buildings lists them.</Note>
-    </div>
+    </>
   );
 }

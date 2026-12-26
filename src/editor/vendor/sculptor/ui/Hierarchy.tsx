@@ -5,6 +5,8 @@ import { planMerge } from '@sculptor/state/mergeEntities';
 import { childIdsOf, type EntityMap } from '@sculptor/state/sceneGraph';
 import { Icon } from './icons';
 import { LayerRow } from './LayerRow';
+import type { EntityBase } from '@sculptor/core/types';
+import { lockedNow } from '../../../accra';
 import { openLayerMenu } from '../../../layerMenu';
 import { inspect, inspectionOf } from '../../../inspect';
 import { LayersFoot, findLayers, flattenFound, layerIndex, searchKey } from '../../../ui/LayerFilter';
@@ -18,6 +20,18 @@ import {
   type HierarchyRow,
 } from './hierarchyTree';
 import './hierarchy.css';
+
+/** Accra Flight: how many rows a parent holds, for the row under the pointer */
+const heldBy = (id: string): number => childIdsOf(id, useEditor.getState().entities).length;
+
+/** Accra Flight: hidden, by its own eye or by that of anything it is in. Wider than `shown` (src/editor/accra.ts), which
+ *  leaves out the parents that hide their contents in a way of their own (the sky, the sea, the city's layers, street
+ *  life): their rows looked untouched when the parent was hidden (Kobina, 26 Dec 2026) */
+function outOfSight(e: EntityBase): boolean {
+  const all = useEditor.getState().entities;
+  for (let c: EntityBase | undefined = e, n = 0; c && n < 16; n++) { if (!c.visible) return true; c = c.parentId ? all[c.parentId] : undefined; }
+  return false;
+}
 
 /**
  * Tooltip wording for the two actions that sweep the whole selection.
@@ -494,6 +508,9 @@ export default function Hierarchy() {
             }}
             // Accra Flight: a row that can be looked at alone (src/editor/inspect.tsx)
             onInspect={inspectionOf(row.entity) ? (r) => void inspect(r.id) : undefined}
+            countOf={heldBy}
+            hidden={outOfSight(row.entity)}
+            held={!row.entity.locked && lockedNow(row.entity)}
             onDragStart={onDragStart}
             onDragOver={onDragOver}
             onDrop={onDrop}

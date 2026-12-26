@@ -2,10 +2,8 @@
 // card arms its place tool with that kind; a drag drops one where it lands. The footbridge designs here; extensions
 // add their sections (the plants: src/editor/ext/plants). A placed asset's Properties are src/editor/panels/asset.tsx
 // (its record, drawing and library: src/editor/modules/placedAssets.tsx).
-import type { DragEvent } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Section } from '@sculptor/ui/controls';
-import { Icon } from '@sculptor/ui/icons';
 import { placeAtPoint } from '@sculptor/modules/placement';
 import type { AccraModule } from '../accra';
 import { useTools } from '../tools';
@@ -17,6 +15,8 @@ import { placeCar } from '../carLibrary';
 import { DESIGNS } from '../../roads/footbridge';
 import type { FootbridgeStyle } from '../../roads/types';
 import { assetSectionList } from '../extensions';
+import { AssetCard } from '../ui/AssetCard';
+import { BuildingCards } from './placedBuildings';
 import { afloat, AssetLibrary, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
 
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */
@@ -24,29 +24,13 @@ export function placeAsset(id: string, point: readonly number[]): void {
   const [kind, arg] = id.split(':');
   const t = useTools.getState();
   if (kind === 'plant') { t.set({ plantSpecies: Number(arg) }); placeAtPoint('place.plant', point[0], point[1], point[2]); }
-  else if (kind === 'building') placeAtPoint('place.building', point[0], point[1], point[2]);
+  else if (kind === 'building') { if (arg) t.set({ buildingCategory: arg }); placeAtPoint('place.building', point[0], point[1], point[2]); }
   else if (kind === 'asset') placeLibraryAsset(id.slice(6), point);
   else if (kind === 'footbridge') { t.set({ bridgeStyle: arg in DESIGNS ? arg as FootbridgeStyle : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
   else if (kind === 'car' && arg) placeCar(arg, 0, point);
 }
 
-export function AssetCard({ id, icon, label, sub, on, off, onClick }: { id: string; icon: string; label: string; sub?: string; on?: boolean; off?: string; onClick?: () => void }) {
-  return (
-    <button
-      type="button"
-      className={`asset-card ${on ? 'on' : ''}`}
-      disabled={!!off}
-      title={off ?? `${label}: click to arm, or drag into the view`}
-      draggable={!off}
-      onDragStart={(e: DragEvent) => { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; }}
-      onClick={onClick}
-    >
-      <Icon name={icon} size={18} />
-      <span className="asset-name">{label}</span>
-      {sub && <span className="asset-sub">{sub}</span>}
-    </button>
-  );
-}
+export { AssetCard };
 
 function AssetsPanel() {
   const tool = useEditor((s) => s.activeTool);
@@ -54,17 +38,9 @@ function AssetsPanel() {
   const t = useTools();
   return (
     <div className="panel-body">
-      <Section title="Asset Library" wide>
-        <AssetLibrary />
-      </Section>
+      <div className="section"><AssetLibrary /></div>
       {assetSectionList().map((sec) => <Section key={sec.title} title={sec.title}><sec.Component /></Section>)}
-      <Section title="Buildings">
-        <div className="asset-grid">
-          <AssetCard id="building" icon="place.building" label="Place Building" sub="Clay's and Accra's kinds" on={tool === 'place.building'}
-            onClick={() => setTool('place.building')} />
-        </div>
-        <Note>Every kind is in the Buildings panel; they are built like the city's own.</Note>
-      </Section>
+      <Section title="Buildings"><BuildingCards /></Section>
       <Section title="People">
         <PeopleAssets />
         <Note>The street's Sketchfab people's faces, hairstyles and outfits. Click one to edit it in the people library: a change shows on everyone who wears it.</Note>

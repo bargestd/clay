@@ -5,8 +5,12 @@
 // city's layers, each switched on the live page; the world's switches (the trees) and the copyright link (a modal) are
 // here too (Kobina, 15 Oct 2026: moved off the status bar). The render scale that holds the screen's rate has its switch
 // here, with what it is doing beside it (Kobina, 4 Dec 2026: "make it togglable and toggle available in debug panel").
+// Every group is shut at first and a field finds any of them (Kobina, 26 Dec 2026); the keys are in Settings.
 import { useEffect, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
+import { DebugSearch } from '../../../frame/DebugSearch';
+import { SoundDebug } from '../../../frame/SoundDebug';
+import { RoadNetwork } from '../../../panels/roads';
 import { Section, Toggle, Slider, Select } from './controls';
 import { host } from '../../../host';
 import { LABEL_KINDS } from '../../../../ui/labels';
@@ -54,17 +58,17 @@ export default function DebugPanel() {
   };
 
   return (
-    <div className="panel-body">
+    <DebugSearch>
       <p className="debug-credits">
         <button type="button" className="link" onClick={() => useTools.getState().set({ creditsOpen: true })}>© Copyright and map data</button>
       </p>
       {/* (the switches extensions add: the trees) */}
       {statusControlList().length > 0 && (
-        <Section title="World">
+        <Section title="World" defaultOpen={false}>
           <div className="debug-switches">{statusControlList().map((C, i) => <C key={i} />)}</div>
         </Section>
       )}
-      <Section title="Labels">
+      <Section title="Labels" defaultOpen={false}>
         <Toggle label="Labels (L)" value={labelsOn} onChange={(v) => setLabels(v)} />
         <div className={`kinds ${labelsOn ? '' : 'off'}`}>
           {LABEL_KINDS.map((k) => (
@@ -77,18 +81,20 @@ export default function DebugPanel() {
           ))}
         </div>
       </Section>
-      <Section title="Frame rate">
+      <Section title="Frame rate" defaultOpen={false}>
         <Toggle label="Hold the screen's rate (render scale)" value={hold} onChange={(v) => { h.frameHold.setEnabled(v); setHold(v); setHoldNote(h.frameHold.status().note); }} />
         <div className="kv"><span>Now</span><b>{holdNote}</b></div>
       </Section>
-      <Section title="Overlays">
+      <Section title="Overlays" defaultOpen={false}>
         <Toggle label="Performance overlay (P)" value={perf} onChange={(v) => { if (v !== h.perf.visible) h.perf.toggle(); setPerf(v); }} />
         <Toggle label="Block grid (while editing)" value={debug.showGrid} onChange={(v) => setDebug({ showGrid: v })} />
         <Toggle label="Street life" value={life} onChange={(v) => { h.life()?.setEnabled(v); setLife(v); }} />
       </Section>
+      {/* (how far each sound carries, over the view: Kobina, 26 Dec 2026) */}
+      <Section title="Sound" defaultOpen={false}><SoundDebug /></Section>
       {/* (the sections modules add: Street paths' layers) */}
       {debugSectionList().map((d) => (
-        <Section key={d.title} title={d.title} defaultOpen={d.open ?? true}><d.Component /></Section>
+        <Section key={d.title} title={d.title} defaultOpen={false}><d.Component /></Section>
       ))}
       <Section title="Terrain" defaultOpen={false}>
         <Slider label="Relief × (roads and buildings keep true heights)" value={exag} min={1} max={6} step={0.5} onChange={(v) => { h.setTerrain({ exag: v }); setExag(v); }} />
@@ -111,22 +117,11 @@ export default function DebugPanel() {
           />
         ))}
       </Section>
+      <Section title="Drawn roads" defaultOpen={false}><RoadNetwork /></Section>
       <Section title="Scene Info" defaultOpen={false}>
         <div className="kv"><span>Preset</span><b>{h.q.preset}</b></div>
         <div className="kv"><span>Editor entities</span><b>{entityCount}</b></div>
       </Section>
-      <Section title="Keyboard Shortcuts" defaultOpen={false}>
-        <div className="kv"><span>W A S D · Q E</span><b>fly · down / up (editing: W A X D · Q Space)</b></div>
-        <div className="kv"><span>Shift · + / −</span><b>boost · speed</b></div>
-        <div className="kv"><span>N · P · L · T</span><b>night · perf · labels · editor</b></div>
-        <div className="kv"><span>/</span><b>Fly-to search</b></div>
-        <div className="kv"><span>V / M / R / S</span><b>select / move / turn / stretch</b></div>
-        <div className="kv"><span>P · L · F · E · B</span><b>raise · lower · flatten · smooth · paint</b></div>
-        <div className="kv"><span>G · I · Ctrl/⌘+Shift+0</span><b>blocks · isolate · frame the selection</b></div>
-        <div className="kv"><span>Ctrl+Z / Ctrl+Y</span><b>undo / redo</b></div>
-        <div className="kv"><span>Ctrl+D / Ctrl+S</span><b>duplicate / save</b></div>
-        <div className="kv"><span>Del / Esc</span><b>delete / deselect</b></div>
-      </Section>
-    </div>
+    </DebugSearch>
   );
 }

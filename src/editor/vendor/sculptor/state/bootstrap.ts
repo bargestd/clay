@@ -15,13 +15,9 @@
 import { useEditor } from './store';
 import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/viewport/zoomShortcut';
 import { seedScene } from '../../../seed';
-import { saveAll } from '../../../actions';
-import { toggleBlocks } from '../../../blocksWindow';
-import { toolOfKey } from '../../../toolKeys';
-import { toolBlocked } from '../../../toolAvailability';
-import { SCULPT_RADIUS_MAX } from '@sculptor/modules/terrain/sculpt';
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+import { run } from '../../../frame/commands';
+import { actionOf, comboOf } from '../../../frame/keys';
+import { closeModal, useOpenNow } from '../../../frame/prefs';
 
 export function bootstrapScene() {
   const s = useEditor.getState();
@@ -29,14 +25,6 @@ export function bootstrapScene() {
   const entities = seedScene();
   useEditor.setState({ entities, order: Object.values(entities).filter((e) => !e.parentId).map((e) => e.id) });
 }
-
-// Accra Flight: the brushes go from half a metre (the sliders' bottom) to the sliders' top; [ and ] step by Clay's
-// 4 m above 8 m, by half a metre below it (a 4 m step from 2 m would skip the small brushes)
-const BRUSH_MIN = 0.5;
-const BRUSH_MAX = SCULPT_RADIUS_MAX;
-const BRUSH_STEP = 4;
-const stepDown = (r: number) => (r > 8 ? r - BRUSH_STEP : r - 0.5);
-const stepUp = (r: number) => (r >= 8 ? r + BRUSH_STEP : r + 0.5);
 
 function isTyping() {
   const el = document.activeElement as HTMLElement | null;
@@ -49,18 +37,9 @@ function isTyping() {
 let hotkeysInstalled = false;
 
 /**
- * Global keyboard shortcuts, while the editor is open. Single-key bindings are
- * ignored while typing in a field; modifier combos (undo/redo/save) work everywhere.
- *
- *   V/M/R/S  select / move / rotate / scale (stretch)
- *   B paint ground · P raise · L lower · F flatten · E smooth (Clay's brush keys) · K dropped kerb
- *   (all of these from src/editor/toolKeys.ts)
- *   G the Blocks window, open and closed · I isolate the picked blocks (again: show the whole city)
- *   O / H / F  camera: orbit / pan(hand) / fly · Z zoom (scrubby)
- *   Ctrl+Shift+0 frame the selection
- *   [ / ]    brush radius  + / -
- *   Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y   undo / redo
- *   Ctrl+D duplicate · Ctrl+S save · Del delete · Esc deselect
+ * Global keyboard shortcuts, while the editor is open. Single keys are ignored while typing in a field; the ones with
+ * Ctrl or ⌘ work everywhere. Which key does what is the keymap (src/editor/frame/keys.ts), shown and changed in
+ * Settings; the zoom chords and Esc are fixed.
  */
 export function installHotkeys() {
   if (hotkeysInstalled) return; // survive StrictMode double-mount
@@ -70,7 +49,6 @@ export function installHotkeys() {
     const s = useEditor.getState();
     if (!s.editing) return;
     const meta = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
 
     if (meta) {
       /**
@@ -89,37 +67,23 @@ export function installHotkeys() {
         applyZoomCommand(getZoomApi(), zoom);
         return;
       }
-      if (k === 'z' && !e.shiftKey) { e.preventDefault(); s.undo(); }
-      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); s.redo(); }
-      else if (k === 's') { e.preventDefault(); void saveAll(); }
-      else if (k === 'd') { e.preventDefault(); s.duplicateEntities(s.selectedIds); }
-      return;
     }
 
-    if (isTyping()) return;
-
-    // a tool's key (the transform tools, Clay's brushes, Zoom, Dropped Kerb: src/editor/toolKeys.ts); one this page
-    // cannot use says why
-    const tool = e.altKey ? undefined : toolOfKey(k);
-    if (tool) {
-      const why = toolBlocked(tool);
-      if (why) s.setStatus(`Not available here: ${why}`); else s.setTool(tool);
+    // (everything else is the keymap's: src/editor/frame/keys.ts, changed in Settings; what each does, commands.ts)
+    const combo = comboOf(e);
+    if (combo === 'Esc') {
+      if (isTyping()) return;
+      if (useOpenNow.getState().modal) { closeModal(); return; }
+      s.select([]); s.setTool('select');
       return;
     }
-    switch (k) {
-      // the grid
-      case 'g': toggleBlocks(); break;
-      case 'i': if (s.isolated.length) s.showWholeCity(); else s.isolate(s.blocks); break;
-      // camera modes (Clay's keys; the game's own flight keys work in every mode: W A X D, Q down, Space up)
-      case 'o': s.setCameraMode('orbit'); break;
-      case 'h': s.setCameraMode('pan'); break;
-      // brush radius — [ decreases, ] increases
-      case '[': s.setBrush({ radius: clamp(stepDown(s.brush.radius), BRUSH_MIN, BRUSH_MAX) }); break;
-      case ']': s.setBrush({ radius: clamp(stepUp(s.brush.radius), BRUSH_MIN, BRUSH_MAX) }); break;
-      // selection
-      case 'escape': s.select([]); s.setTool('select'); break;
-      default:
-        if (e.key === 'Delete' || e.key === 'Backspace') s.removeEntities(s.selectedIds);
-    }
+    // (a key alone belongs to a field being typed in; one with Ctrl or ⌘ works everywhere)
+    if (!meta && isTyping()) return;
+    const at = actionOf(combo);
+    if (!at) return;
+    // (a window of the frame over the view: the tools' single keys wait for it to close)
+    if (!meta && useOpenNow.getState().modal) return;
+    if (meta) e.preventDefault();
+    run(at);
   });
 }

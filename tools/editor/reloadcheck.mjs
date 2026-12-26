@@ -34,10 +34,10 @@ try {
   const shot = async (name) => { await page.waitForTimeout(400); await page.screenshot({ path: join(out, name + '.jpg'), type: 'jpeg', quality: 85 }); console.log('  shot', name); };
 
   if (steps.has('flyout')) {
-    const grp = page.locator('.tool-group-btn', { has: page.locator('button[title^="Rectangular Select"]') });
-    await grp.locator('.tgb-tri').click();
+    const grp = page.locator('.fr-fam').first();
+    await grp.locator('.fr-tl').click();
     await page.waitForTimeout(300);
-    const items = await grp.locator('.tgb-item span').allTextContents();
+    const items = (await grp.locator('.fr-tray button span').allTextContents()).filter((t) => /Select$/.test(t));
     check(items.join('|') === 'Rectangular Select|Elliptical Select|Polygonal Select', `the flyout lists the names (${items.join(', ')})`);
     await shot('1-flyout');
     await page.keyboard.press('Escape');
@@ -86,7 +86,7 @@ try {
     const fresh = new Set();
     page.context().on('request', (r) => { if (/[?&]reload=\d/.test(r.url())) fresh.add(r.url().replace(/^.*\/data\/v1\//, '').replace(/\?.*$/, '')); });
     const t0 = Date.now();
-    await page.locator('.toolbar button[title^="Reload the city"]').click();
+    await page.locator('.fr-mark').click(); await page.locator('.ctx-item', { hasText: 'Reload the city' }).click();
     await page.waitForTimeout(300);
     const veil = await page.locator('.reload-veil').count();
     await page.keyboard.press('KeyT');           // must go nowhere
@@ -115,7 +115,7 @@ try {
     const layer = (k) => page.evaluate((k) => { const l = window.__accra.stats().layers[k]; return l ? { ready: l.ready, items: l.items, tris: l.tris } : null; }, k);
     const before = { lm: await layer('landmark'), veg: await layer('veg') };
     await shot('6-landmark-before');
-    await page.locator('.toolbar button[title^="Reload the city"]').click();
+    await page.locator('.fr-mark').click(); await page.locator('.ctx-item', { hasText: 'Reload the city' }).click();
     await page.waitForFunction(() => !document.querySelector('.reload-veil'), null, { timeout: 150000, polling: 200 });
     await page.evaluate(() => window.__accra.idle(60000));
     const after = { lm: await layer('landmark'), veg: await layer('veg') };

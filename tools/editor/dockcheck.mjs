@@ -1,127 +1,68 @@
-// Kobina, 16 Oct 2026: the side columns' tab groups as two rows, "contextual header row, and a row containing the 2
-// columns like exists now, tab bar and tab pane"; minimised, "hide the header text but keep the header container to
-// prevent unneeded movement". Checked on the real GPU against a dev server:
-//   layout    each side's header spans its rail and its pane; the rail and the pane start under it; no header left in
-//             the panes; the viewport reaches the top
-//   collapse  minimised from the header's button: the header stays, empty, as wide as the rail, and the rail's icons do
-//             not move; a click on the rail brings the group and its title back (both sides)
-//   resize    the left column dragged wider takes its header with it; the floor strip dragged taller
-//   play      out of the editor the viewport fills the workspace
-// Nothing is saved (a fresh browser profile: the dock layout it changes is its own). Screenshots into
-// docs/screens/<out>/ (kept out of git).
-//   node tools/editor/dockcheck.mjs [--base=http://localhost:5191/] [--out=editor-dock]
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { ROOT, launchGpuBrowser } from '../lib.mjs';
+// The editor's frame (src/editor/frame, Kobina 26 Dec 2026), checked on the real GPU against a dev server:
+//   layout    top bar, options bar, then the list, the view, the dock's panels and its one rail, with no gap between
+//   rail      a tab shut and shown from the rail; the tab showing is grey, never orange
+//   windows   a tab popped out leaves the rail; its window dropped on a group docks it; a tab dragged into the view pops out
+//   dismiss   a dismissed tab stays away until it is asked for by name
+//   resize    the dock dragged wider
+//   play      out of the editor the view fills the workspace
+// Nothing is saved (a fresh browser profile). Ends in under a minute.
+//   node tools/editor/dockcheck.mjs [--base=http://localhost:5191/]
+import { launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://localhost:5191/';
-const out = join(ROOT, 'docs/screens', args.out ?? 'editor-dock');
-await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
 const errors = [], fail = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fail.push(what); };
 const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
 try {
-  const page = await browser.newPage({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}?q=high#@5.5466,-0.1893,90,20,-55`);
-  await page.waitForFunction(() => window.__accra?.editor, null, { timeout: 180000, polling: 250 });
-  await page.evaluate(() => window.__accra.idle(90000));
+  await page.goto(`${base}?q=low&qset=engineVoices:0,sfxVoices:0#@5.5466,-0.1893,90,20,-55`);
+  await page.waitForFunction(() => window.__accra?.editor, null, { timeout: 45000, polling: 250 });
   await page.keyboard.press('KeyT');
-  await page.waitForTimeout(1500);
-  const shot = async (name, clip) => { await page.waitForTimeout(300); await page.screenshot({ path: join(out, name + (clip ? '.png' : '.jpg')), ...(clip ? { clip } : { type: 'jpeg', quality: 85 }) }); console.log('  shot', name); };
-  // every box that matters, in page pixels
-  const boxes = () => page.evaluate(() => {
-    const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, text: e.textContent.trim() }; };
-    const icons = (side) => [...document.querySelectorAll(`.dock-rail-${side} .dock-rail-tab`)].map((e) => Math.round(e.getBoundingClientRect().top));
-    return {
-      ws: r('.workspace'), view: r('.viewport-host'),
-      headL: r('.dock-head-left'), railL: r('.dock-rail-left'), colL: r('.left-dock'), iconsL: icons('left'),
-      headR: r('.dock-head-right'), railR: r('.dock-rail-right'), colR: r('.right-dock'), iconsR: icons('right'),
-      strip: r('.dock-strip'), paneHeaders: document.querySelectorAll('.left-dock .dock-group-header, .right-dock .dock-group-header').length,
-    };
-  });
+  await page.waitForSelector('.fr-rail .fr-tl');
+  const box = (sel) => page.locator(sel).first().boundingBox();
+  const tabs = () => page.locator('.fr-rail .fr-tl').count(), wins = () => page.locator('.dfw').count();
+  const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.waitForTimeout(80); await page.mouse.up(); await page.waitForTimeout(350); };
 
-  // layout
-  const a = await boxes();
-  for (const [s, head, rail, col] of [['left', a.headL, a.railL, a.colL], ['right', a.headR, a.railR, a.colR]]) {
-    const x0 = s === 'left' ? rail.x : col.x, x1 = s === 'left' ? col.r : rail.r;
-    check(head && near(head.y, a.ws.y) && near(head.x, x0) && near(head.r, x1) && near(head.h, 35),
-      `${s}: the header spans the rail and the pane (${head?.x}..${head?.r} over ${x0}..${x1}, ${head?.h} px tall, "${head?.text}")`);
-    check(near(rail.y, head.b) && near(col.y, head.b), `${s}: the rail and the pane start under it (rail ${rail.y}, pane ${col.y}, header ends ${head.b})`);
-  }
-  const titleL = await page.evaluate(() => document.querySelector('.dock-head-left .dock-group-title').getBoundingClientRect().left);
-  check(near(titleL, a.colL.x + 11), `left: the glyph over the rail, the title where the pane's padding starts (${titleL} vs ${a.colL.x + 11})`);
-  check(a.paneHeaders === 0, `no header left inside the side panes (${a.paneHeaders})`);
-  check(near(a.view.y, a.ws.y), `the viewport reaches the top (${a.view.y} vs ${a.ws.y})`);
-  check(!!a.strip && near(a.strip.x, a.colL.x) && near(a.strip.r, a.colR.r) && near(a.railL.b, a.ws.b), 'the floor strip runs under both columns, between the rails, and the rails run past it');
-  await shot('1-open');
-  await shot('1-open-left', { x: 0, y: 40, width: 420, height: 220 });
-  await shot('1-open-right', { x: 1180, y: 40, width: 420, height: 220 });
+  const [top, opts, ws, list, view, dock, rail] = await Promise.all(['.fr-top', '.tool-options', '.workspace', '.fr-list', '.viewport-host', '.right-dock', '.fr-rail'].map(box));
+  check(near(top.y + top.height, opts.y) && near(opts.y + opts.height, ws.y), 'the bars sit one under the other');
+  check(near(list.x, 0) && near(list.x + list.width, view.x) && near(view.x + view.width, dock.x) && near(dock.x + dock.width, rail.x) && near(rail.x + rail.width, 1600), 'list, view, panels and rail fill the width');
 
-  // collapse and back, both sides
-  for (const side of ['left', 'right']) {
-    const k = side === 'left' ? 'L' : 'R', before = await boxes();
-    const title = before['head' + k].text;
-    // the minimise button shows while the pane or the header is pointed at
-    const btn = page.locator(`.dock-head-${side} .dock-group-action`);
-    const opacity = () => btn.evaluate((e) => getComputedStyle(e.parentElement).opacity);
-    const col = before['col' + k];
-    await page.mouse.move((col.x + col.r) / 2, col.y + 300);
-    await page.waitForTimeout(300);
-    const overPane = await opacity();
-    await page.mouse.move(before.view.x + 200, before.view.y + 300);
-    await page.waitForTimeout(300);
-    const away = await opacity();
-    await page.hover(`.dock-head-${side}`);
-    await page.waitForTimeout(300);
-    const shown = await opacity();
-    check(overPane === '1' && away === '0' && shown === '1', `${side}: the minimise button shows over the pane (${overPane}) and the header (${shown}), not elsewhere (${away})`);
-    await btn.click();
-    await page.waitForTimeout(400);
-    const c = await boxes();
-    const head = c['head' + k], rail = c['rail' + k];
-    check(c['col' + k] === null, `${side}: the minimise button shuts the pane`);
-    check(head && near(head.h, 35) && near(head.w, rail.w) && head.text === '', `${side}: the header stays, empty, as wide as the rail (${head?.w} x ${head?.h}, "${head?.text}")`);
-    check(near(rail.y, before['rail' + k].y) && c['icons' + k].join() === before['icons' + k].join(), `${side}: the rail and its icons did not move (${c['icons' + k].join(',')})`);
-    await shot(`2-collapsed-${side}`, side === 'left' ? { x: 0, y: 40, width: 420, height: 220 } : { x: 1180, y: 40, width: 420, height: 220 });
-    await page.locator(`.dock-rail-${side} .dock-rail-cluster-top .dock-rail-tab[title="${title}"]`).click();
-    await page.waitForTimeout(400);
-    const d = await boxes();
-    check(d['col' + k] && d['head' + k].text === title && near(d['head' + k].w, before['head' + k].w), `${side}: a click on the rail brings it back, "${d['head' + k].text}"`);
-  }
+  const on = page.locator('.fr-rail .fr-tl.on').first();
+  const [r, g, b] = (await on.evaluate((e) => getComputedStyle(e).backgroundColor)).match(/[\d.]+/g).map(Number);
+  check(near(r, g, 6) && near(g, b, 6), `the tab showing is grey (${r}, ${g}, ${b})`);
+  const id = await on.getAttribute('data-dock-tab'), tab = page.locator(`.fr-rail [data-dock-tab="${id}"]`), n = await tabs();
+  await tab.click(); await page.waitForTimeout(200);
+  check((await page.locator('.right-dock').count()) === 0, 'a click on the tab showing shuts its panel');
+  await tab.click(); await page.waitForTimeout(200);
+  check((await page.locator('.right-dock').count()) === 1, 'another shows it');
 
-  // resize: the left column wider, the strip taller
-  {
-    const b0 = await boxes();
-    const rz = await page.locator('.dock-resizer-left').boundingBox();
-    await page.mouse.move(rz.x + rz.width / 2, rz.y + 300);
-    await page.mouse.down();
-    await page.mouse.move(rz.x + rz.width / 2 + 30, rz.y + 300, { steps: 3 });
-    await page.mouse.move(rz.x + rz.width / 2 + 60, rz.y + 300, { steps: 3 });
-    await page.mouse.up();
-    await page.waitForTimeout(300);
-    const b1 = await boxes();
-    check(near(b1.colL.w - b0.colL.w, 60, 2) && near(b1.headL.r, b1.colL.r), `the left column dragged 60 px wider: ${b0.colL.w} -> ${b1.colL.w}, its header to ${b1.headL.r}`);
-    const sz = await page.locator('.dock-resizer-strip').boundingBox();
-    await page.mouse.move(sz.x + 400, sz.y + sz.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(sz.x + 400, sz.y + sz.height / 2 - 20, { steps: 3 });
-    await page.mouse.move(sz.x + 400, sz.y + sz.height / 2 - 40, { steps: 3 });
-    await page.mouse.up();
-    await page.waitForTimeout(300);
-    const b2 = await boxes();
-    check(near(b2.strip.h - b1.strip.h, 40, 2) && near(b2.colL.b + 6, b2.strip.y, 1), `the strip dragged 40 px taller: ${b1.strip.h} -> ${b2.strip.h}`);
-    await shot('3-resized');
-  }
+  let t = await tab.boundingBox();
+  await drag([t.x + 15, t.y + 15], [700, 500]);
+  check((await wins()) === 1 && (await tabs()) === n - 1, 'a tab dragged into the view is a window, and leaves the rail');
+  const to = await box('.fr-rail .fr-cl'), w = await box('.dfw');
+  await drag([w.x + 60, w.y + 12], [to.x + to.width / 2, to.y + to.height / 2]);
+  check((await wins()) === 0 && (await tabs()) === n, 'its window dropped on a group is docked again');
 
-  // play
+  await page.evaluate(async (tabId) => { const d = (await import('/src/editor/frame/dock.ts')).useDock.getState(); d.dismiss(tabId); d.reveal(tabId); }, id);
+  await page.waitForTimeout(200);
+  check((await tabs()) === n - 1, 'a dismissed tab does not come back on its own');
+  await page.evaluate(async (tabId) => (await import('/src/editor/frame/dock.ts')).useDock.getState().show(tabId), id);
+  await page.waitForTimeout(200);
+  check((await tabs()) === n, 'and does when it is ticked');
+
+  const z = await box('.right-dock .dock-resizer'), w0 = (await box('.right-dock')).width;
+  await drag([z.x + z.width / 2, z.y + 300], [z.x + z.width / 2 - 60, z.y + 300]);
+  const w1 = (await box('.right-dock')).width;
+  check(near(w1 - w0, 60, 3), `the dock dragged 60 px wider (${w0} -> ${w1})`);
+
   await page.keyboard.press('KeyT');
-  await page.waitForTimeout(800);
-  const p = await boxes();
-  check(!p.headL && !p.railL && near(p.view.y, p.ws.y) && near(p.view.h, p.ws.h) && near(p.view.w, p.ws.w), `in play the viewport fills the workspace (${p.view.w} x ${p.view.h} of ${p.ws.w} x ${p.ws.h})`);
+  await page.waitForTimeout(600);
+  const pv = await box('.viewport-host'), pw = await box('.workspace');
+  check(near(pv.width, pw.width) && near(pv.height, pw.height), 'in play the view fills the workspace');
 } finally {
   await browser.close();
 }

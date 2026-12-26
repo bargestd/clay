@@ -137,9 +137,7 @@ function SoundLibrary() {
       <p className="hint">
         {/* Accra Flight: where it lands */}
         {filtered.length} of {SOUND_CATALOGUE.length} · click a tile to drop an emitter where the view
-        looks (or arm the Sound tool and click the ground), then move it with the transform gizmo. There are
-        no audio files in this project yet, so each preset is a named source with a suggested reach — the
-        world stores which one plays where.
+        looks (or arm the Sound tool and click the ground), then move it with the transform gizmo. Debug, Sound shows how far each one carries.
       </p>
     </Section>
   );

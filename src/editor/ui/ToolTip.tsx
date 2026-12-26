@@ -6,20 +6,23 @@
 // the pointer leaving puts it away. Portalled to the body, in the hint cards' look (.hint-pop), so it is never clipped.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useFrame } from '../frame/prefs';
 
-export interface Tip { name: string; key?: string; hint?: string; off?: string }
+export interface Tip { name: string; key?: string; hint?: string; off?: string; side?: 'right' | 'left' }
 
 /** the attributes that give an element its tooltip (and its accessible name) */
 export function tipAttrs(t: Tip): Record<string, string | undefined> {
-  return { 'data-tip': t.name, 'data-tip-key': t.key, 'data-tip-hint': t.hint, 'data-tip-off': t.off, 'aria-label': t.name };
+  return { 'data-tip': t.name, 'data-tip-key': t.key, 'data-tip-hint': t.hint, 'data-tip-off': t.off, 'data-tip-side': t.side, 'aria-label': t.name };
 }
 
-const FIRST_MS = 450;
+/** how long it rests first, by Settings (none: never) */
+const FIRST_MS = { on: 90, slow: 600, off: 0 };
 /** a tooltip put away less than this long ago: the next one shows at once */
 const WARM_MS = 400;
 
 const tipOf = (el: HTMLElement): Tip => ({
   name: el.dataset.tip ?? '', key: el.dataset.tipKey || undefined, hint: el.dataset.tipHint || undefined, off: el.dataset.tipOff || undefined,
+  side: (el.dataset.tipSide as Tip['side']) || undefined,
 });
 
 export default function ToolTips() {
@@ -46,9 +49,11 @@ export default function ToolTips() {
       clearTimeout(timer);
       if (!el || el === pressed) { hide(); return; }
       pressed = null;
+      const tips = useFrame.getState().tips;
+      if (tips === 'off') return;
       // (one showing, or put away a moment ago: this one at once)
       if (showing || performance.now() - hidAt < WARM_MS) show(el);
-      else timer = window.setTimeout(() => show(el), FIRST_MS);
+      else timer = window.setTimeout(() => show(el), FIRST_MS[tips]);
     };
     const onDown = (e: PointerEvent) => { pressed = (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null; hide(); };
     const onLeave = (e: PointerEvent) => { if (!e.relatedTarget) { over = null; hide(); } };
@@ -74,6 +79,11 @@ export default function ToolTips() {
     const el = card.current;
     if (!now || !el) { setPos(null); return; }
     const w = el.offsetWidth, h = el.offsetHeight, r = now.at, m = 8;
+    // (beside a button of the toolbox or the dock's rail)
+    if (now.tip.side) {
+      setPos({ left: now.tip.side === 'right' ? r.right + 9 : r.left - w - 9, top: Math.max(m, Math.min(innerHeight - h - m, r.top + r.height / 2 - 14)) });
+      return;
+    }
     const left = Math.max(m, Math.min(innerWidth - w - m, r.left + r.width / 2 - w / 2));
     const below = r.bottom + 6;
     setPos({ left, top: below + h + m <= innerHeight ? below : Math.max(m, r.top - h - 6) });

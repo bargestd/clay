@@ -15,6 +15,7 @@
  * to the panel, which is what keeps the eye and the padlock going through the
  * same store action the right-click menu's Hidden and Locked rows call.
  */
+import { useState } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import { Icon, hasIcon } from './icons';
 import type { DropZone, HierarchyRow } from './hierarchyTree';
@@ -51,6 +52,12 @@ export interface LayerRowProps {
   onContextMenu?: (row: HierarchyRow, event: React.MouseEvent) => void;
   /** Accra Flight: look at the row alone (src/editor/inspect.tsx): a button on it (its double-click: Hierarchy.tsx) */
   onInspect?: (row: HierarchyRow) => void;
+  /** Accra Flight: how many a shut row holds, asked for as the pointer comes over it (Kobina, 26 Dec 2026: the count only
+   *  on a collapsed row under the pointer, "the current one looks noisy") */
+  countOf?: (id: string) => number;
+  /** Accra Flight: a parent it is filed in is hidden, or locked: the row says so, though its own switches are not set */
+  hidden?: boolean;
+  held?: boolean;
 }
 
 export function LayerRow({
@@ -69,11 +76,16 @@ export function LayerRow({
   onDragEnd,
   onContextMenu,
   onInspect,
+  countOf,
+  hidden,
+  held: locked,
 }: LayerRowProps) {
+  const [held, setHeld] = useState(0);
   const entity = row.entity;
   const className = [
     'hier-row',
     selected ? 'hier-sel' : '',
+    hidden || !entity.visible ? 'hier-hid' : '',
     dragging ? 'hier-dragging' : '',
     dropZone ? `hier-drop-${dropZone}` : '',
   ]
@@ -87,6 +99,8 @@ export function LayerRow({
       data-id={row.id}
       style={{ paddingLeft: 6 + row.depth * 14 }}
       draggable
+      onPointerEnter={() => { if (countOf && row.expandable && !row.open) setHeld(countOf(row.id)); }}
+      onPointerLeave={() => { if (held) setHeld(0); }}
       onDragStart={() => onDragStart(row)}
       onDragOver={(event) => onDragOver(row, event)}
       onDrop={(event) => {
@@ -126,6 +140,7 @@ export function LayerRow({
       <span className="hier-name" title={entity.name}>
         {entity.name}
       </span>
+      {held > 0 && !row.open && <span className="hier-held">{held.toLocaleString()}</span>}
       {onInspect && (
         <button
           className="hier-btn hier-inspect"
@@ -139,8 +154,8 @@ export function LayerRow({
         </button>
       )}
       <button
-        className="hier-btn"
-        title={entity.visible ? 'Hide' : 'Show'}
+        className={`hier-btn ${entity.visible ? '' : 'hier-set'}`}
+        title={entity.visible ? (hidden ? 'Hidden with what it is in' : 'Hide') : 'Show'}
         onClick={(event) => {
           event.stopPropagation();
           onSetVisible(entity.id, !entity.visible);
@@ -149,14 +164,14 @@ export function LayerRow({
         <Icon name={entity.visible ? 'eye' : 'eyeOff'} size={14} />
       </button>
       <button
-        className="hier-btn"
-        title={entity.locked ? 'Unlock' : 'Lock'}
+        className={`hier-btn ${entity.locked || locked ? 'hier-set' : ''}`}
+        title={entity.locked ? 'Unlock' : locked ? 'Locked with what it is in' : 'Lock'}
         onClick={(event) => {
           event.stopPropagation();
           onSetLocked(entity.id, !entity.locked);
         }}
       >
-        <Icon name={entity.locked ? 'lock' : 'unlock'} size={14} />
+        <Icon name={entity.locked || locked ? 'lock' : 'unlock'} size={14} />
       </button>
       {!entity.data?.undeletable && (
         <button

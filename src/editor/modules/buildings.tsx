@@ -19,7 +19,7 @@ import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import type { BuildingEdit } from '../../data/worldEdits';
 import { surfaceLookOf } from '../../surface/look';
-import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, placedReach, recOf, removedPlaced, seedPlaced } from './placedBuildings';
+import { applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, placedReach, recOf, removedPlaced, seedPlaced } from './placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
 import { keepShown } from '../shown';
 import { onShape, outlineRings, shapeDouble, shapePress } from './buildingShape';
@@ -362,7 +362,6 @@ export function buildingsModule(): AccraModule {
     pressAt: (probe) => { notePress(probe); return shapePress(probe); },
     doubleClickAt: (probe) => shapeDouble(probe),
     createEntity: createPlaced,
-    PanelComponent: BuildingsPanel,
     preview(e, o) {
       if (useEditor.getState().selectedIds[0] !== e.id) return;
       if (isPlaced(e)) return;

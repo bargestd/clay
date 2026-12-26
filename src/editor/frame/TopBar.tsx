@@ -1,0 +1,116 @@
+// The bar over everything: Clay's mark and its menu, what is being worked on, and at the far end finding a tool, undo and
+// redo, Save and Play (Kobina, 26 Dec 2026). What the old toolbar's buttons did besides arming tools is here: the Files
+// menu, reloading the city, duplicate and delete, Adam; and the dock's tabs, ticked and unticked.
+import type { MouseEvent } from 'react';
+import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
+import { useEditor } from '@sculptor/state/store';
+import { Icon } from '@sculptor/ui/icons';
+import { downloadAll, exportGlb, openWorld, saveAll } from '../actions';
+import { host } from '../host';
+import { openAdam } from '../human/clay';
+import { reloadCanvas, useReloading } from '../reloadCanvas';
+import { useTools } from '../tools';
+import { UndoRedo } from '../ui/HistoryMenu';
+import { openFaces } from '../ui/PeopleLibrary';
+import { openVehicles } from '../ui/VehiclesLibrary';
+import { dismissTab, dockSections, menuAt, showTab, tabInfo } from '../ui/dockFloat';
+import ToolTips, { tipAttrs } from '../ui/ToolTip';
+import { run } from './commands';
+import { useDock } from './dock';
+import { keyOf, shown, useKeys } from './keys';
+import { openModal, openWide, useFrame } from './prefs';
+
+const act = (id: string, label: string, icon: string, go: () => void, more: { at?: string; disabled?: string } = {}): MenuItem =>
+  ({ id, kind: MENU_ITEM.ACTION, label, icon, run: go, shortcut: more.at ? shown(keyOf(more.at)) || undefined : undefined, disabled: more.disabled });
+/** (the model editor is fetched when it is first asked for) */
+const models = () => import('../model/assetModel');
+const under = (e: MouseEvent<HTMLElement>) => { const r = e.currentTarget.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.bottom + 4) }; };
+
+function tabsMenu(): MenuItem {
+  const d = useDock.getState();
+  return {
+    id: 'tabs', kind: MENU_ITEM.SUBMENU, label: 'Dock tabs', icon: 'g:panel', items: [
+      ...d.tabs.map((id): MenuItem => {
+        const on = !d.gone.includes(id), t = tabInfo(id);
+        return { id: `tab-${id}`, kind: MENU_ITEM.CHECKBOX, label: t.title, icon: t.icon, checked: on, run: () => (on ? dismissTab(id) : showTab(id)) };
+      }),
+      ...dockSections().items,
+    ],
+  };
+}
+
+function clayMenu(): MenuSection[] {
+  const s = useEditor.getState(), f = useFrame.getState(), some = s.selectedIds.length ? undefined : 'Select something first';
+  return [
+    { id: 'work', items: [
+      act('save', 'Save', 'save', () => void saveAll(), { at: 'save', disabled: s.dirty ? undefined : 'Nothing new to save' }),
+      act('undo', 'Undo', 'undo', s.undo, { at: 'undo', disabled: s.past.length ? undefined : 'Nothing to undo' }),
+      act('redo', 'Redo', 'redo', s.redo, { at: 'redo', disabled: s.future.length ? undefined : 'Nothing to redo' }),
+      act('dup', 'Duplicate', 'duplicate', () => run('duplicate'), { at: 'duplicate', disabled: some }),
+      act('del', 'Delete', 'delete', () => run('delete'), { at: 'delete', disabled: some }),
+    ] },
+    { id: 'view', items: [
+      { id: 'list', kind: MENU_ITEM.CHECKBOX, label: 'List', icon: 'fr.list', shortcut: shown(keyOf('list')) || undefined,
+        checked: f.list === 'left' ? f.listOpen : useDock.getState().groups.some((g) => g.active === 'layers'), run: () => run('list') },
+      tabsMenu(),
+      act('assets', 'Assets', 'assets', () => openWide('assets'), { at: 'assets' }),
+      act('sounds', 'Sounds', 'sound', () => openWide('sound'), { at: 'sounds' }),
+    ] },
+    { id: 'files', items: [
+      { id: 'files', kind: MENU_ITEM.SUBMENU, label: 'Files', icon: 'load', items: [
+        act('down', 'Download the edit files', 'download', downloadAll),
+        act('open', 'Open a world file (replaces the edits, loads the page again)', 'load', openWorld),
+        act('glb', 'Export the block as a GLB', 'download', exportGlb),
+      ] },
+      act('reload', 'Reload the city from its files', 'reload', () => void reloadCanvas()),
+    ] },
+    { id: 'app', items: [
+      act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),
+      act('keys', 'Keyboard shortcuts', 'fr.keys', () => openModal('settings', 'keys')),
+      act('credits', 'Copyright and map data', 'credits', () => useTools.getState().set({ creditsOpen: true })),
+    ] },
+  ];
+}
+function newMenu(): MenuSection[] {
+  return [
+    { id: 'make', label: 'Make or edit', items: [
+      act('model', 'New model', 'place.asset', () => void models().then((m) => m.newModel('window'))),
+      act('modelgame', 'New model, in the city', 'place.asset', () => void models().then((m) => m.newModel('world'))),
+      act('modelfile', 'Open a model file', 'load', () => void models().then((m) => m.openModelFile('window'))),
+    ] },
+    { id: 'open', label: 'Open', items: [
+      act('people', 'People (Adam)', 'chm.human', openAdam),
+      act('faces', 'People library', 'ppl.stand', () => openFaces(0)),
+      act('cars', 'Vehicles', 'streetlife', () => openVehicles(0)),
+      act('blocks', 'City blocks', 'blocks', () => run('blocks'), { at: 'blocks' }),
+      act('graphs', 'Graphs', 'graphs', () => showTab('graphs')),
+    ] },
+  ];
+}
+
+export function TopBar() {
+  useKeys((s) => s.set);
+  const dirty = useEditor((s) => s.dirty);
+  const { reloading } = useReloading();
+  return (
+    <div className="fr-top">
+      <ToolTips />
+      <button type="button" className="fr-mark" aria-haspopup="menu" aria-label="Clay menu" onClick={(e) => menuAt(clayMenu(), under(e))}>
+        <img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={20} height={20} alt="" /> Clay <Icon name="fr.menu" size={12} />
+      </button>
+      <span className="fr-docs">
+        <span className="fr-doc on">City</span>
+        <button type="button" className="fr-ib" aria-haspopup="menu" onClick={(e) => menuAt(newMenu(), under(e))}
+          {...tipAttrs({ name: 'New or open', hint: 'a model, people, vehicles, blocks, graphs' })}><Icon name="plus" /></button>
+      </span>
+      {reloading && <span className="fr-note">Reloading the city…</span>}
+      <span className="fr-sp" />
+      <button type="button" className="fr-ib" onClick={() => openModal('find')} {...tipAttrs({ name: 'Find any tool', key: shown(keyOf('find')) || undefined })}><Icon name="fr.search" /></button>
+      <UndoRedo />
+      <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
+        {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>
+      <button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
+        {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}><Icon name="play" size={14} /> Play</button>
+    </div>
+  );
+}

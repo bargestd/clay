@@ -16,7 +16,6 @@
  */
 import type { ComponentType } from 'react';
 import { registry } from '@sculptor/core/moduleRegistry';
-import { DOCK_ZONES, type DockZone } from '@sculptor/state/dockZones';
 import { hasIcon } from './icons';
 import Hierarchy from './Hierarchy';
 import Inspector from './Inspector';
@@ -46,36 +45,11 @@ const BUILT_IN_TABS: readonly DockTab[] = [
   { id: 'graphs', title: 'Graphs', icon: 'graphs', Component: GraphsTab },
 ];
 
-/**
- * The media and annotation panels. They share the bottom-left group because
- * they share a shape: each is a library to pick from plus settings for one
- * picked thing, which wants width far more than it wants height.
- */
-const BOTTOM_LEFT_TABS: ReadonlySet<string> = new Set(['sound', 'fx', 'text', 'assets', 'blocks']);
-
-/**
- * The zone a tab appears in the first time it is ever seen.
- *
- * "First time ever seen" is doing real work: a stored layout always wins, and
- * this is only consulted for a tab that is not in it — a fresh install, or a
- * module added since the author's preferences were written. So changing a home
- * here does not shuffle anybody's existing layout.
- *
- * Layers goes top-left because that is where it has always been. The Inspector
- * goes bottom-right because it is the panel that most wants the width: it
- * describes one selected thing, and in a 280 px column its fields are a column
- * of stubs. Everything else — the module panels — goes top-right, which is the
- * dock they already shared.
- */
-export function defaultZoneFor(tabId: string): DockZone {
-  if (tabId === 'layers') return DOCK_ZONES.LEFT_TOP;
-  // Accra Flight: the properties pane is the right dock (Kobina, 14 Oct 2026), where Clay keeps its module panels
-  if (tabId === 'inspector') return DOCK_ZONES.RIGHT_TOP;
-  if (BOTTOM_LEFT_TABS.has(tabId)) return DOCK_ZONES.LEFT_BOTTOM;
-  // Accra Flight: the game's graphs in the bottom right (Kobina, 12 Dec 2026)
-  if (tabId === 'graphs') return DOCK_ZONES.RIGHT_BOTTOM;
-  return DOCK_ZONES.RIGHT_TOP;
-}
+/** Accra Flight (Kobina, 26 Dec 2026): what is not a tab of the dock. Assets and Sounds open as a window or along the
+ *  bottom (src/editor/frame/Wide.tsx) */
+export const NOT_DOCKED: ReadonlySet<string> = new Set(['assets', 'sound']);
+/** the dock's tabs: every one but those, and the list only while Settings keeps it there and not in the left pane */
+export const dockIds = (list: 'left' | 'dock'): string[] => [...dockTabIndex().keys()].filter((id) => !NOT_DOCKED.has(id) && (id !== 'layers' || list === 'dock'));
 
 /**
  * Every tab the editor can show, built-ins first.

@@ -131,29 +131,27 @@ try {
     await page.mouse.move(800, 600);
     await page.waitForTimeout(500);
     const tip = () => state(() => document.querySelector('[role="tooltip"]')?.textContent ?? '');
-    await page.locator('.toolbar button[aria-label="Raise"]').hover();
+    const at = (n) => page.locator(`.fr-pal .fr-tl[data-tip="${n}"]`);
+    await at('Turn').hover();
     await page.waitForTimeout(800);
     const t1 = await tip();
-    check(/Raise/.test(t1) && /P/.test(t1), `Raise hovered: "${t1}"`);
+    check(/Turn/.test(t1), `Turn hovered: "${t1}"`);
     await shot('2a-tooltip-raise');
     // along the toolbox: the next at once
-    await page.locator('.toolbar button[aria-label="Lower"]').hover();
+    await at('Stretch').hover();
     await page.waitForTimeout(120);
     const t2 = await tip();
-    check(/Lower/.test(t2) && /L/.test(t2), `Lower next to it, at once: "${t2}"`);
+    check(/Stretch/.test(t2), `Stretch next to it, at once: "${t2}"`);
     // the Roads group's fly-out: Dropped Kerb's K
     // (its face is the tool picked last in it: Dropped Kerb, after K)
-    await page.locator('.toolbar .tool-group-btn button[data-tip-hint*="Roads:"]').first().click({ button: 'right' });
+    await page.locator('.fr-fam .fr-tl[data-tip*="oad"]').first().click();
     await page.waitForTimeout(400);
-    const rows = await state(() => [...document.querySelectorAll('.tgb-flyout .tgb-item')].map((b) => b.textContent));
+    const rows = await state(() => [...document.querySelectorAll('.fr-tray button')].map((b) => b.textContent));
     check(rows.some((r) => /Dropped Kerb\s*K$/.test(r ?? '')), `the Roads fly-out shows Dropped Kerb's key (${rows.filter((r) => /Kerb/.test(r ?? '')).join(' | ')})`);
-    await page.locator('.tgb-flyout .tgb-item', { hasText: 'Dropped Kerb' }).hover();
-    await page.waitForTimeout(800);
-    check(/Dropped Kerb/.test(await tip()), `its row's tooltip: "${(await tip()).slice(0, 80)}…"`);
     await shot('2b-flyout-keys');
     await page.keyboard.press('Escape');
     // the transform tools and Zoom
-    const move = page.locator('.toolbar button[aria-label="Move"]');
+    const move = at('Move');
     await page.mouse.move(800, 600); await page.waitForTimeout(600);
     await move.hover(); await page.waitForTimeout(800);
     check(/Move\s*M/.test(await tip()), `Move: "${await tip()}"`);
