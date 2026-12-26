@@ -232,7 +232,7 @@ try {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setZoomSpeed(1); s.setTool('select'); });
   }
   if (steps.has('panel')) {
-    await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.sound'));
+    await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('sounds'));
     await page.waitForTimeout(800);
     const cards = await page.evaluate(() => [...document.querySelectorAll('.asset-card')].map((b) => b.textContent).filter((t) => /Surf|Crowd|Traffic|Wind/.test(t)).slice(0, 4));
     console.log('panel: Clay\'s library cards', JSON.stringify(cards), '| the group button', await page.evaluate(() => !!document.querySelector('[data-tip-hint*="Sound & Text"]')));

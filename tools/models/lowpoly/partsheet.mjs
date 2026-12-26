@@ -25,12 +25,12 @@ try {
   await page.waitForTimeout(1500);
   const list = await page.evaluate(async () => (await (await import('/src/editor/vehiclePreview.ts')).vehicleList(`${window.__accra.editor.host.dataRoot}npc/`)).map((x) => ({ slot: x.slot, name: x.name })));
   const want = args.cars ? args.cars.split(',') : list.filter((x) => x.name.startsWith('lp-')).map((x) => x.name);
-  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod .fmod-wait') && !!document.querySelector('.veh-drawn'), null, { timeout: 120000, polling: 200 });
+  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod-stage .fmod-wait') && !!document.querySelector('.veh-drawn'), null, { timeout: 120000, polling: 200 });
   for (const name of want) {
     const car = list.find((x) => x.name === name);
     if (!car) { console.log(`${name}: not in the list`); continue; }
     await page.evaluate(async (s) => (await import('/src/editor/ui/VehiclesLibrary.tsx')).openVehicles(s), car.slot);
-    await page.waitForSelector('.fmod canvas');
+    await page.waitForSelector('.fmod-stage canvas');
     await settled();
     if (args.only) await page.getByRole('button', { name: args.only, exact: true }).click();
     else if (!args.shut) await page.getByRole('button', { name: 'Open all' }).click();
@@ -43,7 +43,7 @@ try {
         await page.mouse.move(cx + 157, cy, { steps: 12 }); await page.mouse.up({ button: 'right' });
       }
       await page.waitForTimeout(600);
-      await page.screenshot({ path: join(out, `${name}-${k}.jpg`), type: 'jpeg', quality: 86, clip: { x: stage.x + 330, y: stage.y + 60, width: stage.width - 660, height: stage.height - 150 } });
+      await page.screenshot({ path: join(out, `${name}-${k}.jpg`), type: 'jpeg', quality: 86, clip: stage });
     }
     console.log(`${name}: ${await page.evaluate(() => document.querySelector('.veh-drawn')?.textContent ?? '')}`);
   }

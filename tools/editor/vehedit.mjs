@@ -39,7 +39,7 @@ try {
   await page.waitForTimeout(1500);
   let n = 0;
   const shot = async (name) => { await page.waitForTimeout(350); await page.screenshot({ path: join(out, `${String(++n).padStart(2, '0')}-${name}.jpg`), type: 'jpeg', quality: 88 }); };
-  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod .fmod-wait') && (!!document.querySelector('.veh-drawn') || !!document.querySelector('.veh-count')), null, { timeout: 120000, polling: 200 });
+  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod-stage .fmod-wait') && (!!document.querySelector('.veh-drawn') || !!document.querySelector('.veh-count')), null, { timeout: 120000, polling: 200 });
   const record = () => page.evaluate((id) => {
     const d = window.__accra.editor.store.getState().entities.cars?.data ?? {};
     return Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith(id)).map(([k, v]) => [k, Array.isArray(v) ? `[${v.length}] ${v.slice(0, 8).join(',')}${v.length > 8 ? ' ...' : ''}` : v]));
@@ -47,7 +47,7 @@ try {
   const slot = await page.evaluate(async (id) => (await (await import('/src/editor/vehiclePreview.ts')).vehicleList(`${window.__accra.editor.host.dataRoot}npc/`)).find((x) => x.name === id)?.slot, CAR);
   if (slot === undefined) throw new Error(`no ${CAR}`);
   await page.evaluate(async (s) => (await import('/src/editor/ui/VehiclesLibrary.tsx')).openVehicles(s), slot);
-  await page.waitForSelector('.fmod canvas');
+  await page.waitForSelector('.fmod-stage canvas');
   await settled();
   if (!steps.includes('viewtab') || steps.indexOf('viewtab') > 0) { await page.getByRole('tab', { name: 'Edit' }).click(); await settled(); }
   await shot('edit');
@@ -106,7 +106,7 @@ try {
         st.moved();
         st.dragged(false);
       }, p);
-    } else if (k === 'button') await page.locator('.veh-ctl button', { hasText: a }).first().click();
+    } else if (k === 'button') await page.locator('button', { hasText: a }).first().click();
     else if (k === 'open') await page.locator('.veh-ctl .panel-group-label', { hasText: a }).first().click();
     else if (k === 'data') {
       // (a key of the Cars row's record for this car set, as a slider would: `data:d=[...]`)
@@ -117,7 +117,7 @@ try {
     else if (k === 'save') { await blur(); await page.keyboard.press('Meta+s'); await page.waitForTimeout(2500); }
     else if (k === 'pack') {
       const t0 = Date.now();
-      await page.locator('.veh-ctl button', { hasText: 'Save and pack the cars' }).first().click();
+      await page.locator('button', { hasText: /Save & pack/  }).first().click();
       await page.waitForFunction(() => /Packed at|Not packed/.test(document.querySelector('.veh-pack')?.textContent ?? ''), null, { timeout: 180000, polling: 500 });
       console.log(`pack: ${await page.locator('.veh-pack').first().textContent()} (${Date.now() - t0} ms)`);
       await settled();

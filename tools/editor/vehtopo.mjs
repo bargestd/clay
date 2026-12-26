@@ -32,14 +32,14 @@ try {
   await page.waitForTimeout(1500);
   const slot = await page.evaluate(async (id) => (await (await import('/src/editor/vehiclePreview.ts')).vehicleList(`${window.__accra.editor.host.dataRoot}npc/`)).find((x) => x.name === id)?.slot, CAR);
   await page.evaluate(async (s) => (await import('/src/editor/ui/VehiclesLibrary.tsx')).openVehicles(s), slot);
-  await page.waitForSelector('.fmod canvas');
-  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod .fmod-wait') && (!!document.querySelector('.veh-drawn') || !!document.querySelector('.veh-count')), null, { timeout: 120000, polling: 200 });
+  await page.waitForSelector('.fmod-stage canvas');
+  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod-stage .fmod-wait') && (!!document.querySelector('.veh-drawn') || !!document.querySelector('.veh-count')), null, { timeout: 120000, polling: 200 });
   await settled();
   await page.getByRole('tab', { name: 'Edit' }).click();
   await settled();
-  // (the panels hidden: the car fills the picture, more of it to click)
-  await page.locator('.veh-lib .veh-ghost').click();
-  await page.locator('.veh-ctl .veh-ghost').click();
+  // (the list and the dock shut: the car fills the picture)
+  await page.evaluate(async () => (await import('/src/editor/frame/prefs.ts')).useFrame.setState({ listOpen: false }));
+  while (await page.locator('.veh-win .fr-rail .fr-tl.on').count()) { await page.locator('.veh-win .fr-rail .fr-tl.on').first().click(); await page.waitForTimeout(120); }
   await page.waitForTimeout(600);
   const stage = await page.locator('.fmod-stage').boundingBox();
   // (closer: the car fills more of the picture, its vertices further apart on it)

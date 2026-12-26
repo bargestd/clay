@@ -107,10 +107,9 @@ try {
   const eye = await landmark('eye-outer-l');
   await drag(eye, { x: eye.x, y: eye.y - 40 }, { shift: true });
   const d4 = await dna();
-  const eyes = ['eye-inner-l', 'eye-outer-l', 'lid-upper-l', 'lid-lower-l', 'eye-inner-r', 'eye-outer-r', 'lid-upper-r', 'lid-lower-r'];
-  const wrote = eyes.filter((k) => d4.face.sculpt[k]);
-  const wo = d4.face.sculpt['eye-outer-l'], wi = d4.face.sculpt['eye-inner-l'];
-  ok('transform: an eye scaled, both eyes written', wrote.length === 8 && wo && wi && Math.sign(wo[0]) !== Math.sign(wi[0]), { wrote: wrote.length, outer: wo, inner: wi });
+  // (an eye's size is its own value, its width and its height together: src/editor/human/head.ts sideTo)
+  const el = d4.face.eyeShape?.l ?? {}, er = d4.face.eyeShape?.r ?? {};
+  ok('transform: an eye scaled, both eyes written', !!el.width && !!el.height && el.width === er.width && el.height === er.height, { left: el, right: er });
   await shot('head-transform-eye');
 
   // ---- Blend: slot 1 a preset, the nose dragged toward it
@@ -137,7 +136,7 @@ try {
   await shot('head-blend');
 
   // ---- Teeth & Eyelashes: the section, from their left
-  await tool('Teeth & Eyelashes');
+  await tool('Teeth & Eyeball');
   await page.evaluate(() => window.__human.editor.stage.lookFrom('x+'));
   await page.waitForTimeout(800);
   const section = await page.evaluate(() => window.__human.editor.stage.section);

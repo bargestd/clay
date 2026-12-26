@@ -52,7 +52,7 @@ try {
   // ---- the tool
   await page.locator('.mdl-toolbox button[aria-label="Expression"]').click();
   await page.waitForFunction(() => window.__human.editor.stage.exprInfo.entries > 0, null, { timeout: 20000 });
-  const tab = await page.locator('section.dock-group[aria-label="Expression"]').count();
+  const tab = await page.locator('section.fr-dg[aria-label="Expression"]').count();
   const info = await page.evaluate(() => ({ ...window.__human.editor.stage.exprInfo, ms: window.__human.useHuman.getState().exprMs, mode: window.__human.useHuman.getState().mode }));
   ok('the tool: its tab shows and the shapes are carried', tab === 1 && info.mode === 'expr' && info.entries > 100000, info);
   await shot('expr-ui-open');

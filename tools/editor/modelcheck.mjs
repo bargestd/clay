@@ -93,7 +93,7 @@ try {
   m = await model();
   check(m.dirty && m.deleted.includes(gone) && m.touched.length === 2, `edited: ${m.touched.join(', ')} by hand, ${m.deleted.join(', ')} taken away`);
   await shot('2-edited');
-  const p0 = prints(), save = page.locator('.mdl-win button.tool.wide').first();
+  const p0 = prints(), save = page.locator('.fr-docbar .fr-save').last();
   const saved = async () => { await save.click(); await page.waitForFunction(() => /saved:|Not saved/.test(window.__modelEditor.useModel.getState().status), null, { timeout: 120000 }); return (await model()).status; };
   let said = await saved(), d = differ(p0, prints());
   check(/ saved: 2 objects by hand, 1 taken away/.test(said) && d.some((f) => f.startsWith(`near/${id}`)) && d.includes(`whole/${id}.glb`), `${said} (written: ${d.join(' ')})`);

@@ -51,7 +51,7 @@ try {
   const shown = () => page.evaluate(async () => {
     const d = await import('/src/editor/draw.ts'), s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? ''];
     const o = e ? d.outlineOf(e) : null;
-    return o ? { id: e.id, q: o.q.map((p) => [...p]), gaps: [...o.gaps] } : null;
+    return o ? { id: e.id, q: o.q.map((p) => [...p]), gaps: [...o.gaps], lift: o.lift ?? 0 } : null;
   });
   const toScreen = (x, y, h) => page.evaluate(([x, y, h]) => {
     const host = window.__accra.editor.host, cam = host.camera;
@@ -76,7 +76,7 @@ try {
 
   if (only.has('keys')) {
     await page.keyboard.press('KeyK'); await page.waitForTimeout(300);
-    const blocksOpen = () => state(() => !!document.querySelector('[aria-label="City blocks"]'));
+    const blocksOpen = () => state(() => !!document.querySelector('[role="region"][aria-label="City blocks"]'));
     check((await tool()) === 'place.drop' && !(await blocksOpen()), `K: the Dropped Kerb tool (${await tool()}), the Blocks window shut`);
     await page.keyboard.press('KeyG'); await page.waitForTimeout(600);
     const g = await blocksOpen();
@@ -308,14 +308,14 @@ try {
     await shot('5a-line-drawn');
     // Cmd+K on node 2: broken apart; the two ends on one pole, no wires across
     let l = await shown();
-    await click(await onScreen(l.q[2]));
+    await click(await onScreen(l.q[2], l.lift));
     await page.keyboard.press(`${MOD}+KeyK`); await page.waitForTimeout(800);
     await settle(1500);
     r = await recOf(id);
     check(r?.gaps?.length === 1 && r.pts.length === 8 && (await drawn(r.id)).poles === 7, `${MOD}+K on node 2: broken apart (${r?.pts.length} nodes, gaps ${r?.gaps}), ${(await drawn(r?.id)).poles} poles: the two ends on one`);
     // the second part's first end dragged 6 m north: a pole of its own
     l = await shown();
-    const k = l.gaps[0], from = await onScreen(l.q[k + 1]), to = await onScreen([l.q[k + 1][0], l.q[k + 1][1] + 6]);
+    const k = l.gaps[0], from = await onScreen(l.q[k + 1], l.lift), to = await onScreen([l.q[k + 1][0], l.q[k + 1][1] + 6], l.lift);
     await page.mouse.move(from[0], from[1]); await page.mouse.down();
     for (let i = 1; i <= 8; i++) await page.mouse.move(from[0] + ((to[0] - from[0]) * i) / 8, from[1] + ((to[1] - from[1]) * i) / 8);
     await page.mouse.up(); await page.waitForTimeout(600);
@@ -325,8 +325,8 @@ try {
     await shot('5b-broken-apart');
     // the second part's two ends picked, Cmd+K: broken away, a line of its own
     l = await shown();
-    await click(await onScreen(l.q[k + 1]));
-    await click(await onScreen(l.q[l.q.length - 1]), MOD);
+    await click(await onScreen(l.q[k + 1], l.lift));
+    await click(await onScreen(l.q[l.q.length - 1], l.lift), MOD);
     await page.keyboard.press(`${MOD}+KeyK`); await page.waitForTimeout(900);
     const s2 = await sel(), away = s2[0] ?? '';
     await settle(1500);
@@ -359,9 +359,9 @@ try {
       const rf = await recOf(mid);
       check(has > 0 && rf?.pts.length > 8 && (await drawn(rf.id)).poles === rf.pts.length, `Fill in poles at 20 m: ${rm?.pts.length} -> ${rf?.pts.length} poles ("${(await status()).slice(0, 50)}")`);
       // a double-click on the line between two poles adds one there
-      const q = (await shown()).q, a = q[0], b = q[1];
+      const l2 = await shown(), a = l2.q[0], b = l2.q[1];
       await lookAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, 40, -60);
-      const midXY = await onScreen([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      const midXY = await onScreen([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l2.lift);
       await page.mouse.dblclick(midXY[0], midXY[1]); await page.waitForTimeout(900);
       await settle(1500);
       const rd = await recOf(mid);

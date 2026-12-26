@@ -66,7 +66,7 @@ try {
   await page.waitForTimeout(1500);
   st = await state();
   const moved = Math.hypot(st.cam[0] - cam0[0], st.cam[1] - cam0[1], st.cam[2] - cam0[2]);
-  const modal = await page.locator('[role="dialog"][aria-label="City blocks"]').count();
+  const modal = await page.locator('[role="region"][aria-label="City blocks"]').count();
   check(st.isolated.join() === ka && moved < 0.5 && modal === 0, `Isolate block isolates ${ka} (${st.isolated.join()}), the view stays (${moved.toFixed(2)} m), no Blocks window (${modal})`);
   await page.evaluate(() => window.__accra.idle(60000));
   await shot('2-isolated');

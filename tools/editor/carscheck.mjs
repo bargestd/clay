@@ -3,7 +3,7 @@
 // a car (placed where the view looks, the camera flown to it), its Properties' Car section and its level switched; Levels
 // on another (three side by side); a card's drop into the view; what one car adds to the frame's draws and triangles at
 // each level. Screenshots into docs/screens/<out>/ (git-ignored); nothing is saved.
-//   node tools/editor/carscheck.mjs [--base=http://127.0.0.1:5186/] [--out=looks/assets-cars] [--q=high] [--car=2008-toyota-yaris-s] [--car2=toyota-yaris] [--broken=toyota-corolla-2020]
+//   node tools/editor/carscheck.mjs [--base=http://127.0.0.1:5186/] [--out=looks/assets-cars] [--q=high] [--car=lp-toyota-gt86] [--car2=lp-bmw-m3-e46] [--broken=toyota-corolla-2020]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
@@ -11,8 +11,8 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'looks/assets-cars');
-const CAR = args.car ?? '2008-toyota-yaris-s';
-const CAR2 = args.car2 ?? 'toyota-yaris';
+const CAR = args.car ?? 'lp-toyota-gt86';
+const CAR2 = args.car2 ?? 'lp-bmw-m3-e46';
 const BROKEN = args.broken ?? 'toyota-corolla-2020';
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -38,7 +38,7 @@ try {
   };
 
   // the Assets panel (the Place Asset tool shows it), the Cars section shut: nothing of the cars read
-  await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.asset'));
+  await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets'));
   await page.waitForTimeout(1200);
   const before = carsAsked.length;
   const title = page.locator('.section-title', { hasText: /^\W*Cars$/ });
@@ -67,6 +67,8 @@ try {
   await page.waitForTimeout(300);
   const s0 = await stats();
   // (its card's View button, clicked)
+  // (the Assets window steps aside once a car is set down: opened again for the next card)
+  const again = async () => { await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets')); await page.waitForTimeout(900); if (!(await page.locator('.car-card').count())) await page.locator('.section-title', { hasText: /^\W*Cars$/ }).first().click(); await page.waitForSelector('.car-card'); };
   const cardOf = async (id) => page.locator('.car-card').filter({ has: page.locator(`img[src$="/${id}.jpg"]`) }).first();
   await (await cardOf(CAR)).getByRole('button', { name: 'View' }).click();
   await settle(1);
@@ -106,6 +108,7 @@ try {
   console.log('name after the level switches', name);
 
   // Levels on another car: three side by side
+  await again();
   await (await cardOf(CAR2)).getByRole('button', { name: 'Levels' }).click();
   await settle(4);
   await page.waitForTimeout(1500);
@@ -114,8 +117,15 @@ try {
   await shot('5-levels');
 
   // a card dropped into the view (Clay's App calls placeAsset with the drag's text)
+  await again();
   const vr = await page.evaluate(() => { const r = document.querySelector('.viewport-host').getBoundingClientRect(); return { w: r.width, h: r.height }; });
-  await (await cardOf('hyundai-ix35-tucson')).dragTo(page.locator('.viewport-host'), { targetPosition: { x: vr.w * 0.3, y: vr.h * 0.7 } });
+  // (with the mouse, a step at a time: the window steps aside once the card is on its way)
+  const card = await cardOf('lp-mini-jcw');
+  await card.scrollIntoViewIfNeeded();
+  const cb = await card.locator('.car-title').boundingBox(), vb = await page.locator('.viewport-host').boundingBox();
+  await page.mouse.move(cb.x + 20, cb.y + 8); await page.mouse.down();
+  await page.mouse.move(cb.x + 40, cb.y + 20, { steps: 4 }); await page.waitForTimeout(200);
+  await page.mouse.move(vb.x + vr.w * 0.3, vb.y + vr.h * 0.7, { steps: 8 }); await page.mouse.up();
   await page.waitForTimeout(800);
   const dropped = await page.evaluate(() => {
     const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]];

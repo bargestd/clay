@@ -1,22 +1,20 @@
-// node tools/human/editor_shots.mjs [--base=<url>] [--keep-save]
+// node tools/human/editor_shots.mjs [--base=<url>]
 // PLAN.md Phase 4's acceptance, on the Adam window's own page (apps/sandbox/human.html):
 // - slider to pixel: a real drag of the Weight field (Playwright's mouse), each pointer move matched to the first frame
 //   that draws its value; the frames late (0: the next frame) and the ms from the event, with the live sets' timings;
 // - undo: Ctrl+Z takes the drag back, Ctrl+Shift+Z puts it back;
 // - measurements: a pinned waist solved to;
-// - a save lands in data/edits: Ctrl+S, then data/edits/world.overlay.json and the served world edits are read back
-//   (the overlay as it was before is put back after, unless --keep-save);
+// - a save: Ctrl+S, what the page sends is kept by the check (never written to the city's edits) and read back
 // - Clay's editor path (src/editor/human/clay.tsx) against a stand-in host: the module's seed and save, and the window
 //   opened by openAdam() (Clay's game is not run here);
 // - the editor shots: docs/adam/phase-4/*.png.
 // With no --base the sandbox's dev server is started here (Vite from Clay's node_modules, Adam's config).
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { clay, here } from '../clay.mjs';
 import { launchGpuBrowser } from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
-const keepSave = argv.includes('--keep-save');
 let base = opt('base', '');
 let server = null;
 if (!base) {
@@ -27,8 +25,6 @@ if (!base) {
 }
 const out = here('docs/adam/phase-4');
 mkdirSync(out, { recursive: true });
-const OVERLAY = here('data/edits/world.overlay.json');
-const before = existsSync(OVERLAY) ? readFileSync(OVERLAY, 'utf8') : null;
 const report = {};
 const browser = await launchGpuBrowser({ uncapped: false });
 try {
@@ -37,6 +33,11 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+  // (the page's Save writes the city's own edits, public/edits/world.json, since Adam lives in Clay: the check keeps what is
+  // saved to itself, and nothing on disk is touched)
+  let kept = null;
+  await page.route('**/__world', (r) => { kept = r.request().postData(); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.route('**/edits/world.json*', (r) => (kept ? r.fulfill({ status: 200, contentType: 'application/json', body: kept }) : r.continue()));
   await page.goto(`${base}human.html`);
   await page.waitForFunction(() => window.__human?.ready, null, { timeout: 60000 }).catch((e) => { throw new Error(`the page: ${e}\n${errors.join('\n')}`); });
   await page.waitForFunction(() => window.__human.useHuman.getState().phase === 'ready');
@@ -117,7 +118,7 @@ try {
   await shot('body-after-drag');
 
   // ---- undo, redo
-  await page.locator('.mdl-foot .push-right').click().catch(() => {});
+  await page.locator('.statusbar .push-right').click().catch(() => {});
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(700);
   const undone = (await st()).dna.body.weight;
@@ -182,16 +183,16 @@ try {
   await page.keyboard.press('Escape');
 
   // ---- save: Ctrl+S, and what landed
-  await page.locator('.mdl-foot .push-right').click().catch(() => {});
+  await page.locator('.statusbar .push-right').click().catch(() => {});
   await page.keyboard.press('Control+s');
   await page.waitForFunction(() => window.__human.useEditor.getState().dirty === 0, null, { timeout: 10000 });
-  const overlay = JSON.parse(readFileSync(OVERLAY, 'utf8'));
+  const overlay = JSON.parse(kept);
   const served = await page.evaluate(async () => (await (await fetch('/edits/world.json', { cache: 'no-store' })).json()));
   const ids = Object.keys(overlay.settings?.humans ?? {});
   report.save = {
-    file: 'data/edits/world.overlay.json', keys: Object.keys(overlay), settings: Object.keys(overlay.settings ?? {}), characters: ids,
+    file: 'kept by the check', keys: Object.keys(overlay), settings: Object.keys(overlay.settings ?? {}), characters: ids,
     names: ids.map((id) => JSON.parse(overlay.settings.humans[id]).name ?? id), servedHasHumans: Object.keys(served.settings?.humans ?? {}).length === ids.length,
-    servedKeepsClays: Object.keys(served.settings ?? {}).filter((k) => k !== 'humans'), bytes: readFileSync(OVERLAY).length,
+    servedKeepsClays: Object.keys(served.settings ?? {}).filter((k) => k !== 'humans'), bytes: kept.length,
   };
   console.log('save:', JSON.stringify(report.save));
   await shot('saved');
@@ -224,8 +225,4 @@ try {
 } finally {
   await browser.close();
   if (server) await server.close();
-  if (!keepSave) {
-    if (before === null) rmSync(OVERLAY, { force: true });
-    else writeFileSync(OVERLAY, before);
-  }
 }

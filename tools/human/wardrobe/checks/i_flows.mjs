@@ -67,7 +67,7 @@ try {
   // the dock's Wardrobe tab (the bottom-left group, beside Presets: Kobina's)
   // (a rail tab toggles its group: clicked only when it isn't the group's shown tab)
   const dockTab = async (name) => {
-    const all = page.locator(`button.dock-rail-tab[aria-label="${name}"]`);
+    const all = page.locator(`.fr-rail .fr-tl[aria-label="${name}"]`);
     for (let i = 0; i < await all.count(); i++) {
       const t = all.nth(i), b = await t.boundingBox();
       if (!b || b.x >= 320 || b.y <= 300) continue;
@@ -236,7 +236,7 @@ try {
   const before = await teePos();
   {
     // (the dock's Pose tab, clicked only when its group doesn't show it: a rail tab toggles its group)
-    const tab = page.locator('button.dock-rail-tab[aria-label="Pose"]').first();
+    const tab = page.locator('.fr-rail .fr-tl[aria-label="Pose"]').first();
     if ((await tab.count()) && (await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
     await page.getByRole('button', { name: 'T pose', exact: true }).first().waitFor({ timeout: 10000 });
   }

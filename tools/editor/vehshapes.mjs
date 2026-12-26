@@ -39,14 +39,15 @@ try {
   await page.waitForTimeout(1500);
   const slot = await page.evaluate(async (id) => (await (await import('/src/editor/vehiclePreview.ts')).vehicleList(`${window.__accra.editor.host.dataRoot}npc/`)).find((x) => x.name === id)?.slot, CAR);
   await page.evaluate(async (s) => (await import('/src/editor/ui/VehiclesLibrary.tsx')).openVehicles(s), slot);
-  await page.waitForSelector('.fmod canvas');
-  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod .fmod-wait') && (!!document.querySelector('.veh-drawn') || !!document.querySelector('.veh-count') || !!document.querySelector('.veh-editing')), null, { timeout: 120000, polling: 200 });
+  await page.waitForSelector('.fmod-stage canvas');
+  const settled = () => page.waitForFunction(() => !document.querySelector('.fmod-stage .fmod-wait') && (!!document.querySelector('.veh-drawn') || !!document.querySelector('.veh-count') || !!document.querySelector('.veh-editing')), null, { timeout: 120000, polling: 200 });
   await settled();
   await page.getByRole('tab', { name: 'Edit' }).click();
   await settled();
   await page.waitForTimeout(800);
-  await page.locator('.veh-lib .veh-ghost[aria-label="Hide the list"]').click();
-  await page.locator('.veh-col .veh-ghost').first().click();
+  // (the list and the dock shut: the car fills the picture)
+  await page.evaluate(async () => (await import('/src/editor/frame/prefs.ts')).useFrame.setState({ listOpen: false }));
+  while (await page.locator('.veh-win .fr-rail .fr-tl.on').count()) { await page.locator('.veh-win .fr-rail .fr-tl.on').first().click(); await page.waitForTimeout(120); }
   await page.waitForTimeout(600);
   const stage = await page.locator('.fmod-stage').boundingBox();
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
@@ -219,18 +220,16 @@ try {
   });
   check('a curved place found', !!curve);
   if (curve) {
-    // (the Shapes group: a long press lists its tools; Circle chosen from the list)
-    const btn = page.locator('.veh-group > button');
-    const bb = await btn.boundingBox();
-    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
-    await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.up();
+    // (the Shapes family of the toolbox: a click lists its tools; Circle chosen from the list)
+    const btn = page.locator('.veh-win .fr-pal .fr-fam > button');
+    await btn.click();
     await page.waitForTimeout(250);
-    const items = await page.locator('.veh-group .tgb-item').allInnerTexts();
+    const items = await page.locator('.veh-win .fr-tray [role=menuitem]').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label')));
     await shot('shapes-group-open');
-    await page.locator('.veh-group .tgb-item', { hasText: 'Circle' }).click();
+    await page.locator('.veh-win .fr-tray [role=menuitem][aria-label="Circle"]').click();
     await page.waitForTimeout(250);
-    const face = await page.locator('.veh-group > button').getAttribute('title');
-    check('the Shapes group: a long press lists them, Circle chosen', items.map((x) => x.split('\n')[0]).join('|') === 'Rectangle|Circle|Polygon' && face.startsWith('Circle') && (await page.locator('.veh-group .tgb-flyout').count()) === 0, `${items.join(', ')}; face: ${face.split(':')[0]}`);
+    const inHand = await btn.evaluate((b) => b.classList.contains('on'));
+    check('the Shapes family lists them, Circle chosen', items.join('|') === 'Rectangle|Circle|Polygon' && inHand && (await page.locator('.veh-win .fr-tray').count()) === 0, `${items.join(', ')}; in hand: ${inHand}`);
     const was = await geo();
     await dragFrom(curve, { x: curve.x + 30, y: curve.y + 4 });
     await shot('circle-dragged');

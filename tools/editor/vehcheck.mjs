@@ -29,7 +29,7 @@ try {
   const shot = async (name, clip) => { await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 88, ...(clip ? { clip } : {}) }); console.log('shot', name); };
 
   // the Assets panel, the section shut: nothing of the traffic's models asked for by the viewer
-  await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.asset'));
+  await page.evaluate(async () => (await import('/src/editor/frame/commands.ts')).run('assets'));
   await page.waitForTimeout(1200);
   const n0 = asked.length;
   const title = page.locator('.section-title', { hasText: /^\W*Vehicles$/ });
@@ -41,13 +41,13 @@ try {
   const dock = await page.evaluate(() => { const el = document.querySelector('.veh-card')?.closest('.dock-group-body') ?? document.querySelector('.veh-card')?.closest('.panel-body'); el?.querySelector('.veh-card')?.scrollIntoView({ block: 'start' }); const r = el?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; });
   if (dock) await shot('1-panel', dock);
 
-  // a card's window
+  // a card's tab
   const list = await page.evaluate(async () => (await import('/src/editor/vehiclePreview.ts')).vehicleList(`${window.__accra.editor.host.dataRoot}npc/`));
   const v = list.find((x) => x.name === args.car) ?? list.find((x) => x.name === CAR) ?? list[8];
   await page.locator('.veh-card').filter({ hasText: v.title }).first().click();
-  await page.waitForSelector('.fmod canvas');
+  await page.waitForSelector('.fmod-stage canvas');
   const settled = async () => {
-    await page.waitForFunction(() => !document.querySelector('.fmod .fmod-wait') && !!document.querySelector('.veh-drawn'), null, { timeout: 120000, polling: 200 });
+    await page.waitForFunction(() => !document.querySelector('.fmod-stage .fmod-wait') && !!document.querySelector('.veh-drawn'), null, { timeout: 120000, polling: 200 });
     await page.waitForTimeout(500);
     return page.evaluate(() => document.querySelector('.veh-drawn')?.textContent);
   };
@@ -81,14 +81,14 @@ try {
   // the next with → (not while a checkbox has the keys), the built sedan by its card
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('ArrowRight');
-  console.log(`→: ${await page.locator('.fmod-name').textContent()}: ${await settled()}`);
+  console.log(`→: ${await page.locator('.fr-doc.on > span:first-of-type').textContent()}: ${await settled()}`);
   await shot('9-next');
-  await page.locator('.fmod-lib .veh-card').first().click();
-  console.log(`first card: ${await page.locator('.fmod-name').textContent()}: ${await settled()}`);
+  await page.locator('.veh-lib .veh-card').first().click();
+  console.log(`first card: ${await page.locator('.fr-doc.on > span:first-of-type').textContent()}: ${await settled()}`);
   await shot('10-built');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
-  console.log('closed:', (await page.locator('.fmod').count()) === 0);
+  console.log('closed:', (await page.locator('.veh-win').count()) === 0);
 } finally {
   await browser.close();
 }
