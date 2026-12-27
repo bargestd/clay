@@ -9,7 +9,8 @@ import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
 import { Keymap, keysFound } from './Keymap';
 import { keyOf, shown } from './keys';
-import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type Where } from './prefs';
+import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type GraphView, type Where } from './prefs';
+import { graphsAt, showGraphs } from './graphView';
 import { useSoundView } from './soundView';
 
 const PAGES = [
@@ -31,6 +32,7 @@ const SCREENS: Record<string, Box5[]> = {
   dock: [[4, 14, 87, 56, 'v'], [94, 14, 26, 17, 'a'], [94, 33, 26, 20], [94, 55, 26, 15], [123, 14, 5, 17, 'a'], [123, 33, 5, 20], [123, 55, 5, 15]],
   window: [[4, 14, 20, 56], [27, 14, 68, 56, 'v'], [98, 14, 30, 56], [30, 20, 72, 44, 'a']],
   bottom: [[4, 14, 20, 34], [27, 14, 68, 34, 'v'], [98, 14, 30, 34], [4, 51, 124, 20, 'a']],
+  tab: [[4, 14, 124, 57, 'a']],
 };
 function Pics<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -57,12 +59,15 @@ function useInterface(): Group[] {
   const f = useFrame();
   const back = <K extends keyof FrameSet>(k: K) => (f[k] === FRAME_DEFAULTS[k] ? undefined : () => (k === 'assets' || k === 'sound' ? setWhere(k, 'window') : setFrame({ [k]: FRAME_DEFAULTS[k] })));
   const sw = (k: 'next' | 'openOnPick' | 'calm', name: string, note?: string): Set1 => ({ name, note, back: back(k), at: <Switch name={name} value={f[k]} onChange={(v) => setFrame({ [k]: v })} /> });
+  // (open now: moved there at once; a tab of their own would come over this window, so it waits)
+  const graphs = (v: GraphView) => { if (v !== 'tab' && graphsAt()) showGraphs(v); else setFrame({ graphs: v }); };
   const WHERE: [Where, string][] = [['window', 'A window'], ['bottom', 'Along the bottom']];
   return [
     { title: 'Where things are', rows: [
       { name: 'The list', note: 'Entities, and each other workspace’s own list', big: true, back: back('list'), at: <Pics name="The list" value={f.list} options={[['left', 'A pane on the left'], ['dock', 'A tab in the dock']]} onChange={(list) => setFrame({ list, listOpen: true })} /> },
       { name: 'Assets open as', note: 'Drag the pane’s top edge to size it', big: true, back: back('assets'), at: <Pics name="Assets open as" value={f.assets} options={WHERE} onChange={(w) => setWhere('assets', w)} /> },
       { name: 'Sounds open as', big: true, back: back('sound'), at: <Pics name="Sounds open as" value={f.sound} options={WHERE} onChange={(w) => setWhere('sound', w)} /> },
+      { name: 'Graphs open', note: 'The switch in their own bar moves them too', big: true, back: back('graphs'), at: <Pics name="Graphs open" value={f.graphs} options={[['dock', 'In the dock'], ['window', 'A window'], ['bottom', 'Along the bottom'], ['tab', 'A tab']]} onChange={graphs} /> },
     ] },
     { title: 'How it feels', rows: [
       { name: 'Tool, camera and tab buttons', back: back('size'), at: <Seg name="Button size" value={f.size} options={[[26, 'Small'], [30, 'Normal'], [36, 'Large']]} onChange={(size) => setFrame({ size })} /> },

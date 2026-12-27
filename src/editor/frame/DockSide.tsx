@@ -5,11 +5,11 @@ import { useContext, useRef, type CSSProperties, type ReactNode, type PointerEve
 import { Icon } from '@sculptor/ui/icons';
 import { DockResizer } from '@sculptor/ui/DockResizer';
 import { DOCK_SIDES, useDockLayout } from '@sculptor/state/dockLayout';
-import { DockMenuButton, KitCtx, PopOutButton, SlotHost, dockHeadMenu, menuAt, dockSections, openDockMenu, popOutTab, tabInfo, type DockKit } from '../ui/dockFloat';
+import { DockMenuButton, KitCtx, cityKit, PopOutButton, SlotHost, dockHeadMenu, menuAt, dockSections, openDockMenu, popOutTab, tabInfo, type DockKit } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
 import { MAX_GROUPS, type Group } from './dock';
 import { carryTab, type Drop } from './dockDrag';
-import { setFrame, useFrame } from './prefs';
+import { setFrame, useFrame, useOpenNow } from './prefs';
 import { keyOf, shown } from './keys';
 
 const land = (id: string, kit: DockKit) => (to: Drop | null, at: { x: number; y: number }) => {
@@ -75,10 +75,12 @@ export function DockPanels() {
 
 export function DockRail() {
   const kit = useContext(KitCtx), groups = kit.useDock((s) => s.groups), wins = kit.useFloat((s) => s.wins);
+  // (one along the bottom is not on the rail, as one in a window is not)
+  const low = useOpenNow((s) => (kit === cityKit ? s.low : null));
   return (
     <nav className="fr-rail" aria-label="Dock tabs" onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); menuAt([dockSections(kit)], { x: e.clientX, y: e.clientY }); } }}>
       {groups.map((g) => {
-        const tabs = g.tabs.filter((t) => !wins[t]);
+        const tabs = g.tabs.filter((t) => !wins[t] && t !== low);
         return (
           <div key={g.id} className={`fr-cl ${tabs.length ? '' : 'mt'}`} data-dock-group={g.id} title={tabs.length ? undefined : 'An empty group: drop a tab here'}>
             {tabs.map((id) => {

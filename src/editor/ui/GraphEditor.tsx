@@ -8,6 +8,8 @@
 //
 // (26 Dec 2026) It opens as a tab beside the city as well (GraphsDoc, below).
 //
+// (Kobina, 27 Dec 2026) Four places to look at them, one at a time: src/editor/frame/graphView.ts.
+//
 // (Kobina, 12 Dec 2026) A dock tab, in the bottom right, that pops out into a window of its own (src/editor/ui/
 // dockFloat.tsx); the game keeps running beside it (it was a modal that held the game still). The bottom bar's Graphs
 // button brings it forward. The game's live values (src/game/graph/params.ts: the AC units' fan speed, the wind) are
@@ -17,6 +19,7 @@
 // Properties inside Graphs; until then they were drawn here too, a node a section). Ctrl or ⌘ adds a node to the selection or takes it
 // out, and a Ctrl or ⌘ drag boxes nodes in; Shift picks nothing (a graph's nodes have no order: CLAUDE.md "Editor
 // input").
+import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type FocusEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import {
@@ -27,17 +30,19 @@ import {
 import '@xyflow/react/dist/style.css';
 import './carsLibrary.css';
 import './graphEditor.css';
-import { CircleHelp, LayoutGrid, Maximize, MessageSquare, ZoomIn, ZoomOut, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTopOpen, Pin, PinOff, Plus, Radio, Workflow } from 'lucide-react';
+import { CircleHelp, LayoutGrid, Maximize, MessageSquare, ZoomIn, ZoomOut, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelBottom, PanelRight, PanelTop, PictureInPicture2, Pin, PinOff, Plus, Radio, Workflow } from 'lucide-react';
 import { Icon, registerIcon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';
-import { revealDockTab } from '@sculptor/state/dockStore';
+import { MENU_ITEM } from '@sculptor/core/contextMenu';
 import { moduleOf } from '../accra';
 import { DocCamera, DocShell, SaveButton } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { bringFront, frameTakes, useDoc } from '../frame/docs';
+import { GRAPHS, GRAPH_VIEWS, showGraphs, toggleGraphs, useGraphs, useLowBar } from '../frame/graphView';
+import { useOpenNow, type GraphView } from '../frame/prefs';
 import { docKey, keyHere } from '../frame/docKeys';
 import { Palette, type PTool } from '../frame/Toolbox';
-import { makeKit, useFloat } from './dockFloat';
+import { makeKit, menuAt, useFloat } from './dockFloat';
 import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from './ToolTip';
 import { ScrubField } from './ScrubField';
@@ -58,16 +63,20 @@ const useLive = create<{ live: boolean; set: (live: boolean) => void }>((set) =>
 
 /** the bottom bar's button (src/editor/ui/GameStatus.tsx): the Graphs tab brought forward (into the editor, from play) */
 export function GraphsButton() {
-  const floating = useFloat((s) => !!s.wins.graphs);
+  return <button type="button" className="status-tool-btn" title="The game's node graphs" onClick={toggleGraphs}><Workflow size={14} /></button>;
+}
+
+/** where the graphs are: the four places, the one they are in lit; one button with a menu where there is no room */
+function ViewSwitch({ at }: { at: GraphView }) {
+  const now = GRAPH_VIEWS.find((v) => v.id === at)!;
   return (
-    <button type="button" className="status-tool-btn" title="The game's node graphs (the Graphs tab)"
-      onClick={() => {
-        const s = useEditor.getState();
-        if (!s.editing) s.setEditing(true);
-        if (floating) useFloat.getState().raise('graphs'); else revealDockTab('graphs');
-      }}>
-      <Workflow size={14} />
-    </button>
+    <>
+      <span className="fr-seg fr-vw gx-views" role="radiogroup" aria-label="Where the graphs are">
+        {GRAPH_VIEWS.map((v) => <button key={v.id} type="button" role="radio" aria-checked={v === now} className={v === now ? 'on' : ''} aria-label={v.name} title={v.name} onClick={() => { if (v !== now) showGraphs(v.id); }}><Icon name={v.icon} size={15} /></button>)}
+      </span>
+      <button type="button" className="gx-ib gx-views1" aria-haspopup="menu" aria-label="Where the graphs are" title="Where the graphs are"
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menuAt([{ id: 'where', items: GRAPH_VIEWS.map((v) => ({ id: v.id, kind: MENU_ITEM.CHECKBOX, label: v.name, icon: v.icon, checked: v === now, run: () => showGraphs(v.id) })) }], { x: Math.round(r.left), y: Math.round(r.bottom + 4) }); }}><Icon name={now.icon} size={15} /></button>
+    </>
   );
 }
 
@@ -240,13 +249,13 @@ const MULTI = ['Meta', 'Control'];
 // ---- the graphs in a tab of their own (src/editor/frame/DocShell.tsx, 26 Dec 2026), beside the city: the graphs in the
 // list, the details over the nodes to add in the dock, the canvas as the view. The dock's Graphs tab gives way while it is
 // open: there is one canvas at a time, and what it held, saved or not, goes with it (`kept`)
-for (const [k, v] of Object.entries({ note: MessageSquare, lay: LayoutGrid, live: Radio, in: ZoomIn, out: ZoomOut, fit: Maximize, nodes: Plus })) registerIcon(`gx.${k}`, v);
-const GRAPHS = 'graphs';
+for (const [k, v] of Object.entries({ note: MessageSquare, lay: LayoutGrid, live: Radio, in: ZoomIn, out: ZoomOut, fit: Maximize, nodes: Plus, dock: PanelRight, window: PictureInPicture2, bottom: PanelBottom, tab: PanelTop })) registerIcon(`gx.${k}`, v);
 const kit = makeKit('graphs', layoutOf([[['details'], 'details'], [['nodes'], 'nodes']]));
-const useGraphs = create<{ open: boolean; dirty: boolean }>(() => ({ open: false, dirty: false }));
-export const openGraphs = () => { useGraphs.setState({ open: true }); bringFront(GRAPHS); };
+export const openGraphs = () => showGraphs('tab');
 const closeGraphs = () => useGraphs.setState({ open: false });
 let kept: { file: string; graph: GraphFile; dirty: boolean } | null = null;
+/** the graph looked at last, open again in the next place */
+let lastOpen = '';
 
 export function GraphsDoc() {
   const { open, dirty } = useGraphs();
@@ -268,6 +277,11 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
   const flow = useReactFlow<ANode, Edge>();
   const stageRef = useRef<HTMLDivElement>(null);
   const fitPad = 0.12;
+
+  useEffect(() => { if (file) lastOpen = file; }, [file]);
+  // where this one is
+  const low = useOpenNow((s) => !doc && s.low === GRAPHS), win = useFloat((s) => !!s.wins.graphs), at: GraphView = doc ? 'tab' : low ? 'bottom' : win ? 'window' : 'dock';
+  const lowBar = useLowBar((s) => s.el);
 
   // the entity selected: the graphs written for its kind
   const primary = useEditor((s) => s.selectedIds[0] ?? null);
@@ -292,7 +306,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
     // (what the other place's canvas held)
     if (k?.dirty) l = l.some((x) => x.file === k.file) ? l.map((x) => (x.file === k.file ? { ...x, graph: k.graph } : x)) : [...l, { file: k.file, graph: k.graph }];
     setList(l);
-    setFile((f) => k?.file || f || l[0]?.file || '');
+    setFile((f) => k?.file || f || (l.some((x) => x.file === lastOpen) ? lastOpen : l[0]?.file) || '');
     if (k?.dirty) setTimeout(() => setDirty(true), 60);
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -430,7 +444,8 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
       return changed ? next : es;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, edges.length, meta.vars]);
+    // (`edges` itself, not their number: the same graph loaded again has as many, and none coloured yet)
+  }, [result, edges, meta.vars]);
 
   const typeAt = (id: string, pin: string | null | undefined, side: 'in' | 'out'): PinType | null => {
     const n = gnodes.find((x) => x.id === id);
@@ -643,9 +658,9 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
   const [jsonErr, setJsonErr] = useState('');
   const [tab, setTab] = useState<'graph' | 'json'>('graph');
   const [lib, setLib] = useState(true);
-  // (a narrow dock tab opens on the graph, its list shut)
-  useEffect(() => { if (!doc && (stageRef.current?.parentElement?.clientWidth ?? 999) < 520) setLib(false); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const [ctl, setCtl] = useState(false);
+  // (a narrow place opens on the graph, its list shut; along the bottom there is room for the details as well)
+  useEffect(() => { if (!doc) { const w = stageRef.current?.parentElement?.clientWidth ?? 999; setLib(w >= 520); setCtl(at === 'bottom' && w >= 1100); } }, [at]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [help, setHelp] = useState(false);
   const live = useLive((s) => s.live), setLive = useLive((s) => s.set);
   useEffect(() => { if (tab === 'json') { setJsonText(JSON.stringify({ ...graph, layout: undefined }, null, 2)); setJsonErr(''); } }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -857,7 +872,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
           onPaneContextMenu={(e) => { e.preventDefault(); setSearch({ x: e.clientX, y: e.clientY }); }}
           elevateNodesOnSelect={false}
           multiSelectionKeyCode={MULTI} selectionKeyCode={MULTI}
-          deleteKeyCode={doc && !doc.front ? null : ['Backspace', 'Delete']} colorMode="dark" fitView fitViewOptions={{ padding: fitPad }} minZoom={0.15} proOptions={{ hideAttribution: true }}
+          deleteKeyCode={doc && !doc.front ? null : ['Backspace', 'Delete']} colorMode="dark" fitView fitViewOptions={{ padding: fitPad }} minZoom={0.08} proOptions={{ hideAttribution: true }}
         >
           <Background gap={24} size={1.5} color="rgba(255,255,255,.16)" />
         </ReactFlow>
@@ -897,6 +912,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
     return (
       <DocShell kit={kit} front={doc.front} title="Graphs" icon="graphs" label="Graphs" className="gx-doc" close={closeGraphs}
         bar={<>
+          <ViewSwitch at="tab" />
           <button type="button" className="fr-ib" aria-disabled={!past.current.length} onClick={undo} {...tipAttrs({ name: 'Undo', key: keyHere('⌘Z') })}><Icon name="undo" /></button>
           <button type="button" className="fr-ib" aria-disabled={!future.current.length} onClick={redo} {...tipAttrs({ name: 'Redo', key: keyHere('⇧⌘Z') })}><Icon name="redo" /></button>
           <SaveButton dirty={dirty && !!graphFile} onSave={() => void save()} keys="⌘S" hint="Save the graph and compile every graph: the game runs them from its next load" />
@@ -931,8 +947,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
     );
   }
 
-  return (
-    <div className="gx-tab" onKeyDown={ownKeys}>
+  const bar = (
       <div className="gx-bar" role="toolbar" aria-label="Graphs">
         <button type="button" className={`gx-ib ${lib ? 'on' : ''}`} title={lib ? 'Hide the list' : 'Show the list'} aria-label="The list" onClick={() => setLib(!lib)}>
           {lib ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
@@ -944,7 +959,6 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
           </div>
         )}
         <span className="gx-title" title={title}>{title}</span>
-        <button type="button" className="gx-ib" title="Open the graphs in a tab of their own" aria-label="Open in a tab" onClick={openGraphs}><PanelTopOpen size={15} /></button>
         <button type="button" className={`gx-ib ${follow ? 'on' : ''}`} aria-pressed={follow}
           title={follow ? 'Following the selection: an entity selected shows its own graphs only (click to show every graph)' : 'Every graph (click to follow the selection)'}
           onClick={() => setFollow(!follow)}>{follow ? <Pin size={15} /> : <PinOff size={15} />}</button>
@@ -963,17 +977,21 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
         <button type="button" className={`gx-ib ${ctl ? 'on' : ''}`} title={ctl ? 'Hide the details' : 'Show the details'} aria-label="The details" onClick={() => setCtl(!ctl)}>
           {ctl ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
         </button>
+        <ViewSwitch at={at} />
       </div>
-
+  );
+  return (
+    <div className="gx-tab" onKeyDown={ownKeys}>
+      {low ? lowBar && createPortal(bar, lowBar) : bar}
       <div className="gx-main">
         {lib && (
           <aside className="gx-side gx-lib" aria-label="Graphs and nodes">
-            <div className="gx-side-head"><span>{kind ? 'Its graphs' : 'Graphs'}</span>
+            <div className="gx-side-head"><span>{kind ? 'Its graphs' : <>Graphs <em>{list.length}</em></>}</span>
               <button type="button" className={`gx-ib ${naming !== null ? 'on' : ''}`} title={kind ? `A new graph for “${kind}”` : 'A new graph'} aria-label="A new graph" aria-expanded={naming !== null}
                 onClick={() => setNaming(naming === null ? '' : null)}><Plus size={14} /></button></div>
             <div className="gx-side-body">
               {newGraph}
-              <Panel body items={[...listItems, ...nodeItems]} />
+              <PaneName.Provider value={kind ? null : `Graphs · ${list.length}`}><Panel body items={[...listItems, ...nodeItems]} /></PaneName.Provider>
             </div>
           </aside>
         )}
@@ -1041,7 +1059,7 @@ const HELP: { title: string; rows: [string[], string][] }[] = [
     [['Save'], 'writes the graph and compiles every graph; the game runs them from its next load'],
     [['issues'], 'checked as you draw; click one to go to its node'],
     [['JSON'], 'the graph as text: paste one an AI wrote from docs/game/nodes.md'],
-    [['window'], 'the tab\'s head pops it out into a window of its own, and back'],
+    [['place'], 'the four small screens in the bar: in the dock, in a window, along the bottom, in a tab of their own'],
   ] },
 ];
 

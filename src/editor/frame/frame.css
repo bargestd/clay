@@ -102,8 +102,11 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .clay .fr-tl { position: relative; width: var(--fr-tl); height: var(--fr-tl); flex: none; display: grid; place-items: center; border-radius: 7px; color: var(--fr-t2); touch-action: none; }
 .clay .fr-tl > svg { width: 16px; height: 16px; stroke-width: 1.6; }
 .clay .fr-tl:hover { background: var(--fr-f2); color: #fff; }
-.clay .fr-tl.open { background: var(--fr-f3); color: #fff; }
-.clay .fr-tl.on { background: var(--accent); color: #fff; }
+.clay .fr-tl.on, .clay .fr-tl.lit { background: var(--accent); color: #fff; }
+.clay :is(.fr-pal, .fr-cam) .fr-tl:is(.on, .lit):hover { background: color-mix(in srgb, var(--accent), #fff 12%); }
+/* (the toolbox's orange is on the family that is open; the tool in hand meanwhile keeps a tint, and has it back when the
+   tray shuts with nothing taken: Kobina, 27 Dec 2026) */
+.clay .fr-pal .fr-tl.on:not(.lit), .clay .fr-pal .fr-tl.on:not(.lit):hover { background: var(--accent-tint-strong); }
 .clay .fr-rail .fr-tl.on { background: var(--fr-f3); color: #fff; }
 .clay .fr-tl.off { opacity: .35; cursor: default; }
 .fr-tl.fam::before { content: ""; position: absolute; right: 3px; bottom: 3px; border: solid transparent; border-width: 0 0 4px 4px; border-bottom-color: currentColor; opacity: .55; }
@@ -302,8 +305,6 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 /* the lines inside a panel stop short of its edges, so they are not taken for the lines between groups */
 .clay .dock-group-body .section { position: relative; border-top-color: transparent; border-bottom-color: transparent; }
 .clay .dock-group-body .section + .section::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--fr-ln); }
-
-.fr-calm, .fr-calm * { transition: none !important; }
 
 /* a menu's icons are quiet: the accent is for the tool in hand */
 .ctx-item-mark { color: #a6a6a6; }

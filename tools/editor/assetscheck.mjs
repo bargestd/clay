@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { launchGpuBrowser } from '../lib.mjs';
 
-const out = process.argv[2] ?? 'out', base = process.argv.find((a) => a.startsWith('--base='))?.slice(7) ?? 'http://127.0.0.1:5173';
+const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'out', base = process.argv.find((a) => a.startsWith('--base='))?.slice(7).replace(/\/$/, '') ?? 'http://127.0.0.1:5173'; // (a double slash after it stops the dev server)
 mkdirSync(out, { recursive: true });
 const browser = await launchGpuBrowser();
 let bad = 0;

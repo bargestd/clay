@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { look, useBrowse, type Act, type BrowseItem, type BrowsePage } from './browse';
-import { Pic } from './Pic';
+import { BigPic, Pic } from './Pic';
 import { ARR, arrOf, closeModal, FRAME_DEFAULTS, setArr, placedNow, setFrame, star, useFrame, useOpenNow, type Arr, type ArrKey, type Wide } from './prefs';
 import { drag } from './resize';
 
@@ -165,7 +165,7 @@ export function Browser({ id, items, pages = [], draw: Draw = Card, acts, foot }
           <aside className="fr-bdet su-thin">
             {pick && (
               <>
-                <div className="fr-bbig">{assets ? <Pic id={pick.id} icon={pick.icon} /> : <Icon name={pick.icon} />}</div>
+                <div className="fr-bbig">{assets ? <BigPic id={pick.id} icon={pick.icon} /> : <Icon name={pick.icon} />}</div>
                 <div className="fr-btx"><div className="fr-bh"><h3>{pick.name}</h3>
                   {assets && !pick.off && <button type="button" className={`fr-ib ${stars.includes(pick.id) ? 'on' : ''}`} aria-pressed={stars.includes(pick.id)} aria-label="Star it" title={stars.includes(pick.id) ? 'Take its star away' : 'Star it: kept in a list of its own'} onClick={() => star(pick.id)}><Icon name="fr.star" size={15} /></button>}</div>
                 <p>{[plain(pick.cat), pick.note].filter(Boolean).join('. ')}</p>

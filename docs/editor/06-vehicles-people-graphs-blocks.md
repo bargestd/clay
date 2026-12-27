@@ -813,8 +813,8 @@ The game's node graphs: what happens when. Nodes joined by wires, checked as the
 | From | Opens |
 |---|---|
 | Top bar **+**, under Open: **Graphs** | the tab |
-| The city's dock, tab **Graphs**: the button "Open the graphs in a tab of their own" | the tab |
-| The city's status bar, the graphs button | the dock tab, not the editor's tab (3.12) |
+| The switch in the graphs' own bar | any of the four places (3.12) |
+| The city's status bar, the graphs button | the place they were in last |
 
 Close with **Esc**, the tab's **x** or a middle click. It does not ask: a graph with changes not saved is held, and comes back when Graphs is opened again, here or in the dock. A page reload loses it.
 The tab shows the dot while the open graph is not saved.
@@ -974,12 +974,21 @@ They work on **Graph**, not while typing in a field. Copy also puts the nodes on
 
 The graph to `src/game/graphs/(name).graph.json`, with its places and comments. If no graph has an error, the code of all of them to `src/game/graphs/generated`. The browser keeps nothing.
 
-## 3.12 Graphs in the city's dock
+## 3.12 The four places
 
-The same graphs and canvas, in the dock tab **Graphs** (bottom right as it comes), which can pop out into a window. There is one canvas at a time: while the editor's tab is open the dock says "The graphs are open in a tab of their own." with **Show it**.
-Changes not saved go with you from one to the other.
+The graphs show in one place at a time. Four small buttons in their bar switch between them, the present one lit; in a narrow dock they are one button with a menu. The last place chosen is where they open next. Settings, Interface, **Graphs open** sets it too.
 
-| | In its own tab | In the dock |
+| Place | What it is |
+|---|---|
+| In the dock | the dock tab **Graphs** (bottom right as it comes) |
+| In a window | the same, popped out over the view |
+| Along the bottom | a pane over the status bar, where Assets and Sounds can be. Its top edge sizes it; with room, the list and the details are both open |
+| In a tab of their own | beside City, in the top bar (3.2 to 3.10) |
+
+Changes not saved go with you to the next place. The undo steps do too between the first three; the tab of their own starts afresh.
+While that tab is open, the dock says "The graphs are open in a tab of their own." with **Show it**.
+
+| | In its own tab | In the other three |
 |---|---|---|
 | The city | behind | beside it, still running |
 | List and nodes to add | the list pane; the **Nodes** dock tab | one column at the left ("Hide the list", "Show the list"). Shut at first when narrower than 520 px |

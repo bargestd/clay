@@ -13,6 +13,8 @@ import { host } from './host';
 
 /** a picture's size (px): 4 : 3, as the cards and the large one are */
 export const PIC = { w: 480, h: 360 };
+/** the preview's, which is shown up to that large (Kobina, 27 Dec 2026: "make the asset preview pictures sharper") */
+export const BIG = { w: 1280, h: 960 };
 const FOV = 24;
 
 /** linear light to the screen's, with a soft shoulder so that white paint keeps its shape */
@@ -40,8 +42,11 @@ const POSE: Pose = { turn: -35, up: 16 };
 
 /** `what` alone, all of `box` in the frame; `what` a scene: as it is, what lies nearer and farther than the box cut away
  *  (tools/editor/assetpics.mjs, of the city's own) */
-export function photograph(what: THREE.Object3D, box: THREE.Box3, pose: Pose = POSE): HTMLCanvasElement {
-  const { renderer } = host(), { scene: own, lamps, target } = room(), scene = (what as THREE.Scene).isScene ? what as THREE.Scene : own, w = PIC.w * SS, h = PIC.h * SS;
+export function photograph(what: THREE.Object3D, box: THREE.Box3, pose: Pose = POSE, size = PIC): HTMLCanvasElement {
+  // (the large one: its edges smoothed by the GPU, not by a picture four times its size read back)
+  const large = size !== PIC, ss = large ? 1 : SS, w = size.w * ss, h = size.h * ss;
+  const { renderer } = host(), { scene: own, lamps, target: small } = room(), scene = (what as THREE.Scene).isScene ? what as THREE.Scene : own;
+  const target = large ? new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }) : small;
   const mid = box.getCenter(new THREE.Vector3()), r = Math.max(0.05, box.getSize(new THREE.Vector3()).length() / 2);
   const cam = new THREE.PerspectiveCamera(FOV, w / h, 1, 10), az = THREE.MathUtils.degToRad(pose.turn), up = THREE.MathUtils.degToRad(pose.up);
   const far = (r / Math.sin(THREE.MathUtils.degToRad(FOV / 2))) * 1.05;
@@ -76,6 +81,7 @@ export function photograph(what: THREE.Object3D, box: THREE.Box3, pose: Pose = P
   } finally {
     if (what !== scene) { if (parent) parent.add(what); else what.removeFromParent(); }
     renderer.shadowMap.autoUpdate = auto; renderer.setRenderTarget(was); renderer.setClearColor(clear, alpha);
+    if (large) target.dispose();
   }
   const big = document.createElement('canvas'), g = big.getContext('2d')!;
   big.width = w; big.height = h;
@@ -87,6 +93,7 @@ export function photograph(what: THREE.Object3D, box: THREE.Box3, pose: Pose = P
     im.data[d + 3] = 255 * Math.min(1, half(px[s + 3]));
   }
   g.putImageData(im, 0, 0);
+  if (large) return big;
   const out = document.createElement('canvas'), q = out.getContext('2d')!;
   out.width = PIC.w; out.height = PIC.h;
   q.imageSmoothingQuality = 'high'; q.drawImage(big, 0, 0, PIC.w, PIC.h);
@@ -167,4 +174,19 @@ async function run(): Promise<void> {
     for (const f of l) f(u);
   }
   going = false;
+}
+
+// ---- the preview's large picture, one at a time and the last few kept: about 60 ms each
+const bigs = new Map<string, Promise<string | null>>();
+export function bigPic(id: string): Promise<string | null> {
+  let p = bigs.get(id);
+  if (p) { bigs.delete(id); bigs.set(id, p); return p; }
+  p = (async () => {
+    const m = await modelOf(id), c = m && photograph(m.object, m.box, { ...POSE, turn: POSE.turn + (id.startsWith('accra/') ? 180 : 0) }, BIG);
+    const b = c && await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.92));
+    return b ? URL.createObjectURL(b) : null;
+  })().catch((e: unknown) => { console.warn('no large picture of', id, e); return null; });
+  bigs.set(id, p);
+  if (bigs.size > 16) { const [old, u] = bigs.entries().next().value!; bigs.delete(old); void u.then((x) => { if (x) URL.revokeObjectURL(x); }); }
+  return p;
 }

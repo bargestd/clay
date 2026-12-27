@@ -1,7 +1,7 @@
 // Assets and Sounds, each a window over the view or a pane along the bottom, by Settings (Kobina, 26 Dec 2026: "assets
 // should be in a modal, sound tab same"). What they hold is their panels' own, drawn once into its slot
 // (src/editor/ui/dockFloat.tsx), so moving one keeps its state. One placed or carried out closes the window: the
-// view is what is wanted next.
+// view is what is wanted next. The game's graphs can be along the bottom too (./graphView.ts).
 import { useEffect, useRef } from 'react';
 import { drag } from './resize';
 import { Icon } from '@sculptor/ui/icons';
@@ -9,10 +9,11 @@ import { SlotHost, tabInfo } from '../ui/dockFloat';
 import { LibraryActs } from '../modules/placedAssets';
 import { BrowseFind, ViewButtons } from './Browser';
 import { look } from './browse';
+import { GRAPHS, lowBarAt, showGraphs } from './graphView';
 import { closeModal, FRAME_DEFAULTS, openWide, setFrame, setWhere, useFrame, useOpenNow, type Wide } from './prefs';
 
 /** open on the category the toolbox asked for (Buildings) */
-function useSection(id: Wide | null): void {
+function useSection(id: Wide | 'graphs' | null): void {
   const page = useOpenNow((s) => s.page);
   useEffect(() => {
     if (id !== 'assets' || page !== 'Buildings') return;
@@ -69,7 +70,7 @@ export function WideWindow() {
 }
 
 export function LowPane() {
-  const low = useOpenNow((s) => s.low), h = useFrame((s) => s.lowH), as = useFrame((s) => s.assets), so = useFrame((s) => s.sound);
+  const low = useOpenNow((s) => s.low), h = useFrame((s) => s.lowH), as = useFrame((s) => s.assets), so = useFrame((s) => s.sound), gr = useFrame((s) => s.graphs);
   const ref = useRef<HTMLElement>(null);
   useSection(low);
   if (!low) return null;
@@ -87,9 +88,13 @@ export function LowPane() {
         {(['assets', 'sound'] as const).filter((w) => w === low || (w === 'assets' ? as : so) === 'bottom').map((w) => (
           <button key={w} type="button" className={`fr-ltab ${w === low ? 'on' : ''}`} onClick={() => openWide(w)}><Icon name={tabInfo(w).icon} size={14} />{tabInfo(w).title}</button>
         ))}
-        <BrowseFind id={low} />
-        <ViewButtons id={low} low /><Acts id={low} />
-        <button type="button" className="fr-ib" title="Open it as a window instead" aria-label="Open it as a window instead" onClick={() => { setWhere(low, 'window'); openWide(low); }}><Icon name="popOut" size={14} /></button>
+        {(low === GRAPHS || gr === 'bottom') && <button type="button" className={`fr-ltab ${low === GRAPHS ? 'on' : ''}`} onClick={() => showGraphs('bottom')}><Icon name={tabInfo(GRAPHS).icon} size={14} />{tabInfo(GRAPHS).title}</button>}
+        {/* (the graph's own bar comes into the head: GraphEditor.tsx) */}
+        {low === GRAPHS ? <div ref={lowBarAt} className="gx-lowbar" /> : <>
+          <BrowseFind id={low} />
+          <ViewButtons id={low} low /><Acts id={low} />
+          <button type="button" className="fr-ib" title="Open it as a window instead" aria-label="Open it as a window instead" onClick={() => { setWhere(low, 'window'); openWide(low); }}><Icon name="popOut" size={14} /></button>
+        </>}
         <button type="button" className="fr-ib" title="Close" aria-label="Close" onClick={() => useOpenNow.setState({ low: null })}><Icon name="x" /></button>
       </header>
       <SlotHost id={low} className="dock-group-body su-thin" />

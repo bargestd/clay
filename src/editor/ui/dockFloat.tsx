@@ -141,6 +141,7 @@ export const tabInfo = (id: string, kit: DockKit = cityKit): { title: string; ic
  *  open; `soft` leaves a dismissed tab dismissed (a tool or a pick asked, not the person) */
 export function showTab(id: string, soft = false, kit: DockKit = cityKit): void {
   const f = kit.useFloat.getState(), d = kit.useDock.getState();
+  if (kit === cityKit && useOpenNow.getState().low === id) return;
   if (f.wins[id]) f.raise(id);
   else if (d.tabs.includes(id)) { if (soft) d.reveal(id); else d.show(id); }
   else if (kit === cityKit && (id === 'assets' || id === 'sound') && !soft) openWide(id);

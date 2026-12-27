@@ -9,7 +9,7 @@
 .gx-doc .gx-pane { min-height: 100%; }
 .gx-doc .gx-state.gx-state > .bad, .gx-doc .gx-state > .warn { color: var(--warn); }
 .gx-away { padding: 18px 16px; font-size: 12px; color: var(--muted); }
-.gx-tab, .gx-doc {
+.gx-tab, .gx-doc, .gx-lowbar {
   --glass: rgba(26, 27, 31, .58); --glass-strong: rgba(30, 31, 36, .9); --glass-line: rgba(255, 255, 255, .09); --glass-hi: rgba(255, 255, 255, .06);
   --glass-blur: blur(20px) saturate(1.6); --glass-shadow: 0 8px 22px rgba(0, 0, 0, .34);
   --muted: color-mix(in srgb, var(--text-strong) 60%, transparent); }
@@ -192,4 +192,48 @@
   .gx-bar .gx-chip > svg + span { display: none; }
   .gx-bar .gx-chip { padding: 0 6px; }
   .gx-bar { gap: 2px; padding: 0 4px; }
+}
+
+/* where the graphs are (frame/graphView.ts): four small screens; one button with a menu in a narrow dock */
+.clay .gx-views { flex: none; padding: 1px; border-radius: 7px; }
+.clay .gx-views button { width: 26px; height: 22px; }
+.gx-views1 { display: none; }
+@container (max-width: 520px) { .gx-bar .gx-views { display: none; } .gx-bar .gx-views1 { display: inline-flex; } }
+
+/* along the bottom: its bar in the pane's own head, the rest as it is */
+.gx-lowbar { flex: 1; min-width: 0; }
+.gx-lowbar .gx-bar { height: 100%; padding: 0; border: 0; }
+.fr-low .gx-tab { min-height: 0; background: none; }
+.fr-low .dock-slot { height: 100%; }
+
+/* the dock's, the window's and the bottom's in the look of the tab of their own (frame/docparts.css has the canvas and
+   the nodes): quiet greys, no orange but on what is picked */
+.gx-tab { background: none; }
+:is(.gx-tab, .gx-lowbar) :is(.gx-ib, .gx-chip, .gx-seg button) { border-radius: 6px; color: var(--fr-t2); }
+:is(.gx-tab, .gx-lowbar) :is(.gx-ib.on, .gx-seg button.on) { color: var(--text-strong); }
+:is(.gx-tab, .gx-lowbar) .gx-chip { border: 0; background: none; }
+:is(.gx-tab, .gx-lowbar) .gx-chip:hover:not(:disabled) { background: var(--fr-f); color: var(--text-strong); }
+:is(.gx-tab, .gx-lowbar) .gx-chip.on { background: var(--fr-f2); color: var(--text-strong); }
+:is(.gx-tab, .gx-lowbar) .gx-seg { border: 0; background: var(--fr-f); }
+.gx-bar, .gx-side, .gx-side-head, .gx-statusbar { border-color: var(--fr-ln); }
+.gx-side { background: none; }
+.gx-side-head { height: 34px; padding: 0 6px 0 14px; border: 0; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-strong); }
+.gx-side-head em { margin-left: 4px; font-style: normal; font-weight: 400; color: var(--fr-t3); }
+.gx-side-body { overflow-x: hidden; }
+.clay .gx-lib .panel-body { padding: 0 6px 12px; }
+.gx-side .panel-group { background: none; box-shadow: none; margin-bottom: 4px; }
+.gx-lib .gx-list { gap: 0; }
+.gx-lib .gx-graph { min-height: 28px; padding: 5px 8px; border: 0; border-radius: 6px; }
+.gx-lib .gx-graph > span { font-size: 12px; color: var(--fr-t2); }
+.gx-lib .gx-graph small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fr-t3); }
+.gx-lib .gx-graph.on { background: color-mix(in srgb, var(--accent) 15%, var(--bg)); }
+.gx-lib .gx-graph.on > span { color: var(--text-strong); }
+.clay .gx-ctl .panel-body { grid-template-columns: minmax(0, 1fr); padding: 0 14px 16px; }
+.clay .gx-ctl .panel-group-body { grid-template-columns: minmax(0, 1fr); }
+/* a dock as narrow as it comes: the title's line, then the buttons' */
+@container (max-width: 420px) {
+  .gx-bar.gx-bar { height: auto; flex-wrap: wrap; padding: 4px 6px; row-gap: 2px; }
+  .gx-bar .gx-title { flex: 1 1 calc(100% - 180px); }
+  .gx-bar .gx-views1 { order: 1; }
+  .gx-bar > :is(.gx-chip, .gx-title ~ .gx-ib:not(.gx-views1)) { order: 2; }
 }

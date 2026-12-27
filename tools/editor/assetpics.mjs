@@ -1,10 +1,10 @@
 // The Assets window's pictures of what the city draws itself (the market's stands, the masts, the adverts, the bins, the air
 // conditioners), of the arrangements, and of what its builders make (the buildings, the plants, the footbridges): each set
-// down in the game, photographed as the game draws it and kept in src/editor/frame/pics, which comes with the editor
+// down in the game, photographed as the game draws it and kept in src/editor/frame/pics (and pics/large, for the preview), which comes with the editor
 // only. The library's other models are photographed in the window itself (src/editor/assetPics.ts). Run it again when one
 // of them is added or changes its look.
 //
-//   node tools/editor/assetpics.mjs --base=http://127.0.0.1:5173 [--part=1/2] [--only=word,word]   (and once with --only=plant)
+//   node tools/editor/assetpics.mjs --base=http://127.0.0.1:5173 [--part=1/2] [--only=word,word] [--large: only the preview's]   (and once with --only=plant)
 // (nothing is saved: the page's writes are stopped. Two parts at once take about a minute)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchGpuBrowser } from '../lib.mjs';
@@ -12,9 +12,11 @@ import { launchGpuBrowser } from '../lib.mjs';
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const base = arg('base', 'http://127.0.0.1:5173'), [part, parts] = arg('part', '1/1').split('/').map(Number), only = arg('only', '');
 const out = arg('out', new URL('../../src/editor/frame/pics/', import.meta.url).pathname);
-mkdirSync(out, { recursive: true });
+mkdirSync(`${out}large`, { recursive: true });
 const browser = await launchGpuBrowser();
 let bad = 0;
+/** written at the end: a file put in the source makes the dev server load the page again */
+const made = [];
 try {
   const page = await browser.newPage({ viewport: { width: 700, height: 460 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
@@ -36,10 +38,10 @@ try {
     const { resolveGroup, groupById } = await import('/src/editor/vendor/sculptor/modules/assets/assetGroups.ts');
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = new three.Box3();
     /** the scene with only these of its things in it, for one picture */
-    const take = (keep) => {
+    const take = (keep, size) => {
       const off = h.scene.children.filter((o) => o.visible && !o.isLight && !keep(o));
       for (const o of off) o.visible = false;
-      try { return T.photograph(h.scene, box).toDataURL('image/webp', 0.8); } finally { for (const o of off) o.visible = true; }
+      try { return T.photograph(h.scene, box, undefined, size).toDataURL('image/webp', size ? 0.86 : 0.8); } finally { for (const o of off) o.visible = true; }
     };
     const water = /^(skyquad|sea|water|river|fountain|editor|boats|chunk|roads|hero|landmark|structures)/i;
     window.__pic = async (id) => {
@@ -58,7 +60,7 @@ try {
         }
         await drawer.set(list);
         await wait(grp ? 900 : 420);
-        const u = take((o) => o.name && !water.test(o.name));
+        const mine = (o) => o.name && !water.test(o.name), u = [take(mine), take(mine, T.BIG)];
         await drawer.set([]);
         return u;
       }
@@ -77,10 +79,11 @@ try {
       const r = kind === 'footbridge' ? 11 : kind === 'plant' ? 5.5 : 26;
       box.set(new three.Vector3(x - r, y + (kind === 'plant' ? -1 : 0.02), z - r), new three.Vector3(x + r, y + (kind === 'plant' ? 16 : kind === 'footbridge' ? 12 : K.CATEGORIES[id.slice(9)].floors * 3.6 + 9), z + r));
       // (what of the scene draws that kind)
-      const shoot = () => take((o) => (kind === 'building' ? /^(chunk|props|detail|rooftanks|aerials|balconies|acunits|hero)/.test(o.name) : kind === 'footbridge' ? o.name === 'structures' : veg(o)));
+      const shoot = (size) => take((o) => (kind === 'building' ? /^(chunk|props|detail|rooftanks|aerials|balconies|acunits|hero)/.test(o.name) : kind === 'footbridge' ? o.name === 'structures' : veg(o)), size);
       let u = shoot();
       // (its model may still be on its way)
       for (let t = 0; t < 8 && u.length < 1300; t++) { await wait(600); u = shoot(); }
+      u = [u, shoot(T.BIG)];
       st.getState().undo();
       // (its plants made again before the next looks for an empty spot)
       await wait(kind === 'building' ? 900 : kind === 'plant' ? 2200 : 300);
@@ -94,11 +97,13 @@ try {
   const mine = ids.filter((id) => only.split(',').some((o) => id.includes(o)) && (green || !id.startsWith('plant'))).filter((_, i) => i % parts === part - 1);
   for (const id of mine) {
     const u = await page.evaluate((i) => window.__pic(i), id).catch((e) => String(e));
-    const bytes = u?.startsWith('data:image/webp') ? Buffer.from(u.split(',')[1], 'base64') : null;
+    const [bytes, large] = Array.isArray(u) ? u.map((x) => Buffer.from(x.split(',')[1], 'base64')) : [null];
     // (an empty picture is under a kilobyte)
     if (!bytes || bytes.length < 1000) { bad++; console.log(`no picture: ${id} ${bytes ? `${bytes.length} bytes` : String(u).slice(0, 200)}`); continue; }
-    writeFileSync(`${out}${id.replace(/[^a-z0-9-]+/gi, '_')}.webp`, bytes);
+    if (!process.argv.includes('--large')) made.push([`${out}${id.replace(/[^a-z0-9-]+/gi, '_')}.webp`, bytes]);
+    made.push([`${out}large/${id.replace(/[^a-z0-9-]+/gi, '_')}.webp`, large]);
   }
   console.log(`${mine.length - bad} pictures, ${bad} missing`);
 } finally { await browser.close(); }
+for (const [f, b] of made) writeFileSync(f, b);
 process.exit(bad ? 1 : 0);

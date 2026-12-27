@@ -41,9 +41,9 @@ export interface PFamily { id: string; name: string; icon: string; groups: [stri
 export type PItem = PTool | PFamily | null;
 const isFamily = (x: PTool | PFamily): x is PFamily => 'groups' in x;
 
-export function ToolButton({ t, side }: { t: PTool; side?: 'right' }) {
+export function ToolButton({ t, side, lit }: { t: PTool; side?: 'right'; /** (the toolbox's one orange ground is on it) */ lit?: boolean }) {
   return (
-    <button type="button" className={`fr-tl ${t.on ? 'on' : ''} ${t.off ? 'off' : ''}`} aria-disabled={!!t.off} aria-pressed={t.on} onClick={(e) => t.run(e.currentTarget)}
+    <button type="button" className={`fr-tl ${t.on ? 'on' : ''} ${lit ? 'lit' : ''} ${t.off ? 'off' : ''}`} aria-disabled={!!t.off} aria-pressed={t.on} onClick={(e) => t.run(e.currentTarget)}
       {...tipAttrs({ name: t.name, key: keyHere(t.key), hint: t.hint, off: t.off || undefined, side })}>
       <Icon name={t.icon} />
     </button>
@@ -102,7 +102,7 @@ function FamilyButton({ f, open, any, setOpen }: { f: PFamily; open: boolean; /*
   };
   return (
     <span className="fr-fam">
-      <button type="button" className={`fr-tl fam ${now ? 'on' : ''} ${open ? 'open' : ''}`} aria-haspopup="menu" aria-expanded={open} data-family={f.id} onClick={click}
+      <button type="button" className={`fr-tl fam ${now ? 'on' : ''} ${open || (now && !any) ? 'lit' : ''}`} aria-haspopup="menu" aria-expanded={open} data-family={f.id} onClick={click}
         onPointerEnter={(e) => { if (any && !open && e.pointerType !== 'touch') wait(); }}
         onPointerMove={(e) => { if (timer.current && Math.abs(e.movementX) <= Math.abs(e.movementY)) go(); }}
         onPointerLeave={() => { clearTimeout(timer.current); timer.current = 0; }}
@@ -169,7 +169,7 @@ export function Palette({ items, className = '', off }: { items: PItem[]; classN
       </div>
       <div className={`fr-bar ${cols > 1 ? 'cols' : ''}`} style={{ '--n': cols } as CSSProperties}>
         {items.map((x, i) => (x === null ? <u key={i} /> : isFamily(x) ? <FamilyButton key={x.id} f={x} open={open === x.id} any={open !== null} setOpen={(o) => setOpen(o ? x.id : null)} />
-          : <ToolButton key={x.id} t={x} side="right" />))}
+          : <ToolButton key={x.id} t={x} side="right" lit={x.on && open === null} />))}
       </div>
     </div>
   );

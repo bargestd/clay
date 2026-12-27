@@ -6,6 +6,8 @@ import { create } from 'zustand';
 export type Where = 'window' | 'bottom';
 /** what opens as a window or along the bottom, by its choice in Settings */
 export type Wide = 'assets' | 'sound';
+/** where the game's graphs are looked at (./graphView.ts) */
+export type GraphView = 'dock' | 'window' | 'bottom' | 'tab';
 
 /** a grid of pictures or a list of rows; the preview at the side, or on top with the items running sideways under it; a
  *  cell's width, a row's height and the top preview's (px) */
@@ -25,6 +27,7 @@ export interface FrameSet {
   listOpen: boolean;
   assets: Where;
   sound: Where;
+  graphs: GraphView;
   /** the bottom pane's height (px) */
   lowH: number;
   /** the Assets and Sounds window's size, or its own (px) */
@@ -53,7 +56,7 @@ export interface FrameSet {
   last: Record<string, string>;
 }
 export const FRAME_DEFAULTS: FrameSet = {
-  list: 'left', listOpen: true, assets: 'window', sound: 'window', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {},
+  list: 'left', listOpen: true, assets: 'window', sound: 'window', graphs: 'dock', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {},
 };
 
 const KEY = 'accra.frame.v1';
@@ -83,7 +86,7 @@ interface OpenNow {
   /** the Settings page to open on */
   page: string;
   /** what is along the bottom */
-  low: Wide | null;
+  low: Wide | 'graphs' | null;
 }
 export const useOpenNow = create<OpenNow>(() => ({ modal: null, page: 'ui', low: null }));
 

@@ -322,6 +322,7 @@ it back.
 | The list | A pane on the left · A tab in the dock (small pictures) | Left |
 | Assets open as | Window · Bottom pane (small pictures) | Window |
 | Sounds open as | Window · Bottom pane (small pictures) | Window |
+| Graphs open | In the dock · A window · Along the bottom · A tab (small pictures) | In the dock |
 | Tool, camera and tab buttons | Small 26 px · Normal 30 px · Large 36 px | Normal |
 | Name and key on hover | At once · After a moment · Never | At once |
 | Say what to do next | the grey line in the options bar | On |
@@ -422,7 +423,7 @@ Left to right:
 | Camera and a name | Whose camera it is, **Editor** or **Game**; a click opens the two. Game is greyed until Play |
 | Speaker | The game's sound, on and off |
 | Freeze | Nothing moves; the camera still flies |
-| Graphs | Opens the Graphs tab |
+| Graphs | Shows the graphs where they were last: the dock, a window, along the bottom or their own tab. Along the bottom, a second click shuts them |
 | Quality | Low, Medium, High, Ultra. **Reloads the page** |
 | Bug | [Debug](#debug) |
 

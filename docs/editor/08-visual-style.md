@@ -139,17 +139,38 @@ menus, search · 9 hints, graph nodes · 10 toolbox, camera bar, asset pictures 
 
 ## Movement
 
-Almost none; states change at once.
+Small and quick: it says what changed, and is over before the next click. All of it is in `src/editor/frame/motion.ts` and
+`motion.css`, which look after every part of the editor by themselves; a new part needs nothing of its own.
 
 | What | How long |
 |---|---|
-| A switch's knob | 0.12 s |
+| A strip of choices, tabs, the toolbox, the rail: the lit ground slides from the old choice to the new | 0.17 to 0.26 s, longer the further |
+| A button coming under the pointer, and leaving it | 0.07 s in, 0.14 s out |
+| A button pressed, and let go | 0.04 s down, 0.2 s back with a slight spring |
+| A tray beside the toolbox | 0.17 s, 8 px out from the toolbox; one after another, 0.15 s from the side the last one was on |
+| Menus and what opens over the status bar | 0.13 to 0.16 s, from the button they belong to |
+| Windows and the bottom pane | 0.19 s, 8 and 14 px up |
+| A section opened | 0.16 s, 5 px down |
+| A menu, tray, window or bottom pane shut | fades, 0.1 s |
+| A switch's knob | 0.2 s; it goes long while pressed |
 | A hover name set to "After a moment" | waits 0.7 s, then 0.1 s |
 | A new row's orange flash | 1.8 s |
 | Work still going on: a turning ring | 0.8 s a turn |
 | Sound waves in the view | 1.4 s |
 
-All of it stops with the calm setting, or when the computer asks for less motion.
+All of it stops with "Less movement" in Settings, or when the computer asks for less motion. The view never changes size bit by bit:
+the bottom pane takes its room at once, and only what is in it moves.
+
+### The four states of a button
+
+| State | Look |
+|---|---|
+| Default | Its own ground, or none; grey icon |
+| Hovered | 9% white ground (or a step lighter), white icon and words. Orange and white buttons go a little lighter |
+| Pressed | Lighter again (orange and white buttons darker) and smaller: icons to 88%, words to 96%. A wide row only lights |
+| Active | 14% white ground, or orange for the tool in hand; it still answers the pointer and a press |
+
+Not available: 35% strength, and no answer. `tools/editor/motioncheck.mjs` holds every kind of button to this.
 
 ## Icons
 
@@ -184,7 +205,7 @@ No words, no corner marks. Short lines split the tools into three groups.
 |---|---|
 | Rest | Grey icon, no ground |
 | Pointer | 9% white tile, white icon, its name and key beside it |
-| Family open | 14% white tile, white icon |
+| Family open | Solid orange, white icon: the orange slides to whichever family is open. The tool in hand keeps an orange tint meanwhile, and gets the orange back if the tray shuts with nothing taken |
 | In hand | Solid orange, white icon |
 
 A family's button shows the tool of it used last. The handle, eight grey dots on the toolbox's own grey, appears only when the top
@@ -315,6 +336,7 @@ The same frame, list, toolbox and dock; only the contents change. Choices about 
 7. 26 high for controls, 28 for rows, 30 for tools and menus.
 8. No capitals, no emoji, no coloured icons.
 9. If it is only useful on the thing under the pointer, show it only then.
+10. One of a few choices is lit with the class `on` (or `aria-selected`), and nothing else is: that is what slides. A button is a real `button`.
 
 ## Loose ends in the design itself
 

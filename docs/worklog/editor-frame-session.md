@@ -159,3 +159,24 @@ Kobina's list after using it. Research on what the engine lacks: `docs/research/
 - The documentation's pictures of the editor as it is now: `tools/editor/docpics.mjs` (`--part=frame` and `--part=tabs` at once), into `docs/editor/img/now-*.jpg`, on this Mac
   only. The ones from before the rebuild stay beside them for chapter 9. The new slider was seen in Vehicles and Street people there.
 - 27 Dec: the picked asset's details stand under its picture, at the bottom, in both arrangements; the picture takes the rest (`browse.css`). In the bottom pane with the preview on top they are on one line.
+
+## Graphs along the bottom, sharper previews (27 Dec 2026)
+
+- `frame/graphView.ts`: the four places for the graphs (dock, window, bottom, own tab), one at a time, the last one kept (`graphs` in the frame's settings). The switch is
+  in the graph's bar (`ViewSwitch`), in Settings too. Along the bottom the graph's bar is drawn into the pane's own head. The new look is on all four, not only the own tab.
+- Fixed on the way: wires lost their colours when a graph was loaded again; the bar was wider than a narrow dock; the details ran off their column.
+- The Assets preview has a picture of its own, 1280 x 960 (it was the card's 480 x 360): the library's models are photographed when picked (`bigPic`), what the city draws
+  itself is kept in `frame/pics/large` (228 files, 14 MB, fetched one at a time). `tools/editor/assetpics.mjs` makes both; `--large` only these. Change no code while it runs:
+  the dev server loads its page again.
+- Checks passed: type check, blankcheck, dockcheck, assetscheck. The frame rate was not measured.
+
+## Movement and the buttons' states (27 Dec 2026)
+
+- `frame/motion.ts` (started in `boot.tsx`): one watcher on the page. A choice that loses its light to a neighbour gives it over by a slide; menus, trays, windows and the
+  bottom pane fade in and out; an opened section settles. `frame/motion.css`: hovered and pressed for every button, at no weight where a part has its own.
+- The toolbox's orange was on the tool in hand while another family's tray was open. It is on the open family now (`lit`), the one in hand keeps a tint.
+- "Less movement" and the computer's own setting put `data-calm` on the page; menus outside the editor's own box heed it too.
+- `tools/editor/motioncheck.mjs` (`--part=docks|windows|docs|moves`, `--doc=<name>`): every kind of button opened in the editor is hovered and pressed by force and must
+  change. It found some fifteen kinds with no answer to the pointer; all have one now.
+- `assetscheck.mjs --base=http://localhost:5173/` with a slash at its end asks for `//?q=...`, and that stops the dev server (`new URL` in vite.config.ts). The check takes the
+  slash off now; the server itself is as it was.

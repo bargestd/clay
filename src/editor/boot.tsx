@@ -21,6 +21,7 @@ import { InspectBar } from './inspect';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
+import { startMotion } from './frame/motion';
 import { roadIndex } from './modules/cityRoads';
 import { readResume, writeResume } from './resume';
 import type { ToolId } from '@sculptor/core/types';
@@ -37,6 +38,7 @@ export function boot(host: EditorHost, api: Api): void {
   // measured it running out of memory): trimmed here as in Clay's main.tsx. A no-op in production.
   installDevPerformanceBufferTrim();
   installWhiteBox();
+  startMotion();
   host.setFrameHook((dt) => {
     perfStats.renders++;
     frameTick(dt);

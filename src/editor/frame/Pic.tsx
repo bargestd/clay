@@ -5,6 +5,8 @@ import { Icon } from '@sculptor/ui/icons';
 
 const KEPT = import.meta.glob<string>('./pics/*.webp', { eager: true, query: '?url', import: 'default' });
 const kept = (id: string): string | undefined => KEPT[`./pics/${id.replace(/[^a-z0-9-]+/gi, '_')}.webp`];
+/** (fetched only when its asset is picked) */
+const LARGE = import.meta.glob<string>('./pics/large/*.webp', { eager: true, query: '?url', import: 'default' });
 const taken = new Map<string, string | null>();
 
 export function Pic({ id, icon }: { id: string; icon: string }) {
@@ -22,4 +24,23 @@ export function Pic({ id, icon }: { id: string; icon: string }) {
     return () => { gone = true; off(); eye.disconnect(); };
   }, [id, have]);
   return <span ref={ref} className="as-shot">{url ? <img src={url} alt="" loading="lazy" decoding="async" draggable={false} /> : <Icon name={icon} />}</span>;
+}
+
+/** the preview's: the card's picture at once, then the large one over it as soon as it is there */
+export function BigPic({ id, icon }: { id: string; icon: string }) {
+  const [big, setBig] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const got = (u: string | null | undefined) => {
+      if (!u || gone) return;
+      const im = new Image();
+      im.src = u;
+      im.decode().then(() => { if (!gone) setBig({ id, url: u }); }, () => {});
+    };
+    const have = LARGE[`./pics/large/${id.replace(/[^a-z0-9-]+/gi, '_')}.webp`];
+    // (stepping through the cards with the arrow keys photographs only the one stopped at)
+    const t = have ? (got(have), 0) : id.startsWith('asset:') ? window.setTimeout(() => void import('../assetPics').then((m) => (gone ? null : m.bigPic(id.slice(6)))).then(got), 140) : 0;
+    return () => { gone = true; clearTimeout(t); };
+  }, [id]);
+  return big?.id === id ? <span className="as-shot"><img src={big.url} alt="" draggable={false} /></span> : <Pic key={id} id={id} icon={icon} />;
 }
