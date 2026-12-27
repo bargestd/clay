@@ -1,0 +1,65 @@
+// What the page's kit (src/game/kit/index.ts) and the game worker's (src/workers/kit.ts) say to each other: saved games,
+// starting at a place, the physics' shapes, areas, tables, the panels a graph shows, and a graph watched as it runs.
+import type { Value } from '../graph/types';
+import type { TableFile } from './tables';
+
+/** a vehicle as it is kept: by its model's name (its number may change), where, which way (radians clockwise from north) */
+export interface SavedVehicle { model: string; x: number; y: number; z: number; heading: number; lights: boolean }
+export interface SavedPlayer {
+  x: number; y: number; z: number; heading: number;
+  /** which of the vehicles they are in, -1 on foot */
+  in: number;
+  /** what is in their hands (HELD), how it is held and in which hand */
+  held: [number, number, number];
+  /** energy, deep tiredness, sweat, wet (0 .. 1) */
+  body: [number, number, number, number];
+}
+/** the game's own part of a saved game: what the worker has */
+export interface SaveState {
+  /** the game's clock (s) */
+  time: number;
+  player: SavedPlayer | null;
+  vehicles: SavedVehicle[];
+  /** each graph's variables marked "save", by the graph's id and the variable's name */
+  vars: Record<string, Record<string, Value>>;
+}
+/** a place to stand: three.js axes, heading in radians clockwise from north; `y` null: on the ground there */
+export interface Place { x: number; y: number | null; z: number; heading: number }
+
+/** what a graph watched as it runs did since the last word: the nodes reached and how often, the values that went into
+ *  each input (by "node.pin", as text), its variables */
+export interface WatchWord { graph: string; hits: Record<string, number>; values: Record<string, string>; vars: Record<string, string>; stopped: string | null }
+
+export type KitRequest = { type: 'kit' } & (
+  | { op: 'save'; id: number }
+  | { op: 'load'; state: SaveState }
+  | { op: 'place'; at: Place }
+  | { op: 'shapes'; on: boolean; reach: number; kinds: number; cap: number }
+  | { op: 'areas'; names: string[]; data: Float64Array }
+  | { op: 'tables'; tables: TableFile[] }
+  | { op: 'button'; screen: string; button: string }
+  /** every graph's variables */
+  | { op: 'vars'; id: number }
+  | { op: 'setVar'; graph: string; name: string; value: Value }
+  | { op: 'tunes'; id: number }
+  | { op: 'watch'; graph: string | null; stops: string[]; gate: SharedArrayBuffer | null }
+  | { op: 'spawn'; model: string; at: Place; id: number }
+  | { op: 'hear'; rays: number }
+);
+export type KitResponse = { type: 'kit' } & (
+  | { op: 'saved'; id: number; state: SaveState }
+  /** a saved game or a place is in: what could not be put back */
+  | { op: 'loaded'; missing: string[] }
+  | { op: 'shapes'; at: [number, number, number]; v: Float32Array; ms: number }
+  | { op: 'area'; name: string; inside: boolean; player: boolean }
+  /** a graph asks for a save or a load */
+  | { op: 'ask'; what: 'save' | 'load'; slot: string }
+  | { op: 'screen'; screen: string; show: boolean }
+  | { op: 'screenSet'; screen: string; name: string; value: string | number }
+  | { op: 'vars'; id: number; vars: Record<string, Record<string, Value>> }
+  | { op: 'tunes'; id: number; values: Record<string, number> }
+  | { op: 'watch'; word: WatchWord }
+  | { op: 'spawned'; id: number; ok: boolean }
+  /** how shut in the ear is (0 in the open .. 1), when it has changed: for the page's own sounds */
+  | { op: 'room'; shut: number }
+);

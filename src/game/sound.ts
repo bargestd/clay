@@ -8,7 +8,7 @@
 //
 // Cost (perf-gate): per tick (120 Hz) a pass over the snapshot's vehicles (16 at most) and four records written; per
 // event a record. Nothing allocated per tick; nothing at all while sound is off (no bus).
-import { BusWriter, E, EF, ENG_GAME, ENG_REC, K, R as RN, RUN, RUN_REC, SH, type SoundMsg } from '../sound/bus';
+import { BusWriter, E, EF, ENG_CAP, ENG_GAME, ENG_STREET, ENG_REC, K, R as RN, RUN, RUN_REC, SH, type SoundMsg } from '../sound/bus';
 import { Spare } from '../sound/page';
 import { BT, CHR_OFF, CHR_REC, HANDS_EV, HELD, IN, R, ROADSIGN, ROD, ROD_OFF, ROLE_BOAT, S, STAND, V, VEH_OFF, VEH_REC, TREE } from './shared';
 
@@ -72,6 +72,12 @@ export class GameSound {
   private crank = 0;
   private line = 0;
   private flapAt = 0;
+
+  /** what stands between the ear and a place (src/workers/kit.ts, rays in the collision), and the room the ear is in (Quality.hearing 0: nothing ever) */
+  behind: ((x: number, y: number, z: number) => number) | null = null;
+  room = { shut: 0, size: 24 };
+  private turn = 0;
+  private readonly kept = new Float32Array(16);
 
   get on(): boolean { return this.bus !== null; }
 
@@ -173,11 +179,28 @@ export class GameSound {
     }
     this.rod(snap, dt);
     bus.end();
+    this.hear(snap, pick);
     // (every hull slaps, one that is paddled too)
     for (let i = 0; i < n; i++) {
       const o = VEH_OFF + i * VEH_REC;
       if (snap[o + V.role] === ROLE_BOAT) this.slam(snap[o + V.slot] & 15, snap[o + BT.slam], snap[o] + snap[S.ox], snap[o + 1], snap[o + 2] - snap[S.oy]);
     }
+  }
+
+  /** what walls keep back: one of the game's engines a tick looked at, in turn; the street's, whose places only its own worker
+   *  has, as shut out as the ear is shut in */
+  private hear(snap: Float32Array, pick: Int32Array): void {
+    const behind = this.behind, room = this.room, h = this.bus!.v.hear;
+    if (!behind) return;
+    const k = this.turn = (this.turn + 1) % ENG_GAME, i = pick[k];
+    if (i >= 0) {
+      const o = VEH_OFF + i * VEH_REC;
+      // (the player's own is round them)
+      this.kept[snap[o + V.slot] & 15] = (snap[o + V.flags] & 4) !== 0 ? 0 : behind(snap[o] + snap[S.ox], snap[o + 1] + 0.8, snap[o + 2] - snap[S.oy]);
+    }
+    for (let j = 0; j < ENG_STREET; j++) h[j] = room.shut * 0.8;
+    for (let j = 0; j < ENG_GAME; j++) h[ENG_STREET + j] = pick[j] >= 0 ? this.kept[snap[VEH_OFF + pick[j] * VEH_REC + V.slot] & 15] : 0;
+    h[ENG_CAP] = room.shut; h[ENG_CAP + 1] = room.size;
   }
 
   /** a hull that comes down on the water: once a blow, by how hard it is (BT_SLAM, g: two a slap, ten a jet ski off a breaker) and not while a harder one rings */
@@ -245,7 +268,7 @@ export class GameSound {
     // (beyond 250 m nothing of a one-shot is heard)
     if (!(w.d <= 250)) return;
     this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
-    this.bus!.shot(kind, s, w.d * near, w.pan, this.seed >>> 8, delay, param, secs);
+    this.bus!.shot(kind, s, w.d * near, w.pan, this.seed >>> 8, delay, param, secs, near < 1 || !this.behind ? 0 : this.behind(x, y, z));
   }
 
   /** a person's voice: a man's or a woman's pitch, the same for the same person (Hz) */

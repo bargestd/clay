@@ -2,7 +2,7 @@
 // the worklet runs it (src/sound/mixer.worklet.ts, mixer.ts bankTables). For the tools that time it (tools/audioprof.mjs) and listen to it (hear.mjs).
 import { readFileSync } from 'node:fs';
 
-export const RATE = 48000, ENG_REC = 12, SHOT_REC = 8, RUN_REC = 5;
+export const RATE = 48000, ENG_REC = 12, SHOT_REC = 9, RUN_REC = 5;
 const at = (p) => new URL(p, import.meta.url);
 let mod, meta, bank;
 /** the tables as src/sound/mixer.ts lays them out (wasm/accra-audio bank.rs TABLE_LEN) */

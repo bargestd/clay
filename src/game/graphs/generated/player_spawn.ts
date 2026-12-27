@@ -100,4 +100,7 @@ export const graph: GraphModule = {
     ["start", "", h_start as (c: Ctx, ...a: number[]) => void],
     ["action", "spawnFoot:pressed", h_key as (c: Ctx, ...a: number[]) => void],
   ],
+  vars: {
+    heading: { get: () => v_heading, set: (v) => { v_heading = v as number; } },
+  },
 };

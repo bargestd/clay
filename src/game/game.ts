@@ -42,6 +42,10 @@ import { IN_WATER } from './water';
 import type { CraftLink } from './craftLink';
 import { loadHero, type HeroModel } from '../npc/hero';
 import { onParam, paramValues, setParam } from './params';
+import { GameKit } from './kit';
+import { hushEffects } from './kit/settings';
+import { fault } from '../core/faults';
+import { frozen, setFrozen } from '../core/freeze';
 
 export interface GameOptions {
   scene: THREE.Scene;
@@ -178,6 +182,15 @@ export class GameMode {
 
   constructor(private readonly o: GameOptions) {
     this.input = new GameInput(o.canvas);
+    this.pg.onSet = (key, was, now) => this.kit.touch('tune', key, was, now);
+    this.kit = new GameKit({
+      send: (m) => this.send(m), up: () => !!this.worker, running: () => this.running, start: () => this.start(), stop: () => this.stop(), hud: (t, s) => this.hud(t, s),
+      // (a menu: the physics, the page's clock and the keys stand still)
+      hold: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game'; this.held_(on); },
+      grab: () => { if (this.viewMode === 'game') this.input.lock(); }, letGo: () => { if (document.pointerLockElement) document.exitPointerLock(); },
+      over: o.canvas.parentElement ?? document.body, scene: o.scene,
+      live: (n) => (n === 'energy' ? this.cur[S.energy] : n === 'speed' ? Math.round(Math.abs(this.cur[S.speed]) * 3.6) : n === 'driving' ? +(this.cur[S.mode] === 2 || this.cur[S.mode] === 3) : this.live[n]?.()), pad: () => this.input.menuPad(),
+    });
     if (o.held) o.held.tell = (t, s) => this.hud(t, s);
     if (o.angling) { o.angling.send = (m) => this.send(m); o.angling.tell = (t, s) => this.hud(t, s); }
     for (const p of o.manifest.packs) this.packs.set(`${p.i},${p.j}`, p);
@@ -233,6 +246,7 @@ export class GameMode {
     // (the page's live values for the graphs' param.get, and each change after: src/game/params.ts)
     this.send({ type: 'params', values: paramValues() });
     onParam((key, value) => this.send({ type: 'params', values: { [key]: value } }));
+    this.kit.joined();
   }
 
   /** The sound bus (src/sound/mixer.ts): the worker writes the game's engines and one-shots into it (null: stops) */
@@ -296,6 +310,7 @@ export class GameMode {
       }
     });
     this.boot();
+    this.kit.touched.clear();
     this.running = true;
     this.input.enabled = this.viewMode === 'game';
     if (this.ready) this.sendStart();
@@ -319,6 +334,7 @@ export class GameMode {
   stop(): void {
     this.running = false;
     this.input.enabled = false;
+    this.kit.clear();
     this.o.angling?.hide();
     this.o.held?.hide();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -333,6 +349,7 @@ export class GameMode {
 
   private onMessage(m: GameResponse): void {
     if (m.type === 'pgInfo' || m.type === 'pgStatus' || m.type === 'pgScene') { this.pg.hear(m); return; }
+    if (m.type === 'kit') { this.kit.hear(m); return; }
     if (m.type === 'seaBack') { this.water?.back(m.buf); return; }
     if (m.type === 'waterHere') { this.waterAsked.shift()?.(m.v); return; }
     if (m.type === 'ready') {
@@ -346,12 +363,13 @@ export class GameMode {
     } else if (m.type === 'want') {
       this.want(m.keys);
     } else if (m.type === 'error') {
+      fault('the game worker', m.message);
       console.error('game worker:', m.message);
     } else if (m.type === 'hud') {
       this.hud(m.text, m.seconds);
     } else if (m.type === 'param') {
       // (a graph set one of the live values: src/game/params.ts writes it into its system)
-      setParam(m.key, m.value);
+      setParam(m.key, m.value, 'game');
     } else if (m.type === 'sound') {
       this.onSound?.(m.sound, m.x, m.y, m.z, m.volume);
     } else if (m.type === 'graphs') {
@@ -663,6 +681,18 @@ export class GameMode {
   private blood: Blood | null = null;
   /** the editor's Playground window's way in (src/game/pgProtocol.ts): the physics' tunables, the clock, the scenes */
   readonly pg = new GamePlayground((m) => this.send(m));
+  /** saved games, panels, areas, tables, shapes: what the graphs, the editor and code reach them by (src/game/kit) */
+  readonly kit: GameKit;
+  /** a name's value for the panels (src/game/kit/screens.ts LIVE), and what the page adds of its own (src/main.ts) */
+  live: Record<string, () => string | number> = {};
+  /** stood still by a menu, and what was still before it */
+  private heldWas: { paused: boolean; frozen: boolean } | null = null;
+  private held_(on: boolean): void {
+    if (on === !!this.heldWas) return;
+    if (on) { this.heldWas = { paused: this.pg.paused, frozen: frozen() }; this.pg.time(this.pg.scale, true); setFrozen(true); }
+    else { const w = this.heldWas!; this.heldWas = null; this.pg.time(this.pg.scale, w.paused); setFrozen(w.frozen); }
+    hushEffects(on);
+  }
   private people: { skeletons?: number; variants: { name: string; skel?: number; female?: boolean }[] } | null = null;
 
   /** once street life has its models: the drawing of the game's own, and the player's look (a Sketchfab man where
@@ -806,6 +836,8 @@ export class GameMode {
     this.stats.boxes = n;
   }
 
+  /** the view, where what is over it is drawn */
+  get over(): HTMLElement { return this.o.canvas.parentElement ?? document.body; }
   /** the newest snapshot (tests) */
   get snapshot(): Float32Array { return this.cur; }
   /** where the player is by the newest snapshot (three.js x, z; their turn about up, rad) into `out`: 0 nobody (or in a craft, whose hull keeps

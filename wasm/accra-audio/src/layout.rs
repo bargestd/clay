@@ -44,7 +44,7 @@ pub const K_MOTO: u8 = 7;
 
 /// a one-shot: what, how hard (0 .. 1), how far, from which side, its variety, how long before it starts (s), what
 /// the kind says (S_PARAM), and how long it goes on (s, for those that last: an argument)
-pub const SHOT_REC: usize = 8;
+pub const SHOT_REC: usize = 9;
 pub const S_KIND: usize = 0;
 pub const S_STRENGTH: usize = 1;
 pub const S_DIST: usize = 2;
@@ -53,6 +53,8 @@ pub const S_SEED: usize = 4;
 pub const S_DELAY: usize = 5;
 pub const S_PARAM: usize = 6;
 pub const S_SECS: usize = 7;
+/// how much of it walls keep from the ear (0 .. 1: room.rs)
+pub const S_BEHIND: usize = 8;
 /// how many can arrive at once
 pub const SHOT_Q: usize = 32;
 

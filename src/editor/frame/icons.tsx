@@ -27,6 +27,28 @@ export function registerFrameIcons(): void {
   registerIcon('g:scene', Clapperboard); registerIcon('fr.side', PanelRight); registerIcon('fr.top', PanelTop); registerIcon('fr.rows', LayoutList); registerIcon('fr.cells', LayoutGrid); registerIcon('fr.pic', Picture);
   // (what Fly to finds: src/editor/ui/SearchBox.tsx)
   registerIcon('fr.camera', Camera); registerIcon('fr.route', Route); registerIcon('fr.junction', Waypoints); registerIcon('fr.bus', BusFront); registerIcon('fr.fuel', Fuel); registerIcon('fr.train', TrainFront); registerIcon('fr.home', House); registerIcon('fr.landmark', Landmark); registerIcon('fr.block', Building2);
+  // (the engine's windows: src/editor/engine)
+  registerIcon('tables', glyph('M3.5 4.5h17v15h-17zM3.5 9.5h17M3.5 14.5h17M9.5 4.5v15'));
+  registerIcon('panels', glyph('M3 4.5h18v15H3zM6 8h7v8.5H6zM8 11h3M8 13.8h3'));
+  registerIcon('faults', glyph('M12 3.5 22 20H2zM12 10v4.5M12 17.2v0'));
+  registerIcon('en.column', glyph('M9 4h6v16H9zM4 4v16M20 4v16'));
+  registerIcon('en.up', glyph('M12 19V5M6 11l6-6 6 6'));
+  registerIcon('en.down', glyph('M12 5v14M6 13l6 6 6-6'));
+  registerIcon('en.out', glyph('M4 5h8v14H4M9 12h11M16.5 8.5 20 12l-3.5 3.5'));
+  registerIcon('en.look', glyph('M12 3.5a8.5 8.5 0 1 0 0 17c1.5 0 2-1 1.6-2.2-.6-1.7.6-2.8 2.4-2.8h2c1.5 0 2.5-1 2.5-3.2 0-4.800-3.800-8.800-8.500-8.800zM7.500 12v0M9.500 8v0M14.500 8v0'));
+  registerIcon('sc.line', glyph('M4 12h16'));
+  registerIcon('sc.image', glyph('M4 5h16v14H4zM4 16l4.5-4.500 4 4 3-3L20 17M9 9v0'));
+  registerIcon('sc.box', glyph('M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'));
+  registerIcon('sc.button', glyph('M3 8h18v8.500H3zM8.500 12.300h7'));
+  registerIcon('sc.bar', glyph('M3 9.500h18v5H3zM3 12h10'));
+  registerIcon('sc.slider', glyph('M3 12h18M14 8.500v7'));
+  registerIcon('sc.switch', glyph('M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM16 12v0'));
+  registerIcon('sc.choice', glyph('M3 7h18v10H3zM14.500 11l2 2 2-2'));
+  registerIcon('sc.space', glyph('M4 5h16M4 19h16M12 8.500v7M10 10.500l2-2 2 2M10 13.500l2 2 2-2'));
+  registerIcon('fr.next', glyph('M5 12h14M13 6l6 6-6 6'));
+  registerIcon('gx.watch', glyph('M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12zM12 9.300a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400'));
+  registerIcon('gx.step', glyph('M5 5.500v13l9-6.500zM18.500 5.500v13'));
+  for (const k of ['trigger', 'triggers', 'place.trigger']) registerIcon(k, glyph('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 8.5a1.8 1.8 0 1 0 0 .01M8.5 17v-1.5a3.5 3.5 0 0 1 7 0V17'));
   registerIcon('fr.play', glyph('M7 4.5v15l12-7.5z'));
   registerIcon('fr.stop', glyph('M6 6h12v12H6z'));
   registerIcon('place.sound', glyph(GLYPHS.wave));

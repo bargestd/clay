@@ -16,6 +16,7 @@ import { falloffGain, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDe
 import type { SoundPlace } from '../data/worldEdits';
 import { BarMusic } from './barMusic';
 import { onSoundOn, soundOn } from './master';
+import { levelOf, onLevels } from '../game/kit/settings';
 
 /** the flies over the skips (tools/sound/flies.py): a loop of its own, not one of Clay's presets. An MP3's decoder may add
  *  a delay, so the file holds more than a loop's length and any FLY_LOOP seconds of it go round with no seam */
@@ -80,8 +81,11 @@ export class Ambience {
         if (!this.ctx) {
           this.ctx = new AudioContext();
           this.master = this.ctx.createGain();
-          this.master.gain.value = this.muted || !soundOn() ? 0 : this.volume;
-          this.master.connect(this.ctx.destination);
+          this.master.gain.value = this.muted || !soundOn() ? 0 : this.loud();
+          // (the highs go as the ear is shut in: setShut; wide open it passes everything)
+          this.walls = this.ctx.createBiquadFilter(); this.walls.type = 'lowpass'; this.walls.Q.value = 0.5;
+          this.walls.frequency.value = this.open();
+          this.master.connect(this.walls).connect(this.ctx.destination);
           this.level_();
         }
         if (this.ctx.state === 'suspended' && soundOn()) void this.ctx.resume();
@@ -91,6 +95,19 @@ export class Ambience {
     addEventListener('keydown', wake, { passive: true });
     // (the game's sound off, the status bar's speaker: the master level to nothing, the voices left to go quiet)
     onSoundOn(() => this.level_());
+    onLevels(() => this.level_());
+  }
+
+  private walls: BiquadFilterNode | null = null;
+  private shut = 0;
+  private loud(): number { return this.volume * levelOf('world') * (1 - this.shut * 0.45); }
+  private open(): number { return 20000 * (700 / 20000) ** this.shut; }
+  /** how shut in the ear is (0 in the open .. 1): the city outside comes through dull and quieter (Quality.hearing: src/workers/kit.ts) */
+  setShut(k: number): void {
+    this.shut = k;
+    if (!this.ctx || !this.walls) return;
+    this.walls.frequency.setTargetAtTime(this.open(), this.ctx.currentTime, 0.15);
+    this.level_();
   }
 
   /** the master level: the Sound row's (muted, volume) and the game's sound switch */
@@ -99,7 +116,7 @@ export class Ambience {
     if (!ctx || !this.master) return;
     const off = !soundOn();
     if (off) this.bars?.hush();
-    this.master.gain.setTargetAtTime(this.muted || off ? 0 : this.volume, ctx.currentTime, RAMP);
+    this.master.gain.setTargetAtTime(this.muted || off ? 0 : this.loud(), ctx.currentTime, RAMP);
     // (off: once faded, the audio context stops altogether, so the audio thread does nothing either)
     if (off) setTimeout(() => { if (!soundOn()) void ctx.suspend(); }, 400);
     else if (ctx.state === 'suspended') void ctx.resume();

@@ -15,6 +15,7 @@ import workletUrl from './mixer.worklet.ts?worker&url';
 import wasmUrl from '../wasm/audio/accra_audio.wasm?url';
 import { BUS_BYTES, ENG_GAME, type SoundMsg } from './bus';
 import { onSoundOn, soundOn } from './master';
+import { levelOf, onLevels } from '../game/kit/settings';
 import { pageSound } from './page';
 import type { BankMsg, MixerOptions } from './mixer.worklet';
 
@@ -143,7 +144,8 @@ export class SoundMixer {
         node = make({ module: null, bytes: await (await fetch(wasmUrl)).arrayBuffer(), sab, shots: this.shotCap });
       }
       const out = ctx.createGain();
-      out.gain.value = soundOn() ? LEVEL : 0;
+      out.gain.value = soundOn() ? LEVEL * levelOf('effects') : 0;
+      onLevels(() => { if (soundOn()) out.gain.setTargetAtTime(LEVEL * levelOf('effects'), ctx.currentTime, 0.05); });
       node.connect(out).connect(ctx.destination);
       node.port.onmessage = (e: MessageEvent<{ engines: number; shots: number; bank: number }>) => { this.engines = e.data.engines; this.shots = e.data.shots; this.bankIn = e.data.bank; };
       this.node = node;
@@ -182,7 +184,7 @@ export class SoundMixer {
   private level(on: boolean): void {
     const ctx = this.ctx;
     if (!ctx || !this.out) return;
-    this.out.gain.setTargetAtTime(on ? LEVEL : 0, ctx.currentTime, 0.08);
+    this.out.gain.setTargetAtTime(on ? LEVEL * levelOf('effects') : 0, ctx.currentTime, 0.08);
     if (on) {
       void ctx.resume();
       this.send(true);

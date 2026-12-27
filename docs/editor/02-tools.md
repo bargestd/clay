@@ -242,6 +242,7 @@ Options: Type, Length 20 to 300 m, Width 6 to 28 m, Height 6 to 24 m, Floor heig
 
 | Tool | How | Options |
 |---|---|---|
+| Trigger Area | Draw round a place. The game's graphs are told who comes in and who goes out | In Properties |
 | Light | Click. It stands 3 m up. A bulb, a lamp, a flood, a fire, neon | In Properties |
 | Power Line | Draw a line: the city's utility poles and cables | In Properties |
 | Effect | Click | Smoke (fish smoker, cooking fire), Smoke, thick (burning rubbish, tyres), Fire, Dust (laterite, a building site), Fountain spray, Steam |

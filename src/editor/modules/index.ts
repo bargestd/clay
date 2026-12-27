@@ -42,6 +42,7 @@ import { hedgesModule } from './hedges';
 import { waterBodiesModule } from './water';
 import { vegAreasModule } from './vegAreas';
 import { settlementsModule } from './settlements';
+import { triggersModule } from './triggers';
 import { aquaticModule } from './aquatic';
 import { sandGroupModules, sandModule } from './sand';
 import { printShapesModule, shoreGroupModules, tracksModule, wracksModule } from './shoreLines';
@@ -145,6 +146,7 @@ export function registerAccraModules(): void {
   registerAccra(hedgesModule());
   registerAccra(vegAreasModule());
   registerAccra(settlementsModule());
+  registerAccra(triggersModule());
   registerAccra(aquaticModule());
   // (the beach's sand: its patches and its kinds; src/editor/modules/sand.tsx)
   registerAccra(sandModule());

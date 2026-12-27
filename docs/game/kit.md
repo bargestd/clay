@@ -1,0 +1,106 @@
+# The engine's kit: how to wire each piece in
+
+27 Dec 2026. Eleven pieces a game on this engine can use. None of them knows about this game. Each is reached three ways:
+
+- **in a graph** (＋ ▸ Graphs): nodes, no code. Every node is in [`nodes.md`](nodes.md);
+- **in the editor**: a window, a tool or a menu;
+- **in code**: `game.kit` (`src/game/kit/index.ts`) and the small files beside it.
+
+A new game calls `wireKit` once (`src/game/kit/wire.ts`; `src/main.ts` shows it) and has all of them.
+
+| Piece | In the editor | In a graph | In code |
+|---|---|---|---|
+| Saved games | Play's arrow ▸ Play a saved game | Save the game, Load a game, When a saved game is loaded | `kit.save(slot)`, `kit.load(slot)` |
+| Physics shapes | Bug button ▸ Physics shapes | | `kit.showShapes(on, kinds, reach)` |
+| Tables of values | ＋ ▸ Tables | Table cell, has row, rows, row | `cell(table, row, column)` |
+| Error reports | ＋ ▸ Errors, and the red count in the status bar | | `fault()`, `did()` in `src/core/faults.ts` |
+| Areas | Toolbox ▸ Trigger Area | When someone enters an area, leaves an area | `kit.onArea(f)` |
+| Play from here, keep changes | Right-click ▸ Play from here; Play's arrow | | `kit.place({x, y, z, heading})`, `kit.touched` |
+| Watching a graph | The eye in Graphs | any graph | `kit.watch(graph, stops, f)` |
+| Panels and menus | ＋ ▸ Panels | Show panel, Hide panel, Set panel text, Set panel number, When a panel's button is pressed | `kit.show(id)`, `kit.hide(id)`, `kit.set(id, name, value)` |
+| Pause menu and settings | ＋ ▸ Panels ▸ Paused, Settings | as any panel | `defineSetting(…)`, `onSetting(key, f)` |
+| Command line | ` while playing | | `command({name, args, help, run})` |
+| Sound behind walls | | | `Quality.hearing` |
+
+## 1. Saved games
+
+What is kept: the player and where they stand, what they hold, the game's vehicles, the time, the rain, and **every graph variable marked
+to be saved** (`"save": true` on the variable). They sit in the player's browser.
+
+- Keep something of your own: mark the variable in the graph. From code on the page: `savesToo('name', take, put)`.
+- A graph that must set itself right afterwards starts from **When a saved game is loaded**.
+- The game also saves itself, every five minutes unless the player's setting says otherwise.
+- Not kept: dents, broken things, a vehicle's paint.
+
+## 2. Physics shapes
+
+Coloured lines over the world, by kind: ground, buildings, props, vehicles, people and so on. Only what is near the player (10 to 120 m) and only
+while the game runs. A new kind is a name and a colour in `src/game/kit/shapes.ts` and its number in `wasm/accra-phys/src/shapes.rs`.
+
+## 3. Tables of values
+
+A table is one file, `src/game/tables/<id>.table.json`. A column holds a number, a whole number, yes or no, text, or one of a list; a cell
+that does not fit is refused. Rows paste in from a spreadsheet and a CSV goes out and comes back. In a graph, **Table cell** takes the table, the
+row's name and the column's. A cell that is not there gives 0, no or nothing, never an error. There are no tables yet: this game has nothing in one.
+
+## 4. Error reports
+
+An error on the page or in a worker is kept once, with how often, when, where in the world, and the last things that were done. **Copy this
+one** gives text to send. Nothing is sent anywhere by itself. Code adds a line to "what had just been done" with `did('…')`.
+
+## 5. Areas that notice who enters
+
+Draw round a place; Properties says who it notices (the player, the game's people, its vehicles) and from what depth to what height. In a graph,
+**When someone enters an area** takes the area's name. An area renamed must be renamed in the graph too; Properties shows which graphs name it.
+Looked at ten times a second. People and cars of the street crowd do not set areas off, only the game's own.
+
+## 6. Play from here, and keep what was changed
+
+**Play from here** stands the player where you right-clicked, facing the way you look. While you play, values changed **by hand** are remembered:
+the game's values, the physics' numbers, a graph's variables (from Graphs, a settings slider or the command line). What a graph changes is not.
+When the game stops, a list asks which to keep. They are written into the graphs: the "Set game value" or "Set physics value" node that has
+the value already, or a new one at the end of **The world's values** or **The physics' numbers**.
+
+## 7. Watching a graph while it runs
+
+Press the eye. Nodes light as the game reaches them, with how many times, and each wired input shows what it was given last. The dot at a node's
+corner stops the game there; **Go on** runs to the next stop, **One node on** goes one. What runs is the graph as it was when the game loaded,
+not what has been drawn since. Stopping needs a page that may share memory with its workers; the dev server's pages may.
+
+## 8. Panels and menus
+
+A panel is one file, `src/game/screens/<id>.screen.json`, made of parts: box, text, button, bar, slider, switch, choice, picture, line, space,
+saved games. The look they share is `theme.json` (the **Look** tab).
+
+- **Text that changes**: write `{name}`. The engine fills in `speed`, `hour`, `place`, `energy`, `driving`. Any other name is given by a graph
+  (**Set panel text**) or `kit.set`.
+- **A button** can do one thing by itself (close, open another panel, save, load, leave) and always tells the graphs too.
+- **A menu** (the switch on the Panel tab) holds the game still and takes the mouse, the keys and the gamepad.
+- Two names mean something: `pause` opens on Esc, `start` opens as the game starts.
+
+## 9. Settings
+
+`defineSetting({ key, label, doc, kind, def, … }, apply)` makes one; a slider, switch or choice in any panel then sets it
+(`"bind": "set:<key>"`), and it is kept for the player. `"bind": "value:<key>"` sets one of the game's values instead, which is not kept.
+
+## 10. The command line
+
+The key left of 1. `help` lists everything; Tab finishes a word. `go Osu`, `time 18:30`, `weather rain`, `spawn`, `set world.gravity 3`, `slow 0.2`,
+`shapes`, `table`, `panel`, `save`, `load`, `vars`, `errors`, `stats`. A system adds its own with `command(…)` (`src/game/kit/commands.ts`). It is
+not in the game that ships.
+
+## 11. Sound indoors and behind walls
+
+Nothing to wire: every sound of the game goes through it. Rays from the ear find how shut in the listener is and what stands before each sound.
+A sound behind a wall is quieter and duller; a room gives its own echo. `Quality.hearing` is the number of rays a tick: 1, 1, 2, 4 from Low to
+Ultra, 0 for off. Street cars' engines are dulled only by how shut in the ear is, not each by its own wall.
+
+## What it costs
+
+Nothing in the frame for any piece that is not in use. Areas: a look ten times a second, none with no areas. Shapes and watching: only while
+switched on. Panels: texts looked at ten times a second while one shows. Numbers: [the worklog](../worklog/2026-12-27-engine-kit.md).
+
+## Checks
+
+`node tools/kitcheck.mjs` (the kit in a playground), `node tools/playcheck.mjs` (playing from the editor in the city),
+`node tools/editor/enginecheck.mjs` (the windows). Each about a minute or less, against the dev server.

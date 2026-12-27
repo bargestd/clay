@@ -1,7 +1,14 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_areas_free: (a: number, b: number) => void;
 export const __wbg_game_free: (a: number, b: number) => void;
+export const __wbg_hearing_free: (a: number, b: number) => void;
+export const areas_count: (a: number) => number;
+export const areas_look: (a: number, b: number) => number;
+export const areas_new: () => number;
+export const areas_said_ptr: (a: number) => number;
+export const areas_set: (a: number, b: number, c: number) => void;
 export const game_camera_eye: (a: number) => void;
 export const game_camera_forward: (a: number) => void;
 export const game_camera_hit: (a: number) => number;
@@ -114,6 +121,7 @@ export const game_set_skeletons: (a: number, b: number, c: number) => void;
 export const game_set_vehicle_lights: (a: number, b: number, c: number) => void;
 export const game_set_wall_debris: (a: number, b: number) => void;
 export const game_set_water_clips: (a: number, b: number, c: number, d: number, e: number) => void;
+export const game_shape_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const game_stamina: (a: number) => void;
 export const game_stamina_set: (a: number, b: number, c: number, d: number, e: number) => void;
 export const game_step: (a: number, b: number) => void;
@@ -150,6 +158,11 @@ export const game_waters: (a: number, b: number, c: number) => void;
 export const game_waters_here: (a: number, b: number, c: number) => [number, number];
 export const game_write: (a: number) => void;
 export const get_tune: (a: number) => number;
+export const hearing_behind: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+export const hearing_listen: (a: number, b: number, c: number, d: number, e: number) => void;
+export const hearing_new: () => number;
+export const hearing_shut: (a: number) => number;
+export const hearing_size: (a: number) => number;
 export const set_tune: (a: number, b: number) => number;
 export const tune_info: () => [number, number];
 export const tune_reset: () => void;

@@ -1,0 +1,29 @@
+{
+  "screen": "settings",
+  "title": "Settings",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.7,
+  "parts": [
+    { "kind": "box", "way": "down", "gap": 6, "pad": 20, "w": 500, "fill": "panel", "parts": [
+      { "kind": "text", "text": "Settings", "size": "big", "bold": true },
+      { "kind": "space", "h": 4 },
+      { "kind": "text", "text": "Sound", "size": "small", "quiet": true },
+      { "kind": "slider", "bind": "set:volume.all" },
+      { "kind": "slider", "bind": "set:volume.effects" },
+      { "kind": "slider", "bind": "set:volume.world" },
+      { "kind": "slider", "bind": "set:volume.music" },
+      { "kind": "line" },
+      { "kind": "text", "text": "Controls", "size": "small", "quiet": true },
+      { "kind": "slider", "bind": "set:look.speed" },
+      { "kind": "switch", "bind": "set:look.flip" },
+      { "kind": "line" },
+      { "kind": "text", "text": "Picture and saving", "size": "small", "quiet": true },
+      { "kind": "choice", "bind": "set:picture.quality", "text": "Quality (loads the game again)" },
+      { "kind": "choice", "bind": "set:save.every" },
+      { "kind": "space", "h": 4 },
+      { "kind": "button", "name": "back", "text": "Back", "action": "close" }
+    ] }
+  ]
+}

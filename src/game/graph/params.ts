@@ -39,6 +39,10 @@ export const PARAMS: readonly ParamDef[] = [
     doc: 'how loud the flies over the skips and the heaps of bags buzz (src/sound/ambience.ts: 0 silent, 1 as loud as they go)' },
   { key: 'music.volume', group: 'Music', label: 'Bars\' music', unit: '', def: 0.6, min: 0, max: 1, step: 0.01,
     doc: 'how loud the beach bars\' music plays (src/sound/barMusic.ts: 0 silent, 1 as loud as it goes)' },
+  { key: 'world.hour', group: 'World', label: 'Time of day', unit: 'h', def: 9, min: 0, max: 24, step: 0.1,
+    doc: 'the hour (0 midnight, 12 noon): the sun goes with it, and the city to night (src/render/dayTime.ts)' },
+  { key: 'world.rain', group: 'World', label: 'Rain', unit: '', def: 0, min: 0, max: 1, step: 0.01,
+    doc: 'how hard it rains (src/render/weather.ts: 0 dry .. 1 a downpour)' },
 ];
 
 export const PARAM_KEYS: readonly string[] = PARAMS.map((p) => p.key);

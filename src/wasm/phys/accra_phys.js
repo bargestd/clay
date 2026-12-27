@@ -1,5 +1,59 @@
 /* @ts-self-types="./accra_phys.d.ts" */
 
+export class Areas {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        AreasFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_areas_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    count() {
+        const ret = wasm.areas_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * who came in and who went out since the last look: how many answers, SAY floats each at `said_ptr`
+     * @param {Game} g
+     * @returns {number}
+     */
+    look(g) {
+        _assertClass(g, Game);
+        const ret = wasm.areas_look(this.__wbg_ptr, g.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.areas_new();
+        this.__wbg_ptr = ret;
+        AreasFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    said_ptr() {
+        const ret = wasm.areas_said_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * All of them anew: an area after another, its who, lowest and highest height, radius (0: an outline), how many points,
+     * then each point's x and z (three.js). Who is in one now is noticed again.
+     * @param {Float64Array} d
+     */
+    set(d) {
+        const ptr0 = passArrayF64ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.areas_set(this.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) Areas.prototype[Symbol.dispose] = Areas.prototype.free;
+
 export class Game {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -1130,6 +1184,22 @@ export class Game {
         wasm.game_set_water_clips(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * the physics' shapes within `reach` m of a place (three.js), as lines: END floats an end, from that place
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} reach
+     * @param {number} kinds
+     * @param {number} cap
+     * @returns {Float32Array}
+     */
+    shape_lines(x, y, z, reach, kinds, cap) {
+        const ret = wasm.game_shape_lines(this.__wbg_ptr, x, y, z, reach, kinds, cap);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
      * energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
      * were last set: in scratch 0 .. 7 (stamina.rs)
@@ -1424,6 +1494,69 @@ export class Game {
 }
 if (Symbol.dispose) Game.prototype[Symbol.dispose] = Game.prototype.free;
 
+export class Hearing {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        HearingFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_hearing_free(ptr, 0);
+    }
+    /**
+     * how much of a sound at a place is kept from the ear: 0 nothing between, 0.6 it comes over or round, 1 all behind walls
+     * @param {Game} g
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} sz
+     * @returns {number}
+     */
+    behind(g, x, y, z, sx, sy, sz) {
+        _assertClass(g, Game);
+        const ret = wasm.hearing_behind(this.__wbg_ptr, g.__wbg_ptr, x, y, z, sx, sy, sz);
+        return ret;
+    }
+    /**
+     * one more way looked, from the ear (three.js)
+     * @param {Game} g
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     */
+    listen(g, x, y, z) {
+        _assertClass(g, Game);
+        wasm.hearing_listen(this.__wbg_ptr, g.__wbg_ptr, x, y, z);
+    }
+    constructor() {
+        const ret = wasm.hearing_new();
+        this.__wbg_ptr = ret;
+        HearingFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * how shut in the ear is: 0 out in the open, 1 a room all round
+     * @returns {number}
+     */
+    shut() {
+        const ret = wasm.hearing_shut(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * how big the room is: the mean way to its walls (m)
+     * @returns {number}
+     */
+    size() {
+        const ret = wasm.hearing_size(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) Hearing.prototype[Symbol.dispose] = Hearing.prototype.free;
+
 /**
  * tunable `k`'s value now (NaN: no such tunable)
  * @param {number} k
@@ -1491,9 +1624,21 @@ function __wbg_get_imports() {
     };
 }
 
+const AreasFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_areas_free(ptr, 1));
 const GameFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_game_free(ptr, 1));
+const HearingFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_hearing_free(ptr, 1));
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

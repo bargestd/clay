@@ -6,6 +6,8 @@
 // graphs' own objects, timers a fixed pool, events dispatched from the step's buffer in place).
 import { ROLES } from './nodes';
 import { PARAMS, PARAM_BY_KEY, clampParam } from './params';
+import { cell, hasRow, rowAt, rowCount } from '../kit/tables';
+import type { Value } from './types';
 
 /** a bicycle's role in the physics (wasm/accra-phys vehicle.rs ROLE_BIKE: after ROLES) */
 const BIKE = 8;
@@ -19,7 +21,12 @@ export class V3 {
 export interface GraphModule {
   id: string;
   on: [string, string, (c: Ctx, ...a: number[]) => void][];
+  /** its variables, read and written by name; whether a saved game keeps each */
+  vars?: Record<string, { get(): Value; set(v: Value): void; save?: boolean }>;
 }
+
+/** told of a graph as it runs (the editor's watched build of the graphs only: compile.ts `watched`; src/workers/kit.ts) */
+export interface Watcher { at(graph: string, node: string): void; see(graph: string, pin: string, v: unknown): void }
 
 /** what of the physics the graphs reach (wasm/accra-phys lib.rs Game) */
 export interface GameApi {
@@ -62,7 +69,11 @@ const ANY_SECS = 3.5;
 /** what the graphs send the page (sounds, HUD lines) */
 export type GraphPost = { type: 'sound'; sound: string; x: number; y: number; z: number; volume: number } | { type: 'hud'; text: string; seconds: number }
   /** a live value set (src/game/graph/params.ts; the page writes it into its system: src/game/params.ts) */
-  | { type: 'param'; key: string; value: number };
+  | { type: 'param'; key: string; value: number }
+  /** a save or a load asked for, a panel shown, hidden or told something (src/game/kit) */
+  | { type: 'kit'; op: 'ask'; what: 'save' | 'load'; slot: string }
+  | { type: 'kit'; op: 'screen'; screen: string; show: boolean }
+  | { type: 'kit'; op: 'screenSet'; screen: string; name: string; value: string | number };
 /** the page's live values, for the graphs' param.get (src/game/params.ts paramValues; sent at the start and on a change) */
 export type ParamsMsg = { type: 'params'; values: Record<string, number> };
 
@@ -224,6 +235,29 @@ export class Ctx {
   }
   isNight(): boolean { return this.night; }
 
+  // ---- tables of values, words, saved games, panels (src/game/kit)
+  cell(table: string, row: string, column: string): never { return cell(table, row, column) as never; }
+  hasRow(table: string, row: string): boolean { return hasRow(table, row); }
+  rows(table: string): number { return rowCount(table); }
+  rowAt(table: string, k: number): string { return rowAt(table, k); }
+  say(v: number, places: number): string { return v.toFixed(Math.max(0, Math.min(6, Math.round(places)))); }
+  save(slot: string): void { this.post({ type: 'kit', op: 'ask', what: 'save', slot }); }
+  load(slot: string): void { this.post({ type: 'kit', op: 'ask', what: 'load', slot }); }
+  screen(screen: string, show: boolean): void { this.post({ type: 'kit', op: 'screen', screen, show }); }
+  /** (sent when it changes: a graph may say it every step) */
+  screenSet(screen: string, name: string, value: string | number): void {
+    const k = `${screen}.${name}`;
+    if (this.told.get(k) === value) return;
+    this.told.set(k, value);
+    this.post({ type: 'kit', op: 'screenSet', screen, name, value });
+  }
+  private readonly told = new Map<string, string | number>();
+
+  // ---- a graph watched (only the editor's build of the graphs calls these)
+  watcher: Watcher | null = null;
+  at(graph: string, node: string): void { this.watcher?.at(graph, node); }
+  see<T>(graph: string, pin: string, v: T): T { this.watcher?.see(graph, pin, v); return v; }
+
   // ---- the page
   message(text: string, seconds: number): void { this.post({ type: 'hud', text, seconds }); }
   sound(name: string, at: V3, volume: number): void { this.post({ type: 'sound', sound: name, x: at.x, y: at.y, z: at.z, volume }); }
@@ -249,7 +283,7 @@ export class Graphs {
   private readonly every: { period: number; acc: number; fns: ((c: Ctx) => void)[] }[] = [];
   readonly ids: string[];
 
-  constructor(readonly ctx: Ctx, modules: readonly GraphModule[]) {
+  constructor(readonly ctx: Ctx, readonly modules: readonly GraphModule[]) {
     this.ids = modules.map((m) => m.id);
     for (const m of modules) {
       for (const [ev, key, fn] of m.on) {

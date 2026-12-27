@@ -1,0 +1,11 @@
+{
+  "font": "Inter, system-ui, sans-serif",
+  "ink": "#ffffff",
+  "panel": "#101317e6",
+  "soft": "#ffffff17",
+  "accent": "#ffc83d",
+  "onAccent": "#17130a",
+  "round": 10,
+  "text": 16,
+  "outline": "#ffffff1f"
+}

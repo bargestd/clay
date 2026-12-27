@@ -4,7 +4,7 @@
 // 128 samples. The sound bank (the page decodes it once: src/sound/mixer.ts) arrives in pieces and goes into the
 // module a slice a quantum (FILL samples: about 30 µs), so its loading never holds up a quantum; nothing plays from it
 // until it is all in, with its tables. No allocation here after that, and no main thread in the loop.
-import { BUS_BYTES, busViews, ENG_CAP, ENG_REC, ENG_STREET, HDR, RUN_CAP, RUN_REC, SHOT_REC, SHOT_RING, type BusViews } from './bus';
+import { BUS_BYTES, busViews, ENG_CAP, ENG_REC, ENG_STREET, HDR, HEAR_LEN, RUN_CAP, RUN_REC, SHOT_REC, SHOT_RING, type BusViews } from './bus';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -12,6 +12,7 @@ interface Exports {
   eng_ptr(): number;
   eng_update(): void;
   run_ptr(): number;
+  hear_ptr(): number;
   shot_ptr(): number;
   shots(n: number): void;
   out_ptr(): number;
@@ -50,6 +51,7 @@ class Mixer extends scope.AudioWorkletProcessor {
   private table!: Float32Array;
   private queue!: Float32Array;
   private runs!: Float32Array;
+  private hear!: Float32Array;
   private outL!: Float32Array;
   private outR!: Float32Array;
   private readonly street = new Float32Array(ENG_STREET * ENG_REC);
@@ -96,6 +98,7 @@ class Mixer extends scope.AudioWorkletProcessor {
     this.table = new Float32Array(mem, this.ex.eng_ptr(), ENG_CAP * ENG_REC);
     this.queue = new Float32Array(mem, this.ex.shot_ptr(), SHOT_Q * SHOT_REC);
     this.runs = new Float32Array(mem, this.ex.run_ptr(), RUN_CAP * RUN_REC);
+    this.hear = new Float32Array(mem, this.ex.hear_ptr(), HEAR_LEN);
     this.outL = new Float32Array(mem, this.ex.out_ptr(), 128);
     this.outR = new Float32Array(mem, this.ex.out_ptr() + 128 * 4, 128);
   }
@@ -154,6 +157,8 @@ class Mixer extends scope.AudioWorkletProcessor {
       this.take(HDR.streetSeq, eng.subarray(0, ENG_STREET * ENG_REC), this.street, this.table, 0);
       this.take(HDR.gameSeq, eng.subarray(ENG_STREET * ENG_REC), this.game, this.table, ENG_STREET * ENG_REC);
       this.take(HDR.gameSeq, this.bus.runs, this.going, this.runs, 0);
+      // (single numbers, each eased where it is heard: half of an old set and half of a new one says nothing wrong)
+      this.hear.set(this.bus.hear);
       this.ex.eng_update();
       const k = this.ring(1, this.ring(2, this.ring(0, 0)));
       if (k) this.ex.shots(k);

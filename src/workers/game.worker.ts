@@ -19,6 +19,8 @@ import { Ctx, Graphs, type GameApi } from '../game/graph/runtime';
 import { GRAPHS } from '../game/graphs/generated/index';
 import { CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
 import { Playground } from './playground';
+import { Kit } from './kit';
+import type { KitRequest } from '../game/kit/protocol';
 import { GameSound } from '../game/sound';
 import { kitTable, type KitClip } from '../game/moves';
 import { TouchOut } from '../shore/touch';
@@ -233,6 +235,11 @@ const CRAFT_NAMES = ['canoe', 'canoe bow', 'canoe stern', 'broken canoe', 'jet s
 
 // ---- the graphs
 let graphs: Graphs | null = null;
+/** the graphs it runs: in the editor's build the ones that can be watched as they run (src/workers/kit.ts) */
+let graphsNow = GRAPHS;
+/** saved games, shapes, areas, tables, hearing (src/workers/kit.ts), and what it was asked before it was made */
+let engineKit: Kit | null = null;
+const kitAsked: KitRequest[] = [];
 /** the page's live values (src/game/params.ts), kept for the graphs made after they came */
 let paramsNow: Record<string, number> | null = null;
 /** (dev, ?gamelog) every event the physics sends the graphs, to the console */
@@ -446,6 +453,7 @@ function tick(): void {
       pg.tick(n);
       if (pg.watching && now - pgStatusT > 100) { pgStatusT = now; pg.status(); }
     }
+    engineKit?.tick((n * DT_MS) / 1000, inView!, memory);
     const t5 = performance.now();
     if (log && t5 - now > 20) {
       console.log(`[game] a ${(t5 - now).toFixed(1)} ms tick: ${n} steps ${(t1 - t0).toFixed(1)}, arrived ${(t2 - t1).toFixed(1)}, chunks wanted ${(t3 - t2).toFixed(1)}, put in ${(t4 - t3).toFixed(1)}, dents ${(t5 - t4).toFixed(1)}`);
@@ -666,7 +674,7 @@ scope.onmessage = (e: MessageEvent) => {
     const opt = <T,>(p: Promise<Response>, read: (r: Response) => Promise<T>) => p.then((r) => (r.ok ? read(r) : null)).catch(() => null);
     const rage = m.rage !== false;
     // (the body's own moves are gameplay: on every preset)
-    Promise.all([init(), fetch(npc + 'vehicles.json').then((r) => r.json() as Promise<VehiclesJson>),
+    Promise.all([Promise.all([init(), __EDITOR__ ? import('../game/graphs/generated/watched').then((w) => { graphsNow = w.GRAPHS; }) : null]).then(([w]) => w), fetch(npc + 'vehicles.json').then((r) => r.json() as Promise<VehiclesJson>),
       // (the moves kit only where the page asks for it: src/game/moves.ts)
       ...['clips', 'clips.game', ...(m.mocap ? ['clips.kit'] : [])].map((f) => Promise.all([opt(fetch(`${npc}${f}.json`), (r) => r.json() as Promise<ClipsMeta>), opt(fetch(`${npc}${f}.bin`), (r) => r.arrayBuffer())]).then(([meta, bin]) => ({ meta, bin })))]).then(([w, vj, ...packs]) => {
       memory = w.memory;
@@ -702,7 +710,12 @@ scope.onmessage = (e: MessageEvent) => {
       // (the player's tiring and sweat only where the page asks for them: the game without them plays as it did)
       if (m.tiring !== true) for (const key of ['stam.on', 'sweat.on']) { const k = tunes.get(key); if (k !== undefined) set_tune(k, 0); }
       if (paramsNow) ctx.takeParams(paramsNow);
-      graphs = new Graphs(ctx, GRAPHS);
+      graphs = new Graphs(ctx, graphsNow);
+      engineKit = new Kit(game, ctx, graphs, [...vj.models.map((x) => x.name), ...CRAFT_NAMES], post, ready, () => started);
+      const walls = engineKit;
+      sound.behind = (x, y, z) => (walls.rays ? walls.hearing.behind(sg, inView![IN.camX], inView![IN.camY], inView![IN.camZ], x, y, z) : 0);
+      sound.room = walls.room;
+      for (const a of kitAsked.splice(0)) engineKit.take(a, outView);
       pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels, m.mocap === true, () => look?.riders);
       pg.press = (bits) => { pgPressed |= bits; };
       post({ type: 'graphs', ids: graphs.ids });
@@ -775,6 +788,8 @@ scope.onmessage = (e: MessageEvent) => {
     link = new Link(m.port, m.sab);
   } else if (m.type === 'sound') {
     sound.set(m);
+  } else if (m.type === 'kit') {
+    if (engineKit) engineKit.take(m, outView); else kitAsked.push(m);
   } else if (m.type === 'stop') {
     sound.stop();
     running = false;

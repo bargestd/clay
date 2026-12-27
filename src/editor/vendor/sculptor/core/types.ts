@@ -37,6 +37,8 @@ export type EntityKind =
   | 'building'
   | 'road'
   | 'settlement'
+  /** ACCRA: an area that notices who comes in and goes out (src/editor/modules/triggers.tsx) */
+  | 'trigger'
   | 'bridge'
   | 'tunnel'
   | 'asset'
@@ -292,6 +294,8 @@ export type ToolId =
   | 'carpark.draw'
   /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */
   | 'place.settlement'
+  /** ACCRA: a trigger area's outline (src/editor/modules/triggers.tsx) */
+  | 'place.trigger'
   /** Accra Flight: click a street to see and set its surface */
   | 'road.surface'
   /** Accra Flight: the ground selection the brushes keep to (src/editor/selection.tsx): a rectangle, an ellipse, a polygon */

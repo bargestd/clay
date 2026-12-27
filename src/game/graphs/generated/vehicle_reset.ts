@@ -37,4 +37,7 @@ export const graph: GraphModule = {
     ["action", "reset:pressed", h_key as (c: Ctx, ...a: number[]) => void],
     ["every", "1", h_second as (c: Ctx, ...a: number[]) => void],
   ],
+  vars: {
+    upset: { get: () => v_upset, set: (v) => { v_upset = v as number; } },
+  },
 };

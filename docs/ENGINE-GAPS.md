@@ -4,31 +4,32 @@
 [`docs/research/engine-gaps/README.md`](research/engine-gaps/README.md), with a page to answer on
 ([`page/index.html`](research/engine-gaps/page/index.html)). This is the short form; the README is the one to change first.
 
-17 already here (grouped), 21 half there, 22 missing. Sizes are guesses by the pace of the sessions so far: S is days, M a week or two, L several weeks.
+28 already here (grouped), 15 half there, 17 missing. The eleven marked **done** were built on 27 Dec 2026; how to use each is in
+[`docs/game/kit.md`](game/kit.md). Sizes are guesses by the pace of the sessions so far: S is days, M a week or two, L several weeks.
 
 | Stage | Feature | State | Size |
 |---|---|---|---|
 | 1 | Saving by itself, and getting work back after a crash | missing | S |
 | 1 | Stopping an old tab from saving over newer work | missing | S |
 | 1 | Coming back when the graphics card resets | half | M |
-| 1 | Error reports | missing | S |
+| 1 | Error reports | **done** | S |
 | 1 | Checks that run by themselves | half | M |
 | 2 | Old saves that still open after a change | half | S |
-| 2 | Areas that notice who enters | half | S |
-| 2 | Saved games | missing | M |
+| 2 | Areas that notice who enters | **done** | S |
+| 2 | Saved games | **done** | M |
 | 2 | Missions | missing | L |
-| 2 | A maker for on-screen panels and menus | missing | M |
-| 2 | Pause menu and settings | half | S |
+| 2 | A maker for on-screen panels and menus | **done** | M |
+| 2 | Pause menu and settings | **done** | S |
 | 2 | Changing the keys, and a gamepad that shakes | half | S |
 | 2 | Subtitles | missing | S |
 | 3 | Named versions of the world, with what changed | missing | M |
 | 3 | A check for broken links between things | missing | S |
 | 3 | Prefabs: change one, change all | missing | M |
-| 3 | Play from here, and keep what was changed | half | S |
-| 3 | Watching a graph while it runs | half | M |
-| 3 | Tables of values | half | S |
-| 3 | A command line for testing | half | S |
-| 3 | Showing physics shapes | missing | S |
+| 3 | Play from here, and keep what was changed | **done** | S |
+| 3 | Watching a graph while it runs | **done** | M |
+| 3 | Tables of values | **done** | S |
+| 3 | A command line for testing | **done** | S |
+| 3 | Showing physics shapes | **done** | S |
 | 4 | Money, belongings and a wanted level | half | M |
 | 4 | Conversations | half | M |
 | 4 | Cutscenes | missing | L |
@@ -38,7 +39,7 @@
 | 5 | A material maker | half | L |
 | 5 | An effects maker | half | M |
 | 5 | Control over which movement plays | half | L |
-| 5 | Sound indoors and behind walls | missing | M |
+| 5 | Sound indoors and behind walls | **done** | M |
 | 5 | Camera shake and camera areas | missing | S |
 | 6 | Access | missing | M |
 | 6 | Languages | missing | M |

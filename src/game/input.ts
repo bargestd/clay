@@ -34,6 +34,7 @@
 //     the tab as ⌘W does here, and is asked about the same way.)
 //
 // Cost: event handlers set numbers; per frame a dozen stores and, with a gamepad connected, one getGamepads() read.
+import { onSetting } from './kit/settings';
 import { BTN, HAND, IN, IN_LEN } from './shared';
 
 const KEYS: Record<string, number> = {
@@ -72,6 +73,9 @@ export class GameInput {
   readonly keys = new Set<string>();
   private pads = 0;
   enabled = false;
+  /** the player's settings: how fast the view turns, and 1 or -1 up and down (src/game/kit/settings.ts) */
+  private look = 1;
+  private flip = 1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     addEventListener('keydown', (e) => {
@@ -109,8 +113,8 @@ export class GameInput {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.held = this.hands = 0; } });
     canvas.addEventListener('mousemove', (e) => {
       if (!this.enabled || document.pointerLockElement !== canvas) return;
-      this.lookX += e.movementX * 0.0025;
-      this.lookY -= e.movementY * 0.0025;
+      this.lookX += e.movementX * 0.0025 * this.look;
+      this.lookY -= e.movementY * 0.0025 * this.look * this.flip;
     });
     // (the button with which the rod is cast and reeled: only while the pointer is the game's, whose first click takes it)
     canvas.addEventListener('mousedown', (e) => {
@@ -122,6 +126,8 @@ export class GameInput {
     addEventListener('mouseup', (e) => { if (e.button === 0) this.held &= ~BTN.cast; this.hands &= ~(e.button === 0 ? HAND.hit : e.button === 2 ? HAND.guard : 0); }, true);
     canvas.addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
     canvas.addEventListener('wheel', (e) => { if (this.enabled) this.zoom += Math.sign(e.deltaY); }, { passive: true });
+    onSetting('look.speed', (v) => { this.look = v; });
+    onSetting('look.flip', (v) => { this.flip = v ? -1 : 1; });
     addEventListener('gamepadconnected', () => this.pads++);
     addEventListener('gamepaddisconnected', () => (this.pads = Math.max(0, this.pads - 1)));
   }
@@ -147,8 +153,8 @@ export class GameInput {
         thr = Math.max(thr, p.buttons[7]?.value ?? 0);
         brk = Math.max(brk, p.buttons[6]?.value ?? 0);
         hand = Math.max(hand, +(p.buttons[2]?.pressed ?? 0));
-        this.lookX += rx * 2.5 * dt;
-        this.lookY -= ry * 2.0 * dt;
+        this.lookX += rx * 2.5 * dt * this.look;
+        this.lookY -= ry * 2.0 * dt * this.look * this.flip;
         for (let i = 0; i < PAD.length; i++) {
           const b = PAD[i];
           if (!b) continue;
@@ -181,6 +187,12 @@ export class GameInput {
 
   get buttons(): number { return this.held | this.padHeld; }
   get handButtons(): number { return this.hands | this.padHands; }
+
+  /** a menu's directions on the gamepad: 1 up, 2 down, 4 yes, 8 back (src/game/kit/index.ts; with none, nothing is asked) */
+  menuPad(): number {
+    const p = this.pads ? navigator.getGamepads?.()[0] : null, b = p?.buttons, y = p?.axes[1] ?? 0;
+    return b ? +(b[12]?.pressed || y < -0.6) | (+(b[13]?.pressed || y > 0.6) << 1) | (+!!b[0]?.pressed << 2) | (+!!b[1]?.pressed << 3) : 0;
+  }
 
   /** what accumulated since the last call, and start again */
   take(): void {

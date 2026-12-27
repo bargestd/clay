@@ -1,0 +1,8 @@
+.cmd { position: absolute; left: 12px; right: 12px; top: 12px; z-index: 60; max-width: 860px; margin: 0 auto; padding: 8px; border-radius: 10px; background: rgb(17 18 21 / .93); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 12px 40px rgb(0 0 0 / .4); color: #e9eaed; font: 13px/1.5 ui-monospace, Menlo, monospace; }
+.cmd[hidden] { display: none; }
+.cmd pre { max-height: 38vh; margin: 0; overflow: auto; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; } .cmd pre:empty { display: none; }
+.cmd pre div { padding: 1px 6px; } .cmd .said { color: #9aa0aa; } .cmd .bad { color: #ff9b8f; }
+.cmd-row { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 7px; background: rgb(255 255 255 / .07); }
+.cmd-row span { color: #9aa0aa; } .cmd-row input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.cmd-offers { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0; } .cmd-offers:empty { display: none; }
+.cmd-offers button { padding: 1px 8px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .08); color: inherit; font: inherit; cursor: pointer; } .cmd-offers button:hover { background: rgb(255 255 255 / .16); } .cmd-offers .on { background: #e9eaed; color: #15161a; }

@@ -39,7 +39,7 @@ export interface GraphFile {
    *  settings when one of them is selected (Kobina, 12 Dec 2026) */
   for?: string[];
   /** variables the graph keeps between events */
-  vars?: Record<string, { type: Exclude<PinType, 'exec' | 'enum'>; value?: Value; doc?: string }>;
+  vars?: Record<string, { type: Exclude<PinType, 'exec' | 'enum'>; value?: Value; doc?: string; /** kept in a saved game (src/game/kit/saves.ts) */ save?: boolean }>;
   nodes: NodeInst[];
   /** "from.pin -> to.pin": an output to an input */
   links: string[];

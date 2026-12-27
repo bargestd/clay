@@ -1,6 +1,23 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class Areas {
+    free(): void;
+    [Symbol.dispose](): void;
+    count(): number;
+    /**
+     * who came in and who went out since the last look: how many answers, SAY floats each at `said_ptr`
+     */
+    look(g: Game): number;
+    constructor();
+    said_ptr(): number;
+    /**
+     * All of them anew: an area after another, its who, lowest and highest height, radius (0: an outline), how many points,
+     * then each point's x and z (three.js). Who is in one now is noticed again.
+     */
+    set(d: Float64Array): void;
+}
+
 export class Game {
     free(): void;
     [Symbol.dispose](): void;
@@ -430,6 +447,10 @@ export class Game {
      */
     set_water_clips(at: Int32Array, line: Float32Array): void;
     /**
+     * the physics' shapes within `reach` m of a place (three.js), as lines: END floats an end, from that place
+     */
+    shape_lines(x: number, y: number, z: number, reach: number, kinds: number, cap: number): Float32Array;
+    /**
      * the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
      * energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
      * were last set: in scratch 0 .. 7 (stamina.rs)
@@ -551,6 +572,28 @@ export class Game {
     write(): void;
 }
 
+export class Hearing {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * how much of a sound at a place is kept from the ear: 0 nothing between, 0.6 it comes over or round, 1 all behind walls
+     */
+    behind(g: Game, x: number, y: number, z: number, sx: number, sy: number, sz: number): number;
+    /**
+     * one more way looked, from the ear (three.js)
+     */
+    listen(g: Game, x: number, y: number, z: number): void;
+    constructor();
+    /**
+     * how shut in the ear is: 0 out in the open, 1 a room all round
+     */
+    shut(): number;
+    /**
+     * how big the room is: the mean way to its walls (m)
+     */
+    size(): number;
+}
+
 /**
  * tunable `k`'s value now (NaN: no such tunable)
  */
@@ -576,7 +619,14 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_areas_free: (a: number, b: number) => void;
     readonly __wbg_game_free: (a: number, b: number) => void;
+    readonly __wbg_hearing_free: (a: number, b: number) => void;
+    readonly areas_count: (a: number) => number;
+    readonly areas_look: (a: number, b: number) => number;
+    readonly areas_new: () => number;
+    readonly areas_said_ptr: (a: number) => number;
+    readonly areas_set: (a: number, b: number, c: number) => void;
     readonly game_camera_eye: (a: number) => void;
     readonly game_camera_forward: (a: number) => void;
     readonly game_camera_hit: (a: number) => number;
@@ -689,6 +739,7 @@ export interface InitOutput {
     readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
     readonly game_set_wall_debris: (a: number, b: number) => void;
     readonly game_set_water_clips: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_shape_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly game_stamina: (a: number) => void;
     readonly game_stamina_set: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_step: (a: number, b: number) => void;
@@ -725,6 +776,11 @@ export interface InitOutput {
     readonly game_waters_here: (a: number, b: number, c: number) => [number, number];
     readonly game_write: (a: number) => void;
     readonly get_tune: (a: number) => number;
+    readonly hearing_behind: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly hearing_listen: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly hearing_new: () => number;
+    readonly hearing_shut: (a: number) => number;
+    readonly hearing_size: (a: number) => number;
     readonly set_tune: (a: number, b: number) => number;
     readonly tune_info: () => [number, number];
     readonly tune_reset: () => void;

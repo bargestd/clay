@@ -50,6 +50,7 @@ The live table is `__pathKinds()` in the editor's console. `node tools/editor/pa
 | Fishing beaches | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Sea life areas | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Settlements | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
+| Trigger areas | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Water bodies (and the sea) | line or outline | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Named areas | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Car parks | outline | ✓ | – | ✓ | – | – | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | – |

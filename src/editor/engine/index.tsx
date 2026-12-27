@@ -1,0 +1,19 @@
+// The engine's windows, all of them: mounted beside the editor (src/editor/boot.tsx).
+import { useEditor } from '@sculptor/state/store';
+import { addDebugSection } from '../extensions';
+import { FaultsDoc } from './Faults';
+import { KeepChanges, registerPlayMenu } from './Play';
+import { PanelsDoc } from './Panels';
+import { ShapesDebug } from './Shapes';
+import { TablesDoc } from './Tables';
+
+let made = false;
+export function startEngineUi(): void {
+  if (made) return;
+  made = true;
+  addDebugSection({ order: 5, title: 'Physics shapes', Component: ShapesDebug });
+  registerPlayMenu();
+  // (the editor opened over a game being played: the mouse is let go of)
+  useEditor.subscribe((n, o) => { if (n.editing && !o.editing && document.pointerLockElement) document.exitPointerLock(); });
+}
+export const EngineUi = () => <><TablesDoc /><PanelsDoc /><FaultsDoc /><KeepChanges /></>;

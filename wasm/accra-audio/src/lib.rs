@@ -11,6 +11,7 @@ pub mod bank;
 pub mod dsp;
 pub mod engine;
 pub mod layout;
+pub mod room;
 pub mod run;
 pub mod shot;
 
@@ -18,6 +19,7 @@ use bank::Bank;
 use core::cell::UnsafeCell;
 use engine::{Engine, BLOCK};
 use layout::*;
+use room::{Room, HEAR_LEN};
 use run::Run;
 use shot::Shot;
 
@@ -35,6 +37,9 @@ pub struct Mixer {
     pub table: [f32; ENG_CAP * ENG_REC],
     pub queue: [f32; SHOT_Q * SHOT_REC],
     pub going: [f32; RUN_CAP * RUN_REC],
+    /// what walls keep back and the room the ear is in (room.rs)
+    pub hear: [f32; HEAR_LEN],
+    room: Room,
     pub fill: [f32; FILL],
     pub out: [f32; 2 * MAX_FRAMES],
     pub master: f32,
@@ -56,6 +61,8 @@ impl Mixer {
             table: [0.0; ENG_CAP * ENG_REC],
             queue: [0.0; SHOT_Q * SHOT_REC],
             going: [0.0; RUN_CAP * RUN_REC],
+            hear: [0.0; HEAR_LEN],
+            room: Room::new(),
             fill: [0.0; FILL],
             out: [0.0; 2 * MAX_FRAMES],
             master: 1.0,
@@ -68,6 +75,7 @@ impl Mixer {
     /// the engine records in `table` are new
     pub fn update(&mut self) {
         for (k, e) in self.eng.iter_mut().enumerate() {
+            e.behind = self.hear[k];
             e.update(&self.table[k * ENG_REC..(k + 1) * ENG_REC], &self.bank);
         }
         for (r, rec) in self.runs.iter_mut().zip(self.going.chunks_exact(RUN_REC)) {
@@ -120,6 +128,7 @@ impl Mixer {
         for k in self.runs.iter_mut().filter(|k| k.live) {
             k.render(&mut l[..n], &mut r[..n], n, self.rate, bank);
         }
+        self.room.render(&mut l[..n], &mut r[..n], n, &self.hear, self.rate);
         self.engines_on = self.eng.iter().filter(|e| e.live).count();
         // the master level, then a soft knee over 0.6 so a pile-up never clips
         let to = self.master;
@@ -171,6 +180,12 @@ pub extern "C" fn eng_ptr() -> *mut f32 {
 #[no_mangle]
 pub extern "C" fn run_ptr() -> *mut f32 {
     mixer().going.as_mut_ptr()
+}
+
+/// where what walls keep back and the room go (room.rs HEAR_LEN floats), read with the engines
+#[no_mangle]
+pub extern "C" fn hear_ptr() -> *mut f32 {
+    mixer().hear.as_mut_ptr()
 }
 
 #[no_mangle]
@@ -284,7 +299,7 @@ mod tests {
     /// one record with a number in it that is none must not silence the sound for good
     #[test]
     fn a_bad_record_is_not_heard() {
-        let shot = [4.0, 0.8, 5.0, 0.2, 77.0, 0.0, 120.0, 0.0];
+        let shot = [4.0, 0.8, 5.0, 0.2, 77.0, 0.0, 120.0, 0.0, 0.0];
         let eng = [9.0, 7.0, 5.0, 3.0, 0.5, 2500.0, 1.0, 6.0, 0.1, 0.0, 1.0, 1.0];
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             for k in 0..SHOT_REC {

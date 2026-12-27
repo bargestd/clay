@@ -1,0 +1,15 @@
+{
+  "screen": "load",
+  "title": "Load a game",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.7,
+  "parts": [
+    { "kind": "box", "way": "down", "gap": 10, "pad": 20, "w": 460, "fill": "panel", "parts": [
+      { "kind": "text", "text": "Load a game", "size": "big", "bold": true },
+      { "kind": "saves", "name": "slot", "action": "load:", "h": 300 },
+      { "kind": "button", "name": "back", "text": "Back", "action": "close" }
+    ] }
+  ]
+}

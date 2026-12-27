@@ -9,6 +9,7 @@
 // a stream and four audio nodes, all off the main thread.
 import { falloffGain } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import type { Listener } from './ambience';
+import { levelOf } from '../game/kit/settings';
 
 interface Bar { id: string; name: string; x: number; y: number; z: number }
 interface Track { file: string; title: string; artist: string; seconds: number }
@@ -69,7 +70,7 @@ export class BarMusic {
     if (t < this.quiet) return;
     if (!this.el || this.el.paused || this.el.dataset.bar !== best.id) this.play(best);
     const f = falloffGain(d, NEAR, EAR), side = ((best.x - l.x) * l.rx + (-best.y - l.z) * l.rz) / Math.max(1, d);
-    this.level!.gain.setTargetAtTime(this.volume * f * f, t, 0.1);
+    this.level!.gain.setTargetAtTime(this.volume * levelOf('music') * f * f, t, 0.1);
     // (the highs go first: 16 kHz beside it, only the bass at the edge)
     this.far!.frequency.setTargetAtTime(220 * 72 ** f, t, 0.1);
     this.pan!.pan.setTargetAtTime(side * 0.8 * Math.min(1, d / 10), t, 0.1);

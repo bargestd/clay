@@ -8,6 +8,7 @@
 // it, as a blueprint's pins keep their last value. Vectors are objects made once (a slot or a pure node's scratch), so a
 // graph allocates nothing when it runs. Every node's statements are preceded by a comment naming it, and the map says
 // which lines came from which node.
+import { tableOf, tables, type ColType } from '../kit/tables';
 import { BY_TYPE, NODES, zero } from './nodes';
 import { TUNABLES } from './tunables';
 import type { Gen, GraphFile, NodeDef, NodeInst, PinDef, PinType, Value } from './types';
@@ -75,7 +76,11 @@ const canFlow = (from: PinType, to: PinType) => from === to || (from === 'int' &
 const PAGE_SAFE = (d: NodeDef): boolean => d.type !== 'flow.delay' && d.kind !== 'event'
   && ['flow', 'maths', 'logic', 'vectors', 'variables', 'values', 'debug'].includes(d.category);
 
-export function compile(g: GraphFile, source = 'graph'): Compiled {
+const COL_PIN: Record<ColType, PinType> = { number: 'float', whole: 'int', yesno: 'bool', text: 'string', choice: 'string' };
+
+/** `watched`: the editor's build of it, which tells every node reached and every value that goes along a wire (runtime.ts
+ *  Watcher); the game that ships has the plain one */
+export function compile(g: GraphFile, source = 'graph', watched = false): Compiled {
   const issues: Issue[] = [];
   const err = (message: string, node?: string, pin?: string, fix?: string) => issues.push({ level: 'error', node, pin, message, fix });
   const warn = (message: string, node?: string, pin?: string, fix?: string) => issues.push({ level: 'warning', node, pin, message, fix });
@@ -92,6 +97,7 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
     if (!ID.test(name)) { err(`variable "${name}": a name is letters, digits and _, starting with a letter`); continue; }
     if (!['bool', 'int', 'float', 'vec3', 'string', 'vehicle', 'person'].includes(v.type)) { err(`variable "${name}": type "${v.type}" is not one of bool, int, float, vec3, string, vehicle, person`); continue; }
     if (v.value !== undefined) { const m = fits({ name, type: v.type, doc: '' }, v.value); if (m) err(`variable "${name}": its value ${m}`); }
+    if (v.save && (v.type === 'vehicle' || v.type === 'person')) err(`variable "${name}": a ${v.type} cannot be kept in a saved game`, undefined, undefined, 'take "save" off it, and find them again after "When a saved game is loaded"');
     vars.set(name, v.type);
   }
 
@@ -127,6 +133,20 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
       if (t && (v < t.min || v > t.max)) warn(`${t.key} (${t.label}) goes from ${t.min} to ${t.max}${t.unit ? ` ${t.unit}` : ''}: ${v} will be kept to ${v < t.min ? t.min : t.max}`, n.id, 'value');
       else if (t?.switch && v !== 0 && v !== 1) warn(`${t.key} (${t.label}) is a switch: 0 or 1`, n.id, 'value');
     }
+    if (def.type.startsWith('table.')) {
+      const id = String(n.in?.table ?? ''), t = tableOf(id), row = n.in?.row;
+      if (!t) {
+        const near = nearest(id, tables().map((x) => x.table));
+        err(`no table "${id}"`, n.id, 'table', near ? `did you mean "${near}"?` : 'make it in the editor\'s Tables window (src/game/tables)');
+      } else if (def.type === 'table.get') {
+        const col = String(n.in?.column ?? ''), names = t.columns.map((c) => c.name), near = nearest(col, names);
+        if (!names.includes(col)) err(`table "${id}" has no column "${col}"`, n.id, 'column', near ? `did you mean "${near}"?` : `its columns: ${names.join(', ') || 'none'}`);
+      }
+      if (t && typeof row === 'string' && row && !t.rows.some((r) => r.id === row)) {
+        const near = nearest(row, t.rows.map((r) => r.id));
+        warn(`table "${id}" has no row "${row}"`, n.id, 'row', near ? `did you mean "${near}"?` : undefined);
+      }
+    }
     if (def.type === 'var.get' || def.type === 'var.set') {
       const name = String(n.in?.name ?? '');
       if (!vars.has(name)) {
@@ -140,6 +160,7 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
   const typeOf = (id: string, pin: PinDef): PinType => {
     const nd = nodes.get(id);
     if (nd && ((nd.def.type === 'var.get' && pin.name === 'value') || (nd.def.type === 'var.set' && pin.name === 'value'))) return vars.get(String(nd.n.in?.name)) ?? pin.type;
+    if (nd?.def.type === 'table.get' && pin.name === 'value') { const c = tableOf(String(nd.n.in?.table))?.columns.find((x) => x.name === nd.n.in?.column); if (c) return COL_PIN[c.type]; }
     return pin.type;
   };
 
@@ -279,8 +300,8 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
         if (w) {
           const src = nodes.get(w.from)!;
           const op = src.def.outputs.find((q) => q.name === w.out)!;
-          if (src.def.kind === 'pure') return src.def.expr!(gen(w.from), w.out);
-          return declareSlot(w.from, op);
+          const ex = src.def.kind === 'pure' ? src.def.expr!(gen(w.from), w.out) : declareSlot(w.from, op);
+          return watched ? `c.see(${JSON.stringify(g.graph)}, ${JSON.stringify(`${id}.${pin}`)}, ${ex})` : ex;
         }
         const t = typeOf(id, pd);
         const v = n.in?.[pin] ?? pd.default ?? zero(t);
@@ -329,7 +350,7 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
     const { def } = nodes.get(id)!;
     const body = def.emit ? def.emit(gen(id, entry)) : '';
     onChain.delete(key);
-    return `// node:${id} (${def.type})\n${body}`;
+    return `// node:${id} (${def.type})\n${watched ? `c.at(${JSON.stringify(g.graph)}, ${JSON.stringify(id)});\n` : ''}${body}`;
   };
 
   for (const n of g.nodes) {
@@ -354,7 +375,7 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
     }
     const body = gen(n.id).then('then');
     const fn = `h_${n.id}`;
-    fns.push(`// node:${n.id} (${def.type})\nfunction ${fn}(c: Ctx${params.length ? ', ' + params.join(', ') : ''}): void {\n${pro.map((l) => l + '\n').join('')}${body}}`);
+    fns.push(`// node:${n.id} (${def.type})\nfunction ${fn}(c: Ctx${params.length ? ', ' + params.join(', ') : ''}): void {\n${pro.map((l) => l + '\n').join('')}${watched ? `c.at(${JSON.stringify(g.graph)}, ${JSON.stringify(n.id)});\n` : ''}${body}}`);
     handlers.push([ev.name, ev.key ? ev.key(n) : '', fn]);
   }
   if (issues.some((i) => i.level === 'error')) return done();
@@ -377,6 +398,7 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
     `on: [`,
     ...handlers.map(([e, k, f]) => `[${JSON.stringify(e)}, ${JSON.stringify(k)}, ${f} as (c: Ctx, ...a: number[]) => void],`),
     `],`,
+    ...(vars.size ? [`vars: {`, ...[...vars].map(([name, t]) => `${name}: { get: () => ${t === 'vec3' ? `[v_${name}.x, v_${name}.y, v_${name}.z]` : `v_${name}`}, set: (v) => { ${t === 'vec3' ? `v_${name}.set(...(v as [number, number, number]))` : `v_${name} = v as ${TS_TYPE[t]}`}; }${g.vars![name].save ? ', save: true' : ''} },`), `},`] : []),
     `};`,
     '',
   ].join('\n');

@@ -39,16 +39,24 @@ export function getParam(key: string): number {
   return waiting.get(key) ?? PARAM_BY_KEY.get(key)?.def ?? 0;
 }
 
-/** sets it, kept to its range; false for a key not in the catalogue */
-export function setParam(key: string, v: number): boolean {
+let byHand: ((key: string, was: number, now: number) => void) | null = null;
+/** told of a value a person sets while playing (src/game/kit: what was changed, to be kept) */
+export function onByHand(f: typeof byHand): void { byHand = f; }
+
+/** sets it, kept to its range; false for a key not in the catalogue. `by`: the game itself (a graph, a saved game), or a person */
+export function setParam(key: string, v: number, by: 'hand' | 'game' = 'hand'): boolean {
   const d = PARAM_BY_KEY.get(key);
   if (!d) return false;
   const x = clampParam(d, v);
   const b = bound.get(key);
+  if (by === 'hand') byHand?.(key, getParam(key), x);
   if (b) { if (b.get() === x) return true; b.set(x); } else { if (waiting.get(key) === x) return true; waiting.set(key, x); }
   changed(key, x);
   return true;
 }
+
+/** a bound value was changed where it lives: whoever shows it is told */
+export function touchParam(key: string): void { changed(key, getParam(key)); }
 
 function changed(key: string, v: number): void {
   version++;

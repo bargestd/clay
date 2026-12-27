@@ -84,6 +84,10 @@ import { Aerials } from './render/aerials';
 import { YardPots, yardPropsSink } from './render/yardPlants';
 import { Balconies, balconyForceOf } from './render/balconies';
 import { bindParam, getParam, paramValues, setParam } from './game/params';
+import './core/faults';
+import { ownDay } from './render/dayTime';
+import { defineSetting, onSetting, setSetting } from './game/kit/settings';
+import { wireKit } from './game/kit/wire';
 import { runLoadGraphs } from './game/graphLoad';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
@@ -1366,6 +1370,15 @@ async function main(): Promise<void> {
     if (code === 'KeyU') setHud(!hudOn);
   };
   if (params.get('night') === '1') setNight(true);
+  // the time of day, for whoever changes it (src/render/dayTime.ts)
+  ownDay({
+    sun: () => (lighting?.sun ?? sky.sun).position, night: () => sky.night, setNight,
+    setSun: (az, el) => {
+      if (lighting) { lighting.setSunAngles(az, el); return; }
+      const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+      sky.setSunDirection(new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)));
+    },
+  });
 
   // ------------------------------------------------------------------ harness API
   let benchRun: { flight: BenchFlight; resolve: (r: BenchResult) => void; warm: boolean } | null = null;
@@ -1977,6 +1990,19 @@ async function main(): Promise<void> {
   // (the flies' buzz as a live value the graphs and the editor's Graphs tab set: src/game/params.ts)
   if (ambience) bindParam('flies.volume', () => ambience.flyVolume, (v) => { ambience.flyVolume = v; });
   if (ambience) bindParam('music.volume', () => ambience.musicVolume, (v) => { ambience.musicVolume = v; });
+  bindParam('world.rain', () => weather?.state.rain ?? 0, (v) => { if (v > 0 || weather) weatherOf().set({ rain: v }); });
+  // the picture's quality, as the player's settings have it: another one loads the page again where it stands
+  const PICTURES = ['low', 'medium', 'high', 'ultra'], asIs = PICTURES.indexOf(q.preset);
+  defineSetting({ key: 'picture.quality', label: 'Picture quality', doc: 'how much is drawn; loads the game again', kind: 'choice', def: asIs, options: ['Low', 'Medium', 'High', 'Ultra'] });
+  setSetting('picture.quality', asIs);
+  onSetting('picture.quality', (v) => { if (v !== asIs) reloadHere((u) => u.searchParams.set('q', PICTURES[v])); });
+  // saved games, panels, the pause menu, areas, the command line (src/game/kit; docs/game/kit.md)
+  if (game) void worldLoaded.then(() => wireKit({
+    game, camera, hearing: q.hearing, ambience, editing: () => api.editor?.open === true, quality: q.preset, vehicles: DATA_ROOT + 'npc/vehicles.json',
+    places: places.map((p) => ({ name: p.n, x: p.x, y: p.y })), nameAt: (x, y) => { const w = labels.where(x, y, 2); return w.place || w.area || ''; },
+    areas: worldEdits.data.triggers ?? [], ground: (x, y) => terrain.heightAt(x, y),
+    stats: () => { const f = frames.summary(); return `${f.fps.toFixed(0)} pictures a second\n${game.note}`; },
+  })).catch((e: unknown) => console.error('the kit', e));
   let soundAt = 0;
   worldLoaded.then(() => { if (ambience && worldEdits.data.sounds?.length) ambience.set(worldEdits.data.sounds); }).catch((e: unknown) => console.error('sounds', e));
   worldLoaded.then(async () => {
@@ -2058,7 +2084,7 @@ async function main(): Promise<void> {
     cityLayer: (name, shown) => city.set(name, shown),
     cityLayerStats: (name) => city.stats(name),
     gameCamera: { get: () => (game?.running ? game.view : null), set: (v) => game?.setView(v), on: (f) => game?.onView(f) ?? (() => {}) },
-    play,
+    play, game: () => game,
   };
   // (not in the game that ships: __EDITOR__, vite.config.ts)
   if (withEditor) {

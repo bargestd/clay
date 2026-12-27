@@ -152,7 +152,7 @@ async function start(): Promise<void> {
     },
     setFrameHook: (f) => { hook = f; },
     cityLayerStats: () => ({ chunks: 0, tris: 0, items: 0, props: 0, mb: 0, shown: true }),
-    gameCamera: { get: () => null, set: () => {}, on: () => () => {} },
+    gameCamera: { get: () => null, set: () => {}, on: () => () => {} }, game: () => null,
   };
   const sea = new THREE.Mesh();
   const host = new Proxy(own as EditorHost, { get: (o, k) => (k in o ? o[k as keyof EditorHost] : nothing) });

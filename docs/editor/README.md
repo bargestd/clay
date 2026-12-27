@@ -14,6 +14,7 @@ Its look was then rebuilt to the design: chapter 8 says how it looks, chapter 9 
 | [7. What is wrong or missing](07-found.md) | Faults met while writing this, worst first. None is fixed yet |
 | [8. The visual language](08-visual-style.md) | **The approved design's look**: every colour, text size, measure, icon rule, part and state, with pictures |
 | [9. How the game's editor looks today](09-game-editor-today.md) | What still differs from the design, and how it looked before |
+| [10. The engine's windows](10-engine-windows.md) | Tables, Panels, Errors, trigger areas, play from here, watching a graph |
 
 ## In one minute
 
@@ -35,6 +36,8 @@ Its look was then rebuilt to the design: chapter 8 says how it looks, chapter 9 
 | The street people's older faces, hair and outfits | ＋ ▸ People library |
 | A car, bus or bike | ＋ ▸ Vehicles |
 | What the game does when something happens | ＋ ▸ Graphs |
+| Prices, speeds and other values in rows and columns | ＋ ▸ Tables |
+| A menu or a read-out over the game | ＋ ▸ Panels |
 | Which part of the city is open for editing | **G**, City blocks |
 
 ## The editor on its own

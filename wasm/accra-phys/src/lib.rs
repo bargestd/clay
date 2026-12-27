@@ -3,6 +3,7 @@
 // things that move in it. The page writes its input into `input` each frame and draws from `out`, the snapshot this
 // writes after the steps of a frame (layout.rs). Calls cross the boundary a few times a frame, never per entity.
 pub mod anim;
+pub mod areas;
 pub mod board;
 pub mod boat;
 pub mod camera;
@@ -11,6 +12,7 @@ pub mod craft_ride;
 pub mod damage;
 pub mod gesture;
 pub mod grip;
+pub mod hearing;
 pub mod injury;
 #[allow(dead_code)]
 pub mod layout;
@@ -22,6 +24,7 @@ pub mod rod;
 pub mod hands;
 pub mod ragdoll;
 pub mod shade;
+pub mod shapes;
 pub mod stamina;
 pub mod statics;
 mod tossed;

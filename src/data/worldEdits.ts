@@ -9,6 +9,7 @@
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import type { TriggerRec } from '../game/kit/areas';
 import type { SeaObj, WaveStyle } from '../sea/objects';
 import type { BridgeDef } from '../bridges/types';
 import { withBase } from '../bridges/road';
@@ -696,6 +697,8 @@ export interface WorldEditsData {
   vegAreas?: VegAreaRec[];
   /** settlements drawn in the editor (their buildings and walls are in the blocks, marked with their ids) */
   settlements?: SettlementRec[];
+  /** areas that notice who comes in and goes out, for the graphs (src/game/kit/areas.ts, src/editor/modules/triggers.tsx) */
+  triggers?: TriggerRec[];
   /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
   aquatic?: AquaticRec[];
   /** the beach's sand (src/shore/settings.ts, src/editor/modules/sand.tsx): the patches drawn on it, the top one

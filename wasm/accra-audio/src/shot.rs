@@ -8,6 +8,7 @@
 use crate::bank::{Bank, ShotKit};
 use crate::dsp::{air_hz, pan_gains, pole, spread, Rng};
 use crate::layout::*;
+use crate::room::behind;
 
 pub struct Shot {
     pub live: bool,
@@ -124,11 +125,12 @@ impl Shot {
         let d = r[S_DIST];
         // (what goes into the water is as quiet as it is small: a hand's stroke is no diver, 20 dB under one)
         let by = if (SH_PLOP..=SH_FLOP).contains(&(kind as u8)) { 0.05 + 0.95 * s } else { 0.35 + 0.65 * s };
-        self.gain = spread(d, 4.0) * level * by;
+        let (hz, through) = behind(r[S_BEHIND]);
+        self.gain = spread(d, 4.0) * level * by * through;
         let (gl, gr) = pan_gains(r[S_PAN]);
         self.gl = gl;
         self.gr = gr;
-        self.air_k = pole(air_hz(d), self.rate);
+        self.air_k = pole(air_hz(d).min(hz), self.rate);
         self.air = 0.0;
         // (a voice from inside a car: a negative pitch)
         self.muf_k = if voice && p < 0.0 { pole(900.0, self.rate) } else { 1.0 };

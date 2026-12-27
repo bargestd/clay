@@ -7,7 +7,7 @@ import { host } from '../host';
 import { coalesce, type Field, type SettingsSpec } from '../modules/settings';
 import type { SkyPresetName } from '../../sky/vendor/presets';
 import { PRESETS as SKY_PRESETS } from '../../sky/vendor/presets';
-import { sunDirection } from '../vendor/atmosphere/sunPosition';
+import { dayTime, setDayTime } from '../../render/dayTime';
 
 const deg = THREE.MathUtils.radToDeg, rad = THREE.MathUtils.degToRad;
 
@@ -109,28 +109,6 @@ function lookField(k: 'exposure' | 'sun' | 'hemi' | 'env', label: string, min: n
   };
 }
 
-// ---- the time of day (flight-sim's axis: 0 midnight, 0.5 noon; its sun model, tilted for Accra's 5.6° N: the
-// noon sun stands a little to the south). The sun follows it; with the sun more than 4° down the city goes to night.
-const ACCRA_TILT = -THREE.MathUtils.degToRad(5.6);
-let timeNow: number | null = null;
-/** the time the sky shows now: what was set, else read off the game's sun (or midnight at night) */
-function timeOfDayNow(): number {
-  if (timeNow !== null) return timeNow;
-  if (host().night()) return 0;
-  const { az, el } = sunAngles();
-  const cosH = THREE.MathUtils.clamp(Math.sin(rad(el)) / Math.cos(ACCRA_TILT), -1, 1);
-  const H = Math.acos(cosH) * (az < 180 ? -1 : 1);
-  return H / (Math.PI * 2) + 0.5;
-}
-const applyTime = coalesce(() => {
-  const h = host(), t = timeNow ?? 0.36;
-  const [x, y, z] = sunDirection(t, ACCRA_TILT, 0);
-  const el = deg(Math.asin(THREE.MathUtils.clamp(y, -1, 1))), az = (deg(Math.atan2(x, -z)) + 360) % 360;
-  const night = el < -4;
-  if (h.night() !== night) h.setNight(night);
-  if (!night) { sunWant = { az, el: Math.max(el, 2) }; applySun(); }
-}, 60);
-
 /** the night look's moon and stars (the volumetric sky's moonlit night, High and Ultra), re-applied when at night */
 const nightWant: { phase?: number; moon?: number; stars?: number } = {};
 const retuneNight = coalesce(() => {
@@ -172,7 +150,7 @@ export const skyRow = (): SettingsSpec => ({
   fields: [
     {
       k: 'time', label: 'Time of day', type: 'time', group: 'Time',
-      get: () => timeOfDayNow(), set: (v) => { timeNow = Number(v); applyTime(); },
+      get: () => dayTime(), set: (v) => setDayTime(Number(v)),
     },
     {
       k: 'look', label: 'Look', type: 'choice', options: LOOKS, group: 'Look',

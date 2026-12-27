@@ -105,6 +105,12 @@ dock and undo.
 | | Vehicles | → the same chapter |
 | | City blocks (G) | → the same chapter |
 | | Graphs | → the same chapter |
+| | Tables | Rows and columns of values the game reads → [10](10-engine-windows.md) |
+| | Panels | On-screen panels and menus → [10](10-engine-windows.md) |
+| | Errors | What went wrong while the game ran → [10](10-engine-windows.md) |
+
+The small arrow beside **Play**: Play from the middle of the view, Play a saved game, Keep what you changed, Stop the game. A right-click in
+the view has **Play from here**.
 
 Over the view of a tab stand small **chips**: what you are looking at (View or Edit, Studio or In the game, Graph or JSON). Its list has a
 search at the top and a count beside its title.
@@ -441,6 +447,7 @@ The bug at the bottom right. All groups are shut at first; the search box finds 
 | Frame rate | Hold the screen's rate, and what it is doing now |
 | Overlays | Performance overlay; Block grid (while editing); Street life |
 | Sound | See below |
+| Physics shapes | What the physics has, drawn as lines by kind → [10](10-engine-windows.md#physics-shapes) |
 | Street paths | Lanes vehicles drive · Turns through junctions · Where people walk · Where people cross · Where a few cross anywhere · Stop lines (as their lights are) · Walking spots and their links. All off at first |
 | Terrain | Relief × (a look only; roads and buildings keep their true heights), Earth curvature, Wireframe, Terrain LOD (CDLOD or Clipmap) |
 | City layers | Buildings, Roads, Road markings, Street detail, Props, Overhead cables |

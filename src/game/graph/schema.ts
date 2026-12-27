@@ -34,7 +34,7 @@ export function graphSchema(): object {
         description: 'variables kept between events, read with var.get and written with var.set',
         additionalProperties: {
           type: 'object', required: ['type'], additionalProperties: false,
-          properties: { type: { enum: ['bool', 'int', 'float', 'vec3', 'string', 'vehicle', 'person'] }, value: {}, doc: { type: 'string' } },
+          properties: { type: { enum: ['bool', 'int', 'float', 'vec3', 'string', 'vehicle', 'person'] }, value: {}, doc: { type: 'string' }, save: { type: 'boolean', description: 'kept in a saved game (not a vehicle or a person)' } },
         },
       },
       nodes: {

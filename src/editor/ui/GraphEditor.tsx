@@ -45,6 +45,7 @@ import { Palette, type PTool } from '../frame/Toolbox';
 import { makeKit, menuAt, useFloat } from './dockFloat';
 import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from './ToolTip';
+import { goOn, stopsNow, toggleStop, toggleWatch, useWatch, useWatching, WatchedEdge, WatchNote } from '../engine/watch';
 import { ScrubField } from './ScrubField';
 import { CommentNode, NodeSearch, commentOf, getClip, setClip, type CData, type CNode, type Clip, type SearchAt } from './graphEditing';
 import { PaneName, Panel } from './panel/Panel';
@@ -157,8 +158,12 @@ function ParamLive({ k }: { k: string }) {
   );
 }
 
+/** what a wired input was given last, while the graph is watched */
+function PinValue({ at }: { at: string }) { const v = useWatch((s) => (s.on ? s.values[at] : undefined)); return v === undefined ? null : <span className="gx-val" title={v}>{v}</span>; }
+
 function GraphNode({ id, data, selected }: NodeProps<GNode>) {
   const def = BY_TYPE.get(data.inst.type);
+  const hot = useWatch((s) => !!s.hot[id]), held = useWatch((s) => s.held === id), times = useWatch((s) => s.hits[id] ?? 0), stop = useWatch((s) => stopsNow(s).includes(id)), watching = useWatch((s) => s.on);
   if (!def) return <div className="gx-node gx-bad">unknown node “{data.inst.type}”</div>;
   const rows = Math.max(def.inputs.length, def.outputs.length);
   // (Kobina, 12 Dec 2026: an input's field fills its row, its label clearly apart: the labels of the inputs that show a
@@ -174,9 +179,10 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
     if (def.type === 'param.set' && pin === 'value' && typeof v === 'number' && useLive.getState().live) setParam(pkey, v);
   };
   return (
-    <div className={`gx-node ${selected ? 'gx-sel' : ''} ${data.issue ? (data.issue.level === 'error' ? 'gx-err' : 'gx-warn') : ''}`} title={def.doc}>
+    <div className={`gx-node ${selected ? 'gx-sel' : ''} ${data.issue ? (data.issue.level === 'error' ? 'gx-err' : 'gx-warn') : ''} ${held ? 'gx-held' : hot ? 'gx-hot' : ''}`} title={def.doc}>
+      {(stop || watching) && def.kind !== 'pure' && <button type="button" className={`gx-watch-dot nodrag ${stop ? 'on' : ''}`} aria-pressed={stop} title={stop ? 'The game stops here: click to let it run through' : 'Stop the game here'} onClick={(e) => { e.stopPropagation(); toggleStop(id); }} />}
       <div className="gx-head" style={{ '--cat': CAT_COLOUR[def.category] ?? '#666' } as CSSProperties}>
-        <span>{def.title}</span><span className="gx-id">{id}</span>
+        <span>{def.title}{times > 0 && <i className="gx-n" title="How many times it ran since it is watched">{times}</i>}</span><span className="gx-id">{id}</span>
       </div>
       <div className="gx-body" style={{ '--lw': `${lw}ch` } as CSSProperties}>
         {Array.from({ length: rows }, (_, r) => {
@@ -188,6 +194,7 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
                   <>
                     {!pi.constant && <Handle type="target" position={Position.Left} id={pi.name} className={`gx-h ${pi.type === 'exec' ? 'gx-exec' : ''}`} style={{ background: PIN_COLOUR[data.types[`i:${pi.name}`] ?? pi.type] }} />}
                     <span className="gx-pin" title={pi.doc}>{pi.type === 'exec' && pi.name === 'in' ? '' : pi.name}</span>
+                    {pi.type !== 'exec' && data.linked.has(pi.name) && <PinValue at={`${id}.${pi.name}`} />}
                     {pi.type !== 'exec' && !data.linked.has(pi.name) && (
                       <ConstField pin={pi} type={data.types[`i:${pi.name}`] ?? pi.type} value={data.inst.in?.[pi.name]} onChange={(v) => onConst(pi.name, v)}
                         range={prange && pi.name === 'value' ? prange : undefined} />
@@ -212,6 +219,7 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
   );
 }
 const nodeTypes = { g: GraphNode, note: CommentNode };
+const edgeTypes = { default: WatchedEdge };
 
 const LINK = /^\s*([A-Za-z]\w*)\.([A-Za-z]\w*)\s*->\s*([A-Za-z]\w*)\.([A-Za-z]\w*)\s*$/;
 
@@ -277,6 +285,8 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
   const flow = useReactFlow<ANode, Edge>();
   const stageRef = useRef<HTMLDivElement>(null);
   const fitPad = 0.12;
+  useWatching(meta.graph);
+  const watching = useWatch((s) => s.on), held = useWatch((s) => s.held !== null);
 
   useEffect(() => { if (file) lastOpen = file; }, [file]);
   // where this one is
@@ -853,7 +863,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
         </div>
       ) : tab === 'graph' ? (
         <ReactFlow
-          nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+          nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
           onNodesChange={(c) => {
             if (c.some((x) => x.type === 'remove')) remember('delete');
             onNodesChange(c);
@@ -936,11 +946,13 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
             {stage}
             <Palette items={[B('add', 'Add a node', 'plus', addAt, { key: 'A' }), B('note', 'Comment box', 'gx.note', () => comment(), { key: 'C', hint: 'Round the nodes selected, or on its own' }), null,
               B('lay', 'Lay out', 'gx.lay', relayout, { hint: 'The graph laid out again by its flow' }),
-              B('live', 'Live values', 'gx.live', () => setLive(!live), { on: live, off: undefined, hint: live ? 'A value typed on a "Set game value" node is set in the running game at once' : 'Off: values on nodes wait for the graph to run' })]} />
+              B('live', 'Live values', 'gx.live', () => setLive(!live), { on: live, off: undefined, hint: live ? 'A value typed on a "Set game value" node is set in the running game at once' : 'Off: values on nodes wait for the graph to run' }),
+              B('watch', 'Watch it run', 'gx.watch', toggleWatch, { on: watching, off: undefined, hint: watching ? 'The nodes light as the game reaches them, with what goes into them; the dot at a node\'s corner stops the game there' : 'Light the nodes as the running game reaches them, and stop at one' }),
+              ...(held ? [B('go', 'Go on', 'fr.play', () => goOn(false), { off: undefined, hint: 'To the next stop' }), B('step', 'One node on', 'gx.step', () => goOn(true), { off: undefined })] : [])]} />
             <DocCamera tools={[B('out', 'Zoom out', 'gx.out', () => void flow.zoomOut({ duration: 120 }), { off: undefined }), B('in', 'Zoom in', 'gx.in', () => void flow.zoomIn({ duration: 120 }), { off: undefined }), B('fit', 'Fit the graph', 'gx.fit', fitAll, { key: 'F', off: undefined })]} />
           </main>
         }
-        status={<><span className="gx-state">{state}</span><span>{count}</span><span className="push-right gx-msg">{status}</span>
+        status={<><span className="gx-state">{state}</span><span>{count}</span><WatchNote /><span className="push-right gx-msg">{status}</span>
           <button type="button" className="status-tool-btn" title="Help" aria-label="Help" onClick={() => setHelp(true)}><CircleHelp size={14} /></button></>}>
         {helpBox}
       </DocShell>
@@ -967,6 +979,9 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
             <button type="button" className={`gx-chip ${live ? 'on' : ''}`} aria-pressed={live}
               title={live ? 'Live: a value typed on a "Set game value" node is set in the running game at once' : 'Live is off: values on nodes wait for the graph to run'}
               onClick={() => setLive(!live)}><Radio size={13} /> <span>Live</span></button>
+            <button type="button" className={`gx-chip ${watching ? 'on' : ''}`} aria-pressed={watching} title="Watch it run: the nodes light as the game reaches them; the dot at a node's corner stops the game there" onClick={toggleWatch}><Icon name="gx.watch" size={13} /> <span>Watch</span></button>
+            {held && <><button type="button" className="gx-chip on" title="On to the next stop" onClick={() => goOn(false)}><Icon name="fr.play" size={13} /> <span>Go on</span></button>
+              <button type="button" className="gx-chip" title="One node on" onClick={() => goOn(true)}><Icon name="gx.step" size={13} /> <span>Step</span></button></>}
             <button type="button" className="gx-chip" title="Lay the graph out again by its flow" onClick={relayout}><LayoutGrid size={13} /> <span>Lay out</span></button>
             <button type="button" className={`gx-chip ${dirty ? 'on' : ''}`} disabled={!dirty || !graphFile} onClick={() => void save()}
               title={dirty ? 'Save the graph and compile every graph (the game runs them from its next load)' : 'Saved: nothing new to save'}><Icon name="save" size={13} /> {dirty ? 'Save' : 'Saved'}</button>
@@ -1010,6 +1025,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
         {state}
         <span className="veh-keep-sep" />
         <span>{count}</span>
+        <WatchNote />
         {status && <><span className="veh-keep-sep" /><span className="gx-msg">{status}</span></>}
       </div>
 
@@ -1050,6 +1066,12 @@ const HELP: { title: string; rows: [string[], string][] }[] = [
     [['Set'], '"Set game value": the AC units\' fan speed, the wind … set in the game when the graph runs'],
     [['Live'], 'on: a value typed on a Set node is set in the running game at once, to try it'],
     [['read-out'], 'under a value node: the value in the game now'],
+  ] },
+  { title: 'Watching it run', rows: [
+    [['Watch'], 'the nodes light as the running game reaches them, each with how many times and what went into it'],
+    [['dot'], 'at a node\'s corner: the game stops there, and waits'],
+    [['Go on'], 'to the next stop; the button beside it goes one node on'],
+    [['saved'], 'what runs is the graph as it was when the game was loaded, not what has been drawn since'],
   ] },
   { title: 'An entity', rows: [
     [['select'], 'an entity in the world: the tab shows its graphs only'],

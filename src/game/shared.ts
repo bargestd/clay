@@ -3,6 +3,7 @@ import type { GraphPost, ParamsMsg } from './graph/runtime';
 import type { SoundMsg } from '../sound/bus';
 import type { SeaMsg } from './seaFeed';
 import type { TouchAsk } from '../shore/touch';
+import type { KitRequest, KitResponse } from './kit/protocol';
 
 // The game's two blocks of numbers (wasm/accra-phys/src/layout.rs, keep in step) and the shared memory they cross in.
 //
@@ -226,6 +227,8 @@ export type GameRequest =
   | SoundMsg
   /** the editor's Playground window (src/game/pgProtocol.ts) */
   | PgRequest
+  /** saved games, shapes, areas, tables, panels, a graph watched (src/game/kit) */
+  | KitRequest
   /** the page's live values, for the graphs' param.get (src/game/params.ts) */
   | ParamsMsg;
 
@@ -273,6 +276,7 @@ export type GameResponse =
   /** a vehicle knocked hard (three.js axes, the velocity's change, m/s): a bumper's half there drops (src/game/draw.ts) */
   | { type: 'knock'; slot: number; x: number; y: number; z: number; dv: number }
   | PgResponse
+  | KitResponse
   | { type: 'error'; message: string };
 
 /** a tree's trunk among the collision's tagged primitives: this type, past the street furniture's (src/render/props.ts

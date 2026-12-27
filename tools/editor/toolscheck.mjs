@@ -845,7 +845,7 @@ try {
     await page.waitForTimeout(800);
   }
   if (steps.has('cursors')) {
-    const TOOLS = ['wall.draw', 'road.edit', 'spline.road', 'carpark.draw', 'spline.river', 'hedge.draw', 'drain.draw', 'place.powerline', 'area.draw', 'place.water', 'place.aquatic', 'place.settlement', 'place.vegetation', 'select', 'sculpt.raise'];
+    const TOOLS = ['wall.draw', 'road.edit', 'spline.road', 'carpark.draw', 'spline.river', 'hedge.draw', 'drain.draw', 'place.powerline', 'area.draw', 'place.water', 'place.aquatic', 'place.settlement', 'place.trigger', 'place.vegetation', 'select', 'sculpt.raise'];
     const cur = await page.evaluate(async (tools) => {
       const s = window.__accra.editor.store.getState(), out = [];
       for (const t of tools) {

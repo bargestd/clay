@@ -56,6 +56,10 @@
      "value": {},
      "doc": {
       "type": "string"
+     },
+     "save": {
+      "type": "boolean",
+      "description": "kept in a saved game (not a vehicle or a person)"
      }
     }
    }
@@ -77,6 +81,10 @@
       "enum": [
        "event.start",
        "event.load",
+       "event.loaded",
+       "event.areaEntered",
+       "event.areaLeft",
+       "event.button",
        "event.tick",
        "event.every",
        "event.action",
@@ -157,6 +165,18 @@
        "world.road",
        "world.isNight",
        "time.now",
+       "table.get",
+       "table.has",
+       "table.rows",
+       "table.row",
+       "text.number",
+       "text.join",
+       "game.save",
+       "game.load",
+       "panel.show",
+       "panel.hide",
+       "panel.text",
+       "panel.number",
        "hud.message",
        "sound.play",
        "debug.print"
@@ -202,6 +222,97 @@
          "type": "object",
          "additionalProperties": false,
          "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.loaded"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.areaEntered"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "area": {
+           "type": "string",
+           "description": "the area's name"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.areaLeft"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "area": {
+           "type": "string",
+           "description": "the area's name"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.button"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "button": {
+           "type": "string",
+           "description": "the button's name"
+          }
+         }
         }
        }
       }
@@ -277,7 +388,12 @@
             "shove",
             "spawnCar",
             "spawnBike",
-            "spawnFoot"
+            "spawnFoot",
+            "spawnQuad",
+            "spawnSki",
+            "spawnPaddle",
+            "spawnCanoe",
+            "spawnBoat"
            ],
            "description": "which action (default \"use\")"
           },
@@ -2035,7 +2151,18 @@
             "foot.scramble",
             "foot.scrambleV",
             "foot.crawlV",
+            "swim.calm",
+            "swim.slow",
+            "swim.fast",
+            "swim.under",
+            "swim.breath",
+            "swim.calmFor",
+            "swim.fastFor",
+            "wade.pace",
+            "car.sinks",
+            "wade.knock",
             "foot.jumpV",
+            "foot.climbWall",
             "foot.fallPose",
             "foot.hardLand",
             "world.gravity",
@@ -2187,7 +2314,18 @@
             "foot.scramble",
             "foot.scrambleV",
             "foot.crawlV",
+            "swim.calm",
+            "swim.slow",
+            "swim.fast",
+            "swim.under",
+            "swim.breath",
+            "swim.calmFor",
+            "swim.fastFor",
+            "wade.pace",
+            "car.sinks",
+            "wade.knock",
             "foot.jumpV",
+            "foot.climbWall",
             "foot.fallPose",
             "foot.hardLand",
             "world.gravity",
@@ -2288,7 +2426,9 @@
             "wind.from",
             "wind.gust",
             "flies.volume",
-            "music.volume"
+            "music.volume",
+            "world.hour",
+            "world.rain"
            ],
            "description": "which value (default \"acUnits.fanSpeed\")"
           },
@@ -2323,7 +2463,9 @@
             "wind.from",
             "wind.gust",
             "flies.volume",
-            "music.volume"
+            "music.volume",
+            "world.hour",
+            "world.rain"
            ],
            "description": "which value (default \"acUnits.fanSpeed\")"
           }
@@ -2458,6 +2600,322 @@
          "type": "object",
          "additionalProperties": false,
          "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "table.get"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "table": {
+           "type": "string",
+           "description": "the table"
+          },
+          "row": {
+           "type": "string",
+           "description": "the row's name (default \"\")"
+          },
+          "column": {
+           "type": "string",
+           "description": "the column"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "table.has"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "table": {
+           "type": "string",
+           "description": "the table"
+          },
+          "row": {
+           "type": "string",
+           "description": "the row's name (default \"\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "table.rows"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "table": {
+           "type": "string",
+           "description": "the table"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "table.row"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "table": {
+           "type": "string",
+           "description": "the table"
+          },
+          "index": {
+           "type": "number",
+           "description": "which, from 0 (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "text.number"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "value": {
+           "type": "number",
+           "description": "the number (default 0)"
+          },
+          "places": {
+           "type": "integer",
+           "description": "places after the point (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "text.join"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "string",
+           "description": "the first (default \"\")"
+          },
+          "b": {
+           "type": "string",
+           "description": "the second (default \"\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "game.save"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "slot": {
+           "type": "string",
+           "description": "the slot (one kept before under the name is replaced) (default \"auto\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "game.load"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "slot": {
+           "type": "string",
+           "description": "the slot (default \"auto\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.show"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.hide"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.text"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "name": {
+           "type": "string",
+           "description": "the name in {}"
+          },
+          "value": {
+           "type": "string",
+           "description": "the text (default \"\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "panel.number"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "panel": {
+           "type": "string",
+           "description": "the panel"
+          },
+          "name": {
+           "type": "string",
+           "description": "the name"
+          },
+          "value": {
+           "type": "number",
+           "description": "the number (default 0)"
+          }
+         }
         }
        }
       }

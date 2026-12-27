@@ -14,6 +14,10 @@ import { UndoRedo } from '../ui/HistoryMenu';
 import { openFaces } from '../ui/PeopleLibrary';
 import { openVehicles } from '../ui/VehiclesLibrary';
 import { openGraphs } from '../ui/GraphEditor';
+import { openFaults } from '../engine/Faults';
+import { openPanels } from '../engine/Panels';
+import { PlayMore } from '../engine/Play';
+import { openTables } from '../engine/Tables';
 import { cityKit, dismissTab, dockSections, menuAt, showTab, tabInfo } from '../ui/dockFloat';
 import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { run } from './commands';
@@ -86,6 +90,9 @@ function newMenu(): MenuSection[] {
       act('cars', 'Vehicles', 'streetlife', () => openVehicles(0)),
       act('blocks', 'City blocks', 'blocks', () => run('blocks'), { at: 'blocks' }),
       act('graphs', 'Graphs', 'graphs', openGraphs),
+      act('tables', 'Tables', 'tables', openTables),
+      act('panels', 'Panels', 'panels', openPanels),
+      act('faults', 'Errors', 'faults', openFaults),
     ] },
   ];
 }
@@ -117,7 +124,7 @@ export function TopBar() {
           </button>
         ))}
         <button type="button" className="fr-ib" aria-haspopup="menu" onClick={(e) => menuAt(newMenu(), under(e))}
-          {...tipAttrs({ name: 'New or open', hint: 'a model, people, vehicles, blocks, graphs' })}><Icon name="plus" /></button>
+          {...tipAttrs({ name: 'New or open', hint: 'a model, people, vehicles, blocks, graphs, tables, panels' })}><Icon name="plus" /></button>
       </span>
       {reloading && <span className="fr-note">Reloading the city…</span>}
       <span className="fr-sp" />
@@ -128,6 +135,7 @@ export function TopBar() {
         {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
       <button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
         {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}><Icon name="play" size={14} /> Play</button>
+      <PlayMore />
     </div>
   );
 }

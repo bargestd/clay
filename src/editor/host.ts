@@ -7,7 +7,7 @@ import type { Trade } from '../render/trade';
 import type { BedShape } from '../render/water/seaBed';
 import type { GrassBlades } from '../render/grass';
 import type { Vegetation } from '../render/vegetation';
-import type { CameraView } from '../game/game';
+import type { CameraView, GameMode } from '../game/game';
 import type * as THREE from 'three';
 import type { FreeCamera } from '../camera/freecam';
 import type { MouseNav } from '../camera/mouseNav';
@@ -239,6 +239,9 @@ export interface EditorHost {
   /** play (the toolbar's Play): the game started, the player on foot at the road nearest where the camera looks, with
    *  the game's camera; already running, the game's camera back on the player */
   play(): void;
+  /** the running game's own page half, with its kit (src/game/kit: saved games, shapes, areas, tables, panels, graphs
+   *  watched); null on a page without the game */
+  game(): GameMode | null;
 }
 
 let current: EditorHost | null = null;

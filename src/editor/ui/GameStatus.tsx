@@ -15,6 +15,7 @@ import { host } from '../host';
 import type { FlightReadout } from '../host';
 import type { PresetName } from '../../core/quality';
 import type { CameraView } from '../../game/game';
+import { FaultsButton } from '../engine/Faults';
 import { GraphsButton } from './GraphEditor';
 
 /** the flight, twice a second, while `on` */
@@ -123,6 +124,7 @@ export function GameControls() {
       <SoundToggle />
       <FreezeToggle />
       <GraphsButton />
+      <FaultsButton />
       <select
         aria-label="Quality (reloads where you are)"
         title="Quality (reloads where you are)"

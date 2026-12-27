@@ -14,6 +14,7 @@ import { BlocksModal } from './ui/BlocksModal';
 import { CreditsModal } from './ui/Credits';
 import { PeopleModal } from './ui/PeopleLibrary';
 import { GraphsDoc } from './ui/GraphEditor';
+import { EngineUi, startEngineUi } from './engine';
 import { VehiclesModal } from './ui/VehiclesLibrary';
 import { ModelEditorHost } from './model/ModelEditor';
 import { ReloadVeil } from './reloadCanvas';
@@ -39,6 +40,7 @@ export function boot(host: EditorHost, api: Api): void {
   installDevPerformanceBufferTrim();
   installWhiteBox();
   startMotion();
+  startEngineUi();
   host.setFrameHook((dt) => {
     perfStats.renders++;
     frameTick(dt);
@@ -53,6 +55,7 @@ export function boot(host: EditorHost, api: Api): void {
       <PeopleModal />
       <VehiclesModal />
       <GraphsDoc />
+      <EngineUi />
       <ModelEditorHost />
       <ReloadVeil />
       <InspectBar />

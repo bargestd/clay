@@ -120,6 +120,8 @@ const INFO: Record<string, ToolInfo> = {
     hint: 'the ground classes (Clay\'s Paint Texture); Shift erases' },
   'place.settlement': { name: 'Settlement', icon: 'settlement',
     hint: 'click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city\'s patterns, built like its own buildings' },
+  'place.trigger': { name: 'Trigger Area',
+    hint: 'click round it, Enter or a double-click closes it: the game\'s graphs are told who comes in and who goes out' },
   'place.powerline': { name: 'Power Line',
     hint: 'a run of the city\'s utility poles and cables; click the ground' },
   'place.fx': { name: 'Effect',
@@ -180,7 +182,7 @@ export const TOOLBOX: (string | Family | null)[] = [
     ['Drawn along a line', kindsOf('bridge.draw')], ['Placed with a click', kindsOf('place.bridge')], ['Footbridges', kindsOf('place.structure')],
     ['Interchanges', kindsOf('interchange')], ['Under the ground', ['place.tunnel']]] },
   { id: 'scene', name: 'Scene', icon: 'g:scene', groups: [
-    ['Light and power', ['place.light', 'place.powerline']], ['Effects', ['place.fx']], ['Names and flags', ['place.text', 'area.draw', 'place.flag']]] },
+    ['Light and power', ['place.light', 'place.powerline']], ['Effects', ['place.fx']], ['For the game', ['place.trigger']], ['Names and flags', ['place.text', 'area.draw', 'place.flag']]] },
   null, 'place.asset', 'place.sound',
 ];
 /** the tools an extension brings: shown when it has (the plants, src/editor/ext/plants) */

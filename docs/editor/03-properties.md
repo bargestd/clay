@@ -158,6 +158,7 @@ Many things are drawn only on some quality presets. Where the code says so, it i
 | Hand-built models | [8.5](#85-hand-built-model) |
 | Fuel stations | [8.6](#86-fuel-station) |
 | Settlements | [8.7](#87-settlement) |
+| Trigger areas | [10. Engine windows](10-engine-windows.md#trigger-area) |
 | Street furniture | [9.1](#91-street-furniture-of-the-city) |
 | Street lights and signals | [9.2](#92-placed-street-light-or-traffic-light) |
 | Road signs | [9.3](#93-road-sign) |

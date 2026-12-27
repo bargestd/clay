@@ -37,7 +37,7 @@ const FRAMES = `async (n) => {
   return { p50: dt[dt.length >> 1], p99: dt[Math.floor(dt.length * 0.99)], max: dt[dt.length - 1], update: g ? up / n : 0, cpu: window.__accra.stats().cpuMs };
 }`;
 
-const fmt = (n) => n.toFixed(2);
+const fmt = (n) => (n ?? 0).toFixed(2); // (a kind of collision job that never ran has no time)
 const browser = await launchGpuBrowser({ uncapped: true });
 let pose = null;
 const rows = [];

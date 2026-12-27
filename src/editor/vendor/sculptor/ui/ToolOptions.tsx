@@ -487,6 +487,14 @@ export default function ToolOptions() {
         <Hint>{tool === 'track.draw' ? 'click along the way they went' : 'click along the beach'} · Enter or a double-click ends it · {tool === 'track.draw' ? 'whose feet, hooves or tyres' : 'its weed, shells and rubbish'} in Properties</Hint>
       </>
     );
+  } else if (tool === 'place.trigger') {
+    content = (
+      <>
+        <span className="to-name">trigger area</span>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click round it · Enter or a double-click closes it · who it notices and how high it is in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.settlement') {
     content = (
       <>

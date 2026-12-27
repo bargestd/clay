@@ -11,6 +11,7 @@
 use crate::bank::Bank;
 use crate::dsp::{air_hz, doppler, pan_gains, pole, spread, Rng};
 use crate::layout::*;
+use crate::room::behind;
 
 /// how a kind's gearbox goes (the street's vehicles; the game's have the physics')
 struct Gears {
@@ -54,6 +55,9 @@ pub struct Engine {
     next: [f32; ENG_REC],
     switching: bool,
     pub live: bool,
+    /// how much of it walls keep from the ear (0 .. 1), as last told and as heard
+    pub behind: f32,
+    kept: f32,
     rate: f32,
     rng: Rng,
     g: &'static Gears,
@@ -88,7 +92,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(rate: f32) -> Engine {
         Engine {
-            id: 0.0, rec: [0.0; ENG_REC], next: [0.0; ENG_REC], switching: false, live: false, rate, rng: Rng::new(1), g: &CAR,
+            id: 0.0, rec: [0.0; ENG_REC], next: [0.0; ENG_REC], switching: false, live: false, behind: 0.0, kept: 0.0, rate, rng: Rng::new(1), g: &CAR,
             clips: [-1; 3], pos: [0.0; 3], w: [0.0; 3], pitch: 1.0, level: 1.0, idle: 800.0, rpm: 0.0, load: 0.0, gear: 0,
             shift_t: 0.0, run: 0.0, flare_t: 0.0, acc_s: 0.0, moved: false, brake_pos: -1.0, tone: 0.0, ty1: 0.0, ty2: 0.0,
             air: 0.0, gain: 0.0, gl: 0.7, gr: 0.7, dop: 1.0,
@@ -261,12 +265,16 @@ impl Engine {
         // off the throttle a little duller; the air and the street dull it with distance
         let tone_k = pole(1800.0 + 9000.0 * ld.powf(0.7), self.rate);
         let fade = r[E_FADE].clamp(0.0, 1.0);
-        let g_want = if self.switching { 0.0 } else { spread(r[E_DIST], 6.0) * fade * self.level * 0.8 };
+        // (walls between: room.rs, eased, since a car comes out from behind one at once)
+        let kept = if self.behind.is_finite() { self.behind } else { 0.0 };
+        self.kept += (kept - self.kept) * (dt / 0.12).min(1.0);
+        let (hz, through) = behind(self.kept);
+        let g_want = if self.switching { 0.0 } else { spread(r[E_DIST], 6.0) * fade * self.level * 0.8 * through };
         let g_to = self.gain + (g_want - self.gain) * (dt / if self.switching { 0.008 } else { 0.045 }).min(1.0);
         let (pl, pr) = pan_gains(r[E_PAN]);
         let ease = (dt / 0.03).min(1.0);
         let (gl_to, gr_to) = (self.gl + (pl - self.gl) * ease, self.gr + (pr - self.gr) * ease);
-        let air_k = pole(air_hz(r[E_DIST]), self.rate);
+        let air_k = pole(air_hz(r[E_DIST]).min(hz), self.rate);
         let tyre_a = g.tyre * (speed / 22.0).powf(1.6) * 0.25;
         let tyre_k = pole(220.0 + 28.0 * speed, self.rate);
         let run = self.run;

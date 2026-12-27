@@ -17,6 +17,8 @@ export class GamePlayground {
   status: PgStatus | null = null;
   last: PgScene | null = null;
   private readonly fns = new Set<() => void>();
+  /** (src/game/kit) one of the physics' numbers set by hand: its key, what it was, what it is */
+  onSet: ((key: string, was: number, now: number) => void) | null = null;
 
   constructor(private readonly send: (m: PgRequest) => void) {}
 
@@ -42,6 +44,7 @@ export class GamePlayground {
   private asked = false;
   /** tunable `k` to `v` */
   set(k: number, v: number): void {
+    if (this.info) this.onSet?.(this.info.defs[k].key, this.info.values[k], v);
     if (this.info) this.info.values[k] = v;
     this.send({ type: 'pg', op: 'set', k, v });
     for (const f of this.fns) f();

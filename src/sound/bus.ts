@@ -19,7 +19,7 @@ export const EF = { rpm: 1, own: 2, off: 4, brake: 8 } as const;
 /** the vehicles' kinds: the street's roles (wasm/accra-sim lib.rs M_*) */
 export const K = { sedan: 0, hatch: 1, suv: 2, pickup: 3, trotro: 4, truck: 5, bus: 6, moto: 7 } as const;
 
-export const SHOT_REC = 8;
+export const SHOT_REC = 9;
 export const SHOT_RING = 64;
 export const SH = {
   crash: 1, glass: 2, body: 3, fall: 4, shove: 5, scuffle: 6, grunt: 7, shout: 8, argue: 9, gasp: 10, clang: 11, wood: 12,
@@ -38,7 +38,11 @@ const HDR_LEN = 8;
 const ENG_AT = HDR_LEN * 4;
 const RING_AT = ENG_AT + ENG_CAP * ENG_REC * 4;
 const RUN_AT = RING_AT + 3 * SHOT_RING * SHOT_REC * 4;
-export const BUS_BYTES = RUN_AT + RUN_CAP * RUN_REC * 4;
+/** what walls keep from the ear of each engine (0 .. 1), then how shut in the ear is and how big its room (m): the game's,
+ *  by rays in its collision (src/workers/kit.ts; wasm/accra-audio room.rs) */
+export const HEAR_LEN = ENG_CAP + 2;
+const HEAR_AT = RUN_AT + RUN_CAP * RUN_REC * 4;
+export const BUS_BYTES = HEAR_AT + HEAR_LEN * 4;
 
 export interface BusViews {
   hdr: Int32Array;
@@ -48,6 +52,7 @@ export interface BusViews {
   streetRing: Float32Array;
   pageRing: Float32Array;
   runs: Float32Array;
+  hear: Float32Array;
 }
 
 export function busViews(sab: SharedArrayBuffer): BusViews {
@@ -58,6 +63,7 @@ export function busViews(sab: SharedArrayBuffer): BusViews {
     streetRing: new Float32Array(sab, RING_AT + SHOT_RING * SHOT_REC * 4, SHOT_RING * SHOT_REC),
     pageRing: new Float32Array(sab, RING_AT + 2 * SHOT_RING * SHOT_REC * 4, SHOT_RING * SHOT_REC),
     runs: new Float32Array(sab, RUN_AT, RUN_CAP * RUN_REC),
+    hear: new Float32Array(sab, HEAR_AT, HEAR_LEN),
   };
 }
 
@@ -86,9 +92,9 @@ export class BusWriter {
   end(): void { Atomics.add(this.v.hdr, this.seq, 1); }
 
   /** a one-shot, into this writer's own ring */
-  shot(kind: number, strength: number, dist: number, pan: number, seed: number, delay = 0, param = 0, secs = 0): void {
+  shot(kind: number, strength: number, dist: number, pan: number, seed: number, delay = 0, param = 0, secs = 0, behind = 0): void {
     const n = Atomics.load(this.v.hdr, this.count), o = (n % SHOT_RING) * SHOT_REC, r = this.ring;
-    r[o] = kind; r[o + 1] = strength; r[o + 2] = dist; r[o + 3] = pan; r[o + 4] = seed & 0xffffff; r[o + 5] = delay; r[o + 6] = param; r[o + 7] = secs;
+    r[o] = kind; r[o + 1] = strength; r[o + 2] = dist; r[o + 3] = pan; r[o + 4] = seed & 0xffffff; r[o + 5] = delay; r[o + 6] = param; r[o + 7] = secs; r[o + 8] = behind;
     Atomics.store(this.v.hdr, this.count, n + 1);
   }
 }

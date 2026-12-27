@@ -20,6 +20,10 @@ export const SOUNDS = ['horn', 'crash', 'thud', 'door'] as const;
  *  short ones, picked at random (runtime.ts) */
 export const GESTURES = ['rageAny', 'rageArms', 'rageFist', 'rageYell', 'ragePoint', 'rageArgue', 'shove', 'shoved', 'startle', 'seatRage'] as const;
 
+/** a name in quotes, as code */
+const q = (g: { value(pin: string): Value | undefined }, pin: string): string => JSON.stringify(String(g.value(pin) ?? ''));
+const name = (n: string, doc: string): PinDef => ({ name: n, type: 'string', doc, constant: true });
+
 const pure = (type: string, title: string, category: string, doc: string, inputs: PinDef[], outputs: PinDef[], expr: NodeDef['expr'], cost?: string): NodeDef =>
   ({ type, title, category, doc, kind: 'pure', inputs, outputs, expr, cost });
 const exec = (type: string, title: string, category: string, doc: string, inputs: PinDef[], outputs: PinDef[], emit: NodeDef['emit'], cost?: string): NodeDef =>
@@ -35,6 +39,20 @@ export const NODES: NodeDef[] = [
   { type: 'event.load', title: 'When the world loads', category: 'events', kind: 'event',
     doc: 'Runs once on the page as the city loads, before and without the game (flying, the editor, the game): for the world\'s values (the AC units\' fan speed, the wind). Only what needs no game may follow it: game values, maths, logic, variables, branches, sequences, print.',
     inputs: [], outputs: [then()], event: { name: 'load', args: [] } },
+  { type: 'event.loaded', title: 'When a saved game is loaded', category: 'events', kind: 'event',
+    doc: 'Runs once a saved game is back: the player where they were, the vehicles, and the variables marked to be saved. "When the game starts" has run before it.',
+    inputs: [], outputs: [then()], event: { name: 'loaded', args: [] } },
+  { type: 'event.areaEntered', title: 'When someone enters an area', category: 'events', kind: 'event',
+    doc: 'Runs when the player, one of the game\'s people or a vehicle comes into an area drawn in the editor (toolbox: Area). Looked at ten times a second; an area only notices those it is set to notice.',
+    inputs: [name('area', 'the area\'s name')], outputs: [then(), p('person', 'person', 'who (none for a vehicle)'), p('vehicle', 'vehicle', 'the vehicle (none for a person)'), p('player', 'bool', 'it is the player, or the vehicle they are in')],
+    event: { name: 'areaEntered', key: (n) => String(n.in?.area ?? ''), args: ['person', 'vehicle', 'player'] } },
+  { type: 'event.areaLeft', title: 'When someone leaves an area', category: 'events', kind: 'event',
+    doc: 'Runs when someone the area notices goes out of it.',
+    inputs: [name('area', 'the area\'s name')], outputs: [then(), p('person', 'person', 'who (none for a vehicle)'), p('vehicle', 'vehicle', 'the vehicle (none for a person)'), p('player', 'bool', 'it is the player, or the vehicle they are in')],
+    event: { name: 'areaLeft', key: (n) => String(n.in?.area ?? ''), args: ['person', 'vehicle', 'player'] } },
+  { type: 'event.button', title: 'When a panel\'s button is pressed', category: 'events', kind: 'event', doc: 'Runs when the player presses a button of an on-screen panel (made in the editor\'s Panels window).',
+    inputs: [name('panel', 'the panel'), name('button', 'the button\'s name')], outputs: [then()],
+    event: { name: 'button', key: (n) => `${n.in?.panel ?? ''}:${n.in?.button ?? ''}`, args: [] } },
   { type: 'event.tick', title: 'Every step', category: 'events', kind: 'event',
     doc: 'Runs every physics step (120 a second). Keep it short: prefer "Every few seconds" for anything that can wait.',
     inputs: [], outputs: [then(), p('dt', 'float', 'seconds since the last step (1/120)')], event: { name: 'tick', args: ['dt'] } },
@@ -251,7 +269,26 @@ export const NODES: NodeDef[] = [
   pure('world.isNight', 'Is night', 'world', 'whether it is night', [], [p('out', 'bool', 'night')], () => 'c.isNight()'),
   pure('time.now', 'Game time', 'world', 'seconds since the game started', [], [p('out', 'float', 'seconds')], () => 'c.time'),
 
+  // ---------------------------------------------------------------------------------------------------- tables, words, saved games
+  pure('table.get', 'Table cell', 'tables', 'a cell of a table of values (made in the editor\'s Tables window). Its type is the column\'s. A row that is not there gives 0, no or nothing: ask "Table has row" first where that matters',
+    [name('table', 'the table'), p('row', 'string', 'the row\'s name', { default: '' }), name('column', 'the column')], [p('value', 'float', 'the cell')], (g) => `c.cell(${q(g, 'table')}, ${g.in('row')}, ${q(g, 'column')})`),
+  pure('table.has', 'Table has row', 'tables', 'whether a table has a row of that name', [name('table', 'the table'), p('row', 'string', 'the row\'s name', { default: '' })], [p('out', 'bool', 'it has')], (g) => `c.hasRow(${q(g, 'table')}, ${g.in('row')})`),
+  pure('table.rows', 'Table rows', 'tables', 'how many rows a table has', [name('table', 'the table')], [p('out', 'int', 'rows')], (g) => `c.rows(${q(g, 'table')})`),
+  pure('table.row', 'Table row name', 'tables', 'the name of a table\'s row by its place (0 the first)', [name('table', 'the table'), p('index', 'float', 'which, from 0', { default: 0 })], [p('out', 'string', 'its name (nothing past the end)')], (g) => `c.rowAt(${q(g, 'table')}, ${g.in('index')})`),
+  pure('text.number', 'Number as text', 'words', 'a number written out', [p('value', 'float', 'the number', { default: 0 }), p('places', 'int', 'places after the point', { default: 0 })], [p('out', 'string', 'the text')], (g) => `c.say(${g.in('value')}, ${g.in('places')})`),
+  pure('text.join', 'Join text', 'words', 'one text after another', [p('a', 'string', 'the first', { default: '' }), p('b', 'string', 'the second', { default: '' })], [p('out', 'string', 'both')], (g) => `(${g.in('a')} + ${g.in('b')})`),
+  exec('game.save', 'Save the game', 'saved games', 'keeps the game as it is now in a slot on this computer: the player, the vehicles, the hour, and every variable marked to be saved', [p('slot', 'string', 'the slot (one kept before under the name is replaced)', { default: 'auto' })], [],
+    (g) => `c.save(${g.in('slot')});\n${g.then()}`),
+  exec('game.load', 'Load a saved game', 'saved games', 'puts back the game kept in a slot; "When a saved game is loaded" runs once it is in. A slot with nothing in it does nothing but say so', [p('slot', 'string', 'the slot', { default: 'auto' })], [],
+    (g) => `c.load(${g.in('slot')});\n${g.then()}`),
+
   // ---------------------------------------------------------------------------------------------------- HUD, sound, debug
+  exec('panel.show', 'Show panel', 'hud', 'shows an on-screen panel made in the editor\'s Panels window', [name('panel', 'the panel')], [], (g) => `c.screen(${q(g, 'panel')}, true);\n${g.then()}`),
+  exec('panel.hide', 'Hide panel', 'hud', 'takes an on-screen panel away', [name('panel', 'the panel')], [], (g) => `c.screen(${q(g, 'panel')}, false);\n${g.then()}`),
+  exec('panel.text', 'Set panel text', 'hud', 'a text a panel shows by name: its parts write it as {name}', [name('panel', 'the panel'), name('name', 'the name in {}'), p('value', 'string', 'the text', { default: '' })], [],
+    (g) => `c.screenSet(${q(g, 'panel')}, ${q(g, 'name')}, ${g.in('value')});\n${g.then()}`),
+  exec('panel.number', 'Set panel number', 'hud', 'a number a panel shows by name: in its texts as {name}, or how full a bar is (0 .. 1)', [name('panel', 'the panel'), name('name', 'the name'), p('value', 'float', 'the number', { default: 0 })], [],
+    (g) => `c.screenSet(${q(g, 'panel')}, ${q(g, 'name')}, ${g.in('value')});\n${g.then()}`),
   exec('hud.message', 'Show message', 'hud', 'a line of text on the screen for a while', [p('text', 'string', 'what to say', { default: '' }), p('seconds', 'float', 'how long', { default: 3 })], [],
     (g) => `c.message(${g.in('text')}, ${g.in('seconds')});\n${g.then()}`),
   exec('sound.play', 'Play sound', 'sound', 'a sound at a place', [k('sound', SOUNDS, 'thud', 'which'), p('at', 'vec3', 'where'), p('volume', 'float', '0 .. 1', { default: 1 })], [],
