@@ -1,280 +1,155 @@
-// Road signs on High and Ultra (Quality.roadSigns; Kobina, 22 Oct 2026: "the road signs (both small ones like stop, bus
-// stop, speed limit and large ones like directional one)"). Eight shapes, each a printed face on a pressed metal plate
-// with its rim and clamps on galvanised round posts, at the sizes Ghana's (British-pattern) signs are:
-//   0 stop       a 750 mm octagon            4 name       a 1.2 m green plate with the street's name
-//   1 give way   a 900 mm triangle, point down  5 board2  a 4 m direction board, two rows, on two posts
-//   2 round      a 600 mm disc: a speed limit, no entry   6 board3  the same, three rows
-//   3 bus stop   a 500 mm plate                7 overhead  a 5 m three-row board hung over the road from a cantilever
-//   8 warning    a 900 mm triangle, point up, over a plate (a speed ramp's: SPEED RAMP)
-// Faces: the fixed designs (faces.ts) by a layer on the instance; a name's or a board row's lettering from the text
-// layers, given only to signs near the camera (far ones show their green, which is all a row is at that distance).
-// Instances: the city's (the road chunks' furniture: stop, give way, speed, name, bus stop pole; src/render/props.ts
-// hands them over), those this game adds (direction boards and speed limits on the signalised junctions' main
-// approaches: src/render/signs/roadside.ts) and those placed in the editor (world.json `signs`).
+// Road signs on High and Ultra (Quality.roadSigns; first Kobina, 22 Oct 2026; made again 26 Dec 2026: "the ones we have aren't
+// great ... make great looking ones ... the surface material has to be reflective when light is shined on it day or night like
+// real road signs, support grime and rain stains"; docs/research/road-signs). Ten shapes (faces.ts SIGN) at the sizes Ghana's
+// British-pattern signs are: an octagon, a 900 mm triangle either way up, a 600 mm disc, a bus stop's plate, a street's name
+// flagged off its post in angle iron, map-type direction boards of 2.4 x 1.8 m and 3 x 2.25 m on two posts, a 5 x 2 m board over
+// the road on a mast, a speed ramp's triangle over its plate.
+//   geometry, and which are drawn at which level with which face layer: Rust (wasm/accra-signs mesh.rs, select.rs);
+//   faces: four inks as signed distances, drawn in a worker the first time a sign's lettering comes near (faces.ts, draw.ts);
+//   the surface: material.ts, its light sent back to its lamp: src/render/retro.ts.
+// Instances: the city's (the road chunks' furniture: stop, give way, speed, name, bus stop pole; src/render/props.ts hands
+// them over), those this game adds (direction boards and speed limits on the signalised junctions' main approaches: src/render/
+// signs/roadside.ts) and those placed in the editor (world.json `signs`).
 //
-// Cost (perf-gate): one program; a draw per shape and level in use (sixteen at most, a street shows three to six); the
-// signs of the loaded detail chunks and the others in range sorted into near and far when the chunks change or the
-// camera has moved REFRESH m (a pass over a few hundred records, a text layer looked up for each near one with lettering,
-// a canvas drawn and one layer uploaded only for a new text). Near: the full plate (60 to 900 triangles), within
-// Quality.roadSigns m, casting shadows with the props; far: face, back and a post of four sides (14 to 80).
+// Cost (perf-gate): one program; a draw a shape and level in use (twenty at most, a street shows three to six); the lists walked
+// once when the chunks or the view change or the camera has moved REFRESH m, some hundreds of records, in Rust. Near: 750 to
+// 2,050 triangles within Quality.roadSigns m, casting shadows with the props; far: 16 to 55. A board's lettering shows to twice
+// that. A new face: drawn and baked in the worker, one layer's upload (1 MB, a street's name 130 KB).
 import * as THREE from 'three';
-import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../materials';
+import init, { Signs as Kept, shape as shapeOf } from '../../wasm/signs/accra_signs.js';
+import type { SharedUniforms } from '../materials';
+import { loadKtx2 } from '../ktx2';
 import { memory } from '../../stream/memory';
 import { warmPrograms } from '../warm';
 import { PROP, RAMP_SIGN_VAR } from '../props';
-import { OVER } from '../kit/poles';
-import { TextLayers, designTexture, designOf, speedDesign, type Arrow } from './faces';
+import { FaceArrays, GROUND, SIGN, designOf, groundOfDesign, isDesign, shapeOfDesign, speedDesign, type Arrow } from './faces';
+import { signMaterial, signU } from './material';
+import type { BoardSpec } from './draw';
 import type { SignPlace } from '../../data/worldEdits';
 import { broken } from '../../game/broken';
 import { ROADSIGN } from '../../game/shared';
 import { viewCull } from '../viewCull';
 
-export const SIGN = { stop: 0, giveway: 1, round: 2, busstop: 3, name: 4, board2: 5, board3: 6, overhead: 7, warning: 8 } as const;
-const SHAPES = 9;
-/** a warning sign (SIGN.warning: a speed ramp's) on its square design: the triangle's side and where its apex is (m),
- *  and the square's side in metres (the design draws the triangle 0.72 of it wide, its plate below) */
-const WARN = { side: 0.9, apex: 2.95, square: 1.25 } as const;
+export { SIGN };
+const SHAPES = 10;
+/** floats a vertex (wasm/accra-signs mesh.rs), a record and an instance (select.rs) */
+const STRIDE = 14, REC = 10, INST = 20, HIDDEN = 9;
 
 /** a sign as the renderer takes it (local metres; heading radians clockwise from north: the way its face looks) */
 export interface SignRec {
   x: number; y: number; z: number; head: number; shape: number;
   /** its fixed design (stop, give way, a speed, no entry, bus stop: faces.ts), or -1 */
   design: number;
-  /** a name plate's name, a board's rows ("arrow|words") */
+  /** a name plate's name, a board's ways ("arrow|words") */
   text?: string[];
+  /** a board's: its N route, on a yellow patch; its ground: green (blue as most of Accra's are) */
+  route?: string; green?: boolean;
+  /** how worn: 0 new to 1 ruined (left out: its own, by where it stands) */
+  age?: number;
   /** a junction board's or speed limit's key for the editor ("site id:approach:b" or ":s": src/render/signs/roadside.ts) */
   key?: string;
 }
 
-/** floats a record: x, y, z, heading, shape, design, three texts (an index into the strings, -1 none) */
-const REC = 9;
 /** the camera moves this far (m) before the signs are sorted again */
 const REFRESH = 20;
 /** signs of a shape at a level the buffers hold from the start */
-const CAP = [48, 160];
+const CAP = [32, 128];
 /** nothing this game adds or the editor placed beyond this (m) (the city's go with their chunks) */
 const RANGE = 700;
-
-// ------------------------------------------------------------------ the shapes
-type Parts = { pos: number[]; nrm: number[]; face: number[] };
-/** the face kinds in aFace.z: metal, the fixed design, plain green, a text row (3 + the row) */
-const METAL = 0, DESIGN = 1, GREEN = 2, ROW = 3;
-
-function addGeom(p: Parts, g: THREE.BufferGeometry, kind: number, uv?: (x: number, y: number) => [number, number]): void {
-  const ng = g.index ? g.toNonIndexed() : g;
-  ng.computeVertexNormals();
-  const a = ng.getAttribute('position'), n = ng.getAttribute('normal');
-  for (let i = 0; i < a.count; i++) {
-    const x = a.getX(i), y = a.getY(i), z = a.getZ(i);
-    p.pos.push(x, y, z); p.nrm.push(n.getX(i), n.getY(i), n.getZ(i));
-    // (a face looks -Z: seen from in front, its right is -X, so its u runs against x)
-    const [u, v] = uv ? uv(x, y) : [0, 0];
-    if (uv) { p.face.push(1 - u, v, kind); continue; }
-    p.face.push(u, v, kind);
-  }
-}
-
-/** a flat face facing -Z at z (its outline counter-clockwise seen from the front, x right, y up), with its uv */
-function face(p: Parts, outline: [number, number][], z: number, kind: number, uv: (x: number, y: number) => [number, number]): void {
-  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(-x, y)));
-  const g = new THREE.ShapeGeometry(shape);
-  // (drawn mirrored and turned about y: its front looks -Z)
-  g.rotateY(Math.PI);
-  g.translate(0, 0, z);
-  addGeom(p, g, kind, uv);
-}
-
-/** the plate behind a face: pressed metal, its rim `d` deep, behind z */
-function plate(p: Parts, outline: [number, number][], z: number, d: number): void {
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: false });
-  g.translate(0, 0, z);
-  addGeom(p, g, METAL);
-}
-
-function post(p: Parts, x: number, h: number, r: number, sides: number, z = 0): void {
-  addGeom(p, new THREE.CylinderGeometry(r, r, h, sides, 1, false).translate(x, h / 2, z), METAL);
-}
-
-function clamp(p: Parts, x: number, y: number, z: number): void {
-  addGeom(p, new THREE.BoxGeometry(0.1, 0.05, 0.06).translate(x, y, z), METAL);
-}
-
-const ngon = (n: number, r: number, rot: number, cy: number): [number, number][] =>
-  Array.from({ length: n }, (_, k) => [Math.cos(rot + (k * Math.PI * 2) / n) * r, cy + Math.sin(rot + (k * Math.PI * 2) / n) * r]);
-const rect = (w: number, h: number, cy: number): [number, number][] => [[-w / 2, cy - h / 2], [w / 2, cy - h / 2], [w / 2, cy + h / 2], [-w / 2, cy + h / 2]];
-
-/** a shape at a level: its geometry (position, normal, aFace: u, v, kind) */
-function shapeGeometry(shape: number, near: boolean): THREE.BufferGeometry {
-  const p: Parts = { pos: [], nrm: [], face: [] };
-  const sides = near ? 10 : 4, rim = near ? 0.025 : 0.004, zf = -0.002;
-  /** a plate on one post: its outline about its middle at height cy, uv over a square of side s */
-  const single = (outline: [number, number][], cy: number, s: number, kind: number, postH: number, uv?: (x: number, y: number) => [number, number]) => {
-    post(p, 0, postH, 0.038, sides, 0.06);
-    plate(p, outline, 0, rim);
-    face(p, outline, zf, kind, uv ?? ((x, y) => [0.5 + x / s, 0.5 - (y - cy) / s]));
-    if (near) { clamp(p, 0, cy - s * 0.25, 0.04); clamp(p, 0, cy + s * 0.25, 0.04); }
-  };
-  switch (shape) {
-    case SIGN.stop: single(ngon(8, 0.375, Math.PI / 8, 2.1), 2.1, 0.75, DESIGN, 2.48); break;
-    case SIGN.giveway: {
-      const s = 0.9, top = 2.5, tri: [number, number][] = [[-s / 2, top], [0, top - s * 0.866], [s / 2, top]];
-      single(tri.slice().reverse() as [number, number][], top - s * 0.4, s, DESIGN, 2.5, (x, y) => [0.5 + x / s, 0.06 + (top - y) / s]);
-      break;
-    }
-    case SIGN.round: single(ngon(near ? 28 : 12, 0.3, 0, 2.15), 2.15, 0.6, DESIGN, 2.45); break;
-    case SIGN.warning: {
-      // a triangle point up over its plate, both printed from one design (faces.ts 'ramp'), on one post
-      const { side, apex, square: q } = WARN, base = apex - side * 0.866;
-      const uv = (x: number, y: number): [number, number] => [0.5 + x / q, 0.02 + (apex - y) / q];
-      const tri: [number, number][] = [[-side / 2, base], [side / 2, base], [0, apex]];
-      const top = apex - (0.7 - 0.02) * q, bottom = apex - (0.96 - 0.02) * q, board = rect(0.76 * q, top - bottom, (top + bottom) / 2);
-      post(p, 0, apex - 0.15, 0.038, sides, 0.06);
-      plate(p, tri, 0, rim); face(p, tri, zf, DESIGN, uv);
-      plate(p, board, 0, rim); face(p, board, zf, DESIGN, uv);
-      if (near) { clamp(p, 0, base + 0.15, 0.04); clamp(p, 0, (top + bottom) / 2, 0.04); }
-      break;
-    }
-    case SIGN.busstop: single(rect(0.5, 0.5, 2.45), 2.45, 0.5, DESIGN, 2.7); break;
-    case SIGN.name: single(rect(1.2, 0.15, 2.45), 2.45, 1.2, ROW, 2.53, (x, y) => [0.5 + x / 1.2, 0.5 - (y - 2.45) / 0.15]); break;
-    case SIGN.board2: case SIGN.board3: case SIGN.overhead: {
-      const rows = shape === SIGN.board2 ? 2 : 3, W = shape === SIGN.overhead ? 5.0 : 4.0, rh = (W - 0.2) / 8, H = rows * rh + 0.24;
-      const over = shape === SIGN.overhead, bx = over ? OVER.headX(1) + 0.4 : 0, b0 = over ? OVER.armY - 0.35 - H : 2.1, cy = b0 + H / 2;
-      if (over) {
-        // the cantilever: a galvanised mast as the signals' (kit/poles.ts), its arm over the lanes, the board hung under it
-        post(p, 0, OVER.armY + 0.9, 0.17, near ? 14 : 5);
-        addGeom(p, new THREE.CylinderGeometry(0.075, 0.09, bx + W / 2 + 0.3, sides).rotateZ(Math.PI / 2).translate((bx + W / 2 + 0.3) / 2, OVER.armY, 0), METAL);
-        for (const hx of [bx - W * 0.35, bx + W * 0.35]) addGeom(p, new THREE.BoxGeometry(0.08, 0.4, 0.08).translate(hx, OVER.armY - 0.2, 0.02), METAL);
-      } else for (const px of [-W * 0.34, W * 0.34]) post(p, px, b0 + H, 0.06, sides, 0.08);
-      const out = rect(W, H, cy).map(([x, y]) => [x + bx, y] as [number, number]);
-      plate(p, out, 0, near ? 0.05 : 0.004);
-      // the green ground, and a row of lettering each, top to bottom
-      face(p, out, zf, GREEN, () => [0, 0]);
-      for (let r = 0; r < rows; r++) {
-        const ry = b0 + H - 0.12 - (r + 0.5) * rh;
-        face(p, rect(W - 0.2, rh, ry).map(([x, y]) => [x + bx, y] as [number, number]), zf - 0.002, ROW + r, (x, y) => [0.5 + (x - bx) / (W - 0.2), 0.5 - (y - ry) / rh]);
-      }
-      break;
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nrm, 3));
-  g.setAttribute('aFace', new THREE.Float32BufferAttribute(p.face, 3));
-  g.computeBoundingSphere();
-  return g;
-}
-
-// ------------------------------------------------------------------ the program
-const U = { uSignDesign: { value: null as THREE.Texture | null }, uSignText: { value: null as THREE.Texture | null } };
-
-function signMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { uNight: shared.uNight }, streetLightUniforms(shared));
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        attribute vec3 aFace;      // u, v, kind (0 metal, 1 the design, 2 green, 3.. a row of lettering)
-        attribute vec4 aSign;      // the design's layer, the rows' text layers (-1: none)
-        varying vec3 vFace;
-        varying float vLayer;
-        varying vec3 vPW;`)
-      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
-        vFace = aFace;
-        vLayer = aFace.z < 1.5 ? aSign.x : aFace.z < 3.5 ? aSign.y : aFace.z < 4.5 ? aSign.z : aSign.w;
-        vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        uniform highp sampler2DArray uSignDesign;
-        uniform highp sampler2DArray uSignText;
-        uniform float uNight;
-        varying vec3 vFace;
-        varying float vLayer;
-        varying vec3 vPW;
-        ${STREETLIGHT_GLSL}`)
-      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-        float sRough = 0.42, sMetal = 0.75;
-        bool sPrinted = vFace.z > 0.5;
-        if (!sPrinted) diffuseColor.rgb = vec3(0.58, 0.59, 0.6);              // galvanised posts, the plates' backs
-        else {
-          sRough = 0.35; sMetal = 0.0;                                         // retroreflective sheeting
-          vec3 green = vec3(0.0, 0.135, 0.045);
-          if (vFace.z < 1.5) diffuseColor.rgb = texture(uSignDesign, vec3(vFace.xy, vLayer)).rgb;
-          else if (vFace.z < 2.5 || vLayer < -0.5) diffuseColor.rgb = green;
-          else diffuseColor.rgb = texture(uSignText, vec3(vFace.xy, vLayer)).rgb;
-        }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')
-      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
-        // (sheeting catches what light there is at night: the street's, a little stronger)
-        if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vPW)) * (sPrinted ? 0.9 : 0.5);`);
-  };
-  m.customProgramCacheKey = () => 'roadsigns';
-  return m;
-}
+/** a board's lettering shows this many times as far as its full detail */
+const LETTERED = 2;
 
 interface Level { mesh: THREE.InstancedMesh; sign: Float32Array; cap: number }
+/** which array a shape's face is in (faces.ts FaceArrays), packed with its ground colour */
+const kindOf = (shape: number) => (shape === SIGN.name ? 1 : shape >= SIGN.board2 && shape <= SIGN.overhead ? 0 : 2);
 
 export class RoadSigns {
   readonly material: THREE.MeshStandardMaterial;
-  readonly text: TextLayers;
+  readonly faces: FaceArrays;
   /** signs drawn now, near and far */
   shown = [0, 0];
   /** the speed ramps' warning signs among the chunks' furniture shown (Quality.rampSigns) */
   rampSigns = true;
-  private readonly chunks = new Map<number, Float32Array>();
-  /** the signs this game adds and those placed in the editor, by their source */
-  private readonly extra = new Map<string, Float32Array>();
+  /** the lists as they were given, by their id in the module: kept here till the module is in, then only the game's own (solid, restand) */
+  private readonly lists = new Map<number, { recs: Float32Array; ranged: boolean }>();
+  private readonly groupId = new Map<string, number>();
+  private nextGroup = -1;
   private readonly strings: string[] = [];
   private readonly stringId = new Map<string, number>();
   private readonly levels: Level[][] = [[], []];
-  private readonly fill = [new Int32Array(SHAPES), new Int32Array(SHAPES)];
+  private readonly geometry: THREE.BufferGeometry[][] = [[], []];
+  private core: Kept | null = null;
+  private wasm: WebAssembly.Memory | null = null;
+  private readonly view = new Float32Array(33);
   private dirty = false;
   private visible = true;
   private lastX = Infinity; private lastY = Infinity;
   /** the view's version the levels were sorted for (Quality.viewCull) */
   private cullVersion = -1;
-  /** each shape's sphere about its foot (the near model's, which holds the far one): its centre's height, its radius
-   *  taken out to hold the centre's offset to the side whichever way the sign faces, and the model's top */
-  private readonly sphere = new Float32Array(SHAPES * 3);
-  private warmed: (() => boolean) | null;
-  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3();
-  private readonly one = new THREE.Vector3(1, 1, 1); private readonly up = new THREE.Vector3(0, 1, 0);
+  private warmed: (() => boolean) | null = null;
 
-  /** `near`: Quality.roadSigns (m of full detail); `textHeight`: Quality.signText (a text layer's height, px);
-   *  `nameAt`: the street named at a point (src/ui/labels.ts roadAt), for the city's name plates */
-  constructor(private readonly scene: THREE.Scene, shared: SharedUniforms, private readonly near: number, textHeight: number,
+  /** `near`: Quality.roadSigns (m of full detail); `layers`: Quality.signFaces (a board's face layers, twice as many names);
+   *  `retro`: Quality.retro; `nameAt`: the street named at a point (src/ui/labels.ts
+   *  roadAt), for the city's name plates */
+  constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer, shared: SharedUniforms, private readonly near: number, private readonly layers: number, retro: boolean,
     private readonly nameAt: (x: number, y: number) => string | null) {
-    U.uSignDesign.value = designTexture(256);
-    this.text = new TextLayers(textHeight, 48);
-    U.uSignText.value = this.text.texture;
-    this.material = signMaterial(shared);
-    for (let l = 0; l < 2; l++) for (let s = 0; s < SHAPES; s++) this.levels[l].push(this.level(shapeGeometry(s, l === 0), CAP[l], l));
-    for (let s = 0; s < SHAPES; s++) {
-      const b = this.levels[0][s].mesh.geometry.boundingSphere!;
-      this.sphere[s * 3] = b.center.y; this.sphere[s * 3 + 1] = b.radius + Math.hypot(b.center.x, b.center.z); this.sphere[s * 3 + 2] = b.center.y + b.radius;
-    }
-    const none = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(scene, this.levels.flat().map((lv) => {
-      const w = new THREE.InstancedMesh(lv.mesh.geometry, this.material, 1);
-      w.setMatrixAt(0, none);
-      w.name = lv.mesh.name;
-      return w;
-    }), true);
+    this.faces = new FaceArrays(renderer, layers, layers * 2, (kind, layer, id) => { if (kind < 2 && this.core?.drawn(kind, layer, id)) this.dirty = true; });
+    signU.uSignBoard.value = this.faces.tex[0]; signU.uSignName.value = this.faces.tex[1]; signU.uSignFixed.value = this.faces.tex[2];
+    // (its mean until the scans are in: a clean sign)
+    const mean = new THREE.DataArrayTexture(new Uint8Array([70, 20, 10, 60, 128, 128, 128, 0]), 1, 1, 2); mean.needsUpdate = true;
+    signU.uSignWear.value = mean;
+    this.material = signMaterial(shared, retro);
+    void this.load(renderer);
     // (a sign the game knocked down is left out from the next sorting on)
-    broken.onChange(() => { this.dirty = true; });
+    broken.onChange(() => { for (const id of this.lists.keys()) this.hide(id); this.dirty = true; });
   }
 
-  /** a knocked-down sign (the city's furniture type and variant; or one of its own lists', ROADSIGN with its shape and
-   *  design + 1 packed in the variant: solid) as the game's debris (src/game/draw.ts): the near plate with its face,
-   *  without lettering */
+  private async load(renderer: THREE.WebGLRenderer): Promise<void> {
+    try {
+      this.wasm = (await init()).memory;
+      const sphere = new Float32Array(SHAPES * 3);
+      for (let l = 0; l < 2; l++) for (let s = 0; s < SHAPES; s++) {
+        const v = shapeOf(s, l === 0), b = new THREE.InterleavedBuffer(v, STRIDE), g = new THREE.BufferGeometry();
+        for (const [n, k, o] of [['position', 3, 0], ['normal', 3, 3], ['aFace', 4, 6], ['aPlate', 4, 10]] as const) g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, k, o));
+        g.computeBoundingSphere();
+        memory.add('signs', v.byteLength);
+        this.geometry[l][s] = g;
+        this.levels[l][s] = this.level(g, CAP[l], l);
+        // (each shape's sphere about its foot: its centre's height; its radius taken out to hold the centre's offset to the side whichever way it faces; the top)
+        if (l === 0) { const { center: c, radius: r } = g.boundingSphere!; sphere.set([c.y, r + Math.hypot(c.x, c.z), c.y + r], s * 3); }
+      }
+      this.core = new Kept(sphere, this.layers, this.layers * 2);
+      for (const id of this.lists.keys()) this.send(id);
+      const none = new THREE.Matrix4().makeScale(0, 0, 0);
+      this.warmed = warmPrograms(this.scene, this.levels.flat().map((lv) => {
+        const w = new THREE.InstancedMesh(lv.mesh.geometry, this.material, 1);
+        w.setMatrixAt(0, none);
+        w.name = lv.mesh.name;
+        return w;
+      }), true);
+      this.dirty = true;
+      const r = await loadKtx2(renderer, [`${import.meta.env.BASE_URL}textures/sign_wear.ktx2`], { repeat: true, color: [false], aniso: 4 });
+      signU.uSignWear.value = r.textures[0];
+      memory.add('signs', r.gpuBytes);
+    } catch (e) {
+      console.error('road signs', e);
+    }
+  }
+
+  /** a knocked-down sign (the city's furniture type and variant; or one of its own lists', ROADSIGN with its design + 1 or
+   *  shape packed in the variant: src/workers/game.worker.ts signsInto) as the game's debris (src/game/draw.ts): the near
+   *  model with its face, without a name's or a board's lettering */
   debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
-    const ramp = type === PROP.rampSign || (type === PROP.speedSign && variant === RAMP_SIGN_VAR);
-    const [shape, design] = ramp ? [SIGN.warning, designOf('ramp')] : type === PROP.stopSign ? [SIGN.stop, designOf('stop')] : type === PROP.giveWaySign ? [SIGN.giveway, designOf('giveway')]
-      : type === PROP.speedSign ? [SIGN.round, speedDesign(variant || 50)] : type === PROP.busStopPole ? [SIGN.busstop, designOf('busstop')]
-      : type === PROP.nameSign ? [SIGN.name, -1] : type === ROADSIGN ? [variant & 7, (variant >> 3) - 1] : [-1, -1];
-    if (shape < 0) return null;
-    const g = shapeGeometry(shape, true), a = new Float32Array(cap * 4);
-    for (let k = 0; k < cap; k++) a.set([design, -1, -1, -1], k * 4);
+    const own = (variant >> 3) - 1, ramp = type === PROP.rampSign || (type === PROP.speedSign && variant === RAMP_SIGN_VAR);
+    const design = ramp ? designOf('ramp') : type === PROP.stopSign ? designOf('stop') : type === PROP.giveWaySign ? designOf('giveway') : type === PROP.speedSign ? speedDesign(variant || 50)
+      : type === PROP.busStopPole ? designOf('busstop') : type === ROADSIGN ? own : -1;
+    const shape = design >= 0 ? shapeOfDesign(design) : type === PROP.nameSign ? SIGN.name : type === ROADSIGN ? variant & 7 : -1;
+    const made = shape >= 0 ? this.geometry[0][shape] : null;
+    if (!made) return null;
+    // (its own instances over the same vertices)
+    const g = new THREE.BufferGeometry(), a = new Float32Array(cap * 4);
+    for (const n of ['position', 'normal', 'aFace', 'aPlate']) g.setAttribute(n, made.getAttribute(n));
+    for (let k = 0; k < cap; k++) a.set([design, (design >= 0 ? groundOfDesign(design) : GROUND.blue) + 4 * kindOf(shape), 0.37 + k * 0.13, 0.55], k * 4);
     g.setAttribute('aSign', new THREE.InstancedBufferAttribute(a, 4));
     const m = new THREE.InstancedMesh(g, this.material, cap);
     m.count = 0;
@@ -284,7 +159,8 @@ export class RoadSigns {
     return m;
   }
 
-  private level(geom: THREE.BufferGeometry, cap: number, l: number, old?: Level): Level {
+  private level(made: THREE.BufferGeometry, cap: number, l: number, old?: Level): Level {
+    const geom = old ? old.mesh.geometry : made;
     const sign = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     sign.setUsage(THREE.DynamicDrawUsage);
     geom.setAttribute('aSign', sign);
@@ -302,7 +178,7 @@ export class RoadSigns {
     return { mesh, sign: sign.array as Float32Array, cap };
   }
 
-  private sid(s: string | undefined): number {
+  private sid(s: string | null): number {
     if (!s) return -1;
     let k = this.stringId.get(s);
     if (k === undefined) { k = this.strings.length; this.strings.push(s); this.stringId.set(s, k); }
@@ -311,49 +187,75 @@ export class RoadSigns {
 
   private pack(list: readonly SignRec[]): Float32Array {
     const a = new Float32Array(list.length * REC);
-    list.forEach((r, k) => a.set([r.x, r.y, r.z, r.head, r.shape, r.design, this.sid(r.text?.[0]), this.sid(r.text?.[1]), this.sid(r.text?.[2])], k * REC));
+    list.forEach((r, k) => {
+      const kind = kindOf(r.shape), t = r.text?.length ? r.text : null;
+      const spec: BoardSpec | null = kind === 0 && t ? { over: r.shape === SIGN.overhead, route: r.route, rows: t.map((s) => { const [arrow, words] = s.includes('|') ? s.split('|') : ['', s]; return { arrow, words }; }) } : null;
+      const ground = r.design >= 0 ? groundOfDesign(r.design) : r.green ? GROUND.green : GROUND.blue;
+      a.set([r.x, r.y, r.z, r.head, r.shape, r.design, this.sid(spec ? JSON.stringify(spec) : kind === 1 && t ? t[0] : null), ground + 4 * kind, r.age ?? -1, 0], k * REC);
+    });
     return a;
+  }
+
+  /** a list into the module, or out of it (kept here for the game's collision, and till the module is in) */
+  private put(id: number, recs: Float32Array | null, ranged: boolean): void {
+    if (recs) this.lists.set(id, { recs, ranged }); else if (!this.lists.delete(id)) return;
+    this.send(id);
+    this.dirty = true;
+  }
+  private send(id: number): void {
+    const l = this.lists.get(id);
+    this.hide(id, false);
+    this.core?.set(id, l?.recs ?? new Float32Array(0), l?.ranged ?? false);
+  }
+  /** what the game knocked down is left out where it stood (src/game/broken.ts: nothing asked while nothing is down) */
+  private hide(id: number, tell = true): void {
+    const l = this.lists.get(id);
+    if (!l || !broken.count) return;
+    let any = false;
+    for (let i = 0; i < l.recs.length; i += REC) if (!l.recs[i + HIDDEN] && broken.near(l.recs[i], l.recs[i + 1])) { l.recs[i + HIDDEN] = 1; any = true; }
+    if (any && tell) this.core?.set(id, l.recs, l.ranged);
   }
 
   /** the signs among a chunk's street furniture (Props.set's array: type, x, y, z, heading, variant), or null */
   set(chunkKey: number, props: Float32Array | null): void {
     const list: SignRec[] = [];
+    const fixed = (x: number, y: number, z: number, head: number, design: number) => list.push({ x, y, z, head, shape: shapeOfDesign(design), design });
     if (props) for (let i = 0; i < props.length; i += 6) {
       const t = props[i], x = props[i + 1], y = props[i + 2], z = props[i + 3], head = props[i + 4], v = props[i + 5];
-      if (t === PROP.stopSign) list.push({ x, y, z, head, shape: SIGN.stop, design: designOf('stop') });
-      else if (t === PROP.giveWaySign) list.push({ x, y, z, head, shape: SIGN.giveway, design: designOf('giveway') });
-      else if (t === PROP.speedSign) list.push({ x, y, z, head, shape: SIGN.round, design: speedDesign(v || 50) });
-      else if (t === PROP.busStopPole) list.push({ x, y, z, head, shape: SIGN.busstop, design: designOf('busstop') });
-      else if (t === PROP.rampSign) { if (this.rampSigns) list.push({ x, y, z, head, shape: SIGN.warning, design: designOf('ramp') }); }
+      if (t === PROP.stopSign) fixed(x, y, z, head, designOf('stop'));
+      else if (t === PROP.giveWaySign) fixed(x, y, z, head, designOf('giveway'));
+      else if (t === PROP.speedSign) fixed(x, y, z, head, speedDesign(v || 50));
+      else if (t === PROP.busStopPole) fixed(x, y, z, head, designOf('busstop'));
+      else if (t === PROP.rampSign) { if (this.rampSigns) fixed(x, y, z, head, designOf('ramp')); }
       else if (t === PROP.nameSign) {
         // the street ahead of the traffic it faces: the junction behind the plate
         const name = this.nameAt(x - Math.sin(head) * 9, y - Math.cos(head) * 9);
         list.push({ x, y, z, head, shape: SIGN.name, design: -1, text: name ? [name] : undefined });
       }
     }
-    if (!list.length) { if (this.chunks.delete(chunkKey)) this.dirty = true; return; }
-    this.chunks.set(chunkKey, this.pack(list));
-    this.dirty = true;
+    this.put(chunkKey, list.length ? this.pack(list) : null, false);
   }
 
   /** the signs from a source of their own (this game's junction signs, the editor's), or null to take them away */
   setGroup(key: string, list: readonly SignRec[] | null): void {
-    if (list?.length) this.extra.set(key, this.pack(list)); else if (!this.extra.delete(key)) return;
-    this.dirty = true;
+    let id = this.groupId.get(key);
+    if (id === undefined) this.groupId.set(key, (id = this.nextGroup--));
+    this.put(id >>> 0, list?.length ? this.pack(list) : null, true);
     this.version++;
   }
+  private *own(): Generator<[number, Float32Array]> { for (const id of this.groupId.values()) { const l = this.lists.get(id >>> 0); if (l) yield [id >>> 0, l.recs]; } }
 
   /** its own lists' signs stood on the ground again (their foot is the ground's height: junctionSigns, placedSigns),
    *  after the ground under the roads was laid flat (src/main.ts reground): a few hundred heights, in place */
   restand(ground: (x: number, y: number) => number): void {
-    let moved = false;
-    for (const a of this.extra.values()) {
+    for (const [id, a] of this.own()) {
+      let moved = false;
       for (let i = 0; i < a.length; i += REC) {
         const z = ground(a[i], a[i + 1]);
         if (Math.abs(z - a[i + 2]) > 1e-3) { a[i + 2] = z; moved = true; }
       }
+      if (moved) { this.core?.set(id, a, true); this.dirty = true; this.version++; }
     }
-    if (moved) { this.dirty = true; this.version++; }
   }
 
   /** counts the changes to its own lists: the game takes `solid` again when it moves */
@@ -363,11 +265,9 @@ export class RoadSigns {
    *  collision makes them (src/workers/game.worker.ts signsInto): x, y, foot's height, heading, shape, design each. The
    *  city's signs come with their chunks' furniture (src/gen/collide.ts). Made when the lists change, a few hundred. */
   solid(): Float32Array {
-    let n = 0;
-    for (const a of this.extra.values()) n += a.length / REC;
-    const r = new Float32Array(n * 6);
+    const all = [...this.own()].map((x) => x[1]), r = new Float32Array((all.reduce((n, a) => n + a.length, 0) / REC) * 6);
     let o = 0;
-    for (const a of this.extra.values()) for (let i = 0; i < a.length; i += REC, o += 6) r.set(a.subarray(i, i + 6), o);
+    for (const a of all) for (let i = 0; i < a.length; i += REC, o += 6) r.set(a.subarray(i, i + 6), o);
     return r;
   }
 
@@ -378,81 +278,53 @@ export class RoadSigns {
 
   /** once a frame: the camera's local position */
   update(x: number, y: number): void {
+    const core = this.core;
+    if (!core) return;
     if (this.warmed?.()) this.warmed = null;
     if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.dirty = false;
     this.lastX = x; this.lastY = y;
     this.cullVersion = viewCull.version;
-    const near2 = this.near * this.near, range2 = RANGE * RANGE, S = this.sphere;
-    // (the view's choice, Quality.viewCull: the shape's sphere about the foot; the near level casts with the props, so
-    // its shadow's reach counts too, the far one casts none)
-    const kept = (a: Float32Array, i: number, near: boolean) => {
-      const s3 = a[i + 4] * 3;
-      return viewCull.keeps(a[i], a[i + 2] + S[s3], -a[i + 1], S[s3 + 1], near ? S[s3 + 2] : 0);
-    };
-    const f0 = this.fill[0].fill(0), f1 = this.fill[1].fill(0);
-    const count = (a: Float32Array, cull: boolean) => {
-      for (let i = 0; i < a.length; i += REC) {
-        const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
-        // (what the game knocked down is left out where it stood, the city's and its own lists' alike)
-        if ((cull && d2 > range2) || (broken.count > 0 && broken.near(a[i], a[i + 1]))) continue;
-        if (!kept(a, i, d2 < near2)) continue;
-        (d2 < near2 ? f0 : f1)[a[i + 4]]++;
-      }
-    };
-    for (const a of this.chunks.values()) count(a, false);
-    for (const a of this.extra.values()) count(a, true);
-    for (let l = 0; l < 2; l++) for (let s = 0; s < SHAPES; s++) {
-      const lv = this.levels[l][s];
-      if (this.fill[l][s] > lv.cap) this.levels[l][s] = this.level(lv.mesh.geometry, Math.ceil(this.fill[l][s] * 1.5), l, lv);
-    }
-    f0.fill(0); f1.fill(0);
-    const write = (a: Float32Array, cull: boolean) => {
-      for (let i = 0; i < a.length; i += REC) {
-        const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
-        if ((cull && d2 > range2) || (broken.count > 0 && broken.near(a[i], a[i + 1]))) continue;
-        if (!kept(a, i, d2 < near2)) continue;
-        const l = d2 < near2 ? 0 : 1, s = a[i + 4], lv = this.levels[l][s], n = this.fill[l][s]++;
-        this.q.setFromAxisAngle(this.up, -a[i + 3]);
-        this.p.set(a[i], a[i + 2], -a[i + 1]);
-        this.m4.compose(this.p, this.q, this.one).toArray(lv.mesh.instanceMatrix.array, n * 16);
-        lv.sign[n * 4] = a[i + 5];
-        // (lettering only near: a layer each, drawn once while it stays among the recent)
-        for (let r = 0; r < 3; r++) lv.sign[n * 4 + 1 + r] = l === 0 && a[i + 6 + r] >= 0 ? this.text.layer(this.strings[a[i + 6 + r]]) : -1;
-      }
-    };
-    for (const a of this.chunks.values()) write(a, false);
-    for (const a of this.extra.values()) write(a, true);
+    viewCull.pack(this.view, 0);
+    core.select(this.view, x, y, this.near, this.near * LETTERED, RANGE);
     this.shown[0] = this.shown[1] = 0;
     for (let l = 0; l < 2; l++) for (let s = 0; s < SHAPES; s++) {
-      const m = this.levels[l][s].mesh;
-      m.count = this.fill[l][s];
-      m.visible = this.visible && m.count > 0;
-      if (m.count) { m.instanceMatrix.needsUpdate = true; m.geometry.getAttribute('aSign').needsUpdate = true; }
-      this.shown[l] += m.count;
+      const n = core.count(l, s);
+      let lv = this.levels[l][s];
+      if (n > lv.cap) lv = this.levels[l][s] = this.level(this.geometry[l][s], Math.ceil(n * 1.5), l, lv);
+      lv.mesh.count = n;
+      lv.mesh.visible = this.visible && n > 0;
+      this.shown[l] += n;
+      if (!n) continue;
+      // (a matrix, then the four floats of the face and the wear)
+      const from = new Float32Array(this.wasm!.buffer, core.out_ptr(l, s), n * INST), to = lv.mesh.instanceMatrix.array as Float32Array;
+      for (let i = 0; i < n; i++) { to.set(from.subarray(i * INST, i * INST + 16), i * 16); lv.sign.set(from.subarray(i * INST + 16, i * INST + 20), i * 4); }
+      lv.mesh.instanceMatrix.needsUpdate = true;
+      lv.mesh.geometry.getAttribute('aSign').needsUpdate = true;
+    }
+    const ask = core.asked();
+    for (let i = 0; i < ask.length; i += 3) {
+      const t = this.strings[ask[i + 2]];
+      this.faces.ask(ask[i], ask[i + 1], ask[i + 2], t, ask[i] === 0 && (JSON.parse(t) as BoardSpec).over ? 2 / 5 / 0.75 : 1);
     }
   }
 }
 
-/** a direction board's row: its arrow and its words */
+/** a direction board's way: its arrow and its words ("Tema / Spintex": a place a line) */
 export const row = (arrow: Arrow, words: string) => `${arrow}|${words}`;
 
 /** the signs placed in the editor (world.json `signs`) as the renderer takes them */
 export function placedSigns(list: readonly SignPlace[], ground: (x: number, y: number) => number): SignRec[] {
   return list.filter((s) => !s.hidden).map((s) => {
-    const r: SignRec = { x: s.x, y: s.y, z: ground(s.x, s.y), head: (s.hd * Math.PI) / 180, shape: SIGN.round, design: -1 };
-    switch (s.kind) {
-      case 'stop': r.shape = SIGN.stop; r.design = designOf('stop'); break;
-      case 'giveway': r.shape = SIGN.giveway; r.design = designOf('giveway'); break;
-      case 'speed': r.design = speedDesign(s.speed ?? 50); break;
-      case 'noentry': r.design = designOf('noentry'); break;
-      case 'busstop': r.shape = SIGN.busstop; r.design = designOf('busstop'); break;
-      case 'name': r.shape = SIGN.name; r.text = s.text ? [s.text] : undefined; break;
-      default: {
-        const rows = (s.rows ?? []).slice(0, 3).filter((w) => w.words.trim());
-        r.shape = s.kind === 'overhead' ? SIGN.overhead : rows.length > 2 ? SIGN.board3 : SIGN.board2;
-        r.text = rows.map((w) => row(w.arrow as Arrow, w.words.trim()));
-      }
+    const r: SignRec = { x: s.x, y: s.y, z: ground(s.x, s.y), head: (s.hd * Math.PI) / 180, shape: SIGN.round, design: -1, age: s.age };
+    if (s.kind === 'speed') r.design = speedDesign(s.speed ?? 50);
+    else if (s.kind === 'name') { r.shape = SIGN.name; r.text = s.text ? [s.text] : undefined; }
+    else if (isDesign(s.kind)) { r.design = designOf(s.kind); r.shape = shapeOfDesign(r.design); }
+    else {
+      const rows = (s.rows ?? []).slice(0, 3).filter((w) => w.words.trim());
+      r.shape = s.kind === 'overhead' ? SIGN.overhead : rows.length > 2 ? SIGN.board3 : SIGN.board2;
+      r.text = rows.map((w) => row(w.arrow as Arrow, w.words.trim()));
+      r.route = s.route?.trim() || undefined; r.green = s.green;
     }
     return r;
   });

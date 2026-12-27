@@ -121,7 +121,9 @@
   {"title": "University of Ghana Sports Stadium, from the BHIM Festival 2026 map", "by": "unknown", "licence": "unknown", "use": "the stadium, reworked", "url": "https://bhimfestival.com/map"},
   {"title": "Three pictures of sea foam", "by": "unknown", "licence": "unknown", "use": "the sea's foam"},
   {"title": "anywater", "by": "apekshik", "licence": "MIT", "use": "the way the shore's foam is laid", "url": "https://github.com/apekshik/anywater"},
-  {"title": "Poly Haven; ambientCG", "by": "Poly Haven; ambientCG", "licence": "CC0 1.0", "use": "scans of ground, road, bark, cloth, metal, wood and stone", "url": "https://polyhaven.com"}
+  {"title": "Poly Haven; ambientCG", "by": "Poly Haven; ambientCG", "licence": "CC0 1.0", "use": "scans of ground, road, bark, cloth, metal, wood and stone", "url": "https://polyhaven.com"},
+  {"title": "Overpass", "by": "The Overpass Project Authors", "licence": "SIL Open Font License 1.1", "use": "the road signs' lettering", "url": "https://github.com/RedHatOfficial/Overpass"},
+  {"title": "Archivo Narrow", "by": "The Archivo Narrow Project Authors", "licence": "SIL Open Font License 1.1", "use": "the street name plates' lettering", "url": "https://github.com/Omnibus-Type/ArchivoNarrow"}
  ]},
  {"group": "Sounds", "rows": [
   {"title": "Man hit by car", "by": "avakas", "licence": "CC BY 4.0", "use": "a person struck", "url": "https://freesound.org/people/avakas/sounds/144113/"},

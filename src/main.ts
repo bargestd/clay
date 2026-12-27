@@ -193,7 +193,7 @@ interface AccraApi {
   genbench(files?: string[], runs?: number): Promise<Record<string, unknown>>;
   setNight(on: boolean): void;
   /** the local lights (src/render/lights), for measuring and look-dev: on, cap, radius, units */
-  lightsDebug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number; glare?: number }): void;
+  lightsDebug(o: { lamps?: number[] | null; on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number; glare?: number }): void;
   /** checking: the local lights' block as the shaders get it (on every preset with lights; null without) */
   lightsBlock(): Uint32Array | null;
   /** the render scale that holds the screen's rate: its switch, a pinned scale for look checks, what it is doing */
@@ -408,7 +408,7 @@ async function main(): Promise<void> {
   // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
   const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
-  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
+  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth, q.retro);
   // the bridges' concrete with their own looks (Quality.concrete: src/surface; it reads the roads' noise, there on the
   // presets that have it)
   const concMat = q.concrete > 0 && q.bridgePaths && roadUniforms.uWearNoise.value ? createConcreteMaterial(roadUniforms, shared) : null;
@@ -902,7 +902,7 @@ async function main(): Promise<void> {
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
   structMat.stencilWrite = false;                     // drains never cut a bridge
-  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
+  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth, q.retro);
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl, nearTops: q.nearTops, concMat });
   // the bridges (src/bridges, world.json `bridges`): built by the road chunks in place of the pipeline's decks, and of
@@ -924,7 +924,7 @@ async function main(): Promise<void> {
   // the road signs as models on High and Ultra (Quality.roadSigns: src/render/signs): the chunks' signs, the junctions'
   // direction boards and speed limits, the editor's; a name plate's street from the labels, once they are in
   let labelsRef: Labels | null = null;
-  const roadSigns = q.roadSigns > 0 ? new RoadSigns(scene, shared, q.roadSigns, q.signText, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null) : null;
+  const roadSigns = q.roadSigns > 0 ? new RoadSigns(scene, renderer, shared, q.roadSigns, q.signFaces, q.retro > 0, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null) : null;
   props.signs = roadSigns;
   props.rampSigns = q.rampSigns;
   if (roadSigns) roadSigns.rampSigns = q.rampSigns;
@@ -1611,7 +1611,7 @@ async function main(): Promise<void> {
     const sig = signals, he = headEdits;
     void worldLoaded.then(() => {
       he.apply(worldEdits.data.heads ?? {});
-      roadSigns?.setGroup('junctions', junctionSigns(sig.sites, places, (x, y) => terrain.heightAt(x, y), worldEdits.data.boards));
+      roadSigns?.setGroup('junctions', junctionSigns(sig.sites, places, (x, y) => terrain.heightAt(x, y), worldEdits.data.boards, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null));
     });
   }).catch(() => { /* data built before the signals: no lights */ });
   let worldIn = false;
@@ -2012,7 +2012,7 @@ async function main(): Promise<void> {
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
     streetBits: {
       props, gates, bins: wasteBins, trade, signals: () => signals, heads: () => headEdits,
-      setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
+      setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null)); },
     },
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;

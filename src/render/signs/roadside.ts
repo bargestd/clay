@@ -24,8 +24,15 @@ const NEAR = ['Osu', 'Legon', 'East Legon', 'Spintex', 'Dansoman', 'Kaneshie', '
   'Lashibi', 'Abelenkpe', 'Adjiringanor', 'Shiashie', 'La', 'Christiansborg', 'Mamprobi', 'Chorkor', 'Sabon Zongo', 'Alajo', 'Accra New Town'];
 /** how a board writes a place */
 const SHORT: Record<string, string> = { 'Accra International Airport': 'Airport', 'Airport Residential Area': 'Airport Res.', 'Accra Central': 'Accra' };
+/** the N routes through Accra by their roads' names (Ghana Highway Authority numbering: the N1 along the coast by the
+ *  motorway and the George Walker Bush Highway, the N4 to Aburi, the N6 to Nsawam and Kumasi) */
+const ROUTES: [RegExp, string][] = [[/\bN ?1\b|george (walker )?bush|motorway/i, 'N1'], [/\bN ?4\b|legon|madina road|aburi road|liberation road/i, 'N4'], [/\bN ?6\b|nsawam|kumasi road/i, 'N6']];
 /** road classes (roads.py CLS) with boards: motorway, trunk, primary, secondary and their links */
 const MAIN = new Set([0, 1, 2, 3, 5, 6, 7, 8]);
+
+/** the national roads' boards are green, the city streets' blue (Kobina, 26 Dec 2026: "some directional signs have green
+ *  backgrounds"; which roads is this game's rule, his to change) */
+const TRUNK = new Set([0, 1, 5, 6]);
 
 const bearing = (dx: number, dy: number) => ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
 const turn = (a: number, b: number) => ((b - a + 540) % 360) - 180;
@@ -39,7 +46,7 @@ const onRoad = (s: SignalSite, a: SignalSite['approaches'][number], x: number, y
 });
 
 export function junctionSigns(sites: readonly SignalSite[], places: readonly Place[], ground: (x: number, y: number) => number,
-  edits?: Record<string, FurnEdit>): SignRec[] {
+  edits?: Record<string, FurnEdit>, nameAt?: (x: number, y: number) => string | null): SignRec[] {
   const pick = (names: string[]) => names.map((n) => places.find((p) => p.n === n)).filter((p): p is Place => !!p);
   const far = pick(FAR), near = pick(NEAR);
   /** the nearest of `list` whose bearing from (x, y) is within 40 degrees of `b`, between d0 and d1 m */
@@ -82,10 +89,11 @@ export function junctionSigns(sites: readonly SignalSite[], places: readonly Pla
       ways.sort((p, q) => p.t - q.t);
       const rows = ways.slice(0, 3).map((w) => row(w.arrow, w.words));
       const over = a.lanes >= 3 && a.cls <= 2;
-      const back = over ? 45 : 35, side = a.w / 2 + (over ? 1.2 : 2.4);
-      const bx = a.x - dx * back + rx * side, by = a.y - dy * back + ry * side, half = over ? 0 : 2;
+      const back = over ? 45 : 35, side = a.w / 2 + (over ? 1.2 : 2.2);
+      const name = nameAt?.(a.x - dx * 25, a.y - dy * 25), route = name && a.cls <= 2 ? ROUTES.find(([re]) => re.test(name))?.[1] : undefined;
+      const bx = a.x - dx * back + rx * side, by = a.y - dy * back + ry * side, half = over ? 0 : 1.5;
       if (!onRoad(s, a, bx - rx * half, by - ry * half) && !onRoad(s, a, bx + rx * half, by + ry * half))
-        put({ x: bx, y: by, z: ground(bx, by), head: face, shape: over ? SIGN.overhead : rows.length > 2 ? SIGN.board3 : SIGN.board2, design: -1, text: rows, key: `${s.id}:${ai}:b` });
+        put({ x: bx, y: by, z: ground(bx, by), head: face, shape: over ? SIGN.overhead : rows.length > 2 ? SIGN.board3 : SIGN.board2, design: -1, text: rows, route, green: !!route || TRUNK.has(a.cls), key: `${s.id}:${ai}:b` });
       const kmh = a.cls === 0 || a.cls === 5 ? 100 : a.cls === 1 || a.cls === 6 ? 80 : 50;
       const sx = a.x - dx * (back + 35) + rx * (a.w / 2 + 1.1), sy = a.y - dy * (back + 35) + ry * (a.w / 2 + 1.1);
       if (!onRoad(s, a, sx, sy)) put({ x: sx, y: sy, z: ground(sx, sy), head: face, shape: SIGN.round, design: speedDesign(kmh), key: `${s.id}:${ai}:s` });

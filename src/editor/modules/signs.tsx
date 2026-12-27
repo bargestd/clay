@@ -20,7 +20,9 @@ const GROUP = 'g:signs';
 export const isSign = (e: EntityBase) => e.kind === 'sign' && e.id !== GROUP;
 const pidOf = (e: EntityBase): string => (e.id.startsWith('sign:') ? e.id.slice(5) : e.id);
 export const KIND_NAMES: Record<SignPlace['kind'], string> = { stop: 'Stop sign', giveway: 'Give way sign', speed: 'Speed limit', noentry: 'No entry sign',
-  busstop: 'Bus stop sign', name: 'Street name plate', board: 'Direction board', overhead: 'Overhead direction board' };
+  busstop: 'Bus stop sign', name: 'Street name plate', board: 'Direction board', overhead: 'Overhead direction board',
+  ramp: 'Speed ramp sign', noparking: 'No parking', nostopping: 'No stopping', keepright: 'Keep right', roundabout: 'Roundabout ahead', crossroads: 'Crossroads ahead',
+  bendleft: 'Bend to the left', bendright: 'Bend to the right', crossing: 'Pedestrian crossing' };
 
 const signs = new Map<string, SignPlace>();
 const hdOf = (rotationY: number) => ((((-rotationY * 180) / Math.PI) % 360) + 360) % 360;
@@ -32,6 +34,8 @@ export function recOf(e: EntityBase): SignPlace {
   if (kind === 'speed') r.speed = Number(d.speed ?? 50);
   if (kind === 'name' && d.text) r.text = String(d.text);
   if ((kind === 'board' || kind === 'overhead') && Array.isArray(d.rows)) r.rows = (d.rows as SignPlace['rows'])!.map((x) => ({ arrow: x.arrow, words: x.words }));
+  if (kind === 'board' || kind === 'overhead') { if (d.route) r.route = String(d.route); if (d.green) r.green = true; }
+  if (typeof d.age === 'number') r.age = d.age;
   if (e.name !== KIND_NAMES[kind]) r.name = e.name;
   if (!shown(e)) r.hidden = true;
   return r;
@@ -41,7 +45,7 @@ function signEntity(r: SignPlace): EntityBase {
   return entity({
     id: `sign:${r.id}`, name: r.name ?? KIND_NAMES[r.kind], kind: 'sign', parentId: GROUP,
     position: [r.x, host().terrain.heightAt(r.x, r.y), -r.y], rotation: [0, (-r.hd * Math.PI) / 180, 0], visible: !r.hidden,
-    data: { kind: r.kind, speed: r.speed ?? 50, text: r.text ?? '', rows: r.rows ?? [{ arrow: 'left', words: '' }, { arrow: 'up', words: '' }, { arrow: 'right', words: '' }] },
+    data: { kind: r.kind, speed: r.speed ?? 50, text: r.text ?? '', rows: r.rows ?? [{ arrow: 'left', words: '' }, { arrow: 'up', words: '' }, { arrow: 'right', words: '' }], route: r.route ?? '', green: !!r.green, age: r.age },
   });
 }
 

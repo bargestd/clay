@@ -518,19 +518,19 @@ function polesInto(g: Game, k: number): void {
 /** the signs of `s` in the chunk from (x0, y0) as collision (wasm/accra-phys statics.rs PRIM_REC), at the sizes src/
  *  render/signs/signs.ts draws them: an overhead board's mast as a capsule 0.17 m round to 7.5 m (its arm and board,
  *  4.2 m and more over the road, only in its fall: props.rs crown); a direction board as its two posts and its plate
- *  (statics.rs PRIM_BOARD: 4 m wide, from 2.1 m up, rows of 0.475 m and 0.24 more), which a car fits under between the
- *  posts; a plate on a post as the city's signs (src/gen/collide.ts). Each tagged ROADSIGN, its shape and design + 1
+ *  (statics.rs PRIM_BOARD, at wasm/accra-signs mesh.rs BOARDS' sizes), knocked down whole; a plate on a post as the city's signs (src/gen/collide.ts). Each tagged ROADSIGN, its shape and design + 1
  *  the variant, knocked loose by a hard enough hit (lib.rs knock_loose). */
 function signsInto(s: Float32Array, x0: number, y0: number, cx: number, cy: number, out: number[]): void {
   for (let o = 0; o + 5 < s.length; o += 6) {
     const x = s[o], y = s[o + 1];
     if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
     const z = s[o + 2], hd = s[o + 3], shape = s[o + 4], design = s[o + 5];
-    const v = shape + 8 * (design >= 0 && design < 31 ? design + 1 : 0);
+    // (a design tells its own shape: the low three bits are for the boards, names and masts)
+    const v = (shape & 7) + 8 * (design >= 0 && design < 31 ? design + 1 : 0);
     if (shape === 7) out.push(1, x - cx, y - cy, z + 3.75, 0.17, 3.75 - 0.17, 0, 0, ROADSIGN, v, hd, 0, 0, 0);
-    else if (shape >= 5) {
-      const h = (shape === 5 ? 2 : 3) * 0.475 + 0.24;
-      out.push(5, x - cx, y - cy, z + (2.1 + h) / 2, 2, 2.1, h, 0, ROADSIGN, v, hd, 0, 0, 0);
+    else if (shape === 5 || shape === 6) {
+      const [w, h, foot] = shape === 5 ? [2.4, 1.8, 2.1] : [3, 2.25, 2];
+      out.push(5, x - cx, y - cy, z + (foot + h) / 2, w / 2, foot, h, 0, ROADSIGN, v, hd, 0, 0, 0);
     } else out.push(1, x - cx, y - cy, z + 1.3, 0.05, 1.25, 0, 0, ROADSIGN, v, hd, 0, 0, 0);
   }
 }

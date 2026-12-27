@@ -69,6 +69,11 @@ export class Lights {
      * an owner's records as they were sent (measuring only: the page leaves a kind of light out and gives it back)
      */
     owner_recs(owner: number): Float32Array;
+    /**
+     * (look-dev: lamps held where they were put, tools/signs/signshots.mjs) records among this frame's moving lights, from
+     * place `at` on; how many went in
+     */
+    put_dyn(at: number, recs: Float32Array): number;
     remove_owner(owner: number): void;
     /**
      * the lights of one owner (a chunk, a junction, the editor's set), replacing what it had; empty: none
@@ -111,6 +116,7 @@ export interface InitOutput {
     readonly lights_new: () => number;
     readonly lights_out_ptr: (a: number) => number;
     readonly lights_owner_recs: (a: number, b: number) => [number, number];
+    readonly lights_put_dyn: (a: number, b: number, c: number, d: number) => number;
     readonly lights_remove_owner: (a: number, b: number) => void;
     readonly lights_set_owner: (a: number, b: number, c: number, d: number) => void;
     readonly lights_words: (a: number) => number;

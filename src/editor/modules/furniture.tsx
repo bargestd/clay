@@ -83,9 +83,9 @@ function boxesOf(type: number, variant: number): Box[] {
   }
 }
 function signBoxes(shape: number, rows: number): Box[] {
-  const H = rows * 0.475 + 0.24;
-  if (shape === SIGN.overhead) return [pole(OVER.armY + 0.9, 0.5), [4.1, OVER.armY, 0, 8.4, 0.35, 0.35], [OVER.headX(1) + 0.4, OVER.armY - 0.35 - H / 2, 0, 5.2, H, 0.45]];
-  if (shape === SIGN.board2 || shape === SIGN.board3) return [[0, (2.1 + H) / 2, 0, 4.2, 2.1 + H, 0.5]];
+  void rows;
+  if (shape === SIGN.overhead) return [pole(OVER.armY + 0.9, 0.5), [3.4, 6.2, 0, 6.8, 1.3, 0.35], [5.1, 6.2, 0, 5, 2, 0.5]];
+  if (shape === SIGN.board2 || shape === SIGN.board3) { const [w, h] = shape === SIGN.board2 ? [2.5, 3.9] : [3.1, 4.25]; return [[0, h / 2, 0, w, h, 0.5]]; }
   return [pole(2.5, 0.65)];
 }
 function headBoxes(mast: boolean, sets: number): Box[] {

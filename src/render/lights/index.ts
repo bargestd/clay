@@ -4,7 +4,7 @@
 // How (perf-gate): three's own point and spot lights would cost every material a loop over every light, and a program
 // per count. Instead the lights near the camera are chosen once a frame by wasm/accra-lights (one call, nothing
 // allocated: a hash grid of the static lights, the moving ones written in place) and written as one uniform block
-// (10.8 kB, binding point 0) that two pieces of GLSL in three's light chunks read (glsl.ts): a pixel finds its screen
+// (11 kB, binding point 0) that two pieces of GLSL in three's light chunks read (glsl.ts): a pixel finds its screen
 // tile and depth bin and evaluates only the lights whose bits are set in both. The chunks are swapped in only while the
 // game's renderer compiles or draws, so the editor's own previews (other renderers) never see the block.
 //
@@ -22,7 +22,7 @@ import { LL_LOOP, LL_PARS } from './glsl';
 import { Coronas } from './coronas';
 
 /** the block's size in 32-bit words (wasm/accra-lights WORDS) */
-const WORDS = 2704;
+const WORDS = 2752;
 const CAM = 32;
 
 type Wasm = typeof import('../../wasm/lights/accra_lights.js');
@@ -202,6 +202,7 @@ export class LocalLights {
     this.renderer.getDrawingBufferSize(this.size);
     c[27] = this.size.x; c[28] = this.size.y; c[29] = sigTime; c[30] = amber; c[31] = this.stopBeams ? 1 : 0;
     llFade.value.set(night && this.on && this.cap > 0 ? this.radius : 0, this.wash);
+    if (this.testLamps) this.nDyn += core.put_dyn(this.nDyn, this.testLamps);
     this.kept = core.frame(this.skip.length && this.skip.includes('dyn') ? 0 : this.nDyn);
     this.looked = core.looked;
     this.coronas?.frame(this.on ? this.kept : 0, night, this.size.x, this.size.y);
@@ -231,7 +232,10 @@ export class LocalLights {
 
   /** measuring and look-dev: on/off, the cap, the radius, the units, the wash left within the radius, the kinds of
    *  light left out (`skip`: owners' prefixes, 'dyn' the moving lights; [] gives them all back) */
-  debug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number; glare?: number }): void {
+  /** look-dev: a car's two head lamps that stay where they are put (tools/signs/signshots.mjs --lamps) */
+  private testLamps: Float32Array | null = null;
+  debug(o: { lamps?: number[] | null; on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number; glare?: number }): void {
+    if (o.lamps !== undefined) this.testLamps = o.lamps ? new Float32Array(o.lamps) : null;
     if (o.glare !== undefined) this.glare = o.glare;
     if (o.stop !== undefined) this.stopBeams = o.stop;
     if (o.perPixel !== undefined) this.perPixel = Math.max(1, o.perPixel | 0);

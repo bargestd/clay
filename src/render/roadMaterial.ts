@@ -14,6 +14,7 @@ import { CONC_WEATHER_GLSL, GROUND_PARS } from './groundGlsl';
 import { crackUniforms } from './roadCracks';
 import { CN, CRACK_NET_GLSL, crackNetUniforms, type CrackNetUniforms } from './crackNet';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
+import { BEADS, retroPatch } from './retro';
 import { FADE_GLSL, fadeUniform } from './fade';
 import { STONE_GLSL, STONE_KINDS, type StoneLook } from '../surface/stone';
 import { CANOPY_GLSL, type CanopyAtlas } from './canopyAtlas';
@@ -1808,7 +1809,7 @@ ${KERB_MAIN}
 }
 
 /** Procedural decals: kinds from src/gen/roads.ts DK. */
-export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, ground = 0, gully = 0): THREE.MeshStandardMaterial {
+export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, ground = 0, gully = 0, retro = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     transparent: true, depthWrite: false, flatShading: true, roughness: 0.75, metalness: 0,
     // (DECAL_Y over the road, and drawn a pixel's depth nearer than the road, whose own offset is -1, -4: src/main.ts)
@@ -1816,7 +1817,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
   });
   stencilCut(m);
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GROUND_DETAIL: gd, GULLY_DEPTH: gully > 0 ? 1 : 0, CRACK_NET: gd > 0 && u.uCrackNet.value ? 1 : 0 };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GROUND_DETAIL: gd, GULLY_DEPTH: gully > 0 ? 1 : 0, RETRO: retro > 0 ? 1 : 0, CRACK_NET: gd > 0 && u.uCrackNet.value ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uWearNoise: u.uWearNoise, uFade: u.uFade, uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     // (the road's own scans under the decals: paint wears off the asphalt's stones, the verge is the road's earth)
@@ -2419,6 +2420,15 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
           if (a < 0.004) discard;
           diffuseColor = vec4(col, a * opacity);
           dRough = rough;
+          #if RETRO > 0
+          // the glass beads in the paint (src/render/retro.ts, Quality.retro): what is left of them, traffic and grime take
+          // them before the paint; under the rain's film most of their light is lost
+          if (((kind >= 1 && kind <= 6) || (kind >= 17 && kind <= 22)) && (int(vPrm.w + 0.5) & 3) != 2 || kind == 14) {
+            bool yel = kind != 14 && (int(vPrm.w + 0.5) & 3) == 1;
+            float left = (0.3 + 0.7 * fade) * mix(0.35, 1.0, smoothstep(0.12, 0.5, dot(col, vec3(0.2126, 0.7152, 0.0722))));
+            rtFilm = (yel ? vec3(0.95, 0.6, 0.09) : vec3(1.0, 0.99, 0.94)) * left * (1.0 - 0.75 * uWet);
+          }
+          #endif
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = dRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -2431,8 +2441,9 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`);
+    if (retro > 0) retroPatch(sh, BEADS);
   };
-  m.customProgramCacheKey = () => `road-decal-${wear}-gd${gd}-g${gully > 0 ? 1 : 0}`;
+  m.customProgramCacheKey = () => `road-decal-${wear}-gd${gd}-g${gully > 0 ? 1 : 0}-r${retro > 0 ? 1 : 0}`;
   return m;
 }
 

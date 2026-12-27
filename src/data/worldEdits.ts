@@ -628,8 +628,11 @@ export interface PolePlace {
  *  and the way its face looks (degrees clockwise from north: towards the traffic it is for); a speed limit's km/h, a
  *  name plate's street, a board's rows (an arrow and the words, top to bottom) */
 export interface SignPlace {
-  id: string; name?: string; kind: 'stop' | 'giveway' | 'speed' | 'noentry' | 'busstop' | 'name' | 'board' | 'overhead';
+  id: string; name?: string; kind: 'stop' | 'giveway' | 'speed' | 'noentry' | 'busstop' | 'name' | 'board' | 'overhead'
+    | 'ramp' | 'noparking' | 'nostopping' | 'keepright' | 'roundabout' | 'crossroads' | 'bendleft' | 'bendright' | 'crossing';
   x: number; y: number; hd: number; speed?: number; text?: string; rows?: { arrow: string; words: string }[];
+  /** a board's N route on its yellow patch, and its ground green for blue; how worn it is (0 new to 1; left out: its own) */
+  route?: string; green?: boolean; age?: number;
   hidden?: boolean;
 }
 

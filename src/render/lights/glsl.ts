@@ -20,11 +20,13 @@
 
 /** the block's declaration (after three's lights_pars_begin) */
 export const LL_PARS = /* glsl */ `
+#define ACCRA_LL 1
 layout(std140) uniform AccraLights {
   vec4 llHead[4];
   uvec4 llZ[16];
   uvec4 llTile[144];
   vec4 llL[512];
+  vec4 llR[12];          // the head lamps nearest the eye (llHead[2].z of them; src/render/retro.ts)
 };`;
 
 /** the block alone, for a program of the system's own (the coronas: src/render/lights/coronas.ts) */

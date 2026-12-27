@@ -4,7 +4,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { host } from '../host';
 import { setData, setDataStep } from '../ui/props';
-import { group, note, section, select, slider, text, type Items } from '../ui/panel/items';
+import { group, note, section, select, slider, text, toggle, type Items } from '../ui/panel/items';
 import { KIND_NAMES, isSign, recOf } from '../modules/signs';
 import { SPEEDS } from '../../render/signs/faces';
 
@@ -36,12 +36,17 @@ export function signPanel(e: EntityBase): Items {
     : r.kind === 'board' || r.kind === 'overhead' ? [0, 1, 2].flatMap((k) => [
       select(`Row ${k + 1}`, rows[k]?.arrow ?? 'up', ARROWS, (v) => setRow(k, 'arrow', v)),
       text(`Row ${k + 1} words`, rows[k]?.words ?? '', (v) => setRow(k, 'words', v), { history: 'Board words' }),
-    ]) : [];
+    ]).concat([text('Route number', String(d.route ?? ''), (v) => setData(e.id, 'route', v), { history: 'Route number' }),
+      toggle('Green board', !!d.green, (v) => setDataStep(e.id, 'green', v, 'Board colour'))] as never[]) : [];
+  const worn = typeof d.age === 'number';
+  const wear = [toggle('Its own age', !worn, (v) => setDataStep(e.id, 'age', v ? undefined : 0.45, 'Sign age')),
+    ...(worn ? [slider('Age and grime', Number(d.age), [0, 1, 0.01], (v) => setData(e.id, 'age', v), { history: 'Sign age' })] : [])];
   return [group(e.name, [
     section('Road sign', [
       kindItem,
       ...what,
       facing,
+      ...wear,
       note(r.kind === 'overhead' ? 'It stands on the traffic\'s right; its arm reaches left over the lanes.' : 'Its face looks the way it faces: at the traffic it is for.', { tone: 'tip' }),
       host().signs ? null : note('This quality draws the low-detail signs and no boards; the new ones are on High and Ultra.'),
     ].filter(Boolean) as Items),

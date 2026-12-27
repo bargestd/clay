@@ -26,6 +26,7 @@ export const lights_frame: (a: number, b: number) => number;
 export const lights_new: () => number;
 export const lights_out_ptr: (a: number) => number;
 export const lights_owner_recs: (a: number, b: number) => [number, number];
+export const lights_put_dyn: (a: number, b: number, c: number, d: number) => number;
 export const lights_remove_owner: (a: number, b: number) => void;
 export const lights_set_owner: (a: number, b: number, c: number, d: number) => void;
 export const lights_words: (a: number) => number;

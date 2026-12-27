@@ -59,7 +59,11 @@ const Z1: f32 = 2048.0;
 pub const O_Z: usize = 16;
 pub const O_TILE: usize = O_Z + NZ;
 pub const O_LIGHT: usize = O_TILE + TILES * 4;
-pub const WORDS: usize = O_LIGHT + MAX_OUT * 16;
+/// then the head lamps nearest the eye, for what sends light back where it came from (`retro_lamps`: road signs' sheeting,
+/// the glass beads in lane paint; 26 Dec 2026): RETRO of them, 3 vec4 each, how many in the head's word 10
+pub const O_RETRO: usize = O_LIGHT + MAX_OUT * 16;
+pub const RETRO: usize = 4;
+pub const WORDS: usize = O_RETRO + RETRO * 12;
 /// the camera block the page writes before `frame`: view matrix (0-15, column-major), camera position (16-18), tan of
 /// half the vertical field of view (19), aspect (20), near (21), far (22), lights at most (23), radius (24), night (25),
 /// light units to the scene's (26), the drawing buffer's width and height (27, 28), the signals' clock and amber (29,
@@ -204,6 +208,13 @@ impl Lights {
         }
     }
 
+    /// (look-dev: lamps held where they were put, tools/signs/signshots.mjs) records among this frame's moving lights, from
+    /// place `at` on; how many went in
+    pub fn put_dyn(&mut self, at: usize, recs: &[f32]) -> usize {
+        let n = (recs.len() / REC).min(DYN_CAP.saturating_sub(at));
+        self.dyn_buf[at * REC..(at + n) * REC].copy_from_slice(&recs[..n * REC]);
+        n
+    }
     /// an owner's records as they were sent (measuring only: the page leaves a kind of light out and gives it back)
     pub fn owner_recs(&self, owner: u32) -> Vec<f32> {
         let mut out = Vec::new();
@@ -456,8 +467,54 @@ impl Lights {
                 out[o + 11] = f(1.0);
             }
         }
+        // ---- the lamps nearest the eye, in view space (nearest first): position, 1 / tan(vertical spread); the way it
+        // points, 1 / tan(spread); its colour, tan(aim). Its own range is left out: a sign 100 m off still shows
+        if night && cap > 0 {
+            let (best, m) = retro_lamps(&self.dyn_buf, n_dyn, cam, (-v[2], -v[6], -v[10]));
+            for (i, &j) in best[..m].iter().enumerate() {
+                let r = &self.dyn_buf[j * REC..j * REC + REC];
+                let (p, d, o) = (to_view(r[0], r[1], r[2]), dir_view(r[4], r[5], r[6]), O_RETRO + i * 12);
+                for (k, x) in [p.0, p.1, p.2, r[13], d.0, d.1, d.2, r[11], r[8] * units, r[9] * units, r[10] * units, r[7]].iter().enumerate() {
+                    out[o + k] = f(*x);
+                }
+            }
+            out[10] = f(m as f32);
+        }
         n as u32
     }
+}
+
+/// The head lamps whose light a retroreflective thing ahead sends back to the eye: it goes back to its lamp in a lobe about
+/// a degree wide, so only a lamp close to the eye's own line, pointing as it looks, counts. Of the moving lights (DYN_CAP
+/// at most) the RETRO best, by candela over how far off that line they are (1.5 m halves it) and how far ahead
+/// or behind. In place, nothing allocated.
+fn retro_lamps(d: &[f32], n: usize, cam: (f32, f32, f32), fwd: (f32, f32, f32)) -> ([usize; RETRO], usize) {
+    let (mut best, mut score, mut m) = ([0usize; RETRO], [0.0f32; RETRO], 0usize);
+    for j in 0..n {
+        let r = &d[j * REC..j * REC + REC];
+        if (r[14] as u32) & F_HEADLAMP == 0 {
+            continue;
+        }
+        let ahead = r[4] * fwd.0 + r[5] * fwd.1 + r[6] * fwd.2;
+        if ahead <= 0.1 {
+            continue;
+        }
+        let (x, y, z) = (r[0] - cam.0, r[1] - cam.1, r[2] - cam.2);
+        let along = x * fwd.0 + y * fwd.1 + z * fwd.2;
+        let off2 = (x * x + y * y + z * z - along * along).max(0.0);
+        let k = along / if along > 0.0 { 25.0 } else { 40.0 };
+        let sc = r[9] * ahead / ((1.0 + off2 / 2.25) * (1.0 + k * k));
+        if sc < 1.0 || (m == RETRO && sc <= score[RETRO - 1]) {
+            continue;
+        }
+        let mut i = if m < RETRO { m += 1; m - 1 } else { RETRO - 1 };
+        while i > 0 && score[i - 1] < sc {
+            (score[i], best[i]) = (score[i - 1], best[i - 1]);
+            i -= 1;
+        }
+        (score[i], best[i]) = (sc, j);
+    }
+    (best, m)
 }
 
 /// A head lamp's light stops at the vehicle ahead in its beam: its reach is cut to that vehicle's back (its tail lamps'
@@ -554,6 +611,25 @@ mod tests {
         // day: night-only lights are left out
         l.cam[25] = 0.0;
         assert_eq!(l.frame(0), 0);
+    }
+
+    #[test]
+    fn the_lamps_by_the_eye_are_the_ones_sent_back() {
+        let mut l = Lights::new();
+        // six vehicles' lamps: one by the eye, one facing it, the rest farther and farther to the side
+        for (j, (x, z, dz)) in [(9.0, -5.0, -1.0), (0.6, -2.0, -1.0), (0.0, -3.0, 1.0), (3.0, -5.0, -1.0), (30.0, 0.0, -1.0), (6.0, 8.0, -1.0)].iter().enumerate() {
+            let o = j * REC;
+            l.dyn_buf[o..o + REC].copy_from_slice(&[*x, 0.7, *z, 30.0, 0.0, 0.0, *dz, 0.0175, 2e4, 2e4, 2e4, 2.2, 0.1, 4.7, F_HEADLAMP as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        }
+        cam_at(&mut l, 0.0, 1.7, 0.0);
+        l.frame(6);
+        let g = |w: usize| f32::from_bits(l.out[w]);
+        assert_eq!(g(10), 4.0);
+        assert!((g(O_RETRO) - 0.6).abs() < 1e-4 && (g(O_RETRO + 12) - 3.0).abs() < 1e-4, "nearest first: {} {}", g(O_RETRO), g(O_RETRO + 12));
+        assert!((g(O_RETRO + 1) + 1.0).abs() < 1e-4 && (g(O_RETRO + 6) + 1.0).abs() < 1e-4 && g(O_RETRO + 3) == 4.7);
+        l.cam[25] = 0.0;
+        l.frame(6);
+        assert_eq!(f32::from_bits(l.out[10]), 0.0);
     }
 
     #[test]

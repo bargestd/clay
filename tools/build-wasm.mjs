@@ -76,6 +76,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   trade: ['wasm/accra-trade', 'src/wasm/trade', 'accra_trade'],
   // the advert stands, posters and signs: each stand made into its pieces' instances, which at which level (the page)
   ads: ['wasm/accra-ads', 'src/wasm/ads', 'accra_ads'], masts: ['wasm/accra-masts', 'src/wasm/masts', 'accra_masts'],
+  // the road signs: their geometry and which are drawn (the page), their faces' distance layers (src/workers/signs.worker.ts)
+  signs: ['wasm/accra-signs', 'src/wasm/signs', 'accra_signs'],
   // fallen leaves: their pictures, the heaps, the air round the cars (playground/leaves.html; then node tools/leaves/build.mjs)
   leaves: ['wasm/accra-leaves', 'src/wasm/leaves', 'accra_leaves', 'raw'],
   // the animals: what each does, its gaits, its levels (src/workers/animals.worker.ts)

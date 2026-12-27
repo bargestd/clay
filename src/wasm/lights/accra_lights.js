@@ -220,6 +220,19 @@ export class Lights {
         return v1;
     }
     /**
+     * (look-dev: lamps held where they were put, tools/signs/signshots.mjs) records among this frame's moving lights, from
+     * place `at` on; how many went in
+     * @param {number} at
+     * @param {Float32Array} recs
+     * @returns {number}
+     */
+    put_dyn(at, recs) {
+        const ptr0 = passArrayF32ToWasm0(recs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.lights_put_dyn(this.__wbg_ptr, at, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
      * @param {number} owner
      */
     remove_owner(owner) {
