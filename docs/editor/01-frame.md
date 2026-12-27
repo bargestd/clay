@@ -255,7 +255,8 @@ height in the list; a double-click puts it back. The window and the bottom pane 
 between the cards and the preview; the arrow keys move a line too. The bottom pane is pulled by its top edge and has the same two lines.
 A double-click gives back the first size. Every size is kept. Sounds shares them.
 
-**Left**: the categories, each with its count, and **All**. **Starred** and **Placed lately** come after All once there is something in them. **Middle**: the cards. **Right**: the picked one, large, with what it is.
+**Left**: the categories, each with its count, and **All**. **Starred** and **Placed lately** come after All once there is something in them. **Middle**: the cards. **Right**, or on top: the picked one. Its picture
+fills the room there is, and what it is stands at the very bottom (on one line in the bottom pane when on top).
 **Along the foot**: the count, the size slider, and the buttons. The search at the top looks through every category; several words narrow it.
 
 **To place something**: click a card, press **Place**, then click the ground. Quicker: double-click the card, or drag it into

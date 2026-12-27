@@ -158,3 +158,4 @@ Kobina's list after using it. Research on what the engine lacks: `docs/research/
 - Checks passed: type check, blankcheck, dockcheck, assetscheck, check.mjs search and statusbar. Seen in the city on Low at 1600 x 920.
 - The documentation's pictures of the editor as it is now: `tools/editor/docpics.mjs` (`--part=frame` and `--part=tabs` at once), into `docs/editor/img/now-*.jpg`, on this Mac
   only. The ones from before the rebuild stay beside them for chapter 9. The new slider was seen in Vehicles and Street people there.
+- 27 Dec: the picked asset's details stand under its picture, at the bottom, in both arrangements; the picture takes the rest (`browse.css`). In the bottom pane with the preview on top they are on one line.
