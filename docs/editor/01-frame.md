@@ -75,6 +75,7 @@ Left to right:
 | Files ▸ Download the edit files | | Saves copies of the edit files to your downloads |
 | Files ▸ Open a world file | | **Replaces the edits** with the file's and loads the page again |
 | Files ▸ Export the block as a GLB | | The isolated blocks, or the block in the middle of the view. Brought back through Assets, it stands where it came from |
+| Throw away unsaved changes | | Loads the page again as last saved, after asking. Grey when everything is saved |
 | Reload the city from its files | | Remakes the city in place, without reloading the page. See below |
 | Settings | ⌘, | [Settings](#settings) |
 | Keyboard shortcuts | | Settings, at the Keyboard page |
@@ -131,7 +132,23 @@ to that editor.
 
 ⌘S writes the city's edits into two files, `public/edits/city-edits.json` and `public/edits/world.json`. The status bar
 answers "Saved to public/edits…", or "Not saved: …" with the reason. On a static build, with nowhere to write, it says
-"Saved in this browser". Nothing saves by itself; the count of unsaved edits is in the status bar.
+"Saved in this browser". Only Save changes the files; the count of unsaved edits is in the status bar.
+
+**What is not saved is kept.** A moment after each edit, what you changed goes into the browser's own store. Nothing to switch on.
+
+| What happens | What you see |
+|---|---|
+| The browser or the machine stops | The next time Clay opens: **Bring back unsaved work?**, with a list of what it is. Untick what you do not want. **Later** asks again next time, **Throw away** asks for a second click |
+| Something of it was changed in the file since | It says "changed since" and starts unticked |
+| The page loads again | It comes back by itself: "Your unsaved work is back" |
+| You close the tab | The browser asks first. Leave all the same, and it is offered next time |
+| You want none of it | Clay's menu ▸ **Throw away unsaved changes** |
+
+**Somebody else saved while you worked** (another tab, another session): your Save does not write over theirs. Both go in together, and the status
+bar says so. Theirs shows when you load the page again. Where both changed the same thing, **Somebody else changed these too** lists only those:
+ticked is yours, unticked is theirs. **Do not save** leaves the file alone.
+
+Tables, panels, graphs and models have no such keeping yet: closing the tab asks, and that is all.
 
 Models, vehicles, Adam and graphs save to their own files, each described in its chapter.
 

@@ -1,6 +1,6 @@
 // Dev-server endpoint for the world editor (src/editor): POST /__world writes the world edits (sky, ground, water and
 // street-life settings, per-block building and plant edits, landmark placements) into public/edits/world.json, so they
-// land in the repository. POST /__asset?name=<file> keeps a model imported in the editor's asset library in
+// land in the repository, and only onto the version the page read (tools/guard.mjs). POST /__asset?name=<file> keeps a model imported in the editor's asset library in
 // public/edits/assets (a .glb, or a .gltf with its buffers inside), under a name made safe, and answers with it. Dev
 // only. The city edits (structures, named areas, road surfaces) keep their own file and endpoint (tools/vite.edits.ts).
 // GET /__bake tells, and POST /__bake starts, the bake of the road edits (public/edits/city-edits.json "roads"): the
@@ -31,6 +31,7 @@ import { tmpdir } from 'node:os';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { bakedEdit } from '../src/roads/cityLook';
+import { writeOnto } from './guard.mjs';
 import { handEditsOf, mergeOverlay, objectsOf, printOf } from './models/glbmerge.mjs';
 
 /** the edits a swap carried to the new packs' numbering (keyed by index in them: world.json blocks[k].kerbs, surfaces
@@ -679,16 +680,17 @@ export function worldEdits(root: string): Plugin {
       });
       server.middlewares.use('/__world', (req, res) => {
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
-        let body = '';
-        req.on('data', (c: Buffer) => { body += c.toString('utf8'); if (body.length > 8e6) req.destroy(); });
+        const parts: Buffer[] = [];
+        let n = 0;
+        req.on('data', (c: Buffer) => { parts.push(c); n += c.length; if (n > 16e6) req.destroy(); });
         req.on('end', async () => {
           try {
+            const body = Buffer.concat(parts).toString('utf8');
             const j = JSON.parse(body) as { v?: number; settings?: unknown; blocks?: unknown; landmarks?: unknown };
             const obj = (o: unknown) => typeof o === 'object' && o !== null && !Array.isArray(o);
             if (j.v !== 1 || !obj(j.settings) || !obj(j.blocks) || !obj(j.landmarks)) throw new Error('not world edits');
-            // written whole and renamed, so a reader never sees half a file
-            await writeFile(`${root}/public/edits/world.json.tmp`, JSON.stringify(j, null, 1) + '\n');
-            await rename(`${root}/public/edits/world.json.tmp`, `${root}/public/edits/world.json`);
+            // (a page that says nothing of the version it read is an old one)
+            if (!(await writeOnto(`${root}/public/edits/world.json`, req.headers['x-onto'] ?? '?', body))) { res.statusCode = 409; res.end('saved by somebody else since'); return; }
             res.statusCode = 200; res.end('ok');
           } catch (e) {
             res.statusCode = 400; res.end(String(e));

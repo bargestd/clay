@@ -23,7 +23,7 @@ Its look was then rebuilt to the design: chapter 8 says how it looks, chapter 9 
 3. **M** moves, **R** turns, **S** stretches, **⌘D** copies, **Del** deletes.
 4. To make something, take a tool from the strip at the top left, or press **⌘K** and type its name.
 5. A line or an area: click its points, then **Enter**. **Esc** drops it.
-6. **⌘Z** undoes. **⌘S** saves. Nothing is saved by itself.
+6. **⌘Z** undoes. **⌘S** saves. What is not saved is kept in the browser, and offered back after a crash.
 7. **T** closes Clay and leaves you flying; **▶ Play** puts you on foot.
 
 ## Which editor for what

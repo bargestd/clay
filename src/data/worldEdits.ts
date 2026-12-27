@@ -9,6 +9,7 @@
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import { EditFile, noAsk, NotSaved, type AskClash } from './editFile';
 import type { TriggerRec } from '../game/kit/areas';
 import type { SeaObj, WaveStyle } from '../sea/objects';
 import type { BridgeDef } from '../bridges/types';
@@ -783,33 +784,38 @@ const LOCAL_KEY = 'accra.worldEdits';
 const EMPTY = (): WorldEditsData => ({ v: 1, settings: {}, blocks: {}, landmarks: {} });
 interface Stored extends WorldEditsData { savedAt?: number }
 
+/** the data of a file: every part it has, and the ones it must have */
+function tidy(from: Stored): WorldEditsData {
+  const { savedAt: _, ...rest } = from;
+  const d: WorldEditsData = { ...rest, v: 1, settings: rest.settings ?? {}, blocks: rest.blocks ?? {}, landmarks: rest.landmarks ?? {}, roads: rest.roads ?? [] };
+  // (the city's bridges made before 18 Dec 2026 had their deck's asphalt copied into a look of their own)
+  if (rest.bridges) d.bridges = rest.bridges.map((b) => (b.road && b.id.startsWith('city-') ? { ...b, road: withBase(b.road) } : b));
+  return d;
+}
+
 export class WorldEdits {
   data: WorldEditsData = EMPTY();
   savedTo: 'file' | 'browser' | null = null;
   /** the data as loaded or last written out, and when it was saved: a Save that changed nothing keeps that time, so
    *  the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
+  /** the file this came from: what this page has changed in it, and saving onto it */
+  readonly file = new EditFile('world', '/__world', (raw) => tidy(raw as Stored));
 
   async load(): Promise<void> {
-    let file: Stored | null = null;
+    let file: Stored | null = null, text = '';
     try {
       // (on the dev server, ?worldEdits=<name> reads edits/<name>.json instead: a look check of edits before they are
       // written into the shared file)
       const alt = import.meta.env.DEV ? new URLSearchParams(location.search).get('worldEdits') : null;
       const r = await fetch(`${import.meta.env.BASE_URL}edits/${alt && /^[\w-]+$/.test(alt) ? alt : 'world'}.json`, { cache: 'no-store' });
-      if (r.ok) file = (await r.json()) as Stored;
+      if (r.ok) { const got = await r.text(); file = JSON.parse(got) as Stored; text = got; }
     } catch { /* no file yet */ }
     let local: Stored | null = null;
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
-    // (every part the file has: the ones listed here are the ones it must have)
-    if (pick) {
-      const { savedAt: _, ...rest } = pick;
-      this.data = { ...rest, v: 1, settings: rest.settings ?? {}, blocks: rest.blocks ?? {}, landmarks: rest.landmarks ?? {}, roads: rest.roads ?? [] };
-      // (the city's bridges made before 18 Dec 2026 had their deck's asphalt copied into a look of their own)
-      if (rest.bridges) this.data.bridges = rest.bridges.map((b) => (b.road && b.id.startsWith('city-') ? { ...b, road: withBase(b.road) } : b));
-    } else this.data = EMPTY();
+    this.data = await this.file.read(text, pick ? tidy(pick) : EMPTY());
     this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
 
@@ -820,18 +826,16 @@ export class WorldEdits {
     return JSON.stringify(out, null, 1) + '\n';
   }
 
-  /** save: to the repository file on the dev server, else to this browser */
-  async save(): Promise<'file' | 'browser'> {
-    const body = this.json();
-    try { localStorage.setItem(LOCAL_KEY, body); } catch { /* private mode */ }
+  /** save: to the repository file on the dev server, else to this browser. Onto what is there now: where somebody else
+   *  has saved since, the two are put together, and `ask` is asked about what both changed */
+  async save(ask: AskClash = noAsk): Promise<'file' | 'browser'> {
     if (import.meta.env.DEV) {
-      try {
-        const r = await fetch('/__world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-        if (r.ok) { this.savedTo = 'file'; return 'file'; }
-      } catch { /* dev server without the endpoint */ }
+      await this.file.write(this.data, ask);
+      return this.savedTo = 'file';
     }
-    this.savedTo = 'browser';
-    return 'browser';
+    try { localStorage.setItem(LOCAL_KEY, this.json()); } catch { throw new NotSaved('this browser has no room for it. Files downloads it'); }
+    this.file.settled(this.data);
+    return this.savedTo = 'browser';
   }
 
   download(): void {

@@ -14,6 +14,7 @@
     "textures": "cd pipeline && uv run python -m accra_pipeline.textures",
     "wasm": "node tools/build-wasm.mjs",
     "graphs": "node tools/graph/build.mjs",
+    "check": "node tools/check.mjs",
     "shots": "node tools/shots.mjs",
     "bench": "node tools/bench.mjs",
     "deploy": "node tools/deploy.mjs",

@@ -4,13 +4,13 @@
 [`docs/research/engine-gaps/README.md`](research/engine-gaps/README.md), with a page to answer on
 ([`page/index.html`](research/engine-gaps/page/index.html)). This is the short form; the README is the one to change first.
 
-28 already here (grouped), 15 half there, 17 missing. The eleven marked **done** were built on 27 Dec 2026; how to use each is in
+30 already here (grouped), 15 half there, 15 missing. The thirteen marked **done** were built on 27 Dec 2026; how to use each is in
 [`docs/game/kit.md`](game/kit.md). Sizes are guesses by the pace of the sessions so far: S is days, M a week or two, L several weeks.
 
 | Stage | Feature | State | Size |
 |---|---|---|---|
-| 1 | Saving by itself, and getting work back after a crash | missing | S |
-| 1 | Stopping an old tab from saving over newer work | missing | S |
+| 1 | Saving by itself, and getting work back after a crash | **done** | S |
+| 1 | Stopping an old tab from saving over newer work | **done** | S |
 | 1 | Coming back when the graphics card resets | half | M |
 | 1 | Error reports | **done** | S |
 | 1 | Checks that run by themselves | half | M |
@@ -55,20 +55,18 @@
 
 ## Next: small wins first
 
-27 Dec 2026, looked for again in the code after the eleven were built. All are small (days). The most useful first; the first two protect everybody's work.
+27 Dec 2026, looked for again in the code after the eleven were built. All are small (days), the most useful first. The first three of that list
+are built since: work kept by itself, the guard against old tabs, and one command for the checks (`npm run check`; running it unasked is left).
 
 | | Feature | Why now |
 |---|---|---|
-| 1 | Saving by itself, and getting work back after a crash | Edits go only into the page until Save. Closing the tab or a crash loses them, with no word. |
-| 2 | Stopping an old tab from saving over newer work | A Save writes the whole world file without looking whether it is newer than the tab. Several sessions share that file every day. |
-| 3 | Checks that run by themselves | About 40 check scripts and no one command. First part only: one command that runs them, two browsers at a time, and prints pass or fail. |
-| 4 | Camera shake and camera areas | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
-| 5 | Changing the keys, and a gamepad that shakes | The keys are fixed in `src/game/input.ts`. The Settings panel and the editor's key window are there to build on. |
-| 6 | Photo mode | Freezing and the free camera exist. Missing: a way in from the pause menu, and saving the picture. |
-| 7 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |
-| 8 | A check for broken links between things | Tables, panels, areas and graphs now name one another, so a renamed one can break another quietly. A list of what points nowhere. |
-| 9 | Subtitles | Panels can draw them now. Worth it once someone speaks a line. |
-| 10 | Help and first steps | A few panels and areas: how to walk, drive and pause. Can be made in the editor with no code. |
+| 1 | Camera shake and camera areas | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
+| 2 | Changing the keys, and a gamepad that shakes | The keys are fixed in `src/game/input.ts`. The Settings panel and the editor's key window are there to build on. |
+| 3 | Photo mode | Freezing and the free camera exist. Missing: a way in from the pause menu, and saving the picture. |
+| 4 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |
+| 5 | A check for broken links between things | Tables, panels, areas and graphs now name one another, so a renamed one can break another quietly. A list of what points nowhere. |
+| 6 | Subtitles | Panels can draw them now. Worth it once someone speaks a line. |
+| 7 | Help and first steps | A few panels and areas: how to walk, drive and pause. Can be made in the editor with no code. |
 
 After these, the larger ones worth most: **the city back after a graphics reset** (M; nothing watches for it), **prefabs** (M), then **missions** (L), whose
 parts (areas, saves, panels, tables) are now there.

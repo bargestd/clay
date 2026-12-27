@@ -5,6 +5,7 @@ import { useEffect, type MouseEvent } from 'react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
+import { askDrop } from '../unsaved';
 import { downloadAll, exportGlb, openWorld, saveAll } from '../actions';
 import { host } from '../host';
 import { openAdam } from '../human/clay';
@@ -68,6 +69,7 @@ function clayMenu(): MenuSection[] {
         act('open', 'Open a world file (replaces the edits, loads the page again)', 'load', openWorld),
         act('glb', 'Export the block as a GLB', 'download', exportGlb),
       ] },
+      act('drop', 'Throw away unsaved changes', 'delete', askDrop, { disabled: s.dirty ? undefined : 'Everything is saved' }),
       act('reload', 'Reload the city from its files', 'reload', () => void reloadCanvas()),
     ] },
     { id: 'app', items: [
@@ -132,7 +134,7 @@ export function TopBar() {
       <span className="fr-docbar" ref={barAt} />
       {!doc?.own && <UndoRedo />}
       {!doc?.own && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
-        {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
+        {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data. Until then it is kept in this browser' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
       <button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
         {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}><Icon name="play" size={14} /> Play</button>
       <PlayMore />

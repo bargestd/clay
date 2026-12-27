@@ -6,13 +6,14 @@
 //           read from the block's road pack as the editor reads it: one click each on the kerb, the pavement 1.5 m
 //           behind it, the road 2.5 m in front, the drain, the kerb again, round three times. Each click must pick what
 //           it is on, whatever was picked before it
+//   slow    the page held up for 0.8 s in the middle of a click: the click still picks (it was lost: 27 Dec 2026)
 //   nodes   a kerb drawn on the road with two nodes 1 m (and 0.6 m) apart; from 6, 10 and 16 m, looking along it and
 //           across it, a double-click on the screen between the two must add a node there (never take one out); a
 //           double-click on a node still takes it out, a press on one still picks it
 //   outline the pavement picked, a double-click on its edge (where the kerb is) adds a node to the pavement and the
 //           pavement stays picked, though the double-click's first click is on the kerb
 // Nothing is saved (a fresh browser profile; every edit undone). Screenshots into docs/screens/<out>/ (out of git).
-//   node tools/editor/pickcheck.mjs [--base=http://localhost:5186/] [--out=editor-pick] [--only=switch,nodes,outline]
+//   node tools/editor/pickcheck.mjs [--base=http://localhost:5186/] [--out=editor-pick] [--only=switch,slow,nodes,outline]
 //     [--at=lat,lon] (where to look for the kerb: Osu by default; 5.5466,-0.1893 has drains beside its kerbs)
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -21,7 +22,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://localhost:5186/';
-const only = new Set((args.only ?? 'switch,nodes,outline').split(','));
+const only = new Set((args.only ?? 'switch,slow,nodes,outline').split(','));
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor-pick');
 await mkdir(out, { recursive: true });
 // (Playwright's own Chromium when it is installed, else the Mac's Google Chrome in a fresh profile of its own)
@@ -242,6 +243,22 @@ try {
       check(good === all, `a city drain (${d.w.toFixed(2)} m wide, ${d.far.toFixed(0)} m from the kerb) and what is beside it, each click its own: ${good} of ${all} (${log.join('; ')})`);
       await page.evaluate(() => window.__accra.editor.store.getState().select([]));
     } else console.log('  (no open city drain near the kerb)');
+  }
+
+  if (site && only.has('slow')) {
+    await lookAt(site.mx, site.my, (Math.atan2(site.nx, site.ny) * 180) / Math.PI, 8, -40);
+    const [px, py] = await toScreen(site.mx + site.nx * 1.5, site.my + site.ny * 1.5, (await ground(site.mx + site.nx * 1.5, site.my + site.ny * 1.5)) + 0.15), got = [];
+    for (let k = 0; k < 3; k++) {
+      await page.evaluate(() => {
+        window.__accra.editor.store.getState().select([]);
+        addEventListener('pointerdown', () => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 800); }, 0), { capture: true, once: true });
+      });
+      await page.mouse.move(px, py); await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up();
+      await page.waitForTimeout(1300);
+      got.push((await sel()).join() || 'nothing');
+    }
+    check(got.every((g) => g === `surf:${site.key}:${site.sj}`), `a click the page is held up in for 0.8 s still picks: ${got.join(', ')}`);
+    await page.evaluate(() => window.__accra.editor.store.getState().select([]));
   }
 
   if (site && only.has('nodes')) {

@@ -4,11 +4,18 @@
 // so the pipeline's decks under moved structures give way from the start.
 import type { AreaEdit, CityEdits, NodeEdit, RoadEdit, StructureEdit, SurfaceKind } from './types';
 import { nodeEditKey } from './nodeEdits';
+import { EditFile, noAsk, NotSaved, type AskClash } from '../data/editFile';
 
 const LOCAL_KEY = 'accra.cityEdits';
 const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [], roads: [] });
 
 interface Stored extends CityEdits { savedAt?: number }
+
+/** the data of a file: every part it has, the ones not edited here too (the pipeline's hand-set lanes and signals) */
+function tidy(from: Stored): CityEdits {
+  const { savedAt: _, ...rest } = from;
+  return { ...rest, v: 1, structures: rest.structures ?? [], areas: rest.areas ?? [], surfaces: rest.surfaces ?? [], roads: rest.roads ?? [] };
+}
 
 export class EditStore {
   data: CityEdits = EMPTY();
@@ -19,12 +26,14 @@ export class EditStore {
   /** the edits as loaded or last written out, and when they were saved: a Save that changed nothing keeps that time,
    *  so the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
+  /** the file this came from: what this page has changed in it, and saving onto it */
+  readonly file = new EditFile('city-edits', '/__edits', (raw) => tidy(raw as Stored));
 
   async load(): Promise<void> {
-    let file: Stored | null = null;
+    let file: Stored | null = null, text = '';
     try {
       const r = await fetch(`${import.meta.env.BASE_URL}edits/city-edits.json`, { cache: 'no-store' });
-      if (r.ok) file = (await r.json()) as Stored;
+      if (r.ok) { const got = await r.text(); file = JSON.parse(got) as Stored; text = got; }
     } catch { /* no file yet */ }
     let local: Stored | null = null;
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
@@ -32,11 +41,7 @@ export class EditStore {
     // on the dev server the repository file is the truth (saves go straight into it); a static build has only the
     // browser's copy to add to what it shipped with
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > this.fileAt ? local : file ?? local;
-    // (every part the file has, the ones not edited here too: the pipeline's hand-set lanes and signals)
-    if (pick) {
-      const { savedAt: _, ...rest } = pick;
-      this.data = { ...rest, v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [], surfaces: pick.surfaces ?? [], roads: pick.roads ?? [] };
-    } else this.data = EMPTY();
+    this.data = await this.file.read(text, pick ? tidy(pick) : EMPTY());
     this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
 
@@ -115,18 +120,16 @@ export class EditStore {
     return JSON.stringify(out, null, 1) + '\n';
   }
 
-  /** save: to the repository file on the dev server, else to this browser */
-  async save(): Promise<'file' | 'browser'> {
-    const body = this.json();
-    try { localStorage.setItem(LOCAL_KEY, body); } catch { /* private mode */ }
+  /** save: to the repository file on the dev server, else to this browser. Onto what is there now: where somebody else
+   *  has saved since, the two are put together, and `ask` is asked about what both changed */
+  async save(ask: AskClash = noAsk): Promise<'file' | 'browser'> {
     if (import.meta.env.DEV) {
-      try {
-        const r = await fetch('/__edits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-        if (r.ok) { this.savedTo = 'file'; return 'file'; }
-      } catch { /* dev server without the endpoint */ }
+      await this.file.write(this.data, ask);
+      return this.savedTo = 'file';
     }
-    this.savedTo = 'browser';
-    return 'browser';
+    try { localStorage.setItem(LOCAL_KEY, this.json()); } catch { throw new NotSaved('this browser has no room for it. Files downloads it'); }
+    this.file.settled(this.data);
+    return this.savedTo = 'browser';
   }
 
   download(): void {

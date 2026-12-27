@@ -59,6 +59,9 @@ try {
   }, key);
   const shot = (name) => page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 85 });
   const click = async (x, y, dz) => { const [sx, sy] = await screen(x, y, dz); await page.mouse.click(sx, sy); await page.waitForTimeout(700); };
+  // (the city file has edits of its own: what is new since the page opened)
+  const start = await edits(), ids = (e, what) => Object.values(e.blocks).flatMap((b) => b[what]?.added ?? []), fresh = (e, what) => { const was = new Set(ids(start, what).map((a) => a.id)); return ids(e, what).filter((a) => !was.has(a.id)); };
+  const heads = (e) => JSON.stringify(Object.entries(e.heads ?? {}).sort());
   const key0 = await keyOf(J[0], J[1]);
   const b0 = await bits(key0);
   check(!!b0 && b0.kn > 0 && b0.fn > 0, `block ${key0}: ${b0?.kn} kerbs, ${b0?.fn} pieces of furniture read`);
@@ -111,16 +114,19 @@ try {
         const [sx, sy] = await screen(best.x, best.y, 0.05);
         await page.mouse.click(sx, sy, { button: 'right' });
         await page.waitForTimeout(600);
-        const item = page.getByText('Delete this stretch');
+        const item = page.getByText('Delete this stretch', { exact: true });
         if (await item.count()) {
           await item.first().click();
           await page.waitForTimeout(900);
-          const e3 = await edits(), drawn = e3.blocks[key0]?.kerbs?.added?.length ?? 0;
-          check(!!e3.blocks[key0]?.kerbs?.edits?.[best.j]?.pts && drawn >= 0, `the stretch deleted: the kerb's line cut (${e3.blocks[key0]?.kerbs?.edits?.[best.j]?.pts?.length} points kept, ${drawn} drawn kerb for the far part)`);
+          const e3 = await edits(), drawn = fresh(e3, 'kerbs'), cut = drawn[0];
+          // (the city's kerb out, and one drawn in its place with every node and a gap where the stretch was: src/editor/paths.ts)
+          check(drawn.length === 1 && cut.pts.length === mid && cut.gaps?.length === 1 && e3.blocks[key0]?.kerbs?.edits?.[best.j]?.hidden === true, `the stretch deleted: one kerb of ${cut?.pts?.length} nodes in its place, gaps ${JSON.stringify(cut?.gaps)}, the city's ${JSON.stringify(e3.blocks[key0]?.kerbs?.edits?.[best.j])}`);
           await page.evaluate(() => window.__accra.idle(60000));
           await shot('3-kerb-stretch');
           await undo();
           await page.waitForTimeout(500);
+          const e4 = await edits();
+          check(!fresh(e4, 'kerbs').length && e4.blocks[key0]?.kerbs?.edits?.[best.j]?.pts?.length === mid, 'undo: the kerb whole again');
         } else check(false, 'the context menu offers Delete this stretch');
         await page.keyboard.press('Escape');
       }
@@ -180,10 +186,10 @@ try {
         await del(s.id);
         await page.waitForTimeout(800);
         const e = await edits();
-        check(Object.keys(e.heads ?? {}).length >= 1, `Delete: its heads taken out (${Object.keys(e.heads ?? {}).length} edits)`);
+        check(Object.keys(e.heads ?? {}).length > Object.keys(start.heads ?? {}).length, `Delete: its heads taken out (${Object.keys(start.heads ?? {}).length} -> ${Object.keys(e.heads ?? {}).length} edits)`);
         await undo();
         await page.waitForTimeout(600);
-        check(!Object.keys((await edits()).heads ?? {}).length, 'undo: back');
+        check(heads(await edits()) === heads(start), 'undo: back');
         // every pole of the junction taken out: the junction signals nothing
         const ids = await page.evaluate((si) => {
           const h = window.__accra.editor.host, he = h.streetBits.heads(), o = he.original(si);
@@ -197,7 +203,7 @@ try {
         await page.waitForTimeout(1500);
         const off = await page.evaluate((si) => !!window.__accra.traffic.signals.sites[si].off, site.i);
         check(off, 'all its lights out: the junction off');
-        await page.evaluate(() => { const h = window.__accra.editor.host; delete h.worldEdits.data.heads; h.streetBits.heads().apply({}); });
+        await page.evaluate((was) => { const h = window.__accra.editor.host; h.worldEdits.data.heads = was; h.streetBits.heads().apply(was); }, start.heads ?? {});
         await page.waitForTimeout(800);
         check(!(await page.evaluate((si) => !!window.__accra.traffic.signals.sites[si].off, site.i)), 'lights back: the junction signals again');
       }
@@ -277,7 +283,7 @@ try {
       await click(wall.x, wall.y, 1);
       const s = await selected();
       check(s?.kind === 'gate' && s.data.placed, `the Gate tool placed one (${s?.id})`);
-      const e = await edits(), added = Object.values(e.blocks).flatMap((b) => b.gates?.added ?? []);
+      const e = await edits(), added = fresh(e, 'gates');
       check(added.length === 1, `world.json has it (${JSON.stringify(added[0])})`);
       await page.evaluate(() => window.__accra.idle(60000));
       await page.waitForTimeout(1500);
@@ -292,7 +298,7 @@ try {
     await click(ax + 8, ay + 1, 0);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(800);
-    const e = await edits(), added = Object.values(e.blocks).flatMap((b) => b.kerbs?.added ?? []);
+    const e = await edits(), added = fresh(e, 'kerbs');
     check(added.length === 1 && added[0].pts.length === 2, `Draw Kerb laid one (${JSON.stringify(added[0])})`);
     await page.evaluate(() => window.__accra.idle(60000));
     await shot('11-kerb-drawn');

@@ -35,6 +35,8 @@ import { NODE, OUTLINE_MENU, drawCancel, drawClick, drawCount, drawFinish, drawT
 import { EDITOR_LINE, FatLine } from './fatLine';
 import { gizmoMode, makeGizmo, makeTurnRing } from './gizmo';
 
+// (times are the mouse's own, the events' timeStamp: by the clock at the moment the page got round to them, a click that
+// met a slow frame was longer than CLICK_MS and was lost)
 const CLICK_PX = 5, CLICK_MS = 600;
 /** a double-click's two clicks and the dblclick come within this (ms; the system's double-click time is shorter) */
 const DOUBLE_MS = 1000;
@@ -139,7 +141,7 @@ export class Interaction {
       // (on the outline of what was picked before the double-click's first click, which picked what lies there, a kerb
       // along a pavement's edge: the double-click is that outline's, and it is picked again)
       const s = useEditor.getState(), b = this.before, was = b && b.ids.length === 1 ? s.entities[b.ids[0]] : undefined;
-      if (b && was && s.selectedIds.join() !== b.ids.join() && performance.now() - b.t < DOUBLE_MS && Math.hypot(e.clientX - b.x, e.clientY - b.y) < CLICK_PX
+      if (b && was && s.selectedIds.join() !== b.ids.join() && e.timeStamp - b.t < DOUBLE_MS && Math.hypot(e.clientX - b.x, e.clientY - b.y) < CLICK_PX
         && !lockedNow(was) && outlineUnder(probe.ray, was)) s.select([...b.ids]);
       this.before = null;
       if (accraModules().some((m) => m.doubleClickAt?.(probe))) e.stopImmediatePropagation();
@@ -355,7 +357,7 @@ export class Interaction {
         if (!d) continue;
         h.nav.enabled = false;
         this.drag = d;
-        this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect: false };
+        this.down = { x: e.clientX, y: e.clientY, t: e.timeStamp, button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect: false };
         return;
       }
     }
@@ -374,7 +376,7 @@ export class Interaction {
       h.nav.enabled = false;                     // a Ctrl or Cmd drag is the camera's elsewhere; here it picks blocks
       this.rectEl.hidden = true;
     }
-    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect };
+    this.down = { x: e.clientX, y: e.clientY, t: e.timeStamp, button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect };
   }
 
   private onMove(e: PointerEvent): void {
@@ -406,8 +408,8 @@ export class Interaction {
       g.end();
       // (a Ctrl or Cmd press off a path's nodes that never drew its box: the click it was, picking or unpicking what is
       // under the pointer)
-      if (g.clickThrough && this.editing() && Math.hypot(e.clientX - d.x, e.clientY - d.y) < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) {
-        this.click(e.clientX, e.clientY, d.shift, d.alt === true, d.meta === true);
+      if (g.clickThrough && this.editing() && Math.hypot(e.clientX - d.x, e.clientY - d.y) < CLICK_PX && e.timeStamp - d.t < CLICK_MS && e.target === h.canvas) {
+        this.click(e.clientX, e.clientY, e.timeStamp, d.shift, d.alt === true, d.meta === true);
       }
       return;
     }
@@ -427,7 +429,7 @@ export class Interaction {
       useEditor.getState().setBlocks(keys, true);
       return;
     }
-    if (moved < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, d.shift, d.alt === true, d.meta === true);
+    if (moved < CLICK_PX && e.timeStamp - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, e.timeStamp, d.shift, d.alt === true, d.meta === true);
   }
 
   private probe(x: number, y: number): MenuProbe {
@@ -435,7 +437,7 @@ export class Interaction {
     return { pointer: { x, y }, ray: this.setRay(x, y).clone(), selection: s.selectedIds, tool: s.activeTool };
   }
 
-  private click(x: number, y: number, shift: boolean, alt = false, meta = false): void {
+  private click(x: number, y: number, t: number, shift: boolean, alt = false, meta = false): void {
     const s = useEditor.getState();
     const tool = s.activeTool;
     const h = host();
@@ -459,7 +461,7 @@ export class Interaction {
     }
     if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale' || tool === 'road.edit') {
       // (what was picked before a run of clicks on one spot: a double-click there may be meant for its outline)
-      const now = performance.now(), b = this.before;
+      const now = t, b = this.before;
       if (!b || now - b.t > DOUBLE_MS || Math.hypot(x - b.x, y - b.y) >= CLICK_PX) this.before = { ids: s.selectedIds, t: now, x, y };
       // (Alt: the road surface under what is on top: a dirt ground under its road, a pavement under its lamp)
       const probe = this.probe(x, y), hit = (alt ? surfaceUnder(probe) : null) ?? pickHit(probe);

@@ -5,6 +5,7 @@ import { useEditor } from '@sculptor/state/store';
 import { accraModules, moduleOf } from './accra';
 import { saveLayout } from './layout';
 import { host } from './host';
+import { askClash, savedAll } from './unsaved';
 
 let saving: Promise<void> | null = null;
 
@@ -14,18 +15,23 @@ let saving: Promise<void> | null = null;
 export function saveAll(): Promise<void> {
   if (saving) return saving;
   const s = useEditor.getState();
-  const h = host();
+  const h = host(), was = s.dirty;
   s.setStatus('Saving…');
   saving = (async () => {
     try {
       for (const m of accraModules()) m.save?.();
       saveLayout(useEditor.getState().entities);
-      const [city, world] = await Promise.all([h.cityEdits.save(), h.worldEdits.save()]);
-      useEditor.getState().markSaved();
+      // (one after the other: either may have something to ask)
+      const city = await h.cityEdits.save(askClash), world = await h.worldEdits.save(askClash);
+      // (what was edited while it was being saved is not in it)
+      useEditor.setState((x) => ({ dirty: Math.max(0, x.dirty - was) }));
+      savedAll();
+      const behind = h.cityEdits.file.behind || h.worldEdits.file.behind;
       const after = accraModules().map((m) => m.saved?.(city) ?? '').join('');
       useEditor.getState().setStatus((city === 'file' && world === 'file'
         ? 'Saved to public/edits (city-edits.json, world.json)'
-        : 'Saved in this browser (Files downloads them)') + after);
+        : 'Saved in this browser (Files downloads them)') + after
+        + (behind ? '. Somebody else had saved since you opened it: theirs is in the file too, and shows when you load the page again' : ''));
     } catch (e) {
       console.error('save', e);
       useEditor.getState().setStatus(`Not saved: ${e instanceof Error ? e.message : String(e)}`);
@@ -68,7 +74,8 @@ export function openWorld(): void {
       if (!confirm(`Open ${f.name}? It replaces the world edits (saved as Save saves them), and the page loads again.`)) return;
       const h = host();
       h.worldEdits.data = { ...(j as typeof h.worldEdits.data), v: 1, landmarks: (j.landmarks as typeof h.worldEdits.data.landmarks) ?? {} };
-      await h.worldEdits.save();
+      await h.worldEdits.save(askClash);
+      savedAll();
       location.reload();
     } catch (e) {
       useEditor.getState().setStatus(`Not opened: ${e instanceof Error ? e.message : String(e)}`);

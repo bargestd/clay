@@ -7,7 +7,8 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { launchGpuBrowser } from '../lib.mjs';
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
-const out = process.argv[2], base = process.argv.find((a) => a.startsWith('--base='))?.slice(7) ?? 'http://127.0.0.1:5391/';
+const out = process.argv.slice(2).find((a) => !a.startsWith('--')), base = process.argv.find((a) => a.startsWith('--base='))?.slice(7) ?? 'http://127.0.0.1:5391/';
+if (!out) throw new Error('say where the pictures go: node tools/trade/editcheck.mjs <outdir>');
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
 let fail = 0;
@@ -44,13 +45,17 @@ try {
     return sel();
   };
 
-  // ---- the city's own, at Makola
-  // (a bar's tables stand on its floor: at Labadi, by themselves)
-  const C = only?.includes('city:bar-table') ? [8820, -5312] : [4418, -2331];
-  await E(([x, y]) => window.__accra.look(x, y, 30, 0, -60), C); await E(() => window.__accra.idle(90000));
-  const all = await E(([x, y]) => [...window.__accra.trade.within(x - 110, y - 110, x + 110, y + 110)].map((i) => { const r = window.__accra.trade.record(i); return { i, id: window.KINDS[r[0]].id, x: r[1], y: r[2], ...(Number.isFinite(r[3]) ? { z: r[3] } : {}), head: r[4], stock: r[10], d: Math.hypot(r[1] - x, r[2] - y) }; }).sort((a, b) => a.d - b.d), C);
-  console.log(`the city's within 110 m: ${all.length}`);
+  // ---- the city's own, at Makola; a bar's tables, which stand on its floor, at Labadi
+  const near = async ([x, y]) => {
+    await E(([x, y]) => window.__accra.look(x, y, 30, 0, -60), [x, y]); await E(() => window.__accra.idle(90000));
+    const l = await E(([x, y]) => [...window.__accra.trade.within(x - 110, y - 110, x + 110, y + 110)].map((i) => { const r = window.__accra.trade.record(i); return { i, id: window.KINDS[r[0]].id, x: r[1], y: r[2], ...(Number.isFinite(r[3]) ? { z: r[3] } : {}), head: r[4], stock: r[10], d: Math.hypot(r[1] - x, r[2] - y) }; }).sort((a, b) => a.d - b.d), [x, y]);
+    console.log(`the city's within 110 m of ${x}, ${y}: ${l.length}`);
+    return l;
+  };
+  const C = [4418, -2331];
+  let all = await near(C);
   for (const [kind, to, up, f] of only && !only.some((o) => o.startsWith('city')) ? [] : [['vegetables', 'popcorn-table', 0.75, 4], ['timber-mercy', 'moca-booth-large', 1.6, 6], ['moca-counter', 'ice-drinks', 0.6, 4], ['bar-table', 'bar-table-food', 0.7, 3.2]].filter((q) => !only?.some((o) => o.startsWith('city:')) || only.includes(`city:${q[0]}`))) {
+    if (kind === 'bar-table') all = await near([8820, -5312]);
     let b = null, at = null, s = null;
     for (const q of all.filter((q) => q.id === kind).slice(0, 6)) {
       at = await aim(q, f, 1.9, up); s = await click(at);

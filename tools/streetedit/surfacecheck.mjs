@@ -108,7 +108,7 @@ try {
         const [nx, ny] = await screen(best.v[0], best.v[1], 0);
         await page.mouse.click(nx, ny, { button: 'right' });
         await page.waitForTimeout(600);
-        const item = page.getByText('Round this corner');
+        const item = page.getByText('Round this corner', { exact: true });
         if (await item.count()) {
           await item.first().hover();
           await page.waitForTimeout(400);
@@ -192,6 +192,9 @@ try {
   }
 
   // ---- a surface and a pavement drawn with their tools
+  // (the city file has edits of its own: what is new since here)
+  const of = (e, f) => Object.values(e.blocks).flatMap((b) => f(b) ?? []), start = await edits();
+  const fresh = (e, f) => { const was = new Set(of(start, f).map((a) => a.id)); return of(e, f).filter((a) => !was.has(a.id)); };
   if (want('draw')) {
     // (on the carriageway near the junction: a point well inside an asphalt surface)
     let c = [J[0] + 30, J[1] + 26];
@@ -219,8 +222,8 @@ try {
     await page.waitForTimeout(800);
     s = await selected();
     check(s?.kind === 'surface' && s.data.raised, `Draw Pavement made a pavement (${s?.id})`);
-    const e = await edits(), added = Object.values(e.blocks).flatMap((b) => b.surfaces?.added ?? []);
-    check(added.length >= 2 && added.some((a) => a.raised) && added.some((a) => a.mat === 13), `both written: ${added.map((a) => `${a.raised ? 'pavement' : 'surface'} of layer ${a.mat}`).join(', ')}`);
+    const e = await edits(), added = fresh(e, (b) => b.surfaces?.added);
+    check(added.length === 2 && added.some((a) => a.raised) && added.some((a) => a.mat === 13), `both written: ${added.map((a) => `${a.raised ? 'pavement' : 'surface'} of layer ${a.mat}`).join(', ')}`);
     await tool('select');
     await page.evaluate(() => window.__accra.editor.store.getState().select([]));
     await idle();
@@ -247,7 +250,7 @@ try {
       await tool('place.drop');
       await click(best.x, best.y, 0.17);
       await tool('select');
-      const e = await edits(), drops = Object.values(e.blocks).flatMap((b) => b.drops ?? []);
+      const e = await edits(), drops = fresh(e, (b) => b.drops);
       check(drops.length === 1 && Math.hypot(drops[0].x - best.x, drops[0].y - best.y) < 1, `Dropped Kerb put one on the kerb (${JSON.stringify(drops[0])})`);
       await page.evaluate(() => window.__accra.editor.store.getState().select([]));
       await idle();
@@ -255,7 +258,7 @@ try {
       await shot('7-dropped-kerb');
       await look(best.x + nx * 3.5 + tx / tl * 4, best.y + ny * 3.5 + ty / tl * 4, 1.6, best.x, best.y, 0);
       await shot('7b-dropped-kerb-eye');
-      const s = (await page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'drop').map((e) => e.id)))[0];
+      const s = drops[0] && (await page.evaluate((id) => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'drop').map((e) => e.id).find((k) => k.endsWith(id)), drops[0].id));
       if (s) {
         await setData(s, 'level', true, 'Dropped kerb');
         await page.evaluate(() => window.__accra.editor.store.getState().select([]));
