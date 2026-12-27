@@ -3,8 +3,8 @@
 // sections, inner sections, fields), named for what it shows; this list gives each module its pane by the module's id
 // (src/editor/accra.ts setPanes, before the modules are registered), so a module never imports its pane. The settings
 // rows (the Sky and its parts, Ground, Sea, Water bodies, Sound, Street life) are config through and through: their
-// files give the rows' specs, which src/editor/modules/index.ts makes into modules. The Roads and Bridges dock tabs are
-// here too (roads.tsx, bridges.tsx: the selected road's or bridge's bands are the same as its Properties).
+// files give the rows' specs, which src/editor/modules/index.ts makes into modules. Roads and bridges
+// are here too (roads.tsx, bridges.tsx): neither has a dock tab any more.
 import type { EntityBase } from '@sculptor/core/types';
 import type { Items } from '../ui/panel/items';
 import { aquaticPanel } from './aquatic';

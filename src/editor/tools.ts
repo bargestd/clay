@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import type { FootbridgeStyle, SurfaceKind } from '../roads/types';
 import { DRAIN_DEFAULTS, HEDGE_DEFAULT, type DrainKind } from '../data/worldEdits';
+import type { DeckKind } from '../bridges/types';
 import type { FeatureKind, WallStyle } from '../data/waterFeatures';
 
 export interface ToolSettings {
@@ -14,6 +15,11 @@ export interface ToolSettings {
   plantBend: number;
   /** a footbridge's design */
   bridgeStyle: FootbridgeStyle;
+  /** the girder under the next bridge drawn, the structure of the next Clay bridge, and the next interchange's
+   *  form: all kinds of the toolbox's Bridges (src/editor/frame/kinds.ts) */
+  bridgeDeck: DeckKind;
+  clayBridge: 'beam' | 'arch' | 'truss' | 'suspension' | 'cable-stayed';
+  interForm: 'diamond' | 'trumpet' | 'cloverleaf';
   /** the kind of building Place Building puts down (src/editor/modules/placedBuildings.tsx CATEGORIES) */
   buildingCategory: string;
   /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
@@ -78,6 +84,9 @@ export const useTools = create<ToolSettings>((set) => ({
   plantSize: 18,
   plantBend: -1,
   bridgeStyle: 'arch',
+  bridgeDeck: 'box',
+  clayBridge: 'beam',
+  interForm: 'diamond',
   buildingCategory: 'house',
   assetId: 'proc/crate',
   sculptSmooth: 0.5,

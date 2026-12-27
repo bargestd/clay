@@ -545,6 +545,8 @@ function MenuRow({
           {checkable && item.checked === true ? '✓' : null}
           {!checkable && item.icon !== undefined ? <Icon name={item.icon} size={14} /> : null}
         </span>
+        {/* ACCRA: one of several with a picture of its own (a bridge's kinds): the tick, then the picture */}
+        {checkable && item.icon !== undefined ? <Icon name={item.icon} size={16} /> : null}
         <span className="ctx-item-label">{item.label}</span>
         {item.shortcut !== undefined && <span className="ctx-item-key">{item.shortcut}</span>}
         {submenu && (

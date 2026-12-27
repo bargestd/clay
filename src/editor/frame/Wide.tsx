@@ -7,7 +7,7 @@ import { drag } from './resize';
 import { Icon } from '@sculptor/ui/icons';
 import { SlotHost, tabInfo } from '../ui/dockFloat';
 import { LibraryActs } from '../modules/placedAssets';
-import { BrowseFind } from './Browser';
+import { BrowseFind, ViewButtons } from './Browser';
 import { look } from './browse';
 import { closeModal, FRAME_DEFAULTS, openWide, setFrame, setWhere, useFrame, useOpenNow, type Wide } from './prefs';
 
@@ -58,7 +58,7 @@ export function WideWindow() {
        {([['n', 0, -1], ['s', 0, 1], ['w', -1, 0], ['e', 1, 0], ['nw', -1, -1], ['ne', 1, -1], ['sw', -1, 1], ['se', 1, 1]] as const).map(([k, x, y]) => (
          <div key={k} className={`fr-wrz ${k}`} title="Drag to size; double-click for its first size" onPointerDown={pull(x, y)} onDoubleClick={() => setFrame({ wide: FRAME_DEFAULTS.wide })} />))}
       <div className="fr-mod fr-wide" role="dialog" aria-modal="true" aria-label={t.title}>
-        <header><h2>{t.title}</h2><BrowseFind id={id} /><span className="fr-sp" /><Acts id={id} />
+        <header><h2>{t.title}</h2><BrowseFind id={id} /><ViewButtons id={id} /><Acts id={id} />
           <button type="button" className="fr-ib" title="Keep it along the bottom instead" aria-label="Keep it along the bottom instead" onClick={() => setWhere(id, 'bottom')}><Icon name="popOut" size={14} /></button>
           <button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={closeModal}><Icon name="x" /></button></header>
         <SlotHost id={id} className="dock-group-body su-thin" />
@@ -88,7 +88,7 @@ export function LowPane() {
           <button key={w} type="button" className={`fr-ltab ${w === low ? 'on' : ''}`} onClick={() => openWide(w)}><Icon name={tabInfo(w).icon} size={14} />{tabInfo(w).title}</button>
         ))}
         <BrowseFind id={low} />
-        <span className="fr-sp" /><Acts id={low} />
+        <ViewButtons id={low} low /><Acts id={low} />
         <button type="button" className="fr-ib" title="Open it as a window instead" aria-label="Open it as a window instead" onClick={() => { setWhere(low, 'window'); openWide(low); }}><Icon name="popOut" size={14} /></button>
         <button type="button" className="fr-ib" title="Close" aria-label="Close" onClick={() => useOpenNow.setState({ low: null })}><Icon name="x" /></button>
       </header>

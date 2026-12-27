@@ -1,7 +1,7 @@
 // The frame's own icons (./glyphs.ts) put into Clay's registry: each under `g:<name>`, and under the tool or the row
 // that takes it (Kobina, 26 Dec 2026: an icon of its own for Erosion, the Water tools and the Lake tool swapped, a
 // waveform for Sounds).
-import { Armchair, ArrowLeftRight, CupSoda, Fan, Fence, Fish, Mountain, Package, Star, Trash2, TreeDeciduous, TreePalm, Utensils, Cylinder, Crosshair, Ellipsis, EllipsisVertical, ExternalLink, Headphones, Scan, SlidersHorizontal, VolumeX, ChevronDown, Keyboard, Layers, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
+import { Building2, BusFront, Camera, Fuel, House, Landmark, Route, TrainFront, Waypoints, Armchair, Clapperboard, PanelRight, PanelTop, LayoutList, Image as Picture, ArrowLeftRight, CupSoda, Fan, Fence, Fish, Mountain, Package, Star, Trash2, TreeDeciduous, TreePalm, Utensils, Cylinder, Crosshair, Ellipsis, EllipsisVertical, ExternalLink, Headphones, Scan, SlidersHorizontal, VolumeX, ChevronDown, Keyboard, Layers, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
 import { registerIcon, type IconProps } from '@sculptor/ui/icons';
 import { GLYPHS } from './glyphs';
 
@@ -24,6 +24,9 @@ export function registerFrameIcons(): void {
   registerIcon('g:fish', Fish); registerIcon('g:chair', Armchair); registerIcon('g:bin', Trash2); registerIcon('g:fan', Fan); registerIcon('g:tank', Cylinder);
   registerIcon('g:crate', Package); registerIcon('g:rock', Mountain); registerIcon('g:drink', CupSoda); registerIcon('g:food', Utensils); registerIcon('g:fence', Fence);
   registerIcon('g:tree', TreeDeciduous); registerIcon('g:palm', TreePalm); registerIcon('fr.star', Star); registerIcon('fr.swap', ArrowLeftRight);
+  registerIcon('g:scene', Clapperboard); registerIcon('fr.side', PanelRight); registerIcon('fr.top', PanelTop); registerIcon('fr.rows', LayoutList); registerIcon('fr.cells', LayoutGrid); registerIcon('fr.pic', Picture);
+  // (what Fly to finds: src/editor/ui/SearchBox.tsx)
+  registerIcon('fr.camera', Camera); registerIcon('fr.route', Route); registerIcon('fr.junction', Waypoints); registerIcon('fr.bus', BusFront); registerIcon('fr.fuel', Fuel); registerIcon('fr.train', TrainFront); registerIcon('fr.home', House); registerIcon('fr.landmark', Landmark); registerIcon('fr.block', Building2);
   registerIcon('fr.play', glyph('M7 4.5v15l12-7.5z'));
   registerIcon('fr.stop', glyph('M6 6h12v12H6z'));
   registerIcon('place.sound', glyph(GLYPHS.wave));

@@ -13,6 +13,7 @@
 // Road putting the road where you look. Clay's sculpt, paint, river, rock and power-line bars are gone with those tools.
 import { NextLine, ToolChip } from '../../../frame/OptionsBar';
 import { Axes, BarRow, MainFields, Ranged } from '../../../frame/BarFields';
+import { KindButton } from '../../../frame/KindPick'; // ACCRA: a tool's kinds, each with its icon
 import { Icon } from './icons';
 import { iconFor } from './LayerRow';
 import { RoadCreate } from '../../../panels/roads';
@@ -31,7 +32,6 @@ import { toolBarFor } from '../../../extensions';
 import { SelectionTail } from '../../../selection';
 import { SEA_KINDS } from '../../../../sea/objects'; // ACCRA: the sea's things
 import { SURFACES } from '../../../../roads/ways';
-import { DESIGNS } from '../../../../roads/footbridge'; // ACCRA: the footbridges' designs
 import {
   addRoadPoint,
   removeRoadPoint,
@@ -50,8 +50,7 @@ import { addRoadHere } from '../../../modules/drawnRoads';
 import { CATEGORIES } from '../../../modules/placedBuildings';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
 import { LOOK, LOOK_CLASSES, PAINT_CLASSES } from '../../../../gen/groundPaint';
-import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, groundUnder, type BridgeStructureId } from '../../../modules/bridges';
-import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
+import { newBridge, addBridgeAt, applyBridgeStructure, bridgeClassOf, groundUnder, type BridgeStructureId } from '../../../modules/bridges';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
 import { drawCancel, drawFinish, drawUndo } from '../../../draw';
 import { FEATURE_KINDS, KIND_GROUPS, WALL_STYLES, type WallStyle } from '../../../../data/waterFeatures';
@@ -267,7 +266,7 @@ export default function ToolOptions() {
       {/* `structure` and the legacy `type` must move together — see
           `bridgeClasses.applyBridgeStructure`, which also coerces the material
           into one the new structure supports. */}
-      <MiniSelect label="Type" value={bridgeClassOf(b.data).structure.id} options={BRIDGE_TYPE_KEYS.map((v) => ({ value: v, label: v }))} onChange={(v) => updateEntity(b.id, { data: applyBridgeStructure(b.data, v as BridgeStructureId) })} />
+      <KindButton tool="place.bridge" value={bridgeClassOf(b.data).structure.id} onChange={(v) => updateEntity(b.id, { data: applyBridgeStructure(b.data, v as BridgeStructureId) })} />
       <MiniSlider label="Length" value={(b.data.length as number) ?? 60} min={20} max={600} step={2} onChange={(v) => updateEntity(b.id, { data: { ...b.data, length: v } })} />
       {/* `data.width` is only the *fallback* deck width, used when the bridge carries no
           road (see bridgeDeckSection) — so it is legitimately absent and must be defaulted
@@ -387,7 +386,7 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">building</span>
-        <MiniSelect label="Kind" value={t.buildingCategory} options={Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: `${c.label} · ${c.w}×${c.d} m · ${c.floors} fl` }))} onChange={(v) => t.set({ buildingCategory: v })} />
+        <KindButton tool="place.building" value={t.buildingCategory} notes={Object.fromEntries(Object.entries(CATEGORIES).map(([k, c]) => [k, `${c.w}×${c.d} m · ${c.floors} fl`]))} onChange={(v) => t.set({ buildingCategory: v })} />
         <Hint>click the ground to place one (or pick a kind in Assets, Buildings) · then move, turn and stretch it with the gizmo · it is built like the city's own buildings, into the block's mesh</Hint>
       </>
     );
@@ -423,8 +422,9 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">bridge</span>
-        <Col title="Create"><MiniBtn onClick={() => addEntity(createBridge(addBridgeAt()))}>＋ Add Bridge</MiniBtn></Col>
-        {b ? editBridge(b) : <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · carry a drawn road in the Bridges panel</Hint>}
+        {b ? editBridge(b) : <KindButton tool="place.bridge" value={t.clayBridge} onChange={(v) => t.set({ clayBridge: v as typeof t.clayBridge })} />}
+        <Col title="Create"><MiniBtn onClick={() => addEntity(newBridge(addBridgeAt()))}>＋ Add Bridge</MiniBtn></Col>
+        {!b && <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · the drawn road it carries is in its Properties</Hint>}
       </>
     );
   } else if (tool === 'place.aquatic') {
@@ -529,6 +529,7 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">bridge</span>
+        <KindButton tool="bridge.draw" value={t.bridgeDeck} onChange={(v) => t.set({ bridgeDeck: v as typeof t.bridgeDeck })} />
         <MiniSlider label="Width" value={t.bridgeW} min={3} max={30} step={0.1} onChange={(v) => t.set({ bridgeW: v })} />
         <MiniSlider label="Lanes" value={t.bridgeLanes} min={1} max={8} step={1} onChange={(v) => t.set({ bridgeLanes: v })} />
         <MiniSlider label="Clearance" value={t.bridgeClear} min={2} max={20} step={0.1} onChange={(v) => t.set({ bridgeClear: v })} />
@@ -654,7 +655,7 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">footbridge</span>
-        <MiniSelect label="Design" value={t.bridgeStyle} options={Object.entries(DESIGNS).map(([value, d]) => ({ value, label: d.label }))} onChange={(v) => t.set({ bridgeStyle: v as typeof t.bridgeStyle })} />
+        <KindButton tool="place.structure" value={t.bridgeStyle} onChange={(v) => t.set({ bridgeStyle: v as typeof t.bridgeStyle })} />
         <Hint>click a road to put a footbridge across it, then move, turn and stretch it with the gizmo</Hint>
       </>
     );

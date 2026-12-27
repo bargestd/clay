@@ -11,9 +11,19 @@ import { BRUSH_MAX, BRUSH_MIN, stepDown, stepUp } from './brush';
 import { openModal, openWide, toggleList, useOpenNow } from './prefs';
 import { ADAM } from './tools';
 import { useSoundView } from './soundView';
+import { KINDS, baseOf, setKind } from './kinds';
 
 /** arm a tool, or say why it cannot be; whether it was */
 export function takeTool(id: string): boolean {
+  const tool = baseOf(id), kinds = KINDS[tool];
+  if (tool !== id && kinds) {
+    // (a kind: the next one made is of it)
+    const why = toolBlocked((kinds.act ? 'place.bridge' : tool) as ToolId);
+    if (why) { useEditor.getState().setStatus(`Not available here: ${why}`); return false; }
+    setKind(tool, id.slice(tool.length + 1));
+    if (kinds.act) { kinds.act(); return true; }
+    id = tool;
+  }
   if (id === ADAM) { openAdam(); return true; }
   const s = useEditor.getState(), why = toolBlocked(id as ToolId);
   if (why) { s.setStatus(`Not available here: ${why}`); return false; }
@@ -42,6 +52,8 @@ const RUN: Record<string, () => void> = {
   pan: () => useEditor.getState().setCameraMode('pan'),
   fly: () => useEditor.getState().setCameraMode('fly'),
 };
+/** whether it does anything here */
+export const can = (at: string): boolean => at.startsWith('tool:') || at in RUN;
 export function run(at: string): void {
   if (at.startsWith('tool:')) { takeTool(at.slice(5)); return; }
   RUN[at]?.();

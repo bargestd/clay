@@ -1,30 +1,23 @@
-// A bridge's Properties, and the Bridges dock tab (its module: src/editor/modules/bridges.tsx). The pane as config
-// (src/editor/ui/panel), out of Clay's Bridges dock tab (its BridgesPanel.tsx, which now draws this), as the roads' is
-// (./roads.tsx): the Bridges tab is the selected bridge's band (its structure, its deck), the creation band (grade
-// separation of the crossings the roads have, a whole interchange) and the build's read-out; a bridge's Properties are
-// the same band for the bridge selected. What each control does is Clay's (its bridgeEditing.ts and the bridge's data),
-// as the tab had it. The deck's width and spans are read out, not set: they follow from the structure and the road it
-// carries.
-import { useMemo, useState } from 'react';
-import { useEditor, useSelectedEntities } from '@sculptor/state/store';
+// A placed bridge's Properties (its module: src/editor/modules/bridges.tsx), as config (src/editor/ui/panel). There is no
+// Bridges dock tab (Kobina, 26 Dec 2026): the toolbox makes them, Entities lists them, a drawn road's Properties has its
+// crossings. What each control does is Clay's (its bridgeEditing.ts and the bridge's data). The
+// deck's width and spans are read out, not set: they follow from the structure and the road it carries.
+import { useMemo } from 'react';
+import { useEditor } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
-import { Slider } from '@sculptor/ui/controls';
 import {
-  BRIDGE_STRUCTURES, BRIDGE_STRUCTURE_IDS, applyBridgeStructure, bridgeClassOf, materialsFor, resolveBridgeProfile,
+  applyBridgeStructure, bridgeClassOf, materialsFor, resolveBridgeProfile,
   type BridgeMaterialId, type BridgeStructureId,
 } from '@sculptor/modules/bridges/bridgeClasses';
 import { bridgePrimitiveOf, DEFAULT_CLEARANCE } from '@sculptor/modules/bridges/bridgeEntity';
-import { addInterchange, flipOverpass, gradeSeparateCrossing, roadOptions, setCarriedRoad } from '@sculptor/modules/bridges/bridgeEditing';
-import { INTERCHANGE_FORMS, INTERCHANGE_LABELS, type InterchangeForm } from '@sculptor/modules/bridges/interchanges';
-import { useBridgeReport, type BridgeReport } from '@sculptor/modules/bridges/bridgeStats';
+import { flipOverpass, gradeSeparateCrossing, scanCrossings, roadOptions, setCarriedRoad } from '@sculptor/modules/bridges/bridgeEditing';
+import type { CrossingSite } from '@sculptor/modules/bridges/gradeSeparation';
 import { resolveRoadProfile, type RoadProfile } from '../vendor/roads/roadClasses';
-// (the module imports this file through Clay's BridgesPanel.tsx: what is read from it is read inside functions only)
+// (the module imports this file: what is read from it is read inside functions only)
 import { isBridge } from '../modules/bridges';
 import { Panel } from '../ui/panel/Panel';
-import { button, custom, divider, group, note, section, select, slider, type Items, type Option } from '../ui/panel/items';
+import { group, note, row, section, select, slider, button, type Items, type Option } from '../ui/panel/items';
 
-const STRUCTURE_OPTIONS = BRIDGE_STRUCTURE_IDS.map((id) => ({ value: id, label: BRIDGE_STRUCTURES[id].label }));
-const FORM_OPTIONS = INTERCHANGE_FORMS.map((id) => ({ value: id, label: INTERCHANGE_LABELS[id] }));
 const round = (value: number, digits = 1): number => Number(value.toFixed(digits));
 /** a number the bridge holds, or its default */
 const num = (value: unknown, fallback: number): number => (typeof value === 'number' ? value : fallback);
@@ -62,11 +55,11 @@ export function bridgeSelectionItems(e: EntityBase, st: BridgePanelState): Items
   const overpass = bridgePrimitiveOf(e) === 'overpass';
   return [group(e.name, [
     section('Structure', [
-      select('Structure', structure.id, STRUCTURE_OPTIONS, (v) => {
+      select('Structure', structure.id, [], (v) => {
         const s = useEditor.getState(), cur = s.entities[e.id] ?? e;
         s.pushHistory('Bridge structure');
         s.updateEntity(e.id, { data: applyBridgeStructure(cur.data, v as BridgeStructureId) });
-      }),
+      }, { kinds: 'place.bridge' }),
       select('Material', profile.material.id, materialsFor(structure.id).map((m) => ({ value: m.id, label: m.label })),
         (v) => patch(e, 'Bridge material', { material: v as BridgeMaterialId })),
     ]),
@@ -89,67 +82,27 @@ export function bridgeSelectionItems(e: EntityBase, st: BridgePanelState): Items
   ], { tone: 'selection', key: 'selected' })];
 }
 
-// ------------------------------------------------------------------ the Bridges tab
-/** the crossings the roads have, each a button that puts an overpass on it */
-function crossingItems(report: BridgeReport | null): Items {
-  const crossings = report?.crossings ?? [];
-  if (crossings.length === 0) return [note('No at-grade crossings. Two roads that cross become one here.', { inline: true })];
-  return [
-    ...crossings.slice(0, 8).map((c) => button(`⤴ ${c.upperName} over ${c.lowerName} (${Math.round((c.angle * 180) / Math.PI)}°)`,
-      () => gradeSeparateCrossing(c), { key: `crossing:${c.nodeId}` })),
-    note('Separating a crossing dissolves its junction: the roads keep running through, and the upper one gets a deck.'),
-  ];
+// ------------------------------------------------------------------ a road's crossings
+/** the crossings of a drawn road with others at one level. (Clay's bridge report was to carry them, but nothing in the
+ *  game ever sent one, so the Bridges tab's list stayed empty: they are looked for here, when a road is picked and after
+ *  each build of the roads, which `built` stands for.) */
+export function useCrossings(road: string | null, built: unknown): CrossingSite[] {
+  return useMemo(() => (road ? scanCrossings().filter((c) => c.upperEntityId === road || c.lowerEntityId === road) : []), [road, built]);
 }
 
-/** the interchange to add: its form and its turn are the tab's own (no undo step until it is added) */
-interface InterchangeChoice {
-  form: InterchangeForm;
-  setForm(f: InterchangeForm): void;
-  rotation: number;
-  setRotation(r: number): void;
+/** each a button that lifts one road over the other (a road's Properties: ./roads.tsx) */
+export function crossingItems(crossings: readonly CrossingSite[], road: string): Items {
+  if (!crossings.length) return [];
+  return [section('Crossings', crossings.slice(0, 8).map((c) => button(c.upperEntityId === road ? `Lift it over ${c.lowerName}` : `Lift ${c.upperName} over it`,
+    () => gradeSeparateCrossing(c), { key: `crossing:${c.nodeId}`, title: `They cross at ${Math.round((c.angle * 180) / Math.PI)}°. The junction goes, both roads run through, and the upper one gets a deck` })), { key: 'crossings' })];
 }
 
-function interchangeItems(ic: InterchangeChoice): Items {
-  return [
-    select('Form', ic.form, FORM_OPTIONS, (v) => ic.setForm(v as InterchangeForm)),
-    // (Clay's plain slider: the turn is a choice for the next one, not an edit)
-    custom('rotation', () => <Slider label="Rotation°" value={ic.rotation} min={0} max={180} step={5} onChange={ic.setRotation} />),
-    button(`＋ Add ${INTERCHANGE_LABELS[ic.form].toLowerCase()}`, () => addInterchange(ic.form, { rotation: (ic.rotation * Math.PI) / 180 }), { key: 'add' }),
-    note('Ramps are one-way single-lane roads, so they drape, get edge lines and appear in the exported network like any other road. Crossings inside the layout are grade-separated automatically.'),
-  ];
-}
-
-/** both put structures into the world: one crossing at a time, or a whole interchange at once */
-function createItems(report: BridgeReport | null, ic: InterchangeChoice): Items {
-  return [group('Add to scene', [
-    section('Grade separation', crossingItems(report), { wide: true }),
-    section('Interchanges', interchangeItems(ic)),
-  ], { tone: 'create', key: 'create' })];
-}
-
-/** every bridge at once, not the selected one */
-function buildItems(report: BridgeReport | null): Items {
-  if (!report) return [];
-  const s = report.stats;
-  return [divider(), section('Build', [
-    note(`${s.bridges} bridges (${s.overpasses} overpasses, ${s.carrying} carrying a road) · ${s.piers} piers, ${s.towers} towers · ${s.surfaceTriangles + s.markingTriangles} triangles in ${s.drawCalls} draw calls · steepest deck ${s.maxGradePercent.toFixed(1)}% · ${s.buildMs.toFixed(1)} ms`, { inline: true }),
-  ], { wide: true })];
-}
-
-/** Clay's Bridges dock tab: the selected bridge's band (one bridge selected), the creation band, the build */
-export function BridgesDock() {
-  const selected = useSelectedEntities().filter((e) => e.kind === 'bridge'), report = useBridgeReport();
-  const bridge = selected.length === 1 ? selected[0] : null, st = useBridgePanelState(bridge);
-  const [form, setForm] = useState<InterchangeForm>('diamond'), [rotation, setRotation] = useState(0);
-  return <Panel body items={[...(bridge ? bridgeSelectionItems(bridge, st) : []), ...createItems(report, { form, setForm, rotation, setRotation }), ...buildItems(report)]} />;
-}
-
-/** a bridge's Properties: the tab's band for the bridge selected (a hook: it reads the road it carries) */
+/** a bridge's Properties: the band for the bridge selected (a hook: it reads the road it carries) */
 function bridgePanel(e: EntityBase): Items {
   return bridgeSelectionItems(e, useBridgePanelState(e));
 }
 
-/** the Bridges module's Properties: a bridge's, the Bridges tab's band for it */
+/** the Bridges module's Properties */
 export function bridgesPanel(e: EntityBase): Items {
   return isBridge(e) ? bridgePanel(e) : [];
 }

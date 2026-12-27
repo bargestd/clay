@@ -79,7 +79,6 @@ Vehicles, Street people, City blocks and Adam never show the dot on their tab, e
 ## Two things under one name
 
 - **Bridge** and **Clay Bridge** sit side by side in the same tray and are different things.
-- The **Bridges** tab is about Clay's bridges only; the city's flyovers are in the view and Properties.
 - "People library" in the ＋ menu opens a tab called **Street people**.
 
 ## Built but never used

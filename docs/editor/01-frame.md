@@ -21,9 +21,12 @@ Contents: [Opening and closing](#opening-and-closing) · [The screen](#the-scree
 
 ## The screen
 
+![The whole editor](img/now-editor.jpg)
+![Something picked](img/now-picked.jpg)
+
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ Clay ▾ │ City │ other tabs … │ ＋        find  undo ▾ redo ▾  Save   ▶ Play    │ top bar
+│ Clay ▾ │ City │ other tabs … │ ＋        find  undo  redo   Save    ▶ Play    │ top bar
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ tool │ its options …                                    what to do next (grey) │ options bar
 ├──────────┬──────────────────────────────────────────────────┬──────────────┬──┤
@@ -33,7 +36,7 @@ Contents: [Opening and closing](#opening-and-closing) · [The screen](#the-scree
 │          │                                        axes gizmo │ Graphs …     │▫ │
 │ search ⛛ │                                                  │ (the dock)   │  │ rail
 ├──────────┴──────────────────────────────────────────────────┴──────────────┴──┤
-│ Fly to…   place  fps  selected  history       blocks  view modes … quality  ⚙ │ status bar
+│ ⌕   place   fps      selected  history       blocks  view modes … quality  ⚙ │ status bar
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -41,6 +44,8 @@ Hold the pointer on any button for its name, its key and a line on what it does.
 why ("Not available: …").
 
 ## Top bar
+
+![Top bar](img/now-top-bar.jpg)
 
 Left to right:
 
@@ -52,11 +57,13 @@ Left to right:
 | Note | "Reloading the city…" while that runs |
 | **Magnifier** | [Find any tool](#find-any-tool), ⌘K. City only |
 | Document's own buttons | Shown when a tab brings its own (the model editor, Adam) |
-| **Undo / Redo**, each with **▾** | One step; ▾ lists the steps. See [Undo and history](#undo-and-history) |
+| **Undo / Redo** | A click: one step. Held down: the list of steps. See [Undo and history](#undo-and-history) |
 | **Save** / **Saved** | "Save" when something is unsaved; "Saved" and quiet when nothing is |
 | **▶ Play** | Closes Clay and plays on foot |
 
 ## Clay menu
+
+![Clay menu](img/now-clay-menu.jpg)
 
 | Item | Key | Notes |
 |---|---|---|
@@ -107,7 +114,7 @@ to that editor.
 
 ## Undo and history
 
-- ⌘Z and ⇧⌘Z (or ⌘Y) go one step. **▾** beside each opens its list, nearest step first, numbered.
+- ⌘Z and ⇧⌘Z (or ⌘Y) go one step. **Hold the button down** (or right-click it) for its list, nearest step first, numbered.
 - Resting on a step marks every step before it as well: a click takes them all, and the bottom line says how many.
 - ↑ ↓ Home End move, Enter takes, Esc or a click outside closes.
 - **Clear undo history**, **Clear redo history** and **Clear all** ask for a second click. They empty the list only; what
@@ -124,6 +131,8 @@ Models, vehicles, Adam and graphs save to their own files, each described in its
 
 ## Options bar
 
+![Raise in hand](img/now-options.jpg)
+
 Left: the tool in your hand. Then its options, from the brush radius to the kind of wall. An ⓘ holds longer notes.
 Right, in grey: what to do next. The grey line can be switched off in Settings.
 
@@ -131,6 +140,9 @@ With ground selected, a **Deselect** button (⌘D) joins the bar. For drawing to
 **↶** (take back the last point) and **✕ Drop** (abandon it). Every tool's options: [2. Tools](02-tools.md).
 
 ## Toolbox
+
+![Toolbox](img/now-toolbox.jpg)
+![The Roads tray](img/now-tray.jpg)
 
 The upright strip at the top left of the view. In order: Select, Move, Turn, Stretch · **Ground, Plants, Build, Water,
 Roads, Bridges, Scene** · Place Asset, Sound Emitter.
@@ -158,6 +170,8 @@ Top right of the view.
 The mouse also works with any tool in hand; see [The view](#the-view).
 
 ## The list (Entities)
+
+![The list](img/now-list.jpg)
 
 Everything in the city that can be edited, in folders: Sounds, Road signs, Bridges, Rivers, Water features, Flags, Street
 lights and signals, Effects, Grass, Beach sand, Fishing beaches, Settlements, Planted areas, Hedges, Drains, Dropped
@@ -193,7 +207,8 @@ with the reason.
 
 The right side: panels, and a narrow **rail** of tabs at the edge.
 
-In the city the tabs are **Properties**, **Materials**, **Bridges** and **Graphs**. **Entities** joins them when the list is
+In the city the tabs are **Properties**, **Materials** and **Graphs**. (There is no Bridges tab since 26 Dec 2026: the toolbox makes bridges and
+interchanges, Entities lists them, their settings are in Properties, and a drawn road's Properties has its crossings.) **Entities** joins them when the list is
 set to be a dock tab. Assets and Sounds are never dock tabs.
 
 | To do this | Do this |
@@ -220,38 +235,38 @@ A dismissed tab stays away until you tick it in **Clay ▸ Dock tabs**.
 - **Properties**: what is picked. All of it: [3. Properties](03-properties.md). It opens by itself on a pick (Settings can stop that).
 - **Materials**: the material of a building, a jersey barrier (kind, age and weathering), a bridge made of nodes, or a
   footbridge. For anything else it says that the thing has no material of its own to set there.
-- **Bridges**: for Clay's bridges and drawn roads. The picked bridge's Structure (structure, material) and Deck (what it
-  carries, length or clearance and steepest grade, swap which road goes over). **Grade separation** lists up to eight
-  places where drawn roads cross, each a button that lifts one over the other. **Interchanges**: a form, a rotation, and Add.
-  **Build** is a read-out. The city's own flyovers are not here; they are nodes in the view, with their settings in Properties.
 - **Graphs**: the node graph of what is picked → [6](06-vehicles-people-graphs-blocks.md).
 
 ## Assets
 
-![](img/assets.jpg)
+![Assets](img/now-assets.jpg)
+
+![Assets along the bottom](img/now-assets-low.jpg)
 
 A window over the view, or a pane along the bottom (the button beside ✕, or Settings). The window closes once something is taken.
 
 **Every card has a picture** of the thing itself. What has no picture (the ones coming next) has an icon of what it is.
 
+**Arrangement**, the buttons before Import: **Grid** or **List**; the preview **at the side** or **on top**. On top, the items run sideways under it
+(the wheel goes along them) and the line between is pulled up and down. The slider under the items sets the cell size in the grid, the row
+height in the list; a double-click puts it back. The window and the bottom pane each keep their own, and so does Sounds.
+
 **Sizes.** Pull any edge or corner of the window: it stays in the middle. Pull the line between the categories and the cards, or
 between the cards and the preview; the arrow keys move a line too. The bottom pane is pulled by its top edge and has the same two lines.
 A double-click gives back the first size. Every size is kept. Sounds shares them.
 
-**Left**: the categories, each with its count, and **All**. **Starred** and **Placed lately** come after All once there is something in them. **Middle**: the cards. **Right**: the picked one, large, with what it is
-and **Place in the city**. The search at the top looks through every category; several words narrow it.
+**Left**: the categories, each with its count, and **All**. **Starred** and **Placed lately** come after All once there is something in them. **Middle**: the cards. **Right**: the picked one, large, with what it is.
+**Along the foot**: the count, the size slider, and the buttons. The search at the top looks through every category; several words narrow it.
 
-**To place something**: click a card, press **Place in the city**, then click the ground. Quicker: double-click the card, or drag it into
+**To place something**: click a card, press **Place**, then click the ground. Quicker: double-click the card, or drag it into
 the view. A click alone only picks the card. (Before 26 Dec 2026 one click placed it.)
 
-**The preview at the right** has the picture, a star, the size in metres and the triangles (where known), and buttons. One that cannot work
-yet is grey and says why. Along the bottom they are small icons, named on hover.
+**The preview at the right** has the picture, a star, the size in metres and the triangles (where known). What can be done with it is in the foot, after the
+size slider: **Place**, and before it small icons, named on hover, each there only when it can be used.
 
 | Button | What it does |
 |---|---|
-| Place in the city | Puts the tool in hand: click the ground |
-| Put it where the view looks | Sets it on the ground in the middle of the view, picked |
-| Show the 3 placed | Picks those placed by hand and flies there |
+| **Place** | Puts the tool in hand: click the ground |
 | Swap the picked one for this | It takes the place, turn and size of what is picked in the city; several at once too. One undo. The old one's own settings (goods, paint, pictures) go with it. Not for arrangements |
 | Edit its model, Open in Blender | Imported models only |
 
@@ -265,12 +280,14 @@ A model you added yourself has more buttons at the right (rename, edit, remove):
 
 ## Sounds
 
+![Sounds](img/now-sounds.jpg)
+
 A window or a bottom pane, as Assets, with the same three parts.
 
 - **Categories**: Weather, Water, Wildlife, Urban, Machinery.
-- **A row**: a button to hear it, its name, a drawing of its loudness, how far it carries.
-- **At the right**: what it is, and two ways to place it. **Place in the city** puts the Sound Emitter tool in hand: click the ground.
-  **Put it where the view looks** places it at once. A double-click on a row is the same as Place in the city.
+- **A row**: a button to hear it, its name, a drawing of its loudness, how far it carries. In the grid, the drawing is the card's picture.
+- **At the right**: what it is. **Place**, in the foot, puts the Sound Emitter tool in hand: click the ground. A double-click on a
+  row does the same.
 
 What a placed sound is set to is in its Properties: [3](03-properties.md#123-placed-sound).
 
@@ -278,11 +295,21 @@ To see how far sounds carry: [Debug ▸ Sound](#debug), or ⇧L.
 
 ## Find any tool
 
-⌘K, or the magnifier. Type part of a name; ↑ ↓ choose, Enter takes it in hand, Esc closes. Up to 60 results. Tools that
-cannot work now are listed in grey. It finds tools and commands, not places (that is **Fly to**) and not things in the
-city (that is **Search entities**).
+![Find any tool](img/now-find.jpg)
+
+⌘K, or the magnifier. With nothing typed it lists what you took from here last, then every tool by family.
+
+- **Type** part of a name, a family or another word for it ("lamp" finds Streetlight). One wrong letter is allowed: "brige" finds bridges.
+- It also finds the kinds: "cable" gives the cable-stayed bridge, ready to place.
+- ↑ ↓ choose, Enter takes it, Esc clears and then closes. The foot says how the marked one is used, or why it cannot work now.
+- The last row looks for the same words in Assets.
+
+It does not find places (that is **Fly to**) or things in the city (that is **Search entities**).
 
 ## Settings
+
+![Settings](img/now-settings.jpg)
+![The keymap](img/now-keyboard.jpg)
 
 ⌘, · **Clay ▸ Settings**. Five pages, and a search over all of them and every key. A setting you have changed shows a small arrow that puts
 it back.
@@ -372,12 +399,17 @@ order (rows, nodes along a line, blocks). Shift never adds.
 
 ## Status bar
 
+![Status bar](img/now-status.jpg)
+![Fly to](img/now-fly.jpg)
+![Where you are](img/now-location.jpg)
+![Camera](img/now-camera.jpg)
+
 Left to right:
 
 | Item | What it does |
 |---|---|
-| **Fly to…** (/) | Type a place; ↑ ↓ and Enter flies there. ⇧Enter, or the road button on a result, draws a route. Esc closes |
-| Pin | The district and area under the view |
+| Magnifier (/) | Opens **Fly to** above it, ready to type. Type a place; ↑ ↓ and Enter flies there. ⇧Enter, or the road button on a result, draws a route. Esc closes |
+| Pin and a name | The place under the view. A click opens the rest: place, height, flying speed, latitude, longitude, buildings loaded, the streets near |
 | Speed | Frames a second: green from 110, grey from 58, amber below |
 | Arrow and number | How many things are picked |
 | Triangle and number | How many steps undo can take back |
@@ -386,7 +418,7 @@ Left to right:
 | **Blocks** (G) | The map of 500 m blocks |
 | Isolate (I) | Only the picked blocks stay; again shows the whole city |
 | Three balls | **Textured** (as the game), **White box** (plain, faster), **Normals** (coloured by which way faces point) |
-| Camera | The editor's camera, or the game's |
+| Camera and a name | Whose camera it is, **Editor** or **Game**; a click opens the two. Game is greyed until Play |
 | Speaker | The game's sound, on and off |
 | Freeze | Nothing moves; the camera still flies |
 | Graphs | Opens the Graphs tab |
@@ -394,6 +426,8 @@ Left to right:
 | Bug | [Debug](#debug) |
 
 ## Debug
+
+![Debug](img/now-debug.jpg)
 
 The bug at the bottom right. All groups are shut at first; the search box finds an option in any of them.
 

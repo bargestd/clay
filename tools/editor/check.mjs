@@ -37,13 +37,13 @@ try {
     await page.keyboard.type('mkola mkt', { delay: 40 });
     await page.waitForTimeout(600);
     await shot('2-search-typo');
-    const first = await page.evaluate(() => [...document.querySelectorAll('.search-list li')].slice(0, 5).map((li) => li.textContent));
+    const first = await page.evaluate(() => [...document.querySelectorAll('.fr-fly li')].slice(0, 5).map((li) => li.textContent));
     console.log('search "mkola mkt":', first);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Slash');
     await page.keyboard.type('kia', { delay: 40 });
     await page.waitForTimeout(600);
-    console.log('search "kia":', await page.evaluate(() => [...document.querySelectorAll('.search-list li')].slice(0, 5).map((li) => li.textContent)));
+    console.log('search "kia":', await page.evaluate(() => [...document.querySelectorAll('.fr-fly li')].slice(0, 5).map((li) => li.textContent)));
     await shot('3-search-initials');
     await page.keyboard.press('Escape');
   }
@@ -646,7 +646,7 @@ try {
     const bar = async (name) => { await page.waitForTimeout(400); const b = await page.locator('.statusbar').boundingBox(); await page.screenshot({ path: join(out, name + '.jpg'), type: 'jpeg', quality: 90, clip: { x: 0, y: b.y - 360, width: 1600, height: b.height + 360 } }); console.log('shot', name); };
     await page.evaluate(() => window.__accra.editor.setOpen(true));
     console.log('statusbar (editing):', await page.evaluate(() => [...document.querySelector('.statusbar').children].map((c) => (c.getAttribute('title') || c.className || c.tagName) + (c.textContent ? `[${c.textContent.trim().slice(0, 30)}]` : '')).join(' | ')));
-    await page.hover('.loc-pin button');
+    await page.click('.loc-pin button');
     await page.waitForTimeout(900);
     await bar('40-status-location');
     await page.mouse.move(800, 300);
@@ -654,7 +654,7 @@ try {
     await bar('41-status-debug');
     await page.getByText('© Copyright and map data').click();
     await page.waitForTimeout(400);
-    console.log('  copyright modal:', await page.evaluate(() => !!document.querySelector('.credits-mod')));
+    console.log('  copyright modal:', await page.evaluate(() => !!document.querySelector('.fr-credits')));
     await shot('42-copyright');
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.__accra.editor.setOpen(false));

@@ -31,6 +31,8 @@ Contents: [Opening](#opening-adam) · [Tab, unsaved state, closing](#the-tab-uns
 
 ## Opening Adam
 
+![Adam](img/now-adam.jpg)
+
 | Where you are | What to press |
 |---|---|
 | Top bar | **+** (New or open), then **People (Adam)** |

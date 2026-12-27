@@ -27,6 +27,7 @@ import { setModelPreset, useKeys } from '../frame/keys';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit, showTab } from '../ui/dockFloat';
 import { useKeeps } from '../frame/listFind';
+import { UndoRedoOf } from '../ui/HistoryMenu';
 import { tipAttrs } from '../ui/ToolTip';
 import { MODEL, answered, leaving, useLeaving } from './leave';
 import { CAMERA_TOOLS, TRANSFORM_TOOLS, gizmoMode, toolCursor } from '../gizmo';
@@ -794,28 +795,13 @@ function Editor({ open }: { open: ModelOpen }) {
   );
 }
 
-// ---- undo and redo, with their lists (as the main editor's: src/editor/ui/HistoryMenu.tsx, over this editor's own steps)
+// ---- undo and redo, held for their lists (as the city's: src/editor/ui/HistoryMenu.tsx, over this editor's own steps)
 function History() {
   const past = useModel((s) => s.past), future = useModel((s) => s.future);
-  const [openList, setOpen] = useState<'undo' | 'redo' | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  useDismissOnOutside(openList !== null, ref, () => setOpen(null));
-  const pair = (which: 'undo' | 'redo') => {
-    const list = which === 'undo' ? [...past].reverse() : future, next = list[0], verb = which === 'undo' ? 'Undo' : 'Redo';
-    const go = (n: number) => { for (let i = 0; i < n; i++) (which === 'undo' ? useModel.getState().undo : useModel.getState().redo)(); };
-    return (
-      <span className="hist-pair">
-        <button type="button" className={`tool${list.length ? '' : ' tool-off'}`} aria-disabled={!list.length} title={next ? `${verb}: ${next.label} (${which === 'undo' ? mod('Z') : mod('Z', true)})` : `Nothing to ${which}`} onClick={() => go(1)}><Icon name={which} /></button>
-        <button type="button" className={`tool hist-chev${openList === which ? ' on' : ''}`} aria-label={`${verb} history`} disabled={!list.length} onClick={() => setOpen(openList === which ? null : which)}><Icon name="chevronDown" size={12} strokeWidth={2.5} /></button>
-        {openList === which && (
-          <div className="hist-list veh-glass mdl-hist" role="menu">
-            {list.slice(0, 40).map((x, i) => <button key={i} type="button" role="menuitem" className="hist-row" onClick={() => { go(i + 1); setOpen(null); }}>{x.label}</button>)}
-          </div>
-        )}
-      </span>
-    );
-  };
-  return <div ref={ref} className="hist">{pair('undo')}{pair('redo')}</div>;
+  return <UndoRedoOf of={{
+    undo: past.map((x) => x.label).reverse(), redo: future.map((x) => x.label),
+    take: (w, n) => { for (let i = 0; i < n; i++) useModel.getState()[w](); },
+  }} />;
 }
 
 function Count({ doc }: { doc: Doc }) {

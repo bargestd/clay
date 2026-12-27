@@ -475,7 +475,7 @@ function drawBridge(q: Pt[]): void {
     }
     const lanes = Math.max(1, t.bridgeLanes), cls = lanes >= 4 ? 'arterial' : lanes <= 1 ? 'lane' : 'residential';
     const road: BridgeRoadRec = { class: cls, lanes, laneWidth: +(t.bridgeW / lanes).toFixed(2), shoulderWidth: 0, oneWay: t.bridgeOneway, sides: { l: NO_SIDE, r: NO_SIDE } };
-    const d: BridgeDef = { id: nextId('bridge'), nodes, road, ...(walls.length ? { walls } : {}) };
+    const d: BridgeDef = { id: nextId('bridge'), nodes, road, ...(walls.length ? { walls } : {}), ...(t.bridgeDeck === 'box' ? {} : { settings: { deck: { kind: t.bridgeDeck, depth: 0 } } }) };
     useEditor.getState().addEntities([bridgeEntity(d)], [`brp:${d.id}`], 'Draw bridge');
     useEditor.getState().setStatus(`Bridge laid: ${nodes.length} nodes over ${Math.round(L)} m · drag a node to move it, Ctrl/⌘-drag to raise or lower it · double-click the line to add a node · pick 2 or more nodes for a retaining wall · its road, piers, walls and rails in Properties`);
   }

@@ -6,10 +6,8 @@ import { SOUND_CATALOGUE, renderVoiceSamples, type SoundSourceDef } from '@sculp
 import { SoundPreview } from '@sculptor/modules/sound/soundPreview';
 import { armTool } from '../toolAvailability';
 import { useTools } from '../tools';
-import { placeSoundHere } from '../modules/sound';
 import { Browser, type CardProps } from './Browser';
 import type { BrowseItem } from './browse';
-import { closeModal } from './prefs';
 
 const BARS = 44, RATE = 4000;
 const drawn = new Map<string, string>();
@@ -46,8 +44,14 @@ export function SoundsBrowser() {
     note: `Heard up to ${d.defaults.outerRadius} m away${d.defaults.timeWindow.enabled ? ', at its own time of day' : ''}. ${d.blurb}`,
     place: () => { useTools.getState().set({ soundId: d.id }); return armTool('place.sound', 'Sound Emitter'); },
   })), [armed]);
-  const Row = ({ item, picked, attrs }: CardProps) => {
+  const Row = ({ item, picked, attrs, list }: CardProps) => {
     const d = defOf(item.id), on = playing === d.id;
+    if (!list) return (
+      <div className={`fr-sc ${picked ? 'on' : ''}`}>
+        <button {...attrs} className={`asset-card ${picked ? 'on' : ''}`}><span className="as-pic"><svg viewBox={`0 0 ${BARS * 3.5} 24`} preserveAspectRatio="none" aria-hidden="true"><path d={wave(d)} /></svg></span><span className="asset-name">{d.name}</span></button>
+        <button type="button" className="fr-pl" aria-label={on ? `Stop ${d.name}` : `Hear ${d.name}`} title={on ? 'Stop' : 'Hear it'} onClick={() => hear(d)}><Icon name={on ? 'fr.stop' : 'fr.play'} size={12} /></button>
+      </div>
+    );
     return (
       <div className={`fr-so ${picked ? 'on' : ''}`}>
         <button type="button" className="fr-pl" aria-label={on ? `Stop ${d.name}` : `Hear ${d.name}`} title={on ? 'Stop' : 'Hear it'} onClick={() => hear(d)}><Icon name={on ? 'fr.stop' : 'fr.play'} size={12} /></button>
@@ -56,11 +60,6 @@ export function SoundsBrowser() {
     );
   };
   return (
-    <Browser id="sound" items={items} draw={Row} foot={(i) => (
-      <>
-        {failed && <p className="fr-t3">This browser would not start any sound. Is the tab muted?</p>}
-        <button type="button" className="fr-bt" title="On the ground in the middle of the view" onClick={() => { placeSoundHere(defOf(i.id).id); closeModal(); }}>Put it where the view looks</button>
-      </>
-    )} />
+    <Browser id="sound" items={items} draw={Row} foot={() => failed && <p className="fr-t3">This browser would not start any sound. Is the tab muted?</p>} />
   );
 }

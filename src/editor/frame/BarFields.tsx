@@ -1,6 +1,7 @@
 // The options bar's fields (docs/editor/08-visual-style.md): an axis of a place, a turn or a size, with its letter inside
 // the field; the picked thing's first few settings, taken from its own Properties pane; and the row that holds what fits
 // and puts the rest behind one button.
+import { KindButton } from './KindPick';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { registry } from '@sculptor/core/moduleRegistry';
 import type { EntityBase } from '@sculptor/core/types';
@@ -81,7 +82,7 @@ export function Axes({ value, step, digits, undo, onChange }: { value: [number, 
   return <div className="to-axes">{(['X', 'Y', 'Z'] as const).map((n, i) => <Num key={n} name={`${undo} ${n}`} letter={n} value={value[i]} step={step} digits={digits} undo={undo} onChange={(v) => { const p = [...value] as [number, number, number]; p[i] = v; onChange(p); }} />)}</div>;
 }
 
-const FEW = 3;
+const FEW = 4;
 /** the first choices and numbers of a pane, in its own order (its first tab's; not what it says of the row itself) */
 function firsts(items: Items, out: (SelectItem | SliderItem)[] = []): (SelectItem | SliderItem)[] {
   for (const it of items as (Item | false | null | undefined | 0 | '')[]) {
@@ -94,7 +95,7 @@ function firsts(items: Items, out: (SelectItem | SliderItem)[] = []): (SelectIte
   return out;
 }
 function Main({ e, build }: { e: EntityBase; build: (e: EntityBase) => Items }) {
-  return <>{firsts(build(e)).map((it, k) => (
+  return <>{firsts(build(e)).map((it, k) => (it.type === 'select' && it.kinds ? <KindButton key={it.kinds} tool={it.kinds} value={it.value} onChange={it.onChange} /> :
     <label key={it.key ?? `${it.label}${k}`} className="to-field" title={it.hint}>
       <span>{it.label}{it.type === 'slider' && it.suffix?.trim() ? ` (${it.suffix.trim()})` : ''}</span>
       {it.type === 'select' ? <select value={it.value} onChange={(ev) => it.onChange(ev.target.value)}>{it.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>

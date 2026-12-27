@@ -28,6 +28,8 @@ Contents: [1 How the panel works](#1-how-the-panel-works) · [2 Which section co
 
 ## 1 How the panel works
 
+![Properties of a building](img/now-properties.jpg)
+
 ### 1.1 What is at the top
 
 - The tab itself is called **Properties**. The panel has no head of its own: no large icon and no type line. The first
@@ -1168,6 +1170,7 @@ shows the Create controls (Class of road, and buttons for a road, roundabout, ca
 | Shoulder | 0 to 4, step 0.1, metres (2.5, 0.8, 0.4, 0.3, 0) | |
 | One way | on or off | |
 | Closed loop | on or off | Joins the end to the start |
+| **Crossings**: Lift it over (road), Lift (road) over it (buttons) | up to 8 | Only where the road crosses another drawn road at one level. The junction goes, both roads run through and the upper one gets an overpass, picked. One undo |
 
 A line gives the whole width.
 
@@ -1521,7 +1524,7 @@ A note tells the steepest climb.
 | Smooth curve | on or off | Off: straight from node to node |
 | Fill in piers (button) | | Adds nodes so that no span is over 28 m |
 | Ease the climb; Ends to the ground; Turn round (buttons) | | |
-| Girder | Box girder, I-girders, Flat slab | |
+| Girder | Box girder, I-girders, Flat slab | Picture tiles |
 | Depth | 0 to 4 m, step 0.05 | 0: worked out from the width |
 | Abutments | on or off | The walls at its ends |
 
@@ -1594,7 +1597,7 @@ A note tells the steepest climb.
 
 | Label | Values | What it does |
 |---|---|---|
-| Structure | Beam, Arch, Truss, Suspension, Cable-stayed | |
+| Structure | Beam, Arch, Truss, Suspension, Cable-stayed | Picture tiles |
 | Material | Timber, Concrete, Steel, Stone: those that suit the structure | |
 | Carries | "— nothing —", or a drawn road | |
 | Clearance | 3 to 12 m, step 0.1 | Overpasses only |
@@ -1603,9 +1606,7 @@ A note tells the steepest climb.
 | Length | 20 to 600 m, step 2 (60) | Not on overpasses |
 | Deck width | 4 to 40 m, step 0.5 (10) | Only when it carries nothing |
 
-The dock's **Bridges** tab shows the same band for one picked bridge, then **Add to scene**: a button for each crossing of
-drawn roads ("⤴ A over B"), and **Interchanges** with **Form** (Diamond, Trumpet, Cloverleaf), **Rotation°** 0 to 180 and
-**＋ Add …**. Last is **Build**, a line of counts.
+The toolbox adds bridges and Entities lists them. To lift one drawn road over another, use **Crossings** in the road's Properties (6.1).
 
 ### 7.3 Footbridge
 

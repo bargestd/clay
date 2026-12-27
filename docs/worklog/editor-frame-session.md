@@ -127,3 +127,34 @@ Kobina: pictures and right icons, a window and three panes that can be sized, ac
 - `assetActs.ts`: the buttons. Starred and Placed lately are lists in `Browser.tsx`.
 - Found, not changed: the arrangements Beach, Car Park and Roadside place plain white boxes for pieces that have no model.
 - Checks passed on High: `tools/editor/assetscheck.mjs`, dockcheck, toolscheck panel, history, clear, groups; check.mjs editor, plant, assets, sound. Seen at 1440 x 900 and 1600 x 920 on High, 1100 x 720 on Low. Medium and Ultra not looked at.
+
+## The editor on nothing (the same day)
+
+Kobina: a blank canvas to test the UI, since every change loaded the city again. `playground/editor.html`, `src/playground/editor.ts`: the real editor with a host
+of its own (a flat floor; a game system not there takes any call and does nothing), up in about a second. Writes to the dev server are refused in the page, the
+city's lists come back empty, and Vite's "reload" is passed over for files the page did not load. Only what comes from Assets is drawn when placed. A new host member
+the editor calls may need a line there: `tools/editor/blankcheck.mjs` (`--part=rows` and `--part=tools` at once, about 30 s) says so.
+
+## Holding undo, Find, bridges' kinds, Assets' arrangements (the same day)
+
+Kobina's list after using it. Research on what the engine lacks: `docs/research/engine-gaps`.
+
+- Undo and redo: held 350 ms for the list, no chevrons (`UndoRedoOf` in `ui/HistoryMenu.tsx`, the model editor's too).
+- Find any tool was broken: its class `.fr-find` was also the documents' list search, which squashed it to one line. Its own class now (`.fr-fnd`), and rebuilt.
+- `frame/kinds.ts`: a tool's kinds as `<tool>=<kind>`, read by the toolbox, Find, the options bar (`KindButton`) and the panes (`KindTiles`; a `select` with `kinds`).
+- The Bridges tab as drawn (`panels/bridges.tsx`). It had never been brought over. A bridge's band left the tab: it is in its Properties.
+- Assets and Sounds: `FrameSet.arr`, one arrangement for the window and one for the bottom pane.
+- A dock drop is a straight line (`::after`), where the shadow followed the button's corners.
+- Checks that import a module of the page must use the page's own address of it: after an edit Vite serves it as `?t=…`, and a plain import is a second copy.
+
+## Place in the foot, the status bar's menus, no Bridges tab (the same day)
+
+- Assets and Sounds: the buttons are in the foot after the slider, `Place` last. "Put it where the view looks" and "Show the placed" are gone; Swap, Edit its model
+  and Open in Blender show only when they can be used.
+- One slider for every editor, with an upright block for its thumb (`frame.css`).
+- Status bar: Fly to is a button with a drop-up (`ui/SearchBox.tsx`); place and camera as drawn (`ui/GameStatus.tsx`).
+- The Bridges dock tab is gone. Its "Crossings to separate" and "Build" had been empty since 14 Oct: nothing ever sent Clay's bridge report. The crossings are now found
+  when a road is picked (`useCrossings`, about 2 ms) and are in its Properties; the read-out was dropped.
+- Checks passed: type check, blankcheck, dockcheck, assetscheck, check.mjs search and statusbar. Seen in the city on Low at 1600 x 920.
+- The documentation's pictures of the editor as it is now: `tools/editor/docpics.mjs` (`--part=frame` and `--part=tabs` at once), into `docs/editor/img/now-*.jpg`, on this Mac
+  only. The ones from before the rebuild stay beside them for chapter 9. The new slider was seen in Vehicles and Street people there.

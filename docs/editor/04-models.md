@@ -24,6 +24,8 @@ Contents: [Opening](#opening-a-model) · [Tab and closing](#the-tab-and-closing)
 
 ## Opening a model
 
+![The model editor](img/now-model.jpg)
+
 One model is in hand at a time. It shows in one of two places, and it is the same editor in both:
 
 - **Studio**: the model alone, on a floor grid of 1 m and 10 m squares.
@@ -114,7 +116,7 @@ If the editor breaks, it says "The model editor stopped: (error)" with a **Close
 | Button | What it does |
 |---|---|
 | **Undo**, **Redo** | One step. The tooltip names it, for example "Undo: Box added (2 m) (⌘Z)". With none: "Nothing to undo" |
-| The small arrow beside each | A list of up to 40 steps. Click one to go back or forward to it. 80 steps are kept |
+| Either one held down | A list of up to 40 steps. Click one to go back or forward to it. 80 steps are kept |
 | **Add to the assets** | Opens the [window](#add-to-the-assets) that puts a copy in the asset library. Not shown for a library model, which Save writes |
 | **Save**, **Saved**, **Saving…** | Writes the model. Grey when there is nothing new |
 

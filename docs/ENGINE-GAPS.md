@@ -1,83 +1,65 @@
 # What the engine still needs, and the order to build it
 
-26 Dec 2026. Asked for by Kobina: "make me a list of feature a game engine needs that we don't have and a plan to
-execute it". Checked against the code that day: each line under "Missing" was searched for in `src` and `wasm`. A search can
-miss something that goes by another name; the first job of each piece is to look again.
+26 Dec 2026. The research, the links and Kobina's open choices are in
+[`docs/research/engine-gaps/README.md`](research/engine-gaps/README.md), with a page to answer on
+([`page/index.html`](research/engine-gaps/page/index.html)). This is the short form; the README is the one to change first.
 
-## Already here, so not on the list
+17 already here (grouped), 21 half there, 22 missing. Sizes are guesses by the pace of the sessions so far: S is days, M a week or two, L several weeks.
 
-A streamed city with levels of detail and culling, WebGL2 and WebGPU drawing, physics with ragdolls and vehicles,
-crowds, traffic, a node-graph system (events, branches, delays), recorded and placed sound, day and night, weather, destruction,
-animals, boats and swimming, minimap and waypoints, GLB import and export, a remesher, a model editor, a people editor, undo with history,
-a frame-time overlay and benchmark flights, a gamepad for playing.
-
-## Missing
-
-Size: S is days, M a week or two, L several weeks, by the pace of the sessions so far (a guess, not measured).
-
-### A. So work and players are not lost
-
-| | What | Today | Size |
+| Stage | Feature | State | Size |
 |---|---|---|---|
-| A1 | **Autosave and recovery** | Save is by hand; the browser warns before closing and that is all | S |
-| A2 | **Recovery when the graphics card resets** | Nothing listens for a lost WebGL context: the picture stays black until a reload | M |
-| A3 | **Error reports** | A crash leaves only the browser's console | S |
-| A4 | **Tests that run by themselves** | Many check tools, each run by hand; nothing runs them all on a commit | M |
-
-### B. To make a game out of the city
-
-| | What | Today | Size |
-|---|---|---|---|
-| B1 | **Saved games** | Every start is a new one | M |
-| B2 | **Trigger areas and markers** | Graphs start from hits, people and vehicles, not from entering a place | S |
-| B3 | **Missions** | No objectives, steps, success, failure or rewards | L |
-| B4 | **Money, belongings, a wanted level** | None as rules; police exist only as vehicles and people | M |
-| B5 | **Dialogue and subtitles** | Voices play; nobody can hold a conversation | M |
-| B6 | **Cutscenes** | A timeline exists for one person's poses only: none for cameras, several people, sound and events | L |
-| B7 | **People finding their way anywhere** | Walkers follow drawn paths; there is no map of walkable ground for chases, fleeing or going round things | L |
-| B8 | **Behaviour editor** | What people decide is in Rust; it cannot be seen or changed in the editor | M |
-
-### C. To make things faster in the editor
-
-| | What | Today | Size |
-|---|---|---|---|
-| C1 | **Prefabs** | A group can be copied, but a change to one does not reach the others | M |
-| C2 | **Material editor** | Materials are picked and tuned in panes, not made; the research for one library is done (`docs/research/surfaces-editor`) | L |
-| C3 | **Effects editor** | Effects are chosen from ready kinds | M |
-| C4 | **Animation graph** | Which clip plays, and the blends between, are in code | L |
-| C5 | **Debugging graphs while playing** | No stopping at a node and stepping | M |
-| C6 | **Play from here, and keep changes made while playing** | Play starts at the player's spawn; what is moved while playing is not kept | S |
-| C7 | **Versions of the world** | One saved world, with git behind it; no named versions, no picture of what changed | M |
-| C8 | **Two people editing at once** | The last save wins | L |
-
-### D. For players
-
-| | What | Today | Size |
-|---|---|---|---|
-| D1 | **Pause menu and settings** | Quality sits in the developer's bar | S |
-| D2 | **Changing the keys, and a gamepad that shakes** | Keys and buttons are fixed | S |
-| D3 | **Access** | No larger text, colour-blind signs, hold-or-press choice, or less camera shake | M |
-| D4 | **Languages** | English in the code. Twi, Ga, Ewe, Hausa and French need the words taken out first | M |
-| D5 | **Photo mode and replay** | Freeze frame and a free camera are there; no recording of the last minute | M |
-| D6 | **Playing without a connection** | Nothing is kept for offline | M |
-| D7 | **Phones: touch controls** | None; whether a phone can carry Low is not known | L |
-| D8 | **Playing together** | None. The physics and street would have to give the same result on every machine | L |
+| 1 | Saving by itself, and getting work back after a crash | missing | S |
+| 1 | Stopping an old tab from saving over newer work | missing | S |
+| 1 | Coming back when the graphics card resets | half | M |
+| 1 | Error reports | missing | S |
+| 1 | Checks that run by themselves | half | M |
+| 2 | Old saves that still open after a change | half | S |
+| 2 | Areas that notice who enters | half | S |
+| 2 | Saved games | missing | M |
+| 2 | Missions | missing | L |
+| 2 | A maker for on-screen panels and menus | missing | M |
+| 2 | Pause menu and settings | half | S |
+| 2 | Changing the keys, and a gamepad that shakes | half | S |
+| 2 | Subtitles | missing | S |
+| 3 | Named versions of the world, with what changed | missing | M |
+| 3 | A check for broken links between things | missing | S |
+| 3 | Prefabs: change one, change all | missing | M |
+| 3 | Play from here, and keep what was changed | half | S |
+| 3 | Watching a graph while it runs | half | M |
+| 3 | Tables of values | half | S |
+| 3 | A command line for testing | half | S |
+| 3 | Showing physics shapes | missing | S |
+| 4 | Money, belongings and a wanted level | half | M |
+| 4 | Conversations | half | M |
+| 4 | Cutscenes | missing | L |
+| 4 | People finding their way anywhere | half | L |
+| 4 | Seeing and changing how people decide | half | M |
+| 4 | Places people use, and daily routines | half | M |
+| 5 | A material maker | half | L |
+| 5 | An effects maker | half | M |
+| 5 | Control over which movement plays | half | L |
+| 5 | Sound indoors and behind walls | missing | M |
+| 5 | Camera shake and camera areas | missing | S |
+| 6 | Access | missing | M |
+| 6 | Languages | missing | M |
+| 6 | Choosing the right quality by itself | half | S |
+| 6 | Photo mode | half | S |
+| 6 | Replay of the last minute | missing | L |
+| 6 | Help and first steps | missing | S |
+| 6 | Playing without a connection | missing | M |
+| 7 | Two people editing at once | missing | L |
+| 7 | Phones | half | L |
+| 7 | Playing together | missing | L |
+| 7 | Players making their own | missing | L |
 
 ## The order
 
-Each stage ends with something that can be used, and goes through the performance gate like any feature.
-
-1. **Safe** (A1, A2, A3, A4). First, because everything after it is made in this editor and any session can break any other's work.
-   Autosave goes into the new editor's Saving settings. *Done when* a browser killed in the middle of an edit gives it back, a forced
-   context loss comes back without a reload, and one command runs every check.
-2. **One small mission, end to end** (B1, B2, B3's first half, D1, D2). Drive a passenger from Kotoka to Osu, with a start, a goal, a way
-   to fail and a saved result, made with graph nodes in the editor and no new code for the mission itself. *Done when* a second mission
-   can be made without a programmer.
-3. **Build faster** (C1, C6, C5, C7). Prefabs first: missions and street scenes repeat the same groups.
-4. **A living story** (B5, B6, B7, B4, B8). Walkable ground is made in Rust from the terrain, roads and solids the game already
-   has, by chunk. Cutscenes grow out of the people editor's timeline.
-5. **Making looks** (C2, C3, C4). The material library's open choices (his calls, on the research page) come before C2.
-6. **Out to players** (D3, D4, D5, D6). D4's words are taken out of the code as each screen is made from stage 2 on, which is cheaper than at the end.
-7. **Only if wanted** (C8, D7, D8). Each changes how the engine works underneath. Playing together should be decided before stage 4 ends.
+1. **Safe** (M). Edits kept in the browser every few seconds and offered back; a warning on closing; an old tab stopped before it saves over newer work; faults written to one list; the city back after a graphics reset; one command for every check. *Done when:* Kill the browser mid-edit and the work is offered back. Force a reset and the view returns. One command prints pass or fail.
+2. **One small mission, start to end** (L). Carry a passenger from Kotoka to Osu: a start, a goal, a way to fail, a saved result. With it, the pause menu, volumes, changeable keys and subtitles, all drawn with one set of screen parts. All words go in one table from the first day. *Done when:* A second mission is made in the editor with no new code.
+3. **Build faster** (L). Prefabs first, since missions repeat the same groups. Then watching graphs run, tables, keeping changes from play, named versions, the link check. *Done when:* Change one stall group and every copy follows. A stopped graph shows why.
+4. **A living story** (L). A map of walkable ground, places people use, conversations, cutscenes, then money and police who respond. *Done when:* Someone runs from you round a building, not into it. A scene with two people and three cameras is made in the editor.
+5. **Looks, movement and sound** (L). One material library, an effects maker, rules for movement drawn in the editor, sound behind walls, camera shake. *Done when:* A new material, a new effect and a new movement rule, each made without code.
+6. **Out to players** (L). Pick the quality by a short test, access, languages, help, photo mode, offline play, then replay. *Done when:* Someone who has never seen it starts, understands and plays in Twi, on a machine we did not choose.
+7. **Only if wanted** (L each). Two people editing, phones, playing together, players making their own. *Done when:* Set when chosen.
 
 Each new system starts by asking Kobina whether to research first (`CLAUDE.md`).

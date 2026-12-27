@@ -28,39 +28,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .statusbar .status-edit { width: auto; padding: 0 9px; gap: 5px; display: inline-flex; align-items: center; font-size: 11px; }
 .statusbar .push-right { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-/* Fly-to search: a combobox whose list opens upwards, over the view */
-.search { position: relative; display: flex; align-items: center; }
-.search input {
-  width: 250px; height: 22px; padding: 0 8px 0 24px; font: inherit; font-size: 12px; color: var(--text);
-  background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; outline: none;
-}
-.search input:focus { border-color: var(--accent); }
-.search input::placeholder { color: var(--muted); }
-.search > svg { position: absolute; left: 7px; color: var(--muted); pointer-events: none; }
-.search-list {
-  position: absolute; left: 0; bottom: calc(100% + 6px); width: 360px; max-height: min(60vh, 440px); overflow-y: auto;
-  margin: 0; padding: 4px; list-style: none; z-index: 60;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 7px; box-shadow: var(--shadow-pop-up);
-}
-.search-list li {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
-  padding: 5px 8px; border-radius: 5px; cursor: pointer; color: var(--text); font-size: 12px;
-}
-.search-list li[aria-selected='true'] { background: var(--accent); color: var(--accent-on); }
-.search-list li[aria-selected='true'] .tag, .search-list li[aria-selected='true'] mark { color: var(--accent-on); }
-.search-list li .tag { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-.search-list li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-list li mark { background: none; color: var(--accent-text); font-weight: 650; }
-.search-list li.empty { color: var(--muted); cursor: default; }
-.search-list li .far { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
-.search-list li .tag { margin-left: auto; }
-.search-list li .route {
-  align-self: center; display: inline-flex; padding: 2px 4px; margin: -2px -4px -2px -4px; border: 0; border-radius: 4px;
-  background: none; color: var(--muted); cursor: pointer;
-}
-.search-list li .route:hover { background: var(--hover, rgba(127, 127, 127, 0.18)); color: var(--text); }
-.search-list li[aria-selected='true'] .route { color: var(--accent-on); }
-
 .flightline { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
 .flightline b { color: var(--text); }
 .flightline em { font-style: normal; color: var(--accent-text); }
@@ -120,11 +87,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .status-spin { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(63, 208, 255, 0.25);
   border-top-color: #3fd0ff; animation: status-spin 0.8s linear infinite; }
 @keyframes status-spin { to { transform: rotate(360deg); } }
-.loc-pin { position: relative; }
-.loc-drop { width: 320px; }
-.loc-drop .loc-note { color: var(--warn); }
-.credits-mod { width: min(560px, 100%); height: auto; max-height: 80vh; overflow-y: auto; }
-.credits-mod .credits { max-width: none; padding: 12px 14px; font-size: 12px; }
 .debug-credits { margin: 2px 0 8px; }
 .debug-credits .link { background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit; font-size: 12px; }
 .debug-credits .link:hover { text-decoration: underline; }
@@ -135,9 +97,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
   .flightline, .statusbar .push-right { display: none; }
   /* a phone: the bar wraps rather than running off the edge, and the switches are their icons */
   .statusbar { flex-wrap: wrap; gap: 6px 10px; padding-left: 8px; padding-right: 8px; }
-  .search { flex: 1 1 140px; }
-  .search input { width: 100%; }
-  .search-list { width: min(360px, 92vw); }
   .gamectl .status-tool-btn, .statusbar .status-edit { padding: 0 6px; font-size: 0; gap: 0; }
   .gamectl .status-tool-btn svg, .statusbar .status-edit svg { width: 15px; height: 15px; }
   .editor.playing .viewport-host > #touch { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
@@ -353,9 +312,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
    line being drawn: src/editor/fatLine.ts EDITOR_LINE.draw), the changes a click takes marked in it */
 .hist { display: inline-flex; gap: 1px; }
 .hist-pair { position: relative; display: inline-flex; }
-.tool.hist-chev { width: 16px; padding: 0; margin-left: -1px; color: #3fd0ff; }
-.tool.hist-chev svg { flex: none; }
-.tool.hist-chev.on { background: var(--raised); }
 .hist-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 270px; max-height: 60vh;
   display: flex; flex-direction: column; outline: none;
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-pop); }
@@ -446,19 +402,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 }
 
 /* the status bar's camera drop-up (GameStatus.tsx CameraPick): the game's camera or the editor's */
-.cam-pick { position: relative; }
-.cam-drop { width: 270px; }
-.cam-opts { display: flex; flex-direction: column; gap: 2px; padding: 6px; }
-.cam-opt { display: flex; align-items: flex-start; gap: 9px; width: 100%; text-align: left; font: inherit; color: var(--text);
-  background: none; border: 1px solid transparent; border-radius: 6px; padding: 7px 8px; cursor: pointer; }
-.cam-opt svg { margin-top: 1px; color: var(--muted); flex: none; }
-.cam-opt span { display: flex; flex-direction: column; gap: 1px; }
-.cam-opt b { font-size: 12.5px; font-weight: 600; }
-.cam-opt small { font-size: 11px; color: var(--muted); }
-.cam-opt:hover:not(:disabled) { background: var(--raised); }
-.cam-opt.on { border-color: var(--accent); }
-.cam-opt.on svg { color: var(--accent); }
-.cam-opt:disabled { opacity: 0.5; cursor: default; }
 
 /* ---- quick relief (Kobina, 22 Dec 2026). A panel's buttons are grey: orange is kept for what is picked or on, and for a
    window's one main action. Clay's own .btn (styles.css) is the accent filled; a pane of twelve of them said nothing */

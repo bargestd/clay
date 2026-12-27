@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor on nothing</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c4561f' d='M4 4h24v24H4zM8 12v12h16V12z'/%3E%3C/svg%3E">
+<meta name="description" content="Clay's own UI over an empty floor: no city is loaded and nothing is saved. Dev only.">
+<!-- (each file the page loads, by its path: src/playground/editor.ts reloads for these alone) -->
+<script>
+  window.__loaded = new Set();
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__loaded.add(new URL(e.name).pathname); }).observe({ type: 'resource', buffered: true });
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="ui"></div>
+<script type="module" src="/src/playground/editor.ts"></script>
+</body>
+</html>

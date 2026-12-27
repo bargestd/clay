@@ -1,9 +1,11 @@
-// Fly-to search in the status bar: a WAI-ARIA combobox whose list opens upwards. `/` focuses it from anywhere, arrows
+// Fly to, in the status bar: a button whose drop-up holds the search and its list (Kobina, 26 Dec 2026: "icon only button
+// that triggers drop up"), the search focused as it opens. A WAI-ARIA combobox. `/` opens it from anywhere, arrows
 // move, Enter flies, Shift+Enter (or a row's road button) routes there instead (the waypoint: src/ui/waypoint.ts),
 // Escape closes. The ranking runs in a worker (src/editor/search); this is the box and the list.
 // (It replaces src/ui/menu.ts's box at the top of the page; same keys, same groups, a better search.)
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@sculptor/ui/icons';
+import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { host } from '../host';
 import { GROUP, GROUPS, norm, type SearchHit } from '../search/engine';
 import { search, warmSearch } from '../search/client';
@@ -55,22 +57,29 @@ const km = (h: SearchHit): string => {
   return d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(d < 10000 ? 1 : 0)} km`;
 };
 
+/** an icon for each of GROUPS, in its order */
+const ICON = ['fr.star', 'fr.landmark', 'fr.block', 'pin', 'fr.home', 'pin', 'fr.junction', 'road', 'pin', 'fr.bus', 'fr.fuel', 'fr.train'];
+
 export default function SearchBox() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLUListElement>(null), box = useRef<HTMLDivElement>(null);
+  const close = () => { setOpen(false); setQ(''); };
+  useDismissOnOutside(open, box, close);
+  useEffect(() => { if (open) input.current?.focus(); }, [open]);
   const id = useId();
 
   useEffect(() => { warmSearch(); }, []);
-  // "/" jumps to the search box from anywhere (unless already typing somewhere)
+  // "/" opens it from anywhere (unless already typing somewhere)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.key === '/' && !(t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable))) {
         e.preventDefault();
+        setOpen(true);
         input.current?.focus();
       }
     };
@@ -89,70 +98,71 @@ export default function SearchBox() {
   const pick = (k: number, route = false) => {
     const h = hits[k];
     if (!h) return;
-    setOpen(false);
-    setQ('');
-    input.current?.blur();
+    close();
     if (route) waypoint.set(h.x, h.y, h.name);
     else fly(h);
   };
 
   return (
-    <div className="search">
-      <Icon name="search" size={13} />
-      <input
-        ref={input}
-        type="search"
-        role="combobox"
-        aria-label="Fly to a place"
-        aria-autocomplete="list"
-        aria-expanded={open}
-        aria-controls={`${id}-list`}
-        aria-activedescendant={open && hits.length ? `${id}-${active}` : undefined}
-        placeholder="Fly to…   /"
-        autoComplete="off"
-        spellCheck={false}
-        value={q}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 0)}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            if (!open) { setOpen(true); return; }
-            if (hits.length) setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length);
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            pick(active, e.shiftKey);
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setQ('');
-            setOpen(false);
-            input.current?.blur();
-          }
-          e.stopPropagation();          // typing never flies the camera or fires the editor's keys
-        }}
-      />
+    <div className="status-tool search" ref={box}>
+      <button type="button" className={`status-tool-btn ${open ? 'on' : ''}`} aria-label="Fly to a place" title="Fly to a place (/)" aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <Icon name="search" size={14} />
+      </button>
       {open && (
-        <ul ref={list} id={`${id}-list`} role="listbox" className="search-list su-thin" aria-label="Places">
-          {hits.map((h, k) => (
-            <li
-              key={`${h.group}|${h.name}|${k}`}
-              id={`${id}-${k}`}
-              role="option"
-              aria-selected={k === active}
-              onPointerDown={(e) => { e.preventDefault(); pick(k); }}
-              onPointerMove={() => { if (active !== k) setActive(k); }}
-            >
-              <span className="name">{marked(h.name, q)}</span>
-              <span className="tag">{GROUPS[h.group]}<span className="far">{km(h)}</span></span>
-              <button type="button" className="route" title="Route to (Shift+Enter)" aria-label={`Route to ${h.name}`} tabIndex={-1}
-                onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); pick(k, true); }}>
-                <Icon name="road" size={12} />
-              </button>
-            </li>
-          ))}
-          {!hits.length && <li className="empty">{q ? 'No place matches' : 'Loading the names…'}</li>}
-        </ul>
+        <div className="fr-fly" role="dialog" aria-label="Fly to a place">
+          <ul ref={list} id={`${id}-list`} role="listbox" className="su-thin" aria-label="Places">
+            {hits.map((h, k) => (
+              <li
+                key={`${h.group}|${h.name}|${k}`}
+                id={`${id}-${k}`}
+                role="option"
+                aria-selected={k === active}
+                onPointerDown={(e) => { e.preventDefault(); pick(k); }}
+                onPointerMove={() => { if (active !== k) setActive(k); }}
+              >
+                <Icon name={ICON[h.group] ?? 'pin'} size={16} />
+                <span>{marked(h.name, q)}</span>
+                <small>{GROUPS[h.group]}</small><em>{km(h)}</em>
+                <button type="button" title="Route to (Shift+Enter)" aria-label={`Route to ${h.name}`} tabIndex={-1}
+                  onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); pick(k, true); }}>
+                  <Icon name="fr.route" size={14} />
+                </button>
+              </li>
+            ))}
+            {!hits.length && <li className="empty">{q ? 'No place matches' : 'Loading the names…'}</li>}
+          </ul>
+          <label>
+            <Icon name="search" size={14} />
+            <input
+              ref={input}
+              role="combobox"
+              aria-label="Fly to a place"
+              aria-autocomplete="list"
+              aria-expanded
+              aria-controls={`${id}-list`}
+              aria-activedescendant={hits.length ? `${id}-${active}` : undefined}
+              placeholder="Fly to…"
+              autoComplete="off"
+              spellCheck={false}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  if (hits.length) setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length);
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  pick(active, e.shiftKey);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  close();
+                }
+                e.stopPropagation();          // typing never flies the camera or fires the editor's keys
+              }}
+            />
+            <span><kbd>↵</kbd> Fly</span><span><kbd>⇧↵</kbd> Road there</span>
+          </label>
+        </div>
       )}
     </div>
   );

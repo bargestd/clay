@@ -24,6 +24,8 @@ import { useRoadReport } from '../vendor/sculptor/modules/roads/roadStats';
 import { MARKING_STYLES, MARKING_STYLE_LABELS, type MarkingStyle } from '../vendor/roads/three/markingStyles';
 import { readDefaultMarkingStyle, readMarkingSpans } from '../vendor/roads/three/markingSpans';
 import { selectionRange, useNodeSelection } from '../vendor/sculptor/modules/roads/nodeSelection';
+import type { CrossingSite } from '@sculptor/modules/bridges/gradeSeparation';
+import { crossingItems, useCrossings } from './bridges';
 import { roadSides } from './roadSides';
 import { carParkLookItems, lookModel, paintSection, surfaceItems } from './roadLook';
 import { roadTabs } from './roadTabs';
@@ -43,6 +45,8 @@ const round = (value: number, digits = 2): number => Number(value.toFixed(digits
 export interface RoadPanelState {
   selection: ReturnType<typeof useNodeSelection>;
   report: ReturnType<typeof useRoadReport>;
+  /** the picked road's crossings with others at one level */
+  crossings: CrossingSite[];
   style: MarkingStyle;
   setStyle(s: MarkingStyle): void;
   stopSide: 1 | -1;
@@ -50,9 +54,11 @@ export interface RoadPanelState {
 }
 /** (a hook: call it once, unconditionally, where the pane draws) */
 export function useRoadPanelState(): RoadPanelState {
-  const selection = useNodeSelection(), report = useRoadReport();
+  const selection = useNodeSelection(), report = useRoadReport(),
+    road = useEditor((s) => (s.selectedIds.length === 1 && s.entities[s.selectedIds[0]]?.kind === 'road' ? s.selectedIds[0] : null)),
+    crossings = useCrossings(road, report);
   const [style, setStyle] = useState<MarkingStyle>('hatched'), [stopSide, setStopSide] = useState<1 | -1>(1);
-  return { selection, report, style, setStyle, stopSide, setStopSide };
+  return { selection, report, crossings, style, setStyle, stopSide, setStopSide };
 }
 
 // ------------------------------------------------------------------ the road selected
@@ -212,7 +218,7 @@ export function roadSelectionItems(e: EntityBase, st: RoadPanelState): Items {
     const sides = roadSides(e);
     return roadTabs({
       name: e.name,
-      road: [section('Road', roadItems(e), { key: 'road' })],
+      road: [section('Road', roadItems(e), { key: 'road' }), ...crossingItems(st.crossings, e.id)],
       surface: surfaceItems(look),
       markings: [section('Lines', markingItems(e, st), { key: 'lines' }), paintSection(look)],
       sides: { ...sides, both: [...sides.both, section('Paving blocks', pavingItems(e), { key: 'paving' })] },

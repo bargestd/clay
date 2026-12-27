@@ -64,7 +64,7 @@ function AssetsPanel() {
   ];
   // (its buttons follow what is picked in the city: the bottom pane stays open beside it)
   useEditor((s) => s.selectedIds);
-  return <Browser id="assets" items={items} pages={pages} acts={(i) => assetActs(i.id, i.name, placeAsset)} />;
+  return <Browser id="assets" items={items} pages={pages} acts={(i) => assetActs(i.id, i.name)} />;
 }
 
 /** the Assets panel, and the assets placed from Clay's library (kind `asset`: src/editor/modules/placedAssets.tsx) */

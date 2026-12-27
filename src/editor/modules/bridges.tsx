@@ -10,19 +10,25 @@ import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import BridgesPanel from '@sculptor/modules/bridges/BridgesPanel';
-import { BRIDGE_STRUCTURE_IDS } from '@sculptor/modules/bridges/bridgeClasses';
+import { BRIDGE_STRUCTURE_IDS, applyBridgeStructure } from '@sculptor/modules/bridges/bridgeClasses';
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { indexEntities, isCompositeRoot, resolveCompositeClick } from '@sculptor/modules/roads/compositeGroup';
 import { worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
+import { useTools } from '../tools';
 import { viewCentre } from './drawnRoads';
 
 export { applyBridgeStructure, bridgeClassOf } from '@sculptor/modules/bridges/bridgeClasses';
 export type { BridgeStructureId } from '@sculptor/modules/bridges/bridgeClasses';
 /** the tool bar's Type list (Clay's BridgesModule: keyed by structure id) */
 export const BRIDGE_TYPE_KEYS: readonly string[] = BRIDGE_STRUCTURE_IDS;
+
+/** a new one of the type chosen (src/editor/frame/kinds.ts) */
+export function newBridge(pos: [number, number, number]): EntityBase {
+  const e = createBridge(pos), kind = useTools.getState().clayBridge;
+  return kind === 'beam' ? e : { ...e, data: applyBridgeStructure(e.data, kind) };
+}
 
 export const isBridge = (e: EntityBase) => e.kind === 'bridge';
 
@@ -57,8 +63,7 @@ export function bridgesModule(): AccraModule {
     id: 'bridges',
     title: 'Bridges',
     kind: 'bridge',
-    PanelComponent: BridgesPanel,
-    createEntity: (pos) => createBridge([pos[0], pos[1] + 14, pos[2]]),
+    createEntity: (pos) => newBridge([pos[0], pos[1] + 14, pos[2]]),
     // moved and turned freely: its height is the deck's (Clay's Deck Y)
     gizmo: (e) => (isBridge(e) && !e.parentId ? { translate: true, rotate: true } : null),
     preview(e, o) {

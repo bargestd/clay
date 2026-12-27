@@ -41,8 +41,6 @@
 .cbx-pop .cbx-tile.cbx-chosen .cbx-pic { box-shadow: 0 0 0 2px #262626, 0 0 0 3px #fff; }
 
 /* undo's and redo's lists, and a field's presets */
-.clay .tool.hist-chev { color: var(--fr-t3); }
-.clay .tool.hist-chev:hover, .clay .tool.hist-chev.on { color: #fff; background: var(--fr-f2); }
 .clay .hist-title, .clay .chm-menu-title { padding: 12px 16px 6px; background: none; border: 0; font-size: 12px; font-weight: 600; }
 .clay .hist-title span, .clay .hist-n { color: var(--fr-t3); }
 .clay .hist-list, .clay .chm-menu-list { padding: 0 6px 6px; }
@@ -69,3 +67,29 @@
 .clay .status-dropup .panel-body > .debug-credits { order: 1; margin: 12px 0 0; }
 .clay .status-dropup .link { color: var(--fr-t2); }
 .clay .status-dropup .link:hover { color: #fff; }
+
+/* the status bar: a button with its value beside the icon, where you are, and Fly to (./../ui/GameStatus.tsx, SearchBox.tsx) */
+.clay .statusbar .fr-stn { display: inline-flex; align-items: center; width: auto; max-width: 220px; gap: 6px; padding: 0 6px; font-size: 12px; color: var(--fr-t2); }
+.clay .statusbar .fr-stn:hover { color: #fff; }
+.fr-stn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clay .loc-drop { left: 0; right: auto; width: 310px; padding-bottom: 10px; }
+.loc-drop dl { margin: 0; padding: 0 18px; } .loc-drop dl div { display: flex; align-items: center; min-height: 28px; gap: 16px; }
+.loc-drop dt { flex: none; color: var(--fr-t2); } .loc-drop dd { flex: 1; min-width: 0; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.loc-drop p { margin: 6px 18px 0; color: var(--fr-t3); line-height: 1.45; } .loc-drop .loc-note { color: var(--warn); }
+.fr-fly { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 60; width: min(430px, calc(100vw - 20px)); border-radius: 12px; background: #262626; box-shadow: var(--fr-sh); font-size: 12px; color: var(--text-strong); }
+.fr-fly ul { max-height: min(400px, 56vh); overflow: auto; margin: 0; padding: 6px; list-style: none; }
+.fr-fly li { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 4px 0 10px; border-radius: 7px; cursor: pointer; }
+.fr-fly li > svg { flex: none; color: var(--fr-t3); }
+.fr-fly li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-fly mark { background: none; color: #ffab70; font-weight: 600; }
+.fr-fly :is(small, em) { flex: none; font-size: 11px; font-style: normal; color: var(--fr-t3); font-variant-numeric: tabular-nums; }
+.fr-fly em { width: 48px; text-align: right; }
+.clay .fr-fly li button { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: inherit; opacity: 0; cursor: pointer; }
+.clay .fr-fly li button:hover { background: var(--fr-f3); }
+.fr-fly li[aria-selected='true'] { background: var(--fr-f2); } .fr-fly li[aria-selected='true'] > svg { color: #fff; } .clay .fr-fly li[aria-selected='true'] button { opacity: 1; }
+.fr-fly li.empty { color: var(--fr-t3); cursor: default; }
+.fr-fly label { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px 0 17px; border-top: 1px solid var(--fr-ln); color: var(--fr-t3); }
+.fr-fly label span { flex: none; font-size: 11px; }
+.fr-fly kbd { padding: 1px 5px; border-radius: 4px; background: var(--fr-f2); font: inherit; color: var(--fr-t2); }
+.clay .fr-fly input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text-strong); font: inherit; font-size: 13px; }
+.clay .fr-fly input:focus-visible { outline: 0; }

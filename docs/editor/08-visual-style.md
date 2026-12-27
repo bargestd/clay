@@ -16,7 +16,7 @@ The pictures stay on Kobina's Mac, out of git.
 2. **Space and tone tell parts apart**, never a box inside a box.
 3. **The city is the colourful thing.** The frame round it stays near-black and quiet.
 4. **Orange means "this one"**: the tool in hand, the thing picked, where a drop will land. Dock tabs and switches are not orange.
-5. **White is for doing.** Play and "Place in the city" are the only solid white buttons.
+5. **White is for doing.** Play and "Place" are the only solid white buttons.
 6. **Icons first, words on hover**, for tools, camera and dock tabs.
 7. **Extras wait for the pointer**: a row's grip, eye and lock, a closed folder's count, the toolbox's handle.
 8. **One row, one job**: the name on the left, one control on the right.
@@ -70,7 +70,7 @@ White on `#f06808` is 3.1 : 1. That passes for icons, not for small words, so ke
 
 | Value | Where |
 |---|---|
-| `#ededed` with `#141414` words, `#ffffff` under the pointer | Play, "Place in the city" |
+| `#ededed` with `#141414` words, `#ffffff` under the pointer | Play, "Place" |
 | `#e4e4e4` with a `#1b1b1b` knob | A switch that is on. Off: 15% white with a `#bbbbbb` knob |
 | `#ffffff`, a 1 px ring after a 2 px gap | A picked picture tile or colour in a panel |
 
@@ -234,6 +234,10 @@ Top to bottom:
 | Switch | White when on |
 | Tick box | Orange when on |
 | Picture tile | Icon or texture at 4 : 3, name under it; picked has a white ring and an orange icon |
+| Kind tile (bridges) | A line icon on `#29292b`, name under it, two or three to a row; the chosen one has an orange ring |
+| View buttons (Assets, Sounds) | Icons in a strip of choices, before Import |
+| Size slider (Assets, Sounds) | A 3 px line and an upright block, 6 × 14 with 2 px corners, `#d9d9db`, white under the pointer. Between a small and a large picture icon in the foot of Assets. Every slider in every editor is this one (`frame.css`) |
+| Where a dock tab will land | A straight orange line between two tabs, never bent round a corner |
 | Colour | A 20 px round dot; picked has a white ring |
 | Not available | 35% strength |
 
@@ -254,7 +258,8 @@ row under the pointer is 9% white, never orange. A right-click menu starts with 
 ![](img/design-status.jpg)
 ![](img/design-fly.jpg)
 
-Fly to is always there at the left. Everything else is quiet grey. Three balls choose how the city is painted; the chosen one has a
+At the left a magnifier opens Fly to above it: 430 wide, the results on top, the field and its keys along the bottom, the field ready
+to type in. Place and camera are an icon and a name, and open menus of their own. Everything is quiet grey. Three balls choose how the city is painted; the chosen one has a
 white ring. In the results the matching letters are orange, and the row's button draws the road there.
 
 ### Windows and the bottom pane

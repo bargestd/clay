@@ -16,10 +16,13 @@ import { takeTool } from './commands';
 import { keyOf, shown, useKeys } from './keys';
 import { keyHere } from './docKeys';
 import { openWide, setFrame, setLastTool, useFrame, useOpenNow } from './prefs';
+import { KINDS, baseOf, kindNow } from './kinds';
+import { useTools } from '../tools';
 import { ADAM, TOOLBOX, added, familyId, familyOf, loose, toolInfo } from './tools';
 
 /** a click on a tool: Assets, Sounds and the buildings show what there is to place first, the rest are in hand at once */
 function pick(id: string): void {
+  if (baseOf(id) !== id) { takeTool(id); return; }
   if (toolBlocked(id as ToolId)) { takeTool(id); return; }
   if (id === 'place.asset') { toggleWide('assets'); return; }
   if (id === 'place.sound') { toggleWide('sound'); return; }
@@ -177,7 +180,15 @@ const ADAM_ROW = { name: 'People (Adam)', icon: 'chm.human', hint: 'the game\'s 
 export function Toolbox() {
   useKeys((s) => s.set);
   const tool = useEditor((s) => (s.navMode ? null : s.activeTool as string));
+  const now = useTools();
   const one = (id: string): PTool => {
+    const base = baseOf(id), of = base === id ? undefined : KINDS[base];
+    if (of) {
+      const t = toolInfo(id), next = kindNow(base, now) === id.slice(base.length + 1);
+      // (the tool's own key takes the kind it would make next)
+      return { id, name: t.name, icon: t.icon, hint: t.hint, key: next ? TOOL_KEYS[base as ToolId] : undefined, off: toolBlocked((of.act ? 'place.bridge' : base) as ToolId) || undefined, on: !of.act && next && tool === base, opens: !!of.act,
+        run: () => { if (!of.act) setLastTool(familyId(id), id); takeTool(id); } };
+    }
     const t = id === ADAM ? ADAM_ROW : toolInfo(id);
     return { id, name: t.name, icon: t.icon!, hint: t.hint, key: TOOL_KEYS[id as ToolId], off: id === ADAM ? undefined : toolBlocked(id as ToolId) || undefined, on: tool === id, opens: id === ADAM || id === 'place.building', run: () => { if (familyOf(id)) setLastTool(familyId(id), id); pick(id); } };
   };

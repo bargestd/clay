@@ -3,6 +3,9 @@
 The editor in the game now has the look of [chapter 8](08-visual-style.md): Properties, the list, the options bar, menus, windows, the other dock
 tabs and the other editors were all rebuilt to it on 26 Dec 2026.
 
+Its pictures, taken in the city on 27 Dec 2026, are in the chapters: most in [1. The frame](01-frame.md), each other editor's in its
+own chapter. `node tools/editor/docpics.mjs` takes them all again (`img/now-*.jpg`).
+
 ## Where it still differs from the design
 
 | Part | Design | Game |
@@ -32,7 +35,8 @@ All in one sheet, `frame/windows.css`, whichever editor they open over.
 
 ## How it looked before
 
-Kept to compare with. **Everything below, its pictures too, is the editor before the rebuild.**
+Kept to compare with. **Everything below, its pictures too, is the editor before the rebuild**
+(but for Assets, whose picture was taken after it).
 
 What runs in the game now. Colours and sizes come from the stylesheets
 (`src/editor/frame/frame.css`, `frame/docs.css`, `editor.css`, `vendor/sculptor/styles.css`), and the main parts were

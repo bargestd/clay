@@ -806,7 +806,9 @@ try {
     }
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
     const drawn = await drains();
-    await page.locator('button[aria-label="Undo history"]').click();
+    // (held down: its list)
+    const hold = (which) => page.locator(`button[data-history="${which}"]`).click({ delay: 500 });
+    await hold('undo');
     await page.waitForTimeout(200);
     const rows = await page.locator('.hist-menu .hist-row .hist-label').allTextContents();
     await page.locator('.hist-menu .hist-row').nth(2).hover();
@@ -816,7 +818,7 @@ try {
     await page.locator('.hist-menu .hist-row').nth(2).click();
     await page.waitForTimeout(600);
     const undone = await drains(), menuGone = (await page.locator('.hist-menu').count()) === 0;
-    await page.locator('button[aria-label="Redo history"]').click();
+    await hold('redo');
     await page.waitForTimeout(200);
     const redoRows = await page.locator('.hist-menu .hist-row .hist-label').allTextContents();
     await page.locator('.hist-menu .hist-row').nth(1).hover();
@@ -933,7 +935,8 @@ try {
     const hist = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(); return { past: s.past.length, future: s.future.length, rows: Object.keys(s.entities).length }; });
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 6; k++) s.pushHistory(`Test step ${k + 1}`); s.undoSteps(2); });
     const h0 = await hist();
-    await page.locator('button[aria-label="Redo history"]').click();
+    const hold = (which) => page.locator(`button[data-history="${which}"]`).click({ delay: 500 });
+    await hold('redo');
     const redoBtns = await page.locator('.hist-menu .hist-clear-btn').allTextContents();
     await page.locator('.hist-menu .hist-clear-btn').nth(0).click();
     const asked = await page.locator('.hist-menu .hist-clear-btn').nth(0).textContent(), h1 = await hist();
@@ -941,14 +944,14 @@ try {
     await page.locator('.hist-menu .hist-clear-btn').nth(0).click();
     await page.waitForTimeout(200);
     const h2 = await hist(), closed = (await page.locator('.hist-menu').count()) === 0;
-    await page.locator('button[aria-label="Undo history"]').click();
+    await hold('undo');
     await page.locator('.hist-menu .hist-clear-btn').nth(1).click();
     await page.locator('.hist-menu .hist-clear-btn').nth(1).click();
     await page.waitForTimeout(200);
-    const h3 = await hist(), undoOff = await page.locator('button[aria-label="Undo history"]').isDisabled();
+    const h3 = await hist(), undoOff = (await page.locator('button[data-history="undo"]').getAttribute('aria-disabled')) === 'true';
     console.log(`clear: history ${JSON.stringify(h0)}; the redo list's buttons: ${redoBtns.join(' | ')}`);
     console.log(`  one click on "Clear redo history": "${asked}", nothing cleared ${JSON.stringify(h1)}; a second: ${JSON.stringify(h2)}, the list closed: ${closed}`);
-    console.log(`  "Clear all" twice from the undo list: ${JSON.stringify(h3)} (the scene's rows the same: ${h3.rows === h0.rows}); undo's chevron greyed: ${undoOff}`);
+    console.log(`  "Clear all" twice from the undo list: ${JSON.stringify(h3)} (the scene's rows the same: ${h3.rows === h0.rows}); undo greyed: ${undoOff}`);
   }
   if (steps.has('feather')) {
     const X = 3025, Y = -6945, combos = (args.combos ?? '0:0,0:0.5,0.7:0,0.7:0.5,1:0,1:0.5').split(',').map((c) => c.split(':').map(Number));

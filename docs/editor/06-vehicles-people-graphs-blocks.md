@@ -30,6 +30,8 @@ The traffic's models: eight built here, and the converted cars. View looks at on
 
 ## 1.1 Opening it
 
+![Vehicles](img/now-vehicles.jpg)
+
 | From | What it opens |
 |---|---|
 | Top bar **+**, under Open: **Vehicles** | the first vehicle (the sedan built here) |
@@ -583,6 +585,8 @@ People built and dressed whole are in **People (Adam)**, another editor.
 
 ## 2.1 Opening and closing
 
+![Street people](img/now-people.jpg)
+
 | From | Opens |
 |---|---|
 | Top bar **+**, under Open: **People library** | **Faces**, the first face |
@@ -804,6 +808,8 @@ The game's node graphs: what happens when. Nodes joined by wires, checked as the
 
 ## 3.1 Opening and closing
 
+![Graphs](img/now-graphs.jpg)
+
 | From | Opens |
 |---|---|
 | Top bar **+**, under Open: **Graphs** | the tab |
@@ -991,6 +997,8 @@ Changes not saved go with you from one to the other.
 The city's map cut into 500 m blocks: find one, name it, lock it, isolate it. Isolating shows only the picked blocks, with a row in Entities for each building and plant in them, to edit one by one.
 
 ## 4.1 Opening and closing
+
+![City blocks](img/now-blocks.jpg)
 
 | From | |
 |---|---|

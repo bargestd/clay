@@ -7,6 +7,17 @@ export type Where = 'window' | 'bottom';
 /** what opens as a window or along the bottom, by its choice in Settings */
 export type Wide = 'assets' | 'sound';
 
+/** a grid of pictures or a list of rows; the preview at the side, or on top with the items running sideways under it; a
+ *  cell's width, a row's height and the top preview's (px) */
+export interface Arr { view: 'grid' | 'list'; split: 'side' | 'top'; cell: number; row: number; high: number }
+export type ArrKey = Wide | 'lowassets' | 'lowsound';
+export const arrOf = (k: ArrKey, s: FrameSet): Arr => ({ ...ARR[k], ...s.arr[k] });
+export const ARR: Record<ArrKey, Arr> = {
+  assets: { view: 'grid', split: 'side', cell: 140, row: 44, high: 420 }, sound: { view: 'list', split: 'side', cell: 170, row: 46, high: 250 },
+  lowassets: { view: 'grid', split: 'side', cell: 104, row: 34, high: 110 }, lowsound: { view: 'list', split: 'side', cell: 140, row: 42, high: 96 },
+};
+export const setArr = (k: ArrKey, p: Partial<Arr>): void => { const a = useFrame.getState().arr; setFrame({ arr: { ...a, [k]: { ...a[k], ...p } } }); };
+
 export interface FrameSet {
   /** the entities list: a pane of its own on the left, or a tab in the dock */
   list: 'left' | 'dock';
@@ -20,6 +31,8 @@ export interface FrameSet {
   wide: { w: number; h: number } | null;
   /** its category list's and preview's widths, in the window and along the bottom (px) */
   cats: number; info: number; lowCats: number; lowInfo: number;
+  /** how each lists what it has, in the window and along the bottom (`low…`) */
+  arr: Partial<Record<ArrKey, Partial<Arr>>>;
   /** the assets starred, and those placed last (the newest first) */
   stars: string[]; recent: string[];
   /** the tool, camera and tab buttons' size (px) */
@@ -34,11 +47,13 @@ export interface FrameSet {
   calm: boolean;
   /** where the toolbox was dragged to in the view (px from its top left), or its own place */
   pal: { x: number; y: number } | null;
+  /** what was taken from Find any tool, the last first */
+  found: string[];
   /** the tool used last of each of the toolbox's families, by the family's id */
   last: Record<string, string>;
 }
 export const FRAME_DEFAULTS: FrameSet = {
-  list: 'left', listOpen: true, assets: 'window', sound: 'window', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {},
+  list: 'left', listOpen: true, assets: 'window', sound: 'window', lowH: 300, wide: null, cats: 176, info: 268, lowCats: 168, lowInfo: 236, arr: {}, found: [], stars: [], recent: [], size: 30, tips: 'on', next: true, openOnPick: true, calm: false, pal: null, last: {},
 };
 
 const KEY = 'accra.frame.v1';

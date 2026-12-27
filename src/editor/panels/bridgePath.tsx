@@ -36,7 +36,7 @@ import { openPanelTab, panelTab } from '../ui/panel/Panel';
 import { ROAD_CLASSES, ROAD_CLASS_IDS, resolveRoadProfile, type RoadClassId } from '../vendor/roads/roadClasses';
 import { baseLook, roadOf } from '../../bridges/road';
 import {
-  CAP_LABELS, CAP_OF_SHAPE, CAP_STYLES, DECK_KINDS, DECK_LABELS, PIER_LABELS, PIER_SHAPES, RAIL_KINDS, RAIL_LABELS, WALL_KINDS, WALL_LABELS,
+  CAP_LABELS, CAP_OF_SHAPE, CAP_STYLES, PIER_LABELS, PIER_SHAPES, RAIL_KINDS, RAIL_LABELS, WALL_KINDS, WALL_LABELS,
   deckDepth, extentsOf, isSlope, pierOf, railOf, roadWidth, settingsOf,
   type BridgeSettings, type CapStyle, type CentreLine, type DeckKind, type PierShape, type PierSpec, type RailKind, type WallDef, type WallKind, type WallSpec,
 } from '../../bridges/types';
@@ -220,7 +220,7 @@ function roadOfBridge(e: EntityBase, st: BridgeSettings, which: number[], stopSi
     first: [note(ways.length ? 'What is not set here is as the road it carries has it, and follows it: set that road once and its bridges go with it.' : 'What is not set here is as the city\'s roads have it.', { tone: 'tip' })],
   });
   return {
-    name: `${e.name}: its road`, hue: ROAD_HUE,
+    name: e.name, hue: ROAD_HUE,
     road: [section('Road', [
       select('Class', profile.classId, CLASS_OPTIONS, (v) => {
         const next = ROAD_CLASSES[v as RoadClassId];
@@ -289,7 +289,7 @@ function bridgeItems(e: EntityBase, st: BridgeSettings): { bridge: Items; rails:
       ),
     ]),
     section('Deck', [
-      select('Girder', st.deck.kind, DECK_KINDS.map((k) => ({ value: k, label: DECK_LABELS[k] })), (v) => S({ deck: { ...st.deck, kind: v as DeckKind } }, 'Deck girder')),
+      select('Girder', st.deck.kind, [], (v) => S({ deck: { ...st.deck, kind: v as DeckKind } }, 'Deck girder'), { kinds: 'bridge.draw' }),
       scrub('Depth', r2(st.deck.depth), [0, 4, 0.05], (v) => S({ deck: { ...st.deck, depth: v } }), { history: 'Deck depth', suffix: ' m', hint: '0: from the road\'s width' }),
       note(`Under the road: ${deckDepth(st, roadWidth(recOf(e))).toFixed(2)} m of girder.`, { inline: true }),
     ]),

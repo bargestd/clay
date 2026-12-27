@@ -47,7 +47,8 @@ export interface SliderItem extends Base {
 export interface SwitchItem extends Base { type: 'switch'; label: string; value: boolean; mixed?: boolean; title?: string; hint?: string; onChange(v: boolean): void }
 /** a check box before its label; the label checks it too */
 export interface CheckItem extends Base { type: 'check'; label: string; value: boolean; hint?: string; onChange(v: boolean): void }
-export interface SelectItem extends Base { type: 'select'; label: string; value: string; options: Option[]; hint?: string; onChange(v: string): void }
+/** (`kinds`: a tool whose kinds these are, src/editor/frame/kinds.ts: picture tiles in a pane, a button with the kind's icon in the options bar) */
+export interface SelectItem extends Base { type: 'select'; label: string; value: string; options: Option[]; hint?: string; kinds?: string; onChange(v: string): void }
 export interface ColorItem extends Base { type: 'color'; label: string; value: string; onChange(v: string): void }
 export interface TextItem extends Base { type: 'text'; label: string; value: string; history?: string; onChange(v: string): void }
 export interface ButtonItem extends Base { type: 'button'; label: ReactNode; title?: string; active?: boolean; onClick(): void }

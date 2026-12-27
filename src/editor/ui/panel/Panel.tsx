@@ -19,6 +19,7 @@
 // Each band's open or shut is kept the same way, across reloads (Kobina, 26 Nov 2026: "panel groups should persist
 // collapsed/expanded state across page reloads"): PanelGroup's `stateKey`, the band's scope and its key (controls.tsx
 // keeps it, and only where it is set otherwise than the pane opens it).
+import { KindTiles } from '../../frame/KindPick';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Btn, Check, CollapsibleCard, Color, Divider, InfoCard, PanelGroup, Section, Select, TabShown, Toggle } from '@sculptor/ui/controls';
@@ -317,6 +318,7 @@ function Node({ it, k }: { it: Item; k: string }): ReactNode {
       if (all) return <Tip text={it.hint}><Toggle label={it.label} value={it.value} onChange={it.onChange} /></Tip>;
       return <Tip text={it.hint}><Check label={it.label} value={it.value} onChange={it.onChange} /></Tip>;
     case 'select':
+      if (it.kinds) return <KindTiles tool={it.kinds} value={it.value} onChange={it.onChange} />;
       return <Tip text={it.hint}><Select label={it.label} value={it.value} options={it.options} onChange={it.onChange} /></Tip>;
     case 'color':
       return <Color label={it.label} value={it.value} onChange={it.onChange} />;

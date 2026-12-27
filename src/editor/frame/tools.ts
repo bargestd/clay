@@ -2,6 +2,7 @@
 // them in (Kobina, 26 Dec 2026: the new frame). The toolbox, the options bar, Find any tool and the keymap all read this,
 // so a tool is named the same everywhere. A tool an extension adds (src/editor/extensions.ts) that no family below
 // names gets a button of its own at the end.
+import { baseOf, kindInfo, kindsOf } from './kinds';
 import type { ToolId } from '@sculptor/core/types';
 import { hasIcon } from '@sculptor/ui/icons';
 import { toolButtonList } from '../extensions';
@@ -45,7 +46,8 @@ const INFO: Record<string, ToolInfo> = {
     hint: 'click its corners, Enter or a double-click closes it · a flat surface (asphalt to start with: laterite, gravel, concrete, paving, grass in Properties) that takes the city\'s away under it' },
   'place.drop': { name: 'Dropped Kerb',
     hint: 'click on a kerb: it is lowered to the road there, the pavement ramping down to it, with blister paving · its length, tapers, ramp and paving in Properties' },
-  'place.structure': { name: 'Footbridge' },
+  'place.structure': { name: 'Footbridge',
+    hint: 'click a road to put a footbridge across it, then move, turn and stretch it with the gizmo' },
   'road.surface': { name: 'Road surface' },
   'place.streetlight': { name: 'Street Light',
     hint: 'click beside the road; turn it so its arm reaches over the road · its bracket, arms, lamp colour and solar panel in Properties' },
@@ -60,8 +62,9 @@ const INFO: Record<string, ToolInfo> = {
   'walkspot.draw': { name: 'Walking Spots',
     hint: 'click spots away from the roads where people go (a market, a yard), Enter or a double-click ends · each is linked to the one before; a click on a spot that is there links to it · their kind in Properties' },
   'bridge.draw': { name: 'Bridge', icon: 'place.bridge',
-    hint: 'click along the ground from one end to the other, Enter or a double-click ends it · each node is a pier and its deck\'s height; an end on a road or another bridge takes its height · Alt-drag a node up or down; piers, walls, rails in Properties' },
-  'place.bridge': { name: 'Clay Bridge' },
+    hint: 'click along the ground from one end to the other, Enter or a double-click ends it · each node is a pier and its deck\'s height; an end on a road or another bridge takes its height · Ctrl/⌘-drag a node up or down; piers, walls, rails in Properties' },
+  'place.bridge': { name: 'Clay Bridge',
+    hint: 'click the ground: the bridge stands there, its piers down to the ground · its length, height and the road it carries in Properties' },
   'place.tunnel': { name: 'Tunnel' },
   'place.vegetation': { name: 'Plant Area', icon: 'vegetation',
     hint: 'click round it, Enter or a double-click closes it; trees and shrubs scattered inside (kept off water, buildings and roads)' },
@@ -139,6 +142,8 @@ const INFO: Record<string, ToolInfo> = {
 
 /** what a tool is called, how it is used and its icon; one the table has not heard of, by what its extension says */
 export function toolInfo(id: string): Required<Pick<ToolInfo, 'name' | 'icon'>> & { hint?: string } {
+  const kind = kindInfo(id);
+  if (kind) return { name: kind.name, icon: kind.icon, hint: [kind.hint, INFO[baseOf(id)]?.hint].filter(Boolean).join(' · ') };
   const t = INFO[id];
   if (t) return { name: t.name, icon: t.icon ?? id, hint: t.hint };
   const b = toolButtonList().find((x) => x.id === id);
@@ -171,21 +176,23 @@ export const TOOLBOX: (string | Family | null)[] = [
     ['Edges and paint', ['kerb.draw', 'place.drop', 'pavement.draw', 'surface.draw', 'marking.draw', 'drain.draw']],
     ['Beside the road', ['place.streetlight', 'place.sign', 'place.signal']],
     ['Paths', ['streetpath.draw', 'walkpath.draw', 'walkspot.draw']]] },
-  { id: 'bridges', name: 'Bridges', icon: 'g:road', groups: [['Bridges', ['bridge.draw', 'place.bridge', 'place.structure', 'place.tunnel']]] },
-  { id: 'scene', name: 'Scene', icon: 'place.fx', groups: [
+  { id: 'bridges', name: 'Bridges', icon: 'g:road', groups: [
+    ['Drawn along a line', kindsOf('bridge.draw')], ['Placed with a click', kindsOf('place.bridge')], ['Footbridges', kindsOf('place.structure')],
+    ['Interchanges', kindsOf('interchange')], ['Under the ground', ['place.tunnel']]] },
+  { id: 'scene', name: 'Scene', icon: 'g:scene', groups: [
     ['Light and power', ['place.light', 'place.powerline']], ['Effects', ['place.fx']], ['Names and flags', ['place.text', 'area.draw', 'place.flag']]] },
   null, 'place.asset', 'place.sound',
 ];
 /** the tools an extension brings: shown when it has (the plants, src/editor/ext/plants) */
 const EXT = new Set(['place.plant', 'paint.plant']);
 export const added = (id: string): boolean => !EXT.has(id) || toolButtonList().some((b) => b.id === id);
-const PLACED = new Set(TOOLBOX.flatMap((x) => (x === null ? [] : typeof x === 'string' ? [x] : x.groups.flatMap((g) => g[1]))));
+const PLACED = new Set(TOOLBOX.flatMap((x) => (x === null ? [] : typeof x === 'string' ? [x] : x.groups.flatMap((g) => g[1]))).map(baseOf));
 /** what extensions add that no family holds */
 export const loose = (): string[] => toolButtonList().map((b) => b.id as string).filter((id) => !PLACED.has(id));
 export const familyOf = (id: string): { family: string; group: string } | null => {
-  for (const f of TOOLBOX) if (f && typeof f !== 'string') for (const [g, l] of f.groups) if (l.includes(id)) return { family: f.name, group: g };
+  for (const f of TOOLBOX) if (f && typeof f !== 'string') for (const [g, l] of f.groups) if (l.some((x) => baseOf(x) === baseOf(id))) return { family: f.name, group: g };
   return null;
 };
 /** the id its family is kept by ('': none) */
-export const familyId = (id: string): string => (TOOLBOX.find((f): f is Family => !!f && typeof f !== 'string' && f.groups.some((g) => g[1].includes(id)))?.id ?? '');
+export const familyId = (id: string): string => (TOOLBOX.find((f): f is Family => !!f && typeof f !== 'string' && f.groups.some((g) => g[1].some((x) => baseOf(x) === baseOf(id))))?.id ?? '');
 export type { ToolId };

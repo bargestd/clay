@@ -12,7 +12,6 @@ import { SURFACES, WAY_CLASS, surfaceOfMat } from '../../roads/ways';
 import { pickedDeck, sidOf, structureEntity } from '../modules/roads';
 
 // ------------------------------------------------------------------ road structures
-const DESIGN_OPTIONS = Object.entries(DESIGNS).map(([value, d]) => ({ value, label: `${d.label} (${d.where})` }));
 const RAIL_OPTIONS = [{ value: 'bars', label: 'Upright bars' }, { value: 'lines', label: 'Rails along' }, { value: 'mesh', label: 'Tall welded mesh' }];
 const PIER_OPTIONS = [{ value: 'hammer', label: 'Concrete hammerhead' }, { value: 'round', label: 'Round concrete column' }, { value: 'vase', label: 'Pair of concrete vases' },
   { value: 'tower', label: 'Braced steel tower' }, { value: 'legs', label: 'Splayed steel legs' }, { value: 'box', label: 'Steel box columns' }];
@@ -108,7 +107,7 @@ function structurePanel(e: EntityBase): Items {
     return footbridgePanel(e, p.site, [
       row('Site', `${p.site.id}${d.base ? ` (copy of ${String(d.base)})` : ''}`),
       name,
-      select('Design', String(d.style ?? p.site.style), DESIGN_OPTIONS, (v) => setDataStep(e.id, 'style', v, 'Design')),
+      select('Design', String(d.style ?? p.site.style), [], (v) => setDataStep(e.id, 'style', v, 'Design'), { kinds: 'place.structure' }),
       buttons(button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])), button('Reset to its site', reset), remove),
     ]);
   }

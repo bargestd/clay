@@ -37,6 +37,12 @@ Its look was then rebuilt to the design: chapter 8 says how it looks, chapter 9 
 | What the game does when something happens | ＋ ▸ Graphs |
 | Which part of the city is open for editing | **G**, City blocks |
 
+## The editor on its own
+
+`/playground/editor.html` on the dev server opens this editor on an empty floor: no map, no buildings, up in about a second. Everything
+in the UI works; what a tool places shows only if it comes from Assets, and the rest shows as its row, nodes and lines. Save keeps
+nothing there. The page reloads for the editor's own files, not for the game's. Checked by `tools/editor/blankcheck.mjs`.
+
 ## How it was checked
 
 The chapters were written from the code. The frame and the tools were then checked in the running editor, on Low, Medium and High: the

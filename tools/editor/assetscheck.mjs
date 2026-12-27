@@ -10,6 +10,8 @@ let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  // (the page's own copies of the editor's modules are found by what it loaded: more than the browser keeps by itself)
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(20000));
   page.on('pageerror', (e) => check(false, `page error: ${e.message.slice(0, 200)}`));
   await page.route('**/__*', (r) => (r.request().method() === 'GET' ? r.continue() : r.abort()));
   const open = async (again) => {
@@ -23,7 +25,7 @@ try {
     await page.waitForTimeout(1200);
     await wide();
   };
-  const run = (c) => page.evaluate(async (x) => { (await import('/src/editor/frame/commands.ts')).run(x); }, c);
+  const run = (c) => page.evaluate(async (x) => { const u = performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/src/editor/frame/commands.ts')).pop(); (await import(u)).run(x); }, c);
   const wide = async () => { await run('assets'); await page.waitForSelector('.fr-br', { timeout: 8000 }); await page.waitForTimeout(500); };
   const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
   const w = (sel) => page.locator(sel).first().evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]);
@@ -32,7 +34,7 @@ try {
     const b = await page.locator(sel).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(250);
   };
-  const act = (name) => page.locator('.fr-bact', { hasText: name });
+  const act = (name) => page.locator(`.fr-bft .fr-ib[aria-label^="${name}"]`);
   const store = (f, a) => page.evaluate(f, a);
 
   await open();
@@ -74,12 +76,14 @@ try {
   const name = await page.locator('.fr-bh h3').textContent();
   await page.locator('.fr-bh .fr-ib').click(); await cat('Starred');
   check((await page.locator('.asset-card').count()) === 1 && (await page.locator('.asset-card').textContent()) === name, `starred: ${name}, in a list of its own`);
-  // put it where the view looks; then it can be shown, and swapped
-  check(await act('Swap').isDisabled() && await act('None placed yet').isDisabled(), 'nothing placed or picked: those buttons wait, and say why');
+  // placed with a click on the ground; then it can be swapped
+  check(!(await act('Swap').count()), 'nothing picked in the city: no Swap in the foot');
   const count = () => store(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'asset').length);
   const c0 = await count();
-  await act('where the view looks').click(); await page.waitForTimeout(900);
-  check(await count() === c0 + 1 && !(await page.locator('.fr-br').count()), 'put where the view looks, and the window shut');
+  await page.locator('.fr-bft .fr-pri').click(); await page.waitForTimeout(400);
+  const v = await page.locator('.viewport-host').boundingBox(); await page.mouse.click(v.x + v.width * 0.5, v.y + v.height * 0.6); await page.waitForTimeout(900);
+  await store(() => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.select([Object.values(s.entities).filter((e) => e.kind === 'asset').at(-1).id]); });
+  check(await count() === c0 + 1 && !(await page.locator('.fr-br').count()), 'Place, a click on the ground: it stands there, and the window shut');
   await shot('4-put');
   await wide();
   check(await page.locator('.fr-br nav button[data-cat="Placed lately"]').count() === 1, 'a list of those placed lately');
@@ -93,18 +97,14 @@ try {
   await store(() => window.__accra.editor.store.getState().undo()); await page.waitForTimeout(400);
   check(await store(() => { const s = window.__accra.editor.store.getState(); return Object.values(s.entities).filter((e) => e.kind === 'asset').map((e) => e.data.assetId); }).then((l) => l.includes(was[0]) && !l.includes(is[0])), 'one undo takes the swap back');
   await store(() => { window.__accra.editor.store.getState().select([]); window.__accra.editor.host.flyTo(0, 0, 300); });
-  await page.waitForTimeout(1500); await wide(); await cat('Starred');
-  await act('Show the one placed').click(); await page.waitForTimeout(2500);
-  check((await store(() => window.__accra.editor.store.getState().selectedIds.length)) === 1, 'shown: picked, and flown to');
-  await shot('7-shown');
-  // along the bottom, and Sounds
+  await page.waitForTimeout(1500);   // along the bottom, and Sounds
   await wide(); await page.getByLabel('Keep it along the bottom instead').click(); await page.waitForTimeout(600); await cat('Buildings'); await shot('8-bottom');
   await pull('.fr-low .fr-brz.info', -60, 0);
   check((await w('.fr-low .fr-bdet'))[0] === 296, 'the bottom pane\'s panes are pulled too');
-  await page.evaluate(async () => { (await import('/src/editor/frame/prefs.ts')).openWide('sound'); }); await page.waitForTimeout(700);
+  await run('sounds'); await page.waitForTimeout(700);
   check(await page.locator('.fr-wide .sounds .fr-so').count() > 5, 'Sounds opens in the same window'); await shot('9-sounds'); await page.keyboard.press('Escape');
   // on a small screen the window stays inside it
-  await page.setViewportSize({ width: 1000, height: 640 }); await page.evaluate(async () => { (await import('/src/editor/frame/prefs.ts')).openWide('sound'); }); await page.waitForTimeout(400);
+  await page.setViewportSize({ width: 1000, height: 640 }); await run('sounds'); await page.waitForTimeout(400);
   const edge = await page.locator('.fr-wide').boundingBox();
   check(edge.x >= 20 && edge.y >= 20 && edge.x + edge.width <= 980 && edge.y + edge.height <= 620, `inside a small screen (${Math.round(edge.width)} x ${Math.round(edge.height)} of 1000 x 640)`);
   await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1440, height: 900 });

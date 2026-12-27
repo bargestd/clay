@@ -17,6 +17,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
 try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+  // (the page's own copies of the editor's modules are found by what it loaded: more than the browser keeps by itself)
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(20000));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}?q=low&qset=engineVoices:0,sfxVoices:0#@5.5466,-0.1893,90,20,-55`);
@@ -47,10 +49,10 @@ try {
   await drag([w.x + 60, w.y + 12], [to.x + to.width / 2, to.y + to.height / 2]);
   check((await wins()) === 0 && (await tabs()) === n, 'its window dropped on a group is docked again');
 
-  await page.evaluate(async (tabId) => { const d = (await import('/src/editor/frame/dock.ts')).useDock.getState(); d.dismiss(tabId); d.reveal(tabId); }, id);
+  await page.evaluate(async (tabId) => { const u = performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/src/editor/frame/dock.ts')).pop(), d = (await import(u)).useDock.getState(); d.dismiss(tabId); d.reveal(tabId); }, id);
   await page.waitForTimeout(200);
   check((await tabs()) === n - 1, 'a dismissed tab does not come back on its own');
-  await page.evaluate(async (tabId) => (await import('/src/editor/frame/dock.ts')).useDock.getState().show(tabId), id);
+  await page.evaluate(async (tabId) => (await import(performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/src/editor/frame/dock.ts')).pop())).useDock.getState().show(tabId), id);
   await page.waitForTimeout(200);
   check((await tabs()) === n, 'and does when it is ticked');
 

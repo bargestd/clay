@@ -224,12 +224,15 @@ What street life follows. Debug ▸ Street paths shows the paths already there.
 
 ## Bridges
 
-There are three kinds, and they are different things:
+The tray has every kind with its icon: drawn along a line (box girder, I-girders, flat slab), placed with a click (beam, arch, truss, suspension,
+cable-stayed), the six footbridges, the three interchanges, the tunnel. The options bar changes the kind before you place one, or of the one picked.
+
+Behind them are three things, and they are different:
 
 | Tool | What it is | How | Options |
 |---|---|---|---|
-| **Bridge** | The city's own kind: a line of nodes, each a pier with a deck height | Draw a line. An end on a road or another bridge takes its height. Ctrl/⌘-drag a node raises or lowers it | Width 3 to 30 m, Lanes 1 to 8, Clearance 2 to 20 m |
-| **Clay Bridge** | One solid bridge of a chosen structure, for drawn roads | Click, or ＋ Add Bridge. Its pillars drop to the ground. The Bridges tab gives it a road to carry | Type, Length 20 to 600 m, Width 4 to 28 m, Deck height −10 to 80 m, Rotation |
+| **Bridge** | The city's own kind: a line of nodes, each a pier with a deck height | Draw a line. An end on a road or another bridge takes its height. Ctrl/⌘-drag a node raises or lowers it | Deck, Width 3 to 30 m, Lanes 1 to 8, Clearance 2 to 20 m |
+| **Clay Bridge** | One solid bridge of a chosen structure, for drawn roads | Click, or ＋ Add Bridge. Its pillars drop to the ground. Its Properties give it a road to carry | Type, Length 20 to 600 m, Width 4 to 28 m, Deck height −10 to 80 m, Rotation |
 | **Footbridge** | A footbridge of a real design | Click a road; it spans it | Steel arch, Steel truss, Steel beams, Concrete girders, Slim concrete with curved ramps, Concrete box girder |
 
 **Tunnel**: click, or ＋ Add Tunnel; place it through a hill, then **Carve Approach**. The cut is a row under Sculpted ground.

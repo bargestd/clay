@@ -1,10 +1,13 @@
 // The game's own pieces of the status bar: where you are (while editing, when the HUD panel at the top hides: a pin
-// whose drop-up shows it on hover), and the quality switch that sat at the top of the page. One 2 Hz timer reads the
+// with the place's name, the rest in its drop-up), and the quality switch that sat at the top of the page. One 2 Hz timer reads the
 // flight while the drop-up is open; nothing here renders per frame. The night switch is the Sky's time of day now and
 // the trees' switch is in the Debug drop-up (Kobina, 15 Oct 2026). And the speaker: the game's sound on or off, kept in
 // this browser (src/sound/master.ts). Beside it the freeze frame: the scene stands still, the camera flies on. Before it
 // the camera: the game's or the editor's (Kobina, 25 Oct 2026).
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MENU_ITEM, type MenuItem } from '@sculptor/core/contextMenu';
+import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
+import { menuAt } from './dockFloat';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
 import { frozen, onFrozen, setFrozen } from '../../core/freeze';
 import { Icon } from '@sculptor/ui/icons';
@@ -27,26 +30,40 @@ function useReadout(on: boolean): FlightReadout | null {
   return on ? r : null;
 }
 
-/** where you are: a pin, and on hover a drop-up with the place, the street, the height and the position */
+/** the name of the place under the view, once a second; drawn again only when it changes */
+function usePlace(): string {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    const tick = () => { const r = host().readout(); setName(r.area || r.place || 'Greater Accra'); };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, []);
+  return name;
+}
+
+/** where you are, as the drawing has it (Kobina, 26 Dec 2026): a pin and the place's name; a click opens the rest as rows */
 export function LocationPin() {
-  const [open, setOpen] = useState(false);
-  const r = useReadout(open);
-  const where = r ? (r.place ? `${r.place}${r.area ? ', ' + r.area : ''}` : 'Greater Accra') : '';
+  const [open, setOpen] = useState(false), ref = useRef<HTMLSpanElement>(null);
+  const name = usePlace(), r = useReadout(open);
+  useDismissOnOutside(open, ref, () => setOpen(false));
+  const rows: [string, string][] = r ? [
+    ['Place', r.place ? `${r.place}${r.area ? ', ' + r.area : ''}` : 'Greater Accra'],
+    ['Height', `${Math.round(r.agl)} m`], ['Flying speed', `${Math.round(r.speed * 3.6)} km/h`],
+    ['Latitude', r.lat.toFixed(5)], ['Longitude', r.lon.toFixed(5).replace('-', '−')],
+    ['Buildings loaded', `${r.buildings.toLocaleString()} of ${r.totalBuildings.toLocaleString()}`],
+  ] : [];
   return (
-    <span className="status-tool loc-pin" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button type="button" className={`status-tool-btn ${open ? 'on' : ''}`} title="Where you are" onClick={() => setOpen(!open)}>
-        <Icon name="pin" size={14} />
+    <span className="status-tool loc-pin" ref={ref}>
+      <button type="button" className={`status-tool-btn fr-stn ${open ? 'on' : ''}`} title="Where you are" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="pin" size={14} /><span>{name}</span>
       </button>
       {open && r && (
-        <div className="status-dropup loc-drop" style={{ left: 0, right: 'auto' }}>
-          <div className="status-dropup-title"><Icon name="pin" size={14} /> {where}</div>
-          <div className="credits">
-            {r.detail.map((d) => <p key={d}>{d}</p>)}
-            <p><b>{Math.round(r.agl)}</b> m above the ground · {r.speed.toFixed(0)} m/s</p>
-            <p>{r.lat.toFixed(5)}°N {Math.abs(r.lon).toFixed(5)}°{r.lon < 0 ? 'W' : 'E'}</p>
-            <p>{r.buildings.toLocaleString()} of {r.totalBuildings.toLocaleString()} buildings loaded</p>
-            {r.notes.map((n) => <p key={n} className="loc-note">{n}</p>)}
-          </div>
+        <div className="status-dropup loc-drop" role="dialog" aria-label="Where you are">
+          <div className="status-dropup-title">Where you are</div>
+          <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          {r.detail.map((d) => <p key={d}>{d}</p>)}
+          {r.notes.map((n) => <p key={n} className="loc-note">{n}</p>)}
         </div>
       )}
     </span>
@@ -57,38 +74,20 @@ const PRESETS: { v: PresetName; label: string }[] = [
   { v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' },
 ];
 
-const CAMERAS: { v: CameraView; icon: string; label: string; note: string }[] = [
-  { v: 'game', icon: 'cam.game', label: 'Game camera', note: 'Follows you, on foot or at the wheel' },
-  { v: 'editor', icon: 'cam.editor', label: 'Editor camera', note: 'Flies free while the game runs on (its keys off)' },
+const CAMERAS: { v: CameraView; label: string; note: string }[] = [
+  { v: 'editor', label: 'Editor', note: 'Flies free while the game runs on (its keys off)' },
+  { v: 'game', label: 'Game', note: 'Follows you, on foot or at the wheel' },
 ];
 
-/** whose camera the view is: a drop-up with the game's and the editor's (src/game/game.ts CameraView) */
+/** whose camera the view is, by name, and a menu of the two (src/game/game.ts CameraView) */
 function CameraPick() {
-  const h = host(), cam = h.gameCamera;
-  const view = useSyncExternalStore(cam.on, cam.get);
-  const [open, setOpen] = useState(false);
-  const now = CAMERAS.find((c) => c.v === (view ?? 'editor'))!;
+  const cam = host().gameCamera, view = useSyncExternalStore(cam.on, cam.get), now = view ?? 'editor';
   return (
-    <span className="status-tool cam-pick">
-      {open && (
-        <div className="status-dropup cam-drop">
-          <div className="status-dropup-title"><Icon name="camera" size={14} /> Camera</div>
-          <div className="status-dropup-body cam-opts">
-            {CAMERAS.map((c) => (
-              <button key={c.v} type="button" className={`cam-opt ${now.v === c.v ? 'on' : ''}`} disabled={view === null && c.v === 'game'}
-                onClick={() => { cam.set(c.v); setOpen(false); }}>
-                <Icon name={c.icon} size={14} />
-                <span><b>{c.label}</b><small>{view === null && c.v === 'game' ? 'Not playing: the toolbar\'s Play starts the game' : c.note}</small></span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <button type="button" className={`status-tool-btn ${open ? 'on' : ''}`} title={`Camera: ${now.label.toLowerCase()} (click to switch)`}
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name={now.icon} size={14} />
-      </button>
-    </span>
+    <button type="button" className="status-tool-btn fr-stn cam-pick" title="Camera" aria-haspopup="menu" onClick={(e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menuAt([{ id: 'camera', items: CAMERAS.map((c) => ({ kind: MENU_ITEM.RADIO, id: c.v, label: `${c.label} camera`, checked: now === c.v, hint: c.note,
+        disabled: view === null && c.v === 'game' ? 'Press Play first' : undefined, run: () => cam.set(c.v) }) as MenuItem) }], { x: r.left, y: r.top - 6 });
+    }}><Icon name="fr.camera" size={14} /><span>{CAMERAS.find((c) => c.v === now)!.label}</span></button>
   );
 }
 
