@@ -108,7 +108,29 @@ Flying itself is not built either (`docs/PROGRESS.md` puts it last, at Kobina's 
 | Our own map of walkable ground, in Rust, by chunk | The ground and solids are already made that way | Ready-made Recast as it is: it is C++. Its method is still worth following |
 | Recovery is a reload in place first, a full rebuild later | Small, and it gives the work back | Rebuilding every picture and shape on day one |
 
+## Next: small wins first
+
+27 Dec 2026, looked for again in the code after the eleven were built. All are small (days). The most useful first; the first two protect everybody's work.
+
+| | Feature | Why now |
+|---|---|---|
+| 1 | Saving by itself, and getting work back after a crash | Edits go only into the page until Save. Closing the tab or a crash loses them, with no word. |
+| 2 | Stopping an old tab from saving over newer work | A Save writes the whole world file without looking whether it is newer than the tab. Several sessions share that file every day. |
+| 3 | Checks that run by themselves | About 40 check scripts and no one command. First part only: one command that runs them, two browsers at a time, and prints pass or fail. |
+| 4 | Camera shake and camera areas | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
+| 5 | Changing the keys, and a gamepad that shakes | The keys are fixed in `src/game/input.ts`. The Settings panel and the editor's key window are there to build on. |
+| 6 | Photo mode | Freezing and the free camera exist. Missing: a way in from the pause menu, and saving the picture. |
+| 7 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |
+| 8 | A check for broken links between things | Tables, panels, areas and graphs now name one another, so a renamed one can break another quietly. A list of what points nowhere. |
+| 9 | Subtitles | Panels can draw them now. Worth it once someone speaks a line. |
+| 10 | Help and first steps | A few panels and areas: how to walk, drive and pause. Can be made in the editor with no code. |
+
+After these, the larger ones worth most: **the city back after a graphics reset** (M; nothing watches for it), **prefabs** (M), then **missions** (L), whose
+parts (areas, saves, panels, tables) are now there.
+
 ## The plan
+
+As planned on 26 Dec; what is marked **done** above is behind us.
 
 Sizes are guesses by the pace of the sessions so far: S is days, M a week or two, L several weeks. Each new system still asks Kobina about research first, and goes through the speed gate.
 

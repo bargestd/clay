@@ -53,7 +53,29 @@
 | 7 | Playing together | missing | L |
 | 7 | Players making their own | missing | L |
 
+## Next: small wins first
+
+27 Dec 2026, looked for again in the code after the eleven were built. All are small (days). The most useful first; the first two protect everybody's work.
+
+| | Feature | Why now |
+|---|---|---|
+| 1 | Saving by itself, and getting work back after a crash | Edits go only into the page until Save. Closing the tab or a crash loses them, with no word. |
+| 2 | Stopping an old tab from saving over newer work | A Save writes the whole world file without looking whether it is newer than the tab. Several sessions share that file every day. |
+| 3 | Checks that run by themselves | About 40 check scripts and no one command. First part only: one command that runs them, two browsers at a time, and prints pass or fail. |
+| 4 | Camera shake and camera areas | Crashes, blasts and hard landings felt; the gamepad shakes with them. Trigger areas now exist, so an area can also set the camera. With a switch in Settings. |
+| 5 | Changing the keys, and a gamepad that shakes | The keys are fixed in `src/game/input.ts`. The Settings panel and the editor's key window are there to build on. |
+| 6 | Photo mode | Freezing and the free camera exist. Missing: a way in from the pause menu, and saving the picture. |
+| 7 | Choosing the right quality by itself | Today a touch screen gets Low and everything else High. A short test at the first start would choose among all four. |
+| 8 | A check for broken links between things | Tables, panels, areas and graphs now name one another, so a renamed one can break another quietly. A list of what points nowhere. |
+| 9 | Subtitles | Panels can draw them now. Worth it once someone speaks a line. |
+| 10 | Help and first steps | A few panels and areas: how to walk, drive and pause. Can be made in the editor with no code. |
+
+After these, the larger ones worth most: **the city back after a graphics reset** (M; nothing watches for it), **prefabs** (M), then **missions** (L), whose
+parts (areas, saves, panels, tables) are now there.
+
 ## The order
+
+As planned on 26 Dec; what is marked **done** above is behind us.
 
 1. **Safe** (M). Edits kept in the browser every few seconds and offered back; a warning on closing; an old tab stopped before it saves over newer work; faults written to one list; the city back after a graphics reset; one command for every check. *Done when:* Kill the browser mid-edit and the work is offered back. Force a reset and the view returns. One command prints pass or fail.
 2. **One small mission, start to end** (L). Carry a passenger from Kotoka to Osu: a start, a goal, a way to fail, a saved result. With it, the pause menu, volumes, changeable keys and subtitles, all drawn with one set of screen parts. All words go in one table from the first day. *Done when:* A second mission is made in the editor with no new code.
