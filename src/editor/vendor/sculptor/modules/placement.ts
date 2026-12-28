@@ -13,6 +13,7 @@ import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
 import { registry } from '@sculptor/core/moduleRegistry';
 import { placeArmedAsset } from '../../../modules/placedAssets';
+import { placeSubstation } from '../../../modules/substations';
 
 export const PLACE_TOOLS = new Set<ToolId>([
   'place.plant',
@@ -24,6 +25,7 @@ export const PLACE_TOOLS = new Set<ToolId>([
   'place.tunnel',
   'place.text',
   'place.light',
+  'place.substation',
   'place.fx',
   'place.sound',
   'place.streetlight',
@@ -64,6 +66,7 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
 
 /** Create + add the entity for `tool` at a terrain world point (y = surface). */
 export function placeAtPoint(tool: ToolId, x: number, y: number, z: number) {
+  if (tool === 'place.substation') { placeSubstation([x, y, z]); return; }
   if (tool === 'place.asset') { placeArmedAsset([x, y, z]); return; }
   const kind = TOOL_KIND[tool];
   const mod = kind ? registry.all().find((m) => m.kind === kind || m.kinds?.includes(kind as never)) : undefined;

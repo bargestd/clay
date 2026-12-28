@@ -83,5 +83,8 @@ hub.append(
   family('The people', 'The street\'s own people, one motion at a time, on bare ground.', [
     { title: 'Motions', blurb: 'Every way the street walks, stands, drinks, dances and sits, on all ten bodies side by side: a seat as high as you like, the legs crossed or not, what is in the hands.', tests: ['Seats from 34 to 80 cm', 'Eighteen ways to have the legs', 'Glass, bottle and phone in the hand'], href: '/playground/hold.html' },
   ]),
+  family('Power', 'The high-voltage grid, on open ground.', [
+    { title: 'Power grid', blurb: 'Lattice towers in eight shapes, the wires between them, and substations laid out from a few settings: how many lines, which transformers, by cable or overhead. Every tower and every device in a yard can be picked, moved or taken out.', tests: ['Towers for one line and two', 'Tabora No. 2 and a 161 kV yard', 'Lines that end on a yard\'s gantry', 'Floodlights at night', 'What an agent calls'], href: '/playground/grid.html' },
+  ]),
   family('Places', 'One place at a time, in the game\'s materials, nothing of the city round it.', [{ title: 'Beach bars', blurb: 'Any bar of Labadi or Laboma, by day or at night, from its counter, its shelves and the sand.', tests: ['The preset views', 'Day and night', 'A bar just built (&model=)'], href: '/playground/bar.html' }]),
 );

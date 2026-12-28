@@ -43,6 +43,9 @@ import { polesOf, type PowerLinePlace, type PowerLines } from '../../render/powe
 import { polesAlong } from '../../gen/place/lines';
 import { CITY_POLE_H, cityWiresAt, lookOf, POLE_SPECS, type PoleKind, type WireArrange } from '../../data/powerLines';
 import { PROP } from '../../render/props';
+import { baysOf, towerOf, type TowerLook } from '../../render/grid/city';
+import { TOWERS, type NodeOwn, type TowerKind } from '../../render/grid/doc';
+import { useTools } from '../tools';
 
 const GROUP = 'g:powerlines';
 const isLine = (e: EntityBase) => e.kind === 'powerline';
@@ -88,6 +91,7 @@ export function recOf(e: EntityBase): PowerLinePlace {
   }
   const lamps = ((d.lamps as number[] | undefined) ?? []).filter((i) => i >= 0 && i < pts.length);
   if (lamps.length && kind !== 'pylon') { r.lamps = lamps; if (d.lampSide === -1) r.lampSide = -1; }
+  if (kind === 'pylon' && d.grid && Object.keys(d.grid).length) r.grid = d.grid as TowerLook;
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -112,8 +116,8 @@ function lineEntity(r: PowerLinePlace, id = `pwr:${r.id}`, city?: CityRun): Enti
     data: {
       local: q.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), ...(gaps.length ? { gaps: [...gaps] } : {}),
       // (the spacing a line's poles are filled in to, drawn or with Fill in poles: its pole's own)
-      interval: POLE_SPECS[look.kind].interval, height: r.height, timber: !!r.timber,
-      pole: look.kind, arrange: look.arrange, wires: look.wires, lamps, lampSide: r.lampSide ?? 1,
+      interval: look.kind === 'pylon' ? TOWERS[towerOf(r)].span_m : POLE_SPECS[look.kind].interval, height: r.height, timber: !!r.timber,
+      pole: look.kind, arrange: look.arrange, wires: look.wires, lamps, lampSide: r.lampSide ?? 1, ...(r.grid ? { grid: r.grid } : {}),
       ...(city ? { city: { poles: city.refs, rec0: '' } } : {}),
     },
   });
@@ -133,11 +137,34 @@ function flush(): void {
 
 /** the ground under the lines changed (sculpting): their poles stand on it again */
 export function linesGroundChanged(): void { drawer?.rebuild(); }
+/** what a line's towers came to, as drawn (src/render/grid/city.ts told) */
+export const towersTold = (e: EntityBase): { heights: number[]; clear: number[] } | null => drawer?.grid?.told(pidOf(e)) ?? null;
+export { baysOf, towerOf };
 
 /** a new line's look: the commonest pole in Accra, timber, with the street mains on it one above another */
 function newLine(id: string, x: number, y: number, pts: Pt[]): PowerLinePlace {
-  const s = POLE_SPECS.wood;
-  return { id, x, y, turn: 0, poles: pts.length, height: s.height, pts, pole: 'wood', arrange: s.arrange, wires: s.wires };
+  const { interval: _, ...s } = newKind();
+  return { id, x, y, turn: 0, poles: pts.length, pts, ...s };
+}
+
+/** what a line of steel towers starts with: the kind's own voltage, two wires a phase on the wide one */
+const startLook = (tower: TowerKind): TowerLook => ({ tower, ...(tower === 'delta' ? { kv: 330 as const, twin: true } : tower === 'low' || tower === 'terminal' ? { kv: 33 as const } : {}) });
+/** the kind the Power Line tool draws next, as a new line's record has it */
+function newKind(): { pole: PoleKind; height: number; interval: number; arrange: WireArrange; wires: number; grid?: TowerLook } {
+  const t = useTools.getState().lineKind as TowerKind | 'poles', s = POLE_SPECS[t in TOWERS ? 'pylon' : 'wood'];
+  if (!(t in TOWERS)) return { pole: 'wood', height: s.height, interval: s.interval, arrange: s.arrange, wires: s.wires };
+  const w = TOWERS[t as TowerKind];
+  return { pole: 'pylon', height: w.height_m, interval: w.span_m, arrange: s.arrange, wires: s.wires, grid: startLook(t as TowerKind) };
+}
+/** a line's nodes for another spacing: the ones on a straight run let go, then filled in to `iv` (street poles made into towers) */
+export function respaced(p: Path, iv: number): { path: Path; added: number } {
+  const parts = partsOf(p.q, p.gaps).map((part) => part.filter((b, k) => {
+    const a = part[k - 1], c = part[k + 1];
+    if (!a || !c) return true;
+    const u = Math.atan2(b[1] - a[1], b[0] - a[0]), v = Math.atan2(c[1] - b[1], c[0] - b[0]);
+    return Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))) > 0.09;
+  }));
+  return filledIn(fromParts(parts), iv);
 }
 
 /**
@@ -158,7 +185,7 @@ export function filledIn(p: Path, iv: number): { path: Path; added: number } {
 
 /** Clay's createPowerline: a line 96 m long east-west through the point, a pole each 40 m at most */
 export function createPowerLine(pos: readonly number[]): EntityBase {
-  const x = pos[0], y = -pos[2], q = filledIn({ q: [[x - 48, y], [x + 48, y]], gaps: [] }, POLE_SPECS.wood.interval).path.q;
+  const x = pos[0], y = -pos[2], iv = newKind().interval, w = iv > 100 ? iv / 2 : 48, q = filledIn({ q: [[x - w, y], [x + w, y]], gaps: [] }, iv).path.q;
   return lineEntity(newLine(nextId('pwr'), x, y, q));
 }
 
@@ -169,6 +196,15 @@ function lampsOn(q: readonly Pt[], old: readonly Pt[], lamps: readonly number[])
   return q.flatMap(([x, y], i) => (had.some(([a, b]) => Math.hypot(a - x, b - y) < 0.3) ? [i] : []));
 }
 
+/** the towers' own (TowerLook.own) once a line's nodes are `q`: kept by the node it stood on, dropped with it */
+function ownOn(q: readonly Pt[], old: readonly Pt[], look: TowerLook | undefined): TowerLook | undefined {
+  if (!look?.own || q.length === old.length) return look;
+  const own: Record<number, NodeOwn> = {};
+  for (const [k, o] of Object.entries(look.own)) { const a = old[Number(k)], i = a ? q.findIndex(([x, y]) => Math.hypot(a[0] - x, a[1] - y) < 0.3) : -1; if (i >= 0) own[i] = o; }
+  const { own: _, ...rest } = look;
+  return Object.keys(own).length ? { ...rest, own } : rest;
+}
+
 /** a line's points set from its nodes, with where it is broken when `gaps` is given (the history step is the caller's);
  *  its lamps stay on their nodes (a node added or taken out: on the nodes still where a lamp's was) */
 const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
@@ -177,6 +213,7 @@ const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
   const lamps = (cur.data.lamps as number[] | undefined) ?? [];
   const old = linePts(cur), next = lamps.length && q.length !== old.length ? lampsOn(q, old, lamps) : lamps;
   const data: Record<string, unknown> = { ...cur.data, local: localOf(cur, q), lamps: next };
+  if (data.grid) data.grid = ownOn(q, old, data.grid as TowerLook);
   if (gaps) { if (gaps.length) data.gaps = gaps; else delete data.gaps; }
   useEditor.getState().updateEntity(id, { data });
 };
@@ -189,6 +226,7 @@ function lineLike(e: EntityBase, q: Pt[], gaps: number[] = [], also: readonly En
     id: nextId('pwr'), x: q[0][0], y: q[0][1], turn: 0, poles: q.length, height: Number(d.height ?? spec.height), pts: q, ...(gaps.length ? { gaps } : {}),
     pole: kind, arrange: (d.arrange as WireArrange | undefined) ?? spec.arrange, wires: Number(d.wires ?? spec.wires),
     ...(d.timber ? { timber: true } : {}), ...(d.lampSide === -1 ? { lampSide: -1 as const } : {}),
+    ...(kind === 'pylon' && d.grid ? { grid: ownOn(q, linePts(e), d.grid as TowerLook) } : {}),
   };
   const lamps = [e, ...also].flatMap((x) => (x.kind === 'powerline' ? lampsOn(q, linePts(x), (x.data.lamps as number[] | undefined) ?? []) : []));
   if (lamps.length && kind !== 'pylon') r.lamps = [...new Set(lamps)].sort((a, b) => a - b);
@@ -212,7 +250,7 @@ export const powerLinePath = definePath({
   gaps: (e) => lineGaps(e),
   make(q, gaps, look) {
     if (look) return lineLike(look, q, gaps);
-    return lineEntity(newLine(nextId('pwr'), q[0][0], q[0][1], filledIn({ q: [...q], gaps }, POLE_SPECS.wood.interval).path.q));
+    return lineEntity(newLine(nextId('pwr'), q[0][0], q[0][1], filledIn({ q: [...q], gaps }, newKind().interval).path.q));
   },
   city: (e) => isCity(e),
   merge: {
@@ -225,14 +263,15 @@ export const powerLinePath = definePath({
   draw: {
     tool: 'place.powerline',
     done(q) {
-      const f = filledIn({ q: [...q], gaps: [] }, POLE_SPECS.wood.interval);
+      const iv = newKind().interval, what = iv > 100 ? 'towers' : 'poles', f = filledIn({ q: [...q], gaps: [] }, iv);
       useEditor.getState().addEntity(lineEntity(newLine(nextId('pwr'), q[0][0], q[0][1], f.path.q)), true, 'Draw power line');
-      if (f.added) useEditor.getState().setStatus(`Power line drawn: ${f.path.q.length} poles, ${f.added} of them put in so none is more than ${POLE_SPECS.wood.interval} m from the next · each pole is a node: drag one, double-click the line to add one, a node to take it out`);
+      if (f.added) useEditor.getState().setStatus(`Power line drawn: ${f.path.q.length} ${what}, ${f.added} of them put in so none is more than ${iv} m from the next · each is a node: drag one, double-click the line to add one, a node to take it out`);
     },
   },
-  lift: (e) => Number(e.data.height ?? 9),
+  // (a line of towers is drawn at their feet: its wires are 30 m up and hang far under its nodes' heights)
+  lift: (e) => (e.data.pole === 'pylon' ? 0.4 : Number(e.data.height ?? 9)),
   // (a click on a pole or a wire: within a metre and a half of its line on the map)
-  bodyReach: () => 1.5,
+  bodyReach: (e) => (e.data.pole === 'pylon' ? 8 : 1.5),
   duplicable: () => true,
   off: { round: 'a pole stands on each node: a rounded corner would be a run of poles a few centimetres apart' },
 });

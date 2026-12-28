@@ -611,8 +611,17 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">power line</span>
+        <KindButton tool="place.powerline" value={t.lineKind} onChange={(v) => t.set({ lineKind: v })} />
         <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
-        <Hint>click along the ground · Enter or a double-click ends it, Esc drops it, Backspace takes a point back · a pole on each point and between them at most 24 m apart · then its nodes reshape it, the gizmo moves and turns it, Properties sets its spacing, height and pole</Hint>
+        <Hint>click along the ground · Enter or a double-click ends it, Esc drops it, Backspace takes a point back · a pole or a tower on each point, and more between them where they are too far apart · then its nodes reshape it, the gizmo moves and turns it, Properties sets its spacing, height and pole</Hint>
+      </>
+    );
+  } else if (tool === 'place.substation') {
+    content = (
+      <>
+        <span className="to-name">substation</span>
+        <KindButton tool="place.substation" value={t.yardKind} onChange={(v) => t.set({ yardKind: v })} />
+        <Hint>click the ground: its middle goes there, with its walls, gate and gravel · the gizmo moves and turns it whole · a click on a part of the picked one picks that part: drag it, or Properties</Hint>
       </>
     );
   } else if (tool === 'place.asset') {

@@ -22,7 +22,7 @@ const ICON: Record<string, string> = { save: 'check', undo: 'undo', redo: 'redo'
 const ALSO: Record<string, string> = {
   'tool:sculpt.raise': 'hill mountain up', 'tool:sculpt.lower': 'dig hole down', 'tool:rotate': 'rotate spin', 'tool:scale': 'scale resize bigger smaller', 'tool:move': 'translate drag', 'tool:place.signal': 'signal lights junction',
   'tool:place.streetlight': 'lamp post', 'tool:marking.draw': 'line paint zebra', 'tool:drain.draw': 'gutter', 'tool:place.fx': 'particles', 'tool:place.vegetation': 'forest trees bush', 'tool:place.plant': 'tree flower', 'tool:pavement.draw': 'sidewalk footway',
-  'tool:place.powerline': 'electric cable pole', 'tool:place.text': 'name writing', 'tool:place.water': 'pond pool lagoon', delete: 'remove', settings: 'preferences options keymap shortcuts', assets: 'models library things objects', list: 'entities layers', save: 'write keep',
+  'tool:place.powerline': 'electric cable pole', 'tool:place.substation': 'transformer switchyard ecg gridco power station electricity', 'tool:place.text': 'name writing', 'tool:place.water': 'pond pool lagoon', delete: 'remove', settings: 'preferences options keymap shortcuts', assets: 'models library things objects', list: 'entities layers', save: 'write keep',
 };
 
 function rows(): Row[] {

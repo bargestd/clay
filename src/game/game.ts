@@ -81,6 +81,8 @@ export interface GameOptions {
   ads?: () => { version: number; solid(): Float32Array } | null;
   /** the telecom masts (src/render/masts.ts), solid to the game */
   masts?: () => { version: number; solid(): Float32Array } | null;
+  /** the high-voltage grid's towers (src/render/grid/city.ts), solid to the game */
+  grid?: () => { version: number; solid(): Float32Array } | null;
   /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
   trade?: () => { version: number; cityVersion: number; solid(): Float32Array; citySolid(x0: number, y0: number, x1: number, y1: number): Float32Array; knocked(x: number, y: number): void } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
@@ -295,6 +297,7 @@ export class GameMode {
   private powerV = -1;
   private adsV = -1;
   private mastsV = -1;
+  private gridV = -1;
   private tradeV = -1;
   private standsV = 0;
   private craftV = -1;
@@ -542,6 +545,12 @@ export class GameMode {
       this.mastsV = tm.version;
       const r = tm.solid();
       this.send({ type: 'masts', r }, [r.buffer]);
+    }
+    const hv = this.o.grid?.();
+    if (hv && hv.version !== this.gridV && this.worker) {
+      this.gridV = hv.version;
+      const r = hv.solid();
+      this.send({ type: 'grid', r }, [r.buffer]);
     }
     const ts = this.o.trade?.();
     if (ts && ts.version !== this.tradeV && this.worker) {

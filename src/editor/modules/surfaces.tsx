@@ -23,6 +23,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { filletCorner, inside, type Pt } from '../draw';
 import { definePath } from '../pathKind';
+import { within, yardOver, yardOwner, type Owner } from '../yardFrame';
 import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
@@ -285,17 +286,21 @@ function drawnRec(e: EntityBase): SurfArea {
   if (Number(e.data.sk) === 4 || Number(e.data.sk) === 2) r.sk = Number(e.data.sk);
   if (!shown(e)) r.hidden = true;
   if (e.name !== (r.raised ? 'Pavement' : 'Surface')) r.name = e.name;
+  const yard = yardOver(e);
+  if (yard) r.yard = yard;
   return r;
 }
 
-function drawnEntity(r: SurfArea): EntityBase {
+/** `about`: what it is filed under, where that has no row yet (a substation being placed) */
+export function drawnEntity(r: SurfArea, about?: Owner): EntityBase {
   const o = r.rings[0];
   let cx = 0, cy = 0;
   for (const [x, y] of o) { cx += x / o.length; cy += y / o.length; }
   const loc = (q: Pt[]) => q.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]);
+  const h = host().terrain.heightAt(cx, cy), m = about ?? yardOwner(r.yard), at = m ? within(m, cx, cy, h) : null;
   return entity({
-    id: `dsurf:${r.id}`, name: r.name ?? (r.raised ? 'Pavement' : 'Surface'), kind: 'surface', parentId: DRAWN,
-    position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
+    id: `dsurf:${r.id}`, name: r.name ?? (r.raised ? 'Pavement' : 'Surface'), kind: 'surface', parentId: m?.row ?? DRAWN,
+    position: at?.position ?? [cx, h, -cy], ...(at ? { rotation: at.rotation } : {}), visible: !r.hidden || !!m?.hidden,
     data: { drawn: true, local: loc(o), holes: r.rings.slice(1).map(loc), mat: r.mat, raised: !!r.raised, keep: !!r.keep, pave: r.pave ?? null, ...(r.sk ? { sk: r.sk } : {}) },
   });
 }

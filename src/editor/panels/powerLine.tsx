@@ -6,7 +6,9 @@ import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { setData, setDataStep } from '../ui/props';
 import { button, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
-import { filledIn, powerLinePath, recOf } from '../modules/powerLines';
+import { filledIn, powerLinePath, recOf, respaced } from '../modules/powerLines';
+import { towerItems } from './towers';
+import { TOWERS } from '../../render/grid/doc';
 import { gapsIn } from '../paths';
 import type { Pt } from '../draw';
 import { ARRANGE_LABELS, ARRANGES, layoutOf, POLE_KINDS, POLE_SPECS, type PoleKind, type WireArrange } from '../../data/powerLines';
@@ -22,6 +24,12 @@ function setMany(e: EntityBase, patch: Record<string, unknown>, label: string): 
 /** another kind of pole: its usual height, wires and arrangement with it, the spacing kept where the kind allows it */
 function setKind(e: EntityBase, kind: PoleKind): void {
   const s = POLE_SPECS[kind], iv = Number(e.data.interval);
+  if (kind === 'pylon' && e.data.pole !== 'pylon') {
+    // (towers stand hundreds of metres apart: the street poles on a straight run are let go)
+    const local = (e.data.local as Pt[] | undefined) ?? [], w = TOWERS.three, f = respaced({ q: local.map(([u, v]) => [u, v] as Pt), gaps: gapsIn(e.data, local.length) }, w.span_m).path;
+    setMany(e, { pole: kind, height: w.height_m, arrange: s.arrange, wires: s.wires, interval: w.span_m, local: f.q, gaps: f.gaps, lamps: [] }, 'Pole');
+    return;
+  }
   setMany(e, {
     pole: kind, height: s.height, arrange: s.arrange, wires: s.wires,
     interval: iv >= s.iRange[0] && iv <= s.iRange[1] ? iv : s.interval,
@@ -70,6 +78,9 @@ function fillIn(e: EntityBase): void {
 
 /** a line's pane: its poles, its wires, its lamps, then its path */
 export function powerLinesPanel(e: EntityBase): Items {
+  // (a line of steel towers has a pane of its own, the pole's kind in it to change back)
+  const steel = towerItems(e, (v) => setKind(e, v as PoleKind), () => fillIn(e));
+  if (steel) return steel;
   const d = e.data, r = recOf(e), kind = (d.pole as PoleKind | undefined) ?? 'city', spec = POLE_SPECS[kind];
   const arrange = (d.arrange as WireArrange | undefined) ?? spec.arrange, wires = Math.min(spec.maxWires, Number(d.wires ?? spec.wires));
   const n = r.pts?.length ?? 2, lamps = (d.lamps as number[] | undefined) ?? [], mode = lampMode(lamps, n), city = e.id.startsWith('cpl:');

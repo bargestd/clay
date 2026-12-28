@@ -14,6 +14,7 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
+import { within, yardOver, yardOwner, type Owner } from '../yardFrame';
 import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
@@ -135,22 +136,28 @@ export function gateBack(e: EntityBase): void {
 export const gateEdited = (e: EntityBase): boolean => !isPlacedGate(e) && !!editsOf(String(e.data.block))?.[Number(e.data.j)];
 
 // ------------------------------------------------------------------ placed gates
+/** a placed gate's record id: its row's (a copy made with Duplicate has a row id of its own) */
+const gateId = (e: EntityBase): string => (e.id.startsWith('pgate:') ? e.id.slice(6) : e.id);
 function placedRec(e: EntityBase): GatePlace {
   const w = worldOf(e), d = e.data;
-  const r: GatePlace = { id: e.id.slice(6), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), hd: +hdOf(w.rotationY).toFixed(1), w: +Number(d.w).toFixed(2), h: +Number(d.h).toFixed(2), look: Number(d.look) };
+  const r: GatePlace = { id: gateId(e), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), hd: +hdOf(w.rotationY).toFixed(1), w: +Number(d.w).toFixed(2), h: +Number(d.h).toFixed(2), look: Number(d.look) };
   if (d.colour) r.colour = String(d.colour);
   if (d.trim && d.trim !== d.colour) r.trim = String(d.trim);
   if (d.piers === false) r.piers = false;
   if (d.lamps) r.lamps = true;
   if (!shown(e)) r.hidden = true;
   if (e.name !== 'Gate') r.name = e.name;
+  const yard = yardOver(e);
+  if (yard) r.yard = yard;
   return r;
 }
 
-function placedEntity(r: GatePlace): EntityBase {
+/** `about`: what it is filed under, where that has no row yet (a substation being placed) */
+export function placedEntity(r: GatePlace, about?: Owner): EntityBase {
+  const h = host().terrain.heightAt(r.x, r.y), m = about ?? yardOwner(r.yard), at = m ? within(m, r.x, r.y, h, turnOf(r.hd)) : null;
   return entity({
-    id: `pgate:${r.id}`, name: r.name ?? 'Gate', kind: 'gate', parentId: PLACED,
-    position: [r.x, host().terrain.heightAt(r.x, r.y), -r.y], rotation: [0, turnOf(r.hd), 0], visible: !r.hidden,
+    id: `pgate:${r.id}`, name: r.name ?? 'Gate', kind: 'gate', parentId: m?.row ?? PLACED,
+    position: at?.position ?? [r.x, h, -r.y], rotation: at?.rotation ?? [0, turnOf(r.hd), 0], visible: !r.hidden || !!m?.hidden,
     data: { placed: true, w: r.w, h: r.h, look: placedLook(r), colour: r.colour ?? '', trim: r.trim ?? '', piers: r.piers !== false, lamps: !!r.lamps },
   });
 }
@@ -302,7 +309,7 @@ export function gatesModule(): AccraModule {
     },
     removed(e) {
       if (!isGate(e) || teardown.on) return;
-      if (isPlacedGate(e)) writePlaced(null, e.id.slice(6)); else writeCity({ ...e, visible: false });
+      if (isPlacedGate(e)) writePlaced(null, gateId(e)); else writeCity({ ...e, visible: false });
     },
     gizmo: (e) => (isGate(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true, turn: true } : null),
     bounds(e, out) {

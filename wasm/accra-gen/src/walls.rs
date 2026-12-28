@@ -165,6 +165,8 @@ const B_SECOND: f64 = 0.16;
 const B_BOTTOM: f64 = 0.12;
 const B_BAR: f64 = 0.016;
 const B_EVERY: f64 = 0.13;
+/// the low wall under one: faded cream render (linear, as the walls' colours are)
+const LOW_WALL: [u8; 3] = [176, 130, 82];
 
 /// the balustrade's proportions, as shares of its height (to the top of the rail; 1 m as drawn): the plinth's top, the
 /// rail's underside; its piers' spacing and width, the balusters' spacing (m) and their profile (over their own height: a
@@ -794,7 +796,7 @@ impl Walls {
         }
         match mat {
             BALUSTRADE | RAILING => self.pier_line(px),
-            BARRIER => self.barrier_line(px),
+            BARRIER => self.barrier_line(px, if o.plinth > 0.05 { o.plinth.clamp(0.25, 1.2) } else { 0.0 }),
             CHAIN | WELDED => {
                 let s = &mut self.m.s;
                 (s.wire, s.plinth, s.rails, s.gate, s.gate_at) = (wire_of(s.c), o.plinth, o.rails, o.gate, o.gate_at.unwrap_or([0.0; 2]));
@@ -880,10 +882,11 @@ impl Walls {
     }
 
     /// a metal barrier: posts at both ends and evenly between; between them a top rail, a second rail under it and a bottom
-    /// rail, following the line's points and the ground; close upright bars from the bottom rail to the second
-    fn barrier_line(&mut self, px: &[P2]) {
-        let (h, c, n) = (self.m.s.h.max(0.6).min(2.0), self.m.s.c, px.len());
-        let (r1, r2, rb) = (h - B_RAIL, h - B_SECOND - B_RAIL / 2.0, B_BOTTOM - B_RAIL / 2.0);
+    /// rail, following the line's points and the ground; close upright bars from the bottom rail to the second. `low`: on a
+    /// cream rendered wall this high (0: on the ground; the substation at Tabora No. 2), the height the whole's
+    fn barrier_line(&mut self, px: &[P2], low: f64) {
+        let (h, c, n) = (self.m.s.h.max(0.6 + low).min(2.0 + low), self.m.s.c, px.len());
+        let (r1, r2, rb) = (h - B_RAIL, h - B_SECOND - B_RAIL / 2.0, low + B_BOTTOM - B_RAIL / 2.0);
         let mut at = vec![0.0];
         for s in 0..n - 1 { at.push(at[s] + hyp(px[s + 1][0] - px[s][0], px[s + 1][1] - px[s][1])); }
         let total = at[n - 1];
@@ -902,13 +905,14 @@ impl Walls {
             if at[s + 1] - at[s] < 0.02 || self.m.g.cut((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) { continue; }
             let (ga, gb) = (self.m.g.at(a[0], a[1]), self.m.g.at(b[0], b[1]));
             for (h0, h1) in [(r1, h), (r2, r2 + B_RAIL), (rb, rb + B_RAIL)] { self.rail(Rail { a, b, ga, gb, h: [h0, h1, h0, h1], t: B_RAIL, c }); }
+            if low > 0.0 { let f = std::mem::replace(&mut self.m.fin, 0); self.rail(Rail { a, b, ga, gb, h: [-0.25, low, -0.25, low], t: 0.2, c: LOW_WALL }); self.m.fin = f; }
         }
         // the posts, and the upright bars between them
         let np = jround(total / B_POST).max(1.0);
         let step = total / np;
         for i in 0..=np as usize {
             let (p, t) = point(i as f64 * step);
-            if !self.m.g.cut(p[0], p[1]) { let g = self.m.g.at(p[0], p[1]); self.m.cuboid(p, t, B_POST_W, B_POST_W, g, -0.15, h + 0.01, c); }
+            if !self.m.g.cut(p[0], p[1]) { let g = self.m.g.at(p[0], p[1]); self.m.cuboid(p, t, B_POST_W, B_POST_W, g, low - 0.15, h + 0.01, c); }
         }
         let k = jround(total / B_EVERY).max(1.0);
         for i in 0..k as usize {

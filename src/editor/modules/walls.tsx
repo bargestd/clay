@@ -19,6 +19,7 @@ import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '.
 import type { Pt } from '../draw';
 import { gapsIn } from '../paths';
 import { definePath } from '../pathKind';
+import { yardOver, yardOwner, type Owner } from '../yardFrame';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { cityShown } from './cityLayers';
@@ -205,18 +206,21 @@ function drawnRec(e: EntityBase): WallLine {
   if (!shown(e)) r.hidden = true;
   if (e.name !== wallNameOf(r.mat)) r.name = e.name;
   if (mast) r.mast = mast;
+  const yard = yardOver(e);
+  if (yard) r.yard = yard;
   return r;
 }
 
-function drawnEntity(r: WallLine): EntityBase {
+/** a drawn wall's row; `about`: what it is filed under, where that has no row yet (a substation being placed) */
+export function drawnEntity(r: WallLine, about?: Owner): EntityBase {
   let cx = 0, cy = 0;
   for (const [x, y] of r.pts) { cx += x; cy += y; }
   cx /= r.pts.length; cy /= r.pts.length;
-  const g = host().terrain.heightAt(cx, cy), m = r.mast ? mastAt(r.mast) : null;
+  const g = host().terrain.heightAt(cx, cy), m = about ?? (r.mast ? mastAt(r.mast) : yardOwner(r.yard));
   const c = m ? Math.cos(m.turn) : 1, s = m ? Math.sin(m.turn) : 0, dx = cx - (m?.x ?? 0), dz = -cy - (m?.z ?? 0);
   return entity({
     id: `dwall:${r.id}`, name: r.name ?? wallNameOf(r.mat), kind: 'wall', parentId: m?.row ?? DRAWN,
-    // (a mast's fence is filed under it, its place and turn the mast's own; hidden with it, it is not hidden itself)
+    // (a mast's fence, a substation's walls: filed under it, its place and turn the mast's own; hidden with it, it is not hidden itself)
     position: m ? [dx * c - dz * s, g - m.y, dx * s + dz * c] : [cx, g, -cy], rotation: [0, m ? -m.turn : 0, 0], visible: !r.hidden || !!m?.hidden,
     // (to the mm, as a reshape's: its corners come back to the cm they were saved at, which rounding both to the cm
     // could move by one)

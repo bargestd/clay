@@ -72,8 +72,8 @@ export function wallsPanel(e: EntityBase): Items {
         Number(d.taperB ?? 0) > 0 && slider('End taper (m)', Number(d.taperB), [0.5, TAPER_RANGE[1], 0.1], (v) => setData(e.id, 'taperB', v),
           { history: 'Barrier taper', hint: 'How far along the barrier its top slopes down' }),
       ].filter(Boolean) as Items),
-      Number(d.mat) === WALL_MAT.welded && sub('Low wall', [
-        toggle('On a low brick wall', Number(d.plinth ?? 0) > 0, (v) => setDataStep(e.id, 'plinth', v ? PLINTH_DEFAULT : 0, 'Fence low wall'),
+      (Number(d.mat) === WALL_MAT.welded || Number(d.mat) === WALL_MAT.barrier) && sub('Low wall', [
+        toggle(Number(d.mat) === WALL_MAT.barrier ? 'On a low rendered wall' : 'On a low brick wall', Number(d.plinth ?? 0) > 0, (v) => setDataStep(e.id, 'plinth', v ? PLINTH_DEFAULT : 0, 'Fence low wall'),
           { hint: 'Its posts bolted to a brick wall one brick thick under a precast coping, as round many compounds and schools; off, they stand in the ground' }),
         Number(d.plinth ?? 0) > 0 && slider('Wall height (m)', Number(d.plinth), [PLINTH_RANGE[0], PLINTH_RANGE[1], 0.05], (v) => setData(e.id, 'plinth', v),
           { history: 'Fence low wall', hint: 'The brick wall\'s top over the ground, under its coping' }),

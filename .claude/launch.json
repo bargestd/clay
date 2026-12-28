@@ -859,6 +859,13 @@
       "autoPort": false
     },
     {
+      "name": "accra-grid",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "SHOT_DIR=docs/screens/look/grid exec npx vite --config tools/vite.grid.config.ts --port 5417 --host 127.0.0.1 --strictPort"],
+      "port": 5417,
+      "autoPort": false
+    },
+    {
       "name": "gpuocean",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "5404", "--bind", "127.0.0.1", "--directory", "/Users/kobina/WebstormProjects/gpuocean"],

@@ -14,6 +14,8 @@ import type * as THREE from 'three';
 export class MainCull {
   /** what the main view leaves out at the next frame (the occlusion's answer) */
   readonly hidden = new Set<THREE.Object3D>();
+  /** what stands in the scene for its shadow alone: never in the main view (src/render/grid) */
+  readonly castOnly = new Set<THREE.Object3D>();
   /** what the shadow pass leaves out (casters whose shadow cannot reach the view) */
   readonly shadowSkip = new Set<THREE.Object3D>();
   /** the objects made invisible for the main view this frame, and for the shadow pass, to give back */
@@ -29,6 +31,11 @@ export class MainCull {
     this.s = 0;
     this.inShadow = false;
     for (const o of this.hidden) {
+      if (!o.visible) continue;
+      o.visible = false;
+      this.applied[this.n++] = o;
+    }
+    for (const o of this.castOnly) {
       if (!o.visible) continue;
       o.visible = false;
       this.applied[this.n++] = o;

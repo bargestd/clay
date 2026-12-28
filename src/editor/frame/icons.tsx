@@ -56,6 +56,7 @@ export function registerFrameIcons(): void {
   registerIcon('place.asset', glyph(GLYPHS.assets));
   registerIcon('assets', glyph(GLYPHS.assets));
   registerIcon('place.building', glyph(GLYPHS.house));
+  for (const k of ['substation', 'place.substation']) registerIcon(k, glyph(GLYPHS.substation));
   registerIcon('bridgepath', glyph(GLYPHS.road));
   registerIcon('bridge.draw', glyph(GLYPHS.road));
   registerIcon('place.bridge', glyph(GLYPHS.beam));

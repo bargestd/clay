@@ -20,6 +20,10 @@ export interface ToolSettings {
   bridgeDeck: DeckKind;
   clayBridge: 'beam' | 'arch' | 'truss' | 'suspension' | 'cable-stayed';
   interForm: 'diamond' | 'trumpet' | 'cloverleaf';
+  /** what the Power Line tool draws: street poles, or a kind of steel tower (src/render/grid/doc.ts TOWERS) */
+  lineKind: string;
+  /** what the Substation tool places (src/editor/modules/substations.tsx NEW) */
+  yardKind: string;
   /** the kind of building Place Building puts down (src/editor/modules/placedBuildings.tsx CATEGORIES) */
   buildingCategory: string;
   /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
@@ -87,6 +91,8 @@ export const useTools = create<ToolSettings>((set) => ({
   bridgeDeck: 'box',
   clayBridge: 'beam',
   interForm: 'diamond',
+  lineKind: 'poles',
+  yardKind: 'open',
   buildingCategory: 'house',
   assetId: 'proc/crate',
   sculptSmooth: 0.5,

@@ -240,6 +240,8 @@ interface AccraApi {
   trade?: Trade | null;
   adStands?: AdStands | null;
   masts?: TelecomMasts | null;
+  /** the power lines and, with a line of steel towers, the grid (`.grid`); made the first time asked */
+  powerLines?: () => Promise<PowerLines>;
   aerials?: Aerials | null;
   /** the yards' pots and ridges (src/render/yardPlants.ts), for the look drivers */
   yardPots?: YardPots | null;
@@ -1176,7 +1178,7 @@ async function main(): Promise<void> {
       // (a billboard on two legs or an advert stand of the editor's: the very stand that stood there, src/render/ads)
       : (t === PROP.billboardMedium || t === AD_STAND) && adStands ? adStands.debrisMesh(cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, trade: () => trade,
+    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1967,10 +1969,21 @@ async function main(): Promise<void> {
   const lines = (): Promise<PowerLines> => (linesMaking ??= import('./render/powerLines').then((m) =>
     (powerLines = new m.PowerLines(scene, props, cableMat, terrain, q.powerLines,
       // (close up on High and Ultra: the kit's poles, drawn with the street lights' program)
-      q.powerNear > 0 && streetLights ? { material: streetLights.material, range: q.powerNear } : null))));
+      q.powerNear > 0 && streetLights ? { material: streetLights.material, range: q.powerNear } : null,
+      // (its steel towers: the high-voltage grid, once there is a line of them; Quality.grid, gridMid, gridFar, gridWires)
+      q.gridFar > 0 ? async () => {
+        const { CityGrid } = await import('./render/grid/city');
+        await ready;
+        const g = new CityGrid(scene, shared, q, (x, y) => terrain.heightAt(x, y));
+        g.lights = localLights;
+        return g.load(renderer);
+      } : null))));
+  api.powerLines = lines;
   if (q.powerLines > 0) void lines().then((pl) => props.attachPoles(pl)).catch((e: unknown) => console.error('power lines', e));
   worldLoaded.then(async () => {
     if (q.powerLines > 0 && worldEdits.data.powerLines?.length) (await lines()).set(worldEdits.data.powerLines);
+    // (and the substations: the same grid's, src/render/grid/city.ts)
+    if (q.powerLines > 0 && worldEdits.data.substations?.length) (await lines()).setYards(worldEdits.data.substations);
   }).catch((e: unknown) => console.error('power lines', e));
   // tunnels placed in the editor (src/render/tunnels.ts; Quality.tunnels): one mesh for all; with none, nothing is made
   let tunnelsMaking: Promise<Tunnels> | null = null;
@@ -2274,6 +2287,7 @@ async function main(): Promise<void> {
     adStands?.update(camera.position);
     // (the telecom masts: likewise)
     masts?.update(camera, renderer);
+    powerLines?.grid?.update(camera, renderer);
     // (the aerials: their lists chosen again when the chunks or the view change or the camera has moved 8 m)
     aerials?.update(camera, renderer);
     // (the yards' pots: refilled when the chunks or the view change or the camera has moved 8 m)

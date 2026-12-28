@@ -37,6 +37,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { place } from './placeWorker';
 import type { LinesBlock } from '../gen/place/lines';
 import { poleLamp, powerPole } from './powerPoles';
+import type { CityGrid, SubstationPlace, TowerLook } from './grid/city';
 import { CITY_LOOKS, CITY_POLE_H, cityLook, layoutOf, POLE_SPECS, poleKey, type PoleKind, type WireArrange } from '../data/powerLines';
 import { hasNear, poleLampNear, powerPoleNear } from './kit/powerPoles';
 import { shareGeometry } from './streetLights';
@@ -64,6 +65,8 @@ export interface PowerLinePlace {
   /** since 6 Nov 2026: the pole (none: the city's), how its wires are arranged, how many (none: the pole's own:
    *  src/data/powerLines.ts POLE_SPECS) */
   pole?: PoleKind; arrange?: WireArrange; wires?: number;
+  /** a line of steel towers (`pole` 'pylon'): what it has of its own (src/render/grid/city.ts) */
+  grid?: TowerLook;
   /** the nodes (indices into `pts`) whose poles carry a street lamp, over the line's left as drawn (`lampSide` -1: its
    *  right): a run of the city's poles keeps the lamps it had */
   lamps?: number[]; lampSide?: 1 | -1;
@@ -304,7 +307,7 @@ export class PowerLines {
   private readonly looks: { key: string; h: number; lamp: number }[] = CITY_LOOKS.map((l) => ({ key: poleKey(l.kind, l.arrange, l.wires, false), h: CITY_POLE_H, lamp: NaN }));
 
   constructor(private readonly scene: THREE.Scene, private readonly props: Props, private readonly cableMat: THREE.Material,
-    private readonly terrain: TerrainSampler, public range: number, private readonly near: PowerNear | null = null) {
+    private readonly terrain: TerrainSampler, public range: number, private readonly near: PowerNear | null = null, private readonly makeGrid: (() => Promise<CityGrid>) | null = null) {
     this.group.name = 'power_lines';
     this.group.matrixAutoUpdate = false;
     this.ribbonFar = near ? Math.min(near.range, 45) : 0;
@@ -346,10 +349,25 @@ export class PowerLines {
   /** the lines themselves changed since the game last asked for their poles (not only what the game did to them) */
   private changed = false;
   set(list: readonly PowerLinePlace[]): void {
-    this.last = [...list];
+    // (the lines of steel towers are the grid's: made the first time there is one, src/render/grid/city.ts)
+    const steel = list.filter((l) => l.pole === 'pylon');
+    this.last = list.filter((l) => l.pole !== 'pylon');
     this.changed = true;
+    this.steel = steel;
+    if (this.grid) this.grid.set(steel);
+    else if (steel.length) void this.steelGrid();
     this.make();
   }
+  /** the substations (src/render/grid/city.ts): the grid's too */
+  setYards(list: readonly SubstationPlace[]): void { this.yards = [...list]; if (this.grid) this.grid.setYards(this.yards); else if (list.length) void this.steelGrid(); }
+  private yards: SubstationPlace[] = [];
+  private gridMaking: Promise<CityGrid | null> | null = null;
+  /** the steel towers' and substations' grid, made the first time it is asked for (null: this preset has none) */
+  steelGrid(): Promise<CityGrid | null> {
+    return (this.gridMaking ??= !this.makeGrid ? Promise.resolve(null) : this.makeGrid().then((g) => { this.grid = g; g.set(this.steel); g.setYards(this.yards); return g; }).catch((e: unknown) => { console.error('the grid', e); return null; }));
+  }
+  private steel: PowerLinePlace[] = [];
+  grid: CityGrid | null = null;
 
   /** made again in the worker, with what the game did to the poles (src/game/broken.ts: one down left out, one leant
    *  over turned about its foot, their wires hung as they went) */
@@ -791,7 +809,7 @@ export class PowerLines {
   }
 
   /** the same lines again (the ground under them changed) */
-  rebuild(): void { if (this.last.length) this.set(this.last); }
+  rebuild(): void { this.grid?.rebuild(); if (this.last.length) { this.changed = true; this.make(); } }
 
   private lastX = NaN;
   private lastZ = NaN;
@@ -919,8 +937,8 @@ export class PowerLines {
    *  pixel or two wide from afar, too thin to hit as drawn), a tower's within its legs' reach, a wire within a few pixels
    *  of it (`wire`: a wire was met, not a pole). A click, not a frame: every pole and wire in range */
   lineAt(ray: THREE.Ray): { id: string; distance: number; tight: boolean; wire?: boolean } | null {
-    if (!this.group.parent) return null;
-    let best: { id: string; distance: number; tight: boolean; wire?: boolean } | null = null;
+    let best: { id: string; distance: number; tight: boolean; wire?: boolean } | null = this.grid?.lineAt(ray) ?? null;
+    if (!this.group.parent) return best;
     const a = new THREE.Vector3(), b = new THREE.Vector3(), on = new THREE.Vector3();
     for (const bt of this.batches) {
       if (!bt.wires?.visible) continue;

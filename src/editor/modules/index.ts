@@ -28,6 +28,7 @@ import { bridgesModule } from './bridges';
 import { tunnelsModule } from './tunnels';
 import { textModule } from './text';
 import { lightsModule } from './lights';
+import { substationsModule } from './substations';
 import { wallsModule } from './walls';
 import { kerbsModule } from './kerbs';
 import { markingsModule } from './markings';
@@ -133,6 +134,7 @@ export function registerAccraModules(): void {
   registerAccra(tunnelsModule());
   registerAccra(textModule());
   registerAccra(lightsModule());
+  registerAccra(substationsModule());
   registerAccra(wallsModule());
   registerAccra(gatesModule());
   registerAccra(kerbsModule());

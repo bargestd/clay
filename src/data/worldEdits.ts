@@ -20,6 +20,7 @@ import type { DrawnRoad } from '../roads/drawn';
 import type { SculptLayerRec } from '../gen/sculpt';
 import type { PaintLayerRec } from '../gen/groundPaint';
 import type { PowerLinePlace } from '../render/powerLines';
+import type { SubstationPlace } from '../render/grid/city';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
 import type { PlacedLight } from '../render/lights/placed';
@@ -323,7 +324,9 @@ export interface SurfEdit { hidden?: boolean; rings?: [number, number][][]; mat?
 export interface SurfArea { id: string; rings: [number, number][][]; mat: number; raised?: boolean; pave?: PaveLook; keep?: boolean; hidden?: boolean; name?: string;
   /** what of the city's it stands for, when it was made of the city's surfaces (merged): 4 a median (at a median's
    *  height), 2 a shoulder; none: a surface at the roads' level, or a pavement when `raised` */
-  sk?: number }
+  sk?: number;
+  /** the substation (`substations` id) it is the ground of: filed under it, it goes where that goes */
+  yard?: string }
 /** what a surface can be made of: [road texture layer (src/gen/roadKinds.ts L), label] */
 export const SURFACE_MATS: readonly [number, string][] = [
   [0, 'Asphalt'], [1, 'Worn asphalt'], [2, 'Dusty asphalt'], [3, 'Concrete'], [4, 'Old concrete'], [8, 'Clean concrete'], [5, 'Block paving'],
@@ -388,7 +391,9 @@ export interface FurnEdit {
 export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; look?: number; style?: number; colour?: string; trim?: string; lamps?: boolean }
 /** a gate placed in the editor: it cuts the walls it stands in (and its door beside, if it has one); `lamps`: globe
  *  lamps on its piers; `look` as a GateEdit's (`style` in those saved before 6 Nov 2026) */
-export interface GatePlace { id: string; x: number; y: number; hd: number; w: number; h: number; look?: number; style?: number; colour?: string; trim?: string; piers?: boolean; lamps?: boolean; hidden?: boolean; name?: string }
+export interface GatePlace { id: string; x: number; y: number; hd: number; w: number; h: number; look?: number; style?: number; colour?: string; trim?: string; piers?: boolean; lamps?: boolean; hidden?: boolean; name?: string;
+  /** the substation (`substations` id) it is a gate of: filed under it, it goes where that goes */
+  yard?: string }
 
 /** shop gates (src/render/kit/shopGates.ts; Kobina's pictures, 24 Oct 2026) */
 export const SHOP_GATES = ['Perforated roller grille', 'Roller shutter', 'Glass doors', 'Steel bar grille', 'Ribbed steel doors'] as const;
@@ -503,6 +508,8 @@ export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; ma
 export interface WallLine extends WallOptEdit { id: string; pts: [number, number][]; gaps?: LineGaps; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string;
   /** the telecom mast (`assets` id) it is the fence of: filed under it, it goes where that goes (src/editor/mastFence.ts) */
   mast?: string;
+  /** the substation (`substations` id) it stands about: filed under it, it goes where that goes (src/editor/modules/substations.tsx) */
+  yard?: string;
   /** its foot's height at each of its points (m, the city's datum), where it stands on something the ground is not: an
    *  embankment or a structure a landmark's model draws (Alajo's guard rails and barriers, 17 Nov 2026); absent, or not
    *  one a point, it stands on the ground */
@@ -679,6 +686,8 @@ export interface WorldEditsData {
   tunnels?: TunnelPlace[];
   /** power lines placed in the editor (src/render/powerLines.ts) */
   powerLines?: PowerLinePlace[];
+  /** the substations (src/render/grid/city.ts); what is about each and under it is in the blocks' walls, gates and surfaces, marked with its id */
+  substations?: SubstationPlace[];
   /** drains drawn in the editor, and the drains of the roads drawn there (src/gen/drains.ts) */
   drains?: DrainLine[];
   /** hedges drawn in the editor (src/gen/hedges.ts) */

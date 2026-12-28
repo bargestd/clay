@@ -123,7 +123,9 @@ const INFO: Record<string, ToolInfo> = {
   'place.trigger': { name: 'Trigger Area',
     hint: 'click round it, Enter or a double-click closes it: the game\'s graphs are told who comes in and who goes out' },
   'place.powerline': { name: 'Power Line',
-    hint: 'a run of the city\'s utility poles and cables; click the ground' },
+    hint: 'street poles and their cables, or steel towers and the high-voltage wires between them; click along the ground, Enter or a double-click ends it' },
+  'place.substation': { name: 'Substation',
+    hint: 'click the ground: its transformers, breakers and busbars, its control building, walls, gate and gravel · each part can be picked with a second click · how many lines and transformers, and all the rest in Properties' },
   'place.fx': { name: 'Effect',
     hint: 'smoke, fire, dust, a fountain\'s spray or steam; click the ground' },
   'place.flag': { name: 'Flag',
@@ -182,7 +184,7 @@ export const TOOLBOX: (string | Family | null)[] = [
     ['Drawn along a line', kindsOf('bridge.draw')], ['Placed with a click', kindsOf('place.bridge')], ['Footbridges', kindsOf('place.structure')],
     ['Interchanges', kindsOf('interchange')], ['Under the ground', ['place.tunnel']]] },
   { id: 'scene', name: 'Scene', icon: 'g:scene', groups: [
-    ['Light and power', ['place.light', 'place.powerline']], ['Effects', ['place.fx']], ['For the game', ['place.trigger']], ['Names and flags', ['place.text', 'area.draw', 'place.flag']]] },
+    ['Light', ['place.light']], ['Power', kindsOf('place.powerline')], ['Substations', kindsOf('place.substation')], ['Effects', ['place.fx']], ['For the game', ['place.trigger']], ['Names and flags', ['place.text', 'area.draw', 'place.flag']]] },
   null, 'place.asset', 'place.sound',
 ];
 /** the tools an extension brings: shown when it has (the plants, src/editor/ext/plants) */

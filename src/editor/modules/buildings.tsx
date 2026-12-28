@@ -6,7 +6,7 @@
 // the block always draws them in (the authored-building path the M5 shells already take: src/gen/buildingsM5.ts
 // applyOverride).
 import * as THREE from 'three';
-import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
+import { MENU_HIT, menuContributions, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
@@ -279,6 +279,12 @@ function pickWhenRead(probe: MenuProbe, key: string): void {
     if (!st.editing || sel === null || st.selectedIds.join() !== sel) return;
     const hit = buildingHit(probe);
     if (!hit) return;
+    // (what the click did pick stays, when it would have been picked over the building all the same: a pole, a wire, a tower
+    // or a lamp in front of it lost its first click in a block to the house behind; 27 Dec 2026. 'outline-nodes' is draw.ts OUTLINE_MENU: importing it here is a loading loop)
+    for (const c of menuContributions()) {
+      const o = c.id === 'outline-nodes' || c.id === 'buildings' ? null : c.hitTest?.(probe);
+      if (o && sel.split(',').includes(o.entityId) && (o.specificity > hit.specificity || (o.specificity === hit.specificity && (o.distance ?? Infinity) <= (hit.distance ?? Infinity)))) return;
+    }
     if (!st.entities[hit.entityId]) materialiseBuilding(hit);
     if (useEditor.getState().entities[hit.entityId]) st.select([hit.entityId]);
   });

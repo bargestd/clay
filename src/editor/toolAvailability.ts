@@ -22,6 +22,7 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'place.light': return q.lights > 0 ? '' : 'lights are drawn on Medium and above (Low has no local lights)';
     case 'place.sound': return q.sounds > 0 ? '' : 'sound emitters are off at this quality';
     case 'place.powerline': return q.powerLines > 0 ? '' : 'power lines are off at this quality';
+    case 'place.substation': return q.powerLines > 0 && q.gridFar > 0 ? '' : 'the high-voltage grid is off at this quality';
     case 'drain.draw': return q.drains > 0 ? '' : 'drains are off at this quality';
     case 'bridge.draw': return q.bridgePaths ? '' : 'bridges are off at this quality';
     case 'hedge.draw': return q.hedges > 0 ? '' : 'hedges are off at this quality';

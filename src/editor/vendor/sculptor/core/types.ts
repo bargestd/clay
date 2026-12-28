@@ -74,6 +74,7 @@ export type EntityKind =
   | 'rock'
   | 'powerline'
   | 'light'
+  | 'substation'
   | 'weather'
   /**
    * The Sky group and the rows inside it that are not already another kind —
@@ -248,6 +249,7 @@ export type ToolId =
   | 'place.text'
   /** Accra Flight: a light of any kind where you click (src/editor/modules/lights.tsx) */
   | 'place.light'
+  | 'place.substation'
   | 'place.fx'
   /** Accra Flight: a street light, a traffic light where you click (src/editor/modules/poles.tsx) */
   | 'place.streetlight'

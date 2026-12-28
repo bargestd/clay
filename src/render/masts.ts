@@ -54,15 +54,23 @@ interface Uniforms {
   uRelief: { value: number };
 }
 
+/** a mesh word's two bytes, a packed colour */
+export const MAST_BYTES = /* glsl */ `
+  vec3 mastRgb(float c) { int i = int(c + 0.5); vec3 s = vec3(float((i >> 16) & 255), float((i >> 8) & 255), float(i & 255)) / 255.0; return pow(s, vec3(2.2)); }
+  vec2 mastBytes(float w) { int i = int(w); return vec2(float(i & 255), float((i >> 8) & 255)); }
+  vec2 mastSigned(vec2 b) { return b - 256.0 * step(127.5, b); }`;
+/** The surfaces serve the high-voltage grid too (src/render/grid): the same paint, rust and scans, the same strips as covered as the rod
+ *  is wide, with its own way of finding a vertex: its declarations, what replaces <begin_vertex>, its materials' number, its key */
+export interface MastForm { key: string; pars: string; begin: string; mats: number;
+  /** never shared between two levels: no pixel of it is ever left out, so the card can skip what it hides */
+  whole?: boolean }
 /** what every one of the programs' vertex shaders knows of its mast */
 const VERT = /* glsl */ `
   attribute vec4 aO1;
   attribute vec4 aO2;
   uniform vec4 uMa[${NM}]; uniform vec4 uMb[${NM}]; uniform float uNear[${NM}];
   uniform vec4 uEnds;
-  vec3 mastRgb(float c) { int i = int(c + 0.5); vec3 s = vec3(float((i >> 16) & 255), float((i >> 8) & 255), float(i & 255)) / 255.0; return pow(s, vec3(2.2)); }
-  vec2 mastBytes(float w) { int i = int(w); return vec2(float(i & 255), float((i >> 8) & 255)); }
-  vec2 mastSigned(vec2 b) { return b - 256.0 * step(127.5, b); }
+  ${MAST_BYTES}
   // what stands with it: a guy wire (4), the compound (2) drawn only where it has them
   bool mastOff(int fl) { int w = int(aO2.x + 0.5); return ((fl & 4) != 0 && (w & 1) == 0) || ((fl & 2) != 0 && (w & 2) == 0); }
   // from the camera to the mast's axis (wasm/accra-masts dist), and how much of the near, the middle level shows there
@@ -94,28 +102,10 @@ const LOOK = /* glsl */ `
 const NIGHT = /* glsl */ `#include <emissivemap_fragment>
   if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5;`;
 
-function solidMaterial(shared: SharedUniforms, u: Uniforms, det: THREE.Texture, nrm: THREE.Texture): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: THREE.DoubleSide });
-  const own = { uDet: { value: det }, uNrmA: { value: nrm } };
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, own, { uNight: shared.uNight, uFade: fadeUniform }, streetLightUniforms(shared));
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        ${VERT}
-        attribute vec3 aW;
-        uniform vec4 uMatC[${NMAT}]; uniform vec2 uMatR[${NMAT}];
-        varying vec3 vOP; varying vec3 vON; varying vec3 vOV; varying vec3 vPW; varying vec2 vUvM;
-        flat varying vec4 vMC; flat varying vec4 vMR; flat varying vec4 vOwn; flat varying vec4 vLv; flat varying vec3 vTurn;`)
-      .replace('#include <beginnormal_vertex>', /* glsl */ `
-        int mk = int(aO2.y + 0.5), mfl = int(mastBytes(aW.y).y);
-        vec2 mo = mastSigned(mastBytes(aW.z)) / 127.0;
-        vec3 objectNormal = vec3(mo, 1.0 - abs(mo.x) - abs(mo.y));
-        if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x < 0.0 ? -1.0 : 1.0, objectNormal.y < 0.0 ? -1.0 : 1.0);
-        objectNormal = normalize(objectNormal);`)
-      .replace('#include <begin_vertex>', /* glsl */ `
+const SOLID_BEGIN = /* glsl */ `
         vec3 transformed = position;
         {
-          int mm = int(mastBytes(aW.y).x);
+          int mk = int(aO2.y + 0.5), mm = int(mastBytes(aW.y).x);
           float u0 = length(instanceMatrix[0].xyz), s = u0 / uMa[mk].x;
           vPW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
           vOP = position * uMa[mk].x; vON = objectNormal; vUvM = mastBytes(aW.x) / 255.0;
@@ -130,7 +120,26 @@ function solidMaterial(shared: SharedUniforms, u: Uniforms, det: THREE.Texture, 
           vLv = vec4(near ? 1.0 - n : n, near ? 1.0 : mastMid(d), aO1.z, aO1.w);
           if (mastOff(mfl) || (near ? n <= 0.0 : n >= 1.0 || vLv.y <= 0.0)) transformed = vec3(0.0);
           if (near) vLv.x = -1.0 - vLv.x;
-        }`);
+        }`;
+export function solidMaterial(shared: SharedUniforms, u: object, det: THREE.Texture, nrm: THREE.Texture, form?: MastForm): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: THREE.DoubleSide });
+  const own = { uDet: { value: det }, uNrmA: { value: nrm } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, own, { uNight: shared.uNight, uFade: fadeUniform }, streetLightUniforms(shared));
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${form?.pars ?? VERT}
+        attribute vec3 aW;
+        uniform vec4 uMatC[${form?.mats ?? NMAT}]; uniform vec2 uMatR[${form?.mats ?? NMAT}];
+        varying vec3 vOP; varying vec3 vON; varying vec3 vOV; varying vec3 vPW; varying vec2 vUvM;
+        flat varying vec4 vMC; flat varying vec4 vMR; flat varying vec4 vOwn; flat varying vec4 vLv; flat varying vec3 vTurn;`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        int mfl = int(mastBytes(aW.y).y);
+        vec2 mo = mastSigned(mastBytes(aW.z)) / 127.0;
+        vec3 objectNormal = vec3(mo, 1.0 - abs(mo.x) - abs(mo.y));
+        if (objectNormal.z < 0.0) objectNormal.xy = (1.0 - abs(objectNormal.yx)) * vec2(objectNormal.x < 0.0 ? -1.0 : 1.0, objectNormal.y < 0.0 ? -1.0 : 1.0);
+        objectNormal = normalize(objectNormal);`)
+      .replace('#include <begin_vertex>', form?.begin ?? SOLID_BEGIN);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         precision highp sampler2DArray;
@@ -142,7 +151,7 @@ function solidMaterial(shared: SharedUniforms, u: Uniforms, det: THREE.Texture, 
         ${FADE_GLSL}
         ${ANTI_TILE_GLSL}
         ${LOOK}`)
-      .replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
+      .replace('#include <clipping_planes_fragment>', form?.whole ? '#include <clipping_planes_fragment>' : /* glsl */ `#include <clipping_planes_fragment>
         {
           // (two levels share the pixels between them by one noise: each draws what the other leaves)
           float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
@@ -199,12 +208,16 @@ function solidMaterial(shared: SharedUniforms, u: Uniforms, det: THREE.Texture, 
             // (one map holds all of a scan here: slope, roughness, and its brightness about 0.5, so a cell is one fetch)
             vec3 w = as.w * step(vec3(AT_MIN), as.w); w /= w.x + w.y + w.z;
             float kc = inversesqrt(dot(w, w));
+            // (each scan's own lean, measured over it, taken out: turned with its cell it lit every cell differently, a honeycomb)
+            vec4 ln = vec4(mLay < 0.5 ? vec2(0.0042, 0.0044) : mLay < 1.5 ? vec2(0.0004, 0.0068) : mLay < 2.5 ? vec2(0.0072, 0.0044) : mLay < 3.5 ? vec2(-0.0003, 0.0038) : vec2(-0.0002, 0.0039), 0.0, 0.0);
             vec4 n = vec4(0.0);
-            if (w.x > 0.0) n += w.x * atN(AT_G(uNrmA, as.q1, as.r1, mLay, dx, dy), as.r1);
-            if (w.y > 0.0) n += w.y * atN(AT_G(uNrmA, as.q2, as.r2, mLay, dx, dy), as.r2);
-            if (w.z > 0.0) n += w.z * atN(AT_G(uNrmA, as.q3, as.r3, mLay, dx, dy), as.r3);
-            mGrain = (n.w - 0.5) * kc * k;
-            mC *= max(1.0 + 2.0 * mGrain, 0.0);
+            if (w.x > 0.0) n += w.x * atN(AT_G(uNrmA, as.q1, as.r1, mLay, dx, dy) - ln, as.r1);
+            if (w.y > 0.0) n += w.y * atN(AT_G(uNrmA, as.q2, as.r2, mLay, dx, dy) - ln, as.r2);
+            if (w.z > 0.0) n += w.z * atN(AT_G(uNrmA, as.q3, as.r3, mLay, dx, dy) - ln, as.r3);
+            // (render, a scan and a quarter: a plain wall shows each cell's own brightness as a honeycomb, so its scan
+            // gives the bumps only; its colour is dust and rain's streaks from a noise that never repeats)
+            if (abs(fract(mLay) - 0.25) < 0.1) { mC *= 0.8 + 0.26 * mastN(vOP * 0.45 + 7.0) + 0.14 * mastN(vOP * vec3(2.6, 0.35, 2.6)); n.z = mean; }
+            else { mGrain = (n.w - 0.5) * kc * k; mC *= max(1.0 + 2.0 * mGrain, 0.0); }
             mBump = (U * n.x + V * n.y) * (kc * k);
             mRough = clamp(mRough + (n.z - mean) * 0.7 * k, 0.1, 1.0);
           }
@@ -226,7 +239,7 @@ function solidMaterial(shared: SharedUniforms, u: Uniforms, det: THREE.Texture, 
         }`)
       .replace('#include <emissivemap_fragment>', NIGHT);
   };
-  m.customProgramCacheKey = () => 'masts-solid';
+  m.customProgramCacheKey = () => form?.key ?? 'masts-solid';
   return m;
 }
 
@@ -239,20 +252,7 @@ const STRIP = /* glsl */ `
   }
 `;
 
-function thinMaterial(shared: SharedUniforms, u: Uniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: THREE.DoubleSide, transparent: true, depthWrite: false });
-  m.forceSinglePass = true;
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        ${VERT}
-        ${STRIP}
-        uniform vec4 uMatC[${NMAT}]; uniform vec2 uMatR[${NMAT}];
-        varying vec3 vPW; varying vec3 vHazeW; varying vec3 vSt; varying float vY;
-        flat varying vec3 vSide; flat varying vec3 vFace; flat varying vec4 vMC; flat varying vec4 vMR; flat varying vec4 vOwn; flat varying vec3 vLv;`)
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
-      .replace('#include <begin_vertex>', /* glsl */ `
+const THIN_BEGIN = /* glsl */ `
         vec3 transformed = position;
         {
           int mk = int(aO2.y + 0.5), mm, mfl; float r, sd; vec3 ax;
@@ -276,7 +276,20 @@ function thinMaterial(shared: SharedUniforms, u: Uniforms): THREE.MeshStandardMa
           float d = mastDist(instanceMatrix, mk, s), n = mastNear(d, mk);
           vLv = vec3(aO2.z > 0.5 ? n : (1.0 - n) * mastMid(d), aO1.z, aO1.w);
           if (mastOff(mfl) || vLv.x <= 0.0) transformed = vec3(0.0);
-        }`);
+        }`;
+export function thinMaterial(shared: SharedUniforms, u: object, form?: MastForm): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  m.forceSinglePass = true;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${form?.pars ?? `${VERT}\n${STRIP}`}
+        uniform vec4 uMatC[${form?.mats ?? NMAT}]; uniform vec2 uMatR[${form?.mats ?? NMAT}];
+        varying vec3 vPW; varying vec3 vHazeW; varying vec3 vSt; varying float vY;
+        flat varying vec3 vSide; flat varying vec3 vFace; flat varying vec4 vMC; flat varying vec4 vMR; flat varying vec4 vOwn; flat varying vec3 vLv;`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', form?.begin ?? THIN_BEGIN);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         uniform float uNight;
@@ -289,7 +302,7 @@ function thinMaterial(shared: SharedUniforms, u: Uniforms): THREE.MeshStandardMa
         vec3 mC = mastPaint(vMC.rgb, vMR.z, vOwn.w, vOwn.rgb, vY, vMR.w), mNrm = vFace;
         bool mPainted = vOwn.w > 0.5 && vMR.z > 0.5;
         // (how much of this pixel the rod covers, and the round of it under the pixel)
-        float w = max(vSt.z, 1e-5), t = clamp(vSt.x / (vSt.y + 0.5 * w), -1.0, 1.0);
+        float w = max(vSt.z, 1e-5), t = ${form ? '/* the middle of what the pixel covers of the rod: a wire under a pixel keeps one shade, no dashes */ clamp(0.5 * (min(vSt.x + 0.5 * w, vSt.y) + max(vSt.x - 0.5 * w, -vSt.y)) / max(vSt.y, 1e-5), -1.0, 1.0)' : 'clamp(vSt.x / (vSt.y + 0.5 * w), -1.0, 1.0)'};
         float mA = clamp((min(vSt.x + 0.5 * w, vSt.y) - max(vSt.x - 0.5 * w, -vSt.y)) / w, 0.0, 1.0);
         mNrm = vSide * t + vFace * sqrt(1.0 - t * t);
         mA *= vLv.x;
@@ -302,7 +315,7 @@ function thinMaterial(shared: SharedUniforms, u: Uniforms): THREE.MeshStandardMa
       .replace('#include <emissivemap_fragment>', NIGHT)
       .replace('#include <fog_fragment>', HAZE_FOG);
   };
-  m.customProgramCacheKey = () => 'masts-thin';
+  m.customProgramCacheKey = () => form?.key ?? 'masts-thin';
   return m;
 }
 
@@ -448,7 +461,7 @@ function parse(buf: ArrayBuffer): { masts: Meta[]; mats: number[][]; mid: THREE.
   }
   return { ...js, mid, thin };
 }
-function solidGeometry(buf: ArrayBuffer, o: number, nv: number, ni: number): THREE.BufferGeometry {
+export function solidGeometry(buf: ArrayBuffer, o: number, nv: number, ni: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Int16Array(buf, o, nv * 6), 6);
   g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0));
   g.setAttribute('aW', new THREE.InterleavedBufferAttribute(ib, 3, 3));
