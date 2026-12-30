@@ -483,7 +483,7 @@ impl Sim {
         gm.cand.clear();
         let p = &self.p;
         for i in 0..p.hi {
-            if !p.alive[i] || p.kind[i] == K_STRAY || p.flags[i] & PF_GAME != 0 {
+            if !p.alive[i] || p.kind[i] == K_STRAY || p.flags[i] & PF_GAME != 0 || self.bd.moving(i) {
                 continue;
             }
             let d2 = (p.x[i] - px).powi(2) + (p.y[i] - py).powi(2);

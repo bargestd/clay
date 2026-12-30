@@ -16,6 +16,27 @@ export class Sim {
      */
     alarm(x: number, y: number, far: number): void;
     birds(): number;
+    board_asks(): number;
+    /**
+     * how many passengers there may be (Quality.passengers), and where they sit (accra-train boarding.rs `rider_places`)
+     */
+    board_places(most: number, d: Float32Array): void;
+    /**
+     * for the checks: each passenger's ped, what they are at, the station or train (below 0), their place in the city, their way, their place in the car
+     */
+    board_probe(): Float32Array;
+    /**
+     * the stations near, each as `plan` has it (accra-train boarding.rs), one after another. One that is where it was keeps its people
+     */
+    board_stations(d: Float32Array): void;
+    /**
+     * the sliding doors and gates somebody needs now, three numbers each: the station's key, which door (the gates after the sliding ones, below 0: -1 the first), where they stand (y); read and forgotten
+     */
+    board_told(): Float32Array;
+    /**
+     * the trains near, TRAIN_F numbers each: told before each step
+     */
+    board_trains(d: Float32Array): void;
     /**
      * A bridge as built (src/bridges/path.ts Stations: its height now, `z0` as it was made; its road's reach left and right): nobody walks
      * past the edge of one that has no footway (nofoot.rs). Once all are given, and after an edit of the street paths: how many places
@@ -408,6 +429,12 @@ export interface InitOutput {
     readonly sim_add_uprights: (a: number, b: number, c: number, d: number) => void;
     readonly sim_alarm: (a: number, b: number, c: number, d: number) => void;
     readonly sim_birds: (a: number) => number;
+    readonly sim_board_asks: (a: number) => number;
+    readonly sim_board_places: (a: number, b: number, c: number, d: number) => void;
+    readonly sim_board_probe: (a: number) => [number, number];
+    readonly sim_board_stations: (a: number, b: number, c: number) => void;
+    readonly sim_board_told: (a: number) => [number, number];
+    readonly sim_board_trains: (a: number, b: number, c: number) => void;
     readonly sim_bridge_side: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
     readonly sim_bx_ptr: (a: number) => number;
     readonly sim_by_ptr: (a: number) => number;

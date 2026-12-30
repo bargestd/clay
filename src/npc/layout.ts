@@ -194,6 +194,8 @@ export interface SimStep {
   /** Quality.lifeCull: its mode, the camera's quaternion, the tangents of its half angles across and up, how far off its near
    *  plane is, its speed (m/s) and the way to the sun as the shaders have it (null: off) */
   view: Float32Array | null;
+  /** the trains near, for those who board and ride them (wasm/accra-sim board.rs TRAIN_F, two of them; null: no railway) */
+  rail: Float32Array | null;
   /** a snapshot buffer handed back for the next one */
   spare: ArrayBuffer | null;
 }
@@ -216,6 +218,8 @@ export interface SimSlots { type: 'slots'; ver: number; t: Float32Array }
  *  does, then for the seller and each of the four what they sit on (its height over their feet, 0 none; 1 with a back; the
  *  table's top over their feet, 0 none; how far its edge is). Sent when the set round the player changes or the editor moves one; and the circles
  *  (east, north, radius) where porters go besides the markets (hawk.rs set_stands, set_porters) */
+/** the trains' passengers: how many at most and where they sit, once; the stations near, as wasm/accra-train boarding.rs `plan` has them, when they change */
+export interface SimBoard { type: 'board'; most: number; places: Float32Array | null; plans: Float32Array | null }
 export interface SimStands { type: 'stands'; d: Float32Array }
 export interface SimPorters { type: 'porters'; d: Float32Array }
 /** Quality.lifeFull, lifeNear and hairFull from now on (accra-sim set_near_limits) */
@@ -262,7 +266,7 @@ export interface SimPathsLines { type: 'pathsLines'; id: number; sel: Float32Arr
 export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
-export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
+export type SimRequest = SimBoard | SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
   | SimSigProbe | SimRailProbe | SimRailHeld | SimRailLaid | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
@@ -277,6 +281,8 @@ export interface SimFlow { type: 'flow'; buf: ArrayBuffer; n: number; ox: number
 export type SimResponse =
   | { type: 'ready'; ms: number; bytes: number; edges: number }
   | { type: 'snap'; buf: ArrayBuffer; ms: number }
+  /** the stations' doors and gates a passenger needs now, three numbers each (board.rs `board_told`) */
+  | { type: 'doors'; d: Float32Array }
   | SimFlow
   | { type: 'sigProbe'; id: number; out: Float32Array }
   | { type: 'railProbe'; id: number; out: Float32Array }

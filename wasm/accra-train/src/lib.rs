@@ -10,7 +10,7 @@ pub mod stand;
 pub mod station;
 pub mod stage;
 pub mod approach; pub mod laid;
-pub mod stationwork;
+pub mod boarding; pub mod stationwork;
 pub mod lamps;
 pub mod pack;
 pub mod sounds;

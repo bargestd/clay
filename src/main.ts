@@ -2277,6 +2277,11 @@ async function main(): Promise<void> {
     if (life && q.tradePeople > 0) {
       const x = camera.position.x, y = -camera.position.z, c = trade?.crowd(x, y, Math.min(q.trade, q.peopleRadius)) ?? null, h = rail?.stations.crowd(x, y, q.peopleRadius, seaHour()) ?? null;
       const told = !!h && (h.length > 0 || waitersNow.length > 0); if (c) sellersNow = c; if (h) waitersNow = h;
+      // (the trains' passengers: their seats once, the stations' plans with who stands there; src/rail/city.ts, wasm/accra-sim board.rs)
+      if (rail && q.passengers > 0) {
+        if (!life.riding && life.ready) { const R = rail; life.board(q.passengers, R.places(), null); life.riding = { at: R.carried, fill: () => R.fillAboard(q.peopleRadius), car: (k, i, m) => R.aboardCar(k, i as 0 | 1, m), doors: (d) => R.stations.asked(d) }; }
+        if (life.riding && rail.stations.plans) { life.board(q.passengers, null, rail.stations.plans); rail.stations.plans = null; }
+      }
       if (c || told) { const all = new Float32Array(waitersNow.length + sellersNow.length); all.set(waitersNow); all.set(sellersNow, waitersNow.length); life.setStands(all); }
     }
     // (the goods on their heads, once the stands' models and the people are both in; the stations the porters go to, again

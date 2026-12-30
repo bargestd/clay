@@ -566,6 +566,12 @@ impl Sim {
                     o[5] = p.z[i] + lift;
                     o[6] = -(p.y[i] - oy);
                     o[7] = h_;
+                    // (aboard a train: their place in the car, three's axes, and which car by how high: board.rs, materials.ts rideOf)
+                    let aboard = if p.kind[i] == crate::ped::K_BOARD { self.bd.ride[i] } else { 0 };
+                    if aboard > 0 {
+                        let (w, q, up) = (self.bd.was[i], self.bd.loc[i], crate::board::RIDES * aboard as f32 + lift);
+                        o[..8].copy_from_slice(&[w[0], w[2] + up, -w[1], w[3], q[0], q[2] + up, -q[1], w[3] + turn(w[3], q[3])]);
+                    }
                     if stray {
                         let moving = p.state[i] == 0;
                         o[8] = p.speed[i] * 6.6;
@@ -584,7 +590,9 @@ impl Sim {
                         let base = self.var_row[p.variant[i] as usize];
                         // (the row the clip begins at, and over it the row of the legs of one who sits: materials.ts LEGS)
                         let ([rows, a_frame], (is, _)) = (self.clip_rows[p.clip[i] as usize], self.clip_is[p.clip[i] as usize]);
-                        o[8] = c[0] + base + if is & F_SEATED != 0 { 65_536.0 * p.legs[i] as f32 } else { 0.0 };
+                        // (a passenger sitting down: still going from one motion to the other)
+                        let sits = is & F_SEATED != 0 && !(p.kind[i] == crate::ped::K_BOARD && self.t - self.span - p.clipb_t[i] < 0.25);
+                        o[8] = c[0] + base + if sits { 65_536.0 * p.legs[i] as f32 } else { 0.0 };
                         o[9] = rows;
                         o[10] = p.clip_rate[i] * a_frame;
                         o[11] = p.clip_t0[i];
@@ -599,7 +607,7 @@ impl Sim {
                         o[13] = p.look[i];
                         o[14] = p.scale[i];
                         o[15] = p.clipb_t[i];
-                        if is & F_SEATED != 0 {
+                        if sits {
                             // (nobody who sits goes from one motion to another: where that would be is how the head is
                             // turned, now and at the last snapshot, a time long past: src/npc/materials.ts gazeOf)
                             o[12] = crate::gaze::word(p.gaze[i].turn);
@@ -687,6 +695,9 @@ impl Sim {
             p.ox[i] = p.x[i];
             p.oy[i] = p.y[i];
             p.oz[i] = p.z[i];
+            if p.kind[i] == crate::ped::K_BOARD {
+                self.bd.was[i] = self.bd.loc[i];
+            }
             p.oh[i] = p.h[i];
             p.gaze[i].was = p.gaze[i].turn;
         }

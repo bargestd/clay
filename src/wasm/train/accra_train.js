@@ -1919,8 +1919,19 @@ export class StationWork {
         wasm.__wbg_stationwork_free(ptr, 0);
     }
     /**
+     * whether one of `r` round there is in a wall, a counter, a seat
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @returns {boolean}
+     */
+    blocked(x, y, r) {
+        const ret = wasm.stationwork_blocked(this.__wbg_ptr, x, y, r);
+        return ret !== 0;
+    }
+    /**
      * Who is in the station at `hour`, as the street's simulation takes who stands and sits at the market's stands (accra-sim hawk.rs STAND_F): a clerk at each ticket window, one behind
-     * the cafe's counter, people at the machines, on the benches and the seats, and waiting along the platform. Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
+     * the cafe's counter, people at the machines, on the benches and the seats, and with `wait` along the platform (without: those who board stand there, boarding.rs). Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
      * @param {number} e
      * @param {number} n
      * @param {number} u
@@ -1928,10 +1939,11 @@ export class StationWork {
      * @param {number} key
      * @param {number} hour
      * @param {number} share
+     * @param {boolean} wait
      * @returns {Float32Array}
      */
-    crowd(e, n, u, a, key, hour, share) {
-        const ret = wasm.stationwork_crowd(this.__wbg_ptr, e, n, u, a, key, hour, share);
+    crowd(e, n, u, a, key, hour, share, wait) {
+        const ret = wasm.stationwork_crowd(this.__wbg_ptr, e, n, u, a, key, hour, share, wait);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -1976,6 +1988,13 @@ export class StationWork {
     floor(x, y) {
         const ret = wasm.stationwork_floor(this.__wbg_ptr, x, y);
         return ret;
+    }
+    /**
+     * @param {number} k
+     * @param {number} y
+     */
+    gate_for(k, y) {
+        wasm.stationwork_gate_for(this.__wbg_ptr, k, y);
     }
     /**
      * a box in each lane whose gate is shut (accra-phys movers.rs MOVER_REC: east, north, its middle's height, half sizes along, up and across, turn, rise, 1 there or 0 not), for a
@@ -2078,6 +2097,24 @@ export class StationWork {
         wasm.stationwork_pass(this.__wbg_ptr, lane);
     }
     /**
+     * The station for its passengers: its middle at `e`, `n`, `u`, turned `a`; `key` its own; `busy` how full it is (0 to 1). Then the gates' line and each lane's middle, how many sliding doors and
+     * where, the plan's columns, rows, first corner and square, and of each square the floor's height, or 99 where nobody can stand
+     * @param {number} e
+     * @param {number} n
+     * @param {number} u
+     * @param {number} a
+     * @param {number} key
+     * @param {number} hour
+     * @param {number} share
+     * @returns {Float32Array}
+     */
+    plan(e, n, u, a, key, hour, share) {
+        const ret = wasm.stationwork_plan(this.__wbg_ptr, e, n, u, a, key, hour, share);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * a click along a ray (in the station's own axes): the nearest leaf it meets within `far`. -1 none, 1 opened, 2 shut, 3 slid, 10 and over: a gate of that lane, which is not opened by it
      * @param {number} ox
      * @param {number} oy
@@ -2099,6 +2136,13 @@ export class StationWork {
     shut() {
         const ret = wasm.stationwork_shut(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * the street's people at its doors (accra-sim board.rs): the sliding door `k` held open for one who comes by, or lane `k`'s gate opened to one who stands at `y`
+     * @param {number} k
+     */
+    slide_for(k) {
+        wasm.stationwork_slide_for(this.__wbg_ptr, k);
     }
     /**
      * what of it stops a person or a car in the game (wasm/accra-phys statics.rs PRIM_REC, in the city's metres), for its middle at `e`, `n`, `u`, turned `a` rad: its walls and counters, and its
@@ -2628,6 +2672,17 @@ export function pesa_desk(level) {
 export function pesa_shell(red) {
     const ret = wasm.pesa_shell(red);
     return Model.__wrap(ret);
+}
+
+/**
+ * Where passengers sit, two to each of Kobina's benches: how many, then of each its car (1 the red), x, y to the left, the floor under it, which way it looks (1 the cab), the seat's height; then the floor
+ * @returns {Float32Array}
+ */
+export function rider_places() {
+    const ret = wasm.rider_places();
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
 }
 
 /**

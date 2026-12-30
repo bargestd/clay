@@ -6,6 +6,12 @@ export const sim_add_buildings: (a: number, b: number, c: number, d: number, e: 
 export const sim_add_uprights: (a: number, b: number, c: number, d: number) => void;
 export const sim_alarm: (a: number, b: number, c: number, d: number) => void;
 export const sim_birds: (a: number) => number;
+export const sim_board_asks: (a: number) => number;
+export const sim_board_places: (a: number, b: number, c: number, d: number) => void;
+export const sim_board_probe: (a: number) => [number, number];
+export const sim_board_stations: (a: number, b: number, c: number) => void;
+export const sim_board_told: (a: number) => [number, number];
+export const sim_board_trains: (a: number, b: number, c: number) => void;
 export const sim_bridge_side: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
 export const sim_bx_ptr: (a: number) => number;
 export const sim_by_ptr: (a: number) => number;

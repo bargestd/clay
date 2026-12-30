@@ -27,7 +27,7 @@ import { hairMaterial, loadStreetHair, type StreetHair } from '../hair/street';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
 import { B, BINS, C, COUNTS, countOf, DRV_CAP, H, HAIR_GROUPS, heldReach, LIST, MAX_VARIANT, MODEL_STRIDE, MOST_OF, N_MODEL, N_ROLE, PED_LEVELS, RIDES_MAX, STEP, TEXELS, TEX_W, TURNS, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
-import { birdMaterial, castSun, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type Laying, type LifeUniforms } from './materials';
+import { birdMaterial, castSun, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, RIDE_AT, shadowMaterial, vehicleMaterial, type HeroTextures, type Laying, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { loadRiders, riderGroups, type QuadRiders } from './rider';
@@ -242,7 +242,7 @@ export class StreetLife {
   private readonly cam = new Float32Array(11);
   /** how high the sea stands at the beaches (main.ts, src/sea/live.ts; NaN: no waves on the beaches) */
   sea = NaN;
-  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, sea: NaN, railT: 0, cam: this.cam, view: null, spare: null };
+  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, sea: NaN, railT: 0, cam: this.cam, view: null, rail: null, spare: null };
   private readonly xfer: ArrayBuffer[] = [];
   private readonly none: ArrayBuffer[] = [];
   private readonly fwd = new THREE.Vector3();
@@ -662,6 +662,7 @@ export class StreetLife {
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as SimResponse;
       if (m.type === 'snap') this.onSnap(m.buf, m.ms);
+      else if (m.type === 'doors') this.riding?.doors(m.d);
       else if (m.type === 'flow') {
         // a new layout of the far traffic (every several seconds); the buffer it replaces goes back for the next
         const back = this.flow?.take(m);
@@ -918,6 +919,14 @@ export class StreetLife {
 
   /** The stands near the player (layout.ts SimStands: STAND_F floats each), their sellers and customers with them; and the
    *  circles where porters go besides the markets. Sent when they change; the arrays go with the message */
+  /** The trains' passengers (wasm/accra-sim board.rs): `at` the trains near, filled before each step (src/rail/city.ts `aboard`), and a car's place in this very frame; `doors` told which of the stations'
+   *  doors and gates they need. Null until there is a railway */
+  riding: { at: Float32Array; fill(): void; car(train: number, car: number, out: THREE.Matrix4): boolean; doors(d: Float32Array): void } | null = null;
+  board(most: number, places: Float32Array | null, plans: Float32Array | null): void { this.worker?.postMessage({ type: 'board', most, places, plans } satisfies SimRequest, [places, plans].filter((a) => a !== null).map((a) => a.buffer as ArrayBuffer)); }
+  private rideCars(): void {
+    if (!this.riding) return;
+    for (let k = 0; k < 4; k++) { const m = RIDE_AT.value[k]; if (this.riding.car(k >> 1, k & 1, m)) { m.elements[12] -= this.group.position.x; m.elements[14] -= this.group.position.z; } }
+  }
   setStands(d: Float32Array): void {
     this.worker?.postMessage({ type: 'stands', d } satisfies SimRequest, [d.buffer]);
   }
@@ -1000,6 +1009,7 @@ export class StreetLife {
     const a = Math.min(1.2, (now - this.arrived) / this.interval);
     this.u.uAlpha.value = still ? 1 : Math.min(1, a);
     this.u.uLifeTime.value = still ? this.simT : this.simT - this.simSpan * (1 - a);
+    this.rideCars();
     this.headlights?.frame(this.u.uAlpha.value, night);       // (the headlights': the lamps where the vehicles are drawn)
     this.flow?.frame(still ? 0 : dt, this.o.camera.position.x, this.o.camera.position.z, vel.x, vel.z, agl);
     this.acc += dt;
@@ -1026,6 +1036,7 @@ export class StreetLife {
     m.dt = still ? 0 : Math.min(this.acc, 0.15);
     m.sigT = sigT;
     m.railT = railT;
+    if (this.riding) { this.riding.fill(); m.rail = this.riding.at; }
     m.sea = this.sea;
     m.spare = this.spare;
     this.acc = 0;

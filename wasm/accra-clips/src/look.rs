@@ -28,6 +28,23 @@ pub fn of(st: &Store, c: &Clip) -> [[f32; N]; AT] {
     })
 }
 
+/// How far the elbows and wrists of one who sits go in a whole round, from the middle of the hip joints: to the side, and behind (m, the rig)
+pub fn spread(st: &Store, c: &Clip) -> [f32; 2] {
+    let rig = &st.heads[0];
+    let (mut l, mut rot, mut pos) = (Local::default(), [[0.0f32; 4]; NB], [[0.0f32; 3]; NB]);
+    (0..AT).fold([0.0f32; 2], |m, k| {
+        st.pose(c, k as f32 / AT as f32, &mut l);
+        fk(&l, rig, rig, &mut rot, &mut pos);
+        let hips = mul(add(pos[11], pos[14]), 0.5);
+        [6, 7, 9, 10].iter().fold(m, |m, &b| { let d = sub(pos[b], hips); [m[0].max(d[0].abs()), m[1].max(-d[2])] })
+    })
+}
+
+/// `spread` is more than a seat in a row has (a train's: 0.47 m wide, the next row's back behind it)
+pub fn wide(st: &Store, c: &Clip) -> bool {
+    c.flags & F_SEATED != 0 && { let s = spread(st, c); s[0] > 0.31 || s[1] > 0.16 }
+}
+
 /// every seated clip of `sets`
 pub fn all(st: &Store, sets: u32) -> Vec<f32> {
     let mut v = Vec::new();

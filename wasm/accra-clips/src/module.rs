@@ -44,9 +44,9 @@ impl Clips {
         self.band as u32
     }
     /// six numbers a clip: its first row, its frames at 30 a second, the metres a loop carries the body, its rows, its flags
-    /// (store.rs F_*), the legs that go with it (a bit a pose)
+    /// (store.rs F_*), the legs that go with it (a bit a pose; store.rs WIDE)
     pub fn table(&self) -> Vec<f64> {
-        self.lay.table.iter().zip(&self.st.clips).flat_map(|(k, c)| [k[0] as f64, k[1] as f64, k[2] as f64, k[3] as f64, c.flags as f64, c.legs as f64]).collect()
+        self.lay.table.iter().zip(&self.st.clips).flat_map(|(k, c)| [k[0] as f64, k[1] as f64, k[2] as f64, k[3] as f64, c.flags as f64, (c.legs | if look::wide(&self.st, c) { store::WIDE } else { 0 }) as f64]).collect()
     }
     /// for the simulation: how many poses the legs have, each one's: on the ground, the knees together, the hip joints' height
     /// it was taken at, a leg over the other; then each body's hip joints' height at rest

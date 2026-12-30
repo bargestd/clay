@@ -11,7 +11,7 @@ import type { Lighting } from '../render/lighting';
 import type { LocalLights } from '../render/lights';
 import type { SharedUniforms } from '../render/materials';
 import type { Vegetation } from '../render/vegetation';
-import initTrain, { Driving, RailWay } from '../wasm/train/accra_train.js';
+import initTrain, { Driving, RailWay, rider_places } from '../wasm/train/accra_train.js';
 import { RailBook, type SavedRail } from './book';
 import { CabHands, CTL, OUT } from './cab';
 import { Crossings, type CrossingFile, type RailMade } from './crossings';
@@ -214,6 +214,26 @@ export class CityRail {
       this.off ??= new PesaOff(this.o.scene, { ground: (x, y) => this.o.ground(x, y), lines: (x, y, r) => this.laid.bedsBy(x, y, r, this.o.ground), blocks: (x, y, r) => this.laid.blocksBy(x, y, r, this.o.ground) }, () => this.o.sun(), { marks: this.o.q.tyreMarks, puffs: this.o.q.tyreSmoke });
     }
     return true;
+  }
+  /** The two trains nearest, for the street's people who board and ride them (wasm/accra-sim board.rs TRAIN_F each: its number, its doors, whether they stay open six seconds yet (1) and it is at the end of its line (2), its speed, its cars'
+   *  places): a train keeps its place in the list while it is near */
+  places(): Float32Array { return rider_places(); }
+  readonly carried = new Float32Array(78).fill(-1); private readonly slots = [-1, -1]; private readonly carM = new THREE.Matrix4();
+  fillAboard(reach: number): void {
+    const a = this.carried, S = this.slots; for (let k = 0; k < 2; k++) if (S[k] >= 0 && (this.trains[S[k]]?.d ?? 1e9) > reach + 60) S[k] = -1;
+    for (let i = 0; i < this.trains.length; i++) if (this.trains[i].d < reach && !S.includes(i)) { const k = S.indexOf(-1); if (k >= 0) S[k] = i; }
+    for (let k = 0; k < 2; k++) {
+      const o = k * 39, i = S[k], r = this.trains[i]; if (!r || !this.pesa?.ready) { a[o] = -1; continue; }
+      const d = r.q.doors; a[o] = i; for (let c = 0; c < 2; c++) { a[o + 1 + c * 2] = d[c * 8 + DOOR.left]; a[o + 2 + c * 2] = d[c * 8 + DOOR.right]; this.carOf(i, c as 0 | 1, this.carM); a.set(this.carM.elements, o + 7 + c * 16); }
+      const l = this.laid.stops(r.line), end = l.length > 0 && Math.min(Math.abs(r.q.s - l[0].s), Math.abs(r.q.s - l[l.length - 1].s)) < 40;
+      a[o + 5] = (i === this.driven || this.times.doors(i, this.t + 6) > 0.9 ? 1 : 0) + (end ? 2 : 0); a[o + 6] = r.v;
+    }
+  }
+  /** a car of a train of that list, where it is drawn now */
+  aboardCar(k: number, car: 0 | 1, out: THREE.Matrix4): boolean {
+    const i = this.slots[k]; if (i < 0 || !this.carOf(i, car, out)) return false;
+    // (the saloon's lamps on them, as its own walls and seats have it: pesaSaloon.ts `totalEmissiveRadiance`)
+    out.elements[3] = this.trains[i].q.saloon ? THREE.MathUtils.lerp(0.4 * (this.pesa?.saloon?.eye.value ?? 1), 0.62, this.o.night()) : 0; return true;
   }
   /** the driven train's heading (deg, clockwise from north) */
   get heading(): number { const t = this.trains[this.driven]; if (!t) return 0; this.laid.atInto(t.way, t.q.s, this.p); return 90 - (this.p[2] * 180) / Math.PI; }

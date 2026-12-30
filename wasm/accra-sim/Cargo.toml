@@ -18,6 +18,8 @@ accra-clips = { path = "../accra-clips" }
 
 [dev-dependencies]
 serde_json = "1"
+# (examples/boardcheck.rs: the station and the train themselves)
+accra-train = { path = "../accra-train" }
 
 [profile.release]
 opt-level = 3

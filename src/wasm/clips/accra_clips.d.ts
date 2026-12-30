@@ -31,7 +31,7 @@ export class Clips {
     seats(): Float32Array;
     /**
      * six numbers a clip: its first row, its frames at 30 a second, the metres a loop carries the body, its rows, its flags
-     * (store.rs F_*), the legs that go with it (a bit a pose)
+     * (store.rs F_*), the legs that go with it (a bit a pose; store.rs WIDE)
      */
     table(): Float64Array;
     /**

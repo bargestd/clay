@@ -12,6 +12,7 @@ version = "0.1.0"
 dependencies = [
  "accra-clips",
  "accra-touch",
+ "accra-train",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -19,6 +20,13 @@ dependencies = [
 [[package]]
 name = "accra-touch"
 version = "0.1.0"
+
+[[package]]
+name = "accra-train"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "bumpalo"

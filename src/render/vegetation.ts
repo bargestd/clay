@@ -1632,6 +1632,7 @@ export class Vegetation implements VegHost {
         this.common.uVegPrm.value = this.prmTex;
         const clodOn = new THREE.Vector4(q.vegClod ? 1 / CLOD_FULL : 1e6, 0.22, q.vegSides ? -0.3 : -1.3, 0);
         const clodOff = new THREE.Vector4(1e6, 1, -1.3, 0);
+        const shrubClod = new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), shrubTwo = !!shrubModels && !!tex.shrub && q.vegPrepass > 1;
         // ---- every model's parts, merged: the near ones only where the card rung is drawn
         for (const part of PARTS) {
           if (!cards && (part === 'canopy' || part === 'trunkMid')) continue;
@@ -1654,7 +1655,10 @@ export class Vegetation implements VegHost {
           leafLoose: leafMaterial(this.common, cards ? clodOn : clodOff, cards ? twigs : twigsFlat, 'veg-leaf-loose', -1, LeafPass.ONE, q.vegSelfShade),
           barkLoose: barkMaterial(this.common, cards ? bark : barkFlat, 'veg-bark-loose', -1),
           // (every shrub kind's near and far model: src/render/shrubs.ts)
-          shrub: shrubModels && tex.shrub ? shrubMaterial(this.common, new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), this.common.uShrubPal.value as THREE.Texture, tex.shrub, 'veg-shrub') : null,
+          shrub: shrubModels && tex.shrub ? shrubMaterial(this.common, shrubClod, this.common.uShrubPal.value as THREE.Texture, tex.shrub, 'veg-shrub') : null,
+          // (the near ones in two passes, as the leaf cards)
+          shrubPre: shrubTwo ? shrubMaterial(this.common, shrubClod, this.common.uShrubPal.value as THREE.Texture, tex.shrub!, 'veg-shrub-pre', 'pre') : null,
+          shrubEq: shrubTwo ? shrubMaterial(this.common, shrubClod, this.common.uShrubPal.value as THREE.Texture, tex.shrub!, 'veg-shrub-eq', 'eq') : null,
         };
         this.depthMat = capShadow ? shadowDepthMaterial(this.common, -1) : null;
         const depthMD = capShadow ? shadowDepthMaterial(this.common, R_SHADOW) : null;
@@ -1685,13 +1689,18 @@ export class Vegetation implements VegHost {
             this.lists.push(list);
             if (!sc || !cap) continue;
             const base = basePart(sc, `${SHRUB_MODELS[k]}_${r ? 'far' : 'near'}`, 'shrub');
-            const mesh = new THREE.Mesh(instanced(base, list), mats.shrub!);
+            const mesh = new THREE.Mesh(instanced(base, list), r ? mats.shrub! : mats.shrubEq ?? mats.shrub!);
             mesh.name = `veg_shrub${r ? 'far' : ''}_${SHRUB_MODELS[k]}`;
             mesh.frustumCulled = false;
             mesh.matrixAutoUpdate = false;
             mesh.visible = false;
             list.meshes.push(mesh);
             this.group.add(mesh);
+            if (!r && mats.shrubPre) {
+              const pre = new THREE.Mesh(mesh.geometry, mats.shrubPre);
+              pre.name = `veg_shrub_pre_${SHRUB_MODELS[k]}`; pre.renderOrder = -20; pre.frustumCulled = pre.matrixAutoUpdate = pre.visible = false; // core: its copies are the selector's, chosen for the view already
+              list.meshes.push(pre); this.group.add(pre);
+            }
             bytes += base.bytes;
             if ((k === SHRUB_BANANA || SHRUB_MODELS[k].startsWith('banana')) && this.depthMat) {
               // (a banana stands where a tree would and casts a shadow as one: its far model in the shadow passes only,
@@ -1715,7 +1724,7 @@ export class Vegetation implements VegHost {
         // a copy has)
         for (const L of this.leaders) warm.push(new THREE.Mesh(L.mesh.geometry, L.mesh.material));
         const shrubProto = this.lists.find((l) => l.meshes.length)?.meshes[0];
-        if (shrubProto) warm.push(shrubProto);
+        if (shrubProto) { warm.push(shrubProto); for (const m of [mats.shrub, mats.shrubPre]) if (m && m !== shrubProto.material) warm.push(new THREE.Mesh((shrubProto as THREE.Mesh).geometry, m)); }
         const looseGeo = new THREE.InstancedBufferGeometry();
         for (const [k, a] of Object.entries(this.bases[this.loose[0].part]!.attrs)) looseGeo.setAttribute(k, a);
         looseGeo.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));

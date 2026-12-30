@@ -25,7 +25,7 @@ const UP: [f32; 3] = [10.36, 10.63, 10.90]; const DOWN: [f32; 2] = [3.27, 3.0];
 const WC: [f32; 3] = [3.96, 6.80, -0.12];
 /// the cupboards by the steps: from, to, how far in, how high
 const CUP: [f32; 4] = [10.40, 10.93, 0.66, 2.30];
-fn floor_at(x: f32) -> f32 { if x > UP[2] { HIGH } else if x > UP[1] { LOW + 0.3333 } else if x > UP[0] { LOW + 0.1667 } else if x > DOWN[0] { LOW } else if x > DOWN[1] { LOW + 0.19 } else { JOINT } }
+pub(crate) fn floor_at(x: f32) -> f32 { if x > UP[2] { HIGH } else if x > UP[1] { LOW + 0.3333 } else if x > UP[0] { LOW + 0.1667 } else if x > DOWN[0] { LOW } else if x > DOWN[1] { LOW + 0.19 } else { JOINT } }
 fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 
 // ------------------------------------------------------------------ the seats

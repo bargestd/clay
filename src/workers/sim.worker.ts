@@ -14,7 +14,7 @@
 import init, { Sim } from '../wasm/sim/accra_sim.js';
 import { initGround } from '../gen/groundKernel';
 import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
-import { FLOW_REC, type SimNearLimits, type SimRequest, type SimResponse, type SimWalls } from '../npc/layout';
+import { FLOW_REC, type SimBoard, type SimNearLimits, type SimRequest, type SimResponse, type SimWalls } from '../npc/layout';
 import { StreetGround } from '../npc/streetGround';
 import { Crossings, withMade, type CrossingFile, type RailMade } from '../rail/crossings';
 import type { BridgeDef } from '../bridges/types';
@@ -133,6 +133,9 @@ const paletteSet = new Map<number, Float32Array>();
 let wardrobeSet: Extract<SimRequest, { type: 'wardrobe' }> | null = null;
 let slotSet: Extract<SimRequest, { type: 'slots' }> | null = null;
 /** the stands and the porters' circles last given (hawk.rs) */
+/** the trains' passengers: their seats, the stations near (wasm/accra-sim board.rs) */
+let seatsSet: SimBoard | null = null, plansSet: Float32Array | null = null;
+function board(s: Sim, m: SimBoard): void { if (m.places) s.board_places(m.most, m.places); if (m.plans) s.board_stations(m.plans); }
 let standsSet: Float32Array | null = null, portersSet: Float32Array | null = null, limitsSet: SimNearLimits | null = null;
 
 async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
@@ -199,6 +202,8 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   if (wardrobeSet) s.set_wardrobe(wardrobeSet.w, wardrobeSet.men, wardrobeSet.beach);
   if (slotSet) s.set_slots(slotSet.ver, slotSet.t);
   if (standsSet) s.set_stands(standsSet);
+  if (seatsSet) board(s, seatsSet);
+  if (plansSet) s.board_stations(plansSet);
   if (portersSet) s.set_porters(portersSet);
   touch.on(s);
   if (limitsSet) s.set_near_limits(limitsSet.full, limitsSet.near, limitsSet.hair);
@@ -332,6 +337,7 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
   // (which vehicles the camera could come to see before the next one: Quality.lifeCull)
   const v = m.view;
   if (v) sim.set_view(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
+  if (m.rail) sim.board_trains(m.rail);
   sim.step(m.dt, m.sigT, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
   profiles(sim);
   feet(sim);
@@ -346,6 +352,7 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
   const buf = m.spare && m.spare.byteLength === len * 4 ? m.spare : new ArrayBuffer(len * 4);
   new Float32Array(buf).set(outView);
   scope.postMessage({ type: 'snap', buf, ms: performance.now() - t0 } satisfies SimResponse, [buf]);
+  if (m.rail && sim.board_asks() > 0) { const d = sim.board_told(); scope.postMessage({ type: 'doors', d } satisfies SimResponse, [d.buffer]); }
   // (after the snapshot has gone, as the far traffic is)
   touch.send(sim, memory);
   sound(sim, memory);
@@ -371,6 +378,7 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
   else if (m.type === 'wardrobe') { wardrobeSet = m; sim?.set_wardrobe(m.w, m.men, m.beach); }
   else if (m.type === 'slots') { slotSet = m; sim?.set_slots(m.ver, m.t); }
+  else if (m.type === 'board') { if (m.places) seatsSet = m; if (m.plans) plansSet = m.plans; if (sim) board(sim, m); }
   else if (m.type === 'stands') { standsSet = m.d; sim?.set_stands(m.d); }
   else if (m.type === 'nearLimits') { limitsSet = m; sim?.set_near_limits(m.full, m.near, m.hair); }
   else if (m.type === 'porters') { portersSet = m.d; sim?.set_porters(m.d); }

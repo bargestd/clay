@@ -577,7 +577,7 @@ impl Sim {
     }
 
     /// just put where they are: nothing to move from, no clip to leave
-    fn placed(&mut self, i: usize) {
+    pub(crate) fn placed(&mut self, i: usize) {
         let p = &mut self.p;
         p.ox[i] = p.x[i];
         p.oy[i] = p.y[i];

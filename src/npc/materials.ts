@@ -63,7 +63,18 @@ export interface LifeUniforms {
   uLifeTime: { value: number };
 }
 
-const READ = /* glsl */ `
+/** The trains' cars people may be aboard of (wasm/accra-sim board.rs), as they are drawn in this frame, from the street life's own origin: src/npc/life.ts. A rider's record holds their place
+ *  in the car, 4096 m up for each: with the street's 20 places a second they trailed a metre behind their seat. One comparison a corner for everybody else */
+export const RIDE_AT = { value: Array.from({ length: 4 }, () => new THREE.Matrix4()) };
+export const LIFE_RIDE = /* glsl */ `  uniform highp mat4 uRide[4];
+  float gRide = 0.0;             // the car's own light on who is in it (the matrix's spare number: src/rail/city.ts aboardCar)
+  void rideOf(inout vec4 a, inout vec4 b) {
+    if (a.y < 2048.0) return;
+    float k = floor((a.y + 1024.0) / 4096.0), up = k * 4096.0; mat4 m = uRide[int(k) - 1]; gRide = m[0].w; float yaw = atan(-m[0].z, m[0].x);
+    a = vec4((m * vec4(a.x, a.y - up, a.z, 1.0)).xyz, a.w + yaw); b = vec4((m * vec4(b.x, b.y - up, b.z, 1.0)).xyz, b.w + yaw);
+  }
+`;
+const READ = /* glsl */ `${LIFE_RIDE}
   uniform highp sampler2D uLife;
   attribute float aStart;        // the group's first texel: one value for all its instances, so groups share a material
   uniform float uAlpha;
@@ -102,7 +113,7 @@ function fragment(sh: { fragmentShader: string }, pars = '', paint = ''): void {
 }
 
 function base(u: LifeUniforms, shared: SharedUniforms, extra: Record<string, { value: unknown }>): Record<string, { value: unknown }> {
-  return { uLife: u.uLife, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: shared.uNight, ...streetLightUniforms(shared), ...extra };
+  return { uLife: u.uLife, uRide: RIDE_AT, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: shared.uNight, ...streetLightUniforms(shared), ...extra };
 }
 
 // ---- cast shadows. The same models, drawn a second time flattened onto the ground along the sun's rays: the shape of
@@ -946,6 +957,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         float lBase = aStart + float(gl_InstanceID) * 6.0;
         vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lC = lifeAt(lBase + 2.0), lD = lifeAt(lBase + 3.0), lE = lifeAt(lBase + 4.0), lF = lifeAt(lBase + 5.0);
+        rideOf(lA, lB);
         lC = legsOf(lC);
         // who this is: face (5 bits), hairstyle (4), optional parts (8), print (3) and where worn (2), hair colour (2)
         float lLook = lD.y;
@@ -1167,7 +1179,7 @@ ${skirtUnit > 0 ? '          lLapP.y -= lDrop;\n' : ''}          if (lK > 0.001)
           if (lSkin && lHeadW > 0.5) c = mix(c, hr, hairScalp(lScalpP, lHairId, lWoman) * smoothstep(0.5, 0.9, lHeadW));   // the skin under the hair, per vertex
           ${prints ? 'if (lPrint) c = clothMean(c, lPat, lSeed, 1.0);        // the far level: the mean colour of the pattern' : ''}`}
           vLCol = c * lShade;
-          vLMat = vec3(rg, 0.0, mt);${cut ? '\n          vLCut = lCover >= 0.0 ? lCover : 1.0;' : ''}
+          vLMat = vec3(rg, gRide * (0.62 + 0.38 * objectNormal.y), mt);      // (from the ceiling)${cut ? '\n          vLCut = lCover >= 0.0 ? lCover : 1.0;' : ''}
         }
         vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? laying(cast).flat : ''}${dmUv ? `
         vDmUv = aUV;` : ''}`);
@@ -1690,7 +1702,7 @@ export function birdMaterial(u: LifeUniforms, shared: SharedUniforms): THREE.Mes
 export function shadowMaterial(u: LifeUniforms, night: { value: number },
   stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5, on: Laying = STREET, listed = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uLife: u.uLife, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: night, uDay: { value: day },
+    uniforms: { uLife: u.uLife, uRide: RIDE_AT, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: night, uDay: { value: day },
       uHalf: { value: half }, uHalfW: { value: halfW }, uHeight: { value: height } },
     vertexShader: /* glsl */ `
       ${READ}${listed ? LISTED : ''}
@@ -1699,7 +1711,7 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
       ${on.pars}
       void main() {${on.patch(stride === 3) || /* glsl */ `
         float base = ${listed ? 'listAt(aStart)' : `aStart + float(gl_InstanceID) * ${stride.toFixed(1)}`};
-        vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
+        vec4 a = lifeAt(base), b = lifeAt(base + 1.0);${stride === 3 ? '' : ' rideOf(a, b);'}
         ${stride === 3
     ? 'vec4 m = lifeAt(base + 2.0); int k = int(mod(floor(m.y / 8.0), 64.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'
     : 'vec4 m = lifeAt(base + 3.0); bool dog = m.z < 0.0; vec2 hs = dog ? vec2(0.2, 0.45) * -m.z : vec2(0.34, 0.3) * m.z; float hgt = dog ? 0.5 : 1.7 * m.z; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.0, 0.75);'}

@@ -35,8 +35,15 @@ export class Stations {
   private crowdAt = [1e9, 0, -99, -1]; crowd(x: number, y: number, r: number, hour: number): Float32Array | null {
     if (this.host.q.stationPeople <= 0) return null;
     const c = this.crowdAt; if (Math.abs(x - c[0]) < 20 && Math.abs(y - c[1]) < 20 && Math.abs(hour - c[2]) < 0.25 && c[3] === this.version) return null; this.crowdAt = [x, y, hour, this.version];
-    const all = [...this.stations.values()].filter((q) => Math.hypot(q.st.at[0] - x, q.st.at[1] - y) < r + 60).slice(0, 4).map((q) => q.st.work.crowd(q.st.at[0], q.st.at[1], q.st.at[2], q.st.at[3], 0x70_0000 + 64 * (Math.round(q.s) & 0x1fff), hour, this.host.q.stationPeople)), o = new Float32Array(all.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of all) { o.set(a, k); k += a.length; } return o;
+    if (this.host.q.passengers > 0) this.plans = this.planned(x, y, r, hour);
+    const all = [...this.stations.values()].filter((q) => Math.hypot(q.st.at[0] - x, q.st.at[1] - y) < r + 60).slice(0, 4).map((q) => q.st.work.crowd(q.st.at[0], q.st.at[1], q.st.at[2], q.st.at[3], 0x70_0000 + 64 * (Math.round(q.s) & 0x1fff), hour, this.host.q.stationPeople, this.host.q.passengers <= 0)), o = new Float32Array(all.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of all) { o.set(a, k); k += a.length; } return o;
   }
+  /** The same stations for the trains' passengers (wasm/accra-sim board.rs), changed with them: taken once */
+  plans: Float32Array | null = null;
+  private planned(x: number, y: number, r: number, hour: number): Float32Array { const all = [...this.stations.values()].filter((q) => Math.hypot(q.st.at[0] - x, q.st.at[1] - y) < r + 60).slice(0, 4).map((q) => q.st.work.plan(q.st.at[0], q.st.at[1], q.st.at[2], q.st.at[3], this.keyOf(q.s), hour, 1)), o = new Float32Array(all.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of all) { o.set(a, k); k += a.length; } return o; }
+  private readonly keyOf = (s: number): number => 0x70_0000 + 64 * (Math.round(s) & 0x1fff);
+  /** a passenger at a sliding door or a gate: three numbers each, the station's key, which door (-1 and below: a gate's lane), where they stand */
+  asked(d: Float32Array): void { for (let i = 0; i < d.length; i += 3) for (const q of this.stations.values()) if (this.keyOf(q.s) === d[i]) { if (d[i + 1] < 0) q.st.work.gate_for(-1 - d[i + 1], d[i + 2]); else q.st.work.slide_for(d[i + 1]); } }
   /** the player on foot, in place of the eye, for the doors and the gates (null: nobody) */
   walker: THREE.Vector3 | null = null;
   constructor(protected readonly host: StationsHost, protected readonly book: RailBook, protected readonly laid: () => RailLaid, readonly sounds: StationSounds | null) {}

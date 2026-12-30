@@ -436,3 +436,34 @@ Its people alone, off -> on (hall, platform): Low and Medium +0.1 at most; High 
 Not measured: drawn lines' trains, the drive alone, main thread, GPU memory, night, the bench flight, other machines.
 
 **Checked**: train 49, ground 20, phys 56 Rust tests; the editor's railway check (21 steps); `npm run check`'s types, editor and game steps. **Open**: people wait but do not go through the gates or board; no seat for the player in the station, no passengers aboard; one train at a time off its timetable; the drivable line ends at Afienya; a new crossing's own road is not in the street's lanes until a road bake; no cuttings, banks or points; the old "truck" and "bus" models are solid but not drawn when a script puts one down; the clerks show little more than their heads over the counter.
+
+## 30 Dec, later: the station's speed, and passengers aboard
+
+Kobina: "fix the station speed on high and ultra, then passengers boarding".
+
+**Speed (mine)**: the station's beds were drawn at full cost behind one another. `Quality.vegPrepass` 2 (High, Ultra) draws shrubs' depth first, then shades only what shows (`shrubs.ts`, `vegetation.ts`); the terrazzo looks its chips up once (`stationLook.ts`), the small ones only where a pixel is under 8 mm. 1920x1080, M3 Pro, uncapped, street life off, two pages in turns:
+| ms | Hall | Platform | Beds |
+|---|---|---|---|
+| High | 8.65 -> 8.69 | 9.56 -> 9.06 | 8.99 -> 8.84 |
+| Ultra | not taken | 15.26 -> 14.44 | not taken |
+
+**High is still 1.5 to 2 ms over its 7 ms in the hall and on the platform; Ultra stands about on its 14.** What is left is the city's (plants 1.4 ms, terrain 0.9, chunks 0.75, far plants 0.7, grass 0.55), about half of it not from pixels; the core session has those.
+
+**Passengers** (`Quality.passengers`, 16 / 24 / 28 / 32 at most):
+- `wasm/accra-train/src/boarding.rs`: the 88 seats, and a station's plan on a 25 cm grid (what is blocked, how high the floor is, gates, sliding doors).
+- `wasm/accra-sim/src/board.rs`: from the street through a gate and the hall to the platform, let those getting off out first, in at a door, along the aisle to a seat, sat; up at the stop, out and away. All get off at the end of a line. Nobody appears or goes in view.
+- They ride in the car's own axes: the simulation gives a place in the car, the shaders (`materials.ts` `LIFE_RIDE`, hair, drinks) put it in the city with this frame's car, so nobody slides in a seat at speed.
+- Seats in a row: poses with the arms wide or behind are not theirs (`accra-clips` `look.rs` `wide`, found from the poses at load).
+- `cargo run --release --example boardcheck` plays a stop, 16 to 48 passengers; `END=1` the end of a line, where the doors open twice; `EARLY=1` a driver who leaves too soon: no fault (nobody through a wall, a closed gate or a moving train), longest step 7.5 cm, about 0.02 ms a step, a new way 2 to 4 ms once, in the simulation's worker.
+- **Reused**: Adam's street people and their seated poses, the station's gates and doors, `accra-sim`'s walk. No new model, texture or clip.
+- **Seen in the game** (`docs/screens/look/train/work/bd.city.mjs`): a stop on High and Low by day, the saloon standing and moving, by day and night. Found there and fixed: arms through the next seat, a face on the little table, a phone through the window; those who had just got on got off again when the doors opened a second time; people black in a lit saloon at night (they take its light now, `RIDE_AT`'s spare number); those still on their way out of a train that leaves go back to a seat; tree crowns through the carriage (`accra-veg` `edits.rs`: a crown stays out of a train's way, not the trunk alone).
+
+Perf: passengers. Afienya's platform, a train in, 1920x1080, M3 Pro, uncapped, two pages in turns, traffic off
+| ms | Off | On |
+|---|---|---|
+| Low (16) | 2.86 | 2.94 |
+| Medium (24) | 3.60 | 3.71 |
+| High (28) | 9.98 | 9.94 |
+| Ultra (32) | 15.13 | 15.61 |
+At 36 and 48 they were High 9.51 -> 9.85 and Ultra 14.13 -> 15.44, so there are fewer. High and Ultra stand over their 7 and 14 ms there with nobody aboard too.
+Not measured: the hall with passengers, the bench flight, GPU memory, other machines. Not looked at: Medium and Ultra's pictures, a derailed train's passengers, a train the player drives with passengers in it, stations other than Afienya.

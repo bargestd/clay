@@ -51,6 +51,61 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * @returns {number}
+     */
+    board_asks() {
+        const ret = wasm.sim_board_asks(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how many passengers there may be (Quality.passengers), and where they sit (accra-train boarding.rs `rider_places`)
+     * @param {number} most
+     * @param {Float32Array} d
+     */
+    board_places(most, d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_board_places(this.__wbg_ptr, most, ptr0, len0);
+    }
+    /**
+     * for the checks: each passenger's ped, what they are at, the station or train (below 0), their place in the city, their way, their place in the car
+     * @returns {Float32Array}
+     */
+    board_probe() {
+        const ret = wasm.sim_board_probe(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the stations near, each as `plan` has it (accra-train boarding.rs), one after another. One that is where it was keeps its people
+     * @param {Float32Array} d
+     */
+    board_stations(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_board_stations(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the sliding doors and gates somebody needs now, three numbers each: the station's key, which door (the gates after the sliding ones, below 0: -1 the first), where they stand (y); read and forgotten
+     * @returns {Float32Array}
+     */
+    board_told() {
+        const ret = wasm.sim_board_told(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the trains near, TRAIN_F numbers each: told before each step
+     * @param {Float32Array} d
+     */
+    board_trains(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_board_trains(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * A bridge as built (src/bridges/path.ts Stations: its height now, `z0` as it was made; its road's reach left and right): nobody walks
      * past the edge of one that has no footway (nofoot.rs). Once all are given, and after an edit of the street paths: how many places
      * that may be, whose ground the worker writes to `sides_z`, then `sides_commit`, which returns how many stretches it closed

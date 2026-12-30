@@ -27,11 +27,13 @@ export function shrubPaletteTexture(data: Uint8Array): THREE.DataTexture {
  * crown is lit as a mass; leaves are lit as leaves, with the sun through them towards the camera. The near rung's
  * continuous level of detail is the old material's: leaves shrink onto their attach points by rank.
  */
-export function shrubMaterial(common: U, clod: THREE.Vector4, pal: THREE.Texture, tex: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } }, key: string): THREE.MeshStandardMaterial {
+export function shrubMaterial(common: U, clod: THREE.Vector4, pal: THREE.Texture, tex: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } }, key: string,
+  /** 'pre' its depth alone, cut out; 'eq' its colour where that depth stands, no cut-out: a pixel is shaded once, for its front leaf (Quality.vegPrepass 2; the trees' own way, vegetation.ts LeafPass) */ pass: 'one' | 'pre' | 'eq' = 'one'): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide });
+  if (pass === 'pre') mat.colorWrite = false; if (pass === 'eq') { mat.depthFunc = THREE.EqualDepth; mat.depthWrite = false; }
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common, { uShrubClod: { value: clod }, uShrubPal: { value: pal }, tShrC: tex.col, tShrN: tex.nrm });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `${pass === 'one' ? '' : 'invariant gl_Position;\n'}#include <common>${VERT_PARS}
       attribute vec4 aLeaf; attribute vec3 aCard; attribute float aRank; attribute vec2 aUv; attribute float aVol;
       uniform vec4 uShrubClod;
       flat varying int vShrRow; flat varying float vShrLayer; varying vec2 vShrUv; varying vec3 vShr; varying float vShrVol;`)
@@ -77,15 +79,15 @@ export function shrubMaterial(common: U, clod: THREE.Vector4, pal: THREE.Texture
       flat varying int vShrRow; flat varying float vShrLayer; varying vec2 vShrUv; varying vec3 vShr; varying float vShrVol;
       vec3 shrC(int slot) { vec3 c = texelFetch(uShrubPal, ivec2(slot, vShrRow), 0).rgb; return c * c; }
       float shrRough = 0.6; float shrThin = 1.0; vec4 shrN = vec4(0.5, 0.5, 0.5, 1.0);`)
-      .replace('#include <clipping_planes_fragment>', `${FRAG_FADE}
+      .replace('#include <clipping_planes_fragment>', `${pass === 'eq' ? '' : FRAG_FADE}
         vec3 shrUvl = vec3(vShrUv, vShrLayer);
         vec4 shrCol = texture(tShrC, shrUvl);
-        {
+        ${pass === 'eq' ? '' : `{
           // the outline: alpha raised with the mip level, so far leaves keep their coverage
           vec2 tp = vShrUv * float(textureSize(tShrC, 0).x);
           float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tp), dFdx(tp)), dot(dFdy(tp), dFdy(tp)))));
           if (shrCol.a * (1.0 + 0.3 * lod) < 0.5) discard;
-        }
+        }`}${pass === 'pre' ? ' gl_FragColor = vec4(0.0); return;' : ''}
         shrN = texture(tShrN, shrUvl);`)
       .replace('#include <map_fragment>', `
         {
@@ -130,7 +132,7 @@ export function shrubMaterial(common: U, clod: THREE.Vector4, pal: THREE.Texture
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.1, 0.09, 0.05) * clamp(vShr.x, 0.0, 1.0) * uVegSky;')
       .replace('#include <fog_fragment>', FRAG_HAZE);
   };
-  mat.customProgramCacheKey = () => 'veg-shrub';
+  mat.customProgramCacheKey = () => `veg-shrub-${pass}`;
   mat.name = key;
   return mat;
 }

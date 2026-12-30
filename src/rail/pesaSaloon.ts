@@ -183,7 +183,7 @@ export class PesaSaloon {
   private readonly seats: Seats[] = [];
   private readonly pick = new K.SeatPick(); private readonly frustum = new THREE.Frustum(); private readonly pv = new THREE.Matrix4();
   /** how far the eye has opened for the saloon's light: whole inside; a third by day from outside, where the panes look dark */
-  private readonly eye = { value: 1 }; private readonly at = new THREE.Vector3(); private near = 9;
+  readonly eye = { value: 1 }; private readonly at = new THREE.Vector3(); private near = 9;
   triangles: Record<string, number[]> = {}; ms = 0;
   /** not drawn (to measure what it costs) */
   off = false;

@@ -71,6 +71,8 @@ pub const F_LEFT: u16 = 8192;
 pub const WITH: u32 = 1 << 23;
 /// the same: their left hand lies on the thigh (rows.rs puts it there in every body: 5 to 13 cm over it, it was)
 pub const RESTS: u32 = 1 << 22;
+/// the same, found at load (look.rs `spread`): the elbows or hands go further to the side or behind than a seat in a row has room for
+pub const WIDE: u32 = 1 << 21;
 /// how far back the shoulders of one who sits so go: which of seat.rs BEHIND (the top two bits)
 pub const LEANS: u32 = 14;
 

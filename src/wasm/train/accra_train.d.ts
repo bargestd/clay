@@ -491,10 +491,14 @@ export class StationWork {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Who is in the station at `hour`, as the street's simulation takes who stands and sits at the market's stands (accra-sim hawk.rs STAND_F): a clerk at each ticket window, one behind
-     * the cafe's counter, people at the machines, on the benches and the seats, and waiting along the platform. Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
+     * whether one of `r` round there is in a wall, a counter, a seat
      */
-    crowd(e: number, n: number, u: number, a: number, key: number, hour: number, share: number): Float32Array;
+    blocked(x: number, y: number, r: number): boolean;
+    /**
+     * Who is in the station at `hour`, as the street's simulation takes who stands and sits at the market's stands (accra-sim hawk.rs STAND_F): a clerk at each ticket window, one behind
+     * the cafe's counter, people at the machines, on the benches and the seats, and with `wait` along the platform (without: those who board stand there, boarding.rs). Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
+     */
+    crowd(e: number, n: number, u: number, a: number, key: number, hour: number, share: number, wait: boolean): Float32Array;
     /**
      * a hand on a door before one (who looks along `fx`, `fy`): whether there was one, 1 opened, 2 shut
      */
@@ -505,6 +509,7 @@ export class StationWork {
      */
     eye(x: number, y: number, z: number): void;
     floor(x: number, y: number): number;
+    gate_for(k: number, y: number): void;
     /**
      * a box in each lane whose gate is shut (accra-phys movers.rs MOVER_REC: east, north, its middle's height, half sizes along, up and across, turn, rise, 1 there or 0 not), for a
      * station as `solids` has it: nobody walks through a gate that has not let them
@@ -535,6 +540,11 @@ export class StationWork {
      */
     pass(lane: number): void;
     /**
+     * The station for its passengers: its middle at `e`, `n`, `u`, turned `a`; `key` its own; `busy` how full it is (0 to 1). Then the gates' line and each lane's middle, how many sliding doors and
+     * where, the plan's columns, rows, first corner and square, and of each square the floor's height, or 99 where nobody can stand
+     */
+    plan(e: number, n: number, u: number, a: number, key: number, hour: number, share: number): Float32Array;
+    /**
      * a click along a ray (in the station's own axes): the nearest leaf it meets within `far`. -1 none, 1 opened, 2 shut, 3 slid, 10 and over: a gate of that lane, which is not opened by it
      */
     press(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number): number;
@@ -542,6 +552,10 @@ export class StationWork {
      * which lanes are shut fast, as bits
      */
     shut(): number;
+    /**
+     * the street's people at its doors (accra-sim board.rs): the sliding door `k` held open for one who comes by, or lane `k`'s gate opened to one who stands at `y`
+     */
+    slide_for(k: number): void;
     /**
      * what of it stops a person or a car in the game (wasm/accra-phys statics.rs PRIM_REC, in the city's metres), for its middle at `e`, `n`, `u`, turned `a` rad: its walls and counters, and its
      * floors as boxes, the slopes in steps of a few centimetres. Its doors are not among them: they open for whoever comes
@@ -684,6 +698,11 @@ export function pesa_desk(level: number): Model[];
  * what casts a car's shadow: its third level without its panes, so that the sun comes in through them
  */
 export function pesa_shell(red: boolean): Model;
+
+/**
+ * Where passengers sit, two to each of Kobina's benches: how many, then of each its car (1 the red), x, y to the left, the floor under it, which way it looks (1 the cab), the seat's height; then the floor
+ */
+export function rider_places(): Float32Array;
 
 /**
  * a trackside piece's model (`kind`), its boom so long, near (0) or far (1)
@@ -864,6 +883,7 @@ export interface InitOutput {
     readonly railway_runs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly railway_samples: (a: number) => [number, number];
     readonly railway_service: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly rider_places: () => [number, number];
     readonly saloonmaker_mask: (a: number) => [number, number];
     readonly saloonmaker_new: (a: number, b: number) => number;
     readonly saloonmaker_seat_indices: (a: number, b: number) => [number, number];
@@ -902,11 +922,13 @@ export interface InitOutput {
     readonly stage_places: (a: number) => [number, number];
     readonly stage_spots: (a: number) => [number, number];
     readonly stage_tints: (a: number) => [number, number];
-    readonly stationwork_crowd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly stationwork_blocked: (a: number, b: number, c: number, d: number) => number;
+    readonly stationwork_crowd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly stationwork_door: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly stationwork_door_near: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly stationwork_eye: (a: number, b: number, c: number, d: number) => void;
     readonly stationwork_floor: (a: number, b: number, c: number) => number;
+    readonly stationwork_gate_for: (a: number, b: number, c: number) => void;
     readonly stationwork_gates: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly stationwork_heard: (a: number) => number;
     readonly stationwork_kinds: (a: number) => [number, number];
@@ -917,8 +939,10 @@ export interface InitOutput {
     readonly stationwork_near: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly stationwork_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly stationwork_pass: (a: number, b: number) => void;
+    readonly stationwork_plan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly stationwork_press: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly stationwork_shut: (a: number) => number;
+    readonly stationwork_slide_for: (a: number, b: number) => void;
     readonly stationwork_solids: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly stationwork_step: (a: number, b: number) => number;
     readonly stationwork_take: (a: number, b: number, c: number) => void;

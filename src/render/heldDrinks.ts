@@ -17,6 +17,7 @@ import { poseGlsl } from '../npc/materials';
 import { memory } from '../stream/memory';
 import { type Trade } from './trade';
 import { DRINKS, bottleGeometry, drinkRow } from './tradeBottles';
+import { LIFE_RIDE, RIDE_AT } from '../npc/materials';
 import { warmPrograms } from './warm';
 
 /** what one of sixteen holds: a drink, and how much of it is left at most (1 as it was served). Glasses and cups first */
@@ -32,6 +33,7 @@ const pars = (frames: number, animW: number, grips: readonly [number, number][],
         uniform float uAlpha, uLifeTime;
         uniform vec4 uHeld[16];                   // its row in the drinks' table, its height, how full at most
         attribute float aList;                    // the list's first texel, one for all its instances
+        ${LIFE_RIDE}
         vec4 lifeAt(float i) { int k = int(i + 0.5); return texelFetch(uLife, ivec2(k & 255, k >> 8), 0); }
         vec3 turnY(vec3 p, float c, float s) { return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
         ${poseGlsl(frames, true, animW, legsAt)}
@@ -48,6 +50,7 @@ const PLACE = (frames: number): string => /* glsl */ `
         {
           float hWho = lifeAt(aList + float(gl_InstanceID >> 2))[gl_InstanceID & 3];
           vec4 hA = lifeAt(hWho), hB = lifeAt(hWho + 1.0), hC = lifeAt(hWho + 2.0), hD = lifeAt(hWho + 3.0);
+          rideOf(hA, hB);
           hC = legsOf(hC);
           int hG = fingerGrips(hC.x), hSk = int(floor((hC.x + 0.5) / ${frames.toFixed(1)}));
           vec4 hDrink = uHeld[heldPick(hD.y)];
@@ -78,7 +81,7 @@ export class HeldDrinks {
     if (!drinks || !c) return null;
     const t = new HeldDrinks(), carry = {
       pars: pars(c.frames, c.animW, c.grips, c.legsAt), place: PLACE(c.frames),
-      uniforms: { uLife: c.u.uLife, uAnim: { value: c.anim }, uAlpha: c.u.uAlpha, uLifeTime: c.u.uLifeTime, uFingers: { value: c.holds },
+      uniforms: { uLife: c.u.uLife, uRide: RIDE_AT, uAnim: { value: c.anim }, uAlpha: c.u.uAlpha, uLifeTime: c.u.uLifeTime, uFingers: { value: c.holds },
         uHeld: { value: HELD.map(([id, full]) => { const k = drinkRow(id); return new THREE.Vector4(k, DRINKS[k].h, full, 0); }) } } };
     // (programs of their own: a load's bottles are placed otherwise)
     const own = <M extends THREE.Material>(m: M): M => { const key = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => `${key()}-held`; return m; };

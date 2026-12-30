@@ -34,6 +34,8 @@ pub struct Edits { add: Vec<f64>, beds: Vec<f32>, n_add: u32,
     plots: Vec<[f64; 6]>, tracks: Vec<[f64; 4]> }
 /// how far off a track's middle nothing stands (m): the trains are 2.9 m wide, and a trunk has its own girth
 const TRACK_CLEAR: f64 = 2.8;
+/// half a train and its sway, which no crown hangs into (m), and how high over the ground a crown is over its roof
+const TRAIN: (f64, f64) = (1.75, 4.8);
 /// the road mask's cells a side (2 m, over the 500 m chunk and 6 m round it)
 const RN: usize = 256;
 const RC: f32 = 2.0;
@@ -69,10 +71,12 @@ impl Edits {
     pub fn set_clear(&mut self, plots: &[f64], tracks: &[f64]) {
         self.plots.clear(); self.plots.extend(plots.chunks_exact(9).map(|p| [p[0], p[1], p[2], p[3], p[4], p[5]]));
         self.tracks.clear(); self.tracks.extend(tracks.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]])); }
-    fn cleared(&self, x: f64, y: f64) -> bool {
+    /// `reach`: how far the crown goes from the trunk where a train passes (0: a shrub, or a crown over its roof)
+    fn cleared(&self, x: f64, y: f64, reach: f64) -> bool {
+        let off = TRACK_CLEAR.max(TRAIN.0 + reach);
         self.plots.iter().any(|p| { let (dx, dy) = (x - p[0], y - p[1]); (dx * p[2] + dy * p[3]).abs() <= p[4] && (dx * p[3] - dy * p[2]).abs() <= p[5] })
             || self.tracks.iter().any(|t| { let (ax, ay, dx, dy) = (x - t[0], y - t[1], t[2] - t[0], t[3] - t[1]); let k = ((ax * dx + ay * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
-                let (ex, ey) = (ax - dx * k, ay - dy * k); ex * ex + ey * ey <= TRACK_CLEAR * TRACK_CLEAR }) }
+                let (ex, ey) = (ax - dx * k, ay - dy * k); ex * ex + ey * ey <= off * off }) }
     /// four floats a tree's model and a shrub's kind: radius, base and top at scale 1, leaf
     pub fn set_crowns(&mut self, models: &[f32], shrubs: &[f32]) { self.crown = models.to_vec(); self.shrub = shrubs.to_vec(); }
     /// floats (x, y, record) a plant to be stood on the ground: the city's own x, y
@@ -155,7 +159,8 @@ impl Plants {
             for _ in 0..if cells.is_empty() { 0 } else { cells[c] } { let o = k * 4; k += 1; let (lx, ly) = (inst[o] as f64, -(inst[o + 2] as f64));
                 let q = |v: f64| ((v + half) / step - 0.5 + 0.5).floor() as i32; if gone.binary_search(&(q(lx) * 4096 + q(ly))).is_ok() { continue; }
                 if !clearing.is_empty() { let o = mask_at(lx + half, ly + half, size); if o >= 0 && clearing.iter().any(|m| bit(m, o)) { continue; } }
-                if e.cleared(lx + c0, ly + c1) { continue; }
+                let reach = if e.tracks.is_empty() || e.crown.is_empty() || (prm[o + 1] & 7) as u32 >= SHRUB_SP.min(6) { 0.0 } else { let (r, b, ..) = crown_of(&e.crown, inst[o + 3] as f64, (prm[o + 2] & 7) as u32); if (b as f64) < TRAIN.1 { r as f64 } else { 0.0 } };
+                if e.cleared(lx + c0, ly + c1, reach) { continue; }
                 oi.extend_from_slice(&inst[o..o + 4]); op.extend_from_slice(&prm[o..o + 4]); self.cells[c] += 1; }
             for &i in &by[c] { let a = list[i as usize]; let (lx, ly) = (a.x - c0, a.y - c1); let q = |v: f64| ((v + half) / step).floor().clamp(0.0, VEG_Q - 1.0) as i32; let (qx, qy) = (q(lx), q(ly));
                 let h = hash32(imul(qx + 1, 73856093) ^ imul(qy + 1, 19349663) ^ imul(key as i32 + 1, 83492791)); let sp = a.sp & 7; let s = self.scale[(a.k & 31) as usize]; let tree = sp != SHRUB_SP; let hp = self.species_h[sp as usize] * s * self.ht[(a.h & 3) as usize]; let mut tone = a.tone & 7;
@@ -178,7 +183,9 @@ mod clear_tests {
     fn plots_and_tracks() {
         let mut e = Edits::default(); let r = std::f64::consts::FRAC_1_SQRT_2;
         e.set_clear(&[100.0, 50.0, r, r, 20.0, 5.0, 0.0, 0.0, 0.0], &[0.0, 0.0, 30.0, 0.0]);
-        assert!(e.cleared(113.0, 63.0) && !e.cleared(115.0, 65.0) && e.cleared(103.0, 47.0) && !e.cleared(104.0, 46.0));
-        assert!(e.cleared(15.0, 2.7) && !e.cleared(15.0, 2.9) && e.cleared(-2.0, -1.0) && !e.cleared(33.0, 0.0));
+        assert!(e.cleared(113.0, 63.0, 0.0) && !e.cleared(115.0, 65.0, 0.0) && e.cleared(103.0, 47.0, 0.0) && !e.cleared(104.0, 46.0, 0.0));
+        assert!(e.cleared(15.0, 2.7, 0.0) && !e.cleared(15.0, 2.9, 0.0) && e.cleared(-2.0, -1.0, 0.0) && !e.cleared(33.0, 0.0, 0.0));
+        // (a crown of 4 m hangs into a train from 5.7 m off, not from 5.8)
+        assert!(e.cleared(15.0, 5.7, 4.0) && !e.cleared(15.0, 5.8, 4.0));
     }
 }

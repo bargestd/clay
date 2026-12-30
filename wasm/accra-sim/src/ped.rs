@@ -287,6 +287,8 @@ const WADE: f32 = 0.3;
 /// selling along the queue at a red light; at one of the stands the page places (hawk.rs)
 pub const K_HAWK: u8 = 4;
 pub const K_STALL: u8 = 5;
+/// a train's passenger (board.rs)
+pub const K_BOARD: u8 = 6;
 
 pub(crate) const S_WALK: u8 = 0;
 pub(crate) const S_WAIT: u8 = 1;
@@ -355,7 +357,7 @@ pub const C_WALK_CALL: u8 = 83;
 pub const C_WALK_HOLD: u8 = 86;
 
 /// someone standing with their phone: which way, of a man's, a woman's, by their seed. The old look at theirs as they did
-fn phone_clip(clip: &[[f32; 3]; crate::N_CLIP], female: bool, seed: u32) -> u8 {
+pub(crate) fn phone_clip(clip: &[[f32; 3]; crate::N_CLIP], female: bool, seed: u32) -> u8 {
     let k = match hash32(seed ^ 0xF04E) % 10 { 0..=2 => if female { C_CALL_F } else { C_CALL }, 3 | 4 => C_CALL_L, 5..=7 => if female { C_TEXT_F } else { C_TEXT }, _ => C_PHONE };
     if clip[k as usize][0] > 0.5 { k } else { C_PHONE }
 }
@@ -1550,7 +1552,7 @@ impl Sim {
         // (the stands' people are on top of the street's: a market neither empties the pavements nor is emptied by them;
         // and room kept for the hawkers at the lights: in a busy place the walkers would take every place there is)
         let street = self.cfg.street_cap();
-        let walkers_cap = street - self.cfg.hawkers.min(street) + self.hk.n + self.hk.at_stands;
+        let walkers_cap = street - self.cfg.hawkers.min(street) + self.hk.n + self.hk.at_stands + self.bd.count();
         // ---- people at stalls, kiosks and stops (the same ones each time a place comes back into range)
         {
             let sg = &self.g.sgrid;
@@ -2391,6 +2393,10 @@ impl Sim {
             }
             if self.p.kind[i] == K_STALL {
                 self.step_seated(i);
+            }
+            // (they have a step of their own, after everybody's: board.rs)
+            if self.p.kind[i] == K_BOARD {
+                continue;
             }
             if self.p.kind[i] == K_HAWK {
                 self.step_hawk(i);

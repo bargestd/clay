@@ -151,6 +151,7 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         float lQ = lI - lI4 * 4.0;
         float lBase = lQ < 0.5 ? lIx.x : lQ < 1.5 ? lIx.y : lQ < 2.5 ? lIx.z : lIx.w;
         vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lC = lifeAt(lBase + 2.0), lD = lifeAt(lBase + 3.0), lF = lifeAt(lBase + 5.0);
+        rideOf(lA, lB);
         lC = legsOf(lC);
         float lLook = lD.y;
         int lFi = int(min(mod(lLook, 32.0), 15.0));
@@ -193,7 +194,7 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         vHD = hD; vHUv = uv;
         // (the style, the person's hair colour, what the vertex is: hN.w)
         vHLook = vec3(mod(floor(lLook / 32.0), 16.0), floor(lLook / 4194304.0), hN.w * 127.0);
-        vLCol = vec3(0.0); vLMat = vec3(0.8, 0.0, 0.0);
+        vLCol = vec3(0.0); vLMat = vec3(0.8, gRide * 0.8, 0.0);
         vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     // his shading in place of the standard one for each light (three's direct lights are in view space, as the normal,
     // the view and the strand's direction are here), with the shadow three has put on the light's colour

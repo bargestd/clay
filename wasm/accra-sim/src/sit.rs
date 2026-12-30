@@ -86,13 +86,13 @@ impl Sim {
         // (what those round them do: not again)
         let mut near = [false; N_CLIP];
         for j in 0..p.hi {
-            if j != i && p.alive[j] && p.kind[j] == K_STALL && (p.x[j] - p.x[i]).powi(2) + (p.y[j] - p.y[i]).powi(2) < K_NEAR * K_NEAR {
+            if j != i && p.alive[j] && matches!(p.kind[j], K_STALL | K_BOARD) && (p.x[j] - p.x[i]).powi(2) + (p.y[j] - p.y[i]).powi(2) < K_NEAR * K_NEAR {
                 near[p.clip[j] as usize] = true;
             }
         }
         let weigh = |k: usize, twice: bool, has: u16| -> f32 {
             let (is, with) = self.clip_is[k];
-            if is & F_SEATED == 0 || with & legs == 0 || near[k] && !twice || arms && is & F_HANGS != 0 {
+            if is & F_SEATED == 0 || with & legs == 0 || near[k] && !twice || arms && is & F_HANGS != 0 || p.kind[i] == K_BOARD && (with & WIDE != 0 || is >> ON & 3 != AT_TABLE && reach(is) > 0.5) {
                 return 0.0;
             }
             let who = is >> WHO & 3;
