@@ -45,6 +45,7 @@ import { structuresPanel } from './structures';
 import { textPanel } from './text';
 import { lightPanel } from './lights';
 import { substationPanel } from './substation';
+import { railPanel } from './rail';
 import { vegAreasPanel } from './vegArea';
 import { wallsPanel } from './wall';
 import { kerbsPanel } from './kerb';
@@ -116,6 +117,7 @@ export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
   text: textPanel,
   lights: lightPanel,
   substations: substationPanel,
+  rail: railPanel,
   vegareas: vegAreasPanel,
   walls: wallsPanel,
   gates: gatesPanel,

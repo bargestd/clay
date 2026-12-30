@@ -29,7 +29,7 @@ export interface SearchItem {
   bm?: string;
   /** a fuel station's id (src/fuel: the editor selects it) */
   fuel?: string;
-  /** a train's index (src/rail/trains.ts: the camera flies to where it will be) */
+  /** a train's index (src/rail/city.ts: the camera flies to where it will be) */
   train?: number;
 }
 

@@ -6,17 +6,17 @@
  *  runs of impostors in view */
 export const VEG_HEAD = 512;
 /** the selector's lists: a tree model's four (model * 4 + rung: VEG_MODEL_MAX models), then a shrub kind's two (near,
- *  far: thirty-two kinds) */
-export const VEG_MODEL_MAX = 120, VEG_TREE_LISTS = VEG_MODEL_MAX * 4, VEG_LISTS = VEG_TREE_LISTS + 64;
+ *  far: thirty-two kinds, then the eight other shapes some of them have) */
+export const VEG_MODEL_MAX = 120, VEG_TREE_LISTS = VEG_MODEL_MAX * 4, VEG_LISTS = VEG_TREE_LISTS + 80;
 /** floats of the head on the way back: the lists' counts from 0 (wasm/accra-veg HEAD), then these right after them
  *  (moved on 11 Dec 2026, when 120 tree models made the counts 544), the runs after the head. Its first `VEG_HEAD_IN`
  *  floats carry the camera on the way in */
 export const VEG_H = { thr: VEG_LISTS, shrubThr: VEG_LISTS + 3, visited: VEG_LISTS + 5, ms: VEG_LISTS + 6, bench: VEG_LISTS + 7, runs: VEG_LISTS + 11, plants: VEG_LISTS + 12, blocks: VEG_LISTS + 13, shadowR: VEG_LISTS + 14,
   /** the hiding (Quality.vegHide): its view's columns, rows and join, the plants it hid */
-  hide: VEG_LISTS + 15, run0: 576 } as const;
+  hide: VEG_LISTS + 15, run0: 608 } as const;
 /** the hiding's view at most (wasm/accra-veg HIDE_W, HIDE_H): its depths travel after the records, rows this long */
 export const VEG_HIDE_W = 192, VEG_HIDE_H = 112;
-export const VEG_HEAD_IN = 64, VEG_HEAD_OUT = 576;
+export const VEG_HEAD_IN = 64, VEG_HEAD_OUT = 608;
 /** runs an answer can carry (three floats each: block, first index byte, indices) */
 export const VEG_RUNS = Math.floor((VEG_HEAD * 4 - VEG_H.run0) / 3);
 

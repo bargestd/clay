@@ -24,6 +24,9 @@ export interface ToolSettings {
   lineKind: string;
   /** what the Substation tool places (src/editor/modules/substations.tsx NEW) */
   yardKind: string;
+  /** what the Railway tool puts down ('crossing', or a thing of src/rail/book.ts THINGS), and the track Railway Line lays */
+  railKind: string;
+  railTrack: string;
   /** the kind of building Place Building puts down (src/editor/modules/placedBuildings.tsx CATEGORIES) */
   buildingCategory: string;
   /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
@@ -93,6 +96,8 @@ export const useTools = create<ToolSettings>((set) => ({
   interForm: 'diamond',
   lineKind: 'poles',
   yardKind: 'open',
+  railKind: 'crossing',
+  railTrack: 'new',
   buildingCategory: 'house',
   assetId: 'proc/crate',
   sculptSmooth: 0.5,

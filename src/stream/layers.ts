@@ -45,7 +45,7 @@ class Geo {
   }
 }
 
-function solidGeometry(m: SolidMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+export function solidGeometry(m: SolidMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   const g = new Geo(bufs).set('position', m.positions, 3).set('color', m.colors, 3, true).set('aLayer', m.layers, 1);
   if (m.road) g.set('aRd', m.road, 4);
   return g.finish(m.indices, m.bounds);
@@ -64,7 +64,7 @@ export function coverGeometry(m: CoverMesh, bufs: THREE.BufferAttribute[]): THRE
 }
 export const coverBytes = (m: CoverMesh | null | undefined) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 
-function decalGeometry(m: DecalMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+export function decalGeometry(m: DecalMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   return new Geo(bufs).set('position', m.positions, 3).set('aUv', m.uvs, 2).set('aPrm', m.params, 4).finish(m.indices, m.bounds);
 }
 

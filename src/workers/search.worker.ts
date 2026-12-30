@@ -44,7 +44,7 @@ async function init(m: Extract<SearchRequest, { type: 'init' }>): Promise<void> 
   }
   // (the stations by brand and the area they stand in: "Goil filling station Tabora")
   items.push(...fuelItems(places.map((p) => ({ n: p.n, x: p.x, y: p.y, t: p.t }))));
-  // the passenger trains (src/rail/trains.ts), one entry a route, at its middle: picked, the camera flies to the train
+  // the passenger trains (src/rail/city.ts), one entry a route, at its middle: picked, the camera flies to the train
   const rail = await get<{ routes: { name: string; gauge: number; n: number; x0: number; y0: number; dx: number[]; dy: number[] }[] }>(m.dataRoot + 'rail/routes.json').catch(() => null);
   rail?.routes.forEach((r, k) => {
     let x = r.x0, y = r.y0, sx = 0, sy = 0;

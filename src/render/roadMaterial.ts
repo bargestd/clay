@@ -74,6 +74,8 @@ export interface RoadUniforms extends CrackNetUniforms {
   uGrOff: { value: THREE.Vector3 };
   /** the relief of earth and gravel (Quality.dirtRelief): metres from the camera at which it has faded out */
   uReliefFar: { value: number };
+  /** a railway's ballast (Quality.ballast): the metres by which its depth has faded out, and that depth (m) */
+  uBalast: { value: THREE.Vector2 };
   /** where roads have cracked and how (CRACK_SITE; src/render/roadCracks.ts, the editor's Road cracks row) */
   uCrackSite: { value: THREE.Vector4 };
   uCrackLook: { value: THREE.Vector4 };
@@ -106,7 +108,7 @@ export function createRoadUniforms(wear = 0, ground = 0, crack = 0): RoadUniform
     uTime: { value: 0 },
     uHeat: { value: 1 },
     uGrAlb: { value: null }, uGrNrm: { value: null }, uGrOn: { value: 0 }, uGrOff: { value: new THREE.Vector3() },
-    uReliefFar: { value: 30 },
+    uReliefFar: { value: 30 }, uBalast: { value: new THREE.Vector2(12, 0.035) },
     ...crackUniforms(), ...crackNetUniforms(crack),
     uLook: { value: null }, uLookR: { value: new THREE.Vector4(0, 0, 1, 1) }, uLookOn: { value: 0 },
     uCan: { value: null }, uCanQ: { value: new THREE.Vector4(0, 0, 500, 1) },
@@ -129,7 +131,7 @@ export function updateRoadOrigin(u: RoadUniforms, camera: THREE.Camera): void {
   o.set(ox, 0, oz);
   // top projection uv = (x, -z) / tile
   for (let k = 0; k < TILE.length; k++) {
-    const t = TILE[k], ux = ox / t, uy = -oz / t;
+    const t = u.uTile.value[k], ux = ox / t, uy = -oz / t;
     u.uOff.value[k].set(fract(ux), fract(oz / t), fract(uy));
   }
   { const t = GRASS_TILE, ux = ox / t, uy = -oz / t;
@@ -1190,13 +1192,13 @@ const GRASS_MAIN = /* glsl */ `
  *  (0 the roads' grass on the laterite scan, 1 the terrain's grass, 2 with its grain and gusts: GRASS_MAIN); `relief`:
  *  Quality.dirtRelief, the steps the earth and gravel's relief takes through their height (0: none, no code); `stone`:
  *  Quality.stone, Quality.stoneRelief and the technique (src/surface/stone.ts ST_METHOD) */
-export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0, ground = 0, stone: [number, number, number] = [0, 0, 3]): THREE.MeshStandardMaterial {
+export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0, ground = 0, stone: [number, number, number] = [0, 0, 3], ballast = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
   const gc = grass > 0 ? canopy : 0;
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
   const [st, stRelief, stMethod] = stone[0] > 0 ? stone : [0, 0, 3];
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0, STONE: st, ST_RELIEF: stRelief, ST_METHOD: stMethod, CRACK_NET: u.uCrackNet.value ? 1 : 0 };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, BALLAST: ballast, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0, STONE: st, ST_RELIEF: stRelief, ST_METHOD: stMethod, CRACK_NET: u.uCrackNet.value ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWind, grassDry, streetLightUniforms(shared), turfMask);
     wetPatch(sh, shared);
@@ -1227,6 +1229,8 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         uniform vec3 uFlat[${NL}];
         uniform vec3 uTint[${NL}];
         uniform float uReliefFar;
+        uniform vec2 uBalast;
+        float balSun = 1.0;                             // how much of the sun the ballast's own stones let by
         uniform vec3 uOrigin;
         uniform float uNight;
         uniform float uTime;
@@ -1287,6 +1291,10 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if BALLAST >= 12
+        reflectedLight.directDiffuse *= balSun; reflectedLight.directSpecular *= balSun;
+        #endif`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         #if GRASS_CANOPY > 0
         grsCanopy = 0.0;
@@ -1365,10 +1373,48 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           AtS at; if (pav) at = atPlain(uv); else at = roadAt(uv, wuv);     // (no ?: on a struct in WebGL)
           vec2 uv0, rD; atDom(at, uv0, rD);
           uv = uv0;
+          #if BALLAST > 0
+          // a railway's ballast, its bank however steep (Quality.ballast; docs/research/train): the view ray stepped down
+          // through the stones to the one it meets, then (12 steps and up) from there towards the sun, for the shade the
+          // stones throw on each other
+          if (ballast) {
+            vec3 toC = cameraPosition - (vRel + uOrigin);
+            float dC = length(toC), relF = 1.0 - smoothstep(uBalast.x * 0.5, uBalast.x, dC);
+            if (relF > 0.0) {
+              vec3 Vw = toC / max(dC, 1e-3);
+              vec3 Vt = vec3(dot(Vw, T), dot(Vw, B), dot(Vw, nW));
+              float depthM = uBalast.y * relF;
+              vec2 dTot = atRot(rD, -Vt.xy / max(Vt.z, 0.25) * depthM / tile);
+              vec2 gx = atRot(rD, uDx) * 1.5, gy = atRot(rD, uDy) * 1.5;
+              float ns = max(3.0, floor(float(BALLAST) * mix(1.0, 0.5, clamp(Vt.z, 0.0, 1.0)) * mix(0.5, 1.0, relF)));
+              vec2 dS = dTot / ns, cuv = uv;
+              float hL = 1.0, hS = textureGrad(uNormal, vec3(uv, lay), gx, gy).b, pH = hS, pL = hL;
+              for (int i = 0; i < BALLAST; i++) {
+                if (hS >= hL || float(i) >= ns) break;
+                pH = hS; pL = hL;
+                hL -= 1.0 / ns; cuv += dS;
+                hS = textureGrad(uNormal, vec3(cuv, lay), gx, gy).b;
+              }
+              float a = hS - hL, b = pH - pL, k = clamp(a / max(a - b, 1e-4), 0.0, 1.0);
+              uv = cuv - dS * k;
+              #if BALLAST >= 12 && NUM_DIR_LIGHTS > 0
+              vec3 Sw = normalize((vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz);
+              vec3 St = vec3(dot(Sw, T), dot(Sw, B), dot(Sw, nW));
+              if (St.z > 0.05) {
+                float h0 = mix(hL, hL + 1.0 / ns, k);
+                vec2 sS = atRot(rD, St.xy / max(St.z, 0.25) * depthM / tile) * (1.0 - h0) / 4.0;
+                float up = (1.0 - h0) / 4.0, sh = 0.0;
+                for (int i = 1; i <= 4; i++) sh = max(sh, (textureGrad(uNormal, vec3(uv + sS * float(i), lay), gx, gy).b - h0 - up * float(i)) * (1.25 - 0.2 * float(i)));
+                balSun = 1.0 - relF * 0.85 * smoothstep(0.02, 0.22, sh);
+              }
+              #endif
+            }
+          }
+          #endif
           #if DIRT_RELIEF > 0
           // the relief of earth and gravel close up: the view ray steps down through the scan's height (its normal map's
           // blue) until it meets the ground, and every fetch below takes the point it met (parallax occlusion)
-          if (top && (li == 6 || li == 7 || li == 9 || li == 10) && !turf) {
+          if (top && (li == 6 || li == 7 || li == 9 || (li == 10 && BALLAST == 0)) && !turf) {
             vec3 toC = cameraPosition - (vRel + uOrigin);
             float dC = length(toC);
             float relF = 1.0 - smoothstep(uReliefFar * 0.55, uReliefFar, dC);
@@ -1437,6 +1483,29 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
             orm = o4.rgb;
             tn.xy = nt.xy; tn.z = sqrt(max(0.04, 1.0 - dot(tn.xy, tn.xy))); scanH = nt.z;
           }
+          #if BALLAST > 0
+          if (ballast) {
+            // the hollows between the stones in their shade, the stones' own form stronger than the scan's (lit from everywhere);
+            // at the foot earth lies in the gaps between the lowest stones, never over them (the vertex colour's blue: 1 at the
+            // crest, 0.54 at the foot). Not cut out to the ground: a discard would slow every road
+            float nearK = 1.0 - smoothstep(0.012, 0.05, sPx);
+            float low = clamp((1.0 - vColor.b) / 0.46, 0.0, 1.0);
+            alb *= mix(1.0, 0.42 + 0.95 * smoothstep(0.12, 0.75, scanH), 0.35 + 0.65 * nearK);
+            tn = normalize(vec3(tn.xy * mix(1.0, 1.7, nearK), tn.z));
+            float fill = low * 0.95 - 0.38 + (rnoiseT(vRel.xz * 2.0 + mod(uOrigin.xz * 2.0, 256.0), 256.0) - 0.5) * 0.5;
+            float ek = smoothstep(-0.12, 0.12, fill - scanH);
+            if (low > 0.2 && ek > 0.0) {
+              vec2 euv = vec2(vRel.x, -vRel.z) / uTile[6] + uOff[6].xz;
+              AtS eat = roadAt(euv, vec2(wxz.x, -wxz.y) / uTile[6]);
+              vec3 ea; vec2 eDx = vec2(dFdx(vRel.x), -dFdx(vRel.z)) / uTile[6], eDy = vec2(dFdy(vRel.x), -dFdy(vRel.z)) / uTile[6];
+              AT_ALB(ea, eat, uAlbedo, 6.0, eDx, eDy);
+              ea = ea * uTint[6]; ea = ${LAT_PULL('ea')}; ea = mix(vec3(dot(ea, vec3(0.3, 0.6, 0.1))), ea, 0.75) * vec3(0.62, 0.66, 0.6);
+              alb = mix(alb, ea / max(uTint[10], vec3(0.01)), ek);
+              tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), ek * 0.8));
+            }
+            diffuseColor.rgb = vec3(1.0);
+          }
+          #endif
           // (each on its own turned axes: on the map's, the value noise's lattice showed from the air as a grid of soft
           // squares over a laterite yard, 3 Dec 2026)
           float macro = worn ? 0.5 : rnoise(mat2(0.866, 0.5, -0.5, 0.866) * wxz * 0.021) * 0.6 + rnoise(mat2(0.469, -0.883, 0.883, 0.469) * wxz * 0.13) * 0.4;

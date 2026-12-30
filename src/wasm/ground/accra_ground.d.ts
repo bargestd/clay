@@ -348,6 +348,105 @@ export class StreetGround {
     z_ptr(): number;
 }
 
+export class Timetable {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * the next `n` calls at the stop nearest to `at` m: for each when it arrives, when it leaves, and which way it goes on (1 up its route, -1 down it)
+     */
+    calls(i: number, at: number, t: number, n: number): Float64Array;
+    count(): number;
+    /**
+     * how far open its doors are at `t` (0 to 1): from 2 s after it stops, shut 3 s before it goes, two seconds each way. Running: 0
+     */
+    doors(i: number, t: number): number;
+    flags(): Uint8Array;
+    /**
+     * train `i` is driven by the player: where it is and how fast (m/s, up its route), in place of its timetable; none (-1): all as timed
+     */
+    hold(i: number, s: number, v: number): void;
+    /**
+     * the routes' trains (routes.json's order; each its gauge, samples, how many stations, and their places in m; `step` m a sample): 002 at the line's speed, 100 km/h, the second on
+     * the old line held to 50; the joint is kept a train's half-length from the ends
+     */
+    constructor(step: number, rows: Float64Array);
+    /**
+     * where train `i`'s joint is along its route at `t` (s on the scene's clock)
+     */
+    place(i: number, t: number): number;
+    /**
+     * The crossings' flags at `t` (1: a train is coming within the crossing's warning, is on it or has not cleared it; 2: and is within NEAR seconds of it, or on it); true if any changed. It is on the
+     * road from its nose at `rs - half` until its tail is past `rs + half`, 2 m more each way (a point at `rs` alone opened a wide road, Beach Road's 28 m, with the train's tail on half of it).
+     * Its sweep from now to `warn` seconds on is taken: it never turns round inside one (it stands at an end for TURN s)
+     */
+    step(t: number): boolean;
+    /**
+     * when it next stands at each of its stops (s on the scene's clock, the nearest such time not yet over), in its stops' order; and how long a stop is at the least
+     */
+    stops(i: number): Float64Array;
+    /**
+     * the crossings to shut: each its route (-1: no train runs), the road's middle along it (m), half the road's extent along the track, how long before a train it is shut (s)
+     */
+    watch(route: Int16Array, rs: Float64Array, half: Float32Array, warn: Float32Array): void;
+    /**
+     * the way it goes then (1 up its route, -1 down it); standing, the way it will leave
+     */
+    way(i: number, t: number): number;
+}
+
+export class TrackPick {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * A line of the file: `head` its gauge, length, first sample (x, y), band, steel and gone; `dx`, `dy` centimetres from the
+     * sample before; `up` its lifted stretches (first sample, how many, their centimetres); `kinds` (first sample, kind) and
+     * `cuts` (from, to in m) by stretch
+     */
+    add(head: Float64Array, dx: Int32Array, dy: Int32Array, up: Int32Array, kinds: Float64Array, cuts: Float64Array): void;
+    /**
+     * the rows already filled that a box, grown by `pad`, touches, filled again (their ground changed); how many
+     */
+    again(x0: number, y0: number, x1: number, y1: number, pad: number, feet: boolean): number;
+    counts(): Uint32Array;
+    data_ptr(): number;
+    feet_ptr(): number;
+    /**
+     * every line is in: the pieces by cell; how many rows
+     */
+    made(): number;
+    /**
+     * the rows the last call filled; their samples, and the feet of their ballast (ROW x 4 numbers a row)
+     */
+    needed(): Uint32Array;
+    constructor(t: GroundTerrain, crossings?: RailCrossings | null);
+    /**
+     * the batches' arrays, one after another (BATCHES x 3 x CAP x 4)
+     */
+    out_ptr(): number;
+    /**
+     * The pieces within `far` of the camera (its height over its own ground `agl`) into the batches, positions from (ox, oy): level 0 within `near`, 1 within `mid`,
+     * 2 within `far`, the loose stones within `stones`; and the rows they need that no pick had yet, filled (`needed`)
+     */
+    pick(cx: number, cy: number, cz: number, agl: number, ox: number, oy: number, near: number, mid: number, far: number, stones: number): void;
+}
+
+/**
+ * a piece for the page, read once
+ */
+export class TrackPiece {
+    free(): void;
+    [Symbol.dispose](): void;
+    colours(): Float32Array;
+    /**
+     * (no piece has 65,536 corners: checked here)
+     */
+    index(): Uint16Array;
+    marks(): Float32Array;
+    constructor(old: boolean, lod: number);
+    normals(): Float32Array;
+    places(): Float32Array;
+}
+
 export class Tyres {
     free(): void;
     [Symbol.dispose](): void;
@@ -532,6 +631,9 @@ export interface InitOutput {
     readonly __wbg_seabedmaps_free: (a: number, b: number) => void;
     readonly __wbg_seaextent_free: (a: number, b: number) => void;
     readonly __wbg_streetground_free: (a: number, b: number) => void;
+    readonly __wbg_timetable_free: (a: number, b: number) => void;
+    readonly __wbg_trackpick_free: (a: number, b: number) => void;
+    readonly __wbg_trackpiece_free: (a: number, b: number) => void;
     readonly __wbg_tyres_free: (a: number, b: number) => void;
     readonly __wbg_waterseen_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
@@ -655,6 +757,33 @@ export interface InitOutput {
     readonly streetground_x_ptr: (a: number) => number;
     readonly streetground_y_ptr: (a: number) => number;
     readonly streetground_z_ptr: (a: number) => number;
+    readonly timetable_calls: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly timetable_count: (a: number) => number;
+    readonly timetable_doors: (a: number, b: number, c: number) => number;
+    readonly timetable_flags: (a: number) => [number, number];
+    readonly timetable_hold: (a: number, b: number, c: number, d: number) => void;
+    readonly timetable_new: (a: number, b: number, c: number) => number;
+    readonly timetable_place: (a: number, b: number, c: number) => number;
+    readonly timetable_step: (a: number, b: number) => number;
+    readonly timetable_stops: (a: number, b: number) => [number, number];
+    readonly timetable_watch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly timetable_way: (a: number, b: number, c: number) => number;
+    readonly trackpick_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly trackpick_again: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly trackpick_counts: (a: number) => [number, number];
+    readonly trackpick_data_ptr: (a: number) => number;
+    readonly trackpick_feet_ptr: (a: number) => number;
+    readonly trackpick_made: (a: number) => number;
+    readonly trackpick_needed: (a: number) => [number, number];
+    readonly trackpick_new: (a: number, b: number) => number;
+    readonly trackpick_out_ptr: (a: number) => number;
+    readonly trackpick_pick: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly trackpiece_colours: (a: number) => [number, number];
+    readonly trackpiece_index: (a: number) => [number, number];
+    readonly trackpiece_marks: (a: number) => [number, number];
+    readonly trackpiece_new: (a: number, b: number) => number;
+    readonly trackpiece_normals: (a: number) => [number, number];
+    readonly trackpiece_places: (a: number) => [number, number];
     readonly turf_bound: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly tyres_ask_ptr: (a: number) => number;
     readonly tyres_feet: (a: number, b: number, c: number, d: number, e: number) => number;

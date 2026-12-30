@@ -170,6 +170,8 @@ export interface SimInit {
   paths?: Float32Array;
   /** the level crossings' tables (Quality.railCrossings): rail/crossings.json read, the roads' heights lifted onto them */
   crossings?: boolean;
+  /** the railway drawn and changed in the editor, its crossings with the city's (src/rail/crossings.ts RailMade) */
+  rail?: import('../rail/crossings').RailMade | null;
   /** the beaches' quad bikes (Quality.beachRides; beach-rides.json, wasm/accra-sim rides.rs): the quad's model slot, how
    *  many ridden at most */
   rides?: { model: number; most: number };
@@ -184,7 +186,7 @@ export interface SimStep {
   dt: number; sigT: number;
   /** how high the sea stands at the beaches (m over the mean sea; NaN: no beach waves on this preset): nobody stands deep in it */
   sea: number;
-  /** the trains' clock (s: main.ts sNow / 1000, as src/rail/trains.ts draws them): the level crossings shut from it */
+  /** the trains' clock (s: main.ts sNow / 1000, as src/rail/city.ts draws them): the level crossings shut from it */
   railT: number;
   /** the camera: east, north, height; velocity; view direction (east, north, up); cosine of the view cone's half angle;
    *  height above ground; night */
@@ -230,6 +232,8 @@ export interface SimModelTaxi { type: 'modelTaxi'; w: Float32Array }
 export interface SimSigProbe { type: 'sigProbe'; id: number; x: number; y: number; reach: number }
 /** the level crossings as the street sees them, for checks: per crossing its shut flag (0, 1, 2: src/rail/timetable.ts
  *  shutAt) and the vehicles over its track (wasm/accra-sim/src/lib.rs rail_probe) */
+/** train `i` is driven by the player: where it is on its route and how fast; -1: all on their timetable (wasm/accra-ground timetable.rs `hold`) */
+export interface SimRailHeld { type: 'railHeld'; i: number; s: number; v: number }
 export interface SimRailProbe { type: 'railProbe'; id: number }
 /** how far over the ground someone standing at each point stands (a raised sidewalk's top, else 0: wasm/accra-sim
  *  lib.rs walk_raise_at), x, y pairs; answered by a SimResponse 'raiseAt' of the same id (src/traffic/simSignals.ts) */
@@ -257,7 +261,7 @@ export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
 export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimRailProbe | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
+  | SimSigProbe | SimRailProbe | SimRailHeld | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
 /** solid walls by the key of what draws them, or gone (null): what stands behind them is left out (src/render/solidWalls.ts) */

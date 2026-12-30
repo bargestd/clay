@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A train worth riding</title><link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}figure>img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#242424}figcaption{font-size:13px;color:#a6a6a6;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#a6a6a6;font-weight:500}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;text-align:left}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.yard{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;align-items:start}#ballast{touch-action:pan-y;cursor:grab;width:100%;aspect-ratio:16/10;border-radius:10px;background:#0b0d12;display:block}
+.ctl{display:grid;gap:10px}.ctl label{display:grid;grid-template-columns:1fr auto;font-size:13px;color:#bdbdbd}.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:#ececec;margin:4px 0 0}.ctl b{font-size:13px;font-weight:500;margin-top:6px}
+.bar{display:flex;flex-wrap:wrap;gap:8px}.bar+.bar{margin-top:8px}@media(max-width:820px){.yard{grid-template-columns:1fr}}
+.lr{display:flex;justify-content:space-between;font-size:13px;color:#a6a6a6;margin:8px 0}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block}.q p{margin:2px 0 10px;font-size:14px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+#desk{background:#222;border-radius:10px;padding:18px}#dials{width:100%;display:block}#say{min-height:1.6em;margin:10px 0;color:#e6e6e6}
+.lever{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:13px;color:#bdbdbd;margin:12px 0}.lever input{width:100%;accent-color:#ececec}
+</style></head><body><main>
+<h1>A train worth riding</h1>
+<p>You asked for the train at AAA quality: an inside, a working dashboard, real materials and lighting, and ballast with depth. The December research already covered the real trains and how they drive. This page adds what was missing. Try the ballast and the driver's desk, then answer the six questions at the end.</p>
+
+<h2>What is wrong today</h2>
+<p>All shot in the game on High, on 29 December.</p>
+<div class="two">
+<figure><img src="img/today-train-34.jpg" alt="Today's train on the track: straight white boxes, flat black windows"><figcaption>About 620 triangles a car. The flag stripe is straight, with a hard green slab behind the windscreen. On the real 002 it sweeps up in an arch over the cab door</figcaption></figure>
+<figure><img src="img/today-train-window.jpg" alt="Close view of the train's side: a black rectangle for a window and a repeating wedge pattern in the paint"><figcaption>The windows are black rectangles with nothing behind them, the doors are painted on, and the white paint shows a repeating wedge pattern</figcaption></figure>
+<figure><img src="img/today-train-bogie.jpg" alt="Today's wheels and underframe: plain boxes"><figcaption>Plain boxes and twelve-sided wheels where springs, dampers, brake discs and pipes should be</figcaption></figure>
+<figure><img src="img/bogie-class632-cc0.jpg" alt="The real wheels and suspension of a Pesa Link"><figcaption>The same part on a real Pesa Link (German class 632; photo ubahnverleih, <a href="https://commons.wikimedia.org/wiki/File:Pesa_Link_BR_632_-_innoTrans_2016_(19).jpg">CC0</a>)</figcaption></figure>
+<figure><img src="img/today-new-side.jpg" alt="Today's ballast from the side: flat slope ending in a straight line"><figcaption>Where the ground falls away, as here, the bank becomes a steep wall and the game stops giving it any depth. Everywhere, it ends in a ruler-straight line on the earth</figcaption></figure>
+<figure><img src="img/today-new-close.jpg" alt="Today's ballast from above between the sleepers"><figcaption>On top, High uses the cheapest kind of depth, 3 cm at most, and stones never hide one another. No loose stones</figcaption></figure></div>
+
+<h2>Try the ballast</h2>
+<p>Left of the line is close to what High does today; right is what I propose. Drag the line, or drag the picture to look round. It is our own scan, the one you picked. The rails and sleepers are stand-ins, and this page does not tell us the cost in the game.</p>
+<div class="yard"><div><canvas id="ballast" role="img" aria-label="A piece of railway track with today's ballast on the left and the proposed ballast on the right"></canvas>
+<div class="lr"><span>← Today, High</span><span>Proposed →</span></div><p id="ballast-note" role="status"></p></div><div class="ctl" id="bctl"></div></div>
+
+<h2>Try the driver's desk</h2>
+<p>The real Tema Harbour to Afienya line, with the real distances. It follows the rules in a German driver's manual for a similar diesel train: no power until every door is shut and locked, and a lamp you must answer every 30 seconds or the train stops itself.</p>
+<div id="desk"><canvas id="dials" height="230" role="img" aria-label="Speed, engine and brake gauges"></canvas><div id="say" role="status"></div>
+<div class="lever"><span>Full brake</span><input id="lever" type="range" min="-1" max="1" step="0.05" value="0" aria-label="Power and brake lever"><span>Full power</span></div>
+<div class="bar" id="keys"></div></div>
+<div class="two" style="margin-top:20px"><figure><img style="aspect-ratio:3/2" src="img/cab-class632-cc0.jpg" alt="Driver's desk of a Pesa Link with four screens, levers and lit buttons"><figcaption>The desk to build: a Pesa Link's, German class 632 (ubahnverleih, <a href="https://commons.wikimedia.org/wiki/File:Pesa_Link_BR_632_-_innoTrans_2016_(14).jpg">CC0</a>). No photo of Ghana's own desk was found</figcaption></figure>
+<figure><img style="aspect-ratio:3/2" src="../../../screens/rail/refs/train/ghana-001-rk-06.jpg" alt="Seats in Ghana's unit 001: charcoal cloth with grey and orange strokes, a folding table and a heater grille"><figcaption>The saloon to build: Ghana's unit 001 (Rynek Kolejowy, for reference on this machine only, never in the game). None of 002's inside was found</figcaption></figure></div>
+
+<h2>What the sources say</h2>
+<div class="wrap"><table><tr><th>Question</th><th>Finding</th><th>For us</th></tr>
+<tr><td>How much detail does a train game's cab get?</td><td>Train Simulator's own guide allows <a href="https://www.christrains.com/tscdevdocs/reference-manual/art-guidelines/train-cab-guidelines.html">40,000 triangles for the cab and 20,000 for the saloon</a>. It is an old game</td><td>A floor to beat, close up only</td></tr>
+<tr><td>How do car games keep an interior sharp?</td><td>BeamNG lays <a href="https://documentation.beamng.com/modding/vehicle/vehicle-art/texturing/texture-setup/">small repeating detail for leather, cloth and plastic</a> under one map of wear, and puts labels, screws and stitching on as stickers</td><td>The same three layers</td></tr>
+<tr><td>What makes train interiors look fake?</td><td>An artist who rebuilt a San Francisco train was told the seats looked <a href="https://80.lv/articles/making-a-train-car-lighting-decals-materials-scale">“too new” and not dirty enough</a></td><td>Wear on every seat, each different</td></tr>
+<tr><td>What makes paint look like paint?</td><td>Google's Filament adds <a href="https://google.github.io/filament/Filament.md.html">a second, clear shiny layer</a> over the colour</td><td>Gloss coat over the livery</td></tr>
+<tr><td>Must every window have a room behind it?</td><td>Games fake it: <a href="https://joostdevblog.blogspot.com/2018/09/interior-mapping-real-rooms-without.html">a room worked out inside the window's shader</a>, with no model</td><td>Real inside near, faked further off</td></tr>
+<tr><td>Does GTA V do ballast like this?</td><td>Its <a href="https://www.nvidia.com/en-us/geforce/news/grand-theft-auto-v-pc-graphics-and-performance-guide/">stepped depth</a> comes only at the top shader setting. Nothing was found on its tracks</td><td>High and Ultra only</td></tr>
+<tr><td>Where does that depth fail?</td><td>It cannot change an outline (December's <a href="../../stone-surfaces/03-depth-techniques.md">stone research</a>)</td><td>Real loose stones at the edges</td></tr>
+<tr><td>How big are the stones?</td><td>European ballast is <a href="https://www.holcim.co.uk/sites/uk/files/docs/hol8049_rail-ballast-tds-v1.pdf">mostly 31.5 to 50 mm</a>. Our scan's sit about 36 mm apart (measured)</td><td>Scan enlarged 15%, to about 41 mm</td></tr>
+<tr><td>What do the buttons do?</td><td>A <a href="http://users.fini.net/~bersano/Allemand-German/Baureihe%20640%20(Deutsche%20Bahn%20DB%20German%20railways%20manual%20Microsoft%20Train%20Simulator%20MSTS%20Trainz%20Loksim%20ProTrain%20Zusi%20Eisenbahn.exe).pdf">German class 640 manual</a> names every control on its desk. Similar train, different maker</td><td>Fills December's biggest gap</td></tr>
+<tr><td>Can a big game carry a moving train?</td><td>Uncharted 2's <a href="http://www.escapistmagazine.com/news/view/99074-Naughty-Dog-Says-Train-Level-Almost-Broke-Uncharted-2">train level almost broke the game</a>, and frame rate was a main struggle</td><td>Timed in the playground first</td></tr></table></div>
+
+<h2>What I would build</h2>
+<div class="wrap"><table><tr><th>Decision</th><th>Why</th><th>Turned down</th></tr>
+<tr><td>002 modelled again from the photos: arched stripe, curved nose with lamp clusters and bare coupler, copper-tinted glass, sliding doors, full wheels and springs</td><td>The body's shape is what reads as a toy</td><td>Better textures on today's boxes</td></tr>
+<tr><td>Paint, metal, glass, cloth and floor as real materials; dust, streaks and wear on top, different on each car</td><td>Shine and wear carry the look close up</td><td>One big painted picture for the train</td></tr>
+<tr><td>The full saloon: seats, tables, poles, racks, screens with Ghana's stops, seen through the windows and walked through</td><td>You asked for an interior</td><td>An inside only when aboard</td></tr>
+<tr><td>A cab where every lever, dial, lamp and screen shows the real state of the train</td><td>You chose the full simulator</td><td>Painted dials</td></tr>
+<tr><td>Lights: headlamps that light the track, red tail lamps, two light lines in the saloon, cab light, lit buttons. The ceiling light bounces round the saloon with the new room light</td><td>Both light systems exist already</td><td>Glowing surfaces that light nothing</td></tr>
+<tr><td>Ballast: stepped depth on tops and slopes however steep, a bank that keeps its slope where the ground falls, real loose stones by the sleepers and the foot, a ragged edge on the earth</td><td>Depth alone leaves the outline flat</td><td>Every stone modelled</td></tr>
+<tr><td>The driving in Rust in the game's worker; one physics, with helps you can switch off</td><td>December's decision, and your rule on Rust</td><td>A separate easy train</td></tr>
+<tr><td>It all starts in <code>playground/train.html</code></td><td>Your rule. You see it there before the game</td><td>Straight into the city</td></tr></table></div>
+<p style="margin-top:16px"><b>Used again:</b> the ballast scan, the stepped-depth code, the modelled track, the light and room-light systems, the reflective-sign code, the car physics' way of moving street cars, the timetable, and Adam for any people. <b>Looked at and not used:</b> four free models from Sketchfab (two seats, a cab and a cabin). They are an aircraft-style seat, a Victorian bench, a blocky tram and an old wooden compartment.</p>
+
+<h2>What it costs</h2>
+<p>These are limits I am setting, not measurements. Each is timed in the playground before it goes near the game.</p>
+<div class="wrap"><table><tr><th></th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr>
+<tr><td>Outside, a car close up</td><td>6,000 triangles</td><td>15,000</td><td>45,000</td><td>70,000</td></tr>
+<tr><td>Saloon through the windows</td><td>Tinted glass only</td><td>Faked in the shader</td><td>Real within 25 m, then faked</td><td>Real within 50 m, then faked</td></tr>
+<tr><td>Cab and saloon when aboard</td><td>Real, simpler</td><td>Real, simpler</td><td>Full</td><td>Full, sharper textures</td></tr>
+<tr><td>Ballast depth</td><td>None</td><td>None</td><td>Up to 6 steps, within 12 m</td><td>Up to 16 steps, within 25 m, stones shade each other</td></tr>
+<tr><td>Loose stones</td><td>None</td><td>None</td><td>Within 15 m</td><td>Within 30 m</td></tr>
+<tr><td>Lights</td><td>Lamps glow</td><td>Headlamps light the track</td><td>All, bounce in the saloon</td><td>All, bounce in the saloon</td></tr></table></div>
+<p style="margin-top:12px"><b>The risk is High.</b> In October, eight steps of this depth on earth cost 0.48 ms at worst and I cut it back. High has little room, so if six steps do not fit, High keeps today's cheap depth but gains depth on steep slopes, the loose stones and the ragged edge. The driving works the same on all four.</p>
+
+<h2>Your calls</h2>
+<p>The first choice in each is my recommendation.</p>
+<div id="qs"></div><div class="bar"><button id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+
+<h2>Less certain</h2>
+<p>No photo was found of Ghana's own driver's desk or of 002's saloon. The class 640 manual is for another maker's train, so our button layout will be a good likeness, not a copy. Pull, brake force and brake timing are estimates tuned to the one published figure (0.74 m/s² from a stand). No major studio's account of how it built a train cab was found. The reports, with a link for each claim, are in <code>docs/research/train/reports</code>; December's are in <code>docs/research/railways</code>.</p>
+</main>
+<script src="ballast.js"></script><script src="desk.js"></script>
+<script>
+const $=(i)=>document.getElementById(i),el=(t,p={})=>Object.assign(document.createElement(t),p);
+// ---- the ballast's controls
+const B=window.ballast;
+function bui(){const c=$('bctl');c.replaceChildren();if(!B)return;
+  const bar=(t,xs)=>{c.append(el('b',{textContent:t}));const b=el('div',{className:'bar',role:'group',ariaLabel:t});for(const [n,on,f] of xs){const k=el('button',{textContent:n,onclick(){f();bui();B.draw()}});k.setAttribute('aria-pressed',!!on);b.append(k)}c.append(b)};
+  bar('Stand',[['Walking','walk'],['Kneeling','kneel'],['Looking down','down']].map(([n,v])=>[n,B.view===v,()=>{B.view=v;B.yaw=B.pitch=0}]));
+  bar('Depth, right of the line',[['None',0],['Cheap, as High now',1],['Stepped',2],['Stepped, stones shade each other',3]].map(([n,v])=>[n,B.way===v,()=>B.way=v]));
+  bar('Added',[['Depth on slopes','slopes'],['Ragged edge','toe'],['Loose stones','loose']].map(([n,k])=>[n,B[k],()=>B[k]=!B[k]]));
+  for(const [t,k,a,z,s,f] of [['How deep','depth',.01,.09,.005,v=>`${(v*100).toFixed(1)} cm`],['Stone size','tile',1.6,3.4,.1,v=>`about ${Math.round(35.7*v/2)} mm`],['Sun height','sun',.15,2.5,.05,v=>v<.4?'low':v<1.2?'middle':'high']]){const l=el('label'),v=el('span',{textContent:f(B[k])}),i=el('input',{type:'range',min:a,max:z,step:s,value:B[k]});i.oninput=()=>{B[k]=+i.value;v.textContent=f(B[k]);B.draw()};l.append(el('span',{textContent:t}),v,i);c.append(l)}
+}
+bui();
+// ---- the desk
+const STOPS=[24,3341,7866,18050],NAMES=['Tema Harbour','Community 1','Ashaiman','Afienya'];
+let z=Desk.make(STOPS),fast=1,last=0,seen=true,why='';
+function kui(){const k=$('keys');k.replaceChildren();const add=(n,f,on)=>{const b=el('button',{textContent:n,onclick(){f();kui()}});if(on!==undefined)b.setAttribute('aria-pressed',!!on);k.append(b)};
+  add(z.engine?'Engines on':z.starting?'Starting…':'Start engines',()=>{if(z.engine){if(z.v<.1)z.engine=false}else z.starting=2},z.engine);
+  add(z.release?'Doors released':'Doors locked',()=>{if(z.v<.3)z.release=!z.release},!z.release);
+  add('Forward',()=>{if(z.v<.1)z.reverser=z.reverser?0:1},z.reverser===1);
+  add('Answer the lamp',()=>{z.alert=0;z.warn=0});add('Sand',()=>{z.sand=!z.sand},z.sand);
+  add('Emergency brake',()=>{z.emergency=true});add('Wet rails',()=>{z.wet=!z.wet},z.wet);add('Watch on the driver',()=>{z.vigilance=!z.vigilance},z.vigilance);
+  add('Time ×4',()=>{fast=fast===1?4:1},fast===4);add('Start again',()=>{z=Desk.make(STOPS);$('lever').value=0});}
+$('lever').oninput=(e)=>{z.lever=+e.target.value;z.alert=0;z.warn=0};
+function dials(){const c=$('dials'),k=Math.min(devicePixelRatio||1,2),W=c.clientWidth,H=230;if(c.width!==Math.round(W*k)){c.width=Math.round(W*k);c.height=H*k}c.style.height=H+'px';const g=c.getContext('2d');g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,W,H);
+  const n=W<560?2:4,r=Math.min(80,W/n/2-14),X=(i)=>W/n*(i+.5);
+  const dial=(i,v,max,big,t,step)=>{const x=X(i),y=98,a=(q)=>Math.PI*(.75+1.5*Math.min(1,q/max));g.strokeStyle='#4a4a4a';g.lineWidth=2;g.beginPath();g.arc(x,y,r,Math.PI*.75,Math.PI*2.25);g.stroke();g.fillStyle='#a6a6a6';g.font='11px Inter,system-ui';g.textAlign='center';g.textBaseline='middle';for(let q=0;q<=max;q+=step){const u=a(q);g.beginPath();g.moveTo(x+Math.cos(u)*r,y+Math.sin(u)*r);g.lineTo(x+Math.cos(u)*(r-7),y+Math.sin(u)*(r-7));g.stroke();g.fillText(q,x+Math.cos(u)*(r-18),y+Math.sin(u)*(r-18))}
+    g.strokeStyle='#f0914a';g.lineWidth=3;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a(v))*(r-24),y+Math.sin(a(v))*(r-24));g.stroke();g.fillStyle='#e6e6e6';g.font='600 18px Inter,system-ui';g.fillText(big,x,y+r*.62);g.fillStyle='#a6a6a6';g.font='13px Inter,system-ui';g.fillText(t,x,y+r+14)};
+  dial(0,z.v*3.6,140,Math.round(z.v*3.6),'km/h',20);dial(1,z.bar,6,z.bar.toFixed(1),'brake, bar',1);
+  if(n===4){dial(2,z.rpm/100,20,Math.round(z.rpm/10)*10,'engine, rpm',5);
+    const x=X(3)-r,l=[['Doors shut and locked',z.doors===0&&!z.release,'#59c36a'],['No power allowed',!!Desk.lock(z),'#e0a030'],['Wheels slipping',z.slip,'#e0a030'],['Holding brake',z.hold,'#6aa7e8'],['Answer me',z.warn>0,z.warn>1?'#ef5350':'#f3f3f3']];g.textAlign='left';l.forEach(([t,on,col],i)=>{g.fillStyle=on?col:'#383838';g.beginPath();g.arc(x+7,34+i*30,7,0,7);g.fill();g.fillStyle=on?'#e6e6e6':'#8a8a8a';g.font='13px Inter,system-ui';g.fillText(t,x+22,34+i*30)})}
+  const y=212,a=14,b=W-14,at=(s)=>a+(b-a)*(s-STOPS[0])/(STOPS[3]-STOPS[0]);g.strokeStyle='#4a4a4a';g.lineWidth=2;g.beginPath();g.moveTo(a,y);g.lineTo(b,y);g.stroke();for(const s of STOPS){g.fillStyle='#a6a6a6';g.beginPath();g.arc(at(s),y,4,0,7);g.fill()}g.fillStyle='#f0914a';g.beginPath();g.arc(Math.min(b,at(z.s)),y,7,0,7);g.fill()}
+function words(){if(z.warn===2)return'Buzzer: answer the lamp now';if(z.emergency)return z.v>0?'Emergency brake':'Stopped by the emergency brake. Pull the lever to full brake to reset';const l=Desk.lock(z);if(z.v<.1&&l)return`${l}. ${z.said}`;if(z.next>=STOPS.length)return`Afienya. ${z.said}`;const d=STOPS[z.next]-z.s;if(d<-60)return`You ran past ${NAMES[z.next]}`;return`Next stop ${NAMES[z.next]}, ${d>1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m'}. Gear ${z.gear}. A full brake from here needs about ${Math.round(z.v*z.v/1.9+z.v)} m`}
+function key(){return[z.engine,!!z.starting,z.release,z.reverser,z.sand,z.wet,z.vigilance,fast].join()}
+let was='';function frame(t){const dt=Math.min(.1,(t-last)/1000)*fast;last=t;if(seen){for(let k=0;k<dt*120;k++)Desk.step(z,1/120);if(key()!==was){was=key();kui()}dials();const w=words();if(w!==why){why=w;$('say').textContent=w}}requestAnimationFrame(frame)}
+new IntersectionObserver((e)=>{seen=e[0].isIntersecting}).observe($('desk'));requestAnimationFrame(frame);
+// ---- his calls
+const Q=[
+ ['who','Who works the levers?','You chose the full simulator. Every help below is a switch; the train itself never changes.',['Starts with some help on, all of it can be switched off','Starts as the full simulator','Starts fully helped']],
+ ['inside','Which inside does 002 get?','No photo of its own saloon was found.',['Unit 001’s: charcoal, grey and orange seats','The German Link’s blue seats','I will send photos of 002’s inside']],
+ ['speed','How fast do the timetable’s trains run?','The real ones average about 31 km/h. On the new line ours run to its limit, 100 km/h.',['As in Ghana, about 31 km/h on average. You can still drive to the limit','As now','Between the two']],
+ ['hit','What happens when the train hits a car?','From 100 km/h it needs about 400 m to stop, so it will happen.',['The car is thrown and wrecked, the train carries on and never derails','The same, and a rare derailment from far too much speed in a curve','The driver brakes in time wherever he can']],
+ ['people','Who is aboard?','Making an Adam person in the middle of play still freezes the game for about half a second (measured 12 December).',['Empty seats first; a driver and passengers once Adam can be made ahead of time','A driver only, made while the game loads','A driver and a few passengers, made while the game loads']],
+ ['next','What comes after the Pesa Link?','The old Accra to Tema line really runs a diesel locomotive with coaches.',['The stations on the new line, so there is somewhere to stop','The locomotive and its blue coaches','Unit 001, the second new train']]];
+const A={};
+for(const [id,t,w,os] of Q){const d=el('div',{className:'q'});d.append(el('b',{textContent:t}),el('p',{textContent:w}));const b=el('div',{className:'bar'});os.forEach((o,i)=>{const k=el('button',{textContent:o,onclick(){A[id]=i;mark()}});k.dataset.q=id;k.dataset.o=i;b.append(k)});d.append(b);$('qs').append(d)}
+const say=()=>'The train, my answers:\n'+Q.map(([id,t,,o])=>`- ${t} ${A[id]===undefined?'(not answered)':o[A[id]]}`).join('\n');
+function mark(){document.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',A[b.dataset.q]===+b.dataset.o));$('out').textContent=say();$('copy').textContent='Copy my answers'}
+mark();$('out').textContent='';
+$('rec').onclick=()=>{Q.forEach(([id])=>A[id]=0);mark()};
+$('copy').onclick=async()=>{$('out').textContent=say();try{await navigator.clipboard.writeText(say());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+</script></body></html>

@@ -38,6 +38,11 @@ export class Edits {
      */
     road_mask(verts: Int32Array, q: number, rings: Uint16Array, surfs: Uint16Array): void;
     /**
+     * Where the city's own plants of the next chunk do not stand: on a station's plot or a platform (`plots`: nine numbers each, src/rail/laid.ts `clear`, of which the
+     * first six are read) and on a track (`tracks`: x0, y0, x1, y1). What is planted by hand stands where it was put. Taken by one `edit`, then forgotten
+     */
+    set_clear(plots: Float64Array, tracks: Float64Array): void;
+    /**
      * four floats a tree's model and a shrub's kind: radius, base and top at scale 1, leaf
      */
     set_crowns(models: Float32Array, shrubs: Float32Array): void;
@@ -302,6 +307,7 @@ export interface InitOutput {
     readonly edits_default_beds: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly edits_new: () => number;
     readonly edits_road_mask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly edits_set_clear: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly edits_set_crowns: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly plants_build: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => number;
     readonly plants_cells_ptr: (a: number) => number;

@@ -94,14 +94,16 @@ class Mesh {
  * a leaf of its own (0).
  */
 function strip(m, o) {
-  const nA = Math.max(1, o.nA ?? 4), prof = PROFILE[o.prof ?? 'full'], hw0 = o.wid / 2;
+  // (a photographed leaf, `photo`: its own outline, and over two layers where it has two, tools/veg/shrubphoto.py)
+  const ph = o.photo ? TEX.photo[o.photo] : null, two = ph?.halves, nA = Math.max(two ? 2 : 1, o.nA ?? 4), hw0 = o.wid / 2;
+  const prof = ph ? (t) => { const x = t * 16, i = Math.min(15, Math.floor(x)); return Math.min(1, Math.max(ph.prof[i], ph.prof[i + 1]) + 0.02); } : PROFILE[o.prof ?? 'full'];
   const cols = o.nC ?? (o.fold ? 3 : 2);
   let p = o.at, d = norm(o.dir), s = norm(sub(o.side, mul(d, dot(o.side, d))));
   const rows = [];
   const seg = o.len / nA;
   for (let i = 0; i <= nA; i++) {
     const t = i / nA, n = norm(cross(s, d));
-    const f = o.prof && o.prof !== 'full' ? Math.max(0.12, prof(Math.min(0.995, Math.max(0.005, t)))) * 1.06 : 1;
+    const f = ph ? Math.max(0.1, prof(t)) : o.prof && o.prof !== 'full' ? Math.max(0.12, prof(Math.min(0.995, Math.max(0.005, t)))) * 1.06 : 1;
     rows.push({ p, d, s, n, t, f });
     if (i === nA) break;
     p = madd(p, d, seg);
@@ -114,7 +116,12 @@ function strip(m, o) {
   }
   const card = o.card ?? o.at, base = m.verts, fold = o.fold ?? 0, v0 = o.v0 ?? 0, v1 = o.v1 ?? 1;
   const across = cols === 3 ? [-1, 0, 1] : [-1, 1];
-  for (const r of rows) {
+  const half = nA >> 1, lo = two ? tile(`${o.photo}-lo`) : ph ? tile(o.photo) : o.layer, hi = two ? tile(`${o.photo}-hi`) : lo;
+  // (where its two pictures meet the row is there twice, once in each)
+  // (kept off its ends: past them the picture begins again)
+  const inT = (t) => 0.012 + 0.976 * t;
+  const laid = two ? [...rows.slice(0, half + 1).map((r) => [r, lo, inT(r.t) / (0.5 + ph.lap / 2)]), ...rows.slice(half).map((r) => [r, hi, (inT(r.t) - 0.5 + ph.lap / 2) / (0.5 + ph.lap / 2)])] : rows.map((r) => [r, lo, ph ? inT(r.t) : v0 + (v1 - v0) * r.t]);
+  for (const [r, layer, vAt] of laid) {
     for (const a of across) {
       const hw = hw0 * r.f;
       const q = madd(madd(r.p, r.s, a * hw * Math.cos(fold)), r.n, Math.abs(a) * hw * Math.sin(fold));
@@ -122,18 +129,18 @@ function strip(m, o) {
       let nn = norm(madd(r.n, r.s, -a * Math.sin(fold) * 0.9));
       if (o.radial) nn = norm(lerp(nn, norm(sub(q, o.radial)), o.vol ?? 0));
       const ex = o.ex ? o.ex(q) : 1;
-      m.v(q, nn, card, ex, o.vary ?? 0.5, r.t, o.layer, 0.5 + 0.5 * a * r.f, v0 + (v1 - v0) * r.t, o.vol ?? 0);
+      m.v(q, nn, card, ex, o.vary ?? 0.5, r.t, layer, 0.5 + 0.5 * a * r.f, vAt, o.vol ?? 0);
     }
   }
   for (let i = 0; i < nA; i++) for (let c = 0; c < cols - 1; c++) {
-    const a = base + i * cols + c, b = a + cols;
+    const a = base + (i + (two && i >= half ? 1 : 0)) * cols + c, b = a + cols;
     m.tri(a, b, a + 1); m.tri(a + 1, b, b + 1);
   }
 }
 
 /** a stem along points `pts`, radius from r0 to r1, `sides` round, its skin from the atlas wrapped once round it and
  *  repeated up it at the same scale */
-function tube(m, pts, r0, r1, sides, layer, ex = () => 0.5) {
+function tube(m, pts, r0, r1, sides, layer, ex = () => 0.5, up = 0) {   // (`up`: the picture once over its whole length, that share of it)
   if (pts.length < 2 || sides < 3) return;
   let arc = 0;
   const base = m.verts;
@@ -145,7 +152,7 @@ function tube(m, pts, r0, r1, sides, layer, ex = () => 0.5) {
     if (i) arc += len3(sub(pts[i], pts[i - 1]));
     for (let k = 0; k <= sides; k++) {
       const a = (k / sides) * Math.PI * 2, n = add(mul(s, Math.cos(a)), mul(b, Math.sin(a)));
-      m.v(madd(pts[i], n, r), n, pts[i], ex(pts[i]), 0.5, t, layer, k / sides, (arc / (Math.PI * 2 * Math.max(r0, 0.004))) * 0.25 % 15.99, 0);
+      m.v(madd(pts[i], n, r), n, pts[i], ex(pts[i]), 0.5, t, layer, k / sides, up ? t * up : (arc / (Math.PI * 2 * Math.max(r0, 0.004))) * 0.25 % 15.99, 0);
     }
   }
   for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < sides; k++) {
@@ -411,37 +418,58 @@ function palm(o, d, rnd) {
   return m;
 }
 
-/** a plantain: a sheathed pseudostem, paddle leaves spiralled at its top on stout midribs, a dead one hanging, a sucker */
+/**
+ * A banana or a plantain (30 Dec 2026, from the photographs of Kobina's two banana models): a mat of stems, each a pseudostem of wrapped sheaths, leaves off its top by age - the
+ * newest still a rolled spear, the fresh ones up and whole, the older out, torn by the wind and drooping, the oldest brown and hung against the stem - and, on an old one, the bunch on its arched stalk.
+ * `stems`: [how far off, which way, how tall (share of `h`), how many leaves, a bunch]
+ */
 function plantain(o, d, rnd) {
-  const m = new Mesh(), H = o.h, C = [0, H * 0.7, 0], R = [1.6, H * 0.45, 1.6], ex = exposure(C, R, 0.4);
-  const plant = (foot, h, s, bunch) => {
-    const lean = rnd.r(0.02, 0.08), az = rnd.r(0, 6.28), pts = bow(foot, [Math.cos(az) * lean, 1, Math.sin(az) * lean], h * 0.55, d ? 5 : 2);
-    tube(m, pts, 0.13 * s * (o.girth ?? 1), 0.09 * s * (o.girth ?? 1), d ? 9 : 5, tile('sheath'), ex);
-    const top = pts[pts.length - 1], n = d ? o.leaves : 3;
-    if (bunch) {
-      // the bunch hangs from the top on its stalk, out over one side: two cards crossed, so it reads from anywhere
-      // (its stalk arches out of the crown, then the bunch hangs clear of the stem)
-      const out = [Math.cos(az + 2), 0, Math.sin(az + 2)], arc = bow(madd(top, Y, -0.1), norm(add(out, [0, 0.4, 0])), h * 0.09, 3, DOWN, 1.6);
-      if (d) tube(m, arc, 0.035, 0.03, 5, tile('stalk'), ex);
-      const hang = arc[arc.length - 1], bd = norm(add(mul(out, 0.18), DOWN)), size = h * 0.26;
-      m.begin(2);
-      for (const rr of [0, Math.PI / 2]) strip(m, { at: hang, dir: bd, side: turn(perp(bd), bd, rr + az), len: size, wid: size * 0.5, layer: tile('banana-bunch'), nA: 2, bend: 0.2, ex: () => 1, vary: rnd.f(), card: hang, radial: C, vol: 0.4 });
-      m.end();
+  const m = new Mesh(), H = o.h, C = [0, H * 0.62, 0], R = [1.8, H * 0.5, 1.8], ex = exposure(C, R, 0.42);
+  const plant = (foot, h, n, bunch) => {
+    const s = h / 4.2, az = rnd.r(0, 6.28), lean = o.lean ?? rnd.r(0.03, 0.09), thick = 0.125 * (o.girth ?? 1) * Math.pow(s, 0.8), pts = bow(foot, [Math.cos(az) * lean, 1, Math.sin(az) * lean], h * 0.56, d ? 5 : 2);
+    tube(m, pts, thick, thick * 0.62, d ? 9 : 5, tile('ban-stem'), ex, 0.98);
+    const top = pts[pts.length - 1], up = norm(sub(top, pts[pts.length - 2])), many = d ? n : Math.max(3, Math.round(n * 0.5));
+    if (d) { // the newest, still rolled
+      const l = h * 0.34; m.begin(l * 0.8); strip(m, { at: madd(top, up, -0.05), dir: up, side: perp(up), len: l, wid: l / 3.4, photo: 'ban-c', bend: 0.1, fold: 1.25, nA: 4, nC: 3, ex, vary: 0.9, card: top, radial: C, vol: 0.05 }); m.end();
     }
-    for (let i = 0; i < n; i++) {
-      const age = i / n, a = az + i * GOLD, el = 1.3 - age * 1.3 + rnd.r(-0.1, 0.1), len = h * rnd.r(0.5, 0.62) * s * (d ? 1 : 1.1);
-      const dir = dirOf(a, el), petiole = len * 0.18, pe = madd(top, dir, petiole);
-      if (d) tube(m, [top, lerp(top, pe, 0.5), pe], 0.03 * s, 0.022 * s, 4, tile('stalk'), ex);
-      m.begin(len);
-      const dead = age > 0.85 && rnd.f() < 0.7;
-      strip(m, { at: pe, dir: dead ? dirOf(a, -1.2) : dir, side: perp(dir), len, wid: len * 0.38, layer: tile(dead ? 'plantain-dry' : 'plantain'), prof: 'paddle',
-        bend: dead ? 0.2 : 0.7 + age * 0.9, arch: 0.15, fold: dead ? 0.6 : 0.22, twist: rnd.r(-0.5, 0.5), nA: d ? 8 : 2, nC: 3, ex, vary: rnd.f(), card: pe, radial: C, vol: 0.12 });
-      m.end();
+    for (let i = 0; i < many; i++) {
+      const age = (i + 0.5) / many, a = az + i * GOLD + rnd.r(-0.2, 0.2), dead = age > 1 - (o.dead ?? 0.14), old = !dead && age > 0.68;
+      const len = h * rnd.r(0.42, 0.5) * (dead ? 0.92 : 0.82 + 0.3 * Math.sin(Math.PI * Math.min(1, age * 1.1))) * (d ? 1 : 1.1);
+      const el = dead ? rnd.r(0.0, 0.25) : 1.36 - age * 1.25 + rnd.r(-0.09, 0.09), at = madd(top, up, -age * 0.3 * s), dir = dirOf(a, el), pet = d ? len * (dead ? 0.14 : 0.2) : 0; // (far off there is no stalk: the leaf starts at the stem)
+      // (its stalk leaves close along the stem and bends out; a dead one's is broken over)
+      const c = madd(madd(at, up, pet * (dead ? 0.35 : 0.5)), dir, pet * 0.3), pe = add(madd(at, dir, pet), mul(up, pet * (dead ? 0.0 : 0.25)));
+      if (d) tube(m, quad(at, c, pe, 3), 0.036 * s, 0.02 * s, 4, tile('stalk'), ex);
+      const pic = dead ? 'ban-dead' : old ? (rnd.f() < (o.brown ?? 0.5) ? 'ban-old' : 'ban-torn') : age > 0.36 && rnd.f() < (o.torn ?? 0.5) ? 'ban-torn' : rnd.pick(o.fresh ?? ['ban-a', 'ban-b', 'ban-c']);
+      const go = dead ? dirOf(a, -1.32) : d ? norm(sub(pe, c)) : dir, long = TEX.photo[pic].long;
+      m.begin(len * (dead ? 0.6 : 1)); strip(m, { at: pe, dir: go, side: perp(dirOf(a, 0.2)), len, wid: (len / long) * (pic === 'ban-torn' || pic === 'ban-old' ? 0.84 : 1), photo: pic,
+        bend: dead ? -0.12 : (0.62 + age * 1.15) * (o.droop ?? 1), arch: dead ? 0 : 0.1, fold: dead ? 0.75 : 0.34 - age * 0.45, twist: rnd.r(-0.55, 0.55) * (0.4 + age), nA: d ? 8 : 2, nC: 3, ex, vary: rnd.f(), card: pe, radial: C, vol: dead ? 0.05 : 0.1 }); m.end();
+    }
+    if (bunch) {
+      const out = [Math.cos(az + 2), 0, Math.sin(az + 2)], arc = bow(madd(top, up, -0.05), norm(add(out, [0, 0.9, 0])), h * 0.17, 5, DOWN, -2.5), hang = arc[arc.length - 1], size = h * 0.25, bd = norm(add(mul(out, 0.06), DOWN));
+      if (d) tube(m, arc, 0.036 * s, 0.03 * s, 5, tile('stalk'), ex);
+      const long = TEX.photo['ban-bunch'].long; m.begin(9); for (const q of d ? [0, Math.PI / 3, 2 * Math.PI / 3] : [0, Math.PI / 2]) strip(m, { at: madd(hang, bd, -size * 0.04), dir: bd, side: turn(perp(bd), bd, q + az), len: size, wid: size / long, layer: tile('ban-bunch'), v0: 1, v1: 0, nA: 1, nC: 2, ex: () => 0.95, vary: 0.6, card: hang, radial: madd(hang, bd, size * 0.5), vol: 0.75 }); m.end();
     }
   };
-  plant([0, 0, 0], H, 1, o.bunch);
-  if (d) plant([0.35, 0, 0.2], H * 0.45, 0.5, false);
-  if (d && o.suckers) plant([-0.3, 0, 0.32], H * 0.3, 0.38, false);
+  for (const [far, way, tall, n, bunch] of d ? o.stems : o.stems.filter((q) => q[2] > 0.5)) plant([Math.cos(way) * far, 0, Math.sin(way) * far], H * tall, n, bunch);
+  return m;
+}
+
+/** a bird of paradise: fans of long-stalked leaves from the ground, each fan flat, the outer leaves leaning out (from Kobina's potted one's own leaf). `fans`: [how far off, which way, how tall, its leaves] */
+function strelitzia(o, d, rnd) {
+  const m = new Mesh(), H = o.h, C = [0, H * 0.6, 0], R = [0.9, H * 0.52, 0.9], ex = exposure(C, R, 0.42), long = TEX.photo.bird.long;
+  for (const [far, way, tall, n] of o.fans) { const foot = [Math.cos(way) * far, 0, Math.sin(way) * far], face = rnd.r(0, 3.14), k = d ? n : Math.max(3, Math.round(n * 0.6));
+    for (let i = 0; i < k; i++) { const x = (i + 0.5) / k * 2 - 1, a = face + (x < 0 ? Math.PI : 0) + rnd.r(-0.3, 0.3), out = Math.abs(x), el = 1.5 - out * rnd.r(0.42, 0.62), h = H * tall * rnd.r(0.8, 1) * (1 - out * 0.2), len = h * rnd.r(0.40, 0.46), st = h - len * 0.8;
+      const pts = bow(madd(foot, dirOf(a, 0), 0.03 + out * 0.05), dirOf(a, el), st, d ? 4 : 1, DOWN, -0.18 * out), p = pts[pts.length - 1], dir = norm(sub(p, pts[pts.length - 2])); tube(m, pts, 0.019 * tall, 0.010 * tall, d ? 5 : 3, tile('stalk'), ex);
+      m.begin(len); strip(m, { at: p, dir, side: norm(cross(dir, turn(dirOf(a, 0), Y, rnd.r(-0.6, 0.6)))), len, wid: len / long, photo: 'bird', bend: 0.35 + out * 0.6, arch: 0.05, fold: 0.42, twist: rnd.r(-0.3, 0.3), nA: d ? 6 : 2, nC: 3, ex, vary: rnd.f(), card: p, radial: C, vol: 0.08 }); m.end(); } }
+  return m;
+}
+
+/** a fern from the photographs of Kobina's two: `pic` its frond, `n` of them from each crown, `el` [outer, inner], `len`; `crowns`: [how far off, which way, how large] */
+function fern(o, d, rnd) {
+  const m = new Mesh(), H = o.h, C = [0, H * 0.4, 0], R = [o.len[1] * 0.8, H * 0.75, o.len[1] * 0.8], ex = exposure(C, R, 0.4), long = TEX.photo[o.pic].long;
+  for (const [far, way, big] of o.crowns) { const foot = [Math.cos(way) * far, 0, Math.sin(way) * far], n = Math.round(o.n * big * (d ? 1 : 0.24)), phase = rnd.r(0, 6.28);
+    for (let i = 0; i < n; i++) { const age = i / n, a = phase + i * GOLD + rnd.r(-0.15, 0.15), el = o.el[1] - (o.el[1] - o.el[0]) * age + rnd.r(-0.1, 0.1), len = rnd.r(o.len[0], o.len[1]) * big * (0.75 + 0.3 * Math.sin(Math.PI * (0.2 + age * 0.7))) * (d ? 1 : 1.15), at = madd(foot, dirOf(a, 0), 0.02 + 0.04 * age);
+      m.begin(len); strip(m, { at, dir: dirOf(a, el), side: perp(dirOf(a, el)), len, wid: (len / long) * (o.fat ?? 1) * (d ? 1 : 1.5), photo: o.pic, bend: o.bend * (0.7 + 0.6 * age), arch: 0.15, fold: o.fold ?? 0.2, twist: rnd.r(-0.35, 0.35), nA: d ? 6 : 2, nC: d ? 3 : 2, ex, vary: rnd.f(), card: at, radial: C, vol: 0.22 }); m.end(); } }
   return m;
 }
 
@@ -483,7 +511,7 @@ export const KINDS = [
   { name: 'ti-red', make: (d, r) => canes({ canes: [2, 4], h: [0.8, 1.5], spread: 0.35, cane: 0.016, leaves: 22, len: 0.48, wid: 0.1, tiles: T('ti-red', 'ti-red', 'ti-red2'), droop: -0.3, bend: 0.55 }, d, r) },
   { name: 'ti-pink', make: (d, r) => canes({ canes: [3, 5], h: [0.6, 1.2], spread: 0.3, cane: 0.013, leaves: 20, len: 0.42, wid: 0.075, tiles: T('ti-pink'), droop: -0.2, bend: 0.5 }, d, r) },
   { name: 'dracaena', make: (d, r) => canes({ canes: [3, 5], h: [0.5, 1.5], spread: 0.35, cane: 0.012, leaves: 34, len: 0.3, wid: 0.035, tiles: T('dracaena'), prof: 'lance', droop: -0.6, bend: 0.5, branch: 0.5 }, d, r) },
-  { name: 'fern', make: (d, r) => rosette({ h: 0.7, spread: 0.6, n: 28, el: [0.3, 1.3], len: [0.55, 0.9], wid: 0.24, tiles: T('fern'), bend: 1.7, arch: 0.45, fold: 0.35, twist: 0.4, nA: 7, vol: 0.3 }, d, r) },
+  { name: 'fern', make: (d, r) => fern({ h: 0.65, pic: 'sword', n: 40, el: [0.12, 1.35], len: [0.6, 0.86], bend: 1.35, fat: 0.8, crowns: [[0, 0, 1]] }, d, r) },
   { name: 'hibiscus', make: (d, r) => bush({ h: 1.8, w: 1.5, stems: 5, tips: 48, spray: 0.36, perTwig: 3, inner: 0.6, sprays: T('hibiscus-spray'), flowers: 40, flowerSize: 0.24, flowerTiles: T('hibiscus-flower') }, d, r) },
   { name: 'bougainvillea', make: (d, r) => bush({ h: 2.0, w: 2.2, flat: 0.95, stems: 6, tips: 56, spray: 0.42, perTwig: 3, inner: 0.45, sprays: T('bougain-spray', 'bougain-spray', 'bougain-bracts'), flowers: 22, flowerSize: 0.3, flowerTiles: T('bougain-bracts'), flowerLow: -0.6, under: -0.7 }, d, r) },
   { name: 'croton', make: (d, r) => bush({ h: 1.3, w: 1.0, stems: 4, tips: 40, spray: 0.3, perTwig: 1, leaves: { n: 10, len: [0.2, 0.32], aspect: 0.32, tiles: T('croton-green', 'croton-red', 'croton-yellow', 'croton-green'), prof: 'elliptic' } }, d, r) },
@@ -491,7 +519,7 @@ export const KINDS = [
   { name: 'roundleaf', make: (d, r) => bush({ h: 1.9, w: 1.6, stems: 4, tips: 40, spray: 0.4, perTwig: 2, inner: 0.4, sprays: T('roundleaf-spray'), bark: 'bark', lift: 0.3 }, d, r) },
   { name: 'duranta', make: (d, r) => bush({ h: 1.2, w: 1.3, stems: 6, tips: 52, spray: 0.3, perTwig: 3, inner: 0.7, sprays: T('duranta-spray'), lift: 0.05 }, d, r) },
   { name: 'copperleaf', make: (d, r) => bush({ h: 1.8, w: 1.3, stems: 4, tips: 34, spray: 0.42, perTwig: 2, inner: 0.5, sprays: T('copperleaf-spray'), lift: 0.2 }, d, r) },
-  { name: 'plantain', make: (d, r) => plantain({ h: 3.6, leaves: 9 }, d, r) },
+  { name: 'plantain', make: (d, r) => plantain({ h: 4.0, stems: [[0, 0, 1, 10, false], [0.42, 0.7, 0.5, 6, false], [0.36, 3.4, 0.3, 4, false]], fresh: ['ban-a', 'ban-b'] }, d, r) },
   { name: 'cassava', make: (d, r) => cassava({ h: 1.9, stems: 3, leaves: 11 }, d, r) },
   { name: 'cocoyam', make: (d, r) => rosette({ h: 1.0, spread: 0.7, n: 9, el: [0.7, 1.3], len: [1.0, 1.35], petiole: 0.62, bladeEl: [-1.0, -0.55], blade: 0.62, aspect: 0.7, tiles: T('cocoyam'), bend: 0.35, stalk: 2.2 }, d, r) },
   { name: 'snake', make: (d, r) => rosette({ h: 0.8, spread: 0.3, n: 9, clumps: 3, el: [1.05, 1.5], len: [0.6, 1.0], wid: 0.085, prof: 'sword', tiles: T('snake'), bend: 0.08, fold: 0.15, twist: 0.6, nA: 3, farShare: 0.5 }, d, r) },
@@ -512,9 +540,18 @@ export const KINDS = [
   { name: 'calotropis', make: (d, r) => bush({ h: 2.0, w: 1.5, stems: 4, stem: 0.03, tips: 26, spray: 0.46, perTwig: 2, inner: 0.25, sprays: T('calotropis-spray'), lift: 0.5, under: -0.15, bark: 'bark' }, d, r) },
   // the banana (4 Nov 2026, Kobina: "plantain or banana plants to the trees (very rare)"): taller and stouter than the
   // plantain, a bunch with its bud hanging, suckers at its foot; a rare town tree is one (src/gen/vegetation.ts)
-  { name: 'banana', make: (d, r) => plantain({ h: 4.8, leaves: 12, girth: 1.25, bunch: true, suckers: true }, d, r) },
+  { name: 'banana', make: (d, r) => plantain({ h: 4.7, girth: 1.15, stems: [[0, 0, 1, 12, true], [0.5, 2.1, 0.62, 8, false], [0.4, 4.6, 0.3, 4, false]], fresh: ['ban-c', 'ban-b'] }, d, r) },
   // monstera (Kobina, same day): big split leaves on long stalks from the ground, held out and tilted
   { name: 'monstera', make: (d, r) => rosette({ h: 1.4, spread: 0.6, n: 13, el: [0.75, 1.35], len: [1.1, 1.6], petiole: 0.66, bladeEl: [-0.95, -0.4], blade: 0.6, aspect: 0.92, tiles: T('monstera'), bend: 0.12, stalk: 2.2 }, d, r) },
+  // the other shapes of some of them (src/veg/shrubs.ts SHRUB_SHAPES): a plant takes one by its seed; its kind, its place and its size stay as they were
+  { name: 'fern-2', make: (d, r) => fern({ h: 0.65, pic: 'frond', n: 26, el: [0.55, 1.4], len: [0.62, 0.92], bend: 0.85, fat: 1.15, fold: 0.3, crowns: [[0, 0, 1]] }, d, r) },
+  { name: 'fern-3', make: (d, r) => fern({ h: 0.5, pic: 'sword', n: 26, el: [0.1, 1.25], len: [0.46, 0.66], bend: 1.5, fat: 0.85, crowns: [[0.12, 0.4, 0.9], [0.3, 2.6, 0.7], [0.32, 4.7, 0.6]] }, d, r) },
+  { name: 'plantain-2', make: (d, r) => plantain({ h: 4.3, stems: [[0, 0, 1, 11, true], [0.4, 5.2, 0.42, 5, false]], torn: 0.85, brown: 0.6, dead: 0.26, droop: 1.15, fresh: ['ban-b', 'ban-a'] }, d, r) },
+  { name: 'plantain-3', make: (d, r) => plantain({ h: 3.3, stems: [[0, 0, 1, 8, false], [0.55, 1.2, 0.86, 7, false], [0.5, 3.6, 0.66, 6, false], [0.6, 5.0, 0.4, 4, false]], torn: 0.2, brown: 0.2, dead: 0.08, droop: 0.85, fresh: ['ban-a', 'ban-c', 'ban-b'] }, d, r) },
+  { name: 'banana-2', make: (d, r) => plantain({ h: 4.4, girth: 1.1, stems: [[0, 0, 1, 11, false], [0.55, 1.0, 0.8, 9, true], [0.5, 3.9, 0.45, 5, false]], torn: 0.35, fresh: ['ban-c'] }, d, r) },
+  { name: 'banana-3', make: (d, r) => plantain({ h: 5.1, girth: 1.25, lean: 0.14, stems: [[0, 0, 1, 12, true], [0.45, 2.8, 0.35, 5, false]], torn: 0.9, brown: 0.7, dead: 0.3, droop: 1.2, fresh: ['ban-b', 'ban-c'] }, d, r) },
+  { name: 'strelitzia', make: (d, r) => strelitzia({ h: 2.2, fans: [[0, 0, 1, 9], [0.22, 2.4, 0.7, 6]] }, d, r) },
+  { name: 'strelitzia-2', make: (d, r) => strelitzia({ h: 2.0, fans: [[0.1, 0, 1, 7], [0.3, 2.2, 0.85, 6], [0.28, 4.3, 0.62, 5]] }, d, r) },
 ];
 
 // ---------------------------------------------------------------------------------------------- out
@@ -570,7 +607,11 @@ export function shrubInfoTs(kinds) {
 // its two models' triangles, and the atlas layer its far stand-in paints (-1 none), in the order of SHRUB_KINDS
 // (src/veg/shrubs.ts). Do not edit by hand.
 export const SHRUB_MODEL_INFO: readonly { name: string; height: number; centre: readonly [number, number, number]; radii: readonly [number, number, number]; nearTris: number; farTris: number; farLayer: number }[] = [
-${kinds.map((k) => `  { name: '${k.name}', height: ${k.height}, centre: [${k.crown.centre.join(', ')}], radii: [${k.crown.radii.join(', ')}], nearTris: ${k.parts.near.tris}, farTris: ${k.parts.far.tris}, farLayer: ${k.farLayer} },`).join('\n')}
+${kinds.filter((_, i) => i < 32).map((k) => `  { name: '${k.name}', height: ${k.height}, centre: [${k.crown.centre.join(', ')}], radii: [${k.crown.radii.join(', ')}], nearTris: ${k.parts.near.tris}, farTris: ${k.parts.far.tris}, farLayer: ${k.farLayer} },`).join('\n')}
+];
+/** the other shapes of some kinds (src/veg/shrubs.ts SHRUB_SHAPES), after the kinds in the file: their two models' triangles */
+export const SHRUB_SHAPE_TRIS: readonly { name: string; nearTris: number; farTris: number }[] = [
+${kinds.filter((_, i) => i >= 32).map((k) => `  { name: '${k.name}', nearTris: ${k.parts.near.tris}, farTris: ${k.parts.far.tris} },`).join('\n')}
 ];
 `;
 }

@@ -256,6 +256,8 @@ interface AccraApi {
   trains?(): { route: string; s: number; length: number; x: number; y: number; heading: number }[];
   /** the modelled track (Quality.track): pieces drawn at each level (new 0..2, old 0..2) and the texture's rows filled */
   track?(): { pieces: number[]; rowsFilled: number };
+  /** the railway (src/rail/city.ts) and its modelled track, once they are in */
+  rail?: import('./rail/city').CityRail; railTrack?: import('./rail/track').Track;
   /** the railway's flagmen (Quality.flagmen): each made one's crossing, what he is doing, his level, the frame's ms */
   flagmen?(o?: { programs?: boolean }): ReturnType<import('./rail/flagmen').Flagmen['stats']>;
   /** the flagmen's sites: each crossing's post and spot in the road (map x, y) */
@@ -409,11 +411,13 @@ async function main(): Promise<void> {
   roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
   else if (q.groundDetail > 0) memory.add('groundDetail', NOISE_TEX_BYTES);   // (the painted look's noise)
-  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
+  // (the railways' ballast has depth, and its picture at the size of its stones: Quality.ballast)
+  if (q.ballast[0] > 0) { roadUniforms.uBalast.value.set(q.ballast[1], 0.035); roadUniforms.uTile.value[10] = 2.3; }
+  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt, q.ballast[0]);
   // (the roads lie on the ground as drawn, flush: src/gen/roadKinds.ts ROAD_Y; this keeps them over the terrain at any
   // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
-  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
+  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt, q.ballast[0]);
   const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth, q.retro);
   // the bridges' concrete with their own looks (Quality.concrete: src/surface; it reads the roads' noise, there on the
   // presets that have it)
@@ -902,11 +906,11 @@ async function main(): Promise<void> {
   const pool = new GenPool(q.workers);
   // (the solid walls the street's vehicles can stand behind: src/render/solidWalls.ts)
   solidWalls.on = q.lifeCull > 1 && q.traffic > 0;
-  pool.init({ type: 'init', solidWalls: solidWalls.on, dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, openNear: !q.m5 && q.openNear > 0, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
+  pool.init({ type: 'init', ballast: q.ballast[0] > 0, solidWalls: solidWalls.on, dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, openNear: !q.m5 && q.openNear > 0, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
-  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
+  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt, q.ballast[0]);
   structMat.stencilWrite = false;                     // drains never cut a bridge
   const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth, q.retro);
   structDecalMat.stencilWrite = false;
@@ -918,7 +922,7 @@ async function main(): Promise<void> {
   if (q.bridgePaths) pool.setBridges({ type: 'bridges', bridges: (worldEdits.data.bridges ?? []).map((b) => withCarried(b, cityEdits.data.roads)), on: bridgesOn });
   pool.setZones({ type: 'zones', zones: structures.zones() });
   // (and the drains and hedges drawn in the editor: src/render/lines.ts)
-  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q) });
+  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q), rail: worldEdits.data.rail?.made ?? null });
   const props = new Props(scene, shared);
   // the street lights as the kit's models on High and Ultra (Quality.streetPoles: src/render/streetLights.ts), handed the
   // lamps among each chunk's furniture; and the street lights and traffic lights placed in the editor (world.json
@@ -1179,6 +1183,8 @@ async function main(): Promise<void> {
       : (t === PROP.billboardMedium || t === AD_STAND) && adStands ? adStands.debrisMesh(cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
+    // (the railway's stations, solid: declared further down, made after the game is asked for)
+    rail: () => api.rail?.stations ?? null,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1696,7 +1702,7 @@ async function main(): Promise<void> {
       setHeroWeights(worldEdits.data.settings.rig);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
-      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, bridges: q.bridgePaths ? worldEdits.data.bridges : undefined, layer: lighting ? 2 : 0, game: !!game,
+      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, bridges: q.bridgePaths ? worldEdits.data.bridges : undefined, rail: worldEdits.data.rail?.made ?? null, layer: lighting ? 2 : 0, game: !!game,
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
@@ -1904,27 +1910,35 @@ async function main(): Promise<void> {
       f?.set(d.sceneSpecs(worldEdits.data.waterFeatures.flatMap(d.splitOldJets), (x, y) => terrain.heightAt(x, y)));
     }
   }).catch((e: unknown) => console.error('water features', e));
-  // the passenger trains (src/rail/trains.ts; Quality.trains, trainNear): Pesa's Link on Tema Harbour - Afienya and on
-  // Accra Central - Tema, on a timetable; with trains 0 nothing is loaded or drawn
-  let trains: import('./rail/trains').Trains | null = null;
-  if (q.trains > 0) worldLoaded.then(async () => {
-    const m = await import('./rail/trains');
+  // the railway (src/rail/city.ts; Quality.trains, trainLevels, railSide, station): the Pesa Link on Tema Harbour - Afienya and on Accra Central - Tema, on a
+  // timetable or driven, its stations and what stands beside the track; with all of them 0 nothing is loaded or drawn
+  let rail: import('./rail/city').CityRail | null = null, cabHud: import('./rail/cabHud').CabHud | null = null;
+  const railOpen: Promise<unknown> = q.trains <= 0 && q.railSide[1] <= 0 && q.station <= 0 ? Promise.resolve() : worldLoaded.then(async () => {
+    const m = await import('./rail/city');
     // (on the ground as the terrain draws it, as the ballast and the modelled track are: src/rail/track.ts; down to the
     // road at the sunk level crossings, as they are: src/rail/crossings.ts dropAt, a lookup in a 32 m cell)
-    const xc = q.railCrossings > 0 ? await (await import('./rail/crossings')).Crossings.load(`${DATA_ROOT}rail/crossings.json`) : null;
-    const t = new m.Trains(scene, landmarkMats, q.trains, q.trainNear,
-      xc ? (x, y) => terrain.drawnAt(x, y) - xc.dropAt(x, y) : (x, y) => terrain.drawnAt(x, y));
-    await t.load(pool);
-    trains = t;
-    api.trains = () => t.stats();
-  }).catch((e: unknown) => console.error('trains', e));
+    const xc = q.railCrossings > 0 ? await (await import('./rail/crossings')).Crossings.load(`${DATA_ROOT}rail/crossings.json`, worldEdits.data.rail?.made) : null;
+    const v3 = new THREE.Vector3();
+    const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: xc ? (x, y) => terrain.drawnAt(x, y) - xc.dropAt(x, y) : (x, y) => terrain.drawnAt(x, y),
+      roadMat, marks: decalMat, lights: localLights, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0),
+      canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => api.railTrack?.lay(made) }, worldEdits.data.rail);
+    rail = api.rail = r;
+    r.held = (i, s, v) => life?.railHeld(i, s, v);
+    const hud = await import('./rail/cabHud'), spot = new Float32Array(4);
+    const walker = (out: THREE.Vector3): boolean => { if (!game || game.where(spot) !== 1) return false; out.set(spot[0], spot[3], spot[1]); return true; };
+    cabHud = new hud.CabHud({ over: renderer.domElement.parentElement ?? document.body, rail: () => rail, camera, dom: renderer.domElement, walker, free: (on) => { cam.enabled = on; }, busy: () => api.editor?.open === true && !game?.running,
+      down: (x, y, z, heading) => { game?.kit.place({ x, y, z, heading }); } });
+    railWalker = () => { r.stations.walker = walker(v3) ? v3 : null; };
+    api.trains = () => r.stats();
+  }).catch((e: unknown) => console.error('railway', e));
+  let railWalker: (() => void) | null = null;
   // the railway's flagmen (src/rail/flagmen.ts; Quality.flagmen, flagmanRange, flagmanFinest): at each open level
   // crossing where trains run, an Adam person made by its spawn kit, who flags the road shut before each train;
   // with flagmen 0 nothing is loaded. Adam's kit itself only once a crossing is within range
   let flagmen: import('./rail/flagmen').Flagmen | null = null;
   if (q.flagmen > 0) worldLoaded.then(async () => {
     const [m, c] = await Promise.all([import('./rail/flagmen'), import('./rail/crossings')]);
-    const xc = await c.Crossings.load(`${DATA_ROOT}rail/crossings.json`);
+    const xc = await c.Crossings.load(`${DATA_ROOT}rail/crossings.json`, worldEdits.data.rail?.made);
     if (!xc) return;
     // (on the ground as drawn, and on the crossing's table where it is laid)
     const f = new m.Flagmen(scene, renderer, q, xc, DATA_ROOT, q.railCrossings > 0 ? (x, y) => terrain.drawnAt(x, y) + xc.liftAt(x, y) : (x, y) => terrain.drawnAt(x, y),
@@ -1954,12 +1968,12 @@ async function main(): Promise<void> {
   if (q.track > 0) worldLoaded.then(async () => {
     const m = await import('./rail/track');
     // (its CPU side in its own worker, with its own copy of the terrain: src/workers/track.worker.ts)
-    const t = new m.Track(scene, shared, renderer, q.trackNear, q.trackMid, q.trackFar, tdata, q.railCrossings > 0);
+    const t = new m.Track(scene, shared, renderer, q.trackNear, q.trackMid, q.trackFar, tdata, q.railCrossings > 0, q.ballast[2], undefined, worldEdits.data.rail?.made ?? null);
     await t.load();
     // (the road chunks' ground laid flat so far; the rest as it comes)
     roadBed.forEach((ci, cj, tile) => t.bed(ci, cj, tile));
     trackBed = (ci, cj, tile) => t.bed(ci, cj, tile);
-    track = t;
+    track = api.railTrack = t;
     api.track = () => t.stats();
   }).catch((e: unknown) => console.error('track', e));
   // power lines placed in the editor (src/render/powerLines.ts; Quality.powerLines): the city's utility poles and
@@ -2048,7 +2062,7 @@ async function main(): Promise<void> {
     seaShape: () => shore?.shape ?? null, hour: seaHour,
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, rail: () => railOpen.then(() => rail), railNow: () => rail, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
     streetBits: {
       props, gates, bins: wasteBins, trade, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null)); },
@@ -2072,7 +2086,7 @@ async function main(): Promise<void> {
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
     flyToTrain: (i) => {
       // (the flight's length as freecam's flyTo takes it, then 4 s more: the train runs into the view)
-      const t = trains?.ahead(i, camera.position, (d) => Math.min(6, 1.5 + d / 2500) + 4);
+      const t = rail?.ahead(i, camera.position, (d) => Math.min(6, 1.5 + d / 2500) + 4);
       if (!t) return false;
       cam.flyTo(cam.viewOf(t.x, t.y, t.heading, 18, 70));
       return true;
@@ -2236,8 +2250,8 @@ async function main(): Promise<void> {
       q.surf > 1 && !!gpuSea && ((gpuSea.on && gpuSea.ocean.visible && gpuSea.ocean.offShore(p.x, p.z) > -q.seaLife) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.visible)), gpuSea?.bedCull, gpuSea?.ocean.tide, p.y - ground);
     // (and in the frame the view's choice changes: its city poles are chosen by it, src/render/viewCull.ts)
     if (powerLines && ((frameNo & 7) === 4 || powerLines.viewStale)) powerLines.update(p);
-    // the trains: where each is on its timetable (the scene's clock), five matrices a train in range
-    trains?.update(sNow + railShiftMs, p);
+    // the railway: where each train is on its timetable (the scene's clock) or as it is driven, the stations, what stands by the track
+    if (rail) { railWalker?.(); rail.update(sNow + railShiftMs, camera, dt); cabHud?.update(dt); }
     // the flagmen: who is wanted (twice a second), the shut crossings (four times), each one's step (src/rail/flagmen.ts)
     flagmen?.update(sdt, (sNow + railShiftMs) / 1000, camera);
     // the animals: the camera to their worker, its lists to the GPU; none near: a few comparisons (src/animals/animals.ts)

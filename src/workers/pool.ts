@@ -1,6 +1,6 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
-import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, GenInit, GenModelResult, GenResponse, GenSculpt, GenZones, GenRamps, GenRoadLooks, LayerKind, GenFlush, GenRoadLive, GenYardShare } from './protocol';
+import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, GenInit, GenResponse, GenSculpt, GenZones, GenRamps, GenRoadLooks, LayerKind, GenFlush, GenRoadLive, GenYardShare } from './protocol';
 import type { LandmarkMesh } from '../gen/landmark';
 import type { EntityBase } from '@sculptor/core/types';
 
@@ -19,9 +19,8 @@ export class GenPool {
       const worker = new Worker(new URL('./gen.worker.ts', import.meta.url), { type: 'module', name: `gen-${i}` });
       const slot: Slot = { worker, queue: [], inFlight: new Map() };
       worker.onmessage = (e: MessageEvent) => {
-        const r = e.data as GenResponse | GenDrawnRoadsResult | GenModelResult;
+        const r = e.data as GenResponse | GenDrawnRoadsResult;
         if (r.type === 'drawnRoads') { this.roadsWaiting.get(r.id)?.(r); this.roadsWaiting.delete(r.id); return; }
-        if (r.type === 'model') { this.modelsWaiting.get(r.id)?.(r); this.modelsWaiting.delete(r.id); return; }
         const job = slot.inFlight.get(r.id);
         slot.inFlight.delete(r.id);
         if (job) this.onResult(r, job);
@@ -59,17 +58,6 @@ export class GenPool {
     return new Promise((resolve) => {
       this.roadsWaiting.set(id, resolve);
       this.slots[0].worker.postMessage({ type: 'drawnRoads', id, entities, look });
-    });
-  }
-
-  private readonly modelsWaiting = new Map<number, (r: GenModelResult) => void>();
-  /** a model (a GLB in the landmarks' form, under the data root) read into a landmark's parts in its own axes by the
-   *  last worker, for the main thread to place (the trains) */
-  model(file: string): Promise<LandmarkMesh> {
-    const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      this.modelsWaiting.set(id, (r) => (r.model ? resolve(r.model) : reject(new Error(r.message ?? file))));
-      this.slots[this.slots.length - 1].worker.postMessage({ type: 'model', id, file });
     });
   }
 

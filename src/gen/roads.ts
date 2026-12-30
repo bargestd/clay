@@ -78,9 +78,18 @@ export const roadConcreteOn = (): boolean => CONCRETE, coverTracedOn = (): boole
  *  the detail's merged ones (sleepersAndRails) are left out; the ballast stays here */
 let TRACK_MODELLED = false;
 export function setTrackModelled(on: boolean): void { TRACK_MODELLED = on; }
+/** the railways' ballast on its own slope down to the ground, its foot ragged and dusty (Quality.ballast) */
+export function setBallastShaped(on: boolean): void { roadKernel().shape_ballast(on); }
 /** Quality.railCrossings: the level crossings' tables across their roads (src/rail/crossings.ts), null when off */
 let CROSSINGS: Crossings | null = null;
 export function setRailCrossings(x: Crossings | null): void { CROSSINGS = x; if (x) roadKernel().crossings(x.w as RailCrossings); else roadKernel().no_crossings(); }
+/** the railways drawn in the editor, by chunk (gauge in cm, points from its middle), and whether it put crossings on the city's own (src/rail/laid.ts) */
+const RAIL_RUNS = new Map<string, [number, number[]][]>(); /** their points' unit (m), and the kind of line a railway is in the road packs */ export const RAIL_Q = 0.05, RAIL_LINE = LK.rail; let RAIL_CUTS = false;
+export function setDrawnRails(runs: readonly [number, number, number, number[]][], cuts: readonly number[]): void {
+  RAIL_RUNS.clear();
+  for (const [ci, cj, g, v] of runs) { const k = `${ci}_${cj}`, l = RAIL_RUNS.get(k); if (l) l.push([g, v]); else RAIL_RUNS.set(k, [[g, v]]); }
+  RAIL_CUTS = cuts.length > 0; roadKernel().rail_cuts(Float64Array.from(cuts));
+}
 /** median islands between dual carriageways (Quality.medians): pack surfaces of kind 4 */
 let MEDIANS = true;
 export function setRoadMedians(on: boolean): void { MEDIANS = on; }
@@ -966,8 +975,13 @@ function stageRails(c: Ctx, s: ChunkSlice, raised: boolean): number {
     for (let i = v0; i < v0 + m; i++) out.push(c.ox + V[2 * i] * c.q, c.oy + V[2 * i + 1] * c.q, raised ? rd.brZ[i] : 0, raised ? rd.brF[i] : 0);
     n++;
   }
-  if (n) stage(out);
-  return n;
+  const own = raised ? null : RAIL_RUNS.get(`${s.ci}_${s.cj}`);
+  // (the lines the editor drew: src/rail/laid.ts runs, points from the chunk's middle in the pack's quantum)
+  if (!own) { if (n) stage(out); return n && !raised && RAIL_CUTS ? roadKernel().open_rails(n) : n; }
+  const m = n;
+  for (const [g, v] of own) { out.push(LK.rail, 0, g / 100, v.length / 2); for (let i = 0; i < v.length; i += 2) out.push(c.ox + v[i] * RAIL_Q, c.oy + v[i + 1] * RAIL_Q, 0, 0); n++; }
+  stage(out);
+  return RAIL_CUTS && m ? roadKernel().open_rails(n) : n;
 }
 
 // ------------------------------------------------------------------------------------------------ detail (LOD0)

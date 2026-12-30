@@ -29,7 +29,11 @@ pub struct Edits { add: Vec<f64>, beds: Vec<f32>, n_add: u32,
     // the records whose leaves an edit switched off, and which records have a bed (default_beds)
     off: Vec<u32>, has: Vec<bool>,
     // the chunk's road surfaces at 2 m (road_mask), whether set for this chunk, and the scratch of its fill
-    road: Vec<u8>, road_set: bool, edge: Vec<f32>, xs: Vec<f32> }
+    road: Vec<u8>, road_set: bool, edge: Vec<f32>, xs: Vec<f32>,
+    // where the railway keeps the city's plants off (set_clear): plots (their middle, an axis, half their sides along it and across) and the tracks' pieces
+    plots: Vec<[f64; 6]>, tracks: Vec<[f64; 4]> }
+/// how far off a track's middle nothing stands (m): the trains are 2.9 m wide, and a trunk has its own girth
+const TRACK_CLEAR: f64 = 2.8;
 /// the road mask's cells a side (2 m, over the 500 m chunk and 6 m round it)
 const RN: usize = 256;
 const RC: f32 = 2.0;
@@ -60,6 +64,15 @@ fn scatter(a: &[f64], mask: &[u8], c0: f64, c1: f64, size: f64, density: f64, ou
 #[wasm_bindgen]
 impl Edits {
     #[wasm_bindgen(constructor)] pub fn new() -> Edits { Edits::default() }
+    /// Where the city's own plants of the next chunk do not stand: on a station's plot or a platform (`plots`: nine numbers each, src/rail/laid.ts `clear`, of which the
+    /// first six are read) and on a track (`tracks`: x0, y0, x1, y1). What is planted by hand stands where it was put. Taken by one `edit`, then forgotten
+    pub fn set_clear(&mut self, plots: &[f64], tracks: &[f64]) {
+        self.plots.clear(); self.plots.extend(plots.chunks_exact(9).map(|p| [p[0], p[1], p[2], p[3], p[4], p[5]]));
+        self.tracks.clear(); self.tracks.extend(tracks.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]])); }
+    fn cleared(&self, x: f64, y: f64) -> bool {
+        self.plots.iter().any(|p| { let (dx, dy) = (x - p[0], y - p[1]); (dx * p[2] + dy * p[3]).abs() <= p[4] && (dx * p[3] - dy * p[2]).abs() <= p[5] })
+            || self.tracks.iter().any(|t| { let (ax, ay, dx, dy) = (x - t[0], y - t[1], t[2] - t[0], t[3] - t[1]); let k = ((ax * dx + ay * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
+                let (ex, ey) = (ax - dx * k, ay - dy * k); ex * ex + ey * ey <= TRACK_CLEAR * TRACK_CLEAR }) }
     /// four floats a tree's model and a shrub's kind: radius, base and top at scale 1, leaf
     pub fn set_crowns(&mut self, models: &[f32], shrubs: &[f32]) { self.crown = models.to_vec(); self.shrub = shrubs.to_vec(); }
     /// floats (x, y, record) a plant to be stood on the ground: the city's own x, y
@@ -142,6 +155,7 @@ impl Plants {
             for _ in 0..if cells.is_empty() { 0 } else { cells[c] } { let o = k * 4; k += 1; let (lx, ly) = (inst[o] as f64, -(inst[o + 2] as f64));
                 let q = |v: f64| ((v + half) / step - 0.5 + 0.5).floor() as i32; if gone.binary_search(&(q(lx) * 4096 + q(ly))).is_ok() { continue; }
                 if !clearing.is_empty() { let o = mask_at(lx + half, ly + half, size); if o >= 0 && clearing.iter().any(|m| bit(m, o)) { continue; } }
+                if e.cleared(lx + c0, ly + c1) { continue; }
                 oi.extend_from_slice(&inst[o..o + 4]); op.extend_from_slice(&prm[o..o + 4]); self.cells[c] += 1; }
             for &i in &by[c] { let a = list[i as usize]; let (lx, ly) = (a.x - c0, a.y - c1); let q = |v: f64| ((v + half) / step).floor().clamp(0.0, VEG_Q - 1.0) as i32; let (qx, qy) = (q(lx), q(ly));
                 let h = hash32(imul(qx + 1, 73856093) ^ imul(qy + 1, 19349663) ^ imul(key as i32 + 1, 83492791)); let sp = a.sp & 7; let s = self.scale[(a.k & 31) as usize]; let tree = sp != SHRUB_SP; let hp = self.species_h[sp as usize] * s * self.ht[(a.h & 3) as usize]; let mut tone = a.tone & 7;
@@ -152,7 +166,19 @@ impl Plants {
                 op.extend_from_slice(&[yaw as u8, ((sp | (tone << 3) | ((if tree { 1 } else { a.h & 3 }) << 6)) & 255) as u8, (third_byte(sp, a.w, bits, h) & 255) as u8, (h >> 24) as u8]); self.cells[c] += 1;
                 if a.lv >= 0 { let l = &leaves[a.lv as usize * LV..][..LV]; let (r, b, t, own) = if tree { crown_of(&e.crown, v, a.w) } else { let wd = 0.8 + 0.5 / 7.0 * (a.w & 7) as f32; let q = &e.shrub[(bits as usize * 4).min(e.shrub.len() - 4)..]; (q[0] * s as f32 * wd, q[1] * s as f32, q[2] * s as f32, q[3]) };
                     push_bed(&mut e.beds, l, h, lx as f32, (-ly) as f32, r, b, t, own, rec); } else if a.lv == -2 { e.off.push(rec); } } }
-        self.inst = oi; self.prm = op; (self.inst.len() / 4) as u32 }
+        e.plots.clear(); e.tracks.clear(); self.inst = oi; self.prm = op; (self.inst.len() / 4) as u32 }
     /// the shrubs' kinds a plant placed by hand is dealt from (src/veg/shrubs.ts SHRUB_GARDEN)
     pub fn set_garden(&mut self, k: &[u32], w: &[f64]) { self.garden = k.iter().copied().zip(w.iter().copied()).collect(); }
+}
+
+#[cfg(test)]
+mod clear_tests {
+    use super::*;
+    #[test]
+    fn plots_and_tracks() {
+        let mut e = Edits::default(); let r = std::f64::consts::FRAC_1_SQRT_2;
+        e.set_clear(&[100.0, 50.0, r, r, 20.0, 5.0, 0.0, 0.0, 0.0], &[0.0, 0.0, 30.0, 0.0]);
+        assert!(e.cleared(113.0, 63.0) && !e.cleared(115.0, 65.0) && e.cleared(103.0, 47.0) && !e.cleared(104.0, 46.0));
+        assert!(e.cleared(15.0, 2.7) && !e.cleared(15.0, 2.9) && e.cleared(-2.0, -1.0) && !e.cleared(33.0, 0.0));
+    }
 }

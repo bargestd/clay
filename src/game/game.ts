@@ -83,6 +83,8 @@ export interface GameOptions {
   masts?: () => { version: number; solid(): Float32Array } | null;
   /** the high-voltage grid's towers (src/render/grid/city.ts), solid to the game */
   grid?: () => { version: number; solid(): Float32Array } | null;
+  /** the railway's stations (src/rail/stations.ts), solid to the game */
+  rail?: () => { version: number; solid(): Float32Array } | null;
   /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
   trade?: () => { version: number; cityVersion: number; solid(): Float32Array; citySolid(x0: number, y0: number, x1: number, y1: number): Float32Array; knocked(x: number, y: number): void } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
@@ -297,7 +299,7 @@ export class GameMode {
   private powerV = -1;
   private adsV = -1;
   private mastsV = -1;
-  private gridV = -1;
+  private gridV = -1; private railV = 0;
   private tradeV = -1;
   private standsV = 0;
   private craftV = -1;
@@ -551,6 +553,12 @@ export class GameMode {
       this.gridV = hv.version;
       const r = hv.solid();
       this.send({ type: 'grid', r }, [r.buffer]);
+    }
+    const rs = this.o.rail?.();
+    if (rs && rs.version !== this.railV && this.worker) {
+      this.railV = rs.version;
+      const r = rs.solid();
+      this.send({ type: 'rail', r }, [r.buffer]);
     }
     const ts = this.o.trade?.();
     if (ts && ts.version !== this.tradeV && this.worker) {
@@ -857,7 +865,7 @@ export class GameMode {
     for (let i = 0, n = Math.min(CHR_CAP, c[S.nChr]); i < n; i++) {
       const p = CHR_OFF + i * CHR_REC;
       if (c[p + 8] !== c[S.player]) continue;
-      out[0] = c[p] + c[S.ox]; out[1] = c[p + 2] - c[S.oy]; out[2] = c[p + 3];
+      out[0] = c[p] + c[S.ox]; out[1] = c[p + 2] - c[S.oy]; out[2] = c[p + 3]; if (out.length > 3) out[3] = c[p + 1];   // (and how high)
       return c[S.mode] === 2 || c[S.mode] === 3 ? 2 : c[S.mode] === IN_WATER ? 3 : 1;
     }
     return 0;

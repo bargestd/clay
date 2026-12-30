@@ -329,7 +329,7 @@ it is stored, traced or used as texture.
 
 ## Sounds from Freesound (`public/data/v1/sound`)
 
-The engines, impacts, horns, the street's voices, the fishing reel, its line and the splashes (src/sound/mixer.ts, wasm/accra-audio) are cut from these
+The engines, impacts, horns, the street's voices, the fishing reel, its line, the splashes and the train (src/sound/mixer.ts, wasm/accra-audio) are cut from these
 recordings by `tools/sound/bank.py` (trimmed, looped, levelled, resampled to 32 kHz, packed into `bank.mp3`), from
 Freesound's public previews (`tools/sound/fetch.mjs`, list in `tools/sound/sources.json`). The CC BY ones are credited
 in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no credit and are listed for the record.
@@ -349,10 +349,13 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 234041 | "angry: what" by AmeAngelofSin | freesound.org/people/AmeAngelofSin/sounds/234041/ | CC BY 4.0 |
 | 237375 | "Car Crash" by squareal | freesound.org/people/squareal/sounds/237375/ | CC0 1.0 |
 | 244238 | "Glass Smash.wav" by chewiesmissus | freesound.org/people/chewiesmissus/sounds/244238/ | CC0 1.0 |
+| 250516 | "train arriving at the station" by launemax | freesound.org/people/launemax/sounds/250516/ | CC0 1.0 |
+| 316689 | "Train Diesel Double Horn from Class 142 with Reverb" by AMBIOSIS | freesound.org/people/AMBIOSIS/sounds/316689/ | CC BY 4.0 |
 | 332056 | "Fast Collision" by qubodup | freesound.org/people/qubodup/sounds/332056/ | CC0 1.0 |
 | 332383 | "idle_mitsubishi_canter_lorry_truck_in_traffic_jam.wav" by gladkiy | freesound.org/people/gladkiy/sounds/332383/ | CC0 1.0 |
 | 336000 | "Metal Pole Hit" by Ev-Dawg | freesound.org/people/Ev-Dawg/sounds/336000/ | CC0 1.0 |
 | 337668 | "String tightens and whips.wav" by romeoplank | freesound.org/people/romeoplank/sounds/337668/ | CC0 1.0 |
+| 346572 | "Train Door Beep, B.wav" by InspectorJ | freesound.org/people/InspectorJ/sounds/346572/ | CC BY 4.0 |
 | 371313 | "Fishing Rod Swish Swoosh.wav" by Mrthenoronha | freesound.org/people/Mrthenoronha/sounds/371313/ | CC0 1.0 |
 | 376198 | "Splashes1v.wav" by AlanCat | freesound.org/people/AlanCat/sounds/376198/ | CC0 1.0 |
 | 406490 | "hit - metallic - basketball hoop pipe 01.wav" by Anthousai | freesound.org/people/Anthousai/sounds/406490/ | CC0 1.0 |
@@ -361,6 +364,7 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 434878 | "Car Honking" by MicktheMicGuy | freesound.org/people/MicktheMicGuy/sounds/434878/ | CC0 1.0 |
 | 437946 | "G12-14-Feet Scuffle.wav" by craigsmith | freesound.org/people/craigsmith/sounds/437946/ | CC0 1.0 |
 | 437983 | "G13-01-Car Starter.wav" by craigsmith | freesound.org/people/craigsmith/sounds/437983/ | CC0 1.0 |
+| 438770 | "G48-02-Interior of Moving Train.wav" by craigsmith | freesound.org/people/craigsmith/sounds/438770/ | CC0 1.0 |
 | 440773 | "smashing glass.wav" by mgamabile | freesound.org/people/mgamabile/sounds/440773/ | CC0 1.0 |
 | 447910 | "Plop!" by Breviceps | freesound.org/people/Breviceps/sounds/447910/ | CC0 1.0 |
 | 450830 | "fish slap ground or snow writhing wet.wav" by kyles | freesound.org/people/kyles/sounds/450830/ | CC0 1.0 |
@@ -380,6 +384,7 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 507093 | "Fish Splashing Release 2.wav" by paulprit | freesound.org/people/paulprit/sounds/507093/ | CC0 1.0 |
 | 507095 | "Fly Fishing Reel Running_4.wav" by paulprit | freesound.org/people/paulprit/sounds/507095/ | CC0 1.0 |
 | 510227 | "Suzuki_Gixxer_150cc Engine_Close_Idle_Turn On_Off_acceleration.wav" by Singular_Estudio | freesound.org/people/Singular_Estudio/sounds/510227/ | CC0 1.0 |
+| 510932 | "Paris Metro doors closing" by wlabarron | freesound.org/people/wlabarron/sounds/510932/ | CC0 1.0 |
 | 519006 | "Dunking in Water" by Sheyvan | freesound.org/people/Sheyvan/sounds/519006/ | CC0 1.0 |
 | 524524 | "Water Splash in Lake 05.wav" by vero.marengere | freesound.org/people/vero.marengere/sounds/524524/ | CC0 1.0 |
 | 527737 | "Angry frustrated and disappointed - Male - Various Sounds.wav" by khenshom | freesound.org/people/khenshom/sounds/527737/ | CC0 1.0 |
@@ -391,6 +396,7 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 574325 | "Jerry Honda 125 slow follow &amp; ride off.wav" by 3bagbrew | freesound.org/people/3bagbrew/sounds/574325/ | CC0 1.0 |
 | 592388 | "Car Crash (with Glass)" by magnuswaker | freesound.org/people/magnuswaker/sounds/592388/ | CC0 1.0 |
 | 622829 | "Cold start of old diesel car" by Mullumbimby | freesound.org/people/Mullumbimby/sounds/622829/ | CC0 1.0 |
+| 720609 | "The sound of train wheels _1" by Rok_e | freesound.org/people/Rok_e/sounds/720609/ | CC BY 4.0 |
 | 792932 | "Slow Single Water Drop Splash" by qubodup | freesound.org/people/qubodup/sounds/792932/ | CC0 1.0 |
 | 874840 | "Hyundai Elantra Sport Idle Exhaust Loop Medium" by loganzsound | freesound.org/people/loganzsound/sounds/874840/ | CC0 1.0 |
 
@@ -938,6 +944,11 @@ Stands, goods, kiosks and the shops' insides: shapes remeshed and pictures cut, 
 |---|---|---|
 | the umbrella (every stand's, and on its own) | "New York Hot Dog Cart" by Outlier Spa, sketchfab.com/3d-models/new-york-hot-dog-cart-d363905ab6db442789acf06e031e2b21 | CC BY 4.0 |
 | the juice dispenser | "Espresso Machine + Juice Dispenser (Low Poly)" by Renend Studio, sketchfab.com/3d-models/c10abc296e324c64821ccb497c807aac | CC BY 4.0 |
+| the bank's cash machines | "ATM cabinet - Free 3D Model" by Horrd, sketchfab.com/3d-models/88fc0ef89ba94e888e2a76e2b0093c77; remeshed, its unseen parts taken off, its screen our own | CC BY 4.0 |
+| the bank's office chairs | "Office Chair" by Tyler P Halterman, sketchfab.com/3d-models/87a8de3461bf44848f3629fa8a8dcd68; remeshed | CC BY 4.0 |
+| the bank's water cooler | "Game Ready Water Cooler & Brochure Stand" by Renend Studio, sketchfab.com/3d-models/a04da2d567774f4fb2908ed092bf5a59; the cooler alone, remeshed | CC BY 4.0 |
+| the shape of its bottles | "20L Blue Water Dispenser Bottle" by adityarr, sketchfab.com/3d-models/a1cc3c46925d460899f07207e9f142b7; remeshed | CC BY 4.0 |
+| four fired pots sold in the mall | "ceramic-26-terracotta-jug", "ceramic-37-brown-beaker", "ceramic-38-violet-vase", "ceramic-45-green-beaker", maker unknown (the files name their licence only); remeshed | CC0 1.0 |
 | the popcorn machine | "Popcorn Machine" by Georgiy_Liahov, sketchfab.com/3d-models/popcorn-machine-e6069f4abfb14c7abb2937d0744a70ce | CC BY 4.0 |
 | the popcorn cart's wheel and popcorn colours | "Vintage Popcorn Cart" by Nikki_Maru (NK690), sketchfab.com/3d-models/fe965e332307450e8f998227f3d15643 | CC BY 4.0 |
 | plantain chips, the skins of most fruit, the crates' and tables' timber | "Market Stock" by Francesco Coldesina, sketchfab.com/3d-models/market-stock-d3959e2a0b6448c6b339cc0545af3d9b | CC BY 4.0 |
@@ -1033,8 +1044,63 @@ built from source).
 - `reference/accra-buildings/`: the earlier Python pipeline.
 - [spiderbench](https://github.com/xikhar/spiderbench) (view-only licence): what of it is in the game is in its own section above.
 
+## Sounds of Chale City Mall (`public/data/v1/sound/mall.mp3`, 29 Dec 2026)
+
+What is heard inside the mall (src/mall/sound.ts) is cut from these recordings by `tools/mall/sounds.py` (trimmed, looped, levelled, packed into
+one file; which stretch of which: `tools/mall/sounds/cuts.py`), from Freesound's public previews (`tools/sound/fetch.mjs tools/mall/sounds/sources.json`).
+The CC BY ones are in the game's credits too.
+
+| Freesound # | Recording | Page | Licence |
+|---|---|---|---|
+| 80082 | "Deep Frying.wav" by Benboncan | freesound.org/people/Benboncan/sounds/80082/ | CC BY 4.0 |
+| 107362 | "Supermarket.wav" by chimerical | freesound.org/people/chimerical/sounds/107362/ | CC0 1.0 |
+| 118181 | "Chair Falling.wav" by bmcken | freesound.org/people/bmcken/sounds/118181/ | CC BY 3.0 |
+| 128618 | "plastic bucket drop.wav" by N.A.N.I. | freesound.org/people/N.A.N.I./sounds/128618/ | CC0 1.0 |
+| 130520 | "Machine Hum 1.wav" by duckduckpony | freesound.org/people/duckduckpony/sounds/130520/ | CC BY 4.0 |
+| 133841 | "shoppingcarts.WAV" by cgrote | freesound.org/people/cgrote/sounds/133841/ | CC BY 4.0 |
+| 163593 | "Cash Register Print'n'Rip B2" by unfa | freesound.org/people/unfa/sounds/163593/ | CC0 1.0 |
+| 185888 | "barcode-reader.wav" by Eirikr | freesound.org/people/Eirikr/sounds/185888/ | CC0 1.0 |
+| 202667 | "Automatic Garage Roller Door Closing.wav" by freesoundjon01 | freesound.org/people/freesoundjon01/sounds/202667/ | CC0 1.0 |
+| 217173 | "Metal Till Cash Drawer Slide In And Out.wav" by lolamadeus | freesound.org/people/lolamadeus/sounds/217173/ | CC0 1.0 |
+| 234918 | "ambient low hum (aircon)" by TimBahrij | freesound.org/people/TimBahrij/sounds/234918/ | CC0 1.0 |
+| 345019 | "ambience - people busy shopping mall.WAV" by soundtracvkradio | freesound.org/people/soundtracvkradio/sounds/345019/ | CC0 1.0 |
+| 346169 | "Cardboard Box Drop.wav" by VSokorelos | freesound.org/people/VSokorelos/sounds/346169/ | CC0 1.0 |
+| 347217 | "Signaali, äänimerkki, ding-dong / Signal, ding-dong, before an announcement or a call at the airport, turn at a service counter" by YleArkisto | freesound.org/people/YleArkisto/sounds/347217/ | CC BY 4.0 |
+| 365918 | "Ambience, Food Court, A.wav" by InspectorJ | freesound.org/people/InspectorJ/sounds/365918/ | CC BY 4.0 |
+| 376935 | "ATM.wav" by BeeProductive | freesound.org/people/BeeProductive/sounds/376935/ | CC0 1.0 |
+| 402459 | "Door Close Heavy Metal Glass Slow Creak Seal Theatre" by LampEight | freesound.org/people/LampEight/sounds/402459/ | CC0 1.0 |
+| 419466 | "10 - automatic door.wav" by 14G_Panska_Vagnerova_Adela | freesound.org/people/14G_Panska_Vagnerova_Adela/sounds/419466/ | CC0 1.0 |
+| 426849 | "Steel, hollow pipe on concrete, Indoor, 8 impacts.wav" by Bibow | freesound.org/people/Bibow/sounds/426849/ | CC0 1.0 |
+| 453553 | "shopping cart metal rattle push ext.flac" by kyles | freesound.org/people/kyles/sounds/453553/ | CC0 1.0 |
+| 476800 | "elevator door and ding" by jamie7001 | freesound.org/people/jamie7001/sounds/476800/ | CC0 1.0 |
+| 490951 | "Footsteps_Walk.wav" by Nox_Sound | freesound.org/people/Nox_Sound/sounds/490951/ | CC0 1.0 |
+| 491044 | "Chair scraping on tiles" by DelonOW | freesound.org/people/DelonOW/sounds/491044/ | CC BY 4.0 |
+| 524999 | "ceramic cup shatters on tile floor" by geraldfiebig | freesound.org/people/geraldfiebig/sounds/524999/ | CC0 1.0 |
+| 525285 | "Sliding Clothes on Rail 2" by _MC5_ | freesound.org/people/_MC5_/sounds/525285/ | CC BY 4.0 |
+| 543685 | "Footsteps_Wood_Walk_Mono.wav" by Nox_Sound | freesound.org/people/Nox_Sound/sounds/543685/ | CC0 1.0 |
+| 557377 | "Electric shutters opening - close up" by khenshom | freesound.org/people/khenshom/sounds/557377/ | CC0 1.0 |
+| 732573 | "Footsteps Carpet" by LewisEmmott5 | freesound.org/people/LewisEmmott5/sounds/732573/ | CC0 1.0 |
+| 736559 | "Opening Glass Door" by Kraftaggregat | freesound.org/people/Kraftaggregat/sounds/736559/ | CC0 1.0 |
+| 859910 | "Bouncing Basketball" by DigPro120 | freesound.org/people/DigPro120/sounds/859910/ | CC0 1.0 |
+
 ## The editor's font (`src/editor/frame/fonts/`, 26 Dec 2026)
 
 Inter, by The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (`OFL.txt` beside it), taken
 from the npm package `@fontsource-variable/inter` 6.0.0: the latin and extended latin files. Only the editor loads it; the
 game players get does not have it.
+
+## The station's gates, bananas, ferns, bird of paradise (30 Dec 2026)
+
+From Kobina's drive. The first four are CC BY 4.0 (creativecommons.org/licenses/by/4.0), as each file says itself.
+
+| Model | Author | Page | Used for |
+|---|---|---|---|
+| "KreatiViz 3D Access Control Gates / Barriers" | kreativiz | sketchfab.com/3d-models/kreativiz-3d-access-control-gates-barriers-1a1ab21dd97446b5b858bbce41967396 | the station gates: one cabinet of it, remeshed to 360 triangles, our materials and screens |
+| "bird of paradise plant ( Potted Indoor Plant )" | ouadierifi | sketchfab.com/3d-models/bird-of-paradise-plant-potted-indoor-plant-63355803f8ec4f4e84ebae2fb7d7265a | bird of paradise: its leaf's picture, on plants of our own making |
+| "3D Fern - 01" | Grand Dog Studio | sketchfab.com/3d-models/3d-fern-01-165f3870237f488885faf406d9deddc0 | ferns: its frond's picture, on plants of our own making |
+| "fern grass 02" | Digital screen official | sketchfab.com/3d-models/fern-grass-02-93d1f6a261e24b8394d0ea41cf985ef9 | ferns: its frond's picture, on plants of our own making |
+| "Vending Machine" | Emanuel Silva | sketchfab.com/3d-models/vending-machine-4bfb493631f84f8a9adc00bb69831000 | CC BY 4.0: the station's vending machine, its cabinet alone, 8,563 -> 1,039 triangles, repainted; its goods (a picture of real brands) and lettering left out |
+| "Free 3d Model Square bathroom faucet" | Deltahedra | sketchfab.com/3d-models/free-3d-model-square-bathroom-faucet-a5c372a83f4f448e829fd2e4487ad75b | CC BY 4.0: the station's taps, 600 and 160 triangles |
+| "Ticket Machine (Mid-Poly)"; a Ravak wall-hung toilet with its seat, plate and paper holder; wall basin 500-780-01-2; a Tradewashrooms urinal; FunderMax cubicle locks | Sketchfab (maker's name not in the files) | sketchfab.com | free download, credited to Sketchfab on Kobina's word, 30 Dec 2026; the page and licence are not recorded: the station's ticket machine and toilets, remeshed, our own words and colours |
+| "Public toilet accessories set 151" | Sketchfab (maker's name not in the files) | sketchfab.com | free download, credited to Sketchfab on Kobina's word, 30 Dec 2026; the page and licence are not recorded: the station's soap and towel dispensers, pedal bins, and the hand dryer made from the towel dispenser; remeshed |
+| "Banana Tree Asset 03", "Banana plantation" | Sketchfab (maker's name not in the files) | sketchfab.com | free download, credited to Sketchfab on Kobina's word, 30 Dec 2026; the page and licence are not recorded: `public/veg/shrub_*.webp`, the bananas' and plantains' leaves, stem and bunch |

@@ -33,7 +33,7 @@ import * as THREE from 'three';
 import { memory } from '../stream/memory';
 import { soundOn } from '../sound/master';
 import { S, VEH_CAP, VEH_OFF, VEH_REC } from './shared';
-import { groundApi, groundMemory, initGround, type GroundTerrain } from '../gen/groundKernel';
+import { groundApi, groundMemory, initGround, smallGround, type GroundTerrain } from '../gen/groundKernel';
 import { GrassWear } from '../render/grassWear';
 import { winU } from '../render/shore/sandGlsl';
 import type { Tyres as TyreKernel } from '../wasm/ground/accra_ground.js';
@@ -253,19 +253,19 @@ export class Tyres {
   constructor(private readonly scene: THREE.Scene, private readonly layer: number, private readonly segCap: number, private readonly puffCap: number, grass: boolean,
     private readonly terrain: GroundTerrain | null, private readonly ground: (east: number, north: number) => number,
     private readonly soil: Soil | null = null, private readonly sun: (() => THREE.Vector3) | null = null) {
-    void initGround().then(() => this.start(grass && segCap > 0));
+    void initGround().then(async () => { if (!groundApi().Tyres) { const g = await smallGround(); this.start(grass && segCap > 0, g.api.Tyres, g.memory); } else this.start(grass && segCap > 0, groundApi().Tyres, groundMemory); });
   }
 
-  private start(grass: boolean): void {
-    const { segCap, puffCap } = this, k = new (groundApi().Tyres)(segCap, puffCap, grass);
+  private start(grass: boolean, Kernel: typeof TyreKernel, memory: () => ArrayBuffer): void {
+    const { segCap, puffCap } = this, k = new Kernel(segCap, puffCap, grass);
     if (this.terrain) k.on(this.terrain);
-    this.veh = viewOf(() => new Float32Array(groundMemory(), k.veh_ptr(), VEH_CAP * VEH_REC));
-    this.ask = viewOf(() => new Float64Array(groundMemory(), k.ask_ptr(), ASKS * ASK));
-    this.out = viewOf(() => new Float64Array(groundMemory(), k.out_ptr(), O.n));
-    if (grass) this.wear = new GrassWear(viewOf(() => new Uint8Array(groundMemory(), k.wear_ptr(), 256 * 256)));
+    this.veh = viewOf(() => new Float32Array(memory(), k.veh_ptr(), VEH_CAP * VEH_REC));
+    this.ask = viewOf(() => new Float64Array(memory(), k.ask_ptr(), ASKS * ASK));
+    this.out = viewOf(() => new Float64Array(memory(), k.out_ptr(), O.n));
+    if (grass) this.wear = new GrassWear(viewOf(() => new Uint8Array(memory(), k.wear_ptr(), 256 * 256)));
     if (segCap > 0) {
       const g = quad();
-      this.segBuf = this.ring(() => new Float32Array(groundMemory(), k.seg_ptr(), segCap * SEG), SEG);
+      this.segBuf = this.ring(() => new Float32Array(memory(), k.seg_ptr(), segCap * SEG), SEG);
       g.setAttribute('aA', new THREE.InterleavedBufferAttribute(this.segBuf, 4, 0));
       g.setAttribute('aB', new THREE.InterleavedBufferAttribute(this.segBuf, 4, 4));
       g.setAttribute('aC', new THREE.InterleavedBufferAttribute(this.segBuf, 2, 8));
@@ -278,7 +278,7 @@ export class Tyres {
     if (puffCap > 0) {
       const g = quad();
       g.setAttribute('corner', new THREE.Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2));
-      this.puffBuf = this.ring(() => new Float32Array(groundMemory(), k.puff_ptr(), puffCap * PUFF), PUFF);
+      this.puffBuf = this.ring(() => new Float32Array(memory(), k.puff_ptr(), puffCap * PUFF), PUFF);
       g.setAttribute('aP', new THREE.InterleavedBufferAttribute(this.puffBuf, 4, 0));
       g.setAttribute('aV', new THREE.InterleavedBufferAttribute(this.puffBuf, 4, 4));
       const m = new THREE.ShaderMaterial({ vertexShader: PUFF_VERT, fragmentShader: PUFF_FRAG, uniforms: { uTime: this.uTime, uLight: this.uLight }, transparent: true,
@@ -379,7 +379,7 @@ export class Tyres {
 
 /** The player's tyres squealing: a band of noise and a tone with a shake in it, as loud as `level` (0 .. 1). The audio
  *  context is made on the first key or pointer press, as the horns' is (browsers allow sound only after one) */
-class Screech {
+export class Screech {
   private ctx: AudioContext | null = null;
   private gain: GainNode | null = null;
   private tone: OscillatorNode | null = null;

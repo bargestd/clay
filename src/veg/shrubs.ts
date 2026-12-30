@@ -17,10 +17,17 @@ export const SHRUB_KINDS = ['ti-red', 'ti-pink', 'dracaena', 'fern', 'hibiscus',
   'duranta', 'copperleaf', 'plantain', 'cassava', 'cocoyam', 'snake', 'guinea-grass', 'allamanda', 'oleander', 'barbados', 'lantana',
   'heliconia', 'canna', 'areca', 'sago', 'agave', 'caladium', 'cornplant', 'elephant-grass', 'siam-weed', 'calotropis', 'banana', 'monstera'] as const;
 export const N_SHRUB = SHRUB_KINDS.length;
+/** some kinds stand in more than one shape (30 Dec 2026, Kobina: "proper variations like we have for the palm plants"): shapes after the kinds in shrubs.bin, tools/veg/shrubs.mjs; which one a
+ *  plant takes is its seed's, or, a bird of paradise, its colour's (wasm/accra-veg `shape`): the table there and this list are one */
+export const SHRUB_SHAPES = ['fern-2', 'fern-3', 'plantain-2', 'plantain-3', 'banana-2', 'banana-3', 'strelitzia', 'strelitzia-2'] as const;
+/** every shrub model drawn, in the selector's order */
+export const SHRUB_MODELS: readonly string[] = [...SHRUB_KINDS, ...SHRUB_SHAPES];
+/** a heliconia of these colours (the last two) is a bird of paradise */
+export const SHRUB_HELICONIA = 20, STRELITZIA_TONE = 6;
 /** what the editor and the overlay call them */
 export const SHRUB_NAMES = ['Ti plant, red', 'Ti plant, pink', 'Dracaena (song of India)', 'Sword fern', 'Hibiscus', 'Bougainvillea', 'Croton',
   'Ixora', 'Round-leaf shrub', 'Golden duranta', 'Copperleaf', 'Plantain', 'Cassava', 'Cocoyam', 'Snake plant', 'Guinea grass', 'Allamanda',
-  'Oleander', 'Pride of Barbados', 'Lantana', 'Heliconia', 'Canna lily', 'Areca palm', 'Sago palm', 'Agave', 'Caladium', 'Corn plant (dracaena)',
+  'Oleander', 'Pride of Barbados', 'Lantana', 'Heliconia, bird of paradise', 'Canna lily', 'Areca palm', 'Sago palm', 'Agave', 'Caladium', 'Corn plant (dracaena)',
   'Elephant grass', 'Siam weed', 'Sodom apple (calotropis)', 'Banana', 'Monstera'] as const;
 
 /** kinds planted in gardens, compounds and along roads, and kinds that grow wild on open ground (pipeline vegetation.py

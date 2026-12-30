@@ -595,6 +595,50 @@ export class Hearing {
 }
 
 /**
+ * a world with a piece of ground and one train in it: the playground's
+ */
+export class WreckYard {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a bed of ballast along a line: east, north and the rails' top at each of its points; `half` its top's half width
+     */
+    bed(line: Float64Array, half: number): void;
+    /**
+     * something that stands: its middle (east, north, up), its half sizes along, up and across, its turn round up (rad, counterclockwise)
+     */
+    block(east: number, north: number, up: number, along: number, high: number, wide: number, turn: number): void;
+    cars_ptr(): number;
+    clear(): void;
+    /**
+     * the ground: `n` x `n` heights `cell` m apart, from its north-west corner (east, north), rows southwards; and what was there before is gone
+     */
+    ground(east: number, north: number, n: number, cell: number, h: Float32Array): void;
+    /**
+     * its hardest knock since this was last asked (m/s)
+     */
+    jolt(): number;
+    /**
+     * a wreck as it was saved, lying still
+     */
+    lie(cars: Float32Array, mass: number): void;
+    constructor();
+    /**
+     * the train let go of: its cars' matrices (32), its weight (kg), its speed along the green car (m/s), what took it off, the bend it was in (thrown_by)
+     */
+    off(cars: Float32Array, mass: number, speed: number, how: number, bend: number, seed: number): void;
+    over(): number;
+    rest(): boolean;
+    speed(): number;
+    /**
+     * its cars' matrices, its weight, its speed along x, y, z, its turn round up and over its side (rad/s)
+     */
+    start(cars: Float32Array, mass: number, vx: number, vy: number, vz: number, spin: number, roll: number): void;
+    step(dt: number): void;
+    whole(): boolean;
+}
+
+/**
  * tunable `k`'s value now (NaN: no such tunable)
  */
 export function get_tune(k: number): number;
@@ -622,6 +666,7 @@ export interface InitOutput {
     readonly __wbg_areas_free: (a: number, b: number) => void;
     readonly __wbg_game_free: (a: number, b: number) => void;
     readonly __wbg_hearing_free: (a: number, b: number) => void;
+    readonly __wbg_wreckyard_free: (a: number, b: number) => void;
     readonly areas_count: (a: number) => number;
     readonly areas_look: (a: number, b: number) => number;
     readonly areas_new: () => number;
@@ -784,6 +829,21 @@ export interface InitOutput {
     readonly set_tune: (a: number, b: number) => number;
     readonly tune_info: () => [number, number];
     readonly tune_reset: () => void;
+    readonly wreckyard_bed: (a: number, b: number, c: number, d: number) => void;
+    readonly wreckyard_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wreckyard_cars_ptr: (a: number) => number;
+    readonly wreckyard_clear: (a: number) => void;
+    readonly wreckyard_ground: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wreckyard_jolt: (a: number) => number;
+    readonly wreckyard_lie: (a: number, b: number, c: number, d: number) => void;
+    readonly wreckyard_new: () => number;
+    readonly wreckyard_off: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wreckyard_over: (a: number) => number;
+    readonly wreckyard_rest: (a: number) => number;
+    readonly wreckyard_speed: (a: number) => number;
+    readonly wreckyard_start: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wreckyard_step: (a: number, b: number) => void;
+    readonly wreckyard_whole: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

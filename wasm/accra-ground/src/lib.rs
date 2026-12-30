@@ -6,6 +6,7 @@
 //!
 //! What crosses the boundary: one number for one height (`height_at`), or a batch, written into the room the module
 //! keeps (`room`) and read back from where it says (`out_ptr`), so nothing is allocated a call.
+pub mod ballast;
 pub mod crossings;
 pub mod deck;
 pub mod drape;
@@ -17,6 +18,12 @@ pub mod small;
 #[cfg(feature = "street")]
 pub mod street;
 pub mod terrain;
+#[cfg(feature = "track")]
+pub mod pieces;
+#[cfg(feature = "track")]
+pub mod timetable;
+#[cfg(feature = "track")]
+pub mod track;
 #[cfg(feature = "turf")]
 pub mod lakes;
 #[cfg(feature = "turf")]

@@ -62,6 +62,10 @@ pub struct RoadKernel {
     /// the placed structures' zones, and the level crossings: both as long as the worker is told no other
     zones: Zones,
     rails: Option<Rc<Field>>,
+    /// the level crossings the editor put on the city's railways: where their ballast is opened (rail.rs open_at)
+    cuts: Vec<[f64; 3]>,
+    /// the ballast's feet on their own slope (rail.rs ballast), as long as the worker is told no other
+    shaped: bool,
     /// the speed ramps' looks set in the editor, and the boxes of the ramps near the chunk
     looks: ramps::Looks,
     boxes: Vec<ramps::Box6>,
@@ -120,7 +124,7 @@ impl RoadKernel {
     pub fn new() -> RoadKernel {
         RoadKernel {
             inp: Vec::new(), out: Vec::new(), fine: false, ch: Chunk::default(), lay: Layer::default(), m: Batch::default(), up: Batch::default(), d: Decal::default(), ts: Vec::new(), mask: Vec::new(), tile: Vec::new(),
-            areas: Default::default(), drain: Drains::default(), zones: Zones::default(), rails: None, looks: Default::default(), boxes: Vec::new(), furn: Default::default(), dt: Detail::default(), span: [0; 14], spans: [0; 52],
+            areas: Default::default(), drain: Drains::default(), zones: Zones::default(), rails: None, cuts: Vec::new(), shaped: false, looks: Default::default(), boxes: Vec::new(), furn: Default::default(), dt: Detail::default(), span: [0; 14], spans: [0; 52],
         }
     }
 
@@ -297,6 +301,11 @@ impl RoadKernel {
     /// the level crossings from now on (none: they are off)
     pub fn crossings(&mut self, x: &RailCrossings) { self.rails = Some(x.inner()); }
     pub fn no_crossings(&mut self) { self.rails = None; }
+    /// the city's railways opened from now on at these places (middle x, y and half the way across), and `n` staged lines on the ground opened at them: how many they are then
+    pub fn rail_cuts(&mut self, rows: &[f64]) { self.cuts = rows.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(); }
+    pub fn open_rails(&mut self, n: usize) -> usize { if self.cuts.is_empty() { n } else { rail::open_at(&mut self.inp, n, &self.cuts) } }
+    /// the ballast shaped from now on, or as it was (Quality.ballast)
+    pub fn shape_ballast(&mut self, on: bool) { self.shaped = on; }
     /// the chunk's elevated roads (decks.rs; `n` staged records, the chunk's centre, the pack's quantum): where three
     /// batches lie, the decks, those over an open drain, and their paint
     #[allow(clippy::too_many_arguments)]
@@ -317,11 +326,11 @@ impl RoadKernel {
     }
     /// the railway's bridges, banks and ballast (rail.rs; `n` staged records) ...
     pub fn beds(&mut self, g: &GroundMesh, n: usize, base: u32) -> *const u32 {
-        let RoadKernel { inp, ch, m, ts, areas, fine, rails, .. } = self;
+        let RoadKernel { inp, ch, m, ts, areas, fine, rails, shaped, .. } = self;
         m.begin(base);
         g.with(|t, bed| {
             let on = On { t, bed, fine: *fine, high: false };
-            rail::beds(&Place { on: &on, roads: &areas[0], b: ch.b, railed: false }, t, rails.as_deref(), inp, n, ts, m);
+            rail::beds(&Place { on: &on, roads: &areas[0], b: ch.b, railed: false }, t, rails.as_deref(), inp, n, *shaped, ts, m);
         });
         self.batch()
     }

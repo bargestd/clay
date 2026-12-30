@@ -17,7 +17,7 @@ import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/te
 import { FLOW_REC, type SimNearLimits, type SimRequest, type SimResponse, type SimWalls } from '../npc/layout';
 import { StreetGround } from '../npc/streetGround';
 import { Crossings } from '../rail/crossings';
-import { shutAt, shuttles, type RouteFile, type Shuttle } from '../rail/timetable';
+import { timetable, type RouteFile, type Timetable } from '../rail/timetable';
 import type { WorkerScope } from './protocol';
 import { CMD, CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
 import { BusWriter, SH } from '../sound/bus';
@@ -33,10 +33,9 @@ let terrain: TerrainSampler | null = null;
 let heights: StreetGround | null = null;
 /** the level crossings (Quality.railCrossings, src/rail/crossings.ts): a road's surface rises onto each one's table */
 let xings: Crossings | null = null;
-/** the trains on their timetables, and the crossings' shut flags from them (src/rail/timetable.ts shutAt: a quarter
+/** the trains on their timetables, and the crossings' shut flags from them (wasm/accra-ground timetable.rs `step`: a quarter
  *  second apart on the trains' clock, sent to the simulation when one changes; the same on every preset) */
-let trainsOn: Shuttle[] | null = null;
-let shut: Uint8Array | null = null;
+let trainsOn: Timetable | null = null;
 let shutT = -1;
 /** the far traffic is on (a radius and a cap in the configuration), and the buffer the page handed back */
 let flowOn = false;
@@ -141,7 +140,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on
   // a rise between two far-apart corner points and on a cross slope.
   terrain = new TerrainSampler(m.terrain, true);
-  if (m.crossings) xings = await Crossings.load(m.dataRoot + 'rail/crossings.json');
+  if (m.crossings) xings = await Crossings.load(m.dataRoot + 'rail/crossings.json', m.rail);
   // (the roads through them take their heights every metre, so the street rides the tables: graph.rs PSTEP_FINE)
   if (xings) {
     s.set_fine(xings.w.strips());
@@ -149,7 +148,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
     if (xings.route.some((r) => r >= 0)) {
       try {
         const r = await fetch(m.dataRoot + 'rail/routes.json');
-        if (r.ok) { trainsOn = shuttles((await r.json()) as RouteFile); shut = new Uint8Array(xings.n); }
+        if (r.ok) { trainsOn = timetable((await r.json()) as RouteFile, m.rail?.stops); trainsOn.watch(xings.route, xings.rs, xings.half, xings.warn); }
       } catch { /* (no routes: no trains, the roads never shut) */ }
     }
   }
@@ -306,9 +305,9 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
     gameViews(sim, memory);
     sim.game_set(link.takeObs(obsView!));
   }
-  if (trainsOn && shut && xings && (m.railT - shutT >= 0.25 || m.railT < shutT)) {
+  if (trainsOn && (m.railT - shutT >= 0.25 || m.railT < shutT)) {
     shutT = m.railT;
-    if (shutAt(trainsOn, xings.route, xings.rs, xings.half, xings.warn, m.railT, shut)) sim.rail_shut(shut);
+    if (trainsOn.step(m.railT)) sim.rail_shut(trainsOn.flags());
   }
   if (m.sea !== seaAt) { seaAt = m.sea; if (seaAt === seaAt) sim.set_sea(seaAt); }
   // (which vehicles the camera could come to see before the next one: Quality.lifeCull)
@@ -357,6 +356,7 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'nearLimits') { limitsSet = m; sim?.set_near_limits(m.full, m.near, m.hair); }
   else if (m.type === 'porters') { portersSet = m.d; sim?.set_porters(m.d); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
+  else if (m.type === 'railHeld') { trainsOn?.hold(m.i, m.s, m.v); shutT = -1e9; }
   else if (m.type === 'railProbe') scope.postMessage({ type: 'railProbe', id: m.id, out: sim ? sim.rail_probe() : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'raiseAt') scope.postMessage({ type: 'raiseAt', id: m.id, out: sim ? sim.walk_raise_at(m.xy) : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'pathsNear') {

@@ -796,6 +796,7 @@ export class RoadKernel {
      * whether (x, y) is on one of them (but number `but`)
      */
     on_area(slot: number, x: number, y: number, but: number): boolean;
+    open_rails(n: number): number;
     /**
      * how many numbers the last answer has
      */
@@ -812,6 +813,10 @@ export class RoadKernel {
      * centre lines are its class's (yellow: `centre`)
      */
     paint(g: GroundMesh, n: number, hw: number, kind: number, seed: number, across: boolean, centre: boolean, looks: RoadLooks, rows: Float64Array, base: number, keep: boolean): number;
+    /**
+     * the city's railways opened from now on at these places (middle x, y and half the way across), and `n` staged lines on the ground opened at them: how many they are then
+     */
+    rail_cuts(rows: Float64Array): void;
     /**
      * the speed ramps' looks from now on (src/workers/protocol.ts GenRamps: x, y, high, top, slope, across each)
      */
@@ -834,6 +839,10 @@ export class RoadKernel {
      * patches, holes, stains or puddles over the staged surface
      */
     scatter(g: GroundMesh, density: number, seed: number, fresh: boolean, puddles: boolean, looks: RoadLooks, rows: Float64Array, base: number, keep: boolean): number;
+    /**
+     * the ballast shaped from now on, or as it was (Quality.ballast)
+     */
+    shape_ballast(on: boolean): void;
     /**
      * ... and its plain sleepers and rails
      */
@@ -1488,15 +1497,18 @@ export interface InitOutput {
     readonly roadkernel_new: () => number;
     readonly roadkernel_no_crossings: (a: number) => void;
     readonly roadkernel_on_area: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly roadkernel_open_rails: (a: number, b: number) => number;
     readonly roadkernel_out_len: (a: number) => number;
     readonly roadkernel_out_ptr: (a: number) => number;
     readonly roadkernel_over_drain: (a: number, b: number, c: number) => number;
     readonly roadkernel_paint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
+    readonly roadkernel_rail_cuts: (a: number, b: number, c: number) => void;
     readonly roadkernel_ramp_looks: (a: number, b: number, c: number) => void;
     readonly roadkernel_ramps_near: (a: number, b: number) => void;
     readonly roadkernel_ribbon: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly roadkernel_room: (a: number, b: number) => number;
     readonly roadkernel_scatter: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly roadkernel_shape_ballast: (a: number, b: number) => void;
     readonly roadkernel_sleepers: (a: number, b: number, c: number, d: number) => number;
     readonly roadkernel_wires: (a: number, b: number, c: number) => void;
     readonly roadkernel_zones: (a: number, b: number, c: number) => void;

@@ -1,0 +1,20 @@
+/* the train's page: what is over the view while it is driven */
+.tr-hud { position: fixed; left: 0; right: 408px; bottom: 14px; z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; font: 500 12px/1.35 system-ui, sans-serif; color: #fff; }
+.tr-say { padding: 7px 14px; border-radius: 9px; background: rgba(10, 12, 16, .72); font-size: 15px; }
+.tr-say:empty { display: none; }
+.tr-row { display: flex; align-items: center; gap: 16px; padding: 8px 12px; border-radius: 12px; background: rgba(10, 12, 16, .66); }
+.tr-kmh { display: flex; align-items: center; gap: 7px; white-space: pre-line; }
+.tr-kmh b { min-width: 48px; text-align: right; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tr-kmh span, .tr-next span { color: rgba(255, 255, 255, .72); font-size: 11px; }
+.tr-lever { width: 116px; }
+.tr-lever i { position: relative; display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.tr-lever u { position: absolute; top: 0; bottom: 0; }
+.tr-next { display: flex; flex-direction: column; min-width: 92px; }
+.tr-next b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.tr-row button { pointer-events: auto; padding: 9px 13px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .15); color: #fff; font: inherit; cursor: pointer; touch-action: none; user-select: none; }
+.tr-row button:hover { background: rgba(255, 255, 255, .25); }
+.tr-row button.go { background: #2f8a4c; }
+.tr-row button.go:hover { background: #38a35a; }
+/* (the page's own notes go up out of its way) */
+#pg-note { bottom: 128px !important; }
+.li-menu { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); display: grid; gap: 6px; min-width: 260px; padding: 12px; border-radius: 8px; background: rgb(24 20 17 / 92%); color: #f2ece0; font: 13px/1.4 system-ui, sans-serif; }

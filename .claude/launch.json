@@ -866,6 +866,13 @@
       "autoPort": false
     },
     {
+      "name": "accra-train",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "SHOT_DIR=docs/screens/look/train exec npx vite --config tools/vite.train.config.ts --port 5419 --host 127.0.0.1 --strictPort"],
+      "port": 5419,
+      "autoPort": false
+    },
+    {
       "name": "gpuocean",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "5404", "--bind", "127.0.0.1", "--directory", "/Users/kobina/WebstormProjects/gpuocean"],

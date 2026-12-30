@@ -37,13 +37,14 @@ import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { setBridges } from '../bridges/build';
-import { Crossings } from '../rail/crossings';
-import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setDrainCover, setRoadMedians, setRoadWear, setTrackModelled, setRailCrossings, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type ConcMesh, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
+import { Crossings, withMade, type CrossingFile, type RailMade } from '../rail/crossings';
+import { RAIL_LINE, RAIL_Q, buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setDrainCover, setRoadMedians, setRoadWear, setTrackModelled, setBallastShaped, setRailCrossings, setDrawnRails, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type ConcMesh, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunkRs, decodeVeg, vegTransfer, type VegChunk, type VegPack } from '../gen/vegetation';
 import { plantsKit } from '../veg/dealTables';
+import type { BlockEdits } from '../data/worldEdits';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits, type ChunkBuildingEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
-import { editPlants, roadSurfaces, type RoadSurfaces } from '../gen/worldEditsPlants';
+import { editPlants, roadSurfaces, type PlantClear, type RoadSurfaces } from '../gen/worldEditsPlants';
 import { yardFlush, yardLevel, yardMerge, yardProps, yardTaken, type YardJob } from '../gen/yardPlants';
 import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
@@ -55,7 +56,7 @@ import { collideBase, collideStands, collideRoads, drawnPits } from '../gen/coll
 import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
-import type { GenChunk, GenDrawnRoadsResult, GenModelResult, GenRequest, GenResponse, WorkerScope } from './protocol';
+import type { GenChunk, GenDrawnRoadsResult, GenRequest, GenResponse, WorkerScope } from './protocol';
 
 const scope = self as unknown as WorkerScope;
 let terrain: TerrainSampler | null = null;
@@ -65,6 +66,14 @@ let dataRoot = '';
 /** the level crossings being read (Quality.railCrossings), until they are */
 let xingReady: Promise<void> | null = null;
 let xings: Crossings | null = null;
+/** the city's own crossings, the editor's railway (src/rail/crossings.ts RailMade), and whether the kernel is in to take them */
+let cityXings: CrossingFile | null = null, railMade: RailMade | null = null, kernelIn = false;
+function layRail(): void {
+  kernelIn = true;
+  const f = withMade(cityXings, railMade), was = xings;
+  xings = f && new Crossings(f); setRailCrossings(xings); was?.w.free();
+  setDrawnRails(railMade?.runs ?? [], railMade?.cuts ?? []);
+}
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
 let looksReady: Promise<void> | null = null;   // the looks set on the city's roads are in (src/gen/roadLooks.ts)
@@ -159,8 +168,8 @@ function yardJob(slice: ChunkSlice, key: number, centre: [number, number], ed: C
 }
 /** a chunk's plants with its yards' (the vegetation's job and the collision's: the same plants) */
 /** a chunk's road surfaces (src/gen/worldEditsPlants.ts roadSurfaces), null where it has none */
-async function roadsOf(ci: number, cj: number): Promise<RoadSurfaces | null> {
-  const pk = await getPack(roadPack(`packs/r_${ci >> 2}_${cj >> 2}.bin`, ci, cj)).pack.catch(() => null);
+async function roadsOf(ci: number, cj: number): Promise<DecodedPack | null> { return getPack(roadPack(`packs/r_${ci >> 2}_${cj >> 2}.bin`, ci, cj)).pack.catch(() => null); }
+function surfacesOf(pk: DecodedPack | null, ci: number, cj: number): RoadSurfaces | null {
   const sl = pk?.roads ? pk.chunks.find((c) => c.ci === ci && c.cj === cj) : null;
   return pk?.roads && sl ? roadSurfaces(pk.roads, sl.surf.first, sl.surf.count, pk.quant) : null;
 }
@@ -214,7 +223,31 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
  *  preset: the stations are solid on all of them (src/gen/solids.ts), and drawn (from near on Low and Medium: Quality.openNear) */
 function forecourtsAt(centre: [number, number]): Float64Array | null {
   const r = chunkSize / 2;
-  return fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r, true);
+  const fuel = fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r, true), rail = railPlots(centre);
+  return !rail ? fuel : !fuel ? rail : Float64Array.from([...fuel, ...rail]);
+}
+/** the blocks' edits with the roads laid with the railway's new crossings in them, each kept in the block of its first point as those drawn by hand are */
+function withRailRoads(b: Record<string, BlockEdits>): Record<string, BlockEdits> {
+  const r = railMade?.roads; if (!r || (!r.surfaces.length && !r.markings.length)) return b; const out = { ...b };
+  const of = (p: readonly [number, number]): string => { const k = `${Math.floor((p[0] - detail[0]) / chunkSize)},${Math.floor((p[1] - detail[1]) / chunkSize)}`; out[k] = { ...out[k] }; return k; };
+  for (const s of r.surfaces) { const o = out[of(s.rings[0][0])]; o.surfaces = { ...o.surfaces, added: [...(o.surfaces?.added ?? []), s] }; }
+  for (const s of r.markings) { const o = out[of(s.pts[0])]; o.markings = { ...o.markings, added: [...(o.markings?.added ?? []), s] }; }
+  return out;
+}
+/** the railway's stations and platforms round a chunk (src/rail/laid.ts `clear`; null: none near), told as the fuel stations' forecourts are */
+function railPlots(centre: [number, number]): Float64Array | null {
+  const all = railMade?.clear, r = chunkSize / 2 + 90, out: number[] = []; if (!all?.length) return null;
+  for (let i = 0; i < all.length; i += 9) if (Math.abs(all[i] - centre[0]) < r && Math.abs(all[i + 1] - centre[1]) < r) out.push(...all.slice(i, i + 9));
+  return out.length ? Float64Array.from(out) : null;
+}
+/** what the railway keeps clear of the city's plants in a chunk: those, and the tracks of its road pack (whose lines were laid through the trees: a train ran through
+ *  their trunks, 30 Dec 2026) with the editor's own. Null: no railway there */
+function railClear(p: DecodedPack | null | undefined, ci: number, cj: number, centre: [number, number]): PlantClear | null {
+  const plots = railPlots(centre), s = p?.chunks.find((c) => c.ci === ci && c.cj === cj), rd = p?.roads, out: number[] = [];
+  const line = (V: ArrayLike<number>, at: number, n: number, q: number): void => { for (let i = at; i < at + n - 1; i++) out.push(centre[0] + V[2 * i] * q, centre[1] + V[2 * i + 1] * q, centre[0] + V[2 * i + 2] * q, centre[1] + V[2 * i + 3] * q); };
+  if (s && rd && p) for (let k = s.line.first; k < s.line.first + s.line.count; k++) if (rd.lnKind[k] === RAIL_LINE) line(rd.lnVerts, rd.lnVert[k], rd.lnLen[k], p.quant);
+  for (const [i, j, , v] of railMade?.runs ?? []) if (i === ci && j === cj) line(v, 0, v.length / 2, RAIL_Q);
+  return plots || out.length ? { plots: plots ?? new Float64Array(0), tracks: Float64Array.from(out) } : null;
 }
 
 /** the walls' cuts in a chunk: the forecourts (the hand-built landmarks', those setForecourts was given, and
@@ -318,7 +351,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
     let veg = vegOn ? buildVegChunkRs(kitV, vd, m.cj, centreV, chunkSize, terrain!, vegDensity, vegSlot) : null;
     if (vegOn && yardPlantsLevel) veg = await withYards(veg, vci, vcj, m.cj, centreV);
     // (with the trees' default leaves, the road-side ones: the chunk's road surfaces, from its road pack)
-    if (vegOn) veg = editPlants(kitV, veg, m.cj, centreV, chunkSize, terrain!, vegDensity, leafTrees ? await roadsOf(vci, vcj) : undefined);
+    // (and off the railway: its tracks, its stations)
+    if (vegOn) { const rp = await roadsOf(vci, vcj); veg = editPlants(kitV, veg, m.cj, centreV, chunkSize, terrain!, vegDensity, leafTrees ? surfacesOf(rp, vci, vcj) : undefined, railClear(rp, vci, vcj, centreV)); }
     const vmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, veg, fetchMs: fetchMsV, fetchBytes: vc ? 0 : vd.bytes };
     active.delete(m.id);
     scope.postMessage(vmsg, vegTransfer(veg) as Transferable[]);
@@ -382,7 +416,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const plantsOn = !plantsOnly || plantsOnly.has(`${m.ci},${m.cj}`);
       let plants = vd && plantsOn ? buildVegChunkRs(kitC!, vd, vk, centreC, chunkSize, terrain, vegDensity, vegSlot) : null;
       if (yardPlantsLevel && plantsOn) plants = await withYards(plants, m.ci, m.cj, vk, centreC);
-      if (vd && plantsOn) plants = editPlants(kitC!, plants, vk, centreC, chunkSize, terrain, vegDensity);
+      if (vd && plantsOn) plants = editPlants(kitC!, plants, vk, centreC, chunkSize, terrain, vegDensity, undefined, railClear(p4, m.ci, m.cj, centreC));
       const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null, gone = p1 && sl ? notSolid(p1, sl, centreC) : undefined, r = chunkSize / 2;
       collide = collideBase(key, centreC, chunkSize, terrain,
         { pack: p1 && ed && sl ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: gone && ed ? new Set([...gone, ...ed.skip]) : gone ?? ed?.skip, edits: ed, open,
@@ -692,7 +726,7 @@ function handle(m: GenRequest): void {
     setRoadMedians(m.medians !== false);
     setTrackModelled(m.track === true);
     // (the level crossings: read before the first chunk is made, so every road detail has its tables)
-    xings = null;
+    xings = null; cityXings = null; kernelIn = false;
     // (fetched now, made in the kernel's memory once it is in)
     const railFile = m.crossings ? Crossings.file(`${dataRoot}rail/crossings.json`) : null;
     xingReady = null;
@@ -733,11 +767,12 @@ function handle(m: GenRequest): void {
     // the first under the buildings' mesher: "memory access out of bounds")
     fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).then(() => {
       useGround(genKernel, genKernel.wasm_memory() as WebAssembly.Memory);
+      setBallastShaped(m.ballast === true);
       // (forecourts with no compound walls: the hand-built landmarks', on every preset, whatever it draws there: a wall is
       // solid on all of them, and Low and Medium draw none, so one across a forecourt stopped you with nothing to see)
       setForecourts(Float64Array.from(LANDMARKS.flatMap((l) => l.noWalls ?? []).flat()));
     }).catch((e: unknown) => { console.error("fracture kernel", e); });
-    if (railFile) xingReady = fractureKernelReady.then(() => initGround()).then(() => railFile).then((f) => { xings = f && new Crossings(f); setRailCrossings(xings); })
+    if (railFile) xingReady = fractureKernelReady.then(() => initGround()).then(() => railFile).then((f) => { cityXings = f; layRail(); })
       .catch((e: unknown) => { console.error('level crossings', e); });
     // the ground in that module's memory, its only copy in this worker (the roads and the fallbacks still work on the
     // small module if that one would not load)
@@ -775,10 +810,12 @@ function handle(m: GenRequest): void {
     // the barriers the game's crashes bent or knocked out (src/game/barriers.ts): every wall chunk made from now on has them
     setBarrierDamage(m.bends, m.damage, m.want);
   } else if (m.type === 'edits') {
-    setWorldEdits(m.blocks);
+    if (m.rail !== undefined) railMade = m.rail; setWorldEdits(withRailRoads(m.blocks));
     plantsOnly = m.only ? new Set(m.only) : null;
     if (m.fuel) setFuelEdits(m.fuel);
     if (m.lines) setLines(m.lines, detail[0], detail[1], chunkSize);
+    // (the railway drawn in the editor: at the start with the city's crossings, after that at once)
+    if (m.rail !== undefined && kernelIn) layRail();
   } else if (m.type === 'drawnRoads') {
     // the roads drawn in the editor: the road system comes in with the first of them
     const t0 = performance.now(), id = m.id;
@@ -788,16 +825,6 @@ function handle(m: GenRequest): void {
       scope.postMessage({ type: 'drawnRoads', id, result, ms: performance.now() - t0 } satisfies GenDrawnRoadsResult, [...new Set(transfer)]);
     }).catch((err: unknown) => {
       scope.postMessage({ type: 'drawnRoads', id, result: null, ms: performance.now() - t0, message: err instanceof Error ? err.message : String(err) } satisfies GenDrawnRoadsResult);
-    });
-  } else if (m.type === 'model') {
-    // a model to place on the main thread (the trains): read on level ground at 0, in its own axes
-    const id = m.id;
-    fetch(url(m.file)).then(async (res) => {
-      if (!res.ok) throw new Error(`${m.file}: ${res.status}`);
-      const model = buildLandmark(await unzipped(await res.arrayBuffer()), [0, 0], [0, 0], 0);
-      scope.postMessage({ type: 'model', id, model } satisfies GenModelResult, landmarkTransfer(model) as Transferable[]);
-    }).catch((err: unknown) => {
-      scope.postMessage({ type: 'model', id, model: null, message: err instanceof Error ? err.message : String(err) } satisfies GenModelResult);
     });
   } else if (m.type === 'cancel') {
     if (active.has(m.id)) cancelled.add(m.id);

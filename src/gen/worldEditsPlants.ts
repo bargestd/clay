@@ -34,10 +34,12 @@ export function roadSurfaces(rd: RoadData, first: number, count: number, q: numb
   const v0 = rd.rsRingVert[r0], v1 = rd.rsRingVert[r1 - 1] + rd.rsRingLen[r1 - 1];
   return { verts: rd.rsVerts.subarray(v0 * 2, v1 * 2), q, rings: rd.rsRingLen.subarray(r0, r1), surfs: rd.rsRings.subarray(first, first + count) };
 }
+/** where the railway keeps the city's plants off: its stations' and platforms' plots (src/rail/laid.ts `clear`) and its tracks (x0, y0, x1, y1 each) */
+export interface PlantClear { plots: Float64Array; tracks: Float64Array }
 /** `roads` (Quality.leafTrees; undefined when off): the chunk's road surfaces, and every road-side tree not given
  *  leaves of its own (nor none) sheds the default ones (edits.rs default_beds); null, a chunk with no roads */
-export function editPlants(kit: PlantsKit, v: VegChunk | null, key: number, centre: [number, number], size: number, terrain: Pick<TerrainSampler, 'heightAt'>, density = 1, roads?: RoadSurfaces | null): VegChunk | null {
-  const out = applyPlantEdits(kit, v, blockEditsOf(key >> 12, key & 4095)?.plants, key, centre, size, terrain, density);
+export function editPlants(kit: PlantsKit, v: VegChunk | null, key: number, centre: [number, number], size: number, terrain: Pick<TerrainSampler, 'heightAt'>, density = 1, roads?: RoadSurfaces | null, clear?: PlantClear | null): VegChunk | null {
+  const out = applyPlantEdits(kit, v, blockEditsOf(key >> 12, key & 4095)?.plants, key, centre, size, terrain, density, clear);
   if (!roads || !out) return out;
   // (the edits' own beds are still in the module when they ran; else none)
   if (out === v) kit.e.clear();
@@ -50,8 +52,9 @@ export function editPlants(kit: PlantsKit, v: VegChunk | null, key: number, cent
 }
 const DEFAULT_ROW = Float32Array.from([...LEAF_FIELDS.map((f) => LEAF_DEFAULTS[f]), -1]);
 
-export function applyPlantEdits(kit: PlantsKit, v: VegChunk | null, pe: BlockPlants | undefined, key: number, centre: [number, number], size: number, terrain: Pick<TerrainSampler, 'heightAt'>, density = 1): VegChunk | null {
-  if (!pe || (!pe.removed?.length && !pe.added?.length && !pe.areas?.length)) return v;
+export function applyPlantEdits(kit: PlantsKit, v: VegChunk | null, pe: BlockPlants | undefined, key: number, centre: [number, number], size: number, terrain: Pick<TerrainSampler, 'heightAt'>, density = 1, clear?: PlantClear | null): VegChunk | null {
+  if (!clear && (!pe || (!pe.removed?.length && !pe.added?.length && !pe.areas?.length))) return v;
+  pe ??= {}; if (clear) kit.e.set_clear(clear.plots, clear.tracks);
   const t0 = performance.now();
   const removed = Int32Array.from(pe.removed ?? [], (s) => { const [x, y] = s.split(',').map(Number); return x * 4096 + y; });
   const rows: number[] = [];

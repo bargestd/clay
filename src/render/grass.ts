@@ -87,7 +87,7 @@ export const PX_1080 = (2 * Math.tan(THREE.MathUtils.degToRad(31))) / 1080;
  *  the hand-set surfaces not yet baked (src/roads/ways.ts) and the placed structures (footbridges' stairs, interchange
  *  kits: src/roads/structures.ts); the roads' grass is told apart by its layer. Their surfaces count from ON_BELOW below
  *  the ground to ON_ABOVE above it (a deck over a field is not on it) */
-const LIE = ['roads_', 'detail_', 'drainmask_', 'landmark_', 'drawn_roads', 'surfpatch', 'structures'];
+const LIE = ['roads_', 'detail_', 'drainmask_', 'landmark_', 'drawn_roads', 'surfpatch', 'structures', 'railside_station'];
 /** what stands on the ground (Quality.grassStand 1; Kobina, 9 Nov 2026: "it's similar with other objects too"): the
  *  street furniture (kiosks, containers, stalls, benches, bus shelters, signs), walls and their gates and spikes, shop
  *  gates, hedges, the assets placed in the editor. Their surfaces up to STAND_ABOVE over the ground hold the grass out

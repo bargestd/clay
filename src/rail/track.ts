@@ -31,249 +31,35 @@
 import * as THREE from 'three';
 import { DATA_ROOT } from '../data/manifest';
 import type { TerrainData } from '../gen/terrainSampler';
-import { BATCHES, CAP, NEW, OLD, ROW, type TrackIn, type TrackOut } from './trackPick';
+import type { CrossingFile, RailMade } from './crossings';
+import { BATCHES, CAP, NEW, OLD, ROW, type TrackFile, type TrackIn, type TrackOut } from './trackPick';
+import initPieces, { TrackPiece } from '../wasm/ground/accra_ground.js';
 import { memory } from '../stream/memory';
+import initTrain, { loose_stones } from '../wasm/train/accra_train.js';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../render/materials';
 import { wearNoiseTexture } from '../render/wearNoise';
 
-/** the rail's top over the ground or the formation the track lies on (as src/rail/trains.ts and src/gen/roads.ts) */
-const RAIL_TOP = 0.51;
+/** what a face is, the look the fragment shader gives it: aS.y (wasm/accra-ground pieces.rs has the rest: 0 the heads, 1 rust, 2 concrete ... 8 iron) */
+const STONE = 9;
 
-// ------------------------------------------------------------------------------------------------- the models
-// Parts (aS.y), the look the fragment shader gives each:
-const PART = { head: 0, rust: 1, concrete: 2, timber: 3, steelSl: 4, fast: 5, rubber: 6, plate: 7, iron: 8 } as const;
-// Variants (aS.z): 0 always; 1 only on a steel sleeper; 2 only on a hardwood one (the old line's mix, chosen per
-// sleeper in the shader from its hash; a sleeper that is gone takes neither). 3 the old line's sleeper-bound parts
-// that turn with a sleeper set out of square but are on either (none yet).
-type P3 = [number, number, number];
-
-class Geo {
-  readonly p: number[] = []; readonly n: number[] = []; readonly c: number[] = []; readonly s: number[] = []; readonly i: number[] = [];
-  private readonly col = new THREE.Color();
-  /** a flat quad (u along, w up, v across, each corner), facing `out` (its winding turned to suit); `e` per corner */
-  quad(a: P3, b: P3, c: P3, d: P3, out: P3, hex: number, uc: number, part: number, variant: number, e: [number, number, number, number] = [0, 0, 0, 0]): void {
-    let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
-    let ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
-    let nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
-    let q = [a, b, c, d], ee = e;
-    if (nx * out[0] + ny * out[1] + nz * out[2] < 0) { q = [a, d, c, b]; ee = [e[0], e[3], e[2], e[1]]; nx = -nx; ny = -ny; nz = -nz; }
-    this.col.setHex(hex);
-    const base = this.p.length / 3;
-    for (let k = 0; k < 4; k++) {
-      this.p.push(q[k][0], q[k][1], q[k][2]); this.n.push(nx, ny, nz);
-      this.c.push(this.col.r, this.col.g, this.col.b); this.s.push(uc, part, variant, ee[k]);
-    }
-    this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  /** a box from (u0, w0, v0) to (u1, w1, v1), its bottom left open (it stands in the ballast or on something) */
-  box(ua: number, wa: number, va: number, ub: number, wb: number, vb: number, hex: number, uc: number, part: number, variant: number, bottom = false): void {
-    // (corners in either order: the faces' outsides are worked out from the sorted ones)
-    const u0 = Math.min(ua, ub), u1 = Math.max(ua, ub), w0 = Math.min(wa, wb), w1 = Math.max(wa, wb), v0 = Math.min(va, vb), v1 = Math.max(va, vb);
-    this.quad([u0, w1, v0], [u1, w1, v0], [u1, w1, v1], [u0, w1, v1], [0, 1, 0], hex, uc, part, variant);
-    this.quad([u0, w0, v0], [u1, w0, v0], [u1, w1, v0], [u0, w1, v0], [0, 0, -1], hex, uc, part, variant);
-    this.quad([u0, w0, v1], [u1, w0, v1], [u1, w1, v1], [u0, w1, v1], [0, 0, 1], hex, uc, part, variant);
-    this.quad([u0, w0, v0], [u0, w0, v1], [u0, w1, v1], [u0, w1, v0], [-1, 0, 0], hex, uc, part, variant);
-    this.quad([u1, w0, v0], [u1, w0, v1], [u1, w1, v1], [u1, w1, v0], [1, 0, 0], hex, uc, part, variant);
-    if (bottom) this.quad([u0, w0, v0], [u1, w0, v0], [u1, w0, v1], [u0, w0, v1], [0, -1, 0], hex, uc, part, variant);
-  }
-  /** a hexagonal bolt head or nut on the face across the track (v), centred at (u, w), standing out `len` towards `dir` */
-  hex(u: number, w: number, v: number, r: number, len: number, dir: number, hex: number, uc: number, variant: number): void {
-    const ring: [number, number][] = [];
-    for (let k = 0; k < 6; k++) { const t = (k / 6) * Math.PI * 2 + Math.PI / 6; ring.push([u + Math.cos(t) * r, w + Math.sin(t) * r]); }
-    const v1 = v + dir * len;
-    for (let k = 0; k < 6; k++) {
-      const [ua, wa] = ring[k], [ub, wb] = ring[(k + 1) % 6];
-      const om = [((ua + ub) / 2 - u), ((wa + wb) / 2 - w)];
-      this.quad([ua, wa, v], [ub, wb, v], [ub, wb, v1], [ua, wa, v1], [om[0], om[1], 0], hex, uc, PART.fast, variant);
-    }
-    for (let k = 1; k < 5; k++) {
-      const a = ring[0], b = ring[k], c = ring[k + 1];
-      this.quad([a[0], a[1], v1], [b[0], b[1], v1], [c[0], c[1], v1], [c[0], c[1], v1], [0, 0, dir], hex, uc, PART.fast, variant);
-    }
-  }
-  /** a round bar along a path of points (an e-clip), `sides` round, open ends */
-  bar(path: P3[], r: number, sides: number, hex: number, uc: number, variant: number): void {
-    const rings: P3[][] = [];
-    for (let k = 0; k < path.length; k++) {
-      const a = path[Math.max(0, k - 1)], b = path[Math.min(path.length - 1, k + 1)];
-      const t = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-      const ref = Math.abs(t.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-      const x = new THREE.Vector3().crossVectors(t, ref).normalize(), y = new THREE.Vector3().crossVectors(x, t);
-      const ring: P3[] = [];
-      for (let j = 0; j < sides; j++) {
-        const an = (j / sides) * Math.PI * 2, cx = Math.cos(an) * r, cy = Math.sin(an) * r;
-        ring.push([path[k][0] + x.x * cx + y.x * cy, path[k][1] + x.y * cx + y.y * cy, path[k][2] + x.z * cx + y.z * cy]);
-      }
-      rings.push(ring);
-    }
-    for (let k = 0; k + 1 < rings.length; k++) for (let j = 0; j < sides; j++) {
-      const j2 = (j + 1) % sides, a = rings[k][j], b = rings[k][j2], c = rings[k + 1][j2], d = rings[k + 1][j];
-      const m = path[k];
-      this.quad(a, b, c, d, [(a[0] + c[0]) / 2 - m[0], (a[1] + c[1]) / 2 - m[1], (a[2] + c[2]) / 2 - m[2]], hex, uc, PART.fast, variant);
-    }
-  }
-  geometry(): THREE.InstancedBufferGeometry {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('aS', new THREE.Float32BufferAttribute(this.s, 4));
-    g.setIndex(this.i.length / 3 < 65536 * 3 && this.p.length / 3 < 65536 ? new THREE.Uint16BufferAttribute(this.i, 1) : new THREE.Uint32BufferAttribute(this.i, 1));
-    return g;
-  }
-  get bytes(): number { return this.p.length * 4 * 2 + this.c.length * 4 + this.s.length * 4 + this.i.length * 2; }
-}
-
-/** a rail's half profile (v from its middle, w from its foot's underside; m), from the foot's edge over the head's
- *  corner to the head's middle; mirrored for the other side */
-interface Rail { h: number; head: number; band: number; web: number; foot: number; footEdge: number; footTop: number; headUnder: number; headSide: number; corner: number }
-// 60E1 (EN 13674-1): 172 mm high, head 72 mm, web 16.5 mm, foot 150 mm
-const R60: Rail = { h: 0.172, head: 0.036, band: 0.024, web: 0.00825, foot: 0.075, footEdge: 0.0115, footTop: 0.031, headUnder: 0.122, headSide: 0.16, corner: 0.0115 };
-// BS 80A (80 lb/yd): 133.35 mm high, head 63.5 mm, web 13.9 mm, foot 117.5 mm
-const R80: Rail = { h: 0.1334, head: 0.0318, band: 0.022, web: 0.007, foot: 0.0587, footEdge: 0.0095, footTop: 0.026, headUnder: 0.092, headSide: 0.122, corner: 0.01 };
-
-/** the profile as a path from the left foot edge round to the right one, interior on its right (so each edge's left
- *  normal is its outside); each point [v, w, e] with e the band's coordinate on the head's top (-1 .. 1), and a flag for
- *  the head's top */
-function profile(r: Rail, lod: number): [number, number, number, boolean][] {
-  const L: [number, number, number, boolean][] = lod === 0
-    ? [[-r.foot, 0, 0, false], [-r.foot, r.footEdge, 0, false], [-r.web, r.footTop + 0.012, 0, false], [-r.web, r.headUnder, 0, false],
-      // (the head's underside level: sloped, as the real one is, it faced down and lit by the ground, and from 16 to 19
-      // degrees above it was a sliver seen as a row of bright dashes along the rail)
-      [-r.head, r.headUnder, 0, false], [-r.head, r.headSide, 0, false], [-r.head + r.corner * 0.35, r.h - r.corner * 0.35, -1, true],
-      [-r.band, r.h, -r.band / r.head, true], [0, r.h, 0, true]]
-    : lod === 1
-      ? [[-r.foot, r.footEdge, 0, false], [-r.web, r.footTop + 0.012, 0, false], [-r.web, r.headUnder, 0, false], [-r.head, r.headUnder, 0, false],
-        [-r.head, r.h, -1, true], [0, r.h, 0, true]]
-      : [[-r.head, r.headUnder, 0, false], [-r.head, r.h, -1, true], [0, r.h, 0, true]];
-  const R = L.slice(0, -1).reverse().map(([v, w, e, t]) => [-v, w, -e, t] as [number, number, number, boolean]);
-  return [...L, ...R];
-}
-
-/** the two rails from u0 to u1, subdivided every `du` (the spline is followed between), centred at +-(gauge / 2 + head) */
-function rails(g: Geo, r: Rail, gauge: number, lod: number, u0: number, u1: number, du: number): void {
-  const prof = profile(r, lod), wFoot = RAIL_TOP - r.h;
-  const n = Math.max(1, Math.round((u1 - u0) / du));
-  for (const side of [-1, 1]) {
-    const vc = side * (gauge / 2 + r.head);
-    for (let k = 0; k + 1 < prof.length; k++) {
-      const [va, wa, ea, ta] = prof[k], [vb, wb, eb, tb] = prof[k + 1];
-      const dv = vb - va, dw = wb - wa, ln = Math.hypot(dv, dw) || 1;
-      const out: P3 = [0, dv / ln, -dw / ln];                 // the left normal (-dw, dv) in (v, w) -> (u, w, v)
-      const top = ta && tb;
-      for (let j = 0; j < n; j++) {
-        const ua = u0 + ((u1 - u0) * j) / n, ub = u0 + ((u1 - u0) * (j + 1)) / n;
-        g.quad([ua, wFoot + wa, vc + va], [ub, wFoot + wa, vc + va], [ub, wFoot + wb, vc + vb], [ua, wFoot + wb, vc + vb], out,
-          top ? 0x6a5446 : 0x7d5236, (ua + ub) / 2, top ? PART.head : PART.rust, 0, [ea, ea, eb, eb]);
-      }
-    }
-  }
-}
-
-/** the new line's piece: 9.6 m of welded 60E1 on sixteen concrete sleepers */
-function newPiece(lod: number): Geo {
-  const g = new Geo(), r = R60, gauge = 1.435, { P, n } = NEW, sp = P / n;
-  rails(g, r, gauge, lod, 0, P, lod === 0 ? sp : lod === 1 ? 2.4 : 4.8);
-  if (lod === 2) return g;
-  const seat = RAIL_TOP - r.h - 0.01;                       // the sleeper's top under the pad
-  const CONC = 0x98948c;                                  // (pale grey: n01, n08)
-  for (let j = 0; j < n; j++) {
-    const uc = (j + 0.5) * sp;
-    if (lod === 1) { g.box(uc - 0.11, seat - 0.07, -1.3, uc + 0.11, seat, 1.3, CONC, uc, PART.concrete, 0); continue; }
-    // the sleeper: wider under the rails, waisted and a little lower in the middle (still 1.6 cm over the ballast), its
-    // top edges chamfered, its ends square; down 7 cm into the ballast
-    const xs = [-1.3, -0.98, -0.42, 0.42, 0.98, 1.3];
-    const hw = [0.115, 0.125, 0.1, 0.1, 0.125, 0.115];
-    const top = [seat - 0.004, seat, seat - 0.012, seat - 0.012, seat, seat - 0.004];
-    const ch = 0.015, bot = seat - 0.075;
-    for (let k = 0; k + 1 < xs.length; k++) {
-      const [va, vb] = [xs[k], xs[k + 1]], [ha, hb] = [hw[k], hw[k + 1]], [ta, tb] = [top[k], top[k + 1]];
-      g.quad([uc - ha + ch, ta, va], [uc + ha - ch, ta, va], [uc + hb - ch, tb, vb], [uc - hb + ch, tb, vb], [0, 1, 0], CONC, uc, PART.concrete, 0);
-      for (const s of [-1, 1]) {
-        // chamfer, then the side down into the ballast
-        g.quad([uc + s * (ha - ch), ta, va], [uc + s * ha, ta - ch, va], [uc + s * hb, tb - ch, vb], [uc + s * (hb - ch), tb, vb], [s, 1, 0], CONC, uc, PART.concrete, 0);
-        g.quad([uc + s * ha, ta - ch, va], [uc + s * ha, bot, va], [uc + s * hb, bot, vb], [uc + s * hb, tb - ch, vb], [s, 0, 0], CONC, uc, PART.concrete, 0);
-      }
-    }
-    for (const s of [-1, 1]) {
-      const v = 1.3 * s, h = hw[s < 0 ? 0 : 5], t = top[0];
-      g.quad([uc - h, bot, v], [uc + h, bot, v], [uc + h, t - ch, v], [uc - h, t - ch, v], [0, 0, s], CONC, uc, PART.concrete, 0);
-      g.quad([uc - h + ch, t, v - s * ch], [uc + h - ch, t, v - s * ch], [uc + h, t - ch, v], [uc - h, t - ch, v], [0, 1, s], CONC, uc, PART.concrete, 0);
-    }
-    // each rail seat: the pad's edge, a cast shoulder each side of the foot, an e-clip from each shoulder onto the foot
-    for (const side of [-1, 1]) {
-      const vc = side * (gauge / 2 + r.head);
-      g.box(uc - 0.1, seat, vc - r.foot - 0.006, uc + 0.1, seat + 0.01, vc + r.foot + 0.006, 0x1e1f22, uc, PART.rubber, 0);
-      for (const o of [-1, 1]) {
-        const ve = vc + o * r.foot;                         // the foot's edge on this side
-        // the shoulder: cast into the sleeper, 3.5 cm over it, weathered grey iron
-        g.box(uc - 0.05, seat - 0.01, ve + o * 0.004, uc + 0.04, seat + 0.035, ve + o * 0.06, 0x6e6a64, uc, PART.iron, 0);
-        // the e-clip (a 19 mm rod bent into an "e" lying on its side; n03, n08): its centre leg driven into the shoulder
-        // along the rail, the front arch up and over, the toe on the foot (on an insulator), the heel arm back over
-        // the shoulder; points as (along, in over the foot from its edge, up)
-        const W = seat + 0.01 + r.footEdge;
-        const e: P3[] = [[-0.06, -0.035, seat + 0.022], [0.045, -0.035, seat + 0.022], [0.068, -0.03, seat + 0.038], [0.07, -0.012, seat + 0.056],
-          [0.048, 0.004, W + 0.016], [0.015, 0.012, W + 0.008], [-0.012, 0.006, W + 0.013], [-0.038, -0.008, seat + 0.052], [-0.052, -0.03, seat + 0.046]];
-        g.bar(e.map(([a, b, h]) => [uc + a, h, ve - o * b] as P3), 0.0095, 4, 0x3d4652, uc, 0);
-        g.box(uc, W, ve + o * 0.004, uc + 0.035, W + 0.005, ve - o * 0.02, 0x2b2c2e, uc, PART.rubber, 0);
-      }
-    }
-  }
-  return g;
-}
-
-/** the old line's piece: one 60 ft length of 80 lb rail each side, jointed in its middle with fishplates (a 6 mm gap),
- *  on 26 sleepers, steel or hardwood */
-function oldPiece(lod: number): Geo {
-  const g = new Geo(), r = R80, gauge = 1.067, { P, n } = OLD, sp = P / n, J = P / 2, gap = 0.003;
-  const du = lod === 0 ? sp : lod === 1 ? 2.4 : 4.8;
-  rails(g, r, gauge, lod, 0, J - gap, du);
-  rails(g, r, gauge, lod, J + gap, P, du);
-  if (lod === 2) return g;
-  const seat = RAIL_TOP - r.h;                              // straight on the sleeper: no base plates
-  const TIMBER = 0x6b6152, STEEL = 0x4e3a2c;              // (weathered grey-brown hardwood; rust-brown steel: c03, c04)
-  for (let j = 0; j < n; j++) {
-    const uc = (j + 0.5) * sp;
-    // hardwood: 1.98 x 0.254, 0.127 deep (5 cm of it in the ballast)
-    g.box(uc - 0.127, seat - 0.127, -0.99, uc + 0.127, seat, 0.99, TIMBER, uc, PART.timber, 2);
-    // steel trough: a flat top 0.2 wide sloping down to 0.26 at its feet, its ends spade-shaped (here square)
-    const tw = 0.1, bw = 0.13, d = 0.1;
-    g.quad([uc - tw, seat, -1.0], [uc + tw, seat, -1.0], [uc + tw, seat, 1.0], [uc - tw, seat, 1.0], [0, 1, 0], STEEL, uc, PART.steelSl, 1);
-    for (const s of [-1, 1]) {
-      g.quad([uc + s * tw, seat, -1.0], [uc + s * bw, seat - d, -1.0], [uc + s * bw, seat - d, 1.0], [uc + s * tw, seat, 1.0], [s, 0.4, 0], STEEL, uc, PART.steelSl, 1);
-      g.quad([uc - tw, seat, s], [uc + tw, seat, s], [uc + bw, seat - d, s * 1.03], [uc - bw, seat - d, s * 1.03], [0, 0.3, s], STEEL, uc, PART.steelSl, 1);
-    }
-    if (lod === 1) continue;
-    for (const side of [-1, 1]) {
-      const vc = side * (gauge / 2 + r.head);
-      for (const o of [-1, 1]) {
-        const ve = vc + o * r.foot;
-        // steel: a key in each jaw (a wedge of spring steel along the foot)
-        g.box(uc - 0.06, seat, ve + o * 0.002, uc + 0.06, seat + r.footEdge + 0.018, ve + o * 0.032, 0x3e342c, uc, PART.fast, 1);
-        // hardwood: two dog spikes each side, their heads over the foot's edge
-        for (const a of [-0.05, 0.05]) g.box(uc + a - 0.012, seat, ve - o * 0.008, uc + a + 0.012, seat + r.footEdge + 0.02, ve + o * 0.02, 0x2f2924, uc, PART.fast, 2);
-      }
-    }
-  }
-  if (lod === 0) {
-    // the joint: a fishplate on each side of each rail's web, four bolts through (heads inside the gauge, nuts outside)
-    for (const side of [-1, 1]) {
-      const vc = side * (gauge / 2 + r.head), wF = RAIL_TOP - r.h;
-      for (const o of [-1, 1]) {
-        const vw = vc + o * r.web;
-        g.box(J - 0.23, wF + r.footTop + 0.006, vw + o * 0.001, J + 0.23, wF + r.headUnder - 0.004, vw + o * 0.021, 0x4a3a2e, J, PART.plate, 0);
-        for (const a of [-0.165, -0.06, 0.06, 0.165]) g.hex(J + a, wF + (r.footTop + r.headUnder) / 2, vw + o * 0.021, 0.016, 0.018, o, 0x3a3029, J, 0);
-      }
-    }
-  }
-  return g;
+/** a piece of the new line or the old at a level, its rails, sleepers and fastenings (made in Rust since 29 Dec 2026: wasm/accra-ground pieces.rs) */
+function piece(old: boolean, lod: number): { geometry(): THREE.InstancedBufferGeometry; readonly bytes: number } {
+  const k = new TrackPiece(old, lod), p = k.places(), n = k.normals(), c = k.colours(), s = k.marks(), i = k.index();
+  k.free();
+  return {
+    bytes: p.byteLength + n.byteLength + c.byteLength + s.byteLength + i.byteLength,
+    geometry() {
+      const g = new THREE.InstancedBufferGeometry(), set = (name: string, a: Float32Array, of: number): void => { g.setAttribute(name, new THREE.BufferAttribute(a, of)); };
+      set('position', p, 3); set('normal', n, 3); set('color', c, 3); set('aS', s, 4); g.setIndex(new THREE.BufferAttribute(i, 1));
+      return g;
+    },
+  };
 }
 
 // --------------------------------------------------------------------------------------------- the material
 const VERT_PARS = /* glsl */ `
-  uniform highp sampler2D uTrack;
+  uniform highp sampler2D uTrack, uFeet;
+  uniform float uStones;  // the loose stones' reach (m)
   attribute vec4 aS;
   attribute vec4 iLine;   // the row's first texel, the piece's start along the row (m), the row's samples, the step (m)
   attribute vec4 iOrg;    // the row's origin from the mesh's (x, y in the map's axes), the line's end along the row, the piece's seed
@@ -285,6 +71,12 @@ const VERT_PARS = /* glsl */ `
   vec4 tkTexel(float i) {
     int k = int(iLine.x) + int(clamp(i, 0.0, iLine.z - 1.0));
     return texelFetch(uTrack, ivec2(k & 255, k >> 8), 0);
+  }
+  // the ballast's feet at s: the right one's distance and height over the track's ground, the left's
+  vec4 tkFeet(float s) {
+    float f = clamp(s / iLine.w, 0.0, iLine.z - 1.001), i = floor(f);
+    int k = int(iLine.x) + int(i);
+    return mix(texelFetch(uFeet, ivec2(k & 255, k >> 8), 0), texelFetch(uFeet, ivec2((k + 1) & 255, (k + 1) >> 8), 0), f - i);
   }
   vec3 tkAt(float i) { return tkTexel(i).xyz; }
   // how far s is into a stretch the road worker leaves out (m; negative outside one)
@@ -321,6 +113,38 @@ const VERT_MAIN = /* glsl */ `
     // (a sleeper and what is on it clear of the gap by its half width and a little; a rail's length by its middle)
     show = show && sMid < iOrg.z && sMid > 0.0 && tkGap(sMid) < (part < 1.5 ? 0.0 : -0.3);
     vec3 lp = position;
+    // a loose stone on the ballast (wasm/accra-train stones.rs): the same few hundred for every piece, each set down here by the
+    // piece's own dice, so no two pieces are alike: where along and across, turned how, how big, or not there at all
+    if (part > 8.5) {
+      bool nw = iLook.x < 0.5;
+      float len = nw ? 9.6 : 18.288, sp = nw ? 0.6 : 0.7034, top = nw ? 0.3 : 0.345, rail = nw ? 0.7535 : 0.5653;
+      uint h1 = tkHash(uint(iOrg.w) * 512u + uint(aS.w * 511.0) + uint(uc * 977.0)), h2 = tkHash(h1 + 77u);
+      vec4 d = vec4(float(h1 & 0xffffu), float(h1 >> 16), float(h2 & 0xffffu), float(h2 >> 16)) / 65535.0;
+      uc = mod(uc + d.x * 3.0, len);
+      sMid = iLine.y + uc;
+      // (most lie down the bank and round its foot, where they have rolled; some between the sleepers and on the shoulder)
+      float w = fract(aS.z * 0.5 + 0.5 + d.y), sd2 = d.z < 0.5 ? -1.0 : 1.0, q = w * 3.0;
+      vec4 ft = tkFeet(sMid);
+      vec2 foot = sd2 > 0.0 ? ft.xy : ft.zw;
+      float across, high;
+      if (q < 0.6) { across = q / 0.6 * 1.58; high = top; }
+      else if (q < 1.7) { float k = pow((q - 0.6) / 1.1, 0.7); across = mix(1.58, foot.x, k); high = mix(top, foot.y, k); }
+      else { float k = (q - 1.7) / 1.3; k *= k; across = foot.x - 0.1 + k * 0.75; high = foot.y + 0.03 * smoothstep(-0.06, 0.06, across - foot.x) - 0.004; }
+      float du = abs(mod(uc, sp) - sp * 0.5);
+      bool onTie = across < 1.36 && du < 0.16, onRail = abs(across - rail) < 0.12;
+      show = sMid < iOrg.z && sMid > 0.0 && tkGap(sMid) < -0.5 && d.w > 0.12 && !onTie && !onRail;
+      float ta = d.x * 6.2832, tb = (d.y - 0.5) * 1.6, ca = cos(ta), sa = sin(ta), cb = cos(tb), sb = sin(tb);
+      vec3 o = lp * (0.75 + 0.7 * d.w * d.w);
+      o = vec3(o.x * cb - o.y * sb, o.x * sb + o.y * cb, o.z);
+      o = vec3(o.x * ca - o.z * sa, o.y, o.x * sa + o.z * ca);
+      // (shrunk away towards the end of their reach, measured from the piece's place: no line where they stop)
+      vec3 P0, T0; tkSpline(clamp(sMid, 0.0, iOrg.z), P0, T0);
+      float away = distance(cameraPosition, (modelMatrix * vec4(P0.x + iOrg.x, P0.z, -(P0.y + iOrg.y), 1.0)).xyz);
+      float k = 1.0 - smoothstep(0.55, 1.0, away / uStones + (d.y - 0.5) * 0.25);
+      show = show && k > 0.02;
+      lp = o * k + vec3(uc, high + 0.002, sd2 * across);
+      r1 = d.w;
+    }
     // the old line's sleepers a little out of square and off their spacing (what sits on them goes with them)
     if (variant > 0.5 && iLook.x > 0.5) {
       float a = (r1 - 0.5) * 0.04, du = lp.x - uc;
@@ -393,14 +217,22 @@ const FRAG_LOOK = /* glsl */ `
     tkRough = 0.95;
   } else if (tkPart < 7.5) {
     diffuseColor.rgb *= 0.7 + 0.6 * tkN; tkRough = 0.8;
+  } else if (tkPart > 8.5) {
+    // a loose stone: the ballast's own greys (gravel_stones under its tint and gain), a few brown, a few dark; dust on its top
+    float s1 = fract(vTk.z * 7.13), s2 = fract(vTk.z * 31.7);
+    diffuseColor.rgb = mix(vec3(0.1, 0.092, 0.08), vec3(0.27, 0.245, 0.21), s1) * (0.65 + 0.7 * tm.g);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.17, 0.11), step(0.86, s2) * 0.7);
+    tkRough = 0.92;
   } else {
     diffuseColor.rgb *= 0.85 + 0.3 * tkN; tkRough = 0.85;
   }`;
 
-function trackMaterial(shared: SharedUniforms, track: THREE.Texture): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+function trackMaterial(shared: SharedUniforms, track: THREE.Texture, feet: THREE.Texture, stones: number): THREE.MeshStandardMaterial {
+  // (the ballast's surface is drawn a little nearer than it lies, so that the ground never cuts it: seen along the line that swallowed the sleepers, which
+  //  stand 1.6 cm over it. They are drawn nearer by twice as much)
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTrack: { value: track }, uTkNoise: { value: wearNoiseTexture() }, uNight: shared.uNight }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, { uTrack: { value: track }, uFeet: { value: feet }, uStones: { value: stones }, uTkNoise: { value: wearNoiseTexture() }, uNight: shared.uNight }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_PARS}`)
       .replace('#include <beginnormal_vertex>', `${VERT_MAIN}\nvec3 objectNormal = tkNrm;\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(1.0, 0.0, 0.0);\n#endif`)
@@ -408,6 +240,7 @@ function trackMaterial(shared: SharedUniforms, track: THREE.Texture): THREE.Mesh
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uNight;\n${FRAG_PARS}\n${STREETLIGHT_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_LOOK}`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (tkPart > 8.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * sign(dot(cross(dFdx(vViewPosition), dFdy(vViewPosition)), vViewPosition));')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = tkRough;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = tkMetal;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -417,13 +250,32 @@ function trackMaterial(shared: SharedUniforms, track: THREE.Texture): THREE.Mesh
   return m;
 }
 
+/** a piece's loose stones (wasm/accra-train stones.rs): each corner from its stone's middle, the stone's place and seed where the track's
+ *  parts keep theirs (aS: along, part, across, seed) */
+function stonesGeo(P: number, n: number): { geometry(): THREE.InstancedBufferGeometry; readonly bytes: number } {
+  const m = loose_stones(P, n, 0x5bd1), v = m.vertices(), s = m.marks(STONE), i = m.indices(), c = v.length / 6;
+  m.free();
+  return {
+    bytes: c * 40 + i.length * 2,
+    geometry() {
+      const g = new THREE.InstancedBufferGeometry(), b = new THREE.InterleavedBuffer(v, 6);
+      g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0));
+      g.setAttribute('aS', new THREE.BufferAttribute(s, 4));
+      // (no normals and no colours of their own: the shader's; three asks for both)
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(c * 4), 4, true)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(c * 4).fill(255), 4, true));
+      g.setIndex(new THREE.BufferAttribute(Uint16Array.from(i), 1));
+      return g;
+    },
+  };
+}
+
 // --------------------------------------------------------------------------------------------- the system
 /** a model drawn for the pieces at one level of one kind: its instance arrays, preallocated */
 class Batch {
   readonly mesh: THREE.Mesh;
   readonly attrs: THREE.InstancedBufferAttribute[];
   count = 0;
-  constructor(scene: THREE.Scene, geo: Geo, mat: THREE.Material, name: string) {
+  constructor(scene: THREE.Scene, geo: { geometry(): THREE.InstancedBufferGeometry; readonly bytes: number }, mat: THREE.Material, name: string) {
     const g = geo.geometry();
     this.attrs = [0, 1, 2].map(() => new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4));
     for (const a of this.attrs) a.setUsage(THREE.DynamicDrawUsage);
@@ -461,6 +313,8 @@ class Batch {
 export class Track {
   private worker: Worker | null = null;
   private tex: THREE.DataTexture | null = null;
+  /** the ballast's feet, a texel a sample as `tex` (Quality.ballast's loose stones; none: one texel) */
+  private feet: THREE.DataTexture | null = null;
   /** a row's upload: a view of the worker's bytes (src/rail/trackPick.ts ROW x 4 floats) */
   private readonly stage = new THREE.DataTexture(new Float32Array(ROW * 4), ROW, 1, THREE.RGBAFormat, THREE.FloatType);
   private readonly at = new THREE.Vector2();
@@ -478,7 +332,10 @@ export class Track {
 
   constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly renderer: THREE.WebGLRenderer,
     private readonly near: number, private readonly mid: number, private readonly far: number,
-    private readonly terrain: TerrainData, private readonly crossings = false) {}
+    private readonly terrain: TerrainData, private readonly crossings = false,
+    /** loose stones on the ballast within so many metres (Quality.ballast), and a track in place of the city's (the playground's) */
+    private readonly stones = 0, private readonly file?: TrackFile,
+    /** the editor's railway, laid with the city's */ private readonly made: RailMade | null = null) {}
 
   /** the worker started, the file read and laid out there; the texture and the batches made here */
   async load(): Promise<void> {
@@ -490,7 +347,7 @@ export class Track {
       };
       w.onerror = (e) => reject(new Error(e.message));
       const init: TrackIn = { type: 'init', url: new URL(`${DATA_ROOT}rail/track.json`, location.href).href, terrain: this.terrain,
-        near: this.near, mid: this.mid, far: this.far,
+        near: this.near, mid: this.mid, far: this.far, stones: this.stones, ...(this.file ? { file: this.file } : {}), made: this.made,
         ...(this.crossings ? { crossings: new URL(`${DATA_ROOT}rail/crossings.json`, location.href).href } : {}) };
       w.postMessage(init);
     });
@@ -503,14 +360,35 @@ export class Track {
     this.stage.minFilter = this.stage.magFilter = THREE.NearestFilter;
     this.stage.generateMipmaps = false;
     memory.add('track', ROW * H * 16);
-    this.mat = trackMaterial(this.shared, this.tex);
+    const some = this.stones > 0;
+    this.feet = new THREE.DataTexture(new Float32Array(some ? ROW * H * 4 : 4), some ? ROW : 1, some ? H : 1, THREE.RGBAFormat, THREE.FloatType);
+    this.feet.minFilter = this.feet.magFilter = THREE.NearestFilter;
+    this.feet.generateMipmaps = false;
+    this.feet.needsUpdate = true;
+    if (some) { memory.add('track', ROW * H * 16); await initTrain(); }
+    // (the module the page already holds for its ground: nothing more to load in the game)
+    await initPieces();
+    this.mat = trackMaterial(this.shared, this.tex, this.feet, this.stones);
     const names = ['track_new', 'track_old'];
-    for (const [kind, make] of [[0, newPiece], [1, oldPiece]] as const) {
-      for (let lod = 0; lod < 3; lod++) this.batches[kind * 3 + lod] = new Batch(this.scene, make(lod), this.mat!, `${names[kind]}${lod}`);
+    for (const kind of [0, 1]) {
+      for (let lod = 0; lod < 3; lod++) this.batches[kind * 3 + lod] = new Batch(this.scene, piece(kind === 1, lod), this.mat!, `${names[kind]}${lod}`);
     }
+    if (some) for (const [k, P, n] of [[6, NEW.P, 760], [7, OLD.P, 1440]] as const) this.batches[k] = new Batch(this.scene, stonesGeo(P, n), this.mat!, `track_stones${k - 6}`);
     w.onmessage = (e: MessageEvent<TrackOut>) => this.got(e.data);
     w.onerror = (e) => console.error('track worker', e.message);
     this.ready = true;
+  }
+
+  /** another file in place of the one drawn (a line drawn by hand has changed); the pieces of the old one stay until the new one's first are in */
+  /** the editor's railway as it now is, with the city's */
+  lay(made: RailMade | null): void { this.worker?.postMessage({ type: 'made', made } satisfies TrackIn); }
+  renew(file: TrackFile, crossings: CrossingFile | null): void { this.worker?.postMessage({ type: 'file', file, crossings } satisfies TrackIn); }
+  private room(rows: number): void {
+    // (a texture too small for the new file's rows: one with a third to spare)
+    if (this.tex && rows > this.tex.image.height) for (const k of ['tex', 'feet'] as const) {
+      const t = this[k]!; if (k === 'feet' && t.image.width < ROW) continue; const H = Math.ceil(rows * 1.33); memory.add('track', ROW * (H - t.image.height) * 16); t.dispose(); t.image = { data: new Float32Array(ROW * H * 4), width: ROW, height: H }; t.needsUpdate = true;
+    }
+    this.lastX = 1e18;
   }
 
   /** a road chunk's ground laid flat under its roads, as it now is (null: gone): the worker takes the rows over it again */
@@ -535,21 +413,25 @@ export class Track {
   private got(m: TrackOut): void {
     const t0 = performance.now();
     if (m.type === 'pick') {
-      if (m.data) this.upload(m.rows, m.data);
-      for (let b = 0; b < BATCHES; b++) this.batches[b].take(m.bufs, b * 3, m.counts[b], m.ox, m.oy, this.back);
+      if (m.data) this.upload(m.rows, m.data, m.feet);
+      for (let b = 0; b < BATCHES; b++) if (this.batches[b]) this.batches[b].take(m.bufs, b * 3, m.counts[b], m.ox, m.oy, this.back); else for (let i = 0; i < 3; i++) this.back.push(m.bufs[b * 3 + i]);
       this.asked = false;
       this.picks++;
-    } else if (m.type === 'rows') this.upload(m.rows, m.data);
+    } else if (m.type === 'ready') this.room(m.rows);
+    else if (m.type === 'rows') this.upload(m.rows, m.data, m.feet);
     else if (m.type === 'error') { console.error('track worker', m.message); this.asked = false; }
     this.mainMs += performance.now() - t0;
   }
 
   /** rows' bytes into the texture's rows, one sub-upload a row */
-  private upload(rows: number[], data: Float32Array): void {
+  private upload(rows: number[], data: Float32Array, feet: Float32Array | null): void {
     const img = this.stage.image as { data: Float32Array; width: number; height: number };
     for (let k = 0; k < rows.length; k++) {
       img.data = data.subarray(k * ROW * 4, (k + 1) * ROW * 4);
       this.renderer.copyTextureToTexture(this.stage, this.tex!, null, this.at.set(0, rows[k]));
+      if (!feet) continue;
+      img.data = feet.subarray(k * ROW * 4, (k + 1) * ROW * 4);
+      this.renderer.copyTextureToTexture(this.stage, this.feet!, null, this.at.set(0, rows[k]));
     }
     this.rowsIn += rows.length;
   }

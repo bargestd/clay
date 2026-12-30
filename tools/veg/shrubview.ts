@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { fetchContainer } from '../../src/data/container';
 import { shrubMaterial, shrubPaletteTexture } from '../../src/render/shrubs';
-import { SHRUB_NAMES, SHRUB_SCALE, shrubPalette } from '../../src/veg/shrubs';
+import { SHRUB_MODELS, SHRUB_NAMES, SHRUB_SCALE, shrubPalette } from '../../src/veg/shrubs';
 
 const q = new URLSearchParams(location.search);
 const { container: c } = await fetchContainer(q.get('next') === '1' ? '/veg/next/shrubs.bin' : '/veg/shrubs.bin');
@@ -87,7 +87,7 @@ const lab = document.getElementById('lab')!;
 const perRow = Math.ceil(kinds.length / rows);
 const gap = Number(q.get('gap') ?? 2.7);
 kinds.forEach((k, i) => {
-  const name = `${info[k].name}_${far ? 'far' : 'near'}`;
+  const kind = k < 32 ? k : [3, 3, 11, 11, 30, 30, 20, 20][k - 32], name = `${SHRUB_MODELS[k]}_${far ? 'far' : 'near'}`;
   const g = new THREE.InstancedBufferGeometry();
   const pos = c.i16(`${name}_pos`), nb = c.i8(`${name}_nrm`), card = c.i16(`${name}_card`), leaf = c.u8(`${name}_leaf`), uv = c.u16(`${name}_uv`);
   const pb = new THREE.InterleavedBuffer(pos, 4), nbuf = new THREE.InterleavedBuffer(nb, 4);
@@ -105,13 +105,13 @@ kinds.forEach((k, i) => {
   // kind (five bits), seed
   const s = 1 / SHRUB_SCALE;
   g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array([x, 0, z, s + (far ? 4 : 0)]), 4));
-  g.setAttribute('aPrm', new THREE.InstancedBufferAttribute(new Uint8Array([40 + i * 37, 5 | (tone << 3) | (1 << 6), 3 | (k << 3), 90 + i * 11]), 4, false));
+  g.setAttribute('aPrm', new THREE.InstancedBufferAttribute(new Uint8Array([40 + i * 37, 5 | (tone << 3) | (1 << 6), 3 | (kind << 3), 90 + i * 11]), 4, false));
   g.instanceCount = 1;
   const m = new THREE.Mesh(g, mat);
   m.frustumCulled = false;
   scene.add(m);
   const d = document.createElement('span');
-  d.textContent = `${k} ${SHRUB_NAMES[k] ?? info[k].name}`;
+  d.textContent = `${k} ${SHRUB_NAMES[k] ?? SHRUB_MODELS[k]}`;
   (lab.children[row] as HTMLElement | undefined ?? lab.appendChild(document.createElement('div'))).appendChild(d);
 });
 

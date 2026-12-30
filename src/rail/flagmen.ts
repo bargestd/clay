@@ -2,7 +2,7 @@
 // the spawn kit"). At each open level crossing where trains run (rail/crossings.json kind `flagman` with a route) a
 // railway man in the Ghana Railway uniform stands at the roadside by the track (on the footway, at the height the
 // street simulation's walkers stand there: its walk_raise, asked once); 45 to 60 s before a train (the
-// crossing's own warning: the street simulation's shut, from the same clock, src/rail/timetable.ts shutAt) he walks
+// crossing's own warning: the street simulation's shut, from the same clock, wasm/accra-ground timetable.rs) he walks
 // into the road on his side of the track, between the walkers' line and the cars' stop line (wasm/accra-sim
 // graph.rs rail_h and rail_w), turns to the cars and holds his red flag out (rolled round its stick while he waits);
 // once the train has gone he walks back.
@@ -16,7 +16,7 @@
 // hung under gravity and blown by the one wind in the vertex shader).
 //
 // Cost (perf-gate): nothing until a crossing is within flagmanRange (Adam's kit loaded then, once). A frame: a
-// distance a crossing every half second (12), the shut flags every quarter second (shutAt over those 12), then per
+// distance a crossing every half second (12), the shut flags every quarter second (`step` over those 12), then per
 // flagman made (Quality.flagmen at most): his culling and his level (two sphere tests, a sort of a few), his step
 // (Adam's rig on the page: about 0.16 ms at L1, at L2 and coarser only as often as the level poses) and his
 // place (a ground lookup while he walks). His body, clothes and hair are posed in his own workers (two a man). The
@@ -27,7 +27,7 @@
 // in flight (?qset=flagmen:1 to see him).
 import * as THREE from 'three';
 import type { Crossings } from './crossings';
-import { shutAt, shuttles, type RouteFile, type Shuttle } from './timetable';
+import { timetable, type RouteFile, type Timetable } from './timetable';
 import type { Quality } from '../core/quality';
 import { wind } from '../core/wind';
 import type { HumanKit, Human, CrowdView } from '../human/spawn';
@@ -85,11 +85,10 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Flagmen {
   private sites: Site[] = [];
-  /** per site: its crossing's route, place on it and warning (shutAt's inputs), its shut flag, its man (null: none) */
-  private route = new Int16Array(0); private rs = new Float64Array(0); private half = new Float32Array(0); private warn = new Float32Array(0);
-  private shut = new Uint8Array(0);
+  /** per site: its shut flag, its man (null: none) */
+  private shut: Uint8Array = new Uint8Array(0);
   private men: (Man | null)[] = [];
-  private trains: Shuttle[] = [];
+  private trains: Timetable | null = null;
   private kit: HumanKit | null = null;
   private kitLoad: Promise<HumanKit | null> | null = null;
   private lib: typeof import('../human/spawn') | null = null;
@@ -151,11 +150,11 @@ export class Flagmen {
   async load(): Promise<void> {
     const r = await fetch(`${this.dataRoot}rail/routes.json`);
     if (!r.ok) return;
-    this.trains = shuttles((await r.json()) as RouteFile);
+    const trains = this.trains = timetable((await r.json()) as RouteFile);
     const xc = this.xc, sites: Site[] = [];
     const p = [0, 0], t = [0, 0];
     for (let i = 0; i < xc.n; i++) {
-      if (xc.kind[i] !== 0 || xc.route[i] < 0 || xc.route[i] >= this.trains.length) continue;
+      if (xc.kind[i] !== 0 || xc.route[i] < 0 || xc.route[i] >= trains.count()) continue;
       const rnd = _seed(0x51a9 + i * 977);
       const side = rnd() < 0.5 ? -1 : 1, edge = rnd() < 0.5 ? -1 : 1;
       // (across the track: the table's reach, the strip the walkers stand back from and the cars' stop line, as the
@@ -176,9 +175,8 @@ export class Flagmen {
     }
     this.sites = sites;
     const n = sites.length;
-    this.route = new Int16Array(n); this.rs = new Float64Array(n); this.half = new Float32Array(n); this.warn = new Float32Array(n);
     this.shut = new Uint8Array(n); this.men = new Array<Man | null>(n).fill(null); this.failedAt = new Float64Array(n).fill(-Infinity);
-    sites.forEach((s, k) => { this.route[k] = xc.route[s.i]; this.rs[k] = xc.rs[s.i]; this.half[k] = xc.half[s.i]; this.warn[k] = xc.warn[s.i]; });
+    trains.watch(Int16Array.from(sites, (s) => xc.route[s.i]), Float64Array.from(sites, (s) => xc.rs[s.i]), Float32Array.from(sites, (s) => xc.half[s.i]), Float32Array.from(sites, (s) => xc.warn[s.i]));
     // (the flag's programs, its look and its shadow, drawn while the city loads and not when the first flagman shows
     // (render/warm.ts): one flag of no size, its materials as his, kept so the programs outlive every man)
     if (n) {
@@ -350,7 +348,7 @@ export class Flagmen {
     }
     if (t - this.shutT >= 0.25 || t < this.shutT) {
       this.shutT = t;
-      shutAt(this.trains, this.route, this.rs, this.half, this.warn, t, this.shut);
+      if (this.trains!.step(t)) this.shut = this.trains!.flags();
     }
     if (!this.kit) return;
     // (his culling and his level: Adam's, as its street playground calls them)

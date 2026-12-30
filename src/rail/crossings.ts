@@ -31,6 +31,21 @@ export interface CrossingFile {
     r: [number, number]; fin: number; kind: number; sink?: number; route?: [number, number] | null; cls: string; surf: string | null; node: number; way: number; name: string; step: number }[];
 }
 
+/** The railway of the world editor as it is laid (src/rail/laid.ts `made`), kept in world.json with its document so that no worker works a line out at the start:
+ *  the drawn lines as the track's file has them, their ballast by chunk (chunk i, j, gauge in cm, points from the chunk's middle), the crossings put down
+ *  (`crossings`), what is changed of the city's own (by number in its file; null: taken out), and where the city's ballast is opened for a new one */
+export interface RailMade { lines: import('./trackPick').TrackFile['lines']; runs: [number, number, number, number[]][]; crossings: CrossingFile['crossings']; changed: Record<string, Partial<CrossingFile['crossings'][number]> | null>; cuts: number[];
+  /** where the trains stop on each of the city's routes (m along; null: as the routes' file has it) */ stops?: (number[] | null)[];
+  /** its stations and platforms: where the city's plants, walls, kiosks and boards keep off, as a fuel station's forecourt is told (src/fuel/index.ts fuelCutRows: its middle, an axis,
+   *  half its sides along it and across, three noughts) */ clear?: number[];
+  /** the roads laid with its new crossings, as the editor's drawn surfaces and markings */ roads?: { surfaces: import('../data/worldEdits').SurfArea[]; markings: import('../data/worldEdits').MarkingLine[] } }
+/** the city's crossings with the editor's */
+export function withMade(f: CrossingFile | null, r: RailMade | null | undefined): CrossingFile | null {
+  if (!r) return f;
+  const city = (f?.crossings ?? []).flatMap((c, i) => { const o = r.changed[i]; return o === null ? [] : [o ? { ...c, ...o } : c]; }), crossings = [...city, ...r.crossings];
+  return crossings.length ? { version: 1, crossings } : null;
+}
+
 /** The crossings, worked out in the ground's module (wasm/accra-ground/src/crossings.rs, `w`: the table's measures and the
  *  maths are there); here what the page's side reads of each */
 export class Crossings {
@@ -72,8 +87,8 @@ export class Crossings {
   }
 
   /** the crossings in `url`, or null (none, or no file: a city built before them) */
-  static async load(url: string): Promise<Crossings | null> {
-    const f = await Crossings.file(url);
+  static async load(url: string, made?: RailMade | null): Promise<Crossings | null> {
+    const f = withMade(await Crossings.file(url), made);
     return f && new Crossings(f);
   }
   /** its file alone (the ground's kernel may still be loading) */

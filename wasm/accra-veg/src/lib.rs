@@ -54,6 +54,25 @@ pub const N_RUNG: usize = 4;
 /// shrub kinds (src/veg/shrubs.ts SHRUB_KINDS: thirty-two since 4 Nov 2026, every value of five bits of a record's
 /// third byte from bit 3) and the species that has them
 pub const N_KIND: usize = 32;
+/// the shrubs' models: a kind's own, then the other shapes some kinds have (src/veg/shrubs.ts SHRUB_SHAPES, in its order: two more
+/// ferns, plantains and bananas, and the two birds of paradise a heliconia of the last two colours is)
+pub const N_SMODEL: usize = 40;
+/// the model a shrub is drawn with, from its record's word: its kind in bits 19 to 23, its colour in 11 to 13, its seed in the top byte
+#[inline]
+pub fn shape(pr: u32) -> usize {
+    let (kind, seed) = (((pr >> 19) & 31) as usize, (pr >> 24).wrapping_mul(89) >> 3);
+    let more = match kind {
+        3 => 32,
+        11 => 34,
+        30 => 36,
+        20 if (pr >> 11) & 7 >= 6 => return 38 + (seed & 1) as usize,
+        _ => return kind,
+    };
+    match seed % 3 {
+        0 => kind,
+        k => more + k as usize - 1,
+    }
+}
 pub const SHRUB: u32 = 5;
 /// the trees' lists (model * 4 + rung), then two a shrub kind (near, far). (One far list for every kind, drawn as one
 /// mesh of all the far models, was tried on 28 Oct 2026: the GPU walked 2 M vertices for the draws it saved, which
@@ -61,7 +80,7 @@ pub const SHRUB: u32 = 5;
 /// rung's own stretch of the output, model by model (11 Dec 2026: with 115 models a place each would be 115 caps a rung;
 /// the page draws a rung's models in one call, src/render/vegetation.ts), the shrubs' each at its own place after them
 pub const N_TREE_LIST: usize = N_MODEL * N_RUNG;
-pub const N_LIST: usize = N_TREE_LIST + 2 * N_KIND;
+pub const N_LIST: usize = N_TREE_LIST + 2 * N_SMODEL;
 /// buckets of the squared pixel height: four to the octave, from 1 px^2 to 2^24
 const NB: usize = 96;
 /// plants the first pass keeps for the second (beyond it the second pass walks the chunks again)
@@ -70,7 +89,7 @@ const CAND: usize = 24576;
 const HT: [f32; 4] = [0.86, 1.0, 1.14, 1.3];
 /// numbers of the last pass, for the page (`head_ptr`; src/veg/wire.ts VEG_H): the lists' counts from 0, then these,
 /// right after them (the page writes its own at N_LIST + 6 to + 10; 11 Dec 2026, when 120 models made the counts 544)
-pub const HEAD: usize = 576;
+pub const HEAD: usize = 608;
 const H_THR: usize = N_LIST;
 const H_SHRUB_THR: usize = N_LIST + 3;
 const H_VISITED: usize = N_LIST + 5;
@@ -670,7 +689,7 @@ impl Selector {
             let mut sort = |c: usize, i: usize, t: f32| {
                 let pr = chunks[c].prm[i];
                 let sp = (pr >> 8) & 7;
-                let a = if sp == SHRUB { N_TREE_LIST + (((pr >> 19) & 31) as usize).min(N_KIND - 1) * 2 } else { chunks[c].m[i] as usize * N_RUNG };
+                let a = if sp == SHRUB { N_TREE_LIST + shape(pr) * 2 } else { chunks[c].m[i] as usize * N_RUNG };
                 let mut put = |r: usize| {
                     if tl.len() < room {
                         tl.push((a + r) as u16);
@@ -808,7 +827,7 @@ impl Selector {
         }
         // (the crown lists stay as found: sorting them too, and drawing the rungs nearest first, measured as nothing on
         // the M3 Pro, 0.0 +- 0.2 ms at eye level in the forest, 12 Oct 2026)
-        for a in 0..N_MODEL + N_KIND {
+        for a in 0..N_MODEL + N_SMODEL {
             let l = if a < N_MODEL { a * N_RUNG + R_CARD } else { N_TREE_LIST + (a - N_MODEL) * 2 };
             let (s0, s1) = (self.list_off[l] as usize, self.list_off[l + 1] as usize);
             let tt = &self.tmp_t;

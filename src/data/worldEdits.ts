@@ -767,6 +767,8 @@ export interface WorldEditsData {
   /** bridges as paths of nodes (src/bridges/types.ts; the city's made by tools/roads/bridgeseed.py): the road chunks
    *  build them in place of the pipeline's decks (Quality.bridgePaths) */
   bridges?: BridgeDef[];
+  /** the railway (src/rail/book.ts): what is put on the city's two lines, the lines drawn, and what is changed of the city's crossings */
+  rail?: import('../rail/city').SavedCityRail;
   /** road signs placed in the editor */
   signs?: SignPlace[];
   /** the city's traffic lights moved, turned or taken out (src/traffic/headEdits.ts), by signal site id and the head's

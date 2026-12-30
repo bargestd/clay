@@ -11,6 +11,7 @@ use super::mesh::{Batch, Decal};
 use super::poly::{hi, lo};
 use super::surf::{ROAD_Y, WHITE};
 use crate::walls::hyp;
+use accra_ground::ballast;
 use accra_ground::crossings::{Field, RAIL_TOP};
 use accra_ground::deck::{Deck, Make, FLAG_BANDS};
 use accra_ground::drape::On;
@@ -30,6 +31,8 @@ const TOP: f64 = 0.30;
 const TOP_CAPE: f64 = 0.345;
 const CREST: f64 = 1.6;
 const FOOT: f64 = 2.1;
+/// the toe's tint: laterite dust washed and blown into the lowest stones
+const TOE: [u8; 3] = [206, 172, 138];
 
 /// the banks: the slope's run a metre, how far out a toe may go, how deep it is buried, how far from an abutment the slope is
 /// stone-pitched, the abutment wall's width past the formation, its height over it and its depth, and how low the bank has
@@ -67,7 +70,9 @@ impl Heights {
 
 /// the ballast along a line: on its formation, or on the ground (the crest level with the ground at the line, each foot on
 /// the ground where it stands, a few centimetres into it)
-fn ballast(on: &On, x: Option<&Field>, l: &Line, gauge: f64, ts: &mut Vec<f64>, s: &mut Batch) {
+/// `shaped` (Quality.ballast): each foot out along the bank's own slope to where the ground is (accra_ground::ballast) and
+/// ragged by a hand, the toe dusted by the earth it stands in. Off: as it was
+fn ballast(on: &On, x: Option<&Field>, l: &Line, gauge: f64, shaped: bool, ts: &mut Vec<f64>, s: &mut Batch) {
     let top = if gauge < 1.3 { TOP_CAPE } else { TOP };
     let near = if l.z.is_none() { near_drops(x, &l.p) } else { None };
     let mut prev: Option<[u32; 4]> = None;
@@ -87,9 +92,17 @@ fn ballast(on: &On, x: Option<&Field>, l: &Line, gauge: f64, ts: &mut Vec<f64>, 
             if hold >= q.h { zt = hi(zt, hold); }
         }
         let foot = |o: f64| { let (px, py) = (q.x + q.nx * o, q.y + q.ny * o); (px, py, if l.z.is_some() { h + 0.01 } else { lo(on.h(px, py) - 0.03, zt - 0.05) }) };
-        let (fl, fr) = (foot(FOOT), foot(-FOOT));
-        let cur = [s.v(fl.0, fl.1, fl.2, BALLAST, WHITE), s.v(q.x + q.nx * CREST, q.y + q.ny * CREST, zt, BALLAST, WHITE),
-            s.v(q.x - q.nx * CREST, q.y - q.ny * CREST, zt, BALLAST, WHITE), s.v(fr.0, fr.1, fr.2, BALLAST, WHITE)];
+        let out = |side: f64| {
+            if !shaped || l.z.is_some() { return side * FOOT; }
+            let o = ballast::foot(zt, |o| on.h(q.x + q.nx * side * o, q.y + q.ny * side * o));
+            // (sums of waves with no common length, their phase by the side: no period to see)
+            let a = q.along + side * 37.0;
+            side * (o + 0.07 * (a * 0.83).sin() + 0.05 * (a * 1.97 + 1.3).sin() + 0.03 * (a * 4.31).sin())
+        };
+        let (fl, fr) = (foot(out(1.0)), foot(out(-1.0)));
+        let toe = if shaped { TOE } else { WHITE };
+        let cur = [s.v(fl.0, fl.1, fl.2, BALLAST, toe), s.v(q.x + q.nx * CREST, q.y + q.ny * CREST, zt, BALLAST, WHITE),
+            s.v(q.x - q.nx * CREST, q.y - q.ny * CREST, zt, BALLAST, WHITE), s.v(fr.0, fr.1, fr.2, BALLAST, toe)];
         if let Some(p) = prev { for k in 0..3 { s.quad(p[k], p[k + 1], cur[k + 1], cur[k]); } }
         prev = Some(cur);
     });
@@ -166,8 +179,38 @@ fn formation(on: &On, t: &Terrain, r: &Rec) -> (Line, Vec<f64>) {
     (Line { z: Some(Heights::new(&p, z)), p }, e)
 }
 
+/// The staged lines on the ground opened at the level crossings put on them in the editor (`cuts`: middle and half the way across, m), as the pipeline opens
+/// the city's own at theirs: each line's points outside the circles, its ends on them. Written back over `a`; how many records there are now
+pub fn open_at(a: &mut Vec<f64>, n: usize, cuts: &[[f64; 3]]) -> usize {
+    let (mut o, mut made, mut k) = (Vec::with_capacity(a.len()), 0, 0);
+    for _ in 0..n {
+        let r = read(a, &mut k); let p: Vec<[f64; 4]> = r.q.chunks_exact(4).map(|q| [q[0], q[1], q[2], q[3]]).collect();
+        let mut put = |run: &mut Vec<[f64; 4]>| { if run.len() > 1 { o.extend([r.kind, r.w, r.gauge, run.len() as f64]); o.extend(run.iter().flatten()); made += 1; } run.clear(); };
+        let mut run: Vec<[f64; 4]> = vec![];
+        for w in p.windows(2) {
+            let (d, l2) = ([w[1][0] - w[0][0], w[1][1] - w[0][1]], (w[1][0] - w[0][0]).powi(2) + (w[1][1] - w[0][1]).powi(2)); if l2 < 1e-9 { continue; }
+            // the parts of this piece inside a circle, in order along it
+            let mut gone: Vec<[f64; 2]> = cuts.iter().filter_map(|c| { let e = [w[0][0] - c[0], w[0][1] - c[1]]; let b = (e[0] * d[0] + e[1] * d[1]) / l2; let h = b * b - (e[0] * e[0] + e[1] * e[1] - c[2] * c[2]) / l2; if h <= 0.0 { return None; }
+                let (t0, t1) = ((-b - h.sqrt()).max(0.0), (-b + h.sqrt()).min(1.0)); (t1 > t0).then_some([t0, t1]) }).collect(); gone.sort_by(|x, y| x[0].total_cmp(&y[0]));
+            let on = |t: f64| [w[0][0] + d[0] * t, w[0][1] + d[1] * t, w[0][2] + (w[1][2] - w[0][2]) * t, w[0][3]];
+            let mut t = 0.0; for g in gone { if g[0] > t { if run.is_empty() { run.push(on(t)); } run.push(on(g[0])); } put(&mut run); t = f64::max(t, g[1]); }
+            if t < 1.0 { if run.is_empty() { run.push(on(t)); } run.push(w[1]); }
+        }
+        put(&mut run);
+    }
+    *a = o; made
+}
+#[cfg(test)]
+#[test]
+fn opened() {
+    let line = [30.0, 0.0, 1.435, 3.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 30.0, 0.0, 0.0, 0.0];
+    let mut a = line.to_vec(); assert_eq!(open_at(&mut a, 1, &[[12.0, 1.0, 5.0]]), 2); let h = 24f64.sqrt();
+    assert_eq!(a[3], 2.0); assert!((a[8] - (12.0 - h)).abs() < 1e-9 && (a[12 + 4] - (12.0 + h)).abs() < 1e-9 && a[a.len() - 4] == 30.0);
+    let mut a = line.to_vec(); assert_eq!(open_at(&mut a, 1, &[[100.0, 0.0, 5.0]]), 1); assert_eq!(a, line); let mut a = line.to_vec(); assert_eq!(open_at(&mut a, 1, &[[15.0, 0.0, 40.0]]), 0);
+}
+
 /// `n` staged records: each span, bank or line on the ground with its ballast
-pub fn beds(place: &Place, t: &Terrain, x: Option<&Field>, a: &[f64], n: usize, ts: &mut Vec<f64>, s: &mut Batch) {
+pub fn beds(place: &Place, t: &Terrain, x: Option<&Field>, a: &[f64], n: usize, shaped: bool, ts: &mut Vec<f64>, s: &mut Batch) {
     let (on, mut k) = (place.on, 0);
     for _ in 0..n {
         let r = read(a, &mut k);
@@ -182,7 +225,7 @@ pub fn beds(place: &Place, t: &Terrain, x: Option<&Field>, a: &[f64], n: usize, 
             }
             Some(z) => bank(on, &r, &l.p, z, &e, s),
         }
-        ballast(on, x, &l, r.gauge, ts, s);
+        ballast(on, x, &l, r.gauge, shaped, ts, s);
     }
 }
 

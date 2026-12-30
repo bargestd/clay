@@ -103,7 +103,7 @@ def main():
     C, N, F = atlas("shrub_col.webp"), atlas("shrub_nrm.webp"), flowers()
     unit = m["unit"]
     strip, info = [], []
-    for k, K in enumerate(m["kinds"]):
+    for k, K in enumerate(m["kinds"][:32]):          # (the other shapes of a kind are drawn as it is, so far off)
         s = lambda part, w: S[f"{K['name']}_near_{part}"].reshape(-1, w)
         P, uv, x, I = s("pos", 4)[:, :3] / float(unit), s("uv", 2) / np.array([65535.0, 4096.0]), s("leaf", 4), s("idx", 3)
         P = P - [0, K["crown"]["centre"][1], 0]

@@ -29,8 +29,7 @@ function modelBytes(m: LandmarkMesh): number {
 
 const sphere = (s: [number, number, number, number]) => new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]);
 
-/** A part's geometry over the worker's buffers; its attributes are added to `bufs`, the model's upload list (the trains'
- *  models too: src/rail/trains.ts). */
+/** A part's geometry over the worker's buffers; its attributes are added to `bufs`, the model's upload list. */
 export function geometry(p: LandmarkPart, glass: boolean, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   const set = (name: string, a: THREE.BufferAttribute) => { g.setAttribute(name, a); bufs.push(a); };

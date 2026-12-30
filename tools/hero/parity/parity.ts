@@ -1,4 +1,4 @@
-// Every landmark model, full, low and what cars hit, and the trains, through the Rust builder the workers use
+// Every landmark model, full, low and what cars hit, through the Rust builder the workers use
 // (src/gen/landmarkKernel.ts) and the TypeScript one (src/gen/landmark.ts), on the game's own terrain, compared bit for
 // bit: vertex attributes, instance matrices, bounding spheres, triangle counts. And the TypeScript's against the loader
 // it replaced in Oct 2026 (./reference.ts: three's GLTFLoader and the old conversion), value for value; the looks made
@@ -126,9 +126,6 @@ function later(glb: ArrayBuffer): boolean {
     || [...s.parts, ...s.shapes.flat()].some(({ look: l }) => !l.glass && !l.clear && (l.a >= FIN.gravel || LATER.has(l.a)));
 }
 
-/** the trains' models (src/rail/trains.ts), read on level ground */
-const TRAIN_FILES = ['pesa-car-g', 'pesa-car-r', 'pesa-car-g-far', 'pesa-car-r-far', 'bogie-1435', 'bogie-1067'];
-
 /** the kernel's memory (bytes) with nothing built yet, and after the last model: what a worker that builds them holds on to */
 let held = [0, 0];
 
@@ -139,8 +136,7 @@ async function run(): Promise<Row[]> {
   const terrain = new TerrainSampler(await terrainData(manifest));
   const rows: Row[] = [], size = (): number => (genKernel.wasm_memory() as WebAssembly.Memory).buffer.byteLength;
   held = [size(), 0];
-  const jobs = [...LANDMARKS.flatMap((entry) => [...new Set([entry.file, entry.low, entry.col])].filter((f): f is string => !!f).map((file) => ({ file, entry: entry as LandmarkEntry | null }))),
-    ...TRAIN_FILES.map((f) => ({ file: `rail/${f}.glb`, entry: null }))];
+  const jobs = [...LANDMARKS.flatMap((entry) => [...new Set([entry.file, entry.low, entry.col])].filter((f): f is string => !!f).map((file) => ({ file, entry: entry as LandmarkEntry | null })))];
   const level = { heightAt: () => 0 } as unknown as TerrainSampler;
   for (const { file, entry } of jobs) {
     const notes: string[] = [], row: Row = { file, ok: false, old: null, notes, tris: 0, instances: 0 };

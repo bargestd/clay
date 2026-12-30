@@ -616,6 +616,24 @@ export default function ToolOptions() {
         <Hint>click along the ground · Enter or a double-click ends it, Esc drops it, Backspace takes a point back · a pole or a tower on each point, and more between them where they are too far apart · then its nodes reshape it, the gizmo moves and turns it, Properties sets its spacing, height and pole</Hint>
       </>
     );
+  } else if (tool === 'place.rail') {
+    // Accra Flight: the railway (src/editor/modules/rail.tsx)
+    content = (
+      <>
+        <span className="to-name">railway</span>
+        <KindButton tool="place.rail" value={t.railKind} onChange={(v) => t.set({ railKind: v })} />
+        <Hint>click by a railway line, on the side it is to stand: it goes to the nearest place on the line · the gizmo moves it along the line, Properties has the rest</Hint>
+      </>
+    );
+  } else if (tool === 'rail.draw') {
+    content = (
+      <>
+        <span className="to-name">railway line</span>
+        <MiniSelect label="Track" value={t.railTrack} options={[{ value: 'new', label: 'New, standard gauge' }, { value: 'old', label: 'Old, narrow' }, { value: 'buried', label: 'Old, sunk in earth' }]} onChange={(v) => t.set({ railTrack: v })} />
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click along the ground, a node at each bend · Enter or a double-click ends it, Esc drops it, Backspace takes a point back · each bend's radius, its buffers and its top speed in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.substation') {
     content = (
       <>

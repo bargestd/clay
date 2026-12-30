@@ -98,6 +98,19 @@ export class Edits {
         wasm.edits_road_mask(this.__wbg_ptr, ptr0, len0, q, ptr1, len1, ptr2, len2);
     }
     /**
+     * Where the city's own plants of the next chunk do not stand: on a station's plot or a platform (`plots`: nine numbers each, src/rail/laid.ts `clear`, of which the
+     * first six are read) and on a track (`tracks`: x0, y0, x1, y1). What is planted by hand stands where it was put. Taken by one `edit`, then forgotten
+     * @param {Float64Array} plots
+     * @param {Float64Array} tracks
+     */
+    set_clear(plots, tracks) {
+        const ptr0 = passArrayF64ToWasm0(plots, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(tracks, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.edits_set_clear(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * four floats a tree's model and a shrub's kind: radius, base and top at scale 1, leaf
      * @param {Float32Array} models
      * @param {Float32Array} shrubs

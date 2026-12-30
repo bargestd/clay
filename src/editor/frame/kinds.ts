@@ -1,6 +1,7 @@
 // The kinds of a tool that makes several things, each with its own icon, as the toolbox, the options bar, the panes
 // and Find any tool show them (Kobina, 26 Dec 2026: the bridge tools were fewer than the drawing's): `<tool>=<kind>`.
 // Which kind a tool makes next is the tool's own setting (src/editor/tools.ts); taking a kind sets it and arms the tool.
+import { THINGS } from '../../rail/book';
 import { useEditor } from '@sculptor/state/store';
 import { CATEGORIES } from '../../gen/place/kinds';
 import { TOWERS, type TowerKind } from '../../render/grid/doc';
@@ -10,7 +11,7 @@ import { hasIcon } from '@sculptor/ui/icons';
 import { useTools, type ToolSettings } from '../tools';
 
 export interface Kind { value: string; name: string; /** beside other tools' kinds, where its own name says too little */ long?: string; icon: string; hint?: string }
-interface Kinds { /** what is being chosen */ label: string; list: Kind[]; key: 'bridgeDeck' | 'clayBridge' | 'bridgeStyle' | 'interForm' | 'buildingCategory' | 'lineKind' | 'yardKind'; /** a press makes one, with no click on the ground */ act?: () => void }
+interface Kinds { /** what is being chosen */ label: string; list: Kind[]; key: 'bridgeDeck' | 'clayBridge' | 'bridgeStyle' | 'interForm' | 'buildingCategory' | 'lineKind' | 'yardKind' | 'railKind'; /** a press makes one, with no click on the ground */ act?: () => void }
 
 const FOOT: Record<FootbridgeStyle, string> = { arch: 'g:farch', truss: 'g:ftruss', steel: 'g:fsteel', girder: 'g:fgirder', slim: 'g:fslim', box: 'g:fbox' };
 
@@ -44,6 +45,9 @@ export const KINDS: Readonly<Record<string, Kinds>> = {
   'place.powerline': { label: 'Line', key: 'lineKind', list: [{ value: 'poles', name: 'Street poles', long: 'Street power line', icon: 'place.powerline', hint: 'timber poles along a street, 40 m apart; Properties has concrete and the rest' },
     ...(Object.keys(TOWERS) as TowerKind[]).map((k) => ({ value: k, name: TOWERS[k].label, long: `Steel towers: ${TOWERS[k].label.toLowerCase()}`, icon: TOWER[k],
       hint: `${TOWERS[k].height_m} m steel towers, up to ${TOWERS[k].span_m} m apart, ${TOWERS[k].wires}` }))] },
+  'place.rail': { label: 'What', key: 'railKind', list: [
+    { value: 'crossing', name: 'Vehicle crossing', long: 'Railway crossing', icon: 'g:railcross', hint: 'where a road crosses the track: its panels, barriers or booms, lights, signs and lines, worked by the trains' },
+    ...Object.entries(THINGS).map(([value, t]) => ({ value, name: t.label, long: `Railway: ${t.label.toLowerCase()}`, icon: value === 'station' || value === 'platform' || value === 'stop' ? 'g:station' : 'g:signal', hint: t.is }))] },
   'place.substation': { label: 'Kind', key: 'yardKind', list: [
     { value: 'open', name: 'Open, 161 kV', long: 'Substation, 161 kV', icon: 'g:substation', hint: 'big transformers, tall gantries lines come in over, a mesh fence' },
     { value: 'street', name: 'Neighbourhood, 33 kV', long: 'Substation, 33 kV', icon: 'g:substation', hint: 'small transformers, lines by cable, a block wall' },

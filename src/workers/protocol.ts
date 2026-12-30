@@ -55,6 +55,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** the railway's sleepers and rails modelled round the camera (Quality.track, src/rail/track.ts): left out of the road detail */ track?: boolean;
   /** the level crossings' tables (Quality.railCrossings, src/rail/crossings.ts): read from rail/crossings.json and laid in the road detail */ crossings?: boolean;
+  /** the railways' ballast on its own slope to the ground (Quality.ballast above 0) */ ballast?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
   /** every tree sheds the default leaves (Quality.leaves and leafTrees) */ leafTrees?: boolean;
   /** for the look checks: every tree drawn as this model (src/veg/eden.gen.ts VEG_TREE_MODELS; ?vegmodel=N), -1 as dealt; plus (tone + 1) * 128 with ?vegtone=T */ vegSlot?: number;
@@ -105,7 +106,9 @@ export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
   /** while blocks are isolated in the editor: the only blocks whose plants are made (the rest come back empty) */
   only?: string[] | null;
   /** the drains and hedges drawn in the editor, when they changed (absent: as they were) */
-  lines?: LinesData }
+  lines?: LinesData;
+  /** the railway drawn and changed in the editor, when it changed (src/rail/crossings.ts RailMade; null: none; absent: as it was) */
+  rail?: import('../rail/crossings').RailMade | null }
 /** the roads drawn in the editor (Clay road entities), to mesh with flight-sim's road system (src/workers/drawnRoads.ts) */
 export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[];
   /** in the city's materials (Quality.drawnLook), with road wear (absent: Clay's look) */
@@ -126,13 +129,10 @@ export interface GenRoadLive { type: 'roadLive'; chunks: Record<string, string> 
 /** the yards' plants off, or back as the preset has them, in the chunks made from now on (the cost driver's live A/B,
  *  tools/looks/yardplantsprof.mjs, through AccraApi.yardShare; src/gen/yardPlants.ts) */
 export interface GenYardShare { type: 'yardShare'; on: boolean }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenRamps | GenRoadLooks | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers | GenRoadLive | GenYardShare;
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenRamps | GenRoadLooks | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenBridges | GenBarriers | GenRoadLive | GenYardShare;
 /** the bridges (src/bridges, world.json `bridges`): the road chunks build them in place of the old decks; all of them at
  *  load, then the ones the editor changes (src/bridges/types.ts BridgeUpdate) */
 export interface GenBridges extends BridgeUpdate { type: 'bridges' }
-/** a model (a GLB in the landmarks' form) read into a landmark's parts on flat ground, in its own axes, for the main
- *  thread to place where it likes (the trains: src/rail/trains.ts) */
-export interface GenModel { type: 'model'; id: number; file: string }
 
 export interface GenChunkResult {
   type: 'chunk';
@@ -169,7 +169,6 @@ export interface GenChunkResult {
 export interface GenError { type: 'error'; id: number; message: string }
 export interface GenCancelled { type: 'cancelled'; id: number }
 export interface GenDrawnRoadsResult { type: 'drawnRoads'; id: number; result: DrawnRoadsResult | null; ms: number; message?: string }
-export interface GenModelResult { type: 'model'; id: number; model: LandmarkMesh | null; message?: string }
 export type GenResponse = GenChunkResult | GenError | GenCancelled;
 
 export interface WorldInit {

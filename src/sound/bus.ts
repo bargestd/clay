@@ -17,7 +17,7 @@ export const E = { id: 0, kind: 1, seed: 2, speed: 3, acc: 4, rpm: 5, gear: 6, d
 /** with EF.rpm the record's revs and gear are the physics', and `acc` is the throttle */
 export const EF = { rpm: 1, own: 2, off: 4, brake: 8 } as const;
 /** the vehicles' kinds: the street's roles (wasm/accra-sim lib.rs M_*) */
-export const K = { sedan: 0, hatch: 1, suv: 2, pickup: 3, trotro: 4, truck: 5, bus: 6, moto: 7 } as const;
+export const K = { sedan: 0, hatch: 1, suv: 2, pickup: 3, trotro: 4, truck: 5, bus: 6, moto: 7, train: 8 } as const;
 
 export const SHOT_REC = 9;
 export const SHOT_RING = 64;
@@ -25,13 +25,16 @@ export const SH = {
   crash: 1, glass: 2, body: 3, fall: 4, shove: 5, scuffle: 6, grunt: 7, shout: 8, argue: 9, gasp: 10, clang: 11, wood: 12,
   leaves: 13, starter: 14, door: 15, horn: 16, bump: 17,
   /** into the water: something small; a hand, a fish (param to 1) or a body (over 1); a rod swung, a line breaking, a fish slapping about */
+  /** air let go: a train's brakes, its doors */
+  air: 23,
   plop: 18, splash: 19, cast: 20, snap: 21, flop: 22,
 } as const;
 /** what runs on for as long as it is written (wasm/accra-audio run.rs): which, how fast against its recording, how loud, how far, from which side */
 export const RUN_CAP = 4;
 export const RUN_REC = 5;
 export const R = { what: 0, rate: 1, level: 2, dist: 3, pan: 4 } as const;
-export const RUN = { reel: 1, runs: 2, cast: 3 } as const;
+/** (4 on a train's: wheels rolling, brakes squealing, the horn, the driver's buzzer, the doors' warning) */
+export const RUN = { reel: 1, runs: 2, cast: 3, roll: 4, squeal: 5, horn: 6, buzz: 7, warn: 8 } as const;
 
 export const HDR = { streetSeq: 0, gameSeq: 1, shots: 2, streetShots: 3, pageShots: 4 } as const;
 const HDR_LEN = 8;

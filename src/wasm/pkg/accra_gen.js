@@ -2810,6 +2810,14 @@ export class RoadKernel {
         return ret !== 0;
     }
     /**
+     * @param {number} n
+     * @returns {number}
+     */
+    open_rails(n) {
+        const ret = wasm.roadkernel_open_rails(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+    /**
      * how many numbers the last answer has
      * @returns {number}
      */
@@ -2859,6 +2867,15 @@ export class RoadKernel {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.roadkernel_paint(this.__wbg_ptr, g.__wbg_ptr, n, hw, kind, seed, across, centre, looks.__wbg_ptr, ptr0, len0, base, keep);
         return ret >>> 0;
+    }
+    /**
+     * the city's railways opened from now on at these places (middle x, y and half the way across), and `n` staged lines on the ground opened at them: how many they are then
+     * @param {Float64Array} rows
+     */
+    rail_cuts(rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_rail_cuts(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * the speed ramps' looks from now on (src/workers/protocol.ts GenRamps: x, y, high, top, slope, across each)
@@ -2926,6 +2943,13 @@ export class RoadKernel {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.roadkernel_scatter(this.__wbg_ptr, g.__wbg_ptr, density, seed, fresh, puddles, looks.__wbg_ptr, ptr0, len0, base, keep);
         return ret >>> 0;
+    }
+    /**
+     * the ballast shaped from now on, or as it was (Quality.ballast)
+     * @param {boolean} on
+     */
+    shape_ballast(on) {
+        wasm.roadkernel_shape_ballast(this.__wbg_ptr, on);
     }
     /**
      * ... and its plain sleepers and rails

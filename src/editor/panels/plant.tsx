@@ -8,7 +8,7 @@ import { SPECIES_NAMES, hashOf, recOf } from '../ext/plants/module';
 import { VEG_BEND_MAX, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SSTEP } from '../../veg/species';
 import { vegTreeAt } from '../../veg/dealt';
 import { vegBendAt, vegYawOf } from '../../gen/vegetation';
-import { SHRUB_NAMES, SHRUB_SCALE, SHRUB_SP } from '../../veg/shrubs';
+import { SHRUB_HELICONIA, SHRUB_NAMES, STRELITZIA_TONE, SHRUB_SCALE, SHRUB_SP } from '../../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../../veg/shrubs.gen';
 
 const TONES = ['Green', 'Darker green', 'Lighter green', 'Yellow-green', 'Yellow flowers', 'Pink flowers', 'White flowers', 'Red flowers (flamboyant)'];
@@ -33,7 +33,7 @@ export function plantsPanel(e: EntityBase): Items {
       // (Kobina, 28 Oct 2026: sixteen shrubs, "all shapes and colors"; each kind's tones are its own flower and leaf colours)
       ...(shrub ? [select('Kind', String(r.kind ?? -1), [{ value: '-1', label: 'Its own' }, ...SHRUB_NAMES.map((n, i) => ({ value: String(i), label: n }))],
         (v) => setDataStep(e.id, 'kind', +v < 0 ? undefined : +v, 'Shrub kind'))] : []),
-      select(shrub ? 'Colour' : 'Tone', String(r.tone), (shrub ? TONES.map((_, i) => `Colour ${i + 1}`) : TONES).map((n, i) => ({ value: String(i), label: n })), (v) => setDataStep(e.id, 'tone', +v, 'Tone')),
+      select(shrub ? 'Colour' : 'Tone', String(r.tone), (shrub ? TONES.map((_, i) => (r.kind === SHRUB_HELICONIA && i >= STRELITZIA_TONE ? `Bird of paradise ${i - STRELITZIA_TONE + 1}` : `Colour ${i + 1}`)) : TONES).map((n, i) => ({ value: String(i), label: n })), (v) => setDataStep(e.id, 'tone', +v, 'Tone')),
       buttons(
         button(e.visible ? 'Hide' : 'Show', () => { const st = useEditor.getState(); st.pushHistory(e.visible ? 'Hide plant' : 'Show plant'); st.updateEntity(e.id, { visible: !e.visible }); }),
         button('Delete', () => useEditor.getState().removeEntities([e.id])),

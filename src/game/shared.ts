@@ -210,6 +210,8 @@ export type GameRequest =
   | { type: 'masts'; r: Float32Array }
   /** the high-voltage grid's towers and yards, as the masts (wasm/accra-grid solids) */
   | { type: 'grid'; r: Float32Array }
+  /** the railway's stations, as the masts (wasm/accra-train solids) */
+  | { type: 'rail'; r: Float32Array }
   /** the market stands placed in the editor, their solids as PRIM_REC in the city's metres (wasm/accra-trade solids) */
   | { type: 'trade'; r: Float32Array }
   /** the city's own market stands are other than they were (opened, shut, edited, or here at last): every chunk's are

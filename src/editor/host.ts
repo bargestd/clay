@@ -32,6 +32,7 @@ import type { Weather } from '../render/weather';
 import type { GroundPaint } from '../render/groundPaint';
 import type { TurfMap } from '../render/turfMap';
 import type { PowerLines } from '../render/powerLines';
+import type { CityRail } from '../rail/city';
 import type { Tunnels } from '../render/tunnels';
 import type { Fx } from '../render/fx';
 import type { Ambience } from '../sound/ambience';
@@ -121,6 +122,9 @@ export interface EditorHost {
   floods(): import('../render/shore/boats').Floods | null;
   /** the power lines placed in the editor, as the game draws them (src/render/powerLines.ts), made the first time asked */
   powerLines(): Promise<PowerLines>;
+  /** the railway (src/rail/city.ts): once it is in, or null where this quality has none; and as it is now */
+  rail(): Promise<CityRail | null>;
+  railNow(): CityRail | null;
   /** the tunnels placed in the editor, as the game draws them (src/render/tunnels.ts), made the first time asked */
   tunnels(): Promise<Tunnels>;
   /** the weather (src/render/weather.ts: rain, wet, harmattan dust, lightning), made the first time asked */
@@ -202,7 +206,7 @@ export interface EditorHost {
   flyTo(x: number, y: number, agl?: number, back?: number): void;
   /** fly to a bookmark's own overview */
   flyToBookmark(id: string): void;
-  /** fly to train `i` (src/rail/trains.ts), beside the track where it will be when the camera arrives; false while the
+  /** fly to train `i` (src/rail/city.ts), beside the track where it will be when the camera arrives; false while the
    *  trains are not loaded (Quality.trains 0) */
   flyToTrain(i: number): boolean;
   /** the canvas was moved or resized by the editor's layout */

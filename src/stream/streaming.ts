@@ -170,7 +170,7 @@ class CellIndex {
  * that is never drawn (its material is not visible: no program, no draw call) holds this frame's share of buffers,
  * and the real geometry, made of the same attribute objects, later finds them uploaded.
  */
-class Stager {
+export class Stager {
   private readonly geo = new THREE.BufferGeometry();
   readonly mesh: THREE.Mesh;
   private n = 0;

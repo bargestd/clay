@@ -1558,6 +1558,156 @@ export class Hearing {
 if (Symbol.dispose) Hearing.prototype[Symbol.dispose] = Hearing.prototype.free;
 
 /**
+ * a world with a piece of ground and one train in it: the playground's
+ */
+export class WreckYard {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WreckYardFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wreckyard_free(ptr, 0);
+    }
+    /**
+     * a bed of ballast along a line: east, north and the rails' top at each of its points; `half` its top's half width
+     * @param {Float64Array} line
+     * @param {number} half
+     */
+    bed(line, half) {
+        const ptr0 = passArrayF64ToWasm0(line, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wreckyard_bed(this.__wbg_ptr, ptr0, len0, half);
+    }
+    /**
+     * something that stands: its middle (east, north, up), its half sizes along, up and across, its turn round up (rad, counterclockwise)
+     * @param {number} east
+     * @param {number} north
+     * @param {number} up
+     * @param {number} along
+     * @param {number} high
+     * @param {number} wide
+     * @param {number} turn
+     */
+    block(east, north, up, along, high, wide, turn) {
+        wasm.wreckyard_block(this.__wbg_ptr, east, north, up, along, high, wide, turn);
+    }
+    /**
+     * @returns {number}
+     */
+    cars_ptr() {
+        const ret = wasm.wreckyard_cars_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    clear() {
+        wasm.wreckyard_clear(this.__wbg_ptr);
+    }
+    /**
+     * the ground: `n` x `n` heights `cell` m apart, from its north-west corner (east, north), rows southwards; and what was there before is gone
+     * @param {number} east
+     * @param {number} north
+     * @param {number} n
+     * @param {number} cell
+     * @param {Float32Array} h
+     */
+    ground(east, north, n, cell, h) {
+        const ptr0 = passArrayF32ToWasm0(h, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wreckyard_ground(this.__wbg_ptr, east, north, n, cell, ptr0, len0);
+    }
+    /**
+     * its hardest knock since this was last asked (m/s)
+     * @returns {number}
+     */
+    jolt() {
+        const ret = wasm.wreckyard_jolt(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * a wreck as it was saved, lying still
+     * @param {Float32Array} cars
+     * @param {number} mass
+     */
+    lie(cars, mass) {
+        const ptr0 = passArrayF32ToWasm0(cars, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wreckyard_lie(this.__wbg_ptr, ptr0, len0, mass);
+    }
+    constructor() {
+        const ret = wasm.wreckyard_new();
+        this.__wbg_ptr = ret;
+        WreckYardFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the train let go of: its cars' matrices (32), its weight (kg), its speed along the green car (m/s), what took it off, the bend it was in (thrown_by)
+     * @param {Float32Array} cars
+     * @param {number} mass
+     * @param {number} speed
+     * @param {number} how
+     * @param {number} bend
+     * @param {number} seed
+     */
+    off(cars, mass, speed, how, bend, seed) {
+        const ptr0 = passArrayF32ToWasm0(cars, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wreckyard_off(this.__wbg_ptr, ptr0, len0, mass, speed, how, bend, seed);
+    }
+    /**
+     * @returns {number}
+     */
+    over() {
+        const ret = wasm.wreckyard_over(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {boolean}
+     */
+    rest() {
+        const ret = wasm.wreckyard_rest(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    speed() {
+        const ret = wasm.wreckyard_speed(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * its cars' matrices, its weight, its speed along x, y, z, its turn round up and over its side (rad/s)
+     * @param {Float32Array} cars
+     * @param {number} mass
+     * @param {number} vx
+     * @param {number} vy
+     * @param {number} vz
+     * @param {number} spin
+     * @param {number} roll
+     */
+    start(cars, mass, vx, vy, vz, spin, roll) {
+        const ptr0 = passArrayF32ToWasm0(cars, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wreckyard_start(this.__wbg_ptr, ptr0, len0, mass, vx, vy, vz, spin, roll);
+    }
+    /**
+     * @param {number} dt
+     */
+    step(dt) {
+        wasm.wreckyard_step(this.__wbg_ptr, dt);
+    }
+    /**
+     * @returns {boolean}
+     */
+    whole() {
+        const ret = wasm.wreckyard_whole(this.__wbg_ptr);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) WreckYard.prototype[Symbol.dispose] = WreckYard.prototype.free;
+
+/**
  * tunable `k`'s value now (NaN: no such tunable)
  * @param {number} k
  * @returns {number}
@@ -1633,6 +1783,9 @@ const GameFinalization = (typeof FinalizationRegistry === 'undefined')
 const HearingFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_hearing_free(ptr, 1));
+const WreckYardFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wreckyard_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {

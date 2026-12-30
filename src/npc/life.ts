@@ -43,6 +43,8 @@ export interface LifeOptions {
   dataRoot: string; terrain: TerrainData;
   /** the bridges (src/bridges): where one carries a road, its lanes take the deck's height */
   bridges?: BridgeDef[];
+  /** the railway drawn and changed in the editor (src/rail/crossings.ts RailMade): its crossings are shut and driven over with the city's */
+  rail?: import('../rail/crossings').RailMade | null;
   /** the ground laid flat under the roads (the road chunks' tiles as they are now; each change follows by bed()) */
   bed?: RoadBed;
   /** the layer its meshes are drawn on (the lighting's reflection probes leave one layer out: nothing that moves belongs in them) */
@@ -691,7 +693,7 @@ export class StreetLife {
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), ...(ppl ? { motions: { table: ppl.motions.table, seats: ppl.motions.seats, looks: ppl.motions.looks, frames: ppl.motions.frames } } : {}), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}),
       // (the level crossings' tables: the wheels and feet ride them, src/rail/crossings.ts)
-      ...(this.o.q.railCrossings > 0 ? { crossings: true } : {}),
+      ...(this.o.q.railCrossings > 0 ? { crossings: true, rail: this.o.rail ?? null } : {}),
       // (the beaches' quads: beach-rides.json; none ridden without their riders)
       ...(veh?.quad ? { rides: { model: veh.quad.m, most: riders ? q.beachRides : 0 } } : {}),
       // (whose lamps light the street at night, and which vehicles the camera can see: chosen there)
@@ -935,6 +937,8 @@ export class StreetLife {
   headlights: Headlights | null = null;
   private gpuBytes = 0;
 
+  /** a train taken by the player, for the crossings it comes to (src/rail/city.ts); -1: none */
+  railHeld(i: number, s: number, v: number): void { this.worker?.postMessage({ type: 'railHeld', i, s, v }); }
   /** the drivers at the wheel (Quality.lifeDriver; the V key): drawn or not. The near windows close by the drivers' range
    *  while they are drawn (a driver ends where the glass is closed), and by their own range when not */
   setDrivers(on: boolean): void {

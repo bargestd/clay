@@ -1358,6 +1358,352 @@ export class StreetGround {
 }
 if (Symbol.dispose) StreetGround.prototype[Symbol.dispose] = StreetGround.prototype.free;
 
+export class Timetable {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TimetableFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_timetable_free(ptr, 0);
+    }
+    /**
+     * the next `n` calls at the stop nearest to `at` m: for each when it arrives, when it leaves, and which way it goes on (1 up its route, -1 down it)
+     * @param {number} i
+     * @param {number} at
+     * @param {number} t
+     * @param {number} n
+     * @returns {Float64Array}
+     */
+    calls(i, at, t, n) {
+        const ret = wasm.timetable_calls(this.__wbg_ptr, i, at, t, n);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    count() {
+        const ret = wasm.timetable_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how far open its doors are at `t` (0 to 1): from 2 s after it stops, shut 3 s before it goes, two seconds each way. Running: 0
+     * @param {number} i
+     * @param {number} t
+     * @returns {number}
+     */
+    doors(i, t) {
+        const ret = wasm.timetable_doors(this.__wbg_ptr, i, t);
+        return ret;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    flags() {
+        const ret = wasm.timetable_flags(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * train `i` is driven by the player: where it is and how fast (m/s, up its route), in place of its timetable; none (-1): all as timed
+     * @param {number} i
+     * @param {number} s
+     * @param {number} v
+     */
+    hold(i, s, v) {
+        wasm.timetable_hold(this.__wbg_ptr, i, s, v);
+    }
+    /**
+     * the routes' trains (routes.json's order; each its gauge, samples, how many stations, and their places in m; `step` m a sample): 002 at the line's speed, 100 km/h, the second on
+     * the old line held to 50; the joint is kept a train's half-length from the ends
+     * @param {number} step
+     * @param {Float64Array} rows
+     */
+    constructor(step, rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.timetable_new(step, ptr0, len0);
+        this.__wbg_ptr = ret;
+        TimetableFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * where train `i`'s joint is along its route at `t` (s on the scene's clock)
+     * @param {number} i
+     * @param {number} t
+     * @returns {number}
+     */
+    place(i, t) {
+        const ret = wasm.timetable_place(this.__wbg_ptr, i, t);
+        return ret;
+    }
+    /**
+     * The crossings' flags at `t` (1: a train is coming within the crossing's warning, is on it or has not cleared it; 2: and is within NEAR seconds of it, or on it); true if any changed. It is on the
+     * road from its nose at `rs - half` until its tail is past `rs + half`, 2 m more each way (a point at `rs` alone opened a wide road, Beach Road's 28 m, with the train's tail on half of it).
+     * Its sweep from now to `warn` seconds on is taken: it never turns round inside one (it stands at an end for TURN s)
+     * @param {number} t
+     * @returns {boolean}
+     */
+    step(t) {
+        const ret = wasm.timetable_step(this.__wbg_ptr, t);
+        return ret !== 0;
+    }
+    /**
+     * when it next stands at each of its stops (s on the scene's clock, the nearest such time not yet over), in its stops' order; and how long a stop is at the least
+     * @param {number} i
+     * @returns {Float64Array}
+     */
+    stops(i) {
+        const ret = wasm.timetable_stops(this.__wbg_ptr, i);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * the crossings to shut: each its route (-1: no train runs), the road's middle along it (m), half the road's extent along the track, how long before a train it is shut (s)
+     * @param {Int16Array} route
+     * @param {Float64Array} rs
+     * @param {Float32Array} half
+     * @param {Float32Array} warn
+     */
+    watch(route, rs, half, warn) {
+        const ptr0 = passArray16ToWasm0(route, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(rs, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(half, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(warn, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.timetable_watch(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * the way it goes then (1 up its route, -1 down it); standing, the way it will leave
+     * @param {number} i
+     * @param {number} t
+     * @returns {number}
+     */
+    way(i, t) {
+        const ret = wasm.timetable_way(this.__wbg_ptr, i, t);
+        return ret;
+    }
+}
+if (Symbol.dispose) Timetable.prototype[Symbol.dispose] = Timetable.prototype.free;
+
+export class TrackPick {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TrackPickFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_trackpick_free(ptr, 0);
+    }
+    /**
+     * A line of the file: `head` its gauge, length, first sample (x, y), band, steel and gone; `dx`, `dy` centimetres from the
+     * sample before; `up` its lifted stretches (first sample, how many, their centimetres); `kinds` (first sample, kind) and
+     * `cuts` (from, to in m) by stretch
+     * @param {Float64Array} head
+     * @param {Int32Array} dx
+     * @param {Int32Array} dy
+     * @param {Int32Array} up
+     * @param {Float64Array} kinds
+     * @param {Float64Array} cuts
+     */
+    add(head, dx, dy, up, kinds, cuts) {
+        const ptr0 = passArrayF64ToWasm0(head, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(dx, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(dy, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(up, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF64ToWasm0(kinds, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(cuts, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        wasm.trackpick_add(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5);
+    }
+    /**
+     * the rows already filled that a box, grown by `pad`, touches, filled again (their ground changed); how many
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {number} pad
+     * @param {boolean} feet
+     * @returns {number}
+     */
+    again(x0, y0, x1, y1, pad, feet) {
+        const ret = wasm.trackpick_again(this.__wbg_ptr, x0, y0, x1, y1, pad, feet);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    counts() {
+        const ret = wasm.trackpick_counts(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    data_ptr() {
+        const ret = wasm.trackpick_data_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    feet_ptr() {
+        const ret = wasm.trackpick_feet_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * every line is in: the pieces by cell; how many rows
+     * @returns {number}
+     */
+    made() {
+        const ret = wasm.trackpick_made(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the rows the last call filled; their samples, and the feet of their ballast (ROW x 4 numbers a row)
+     * @returns {Uint32Array}
+     */
+    needed() {
+        const ret = wasm.trackpick_needed(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {GroundTerrain} t
+     * @param {RailCrossings | null} [crossings]
+     */
+    constructor(t, crossings) {
+        _assertClass(t, GroundTerrain);
+        let ptr0 = 0;
+        if (!isLikeNone(crossings)) {
+            _assertClass(crossings, RailCrossings);
+            ptr0 = crossings.__destroy_into_raw();
+        }
+        const ret = wasm.trackpick_new(t.__wbg_ptr, ptr0);
+        this.__wbg_ptr = ret;
+        TrackPickFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the batches' arrays, one after another (BATCHES x 3 x CAP x 4)
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.trackpick_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The pieces within `far` of the camera (its height over its own ground `agl`) into the batches, positions from (ox, oy): level 0 within `near`, 1 within `mid`,
+     * 2 within `far`, the loose stones within `stones`; and the rows they need that no pick had yet, filled (`needed`)
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} cz
+     * @param {number} agl
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} near
+     * @param {number} mid
+     * @param {number} far
+     * @param {number} stones
+     */
+    pick(cx, cy, cz, agl, ox, oy, near, mid, far, stones) {
+        wasm.trackpick_pick(this.__wbg_ptr, cx, cy, cz, agl, ox, oy, near, mid, far, stones);
+    }
+}
+if (Symbol.dispose) TrackPick.prototype[Symbol.dispose] = TrackPick.prototype.free;
+
+/**
+ * a piece for the page, read once
+ */
+export class TrackPiece {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TrackPieceFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_trackpiece_free(ptr, 0);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    colours() {
+        const ret = wasm.trackpiece_colours(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * (no piece has 65,536 corners: checked here)
+     * @returns {Uint16Array}
+     */
+    index() {
+        const ret = wasm.trackpiece_index(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    marks() {
+        const ret = wasm.trackpiece_marks(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {boolean} old
+     * @param {number} lod
+     */
+    constructor(old, lod) {
+        const ret = wasm.trackpiece_new(old, lod);
+        this.__wbg_ptr = ret;
+        TrackPieceFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    normals() {
+        const ret = wasm.trackpiece_normals(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    places() {
+        const ret = wasm.trackpiece_places(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) TrackPiece.prototype[Symbol.dispose] = TrackPiece.prototype.free;
+
 export class Tyres {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -1904,6 +2250,15 @@ const SeaExtentFinalization = (typeof FinalizationRegistry === 'undefined')
 const StreetGroundFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_streetground_free(ptr, 1));
+const TimetableFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_timetable_free(ptr, 1));
+const TrackPickFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_trackpick_free(ptr, 1));
+const TrackPieceFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_trackpiece_free(ptr, 1));
 const TyresFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_tyres_free(ptr, 1));
@@ -1984,6 +2339,10 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function isLikeNone(x) {
+    return x === undefined || x === null;
 }
 
 function passArray16ToWasm0(arg, malloc) {

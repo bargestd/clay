@@ -13,6 +13,7 @@ export const edits_clear: (a: number) => void;
 export const edits_default_beds: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
 export const edits_new: () => number;
 export const edits_road_mask: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+export const edits_set_clear: (a: number, b: number, c: number, d: number, e: number) => void;
 export const edits_set_crowns: (a: number, b: number, c: number, d: number, e: number) => void;
 export const plants_build: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => number;
 export const plants_cells_ptr: (a: number) => number;

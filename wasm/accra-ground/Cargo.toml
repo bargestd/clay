@@ -11,13 +11,15 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["kit", "turf", "street"]
+default = ["kit", "turf", "street", "track"]
 # the placed interchanges' builder (kit.rs): left out of accra-gen, which never builds one
 kit = []
 # the grass patches' outlines and the grass's wear (turf.rs), whether water is in view (seen.rs): the page's alone
 turf = []
 # the heights street life stands at (street.rs): the simulation's worker's alone
 street = []
+# the modelled railway track's pieces and rows (track.rs, the track's worker's; pieces.rs, their models, the page's), the trains' timetable (timetable.rs, the page's and the simulation's worker's)
+track = []
 
 [dependencies]
 # (the beaches' beds, which the waves break on: bed.rs alone is used)

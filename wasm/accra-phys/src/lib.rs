@@ -35,6 +35,7 @@ pub mod tune;
 pub mod vehicle;
 pub mod water;
 pub mod world;
+pub mod wreck;
 
 use anim::Anim;
 use camera::{Camera, Follow};

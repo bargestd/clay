@@ -90,6 +90,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   structs: ['wasm/accra-structs', 'src/wasm/structs', 'accra_structs'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
+  // the railway: the ballast's loose stones, the Pesa Link's model and how it drives (docs/research/train)
+  train: ['wasm/accra-train', 'src/wasm/train', 'accra_train'],
   // the sea on the CPU: the wash, the waves' height, the waterline's table, the grid's blocks in view (the page), what
   // floats (place worker); its read.rs is every other crate's reader of where the water is
   sea: ['wasm/accra-sea', 'src/wasm/sea', 'accra_sea'],

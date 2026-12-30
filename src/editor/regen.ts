@@ -5,6 +5,7 @@ import { host } from './host';
 import { blockBounds } from './modules/blocks';
 import type { LayerKind } from '../workers/protocol';
 import type { LinesData } from '../gen/lines';
+import type { RailMade } from '../rail/crossings';
 
 const due = new Map<string, Set<LayerKind>>();
 let timer = 0;
@@ -16,13 +17,13 @@ let only: string[] | null = null;
 /** areas (local metres) whose chunks of these layers are made again, not whole blocks (a fuel station's reach) */
 const rects: { kinds: LayerKind[]; r: [number, number, number, number] }[] = [];
 /** the drains and hedges as they now are, when they changed since the workers last had them */
-let lines: LinesData | null = null;
+let lines: LinesData | null = null, rail: RailMade | null = null;
 
 function flush(): void {
   timer = 0;
   const h = host();
-  h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only, fuel: h.worldEdits.data.fuel ?? {}, ...(lines ? { lines } : {}) });
-  lines = null;
+  h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only, fuel: h.worldEdits.data.fuel ?? {}, ...(lines ? { lines } : {}), ...(rail ? { rail } : {}) });
+  lines = null; rail = null;
   for (const [key, kinds] of due) {
     const [x0, y0, x1, y1] = blockBounds(key);
     // (a metre inside, so the neighbours that only touch the block are left alone)
@@ -50,6 +51,14 @@ export function regenRect(kinds: LayerKind[], x0: number, y0: number, x1: number
 export function regenLines(data: LinesData, areas: [number, number, number, number][]): void {
   lines = data;
   for (const r of areas) rects.push({ kinds: ['lines'], r });
+  if (!timer) timer = window.setTimeout(flush, 120);
+}
+
+/** the railway changed (src/editor/modules/rail.tsx): the workers get it as they read it (the tracks and their ballast, the crossings' tables and roads, where its stations keep
+ *  the plants and walls off), and what lies under `areas` is built again */
+export function regenRail(made: RailMade, areas: [number, number, number, number][]): void {
+  rail = made;
+  for (const r of areas) rects.push({ kinds: ['roads', 'detail', 'walls', 'collide', PLANT_LAYER], r });
   if (!timer) timer = window.setTimeout(flush, 120);
 }
 

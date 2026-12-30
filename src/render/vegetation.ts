@@ -44,8 +44,8 @@ import { VEG_TREE_GEO, VEG_TREE_MODELS } from '../veg/eden.gen';
 import { VEG_MODEL_STEP } from '../veg/dealt';
 import type { GenChunkResult } from '../workers/protocol';
 import { VEG_H, VEG_HEAD, VEG_HIDE_H, VEG_HIDE_W, VEG_MODEL_MAX, VEG_TREE_LISTS, type VegAnswer, type VegRequest } from '../veg/wire';
-import { N_SHRUB, SHRUB_BANANA, SHRUB_FLOWERS, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
-import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
+import { N_SHRUB, SHRUB_BANANA, SHRUB_FLOWERS, SHRUB_MODELS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
+import { SHRUB_MODEL_INFO, SHRUB_SHAPE_TRIS } from '../veg/shrubs.gen';
 import { SHRUB_FAR, SHRUB_FAR_UP } from '../veg/shrubFar.gen';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
 import { shrubMaterial, shrubPaletteTexture } from './shrubs';
@@ -1609,7 +1609,7 @@ export class Vegetation implements VegHost {
         // records one after another), then each shrub list at its own place
         let at = 0;
         [capCard, capMid, capFar, capShadow].forEach((cap, r) => { this.rungAt[r] = at; this.rungCap[r] = cap; at += cap; });
-        const total = at + (capSN + capSF) * N_SHRUB;
+        const total = at + (capSN + capSF) * SHRUB_MODELS.length;
         // (the records as a texture too, whole rows: the buffers are as long)
         const rows = Math.max(1, Math.ceil(total / REC_W)), recs = VEG_HEAD + rows * REC_W;
         // (the hiding: its view's depths after the records, Quality.vegHide)
@@ -1678,25 +1678,25 @@ export class Vegetation implements VegHost {
         // selector's order: wasm/accra-veg N_TREE_LIST + kind * 2 + rung). A draw is a few microseconds here: one a kind
         // costs less than one mesh of every far model whose vertices each far shrub would walk (measured, worklog)
         const sc = shrubModels?.container;
-        for (let k = 0; k < N_SHRUB; k++) {
+        for (let k = 0; k < SHRUB_MODELS.length; k++) {
           for (const [r, cap] of [[0, capSN], [1, capSF]] as const) {
             const list = new List(VEG_HEAD + at, cap, lf, lb);
             at += cap;
             this.lists.push(list);
             if (!sc || !cap) continue;
-            const base = basePart(sc, `${SHRUB_KINDS[k]}_${r ? 'far' : 'near'}`, 'shrub');
+            const base = basePart(sc, `${SHRUB_MODELS[k]}_${r ? 'far' : 'near'}`, 'shrub');
             const mesh = new THREE.Mesh(instanced(base, list), mats.shrub!);
-            mesh.name = `veg_shrub${r ? 'far' : ''}_${SHRUB_KINDS[k]}`;
+            mesh.name = `veg_shrub${r ? 'far' : ''}_${SHRUB_MODELS[k]}`;
             mesh.frustumCulled = false;
             mesh.matrixAutoUpdate = false;
             mesh.visible = false;
             list.meshes.push(mesh);
             this.group.add(mesh);
             bytes += base.bytes;
-            if (k === SHRUB_BANANA && this.depthMat) {
+            if ((k === SHRUB_BANANA || SHRUB_MODELS[k].startsWith('banana')) && this.depthMat) {
               // (a banana stands where a tree would and casts a shadow as one: its far model in the shadow passes only,
               // from its own lists, its count set inside the pass)
-              const sg = instanced(r ? base : basePart(sc, `${SHRUB_KINDS[k]}_far`, 'shrub'), list);
+              const sg = instanced(r ? base : basePart(sc, `${SHRUB_MODELS[k]}_far`, 'shrub'), list);
               list.geos.pop();
               const sm = new THREE.Mesh(sg, proxyMat);
               sm.name = `vegshadow_banana${r}`;
@@ -2288,7 +2288,7 @@ export class Vegetation implements VegHost {
         }
         for (let k = 0; k < list.geos.length; k++) list.geos[k].instanceCount = n;
         for (let k = 0; k < list.meshes.length; k++) list.meshes[k].visible = n > 0;
-        const info = SHRUB_MODEL_INFO[i >> 1];
+        const info = SHRUB_MODEL_INFO[i >> 1] ?? SHRUB_SHAPE_TRIS[(i >> 1) - N_SHRUB];
         if (i & 1) { st.shrubFar += n; st.tris += n * info.farTris; } else { st.shrubNear += n; st.tris += n * info.nearTris; }
       }
       if (rf.length) { lf.needsUpdate = true; lb.needsUpdate = true; }

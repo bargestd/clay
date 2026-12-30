@@ -124,6 +124,10 @@ const INFO: Record<string, ToolInfo> = {
     hint: 'click round it, Enter or a double-click closes it: the game\'s graphs are told who comes in and who goes out' },
   'place.powerline': { name: 'Power Line',
     hint: 'street poles and their cables, or steel towers and the high-voltage wires between them; click along the ground, Enter or a double-click ends it' },
+  'place.rail': { name: 'Railway',
+    hint: 'click by a railway line: a vehicle crossing, a station, a platform, a stop, a signal, a board; it goes to the nearest place on the line' },
+  'rail.draw': { name: 'Railway Line',
+    hint: 'click along the ground, Enter or a double-click ends it: rails, sleepers and ballast, a bend at each node' },
   'place.substation': { name: 'Substation',
     hint: 'click the ground: its transformers, breakers and busbars, its control building, walls, gate and gravel · each part can be picked with a second click · how many lines and transformers, and all the rest in Properties' },
   'place.fx': { name: 'Effect',
@@ -179,6 +183,7 @@ export const TOOLBOX: (string | Family | null)[] = [
     ['Roads', ['road.edit', 'spline.road', 'carpark.draw', 'road.surface']],
     ['Edges and paint', ['kerb.draw', 'place.drop', 'pavement.draw', 'surface.draw', 'marking.draw', 'drain.draw']],
     ['Beside the road', ['place.streetlight', 'place.sign', 'place.signal']],
+    ['Railway', ['rail.draw', ...kindsOf('place.rail')]],
     ['Paths', ['streetpath.draw', 'walkpath.draw', 'walkspot.draw']]] },
   { id: 'bridges', name: 'Bridges', icon: 'g:road', groups: [
     ['Drawn along a line', kindsOf('bridge.draw')], ['Placed with a click', kindsOf('place.bridge')], ['Footbridges', kindsOf('place.structure')],
