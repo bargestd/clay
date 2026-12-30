@@ -9,6 +9,7 @@ mod keep;
 pub mod stand;
 pub mod station;
 pub mod stage;
+pub mod approach; pub mod laid;
 pub mod stationwork;
 pub mod lamps;
 pub mod pack;
@@ -194,6 +195,10 @@ impl Driving {
     pub fn set_rails(&mut self, gauge: f32, gaps: &[f32], start: bool, end: bool) { let l = &mut self.d.line; l.gauge = gauge; l.gaps = gaps.chunks_exact(2).map(|g| [g[0], g[1]]).collect(); l.buffers = [start, end]; }
     /// off the rails, and how (drive::off; 0: on them); taken off here and now; what the wreck does; lifted back on
     pub fn off(&self) -> u32 { self.d.off }
+    /// whether a vehicle of `kg` met at `met` m/s takes a train off its rails
+    pub fn throws(kg: f32, met: f32) -> bool { drive::Drive::throws(kg, met) }
+    /// it ran into a vehicle: its mass (kg), how fast they met (m/s); true: that took it off the rails
+    pub fn struck(&mut self, kg: f32, met: f32) -> bool { self.d.struck(kg, met) }
     pub fn derail(&mut self) { self.d.derail(drive::off::ASKED); }
     pub fn thrown(&mut self, v: f32, jolt: f32, over: f32) { self.d.thrown(v, jolt, over); }
     pub fn rerail(&mut self) { self.left = 0.0; self.d.rerail(); }

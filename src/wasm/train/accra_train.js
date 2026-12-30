@@ -1,5 +1,86 @@
 /* @ts-self-types="./accra_train.d.ts" */
 
+export class Approach {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ApproachFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_approach_free(ptr, 0);
+    }
+    /**
+     * where the ground is wanted: each row's two sides and its middle, x and y
+     * @returns {Float32Array}
+     */
+    asks() {
+        const ret = wasm.approach_asks(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `along`: where it meets the road, along from the station's middle; `out`: how far out from the platform's edge
+     * @param {number} along
+     * @param {number} out
+     */
+    constructor(along, out) {
+        const ret = wasm.approach_new(along, out);
+        this.__wbg_ptr = ret;
+        ApproachFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The ground there, from the platform's top. The heights of it: from the slab to the road, lifted where the ground between comes through, no step from one row to the next
+     * @param {Float32Array} ground
+     */
+    on(ground) {
+        const ptr0 = passArrayF32ToWasm0(ground, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.approach_on(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * its middle line as pieces for the clearing of plants and walls: x, y of each piece's middle, the way it goes, half its length and half its width
+     * @returns {Float32Array}
+     */
+    pieces() {
+        const ret = wasm.approach_pieces(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * as the car park is (accra-phys statics.rs PRIM_REC), for a station whose middle is at `e`, `n`, `u`, turned `a`
+     * @param {number} e
+     * @param {number} n
+     * @param {number} u
+     * @param {number} a
+     * @returns {Float32Array}
+     */
+    solids(e, n, u, a) {
+        const ret = wasm.approach_solids(this.__wbg_ptr, e, n, u, a);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the station's own trees (five numbers each, x and y first) without those that would stand on it or at its kerb
+     * @param {Float32Array} trees
+     * @returns {Float32Array}
+     */
+    spares(trees) {
+        const ptr0 = passArrayF32ToWasm0(trees, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.approach_spares(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+}
+if (Symbol.dispose) Approach.prototype[Symbol.dispose] = Approach.prototype.free;
+
 /**
  * the driver's hands and eye (hands.rs): the browser's events in, the controls and the camera's place out
  */
@@ -447,12 +528,32 @@ export class Driving {
         wasm.driving_stand(this.__wbg_ptr, s, cab);
     }
     /**
+     * it ran into a vehicle: its mass (kg), how fast they met (m/s); true: that took it off the rails
+     * @param {number} kg
+     * @param {number} met
+     * @returns {boolean}
+     */
+    struck(kg, met) {
+        const ret = wasm.driving_struck(this.__wbg_ptr, kg, met);
+        return ret !== 0;
+    }
+    /**
      * @param {number} v
      * @param {number} jolt
      * @param {number} over
      */
     thrown(v, jolt, over) {
         wasm.driving_thrown(this.__wbg_ptr, v, jolt, over);
+    }
+    /**
+     * whether a vehicle of `kg` met at `met` m/s takes a train off its rails
+     * @param {number} kg
+     * @param {number} met
+     * @returns {boolean}
+     */
+    static throws(kg, met) {
+        const ret = wasm.driving_throws(kg, met);
+        return ret !== 0;
     }
     /**
      * @returns {number}
@@ -538,6 +639,103 @@ export class LineLife {
     }
 }
 if (Symbol.dispose) LineLife.prototype[Symbol.dispose] = LineLife.prototype.free;
+
+/**
+ * The drawn lines as a pack of roads with nothing else in it, cut at the chunks' borders as the pipeline cuts them, a run after another chunk by chunk (src/data/roads.ts: kind 30)
+ */
+export class LinePack {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LinePackFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_linepack_free(ptr, 0);
+    }
+    /**
+     * put in order, chunk by chunk; then each chunk: i, j, its first run, how many
+     * @returns {Int32Array}
+     */
+    chunks() {
+        const ret = wasm.linepack_chunks(this.__wbg_ptr);
+        var v1 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    first() {
+        const ret = wasm.linepack_first(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * a line, `wide` as the pack has it, open at `gaps`
+     * @param {RailWay} way
+     * @param {number} wide
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} chunk
+     * @param {number} q
+     * @param {Float64Array} gaps
+     */
+    line(way, wide, x0, y0, chunk, q, gaps) {
+        _assertClass(way, RailWay);
+        const ptr0 = passArrayF64ToWasm0(gaps, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.linepack_line(this.__wbg_ptr, way.__wbg_ptr, wide, x0, y0, chunk, q, ptr0, len0);
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    long() {
+        const ret = wasm.linepack_long(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    constructor() {
+        const ret = wasm.linepack_new();
+        this.__wbg_ptr = ret;
+        LinePackFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    points() {
+        const ret = wasm.linepack_points(this.__wbg_ptr);
+        var v1 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the chunks these places are in are in it too (a road drawn with a crossing reaches them)
+     * @param {Float64Array} p
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} chunk
+     */
+    reach(p, x0, y0, chunk) {
+        const ptr0 = passArrayF64ToWasm0(p, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.linepack_reach(this.__wbg_ptr, ptr0, len0, x0, y0, chunk);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    wide() {
+        const ret = wasm.linepack_wide(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+}
+if (Symbol.dispose) LinePack.prototype[Symbol.dispose] = LinePack.prototype.free;
 
 /**
  * a desk alive: the state of its parts for the shader, what its screens show, what the hand is on
@@ -1070,11 +1268,73 @@ export class RailWay {
         return RailWay.__wrap(ret);
     }
     /**
-     * where `s` m along it is, read from `out`: east, north, its heading (rad, counterclockwise from east), its bend (1/m, + to the left)
+     * where `s` m along it is, read from `out`: east, north, its heading (rad, counterclockwise from east), its bend (1/m, + to the left), its own height or none (`rise`)
      * @param {number} s
      */
     at(s) {
         wasm.railway_at(this.__wbg_ptr, s);
+    }
+    /**
+     * it within `r` m of a place, every 4 m: east, north
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float64Array}
+     */
+    bed_by(x, y, r) {
+        const ret = wasm.railway_bed_by(this.__wbg_ptr, x, y, r);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * `off` m to one side of it `s` m along (right: +): east, north, its heading, then the place on the line itself
+     * @param {number} s
+     * @param {number} off
+     * @returns {Float64Array}
+     */
+    beside(s, off) {
+        const ret = wasm.railway_beside(this.__wbg_ptr, s, off);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * a platform beside it as boxes 10 m long, those within `r` m of a place: each box's middle (east, north), its turn, then the line's place there (its height is the ground's at that)
+     * @param {number} s
+     * @param {number} off
+     * @param {number} long
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float64Array}
+     */
+    boxes_by(s, off, long, x, y, r) {
+        const ret = wasm.railway_boxes_by(this.__wbg_ptr, s, off, long, x, y, r);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * Where the city's plants, walls and kiosks keep off a platform `long` by `wide` m beside it, a station's plot (half along, out) behind it, and the drive to its road (approach.rs),
+     * with a tree's crown to spare: as a fuel station's forecourt is told (src/fuel/index.ts fuelCutRows). `side` 1 right of the line, -1 left
+     * @param {number} s
+     * @param {number} side
+     * @param {number} off
+     * @param {number} long
+     * @param {number} wide
+     * @param {boolean} station
+     * @param {number} plot_x
+     * @param {number} plot_y
+     * @param {number} drive_along
+     * @param {number} drive_out
+     * @returns {Float64Array}
+     */
+    clear(s, side, off, long, wide, station, plot_x, plot_y, drive_along, drive_out) {
+        const ret = wasm.railway_clear(this.__wbg_ptr, s, side, off, long, wide, station, plot_x, plot_y, drive_along, drive_out);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
     }
     /**
      * A level crossing of it `s` m along, for a road `wide` m wide turned `turn` rad from square to it, as the city's file has one (rail_track.py): first sample (cm: x, y), the
@@ -1108,6 +1368,21 @@ export class RailWay {
     length() {
         const ret = wasm.railway_length(this.__wbg_ptr);
         return ret;
+    }
+    /**
+     * Where a straight road through (x, y) in the direction `r`, `reach` m each way, goes over this line: how far along the line, the road's turn there from square, how far along the
+     * road. One nearly along the track cannot cross it
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @param {number} reach
+     * @returns {Float64Array}
+     */
+    met(x, y, r, reach) {
+        const ret = wasm.railway_met(this.__wbg_ptr, x, y, r, reach);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
     }
     /**
      * the place on it nearest to a point: how far along, how far to the right of it
@@ -1161,6 +1436,21 @@ export class RailWay {
         return v1;
     }
     /**
+     * The heights the line's own file has for it (bridges, cuttings), a sample every `step` m, `n` of them; `runs`: each stretch that has any, its first sample and how many, their
+     * centimetres one stretch after another in `cm`. `at` tells them after the bend: not a number where the line lies on the ground
+     * @param {number} step
+     * @param {number} n
+     * @param {Uint32Array} runs
+     * @param {Int32Array} cm
+     */
+    rise(step, n, runs, cm) {
+        const ptr0 = passArray32ToWasm0(runs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(cm, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.railway_rise(this.__wbg_ptr, step, n, ptr0, len0, ptr1, len1);
+    }
+    /**
      * The line as the road chunks hold their railway: runs cut at the chunks' borders (`chunk` m a side, the first's corner at `x0`, `y0`), a point every 4 m, `gaps` (from, to along it)
      * left out. Each run: its chunk (i, j), how many points, then each point from the chunk's middle (`q` m a unit)
      * @param {number} x0
@@ -1187,6 +1477,25 @@ export class RailWay {
         var v1 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * A train's service on it: how fast it goes (m/s: the line's own speed `most`, km/h, held to its tightest bend) and where it stops, in order: its stations and stops
+     * (`at`), or one end and the other where it has fewer than two of them. It keeps to the longest stretch with no rails taken up (`gaps`), its own half-length clear of
+     * both ends; none on a stretch too short to run on
+     * @param {number} most
+     * @param {Float64Array} gaps
+     * @param {Float64Array} at
+     * @returns {Float64Array}
+     */
+    service(most, gaps, at) {
+        const ptr0 = passArrayF64ToWasm0(gaps, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(at, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.railway_service(this.__wbg_ptr, most, ptr0, len0, ptr1, len1);
+        var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v3;
     }
 }
 if (Symbol.dispose) RailWay.prototype[Symbol.dispose] = RailWay.prototype.free;
@@ -1489,6 +1798,15 @@ export class Stage {
         wasm.__wbg_stage_free(ptr, 0);
     }
     /**
+     * the drive to the road with it (approach.rs), for a station turned `a`
+     * @param {Approach} d
+     * @param {number} a
+     */
+    approach(d, a) {
+        _assertClass(d, Approach);
+        wasm.stage_approach(this.__wbg_ptr, d.__wbg_ptr, a);
+    }
+    /**
      * @returns {Float32Array}
      */
     beds() {
@@ -1601,6 +1919,24 @@ export class StationWork {
         wasm.__wbg_stationwork_free(ptr, 0);
     }
     /**
+     * Who is in the station at `hour`, as the street's simulation takes who stands and sits at the market's stands (accra-sim hawk.rs STAND_F): a clerk at each ticket window, one behind
+     * the cafe's counter, people at the machines, on the benches and the seats, and waiting along the platform. Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
+     * @param {number} e
+     * @param {number} n
+     * @param {number} u
+     * @param {number} a
+     * @param {number} key
+     * @param {number} hour
+     * @param {number} share
+     * @returns {Float32Array}
+     */
+    crowd(e, n, u, a, key, hour, share) {
+        const ret = wasm.stationwork_crowd(this.__wbg_ptr, e, n, u, a, key, hour, share);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * a hand on a door before one (who looks along `fx`, `fy`): whether there was one, 1 opened, 2 shut
      * @param {number} x
      * @param {number} y
@@ -1640,6 +1976,21 @@ export class StationWork {
     floor(x, y) {
         const ret = wasm.stationwork_floor(this.__wbg_ptr, x, y);
         return ret;
+    }
+    /**
+     * a box in each lane whose gate is shut (accra-phys movers.rs MOVER_REC: east, north, its middle's height, half sizes along, up and across, turn, rise, 1 there or 0 not), for a
+     * station as `solids` has it: nobody walks through a gate that has not let them
+     * @param {number} e
+     * @param {number} n
+     * @param {number} u
+     * @param {number} a
+     * @returns {Float64Array}
+     */
+    gates(e, n, u, a) {
+        const ret = wasm.stationwork_gates(this.__wbg_ptr, e, n, u, a);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
     }
     /**
      * @returns {number}
@@ -1740,6 +2091,14 @@ export class StationWork {
     press(ox, oy, oz, dx, dy, dz, far) {
         const ret = wasm.stationwork_press(this.__wbg_ptr, ox, oy, oz, dx, dy, dz, far);
         return ret;
+    }
+    /**
+     * which lanes are shut fast, as bits
+     * @returns {number}
+     */
+    shut() {
+        const ret = wasm.stationwork_shut(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * what of it stops a person or a car in the game (wasm/accra-phys statics.rs PRIM_REC, in the city's metres), for its middle at `e`, `n`, `u`, turned `a` rad: its walls and counters, and its
@@ -2119,6 +2478,29 @@ export function crossing_gear(way, s, wide, turn, guard, signs, stops, posts, aw
 }
 
 /**
+ * The road put down with a crossing, `reach` m each way: a corner every 6 m along so that it lies down on uneven ground. How many corners its ring has, the corners; then each marking: 0 a
+ * dash down its middle between one track and the next, 1 a stop line (each comes up on its right: Ghana drives on the right), which side it is on, its number there, and its two ends.
+ * `turn` rad from square to the track; `met`: the other tracks along it; `lines` 1: dashes, 2: stop lines
+ * @param {number} x
+ * @param {number} y
+ * @param {number} heading
+ * @param {number} turn
+ * @param {number} wide
+ * @param {number} reach
+ * @param {Float64Array} met
+ * @param {number} lines
+ * @returns {Float64Array}
+ */
+export function crossing_road(x, y, heading, turn, wide, reach, met, lines) {
+    const ptr0 = passArrayF64ToWasm0(met, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.crossing_road(x, y, heading, turn, wide, reach, ptr0, len0, lines);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
+}
+
+/**
  * the desk's words, and its controls' names, ranges and the driver's eye, for the page
  * @returns {string}
  */
@@ -2159,6 +2541,20 @@ export function driver_eye() {
     var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
+}
+
+/**
+ * how far past its own track a crossing's gates stand, before and after it: beyond tracks laid close beside (up to 30 m). `met`: how far along the road each other track is
+ * @param {Float64Array} met
+ * @returns {Float64Array}
+ */
+export function gates_past(met) {
+    const ptr0 = passArrayF64ToWasm0(met, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.gates_past(ptr0, len0);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
 }
 
 /**
@@ -2309,6 +2705,9 @@ function __wbg_get_imports() {
     };
 }
 
+const ApproachFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_approach_free(ptr, 1));
 const CabHandsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_cabhands_free(ptr, 1));
@@ -2318,6 +2717,9 @@ const DrivingFinalization = (typeof FinalizationRegistry === 'undefined')
 const LineLifeFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_linelife_free(ptr, 1));
+const LinePackFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_linepack_free(ptr, 1));
 const LiveDeskFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_livedesk_free(ptr, 1));

@@ -212,6 +212,9 @@ export type GameRequest =
   | { type: 'grid'; r: Float32Array }
   /** the railway's stations, as the masts (wasm/accra-train solids) */
   | { type: 'rail'; r: Float32Array }
+  /** their ticket gates while shut (wasm/accra-phys movers.rs), and the trains near (train.rs TRAIN_REC) with the one the player is on (-1) */
+  | { type: 'gates'; r: Float64Array }
+  | { type: 'trains'; r: Float64Array; aboard: number }
   /** the market stands placed in the editor, their solids as PRIM_REC in the city's metres (wasm/accra-trade solids) */
   | { type: 'trade'; r: Float32Array }
   /** the city's own market stands are other than they were (opened, shut, edited, or here at last): every chunk's are
@@ -265,6 +268,8 @@ export type GameResponse =
   /** a utility pole leant over by a blow (three.js axes): where its foot is, the way its top went (x, z, unit), how far
    *  it leans now (radians) */
   | { type: 'lean'; x: number; y: number; z: number; dx: number; dz: number; a: number }
+  /** a train ran into a vehicle: its mass (kg), how fast they met (m/s) */
+  | { type: 'trainHit'; train: number; kg: number; met: number }
   /** a guard rail bent by a blow (three.js axes): where it was struck, the way it was pushed (x, z, unit), how far (m),
    *  over how far along it the bend eases out (m) */
   | { type: 'bend'; x: number; y: number; z: number; dx: number; dz: number; depth: number; reach: number }

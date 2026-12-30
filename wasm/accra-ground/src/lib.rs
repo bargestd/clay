@@ -21,6 +21,8 @@ pub mod terrain;
 #[cfg(feature = "track")]
 pub mod pieces;
 #[cfg(feature = "track")]
+pub mod flagman;
+#[cfg(feature = "track")]
 pub mod timetable;
 #[cfg(feature = "track")]
 pub mod track;

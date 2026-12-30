@@ -257,7 +257,7 @@ interface AccraApi {
   /** the modelled track (Quality.track): pieces drawn at each level (new 0..2, old 0..2) and the texture's rows filled */
   track?(): { pieces: number[]; rowsFilled: number };
   /** the railway (src/rail/city.ts) and its modelled track, once they are in */
-  rail?: import('./rail/city').CityRail; railTrack?: import('./rail/track').Track;
+  rail?: import('./rail/city').CityRail; railPlay?: import('./rail/play').RailPlay; railTrack?: import('./rail/track').Track;
   /** the railway's flagmen (Quality.flagmen): each made one's crossing, what he is doing, his level, the frame's ms */
   flagmen?(o?: { programs?: boolean }): ReturnType<import('./rail/flagmen').Flagmen['stats']>;
   /** the flagmen's sites: each crossing's post and spot in the road (map x, y) */
@@ -1184,7 +1184,7 @@ async function main(): Promise<void> {
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
     // (the railway's stations, solid: declared further down, made after the game is asked for)
-    rail: () => api.rail?.stations ?? null,
+    rail: () => api.rail?.stations ?? null, trains: () => api.rail ?? null, presses: q.station > 0 ? (b) => api.railPlay?.presses(b) ?? b : undefined,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1912,42 +1912,51 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => console.error('water features', e));
   // the railway (src/rail/city.ts; Quality.trains, trainLevels, railSide, station): the Pesa Link on Tema Harbour - Afienya and on Accra Central - Tema, on a
   // timetable or driven, its stations and what stands beside the track; with all of them 0 nothing is loaded or drawn
-  let rail: import('./rail/city').CityRail | null = null, cabHud: import('./rail/cabHud').CabHud | null = null;
+  let rail: import('./rail/city').CityRail | null = null, cabHud: import('./rail/cabHud').CabHud | null = null, railPlay: import('./rail/play').RailPlay | null = null;
   const railOpen: Promise<unknown> = q.trains <= 0 && q.railSide[1] <= 0 && q.station <= 0 ? Promise.resolve() : worldLoaded.then(async () => {
     const m = await import('./rail/city');
     // (on the ground as the terrain draws it, as the ballast and the modelled track are: src/rail/track.ts; down to the
     // road at the sunk level crossings, as they are: src/rail/crossings.ts dropAt, a lookup in a 32 m cell)
-    const xc = q.railCrossings > 0 ? await (await import('./rail/crossings')).Crossings.load(`${DATA_ROOT}rail/crossings.json`, worldEdits.data.rail?.made) : null;
+    const X = await import('./rail/crossings'), xFile = q.railCrossings > 0 ? await X.Crossings.file(`${DATA_ROOT}rail/crossings.json`) : null, xOf = (made: import('./rail/crossings').RailMade | null | undefined) => { const f = q.railCrossings > 0 ? X.withMade(xFile, made) : null; return f && new X.Crossings(f); };
+    let xc = xOf(worldEdits.data.rail?.made);
     const v3 = new THREE.Vector3();
-    const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: xc ? (x, y) => terrain.drawnAt(x, y) - xc.dropAt(x, y) : (x, y) => terrain.drawnAt(x, y),
-      roadMat, marks: decalMat, lights: localLights, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0),
-      canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => api.railTrack?.lay(made) }, worldEdits.data.rail);
+    const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: (x, y) => terrain.drawnAt(x, y) - (xc?.dropAt(x, y) ?? 0),
+      roadMat, marks: decalMat, lights: localLights, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0), hour: () => seaHour(),
+      canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => { api.railTrack?.lay(made); xc?.w.free(); xc = xOf(made); life?.railLaid(made); layFlagmen?.(made); } }, worldEdits.data.rail);
     rail = api.rail = r;
     r.held = (i, s, v) => life?.railHeld(i, s, v);
-    const hud = await import('./rail/cabHud'), spot = new Float32Array(4);
+    const [hud, play] = await Promise.all([import('./rail/cabHud'), import('./rail/play')]), spot = new Float32Array(4);
     const walker = (out: THREE.Vector3): boolean => { if (!game || game.where(spot) !== 1) return false; out.set(spot[0], spot[3], spot[1]); return true; };
+    // (off the train first, as the physics has it: then set down)
+    const setDown = (x: number, y: number, z: number, heading: number): void => { r.aboard = -1; game?.trainsNow(); game?.kit.place({ x, y, z, heading }); };
     cabHud = new hud.CabHud({ over: renderer.domElement.parentElement ?? document.body, rail: () => rail, camera, dom: renderer.domElement, walker, free: (on) => { cam.enabled = on; }, busy: () => api.editor?.open === true && !game?.running,
-      down: (x, y, z, heading) => { game?.kit.place({ x, y, z, heading }); } });
+      taken: () => railPlay?.wants ?? false, down: setDown });
+    if (game) { const g = game; railPlay = api.railPlay = new play.RailPlay({ rail: () => rail, camera, dom: renderer.domElement, kit: g.kit, tell: (t, s) => g.hud(t, s), purse: () => null, down: setDown,
+      walker: (at, look) => { if (!walker(at)) return false; look.set(Math.sin(spot[2]), 0, Math.cos(spot[2])); return true; } }); }
     railWalker = () => { r.stations.walker = walker(v3) ? v3 : null; };
     api.trains = () => r.stats();
   }).catch((e: unknown) => console.error('railway', e));
-  let railWalker: (() => void) | null = null;
+  let railWalker: (() => void) | null = null, sellersNow: Float32Array = new Float32Array(0), waitersNow: Float32Array = new Float32Array(0);
   // the railway's flagmen (src/rail/flagmen.ts; Quality.flagmen, flagmanRange, flagmanFinest): at each open level
   // crossing where trains run, an Adam person made by its spawn kit, who flags the road shut before each train;
   // with flagmen 0 nothing is loaded. Adam's kit itself only once a crossing is within range
   let flagmen: import('./rail/flagmen').Flagmen | null = null;
-  if (q.flagmen > 0) worldLoaded.then(async () => {
-    const [m, c] = await Promise.all([import('./rail/flagmen'), import('./rail/crossings')]);
-    const xc = await c.Crossings.load(`${DATA_ROOT}rail/crossings.json`, worldEdits.data.rail?.made);
+  let flagmenTurn = 0;
+  const layFlagmen = q.flagmen > 0 ? async (made: import('./rail/crossings').RailMade | null): Promise<void> => {
+    const turn = ++flagmenTurn, [m, c] = await Promise.all([import('./rail/flagmen'), import('./rail/crossings')]);
+    const xc = await c.Crossings.load(`${DATA_ROOT}rail/crossings.json`, made);
+    if (turn !== flagmenTurn) return; flagmen?.dispose(); flagmen = null;
     if (!xc) return;
     // (on the ground as drawn, and on the crossing's table where it is laid)
     const f = new m.Flagmen(scene, renderer, q, xc, DATA_ROOT, q.railCrossings > 0 ? (x, y) => terrain.drawnAt(x, y) + xc.liftAt(x, y) : (x, y) => terrain.drawnAt(x, y),
-      lighting?.sun ?? sky.sun, sky.hemi, q.traffic > 0 || q.people > 0 || q.birds > 0);
+      lighting?.sun ?? sky.sun, sky.hemi, q.traffic > 0 || q.people > 0 || q.birds > 0, made);
     await f.load();
+    if (turn !== flagmenTurn) { f.dispose(); return; }
     flagmen = f;
     api.flagmen = (o?: { programs?: boolean }) => f.stats(o);
     api.flagmanSites = () => f.siteList();
-  }).catch((e: unknown) => console.error('flagmen', e));
+  } : null;
+  if (layFlagmen) worldLoaded.then(() => layFlagmen(worldEdits.data.rail?.made ?? null)).catch((e: unknown) => console.error('flagmen', e));
   // the animals (src/animals, wasm/accra-animals; Quality.animals): their placements read once the city is in; the pack, the
   // worker and the riders fetched when the camera first comes near one
   if (q.animals > 0) worldLoaded.then(async () => {
@@ -2251,7 +2260,7 @@ async function main(): Promise<void> {
     // (and in the frame the view's choice changes: its city poles are chosen by it, src/render/viewCull.ts)
     if (powerLines && ((frameNo & 7) === 4 || powerLines.viewStale)) powerLines.update(p);
     // the railway: where each train is on its timetable (the scene's clock) or as it is driven, the stations, what stands by the track
-    if (rail) { railWalker?.(); rail.update(sNow + railShiftMs, camera, dt); cabHud?.update(dt); }
+    if (rail) { railWalker?.(); rail.update(sNow + railShiftMs, camera, dt); cabHud?.update(dt); railPlay?.frame(dt); }
     // the flagmen: who is wanted (twice a second), the shut crossings (four times), each one's step (src/rail/flagmen.ts)
     flagmen?.update(sdt, (sNow + railShiftMs) / 1000, camera);
     // the animals: the camera to their worker, its lists to the GPU; none near: a few comparisons (src/animals/animals.ts)
@@ -2264,7 +2273,12 @@ async function main(): Promise<void> {
     signalPoles?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
     // (who sells and buys at the stands round the camera: told when they change, src/render/trade.ts crowd)
-    if (life && trade && q.tradePeople > 0) { const c = trade.crowd(camera.position.x, -camera.position.z, Math.min(q.trade, q.peopleRadius)); if (c) life.setStands(c); }
+    // (the railway's stations' own with them, before them: src/rail/stations.ts crowd)
+    if (life && q.tradePeople > 0) {
+      const x = camera.position.x, y = -camera.position.z, c = trade?.crowd(x, y, Math.min(q.trade, q.peopleRadius)) ?? null, h = rail?.stations.crowd(x, y, q.peopleRadius, seaHour()) ?? null;
+      const told = !!h && (h.length > 0 || waitersNow.length > 0); if (c) sellersNow = c; if (h) waitersNow = h;
+      if (c || told) { const all = new Float32Array(waitersNow.length + sellersNow.length); all.set(waitersNow); all.set(sellersNow, waitersNow.length); life.setStands(all); }
+    }
     // (the goods on their heads, once the stands' models and the people are both in; the stations the porters go to, again
     // each two kilometres)
     if (life && trade && q.hawkers > 0 && tradeLoads === undefined && trade.stuff && life.carriers) tradeLoads = TradeLoads.create(trade, life);

@@ -1,5 +1,114 @@
 /* @ts-self-types="./accra_ground.d.ts" */
 
+export class Flagmen {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        FlagmenFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_flagmen_free(ptr, 0);
+    }
+    /**
+     * The places the street simulation is asked the sidewalk's height at (its own walk_raise, so he stands where its walkers do): along the line across the road at his distance from the
+     * track, from his spot in the road out past the road's edge
+     * @param {number} k
+     * @returns {Float32Array}
+     */
+    asks(k) {
+        const ret = wasm.flagmen_asks(this.__wbg_ptr, k);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * he is there from now on: at his post, or with a train already coming out in the road, flag up
+     * @param {number} k
+     * @param {boolean} shut
+     */
+    begin(k, shut) {
+        wasm.flagmen_begin(this.__wbg_ptr, k, shut);
+    }
+    /**
+     * his clip has begun again: how far it has carried him along
+     * @param {number} k
+     * @param {number} z
+     */
+    clip(k, z) {
+        wasm.flagmen_clip(this.__wbg_ptr, k, z);
+    }
+    /**
+     * the men by how far their posts are from a place, nearest first: which, and how far
+     * @param {number} x
+     * @param {number} y
+     * @returns {Float64Array}
+     */
+    nearest(x, y) {
+        const ret = wasm.flagmen_nearest(this.__wbg_ptr, x, y);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * a man for each of these crossings
+     * @param {RailCrossings} x
+     * @param {Uint32Array} at
+     */
+    constructor(x, at) {
+        _assertClass(x, RailCrossings);
+        const ptr0 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.flagmen_new(x.__wbg_ptr, ptr0, len0);
+        this.__wbg_ptr = ret;
+        FlagmenFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * He, as last stepped: east, north, his heading, how high over the ground he stands (a raised sidewalk's top on his side of the kerb, the kerb walked down over a stride across its
+     * face as the street's walkers do: ped.rs kerb_up), how far his flag is up, eased, how far it is up, what he does, nothing
+     * @returns {number}
+     */
+    out() {
+        const ret = wasm.flagmen_out(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The heights there: the first raised one is the kerb's face, he waits 0.6 m in from it on the sidewalk (a narrow one: its middle). No sidewalk: as laid, on the ground
+     * @param {number} k
+     * @param {Float32Array} up
+     */
+    raised(k, up) {
+        const ptr0 = passArrayF32ToWasm0(up, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.flagmen_raised(this.__wbg_ptr, k, ptr0, len0);
+    }
+    /**
+     * ten numbers a man: his crossing, his post, his place in the road, the way he faces there, at his post, how high the sidewalk is and how far its kerb is from him, how far from the track
+     * @returns {Float64Array}
+     */
+    rows() {
+        const ret = wasm.flagmen_rows(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * `dt` s on, his walking clip having carried him to `z` along itself: what he does now (1 sets off walking, 2 is there); `out` then holds him
+     * @param {number} k
+     * @param {number} dt
+     * @param {number} z
+     * @param {boolean} shut
+     * @returns {number}
+     */
+    step(k, dt, z, shut) {
+        const ret = wasm.flagmen_step(this.__wbg_ptr, k, dt, z, shut);
+        return ret;
+    }
+}
+if (Symbol.dispose) Flagmen.prototype[Symbol.dispose] = Flagmen.prototype.free;
+
 /**
  * the ground laid flat under the roads, as the road chunks made it (RoadBed)
  */
@@ -1419,8 +1528,8 @@ export class Timetable {
         wasm.timetable_hold(this.__wbg_ptr, i, s, v);
     }
     /**
-     * the routes' trains (routes.json's order; each its gauge, samples, how many stations, and their places in m; `step` m a sample): 002 at the line's speed, 100 km/h, the second on
-     * the old line held to 50; the joint is kept a train's half-length from the ends
+     * the routes' trains (routes.json's order, then the lines' drawn in the editor; each its gauge, samples, its speed in m/s, how many stations, and their places in m; `step` m a sample). No speed
+     * (0): 002 at the line's, 100 km/h, the second on the old line held to 50; the joint is kept a train's half-length from the ends
      * @param {number} step
      * @param {Float64Array} rows
      */
@@ -1983,6 +2092,40 @@ export function coast_distance(rows, data, w, h) {
 }
 
 /**
+ * The flag: its stick (eight sides, `foot` to `top`, `r` at its top and a little more at its foot) and its cloth square to it along +z, `hoist` by `fly` from `high` down, in six by twelve
+ * pieces (the shader hangs it: src/rail/flagmen.ts). Twelve numbers a corner: place, normal, colour, then how far down the cloth and along it, and 1 where it is cloth
+ * @param {number} foot
+ * @param {number} top
+ * @param {number} r
+ * @param {number} high
+ * @param {number} hoist
+ * @param {number} fly
+ * @param {Float32Array} wood
+ * @param {Float32Array} red
+ * @returns {Float32Array}
+ */
+export function flag_corners(foot, top, r, high, hoist, fly, wood, red) {
+    const ptr0 = passArrayF32ToWasm0(wood, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(red, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.flag_corners(foot, top, r, high, hoist, fly, ptr0, len0, ptr1, len1);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
+
+/**
+ * @returns {Uint16Array}
+ */
+export function flag_faces() {
+    const ret = wasm.flag_faces();
+    var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+    return v1;
+}
+
+/**
  * Each ring band's share of its blades this frame (src/render/grass.ts update), into `out`. `bands`: four numbers a
  * band (its near edge (m), its kind (0 grass, 1 mown, 2 new growth), its ring's blades a m², its ring's half size (m));
  * `g`: the eye's height over the ground, metres a pixel at a metre, the bound near (blades a m², cover over a blade's
@@ -2220,6 +2363,9 @@ function __wbg_get_imports() {
     };
 }
 
+const FlagmenFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_flagmen_free(ptr, 1));
 const GroundBedFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundbed_free(ptr, 1));

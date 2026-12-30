@@ -406,3 +406,33 @@ Not measured: the city before the whole change, the bench flight, night, main th
 
 `npm run check`: 17 of 20 pass, and the railway's own editor check. The three that fail are not from this work: `trade` (`accra-trade` bottles.rs) and `blank-tools` (`mallShops.tsx`) are the mall session's files; `play` fails the same with the railway off (the click lands on a 30 m roof and the player is set down 5 m beside it).
 The commit alone does not type-check until the mall's `src/mall` and the lights' `src/render/lights` are committed: the station uses both. Its gen and phys modules were built from the commit's own tree.
+
+
+## 30 Dec 2026, night: the crossings, the drive, passengers, drawn lines
+
+Kobina: "yes, heavy lorries only. fix the car park drive next ... Trains don't run on lines you draw. fix it. Street cars only notice a new crossing after a reload ... In the city's station there are no people, and you can't buy tickets or ride as a passenger. add that. A new station doesn't clear the buildings it's placed on (handle the ones you place by yourself ...) ... move all that can be moved to rust to rust now!"
+
+- **A heavy lorry or bus on a crossing throws the train** (`drive.rs` `struck`, 6 t and over, met at 4 m/s and over); a car is pushed aside. Trains are solid to the game (`accra-phys` `train.rs`). Tried: a sports car (the train runs on at 13.9 m/s), the rubbish truck (off the rails, stopped in about 5 s, the truck shoved up the line). Only while the game runs.
+- **The drive** from the car park to the dirt road (`approach.rs`): paved, kerbed, over the roadside drain, open at the road; two fields in the Station panel, "Drive, out to the road" and "Drive, along" (0: none, the default). Walked end to end with no step. The station's palms keep off it; by night only its car park end is lit.
+- **Afienya's own plot**: one shed hidden and two walls cut back in `world.json` (block 89,57). A station he puts down clears plants and kiosks, not buildings: that is his to do.
+- **Trains on drawn lines** (`timetable.rs`, `city.ts`): one train each way on every drawn line that is long enough and has two stops or its two ends. **New crossings live**: the street's cars, the flagmen and the barriers take the change without a reload. Tried on a line drawn over Numawose Road: the cars crossed freely with no train about, stood 15 m off with one coming, and went on behind it.
+- **Passengers** (`play.ts`, `station.screen.json`, `station-goods.table.json`): F at the machine, the windows, the cash machine, the cafe, the vending machine; a gate opens to a ticket and is shut without; F at an open door boards, F at a stop gets off. Tried from the hall to Ashaiman.
+- **People**: Adam's street people as clerks, seller, seated and waiting (`stationwork.rs` `crowd`, the market's own stands), by the hour.
+- Found and fixed on the way: the gates' lanes (62 cm, as real) were narrower than the game's walker (60 cm and its skin): the cabinets are 10 cm thick to the physics; the boards said 06:00 whatever the hour: they follow the city's sun now; getting off left the camera in the train.
+- **Moved to Rust**: `RailLaid`'s geometry (`laid.rs`), the flagmen (`accra-ground` `flagman.rs`), the wreck's marks (`wreck.rs` `drags`). Old against new: 60 documents alike to 6e-14 m, 347 -> 289 ms; flagmen 36 walks alike to 2e-16, 5.1 -> 4.1 ms; marks 3,600 frames alike to 1 mm, 3.2 -> 0.7 us a frame.
+- **TypeScript left in `src/rail`**: copying Rust's matrices into three.js buffers, canvas drawing (signs, marks), shaders, the DOM, the document's rules (`book.ts`), ground heights asked across two wasm modules, and sums over the two to four trains there are.
+- **Reused**: the mall's till panel and purse, the engine kit's panels and tables, the market's stands, the lift's moving boxes (for the gates), the car park's paving and kerbs. **New**: the drive's shape (no path kind of ours joins a level slab to the ground); no new model or texture.
+
+Perf: the station in the city (1920x1080, M3 Pro, uncapped, medians, hidden -> shown in one page; load average 8, WhatsApp and WebStorm busy)
+Scales with: stations in reach (`station`), their people (`stationPeople`, new: 0.8 / 0.8 / 0.5 / 0.5; 0 is none).
+| ms | Forecourt | Hall | Platform |
+|---|---|---|---|
+| Low | 2.70 -> 2.83 | 2.73 -> 2.98 | 2.65 -> 2.96 |
+| Medium | 5.41 -> 5.61 | 5.71 -> 6.51 | 6.40 -> 6.52 |
+| High | 13.04 -> 10.31 | 12.36 -> 10.49 | 11.95 -> 10.79 |
+| Ultra | 16.84 -> 14.88 | 17.84 -> 17.36 | 17.17 -> 16.55 |
+Its people alone, off -> on (hall, platform): Low and Medium +0.1 at most; High 9.24 -> 9.98, 9.91 -> 10.03; Ultra 15.08 -> 16.31, 15.40 -> 15.92 (before they were thinned: High +1.1 and +0.8, Ultra +2.5 and +1.2).
+**High and Ultra are over their 7 and 14 ms at the station, with it and without it.** Medium's hall and platform sit on their 6.5. This table was taken with the people still at full on High and Ultra.
+Not measured: drawn lines' trains, the drive alone, main thread, GPU memory, night, the bench flight, other machines.
+
+**Checked**: train 49, ground 20, phys 56 Rust tests; the editor's railway check (21 steps); `npm run check`'s types, editor and game steps. **Open**: people wait but do not go through the gates or board; no seat for the player in the station, no passengers aboard; one train at a time off its timetable; the drivable line ends at Afienya; a new crossing's own road is not in the street's lanes until a road bake; no cuttings, banks or points; the old "truck" and "bus" models are solid but not drawn when a script puts one down; the clerks show little more than their heads over the counter.

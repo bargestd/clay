@@ -1340,10 +1340,9 @@ impl Graph {
     /// against box: a few too many is harmless, their profiles are only finer). Their profiles are asked for again
     pub fn mark_fine(&mut self) {
         let ne = self.elen.len();
-        self.efine = vec![0; ne];
-        if self.fine.is_empty() {
-            return;
-        }
+        // (while playing too, when one is put down or changed in the editor: a road no longer through one, or newly, asks for its profile again, whose stations are
+        // other ones; what else lies in a changed box is asked for by refresh_box)
+        let was = std::mem::replace(&mut self.efine, vec![0; ne]);
         for e in 0..ne {
             let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
             let (wl, wr) = self.reach(e);
@@ -1358,7 +1357,7 @@ impl Graph {
                     }
                 }
             }
-            if self.efine[e] != 0 && self.eprof[e] < PENDING {
+            if self.efine[e] != was.get(e).copied().unwrap_or(0) && self.eprof[e] < PENDING {
                 self.eprof[e] = NONE;
             }
         }

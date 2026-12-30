@@ -26,7 +26,9 @@
 // body, hair and shoes built on the page), so Quality.flagmen is 0 on every preset until Adam can make a person
 // in flight (?qset=flagmen:1 to see him).
 import * as THREE from 'three';
-import type { Crossings } from './crossings';
+import type { Crossings, RailMade } from './crossings';
+import type { Flagmen as Walks } from '../wasm/ground/accra_ground.js';
+import { groundApi, groundMemory } from '../gen/groundKernel';
 import { timetable, type RouteFile, type Timetable } from './timetable';
 import type { Quality } from '../core/quality';
 import { wind } from '../core/wind';
@@ -44,50 +46,46 @@ const UNIFORM = 'ghana-railway', STYLE = 'flagman';
 /** short hair for a working day (Adam's styles, as its street playground picks them) */
 const MEN_HAIR = ['buzz-cut', 'crew-cut', 'curly-top-fade', 'waves-360', 'twa', 'afro-taper'];
 const WOMEN_HAIR = ['feed-in-cornrows', 'tapered-natural', 'loc-bob', 'box-braids'];
-/** his walking pace's turn (1/s), how near a spot counts as there (m) */
-const TURN_RATE = 5, THERE = 0.2;
-/** the flag raised (s), and the arm's place for it on a 1.75 m man (the body's own space: +Z ahead, his right -X):
+/** the arm's place for it on a 1.75 m man (the body's own space: +Z ahead, his right -X):
  *  out to his right at the shoulder, a little ahead; the elbow toward behind and below */
-const RAISE_S = 0.7;
 const FLAG_HAND: [number, number, number] = [-0.6, 1.42, 0.2], FLAG_POLE: [number, number, number] = [-0.35, 1.05, -0.45];
 /** the stick's tilt in the hand (rad about the palm's normal): down and ahead when he waits, level when he flags */
 const TILT_WAIT = -0.95, TILT_FLAG = 0;
 
-type Mode = 'post' | 'out' | 'flag' | 'back';
+const MODES = ['post', 'out', 'flag', 'back'] as const;
+type Mode = (typeof MODES)[number];
 
 /** a crossing's flagman's places, found once: where he waits and where he stands in the road (map x, y), the way he
  *  faces at each (three's turn about +y), the crossing and its side */
 interface Site {
-  i: number; side: number; edge: number; d: number;
+  i: number;
   post: [number, number]; road: [number, number];
   facePost: number; faceRoad: number;
   /** his post's height over the ground (a raised sidewalk's top, from the street simulation), and how far from his
    *  post toward the road the kerb's face is (m); `found` once the simulation has said */
   raise: number; kerb: number; found: boolean;
 }
-/** the line across the road searched for his post (m between samples), and how far in from the kerb's face onto the
- *  sidewalk he waits (m) */
-const SEARCH_STEP = 0.1, KERB_IN = 0.6, LIFE_WAIT_MS = 30000;
+const LIFE_WAIT_MS = 30000;
 
 interface Man {
   site: number; h: Human; held: Held; flag: THREE.Object3D; tilt: THREE.Object3D;
   /** his flag's furl (its materials' own uniform) and the materials, his alone */
   furl: { value: number }; mats: THREE.Material[];
-  mode: Mode; x: number; y: number; heading: number; lastZ: number; raise: number; clipEnd: number; clip: string;
+  mode: Mode; x: number; y: number; heading: number; /** his foot over the ground; his flag up, eased */ up: number; eased: number; raise: number; clipEnd: number; clip: string;
   /** his hand's place for the flag and its elbow's pole, at his size; the arm's weight last given to the rig (set only
    *  while it changes: the rig makes a record each time) */
   hand: [number, number, number]; pole: [number, number, number]; ikW: number;
 }
 
 const _seed = (n: number) => () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const angleTo = (dx: number, dy: number) => Math.atan2(dx, -dy);   // map (east, north) to three's turn about +y
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Flagmen {
   private sites: Site[] = [];
   /** per site: its shut flag, its man (null: none) */
   private shut: Uint8Array = new Uint8Array(0);
   private men: (Man | null)[] = [];
+  /** where they stand and what they do (wasm/accra-ground flagman.rs) */
+  private walk: Walks | null = null;
   private trains: Timetable | null = null;
   private kit: HumanKit | null = null;
   private kitLoad: Promise<HumanKit | null> | null = null;
@@ -100,7 +98,6 @@ export class Flagmen {
   private pickT = 0; private shutT = -1; private lightN = 0;
   private view: CrowdView | null = null;
   private readonly onLadder: Human[] = [];
-  private readonly order: number[] = [];
   /** the frame's time on the page (ms, averaged): the step, and the calls round the render */
   private ms = 0;
   private readonly flagGeo = flagGeometry();
@@ -118,6 +115,8 @@ export class Flagmen {
     /** the street simulation runs (it says where a footway is: findPost); none is made before it can answer, or
      *  LIFE_WAIT_MS after the first is wanted if it never does */
     private readonly streetLife: boolean,
+    /** the editor's lines, their trains and stops */
+    private readonly made: RailMade | null = null,
   ) {
     // (the men under a group of their own, added once: the lighting sets shadow flags by name on what is added to the
     // scene itself (render/lighting flag), which would take away the shadow Adam gives each level)
@@ -150,30 +149,9 @@ export class Flagmen {
   async load(): Promise<void> {
     const r = await fetch(`${this.dataRoot}rail/routes.json`);
     if (!r.ok) return;
-    const trains = this.trains = timetable((await r.json()) as RouteFile);
-    const xc = this.xc, sites: Site[] = [];
-    const p = [0, 0], t = [0, 0];
-    for (let i = 0; i < xc.n; i++) {
-      if (xc.kind[i] !== 0 || xc.route[i] < 0 || xc.route[i] >= trains.count()) continue;
-      const rnd = _seed(0x51a9 + i * 977);
-      const side = rnd() < 0.5 ? -1 : 1, edge = rnd() < 0.5 ? -1 : 1;
-      // (across the track: the table's reach, the strip the walkers stand back from and the cars' stop line, as the
-      // street simulation draws them: graph.rs set_rails; he stands halfway between the walkers' line and the cars')
-      const w = xc.D[i] + 0.48, stop = Math.max(w + 4, 6.5), walk = Math.max(w + 2, 4), d = side * (stop + walk) / 2;
-      const mid = (xc.a[i] + xc.b[i]) / 2, k = xc.k[i];
-      xc.point(i, mid + k * d, d, p);
-      const road: [number, number] = [p[0], p[1]];
-      // (his post until the street simulation says where the sidewalk is: just inside the road's edge, which is the
-      // sidewalk's outer edge where there is one, at the same distance from the track)
-      const s = (edge < 0 ? xc.a[i] : xc.b[i]) + k * d - edge * KERB_IN;
-      xc.point(i, s, d, p);
-      const post: [number, number] = [p[0], p[1]];
-      // (in the road he faces the cars on his side: along the road away from the track; at his post, the road)
-      xc.dir(i, mid, t);
-      const nx = -t[1], ny = t[0], rx = (k * t[0] + nx) * side, ry = (k * t[1] + ny) * side;
-      sites.push({ i, side, edge, d, post, road, faceRoad: angleTo(rx, ry), facePost: angleTo(road[0] - post[0], road[1] - post[1]), raise: 0, kerb: 0, found: false });
-    }
-    this.sites = sites;
+    const trains = this.trains = timetable((await r.json()) as RouteFile, this.made);
+    const xc = this.xc, at: number[] = []; for (let i = 0; i < xc.n; i++) if (xc.kind[i] === 0 && xc.route[i] >= 0 && xc.route[i] < trains.count()) at.push(i);
+    this.walk = new (groundApi().Flagmen)(xc.w, Uint32Array.from(at)); this.seeSites(); const sites = this.sites;
     const n = sites.length;
     this.shut = new Uint8Array(n); this.men = new Array<Man | null>(n).fill(null); this.failedAt = new Float64Array(n).fill(-Infinity);
     trains.watch(Int16Array.from(sites, (s) => xc.route[s.i]), Float64Array.from(sites, (s) => xc.rs[s.i]), Float32Array.from(sites, (s) => xc.half[s.i]), Float32Array.from(sites, (s) => xc.warn[s.i]));
@@ -190,6 +168,8 @@ export class Flagmen {
     }
   }
 
+  /** the sites as the ground's module has them (wasm/accra-ground flagman.rs) */
+  private seeSites(): void { const r = this.walk!.rows(), had = this.sites; this.sites = Array.from({ length: r.length / 10 }, (_, k) => { const q = r.subarray(10 * k, 10 * k + 10); return { i: q[0], post: [q[1], q[2]], road: [q[3], q[4]], faceRoad: q[5], facePost: q[6], raise: q[7], kerb: q[8], found: had[k]?.found ?? false }; }); }
   /** Adam's kit, the archetypes, the uniform: once, when the first flagman is wanted */
   private loadKit(): Promise<HumanKit | null> {
     return (this.kitLoad ??= (async () => {
@@ -242,27 +222,11 @@ export class Flagmen {
 
   /** where site k's sidewalk is, from the street simulation (its own walk_raise, so he stands where its walkers do):
    *  along the line across the road at his distance from the track, from his spot in the road out past the road's
-   *  edge, the first raised sample is the kerb's face; he waits KERB_IN m in from it, on the sidewalk (a narrow one:
+   *  edge, the first raised sample is the kerb's face; he waits 0.6 m in from it, on the sidewalk (a narrow one:
    *  its middle). No sidewalk: just inside the road's edge, on the ground. Once a site, when he is first made */
   private async findPost(k: number): Promise<void> {
-    const s = this.sites[k], xc = this.xc, i = s.i, k_ = xc.k[i];
-    const from = (xc.a[i] + xc.b[i]) / 2 + k_ * s.d, to = (s.edge < 0 ? xc.a[i] : xc.b[i]) + k_ * s.d + s.edge * 0.5;
-    const n = Math.max(2, Math.ceil(Math.abs(to - from) / SEARCH_STEP) + 1), dir = Math.sign(to - from);
-    const xy = new Float32Array(n * 2), p = [0, 0];
-    for (let j = 0; j < n; j++) { xc.point(i, from + dir * j * SEARCH_STEP, s.d, p); xy[j * 2] = p[0]; xy[j * 2 + 1] = p[1]; }
-    const up = await simSignals.raiseAt(xy);
-    if (!up) return;          // (no street life: as laid, on the ground)
-    let f = -1;
-    for (let j = 0; j < n; j++) if (up[j] > 0) { f = j; break; }
-    if (f >= 0) {
-      let e = f;
-      while (e + 1 < n && up[e + 1] > 0) e++;
-      const at = Math.min(f + Math.round(KERB_IN / SEARCH_STEP), Math.round((f + e) / 2));
-      s.post = [xy[at * 2], xy[at * 2 + 1]];
-      s.raise = up[at];
-      s.kerb = (at - f) * SEARCH_STEP + SEARCH_STEP / 2;
-      s.facePost = angleTo(s.road[0] - s.post[0], s.road[1] - s.post[1]);
-    }
+    const up = await simSignals.raiseAt(this.walk!.asks(k)); if (!up) return;          // (no street life: as laid, on the ground)
+    this.walk!.raised(k, up); this.seeSites(); const s = this.sites[k];
     s.found = true;
   }
 
@@ -288,10 +252,10 @@ export class Flagmen {
       tilt.rotation.z = TILT_WAIT;
       const held = h.hold(flag, 'handR');
       const sc = h.statureM / 1.75;
-      const m: Man = { site: k, h, held, flag, tilt, furl, mats: [look, shade], mode: 'post', x: s.post[0], y: s.post[1], heading: s.facePost, lastZ: 0, raise: 0, clipEnd: 0, clip: '',
+      const m: Man = { site: k, h, held, flag, tilt, furl, mats: [look, shade], mode: 'post', x: 0, y: 0, heading: 0, up: 0, eased: 0, raise: 0, clipEnd: 0, clip: '',
         hand: [FLAG_HAND[0] * sc, FLAG_HAND[1] * sc, FLAG_HAND[2] * sc], pole: [FLAG_POLE[0] * sc, FLAG_POLE[1] * sc, FLAG_POLE[2] * sc], ikW: -1 };
       // (a train already coming: he is out in the road)
-      if (this.shut[k] > 0) { m.mode = 'flag'; m.x = s.road[0]; m.y = s.road[1]; m.heading = s.faceRoad; m.raise = 1; tilt.rotation.z = TILT_FLAG; furl.value = 0; }
+      this.walk!.begin(k, this.shut[k] > 0); this.read(m); if (m.raise > 0) { tilt.rotation.z = TILT_FLAG; furl.value = 0; }
       this.place(m);
       this.idle(m, 0);
       h.light([this.sun()], this.hemi);
@@ -330,13 +294,9 @@ export class Flagmen {
     if (this.pickT <= 0) {
       this.pickT = 0.5;
       // (the nearest sites within range, flagmen at most; the rest let go past a quarter more, or when over the cap)
-      const order = this.order;
-      order.length = 0;
-      for (let k = 0; k < this.sites.length; k++) order.push(k);
-      const dist = (k: number) => Math.hypot(this.sites[k].post[0] - cx, this.sites[k].post[1] - cy);
-      order.sort((a, b) => dist(a) - dist(b));
-      for (let n = 0; n < order.length; n++) {
-        const k = order[n], d = dist(k);
+      const near = this.walk!.nearest(cx, cy);
+      for (let n = 0; 2 * n < near.length; n++) {
+        const k = near[2 * n], d = near[2 * n + 1];
         if (this.men[k] && (d > R * 1.25 || n >= this.q.flagmen)) this.drop(k);
         else if (!this.men[k] && d < R && n < this.q.flagmen && this.making < 0 && performance.now() - this.failedAt[k] > 30000) {
           if (!this.kit) { void this.loadKit(); break; }
@@ -371,34 +331,12 @@ export class Flagmen {
 
   /** what he does: from the shut flag, his walk out and back, the flag raised and lowered */
   private step(m: Man, dt: number): void {
-    const s = this.sites[m.site], shut = this.shut[m.site] > 0;
-    if (shut && (m.mode === 'post' || m.mode === 'back')) this.go(m, 'out');
-    else if (!shut && (m.mode === 'out' || m.mode === 'flag')) this.go(m, 'back');
-    const h = m.h, z = h.root[2], dz = z - m.lastZ;
-    m.lastZ = z;
-    if (m.mode === 'out' || m.mode === 'back') {
-      const [tx, ty] = m.mode === 'out' ? s.road : s.post, dx = tx - m.x, dy = ty - m.y, left = Math.hypot(dx, dy);
-      const want = angleTo(dx, dy);
-      m.heading += wrap(want - m.heading) * Math.min(1, TURN_RATE * dt);
-      // (his clip's travel along where he faces; slowing into the spot)
-      const fwd = dz > 0 && dz < 1 ? Math.min(dz, left) : 0;
-      m.x += Math.sin(m.heading) * fwd; m.y -= Math.cos(m.heading) * fwd;
-      if (left < THERE) {
-        m.mode = m.mode === 'out' ? 'flag' : 'post';
-        this.idle(m, 0.4);
-      }
-    } else {
-      const face = m.mode === 'flag' ? s.faceRoad : s.facePost;
-      m.heading += wrap(face - m.heading) * Math.min(1, 3 * dt);
-      if (h.rig && m.clipEnd > 0) {
-        const st = h.rig.anim.state();
-        if (st && st.t >= m.clipEnd) this.idle(m, 0.5);
-      }
-    }
-    // (the flag: raised once he faces the cars, lowered as he leaves the road)
-    const up = m.mode === 'flag' && Math.abs(wrap(s.faceRoad - m.heading)) < 0.35 ? 1 : 0;
-    m.raise += Math.sign(up - m.raise) * Math.min(Math.abs(up - m.raise), dt / RAISE_S);
-    const e = m.raise * m.raise * (3 - 2 * m.raise);
+    const w = this.walk!, h = m.h, told = w.step(m.site, dt, h.root[2], this.shut[m.site] > 0);
+    if (told & 1) { h.play('walk', { blendIn: 0.35 }); m.clip = 'walk'; m.clipEnd = 0; w.clip(m.site, h.root[2]); }
+    this.read(m);
+    if (told & 2) this.idle(m, 0.4);
+    else if ((m.mode === 'flag' || m.mode === 'post') && h.rig && m.clipEnd > 0) { const st = h.rig.anim.state(); if (st && st.t >= m.clipEnd) this.idle(m, 0.5); }
+    const e = m.eased;
     if (h.rig && e !== m.ikW) {
       if (e > 0) h.rig.pose.setIK('handR', m.hand, { weight: e, pole: m.pole });
       else h.rig.pose.setIK('handR', null);
@@ -409,13 +347,8 @@ export class Flagmen {
     this.place(m);
   }
 
-  private go(m: Man, mode: 'out' | 'back'): void {
-    m.mode = mode;
-    m.h.play('walk', { blendIn: 0.35 });
-    m.clip = 'walk';
-    m.clipEnd = 0;
-    m.lastZ = m.h.root[2];
-  }
+  /** him as the module last left him */
+  private read(m: Man): void { const o = new Float64Array(groundMemory(), this.walk!.out(), 8); m.x = o[0]; m.y = o[1]; m.heading = o[2]; m.up = o[3]; m.eased = o[4]; m.raise = o[5]; m.mode = MODES[o[6]]; }
 
   /** standing: an idle clip, the next when it ends (never the same twice running) */
   private idle(m: Man, blendIn: number): void {
@@ -424,20 +357,14 @@ export class Flagmen {
     m.clip = next;
     const c = this.kit!.clips.clips.find((x) => x.name === next);
     m.clipEnd = c ? c.len / this.kit!.clips.fps - 0.5 : 4;
-    m.lastZ = m.h.root[2];
+    this.walk!.clip(m.site, m.h.root[2]);
   }
 
   /** his ground, and a raised sidewalk's top over it on his side of the kerb, the kerb's height walked down (or up)
    *  over a stride across its face as the street simulation's walkers do (ped.rs kerb_up: from 0.2 m on the pavement
    *  to 0.25 m into the road) */
   private place(m: Man): void {
-    const o = m.h.object, s = this.sites[m.site];
-    let up = 0;
-    if (s.raise > 0) {
-      const t = Math.hypot(m.x - s.post[0], m.y - s.post[1]), u = Math.min(1, Math.max(0, (s.kerb + 0.25 - t) / 0.45));
-      up = s.raise * u * u * (3 - 2 * u);
-    }
-    o.position.set(m.x, this.groundAt(m.x, m.y) + up, -m.y);
+    const o = m.h.object; o.position.set(m.x, this.groundAt(m.x, m.y) + m.up, -m.y);
     o.rotation.y = m.heading;
   }
 
@@ -482,38 +409,9 @@ const FLAG_RED = new THREE.Color().setRGB(0.6, 0.035, 0.045, THREE.SRGBColorSpac
 const flagUniforms = { uFlagT: { value: 0 }, uWind: { value: new THREE.Vector3() } };
 
 function flagGeometry(): THREE.BufferGeometry {
-  const stick = new THREE.CylinderGeometry(STICK.r, STICK.r * 1.15, STICK.top - STICK.foot, 8, 1);
-  stick.translate(0, (STICK.top + STICK.foot) / 2, 0);
-  const NU = 6, NV = 12, pos: number[] = [], nrm: number[] = [], cloth: number[] = [], col: number[] = [], idx: number[] = [];
-  const sp = stick.attributes.position, sn = stick.attributes.normal;
-  for (let v = 0; v < sp.count; v++) {
-    pos.push(sp.getX(v), sp.getY(v), sp.getZ(v)); nrm.push(sn.getX(v), sn.getY(v), sn.getZ(v));
-    cloth.push(0, 0, 0); col.push(STICK_WOOD.r, STICK_WOOD.g, STICK_WOOD.b);
-  }
-  const si = stick.index!;
-  for (let k = 0; k < si.count; k++) idx.push(si.getX(k));
-  const o = sp.count;
-  for (let j = 0; j <= NU; j++) {
-    for (let i = 0; i <= NV; i++) {
-      const u = j / NU, v = i / NV;
-      // (its rest: square to the stick along +Z; the shader hangs it)
-      pos.push(0, CLOTH.top - u * CLOTH.hoist, v * CLOTH.fly); nrm.push(1, 0, 0);
-      cloth.push(u, v, 1); col.push(FLAG_RED.r, FLAG_RED.g, FLAG_RED.b);
-    }
-  }
-  for (let j = 0; j < NU; j++) {
-    for (let i = 0; i < NV; i++) {
-      const a = o + j * (NV + 1) + i, b = a + NV + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  stick.dispose();
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('aCloth', new THREE.Float32BufferAttribute(cloth, 3));
-  g.setIndex(idx);
+  const K = groundApi(), c = (q: THREE.Color): Float32Array => Float32Array.of(q.r, q.g, q.b), v = new THREE.InterleavedBuffer(K.flag_corners(STICK.foot, STICK.top, STICK.r, CLOTH.top, CLOTH.hoist, CLOTH.fly, c(STICK_WOOD), c(FLAG_RED)), 12), g = new THREE.BufferGeometry();
+  for (const [k, n] of ['position', 'normal', 'color', 'aCloth'].entries()) g.setAttribute(n, new THREE.InterleavedBufferAttribute(v, 3, 3 * k));
+  g.setIndex(new THREE.BufferAttribute(K.flag_faces(), 1));
   // (room for the cloth blown or hanging either way: the shader moves it)
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.2, 0), 0.75);
   return g;

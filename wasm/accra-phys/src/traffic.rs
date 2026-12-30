@@ -293,6 +293,8 @@ impl Traffic {
         }
     }
 
+    /// the street's cars near: their place in the pool, slot, body and model (train.rs)
+    pub(crate) fn street_cars(&self) -> impl Iterator<Item = (usize, i32, RigidBodyHandle, usize)> + '_ { self.cars.iter().enumerate().filter(|(_, c)| c.slot >= 0).map(|(k, c)| (k, c.slot, c.body, c.model.max(0) as usize)) }
     /// the pooled car whose body this is
     pub fn car_of(&self, body: RigidBodyHandle) -> Option<usize> {
         self.cars.iter().position(|c| c.slot >= 0 && c.body == body)
@@ -798,7 +800,7 @@ impl Game {
     /// Street car `k` becomes the physics': a vehicle of its model, paint and place, going as it went, the street told.
     /// Its slot, a free one or (at the cap of taken cars, or none free) the farthest taken car nobody drives; None when
     /// there is none or its model is unknown.
-    fn adopt_car(&mut self, k: usize) -> Option<usize> {
+    pub(crate) fn adopt_car(&mut self, k: usize) -> Option<usize> {
         let p = self.traffic.cars[k];
         let r: [f32; NV_REC] = self.traffic.near[NV_OFF + p.rec * NV_REC..NV_OFF + (p.rec + 1) * NV_REC].try_into().unwrap();
         let m = r[11] as usize;

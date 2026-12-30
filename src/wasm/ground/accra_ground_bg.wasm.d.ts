@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_flagmen_free: (a: number, b: number) => void;
 export const __wbg_groundbed_free: (a: number, b: number) => void;
 export const __wbg_groundkit_free: (a: number, b: number) => void;
 export const __wbg_groundmesh_free: (a: number, b: number) => void;
@@ -18,6 +19,17 @@ export const __wbg_tyres_free: (a: number, b: number) => void;
 export const __wbg_waterseen_free: (a: number, b: number) => void;
 export const carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const coast_distance: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+export const flag_corners: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+export const flag_faces: () => [number, number];
+export const flagmen_asks: (a: number, b: number) => [number, number];
+export const flagmen_begin: (a: number, b: number, c: number) => void;
+export const flagmen_clip: (a: number, b: number, c: number) => void;
+export const flagmen_nearest: (a: number, b: number, c: number) => [number, number];
+export const flagmen_new: (a: number, b: number, c: number) => number;
+export const flagmen_out: (a: number) => number;
+export const flagmen_raised: (a: number, b: number, c: number, d: number) => void;
+export const flagmen_rows: (a: number) => [number, number];
+export const flagmen_step: (a: number, b: number, c: number, d: number, e: number) => number;
 export const grass_shares: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => void;
 export const groundbed_at: (a: number, b: number, c: number) => number;
 export const groundbed_corner: (a: number, b: number, c: number) => number;

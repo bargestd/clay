@@ -1,0 +1,23 @@
+{
+  "table": "station-goods",
+  "title": "The railway stations' goods",
+  "doc": "What a station sells and for how many cedis: at its café and its vending machine (the first six of each), and what a trip costs. src/rail/play.ts",
+  "columns": [
+    { "name": "at", "type": "text", "doc": "café, vending or fare" },
+    { "name": "name", "type": "text" },
+    { "name": "price", "type": "number", "doc": "cedis" }
+  ],
+  "rows": [
+    {"id": "vending-1", "cells": {"at": "vending", "name": "Water", "price": 3}},
+    {"id": "vending-2", "cells": {"at": "vending", "name": "Sobolo", "price": 6}},
+    {"id": "vending-3", "cells": {"at": "vending", "name": "Kola", "price": 7}},
+    {"id": "vending-4", "cells": {"at": "vending", "name": "Tantriba crisps", "price": 9}},
+    {"id": "vending-5", "cells": {"at": "vending", "name": "Kaya gummy bears", "price": 8}},
+    {"id": "vending-6", "cells": {"at": "vending", "name": "Bremfa chocolate", "price": 12}},
+    {"id": "cafe-1", "cells": {"at": "café", "name": "A bottle of water", "price": 3}},
+    {"id": "cafe-2", "cells": {"at": "café", "name": "Coffee", "price": 12}},
+    {"id": "cafe-3", "cells": {"at": "café", "name": "A doughnut", "price": 8}},
+    {"id": "cafe-4", "cells": {"at": "café", "name": "Popcorn", "price": 10}},
+    {"id": "fare-1", "cells": {"at": "fare", "name": "A trip", "price": 5}}
+  ]
+}

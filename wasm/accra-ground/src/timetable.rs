@@ -48,15 +48,15 @@ struct Site { route: usize, rs: f64, half: f64, warn: f64 }
 pub struct Timetable { trains: Vec<Shuttle>, at: Vec<[f64; 2]>, sites: Vec<Option<Site>>, shut: Vec<u8>, held: Option<(usize, f64, f64)> }
 #[wasm_bindgen]
 impl Timetable {
-    /// the routes' trains (routes.json's order; each its gauge, samples, how many stations, and their places in m; `step` m a sample): 002 at the line's speed, 100 km/h, the second on
-    /// the old line held to 50; the joint is kept a train's half-length from the ends
+    /// the routes' trains (routes.json's order, then the lines' drawn in the editor; each its gauge, samples, its speed in m/s, how many stations, and their places in m; `step` m a sample). No speed
+    /// (0): 002 at the line's, 100 km/h, the second on the old line held to 50; the joint is kept a train's half-length from the ends
     #[wasm_bindgen(constructor)]
     pub fn new(step: f64, rows: &[f64]) -> Timetable {
         let (mut trains, mut o) = (vec![], 0);
         while o < rows.len() {
-            let (g, n, m) = (rows[o], rows[o + 1], rows[o + 2] as usize); let (half, long) = (NOSE + 2.0, (n - 1.0) * step); let all: Vec<f64> = rows[o + 3..o + 3 + m].iter().map(|s| (long - half).min(half.max(*s))).collect(); o += 3 + m;
+            let (g, n, top, m) = (rows[o], rows[o + 1], rows[o + 2], rows[o + 3] as usize); let (half, long) = (NOSE + 2.0, (n - 1.0) * step); let all: Vec<f64> = rows[o + 4..o + 4 + m].iter().map(|s| (long - half).min(half.max(*s))).collect(); o += 4 + m;
             let mut stops: Vec<f64> = all.iter().enumerate().filter(|&(i, s)| i == 0 || s - all[i - 1] > 60.0).map(|(_, s)| *s).collect(); let new = g == 1435.0;
-            let mut s = Shuttle::new(&mut stops, if new { 27.8 } else { 13.9 }); if !new { s.offset = s.period * 0.35; } trains.push(s);
+            let mut s = Shuttle::new(&mut stops, if top > 0.0 { top } else if new { 27.8 } else { 13.9 }); if !new { s.offset = s.period * 0.35; } trains.push(s);
         }
         Timetable { at: vec![[0.0; 2]; trains.len()], trains, sites: vec![], shut: vec![], held: None }
     }

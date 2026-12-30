@@ -5,6 +5,7 @@
 //! `Wreck` is what the game's worker will hold beside its vehicles. `WreckYard` is a world of its own with a piece of ground and a bed of ballast, for the
 //! train's playground. Axes are three's (x east, y up, z south); a car's own: x to its nose from the joint, y up from the rails' top, z to its right.
 //! Cost: two bodies, 14 colliders and a joint while it moves; nothing once it lies still (`rest`); nothing at all while no train is off.
+use crate::layout::{S_NVEH, S_OX, S_OY, S_TIME, VEH_OFF, VEH_REC};
 use crate::statics::Statics;
 use crate::world::{groups, Phys, DT, G_ALL, G_GROUND, G_VEHICLE};
 use rapier3d::parry::utils::Array2;
@@ -92,17 +93,18 @@ pub fn pose(m: &[f32], ph: &Phys) -> Pose {
 
 /// a world with a piece of ground and one train in it: the playground's
 #[wasm_bindgen]
-pub struct WreckYard { ph: Phys, w: Option<Wreck>, fixed: Vec<ColliderHandle>, left: f32, m: [f32; 32] }
+pub struct WreckYard { ph: Phys, w: Option<Wreck>, fixed: Vec<ColliderHandle>, left: f32, m: [f32; 32], land: (usize, f32, Vec<f32>), told: Vec<f32> }
 #[wasm_bindgen]
 impl WreckYard {
     #[wasm_bindgen(constructor)]
     #[allow(clippy::new_without_default)]
-    pub fn new() -> WreckYard { let _ = Statics::new; WreckYard { ph: Phys::new(), w: None, fixed: vec![], left: 0.0, m: [0.0; 32] } }
+    pub fn new() -> WreckYard { let _ = Statics::new; WreckYard { ph: Phys::new(), w: None, fixed: vec![], left: 0.0, m: [0.0; 32], land: (0, 1.0, vec![]), told: vec![0.0; VEH_OFF + VEH_REC * 3] } }
     /// the ground: `n` x `n` heights `cell` m apart, from its north-west corner (east, north), rows southwards; and what was there before is gone
     pub fn ground(&mut self, east: f64, north: f64, n: usize, cell: f32, h: &[f32]) {
         for c in self.fixed.drain(..) { self.ph.w.remove_collider(c); }
         let w = (n - 1) as f32 * cell; self.ph.ox = east + w as f64 * 0.5; self.ph.oy = north - w as f64 * 0.5;
         let mut d = vec![0.0f32; n * n]; for i in 0..n { for j in 0..n { d[i + j * n] = h[i * n + j]; } }
+        self.land = (n, cell, h.to_vec());
         let c = ColliderBuilder::heightfield_with_flags(Array2::new(n, n, d), Vector::new(w, 1.0, w), HeightFieldFlags::FIX_INTERNAL_EDGES).friction(0.7).collision_groups(groups(G_GROUND, G_ALL));
         let c = self.ph.w.insert_collider(c, None); self.fixed.push(c);
     }
@@ -143,6 +145,19 @@ impl WreckYard {
         self.read(self.left);
     }
     pub fn cars_ptr(&self) -> *const f32 { self.m.as_ptr() }
+    /// What its wheels do to the ground, as the game's tyre marks and dust take it (layout.rs: a snapshot's head and its vehicles): its bogies as three vehicles sliding on earth, a car on
+    /// its side where its lower side drags, as if a vehicle stood there upright. `way`: the driving's speed (its sign); `t` s. How many numbers `drags_ptr` then holds
+    pub fn drags(&mut self, t: f32, way: f32) -> usize {
+        let v = self.speed(); let m = self.m; let (ox, oy) = ((m[12] / 256.0).round() * 256.0, -(m[14] / 256.0).round() * 256.0); let mut n = 0; let way = if way < 0.0 { -1.0f32 } else { 1.0 }; let slides = (0.35 + v / 14.0).min(1.0);
+        if v > 0.4 { for (car, x, axle) in [(0usize, BOGIE, AXLE), (0, 0.0, AXLE_J), (1, BOGIE, AXLE)] {
+            let e = &m[car * 16..car * 16 + 16]; let at = |x: f32, y: f32, z: f32| [0usize, 1, 2].map(|i| e[i] * x + e[4 + i] * y + e[8 + i] * z + e[12 + i]); let r = &mut self.told[VEH_OFF + VEH_REC * n..VEH_OFF + VEH_REC * (n + 1)]; n += 1; r.fill(0.0);
+            let (p, q) = if e[5] <= 0.6 { let mut p = at(x * 0.8, 2.2, if e[9] > 0.0 { -1.35 } else { 1.35 }); p[1] = lies(&self.land, &self.ph, p[0], p[2]); let a = (-e[2]).atan2(e[0]) * 0.5; (p, [0.0, a.sin(), 0.0, a.cos()]) }
+                else { let c = |k: usize| Vector::new(e[k], e[k + 1], e[k + 2]); let q = Rotation::from_mat3(&rapier3d::glamx::Mat3::from_cols(c(0), c(4), c(8))).normalize(); (at(x, 0.0, 0.0), [q.x, q.y, q.z, q.w]) };
+            r[..7].copy_from_slice(&[p[0] - ox, p[1], p[2] + oy, q[0], q[1], q[2], q[3]]); r[7] = if axle > 1.2 { 1.0 } else { 0.0 }; r[16] = v * way * if car == 1 { -1.0 } else { 1.0 }; r[20] = 4.0; r[21] = 5.0; r[22] = n as f32 - 1.0;
+            for w in 0..4 { r[12 + w] = 0.39; r[25 + w] = slides; } r[25 + 4] = 255.0; } }
+        self.told[S_TIME] = t; self.told[S_NVEH] = n as f32; self.told[S_OX] = ox; self.told[S_OY] = oy; VEH_OFF + VEH_REC * n
+    }
+    pub fn drags_ptr(&self) -> *const f32 { self.told.as_ptr() }
     pub fn speed(&self) -> f32 { self.w.as_ref().map_or(0.0, |w| w.speed(&self.ph)) }
     pub fn over(&self) -> f32 { self.w.as_ref().map_or(0.0, |w| w.over(&self.ph)) }
     /// its hardest knock since this was last asked (m/s)
@@ -150,6 +165,9 @@ impl WreckYard {
     pub fn rest(&self) -> bool { self.w.as_ref().is_none_or(|w| w.rest) }
     pub fn whole(&self) -> bool { self.w.as_ref().is_none_or(|w| w.whole()) }
 }
+
+/// the ground as it was told, at a place in the scene
+fn lies((n, cell, h): &(usize, f32, Vec<f32>), ph: &Phys, x: f32, z: f32) -> f32 { if *n < 2 { return 0.0; } let half = (*n - 1) as f64 * *cell as f64 * 0.5; let c = |v: f64| (v / *cell as f64).clamp(0.0, *n as f64 - 1.001); let (j, i) = (c(x as f64 - ph.ox + half), c(z as f64 + ph.oy + half)); let (a, b) = (j as usize, i as usize); let (s, t) = ((j - a as f64) as f32, (i - b as f64) as f32); let g = |i: usize, j: usize| h[i * n + j]; (g(b, a) * (1.0 - s) + g(b, a + 1) * s) * (1.0 - t) + (g(b + 1, a) * (1.0 - s) + g(b + 1, a + 1) * s) * t }
 
 #[cfg(test)]
 mod tests {

@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import init, * as G from '../../src/wasm/ground/accra_ground.js';
 await init({ module_or_path: readFileSync(new URL('../../src/wasm/ground/accra_ground_bg.wasm', import.meta.url)) });
 const O = await import(resolve(process.argv[2])), D = process.argv[3] ?? 'public/data/v1', json = (f) => JSON.parse(readFileSync(`${D}/rail/${f}.json`, 'utf8')), f = json('routes'), xs = json('crossings').crossings;
-const old = O.shuttles(f), now = new G.Timetable(f.step, Float64Array.from(f.routes.flatMap((r) => [r.gauge, r.n, r.stations.length, ...r.stations.map(([, s]) => s)])));
+const old = O.shuttles(f), now = new G.Timetable(f.step, Float64Array.from(f.routes.flatMap((r) => [r.gauge, r.n, 0, r.stations.length, ...r.stations.map(([, s]) => s)])));
 // (each crossing's own route and place where the file has them, and a hundred more anywhere)
 const n = xs.length + 100, R = Math.random, route = new Int16Array(n), rs = new Float64Array(n), half = new Float32Array(n), warn = new Float32Array(n); let own = 0;
 for (let i = 0; i < n; i++) { const x = xs[i], has = x && Array.isArray(x.route); own += has ? 1 : 0; route[i] = has ? x.route[0] : ((R() * (old.length + 1)) | 0) - 1; rs[i] = has ? x.route[1] : R() * (old[Math.max(0, route[i])]?.length ?? 1); half[i] = 3 + 12 * R(); warn[i] = 45 + 15 * R(); }

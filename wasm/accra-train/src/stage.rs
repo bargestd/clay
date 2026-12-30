@@ -45,9 +45,19 @@ impl Stage {
             if b.abs() < half - 2.0 { put(b, wide - 0.75, &|q| bench(q, 0.0, 0.0, 0.0, std::f32::consts::PI, 2.4)); }
             if n.abs() < half - 2.0 { put(n, wide - 0.5, &|q| { for x in [-1.0f32, 1.0] { q.bar([x, 0.0, 0.0], [x, 0.0, 2.6], 0.06, BROWN, f::ANODISED); } q.boxed([-1.1, -0.03, 2.0], [1.1, 0.03, 2.55], 0.006, BROWN, f::ANODISED); for s in [1.0f32, -1.0] { let v = |a: f32, b: f32| -> V3 { [-a * s * 1.06, s * 0.032, 2.275 + b * 0.25] }; q.sign([v(-1.0, -1.0), v(1.0, -1.0), v(1.0, 1.0), v(-1.0, 1.0)], 0, false); } }); }
             if g.abs() < half - 2.5 { put(g, wide - 0.55, &|q| { for (lo, hi) in [([-1.5f32, -0.35f32, 0.0f32], [1.5f32, -0.27f32, 0.42f32]), ([-1.5, 0.27, 0.0], [1.5, 0.35, 0.42]), ([-1.5, -0.27, 0.0], [-1.42, 0.27, 0.42]), ([1.42, -0.27, 0.0], [1.5, 0.27, 0.42])] { q.boxed(lo, hi, 0.006, STONE, f::CONCRETE); } q.pane([[-1.42, -0.27, 0.36], [1.42, -0.27, 0.36], [1.42, 0.27, 0.36], [-1.42, 0.27, 0.36]], [74, 54, 40], f::SOIL); }); o.beds.extend([g - 1.42, wide - 0.82, g + 1.42, wide - 0.28, 0.36, 0.9, 255.0, 0.0, 60.0]); } }
-        let b = (o.p.len() / 3) as u32; for k in 0..m.s.count() as usize { let v = |a: &[f32]| [a[k * 3], a[k * 3 + 1], a[k * 3 + 2]]; let (p, n) = (v(&m.s.p), v(&m.s.n)); o.p.extend([p[0], p[2], -p[1]]); o.n.extend([(n[0] * 127.0) as i8, (n[2] * 127.0) as i8, (-n[1] * 127.0) as i8, 0]); let a = &m.s.a[k * 4..k * 4 + 4]; let c = m.ink[a[0] as usize]; o.c.extend(if c[3] == f::SIGN { [a[2], a[3], c[2], c[3]] } else { c }); o.t.extend([65535, 65535]); o.l.extend([240, 0, if n[2] > 0.5 { 150 } else { 80 }, 0]); } o.i.extend(m.s.i.iter().map(|i| i + b)); o
+        o.take(&m, 0.0); o
     }
+    /// the drive to the road with it (approach.rs), for a station turned `a`
+    pub fn approach(&mut self, d: &crate::approach::Approach, a: f32) { let mut m = Part::new(8); d.draw(&mut m); let was = self.l.len() / 4; self.take(&m, a);
+        // (by night it is lit at the car park's end alone: the lamps are there, none stands along it)
+        for k in 0..m.s.count() as usize { let away = (m.s.p[k * 3].abs() - crate::station::FX).hypot(m.s.p[k * 3 + 1] - 32.6); let lit = (1.0 - away / 14.0).clamp(0.0, 1.0); let l = &mut self.l[(was + k) * 4 + 2]; *l = (*l as f32 * lit) as u8; } }
     pub fn places(&self) -> Vec<f32> { self.p.clone() } pub fn normals(&self) -> Vec<i8> { self.n.clone() } pub fn tints(&self) -> Vec<u8> { self.c.clone() } pub fn spots(&self) -> Vec<u16> { self.t.clone() } pub fn light(&self) -> Vec<u8> { self.l.clone() } pub fn indices(&self) -> Vec<u32> { self.i.clone() }
     /// its lamps' heads (x, y, z in the station's own way), and its beds as station.json has them
     pub fn lamps(&self) -> Vec<f32> { self.lamps.clone() } pub fn beds(&self) -> Vec<f32> { self.beds.clone() }
+}
+impl Stage {
+    /// a part's faces after what there is, turned `a` about up
+    fn take(&mut self, m: &Part, a: f32) { let (sn, cs) = a.sin_cos();
+        let b = (self.p.len() / 3) as u32; for k in 0..m.s.count() as usize { let v = |a: &[f32]| [a[k * 3], a[k * 3 + 1], a[k * 3 + 2]]; let turned = |q: [f32; 3]| [q[0] * cs - q[1] * sn, q[0] * sn + q[1] * cs, q[2]]; let (p, n) = (turned(v(&m.s.p)), turned(v(&m.s.n))); self.p.extend([p[0], p[2], -p[1]]); self.n.extend([(n[0] * 127.0) as i8, (n[2] * 127.0) as i8, (-n[1] * 127.0) as i8, 0]); let a = &m.s.a[k * 4..k * 4 + 4]; let c = m.ink[a[0] as usize]; self.c.extend(if c[3] == f::SIGN { [a[2], a[3], c[2], c[3]] } else { c }); self.t.extend([65535, 65535]); self.l.extend([240, 0, if n[2] > 0.5 { 150 } else { 80 }, 0]); } self.i.extend(m.s.i.iter().map(|i| i + b));
+    }
 }

@@ -11,7 +11,7 @@ const SIDE: f64 = 0.65;
 const REACH: f64 = 6.6; const EASE: f64 = 20.0; const SIN_MIN: f64 = 0.3;
 
 #[wasm_bindgen]
-pub struct RailWay { p: Vec<[f64; 2]>, step: f64, len: f64, arcs: Vec<[f64; 3]>, node: Vec<f64>, radius: Vec<f32>, o: [f64; 4] }
+pub struct RailWay { p: Vec<[f64; 2]>, step: f64, len: f64, arcs: Vec<[f64; 3]>, node: Vec<f64>, radius: Vec<f32>, o: [f64; 5], up: Vec<f32>, every: f64 }
 #[wasm_bindgen]
 impl RailWay {
     /// `nodes`: east, north and the radius wanted there (m; 0: `soft`, as wide as fits up to it) of each
@@ -44,7 +44,7 @@ impl RailWay {
         for i in 0..m { let g = i as f64 * step; loop { let l = (w[k + 1][0] - w[k][0]).hypot(w[k + 1][1] - w[k][1]); if at + l >= g - 1e-9 || k + 2 >= w.len() { let t = ((g - at) / l).clamp(0.0, 1.0); p.push([w[k][0] + (w[k + 1][0] - w[k][0]) * t, w[k][1] + (w[k + 1][1] - w[k][1]) * t]); break; } at += l; k += 1; } }
         if !arcs.is_empty() { let r = (3.0 * SOFT / step) as isize; let g: Vec<f64> = (-r..=r).map(|k| (-0.5 * (k as f64 * step / SOFT).powi(2)).exp()).collect(); let sum: f64 = g.iter().sum(); let last = m as isize - 1;
             p = (0..=last).map(|i| { let mut o = [0.0; 2]; for (k, w) in (-r..=r).zip(&g) { let j = i + k; for c in 0..2 { o[c] += w * if j < 0 { 2.0 * p[0][c] - p[(-j).min(last) as usize][c] } else if j > last { 2.0 * p[last as usize][c] - p[(2 * last - j).max(0) as usize][c] } else { p[j as usize][c] }; } } [o[0] / sum, o[1] / sum] }).collect(); }
-        RailWay { p, step, len, arcs, node, radius, o: [0.0; 4] }
+        RailWay { p, step, len, arcs, node, radius, o: [0.0; 5], up: vec![], every: 1.0 }
     }
     /// a line of the city's own (public/data/v1/rail/routes.json): its samples as they are, `step` m apart, each `unit`s on from the one before. No nodes: its bends are measured
     /// from the samples, over 40 m each way, so that a surveyed line's small shakes are no bends
@@ -55,7 +55,7 @@ impl RailWay {
             (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1]) / ((b - a) as f64 * 0.5 * step) }).collect();
         // stretches bent tighter than 2 km are its arcs, each as tight as its tightest
         let (mut arcs, mut i) = (vec![], 0); while i < n { if k[i].abs() < 0.0005 { i += 1; continue; } let (a, sg) = (i, k[i].signum()); let mut most = 0.0f64; while i < n && k[i] * sg >= 0.0005 { most = most.max(k[i] * sg); i += 1; } arcs.push([a as f64 * step, i as f64 * step, sg * most]); }
-        RailWay { p, step, len, arcs, node: vec![], radius: vec![], o: [0.0; 4] }
+        RailWay { p, step, len, arcs, node: vec![], radius: vec![], o: [0.0; 5], up: vec![], every: 1.0 }
     }
     pub fn length(&self) -> f64 { self.len }
     /// how far along each node's bend has its middle, and its radius as laid (0: none)
@@ -63,8 +63,11 @@ impl RailWay {
     pub fn radii(&self) -> Vec<f32> { self.radius.clone() }
     /// its first sample, then centimetres from the one before (x, y) of each after it: as the track's file has it
     pub fn samples(&self) -> Vec<i32> { let q: Vec<[i32; 2]> = self.p.iter().map(|p| [(p[0] * 100.0).round() as i32, (p[1] * 100.0).round() as i32]).collect(); let mut o = vec![q[0][0], q[0][1]]; for w in q.windows(2) { o.extend([w[1][0] - w[0][0], w[1][1] - w[0][1]]); } o }
-    /// where `s` m along it is, read from `out`: east, north, its heading (rad, counterclockwise from east), its bend (1/m, + to the left)
-    pub fn at(&mut self, s: f64) { self.o = self.place(s); }
+    /// where `s` m along it is, read from `out`: east, north, its heading (rad, counterclockwise from east), its bend (1/m, + to the left), its own height or none (`rise`)
+    pub fn at(&mut self, s: f64) { let p = self.place(s); let z = if self.up.len() < 2 { f64::NAN } else { let f = (s / self.every).clamp(0.0, self.up.len() as f64 - 1.000001); let i = f as usize; let (a, b) = (self.up[i] as f64, self.up[i + 1] as f64); a + (b - a) * (f - i as f64) }; self.o = [p[0], p[1], p[2], p[3], z]; }
+    /// The heights the line's own file has for it (bridges, cuttings), a sample every `step` m, `n` of them; `runs`: each stretch that has any, its first sample and how many, their
+    /// centimetres one stretch after another in `cm`. `at` tells them after the bend: not a number where the line lies on the ground
+    pub fn rise(&mut self, step: f64, n: usize, runs: &[u32], cm: &[i32]) { self.up = vec![f32::NAN; n]; self.every = step; let mut k = 0; for r in runs.chunks_exact(2) { for j in 0..r[1] as usize { self.up[r[0] as usize + j] = (cm[k + j] as f64 / 100.0) as f32; } k += r[1] as usize; } }
     pub fn out(&self) -> *const f64 { self.o.as_ptr() }
     /// the place on it nearest to a point: how far along, how far to the right of it
     pub fn near(&self, x: f64, y: f64) -> Vec<f64> {
@@ -80,6 +83,18 @@ impl RailWay {
             for a in &self.arcs { if s > a[0] - step && s < a[1] + step { v = v.min((((SIDE / a[2].abs()).sqrt() * 3.6 + 0.01) / 5.0).floor() * 5.0).max(10.0); } }
             let k: f64 = self.arcs.iter().map(|a| a[2] * smooth((s - a[0]) / 24.0 + 0.5) * smooth((a[1] - s) / 24.0 + 0.5)).sum(); o.extend([p[0], p[1], k, v]); }
         o
+    }
+    /// A train's service on it: how fast it goes (m/s: the line's own speed `most`, km/h, held to its tightest bend) and where it stops, in order: its stations and stops
+    /// (`at`), or one end and the other where it has fewer than two of them. It keeps to the longest stretch with no rails taken up (`gaps`), its own half-length clear of
+    /// both ends; none on a stretch too short to run on
+    pub fn service(&self, most: f64, gaps: &[f64], at: &[f64]) -> Vec<f64> {
+        let mut g: Vec<[f64; 2]> = gaps.chunks_exact(2).map(|g| [g[0].max(0.0), g[1].min(self.len)]).filter(|g| g[1] > g[0]).collect(); g.sort_by(|a, b| a[0].total_cmp(&b[0])); g.push([self.len, self.len]);
+        let (mut from, mut best) = (0.0f64, [0.0f64; 2]); for c in g { if c[0] - from > best[1] - best[0] { best = [from, c[0]]; } from = from.max(c[1]); }
+        let (a, b) = (best[0] + HALF_TRAIN, best[1] - HALF_TRAIN); if b - a < RUN { return vec![]; }
+        let mut stops: Vec<f64> = at.iter().copied().filter(|s| *s > best[0] && *s < best[1]).map(|s| s.clamp(a, b)).collect(); stops.sort_by(f64::total_cmp); stops.dedup_by(|x, y| *x - *y < 60.0);
+        if stops.len() < 2 || stops[stops.len() - 1] - stops[0] < RUN { stops.extend([a, b]); stops.sort_by(f64::total_cmp); let n = stops.len(); let mut out = vec![stops[0]]; for k in 1..n - 1 { if stops[k] - out[out.len() - 1] > 60.0 && b - stops[k] > 60.0 { out.push(stops[k]); } } out.push(b); stops = out; }
+        let (lo, hi) = (stops[0], stops[stops.len() - 1]); let v = self.arcs.iter().filter(|q| q[1] > lo && q[0] < hi).map(|q| (SIDE / q[2].abs()).sqrt() * 3.6).fold(most, f64::min).max(15.0);
+        let mut o = vec![v / 3.6]; o.extend(stops); o
     }
     /// The line as the road chunks hold their railway: runs cut at the chunks' borders (`chunk` m a side, the first's corner at `x0`, `y0`), a point every 4 m, `gaps` (from, to along it)
     /// left out. Each run: its chunk (i, j), how many points, then each point from the chunk's middle (`q` m a unit)
@@ -117,6 +132,8 @@ impl RailWay {
         [o[0] + v[0] / l * past, o[1] + v[1] / l * past, v[1].atan2(v[0]), (v[0] * w[1] - v[1] * w[0]) / (l * l * l)]
     }
 }
+/// half a train's length and 2 m more; the shortest way worth a train (m)
+const HALF_TRAIN: f64 = 24.0; const RUN: f64 = 250.0;
 fn dir(a: [f64; 3], b: [f64; 3]) -> [f64; 2] { let d = [b[0] - a[0], b[1] - a[1]]; let l = d[0].hypot(d[1]).max(1e-9); [d[0] / l, d[1] / l] }
 fn smooth(t: f64) -> f64 { let t = t.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 
@@ -136,6 +153,12 @@ mod tests {
     #[test]
     fn near_and_back() { let w = way(); for s in [3.0, 900.5, 4100.0, 4600.0] { let p = w.place(s); let (sn, cs) = p[2].sin_cos(); let n = w.near(p[0] + 5.0 * sn, p[1] - 5.0 * cs); assert!((n[0] - s).abs() < 0.2 && (n[1] - 5.0).abs() < 0.05, "{s}: {n:?}"); } }
     /// cut at the chunks and at the gaps, and nothing else lost
+    #[test]
+    fn a_service() {
+        let w = RailWay::new(&[0.0, 0.0, 0.0, 3000.0, 0.0, 0.0], 600.0); assert_eq!(w.service(100.0, &[], &[]), vec![100.0 / 3.6, 24.0, 2976.0]); assert_eq!(w.service(100.0, &[], &[1500.0]), vec![100.0 / 3.6, 24.0, 1500.0, 2976.0]);
+        assert_eq!(w.service(100.0, &[], &[2500.0, 600.0]), vec![100.0 / 3.6, 600.0, 2500.0]); assert_eq!(w.service(100.0, &[2000.0, 2012.0], &[600.0, 2500.0]), vec![100.0 / 3.6, 24.0, 600.0, 1976.0]);
+        assert!(RailWay::new(&[0.0, 0.0, 0.0, 200.0, 0.0, 0.0], 600.0).service(100.0, &[], &[]).is_empty()); let v = way().service(100.0, &[], &[])[0] * 3.6; assert!(v < 100.0 && v > 30.0, "held to its bend: {v}");
+    }
     #[test]
     fn runs_whole() {
         let w = way(); let r = w.runs(-5000.0, -5000.0, 500.0, 0.05, &[1000.0, 1012.0]); let (mut k, mut len, mut ends) = (0, 0.0, vec![]);

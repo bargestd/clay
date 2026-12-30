@@ -232,6 +232,8 @@ export interface SimModelTaxi { type: 'modelTaxi'; w: Float32Array }
 export interface SimSigProbe { type: 'sigProbe'; id: number; x: number; y: number; reach: number }
 /** the level crossings as the street sees them, for checks: per crossing its shut flag (0, 1, 2: src/rail/timetable.ts
  *  shutAt) and the vehicles over its track (wasm/accra-sim/src/lib.rs rail_probe) */
+/** the railway as the editor has just changed it: its crossings, trains and stops from now on */
+export interface SimRailLaid { type: 'railLaid'; rail: import('../rail/crossings').RailMade }
 /** train `i` is driven by the player: where it is on its route and how fast; -1: all on their timetable (wasm/accra-ground timetable.rs `hold`) */
 export interface SimRailHeld { type: 'railHeld'; i: number; s: number; v: number }
 export interface SimRailProbe { type: 'railProbe'; id: number }
@@ -261,7 +263,7 @@ export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
 export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimRailProbe | SimRailHeld | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
+  | SimSigProbe | SimRailProbe | SimRailHeld | SimRailLaid | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
 /** solid walls by the key of what draws them, or gone (null): what stands behind them is left out (src/render/solidWalls.ts) */

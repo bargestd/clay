@@ -1010,6 +1010,15 @@ export class Game {
         wasm.game_set_gaits(this.__wbg_ptr, idle, walk, jog, run, fast);
     }
     /**
+     * the ticket gates that are shut, the same way: none of them moves between two tellings
+     * @param {Float64Array} r
+     */
+    set_gates(r) {
+        const ptr0 = passArrayF64ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_gates(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * the hands' clips by their numbers (-1: none) in this file's order, and each strike's frame of contact; without them there is nothing of it
      * @param {Int32Array} at
      * @param {Float32Array} lands
@@ -1072,6 +1081,15 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_models(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the boxes the page moves, all of them, MOVER_REC numbers each
+     * @param {Float64Array} r
+     */
+    set_movers(r) {
+        const ptr0 = passArrayF64ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_movers(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
@@ -1154,6 +1172,16 @@ export class Game {
         const ptr0 = passArray8ToWasm0(s, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_skeletons(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the trains near, all of them, TRAIN_REC numbers each (none: gone), and the one the player is on (-1)
+     * @param {Float64Array} r
+     * @param {number} aboard
+     */
+    set_trains(r, aboard) {
+        const ptr0 = passArrayF64ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_trains(this.__wbg_ptr, ptr0, len0, aboard);
     }
     /**
      * @param {number} slot
@@ -1603,6 +1631,24 @@ export class WreckYard {
     }
     clear() {
         wasm.wreckyard_clear(this.__wbg_ptr);
+    }
+    /**
+     * What its wheels do to the ground, as the game's tyre marks and dust take it (layout.rs: a snapshot's head and its vehicles): its bogies as three vehicles sliding on earth, a car on
+     * its side where its lower side drags, as if a vehicle stood there upright. `way`: the driving's speed (its sign); `t` s. How many numbers `drags_ptr` then holds
+     * @param {number} t
+     * @param {number} way
+     * @returns {number}
+     */
+    drags(t, way) {
+        const ret = wasm.wreckyard_drags(this.__wbg_ptr, t, way);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    drags_ptr() {
+        const ret = wasm.wreckyard_drags_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * the ground: `n` x `n` heights `cell` m apart, from its north-west corner (east, north), rows southwards; and what was there before is gone

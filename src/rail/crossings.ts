@@ -36,6 +36,7 @@ export interface CrossingFile {
  *  (`crossings`), what is changed of the city's own (by number in its file; null: taken out), and where the city's ballast is opened for a new one */
 export interface RailMade { lines: import('./trackPick').TrackFile['lines']; runs: [number, number, number, number[]][]; crossings: CrossingFile['crossings']; changed: Record<string, Partial<CrossingFile['crossings'][number]> | null>; cuts: number[];
   /** where the trains stop on each of the city's routes (m along; null: as the routes' file has it) */ stops?: (number[] | null)[];
+  /** the trains on the lines drawn, after the routes' own in every count of them: each its line, gauge (mm), length (m), speed (m/s) and stops */ trains?: { line: string; g: number; len: number; v: number; stops: number[] }[];
   /** its stations and platforms: where the city's plants, walls, kiosks and boards keep off, as a fuel station's forecourt is told (src/fuel/index.ts fuelCutRows: its middle, an axis,
    *  half its sides along it and across, three noughts) */ clear?: number[];
   /** the roads laid with its new crossings, as the editor's drawn surfaces and markings */ roads?: { surfaces: import('../data/worldEdits').SurfArea[]; markings: import('../data/worldEdits').MarkingLine[] } }

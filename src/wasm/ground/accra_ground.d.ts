@@ -1,6 +1,49 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class Flagmen {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The places the street simulation is asked the sidewalk's height at (its own walk_raise, so he stands where its walkers do): along the line across the road at his distance from the
+     * track, from his spot in the road out past the road's edge
+     */
+    asks(k: number): Float32Array;
+    /**
+     * he is there from now on: at his post, or with a train already coming out in the road, flag up
+     */
+    begin(k: number, shut: boolean): void;
+    /**
+     * his clip has begun again: how far it has carried him along
+     */
+    clip(k: number, z: number): void;
+    /**
+     * the men by how far their posts are from a place, nearest first: which, and how far
+     */
+    nearest(x: number, y: number): Float64Array;
+    /**
+     * a man for each of these crossings
+     */
+    constructor(x: RailCrossings, at: Uint32Array);
+    /**
+     * He, as last stepped: east, north, his heading, how high over the ground he stands (a raised sidewalk's top on his side of the kerb, the kerb walked down over a stride across its
+     * face as the street's walkers do: ped.rs kerb_up), how far his flag is up, eased, how far it is up, what he does, nothing
+     */
+    out(): number;
+    /**
+     * The heights there: the first raised one is the kerb's face, he waits 0.6 m in from it on the sidewalk (a narrow one: its middle). No sidewalk: as laid, on the ground
+     */
+    raised(k: number, up: Float32Array): void;
+    /**
+     * ten numbers a man: his crossing, his post, his place in the road, the way he faces there, at his post, how high the sidewalk is and how far its kerb is from him, how far from the track
+     */
+    rows(): Float64Array;
+    /**
+     * `dt` s on, his walking clip having carried him to `z` along itself: what he does now (1 sets off walking, 2 is there); `out` then holds him
+     */
+    step(k: number, dt: number, z: number, shut: boolean): number;
+}
+
 /**
  * the ground laid flat under the roads, as the road chunks made it (RoadBed)
  */
@@ -366,8 +409,8 @@ export class Timetable {
      */
     hold(i: number, s: number, v: number): void;
     /**
-     * the routes' trains (routes.json's order; each its gauge, samples, how many stations, and their places in m; `step` m a sample): 002 at the line's speed, 100 km/h, the second on
-     * the old line held to 50; the joint is kept a train's half-length from the ends
+     * the routes' trains (routes.json's order, then the lines' drawn in the editor; each its gauge, samples, its speed in m/s, how many stations, and their places in m; `step` m a sample). No speed
+     * (0): 002 at the line's, 100 km/h, the second on the old line held to 50; the joint is kept a train's half-length from the ends
      */
     constructor(step: number, rows: Float64Array);
     /**
@@ -551,6 +594,14 @@ export function carry_edges(old: Float64Array, levels: Float64Array, _new: Float
 export function coast_distance(rows: Int32Array, data: Float32Array, w: number, h: number): Uint16Array;
 
 /**
+ * The flag: its stick (eight sides, `foot` to `top`, `r` at its top and a little more at its foot) and its cloth square to it along +z, `hoist` by `fly` from `high` down, in six by twelve
+ * pieces (the shader hangs it: src/rail/flagmen.ts). Twelve numbers a corner: place, normal, colour, then how far down the cloth and along it, and 1 where it is cloth
+ */
+export function flag_corners(foot: number, top: number, r: number, high: number, hoist: number, fly: number, wood: Float32Array, red: Float32Array): Float32Array;
+
+export function flag_faces(): Uint16Array;
+
+/**
  * Each ring band's share of its blades this frame (src/render/grass.ts update), into `out`. `bands`: four numbers a
  * band (its near edge (m), its kind (0 grass, 1 mown, 2 new growth), its ring's blades a m², its ring's half size (m));
  * `g`: the eye's height over the ground, metres a pixel at a metre, the bound near (blades a m², cover over a blade's
@@ -621,6 +672,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_flagmen_free: (a: number, b: number) => void;
     readonly __wbg_groundbed_free: (a: number, b: number) => void;
     readonly __wbg_groundkit_free: (a: number, b: number) => void;
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
@@ -638,6 +690,17 @@ export interface InitOutput {
     readonly __wbg_waterseen_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly coast_distance: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly flag_corners: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly flag_faces: () => [number, number];
+    readonly flagmen_asks: (a: number, b: number) => [number, number];
+    readonly flagmen_begin: (a: number, b: number, c: number) => void;
+    readonly flagmen_clip: (a: number, b: number, c: number) => void;
+    readonly flagmen_nearest: (a: number, b: number, c: number) => [number, number];
+    readonly flagmen_new: (a: number, b: number, c: number) => number;
+    readonly flagmen_out: (a: number) => number;
+    readonly flagmen_raised: (a: number, b: number, c: number, d: number) => void;
+    readonly flagmen_rows: (a: number) => [number, number];
+    readonly flagmen_step: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly grass_shares: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => void;
     readonly groundbed_at: (a: number, b: number, c: number) => number;
     readonly groundbed_corner: (a: number, b: number, c: number) => number;

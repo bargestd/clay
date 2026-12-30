@@ -4,14 +4,13 @@
 // This is the playground's thin host, with a world of its own; in the game the same `Wreck` goes in the game worker's world, among its cars and buildings.
 // Cost: nothing, and nothing loaded, until a train first comes off; then two bodies a step till they lie still, and the marks' and puffs' two draws.
 import * as THREE from 'three';
-import { S, V, VEH_CAP, VEH_OFF, VEH_REC } from '../game/shared';
+import { VEH_CAP, VEH_OFF, VEH_REC } from '../game/shared';
 import { Tyres } from '../game/tyres';
 import type { WreckYard } from '../wasm/phys/accra_phys.js';
 import type { Driving } from '../wasm/train/accra_train.js';
 
 /** half the ground looked at round it (m), and between its heights */
 const HALF = 200, CELL = 4;
-const BOGIES: [number, number, number][] = [[0, 16.82, 1.05], [0, 0, 1.3], [1, 16.82, 1.05]];
 export interface OffHost {
   ground(x: number, y: number): number;
   /** the lines within `r` m of a place: east, north, the rails' top at every 4 m of each, and half their ballast's top */
@@ -25,7 +24,6 @@ export class PesaOff {
   on = false;
   private yard: WreckYard | null = null; private memory: WebAssembly.Memory | null = null; private tyres: Tyres | null = null;
   private readonly snap = new Float32Array(VEH_OFF + VEH_REC * VEH_CAP); private t = 0; private coming: Promise<void> | null = null;
-  private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();
   constructor(private readonly scene: THREE.Scene, private readonly host: OffHost, private readonly sun: () => THREE.Vector3, private readonly dust: { marks: number; puffs: number }) {}
 
   /** the physics fetched and made ready: before it is first wanted, so that nothing waits when it comes off */
@@ -59,18 +57,9 @@ export class PesaOff {
     const y = this.yard; y.step(dt); this.cars.set(new Float32Array(this.memory!.buffer, y.cars_ptr(), 32));
     const v = y.speed(); drive.thrown(y.rest() ? 0 : v, y.jolt(), y.over());
     if (!this.tyres) return;
-    // (its bogies as three vehicles sliding on earth; a car on its side: where its lower side drags, as if a vehicle stood there upright)
-    const c = this.snap; c[S.time] = this.t += dt; c[S.nVeh] = 0; c[S.ox] = Math.round(this.cars[12] / 256) * 256; c[S.oy] = -Math.round(this.cars[14] / 256) * 256;
-    if (v > 0.4) for (const [k, x, axle] of BOGIES) {
-      this.m.fromArray(this.cars, k * 16); this.p.set(x, 0, 0).applyMatrix4(this.m); this.m.decompose(this.s, this.q, _one);
-      if (this.m.elements[5] <= 0.6) { const e = this.m.elements; this.p.set(x * 0.8, 2.2, e[9] > 0 ? -1.35 : 1.35).applyMatrix4(this.m); this.p.y = this.host.ground(this.p.x, -this.p.z); this.q.setFromAxisAngle(_up, Math.atan2(-e[2], e[0])); }
-      const o = VEH_OFF + VEH_REC * c[S.nVeh]++, r = c.subarray(o, o + VEH_REC), way = Math.sign(drive.velocity() || 1) * (k ? -1 : 1);
-      r.fill(0); r[0] = this.p.x - c[S.ox]; r[1] = this.p.y; r[2] = this.p.z + c[S.oy]; r[3] = this.q.x; r[4] = this.q.y; r[5] = this.q.z; r[6] = this.q.w;
-      r[V.model] = axle > 1.2 ? 1 : 0; r[V.speed] = v * way; r[V.wheels] = 4; r[V.role] = 5; r[V.slot] = c[S.nVeh] - 1;
-      const slides = Math.min(1, 0.35 + v / 14); for (let w = 0; w < 4; w++) { r[V.wheelY + w] = 0.39; r[V.tyres + w] = slides; } r[V.tyres + 4] = 255;
-    }
+    // (its bogies as three vehicles sliding on earth: wreck.rs `drags`)
+    const c = this.snap, n = y.drags(this.t += dt, drive.velocity()); c.set(new Float32Array(this.memory!.buffer, y.drags_ptr(), n));
     this.tyres.update(c, WHEELS, night, eye.x, eye.z);
   }
 }
-const _one = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const WHEELS = [1.05, 1.3].map((a) => ({ axleF: a, axleR: -a, r: 0.39, track: 0.72, wid: 0.14 }));

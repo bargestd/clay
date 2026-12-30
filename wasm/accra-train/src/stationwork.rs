@@ -1,12 +1,12 @@
 //! A station at work: what a walker meets, how high the floor is, its doors and its gates. All in the station's own way (station.rs: x along, y from the platform's edge, z from its top).
 //! One call a frame while somebody is near, nothing otherwise; every list is a station's own few dozen.
-use crate::station::{spot, DOWN, FX, FY, GROUND, HX, Y0, Y1};
+use crate::station::{spot, HALL, DOWN, FX, FY, GROUND, HX, Y0, Y1};
 use wasm_bindgen::prelude::*;
 /// how high each kind of leaf stands (a click's reach)
 const HIGH: [f32; 6] = [2.1, 2.24, 2.49, 0.96, 0.96, 2.03];
 /// each leaf's own width as it is modelled (station.rs `leaves`), how long it takes to open (s)
 const WIDE: [f32; 6] = [0.88, 1.04, 1.27, 0.3, 0.47, 0.66]; const TAKES: [f32; 6] = [0.7, 0.8, 0.9, 0.45, 0.6, 0.55];
-const FIXED: f32 = 12.0;
+const FIXED: f32 = 12.0; const PI: f32 = std::f32::consts::PI;
 struct Leaf { kind: usize, o: [f32; 2], d: [f32; 2], w: f32, own: u32, open: f32, want: bool, away: f32, turn: f32, /** held open so much longer (s) */ hold: f32, /** somebody else has it, locked */ taken: bool }
 impl Leaf { /// away from whoever stands at `x`, `y`
     fn from(&mut self, x: f32, y: f32) { if self.taken { return; } let s = -self.d[1] * (x - self.o[0]) + self.d[0] * (y - self.o[1]); if self.open < 0.05 { self.turn = if s > 0.0 { -1.0 } else { 1.0 }; } self.want = true; self.away = 0.0; } }
@@ -32,7 +32,9 @@ impl StationWork {
     /// what of it stops a person or a car in the game (wasm/accra-phys statics.rs PRIM_REC, in the city's metres), for its middle at `e`, `n`, `u`, turned `a` rad: its walls and counters, and its
     /// floors as boxes, the slopes in steps of a few centimetres. Its doors are not among them: they open for whoever comes
     pub fn solids(&self, e: f64, n: f64, u: f64, a: f64) -> Vec<f32> { let (s, c) = a.sin_cos(); let mut o = vec![]; let mut put = |x: f32, y: f32, z: f32, hx: f32, hy: f32, hz: f32, t: f32| { let (x, y) = (x as f64, y as f64); let t = t + a as f32; o.extend([0.0, (e + x * c - y * s) as f32, (n + x * s + y * c) as f32, (u + z as f64) as f32, hx, hy, hz, t, FIXED, 0.0, -t, 0.0, 0.0, 0.0]); };
-        for q in &self.stops { let (dx, dy) = (q[2] - q[0], q[3] - q[1]); let (x, y) = ((q[0] + q[2]) * 0.5, (q[1] + q[3]) * 0.5); let z = floor(x, y, self.half); put(x, y, z + 1.1, dx.hypot(dy) * 0.5 + q[4], q[4], 1.4, dy.atan2(dx)); }
+        for q in &self.stops { let (dx, dy) = (q[2] - q[0], q[3] - q[1]); let (x, y) = ((q[0] + q[2]) * 0.5, (q[1] + q[3]) * 0.5); let z = floor(x, y, self.half);
+            // (the gates' cabinets thinner than they are: their lanes are 62 cm, as real ones, and the game's walker is a capsule 60 cm across with its skin round it)
+            let t = if (y - crate::station::GATES).abs() < 0.3 && dx.abs() < 0.01 { 0.05 } else { q[4] }; put(x, y, z + 1.1, dx.hypot(dy) * 0.5 + q[4], t, 1.4, dy.atan2(dx)); }
         const D: f32 = 0.25; let (x0, y0, base) = (-(self.half + 16.0), 0.0f32, floor(0.0, 60.0, self.half)); let (w, h) = (((-x0) * 2.0 / D) as usize, (46.0 / D) as usize); let mut g: Vec<i32> = (0..w * h).map(|k| { let z = floor(x0 + ((k % w) as f32 + 0.5) * D, y0 + ((k / w) as f32 + 0.5) * D, self.half); if z < base + 0.03 { i32::MIN } else { (z / 0.03).round() as i32 } }).collect();
         for k in 0..w * h { let v = g[k]; if v == i32::MIN { continue; } let (i, j) = (k % w, k / w); let mut m = 1; while i + m < w && g[k + m] == v { m += 1; } let mut r = 1; while j + r < h && (0..m).all(|q| g[k + r * w + q] == v) { r += 1; } for b in 0..r { for q in 0..m { g[k + b * w + q] = i32::MIN; } }
             let top = v as f32 * 0.03; put(x0 + (i as f32 + m as f32 * 0.5) * D, y0 + (j as f32 + r as f32 * 0.5) * D, (top + base - 1.0) * 0.5, m as f32 * D * 0.5, r as f32 * D * 0.5, (top - base + 1.0) * 0.5, 0.0); }
@@ -63,6 +65,42 @@ impl StationWork {
     /// each leaf's place: sixteen floats, three's axes, in the station's own way
     pub fn leaves_ptr(&self) -> *const f32 { self.out.as_ptr() } pub fn leaves(&self) -> usize { self.leaves.len() } pub fn kinds(&self) -> Vec<u8> { self.leaves.iter().map(|l| l.kind as u8).collect() }
     pub fn heard(&self) -> usize { self.heard.len() } pub fn take_heard(&mut self) -> Vec<f32> { let v = self.heard.clone(); self.heard.clear(); v }
+    /// a box in each lane whose gate is shut (accra-phys movers.rs MOVER_REC: east, north, its middle's height, half sizes along, up and across, turn, rise, 1 there or 0 not), for a
+    /// station as `solids` has it: nobody walks through a gate that has not let them
+    pub fn gates(&self, e: f64, n: f64, u: f64, a: f64) -> Vec<f64> { let (s, c) = a.sin_cos(); let mut o = vec![0.0; 45]; for k in 0..5usize { let (mut lo, mut hi, mut y) = (f32::MAX, f32::MIN, 0.0); for l in self.leaves.iter().filter(|l| matches!(l.kind, 3 | 4) && l.own as usize == k) { let far = l.o[0] + l.d[0] * l.w; lo = lo.min(l.o[0]).min(far); hi = hi.max(l.o[0]).max(far); y = l.o[1]; }
+        if lo > hi { continue; } let x = ((lo + hi) * 0.5) as f64; let y = y as f64; o[k * 9..k * 9 + 9].copy_from_slice(&[e + x * c - y * s, n + x * s + y * c, u + 0.65, (hi - lo) as f64 * 0.5, 0.65, 0.04, a, 0.0, (self.shut() >> k & 1) as f64]); } o }
+    /// Who is in the station at `hour`, as the street's simulation takes who stands and sits at the market's stands (accra-sim hawk.rs STAND_F): a clerk at each ticket window, one behind
+    /// the cafe's counter, people at the machines, on the benches and the seats, and waiting along the platform. Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
+    pub fn crowd(&self, e: f32, n: f32, u: f32, a: f32, key: u32, hour: f32, share: f32) -> Vec<f32> {
+        let peak = |at: f32, wide: f32| (1.0 - ((hour - at) / wide).abs()).max(0.0); let busy = (0.4 + 0.55 * peak(7.3, 2.2).max(peak(17.8, 2.6)).max(0.6 * peak(13.0, 2.5))) * if (5.0..23.0).contains(&hour) { 1.0 } else { 0.25 } * share;
+        const SIT: f32 = 1000.0; const WAIT: f32 = 5000.0; let mut out: Vec<f32> = vec![]; let mut count = 0u32;
+        // `f`: the way the stand looks; who sells: where, whether seated and how high; who comes: where, the way they look, 0 standing or the seat's height and the room before its back
+        let mut put = |x: f32, y: f32, f: f32, much: f32, seller: Option<([f32; 2], f32)>, who: &[([f32; 3], f32, f32, f32)]| {
+            let z = floor(x, y, self.half); let (s, c) = a.sin_cos(); let yaw = a + f - PI * 0.5; let (ys, yc) = yaw.sin_cos(); let (we, wn) = (e + x * c - y * s, n + x * s + y * c);
+            // (a place into the stand's own way: right of it, behind it)
+            let own = |px: f32, py: f32| { let (dx, dy) = (px - x, py - y); let (dx, dy) = (dx * c - dy * s, dx * s + dy * c); [dx * yc + dy * ys, dx * ys - dy * yc] };
+            let mut r = [0.0f32; 47]; r[..6].copy_from_slice(&[(key + count) as f32, we, wn, u + z, yaw, (busy * much).min(1.0)]); r[8] = -1.0; count += 1;
+            if let Some((q, high)) = seller { [r[6], r[7]] = own(q[0], q[1]); r[8] = if high > 0.0 { 1.0 } else { 0.0 }; r[27] = high; r[28] = 0.2; }
+            for (k, (q, look, high, back)) in who.iter().take(4).enumerate() { [r[10 + k * 2], r[11 + k * 2]] = own(q[0], q[1]); r[19 + k] = q[2] - z; r[23 + k] = (look - f).to_degrees().rem_euclid(360.0).min(359.0) + if *high > 0.0 { SIT } else { WAIT }; r[31 + k * 4] = *high; r[32 + k * 4] = *back; r[9] = k as f32 + 1.0; }
+            out.extend(r);
+        };
+        for q in &self.spots { let [x, y, f] = [q[1], q[2], q[4]]; match q[0] as u8 {
+            spot::WINDOW => put(x, y, f + PI, 0.7, Some(([x - 2.2, y], 0.48)), &[([x, y, q[3]], f, 0.0, 0.0)]),
+            spot::SHOP => put(x, y, f + PI, 0.8, Some(([HALL + 1.0, y - 0.35], 0.0)), &[([x, y, q[3]], f, 0.0, 0.0), ([x - 0.85, y + 0.5, q[3]], f - 0.4, 0.0, 0.0)]),
+            spot::TICKET => put(x, y, f, 0.8, None, &[([x, y, q[3]], f, 0.0, 0.0), ([x + 0.15, y - 0.95, q[3]], f + 0.2, 0.0, 0.0)]),
+            spot::CASH => put(x, y, f, 0.45, None, &[([x, y, q[3]], f, 0.0, 0.0)]), _ => {} } }
+        // (seats side by side: four are one lot of people; round a planter every other one is left free)
+        let seats: Vec<&[f32; 6]> = self.spots.iter().filter(|q| q[0] as u8 == spot::SEAT).collect(); let mut k = 0;
+        while k < seats.len() { let q = seats[k]; let mut m = 1; while k + m < seats.len() && (seats[k + m][1] - seats[k + m - 1][1]).hypot(seats[k + m][2] - seats[k + m - 1][2]) < 0.75 && (seats[k + m][3] - q[3]).abs() < 0.01 { m += 1; }
+            let round = m > 5 && (seats[k + 1][4] - q[4]).abs() > 0.3; let row: Vec<_> = seats[k..k + m].iter().step_by(if round { 2 } else { 1 }).collect(); let (high, back) = if round { (0.52, 0.0) } else if q[5] > 0.0 { (0.45, 0.0) } else { (0.44, 0.2) };
+            for w in row.chunks(4) { let who: Vec<_> = w.iter().map(|q| ([q[1], q[2], q[3]], q[4], high, back)).collect(); let l = w.len() as f32; put(w.iter().map(|q| q[1]).sum::<f32>() / l, w.iter().map(|q| q[2]).sum::<f32>() / l, q[4], if round { 0.6 } else { 1.0 }, None, &who); } k += m; }
+        // (along the platform, by where the doors stop: some look down the line, some talk)
+        const DOWN_THE_LINE: f32 = -PI * 0.5; for (k, x) in [-29.0f32, -22.5, -17.0, -5.2, -2.6, 2.4, 5.4, 16.0, 20.5, 27.5].into_iter().enumerate() { if x.abs() > self.half - 1.5 { continue; } let y = 2.35 + 0.35 * (k % 3) as f32; let t = 0.35 * (k as f32 * 2.4).sin();
+            if k % 3 == 1 { put(x, y, 0.0, 0.8, None, &[([x - 0.42, y + 0.1, 0.0], 0.25, 0.0, 0.0), ([x + 0.42, y - 0.1, 0.0], PI - 0.2, 0.0, 0.0), ([x + 0.05, y + 0.72, 0.0], DOWN_THE_LINE, 0.0, 0.0)]); } else { put(x, y, DOWN_THE_LINE, 0.9, None, &[([x, y, 0.0], DOWN_THE_LINE + t, 0.0, 0.0), ([x + 1.25, y + 0.3, 0.0], DOWN_THE_LINE - t, 0.0, 0.0)]); } }
+        out
+    }
+    /// which lanes are shut fast, as bits
+    pub fn shut(&self) -> u32 { (0..5usize).fold(0, |b, k| b | ((self.gates[k] <= 0.0 && self.leaves.iter().all(|l| !(matches!(l.kind, 3 | 4) && l.own as usize == k) || l.open <= 0.02)) as u32) << k) }
     /// which lanes stand open, as bits
     pub fn lanes(&self) -> u32 { (0..5).fold(0, |b, k| b | ((self.gates[k] > 0.0) as u32) << k) }
 }
@@ -80,6 +118,14 @@ impl StationWork { fn write(&mut self) { self.out.clear(); for l in &self.leaves
     #[test] fn solid_as_walked() { let w = made(); let b = w.solids(0.0, 0.0, 0.0, 0.0); let n = b.len() / 14; assert!(n > 100 && n < 1500, "{n}"); let mut seen = 0; for i in 0..400 { for j in 0..90 { let (x, y) = (-40.0 + i as f32 * 0.2 + 0.03, 0.27 + j as f32 * 0.4); let z = w.floor(x, y); if z < w.floor(0.0, 60.0) + 0.03 { continue; } let top = b.chunks_exact(14).skip(w.stops.len()).filter(|q| (x - q[1]).abs() <= q[4] && (y - q[2]).abs() <= q[5]).map(|q| q[3] + q[6]).fold(f32::MIN, f32::max); if (w.floor(x + 0.3, y) - z).abs() + (w.floor(x - 0.3, y) - z).abs() + (w.floor(x, y + 0.3) - z).abs() + (w.floor(x, y - 0.3) - z).abs() < 0.1 { assert!((top - z).abs() < 0.08, "{x} {y}: {top} {z}"); seen += 1; } } } assert!(seen > 3000, "{seen}"); }
     /// every hinged leaf, pushed by a walker from each side, opens and lets him by: no key pressed
     #[test] fn every_door_opens() { let n = made().leaves.len(); let mut hinged = 0; for k in 0..n { for s in [-1.0f32, 1.0] { let mut w = made(); let (kind, o, d, wd) = { let l = &w.leaves[k]; (l.kind, l.o, l.d, l.w) }; if !matches!(kind, 0 | 1 | 5) { continue; } hinged += 1; let mid = [o[0] + d[0] * wd * 0.5, o[1] + d[1] * wd * 0.5]; let nrm = [-d[1] * s, d[0] * s]; let mut p = [mid[0] + nrm[0] * 0.45, mid[1] + nrm[1] * 0.45]; for _ in 0..90 { let q = w.walk(p[0], p[1], -nrm[0] * 0.03, -nrm[1] * 0.03, 0.2, false); p = [q[0], q[1]]; w.step(1.0 / 45.0); } let by = (p[0] - mid[0]) * nrm[0] + (p[1] - mid[1]) * nrm[1]; assert!(by < -0.25, "door {k} kind {kind} at {mid:?} from side {s}: stopped {by} m before it"); } } assert!(hinged > 20, "{hinged}"); }
+    /// the people: everybody on a floor, nobody in a wall or a counter, the same hour the same people, and more of them when the town goes home
+    #[test] fn who_is_there() { let w = made(); let (e, n, a) = (300.0f32, -80.0f32, 0.7f32); let r = w.crowd(e, n, 5.0, a, 100, 17.8, 1.0); assert_eq!(r.len() % 47, 0); let m = r.len() / 47; assert!(m > 20 && m < 64, "{m}"); let (s, c) = a.sin_cos(); let mut all = vec![];
+        for q in r.chunks(47) { let (ys, yc) = q[4].sin_cos(); let here = |x: f32, z: f32| { let (dx, dy) = (q[1] + x * yc + z * ys - e, q[2] + x * ys - z * yc - n); [dx * c + dy * s, -dx * s + dy * c] };
+            if q[8] >= 0.0 { all.push((here(q[6], q[7]), q[3] - 5.0)); } for k in 0..q[9] as usize { let p = here(q[10 + 2 * k], q[11 + 2 * k]); all.push((p, q[3] - 5.0 + q[19 + k])); if q[31 + 4 * k] == 0.0 { for l in &w.stops { let (ex, ey) = (l[2] - l[0], l[3] - l[1]); let t = (((p[0] - l[0]) * ex + (p[1] - l[1]) * ey) / (ex * ex + ey * ey).max(1e-9)).clamp(0.0, 1.0); let d = (p[0] - l[0] - ex * t).hypot(p[1] - l[1] - ey * t) - l[4]; assert!(d > 0.16, "{p:?} stands in {l:?}"); } } } }
+        for (p, z) in &all { assert!((floor(p[0], p[1], w.half) - z).abs() < 0.03, "{p:?} at {z}"); } assert!(all.len() > 60); assert_eq!(r, w.crowd(e, n, 5.0, a, 100, 17.8, 1.0)); assert!(w.crowd(e, n, 5.0, a, 100, 11.0, 1.0)[5] < r[5]);
+        // (each looks where the spot does: the first window's customer at the clerk)
+        let q = r.chunks(47).find(|q| q[8] == 1.0).unwrap(); let t = q[4] + (q[23] % 1000.0).to_radians(); let d = [-t.sin(), t.cos()]; let l = [d[0] * c + d[1] * s, -d[0] * s + d[1] * c]; assert!(l[0] < -0.99, "{l:?}"); }
+    #[test] fn a_shut_gate_is_there() { let mut w = made(); let g = w.gates(0.0, 0.0, 0.0, 0.0); assert!(g.chunks(9).all(|q| q[8] == 1.0 && q[3] > 0.25 && q[3] < 0.6 && (q[1] - 14.0).abs() < 0.01)); w.pass(2); let g = w.gates(0.0, 0.0, 0.0, 0.0); assert_eq!(g.chunks(9).map(|q| q[8] as i32).collect::<Vec<_>>(), [1, 1, 0, 1, 1]); }
     #[test] fn a_click_opens_what_it_meets() { let mut w = made(); let (o, d, wd) = { let l = w.leaves.iter().find(|l| l.kind == 0).unwrap(); (l.o, l.d, l.w) }; let n = [-d[1], d[0]]; let m = [o[0] + d[0] * wd * 0.5, o[1] + d[1] * wd * 0.5]; assert_eq!(w.press(m[0] + n[0], m[1] + n[1], 1.5, -n[0], -n[1], 0.0, 4.0), 1); let g = w.leaves.iter().find(|l| l.kind == 3).unwrap(); let (gx, gy) = (g.o[0] + g.d[0] * 0.15, g.o[1]); assert!(w.press(gx, gy + 1.0, 0.7, 0.0, -1.0, 0.0, 4.0) >= 10); assert_eq!(w.press(gx, gy + 1.0, 1.7, 0.0, -1.0, 0.0, 2.0), -1); }
     #[test] fn a_cubicle_shows_who_is_in_it() { let mut w = made(); assert!(w.leaves.len() <= 64); let k = w.leaves.iter().position(|l| l.kind == 5).unwrap(); let (o, d, wd) = { let l = &w.leaves[k]; (l.o, l.d, l.w) }; let mid = [o[0] + d[0] * wd * 0.5, o[1] + d[1] * wd * 0.5]; assert_eq!(w.locked(), 0);
         w.walk(mid[0] + 0.8, mid[1], 0.0, 0.0, 0.1, false); assert_eq!(w.locked(), 1 << k, "in it, its door shut"); w.walk(mid[0] - 0.8, mid[1], 0.0, 0.0, 0.1, false); assert_eq!(w.locked(), 0, "outside it");

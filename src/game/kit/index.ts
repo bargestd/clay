@@ -242,7 +242,11 @@ export class GameKit {
     this.h.over.append(d.el);
     if (s.hold) this.focus();
   }
+  private readonly pressSubs = new Set<(screen: string, button: string) => void>();
+  /** a panel's button pressed, for code (the graphs have their own node) */
+  onPress(f: (screen: string, button: string) => void): () => void { this.pressSubs.add(f); return () => { this.pressSubs.delete(f); }; }
   private press(screen: string, name: string, action: string): void {
+    if (name) for (const f of this.pressSubs) f(screen, name);
     if (name) this.tell({ type: 'kit', op: 'button', screen, button: name });
     const [what, ...rest] = action.split(':'), arg = rest.join(':');
     if (what === 'close') this.hide(screen);

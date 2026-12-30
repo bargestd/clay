@@ -938,6 +938,8 @@ export class StreetLife {
   private gpuBytes = 0;
 
   /** a train taken by the player, for the crossings it comes to (src/rail/city.ts); -1: none */
+  /** the railway as the editor has just changed it: the street stops at its crossings, and its trains run, from now on */
+  railLaid(made: import('../rail/crossings').RailMade): void { if (this.o.q.railCrossings <= 0) return; this.o.rail = made; this.worker?.postMessage({ type: 'railLaid', rail: made } satisfies SimRequest); }
   railHeld(i: number, s: number, v: number): void { this.worker?.postMessage({ type: 'railHeld', i, s, v }); }
   /** the drivers at the wheel (Quality.lifeDriver; the V key): drawn or not. The near windows close by the drivers' range
    *  while they are drawn (a driver ends where the glass is closed), and by their own range when not */

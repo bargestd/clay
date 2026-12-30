@@ -1,6 +1,35 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class Approach {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * where the ground is wanted: each row's two sides and its middle, x and y
+     */
+    asks(): Float32Array;
+    /**
+     * `along`: where it meets the road, along from the station's middle; `out`: how far out from the platform's edge
+     */
+    constructor(along: number, out: number);
+    /**
+     * The ground there, from the platform's top. The heights of it: from the slab to the road, lifted where the ground between comes through, no step from one row to the next
+     */
+    on(ground: Float32Array): void;
+    /**
+     * its middle line as pieces for the clearing of plants and walls: x, y of each piece's middle, the way it goes, half its length and half its width
+     */
+    pieces(): Float32Array;
+    /**
+     * as the car park is (accra-phys statics.rs PRIM_REC), for a station whose middle is at `e`, `n`, `u`, turned `a`
+     */
+    solids(e: number, n: number, u: number, a: number): Float32Array;
+    /**
+     * the station's own trees (five numbers each, x and y first) without those that would stand on it or at its kerb
+     */
+    spares(trees: Float32Array): Float32Array;
+}
+
 /**
  * the driver's hands and eye (hands.rs): the browser's events in, the controls and the camera's place out
  */
@@ -110,7 +139,15 @@ export class Driving {
      */
     shift(s: number): void;
     stand(s: number, cab: number): void;
+    /**
+     * it ran into a vehicle: its mass (kg), how fast they met (m/s); true: that took it off the rails
+     */
+    struck(kg: number, met: number): boolean;
     thrown(v: number, jolt: number, over: number): void;
+    /**
+     * whether a vehicle of `kg` met at `met` m/s takes a train off its rails
+     */
+    static throws(kg: number, met: number): boolean;
     velocity(): number;
 }
 
@@ -138,6 +175,31 @@ export class LineLife {
      * the train on line `k`: its middle and its speed (none there: far off)
      */
     train(k: number, s: number, v: number): void;
+}
+
+/**
+ * The drawn lines as a pack of roads with nothing else in it, cut at the chunks' borders as the pipeline cuts them, a run after another chunk by chunk (src/data/roads.ts: kind 30)
+ */
+export class LinePack {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * put in order, chunk by chunk; then each chunk: i, j, its first run, how many
+     */
+    chunks(): Int32Array;
+    first(): Uint32Array;
+    /**
+     * a line, `wide` as the pack has it, open at `gaps`
+     */
+    line(way: RailWay, wide: number, x0: number, y0: number, chunk: number, q: number, gaps: Float64Array): void;
+    long(): Uint16Array;
+    constructor();
+    points(): Int32Array;
+    /**
+     * the chunks these places are in are in it too (a road drawn with a crossing reaches them)
+     */
+    reach(p: Float64Array, x0: number, y0: number, chunk: number): void;
+    wide(): Uint8Array;
 }
 
 /**
@@ -256,9 +318,26 @@ export class RailWay {
      */
     static along(x0: number, y0: number, dx: Int32Array, dy: Int32Array, unit: number, step: number): RailWay;
     /**
-     * where `s` m along it is, read from `out`: east, north, its heading (rad, counterclockwise from east), its bend (1/m, + to the left)
+     * where `s` m along it is, read from `out`: east, north, its heading (rad, counterclockwise from east), its bend (1/m, + to the left), its own height or none (`rise`)
      */
     at(s: number): void;
+    /**
+     * it within `r` m of a place, every 4 m: east, north
+     */
+    bed_by(x: number, y: number, r: number): Float64Array;
+    /**
+     * `off` m to one side of it `s` m along (right: +): east, north, its heading, then the place on the line itself
+     */
+    beside(s: number, off: number): Float64Array;
+    /**
+     * a platform beside it as boxes 10 m long, those within `r` m of a place: each box's middle (east, north), its turn, then the line's place there (its height is the ground's at that)
+     */
+    boxes_by(s: number, off: number, long: number, x: number, y: number, r: number): Float64Array;
+    /**
+     * Where the city's plants, walls and kiosks keep off a platform `long` by `wide` m beside it, a station's plot (half along, out) behind it, and the drive to its road (approach.rs),
+     * with a tree's crown to spare: as a fuel station's forecourt is told (src/fuel/index.ts fuelCutRows). `side` 1 right of the line, -1 left
+     */
+    clear(s: number, side: number, off: number, long: number, wide: number, station: boolean, plot_x: number, plot_y: number, drive_along: number, drive_out: number): Float64Array;
     /**
      * A level crossing of it `s` m along, for a road `wide` m wide turned `turn` rad from square to it, as the city's file has one (rail_track.py): first sample (cm: x, y), the
      * road's edges along the samples, how far along they start, their step, the road's direction (east, north), then the samples' centimetres
@@ -269,6 +348,11 @@ export class RailWay {
      */
     drive(step: number, most: number): Float64Array;
     length(): number;
+    /**
+     * Where a straight road through (x, y) in the direction `r`, `reach` m each way, goes over this line: how far along the line, the road's turn there from square, how far along the
+     * road. One nearly along the track cannot cross it
+     */
+    met(x: number, y: number, r: number, reach: number): Float64Array;
     /**
      * the place on it nearest to a point: how far along, how far to the right of it
      */
@@ -284,6 +368,11 @@ export class RailWay {
     out(): number;
     radii(): Float32Array;
     /**
+     * The heights the line's own file has for it (bridges, cuttings), a sample every `step` m, `n` of them; `runs`: each stretch that has any, its first sample and how many, their
+     * centimetres one stretch after another in `cm`. `at` tells them after the bend: not a number where the line lies on the ground
+     */
+    rise(step: number, n: number, runs: Uint32Array, cm: Int32Array): void;
+    /**
      * The line as the road chunks hold their railway: runs cut at the chunks' borders (`chunk` m a side, the first's corner at `x0`, `y0`), a point every 4 m, `gaps` (from, to along it)
      * left out. Each run: its chunk (i, j), how many points, then each point from the chunk's middle (`q` m a unit)
      */
@@ -292,6 +381,12 @@ export class RailWay {
      * its first sample, then centimetres from the one before (x, y) of each after it: as the track's file has it
      */
     samples(): Int32Array;
+    /**
+     * A train's service on it: how fast it goes (m/s: the line's own speed `most`, km/h, held to its tightest bend) and where it stops, in order: its stations and stops
+     * (`at`), or one end and the other where it has fewer than two of them. It keeps to the longest stretch with no rails taken up (`gaps`), its own half-length clear of
+     * both ends; none on a stretch too short to run on
+     */
+    service(most: number, gaps: Float64Array, at: Float64Array): Float64Array;
 }
 
 /**
@@ -370,6 +465,10 @@ export class SideSet {
 export class Stage {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * the drive to the road with it (approach.rs), for a station turned `a`
+     */
+    approach(d: Approach, a: number): void;
     beds(): Float32Array;
     indices(): Uint32Array;
     /**
@@ -392,6 +491,11 @@ export class StationWork {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Who is in the station at `hour`, as the street's simulation takes who stands and sits at the market's stands (accra-sim hawk.rs STAND_F): a clerk at each ticket window, one behind
+     * the cafe's counter, people at the machines, on the benches and the seats, and waiting along the platform. Its middle at `e`, `n`, `u`, turned `a`; `key` its people's own, 64 apart
+     */
+    crowd(e: number, n: number, u: number, a: number, key: number, hour: number, share: number): Float32Array;
+    /**
      * a hand on a door before one (who looks along `fx`, `fy`): whether there was one, 1 opened, 2 shut
      */
     door(x: number, y: number, fx: number, fy: number): number;
@@ -401,6 +505,11 @@ export class StationWork {
      */
     eye(x: number, y: number, z: number): void;
     floor(x: number, y: number): number;
+    /**
+     * a box in each lane whose gate is shut (accra-phys movers.rs MOVER_REC: east, north, its middle's height, half sizes along, up and across, turn, rise, 1 there or 0 not), for a
+     * station as `solids` has it: nobody walks through a gate that has not let them
+     */
+    gates(e: number, n: number, u: number, a: number): Float64Array;
     heard(): number;
     kinds(): Uint8Array;
     /**
@@ -429,6 +538,10 @@ export class StationWork {
      * a click along a ray (in the station's own axes): the nearest leaf it meets within `far`. -1 none, 1 opened, 2 shut, 3 slid, 10 and over: a gate of that lane, which is not opened by it
      */
     press(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number): number;
+    /**
+     * which lanes are shut fast, as bits
+     */
+    shut(): number;
     /**
      * what of it stops a person or a car in the game (wasm/accra-phys statics.rs PRIM_REC, in the city's metres), for its middle at `e`, `n`, `u`, turned `a` rad: its walls and counters, and its
      * floors as boxes, the slopes in steps of a few centimetres. Its doors are not among them: they open for whoever comes
@@ -528,6 +641,13 @@ export function control_ranges(): Float32Array;
 export function crossing_gear(way: RailWay, s: number, wide: number, turn: number, guard: number, signs: boolean, stops: boolean, posts: number, away: number, before: number, after: number): Float64Array;
 
 /**
+ * The road put down with a crossing, `reach` m each way: a corner every 6 m along so that it lies down on uneven ground. How many corners its ring has, the corners; then each marking: 0 a
+ * dash down its middle between one track and the next, 1 a stop line (each comes up on its right: Ghana drives on the right), which side it is on, its number there, and its two ends.
+ * `turn` rad from square to the track; `met`: the other tracks along it; `lines` 1: dashes, 2: stop lines
+ */
+export function crossing_road(x: number, y: number, heading: number, turn: number, wide: number, reach: number, met: Float64Array, lines: number): Float64Array;
+
+/**
  * the desk's words, and its controls' names, ranges and the driver's eye, for the page
  */
 export function desk_words(): string;
@@ -535,6 +655,11 @@ export function desk_words(): string;
 export function door_names(): string;
 
 export function driver_eye(): Float32Array;
+
+/**
+ * how far past its own track a crossing's gates stand, before and after it: beyond tracks laid close beside (up to 30 m). `met`: how far along the road each other track is
+ */
+export function gates_past(met: Float64Array): Float64Array;
 
 export function lock_words(): string;
 
@@ -576,11 +701,13 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_approach_free: (a: number, b: number) => void;
     readonly __wbg_cabhands_free: (a: number, b: number) => void;
     readonly __wbg_driving_free: (a: number, b: number) => void;
     readonly __wbg_get_planting_ox: (a: number) => number;
     readonly __wbg_get_planting_oz: (a: number) => number;
     readonly __wbg_linelife_free: (a: number, b: number) => void;
+    readonly __wbg_linepack_free: (a: number, b: number) => void;
     readonly __wbg_livedesk_free: (a: number, b: number) => void;
     readonly __wbg_mesh_free: (a: number, b: number) => void;
     readonly __wbg_model_free: (a: number, b: number) => void;
@@ -598,6 +725,12 @@ export interface InitOutput {
     readonly __wbg_trainlamps_free: (a: number, b: number) => void;
     readonly __wbg_trainsounds_free: (a: number, b: number) => void;
     readonly __wbg_trainstand_free: (a: number, b: number) => void;
+    readonly approach_asks: (a: number) => [number, number];
+    readonly approach_new: (a: number, b: number) => number;
+    readonly approach_on: (a: number, b: number, c: number) => void;
+    readonly approach_pieces: (a: number) => [number, number];
+    readonly approach_solids: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly approach_spares: (a: number, b: number, c: number) => [number, number];
     readonly cab_keys: () => [number, number];
     readonly cabhands_aim: (a: number, b: number, c: number, d: number) => void;
     readonly cabhands_at: (a: number, b: number, c: number, d: number) => number;
@@ -619,6 +752,7 @@ export interface InitOutput {
     readonly control_names: () => [number, number];
     readonly control_ranges: () => [number, number];
     readonly crossing_gear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+    readonly crossing_road: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly desk_words: () => [number, number];
     readonly door_names: () => [number, number];
     readonly driver_eye: () => [number, number];
@@ -654,14 +788,25 @@ export interface InitOutput {
     readonly driving_set_rails: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly driving_shift: (a: number, b: number) => void;
     readonly driving_stand: (a: number, b: number, c: number) => void;
+    readonly driving_struck: (a: number, b: number, c: number) => number;
     readonly driving_thrown: (a: number, b: number, c: number, d: number) => void;
+    readonly driving_throws: (a: number, b: number) => number;
     readonly driving_velocity: (a: number) => number;
+    readonly gates_past: (a: number, b: number) => [number, number];
     readonly linelife_carry: (a: number, b: number, c: number, d: number) => void;
     readonly linelife_count: (a: number) => number;
     readonly linelife_new: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly linelife_out: (a: number) => number;
     readonly linelife_step: (a: number, b: number, c: number) => void;
     readonly linelife_train: (a: number, b: number, c: number, d: number) => void;
+    readonly linepack_chunks: (a: number) => [number, number];
+    readonly linepack_first: (a: number) => [number, number];
+    readonly linepack_line: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly linepack_long: (a: number) => [number, number];
+    readonly linepack_new: () => number;
+    readonly linepack_points: (a: number) => [number, number];
+    readonly linepack_reach: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly linepack_wide: (a: number) => [number, number];
     readonly livedesk_count: (a: number) => number;
     readonly livedesk_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly livedesk_pick: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
@@ -702,16 +847,23 @@ export interface InitOutput {
     readonly platform_steel: (a: number) => number;
     readonly railway_along: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly railway_at: (a: number, b: number) => void;
+    readonly railway_bed_by: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly railway_beside: (a: number, b: number, c: number) => [number, number];
+    readonly railway_boxes_by: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly railway_clear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly railway_cross: (a: number, b: number, c: number, d: number) => [number, number];
     readonly railway_drive: (a: number, b: number, c: number) => [number, number];
     readonly railway_length: (a: number) => number;
+    readonly railway_met: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly railway_near: (a: number, b: number, c: number) => [number, number];
     readonly railway_new: (a: number, b: number, c: number) => number;
     readonly railway_nodes: (a: number) => [number, number];
     readonly railway_out: (a: number) => number;
     readonly railway_radii: (a: number) => [number, number];
+    readonly railway_rise: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly railway_runs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly railway_samples: (a: number) => [number, number];
+    readonly railway_service: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly saloonmaker_mask: (a: number) => [number, number];
     readonly saloonmaker_new: (a: number, b: number) => number;
     readonly saloonmaker_seat_indices: (a: number, b: number) => [number, number];
@@ -740,6 +892,7 @@ export interface InitOutput {
     readonly sideset_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly sound_levels: () => [number, number];
     readonly sound_tests: () => [number, number];
+    readonly stage_approach: (a: number, b: number, c: number) => void;
     readonly stage_beds: (a: number) => [number, number];
     readonly stage_indices: (a: number) => [number, number];
     readonly stage_lamps: (a: number) => [number, number];
@@ -749,10 +902,12 @@ export interface InitOutput {
     readonly stage_places: (a: number) => [number, number];
     readonly stage_spots: (a: number) => [number, number];
     readonly stage_tints: (a: number) => [number, number];
+    readonly stationwork_crowd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly stationwork_door: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly stationwork_door_near: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly stationwork_eye: (a: number, b: number, c: number, d: number) => void;
     readonly stationwork_floor: (a: number, b: number, c: number) => number;
+    readonly stationwork_gates: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly stationwork_heard: (a: number) => number;
     readonly stationwork_kinds: (a: number) => [number, number];
     readonly stationwork_lanes: (a: number) => number;
@@ -763,6 +918,7 @@ export interface InitOutput {
     readonly stationwork_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly stationwork_pass: (a: number, b: number) => void;
     readonly stationwork_press: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly stationwork_shut: (a: number) => number;
     readonly stationwork_solids: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly stationwork_step: (a: number, b: number) => number;
     readonly stationwork_take: (a: number, b: number, c: number) => void;

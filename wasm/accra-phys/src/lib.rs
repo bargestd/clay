@@ -16,6 +16,7 @@ pub mod hearing;
 pub mod injury;
 #[allow(dead_code)]
 pub mod layout;
+pub mod movers;
 pub mod playground;
 pub mod props;
 pub mod rage;
@@ -31,6 +32,7 @@ mod tossed;
 pub mod surface;
 pub mod touch;
 pub mod traffic;
+pub mod train;
 pub mod tune;
 pub mod vehicle;
 pub mod water;
@@ -46,7 +48,7 @@ use rapier3d::prelude::*;
 use statics::Statics;
 use vehicle::{astride, Drive, Vehicle, ROLE_BIKE, ROLE_MOTO, ROLE_QUAD};
 use wasm_bindgen::prelude::*;
-use world::Phys;
+use world::{Hit, Phys};
 
 /// a vehicle model's numbers (vehicles.json, src/game/game.ts): role, length, width, height, front and rear axle,
 /// wheel radius, half the track, then the driver's hip point (x forward, y up, z right: its cabin's seat) and 1 where
@@ -150,6 +152,13 @@ pub struct Game {
     pushing: Option<craft_ride::Push>,
     /// knocked off what they rode, not yet past it (tossed.rs)
     tossed: Option<tossed::Tossed>,
+    /// boxes the page moves: a lift's cabin, its doors (movers.rs)
+    movers: movers::Movers,
+    /// the railway stations' ticket gates, shut (the same boxes, told by another part of the page)
+    gates: movers::Movers,
+    /// the trains near, and whether the player is on one (train.rs)
+    trains: train::Trains,
+    rides: bool,
     /// how far they are bent to her, and where her edge is (physics) and the way they push
     bent: (f32, Vector, Vector),
     deck_want: Vector,
@@ -358,6 +367,10 @@ impl Game {
             hands: hands::Hands::default(),
             pushing: None,
             tossed: None,
+            movers: movers::Movers::default(),
+            gates: movers::Movers::default(),
+            trains: train::Trains::new(),
+            rides: false,
             bent: (0.0, Vector::ZERO, Vector::X),
             deck_want: Vector::ZERO,
             craft_eye: 0.0,
@@ -714,6 +727,7 @@ impl Game {
             walks = want;
             self.deck_want = if on_foot && !swims { want } else { Vector::ZERO };
             let want = board_want.unwrap_or(want);
+            self.movers.step(&mut self.ph, &mut self.chars);
             // (the player's breathing, into their chest: character.rs breathe)
             let breath = (self.stamina.pant * tune::get(tune::T::StamPant), self.stamina.breath, self.stamina.tired);
             for (k, c) in self.chars.iter_mut().enumerate() {
@@ -737,6 +751,7 @@ impl Game {
         self.people_marks();
         self.touches();
         self.traffic_place();
+        self.trains_step();
         // the origin under the focus once it has gone a kilometre from it: here, after every cast this step makes
         // before the physics' own (world.rs recentre), with what is kept in physics coordinates moved with the bodies
         if let Some(d) = self.ph.recentre(self.focus[0], -self.focus[1]) {
@@ -828,7 +843,7 @@ impl Game {
                 let Some(car) = self.ph.w.colliders.get(other).and_then(|c| c.parent()) else { continue };
                 // (a game vehicle; or, the player on foot being the one who feels them, a car of the street's: -1)
                 let Some(vs) = self.vehicles.iter().position(|v| v.as_ref().is_some_and(|v| v.body == car)).map(|v| v as i32)
-                    .or_else(|| self.traffic.car_of(car).map(|_| -1)) else { continue };
+                    .or_else(|| self.traffic.car_of(car).map(|_| -1)).or_else(|| self.trains.of(car).map(|_| -1)) else { continue };
                 // (a craft only when she runs at them: water/people.rs)
                 let Some(vel) = self.hull_hit(k, vs, self.ph.w.bodies[car].linvel()) else { continue };
                 if vel.length() < tune::get(tune::T::HitMin) {
@@ -864,6 +879,7 @@ impl Game {
                 let Some(vs) = self.vehicles.iter().position(|v| v.as_ref().is_some_and(|v| v.body == body)) else { continue };
                 // (a car of the street's: traffic.rs)
                 let street = self.ph.w.colliders.get(other).and_then(|c| c.parent()).and_then(|p| self.traffic.car_of(p));
+                if let Some(p) = self.ph.w.colliders.get(other).and_then(|c| c.parent()) { self.train_hit(vs, p, &h); }
                 let kind = if street.is_some() { 1.0 } else { match self.ph.w.colliders.get(other) {
                     Some(c) if c.parent().is_some_and(|p| self.vehicles.iter().any(|v| v.as_ref().is_some_and(|v| v.body == p))) => 1.0,
                     Some(c) if c.collision_groups().memberships.bits() & world::G_RAGDOLL != 0 => 2.0,
@@ -1535,6 +1551,7 @@ impl Game {
             self.chars[self.player as usize] = None;
         }
         self.possessed = -1;
+        self.rides = false;
         self.board = None;
         self.sailor = None;
         self.player = self.char_spawn(self.look.0, self.look.1, x, y, z, heading);
@@ -1931,7 +1948,8 @@ impl Game {
         shade::write(&self.ph, shade::Ask { mode: i[IN_SHADE] as u32, sun: Vector::new(i[IN_SUN_X], i[IN_SUN_Y], i[IN_SUN_Z]) }, &self.models, o);
         // what the player does, and the camera when it follows something
         o[S_MODE] = 0.0;
-        if self.possessed < 0 && self.player >= 0 {
+        // (on a train the view is the page's: at its desk or by a window of it)
+        if self.possessed < 0 && self.player >= 0 && !(self.rides && self.trains.aboard >= 0) {
             if let Some(Some(c)) = self.chars.get(self.player as usize) {
                 o[S_MODE] = if c.state == State::Down { 4.0 } else if c.swim.on() { 6.0 } else { 1.0 };
                 o[S_BREATH] = c.swim.breath;

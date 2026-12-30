@@ -83,8 +83,12 @@ export interface GameOptions {
   masts?: () => { version: number; solid(): Float32Array } | null;
   /** the high-voltage grid's towers (src/render/grid/city.ts), solid to the game */
   grid?: () => { version: number; solid(): Float32Array } | null;
-  /** the railway's stations (src/rail/stations.ts), solid to the game */
-  rail?: () => { version: number; solid(): Float32Array } | null;
+  /** the railway's stations (src/rail/stations.ts), solid to the game, their ticket gates while shut (null: as last told) */
+  rail?: () => { version: number; solid(): Float32Array; gates(): Float64Array | null } | null;
+  /** its trains near the player (src/rail/city.ts): solid, the one the player is on, and told what vehicle ran into one */
+  trains?: () => { solid(now?: boolean): { r: Float64Array; aboard: number } | null; struck(i: number, kg: number, met: number): void } | null;
+  /** a button pressed on foot, before the physics has it: what is left of them (src/rail/play.ts) */
+  presses?: (bits: number) => number;
   /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
   trade?: () => { version: number; cityVersion: number; solid(): Float32Array; citySolid(x0: number, y0: number, x1: number, y1: number): Float32Array; knocked(x: number, y: number): void } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
@@ -286,6 +290,8 @@ export class GameMode {
   }
 
   private send(m: GameRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }
+  /** the trains told to the physics; `now`: even if nothing of them moved (somebody gets on or off) */
+  trainsNow(now = true): void { const t = this.worker ? this.o.trains?.()?.solid(now) : null; if (t) this.send({ type: 'trains', r: t.r, aboard: t.aboard }, [t.r.buffer as ArrayBuffer]); }
 
   /** a crash's pieces thrown (src/destruct/pieces.ts): false when the game is not running to throw them */
   throwPieces(bodies: Float32Array, boxes: Float32Array, walls?: ChunkMesh['fractureWalls']): boolean {
@@ -389,6 +395,8 @@ export class GameMode {
       // (a wall or a jersey unit cracked, holed, broken off or broken through: drawn so from now on, src/game/barriers.ts)
       // (none where it landed inside an earlier break: nothing to make again)
       if (barrierDamage.damaged(m.x, -m.z, m.y, m.dx, -m.dz, m.code, m.kJ) >= 0) this.o.barriers?.(m.x, -m.z, 8);
+    } else if (m.type === 'trainHit') {
+      this.o.trains?.()?.struck(m.train, m.kg, m.met);
     } else if (m.type === 'bend') {
       // (a guard rail bent by a blow: drawn bent from now on, src/game/barriers.ts)
       barrierDamage.bend(m.x, -m.z, m.dx, -m.dz, m.depth, m.reach);
@@ -560,6 +568,9 @@ export class GameMode {
       const r = rs.solid();
       this.send({ type: 'rail', r }, [r.buffer]);
     }
+    const gt = this.worker ? rs?.gates() : null;
+    if (gt) this.send({ type: 'gates', r: gt }, [gt.buffer as ArrayBuffer]);
+    this.trainsNow(false);
     const ts = this.o.trade?.();
     if (ts && ts.version !== this.tradeV && this.worker) {
       this.tradeV = ts.version;
@@ -578,6 +589,7 @@ export class GameMode {
       this.send({ type: 'stands' });
     }
     if (this.o.angling) inp.pressed = this.o.angling.presses(inp.pressed);
+    if (this.o.presses && inp.pressed) inp.pressed = this.o.presses(inp.pressed);
     const sh = this.shared;
     if (sh) {
       sh.input.set(a);
@@ -676,7 +688,7 @@ export class GameMode {
   private hudEl: HTMLDivElement | null = null;
   private hudTimer = 0;
   /** a line of text a graph asked for, for a while */
-  private hud(text: string, seconds: number): void {
+  hud(text: string, seconds: number): void {
     if (!this.hudEl) {
       const d = document.createElement('div');
       d.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);padding:8px 16px;border-radius:8px;background:rgba(10,12,16,.7);color:#fff;font:600 18px/1.3 system-ui,sans-serif;pointer-events:none;z-index:30;transition:opacity .3s';

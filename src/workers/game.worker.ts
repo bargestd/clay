@@ -314,6 +314,8 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 21) post({ type: 'craftLeft', id: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], heading: c[o + 5], water: c[o + 6] });
     // (the fishing rod: src/game/angling.ts)
     if (c[o] === 22) post({ type: 'rod', what: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], a: c[o + 5], b: c[o + 6], c: c[o + 7] });
+    // (a train ran into a vehicle: whether that takes it off its rails is its own Rust's to say, src/rail/city.ts struck)
+    if (c[o] === 25) post({ type: 'trainHit', train: c[o + 2], kg: c[o + 3], met: c[o + 4] });
     // (what is in the hands: src/game/held.ts)
     if (c[o] === 23) post({ type: 'held', what: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], a: c[o + 5], b: c[o + 6], c: c[o + 7] });
     if (sound.on) sound.event(c, o, g);
@@ -487,6 +489,8 @@ let masts: Float32Array | null = null;
 let steel: Float32Array | null = null;
 /** the railway's stations', the same way (wasm/accra-train solids) */
 let halts: Float32Array | null = null;
+/** the ticket gates and the trains, as last told */
+let gatesNow: Float64Array | null = null, trainsNow: [Float64Array, number] | null = null;
 /** the placed market stands' (wasm/accra-trade placed_solids), likewise; and whether the page has the city's own */
 let stands: Float32Array | null = null;
 let cityStands = false;
@@ -707,6 +711,8 @@ scope.onmessage = (e: MessageEvent) => {
       // (the craft after them, by kind: wasm/accra-phys craft_ride.rs craft_models)
       ctx.setModels([...vj.models.map((x) => x.name), ...CRAFT_NAMES], Int32Array.from([...vj.models.map(roleOf), ...CRAFT_NAMES.map(() => ROLE_BOAT)]));
       if (craftsNow) game.set_crafts(craftsNow);
+      if (gatesNow) game.set_gates(gatesNow);
+      if (trainsNow) game.set_trains(...trainsNow);
       ctx.setClips(clipIndex);
       // (the physics' numbers by key for the graphs' physics nodes: vehicle.handling sets the car's)
       const tunes = new Map((JSON.parse(tune_info()) as { key: string }[]).map((d, i) => [d.key, i]));
@@ -754,6 +760,12 @@ scope.onmessage = (e: MessageEvent) => {
     else if (m.type === 'grid') steel = m.r.length ? m.r : null; else if (m.type === 'rail') halts = m.r.length ? m.r : null;
     else if (m.type === 'trade') stands = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
     again(POLES);
+  } else if (m.type === 'gates') {
+    gatesNow = m.r;
+    game?.set_gates(m.r);
+  } else if (m.type === 'trains') {
+    trainsNow = [m.r, m.aboard];
+    game?.set_trains(m.r, m.aboard);
   } else if (m.type === 'crafts') {
     craftsNow = m.r;
     game?.set_crafts(m.r);

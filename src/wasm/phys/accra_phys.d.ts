@@ -374,6 +374,10 @@ export class Game {
      */
     set_gaits(idle: number, walk: number, jog: number, run: number, fast: number): void;
     /**
+     * the ticket gates that are shut, the same way: none of them moves between two tellings
+     */
+    set_gates(r: Float64Array): void;
+    /**
      * the hands' clips by their numbers (-1: none) in this file's order, and each strike's frame of contact; without them there is nothing of it
      */
     set_hand_clips(at: Int32Array, lands: Float32Array): void;
@@ -396,6 +400,10 @@ export class Game {
      * the vehicle models' numbers, MODEL_REC each, in vehicles.json's order
      */
     set_models(t: Float32Array): void;
+    /**
+     * the boxes the page moves, all of them, MOVER_REC numbers each
+     */
+    set_movers(r: Float64Array): void;
     /**
      * The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
      * stagger back, up from the back, up from the front, the jump standing, running, in the air, a hard landing,
@@ -435,6 +443,10 @@ export class Game {
      * each street people variant's skeleton (people.json), for the people the game takes
      */
     set_skeletons(s: Uint8Array): void;
+    /**
+     * the trains near, all of them, TRAIN_REC numbers each (none: gone), and the one the player is on (-1)
+     */
+    set_trains(r: Float64Array, aboard: number): void;
     set_vehicle_lights(slot: number, on: boolean): void;
     /**
      * Whether the walls and jersey units throw their own box debris when struck (true at first); false while the page
@@ -611,6 +623,12 @@ export class WreckYard {
     cars_ptr(): number;
     clear(): void;
     /**
+     * What its wheels do to the ground, as the game's tyre marks and dust take it (layout.rs: a snapshot's head and its vehicles): its bogies as three vehicles sliding on earth, a car on
+     * its side where its lower side drags, as if a vehicle stood there upright. `way`: the driving's speed (its sign); `t` s. How many numbers `drags_ptr` then holds
+     */
+    drags(t: number, way: number): number;
+    drags_ptr(): number;
+    /**
      * the ground: `n` x `n` heights `cell` m apart, from its north-west corner (east, north), rows southwards; and what was there before is gone
      */
     ground(east: number, north: number, n: number, cell: number, h: Float32Array): void;
@@ -768,11 +786,13 @@ export interface InitOutput {
     readonly game_set_doors: (a: number, b: number, c: number) => void;
     readonly game_set_drivers: (a: number, b: number, c: number) => void;
     readonly game_set_gaits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_set_gates: (a: number, b: number, c: number) => void;
     readonly game_set_hand_clips: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_kit: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_loads: (a: number, b: number, c: number) => void;
     readonly game_set_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly game_set_models: (a: number, b: number, c: number) => void;
+    readonly game_set_movers: (a: number, b: number, c: number) => void;
     readonly game_set_moves: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_player_look: (a: number, b: number, c: number) => void;
     readonly game_set_rage: (a: number, b: number, c: number) => void;
@@ -781,6 +801,7 @@ export interface InitOutput {
     readonly game_set_seat_pose: (a: number, b: number, c: number) => void;
     readonly game_set_skeleton: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_skeletons: (a: number, b: number, c: number) => void;
+    readonly game_set_trains: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
     readonly game_set_wall_debris: (a: number, b: number) => void;
     readonly game_set_water_clips: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -833,6 +854,8 @@ export interface InitOutput {
     readonly wreckyard_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wreckyard_cars_ptr: (a: number) => number;
     readonly wreckyard_clear: (a: number) => void;
+    readonly wreckyard_drags: (a: number, b: number, c: number) => number;
+    readonly wreckyard_drags_ptr: (a: number) => number;
     readonly wreckyard_ground: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wreckyard_jolt: (a: number) => number;
     readonly wreckyard_lie: (a: number, b: number, c: number, d: number) => void;

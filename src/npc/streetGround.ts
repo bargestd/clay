@@ -27,6 +27,8 @@ export class StreetGround {
     k.ready();
   }
 
+  dispose(): void { this.k.free(); }
+
   /** `n` points of roads in another module's memory `m` (where their east, north and height lie, and a byte each: 1 where the ground
    *  as it was beside a cutting is meant): each brings its own height, NaN if it is on the ground, and is given the one it stands
    *  on; `bare`: none brings one */

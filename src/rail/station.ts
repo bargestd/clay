@@ -17,7 +17,7 @@ import { SHRUB_SCALE } from '../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
 import { F_BAKED, F_NIGHT, F_NO_GLOW, F_SIDE_GLOW } from '../render/lights/records';
 import { memory } from '../stream/memory';
-import { Planting, Stage, StationWork, type RailWay } from '../wasm/train/accra_train.js';
+import { Approach, Planting, Stage, StationWork, type RailWay } from '../wasm/train/accra_train.js';
 import { floats } from './pesaDesk';
 import list from './station.json';
 import { lit, stationMaterial, told, type StationTold } from './stationLook';
@@ -60,7 +60,7 @@ function geometry(bin: ArrayBuffer, [at, nv, ni]: number[]): THREE.BufferGeometr
   g.setAttribute('aBake', new THREE.BufferAttribute(new Uint16Array(bin, o, nv * 2), 2, true)); o += nv * 4; g.setAttribute('aOwn', new THREE.BufferAttribute(new Uint8Array(bin, o, nv * 4), 4, true)); o += nv * 4; g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(bin, o, ni) : new Uint16Array(bin, o, ni), 1)); return g;
 }
 
-export interface StationSpec { name: string; way: RailWay; /** how far along it its middle is */ s: number; long: number; wide: number; side: 1 | -1; off: number; /** its platform's top over the rails */ top: number; ground: (x: number, y: number) => number; stops: string[]; here: number }
+export interface StationSpec { name: string; way: RailWay; /** how far along it its middle is */ s: number; long: number; wide: number; side: 1 | -1; off: number; /** its platform's top over the rails */ top: number; /** where its drive meets the road: along, out (none: no drive) */ drive?: [number, number] | null; ground: (x: number, y: number) => number; stops: string[]; here: number }
 export class Station {
   readonly root = new THREE.Group(); readonly t: StationTold; readonly signs: StationSigns; work!: StationWork; readonly spots: Spot[]; ready = false; hidden = new Set<Part>();
   /** something with lamps of its own is near: 1 by night outside (a train, a car): its outside alone, the platform and the walls, asks the light system. Asked by day with a train at the
@@ -84,13 +84,13 @@ export class Station {
     this.root.name = 'railside_station'; this.root.position.set(e, z, -n); this.root.quaternion.setFromAxisAngle(UP, this.at[3]); this.root.updateMatrixWorld(true); this.inverse.copy(this.root.matrixWorld).invert(); this.t.uStWay.value.setFromMatrix4(this.root.matrixWorld);
     this.spots = (list.spots as number[][]).map(([what, sx, sy, sz, face, i]) => ({ what, x: sx, y: sy, z: sz, face, n: i })); for (const q of PARTS) { const g = this.groups[q] = new THREE.Group(); g.name = `station ${q}`; this.root.add(g); } this.signs.write(spec.name, spec.stops, spec.here); this.signs.say(0, [], spec.stops, spec.here, []); scene.add(this.root);
     this.platform(); this.work = new StationWork(flat(list.stops), Float32Array.from((list.doors as number[][]).flatMap((d) => d.slice(0, 7))), flat(list.spots), Math.max(32, spec.long / 2), Math.max(6.5, spec.wide));
-    const beds = [...(list.beds as number[][]).flatMap((b) => b.slice(0, 9)), ...this.bedsOut], trees = this.trees(), high = Float32Array.from(SHRUB_MODEL_INFO, (m) => m.height * SHRUB_SCALE), P = new Planting(Float32Array.from(beds), Float32Array.from(trees), high, Float32Array.from(this.root.matrixWorld.elements), 500, VEG_MODEL_STEP);
+    const beds = [...(list.beds as number[][]).flatMap((b) => b.slice(0, 9)), ...this.bedsOut], trees = this.drive ? this.drive.spares(Float32Array.from(this.trees())) : this.trees(), high = Float32Array.from(SHRUB_MODEL_INFO, (m) => m.height * SHRUB_SCALE), P = new Planting(Float32Array.from(beds), Float32Array.from(trees), high, Float32Array.from(this.root.matrixWorld.elements), 500, VEG_MODEL_STEP);
     this.planted = { records: P.records(), looks: P.looks(), cells: P.cells(), ox: P.ox, oz: P.oz }; P.free();
   }
-  private bedsOut: number[] = []; /** its platform's own lamps */ posts: Float32Array = new Float32Array(0);
+  private drive: Approach | null = null; private bedsOut: number[] = []; /** its platform's own lamps */ posts: Float32Array = new Float32Array(0);
   private platform(): void {
     const { way, s, long, side, off, wide, ground } = this.spec, n = Math.ceil(way.length() / 2) + 1, z = new Float32Array(n), half = Math.max(32, long / 2); for (let i = Math.max(0, Math.floor((s - half) / 2) - 12); i < Math.min(n, (s + half) / 2 + 12); i++) { const a = onWay(way, i * 2); z[i] = ground(a[0], a[1]) + 0.51 + this.spec.top - this.at[2]; }
-    const P = new Stage(way, s, half, side, off, Math.max(6.5, wide), z, this.at[0], this.at[1], Float32Array.from(list.slab)), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.places(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(P.normals(), 4, true)); g.setAttribute('tint', new THREE.BufferAttribute(P.tints(), 4, true)); g.setAttribute('aBake', new THREE.BufferAttribute(P.spots(), 2, true)); g.setAttribute('aOwn', new THREE.BufferAttribute(P.light(), 4, true)); g.setIndex(new THREE.BufferAttribute(P.indices(), 1));
+    const P = new Stage(way, s, half, side, off, Math.max(6.5, wide), z, this.at[0], this.at[1], Float32Array.from(list.slab)), g = new THREE.BufferGeometry(); this.drive?.free(); this.drive = null; if (this.spec.drive) { const A = this.drive = new Approach(...this.spec.drive), q = A.asks(), h = new Float32Array(q.length / 2); for (let i = 0; i < h.length; i++) { const [e, n] = this.world(q[2 * i], q[2 * i + 1], 0); h[i] = ground(e, n) - this.at[2]; } A.on(h); P.approach(A, this.at[3]); } g.setAttribute('position', new THREE.BufferAttribute(P.places(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(P.normals(), 4, true)); g.setAttribute('tint', new THREE.BufferAttribute(P.tints(), 4, true)); g.setAttribute('aBake', new THREE.BufferAttribute(P.spots(), 2, true)); g.setAttribute('aOwn', new THREE.BufferAttribute(P.light(), 4, true)); g.setIndex(new THREE.BufferAttribute(P.indices(), 1));
     // (given east and north from its middle: brought to the station's own axes, as all of it is)
     g.applyMatrix4(new THREE.Matrix4().makeRotationY(-this.at[3])); this.posts = P.lamps(); this.bedsOut = Array.from(P.beds()); P.free(); g.computeBoundingSphere(); const plain = stationMaterial(this.t, [1, 0]); this.stage = this.mesh('platform', g, plain, true); this.outside.push([this.stage, plain, stationMaterial(this.t, [1, 0], false, 0, true)]); memory.add('trains', g.index!.count * 4 + g.attributes.position.count * 28);
   }
@@ -138,7 +138,7 @@ export class Station {
   /** another name for it, or for a stop on its line: its boards alone are written again */
   named(name: string, stops: string[], here: number): void { Object.assign(this.spec, { name, stops, here }); this.signs.write(name, stops, here); }
   /** what of it is solid to the game's people and cars (wasm/accra-train stationwork.rs `solids`) */
-  solids(): Float32Array { return this.work.solids(this.at[0], this.at[1], this.at[2], this.at[3]); }
+  solids(): Float32Array { const a = this.work.solids(this.at[0], this.at[1], this.at[2], this.at[3]), b = this.drive?.solids(this.at[0], this.at[1], this.at[2], this.at[3]); if (!b?.length) return a; const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
   /** a cubicle taken by somebody, or free: its lock shows it */
   take(nth: number, on: boolean): void { this.work.take(nth, on); }
   /** each gate's leaf: its lane, and its middle */
@@ -165,5 +165,5 @@ export class Station {
   }
   board(clock: number, due: Due[], trains: number[]): void { this.signs.say(clock, due, this.spec.stops, this.spec.here, trains); }
   stats(): { triangles: number; draws: number } { let t = 0, n = 0; this.root.traverseVisible((o) => { const m = o as THREE.InstancedMesh; if (m.isMesh) { n++; t += ((m.geometry.index?.count ?? 0) / 3) * (m.isInstancedMesh ? m.count : 1); } }); return { triangles: Math.round(t), draws: n }; }
-  dispose(): void { this.plant(null); this.scene.remove(this.root); this.root.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) m.dispose(); }); this.stage.geometry.dispose(); this.signs.dispose(); this.work.free(); }
+  dispose(): void { this.plant(null); this.scene.remove(this.root); this.root.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) m.dispose(); }); this.stage.geometry.dispose(); this.signs.dispose(); this.work.free(); this.drive?.free(); }
 }

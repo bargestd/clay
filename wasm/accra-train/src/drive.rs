@@ -22,9 +22,11 @@ pub const RANGE: [[f32; 3]; ctl::N] = { let push = [0.0, 1.0, -1.0]; let sw = [0
 pub mod lamp { pub const LOCK: u32 = 1; pub const FAULT: u32 = 2; pub const DOORS: u32 = 4; pub const STOP: u32 = 8; pub const VIGIL: u32 = 16; pub const SLIP: u32 = 32; pub const HOLDING: u32 = 64; pub const DIRECTION: u32 = 128;
     pub const HIGH: u32 = 256; pub const MAG: u32 = 512; pub const PARK: u32 = 1024; }
 /// what happened since it was last asked (for the sounds)
+/// from here on a vehicle is heavy (kg: the lightest of the game's lorries is 8,000, the heaviest of its pickups and trotros 2,400), and how fast a train must meet it (m/s)
+const HEAVY: f32 = 6000.0; const CRAWL: f32 = 4.0;
 pub mod event { pub const GEAR: u32 = 1; pub const ENGINE: u32 = 2; pub const DOORS_OPEN: u32 = 4; pub const DOORS_SHUT: u32 = 8; pub const VENT: u32 = 16; pub const BUZZER: u32 = 32; pub const STOOD: u32 = 64; pub const SLIP: u32 = 128; pub const LOCKED: u32 = 256; pub const OFF: u32 = 512; pub const BUMP: u32 = 1024; }
 /// how it came off the rails (0: it is on them)
-pub mod off { pub const BEND: u32 = 1; pub const END: u32 = 2; pub const BUFFERS: u32 = 3; pub const GAP: u32 = 4; pub const ASKED: u32 = 5; }
+pub mod off { pub const BEND: u32 = 1; pub const END: u32 = 2; pub const BUFFERS: u32 = 3; pub const GAP: u32 = 4; pub const ASKED: u32 = 5; /** a heavy lorry or a bus on the crossing */ pub const STRUCK: u32 = 6; }
 /// what helps the driver, a bit each
 pub mod help { pub const VIGIL: u32 = 1; pub const GRIP: u32 = 2; pub const GUARD: u32 = 4; pub const DRIVER: u32 = 8; /** released doors wait for their own buttons */ pub const BUTTONS: u32 = 16; /** asked for power standing, it sets itself ready: desk, engines, doors, brakes, direction */ pub const READY: u32 = 32; }
 
@@ -133,6 +135,13 @@ impl Drive {
         if self.help & help::READY != 0 { self.c[ctl::DESK] = 1.0; }
         if self.c[ctl::DESK] < 0.5 || self.fuel <= 0.0 { return false; }
         self.crank = [1.4, 2.9]; self.stopped = false; true
+    }
+    /// It ran into a vehicle of `kg` that it met at `met` m/s. Kobina, 30 Dec 2026: "yes, heavy lorries only": a lorry or a bus (HEAVY) at more than a crawl takes its first
+    /// wheels off the rails; a car, a trotro or an okada is thrown aside and costs it the speed that takes. True: it is off
+    pub fn throws(kg: f32, met: f32) -> bool { kg >= HEAVY && met >= CRAWL }
+    pub fn struck(&mut self, kg: f32, met: f32) -> bool {
+        if self.off != 0 || !(kg > 0.0 && met > 0.0) { return false; } let share = kg / (kg + self.mass()) * met.min(self.v.abs()); self.v -= share * self.v.signum(); self.jolt = self.jolt.max(met * (kg / 9000.0).min(1.0)); self.events |= event::BUMP;
+        if !Drive::throws(kg, met) { return false; } self.derail(off::STRUCK); true
     }
     /// off the rails from now on: where it goes is not the line's any more (accra-phys wreck.rs), and its hoses are torn
     pub fn derail(&mut self, how: u32) { if self.off != 0 { return; } self.off = how; self.events |= event::OFF; self.help &= !help::DRIVER; self.pull = 0.0; self.holding = false; }
@@ -418,6 +427,13 @@ mod tests {
             if how != 0 { let s = d.s; d.thrown(3.0, 6.0, 0.2); run(&mut d, 1.0); assert!(d.s == s && d.lock() == 10 && d.engine == [0.0; 2] && d.pipe < 1.0); d.thrown(0.0, 0.0, 0.2); d.rerail(); assert!(d.off == 0 && d.s > e[0] + 24.0 && d.s < e[1] - 24.0); }
         } }
         let mut d = ready(flat(120.0)); d.line.gaps = vec![[100.0, 112.0]]; d.c[ctl::POWER] = 0.0; d.holding = false; d.cyl = [0.0; 2]; d.v = 4.0; d.s = 0.0; run(&mut d, 25.0); assert_eq!(d.off, off::GAP); assert!((d.s - (100.0 - FRONT)).abs() < 0.1); d.v = 0.0; d.rerail(); assert!(d.s < 78.0); d.help |= help::READY; d.c[ctl::REVERSER] = -1.0; d.c[ctl::POWER] = 0.4; run(&mut d, 20.0); assert!(d.off == 0 && d.v < -0.3, "{} {}", d.off, d.v);
+    }
+    /// Kobina: "heavy lorries only": a lorry or a bus takes it off, a car or a trotro costs it a little speed, and so does a lorry met at a crawl
+    #[test]
+    fn struck_by() {
+        for (kg, v, how) in [(8000.0, 15.0f32, off::STRUCK), (11000.0, -15.0, off::STRUCK), (2400.0, 25.0, 0), (260.0, 25.0, 0), (8000.0, 2.0, 0)] {
+            let mut d = ready(flat(120.0)); d.holding = false; d.v = v; let was = v; assert_eq!(d.struck(kg, v.abs()), how != 0); assert_eq!(d.off, how, "{kg} kg at {v}"); assert!(d.v.abs() < was.abs() && d.v.abs() > was.abs() * 0.85 && d.v * was > 0.0, "{} from {was}", d.v);
+        }
     }
     /// a greasy rail slips under full power without the help, and does not with it
     #[test]

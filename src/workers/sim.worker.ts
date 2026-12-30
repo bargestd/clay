@@ -16,7 +16,8 @@ import { initGround } from '../gen/groundKernel';
 import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
 import { FLOW_REC, type SimNearLimits, type SimRequest, type SimResponse, type SimWalls } from '../npc/layout';
 import { StreetGround } from '../npc/streetGround';
-import { Crossings } from '../rail/crossings';
+import { Crossings, withMade, type CrossingFile, type RailMade } from '../rail/crossings';
+import type { BridgeDef } from '../bridges/types';
 import { timetable, type RouteFile, type Timetable } from '../rail/timetable';
 import type { WorkerScope } from './protocol';
 import { CMD, CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
@@ -36,7 +37,27 @@ let xings: Crossings | null = null;
 /** the trains on their timetables, and the crossings' shut flags from them (wasm/accra-ground timetable.rs `step`: a quarter
  *  second apart on the trains' clock, sent to the simulation when one changes; the same on every preset) */
 let trainsOn: Timetable | null = null;
-let shutT = -1;
+let shutT = -1, trainHeld: [number, number, number] = [-1, 0, 0];
+/** the city's crossings and routes as their files have them, and its bridges: kept for the railway changed in the editor while the street lives on */
+let crossFile: CrossingFile | null = null, routes: RouteFile | null = null, bridges: readonly BridgeDef[] = [];
+let laidWaiting: RailMade | null = null;
+/** the trains over the crossings as they now are */
+function watchTrains(made: RailMade | null): void {
+  trainsOn?.free(); trainsOn = null; shutT = -1e9;
+  if (!routes || !xings?.route.some((r) => r >= 0)) return;
+  trainsOn = timetable(routes, made); trainsOn.watch(xings.route, xings.rs, xings.half, xings.warn); trainsOn.hold(...trainHeld);
+}
+/** The railway changed in the editor (Kobina, 30 Dec 2026: "Street cars only notice a new crossing after a reload. fix"): its crossings and trains put in place of those
+ *  there were, between two steps; the roads through a crossing that came, went or changed ask for their heights again, the rest are left alone */
+function railLaid(made: RailMade): void {
+  if (!sim || !terrain) { laidWaiting = made; return; }
+  const was = xings, f = withMade(crossFile, made), now = f && new Crossings(f), boxes = (x: Crossings | null): Map<string, number[]> => new Map(Array.from({ length: x?.n ?? 0 }, (_, i) => { const b = Array.from(x!.box.subarray(4 * i, 4 * i + 4)); return [[...b, x!.a[i], x!.b[i], x!.k[i], x!.D[i]].map((v) => v.toFixed(2)).join(), b]; }));
+  const a = boxes(was), b = boxes(now), changed = [...[...a].filter(([k]) => !b.has(k)), ...[...b].filter(([k]) => !a.has(k))].map(([, q]) => q);
+  xings = now; sim.set_fine(now ? now.w.strips() : new Float32Array(0));
+  const old = heights; heights = new StreetGround(new MeshGround(terrain), xings, bridges); old?.dispose(); was?.w.free();
+  watchTrains(made); if (!trainsOn) sim.rail_shut(new Uint8Array(now?.n ?? 0));
+  for (const q of changed) { standOn(sim, false, q[0], q[1], q[2], q[3]); sim.refresh_box(q[0], q[1], q[2], q[3]); }
+}
 /** the far traffic is on (a radius and a cap in the configuration), and the buffer the page handed back */
 let flowOn = false;
 let flowSpare: ArrayBuffer | null = null;
@@ -140,17 +161,13 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on
   // a rise between two far-apart corner points and on a cross slope.
   terrain = new TerrainSampler(m.terrain, true);
-  if (m.crossings) xings = await Crossings.load(m.dataRoot + 'rail/crossings.json', m.rail);
+  if (m.crossings) { crossFile = await Crossings.file(m.dataRoot + 'rail/crossings.json'); const f = withMade(crossFile, m.rail); xings = f && new Crossings(f); }
   // (the roads through them take their heights every metre, so the street rides the tables: graph.rs PSTEP_FINE)
-  if (xings) {
-    s.set_fine(xings.w.strips());
+  if (xings) s.set_fine(xings.w.strips());
+  if (m.crossings) {
     // (where a train runs over one, its road is shut before each train)
-    if (xings.route.some((r) => r >= 0)) {
-      try {
-        const r = await fetch(m.dataRoot + 'rail/routes.json');
-        if (r.ok) { trainsOn = timetable((await r.json()) as RouteFile, m.rail?.stops); trainsOn.watch(xings.route, xings.rs, xings.half, xings.warn); }
-      } catch { /* (no routes: no trains, the roads never shut) */ }
-    }
+    try { const r = await fetch(m.dataRoot + 'rail/routes.json'); if (r.ok) routes = (await r.json()) as RouteFile; } catch { /* (no routes: no trains, the roads never shut) */ }
+    watchTrains(m.rail ?? null);
   }
   // (the ground laid flat under the roads: the road chunks' tiles the page has, and from now on as they come)
   terrain.bed = new RoadBed(m.terrain.detail.bounds);
@@ -159,7 +176,8 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   for (const w of wallsWaiting) solid(s, w);
   wallsWaiting.length = 0;
   if (m.rides) await rides(s, m.dataRoot, m.rides);
-  heights = new StreetGround(new MeshGround(terrain), xings, m.bridges ?? [], (t, eL, eR) => s.bridge_side(t.x, t.y, t.z, t.z0, t.nx, t.ny, eL, eR));
+  bridges = m.bridges ?? [];
+  heights = new StreetGround(new MeshGround(terrain), xings, bridges, (t, eL, eR) => s.bridge_side(t.x, t.y, t.z, t.z0, t.nx, t.ny, eL, eR));
   standOn(s, false, -Infinity, -Infinity, Infinity, Infinity);
   // (the street paths as edited in the world editor, over the city's own: its copy of the city keeps the heights just
   // given, and only spots the edits placed or moved need theirs)
@@ -173,6 +191,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
   s.rides_ready();
   sim = s;
+  if (laidWaiting) { const r = laidWaiting; laidWaiting = null; railLaid(r); }
   if (hairWeights) s.set_hair_weights(hairWeights);
   if (modelWeights) s.set_model_weights(modelWeights);
   if (modelTaxi) s.set_model_taxi(modelTaxi);
@@ -356,7 +375,8 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'nearLimits') { limitsSet = m; sim?.set_near_limits(m.full, m.near, m.hair); }
   else if (m.type === 'porters') { portersSet = m.d; sim?.set_porters(m.d); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
-  else if (m.type === 'railHeld') { trainsOn?.hold(m.i, m.s, m.v); shutT = -1e9; }
+  else if (m.type === 'railLaid') railLaid(m.rail);
+  else if (m.type === 'railHeld') { trainHeld = [m.i, m.s, m.v]; trainsOn?.hold(m.i, m.s, m.v); shutT = -1e9; }
   else if (m.type === 'railProbe') scope.postMessage({ type: 'railProbe', id: m.id, out: sim ? sim.rail_probe() : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'raiseAt') scope.postMessage({ type: 'raiseAt', id: m.id, out: sim ? sim.walk_raise_at(m.xy) : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'pathsNear') {

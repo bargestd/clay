@@ -25,6 +25,18 @@ export class Stations {
   protected veg: Vegetation | null = null; private boardT = 0;
   /** goes up as they are put up and taken down; what is solid of them, for the game (src/game/game.ts `rail`) */
   version = 0; solid(): Float32Array { const all = [...this.stations.values()].map((s) => s.st.solids()), o = new Float32Array(all.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of all) { o.set(a, k); k += a.length; } return o; }
+  /** the ticket gates of the station the player is by, when one has opened or shut since last asked (null: as they were): solid to the game while shut (stationwork.rs `gates`) */
+  private gateWas = -1; gates(): Float64Array | null {
+    let st: Station | null = null; if (this.walker) for (const q of this.stations.values()) if (q.st.ready && q.st.root.position.distanceToSquared(this.walker) < 70 * 70) st = q.st;
+    if (!st) { if (this.gateWas < 0) return null; this.gateWas = -1; return new Float64Array(0); }
+    const now = st.work.shut() + 64 * this.version; if (now === this.gateWas) return null; this.gateWas = now; return st.work.gates(st.at[0], st.at[1], st.at[2], st.at[3]);
+  }
+  /** who is in the stations within `r` m, for the street's people (src/npc/life.ts setStands), when that has changed: 20 m on, a quarter of an hour on, one put up or taken down */
+  private crowdAt = [1e9, 0, -99, -1]; crowd(x: number, y: number, r: number, hour: number): Float32Array | null {
+    if (this.host.q.stationPeople <= 0) return null;
+    const c = this.crowdAt; if (Math.abs(x - c[0]) < 20 && Math.abs(y - c[1]) < 20 && Math.abs(hour - c[2]) < 0.25 && c[3] === this.version) return null; this.crowdAt = [x, y, hour, this.version];
+    const all = [...this.stations.values()].filter((q) => Math.hypot(q.st.at[0] - x, q.st.at[1] - y) < r + 60).slice(0, 4).map((q) => q.st.work.crowd(q.st.at[0], q.st.at[1], q.st.at[2], q.st.at[3], 0x70_0000 + 64 * (Math.round(q.s) & 0x1fff), hour, this.host.q.stationPeople)), o = new Float32Array(all.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of all) { o.set(a, k); k += a.length; } return o;
+  }
   /** the player on foot, in place of the eye, for the doors and the gates (null: nobody) */
   walker: THREE.Vector3 | null = null;
   constructor(protected readonly host: StationsHost, protected readonly book: RailBook, protected readonly laid: () => RailLaid, readonly sounds: StationSounds | null) {}
@@ -36,10 +48,10 @@ export class Stations {
     if (far > 0) for (const t of this.book.things) {
       if (t.what !== 'station' || t.hidden) continue; const laid = this.laid(), way = laid.way(t.line), at = way && laid.near(t.line, t.at); if (!at) continue; seen.add(t.id);
       const had = this.stations.get(t.id); if (!had && eye && Math.hypot(t.at[0] - eye.x, t.at[1] + eye.z) > far * 1.15) continue;
-      const stops = laid.stops(t.line), names = stops.map((s) => s.name), here = Math.max(0, stops.reduce((b, s, i) => (Math.abs(s.s - at[0]) < Math.abs((stops[b]?.s ?? 1e9) - at[0]) ? i : b), 0)), [x, y, a] = laid.at(t.line, at[0]), told = JSON.stringify([t.text, names, here]), key = JSON.stringify([t.long_m, t.wide_m, t.top_m, t.side, t.off_m, x, y, a]);
+      const stops = laid.stops(t.line), names = stops.map((s) => s.name), here = Math.max(0, stops.reduce((b, s, i) => (Math.abs(s.s - at[0]) < Math.abs((stops[b]?.s ?? 1e9) - at[0]) ? i : b), 0)), [x, y, a] = laid.at(t.line, at[0]), told = JSON.stringify([t.text, names, here]), key = JSON.stringify([t.drive_out_m >= 1 && [t.drive_out_m, t.drive_along_m], t.long_m, t.wide_m, t.top_m, t.side, t.off_m, x, y, a]);
       if (had?.key === key) { if (had.told !== told) { had.told = told; had.st.named(t.text, names, here); } continue; }
       lights?.set(`station:${t.id}`, null); this.version++; if (had) { had.st.dispose(); this.changed(had.st); }
-      const reach = STATION[q.preset] ?? STATION.high, st = new Station(scene, renderer, shared, { name: t.text, way, s: at[0], long: t.long_m, wide: t.wide_m, side: t.side === 'right' ? 1 : -1, off: t.off_m, top: t.top_m, ground: this.host.ground, stops: names, here }, far === reach.far ? reach : { ...reach, far }, q.texAniso, q.shadowCascades > 0, this.host.marks());
+      const reach = STATION[q.preset] ?? STATION.high, st = new Station(scene, renderer, shared, { name: t.text, way, s: at[0], long: t.long_m, wide: t.wide_m, side: t.side === 'right' ? 1 : -1, off: t.off_m, top: t.top_m, drive: t.drive_out_m >= 1 ? [t.drive_along_m, t.drive_out_m] : null, ground: this.host.ground, stops: names, here }, far === reach.far ? reach : { ...reach, far }, q.texAniso, q.shadowCascades > 0, this.host.marks());
       st.hidden = this.hidden as never; this.stations.set(t.id, { key, told, line: t.line, s: at[0], st });
       void st.load().then(() => { lights?.set(`station:${t.id}`, st.lights()); this.host.told(); }).catch((e: unknown) => console.error('station', e)); if (this.veg) st.plant(this.veg); this.changed(null);
     }
@@ -53,7 +65,7 @@ export class Stations {
     for (const { st, line, s } of this.stations.values()) {
       const B = say ? this.host.board(st, line, s) : null; if (say) st.lampsAbout = night > 0.05 && B?.near && B.near.distanceToSquared(st.root.position) < 160 * 160 ? 1 : 0;
       const w = this.walker && !inside ? st.local(this.walker.x, -this.walker.z, this.walker.y) : null; st.walked = st === inside || !!w;
-      if (w && Math.abs(w[0]) < 60 && w[1] > -4 && w[1] < 50) { st.work.eye(w[0], w[1], w[2]); for (const g of st.gatesAt) if (Math.hypot(g[1] - w[0], g[2] - w[1]) < 1.3 && !(st.work.lanes() >> g[0] & 1)) st.gate(g[0], true); }
+      if (w && Math.abs(w[0]) < 60 && w[1] > -4 && w[1] < 50) { st.work.eye(w[0], w[1], w[2]); }
       st.warm(c); st.update(c, dt, night);
       if (st.work.heard()) { const l = st.work.take_heard(), [ex, ey] = st.local(c.position.x, -c.position.z, c.position.y); if (this.sounds) for (let i = 0; i < l.length; i += 3) this.sounds.play(TOLD[l[i]], Math.hypot(l[i + 1] - ex, l[i + 2] - ey)); }
       if (B && B.clock > 0 && st.root.visible) st.board(B.clock, B.due, B.trains);
