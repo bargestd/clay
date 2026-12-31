@@ -29,6 +29,14 @@ try {
   await page.mouse.click(...at, { button: 'right' }); await menu.waitFor(); await page.waitForTimeout(200); r = await row.boundingBox(); let m = await menu.boundingBox();
   check(r.y >= 8 && r.y + r.height <= m.y && m.y + m.height <= 960, `over the right-click menu and clear of it (${Math.round(m.y - r.y - r.height)} px)`); check(String(await pressed()) === 'Bonnet', 'the panel they are in is the one lit'); await shot('4-menu');
   await page.getByRole('menuitem', { name: 'Make it a panel' }).hover(); await page.waitForTimeout(250); await shot('5-submenu');
+  // (its groups are rows that open: no taller than half the window, nothing lost)
+  check(m.height < 420, `the menu is short (${Math.round(m.height)} px)`);
+  const inside = { Change: ['Move', 'Turn', 'Stretch', 'Split into four', 'Flip', 'Parts as packed'], Select: ['A click takes', 'All', 'None', 'Invert', 'Wheels', 'Every one of a part', 'Every one of a panel'], View: ['As the game draws it', 'Parts', 'Panels', 'Mesh', 'See through', 'Selection only'] };
+  for (const [g, l] of Object.entries(inside)) {
+    await page.getByRole('menuitem', { name: g, exact: true }).hover(); await page.waitForTimeout(350);
+    const has = (await page.locator('.ctx-pane').nth(1).innerText()).split('\n').map((x) => x.trim()), gone = l.filter((x) => !has.includes(x));
+    check(!gone.length, `${g} opens with all of its own${gone.length ? `: not ${gone}` : ''}`); await shot(`6-${g.toLowerCase()}`);
+  }
   await page.keyboard.press('Escape'); await page.waitForTimeout(200); check(!(await row.count()) && !(await menu.count()), 'Escape puts both away');
   // (low in the picture, where the menu turns upward)
   await page.mouse.click(at[0], b.y + b.height - 6, { button: 'right' }); await menu.waitFor(); await page.waitForTimeout(200); m = await menu.boundingBox(); if (await row.count()) { r = await row.boundingBox(); check(r.y >= 8 && r.y + r.height <= m.y, 'by the bottom edge too'); await shot('6-low'); }

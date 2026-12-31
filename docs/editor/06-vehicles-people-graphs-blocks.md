@@ -503,10 +503,9 @@ itself fails: "The viewer failed: (why)" and **Close**.
 | Section | Entries |
 |---|---|
 | A plate, when one is selected | Move it, Turn it, Size it, Take this plate off |
-| Making | Group as a piece (⌘G), Ungroup (⇧⌘G), **Make it a part** ▸, **Make it a panel** ▸ (with As outlined) |
-| Changing | Move, Turn, Stretch, Split into four, Flip, Parts as packed, Delete n triangles |
-| Select | **A click takes** ▸ (triangle, piece, part, wheel), All, None, Invert, **Wheels** ▸, **Every one of a part** ▸, **Every one of a panel** ▸, **A piece** ▸ |
-| View | As the game draws it, Parts, Panels, Mesh, See through (X), Selection only |
+| Making | Group as a piece (⌘G), Ungroup (⇧⌘G), **Make it a part** ▸, **Make it a panel** ▸ (with As found) |
+| Changing | **Change** ▸: Move, Turn, Stretch, Split into four, Flip, Parts as packed. Delete n triangles |
+| The rest | **Select** ▸: **A click takes** ▸ (triangle, piece, part, wheel), All, None, Invert, **Wheels** ▸, **Every one of a part** ▸, **Every one of a panel** ▸, **A piece** ▸. **View** ▸: As the game draws it, Parts, Panels, Mesh, See through (X), Selection only |
 
 **The quick row**, in the Panels view: a button for each panel in its colour, Body, and As found. It stands over the right-click menu, and by itself after
 you select triangles in the picture. One click puts them in that panel.

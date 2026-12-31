@@ -1658,16 +1658,18 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         act('mout', 'As outlined', () => setMarks(ids, null, `${title}: ${plural(n)} panels as outlined`)),
       ], { icon: 'car.panels', disabled: n ? undefined : none })] : []),
     ] });
-    if (plate === null) sections.push({ id: 'edit', items: [
+    // (its groups are rows that open: all in one column it was taller than the picture)
+    if (plate === null) sections.push({ id: 'edit', items: [sub('change', 'Change', [
       radio('move', 'Move', t.tool === 'move', tool('move'), { icon: 'move', shortcut: 'M', disabled: n ? undefined : none }),
       radio('turn', 'Turn', t.tool === 'rotate', tool('rotate'), { icon: 'rotate', shortcut: 'R', disabled: n ? undefined : none }),
       radio('stretch', 'Stretch', t.tool === 'scale', tool('scale'), { icon: 'scale', shortcut: 'S', disabled: n ? undefined : none }),
       act('split', 'Split into four', () => split(ids), { icon: 'car.split', disabled: n ? undefined : none }),
       act('flip', 'Flip', () => flip(ids), { icon: 'car.flip', disabled: n ? undefined : none }),
       act('packed', 'Parts as packed', () => setParts(ids, null, `${title}: ${plural(n)} parts as packed`), { disabled: n ? undefined : none }),
+    ], { icon: 'move', disabled: n ? undefined : none }),
       act('delete', n ? `Delete ${plural(n)}` : 'Delete', () => del(ids), { icon: 'car.delete', shortcut: 'Del', destructive: true, disabled: n ? undefined : none }),
     ] });
-    sections.push({ id: 'select', label: 'Select', items: [
+    const picks = sub('select', 'Select', [
       sub('picks', 'A click takes', PICKS.map((p, k) => radio(`pick${p}`, `A ${p}`, t.pick === p, () => setTk({ tool: 'select', pick: p }), { shortcut: String(k + 1) })), { icon: 'select' }),
       act('all', 'All', () => { setPlateSel(null); setSel(st.allIds()); }, { shortcut: `${ADD_KEY}A` }),
       act('none', 'None', () => { setSel([]); setPlateSel(null); }, { shortcut: 'Esc', disabled: n || plate !== null ? undefined : 'Nothing is selected' }),
@@ -1682,15 +1684,16 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       sub('every', 'Every one of a part', PARTS.map((p) => act(`e${p.id}`, p.name, () => { setPlateSel(null); setSel(st.ofPart(p.id)); }))),
       ...(panelled ? [sub('everyp', 'Every one of a panel', PANEL_ROWS.map((r) => act(`ep${r.id}`, r.label, () => { setPlateSel(null); setSel(st.ofPanel(r.id)); })))] : []),
       ...(pieces.length ? [sub('pieces', 'A piece', pieces.map((g, k) => act(`q${k}`, `${g.name} (${g.ids.length.toLocaleString()})`, () => { setPlateSel(null); setSel(g.ids); })), { icon: 'groupSelection' })] : []),
-    ] });
-    sections.push({ id: 'view', label: 'View', items: [
+    ], { icon: 'select' });
+    const views = sub('view', 'View', [
       radio('vfinish', 'As the game draws it', t.view === 'finish', () => setTk({ view: 'finish' }), { icon: 'car.finish' }),
       radio('vparts', 'Parts', t.view === 'parts', () => setTk({ view: 'parts' }), { icon: 'car.parts' }),
       radio('vpanels', 'Panels', t.view === 'panels', () => setTk({ view: 'panels' }), { icon: 'car.panels' }),
       { kind: MENU_ITEM.CHECKBOX, id: 'vmesh', label: 'Mesh', checked: t.wire, run: () => setTk({ wire: !tk.wire }), icon: 'car.mesh' } as MenuItem,
       { kind: MENU_ITEM.CHECKBOX, id: 'vthrough', label: 'See through', shortcut: 'X', checked: t.through, run: () => setTk({ through: !tk.through }), icon: 'car.through' } as MenuItem,
       { kind: MENU_ITEM.CHECKBOX, id: 'valone', label: 'Selection only', checked: t.alone, disabled: n ? undefined : 'Nothing is selected', run: () => setTk({ alone: !tk.alone }) } as MenuItem,
-    ] });
+    ], { icon: 'eye' });
+    sections.push({ id: 'more', items: [picks, views] });
     const at0 = { x: cx, y: cy };
     openMenuAt(sections, at0, { pointer: at0, ray: new Ray(), selection: [], tool: useEditor.getState().activeTool, hit: null }, n && panelled && t.view === 'panels' ? quickAbove(panelQuick(ids)) : undefined);
   };
