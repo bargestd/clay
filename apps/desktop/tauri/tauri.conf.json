@@ -10,6 +10,6 @@
     "targets": ["app"],
     "icon": ["icons/icon.icns", "icons/icon.png"],
     "resources": { "../out/clay/": "clay/" },
-    "macOS": { "infoPlist": "Info.plist", "signingIdentity": "-" }
+    "macOS": { "minimumSystemVersion": "13.0", "infoPlist": "Info.plist", "signingIdentity": "-" }
   }
 }

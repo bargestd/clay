@@ -9,5 +9,5 @@ const { default: base } = await import('../vite.config.ts'), root = new URL('..'
 
 export default defineConfig(mergeConfig(base as object, {
   root,
-  build: { outDir: `${root}dist-editor`, emptyOutDir: true, copyPublicDir: false, sourcemap: false, rollupOptions: { input: { index: `${root}index.html`, project: `${root}project.html` } } },
+  build: { outDir: `${root}dist-editor`, emptyOutDir: true, copyPublicDir: false, sourcemap: false, license: { fileName: 'licences.md' }, rollupOptions: { input: { index: `${root}index.html`, project: `${root}project.html` } } },
 }));

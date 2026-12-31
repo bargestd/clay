@@ -1,10 +1,21 @@
 // What a desktop app carries besides itself: the editor built for clay-host, clay-host, the blank template, and what of public/ a
 // project's page asks for. Not the city: it is 2.7 GB, and is not the engine's.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { rustLicences } from './licences.mjs';
 
 const TREE = resolve(import.meta.dirname, '../..'), exe = process.platform === 'win32' ? 'clay-host.exe' : 'clay-host';
+/** what Rust builds says where it was built: the home folder of whoever packs is taken out of it. By letters of the same number, so that
+ *  nothing in the file moves; a program changed so must be signed again */
+export function noHome(file) {
+  const b = readFileSync(file), home = Buffer.from(homedir()), as = Buffer.from('/build'.padEnd(home.length, '_').slice(0, home.length)); let n = 0;
+  for (let i = b.indexOf(home); i >= 0; i = b.indexOf(home, i + home.length)) { as.copy(b, i); n++; }
+  if (n) writeFileSync(file, b);
+  return n;
+}
+export const sign = (at) => execFileSync('codesign', ['--force', '--deep', '--sign', '-', at], { stdio: ['ignore', 'ignore', 'inherit'] });
 export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
   run('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], TREE);
@@ -14,7 +25,11 @@ export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   cpSync(join(TREE, 'templates'), join(to, 'templates'), { recursive: true });
   for (const d of ['icons', 'basis', 'clay']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
   for (const f of ['LICENSE', 'ATTRIBUTION.md']) cpSync(join(TREE, f), join(to, f));
+  cpSync(join(TREE, 'src/editor/frame/fonts/OFL.txt'), join(to, 'LICENCE-INTER.txt'));
   cpSync(join(TREE, 'wasm/target/native', exe), join(to, exe));
+  writeFileSync(join(to, 'LICENCES-RUST.txt'), rustLicences([join(TREE, 'wasm/Cargo.toml'), join(TREE, 'apps/desktop/tauri/Cargo.toml')]));
+  for (const f of readdirSync(to, { recursive: true, withFileTypes: true })) if (f.isFile() && (f.name.endsWith('.wasm') || f.name === exe)) noHome(join(f.parentPath, f.name));
+  if (process.platform === 'darwin') sign(join(to, exe));
   // (the icon, from the one the page has)
   const icns = resolve(to, '../clay.icns'), set = resolve(to, '../clay.iconset');
   if (process.platform === 'darwin' && !existsSync(icns)) {

@@ -144,7 +144,8 @@ A Rust library with a thin program round it. It serves the editor, the project's
   that machine's fingerprint. A company: the same file on its own server, with its own address and certificate. *Turned down as a requirement:* Tailscale, which every company would have to install and manage; Clay still works over it.
   Built 31 Dec 2026 (step 10): backups. `clay-host` keeps a project's world as it was before it is written over, every ten minutes while it is worked on, in `projects/<id>/backups`: all of the last hour, then one in ten minutes for two hours, one an hour for two days, one a day for a month, one a week for a year. A model deleted from the project is kept for as long as a kept world has it. Share, Backups: admins and owners bring one back, for everyone in the project; what is there now is kept first. They are on the same disk as the project, so they do not save it from a lost disk.
   Many people (`manycheck.mjs`, all on one machine): 40 at four edits a second each and 100 at two all ended with the same world; an edit reached the others in 12 and 36 ms (the middle one). 150 did not work: the host takes 256 connections at once.
-  Left: company sign-in.
+  Mac installers (his call, 31 Dec 2026: unsigned first): `npm run dmg` in `apps/desktop` makes a disk image of each packed app, 166 MB (Electron) and 48 MB (Tauri), for Apple chips. The Mac warns the first time; a page in the image says how to open it. Third-party licences are in the app, and the home folder of whoever packs is taken out of it.
+  Left: signing with Apple, updates, Macs with an Intel chip, Windows, company sign-in.
 - *Turned down:* Rust loaded into Electron as an add-on (a build for every system, and still a copy of the data).
 
 **Built 31 Dec 2026** (`wasm/clay-host`, no outside crates; checked by `tools/host/samecheck.mjs` and `hostcheck.mjs`). `npm run build:host` builds the editor for it, `npm run host` runs it and prints the address with its key.

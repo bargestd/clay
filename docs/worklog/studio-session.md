@@ -175,3 +175,11 @@ Next: step 10.
 
 TypeScript left: the tab.
 Next: signing, installers and updates.
+
+## Step 10: Mac installers, unsigned (Kobina's call, 31 Dec 2026)
+
+- `apps/desktop`: `npm run electron:pack`, `npm run tauri:pack`, `npm run dmg`: `out/installers/Clay-<version>-mac-arm64.dmg` (Electron, 166 MB) and `…-small.dmg` (Tauri, 48 MB). Made with the Mac's own `hdiutil`: nothing was downloaded.
+- What Rust builds names the home folder of who built it (91 times in `clay-host` alone, and in some thirty wasm files): `carry.mjs` puts other letters of the same number in its place, and signs again.
+- Licences: the page's by Vite's own list, the Rust parts' from cargo (`licences.mjs`), Inter's, Electron's and Chromium's.
+- Proof: `node check.mjs --dmg` puts each on from its installer and runs the whole desktop check on the copy. macOS's own check (`spctl`) refuses both, as it does anything unsigned: that is the warning.
+- Not tried: another Mac, macOS 13, 14 or 26, the warning itself clicked through. Not made: Intel, Windows, updates. Both apps are called Clay, so one put in Applications takes the other's place.

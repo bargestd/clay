@@ -1,19 +1,37 @@
 // The desktop apps, as they are packed: a project opened as the Finder opens it, edited, saved and there again, and nothing asked of the
 // network. On folders of its own; the apps' windows come up for a few seconds.
 //   npm run electron:pack, npm run tauri:pack; then node check.mjs [--only=electron|tauri] [--shots=<folder>]
+//   and after npm run dmg, node check.mjs --dmg: the same, with the apps put on from their installers, as somebody who got them does it
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { APPS } from './dmg.mjs';
 
 const HERE = import.meta.dirname, TREE = resolve(HERE, '../..'), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const { _electron } = await import(join(TREE, 'node_modules/playwright/index.mjs'));
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f()) return true; await wait(200); } return false; };
-const tmp = mkdtempSync(join(tmpdir(), 'clay-desktop-'));
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'clay-desktop-')));
 /** a project somewhere on the disk, not in Clay's own folder */
 const project = (name) => { const at = join(tmp, name); cpSync(join(TREE, 'templates/blank'), at, { recursive: true }); mkdirSync(join(at, 'assets')); const f = join(at, 'clay.project.json'); writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), name }, null, 2)); return at; };
+/** put on from its installer, into a folder of this check's own in the place of Applications */
+function putOn({ what, dmg }) {
+  const at = join(tmp, `disk-${what}`), to = join(tmp, `Applications-${what}`), app = join(to, 'Clay.app');
+  mkdirSync(at); mkdirSync(to);
+  execFileSync('hdiutil', ['attach', '-quiet', '-nobrowse', '-readonly', '-mountpoint', at, dmg]);
+  try {
+    check(readdirSync(at).filter((f) => !f.startsWith('.')).sort().join() === 'Applications,Clay.app,Read me first.txt' && readlinkSync(join(at, 'Applications')) === '/Applications', `${what}'s installer: the app, Applications, and how to open it`);
+    execFileSync('ditto', [join(at, 'Clay.app'), app]);
+  } finally { execFileSync('hdiutil', ['detach', '-quiet', at]); }
+  let whole = true; try { execFileSync('codesign', ['--verify', '--deep', '--strict', app], { stdio: 'pipe' }); } catch { whole = false; }
+  check(whole, 'copied out of it, it is whole');
+  const all = readdirSync(app, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)), home = Buffer.from(homedir());
+  const told = all.filter((f) => readFileSync(f).includes(home)); check(!told.length, `nothing in it names the home folder of who packed it${told.length ? `: ${told.slice(0, 4).map((f) => f.slice(app.length))}` : ''}`);
+  check(['LICENSE', 'ATTRIBUTION.md', 'LICENCES-RUST.txt', 'page/licences.md', ...(what === 'Electron' ? ['../electron-LICENSES.chromium.html'] : [])].every((f) => existsSync(join(app, 'Contents/Resources/clay', f))), 'the licences are in it');
+  return app;
+}
 const names = (app) => { try { return execFileSync('pgrep', ['-fl', `${app}/Contents`]).toString().trim().split('\n').map((l) => l.replace(app, '').slice(0, 90)).join(' | '); } catch { return ''; } };
 const running = (app) => { try { return execFileSync('pgrep', ['-f', `${app}/Contents`]).toString().trim().split('\n').map(Number); } catch { return []; } };
 /** as the Finder does it: the folder opened with the app. What it says of its windows' titles */
@@ -38,7 +56,7 @@ async function finder(app, name, ask) {
   check(await until(() => running(app).length === 0, 8000), 'closed: nothing of it goes on, clay-host with it');
 }
 try {
-  const E = join(HERE, 'out/Clay-darwin-arm64/Clay.app'), T = join(HERE, 'tauri/target/release/bundle/macos/Clay.app');
+  const [E, T] = APPS.map((a) => ('dmg' in args && args.only !== (a.what === 'Electron' ? 'tauri' : 'electron') ? putOn(a) : a.app));
   for (const a of [E, T]) if (args.only !== (a === E ? 'tauri' : 'electron') && running(a).length) throw new Error(`${a} is open: close it first (this check, or another of it, would be mistaken for it)`);
   if (!args.only || args.only === 'electron') {
     const at = project('Somewhere Else');

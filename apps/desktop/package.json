@@ -10,7 +10,8 @@
     "electron": "electron .",
     "electron:pack": "node electron/pack.mjs",
     "tauri": "tauri dev",
-    "tauri:pack": "node carry.mjs && tauri build"
+    "tauri:pack": "node carry.mjs && tauri build",
+    "dmg": "node dmg.mjs"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

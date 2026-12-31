@@ -1,10 +1,10 @@
 // Clay.app (or the folder with Clay.exe) in apps/desktop/out: Electron, the built editor, clay-host, the blank template and the few
-// files a project's page asks for. Not signed by anybody: that is step 10.   npm run electron:pack
+// files a project's page asks for. Not signed by anybody.   npm run electron:pack
 import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { cpSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { carry } from '../carry.mjs';
+import { carry, sign } from '../carry.mjs';
 
 const HERE = resolve(import.meta.dirname, '..'), clay = carry(join(HERE, 'out/clay')), v = JSON.parse(execFileSync('node', ['-p', 'JSON.stringify(require("./package.json"))'], { cwd: HERE }));
 const [dir] = await packager({
@@ -14,5 +14,6 @@ const [dir] = await packager({
   extraResource: [clay],
   extendInfo: { CFBundleDocumentTypes: [{ CFBundleTypeName: 'Clay project', CFBundleTypeRole: 'Editor', LSHandlerRank: 'Alternate', LSItemContentTypes: ['public.folder'] }] },
 });
-if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', join(dir, 'Clay.app')], { stdio: 'inherit' });
+// (Electron's own licences, which it leaves beside the app, go with it)
+if (process.platform === 'darwin') { for (const f of ['LICENSE', 'LICENSES.chromium.html']) cpSync(join(dir, f), join(dir, 'Clay.app/Contents/Resources', `electron-${f}`)); sign(join(dir, 'Clay.app')); }
 console.log(dir, readdirSync(dir).join(' '));
