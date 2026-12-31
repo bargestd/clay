@@ -83,7 +83,7 @@ const INFO: Record<string, ToolInfo> = {
   'place.water': { name: 'Lake',
     hint: 'click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
   'spline.river': { name: 'River',
-    hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream): Kobina\'s fountain project\'s river, its banks carved into the ground' },
+    hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream), its banks carved into the ground' },
   'place.aquatic': { name: 'Fishing Beach',
     hint: 'click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
   'sand.draw': { name: 'Sand Patch',

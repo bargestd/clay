@@ -155,6 +155,8 @@ gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`
 three photographic foam plates (`public/water/foam_*.jpg`). **The plates' author, source and licence are
 unknown** (they came with gpuocean): to be filled in before the game is published.
 
+The foam plates in `public/water/own`, which other projects' seas and their exported games use, are ours: drawn by `tools/water/foam_plates.py`, from no picture.
+
 The way the wash's foam is laid in two sheets by turns (`src/render/gpuocean/froth.wgsl`, `ocean.wgsl`) is after `foamLayer` of the
 "Strand" scene of [anywater](https://github.com/apekshik/anywater) (MIT; its own notices name Ultra Water by Humpalumps and a hash by
 Dave Hoskins). None of its pictures or sounds are used.

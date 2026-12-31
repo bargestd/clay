@@ -13,11 +13,15 @@ pub const TARGETS: [&str; 5] = ["web", "mac", "windows", "xbox", "ps5"];
 const KIT: [&str; 4] = ["props.json", "props_albedo.ktx2", "props_normal.ktx2", "props_orm.ktx2"];
 /** the engine's packs (src/data/packs.ts): what of public/ each draws with, and whether a world has anything of it. One that is on and has nothing in
  *  the world stays out of the game, its code too (packs.json, written with the player: tools/vite.player.config.ts) */
-struct Pack { id: &'static str, files: &'static [&'static str], used: fn(&J) -> bool }
-const PACKS: [Pack; 1] = [
+struct Pack { id: &'static str, files: fn(&J) -> &'static [&'static str], used: fn(&J) -> bool }
+const PACKS: [Pack; 2] = [
     // (a sky is over everything)
-    Pack { id: "sky", files: &[], used: |_| true },
+    Pack { id: "sky", files: |_| &[], used: |_| true },
+    // (the sea alone draws with pictures: its foam)
+    Pack { id: "water", files: |w| if sea(w) { &["water/own"] } else { &[] }, used: |w| sea(w) || ["water", "rivers", "waterFeatures"].iter().any(|k| some(w, k)) },
 ];
+fn some(w: &J, key: &str) -> bool { w.get(key).and_then(J::list).is_some_and(|l| !l.is_empty()) }
+fn sea(w: &J) -> bool { w.get("settings").and_then(|s| s.get("openSea")).and_then(|s| s.get("on")).is_some_and(|v| v.text() == "true") }
 /** a project's own pictures: its icon and what is shown while its game loads. The editor makes them so (src/editor/project/builds.tsx), and nothing else is taken */
 pub const PICTURES: [(&str, &[u8]); 2] = [("icon.png", b"\x89PNG\r\n\x1a\n"), ("loading.jpg", &[0xff, 0xd8, 0xff])];
 /** says that a folder is an export of ours, which may be made again in its place */
@@ -117,7 +121,7 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
     let has: Vec<&Pack> = PACKS.iter().filter(|p| about.get("packs").and_then(|k| k.get(p.id)).is_some() && (p.used)(&world)).collect();
     let of = fs::read_to_string(player.join("packs.json")).ok().and_then(|t| json::parse(&t).ok()).unwrap_or(J::Obj(vec![]));
     o.some(&player.join("assets"), &format!("{at}assets"), &|n| of.get(n).and_then(J::list).is_none_or(|l| l.iter().filter_map(J::str).any(|p| has.iter().any(|h| h.id == p))))?;
-    for f in has.iter().flat_map(|p| p.files) { let from = root.join("public").join(f); if from.is_dir() { o.all(&from, &format!("{at}{f}"))?; } else { o.copy(&from, &format!("{at}{f}"))?; } }
+    for f in has.iter().flat_map(|p| (p.files)(&world)) { let from = root.join("public").join(f); if from.is_dir() { o.all(&from, &format!("{at}{f}"))?; } else { o.copy(&from, &format!("{at}{f}"))?; } }
     o.all(&root.join("public/basis"), &format!("{at}basis"))?;
     o.copy(&root.join("public/clay/script.js"), &format!("{at}clay/script.js"))?;
     for (f, to) in [(player.join("licences.md"), "LICENCES.md"), (root.join("LICENSE"), "LICENCE-CLAY.txt")] { if f.is_file() { o.copy(&f, &format!("{at}{to}"))?; } }

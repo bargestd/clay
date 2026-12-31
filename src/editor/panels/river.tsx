@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
+import { lakesNow } from '../../render/water/lakes';
 import { host } from '../host';
 import { button, buttons, group, note, row, section, select, slider, sub, toggle, type Items, type SliderItem } from '../ui/panel/items';
 import { flipRiver, isRiver, recOf, riverPicked, riverPicksVersion, subscribeRiverPicks } from '../modules/rivers';
@@ -15,6 +16,8 @@ import { RIVER_DEFAULTS, RIVER_PARTS, settingsOf, type GameRiverSettings, type R
 import { BED_LABELS, TINT_LABELS } from '../../render/fountain/vendor/river/model';
 import { MIN_SPEED } from '../../render/fountain/vendor/river/build';
 
+/** the parts a project's rivers have not: their models are the city's (src/player/packs/water.ts) */
+const LIFE = new Set<string>(['showWeed', 'showReeds', 'showLilies', 'showFish']);
 const MIN_SPEED_LABEL = `${MIN_SPEED} m/s`;
 /** a dirty river's layers when it was made clean (this session), to come back to when it is made dirty again */
 const trashWas = new Map<string, number>();
@@ -50,7 +53,7 @@ export function riverPanel(e: EntityBase): Items {
   // (the picked nodes: the pane follows them)
   useSyncExternalStore(subscribeRiverPicks, riverPicksVersion);
   if (!isRiver(e)) return [];
-  const r = recOf(e), s = settingsOf(r), id = e.id;
+  const r = recOf(e), s = settingsOf(r), id = e.id, project = !!lakesNow();
   const num = (k: Key, label: string, range: [number, number, number?], o: Partial<Pick<SliderItem, 'suffix' | 'hint' | 'precision'>> = {}) =>
     slider(label, Number(s[k]), range, (v) => setSetting(id, k, v), { history: label, scrub: true, ...o });
   const picked = riverPicked().filter((i) => i < r.nodes.length);
@@ -132,7 +135,7 @@ export function riverPanel(e: EntityBase): Items {
     ]),
     section('Nodes', nodeItems),
     section('Parts', [
-      ...RIVER_PARTS.map((pt) => toggle(pt.label, s[pt.key] !== false, (v) => setSetting(id, pt.key, v, `${v ? 'Show' : 'Hide'} ${pt.label.toLowerCase()}`), { hint: pt.hint || undefined })),
+      ...RIVER_PARTS.filter((pt) => !project || !LIFE.has(pt.key)).map((pt) => toggle(pt.label, s[pt.key] !== false, (v) => setSetting(id, pt.key, v, `${v ? 'Show' : 'Hide'} ${pt.label.toLowerCase()}`), { hint: pt.hint || undefined })),
       note('A part hidden is not drawn (its water, its falls) or not made (the rest: the river is built again). Saved with the river.', { tone: 'info' }),
     ], { hint: 'show or hide each part of the river' }),
     section('In the river', [
@@ -141,6 +144,7 @@ export function riverPanel(e: EntityBase): Items {
         num('rockSize', 'Size', [0.2, 3, 0.05], { suffix: 'm' }),
         num('rockOut', 'Standing out of the water', [0, 1, 0.01], { hint: 'the share of them whose tops are out of the water' }),
       ]),
+      ...(project ? [] : [
       sub('Plants under the water', [
         num('weed', 'Tape grass', [0, 300, 1], { suffix: '/100 m²', hint: 'on the bed where it is not too fast or too deep for light' }),
         num('weedSize', 'Size', [0.3, 3, 0.01], { suffix: '×' }),
@@ -159,10 +163,11 @@ export function riverPanel(e: EntityBase): Items {
         select('Which', s.fishKind, [{ value: 'tilapia', label: 'Blackchin tilapia' }, { value: 'catfish', label: 'Silver catfish' }, { value: 'mudfish', label: 'Mudfish' }, { value: 'mixed', label: 'All three' }], (v) => setSetting(id, 'fishKind', v, 'Fish')),
       ]),
       host().q.riverLife > 0 ? null : note('This quality draws no plants or fish in rivers (they are on High and Ultra); rocks are drawn.', { tone: 'warn' }),
+      ]),
     ], { open: false }),
     // (the fountain project's "dirty river (trash afloat)" folder, Kobina's, 16 Nov 2026: trash in four layers, each
     // built on the one before; the river is built again)
-    section('Dirty river', [
+    project ? null : section('Dirty river', [
       toggle('Dirty river', s.trash > 0, (v) => {
         if (!v && s.trash > 0) trashWas.set(id, s.trash);
         setSetting(id, 'trash', v ? (trashWas.get(id) ?? 4) : 0, v ? 'Dirty river' : 'Clean river');

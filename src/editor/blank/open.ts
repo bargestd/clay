@@ -30,9 +30,9 @@ export async function openOn(id: string, p: ProjectFile): Promise<void> {
   await openBare({
     q, frame, manifest, dataRoot, level: 0, floorAt: (x, y) => floor.at(x, y), shadows: true, worldEdits, cityEdits, game: blankGame(p.name, floor, packs), canvas: canvasFor(packs, q),
     async dress({ renderer, scene, camera, terrain, shared }) {
-      const w = await projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot, data: () => worldEdits.data, packs });
+      const w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data: () => worldEdits.data, packs });
       turn = { sun: w.sun, set: w.setSun };
-      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => w.lights.join(d), own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }) }, frame: w.frame, draw: w.draw, resize: w.resize };
+      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => w.lights.join(d), own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }) }, frame: w.frame, draw: w.draw, resize: w.resize };
     },
   });
   // (the hour, laid a moment after the rows were read, would take the place of a sun set by hand)

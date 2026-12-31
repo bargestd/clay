@@ -97,7 +97,7 @@ export interface RiverExtras {
 export const RIVER_PARTS: { key: keyof RiverExtras; label: string; hint: string }[] = [
   { key: 'showSurface', label: 'Water surface', hint: 'the water itself' },
   { key: 'showUnder', label: 'Under water', hint: 'the water\'s colour and the light\'s web on what is under it; hidden, the bed is seen as dry' },
-  { key: 'showBed', label: 'Bed', hint: 'its carved channel and banks; hidden, the ground is the city\'s as it was' },
+  { key: 'showBed', label: 'Bed', hint: 'its carved channel and banks; hidden, the ground is as it was' },
   { key: 'showRocks', label: 'Rocks', hint: 'and the water\'s foam and wakes round them' },
   { key: 'showWeed', label: 'Plants under the water', hint: 'tape grass on the bed' },
   { key: 'showReeds', label: 'Plants out of the water', hint: 'reeds or papyrus along its edges' },

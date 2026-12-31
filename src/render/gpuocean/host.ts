@@ -575,7 +575,7 @@ export class GpuOcean {
 
   /** The device and what every instance shares; `surf`: with what the new look is drawn from. null when the browser has no WebGPU
    *  (or no adapter): the caller falls back. */
-  static async shared(surf = false): Promise<GpuShared | null> {
+  static async shared(surf = false, plates = 'water/'): Promise<GpuShared | null> {
     if (!('gpu' in navigator) || typeof OffscreenCanvas === 'undefined') return null;
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
@@ -583,7 +583,7 @@ export class GpuOcean {
     const want = (['clip-distances', ...(seaTimes.want ? ['timestamp-query'] : [])] as GPUFeatureName[]).filter((k) => adapter.features.has(k));
     const device = await adapter.requestDevice({ requiredFeatures: want });
     device.addEventListener('uncapturederror', (e) => console.error('gpuocean', (e as GPUUncapturedErrorEvent).error.message));
-    const base = `${import.meta.env.BASE_URL}water/`, module = initSea(), pictures = seaPictures({ noise: true, froth: surf });
+    const base = `${import.meta.env.BASE_URL}${plates}`, module = initSea(), pictures = seaPictures({ noise: true, froth: surf });
     // coverage ramp order (sparse lace, mid sheets, dense raft), as gpuocean loads them
     const foamPlates = await loadFoamPlates(device, ['foam_sparse.jpg', 'foam_mid.jpg', 'foam_dense.jpg'].map((f) => new URL(base + f, location.href)));
     await module;

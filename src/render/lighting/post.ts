@@ -9,7 +9,7 @@ import { N8AOPostPass } from 'n8ao';
 /** Grade parameters (scene-referred white balance and exposure, then display-referred look). */
 export interface Grade {
   exposure: number;
-  /** 0 ACES filmic, 1 AgX, 2 Khronos neutral */
+  /** 0 ACES filmic, 1 AgX, 2 Khronos neutral, 3 none: the picture as it was drawn */
   tone: number;
   /** multiplies linear scene colour before tone mapping (white balance) */
   balance: [number, number, number];
@@ -38,7 +38,7 @@ uniform vec3 uGain;
 uniform float uVignette;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   vec3 c = max(inputColor.rgb, vec3(0.0)) * uBalance * uExposure;
-  c = uTone < 0.5 ? ACESFilmicToneMapping(c) : (uTone < 1.5 ? AgXToneMapping(c) : NeutralToneMapping(c));
+  c = uTone < 0.5 ? ACESFilmicToneMapping(c) : (uTone < 1.5 ? AgXToneMapping(c) : uTone < 2.5 ? NeutralToneMapping(c) : c);
   // display-referred grade on a perceptual curve (gamma 2.2 is close enough for a look)
   vec3 p = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
   float l = dot(p, vec3(0.2126, 0.7152, 0.0722));

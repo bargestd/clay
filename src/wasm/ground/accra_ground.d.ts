@@ -272,6 +272,24 @@ export class Lakes {
     constructor(rows: Float64Array);
 }
 
+export class Pond {
+    free(): void;
+    [Symbol.dispose](): void;
+    bed(): Float32Array;
+    faces(): Uint32Array;
+    hole(): Float32Array;
+    /**
+     * `line`: x east, y north, one after another; `width` over 0: a river along them, else they are an outline. `depth` of the bed under
+     * the ground, `slope` how steeply it falls from the bank, `level` the water's height (all from the ground, m; the level is negative)
+     */
+    constructor(line: Float64Array, width: number, depth: number, slope: number, level: number, ground: number);
+    normals(): Float32Array;
+    /**
+     * its corners are the bed's: the page lays them at the water's level
+     */
+    water(): Uint32Array;
+}
+
 /**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
@@ -679,6 +697,7 @@ export interface InitOutput {
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_inlandmaps_free: (a: number, b: number) => void;
     readonly __wbg_lakes_free: (a: number, b: number) => void;
+    readonly __wbg_pond_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly __wbg_seabedmaps_free: (a: number, b: number) => void;
     readonly __wbg_seaextent_free: (a: number, b: number) => void;
@@ -776,6 +795,12 @@ export interface InitOutput {
     readonly lakes_level: (a: number, b: number, c: number) => number;
     readonly lakes_new: (a: number, b: number) => number;
     readonly mown_rings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any) => number;
+    readonly pond_bed: (a: number) => [number, number];
+    readonly pond_faces: (a: number) => [number, number];
+    readonly pond_hole: (a: number) => [number, number];
+    readonly pond_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly pond_normals: (a: number) => [number, number];
+    readonly pond_water: (a: number) => [number, number];
     readonly railcrossings_boxes: (a: number) => [number, number];
     readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
     readonly railcrossings_drop_at: (a: number, b: number, c: number) => number;

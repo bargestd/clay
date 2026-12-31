@@ -29,6 +29,8 @@ pub mod track;
 #[cfg(feature = "turf")]
 pub mod lakes;
 #[cfg(feature = "turf")]
+pub mod pond;
+#[cfg(feature = "turf")]
 pub mod seen;
 #[cfg(feature = "turf")]
 pub mod turf;

@@ -1001,6 +1001,84 @@ export class Lakes {
 }
 if (Symbol.dispose) Lakes.prototype[Symbol.dispose] = Lakes.prototype.free;
 
+export class Pond {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PondFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_pond_free(ptr, 0);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    bed() {
+        const ret = wasm.pond_bed(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    faces() {
+        const ret = wasm.pond_faces(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    hole() {
+        const ret = wasm.pond_hole(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `line`: x east, y north, one after another; `width` over 0: a river along them, else they are an outline. `depth` of the bed under
+     * the ground, `slope` how steeply it falls from the bank, `level` the water's height (all from the ground, m; the level is negative)
+     * @param {Float64Array} line
+     * @param {number} width
+     * @param {number} depth
+     * @param {number} slope
+     * @param {number} level
+     * @param {number} ground
+     */
+    constructor(line, width, depth, slope, level, ground) {
+        const ptr0 = passArrayF64ToWasm0(line, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.pond_new(ptr0, len0, width, depth, slope, level, ground);
+        this.__wbg_ptr = ret;
+        PondFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    normals() {
+        const ret = wasm.pond_normals(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * its corners are the bed's: the page lays them at the water's level
+     * @returns {Uint32Array}
+     */
+    water() {
+        const ret = wasm.pond_water(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) Pond.prototype[Symbol.dispose] = Pond.prototype.free;
+
 /**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
@@ -2384,6 +2462,9 @@ const InlandMapsFinalization = (typeof FinalizationRegistry === 'undefined')
 const LakesFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_lakes_free(ptr, 1));
+const PondFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_pond_free(ptr, 1));
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));

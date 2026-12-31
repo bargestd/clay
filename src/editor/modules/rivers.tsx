@@ -171,7 +171,8 @@ const toolHost: RiverEditorHost = {
 function riverTool(): Promise<RiverEditor | null> {
   return (making ??= (async () => {
     const [rv, f] = await Promise.all([host().rivers(), host().fountains()]);
-    if (!rv || !f) return null;
+    // (Low and Medium have the plain ones: drawn, and not shaped)
+    if (!rv?.scene || !f?.onFrame) return null;
     const h = host();
     // (its camera control is the editor's: what it asks of OrbitControls, a switch, held off while it drags)
     const controls = { enabled: true, target: new THREE.Vector3(), update() {} } as unknown as OrbitControls;

@@ -6,6 +6,7 @@
 // Decals (markings, ruts, edge dust, patches, potholes, stains) are procedural and alpha-blended over the surface.
 // Open drains cut the terrain with the stencil buffer: the mask writes 1, terrain and road surfaces skip those pixels.
 import * as THREE from 'three';
+import { stencilCut } from './stencilCut';
 import { loadKtx2 } from './ktx2';
 import { grainTexture, NOISE_CELLS, wearNoiseTexture } from './wearNoise';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
@@ -1112,13 +1113,6 @@ const VERT_REL = /* glsl */ `
  */
 const FAR_LIFT = /* glsl */ `
   transformed.y += max(length((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition) - 500.0, 0.0) * 0.0005; /* core: room 2 */`;
-
-function stencilCut(m: THREE.Material): void {
-  m.stencilWrite = true;                 // enables the stencil test in three.js
-  m.stencilWriteMask = 0x00;
-  m.stencilRef = 1;
-  m.stencilFunc = THREE.NotEqualStencilFunc;
-}
 
 /** Terrain and road surfaces skip pixels inside open drains (drawn after the mask). */
 export function applyDrainCut(m: THREE.Material): void { stencilCut(m); }

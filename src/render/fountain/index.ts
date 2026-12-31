@@ -305,11 +305,11 @@ export class Fountains {
   }
 
   /** the rivers, made the first time asked: `heightAt` the terrain's (map x, y), `setCut` the terrain's river cut */
-  rivers(heightAt: RiverDeps['heightAt'], setCut: RiverDeps['setCut']): Rivers {
+  rivers(heightAt: RiverDeps['heightAt'], setCut: RiverDeps['setCut'], seaAt?: RiverDeps['seaAt']): Rivers {
     return (this.riverHost ??= new Rivers({
       q: this.q, preset: this.q.preset, system: this.system, renderer: this.renderer, scene: this.scene, camera: this.camera, composer: this.composer,
       shared: { uRefr: this.refrATex, uPrev: this.prevTex, uPrevVP: this.prevVP, uRes: this.res, uEnv: this.envCube, uNoise: { value: this.noise }, uShadowMat: { value: this.noSun.shadow.matrix }, uShadow: { value: this.noSun.shadow.map!.depthTexture } },
-      heightAt, setCut, setFalls: (f) => { this.falls = f; this.apply(); }, life: this.life, trash: this.trash, drains: this.drains,
+      heightAt, seaAt, setCut, setFalls: (f) => { this.falls = f; this.apply(); }, life: this.life, trash: this.trash, drains: this.drains,
     }));
   }
 

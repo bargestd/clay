@@ -570,7 +570,11 @@ export interface WaterBodyRec {
   hidden?: boolean;
   ocean?: WaterLookRec;
   bed?: WaterBedRec;
+  /** a lake let into a project's flat floor (src/render/water/lakes.ts): its level is from the floor, and it makes its own bed */
+  own?: LakeLook;
 }
+/** `depth` of the bed (m), `slope` how steeply it falls from the bank, `clear` how far one sees into the water (m), `waves` 0 still to 1 choppy */
+export interface LakeLook { depth: number; slope: number; colour: string; clear: number; waves: number; bed: string }
 
 /** an aquatic zone (src/editor/modules/aquatic.tsx): a fishing beach and the water off it, and what it holds */
 /** a stretch of sea bed (or a lagoon's, a lake's) drawn in the editor and grown with what lives under the water: the

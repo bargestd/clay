@@ -44,11 +44,11 @@ export const floorOf = (p: ProjectFile, d: WorldEditsData): Floor => {
 };
 
 const SHADOW = 90;
-export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; terrain: TerrainSampler; shared: SharedUniforms; q: Quality; floor: Floor; dataRoot: string; data(): WorldEditsData; /** the packs that are on (src/data/packs.ts) */ packs: ReadonlySet<PackId> }
-/** how the picture is made with these packs: with the sky's own lighting (Quality.light) the edges are its last pass's, and it is drawn as fine as the preset has it */
-export const canvasFor = (packs: ReadonlySet<PackId>, q: Quality): { antialias: boolean; ratio: number } => { const own = packs.has('sky'); return { antialias: !(own && q.light), ratio: Math.min(devicePixelRatio, own ? q.pixelRatioCap : 2) }; };
+export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; terrain: TerrainSampler; frame: Frame; shared: SharedUniforms; q: Quality; floor: Floor; dataRoot: string; data(): WorldEditsData; /** the packs that are on (src/data/packs.ts) */ packs: ReadonlySet<PackId> }
+/** how the picture is made with these packs: with the sky's own lighting or the water's passes (Quality.light) the edges are its last pass's, and it is drawn as fine as the preset has it */
+export const canvasFor = (packs: ReadonlySet<PackId>, q: Quality): { antialias: boolean; ratio: number } => { const own = packs.has('sky') || packs.has('water'); return { antialias: !(own && q.light), ratio: Math.min(devicePixelRatio, own ? q.pixelRatioCap : 2) }; };
 export const packsIn = (p: ProjectFile): ReadonlySet<PackId> => packsOf(p);
-export async function projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot, data, packs }: In) {
+export async function projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data, packs }: In) {
   const lamps = LocalLights.install(renderer, q, q.lightShapes, true);
   if (q.lights > 0 && lamps) scene.userData.localLights = lamps;
   lamps?.attach(scene);
@@ -79,14 +79,19 @@ export async function projectScene({ renderer, scene, camera, terrain, shared, q
   ownDay({ sun: sunIs, setSun, night: () => sky.night, setNight });
   const lights = new GameLights({ lights: lamps, data, ground: (x, y) => terrain.heightAt(x, y), night: () => sky.night, around: () => null, dataRoot });
   lights.load();
+  const water = packs.has('water') ? await loads.water().then((m) => m.waterPack({ renderer, scene, camera, sky, shared, q, floor, detail: frame.detail, ring: frame.ring, ground: (x, y) => terrain.heightAt(x, y), data, post: own?.lighting?.post ?? null, sun: () => own?.lighting?.sun ?? sky.sun })) : null;
+  let step_ = 0;
   return {
     sky, lamps, lights, hour, sun: sunIs, setSun, setNight, night: () => sky.night,
     /** the Sky pack, where it is on */
     own,
-    resize(): void { own?.setSize(); },
+    /** the Water pack, where it is on */
+    water,
+    resize(): void { own?.setSize(); water?.setSize(); },
     frame(dt: number) {
       sky.follow(camera);
       own?.frame(dt);
+      water?.frame(step_ = dt);
       if (own?.lighting) return;
       // (what is looked at: ahead on the floor, no farther than the shadows reach; kept to whole texels, so edges do not crawl)
       camera.getWorldDirection(way);
@@ -104,9 +109,9 @@ export async function projectScene({ renderer, scene, camera, terrain, shared, q
         lamps.frame(camera, sky.night, 0, 3);
         lamps.drawShadows(scene, camera);
       }
-      if (own) { own.draw(); return; }
+      if (own && !water?.own) { own.draw(); return; }
       lamps?.bind(true);
-      renderer.render(scene, camera);
+      if (water?.own) water.draw(step_); else renderer.render(scene, camera);
       lamps?.bind(false);
     },
   };

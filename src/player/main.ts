@@ -46,7 +46,7 @@ async function start(): Promise<void> {
   const resize = (): void => { measureView(canvas); camera.aspect = viewRect.w / viewRect.h; camera.updateProjectionMatrix(); renderer.setSize(viewRect.w, viewRect.h, false); };
   resize(); addEventListener('resize', resize);
 
-  const floor = floorOf(file, world), w = await projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot: root, data: () => world, packs });
+  const floor = floorOf(file, world), w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot: root, data: () => world, packs });
   addEventListener('resize', w.resize);
   const { sky = {}, sun = {}, floor: ground = {} } = world.settings;
   floor.look(String(ground.colour ?? FLOOR.colour), ground.lines !== false);
@@ -96,7 +96,7 @@ async function start(): Promise<void> {
     // (the first one is seen as the second begins)
     if (shown < 2 && ++shown === 2) opened();
   });
-  (window as unknown as { __clay: unknown }).__clay = { camera: cam, placed, scripts: () => run?.count ?? 0, sky: () => w.own };
+  (window as unknown as { __clay: unknown }).__clay = { camera: cam, scene, placed, scripts: () => run?.count ?? 0, sky: () => w.own, water: () => w.water };
 }
 const EMPTY = { settings: {}, blocks: {}, landmarks: {} };
 start().catch((e: unknown) => { console.error(e); failed(); say(`This game could not start: ${e instanceof Error ? e.message : String(e)}`); });

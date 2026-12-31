@@ -32,6 +32,10 @@ const FRAG = /* glsl */ `
   uniform sampler2D tColor;
   uniform sampler2D tDepth;
   uniform sampler2D tOcean;
+  #ifdef FLOOR_CUT
+  uniform sampler2D tFloor; uniform vec3 uFloor;
+  float floorAt(vec2 b) { return texelFetch(tFloor, clamp(ivec2(floor(b + 0.5)) + int(uFloor.y), ivec2(0), textureSize(tFloor, 0) - 1), 0).r; }
+  #endif
   uniform mat4 uProjInv;
   uniform mat4 uCamWorld;
   uniform vec3 uCamPos;
@@ -542,6 +546,16 @@ const FRAG = /* glsl */ `
     }
     }
     if (o.a < 0.004) { gl_FragColor = OUT(c.rgb); return; }
+    #ifdef FLOOR_CUT
+    // (a flat floor stands in this sea: what is seen through an opening in it, a lake's bed, is under the sea's level and dry of it)
+    if (z < 1.0) {
+      vec3 P = uCamPos + rel;
+      if (P.y < uFloor.z - 0.03) {
+        vec2 f = P.xz / uFloor.x, e = vec2(0.05 / uFloor.x, 0.0);
+        if (min(min(floorAt(f + e), floorAt(f - e)), min(floorAt(f + e.yx), floorAt(f - e.yx))) > 0.5) { gl_FragColor = OUT(c.rgb); return; }
+      }
+    }
+    #endif
     // The water's own depth is not known here, but it lies within a wave's height of sea level: the scene is in front
     // of it where its surface comes before the ray's crossing of that level. Near the camera the level is raised to
     // the top of the swash, so the film gpuocean runs up the beach shows on the beach (the frame's alpha says where
@@ -580,12 +594,12 @@ const FRAG = /* glsl */ `
     if (aboard) above = true;
     #endif
     bool stands = !drowned && z < 1.0 && tScene >= tWater && tScene < tSea && (solid || steepAt(rel) > 0.0);
+    float wades = 0.0;
     #if SURF > 0
     // (but not what of it is under the water it stands in: the wash runs up over the sea's own level, and feet in it to the shin were as dry
     // as on the sand. How high the water is there is not known here, so whoever wades says it: 24 Dec 2026)
     // (and by that alone, over the sea's own level and under it: on a crest a swimmer was cut off along that level, dry over it, and in a trough
     // his shoulders lay under water that was not there, 25 Dec 2026. Where two tell of a place, between them by how near each is)
-    float wades = 0.0;
     if (uWade[0].w > 0.0 && z < 1.0 && !above && !drowned && (stands || solid)) {
       vec3 P = uCamPos + rel;
       vec2 n = vec2(0.0);
@@ -877,6 +891,14 @@ export class OceanCompositePass extends Pass {
    *  (GpuOcean.auxTexture); `envSteps` the surroundings' march (Quality.waterEnv: 0 leaves it out of the shader);
    *  `godSteps` the god rays' (Quality.godRays: 0 leaves them out), over gpuocean's capillary noise (`noise`); `surf` the
    *  new look (Quality.surf: 0 leaves it out: surfGlsl.ts) and `shadow` the city's shadows for it */
+  /** a flat floor in blocks stands in the sea (../water/openSea.ts): `t`, a texel a block, x and z from the middle one; a block's side (m); how high it is over the
+   *  sea's level. Not said: nothing of it is in the shader */
+  floorIn(t: THREE.DataTexture, side: number, high: number): void {
+    const m = this.material, u = m.uniforms;
+    if (!u.uFloor) { u.uFloor = { value: new THREE.Vector3() }; u.tFloor = { value: null }; m.defines.FLOOR_CUT = 1; m.needsUpdate = true; }
+    u.tFloor.value = t; (u.uFloor.value as THREE.Vector3).set(side, (t.image.width - 1) / 2, high);
+  }
+
   constructor(private readonly viewCamera: THREE.PerspectiveCamera, private readonly ocean: () => THREE.Texture, private readonly fog: THREE.Fog,
     haze: { value: number }, readonly envSteps = 0, private readonly aux: () => THREE.Texture | null = () => null, godSteps = 0, noise: GodNoise | null = null,
     readonly surf = 0, private readonly shadow: SeaShadow | null = null,

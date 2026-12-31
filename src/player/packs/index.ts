@@ -2,4 +2,5 @@
 // files that only the packs it does not use need, and finds them by these imports (tools/vite.player.config.ts).
 export const loads = {
   sky: () => import('./sky'),
+  water: () => import('./water'),
 };

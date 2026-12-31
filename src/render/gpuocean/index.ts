@@ -117,6 +117,8 @@ export interface GpuSeaOptions {
   /** Quality.wakes: over 0, the wakes of the boats under way are drawn on it (ocean.setWakes) */
   wakes?: number;
   shadow?: CityShadow | null;
+  /** the folder under public/ its three foam plates are in (none said: the city's) */
+  plates?: string;
 }
 
 /** the inland water's frame relative to the sea's: its ripples are finer than a pixel of either from most of where it
@@ -135,7 +137,7 @@ function cityShade(s: CityShadow): SeaShadow {
 
 /** null where gpuocean cannot run (no WebGPU): the caller keeps its own sea */
 export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
-  const [shared, scene] = await Promise.all([GpuOcean.shared((o.surf ?? 0) >= 1), seaScene(o.data, o.ground, (o.surf ?? 0) >= 1)]);
+  const [shared, scene] = await Promise.all([GpuOcean.shared((o.surf ?? 0) >= 1, o.plates), seaScene(o.data, o.ground, (o.surf ?? 0) >= 1)]);
   if (!shared) return null;
   const { quality, scale, samples, refraction } = o, surf = Math.min(3, Math.max(0, Math.round(o.surf ?? 0)));
   const ocean = await GpuOcean.create(shared, { scene, params: surf > 1 ? { ...OCEAN_PARAMS, ...SEA_NET } : OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: (o.envSteps > 0 || surf > 0) && samples === 1, surf, apart: o.apart, lod: o.lod, plain: o.plain, hulls: o.hulls, ripples: o.ripples, wakes: o.wakes });

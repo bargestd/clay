@@ -3,7 +3,13 @@
 import type { EntityBase } from '@sculptor/core/types';
 import type { PackId } from '../../data/packs';
 import { registerAccra } from '../accra';
+import { lakesModule, lakesPanel } from '../modules/lakes';
+import { riversModule } from '../modules/rivers';
 import { settingsModule } from '../modules/settings';
+import { waterFeaturesModule } from '../modules/waterFeatures';
+import { openSeaRow } from '../panels/openSea';
+import { riverPanel } from '../panels/river';
+import { waterFeaturePanel } from '../panels/waterFeature';
 import { cloudsRow, moonRow, skyBackdropRow, starsRow, weatherRow } from '../panels/sky';
 import type { Items } from '../ui/panel/items';
 
@@ -15,4 +21,9 @@ export interface PackIn {
 }
 export const PACK_IN: Record<PackId, PackIn> = {
   sky: { rows() { for (const row of [skyBackdropRow, cloudsRow, weatherRow, moonRow, starsRow]) registerAccra(settingsModule(row())); } },
+  water: {
+    // (the lakes before the sea: both are water, and a row is its kind's first module's; the sea's one row is found by its name)
+    rows() { registerAccra(lakesModule()); registerAccra(settingsModule(openSeaRow())); registerAccra(riversModule()); registerAccra(waterFeaturesModule()); },
+    tools: ['place.water', 'spline.river', 'place.waterfeature'], panes: { lakes: lakesPanel, rivers: riverPanel, waterfeatures: waterFeaturePanel },
+  },
 };

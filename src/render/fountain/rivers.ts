@@ -53,6 +53,8 @@ export interface RiverDeps {
   shared: { uRefr: THREE.IUniform; uPrev: THREE.IUniform; uPrevVP: THREE.IUniform; uRes: THREE.IUniform; uEnv: THREE.IUniform; uNoise: THREE.IUniform; uShadowMat: THREE.IUniform; uShadow: THREE.IUniform };
   /** the terrain's height at map (x, y) */
   heightAt(x: number, y: number): number;
+  /** the sea's height where there is sea, else null (none given: the ground under 0.8 m is by the sea, at 0) */
+  seaAt?(x: number, y: number): number | null;
   /** the falls' weirs, given to the fountain system with the water features */
   setFalls(specs: FountainSpec[]): void;
   /** the carved ground's heights where it is the river's own (none: no rivers), for the terrain's cut */
@@ -138,14 +140,14 @@ export class Rivers {
     this.noFalls = new Set(world.rivers.filter((r) => (r.settings as GameRiverSettings).showFalls === false).map((r) => r.id));
     world = { ...world, rivers: world.rivers.map((r) => {
       const st = r.settings as GameRiverSettings, n = r.nodes, last = n[n.length - 1], prev = n[n.length - 2];
-      const joins = st.sea === 'on' || (st.sea !== 'off' && this.d.heightAt(last.x, -last.z) < 0.8);
+      const sea = this.d.seaAt ? this.d.seaAt(last.x, -last.z) : this.d.heightAt(last.x, -last.z) < 0.8 ? 0 : null, joins = st.sea === 'on' || (st.sea !== 'off' && sea !== null), mouth = (sea ?? 0) + 0.02;
       if (!joins || !prev) return r;
-      if (st.showPlume === false) return last.y === undefined ? { ...r, nodes: [...n.slice(0, -1), { ...last, y: 0.02 }] } : r;
+      if (st.showPlume === false) return last.y === undefined ? { ...r, nodes: [...n.slice(0, -1), { ...last, y: mouth }] } : r;
       let dx = last.x - prev.x, dz = last.z - prev.z;
       const l = Math.hypot(dx, dz) || 1;
       dx /= l; dz /= l;
       plumes.push({ x: last.x, z: last.z, dx, dz, width: last.wl + last.wr, reach: st.seaReach, spread: st.seaSpread, mix: st.seaMix, amount: st.seaTint, tint: st.tint });
-      return last.y === undefined ? { ...r, nodes: [...n.slice(0, -1), { ...last, y: 0.02 }] } : r;
+      return last.y === undefined ? { ...r, nodes: [...n.slice(0, -1), { ...last, y: mouth }] } : r;
     }) };
     this.plumes.set(plumes);
     this.natural = world;
