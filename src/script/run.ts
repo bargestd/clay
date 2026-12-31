@@ -28,8 +28,17 @@ class Thing {
   /** what it is drawn as while a script has changed it */
   now: AssetPlace;
   grew = 1; seen = true; moved = false;
-  constructor(public base: AssetPlace, public label: string, private readonly run: Run) { this.now = { ...base }; }
+  constructor(public base: AssetPlace, public label: string, private readonly run: Run) { this.now = { ...base }; behind.set(this.face, this); }
   private set(k: 'x' | 'y' | 'dz' | 'turn', v: number): void { if (!Number.isFinite(v)) throw new Error(`${this.label}: a place, a height or a turn has to be a number, not ${v}`); if (this.now[k] !== v) { this.now[k] = v; this.touch(); } }
+  /** into numbers and back, many at a time: what a script in Rust holds them as (public/clay/clay.rs, Place) */
+  give(f: Float64Array, k: number): void { const n = this.now; f[k] = n.x; f[k + 1] = n.y; f[k + 2] = n.dz; f[k + 3] = n.turn / RAD; f[k + 4] = this.grew; f[k + 5] = this.seen ? 1 : 0; }
+  take(f: Float64Array, k: number): void {
+    const n = this.now, x = f[k], y = f[k + 1], z = f[k + 2], turn = f[k + 3], size = f[k + 4], seen = f[k + 5] !== 0;
+    if (x === n.x && y === n.y && z === n.dz && turn === n.turn / RAD && size === this.grew && seen === this.seen) return;
+    if (!Number.isFinite(x + y + z + turn)) throw new Error(`${this.label}: a place, a height or a turn has to be a number`);
+    if (!(size >= 0 && size < 1e4)) throw new Error(`${this.label}: a size has to be a number from 0 up, not ${size}`);
+    n.x = x; n.y = y; n.dz = z; if (turn !== n.turn / RAD) n.turn = turn * RAD; this.grew = size; this.seen = seen; this.touch();
+  }
   touch(): void { this.moved = true; this.run.dirty.add(this); }
   /** as it is to be drawn */
   drawn(): AssetPlace { const k = this.seen ? this.grew : 0, s = this.base.scale; return { ...this.now, scale: [s[0] * k, s[1] * k, s[2] * k] }; }
@@ -46,6 +55,8 @@ class Thing {
   }))(this);
 }
 export type ThingFace = Thing['face'];
+const behind = new WeakMap<ThingFace, Thing>();
+export const thingOf = (f: ThingFace): Pick<Thing, 'give' | 'take'> => behind.get(f)!;
 
 /** one script on one thing or block */
 interface Going {

@@ -21,20 +21,38 @@ export const openScripts = (file?: string): void => { if (useScripts.getState().
 const close = (): void => useScripts.setState({ open: false });
 export const useWrites = (): boolean => useRoom((s) => !s.on || ['admin', 'owner'].includes(s.people[s.me]?.role ?? ''));
 
-const first = (file: string): string => `import { Script, prop } from 'clay/script';
+const fileOf = (id: string): string => (/\.(js|rs)$/.test(id) ? id : `${id}.js`);
+const nameIn = (file: string): string => file.replace(/\.\w+$/, '').replace(/(^|-)([a-z0-9])/g, (_, _d, c: string) => c.toUpperCase()).replace(/^(?=\d)/, 'Script');
+const first = (file: string): string => (file.endsWith('.rs') ? `use clay::*;
 
-export default class ${file.replace(/\.js$/, '').replace(/(^|-)([a-z0-9])/g, (_, _d, c: string) => c.toUpperCase()).replace(/^(?=\d)/, 'Script')} extends Script {
+struct ${nameIn(file)};
+
+impl Script for ${nameIn(file)} {
+    fn props() -> Vec<Prop> {
+        vec![number("speed", 45.0).range(-360.0, 360.0).unit("degrees a second")]
+    }
+    fn start(_me: &mut Me) -> Self {
+        Self
+    }
+    fn update(&mut self, me: &mut Me, dt: f64) {
+        me.thing.turn += me.number("speed") * dt;
+    }
+}
+script!(${nameIn(file)});
+` : `import { Script, prop } from 'clay/script';
+
+export default class ${nameIn(file)} extends Script {
   static props = { speed: prop.number(45, { min: -360, max: 360, unit: 'degrees a second' }) };
 
   update(dt) {
     this.thing.turn += this.props.speed * dt;
   }
 }
-`;
+`);
 
 /** Play, in a project whose scripts are all there is to play: it runs where the editor stands */
 export function PlayScripts() {
-  const on = useScripts((s) => s.playing), n = useScripts((s) => s.running), bad = useScripts((s) => s.bad.length);
+  const on = useScripts((s) => s.playing), n = useScripts((s) => s.running), bad = useScripts((s) => s.bad.filter((b) => b.on).length);
   return (
     <>
       {on && <button type="button" className={`sc-run ${bad ? 'bad' : ''}`} onClick={() => openScripts()}>{bad ? `${bad} stopped` : `${n} running`}</button>}
@@ -87,7 +105,7 @@ function Console() {
 }
 
 function Doc({ front }: { front: boolean }) {
-  const s = useScripts(), t = s.texts[s.file], [naming, setNaming] = useState(false), [line, setLine] = useState(0), writes = useWrites(), guide = useText('scripts.md'), ref = useText('script.d.ts');
+  const s = useScripts(), t = s.texts[s.file], [naming, setNaming] = useState(false), [line, setLine] = useState(0), writes = useWrites(), guide = useText('scripts.md'), ref = useText(s.file.endsWith('.rs') ? 'clay.rs' : 'script.d.ts');
   const wrong = s.bad.filter((b) => b.file === s.file), dirty = dirtyScripts();
   const others = useMemo(() => Object.fromEntries(s.files.map((f) => [`scripts/${f}`, s.texts[f]?.text ?? ''])), [s.files, s.texts]);
   const go = (path: string, at: number): void => { if (path.startsWith('scripts/')) void openFile(path.slice(8)); else { setLine(at); kit.useDock.getState().show('reference'); } };
@@ -103,8 +121,8 @@ function Doc({ front }: { front: boolean }) {
       bar={<><SaveButton dirty={dirty} busy={s.busy} onSave={() => void saveAll()} keys="⌘S" hint="Into the project. What plays now takes it at once" /><PlayScripts /></>}
       tool={{ icon: 'fr.code', name: s.file || 'Scripts' }} hint={writes ? 'Saved while it plays, a script goes on with what is new in it' : 'Admins and owners write scripts. You can put them on things'}
       list={{ title: `Scripts · ${s.files.length}`, icon: 'fr.code', node: <div className="gx-pane">
-        {naming && <NameNew example="spin" note="Small letters, figures and dashes" close={() => setNaming(false)} issue={(id) => (!FILE.test(`${id}.js`) ? 'Small letters, figures and dashes' : s.files.includes(`${id}.js`) ? 'There is one of that name' : '')} make={(id) => void add(`${id}.js`, first(id))} />}
-        <Rows on={s.file} pick={(f) => void openFile(f)} items={s.files.map((f) => { const x = s.texts[f]; return { id: f, name: f.replace(/\.js$/, ''), sub: x && x.text !== x.saved ? 'not saved' : undefined, bad: s.bad.some((b) => b.file === f) }; })} />
+        {naming && <NameNew example="spin" note="Small letters, figures and dashes. End it in .rs to write it in Rust" close={() => setNaming(false)} issue={(id) => (!FILE.test(fileOf(id)) ? 'Small letters, figures and dashes' : s.files.some((f) => f.replace(/\.\w+$/, '') === id.replace(/\.\w+$/, '')) ? 'There is one of that name' : '')} make={(id) => void add(fileOf(id), first(fileOf(id)))} />}
+        <Rows on={s.file} pick={(f) => void openFile(f)} items={s.files.map((f) => { const x = s.texts[f]; return { id: f, name: f.replace(/\.js$/, ''), sub: s.building === f ? 'building' : x && x.text !== x.saved ? 'not saved' : undefined, bad: s.bad.some((b) => b.file === f && !b.soft) }; })} />
         {!s.files.length && !naming && <p className="hint">No scripts yet.</p>}
       </div>, acts: writes ? <button type="button" className="fr-ib" aria-label="A new script" title="A new script" onClick={() => setNaming(!naming)}><Icon name="plus" size={15} /></button> : undefined }}
       tabs={{ console: { title: 'Console', icon: 'fr.console', node: <Console /> }, guide: { title: 'Guide', icon: 'credits', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'tables', node: <Reference text={ref} line={line} /> } }}
@@ -113,11 +131,11 @@ function Doc({ front }: { front: boolean }) {
           : <p className="en-empty">{s.note || 'A script makes a thing or a block do something. Make one with + in the list; the guide is on the right.'}</p>}
         {t && (t.newer || wrong.length > 0 || s.note) && <div className="sc-foot" role="status">
           {t.newer && <p>Somebody else changed it since.<button type="button" className="fr-bt" onClick={() => void settle(s.file, 'theirs')}>Take theirs</button><button type="button" className="fr-bt" onClick={() => void settle(s.file, 'mine')}>Keep mine</button></p>}
-          {wrong.map((b, i) => <p key={i} className="bad">{b.line ? <button type="button" className="sc-line" onClick={() => void goLine(b.file, b.line!)}>Line {b.line}</button> : ''}{b.text} <small>on {b.on}</small></p>)}
+          {wrong.map((b, i) => <p key={i} className={b.soft ? '' : 'bad'}>{b.line ? <button type="button" className="sc-line" onClick={() => void goLine(b.file, b.line!)}>Line {b.line}</button> : ''}{b.text}{b.on && <small> on {b.on}</small>}</p>)}
           {s.note && <p className="bad">{s.note}</p>}
         </div>}
       </main>}
-      status={<><span>{t ? `${t.text.split('\n').length} lines` : ''}</span><span>{s.playing ? `${s.running} running` : ''}</span><span className="push-right">{t && writes && <Sure key={s.file} label="Delete the script" run={() => void drop(s.file)} />}</span></>} />
+      status={<><span>{s.playing ? `${s.running} running` : ''}</span><span className="push-right">{t && writes && <Sure key={s.file} label="Delete the script" run={() => void drop(s.file)} />}</span></>} />
   );
 }
 export function ScriptsDoc() {

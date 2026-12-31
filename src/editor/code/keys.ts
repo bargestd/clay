@@ -2,9 +2,10 @@
 // what the keys do, what Find Action lists and what the keymap page shows.
 import { acceptCompletion, startCompletion } from '@codemirror/autocomplete';
 import { cursorMatchingBracket, copyLineDown, copyLineUp, defaultKeymap, deleteLine, history, historyKeymap, indentLess, indentMore, insertBlankLine, moveLineDown, moveLineUp, selectParentSyntax, toggleBlockComment, toggleLineComment } from '@codemirror/commands';
-import { foldAll, foldCode, unfoldAll, unfoldCode } from '@codemirror/language';
+import { foldAll, foldCode, indentUnit, unfoldAll, unfoldCode } from '@codemirror/language';
 import { nextDiagnostic, previousDiagnostic } from '@codemirror/lint';
-import { closeSearchPanel, findNext, findPrevious, gotoLine, openSearchPanel, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
+import { openFind, openReplace } from './Find';
+import { findNext, findPrevious, gotoLine, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
 import { EditorSelection, Prec, type EditorState } from '@codemirror/state';
 import { keymap, type Command, type EditorView, type KeyBinding } from '@codemirror/view';
 
@@ -48,7 +49,7 @@ export const ACTS: Act[] = [
   a('complete', 'Complete the word', 'Ctrl-Space', 'Ctrl-Space', startCompletion, true), a('statement', 'Complete the statement', 'Shift-Cmd-Enter', 'Ctrl-Shift-Enter', finish, true), a('fixes', 'Show what can be done here', 'Alt-Enter', 'Alt-Enter', 'fixes', true), a('takes', 'What this call takes', 'Cmd-p', 'Ctrl-p', 'takes'), a('about', 'What this is', 'F1', 'Ctrl-q', 'about'),
   a('made', 'Go to where it is made', 'Cmd-b', 'Ctrl-b', 'made'), a('usages', 'Find usages', 'Alt-F7', 'Alt-F7', 'usages'), a('structure', 'What is in this file', 'Cmd-F12', 'Ctrl-F12', 'structure'), a('back', 'Back', 'Cmd-[', 'Ctrl-Alt-ArrowLeft', 'back'), a('forward', 'Forward', 'Cmd-]', 'Ctrl-Alt-ArrowRight', 'forward'),
   a('everywhere', 'Search everywhere', 'Shift Shift', 'Shift Shift', 'everywhere'), a('action', 'Find action', 'Shift-Cmd-a', 'Ctrl-Shift-a', 'action'), a('recent', 'Files', 'Cmd-e', 'Ctrl-e', 'recent'), a('infiles', 'Find in all files', 'Shift-Cmd-f', 'Ctrl-Shift-f', 'files'),
-  a('find', 'Find', 'Cmd-f', 'Ctrl-f', openSearchPanel), a('replace', 'Replace', 'Cmd-r', 'Ctrl-r', (v) => { openSearchPanel(v); setTimeout(() => v.dom.querySelector<HTMLInputElement>('.cm-search [name=replace]')?.focus()); return true; }, true), a('next', 'Next found', 'Cmd-g', 'F3', findNext), a('prev', 'Found before', 'Shift-Cmd-g', 'Shift-F3', findPrevious), a('line', 'Go to line', 'Cmd-l', 'Ctrl-g', gotoLine),
+  a('find', 'Find', 'Cmd-f', 'Ctrl-f', openFind), a('replace', 'Replace', 'Cmd-r', 'Ctrl-r', openReplace, true), a('next', 'Next found', 'Cmd-g', 'F3', findNext), a('prev', 'Found before', 'Shift-Cmd-g', 'Shift-F3', findPrevious), a('line', 'Go to line', 'Cmd-l', 'Ctrl-g', gotoLine),
   a('rename', 'Rename', 'Shift-F6', 'Shift-F6', 'rename', true), a('tidy', 'Reformat', 'Alt-Cmd-l', 'Ctrl-Alt-l', 'tidy', true), a('surround', 'Surround with', 'Alt-Cmd-t', 'Ctrl-Alt-t', 'surround', true),
   a('wrong', 'Next mistake', 'F2', 'F2', nextDiagnostic), a('wrongprev', 'Mistake before', 'Shift-F2', 'Shift-F2', previousDiagnostic),
   a('twice', 'Duplicate', 'Cmd-d', 'Ctrl-d', twice, true), a('drop', 'Delete the line', 'Cmd-Backspace', 'Ctrl-y', deleteLine, true), a('up', 'Move the line up', 'Shift-Alt-ArrowUp', 'Shift-Alt-ArrowUp', moveLineUp, true), a('down', 'Move the line down', 'Shift-Alt-ArrowDown', 'Shift-Alt-ArrowDown', moveLineDown, true),
@@ -65,9 +66,9 @@ export const keysOn = (asked: (what: Asked, v: EditorView) => void, still: () =>
   const bound = ACTS.filter((x) => x.mac !== 'Shift Shift').map((x): KeyBinding => ({ key: x.win, mac: x.mac, preventDefault: true, run: (v) => { if (x.writes && still()) return true; if (x.ask) { asked(x.ask, v); return true; } return x.run!(v); } }));
   return [
     history(),
-    Prec.high(keymap.of([{ key: 'Tab', run: (v) => acceptCompletion(v) || (v.state.selection.main.empty && !still() ? (v.dispatch(v.state.replaceSelection(' '.repeat(v.state.tabSize - ((v.state.selection.main.head - v.state.doc.lineAt(v.state.selection.main.head).from) % v.state.tabSize))), { userEvent: 'input', scrollIntoView: true }), true) : indentMore(v)), shift: indentLess },
+    Prec.high(keymap.of([{ key: 'Tab', run: (v) => acceptCompletion(v) || (v.state.selection.main.empty && !still() ? (v.dispatch(v.state.replaceSelection(v.state.facet(indentUnit) === '\t' ? '\t' : ' '.repeat(v.state.tabSize - ((v.state.selection.main.head - v.state.doc.lineAt(v.state.selection.main.head).from) % v.state.tabSize))), { userEvent: 'input', scrollIntoView: true }), true) : indentMore(v)), shift: indentLess },
       ...(MAC ? [{ key: 'Cmd-ArrowDown', run: (v: EditorView) => { asked('made', v); return true; } }] : []), ...bound])),
     keymap.of([...historyKeymap, ...defaultKeymap]),
   ];
 };
-export { closeSearchPanel, copyLineUp };
+export { copyLineUp };

@@ -24,7 +24,7 @@ function useLoaded(on: boolean): Map<string, Loaded> {
   }, [on, files, n]);
   return got;
 }
-const nameOf = (o: On): string => `${o.file.replace(/\.js$/, '')}${o.name ? ` · ${o.name}` : ''}`;
+const nameOf = (o: On): string => `${o.file.replace(/\.(js|rs)$/, '')}${o.name ? ` · ${o.name}` : ''}`;
 
 function items(on: On[], where: 'thing' | 'block', got: Map<string, Loaded>, put: (l: On[], label: string, live?: boolean) => void, things: { value: string; label: string }[]): Items {
   const could: On[] = [...got.values()].flatMap((l): On[] => (where === 'thing' ? (l.thing ? [{ file: l.file }] : []) : Object.keys(l.blocks).map((name) => ({ file: l.file, name }))));

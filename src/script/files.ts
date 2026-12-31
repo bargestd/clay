@@ -10,7 +10,7 @@ export interface On { file: string; name?: string; props?: Record<string, number
 export interface Kind { props: Record<string, Prop>; /** for things: made with new; for blocks: its functions */ what: unknown }
 export interface Loaded { file: string; /** the version this is */ n: number; thing: Kind | null; blocks: Record<string, Kind>; bad: unknown }
 
-export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.js$/;
+export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.(js|rs)$/;
 const TYPES = new Set(['number', 'text', 'yes', 'color', 'choice', 'thing']), KIND = Symbol.for('clay.kind');
 const at = (file = ''): string => `${project().root}scripts${file && `/${file}`}`;
 
@@ -46,6 +46,12 @@ export async function readScript(file: string): Promise<{ text: string; v: strin
   return t;
 }
 export const writeScript = (file: string, text: string, onto: string): Promise<string> => writeText(at(file), text, onto);
+/** what the compiler said of a script in Rust. Built, what runs is new; not, what was built before goes on */
+export async function buildScript(file: string): Promise<{ ok: boolean; wrong: { level: string; text: string; line?: number }[] }> {
+  const r = await fetch(`${at(file)}/build`, { method: 'POST' });
+  if (!r.ok) throw new Error(await r.text() || `not built (${r.status})`);
+  return await r.json() as Awaited<ReturnType<typeof buildScript>>;
+}
 export const dropScript = (file: string, onto: string): Promise<void> => dropText(at(file), onto);
 
 const propsOf = (o: unknown): Record<string, Prop> => Object.fromEntries(Object.entries((o ?? {}) as Record<string, Prop>).filter(([, p]) => p && TYPES.has(p.type)));
@@ -59,6 +65,7 @@ export function loadScript(file: string): Promise<Loaded> {
     l = (async () => {
       try {
         if (!FILE.test(file)) throw new Error('not one of this project\'s scripts');
+        if (file.endsWith('.rs')) { const { native } = await import('./native'), k = await native(file, `${at(file.replace(/rs$/, 'wasm'))}?n=${Date.now()}-${n}`); out.thing = { props: propsOf(k.props), what: k.what }; return out; }
         const m = await import(/* @vite-ignore */ `${at(file)}?n=${Date.now()}-${n}`) as Record<string, unknown>;
         for (const [k, v] of Object.entries(m)) {
           const kind = (v as { [KIND]?: string } | null)?.[KIND], props = propsOf((v as { props?: unknown } | null)?.props);
@@ -83,8 +90,15 @@ export function valuesOf(kind: Kind, set: On['props']): Record<string, unknown> 
     return [k, fits ? v : p.start];
   }));
 }
+/** wrong in a script that is not JavaScript, which knows its own line */
+export class Placed extends Error { constructor(readonly file: string, readonly line: number, text: string) { super(text); } }
+let saying: { file: string; line: number } | null = null;
+/** a line for the console, from there */
+export function sayFrom(file: string, line: number, text: string): void { saying = { file, line }; try { console.log(text); } finally { saying = null; } }
 /** where in the script something went wrong, if that can be told: its file and line */
 export function placeOf(e: unknown): { file: string; line: number } | null {
+  if (e instanceof Placed) return e.line ? { file: e.file, line: e.line } : null;
+  if (saying) return saying;
   const m = /\/scripts\/([a-z0-9-]+\.js)[^\s:)]*:(\d+)/.exec(e instanceof Error ? e.stack ?? '' : '');
   return m && { file: m[1], line: +m[2] };
 }

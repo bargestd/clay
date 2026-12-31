@@ -19,5 +19,6 @@
     "jsx": "react-jsx",
     "paths": { "@sculptor/*": ["./src/vendor/sculptor/*"] }
   },
-  "include": ["src", "apps", "games"]
+  "include": ["src", "apps", "games"],
+  "exclude": ["node_modules", "apps/desktop/out"]
 }

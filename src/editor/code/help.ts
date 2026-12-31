@@ -2,7 +2,7 @@
 // what a word is, what a call takes, the same word elsewhere, and the colours only meaning can give. Clay's own: short words that write a
 // whole piece of a script, a colour's swatch, the lines that show how deep a line stands.
 import { autocompletion, completeAnyWord, snippet, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
-import { syntaxTree } from '@codemirror/language';
+import { indentUnit, syntaxTree } from '@codemirror/language';
 import { linter, type Diagnostic } from '@codemirror/lint';
 import { Prec, RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, hoverTooltip, showTooltip, ViewPlugin, WidgetType, type DecorationSet, type Tooltip, type ViewUpdate } from '@codemirror/view';
@@ -74,13 +74,19 @@ function short(c: CompletionContext): CompletionResult | null {
 
 // ---- mistakes ----
 interface Wrong { range: Range; severity?: number; code?: number | string; message: string; tags?: number[] }
-export interface Fault { line?: number; text: string; on?: string }
+export interface Fault { line?: number; text: string; on?: string; /** it runs all the same */ soft?: boolean }
 /** (a name that is not there is wrong however it runs; the rest may still be meant) */
 const SURE = new Set([2304, 2307, 2339, 2551, 2552]);
 const faultsNow = StateEffect.define<Fault[]>();
 const faults = StateField.define<Fault[]>({ create: () => [], update: (v, tr) => { for (const e of tr.effects) if (e.is(faultsNow)) return e.value; return v; } });
 export const showFaults = (f: Fault[]) => faultsNow.of(f);
 const checked = StateEffect.define<null>();
+/** what went wrong as it ran, or was built, at its line */
+const ran = (view: EditorView): Diagnostic[] => {
+  const out: Diagnostic[] = [], d = view.state.doc;
+  for (const f of view.state.field(faults)) if (f.line && f.line <= d.lines) { const l = d.line(f.line), a = l.from + /^\s*/.exec(l.text)![0].length; out.push({ from: a, to: l.to, severity: f.soft ? 'warning' : 'error', message: f.on ? `${f.text} (on ${f.on})` : f.text, source: 'Play' }); }
+  return out;
+};
 const mistakes = (path: string) => linter(async (view) => {
   const d = view.state.doc, r = await ask<{ items?: Wrong[] }>('textDocument/diagnostic', { textDocument: at(path, view.state, 0).textDocument });
   if (view.state.doc !== d) return [];
@@ -89,7 +95,7 @@ const mistakes = (path: string) => linter(async (view) => {
     if (w.tags?.includes(1)) return [{ from, to, severity: 'hint', message: w.message, markClass: 'ck-unused' }];
     return (w.severity ?? 1) > 2 ? [] : [{ from, to, severity: code < 2000 || SURE.has(code) ? 'error' : 'warning', message: w.message }];
   });
-  for (const f of view.state.field(faults)) if (f.line && f.line <= d.lines) { const l = d.line(f.line), a = l.from + /^\s*/.exec(l.text)![0].length; out.push({ from: a, to: l.to, severity: 'error', message: f.on ? `${f.text} (on ${f.on})` : f.text, source: 'Play' }); }
+  out.push(...ran(view));
   return out;
 }, { delay: 300, needsRefresh: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(checked) || e.is(faultsNow))) });
 
@@ -213,7 +219,7 @@ export async function renameable(v: EditorView, path: string, pos: number): Prom
 export const editsOf = (e: Edits | null): [string, Edit[]][] => [...Object.entries(e?.changes ?? {}), ...(e?.documentChanges ?? []).map((d): [string, Edit[]] => [d.textDocument.uri, d.edits])].flatMap(([u, l]) => { const p = pathOf(u); return p ? [[p, l]] : []; });
 export const renamed = (v: EditorView, path: string, pos: number, newName: string) => ask<Edits>('textDocument/rename', { ...at(path, v.state, pos), newName });
 export async function tidied(v: EditorView, path: string): Promise<boolean> {
-  const d = v.state.doc, l = await ask<Edit[]>('textDocument/formatting', { textDocument: at(path, v.state, 0).textDocument, options: { tabSize: v.state.tabSize, insertSpaces: true, trimTrailingWhitespace: true } });
+  const d = v.state.doc, l = await ask<Edit[]>('textDocument/formatting', { textDocument: at(path, v.state, 0).textDocument, options: { tabSize: v.state.tabSize, insertSpaces: v.state.facet(indentUnit) !== '\t', trimTrailingWhitespace: true } });
   if (!l || v.state.doc !== d) return false;
   if (l.length) v.dispatch({ changes: changesOf(d, l), userEvent: 'format' });
   return true;
@@ -246,6 +252,8 @@ export async function outline(path: string): Promise<Sym[]> {
   return flat((await ask<Sym[]>('textDocument/documentSymbol', { textDocument: { uri: uriOf(path) } })) ?? [], 0).filter((s) => s.selectionRange);
 }
 
+/** for what the server does not know (Rust, C++): what the compiler said, and the words in it */
+export const plainHelp = (): Extension => [faults, linter(ran, { delay: 50, needsRefresh: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(faultsNow))) }), autocompletion()];
 export const helpOn = (path: string): Extension => [
   faults, tip, drawnBy(inked), Prec.low(drawnBy(samed)), meaning(path), seen, mistakes(path), about(path), calls(path),
   autocompletion({ override: [(c) => known(c, path), short, (c) => (helps() ? null : completeAnyWord(c))], activateOnTypingDelay: 40, maxRenderedOptions: 60, icons: true }),

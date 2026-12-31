@@ -97,6 +97,37 @@ export default class Bell extends Script {
 }
 ```
 
+## In Rust, for heavy work
+
+A script can be written in Rust. It pays where there is a lot to work out: hundreds of things that watch each other, a route through a town. To move a few things, JavaScript does as well.
+
+You need Rust on your computer, from rustup.rs, and once in a terminal: `rustup target add wasm32-unknown-unknown`. Whoever only opens the project or plays the game needs neither.
+
+End the new script's name in `.rs`: `spin.rs` starts as one that turns what it is on. Saving builds it, and what the compiler says shows at its line. Until it is right, the one built before goes on.
+
+```rust
+use clay::*;
+
+struct Wave { flags: Things, t: f64 }
+
+impl Script for Wave {
+    fn start(me: &mut Me) -> Self {
+        Self { flags: me.find("flag"), t: 0.0 }
+    }
+    fn update(&mut self, _me: &mut Me, dt: f64) {
+        self.t += dt;
+        self.flags.read();
+        for (i, p) in self.flags.at.iter_mut().enumerate() {
+            p.z = (self.t + i as f64 * 0.3).sin().abs();
+        }
+        self.flags.write();
+    }
+}
+script!(Wave);
+```
+
+It is put on things as any other script is, and hears and sends the same events. It is one file, with no packages and no other files in it. Scripts for blocks are in JavaScript only.
+
 ## Writing it
 
 - As you type, the words that fit are listed. **Enter** or **Tab** takes one. **Ctrl Space** asks for them.
@@ -104,6 +135,8 @@ export default class Bell extends Script {
 - **F1** says what a word is, **Cmd P** (Ctrl P) what a call takes. **Cmd click** goes to where a name is made, **Shift F6** renames it in every script.
 - **Shift** twice finds files, names and every command with its key. The keys are WebStorm's.
 - `class`, `prop`, `near`, `every` and other short words written out and taken from the list make the whole piece.
+- **Cmd F** finds and **Cmd R** replaces. The funnel says where to look: not in comments, only in texts. **Exclude** leaves one out.
+- Under the code: what a line is set in by, and a lock against typing.
 - The colours are picked under the code. **Settings, Code** takes in a colour scheme from WebStorm or IntelliJ (`.icls`).
 
 ## When something is wrong

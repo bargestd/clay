@@ -31,15 +31,14 @@
 .ck-box .cm-tooltip-lint { padding: 0; }
 .ck-box .cm-diagnostic { padding: 7px 12px; border: 0; font: 12px/1.45 Inter, system-ui, sans-serif; }
 .ck-box .cm-panels { border: 0; background: var(--ck-popup); color: var(--ck-text); }
-.ck-box .cm-panel:is(.cm-search, .cm-gotoLine, .cm-dialog) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px 34px 7px 12px; font: 12px Inter, system-ui, sans-serif; }
-.ck-box .cm-search br { flex-basis: 100%; height: 0; content: ""; }
+.ck-box .cm-panel:is(.cm-gotoLine, .cm-dialog) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px 34px 7px 12px; font: 12px Inter, system-ui, sans-serif; }
 .ck-box .cm-panel label { display: flex; align-items: center; gap: 4px; padding: 0 5px; font-size: 12px; }
 .clay .ck-box .cm-textfield { width: 220px; height: 26px; margin: 0; padding: 0 9px; border: 0; border-radius: 6px; background: rgb(128 128 128 / .18); color: inherit; font: inherit; }
 .clay .ck-box .cm-button { height: 26px; margin: 0; padding: 0 10px; border: 0; border-radius: 6px; background: rgb(128 128 128 / .18); color: inherit; font: inherit; cursor: pointer; }
 .clay .ck-box .cm-button:hover { background: rgb(128 128 128 / .32); }
 .clay .ck-box .cm-panel [name=close], .clay .ck-box .cm-dialog-close { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; border: 0; background: none; color: inherit; font-size: 16px; cursor: pointer; }
 .ck-foot { flex: none; display: flex; align-items: center; gap: 14px; height: 24px; padding: 0 12px; border-top: 1px solid rgb(128 128 128 / .2); color: color-mix(in srgb, var(--ck-text) 62%, var(--ck-back)); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.clay .ck-foot button { height: 20px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.clay .ck-foot button { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .clay .ck-foot button:hover { background: rgb(128 128 128 / .2); color: var(--ck-text); }
 .ck-pick { position: absolute; z-index: 20; top: 10px; left: 50%; transform: translateX(-50%); width: min(540px, calc(100% - 32px)); overflow: hidden; border: 1px solid rgb(128 128 128 / .32); border-radius: 10px; background: var(--ck-popup); color: var(--ck-text); box-shadow: 0 14px 44px rgb(0 0 0 / .45); font-size: 12.5px; }
 .ck-pick header { padding: 9px 14px 0; opacity: .62; font-size: 11.5px; }
@@ -52,6 +51,37 @@
 .ck-pick p { margin: 4px 9px 8px; opacity: .62; }
 .clay .ck-foot .ck-scheme { field-sizing: content; width: auto; height: 20px; padding: 0 4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .clay .ck-foot .ck-scheme:hover { background: rgb(128 128 128 / .2); }
+.clay .ck-foot .ck-lock:disabled { cursor: default; }
+.clay .ck-foot .ck-lock.on { color: #ff7b93; }
+.clay .ck-swatch { width: 10px; height: 10px; border-radius: 50%; }
+/* Find and Replace: two halves, two rows, thin lines between and no boxes */
+.ck-box .cm-panels { z-index: 12; }
+.ck-find { --ln: color-mix(in srgb, var(--ck-text) 16%, transparent); --dim: color-mix(in srgb, var(--ck-text) 64%, var(--ck-back)); display: grid; grid-template-columns: minmax(230px, 40%) minmax(0, 1fr); border-bottom: 1px solid var(--ln); background: var(--ck-back); color: var(--dim); font: 12px Inter, system-ui, sans-serif; }
+.ck-fl { border-right: 1px solid var(--ln); }
+.ck-fl > div { display: flex; align-items: flex-start; gap: 2px; min-height: 34px; padding: 4px 8px 4px 10px; box-sizing: border-box; }
+.ck-fl > div + div { border-top: 1px solid var(--ln); }
+.ck-fr > div { display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 10px; box-sizing: border-box; }
+.ck-fr > div + div { gap: 6px; min-height: 35px; }
+.clay .ck-find textarea { flex: 1; min-width: 40px; margin: 0; padding: 4px 6px; border: 0; background: none; color: var(--ck-text); font: 12.5px/18px Inter, system-ui, sans-serif; resize: none; outline: 0; box-shadow: none; white-space: pre; overflow: auto hidden; scrollbar-width: none; }
+.ck-find textarea::placeholder { color: var(--dim); opacity: .8; }
+.ck-find .bad textarea { color: #ff7b7b; }
+.clay .ck-find button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 26px; height: 26px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.clay .ck-find button:hover:not(:disabled) { background: color-mix(in srgb, var(--ck-text) 12%, transparent); color: var(--ck-text); }
+.clay .ck-find button:focus-visible { outline: 1px solid #5cb8ff; outline-offset: -1px; }
+.clay .ck-find button.on { color: #5cb8ff; }
+.clay .ck-find button:disabled { opacity: .4; cursor: default; }
+.ck-find b { font-weight: 500; font-size: 11.5px; } .ck-find b.abc { font-size: 9px; letter-spacing: .04em; }
+.ck-n { min-width: 68px; font-variant-numeric: tabular-nums; }
+.clay .ck-find .shut { margin-left: auto; }
+.clay .ck-find .do { height: 24px; padding: 0 12px; border: 1px solid var(--ln); font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.ck-drop { position: relative; display: inline-flex; }
+.ck-menu { position: absolute; z-index: 2; top: 30px; left: 0; display: flex; flex-direction: column; min-width: 190px; max-width: 320px; max-height: 260px; overflow: auto; padding: 5px; border: 1px solid rgb(128 128 128 / .32); border-radius: 9px; background: var(--ck-popup); color: var(--ck-text); box-shadow: 0 14px 44px rgb(0 0 0 / .45); }
+.clay .ck-find .ck-menu button { display: block; flex: none; width: 100%; height: 26px; padding: 0 9px; overflow: hidden; color: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.clay .ck-find .ck-menu button.on { color: #5cb8ff; }
+.clay .ck-find .ck-menu button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--ck-select); }
+.ck-menu em { padding: 5px 9px; opacity: .62; font-style: normal; }
+.ck-box .ck-out { opacity: .5; text-decoration: line-through; }
+.ck-box .ck-only { background: rgb(128 128 128 / .14); }
 /* Settings, Code */
 .fr-sr:has(.fr-inks) { display: block; }
 .fr-inks { margin-top: 12px; }

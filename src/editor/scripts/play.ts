@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { fault } from '../../core/faults';
 import type { AssetPlace } from '../../data/worldEdits';
-import { dropScript, forgetScript, listScripts, Newer, placeOf, readScript, writeScript } from '../../script/files';
+import { buildScript, dropScript, forgetScript, listScripts, Newer, placeOf, readScript, writeScript } from '../../script/files';
 import { Run } from '../../script/run';
 import { stageOn } from '../../script/stage';
 import { onFrame } from '../frame';
@@ -13,10 +13,10 @@ import { host } from '../host';
 import { isAsset, recOf } from '../modules/placedAssets';
 
 interface Text { text: string; saved: string; v: string; newer?: boolean }
-export interface Bad { file: string; on: string; text: string; line?: number }
+export interface Bad { file: string; on: string; text: string; line?: number; /** the compiler's advice: it runs */ soft?: boolean }
 export interface Said { file: string; line: number; text: string; kind: 'log' | 'warn' | 'error'; times: number }
-export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** a line to show */ to: { path: string; line: number } | null;  files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
-  ({ said: [], to: null, files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
+export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** the script in Rust that is being built */ building: string; /** a line to show */ to: { path: string; line: number } | null;  files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
+  ({ said: [], building: '', to: null, files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
 const get = useScripts.getState, set = useScripts.setState, say = (t: string): void => set({ note: t }), told = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 export const dirtyScripts = (): boolean => Object.values(get().texts).some((t) => t.text !== t.saved);
 addEventListener('beforeunload', (e) => { if (dirtyScripts()) e.preventDefault(); });
@@ -35,19 +35,30 @@ export const type = (file: string, text: string): void => set((s) => ({ texts: {
 /** every script is held, not only the one shown: a name is found, and changed, in all of them */
 export const readAll = async (): Promise<void> => { await Promise.all(get().files.filter((f) => !get().texts[f]).map(reread)); };
 /** a script is another than it was: whatever runs it takes the new one */
-function fresh(file: string): void {
+function fresh(file: string, clean = true): void {
   forgetScript(file);
-  set((s) => ({ n: s.n + 1, bad: s.bad.filter((b) => b.file !== file) }));
+  set((s) => ({ n: s.n + 1, bad: clean ? s.bad.filter((b) => b.file !== file) : s.bad }));
   void run?.sync().then(count);
 }
 /** changed by somebody else, or by another program */
 export async function scriptChanged(file: string): Promise<void> {
+  if (file.endsWith('.wasm')) { const rs = file.replace(/wasm$/, 'rs'); if (get().building !== rs) fresh(rs, false); return; }
   const t = get().texts[file];
   // (this page's own Save, told back: known by what is in it, so that somebody else's a moment later is not taken for it)
   if (t && ((await readScript(file).catch(() => null))?.v === get().texts[file]?.v)) return;
   if (t) { if (t.text === t.saved) await reread(file); else set((s) => ({ texts: { ...s.texts, [file]: { ...t, newer: true } } })); }
-  fresh(file);
+  if (file.endsWith('.rs')) await build(file); else fresh(file);
   await refresh();
+}
+/** a script in Rust is built, and what the compiler said is shown at its line. While it is not right, what was built before goes on */
+async function build(file: string): Promise<void> {
+  set({ building: file, note: '' });
+  try {
+    const { ok, wrong } = await buildScript(file);
+    if (ok) fresh(file);
+    set((s) => ({ bad: [...s.bad.filter((b) => b.file !== file), ...wrong.filter((w) => w.level === 'error' || ok).map((w) => ({ file, on: '', text: w.text, line: w.line, soft: w.level !== 'error' }))] }));
+  } catch (e) { say(told(e)); }
+  set((s) => (s.building === file ? { building: '' } : {}));
 }
 export async function save(file = get().file): Promise<void> {
   const t = get().texts[file];
@@ -56,7 +67,7 @@ export async function save(file = get().file): Promise<void> {
   try {
     const v = await writeScript(file, t.text, t.v);
     set((s) => ({ note: '', texts: { ...s.texts, [file]: { text: s.texts[file].text, saved: t.text, v } } }));
-    fresh(file);
+    if (file.endsWith('.rs')) await build(file); else fresh(file);
   } catch (e) { if (e instanceof Newer) set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], newer: true } } })); else say(`${file} is not saved: ${told(e)}`); }
   set({ busy: false });
 }
@@ -68,7 +79,7 @@ export async function settle(file: string, keep: 'mine' | 'theirs'): Promise<voi
   try { const { v } = await readScript(file); set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], v, newer: false } } })); await save(file); } catch (e) { say(told(e)); }
 }
 export async function add(file: string, text: string): Promise<void> {
-  try { await writeScript(file, text, ''); await refresh(); await openFile(file); set((s) => ({ n: s.n + 1 })); } catch (e) { say(`${file} was not made: ${told(e)}`); }
+  try { await writeScript(file, text, ''); if (file.endsWith('.rs')) await build(file); await refresh(); await openFile(file); set((s) => ({ n: s.n + 1 })); } catch (e) { say(`${file} was not made: ${told(e)}`); }
 }
 export async function drop(file: string): Promise<void> {
   const t = get().texts[file];
@@ -109,7 +120,7 @@ let run: Run | null = null, off: (() => void)[] = [], going = 0;
 const count = (): void => set({ running: run?.count ?? 0 });
 export async function play(): Promise<void> {
   if (get().playing) return;
-  set({ playing: true, bad: [], said: [] });
+  set((s) => ({ playing: true, bad: s.bad.filter((b) => !b.on), said: [] }));
   const mine = ++going, H = host(), d = await H.placedAssets(), L = H.lights;
   if (mine !== going) return;
   const on = stageOn({

@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
 /** where the person's own terminal looks for programs */
-fn terminal_path() -> Option<String> {
+pub fn terminal_path() -> Option<String> {
     let shell = std::env::var("SHELL").ok().filter(|s| Path::new(s).is_absolute())?;
     let o = Command::new(shell).args(["-ilc", "printf '\\n%s' \"clay-path:$PATH\""]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     String::from_utf8_lossy(&o.stdout).lines().rev().find_map(|l| l.strip_prefix("clay-path:").map(str::to_string))

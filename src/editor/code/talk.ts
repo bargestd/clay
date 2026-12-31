@@ -50,7 +50,7 @@ export const onHelp = (f: () => void): (() => void) => { heard.add(f); return ()
 
 function tell(path: string): void {
   const t = texts.get(path);
-  if (!ready || !t) return;
+  if (!ready || !t || !path.endsWith('.js')) return;
   if (!t.told) send({ method: 'textDocument/didOpen', params: { textDocument: { uri: uriOf(path), languageId: 'javascript', version: t.v, text: t.text } } });
   else send({ method: 'textDocument/didChange', params: { textDocument: { uri: uriOf(path), version: t.v }, contentChanges: [{ text: t.text }] } });
   t.told = true;

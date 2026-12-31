@@ -1,19 +1,21 @@
 // The box code is written in (docs/research/script-editor): CodeMirror drawn in a colour scheme of WebStorm's (./scheme.ts), with its keys
 // (./keys.ts), and TypeScript's language server behind it (./help.ts). Fetched when the first one opens; ./Code.tsx is what windows use.
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionStatus } from '@codemirror/autocomplete';
+import { closeBrackets, closeBracketsKeymap, completionStatus } from '@codemirror/autocomplete';
 import { cpp } from '@codemirror/lang-cpp';
 import { javascript } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
 import { rust } from '@codemirror/lang-rust';
 import { bracketMatching, codeFolding, foldGutter, indentOnInput, indentUnit } from '@codemirror/language';
 import { forEachDiagnostic, lintGutter } from '@codemirror/lint';
-import { highlightSelectionMatches, search, searchKeymap, searchPanelOpen } from '@codemirror/search';
+import { highlightSelectionMatches, searchKeymap, searchPanelOpen } from '@codemirror/search';
 import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
 import { useEffect, useRef, useState } from 'react';
+import { drawn } from '../frame/drawn';
 import type { CodeProps } from './Code';
-import { changesOf, editsOf, fixes, fixOf, helpOn, madeAt, offOf, outline, posOf, renameable, renamed, showFaults, shutTip, takes, tidied, usedAt, type Place, type Sym } from './help';
-import { ACTS, closeSearchPanel, keyShown, keysOn, type Asked } from './keys';
+import { findBar, shutFind } from './Find';
+import { changesOf, editsOf, fixes, fixOf, helpOn, madeAt, offOf, outline, plainHelp, posOf, renameable, renamed, showFaults, shutTip, takes, tidied, usedAt, type Place, type Sym } from './help';
+import { ACTS, keyShown, keysOn, type Asked } from './keys';
 import { schemeNow, useCodeSet } from './prefs';
 import type { Lang } from './scheme';
 import { helps, hold, paths, put, textOf, type Edits } from './talk';
@@ -26,7 +28,19 @@ interface Row { id: string; name: string; sub?: string; key?: string; run(): voi
 interface Box { v: EditorView; p: CodeProps; ask(what: Asked, v: EditorView): void }
 /** what is open now, by its path: a state kept from before is not tied to the window it was in */
 const boxes = new Map<string, Box>(), kept = new Map<string, { state: EditorState; top: number }>();
-const look = new Compartment(), can = new Compartment();
+const look = new Compartment(), can = new Compartment(), dent = new Compartment();
+/** files shut against typing, by the lock under the code */
+const locked = new Set<string>();
+const DENTS = [['2 spaces', '  '], ['4 spaces', '    '], ['Tab', '\t']] as const;
+const dentName = (u: string): string => (u === '\t' ? 'Tab' : `${u.length} spaces`);
+/** how a file is set in, by what it has */
+function dentOf(text: string, lang: Lang | null): string {
+  let least = 9;
+  for (const l of text.split('\n', 2000)) { const m = /^(\t| +)(?=[^\s*])/.exec(l); if (m?.[1] === '\t') return '\t'; if (m && m[1].length > 1) least = Math.min(least, m[1].length); }
+  return ' '.repeat(least < 9 ? (least % 4 ? 2 : 4) : lang === 'rust' || lang === 'cpp' ? 4 : 2);
+}
+const dentIs = (u: string): Extension => [indentUnit.of(u), EditorState.tabSize.of(u === '\t' ? 4 : u.length)];
+const Open = drawn(['M6 10.5h12v9H6z', 'M8.5 10.5V7.5a3.5 3.5 0 0 1 6.8-1.2', 'M12 14v2.2']), Locked = drawn(['M6 10.5h12v9H6z', 'M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5', 'M12 14v2.2']), Sheet = drawn(['M12.5 19.5H5.5v-15h11v7', 'M8.5 8h5M8.5 11h4', 'M15.5 14a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 0 0 0-4.8z', 'M17.3 18.2l2.2 2.2'])
 const been: Place[] = []; let beenAt = -1, goingTo: Place | null = null;
 
 const nameOf = (path: string): string => path.replace(/^(scripts|plugins)\//, '');
@@ -50,11 +64,11 @@ function made(path: string, text: string): EditorState {
       mousedown(e, v) { if (!(e.metaKey || e.ctrlKey) || e.button || e.altKey || e.shiftKey || lang !== 'js') return false; const at = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (at === null) return false; e.preventDefault(); v.dispatch({ selection: { anchor: at } }); on()?.ask('made', v); return true; },
     }),
     lineNumbers(), highlightActiveLineGutter(), lintGutter(), foldGutter({ openText: '⌄', closedText: '›' }), codeFolding({ placeholderText: '…' }), highlightSpecialChars(), drawSelection({ cursorBlinkRate: 1060 }), dropCursor(),
-    EditorState.allowMultipleSelections.of(true), rectangularSelection(), crosshairCursor(), highlightActiveLine(), EditorState.tabSize.of(2), indentUnit.of('  '), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches({ minSelectionLength: 2 }),
-    search({ top: true }), parserOf(lang), lang === 'js' ? helpOn(path) : autocompletion(),
-    keymap.of(closeBracketsKeymap), keymap.of(searchKeymap.filter((k) => k.key === 'Escape' || k.key === 'F3' || k.key === 'Mod-g')), keysOn((w, v) => on()?.ask(w, v), () => on()?.p.still ?? true),
+    EditorState.allowMultipleSelections.of(true), rectangularSelection(), crosshairCursor(), highlightActiveLine(), dent.of(dentIs(dentOf(text, lang))), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches({ minSelectionLength: 2 }),
+    findBar(), parserOf(lang), lang === 'js' ? helpOn(path) : plainHelp(),
+    keymap.of(closeBracketsKeymap), keymap.of(searchKeymap.filter((k) => k.key === 'Escape' || k.key === 'F3' || k.key === 'Mod-g')), keysOn((w, v) => on()?.ask(w, v), () => on() ? on()!.v.state.readOnly : true),
     // (Escape goes out of the box only when nothing in it is left to shut)
-    keymap.of([{ key: 'Escape', run: (v) => { if (completionStatus(v.state)) return false; if (shutTip(v)) return true; if (searchPanelOpen(v.state)) return closeSearchPanel(v); if (v.state.selection.ranges.length > 1 || !v.state.selection.main.empty) { v.dispatch({ selection: { anchor: v.state.selection.main.head } }); return true; } v.contentDOM.blur(); return true; } }]),
+    keymap.of([{ key: 'Escape', run: (v) => { if (completionStatus(v.state)) return false; if (shutTip(v)) return true; if (searchPanelOpen(v.state)) return shutFind(v); if (v.state.selection.ranges.length > 1 || !v.state.selection.main.empty) { v.dispatch({ selection: { anchor: v.state.selection.main.head } }); return true; } v.contentDOM.blur(); return true; } }]),
     EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(Transaction.remote))) on()?.p.type(u.state.doc.toString()); }),
     EditorView.contentAttributes.of({ 'aria-label': nameOf(path), spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
   ] });
@@ -62,7 +76,17 @@ function made(path: string, text: string): EditorState {
 
 export default function CodeBox(p: CodeProps) {
   const at = useRef<HTMLDivElement>(null), box = useRef<Box | null>(null), set = useCodeSet(), scheme = schemeNow(set), [pop, setPop] = useState<{ title: string; rows?: Row[]; find?(q: string): Row[]; name?: string; done?(v: string): void } | null>(null);
-  const [state, setState] = useState({ line: 1, col: 1, picked: 0, bad: 0, warn: 0 }), [note, setNote] = useState(''), path = p.path;
+  const [state, setState] = useState({ line: 1, col: 1, picked: 0, bad: 0, warn: 0, dent: '  ' }), [note, setNote] = useState(''), path = p.path;
+  const [, again] = useState(0), shutNow = locked.has(path), lock = (): void => { if (!locked.delete(path)) locked.add(path); again((n) => n + 1); };
+  const dented = (): void => {
+    const v = box.current!.v, was = v.state.facet(indentUnit), to = (u: string): void => { v.dispatch({ effects: dent.reconfigure(dentIs(u)) }); v.focus(); };
+    const change = (u: string): void => {
+      const w = was === '\t' ? 4 : was.length, l: { from: number; to: number; insert: string }[] = [];
+      for (let i = 1; i <= v.state.doc.lines; i++) { const x = v.state.doc.line(i), h = /^[ \t]+/.exec(x.text)?.[0]; if (!h) continue; const n = h.replace(/\t/g, ' '.repeat(w)).length, t = u.repeat(Math.floor(n / w)) + ' '.repeat(n % w); if (t !== h) l.push({ from: x.from, to: x.from + h.length, insert: t }); }
+      v.dispatch({ changes: l, effects: dent.reconfigure(dentIs(u)), userEvent: 'input.indent' }); v.focus();
+    };
+    setPop({ title: 'What a line is set in by', rows: [...DENTS.map(([name, u]) => ({ id: name, name, sub: u === was ? 'now' : 'from here on', run: () => to(u) })), ...(v.state.readOnly ? [] : DENTS.filter(([, u]) => u !== was).map(([name, u]) => ({ id: `all ${name}`, name: `Change the whole file to ${name.toLowerCase()}`, run: () => change(u) })))] });
+  };
   const shut = (): void => { setPop(null); box.current?.v.focus(); };
   const said = (t: string): void => { setNote(t); setTimeout(() => setNote((n) => (n === t ? '' : n)), 3500); };
 
@@ -74,7 +98,7 @@ export default function CodeBox(p: CodeProps) {
   };
   const rowsOf = (l: Place[]): Row[] => l.map((x, i) => ({ id: `${x.path} ${x.from.line} ${i}`, name: lineOf(x.path, x.from.line) || nameOf(x.path), sub: `${nameOf(x.path)}:${x.from.line + 1}`, run: () => go(x) }));
   const files = (): Row[] => paths().filter((x) => x !== path && x.split('/')[0] === path.split('/')[0]).map((x) => ({ id: x, name: nameOf(x), sub: 'file', run: () => go({ path: x, from: { line: 0, character: 0 }, to: { line: 0, character: 0 } }) }));
-  const acts = (): Row[] => ACTS.filter((x) => !['action', 'everywhere'].includes(x.id) && !(p.still && x.writes)).map((x) => ({ id: x.id, name: x.name, key: keyShown(x), run: () => { const v = box.current!.v; v.focus(); if (x.ask) ask(x.ask, v); else x.run!(v); } }));
+  const acts = (): Row[] => ACTS.filter((x) => !['action', 'everywhere'].includes(x.id) && !((p.still || shutNow) && x.writes)).map((x) => ({ id: x.id, name: x.name, key: keyShown(x), run: () => { const v = box.current!.v; v.focus(); if (x.ask) ask(x.ask, v); else x.run!(v); } }));
   const symbols = async (): Promise<Row[]> => (await outline(path)).map((s: Sym, i) => ({ id: `${i}`, name: `${'  '.repeat(s.deep ?? 0)}${s.name}`, sub: `line ${s.selectionRange.start.line + 1}`, run: () => go({ path, from: s.selectionRange.start, to: s.selectionRange.end }) }));
   const ask = (what: Asked, v: EditorView): void => {
     const pos = v.state.selection.main.head;
@@ -94,7 +118,7 @@ export default function CodeBox(p: CodeProps) {
     else if (what === 'tidy') void tidied(v, path).then((ok) => { if (!ok) none('It was not reformatted'); });
     else if (what === 'back' || what === 'forward') { const n = beenAt + (what === 'back' ? -1 : 1); if (been[n]) { beenAt = n; go(been[n], false); } }
     else if (what === 'surround') {
-      const s = v.state, h = s.selection.main, a = s.doc.lineAt(h.from), b = s.doc.lineAt(h.to), pad = /^\s*/.exec(a.text)![0], body = s.sliceDoc(a.from, b.to).split('\n').map((l) => (l ? `  ${l}` : l)).join('\n');
+      const s = v.state, h = s.selection.main, a = s.doc.lineAt(h.from), b = s.doc.lineAt(h.to), pad = /^\s*/.exec(a.text)![0], body = s.sliceDoc(a.from, b.to).split('\n').map((l) => (l ? `${s.facet(indentUnit)}${l}` : l)).join('\n');
       const put2 = (head: string, tail: string, sel: number): Row => ({ id: head, name: `${head.trim()} … ${tail.trim()}`, run: () => { v.dispatch({ changes: { from: a.from, to: b.to, insert: `${pad}${head}\n${body}\n${pad}${tail}` }, selection: { anchor: a.from + pad.length + sel }, userEvent: 'input' }); v.focus(); } });
       setPop({ title: 'Surround with', rows: [put2('if () {', '}', 4), put2('for (const one of ) {', '}', 18), put2('while () {', '}', 7), put2('try {', '} catch (e) {\n' + pad + '}', 5), put2('{', '}', 1), put2('this.after(1, () => {', '});', 11), put2('this.every(1, () => {', '});', 11)] });
     }
@@ -103,7 +127,7 @@ export default function CodeBox(p: CodeProps) {
   useEffect(() => {
     const let1 = hold(), was = kept.get(path), st = was && was.state.doc.toString() === p.text ? was.state : made(path, p.text), b = { p, ask } as Box;
     boxes.set(path, b); box.current = b;
-    const told = (v: EditorView): void => { const s = v.state, h = s.selection.main, l = s.doc.lineAt(h.head); let bad = 0, warn = 0; forEachDiagnostic(s, (d) => { if (d.severity === 'error') bad++; else if (d.severity === 'warning') warn++; }); const n = { line: l.number, col: h.head - l.from + 1, picked: s.selection.ranges.reduce((k, r) => k + r.to - r.from, 0), bad, warn }; setState((o) => (JSON.stringify(o) === JSON.stringify(n) ? o : n)); };
+    const told = (v: EditorView): void => { const s = v.state, h = s.selection.main, l = s.doc.lineAt(h.head); let bad = 0, warn = 0; forEachDiagnostic(s, (d) => { if (d.severity === 'error') bad++; else if (d.severity === 'warning') warn++; }); const n = { line: l.number, col: h.head - l.from + 1, picked: s.selection.ranges.reduce((k, r) => k + r.to - r.from, 0), bad, warn, dent: s.facet(indentUnit) }; setState((o) => (JSON.stringify(o) === JSON.stringify(n) ? o : n)); };
     const v = b.v = new EditorView({ state: st, parent: at.current!, dispatchTransactions(trs, view) { view.update(trs); told(view); } });
     told(v);
     if (was) v.requestMeasure({ read: () => 0, write: () => { v.scrollDOM.scrollTop = was.top; } });
@@ -127,7 +151,7 @@ export default function CodeBox(p: CodeProps) {
     v.dispatch({ changes: { from: a, to: was.length - b, insert: now.slice(a, now.length - b) }, annotations: Transaction.remote.of(true) });
   }, [p.text, path]);
   useEffect(() => { box.current?.v.dispatch({ effects: look.reconfigure(themeOf(scheme, langOf(path) ?? 'js', set.size, set.joined)) }); }, [scheme, set.size, set.joined, path]);
-  useEffect(() => { box.current?.v.dispatch({ effects: can.reconfigure(EditorState.readOnly.of(p.still)) }); }, [p.still, path]);
+  useEffect(() => { box.current?.v.dispatch({ effects: can.reconfigure(EditorState.readOnly.of(p.still || shutNow)) }); }, [p.still, shutNow, path]);
   const faults = JSON.stringify(p.bad);
   useEffect(() => { box.current?.v.dispatch({ effects: showFaults(JSON.parse(faults) as CodeProps['bad']) }); }, [faults, path]);
   useEffect(() => { const l = p.to; if (l && l.path === path && box.current) go({ path, from: { line: l.line - 1, character: 0 }, to: { line: l.line - 1, character: 0 } }, false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [p.to, path]);
@@ -143,6 +167,9 @@ export default function CodeBox(p: CodeProps) {
         {(state.bad > 0 || state.warn > 0) && <button type="button" title="To the next one" onClick={() => { const v = box.current!.v; ACTS.find((x) => x.id === 'wrong')!.run!(v); v.focus(); }}>{[state.bad && `${state.bad} ${state.bad === 1 ? 'error' : 'errors'}`, state.warn && `${state.warn} ${state.warn === 1 ? 'warning' : 'warnings'}`].filter(Boolean).join(', ')}</button>}
         <span>{state.line}:{state.col}{state.picked ? ` (${state.picked} selected)` : ''}</span>
         {p.foot}
+        <span title="How its lines end">LF</span><span title="How its letters are kept">UTF-8</span>
+        <button type="button" title="What a line is set in by" onClick={dented}><Sheet size={15} />{dentName(state.dent)}</button>
+        <button type="button" className={`ck-lock${shutNow || p.still ? ' on' : ''}`} disabled={p.still} aria-pressed={shutNow || p.still} aria-label={p.still ? 'It can only be read' : shutNow ? 'Locked: open it to typing' : 'Lock it against typing'} title={p.still ? 'It can only be read' : shutNow ? 'Locked: open it to typing' : 'Lock it against typing'} onClick={lock}>{shutNow || p.still ? <Locked size={15} /> : <Open size={15} />}</button>
       </div>
     </div>
   );

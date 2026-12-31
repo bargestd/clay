@@ -30,7 +30,7 @@ export async function watchFiles(): Promise<void> {
   on = true;
   let last = Promise.resolve();
   (await platform()).files.watch(project().id || null, (all) => {
-    for (const c of all) { const f = /\/scripts\/([^/]+\.js)$/.exec(c.url)?.[1]; if (f) void import('./scripts/play').then((m) => m.scriptChanged(f)); }
+    for (const c of all) { const f = /\/scripts\/([^/]+\.(?:js|rs|wasm))$/.exec(c.url)?.[1]; if (f) void import('./scripts/play').then((m) => m.scriptChanged(f)); }
     const plugs = all.flatMap((c) => /\/plugins\/((?:[^/]+\/)?[^/]+)$/.exec(c.url)?.[1] ?? []);
     if (plugs.length) void import('./plugins/store').then((m) => m.pluginsChanged(plugs));
     const files = all.filter((c) => !c.gone && !isMine(c.url));

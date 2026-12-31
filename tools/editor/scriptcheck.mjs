@@ -7,20 +7,13 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { codeBox } from './codebox.mjs';
+import { codeBox, glb } from './codebox.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, ''), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 if ('build' in args) { execFileSync('cargo', ['build', '-q', '--offline', '--profile', 'native', '-p', 'clay-host'], { cwd: join(ROOT, 'wasm'), stdio: 'inherit' }); execFileSync('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], { cwd: ROOT, stdio: 'inherit' }); }
 const KEY = 's'.repeat(32), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; return ok; };
 const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f()) return true; await wait(50); } return false; };
-const glb = () => {
-  const f = new Float32Array([0, 0, 0, 3, 0, 0, 0, 4, 0]), j = JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], materials: [{ doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.8, 0.2, 0.1, 1], metallicFactor: 0 } }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }], buffers: [{ byteLength: f.byteLength }], bufferViews: [{ buffer: 0, byteLength: f.byteLength }],
-    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [3, 4, 0] }] }), t = Buffer.from(j.padEnd(Math.ceil(j.length / 4) * 4)), h = Buffer.alloc(20), k = Buffer.alloc(8);
-  [0x46546c67, 2, 28 + t.length + f.byteLength, t.length, 0x4e4f534a].forEach((x, i) => h.writeUInt32LE(x, 4 * i)); k.writeUInt32LE(f.byteLength, 0); k.writeUInt32LE(0x004e4942, 4);
-  return Buffer.concat([h, t, k, Buffer.from(f.buffer)]);
-};
 const tmp = await mkdtemp(join(tmpdir(), 'clay-script-')), P = join(tmp, 'projects/mine'), thing = (id, name, x, y) => ({ id, name, asset: 'imported/flag', x, y, dz: 0, turn: 0, scale: [1, 1, 1] });
 const guide = await readFile(join(ROOT, 'public/clay/scripts.md'), 'utf8'), ex = Object.fromEntries([...guide.matchAll(/```js (\S+)\n([\s\S]*?)\n```/g)].map((m) => [m[1], `${m[2]}\n`]));
 let host, browser;
@@ -35,7 +28,7 @@ try {
   await mkdir(join(P, 'assets')); await writeFile(join(P, 'assets/flag.glb'), glb());
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8'));
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, assetFiles: [{ id: 'imported/flag', name: 'flag', file: 'flag.glb', bytes: 300 }], assets: [thing('one', 'One', 0, 0), thing('door', 'Door', 60, 0), thing('stall', 'Stall', 0, 40), thing('bell', 'Bell', -60, 0)] }));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(9000);

@@ -32,6 +32,10 @@ pub struct Host {
     pub lives: Lives,
     /** what helps while a script is written */
     pub code: crate::code::Code,
+    /** scripts in Rust, built */
+    pub native: crate::native::Native,
+    /** Clay's own folder on this machine */
+    pub kept: PathBuf,
     pub far: Far,
     /** the desktop app this was started by, kept up to date */
     pub update: std::sync::Arc<Update>,
@@ -309,9 +313,19 @@ impl Host {
             l.sort();
             return Ok(Res::json(200, format!("[{}]", l.iter().map(|n| quote(n)).collect::<Vec<_>>().join(","))).with("Cache-Control", "no-store"));
         }
+        // (built by this machine's Rust: its owner's to start)
+        if let ([n, b], true, "POST") = (rest, scripts, r.method.as_str()) {
+            let Some(name) = n.strip_suffix(".rs").filter(|n| is_id(n) && b == "build") else { return no(404, "no such file") };
+            if r.far || !self.door.has_key(r) { return no(403, "a script in Rust is built on the computer the project is on, by its owner"); }
+            return Ok(Res::json(200, self.native.build(&self.root, &self.kept, &dir, name)?));
+        }
+        // (and what it was built to is only read)
+        if let ([n], true, true) = (rest, scripts, r.reads()) {
+            if n.strip_suffix(".wasm").is_some_and(is_id) { return match below(at, &format!("scripts/{n}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "it is not built yet") }; }
+        }
         if rest.len() > if scripts { 1 } else { 2 } { return no(404, "no such file"); }
         let good = match rest { [n] if scripts => is_script(n), [n] => n == "allowed.json", [p, f] => is_plugin(p) && (f == "plugin.json" || f == "main.js"), _ => false };
-        if !good { return no(400, if scripts { "a script's name is small letters, figures and dashes, and ends in .js" } else { "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes" }); }
+        if !good { return no(400, if scripts { "a script's name is small letters, figures and dashes, and ends in .js or .rs" } else { "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes" }); }
         let name = rest.join("/");
         if r.reads() { return match below(at, &format!("{what}/{name}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") }; }
         if r.body.len() > 1 << 20 { return no(413, "a script or a plugin is a megabyte at most"); }
@@ -323,6 +337,7 @@ impl Host {
                 let d = drop_onto(&f, onto);
                 // (a plugin's folder with nothing left in it goes too)
                 if let (Ok(true), [p, _]) = (&d, rest) { let _ = fs::remove_dir(dir.join(p)); }
+                if let (Ok(true), Some(n)) = (&d, name.strip_suffix(".rs").filter(|_| scripts)) { let _ = fs::remove_file(dir.join(format!("{n}.wasm"))); }
                 d
             }
             _ => return no(405, ""),
@@ -392,7 +407,7 @@ fn is_world(j: &J) -> bool { j.get("v").is_some_and(|v| v.is(1.0)) && ["settings
 fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') }
 pub fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
 fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
-pub fn is_script(s: &str) -> bool { s.strip_suffix(".js").is_some_and(|n| is_id(n)) }
+pub fn is_script(s: &str) -> bool { s.strip_suffix(".js").or(s.strip_suffix(".rs")).is_some_and(|n| is_id(n)) }
 /** who.what */
 fn is_plugin(s: &str) -> bool { s.split_once('.').is_some_and(|(a, b)| [a, b].iter().all(|p| is_id(p) && p.len() <= 40)) }
 /** small letters and figures, everything else between them a dash */

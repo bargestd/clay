@@ -37,14 +37,18 @@ reads nothing of the project, and works for a project on somebody else's machine
 
 ## Scripts in Rust and C++
 
-One small boundary with a version: a module gives `init`, `update`, `save`, `load`; the engine gives a table of functions; only numbers and
-places in the module's memory cross it. The same source then builds to wasm for the web, and to a library for other platforms.
+One small boundary with a version (`public/clay/clay.rs`, its end; `src/script/native.ts`, ours): a module gives `clay_start`, `clay_update`,
+`clay_save`, `clay_load` and a few more; Clay gives it ten functions; only numbers and places in the module's memory cross it. The same source then builds to wasm for the web, and to a library for other platforms.
 
-- **Rust** by the person's own rustup (`wasm32-unknown-unknown`). **C++** by [`zig c++`](https://ziglang.org/download/), 54 MB, MIT, fetched only
+- **Rust: done**, by the person's own rustup (`wasm32-unknown-unknown`): `scripts/<name>.rs`, built as it is saved (about a second), the `.wasm`
+  kept beside it so that nobody else needs Rust. One file, no packages, nothing taken in from the disk; only the machine's owner builds.
+  1,500 things moved each frame: 0.14 ms, 0.3 to 0.5 ms for the same in JavaScript (M3 Pro, 240 frames, a busy machine).
+- **C++: waits** for [`zig c++`](https://ziglang.org/download/), 54 MB, MIT, fetched only
   on a yes. Apple's clang cannot make wasm (tried). clay-host builds; the web only runs what is built.
 - A new build is swapped in as [Fyrox does it](https://fyrox-book.github.io/beginning/hot_reloading.html): `save`, a new module, `load`.
 - Turned down: [the component model](https://github.com/bytecodealliance/jco) (browsers need it translated), Emscripten (brings its own runtime).
-- To prove first: `zig c++` against the boundary, and what a limit on endless loops costs.
+- Still to prove: `zig c++` against the boundary, and what a limit on endless loops costs. No limit yet: such a loop stops the page, in either
+  language. Scripts for blocks are JavaScript only.
 
 ## Left open
 

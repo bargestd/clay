@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import { codeBox } from './codebox.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..'), KEY = 'c'.repeat(32), SHOTS = process.argv.find((a) => a.startsWith('--shots='))?.slice(8), tmp = await mkdtemp(join(tmpdir(), 'clay-code-')), P = join(tmp, 'projects/mine');
+setTimeout(() => { console.log('FAIL it did not end in two minutes'); host?.kill(); process.exit(1); }, 120000).unref();
 let bad = 0, host, browser; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; return ok; };
 const until = async (f, ms = 6000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 60)); } return false; };
 const DOOR = `import { Script, prop } from 'clay/script';
@@ -27,7 +28,7 @@ const XML = '<scheme name="Night shift" version="142" parent_scheme="Darcula"><c
 try {
   await cp(join(ROOT, 'templates/blank'), P, { recursive: true }); await mkdir(join(P, 'scripts'), { recursive: true });
   await writeFile(join(P, 'scripts/door.js'), DOOR); await writeFile(join(P, 'scripts/ease.js'), EASE); await writeFile(join(tmp, 'night.icls'), XML);
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok) => host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }));
   check((await fetch(`${base}/__code`)).status === 403, 'the help is for who holds the key');
   browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
@@ -55,7 +56,23 @@ try {
   await box.at.focus(); await page.keyboard.press(`${MOD}+s`); check(await until(async () => (await readFile(join(P, 'scripts/ease.js'), 'utf8')).includes('soften') && (await readFile(join(P, 'scripts/door.js'), 'utf8')).includes('soften')), 'both saved with the key');
   await box.at.focus(); await page.keyboard.press('Shift'); await page.waitForTimeout(60); await page.keyboard.press('Shift'); await pick.waitFor(); await page.keyboard.type('dupl'); check((await pick.locator('button').first().innerText()).includes('Duplicate'), 'Shift twice finds anything, and says its key'); await shot('6');
   const n = await box.lines.count(); await page.keyboard.press('Enter'); check(await until(async () => await box.lines.count() === n + 1), 'and does it'); await page.keyboard.press(`${MOD}+z`); check(await box.lines.count() === n, 'undone');
-  await page.keyboard.press(`${MOD}+f`); await page.locator('.cm-search').waitFor(); await shot('7'); await page.keyboard.press('Escape'); check(await until(async () => await page.locator('.cm-search').count() === 0), 'Escape shuts Find');
+  // Find and Replace, laid out as WebStorm's
+  const F = page.locator('.ck-find'), N = F.locator('.ck-n'), cnt = (t) => until(async () => (await N.innerText()).trim() === t), was = await box.text(), B = (name) => F.getByRole('button', { name, exact: true }), R = MOD === 'Meta' ? 'Meta+r' : 'Control+r';
+  await box.fill('// wing Wing\nconst wing = 1;\nconst Wing = "wing", WING = wing, wings = 2;\n'); await page.keyboard.press(R); await F.waitFor(); await page.waitForTimeout(150); await shot('7a');
+  await F.getByLabel('Search', { exact: true }).fill('wing'); check(await cnt('1/8'), 'Find counts what is found, and stands on the first') || console.log(await N.innerText()); await shot('7');
+  await page.keyboard.press('Enter'); const two = await cnt('2/8'); await page.keyboard.press('Shift+Enter'); check(two && await cnt('1/8'), 'Enter to the next, Shift Enter back');
+  await B('Capitals matter').click(); const caps = await cnt('1/5'); await B('Whole words').click(); check(caps && await cnt('1/4'), 'capitals, and whole words') || console.log(await N.innerText());
+  await B('Where to look').click(); await shot('7b'); await F.getByText('Neither in comments nor in texts').click(); check(await cnt('1/2') , 'and only in the code itself') || console.log(await N.innerText());
+  await B('Exclude').click(); check(await cnt('1/1') && await page.locator('.ck-out').count() === 1, 'one left out'); await B('Where to look').click(); await F.getByText('Anywhere').click(); await B('Whole words').click(); await B('Capitals matter').click(); check(/^\d\/7$/.test((await N.innerText()).trim()) || await cnt('7 results'), 'it stays left out');
+  await F.getByLabel('Replace', { exact: true }).fill('tail'); await B('Keep the capitals of what was there').click(); await B('Replace all').click();
+  check(await until(async () => await box.text() === '// tail Tail\nconst wing = 1;\nconst Tail = "tail", TAIL = tail, tails = 2;\n'), 'Replace all but that one, each with its capitals') || console.log(await box.text());
+  await B('As a pattern (regular expression)').click(); await F.getByLabel('Search', { exact: true }).fill('(\\w+) = (\\d)'); await F.getByLabel('Replace', { exact: true }).fill('$1 = $2$2'); await page.waitForTimeout(150); if ((await N.innerText()).trim() !== '1/2') await page.keyboard.press('Enter'); check(await cnt('1/2'), 'a pattern') || console.log(await N.innerText()); await B('Replace', true).click();
+  check(await until(async () => /const wing = 11;/.test(await box.text())) && await cnt('2/2'), 'one replaced by its pieces, and on to the next') || console.log(await box.text(), await N.innerText());
+  await F.getByLabel('Search', { exact: true }).fill('(('); check(await cnt('Not a pattern'), 'what is no pattern is said'); await B('As a pattern (regular expression)').click(); await F.getByLabel('Search', { exact: true }).fill('');
+  // under the code
+  await page.locator('.ck-foot').getByText('2 spaces').click(); await pick.waitFor(); await page.keyboard.press('Escape'); await page.getByLabel('Lock it against typing').click(); await box.at.focus(); await page.keyboard.type('zz'); check(!(await box.text()).includes('zz'), 'locked: nothing typed gets in'); await shot('7c'); await page.getByLabel('Locked: open it to typing').click();
+  await box.fill('function a() {\n  if (1) {\n    b();\n  }\n}\n'); await page.locator('.ck-foot').getByText('2 spaces').click(); await pick.getByText('Change the whole file to 4 spaces').click(); check(await box.text() === 'function a() {\n    if (1) {\n        b();\n    }\n}\n' && await page.locator('.ck-foot').getByText('4 spaces').count() === 1, 'the whole file set in by 4') || console.log(await box.text());
+  await page.locator('.ck-foot').getByText('4 spaces').click(); await pick.getByText('2 spaces').first().click(); await box.fill(was); await page.keyboard.press(`${MOD}+f`); await F.waitFor(); await page.keyboard.press('Escape'); check(await until(async () => await page.locator('.ck-search').count() === 0), 'Escape shuts Find');
 
   await page.locator('.ck-scheme').selectOption(''); await page.locator('.fr-inks').waitFor(); await page.waitForTimeout(400); await shot('8');
   await page.locator('input[type=file][accept*=icls]').setInputFiles(join(tmp, 'night.icls')); await page.getByRole('radio', { name: /Night shift/ }).waitFor();

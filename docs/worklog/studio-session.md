@@ -303,3 +303,15 @@ Asked for: writing scripts as in WebStorm, in its Cobalt colours, presets, Intel
 - The desktop app carries TypeScript's program for its own kind of machine (28 MB on disk). Intel Macs and Windows: not fetched yet, coloured only.
 - TypeScript left: all of `src/editor/code` (CodeMirror's objects, the page's messages; the XML is read by the browser's own reader).
 - Checks: `tools/editor/codecheck.mjs` (new, in `npm run check` as `code`), `scriptcheck`, `plugincheck`, clay-host's 17 tests.
+
+## 31 Dec 2026: scripts in Rust, and Find as in Kobina's WebStorm
+
+- `public/clay/clay.rs` is what a script uses; `wasm/clay-host/src/native.rs` builds it with the person's rustc; `src/script/native.ts` runs it as
+  any other script (`Run` does not know the difference). `Thing.give` and `take` carry many places at once; through the scripts' own faces it was
+  four times slower than now, and slower than JavaScript.
+- TypeScript left: `native.ts` and `give`/`take` (they hand over between the page's objects and the module's memory).
+- `src/editor/code/Find.tsx`: Find and Replace after his picture, over CodeMirror's search: where to look, Exclude, capitals kept, searched before.
+  Under the code: the scheme's dot, LF, UTF-8, what a line is set in by (read from the file), a lock.
+- `apps/desktop/out` is out of the type check: the app carries TypeScript's own `lib.dom.d.ts`, and two of it broke every event's type.
+- Two sessions building `dist-editor` at once break each other's checks: `CLAY_PAGE=<folder>` gives `codecheck`, `nativecheck` and `scriptcheck` another.
+- Checks: `tools/editor/nativecheck.mjs` (new, `native` in `npm run check`), `codecheck` (Find, set in, lock).

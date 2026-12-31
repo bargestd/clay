@@ -133,6 +133,12 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
     }
     if let Ok(l) = fs::read_dir(project.join("scripts")) {
         for n in l.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| crate::routes::is_script(n)) {
+            // (of one in Rust, what it was built to: what it was written as is nobody's to read)
+            let n = match n.strip_suffix(".rs") {
+                Some(b) if !project.join(format!("scripts/{b}.wasm")).is_file() => return Err((409, format!("the script {n} is not built: open it, put right what is wrong and save it"))),
+                Some(b) => format!("{b}.wasm"),
+                None => n,
+            };
             if let Some(from) = below(project, &format!("scripts/{n}")) { o.copy(&from, &format!("{at}project/scripts/{n}"))?; }
         }
     }
