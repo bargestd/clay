@@ -12,7 +12,7 @@ import { sign } from './carry.mjs';
 import { APPS } from './dmg.mjs';
 import { half, list } from './release.mjs';
 
-// (built here: an app packed before the key was made, as one on this disk may be, asks nobody)
+// (the updater under test is the one built here, whenever the app was packed)
 const HOST = join(import.meta.dirname, '../../wasm/target/native/clay-host'), REPO = 'bargestd/clay', TAG = 'update-demo', NEW = '9.9.9', { dmg, which } = APPS.find((a) => a.what === 'Tauri' && a.arch === process.arch);
 let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms) => { for (const t = Date.now(); Date.now() - t < ms;) { try { if (await f()) return true; } catch { /* not yet */ } await wait(500); } return false; };
@@ -25,6 +25,7 @@ try {
   // the app as people have it, out of its installer; and one that says it is newer
   const vol = join(tmp, 'vol'); for (const d of [vol, apps, disk]) mkdirSync(d);
   sh('hdiutil', 'attach', '-quiet', '-nobrowse', '-readonly', '-mountpoint', vol, dmg); try { sh('ditto', join(vol, 'Clay.app'), old); } finally { sh('hdiutil', 'detach', '-quiet', '-force', vol); }
+  sh('cp', HOST, join(old, 'Contents/Resources/clay/clay-host')); sign(old);
   sh('cp', '-cR', old, join(disk, 'Clay.app')); sh('plutil', '-replace', 'CFBundleShortVersionString', '-string', NEW, join(disk, 'Clay.app/Contents/Info.plist')); sign(join(disk, 'Clay.app'));
   sh('hdiutil', 'create', '-quiet', '-volname', 'Clay', '-fs', 'APFS', '-format', 'ULFO', '-srcfolder', disk, file);
   const was = version(old), key = 'd'.repeat(32), host = spawn(HOST, [`--root=${join(old, 'Contents/Resources/clay')}`, `--app=${old}`, '--kind=tauri', '--port=0', `--key=${key}`, `--home=${join(tmp, 'home0')}`, `--projects=${join(tmp, 'own0')}`], { stdio: ['pipe', 'pipe', 'inherit'] });

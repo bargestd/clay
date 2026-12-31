@@ -34,6 +34,34 @@ pub fn fetch(url: &str, most: u64, secs: u64, to: Option<&Path>, form: Option<&s
     if o.stdout.len() as u64 > most { return Err("it is too long".into()); }
     Ok(o.stdout)
 }
+/** a big file, however slow the line is and however often it drops: it goes on for as long as anything comes, from where it stopped, and so
+    does the next call with the same `to`. Whether it is the right one, the caller asks its sum */
+pub fn bring(url: &str, size: u64, to: &Path) -> Result<(), String> {
+    let have = || std::fs::metadata(to).map_or(0, |m| m.len());
+    let how = if loopback(url) { "=http" } else { "=https" };
+    let mut idle = 0;
+    loop {
+        let was = have();
+        if was == size { return Ok(()); }
+        if was > size { let _ = std::fs::remove_file(to); return Err("more came than there should be".into()); }
+        // (a minute with nothing at all is a line that is gone)
+        let o = Command::new("curl").args(["--silent", "--show-error", "--fail", "--location", "--user-agent", "clay", "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "60", "--continue-at", "-", "--proto", how, "--proto-redir", how])
+            .args(["--max-filesize", &size.to_string(), "--output"]).arg(to).arg("--").arg(url).stdin(Stdio::null()).output().map_err(|e| format!("curl: {e}"))?;
+        // (it ended as it should, and is not as long as it should be: another file)
+        if o.status.success() { return if have() == size { Ok(()) } else { let _ = std::fs::remove_file(to); Err("what came is not the file that was asked for: it was thrown away".into()) }; }
+        let why = String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("curl: ").to_string();
+        match o.status.code() {
+            // (it is not there, or it is longer than it should be: asking again changes nothing)
+            Some(22 | 63) => return Err(why),
+            // (this server cannot go on from the middle)
+            Some(33) => { let _ = std::fs::remove_file(to); }
+            _ => {}
+        }
+        idle = if have() > was { 0 } else { idle + 1 };
+        if idle == 8 { return Err(if why.is_empty() { "the line keeps dropping".into() } else { why }); }
+        std::thread::sleep(Duration::from_secs(1 << idle.min(5)));
+    }
+}
 fn hex(t: &str) -> Option<Vec<u8>> { let t = t.trim(); (!t.is_empty() && t.len() % 2 == 0 && t.is_ascii()).then(|| (0..t.len()).step_by(2).map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok()).collect())? }
 fn version(t: &str) -> Option<[u32; 3]> { let l: Vec<u32> = t.split('.').map(|n| n.parse().ok()).collect::<Option<_>>()?; l.try_into().ok() }
 fn run(what: &str, args: &[&std::ffi::OsStr]) -> Result<String, String> {
@@ -84,21 +112,23 @@ impl Update {
             u.sweep();
             let me = u.clone();
             // (not at once: the page comes first)
-            std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(if loopback(&me.feed) { 1 } else { 15 })); loop { if me.lock().auto { me.look(); } std::thread::sleep(Duration::from_secs(6 * 3600)); } });
+            std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(if loopback(&me.feed) { 1 } else { 15 })); loop { if me.lock().auto { me.look(); } let failed = me.lock().stage == "failed"; std::thread::sleep(Duration::from_secs(if failed { 1800 } else { 6 * 3600 })); } });
         }
         u
     }
     fn lock(&self) -> MutexGuard<'_, At> { self.at.lock().unwrap_or_else(|e| e.into_inner()) }
     fn folder(&self) -> PathBuf { self.home.join("updates") }
+    fn part(&self, n: &New) -> PathBuf { self.folder().join(format!("{}.dmg", n.sum.chars().filter(char::is_ascii_hexdigit).take(64).collect::<String>())) }
     /** what an update that was broken off left beside the app: only what carries this program's own mark */
     fn sweep(&self) {
         for e in self.app.parent().and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten() { if e.file_name().to_string_lossy().starts_with(LEFT) { let _ = std::fs::remove_dir_all(e.path()); } }
-        let _ = std::fs::remove_dir_all(self.folder());
     }
     /** is there a newer one: and if so it is fetched and made ready */
     pub fn look(&self) {
         { let mut g = self.lock(); if g.busy || g.ready.is_some() || !self.off.is_empty() { return; } g.busy = true; g.stage = "looking"; g.why.clear(); g.new = None; }
         let r = self.get();
+        // (what came so far stays for the next look; what is done with goes)
+        if r.is_ok() { let _ = std::fs::remove_dir_all(self.folder()); }
         let mut g = self.lock();
         g.busy = false;
         match r {
@@ -106,7 +136,6 @@ impl Update {
             Ok(Some(p)) => { g.ready = Some(p); g.stage = "ready"; }
             Err(e) => { eprintln!("update: {e}"); g.stage = "failed"; g.why = e; }
         }
-        let _ = std::fs::remove_dir_all(self.folder());
     }
     fn get(&self) -> Result<Option<PathBuf>, String> {
         let list = fetch(&self.feed, 1 << 20, 60, None, None)?;
@@ -114,10 +143,11 @@ impl Update {
         let Some(new) = read(&list, &String::from_utf8_lossy(&sig), &self.key, &self.now, &self.which)? else { return Ok(None) };
         { let mut g = self.lock(); g.stage = "getting"; g.new = Some(new.clone()); }
         std::fs::create_dir_all(self.folder()).map_err(|e| e.to_string())?;
-        let dmg = self.folder().join("new.dmg");
-        // (at a quarter of a megabyte a second it still comes)
-        fetch(&new.url, new.size, 120 + new.size / 250_000, Some(&dmg), None)?;
-        if std::fs::metadata(&dmg).map(|m| m.len()).ok() != Some(new.size) || sum(&dmg).ok().as_deref() != Some(&*new.sum) { return Err("what came is not what the list names: it was thrown away".into()); }
+        let dmg = self.part(&new);
+        // (what came of this one before is gone on with; of any other, nothing is kept)
+        for e in std::fs::read_dir(self.folder()).into_iter().flatten().flatten() { if e.path() != dmg { let _ = std::fs::remove_file(e.path()); } }
+        bring(&new.url, new.size, &dmg)?;
+        if sum(&dmg).ok().as_deref() != Some(&*new.sum) { let _ = std::fs::remove_file(&dmg); return Err("what came is not what the list names: it was thrown away".into()); }
         self.unpack(&dmg, &new.version).map(Some)
     }
     /** beside the app, so that taking its place is one rename */
@@ -174,7 +204,7 @@ impl Update {
         } else if !r.reads() { return Err((405, String::new())); }
         let g = self.lock();
         let (v, notes, size) = g.new.as_ref().map_or(("", "", 0), |n| (&n.version, &n.notes, n.size));
-        let got = if g.stage == "getting" { std::fs::metadata(self.folder().join("new.dmg")).map_or(0, |m| m.len()) } else { 0 };
+        let got = g.new.as_ref().filter(|_| g.stage == "getting").map_or(0, |n| std::fs::metadata(self.part(n)).map_or(0, |m| m.len()));
         Ok(Res::json(200, format!("{{\"can\":{},\"now\":{},\"stage\":{},\"why\":{},\"version\":{},\"notes\":{},\"got\":{got},\"size\":{size},\"auto\":{}}}", self.off.is_empty(), quote(&self.now), quote(g.stage), quote(if self.off.is_empty() { &g.why } else { &self.off }), quote(v), quote(notes), g.auto)).with("Cache-Control", "no-store"))
     }
 }
@@ -182,6 +212,34 @@ impl Update {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /** a server that breaks off after some bytes, each time: all of it comes in the end, in order; and what is not there is said at once */
+    #[test]
+    fn a_line_that_drops() {
+        use std::io::{BufRead, BufReader, Write};
+        let whole: Vec<u8> = (0..50_000u32).map(|i| (i % 251) as u8).collect();
+        let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}/", on.local_addr().unwrap());
+        let give = whole.clone();
+        std::thread::spawn(move || for s in on.incoming() {
+            let mut s = s.unwrap();
+            let (mut from, mut there) = (0, true);
+            for l in BufReader::new(s.try_clone().unwrap()).lines().map_while(Result::ok).take_while(|l| !l.is_empty()) {
+                if l.starts_with("GET /none") { there = false; }
+                if let Some(f) = l.to_lowercase().strip_prefix("range: bytes=") { from = f.trim_end_matches('-').parse().unwrap(); }
+            }
+            if !there { let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"); continue; }
+            let left = give.len() - from;
+            let _ = s.write_all(format!("HTTP/1.1 206 Partial Content\r\ncontent-range: bytes {from}-{}/{}\r\ncontent-length: {left}\r\n\r\n", give.len() - 1, give.len()).as_bytes());
+            let _ = s.write_all(&give[from..give.len().min(from + 20_000)]);
+        });
+        let to = std::env::temp_dir().join(format!("clay-bring-{}", std::process::id()));
+        std::fs::write(&to, &whole[..7]).unwrap();
+        bring(&at, whole.len() as u64, &to).unwrap();
+        assert!(std::fs::read(&to).unwrap() == whole);
+        let _ = std::fs::remove_file(&to);
+        assert!(bring(&format!("{at}none"), 9, &to).unwrap_err().contains("404"));
+        let _ = std::fs::remove_file(&to);
+    }
     use ring::signature::KeyPair;
     #[test]
     fn only_what_is_signed_and_newer() {

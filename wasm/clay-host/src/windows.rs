@@ -24,7 +24,7 @@ fn shell(home: &Path) -> Result<PathBuf, No> {
         let (zip, files) = (new.join("electron.zip"), new.join("files"));
         // (a check's own server, on this machine alone, may stand in for GitHub: what comes is held to the same sum)
         let url = std::env::var("CLAY_WINDOWS_FROM").ok().filter(|u| update::loopback(u)).unwrap_or(format!("https://github.com/electron/electron/releases/download/v{ELECTRON}/electron-v{ELECTRON}-win32-x64.zip"));
-        update::fetch(&url, BYTES, 120 + BYTES / 250_000, Some(&zip), None).map_err(|e| (502, format!("Electron's files for Windows could not be fetched: {e}")))?;
+        update::bring(&url, BYTES, &zip).map_err(|e| (502, format!("Electron's files for Windows could not be fetched: {e}")))?;
         if update::sum(&zip).ok().as_deref() != Some(SUM) { return Err((502, "what came is not Electron's file for Windows: it was thrown away".into())); }
         fs::create_dir(&files).map_err(io_no(&files))?;
         // (the system's own: on a Mac and on Windows tar opens a zip, elsewhere unzip does)
