@@ -1,6 +1,6 @@
 [package]
 name = "clay-host"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "The editor's back end as one file: serves the built editor and a project's files on this machine, saves only onto the version that was read, tells the page of files that change, and runs the tools that bake (docs/research/studio D2)"
 license = "MIT"
