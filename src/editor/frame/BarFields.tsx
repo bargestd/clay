@@ -94,12 +94,14 @@ function firsts(items: Items, out: (SelectItem | SliderItem)[] = []): (SelectIte
   }
   return out;
 }
-function Main({ e, build }: { e: EntityBase; build: (e: EntityBase) => Items }) {
-  return <>{firsts(build(e)).map((it, k) => (it.type === 'select' && it.kinds ? <KindButton key={it.kinds} tool={it.kinds} value={it.value} onChange={it.onChange} /> :
+const Main = ({ e, build }: { e: EntityBase; build: (e: EntityBase) => Items }) => <ItemFields items={build(e)} />;
+/** the first few choices and numbers among `items`, as fields of the bar */
+export function ItemFields({ items }: { items: Items }) {
+  return <>{firsts(items).map((it, k) => (it.type === 'select' && it.kinds ? <KindButton key={it.kinds} tool={it.kinds} value={it.value} onChange={it.onChange} /> :
     <label key={it.key ?? `${it.label}${k}`} className="to-field" title={it.hint}>
       <span>{it.label}{it.type === 'slider' && it.suffix?.trim() ? ` (${it.suffix.trim()})` : ''}</span>
       {it.type === 'select' ? <select value={it.value} onChange={(ev) => it.onChange(ev.target.value)}>{it.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-        : <Ranged label={it.label} undo={it.history ?? it.label} value={it.value} min={it.min} max={it.max} step={it.step} digits={it.precision} onChange={it.onChange} />}
+        : <Ranged label={it.label} undo={it.history === false ? undefined : it.history ?? it.label} value={it.value} min={it.min} max={it.max} step={it.step} digits={it.precision} onChange={it.onChange} />}
     </label>
   ))}</>;
 }

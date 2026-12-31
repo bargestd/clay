@@ -11,6 +11,7 @@ import { game } from '../game';
 import { host } from '../host';
 import { Share } from '../live/Share';
 import { useRoom } from '../live/room';
+import { openPlugins } from '../plugins/Plugins';
 import { PlayScripts, openScripts } from '../scripts/Scripts';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
 import { useTools } from '../tools';
@@ -93,7 +94,7 @@ function newMenu(): MenuSection[] {
       ...(game().plays ? [act('graphs', 'Graphs', 'graphs', openGraphs),
         act('tables', 'Tables', 'tables', openTables),
         act('panels', 'Panels', 'panels', openPanels)] : []),
-      ...(game().scripts ? [act('scripts', 'Scripts', 'graphs', () => openScripts())] : []),
+      ...(game().scripts ? [act('scripts', 'Scripts', 'graphs', () => openScripts()), act('plugins', 'Plugins', 'fr.plug', () => openPlugins())] : []),
       act('faults', 'Errors', 'faults', openFaults),
     ] },
   ];

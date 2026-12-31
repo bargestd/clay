@@ -102,3 +102,8 @@ export function dockTabIndex(): ReadonlyMap<string, DockTab> {
   cached ??= tabsById(buildDockTabs());
   return cached;
 }
+/** Accra Flight: a tab that comes and goes while the editor is open (a plugin's panel, src/editor/plugins). The dock is told by `install` */
+export function setDockTab(id: string, tab: Omit<DockTab, 'id'> | null): void {
+  const all = dockTabIndex() as Map<string, DockTab>;
+  if (tab) all.set(id, { ...tab, id, Component: docked(id, tab.title, tab.icon, tab.Component) }); else all.delete(id);
+}

@@ -69,6 +69,9 @@ try {
   check((await (await ama.ask('/__projects/two-hands/scripts')).json()).join() === 'fan.js,lamp.js' && await (await yaw.ask('/__projects/two-hands/scripts/lamp.js')).text() === 'b', 'everybody has those that are there');
   check(await put(adm, 'lamp.js', 'z', sum('a')) === 409 && await put(adm, 'Bad Name.js', 'z') === 400 && await put(adm, 'x.html', 'z') === 400, 'never over what somebody else changed since, nor under any name');
   check(await put(ama, 'fan.js', '', sum('c'), 'DELETE') === 403 && await put(adm, 'fan.js', '', sum('c'), 'DELETE') === 200 && await code(ama, '/__projects/two-hands/scripts/fan.js') === 404, 'and taken out by an admin alone');
+  const plug = (who, name, onto = '', method = 'POST') => who.ask(`/__projects/two-hands/plugins/${name}`, { method, body: method === 'POST' ? '{}' : undefined, headers: { 'x-onto': onto } }).then((r) => r.status);
+  check(await plug(ama, 'ama.row/main.js') === 403 && await plug(ama, 'allowed.json') === 403 && await plug(yaw, 'allowed.json') === 403 && await plug(ama, '%2e%2e/PLUGINS/allowed.json') !== 200 && await plug(adm, 'ama.row/plugin.json') === 200 && await plug(adm, 'allowed.json') === 200, 'plugins too are put in and allowed by admins and owners alone');
+  check(await (await ama.ask('/__projects/two-hands/plugins')).text() === '["ama.row"]' && await plug(ama, 'ama.row/plugin.json', sum('{}'), 'DELETE') === 403, 'and are there for everybody');
   check((await root.do('expel', { id: 'owner' })).code === 404 && (await boss.do('expel', { id: root.id })).code === 200 && (await boss.do('expel', { id: adm.id })).code === 200, 'nobody takes out whoever is at the machine itself, who can take out anybody');
 
   // claims

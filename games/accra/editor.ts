@@ -75,15 +75,15 @@ import { fuelModule } from '../../src/editor/modules/fuel';
 import { streetPathsModule } from '../../src/editor/modules/streetPaths';
 import { selectionModule } from '../../src/editor/selection';
 import { modelsModule } from '../../src/editor/modules/models';
-import { loadExtensions } from '../../src/editor/extensions';
+import { loadBuiltIn } from '../../src/editor/plugins/builtin';
 import { registerAdam } from '../../src/editor/human/clay';
 
 function register(): void {
   setPanes(PANES);
   // (a road's edit laid out on the city as it is made: the dev server's)
   startRoadLive();
-  // extensions first: they add fields to the settings rows made below (src/editor/extensions.ts)
-  loadExtensions();
+  // the plugins that come with Clay first: they add fields to the settings rows made below
+  loadBuiltIn();
   // (first: while a model is edited where it stands, a press on the view is the model editor's: src/editor/model)
   registerAccra(modelsModule());
   registerAccra(settingsModule(skyRow()));

@@ -88,6 +88,13 @@ try {
   await same('read', 'GET', q1); await same('written on', 'POST', q1, { body: two, heads: { 'x-onto': sha(one) } }); await same('late', 'POST', q1, { body: one, heads: { 'x-onto': sha(one) }, words: true });
   await same('listed', 'GET', `${p}/scripts`); await same('one that is not there', 'GET', `${p}/scripts/none.js`, { words: true }); await same('of no project', 'GET', '/__projects/none/scripts', { words: true });
   await same('deleted late', 'DELETE', q1, { heads: { 'x-onto': sha(one) }, words: true }); await same('deleted', 'DELETE', q1, { heads: { 'x-onto': sha(two) } }); await same('none again', 'GET', `${p}/scripts`);
+  const g = `${p}/plugins`, held = (x) => ({ heads: { 'x-onto': x }, words: true });
+  await same('no plugins yet', 'GET', g);
+  for (const f of ['ama.js', 'ama/main.js', 'Ama.row/main.js', 'ama.row.x/main.js', 'ama.row/other.js', 'ama.row/plugin.json/x', '..%2f..%2fworld.json', 'world.json', `${'a'.repeat(41)}.row/main.js`]) for (const m of ['GET', 'POST', 'DELETE']) await same(`a plugin's file of a wrong name (${f})`, m, `${g}/${f}`, { ...(m === 'POST' ? { body: one } : {}), ...held('') });
+  await same('its code alone', 'POST', `${g}/ama.row/main.js`, { body: one, ...held('') }); await same('is no plugin yet', 'GET', g);
+  await same('its manifest', 'POST', `${g}/ama.row/plugin.json`, { body: '{}', ...held('') }); await same('now it is', 'GET', g); await same('read', 'GET', `${g}/ama.row/main.js`, { words: true });
+  await same('written late', 'POST', `${g}/ama.row/main.js`, { body: two, ...held('') }); await same('what is allowed', 'POST', `${g}/allowed.json`, { body: '{}', ...held('') }); await same('is not in the list', 'GET', g);
+  await same('its code out', 'DELETE', `${g}/ama.row/main.js`, held(sha(one))); await same('and its manifest', 'DELETE', `${g}/ama.row/plugin.json`, held(sha('{}'))); await same('no plugins again', 'GET', g);
   await same('another site', 'POST', '/__projects', { body: { name: 'z' }, heads: { 'sec-fetch-site': 'cross-site' } });
   for (const w of ['tables', 'screens', 'other', '']) await same('the tables', 'GET', `/__engine/${w}`, { words: true });
   for (const [w, body] of [['tables', { file: 'b.table.json', data: { n: 1, l: [], o: {}, t: 'é\n', d: [[1, 2], { a: null }] } }], ['tables', { file: 'c.table.json', data: [1] }], ['tables', { file: 'b.table.json', drop: true }], ['tables', { file: 'b.table.json', drop: true }], ['tables', { file: '../x.table.json', data: {} }],

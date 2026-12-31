@@ -398,6 +398,14 @@ export default (clay: Clay) => {
 - **Proved 31 Dec 2026** (`tools/host/jailcheck.mjs`): code in a worker, made inside a closed frame, cannot reach the network, our host, our storage or our page. Fourteen ways were tried, in Chromium, Electron and the web view Tauri uses on a Mac. From an open page the same tries arrive. Not tried: Windows and Linux.
 - **Decided from it:** a community plugin's code runs only in that worker. Its window is described with the same items as our own Properties and drawn by Clay, not a page of its own: a page can still send itself to another address or open a call, which a worker cannot. This replaces "their window in a closed frame".
 
+- **Built 31 Dec 2026** (`src/plugin`, `src/editor/plugins`; proof `tools/editor/plugincheck.mjs`). What came out different from the above:
+  - `main.js` is the one code file, and `adds`, `main` and `ui` are gone: what a plugin adds is known when it adds it. An id is always who and what: `ama.row`.
+  - A project's plugins are files in it (`plugins/<id>`). Which run, and what each may do, is in `plugins/allowed.json`, written by admins and owners only. A new version that asks for more waits until it is allowed.
+  - **Every plugin is shut in until an admin or an owner trusts it, those of one's own project too.** Trusting is a button pressed twice. (It said: those of your own project are trusted.)
+  - The reference (`public/clay/plugin.d.ts`) is written by hand beside the code; the guide's examples are run by the check, word for word.
+  - The plants are a plugin that comes with Clay. They also use the editor's own hooks (`clay.internal`), which no other plugin is given: their rows, brushes and pictures go deeper than the open API does.
+  - Not built: other kinds of thing than placed models (roads, lights, blocks) in `clay.world`; the Plugins window in the city; a place to find plugins; a list of the API's parts that must be reviewed when it changes.
+
 ### D11. Setup
 
 ```
@@ -441,7 +449,7 @@ Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and 
 | **6** ✓ 31 Dec | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
 | **7** *(built)* | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
 | **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |
-| **9** | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |
+| **9** *(built)* | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |
 | **10** | **Give it out.** Signing, updates, installers | M | a fresh Mac and a fresh Windows PC install and update it |
 | **11** | **The website and its docs** (D12) | L | somebody who has never seen Clay goes from the front page to a project of their own, and finds the call they need, without asking anybody |
 

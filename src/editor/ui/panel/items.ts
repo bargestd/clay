@@ -29,8 +29,8 @@ export interface SectionItem extends Base { type: 'section'; title: string; open
 export interface SubItem extends Base { type: 'sub'; title: string; items: Items }
 export interface SliderItem extends Base {
   type: 'slider'; label: string; value: number; min: number; max: number; step?: number;
-  /** the undo step a drag opens (default: the label) */
-  history?: string;
+  /** the undo step a drag opens (default: the label; false: none, for what is not of the world) */
+  history?: string | false;
   /** what it does: its label's tooltip (every field's `hint` is; Kobina, 18 Oct 2026: descriptions as tooltips) */
   hint?: string;
   /** its unit: after the number in Kobina's scrub field (a range of few steps: src/editor/ui/ScrubField.tsx
@@ -50,7 +50,7 @@ export interface CheckItem extends Base { type: 'check'; label: string; value: b
 /** (`kinds`: a tool whose kinds these are, src/editor/frame/kinds.ts: picture tiles in a pane, a button with the kind's icon in the options bar) */
 export interface SelectItem extends Base { type: 'select'; label: string; value: string; options: Option[]; hint?: string; kinds?: string; onChange(v: string): void }
 export interface ColorItem extends Base { type: 'color'; label: string; value: string; onChange(v: string): void }
-export interface TextItem extends Base { type: 'text'; label: string; value: string; history?: string; onChange(v: string): void }
+export interface TextItem extends Base { type: 'text'; label: string; value: string; history?: string | false; onChange(v: string): void }
 export interface ButtonItem extends Base { type: 'button'; label: ReactNode; title?: string; active?: boolean; onClick(): void }
 /** buttons side by side */
 export interface ButtonsItem extends Base { type: 'buttons'; items: ButtonItem[] }

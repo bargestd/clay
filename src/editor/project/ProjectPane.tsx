@@ -7,6 +7,7 @@ import { formatBytes } from '@sculptor/modules/assets/assetPath';
 import { Icon } from '@sculptor/ui/icons';
 import type { AssetFile } from '../../data/worldEdits';
 import { Pic } from '../frame/Pic';
+import { takeFile, useAccepts } from '../plugins/parts';
 import { armTool } from '../toolAvailability';
 import { useTools } from '../tools';
 import { allowSources } from './drive';
@@ -36,7 +37,8 @@ export function ProjectPane() {
   const place = (id: string) => { useTools.getState().set({ assetId: id }); armTool('place.asset', 'Place Asset'); };
   const where = (id: string) => { const s = useEditor.getState(); s.select(Object.values(s.entities).filter((e) => (e.data.model || e.data.assetId) === id).map((e) => e.id)); };
   const named = (to: string | null) => { if (row && to) rename(row.id, to); setNaming(null); };
-  const bring = async (l: FileList | null) => { for (const x of Array.from(l ?? [])) try { setAt(await bringIn(x)); } catch (e) { say(`${x.name} not imported: ${(e as Error).message}`); } };
+  const accepts = useAccepts();
+  const bring = async (l: FileList | null) => { for (const x of Array.from(l ?? [])) try { if (!(await takeFile(x))) setAt(await bringIn(x)); } catch (e) { say(`${x.name} not imported: ${(e as Error).message}`); } };
   const links = own.filter((r) => r.file?.link), waits = own.some((r) => state[r.id] === 'ask');
   const act = (icon: string, label: string, title: string, run: () => void, off = false) => <button type="button" className="fr-ib" aria-label={label} title={title} disabled={off || !!busy} onClick={run}><Icon name={icon} size={14} /></button>;
   const line = (r: Row): ReactNode => {
@@ -55,7 +57,7 @@ export function ProjectPane() {
       {waits && <p className="pj-n pj-top">The browser asks again before it reads your drive on a new day.<button type="button" className="fr-bt" onClick={() => void allowSources().then(look)}>Allow it</button></p>}
       <div className="pj-l su-thin" role="listbox" aria-label="The project's files">
         <h3>Files<button type="button" className="fr-ib" aria-label="Import a file" title="Import a .glb or .gltf" onClick={() => pickFile.current?.click()}><Icon name="plus" size={13} /></button></h3>
-        <input ref={pickFile} type="file" accept=".glb,.gltf" multiple hidden onChange={(e) => { void bring(e.target.files); e.target.value = ''; }} />
+        <input ref={pickFile} type="file" accept={accepts} multiple hidden onChange={(e) => { void bring(e.target.files); e.target.value = ''; }} />
         {own.map(line)}
         {!own.length && <p className="pj-n">No files of its own yet. Take some from Drive.</p>}
         {used.length > 0 && <h3>From the library</h3>}

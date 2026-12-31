@@ -54,7 +54,7 @@ export interface HistorySliderProps {
    * Depth are both "Car park size" — where the shared name says what an undo
    * would actually put back.
    */
-  readonly history?: string;
+  readonly history?: string | false;
 }
 
 export function HistorySlider({
@@ -75,7 +75,7 @@ export function HistorySlider({
       max={max}
       step={step}
       onChange={onChange}
-      onEditStart={() => pushHistory(history ?? label)}
+      onEditStart={() => { if (history !== false) pushHistory(history ?? label); }}
     />
   );
 }

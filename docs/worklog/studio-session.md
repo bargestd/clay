@@ -147,3 +147,18 @@ Next: step 9, plugins.
 
 `tools/host/jailcheck.mjs` (row `jail`): a hostile plugin shut in a worker inside a closed frame, against a server that counts what arrives, in Chromium, Electron and WKWebView (by a few lines of Swift). Each is tried from an open page first, so that a check that counts nothing cannot pass. Nothing arrived. In Apple's view it can open a cache, but one of its own with nothing of ours in it.
 Not tried: Tauri's own window, WebView2 on Windows, WebKitGTK on Linux.
+
+## Step 9, plugins: built
+
+- `src/plugin`: what a plugin is given (`face.js`), the closed frame and worker it runs in (`frame.ts`; the jail check runs these very texts), starting, stopping and permissions (`run.ts`), its files (`files.ts`). It knows nothing of the editor.
+- `src/editor/plugins`: what each call does (`host.ts`), which run (`store.ts`), the window (`Plugins.tsx`), panels and tool options (`Pane.tsx`), those that come with Clay (`builtin.ts`: the plants).
+- `public/clay/plugins.md` and `plugin.d.ts`: the guide and the reference, shown in the window; the website will take them from there. The guide's three examples are run as printed.
+- An edit by a plugin goes through the rows as a person's does: one undo step, all of it or none.
+- Reused: the Scripts window's code box, guide and list; Properties items; the dock's tabs; the file watch; the brushes' strokes.
+- Found and fixed: a plugin said "got it" before it ran, so one that hung was never stopped. `draw.ts` and the path kinds loaded each other in a ring that held by luck; what they register is now in `drawKinds.ts`, which loads nothing.
+- Proof: `plugincheck.mjs` (a thief, a loop, a flood, a forged message, one asking for more), `plantscheck.mjs` (the plants in the city), and lines in `livecheck` and `samecheck`.
+
+TypeScript left: it runs people's own JavaScript and hands messages over; the window.
+Not measured: the editor's frame rate with many plugins. Not tried: a plugin's edit while two people build; a real site over the network.
+Seen, not this step's: `mergecheck` ends with six of the railway's clearances changed (`rail.made.clear`) and a station's fields in another order.
+Next: step 10.

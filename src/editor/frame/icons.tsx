@@ -5,12 +5,13 @@ import { Building2, BusFront, Camera, Fuel, House, Landmark, Route, TrainFront, 
 import { registerIcon, type IconProps } from '@sculptor/ui/icons';
 import { GLYPHS } from './glyphs';
 
-const glyph = (d: string) => function Glyph({ size = 16, color = 'currentColor', strokeWidth = 1.6, className }: IconProps) {
+export const glyph = (d: string) => function Glyph({ size = 16, color = 'currentColor', strokeWidth = 1.6, className }: IconProps) {
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 };
 
 export function registerFrameIcons(): void {
   for (const [k, d] of Object.entries(GLYPHS)) registerIcon(`g:${k}`, glyph(d));
+  registerIcon('fr.plug', glyph('M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'));
   registerIcon('sculpt.erosion', glyph(GLYPHS.erosion));
   registerIcon('place.water', Waves);
   // (the Assets window's: a kind of thing each, where Clay's catalogue has emoji)

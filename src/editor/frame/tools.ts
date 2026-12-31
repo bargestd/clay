@@ -7,7 +7,6 @@ import type { ToolId } from '@sculptor/core/types';
 import { hasIcon } from '@sculptor/ui/icons';
 import { toolButtonList } from '../extensions';
 import { game } from '../game';
-import { labelParts } from '../toolKeys';
 
 export interface ToolInfo { name: string; icon?: string; hint?: string }
 
@@ -156,7 +155,7 @@ export function toolInfo(id: string): Required<Pick<ToolInfo, 'name' | 'icon'>> 
   const t = INFO[id];
   if (t) return { name: t.name, icon: t.icon ?? id, hint: t.hint };
   const b = toolButtonList().find((x) => x.id === id);
-  if (b) { const p = labelParts(b.label, id); return { name: p.name, icon: b.icon, hint: p.hint }; }
+  if (b) return { name: b.name, icon: b.icon, hint: b.hint };
   const n = id.split('.').reverse().join(' ');
   return { name: n[0].toUpperCase() + n.slice(1), icon: hasIcon(id) ? id : 'select' };
 }
@@ -193,10 +192,10 @@ export const TOOLBOX: (string | Family | null)[] = [
     ['Light', ['place.light']], ['Power', kindsOf('place.powerline')], ['Substations', kindsOf('place.substation')], ['Effects', ['place.fx']], ['For the game', ['place.trigger']], ['Names and flags', ['place.text', 'area.draw', 'place.flag']]] },
   null, 'place.asset', 'place.sound',
 ];
-/** the tools an extension brings: shown when it has (the plants, src/editor/ext/plants) */
+/** the tools a plugin that comes with Clay brings: shown when it has (the plants, src/editor/ext/plants) */
 const EXT = new Set(['place.plant', 'paint.plant']);
 /** it is one of the tools of what is open (src/editor/game.ts), and there if an extension brings it */
-export const added = (id: string): boolean => (game().tools?.has(baseOf(id)) ?? true) && (!EXT.has(id) || toolButtonList().some((b) => b.id === id));
+export const added = (id: string): boolean => (id.startsWith('plugin:') ? toolButtonList().some((b) => b.id === id) : (game().tools?.has(baseOf(id)) ?? true) && (!EXT.has(id) || toolButtonList().some((b) => b.id === id)));
 const PLACED = new Set(TOOLBOX.flatMap((x) => (x === null ? [] : typeof x === 'string' ? [x] : x.groups.flatMap((g) => g[1]))).map(baseOf));
 /** what extensions add that no family holds */
 export const loose = (): string[] => toolButtonList().map((b) => b.id as string).filter((id) => !PLACED.has(id) && added(id));

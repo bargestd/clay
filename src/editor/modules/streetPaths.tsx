@@ -36,7 +36,8 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, teardown, type AccraModule } from '../accra';
-import { addDrawTool, type Pt } from '../draw';
+import type { Pt } from '../draw';
+import { addDrawTool } from '../drawKinds';
 import { definePath } from '../pathKind';
 import { host } from '../host';
 import { pickPoint } from '../pick';

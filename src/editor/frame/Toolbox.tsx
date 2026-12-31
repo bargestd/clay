@@ -18,6 +18,7 @@ import { keyHere } from './docKeys';
 import { openWide, setFrame, setLastTool, useFrame, useOpenNow } from './prefs';
 import { KINDS, baseOf, kindNow } from './kinds';
 import { useTools } from '../tools';
+import { useAdded } from '../extensions';
 import { ADAM, TOOLBOX, added, familyId, familyOf, loose, toolInfo } from './tools';
 
 /** a click on a tool: Assets, Sounds and the buildings show what there is to place first, the rest are in hand at once */
@@ -178,6 +179,7 @@ export function Palette({ items, className = '', off }: { items: PItem[]; classN
 const ADAM_ROW = { name: 'People (Adam)', icon: 'chm.human', hint: 'the game\'s people and characters, made and edited in a tab of their own' };
 
 export function Toolbox() {
+  useAdded((s) => s.n);
   useKeys((s) => s.set);
   const tool = useEditor((s) => (s.navMode ? null : s.activeTool as string));
   const now = useTools();

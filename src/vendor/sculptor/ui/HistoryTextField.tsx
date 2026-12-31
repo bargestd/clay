@@ -52,7 +52,7 @@ export interface HistoryTextFieldProps {
    * exception this shipped for: the label over the box says what it holds, and
    * an undo entry wants to say what the author DID — "Rename".
    */
-  readonly history?: string;
+  readonly history?: string | false;
   readonly placeholder?: string;
 }
 
@@ -70,7 +70,7 @@ export function HistoryTextField({
       value={value}
       placeholder={placeholder}
       onChange={onChange}
-      onEditStart={() => pushHistory(history ?? label)}
+      onEditStart={() => { if (history !== false) pushHistory(history ?? label); }}
     />
   );
 }

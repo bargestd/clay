@@ -28,10 +28,10 @@ export function NameNew({ issue, example, note = 'Its name, as graphs and code c
   );
 }
 /** pressed twice */
-export function Sure({ label, run, children }: { label: string; run(): void; children?: ReactNode }) {
+export function Sure({ label, ask = 'Press again to delete', run, children }: { label: string; ask?: string; run(): void; children?: ReactNode }) {
   const [sure, setSure] = useState(false);
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 3000); return () => clearTimeout(t); }, [sure]);
-  return <button type="button" className="en-btn danger" onClick={() => { if (sure) { setSure(false); run(); } else setSure(true); }}>{children}{sure ? 'Press again to delete' : label}</button>;
+  return <button type="button" className="en-btn danger" onClick={() => { if (sure) { setSure(false); run(); } else setSure(true); }}>{children}{sure ? ask : label}</button>;
 }
 export function FileBar<T>({ files, hint }: { files: Files<T>; hint: string }) {
   const s = files.use();

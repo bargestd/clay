@@ -29,6 +29,7 @@ import type { HullHoleRec } from '../../shore/boats';
 import { drawnAsset, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
 import { canFloat as floats } from '../../render/assetGeo';
 import { exportOrigin } from '../exportGlb';
+import { takeFile, useAccepts } from '../plugins/parts';
 import { bringIn } from '../project/files';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { KIT_DEFS } from '../../render/kit/models';
@@ -449,12 +450,13 @@ export function useLibraryItems(): BrowseItem[] {
 
 /** Import, and the models made here: the buttons at the Assets window's head. `done` is told what came in, to show it */
 export function LibraryActs({ done }: { done: (id: string) => void }) {
-  const fileRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null), accepts = useAccepts();
   const onImport = async (files: FileList | null) => {
     if (!files) return;
     let last = '';
     for (const f of Array.from(files)) {
       try {
+        if (await takeFile(f)) continue;
         const id = await bringIn(f), o = exportOrigin(f.name);
         // (a piece of the city exported from here, and back: it stands where it came from)
         if (o) placeAtOrigin(id, o); else last = id;
@@ -473,7 +475,7 @@ export function LibraryActs({ done }: { done: (id: string) => void }) {
   };
   return (
     <>
-      <input ref={fileRef} type="file" accept=".glb,.gltf" multiple hidden onChange={(e) => { void onImport(e.target.files); e.target.value = ''; }} />
+      <input ref={fileRef} type="file" accept={accepts} multiple hidden onChange={(e) => { void onImport(e.target.files); e.target.value = ''; }} />
       <button type="button" className="fr-bt" title="A .glb or .gltf of your own, into the library" onClick={() => fileRef.current?.click()}>Import…</button>
       <button type="button" className="fr-bt" aria-haspopup="menu" onClick={more}>Model…</button>
     </>

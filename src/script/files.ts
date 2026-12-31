@@ -19,26 +19,34 @@ export async function listScripts(): Promise<string[]> {
   if (!r.ok) throw new Error(await r.text() || `the scripts could not be read (${r.status})`);
   return (await r.json() as string[]).filter((f) => FILE.test(f));
 }
-/** its text, and the version that is */
-export async function readScript(file: string): Promise<{ text: string; v: string }> {
-  const r = await fetch(at(file), { cache: 'no-store' });
-  if (!r.ok) throw new Error(r.status === 404 ? `There is no ${file} any more` : await r.text());
+/** a file's text, and the version that is; null: there is none */
+export async function readText(url: string): Promise<{ text: string; v: string } | null> {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(await r.text());
   const text = await r.text();
   return { text, v: await versionOf(text) };
 }
 export class Newer extends Error {}
 /** kept onto the version it was read at (none: a new one); the version it is now */
-export async function writeScript(file: string, text: string, onto: string): Promise<string> {
-  const r = await fetch(at(file), { method: 'POST', headers: { 'Content-Type': 'text/plain', 'x-onto': onto }, body: text });
+export async function writeText(url: string, text: string, onto: string): Promise<string> {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain', 'x-onto': onto }, body: text });
   if (r.status === 409) throw new Newer('Somebody else changed it since');
   if (!r.ok) throw new Error(await r.text() || `not saved (${r.status})`);
   return versionOf(text);
 }
-export async function dropScript(file: string, onto: string): Promise<void> {
-  const r = await fetch(at(file), { method: 'DELETE', headers: { 'x-onto': onto } });
+export async function dropText(url: string, onto: string): Promise<void> {
+  const r = await fetch(url, { method: 'DELETE', headers: { 'x-onto': onto } });
   if (r.status === 409) throw new Newer('Somebody else changed it since');
   if (!r.ok && r.status !== 404) throw new Error(await r.text() || `not deleted (${r.status})`);
 }
+export async function readScript(file: string): Promise<{ text: string; v: string }> {
+  const t = await readText(at(file));
+  if (!t) throw new Error(`There is no ${file} any more`);
+  return t;
+}
+export const writeScript = (file: string, text: string, onto: string): Promise<string> => writeText(at(file), text, onto);
+export const dropScript = (file: string, onto: string): Promise<void> => dropText(at(file), onto);
 
 const propsOf = (o: unknown): Record<string, Prop> => Object.fromEntries(Object.entries((o ?? {}) as Record<string, Prop>).filter(([, p]) => p && TYPES.has(p.type)));
 const loaded = new Map<string, Promise<Loaded>>();

@@ -15,6 +15,7 @@ import { EditStore } from '../../roads/edits';
 import { openBare } from './bare';
 import { blankGame } from './game';
 import { startRoom } from '../live/room';
+import { sync } from '../plugins/store';
 
 /** the world's frame: a grid of blocks with one round the middle. Its north and east are only names: it is nowhere on the globe */
 function frameOf(p: ProjectFile): FrameJson {
@@ -95,4 +96,5 @@ export async function openOn(id: string, p: ProjectFile): Promise<void> {
     },
   });
   await startRoom();
+  await sync();
 }

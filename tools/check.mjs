@@ -67,6 +67,8 @@ const TABLE = [
   ['together', 'editor', 'node tools/host/togethercheck.mjs --build', 300, 1],
   ['jail', 'editor', 'node tools/host/jailcheck.mjs', 150, 1],
   ['scripts', 'editor', 'node tools/editor/scriptcheck.mjs --build', 240, 1],
+  ['plugins', 'editor', 'node tools/editor/plugincheck.mjs --build', 240, 1],
+  ['plants', 'editor', 'node tools/editor/plantscheck.mjs --base={base}', 240],
   ['together-far', 'editor', 'node tools/host/togethercheck.mjs --far --build', 300, 1],
   ['far', 'rust', 'node tools/host/farcheck.mjs --build', 240, 1],
   ['project', 'editor', 'node tools/editor/projectcheck.mjs --base={base}', 240, 1],

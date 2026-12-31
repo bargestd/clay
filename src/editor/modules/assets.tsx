@@ -25,7 +25,7 @@ import { afloat, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, assetRows
 
 /** what of the library a project that is not the city is offered: none of Accra's own things (the plain box that stands in for a model is
  *  nobody's), and no set that has one in it or a piece there is no model of */
-const offered = (id: string): boolean => (id.startsWith('group/') ? !!groupById(id.slice(6))?.members.every((m) => assetStore.get(m.assetId) && offered(m.assetId))
+export const offered = (id: string): boolean => (id.startsWith('group/') ? !!groupById(id.slice(6))?.members.every((m) => assetStore.get(m.assetId) && offered(m.assetId))
   : !id.startsWith('accra/') || id === 'accra/placeholder');
 
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */

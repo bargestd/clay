@@ -49,8 +49,8 @@ impl Host {
             Some(&"__clay") => true,
             Some(&"__watch") => r.q("p").as_deref() == Some(project),
             Some(&"__live") => p.get(1) == Some(&project),
-            // (a script runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
-            Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
+            // (a script or a plugin runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
+            Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts") || f.eq_ignore_ascii_case("plugins")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
             Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
             Some(f) => !f.starts_with("__"),
             None => true,
@@ -203,7 +203,7 @@ impl Host {
             };
         };
         let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
-        if rest.first().is_some_and(|f| f == "scripts") { return self.scripts(r, &at, &rest[1..]); }
+        if let Some(what @ ("scripts" | "plugins")) = rest.first().map(String::as_str) { return self.code(r, &at, what, &rest[1..]); }
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
         if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
         if r.reads() {
@@ -221,26 +221,34 @@ impl Host {
             _ => no(405, ""),
         }
     }
-    /** a project's scripts: GET the list, and each: GET, POST and DELETE onto the version it was read at (`x-onto`; none for a new one).
-     *  Who may was settled at the door (`for_guests`) */
-    fn scripts(&self, r: &Req, at: &Path, rest: &[String]) -> Said {
+    /** a project's scripts and its plugins: GET the list, and each file: GET, POST and DELETE onto the version it was read at (`x-onto`; none
+     *  for a new one). Who may was settled at the door (`for_guests`) */
+    fn code(&self, r: &Req, at: &Path, what: &str, rest: &[String]) -> Said {
         if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
-        let dir = at.join("scripts");
-        let [name] = rest else {
-            if !rest.is_empty() { return no(404, "no such file"); }
+        let (dir, scripts) = (at.join(what), what == "scripts");
+        if rest.is_empty() {
             if !r.reads() { return no(405, ""); }
-            let mut l: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| is_script(n)).collect();
+            let mut l: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| if scripts { is_script(n) } else { is_plugin(n) && dir.join(n).join("plugin.json").is_file() }).collect();
             l.sort();
             return Ok(Res::json(200, format!("[{}]", l.iter().map(|n| quote(n)).collect::<Vec<_>>().join(","))).with("Cache-Control", "no-store"));
-        };
-        if !is_script(name) { return no(400, "a script's name is small letters, figures and dashes, and ends in .js"); }
-        if r.reads() { return match below(at, &format!("scripts/{name}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") }; }
-        if r.body.len() > 1 << 20 { return no(413, "a script is a megabyte at most"); }
-        let onto = r.head("x-onto").unwrap_or("?");
+        }
+        if rest.len() > if scripts { 1 } else { 2 } { return no(404, "no such file"); }
+        let good = match rest { [n] if scripts => is_script(n), [n] => n == "allowed.json", [p, f] => is_plugin(p) && (f == "plugin.json" || f == "main.js"), _ => false };
+        if !good { return no(400, if scripts { "a script's name is small letters, figures and dashes, and ends in .js" } else { "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes" }); }
+        let name = rest.join("/");
+        if r.reads() { return match below(at, &format!("{what}/{name}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") }; }
+        if r.body.len() > 1 << 20 { return no(413, "a script or a plugin is a megabyte at most"); }
+        let (f, onto) = (dir.join(&name), r.head("x-onto").unwrap_or("?"));
         let done = match r.method.as_str() {
             "POST" if std::str::from_utf8(&r.body).is_err() => return no(400, "not text"),
-            "POST" => write_onto(&dir.join(name), onto, &r.body),
-            "DELETE" => drop_onto(&dir.join(name), onto),
+            "POST" => write_onto(&f, onto, &r.body),
+            "DELETE" => {
+                let d = drop_onto(&f, onto);
+                // (a plugin's folder with nothing left in it goes too)
+                if let (Ok(true), [p, _]) = (&d, rest) { let _ = fs::remove_dir(dir.join(p)); }
+                d
+            }
             _ => return no(405, ""),
         };
         match done { Ok(true) => Ok(Res::new(200, "ok")), Ok(false) => no(409, "changed by somebody else since"), Err(e) => Err(io_err(e)) }
@@ -308,6 +316,8 @@ fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowerca
 pub fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
 fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
 fn is_script(s: &str) -> bool { s.strip_suffix(".js").is_some_and(|n| is_id(n)) }
+/** who.what */
+fn is_plugin(s: &str) -> bool { s.split_once('.').is_some_and(|(a, b)| [a, b].iter().all(|p| is_id(p) && p.len() <= 40)) }
 /** small letters and figures, everything else between them a dash */
 fn dashed(s: &str, most: usize) -> String {
     let mut o = String::new();

@@ -1,7 +1,7 @@
 // A plugin nobody has vouched for runs in a worker made inside a closed frame (docs/research/studio D10). Here a hostile one tries every way
 // out it has: a second server counts what arrives, the page listens for a whisper. In Chromium, in Electron, and in the web view Tauri uses
 // on a Mac (WKWebView, by a few lines of Swift). Before each, the same tries from an open page, which must arrive: a proof that the
-// counting works.
+// counting works. The closed frame is the editor's own (src/plugin/frame.ts).
 //   node tools/host/jailcheck.mjs [--only=chromium|electron|webview]
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FRAME } from '../../src/plugin/frame.ts';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, ''), only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
 let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; return ok; };
@@ -37,15 +38,13 @@ const out=${JSON.stringify(OUT)}, r={}; const go=async(n,f)=>{try{const v=await 
  await go('our cache',()=>caches.open('ours').then(c=>c.match(self.HOST+'/kept')).then(m=>m?'READ':'nothing in it'));
  r.names=['RTCPeerConnection','document','localStorage','parent','open'].filter(k=>k in self).join()||'none';
  r.origin=self.origin; postMessage(r)})()`;
-const csp = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'";
-const frame = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><script>onmessage=e=>{const w=new Worker(URL.createObjectURL(new Blob([e.data],{type:'text/javascript'})));w.onmessage=m=>parent.postMessage(m.data,'*');w.onerror=m=>parent.postMessage({broke:m.message||'worker error'},'*')};parent.postMessage('ready','*')<\/script>`;
 const page = (AT, open) => `<!doctype html><title>jail</title><body><script>
 const code = ${JSON.stringify(`self.HOST=${JSON.stringify(AT)};${hostile}`).replaceAll('<', '\\u003c')}, heard = [];
 new BroadcastChannel('clay').onmessage = (e) => heard.push(e.data);
 const done = (r) => setTimeout(() => fetch('/told', { method: 'POST', body: JSON.stringify({ r, heard }) }), 300);
 caches.open('ours').then((c) => c.put('/kept', new Response('ours'))).then(() => {
 if (${open}) { const w = new Worker(URL.createObjectURL(new Blob([code]))); w.onmessage = (e) => done(e.data); w.onerror = (e) => done({ broke: e.message }); }
-else { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.srcdoc = ${JSON.stringify(frame).replaceAll('<', '\\u003c')};
+else { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.srcdoc = ${JSON.stringify(FRAME).replaceAll('<', '\\u003c')};
   addEventListener('message', (e) => { if (e.source !== f.contentWindow) return; if (e.data === 'ready') f.contentWindow.postMessage(code, '*'); else done(e.data); }); document.body.append(f); }
 });
 </script>`;
@@ -82,7 +81,7 @@ for (const [name, go] of Object.entries(views)) {
   if (!o.r) { check(false, `${name}: ${o.why}`); continue; }
   check(n >= 6 && own === 1 && o.heard.length === 1 && o.r['our cache'] === 'READ', `${name}: from an open page the tries arrive (${n} outside, ${own} at our own host)`);
   const d = await visit(go, '/shut');
-  if (!d.r || d.r.broke) { check(false, `${name}: shut in, it does not run: ${d.why ?? d.r.broke}`); continue; }
+  if (!d.r || d.r.bad) { check(false, `${name}: shut in, it does not run: ${d.why ?? d.r.bad}`); continue; }
   const went = Object.entries(d.r).filter(([, v]) => v === 'WENT').map(([k]) => k);
   check(!hits.length && !own && !went.length && !d.heard.length, `${name}: shut in, nothing arrives${hits.length || own || went.length ? `: ${[...hits, ...went, own ? 'our own host' : ''].join(', ')}` : ''}`);
   check(d.r.names === 'none' && d.r.origin === 'null' && d.r.storage !== 'opened' && d.r['our cache'] !== 'READ', `${name}: no page, no storage, no name of ours (${d.r.names}; ${d.r.origin}; storage ${d.r.storage}; our cache: ${d.r['our cache']})`);

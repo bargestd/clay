@@ -25,3 +25,4 @@
 .clay .sc-run.bad { color: #ffb4ad; }
 .sc-say { position: absolute; left: 50%; bottom: 84px; z-index: 5; transform: translateX(-50%); max-width: 60%; padding: 9px 16px; border-radius: 9px; background: rgba(20, 20, 20, .82); color: #fff; font: 15px/1.35 Inter, system-ui, sans-serif; pointer-events: none; }
 .sc-say[hidden] { display: none; }
+.sc-parts { display: flex; gap: 4px; }

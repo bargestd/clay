@@ -17,7 +17,7 @@ import './scripts.css';
 const kit = makeKit('scripts', layoutOf([[['guide', 'reference'], 'guide']]));
 export const openScripts = (file?: string): void => { if (useScripts.getState().open) bringFront('scripts'); useScripts.setState({ open: true }); void refresh(); if (file) void openFile(file); };
 const close = (): void => useScripts.setState({ open: false });
-const useWrites = (): boolean => useRoom((s) => !s.on || ['admin', 'owner'].includes(s.people[s.me]?.role ?? ''));
+export const useWrites = (): boolean => useRoom((s) => !s.on || ['admin', 'owner'].includes(s.people[s.me]?.role ?? ''));
 
 const first = (file: string): string => `import { Script, prop } from 'clay/script';
 
@@ -43,7 +43,7 @@ export function PlayScripts() {
   );
 }
 
-function Code({ file, text, still, bad }: { file: string; text: string; still: boolean; bad: ReadonlySet<number> }) {
+export function Code({ file, text, still, bad, type }: { file: string; text: string; still: boolean; bad: ReadonlySet<number>; type(text: string): void }) {
   const lines = text.split('\n').length, gut = useRef<HTMLDivElement>(null);
   /** put in as if typed, so that the box's own undo has it */
   const put = (s: string): void => { document.execCommand('insertText', false, s); };
@@ -65,7 +65,7 @@ function Code({ file, text, still, bad }: { file: string; text: string; still: b
     <div className="sc-code">
       <div className="sc-gut" ref={gut} aria-hidden="true">{Array.from({ length: lines }, (_, i) => <span key={i} className={bad.has(i + 1) ? 'bad' : ''}>{i + 1}</span>)}</div>
       <textarea key={file} aria-label={file} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" readOnly={still} value={text} onKeyDown={key}
-        onChange={(e) => type(file, e.target.value)} onScroll={(e) => { if (gut.current) gut.current.scrollTop = e.currentTarget.scrollTop; }} />
+        onChange={(e) => type(e.target.value)} onScroll={(e) => { if (gut.current) gut.current.scrollTop = e.currentTarget.scrollTop; }} />
     </div>
   );
 }
@@ -74,7 +74,7 @@ function Code({ file, text, still, bad }: { file: string; text: string; still: b
 function words(s: string): ReactNode[] {
   return s.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((p, i) => (p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p));
 }
-function Guide({ text }: { text: string }) {
+export function Guide({ text }: { text: string }) {
   return <div className="sc-guide su-thin">{text.split(/(```[\s\S]*?\n```)/).flatMap((part, i): ReactNode[] => (part.startsWith('```')
     ? [<pre key={i}>{part.replace(/^```.*\n/, '').replace(/\n```$/, '')}</pre>]
     : part.split(/\n{2,}/).filter((p) => p.trim()).map((p, j) => {
@@ -85,7 +85,7 @@ function Guide({ text }: { text: string }) {
       return <p key={k}>{words(p)}</p>;
     })))}</div>;
 }
-function useText(name: string): string {
+export function useText(name: string): string {
   const [t, setT] = useState('');
   useEffect(() => { void fetch(`${import.meta.env.BASE_URL}clay/${name}`).then(async (r) => setT(r.ok ? await r.text() : 'It could not be read')); }, [name]);
   return t;
@@ -112,7 +112,7 @@ function Doc({ front }: { front: boolean }) {
       </div>, acts: writes ? <button type="button" className="fr-ib" aria-label="A new script" title="A new script" onClick={() => setNaming(!naming)}><Icon name="plus" size={15} /></button> : undefined }}
       tabs={{ guide: { title: 'Guide', icon: 'credits', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'tables', node: <pre className="sc-ref su-thin">{ref}</pre> } }}
       view={<main className="viewport-host en-view sc-view">
-        {t ? <Code key={s.file} file={s.file} text={t.text} still={!writes} bad={new Set(wrong.flatMap((b) => b.line ?? []))} />
+        {t ? <Code key={s.file} file={s.file} text={t.text} still={!writes} type={(x) => type(s.file, x)} bad={new Set(wrong.flatMap((b) => b.line ?? []))} />
           : <p className="en-empty">{s.note || 'A script makes a thing or a block do something. Make one with + in the list; the guide is on the right.'}</p>}
         {t && (t.newer || wrong.length > 0 || s.note) && <div className="sc-foot" role="status">
           {t.newer && <p>Somebody else changed it since.<button type="button" className="fr-bt" onClick={() => void settle(s.file, 'theirs')}>Take theirs</button><button type="button" className="fr-bt" onClick={() => void settle(s.file, 'mine')}>Keep mine</button></p>}

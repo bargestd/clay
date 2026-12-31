@@ -9,7 +9,8 @@
 // Nothing outside a project's own folder can be named: an id and a model's name have no dot-dot and no slash in them.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { cp, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { writeOnto } from './guard.mjs';
@@ -25,7 +26,7 @@ const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promis
   req.on('end', () => ok(Buffer.concat(l))); req.on('error', no);
 });
 
-const SCRIPT = /^[a-z0-9][a-z0-9-]{0,59}\.js$/;
+const SCRIPT = /^[a-z0-9][a-z0-9-]{0,59}\.js$/, PLUGIN = /^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$/;
 export function projects(root: string): Plugin {
   const DIR = `${root}/projects`;
   const list = async (): Promise<{ id: string; name: string; at: number }[]> => {
@@ -66,23 +67,35 @@ export function projects(root: string): Plugin {
       json(await make(name.trim()));
       return;
     }
-    if (ID.test(id) && rest[0] === 'scripts') {
-      const dir = `${DIR}/${id}/scripts`, name = rest[1] ?? '', f = `${dir}/${name}`, onto = String(req.headers['x-onto'] ?? '?');
+    // (its scripts and its plugins: text, each written onto the version it was read at)
+    if (ID.test(id) && (rest[0] === 'scripts' || rest[0] === 'plugins')) {
+      const scripts = rest[0] === 'scripts', dir = `${DIR}/${id}/${rest[0]}`, name = rest.slice(1).join('/'), f = `${dir}/${name}`, onto = String(req.headers['x-onto'] ?? '?');
       await stat(`${DIR}/${id}/clay.project.json`).catch(() => { throw new Said(404, 'no such project'); });
-      if (rest.length === 1 && req.method === 'GET') { json((await readdir(dir).catch(() => [])).filter((n) => SCRIPT.test(n)).sort()); return; }
-      if (rest.length > 2) throw new Said(404, 'no such file');
-      if (rest.length !== 2 || !SCRIPT.test(name)) throw new Said(400, "a script's name is small letters, figures and dashes, and ends in .js");
+      if (rest.length === 1 && req.method === 'GET') {
+        const l = (await readdir(dir).catch(() => [])).filter((n) => (scripts ? SCRIPT : PLUGIN).test(n)).sort();
+        json(scripts ? l : (await Promise.all(l.map((n) => stat(`${dir}/${n}/plugin.json`).then(() => [n], () => [])))).flat());
+        return;
+      }
+      if (rest.length > (scripts ? 2 : 3)) throw new Said(404, 'no such file');
+      if (scripts ? rest.length !== 2 || !SCRIPT.test(name) : !(name === 'allowed.json' || rest.length === 3 && PLUGIN.test(rest[1]) && (rest[2] === 'plugin.json' || rest[2] === 'main.js')))
+        throw new Said(400, scripts ? "a script's name is small letters, figures and dashes, and ends in .js" : "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes");
       if (req.method === 'POST') {
         const text = (await body(req, 1 << 20)).toString('utf8');
-        await mkdir(dir, { recursive: true });
+        await mkdir(dirname(f), { recursive: true });
         if (!(await writeOnto(f, onto, text))) throw new Said(409, 'changed by somebody else since');
         res.end('ok');
         return;
       }
       const text = await readFile(f).catch(() => { throw new Said(404, 'no such file'); });
-      if (req.method === 'DELETE') { if (createHash('sha256').update(text).digest('hex') !== onto) throw new Said(409, 'changed by somebody else since'); await unlink(f); res.end('ok'); return; }
+      if (req.method === 'DELETE') {
+        if (createHash('sha256').update(text).digest('hex') !== onto) throw new Said(409, 'changed by somebody else since');
+        await unlink(f);
+        // (a plugin's folder with nothing left in it goes too)
+        if (rest.length === 3) await rmdir(dirname(f)).catch(() => {});
+        res.end('ok'); return;
+      }
       if (req.method !== 'GET') throw new Said(405, '');
-      res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(text);
+      res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(text);
       return;
     }
     const model = rest.length === 2 && rest[0] === 'assets' ? rest[1] : '', at = `${DIR}/${id}`;
