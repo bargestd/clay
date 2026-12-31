@@ -1,0 +1,41 @@
+{
+ "clay": 1,
+ "name": "Solarized Light",
+ "dark": false,
+ "from": "Solarized, MIT",
+ "ui": {
+  "text": "#657b83",
+  "back": "#fdf6e3",
+  "caret": "#586e75",
+  "row": "#eee8d5",
+  "gutter": "#eee8d5",
+  "line": "#93a1a1",
+  "select": "#dcd6c1",
+  "guide": "#e4ddc8",
+  "brace": "#c9d5c8",
+  "same": "#e6dfca",
+  "find": "#f3d98b",
+  "popup": "#f7f0dc",
+  "error": "#dc322f",
+  "warn": "#b58900"
+ },
+ "code": {
+  "keyword": "#859900",
+  "string": "#2aa198",
+  "escape": "#cb4b16",
+  "number": "#d33682",
+  "regexp": "#dc322f",
+  "comment": "#93a1a1 i",
+  "operator": "#657b83",
+  "function": "#268bd2",
+  "call": "#268bd2",
+  "method": "#268bd2",
+  "property": "#268bd2",
+  "local": "#657b83",
+  "global": "#6c71c4",
+  "class": "#b58900",
+  "parameter": "#586e75",
+  "decorator": "#cb4b16",
+  "invalid": "#fdf6e3 on #dc322f"
+ }
+}

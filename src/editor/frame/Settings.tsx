@@ -6,6 +6,9 @@ import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
+import { bringScheme, CODE_DEFAULTS, dropScheme, giveScheme, PRESETS, schemeNow, schemes, setCode, useCodeSet } from '../code/prefs';
+import { cssOf, markOf, type Role, type Scheme } from '../code/scheme';
+import '../code/code.css';
 import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
 import { hasBuilds, useBuilds } from '../project/builds';
@@ -17,7 +20,7 @@ import { useSoundView } from './soundView';
 
 const PAGES = [
   { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keymap', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
-  { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
+  { id: 'code', name: 'Code', icon: 'fr.code' }, { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
 ];
 /** ... and of a project of its own, what it is built for */
 const pages = () => (hasBuilds() ? [...PAGES, { id: 'builds', name: 'Builds', icon: 'fr.build' }] : PAGES);
@@ -111,6 +114,26 @@ function useSound(): Group[] {
   ] }];
 }
 
+/** a scheme as it looks, in a few words of a script */
+const SAY: [Role | '', string][][] = [[['comment', '// it turns']], [['keyword', 'class '], ['class', 'Spin '], ['braces', '{']], [['', '  '], ['method', 'update'], ['parens', '('], ['parameter', 'dt'], ['parens', ')']], [['', '  '], ['self', 'this'], ['dot', '.'], ['property', 'turn '], ['operator', '+= '], ['number', '45']]];
+function Swatches({ s, on, pick }: { s: Scheme; on: boolean; pick(): void }) {
+  return <button type="button" role="radio" aria-checked={on} className={`fr-ink ${on ? 'on' : ''}`} onClick={pick}><pre style={{ background: s.ui.back, color: s.ui.text }}>{SAY.map((l, i) => <div key={i}>{l.map(([r, t], k) => <span key={k} style={r ? cssOf(markOf(s, r, 'js')) : undefined}>{t}</span>)}</div>)}</pre>{s.name}</button>;
+}
+function useCodePage(): Group[] {
+  const s = useCodeSet(), now = schemeNow(s), own = !PRESETS.includes(now), file = useRef<HTMLInputElement>(null), [said, say] = useState('');
+  return [
+    { title: 'Colour scheme', rows: [
+      { name: now.name, note: said || 'Yours too: in WebStorm or IntelliJ, Settings, Editor, Color Scheme, the gear, Export, and bring in the .icls file', big: true, back: s.scheme === CODE_DEFAULTS.scheme ? undefined : () => setCode({ scheme: CODE_DEFAULTS.scheme }),
+        at: <div className="fr-inks"><span role="radiogroup" aria-label="Colour scheme">{schemes(s).map((x) => <Swatches key={x.name} s={x} on={x === now} pick={() => setCode({ scheme: x.name })} />)}</span>
+          <span className="fr-own"><button type="button" className="fr-bt" onClick={() => file.current?.click()}>Bring one in…</button><button type="button" className="fr-bt" onClick={() => giveScheme(now)}>Save as a file</button>{own && <button type="button" className="fr-bt" onClick={() => dropScheme(now.name)}>Take it out</button>}
+            <input ref={file} type="file" accept=".icls,.json,.xml" hidden aria-label="A colour scheme’s file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) bringScheme(f).then((n) => say(`${n} is brought in`), (x: Error) => say(x.message)); }} /></span></div> },
+    ] },
+    { title: 'Letters', rows: [
+      { name: 'Size', back: s.size === CODE_DEFAULTS.size ? undefined : () => setCode({ size: CODE_DEFAULTS.size }), at: <span className="fr-rng"><input type="range" aria-label="Size of the code’s letters" min={9} max={28} step={1} value={s.size} onChange={(e) => setCode({ size: Number(e.target.value) })} /><b>{s.size} px</b></span> },
+      { name: 'Joined signs', note: '=> and !== as one sign, where the letters have them. JetBrains Mono is used if it is on this computer', back: s.joined ? undefined : () => setCode({ joined: true }), at: <Switch name="Joined signs" value={s.joined} onChange={(joined) => setCode({ joined })} /> },
+    ] },
+  ];
+}
 function Picture({ name, src, off, set }: { name: string; src: string; off: boolean; set: (f: Blob | null) => void }) {
   const file = useRef<HTMLInputElement>(null);
   return (
@@ -137,7 +160,7 @@ function useBuildPage(): Group[] {
 export function Settings() { return useOpenNow((s) => s.modal === 'settings') ? <Box /> : null; }
 function Box() {
   const shownPages = pages(), page = useOpenNow((s) => s.page), now = shownPages.find((p) => p.id === page) ?? PAGES[0], [q, setQ] = useState(''), w = q.toLowerCase().trim();
-  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), builds: useBuildPage() };
+  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), code: useCodePage(), builds: useBuildPage() };
   // (a search looks through every page at once, and the keys)
   const found = !w ? [] : shownPages.flatMap((p) => {
     const rows = (all[p.id] ?? []).flatMap((g) => g.rows.filter((r) => `${p.name} ${g.title} ${r.name} ${r.note ?? ''}`.toLowerCase().includes(w)));

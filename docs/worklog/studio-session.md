@@ -288,3 +288,18 @@ TypeScript left: the page's own buttons and fingers, and fitting a picture, whic
 - Only this machine's owner reaches it; a guest of a shared project does not.
 - An app opened from the Finder is not told where Node is: the tools ask the person's own terminal (`helper.rs`).
 - Proof: `tools/host/hostcheck.mjs --as-app`.
+
+## 31 Dec 2026: the box scripts are written in
+
+Asked for: writing scripts as in WebStorm, in its Cobalt colours, presets, IntelliJ schemes taken in. Notes and decisions:
+`docs/research/script-editor/README.md`.
+
+- `src/editor/code/`: CodeMirror 6 in Scripts and Plugins, fetched when first opened (245 KB packed). `scheme.ts` reads an `.icls` into our
+  JSON; `keys.ts` is WebStorm's keymap as a table; `help.ts` and `talk.ts` are the page's end of TypeScript's language server.
+- `wasm/clay-host/src/code.rs` starts `tsc --lsp` in a folder of its own with only Clay's reference in it, for the owner of the machine only.
+- The server has no fix for a misspelt name yet: ours takes the nearest from the names it lists. It renames an import as an alias unless told
+  `useAliasesForRenames: false`.
+- Scripts has a Console tab (console.log, with the line); Save writes every changed script. Settings has a page Code.
+- The desktop app carries TypeScript's program for its own kind of machine (28 MB on disk). Intel Macs and Windows: not fetched yet, coloured only.
+- TypeScript left: all of `src/editor/code` (CodeMirror's objects, the page's messages; the XML is read by the browser's own reader).
+- Checks: `tools/editor/codecheck.mjs` (new, in `npm run check` as `code`), `scriptcheck`, `plugincheck`, clay-host's 17 tests.

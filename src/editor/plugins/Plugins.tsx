@@ -9,7 +9,9 @@ import { NameNew, Rows, Sure, useDocKeys } from '../engine/parts';
 import { DocShell, SaveButton } from '../frame/DocShell';
 import { layoutOf } from '../frame/dock';
 import { bringFront, useDoc } from '../frame/docs';
-import { Code, Guide, useText, useWrites } from '../scripts/Scripts';
+import { Code } from '../code/Code';
+import { SchemePick } from '../code/SchemePick';
+import { Guide, useText, useWrites } from '../scripts/Scripts';
 import { button, buttons, custom, note, row, section, type Items } from '../ui/panel/items';
 import { Panel } from '../ui/panel/Panel';
 import { makeKit } from '../ui/dockFloat';
@@ -87,7 +89,7 @@ function Doc({ front }: { front: boolean }) {
       tabs={{ about: { title: 'About', icon: 'fr.plug', node: e ? <Panel key={e.id} items={about(e, writes)} body reorder={false} /> : <p className="hint">Pick a plugin in the list.</p> },
         guide: { title: 'Guide', icon: 'credits', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'tables', node: <pre className="sc-ref su-thin">{ref}</pre> } }}
       view={<main className="viewport-host en-view sc-view">
-        {t ? <Code key={f} file={f} text={t.text} still={!writes} type={(x) => type(f, x)} bad={new Set(s.part === 'main.js' ? wrong.flatMap((b) => b.line ?? []) : [])} />
+        {t ? <Code path={`plugins/${f}`} text={t.text} still={!writes} type={(x) => type(f, x)} bad={s.part === 'main.js' ? wrong : []} foot={<SchemePick />} />
           : <p className="en-empty">{s.note || (s.id ? '' : 'A plugin adds tools and panels to the editor. Make one with + in the list, or add one from its files; the guide is on the right.')}</p>}
         {t && (t.newer || wrong.length > 0 || s.note) && <div className="sc-foot" role="status">
           {t.newer && <p>Somebody else changed it since.<button type="button" className="fr-bt" onClick={() => void settle(f, 'theirs')}>Take theirs</button><button type="button" className="fr-bt" onClick={() => void settle(f, 'mine')}>Keep mine</button></p>}

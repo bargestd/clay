@@ -7,6 +7,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { codeBox } from './codebox.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, ''), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 if ('build' in args) { execFileSync('cargo', ['build', '-q', '--offline', '--profile', 'native', '-p', 'clay-host'], { cwd: join(ROOT, 'wasm'), stdio: 'inherit' }); execFileSync('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], { cwd: ROOT, stdio: 'inherit' }); }
@@ -53,10 +54,11 @@ try {
   // the guide's first part, by hand
   await page.getByRole('button', { name: 'New or open' }).or(page.locator('.fr-docs .fr-ib')).first().click(); await page.getByText('Scripts', { exact: true }).last().click();
   await page.getByRole('button', { name: 'A new script' }).click(); await page.getByLabel('Its name').fill('spin'); await page.getByRole('button', { name: 'Create' }).click();
-  const box = page.locator('.sc-code textarea'); await box.waitFor();
-  check(await box.inputValue() === ex['spin.js'], 'a new script starts as the guide prints it');
-  await box.evaluate((t) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }); await box.pressSequentially('function f() {'); await box.press('Enter'); await box.press('Tab'); await box.press('Shift+Tab'); await box.pressSequentially('return 1;'); await box.press('Enter'); await box.press('Shift+Tab'); await box.pressSequentially('} // mine');
-  const typed = await box.inputValue(); check(typed.endsWith('function f() {\n  return 1;\n} // mine'), 'it is typed in as in any code box: spaces, Tab, and a new line set in as far as the one above') || console.log(JSON.stringify(typed.slice(-80))); await shot('1-window'); await box.press('ControlOrMeta+s');
+  const box = codeBox(page); await box.waitFor();
+  check(await box.text() === ex['spin.js'], 'a new script starts as the guide prints it');
+  // (what is typed twice, a bracket that is already shut, is typed over)
+  await box.end(); await box.type('function f() {'); await box.press('Enter'); await box.press('Tab'); await box.press('Shift+Tab'); await box.type('return 1;'); await box.press('ArrowDown'); await box.press('End'); await box.type(' // mine');
+  const typed = await box.text(); check(typed.endsWith('function f() {\n  return 1;\n} // mine'), 'it is typed in as in any code box: spaces, Tab, and a new line set in as far as the one above') || console.log(JSON.stringify(typed.slice(-80))); await shot('1-window'); await box.press('ControlOrMeta+s');
   check(await until(async () => /\} \/\/ mine$/.test(await readFile(join(P, 'scripts/spin.js'), 'utf8'))), 'written in the window and saved with the key');
   await page.locator('.fr-doc').first().click(); await pick('asset:one');
   const adder = page.locator('select').filter({ has: page.locator('option', { hasText: 'a script…' }) }).last(); await adder.waitFor(); await adder.selectOption({ label: 'spin' });
@@ -89,11 +91,13 @@ try {
   await run(() => window.__accra.editor.host.setNight(true)); check(await until(async () => (await drawn('stall'))[0] !== 0), 'and by night the stall is open'); await run(() => window.__accra.editor.host.setNight(false));
 
   // wrong ones
-  await writeFile(join(P, 'scripts/bell.js'), "import { Script } from 'clay/script';\nexport default class Bell extends Script {\n  update() {\n    this.nothing.here = 1;\n  }\n}\n");
+  await writeFile(join(P, 'scripts/bell.js'), "import { Script } from 'clay/script';\nexport default class Bell extends Script {\n  update() {\n    console.log('ding', { turn: 1 / 3 });\n    this.nothing.here = 1;\n  }\n}\n");
   check(await until(async () => /1 stopped/.test(await page.locator('.sc-run').textContent())), 'changed on the disk while it plays, and wrong: it alone is stopped');
   await page.locator('.sc-run').click(); await page.locator('.gx-graph', { hasText: 'bell' }).click();
-  check(await until(async () => /Line 4: .*here/.test(await page.locator('.sc-foot').textContent().catch(() => ''))), 'what went wrong is said, and in which line'); await shot('4-wrong');
+  check(await until(async () => /Line 5.*here/.test(await page.locator('.sc-foot').textContent().catch(() => ''))), 'what went wrong is said, and in which line'); await shot('4-wrong');
   await page.getByRole('button', { name: 'Reference' }).or(page.getByRole('tab', { name: 'Reference' })).first().click(); await wait(200); await shot('6-reference');
+  await page.getByRole('button', { name: 'Console' }).first().click(); const says = page.locator('.sc-says button', { hasText: 'ding' }); check(await until(async () => /ding \{"turn":0\.3333\}.*bell:4/s.test(await says.first().innerText())), 'the Console has what it wrote, and where'); await shot('6-console');
+  await says.first().click(); check(await until(async () => /^4:1$/m.test(await page.locator('.ck-foot').innerText())), 'a click goes to that line');
   await box.fill(ex['bell.js']); await box.press('ControlOrMeta+s'); check(await until(async () => (await page.locator('.sc-run').first().textContent()) === '4 running'), 'put right and saved: it goes on');
   await writeFile(join(P, 'scripts/bell.js'), 'this is not a script'); check(await until(async () => /1 stopped/.test(await page.locator('.sc-run').first().textContent())), 'one that cannot be read at all: said, and the rest go on');
   // (a world's own words are no way to run anything but the project's scripts)

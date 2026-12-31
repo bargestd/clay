@@ -1,10 +1,6 @@
 /* the Scripts window (Scripts.tsx), Play's own marks, and a script's line on the screen (play.ts) */
 .clay .sc-view { display: flex; flex-direction: column; background: #161616; }
-.sc-code { flex: 1; min-height: 0; display: flex; font: 12.5px/19px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.sc-gut { width: 46px; flex: none; overflow: hidden; padding: 12px 0; text-align: right; color: #6f6f6f; user-select: none; }
-.sc-gut span { display: block; height: 19px; padding-right: 12px; }
-.sc-gut span.bad { background: rgba(255, 90, 80, .22); color: #ffb4ad; }
-.clay .sc-code textarea { flex: 1; min-width: 0; padding: 12px 16px 12px 4px; border: 0; outline: 0; resize: none; background: none; color: #e4e4e4; font: inherit; white-space: pre; tab-size: 2; }
+.sc-code { flex: 1; min-height: 0; }
 .sc-foot { flex: none; max-height: 35%; overflow: auto; padding: 8px 16px; border-top: 1px solid #2b2b2b; background: #1d1d1d; font-size: 12px; }
 .sc-foot p { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
 .sc-foot .bad { color: #ffb4ad; }
@@ -18,6 +14,7 @@
 .sc-guide pre { overflow-x: auto; padding: 9px 11px; border-radius: 7px; background: #161616; }
 .sc-guide pre, .sc-ref { font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
 .sc-ref { white-space: pre-wrap; }
+.sc-ref .on { background: rgba(90, 160, 255, .28); }
 .clay .fr-go.sc-on { background: #ffd2cd; }
 .sc-sq { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
 .clay .sc-run { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: #a8a8a8; font-size: 12px; }
@@ -26,3 +23,13 @@
 .sc-say { position: absolute; left: 50%; bottom: 84px; z-index: 5; transform: translateX(-50%); max-width: 60%; padding: 9px 16px; border-radius: 9px; background: rgba(20, 20, 20, .82); color: #fff; font: 15px/1.35 Inter, system-ui, sans-serif; pointer-events: none; }
 .sc-say[hidden] { display: none; }
 .sc-parts { display: flex; gap: 4px; }
+/* the console: a line of a script's, and where it was said */
+.sc-says { height: 100%; overflow: auto; padding: 4px 6px 12px; box-sizing: border-box; }
+.clay .sc-says button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: #d6d6d6; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: left; cursor: pointer; }
+.clay .sc-says button:hover { background: #2b2b2b; }
+.clay .sc-says .warn { color: #f0d08a; }
+.clay .sc-says .error { color: #ffb4ad; }
+.sc-says span { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.sc-says i { flex: none; padding: 0 6px; border-radius: 8px; background: #3a3a3a; font-style: normal; font-size: 10.5px; }
+.sc-says small { flex: none; color: #8a8a8a; }
+.clay .sc-line { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }

@@ -72,6 +72,7 @@ const TABLE = [
   ['mac', 'editor', 'node tools/host/maccheck.mjs --build', 240, 1],
   ['windows', 'editor', 'node tools/host/wincheck.mjs --build', 240, 1],
   ['quick', 'editor', 'node tools/editor/quickcheck.mjs --base={base}', 240],
+  ['code', 'editor', 'node tools/editor/codecheck.mjs', 120, 1],
   ['scripts', 'editor', 'node tools/editor/scriptcheck.mjs --build', 240, 1],
   ['plugins', 'editor', 'node tools/editor/plugincheck.mjs --build', 240, 1],
   ['backups', 'editor', 'node tools/editor/backupcheck.mjs --build', 240, 1],

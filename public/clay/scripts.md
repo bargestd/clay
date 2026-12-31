@@ -97,7 +97,18 @@ export default class Bell extends Script {
 }
 ```
 
+## Writing it
+
+- As you type, the words that fit are listed. **Enter** or **Tab** takes one. **Ctrl Space** asks for them.
+- What is wrong has a wavy line under it. **Alt Enter** on it offers what can be done.
+- **F1** says what a word is, **Cmd P** (Ctrl P) what a call takes. **Cmd click** goes to where a name is made, **Shift F6** renames it in every script.
+- **Shift** twice finds files, names and every command with its key. The keys are WebStorm's.
+- `class`, `prop`, `near`, `every` and other short words written out and taken from the list make the whole piece.
+- The colours are picked under the code. **Settings, Code** takes in a colour scheme from WebStorm or IntelliJ (`.icls`).
+
 ## When something is wrong
+
+`console.log(this.thing.turn)` shows in the **Console** tab while it plays; click a line there to go to it.
 
 A script that goes wrong is stopped and the others go on. The Scripts window says what happened and in which line. A loop that never ends stops the whole page, so do not write one: use `update` or `every`.
 

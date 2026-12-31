@@ -1,0 +1,62 @@
+/* The code box (CodeBox.tsx): what is round the code. The code's own colours are the scheme's (theme.ts). */
+.ck-box { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--ck-back); }
+.ck-at { flex: 1; min-height: 0; }
+.ck-box .cm-gutters { user-select: none; }
+.ck-box .cm-lineNumbers .cm-gutterElement { min-width: 34px; padding: 0 8px 0 12px; }
+.ck-box .cm-foldGutter .cm-gutterElement { width: 14px; text-align: center; opacity: 0; cursor: pointer; }
+.ck-box .cm-gutters:hover .cm-foldGutter .cm-gutterElement, .ck-box .cm-foldGutter .cm-gutterElement:has([title="Unfold line"]) { opacity: .75; }
+.ck-box .cm-gutter-lint { width: 10px; }
+.ck-box .cm-gutter-lint .cm-gutterElement { padding: 0 1px; }
+.ck-box .cm-lint-marker { width: 7px; height: 7px; margin-top: .5em; border-radius: 50%; content: none; background: #e8b04a; }
+.ck-box .cm-lint-marker-error { background: #ff6767; }
+.ck-box .cm-lint-marker-hint { display: none; }
+.ck-box .cm-foldPlaceholder { padding: 0 5px; border: 0; border-radius: 4px; background: var(--ck-select); color: inherit; }
+.ck-swatch { width: 11px; height: 11px; margin: 0 5px 0 2px; padding: 0; border: 1px solid rgb(128 128 128 / .6); border-radius: 3px; background: none; vertical-align: -1px; cursor: pointer; }
+.ck-swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.ck-swatch::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.ck-box .cm-tooltip { border-radius: 8px; box-shadow: 0 8px 28px rgb(0 0 0 / .38); overflow: hidden; }
+.ck-box .cm-tooltip.cm-tooltip-autocomplete > ul { max-height: 15em; padding: 4px; font: inherit; font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ck-box .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 3px 8px; border-radius: 5px; line-height: 1.45; }
+.ck-box .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--ck-select); color: inherit; }
+.ck-box .cm-completionDetail { float: right; margin-left: 24px; font-style: normal; opacity: .6; }
+.ck-box .cm-completionMatchedText { text-decoration: none; font-weight: 700; }
+.ck-box .cm-completionIcon { width: 14px; padding-right: 8px; opacity: .65; font-size: 11px; text-align: center; }
+.ck-box .cm-completionIcon-snippet::after { content: "T"; }
+.ck-box .cm-tooltip.cm-completionInfo { max-width: 420px; margin: 0 4px; padding: 0; }
+.ck-note { color: var(--ck-text); max-width: 520px; max-height: 260px; overflow: auto; padding: 8px 12px; font: 12px/1.5 Inter, system-ui, sans-serif; }
+.ck-note :is(pre, p) { margin: 0; white-space: pre-wrap; }
+.ck-note > * + * { margin-top: 6px !important; }
+.ck-note :is(pre, code) { font: 12px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ck-sig b { color: #7ab8ff; }
+.ck-box .cm-tooltip-lint { padding: 0; }
+.ck-box .cm-diagnostic { padding: 7px 12px; border: 0; font: 12px/1.45 Inter, system-ui, sans-serif; }
+.ck-box .cm-panels { border: 0; background: var(--ck-popup); color: var(--ck-text); }
+.ck-box .cm-panel:is(.cm-search, .cm-gotoLine, .cm-dialog) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px 34px 7px 12px; font: 12px Inter, system-ui, sans-serif; }
+.ck-box .cm-search br { flex-basis: 100%; height: 0; content: ""; }
+.ck-box .cm-panel label { display: flex; align-items: center; gap: 4px; padding: 0 5px; font-size: 12px; }
+.clay .ck-box .cm-textfield { width: 220px; height: 26px; margin: 0; padding: 0 9px; border: 0; border-radius: 6px; background: rgb(128 128 128 / .18); color: inherit; font: inherit; }
+.clay .ck-box .cm-button { height: 26px; margin: 0; padding: 0 10px; border: 0; border-radius: 6px; background: rgb(128 128 128 / .18); color: inherit; font: inherit; cursor: pointer; }
+.clay .ck-box .cm-button:hover { background: rgb(128 128 128 / .32); }
+.clay .ck-box .cm-panel [name=close], .clay .ck-box .cm-dialog-close { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; border: 0; background: none; color: inherit; font-size: 16px; cursor: pointer; }
+.ck-foot { flex: none; display: flex; align-items: center; gap: 14px; height: 24px; padding: 0 12px; border-top: 1px solid rgb(128 128 128 / .2); color: color-mix(in srgb, var(--ck-text) 62%, var(--ck-back)); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.clay .ck-foot button { height: 20px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.clay .ck-foot button:hover { background: rgb(128 128 128 / .2); color: var(--ck-text); }
+.ck-pick { position: absolute; z-index: 20; top: 10px; left: 50%; transform: translateX(-50%); width: min(540px, calc(100% - 32px)); overflow: hidden; border: 1px solid rgb(128 128 128 / .32); border-radius: 10px; background: var(--ck-popup); color: var(--ck-text); box-shadow: 0 14px 44px rgb(0 0 0 / .45); font-size: 12.5px; }
+.ck-pick header { padding: 9px 14px 0; opacity: .62; font-size: 11.5px; }
+.clay .ck-pick input { box-sizing: border-box; width: calc(100% - 16px); height: 30px; margin: 6px 8px 8px; padding: 0 10px; border: 0; border-radius: 7px; background: rgb(128 128 128 / .18); color: inherit; font: inherit; outline: 0; }
+.ck-pick > div { max-height: 320px; overflow: auto; padding: 0 6px 6px; }
+.clay .ck-pick > div button { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 5px 9px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.clay .ck-pick > div button.on { background: var(--ck-select); }
+.ck-pick button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.ck-pick small, .ck-pick kbd { flex: none; opacity: .62; font: inherit; font-size: 11.5px; }
+.ck-pick p { margin: 4px 9px 8px; opacity: .62; }
+.clay .ck-foot .ck-scheme { field-sizing: content; width: auto; height: 20px; padding: 0 4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.clay .ck-foot .ck-scheme:hover { background: rgb(128 128 128 / .2); }
+/* Settings, Code */
+.fr-sr:has(.fr-inks) { display: block; }
+.fr-inks { margin-top: 12px; }
+.fr-inks > span:first-child { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.clay .fr-ink { display: flex; flex-direction: column; gap: 5px; padding: 4px 4px 6px; border: 1px solid transparent; border-radius: 9px; background: var(--fr-f); color: var(--fr-t2); font: inherit; font-size: 11.5px; cursor: pointer; }
+.clay .fr-ink:hover { background: var(--fr-f2); }
+.clay .fr-ink.on { border-color: var(--accent); color: var(--text-strong); }
+.fr-ink pre { width: 100%; box-sizing: border-box; margin: 0; padding: 7px 9px; border-radius: 6px; overflow: hidden; text-align: left; font: 10.5px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }

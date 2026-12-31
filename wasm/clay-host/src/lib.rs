@@ -2,6 +2,7 @@
 //! listens on this machine alone, and a page of another site, or another name for this machine, is refused (`door`). Other machines come
 //! in only encrypted, and only once its owner says so (`far`): that is what its two dependencies are for.
 pub mod backups;
+pub mod code;
 pub mod door;
 pub mod export;
 mod pe;

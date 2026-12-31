@@ -42,6 +42,15 @@ export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   // (what the library's own things are drawn with: src/render/kit/material.ts)
   for (const f of KIT) cpSync(join(TREE, 'public/textures', f), join(to, 'public/textures', f));
   for (const f of ['LICENSE', 'ATTRIBUTION.md']) cpSync(join(TREE, f), join(to, f));
+  // (what helps while a script is written: TypeScript's own program for this kind of machine, wasm/clay-host/src/code.rs. Where the one who
+  //  packs has it for another kind only, scripts are coloured there and not helped)
+  const ts = join(TREE, 'node_modules/@typescript', `typescript-${process.platform}-${ARCH}`);
+  if (existsSync(ts)) {
+    mkdirSync(join(to, 'code'));
+    for (const f of readdirSync(join(ts, 'lib'))) if (/^(tsc(\.exe)?|lib.*\.d\.ts)$/.test(f)) cpSync(join(ts, 'lib', f), join(to, 'code', f));
+    for (const f of readdirSync(ts)) if (/^(LICENSE|NOTICE)/i.test(f)) cpSync(join(ts, f), join(to, `LICENCE-TYPESCRIPT-${f}`));
+  } else console.log(`No TypeScript for ${process.platform}-${ARCH} here: this one has no help while scripts are written.`);
+  writeFileSync(join(to, 'LICENCES-CODE.txt'), ['codemirror', 'lezer'].flatMap((o) => readdirSync(join(TREE, 'node_modules', `@${o}`)).map((m) => `@${o}/${m}\n\n${readFileSync(join(TREE, 'node_modules', `@${o}`, m, 'LICENSE'), 'utf8')}`)).join('\n\n'));
   cpSync(join(TREE, 'src/editor/frame/fonts/OFL.txt'), join(to, 'LICENCE-INTER.txt'));
   cpSync(join(TREE, 'wasm/target', cross ? TRIPLE : '', 'native', exe), join(to, exe));
   writeFileSync(join(to, 'LICENCES-RUST.txt'), rustLicences([join(TREE, 'wasm/Cargo.toml'), join(TREE, 'apps/desktop/tauri/Cargo.toml')]));

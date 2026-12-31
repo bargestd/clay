@@ -1089,6 +1089,16 @@ Inter, by The Inter Project Authors (https://github.com/rsms/inter), SIL Open Fo
 from the npm package `@fontsource-variable/inter` 6.0.0: the latin and extended latin files. Only the editor loads it; the
 game players get does not have it.
 
+## The box scripts are written in (`src/editor/code/`, 31 Dec 2026)
+
+CodeMirror 6 and Lezer, by Marijn Haverbeke and others (https://codemirror.net), MIT; TypeScript's language server, by Microsoft
+(https://github.com/microsoft/TypeScript), Apache License 2.0, run beside the editor. The desktop app carries their licences.
+
+Colour schemes, written again as Clay's own files with their colours: Dracula, by Dracula Theme (https://github.com/dracula, MIT);
+One Dark, by GitHub (https://github.com/atom/atom, MIT); Solarized Light, by Ethan Schoonover (https://github.com/altercation/solarized,
+MIT); GitHub Light, by GitHub (https://github.com/primer/github-vscode-theme, MIT). Cobalt is from Kobina's own WebStorm setting; the
+licence of the scheme it began as is not known.
+
 ## The station's gates, bananas, ferns, bird of paradise (30 Dec 2026)
 
 From Kobina's drive. The first four are CC BY 4.0 (creativecommons.org/licenses/by/4.0), as each file says itself.

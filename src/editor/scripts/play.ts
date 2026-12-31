@@ -14,8 +14,9 @@ import { isAsset, recOf } from '../modules/placedAssets';
 
 interface Text { text: string; saved: string; v: string; newer?: boolean }
 export interface Bad { file: string; on: string; text: string; line?: number }
-export const useScripts = create<{ files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
-  ({ files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
+export interface Said { file: string; line: number; text: string; kind: 'log' | 'warn' | 'error'; times: number }
+export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** a line to show */ to: { path: string; line: number } | null;  files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
+  ({ said: [], to: null, files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
 const get = useScripts.getState, set = useScripts.setState, say = (t: string): void => set({ note: t }), told = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 export const dirtyScripts = (): boolean => Object.values(get().texts).some((t) => t.text !== t.saved);
 addEventListener('beforeunload', (e) => { if (dirtyScripts()) e.preventDefault(); });
@@ -31,6 +32,8 @@ async function reread(file: string): Promise<void> {
   try { const { text, v } = await readScript(file); set((s) => ({ texts: { ...s.texts, [file]: { text, saved: text, v } } })); } catch (e) { say(told(e)); }
 }
 export const type = (file: string, text: string): void => set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], text } } }));
+/** every script is held, not only the one shown: a name is found, and changed, in all of them */
+export const readAll = async (): Promise<void> => { await Promise.all(get().files.filter((f) => !get().texts[f]).map(reread)); };
 /** a script is another than it was: whatever runs it takes the new one */
 function fresh(file: string): void {
   forgetScript(file);
@@ -57,6 +60,8 @@ export async function save(file = get().file): Promise<void> {
   } catch (e) { if (e instanceof Newer) set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], newer: true } } })); else say(`${file} is not saved: ${told(e)}`); }
   set({ busy: false });
 }
+export async function saveAll(): Promise<void> { for (const [f, t] of Object.entries(get().texts)) if (t.text !== t.saved) await save(f); }
+export async function goLine(file: string, line: number): Promise<void> { await openFile(file); set({ to: { path: `scripts/${file}`, line } }); }
 /** somebody else's version is there: theirs in place of what is written here, or this over theirs */
 export async function settle(file: string, keep: 'mine' | 'theirs'): Promise<void> {
   if (keep === 'theirs') { await reread(file); return; }
@@ -76,11 +81,35 @@ export async function drop(file: string): Promise<void> {
 
 const things = (): AssetPlace[] => Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; });
 
+/** what is put in a console line, short */
+const brief = (v: unknown): string => {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number') return String(Math.round(v * 1e4) / 1e4);
+  if (v instanceof Error) return v.message;
+  if (v && typeof v === 'object') { try { return JSON.stringify(v, (_, x: unknown) => (typeof x === 'number' ? Math.round(x * 1e4) / 1e4 : x))?.slice(0, 400) ?? String(v); } catch { return Object.prototype.toString.call(v); } }
+  return String(v);
+};
+/** a script's own console lines, kept for the window; the browser's console has them as before. Shown four times a second at most: a script
+ *  may write one every picture. What gives back the console as it was */
+function listen(): () => void {
+  const were = { log: console.log, warn: console.warn, error: console.error }, kinds = ['log', 'warn', 'error'] as const;
+  let l: Said[] = [], due = 0;
+  for (const kind of kinds) console[kind] = (...a: unknown[]) => {
+    were[kind](...a);
+    const at = placeOf(new Error()); if (!at) return;
+    const text = a.map(brief).join(' '), last = l[l.length - 1];
+    if (last && last.text === text && last.file === at.file && last.line === at.line) l[l.length - 1] = { ...last, times: last.times + 1 };
+    else { l.push({ ...at, text, kind, times: 1 }); if (l.length > 400) l = l.slice(-300); }
+    due ||= window.setTimeout(() => { due = 0; set({ said: l.slice(-300) }); }, 250);
+  };
+  return () => { clearTimeout(due); set({ said: l.slice(-300) }); Object.assign(console, were); };
+}
+
 let run: Run | null = null, off: (() => void)[] = [], going = 0;
 const count = (): void => set({ running: run?.count ?? 0 });
 export async function play(): Promise<void> {
   if (get().playing) return;
-  set({ playing: true, bad: [] });
+  set({ playing: true, bad: [], said: [] });
   const mine = ++going, H = host(), d = await H.placedAssets(), L = H.lights;
   if (mine !== going) return;
   const on = stageOn({
@@ -98,7 +127,7 @@ export async function play(): Promise<void> {
   run = new Run(on);
   let due = 0;
   const now = run, again = (): void => { clearTimeout(due); due = window.setTimeout(() => void now.sync().then(count), 80); };
-  off = [onFrame((dt) => now.frame(dt)), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => on.end()];
+  off = [listen(), onFrame((dt) => now.frame(dt)), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => on.end()];
   await now.sync();
   count();
 }

@@ -1,0 +1,41 @@
+{
+ "clay": 1,
+ "name": "Clay",
+ "dark": true,
+ "from": "Clay's own",
+ "ui": {
+  "text": "#e4e4e4",
+  "back": "#161616",
+  "caret": "#ffffff",
+  "row": "#1d1d1d",
+  "gutter": "#161616",
+  "line": "#6f6f6f",
+  "select": "#3a3a3a",
+  "guide": "#2b2b2b",
+  "brace": "#4a4a4a",
+  "same": "#303030",
+  "find": "#5a4a1e",
+  "popup": "#202020",
+  "error": "#ff7a70",
+  "warn": "#e8b04a"
+ },
+ "code": {
+  "keyword": "#e79a78",
+  "string": "#a9c98b",
+  "number": "#d9b36c",
+  "comment": "#7d7d7d i",
+  "operator": "#b8b8b8",
+  "function": "#f0d9a8",
+  "call": "#f0d9a8",
+  "method": "#8fc7d4",
+  "property": "#c3b6e0",
+  "local": "#e4e4e4",
+  "global": "#c3b6e0 i",
+  "parameter": "#d0c4b0",
+  "class": "#f0d9a8",
+  "decorator": "#d6a4b8",
+  "invalid": "#ffffff on #7a1f1a",
+  "regexp": "#8fd4b4",
+  "todo": "#e8b04a i"
+ }
+}

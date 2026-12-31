@@ -1,0 +1,43 @@
+{
+ "clay": 1,
+ "name": "One Dark",
+ "dark": true,
+ "from": "Atom One Dark, MIT",
+ "ui": {
+  "text": "#abb2bf",
+  "back": "#282c34",
+  "caret": "#528bff",
+  "row": "#2c313c",
+  "gutter": "#282c34",
+  "line": "#636d83",
+  "select": "#3e4451",
+  "guide": "#3b4048",
+  "brace": "#515a6b",
+  "same": "#373d49",
+  "find": "#5c4d2a",
+  "popup": "#21252b",
+  "error": "#e06c75",
+  "warn": "#d19a66"
+ },
+ "code": {
+  "keyword": "#c678dd",
+  "self": "#e06c75",
+  "string": "#98c379",
+  "escape": "#56b6c2",
+  "number": "#d19a66",
+  "regexp": "#56b6c2",
+  "comment": "#5c6370 i",
+  "operator": "#abb2bf",
+  "function": "#61afef",
+  "call": "#61afef",
+  "method": "#61afef",
+  "property": "#e06c75",
+  "local": "#abb2bf",
+  "global": "#e06c75",
+  "class": "#e5c07b",
+  "parameter": "#abb2bf",
+  "decorator": "#61afef",
+  "attribute": "#d19a66",
+  "invalid": "#ffffff on #e05252"
+ }
+}

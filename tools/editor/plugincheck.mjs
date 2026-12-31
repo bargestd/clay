@@ -7,6 +7,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { codeBox } from './codebox.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, ''), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 if ('build' in args) { execFileSync('cargo', ['build', '-q', '--offline', '--profile', 'native', '-p', 'clay-host'], { cwd: join(ROOT, 'wasm'), stdio: 'inherit' }); execFileSync('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], { cwd: ROOT, stdio: 'inherit' }); }
@@ -44,8 +45,8 @@ try {
   await openIt(); await page.getByRole('button', { name: 'A new plugin' }).click(); await page.getByLabel('Its name').fill('ama');
   check(await page.getByRole('button', { name: 'Create' }).isDisabled() && await page.getByText('Two names with a dot between').isVisible(), 'a name with no dot is not taken');
   await page.getByLabel('Its name').fill('ama.row'); await page.getByRole('button', { name: 'Create' }).click();
-  const box = page.locator('.sc-code textarea'); await box.waitFor();
-  check(await box.inputValue() === ex.row['main.js'], 'a new plugin starts as the guide prints it');
+  const box = codeBox(page); await box.waitFor();
+  check(await box.text() === ex.row['main.js'], 'a new plugin starts as the guide prints it');
   check(await until(async () => await frames() === 1) && await said('Shut in'), 'and runs at once, shut in'); await wait(300); await shot('1-window');
   await world();
   const btn = page.getByRole('button', { name: /^Row of things/ }); await btn.waitFor(); await btn.click();
@@ -119,8 +120,8 @@ try {
   const gone = await until(async () => await page.getByRole('button', { name: /^Hang/ }).count() === 0, 9000), left = await tool(); check(gone && left === 'select', `and is stopped after five seconds, its tool put away (${gone}, ${left})`);
 
   // changed, trusted, turned off, deleted
-  await openIt(); await Row('Row of things').click(); await box.waitFor(); await until(async () => (await box.inputValue()).includes('gap = 5'));
-  await box.fill((await box.inputValue()).replace("name: 'Row of things',", "name: 'Line of things',")); await page.keyboard.press('ControlOrMeta+s');
+  await openIt(); await Row('Row of things').click(); await box.waitFor(); await until(async () => (await box.text()).includes('gap = 5'));
+  await box.fill((await box.text()).replace("name: 'Row of things',", "name: 'Line of things',")); await page.keyboard.press('ControlOrMeta+s');
   await world(); check(await until(async () => await page.getByRole('button', { name: /^Line of things/ }).count() === 1 && await page.getByRole('button', { name: /^Row of things/ }).count() === 0), 'saved, it starts again with what is new');
   await openIt(); const f0 = await frames(); await page.getByRole('button', { name: 'Trust it' }).click(); await page.getByRole('button', { name: /^Press again/ }).click();
   check(await said('Trusted: it runs in the page') && await until(async () => await frames() === f0 - 1), 'trusted, it runs in the page');

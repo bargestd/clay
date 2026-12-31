@@ -30,6 +30,8 @@ pub struct Host {
     pub door: Door,
     pub helper: Helper,
     pub lives: Lives,
+    /** what helps while a script is written */
+    pub code: crate::code::Code,
     pub far: Far,
     /** the desktop app this was started by, kept up to date */
     pub update: std::sync::Arc<Update>,
@@ -81,6 +83,7 @@ impl Host {
             "__edits" | "__world" | "__live" => 16 * MB,
             "__share" | "__join" | "__update" | "__google" => 10_000,
             "__asset" => 64 * MB,
+            "__code" => 4 * MB,
             "__engine" => 8 * MB,
             "__projects" => match r.path.split('/').filter(|p| !p.is_empty()).count() { 1 => 10_000, 3 => 16 * MB, _ => 64 * MB },
             "__cars" => 1000 * MB,
@@ -94,8 +97,11 @@ impl Host {
         // (a project that is on another machine; only this machine's owner has any)
         if self.door.has_key(&r) { match self.far.pass(&r, out) { None => {} Some(Ok(())) => return Done::Taken, Some(Err((code, why))) => return Done::Answer(Res::new(code, why)) } }
         let res = match first.as_str() {
-            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"live\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.game().join("tools/host/helper.mjs").is_file(), self.game().join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
+            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"live\":true,\"code\":{},\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.door.has_key(&r) && crate::code::Code::there(&self.root), self.game().join("tools/host/helper.mjs").is_file(), self.game().join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
             "__watch" if r.method == "GET" => match self.watched(&r) { Ok(w) => { tell(out, &w); return Done::Taken; } Err(e) => Err(e) },
+            "__code" if r.far || !self.door.has_key(&r) => no(403, "this is for the owner of this machine"),
+            "__code" if r.method == "GET" => match self.code.listen(&self.root, out) { Ok(()) => return Done::Taken, Err(e) => Err(e) },
+            "__code" if r.method == "POST" => self.code.tell(&r).map(|()| Res::new(200, "ok")),
             "__edits" => self.edits(&r),
             "__world" => self.world(&r),
             "__asset" => self.asset(&r),
