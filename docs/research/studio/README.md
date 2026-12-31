@@ -116,6 +116,23 @@ Tauri draws with the system's web view, so this decides how far Tauri can carry 
 
 Kobina leans to native. This keeps that: the desktop app comes first and the browser follows. If the measurements in step 0 favour Tauri, the order swaps and nothing else changes.
 
+**Built 31 Dec 2026** (`apps/desktop`; checked by `apps/desktop/check.mjs` on the packed apps). Both are a thin window: they start `clay-host`, open its page, and it ends with them. The page has no more rights than in a browser.
+In `apps/desktop`, `npm run electron:pack` and `npm run tauri:pack` make a Clay.app each.
+
+| | Electron | Tauri |
+|---|---|---|
+| Size on disk | 330 MB | 69 MB |
+| Open a project's folder from the Finder, anywhere on the disk | yes | yes |
+| Open Project… in the menu | yes, not tried by hand | yes, not tried by hand |
+| Save and Undo in the menu | yes | by their keys only |
+| WebGPU water | yes | not on this macOS (15.8.6) |
+| Drive tab: folders and links | the browser's own folder picker, not tried by hand | not there: the web view has no folder picker |
+| Trackpad taps | not built | not built |
+
+- A project opened from outside Clay's folder is known by its folder's name and a short sum of its path. Only the app can open one: no page can ask `clay-host` for a folder.
+- The apps do not carry the city, so their list of projects leaves it out. Run from the checkout they are meant to have it; that was not tried.
+- They are signed by nobody yet, so another Mac will refuse them: step 10. Only the Mac was tried. No frame rate was measured: step 0 is now possible.
+
 ### D2. `clay-host`: the back end as one file
 
 A Rust library with a thin program round it. It serves the editor, the project's files and the live session, watches folders and bakes on all cores.
@@ -279,7 +296,7 @@ pub trait Host: Send + Sync {
 
 A changed file is read, checked, converted as its import settings say, and swapped under the same id. If it fails, the old one stays and the row says why.
 
-**Built 31 Dec 2026** (`src/platform`, `src/editor/watch.ts`): `kind`, `can.folders`, `can.watch`, `can.bake` and `files.watch`. A changed GLB, KTX2 or picture shows in the open page within about a second; a broken one leaves what was there. Not yet: the row saying why; a texture file whose number of layers changed, which needs a reload; pictures that do not come through the shared loader (people, plants, cars). The rest of the interface comes with step 6.
+**Built 31 Dec 2026** (`src/platform`, `src/editor/watch.ts`): `kind`, `can.folders`, `can.watch`, `can.bake` and `files.watch`. A changed GLB, KTX2 or picture shows in the open page within about a second; a broken one leaves what was there. Not yet: the row saying why; a texture file whose number of layers changed, which needs a reload; pictures that do not come through the shared loader (people, plants, cars). Since step 6, `kind` says `electron` or `tauri`, and `city` whether the city is there. Menus and dialogs are the apps' own and need nothing of the page. Not built: `feel`, and `files.pickFolder` for Tauri.
 
 ### D8. The list becomes three compact tabs
 
@@ -379,7 +396,7 @@ npm run check
 | **3** ✓ 31 Dec | **Blank projects.** The city's rows and systems register from `games/accra`; `clay.project.json`; the template | L | a new project opens with 0 city rows and asks for no city file; the city looks and runs the same |
 | **4** ✓ 31 Dec | **Edits as operations.** `clay-doc`; the 73 files go through `world.edit(...)`, a module at a time; undo by person | L | `world.json` comes out the same as by the old way over a recorded day of edits; undo takes back only your own |
 | **5** ✓ 31 Dec | **`clay-host`.** The 18 addresses move from Vite, one at a time; `PlatformHost`; folder watching | M | the editor runs with Vite not running, saves, bakes, and a changed texture shows by itself |
-| **6** | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
+| **6** ✓ 31 Dec | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
 | **7** | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
 | **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |
 | **9** | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |

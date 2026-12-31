@@ -6,6 +6,7 @@ use crate::helper::Helper;
 use crate::http::{decode, Done, Req, Res};
 use crate::json::{self, quote, J};
 use crate::letters::PLAIN;
+use crate::places::Places;
 use crate::watch::{tell, Watched};
 use std::fs;
 use std::io;
@@ -14,8 +15,9 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 pub struct Host {
-    /** the checkout: its projects/, public/, templates/ and tools/ */
+    /** the checkout, or what a desktop app carries of it: its public/, templates/ and tools/ */
     pub root: PathBuf,
+    pub places: Places,
     /** the built editor */
     pub page: PathBuf,
     pub door: Door,
@@ -46,7 +48,7 @@ impl Host {
     pub fn answer(&self, r: Req, out: &mut TcpStream) -> Done {
         let first = r.path.split('/').nth(1).unwrap_or("").to_string();
         let res = match first.as_str() {
-            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"bake\":{}}}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file())).with("Cache-Control", "no-store")),
+            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file(), self.root.join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
             "__watch" if r.method == "GET" => match self.watched(&r) { Ok(w) => { tell(out, &w); return Done::Taken; } Err(e) => Err(e) },
             "__edits" => self.edits(&r),
             "__world" => self.world(&r),
@@ -82,8 +84,10 @@ impl Host {
         let mut w: Vec<Watched> = ["textures", "models"].iter().map(|d| Watched { dir: public.join(d), url: format!("/{d}") }).collect();
         match r.q("p") {
             None => w.push(Watched { dir: public.join("edits"), url: "/edits".into() }),
-            Some(id) if is_id(&id) && self.root.join("projects").join(&id).is_dir() => w.push(Watched { dir: self.root.join("projects").join(&id), url: format!("/__projects/{id}") }),
-            _ => return no(404, "no such project"),
+            Some(id) => match self.places.at(&id).filter(|d| d.is_dir()) {
+                Some(dir) => w.push(Watched { dir, url: format!("/__projects/{id}") }),
+                None => return no(404, "no such project"),
+            },
         }
         Ok(w)
     }
@@ -131,24 +135,24 @@ impl Host {
     }
 
     fn projects(&self, r: &Req) -> Said {
-        let dir = self.root.join("projects");
+        let dir = &self.places.dir;
         let Some(parts) = r.raw.split('/').filter(|p| !p.is_empty()).skip(1).map(decode).collect::<Option<Vec<_>>>() else { return no(400, "URI malformed") };
         let Some((id, rest)) = parts.split_first() else {
             return match r.method.as_str() {
-                "GET" => Ok(Res::json(200, list(&dir))),
+                "GET" => Ok(Res::json(200, list(&self.places))),
                 "POST" => {
                     let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
                     match j.get("name").and_then(J::str) {
-                        Some(n) if !n.trim().is_empty() && n.encode_utf16().count() <= 60 => self.make(&dir, n.trim()),
+                        Some(n) if !n.trim().is_empty() && n.encode_utf16().count() <= 60 => self.make(dir, n.trim()),
                         _ => no(400, "a name of 1 to 60 letters"),
                     }
                 }
                 _ => no(405, ""),
             };
         };
-        let (file, at) = (rest.join("/"), dir.join(id));
+        let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
-        if !is_id(id) || !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
+        if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
         if r.reads() {
             return match below(&at, &file) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") };
         }
@@ -223,7 +227,7 @@ impl Host {
 
 fn is_world(j: &J) -> bool { j.get("v").is_some_and(|v| v.is(1.0)) && ["settings", "blocks", "landmarks"].iter().all(|k| j.get(k).is_some_and(J::is_obj)) }
 fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') }
-fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
+pub fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
 fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
 /** small letters and figures, everything else between them a dash */
 fn dashed(s: &str, most: usize) -> String {
@@ -241,13 +245,13 @@ pub fn folder_name(name: &str) -> String {
     }
     dashed(&t, 50).trim_end_matches('-').into()
 }
-fn list(dir: &Path) -> String {
-    let mut l: Vec<(f64, String)> = fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
-        let (id, at) = (e.file_name().into_string().ok()?, e.path());
-        if !e.file_type().ok()?.is_dir() || !is_id(&id) { return None; }
+fn list(places: &Places) -> String {
+    let own = fs::read_dir(&places.dir).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e.path(), e.file_type().ok()?.is_dir()))).filter(|e| e.2 && is_id(&e.0)).map(|e| (e.0, e.1, false));
+    let mut l: Vec<(f64, String)> = own.chain(places.opened().into_iter().map(|(id, at)| (id, at, true))).filter_map(|(id, at, away)| {
         let j = json::parse(&fs::read_to_string(at.join("clay.project.json")).ok()?).ok()?;
         let ms = fs::metadata(at.join("world.json")).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs_f64() * 1000.0;
-        Some((ms, format!("{{\"id\":{}{},\"at\":{ms}}}", quote(&id), j.get("name").map_or(String::new(), |n| format!(",\"name\":{}", n.text())))))
+        Some((ms, format!("{{\"id\":{}{},\"at\":{ms}{}}}", quote(&id), j.get("name").map_or(String::new(), |n| format!(",\"name\":{}", n.text())),
+            if away { format!(",\"folder\":{}", quote(&at.to_string_lossy())) } else { String::new() })))
     }).collect();
     l.sort_by(|a, b| b.0.total_cmp(&a.0));
     format!("[{}]", l.into_iter().map(|x| x.1).collect::<Vec<_>>().join(","))

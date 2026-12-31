@@ -1,0 +1,23 @@
+[package]
+name = "clay-tauri"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Clay as a desktop app on the system's own web view: a window on clay-host (docs/research/studio D1)"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.1", features = [] }
+tauri-plugin-dialog = "2"
+
+# (its own workspace: the engine's builds need none of this. Resolver 3 takes the newest of each part that our Rust can build)
+[workspace]
+resolver = "3"
+
+[profile.release]
+strip = true
+lto = "thin"

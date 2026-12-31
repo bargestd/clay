@@ -16,12 +16,14 @@ import { installSync } from './sync';
 import { flyToSelection } from './actions';
 import { ViewGizmo } from './ui/ViewGizmo';
 
-const GAME_TITLE = document.title;
+/** the page's own title, as it is when the editor first opens over it (a project names its page as it opens) */
+let own: string | null = null;
 let gameIcon: string | null = null;
 function setTabLook(editing: boolean): void {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (link && gameIcon === null) gameIcon = link.href;
-  document.title = editing ? `Clay · ${GAME_TITLE}` : GAME_TITLE;
+  own ??= document.title;
+  document.title = !editing ? own : own.endsWith(' · Clay') ? own : `Clay · ${own}`;
   if (link) link.href = editing ? `${import.meta.env.BASE_URL}icons/favicon.ico` : gameIcon ?? link.href;
 }
 

@@ -1,0 +1,20 @@
+{
+  "name": "clay-desktop",
+  "version": "0.1.0",
+  "description": "Clay as a desktop app: a window round clay-host. Electron first, Tauri second (docs/research/studio D1)",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "electron": "electron .",
+    "electron:pack": "node electron/pack.mjs",
+    "tauri": "tauri dev",
+    "tauri:pack": "node carry.mjs && tauri build"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@tauri-apps/cli": "2.13.1",
+    "electron": "45.8.3"
+  }
+}

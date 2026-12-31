@@ -74,3 +74,15 @@ Not yet: an edit written only at `save()` (roads, groups, settings) counts to th
 Reused: every address's own code in `tools/vite.*.ts`, `PlacedAssets.renew`, the shared texture loader, the blank template.
 TypeScript left: the page's side (fetches, the event stream, three.js textures) and the helper's plugins, which start other programs.
 Not run: a real bake through clay-host (it would write the city's roads); its state is read and the same code starts it. The hair editor's page still needs Vite. Changed tables, screens and graphs show after the next `build:host`. No frame rate was measured.
+
+## Step 6, the desktop apps
+
+- `apps/desktop/electron` and `apps/desktop/tauri`: a window on `clay-host`, which each starts with `--shell` and which ends when they do. `carry.mjs` gathers what both carry: the built editor, `clay-host`, the blank template, icons and the texture decoder.
+- `wasm/clay-host/src/places.rs`: projects in a folder of their own (`--projects`), and those opened from anywhere, asked for on standard input by the app alone. They are listed, watched and saved in place.
+- `src/platform` says which app it is and whether the city is there; the start page leaves the city out where it is not.
+- Proof: `apps/desktop/check.mjs` on the packed apps. Both: a project opened as the Finder opens it, and saved into its own folder. In Electron also: saved through the menu, there after a reload, no request left the machine, nothing missing, another site refused. In Tauri, the picture the editor drew was looked at.
+- Found on the way: a window's title said "Clay" and not the project's name (it was read before the project named the page); quitting could end in an error box, the app taking its own stopping of `clay-host` for a crash.
+
+Reused: `clay-host`, the blank template, the page and its keys, the icon.
+JavaScript left: Electron's side, which is Electron's own calls. Tauri's is Rust.
+Not built: trackpad taps; the Drive tab in Tauri. Not tried: Windows, Linux, the apps run from the checkout (`npm run electron`, `npm run tauri`), the folder dialogs by hand, Drive in Electron. No frame rate was measured.
