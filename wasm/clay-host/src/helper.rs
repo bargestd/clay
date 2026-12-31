@@ -4,6 +4,7 @@
 use crate::door::new_key;
 use crate::http::{Req, Res};
 use std::io::{self, BufRead, BufReader, Read, Write};
+use crate::wire::Wire;
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -33,7 +34,7 @@ impl Helper {
         Ok((port, key))
     }
     /** passed on as it came, and the answer back as it comes. Err: an answer of our own, nothing having been sent */
-    pub fn pass(&self, root: &Path, r: &Req, out: &mut TcpStream) -> Result<(), Res> {
+    pub fn pass(&self, root: &Path, r: &Req, out: &mut Wire) -> Result<(), Res> {
         let (port, key) = self.find(root).map_err(|e| Res::new(502, e))?;
         let mut to = TcpStream::connect(("127.0.0.1", port)).map_err(|e| Res::new(502, e.to_string()))?;
         let mut h = format!("{} {}{}{} HTTP/1.1\r\n", r.method, r.raw, if r.query.is_empty() { "" } else { "?" }, r.query);

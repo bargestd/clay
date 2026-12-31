@@ -65,6 +65,8 @@ const TABLE = [
   ['live', 'rust', 'node tools/host/livecheck.mjs --build', 240, 1],
   ['host', 'editor', 'node tools/host/hostcheck.mjs --build', 300, 1],
   ['together', 'editor', 'node tools/host/togethercheck.mjs --build', 300, 1],
+  ['together-far', 'editor', 'node tools/host/togethercheck.mjs --far --build', 300, 1],
+  ['far', 'rust', 'node tools/host/farcheck.mjs --build', 240, 1],
   ['project', 'editor', 'node tools/editor/projectcheck.mjs --base={base}', 240, 1],
   ['rail', 'editor', 'node tools/editor/railcheck.mjs --base={base}', 240, 1],
   ['engine', 'editor', 'node tools/editor/enginecheck.mjs --base={base}', 240, 1],

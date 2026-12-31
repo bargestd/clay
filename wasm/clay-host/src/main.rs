@@ -1,7 +1,10 @@
-//! clay-host [--root=<the checkout>] [--projects=<their folder>] [--port=5280] [--page=<the built editor>] [--key=<a key of your own>] [--shell]
+//! clay-host [--share] [--far=0.0.0.0:5281] [--cert=<file> --cert-key=<file> --name=<its name>] [--home=<~/.clay>]
+//!           [--root=<the checkout>] [--projects=<their folder>] [--port=5280] [--page=<the built editor>] [--key=<a key of your own>] [--shell]
 //! --shell: a desktop app started it. That app says on its standard input which folders to open, and when it ends this does.
+//! --share: reached from other machines from the start, encrypted, by who was invited (the page has a switch for it too). --far: at what
+//! address. With a certificate of your own and the name it is for, people come in by their browser; without, by their own Clay.
 //! It prints the address to open. That address stays the same from start to start, since a browser ties what it keeps to it.
-use clay_host::{door::{new_key, Door}, helper::Helper, http::serve, live::Lives, places::Places, routes::Host};
+use clay_host::{door::{new_key, Door}, far::{Far, Own, PORT}, helper::Helper, http::serve, live::Lives, places::Places, routes::Host, wire::Wire};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
@@ -10,8 +13,8 @@ const MOST: usize = 256;
 
 fn main() {
     let arg = |k: &str| std::env::args().skip(1).find_map(|a| a.strip_prefix(&format!("--{k}=")).map(String::from));
-    if let Some(a) = std::env::args().skip(1).find(|a| *a != "--shell" && !["root", "projects", "port", "page", "key"].iter().any(|k| a.starts_with(&format!("--{k}=")))) {
-        eprintln!("clay-host does not know {a}\n  clay-host [--root=<folder>] [--projects=<folder>] [--port=5280] [--page=<folder>] [--key=<key>] [--shell]");
+    if let Some(a) = std::env::args().skip(1).find(|a| *a != "--shell" && *a != "--share" && !["root", "projects", "port", "page", "key", "far", "home", "cert", "cert-key", "name"].iter().any(|k| a.starts_with(&format!("--{k}=")))) {
+        eprintln!("clay-host does not know {a}\n  clay-host [--root=<folder>] [--projects=<folder>] [--port=5280] [--page=<folder>] [--key=<key>] [--shell]\n             [--share] [--far=<address:port>] [--cert=<file> --cert-key=<file> --name=<name>] [--home=<folder>]");
         std::process::exit(2);
     }
     let end = |why: String| -> ! { eprintln!("clay-host: {why}"); std::process::exit(1) };
@@ -22,7 +25,12 @@ fn main() {
     let on = TcpListener::bind(("127.0.0.1", port)).unwrap_or_else(|e| end(format!("port {port} cannot be used ({e}): is it running already?")));
     let port = on.local_addr().map_or(port, |a| a.port());
     println!("Clay is at http://localhost:{port}/project.html?key={key}\n  this machine only; {}", root.display());
-    let host = Arc::new(Host { page: arg("page").map_or(root.join("dist-editor"), PathBuf::from), places: Places::new(arg("projects").map_or(root.join("projects"), PathBuf::from)), root, door: Door { key, port }, helper: Helper::default(), lives: Lives::default() });
+    let home = arg("home").map(PathBuf::from).or_else(|| std::env::var_os("HOME").or(std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join(".clay"))).unwrap_or_else(|| end("no folder of your own: --home=<folder>".into()));
+    let own = match (arg("cert"), arg("cert-key"), arg("name")) { (Some(c), Some(k), Some(name)) => Some(Own { name, cert: c.into(), key: k.into() }), (None, None, None) => None, _ => end("--cert, --cert-key and --name go together".into()) };
+    let far = Far::new(home, arg("far").unwrap_or(format!("0.0.0.0:{PORT}")), own);
+    let host = Arc::new(Host { page: arg("page").map_or(root.join("dist-editor"), PathBuf::from), places: Places::new(arg("projects").map_or(root.join("projects"), PathBuf::from)), root, door: Door { key, port }, helper: Helper::default(), lives: Lives::default(), far });
+    let _ = host.far.host.set(Arc::downgrade(&host));
+    if std::env::args().any(|a| a == "--share") { host.far.start().unwrap_or_else(|e| end(format!("other machines: {e}"))); println!("  reached from other machines, by who is invited"); }
     if std::env::args().any(|a| a == "--shell") {
         let host = host.clone();
         std::thread::spawn(move || { host.places.listen(std::io::stdin().lock()); host.lives.flush(); std::process::exit(0); });
@@ -37,7 +45,7 @@ fn main() {
             impl Drop for Out { fn drop(&mut self) { self.0.fetch_sub(1, Ordering::Relaxed); } }
             let _out = Out(open);
             // (a page that went away is no error)
-            let _ = serve(s, &|r| host.admit(r), &|r, out| host.answer(r, out));
+            let _ = serve(Wire::Plain(s), &|r| host.admit(r), &|r, out| host.answer(r, out));
         });
     }
 }

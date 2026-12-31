@@ -34,12 +34,13 @@ function People() {
   const rename = () => { const n = own?.trim(); setOwn(null); if (n && n !== mine?.name) void go(ask('name', { name: n }).then(() => localStorage.setItem('clay.name', n))); };
   return <>
     {!s.on && <p>Only you are in this project. Invite somebody, and from then on it is saved as you both work.</p>}
+    {role === 'owner' && <Reach />}
     {RANK[role] >= 2 && <form className="lv-form" onSubmit={(e) => { e.preventDefault(); void invite(); }}>
       <input value={name} maxLength={40} placeholder="Their name" aria-label="Name of who to invite" onChange={(e) => setName(e.target.value)} />
       <select value={as} aria-label="What they may do" onChange={(e) => setAs(e.target.value as typeof as)}><option value="viewer">Looks</option><option value="builder">Builds</option>{role === 'owner' && <option value="admin">Runs it</option>}</select>
       <button type="submit" className="fr-go" disabled={!name.trim() || busy}>Invite</button>
     </form>}
-    {link && <div className="lv-link"><p>The way in for {link.name}. It is shown this once: whoever has it comes in as {link.name}.</p>
+    {link && <div className="lv-link"><p>The way in for {link.name}. It is shown this once: whoever has it comes in as {link.name}.{link.address.startsWith('clay:') ? ' They paste it where Clay lists their projects.' : ''}</p>
       <div className="lv-form"><input readOnly value={link.address} aria-label="Invitation" onFocus={(e) => e.target.select()} />
         <button type="button" className="fr-go" onClick={() => void go(navigator.clipboard.writeText(link.address).then(() => useEditor.getState().setStatus('Copied')))}>Copy</button></div></div>}
     {s.on && Object.values(s.people).sort((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name)).map((p) => (
@@ -51,6 +52,19 @@ function People() {
         {RANK[role] >= 2 && RANK[p.role] < RANK[role] && <Sure label="Take out" again="Take out for good" run={() => void go(ask('expel', { id: p.id }))} />}
       </div>))}
   </>;
+}
+/** the owner's switch: this machine reached from others, by who is invited */
+function Reach() {
+  const [s, setS] = useState<{ on: boolean; at: string } | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { void fetch('/__share').then(async (r) => { if (r.ok) setS(await r.json() as { on: boolean; at: string }); }).catch(() => {}); }, []);
+  if (!s) return null;
+  const turn = async () => {
+    setBusy(true);
+    await go(fetch('/__share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !s.on }) }).then(async (r) => { if (!r.ok) throw new Error(await r.text()); setS(await r.json() as { on: boolean; at: string }); }));
+    setBusy(false);
+  };
+  return <div className="lv-row two lv-reach"><span>Other machines<small>{s.on ? `Whoever you invite reaches this one at ${s.at}, encrypted. Turn it off and they are cut off` : 'Off: an invitation opens on this machine only. Turn it on before you invite'}</small></span>
+    <button type="button" role="switch" aria-checked={s.on} aria-label="Reached from other machines" className={`fr-sw ${s.on ? 'on' : ''}`} disabled={busy} onClick={() => void turn()}><i /></button></div>;
 }
 function Sure({ label, again: twice, run }: { label: string; again: string; run: () => void }) {
   const [sure, setSure] = useState(false);

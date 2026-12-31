@@ -11,7 +11,7 @@ use clay_doc::{change::{changes_of, changes_text, diff}, tree::parse_file};
 use clay_live::{owner::Grid, *};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
-use std::net::TcpStream;
+use crate::wire::Wire;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -124,7 +124,7 @@ impl Live {
 
     // ---- what goes out
     /** until the page goes away, or its person is sent away */
-    pub fn tell(&self, r: &Req, who: &str, out: &mut TcpStream) {
+    pub fn tell(&self, r: &Req, who: &str, out: &mut Wire) {
         let head = format!("HTTP/1.1 200 OK\r\n{}Content-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nretry: 1000\n\n", crate::http::ALWAYS);
         if out.write_all(head.as_bytes()).is_err() { return; }
         let mut g = self.lock();
@@ -164,7 +164,7 @@ impl Live {
     }
 
     // ---- what comes in
-    pub fn act(&self, r: &Req, who: &str, project: &str, address: &str) -> Said {
+    pub fn act(&self, r: &Req, who: &str, project: &str, way_in: &dyn Fn(&str) -> String) -> Said {
         let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
         let s = |k: &str| j.get(k).and_then(J::str);
         let need = |k: &str| s(k).ok_or((400, format!("no {k}")));
@@ -217,7 +217,7 @@ impl Live {
                 g.room.join(t, &id, &name, as_);
                 g.room.leave(t, &id);
                 // (said once, here, and never again)
-                Ok(format!("{{\"id\":{},\"address\":{}}}", quote(&id), quote(&format!("{address}/project.html?p={project}&key={key}"))))
+                Ok(format!("{{\"id\":{},\"address\":{}}}", quote(&id), quote(&way_in(&key))))
             }
             "expel" => {
                 let id = need("id")?;

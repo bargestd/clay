@@ -1,7 +1,8 @@
 // Two real editors in one project (docs/research/studio, step 7): one opens it alone and invites the other from Share; what each makes the
 // other sees, an undo takes back only one's own, what somebody holds is refused and kept, the line cut and back, sent away. After each part
 // both pages and the file must hold the same world. On a project of its own.
-//   node tools/host/togethercheck.mjs [--build] [--shots=<folder>] [--headed]
+// --far: the other is on a clay-host of their own, over the encrypted line, by the invitation pasted on the start page.
+//   node tools/host/togethercheck.mjs [--far] [--build] [--shots=<folder>] [--headed]
 import { execFileSync, spawn } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { connect, createServer } from 'node:net';
@@ -22,7 +23,13 @@ const glb = () => {
   return Buffer.concat([h, t, k, Buffer.from(f.buffer)]);
 };
 const tmp = await mkdtemp(join(tmpdir(), 'clay-together-')), P = join(tmp, 'projects/mine'), asset = (id, x, y) => ({ id, asset: 'imported/flag', x, y, dz: 0, turn: 0, scale: [1, 1, 1] });
-let host, browser, line;
+let host, there, browser, line;
+const run = async (more) => {
+  const h = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const base = await new Promise((ok, no) => { h.on('error', no); h.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); h.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
+  h.removeAllListeners('exit');
+  return [h, base];
+};
 /** a line to the host of its own, that can be cut: the same address but for the port, put right on the way */
 const relay = async (to) => {
   const open = new Set(); let cut = false;
@@ -68,9 +75,7 @@ try {
   await mkdir(join(P, 'assets')); await writeFile(join(P, 'assets/flag.glb'), glb());
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8'));
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, assetFiles: [{ id: 'imported/flag', name: 'flag', file: 'flag.glb', bytes: 200 }], assets: [asset('one', 0, 20), asset('two', 600, 20), asset('three', -600, 20)] }, null, 1));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), [`--root=${tmp}`, '--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const base = await new Promise((ok, no) => { host.on('error', no); host.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
-  host.removeAllListeners('exit');
+  let base; [host, base] = await run([`--root=${tmp}`, `--home=${join(tmp, 'home-a')}`, '--far=127.0.0.1:0']);
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const ctxs = await Promise.all([0, 1].map(() => browser.newContext({ viewport: { width: 1360, height: 820 } })));
   a = new Ed('Ama', await ctxs[0].newPage()); b = new Ed('Kofi', await ctxs[1].newPage());
@@ -78,11 +83,16 @@ try {
   await a.page.goto(`${base}/project.html?key=${KEY}&p=mine`); await a.open();
   check(await a.page.getByRole('button', { name: /^Save/ }).count() > 0, 'alone, it has its Save as before');
   await a.share(); await a.shot('1-alone');
+  if ('far' in args) { await a.page.getByRole('switch', { name: 'Reached from other machines' }).click(); check(await until(async () => await a.page.getByText(/encrypted/).count() === 1), 'reached from other machines, by a switch of the owner'); }
   await a.page.getByLabel('Name of who to invite').fill('Kofi'); await a.page.getByRole('button', { name: 'Invite', exact: true }).click();
   const link = await a.page.getByLabel('Invitation').inputValue({ timeout: 8000 });
-  check(/key=mine~/.test(link), 'invited from Share, with a way in'); await a.shot('2-invited');
-  line = await relay(+new URL(base).port);
-  await b.page.goto(link.replace(new URL(base).port, line.port)); await b.open();
+  check(('far' in args ? /^clay:\/\/127\.0\.0\.1:\d+\/mine#/ : /key=mine~/).test(link), 'invited from Share, with a way in'); await a.shot('2-invited');
+  if ('far' in args) {
+    const port = /:(\d+)\//.exec(link)[1]; line = await relay(+port);
+    await mkdir(join(tmp, 'b')); await cp(join(tmp, 'templates'), join(tmp, 'b/templates'), { recursive: true }); await cp(join(tmp, 'public'), join(tmp, 'b/public'), { recursive: true });
+    let at; [there, at] = await run([`--root=${join(tmp, 'b')}`, `--home=${join(tmp, 'home-b')}`]);
+    await b.page.goto(`${at}/project.html?key=${KEY}`); await b.page.getByLabel('Invitation').fill(link.replace(port, line.port)); await b.shot('9-start'); await b.page.getByRole('button', { name: 'Join' }).click(); await b.page.waitForURL(/p=mine-/); await b.open();
+  } else { line = await relay(+new URL(base).port); await b.page.goto(link.replace(new URL(base).port, line.port)); await b.open(); }
   check(!b.page.url().includes('key='), 'the other comes in by it, and the key is gone from the address');
   check(await until(async () => await a.page.locator('.lv-faces .lv-face').count() === 1), 'and is seen to be there');
   check(await until(async () => await b.page.getByText('Saved', { exact: true }).count() === 1), 'the project is saved as they work: no Save');
@@ -134,6 +144,6 @@ try {
   check(await until(async () => /taken out/.test(await b.status())), 'sent away, the other is told');
   for (const e of [a, b]) check(!e.errors.length, `no errors on ${e.name}'s page${e.errors.length ? `: ${[...new Set(e.errors)].slice(0, 5).join(' | ')}` : ''}`);
 } catch (e) { check(false, e instanceof Error ? e.message.split('\n').slice(0, 4).join(' ') : String(e)); for (const e of [a, b]) if (e) { console.log(`     ${e.name}: ${e.errors.slice(0, 5).join(' | ')} ${await e.status().catch(() => '')}`); await e.shot(`end-${e.name}`)?.catch(() => {}); } } finally {
-  await browser?.close(); line?.close(); host?.kill(); await rm(tmp, { recursive: true, force: true });
+  await browser?.close(); line?.close(); host?.kill(); there?.kill(); await rm(tmp, { recursive: true, force: true });
 }
 console.log(bad ? `${bad} FAILED` : 'all right'); process.exit(bad ? 1 : 0);

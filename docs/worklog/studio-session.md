@@ -110,4 +110,14 @@ TypeScript left: none in this part.
 Reused: `takeTheirs`, the editor's menus, faces of its style, the blocks' numbering, `clay-host`'s room.
 TypeScript left: the event stream, requests, the store's rows and the panel. Which edits are this page's, and laying others' under them, is Rust.
 Not built: a long road claimed a stretch at a time; only the part of an edit inside another's block waiting. The city is not joined, only projects. Each tab keeps two of the browser's six connections to one address open. No frame rate was measured; the names in the view are drawn only while somebody else is there.
-Next: HTTPS and reaching a host on another machine.
+
+## Step 7, other machines
+
+- `wasm/clay-host/src/far.rs`: the owner's switch, this machine's certificate, invitations with its sum, and another machine's project opened here. `wire.rs`: a connection, plain or encrypted; `http.rs` speaks through it. `Req.far` says which, and `door.rs` never takes the owner's key from there.
+- What the program keeps for a person is in `~/.clay`, which only their account can read: its certificate and key, and the ways in to other people's projects. Nothing is made there until the switch is turned on or a project is joined.
+- Downloaded: `rustls` and `rcgen` with `ring`, about twenty small libraries. `ring` is marked as having no key exchange against quantum machines; the other choice needs more tools to build.
+- Proof: `tools/host/farcheck.mjs` (not invited, the owner's key, a machine in another's place, not encrypted, three hundred silent connections, a 20 MB model both ways, 150 edits, switched off, a company's certificate), and `togethercheck.mjs --far`.
+
+TypeScript left: the switch and the paste box.
+Not done: two real machines; Windows and Linux; a limit for each address that knocks (three hundred silent ones hold the places for other machines for ten seconds; the owner's own pages go on).
+Next: step 8, scripts on blocks.

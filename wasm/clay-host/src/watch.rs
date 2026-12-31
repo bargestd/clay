@@ -3,7 +3,7 @@
 use crate::json::quote;
 use std::collections::HashMap;
 use std::io::Write;
-use std::net::TcpStream;
+use crate::wire::Wire;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -34,7 +34,7 @@ fn url_of(w: &[Watched], p: &Path) -> Option<String> {
 }
 
 /** until the page goes away */
-pub fn tell(out: &mut TcpStream, w: &[Watched]) {
+pub fn tell(out: &mut Wire, w: &[Watched]) {
     let all = || { let mut s = Seen::new(); for w in w { look(&w.dir, &mut s); } s };
     let head = format!("HTTP/1.1 200 OK\r\n{}Content-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nretry: 2000\nevent: ready\ndata: {{}}\n\n", crate::http::ALWAYS);
     let mut was = all();

@@ -1,6 +1,7 @@
 //! What each address does. The editor asks these of the dev server too (tools/vite.*.ts), and must not be able to tell the two
 //! apart: tools/host/samecheck.mjs asks both the same things and holds the answers and the files against each other.
 use crate::door::Door;
+use crate::far::Far;
 use crate::files::{below, give, whole, write_onto};
 use crate::helper::Helper;
 use crate::http::{decode, Done, Req, Res};
@@ -9,10 +10,10 @@ use crate::letters::PLAIN;
 use crate::live::{project_of, Lives, OWNER};
 use crate::places::Places;
 use crate::watch::{tell, Watched};
+use crate::wire::Wire;
 use clay_live::Role;
 use std::fs;
 use std::io;
-use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -25,6 +26,7 @@ pub struct Host {
     pub door: Door,
     pub helper: Helper,
     pub lives: Lives,
+    pub far: Far,
 }
 type Said = Result<Res, (u16, String)>;
 fn no<T>(code: u16, why: impl Into<String>) -> Result<T, (u16, String)> { Err((code, why.into())) }
@@ -55,11 +57,12 @@ impl Host {
     /** before a request's body is taken in: may it come in, and how much may it send */
     pub fn admit(&self, r: &Req) -> Result<u64, Res> {
         let guest = self.guest(r);
-        if let Some(no) = self.door.refuse(r, guest.is_some()) { return Err(no); }
+        if let Some(no) = self.door.refuse(r, guest.is_some(), self.far.own_name()) { return Err(no); }
         if guest.is_some_and(|g| !Self::for_guests(r, &g.0, g.2)) { return Err(Res::new(403, "not yours to ask for: you were invited to one project")); }
         if r.reads() { return Ok(0); }
         Ok(match r.path.split('/').nth(1).unwrap_or("") {
             "__edits" | "__world" | "__live" => 16 * MB,
+            "__share" | "__join" => 10_000,
             "__asset" => 64 * MB,
             "__engine" => 8 * MB,
             "__projects" => match r.path.split('/').filter(|p| !p.is_empty()).count() { 1 => 10_000, 3 => 16 * MB, _ => 64 * MB },
@@ -69,8 +72,10 @@ impl Host {
         })
     }
 
-    pub fn answer(&self, r: Req, out: &mut TcpStream) -> Done {
+    pub fn answer(&self, r: Req, out: &mut Wire) -> Done {
         let first = r.path.split('/').nth(1).unwrap_or("").to_string();
+        // (a project that is on another machine; only this machine's owner has any)
+        if self.door.has_key(&r) { match self.far.pass(&r, out) { None => {} Some(Ok(())) => return Done::Taken, Some(Err((code, why))) => return Done::Answer(Res::new(code, why)) } }
         let res = match first.as_str() {
             "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"live\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file(), self.root.join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
             "__watch" if r.method == "GET" => match self.watched(&r) { Ok(w) => { tell(out, &w); return Done::Taken; } Err(e) => Err(e) },
@@ -80,14 +85,16 @@ impl Host {
             "__projects" => self.projects(&r),
             "__live" => match self.live(&r, out) { Some(res) => res, None => return Done::Taken },
             "__engine" => self.engine(&r),
+            "__share" => self.far.share(&r),
+            "__join" => self.far.join(&r),
             f if f.starts_with("__") => return self.pass(&r, out),
             // (while the roads are baked, the list of what is baked is as the live roads have it: the tool that bakes holds it)
-            "data" if r.path == "/data/v1/ways-baked.json" && self.helper.up() => return self.pass(&r, out),
+            "data" if !r.far && r.path == "/data/v1/ways-baked.json" && self.helper.up() => return self.pass(&r, out),
             _ => self.plain(&r),
         };
         Done::Answer(res.unwrap_or_else(|(code, why)| Res::new(code, why)))
     }
-    fn pass(&self, r: &Req, out: &mut TcpStream) -> Done { match self.helper.pass(&self.root, r, out) { Ok(()) => Done::Taken, Err(res) => Done::Answer(res) } }
+    fn pass(&self, r: &Req, out: &mut Wire) -> Done { match self.helper.pass(&self.root, r, out) { Ok(()) => Done::Taken, Err(res) => Done::Answer(res) } }
 
     /** the built editor, and the files beside it */
     fn plain(&self, r: &Req) -> Said {
@@ -99,13 +106,15 @@ impl Host {
         }
         // (a built file's name has its content in it: it can never be another)
         if let Some(f) = below(&self.page, asked) { return Ok(give(r, &f, if asked.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" })); }
+        // (whoever comes from another machine has the page and what it is drawn with; the city beside it is not theirs to look through)
+        if r.far && !["/icons/", "/basis/"].iter().any(|d| asked.starts_with(d)) { return no(404, "no such file"); }
         if let Some(f) = below(&self.root.join("public"), asked) { return Ok(give(r, &f, "no-cache")); }
         if asked == "/index.html" { return no(404, format!("the editor is not built yet: npm run build:host (looked in {})", self.page.display())); }
         no(404, "no such file")
     }
 
     /** a project worked on together (None: the connection was taken) */
-    fn live(&self, r: &Req, out: &mut TcpStream) -> Option<Said> {
+    fn live(&self, r: &Req, out: &mut Wire) -> Option<Said> {
         let mut p = r.path.split('/').filter(|p| !p.is_empty()).skip(1);
         let (Some(id), what, None) = (p.next(), p.next().unwrap_or(""), p.next()) else { return Some(no(404, "")) };
         let Some(dir) = self.places.at(id).filter(|d| d.join("clay.project.json").is_file()) else { return Some(no(404, "no such project")) };
@@ -115,14 +124,14 @@ impl Host {
         let room = match self.lives.room(&dir) { Ok(l) => l, Err(e) => return Some(Err(e)) };
         match (what, r.method.as_str()) {
             ("news", "GET") => { room.tell(r, &who, out); None }
-            ("do", "POST") => Some(room.act(r, &who, id, &format!("http://{}", r.head("host").unwrap_or("")))),
+            ("do", "POST") => Some(room.act(r, &who, id, &|key| self.far.invite(id, key).unwrap_or_else(|| format!("http://localhost:{}/project.html?p={id}&key={key}", self.door.port)))),
             _ => Some(no(405, "")),
         }
     }
 
     fn watched(&self, r: &Req) -> Result<Vec<Watched>, (u16, String)> {
         let public = self.root.join("public");
-        let mut w: Vec<Watched> = ["textures", "models"].iter().map(|d| Watched { dir: public.join(d), url: format!("/{d}") }).collect();
+        let mut w: Vec<Watched> = if r.far { &[][..] } else { &["textures", "models"][..] }.iter().map(|d| Watched { dir: public.join(d), url: format!("/{d}") }).collect();
         match r.q("p") {
             None => w.push(Watched { dir: public.join("edits"), url: "/edits".into() }),
             Some(id) => match self.places.at(&id).filter(|d| d.is_dir()) {
@@ -180,7 +189,7 @@ impl Host {
         let Some(parts) = r.raw.split('/').filter(|p| !p.is_empty()).skip(1).map(decode).collect::<Option<Vec<_>>>() else { return no(400, "URI malformed") };
         let Some((id, rest)) = parts.split_first() else {
             return match r.method.as_str() {
-                "GET" => Ok(Res::json(200, list(&self.places))),
+                "GET" => Ok(Res::json(200, list(&self.places, &self.far.list()))),
                 "POST" => {
                     let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
                     match j.get("name").and_then(J::str) {
@@ -287,7 +296,8 @@ pub fn folder_name(name: &str) -> String {
     }
     dashed(&t, 50).trim_end_matches('-').into()
 }
-fn list(places: &Places) -> String {
+/** far: those on other machines, last: nothing here knows when they were saved */
+fn list(places: &Places, far: &[(String, String, String)]) -> String {
     let own = fs::read_dir(&places.dir).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e.path(), e.file_type().ok()?.is_dir()))).filter(|e| e.2 && is_id(&e.0)).map(|e| (e.0, e.1, false));
     let mut l: Vec<(f64, String)> = own.chain(places.opened().into_iter().map(|(id, at)| (id, at, true))).filter_map(|(id, at, away)| {
         let j = json::parse(&fs::read_to_string(at.join("clay.project.json")).ok()?).ok()?;
@@ -296,7 +306,8 @@ fn list(places: &Places) -> String {
             if away { format!(",\"folder\":{}", quote(&at.to_string_lossy())) } else { String::new() })))
     }).collect();
     l.sort_by(|a, b| b.0.total_cmp(&a.0));
-    format!("[{}]", l.into_iter().map(|x| x.1).collect::<Vec<_>>().join(","))
+    let away = far.iter().map(|(id, name, on)| format!("{{\"id\":{},\"name\":{},\"on\":{}}}", quote(id), quote(name), quote(on)));
+    format!("[{}]", l.into_iter().map(|x| x.1).chain(away).collect::<Vec<_>>().join(","))
 }
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     for e in fs::read_dir(from)? {

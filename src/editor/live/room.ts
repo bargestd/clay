@@ -48,6 +48,8 @@ const at = (): string => `/__live/${project().id}`;
 export async function ask<T = Record<string, unknown>>(op: string, more: object = {}): Promise<T> {
   const r = await fetch(`${at()}/do`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op, ...more }) });
   if (r.ok) return await r.json() as T;
+  // (the machine the project is on is out of reach: as if nobody had answered)
+  if (r.status === 502) throw new TypeError(await r.text());
   const t = await r.text();
   if (r.status === 409 && t.startsWith('{')) throw new Refused(JSON.parse(t) as No);
   throw new Error(t || `the room said ${r.status}`);

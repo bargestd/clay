@@ -167,7 +167,13 @@ Every edit is a small operation. The server puts them in order, checks each, wri
 - *What it costs:* two people changing the same field offline keep only one value. The return screen lists what lost.
 
 **The host's side built 31 Dec 2026** (`wasm/clay-live`, `wasm/clay-host/src/live.rs`; checked by `tools/host/livecheck.mjs`): order, claims, roles, forcing, handing over, half an hour away, proposals, drafts, history, invitations, and coming back to only what was missed.
-An invitation's key opens one project and nothing else. **Not yet:** the editor does not use any of it; it listens on this machine only; a long road is held whole and not a stretch at a time; a proposal waits as a whole, not only the part inside the other block.
+An invitation's key opens one project and nothing else. 
+**The editor's side and other machines built 31 Dec 2026** (`src/editor/live`, `wasm/clay-host/src/far.rs`; checked by `tools/host/togethercheck.mjs`, with `--far` on two Clays, and `farcheck.mjs`):
+- People, blocks, what waits and history are under Share in the top bar. A project nobody was invited to keeps its Save.
+- The owner turns on "Other machines" (or starts `clay-host --share`). Until then Clay listens on this machine only. From another machine nothing is shown to who was not invited, and the owner's own key opens nothing.
+- A teammate pastes the invitation where their own Clay lists projects. Their Clay checks that the machine is the one the invitation names before it says anything, then passes the project on; the page itself never leaves their machine.
+- A company starts the same file on its server with its own certificate: `clay-host --share --far=0.0.0.0:443 --cert=<file> --cert-key=<file> --name=<its name>`. Its people come in by any browser. The owner works on the server's own address, through `ssh -L 5280:localhost:5280`.
+- **Not yet:** a long road is held whole and not a stretch at a time; a proposal waits as a whole, not only the part inside the other block; both sides must run the same version; across the internet the host's port must be reachable (a server, a router's setting or a VPN); not tried on two real machines, only on two Clays on one.
 
 ### D4. Claims
 
@@ -403,7 +409,7 @@ npm run check
 | **4** ✓ 31 Dec | **Edits as operations.** `clay-doc`; the 73 files go through `world.edit(...)`, a module at a time; undo by person | L | `world.json` comes out the same as by the old way over a recorded day of edits; undo takes back only your own |
 | **5** ✓ 31 Dec | **`clay-host`.** The 18 addresses move from Vite, one at a time; `PlatformHost`; folder watching | M | the editor runs with Vite not running, saves, bakes, and a changed texture shows by itself |
 | **6** ✓ 31 Dec | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
-| **7** | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
+| **7** *(built)* | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
 | **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |
 | **9** | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |
 | **10** | **Give it out.** Signing, updates, installers | M | a fresh Mac and a fresh Windows PC install and update it |

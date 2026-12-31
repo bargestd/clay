@@ -1,6 +1,6 @@
-//! As much of HTTP/1.1 as a browser on this machine speaks to it: one thread a connection, kept open between requests.
+//! As much of HTTP/1.1 as a browser speaks to it: one thread a connection, kept open between requests.
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use crate::wire::Wire;
 use std::time::Duration;
 
 const HEAD: usize = 64 << 10;
@@ -13,6 +13,8 @@ pub struct Req {
     pub query: String,
     pub heads: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /** from another machine */
+    pub far: bool,
 }
 impl Req {
     pub fn head(&self, k: &str) -> Option<&str> { self.heads.iter().find(|h| h.0 == k).map(|h| h.1.as_str()) }
@@ -56,14 +58,14 @@ pub type Admit<'a> = &'a dyn Fn(&Req) -> Result<u64, Res>;
 /** a request answered, or one that took the connection for itself (a stream of news, something passed on) */
 pub enum Done { Answer(Res), Taken }
 
-pub fn serve(stream: TcpStream, admit: Admit, answer: &dyn Fn(Req, &mut TcpStream) -> Done) -> io::Result<()> {
-    stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(Duration::from_secs(75)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(60)))?;
+pub fn serve(stream: Wire, admit: Admit, answer: &dyn Fn(Req, &mut Wire) -> Done) -> io::Result<()> {
+    stream.times(Duration::from_secs(75), Duration::from_secs(60))?;
+    let far = stream.far();
     let mut out = stream.try_clone()?;
     let mut r = BufReader::with_capacity(64 << 10, stream);
     loop {
         let Some(mut req) = (match head(&mut r) { Ok(q) => q, Err(code) => { send(&mut out, Res::new(code, ""), false, true)?; return Ok(()); } }) else { return Ok(()) };
+        req.far = far;
         let only = req.method == "HEAD";
         let mut last = req.head("connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
         let most = match admit(&req) { Ok(n) => n, Err(res) => { send(&mut out, res, only, true)?; return Ok(()); } };
@@ -85,7 +87,7 @@ pub fn serve(stream: TcpStream, admit: Admit, answer: &dyn Fn(Req, &mut TcpStrea
     }
 }
 /** the head of the next request; None: there is no more; Err: what is wrong with it */
-fn head(r: &mut BufReader<TcpStream>) -> Result<Option<Req>, u16> {
+fn head(r: &mut BufReader<Wire>) -> Result<Option<Req>, u16> {
     let mut lines: Vec<String> = vec![];
     let mut left = HEAD;
     loop {
@@ -113,9 +115,9 @@ fn head(r: &mut BufReader<TcpStream>) -> Result<Option<Req>, u16> {
         if matches!(k.as_str(), "content-length" | "host" | "transfer-encoding" | "origin") && heads.iter().any(|h| h.0 == k) { return Err(400); }
         heads.push((k, v.trim().into()));
     }
-    Ok(Some(Req { method: method.into(), path, raw: raw.into(), query: query.into(), heads, body: vec![] }))
+    Ok(Some(Req { method: method.into(), path, raw: raw.into(), query: query.into(), heads, body: vec![], far: false }))
 }
-pub fn send(out: &mut TcpStream, res: Res, only: bool, last: bool) -> io::Result<()> {
+pub fn send(out: &mut Wire, res: Res, only: bool, last: bool) -> io::Result<()> {
     let len = match &res.body { Body::Bytes(b) => b.len() as u64, Body::File(_, n) => *n };
     let mut h = format!("HTTP/1.1 {} {}\r\n{ALWAYS}", res.code, said(res.code));
     for (k, v) in &res.heads { h.push_str(k); h.push_str(": "); h.extend(v.chars().filter(|c| *c != '\r' && *c != '\n')); h.push_str("\r\n"); }

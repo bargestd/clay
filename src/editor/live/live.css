@@ -18,6 +18,7 @@
 .clay .lv-in :is(input, select) { height: 30px; box-sizing: border-box; min-width: 0; padding: 0 9px; border: 0; border-radius: 7px; background: var(--fr-f); color: var(--text-strong); font: inherit; outline: 0; }
 .clay .lv-in input { flex: 1; } .clay .lv-in input:focus, .clay .lv-in select:focus-visible { box-shadow: 0 0 0 1px var(--fr-t3); }
 .clay .lv-form .fr-go { height: 30px; flex: none; }
+.lv-reach { gap: 14px; margin-bottom: 6px; }
 .lv-link { margin-top: 8px; padding: 10px; border-radius: 8px; background: var(--fr-f); } .lv-link p { margin: 0 0 8px; }
 .lv-map { display: grid; gap: 2px; justify-content: start; padding: 4px 0 8px; overflow-x: auto; }
 .clay .lv-map button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: var(--fr-f2); color: #101010; font: 600 10px/1 Inter, system-ui, sans-serif; cursor: pointer; }
