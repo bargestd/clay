@@ -41,8 +41,9 @@ fn main() {
     let own = match (arg("cert"), arg("cert-key"), arg("name")) { (Some(c), Some(k), Some(name)) => Some(Own { name, cert: c.into(), key: k.into() }), (None, None, None) => None, _ => end("--cert, --cert-key and --name go together".into()) };
     let test = std::env::var("CLAY_UPDATE_FEED").ok().zip(std::env::var("CLAY_UPDATE_KEY").ok());
     let update = Update::new(&home, arg("app").map(|a| (PathBuf::from(a), arg("kind").unwrap_or_default())), test);
+    let kept = home.clone();
     let far = Far::new(home, arg("far").unwrap_or(format!("0.0.0.0:{PORT}")), own);
-    let host = Arc::new(Host { page, parts, places: Places::new(arg("projects").map_or(root.join("projects"), PathBuf::from)), root, door: Door { key, port }, helper: Helper::default(), lives: Lives::default(), far, update });
+    let host = Arc::new(Host { page, parts, places: Places::new(arg("projects").map_or(root.join("projects"), PathBuf::from)).remembering(&kept), root, door: Door { key, port }, helper: Helper::default(), lives: Lives::default(), far, update });
     let _ = host.far.host.set(Arc::downgrade(&host));
     if std::env::args().any(|a| a == "--share") { host.far.start().unwrap_or_else(|e| end(format!("other machines: {e}"))); println!("  reached from other machines, by who is invited"); }
     if std::env::args().any(|a| a == "--shell") {

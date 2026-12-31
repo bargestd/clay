@@ -280,3 +280,11 @@ TypeScript left: the page's own buttons and fingers, and fitting a picture, whic
 - **What it found**: a download had about five minutes in all, and began again from nothing six hours later, so on a slow line Clay never updated. Now it goes on for as long as anything comes, from where it stopped, also after Clay was closed (`update.rs`, `bring`). The Windows export's files come the same way. 0.1.0 still has the fault: on a slow line its next version is fetched by hand.
 - **Release Please**: `.github/workflows/release-please.yml`, [how a version goes out](../releasing.md), the rule for commits in `CLAUDE.md`. `release.mjs publish` now needs its draft, and takes its notes from there.
 - Not done: a whole release by the new way (its pull request is open, for Kobina to merge).
+
+## A whole game's folder opened in the installed app (31 Dec 2026)
+
+- File, Open Project takes the city's own folder. `clay-host` then gives out that folder's built editor at `/`, with its files, Saves and tools, and remembers it in `~/.clay/game.txt`; the start page has the row it had in a checkout. `places.rs` (`CITY`, `whole_game`), `routes.rs` (`game`).
+- It is the folder's own editor that opens, not the app's: the city's code is the city's. It needs `npm run build:host` there once, and again to see newer code.
+- Only this machine's owner reaches it; a guest of a shared project does not.
+- An app opened from the Finder is not told where Node is: the tools ask the person's own terminal (`helper.rs`).
+- Proof: `tools/host/hostcheck.mjs --as-app`.

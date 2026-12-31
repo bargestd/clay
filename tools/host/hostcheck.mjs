@@ -2,6 +2,7 @@
 // again; a model and a picture changed on the disk that show by themselves; the city's own page, saved; the tools that bake, answering.
 // On a clone of the files in a folder of its own, so nothing of the project is written.
 //   node tools/host/hostcheck.mjs [--build: the program and the editor for it first] [--only=project|city] [--shots=<folder>] [--host=<the program>] [--page=<the built editor>]
+//   --as-app: the city as a desktop app has it: Clay carries none of it, its folder is opened from the menu, and it is there the next time
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { chromium } from 'playwright';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, ''), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 if ('build' in args) { execFileSync('cargo', ['build', '-q', '--offline', '--profile', 'native', '-p', 'clay-host'], { cwd: join(ROOT, 'wasm'), stdio: 'inherit' }); execFileSync('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] }); }
-const KEY = 'hostcheckhostcheckhost', has = (k) => !args.only || args.only === k;
+const KEY = 'hostcheckhostcheckhost', APP = 'as-app' in args, has = (k) => (APP ? k === 'city' : !args.only || args.only === k);
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
 const sha = async (f) => createHash('sha256').update(await readFile(f)).digest('hex'), real = join(ROOT, 'public/edits/world.json'), was = await sha(real);
@@ -32,9 +33,18 @@ try {
   await mkdir(join(P, 'assets')); await mkdir(join(tmp, 'pipeline')); await writeFile(join(P, 'assets/flag.glb'), glb(1));
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8'));
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, assetFiles: [{ id: 'imported/flag', name: 'flag', file: 'flag.glb', bytes: 200 }], assets: [{ id: 'a1', asset: 'imported/flag', x: 0, y: 0, dz: 0, turn: 0, scale: [1, 1, 1] }] }, null, 1));
-  host = spawn(args.host ?? join(ROOT, 'wasm/target/native/clay-host'), [`--root=${tmp}`, '--port=0', `--key=${KEY}`, `--page=${args.page ?? join(ROOT, 'dist-editor')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const base = await new Promise((ok, no) => { host.on('error', no); host.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
-  host.removeAllListeners('exit');
+  const carried = join(tmp, 'clay');
+  if (APP) {
+    // (what apps/desktop/carry.mjs takes along: the pages but the city's, and three folders of public/)
+    execFileSync('cp', ['-R', join(ROOT, 'dist-editor'), join(tmp, 'dist-editor')]); await cp(join(ROOT, 'index.html'), join(tmp, 'index.html'));
+    await cp(join(ROOT, 'dist-editor'), join(carried, 'page'), { recursive: true }); await rm(join(carried, 'page/index.html')); await cp(join(ROOT, 'templates'), join(carried, 'templates'), { recursive: true });
+    for (const d of ['icons', 'basis', 'clay']) await cp(join(ROOT, 'public', d), join(carried, 'public', d), { recursive: true });
+  }
+  // (an app opened from the Finder has a short PATH, with no Node in it)
+  const start = () => { host = APP ? spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--shell', `--root=${carried}`, `--page=${join(carried, 'page')}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`, '--port=0', `--key=${KEY}`], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' } })
+    : spawn(args.host ?? join(ROOT, 'wasm/target/native/clay-host'), [`--root=${tmp}`, '--port=0', `--key=${KEY}`, `--page=${args.page ?? join(ROOT, 'dist-editor')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    return new Promise((ok, no) => { host.on('error', no); host.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); }).then((b) => { host.removeAllListeners('exit'); return b; }); };
+  let base = await start();
   browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }), page = await ctx.newPage();
   const errors = [], lost = [];
@@ -64,8 +74,18 @@ try {
     check(!errors.length && !lost.filter((l) => !/^403 GET \/project/.test(l)).length, `no errors, nothing missing${errors.length || lost.length > 1 ? `: ${[...errors, ...lost].slice(0, 6).join(' | ')}` : ''}`);
   }
   if (has('city')) {
-    errors.length = lost.length = 0;
     const file = join(tmp, 'public/edits/world.json');
+    if (APP) {
+      const row = () => page.locator('.st-row', { hasText: 'the city' }), tell = (l) => new Promise((ok) => { host.stdout.once('data', (d) => ok(String(d).trim())); host.stdin.write(`${l}\n`); });
+      await page.goto(`${base}/project.html?key=${KEY}`); await page.getByText('projects/mine').waitFor(); check(!(await row().count()), 'Clay as an app: no city in the list');
+      check((await page.request.get(`${base}/data/v1/manifest.json`)).status() === 404, 'and none of its files');
+      check(/^refused .*not a Clay project/.test(await tell(`open ${join(tmp, 'templates')}`)), 'a folder that is neither is refused');
+      const said = await tell(`open ${tmp}`); check(said === 'opened ~city', `its folder opened from the menu: ${said}`);
+      host.kill(); base = await start(); await page.goto(`${base}/project.html?key=${KEY}`); await row().waitFor(); check(true, 'and it is in the list when Clay is started again');
+      await page.goto(`${base}/project.html?p=mine`); await opened(60000); check(true, 'a project of its own still opens beside it');
+      await page.goto(`${base}/project.html?p=~city`); await page.waitForURL(`${base}/`); check(true, "opened: it goes to the city's own page");
+    }
+    errors.length = lost.length = 0;
     await page.goto(`${base}/?key=${KEY}&q=low&veg=0&qset=sounds:0,engineVoices:0,sfxVoices:0#@5.5478,-0.1925,60,0,-35`);
     await page.waitForFunction(() => window.__accra?.editor?.host, null, { timeout: 120000, polling: 200 }); await page.evaluate(() => window.__accra.editor.setOpen(true)); await opened(30000);
     check(true, 'the city opens in the editor');

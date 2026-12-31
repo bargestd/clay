@@ -10,6 +10,12 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
+/** where the person's own terminal looks for programs */
+fn terminal_path() -> Option<String> {
+    let shell = std::env::var("SHELL").ok().filter(|s| Path::new(s).is_absolute())?;
+    let o = Command::new(shell).args(["-ilc", "printf '\\n%s' \"clay-path:$PATH\""]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    String::from_utf8_lossy(&o.stdout).lines().rev().find_map(|l| l.strip_prefix("clay-path:").map(str::to_string))
+}
 struct Up { child: Child, port: u16, key: String }
 #[derive(Default)]
 pub struct Helper(Mutex<Option<Up>>);
@@ -23,7 +29,13 @@ impl Helper {
         let (key, script) = (new_key(), root.join("tools/host/helper.mjs"));
         if !script.is_file() { return Err("this project has no tools that bake".into()); }
         // (its standard input is held open by us: it ends when that does, however we end)
-        let mut child = Command::new("node").arg(&script).current_dir(root).env("CLAY_HELPER_KEY", &key).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
+        let start = |path: Option<String>| {
+            let mut c = Command::new("node");
+            if let Some(p) = path { c.env("PATH", p); }
+            c.arg(&script).current_dir(root).env("CLAY_HELPER_KEY", &key).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
+        };
+        // (an app opened from the Finder is not told where a terminal finds its programs)
+        let mut child = start(None).or_else(|e| if e.kind() == io::ErrorKind::NotFound { start(Some(terminal_path().ok_or(e)?)) } else { Err(e) })
             .map_err(|e| format!("the tools that bake need Node, which could not be started: {e}"))?;
         let mut r = BufReader::new(child.stdout.take().ok_or("no output")?);
         let mut l = String::new();

@@ -41,6 +41,8 @@ fn io_err(e: io::Error) -> (u16, String) { if e.kind() == io::ErrorKind::NotFoun
 const MB: u64 = 1_000_000;
 
 impl Host {
+    /** the folder of the whole game: one opened from the app, or the checkout this runs on */
+    fn game(&self) -> PathBuf { self.places.city().unwrap_or_else(|| self.root.clone()) }
     /** who was invited to one project, and as what: the project's id with it */
     fn guest_of(&self, key: &str) -> Option<(String, String, Role)> {
         let p = project_of(key)?;
@@ -92,7 +94,7 @@ impl Host {
         // (a project that is on another machine; only this machine's owner has any)
         if self.door.has_key(&r) { match self.far.pass(&r, out) { None => {} Some(Ok(())) => return Done::Taken, Some(Err((code, why))) => return Done::Answer(Res::new(code, why)) } }
         let res = match first.as_str() {
-            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"live\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file(), self.root.join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
+            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"live\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.game().join("tools/host/helper.mjs").is_file(), self.game().join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
             "__watch" if r.method == "GET" => match self.watched(&r) { Ok(w) => { tell(out, &w); return Done::Taken; } Err(e) => Err(e) },
             "__edits" => self.edits(&r),
             "__world" => self.world(&r),
@@ -111,7 +113,7 @@ impl Host {
         };
         Done::Answer(res.unwrap_or_else(|(code, why)| Res::new(code, why)))
     }
-    fn pass(&self, r: &Req, out: &mut Wire) -> Done { match self.helper.pass(&self.root, r, out) { Ok(()) => Done::Taken, Err(res) => Done::Answer(res) } }
+    fn pass(&self, r: &Req, out: &mut Wire) -> Done { match self.helper.pass(&self.game(), r, out) { Ok(()) => Done::Taken, Err(res) => Done::Answer(res) } }
 
     /** the built editor, and the files beside it */
     fn plain(&self, r: &Req) -> Said {
@@ -122,9 +124,18 @@ impl Host {
             if !self.door.has_key(r) && self.guest(r).is_none() { return Ok(Res::new(403, "<!doctype html><meta charset=utf-8><title>Clay</title><p>Open the address that clay-host printed when it started: it has the key.").with("Content-Type", "text/html; charset=utf-8")); }
         }
         // (a built file's name has its content in it: it can never be another)
+        // (a whole game opened from the app: its own page and files, for this machine's owner alone. A project's page stays Clay's own)
+        let game = self.places.city().filter(|_| !r.far && self.door.has_key(r));
+        if let Some(g) = &game {
+            if asked == "/index.html" { if let Some(f) = below(&g.join("dist-editor"), asked) { return Ok(give(r, &f, "no-cache")); } }
+        }
         if let Some(f) = below(&self.page, asked) { return Ok(give(r, &f, if asked.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" })); }
         // (whoever comes from another machine has the page and what it is drawn with; the city beside it is not theirs to look through)
         if r.far && !["/icons/", "/basis/", "/clay/"].iter().any(|d| asked.starts_with(d)) { return no(404, "no such file"); }
+        if let Some(g) = game.filter(|_| !asked.starts_with("/clay/")) {
+            if asked.starts_with("/assets/") { if let Some(f) = below(&g.join("dist-editor"), asked) { return Ok(give(r, &f, "public, max-age=31536000, immutable")); } }
+            if let Some(f) = below(&g.join("public"), asked) { return Ok(give(r, &f, "no-cache")); }
+        }
         if let Some(f) = below(&self.root.join("public"), asked) { return Ok(give(r, &f, "no-cache")); }
         if asked == "/index.html" { return no(404, format!("the editor is not built yet: npm run build:host (looked in {})", self.page.display())); }
         no(404, "no such file")
@@ -153,7 +164,7 @@ impl Host {
     }
 
     fn watched(&self, r: &Req) -> Result<Vec<Watched>, (u16, String)> {
-        let public = self.root.join("public");
+        let public = self.game().join("public");
         let mut w: Vec<Watched> = if r.far { &[][..] } else { &["textures", "models"][..] }.iter().map(|d| Watched { dir: public.join(d), url: format!("/{d}") }).collect();
         match r.q("p") {
             None => w.push(Watched { dir: public.join("edits"), url: "/edits".into() }),
@@ -174,19 +185,19 @@ impl Host {
     fn edits(&self, r: &Req) -> Said {
         if r.method != "POST" { return no(405, ""); }
         let list = |j: &J, k: &str| j.get(k).is_some_and(|v| v.list().is_some());
-        self.save(r, self.root.join("public/edits/city-edits.json"), |j| j.get("v").is_some_and(|v| v.is(1.0)) && list(j, "structures") && list(j, "areas"), "not city edits", || {})
+        self.save(r, self.game().join("public/edits/city-edits.json"), |j| j.get("v").is_some_and(|v| v.is(1.0)) && list(j, "structures") && list(j, "areas"), "not city edits", || {})
     }
     fn world(&self, r: &Req) -> Said {
         if r.method != "POST" { return no(405, ""); }
-        self.save(r, self.root.join("public/edits/world.json"), is_world, "not world edits", || {})
+        self.save(r, self.game().join("public/edits/world.json"), is_world, "not world edits", || {})
     }
 
     fn asset(&self, r: &Req) -> Said {
-        let (name, dir) = (r.q("name").unwrap_or_default(), self.root.join("public/edits/assets"));
+        let (name, dir) = (r.q("name").unwrap_or_default(), self.game().join("public/edits/assets"));
         match r.method.as_str() {
             "DELETE" => {
                 if !is_model(&name) { return no(409, ""); }
-                self.drop_model(&self.root.join("public/edits/world.json"), &name, || fs::remove_file(dir.join(&name))).map_err(|e| if e.0 == 500 { (404, String::new()) } else { (e.0, String::new()) })
+                self.drop_model(&self.game().join("public/edits/world.json"), &name, || fs::remove_file(dir.join(&name))).map_err(|e| if e.0 == 500 { (404, String::new()) } else { (e.0, String::new()) })
             }
             "POST" => {
                 let low = name.to_lowercase();
@@ -345,7 +356,7 @@ impl Host {
             stem.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-')))
         };
         if which != "tables" && which != "screens" { return bad(404, "tables or screens"); }
-        let dir = self.root.join("src/game").join(&which);
+        let dir = self.game().join("src/game").join(&which);
         match r.method.as_str() {
             "GET" => {
                 let mut names: Vec<String> = fs::read_dir(&dir).map(|d| d.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|f| ok(f)).collect()).unwrap_or_default();
