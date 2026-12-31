@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 pub const TARGETS: [&str; 5] = ["web", "mac", "windows", "xbox", "ps5"];
 /** what the library's own things are drawn with (src/render/kit/material.ts): in a game that has any */
 const KIT: [&str; 4] = ["props.json", "props_albedo.ktx2", "props_normal.ktx2", "props_orm.ktx2"];
+/** a project's own pictures: its icon and what is shown while its game loads. The editor makes them so (src/editor/project/builds.tsx), and nothing else is taken */
+pub const PICTURES: [(&str, &[u8]); 2] = [("icon.png", b"\x89PNG\r\n\x1a\n"), ("loading.jpg", &[0xff, 0xd8, 0xff])];
 /** says that a folder is an export of ours, which may be made again in its place */
 const MARK: &str = "clay-build.json";
 
@@ -86,7 +88,16 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
     let name = about.get("name").and_then(J::str).unwrap_or("Game");
     if start.is_some_and(|s| !is_start(s)) { return Err((400, "start is x, y, z, yaw and pitch".into())); }
     let page = fs::read_to_string(player.join("play.html")).map_err(|_| (501, format!("the player is not built yet: npm run build:player (looked in {})", player.display())))?;
-    o.write(&format!("{at}index.html"), page.replacen("<title>Game</title>", &format!("<title>{}</title>", escaped(name)), 1).as_bytes())?;
+    // (its icon, or Clay's; the manifest is what a phone puts on its Home Screen, and opens from there with no browser round it)
+    let (own, poster) = (below(project, PICTURES[0].0), below(project, PICTURES[1].0));
+    let icon = own.or_else(|| Some(root.join("public/icons/icon-512-maskable.png")).filter(|f| f.is_file()));
+    let mut page = page.replacen("<title>Game</title>", &format!("<title>{}</title>", escaped(name)), 1).replacen("<b>Game</b>", &format!("<b>{}</b>", escaped(name)), 1);
+    let mut head = String::from("<link rel=\"manifest\" href=\"./manifest.json\">");
+    if let Some(f) = &icon { o.copy(f, &format!("{at}icon.png"))?; head += "<link rel=\"icon\" type=\"image/png\" href=\"./icon.png\"><link rel=\"apple-touch-icon\" href=\"./icon.png\">"; }
+    if let Some(f) = &poster { o.copy(f, &format!("{at}loading.jpg"))?; page = page.replacen("<!-- its picture -->", "<img src=\"./loading.jpg\" alt=\"\">", 1); }
+    o.write(&format!("{at}index.html"), page.replacen("<!-- its icon -->", &head, 1).as_bytes())?;
+    let icons = if icon.is_some() { "{\"src\":\"icon.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}" } else { "" };
+    o.write(&format!("{at}manifest.json"), format!("{{\"name\":{0},\"short_name\":{0},\"start_url\":\"./\",\"display\":\"fullscreen\",\"background_color\":\"#000000\",\"theme_color\":\"#000000\",\"icons\":[{icons}]}}\n", quote(name)).as_bytes())?;
     o.all(&player.join("assets"), &format!("{at}assets"))?;
     o.all(&root.join("public/basis"), &format!("{at}basis"))?;
     o.copy(&root.join("public/clay/script.js"), &format!("{at}clay/script.js"))?;
@@ -202,7 +213,7 @@ mod tests {
         let t = std::env::temp_dir().join(format!("clay-export-{}", std::process::id()));
         let (p, player, root) = (t.join("mine"), t.join("player"), t.join("root"));
         let put = |f: PathBuf, s: &str| { fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::write(f, s).unwrap(); };
-        put(player.join("play.html"), "<title>Game</title>"); put(player.join("assets/a.js"), "a");
+        put(player.join("play.html"), "<title>Game</title><!-- its icon --><!-- its picture --><b>Game</b>"); put(p.join("loading.jpg"), "j"); put(root.join("public/icons/icon-512-maskable.png"), "clay"); put(player.join("assets/a.js"), "a");
         put(root.join("public/basis/b.js"), "b"); put(root.join("public/clay/script.js"), "s"); put(root.join("public/clay/plugins.md"), "x");
         put(p.join("clay.project.json"), r#"{"clay":1,"name":"A <b>","engine":"0.1","block":500,"grid":[65,65],"targets":{"web":{}}}"#);
         put(p.join("world.json"), r#"{"v":1,"settings":{},"blocks":{},"landmarks":{},"assetFiles":[{"file":"m.glb"}]}"#);
@@ -216,13 +227,16 @@ mod tests {
         let mut l = vec![]; let mut dirs = vec![b.folder.clone()];
         while let Some(d) = dirs.pop() { for e in fs::read_dir(d).unwrap().flatten() { if e.path().is_dir() { dirs.push(e.path()); } else { l.push(e.path().strip_prefix(&b.folder).unwrap().to_string_lossy().replace('\\', "/")); } } }
         l.sort();
-        assert_eq!(l, ["assets/a.js", "basis/b.js", "clay-build.json", "clay/script.js", "index.html", "project/assets/m.glb", "project/clay.project.json", "project/scripts/spin.js", "project/world.json"]);
+        assert_eq!(l, ["assets/a.js", "basis/b.js", "clay-build.json", "clay/script.js", "icon.png", "index.html", "loading.jpg", "manifest.json", "project/assets/m.glb", "project/clay.project.json", "project/scripts/spin.js", "project/world.json"]);
         assert_eq!(b.files, l.len());
-        assert_eq!(fs::read_to_string(b.folder.join("index.html")).unwrap(), "<title>A &lt;b&gt;</title>");
+        let page = fs::read_to_string(b.folder.join("index.html")).unwrap();
+        assert!(page.starts_with("<title>A &lt;b&gt;</title><link rel=\"manifest\"") && page.ends_with("<img src=\"./loading.jpg\" alt=\"\"><b>A &lt;b&gt;</b>"));
+        assert_eq!(json::parse(&fs::read_to_string(b.folder.join("manifest.json")).unwrap()).unwrap().get("name").and_then(J::str), Some("A <b>"));
+        assert_eq!(fs::read_to_string(b.folder.join("icon.png")).unwrap(), "clay"); put(p.join("icon.png"), "own");
         let about = fs::read_to_string(b.folder.join("project/clay.project.json")).unwrap();
         assert!(about.contains("\"start\"") && !about.contains("targets"));
-        // again, in its place; never over a folder that is not ours; nothing half made left behind
-        assert!(web(&p, &player, &root, None).is_ok());
+        // again, in its place (now with its own icon); never over a folder that is not ours; nothing half made left behind
+        assert!(web(&p, &player, &root, None).is_ok()); assert_eq!(fs::read_to_string(b.folder.join("icon.png")).unwrap(), "own");
         fs::remove_file(p.join("assets/m.glb")).unwrap();
         assert_eq!(web(&p, &player, &root, None).err().unwrap().0, 409);
         assert!(b.folder.join("index.html").is_file() && fs::read_dir(p.join("builds")).unwrap().count() == 1);

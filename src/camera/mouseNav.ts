@@ -20,7 +20,7 @@ type Mode = 'none' | 'orbit' | 'pan' | 'screen' | 'look' | 'zoom';
 export type LeftDrag = 'orbit' | 'pan' | 'look' | 'zoom';
 
 const ORBIT_SPEED = 0.005;   // rad per pixel
-const LOOK_SPEED = 0.0032;
+const LOOK_SPEED = 0.0032, TOUCH_LOOK = 1.7;   // (a phone is narrow: across it is a good third of a turn)
 export const MIN_PITCH = -1.55, MAX_PITCH = 0.3;
 const MIN_CLEARANCE = 1.7;   // metres above ground we never go below (standing eye level)
 
@@ -40,6 +40,8 @@ export class MouseNav {
   enabled = true;
   /** a plain left drag: orbit (the default), or the editor's pan, look (its fly camera) or zoom tool */
   leftDrag: LeftDrag = 'orbit';
+  /** one finger: pans, or looks round where a stick does the moving (an exported game: src/player/shell.ts) */
+  touchDrag: 'pan' | 'look' = 'pan';
   /** whether a drag shows its own cursor (move, grabbing…); the editor turns it off while a tool is armed, which keeps
    *  the tool's cursor through a press and a drag */
   cursors = true;
@@ -99,11 +101,12 @@ export class MouseNav {
     else if (this.mode === 'screen') this.moveScreenPan(e.clientX, e.clientY);
     // the zoom tool: drag up or right to go in, down or left to come out, towards the point first pressed
     else if (this.mode === 'zoom') this.moveScrub(e.clientX, e.clientY);
-    else if (this.mode === 'look') {
-      this.cam.yaw -= dx * LOOK_SPEED;
-      this.cam.pitch = Math.max(MIN_PITCH, Math.min(1.2, this.cam.pitch - dy * LOOK_SPEED));
-      this.cam.applyRotation();
-    }
+    else if (this.mode === 'look') this.look(dx, dy);
+  }
+  private look(dx: number, dy: number): void {
+    this.cam.yaw -= dx * LOOK_SPEED;
+    this.cam.pitch = Math.max(MIN_PITCH, Math.min(1.2, this.cam.pitch - dy * LOOK_SPEED));
+    this.cam.applyRotation();
   }
 
   private up(e: PointerEvent): void {
@@ -266,7 +269,7 @@ export class MouseNav {
   private startTouch(): void {
     const t = [...this.touches.values()];
     this.gesture = null;
-    if (t.length === 1) {
+    if (t.length === 1 && this.touchDrag === 'look') { this.mode = 'look'; this.last = { ...t[0] }; } else if (t.length === 1) {
       this.mode = 'pan';
       this.startPan(t[0].x, t[0].y);
     } else if (t.length >= 2) {
@@ -284,6 +287,8 @@ export class MouseNav {
     const t = [...this.touches.values()];
     if (t.length === 1 && this.mode === 'pan') {
       this.movePan(t[0].x, t[0].y);
+    } else if (t.length === 1 && this.mode === 'look') {
+      this.look((t[0].x - this.last.x) * TOUCH_LOOK, (t[0].y - this.last.y) * TOUCH_LOOK); this.last = { ...t[0] };
     } else if (t.length >= 2 && this.gesture) {
       const [a, b] = t;
       const d = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x), my = (a.y + b.y) / 2;

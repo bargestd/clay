@@ -264,3 +264,12 @@ Next: the Windows game opened on a PC. Then step C, the trial of one view (wgpu:
 - Run: `node engine/native/tools/record.mjs --to=<folder>`, `page.mjs`, `hold.py`, and `race.mjs` for the times.
 
 JavaScript left: the recorder (it hooks the page's own WebGL calls) and the tools that open browsers. Python: the picture comparison, a tool.
+
+## The web export finished: icon, loading picture, full screen, touch (31 Dec 2026)
+
+- [As built](../research/targets/README.md). Reused: `FreeCamera.bindTouch` and the gestures of `MouseNav`, which had no buttons in a game; the stick is new, as neither had one.
+- New: `src/player/shell.ts`; `icon.png` and `loading.jpg` of a project on both servers (`export.rs`, `routes.rs`, `tools/vite.projects.ts`).
+- Proof: `tools/host/exportcheck.mjs`, with a phone's size and two fingers at once.
+- Nothing new runs in a frame but one test of the stick. Frame rate not measured.
+
+TypeScript left: the page's own buttons and fingers, and fitting a picture, which is the browser's decoder and canvas.

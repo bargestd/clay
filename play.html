@@ -2,12 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Game</title>
+<!-- its icon -->
 </head>
 <body>
 <canvas id="c"></canvas>
-<p id="said" role="status">Loading</p>
+<div id="loading"><!-- its picture --><div><b>Game</b><span role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bar"></i></span></div></div>
+<p id="said" role="status" hidden></p>
+<div id="pad" hidden>
+  <div id="stick" role="application" aria-label="Move"><i></i></div>
+  <div id="rise"><button type="button" data-k="Space" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button type="button" data-k="KeyC" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></div>
+</div>
+<button id="full" type="button" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24"><path class="in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
 <!-- (what its scripts import: src/script) -->
 <script type="importmap">{ "imports": { "clay/script": "./clay/script.js" } }</script>
 <script type="module" src="/src/player/main.ts"></script>

@@ -18,6 +18,8 @@ export class FreeCamera {
   boost = false;
   slow = false;
   enabled = true;
+  /** a stick under a thumb (src/player/shell.ts): to the right and forward, -1 to 1 */
+  readonly stick = { x: 0, y: 0 };
   readonly velocity = new THREE.Vector3();
   private readonly keys = new Set<string>();
   private drag: { id: number; x: number; y: number } | null = null;
@@ -121,6 +123,7 @@ export class FreeCamera {
       if (this.keys.has(this.editorKeys ? 'KeyX' : 'KeyS') || this.keys.has('ArrowDown')) p.addScaledVector(this.fwd, -s);
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) p.addScaledVector(this.right, s);
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) p.addScaledVector(this.right, -s);
+      if (this.stick.x || this.stick.y) p.addScaledVector(this.fwd, s * this.stick.y).addScaledVector(this.right, s * this.stick.x);
       if ((!this.editorKeys && this.keys.has('KeyE')) || this.keys.has('Space')) p.y += s;
       if (this.keys.has('KeyQ') || this.keys.has('KeyC')) p.y -= s;
     }

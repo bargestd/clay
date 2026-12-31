@@ -4,6 +4,7 @@
 //   POST /__projects {name, targets?}       a new one from templates/blank, under a folder name made from its name
 //   POST /__projects/<id>/targets           what it is built for (src/data/targets.ts)
 //   POST /__projects/<id>/export {target, start?}   its game made, in its builds folder: clay-host does it (wasm/clay-host/src/export.rs)
+//   GET, POST, DELETE /__projects/<id>/icon.png, loading.jpg   what its game shows; 204 where there is none
 //   GET  /__projects/<id>/<file>            one of its files: clay.project.json, world.json, assets/<model>
 //   POST /__projects/<id>/world.json        saved whole, and only onto the version the page read (x-onto: tools/guard.mjs)
 //   GET, POST, DELETE /__projects/<id>/scripts[/<name>.js]   its scripts (src/script), each kept onto the version it was read at
@@ -20,6 +21,8 @@ import { writeOnto } from './guard.mjs';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/, MODEL = /^[a-z0-9-]+\.(glb|gltf)$/;
 const slug = (s: string): string => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
+/** a project's own pictures and how each begins, as wasm/clay-host/src/export.rs has them */
+const PICTURES: Record<string, [string, number[]]> = { 'icon.png': ['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]], 'loading.jpg': ['image/jpeg', [0xff, 0xd8, 0xff]] };
 const TYPE: Record<string, string> = { json: 'application/json', glb: 'model/gltf-binary', gltf: 'model/gltf+json' };
 class Said extends Error { code: number; constructor(code: number, m: string) { super(m); this.code = code; } }
 const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promise((ok, no) => {
@@ -111,6 +114,20 @@ export function projects(root: string): Plugin {
       const said = await new Promise<string>((ok, no) => execFile(`${root}/wasm/target/native/clay-host`, [`--root=${root}`, `--export=${at}`, `--target=${j.target as string}`, `--player=${root}/dist-player`, ...(j.start === undefined ? [] : [`--start=${JSON.stringify(j.start)}`])],
         (e, out, err) => (!e ? ok(out) : no((e as NodeJS.ErrnoException).code === 'ENOENT' ? new Said(501, 'clay-host is not built yet: npm run build:host') : new Said(500, err.replace(/^clay-host: /, '').trim())))));
       json(JSON.parse(said));
+      return;
+    }
+    if (ID.test(id) && Object.hasOwn(PICTURES, file)) {
+      const f = `${DIR}/${id}/${file}`, [type, begins] = PICTURES[file];
+      await stat(`${DIR}/${id}/clay.project.json`).catch(() => { throw new Said(404, 'no such project'); });
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const b = await readFile(f).catch(() => null);
+        res.setHeader('Cache-Control', 'no-store');
+        if (b) { res.setHeader('Content-Type', type); res.end(req.method === 'HEAD' ? undefined : b); } else { res.statusCode = 204; res.end(); }
+      } else if (req.method === 'POST') {
+        const b = await body(req, 4e6);
+        if (!begins.every((v, i) => b[i] === v)) throw new Said(400, `${file} is not such a picture`);
+        await writeFile(`${f}.tmp`, b); await rename(`${f}.tmp`, f); res.end('ok');
+      } else if (req.method === 'DELETE') { await unlink(f).catch(() => { throw new Said(404, 'no such file'); }); res.end('ok'); } else throw new Said(405, '');
       return;
     }
     const model = rest.length === 2 && rest[0] === 'assets' ? rest[1] : '', at = `${DIR}/${id}`;

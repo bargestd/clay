@@ -1,6 +1,6 @@
 // Settings (Kobina, 26 Dec 2026: "in our current app we don't have settings: we need it"): how the editor is laid out,
 // the keymap, the camera, the picture and speed, the sound. Every control here does something now; nothing is a promise.
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { autoUpdate, useUpdate } from '../update';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
@@ -111,10 +111,22 @@ function useSound(): Group[] {
   ] }];
 }
 
+function Picture({ name, src, off, set }: { name: string; src: string; off: boolean; set: (f: Blob | null) => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <span className="fr-pick">
+      {src && <img src={src} width={name === 'Icon' ? 40 : 71} height={40} alt={`${name}, as it is`} />}
+      <button type="button" className="fr-bt" aria-label={`${name}: choose`} disabled={off} onClick={() => file.current?.click()}>Choose…</button>
+      {src && <button type="button" className="fr-ib" aria-label={`${name}: take out`} title="Take out" disabled={off} onClick={() => set(null)}><Icon name="x" size={13} /></button>}
+      <input ref={file} type="file" accept="image/*" aria-label={name} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) set(f); }} />
+    </span>
+  );
+}
 function useBuildPage(): Group[] {
   const b = useBuilds();
   return [
     { title: 'What this project is for', rows: b.targets.map((t) => ({ name: t.name, note: t.about, at: <Switch name={t.name} value={t.on} off={!b.sets} onChange={t.set} /> })) },
+    { title: 'How it opens', rows: b.pictures.map((p) => ({ name: p.name, note: p.note, big: true, at: <Picture {...p} off={!b.sets} /> })) },
     { title: 'Make the game', rows: b.targets.filter((t) => t.ready && t.on).map((t) => ({ name: t.id === 'web' ? 'Export for the web' : t.id === 'mac' ? 'Export for the Mac' : `Export for ${t.name}`, big: true,
       note: !b.makes ? 'The machine the project is on exports it' : b.of === t.id && b.said ? b.said : 'Saves the project, then puts the game in its builds folder. It starts from the view you have now',
       at: <button type="button" className="fr-bt" aria-label={`Export for ${t.name}`} disabled={!!b.busy || !b.makes} onClick={() => b.make(t.id)}>{b.busy === t.id ? 'Exporting' : 'Export'}</button> })) },

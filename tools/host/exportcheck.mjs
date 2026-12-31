@@ -55,10 +55,17 @@ try {
   await page.goto(`${base}/project.html?p=my-game`); await page.waitForFunction(() => window.__accra?.editor?.open, null, { polling: 100, timeout: 40000 });
   await page.evaluate(() => { window.__accra.editor.host.cam.set({ x: 3, y: 5, z: 16, yaw: 0, pitch: -0.2 }); }); await wait(2500); await shot(page, '2-editor');
   await page.getByRole('button', { name: 'Clay menu' }).click(); await page.getByRole('menuitem', { name: 'Builds' }).click();
+  // (its own icon and loading picture, from any picture, made the kind and size a game takes)
+  const pic = await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 2600; c.height = 1300; const g = c.getContext('2d'); g.fillStyle = '#c43'; g.fillRect(0, 0, 2600, 1300); g.fillStyle = '#fc3'; g.fillRect(900, 250, 800, 800); return c.toDataURL('image/png').split(',')[1]; });
+  for (const n of ['Icon', 'Loading picture']) await page.getByLabel(n, { exact: true }).setInputFiles({ name: 'mine.png', mimeType: 'image/png', buffer: Buffer.from(pic, 'base64') });
+  await page.getByRole('img', { name: /as it is/ }).nth(1).waitFor().catch(() => {});
+  const size = async (f) => { const b = await readFile(join(P, f)).catch(() => Buffer.alloc(0)); return page.evaluate(async (d) => { const i = await createImageBitmap(await (await fetch(d)).blob()); return `${i.width}x${i.height}`; }, `data:;base64,${b.toString('base64')}`).catch(() => 'none'); };
+  check(await size('icon.png') === '512x512' && await size('loading.jpg') === '1920x960', `its pictures, made to fit (${await size('icon.png')}, ${await size('loading.jpg')})`);
+  const no = await page.evaluate(async () => (await fetch('/__projects/my-game/icon.png', { method: 'POST', body: 'not one' })).status); check(no === 400 && await size('icon.png') === '512x512', `what is no picture is not taken (${no})`);
   await page.getByRole('switch', { name: 'Xbox' }).click(); check(await until(async () => 'xbox' in ((await about()).targets ?? {})), 'a target put in later, in Settings');
   await page.getByRole('switch', { name: 'Windows' }).click(); check(await until(async () => !('windows' in (await about()).targets)), 'and one taken out');
   await page.getByRole('button', { name: 'Export for Web' }).click(); const made = page.getByText(/files, .* MB, in /);
-  await made.waitFor().catch(() => {}); await shot(page, '3-builds'); check(await made.count() === 1, `exported: ${await page.locator('.fr-sr.big p').innerText()}`);
+  await made.waitFor().catch(() => {}); await shot(page, '3-builds'); check(await made.count() === 1, `exported: ${await made.innerText().catch(() => '')}`);
   const at = join(P, 'builds/web'), l = await files(at);
   check(l.filter((f) => f.startsWith('project/')).join() === 'project/clay.project.json,project/scripts/spin.js,project/world.json' && !l.some((f) => /plugin|unused|people|backup/.test(f)), `the project's own files in it are what a game needs, of ${l.length}`);
   let code = ''; for (const f of l.filter((f) => f.endsWith('.js'))) code += await readFile(join(at, f), 'utf8');
@@ -89,6 +96,11 @@ try {
   g.on('pageerror', (e) => wrong.push(e.message)); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text()); });
   await g.goto(`http://127.0.0.1:${web.address().port}/games/mine/`);
   check(await until(() => g.evaluate(() => window.__clay?.scripts() === 1)), `it starts, with its script (${Date.now() - t0} ms)`);
+  check(await until(async () => !(await g.locator('#loading').count())), 'the loading screen goes');
+  const icon = await g.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return [m.name, m.display, (await fetch(document.querySelector('link[rel=icon]').href)).status, (await fetch(m.icons[0].src)).status].join(); });
+  check(icon === 'My <game>,fullscreen,200,200', `its icon, and what a Home Screen needs (${icon})`);
+  await g.getByRole('button', { name: 'Full screen' }).click(); check(await until(() => g.evaluate(() => !!document.fullscreenElement)), 'full screen'); await g.getByRole('button', { name: 'Leave full screen' }).click(); check(await until(() => g.evaluate(() => !document.fullscreenElement)), 'and back');
+  check(!(await g.locator('#pad').isVisible()), 'no stick where there is a mouse');
   check(await g.title() === 'My <game>' && !(await g.locator('#said').isVisible()), 'its name, and nothing said over it');
   const turn = () => g.evaluate(() => { const d = window.__clay.placed; for (const [m, ids] of d.owners) { const k = ids.indexOf('one'); if (k >= 0) return [...m.instanceMatrix.array.slice(16 * k, 16 * k + 3)].map((x) => x.toFixed(2)).join(); } return ''; });
   const was = await turn(); await wait(700); const now = await turn(); check(was && now && was !== now, `the thing turns (${was} to ${now})`);
@@ -97,6 +109,22 @@ try {
   // (it is drawn: not one colour)
   const { data } = await g.evaluate(async (png) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), c = new OffscreenCanvas(64, 64).getContext('2d'); c.drawImage(i, 0, 0, 64, 64); return { data: [...c.getImageData(0, 0, 64, 64).data] }; }, (await g.screenshot()).toString('base64'));
   check(new Set(data.map((v, i) => (i % 4 === 0 ? v >> 4 : -1))).size > 5, 'something is drawn');
+  // on a phone: the loading screen held to be looked at, then thumbs
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })).newPage(); phone.on('pageerror', (e) => wrong.push(e.message));
+  let let_go; const held = new Promise((ok) => { let_go = ok; }); await phone.route('**/world.json', async (q) => { await held; await q.continue(); });
+  await phone.goto(`http://127.0.0.1:${web.address().port}/games/mine/`); await wait(500);
+  check(await phone.locator('#loading').isVisible() && await phone.evaluate(() => { const i = document.querySelector('#loading img'); return i.complete && i.naturalWidth === 1920; }), 'its picture is up before the game is'); await shot(phone, '5-phone-loading'); let_go();
+  check(await until(() => phone.evaluate(() => !!window.__clay && !document.getElementById('loading'))), 'it starts on a phone'); await wait(800); await shot(phone, '6-phone');
+  const at0 = () => phone.evaluate(() => { const { camera: { position: p }, yaw } = window.__clay.camera; return [p.x, p.y, p.z, yaw]; }), cdp = await phone.context().newCDPSession(phone), box = async (s) => { const b = await phone.locator(s).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const finger = (type, l) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: l.map(([x, y], id) => ({ x, y, id })) });
+  const [sx, sy] = await box('#stick'), a = await at0();
+  await finger('touchStart', [[sx, sy]]); await finger('touchMove', [[sx, sy - 50]]); await wait(500); const b = await at0();
+  // (the other thumb looks round meanwhile)
+  await finger('touchStart', [[sx, sy - 50], [300, 300]]); await finger('touchMove', [[sx, sy - 50], [340, 300]]); await wait(300); const c = await at0(); await finger('touchEnd', []); await wait(100); const d = await at0(); await wait(300); const e = await at0();
+  check(b[2] < a[2] - 0.5 && Math.abs(b[3] - a[3]) < 1e-6, `the stick goes forward (${a[2].toFixed(1)} to ${b[2].toFixed(1)})`);
+  check(c[3] < b[3] - 0.1 && c[2] < b[2], `a finger on the picture looks round while it goes (${c[3].toFixed(2)})`); check(d.join() === e.join(), 'let go, it stops');
+  await finger('touchStart', [await box('#rise button')]); await wait(400); await finger('touchEnd', []); check((await at0())[1] > e[1] + 0.3, 'and up');
+  await phone.setViewportSize({ width: 844, height: 390 }); await wait(500); await shot(phone, '7-phone-lying');
   check(!gone.length, `everything it asks for is there ${gone.slice(0, 4)}`); check(!wrong.length && !errors.length, `no errors ${[...wrong, ...errors].slice(0, 3)}`);
 
   // the dev server's own way to the same

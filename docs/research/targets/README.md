@@ -50,7 +50,11 @@ Sizes are guesses. C is the one to spend before promising D or E.
 - **Export for the web**: Settings, Builds, **Export**; or `clay-host --export=<project>`. It writes `<project>/builds/web`: the player (`play.html`, `src/player`, 4.1 MB with none of the editor), and of the project only its name, world, scripts and the models it uses. Who is in it, its backups and its plugins stay out. The last export is replaced only when the new one is whole, and a folder that is not an export of ours is left alone.
 - It opens from any web server, in any folder of it, with no special headers; where the editor was looking when it was exported. The sky, floor, lights and scripts are the editor's own code (`src/player/scene.ts`, `src/script/stage.ts`), not a copy.
 - Proof: `tools/host/exportcheck.mjs`.
-- **Not yet**: quality sets and overrides of a target (the second half of T2: a target is kept as `{}`); a loading picture, an icon, full screen; touch buttons.
+- **How it opens** (31 Dec 2026): Settings, Builds has **Icon** and **Loading picture**. Any picture the browser reads is made to fit (512 x 512 PNG; at most 1920 px, JPEG) and kept as `icon.png` and `loading.jpg` in the project; admins and owners change them. Without them the game has Clay's icon, and its name over a bar.
+- The loading screen is in the page itself, so it is there before the engine is. It goes with the first picture drawn.
+- **Full screen**: a button in the corner that goes while the mouse rests. An iPhone's browser has no such thing for a page: there the game is put on the Home Screen, and opens without the browser round it (`manifest.json`).
+- **Touch**: a stick to move, up and down, and a finger on the picture looks round; two fingers pinch and turn as before. It comes with the first finger, or at once on a phone.
+- **Not yet**: quality sets and overrides of a target (the second half of T2: a target is kept as `{}`); a Publish button; keys and touch that a script can hear. Tried in Chromium at a phone's size, not on a real phone, nor in Safari or Firefox.
 
 ## Step B, the Mac, as built (31 Dec 2026)
 
@@ -71,7 +75,7 @@ Sizes are guesses. C is the one to spend before promising D or E.
 - What the city itself does at these two places is over its own budget on High and Ultra (8.3 and 16.7 ms), in either. That is the city's, not the shell's.
 - Proof: `tools/host/maccheck.mjs` (and with `--electron=<Clay.app>`, out of a packed Clay).
 - Apple's `codesign` crashes on a program whose file name has a letter like é or ɛ: the program inside has a plain name, the app the real one.
-- **Not yet**: an icon of the project's own (it has Clay's), its version (it says 1.0).
+- **Not yet**: the project's own icon on the app (the game in it has it), its version (it says 1.0).
 
 ## Step B, Windows, as built (31 Dec 2026)
 
@@ -121,6 +125,9 @@ One real frame of the city is taken down whole in the browser: every draw with i
 - **First start**: 40 s once, while the Mac compiled 105 pipelines one after another. Later starts took 0.4 to 3 s. A real renderer would have to compile ahead.
 
 ## His calls (Kobina, 31 Dec 2026)
+
+**After the trial** (31 Dec 2026): "we're not moving to desktop platform rendering/distribution today. i just want desktop engine works and web platform rendering/distribution". So games go out on the web; native drawing and the Mac and Windows exports wait. The renderer stays as it is.
+
 
 1. First: web, Mac and Windows, in the shell.
 2. The native renderer: try one view (step C), then decide on its numbers.

@@ -60,6 +60,8 @@ impl Host {
             // (a script or a plugin runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts") || f.eq_ignore_ascii_case("plugins")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
             Some(&"__projects") if p.len() == 3 && p[2] == "targets" => p[1] == project && role >= Role::Admin,
+            // (and its icon and loading picture, which everybody sees)
+            Some(&"__projects") if p.len() == 3 && export::PICTURES.iter().any(|x| x.0 == p[2]) => p[1] == project && (r.reads() || role >= Role::Admin),
             // (and only they see what was, and bring it back)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("backups")) => p.get(1) == Some(&project) && role >= Role::Admin,
             Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
@@ -231,6 +233,19 @@ impl Host {
             // (what those in it have done is written first)
             self.lives.flush();
             return Ok(Res::json(200, export::build(j.get("target").and_then(J::str).unwrap_or(""), &at, &self.parts, j.get("start"))?.json()));
+        }
+        if let Some((name, begins)) = export::PICTURES.iter().find(|p| p.0 == file) {
+            if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
+            let f = at.join(name);
+            return match r.method.as_str() {
+                // (none yet is an answer, not a mistake)
+                _ if r.reads() => match below(&at, name) { Some(f) => Ok(give(r, &f, "no-store")), None => Ok(Res::new(204, "")) },
+                "POST" if r.body.len() > 4 * MB as usize => no(413, "a picture is 4 MB at most"),
+                "POST" if !r.body.starts_with(begins) => no(400, format!("{name} is not such a picture")),
+                "POST" => { whole(&f, &r.body).map_err(io_err)?; Ok(Res::new(200, "ok")) }
+                "DELETE" => { fs::remove_file(&f).map_err(io_err)?; Ok(Res::new(200, "ok")) }
+                _ => no(405, ""),
+            };
         }
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
         if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }

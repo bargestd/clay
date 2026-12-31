@@ -18,6 +18,7 @@ import { Run } from '../script/run';
 import { stageOn } from '../script/stage';
 import { measureView, viewRect } from '../ui/viewport';
 import { flatGround, floorOf, frameOf, plainUniforms, projectScene } from './scene';
+import { failed, fullScreen, opened, step, touch } from './shell';
 import './player.css';
 
 const line = document.getElementById('said')!;
@@ -34,7 +35,8 @@ async function start(): Promise<void> {
   const file = await read<ProjectFile>(`${project().root}clay.project.json`), root = project().root;
   document.title = file.name;
   const world: WorldEditsData = { ...EMPTY, ...await read<Partial<WorldEditsData>>(project().world), v: 1 }, q = getQuality(new URLSearchParams(location.search)), frame = new Frame(frameOf(file));
-  await initGround();
+  step();
+  await initGround(); step();
   const terrain = new TerrainSampler(flatGround(frame, 0, root)), canvas = document.getElementById('c') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -57,15 +59,17 @@ async function start(): Promise<void> {
     return p && floor.at(p.x, -p.z) ? p : null;
   };
   const cam = new FreeCamera(camera, terrain, frame.ring);
-  new MouseNav(cam, canvas, { pick: (_: THREE.PerspectiveCamera, x: number, y: number) => pick(x, y) } as Picker, terrain);
+  const nav = new MouseNav(cam, canvas, { pick: (_: THREE.PerspectiveCamera, x: number, y: number) => pick(x, y) } as Picker, terrain);
+  fullScreen(); touch(cam, nav);
   cam.set(file.start ?? cam.viewOf(0, 0, 20, 25, 60));
 
   // (things are drawn by code of their own, fetched where there are any, or a script to move them)
   const things = (world.assets ?? []).filter((p) => !p.zone), scripts = things.some((p) => p.scripts?.length) || !!ground.scripts;
   const { PlacedAssets, registerAssetFiles, nameOfAsset } = await import('../render/placedAssets');
-  registerAssetFiles(world.assetFiles ?? []);
+  registerAssetFiles(world.assetFiles ?? []); step();
   const placed = q.placedAssets > 0 ? new PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, true, q.kitTex, false, q.assetLods) : null;
   if (placed) { w.lights.join(placed); await placed.set(things); }
+  step();
   let run: Run | null = null;
   if (placed && scripts) {
     const named: AssetPlace[] = things.map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
@@ -73,8 +77,9 @@ async function start(): Promise<void> {
       say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
     await run.sync();
   }
+  step();
 
-  let last = performance.now(), tick = 0;
+  let last = performance.now(), tick = 0, shown = 0;
   renderer.setAnimationLoop(() => {
     const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -84,9 +89,10 @@ async function start(): Promise<void> {
     w.frame();
     renderer.clear();
     w.draw();
+    // (the first one is seen as the second begins)
+    if (shown < 2 && ++shown === 2) opened();
   });
-  if (line.textContent === 'Loading') say('');
   (window as unknown as { __clay: unknown }).__clay = { camera: cam, placed, scripts: () => run?.count ?? 0 };
 }
 const EMPTY = { settings: {}, blocks: {}, landmarks: {} };
-start().catch((e: unknown) => { console.error(e); say(`This game could not start: ${e instanceof Error ? e.message : String(e)}`); });
+start().catch((e: unknown) => { console.error(e); failed(); say(`This game could not start: ${e instanceof Error ? e.message : String(e)}`); });
