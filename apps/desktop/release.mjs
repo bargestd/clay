@@ -3,7 +3,7 @@
 //                                               goes into the repository: whoever has it can put any program on every Clay, and without it
 //                                               no Clay that is out can be brought up to date. Its public half goes into clay-host
 //   npm run release -- list [--notes="…"]       out/installers/latest.json and its signature, of the installers that are there
-//   npm run release -- publish [--notes="…"]    the list, and all of it put on GitHub for everybody
+//   npm run release -- publish [--notes="…"]    the list, and all of it put on GitHub for everybody. From a clean copy of main only
 import { execFileSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -34,7 +34,14 @@ if (process.argv[1] === import.meta.filename) {
     if (!files.length) throw new Error(`no installers of ${VERSION}: npm run dmg`);
     for (const a of files) if (!readFileSync(join(a.app, 'Contents/Resources/clay/clay-host')).includes(half(key))) throw new Error(`${a.which} was packed before the key was made: it could never be brought up to date. Pack it again`);
     const l = list(key, VERSION, `https://github.com/${REPO}/releases/download/v${VERSION}/`, files.map((a) => [a.which, a.dmg]), notes);
+    // (what is given out is what everybody can read on GitHub: several sessions work in one folder, and what one has not finished is in what is packed there)
+    const git = (...a) => execFileSync('git', a, { cwd: import.meta.dirname }).toString().trim(), at = git('rev-parse', 'HEAD');
+    if (what === 'publish') {
+      const loose = git('status', '--porcelain', '--untracked-files=all', ':/').split('\n').filter((f) => f && !/(node_modules|target)$/.test(f));
+      if (loose.length) throw new Error(`pack and publish from a clean copy of main (git worktree add): ${loose.length} files here are not committed, ${loose[0].trim()} for one`);
+      if (!git('branch', '-r', '--contains', at).includes('origin/main')) throw new Error('this commit is not on GitHub yet: push it first');
+    }
     writeFileSync(join(OUT, 'latest.json'), l.text); writeFileSync(join(OUT, 'latest.json.sig'), l.sig); console.log(l.text);
-    if (what === 'publish') execFileSync('gh', ['release', 'create', `v${VERSION}`, '--repo', REPO, '--title', `Clay ${VERSION}`, '--notes', notes || `Clay ${VERSION}`, ...files.map((a) => a.dmg), join(OUT, 'latest.json'), join(OUT, 'latest.json.sig')], { stdio: 'inherit' });
+    if (what === 'publish') execFileSync('gh', ['release', 'create', `v${VERSION}`, '--repo', REPO, '--target', at, '--title', `Clay ${VERSION}`, '--notes', notes || `Clay ${VERSION}`, ...files.map((a) => a.dmg), join(OUT, 'latest.json'), join(OUT, 'latest.json.sig')], { stdio: 'inherit' });
   } else console.log('key, list or publish');
 }
