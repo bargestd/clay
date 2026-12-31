@@ -18,7 +18,7 @@ writeFileSync(entry, `export * from '${HERE}sea.ts';\nexport { GpuOcean } from '
 export { Ocean } from '${HERE}vendor/ocean.js';\nexport { WaveField } from '${HERE}vendor/waveField.js';\nexport * as noise from '${HERE}vendor/noise.js';\nexport * as built from '${ROOT}src/wasm/sea/accra_sea.js';\n`);
 const raw = { name: 'raw', load(id) { return id.endsWith('?raw') ? { code: `export default ${JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))};`, moduleType: 'js' } : null; },
   resolveId(id, from) { return id.endsWith('?raw') && from ? new URL(id, `file://${from}`).pathname + '?raw' : null; } };
-const b = await rolldown({ input: entry, platform: 'node', logLevel: 'silent', plugins: [raw], resolve: { alias: { '@sculptor': `${ROOT}src/editor/vendor/sculptor`, three: `${ROOT}node_modules/three` } } });
+const b = await rolldown({ input: entry, platform: 'node', logLevel: 'silent', plugins: [raw], resolve: { alias: { '@sculptor': `${ROOT}src/vendor/sculptor`, three: `${ROOT}node_modules/three` } } });
 await b.write({ file: join(out, 'all.mjs'), format: 'esm', codeSplitting: false });
 const S = await import(join(out, 'all.mjs')), K = S.built;
 await S.initSea(readFileSync(`${ROOT}src/wasm/sea/accra_sea_bg.wasm`));

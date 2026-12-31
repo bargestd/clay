@@ -1,5 +1,5 @@
 """Sketch the climb into a craft from the sand (wasm/accra-phys/examples/haul.rs): from ahead of her and from her side, a picture every so often.
-    wasm/accra-phys/target/release/examples/haul 7 > /tmp/h.txt; uv run --no-project --with pillow python tools/shore/haul.py /tmp/h.txt out.jpg [first s] [every nth]"""
+    wasm/target/release/examples/haul 7 > /tmp/h.txt; uv run --no-project --with pillow python tools/shore/haul.py /tmp/h.txt out.jpg [first s] [every nth]"""
 import sys
 from PIL import Image, ImageDraw
 rows = [l.split() for l in open(sys.argv[1]) if l.strip()]

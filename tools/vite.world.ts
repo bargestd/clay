@@ -25,7 +25,7 @@
 // &pristine=1 gives the model as its Blender script made it (see the endpoint below; tools/models/glbmerge.mjs), or with
 // &full=1 the whole of a model whose near parts ship apart (tools/hero/nearpack.mjs).
 import { execFile, spawn } from 'node:child_process';
-import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -295,6 +295,17 @@ export function worldEdits(root: string): Plugin {
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/__asset', (req, res) => {
+        if (req.method === 'DELETE') {
+          // (the copy of a file taken out of the project, once a Save has gone through without it: never one the saved world still has)
+          const f = new URL(req.url ?? '', 'http://x').searchParams.get('name') ?? '';
+          void (async () => {
+            const w = JSON.parse(await readFile(`${root}/public/edits/world.json`, 'utf8')) as { assetFiles?: { file: string }[] };
+            const ok = /^[a-z0-9-]+\.(glb|gltf)$/.test(f) && !w.assetFiles?.some((x) => x.file === f);
+            if (ok) await unlink(`${root}/public/edits/assets/${f}`);
+            res.statusCode = ok ? 200 : 409; res.end();
+          })().catch(() => { res.statusCode = 404; res.end(); });
+          return;
+        }
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
         const name = new URL(req.url ?? '', 'http://x').searchParams.get('name') ?? '';
         const m = /^(.+)\.(glb|gltf)$/i.exec(name);

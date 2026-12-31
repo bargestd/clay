@@ -1,0 +1,16 @@
+# Every Rust crate of the engine and the city, as one workspace: one lock file and one target folder, so a dependency is
+# built once and is the same version everywhere (docs/research/studio, step 1). Built for the browser by
+# tools/build-wasm.mjs; `cargo test -p <crate>` tests one. The remesher is Kobina's own, copied in (its note is in
+# src/vendor/remesh). engine/physics stays apart: it patches Rapier, and a patch would reach every crate here.
+[workspace]
+resolver = "2"
+members = ["accra-*", "remesh-core"]
+
+[workspace.package]
+rust-version = "1.95"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

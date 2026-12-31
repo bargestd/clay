@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { rampLookItems } from './speedRamp';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { DRAIN_KIND, LANE_W, ROAD_CLASS, lineLength, type RoadSide } from '../roadIndex';
+import { DRAIN_KIND, LANE_W, ROAD_CLASS, lineLength, type RoadSide } from '../../roads/roadIndex';
 import { surfaceOfMat } from '../../roads/ways';
 import { KIND_OF, MATERIAL_OF, cityLook, citySeed } from '../../roads/cityLook';
 import { DEFAULT_PAVERS, MATERIAL_LABELS, type RoadLook } from '../../roads/look';

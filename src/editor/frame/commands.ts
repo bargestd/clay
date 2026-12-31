@@ -3,13 +3,13 @@ import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
 import { saveAll } from '../actions';
 import { closeBlocks, openBlocks } from '../blocksWindow';
-import { openAdam } from '../human/clay';
+import { game } from '../game';
 import { toolBlocked } from '../toolAvailability';
 import { useTools } from '../tools';
 import { CITY, bringFront, frontDoc } from './docs';
 import { BRUSH_MAX, BRUSH_MIN, stepDown, stepUp } from './brush';
 import { openModal, openWide, toggleList, useOpenNow } from './prefs';
-import { ADAM } from './tools';
+import { ADAM, added } from './tools';
 import { useSoundView } from './soundView';
 import { KINDS, baseOf, setKind } from './kinds';
 
@@ -24,7 +24,7 @@ export function takeTool(id: string): boolean {
     if (kinds.act) { kinds.act(); return true; }
     id = tool;
   }
-  if (id === ADAM) { openAdam(); return true; }
+  if (id === ADAM) { game().adam?.(); return !!game().adam; }
   const s = useEditor.getState(), why = toolBlocked(id as ToolId);
   if (why) { s.setStatus(`Not available here: ${why}`); return false; }
   s.setTool(id as ToolId);
@@ -52,9 +52,11 @@ const RUN: Record<string, () => void> = {
   pan: () => useEditor.getState().setCameraMode('pan'),
   fly: () => useEditor.getState().setCameraMode('fly'),
 };
-/** whether it does anything here */
-export const can = (at: string): boolean => at.startsWith('tool:') || at in RUN;
+const CITY_ONLY = new Set(['blocks', 'isolate']), PLAYED = new Set(['sounds', 'soundview']);
+/** whether it does anything here (a tool: one of those what is open has) */
+export const can = (at: string): boolean => (at.startsWith('tool:') ? added(at.slice(5)) : at in RUN && (game().city || !CITY_ONLY.has(at)) && (game().plays || !PLAYED.has(at)));
 export function run(at: string): void {
+  if (!can(at)) return;
   if (at.startsWith('tool:')) { takeTool(at.slice(5)); return; }
   RUN[at]?.();
 }

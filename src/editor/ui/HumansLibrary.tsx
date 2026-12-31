@@ -34,7 +34,7 @@ import { B, BONES, CONTROL, CONTROLS, PARENT, add as vadd, sub as vsub, type V3 
 import { CLIP_GROUPS, CLIP_MADE, LEG_TITLES, clipTitle } from '../../npc/clipNames';
 import { onHeroWeights, staleWeights } from '../../npc/heroRig';
 import { LIMB, boneTitle, childrenOf, controlTurns, copySide, isRest, jointOf, mirrorPose, poseFingers, poseMatrices, poseOf, poseTurns, reachTo, restPose, restTails, setBoneWorld,
-  turnLabels, type PoseData } from '../rig/skeleton';
+  turnLabels, type PoseData } from '../../rig/skeleton';
 import { RIG_ROW, poseNowOf, rowPose, rowPoses, writePose, writePoses, writeWeights } from '../rig/poseRow';
 import { WeightBrush, boneShares, type BrushMode } from '../rig/paint';
 import { BRUSH_MODES, BoneTree, MODES, POSE_TOOLS, RIG_TOOLS, SavedPoses, Transport, WeightScale, type Mode, type ModeTool } from './peopleModes';

@@ -18,7 +18,7 @@
 //     foot pitched about its ankle and the hips lifted, the toes kept flat (heelToes). The fit places the shoe on the
 //     floor of that stance; a pose carries it with the full rig's foot bone, and
 //     a boot's shaft with the shin's (SHOE_BONES, SHAFT).
-import { restPose } from '../../../editor/rig/skeleton';
+import { restPose } from '../../../rig/skeleton';
 import { B } from '../../../npc/pose';
 import { streetMatrices } from '../../rig/ik';
 import { withHeel, type HeelStance } from '../runtime/heel';

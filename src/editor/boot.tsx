@@ -1,5 +1,5 @@
 // The editor's entry, its own chunk: main.ts loads it once the city is flyable. It mounts Clay's UI (copied from
-// flight-sim's src/sculptor, src/editor/vendor) round the game's canvas: the status bar always, the toolbar, docks,
+// flight-sim's src/sculptor, src/vendor) round the game's canvas: the status bar always, the toolbar, docks,
 // Layers and Properties while editing (T). `__accra.editor` opens and closes it for scripts.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -7,15 +7,13 @@ import App from '@sculptor/App';
 import { installDevPerformanceBufferTrim } from '@sculptor/devPerformanceBuffer';
 import { useEditor } from '@sculptor/state/store';
 import { perfStats } from '@sculptor/viewport/perf';
+import { setGame, type EditorGame } from './game';
 import { setHost, type EditorHost } from './host';
 import { registerAccraIcons } from './icons';
 import { frameTick } from './frame';
-import { BlocksModal } from './ui/BlocksModal';
 import { CreditsModal } from './ui/Credits';
-import { PeopleModal } from './ui/PeopleLibrary';
 import { GraphsDoc } from './ui/GraphEditor';
 import { EngineUi, startEngineUi } from './engine';
-import { VehiclesModal } from './ui/VehiclesLibrary';
 import { ModelEditorHost } from './model/ModelEditor';
 import { ReloadVeil } from './reloadCanvas';
 import { InspectBar } from './inspect';
@@ -23,8 +21,8 @@ import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
 import { startMotion } from './frame/motion';
-import { roadIndex } from './modules/cityRoads';
-import { readResume, writeResume } from './resume';
+import { roadIndex } from './roadEdit';
+import { readResume, writeResume } from '../core/resume';
 import type { ToolId } from '@sculptor/core/types';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
@@ -32,8 +30,10 @@ import './editor.css';
 
 interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string; roads?: unknown } }
 
-export function boot(host: EditorHost, api: Api): void {
+/** `on`: what it is open on, its rows and tools (src/editor/game.ts) */
+export function boot(host: EditorHost, api: Api, on: EditorGame): void {
   setHost(host);
+  setGame(on);
   registerAccraIcons();
   // React 19's dev Performance Tracks emit a `performance.measure()` per render, and nothing drains that buffer (Clay
   // measured it running out of memory): trimmed here as in Clay's main.tsx. A no-op in production.
@@ -50,10 +50,8 @@ export function boot(host: EditorHost, api: Api): void {
   createRoot(root).render(
     <StrictMode>
       <App />
-      <BlocksModal />
       <CreditsModal />
-      <PeopleModal />
-      <VehiclesModal />
+      {on.Windows && <on.Windows />}
       <GraphsDoc />
       <EngineUi />
       <ModelEditorHost />
@@ -69,7 +67,7 @@ export function boot(host: EditorHost, api: Api): void {
     host,
     /** the world edits as Save would write them (nothing is written) */
     snapshot,
-    /** the editor's road index (src/editor/roadIndex.ts) */
+    /** the editor's road index (src/roads/roadIndex.ts) */
     roads: roadIndex,
     get open() { return useEditor.getState().editing; },
     async setOpen(on: boolean) {
@@ -79,7 +77,7 @@ export function boot(host: EditorHost, api: Api): void {
     },
   };
   // a page reloaded while editing opens editing again, with the tool it had (main.ts put the camera back where it was);
-  // as the page goes, what to come back to is kept (src/editor/resume.ts)
+  // as the page goes, what to come back to is kept (src/core/resume.ts)
   const resume = readResume();
   if (resume) {
     const s = useEditor.getState();

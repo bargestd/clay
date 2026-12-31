@@ -7,7 +7,7 @@
 //
 // What it costs: nothing where there are no tracks or no bar within EAR (a distance a bar, five times a second); near one,
 // a stream and four audio nodes, all off the main thread.
-import { falloffGain } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
+import { falloffGain } from '../vendor/sculptor/modules/sound/soundCatalogue';
 import type { Listener } from './ambience';
 import { levelOf } from '../game/kit/settings';
 

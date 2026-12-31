@@ -7,6 +7,7 @@ import type { Recipe } from '../../../../human/wardrobe/bespoke/recipe';
 import type { DetectReport, Report } from '../../../../human/wardrobe/import/pipeline';
 import type { QaReport } from '../../../../human/wardrobe/import/qa';
 import type { MakeHandle } from '../../../../human/wardrobe/bespoke/handles';
+import type { MakeFabric } from '../../../../human/wardrobe/look/fabrics';
 
 export interface ImportForm {
   name: string; id: string;
@@ -57,19 +58,6 @@ export type ImportRequest =
       motion?: boolean }
   /** the last made garment's look (bespoke/look.ts), made after it is worn: its detail and the atlas */
   | { id: number; type: 'look' };
-
-/** a fabric library entry (public/data/v1/npc/fabrics/index.json) */
-export interface MakeFabric { name: string; tileM: [number, number]; source: string; title: string; colour: boolean; weave: 'knit' | 'woven' | 'stretch';
-  /** it has a swatch (swatch.jpg): its colour map as photographed, for the picker (tools/human/bespoke/fabric.mjs) */
-  swatch?: boolean;
-  /** its group in the picker, where its source gives one (fabrics.ts FabricGroup; Binary Cloth's) */
-  group?: string;
-  /** whether it is CC0 (false: Binary Cloth's, no licence stated, not free: added at Kobina's own risk, 27 Nov), and
-   *  its licence as its source states it */
-  cc0?: boolean; licence?: string;
-  /** an entry in its own colours: its main colours (sRGB 0..1), most of its cloth first, each with its share (at most
-   *  four: tools/human/bespoke/fabric.mjs paletteOf), each a colour the picker can change (Recipe.fabricColours) */
-  palette?: { rgb: [number, number, number]; share: number }[] }
 
 export type ImportReply =
   | { id: number; type: 'load'; tri: Uint32Array; ms: number }

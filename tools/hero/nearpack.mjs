@@ -56,7 +56,7 @@ function look(name) {
   return { col: [...l.rgb, l.a], pbr: l.e, flags: (l.a >= BAR0 && l.a <= LAST_SCAN ? SCAN : 0) | (l.a >= BAR0 && l.a <= BAR_MIRROR ? TEX : 0), glass: false };
 }
 
-const CRATE = join(ROOT, 'wasm/accra-gen'), PACK = join(CRATE, 'target/release/examples/nearpack');
+const CRATE = join(ROOT, 'wasm/accra-gen'), PACK = join(CRATE, '../target/release/examples/nearpack');
 const run = (cmd, a) => execFileSync(cmd, a, { cwd: CRATE, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', quiet ? 'pipe' : 'inherit'] });
 // (built when its own sources are newer; a heavy command waits for its turn on the machine)
 const built = existsSync(PACK) ? statSync(PACK).mtimeMs : 0;

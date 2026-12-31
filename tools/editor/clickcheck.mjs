@@ -46,7 +46,7 @@ try {
       await page.waitForTimeout(120);
       const r = await page.evaluate(async ([sx, sy, before]) => {
         const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect;
-        const { groundPointUnder } = await import('/src/editor/vendor/sculptor/state/canvasMenu.ts');
+        const { groundPointUnder } = await import('/src/vendor/sculptor/state/canvasMenu.ts');
         const V3 = h.camera.position.constructor;
         const n = h.overlay.getObjectByName('editor_outline_draft_nodes');
         const count = n?.visible ? n.geometry.attributes.position.count : 0;

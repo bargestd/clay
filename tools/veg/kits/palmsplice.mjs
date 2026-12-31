@@ -53,7 +53,7 @@ const palmLines = await Promise.all(PALMS.map(async (p) => [p.id, p.block, p.spe
 writeFileSync(join(inDir, 'models.txt'), palmLines.join('\n') + '\n');
 const crate = join(ROOT, 'wasm/accra-trees');
 execFileSync('cargo', ['build', '--release', '--bin', 'treebake'], { cwd: crate, stdio: 'inherit' });
-execFileSync(join(crate, 'target/release/treebake'), [bake, inDir], { stdio: 'inherit' });
+execFileSync(join(crate, '../target/release/treebake'), [bake, inDir], { stdio: 'inherit' });
 
 // ---- the live files kept
 const backup = join(process.env.SCRATCH ?? tmpdir(), 'palmsplice-backup');

@@ -1,0 +1,403 @@
+# Clay as an engine others can use: blank projects, building together, desktop apps, plugins
+
+31 Dec 2026. Kobina asked for an audit of our code against five areas, the worst knots first, then a plan taken a step at a time.
+The page to look at and answer on is [`page/index.html`](page/index.html); on the dev server it also opens a live try-out
+(`/playground/studio.html`), made from the empty-floor editor.
+
+| Report | Holds |
+|---|---|
+| [`01-desktop.md`](01-desktop.md) | Tauri, Electron, web views, the local program, how Figma and VS Code do it |
+| [`02-live-sync.md`](02-live-sync.md) | Figma, CRDTs, ready-made servers, how engines share a level, locks |
+| [`03-packages-scripts-plugins.md`](03-packages-scripts-plugins.md) | Workspaces, blank templates, scripts, plugins, setup, assets, licences |
+| [`04-later-trim-chromium.md`](04-later-trim-chromium.md) | Set aside: a lighter Electron |
+
+Counts below were taken from the code at `4905f9d4` by search and an import trace (static imports, tracked files). Lines marked **tried** were
+run on this Mac. Sizes: S is days, M a week or two, L several weeks. They are guesses.
+
+## 1. The audit: worst knot first
+
+### Knot 1. Edits are changed in place, so nothing can be sent, refused or owned
+
+- The world's edits are one object (`WorldEdits.data`, `src/data/worldEdits.ts`). **73 files** reach into it.
+- There is no moment at which "an edit" exists as a thing. It is worked out afterwards by comparing the whole object with what was read
+  (`changesOf`, `src/data/changes.ts`). A person can only be stopped, credited or undone where edits exist one by one.
+- Undo is a stack of 60 pictures of every entity (`HISTORY_LIMIT`, vendored `state/store.ts`). With two people, my undo would take back your work.
+- `changesOf` treats most things as wholes: two people changing one bridge's width and colour clash. `sculpt` is one 1.2 MB value.
+
+*Blocks:* live work, claims, roles, plugins, history by name. **This is the one to fix first among the deep ones.**
+
+### Knot 2. The engine's back end is the dev server
+
+- **18 addresses** (`/__world`, `/__asset`, `/__bake`, `/__model`…) live inside Vite plugins in `tools/`. They save, bake, start Blender, Python and Node.
+- A built editor has none of them: it can only save into the browser. So there is nothing for a desktop app to ship.
+- None of them asks who is calling. That is fine on one's own machine and wrong the day a second person connects.
+
+*Blocks:* desktop apps, the local program, live work.
+
+### Knot 3. The engine imports the editor
+
+- `src` is **one knot of 25 folders**: each can reach every other in a circle. No folder can be lifted out as a package today.
+- 25 of the game's own files import editor code at run time (50 imports): roads (`src/roads`, `src/workers/drawnRoads.ts`), placed assets (`src/render/placedAssets.ts`),
+  sounds, bridges, people's rigs. Most want small pure files that only happen to live under `src/editor/vendor`.
+- `main.ts` is 2,696 lines with 156 direct imports. It is the engine's start, the city's start and the wiring between them.
+
+*Blocks:* the package split, a small blank project.
+
+### Knot 4. The city is inside the engine
+
+- **Tried:** the empty-floor editor (`playground/editor.html`), which loads no city, still opens with **296 entities**: 70 landmarks, 67 mall
+  shops, 56 parts of the sea, 16 footprints. They come from code, not data (`src/editor/seed.ts` and the modules' own seeds).
+- It imports **910 files**. `src/render/engine.ts` does not exist: there is no "just the engine" to import.
+- `EditorHost` (`src/editor/host.ts`) is the only seam, about 100 members, and most name one city system each (`mall()`, `beach()`, `fountains()`).
+- The grid is 116 × 68 blocks of 500 m, from the city's `manifest.json`. Data is read from fixed paths (`/data/v1/…`).
+- Quality has 376 fields, many for one city feature. Every crate but one is called `accra-…`.
+
+*Blocks:* blank projects, a template, outside contributors.
+
+### Knot 5. A block's lock has no owner
+
+- It is one yes/no in the world file (`blocks["ci,cj"].locked`, `src/editor/blockMeta.ts`). No name, no time, no role; anyone can take it off.
+- It is asked in the view, the Blocks window and the map. It is **not** asked where edits are written, so a change made another way (a row in
+  Entities, a script, a path that crosses the block) is not stopped. *Found by reading, not tried.*
+- Others learn of it only after a Save and a reload.
+- "Isolated" and "locked" are mixed: a locked block cannot be isolated. With claims, looking at it alone should still be allowed.
+- No block is locked today, so nothing has to be carried over.
+
+### Smaller ones
+
+| | Found | Matters for |
+|---|---|---|
+| Rust | 48 crates, 48 lock files, no workspace: each builds its own copy of everything. 46 share one release profile; two differ | setup, disk |
+| Pins | No `rust-toolchain.toml`; the version of `wasm-bindgen` is pinned in the crates only | setup |
+| Browser stores | `localStorage` in 36 files, `indexedDB` in 3, keys starting `accra.` | two projects open at once would mix |
+| Files | Nothing opens a folder or file on the drive today | drive browser |
+| Build-time lookups | Screens, tables and extensions are found by `import.meta.glob`: adding one means building again | plugins |
+| Records | `cityWater` has no ids; everything else in a list has | live work |
+
+### What we already have, and will use
+
+| We have | Becomes |
+|---|---|
+| The empty-floor host (`src/playground/editor.ts`) | the blank project, once the city's rows are out |
+| `changes.ts`, `editFile.ts`, `tools/guard.mjs`, `kept.ts` | the shape of an edit, laying mine over yours, and work kept through a crash |
+| `AccraModule`, `extensions.ts`, `definePath`, `game.kit`, the graph nodes | the plugin and script surface: they are registries already |
+| `CompactTabbedView`, the Assets browser | the list's tabs and the look of the two new ones |
+| `tools/core/corecheck.mjs` and `npm run check` | where the "engine must not import editor" rule is enforced |
+| 47 of the 48 crates already build as plain Rust libraries as well as wasm; their tests run natively | the same crate can bake in `clay-host` and run in the browser |
+
+## 2. What was tried in the Mac's own web view
+
+Tauri draws with the system's web view, so this decides how far Tauri can carry us. A throwaway window was used on this Mac (macOS 15.8.6, screen at 60 Hz).
+
+| | Result |
+|---|---|
+| Shared memory with workers, threads and SIMD in wasm | works, on a `http://127.0.0.1` page |
+| WebGL2: 16 textures, reversed depth, multi-draw, BC and ASTC textures | all there |
+| Drawing off the page (`OffscreenCanvas`) | there |
+| **WebGPU** | **not there** on this macOS. The sea and rivers on High and Ultra use it, so they would drop to the plain version |
+| Folder picker | not there: a Tauri app must bring its own |
+| The editor on an empty floor | opens, in about 4 s, and draws at the screen's 60 |
+| The city, High, first start | ready in 43 s with a warm dev server, and drawn (one view looked at, not a look check). Its first try was still preparing materials at 55 s |
+
+**Not measured:** any frame rate worth quoting. The Mac was busy, and its screen is at 60 Hz, so the 120 Hz limit reported by others could not be seen.
+
+## 3. Decisions
+
+### D1. Desktop: one app, two shells, one local program
+
+**Electron is the main desktop app, Tauri the second**, both opening the same editor from the same local program, `clay-host`.
+
+- Tauri's speed is in its Rust side, not in drawing: the page is drawn by the system's web view. On a Mac that view is held near 60 frames
+  a second unless a private switch is used, and has WebGPU only from macOS 26 ([report](01-desktop.md)). Our target is 120.
+- Electron is the browser we already measure in, on every system.
+- **Both get the same native speed**, because the heavy Rust work sits in `clay-host` and not in either shell.
+- *Turned down:* only Tauri (our target and the sea fail on many Macs); a second renderer in native `wgpu` (a rewrite); Tauri with Chromium inside
+  (still an alpha; looked at again when it is not).
+
+Kobina leans to native. This keeps that: the desktop app comes first and the browser follows. If the measurements in step 0 favour Tauri, the order swaps and nothing else changes.
+
+### D2. `clay-host`: the back end as one file
+
+A Rust library with a thin program round it. It serves the editor, the project's files and the live session, watches folders and bakes on all cores.
+
+- Desktop: the app starts it. Browser: run it yourself and open the address it prints, with no other server needed. Team: the same file on a shared machine.
+- It listens on this machine only until told otherwise, checks who is asking (`Host`, `Origin`) and wants a key made at each start.
+- It keeps one fixed address, since a browser ties its stored data to the address.
+- *Turned down:* Rust loaded into Electron as an add-on (a build for every system, and still a copy of the data).
+
+### D3. Live work: the server is in charge
+
+Every edit is a small operation. The server puts them in order, checks each, writes it down and sends it on. The latest value of a field wins.
+
+- This is how Figma works. Shared-editing libraries (Yjs, Automerge, Loro) merge everything and cannot refuse; Loro's own guide sends exclusive ownership to a central authority ([report](02-live-sync.md)).
+  Claims and roles are about refusing.
+- One Rust crate, `clay-doc`, holds the records, the rules and the undo. It is wasm in the browser and plain Rust in `clay-host`, so both judge alike.
+- Your own edit shows at once and is taken back if refused. Working offline is allowed and laid over the newest on return.
+- *Turned down:* a CRDT for the world (kept in mind for long shared text); both side by side (two undo lists, two histories); a ready-made
+  server (none had Rust, offline work, per-record refusal and an open licence together).
+- *What it costs:* two people changing the same field offline keep only one value. The return screen lists what lost.
+
+### D4. Claims
+
+- A claim is `{ blocks, holder, number, since }`. Every edit carries the number it was made under; the server checks role, claim and number in one step.
+- **A block is claimed before it is touched** (Kobina, 31 Dec 2026; open to every builder was proposed). To keep that from being a chore, the first edit in a free block claims it and says so. A claimed block is read-only for others and still changes live before their eyes.
+- Several blocks are claimed all or none.
+- Closing the laptop does not lose a claim. After 30 minutes away, others may take it.
+- **An owner or admin can release or hand over any claim.** The number goes up, so late edits from the old holder are refused, but kept for them as a draft. It is written in the history with both names.
+- **Things that cross blocks own themselves** (Kobina, 31 Dec 2026: "the superior more modern industry standard"; "every block free or yours" was proposed):
+  - A road, bridge, river or power line is a record of its own with a claim of its own. You claim the road, not the six blocks under it, and its neighbours go on working. This is what Unreal does with [One File Per Actor](https://dev.epicgames.com/documentation/en-us/unreal-engine/one-file-per-actor-in-unreal-engine): the thing is what is checked out, not the part of the map it stands in.
+  - Long ones are claimed a stretch at a time, junction to junction, so one person never holds a whole highway.
+  - What it does to the ground (levelling, kerbs, cleared grass) is a layer worked out from it and never painted into the block. Unreal's [landscape spline layer](https://dev.epicgames.com/documentation/en-us/unreal-engine/landscape-splines-in-unreal-engine) does the same. So it still updates inside a block someone else holds, and undoing the road puts their ground back.
+  - Taking it **into** a block somebody else holds is a proposal: they see it drawn, and accept it or send it back. Everything outside that block goes in at once. *(Our own addition; not found in another engine.)*
+  - Rejected: whole-map claims, and giving the thing to the block its middle is in (how World Partition loads things, not how it shares them).
+
+| | Look | Edit open blocks | Claim | Force, hand over | Roles, delete project |
+|---|---|---|---|---|---|
+| Viewer | yes | | | | |
+| Builder | yes | yes | yes | | |
+| Admin | yes | yes | yes | yes | |
+| Owner | yes | yes | yes | yes | yes |
+
+### D5. Packages
+
+One repository. Arrows go one way; a check fails otherwise, and one check builds the template with the city and the editor taken out.
+
+```
+engine-contracts  <-  engine-core  <-  engine-editor  <-  engine-web, engine-desktop
+                          ^
+                          +---- game-template, games/accra
+```
+
+```
+packages/
+  engine-contracts/    types and schemas only: records, operations, PlatformHost, scripts, plugins
+  engine-core/         renderer, streaming, physics, sound, graphs, kit. No city, no editor
+  engine-editor/       the editor, the list and its tabs, windows
+  engine-web/          the browser target
+  engine-desktop/      electron/  tauri/        thin: windows, menus, haptics
+templates/game-template/
+games/accra/           the city: its systems, landmarks, data, pipeline
+crates/
+  clay-doc/  clay-host/  clay-bake/             new
+  engine/…  city/…                              today's 48, sorted by who needs them
+Cargo.toml  rust-toolchain.toml  package.json
+```
+
+```toml
+# Cargo.toml
+[workspace]
+resolver = "3"
+members = ["crates/*", "crates/engine/*", "crates/city/*", "packages/engine-desktop/tauri"]
+[workspace.dependencies]
+wasm-bindgen = "=0.2.129"
+[profile.release]            # the browser's modules, as 46 of 48 crates have it today
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+[profile.native]             # clay-host: one bad file must not end the program
+inherits = "release"
+panic = "unwind"
+```
+
+- `engine-core` lists what may be imported in its `exports`; anything else is refused by TypeScript and Vite.
+- A game registers its systems with the engine. `main.ts` splits into the engine's start and `games/accra`'s list.
+- We stay on npm. pnpm is stricter about undeclared imports, but it is one more thing to install and our own check covers the rule that matters.
+- *Turned down:* separate repositories (every change across the seam would need several pull requests).
+
+### D6. A blank project
+
+`npm create clay my-world`, or **New project** in the editor's start screen. What a project is:
+
+```
+my-world/
+  clay.project.json     name, engine version, block size, grid, plugins, quality
+  world/                settings.json, and blocks/<x>,<y>.json as they are made
+  assets/               imported files, each with a small .clay.json beside it (its id, licence, how it was imported)
+  scripts/  graphs/  screens/  tables/
+```
+
+- It starts with a floor, a sky and a sun, and one block round the middle. **Add block** makes the next one beside it.
+- One file a block means two people's work rarely meets in git. The city keeps its `world.json` until it is moved by a script that proves both read the same.
+- The template ships its own small assets, with their licences. It needs none of the city's 2.7 GB.
+
+**Built 31 Dec 2026** (`project.html`, `src/editor/blank`, `tools/vite.projects.ts`; checked by `tools/editor/blankprojectcheck.mjs`). What differs from the above:
+
+- One `world.json` a project, not a file a block: saving compares one file with the one it was read from. The split comes with live building (D3, D4), which needs it.
+- `clay.project.json` holds the name, the engine's version, the block size and the grid. Plugins and quality are added when something reads them.
+- No `scripts/`, `graphs/`, `screens/` or `tables/`. Those windows still save into the city's folders, so a project does not offer them, nor Play, sounds or trigger areas.
+- It has a sky and a sun, a floor, lights, and models from the engine's library or imported. Roads, walls, plants and water join when what draws them is untied from the city.
+- Projects are folders in `projects/` of this checkout, not in git. `npm create clay` needs the engine published first.
+
+### D7. What differs by platform goes through one door
+
+The editor never asks "is this Tauri?". It asks what can be done.
+
+```ts
+export interface PlatformHost {
+  readonly kind: 'web' | 'electron' | 'tauri';
+  readonly can: Readonly<Record<'folders' | 'watch' | 'haptics' | 'bake' | 'menus', boolean>>;
+  files: {
+    pickFolder(o?: { write?: boolean }): Promise<FolderRef | null>;
+    list(at: FolderRef, path: string): Promise<Entry[]>;
+    read(at: FolderRef, path: string): Promise<ArrayBuffer>;
+    write(at: FolderRef, path: string, data: ArrayBuffer, onto?: string): Promise<{ version: string }>;
+    watch(at: FolderRef, path: string, f: (c: FileChange[]) => void): () => void;
+  };
+  dialogs: { confirm(o: ConfirmOptions): Promise<boolean>; save(o: SaveOptions): Promise<FolderRef | null> };
+  feel(kind: 'snap' | 'step' | 'limit'): void;          // nothing where there is no trackpad for it
+  bake: { start(job: BakeJob): BakeRun };                // clay-host on all cores; in a browser alone, a worker
+  session: { open(url: string): LiveSession };
+}
+```
+
+```rust
+pub trait Host: Send + Sync {
+    fn files(&self) -> &dyn Files;      // rooted: a path outside the folder is refused
+    fn watch(&self, at: &Root, tx: Sender<Vec<FileChange>>) -> Result<WatchId>;
+    fn bake(&self, job: BakeJob) -> Result<BakeRun>;
+}
+// features: "server" (default), "watch", "bake"; haptics and menus live in the shells
+```
+
+| | Browser alone | Browser with `clay-host` | Electron | Tauri |
+|---|---|---|---|---|
+| Open a folder | Chrome and Edge | yes | yes | yes |
+| Reload a changed texture or GLB by itself | Chrome and Edge | yes | yes | yes |
+| Bake on all cores | in a worker, slower | yes | yes | yes |
+| Trackpad taps (Mac) | no | no | with a small add-on | yes |
+| WebGPU water | where the browser has it | same | yes | by system |
+
+A changed file is read, checked, converted as its import settings say, and swapped under the same id. If it fails, the old one stays and the row says why.
+
+### D8. The list becomes three compact tabs
+
+| Tab | Holds | Is not |
+|---|---|---|
+| **Scene entities** (today's Entities) | what stands in this world | |
+| **Drive** | folders you opened on this machine, and drives | part of the project. Nothing here is used until imported |
+| **Project** | what this project owns: imported files, where each is used, what is missing | |
+
+The **Assets browser** stays what it is: a library to choose from. Placing something from it adds it to Project.
+**Embed or link** (Kobina, 31 Dec 2026: both, with one the default). Embed is the default. Either can be turned into the other at any time, and nothing placed has to be placed again.
+
+| | **Embed** (default) | **Link** |
+|---|---|---|
+| Where it lives | a copy in the project | where it is on your drive |
+| The original changes | the row says *Newer version*, and you choose **Update** | it reloads by itself |
+| The original is gone | nothing happens | the last good copy is used, the row says *Missing*, and you can **Find it** |
+| Someone else opens the project | works | they get the last good copy |
+| Shipping | ready | **Embed all links** first; the build does it and says so |
+
+The common practice joined up: Unreal copies in and remembers where from, so it can [import again](https://dev.epicgames.com/documentation/en-us/unreal-engine/importing-assets-using-interchange-in-unreal-engine);
+Adobe's Links panel [embeds, unembeds](https://helpx.adobe.com/indesign/desktop/add-graphics-and-media/manage-links/embed-unembed-images.html) and marks what is missing or changed;
+Blender 5 [keeps linked data inside the file](https://developer.blender.org/docs/release_notes/5.0/core/), so losing the library loses nothing.
+A file is known by its id, not its name, so renaming breaks nothing.
+
+**Built 31 Dec 2026** (`src/editor/project`, checked by `tools/editor/projectcheck.mjs`). A link keeps its last good copy in the project's own files, so a missing one needs no
+stand-in. Placing from the Assets browser is not written down as a list of its own: Project works out what of the library is used from what stands. Not yet: files other than models; Safari and Firefox; the build embedding
+links by itself (**Embed all links** is a button for now).
+
+### D9. Scripts on blocks and things
+
+```ts
+import { Script, prop, onBlock } from 'engine-core/script';
+
+export default class Fountain extends Script {
+  static props = { height: prop.number(4, { min: 0, max: 20, unit: 'm' }), spray: prop.asset('effect') };
+  start() { this.on('player:near', () => this.world.effects.play(this.props.spray, this.entity)); }
+  update(dt: number) {}                 // called only if it is written
+  stop() {}
+}
+export const nightMarket = onBlock({       // a script on a block: runs while the block is loaded
+  load(block) { block.find('stall').forEach((s) => s.set('open', block.world.hour > 18)); },
+  unload(block) {},
+});
+```
+
+- `props` draw themselves in Properties and as inputs in Graphs.
+- Changing a script while playing keeps its props; anything else moves over in `swap(old)`.
+- Scripts are glue. Loops over many things are asked for in one call and run in Rust, as our own rules say.
+- A script may use Rust: a wasm file beside it, loaded by `this.world.wasm(...)`.
+- *Turned down:* asking newcomers to learn an entity-component system first; wasm components as the first format (browsers do not run them directly).
+
+### D10. Plugins
+
+One file says what a plugin is; one call gives it what it may touch.
+
+```json
+{ "id": "ama.road-kit", "version": "1.2.0", "api": "1", "main": "main.js", "ui": "panel.html",
+  "adds": { "tools": ["lay-road"], "panels": ["road-kit"], "importers": [".osm"] },
+  "permissions": ["world:read", "world:edit", "assets:add"], "network": ["https://api.example.org"] }
+```
+
+```ts
+export default (clay: Clay) => {
+  clay.tools.add({ id: 'lay-road', icon: 'road', onDrag: (path) => clay.world.edit('Lay a road', (w) => w.add('road', { path })) });
+};
+```
+
+- `clay.world.edit` makes the same operations a person makes. **Claims, roles, undo and history hold for plugins without a line of their own.**
+- **Trusted** plugins (ours, and those in your own project) run in the page at full speed. **Community** ones run in a worker, with their
+  window in a closed frame, and get only what they asked for.
+- The API has three labels: stable, trial, internal. A change to a stable part shows up in a file that must be reviewed.
+- Docs are made from the code; every example is a page the checks open. First plugin: `src/editor/ext/plants`, moved over as proof.
+- *Turned down:* everything in the page (Obsidian's way; hard to take back later); every plugin in a small interpreter (Figma's way; slow for big data).
+- **To prove first:** that a worker and a closed frame really cannot reach the network in all three targets.
+
+### D11. Setup
+
+```
+npm install && npm start          the blank project in the browser. No Rust needed
+npm run native                    the same in the desktop app
+npm run city                      the city (asks before it fetches its data)
+npm run check
+```
+
+- `rust-toolchain.toml` names the toolchain and the wasm target; the workspace says the oldest Rust that will do. Rust is needed only to change a crate: the built wasm is in git today (20 MB) and stays.
+- `cargo xtask wasm|host|check` replaces `tools/build-wasm.mjs` for those who write Rust. Not `just`: it would have to be installed first.
+- The city's data gets a list in git (path, size, fingerprint, licence) and a place to fetch it from. Where that is, and what may be shared at all, is Kobina's call: some models may not be passed on.
+
+## 4. The plan
+
+| Step | What | Size | Done when |
+|---|---|---|---|
+| **0** | **Measure the shells.** Our city in Chrome, Electron, Tauri, and Tauri with the 120 Hz switch; all four presets | S | a table of frame times on one 120 Hz Mac; D1 kept or swapped. *Needs downloads: asked first* |
+| **1** ✓ 31 Dec | **Untie.** The 25 files stop importing the editor; the check that keeps it so; one Cargo workspace; pinned Rust | M | the check passes with no exceptions, the city's pictures are the same before and after, `npm run check` passes as before |
+| **2** ✓ 31 Dec | **The list's tabs.** Entities becomes Scene entities; Drive and Project beside it, on Chrome's folder access first | M | a GLB goes from Drive to Project to the floor, is renamed, and still stands |
+| **3** ✓ 31 Dec | **Blank projects.** The city's rows and systems register from `games/accra`; `clay.project.json`; the template | L | a new project opens with 0 city rows and asks for no city file; the city looks and runs the same |
+| **4** | **Edits as operations.** `clay-doc`; the 73 files go through `world.edit(...)`, a module at a time; undo by person | L | `world.json` comes out the same as by the old way over a recorded day of edits; undo takes back only your own |
+| **5** | **`clay-host`.** The 18 addresses move from Vite, one at a time; `PlatformHost`; folder watching | M | the editor runs with Vite not running, saves, bakes, and a changed texture shows by itself |
+| **6** | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
+| **7** | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
+| **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |
+| **9** | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |
+| **10** | **Give it out.** Signing, updates, installers | M | a fresh Mac and a fresh Windows PC install and update it |
+
+Steps 0, 1 and 2 do not wait for each other. 4 comes before 7 and 9 because both stand on operations; 3 needs 1; 6 needs 5.
+
+**The frame.** None of this may cost the game a frame. In play there is no session, no plugin worker and no host call. While editing: incoming
+operations are applied in one batch a frame with a limit; other people are at most one drawn marker each, sent 10 to 20 times a second and only on change. Each step is measured before and after.
+
+### Step 1, in detail
+
+1. The import check, listing today's offenders so the number can only go down.
+2. The pure files (`roadClasses`, `furnitureLimits`, `meshBuilder`, `skeleton`, `soundCatalogue`, `assetFit`, `prng`…) move out of `src/editor` to where the engine can own them. The vendored copies stay as they are: they are moved whole, not rewritten.
+3. The Cargo workspace over today's folders, no renames yet.
+4. Pinned Rust. Then the folders move into `packages/` one at a time, engine first.
+
+1 to 3 and the pinned Rust are built (31 Dec 2026; `tools/core/borders.mjs`, no exceptions). The move into `packages/` is still to do: step 3 put the city's list of rows, panes and windows in `games/accra`, and its data and drawing stay where they were.
+
+Other sessions share this checkout. Big folder moves are done in one short go, when they have committed.
+
+## 5. Kobina's calls (answered 31 Dec 2026)
+
+1. **Desktop:** Electron leads, Tauri second.
+2. **A block nobody claimed:** claimed before it is touched.
+3. **A holder who is away:** others may take it after 30 minutes.
+4. **Things that cross blocks:** the modern standard. They own themselves (D4).
+5. **Importing:** both embed and link, embed the default (D8).
+6. **Plugins:** trusted ones first, other people's next.
+7. **Where a team meets:** one of your own machines.
+8. **Licence:** MIT (`LICENSE`). What it does not cover is in `ATTRIBUTION.md` and the README.
+9. **Start:** steps 1 and 2 together.

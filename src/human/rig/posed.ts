@@ -3,7 +3,7 @@
 // street pose stood where the rest stands, and whether a pose moves the head.
 import * as THREE from 'three';
 import { B } from '../../npc/pose';
-import { restPose } from '../../editor/rig/skeleton';
+import { restPose } from '../../rig/skeleton';
 import { streetMatrices } from './ik';
 
 /** the head moved from where the rest has it (1 mm or half a degree): its map from the rest is not the identity */

@@ -36,7 +36,7 @@ The traffic's models: eight built here, and the converted cars. View looks at on
 |---|---|
 | Top bar **+**, under Open: **Vehicles** | the first vehicle (the sedan built here) |
 | Assets, section **Vehicles** (shut at first), click a card | that vehicle |
-| Entities, Street life, **Cars**: Properties, click a card | that vehicle |
+| Scene entities, Street life, **Cars**: Properties, click a card | that vehicle |
 | The same Properties: **Open the vehicles' viewer** | the first converted car (slot 8) |
 
 The Cars row's Properties also has **Save and pack the cars** (**Packing…** while it runs) and says how many cars were changed.
@@ -591,7 +591,7 @@ People built and dressed whole are in **People (Adam)**, another editor.
 |---|---|
 | Top bar **+**, under Open: **People library** | **Faces**, the first face |
 | Assets, People: a card under Faces, Hair or Clothing | that one |
-| Entities, Street life: **Faces**, **Hair** or **Clothing**, click a card | that one |
+| Scene entities, Street life: **Faces**, **Hair** or **Clothing**, click a card | that one |
 | **Open the people library** (Faces and Clothing rows) | the first face; the first beach outfit |
 | **Open the hair editor** (Hair row) | the first hairstyle |
 
@@ -1003,7 +1003,7 @@ While that tab is open, the dock says "The graphs are open in a tab of their own
 
 # 4. City blocks
 
-The city's map cut into 500 m blocks: find one, name it, lock it, isolate it. Isolating shows only the picked blocks, with a row in Entities for each building and plant in them, to edit one by one.
+The city's map cut into 500 m blocks: find one, name it, lock it, isolate it. Isolating shows only the picked blocks, with a row in Scene entities for each building and plant in them, to edit one by one.
 
 ## 4.1 Opening and closing
 
@@ -1100,7 +1100,7 @@ Messages: "Locked blocks cannot be isolated: unlock them first"; "n locked block
 - **I** isolates the picked blocks, or shows the whole city again. The button beside **Blocks** in the status bar does the same.
 - Right-click in the view on a block, without opening the map: **Select block**, **Add to the selected blocks (n)**, **Take out of the selected blocks** or **Deselect block**, **Isolate block** (**Isolate this block instead**, **Isolate it too**), **Stop isolating this
   block**, **Isolate the n selected blocks**, **Show the whole city**. The camera stays where it is. Off for a locked block: "Locked: unlock it in the Blocks window (G) first".
-- Entities gets a group **Isolated blocks** with a row for each, holding Buildings and Plants. The eye hides them from the view only. The padlock locks the block. Deleting the row only stops isolating it: nothing in it is touched.
+- Scene entities gets a group **Isolated blocks** with a row for each, holding Buildings and Plants. The eye hides them from the view only. The padlock locks the block. Deleting the row only stops isolating it: nothing in it is touched.
 - Leaving the editor shows the whole city again.
 
 ## 4.7 What Save writes

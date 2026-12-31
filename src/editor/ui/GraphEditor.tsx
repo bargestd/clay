@@ -1085,7 +1085,7 @@ const HELP: { title: string; rows: [string[], string][] }[] = [
   ] },
 ];
 
-/** the dock tab (src/editor/vendor/sculptor/ui/dockTabs.ts): the game runs beside it */
+/** the dock tab (src/vendor/sculptor/ui/dockTabs.ts): the game runs beside it */
 export function GraphsTab() {
   if (useGraphs((s) => s.open)) return <div className="gx-away"><p>The graphs are open in a tab of their own.</p><button type="button" className="car-btn" onClick={() => bringFront(GRAPHS)}>Show it</button></div>;
   return <ReactFlowProvider><Editor /></ReactFlowProvider>;

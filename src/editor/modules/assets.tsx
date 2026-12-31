@@ -6,11 +6,13 @@ import { useEditor } from '@sculptor/state/store';
 import { placeAtPoint } from '@sculptor/modules/placement';
 import type { AccraModule } from '../accra';
 import { assetActs } from '../assetActs';
+import { game } from '../game';
+import { assetStore } from '@sculptor/modules/assets/assetRegistry';
+import { groupById } from '@sculptor/modules/assets/assetGroups';
+import { takeDragged } from '../project/DrivePane';
+import { watch } from '../project/files';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
-import { PeopleAssets } from '../ui/PeopleLibrary';
-import { CarsLibrary } from '../ui/CarsLibrary';
-import { VehicleCards } from '../ui/VehiclesLibrary';
 import { placeCar } from '../carLibrary';
 import { DESIGNS } from '../../roads/footbridge';
 import type { FootbridgeStyle } from '../../roads/types';
@@ -21,6 +23,11 @@ import { armTool, toolBlocked } from '../toolAvailability';
 import { useBuildingItems } from './placedBuildings';
 import { afloat, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, useLibraryItems, warmAssets } from './placedAssets';
 
+/** what of the library a project that is not the city is offered: none of Accra's own things (the plain box that stands in for a model is
+ *  nobody's), and no set that has one in it or a piece there is no model of */
+const offered = (id: string): boolean => (id.startsWith('group/') ? !!groupById(id.slice(6))?.members.every((m) => assetStore.get(m.assetId) && offered(m.assetId))
+  : !id.startsWith('accra/') || id === 'accra/placeholder');
+
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */
 export function placeAsset(id: string, point: readonly number[]): void {
   const [kind, arg] = id.split(':');
@@ -28,6 +35,8 @@ export function placeAsset(id: string, point: readonly number[]): void {
   if (kind === 'plant') { t.set({ plantSpecies: Number(arg) }); placeAtPoint('place.plant', point[0], point[1], point[2]); }
   else if (kind === 'building') { if (arg) t.set({ buildingCategory: arg }); placeAtPoint('place.building', point[0], point[1], point[2]); }
   else if (kind === 'asset') placeLibraryAsset(id.slice(6), point);
+  // (a file dragged from the Drive tab: into the project, then placed)
+  else if (kind === 'drive') void takeDragged().then((l) => l.forEach((x) => placeLibraryAsset(x, point)));
   else if (kind === 'footbridge') { t.set({ bridgeStyle: arg in DESIGNS ? arg as FootbridgeStyle : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
   else if (kind === 'sound') { t.set({ soundId: arg }); if (!toolBlocked('place.sound')) placeAtPoint('place.sound', point[0], point[1], point[2]); }
   else if (kind === 'car' && arg) placeCar(arg, 0, point);
@@ -41,14 +50,8 @@ function useOwnItems(): BrowseItem[] {
       id: `footbridge:${k}`, name: d.label, cat: 'Footbridges', icon: 'place.structure', words: 'bridge road structure', on: tool === 'place.structure' && style === k,
       place: () => { useTools.getState().set({ bridgeStyle: k as FootbridgeStyle }); return armTool('place.structure', 'Footbridge'); },
     })),
-    { id: 'vehicle', name: 'Parked vehicle', cat: 'Coming next', icon: 'streetlife', off: 'The street-life simulation cannot keep a vehicle it did not make yet. The streets\' own are in Entities, Street life.', place: () => false },
+    { id: 'vehicle', name: 'Parked vehicle', cat: 'Coming next', icon: 'streetlife', off: 'The street-life simulation cannot keep a vehicle it did not make yet. The streets\' own are in Scene entities, Street life.', place: () => false },
   ];
-}
-function PeoplePage() {
-  return <><PeopleAssets /><Note>The street's Sketchfab people's faces, hairstyles and outfits. Click one to edit it in the people library: a change shows on everyone who wears it.</Note></>;
-}
-function VehiclesPage() {
-  return <><VehicleCards /><Note>The traffic's models: the eight built here and the converted cars. Click one to view it large, at each level of detail, as the game draws it.</Note></>;
 }
 
 /** Assets (src/editor/frame/Browser.tsx): what can be placed, by category; under the line, what opens an editor of its own.
@@ -57,10 +60,12 @@ function AssetsPanel() {
   const own = useOwnItems(), more = assetSectionList();
   // (the sections are registered at the start and stay: the same hooks each time)
   const added = more.flatMap((s) => s.useItems?.() ?? []);
-  const items = [...useBuildingItems(), ...useLibraryItems(), ...added, ...own];
-  const pages: BrowsePage[] = [
+  const buildings = useBuildingItems(), library = useLibraryItems(), city = game().city;
+  // (a project that is not the city: the engine's own library and what was imported, none of Accra's)
+  const items = city ? [...buildings, ...library, ...added, ...own] : library.filter((i) => offered(i.id.slice(6)));
+  const pages: BrowsePage[] = !city ? [] : [
     ...more.flatMap((s) => (s.Component ? [{ id: `page:${s.title}`, name: s.title, Component: s.Component }] : [])),
-    { id: 'page:people', name: 'People', Component: PeoplePage }, { id: 'page:vehicles', name: 'Vehicles', Component: VehiclesPage }, { id: 'page:cars', name: 'Cars', Component: CarsLibrary },
+    ...(game().pages ?? []),
   ];
   // (its buttons follow what is picked in the city: the bottom pane stays open beside it)
   useEditor((s) => s.selectedIds);
@@ -69,6 +74,7 @@ function AssetsPanel() {
 
 /** the Assets panel, and the assets placed from Clay's library (kind `asset`: src/editor/modules/placedAssets.tsx) */
 export function assetsModule(): AccraModule {
+  let unwatch = (): void => {};
   return {
     id: 'assets', title: 'Assets', kind: 'asset', PanelComponent: AssetsPanel,
     seed: seedAssets,
@@ -82,7 +88,7 @@ export function assetsModule(): AccraModule {
     save: saveAssets,
     // (the game's drawer of placed assets, and its programs, are made when the editor first opens: not on the first
     // placement)
-    editing: (on) => { if (on) warmAssets(); },
+    editing: (on) => { unwatch(); unwatch = on ? watch() : () => {}; if (on) warmAssets(); },
     duplicable: (e) => isAsset(e),
     canReparent: (e, parent) => !parent || parent.id === ASSETS || parent.kind === 'group',
     contextMenu: { hitTest: assetHit, provider: assetMenu },

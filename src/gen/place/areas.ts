@@ -3,7 +3,7 @@
 // off the roads), as bits, base64 (what the generation workers scatter on: src/gen/worldEditsPlants.ts).
 import { VEG_MASK_N, type VegAreaRec } from '../../data/worldEdits';
 import type { FrameInfo } from '../../workers/place.worker';
-import type { RoadIndex } from '../../editor/roadIndex';
+import type { RoadIndex } from '../../roads/roadIndex';
 import { bboxOf, inside } from './geom';
 
 export function areaMasks(a: VegAreaRec, f: FrameInfo, classAt: (x: number, y: number) => number | null, roads: RoadIndex | null): Record<string, string> {

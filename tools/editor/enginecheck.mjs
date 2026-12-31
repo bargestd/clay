@@ -77,7 +77,7 @@ try {
     for (const [a, b] of [[-140, -40], [120, -50], [150, 70], [-120, 80]]) { await page.mouse.move(x + a, y + b, { steps: 3 }); await page.mouse.click(x + a, y + b); await page.waitForTimeout(350); }
     await page.keyboard.press('Enter'); await page.waitForTimeout(400);
     const e = await page.evaluate(() => { const s = window.__accra.editor.store.getState(); return { n: Object.values(s.entities).filter((q) => q.kind === 'trigger').length, sel: s.selectedIds }; });
-    check(e.n === 1, 'an area drawn is a row in Entities');
+    check(e.n === 1, 'an area drawn is a row in Scene entities');
     await page.waitForTimeout(300); await shot('area');
   });
 } finally { await browser.close(); }

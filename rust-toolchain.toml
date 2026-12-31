@@ -1,0 +1,4 @@
+# What rustup makes ready the first time cargo runs here. The oldest Rust that will do is in wasm/Cargo.toml.
+[toolchain]
+channel = "stable"
+targets = ["wasm32-unknown-unknown"]

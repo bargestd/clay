@@ -1,0 +1,18 @@
+.st-list { flex: none; height: 20px; min-height: 0; } .st-list.open { flex: 1; } .st-list.open + .dock-group-body { display: none; }
+.fr-list.st-host > header { display: none; } .st-list + .dock-group-body { padding-top: 8px; box-sizing: border-box; }
+.st-pane { padding: 10px 12px; font-size: 12px; line-height: 18px; color: var(--text); }
+.st-pane p { margin: 0 0 8px; color: var(--fr-t2); } .st-pane h3 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: var(--fr-t3); }
+.st-row { display: flex; align-items: center; gap: 8px; min-height: 28px; } .st-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row small { color: var(--fr-t3); } .st-row small.bad { color: #f0914a; }
+.st-b { font: 500 11px/1 Inter, system-ui, sans-serif; color: var(--text); background: rgba(255,255,255,.08); border: 0; border-radius: 5px; padding: 6px 8px; cursor: pointer; }
+.st-b:hover { background: rgba(255,255,255,.14); } .st-b:focus-visible, .st-cell:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; } .st-b[aria-pressed=true] { background: #ececec; color: #191919; }
+/* (outside the editor's own root, so its colours are said here) */
+.st-card { --text: #e2e2e0; --text-strong: #fff; --fr-t2: #b4b4b4; --fr-t3: #969696; --accent: #f06808; position: fixed; z-index: 30; bottom: 44px; transform: translateX(-50%); width: min(480px, calc(100vw - 24px)); display: grid; grid-template-columns: 124px 1fr; gap: 12px; padding: 12px;
+  background: var(--fr-pop, #1f1f1f); color: var(--text); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.07); font: 12px/17px Inter, system-ui, sans-serif; }
+.st-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; align-content: start; }
+.st-cell { height: 28px; padding: 0; border: 0; border-radius: 5px; background: rgba(255,255,255,.07); color: var(--text); font: 500 11px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+.st-cell[aria-pressed=true] { box-shadow: 0 0 0 2px var(--fr-pop, #1f1f1f), 0 0 0 3px #fff; }
+.st-acts { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; } .st-acts > span { align-self: center; color: var(--fr-t2); }
+.st-log { height: 51px; overflow: auto; color: var(--fr-t2); } .st-log div:first-child { color: var(--text-strong); }
+.st-tag { position: fixed; z-index: 5; left: 0; top: 0; pointer-events: none; font: 500 11px/1 Inter, system-ui, sans-serif; color: #fff; padding: 4px 6px; border-radius: 5px; white-space: nowrap; }
+@media (max-width: 700px) { .st-card { grid-template-columns: 1fr; } }

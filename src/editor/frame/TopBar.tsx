@@ -7,13 +7,11 @@ import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { askDrop } from '../unsaved';
 import { downloadAll, exportGlb, openWorld, saveAll } from '../actions';
+import { game } from '../game';
 import { host } from '../host';
-import { openAdam } from '../human/clay';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
 import { useTools } from '../tools';
 import { UndoRedo } from '../ui/HistoryMenu';
-import { openFaces } from '../ui/PeopleLibrary';
-import { openVehicles } from '../ui/VehiclesLibrary';
 import { openGraphs } from '../ui/GraphEditor';
 import { openFaults } from '../engine/Faults';
 import { openPanels } from '../engine/Panels';
@@ -61,7 +59,7 @@ function clayMenu(): MenuSection[] {
         checked: f.list === 'left' ? f.listOpen : (doc?.kit ?? cityKit).useDock.getState().groups.some((g) => g.active === 'layers'), run: () => run('list') },
       tabsMenu(),
       act('assets', 'Assets', 'assets', () => run('assets'), { at: 'assets' }),
-      act('sounds', 'Sounds', 'sound', () => run('sounds'), { at: 'sounds' }),
+      ...(game().plays ? [act('sounds', 'Sounds', 'sound', () => run('sounds'), { at: 'sounds' })] : []),
     ] },
     { id: 'files', items: [
       { id: 'files', kind: MENU_ITEM.SUBMENU, label: 'Files', icon: 'load', items: [
@@ -70,7 +68,8 @@ function clayMenu(): MenuSection[] {
         act('glb', 'Export the block as a GLB', 'download', exportGlb),
       ] },
       act('drop', 'Throw away unsaved changes', 'delete', askDrop, { disabled: s.dirty ? undefined : 'Everything is saved' }),
-      act('reload', 'Reload the city from its files', 'reload', () => void reloadCanvas()),
+      act('reload', `Reload ${game().place} from its files`, 'reload', () => (game().city ? void reloadCanvas() : location.reload())),
+      act('projects', 'Projects', 'load', () => location.assign(`${import.meta.env.BASE_URL}project.html`)),
     ] },
     { id: 'app', items: [
       act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),
@@ -83,17 +82,14 @@ function newMenu(): MenuSection[] {
   return [
     { id: 'make', label: 'Make or edit', items: [
       act('model', 'New model', 'model.objects', () => void models().then((m) => m.newModel('window'))),
-      act('modelgame', 'New model, in the city', 'model.objects', () => void models().then((m) => m.newModel('world'))),
+      act('modelgame', `New model, in ${game().place}`, 'model.objects', () => void models().then((m) => m.newModel('world'))),
       act('modelfile', 'Open a model file', 'load', () => void models().then((m) => m.openModelFile('window'))),
     ] },
     { id: 'open', label: 'Open', items: [
-      act('people', 'People (Adam)', 'chm.human', openAdam),
-      act('faces', 'People library', 'ppl.stand', () => openFaces(0)),
-      act('cars', 'Vehicles', 'streetlife', () => openVehicles(0)),
-      act('blocks', 'City blocks', 'blocks', () => run('blocks'), { at: 'blocks' }),
-      act('graphs', 'Graphs', 'graphs', openGraphs),
-      act('tables', 'Tables', 'tables', openTables),
-      act('panels', 'Panels', 'panels', openPanels),
+      ...(game().opens ?? []).map((o) => act(o.id, o.label, o.icon, o.run, o.at ? { at: o.at } : undefined)),
+      ...(game().plays ? [act('graphs', 'Graphs', 'graphs', openGraphs),
+        act('tables', 'Tables', 'tables', openTables),
+        act('panels', 'Panels', 'panels', openPanels)] : []),
       act('faults', 'Errors', 'faults', openFaults),
     ] },
   ];
@@ -117,7 +113,7 @@ export function TopBar() {
         <img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={20} height={20} alt="" /> Clay <Icon name="fr.menu" size={12} />
       </button>
       <span className="fr-docs" role="tablist" aria-label="Open">
-        <button type="button" role="tab" className={`fr-doc ${doc ? '' : 'on'}`} aria-selected={!doc} onClick={() => bringFront(CITY)}><span>City</span></button>
+        <button type="button" role="tab" className={`fr-doc ${doc ? '' : 'on'}`} aria-selected={!doc} onClick={() => bringFront(CITY)}><span>{game().name}</span></button>
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" className={`fr-doc can ${t === doc ? 'on' : ''}`} aria-selected={t === doc} title={t.dirty ? `${t.title}: changes not saved` : t.title} data-doc={t.id}
             onClick={() => bringFront(t.id)} onAuxClick={(e) => { if (e.button === 1) t.close(); }}>
@@ -128,16 +124,17 @@ export function TopBar() {
         <button type="button" className="fr-ib" aria-haspopup="menu" onClick={(e) => menuAt(newMenu(), under(e))}
           {...tipAttrs({ name: 'New or open', hint: 'a model, people, vehicles, blocks, graphs, tables, panels' })}><Icon name="plus" /></button>
       </span>
-      {reloading && <span className="fr-note">Reloading the city…</span>}
+      {reloading && <span className="fr-note">Reloading {game().place}…</span>}
       <span className="fr-sp" />
       {!doc && <button type="button" className="fr-ib" onClick={() => openModal('find')} {...tipAttrs({ name: 'Find any tool', key: shown(keyOf('find')) || undefined })}><Icon name="fr.search" /></button>}
       <span className="fr-docbar" ref={barAt} />
       {!doc?.own && <UndoRedo />}
       {!doc?.own && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
         {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data. Until then it is kept in this browser' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
-      <button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
+      {/* (a project that is not the city has nobody to play as yet: docs/research/studio) */}
+      {game().plays && <><button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
         {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}><Icon name="play" size={14} /> Play</button>
-      <PlayMore />
+      <PlayMore /></>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ What each tool does is in [2. Tools](02-tools.md); what the dock shows for a pic
 
 Contents: [Opening and closing](#opening-and-closing) · [The screen](#the-screen) · [Top bar](#top-bar) ·
 [Clay menu](#clay-menu) · [Tabs](#tabs) · [Undo and history](#undo-and-history) · [Save](#save) ·
-[Options bar](#options-bar) · [Toolbox](#toolbox) · [Camera bar](#camera-bar) · [The list](#the-list-entities) ·
+[Options bar](#options-bar) · [Toolbox](#toolbox) · [Camera bar](#camera-bar) · [The list](#the-list) ·
 [The dock](#the-dock) · [Assets](#assets) · [Sounds](#sounds) · [Find any tool](#find-any-tool) ·
 [Settings](#settings) · [Keyboard](#keyboard) · [Status bar](#status-bar) · [Debug](#debug) · [The view](#the-view) ·
 [Right-click menus](#right-click-menus) · [Inspecting one thing](#inspecting-one-thing) · [What is remembered](#what-is-remembered)
@@ -30,7 +30,7 @@ Contents: [Opening and closing](#opening-and-closing) · [The screen](#the-scree
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ tool │ its options …                                    what to do next (grey) │ options bar
 ├──────────┬──────────────────────────────────────────────────┬──────────────┬──┤
-│ Entities │ ▮ toolbox                            camera bar ▬ │ Properties   │▫ │
+│ The list │ ▮ toolbox                            camera bar ▬ │ Properties   │▫ │
 │ (the     │                                                  │ Materials    │▫ │
 │  list)   │                 the view                         │ Bridges      │▫ │
 │          │                                        axes gizmo │ Graphs …     │▫ │
@@ -61,6 +61,19 @@ Left to right:
 | **Save** / **Saved** | "Save" when something is unsaved; "Saved" and quiet when nothing is |
 | **▶ Play** | Closes Clay and plays on foot |
 
+## Projects
+
+`project.html` lists the projects in `projects/`, and the city. **New project** makes one from its name and opens it: a sky, a sun and a floor of one block. Its tab in the top bar has its name.
+
+| In a project | |
+|---|---|
+| Tools | Select, move, turn, stretch, zoom, lights, Assets |
+| Floor ▸ Look | Its colour, and the lines every 10 m |
+| Floor ▸ Blocks | A small map, north up. **+** adds the block there; a block with nothing in it is taken out with a click |
+| Assets | The engine's own library, and what you import |
+| Save | Into the project's own folder |
+| Not there yet | Play, sounds, graphs, tables, panels, trigger areas, roads, walls, plants, water |
+
 ## Clay menu
 
 ![Clay menu](img/now-clay-menu.jpg)
@@ -76,7 +89,8 @@ Left to right:
 | Files ▸ Open a world file | | **Replaces the edits** with the file's and loads the page again |
 | Files ▸ Export the block as a GLB | | The isolated blocks, or the block in the middle of the view. Brought back through Assets, it stands where it came from |
 | Throw away unsaved changes | | Loads the page again as last saved, after asking. Grey when everything is saved |
-| Reload the city from its files | | Remakes the city in place, without reloading the page. See below |
+| Reload the city from its files | | Remakes the city in place, without reloading the page. See below. In a project: loads the page again |
+| Projects | | The start page: [projects of your own](#projects) |
 | Settings | ⌘, | [Settings](#settings) |
 | Keyboard shortcuts | | Settings, at the Keyboard page |
 | Copyright and map data | | Credits, model licences and the map's licence. Esc, × or a click outside closes it |
@@ -192,7 +206,18 @@ Top right of the view.
 
 The mouse also works with any tool in hand; see [The view](#the-view).
 
-## The list (Entities)
+## The list
+
+Three small tabs in one pane (since 31 Dec 2026). It stands on the left. In Settings it can be a dock tab instead. ⌘\ shows and hides it.
+Its menu (⋮, at the end of the tabs): open or close every folder, put the list in the dock or back, hide it.
+
+| Tab | Holds |
+|---|---|
+| **Scene entities** | What stands in this world, and how many |
+| **Drive** | Folders on this computer, to take models from. Nothing in them is part of the project until it is imported |
+| **Project** | The files the project owns, used or not, and what of the library stands in it |
+
+### Scene entities
 
 ![The list](img/now-list.jpg)
 
@@ -201,8 +226,6 @@ lights and signals, Effects, Grass, Beach sand, Fishing beaches, Settlements, Pl
 kerbs, Drawn surfaces, Drawn markings, Drawn kerbs, Placed gates, Drawn walls and fences, Lights, Text, Tunnels, Power
 lines, Placed assets, Placed buildings, Hand-built models, Road edits, Named areas, Road structures, Street life, City,
 Water bodies, Sea, Ground, Painted ground, Sculpted ground, Sky, Placed plants.
-
-It stands on the left. In Settings it can be a dock tab instead. ⌘\ shows and hides it.
 
 **A row**
 
@@ -226,12 +249,35 @@ with the reason.
 
 **At the top**: a search, and in it a funnel: Show all, Hide all, and which kinds and groups to list.
 
+### Drive
+
+**Open a folder…** uses the browser's own window (Chrome and Edge; Safari and Firefox cannot, and say so). A folder stays on the list until × takes it
+off; on a new day the browser may ask again: **Allow it**. A click goes into a folder, ‹ goes back.
+
+- Only `.glb` and `.gltf` can be imported so far, up to 64 MB. Other files are greyed.
+- A click picks, Ctrl/⌘ adds or takes out, Shift picks a range. The foot says the file's size and date.
+- **Import** (or a double-click, or a drag into the view, which also places it): embedded. **Link**: linked.
+- A file that is broken or half written is refused, and the status bar says why.
+
+### Project
+
+| | Embed (default) | Link |
+|---|---|---|
+| What the project holds | its own copy | its own copy, which follows the file |
+| The original changes | *Newer version*; **Update** takes it | it reloads by itself, within about 3 s |
+| The original is gone | nothing | *Missing*; the last good copy is drawn; **Find it…** |
+
+In the foot, for the row picked: **Place** (or a double-click, or a drag into the view), select what uses it, rename (F2), embed or link, take out of the
+project (only when nothing uses it; the file on the drive is never touched, and the project's copy is deleted at the next Save).
+With nothing picked: **Embed all links**. Two files of one name from two folders are two files; the same file again replaces itself.
+Undo does not take back an import, a rename or a change of link. Save writes them.
+
 ## The dock
 
 The right side: panels, and a narrow **rail** of tabs at the edge.
 
 In the city the tabs are **Properties**, **Materials** and **Graphs**. (There is no Bridges tab since 26 Dec 2026: the toolbox makes bridges and
-interchanges, Entities lists them, their settings are in Properties, and a drawn road's Properties has its crossings.) **Entities** joins them when the list is
+interchanges, Scene entities lists them, their settings are in Properties, and a drawn road's Properties has its crossings.) **Scene entities** joins them, with Drive and Project, when the list is
 set to be a dock tab. Assets and Sounds are never dock tabs.
 
 | To do this | Do this |

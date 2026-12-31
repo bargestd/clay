@@ -193,7 +193,9 @@ export function Toolbox() {
     return { id, name: t.name, icon: t.icon!, hint: t.hint, key: TOOL_KEYS[id as ToolId], off: id === ADAM ? undefined : toolBlocked(id as ToolId) || undefined, on: tool === id, opens: id === ADAM || id === 'place.building', run: () => { if (familyOf(id)) setLastTool(familyId(id), id); pick(id); } };
   };
   const items = [...TOOLBOX.filter((x) => typeof x !== 'string' || added(x)), ...loose()].map((x): PItem => (x === null ? null : typeof x === 'string' ? one(x)
-    : { id: x.id, name: x.name, icon: x.icon, groups: x.groups.map(([name, ids]): [string, PTool[]] => [name, ids.filter(added).map(one)]) }));
+    : { id: x.id, name: x.name, icon: x.icon, groups: x.groups.map(([name, ids]): [string, PTool[]] => [name, ids.filter(added).map(one)]).filter((g) => g[1].length) }))
+    // (a family with none of its tools here, and a line with nothing over it, are not shown)
+    .filter((x) => !x || !('groups' in x) || x.groups.length).filter((x, i, l) => x || (i > 0 && l[i - 1]));
   return <Palette items={items} />;
 }
 

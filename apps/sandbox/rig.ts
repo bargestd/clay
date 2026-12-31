@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PeopleStage } from '../../src/editor/peoplePreview';
-import { clipMatrices, ownMatrices } from '../../src/editor/rig/skeleton';
+import { clipMatrices, ownMatrices } from '../../src/rig/skeleton';
 import type { PeopleModels } from '../../src/npc/assets';
 import { B, N_BONE } from '../../src/npc/pose';
 import type { Bake, DnaReport, HumanReply, HumanRequest, Posed, Skin, Topology } from '../../src/human/protocol';

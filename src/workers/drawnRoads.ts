@@ -1,31 +1,31 @@
-// The roads drawn in the editor, meshed in a generation worker: flight-sim's own road system (src/editor/vendor/roads,
+// The roads drawn in the editor, meshed in a generation worker: flight-sim's own road system (src/vendor/roads,
 // copied unchanged) builds their network, junctions, markings, kerbs, footways and street furniture
 // (buildRoadMeshesFromEntities), standing on the game's ground. The worker imports this only when there are such roads,
 // so the generators carry none of it otherwise. The result goes back as plain arrays (transferred, not copied).
 import type * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
-import type { GroundDrape } from '../editor/vendor/roads/groundDrape';
-import { buildRoadMeshesFromEntities } from '../editor/vendor/sculptor/modules/roads/roadMeshesFromEntities';
-import { buildBridgeMeshes } from '../editor/vendor/sculptor/modules/bridges/bridgeMeshes';
-import type { RoadNetworkReport } from '../editor/vendor/sculptor/modules/roads/roadStats';
+import type { GroundDrape } from '../vendor/roads/groundDrape';
+import { buildRoadMeshesFromEntities } from '../vendor/sculptor/modules/roads/roadMeshesFromEntities';
+import { buildBridgeMeshes } from '../vendor/sculptor/modules/bridges/bridgeMeshes';
+import type { RoadNetworkReport } from '../vendor/sculptor/modules/roads/roadStats';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { BufferAttribute } from 'three';
-import { MeshBuilder } from '../editor/vendor/roads/three/meshBuilder';
+import { MeshBuilder } from '../vendor/roads/three/meshBuilder';
 import { CURB_W, clayWithoutSides, readSides, sidesFromClay } from '../roads/sides';
 import { buildRoadSides, type SidesResult } from '../roads/sideMeshes';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { kernelMemory, roadKernel } from '../gen/roadKernel';
 import { on_ramps, type GroundTerrain } from '../wasm/pkg/accra_gen.js';
 import { DK, L } from '../gen/roadKinds';
-import { flattenComposites } from '../editor/vendor/sculptor/modules/roads/compositeGroup';
-import { ROAD_SURFACE_LIFT } from '../editor/vendor/roads/groundDrape';
-import { surfaceBands } from '../editor/vendor/roads/roadClasses';
-import { planJunctions } from '../editor/vendor/roads/three/junctions';
-import { frameAt, pathLength, trimFrames, type PathFrame } from '../editor/vendor/roads/three/roadPath';
-import type { RoadEdge, RoadNetwork } from '../editor/vendor/roads/three/network';
-import { MIN_MEDIAN_WIDTH } from '../editor/vendor/roads/three/pavedAreas';
-import type { BandStation } from '../editor/vendor/roads/three/curbs';
-import { readRoadFurniture } from '../editor/vendor/roads/three/furnitureConfig';
+import { flattenComposites } from '../vendor/sculptor/modules/roads/compositeGroup';
+import { ROAD_SURFACE_LIFT } from '../vendor/roads/groundDrape';
+import { surfaceBands } from '../vendor/roads/roadClasses';
+import { planJunctions } from '../vendor/roads/three/junctions';
+import { frameAt, pathLength, trimFrames, type PathFrame } from '../vendor/roads/three/roadPath';
+import type { RoadEdge, RoadNetwork } from '../vendor/roads/three/network';
+import { MIN_MEDIAN_WIDTH } from '../vendor/roads/three/pavedAreas';
+import type { BandStation } from '../vendor/roads/three/curbs';
+import { readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
 import { CityDecals, CitySolid, NearestRoad, WHITE, convertClaySurfaces, emitCurb, emitStrip, markingDecals, paintOf, type CarriagewayVertex } from '../roads/cityMesh';
 import { isSealed, lookOf, type RoadLook } from '../roads/look';
 import { allBlockEdits } from '../gen/worldEdits';
@@ -193,7 +193,7 @@ function cityClayData(data: Readonly<Record<string, unknown>>): Record<string, u
 }
 
 /**
- * Clay's carriageway vertices, one each in the order its build emitted them (src/editor/vendor/roads/three/roadMeshes.ts:
+ * Clay's carriageway vertices, one each in the order its build emitted them (src/vendor/roads/three/roadMeshes.ts:
  * every edge's bands, trimmed at the junctions, two vertices a frame), with the road coordinates the wear shader takes.
  * Checked against the mesh at every strip's ends: if Clay ever lays them out otherwise, none (every vertex is then laid
  * as a junction pad is: textured and worn, without lanes).

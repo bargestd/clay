@@ -1,4 +1,4 @@
-// Roads drawn in the editor (src/editor: Clay's road tools, with flight-sim's road system in src/editor/vendor/roads),
+// Roads drawn in the editor (src/editor: Clay's road tools, with flight-sim's road system in src/vendor/roads),
 // shown in the game. However many there are, they are one surface mesh, one markings mesh and one instanced mesh per
 // street-furniture archetype (flight-sim's own split), meshed in a generation worker (src/workers/drawnRoads.ts) and
 // drawn with flight-sim's road materials. They are saved in public/edits/world.json `roads`; with none, nothing here is
@@ -82,7 +82,7 @@ export class DrawnRoads {
   }
 
   private materials(): Promise<Mats> {
-    this.mats ??= Promise.all([import('../editor/vendor/roads/three/roadMaterials'), import('../editor/vendor/roads/three/propGeometry')])
+    this.mats ??= Promise.all([import('../vendor/roads/three/roadMaterials'), import('../vendor/roads/three/propGeometry')])
       .then(([m, p]) => ({
         surface: m.createRoadSurfaceMaterial(),
         marking: m.createRoadMarkingMaterial(),

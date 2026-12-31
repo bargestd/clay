@@ -4,6 +4,7 @@ import { worldEdits } from './tools/vite.world.ts';
 import { gameGraphs } from './tools/vite.graphs.ts';
 import { engineFiles } from './tools/vite.engine.ts';
 import { hairTool } from './tools/vite.hair.ts';
+import { projects } from './tools/vite.projects.ts';
 import { roadLive } from './tools/vite.roadlive.ts';
 import { adam } from './tools/vite.adam.ts';
 
@@ -25,18 +26,19 @@ const ISOLATE = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Emb
 export default defineConfig({
   // the editor saves city edits into public/edits/city-edits.json and world edits into public/edits/world.json
   // (dev server only)
+  // (and the projects that are not the city, in projects/: tools/vite.projects.ts)
   // (and the game's graphs, saved and compiled from the editor's Graphs window: tools/vite.graphs.ts)
   // (and its tables and on-screen panels, from the Tables and Panels windows: tools/vite.engine.ts)
   // (and the street's hair: his hair editor on the street's heads, and the bake: tools/vite.hair.ts)
   // (and the live road preview: a road edit laid out by the bake's own roads stage before Save, tools/vite.roadlive.ts;
   // its Python server starts with the first edit, one a machine)
   // (and Adam's Wardrobe saves, its packs and libraries in public/data/v1/npc: tools/vite.adam.ts)
-  plugins: [cityEdits(root), worldEdits(root), gameGraphs(root), engineFiles(root), hairTool(root), roadLive(root), adam(), editorFlag()],
+  plugins: [cityEdits(root), worldEdits(root), projects(root), gameGraphs(root), engineFiles(root), hairTool(root), roadLive(root), adam(), editorFlag()],
   resolve: {
     preserveSymlinks: true,
-    // the world editor's vendored UI (src/editor/vendor/sculptor, copied from flight-sim's src/sculptor) imports itself
+    // the world editor's vendored UI (src/vendor/sculptor, copied from flight-sim's src/sculptor) imports itself
     // through `@sculptor/*`, as it does there
-    alias: [{ find: '@sculptor', replacement: `${root}src/editor/vendor/sculptor` }],
+    alias: [{ find: '@sculptor', replacement: `${root}src/vendor/sculptor` }],
   },
   worker: { format: 'es' },
   build: {
@@ -51,7 +53,7 @@ export default defineConfig({
     // Adam's caches, sources, docs and packing tools are large (gigabytes) and never imported by a page; the old
     // Adam/ folder keeps only its git history and its sessions' worktrees
     watch: {
-      ignored: ['**/clay-human/**', '**/.cache/**', '**/docs/adam/**', '**/tools/human/**', '**/wasm/**/target/**'],
+      ignored: ['**/projects/**', '**/clay-human/**', '**/.cache/**', '**/docs/adam/**', '**/tools/human/**', '**/wasm/**/target/**'],
     },
   },
   preview: { headers: ISOLATE },

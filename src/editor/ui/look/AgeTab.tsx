@@ -10,7 +10,7 @@
 // age and tone; Weathering (grime, rain runs, leaching, rust bleed, splash); Algae and moss (how much, which, from the
 // foot, the top or both, how far); Damage (cracks, spalls, joints). Paint and metal: their amounts.
 import { type CSSProperties, type ReactNode } from 'react';
-import { Slider } from '../../vendor/sculptor/ui/controls';
+import { Slider } from '../../../vendor/sculptor/ui/controls';
 import {
   CONC_FIELDS, CONC_KINDS, CONC_LABEL, GROW_FROM, GROWTHS, METAL_FIELDS, PAINT_FIELDS, YEARS, concreteOf,
   type ConcKind, type ConcreteLook, type GrowFrom, type Growth, type LookField, type MetalLook, type PaintLook, type SurfaceLook,

@@ -64,7 +64,7 @@ function useInterface(): Group[] {
   const WHERE: [Where, string][] = [['window', 'A window'], ['bottom', 'Along the bottom']];
   return [
     { title: 'Where things are', rows: [
-      { name: 'The list', note: 'Entities, and each other workspace’s own list', big: true, back: back('list'), at: <Pics name="The list" value={f.list} options={[['left', 'A pane on the left'], ['dock', 'A tab in the dock']]} onChange={(list) => setFrame({ list, listOpen: true })} /> },
+      { name: 'The list', note: 'Scene entities with Drive and Project, and each other workspace’s own list', big: true, back: back('list'), at: <Pics name="The list" value={f.list} options={[['left', 'A pane on the left'], ['dock', 'A tab in the dock']]} onChange={(list) => setFrame({ list, listOpen: true })} /> },
       { name: 'Assets open as', note: 'Drag the pane’s top edge to size it', big: true, back: back('assets'), at: <Pics name="Assets open as" value={f.assets} options={WHERE} onChange={(w) => setWhere('assets', w)} /> },
       { name: 'Sounds open as', big: true, back: back('sound'), at: <Pics name="Sounds open as" value={f.sound} options={WHERE} onChange={(w) => setWhere('sound', w)} /> },
       { name: 'Graphs open', note: 'The switch in their own bar moves them too', big: true, back: back('graphs'), at: <Pics name="Graphs open" value={f.graphs} options={[['dock', 'In the dock'], ['window', 'A window'], ['bottom', 'Along the bottom'], ['tab', 'A tab']]} onChange={graphs} /> },

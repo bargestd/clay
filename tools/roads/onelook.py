@@ -88,7 +88,7 @@ def main():
     opt = dict(a.lstrip("-").partition("=")[::2] for a in sys.argv[1:])
     data = ROOT / opt.get("data", "public/data/v1")
     idx = json.loads((data / "ways-edit.json").read_text())
-    mats = collections.defaultdict(list)                             # way -> the layers of its pieces (src/editor/roadIndex.ts rows)
+    mats = collections.defaultdict(list)                             # way -> the layers of its pieces (src/roads/roadIndex.ts rows)
     for row in idx["ways"]:
         mats[row[0]].append(row[8])
     path = ROOT / "public/edits/world.json"

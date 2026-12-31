@@ -8,7 +8,7 @@
 //   knee toward where it is), blended in and out at the contact's ends (two frames; a quarter of a short contact).
 // - **Measured**: how far an ankle slides through its contacts on the ground, with the locks and without, at 120 Hz.
 import { B, len, sub, type V3 } from '../../npc/pose';
-import { jointOf, poseMatrices, type PoseData } from '../../editor/rig/skeleton';
+import { jointOf, poseMatrices, type PoseData } from '../../rig/skeleton';
 import { LIMITED, type Limits } from './limits';
 import { clampPose, solveLimb } from './ik';
 import type { ClipInfo, Clips } from './clips';

@@ -8,7 +8,7 @@
 //     the game where a placement of it stands (that placement held out of the game's drawing while it is in hand: the
 //     window does it, ModelEditor.tsx).
 // Saved, the whole model is written as one GLB (glb.ts writeOverlay, every object) and goes into the library as an
-// import does (src/editor/modules/placedAssets.tsx importModel: public/edits/assets through the dev server, listed in
+// import does (src/editor/project/files.ts bringIn: public/edits/assets through the dev server, listed in
 // world.json `assetFiles` at the editor's next Save); a new model made in the game is placed where it was made, the
 // first time it is saved. Any model in hand (a landmark, a host's document) can be added to the library as a copy.
 // Nothing here runs in the game: the editor's only (the shipped build has none).
@@ -18,7 +18,8 @@ import { useEditor } from '@sculptor/state/store';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
 import { host } from '../host';
 import { viewRect } from '../../ui/viewport';
-import { assetBounds, importModel, placeAtOrigin, recOf } from '../modules/placedAssets';
+import { assetBounds, placeAtOrigin, recOf } from '../modules/placedAssets';
+import { bringIn } from '../project/files';
 import { bake, docOf, docTris, meshOf, useModel, type Doc, type ModelOpen, type ModelState } from './doc';
 import { glbRsReady, readModel, writeOverlay, type OverlayObject } from './glb';
 import { withThatch } from './placing';
@@ -190,11 +191,10 @@ export async function saveToAssets(name?: string): Promise<boolean> {
   try {
     await glbRsReady();
     const file = new File([writeOverlay(withThatch(objects))], `${safe(title)}.glb`, { type: 'model/gltf-binary' });
-    const id = await importModel(file);
+    // (what was opened from the assets is written back under its own id, whatever it is called now; under another name it is another one)
+    const id = await bringIn(file, title === open.title && open.asset ? { id: open.asset } : {});
     const def = assetStore.get(id);
     if (!def || def.ephemeral) throw new Error('the dev server did not keep the file');
-    // (its picture new to the browser: the same name written again is a new file)
-    if (def.url) assetStore.add({ ...def, url: `${def.url.replace(/\?.*$/, '')}?v=${Date.now().toString(36)}` });
     const now = useModel.getState();
     if (now.open === open && open.kind === 'asset') {
       let next: ModelOpen = { ...open, asset: id, id, title };
@@ -206,7 +206,7 @@ export async function saveToAssets(name?: string): Promise<boolean> {
       }
       useModel.setState({ open: next, saved: now.doc === doc ? doc : now.saved });
     }
-    useModel.getState().say(`${title} is in the assets (Imported): ${objects.length} object${objects.length === 1 ? '' : 's'}, ${(file.size / 1e6).toFixed(2)} MB · the world's Save lists it in world.json${open.spot?.place ? '; a placement already in the game shows the change after a reload' : ''}`);
+    useModel.getState().say(`${title} is in the assets (Imported): ${objects.length} object${objects.length === 1 ? '' : 's'}, ${(file.size / 1e6).toFixed(2)} MB · the world's Save lists it in world.json`);
     return true;
   } catch (e) {
     useModel.getState().say(`Not added to the assets: ${(e as Error).message}`);

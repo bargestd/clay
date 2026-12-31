@@ -1,7 +1,7 @@
-// Fly-to search in a worker (src/editor/search/engine.ts): it reads the names itself (bookmarks, landmarks, places,
+// Fly-to search in a worker (src/search/engine.ts): it reads the names itself (bookmarks, landmarks, places,
 // the authored buildings, names.json), so neither the parse nor a query's ranking ever runs on the main thread. The
 // page sends what was typed and the camera's position; the worker answers with the best matches.
-import { GROUP, SearchIndex, type SearchItem } from '../editor/search/engine';
+import { GROUP, SearchIndex, type SearchItem } from '../search/engine';
 import { HERO_NAMES } from '../hero/names.gen';
 import { STATIONS } from '../fuel/stations.gen';
 import { stationName, type PlacePt } from '../fuel/names';

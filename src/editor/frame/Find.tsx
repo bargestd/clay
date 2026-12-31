@@ -11,7 +11,7 @@ import { can, run } from './commands';
 import { bindings, shown, type Binding } from './keys';
 import { KINDS, kindInfo, kindsOf } from './kinds';
 import { closeModal, openWide, setFrame, useFrame, useOpenNow } from './prefs';
-import { TOOLBOX, familyOf, toolInfo } from './tools';
+import { TOOLBOX, added, familyOf, toolInfo } from './tools';
 
 export function Find() { return useOpenNow((s) => s.modal === 'find') ? <Box /> : null; }
 
@@ -32,7 +32,7 @@ function rows(): Row[] {
   };
   // (what the other editors' own keys do is nothing in the city)
   const all = bindings().filter((b) => b.at !== 'find' && (b.scope === 'all' || b.scope === 'world') && can(b.at)).map(of);
-  const kinds = Object.keys(KINDS).flatMap((tool) => kindsOf(tool).map((id): Row => {
+  const kinds = Object.keys(KINDS).flatMap((tool) => kindsOf(tool).filter(added).map((id): Row => {
     const k = kindInfo(id)!;
     return { at: `tool:${id}`, name: k.long ?? k.name, group: familyOf(id)?.family ?? 'Kinds', icon: k.icon, key: '', off: toolBlocked((KINDS[tool].act ? 'place.bridge' : tool) as ToolId), hint: toolInfo(id).hint ?? '' };
   }));

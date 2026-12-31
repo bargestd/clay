@@ -92,7 +92,7 @@ are Inter too. Only a graph's JSON is in a fixed-width font.
 | 16 | 600 | The name of the picked asset in a window |
 | 14 | 650 | "Clay" |
 | 14 | 600 | The picked thing's name in Properties |
-| 13 | 600 | Titles: Entities, Properties, the bottom pane |
+| 13 | 600 | Titles: Properties, the bottom pane. The list has 11 px tabs instead |
 | 13 | 550 | The open tab at the top; the chosen category in a window |
 | 13 | 400 | Tabs behind, a window's categories, setting names |
 | 12 | 600 | Section titles, Play, the tool's name in the options bar |

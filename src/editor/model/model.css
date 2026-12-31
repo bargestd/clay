@@ -19,7 +19,7 @@
 .mdl-win .veh-options select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
 .mdl-win .veh-paint { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; }
 
-/* ---- the objects' list, its toolbox (the main editor's Entities': src/editor/vendor/sculptor/ui/hierarchy.css) kept over
+/* ---- the objects' list, its toolbox (the main editor's Entities': src/vendor/sculptor/ui/hierarchy.css) kept over
    the rows as they scroll */
 /* what the host draws round the objects (a garment's human): a row of its own, its eye only */
 .mdl-scenery { cursor: default; font-style: italic; opacity: .85; }

@@ -106,6 +106,8 @@ docs/research/sea-shore/ref/
 
 # the placeable lights research page's game shots (no screenshots in git): tools/lights/today.mjs makes them again
 docs/research/placeable-lights/page/img/
+# Clay for other people: the research page's pictures
+docs/research/studio/page/img/
 
 # the mall and room light research pages' pictures (photographs of the real place, and game shots): kept on this machine
 docs/research/accra-mall/page/*.jpg

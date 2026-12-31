@@ -11,7 +11,7 @@ serveFiles(ROOT, roots);
 const eq = (a, b) => a.length === b.length && a.constructor.name === b.constructor.name && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 const mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], ARR = ['positions', 'uvs', 'colors', 'indices', 'bounds'], servers = [];
 try {
-  for (const base of Object.keys(roots)) servers.push(await createServer({ root: roots[base], base, configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(roots[base], 'src/editor/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } }));
+  for (const base of Object.keys(roots)) servers.push(await createServer({ root: roots[base], base, configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(roots[base], 'src/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } }));
   const { terrain, world, manifest } = await terrainOf(servers[0], ROOT, '/old/'), { frame } = manifest, D = frame.detail, size = frame.chunk, per = frame.pack / frame.chunk, gens = [];
   for (const v of servers) {
     const w = await workerOf(() => v.ssrLoadModule('/src/workers/gen.worker.ts'));

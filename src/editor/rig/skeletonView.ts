@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { B, PARENT, type M3, type V3 } from '../../npc/pose';
 import { makeGizmo } from '../gizmo';
-import { SHOWN, jointOf, moved, restTails, rotOf } from './skeleton';
+import { SHOWN, jointOf, moved, restTails, rotOf } from '../../rig/skeleton';
 
 const ON = new THREE.Color(0xff7a1a), OFF = new THREE.Color(0x35d6ff), HOVER = new THREE.Color(0xffc48a);
 const UP = new THREE.Vector3(0, 1, 0);

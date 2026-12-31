@@ -2,7 +2,7 @@
 use accra_trees::{branch::grow, grow::prune, math::Rng, mesh::{card_sites, twig_cards, Shade}, paint::atlas, species::{all, Arch}};
 fn main() {
     let sp = all();
-    let at = atlas(&sp.iter().map(|s| s.twig).collect::<Vec<_>>());
+    let at = atlas(&sp.iter().map(|s| Some(s.twig)).collect::<Vec<_>>());
     for (si, s) in sp.iter().enumerate() {
         if s.arch == Arch::Palm { continue; }
         let mut tree = grow(s);

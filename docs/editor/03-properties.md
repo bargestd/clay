@@ -38,7 +38,7 @@ Contents: [1 How the panel works](#1-how-the-panel-works) · [2 Which section co
   options bar above the view has **Position**, **Rotation** and **Scale** (X, Y, Z each) for things that can be moved,
   turned or scaled. Rotation there is in radians. In the panel you find plain fields instead, on the kinds that need
   them: Facing, Scale, Lift, Deck level and so on.
-- **Nothing picked:** "Select something in the view or in Entities to edit its properties."
+- **Nothing picked:** "Select something in the view or in Scene entities to edit its properties."
 - **A kind with no pane of its own** (a tunnel, most folders in the list) shows a shut section **Module Data**: its raw
   stored values, to read only.
 
@@ -1607,7 +1607,7 @@ A note tells the steepest climb.
 | Length | 20 to 600 m, step 2 (60) | Not on overpasses |
 | Deck width | 4 to 40 m, step 0.5 (10) | Only when it carries nothing |
 
-The toolbox adds bridges and Entities lists them. To lift one drawn road over another, use **Crossings** in the road's Properties (6.1).
+The toolbox adds bridges and Scene entities lists them. To lift one drawn road over another, use **Crossings** in the road's Properties (6.1).
 
 ### 7.3 Footbridge
 

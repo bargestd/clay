@@ -51,7 +51,7 @@ import { flat, f32, idx32, turfReady, turfRs, u8 } from '../turfWasm';
 import { recOf as bridgeRecOf } from './bridgePaths';
 import { baseLook, roadOf, sideSpan } from '../../bridges/road';
 import { settingsOf, wallOf } from '../../bridges/types';
-import { resolveRoadProfile } from '../vendor/roads/roadClasses';
+import { resolveRoadProfile } from '../../vendor/roads/roadClasses';
 import { lookOf } from '../../roads/look';
 import { readSides } from '../../roads/sides';
 import { setGrassDry } from '../../render/turfMap';

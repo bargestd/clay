@@ -326,7 +326,7 @@ try {
         pts.push(await page.evaluate(() => { const g = window.__accra.editor.host.overlay.getObjectByName('editor_brush_ring').children[1].geometry.attributes.instanceStart.data.array; let x = 0, z = 0; for (let k = 0; k < 64; k++) { x += g[k * 6]; z += g[k * 6 + 2]; } return [x / 64, z / 64]; }));
         // (the way it was: Clay's plane iteration for the ground and the draped ring's middle, eight passes)
         old.push(await page.evaluate(async ([sx, sy, r]) => {
-          const { groundPointUnder } = await import('/src/editor/vendor/sculptor/state/canvasMenu.ts'), { viewRect: vr } = await import('/src/ui/viewport.ts');
+          const { groundPointUnder } = await import('/src/vendor/sculptor/state/canvasMenu.ts'), { viewRect: vr } = await import('/src/ui/viewport.ts');
           const h = window.__accra.editor.host, cam = h.camera, V = cam.position.constructor, R = new (await import('/node_modules/.vite/deps/three.js')).Raycaster();
           const ray = (x, y) => { R.setFromCamera({ x: ((x - vr.x) / vr.w) * 2 - 1, y: -((y - vr.y) / vr.h) * 2 + 1 }, cam); return R.ray; };
           let qx = sx, qy = sy, best = null;
@@ -595,7 +595,7 @@ try {
     await page.evaluate(async () => { const m = await import('/src/editor/modules/drawnRoads.tsx'); window.__accra.editor.store.getState().setTool('road.edit'); m.addRoadHere(); await new Promise((r) => setTimeout(r, 1500)); });
     const road = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), ov = window.__accra.editor.host.overlay, a = ov.getObjectByName('editor_road_anchors'), p = ov.getObjectByName('editor_road_path'); const e = s.entities[s.selectedIds[0]]; return { id: e?.id, points: e?.data.points?.length, anchors: a?.visible ? a.geometry.attributes.position.count : 0, path: !!p?.visible, shader: a?.material?.type }; });
     await shot('15-road-anchors');
-    await page.evaluate(async (id) => { const m = await import('/src/editor/vendor/sculptor/modules/roads/RoadsModule.tsx'); m.setNodeSelection({ roadId: id, anchor: 1, indices: [1] }); }, road.id);
+    await page.evaluate(async (id) => { const m = await import('/src/vendor/sculptor/modules/roads/RoadsModule.tsx'); m.setNodeSelection({ roadId: id, anchor: 1, indices: [1] }); }, road.id);
     await page.keyboard.press('Delete'); await page.waitForTimeout(500);
     const road2 = await page.evaluate((id) => { const e = window.__accra.editor.store.getState().entities[id]; return e ? e.data.points.length : null; }, road.id);
     console.log(`paths: a drawn road: ${road.points} anchors, ${road.anchors} drawn (${road.shader}), its path ${road.path ? 'drawn' : 'NOT drawn'}; Delete with anchor 1 picked: the road ${road2 === null ? 'GONE' : `kept, ${road2} anchors`}`);

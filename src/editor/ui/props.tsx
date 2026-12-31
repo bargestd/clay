@@ -1,4 +1,4 @@
-// The Properties pane's fields: Clay's controls (src/editor/vendor/sculptor/ui/controls.tsx) bound to one key of an
+// The Properties pane's fields: Clay's controls (src/vendor/sculptor/ui/controls.tsx) bound to one key of an
 // entity's `data`. A drag is one undo step (Clay's HistorySlider opens it on the first move), a switch or a choice is
 // one; every change replaces the entity's record, and the sync hands it to its module, which shows it in the game.
 import type { ReactNode } from 'react';

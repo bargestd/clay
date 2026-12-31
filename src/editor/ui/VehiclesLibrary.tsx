@@ -36,7 +36,7 @@ import {
 import { OP, PLATE_H, PLATE_W, idsAfter, idsOfRuns, opsArray, opsFrom, platesArray, platesFrom, platesFromModel, runsOf, type GeoOp, type Plate } from '../carMesh';
 import { closeTriangle, closeVertices, collapse, connect, deleteEdges, edgeThrough, edgesOn, facesOn, fills, noSiblingWhy, siblings, splitEdgeAt, vpos, type Topo } from '../carTopo';
 import { flatRegion, imprint, normalOf, planeOf, polygon, pushPull, rayPlane, rectangle, rimOf, standing, type Plane } from '../carShapes';
-import { ARROW as NODE_ARROW, NODE_CURSOR } from '../handleHover';
+import { ARROW as NODE_ARROW, NODE_CURSOR } from '../../ui/nodeCursor';
 import { filledPointerCursor, pointerCursor } from '../pathCursor';
 import { GLASSES, MATERIALS, fromLibrary, isGlass, sameLook, specsFrom, specsValue, type MaterialSpec } from '../../render/surfaceMaterial';
 import { LookPanel } from './look/LookPanel';

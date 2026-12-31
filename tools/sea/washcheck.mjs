@@ -22,14 +22,14 @@ const has = (p) => { try { execFileSync('git', ['cat-file', '-e', `${COMMIT}:${r
 const old = {
   name: 'old', resolveId(id, from) {
     if (!from || !(id.startsWith('.') || id.startsWith('@sculptor/'))) return null;
-    const base = id.startsWith('@') ? join(ROOT, 'src/editor/vendor/sculptor', id.slice(10)) : join(dirname(from.replace('\0old:', '')), id);
+    const base = id.startsWith('@') ? join(ROOT, 'src/vendor/sculptor', id.slice(10)) : join(dirname(from.replace('\0old:', '')), id);
     for (const p of [base, `${base}.ts`, `${base}.js`, join(base, 'index.ts')]) if (p.startsWith(join(ROOT, 'src')) && has(p)) return `\0old:${p}`;
     return null;
   },
   load(id) { return id.startsWith('\0old:') ? { code: execFileSync('git', ['show', `${COMMIT}:${relative(ROOT, id.slice(5))}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }), moduleType: id.endsWith('.js') ? 'js' : 'ts' } : null; },
 };
 const build = async (file, plugins) => {
-  const b = await rolldown({ input: join(ROOT, 'tools/sea', `${file}.ts`), platform: 'node', logLevel: 'silent', plugins, resolve: { alias: { '@sculptor': join(ROOT, 'src/editor/vendor/sculptor') } } });
+  const b = await rolldown({ input: join(ROOT, 'tools/sea', `${file}.ts`), platform: 'node', logLevel: 'silent', plugins, resolve: { alias: { '@sculptor': join(ROOT, 'src/vendor/sculptor') } } });
   await b.write({ file: join(out, `${file}.mjs`), format: 'esm', codeSplitting: false });
   return import(join(out, `${file}.mjs`));
 };

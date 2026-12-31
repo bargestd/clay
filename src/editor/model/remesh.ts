@@ -3,7 +3,7 @@
 // underwhelming. bring the tools from the origin into a tab of its own and the remesh preview into a modal that can be
 // toggled from options bar when remeshing. its options at its top to the options bar too").
 //
-// His remesher as it is (src/editor/vendor/remesh, copied with cp: its worker, its protocol, its built Rust core, its
+// His remesher as it is (src/vendor/remesh, copied with cp: its worker, its protocol, its built Rust core, its
 // viewer and its exporters; the crate's source in wasm/remesh-core). What his page (main.ts, bound to its own HTML)
 // does is done here for the editor: a model is loaded into the worker, run with his options, shown in his viewer
 // beside the original across the divider, its textures baked, and saved as GLB, OBJ or PNGs. What is the editor's own:
@@ -14,9 +14,9 @@
 import * as THREE from 'three';
 import { create } from 'zustand';
 import type { MeshArrays } from '../carMesh';
-import { download, glbBlob, objBlob, saveTextures } from '../vendor/remesh/exporters';
-import type { Answer, MapsAnswer, MeshAnswer, Options, Request, SourceData, SourceStats } from '../vendor/remesh/protocol';
-import { Viewer, type Shading, type View } from '../vendor/remesh/viewer';
+import { download, glbBlob, objBlob, saveTextures } from '../../vendor/remesh/exporters';
+import type { Answer, MapsAnswer, MeshAnswer, Options, Request, SourceData, SourceStats } from '../../vendor/remesh/protocol';
+import { Viewer, type Shading, type View } from '../../vendor/remesh/viewer';
 import { allIds, bake, useModel, withObj, type Doc, type Obj } from './doc';
 
 export interface RemeshState {
@@ -69,7 +69,7 @@ let job: Job | null = null, worker: Worker | null = null, seq = 0, started = 0, 
 let runWhenRead = false;
 
 function startWorker(): Worker {
-  const w = new Worker(new URL('../vendor/remesh/worker.ts', import.meta.url), { type: 'module', name: 'remesh' });
+  const w = new Worker(new URL('../../vendor/remesh/worker.ts', import.meta.url), { type: 'module', name: 'remesh' });
   w.onmessage = (e: MessageEvent) => answer(e.data as Answer);
   w.onerror = (e) => stopped(e.message || 'the remesher stopped');
   return w;

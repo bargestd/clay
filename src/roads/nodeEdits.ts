@@ -4,7 +4,7 @@
 // build it.
 // Worker-safe: no three.js, no DOM.
 import { NEW_NODE, type NodeEdit } from './types';
-import type { WayNode } from '../editor/roadIndex';
+import type { WayNode } from './roadIndex';
 
 /** a node added in the editor: on `way`, after node `after` */
 export const isAddedEdit = (e: NodeEdit) => e.id >= NEW_NODE && e.way !== undefined && e.after !== undefined && e.x !== undefined && e.y !== undefined && !e.del;

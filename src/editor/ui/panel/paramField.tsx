@@ -17,7 +17,7 @@ import { Icon } from '@sculptor/ui/icons';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { ResetIcon } from '../ResetIcon';
 import { ScrubField } from '../ScrubField';
-import { ScrubbySlider } from '../../vendor/scrubby-slider/scrubby-slider';
+import { ScrubbySlider } from '../../../vendor/scrubby-slider/scrubby-slider';
 import { custom, type Item } from './items';
 import './paramField.css';
 

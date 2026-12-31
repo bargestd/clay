@@ -6,7 +6,7 @@
 import type { TerrainSampler } from '../terrainSampler';
 import type { NodeEdit, RoadEdit, RoadSideEdit, SurfaceKind } from '../../roads/types';
 import { editedNodes } from '../../roads/nodeEdits';
-import { lineLength, type RoadIndex } from '../../editor/roadIndex';
+import { lineLength, type RoadIndex } from '../../roads/roadIndex';
 
 export const KIND = { changed: 0, hidden: 1, surface: 2, was: 3, baking: 4 } as const;
 /** a ribbon's join is mitred up to this many half widths out from the node, bevelled past it */

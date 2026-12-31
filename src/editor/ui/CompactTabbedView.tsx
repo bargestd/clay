@@ -52,6 +52,8 @@ export interface CompactTabbedViewProps {
   readonly onActiveChange?: (id: string) => void;
   /** keep panes that have been shown mounted (hidden) rather than unmounting them on leaving */
   readonly keepMounted?: boolean;
+  /** what stands at the row's right end, whatever tab shows */
+  readonly trailing?: ReactNode;
   /** names the row for screen readers */
   readonly ariaLabel?: string;
   readonly className?: string;
@@ -85,6 +87,7 @@ export function CompactTabbedView({
   defaultActiveId,
   onActiveChange,
   keepMounted = false,
+  trailing,
   ariaLabel,
   className,
   paneClassName,
@@ -347,6 +350,7 @@ export function CompactTabbedView({
             <EllipsisVertical size={12} strokeWidth={2.25} />
           </button>
         )}
+        {trailing}
       </div>
 
       {shown.map((t) => (

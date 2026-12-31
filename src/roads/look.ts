@@ -21,7 +21,7 @@ export const MATERIAL_LAYER: Record<RoadMaterial, number> = {
  *  roads and the bridges (Kobina, 18 Dec 2026: roads of one area in different colours "when in real life they're all the
  *  same") */
 export const CITY_ASPHALT: RoadMaterial = 'asphaltWorn';
-/** Clay's surface for a material (its slab joints on concrete, nothing else of it shows): src/editor/vendor/roads/surfaces.ts */
+/** Clay's surface for a material (its slab joints on concrete, nothing else of it shows): src/vendor/roads/surfaces.ts */
 export const CLAY_SURFACE: Record<RoadMaterial, 'asphalt' | 'concrete' | 'gravel' | 'dirt'> = {
   asphalt: 'asphalt', asphaltWorn: 'asphalt', asphaltDusty: 'asphalt', concrete: 'concrete', concreteOld: 'concrete', pavers: 'asphalt',
   laterite: 'dirt', gravel: 'gravel',

@@ -9,7 +9,7 @@ Progress: [docs/PROGRESS.md](docs/PROGRESS.md).
 ```bash
 npm install
 npm run data     # rebuild public/data from the original sources (needs uv + GDAL; first run downloads ~1.7 GB)
-npm run dev      # http://127.0.0.1:5173
+npm run dev      # http://127.0.0.1:5173 (the city), /project.html (projects of your own)
 ```
 
 Controls: drag to look, W A S D to fly, E / Q up and down, Shift boost, wheel for speed, N night, P perf overlay,
@@ -41,3 +41,13 @@ so under the position readout),
 | `node tools/watershots.mjs [--plane] [--night] [--q=ultra] [--poses=lagoon,weija,…]` | The sea and the inland water at fixed poses, in a browser with WebGPU -> `test-results/water/` |
 | `node tools/waterprof.mjs [--q=ultra] [--poses=…] [--variants=…]` | What the water costs: uncapped frame time with the plane and painted water, and with gpuocean |
 | `npm run deploy` | Build and publish to Cloudflare Pages (run `npx wrangler@4.148.0 login` once first) |
+
+## Licence
+
+The code written for this project is under the [MIT licence](LICENSE). It does not cover, and nobody may assume it for:
+
+- **Data, models, pictures and sounds** (`public/`, `models/`, `blender/`, `tools/veg/kits` and what is made from them). Each has its own
+  terms in [`ATTRIBUTION.md`](ATTRIBUTION.md): the map is ODbL, many models are CC BY, some were bought, and some have no known licence.
+- **Other people's code**, which keeps its own licence (`src/destruct/vendor/three-pinata`, `engine/physics/vendor/rapier3d`,
+  `tools/veg/plants/presets`, the parts of `src/render/gpuocean/vendor` named in `ATTRIBUTION.md`).
+- **What follows spiderbench**, whose licence does not allow passing it on: see its section in `ATTRIBUTION.md`.

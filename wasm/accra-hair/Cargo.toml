@@ -18,8 +18,3 @@ wasm-bindgen = "=0.2.129"
 probe = []
 
 # Clay's release profile (wasm/accra-gen, accra-sim, accra-human, accra-rig; perf-rust-wasm skill): keep it identical
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"

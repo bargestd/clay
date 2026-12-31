@@ -338,7 +338,7 @@ try {
       `broken away: ${away} (${ra?.pts.length} poles, ${ra?.pole}), the line keeps ${rk?.pts.length}`);
     // merged back: one line, the ends 6 m apart joined by a run
     const merged = await page.evaluate(async (ids) => {
-      const { planMerge } = await import('/src/editor/vendor/sculptor/state/mergeEntities.ts');
+      const { planMerge } = await import('/src/vendor/sculptor/state/mergeEntities.ts');
       const s = window.__accra.editor.store.getState();
       s.select(ids);
       const plan = planMerge(ids, s.entities);

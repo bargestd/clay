@@ -138,7 +138,8 @@ for (const key of want.length ? want : Object.keys(CRATES)) {
   run(`nice -n 10 cargo build --release --lib --target wasm32-unknown-unknown -j ${process.env.WASM_JOBS || 6}${features ? ` --features ${features}` : ''}`, {
     cwd: crate, env: { ...process.env, RUSTFLAGS: '-C target-feature=+simd128' },
   });
-  const wasm = join(crate, `target/wasm32-unknown-unknown/release/${name}.wasm`);
+  // (one target folder for all of them: wasm/Cargo.toml)
+  const wasm = join(ROOT, `wasm/target/wasm32-unknown-unknown/release/${name}.wasm`);
   if (raw) {
     mkdirSync(out, { recursive: true });
     copyFileSync(wasm, join(out, `${name}.wasm`));
@@ -149,7 +150,7 @@ for (const key of want.length ? want : Object.keys(CRATES)) {
   if (SCALAR.has(key)) {
     // the same source (each hand-written SIMD loop has its scalar twin, the same bits), in a target folder of its own;
     // only the module is kept: its glue must be the SIMD build's, which both load through
-    const target = join(crate, 'target/scalar'), tmp = join(target, 'bindgen'), sout = `${out}-scalar`;
+    const target = join(ROOT, 'wasm/target/scalar'), tmp = join(target, 'bindgen'), sout = `${out}-scalar`;
     run(`nice -n 10 cargo build --release --lib --target wasm32-unknown-unknown -j ${process.env.WASM_JOBS || 6}`, {
       cwd: crate, env: { ...process.env, RUSTFLAGS: '', CARGO_TARGET_DIR: target },
     });

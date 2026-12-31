@@ -12,7 +12,7 @@ import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { roadIndex } from '../roadEdit';
-import { pointAt, sAt } from '../roadIndex';
+import { pointAt, sAt } from '../../roads/roadIndex';
 import type { SignPlace } from '../../data/worldEdits';
 import { placedSigns } from '../../render/signs/signs';
 

@@ -33,7 +33,7 @@ import { lookModel, paintSection, surfaceItems } from './roadLook';
 import { roadSides } from './roadSides';
 import { ROAD_TABS, roadTabs, type RoadTabsOf } from './roadTabs';
 import { openPanelTab, panelTab } from '../ui/panel/Panel';
-import { ROAD_CLASSES, ROAD_CLASS_IDS, resolveRoadProfile, type RoadClassId } from '../vendor/roads/roadClasses';
+import { ROAD_CLASSES, ROAD_CLASS_IDS, resolveRoadProfile, type RoadClassId } from '../../vendor/roads/roadClasses';
 import { baseLook, roadOf } from '../../bridges/road';
 import {
   CAP_LABELS, CAP_OF_SHAPE, CAP_STYLES, PIER_LABELS, PIER_SHAPES, RAIL_KINDS, RAIL_LABELS, WALL_KINDS, WALL_LABELS,

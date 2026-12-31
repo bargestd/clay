@@ -3,7 +3,7 @@
 // reason in its tooltip, and arming it some other way says why in the status line instead. Everything else is always
 // there: a transform tool picks what it is clicked on, a brush works on any ground, and a click outside isolated
 // blocks says they are locked. The toolbar's undo, redo, duplicate, delete and save are greyed out by the editor's own
-// state (src/editor/vendor/sculptor/ui/Toolbar.tsx).
+// state (src/vendor/sculptor/ui/Toolbar.tsx).
 import type { ToolId } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { host } from './host';

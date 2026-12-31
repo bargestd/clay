@@ -158,7 +158,7 @@ export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; vie
 
   const changed = info ? Object.keys(changedValues(pg, subject)).length : 0;
   return (
-    // (clay: the editor's controls' tokens and type are scoped to it: src/editor/vendor/sculptor/styles.css)
+    // (clay: the editor's controls' tokens and type are scoped to it: src/vendor/sculptor/styles.css)
     <aside className="clay pg-panel veh-float" aria-label={`${subject.title} playground`}>
       <div className="veh-float-head pg-head">
         <a className="pg-home" href="/playground.html" title="Back to every playground"><ArrowLeft size={14} /> Home</a>

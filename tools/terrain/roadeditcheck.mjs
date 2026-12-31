@@ -98,7 +98,7 @@ const servers = [];
 try {
   const trees = [];
   for (const base of ['/old/', '/new/']) {
-    const v = await createServer({ root: roots[base], base, configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(roots[base], 'src/editor/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } });
+    const v = await createServer({ root: roots[base], base, configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(roots[base], 'src/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } });
     servers.push(v); trees.push(v);
   }
   const { terrain: T, world, manifest } = await terrainOf(trees[0], ROOT, '/old/'), { frame } = manifest, D = frame.detail, size = frame.chunk;

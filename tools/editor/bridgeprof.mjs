@@ -30,8 +30,8 @@ try {
     await page.waitForFunction(() => window.__accra?.editor, null, { timeout: 180000, polling: 250 });
     await page.evaluate(async (q) => { window.__accra.look(...q); await new Promise((r) => setTimeout(r, 2500)); await window.__accra.idle(60000); }, p);
     const built = await page.evaluate(async ([N, at]) => {
-      const { createBridge } = await import('/src/editor/vendor/sculptor/modules/bridges/bridgeEditing.ts');
-      const { applyBridgeStructure } = await import('/src/editor/vendor/sculptor/modules/bridges/bridgeClasses.ts');
+      const { createBridge } = await import('/src/vendor/sculptor/modules/bridges/bridgeEditing.ts');
+      const { applyBridgeStructure } = await import('/src/vendor/sculptor/modules/bridges/bridgeClasses.ts');
       const h = window.__accra.editor.host, kinds = ['beam', 'arch', 'truss', 'suspension', 'cable-stayed'], list = [];
       for (let i = 0; i < N; i++) {
         const x = at[0] + 150 + (i % 5) * 120, y = at[1] + 150 + Math.floor(i / 5) * 160;

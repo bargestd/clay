@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { NODE_CURSOR } from '../../editor/handleHover';
+import { NODE_CURSOR } from '../../ui/nodeCursor';
 import type { ScalpConfig } from '../../hair/vendor/head/scalp';
 
 /** what the points need of the stage: its camera and canvas, the overlay they are drawn in, the skin (the hair's) */

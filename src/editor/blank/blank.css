@@ -1,0 +1,5 @@
+.clay .bl-grid { display: grid; gap: 2px; justify-content: start; padding: 4px 0 6px; overflow-x: auto; }
+.clay .bl-grid button { width: 26px; height: 26px; padding: 0; border: 1px dashed var(--border); border-radius: 4px; background: none; color: var(--muted); font-size: 11px; cursor: pointer; }
+.clay .bl-grid button.on { border-style: solid; background: color-mix(in srgb, var(--text) 14%, var(--bg)); color: var(--text-strong); }
+.clay .bl-grid button:hover { border-color: var(--text); color: var(--text-strong); }
+.clay .bl-grid button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }

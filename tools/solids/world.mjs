@@ -27,7 +27,7 @@ if (BARE) {
     return new Response(Buffer.concat(out));
   };
 }
-const v = await createServer({ root: src, base, configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(src, 'src/editor/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } });
+const v = await createServer({ root: src, base, configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(src, 'src/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } });
 try {
   const { terrain, world, manifest } = await terrainOf(v, ROOT, base), { frame } = manifest, D = frame.detail, size = frame.chunk, per = frame.pack / frame.chunk;
   const w = await workerOf(() => v.ssrLoadModule('/src/workers/gen.worker.ts'));

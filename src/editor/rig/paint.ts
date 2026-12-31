@@ -13,7 +13,7 @@ import { heroRingUniform, onRings } from '../../npc/heroRings';
 import { heroWeightViews, makePatch, onHeroWeights, weightsSig, type WeightsView } from '../../npc/heroRig';
 import type { HeroModel, HeroPart } from '../../npc/hero';
 import { N_BONE, type V3 } from '../../npc/pose';
-import { mirrorBone } from './skeleton';
+import { mirrorBone } from '../../rig/skeleton';
 
 export type BrushMode = 'add' | 'sub' | 'smooth';
 export interface BrushOptions { bone: number; mode: BrushMode; radius: number; strength: number; mirror: boolean; through: boolean }

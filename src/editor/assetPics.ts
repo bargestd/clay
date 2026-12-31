@@ -176,6 +176,13 @@ async function run(): Promise<void> {
   going = false;
 }
 
+/** its file changed: photographed again when next wanted */
+export function forgetPic(id: string): void {
+  const u = urls.get(id);
+  if (u) URL.revokeObjectURL(u);
+  urls.delete(id); models.delete(id); bigs.delete(id);
+}
+
 // ---- the preview's large picture, one at a time and the last few kept: about 60 ms each
 const bigs = new Map<string, Promise<string | null>>();
 export function bigPic(id: string): Promise<string | null> {

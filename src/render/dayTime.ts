@@ -5,7 +5,7 @@
 // Cost: nothing a frame. A change lays the light out again (the sky's environment, its colours), at most ten a second.
 import * as THREE from 'three';
 import { bindParam, touchParam } from '../game/params';
-import { sunDirection } from '../editor/vendor/atmosphere/sunPosition';
+import { sunDirection } from '../vendor/atmosphere/sunPosition';
 
 const TILT = -THREE.MathUtils.degToRad(5.6);
 export interface DayOwner { sun(): THREE.Vector3; setSun(az: number, el: number): void; night(): boolean; setNight(on: boolean): void }

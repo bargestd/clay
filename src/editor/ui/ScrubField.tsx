@@ -1,4 +1,4 @@
-// A number field for the editor's panes and options bars: Kobina's ScrubbySlider (src/editor/vendor/scrubby-slider,
+// A number field for the editor's panes and options bars: Kobina's ScrubbySlider (src/vendor/scrubby-slider,
 // copied as it is; Kobina, 9 Nov 2026: "customise it for our use in the dock tabs and options bars"). Drag the field to
 // set it, drag its label to nudge it (Shift ten times, Alt a tenth), click it to type (a sum works: 12*2), arrows step.
 // What it is customised with here: the editor's colours (scrub.css), a look for a pane's rows and one for the options
@@ -13,7 +13,7 @@
 // options bars'), with no exceptions (Kobina, 9 Nov 2026: the grass pane's large ranges too).
 import { createContext, useRef } from 'react';
 import { useEditor } from '@sculptor/state/store';
-import { ScrubbySlider } from '../vendor/scrubby-slider/scrubby-slider';
+import { ScrubbySlider } from '../../vendor/scrubby-slider/scrubby-slider';
 import './scrub.css';
 
 /** the most steps a range may hold to be drawn as a scrub field */

@@ -6,6 +6,7 @@ import { baseOf, kindInfo, kindsOf } from './kinds';
 import type { ToolId } from '@sculptor/core/types';
 import { hasIcon } from '@sculptor/ui/icons';
 import { toolButtonList } from '../extensions';
+import { game } from '../game';
 import { labelParts } from '../toolKeys';
 
 export interface ToolInfo { name: string; icon?: string; hint?: string }
@@ -194,10 +195,11 @@ export const TOOLBOX: (string | Family | null)[] = [
 ];
 /** the tools an extension brings: shown when it has (the plants, src/editor/ext/plants) */
 const EXT = new Set(['place.plant', 'paint.plant']);
-export const added = (id: string): boolean => !EXT.has(id) || toolButtonList().some((b) => b.id === id);
+/** it is one of the tools of what is open (src/editor/game.ts), and there if an extension brings it */
+export const added = (id: string): boolean => (game().tools?.has(baseOf(id)) ?? true) && (!EXT.has(id) || toolButtonList().some((b) => b.id === id));
 const PLACED = new Set(TOOLBOX.flatMap((x) => (x === null ? [] : typeof x === 'string' ? [x] : x.groups.flatMap((g) => g[1]))).map(baseOf));
 /** what extensions add that no family holds */
-export const loose = (): string[] => toolButtonList().map((b) => b.id as string).filter((id) => !PLACED.has(id));
+export const loose = (): string[] => toolButtonList().map((b) => b.id as string).filter((id) => !PLACED.has(id) && added(id));
 export const familyOf = (id: string): { family: string; group: string } | null => {
   for (const f of TOOLBOX) if (f && typeof f !== 'string') for (const [g, l] of f.groups) if (l.some((x) => baseOf(x) === baseOf(id))) return { family: f.name, group: g };
   return null;

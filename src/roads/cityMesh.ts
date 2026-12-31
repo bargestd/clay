@@ -4,7 +4,7 @@
 // texture arrays, its road wear, its kerbstones and block paving, its worn paint, and add no program of their own.
 // A vertex carries its texture layer, a colour (a tint, or the layer's parameters: wear for asphalt, the pattern for
 // pavers, the paint for kerbstones) and, where road wear is on (High, Ultra), its road coordinates (aRd).
-// Clay's road system still lays every road out (src/editor/vendor/roads, unchanged): its carriageways, junction pads and
+// Clay's road system still lays every road out (src/vendor/roads, unchanged): its carriageways, junction pads and
 // car parks are taken from its surface mesh (convertClaySurfaces) and its painted lines from its marking mesh
 // (markingDecals); the kerbs, footways and verges are laid here, along the stations the road's sides work out
 // (src/roads/sideMeshes.ts). Worker code.
@@ -14,8 +14,8 @@ import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { paverParams } from '../gen/roadKinds';
 import { kernelMemory } from '../gen/roadKernel';
 import { L, type Rgb } from '../gen/roadKinds';
-import type { BandStation } from '../editor/vendor/roads/three/curbs';
-import { stationAt, stationPoint } from '../editor/vendor/roads/three/curbs';
+import type { BandStation } from '../vendor/roads/three/curbs';
+import { stationAt, stationPoint } from '../vendor/roads/three/curbs';
 import { CURB_W, CURB_BACK, type CurbPaint, type CurbStyle } from './sides';
 import { PAVER_PATTERNS, PAVER_SCHEMES, isAsphalt, isSealed, MATERIAL_LAYER, type PaverLook, type RoadLook, type RoadMaterial } from './look';
 
@@ -158,7 +158,7 @@ export const angleOfNormal = (nx: number, nz: number): number => Math.atan2(nx, 
 
 // ------------------------------------------------------------------------------------------------ kerbs
 /** a kerb's section: metres back from the road face, metres above the road, for a kerb of reveal h; it ends at the
- *  paving behind it (h - CURB_BACK), as Clay's does (src/editor/vendor/roads/three/curbs.ts curbProfile) */
+ *  paving behind it (h - CURB_BACK), as Clay's does (src/vendor/roads/three/curbs.ts curbProfile) */
 export function curbSection(style: CurbStyle, h: number): [number, number][] {
   const W = CURB_W, back = h - CURB_BACK;
   switch (style) {
@@ -248,7 +248,7 @@ export function emitCurb(m: CitySolid, stations: readonly BandStation[], outward
 // ------------------------------------------------------------------------------------------------ paved strips
 /**
  * A strip across a band of stations, from `from` to `to` metres out from each station's kerbLateral (Clay's footway
- * bedding: src/editor/vendor/roads/three/paving.ts emitPavedBase), at the band's heights (`y(station, out)`), split
+ * bedding: src/vendor/roads/three/paving.ts emitPavedBase), at the band's heights (`y(station, out)`), split
  * across into `cols` (draped on the ground where the strip lies on it). Laid with `paint`; a paver colour that wraps
  * round (its direction is stored modulo half a turn) is held at the end of its range for the step where it does, so a
  * quad never sweeps through every angle.
@@ -301,7 +301,7 @@ export interface CarriagewayVertex { owner: string; s: number; t: number; hw: nu
 const isGreen = (r: number, g: number, b: number) => g > r * 1.12 && g > b * 1.12;
 
 /**
- * Clay's surface mesh (carriageways first, then junction pads, car parks and aprons: src/editor/vendor/roads/three/
+ * Clay's surface mesh (carriageways first, then junction pads, car parks and aprons: src/vendor/roads/three/
  * roadMeshes.ts) in the city's layout. `cw` is its carriageway vertices, one each, in order (empty when the replicated
  * build did not match: then every vertex is laid as a pad is); `dropMedian` names the roads whose median band a raised
  * island covers. Anything green (a roundabout's island, a flush median, a hedge) is grass.

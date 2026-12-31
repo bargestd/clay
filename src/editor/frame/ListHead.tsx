@@ -17,7 +17,7 @@ const openAll = (open: boolean) => dispatchEvent(new CustomEvent('accra:list-ope
 export function ListMenu() {
   const show = (b: HTMLElement) => {
     const r = b.getBoundingClientRect(), left = useFrame.getState().list === 'left';
-    menuAt([{ id: 'list', label: 'Entities', items: [
+    menuAt([{ id: 'list', label: 'Scene entities', items: [
       { id: 'open', kind: MENU_ITEM.ACTION, label: 'Open every folder', icon: 'chevronDown', run: () => openAll(true) },
       { id: 'shut', kind: MENU_ITEM.ACTION, label: 'Close every folder', icon: 'chevronRight', run: () => openAll(false) },
       { id: 'dock', kind: MENU_ITEM.ACTION, label: left ? 'Put the list in the dock' : 'Put the list on the left', icon: 'dockMove', run: () => setFrame({ list: left ? 'dock' : 'left', listOpen: true }) },

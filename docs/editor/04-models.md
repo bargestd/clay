@@ -1128,7 +1128,7 @@ It says "Adding (name)…", "Nothing matches", or "(name): nothing in it to add"
 - It goes to `public/edits/assets/(name).glb`, under **Imported**.
 - A new model made in the game is also placed where you made it, the first time you save.
 - One of Clay's own models is never written over: Save adds a copy.
-- A copy of it already placed in the game shows the change after a reload.
+- Every copy of it already placed in the game changes at once. A renamed one keeps its name and its place.
 
 **Out of the editor.** There is no plain export of the model. The Remesh tab's **GLB**, **OBJ (quads)** and **Textures** download
 the remeshed result. To keep a whole copy as a file, use **Add to the assets**.

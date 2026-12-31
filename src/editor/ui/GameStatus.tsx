@@ -11,6 +11,7 @@ import { menuAt } from './dockFloat';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
 import { frozen, onFrozen, setFrozen } from '../../core/freeze';
 import { Icon } from '@sculptor/ui/icons';
+import { game } from '../game';
 import { host } from '../host';
 import type { FlightReadout } from '../host';
 import type { PresetName } from '../../core/quality';
@@ -51,8 +52,8 @@ export function LocationPin() {
   const rows: [string, string][] = r ? [
     ['Place', r.place ? `${r.place}${r.area ? ', ' + r.area : ''}` : 'Greater Accra'],
     ['Height', `${Math.round(r.agl)} m`], ['Flying speed', `${Math.round(r.speed * 3.6)} km/h`],
-    ['Latitude', r.lat.toFixed(5)], ['Longitude', r.lon.toFixed(5).replace('-', '−')],
-    ['Buildings loaded', `${r.buildings.toLocaleString()} of ${r.totalBuildings.toLocaleString()}`],
+    ...(game().city ? [['Latitude', r.lat.toFixed(5)], ['Longitude', r.lon.toFixed(5).replace('-', '−')],
+      ['Buildings loaded', `${r.buildings.toLocaleString()} of ${r.totalBuildings.toLocaleString()}`]] as [string, string][] : []),
   ] : [];
   return (
     <span className="status-tool loc-pin" ref={ref}>
@@ -120,10 +121,9 @@ export function GameControls() {
   const h = host();
   return (
     <span className="gamectl">
-      <CameraPick />
-      <SoundToggle />
+      {game().plays && <><CameraPick /><SoundToggle /></>}
       <FreezeToggle />
-      <GraphsButton />
+      {game().plays && <GraphsButton />}
       <FaultsButton />
       <select
         aria-label="Quality (reloads where you are)"

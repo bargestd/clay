@@ -59,7 +59,7 @@ function kindPane(e: EntityBase): Items {
       reset() { const made = builtIn(k.id); if (made) { useEditor.getState().pushHistory('Sand kind as it was made'); changeKind(e.id, (q) => { Object.assign(q, structuredClone(made)); }); } },
     }),
     !!used.length && button('Pick its patches', () => useEditor.getState().select(used.map((p) => p.id), false)),
-    note('Its eye in Entities hides the patches of it.', { inline: true }),
+    note('Its eye in Scene entities hides the patches of it.', { inline: true }),
   ], { tone: 'selection', key: 'sand-kind' })];
 }
 

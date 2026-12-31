@@ -12,7 +12,7 @@ import {
 import { bridgePrimitiveOf, DEFAULT_CLEARANCE } from '@sculptor/modules/bridges/bridgeEntity';
 import { flipOverpass, gradeSeparateCrossing, scanCrossings, roadOptions, setCarriedRoad } from '@sculptor/modules/bridges/bridgeEditing';
 import type { CrossingSite } from '@sculptor/modules/bridges/gradeSeparation';
-import { resolveRoadProfile, type RoadProfile } from '../vendor/roads/roadClasses';
+import { resolveRoadProfile, type RoadProfile } from '../../vendor/roads/roadClasses';
 // (the module imports this file: what is read from it is read inside functions only)
 import { isBridge } from '../modules/bridges';
 import { Panel } from '../ui/panel/Panel';

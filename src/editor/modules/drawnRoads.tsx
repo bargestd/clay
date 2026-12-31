@@ -1,6 +1,6 @@
 // Roads drawn in the editor, with Clay's road tools as flight-sim has them, borrowed whole: the module, its Roads panel,
-// its right-click menu and every edit (src/editor/vendor/sculptor/modules/roads), and the road system that builds them
-// (src/editor/vendor/roads), all copied unchanged.
+// its right-click menu and every edit (src/vendor/sculptor/modules/roads), and the road system that builds them
+// (src/vendor/roads), all copied unchanged.
 //   Road (road.edit)          click a drawn road to select it; drag its anchors to reshape it; double-click the road to
 //                             add an anchor, an anchor to take it away; Shift or Ctrl on anchors picks the section a
 //                             marking style is set for. The options bar: class, width, closed loop, add, remove, split,
@@ -31,7 +31,7 @@ import { publishRoadReport } from '@sculptor/modules/roads/roadStats';
 import { selectionFor } from '@sculptor/modules/roads/nodeSelection';
 import { compositeWorldMatrix, effectiveLocked, indexEntities, isCompositeRoot, type EntityIndex } from '@sculptor/modules/roads/compositeGroup';
 import { entityWorldPoints } from '@sculptor/modules/roads/roadEntity';
-import { resampleCenterline } from '../vendor/roads/three/roadPath';
+import { resampleCenterline } from '../../vendor/roads/three/roadPath';
 import { seededRows, type AccraModule, type PressDrag } from '../accra';
 import { host } from '../host';
 import { EDITOR_LINE, FatLine } from '../fatLine';

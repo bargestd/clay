@@ -10,7 +10,7 @@
 // the main character's and the editor's handful of chains (PROMPT: "measure it": ADR-0013 has the timings); crowds
 // keep Clay's clips as they are.
 import { B, BONES, CONTROL, type V3 } from '../../npc/pose';
-import { jointOf, poseMatrices, poseTurns, restPose, type PoseData } from '../../editor/rig/skeleton';
+import { jointOf, poseMatrices, poseTurns, restPose, type PoseData } from '../../rig/skeleton';
 import { eulerQ, qEuler, slerp, streetMatrices, type Limb, type Q } from './ik';
 import { dirTo, headControls, LookAt } from './look';
 import { solvePose, type HumanPose } from './full';

@@ -1,5 +1,5 @@
 // Sculpting the ground with Clay's brushes: Raise, Lower, Flatten, Smooth, Noise and Erosion are flight-sim's own
-// kernels, strength modifiers and readout (src/editor/vendor/sculptor/modules/terrain, math: copied unchanged), run on
+// kernels, strength modifiers and readout (src/vendor/sculptor/modules/terrain, math: copied unchanged), run on
 // the 3.9 m lattice the game's terrain takes (src/gen/sculpt.ts). Raise to Road is Accra's: Raise, each point stopping
 // at the underside of the road deck over it, and nothing where there is none (src/gen/place/deckCeiling.ts). Clay's kernels work on one heightfield of the whole
 // world; Accra's would be 42 million points, so each stamp gives them a small heightfield round the brush (the ground

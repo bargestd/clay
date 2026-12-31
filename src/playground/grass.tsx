@@ -122,7 +122,7 @@ const Fold = ({ k, what }: { k: keyof typeof fold; what: string }) => (
 function GrassPanel() {
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => version);
   return (
-    // (clay: the editor's controls' tokens and type are scoped to it: src/editor/vendor/sculptor/styles.css)
+    // (clay: the editor's controls' tokens and type are scoped to it: src/vendor/sculptor/styles.css)
     <aside className={`clay pg-panel veh-float${fold.panel ? ' pg-folded' : ''}`} aria-label="Grass playground">
       <div className="veh-float-head pg-head">
         <a className="pg-home" href="/playground.html" title="Back to every playground"><ArrowLeft size={14} /> Home</a>

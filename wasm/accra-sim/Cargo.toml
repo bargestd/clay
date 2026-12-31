@@ -21,12 +21,6 @@ serde_json = "1"
 # (examples/boardcheck.rs: the station and the train themselves)
 accra-train = { path = "../accra-train" }
 
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"
-
 # (examples/mindcheck.rs: its traces read this build's own calls, built with RUSTFLAGS="--cfg mind")
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(mind)'] }

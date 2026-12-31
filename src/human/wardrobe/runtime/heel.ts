@@ -9,7 +9,7 @@
 //
 // The street's people get the same numbers per variant (the heel heights in its records, J6) and apply the pitch and
 // the lift in the clip as the simulation handles kerb heights (ped.rs, at integration).
-import type { PoseData } from '../../../editor/rig/skeleton';
+import type { PoseData } from '../../../rig/skeleton';
 import { eulerQ, qEuler, type Q } from '../../rig/ik';
 
 export interface HeelStance {

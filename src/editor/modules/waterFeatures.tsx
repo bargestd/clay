@@ -1,5 +1,5 @@
 // Water features (Kobina, 12 Nov 2026), drawn by his fountain system (src/render/fountain). The Water Feature tool (in
-// the toolbox's Water group) shows the kinds in the bar at the top (src/editor/vendor/sculptor/ui/ToolOptions.tsx):
+// the toolbox's Water group) shows the kinds in the bar at the top (src/vendor/sculptor/ui/ToolOptions.tsx):
 // Tiered, Floating Pond and Dry Deck are placed where the ground is clicked; a Wall is drawn along its foot, a click a
 // node, Enter or a double-click ends it, each straight run a wall with its trough on the right of the way it was drawn.
 // Jets (Laminar Jet, Bubbler) and floating fountains (Geyser, Crown, Tulip) are kinds of their own (13 Nov 2026), one

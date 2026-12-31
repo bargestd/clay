@@ -12,7 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { loadPeople, VTAB, type PeopleModels } from '../npc/assets';
 import { FINGER_W, N_SHAPE, SHAPE } from '../npc/fingers';
 import { N_BONE, fingerSkins, type FingerTurns } from '../npc/pose';
-import { clipMatrices, ownMatrices } from './rig/skeleton';
+import { clipMatrices, ownMatrices } from '../rig/skeleton';
 import initClips, { Motions, seat_at } from '../wasm/clips/accra_clips.js';
 import { CLIP, type ClipsJson } from '../npc/clips';
 import { CLIP_FILES } from '../human/rig/clips';
@@ -384,7 +384,7 @@ export class PeopleStage {
   hasFingers(): boolean { return !this.heroOn && this.skelOf() > 0 && !!this.ppl?.look.fingers && !!this.fingerRest(); }
   private fingerRest(): number[] | null { return this.ppl ? (this.bodies[this.body]?.female ? this.ppl.fingerRest.f : this.ppl.fingerRest.m) : null; }
 
-  /** the pose held (bodyMode 'pose'): the bones' matrices (3 x 4 by rows, the body's space: src/editor/rig/skeleton.ts
+  /** the pose held (bodyMode 'pose'): the bones' matrices (3 x 4 by rows, the body's space: src/rig/skeleton.ts
    *  poseMatrices), and for hands with finger bones their fingers' turns */
   setPose(m: Float32Array, fingers: FingerTurns | null = null): void {
     const ppl = this.ppl, tex = this.poseTex;

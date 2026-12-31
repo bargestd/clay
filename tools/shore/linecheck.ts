@@ -4,9 +4,9 @@
 //   (await import('/tools/shore/linecheck.ts')).run()
 // Back: a line a check, ok or what went wrong; and for every setting how much of the picture it changed.
 import * as THREE from 'three';
-import '../../src/editor/vendor/sculptor/modules/placement';
-import type { EntityBase } from '../../src/editor/vendor/sculptor/core/types';
-import { useEditor } from '../../src/editor/vendor/sculptor/state/store';
+import '../../src/vendor/sculptor/modules/placement';
+import type { EntityBase } from '../../src/vendor/sculptor/core/types';
+import { useEditor } from '../../src/vendor/sculptor/state/store';
 import { registerAccra, moduleFor, setPanes, type AccraModule } from '../../src/editor/accra';
 import { drawClick, drawFinish } from '../../src/editor/draw';
 import { setHost, type EditorHost } from '../../src/editor/host';

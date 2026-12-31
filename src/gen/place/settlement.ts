@@ -4,7 +4,7 @@
 // record) and, walled, its compound wall with a gate on the lane (a drawn wall's), marked with the settlement's id.
 import { hash32 } from '../../core/hash';
 import type { BuildingPlace, SettlementRec, WallLine } from '../../data/worldEdits';
-import type { RoadIndex } from '../../editor/roadIndex';
+import type { RoadIndex } from '../../roads/roadIndex';
 import { CATEGORIES } from './kinds';
 import { inside, type Pt } from './geom';
 

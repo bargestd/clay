@@ -3,7 +3,7 @@
 // (src/npc/heroRig.ts). A change here is a step of the editor's undo list, and Save writes the row to the world edits'
 // settings.rig.
 import { useEditor } from '@sculptor/state/store';
-import { readPose, restPose, tidyPose, type PoseData } from './skeleton';
+import { readPose, restPose, tidyPose, type PoseData } from '../../rig/skeleton';
 
 export const RIG_ROW = 'characterRig';
 

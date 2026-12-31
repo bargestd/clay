@@ -1,4 +1,4 @@
-// Glyphs for the game's own nouns and tools, registered into Clay's icon registry (src/editor/vendor/sculptor/ui/
+// Glyphs for the game's own nouns and tools, registered into Clay's icon registry (src/vendor/sculptor/ui/
 // icons.tsx: lucide by name, `registerIcon` for anything it lacks), so the toolbar, the Layers tree and the dock
 // tabs name them the way they name Clay's.
 import {

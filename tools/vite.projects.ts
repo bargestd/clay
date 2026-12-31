@@ -1,0 +1,101 @@
+// The projects that are not the city (docs/research/studio, D6), for project.html. Dev only. Each is a folder in projects/: its
+// clay.project.json, its world.json and assets/.
+//   GET  /__projects                        the list: id, name, when it was last saved
+//   POST /__projects {name}                 a new one from templates/blank, under a folder name made from its name
+//   GET  /__projects/<id>/<file>            one of its files: clay.project.json, world.json, assets/<model>
+//   POST /__projects/<id>/world.json        saved whole, and only onto the version the page read (x-onto: tools/guard.mjs)
+//   POST, DELETE /__projects/<id>/assets/<name>   a model kept, or its copy deleted once the saved world no longer has it
+// Nothing outside a project's own folder can be named: an id and a model's name have no dot-dot and no slash in them.
+import { createReadStream } from 'node:fs';
+import { cp, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Plugin } from 'vite';
+import { writeOnto } from './guard.mjs';
+
+const ID = /^[a-z0-9][a-z0-9-]{0,59}$/, MODEL = /^[a-z0-9-]+\.(glb|gltf)$/;
+const slug = (s: string): string => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
+const TYPE: Record<string, string> = { json: 'application/json', glb: 'model/gltf-binary', gltf: 'model/gltf+json' };
+class Said extends Error { constructor(readonly code: number, m: string) { super(m); } }
+const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promise((ok, no) => {
+  const l: Buffer[] = [];
+  let n = 0;
+  req.on('data', (c: Buffer) => { n += c.length; if (n > most) { no(new Said(413, `more than ${most / 1e6} MB`)); req.destroy(); } else l.push(c); });
+  req.on('end', () => ok(Buffer.concat(l))); req.on('error', no);
+});
+
+export function projects(root: string): Plugin {
+  const DIR = `${root}/projects`;
+  const list = async (): Promise<{ id: string; name: string; at: number }[]> => {
+    const out = [];
+    for (const d of await readdir(DIR, { withFileTypes: true }).catch(() => [])) {
+      if (!d.isDirectory() || !ID.test(d.name)) continue;
+      try { out.push({ id: d.name, name: (JSON.parse(await readFile(`${DIR}/${d.name}/clay.project.json`, 'utf8')) as { name: string }).name, at: (await stat(`${DIR}/${d.name}/world.json`)).mtimeMs }); } catch { /* not a project */ }
+    }
+    return out.sort((a, b) => b.at - a.at);
+  };
+  const make = async (name: string): Promise<{ id: string; name: string }> => {
+    const base = slug(name) || 'project';
+    await mkdir(DIR, { recursive: true });
+    for (let n = 1; n < 100; n++) {
+      const id = n > 1 ? `${base}-${n}` : base, at = `${DIR}/${id}`;
+      // (the folder is taken by making it: one that is there is never written into)
+      try { await mkdir(at); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue; throw e; }
+      try {
+        await cp(`${root}/templates/blank`, at, { recursive: true });
+        await mkdir(`${at}/assets`, { recursive: true });
+        const file = { ...JSON.parse(await readFile(`${at}/clay.project.json`, 'utf8')) as object, name };
+        await writeFile(`${at}/clay.project.json`, `${JSON.stringify(file, null, 2)}\n`);
+      } catch (e) { await rm(at, { recursive: true, force: true }); throw e; }
+      return { id, name };
+    }
+    throw new Said(409, 'there are a hundred of that name');
+  };
+  const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const json = (o: unknown): void => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
+    const [id, ...rest] = new URL(req.url ?? '/', 'http://x').pathname.split('/').filter(Boolean).map(decodeURIComponent), file = rest.join('/');
+    // (a page of another site may not write here)
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(String(req.headers['sec-fetch-site']))) throw new Said(403, 'from another site');
+    if (!id) {
+      if (req.method === 'GET') { json(await list()); return; }
+      if (req.method !== 'POST') throw new Said(405, '');
+      const { name } = JSON.parse((await body(req, 1e4)).toString('utf8')) as { name?: unknown };
+      if (typeof name !== 'string' || !name.trim() || name.length > 60) throw new Said(400, 'a name of 1 to 60 letters');
+      json(await make(name.trim()));
+      return;
+    }
+    const model = rest.length === 2 && rest[0] === 'assets' ? rest[1] : '', at = `${DIR}/${id}`;
+    if (!ID.test(id) || !(file === 'clay.project.json' || file === 'world.json' || MODEL.test(model))) throw new Said(404, 'no such file');
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const s = await stat(`${at}/${file}`).catch(() => { throw new Said(404, 'no such file'); });
+      res.setHeader('Content-Type', TYPE[file.split('.').pop()!]); res.setHeader('Content-Length', s.size); res.setHeader('Cache-Control', 'no-store');
+      if (req.method === 'HEAD') res.end(); else createReadStream(`${at}/${file}`).pipe(res);
+      return;
+    }
+    await stat(`${at}/clay.project.json`).catch(() => { throw new Said(404, 'no such project'); });
+    if (req.method === 'POST' && file === 'world.json') {
+      const text = (await body(req, 16e6)).toString('utf8'), j = JSON.parse(text) as Record<string, unknown>;
+      if (j.v !== 1 || ![j.settings, j.blocks, j.landmarks].every((o) => typeof o === 'object' && o !== null && !Array.isArray(o))) throw new Said(400, 'not a world');
+      if (!(await writeOnto(`${at}/world.json`, req.headers['x-onto'] ?? '?', text))) throw new Said(409, 'saved by somebody else since');
+      res.end('ok');
+    } else if (req.method === 'POST' && model) {
+      const bytes = await body(req, 64e6);
+      await mkdir(`${at}/assets`, { recursive: true });
+      await writeFile(`${at}/${file}.tmp`, bytes);
+      await rename(`${at}/${file}.tmp`, `${at}/${file}`);
+      json({ file: model, bytes: bytes.length });
+    } else if (req.method === 'DELETE' && model) {
+      const w = JSON.parse(await readFile(`${at}/world.json`, 'utf8')) as { assetFiles?: { file: string }[] };
+      if (w.assetFiles?.some((x) => x.file === model)) throw new Said(409, 'the saved world has it');
+      await unlink(`${at}/${file}`);
+      res.end();
+    } else throw new Said(405, '');
+  };
+  return {
+    name: 'clay-projects', apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__projects', (req, res) => {
+        answer(req, res).catch((e: unknown) => { res.statusCode = e instanceof Said ? e.code : e instanceof SyntaxError || e instanceof URIError ? 400 : 500; res.end(e instanceof Error ? e.message : String(e)); });
+      });
+    },
+  };
+}

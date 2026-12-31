@@ -8,22 +8,22 @@
 import { useState } from 'react';
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
-import { ROAD_CLASSES, ROAD_CLASS_IDS, defaultSurfaceWidth, resolveRoadProfile, type RoadClassId } from '../vendor/roads/roadClasses';
-import { BAY_ANGLES, carParkSpecFromData, type BayAngle } from '../vendor/roads/carPark';
+import { ROAD_CLASSES, ROAD_CLASS_IDS, defaultSurfaceWidth, resolveRoadProfile, type RoadClassId } from '../../vendor/roads/roadClasses';
+import { BAY_ANGLES, carParkSpecFromData, type BayAngle } from '../../vendor/roads/carPark';
 import {
   addBusStop, addCarPark, addRoundabout, addSignalScheme, addSplineRoad, assignMarkingSpan, clearMarkingSpans, clearRoadFurniture,
   patchRoadFurniture, patchSignalScheme, removeBusStop, removeMarkingSpan, setDefaultMarkingStyle, snapCarParkToNearestRoad,
   addSpeedRamp, patchSpeedRamp, removeSpeedRamp,
-} from '../vendor/sculptor/modules/roads/roadEditing';
+} from '../../vendor/sculptor/modules/roads/roadEditing';
 import { rampLookItems } from './speedRamp';
-import { roadPrimitiveOf, roundaboutRadius, type RoadPrimitive } from '../vendor/sculptor/modules/roads/roadEntity';
-import { readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
-import { PAVING_BONDS } from '../vendor/roads/three/paving';
-import { readSignalScheme, signalTiming } from '../vendor/roads/three/trafficSignals';
-import { useRoadReport } from '../vendor/sculptor/modules/roads/roadStats';
-import { MARKING_STYLES, MARKING_STYLE_LABELS, type MarkingStyle } from '../vendor/roads/three/markingStyles';
-import { readDefaultMarkingStyle, readMarkingSpans } from '../vendor/roads/three/markingSpans';
-import { selectionRange, useNodeSelection } from '../vendor/sculptor/modules/roads/nodeSelection';
+import { roadPrimitiveOf, roundaboutRadius, type RoadPrimitive } from '../../vendor/sculptor/modules/roads/roadEntity';
+import { readRoadFurniture } from '../../vendor/roads/three/furnitureConfig';
+import { PAVING_BONDS } from '../../vendor/roads/three/paving';
+import { readSignalScheme, signalTiming } from '../../vendor/roads/three/trafficSignals';
+import { useRoadReport } from '../../vendor/sculptor/modules/roads/roadStats';
+import { MARKING_STYLES, MARKING_STYLE_LABELS, type MarkingStyle } from '../../vendor/roads/three/markingStyles';
+import { readDefaultMarkingStyle, readMarkingSpans } from '../../vendor/roads/three/markingSpans';
+import { selectionRange, useNodeSelection } from '../../vendor/sculptor/modules/roads/nodeSelection';
 import type { CrossingSite } from '@sculptor/modules/bridges/gradeSeparation';
 import { crossingItems, useCrossings } from './bridges';
 import { roadSides } from './roadSides';

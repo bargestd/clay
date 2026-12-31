@@ -162,7 +162,7 @@ import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
 import { BedAtlas } from './render/bedAtlas';
 import type { EditorHost } from './editor/host';
-import { readResume } from './editor/resume';
+import { readResume } from './core/resume';
 import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
@@ -1284,7 +1284,7 @@ async function main(): Promise<void> {
   const bmView = (b: Bookmark, v: 'overview' | 'low'): View => cam.viewOf(b.x, b.y, b.heading, b.views[v].agl, b.views[v].back);
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
   const hash = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+)(?:,([\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?/);
-  // (a page reloaded while editing starts where the editor's view was: src/editor/resume.ts)
+  // (a page reloaded while editing starts where the editor's view was: src/core/resume.ts)
   const resumed = __EDITOR__ ? readResume() : null;
   if (resumed) cam.set(resumed.pose);
   else if (startBm) cam.set(bmView(startBm, (params.get('view') as 'overview' | 'low') ?? 'overview'));
@@ -2160,7 +2160,7 @@ async function main(): Promise<void> {
   };
   // (not in the game that ships: __EDITOR__, vite.config.ts)
   if (withEditor) {
-    ready.then(() => import('./editor/boot')).then((m) => m.boot(editorHost, api)).catch((e: unknown) => console.error('editor', e));
+    ready.then(() => Promise.all([import('./editor/boot'), import('../games/accra/editor')])).then(([m, g]) => m.boot(editorHost, api, g.accra)).catch((e: unknown) => console.error('editor', e));
   }
   // (dev: the workers and streaming for scripted checks before the editor is up, or on a page that has none: a crash's
   // damage fed in by hand, tools/look)

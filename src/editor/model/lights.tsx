@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
-import { fitScale, fitTargetFor } from '../vendor/sculptor/modules/assets/assetFit';
+import { fitScale, fitTargetFor } from '../../vendor/sculptor/modules/assets/assetFit';
 import { LAMPED } from '../../gen/landmarkLamps';
 import { LightBook, TYPES, type Fixed, type LightDoc, type ModelLight, type Vec3, type Wrote } from '../../render/lights/doc';
 import { footing, poleTo, stands } from '../../render/lights/fixtures';

@@ -80,7 +80,7 @@ try {
     return Object.keys(s.getState().entities).filter((id) => !before.has(id));
   }, [mod, name, lines, viaDraw]);
   const plan = (ids) => page.evaluate(async (ids) => {
-    const { planMerge } = await import('/src/editor/vendor/sculptor/state/mergeEntities.ts');
+    const { planMerge } = await import('/src/vendor/sculptor/state/mergeEntities.ts');
     const p = planMerge(ids, window.__accra.editor.store.getState().entities);
     return p.ok ? { ok: true, summary: p.summary } : { ok: false, reason: p.reason };
   }, ids);

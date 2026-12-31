@@ -3,7 +3,7 @@
 // (lane count, width, furniture and their customisations)"). The roads are the pipeline's (merged surfaces, kerbs,
 // markings, the lane graph, the walls that follow them), so a change is written for its roads stage (city-edits.json:
 // roads.py) and baked by it; until then it is a ghost over the road (src/editor/roadGhost.ts). With the select tool a
-// click on a road picks it (any class: the editor's road index, src/editor/roadIndex.ts): its path is drawn yellow, with
+// click on a road picks it (any class: the editor's road index, src/roads/roadIndex.ts): its path is drawn yellow, with
 // arrows the way it runs (its left and right are as you go that way), and a blue node on each of its nodes (a
 // junction's larger; picked nodes and the picked stretch green). A node dragged along the ground moves, under the node
 // cursor (src/editor/handleHover.ts), and a junction's node moves every road
@@ -34,12 +34,12 @@ import { NODE, PICKED_GREEN, makeHandles, nearNode, setHandles } from '../draw';
 import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { setData } from '../ui/props';
-import { ROAD_CLASS, type WayNode } from '../roadIndex';
+import { ROAD_CLASS, type WayNode } from '../../roads/roadIndex';
 import { RoadGhosts } from '../roadGhost';
 import { place } from '../../render/placeWorker';
 import type { GhostArrays } from '../../gen/place/ghost';
 import { bakeStatus, bakedVersion, currentBake, isBaked, isNodeBaked, loadBaked, onBake, startBake } from '../bake';
-import { onRoadLive, roadLiveCurrent, startRoadLive } from '../roadLive';
+import { onRoadLive, roadLiveCurrent } from '../roadLive';
 import {
   GROUP_EDITS, addNode, backOnItsNode, breakAway, cannotBreak, clickNode, editEntity, editOf, groupEntity, isEdit, isJunction, isNodeRow, isPicked,
   isSignalRow, isStemEnd, joinTarget, moveNode, nodeEdits, nodeEntity, nodeOf, nodeSelection, nowNodes, onNodeSel, pendingCount, pidOf, roadIndex, scopeFor,
@@ -516,7 +516,7 @@ useEditor.subscribe((s) => {
 onNodeSel(() => drawRoad());
 // (the live preview of the edits in, or out of date: the ghosts go, or come back)
 onRoadLive(() => refreshGhosts());
-startRoadLive();
+
 // (the roads stage starting or ending, the baked list read again: the ghosts pulse, or go)
 let lastPhase = '', lastVersion = 0;
 onBake(() => {

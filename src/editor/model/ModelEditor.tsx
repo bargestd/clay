@@ -31,7 +31,7 @@ import { UndoRedoOf } from '../ui/HistoryMenu';
 import { tipAttrs } from '../ui/ToolTip';
 import { MODEL, answered, leaving, useLeaving } from './leave';
 import { CAMERA_TOOLS, TRANSFORM_TOOLS, gizmoMode, toolCursor } from '../gizmo';
-import { ARROW as NODE_ARROW, NODE_CURSOR } from '../handleHover';
+import { ARROW as NODE_ARROW, NODE_CURSOR } from '../../ui/nodeCursor';
 import { useHoldGame } from '../hold';
 import { host, maybeHost } from '../host';
 import { pointerCursor } from '../pathCursor';
@@ -56,7 +56,7 @@ import { groupOf, layerBelow, layerName, layersBelow, layersOfSel, objsOf, rowsO
 import { SpotPlacer, enterSpot } from './world';
 import { CAGES, PATHS, PICKS, SHAPES, SLICE_NAMES, Session, metres, setSliceAxis, sliceAxis, useLive, type Mods, type Pt } from './session';
 import { TARGET_MIN, applyRemesh, defaultTarget, disposeRemesh, mountPreview, previewViewer, remeshNow, saveGlb, saveMaps, saveObj, syncPreview, targetMax, useRemesh } from './remesh';
-import { paint } from '../vendor/remesh/exporters';
+import { paint } from '../../vendor/remesh/exporters';
 import { BRUSHES } from './sculpt';
 import { ModelStage, NEW_KEY } from './stage';
 import { Studio, studioPlacer } from './studio';
@@ -281,7 +281,7 @@ const GRIDS: [number, string][] = [[0, 'Off'], [0.01, '1 cm'], [0.05, '5 cm'], [
 /** a tool's mouse cursor (Kobina, 19 Nov 2026: "tool mouse cursors should be the tool icons except in special cases";
  *  then, of a first go that gave every tool a new arrow-and-glyph cursor: "when some already exist for most of the
  *  tools? ... why does every tool have a chevron pointer cursor?"). The cursors there already are, used as they are:
- *  the main editor's for Select, Move, Turn, Stretch, Orbit, Pan and Zoom (src/editor/vendor/sculptor/ui/cursors.ts),
+ *  the main editor's for Select, Move, Turn, Stretch, Orbit, Pan and Zoom (src/vendor/sculptor/ui/cursors.ts),
  *  the car editor's for Select Vertices and Edges (the node pointer) and for Line, the shapes and Push/Pull (his
  *  pointer with the tool's glyph: they take an exact point). Every other tool: its own icon as the cursor, made by the
  *  main editor's own maker, with no pointer. Sculpt: a cross at the middle of the brush's ring */
@@ -1119,7 +1119,7 @@ function Marks({ stage }: { stage: ModelStage }) {
 }
 
 // ---- the objects' list
-/** one button of the Objects list's toolbox (the main editor's Entities': src/editor/vendor/sculptor/ui/Hierarchy.tsx),
+/** one button of the Objects list's toolbox (the main editor's Entities': src/vendor/sculptor/ui/Hierarchy.tsx),
  *  its name and what it does, or why it cannot, in its title */
 // ---- Add a model (Kobina, 3 Dec 2026: "add another model to the model currently being edited"): a .glb file, a
 // landmark, or the host's own (the part editor: other garments' pieces); its objects come in where they stand in their

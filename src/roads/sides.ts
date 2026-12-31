@@ -1,15 +1,15 @@
 // The sides of a road drawn in the editor (Kobina, 16 Oct 2026): on each side a kerb, a footway, a drain and plants,
 // each switched on or off, set, and put in the order they come out from the road (the Roads panel's Right & Left, Right
 // and Left groups: src/editor/modules/roadSides.tsx). Kept on the road entity as `data.sides`; a road without it is
-// furnished by Clay's own kerbs, footways and planting (src/editor/vendor/roads), and starts from them when its sides are
+// furnished by Clay's own kerbs, footways and planting (src/vendor/roads), and starts from them when its sides are
 // first set (sidesFromClay). The worker that meshes the roads lays the sides out (src/roads/sideMeshes.ts); this file
 // is what both agree on: the model, and the bands it makes across one side.
 //
 // Heights (Kobina): a footway is at the road's height with the kerb off, at the kerb's with it on; a drain before the
 // footway is at the road's height, after it at the footway's. Plants stand on the ground.
 import { DRAIN_DEFAULTS, type DrainSpec } from '../data/worldEdits';
-import { readRoadFurniture } from '../editor/vendor/roads/three/furnitureConfig';
-import { sidesOf } from '../editor/vendor/roads/three/pavedAreas';
+import { readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
+import { sidesOf } from '../vendor/roads/three/pavedAreas';
 import { DEFAULT_PAVERS, readPavers, type PaverLook, type RoadMaterial } from './look';
 
 export const SIDE_ITEMS = ['curb', 'footway', 'drain', 'plants'] as const;
@@ -53,7 +53,7 @@ export interface RoadSides { l: SideSpec; r: SideSpec }
 /** a band across one side: from and to (m past the carriageway's edge), and its top above the road surface (m) */
 export interface SideBand { item: SideItem; from: number; to: number; rise: number }
 
-/** the kerb's own width (Clay's: src/editor/vendor/roads/three/curbs.ts DEFAULT_CURB.topWidth), and the step from its
+/** the kerb's own width (Clay's: src/vendor/roads/three/curbs.ts DEFAULT_CURB.topWidth), and the step from its
  *  top down to the paving behind it (its backDrop) */
 export const CURB_W = 0.15, CURB_BACK = 0.02;
 /** a drain's walls, each side of its channel (m): as src/gen/drains.ts builds them */

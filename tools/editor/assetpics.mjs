@@ -31,11 +31,11 @@ try {
   await page.waitForTimeout(2500);
   if (green) await page.waitForFunction(() => window.__accra.editor.host.scene.children.some((o) => o.name === 'veg' && o.children.length), null, { timeout: 40000, polling: 500 });
   const ids = await page.evaluate(async () => {
-    const [R, G, K, B, P, T, M] = await Promise.all(['/src/editor/vendor/sculptor/modules/assets/assetRegistry.ts', '/src/render/gameProps.ts', '/src/gen/place/kinds.ts', '/src/roads/footbridge.ts',
+    const [R, G, K, B, P, T, M] = await Promise.all(['/src/vendor/sculptor/modules/assets/assetRegistry.ts', '/src/render/gameProps.ts', '/src/gen/place/kinds.ts', '/src/roads/footbridge.ts',
       '/src/editor/ext/plants/module.tsx', '/src/editor/assetPics.ts', '/src/editor/modules/assets.tsx'].map((u) => import(u)));
     const src = await (await fetch('/src/editor/assetPics.ts')).text(), three = await import(src.match(/from "([^"]*three[^"]*)"/)[1]);
     const h = window.__accra.editor.host, st = window.__accra.editor.store, c = h.camera.position.clone(), drawer = await h.placedAssets();
-    const { resolveGroup, groupById } = await import('/src/editor/vendor/sculptor/modules/assets/assetGroups.ts');
+    const { resolveGroup, groupById } = await import('/src/vendor/sculptor/modules/assets/assetGroups.ts');
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = new three.Box3();
     /** the scene with only these of its things in it, for one picture */
     const take = (keep, size) => {

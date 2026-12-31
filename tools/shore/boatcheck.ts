@@ -4,9 +4,9 @@
 //   (await import('/tools/shore/boatcheck.ts')).run()
 // Back: a line a check, ok or what went wrong.
 import * as THREE from 'three';
-import '../../src/editor/vendor/sculptor/modules/placement';
-import type { EntityBase } from '../../src/editor/vendor/sculptor/core/types';
-import { useEditor } from '../../src/editor/vendor/sculptor/state/store';
+import '../../src/vendor/sculptor/modules/placement';
+import type { EntityBase } from '../../src/vendor/sculptor/core/types';
+import { useEditor } from '../../src/vendor/sculptor/state/store';
 import { registerAccra, setPanes } from '../../src/editor/accra';
 import { setHost, type EditorHost } from '../../src/editor/host';
 import { assetsModule } from '../../src/editor/modules/assets';

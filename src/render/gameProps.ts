@@ -10,7 +10,7 @@
 // Each has a box in its own frame for the editor's pick and selection box (the model's front is -Z, its foot at y 0).
 // With the renderer off on the preset (Quality.wasteBins, Quality.acUnits 0: Low and Medium) a placed one is not drawn.
 import * as THREE from 'three';
-import { assetStore, type AssetDef } from '../editor/vendor/sculptor/modules/assets/assetRegistry';
+import { assetStore, type AssetDef } from '../vendor/sculptor/modules/assets/assetRegistry';
 import type { AssetPlace, BinEdit, StandEdit, WasteSet } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { hash32 } from '../core/hash';

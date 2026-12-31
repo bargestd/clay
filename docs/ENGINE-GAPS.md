@@ -48,7 +48,7 @@
 | 6 | Replay of the last minute | missing | L |
 | 6 | Help and first steps | missing | S |
 | 6 | Playing without a connection | missing | M |
-| 7 | Two people editing at once | missing | L |
+| 7 | Two people editing at once ([planned](research/studio/README.md)) | missing | L |
 | 7 | Phones | half | L |
 | 7 | Playing together | missing | L |
 | 7 | Players making their own | missing | L |

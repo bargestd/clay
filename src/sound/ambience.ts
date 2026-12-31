@@ -1,5 +1,5 @@
 // The city's ambient sound (the editor's Sound tool, Clay's Sound made the game's): the sounds placed in the editor,
-// each one of Clay's presets (src/editor/vendor/sculptor/modules/sound/soundCatalogue.ts, synthesised: no audio files)
+// each one of Clay's presets (src/vendor/sculptor/modules/sound/soundCatalogue.ts, synthesised: no audio files)
 // heard as Clay's preview plays it (a loop through a filter, a slow swell, a level), at Clay's raised-cosine falloff
 // from where the camera is, panned left or right of the view, in the hours it is set to play; the weather's own: rain
 // by how hard it rains, wind by how hard it blows, thunder a second or few after each flash; and the city's own: the
@@ -12,7 +12,7 @@
 // a filter, two gains, an oscillator and a panner a voice. Each preset's three-second loop is rendered once in the
 // place worker. Browsers let a page make sound only after the user has touched it: nothing starts before then.
 import { place } from '../render/placeWorker';
-import { falloffGain, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams, type SoundSourceDef } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
+import { falloffGain, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams, type SoundSourceDef } from '../vendor/sculptor/modules/sound/soundCatalogue';
 import type { SoundPlace } from '../data/worldEdits';
 import { BarMusic } from './barMusic';
 import { onSoundOn, soundOn } from './master';

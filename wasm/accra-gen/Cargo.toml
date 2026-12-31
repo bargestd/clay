@@ -20,9 +20,3 @@ accra-ground = { path = "../accra-ground", default-features = false }
 # (the tools' alone, never in the wasm: examples/nearpack.rs reads a model's GLB)
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
-
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"

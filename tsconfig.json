@@ -17,7 +17,7 @@
     "noEmit": true,
     "useDefineForClassFields": true,
     "jsx": "react-jsx",
-    "paths": { "@sculptor/*": ["./src/editor/vendor/sculptor/*"] }
+    "paths": { "@sculptor/*": ["./src/vendor/sculptor/*"] }
   },
-  "include": ["src", "apps"]
+  "include": ["src", "apps", "games"]
 }

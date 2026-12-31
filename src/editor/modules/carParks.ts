@@ -1,6 +1,6 @@
 // Draw Car Park (Kobina, 17 Oct 2026, among the path tools: "car park (whose icon should now be square-parking from
 // lucide)"): a car park drawn as every outline is, its corners clicked on the ground (src/editor/draw.ts), and made as
-// Clay's car park (src/editor/vendor/roads/carPark.ts), whose bays and aisles are laid out inside it and set in the Roads
+// Clay's car park (src/vendor/roads/carPark.ts), whose bays and aisles are laid out inside it and set in the Roads
 // panel. Clay lays bays out in a convex outline only, so a drawn one is the hull of the corners clicked, turned so its
 // aisles (Clay's local x) run along its longest side. Its corners are then its nodes, dragged, added and taken out as
 // every outline's are; a move that would bend it in is not taken.
@@ -11,7 +11,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { compositeWorldMatrix, effectiveLocked, indexEntities } from '@sculptor/modules/roads/compositeGroup';
 import { roadPrimitiveOf } from '@sculptor/modules/roads/roadEntity';
 import { entityXZMatrix } from '@sculptor/modules/shared/planarTransform';
-import { DEFAULT_CAR_PARK } from '../vendor/roads/carPark';
+import { DEFAULT_CAR_PARK } from '../../vendor/roads/carPark';
 import type { PressDrag } from '../accra';
 import { type Pt } from '../draw';
 import { definePath } from '../pathKind';

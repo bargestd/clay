@@ -14,8 +14,8 @@ import { settingsFieldsFor } from '../extensions';
 import type { SettingValue } from '../../data/worldEdits';
 import type { Inspection } from '../inspect';
 import GraduatedSlider, { type GraduatedSliderMark } from '@sculptor/ui/GraduatedSliderView';
-import { TIME_STOPS } from '../vendor/atmosphere/timeAxis';
-import { formatClock } from '../vendor/atmosphere/sunPosition';
+import { TIME_STOPS } from '../../vendor/atmosphere/timeAxis';
+import { formatClock } from '../../vendor/atmosphere/sunPosition';
 
 /** flight-sim's time-of-day stops as the slider's marks, and its day painted along the track (modules/sky/SkyModules.tsx) */
 const TIME_MARKS: readonly GraduatedSliderMark[] = TIME_STOPS.map((stop) => ({ value: stop.timeOfDay, label: stop.label, hint: stop.description }));

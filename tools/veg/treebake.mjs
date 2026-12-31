@@ -38,7 +38,7 @@ const lin = (hex) => [16, 8, 0].map((s) => +(((((hex ?? 0xffffff) >> s) & 255) /
 const tmp = mkdtempSync(join(tmpdir(), 'treebake-'));
 try {
   execFileSync('cargo', ['build', '--release', '--quiet', '--bin', 'treebake'], { cwd: CRATE, stdio: 'inherit' });
-  const BIN = join(CRATE, 'target/release/treebake');
+  const BIN = join(CRATE, '../target/release/treebake');
   const dir = join(tmp, 'in');
   execFileSync('mkdir', ['-p', dir]);
 

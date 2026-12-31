@@ -3,7 +3,7 @@
 // top left corner", and its style, "chevron pointer and tool icon at the bottom right corner", for every path tool). A
 // pointer whose tip is the point a click takes, the tool's toolbar glyph small at its bottom right: his SVG, the glyph
 // being lucide's 24-unit icon with its drawing (3 to 21) put in 11 to 21, stroked 1.75. Drawn white over a dark edge, as
-// Clay's tool cursors are (src/editor/vendor/sculptor/ui/cursors.ts), so it reads on any ground; the edge needs room,
+// Clay's tool cursors are (src/vendor/sculptor/ui/cursors.ts), so it reads on any ground; the edge needs room,
 // so his 24 px drawing sits in a 28 px image 2 px in, and his top left corner, the hot spot, is (2, 2). Made once a tool.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

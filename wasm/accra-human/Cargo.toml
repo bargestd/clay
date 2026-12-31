@@ -29,8 +29,3 @@ simdproof = []
 gpukernel = []
 
 # Clay's release profile (wasm/accra-gen, accra-sim; perf-rust-wasm skill): keep it identical
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"

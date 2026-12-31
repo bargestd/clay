@@ -8,7 +8,7 @@ import { serveFiles, terrainOf, workerOf } from '../terrain/terrain.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname, OUT = process.argv.find((a) => a.startsWith('--out='))?.slice(6);
 serveFiles(ROOT, { '/new/': ROOT });
-const v = await createServer({ root: ROOT, base: '/new/', configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(ROOT, 'src/editor/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } });
+const v = await createServer({ root: ROOT, base: '/new/', configFile: false, logLevel: 'error', resolve: { alias: { '@sculptor': join(ROOT, 'src/vendor/sculptor') } }, define: { __EDITOR__: 'true' }, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, watch: null, hmr: false, ws: false, fs: { strict: false } } });
 try {
   const { terrain, world, manifest } = await terrainOf(v, ROOT, '/new/'), { frame } = manifest, D = frame.detail, size = frame.chunk, per = frame.pack / frame.chunk;
   const w = await workerOf(() => v.ssrLoadModule('/src/workers/gen.worker.ts'));

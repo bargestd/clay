@@ -33,7 +33,7 @@ import type * as THREE from 'three';
 import { FABRICS_URL } from '../../../human/wardrobe/look/detail';
 import { importer, want } from './ImporterPanel';
 import { SLIDER_PAUSE } from './MakePanel';
-import type { MakeFabric } from './importer/protocol';
+import type { MakeFabric } from '../../../human/wardrobe/look/fabrics';
 import { PlacedShoes } from './shoes';
 import { PlacedJewellery } from './jewellery';
 import type { RingTool } from './gizmo';

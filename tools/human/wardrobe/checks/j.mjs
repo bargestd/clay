@@ -39,7 +39,7 @@ const maxDiff = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Ma
 const { withHeel } = await tsModule('src/human/wardrobe/runtime/heel.ts');
 const { OutfitApi } = await tsModule('src/human/wardrobe/runtime/outfit.ts');
 const { streetMatrices } = await tsModule('src/human/rig/ik.ts');
-const { restPose } = await import('@clay/editor/rig/skeleton');
+const { restPose } = await import('@clay/rig/skeleton');
 
 const BASE = (await tsModule('src/human/contract.ts')).BASE_LAYER_GARMENT;
 const item = (id, extra = {}) => { const d = dataOf(id); return { garment: d, slot: d.manifest.layer, ...extra }; };

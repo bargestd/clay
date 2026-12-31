@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Bone as BoneIcon, Blend, Brush, ChevronFirst, Eraser, Footprints, Layers, Palette, Pause, Pencil, PersonStanding, Play, Plus, Save, StepBack, StepForward, Trash2 } from 'lucide-react';
 import { Icon, registerIcon } from '@sculptor/ui/icons';
 import { BONES, PARENT } from '../../npc/pose';
-import { SHOWN, boneTitle } from '../rig/skeleton';
+import { SHOWN, boneTitle } from '../../rig/skeleton';
 import type { SavedPose } from '../rig/poseRow';
 import type { BrushMode } from '../rig/paint';
 

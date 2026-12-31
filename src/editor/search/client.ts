@@ -1,7 +1,7 @@
 // The page's side of Fly-to search: one worker (src/workers/search.worker.ts), started with the editor. The newest
 // query wins: answers to older ones are dropped, and the newest is answered again when more names have loaded.
 import { host } from '../host';
-import { GROUP, type SearchHit, type SearchItem } from './engine';
+import { GROUP, type SearchHit, type SearchItem } from '../../search/engine';
 import type { SearchRequest, SearchResponse } from '../../workers/search.worker';
 import type { AreaEdit } from '../../roads/types';
 

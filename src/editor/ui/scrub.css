@@ -1,4 +1,4 @@
-/* Kobina's ScrubbySlider (src/editor/vendor/scrubby-slider) in the editor's colours: its own theme variables set from
+/* Kobina's ScrubbySlider (src/vendor/scrubby-slider) in the editor's colours: its own theme variables set from
    Clay's tokens (vendor/sculptor/styles.css), on the wrapper ScrubField draws (src/editor/ui/ScrubField.tsx).
    Two looks: `--dock`, a row of a Properties pane or dock tab (the label at the left, a share of the row, the field
    the rest); `--bar`, in a tool's options bar (compact, the label inside the field). */

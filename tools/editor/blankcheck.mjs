@@ -41,8 +41,8 @@ try {
 
   }
   if (args.part !== 'rows') {
-  // (every tool there is a name for: src/editor/vendor/sculptor/core/types.ts)
-  const tools = [...readFileSync(new URL('../../src/editor/vendor/sculptor/core/types.ts', import.meta.url), 'utf8').split('export type ToolId =')[1].split(';\n')[0].matchAll(/^ *\| '([\w.]+)'/gm)].map((m) => m[1]);
+  // (every tool there is a name for: src/vendor/sculptor/core/types.ts)
+  const tools = [...readFileSync(new URL('../../src/vendor/sculptor/core/types.ts', import.meta.url), 'utf8').split('export type ToolId =')[1].split(';\n')[0].matchAll(/^ *\| '([\w.]+)'/gm)].map((m) => m[1]);
   const v = await page.locator('.viewport-host').boundingBox();
   for (const t of tools) {
     step = `tool ${t}`;
@@ -61,7 +61,7 @@ try {
   const n = await rows();
   await page.locator('.fr-bft .fr-pri').click(); await page.waitForTimeout(300); await page.mouse.click(v.x + v.width / 2, v.y + v.height * 0.62);
   await page.waitForFunction(() => { let k = 0; window.__accra.editor.host.scene.getObjectByName('placed_assets')?.traverse((o) => { k += o.isMesh ? 1 : 0; }); return k > 0; }, null, { timeout: 8000 }).then(() => check(true, 'a model placed from Assets is drawn'), () => check(false, 'a model placed from Assets is drawn'));
-  check(await rows() > n, 'and is a row in Entities');
+  check(await rows() > n, 'and is a row in Scene entities');
   await page.waitForTimeout(500); await shot('placed');
   step = 'sounds'; await open(1); await shot('sound'); await page.keyboard.press('Escape');
   step = 'save'; await page.locator('.fr-top button', { hasText: 'Save' }).click(); await page.waitForTimeout(500);

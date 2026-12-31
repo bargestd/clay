@@ -11,7 +11,7 @@
 // box meets it (a grid of boxes: O(bridges near)), their stations made once per change of that bridge (setBridges: an
 // edit sends the bridge changed, not the city's) and kept.
 import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from '../gen/roadKinds';
-import { ROAD_CLASSES } from '../editor/vendor/roads/roadClasses';
+import { ROAD_CLASSES } from '../vendor/roads/roadClasses';
 import { CURB_W, readSide, sideBands, type SideBand, type SideSpec } from '../roads/sides';
 import { curbSection, dustCode, paintOf, wearParams } from '../roads/cityMesh';
 import { isAsphalt, type RoadLook, type RoadMaterial } from '../roads/look';

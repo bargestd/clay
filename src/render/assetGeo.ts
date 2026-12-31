@@ -6,8 +6,8 @@
 // same way, its textured ones kept, their images as RGBA bytes so the page uploads bytes, not an ImageBitmap).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fitScale, fitTargetFor } from '../editor/vendor/sculptor/modules/assets/assetFit';
-import { protoTemplate } from '../editor/vendor/sculptor/modules/assets/proceduralAssets';
+import { fitScale, fitTargetFor } from '../vendor/sculptor/modules/assets/assetFit';
+import { protoTemplate } from '../vendor/sculptor/modules/assets/proceduralAssets';
 import type { AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { anyDesign, craftTemplate, designOf, isAfloat, isCanoe, isCraft, lies, type CraftData } from './craft';

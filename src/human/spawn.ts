@@ -45,7 +45,7 @@ import { WardrobeClient, expectReply } from './wardrobe/runtime/client';
 import type { HeelStance } from './wardrobe/runtime/heel';
 import { heelToes, withHeel } from './wardrobe/runtime/heel';
 import { streetMatrices } from './rig/ik';
-import { restPose } from '../editor/rig/skeleton';
+import { restPose } from '../rig/skeleton';
 import { GARMENT_LEVELS } from './wardrobe/format/types';
 import { GARMENTS_URL, loadLibrary, outfitOf, type LibraryGarment } from './wardrobe/look/library';
 import { GarmentView, garmentPush } from './wardrobe/look/view';

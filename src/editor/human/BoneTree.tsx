@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Bone as BoneIcon, ChevronDown, ChevronRight } from 'lucide-react';
 import { ALL_PARENT, B, BONES, FINGER_NAMES, N_BONE } from '../../npc/pose';
-import { boneTitle } from '../rig/skeleton';
+import { boneTitle } from '../../rig/skeleton';
 import './anim.css';
 
 /** a street bone's name in words: Clay's for the 18; a finger joint's side, finger and joint (1 at the hand) */

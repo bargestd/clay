@@ -17,7 +17,7 @@ const { transformSync } = require('rolldown/experimental');
 registerHooks({
   resolve(specifier, context, next) {
     // (tsconfig's @clay/* and @sculptor/*: Clay's sources, read in place)
-    const alias = specifier.startsWith('@clay/') ? `${CLAY_ROOT}/src/${specifier.slice(6)}` : specifier.startsWith('@sculptor/') ? `${CLAY_ROOT}/src/editor/vendor/sculptor/${specifier.slice(10)}` : null;
+    const alias = specifier.startsWith('@clay/') ? `${CLAY_ROOT}/src/${specifier.slice(6)}` : specifier.startsWith('@sculptor/') ? `${CLAY_ROOT}/src/vendor/sculptor/${specifier.slice(10)}` : null;
     if (alias) {
       const u = pathToFileURL(alias).href;
       if (/\.[cm]?[jt]s$/.test(alias)) return next(u, context);

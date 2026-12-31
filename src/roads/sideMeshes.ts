@@ -1,6 +1,6 @@
 // The sides of the roads drawn in the editor whose sides are their own (src/roads/sides.ts), laid out in the worker that
 // meshes the roads (src/workers/drawnRoads.ts), after Clay's road system has built them without kerbs, footways or
-// planting. Edge by edge as Clay's furniture is (src/editor/vendor/roads/three/furnitureMeshes.ts): the same trim at the
+// planting. Edge by edge as Clay's furniture is (src/vendor/roads/three/furnitureMeshes.ts): the same trim at the
 // junctions (planJunctions), the same stations, the same bus bays pushing everything on their side outward; and with
 // Clay's own pieces: its kerb section (emitCurb), its footway's bedding and blocks (emitPavedBase, emitPavingBlocks), its
 // bay hardstanding (emitBayFill). Into a builder of Clay's, merged into the roads' one surface mesh: no draw is added.
@@ -13,19 +13,19 @@
 // would have given it (Clay then plants its trees).
 import type { EntityBase } from '@sculptor/core/types';
 import type { DrainLine } from '../data/worldEdits';
-import { flattenComposites } from '../editor/vendor/sculptor/modules/roads/compositeGroup';
-import type { GroundDrape } from '../editor/vendor/roads/groundDrape';
-import { ROAD_SURFACE_LIFT } from '../editor/vendor/roads/groundDrape';
-import { MeshBuilder, linearRgb } from '../editor/vendor/roads/three/meshBuilder';
-import type { RoadEdge, RoadNetwork } from '../editor/vendor/roads/three/network';
-import { planJunctions } from '../editor/vendor/roads/three/junctions';
-import { frameAt, pathLength, trimFrames, type PathFrame } from '../editor/vendor/roads/three/roadPath';
-import { DEFAULT_CURB, emitCurb, stationPoint, type BandStation, type CurbSpec } from '../editor/vendor/roads/three/curbs';
-import { emitPavedBase, emitPavingBlocks, pavingBlocks } from '../editor/vendor/roads/three/paving';
-import { emitBayFill, type PavedBandPlan } from '../editor/vendor/roads/three/pavedAreas';
-import { readRoadFurniture, type RoadFurnitureConfig } from '../editor/vendor/roads/three/furnitureConfig';
-import { bayBreakStations, bayDepthAt, busBaysOnRoad, clipBayToEdge, type BusBay } from '../editor/vendor/roads/busStops';
-import { FurnitureBudget, stepsAcross } from '../editor/vendor/roads/furnitureLimits';
+import { flattenComposites } from '../vendor/sculptor/modules/roads/compositeGroup';
+import type { GroundDrape } from '../vendor/roads/groundDrape';
+import { ROAD_SURFACE_LIFT } from '../vendor/roads/groundDrape';
+import { MeshBuilder, linearRgb } from '../vendor/roads/three/meshBuilder';
+import type { RoadEdge, RoadNetwork } from '../vendor/roads/three/network';
+import { planJunctions } from '../vendor/roads/three/junctions';
+import { frameAt, pathLength, trimFrames, type PathFrame } from '../vendor/roads/three/roadPath';
+import { DEFAULT_CURB, emitCurb, stationPoint, type BandStation, type CurbSpec } from '../vendor/roads/three/curbs';
+import { emitPavedBase, emitPavingBlocks, pavingBlocks } from '../vendor/roads/three/paving';
+import { emitBayFill, type PavedBandPlan } from '../vendor/roads/three/pavedAreas';
+import { readRoadFurniture, type RoadFurnitureConfig } from '../vendor/roads/three/furnitureConfig';
+import { bayBreakStations, bayDepthAt, busBaysOnRoad, clipBayToEdge, type BusBay } from '../vendor/roads/busStops';
+import { FurnitureBudget, stepsAcross } from '../vendor/roads/furnitureLimits';
 import { CURB_BACK, readSides, sideBands, sidesFromClay, type RoadSides, type SideBand, type SideSpec } from './sides';
 import { DK } from '../gen/roadKinds';
 import { CitySolid, CityDecals, WHITE, emitCurb as cityCurb, emitRiser, emitStrip, paintOf } from './cityMesh';

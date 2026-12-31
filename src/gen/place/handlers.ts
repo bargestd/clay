@@ -5,7 +5,7 @@
 import type { Pt } from './geom';
 import type { TerrainSampler } from '../terrainSampler';
 import type { Classes, FrameInfo } from '../../workers/place.worker';
-import { packRoads, RoadIndex } from '../../editor/roadIndex';
+import { packRoads, RoadIndex } from '../../roads/roadIndex';
 import { waterMask, waterTiles, type MaskBody, type WaterJob } from './water';
 import { areaMasks } from './areas';
 import { settlementLayout } from './settlement';
@@ -21,8 +21,8 @@ import type { AquaticRec, SeaKindRec, SeaLifeRec, SettlementRec, VegAreaRec } fr
 import { linesGeometry } from './lines';
 import { tunnelsGeometry } from './tunnels';
 import { fxBlocks, fxPuffs, fxTransfer } from './fx';
-import { renderVoiceSamples, soundSourceOrDefault } from '../../editor/vendor/sculptor/modules/sound/soundCatalogue';
-import { hashString } from '../../editor/vendor/sculptor/math/prng';
+import { renderVoiceSamples, soundSourceOrDefault } from '../../vendor/sculptor/modules/sound/soundCatalogue';
+import { hashString } from '../../vendor/sculptor/math/prng';
 import { cityMarkets, cityNear } from './cityAmb';
 import { buoyStep, setRuns, setBeaches, setCalm, setWaveNoise, type WaveState } from './buoy';
 import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, seabedRects, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';

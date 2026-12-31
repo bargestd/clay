@@ -28,7 +28,7 @@ try {
     const ed = window.__accra.editor, h = ed.host;
     await ed.setOpen(true);
     const pa = await import('/src/editor/modules/placedAssets.tsx');
-    const reg = await import('/src/editor/vendor/sculptor/modules/assets/assetRegistry.ts');
+    const reg = await import('/src/vendor/sculptor/modules/assets/assetRegistry.ts');
     const ids = reg.assetStore.list().filter((a) => a.kind === 'procedural' && (a.id.startsWith('accra/') ? a.id !== 'accra/placeholder' : !!clay)).map((a) => a.id)
       .filter((id) => !only || id.startsWith(only));
     const p = h.frame.toLocal(5.5466, -0.1931), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;

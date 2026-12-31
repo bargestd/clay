@@ -8,6 +8,8 @@ const kept = (id: string): string | undefined => KEPT[`./pics/${id.replace(/[^a-
 /** (fetched only when its asset is picked) */
 const LARGE = import.meta.glob<string>('./pics/large/*.webp', { eager: true, query: '?url', import: 'default' });
 const taken = new Map<string, string | null>();
+/** an asset's file changed: its picture is taken again */
+export const forgetTaken = (id: string): void => { taken.delete(id); void import('../assetPics').then((m) => m.forgetPic(id.slice(6))); };
 
 export function Pic({ id, icon }: { id: string; icon: string }) {
   const have = kept(id) ?? taken.get(id), [url, setUrl] = useState<string | null | undefined>(have), ref = useRef<HTMLSpanElement>(null);

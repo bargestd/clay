@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clay for other people</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif;overflow-wrap:break-word}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;text-align:left}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+details{border-top:1px solid #303030}summary{cursor:pointer;padding:12px 0;list-style:none}summary::-webkit-details-marker{display:none}
+summary:hover b{color:#fff}.row{display:grid;grid-template-columns:28px minmax(0,1fr) 56px;gap:12px;align-items:baseline}.row b{font-weight:500}.row span{font-size:13px;color:#9a9a9a}
+.in{padding:0 0 16px 40px}.in p,.in li{font-size:14px}ul{margin:0 0 12px;padding-left:18px;color:#bdbdbd;max-width:72ch}li{margin:0 0 6px}
+code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overflow-wrap:anywhere}pre{background:#202020;border-radius:8px;padding:14px;overflow:auto;margin:0 0 14px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0 16px}th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-top:1px solid #303030;color:#bdbdbd}th{color:#9a9a9a;font-weight:500;font-size:13px}td:first-child{color:#e6e6e6}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin:14px 0}figure{margin:0}img{width:100%;border-radius:8px;display:block}figcaption{font-size:13px;color:#9a9a9a;margin-top:6px}
+#live{aspect-ratio:16/10;width:100%;border:0;border-radius:10px;background:#1c1c1c;display:block}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block;margin-bottom:2px}.q p{font-size:14px;margin-bottom:10px}.q div{display:flex;flex-wrap:wrap;gap:8px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+@media(max-width:560px){main{padding:32px 16px 60px}h1{font-size:28px}.in{padding-left:0}#live{aspect-ratio:auto;height:560px}}
+</style></head><body><main>
+<h1>Clay for other people</h1>
+<p>Blank projects, building together, desktop apps, scripts and plugins: what stands in the way in our code today, what we would build, and in what order. 31 Dec 2026.</p>
+<p>The city can already run in the kind of window Tauri uses. The larger work is inside our own code: edits are not separate things yet, saving lives in the dev server, and the city is baked into the engine.</p>
+
+<h2>What stands in the way, worst first</h2>
+<p>Counted in the code on 31 Dec. Open a line for the detail.</p>
+<div id="knots"></div>
+
+<h2>Tried on this Mac</h2>
+<p>Tauri draws with the Mac's own web view. Both pictures are from that web view, not from Chrome.</p>
+<div class="pics">
+<figure><img src="img/city-in-mac-web-view.jpg" alt="The city from the air with place names, the sea on the right and the round map at the lower left"><figcaption>The city on High: ready in 43 s. Only this view was looked at.</figcaption></figure>
+<figure><img src="img/blank-in-mac-web-view.jpg" alt="The editor over an empty floor, with 296 things in its list"><figcaption>The empty-floor editor. No city is loaded, yet its list holds 296 things of the city's.</figcaption></figure>
+</div>
+<ul><li>Works: threads, fast wasm, shared memory, and the WebGL features we use.</li><li>Missing on macOS 15: WebGPU. The High and Ultra sea drops to its plain version.</li><li>Not measured: frame rates. The Mac was busy and its screen is at 60 Hz. Others report the web view is held near 60 even on faster screens (<a href="https://bugs.webkit.org/show_bug.cgi?id=294338">WebKit's open request</a>).</li></ul>
+
+<h2>Try it</h2>
+<p>The real editor on an empty floor, with three ideas laid over it: the list as tabs, claimed blocks, and a teammate called Ama. Ama is made up, there is no server, and nothing is saved.</p>
+<ul><li>Pick C2 and press <b>Change something</b>: Ama holds it, so it is refused.</li><li>Press <b>Ama offline</b>, then <b>Force release</b>, then <b>Ama offline</b> again: the late change is refused and kept as a draft.</li><li>Become a builder and try to force.</li><li>In the list, open <b>Drive</b> and import something, then look in <b>Project</b>.</li></ul>
+<div class="bar"><button class="go" id="open">Open the editor here</button><a href="/playground/studio.html" target="_blank" id="own">Open it in its own tab</a></div>
+<div id="stage"></div>
+
+<h2>What we would build</h2>
+<div id="decs"></div>
+
+<h2>The order</h2>
+<p>S is days, M a week or two, L several weeks. These are guesses. Steps 0, 1 and 2 can go side by side.</p>
+<div class="wrap"><table id="plan"></table></div>
+<p>None of this may cost the game a frame. In play there is no session and no plugin worker. While editing, other people's changes go in once a frame, with a limit.</p>
+<p>Set aside for much later: working out which parts of Chromium we never use, and leaving them out of the Electron app. It is written up in <code>docs/research/studio/04-later-trim-chromium.md</code>.</p>
+
+<h2>Your calls</h2>
+<div id="qs"></div><div class="bar"><button class="go" id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+</main><script>
+const KNOTS=[
+["Edits are changed in place, so none can be sent, refused or owned","73 files",["The world's edits are one object that 73 files reach into. What changed is worked out afterwards by comparing the whole.","Undo keeps 60 pictures of everything. With two people, my undo would take back your work.","Live work, claims, roles and plugins all wait on this."]],
+["The engine's back end is the dev server","18 addresses",["Saving, baking and starting Blender all live in Vite plugins. A built editor has none of them, so a desktop app would have nothing to ship.","None asks who is calling."]],
+["The engine imports the editor","25 files",["All 25 folders of src can reach each other in a circle, so none can be lifted out as a package.","25 game files import editor code, mostly small plain files that only happen to live there.","main.ts is 2,696 lines and starts the engine and the city together."]],
+["The city is inside the engine","296 rows",["With no city loaded the editor still lists 70 landmarks, 67 mall shops and 56 parts of the sea.","The block grid, the data paths and many of the quality settings are the city's."]],
+["A block's lock has no owner","1 yes or no",["No name, no time, no role: anyone can take it off, and others learn of it after a Save and a reload.","It is asked when you click in the view, not where edits are written. Found by reading, not tried."]],
+["Rust has no workspace","48 crates",["48 lock files, and each crate builds its own copy of everything. The Rust version is not pinned."]]];
+const DECS=[
+["Desktop: Electron main, Tauri second, one local program under both",`<p>Tauri's speed is in its Rust side, not in drawing. So the heavy Rust work goes into one program, <code>clay-host</code>, and both apps get that speed. Electron draws with the browser we already measure in.</p><p>The same program runs alone: start it, open the address it prints, and no other server is needed. On a shared machine it is the team's server.</p><p>Turned down: only Tauri, a second renderer, and Tauri with Chromium inside (still an alpha).</p>`],
+["Live work: the server is in charge, as at Figma",`<p>Each edit is a small operation. The server orders it, checks it, writes it down and sends it on. Your own shows at once.</p><p>Yjs, Automerge and Loro merge everything and cannot refuse. Claims and roles are about refusing. <a href="https://www.figma.com/blog/how-figmas-multiplayer-technology-works/">How Figma does it</a>.</p><p>The cost: two people changing the same field offline keep only one value. The return screen lists what lost.</p>`],
+["Claimed blocks",`<ul><li>Read-only for others, and still changing live before their eyes.</li><li>Several blocks are claimed all or none.</li><li>An admin or the owner can release or hand over any claim. Late edits by the old holder are kept for them as a draft.</li><li>A road over several blocks stays one thing: each block it touches must be free or yours.</li></ul>`],
+["Packages",`<pre>engine-contracts  &lt;-  engine-core  &lt;-  engine-editor  &lt;-  engine-web, engine-desktop
+                          ^
+                          +---- game-template, games/accra</pre><p>Arrows go one way and a check keeps it so. The city becomes one game among others. All Rust crates share one workspace.</p>`],
+["A blank project",`<pre>my-world/
+  clay.project.json    name, engine version, block size, plugins
+  world/               settings, and one file a block
+  assets/              imported files, each with its id and licence
+  scripts/  graphs/  screens/  tables/</pre><p>A floor, a sky, a sun and one block. <b>Add block</b> makes the next one. None of the city's 2.7 GB is needed.</p>`],
+["One door for what differs by platform",`<div class="wrap"><table><tr><th></th><th>Browser alone</th><th>Browser with clay-host</th><th>Electron</th><th>Tauri</th></tr><tr><td>Open a folder</td><td>Chrome, Edge</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Changed files reload</td><td>Chrome, Edge</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Bake on all cores</td><td>slower, in a worker</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Trackpad taps</td><td>no</td><td>no</td><td>small add-on</td><td>yes</td></tr></table></div><p>The editor asks what can be done, never which app it is in.</p>`],
+["The list as three tabs",`<p><b>Scene entities</b> is what stands in this world. <b>Drive</b> is files on this computer, not yet used. <b>Project</b> is what this project owns. The Assets browser stays a library to choose from.</p><p><b>Embed</b> (the default) keeps a copy and says when the original is newer. <b>Link</b> follows the original, and keeps the last good copy if it goes away.</p><p>A file is known by its id, so renaming breaks nothing.</p>`],
+["Scripts on blocks and things",`<pre>export default class Fountain extends Script {
+  static props = { height: prop.number(4, { min: 0, max: 20, unit: 'm' }) };
+  start() { this.on('player:near', () => this.world.effects.play('spray', this.entity)); }
+}
+export const nightMarket = onBlock({
+  load(block) { block.find('stall').forEach((s) => s.set('open', block.world.hour > 18)); },
+});</pre><p>Props draw themselves in Properties. Heavy loops are asked for in one call and run in Rust.</p>`],
+["Plugins",`<pre>export default (clay) => {
+  clay.tools.add({ id: 'lay-road', icon: 'road',
+    onDrag: (path) => clay.world.edit('Lay a road', (w) => w.add('road', { path })) });
+};</pre><p>A plugin edits through the same operations as a person, so claims, roles, undo and history hold for it without extra work.</p><p>Ours and your project's own run at full speed. Other people's run shut in, with only what they asked for. That the shutting-in really holds must be proved first.</p>`],
+["Setup in one command",`<pre>npm install && npm start     blank project in the browser, no Rust needed
+npm run native               the same in the desktop app
+npm run city                 the city; asks before fetching its data</pre><p>Rust is pinned by <code>rust-toolchain.toml</code> and needed only to change a crate.</p>`]];
+const PLAN=[["0","Measure the city in Chrome, Electron and Tauri","S","Frame times on a 120 Hz Mac"],["1 (built)","Untie: engine stops importing the editor, one Rust workspace","M","A check keeps it so; the city's pictures are the same"],["2 (built)","The list's tabs","M","A model goes from Drive to Project to the floor"],["3 (built)","Blank projects","L","A new project shows none of the city"],["4","Edits as operations","L","Same world file as before; undo takes back only yours"],["5","clay-host","M","The editor runs without the dev server"],["6","Desktop apps","M","Both open a project with no network"],["7","Building together","L","Two machines, one hour, nothing lost"],["8","Scripts on blocks","M","A stranger adds one from the docs alone"],["9","Plugins and docs","L","Our plants tool runs as a plugin"],["10","Signing, updates, installers","M","Fresh Mac and PC install and update it"]];
+// [question, why, choices (the first is recommended unless none is)]
+const CALLS=[["Which desktop app leads?","You prefer native. Both would be made; this is which one is polished first.",["Electron main, Tauri second","Tauri main","Decide after step 0"]],["A block nobody claimed","",["Claim before touching","Open to every builder"]],["A claim whose holder is away","An admin can always force it.",["Others may take it after 30 minutes","After a day","Only when an admin says so"]],["Things that cross blocks","A road over three blocks, one of them claimed by someone else.",["They own themselves: every block they touch must be free or yours","Only the block its middle is in"]],["Importing a file","",["Both: embed by default, link when you choose","Copy only","Link only"]],["Plugins at first","",["Trusted ones first, other people's next","Both at once"]],["Where a team meets at first","",["One of your own machines","A rented server"]],["The engine's licence","The repository is public and has none, so nobody may lawfully reuse it yet. This one is yours alone.",["MIT","MIT or Apache 2.0","Not yet"],1],["What to start with","",["Steps 1 and 2 together","Step 0, the measuring","Step 4, edits as operations"]]];
+const $=(s)=>document.getElementById(s),fold=(n,t,s,b)=>`<details><summary class="row"><span>${n}</span><b>${t}</b><span>${s}</span></summary><div class="in">${b}</div></details>`;
+$('knots').innerHTML=KNOTS.map(([t,s,l],i)=>fold(i+1,t,'',`<p>${s}</p><ul>${l.map((x)=>`<li>${x}</li>`).join('')}</ul>`)).join('');
+$('decs').innerHTML=DECS.map(([t,b],i)=>fold(i+1,t,'',b)).join('');
+$('plan').innerHTML='<tr><th>Step</th><th>What</th><th>Size</th><th>Done when</th></tr>'+PLAN.map((r)=>`<tr>${r.map((c)=>`<td>${c}</td>`).join('')}</tr>`).join('');
+const got=new Map(CALLS.map((_,i)=>[i,0]));
+const draw=()=>{$('qs').innerHTML=CALLS.map(([q,w,c,none],i)=>`<div class="q"><b>${i+1}. ${q}</b>${w?`<p>${w}</p>`:''}<div>${c.map((x,j)=>`<button data-q="${i}" data-c="${j}" aria-pressed="${got.get(i)===j}">${x}${j===0&&!none?' (recommended)':''}</button>`).join('')}</div></div>`).join('')};draw();
+$('qs').onclick=(e)=>{const b=e.target.closest('button');if(!b)return;const q=+b.dataset.q,c=+b.dataset.c;got.get(q)===c?got.delete(q):got.set(q,c);draw();$('qs').querySelector(`[data-q="${q}"][data-c="${c}"]`).focus()};
+$('rec').onclick=()=>{CALLS.forEach((c,i)=>{if(!c[3])got.set(i,0)});draw();$('out').textContent='Every recommendation taken. The licence is left for you.'};
+$('copy').onclick=async()=>{const t='Clay for other people, my calls:\n'+CALLS.map(([q,,c],i)=>`${i+1}. ${q}: ${got.has(i)?c[got.get(i)]:'not answered'}`).join('\n');let ok=true;try{await navigator.clipboard.writeText(t)}catch{ok=false}$('out').textContent=(ok?'Copied. Paste it in the chat.\n\n':'Copy this into the chat:\n\n')+t};
+const disk=location.protocol==='file:';
+if(disk){$('own').remove();$('open').replaceWith(Object.assign(document.createElement('p'),{textContent:'This part needs the dev server. Start it with "npm run dev", then open http://127.0.0.1:5173/docs/research/studio/page/index.html'}))}
+else $('open').onclick=(e)=>{const on=$('stage').firstChild;if(on){on.remove();e.target.textContent='Open the editor here'}else{$('stage').innerHTML='<iframe id="live" title="The editor try-out" src="/playground/studio.html"></iframe>';e.target.textContent='Close it'}};
+</script></body></html>

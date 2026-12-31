@@ -3,16 +3,16 @@
 // Nov: "why is the pavement material only 2. did you check the drawn hand drawn road tool and it's options? i see no
 // side walk controls and bus stop settings. look at the roads tool"). It is a drawn road's own data, as the Road tool
 // keeps it on a road entity (src/editor/panels/roads.tsx): Clay's class, lanes, lane width, shoulder and one way
-// (src/editor/vendor/roads/roadClasses.ts resolveRoadProfile), the city look (material, block paving, wear, paint:
+// (src/vendor/roads/roadClasses.ts resolveRoadProfile), the city look (material, block paving, wear, paint:
 // src/roads/look.ts), each side's kerb, footway, drain and verge in their order (src/roads/sides.ts), and the bus stops
-// at its nodes (Clay's furniture: src/editor/vendor/roads/busStops.ts). The editor shows it with the Road tool's own
+// at its nodes (Clay's furniture: src/vendor/roads/busStops.ts). The editor shows it with the Road tool's own
 // bands; the bridge is as wide as it is.
 //
 // Pure data and arithmetic (no three.js): the generation workers build from it, the traffic's worker and the editor
 // index the decks by it. A side's widths are worked out here as src/roads/sides.ts itemWidth does (that file reads
 // Clay's furniture, which this must not pull into every worker).
-import { ROAD_CLASSES, isRoadClassId, resolveRoadProfile, type RoadClassId, type RoadProfile } from '../editor/vendor/roads/roadClasses';
-import { DEFAULT_BUS_STOP_CONFIG, readBusStopConfig, readBusStops, type BusStopConfig, type BusStopSpec } from '../editor/vendor/roads/busStops';
+import { ROAD_CLASSES, isRoadClassId, resolveRoadProfile, type RoadClassId, type RoadProfile } from '../vendor/roads/roadClasses';
+import { DEFAULT_BUS_STOP_CONFIG, readBusStopConfig, readBusStops, type BusStopConfig, type BusStopSpec } from '../vendor/roads/busStops';
 import { lookOf, seedOf, type RoadLook, type RoadMaterial } from '../roads/look';
 import { CITY_CLASS, carriedLook, cityLook, citySeed } from '../roads/cityLook';
 import type { RoadEdit } from '../roads/types';

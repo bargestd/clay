@@ -27,7 +27,7 @@ export class EditStore {
    *  so the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
   /** the file this came from: what this page has changed in it, and saving onto it */
-  readonly file = new EditFile('city-edits', '/__edits', (raw) => tidy(raw as Stored));
+  readonly file = new EditFile('city-edits', () => '/__edits', () => `${import.meta.env.BASE_URL}edits/city-edits.json`, (raw) => tidy(raw as Stored));
 
   async load(): Promise<void> {
     let file: Stored | null = null, text = '';

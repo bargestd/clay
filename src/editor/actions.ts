@@ -5,6 +5,8 @@ import { useEditor } from '@sculptor/state/store';
 import { accraModules, moduleOf } from './accra';
 import { saveLayout } from './layout';
 import { host } from './host';
+import { project } from '../data/project';
+import { sweep } from './project/files';
 import { askClash, savedAll } from './unsaved';
 
 let saving: Promise<void> | null = null;
@@ -26,10 +28,11 @@ export function saveAll(): Promise<void> {
       // (what was edited while it was being saved is not in it)
       useEditor.setState((x) => ({ dirty: Math.max(0, x.dirty - was) }));
       savedAll();
+      sweep();
       const behind = h.cityEdits.file.behind || h.worldEdits.file.behind;
       const after = accraModules().map((m) => m.saved?.(city) ?? '').join('');
       useEditor.getState().setStatus((city === 'file' && world === 'file'
-        ? 'Saved to public/edits (city-edits.json, world.json)'
+        ? project().id ? `Saved to projects/${project().id}` : 'Saved to public/edits (city-edits.json, world.json)'
         : 'Saved in this browser (Files downloads them)') + after
         + (behind ? '. Somebody else had saved since you opened it: theirs is in the file too, and shows when you load the page again' : ''));
     } catch (e) {

@@ -38,6 +38,7 @@ import type { BeachRec, TrackRec, WrackRec } from '../shore/lines';
 import type { PrintShapeRec } from '../shore/prints';
 import type { SplashPointRec } from '../shore/splash';
 import type { BoatSet, HullHoleRec } from '../shore/boats';
+import { ofProject, project } from './project';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -192,7 +193,13 @@ export interface BinEdit { hidden?: boolean; x?: number; y?: number; hd?: number
 export interface StandEdit { hidden?: boolean; x?: number; y?: number; hd?: number; lift?: number; size?: number; recipe?: string; colour?: string; trade?: TradeSet }
 
 /** a model imported in the editor, kept with the world: public/edits/assets/<file> */
-export interface AssetFile { id: string; name: string; file: string; bytes: number }
+export interface AssetFile { id: string; name: string; file: string; bytes: number;
+  /** which copy of it this is (in its address, so a browser's cache never gives an older one) */
+  v?: string;
+  /** where on a drive it came from: the folder that was opened, the path in it, and the file's own date (ms) and size then */
+  from?: { drive: string; path: string; at: number; size: number };
+  /** it follows the file on the drive (Link): `file` is then the last good copy of it. Not said: Embed, the project's own */
+  link?: true }
 
 /** a building placed in the editor (Clay's Place Building): a footprint the game's generators build like any other
  *  (src/gen/placedBuildings.ts), or, with `model`, a hand-built model or an asset standing there instead */
@@ -798,7 +805,7 @@ export interface WorldEditsData {
   paths?: PathEdits;
 }
 
-const LOCAL_KEY = 'accra.worldEdits';
+const LOCAL_KEY = (): string => ofProject('accra.worldEdits');
 const EMPTY = (): WorldEditsData => ({ v: 1, settings: {}, blocks: {}, landmarks: {} });
 interface Stored extends WorldEditsData { savedAt?: number }
 
@@ -818,7 +825,7 @@ export class WorldEdits {
    *  the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
   /** the file this came from: what this page has changed in it, and saving onto it */
-  readonly file = new EditFile('world', '/__world', (raw) => tidy(raw as Stored));
+  readonly file = new EditFile('world', () => project().save, () => project().world, (raw) => tidy(raw as Stored));
 
   async load(): Promise<void> {
     let file: Stored | null = null, text = '';
@@ -826,11 +833,11 @@ export class WorldEdits {
       // (on the dev server, ?worldEdits=<name> reads edits/<name>.json instead: a look check of edits before they are
       // written into the shared file)
       const alt = import.meta.env.DEV ? new URLSearchParams(location.search).get('worldEdits') : null;
-      const r = await fetch(`${import.meta.env.BASE_URL}edits/${alt && /^[\w-]+$/.test(alt) ? alt : 'world'}.json`, { cache: 'no-store' });
+      const r = await fetch(alt && /^[\w-]+$/.test(alt) ? `${import.meta.env.BASE_URL}edits/${alt}.json` : project().world, { cache: 'no-store' });
       if (r.ok) { const got = await r.text(); file = JSON.parse(got) as Stored; text = got; }
     } catch { /* no file yet */ }
     let local: Stored | null = null;
-    try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
+    try { const s = localStorage.getItem(LOCAL_KEY()); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
     this.data = await this.file.read(text, pick ? tidy(pick) : EMPTY());
@@ -851,7 +858,7 @@ export class WorldEdits {
       await this.file.write(this.data, ask);
       return this.savedTo = 'file';
     }
-    try { localStorage.setItem(LOCAL_KEY, this.json()); } catch { throw new NotSaved('this browser has no room for it. Files downloads it'); }
+    try { localStorage.setItem(LOCAL_KEY(), this.json()); } catch { throw new NotSaved('this browser has no room for it. Files downloads it'); }
     this.file.settled(this.data);
     return this.savedTo = 'browser';
   }

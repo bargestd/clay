@@ -8,7 +8,7 @@ import {
   withInnerRadius, withOuterRadius, type SoundParams, type SoundTimeWindow,
 } from '@sculptor/modules/sound/soundCatalogue';
 import { SoundPreview } from '@sculptor/modules/sound/soundPreview';
-import { formatClock } from '../vendor/atmosphere';
+import { formatClock } from '../../vendor/atmosphere';
 import { host } from '../host';
 import { button, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
 import { timeOfDayFromSun } from '../../sound/ambience';

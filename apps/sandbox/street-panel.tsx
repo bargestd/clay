@@ -144,7 +144,7 @@ function StreetPanel() {
     group('Read-out', [custom('readout', () => <Readout />)], { open: true }),
   ];
   return (
-    // (clay: the editor's controls' tokens and type are scoped to it: src/editor/vendor/sculptor/styles.css)
+    // (clay: the editor's controls' tokens and type are scoped to it: src/vendor/sculptor/styles.css)
     <aside className="clay pg-panel veh-float" aria-label="Street life playground">
       <div className="veh-float-head pg-head">
         <span className="pg-title"><Users size={14} /> Street life</span>

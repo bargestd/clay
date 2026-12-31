@@ -11,7 +11,7 @@
 // 2026, "the model's materials show up in the material panel for selection and application"), then the library's and
 // the glasses, each section folded or opened by its heading ("they should be collapsible"), as last left.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Slider } from '../../vendor/sculptor/ui/controls';
+import { Slider } from '../../../vendor/sculptor/ui/controls';
 import { GLASSES, MATERIALS, PALETTE, PATTERNS, PATTERN_SCALE, fromLibrary, isGlass, type LibraryMaterial, type MaterialSpec } from '../../../render/surfaceMaterial';
 import { swatch } from './preview';
 import { AgeTab, type AgeProps } from './AgeTab';

@@ -22,7 +22,7 @@
 // a frame (Kobina, 13 Dec 2026: "if anthing can be come rust/wasm it must become rust/wasm").
 import init, { initSync, Rig as Kernel, type InitOutput, type SyncInitInput } from '../../wasm/rig/accra_rig.js';
 import { B, BONES, CONTROLS, type Bone, type V3 } from '../../npc/pose';
-import type { PoseData } from '../../editor/rig/skeleton';
+import type { PoseData } from '../../rig/skeleton';
 import { LIMBS, type Limb } from './ik';
 import type { ClipInfo, Clips } from './clips';
 import type { Limits } from './limits';

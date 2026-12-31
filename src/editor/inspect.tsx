@@ -234,8 +234,8 @@ export function InspectBar() {
           </span>
         )}
         <span className="inspect-go">
-          <button type="button" title="The one before it in Entities" onClick={() => inspectStep(-1)}><Icon name="chevronLeft" size={14} /> Previous</button>
-          <button type="button" title="The one after it in Entities" onClick={() => inspectStep(1)}>Next <Icon name="chevronRight" size={14} /></button>
+          <button type="button" title="The one before it in Scene entities" onClick={() => inspectStep(-1)}><Icon name="chevronLeft" size={14} /> Previous</button>
+          <button type="button" title="The one after it in Scene entities" onClick={() => inspectStep(1)}>Next <Icon name="chevronRight" size={14} /></button>
           <button type="button" className="inspect-done" title="Everything back as it was (Escape)" onClick={inspectDone}>Done</button>
         </span>
         {(n.busy || n.note) && <span className="inspect-note" role="status">{n.busy ? 'Finding it…' : n.note}</span>}

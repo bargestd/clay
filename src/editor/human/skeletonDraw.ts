@@ -8,7 +8,7 @@
 // in the game's light. Updated in place (no allocation) when the body is posed: a clip playing poses it every frame.
 import * as THREE from 'three';
 import { ALL_PARENT, B, N_BONE, type V3 } from '../../npc/pose';
-import { restTails } from '../rig/skeleton';
+import { restTails } from '../../rig/skeleton';
 
 const OFF = new THREE.Color(0x35d6ff), ON = new THREE.Color(0xff7a1a), HOVER = new THREE.Color(0xffc48a), IK = new THREE.Color(0xff5a3c);
 const N_ALL = ALL_PARENT.length;
@@ -66,7 +66,7 @@ for (let b = N_BONE; b < N_ALL; b++) {
   else KNUCKLES.push(b);
 }
 
-/** where bone `b`'s matrix in `m` puts its rest point `p`, into `out` (clay/src/editor/rig/skeleton.ts moved's, with
+/** where bone `b`'s matrix in `m` puts its rest point `p`, into `out` (clay/src/rig/skeleton.ts moved's, with
  *  nothing made) */
 function movedInto(m: ArrayLike<number>, b: number, p: V3, out: V3): V3 {
   const o = b * 12, x = p[0], y = p[1], z = p[2];

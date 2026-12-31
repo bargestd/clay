@@ -9,7 +9,7 @@
 // - **the face's joints** (the jaw, the gaze, the tongue) as the ARKit channels that move them (the expressions'
 //   shapes: jawOpen, jawLeft and jawRight, jawForward, the eye looks, tongueOut), so a pose's face is the face's own.
 import { B, type V3 } from '../../npc/pose';
-import type { PoseData } from '../../editor/rig/skeleton';
+import type { PoseData } from '../../rig/skeleton';
 import { clampPose, eulerQ, plantFoot, solveLimb, type IkGoal, type Limb } from './ik';
 import { LIMITED, type Limits } from './limits';
 

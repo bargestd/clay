@@ -68,7 +68,7 @@ export default function GameViewport() {
   }, []);
 
   // (an element that is never seen: its parent, Clay's `.viewport-host`, is the box the canvas fills)
-  // Each tool's cursor is Clay's, its toolbar glyph baked into a cursor (src/editor/vendor/sculptor/ui/cursors.ts),
+  // Each tool's cursor is Clay's, its toolbar glyph baked into a cursor (src/vendor/sculptor/ui/cursors.ts),
   // here in an effect rather than during a render (it renders the glyph to markup: a render inside a render breaks
   // React's hooks); the canvas takes it through a CSS variable, so the camera's own cursors win while it drags.
   const navMode = useEditor((s) => s.navMode);

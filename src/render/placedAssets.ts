@@ -9,10 +9,11 @@
 // change (the editor) or the ground under them does, never per frame. The boats have levels of detail (src/render/levels.ts,
 // Quality.assetLods): a batch of them is a draw a level that has any in it.
 import * as THREE from 'three';
-import { assetStore, type AssetDef } from '../editor/vendor/sculptor/modules/assets/assetRegistry';
+import { assetStore, type AssetDef } from '../vendor/sculptor/modules/assets/assetRegistry';
 import type { AssetFile, AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { DATA_ROOT } from '../data/manifest';
+import { project } from '../data/project';
 import { memory } from '../stream/memory';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { Kit, L } from './kit/build';
@@ -184,6 +185,26 @@ export class PlacedAssets {
   /** the same placements again (the ground under them changed) */
   rebuild(): void { if (this.last.length) void this.set(this.last); }
 
+  /** a model from this address in place of what `id` was drawn with: made first, shown once it is ready, the old one then let go. False: it
+   *  could not be read, and what was there stays */
+  async renew(id: string, url: string): Promise<boolean> {
+    const old = this.made.get(id), next = await this.make(id, { id, name: id, category: 'Imported', icon: '', kind: 'gltf', tags: [], url });
+    if (!next) return false;
+    this.templates.set(id, Promise.resolve(next));
+    if (!old) return true;
+    if (this.last.some((p) => modelOf(p) === id)) await this.set(this.last);
+    memory.remove('assets', old.bytes);
+    // (the shared materials stay; its own, and the pictures they hold, go with it)
+    const shared = new Set<THREE.Material>([...this.kit, ...this.look, ...(this.fish ? [this.fish] : [])]);
+    for (const p of old.parts) {
+      p.geometry.dispose();
+      if (shared.has(p.material)) continue;
+      for (const t of Object.values(p.material)) if ((t as THREE.Texture | null)?.isTexture) (t as THREE.Texture).dispose();
+      p.material.dispose();
+    }
+    return true;
+  }
+
   private done: Promise<void> = Promise.resolve();
   private kick(): Promise<void> {
     if (this.busy) return this.done.then(() => this.kick());
@@ -215,8 +236,12 @@ export class PlacedAssets {
   template(id: string): Promise<Template | null> {
     let t = this.templates.get(id);
     if (t) return t;
-    const def = (assetStore.get(id) ?? carDef(id)) as AssetDef | undefined;
-    t = (async (): Promise<Template | null> => {
+    t = this.make(id, (assetStore.get(id) ?? carDef(id)) as AssetDef | undefined);
+    this.templates.set(id, t);
+    return t;
+  }
+  private make(id: string, def: AssetDef | undefined): Promise<Template | null> {
+    return (async (): Promise<Template | null> => {
       if (isCatch(id)) await catchPictures(this.renderer, this.pictures);
       else if (id.startsWith('accra/') || def?.kind === 'procedural') await kitTextures(this.renderer, this.kitTex);
       const boat = isCraft(id);
@@ -239,8 +264,6 @@ export class PlacedAssets {
       this.made.set(id, made);
       return made;
     })().catch((e: unknown) => { console.error('asset', id, e); return null; });
-    this.templates.set(id, t);
-    return t;
   }
 
   /** the program of what floats, for a part of this material (its own where it has none) */
@@ -546,7 +569,7 @@ export function carDef(id: string): AssetDef | undefined {
 
 /** a model imported in the editor, as a library entry */
 export function importedDef(f: AssetFile): AssetDef {
-  return { id: f.id, name: f.name, category: 'Imported', icon: '📥', kind: 'gltf', url: `${import.meta.env.BASE_URL}edits/assets/${f.file}`, sizeBytes: f.bytes,
+  return { id: f.id, name: f.name, category: 'Imported', icon: '📥', kind: 'gltf', url: `${project().assets}${f.file}${f.v ? `?v=${f.v}` : ''}`, sizeBytes: f.bytes,
     tags: [...f.name.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1), 'imported'] };
 }
 

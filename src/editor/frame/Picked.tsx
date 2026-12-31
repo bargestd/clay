@@ -34,7 +34,7 @@ export function PickedHead({ picked }: { picked: readonly EntityBase[] }) {
         <span className="fr-wi"><Icon name={many ? 'fr.many' : iconFor(e)} size={21} strokeWidth={1.5} /></span>
         <div>
           <h3>{many ? `${picked.length} picked` : e.name}</h3>
-          <p>{many ? `Showing ${e.name}` : parent ?? 'Entities'}</p>
+          <p>{many ? `Showing ${e.name}` : parent ?? 'Scene entities'}</p>
         </div>
         <span className="fr-acts">
           <Act icon="fr.frame" name="Bring it into view" run={() => { if (!flyToEntities(ids)) useEditor.getState().setStatus(`${e.name} has no place to fly to`); }} />

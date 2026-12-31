@@ -39,7 +39,7 @@ Contents: [Opening](#opening-adam) · [Tab, unsaved state, closing](#the-tab-uns
 | City toolbox | **People (Adam)** |
 | Find any tool | **People (Adam)** |
 | Assets panel, section **Adam** | **Open Adam**. Above it: "(n) characters: parametric people, made in a window of their own." or "No characters yet: …" |
-| Entities list, under Street life, row **Adam** | Its Properties: "Adam's characters: (n, or none yet). Each is a DNA (age, sex, build, proportions, face); Save writes them to the world edits." and **Open Adam** |
+| Scene entities, under Street life, row **Adam** | Its Properties: "Adam's characters: (n, or none yet). Each is a DNA (age, sex, build, proportions, face); Save writes them to the world edits." and **Open Adam** |
 | Properties of the character rig row | **Open the People window** |
 | Properties of the main character's clothes row | **Size his clothes** |
 | A script or the browser console | `window.__adamEditor.open()` and `.close()` |

@@ -470,7 +470,7 @@ export class Interaction {
       if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
       const picked = useEditor.getState().entities[hit.entityId];
       // a locked layer (or one in a locked group) is not picked in the view: it is chosen in Layers, if at all
-      if (picked && lockedNow(picked)) { s.setStatus(`${picked.name} is locked: unlock it in Entities to pick it here`); if (!meta) s.select([]); return; }
+      if (picked && lockedNow(picked)) { s.setStatus(`${picked.name} is locked: unlock it in Scene entities to pick it here`); if (!meta) s.select([]); return; }
       if (picked) s.select([hit.entityId], meta);
       return;
     }

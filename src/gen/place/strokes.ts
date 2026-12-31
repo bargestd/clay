@@ -3,9 +3,9 @@
 // the sculpting kept in step: a stamp sees the ones before it), its changes added to the stroke and to the ground, and
 // the changed tiles handed back whole (the page swaps them in and uploads them; it loops over nothing). The layers'
 // composition (the visible rows summed, for an eye, an undo, a change of class) is done here as well.
-import { Heightfield } from '../../editor/vendor/sculptor/math/heightfield';
-import { applyErosion, applySculpt, featherReach, featherWeight, type SculptTool } from '../../editor/vendor/sculptor/modules/terrain/sculpt';
-import type { BrushSettings } from '../../editor/vendor/sculptor/core/types';
+import { Heightfield } from '../../vendor/sculptor/math/heightfield';
+import { applyErosion, applySculpt, featherReach, featherWeight, type SculptTool } from '../../vendor/sculptor/modules/terrain/sculpt';
+import type { BrushSettings } from '../../vendor/sculptor/core/types';
 import { SCULPT_N, SCULPT_P, SculptField, latticeOwners } from '../sculpt';
 import { packSculptRect, type SculptRect } from '../sculptPack';
 import { DataUtils } from 'three';
@@ -31,7 +31,7 @@ export interface SculptStamp {
    *  cell each pass), keeping its whole amount, so its edge has no step and a small brush's point no spike; at most one
    *  pass per lattice cell of the brush's radius, so a small brush stays small (from 16 m up all of them) */
   smooth?: number;
-  /** Flatten only upward (Shift) or downward (Alt): src/editor/vendor/sculptor/modules/terrain/sculptModifiers.ts */
+  /** Flatten only upward (Shift) or downward (Alt): src/vendor/sculptor/modules/terrain/sculptModifiers.ts */
   only?: 'up' | 'down' | null;
 }
 

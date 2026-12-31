@@ -1,4 +1,4 @@
-// The control rig's solvers (PROMPT §5.4, ADR-0013), on the pose as Clay keeps it (src/editor/rig/skeleton.ts
+// The control rig's solvers (PROMPT §5.4, ADR-0013), on the pose as Clay keeps it (src/rig/skeleton.ts
 // PoseData: the controls' values, each bone's own turn in degrees, where the hips stand) and the street rig's 18 bones
 // on the body's own joints. Each writes the turns that reach its goal, within the age's joint limits, so a pose made
 // here plays in Clay's People window and in the game as any other:
@@ -11,7 +11,7 @@
 //   bringing the chest's top or the head to a point;
 // - **matching** for FK/IK switching: the goals that hold a limb where its FK turns put it, so switching never jumps.
 import { B, BONES, PARENT, add, app, cross, dot, len, mul, rad, rx, ry, rz, sc, sub, tr, unit, posePerson, type Bone, type M3, type V3 } from '../../npc/pose';
-import { controlTurns, eulerOf, jointOf, poseFingers, poseMatrices, poseTurns, rotOf, setBoneWorld, type PoseData } from '../../editor/rig/skeleton';
+import { controlTurns, eulerOf, jointOf, poseFingers, poseMatrices, poseTurns, rotOf, setBoneWorld, type PoseData } from '../../rig/skeleton';
 import { clampTurn, pastLimits, type BoneLimits, type Limits } from './limits';
 
 export type Limb = 'handL' | 'handR' | 'footL' | 'footR';

@@ -16,7 +16,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, shown } from './accra';
 import { host } from './host';
-import { ROAD_CLASS, RoadIndex, lineLength, type WayNode } from './roadIndex';
+import { ROAD_CLASS, RoadIndex, lineLength, type WayNode } from '../roads/roadIndex';
 import { editedNodes, isAddedEdit, isJoin, isWayDel, nodeEditKey } from '../roads/nodeEdits';
 import { bakedGone, isBaked, isNodeBaked, isSignalBaked } from './bake';
 import { NEW_NODE, SYN_NODE, type NodeEdit, type RoadEdit } from '../roads/types';

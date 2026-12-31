@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { host } from '../host';
-import { GROUP, GROUPS, norm, type SearchHit } from '../search/engine';
+import { GROUP, GROUPS, norm, type SearchHit } from '../../search/engine';
 import { search, warmSearch } from '../search/client';
 import { selectFuelStation } from '../modules/fuel';
 import { waypoint } from '../../ui/waypoint';

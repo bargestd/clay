@@ -1,0 +1,45 @@
+/* The list's tabs, and Drive and Project in them (docs/editor/08-visual-style.md: rows 28 px, 12 px text, no loud colour) */
+.fr-lt > .ctv-head { padding-right: 4px; }
+.fr-lt .ctv-tab { padding: 0 7px; }
+.fr-lt .ctv-tab small { margin-left: 5px; font-size: 10px; color: var(--fr-t3); }
+.fr-lt .ctv-tab[aria-selected='true'] { box-shadow: none; }
+.clay .fr-lt > .ctv-head > .fr-ib { flex: none; width: 20px; height: 20px; color: var(--fr-t3); }
+.fr-lt > .ctv-pane { padding-top: 8px; box-sizing: border-box; }
+.fr-lt > .ctv-pane:has(> .pj) { overflow: hidden; }
+
+.pj { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 12px; color: var(--fr-t2); }
+.pj-h { flex: none; display: flex; align-items: center; gap: 4px; height: 26px; margin: -4px 8px 6px 6px; }
+.pj-h b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-strong); }
+.clay .pj .fr-ib { width: 24px; height: 24px; flex: none; color: var(--fr-t3); }
+.clay .pj .fr-ib:hover:not(:disabled) { color: var(--text-strong); }
+.pj-q { flex: none; position: static; }
+.pj-l { flex: 1; min-height: 0; overflow-y: auto; }
+.pj-l h3 { display: flex; align-items: center; justify-content: space-between; height: 26px; margin: 0; padding: 0 8px 0 12px; font-size: 11px; font-weight: 600; color: var(--fr-t3); }
+.pj-l > * + h3 { margin-top: 10px; }
+.clay .pj-r { display: flex; align-items: center; width: 100%; height: 28px; box-sizing: border-box; padding-right: 8px; }
+.clay .pj-m { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: none; font: inherit; color: var(--fr-t2); text-align: left; }
+.clay .pj-r > .pj-m { height: 28px; }
+.pj-m > svg { flex: none; color: var(--fr-t3); }
+.pj-m > span:not(.pj-p) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-m > small { flex: none; font-size: 11px; color: var(--fr-t3); }
+.pj-m > small.bad { color: #f0914a; }
+.clay .pj-r:not(.off):hover { background: var(--fr-f); }
+.clay .pj-m.on { background: color-mix(in srgb, var(--accent) 15%, var(--bg)); color: var(--text-strong); }
+.clay .pj-m:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.pj-m.off { opacity: .45; }
+.pj-p { flex: none; width: 28px; height: 21px; display: grid; place-items: center; }
+.pj-p .as-shot, .pj-p img { width: 100%; height: 100%; display: grid; place-items: center; object-fit: contain; }
+.pj-p svg { width: 14px; height: 14px; color: var(--fr-t3); }
+.clay .pj-i { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: #232323; font: inherit; color: var(--text-strong); }
+.pj-n { margin: 0; padding: 6px 12px 10px; line-height: 17px; color: var(--fr-t3); }
+.pj-n .fr-bt { display: flex; margin-top: 8px; }
+.pj-top { flex: none; border-bottom: 1px solid var(--fr-ln); }
+.pj-f { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; padding: 8px; border-top: 1px solid var(--fr-ln); }
+.pj-f p { flex: 1 1 100%; margin: 0 0 4px; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fr-t3); }
+/* (what the original needs doing stands beside what is said of it, over the row of actions) */
+.pj-said { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.pj-said p { flex: 1 1 0; min-width: 0; margin: 0; }
+.pj-f .fr-bt svg { margin-right: 5px; }
+.pj-f .fr-pri { margin-left: 4px; }
+.clay .pj-f :is(.fr-bt, .fr-pri) { height: 26px; font-size: 12px; }
+.clay .pj .fr-bt:disabled { opacity: .4; cursor: default; }

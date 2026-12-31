@@ -22,12 +22,6 @@ wasm-bindgen = { version = "=0.2.129", optional = true }
 [dev-dependencies]
 serde_json = "1"
 
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"
-
 [[example]]
 name = "pack"
 required-features = ["pack"]

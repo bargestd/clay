@@ -23,7 +23,7 @@ try {
   const share = JSON.parse(execFileSync('python3', [join(ROOT, 'tools/veg/gametwigs.py'), dir, JSON.stringify(spec)], { stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim().split('\n').pop()).fig;
   writeFileSync(join(dir, 'blocks.txt'), '0 photo fig 0 -1\n'); writeFileSync(join(dir, 'barks.txt'), 'fig\n');
   writeFileSync(join(dir, 'models.txt'), trees.map((t, i) => [`fig${i}`, 0, 0, TALL, share, 'eden', ...flat(t)].join(' ')).join('\n') + '\n');
-  process.stdout.write(execFileSync(join(CRATE, 'target/release/treebake'), [tmp, dir]).toString());
+  process.stdout.write(execFileSync(join(CRATE, '../target/release/treebake'), [tmp, dir]).toString());
   mkdirSync(join(ROOT, 'public/mall'), { recursive: true });
   execFileSync('uv', ['run', '--offline', '--no-project', '--with', 'pillow', '--with', 'numpy', '--with', 'scipy', 'python', '-I', join(ROOT, 'tools/mall/trees.py'), tmp, join(ROOT, 'public/mall')], { stdio: 'inherit' });
 } finally { rmSync(tmp, { recursive: true, force: true }); }

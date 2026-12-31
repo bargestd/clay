@@ -231,7 +231,7 @@ try {
   // walls and drains: picked as a click's hit makes their rows (picking itself: tools/editor/pickcheck.mjs), merged
   // through the planner the menu and Layers use
   const mergeRows = (ids) => page.evaluate(async (ids) => {
-    const { planMerge } = await import('/src/editor/vendor/sculptor/state/mergeEntities.ts');
+    const { planMerge } = await import('/src/vendor/sculptor/state/mergeEntities.ts');
     const s = window.__accra.editor.store.getState(), plan = planMerge(ids, s.entities);
     if (!plan.ok) return { ok: false, reason: plan.reason };
     s.mergeEntities(ids);
@@ -284,7 +284,7 @@ try {
       s.getState().setTool('select');
       return [a, b];
     }, at);
-    const plan = await page.evaluate(async (ids) => (await import('/src/editor/vendor/sculptor/state/mergeEntities.ts')).planMerge(ids, window.__accra.editor.store.getState().entities), ids);
+    const plan = await page.evaluate(async (ids) => (await import('/src/vendor/sculptor/state/mergeEntities.ts')).planMerge(ids, window.__accra.editor.store.getState().entities), ids);
     check(!plan.ok && /runs the other way/.test(plan.reason), `two drawn kerbs, one running the other way: refused (${plan.ok ? plan.summary : plan.reason})`);
     await undo(); await undo();
   }

@@ -26,7 +26,7 @@ try {
     if (!id.includes('/')) { __modelEditor.openModel(id, w); return; }
     const c = __accra.editor.host.worldEdits.data.assets.find((x) => (x.model ?? x.asset) === id && !x.hidden);
     // (--glb=<url> --shelf=<category>: a file as a library model of that shelf, brought to the shelf's size)
-    if (glb) (await import('/src/editor/vendor/sculptor/modules/assets/assetRegistry.ts')).assetStore.add({ id, name: id, category: shelf, icon: '', kind: 'gltf', tags: [], url: glb });
+    if (glb) (await import('/src/vendor/sculptor/modules/assets/assetRegistry.ts')).assetStore.add({ id, name: id, category: shelf, icon: '', kind: 'gltf', tags: [], url: glb });
     (await import('/src/editor/model/assetModel.ts')).openAssetModel(id, w, c?.id);
   }, [a.id, where, a.glb ?? '', a.shelf ?? 'Buildings']);
   await p.waitForFunction((w) => { const s = __modelEditor.useModel.getState(); return (s.doc && s.open.where === w) || /could not/.test(s.loading ?? ''); }, where, { timeout: 40000 });

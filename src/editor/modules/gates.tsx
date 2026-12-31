@@ -22,7 +22,7 @@ import { regenBlock } from '../regen';
 import { carriedKind } from '../carry';
 import { blockWalls, loadedWalls } from '../blockData';
 import { roadIndex } from '../roadEdit';
-import { pointAt, sAt } from '../roadIndex';
+import { pointAt, sAt } from '../../roads/roadIndex';
 import { GATE_REC } from '../../gen/walls';
 import { runsOf } from '../../gen/clip';
 import type { GateEdit, GatePlace } from '../../data/worldEdits';

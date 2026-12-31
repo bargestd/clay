@@ -2,7 +2,7 @@
 // and the moves kit's beside it), read here a pose at a time and never written: the rig's 18 bones, 30 frames a second. The
 // store keeps a motion by parts that clips share; wasm/accra-clips puts a pose together (src/npc/clips.ts has the street's).
 import init, { Motions } from '../../wasm/clips/accra_clips.js';
-import { poseOf, type PoseData } from '../../editor/rig/skeleton';
+import { poseOf, type PoseData } from '../../rig/skeleton';
 import { N_BONE } from '../../npc/pose';
 
 export interface ClipInfo {

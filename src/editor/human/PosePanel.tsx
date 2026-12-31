@@ -12,7 +12,7 @@ import { Icon } from '@sculptor/ui/icons';
 import { Panel } from '../ui/panel/Panel';
 import { button, buttons, check, custom, group, note, row, select, sub, toggle, type Items } from '../ui/panel/items';
 import { B, CONTROLS, N_BONE, type Bone } from '../../npc/pose';
-import { boneTitle, turnLabels } from '../rig/skeleton';
+import { boneTitle, turnLabels } from '../../rig/skeleton';
 import { ParamField } from '../ui/panel/paramField';
 import { LIMITED, measured } from '../../human/rig/limits';
 import { LIMB_BONES, LIMBS, type Limb } from '../../human/rig/ik';

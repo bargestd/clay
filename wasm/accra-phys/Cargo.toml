@@ -18,11 +18,5 @@ accra-clips = { path = "../accra-clips" }
 accra-sea = { path = "../accra-sea", default-features = false }
 rapier3d = { version = "=0.36.1", default-features = false, features = ["dim3", "f32", "std"] }
 
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"
-
 [dev-dependencies]
 serde_json = "1"

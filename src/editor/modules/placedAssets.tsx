@@ -13,7 +13,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { hashString } from '@sculptor/math/prng';
 import { assetStore, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
 import { ASSET_GROUPS, groupById, resolveGroup, type AssetGroupDef } from '@sculptor/modules/assets/assetGroups';
-import { formatBytes, parseAssetPath } from '@sculptor/modules/assets/assetPath';
+import { formatBytes } from '@sculptor/modules/assets/assetPath';
 import { entity, moduleOf, shown, teardown, worldOf } from '../accra';
 import { blenderItem, type BlenderTarget } from '../blender';
 import { host } from '../host';
@@ -24,11 +24,12 @@ import { menuAt } from '../ui/dockFloat';
 import type { BrowseItem } from '../frame/browse';
 import { setData } from '../ui/props';
 import { hasCompound, mastFence, refitFence } from '../mastFence';
-import type { AssetFile, AssetPlace } from '../../data/worldEdits';
+import type { AssetPlace } from '../../data/worldEdits';
 import type { HullHoleRec } from '../../shore/boats';
-import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
+import { drawnAsset, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
 import { canFloat as floats } from '../../render/assetGeo';
 import { exportOrigin } from '../exportGlb';
+import { bringIn } from '../project/files';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { KIT_DEFS } from '../../render/kit/models';
 
@@ -400,28 +401,6 @@ export function saveAssets(): void {
   if (list.length) d.assets = list; else delete d.assets;
 }
 
-// ------------------------------------------------------------------ importing models
-
-/** a model file into the library: kept with the world (public/edits/assets, through the dev server) where it can be,
- *  else for this session only (Clay's import: an object URL) */
-export async function importModel(file: File): Promise<string> {
-  const parsed = parseAssetPath(`imported/${file.name}`);
-  try {
-    const r = await fetch(`/__asset?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
-    if (!r.ok) throw new Error(await r.text());
-    const { file: saved, bytes } = (await r.json()) as { file: string; bytes: number };
-    const f: AssetFile = { id: parsed.id, name: parsed.name, file: saved, bytes };
-    const d = host().worldEdits.data;
-    d.assetFiles = [...(d.assetFiles ?? []).filter((x) => x.id !== f.id), f];
-    assetStore.add(importedDef(f));
-    return f.id;
-  } catch {
-    assetStore.add({ id: parsed.id, name: parsed.name, category: 'Imported', icon: '📥', kind: 'gltf', tags: [...parsed.tags, 'imported'],
-      url: URL.createObjectURL(file), sizeBytes: file.size, ephemeral: true });
-    return parsed.id;
-  }
-}
-
 // ------------------------------------------------------------------ panel and properties
 
 function useAssets(): readonly AssetDef[] {
@@ -447,7 +426,7 @@ export function useLibraryItems(): BrowseItem[] {
     const pieces = d.kind === 'group' && d.group ? groupById(d.group)?.members.length : undefined;
     return {
       id: `asset:${d.id}`, name: d.name, cat: d.category, icon: shapeOf(d), words: d.tags.join(' '), on: tool === 'place.asset' && armed === d.id,
-      note: [pieces !== undefined && `${pieces} pieces, each its own row in Entities`, d.sizeBytes && formatBytes(d.sizeBytes), d.ephemeral && 'for this session only: import it again after a reload'].filter(Boolean).join('. '),
+      note: [pieces !== undefined && `${pieces} pieces, each its own row in Scene entities`, d.sizeBytes && formatBytes(d.sizeBytes), d.ephemeral && 'for this session only: import it again after a reload'].filter(Boolean).join('. '),
       place: () => { useTools.getState().set({ assetId: d.id }); return armTool('place.asset', 'Place Asset'); },
     };
   }), [all, armed, tool]);
@@ -460,9 +439,11 @@ export function LibraryActs({ done }: { done: (id: string) => void }) {
     if (!files) return;
     let last = '';
     for (const f of Array.from(files)) {
-      const id = await importModel(f), o = exportOrigin(f.name);
-      // (a piece of the city exported from here, and back: it stands where it came from)
-      if (o) placeAtOrigin(id, o); else last = id;
+      try {
+        const id = await bringIn(f), o = exportOrigin(f.name);
+        // (a piece of the city exported from here, and back: it stands where it came from)
+        if (o) placeAtOrigin(id, o); else last = id;
+      } catch (e) { useEditor.getState().setStatus(`${f.name} not imported: ${(e as Error).message}`); }
     }
     if (last) { useTools.getState().set({ assetId: last }); armTool('place.asset', 'Place Asset'); done(`asset:${last}`); }
   };

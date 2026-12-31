@@ -9,8 +9,20 @@
 // So each entry here has a correction to its tile (`scale`, the weave's real size over the source's), a group for the
 // picker, and whether it is offered for a whole garment. A garment's own fabric scale (the Outfit settings', Make's)
 // multiplies the corrected one. A few entries are offered twice: the waffle piqué as itself and as a polo's piqué.
-import type { MakeFabric } from '../../../editor/human/wardrobe/importer/protocol';
 import { FABRICS_URL } from './detail';
+
+/** a fabric library entry (public/data/v1/npc/fabrics/index.json) */
+export interface MakeFabric { name: string; tileM: [number, number]; source: string; title: string; colour: boolean; weave: 'knit' | 'woven' | 'stretch';
+  /** it has a swatch (swatch.jpg): its colour map as photographed, for the picker (tools/human/bespoke/fabric.mjs) */
+  swatch?: boolean;
+  /** its group in the picker, where its source gives one (fabrics.ts FabricGroup; Binary Cloth's) */
+  group?: string;
+  /** whether it is CC0 (false: Binary Cloth's, no licence stated, not free: added at Kobina's own risk, 27 Nov), and
+   *  its licence as its source states it */
+  cc0?: boolean; licence?: string;
+  /** an entry in its own colours: its main colours (sRGB 0..1), most of its cloth first, each with its share (at most
+   *  four: tools/human/bespoke/fabric.mjs paletteOf), each a colour the picker can change (Recipe.fabricColours) */
+  palette?: { rgb: [number, number, number]; share: number }[] }
 
 export type FabricGroup = 'shirting' | 'denim' | 'knit' | 'fleece' | 'wool' | 'dressy' | 'pile' | 'pattern' | 'rough' | 'leather' | 'quilted';
 export const GROUP_TITLES: Record<FabricGroup, string> = {

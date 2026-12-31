@@ -2,8 +2,8 @@
 //
 //   node tools/solids/dump.mjs                                      what every authored building draws, on flat ground
 //   (cd wasm/accra-solids && cargo build --offline --release)
-//   wasm/accra-solids/target/release/plans pipeline/cache/solids landmark <pictures> > pipeline/cache/solids/open-landmark.tsv
-//   wasm/accra-solids/target/release/pick pipeline/cache/solids <spec|landmark>      which are open, and what is met of each
+//   wasm/target/release/plans pipeline/cache/solids landmark <pictures> > pipeline/cache/solids/open-landmark.tsv
+//   wasm/target/release/pick pipeline/cache/solids <spec|landmark>      which are open, and what is met of each
 //   node tools/solids/bake.mjs [--src=pipeline/cache/solids] [--out=public/data/v1/solids]      simplified, packed;
 //                                    src/gen/solids.gen.ts: which chunks (with --out, in that folder: a trial)
 //
@@ -163,7 +163,7 @@ writeFileSync(arg('out') ? join(OUT, 'solids.gen.ts') : join(ROOT, 'src/gen/soli
 export const SOLID_CHUNKS: ReadonlySet<string> = new Set('${rows.map((r) => r[0]).join(' ')}'.split(' '));
 `);
 // (the hairline gaps the rounding leaves: wasm/accra-solids/src/bin/close.rs)
-const closed = execFileSync(join(ROOT, 'wasm/accra-solids/target/release/close'), [OUT], { encoding: 'utf8' });
+const closed = execFileSync(join(ROOT, 'wasm/target/release/close'), [OUT], { encoding: 'utf8' });
 rows.sort((a, b) => b[2] - a[2]);
 console.log(`${[...chunks.values()].reduce((n, l) => n + l.length, 0)} buildings in ${rows.length} chunks; ${before} triangles picked, ${after} kept, ${(bytes / 1024).toFixed(0)} KB; ${kept} loose pieces the remesher took too far, left as they were`);
 process.stdout.write(closed);

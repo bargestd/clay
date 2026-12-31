@@ -27,7 +27,7 @@ export class EditFile {
   ready = false;
   /** how many changes came back into this page as it loaded (src/data/kept.ts) */
   back = 0;
-  constructor(private readonly name: FileName, private readonly post: string, private readonly tidy: (raw: object) => object) {}
+  constructor(private readonly name: FileName, private readonly post: () => string, private readonly at: () => string, private readonly tidy: (raw: object) => object) {}
 
   /** the file holds somebody else's changes that this page does not show */
   get behind(): boolean { return this.theirs !== null; }
@@ -80,7 +80,7 @@ export class EditFile {
       const body = JSON.stringify({ ...(out as object), savedAt: Date.now() }, null, 1) + '\n';
       let r: Response;
       try {
-        r = await fetch(this.post, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-onto': this.version }, body });
+        r = await fetch(this.post(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-onto': this.version }, body });
       } catch { throw new NotSaved('the dev server did not answer. Your changes are still here, and kept in this browser'); }
       if (r.ok) {
         this.version = await versionOf(body);
@@ -89,7 +89,7 @@ export class EditFile {
         return;
       }
       if (r.status !== 409) throw new NotSaved(`the dev server said ${r.status}: ${(await r.text()).slice(0, 160)}`);
-      const text = await (await fetch(`${import.meta.env.BASE_URL}edits/${this.name}.json`, { cache: 'no-store' })).text();
+      const text = await (await fetch(this.at(), { cache: 'no-store' })).text();
       this.version = await versionOf(text);
       this.theirs = bare(this.tidy(JSON.parse(text) as object));
     }

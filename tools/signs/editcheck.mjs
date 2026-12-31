@@ -27,7 +27,7 @@ try {
   await page.waitForTimeout(2000);
   // the kerb of the road nearest AT, on AT's side, and the way the traffic on that side comes from
   const road = await page.evaluate(async ([x, y]) => {
-    const { roadIndex } = await import('/src/editor/roadEdit.ts'), { pointAt, sAt } = await import('/src/editor/roadIndex.ts');
+    const { roadIndex } = await import('/src/editor/roadEdit.ts'), { pointAt, sAt } = await import('/src/roads/roadIndex.ts');
     await roadIndex.load();
     const n = roadIndex.nearest(x, y, 40), w = n.w, s = sAt(w, n.t), [px, py] = pointAt(w, s);
     const [ax, ay] = pointAt(w, Math.max(0, s - 1)), [bx, by] = pointAt(w, Math.min(w.length, s + 1));

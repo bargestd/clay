@@ -2,7 +2,7 @@
 use accra_trees::{eden, paint::atlas, species::all};
 fn main() {
     let sp = all();
-    let at = atlas(&sp.iter().map(|s| s.twig).collect::<Vec<_>>());
+    let at = atlas(&sp.iter().map(|s| Some(s.twig)).collect::<Vec<_>>());
     let line = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
     let v: Vec<f32> = line.lines().next().unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect();
     let i = v[0] as usize;

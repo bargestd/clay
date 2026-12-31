@@ -1,4 +1,4 @@
-/* The editor's layout round the game (src/editor). #ui holds Clay's app (src/editor/vendor/sculptor/styles.css); the
+/* The editor's layout round the game (src/editor). #ui holds Clay's app (src/vendor/sculptor/styles.css); the
    game's canvas, labels, HUD and touch buttons move into its viewport (GameViewport.tsx), so the docks shrink the
    view instead of covering it. In play mode the viewport is the whole window and the status bar floats over its
    foot, as the hint and credit panels did, so the frame the player sees is the size it was. */
@@ -189,7 +189,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .block-label.locked { color: rgba(220,224,232,.62); }
 .block-label.iso { color: #ffb27a; }
 
-/* the toolbar's Play (src/editor/vendor/sculptor/ui/Toolbar.tsx): a filled green play glyph, no fill or border round it
+/* the toolbar's Play (src/vendor/sculptor/ui/Toolbar.tsx): a filled green play glyph, no fill or border round it
    at rest, under the pointer or held (Kobina, 15 Oct 2026); the pointer brightens the green, a press darkens it */
 #ui .tool.tool-play,
 #ui .tool.tool-play:hover:not(:disabled),
@@ -225,7 +225,7 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 /* Accra Flight: a group's flyout names its tools on one line each (the Selection group's are two words) */
 #ui .tgb-item span { white-space: nowrap; }
 
-/* Switches (Clay's Toggle, src/editor/vendor/sculptor/ui/controls.tsx, as the road sides' were): the label at the left,
+/* Switches (Clay's Toggle, src/vendor/sculptor/ui/controls.tsx, as the road sides' were): the label at the left,
    the switch at the right edge of its row; the row is the label, so a click anywhere on it switches it */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; margin-bottom: 4px;
   font-size: 12px; cursor: pointer; user-select: none; }
