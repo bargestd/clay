@@ -181,7 +181,7 @@ An invitation's key opens one project and nothing else.
 - **A block is claimed before it is touched** (Kobina, 31 Dec 2026; open to every builder was proposed). To keep that from being a chore, the first edit in a free block claims it and says so. A claimed block is read-only for others and still changes live before their eyes.
 - Several blocks are claimed all or none.
 - Closing the laptop does not lose a claim. After 30 minutes away, others may take it.
-- **An owner or admin can release or hand over any claim.** The number goes up, so late edits from the old holder are refused, but kept for them as a draft. It is written in the history with both names.
+- **An admin or super admin can release or hand over any claim.** The number goes up, so late edits from the old holder are refused, but kept for them as a draft. It is written in the history with both names.
 - **Things that cross blocks own themselves** (Kobina, 31 Dec 2026: "the superior more modern industry standard"; "every block free or yours" was proposed):
   - A road, bridge, river or power line is a record of its own with a claim of its own. You claim the road, not the six blocks under it, and its neighbours go on working. This is what Unreal does with [One File Per Actor](https://dev.epicgames.com/documentation/en-us/unreal-engine/one-file-per-actor-in-unreal-engine): the thing is what is checked out, not the part of the map it stands in.
   - Long ones are claimed a stretch at a time, junction to junction, so one person never holds a whole highway.
@@ -189,12 +189,17 @@ An invitation's key opens one project and nothing else.
   - Taking it **into** a block somebody else holds is a proposal: they see it drawn, and accept it or send it back. Everything outside that block goes in at once. *(Our own addition; not found in another engine.)*
   - Rejected: whole-map claims, and giving the thing to the block its middle is in (how World Partition loads things, not how it shares them).
 
-| | Look | Edit open blocks | Claim | Force, hand over | Roles, delete project |
-|---|---|---|---|---|---|
-| Viewer | yes | | | | |
-| Builder | yes | yes | yes | | |
-| Admin | yes | yes | yes | yes | |
-| Owner | yes | yes | yes | yes | yes |
+| | Look | Edit open blocks | Claim | Force, hand over | Invite viewers and builders | Add and change scripts | Make admins, delete project |
+|---|---|---|---|---|---|---|---|
+| Viewer | yes | | | | | | |
+| Builder | yes | yes | yes | | | uses those there are | |
+| Admin | yes | yes | yes | yes | yes | yes | |
+| Super admin | yes | yes | yes | yes | yes | yes | yes |
+
+**The engine is for any team, not for one person** (Kobina, 31 Dec 2026: "This engine will be made available to other people and their own teams so it should not be about me. Admins and super admin"). So:
+- There is no single owner. A team has as many super admins as it likes; a super admin makes the others. Nobody takes out or changes their equal.
+- Whoever works on the machine the project is on is a super admin nobody can take out, since the files are in their hands anyway. Reaching that machine from others is their switch.
+- A script runs on the machine of everybody who opens the project, so admins and super admins add and change them, and builders use the ones that are there.
 
 ### D5. Packages
 
@@ -398,6 +403,23 @@ npm run check
 - `cargo xtask wasm|host|check` replaces `tools/build-wasm.mjs` for those who write Rust. Not `just`: it would have to be installed first.
 - The city's data gets a list in git (path, size, fingerprint, licence) and a place to fetch it from. Where that is, and what may be shared at all, is Kobina's call: some models may not be passed on.
 
+### D12. The website and its docs
+
+Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and a docs side of it. App, help, setup guides, API docs etc." **To be planned, nothing decided or built.** What it has to hold:
+
+| Part | For | Comes from |
+|---|---|---|
+| Front page | what Clay is, seen working | the game's own shots |
+| App | download for each system, or open it in the browser; what is new | step 10's installers |
+| Setup guides | alone, a team on one machine, a company's server | `docs/editor`, step 7's words |
+| Help | the editor, tool by tool | `docs/editor`, which is written already |
+| API | scripts, plugins, the host's commands | made from the code, never by hand; every example a page the checks open (D10) |
+| Examples | projects to open and take apart | the blank template and the playgrounds |
+
+- The help inside the app and on the site are one text, so they cannot disagree.
+- The pages for scripts begin with step 8 and those for plugins with step 9, as each is built. The site gathers them.
+- *To settle when it starts:* whether to research it first and from which sources, its name and address, where it is hosted, and what makes the pages. Kobina is asked then.
+
 ## 4. The plan
 
 | Step | What | Size | Done when |
@@ -413,6 +435,7 @@ npm run check
 | **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |
 | **9** | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |
 | **10** | **Give it out.** Signing, updates, installers | M | a fresh Mac and a fresh Windows PC install and update it |
+| **11** | **The website and its docs** (D12) | L | somebody who has never seen Clay goes from the front page to a project of their own, and finds the call they need, without asking anybody |
 
 Steps 0, 1 and 2 do not wait for each other. 4 comes before 7 and 9 because both stand on operations; 3 needs 1; 6 needs 5.
 

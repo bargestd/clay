@@ -8,12 +8,14 @@ import { host } from '../host';
 import { menuAt } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
 import { colourOf, goTo, letters, startOver } from './over';
-import { again, ask, join, myRole, nameOf, sayNo, thingOf, useRoom, type Draft, type Note, type Person } from './room';
+import { again, ask, join, myRole, nameOf, sayNo, thingOf, useRoom, type Draft, type Note, type Person, type Role } from './room';
 import './live.css';
 
 const TABS = ['People', 'Blocks', 'Waiting', 'History'] as const;
 type Tab = typeof TABS[number];
-const ROLES = { viewer: 'Looks', builder: 'Builds', admin: 'Runs it with you', owner: 'Owner' } as const, RANK = { viewer: 0, builder: 1, admin: 2, owner: 3 } as const;
+const ROLES = { viewer: 'Viewer', builder: 'Builder', admin: 'Admin', super: 'Super admin' } as const, RANK = { viewer: 0, builder: 1, admin: 2, super: 3 } as const;
+/** what somebody of this role may make another */
+const mayGive = (r: Role) => (Object.keys(ROLES) as Role[]).filter((k) => RANK[k] < 2 || r === 'super').map((k) => <option key={k} value={k}>{ROLES[k]}</option>);
 const ago = (t: number): string => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 const who = (id: string | null): string => { const n = nameOf(id); return n[0].toUpperCase() + n.slice(1); };
 /** done, or said why not */
@@ -23,8 +25,10 @@ const Face = ({ p, click }: { p: Person; click?: () => void }) => (
   <button type="button" className={`lv-face ${p.here ? '' : 'off'}`} style={{ '--who': colourOf(p.id) } as React.CSSProperties} aria-label={`${p.name}${click ? ': go to where they are' : ''}`} onClick={click} title={p.name}>{letters(p)}</button>);
 
 function People() {
-  const s = useRoom(), role = myRole(), [name, setName] = useState(''), [as, setAs] = useState<'viewer' | 'builder' | 'admin'>('builder'), [link, setLink] = useState<{ name: string; address: string } | null>(null), [busy, setBusy] = useState(false);
+  const s = useRoom(), role = myRole(), [name, setName] = useState(''), [as, setAs] = useState<Role>('builder'), [link, setLink] = useState<{ name: string; address: string } | null>(null), [busy, setBusy] = useState(false);
   const mine = s.people[s.me], [own, setOwn] = useState<string | null>(null);
+  // (nobody changes or takes out their equals, but for whoever is at the machine itself)
+  const over = (p: Person) => p.id !== s.me && p.id !== 'owner' && RANK[role] >= 2 && (RANK[p.role] < RANK[role] || s.me === 'owner');
   const invite = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
@@ -34,10 +38,10 @@ function People() {
   const rename = () => { const n = own?.trim(); setOwn(null); if (n && n !== mine?.name) void go(ask('name', { name: n }).then(() => localStorage.setItem('clay.name', n))); };
   return <>
     {!s.on && <p>Only you are in this project. Invite somebody, and from then on it is saved as you both work.</p>}
-    {role === 'owner' && <Reach />}
+    {(!s.on || s.me === 'owner') && <Reach />}
     {RANK[role] >= 2 && <form className="lv-form" onSubmit={(e) => { e.preventDefault(); void invite(); }}>
       <input value={name} maxLength={40} placeholder="Their name" aria-label="Name of who to invite" onChange={(e) => setName(e.target.value)} />
-      <select value={as} aria-label="What they may do" onChange={(e) => setAs(e.target.value as typeof as)}><option value="viewer">Looks</option><option value="builder">Builds</option>{role === 'owner' && <option value="admin">Runs it</option>}</select>
+      <select value={as} aria-label="What they may do" onChange={(e) => setAs(e.target.value as typeof as)}>{mayGive(role)}</select>
       <button type="submit" className="fr-go" disabled={!name.trim() || busy}>Invite</button>
     </form>}
     {link && <div className="lv-link"><p>The way in for {link.name}. It is shown this once: whoever has it comes in as {link.name}.{link.address.startsWith('clay:') ? ' They paste it where Clay lists their projects.' : ''}</p>
@@ -48,12 +52,13 @@ function People() {
         <Face p={p} click={s.at[p.id] ? () => goTo(p.id) : undefined} />
         {p.id === s.me ? <input value={own ?? p.name} maxLength={40} aria-label="Your name" onChange={(e) => setOwn(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           : <span>{p.name}</span>}
-        <small>{p.id === s.me ? 'you' : p.here ? 'here' : ago(p.seen)} · {ROLES[p.role]}</small>
-        {RANK[role] >= 2 && RANK[p.role] < RANK[role] && <Sure label="Take out" again="Take out for good" run={() => void go(ask('expel', { id: p.id }))} />}
+        <small>{p.id === s.me ? 'you' : p.here ? 'here' : ago(p.seen)}{over(p) ? '' : ` · ${ROLES[p.role]}`}</small>
+        {over(p) && <select value={p.role} aria-label={`What ${p.name} may do`} onChange={(e) => void go(ask('role', { id: p.id, role: e.target.value }))}>{mayGive(role)}</select>}
+        {over(p) && <Sure label="Take out" again="Take out for good" run={() => void go(ask('expel', { id: p.id }))} />}
       </div>))}
   </>;
 }
-/** the owner's switch: this machine reached from others, by who is invited */
+/** the switch of whoever is at the machine the project is on: that machine reached from others, by who is invited */
 function Reach() {
   const [s, setS] = useState<{ on: boolean; at: string } | null>(null), [busy, setBusy] = useState(false);
   useEffect(() => { void fetch('/__share').then(async (r) => { if (r.ok) setS(await r.json() as { on: boolean; at: string }); }).catch(() => {}); }, []);

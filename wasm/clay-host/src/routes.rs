@@ -2,7 +2,7 @@
 //! apart: tools/host/samecheck.mjs asks both the same things and holds the answers and the files against each other.
 use crate::door::Door;
 use crate::far::Far;
-use crate::files::{below, give, whole, write_onto};
+use crate::files::{below, drop_onto, give, whole, write_onto};
 use crate::helper::Helper;
 use crate::http::{decode, Done, Req, Res};
 use crate::json::{self, quote, J};
@@ -49,6 +49,8 @@ impl Host {
             Some(&"__clay") => true,
             Some(&"__watch") => r.q("p").as_deref() == Some(project),
             Some(&"__live") => p.get(1) == Some(&project),
+            // (a script runs on the machine of everybody who opens the project: admins and super admins write them, the others use them)
+            Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
             Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
             Some(f) => !f.starts_with("__"),
             None => true,
@@ -201,6 +203,7 @@ impl Host {
             };
         };
         let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
+        if rest.first().is_some_and(|f| f == "scripts") { return self.scripts(r, &at, &rest[1..]); }
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
         if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
         if r.reads() {
@@ -217,6 +220,30 @@ impl Host {
             "DELETE" if !model.is_empty() => self.drop_model(&at.join("world.json"), &at.join("assets"), model),
             _ => no(405, ""),
         }
+    }
+    /** a project's scripts: GET the list, and each: GET, POST and DELETE onto the version it was read at (`x-onto`; none for a new one).
+     *  Who may was settled at the door (`for_guests`) */
+    fn scripts(&self, r: &Req, at: &Path, rest: &[String]) -> Said {
+        if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
+        let dir = at.join("scripts");
+        let [name] = rest else {
+            if !rest.is_empty() { return no(404, "no such file"); }
+            if !r.reads() { return no(405, ""); }
+            let mut l: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| is_script(n)).collect();
+            l.sort();
+            return Ok(Res::json(200, format!("[{}]", l.iter().map(|n| quote(n)).collect::<Vec<_>>().join(","))).with("Cache-Control", "no-store"));
+        };
+        if !is_script(name) { return no(400, "a script's name is small letters, figures and dashes, and ends in .js"); }
+        if r.reads() { return match below(at, &format!("scripts/{name}")) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") }; }
+        if r.body.len() > 1 << 20 { return no(413, "a script is a megabyte at most"); }
+        let onto = r.head("x-onto").unwrap_or("?");
+        let done = match r.method.as_str() {
+            "POST" if std::str::from_utf8(&r.body).is_err() => return no(400, "not text"),
+            "POST" => write_onto(&dir.join(name), onto, &r.body),
+            "DELETE" => drop_onto(&dir.join(name), onto),
+            _ => return no(405, ""),
+        };
+        match done { Ok(true) => Ok(Res::new(200, "ok")), Ok(false) => no(409, "changed by somebody else since"), Err(e) => Err(io_err(e)) }
     }
     /** a new project from the template, in a folder named after it */
     fn make(&self, dir: &Path, name: &str) -> Said {
@@ -280,6 +307,7 @@ fn is_world(j: &J) -> bool { j.get("v").is_some_and(|v| v.is(1.0)) && ["settings
 fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') }
 pub fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
 fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
+fn is_script(s: &str) -> bool { s.strip_suffix(".js").is_some_and(|n| is_id(n)) }
 /** small letters and figures, everything else between them a dash */
 fn dashed(s: &str, most: usize) -> String {
     let mut o = String::new();

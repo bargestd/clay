@@ -112,7 +112,7 @@ try {
   check(await a.at('asset:one') === '0,20', 'and never moved for who holds it');
   await b.share(); await b.tab('Waiting'); check(await until(async () => await b.page.getByRole('button', { name: 'Try again' }).count() === 1), 'it is kept as a draft'); await b.shot('3-draft');
   await b.tab('Blocks'); await wait(300); await b.shot('4-blocks');
-  await a.tab('Blocks'); const mine = a.page.locator('[data-block-key].held', { hasText: 'O' }).first(); await mine.click(); await a.page.getByRole('menuitem', { name: /Let go/ }).click();
+  await a.tab('Blocks'); const mine = a.page.locator('[data-block-key].held', { hasText: 'SA' }).first(); await mine.click(); await a.page.getByRole('menuitem', { name: /Let go/ }).click();
   check(await until(async () => await b.page.locator('[data-block-key].held').count() === 1), 'let go of on the map of blocks');
   await b.tab('Waiting'); await b.page.getByRole('button', { name: 'Try again' }).click(); check(await a.sees('asset:one', '90,90'), 'tried again, the draft goes in');
   await same('after a refusal'); await a.tab('History'); await wait(300); await a.shot('5-history'); await a.page.keyboard.press('Escape'); await b.page.keyboard.press('Escape');

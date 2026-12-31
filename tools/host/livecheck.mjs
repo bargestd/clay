@@ -1,6 +1,7 @@
 // Several people in one project on clay-host: what each may do and reach, who holds what, that all of them end with the same world,
 // and that it is all there after a restart. On a project of its own; no page.   node tools/host/livecheck.mjs [--build]
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -58,6 +59,17 @@ try {
   check((await fetch(ama.address, { redirect: 'manual' })).status === 302 && (await fetch(ama.address.replace(/.{4}$/, 'aaaa'), { redirect: 'manual' })).status !== 302, 'the invitation opens the page, and no other does');
   check(await code(boss, '/__projects/two-hands/world.json', post(JSON.stringify(file()))) === 423, 'while it is open together nothing else saves over it');
   check((await invite('X', 'viewer', ama)).code === 403, 'a builder invites nobody');
+  const root = await invite('Esi', 'super'), adm = await invite('Kwame', 'admin', root); await Promise.all([root.listen(), adm.listen()]);
+  check(adm.id && (await adm.do('role', { id: yaw.id, role: 'admin' })).code === 403 && (await adm.do('expel', { id: root.id })).code === 403 && (await invite('X', 'super', adm)).code === 403, 'a team has more than one super admin; an admin makes no admins and takes out no super admin');
+  check((await root.do('role', { id: adm.id, role: 'viewer' })).code === 200 && (await invite('X', 'viewer', adm)).code === 403 && await until(() => boss.told.some((t) => t.person?.id === adm.id && t.person.role === 'viewer')), 'a role is changed while they are in, and holds from then on');
+  const put = (who, name, text, onto = '', method = 'POST') => who.ask(`/__projects/two-hands/scripts/${name}`, { method, body: method === 'POST' ? text : undefined, headers: { 'x-onto': onto } }).then((r) => r.status), sum = (t) => createHash('sha256').update(t).digest('hex');
+  await root.do('role', { id: adm.id, role: 'admin' });
+  check(await put(ama, 'lamp.js', 'a') === 403 && await put(yaw, 'lamp.js', 'a') === 403 && await put(ama, '../scripts/lamp.js', 'a') === 403 && await put(ama, '%2e%2e/scripts/lamp.js', 'a') === 403 && (await ama.ask('/__projects/two-hands/%73cripts/lamp.js', post('a'))).status === 403, 'a script is written by no builder and no viewer, however the address is spelt');
+  check(await put(adm, 'lamp.js', 'a') === 200 && await put(root, 'lamp.js', 'b', sum('a')) === 200 && await put(boss, 'fan.js', 'c') === 200, 'an admin and a super admin write them');
+  check((await (await ama.ask('/__projects/two-hands/scripts')).json()).join() === 'fan.js,lamp.js' && await (await yaw.ask('/__projects/two-hands/scripts/lamp.js')).text() === 'b', 'everybody has those that are there');
+  check(await put(adm, 'lamp.js', 'z', sum('a')) === 409 && await put(adm, 'Bad Name.js', 'z') === 400 && await put(adm, 'x.html', 'z') === 400, 'never over what somebody else changed since, nor under any name');
+  check(await put(ama, 'fan.js', '', sum('c'), 'DELETE') === 403 && await put(adm, 'fan.js', '', sum('c'), 'DELETE') === 200 && await code(ama, '/__projects/two-hands/scripts/fan.js') === 404, 'and taken out by an admin alone');
+  check((await root.do('expel', { id: 'owner' })).code === 404 && (await boss.do('expel', { id: root.id })).code === 200 && (await boss.do('expel', { id: adm.id })).code === 200, 'nobody takes out whoever is at the machine itself, who can take out anybody');
 
   // claims
   const a1 = await ama.edit('hut', 10);

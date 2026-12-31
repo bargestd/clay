@@ -58,6 +58,12 @@ pub fn whole(p: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 /** one at a time, so that two Saves at once cannot both pass */
 static SAVING: Mutex<()> = Mutex::new(());
+/** taken out, if it is still that version */
+pub fn drop_onto(p: &Path, onto: &str) -> io::Result<bool> {
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+    if sha256::hex(&fs::read(p)?) != onto { return Ok(false); }
+    fs::remove_file(p).map(|_| true)
+}
 /** written if the file is still the version the page read (its SHA-256, or nothing for no file): false when it is another by now */
 pub fn write_onto(p: &Path, onto: &str, bytes: &[u8]) -> io::Result<bool> {
     let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());

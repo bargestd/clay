@@ -13,7 +13,7 @@ import { accraModules, type AccraModule } from '../accra';
 import { host } from '../host';
 import { applyLayout, saveLayout } from '../layout';
 
-export type Role = 'viewer' | 'builder' | 'admin' | 'owner';
+export type Role = 'viewer' | 'builder' | 'admin' | 'super';
 export interface Person { id: string; name: string; role: Role; here: boolean; seen: number }
 export interface Claim { key: string; holder: string | null; number: number; since: number }
 interface Changed { path: (string | { by: string; id: string | number })[]; was?: unknown; now?: unknown }
@@ -40,7 +40,7 @@ interface RoomState {
 export const useRoom = create<RoomState>(() => ({ can: false, on: false, link: 'away', me: '', people: {}, claims: {}, waiting: [], at: {}, refused: 0, sending: false }));
 const set = useRoom.setState, get = useRoom.getState, say = (t: string): void => useEditor.getState().setStatus(t);
 export const nameOf = (id: string | null): string => (id === null ? 'nobody' : id === get().me ? 'you' : id === 'file' ? 'the file' : get().people[id]?.name ?? 'somebody who has left');
-export const myRole = (): Role => get().people[get().me]?.role ?? 'owner';
+export const myRole = (): Role => get().people[get().me]?.role ?? 'super';
 
 // ---- the room asked
 export class Refused extends Error { constructor(readonly why: No) { super(sayNo(why)); } }

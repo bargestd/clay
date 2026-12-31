@@ -121,3 +121,12 @@ Not built: a long road claimed a stretch at a time; only the part of an edit ins
 TypeScript left: the switch and the paste box.
 Not done: two real machines; Windows and Linux; a limit for each address that knocks (three hundred silent ones hold the places for other machines for ten seconds; the owner's own pages go on).
 Next: step 8, scripts on blocks.
+
+## Roles for any team
+
+There is no owner any more: viewer, builder, admin, super admin, as many of each as a team likes, changed from People under Share. Whoever is at the machine itself is a super admin nobody can take out. Admins and super admins will add scripts, builders use them. The website and its docs are step 11 of the plan (D12).
+
+## Step 8, scripts: where they are kept
+
+A project's scripts are files in its `scripts` folder, read by everybody in it and written by admins and super admins only; the host decides that before a request is read (`for_guests`), and never saves one over a version somebody else changed. Proof: `tools/host/livecheck.mjs`.
+Not built yet: running them, putting one on a thing or a block, Play in a project of your own (which has none today), a window to write them in, and the page that teaches them.
