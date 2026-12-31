@@ -42,6 +42,19 @@ if (process.argv[1] === import.meta.filename) {
       if (!git('branch', '-r', '--contains', at).includes('origin/main')) throw new Error('this commit is not on GitHub yet: push it first');
     }
     writeFileSync(join(OUT, 'latest.json'), l.text); writeFileSync(join(OUT, 'latest.json.sig'), l.sig); console.log(l.text);
-    if (what === 'publish') execFileSync('gh', ['release', 'create', `v${VERSION}`, '--repo', REPO, '--target', at, '--title', `Clay ${VERSION}`, '--notes', notes || `Clay ${VERSION}`, ...files.map((a) => a.dmg), join(OUT, 'latest.json'), join(OUT, 'latest.json.sig')], { stdio: 'inherit' });
+    if (what === 'publish') {
+      // (a slow line drops: everything goes one by one into a draft nobody sees, what is there already is not sent again, and it is public only when whole)
+      const v = `v${VERSION}`, gh = (...a) => execFileSync('gh', a, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(), all = [...files.map((a) => a.dmg), join(OUT, 'latest.json'), join(OUT, 'latest.json.sig')].sort((a, b) => statSync(a).size - statSync(b).size);
+      const stands = () => { try { return JSON.parse(gh('release', 'view', v, '--repo', REPO, '--json', 'isDraft,assets')); } catch (e) { if (/release not found/.test(e.stderr)) return null; throw e; } };
+      const there = stands(); if (there && !there.isDraft) throw new Error(`${VERSION} is out already: a new one needs a new version`);
+      if (!there) gh('release', 'create', v, '--draft', '--repo', REPO, '--target', at, '--title', `Clay ${VERSION}`, '--notes', notes || `Clay ${VERSION}`);
+      else gh('release', 'edit', v, '--repo', REPO, '--target', at, ...(notes ? ['--notes', notes] : []));
+      const digest = (f) => `sha256:${createHash('sha256').update(readFileSync(f)).digest('hex')}`, left = () => { const l = stands().assets; return all.filter((f) => !l.some((a) => a.name === basename(f) && a.state === 'uploaded' && a.digest === digest(f))); };
+      for (let n = 1, l = left(); l.length; l = left(), n++) {
+        if (n > 8) throw new Error(`the line keeps dropping. ${l.length} are left; publish again goes on from here`);
+        for (const f of l) { const t = Date.now(); try { gh('release', 'upload', v, f, '--clobber', '--repo', REPO); console.log(`sent ${basename(f)} in ${Math.round((Date.now() - t) / 1000)} s`); } catch (e) { console.log(`${basename(f)} did not get there: ${String(e.stderr || e.message).trim().split('\n')[0]}`); } }
+      }
+      gh('release', 'edit', v, '--repo', REPO, '--draft=false', '--latest'); console.log(`Clay ${VERSION} is out`);
+    }
   } else console.log('key, list or publish');
 }

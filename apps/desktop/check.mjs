@@ -13,6 +13,8 @@ const { _electron } = await import(join(TREE, 'node_modules/playwright/index.mjs
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f()) return true; await wait(200); } return false; };
+// (behind a locked screen a Mac fills no screen and puts web views to sleep: four checks failed so on 31 Dec with nothing wrong in the apps)
+if (process.platform === 'darwin' && /"CGSSessionScreenIsLocked"\s*=\s*Yes/.test(execFileSync('ioreg', ['-n', 'Root', '-d1']).toString())) { console.log('the screen is locked: unlock it and check again'); process.exit(2); }
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'clay-desktop-')));
 /** a project somewhere on the disk, not in Clay's own folder */
 const project = (name) => { const at = join(tmp, name); cpSync(join(TREE, 'templates/blank'), at, { recursive: true }); mkdirSync(join(at, 'assets')); const f = join(at, 'clay.project.json'); writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), name }, null, 2)); return at; };
