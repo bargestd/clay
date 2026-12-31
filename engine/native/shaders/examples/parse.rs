@@ -1,0 +1,1 @@
+fn main() { let (mut ok, mut bad) = (0, 0); for f in std::env::args().skip(1) { match clay_shaders::tree::parse(&std::fs::read_to_string(&f).unwrap()) { Ok(_) => ok += 1, Err(e) => { bad += 1; if bad < 12 { println!("{f}: {e}"); } } } } println!("{ok} read, {bad} not"); }

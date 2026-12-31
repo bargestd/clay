@@ -1,6 +1,6 @@
 # Build targets
 
-Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Steps A and B are built** (31 Dec 2026, below); the Windows game has not yet been opened on a Windows PC. The rest is not built.
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Steps A and B are built, and the trial of step C is run** (31 Dec 2026, below); the Windows game has not yet been opened on a Windows PC, and the trial was not run on one. The rest is not built.
 
 Reports, with a link for each claim and what could not be established: [consoles and desktops](01-consoles-and-desktops.md), [our own code, counted](02-our-own-code.md), [how engines declare and build targets](03-how-engines-do-targets.md), [drawing without a browser](04-drawing-without-a-browser.md).
 
@@ -81,6 +81,44 @@ Sizes are guesses. C is the one to spend before promising D or E.
 - The window and the game's files are the Mac's own. For Intel and AMD PCs (x64); an ARM PC runs it through Windows' own translation, not tried.
 - Proof: `tools/host/wincheck.mjs`. **Not proved: that it opens.** No Windows PC here.
 - **Not yet**: an installer, a signature, an icon of the project's own.
+
+## Step C, the trial, as built (31 Dec 2026)
+
+One real frame of the city is taken down whole in the browser: every draw with its state, buffers, textures and shaders. The same frame is then drawn three ways: by its own WebGL calls in Chrome, by Rust (wgpu) in Chrome over WebGPU, and by the same Rust with no browser. All three do the same work, so what differs is the road to the graphics card.
+
+- **Where**: `engine/native`, a workspace of its own. `shaders` writes our GLSL again as WGSL, `replay` draws the frame, `tools` records, compares and times. Nothing of it is in the game.
+- **Shaders**: all 95 programs of the first frame recorded (High, Makola) came out as WGSL that wgpu's own checker accepts, about a second for the lot. None was rewritten by hand.
+- **The pictures**, against today's, at two places on each preset (share of pixels within 2 steps of 255; share off by more than 8):
+
+  | | Chrome WebGPU, street | Native, street | Chrome WebGPU, Makola | Native, Makola |
+  |---|---|---|---|---|
+  | Low | 100.00%; 0.000% | 98.14%; 0.034% | 100.00%; 0.000% | 99.94%; 0.001% |
+  | Medium | 99.98%; 0.005% | 98.14%; 0.036% | 99.90%; 0.014% | 99.66%; 0.008% |
+  | High | 99.60%; 0.091% | 95.98%; 0.232% | 99.84%; 0.020% | 99.29%; 0.053% |
+  | Ultra | 99.61%; 0.086% | 94.03%; 0.391% | 99.78%; 0.024% | 98.83%; 0.081% |
+
+  Why native is a little further off than the same code in Chrome was not found.
+- **The times** (`tools/race.mjs`, uncapped, in turns, 4 rounds of 100 frames, two frames on their way at most; Apple M3 Pro, headless Chromium). Middle frame, ms:
+
+  | | Today's calls (WebGL) | The same in Chrome over WebGPU | Native |
+  |---|---|---|---|
+  | Low, street | 2.49 | 1.80 | 1.48 |
+  | Low, Makola | 2.68 | 2.00 | 1.80 |
+  | Medium, street | 2.60 | 1.90 | 1.92 |
+  | Medium, Makola | 2.76 | 3.00 | 2.90 |
+  | High, street | 9.95 | **7.50** | 8.40 |
+  | High, Makola | 10.14 | **8.10** | 9.39 |
+  | Ultra, street | 22.43 | **18.10** | 19.58 |
+  | Ultra, Makola | 25.84 | **20.90** | 22.78 |
+
+- **What they say**: on High and Ultra, WebGPU in the browser takes 19 to 25% off today's frame; native takes 7 to 16% off, so it is the slower of the two there. On Low native is ahead, by 0.2 to 0.3 ms. On Medium the two are level, and at Makola neither beats today's.
+- **The processor** (all processes, a frame on High): 13 to 14 ms with today's calls, 4.9 over WebGPU, 3.2 to 3.3 native. Part of today's is waiting, not work.
+- **Native's frames are the evenest**: on High, 99 in 100 come within 0.2 ms of the middle one; 0.5 to 1.2 ms over WebGPU, 1.3 to 1.8 with today's calls.
+- **Why native is slower than Chrome on High and Ultra was not found.** On High at Makola most of the gap is in the main picture's pass. Metal's language version, its fast maths and its strict-position setting, wgpu's own checks and the number of vertex buffers were tried: none explains it.
+- **Recommended**: no native renderer for Mac and Windows now. The gain is WebGPU's, and a player gets it in the browser and in the shell. If the renderer is moved, it is moved to WebGPU and WGSL, which is also the first half of the way to a console. How much of the 19 to 25% is left with the game's own work in the frame is not known. Kobina's call, open.
+- **What the replay leaves out**: a few buffer updates, one copy and one set of smaller texture levels in the middle of Ultra's frame at Makola.
+- **What it does not show**: the game's own work each frame (three.js, streaming, simulation), since the frame is a recording; a moving camera; Windows, as there is no PC here.
+- **First start**: 40 s once, while the Mac compiled 105 pipelines one after another. Later starts took 0.4 to 3 s. A real renderer would have to compile ahead.
 
 ## His calls (Kobina, 31 Dec 2026)
 

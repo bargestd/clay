@@ -1,0 +1,7 @@
+# Drawing without a browser, on trial (docs/research/targets). A workspace of its own: what it stands on (wgpu) is for this alone, as yet.
+[workspace]
+resolver = "2"
+members = ["shaders", "replay"]
+
+[profile.release]
+debug = 1

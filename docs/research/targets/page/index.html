@@ -22,11 +22,16 @@ code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overfl
 .t{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:14px 0}.t div{background:#222;border-radius:8px;padding:14px}.t b{display:block;font-weight:500}.t span{font-size:13px;color:#9a9a9a}.t div[data-on="1"]{background:#ececec}.t div[data-on="1"] b{color:#191919}.t div[data-on="1"] span{color:#555}
 </style></head><body><main>
 <h1>Build targets</h1>
-<p>What a Clay project can be built for, and what it takes to reach Mac, Windows, Xbox and PS5. 31 Dec 2026. The web export (step A) and the Mac and Windows apps (step B) are built; the Windows one has not been opened on a PC yet. The rest is not built.</p>
+<p>What a Clay project can be built for, and what it takes to reach Mac, Windows, Xbox and PS5. 31 Dec 2026. The web export (step A) and the Mac and Windows apps (step B) are built; the Windows one has not been opened on a PC yet. The trial (step C) is run, on a Mac only. The rest is not built.</p>
 <p>Mac and Windows can be reached soon, with the picture we have. Xbox and PS5 need a new renderer that does not stand on a browser. That is the largest piece of work in the whole plan, so we would try one view first and decide on its numbers.</p>
 
 <h2>Try it: pick a way, see what it reaches</h2>
 <div class="bar" id="ways"></div><div class="t" id="reach" aria-live="polite"></div><div id="say"></div>
+
+<h2>The trial: one frame, drawn three ways</h2>
+<p>The same recorded frame of the city, the same work each time. Milliseconds a frame on an M3 Pro, lower is better.</p>
+<div class="wrap"><table><tr><th>View</th><th>Today (WebGL)</th><th>WebGPU in Chrome</th><th>No browser (Rust)</th></tr><tr><td>Low, street</td><td>2.49</td><td>1.80</td><td>1.48</td></tr><tr><td>Low, Makola</td><td>2.68</td><td>2.00</td><td>1.80</td></tr><tr><td>Medium, street</td><td>2.60</td><td>1.90</td><td>1.92</td></tr><tr><td>Medium, Makola</td><td>2.76</td><td>3.00</td><td>2.90</td></tr><tr><td>High, street</td><td>9.95</td><td>7.50</td><td>8.40</td></tr><tr><td>High, Makola</td><td>10.14</td><td>8.10</td><td>9.39</td></tr><tr><td>Ultra, street</td><td>22.43</td><td>18.10</td><td>19.58</td></tr><tr><td>Ultra, Makola</td><td>25.84</td><td>20.90</td><td>22.78</td></tr></table></div>
+<p>On High and Ultra the gain comes from WebGPU, not from leaving the browser. So we recommend no native renderer for Mac and Windows now; if the renderer moves, it moves to WebGPU. The game's own work each frame is not in these times, and Windows was not tried.</p>
 
 <h2>What stands in the way today</h2>
 <p>Counted in our code on 31 Dec. Open a line for the detail.</p><div id="knots"></div>
@@ -43,7 +48,7 @@ code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overfl
 </main><script>
 const a=(t,u)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
 const WAYS=[
-["Today's page in a shell","Weeks. The same code and the same picture. It stops at the desktop.",{Web:"as now",Mac:"yes",Windows:"yes, built and tried on a Windows PC","Xbox":0,"PS5":0}],
+["Today's page in a shell","Weeks. The same code and the same picture. It stops at the desktop.",{Web:"as now",Mac:"yes",Windows:"yes, not opened on a PC yet","Xbox":0,"PS5":0}],
 ["three.js's new renderer","Every shader is rewritten, and consoles are still not reached. Its own manual calls it experimental.",{Web:"yes",Mac:"in a shell",Windows:"in a shell","Xbox":0,"PS5":0}],
 ["One renderer in Rust (wgpu)","Many months. One renderer for all, but each console needs a private part that nobody gives out.",{Web:"yes",Mac:"yes",Windows:"yes, its speed to be proved","Xbox":"with a private part","PS5":"with a private part"}],
 ["A graphics layer all our own","The most work and the most control. What the largest studios have.",{Web:"one more part to write",Mac:"yes",Windows:"yes","Xbox":"with a private part","PS5":"with a private part"}]];

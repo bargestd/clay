@@ -1,0 +1,10 @@
+[package]
+name = "clay-shaders"
+version = "0.1.0"
+edition = "2021"
+description = "Our shaders as the browser has them (GLSL ES 3.00, three.js's chunks put in) written again in WGSL, with where each of their values goes"
+license = "MIT"
+publish = false
+
+[dev-dependencies]
+naga = { version = "31.0.1", features = ["wgsl-in", "msl-out"] }

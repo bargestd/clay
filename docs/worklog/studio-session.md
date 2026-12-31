@@ -254,3 +254,13 @@ TypeScript and JavaScript left: the game's window (Electron's own calls) and the
 - **Not opened on Windows.** A test game to try is made in `apps/desktop/out/Clay test for Windows.zip` (not in git).
 
 Next: the Windows game opened on a PC. Then step C, the trial of one view (wgpu: a download, to ask for).
+
+## One view drawn without a browser: the trial (31 Dec 2026)
+
+- **Build targets, step C** ([as built, with the pictures compared](../research/targets/README.md)): `engine/native`. wgpu was downloaded with Kobina's yes. Reused: `clay-host`, the places of `tools/perf/waste.mjs`, the browser of `tools/lib.mjs`.
+- **Wrong on the way, and found only by laying the pictures on each other**: the sun's shadow map was not bound (a list of one, named without its `[0]`); Chrome's WebGPU drew nothing at first (it takes 8 vertex buffers, six programs used more) while its time looked splendid; source and destination of the blending were swapped, which showed on the street and not at Makola; Low's edge smoothing was missing. **Times taken before these were put right are thrown away.**
+- A `flat` value is the last corner's in WebGL and the first one's in WebGPU: the triangles are turned round by one corner at load.
+- **Result**: Chrome over WebGPU takes 19 to 25% off High's and Ultra's frame, native 7 to 16%. The gain is WebGPU's, not the missing browser's.
+- Run: `node engine/native/tools/record.mjs --to=<folder>`, `page.mjs`, `hold.py`, and `race.mjs` for the times.
+
+JavaScript left: the recorder (it hooks the page's own WebGL calls) and the tools that open browsers. Python: the picture comparison, a tool.
