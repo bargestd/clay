@@ -178,6 +178,8 @@ impl Doc {
     /** saved elsewhere */
     pub fn settled(&mut self) { self.base = self.now.clone(); }
 
+    /** what this copy holds now */
+    pub fn held(&self) -> &N { &self.now }
     pub fn text(&self) -> String { file_text(&self.now, None) }
     pub fn part_text(&self, path: &[Step]) -> Option<String> { part(&self.now, path).map(|n| n.string()) }
     pub fn ops(&self, after: u32) -> impl Iterator<Item = &Op> { self.log.iter().filter(move |o| o.seq > after) }

@@ -1,0 +1,10 @@
+[package]
+name = "clay-live"
+version = "0.1.0"
+edition = "2021"
+description = "Several people in one project at once: who holds which block or thing, who may do what, edits in one order, what was refused and kept, and the history (docs/research/studio D3, D4). It knows nothing of networks or clocks: clay-host gives it both"
+license = "MIT"
+publish = false
+
+[dependencies]
+clay-doc = { path = "../clay-doc" }
