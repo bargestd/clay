@@ -44,13 +44,13 @@ Cost on each preset: none. A target is a choice in a file and work at build time
 
 Sizes are guesses. C is the one to spend before promising D or E.
 
-## Still his call
+## His calls (Kobina, 31 Dec 2026)
 
-1. Which targets first (recommended: web, Mac and Windows in the shell).
-2. Whether the native renderer is tried (recommended: the trial, C, then decide on its numbers).
-3. The one language for shaders if it goes ahead (recommended: WGSL, which our water already uses).
-4. Which console first (recommended: Xbox).
-5. When the trial starts (recommended: after A and B).
+1. First: web, Mac and Windows, in the shell.
+2. The native renderer: try one view (step C), then decide on its numbers.
+3. If it goes ahead, one language for all shaders: WGSL.
+4. First console: Xbox.
+5. The trial starts after A and B.
 
 ## Not known
 
