@@ -27,6 +27,11 @@ export interface Gizmo {
 export interface AccraModule extends EditorModule {
   /** entities this module puts in the scene graph when the editor first opens (the sky, the structures…) */
   seed?(): EntityBase[];
+  /** the rows the world as it now stands gives, and nothing else done: for what other people change while this page is open
+   *  (src/editor/live/room.ts). None: `seed`, where that does nothing else either */
+  rows?(): EntityBase[];
+  /** others' changes are in the rows: what this module keeps beside them is put in the world's order, `ids` */
+  laid?(ids: string[]): void;
   /** make the game show this entity as it now is (it changed, was added, or came back with an undo); `prev` is
    *  what it was. Must be idempotent and cheap: a slider calls it on every move */
   apply?(e: EntityBase, prev: EntityBase | undefined): void;

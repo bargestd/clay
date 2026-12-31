@@ -178,6 +178,62 @@ impl Doc {
     /** saved elsewhere */
     pub fn settled(&mut self) { self.base = self.now.clone(); }
 
+    // ---- several at once: `base` is the world as the room has told it, `now` that with this page's own on top
+    /** this page's own that the room has not said back yet, thing by thing */
+    pub fn mine(&self) -> Vec<Change> {
+        let mut l = vec![];
+        diff(Some(&self.base), Some(&self.now), &mut vec![], true, &mut l);
+        l.retain(|c| !self.is_noise(c));
+        l
+    }
+    fn is_noise(&self, c: &Change) -> bool {
+        if self.noise.is_empty() { return false; }
+        let mut p = String::new(); path_text(&c.path, &mut p);
+        self.noise.get(&p).is_some_and(|n| same_opt(n.as_ref(), c.now.as_ref()))
+    }
+    /** (only the order of a list changed here is let go: laid as a whole list it would put back what others have changed in it) */
+    fn on_top(&self) -> Vec<Change> {
+        let mut l = vec![];
+        diff(Some(&self.base), Some(&align(&self.base, &self.now, 3)), &mut vec![], true, &mut l);
+        l.retain(|c| !self.is_noise(c));
+        l
+    }
+    fn put_on(&mut self, mine: &[Change]) {
+        self.now = self.base.clone();
+        for c in mine { lay(&mut self.now, &c.path, c.now.as_ref(), c.after.as_ref(), c.bare); }
+    }
+    /** an edit as the room put it in the order. `own`: this page's, come back; what was done to the same things since stays */
+    pub fn hear(&mut self, by: &str, step: u32, label: &str, l: &[Change], own: bool) {
+        let mine = if own { vec![] } else { self.on_top() };
+        let mut did = vec![];
+        for c in l {
+            let was = part(&self.base, &c.path).cloned();
+            lay(&mut self.base, &c.path, c.now.as_ref(), c.after.as_ref(), c.bare);
+            did.push(Change { was, ..c.clone() });
+        }
+        if own { self.now = align(&self.base, &self.now, 3); return; }
+        self.noise.retain(|p, _| { let p = path_of(p); !l.iter().any(|c| touch(&p, &c.path)) });
+        self.put_on(&mine);
+        self.note(by, step, label, did);
+    }
+    /** the room given whole again (after being away): this page's own on top of it */
+    pub fn whole(&mut self, text: &str) {
+        let mine = self.on_top();
+        self.base = Arc::new(parse_file(text));
+        self.noise.clear();
+        self.put_on(&mine);
+    }
+    /** the room said no to these: as it has them again */
+    pub fn back(&mut self, l: &[Change]) {
+        let mut mine = self.on_top();
+        mine.retain(|m| !l.iter().any(|c| touch(&m.path, &c.path)));
+        self.put_on(&mine);
+    }
+    /** what differs beside these (a field the editor's rows write another way) is nobody's work */
+    pub fn quiet(&mut self, keep: &[Change]) {
+        for c in self.mine() { if !keep.iter().any(|k| touch(&k.path, &c.path)) { let mut p = String::new(); path_text(&c.path, &mut p); self.noise.insert(p, c.now); } }
+    }
+
     /** what this copy holds now */
     pub fn held(&self) -> &N { &self.now }
     pub fn text(&self) -> String { file_text(&self.now, None) }

@@ -1,0 +1,29 @@
+/* A project open together (docs/editor/08-visual-style.md): the faces in the top bar, the panel under Share, names in the view. */
+.lv-faces { display: flex; padding: 0 4px 0 6px; }
+.clay .lv-face { width: 24px; height: 24px; margin-left: -5px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--who); color: #101010; font: 600 10px/1 Inter, system-ui, sans-serif; box-shadow: 0 0 0 2px var(--bg); cursor: pointer; flex: none; }
+.clay .lv-face.off { opacity: .4; }
+.clay .lv-share { height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--fr-t2); font: inherit; cursor: pointer; }
+.clay .lv-share:hover, .clay .lv-share.on { background: var(--fr-f2); color: var(--text-strong); }
+.lv-share b { margin-left: 6px; padding: 1px 6px; border-radius: 9px; background: var(--fr-f3); color: #fff; font-size: 11px; font-weight: 550; }
+.lv-pop { position: fixed; top: 50px; right: 12px; z-index: 80; width: 372px; max-height: calc(100vh - 90px); display: flex; flex-direction: column; border-radius: 12px; background: #1f1f1f; box-shadow: var(--fr-sh); font-size: 12px; color: var(--fr-t2); }
+.lv-pop > .fr-seg { margin: 12px 12px 4px; } .lv-pop > .fr-seg button { flex: 1; padding: 0 4px; }
+.lv-in { overflow: auto; padding: 8px 12px 14px; }
+.lv-in p { white-space: normal; margin: 4px 2px 10px; line-height: 1.5; color: var(--fr-t2); } .lv-in .bad { color: #ff8d8d; }
+.lv-in h6 { margin: 14px 2px 4px; font-size: 11px; font-weight: 400; color: var(--fr-t3); }
+.lv-row { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 2px; }
+.lv-row > span { flex: 1; min-width: 0; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-row small { color: var(--fr-t3); font-size: 11px; } .lv-row.two { padding: 6px 2px; } .lv-row.two > span { white-space: normal; line-height: 1.4; } .lv-row.two small { display: block; }
+.clay .lv-row .lv-face { margin: 0; box-shadow: none; }
+.clay .lv-form { display: flex; gap: 6px; }
+.clay .lv-in :is(input, select) { height: 30px; box-sizing: border-box; min-width: 0; padding: 0 9px; border: 0; border-radius: 7px; background: var(--fr-f); color: var(--text-strong); font: inherit; outline: 0; }
+.clay .lv-in input { flex: 1; } .clay .lv-in input:focus, .clay .lv-in select:focus-visible { box-shadow: 0 0 0 1px var(--fr-t3); }
+.clay .lv-form .fr-go { height: 30px; flex: none; }
+.lv-link { margin-top: 8px; padding: 10px; border-radius: 8px; background: var(--fr-f); } .lv-link p { margin: 0 0 8px; }
+.lv-map { display: grid; gap: 2px; justify-content: start; padding: 4px 0 8px; overflow-x: auto; }
+.clay .lv-map button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: var(--fr-f2); color: #101010; font: 600 10px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+.clay .lv-map button:hover { box-shadow: 0 0 0 1px var(--fr-t2); } .clay .lv-map button.held { background: var(--who); }
+
+.lv-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.lv-over > div { position: absolute; left: 0; top: 0; white-space: nowrap; font: 550 11px/18px Inter, system-ui, sans-serif; color: #101010; background: var(--who); padding: 0 7px; border-radius: 9px; }
+.lv-over > .lv-who::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; margin-left: -4px; rotate: 45deg; background: var(--who); }
+.lv-over > .lv-pick { padding: 0 5px; line-height: 15px; font-size: 10px; border-radius: 4px; opacity: .9; }

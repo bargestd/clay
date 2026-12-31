@@ -96,4 +96,18 @@ Not built: trackpad taps; the Drive tab in Tauri. Not tried: Windows, Linux, the
 
 Reused: `clay-doc`, `clay-host`'s door, files and JSON.
 TypeScript left: none in this part.
-Next: the editor's side, then reaching a host on another machine.
+
+## Step 7, building together: the editor's side
+
+- `src/editor/live/room.ts`: the page in its project's room. An edit shows at once and is sent a moment later, one post at a time; the news are laid under what this page has not sent (`clay-doc`: `mine`, `hear`, `back`, `whole`, `quiet`), then into the rows by `takeTheirs`, so an undo takes back one's own work only. Nothing is laid in during a drag. Cut off, the page goes on, and what was made goes up thing by thing with the numbers of the claims held then.
+- `Share.tsx`, `over.ts`: people's initials and Share in the top bar; People, Blocks, Waiting and History; names in the view where the others are and on what they picked; a line round each held block. Click a person to fly to them.
+- A project nobody was invited to keeps its Save. The first invitation opens the room, and from then on it is saved as it is made.
+- A module may say its rows with nothing else done (`rows`) and be told the order (`laid`): assets and lights do.
+- Changed on the way: one light, and one group of a layer, is now a thing of its own; before, all of a project's lights were one claim.
+- Proof: `clay-live`'s `pages_end_as_the_room` (three pages, 60 rounds of 400 random moves, refusals and falling behind among them), and `tools/host/togethercheck.mjs`: two real editors through a line that is cut, both pages and the file compared after each part.
+- Found on the way: whoever was taken out was never told; the plants' check had been broken since step 5 (it had no Vite values).
+
+Reused: `takeTheirs`, the editor's menus, faces of its style, the blocks' numbering, `clay-host`'s room.
+TypeScript left: the event stream, requests, the store's rows and the panel. Which edits are this page's, and laying others' under them, is Rust.
+Not built: a long road claimed a stretch at a time; only the part of an edit inside another's block waiting. The city is not joined, only projects. Each tab keeps two of the browser's six connections to one address open. No frame rate was measured; the names in the view are drawn only while somebody else is there.
+Next: HTTPS and reaching a host on another machine.

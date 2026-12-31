@@ -72,7 +72,7 @@ impl Host {
     pub fn answer(&self, r: Req, out: &mut TcpStream) -> Done {
         let first = r.path.split('/').nth(1).unwrap_or("").to_string();
         let res = match first.as_str() {
-            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file(), self.root.join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
+            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"live\":true,\"bake\":{}}},\"city\":{}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file(), self.root.join("public/edits/world.json").is_file())).with("Cache-Control", "no-store")),
             "__watch" if r.method == "GET" => match self.watched(&r) { Ok(w) => { tell(out, &w); return Done::Taken; } Err(e) => Err(e) },
             "__edits" => self.edits(&r),
             "__world" => self.world(&r),
@@ -107,9 +107,11 @@ impl Host {
     /** a project worked on together (None: the connection was taken) */
     fn live(&self, r: &Req, out: &mut TcpStream) -> Option<Said> {
         let mut p = r.path.split('/').filter(|p| !p.is_empty()).skip(1);
-        let (Some(id), Some(what), None) = (p.next(), p.next(), p.next()) else { return Some(no(404, "")) };
+        let (Some(id), what, None) = (p.next(), p.next().unwrap_or(""), p.next()) else { return Some(no(404, "")) };
         let Some(dir) = self.places.at(id).filter(|d| d.join("clay.project.json").is_file()) else { return Some(no(404, "no such project")) };
         let who = self.guest(r).map_or(OWNER.to_string(), |g| g.1);
+        // (asked before anything is opened: a project nobody was invited to is worked on alone, and saved when its owner says)
+        if what.is_empty() { return Some(Ok(Res::json(200, format!("{{\"together\":{}}}", self.lives.open(&dir) || dir.join("people.json").is_file())).with("Cache-Control", "no-store"))); }
         let room = match self.lives.room(&dir) { Ok(l) => l, Err(e) => return Some(Err(e)) };
         match (what, r.method.as_str()) {
             ("news", "GET") => { room.tell(r, &who, out); None }

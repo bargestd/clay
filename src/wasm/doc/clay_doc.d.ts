@@ -4,6 +4,7 @@
 export class Doc {
     free(): void;
     [Symbol.dispose](): void;
+    back(changes: string): void;
     begin(): string;
     changes(): string;
     clashes(changes: string): string;
@@ -13,6 +14,8 @@ export class Doc {
     edit(by: string, step: number, label: string, parts: string): boolean;
     found(text: string): void;
     go(changes: string, saved_at: string): string;
+    hear(by: string, step: number, label: string, changes: string, own: boolean): void;
+    mine(): string;
     /**
      * `text`: the file's data as JSON.stringify writes it
      */
@@ -22,6 +25,7 @@ export class Doc {
      */
     ops(after: number): string;
     part(path: string): string | undefined;
+    quiet(keep: string): void;
     settled(): void;
     stop(): void;
     take(by: string, step: number, label: string, changes: string): void;
@@ -32,6 +36,7 @@ export class Doc {
     turn(by: string, again: boolean): string | undefined;
     untouched(): void;
     went(): void;
+    whole(text: string): void;
     readonly behind: boolean;
 }
 
@@ -40,6 +45,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_doc_free: (a: number, b: number) => void;
+    readonly doc_back: (a: number, b: number, c: number) => void;
     readonly doc_begin: (a: number) => [number, number];
     readonly doc_behind: (a: number) => number;
     readonly doc_changes: (a: number) => [number, number];
@@ -47,9 +53,12 @@ export interface InitOutput {
     readonly doc_edit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly doc_found: (a: number, b: number, c: number) => void;
     readonly doc_go: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly doc_hear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly doc_mine: (a: number) => [number, number];
     readonly doc_new: (a: number, b: number) => number;
     readonly doc_ops: (a: number, b: number) => [number, number];
     readonly doc_part: (a: number, b: number, c: number) => [number, number];
+    readonly doc_quiet: (a: number, b: number, c: number) => void;
     readonly doc_settled: (a: number) => void;
     readonly doc_stop: (a: number) => void;
     readonly doc_take: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
@@ -57,10 +66,11 @@ export interface InitOutput {
     readonly doc_turn: (a: number, b: number, c: number, d: number) => [number, number];
     readonly doc_untouched: (a: number) => void;
     readonly doc_went: (a: number) => void;
+    readonly doc_whole: (a: number, b: number, c: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

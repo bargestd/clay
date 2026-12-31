@@ -32,6 +32,12 @@ impl Doc {
     pub fn went(&mut self) { self.0.went(); }
     pub fn stop(&mut self) { self.0.stop(); }
     pub fn settled(&mut self) { self.0.settled(); }
+    // (several at once: ../lib.rs)
+    pub fn mine(&self) -> String { changes_text(&self.0.mine(), true) }
+    pub fn hear(&mut self, by: &str, step: u32, label: &str, changes: &str, own: bool) { self.0.hear(by, step, label, &changes_of(changes), own); }
+    pub fn whole(&mut self, text: &str) { self.0.whole(text); }
+    pub fn back(&mut self, changes: &str) { self.0.back(&changes_of(changes)); }
+    pub fn quiet(&mut self, keep: &str) { self.0.quiet(&changes_of(keep)); }
     pub fn text(&self) -> String { self.0.text() }
     pub fn part(&self, path: &str) -> Option<String> { self.0.part_text(&path_of(path)) }
     /** the operations since one of them, in order */

@@ -859,6 +859,9 @@ export class WorldEdits {
   /** another world in place of this one (a file opened) */
   replace(d: WorldEditsData): void { const was = this.held; this.held = d; this.file.note([...new Set([...Object.keys(was), ...Object.keys(d)])].map((k) => [k])); }
 
+  /** as this page's copy now has it: others' changes are in it (src/editor/live/room.ts) */
+  laid(): void { if (this.file.copy) this.held = tidy(JSON.parse(this.file.copy.text()) as Stored); }
+
   savedTo: 'file' | 'browser' | null = null;
   /** the data as loaded or last written out, and when it was saved: a Save that changed nothing keeps that time, so
    *  the file stays as it was, byte for byte */

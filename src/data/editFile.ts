@@ -39,6 +39,11 @@ export class EditFile {
   constructor(private readonly name: FileName, private readonly post: () => string, private readonly at: () => string, private readonly tidy: (raw: object) => object,
     private readonly held: () => object, private readonly loose = false) {}
 
+  /** worked on by several at once (src/editor/live/room.ts): the room saves the file, and what is not sent yet is this page's */
+  live = false;
+  /** this page's copy, for the room to lay others' changes into */
+  get copy(): Doc | null { return this.doc; }
+
   /** the file holds somebody else's changes that this page does not show */
   get behind(): boolean { return this.doc?.behind ?? false; }
 
@@ -92,7 +97,7 @@ export class EditFile {
   /** what this page has changed since it read or saved the file (`all`: every part looked at, not only those said to have changed) */
   changes(all = false): Change[] { if (!this.doc) return []; if (all) this.whole(); else this.tell(); return list(this.doc.changes()); }
   /** the data as it is with nothing edited: where it differs from the file (a field written another way), no change */
-  untouched(): void { this.whole(); this.doc?.untouched(); }
+  untouched(): void { if (this.live) return; this.whole(); this.doc?.untouched(); }
 
   /** what of some changes the file as this page read it has changed too */
   clashes(c: Change[]): Change[] {
@@ -109,6 +114,7 @@ export class EditFile {
   async write(ask: AskClash): Promise<void> {
     const doc = this.doc;
     if (!doc) return;
+    if (this.live) throw new NotSaved('this project is open together: it is saved as you work');
     this.whole();
     let changes = list(doc.begin());
     if (!changes.length) return doc.stop();

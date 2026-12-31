@@ -9,6 +9,8 @@ import { askDrop } from '../unsaved';
 import { downloadAll, exportGlb, openWorld, saveAll } from '../actions';
 import { game } from '../game';
 import { host } from '../host';
+import { Share } from '../live/Share';
+import { useRoom } from '../live/room';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
 import { useTools } from '../tools';
 import { UndoRedo } from '../ui/HistoryMenu';
@@ -99,7 +101,7 @@ const barAt = (el: HTMLElement | null) => useDocs.setState({ bar: el });
 export function TopBar() {
   useKeys((s) => s.set);
   const dirty = useEditor((s) => s.dirty);
-  const { reloading } = useReloading();
+  const { reloading } = useReloading(), { on: together, link, sending } = useRoom();
   const tabs = useDocs((s) => s.tabs), front = useDocs((s) => s.front), doc = tabs.find((t) => t.id === front);
   useEffect(() => setFrameKey((e) => {
     if (useOpenNow.getState().modal) return true;
@@ -129,7 +131,9 @@ export function TopBar() {
       {!doc && <button type="button" className="fr-ib" onClick={() => openModal('find')} {...tipAttrs({ name: 'Find any tool', key: shown(keyOf('find')) || undefined })}><Icon name="fr.search" /></button>}
       <span className="fr-docbar" ref={barAt} />
       {!doc?.own && <UndoRedo />}
-      {!doc?.own && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
+      <Share />
+      {!doc?.own && together && <span className="fr-note" role="status">{link !== 'live' ? 'Not connected' : sending ? 'Saving' : 'Saved'}</span>}
+      {!doc?.own && !together && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
         {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data. Until then it is kept in this browser' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
       {/* (a project that is not the city has nobody to play as yet: docs/research/studio) */}
       {game().plays && <><button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}

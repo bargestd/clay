@@ -9,6 +9,7 @@ import { project } from '../data/project';
 import type { WorldEditsData } from '../data/worldEdits';
 import { sweep } from './project/files';
 import { askClash, savedAll } from './unsaved';
+import { settled, useRoom } from './live/room';
 
 let saving: Promise<void> | null = null;
 
@@ -17,6 +18,11 @@ let saving: Promise<void> | null = null;
  *  game draws them, from the saved edits. */
 export function saveAll(): Promise<void> {
   if (saving) return saving;
+  // (open together: the room saves it as it is made. Asked for, whatever is still here goes up now)
+  if (useRoom.getState().on) {
+    if (useRoom.getState().link !== 'live') { useEditor.getState().setStatus('Not connected: your work is kept in this browser, and goes up when the others are back'); return Promise.resolve(); }
+    return settled().then(() => { savedAll(); useEditor.getState().setStatus('Saved: this project is saved as you work'); });
+  }
   const s = useEditor.getState();
   const h = host(), was = s.dirty;
   s.setStatus('Saving…');

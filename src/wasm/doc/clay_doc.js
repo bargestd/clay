@@ -12,6 +12,14 @@ export class Doc {
         wasm.__wbg_doc_free(ptr, 0);
     }
     /**
+     * @param {string} changes
+     */
+    back(changes) {
+        const ptr0 = passStringToWasm0(changes, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.doc_back(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * @returns {string}
      */
     begin() {
@@ -114,6 +122,37 @@ export class Doc {
         }
     }
     /**
+     * @param {string} by
+     * @param {number} step
+     * @param {string} label
+     * @param {string} changes
+     * @param {boolean} own
+     */
+    hear(by, step, label, changes, own) {
+        const ptr0 = passStringToWasm0(by, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(label, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(changes, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.doc_hear(this.__wbg_ptr, ptr0, len0, step, ptr1, len1, ptr2, len2, own);
+    }
+    /**
+     * @returns {string}
+     */
+    mine() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.doc_mine(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * `text`: the file's data as JSON.stringify writes it
      * @param {string} text
      */
@@ -156,6 +195,14 @@ export class Doc {
             wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         }
         return v2;
+    }
+    /**
+     * @param {string} keep
+     */
+    quiet(keep) {
+        const ptr0 = passStringToWasm0(keep, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.doc_quiet(this.__wbg_ptr, ptr0, len0);
     }
     settled() {
         wasm.doc_settled(this.__wbg_ptr);
@@ -215,6 +262,14 @@ export class Doc {
     }
     went() {
         wasm.doc_went(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} text
+     */
+    whole(text) {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.doc_whole(this.__wbg_ptr, ptr0, len0);
     }
 }
 if (Symbol.dispose) Doc.prototype[Symbol.dispose] = Doc.prototype.free;

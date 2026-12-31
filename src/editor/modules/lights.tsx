@@ -19,7 +19,8 @@ import { LightOver } from '../lights/over';
 import { E, badgeAt, px, spotFor, T, type LightView } from '../lights/view';
 import { pickPoint } from '../pick';
 import { roadLampShare } from '../lampShare';
-import { KINDS, LIGHT_DEFAULT, type LightDoc, type LightModel, type Vec3, type Wrote } from '../../render/lights/doc';
+import type { WorldLights } from '../../data/worldEdits';
+import { KINDS, LIGHT_DEFAULT, LightBook, type LightDoc, type LightModel, type Vec3, type Wrote } from '../../render/lights/doc';
 import { LANDMARK } from '../../render/lights/gameLights';
 
 // (the group's id is the module's: only so is a change of the group, and an undo of it, handed to `apply`: ../sync.ts)
@@ -174,6 +175,17 @@ export function lightsModule(): AccraModule {
       }
       return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(L.book.models) } }), ...L.book.lights.map((l) => rowOf(l))];
     },
+    rows() {
+      const s = host().worldEdits.data.lights, b = new LightBook({ surface: () => null, measure: () => ({ lux: 0, from: [] }), changed: () => {}, ground: () => 0 });
+      if (s) b.load({ version: 1, lights: s.lights, models: s.models, entities: [], roads: {} });
+      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(b.models) } }), ...b.lights.map((l) => rowOf(l))];
+    },
+    laid(ids) {
+      const L = host().lights, at = new Map(ids.map((id, i) => [id, i])), of = (l: LightDoc) => at.get(`lgt:${l.id}`) ?? Infinity;
+      if (L.book.lights.some((l, i, a) => i > 0 && of(a[i - 1]) > of(l))) L.quiet(() => { L.book.lights.sort((a, b) => (of(a) === of(b) ? 0 : of(a) - of(b))); });
+    },
+    // (the book writes itself into the world as it changes: here it is said that it did)
+    save() { host().worldEdits.set('lights', host().worldEdits.data.lights as WorldLights | undefined); },
     apply(e, prev) {
       const L = host().lights;
       if (e.id === GROUP) {

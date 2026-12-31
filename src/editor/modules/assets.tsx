@@ -21,7 +21,7 @@ import { Browser } from '../frame/Browser';
 import type { BrowseItem, BrowsePage } from '../frame/browse';
 import { armTool, toolBlocked } from '../toolAvailability';
 import { useBuildingItems } from './placedBuildings';
-import { afloat, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, useLibraryItems, warmAssets } from './placedAssets';
+import { afloat, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, assetRows, assetsLaid, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, useLibraryItems, warmAssets } from './placedAssets';
 
 /** what of the library a project that is not the city is offered: none of Accra's own things (the plain box that stands in for a model is
  *  nobody's), and no set that has one in it or a piece there is no model of */
@@ -77,7 +77,7 @@ export function assetsModule(): AccraModule {
   let unwatch = (): void => {};
   return {
     id: 'assets', title: 'Assets', kind: 'asset', PanelComponent: AssetsPanel,
-    seed: seedAssets,
+    seed: seedAssets, rows: assetRows, laid: assetsLaid,
     apply: (e, prev) => { if (isAsset(e)) applyAsset(e, prev); },
     removed: (e) => { if (isAsset(e)) removedAsset(e); },
     // on the ground (its lift is in Properties); turned; stretched along its own axes. Afloat, the Move gizmo also has

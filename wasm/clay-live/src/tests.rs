@@ -29,6 +29,12 @@ fn what_owns_a_change() {
     // a whole list given at once asks for what differs in it, and for the list when only its order does
     assert_eq!(k(ch(r#"["assets"]"#, Some(r#"[{"id":"hut","x":10,"y":10},{"id":"tree","x":115,"y":10}]"#))).0, "block:6,5");
     assert_eq!(k(ch(r#"["assets"]"#, Some(r#"[{"id":"tree","x":110,"y":10},{"id":"hut","x":10,"y":10}]"#))).0, "all:assets");
+    // one light, not all of them; the first of a list, and the mark that comes with it
+    let light = |x: i32| format!(r#"{{"id":"l1","at_m":[{x},10,3]}}"#);
+    assert_eq!(k(ch(r#"["lights"]"#, Some(&format!(r#"{{"version":1,"lights":[{}],"models":{{}}}}"#, light(10))))).0, "block:5,5");
+    assert_eq!(k(ch(r#"["lights","lights",{"by":"id","id":"l1"}]"#, Some(&light(110)))).0, "block:6,5");
+    assert_eq!(k(ch(r#"["lights","version"]"#, Some("1"))).0, "");
+    assert_eq!(k(ch(r#"["layers","parents","asset:hut"]"#, Some(r#""group_1""#))).0, "layers:asset:hut");
 }
 #[test]
 fn first_edit_claims_and_others_are_refused() {
@@ -128,4 +134,55 @@ fn everyone_ends_with_the_same() {
     assert_eq!(copy.held().string(), r.doc.held().string());
     assert!(went > 200 && refused > 200, "{went} {refused}");
     assert!(r.since(r.at() + 1).is_none());
+}
+
+/** three pages, each with its own copy: what they do is seen there at once, sent one post at a time, and heard back late, in the room's
+ *  order. When all is quiet every copy is the room's, whatever was refused on the way */
+#[test]
+fn pages_end_as_the_room() {
+    struct Page { who: &'static str, doc: Doc, n: u64, sent: Option<(Vec<Change>, Option<u64>)> }
+    let mut seed = 7u64;
+    let mut rnd = |n: u64| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed % n };
+    let (mut refused, mut went) = (0, 0);
+    for round in 0..60 {
+        let mut r = room();
+        let mut pages: Vec<Page> = ["ama", "kofi", "esi"].map(|who| Page { who, doc: Doc::open(W), n: r.at(), sent: None }).into();
+        for t in 0..400i64 {
+            let last = t > 330;
+            let i = if last { (t % 3) as usize } else { rnd(3) as usize };
+            match if last { 1 + (t / 3) as u64 % 2 } else { rnd(5) } {
+                0 | 3 | 4 => {
+                    let (id, x, p) = (rnd(9), rnd(500) as i32 - 200, &mut pages[i]);
+                    let path = format!(r#"["assets",{{"by":"id","id":"t{id}"}}]"#);
+                    let l = match rnd(6) { 0 => ch(&path, None), 1 => ch(r#"["settings","sky","haze"]"#, Some(&x.to_string())), _ => ch(&path, Some(&format!(r#"{{"id":"t{id}","x":{x},"y":10}}"#))) };
+                    for c in &l { p.doc.edit(p.who, t as u32, "x", &[(c.path.clone(), c.now.as_ref().map(|n| n.string()).as_deref())]); }
+                }
+                1 => if pages[i].sent.is_none() {
+                    let l = pages[i].doc.mine();
+                    if l.is_empty() { continue; }
+                    match r.edit(t, pages[i].who, t as u32, "x", l.clone(), &[]) {
+                        Ok(Went::In { n, .. }) => { went += 1; pages[i].sent = Some((l, Some(n))); }
+                        Ok(_) => pages[i].doc.back(&l),
+                        Err(_) => { refused += 1; pages[i].doc.back(&l); }
+                    }
+                    if rnd(9) == 0 { if let Some(k) = r.claims.iter().find(|c| c.1.holder.is_some()).map(|c| c.0.clone()) { r.release(t, "esi", &k).unwrap(); } }
+                },
+                _ => {
+                    let p = &mut pages[i];
+                    // (now and then one falls so far behind that it is given the whole again)
+                    if !last && rnd(40) == 0 && p.sent.is_none() { p.doc.whole(&r.doc.held().string()); p.n = r.at(); continue; }
+                    let upto = if last { u64::MAX } else { p.n + 1 + rnd(4) };
+                    let news: Vec<(u64, Told)> = r.since(p.n).unwrap().filter(|t| t.0 <= upto).cloned().collect();
+                    for (n, t) in news {
+                        p.n = n;
+                        let own = p.sent.as_ref().is_some_and(|s| s.1 == Some(n));
+                        if let Told::Edit { by, step, changes, .. } = t { p.doc.hear(&by, step, "x", &changes, own); }
+                        if own { p.sent = None; }
+                    }
+                }
+            }
+        }
+        for p in &pages { assert_eq!((p.doc.held().string(), p.doc.mine().len()), (r.doc.held().string(), 0), "round {round}, {}", p.who); }
+    }
+    assert!(refused > 200 && went > 400, "{refused} refused, {went} in");
 }

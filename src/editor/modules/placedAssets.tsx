@@ -228,6 +228,20 @@ export function seedAssets(): EntityBase[] {
   return out;
 }
 
+/** the same rows, and nothing else done (others' changes: src/editor/live/room.ts) */
+export function assetRows(): EntityBase[] {
+  const d = host().worldEdits.data;
+  registerAssetFiles(d.assetFiles ?? []);
+  return [entity({ id: ASSETS, name: 'Placed assets', kind: 'group', data: { undeletable: true } }), ...(d.assets ?? []).filter((r) => !r.zone).map((r) => assetEntity(r))];
+}
+/** kept in the world's order: written in another, the list itself would be a change */
+export function assetsLaid(ids: string[]): void {
+  const was = new Map(placements);
+  placements.clear();
+  for (const id of ids) { const r = was.get(id.slice(6)); if (r) { placements.set(r.id, r); was.delete(r.id); } }
+  for (const r of was.values()) placements.set(r.id, r);
+}
+
 /** a library entry placed at a point (three.js coordinates): an arrangement becomes a group of its pieces, as Clay
  *  places it (one undo takes it back) */
 export function placeLibraryAsset(id: string, point: readonly number[]): void {

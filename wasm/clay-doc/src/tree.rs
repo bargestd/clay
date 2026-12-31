@@ -13,11 +13,11 @@ pub enum Node {
 }
 pub type N = Arc<Node>;
 
-/** how far in a change is told apart, by the file's own part: a setting of a row and a part of a block are three steps in;
+/** how far in a change is told apart, by the file's own part: a setting of a row, a part of a block, one light and one group are three steps in;
  *  anything else is a thing as a whole (a landmark moved one way by one and another way by another must not end up with
  *  one's x and the other's y) */
 pub fn deep(top: &str) -> usize {
-    match top { "\"settings\"" | "\"blocks\"" | "\"paths\"" => 3, _ => 2 }
+    match top { "\"settings\"" | "\"blocks\"" | "\"paths\"" | "\"lights\"" | "\"layers\"" => 3, _ => 2 }
 }
 
 // ------------------------------------------------------------------ text
@@ -239,4 +239,22 @@ pub fn pretty(t: &str, mut depth: usize, out: &mut String) {
         i += 1;
     }
     out.push_str(&t[from..]);
+}
+
+/** `n` with the things of its lists in the order `like` has them, `open` levels in; what only `n` has stays after what it was after */
+pub fn align(like: &N, n: &N, open: usize) -> N {
+    if Arc::ptr_eq(like, n) || open == 0 { return n.clone(); }
+    match (&**like, &**n) {
+        (Node::Obj(a), Node::Obj(b)) => Arc::new(Node::Obj(b.iter().map(|(k, v)| (k.clone(), a.iter().find(|x| x.0 == *k).map_or_else(|| v.clone(), |x| align(&x.1, v, open - 1)))).collect())),
+        (Node::List(a), Node::List(b)) => {
+            let Some(by) = key_of(&[a, b]) else { return n.clone() };
+            let place: std::collections::HashMap<String, usize> = a.iter().enumerate().map(|(i, x)| (x.field(by).unwrap(), i + 1)).collect();
+            let mut last = 0;
+            let mut l: Vec<(usize, bool, &N)> = b.iter().map(|x| match place.get(&x.field(by).unwrap()) { Some(i) => { last = *i; (last, false, x) } None => (last, true, x) }).collect();
+            if l.windows(2).all(|w| (w[0].0, w[0].1) <= (w[1].0, w[1].1)) { return n.clone(); }
+            l.sort_by_key(|x| (x.0, x.1));
+            Arc::new(Node::List(l.into_iter().map(|x| x.2.clone()).collect()))
+        }
+        _ => n.clone(),
+    }
 }

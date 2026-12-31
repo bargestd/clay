@@ -40,7 +40,7 @@ fn line(n: &N) -> Option<Vec<(f64, f64)>> {
 }
 fn place(n: &N) -> Option<(f64, f64)> {
     let f = |k: &str| n.field(k).and_then(|t| number(&t));
-    f("\"x\"").zip(f("\"y\"")).or_else(|| n.field("\"at\"").and_then(|t| pair(&t)))
+    f("\"x\"").zip(f("\"y\"")).or_else(|| ["\"at\"", "\"at_m\""].iter().find_map(|k| pair(&n.field(k)?)))
 }
 fn bare(k: &str) -> &str { k.strip_prefix('"').and_then(|k| k.strip_suffix('"')).unwrap_or(k) }
 fn name(s: &Step) -> &str { bare(match s { Step::Key(k) => k, Step::Thing { id, .. } => id }) }
@@ -73,18 +73,32 @@ pub fn asks(grid: &Grid, before: &N, l: &[Change]) -> Asks {
     for c in l { lay(&mut after, &c.path, c.now.as_ref(), c.after.as_ref(), c.bare); }
     let mut out = Asks::default();
     for c in l {
-        if c.path.len() > 1 { thing(grid, before, &after, &c.path[..2], &mut out); continue; }
-        // (a whole part of the file given at once: each thing in it that differs; put in another order, the list itself)
+        let is_thing = |p: &[Step]| p.iter().any(|s| matches!(s, Step::Thing { .. }));
+        if is_thing(&c.path) { thing(grid, before, &after, &c.path, &mut out); continue; }
+        // (a part of the file given whole: each thing in it that differs; put in another order, the list itself)
         let (mut each, had) = (vec![], out.keys.len());
         diff(part(before, &c.path), part(&after, &c.path), &mut c.path.clone(), true, &mut each);
-        for e in each.iter().filter(|e| e.path.len() > 1) { thing(grid, before, &after, &e.path[..2], &mut out); }
-        if each.iter().any(|e| e.path.len() < 2) || out.keys.len() == had { out.keys.insert(format!("all:{}", c.path.first().map_or("", |s| name(s)))); }
+        let mut marks = 0;
+        for e in &each {
+            let list = !is_thing(&e.path) && matches!(e.now.as_deref().or(e.was.as_deref()), Some(Node::List(l)) if !l.is_empty() && clay_doc::tree::key_of(&[l]).is_some());
+            // (a part's own mark, as `lights.version`, or a table of it with nothing in it: nobody's)
+            if e.path.len() == 2 && nested(&e.path[0]) && [&e.was, &e.now].iter().all(|n| n.as_deref().is_none_or(|n| matches!(n, Node::Leaf(_)) || n.empty())) { marks += 1; continue; }
+            if e.path.len() < 2 || list { out.keys.insert(format!("all:{}", name(&e.path[0]))); } else { thing(grid, before, &after, &e.path, &mut out); }
+        }
+        if out.keys.len() == had && marks < each.len().max(1) {
+            if c.path.len() > 1 { thing(grid, before, &after, &c.path, &mut out); } else { out.keys.insert(format!("all:{}", c.path.first().map_or("", name))); }
+        }
     }
     out
 }
+/** the parts that hold lists and tables of their own: what is in those is what is held */
+fn nested(top: &Step) -> bool { !matches!(name(top), "settings" | "blocks") && matches!(top, Step::Key(k) if deep(k) > 2) }
 fn thing(grid: &Grid, before: &N, after: &N, path: &[Step], out: &mut Asks) {
-    let (top, id) = (name(&path[0]), name(&path[1]));
-    if top == "blocks" { out.keys.insert(format!("block:{id}")); return; }
+    // (the thing itself, however far in the change goes)
+    let to = path.iter().position(|s| matches!(s, Step::Thing { .. })).map_or(if nested(&path[0]) { 3 } else { 2 }, |i| i + 1).min(path.len());
+    let path = &path[..to];
+    let (top, id) = (name(&path[0]), name(&path[to - 1]));
+    if top == "blocks" { let id = name(&path[1]); out.keys.insert(format!("block:{id}")); return; }
     let (was, now) = (part(before, path), part(after, path));
     let own = || format!("{top}:{id}");
     let (la, lb) = (was.and_then(line), now.and_then(line));

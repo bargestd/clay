@@ -134,7 +134,8 @@ impl Live {
         let mut n = r.q("after").and_then(|n| n.parse::<u64>().ok()).filter(|n| r.q("run").as_deref() == Some(&self.run) && g.room.since(*n).is_some());
         let mut moves = 0;
         loop {
-            if g.room.people.get(who).is_none() { break; }
+            // (sent away: the last word they get)
+            if g.room.people.get(who).is_none() { let _ = out.write_all(b"event: out\ndata: {}\n\n"); break; }
             let mut say = String::new();
             // (new here, or too far behind to be told what was missed)
             match n.and_then(|n| g.room.since(n)) {

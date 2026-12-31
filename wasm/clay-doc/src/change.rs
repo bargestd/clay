@@ -124,6 +124,9 @@ fn walk(a: Option<&N>, b: Option<&N>, path: &mut Vec<Step>, fine: bool, bare: u8
     out.push(Change { path: path.clone(), was: a.cloned(), now: b.cloned(), after: None, bare });
 }
 
+/** one of them is in the other, or they are the same part */
+pub fn touch(a: &[Step], b: &[Step]) -> bool { let n = a.len().min(b.len()); a[..n] == b[..n] }
+
 /** a part's value (None: not there) */
 pub fn part<'a>(root: &'a N, path: &[Step]) -> Option<&'a N> {
     let mut v = root;
