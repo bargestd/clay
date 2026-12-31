@@ -412,6 +412,10 @@ dependencies = [
 [[package]]
 name = "clay-host"
 version = "0.1.0"
+dependencies = [
+ "clay-doc",
+ "clay-live",
+]
 
 [[package]]
 name = "clay-live"

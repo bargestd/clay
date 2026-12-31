@@ -86,3 +86,14 @@ Not run: a real bake through clay-host (it would write the city's roads); its st
 Reused: `clay-host`, the blank template, the page and its keys, the icon.
 JavaScript left: Electron's side, which is Electron's own calls. Tauri's is Rust.
 Not built: trackpad taps; the Drive tab in Tauri. Not tried: Windows, Linux, the apps run from the checkout (`npm run electron`, `npm run tauri`), the folder dialogs by hand, Drive in Electron. No frame rate was measured.
+
+## Step 7, building together: the host's side
+
+- `wasm/clay-live`: the rules, with no clock and no socket. What owns a change is read from the thing's own fields (a line or an outline owns itself; something in one place belongs to its block; a move asks for both blocks), so no list of kinds is kept.
+- `wasm/clay-host/src/live.rs`: one room a project. News go out as server-sent events, edits come in as requests. The room alone writes `world.json` while it is open, takes in what another program changed there, and keeps claims, drafts and history in `live.json` and people in `people.json` (sums of keys, never keys).
+- A guest reaches the page, their own project's files and its room; the city's tools, the other projects and their list are refused.
+- Proof: nine tests in `clay-live` (4,000 random moves by three people end the same everywhere), and `tools/host/livecheck.mjs` with four people on a real `clay-host`.
+
+Reused: `clay-doc`, `clay-host`'s door, files and JSON.
+TypeScript left: none in this part.
+Next: the editor's side, then reaching a host on another machine.

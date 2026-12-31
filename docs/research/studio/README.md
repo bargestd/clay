@@ -163,6 +163,9 @@ Every edit is a small operation. The server puts them in order, checks each, wri
   server (none had Rust, offline work, per-record refusal and an open licence together).
 - *What it costs:* two people changing the same field offline keep only one value. The return screen lists what lost.
 
+**The host's side built 31 Dec 2026** (`wasm/clay-live`, `wasm/clay-host/src/live.rs`; checked by `tools/host/livecheck.mjs`): order, claims, roles, forcing, handing over, half an hour away, proposals, drafts, history, invitations, and coming back to only what was missed.
+An invitation's key opens one project and nothing else. **Not yet:** the editor does not use any of it; it listens on this machine only; a long road is held whole and not a stretch at a time; a proposal waits as a whole, not only the part inside the other block.
+
 ### D4. Claims
 
 - A claim is `{ blocks, holder, number, since }`. Every edit carries the number it was made under; the server checks role, claim and number in one step.

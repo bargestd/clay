@@ -6,6 +6,10 @@ description = "The editor's back end as one file: serves the built editor and a 
 license = "MIT"
 publish = false
 
+[dependencies]
+clay-doc = { path = "../clay-doc" }
+clay-live = { path = "../clay-live" }
+
 [lib]
 path = "src/lib.rs"
 

@@ -62,6 +62,7 @@ const TABLE = [
   ['save', 'editor', 'node tools/editor/savecheck.mjs --base={base}', 240, 1],
   ['day', 'editor', 'node tools/editor/daycheck.mjs --base={base}', 180, 1],
   ['samehost', 'rust', 'node tools/host/samecheck.mjs --build', 240, 1],
+  ['live', 'rust', 'node tools/host/livecheck.mjs --build', 240, 1],
   ['host', 'editor', 'node tools/host/hostcheck.mjs --build', 300, 1],
   ['project', 'editor', 'node tools/editor/projectcheck.mjs --base={base}', 240, 1],
   ['rail', 'editor', 'node tools/editor/railcheck.mjs --base={base}', 240, 1],

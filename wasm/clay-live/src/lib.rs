@@ -22,9 +22,9 @@ pub struct Proposal { pub id: u32, pub by: String, pub step: u32, pub label: Str
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note { pub at: i64, pub who: String, pub did: Did, pub key: String, pub other: Option<String> }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Did { Claimed, Released, Forced, Handed, Took, Accepted, SentBack }
+pub enum Did { Claimed, Released, Forced, Handed, Took, Accepted, SentBack, Expelled }
 #[derive(Clone, Debug, PartialEq)]
-pub enum No { Unknown, MayNot, /** held by this person */ Held { key: String, by: String }, /** changed hands since it was made */ Late { key: String }, NotHeld { key: String }, NotThere }
+pub enum No { Unknown, MayNot, /** held by this person */ Held { key: String, by: String }, /** changed hands since it was made */ Late { key: String }, NotHeld { key: String }, NotThere, SentBack { by: String }, /** it would leave the file something else than it is */ Broken }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Went { /** in: its place in the order, and what it claimed on the way */ In { n: u64, claimed: Vec<(String, u32)> }, Waits { id: u32, on: Vec<String> }, Nothing }
 /** what everyone is told, in order */
@@ -33,6 +33,8 @@ pub enum Told {
     Edit { by: String, step: u32, label: String, changes: Vec<Change> },
     Claim { key: String, claim: Claim },
     Person { id: String, person: Person },
+    /** sent away for good */
+    Gone { id: String },
     Asked(Proposal),
     Settled { id: u32 },
 }
@@ -94,6 +96,20 @@ impl Room {
         let person = p.clone();
         self.tell(Told::Person { id: who.into(), person });
     }
+    /** sent away: what they hold is free, what of theirs waits is called back */
+    pub fn expel(&mut self, at: i64, who: &str, id: &str) {
+        if self.people.remove(id).is_none() { return; }
+        self.write(at, who, Did::Expelled, "", Some(id));
+        while let Some(i) = self.proposals.iter().position(|p| p.by == id) { let p = self.proposals.remove(i); self.tell(Told::Settled { id: p.id }); }
+        let held: Vec<String> = self.claims.iter().filter(|c| c.1.holder.as_deref() == Some(id)).map(|c| c.0.clone()).collect();
+        for k in held { self.pass(at, &k, None); }
+        self.drafts.retain(|d| d.by != id);
+        self.tell(Told::Gone { id: id.into() });
+    }
+    /** the file was changed by something that is nobody here: taken in as it is, whoever holds what */
+    pub fn from_file(&mut self, l: Vec<Change>) { self.lay("file", 0, "Changed on the disk", l); }
+    /** read back from where it was kept: new numbers go on from the highest there was */
+    pub fn restored(&mut self) { self.ids = self.proposals.iter().map(|p| p.id).chain(self.drafts.iter().map(|d| d.id)).max().unwrap_or(0); }
     fn away(&self, at: i64, who: &str) -> bool { self.people.get(who).is_none_or(|p| !p.here && at - p.seen >= AWAY) }
 
     // ---- claims
@@ -144,6 +160,7 @@ impl Room {
     /** an edit, with the numbers it was made under. A free block or thing is claimed by the first edit in it. Refused, it is kept as a draft */
     pub fn edit(&mut self, at: i64, who: &str, step: u32, label: &str, changes: Vec<Change>, under: &[(String, u32)]) -> Result<Went, No> {
         self.may(who, Role::Viewer)?;
+        if !fits(self.doc.held(), &changes) { return Err(No::Broken); }
         let asks = asks(&self.grid, self.doc.held(), &changes);
         match self.judge(at, who, &asks, under) {
             Ok(waits) if !waits.is_empty() => {
@@ -198,7 +215,7 @@ impl Room {
             return Ok(if self.proposals[i].waits.is_empty() { self.finish(i) } else { None });
         }
         let p = self.proposals.remove(i);
-        self.drafts.push(Draft { id: p.id, by: p.by, label: p.label, changes: p.changes, why: No::MayNot, at });
+        self.drafts.push(Draft { id: p.id, by: p.by, label: p.label, changes: p.changes, why: No::SentBack { by: who.into() }, at });
         self.tell(Told::Settled { id });
         Ok(None)
     }

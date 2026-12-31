@@ -45,6 +45,20 @@ fn place(n: &N) -> Option<(f64, f64)> {
 fn bare(k: &str) -> &str { k.strip_prefix('"').and_then(|k| k.strip_suffix('"')).unwrap_or(k) }
 fn name(s: &Step) -> &str { bare(match s { Step::Key(k) => k, Step::Thing { id, .. } => id }) }
 
+/** each change goes into the kind of thing its path says, and the three parts every world has stay what they are */
+pub fn fits(before: &N, l: &[Change]) -> bool {
+    let mut n = before.clone();
+    for c in l {
+        for i in 0..c.path.len() {
+            if let Some(at) = part(&n, &c.path[..i]) { if !matches!((&c.path[i], &**at), (Step::Key(_), Node::Obj(_)) | (Step::Thing { .. }, Node::List(_))) { return false; } }
+        }
+        // (a thing keeps the id it is found by)
+        if let (Some(Step::Thing { by, id }), Some(v)) = (c.path.last(), &c.now) { if v.field(by).as_deref() != Some(id) { return false; } }
+        lay(&mut n, &c.path, c.now.as_ref(), c.after.as_ref(), c.bare);
+    }
+    ["\"settings\"", "\"blocks\"", "\"landmarks\""].iter().all(|k| before.get(k).is_none() || n.get(k).is_some_and(|v| matches!(&**v, Node::Obj(_))))
+}
+
 /** what a set of changes asks for */
 #[derive(Default, Debug, PartialEq)]
 pub struct Asks {

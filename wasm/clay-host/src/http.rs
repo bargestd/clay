@@ -45,7 +45,7 @@ impl Res {
 }
 fn said(code: u16) -> &'static str {
     match code { 200 => "OK", 204 => "No Content", 206 => "Partial Content", 302 => "Found", 304 => "Not Modified", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed",
-        409 => "Conflict", 411 => "Length Required", 413 => "Content Too Large", 416 => "Range Not Satisfiable", 421 => "Misdirected Request", 431 => "Request Header Fields Too Large", 502 => "Bad Gateway", _ => "Error" }
+        409 => "Conflict", 411 => "Length Required", 413 => "Content Too Large", 416 => "Range Not Satisfiable", 421 => "Misdirected Request", 423 => "Locked", 431 => "Request Header Fields Too Large", 502 => "Bad Gateway", _ => "Error" }
 }
 
 /** what every answer carries: the page may share memory with its workers (vite.config.ts ISOLATE), and nothing is guessed */

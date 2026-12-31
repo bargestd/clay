@@ -6,8 +6,10 @@ use crate::helper::Helper;
 use crate::http::{decode, Done, Req, Res};
 use crate::json::{self, quote, J};
 use crate::letters::PLAIN;
+use crate::live::{project_of, Lives, OWNER};
 use crate::places::Places;
 use crate::watch::{tell, Watched};
+use clay_live::Role;
 use std::fs;
 use std::io;
 use std::net::TcpStream;
@@ -22,6 +24,7 @@ pub struct Host {
     pub page: PathBuf,
     pub door: Door,
     pub helper: Helper,
+    pub lives: Lives,
 }
 type Said = Result<Res, (u16, String)>;
 fn no<T>(code: u16, why: impl Into<String>) -> Result<T, (u16, String)> { Err((code, why.into())) }
@@ -30,12 +33,33 @@ fn io_err(e: io::Error) -> (u16, String) { if e.kind() == io::ErrorKind::NotFoun
 const MB: u64 = 1_000_000;
 
 impl Host {
+    /** who was invited to one project, and as what: the project's id with it */
+    fn guest_of(&self, key: &str) -> Option<(String, String, Role)> {
+        let p = project_of(key)?;
+        let (id, role) = self.lives.guest(&self.places.at(p)?, key)?;
+        Some((p.into(), id, role))
+    }
+    fn guest(&self, r: &Req) -> Option<(String, String, Role)> { if self.door.has_key(r) { None } else { self.guest_of(self.door.given(r)?) } }
+    /** a guest has the page, their own project's files to read, its models to add to, and its room. Nothing else of this machine */
+    fn for_guests(r: &Req, project: &str, role: Role) -> bool {
+        let p: Vec<&str> = r.path.split('/').filter(|p| !p.is_empty()).collect();
+        match p.first() {
+            Some(&"__clay") => true,
+            Some(&"__watch") => r.q("p").as_deref() == Some(project),
+            Some(&"__live") => p.get(1) == Some(&project),
+            Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
+            Some(f) => !f.starts_with("__"),
+            None => true,
+        }
+    }
     /** before a request's body is taken in: may it come in, and how much may it send */
     pub fn admit(&self, r: &Req) -> Result<u64, Res> {
-        if let Some(no) = self.door.refuse(r) { return Err(no); }
+        let guest = self.guest(r);
+        if let Some(no) = self.door.refuse(r, guest.is_some()) { return Err(no); }
+        if guest.is_some_and(|g| !Self::for_guests(r, &g.0, g.2)) { return Err(Res::new(403, "not yours to ask for: you were invited to one project")); }
         if r.reads() { return Ok(0); }
         Ok(match r.path.split('/').nth(1).unwrap_or("") {
-            "__edits" | "__world" => 16 * MB,
+            "__edits" | "__world" | "__live" => 16 * MB,
             "__asset" => 64 * MB,
             "__engine" => 8 * MB,
             "__projects" => match r.path.split('/').filter(|p| !p.is_empty()).count() { 1 => 10_000, 3 => 16 * MB, _ => 64 * MB },
@@ -54,6 +78,7 @@ impl Host {
             "__world" => self.world(&r),
             "__asset" => self.asset(&r),
             "__projects" => self.projects(&r),
+            "__live" => match self.live(&r, out) { Some(res) => res, None => return Done::Taken },
             "__engine" => self.engine(&r),
             f if f.starts_with("__") => return self.pass(&r, out),
             // (while the roads are baked, the list of what is baked is as the live roads have it: the tool that bakes holds it)
@@ -69,14 +94,28 @@ impl Host {
         if !r.reads() { return no(405, ""); }
         let asked = if r.path == "/" { "/index.html" } else { &r.path };
         if asked.ends_with(".html") {
-            if let Some(res) = self.door.let_in(r) { return Ok(res); }
-            if !self.door.has_key(r) { return Ok(Res::new(403, "<!doctype html><meta charset=utf-8><title>Clay</title><p>Open the address that clay-host printed when it started: it has the key.").with("Content-Type", "text/html; charset=utf-8")); }
+            if let Some(res) = self.door.let_in(r, |k| self.guest_of(k).is_some()) { return Ok(res); }
+            if !self.door.has_key(r) && self.guest(r).is_none() { return Ok(Res::new(403, "<!doctype html><meta charset=utf-8><title>Clay</title><p>Open the address that clay-host printed when it started: it has the key.").with("Content-Type", "text/html; charset=utf-8")); }
         }
         // (a built file's name has its content in it: it can never be another)
         if let Some(f) = below(&self.page, asked) { return Ok(give(r, &f, if asked.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" })); }
         if let Some(f) = below(&self.root.join("public"), asked) { return Ok(give(r, &f, "no-cache")); }
         if asked == "/index.html" { return no(404, format!("the editor is not built yet: npm run build:host (looked in {})", self.page.display())); }
         no(404, "no such file")
+    }
+
+    /** a project worked on together (None: the connection was taken) */
+    fn live(&self, r: &Req, out: &mut TcpStream) -> Option<Said> {
+        let mut p = r.path.split('/').filter(|p| !p.is_empty()).skip(1);
+        let (Some(id), Some(what), None) = (p.next(), p.next(), p.next()) else { return Some(no(404, "")) };
+        let Some(dir) = self.places.at(id).filter(|d| d.join("clay.project.json").is_file()) else { return Some(no(404, "no such project")) };
+        let who = self.guest(r).map_or(OWNER.to_string(), |g| g.1);
+        let room = match self.lives.room(&dir) { Ok(l) => l, Err(e) => return Some(Err(e)) };
+        match (what, r.method.as_str()) {
+            ("news", "GET") => { room.tell(r, &who, out); None }
+            ("do", "POST") => Some(room.act(r, &who, id, &format!("http://{}", r.head("host").unwrap_or("")))),
+            _ => Some(no(405, "")),
+        }
     }
 
     fn watched(&self, r: &Req) -> Result<Vec<Watched>, (u16, String)> {
@@ -158,6 +197,7 @@ impl Host {
         }
         if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
         match r.method.as_str() {
+            "POST" if file == "world.json" && self.lives.open(&at) => no(423, "this project is open together: its room saves it"),
             "POST" if file == "world.json" => self.save(r, at.join("world.json"), is_world, "not a world"),
             "POST" if !model.is_empty() => {
                 whole(&at.join("assets").join(model), &r.body).map_err(|e| (500, e.to_string()))?;
