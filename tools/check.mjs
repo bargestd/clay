@@ -65,6 +65,7 @@ const TABLE = [
   ['live', 'rust', 'node tools/host/livecheck.mjs --build', 240, 1],
   ['host', 'editor', 'node tools/host/hostcheck.mjs --build', 300, 1],
   ['together', 'editor', 'node tools/host/togethercheck.mjs --build', 300, 1],
+  ['jail', 'editor', 'node tools/host/jailcheck.mjs', 150, 1],
   ['scripts', 'editor', 'node tools/editor/scriptcheck.mjs --build', 240, 1],
   ['together-far', 'editor', 'node tools/host/togethercheck.mjs --far --build', 300, 1],
   ['far', 'rust', 'node tools/host/farcheck.mjs --build', 240, 1],

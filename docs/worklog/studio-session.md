@@ -142,3 +142,8 @@ A project's scripts are files in its `scripts` folder, read by everybody in it a
 
 TypeScript left: it runs people's own JavaScript, so it cannot be Rust; the window; who is near, ten times a second over the scripts that ask.
 Next: step 9, plugins.
+
+## Step 9, plugins: the proof first
+
+`tools/host/jailcheck.mjs` (row `jail`): a hostile plugin shut in a worker inside a closed frame, against a server that counts what arrives, in Chromium, Electron and WKWebView (by a few lines of Swift). Each is tried from an open page first, so that a check that counts nothing cannot pass. Nothing arrived. In Apple's view it can open a cache, but one of its own with nothing of ours in it.
+Not tried: Tauri's own window, WebView2 on Windows, WebKitGTK on Linux.

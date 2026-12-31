@@ -395,7 +395,8 @@ export default (clay: Clay) => {
 - The API has three labels: stable, trial, internal. A change to a stable part shows up in a file that must be reviewed.
 - Docs are made from the code; every example is a page the checks open. First plugin: `src/editor/ext/plants`, moved over as proof.
 - *Turned down:* everything in the page (Obsidian's way; hard to take back later); every plugin in a small interpreter (Figma's way; slow for big data).
-- **To prove first:** that a worker and a closed frame really cannot reach the network in all three targets.
+- **Proved 31 Dec 2026** (`tools/host/jailcheck.mjs`): code in a worker, made inside a closed frame, cannot reach the network, our host, our storage or our page. Fourteen ways were tried, in Chromium, Electron and the web view Tauri uses on a Mac. From an open page the same tries arrive. Not tried: Windows and Linux.
+- **Decided from it:** a community plugin's code runs only in that worker. Its window is described with the same items as our own Properties and drawn by Clay, not a page of its own: a page can still send itself to another address or open a call, which a worker cannot. This replaces "their window in a closed frame".
 
 ### D11. Setup
 
