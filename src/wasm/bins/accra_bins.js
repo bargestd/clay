@@ -27,14 +27,6 @@ export class Bins {
         return ret >>> 0;
     }
     /**
-     * @param {number} k
-     * @returns {number}
-     */
-    insts_ptr(k) {
-        const ret = wasm.bins_insts_ptr(this.__wbg_ptr, k);
-        return ret >>> 0;
-    }
-    /**
      * skips and home bins to lay after a `select`: four points each at `points_ptr` (x, y), their heights wanted at `heights_ptr`
      * @returns {number}
      */
@@ -82,6 +74,14 @@ export class Bins {
         return this;
     }
     /**
+     * @param {number} k
+     * @returns {number}
+     */
+    own_ptr(k) {
+        const ret = wasm.bins_own_ptr(this.__wbg_ptr, k);
+        return ret >>> 0;
+    }
+    /**
      * the city's own a ray meets first (three's axes, `d` of length 1) and within `far` m (`far_big` the skips and heaps:
      * as far as they are drawn): how far along, its type, x, y, foot, heading and variant as the city has it, and which
      * edit is its (-1 none). Empty: none
@@ -106,6 +106,15 @@ export class Bins {
      */
     points_ptr() {
         const ret = wasm.bins_points_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     * @param {number} k
+     * @returns {number}
+     */
+    seen(k) {
+        const ret = wasm.bins_seen(this.__wbg_ptr, k);
         return ret >>> 0;
     }
     /**

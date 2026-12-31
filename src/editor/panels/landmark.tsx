@@ -6,11 +6,12 @@ import { button, buttons, group, note, row, section, type Items } from '../ui/pa
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { placementOf } from '../modules/landmarks';
 import { openModel } from '../model/ModelEditor';
+import { useCarriedLights } from './lights';
 
 /** a model's pane: what it is, and where it stands */
 export function landmarksPanel(e: EntityBase): Items {
   const l = LANDMARKS[Number(e.data.i)];
-  const p = placementOf(e);
+  const p = placementOf(e), lit = useCarriedLights(e, l.name.split(':')[0], () => openModel(l.id, 'window'));
   return [group(e.name, [
     section('Hand-built model', [
       row('Id', l.id),
@@ -21,6 +22,7 @@ export function landmarksPanel(e: EntityBase): Items {
       ),
       note(`Made by blender/landmarks/${l.id.replace(/-/g, '_')}.py: what you change by hand here stays yours when the script runs again.`),
     ]),
+    lit,
     section('Placement', [
       row('Moved', p.dx || p.dy ? `${(p.dx ?? 0).toFixed(1)} m east, ${(p.dy ?? 0).toFixed(1)} m north` : 'no'),
       row('Turned', p.turn ? `${((p.turn * 180) / Math.PI).toFixed(1)}°` : 'no'),

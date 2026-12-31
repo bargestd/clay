@@ -280,7 +280,10 @@ MODELS = {
                    "nowalls": [[-110, -120, -30, -100], [-170, -100, 10, -80], [-170, -80, 30, -60], [-170, -60, 50, -40], [-150, -40, 70, -20],
                                [-130, -20, 90, 0], [-130, 0, 110, 20], [-110, 20, 130, 40], [-110, 40, 110, 60], [-90, 60, 110, 80],
                                [-70, 80, 110, 100], [-70, 100, 110, 120], [-50, 120, 110, 140], [-30, 140, 50, 160], [-10, 160, 30, 180]],
-                   "grounds": [[-180, -119, 127, 190]]},
+                   "grounds": [[-180, -119, 127, 190]], "low": True, "col": "low"},
+    # its shut doors and the court's glazing, a model of their own: there until the mall's inside is loaded (src/mall/city.ts); its
+    # collision is the inside's floors, walls and fittings (tools/mall/col.mjs)
+    "accra-mall-doors": {"site": "accra-mall", "name": "Chale City Mall (doors)", "replaces": [], "extent": 128, "low": True, "pit": "accra-mall-pit"},
     # Action Chapel International's Prayer Cathedral, Spintex Road (22 Oct 2026); its annexes, terrace and forecourt (Open Buildings pieces) and its grounds
     "action-chapel": {"site": "action-chapel", "name": "Action Chapel International Prayer Cathedral", "replaces": ["w169117992"], "drop": ["ob@6118.8,1680.1", "ob@6163.7,1693.7", "ob@6128.7,1667.7", "ob@6150.0,1661.0", "ob@6099.0,1710.4", "ob@6095.0,1725.6", "ob@6165.1,1714.9", "ob@6158.0,1738.9"], "grounds": [[-49, -90, 62, 47]]},
     # the National Museum of Ghana (1957), Barnes Road (22 Oct 2026); its own fence, lawns and paths
@@ -368,6 +371,8 @@ def main() -> None:
                         **({"col": f"landmarks/{mid}-col.glb"} if (ROOT / f"public/data/v1/landmarks/{mid}-col.glb").exists()
                            else {"col": f"landmarks/{mid}-low.glb"} if m.get("col") == "low" and m.get("low") else {}),
                         **({"noWalls": [[ax + r[0], ay + r[1], ax + r[2], ay + r[3]] for r in m["nowalls"]]} if "nowalls" in m else {}),
+                        # where the ground is open under it: triangles (blender/sites/<pit>.json, metres from the anchor)
+                        **({"pit": [round(c + (ax, ay)[k % 2], 2) for k, c in enumerate(json.loads((ROOT / "blender/sites" / f"{m['pit']}.json").read_text()))]} if "pit" in m else {}),
                         **({"hedges": hedges} if hedges else {})})
         print(f"{mid}: replaces {len(replace)} shipped footprints")
     out = ROOT / "src/hero/landmarks.gen.ts"
@@ -387,6 +392,9 @@ def main() -> None:
                    "  /** its collision for the game (blender/lib/accra.py col_*, or its low version: decks driven on, piers and parapets\n"
                    "   *  solid; src/gen/collide.ts landmarkSolids) */\n"
                    "  col?: string;\n"
+                   "  /** the ground is open under it (a floor lower than the terrain): triangles, x and y a corner, cut out of the ground's\n"
+                   "   *  collision (src/workers/gen.worker.ts); what is drawn there marks its own pixels (src/mall/city.ts) */\n"
+                   "  pit?: number[];\n"
                    "}\n\n"
                    f"export const LANDMARKS: LandmarkEntry[] = {json.dumps(entries, indent=2)};\n")
     print(f"wrote {out.relative_to(ROOT)}")

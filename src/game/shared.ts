@@ -215,6 +215,10 @@ export type GameRequest =
   /** their ticket gates while shut (wasm/accra-phys movers.rs), and the trains near (train.rs TRAIN_REC) with the one the player is on (-1) */
   | { type: 'gates'; r: Float64Array }
   | { type: 'trains'; r: Float64Array; aboard: number }
+  /** the shutters of the mall's shut shops (src/mall/city.ts solid), as the masts */
+  | { type: 'mall'; r: Float32Array }
+  /** boxes the page moves about, all of them again whenever one is told of (wasm/accra-phys movers.rs MOVER_REC): a lift's cabin and its doors */
+  | { type: 'movers'; r: Float64Array }
   /** the market stands placed in the editor, their solids as PRIM_REC in the city's metres (wasm/accra-trade solids) */
   | { type: 'trade'; r: Float32Array }
   /** the city's own market stands are other than they were (opened, shut, edited, or here at last): every chunk's are
@@ -288,23 +292,24 @@ export type GameResponse =
   | KitResponse
   | { type: 'error'; message: string };
 
-/** a tree's trunk among the collision's tagged primitives: this type, past the street furniture's (src/render/props.ts
+/** (these from 200 on: PROP has 0 to 199, and no number may mean two things: wasm/accra-phys faults.rs)
+ *  a tree's trunk among the collision's tagged primitives: this type, past the street furniture's (src/render/props.ts
  *  PROP; wasm/accra-phys lib.rs TREE): a thin one is knocked down by a hard enough hit, a thick one stops the car */
-export const TREE = 40;
+export const TREE = 200;
 /** a sign the signs' renderer draws from a list of its own (src/render/signs/signs.ts solid: a junction's direction
  *  board, overhead board or speed limit, or the editor's), made into the collision by the game worker: its shape
  *  (signs.ts SIGN) in the variant's low three bits, its design + 1 above them (wasm/accra-phys lib.rs ROADSIGN) */
-export const ROADSIGN = 41;
+export const ROADSIGN = 201;
 /** the walls' median barriers (a jersey unit) and guard rails (a span post to post) as breakables: src/gen/collide.ts
  *  barrierPrims, wasm/accra-phys lib.rs jersey_hit and rail_hit (the same numbers there) */
-export const JERSEY = 42, RAIL = 43;
+export const JERSEY = 202, RAIL = 203;
 /** the pieces a blow breaks off a wall or a jersey unit, loose (wasm/accra-phys lib.rs DEBRIS; src/render/rubbleDebris.ts) */
-export const DEBRIS = 44;
+export const DEBRIS = 204;
 /** an advert stand of the editor's that a car can knock down, its kind in the variant (wasm/accra-phys lib.rs AD_STAND):
  *  loose, it and a medium billboard carry where they stood (east, north) in their record's size and more */
-export const AD_STAND = 45;
+export const AD_STAND = 205;
 /** a selling point (src/render/trade.ts), its recipe in the variant; loose, as AD_STAND (wasm/accra-phys lib.rs STAND) */
-export const STAND = 47;
+export const STAND = 207;
 
 /** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
 export interface CollideChunk {

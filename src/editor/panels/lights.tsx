@@ -1,85 +1,90 @@
-// A placed light's Properties (its module: src/editor/modules/lights.tsx): its kind, colour, strength and reach, a
-// spot's beam and aim, its height over the ground, when it is lit and its glow.
-import * as THREE from 'three';
+// The Properties of lights: one placed on its own (or several picked), the group's (the kind the tool places, all of them in a list), and the
+// lights a model carries, on the copy picked (src/editor/modules/lights.tsx; the fields: src/editor/lights/pane.tsx).
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { setData, setDataStep } from '../ui/props';
-import { button, color, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
+import { KIND_OPTIONS, lightSections } from '../lights/pane';
+import { badgeOf } from '../lights/view';
+import type { ButtonItem } from '../ui/panel/items';
+import { button, buttons, custom, group, note, row, section, select, type Items } from '../ui/panel/items';
 import { host } from '../host';
-import { worldOf } from '../accra';
-import { isLight, LIGHT_KINDS } from '../modules/lights';
+import { FIELDS, KINDS, TYPES, type LightDoc } from '../../render/lights/doc';
+import { LANDMARK, modelIdOf } from '../../render/lights/gameLights';
+import { LAMPED } from '../../gen/landmarkLamps';
+import { copyOf, editLights, isLight, pickedLights, say, useLights } from '../modules/lights';
+import { recOf } from '../modules/placedAssets';
 
-/** several of a light's settings as one undo step (a kind chosen) */
-function setMany(id: string, v: Record<string, unknown>, label: string): void {
-  const s = useEditor.getState(), cur = s.entities[id];
-  if (!cur) return;
-  s.pushHistory(label);
-  s.updateEntity(id, { data: { ...cur.data, ...v } });
-}
-
-/** its height over the ground below it (no history step: the slider opens one) */
-function setHeight(e: EntityBase, h: number): void {
-  const s = useEditor.getState(), cur = s.entities[e.id];
-  if (!cur) return;
-  const w = worldOf(cur), g = host().terrain.heightAt(w.x, -w.z);
-  // (the row's own position: a light filed in a group keeps the group's offset)
-  s.updateEntity(e.id, { position: [cur.position[0], cur.position[1] + (g + h - w.y), cur.position[2]] });
-}
-
-/** its bearing (degrees from north; the row's turn about the vertical) */
-function setBearing(e: EntityBase, b: number): void {
-  const s = useEditor.getState(), cur = s.entities[e.id];
-  if (!cur) return;
-  const w = worldOf(cur), want = -THREE.MathUtils.degToRad(b);
-  s.updateEntity(e.id, { rotation: [cur.rotation[0], cur.rotation[1] + (want - w.rotationY), cur.rotation[2]] });
-}
-
-/** a light's pane: what it is, its light, its beam (a spot), where it is, when it is lit */
-export function lightPanel(e: EntityBase): Items {
-  if (!isLight(e)) return [];
-  const d = e.data, w = worldOf(e), spot = d.type === 'spot';
-  const cd = Number(d.cd ?? 150), own = typeof d.colour === 'string' && d.colour !== '';
-  const above = w.y - host().terrain.heightAt(w.x, -w.z);
-  const bearing = ((-THREE.MathUtils.radToDeg(w.rotationY) % 360) + 360) % 360;
+const candela = (l: LightDoc): number => host().localLights?.candela(TYPES.indexOf(l.type), l.lumens, l.beam_full_deg, l.beam_gone_deg) ?? 0;
+/** a slider for a place: twenty metres either way of where it is, to the centimetre */
+const span = (v: number): [number, number, number] => [Math.floor(v / 20) * 20 - 20, Math.floor(v / 20) * 20 + 40, 0.01];
+const fixedTo = (l: LightDoc): string => (host().lights.book.plane(l) ? 'a surface: its light stops there' : 'nothing within 35 cm');
+const drawn = (): Items[number] => {
   const q = host().q;
-  return [group(e.name, [
-    section('Kind', [
-      select('Kind', String(d.kind ?? 'bulb'), [...Object.entries(LIGHT_KINDS).map(([value, k]) => ({ value, label: k.label })), { value: 'custom', label: 'Custom' }],
-        (v) => {
-          const k = LIGHT_KINDS[v];
-          if (k) { setMany(e.id, { ...k.set, kind: v }, 'Light kind'); useEditor.getState().updateEntity(e.id, { name: k.label }); }
-          else setDataStep(e.id, 'kind', v, 'Light kind');
-        }),
-      select('Shape', spot ? 'spot' : 'point', [{ value: 'point', label: 'Point (all round)' }, { value: 'spot', label: 'Spot (a beam)' }],
-        (v) => setDataStep(e.id, 'type', v, 'Light shape')),
-      button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
-      note('Choosing a kind sets its colour, strength, reach and beam; every one can be changed after.'),
-    ]),
-    section('Light', [
-      toggle('Colour of its own', own, (v) => setDataStep(e.id, 'colour', v ? '#ffd9a0' : '', 'Light colour')),
-      own
-        ? color('Colour', String(d.colour), (v) => setDataStep(e.id, 'colour', v, 'Light colour'))
-        : slider('Temperature (K)', Number(d.kelvin ?? 2700), [1500, 8000, 50], (v) => setData(e.id, 'kelvin', v), { history: 'Light temperature' }),
-      slider('Strength (log₁₀ cd)', Math.log10(Math.max(1, cd)), [0, 4.6, 0.01], (v) => setData(e.id, 'cd', Math.round(Math.pow(10, v))), { history: 'Light strength' }),
-      row('Strength', `${cd.toLocaleString()} cd`),
-      slider('Reach (m)', Number(d.range ?? 12), [1, 80, 0.5], (v) => setData(e.id, 'range', v), { history: 'Light reach' }),
-      slider('Bulb size (m)', Number(d.size ?? 0.06), [0.02, 1, 0.01], (v) => setData(e.id, 'size', v), { history: 'Light bulb size' }),
-      note('A warm bulb is about 100 cd, a street lamp 3,000 to 5,000 cd along its beam, a stadium floodlight tens of thousands. Its light is gone at its reach.'),
-    ]),
-    spot && section('Beam', [
-      slider('Full to (°)', Number(d.inner ?? 25), [1, 89, 0.5], (v) => setData(e.id, 'inner', Math.min(v, Number(e.data.outer ?? 45) - 0.5)), { history: 'Light beam' }),
-      slider('Gone at (°)', Number(d.outer ?? 45), [2, 90, 0.5], (v) => setData(e.id, 'outer', v), { history: 'Light beam' }),
-      slider('Bearing (° from north)', +bearing.toFixed(1), [0, 360, 1], (v) => setBearing(e, v), { history: 'Light bearing' }),
-      slider('Looks down (°)', Number(d.tilt ?? 90), [-90, 90, 0.5], (v) => setData(e.id, 'tilt', v), { history: 'Light tilt' }),
-      note('The half angles of its beam from its axis: full light within the first, none past the second. The Move gizmo\'s ring turns it.'),
-    ]),
-    section('Where and when', [
-      slider('Over the ground (m)', +above.toFixed(2), [0, 60, 0.05], (v) => setHeight(e, v), { history: 'Light height' }),
-      toggle('Only at night', d.night !== false, (v) => setDataStep(e.id, 'night', v, 'Light at night')),
-      toggle('Glow at the lamp', !d.noGlow, (v) => setDataStep(e.id, 'noGlow', !v, 'Light glow')),
-      note(q.lights > 0
-        ? `It lights the game as its lamps do: the nearest ${q.lights} lights within ${q.lightsRadius} m of the view are drawn on this quality.`
-        : 'Lights are not drawn on this quality (Low): it is kept and saved, and lights the game on Medium and above.'),
-    ]),
+  return note(q.lights > 0 ? `On this quality the ${q.lights} lights that matter most within ${q.lightsRadius} m of the view are drawn${q.lightShadows ? `, ${q.lightShadows} with a shadow` : ''}.` : 'On this quality (Low) a light shows its glow and its lit face, and lights nothing.', { inline: true });
+};
+function List({ lights }: { lights: readonly LightDoc[] }) {
+  const picked = pickedLights();
+  return <div className="li-list" role="listbox" aria-label="Lights">{lights.map((l) => <button key={l.id} type="button" role="option" aria-selected={picked.includes(l.id)} className={`${picked.includes(l.id) ? 'on' : ''}${l.hidden ? ' off' : ''}`}
+    onClick={(e) => { if (l.id.includes('/')) useLights.setState({ open: l.id }); else useEditor.getState().select([`lgt:${l.id}`], e.ctrlKey || e.metaKey); }}>
+    <span><i style={{ background: badgeOf(l) }} />{l.name}</span><span>{l.lumens.toLocaleString()} lm</span></button>)}</div>;
+}
+const kindSelect = (l: LightDoc): Items[number] => select('Kind', l.kind, [...KIND_OPTIONS, ...(KINDS[l.kind] ? [] : [{ value: l.kind, label: 'Custom' }])], (kind) => { if (KINDS[kind]) editLights({ kind }); },
+  { hint: 'Sets its light, colour, shape and how it burns; everything can be changed after' });
+const solo = (ids: string[]): ButtonItem => {
+  const b = host().lights.book, on = b.solo.length > 0;
+  return button(on ? 'All lights' : 'Solo', () => { host().lights.quiet(() => { b.solo = on ? [] : ids; }); useLights.setState((s) => ({ version: s.version + 1 })); }, { active: on, title: 'Only this one of the placed lights is lit, while you look at it' });
+};
+
+/** a light's pane, or the group's */
+export function lightPanel(e: EntityBase): Items {
+  useLights((s) => s.version);
+  const kind = useLights((s) => s.kind), b = host().lights.book;
+  if (!isLight(e)) return [group('Lights', [
+    select('The Light tool places', kind, KIND_OPTIONS, (v) => useLights.setState({ kind: v })),
+    row('Gives', `${(KINDS[kind].set.lumens ?? 0).toLocaleString()} lm${KINDS[kind].from === 'estimate' ? ', our estimate' : ', from a data sheet or a test'}`),
+    button('Place it', () => useEditor.getState().setTool('place.light')),
+    row('Placed', String(b.lights.length)), row('Models that carry lights', String(Object.values(b.models).filter((m) => m.lights.length).length)),
+    b.lights.length > 0 && custom('all', () => <List lights={b.lights.slice(0, 300)} />),
+    drawn(),
+  ], { tone: 'selection', key: 'lights' })];
+  const ids = pickedLights(), l = b.get(ids[0] ?? '');
+  if (!l) return [];
+  return [group(ids.length > 1 ? `${ids.length} lights` : l.name, [
+    ids.length > 1 && note(`What you change is set on all of them. The values shown are ${l.name}'s.`, { inline: true }),
+    kindSelect(l),
+    ...lightSections(l, { edit: (p) => editLights(p), own: new Set(), candela, place: l.at_m.map(span) }, fixedTo(l)),
+    buttons(solo(ids), button('Duplicate', () => useEditor.getState().duplicateEntities(useEditor.getState().selectedIds)), button('Delete', () => useEditor.getState().removeEntities(useEditor.getState().selectedIds))),
+    drawn(),
   ], { tone: 'selection', key: 'light' })];
+}
+
+/** the lights the picked copy's model carries: an asset's, a hand-built model's */
+export function useCarriedLights(e: EntityBase, name: string, openModel: (() => void) | null): Items[number] {
+  useLights((s) => s.version);
+  const { open, every } = useLights(), kind = useLights((s) => s.kind), L = host().lights, b = L.book, copy = copyOf(e), lid = e.kind === 'landmark' ? String(e.data.lid) : '', model = lid ? LANDMARK + lid : modelIdOf(recOf(e));
+  if (!lid && model.startsWith(LANDMARK)) return false;
+  const carried = b.models[model]?.lights ?? [], lights = carried.flatMap((m) => b.get(`${copy}/${m.id}`) ?? []), copies = b.entities.filter((x) => x.model === model).length;
+  const l = lights.find((x) => x.id === open), own = l ? (Object.keys(b.changesOf(l.id)).filter((k) => k !== 'fixed') as (keyof LightDoc)[]) : [];
+  const shut = lid && LAMPED.test(lid) && !b.models[model];
+  const add = (): void => {
+    // (in the middle of it, two metres up, on every copy: then moved by its handles)
+    const w = say(b.addToModel(model, name, [{ kind, at_m: [0, 0, lid ? host().terrain.heightAt(e.position[0], -e.position[2]) + 2 : 2] }]));
+    if (w.ok) { L.derive(); useLights.setState((s) => ({ open: `${copy}/${w.ids[0]}`, version: s.version + 1 })); }
+  };
+  return section('Its lights', [
+    shut ? note('Its lamps are as its script hung them. Taken in hand, each can be changed.', { inline: true }) : false,
+    shut ? button('Take its lamps in hand', () => void L.own(lid)) : false,
+    lights.length > 0 && custom('carried', () => <List lights={lights} />),
+    !shut && select('Add', kind, KIND_OPTIONS, (v) => useLights.setState({ kind: v })),
+    !shut && buttons(button(lid ? 'Add it to the model' : 'Add it to every copy', add), openModel && button('In the model editor', openModel, { title: 'The model alone, with its lights: what is set there is for every copy' })),
+    !shut && lights.length === 0 && carried.length > 0 && note('Hidden, or not drawn yet: its lights show with it.', { inline: true }),
+    l && group(l.name, [
+      !lid && select('A change is for', every ? 'model' : 'copy', [{ value: 'copy', label: 'This copy' }, { value: 'model', label: `Every copy (${copies})` }], (v) => useLights.setState({ every: v === 'model' })),
+      row('This copy has its own', own.length ? own.map((k) => FIELDS[k]?.label ?? k).join(', ') : 'nothing'),
+      own.length > 0 && buttons(button('Back to the model', () => say(b.revert([l.id]))), button('Make it the model\'s', () => say(b.apply([l.id])))),
+      kindSelect(l),
+      ...lightSections(l, { edit: (p) => editLights(p, [l.id]), own: new Set(own), candela, place: l.at_m.map(span) }, fixedTo(l)),
+      buttons(solo([l.id]), button(l.hidden ? 'Show' : 'Hide on this copy', () => { say(b.set([{ id: l.id, hidden: !l.hidden }])); }), button('Take it out of the model', () => { say(b.removeFromModel(model, [l.id.split('/')[1]])); L.derive(); })),
+      drawn(),
+    ], { key: 'carried-light' }),
+  ], { key: 'carried', open: lights.length > 0 });
 }

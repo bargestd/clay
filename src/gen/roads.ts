@@ -21,7 +21,7 @@ import { carriageways as segmentsOf, ConcKernel, on_forecourt, type GroundMesh, 
 import { ASK, looksNear, medianLayer, paveOf, type ChunkLooks } from './roadLooks';
 import type { LiveLook, SideLook } from '../roads/cityLook';
 import { dustEighths } from '../roads/cityLook';
-import { MATERIAL_LAYER } from '../roads/look';
+import { LAMPS_WORKING, MATERIAL_LAYER } from '../roads/look';
 import type { CurbPaint, CurbStyle } from '../roads/sides';
 import { drainLook } from './drainLook';
 import { cityWiresOf } from '../data/powerLines';
@@ -1169,7 +1169,7 @@ function furnished(c: Ctx, p: DecodedPack, s: ChunkSlice, centre: [number, numbe
     furn.push(moved ? ed.x! : NaN, moved ? ed.y! : NaN, ed.hd === undefined ? NaN : (ed.hd * Math.PI) / 180,
       ed.style ? (ed.style === 'angled' ? 1 : 0) : NaN, ed.heads ?? NaN, ed.colour ? (ed.colour === 'white' ? 1 : 0) : NaN, ed.solar === undefined ? NaN : ed.solar ? 1 : 0,
       // (a street light's sign: picture | width dm << 8 | height dm << 16)
-      sg ? Math.max(0, adLayer(sg.ad)) | (Math.round((sg.w ?? 0.75) * 10) & 255) << 8 | (Math.round((sg.h ?? 1.33) * 10) & 255) << 16 : NaN);
+      sg ? Math.max(0, adLayer(sg.ad)) | (Math.round((sg.w ?? 0.75) * 10) & 255) << 8 | (Math.round((sg.h ?? 1.33) * 10) & 255) << 16 : NaN, ed.works === undefined ? NaN : ed.works ? 1 : 0);
   }
   if (!furn[0] && !s.cable.count) return { props: new Float32Array(0), cables: new Float32Array(0), cableCells: null };
   // (the carriageways by their layer: a speed hump is made of its road's stuff)
@@ -1189,7 +1189,9 @@ function furnished(c: Ctx, p: DecodedPack, s: ChunkSlice, centre: [number, numbe
     if (a < 0) continue;
     const pts = lineOf(c, k);
     v[0]++;
-    v.push(pts.length, rd.axB[a], (rd.axA[a] >> 4) & 1);
+    const h = (pts.length >> 2) << 1;
+    // (the share of its street lights that work, as the road's look has it: src/roads/look.ts LAMPS_WORKING)
+    v.push(pts.length, rd.axB[a], (rd.axA[a] >> 4) & 1, c.looks?.at(pts[h], pts[h + 1], ASK.on)?.lamps ?? LAMPS_WORKING);
     for (let i = 0; i < pts.length; i++) v.push(pts[i]);
   }
   for (const x of furn) v.push(x);

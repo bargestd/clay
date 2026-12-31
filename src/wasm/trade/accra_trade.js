@@ -1,5 +1,103 @@
 /* @ts-self-types="./accra_trade.d.ts" */
 
+/**
+ * Drinks somebody else has put out, one by one (Chale City Mall's shelves: wasm/accra-mall stock.rs says which stand where): dealt to the same meshes by the
+ * same rules as the stands' own. Its calls are named as `Trade`'s, so src/render/tradeDrinks.ts draws either
+ */
+export class Shelf {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ShelfFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_shelf_free(ptr, 0);
+    }
+    /**
+     * dealt as seen from there (three's axes); `view` as `select` has it
+     * @param {Float32Array} view
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     */
+    deal(view, x, y, z) {
+        const ptr0 = passArrayF32ToWasm0(view, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.shelf_deal(this.__wbg_ptr, ptr0, len0, x, y, z);
+    }
+    /**
+     * @param {number} level
+     * @returns {number}
+     */
+    drinks_count(level) {
+        const ret = wasm.shelf_drinks_count(this.__wbg_ptr, level);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    drinks_nearest() {
+        const ret = wasm.shelf_drinks_nearest(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} level
+     * @returns {number}
+     */
+    drinks_ptr(level) {
+        const ret = wasm.shelf_drinks_ptr(this.__wbg_ptr, level);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    drinks_step() {
+        const ret = wasm.shelf_drinks_step(this.__wbg_ptr);
+        return ret;
+    }
+    constructor() {
+        const ret = wasm.shelf_new();
+        this.__wbg_ptr = ret;
+        ShelfFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the bottles there are, 16 floats each (drinks.rs BOTTLE)
+     * @param {Float32Array} bottles
+     */
+    put(bottles) {
+        const ptr0 = passArrayF32ToWasm0(bottles, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.shelf_put(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Float32Array} needs
+     */
+    set_drink_needs(needs) {
+        const ptr0 = passArrayF32ToWasm0(needs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.shelf_set_drink_needs(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} reach
+     * @param {number} most
+     * @param {number} real
+     * @param {number} near
+     * @param {Uint32Array} room
+     * @param {number} ice_to
+     * @param {number} ice_room
+     * @param {number} feet_to
+     */
+    set_drink_reach(reach, most, real, near, room, ice_to, ice_room, feet_to) {
+        const ptr0 = passArray32ToWasm0(room, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.shelf_set_drink_reach(this.__wbg_ptr, reach, most, real, near, ptr0, len0, ice_to, ice_room, feet_to);
+    }
+}
+if (Symbol.dispose) Shelf.prototype[Symbol.dispose] = Shelf.prototype.free;
+
 export class Trade {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -772,6 +870,9 @@ function __wbg_get_imports() {
     };
 }
 
+const ShelfFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_shelf_free(ptr, 1));
 const TradeFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_trade_free(ptr, 1));

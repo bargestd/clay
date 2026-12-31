@@ -489,7 +489,10 @@ let masts: Float32Array | null = null;
 let steel: Float32Array | null = null;
 /** the railway's stations', the same way (wasm/accra-train solids) */
 let halts: Float32Array | null = null;
-/** the ticket gates and the trains, as last told */
+/** the shutters of the mall's shut shops (src/mall/city.ts) */
+let shutters: Float32Array | null = null;
+/** the boxes the page moves (a lift: wasm/accra-phys movers.rs), as last told */
+let moversNow: Float64Array | null = null;
 let gatesNow: Float64Array | null = null, trainsNow: [Float64Array, number] | null = null;
 /** the placed market stands' (wasm/accra-trade placed_solids), likewise; and whether the page has the city's own */
 let stands: Float32Array | null = null;
@@ -520,7 +523,7 @@ function polesInto(g: Game, k: number): void {
   }
   if (ads) adsInto(ads, x0, y0, cx, cy, out);
   // (the telecom masts' pieces as they are, made in Rust: only moved to the chunk's middle)
-  for (const made of [masts, steel, halts, stands]) if (made) for (let o = 0; o + 13 < made.length; o += 14) {
+  for (const made of [masts, steel, halts, shutters, stands]) if (made) for (let o = 0; o + 13 < made.length; o += 14) {
     const x = made[o + 1], y = made[o + 2];
     if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
     const p = made.slice(o, o + 14); p[1] = x - cx; p[2] = y - cy;
@@ -589,7 +592,7 @@ function want(g: Game): void {
         const cy = Math.max(detail[1] + j * CHUNK, Math.min(n, detail[1] + (j + 1) * CHUNK));
         if ((cx - e) ** 2 + (cy - n) ** 2 <= r * r) {
           for (let k = 0; k < PARTS; k++) next.add(i * 4096 + j + k * PART);
-          if (poles || signs || ads || masts || steel || halts || stands) next.add(i * 4096 + j + POLES * PART);
+          if (poles || signs || ads || masts || steel || halts || shutters || stands) next.add(i * 4096 + j + POLES * PART);
           if (cityStands) next.add(i * 4096 + j + STANDS * PART);
         }
       }
@@ -711,6 +714,7 @@ scope.onmessage = (e: MessageEvent) => {
       // (the craft after them, by kind: wasm/accra-phys craft_ride.rs craft_models)
       ctx.setModels([...vj.models.map((x) => x.name), ...CRAFT_NAMES], Int32Array.from([...vj.models.map(roleOf), ...CRAFT_NAMES.map(() => ROLE_BOAT)]));
       if (craftsNow) game.set_crafts(craftsNow);
+      if (moversNow) game.set_movers(moversNow);
       if (gatesNow) game.set_gates(gatesNow);
       if (trainsNow) game.set_trains(...trainsNow);
       ctx.setClips(clipIndex);
@@ -752,14 +756,17 @@ scope.onmessage = (e: MessageEvent) => {
       for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
       waitingMesh.delete(m.model);
     }
-  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'ads' || m.type === 'masts' || m.type === 'grid' || m.type === 'rail' || m.type === 'trade') {
+  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'ads' || m.type === 'masts' || m.type === 'grid' || m.type === 'rail' || m.type === 'mall' || m.type === 'trade') {
     // (the sites, the signs, the power lines or the advert stands changed: every chunk's part 3 again, as want() finds it
     // missing)
     if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null;
     else if (m.type === 'ads') ads = m.r.length ? m.r : null; else if (m.type === 'masts') masts = m.r.length ? m.r : null;
-    else if (m.type === 'grid') steel = m.r.length ? m.r : null; else if (m.type === 'rail') halts = m.r.length ? m.r : null;
+    else if (m.type === 'grid') steel = m.r.length ? m.r : null; else if (m.type === 'rail') halts = m.r.length ? m.r : null; else if (m.type === 'mall') shutters = m.r.length ? m.r : null;
     else if (m.type === 'trade') stands = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
     again(POLES);
+  } else if (m.type === 'movers') {
+    moversNow = m.r;
+    game?.set_movers(m.r);
   } else if (m.type === 'gates') {
     gatesNow = m.r;
     game?.set_gates(m.r);

@@ -5,7 +5,6 @@ export class Ads {
     free(): void;
     [Symbol.dispose](): void;
     count(k: number): number;
-    insts_ptr(k: number): number;
     /**
      * the lights a group's lit stands send into the street at night (Kobina, 16 Dec 2026: "are they real lights? why is
      * the light not affect the surroundings"), LIGHT_REC floats each for src/render/lights: a board's face, lit by its
@@ -27,6 +26,11 @@ export class Ads {
      * the rule billboards choose among
      */
     constructor(arch: Float32Array, aspect: Float32Array, boards: Float32Array);
+    own_ptr(k: number): number;
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     */
+    seen(k: number): number;
     /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats; the camera in three's axes; the big pieces' near
      * and far reach, the small ones' (m). Each list `level * PIECES + piece`
@@ -58,11 +62,12 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_ads_free: (a: number, b: number) => void;
     readonly ads_count: (a: number, b: number) => number;
-    readonly ads_insts_ptr: (a: number, b: number) => number;
     readonly ads_lights: (a: number, b: number) => [number, number];
     readonly ads_loose: (a: number, b: number, c: number) => [number, number];
     readonly ads_mats_ptr: (a: number, b: number) => number;
     readonly ads_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly ads_own_ptr: (a: number, b: number) => number;
+    readonly ads_seen: (a: number, b: number) => number;
     readonly ads_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly ads_set: (a: number, b: number, c: number, d: number) => number;
     readonly ads_set_gone: (a: number, b: number, c: number) => void;

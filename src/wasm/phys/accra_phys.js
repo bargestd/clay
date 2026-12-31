@@ -518,6 +518,19 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * the floor just under a place (three.js x, y, z): within `down` m of it, from half a metre over it, so a floor
+     * under a roof is found where `ground` finds the roof; NaN where there is none
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} down
+     * @returns {number}
+     */
+    floor_under(x, y, z, down) {
+        const ret = wasm.game_floor_under(this.__wbg_ptr, x, y, z, down);
+        return ret;
+    }
+    /**
      * The pieces a crash broke off a wall or a jersey unit, loose (their shapes made by the walls job, thrown by the page:
      * src/destruct/pieces.ts). Each record: its variant (DEBRIS: how the page draws it), mass (kg), middle (city east,
      * north, up), velocity and spin (three.js axes), its parts' count, then per part its corners' count and corners
@@ -1753,6 +1766,603 @@ export class WreckYard {
 }
 if (Symbol.dispose) WreckYard.prototype[Symbol.dispose] = WreckYard.prototype.free;
 
+export class Yard {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        YardFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_yard_free(ptr, 0);
+    }
+    /**
+     * the player has gone `near` m from everything there: what was broken comes back; how many did
+     * @param {number} x
+     * @param {number} z
+     * @param {number} near
+     * @returns {number}
+     */
+    away(x, z, near) {
+        const ret = wasm.yard_away(this.__wbg_ptr, x, z, near);
+        return ret >>> 0;
+    }
+    /**
+     * boxes that stay: middle, half its size, then how it is turned about the upright; seven numbers each
+     * @param {number} group
+     * @param {number} mat
+     * @param {Float32Array} b
+     */
+    blocks(group, mat, b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yard_blocks(this.__wbg_ptr, group, mat, ptr0, len0);
+    }
+    /**
+     * @param {number} loose
+     * @param {number} pieces
+     * @param {number} voices
+     * @param {number} scrapes
+     * @param {number} soft
+     */
+    caps(loose, pieces, voices, scrapes, soft) {
+        wasm.yard_caps(this.__wbg_ptr, loose, pieces, voices, scrapes, soft);
+    }
+    /**
+     * a placed thing's part: its fields, where each is from (0 this one, 1 its kind, 2 as made, 3 a changed material, 4 the
+     * material, 5 its parent, 6 plain), then its weight, its volume (l), what it gives at, breaks at and is held by (J), its
+     * wear, whether it is still there, and whether it floats
+     * @param {number} id
+     * @param {number} kind
+     * @param {number} part
+     * @returns {Float32Array}
+     */
+    card(id, kind, part) {
+        const ret = wasm.yard_card(this.__wbg_ptr, id, kind, part);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * what is held carried in front of a look; false once it is gone
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} dx
+     * @param {number} dy
+     * @param {number} dz
+     * @returns {boolean}
+     */
+    carry(x, y, z, dx, dy, dz) {
+        const ret = wasm.yard_carry(this.__wbg_ptr, x, y, z, dx, dy, dz);
+        return ret !== 0;
+    }
+    /**
+     * let go, or thrown along a look at `speed` m/s (what is heavy goes slower)
+     * @param {number} dx
+     * @param {number} dy
+     * @param {number} dz
+     * @param {number} speed
+     */
+    cast(dx, dy, dz, speed) {
+        wasm.yard_cast(this.__wbg_ptr, dx, dy, dz, speed);
+    }
+    /**
+     * of the thing `mesh_next` just made: -1 no vehicle, else its kind, whether it is drawn as its model, and the bent model's
+     * vertices, where they are, face and are hurt (0 vertices: it is as it was made)
+     * @returns {Int32Array}
+     */
+    coach() {
+        const ret = wasm.yard_coach(this.__wbg_ptr);
+        var v1 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * things there, pieces, blows, breaks, pieces made, soft things live, bodies awake
+     * @returns {Uint32Array}
+     */
+    count() {
+        const ret = wasm.yard_count(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     */
+    drag(x, y, z) {
+        wasm.yard_drag(this.__wbg_ptr, x, y, z);
+    }
+    /**
+     * a vehicle kind's model, from now on drawn in place of its boxes: where, facing, colour and atlas place (5) a vertex,
+     * its part byte, the triangles and the draw group of each. What comes back is the model made finer: how many vertices
+     * and corners, the corners of each of eight groups, then where, facing, the five, and the corners
+     * @param {number} kind
+     * @param {Float32Array} pos
+     * @param {Float32Array} nrm
+     * @param {Float32Array} _with
+     * @param {Uint8Array} part
+     * @param {Uint32Array} idx
+     * @param {Uint8Array} of
+     * @returns {Float32Array}
+     */
+    dress(kind, pos, nrm, _with, part, idx, of) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(nrm, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(_with, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(part, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray8ToWasm0(of, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ret = wasm.yard_dress(this.__wbg_ptr, kind, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5);
+        var v7 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v7;
+    }
+    dry_up() {
+        wasm.yard_dry_up(this.__wbg_ptr);
+    }
+    events_clear() {
+        wasm.yard_events_clear(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    events_len() {
+        const ret = wasm.yard_events_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    events_ptr() {
+        const ret = wasm.yard_events_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} mat
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} x1
+     * @param {number} z1
+     * @param {number} y
+     */
+    floor(mat, x0, z0, x1, z1, y) {
+        wasm.yard_floor(this.__wbg_ptr, mat, x0, z0, x1, z1, y);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {boolean} run
+     */
+    foot(x, y, z, run) {
+        wasm.yard_foot(this.__wbg_ptr, x, y, z, run);
+    }
+    /**
+     * a thing of a kind made here, where its model stands (`m`: the matrix it is drawn with), asleep until something meets it
+     * (`hue`: its own paint, 0 as its kind has it)
+     * @param {number} id
+     * @param {number} kind
+     * @param {number} hue
+     * @param {Float32Array} m
+     */
+    give(id, kind, hue, m) {
+        const ptr0 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yard_give(this.__wbg_ptr, id, kind, hue, ptr0, len0);
+    }
+    /**
+     * @param {Uint32Array} ids
+     * @param {Uint16Array} kinds
+     * @param {Uint32Array} hues
+     * @param {Float32Array} m
+     */
+    give_all(ids, kinds, hues, m) {
+        const ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(kinds, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(hues, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.yard_give_all(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * @param {number} slot
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} force
+     * @returns {boolean}
+     */
+    grab(slot, x, y, z, force) {
+        const ret = wasm.yard_grab(this.__wbg_ptr, slot, x, y, z, force);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} a
+     * @param {number} b
+     * @param {number} wet
+     * @returns {number}
+     */
+    grip(a, b, wet) {
+        const ret = wasm.yard_grip(this.__wbg_ptr, a, b, wet);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    ground_at(x, z) {
+        const ret = wasm.yard_ground_at(this.__wbg_ptr, x, z);
+        return ret;
+    }
+    /**
+     * The loose thing a look meets within `far` m, taken hold of there (`force` N at most): the kind it is, -1 when it was broken off something, -2 nothing
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} dx
+     * @param {number} dy
+     * @param {number} dz
+     * @param {number} far
+     * @param {number} force
+     * @returns {number}
+     */
+    hold(x, y, z, dx, dy, dz, far, force) {
+        const ret = wasm.yard_hold(this.__wbg_ptr, x, y, z, dx, dy, dz, far, force);
+        return ret;
+    }
+    let_go() {
+        wasm.yard_let_go(this.__wbg_ptr);
+    }
+    /**
+     * a placed thing taken up and let go from `h` m over where it stood, turned a little; false for what is fixed
+     * @param {number} id
+     * @param {number} h
+     * @returns {boolean}
+     */
+    lift(id, h) {
+        const ret = wasm.yard_lift(this.__wbg_ptr, id, h);
+        return ret !== 0;
+    }
+    /**
+     * a material's fields and where each is from
+     * @param {number} m
+     * @returns {Float32Array}
+     */
+    mat_card(m) {
+        const ret = wasm.yard_mat_card(this.__wbg_ptr, m);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Triangles that stay (a room, a table's model at each of `places`: a matrix each, or none for as they are), called back by `group` (`unmesh`)
+     * @param {number} group
+     * @param {number} mat
+     * @param {Float32Array} pos
+     * @param {Uint32Array} idx
+     * @param {Float32Array} places
+     */
+    mesh(group, mat, pos, idx, places) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(places, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.yard_mesh(this.__wbg_ptr, group, mat, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @returns {boolean}
+     */
+    mesh_clear() {
+        const ret = wasm.yard_mesh_clear(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * the next thing that changed made into triangles, its solid parts and then its clear ones; its slot, or -1 when none did
+     * @returns {number}
+     */
+    mesh_next() {
+        const ret = wasm.yard_mesh_next(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    mesh_ptrs() {
+        const ret = wasm.yard_mesh_ptrs(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * A kind made from a model `size` times as large as its points: `mat` the material's row, `sort` 0 boxes, 1 turned round, 2 a ball; `tough`: never breaks; `kg` its
+     * weight, `hue` its pieces' colour (0: the material's). Its number
+     * @param {number} mat
+     * @param {number} sort
+     * @param {boolean} tough
+     * @param {number} kg
+     * @param {number} hue
+     * @param {number} size
+     * @param {Float32Array} pos
+     * @returns {number}
+     */
+    model(mat, sort, tough, kg, hue, size, pos) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.yard_model(this.__wbg_ptr, mat, sort, tough, kg, hue, size, ptr0, len0);
+        return ret;
+    }
+    /**
+     * @param {number} loose
+     * @param {number} pieces
+     * @param {number} voices
+     * @param {number} scrapes
+     * @param {number} soft
+     */
+    constructor(loose, pieces, voices, scrapes, soft) {
+        const ret = wasm.yard_new(loose, pieces, voices, scrapes, soft);
+        this.__wbg_ptr = ret;
+        YardFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    own_len() {
+        const ret = wasm.yard_own_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    own_ptr() {
+        const ret = wasm.yard_own_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Somebody walking, their feet there: 75 kg that shoves what is loose and is stopped by nothing (what they walk on and into is the page's own)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     */
+    person(x, y, z) {
+        wasm.yard_person(this.__wbg_ptr, x, y, z);
+    }
+    /**
+     * the nearest thing along a line: slot, serial, thing, part, how far, and the way its face looks; empty for none
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} dx
+     * @param {number} dy
+     * @param {number} dz
+     * @returns {Float32Array}
+     */
+    pick(x, y, z, dx, dy, dz) {
+        const ret = wasm.yard_pick(this.__wbg_ptr, x, y, z, dx, dy, dz);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `own`: what this one has of its own, f::N numbers a part (NaN: as its kind), or nothing
+     * @param {number} id
+     * @param {number} kind
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} turn
+     * @param {Float32Array} own
+     */
+    place(id, kind, x, y, z, turn, own) {
+        const ptr0 = passArrayF32ToWasm0(own, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yard_place(this.__wbg_ptr, id, kind, x, y, z, turn, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    poses_len() {
+        const ret = wasm.yard_poses_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    poses_ptr() {
+        const ret = wasm.yard_poses_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * x, z, how wide, the material, for each puddle
+     * @returns {Float32Array}
+     */
+    puddles() {
+        const ret = wasm.yard_puddles(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} how
+     * @param {number} felt
+     */
+    rain(how, felt) {
+        wasm.yard_rain(this.__wbg_ptr, how, felt);
+    }
+    /**
+     * @param {number} id
+     */
+    restore(id) {
+        wasm.yard_restore(this.__wbg_ptr, id);
+    }
+    /**
+     * @param {number} kind
+     * @param {number} part
+     * @param {number} k
+     * @param {number} x
+     */
+    set_kind(kind, part, k, x) {
+        wasm.yard_set_kind(this.__wbg_ptr, kind, part, k, x);
+    }
+    /**
+     * a material's field changed (NaN: as it was made), or a kind's part's; the things of it are made again by the page
+     * @param {number} m
+     * @param {number} k
+     * @param {number} x
+     */
+    set_mat(m, k, x) {
+        wasm.yard_set_mat(this.__wbg_ptr, m, k, x);
+    }
+    /**
+     * the slot a placed thing is in, -1 when it is broken up
+     * @param {number} id
+     * @returns {number}
+     */
+    slot(id) {
+        const ret = wasm.yard_slot(this.__wbg_ptr, id);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    soft_idx_len() {
+        const ret = wasm.yard_soft_idx_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    soft_idx_ptr() {
+        const ret = wasm.yard_soft_idx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    soft_len() {
+        const ret = wasm.yard_soft_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    soft_ptr() {
+        const ret = wasm.yard_soft_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * where a slot's thing is and how fast it goes, or nothing
+     * @param {number} slot
+     * @returns {Float32Array}
+     */
+    state(slot) {
+        const ret = wasm.yard_state(this.__wbg_ptr, slot);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `dt` s go by; steps taken
+     * @param {number} dt
+     * @returns {number}
+     */
+    step(dt) {
+        const ret = wasm.yard_step(this.__wbg_ptr, dt);
+        return ret >>> 0;
+    }
+    /**
+     * what lies about that nobody placed: gone
+     */
+    sweep() {
+        wasm.yard_sweep(this.__wbg_ptr);
+    }
+    /**
+     * no longer the engine's: it stays as it lies
+     * @param {number} id
+     */
+    take(id) {
+        wasm.yard_take(this.__wbg_ptr, id);
+    }
+    /**
+     * @param {Uint32Array} ids
+     */
+    take_all(ids) {
+        const ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yard_take_all(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} z0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {number} z1
+     */
+    tank(x0, y0, z0, x1, y1, z1) {
+        wasm.yard_tank(this.__wbg_ptr, x0, y0, z0, x1, y1, z1);
+    }
+    /**
+     * thrown from a place at a speed (m/s along each axis), cleared after `life` s; its slot, -1 when there is no room
+     * @param {number} kind
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} vx
+     * @param {number} vy
+     * @param {number} vz
+     * @param {number} kg
+     * @param {number} life
+     * @returns {number}
+     */
+    throw(kind, x, y, z, vx, vy, vz, kg, life) {
+        const ret = wasm.yard_throw(this.__wbg_ptr, kind, x, y, z, vx, vy, vz, kg, life);
+        return ret;
+    }
+    /**
+     * @param {number} group
+     */
+    unmesh(group) {
+        wasm.yard_unmesh(this.__wbg_ptr, group);
+    }
+    /**
+     * @param {number} id
+     */
+    unplace(id) {
+        wasm.yard_unplace(this.__wbg_ptr, id);
+    }
+    /**
+     * @param {number} mat
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} hx
+     * @param {number} hy
+     * @param {number} hz
+     */
+    wall(mat, x, y, z, hx, hy, hz) {
+        wasm.yard_wall(this.__wbg_ptr, mat, x, y, z, hx, hy, hz);
+    }
+}
+if (Symbol.dispose) Yard.prototype[Symbol.dispose] = Yard.prototype.free;
+
 /**
  * tunable `k`'s value now (NaN: no such tunable)
  * @param {number} k
@@ -1760,6 +2370,42 @@ if (Symbol.dispose) WreckYard.prototype[Symbol.dispose] = WreckYard.prototype.fr
  */
 export function get_tune(k) {
     const ret = wasm.get_tune(k);
+    return ret;
+}
+
+/**
+ * @param {number} n
+ * @returns {Uint8Array}
+ */
+export function matter_grain(n) {
+    const ret = wasm.matter_grain(n);
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+}
+
+/**
+ * what there is to choose from, once, as JSON: materials, sound sets, things, weights to strike with
+ * @returns {string}
+ */
+export function matter_lists() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.matter_lists();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * @returns {any}
+ */
+export function matter_memory() {
+    const ret = wasm.matter_memory();
     return ret;
 }
 
@@ -1801,6 +2447,10 @@ export function tune_reset() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_memory_caa4a6165639c8b5: function() {
+            const ret = wasm.memory;
+            return ret;
+        },
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
@@ -1832,6 +2482,9 @@ const HearingFinalization = (typeof FinalizationRegistry === 'undefined')
 const WreckYardFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wreckyard_free(ptr, 1));
+const YardFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_yard_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
@@ -1844,9 +2497,19 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayI32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getInt32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
 function getArrayU32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
 }
 
 let cachedFloat32ArrayMemory0 = null;
@@ -1863,6 +2526,14 @@ function getFloat64ArrayMemory0() {
         cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
     }
     return cachedFloat64ArrayMemory0;
+}
+
+let cachedInt32ArrayMemory0 = null;
+function getInt32ArrayMemory0() {
+    if (cachedInt32ArrayMemory0 === null || cachedInt32ArrayMemory0.byteLength === 0) {
+        cachedInt32ArrayMemory0 = new Int32Array(wasm.memory.buffer);
+    }
+    return cachedInt32ArrayMemory0;
 }
 
 function getStringFromWasm0(ptr, len) {
@@ -1951,6 +2622,7 @@ function __wbg_finalize_init(instance, module) {
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
     cachedFloat64ArrayMemory0 = null;
+    cachedInt32ArrayMemory0 = null;
     cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;

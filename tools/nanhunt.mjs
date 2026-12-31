@@ -4,7 +4,7 @@
 // time (then the children of any whose hiding clears them) and names the one that writes them. A debugging tool: it
 // reads back from the GPU every frame it scans, so its frame times mean nothing.
 //   node tools/nanhunt.mjs --base=http://127.0.0.1:5173/ --posefile=tools/npc/poses.json --pose=kerb --heading=200
-//   options: --frames=20 --q=high --night=0 --extra=qset=bloom:0 (more URL parameters) --bisect --shot=out.png
+//   options: --mall --frames=20 --q=high --night=0 --extra=qset=bloom:0 (more URL parameters) --bisect --shot=out.png
 import { readFile } from 'node:fs/promises';
 import { launchGpuBrowser, waitForApp } from './lib.mjs';
 
@@ -28,6 +28,8 @@ try {
   await page.evaluate(([x, y, a, hd, pt]) => window.__accra.look(x, y, a, hd, pt), [pose.x, pose.y, pose.agl, pose.heading, pose.pitch]);
   if (pose.fov) await page.evaluate((f) => { const c = window.__accra.lighting.o.camera; c.fov = f; c.updateProjectionMatrix(); }, pose.fov);
   await page.evaluate(() => window.__accra.idle(90000));
+  // (--mall: its inside in first, src/mall/city.ts)
+  if (args.mall) await page.waitForFunction(() => window.__accra.mall?.()?.stats().state === 'ready', null, { timeout: 45000 });
   await page.waitForTimeout(1500);
   const res = await page.evaluate(async ([frames, bisect]) => {
     const L = window.__accra.lighting;

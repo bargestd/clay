@@ -30,17 +30,14 @@ import { loadKtx2 } from './ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { PROP } from './props';
 import { memory } from '../stream/memory';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 /** floats a record: x, y, foot height, heading, model (0 split unit on a roof, 1 commercial, 2 split unit on its wall
  *  brackets), age */
-const REC = 6;
 const REFRESH = 8;
 /** the middle level to this times the near range; the far one to FAR m */
 const MID = 3.5;
 const FAR = 200;
-const UP = new THREE.Vector3(0, 1, 0);
 const TEX_ROOT = `${import.meta.env.BASE_URL}textures/`;
 /** the units' boxes (m, as exported: width x height x depth, the back at z 0, the front -Z) */
 const SIZE: [number, number, number][] = [[0.77, 0.543, 0.247], [1.398, 0.56, 0.75]];
@@ -109,7 +106,7 @@ function acMaterial(shared: SharedUniforms, spin: { value: number }, alb: THREE.
         float acA = aFan.w > 0.5 && aInst.y > 0.0 ? uClock.x * uSpin * aInst.y + aInst.x * 40.0 : 0.0;
         if (acA != 0.0) objectNormal = acTurn(objectNormal, aAxis, acA);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (acA != 0.0) transformed = aFan.xyz + acTurn(transformed - aFan.xyz, aAxis, acA);
+        if (acA != 0.0) transformed = aFan.xyz + acTurn(transformed - aFan.xyz, aAxis, acA); /* core: room 0.5 */
         vUvA = uv; vLayer = aPart.x; vFan = aFan.w; vSteel = aPart.y; vPL = transformed; vNL = objectNormal; vAge = aInst;
         vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
@@ -277,32 +274,15 @@ function onBrackets(unit: THREE.BufferGeometry, layer: number): THREE.BufferGeom
 }
 
 export class AcUnits {
-  readonly group = new THREE.Group();
-  /** units in the buffers now: near, middle, far */
-  shown = [0, 0, 0];
-  private readonly chunks = new Map<number, Float32Array>();
-  /** level x 3 + model: near, mid and far of the split unit on a roof, the commercial one, the split unit on its wall */
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(3 * MODELS).fill(null);
-  private geoms: THREE.BufferGeometry[] | null = null;
-  private mats: THREE.MeshStandardMaterial[] | null = null;
-  private readonly fill = new Int32Array(3 * MODELS);
+  private readonly store = new CopyStore('acunits', { own: 2, step: REFRESH });
+  readonly group = this.store.group;
   /** the fans' speed, rad/s (each unit 0.85 to 1.15 of it, one in four still): a uniform every level's program reads */
   private readonly uSpin = { value: SPIN };
   get spin(): number { return this.uSpin.value; }
   set spin(v: number) { this.uSpin.value = Math.max(0, v); }
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity;
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null = null;
-  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(1, 1, 1);
 
   /** `near`: Quality.acUnits (m of his model) */
-  constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly near: number) {
-    this.group.name = 'acunits';
-    scene.add(this.group);
-  }
+  constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly near: number) { scene.add(this.group); }
 
   /** his models and textures, after the city is ready */
   async load(renderer: THREE.WebGLRenderer): Promise<void> {
@@ -317,122 +297,32 @@ export class AcUnits {
     memory.add('acunits', tn.gpuBytes + tm.gpuBytes + tf.gpuBytes + near.byteLength + mid.byteLength);
     const [nh, ni] = parseNear(near), [mh, mi] = parseMid(mid);
     const fw = farBox(0); fw.translate(0, 0, -GAP);
-    this.geoms = [nh, ni, onBrackets(nh, 0), mh, mi, onBrackets(mh, 0), farBox(0), farBox(1), fw];
-    this.mats = [acMaterial(this.shared, this.uSpin, tn.textures[0], tn.textures[1], tn.textures[2]), acMaterial(this.shared, this.uSpin, tm.textures[0], tm.textures[1], tm.textures[2]),
+    // (a kind: the split unit on a roof, the commercial one, the split unit on its wall; its three levels)
+    const levels = [[nh, ni, onBrackets(nh, 0)], [mh, mi, onBrackets(mh, 0)], [farBox(0), farBox(1), fw]];
+    const mats = [acMaterial(this.shared, this.uSpin, tn.textures[0], tn.textures[1], tn.textures[2]), acMaterial(this.shared, this.uSpin, tm.textures[0], tm.textures[1], tm.textures[2]),
       acMaterial(this.shared, this.uSpin, tf.textures[0], null, null)];
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(this.group, [0, 3, 6].map((k) => {
-      const w = new THREE.InstancedMesh(this.geoms![k].clone(), this.mats![(k / MODELS) | 0], 1);
-      w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
-      w.setMatrixAt(0, zero);
-      w.name = 'props';
-      return w;
-    }), true);
-    this.dirty = true;
-  }
-
-  private mesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('acunits', old.instanceMatrix.count * 72); }
-    const src = this.geoms![k];
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
-    g.setIndex(src.getIndex());
-    g.boundingSphere = src.boundingSphere;
-    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2).setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.InstancedMesh(g, this.mats![(k / MODELS) | 0], cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
     // (near and middle: small shadow casters with the props; far: none, a 12-triangle box at 100 m)
-    m.name = k < 2 * MODELS ? 'props' : 'detail_acunits';
-    m.castShadow = k < 2 * MODELS;
-    memory.add('acunits', cap * 72);
-    this.meshes[k] = m;
-    this.group.add(m);
-    return m;
+    const ids = levels.map((l, i) => l.map((geometry) => this.store.mesh({ geometry, material: mats[i], name: i < 2 ? 'props' : 'detail_acunits', casts: i < 2, own: { aInst: [0, 2] } })));
+    for (let k = 0; k < MODELS; k++) this.store.kind(k, { levels: [[ids[0][k], this.near], [ids[1][k], this.near * MID], [ids[2][k], FAR]], lift: 0.3, ball: REACH[k], high: 0.6 });
   }
 
   /** the units among a chunk's building detail (Props.set's array: type, x, y, z, heading, variant), or null */
   set(chunkKey: number, props: Float32Array | null): void {
-    let n = 0;
-    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP.acWall || props[i] === PROP.acRoof) n++;
-    if (!n) { if (this.chunks.delete(chunkKey)) this.dirty = true; return; }
-    const out = new Float32Array(n * REC);
-    let k = 0;
-    for (let i = 0; i < props!.length; i += 6) {
-      const t = props![i];
+    if (props) for (let i = 0; i < props.length; i += 6) {
+      const t = props[i];
       if (t !== PROP.acWall && t !== PROP.acRoof) continue;
-      const x = props![i + 1], y = props![i + 2];
-      out[k * REC] = x; out[k * REC + 1] = y;
-      out[k * REC + 2] = props![i + 3] - (t === PROP.acWall ? WALL_DROP : 0);
-      out[k * REC + 3] = props![i + 4];
+      const x = props[i + 1], y = props[i + 2];
+      // its age: a hash of where it stands, most units well used; a unit in four stands still: its owner is out, or it is broken
+      const age = 0.25 + 0.75 * Math.sqrt(Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1);
       // (a roof unit's variant 1: the commercial condenser; every other the split unit, on its brackets on a wall)
-      out[k * REC + 4] = t === PROP.acWall ? 2 : (props![i + 5] | 0) === 1 ? 1 : 0;
-      // its age: a hash of where it stands, most units well used
-      const h = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-      out[k * REC + 5] = 0.25 + 0.75 * Math.sqrt(h);
-      k++;
+      this.store.put(x, y, props[i + 3] - (t === PROP.acWall ? WALL_DROP : 0), props[i + 4], 1, 1, 1, t === PROP.acWall ? 2 : (props[i + 5] | 0) === 1 ? 1 : 0, age, (age * 7.31) % 1 < 0.25 ? 0 : 0.85 + 0.3 * ((age * 13.7) % 1));
     }
-    this.chunks.set(chunkKey, out);
-    this.dirty = true;
+    this.store.end(chunkKey);
   }
 
   /** shown or hidden with the buildings (the editor's Layers eye) */
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-  }
-
-  /** once a frame: the camera's local position (x east, y north) */
-  update(x: number, y: number): void {
-    if (this.warmed?.()) this.warmed = null;
-    if (!this.geoms) return;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const n2 = this.near * this.near, m2 = n2 * MID * MID, f2 = FAR * FAR, f = this.fill;
-    const which = (r: Float32Array, i: number): number => {
-      const dx = r[i] - x, dy = r[i + 1] - y, d2 = dx * dx + dy * dy;
-      if (d2 > f2) return -1;
-      const model = r[i + 4];
-      if (!viewCull.keeps(r[i], r[i + 2] + 0.3, -r[i + 1], REACH[model], 0.6)) return -1;
-      return (d2 < n2 ? 0 : d2 < m2 ? MODELS : 2 * MODELS) + model;
-    };
-    f.fill(0);
-    for (const r of this.chunks.values()) for (let i = 0; i < r.length; i += REC) { const k = which(r, i); if (k >= 0) f[k]++; }
-    for (let k = 0; k < 3 * MODELS; k++) {
-      const m = this.meshes[k];
-      if (f[k] && (!m || f[k] > m.instanceMatrix.count)) this.mesh(k, Math.max(16, Math.ceil(f[k] * 1.5)));
-    }
-    f.fill(0);
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        const k = which(r, i);
-        if (k < 0) continue;
-        const m = this.meshes[k]!, n = f[k]++;
-        this.q.setFromAxisAngle(UP, -r[i + 3]);
-        this.m4.compose(this.p.set(r[i], r[i + 2], -r[i + 1]), this.q, this.s).toArray(m.instanceMatrix.array, n * 16);
-        const inst = m.geometry.getAttribute('aInst').array as Float32Array, age = r[i + 5];
-        // (a unit in four stands still: its owner is out, or it is broken)
-        inst[n * 2] = age; inst[n * 2 + 1] = (age * 7.31) % 1 < 0.25 ? 0 : 0.85 + 0.3 * ((age * 13.7) % 1);
-      }
-    }
-    for (let k = 0; k < 3 * MODELS; k++) {
-      const m = this.meshes[k];
-      if (!m) continue;
-      m.count = f[k];
-      m.visible = this.visible && m.count > 0;
-      if (!m.count) continue;
-      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true;
-      const a = m.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute;
-      a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 2); a.needsUpdate = true;
-    }
-    for (let l = 0; l < 3; l++) this.shown[l] = f[l * MODELS] + f[l * MODELS + 1] + f[l * MODELS + 2];
-  }
-
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; return n; }
+  setShown(on: boolean): void { this.store.setShown(on); }
+  /** units in the lists now: near, middle, far */
+  get shown(): number[] { return this.store.draws ? [0, 3, 6].map((l) => this.store.counts([l, l + 1, l + 2])) : [0, 0, 0]; }
+  get draws(): number { return this.store.draws; }
 }

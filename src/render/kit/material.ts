@@ -199,7 +199,8 @@ const HOLES_PARS = `uniform highp sampler2D uBoatHoles;
     vec3 p = vMP * vec3(h.z, e.x, h.w);
     if (h.y > 0.5 && abs(vKit.x - 33.5) < 0.75) return 1.0;
     float raw = 0.0;
-    for (int k = 0; k < int(h.x); k++) {
+    for (int k = 0; k < 64; k++) {
+      if (float(k) >= h.x) break;
       vec4 a = texelFetch(uBoatHoles, ivec2(2 + k * 3, r), 0);
       float u = p.x - a.x;
       if (abs(u) > a.y * a.z * 1.3 + 0.2) continue;
@@ -223,7 +224,7 @@ const HOLES_PARS = `uniform highp sampler2D uBoatHoles;
     }
     return raw * 0.99;
   }`;
-export const FLOAT_VERTEX = 'transformed = bRot * transformed + vec3(0.0, bHeave, 0.0);';
+export const FLOAT_VERTEX = 'transformed = bRot * transformed + vec3(0.0, bHeave, 0.0); /* core: room 1.5 */';
 
 /** the kit material, one-sided or two-sided (its program shared by every kit model); `float`: its own program for
  *  things afloat, which ride the water (FLOAT_NORMAL) */

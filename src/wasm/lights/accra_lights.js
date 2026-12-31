@@ -1,5 +1,77 @@
 /* @ts-self-types="./accra_lights.d.ts" */
 
+/**
+ * a shape's arrays, asked for once at load
+ */
+export class LampShape {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LampShapeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_lampshape_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    col() {
+        const ret = wasm.lampshape_col(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Int16Array}
+     */
+    ext() {
+        const ret = wasm.lampshape_ext(this.__wbg_ptr);
+        var v1 = getArrayI16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    idx() {
+        const ret = wasm.lampshape_idx(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @param {number} shape_no
+     * @param {number} level
+     */
+    constructor(shape_no, level) {
+        const ret = wasm.lampshape_new(shape_no, level);
+        this.__wbg_ptr = ret;
+        LampShapeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int8Array}
+     */
+    nrm() {
+        const ret = wasm.lampshape_nrm(this.__wbg_ptr);
+        var v1 = getArrayI8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.lampshape_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) LampShape.prototype[Symbol.dispose] = LampShape.prototype.free;
+
 export class Lamps {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -179,6 +251,25 @@ export class Lights {
         return ret >>> 0;
     }
     /**
+     * candela straight ahead of a light of this type (placed.rs DEF) with so many lumens
+     * @param {number} kind
+     * @param {number} lumens
+     * @param {number} full
+     * @param {number} gone
+     * @returns {number}
+     */
+    candela(kind, lumens, full, gone) {
+        const ret = wasm.lights_candela(this.__wbg_ptr, kind, lumens, full, gone);
+        return ret;
+    }
+    /**
+     * @param {number} time
+     * @param {number} hour
+     */
+    clock(time, hour) {
+        wasm.lights_clock(this.__wbg_ptr, time, hour);
+    }
+    /**
      * static lights known
      * @returns {number}
      */
@@ -194,6 +285,105 @@ export class Lights {
     frame(n_dyn) {
         const ret = wasm.lights_frame(this.__wbg_ptr, n_dyn);
         return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    jobs() {
+        const ret = wasm.lights_jobs(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the views to draw into the atlas before this frame's scene: shadows::JOB floats each
+     * @returns {number}
+     */
+    jobs_ptr() {
+        const ret = wasm.lights_jobs_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamp_count() {
+        const ret = wasm.lights_lamp_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamp_glow() {
+        const ret = wasm.lights_lamp_glow(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamp_list() {
+        const ret = wasm.lights_lamp_list(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamp_origin() {
+        const ret = wasm.lights_lamp_origin(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamp_rows() {
+        const ret = wasm.lights_lamp_rows(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamp_runs() {
+        const ret = wasm.lights_lamp_runs(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * after the camera and the clock: this frame's lamps (fittings.rs `Fittings::frame`)
+     * @param {number} cap
+     * @param {number} reach
+     * @returns {number}
+     */
+    lamps(cap, reach) {
+        const ret = wasm.lights_lamps(this.__wbg_ptr, cap, reach);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    lamps_known() {
+        const ret = wasm.lights_lamps_known(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {boolean}
+     */
+    lamps_torch() {
+        const ret = wasm.lights_lamps_torch(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * The light at a place on a surface facing n, nothing in the way: the total (lux), then the eight lights that give the
+     * most, key and lux each. For the editor and the agents, on a click, never a frame
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} nx
+     * @param {number} ny
+     * @param {number} nz
+     * @param {boolean} night
+     * @returns {Float32Array}
+     */
+    lux_at(x, y, z, nx, ny, nz, night) {
+        const ret = wasm.lights_lux_at(this.__wbg_ptr, x, y, z, nx, ny, nz, night);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     constructor() {
         const ret = wasm.lights_new();
@@ -239,6 +429,13 @@ export class Lights {
         wasm.lights_remove_owner(this.__wbg_ptr, owner);
     }
     /**
+     * the lamps are drawn (before any light is set)
+     * @param {boolean} on
+     */
+    set_lamps(on) {
+        wasm.lights_set_lamps(this.__wbg_ptr, on);
+    }
+    /**
      * the lights of one owner (a chunk, a junction, the editor's set), replacing what it had; empty: none
      * @param {number} owner
      * @param {Float32Array} recs
@@ -249,10 +446,48 @@ export class Lights {
         wasm.lights_set_owner(this.__wbg_ptr, owner, ptr0, len0);
     }
     /**
+     * an owner's lights from what the editor set (placed.rs DEF floats a light), replacing what it had
+     * @param {number} owner
+     * @param {Float32Array} defs
+     */
+    set_placed(owner, defs) {
+        const ptr0 = passArrayF32ToWasm0(defs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.lights_set_placed(this.__wbg_ptr, owner, ptr0, len0);
+    }
+    /**
+     * the shapes, stop planes, behaviours and shadows on: `tiles` in the shadow atlas (0: no shadows), `lights` with a
+     * shadow at most, `redraws` of them drawn again a frame at most
+     * @param {boolean} on
+     * @param {number} tiles
+     * @param {number} lights
+     * @param {number} redraws
+     */
+    set_shapes(on, tiles, lights, redraws) {
+        wasm.lights_set_shapes(this.__wbg_ptr, on, tiles, lights, redraws);
+    }
+    /**
+     * something that throws a shadow moved within r of here
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} r
+     */
+    shadow_touch(x, y, z, r) {
+        wasm.lights_shadow_touch(this.__wbg_ptr, x, y, z, r);
+    }
+    /**
      * @returns {number}
      */
     words() {
         const ret = wasm.lights_words(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    words_all() {
+        const ret = wasm.lights_words_all(this.__wbg_ptr);
         return ret >>> 0;
     }
     /**
@@ -270,6 +505,80 @@ export class Lights {
     }
 }
 if (Symbol.dispose) Lights.prototype[Symbol.dispose] = Lights.prototype.free;
+
+/**
+ * A hand-built model's lamps (src/gen/landmarkLamps.ts LampRow, ten floats each; a heading that is no number: a bulb, all round)
+ * where the model stands: `at` its anchor (east, north), how far the editor moved it (east, north, up), its turn, its scale (east, up, north)
+ * @param {Float64Array} rows
+ * @param {Float64Array} at
+ * @returns {Float32Array}
+ */
+export function bar_lamps(rows, at) {
+    const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(at, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.bar_lamps(ptr0, len0, ptr1, len1);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
+
+/**
+ * The face of a mesh nearest a place, within so far of it: its nearest point and its normal turned to the place's side (six
+ * numbers; none: nothing that near). What a lamp of a model is fixed to, in the model editor (src/editor/model/lights.tsx)
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} z
+ * @param {number} within
+ * @returns {Float64Array}
+ */
+export function nearest_face(pos, idx, x, y, z, within) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.nearest_face(ptr0, len0, ptr1, len1, x, y, z, within);
+    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v3;
+}
+
+/**
+ * Every signal head's three lenses as lights, each lit while its head shows it (the signals' clock, lib.rs `frame`)
+ * @param {Float32Array} heads
+ * @returns {Float32Array}
+ */
+export function signal_lenses(heads) {
+    const ptr0 = passArrayF32ToWasm0(heads, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.signal_lenses(ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
+}
+
+/**
+ * The lights of a chunk's street furniture (type, x, y, z, heading, variant a prop): each lamp head a spot at its lens, down and a
+ * little out over the road. None from one that does not work, nor one knocked down (`knocked`: src/game/broken.ts, six floats each,
+ * east, north, .., 1 for one down)
+ * @param {Float32Array} props
+ * @param {boolean} kit
+ * @param {Float32Array} knocked
+ * @returns {Float32Array}
+ */
+export function street_lamps(props, kit, knocked) {
+    const ptr0 = passArrayF32ToWasm0(props, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(knocked, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.street_lamps(ptr0, len0, kit, ptr1, len1);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -292,6 +601,9 @@ function __wbg_get_imports() {
     };
 }
 
+const LampShapeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_lampshape_free(ptr, 1));
 const LampsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_lamps_free(ptr, 1));
@@ -310,6 +622,31 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayI16FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getInt16ArrayMemory0().subarray(ptr / 2, ptr / 2 + len);
+}
+
+function getArrayI8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getInt8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
+function getArrayU16FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint16ArrayMemory0().subarray(ptr / 2, ptr / 2 + len);
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
 let cachedFloat32ArrayMemory0 = null;
 function getFloat32ArrayMemory0() {
     if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
@@ -318,8 +655,48 @@ function getFloat32ArrayMemory0() {
     return cachedFloat32ArrayMemory0;
 }
 
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
+
+let cachedInt16ArrayMemory0 = null;
+function getInt16ArrayMemory0() {
+    if (cachedInt16ArrayMemory0 === null || cachedInt16ArrayMemory0.byteLength === 0) {
+        cachedInt16ArrayMemory0 = new Int16Array(wasm.memory.buffer);
+    }
+    return cachedInt16ArrayMemory0;
+}
+
+let cachedInt8ArrayMemory0 = null;
+function getInt8ArrayMemory0() {
+    if (cachedInt8ArrayMemory0 === null || cachedInt8ArrayMemory0.byteLength === 0) {
+        cachedInt8ArrayMemory0 = new Int8Array(wasm.memory.buffer);
+    }
+    return cachedInt8ArrayMemory0;
+}
+
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
+}
+
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
 }
 
 let cachedUint8ArrayMemory0 = null;
@@ -330,9 +707,23 @@ function getUint8ArrayMemory0() {
     return cachedUint8ArrayMemory0;
 }
 
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
 function passArrayF32ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 4, 4) >>> 0;
     getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
 }
@@ -359,6 +750,11 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
+    cachedInt16ArrayMemory0 = null;
+    cachedInt8ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

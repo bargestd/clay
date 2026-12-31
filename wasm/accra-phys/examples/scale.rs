@@ -55,7 +55,7 @@ fn main() {
                 let r = std::env::var("RAIL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.31f32);
                 // (SIDE: how far along it from a joint between two spans he comes to it)
                 let side: f32 = std::env::var("SIDE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
-                let p: Vec<f32> = (0..6).flat_map(|k| [7.0, k as f32 * 2.0 - 5.0 + side, -face - r, h - r, 1.0 - r, r, 0.0, 0.0, 43.0, 0.0, std::f32::consts::FRAC_PI_2, 0.0, 0.0, 0.0]).collect();
+                let p: Vec<f32> = (0..6).flat_map(|k| [7.0, k as f32 * 2.0 - 5.0 + side, -face - r, h - r, 1.0 - r, r, 0.0, 0.0, 203.0, 0.0, std::f32::consts::FRAC_PI_2, 0.0, 0.0, 0.0]).collect();
                 g.chunk_prims(&p);
                 g.chunk_end();
                 continue;

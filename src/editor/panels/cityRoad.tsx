@@ -239,6 +239,8 @@ function cityRoadPanel(e: EntityBase): Items {
           slider('Spacing (m)', r.lights.spacing, [12, 80, 1], (v) => slide((b) => ({ ...b, lights: { ...b.lights!, spacing: v } })), { history: 'Light spacing' }),
           note('A light (or pole) that would stand in a building or on another road is left out, as the city\'s own are.'),
         ] : []),
+        slider('Working', look.look.lamps, [0, 1, 0.05], (v) => look.set({ lamps: v }, null), { history: 'Working street lights',
+          hint: 'How many of its street lights come on at night; the same ones stay dark. One lamp is set in its own Properties' }),
       ]),
       section('Palms', [
         select('Palms', r.trees?.side ?? '', PALM_OPTIONS,

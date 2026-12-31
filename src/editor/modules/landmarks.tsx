@@ -22,7 +22,7 @@ function landmarkEntity(i: number): EntityBase {
   const x = l.anchor[0] + (ed.dx ?? 0), y = l.anchor[1] + (ed.dy ?? 0);
   return entity({
     id: idOf(l.id), name: l.name, kind: 'landmark', parentId: GROUP, visible: !ed.hidden,
-    position: [x, h.terrain.heightAt(x, y), -y], rotation: [0, ed.turn ?? 0, 0], scale: ed.scale ? [...ed.scale] : [1, 1, 1], data: { lid: l.id, i },
+    position: [x, h.terrain.heightAt(x, y), -y], rotation: [0, ed.turn ?? 0, 0], scale: ed.scale ? [...ed.scale] : [1, 1, 1], data: { lid: l.id, i, ...(ed.lights ? { lights: ed.lights } : {}) },
   });
 }
 
@@ -45,6 +45,7 @@ export function placementOf(e: EntityBase): LandmarkPlacement {
   if (Math.abs(w.rotationY) > 0.0005) out.turn = +w.rotationY.toFixed(4);
   if (e.scale.some((v) => Math.abs(v - 1) > 0.001)) out.scale = [+e.scale[0].toFixed(3), +e.scale[1].toFixed(3), +e.scale[2].toFixed(3)];
   if (!shown(e)) out.hidden = true;
+  if (e.data.lights && Object.keys(e.data.lights as object).length) out.lights = e.data.lights as LandmarkPlacement['lights'];
   return out;
 }
 
@@ -56,16 +57,26 @@ function show(lid: string, p: LandmarkPlacement): void {
   // (its flags with it: src/render/flags/landmarkFlags.ts)
   host().landmarkFlags?.refresh(lid, p);
   host().barLights?.refresh(lid, p);
+  host().lights.derive();
 }
 
 const ray = new THREE.Raycaster();
 
-function landmarkHit(probe: MenuProbe): MenuHitCandidate | null {
-  ray.ray.copy(probe.ray);
+/** the first of the hand-built models along a ray */
+export function shellHit(along: THREE.Ray): THREE.Intersection | undefined {
+  ray.ray.copy(along);
   const objs = host().scene.children.filter((o) => (o.name.startsWith('landmark_') || o.name.startsWith('landmarkglass_') || o.name.startsWith('landmarkclear_'))
     && o.visible && !o.name.endsWith('_warm'));
-  const hit = ray.intersectObjects(objs, false)[0];
+  return ray.intersectObjects(objs, false)[0];
+}
+
+function landmarkHit(probe: MenuProbe): MenuHitCandidate | null {
+  const hit = shellHit(probe.ray);
+  // (Chale City Mall's walkways and ceilings are its building's: src/mall/city.ts)
+  const mall = host().mall()?.pick(probe.ray);
+  if (mall && mall.shop < 0 && (!hit || mall.distance < hit.distance + 0.3)) return { entityId: idOf('accra-mall'), kind: 'landmark', subject: null, specificity: MENU_HIT.BODY + 1 /* (over the footprint in the data it stands on) */, distance: mall.distance };
   if (!hit) return null;
+  ray.ray.copy(probe.ray);
   // (Kobina 18 Nov 2026, "I can't select the road segments" on the Alajo bridge: a road the model carries lies on the
   // model's deck, and a click on it went through the road's surface to the deck under it, so the landmark (picked before
   // a road) won. A road's surface in front of the landmark along the click leaves the click to the road)

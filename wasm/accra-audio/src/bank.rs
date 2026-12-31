@@ -5,14 +5,14 @@
 
 /// a clip's record from the page: start, length (samples, in the bank), 1 for a loop, the revs it was recorded at
 pub const CLIP_REC: usize = 4;
-pub const CLIP_CAP: usize = 128;
+pub const CLIP_CAP: usize = 192;
 /// a vehicle kind's record: two idle clips, its driving clip, a high-revs clip (-1: none), pitch, level
 pub const KIT_REC: usize = 6;
-pub const KIT_CAP: usize = 8;
+pub const KIT_CAP: usize = 9;
 /// a one-shot kind's record: how many in each of its two sets, then the sets' clips (SET_CAP each)
 pub const SET_CAP: usize = 16;
 pub const SK_REC: usize = 2 + 2 * SET_CAP;
-pub const SK_CAP: usize = 24;
+pub const SK_CAP: usize = 48;
 /// what runs on (run.rs): the clip of each
 pub const RUNS: usize = 8;
 /// the tables' length: the clips, the kits, the one-shot kits, what runs on, then the air brakes' clip

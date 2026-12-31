@@ -12,28 +12,24 @@
 // Cost (perf-gate): one program (a standard material with his three textures, 1024 px KTX2) and the props' program for
 // the far ones; three draws at most (black near, white near, far), the near ones shadow casters with the props. His
 // tank is 254 triangles against the cylinder's 60. The records of the loaded building-detail chunks sorted into the
-// buffers when the chunks change, the view changes (Quality.viewCull) or the camera has moved REFRESH m; nothing a
-// frame otherwise. The stands: up to ten more draws (eight near models, two far), with the props' program. Downloads 22 KB of geometry and his three textures (1 MB, KTX2) after the city is ready.
+// buffers by the core's store of copies (src/core/scene/copies.ts); nothing a frame otherwise. The stands: up to ten more draws (eight near models, two far), with the props' program. Downloads 22 KB of geometry and his three textures (1 MB, KTX2) after the city is ready.
 import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { PROP, TANK_FAR, farStandModel, standColour, standModel, tankModel } from './props';
 import { DECK, STAND, STAND_H, standScale } from '../gen/stands';
 import { memory } from '../stream/memory';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
-/** floats a record: x, y, deck, heading, look, scale */
-const REC = 6;
 const REFRESH = 20;
-const UP = new THREE.Vector3(0, 1, 0);
 const TEX_ROOT = `${import.meta.env.BASE_URL}textures/`;
-/** the meshes: his black tank near (worn and new), his white tank near, the cylinder far */
-const BLACK = 0, WHITE = 1, FAR = 2;
+/** the stands' kinds, after the three looks of a tank: what stands under it * 2 + (two tanks) */
+const STANDS = 3;
+/** a tank's ball about its middle, and its height */
+const BALL = { lift: 0.62, ball: 0.9, high: 1.3 };
+const C = new THREE.Color();
 /** within this (m) a stand is its full model: beyond, its 50 mm angle iron is under a pixel at 1080p */
 const STAND_NEAR = 80;
-/** the stands' meshes: kind * 2 + (two tanks) near, then the far steel frame and the far block stand */
-const FAR_FRAME = 8, FAR_BLOCK = 9;
 
 /** his tank's material: his colour, roughness and metalness, and normal map; a new tank (aLook 1) clean glossy black
  *  plastic on his normal map; the street lights' pools at night as the props have them */
@@ -89,56 +85,24 @@ function parseTanks(buf: ArrayBuffer): THREE.BufferGeometry[] {
 }
 
 export class RoofTanks {
-  readonly group = new THREE.Group();
-  /** tanks in the buffers now: near (his model), far (the cylinder) */
-  shown = [0, 0];
-  private readonly chunks = new Map<number, Float32Array>();
-  private readonly meshes: (THREE.InstancedMesh | null)[] = [null, null, null];
-  private geoms: THREE.BufferGeometry[] | null = null;
-  private material: THREE.MeshStandardMaterial | null = null;
-  private readonly fill = new Int32Array(3);
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity;
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null = null;
-  private readonly farGeom: THREE.BufferGeometry;
-  /** the yard tanks' stands by chunk: x, y, ground, heading, variant, two tanks (0 or 1) */
-  private readonly stands = new Map<number, Float32Array>();
-  private readonly standGeoms: THREE.BufferGeometry[];
-  private readonly standMeshes: (THREE.InstancedMesh | null)[] = new Array(10).fill(null);
-  private readonly standFill = new Int32Array(10);
-  /** stands in the buffers now: near, far */
-  standsShown = [0, 0];
-  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly c = new THREE.Color();
+  private readonly store = new CopyStore('rooftanks', { own: 4, step: REFRESH });
+  readonly group = this.store.group;
+  private readonly tanks: number[] = [];
+  private readonly near8: number[] = [];
+  private readonly far2: number[] = [];
 
   /** `near`: Quality.roofTanks (m of his model); `farMaterial`: the props' (its instance colour tints the cylinder) */
-  constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly farMaterial: THREE.Material, private readonly near: number) {
-    this.group.name = 'rooftanks';
-    scene.add(this.group);
-    this.farGeom = tankModel().geometry();
-    this.standGeoms = [0, 1, 2, 3].flatMap((k) => [standModel(k, false).geometry(), standModel(k, true).geometry()]);
-    this.standGeoms.push(farStandModel(false).geometry(), farStandModel(true).geometry());
-    for (const g of this.standGeoms) g.computeBoundingSphere();
-  }
-
-  private standMesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.standMeshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('rooftanks', old.instanceMatrix.count * 76); }
-    const m = new THREE.InstancedMesh(this.standGeoms[k], this.farMaterial, cap);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    // (near: a small shadow caster with the props; far: as the far tanks)
-    m.name = k < FAR_FRAME ? 'props' : 'detail_stands';
-    memory.add('rooftanks', cap * 76);
-    this.standMeshes[k] = m;
-    this.group.add(m);
-    return m;
+  constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, farMaterial: THREE.Material, private readonly near: number) {
+    scene.add(this.group); const own = { color: [0, 3] as [number, number] }, s = this.store;
+    this.tanks.push(s.mesh({ geometry: tankModel().geometry(), material: farMaterial, name: 'detail_tanks', own }));
+    for (let k = 0; k < 4; k++) for (const two of [false, true]) this.near8.push(s.mesh({ geometry: standModel(k, two).geometry(), material: farMaterial, name: 'props', casts: true, own }));
+    for (const block of [false, true]) this.far2.push(s.mesh({ geometry: farStandModel(block).geometry(), material: farMaterial, name: 'detail_stands', own }));
+    for (const look of [0, 1, 2]) s.kind(look, { levels: [[this.tanks[0], Infinity]], ...BALL });
+    for (let k = 0; k < 4; k++) for (const two of [0, 1]) {
+      const h = STAND_H[k], d = two ? DECK.double : DECK.single, whole = this.near8[k * 2 + two];
+      // (a far model is a unit one: its deck and height from here; a pad is itself everywhere)
+      s.kind(STANDS + k * 2 + two, { levels: k === STAND.plinth ? [[whole, Infinity]] : [[whole, STAND_NEAR], [this.far2[k === STAND.block ? 1 : 0], Infinity]], lift: h / 2, ball: 1.2 + h / 2, high: h, stretch: [[1, 1, 1], [d[0], h, d[1]]] });
+    }
   }
 
   /** his model and textures, after the city is ready; until then every tank is the cylinder */
@@ -148,178 +112,32 @@ export class RoofTanks {
       loadKtx2(renderer, ['albedo', 'orm', 'normal'].map((k) => `${TEX_ROOT}tank_${k}.ktx2`), { color: [true, false, false], aniso: 4 }),
     ]);
     memory.add('rooftanks', tex.gpuBytes + bin.byteLength);
-    this.geoms = parseTanks(bin);
-    this.material = tankMaterial(this.shared, tex.textures);
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(this.group, [this.geoms[0]].map((g) => {
-      const w = new THREE.InstancedMesh(g.clone(), this.material!, 1);
-      w.geometry.setAttribute('aLook', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
-      w.setMatrixAt(0, zero);
-      w.name = 'props';
-      return w;
-    }), true);
-    this.dirty = true;
+    const material = tankMaterial(this.shared, tex.textures);
+    for (const geometry of parseTanks(bin)) this.tanks.push(this.store.mesh({ geometry, material, name: 'props', casts: true, own: { aLook: [3, 1] } }));
+    for (const look of [0, 1, 2]) this.store.kind(look, { levels: [[this.tanks[look === 1 ? 2 : 1], this.near], [this.tanks[0], Infinity]], ...BALL });
   }
 
-  private mesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('rooftanks', old.instanceMatrix.count * 68); }
-    const src = k === FAR ? this.farGeom : this.geoms![k];
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
-    g.setIndex(src.getIndex());
-    g.boundingSphere = src.boundingSphere;
-    const m = new THREE.InstancedMesh(g, k === FAR ? this.farMaterial : this.material!, cap);
-    if (k === FAR) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    else g.setAttribute('aLook', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    m.name = k === FAR ? 'detail_tanks' : 'props';
-    memory.add('rooftanks', cap * 68);
-    this.meshes[k] = m;
-    this.group.add(m);
-    return m;
-  }
-
-  /** the tanks among a chunk's building detail (Props.set's array: type, x, y, z, heading, variant), or null */
+  /** the tanks and the yard tanks' stands among a chunk's building detail (Props.set's array: type, x, y, z, heading, variant), or null */
   set(chunkKey: number, props: Float32Array | null): void {
-    this.setStands(chunkKey, props);
-    let n = 0;
-    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP.tank) n++;
-    if (!n) { if (this.chunks.delete(chunkKey)) this.dirty = true; return; }
-    const out = new Float32Array(n * REC);
-    let k = 0;
-    for (let i = 0; i < props!.length; i += 6) {
-      if (props![i] !== PROP.tank) continue;
-      const v = props![i + 5] | 0;
-      // (the look in the low bits; the size in bits 2 to 5: 1000 L as his file is, up to about 1500 L)
-      out[k * REC] = props![i + 1]; out[k * REC + 1] = props![i + 2]; out[k * REC + 2] = props![i + 3];
-      out[k * REC + 3] = props![i + 4]; out[k * REC + 4] = Math.min(2, v & 3); out[k * REC + 5] = 1 + ((v >> 2) & 15) * 0.01;
-      k++;
+    const s = this.store;
+    if (props) for (let i = 0; i < props.length; i += 6) {
+      const t = props[i], v = props[i + 5] | 0;
+      if (t === PROP.tank) {
+        // (the look in the low bits; the size in bits 2 to 5: 1000 L as his file is, up to about 1500 L)
+        const look = Math.min(2, v & 3), k = 1 + ((v >> 2) & 15) * 0.01; C.setHex(TANK_FAR[look]);
+        s.put(props[i + 1], props[i + 2], props[i + 3], props[i + 4], k, k, k, look, C.r, C.g, C.b, look === 2 ? 1 : 0);
+      } else if (t === PROP.tankStand || t === PROP.tankStand2) {
+        standColour(v, C); s.put(props[i + 1], props[i + 2], props[i + 3], props[i + 4], 1, standScale(v), 1, STANDS + (v & 3) * 2 + (t === PROP.tankStand2 ? 1 : 0), C.r, C.g, C.b);
+      }
     }
-    this.chunks.set(chunkKey, out);
-    this.dirty = true;
-  }
-
-  private setStands(chunkKey: number, props: Float32Array | null): void {
-    let n = 0;
-    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP.tankStand || props[i] === PROP.tankStand2) n++;
-    if (!n) { if (this.stands.delete(chunkKey)) this.dirty = true; return; }
-    const out = new Float32Array(n * REC);
-    let k = 0;
-    for (let i = 0; i < props!.length; i += 6) {
-      const t = props![i];
-      if (t !== PROP.tankStand && t !== PROP.tankStand2) continue;
-      out.set(props!.subarray(i + 1, i + 6), k * REC);
-      out[k * REC + 5] = t === PROP.tankStand2 ? 1 : 0;
-      k++;
-    }
-    this.stands.set(chunkKey, out);
-    this.dirty = true;
+    s.end(chunkKey);
   }
 
   /** shown or hidden with the buildings (the editor's Layers eye) */
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-    for (const m of this.standMeshes) if (m) m.visible = on && m.count > 0;
-  }
-
-  /** the stands into their meshes: near ones their full models, far ones the far frame or block (a pad its own) */
-  private fillStands(x: number, y: number): void {
-    const f = this.standFill, near2 = STAND_NEAR * STAND_NEAR;
-    const which = (r: Float32Array, i: number): number => {
-      const kind = r[i + 4] & 3, dx = r[i] - x, dy = r[i + 1] - y;
-      if (kind === STAND.plinth || dx * dx + dy * dy < near2) return kind * 2 + r[i + 5];
-      return kind === STAND.block ? FAR_BLOCK : FAR_FRAME;
-    };
-    const kept = (r: Float32Array, i: number) => {
-      const h = STAND_H[r[i + 4] & 3];
-      return viewCull.keeps(r[i], r[i + 2] + h / 2, -r[i + 1], 1.2 + h / 2, h);
-    };
-    f.fill(0);
-    for (const r of this.stands.values()) for (let i = 0; i < r.length; i += REC) if (kept(r, i)) f[which(r, i)]++;
-    for (let k = 0; k < 10; k++) {
-      const m = this.standMeshes[k];
-      if (f[k] && (!m || f[k] > m.instanceMatrix.count)) this.standMesh(k, Math.max(16, Math.ceil(f[k] * 1.5)));
-    }
-    f.fill(0);
-    for (const r of this.stands.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        if (!kept(r, i)) continue;
-        const k = which(r, i), m = this.standMeshes[k]!, n = f[k]++, v = r[i + 4], kind = v & 3, sy = standScale(v);
-        this.q.setFromAxisAngle(UP, -r[i + 3]);
-        // (a far model is a unit one: its deck and height from the instance)
-        if (k >= FAR_FRAME) { const d = r[i + 5] ? DECK.double : DECK.single; this.s.set(d[0], STAND_H[kind] * sy, d[1]); } else this.s.set(1, sy, 1);
-        this.m4.compose(this.p.set(r[i], r[i + 2], -r[i + 1]), this.q, this.s).toArray(m.instanceMatrix.array, n * 16);
-        standColour(v, this.c).toArray(m.instanceColor!.array, n * 3);
-      }
-    }
-    for (let k = 0; k < 10; k++) {
-      const m = this.standMeshes[k];
-      if (!m) continue;
-      m.count = f[k];
-      m.visible = this.visible && m.count > 0;
-      if (!m.count) continue;
-      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.clearUpdateRanges(); m.instanceColor!.addUpdateRange(0, m.count * 3); m.instanceColor!.needsUpdate = true;
-    }
-    let near = 0;
-    for (let k = 0; k < FAR_FRAME; k++) near += f[k];
-    this.standsShown[0] = near; this.standsShown[1] = f[FAR_FRAME] + f[FAR_BLOCK];
-  }
-
-  /** once a frame: the camera's local position (x east, y north) */
-  update(x: number, y: number): void {
-    if (this.warmed?.()) this.warmed = null;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const near2 = this.geoms ? this.near * this.near : -1, f = this.fill;
-    // (the view's choice: a tank's sphere about its middle; the near ones cast with the props, so their height counts)
-    const kept = (r: Float32Array, i: number) => viewCull.keeps(r[i], r[i + 2] + 0.62, -r[i + 1], 0.9 * r[i + 5], 1.3);
-    f.fill(0);
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        if (!kept(r, i)) continue;
-        const dx = r[i] - x, dy = r[i + 1] - y;
-        f[dx * dx + dy * dy < near2 ? (r[i + 4] === 1 ? WHITE : BLACK) : FAR]++;
-      }
-    }
-    for (let k = 0; k < 3; k++) {
-      const m = this.meshes[k];
-      if (f[k] && (!m || f[k] > m.instanceMatrix.count)) this.mesh(k, Math.max(16, Math.ceil(f[k] * 1.5)));
-    }
-    f.fill(0);
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        if (!kept(r, i)) continue;
-        const dx = r[i] - x, dy = r[i + 1] - y, look = r[i + 4];
-        const k = dx * dx + dy * dy < near2 ? (look === 1 ? WHITE : BLACK) : FAR;
-        const m = this.meshes[k]!, n = f[k]++;
-        this.q.setFromAxisAngle(UP, -r[i + 3]);
-        this.m4.compose(this.p.set(r[i], r[i + 2], -r[i + 1]), this.q, this.s.setScalar(r[i + 5])).toArray(m.instanceMatrix.array, n * 16);
-        if (k === FAR) { this.c.setHex(TANK_FAR[look]); this.c.toArray(m.instanceColor!.array, n * 3); }
-        else (m.geometry.getAttribute('aLook').array as Float32Array)[n] = look === 2 ? 1 : 0;
-      }
-    }
-    for (let k = 0; k < 3; k++) {
-      const m = this.meshes[k];
-      if (!m) continue;
-      m.count = f[k];
-      m.visible = this.visible && m.count > 0;
-      if (!m.count) continue;
-      m.instanceMatrix.needsUpdate = true;
-      if (k === FAR) m.instanceColor!.needsUpdate = true;
-      else m.geometry.getAttribute('aLook').needsUpdate = true;
-    }
-    this.shown[0] = f[BLACK] + f[WHITE]; this.shown[1] = f[FAR];
-    this.fillStands(x, y);
-  }
-
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; for (const m of this.standMeshes) if (m?.count) n++; return n; }
+  setShown(on: boolean): void { this.store.setShown(on); }
+  /** tanks in the lists now: near (his model), far (the cylinder) */
+  get shown(): [number, number] { return [this.store.counts(this.tanks.slice(1)), this.store.count(this.tanks[0])]; }
+  /** stands in the lists now: near, far */
+  get standsShown(): [number, number] { return [this.store.counts(this.near8), this.store.counts(this.far2)]; }
+  get draws(): number { return this.store.draws; }
 }

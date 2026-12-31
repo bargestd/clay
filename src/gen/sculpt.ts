@@ -46,6 +46,9 @@ export class SculptField {
     if (tiles) for (const k in tiles) this.set(k, tiles[k]);
   }
 
+  /** goes up as a tile is set: what was made of the heights is made again */
+  version = 0;
+
   /** the sampler that holds this field hands it its kernel */
   attach(k: GroundTerrain): void {
     const d = this.d;
@@ -59,7 +62,7 @@ export class SculptField {
   set(key: string, t: Float32Array | null): void {
     const [ci, cj] = key.split(',').map(Number);
     if (ci < 0 || cj < 0 || ci >= this.d.gx || cj >= this.d.gy) return;
-    this.grid[ci * this.d.gy + cj] = t ?? undefined;
+    this.grid[ci * this.d.gy + cj] = t ?? undefined; this.version++;
     this.k?.sculpt_tile(ci, cj, t ?? NONE);
   }
 

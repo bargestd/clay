@@ -64,6 +64,24 @@ export function uprights(pos: Float32Array, colors: Uint8Array): Float32Array | 
   return n ? new Float32Array(memory!.buffer, k.walls_ptr(), n * WALL).slice() : null;
 }
 
+/** The same of a chunk's compound walls (an indexed mesh in world axes; the chunk's middle, `ox` east, `oy` north), each seen from its own side: what stands behind them is left out (src/render/occlusion.ts), as with
+ *  a building's. Made with the mesh, so a wall a car has gone through is not in it */
+export function uprightsOf(pos: Float32Array, idx: ArrayLike<number>, ox: number, oy: number): Float32Array | null {
+  const k = kernel!, p = k.pos_ptr(pos.length); new Float32Array(memory!.buffer, p, pos.length).set(pos);
+  const i = k.idx_ptr(idx.length); new Uint32Array(memory!.buffer, i, idx.length).set(idx);
+  const n = k.walls_of(pos.length, idx.length, ox, -oy);
+  return n ? new Float32Array(memory!.buffer, k.walls_ptr(), n * WALL).slice() : null;
+}
+
+/** The same of anything solid that stands still, by its own corners (`size` numbers each, three of them the place) and three's matrix of where it stands: for what stands behind it (src/render/occlusion.ts `standing`) */
+export function uprightsAt(pos: ArrayLike<number>, size: number, idx: ArrayLike<number>, m: Float32Array): Float32Array | null {
+  const k = kernel!, n3 = (pos.length / size | 0) * 3, p = k.pos_ptr(n3), to = new Float32Array(memory!.buffer, p, n3);
+  if (size === 3) to.set(pos); else for (let i = 0, j = 0; j < n3; i += size, j += 3) { to[j] = pos[i]; to[j + 1] = pos[i + 1]; to[j + 2] = pos[i + 2]; }
+  k.stand(n3, m); const i = k.idx_ptr(idx.length); new Uint32Array(memory!.buffer, i, idx.length).set(idx);
+  const n = k.walls_of(n3, idx.length, m[12], m[14]);
+  return n ? new Float32Array(memory!.buffer, k.walls_ptr(), n * WALL).slice() : null;
+}
+
 /** One grid at a time a worker: made, fed meshes, finished, synchronously (the kernel holds its state). */
 export class TopsGrid {
   private readonly k: Kernel;

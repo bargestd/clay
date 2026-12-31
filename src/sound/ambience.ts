@@ -100,11 +100,15 @@ export class Ambience {
 
   private walls: BiquadFilterNode | null = null;
   private shut = 0;
+  /** the player is in a building the hearing does not know of (Chale City Mall's inside): shut in at least this much */
+  private under = 0;
+  within(k: number): void { if (k === this.under) return; this.under = k; this.setShut(this.told); }
+  private told = 0;
   private loud(): number { return this.volume * levelOf('world') * (1 - this.shut * 0.45); }
   private open(): number { return 20000 * (700 / 20000) ** this.shut; }
   /** how shut in the ear is (0 in the open .. 1): the city outside comes through dull and quieter (Quality.hearing: src/workers/kit.ts) */
   setShut(k: number): void {
-    this.shut = k;
+    this.told = k; this.shut = k = Math.max(k, this.under);
     if (!this.ctx || !this.walls) return;
     this.walls.frequency.setTargetAtTime(this.open(), this.ctx.currentTime, 0.15);
     this.level_();

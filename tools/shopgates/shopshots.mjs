@@ -26,14 +26,15 @@ try {
   // the gates loaded round here: one of each archetype at the near level (kind x shut/open), nearest first
   const picks = await page.evaluate(([cx, cy, hero]) => {
     const seen = new Map();
-    window.__accra.shopGates.each((_, r) => {
-      for (let i = 0; i < r.length; i += 8) {
-        // (--hero: the route streets' authored shops only, their openings taller than the city's)
-        if (hero && r[i + 7] < 1.05) continue;
-        const d = Math.hypot(r[i] - cx, r[i + 1] - cy), a = r[i + 5];
-        if (!seen.has(a) || seen.get(a).d > d) seen.set(a, { x: r[i], y: r[i + 1], h: r[i + 3], w: r[i + 4], a, d, hs: r[i + 7] });
-      }
-    });
+    // (the gates as the street's props carry them: type 31, its place, its heading, its variant's bits as src/render/shopGates.ts reads them)
+    for (const r of window.__accra.poles.props.chunks.values()) for (let i = 0; i < r.length; i += 6) {
+      if (r[i] !== 31) continue;
+      const v = r[i + 5] | 0, kind = v & 7, hc = (v >> 11) & 31, hs = (hc ? 2 + hc * 0.1 : 2.41) / 2.41;
+      // (--hero: the route streets' authored shops only, their openings taller than the city's)
+      if (hero && hs < 1.05) continue;
+      const d = Math.hypot(r[i + 1] - cx, r[i + 2] - cy), a = kind * 2 + (v & 8 ? 1 : 0);
+      if (!seen.has(a) || seen.get(a).d > d) seen.set(a, { x: r[i + 1], y: r[i + 2], h: r[i + 4], w: ((v >> 4) & 127) / 20, a, d, hs });
+    }
     return [...seen.values()].sort((p, q) => p.a - q.a);
   }, [...C, !!args.hero]);
   console.log('archetypes near:', picks.map((p) => `${p.a}@${p.d.toFixed(0)}m`).join(' '));

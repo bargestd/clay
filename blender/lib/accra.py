@@ -12,6 +12,8 @@ Materials carry their look in their names, read by the runtime and drawn with th
                                                                     metal precast louvre ribbed panel pitch turf
                                                                     wood (the props kit's timber scan, the canoes' insides,
                                                                     tinted to the colour)
+                                                                    ledge (stacked stone from a scan, its depth marched close
+                                                                    to: src/surface/ledge.ts; the colour tints it)
                                                                     lawn (the grass shader's colour, src/render/grassGlsl.ts,
                                                                     and the grass blades stand on it: src/render/grass.ts)
   gl_<rrggbb>_<reflectivity%>[_rooms]                               glass (rooms: interiors behind it)

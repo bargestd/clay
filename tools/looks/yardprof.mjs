@@ -61,7 +61,7 @@ try {
       }
     }
     await show(page, true); await measure(page);
-    const sOn = await page.evaluate(() => { const A = window.__accra, s = A.stats(); let n = 0; for (const [k, m] of A.poles.props.meshes) if (k >> 2 === 34 || k >> 2 === 35) n += m.count; return { calls: s.calls, tris: s.tris, shown: [n, ...A.roofTanks.shown] }; });
+    const sOn = await page.evaluate(() => { const A = window.__accra, s = A.stats(); let n = 0; for (const [k, m] of A.poles.props.models) if (k >> 2 === 34 || k >> 2 === 35) n += A.poles.props.store.count(m.mesh); return { calls: s.calls, tris: s.tris, shown: [n, ...A.roofTanks.shown] }; });
     await show(page, false); await measure(page);
     const sOff = await page.evaluate(() => { const s = window.__accra.stats(); return { calls: s.calls, tris: s.tris }; });
     const d = med(on.map((v, i) => v - off[i]));

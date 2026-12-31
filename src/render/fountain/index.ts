@@ -21,6 +21,7 @@ import { preset, type PresetName, type Quality as FountainQuality } from './vend
 import { causticTexture, graniteTexture, mosaicTexture, noiseTexture, rippleNormalTexture, slateTexture } from './vendor/env/textures';
 import { FULL_VERT } from './vendor/fountain/glsl';
 import { Rivers, type RiverDeps } from './rivers';
+import { mainCull } from '../mainCull';
 
 export type { FountainSpec } from './vendor/fountain/spec';
 
@@ -120,13 +121,8 @@ class FountainPass extends Pass {
     this.quad.material = this.copy;
     renderer.setRenderTarget(h.refrA);
     renderer.render(this.quadScene, this.cam);
-    // 2. the pools, then the columns, sheets and drops, into the frame against its depth
-    renderer.setRenderTarget(inputBuffer);
-    renderer.render(s.waterScene, cam);
-    // (the rivers' water: after the pools, before the falls' sheets and drops)
-    if (rivers) renderer.render(h.riverScene!.waterGroup, cam);
-    renderer.render(s.fxScene, cam);
-    // 3. the mist: into its own small target, laid over the frame (or straight in where the preset draws it full size)
+    // 2. the mist: into its own small target (or straight in, below, where the preset draws it full size). Before the water and not after, so that the frame is taken up and put away
+    // once and not twice (it reads the depth as the scene left it either way): on a tiled GPU each time is the whole picture read and written
     if (h.mist) {
       const a = renderer.getClearAlpha();
       renderer.getClearColor(this.clear);
@@ -135,9 +131,16 @@ class FountainPass extends Pass {
       renderer.clear(true, false, false);
       renderer.render(s.mistScene, cam);
       renderer.setClearColor(this.clear, a);
+    }
+    // 3. the pools, then the columns, sheets and drops, into the frame against its depth, and the mist over it
+    renderer.setRenderTarget(inputBuffer);
+    renderer.render(s.waterScene, cam);
+    // (the rivers' water: after the pools, before the falls' sheets and drops)
+    if (rivers) renderer.render(h.riverScene!.waterGroup, cam);
+    renderer.render(s.fxScene, cam);
+    if (h.mist) {
       this.mistMat.uniforms.uMist.value = h.mist.texture;
       this.quad.material = this.mistMat;
-      renderer.setRenderTarget(inputBuffer);
       renderer.render(this.quadScene, this.cam);
     } else {
       renderer.render(s.mistScene, cam);
@@ -173,6 +176,9 @@ export class Fountains {
   private readonly probeKey = new THREE.Vector4(NaN, 0, 0, 0);
   private readonly textures: THREE.Texture[];
   private clock = 0;
+  /** the part of the picture the open air shows in, from indoors, and the camera with that part alone */
+  private readonly out = new Float32Array(4);
+  private readonly part = new THREE.PerspectiveCamera();
   /** the last frame (half size) and its view, for the rivers' mirror (Quality.waterMirror of the fountain's preset) */
   readonly prev: THREE.WebGLRenderTarget | null;
   private readonly prevTex: { value: THREE.Texture | null };
@@ -181,6 +187,8 @@ export class Fountains {
   /** the water features' specs and the rivers' falls, drawn by the one system */
   private features: FountainSpec[] = [];
   private falls: FountainSpec[] = [];
+  /** what a place brings while it is there (a mall's jets: src/mall/jets.ts), by its name */
+  private readonly guests = new Map<string, FountainSpec[]>();
   /** each pool's opening at its coping's top: it marks the stencil where the pool is seen through it, and the terrain
    *  (applyDrainCut) leaves those pixels, so the ground inside a pool is not drawn over its water (a pool sunk level
    *  with the ground too: its tiles marking it let the terrain in front of it be cut at a low angle) */
@@ -290,6 +298,12 @@ export class Fountains {
     this.apply();
   }
 
+  /** a place's own water, shown with the rest until it is taken away (null) */
+  bring(name: string, specs: FountainSpec[] | null): void {
+    if (specs) this.guests.set(name, specs); else if (!this.guests.delete(name)) return;
+    this.apply();
+  }
+
   /** the rivers, made the first time asked: `heightAt` the terrain's (map x, y), `setCut` the terrain's river cut */
   rivers(heightAt: RiverDeps['heightAt'], setCut: RiverDeps['setCut']): Rivers {
     return (this.riverHost ??= new Rivers({
@@ -303,7 +317,8 @@ export class Fountains {
   get shown(): boolean { return !this.hidden; }
 
   private apply(): void {
-    this.system.set([...this.features, ...this.falls]);
+    const brought = [...this.guests.values()].flat();
+    this.system.set([...this.features, ...brought, ...this.falls]);
     // a pool's opening at its coping's top, drawn before the terrain (the open drains' masks' order): it marks the
     // stencil where the pool is seen, and the terrain (applyDrainCut) leaves those pixels
     for (const m of this.masks) { m.removeFromParent(); m.geometry.dispose(); }
@@ -324,7 +339,7 @@ export class Fountains {
       this.masks.push(m);
     }
     this.now = this.first = null;
-    this.hidden = this.features.length + this.falls.length > 0;
+    this.hidden = this.features.length + brought.length + this.falls.length > 0;
     this.system.enabled = !this.hidden;
     this.system.update(this.camera, this.clock);
     const turn = ++this.turn;
@@ -394,12 +409,15 @@ export class Fountains {
     u.uGroundCol.value.copy(light.groundCol);
     u.uNight.value = light.night;
     u.uWind.value.copy(light.wind);
-    this.system.enabled = !this.hidden;
-    this.system.update(this.camera, this.clock);
+    // (indoors with no open air in the picture none of it runs either; with some, what lies past it is left out: src/render/mainCull.ts. Its passes over the whole picture and 100,000
+    // triangles were drawn in the mall's main hall for the court's jets behind three walls, 30 Dec 2026)
+    const blind = mainCull.blind; let eye = this.camera; this.system.enabled = !this.hidden && !blind;
+    if (!blind && mainCull.outlook(0.05, this.out)) { eye = this.part; eye.position.copy(this.camera.position); eye.matrixWorldInverse.copy(this.camera.matrixWorldInverse); mainCull.narrow(eye.projectionMatrix.copy(this.camera.projectionMatrix), this.camera.projectionMatrix, this.out); }
+    this.system.update(eye, this.clock);
     for (const m of this.masks) m.visible = !this.hidden;
     if (this.first) this.warm(light);
     for (const f of this.onFrame) f(dt);
-    this.riversSeen = this.riverHost?.update(dt, this.clock, this.camera) ?? false;
+    this.riversSeen = (this.riverHost?.update(dt, this.clock, this.camera) ?? false) && !blind;
     // (the storm drains' water is drawn in the scene's own pass, not here (riversSeen leaves it out), but mirrors the
     // sky's cube too)
     if (this.system.anyVisible || this.riversSeen || this.riverHost?.drainsNear) this.probe(light);

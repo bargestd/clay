@@ -32,6 +32,8 @@ import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, analyticDfg, streetLightUniforms
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform, setFadeSplat } from './fade';
 import { GROUND_PARS } from './groundGlsl';
+import { mainCull } from './mainCull';
+import type { Part } from '../core/frame/plan';
 
 /** the rivers' carved ground (setRiverCut), shared with what grows on the terrain and must not grow in a river (the
  *  grass blades: src/render/grass.ts): heights on a grid (1e4 where the ground is the terrain's own), the grid's world x
@@ -285,6 +287,8 @@ export class TerrainRenderer {
   private readonly range: number[] = [];
   private n = 0;
   private readonly frustum = new THREE.Frustum();
+  /** the part of the picture the open air shows in, from indoors (src/render/mainCull.ts outlook) */
+  private readonly out = new Float32Array(4);
   private readonly pv = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
   private lastOrigin = new THREE.Vector3(NaN, NaN, NaN);
@@ -400,7 +404,7 @@ export class TerrainRenderer {
     // (with no ground detail, Low: the editor's sand patches alone, as flat colour; no scans, no prints)
     const sand = gd > 0 ? Math.max(0, Math.min(2, Math.round(o.sandKinds ?? 0))) : 0, sandFlat = gd === 0 && (o.sandKinds ?? 0) > 0 ? 1 : 0, sandDeep = sand ? Math.max(0, Math.round(o.sandRelief ?? 0)) : 0;
     this.sandKinds = sand + sandFlat > 0;
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, RAIN_RINGS: o.rainRings ? 1 : 0, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd, SAND_KINDS: sand, SAND_FLAT: sandFlat, SAND_RELIEF: sandDeep, SAND_MAP: 0, SAND_WIN: 0, SEA_BED: bed };
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, RAIN_RINGS: o.rainRings ? 1 : 0, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd, SAND_KINDS: sand, SAND_FLAT: sandFlat, SAND_RELIEF: sandDeep, SAND_MAP: 0, SAND_WIN: 0, SEA_BED: bed, LL_NO_SHADOW: 1 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, grassDry, turfU, sand || sandFlat ? sandU : null, sand || sandFlat || sh.defines?.SAND_WIN ? winU : null, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
@@ -452,7 +456,8 @@ export class TerrainRenderer {
     this.meshes = (gf ? [g, gq, gc, gcq, gf] : [g, gq, gc, gcq]).map((geo, n) => {
       const mesh = new THREE.Mesh(geo, n === 2 || n === 3 ? mc : m);
       // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
-      mesh.onBeforeRender = (_r, _s, camera) => { u.uWaterOn.value = this.waterCamera !== null && camera === this.waterCamera ? 1 : 0; };
+      mesh.onBeforeRender = (r, _s, camera) => { u.uWaterOn.value = this.waterCamera !== null && camera === this.waterCamera ? 1 : 0; mainCull.cut(r, camera, true); };
+      mesh.onAfterRender = (r, _s, camera) => { mainCull.cut(r, camera, false); };
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       mesh.name = ['terrain', 'terrain-quarters', 'terrain-cut', 'terrain-cut-quarters', 'terrain-fine'][n];
@@ -469,7 +474,7 @@ export class TerrainRenderer {
       const inst = [0, 1, 2].map(() => new THREE.InstancedBufferAttribute(new Float32Array(MAX_WIN * 4), 4));
       const meshes = inst.map((a, k) => {
         const mesh = new THREE.Mesh(patch(a, k === 1 ? (P / 2) * (P / 2) * 6 : P * P * 6), mw);
-        mesh.onBeforeRender = this.meshes[0].onBeforeRender;
+        mesh.onBeforeRender = this.meshes[0].onBeforeRender; mesh.onAfterRender = this.meshes[0].onAfterRender;
         mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
         mesh.name = ['terrain', 'terrain-quarters', 'terrain-fine'][k];
         this.object.add(mesh);
@@ -487,7 +492,7 @@ export class TerrainRenderer {
       const wg = patch(new THREE.InstancedBufferAttribute(new Float32Array(4), 4), 6);
       wg.instanceCount = 1;
       const w = new THREE.Mesh(wg, mc);
-      w.onBeforeRender = this.meshes[2].onBeforeRender;
+      w.onBeforeRender = this.meshes[2].onBeforeRender; w.onAfterRender = this.meshes[2].onAfterRender;
       w.name = 'terrain-cut';
       this.warmed = warmPrograms(this.object, [w], true);
     }
@@ -509,7 +514,7 @@ export class TerrainRenderer {
     const g = patch(new THREE.InstancedBufferAttribute(new Float32Array(4), 4), 6);
     g.instanceCount = 1;
     const w = new THREE.Mesh(g, this.win!.material);
-    w.onBeforeRender = this.meshes[0].onBeforeRender;
+    w.onBeforeRender = this.meshes[0].onBeforeRender; w.onAfterRender = this.meshes[0].onAfterRender;
     w.name = 'terrain';
     this.warmedWin = warmPrograms(this.object, [w], true);
   }
@@ -803,13 +808,15 @@ export class TerrainRenderer {
   get fineNodes(): number { return this.nf; }
 
   /** pick the nodes for this frame */
-  update(camera: THREE.Camera, agl: number): void {
+  update(camera: THREE.Camera, agl: number, pieces: Part | null = null): void {
     this.sendRows();
     this.updateOrigin();
     if (this.warmed?.()) this.warmed = null;
     if (this.warmedWin?.()) this.warmedWin = null;
+    if (pieces && !pieces.due(mainCull.indoors || this.mode)) return;
     if (this.win) this.win.n.fill(0);
-    this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.pv.copy(camera.projectionMatrix); if (mainCull.outlook(0.2, this.out, 'ground')) mainCull.narrow(this.pv, camera.projectionMatrix, this.out);
+    this.pv.multiply(camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
     this.n = this.nq = this.nc = this.ncq = this.nf = 0;
     this.drawn.fill(0);
@@ -1182,7 +1189,10 @@ export const GRADE_GLSL = /* glsl */ `
   }
   vec3 gradeF(vec2 p) {
     vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
-    for (int k = gradeFirst(f); k < GRADE_N; k++) {
+    int k0 = gradeFirst(f);
+    for (int k9 = 0; k9 < GRADE_N; k9++) {
+      int k = k0 + k9;
+      if (k >= GRADE_N) break;
       vec4 r = uGrR[k];
       vec2 q = f - r.xy;
       if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) {
@@ -1218,7 +1228,10 @@ export const GRADE_GLSL = /* glsl */ `
   vec2 gradeFloor(vec2 p) {
     vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
     vec2 sz = vec2(textureSize(uGrade, 0));
-    for (int k = gradeFirst(f); k < GRADE_N; k++) {
+    int k0 = gradeFirst(f);
+    for (int k9 = 0; k9 < GRADE_N; k9++) {
+      int k = k0 + k9;
+      if (k >= GRADE_N) break;
       vec4 r = uGrR[k];
       vec2 q = f - r.xy;
       if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) return texture(uGrade, (q + vec2(0.5, 0.5 + grO(k))) / sz).bg;
@@ -1228,7 +1241,10 @@ export const GRADE_GLSL = /* glsl */ `
   vec3 gradeSlope(vec2 p) {
     vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
     vec2 sz = vec2(textureSize(uGrade, 0));
-    for (int k = gradeFirst(f); k < GRADE_N; k++) {
+    int k0 = gradeFirst(f);
+    for (int k9 = 0; k9 < GRADE_N; k9++) {
+      int k = k0 + k9;
+      if (k >= GRADE_N) break;
       vec4 r = uGrR[k];
       vec2 q = f - r.xy;
       if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) {

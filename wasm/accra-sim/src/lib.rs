@@ -261,6 +261,8 @@ pub struct Sim {
     /// (crowd.rs), 2 the room beside the roads (walkroom.bin), 4 crossing walkers' reactions to a vehicle coming
     pub(crate) street_off: u32,
     pub(crate) scratch: Vec<u16>,
+    /// each person's class at this snapshot (cull.rs; Quality.lifeCull)
+    pub(crate) pcls: Vec<u8>,
     /// the drivers drawn this snapshot: where their vehicle's record is (texel x 4) and their sex in the low bit (out.rs)
     pub(crate) drv: Vec<u32>,
     /// the people whose hairstyle is drawn as cards this snapshot: their record's first texel << 4 | their style
@@ -424,7 +426,7 @@ impl Sim {
             spot_live: vec![0; spots / 32 + 1],
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
-            n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
+            n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1], pcls: vec![0; cfg.ped_cap + cfg.dog_cap + 1],
             drv: Vec::with_capacity(crate::out::DRV_ROUND), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
             bd: board::Board::new(cfg.ped_cap + cfg.dog_cap),
             honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), touch: touch::Touching::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, tl: tilt::Tilts::new(cfg.ped_cap + cfg.dog_cap), ft: foot::Feet::new(cfg.ped_cap + cfg.dog_cap), st: stand::Stands::default(), cull: cull::Cull::new(cfg.veh_cap + cfg.park_cap + rides::RIDE_CAP + rides::HIRE_CAP), lamps: lamps::Lamps::default(), g,

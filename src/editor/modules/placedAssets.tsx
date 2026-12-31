@@ -156,6 +156,8 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.trade && typeof d.trade === 'object' && Object.values(d.trade).some((v) => v !== undefined)) r.trade = d.trade as AssetPlace['trade'];
   // (a boat's load, age, engine, the water in her: src/editor/panels/hullHoles.tsx)
   if (d.boat && typeof d.boat === 'object') r.boat = d.boat as AssetPlace['boat'];
+  // (what this copy changes of its model's lights: src/render/lights/gameLights.ts)
+  if (d.lights && typeof d.lights === 'object' && Object.keys(d.lights).length) r.lights = d.lights as AssetPlace['lights'];
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -167,7 +169,7 @@ export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBas
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
     data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}),
-      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.ad ? { ad: r.ad } : {}), ...(r.waste ? { waste: r.waste } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}), ...(r.boat ? { boat: r.boat } : {}) },
+      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.lights ? { lights: r.lights } : {}), ...(r.ad ? { ad: r.ad } : {}), ...(r.waste ? { waste: r.waste } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}), ...(r.boat ? { boat: r.boat } : {}) },
   });
 }
 
@@ -307,11 +309,21 @@ export function applyAsset(e: EntityBase, prev: EntityBase | undefined): void {
   const was = placements.get(r.id);
   if (was && JSON.stringify(was) === JSON.stringify(r)) return;
   placements.set(r.id, r);
+  // (only its lights: nothing of its model is built again)
+  if (was && JSON.stringify({ ...was, lights: 0 }) === JSON.stringify({ ...r, lights: 0 })) {
+    const d = host().worldEdits.data, i = d.assets?.findIndex((p) => p.id === r.id) ?? -1;
+    if (i >= 0) d.assets![i] = r;
+    const p = drawer?.placed.find((x) => x.id === r.id);
+    if (p) { if (r.lights) p.lights = r.lights; else delete p.lights; }
+    host().lights.derive();
+    return;
+  }
   // only moved (a slider dragged, the gizmo let go): its instances move now, the batches are built again once it rests
   if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour
     && JSON.stringify(was.ad) === JSON.stringify(r.ad) && JSON.stringify(was.waste) === JSON.stringify(r.waste) && JSON.stringify(was.mast) === JSON.stringify(r.mast)
     && JSON.stringify(was.trade) === JSON.stringify(r.trade) && JSON.stringify(was.boat) === JSON.stringify(r.boat)) {
     drawer.moveLive(r);
+    host().lights.derive(r);
     clearTimeout(resting);
     resting = setTimeout(flush, 400);
   } else flush();

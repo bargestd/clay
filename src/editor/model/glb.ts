@@ -562,6 +562,7 @@ interface OverlayRs {
 interface GlbRs {
   GlbFile: new (bytes: Uint8Array) => { object(world: Float64Array, instanced: boolean, prims: Int32Array): ReadObjectRs; free(): void };
   Overlay: new () => OverlayRs;
+  trs_of(m: Float64Array): Float64Array;
   worlds(trs: Float64Array, parent: Int32Array): Float64Array;
   /** the model in hand set where the game sets it (place.rs; src/editor/model/placing.ts) */
   place(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Uint32Array, uv: Uint16Array | null, uvBox: Float64Array | null, kinds: Uint8Array,
@@ -637,7 +638,13 @@ function readModelRs(glb: ArrayBuffer, R: GlbRs): ModelFile {
   const walk = (ni: number, parent: number, path: string[]): void => {
     const nd = nodes[ni];
     if (!nd) throw new Error(`glTF: no node ${ni}`);
-    if (nd.matrix) throw new Error(`glTF: node ${ni} has a matrix (translation, rotation and scale are read)`);
+    // (placed by a matrix, as Sketchfab's files are: read as the translation, rotation and scale it is)
+    if (nd.matrix) {
+      const p = [...R.trs_of(new Float64Array(nd.matrix))];
+      if (!p.length) throw new Error(`glTF: node ${ni} is skewed by its matrix (translation, rotation and scale are read)`);
+      nd.translation = p.slice(0, 3); nd.rotation = p.slice(3, 7); nd.scale = p.slice(7);
+      delete nd.matrix;
+    }
     const k = order.length;
     order.push({ ni, nd, parent, path });
     if (nd.children?.length) {

@@ -322,7 +322,8 @@ const FRAG = /* glsl */ `
    *  under her, no wider off than she is, counted as on board and lay bare of the water she floats on, 25 Dec 2026.
    *  (By her floor and under it her keel, her rudder and her screw too, which her shape has not: a fishing boat's stood dry in a swell) */
   int hullOf(vec3 p, bool in_) {
-    for (int k = 0; k < int(uHullN); k++) {
+    for (int k = 0; k < 64; k++) {
+      if (float(k) >= uHullN) break;
       vec4 a = hullAt(k, 0), b = hullAt(k, 1), e = hullAt(k, 2);
       vec3 d = p - a.xyz;
       if (dot(d.xz, d.xz) > (e.x + 0.2) * (e.x + 0.2)) continue;
@@ -447,12 +448,14 @@ const FRAG = /* glsl */ `
       bool dry = uSub.x < 0.0 && uPort < 1.5 && uSeaOn > 0.5;
       if (dry && (dot(low, vec4(1.0)) > 0.5 || min(min(A.x, A.y), min(A.z, A.w)) < 0.004)) {
         dry = false;
-        for (int k = 3; k < 1600 && !dry && i.y + k < n.y; k = k * 2 + 3) dry = texelFetch(tOcean, ivec2(clamp(i.x, 0, n.x - 1), i.y + k), 0).a > 0.004;
+        int k3 = 3;
+        for (int s9 = 0; s9 < 9; s9++) { if (dry || i.y + k3 >= n.y) break; dry = texelFetch(tOcean, ivec2(clamp(i.x, 0, n.x - 1), i.y + k3), 0).a > 0.004; k3 = k3 * 2 + 3; }
         if (dry) { A = abs(A); low = vec4(0.0); inside = false; }
       }
       bool lost = uPort > 1.5, over = max(max(A.x, A.y), max(A.z, A.w)) > 0.004;
       // (asked of the column in which one of the pixel's own four is not the underside)
-      if (!lost && !dry && uSeaOn > 0.5 && dot(low, vec4(1.0)) < 3.5) for (int k = 1; k < 1600; k = k < 3 ? 3 : k * 2) {
+      if (!lost && !dry && uSeaOn > 0.5 && dot(low, vec4(1.0)) < 3.5) for (int s9 = 0; s9 < 11; s9++) {
+        int k = s9 < 1 ? 1 : 3 << (s9 - 1);
         ivec2 u = i + ivec2(low.x * low.z > 0.5 ? 1 : 0, -k), w = ivec2(n.x / 50, 0);
         float a = texelFetch(tOcean, clamp(u, ivec2(0), n - 1), 0).a;
         // (a band of it, not a crest that crosses itself: a few pixels of one hung a ladder of dark rungs under it, 23 Dec 2026)
@@ -586,7 +589,7 @@ const FRAG = /* glsl */ `
     if (uWade[0].w > 0.0 && z < 1.0 && !above && !drowned && (stands || solid)) {
       vec3 P = uCamPos + rel;
       vec2 n = vec2(0.0);
-      for (int k = 0; k < 8 && uWade[k].w > 0.0; k++) { float w = max(1.0 - distance(P.xz, uWade[k].xz) / uWade[k].w, 0.0); n += w * w * vec2(uWade[k].y, 1.0); }
+      for (int k = 0; k < 8; k++) { if (uWade[k].w <= 0.0) break; float w = max(1.0 - distance(P.xz, uWade[k].xz) / uWade[k].w, 0.0); n += w * w * vec2(uWade[k].y, 1.0); }
       if (n.y > 0.0) { wades = n.x / n.y - P.y; stands = wades < -0.01; wades = max(wades, 0.0); }
     }
     // (a wave that stands before it hides it. The farthest of three pixels: where the water's share goes over 1 the filter makes

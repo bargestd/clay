@@ -1,0 +1,119 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside the mall</title>
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}figure>img{display:block;width:100%;border-radius:10px}figcaption{font-size:13px;color:#a6a6a6;margin-top:8px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#a6a6a6;font-weight:500}
+button,select{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.yard{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:24px;align-items:start}@media(max-width:860px){.yard{grid-template-columns:1fr}}
+#plan{width:100%;display:block;background:#111315;border-radius:10px;touch-action:pan-y}#plan .u{cursor:pointer;stroke:#111315;stroke-width:.35}#plan .u:hover,#plan .u.on{stroke:#fff;stroke-width:.6}#plan text{font:600 2.1px Inter,sans-serif;pointer-events:none;text-anchor:middle}
+#you{cursor:grab}label{display:grid;gap:4px;font-size:13px;color:#bdbdbd;margin:12px 0}input[type=range]{width:100%;accent-color:#ececec}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:14px}dt{color:#bdbdbd}dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+.sign{display:flex;align-items:center;gap:.5em;border-radius:6px;padding:.7em .8em;font-size:18px;line-height:1.05;min-height:62px}.sign svg{width:1.7em;height:1.7em;flex:none}
+#names{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:24px 20px}.n p{margin:8px 0 2px;color:#e6e6e6;font-size:14px}.n small{display:block;color:#a6a6a6;font-size:13px;margin-bottom:8px}.n button{padding:5px 10px}.n.no .sign{opacity:.35}
+.heavy{font-family:"Arial Black","Archivo Black",Impact,sans-serif;font-weight:900;letter-spacing:-.03em}.italic{font-family:"Avenir Next","Trebuchet MS",sans-serif;font-weight:800;font-style:italic}.round{font-family:"Arial Rounded MT Bold",ui-rounded,Inter,sans-serif;font-weight:700}.thin{font-family:"Helvetica Neue",Inter,sans-serif;font-weight:300;letter-spacing:.06em}.serif{font-family:Didot,"Bodoni 72",Georgia,serif;font-weight:500}.slab{font-family:Rockwell,"Roboto Slab",Georgia,serif;font-weight:700}.script{font-family:"Snell Roundhand","Segoe Script","Brush Script MT",cursive;font-weight:700;font-size:1.12em}.mono{font-family:Menlo,ui-monospace,monospace;font-weight:700;letter-spacing:-.04em}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block}.q p{margin:2px 0 10px;font-size:14px}#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0;overflow-wrap:anywhere}
+</style>
+<main>
+<h1>Inside the mall: every shop and the cinema</h1>
+<p>The outside is built. This is the plan for the inside: the real layout, our own shops, how it stays fast, and seven choices for you.</p>
+
+<h2>What is wrong today</h2>
+<div class="three"><figure><img src="gate1-close.jpg" alt="The mall's main door in the game, black glass"><figcaption>The main door. Every front is black glass and none opens.</figcaption></figure><figure><img src="court.jpg" alt="The open court in the game, empty paving and black glass"><figcaption>The court in the middle, where the restaurants should be.</figcaption></figure><figure><img src="inside.jpg" alt="The inside of the shell, an empty shed on tarmac"><figcaption>Behind the glass: one empty shed on bare tarmac.</figcaption></figure></div>
+
+<h2>The real plan, with our shops</h2>
+<p>The mall publishes a scaled plan of every numbered unit. I traced it and laid it on our model, to within about 5 m (10 m at the worst corner). Three corridors, each 8 m wide, bend round an open court. Click a shop for its name.</p>
+<div class="bar" id="floors" role="group" aria-label="Floor"></div>
+<div class="yard"><svg id="plan" role="img" aria-label="Plan of the mall"></svg>
+<div><div id="pick"></div>
+<h3 style="font-size:16px;margin:24px 0 4px">What you would see from here</h3><p style="font-size:13px">Drag the white dot on the ground floor. Only shops the eye can reach get drawn.</p>
+<label>Look towards <input id="turn" type="range" min="0" max="359" value="140"></label>
+<div class="bar"><button data-go="1.7,86,128">Main door</button><button data-go="24,49,140">North arm</button><button data-go="26,-10,215">East corridor</button><button data-go="14,-9,320">Hall</button><button data-go="-40,-31,105">South arm</button><button data-go="-14,16,200">Court</button></div>
+<dl id="sees"></dl></div></div>
+
+<h2>What the sources say</h2>
+<div class="wrap"><table><tr><th>Finding</th><th>What it means here</th></tr>
+<tr><td>GTA V stores an interior as <a href="https://docs.sollumz.org/2.6/~gitbook/pdf">rooms joined by doorways</a>, each room with its own light and colour setting.</td><td>One set of rooms and openings decides what is drawn, lit, heard and simulated.</td></tr>
+<tr><td>Bethesda found players notice <a href="https://gamedeveloper.com/design/skyrim-s-modular-approach-to-level-design">repeated clutter before repeated walls</a>.</td><td>Shops share walls, ceilings and shelves. Goods, posters and mess are what differ.</td></tr>
+<tr><td>Fake rooms behind glass cost the same for four rooms or four million, but <a href="https://automaton-media.com/en/news/20231201-23558/">look flat up close</a>.</td><td>Use them for far shopfronts only, made from pictures of the real shop.</td></tr>
+<tr><td>Assassin's Creed Unity ran <a href="https://game.watch.impress.co.jp/docs/news/20150307_691715.html">at most 40 full people, within 12 m</a>, and simple ones beyond.</td><td>The same split for shoppers, sellers and guards.</td></tr>
+<tr><td>The Division saved indoor and outdoor light apart and still had <a href="http://mrakobes.com/Nikolay.Stefanov.GDC.2016.pdf">a hard line at the doors</a>.</td><td>Bounced light is kept per room, as in the new test room, and fades across each doorway.</td></tr>
+<tr><td>Tenants keep changing: <a href="https://www.graphic.com.gh/news/general-news/ghana-news-melcom-opens-new-branch-at-accra-mall.html">a new general store took the biggest unit in December 2024</a>.</td><td>The layout is real; the shops are ours, so nothing goes out of date.</td></tr></table></div>
+
+<h2>What I would build</h2>
+<div class="wrap"><table><tr><th>Decision</th><th>Why</th><th>Turned down</th></tr>
+<tr><td>Every unit is a real room you can walk into</td><td>You asked for every shop at once</td><td>A few open shops, the rest painted</td></tr>
+<tr><td>Three levels of each shop: full, shell with blocks for goods, flat picture</td><td>A long corridor shows many fronts together</td><td>Every shop full all the time</td></tr>
+<tr><td>Shops are laid out by Rust from a trade template and the unit's own shape</td><td>About 75 shops by hand would never be finished or editable</td><td>One hand-built model for the whole mall</td></tr>
+<tr><td>About 25 trade templates, each shop with its own sign, colours, goods and layout seed</td><td>Two shoe shops must not look the same</td><td>One shop shape recoloured</td></tr>
+<tr><td>The goods use what the market already has where they fit, new sets where not</td><td>Clothes, phones, drinks and food stalls exist</td><td>New goods for everything</td></tr>
+<tr><td>Floor shine comes from a picture of each room, corrected to its shape</td><td>A true mirror draws the mall twice</td><td>Mirror floors</td></tr>
+<tr><td>Shops, signs, shelves and lamps are editable objects; an agent can restock or re-let a unit</td><td>Your rule</td><td>A sealed model</td></tr></table></div>
+
+<h2>What it may cost</h2>
+<p>These are limits I am setting, not measurements. Nothing is timed until the playground runs. Indoors the city outside is mostly hidden, and that saving has to pay for the mall.</p>
+<div class="wrap"><table><tr><th></th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr>
+<tr><td>Full shops at once</td><td>2</td><td>4</td><td>6</td><td>8</td></tr><tr><td>Full people near you</td><td>10</td><td>20</td><td>40</td><td>40</td></tr><tr><td>Draws for the whole inside</td><td>120</td><td>200</td><td>350</td><td>450</td></tr><tr><td>Bounced light</td><td>None</td><td>One colour a room</td><td>Points in each room</td><td>Finer points</td></tr><tr><td>Graphics memory</td><td>40 MB</td><td>70 MB</td><td>120 MB</td><td>180 MB</td></tr></table></div>
+<p style="margin-top:12px">Every shop can be entered, and its walls are solid, on every preset. From the street nothing inside is loaded; it starts loading in the car park.</p>
+
+<h2>The names</h2>
+<p>80 parodies in the GTA manner: a joke on the trade, a slogan that says the quiet part, and our own letters, mark and colours. The small line says whose place it takes. Press “Change it” on any you do not like. These are first sketches of the signs.</p>
+<div class="bar" id="find" role="group" aria-label="Show"></div><div id="names"></div>
+<p style="margin-top:24px"><b>Not checked:</b> I have not searched whether any of these names already belongs to a business. The two Ghanaian laws read for this do not mention parody. Before release, a Ghanaian trademark lawyer should see the final list. This is information, not legal advice.</p>
+
+<h2>Your calls</h2><p>The first choice in each is my recommendation.</p>
+<div id="qs"></div><div class="bar"><button id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+
+<h2>Less certain</h2>
+<p>Ceiling heights, tile sizes and sign sizes are read off small film stills. No source shows how the upper floor joins the cinema, or what is in the last 45 m of the big east block. The row of banks sits under the supermarket on the plan, but our floors leave only 2.65 m there, so its rooms will be shallower than drawn. Where two shops share one shape on the plan, I cut it evenly. The order to build, all sources and a list of 14 photos that would settle the rest are in <code>docs/research/accra-mall</code>.</p>
+</main>
+<script src="units.js"></script><script src="marks.js"></script><script>
+const $=(i)=>document.getElementById(i),el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e},NS='http://www.w3.org/2000/svg',sv=(t,a={})=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const U=UNITS,by=Object.fromEntries(U.map(u=>[u.id,u]));
+function sign(u){const m=MARKS[u.mark],s=sv('svg',{viewBox:'0 0 24 24','aria-hidden':'true'});if(m.f)s.append(sv('path',{d:m.f,fill:u.fg}));if(m.s)s.append(sv('path',{d:m.s,fill:'none',stroke:m.f&&u.mark!=='basket'&&/leaf|lips|book/.test(u.mark)?u.bg:u.fg,'stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'}));if(m.a)s.append(sv('path',{d:m.a,fill:u.accent===u.fg&&m.f?u.bg:u.accent}));
+ const d=el('div',{className:'sign'},s,el('span',{className:u.face,textContent:u.name}));d.style.cssText=`background:${u.bg};color:${u.fg}`;return d}
+// ---- the plan
+const FL={ground:['Ground floor',[-124,-148,234,266]],upper:['Upstairs',[-22,-22,86,98]],lower:['Lower row',[-122,50,104,60]]};let floor='ground',picked='69/70',you=[24,49],turn=140;
+const P=$('plan'),pts=(p)=>p.map(([x,y])=>`${x},${-y}`).join(' '),mid=(p)=>{let a=0,x=0,y=0;p.forEach((q,i)=>{const r=p.at(i-1),c=r[0]*q[1]-q[0]*r[1];a+=c;x+=(r[0]+q[0])*c;y+=(r[1]+q[1])*c});return[x/(3*a),y/(3*a)]};
+const G=U.filter(u=>u.floor==='ground'),SEG=G.flatMap(u=>u.shapes.flatMap(s=>s.map((q,i)=>[...s.at(i-1),...q,u.id]))),FOV=90;
+const inside=(p,s)=>{let c=false;s.forEach(([x,y],i)=>{const [a,b]=s.at(i-1);if((y>p[1])!==(b>p[1])&&p[0]<(a-x)*(p[1]-y)/(b-y)+x)c=!c});return c};
+function see(){const inU=G.find(u=>u.shapes.some(s=>inside(you,s))),hit={},fan=[];if(inU)hit[inU.id]=0;
+ for(let k=0;k<=720;k++){const a=(turn-FOV/2+FOV*k/720)*Math.PI/180,dx=Math.sin(a),dy=Math.cos(a);let t=110,id=null;for(const [x0,y0,x1,y1,u] of SEG){if(inU&&u===inU.id)continue;const ex=x1-x0,ey=y1-y0,d=dx*ey-dy*ex;if(Math.abs(d)<1e-9)continue;const s=((x0-you[0])*ey-(y0-you[1])*ex)/d,v=((x0-you[0])*dy-(y0-you[1])*dx)/d;if(s>0&&s<t&&v>=0&&v<=1){t=s;id=u}}
+  if(id)hit[id]=Math.min(hit[id]??999,t);fan.push([you[0]+dx*t,you[1]+dy*t])}return{hit,fan}}
+const CL={full:'#ef7b45',shell:'#5fa8d3',far:'#8a7fb5',none:'#2c3135'},lev=(d)=>d===undefined?'none':d<12?'full':d<35?'shell':'far';
+function plan(){const [,vb]=FL[floor];P.setAttribute('viewBox',`${vb[0]} ${vb[1]} ${vb[2]} ${vb[3]}`);P.replaceChildren();const g=floor==='ground',S=g?see():{hit:{},fan:[]};
+ if(!g)for(const u of G)for(const s of u.shapes)P.append(sv('polygon',{points:pts(s),fill:'#1a1d20'}));
+ const T=[];if(g)P.append(sv('polygon',{points:pts([you,...S.fan]),fill:'#fff',opacity:.13}));
+ for(const u of U.filter(u=>u.floor===floor)){for(const s of u.shapes){const e=sv('polygon',{points:pts(s),fill:g?CL[lev(S.hit[u.id])]:u.bg,class:'u'+(u.id===picked?' on':''),tabindex:0,role:'button','aria-label':u.name});e.onclick=()=>{picked=u.id;draw()};e.onkeydown=(k)=>{if(k.key==='Enter'){picked=u.id;draw()}};P.append(e)}
+  const big=u.shapes.slice().sort((a,b)=>b.length-a.length)[0];if(u.area>150||!g){const c=mid(big),t=sv('text',{x:c[0],y:-c[1]+.7,fill:g?'#fff':u.fg});t.textContent=u.name;if(!g){const l=Math.min(1,(floor==='lower'?15:30)/u.name.length);t.style.fontSize=`${(floor==='lower'?1.5:2.4)*l}px`;if(u.id==='140'){t.setAttribute('y',16);t.setAttribute('x',-2);t.setAttribute('fill','#e6e6e6')}if(/^L-/.test(u.id))t.setAttribute('transform',`rotate(-78 ${c[0]} ${-c[1]})`)}T.push(t)}}P.append(...T);
+ if(g){for(const [x,y,t] of [[-3,97,'Main door'],[-86,-24,'West door'],[-48,37,'Louvred door'],[-14,18,'Court']]){const e=sv('text',{x,y:-y,fill:'#a6a6a6'});e.textContent=t;P.append(e)}
+  const d=sv('circle',{id:'you',cx:you[0],cy:-you[1],r:2.4,fill:'#fff',stroke:'#111315','stroke-width':.6});P.append(d);
+  const n=Object.values(S.hit).map(lev),c=(k)=>n.filter(x=>x===k).length;$('sees').replaceChildren(...[['full','Full shops, under 12 m'],['shell','Shells, 12 to 35 m'],['far','Flat pictures, beyond'],['none','Not drawn at all']].flatMap(([k,t])=>[el('dt',{},Object.assign(el('span',{className:'sw'}),{style:`background:${CL[k]}`}),t),el('dd',{textContent:k==='none'?G.length-n.length:c(k)})]))}}
+let drag=false;const at=(e)=>{const m=P.getScreenCTM().inverse(),q=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return[q.x,-q.y]};
+P.addEventListener('pointerdown',(e)=>{if(e.target.id==='you'){drag=true;P.setPointerCapture(e.pointerId);e.preventDefault()}});P.addEventListener('pointermove',(e)=>{if(drag){you=at(e);plan()}});for(const k of['pointerup','pointercancel'])P.addEventListener(k,()=>{drag=false});P.addEventListener('touchmove',(e)=>{if(drag)e.preventDefault()},{passive:false});
+$('turn').oninput=(e)=>{turn=+e.target.value;plan()};document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const [x,y,t]=b.dataset.go.split(',').map(Number);you=[x,y];turn=t;$('turn').value=t;floor='ground';draw()});
+function draw(){$('floors').replaceChildren(...Object.entries(FL).map(([k,[t]])=>{const b=el('button',{textContent:t,onclick(){floor=k;picked=U.find(u=>u.floor===k).id;draw()}});b.setAttribute('aria-pressed',k===floor);return b}));
+ const u=by[picked];$('pick').replaceChildren(sign(u),el('p',{textContent:u.slogan,style:'margin:10px 0 2px;color:#e6e6e6'}),el('p',{textContent:`${u.trade[0].toUpperCase()+u.trade.slice(1)}. Unit ${u.id}${u.area?`, about ${u.area} m²`:''}. ${u.real?`In place of ${u.real}.`:'The real unit has no name in the directory.'}`,style:'font-size:13px'}));plan()}
+// ---- the names
+const drop=new Set();let show='all';const KIND={all:['All',()=>1],food:['Food and drink',u=>/chicken|pizza|restaurant|pastr|burger|coffee|chocolate|drinks|supermarket/.test(u.trade)],wear:['Clothes, shoes, beauty',u=>/wear|jean|shoe|shirt|fashion|cloth|tailor|jewel|access|make-up|wig|lash|hair|cosm|perfume|wax|watch|bag/.test(u.trade)],rest:['Everything else',u=>!KIND.food[1](u)&&!KIND.wear[1](u)]};
+function names(){$('find').replaceChildren(...Object.entries(KIND).map(([k,[t]])=>{const b=el('button',{textContent:t,onclick(){show=k;names()}});b.setAttribute('aria-pressed',k===show);return b}));
+ $('names').replaceChildren(...U.filter(KIND[show][1]).map(u=>{const b=el('button',{textContent:drop.has(u.id)?'Marked to change':'Change it',onclick(){drop.has(u.id)?drop.delete(u.id):drop.add(u.id);names();say()}});b.setAttribute('aria-pressed',drop.has(u.id));b.setAttribute('aria-label',`Change ${u.name}`);return el('div',{className:'n'+(drop.has(u.id)?' no':'')},sign(u),el('p',{textContent:u.slogan}),el('small',{textContent:`${u.trade}, ${u.real?'for '+u.real:'our own'}`}),b)}))}
+// ---- his calls
+const Q=[['The floors','Our outside steps up 2.95 m from the west door to the main door. No picture shows a step or ramp inside.',['A gentle slope along the east corridor, 1 in 28','Flat inside, steps at the doors','I know how it is, I will tell you']],
+['The cinema','The real one was stripped for works in October 2026.',['Open: lobby, five halls, our own films on the screens','Shut for works, as in October']],
+['The mall’s own name','You asked for the shops and companies to be invented.',['Chale City Mall (from your answer, 27 Dec 2026)','Keep Accra Mall as the place, with a sign of our own']],
+['Goods','What you can do in the first build.',['Look, and buy at the till; taking things from shelves comes next','Take anything from the shelves from the start','Only look']],
+['Hours','Real hours are 9 to 21, and 10 to 19 on Sundays.',['Shops shut at 21:00 with shutters down, cinema and food later','Always open']],
+['How busy','A day brings about 20,000 visitors by the last published figure, from 2018.',['By the hour: quiet mornings, packed Saturdays','Always moderate','Always packed']],
+['The undrawn 45 m of the east block','The plan does not show it.',['Make it the back of Triathlazy, with a try-out court','Stockrooms, shut']]],A=Q.map(()=>null);
+function calls(){$('qs').replaceChildren(...Q.map(([t,w,o],i)=>el('div',{className:'q'},el('b',{textContent:t}),el('p',{textContent:w}),el('div',{className:'bar',role:'group',ariaLabel:t},...o.map((x,k)=>{const b=el('button',{textContent:x,onclick(){A[i]=k;calls();say()}});b.setAttribute('aria-pressed',A[i]===k);return b})))))}
+const text=()=>[...Q.map(([t,,o],i)=>`${t}: ${A[i]===null?'not chosen':o[A[i]]}`),`Names to change: ${drop.size?U.filter(u=>drop.has(u.id)).map(u=>u.name).join(', '):'none'}`].join('\n');
+function say(){$('out').textContent=text()}
+$('rec').onclick=()=>{A.fill(0);calls();say()};$('copy').onclick=async()=>{say();let ok=true;try{await navigator.clipboard.writeText('Mall answers\n'+text())}catch{ok=false}$('copy').textContent=ok?'Copied':'Select the text below';setTimeout(()=>$('copy').textContent='Copy my answers',1800)};
+draw();names();calls();
+</script></html>

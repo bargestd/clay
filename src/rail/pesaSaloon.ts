@@ -92,7 +92,7 @@ float saSun(vec3 o, vec3 s) {
   if (vCar.x > 0.5 && o.z < 0.12 && s.z > 0.0) { float a = o.x + s.x * max(0.0, (0.12 - o.z) / s.z); if (a > 3.96 && a < 6.80) return 0.0; }        // (the red car's toilet, to the ceiling)
   float far = min(t, max(0.05, 2.42 - o.y) / max(s.y, 0.05));
   int n = clamp(int(far / 0.05) + 1, 6, 32);        // (a step at least every 5 cm of a short way, 32 at most)
-  for (int k = 0; k < n; k++) { float a = (float(k) + 0.4) / float(n); vec3 q = o + s * far * a; float z = textureLod(uTops, vec2(q.x / 18.2, (clamp((1.4 - q.z) / 2.8, 0.01, 0.99) + vCar.x) * 0.5), 1.0 + 2.0 * a).r * 3.1 + 0.5; lit *= smoothstep(0.045, -0.045, z - q.y); if (lit < 0.004) return 0.0; }
+  for (int k = 0; k < 32; k++) { if (k >= n) break; float a = (float(k) + 0.4) / float(n); vec3 q = o + s * far * a; float z = textureLod(uTops, vec2(q.x / 18.2, (clamp((1.4 - q.z) / 2.8, 0.01, 0.99) + vCar.x) * 0.5), 1.0 + 2.0 * a).r * 3.1 + 0.5; lit *= smoothstep(0.045, -0.045, z - q.y); if (lit < 0.004) return 0.0; }
   return lit;
 }`;
 

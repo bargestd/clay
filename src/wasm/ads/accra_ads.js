@@ -20,14 +20,6 @@ export class Ads {
         return ret >>> 0;
     }
     /**
-     * @param {number} k
-     * @returns {number}
-     */
-    insts_ptr(k) {
-        const ret = wasm.ads_insts_ptr(this.__wbg_ptr, k);
-        return ret >>> 0;
-    }
-    /**
      * the lights a group's lit stands send into the street at night (Kobina, 16 Dec 2026: "are they real lights? why is
      * the light not affect the surroundings"), LIGHT_REC floats each for src/render/lights: a board's face, lit by its
      * floods (drawn on the face itself in its shader, FACE_LIGHT_GLSL), throws its light forward and down from in
@@ -83,6 +75,23 @@ export class Ads {
         this.__wbg_ptr = ret;
         AdsFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * @param {number} k
+     * @returns {number}
+     */
+    own_ptr(k) {
+        const ret = wasm.ads_own_ptr(this.__wbg_ptr, k);
+        return ret >>> 0;
+    }
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     * @param {number} k
+     * @returns {number}
+     */
+    seen(k) {
+        const ret = wasm.ads_seen(this.__wbg_ptr, k);
+        return ret >>> 0;
     }
     /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats; the camera in three's axes; the big pieces' near

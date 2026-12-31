@@ -5,6 +5,7 @@
 //! have layers of two kinds (0 boards, 1 street names), given out by the text they show and taken back from the one shown
 //! longest ago; never from one shown in the same pass. What must be drawn into a layer is listed in `asked`.
 use std::collections::HashMap;
+use accra_view::View;
 use wasm_bindgen::prelude::*;
 
 /// a record: x, y, foot's height, heading (radians clockwise from north: the way its face looks), shape, fixed design
@@ -68,33 +69,6 @@ fn seed(x: f32, y: f32) -> f32 {
     (h & 0xff_ffff) as f32 / 16_777_216.0
 }
 
-/// src/render/viewCull.ts pack's numbers, and its `keeps`
-struct View<'a>(&'a [f32]);
-impl View<'_> {
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.0[9..33].chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        let v = self.0;
-        if v[0] <= 0.0 {
-            return true;
-        }
-        let (dx, dy, dz, n) = (x - v[1], y - v[2], z - v[3], v[7] + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) {
-            return true;
-        }
-        if h <= 0.0 || v[6] < 0.5 {
-            return false;
-        }
-        let (mut ox, mut oz) = (v[4] * h, v[5] * h);
-        let len = ox.hypot(oz);
-        if len > v[8] {
-            (ox, oz) = (ox * v[8] / len, oz * v[8] / len);
-        }
-        self.sees(x + ox * 0.5, y - h * 0.5, z + oz * 0.5, r + (len.min(v[8]) + h) * 0.5)
-    }
-}
-
 #[wasm_bindgen]
 impl Signs {
     /// `sphere`: three floats a shape; `boards`, `names`: layers of each kind
@@ -130,7 +104,7 @@ impl Signs {
         self.pass += 1;
         self.asked.clear();
         self.out.iter_mut().for_each(|o| o.clear());
-        let vw = View(view);
+        let vw = View::of(view);
         // (two walks: the near ones have the layers before the far)
         for far in [false, true] {
             for id in &self.order {

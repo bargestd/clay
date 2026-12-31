@@ -18,18 +18,10 @@ import type { SharedUniforms } from './materials';
 import { PROP } from './props';
 import { hash32 } from '../core/hash';
 import { memory } from '../stream/memory';
-import { shareGeometry } from './streetLights';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
-/** floats a record: x, y, ground, heading (radians clockwise from north: out of the shop), opening's width, archetype
- *  at the near level, paint (0xrrggbb), its height as a share of the models' */
-const REC = 8;
 const REFRESH = 20;
-const UP = new THREE.Vector3(0, 1, 0);
-/** archetypes: kind x (shut, open) x (near, far); the glass doors are the same shut or open */
-const arch = (kind: number, open: boolean, near: boolean) => (kind * 2 + (open && kind !== 2 ? 1 : 0)) * 2 + (near ? 0 : 1);
-const ARCHES = KINDS * 4;
+const C = new THREE.Color();
 /** the paints a kind's gates come in (sRGB): the perforated grilles charcoal, the shutters greys and off-white, the
  *  lattices galvanised (unpainted: white here), the ribbed doors maroon, green, blue, charcoal */
 const PAINTS: number[][] = [[0x2b2d30, 0x34363a, 0x3d3a36], [0x9ea2a6, 0xb6b9bb, 0xd8d6cf, 0x8c9196], [0xffffff], [0xffffff], [0x4a1c1c, 0x23402c, 0x22324f, 0x2b2d30, 0x5a2a18]];
@@ -100,182 +92,49 @@ function panesLast(g: THREE.BufferGeometry): void {
   g.addGroup(0, solid.length, 0);
   g.addGroup(solid.length, panes.length, 1);
 }
-/** a gate's model for an instanced mesh of its own, its groups with it */
-function ownGeometry(geom: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = shareGeometry(geom);
-  for (const q of geom.groups) g.addGroup(q.start, q.count, q.materialIndex);
-  return g;
-}
-
 export class ShopGates {
-  readonly group = new THREE.Group();
   readonly material: THREE.MeshStandardMaterial;
-  /** the glass doors' panes, seen through to the shop's shelves (Quality.shopRoom; null: dark panes that show nothing) */
-  private readonly glass: THREE.MeshStandardMaterial | null;
-  /** gates in the instance buffers now, near and far */
-  shown = [0, 0];
-  private readonly chunks = new Map<number, Float32Array>();
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(ARCHES).fill(null);
-  private readonly geoms: (THREE.BufferGeometry | null)[] = new Array(ARCHES).fill(null);
-  private readonly fill = new Int32Array(ARCHES);
-  private readonly wanted = new Set<number>();
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity;
-  /** the view's version the gates were sorted for (Quality.viewCull) */
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null;
-  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly c = new THREE.Color();
+  private readonly store = new CopyStore('shopgates', { own: 4, step: REFRESH });
+  readonly group = this.store.group;
+  private readonly nears: number[] = [];
+  private readonly fars: number[] = [];
 
   /** `near`: Quality.shopGates (m of full models), `far`: Quality.shopGateFar (m of any; the facade shader draws the
-   *  insides within it) */
-  constructor(scene: THREE.Scene, shared: SharedUniforms, private readonly near: number, private readonly far: number, rooms = false) {
+   *  insides within it); `rooms`: the glass doors' panes are seen through to the shop's shelves (Quality.shopRoom), else dark panes that show nothing */
+  constructor(scene: THREE.Scene, shared: SharedUniforms, near: number, far: number, rooms = false) {
     void kitMeans();
-    this.material = shopMaterial(shared);
-    this.glass = rooms ? shopMaterial(shared, true) : null;
-    this.group.name = 'shopgates';
-    scene.add(this.group);
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(scene, [arch(1, false, true), arch(0, false, false), ...(rooms ? [arch(GLASS_DOORS, false, false)] : [])].map((a) => {
-      const w = new THREE.InstancedMesh(ownGeometry(this.geom(a)), this.look(a), 1);
-      w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-      w.setMatrixAt(0, zero);
-      w.name = 'props';
-      return w;
-    }), true);
-  }
-
-  private look(a: number): THREE.Material | THREE.Material[] {
-    return this.glass && Math.floor(a / 4) === GLASS_DOORS ? [this.material, this.glass] : this.material;
-  }
-
-  private geom(a: number): THREE.BufferGeometry {
-    let g = this.geoms[a];
-    if (g) return g;
-    const kind = Math.floor(a / 4), open = (a >> 1) % 2 === 1, near = a % 2 === 0;
-    g = shopGate(kind, open, near).done().single!;
-    if (this.glass && kind === GLASS_DOORS) panesLast(g);
-    memory.add('shopgates', g.getAttribute('position').count * 36);
-    this.geoms[a] = g;
-    return g;
-  }
-
-  private mesh(a: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[a];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('shopgates', old.instanceMatrix.count * 80); }
-    const g = ownGeometry(this.geom(a));
-    const inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    inst.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aInst', inst);
-    const m = new THREE.InstancedMesh(g, this.look(a), cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    m.name = a % 2 === 0 ? 'props' : 'detail_shopgates';
-    memory.add('shopgates', cap * 80);
-    this.meshes[a] = m;
-    this.group.add(m);
-    return m;
+    const s = this.store, material = this.material = shopMaterial(shared), glass = rooms ? shopMaterial(shared, true) : null, h = OPEN_Y1 - OPEN_Y0;
+    const model = (kind: number, open: boolean, full: boolean) => (): THREE.BufferGeometry => {
+      const g = shopGate(kind, open, full).done().single!; if (glass && kind === GLASS_DOORS) panesLast(g); memory.add('shopgates', g.getAttribute('position').count * 36); return g;
+    };
+    for (let kind = 0; kind < KINDS; kind++) for (const open of kind === GLASS_DOORS ? [false] : [false, true]) {
+      const look = { material: glass && kind === GLASS_DOORS ? [material, glass] : material, own: { aInst: [0, 4] as [number, number] } };
+      // (near: a shadow caster with the props; far: the curtain, the leaves or the panes as boxes, no shadow. The shutters' far one now, for the program)
+      const a = s.mesh({ ...look, geometry: model(kind, open, true), name: 'props', casts: true }), f = model(kind, open, false), b = s.mesh({ ...look, geometry: kind === 0 && !open ? f() : f, name: 'detail_shopgates' });
+      this.nears.push(a); this.fars.push(b);
+      // (its ball about the middle of its opening: half its width and what stands out of the wall)
+      s.kind(kind * 2 + (open ? 1 : 0), { levels: [[a, near], [b, far]], lift: OPEN_Y1 / 2, ball: SHOP_W / 2 + h / 2 + 0.5, high: OPEN_Y1 + 0.3 });
+    }
+    scene.add(s.group);
   }
 
   /** the shop gates among a chunk's building detail (Props.set's array: type, x, y, z, heading, variant), or null */
   set(chunkKey: number, props: Float32Array | null): void {
-    let n = 0;
-    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP.shopGate) n++;
-    if (!n) { if (this.chunks.delete(chunkKey)) this.dirty = true; return; }
-    const out = new Float32Array(n * REC);
-    let k = 0;
-    for (let i = 0; i < props!.length; i += 6) {
-      if (props![i] !== PROP.shopGate) continue;
-      const x = props![i + 1], y = props![i + 2], v = props![i + 5] | 0, kind = v & 7, open = (v & 8) !== 0, w = ((v >> 4) & 127) / 20;
+    if (props) for (let i = 0; i < props.length; i += 6) {
+      if (props[i] !== PROP.shopGate) continue;
+      const v = props[i + 5] | 0, kind = v & 7, open = (v & 8) !== 0 && kind !== GLASS_DOORS, w = ((v >> 4) & 127) / 20;
       // (the opening's height over its foot: 2 m and tenths of a metre in bits 11 to 15; 0 the city's shops' 2.41 m)
       const hc = (v >> 11) & 31, h = hc ? 2 + hc * 0.1 : OPEN_Y1 - OPEN_Y0;
       // (the building's paint for its kind, by its first bay's place: the variant's high bits carry the building's seed)
-      const pal = PAINTS[kind] ?? PAINTS[1], hp = hash32(((v >> 16) * 2654435761) >>> 0);
-      out.set([x, y, props![i + 3], props![i + 4], w, arch(kind, open, true), pal[hp % pal.length], h / (OPEN_Y1 - OPEN_Y0)], k * REC);
-      k++;
+      const pal = PAINTS[kind] ?? PAINTS[1], hp = hash32(((v >> 16) * 2654435761) >>> 0); C.setHex(pal[hp % pal.length]);
+      this.store.put(props[i + 1], props[i + 2], props[i + 3], props[i + 4], w / SHOP_W, h / (OPEN_Y1 - OPEN_Y0), 1, kind * 2 + (open ? 1 : 0), C.r, C.g, C.b);
     }
-    this.chunks.set(chunkKey, out);
-    this.dirty = true;
+    this.store.end(chunkKey);
   }
-
-  /** the gates of the chunks loaded now (x, y, ground, heading, width, archetype, paint, height share a record), by
-   *  chunk key: the tools' */
-  each(f: (chunkKey: number, recs: Float32Array) => void): void { for (const [k, r] of this.chunks) f(k, r); }
 
   /** shown or hidden with the buildings (the editor's Layers eye) */
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-  }
-
-  /** once a frame: the camera's local position (x east, y north) */
-  update(x: number, y: number): void {
-    if (this.warmed?.()) this.warmed = null;
-    if (this.wanted.size) {
-      const a = this.wanted.values().next().value as number;
-      this.wanted.delete(a);
-      this.geom(a);
-      this.dirty = true;
-    }
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const near2 = this.near * this.near, far2 = this.far * this.far, f = this.fill;
-    // (the view's choice, Quality.viewCull: a gate's sphere about the middle of its opening, half its width and 1.5 m
-    // more (its height, 2.45 m at most of the models' times its share, and what stands out of the wall); the near level
-    // casts with the props, so its shadow's reach counts too, the far one none)
-    const kept = (r: Float32Array, i: number, near: boolean) => viewCull.keeps(r[i], r[i + 2] + OPEN_Y1 * r[i + 7] * 0.5, -r[i + 1],
-      r[i + 4] * 0.5 + 1.5, near ? OPEN_Y1 * r[i + 7] + 0.3 : 0);
-    f.fill(0);
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        const dx = r[i] - x, dy = r[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (d2 >= far2) continue;
-        const a = r[i + 5] + (d2 < near2 ? 0 : 1);
-        if (kept(r, i, d2 < near2)) f[a]++;
-        // (one out of view has its model made all the same, before the view turns to it)
-        else if (!this.geoms[a]) this.wanted.add(a);
-      }
-    }
-    for (let a = 0; a < ARCHES; a++) {
-      if (!f[a]) continue;
-      if (!this.geoms[a]) { this.wanted.add(a); f[a] = 0; continue; }
-      const m = this.meshes[a];
-      if (!m || f[a] > m.instanceMatrix.count) this.mesh(a, Math.max(16, Math.ceil(f[a] * 1.5)));
-    }
-    const want = f.slice();
-    f.fill(0);
-    let nearN = 0, farN = 0;
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        const dx = r[i] - x, dy = r[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (d2 >= far2) continue;
-        const nl = d2 < near2, a = r[i + 5] + (nl ? 0 : 1);
-        if (!kept(r, i, nl)) continue;
-        if (!want[a]) continue;
-        if (nl) nearN++; else farN++;
-        const m = this.meshes[a]!, n = f[a]++;
-        this.q.setFromAxisAngle(UP, -r[i + 3]);
-        this.m4.compose(this.p.set(r[i], r[i + 2], -r[i + 1]), this.q, this.s.set(r[i + 4] / SHOP_W, r[i + 7], 1)).toArray(m.instanceMatrix.array, n * 16);
-        this.c.setHex(r[i + 6]);
-        const inst = m.geometry.getAttribute('aInst').array as Float32Array;
-        inst[n * 4] = this.c.r; inst[n * 4 + 1] = this.c.g; inst[n * 4 + 2] = this.c.b;
-      }
-    }
-    for (let a = 0; a < ARCHES; a++) {
-      const m = this.meshes[a];
-      if (!m) continue;
-      m.count = f[a];
-      m.visible = this.visible && m.count > 0;
-      if (m.count) { m.instanceMatrix.needsUpdate = true; m.geometry.getAttribute('aInst').needsUpdate = true; }
-    }
-    this.shown[0] = nearN; this.shown[1] = farN;
-  }
-
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; return n; }
+  setShown(on: boolean): void { this.store.setShown(on); }
+  /** gates in the lists now, near and far */
+  get shown(): [number, number] { return [this.store.counts(this.nears), this.store.counts(this.fars)]; }
+  get draws(): number { return this.store.draws; }
 }

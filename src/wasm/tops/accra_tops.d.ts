@@ -66,6 +66,10 @@ export class Tops {
      */
     pos_ptr(n: number): number;
     /**
+     * the staged corners put where they stand: by three's own sixteen numbers, in place (before `walls_of`)
+     */
+    stand(n_pos: number, m: Float32Array): void;
+    /**
      * an indexed mesh in an object's own axes, turned about the vertical (cosine c, sine s of three's rotation.y)
      * and standing at (ox, oy, oz) in three's axes
      */
@@ -75,6 +79,11 @@ export class Tops {
      * staged) drawn from both sides: how many (uprights.rs WALL numbers each at `walls_ptr`)
      */
     walls(n_pos: number): number;
+    /**
+     * The same among an indexed mesh's triangles (in world axes, about (x, z)), each seen from its own side alone: a chunk's compound walls. None under a metre
+     * wide is told: their piers' faces are two thirds of them and hide next to nothing
+     */
+    walls_of(n_pos: number, n_idx: number, x: number, z: number): number;
     walls_ptr(): number;
 }
 
@@ -107,10 +116,13 @@ export interface InitOutput {
     readonly tops_out_x0: (a: number) => number;
     readonly tops_out_y0: (a: number) => number;
     readonly tops_pos_ptr: (a: number, b: number) => number;
+    readonly tops_stand: (a: number, b: number, c: number, d: number) => void;
     readonly tops_turned: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly tops_walls: (a: number, b: number) => number;
+    readonly tops_walls_of: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly tops_walls_ptr: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

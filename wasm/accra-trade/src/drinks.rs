@@ -316,6 +316,12 @@ impl Drinks {
         }
     }
 
+    /// bottles laid by somebody else (lib.rs `Shelf`), in place of all there were
+    pub fn put_out(&mut self, bottles: &[f32]) {
+        self.clear();
+        self.all.extend(bottles.chunks_exact(BOTTLE).map(|b| <[f32; BOTTLE]>::try_from(b).unwrap()));
+    }
+
     /// the view they are dealt in from here on
     pub fn see(&mut self, view: &View) {
         self.view = view.clone();

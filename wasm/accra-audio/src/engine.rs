@@ -35,6 +35,8 @@ const DIESEL: Gears = Gears { ratios: &[1.9, 3.4, 5.2, 7.0, 8.8], up: 1900.0, up
 const VAN: Gears = Gears { ratios: &[1.6, 2.9, 4.6, 6.4, 8.0], up: 2200.0, up_load: 1100.0, down: 1100.0, slip: 1000.0, amax: 1.5, shift: 0.3, tyre: 1.2, air_brakes: false };
 const HEAVY: Gears = Gears { ratios: &[2.0, 3.0, 4.5, 6.8, 10.2, 15.6], up: 1500.0, up_load: 500.0, down: 950.0, slip: 500.0, amax: 1.0, shift: 0.45, tyre: 1.6, air_brakes: true };
 const MOTO: Gears = Gears { ratios: &[1.15, 1.8, 2.5, 3.2], up: 5200.0, up_load: 2200.0, down: 2600.0, slip: 2600.0, amax: 2.6, shift: 0.12, tyre: 0.4, air_brakes: false };
+// (its gears and its air are the train's own to tell)
+const RAIL: Gears = Gears { tyre: 1.1, air_brakes: false, ..HEAVY };
 
 fn gears(kind: u8) -> &'static Gears {
     match kind {
@@ -42,6 +44,7 @@ fn gears(kind: u8) -> &'static Gears {
         K_TROTRO => &VAN,
         K_TRUCK | K_BUS => &HEAVY,
         K_MOTO => &MOTO,
+        K_TRAIN => &RAIL,
         _ => &CAR,
     }
 }
@@ -132,7 +135,7 @@ impl Engine {
         self.id = r[E_ID];
         self.switching = false;
         let seed = r[E_SEED] as u32;
-        let kind = (r[E_KIND] as usize).min(7) as u8;
+        let kind = (r[E_KIND] as usize).min(crate::bank::KIT_CAP - 1) as u8;
         let mut rng = Rng::new(seed ^ ((kind as u32) << 24));
         let kit = bank.kits[kind as usize];
         self.g = gears(kind);

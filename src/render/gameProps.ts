@@ -316,7 +316,8 @@ export function sendGameProps(list: readonly AssetPlace[], sinks: GamePropSinks,
 const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const R = new THREE.Ray(), B3 = new THREE.Box3(), HIT = new THREE.Vector3();
 
-function frame(p: AssetPlace, terrain: TerrainSampler, out: THREE.Matrix4): THREE.Matrix4 {
+/** where a placed one stands, turned and at its size */
+export function gamePropFrame(p: AssetPlace, terrain: TerrainSampler, out: THREE.Matrix4): THREE.Matrix4 {
   const k = sizeOf(p);
   return out.compose(V.set(p.x, footOf(p, terrain), -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(k, k, k));
 }
@@ -340,7 +341,7 @@ export function gamePropAt(ray: THREE.Ray, list: readonly AssetPlace[], terrain:
     const g = BY_ID.get(p.asset);
     if (!g || p.hidden) continue;
     // (the ray into its frame by the inverse, its hit back out by the frame itself: two matrices)
-    const m = frame(p, terrain, M);
+    const m = gamePropFrame(p, terrain, M);
     R.copy(ray).applyMatrix4(MI.copy(m).invert());
     if (!R.intersectBox(boxIn(boxOf(g, p), B3), HIT)) continue;
     const w = HIT.applyMatrix4(m), d = w.distanceTo(ray.origin);
@@ -353,6 +354,6 @@ export function gamePropAt(ray: THREE.Ray, list: readonly AssetPlace[], terrain:
 export function gamePropBox(p: AssetPlace, terrain: TerrainSampler, out: THREE.Box3): boolean {
   const g = BY_ID.get(p.asset);
   if (!g) return false;
-  out.copy(boxIn(boxOf(g, p), B3)).applyMatrix4(frame(p, terrain, M));
+  out.copy(boxIn(boxOf(g, p), B3)).applyMatrix4(gamePropFrame(p, terrain, M));
   return true;
 }

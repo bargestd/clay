@@ -16,6 +16,7 @@ pub mod hearing;
 pub mod injury;
 #[allow(dead_code)]
 pub mod layout;
+pub mod matter;
 pub mod movers;
 pub mod playground;
 pub mod props;
@@ -38,6 +39,8 @@ pub mod vehicle;
 pub mod water;
 pub mod world;
 pub mod wreck;
+#[cfg(test)]
+mod faults;
 
 use anim::Anim;
 use camera::{Camera, Follow};
@@ -210,8 +213,12 @@ pub const EV_BREAK: f32 = 6.0;
 pub const EV_DENT: f32 = 7.0;
 /// a tree struck by a vehicle: its place (city x, y, z), the push's way (x, z), how hard (0 .. 1)
 pub const EV_SHAKE: f32 = 8.0;
+/// What only the game knows as a breakable, from 200 on, past every number of the street furniture's own (src/render/props.ts
+/// PROP, 0 to 199; they were 40 to 47 until 27 Dec 2026, and the aerials, bins, skips, heaps and lamp signs had come to have
+/// the same ones: faults.rs). A tag holds 0 to 255.
+///
 /// a tree's type among the tagged colliders (src/gen/collide.ts TREE)
-pub const TREE: u32 = 40;
+pub const TREE: u32 = 200;
 /// a utility pole leant over by a blow (pole_hit): where its foot is (city x, y, z), the way its top went (x, z, unit),
 /// how far it leans now (radians), the vehicle
 pub const EV_LEAN: f32 = 14.0;
@@ -230,12 +237,12 @@ const POLE_DOWN_DEG: f32 = 30.0;
 /// a sign drawn by the signs' renderer from a list of its own (src/render/signs/signs.ts: a junction's direction board,
 /// overhead board or speed limit, or one placed in the editor), made by the game worker: its shape (signs.ts SIGN) in
 /// the variant's low three bits, its printed design + 1 above them
-pub const ROADSIGN: u32 = 41;
+pub const ROADSIGN: u32 = 201;
 /// the walls' median barriers and guard rails, each unit or span its own collider (src/gen/collide.ts barrierPrims;
 /// Kobina, 15 Nov 2026: "add impact physics to both guard rails and jersey barriers"): a jersey unit (its variant 1:
 /// with its mesh fence), a guard rail's span post to post (its variant: which faces have beams)
-pub const JERSEY: u32 = 42;
-pub const RAIL: u32 = 43;
+pub const JERSEY: u32 = 202;
+pub const RAIL: u32 = 203;
 /// a guard rail bent by a blow (rail_hit): where it was struck (city x, y, z), the way it was pushed (x, z, unit), how
 /// far it went (m), over how far along it the bend eases out (m)
 pub const EV_BEND: f32 = 15.0;
@@ -259,15 +266,15 @@ const JERSEY_CHIP_MAX: f32 = 0.85;
 pub const EV_DAMAGE: f32 = 16.0;
 /// the pieces a blow breaks off a wall or a barrier, loose (props.rs KIND: 10 + this type; their variant what they are:
 /// 0 concrete from a jersey unit, 1 sandcrete block, 2 a precast panel's piece, 3 a sheet, 4 a railing's bar)
-pub const DEBRIS: u32 = 44;
+pub const DEBRIS: u32 = 204;
 /// an advert stand placed in the editor that a car can knock down (src/render/ads/stands.ts solid, made into the
 /// collision by the game worker): its kind (wasm/accra-ads) in the variant's low four bits, 5 a median lightbox, 6 a
 /// chalk A-frame. Knocked loose, it and the medium billboard (13) carry where they stood (east, north) in their loose
 /// record's size and more, so the stands' renderer draws the very stand that stood there
-pub const AD_STAND: u32 = 45;
+pub const AD_STAND: u32 = 205;
 /// a selling point (wasm/accra-trade STAND: umbrella stands, tables, booths, kiosks), its recipe in the variant: knocked
 /// over by the speed its size asks, and loose it carries where it stood as an AD_STAND does (src/game/shared.ts STAND)
-pub const STAND: u32 = 47;
+pub const STAND: u32 = 207;
 /// a compound wall's strength by its material (src/gen/walls.ts WALL_MAT), J across it at the blow: it cracks, it has a
 /// hole knocked in (the car stopped), it is broken through (the car goes on, slowed by breaking it and by the weight it
 /// shoves, `mass` kg); and the pieces it throws (DEBRIS variant, their half sizes, mass each). A 1,300 kg car: a 150 mm
@@ -1093,12 +1100,6 @@ impl Game {
         if moved == 0 {
             return;
         }
-        for &(k, by) in &self.rail_moves[..moved] {
-            if let Some(o) = self.ph.w.colliders.get_mut(k) {
-                let p = *o.position();
-                o.set_position(Pose::from_parts(p.translation + by, p.rotation));
-            }
-        }
         let east = hit.x as f64 + self.ph.ox;
         let north = self.ph.oy - hit.z as f64;
         push_ev(&mut self.ev, [EV_BEND, east as f32, hit.y, -north as f32, push.x, push.z, depth, reach]);
@@ -1160,9 +1161,10 @@ impl Game {
         }
         let level = if e >= st.breach * f { 3 } else if e >= st.hole * f { 2 } else { 1 };
         if level == 3 {
-            // through: the wall goes for a car's width and more, the harder the wider, about where the car's middle meets
-            // it (the contact is at a corner of its bumper)
-            let half = 1.4 + 0.4 * ((e / (st.breach * f) - 1.0).min(2.0));
+            // through: the wall goes for a car's width and more, the harder the wider, as wide as it is drawn (accra-gen
+            // crash.rs breach_half; until 27 Dec 2026 a width of its own, up to 0.3 m a side less), about where the car's
+            // middle meets it (the contact is at a corner of its bumper)
+            let half = 1.4 + (e / 150_000.0).min(0.8);
             let along = Vector::new(into.z, 0.0, -into.x);
             let mid = self.ph.w.bodies[body].translation();
             let centre = local + along * (mid - at).dot(along);
@@ -2043,6 +2045,15 @@ impl Game {
     pub fn ground(&self, x: f64, z: f64) -> f32 {
         let at = self.ph.to_phys(x, -z, 0.0);
         self.ground_at(at.x, at.z).unwrap_or(f32::NAN)
+    }
+    /// the floor just under a place (three.js x, y, z): within `down` m of it, from half a metre over it, so a floor
+    /// under a roof is found where `ground` finds the roof; NaN where there is none
+    pub fn floor_under(&self, x: f64, y: f64, z: f64, down: f32) -> f32 {
+        use rapier3d::prelude::*;
+        let at = self.ph.to_phys(x, -z, y);
+        // (what stands still only: not the one being put there)
+        let ray = Ray::new(Vector::new(at.x, at.y + 0.5, at.z), -Vector::Y);
+        self.ph.w.cast_ray(&ray, down + 0.5, true, QueryFilter::only_fixed()).map_or(f32::NAN, |(_, t)| y as f32 + 0.5 - t)
     }
 
     // ---- the collision world, a chunk at a time (src/gen/collide.ts)

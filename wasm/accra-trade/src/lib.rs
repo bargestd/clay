@@ -27,6 +27,7 @@ mod seats;
 use barlight::BarLamps;
 use drinks::{piece_at, Drinks, Want, BOTTLE};
 use std::collections::HashMap;
+use accra_view::View;
 use wasm_bindgen::prelude::*;
 
 /** floats a stand: recipe, x, y (local metres), z (the foot; NaN: on the ground), heading (radians clockwise from north,
@@ -50,7 +51,7 @@ const OF_SHOP: i32 = i32::MIN;
 /** a raised footway over the ground (m: src/gen/roadKinds.ts SIDEWALK_UP) */
 const RAISED: f32 = 0.13;
 /** the game's number for a stand among its street furniture (wasm/accra-phys lib.rs STAND, src/game/shared.ts STAND) */
-const STAND: f32 = 47.0;
+const STAND: f32 = 207.0;
 /** and for what no car moves (its large billboard's mast) */
 const FIXED: f32 = 12.0;
 /** the steepest a stand leans with the ground (its pole and posts stay upright, its table runs with it) */
@@ -1653,63 +1654,6 @@ fn hit(m: &[f32; 16], b: &[f32; 6], o: [f32; 3], d: [f32; 3]) -> Option<f32> {
     (t0 <= t1).then_some(t0)
 }
 
-/// the view as src/render/viewCull.ts packs it (the same test as wasm/accra-bins and accra-gen balcony_select.rs)
-#[derive(Clone, Default)]
-struct View {
-    on: bool,
-    /// how much wider than the camera's it is on every side (radians)
-    margin: f32,
-    c: [f32; 3],
-    sx: f32,
-    sz: f32,
-    sun: bool,
-    near_keep: f32,
-    shadow_max: f32,
-    pl: [f32; 24],
-}
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, margin: v[0].to_radians(), c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-    /// a ball at `p` from the eye (three's axes) in the view the eye has from where it is now: past the four sides alone, which
-    /// meet in it, so they go with it. (`sees` has them where the view was last chosen, and `keeps` lets by all that is near)
-    fn ahead(&self, p: [f32; 3], r: f32) -> bool {
-        !self.on || self.pl[..16].chunks_exact(4).all(|q| q[0] * p[0] + q[1] * p[1] + q[2] * p[2] >= -r)
-    }
-    /// how large things are seen in it, beside a view 50 degrees high: the drinks' meshes are told for one (rings.py)
-    fn size(&self) -> f32 {
-        if !self.on {
-            return 1.0;
-        }
-        // (between its lower and its upper side, less the margin)
-        let half = (-(0..3).map(|k| self.pl[8 + k] * self.pl[12 + k]).sum::<f32>()).clamp(-1.0, 1.0).acos() * 0.5 - self.margin;
-        (0.466_31 / half.max(0.1).tan()).clamp(0.5, 3.0)
-    }
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on {
-            return true;
-        }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) {
-            return true;
-        }
-        if h <= 0.0 || !self.sun {
-            return false;
-        }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let len = ox.hypot(oz);
-        if len > self.shadow_max {
-            ox *= self.shadow_max / len;
-            oz *= self.shadow_max / len;
-        }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + len.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 
 #[allow(dead_code)]
 const _: () = assert!(FAR_BOX == 0);
@@ -2528,5 +2472,48 @@ mod tests {
         assert_eq!((b[0], b[1], b[2], b[3], b[4], b[5]), (10.0, 3.0, -5.0, 0.0, 20.0, 4.0));
         assert!((b[10] * 2.0 - b[11]).abs() < 1e-6 && b[8..12] == b[12..16]);
         assert_eq!(t.press_boxes(15.0, 5.0, 50.0, 1).len(), 8);
+    }
+}
+
+/// Drinks somebody else has put out, one by one (Chale City Mall's shelves: wasm/accra-mall stock.rs says which stand where): dealt to the same meshes by the
+/// same rules as the stands' own. Its calls are named as `Trade`'s, so src/render/tradeDrinks.ts draws either
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Shelf {
+    drinks: Drinks,
+}
+#[wasm_bindgen]
+impl Shelf {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Shelf {
+        Shelf::default()
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_drink_reach(&mut self, reach: f32, most: usize, real: f32, near: f32, room: &[u32], ice_to: f32, ice_room: usize, feet_to: f32) {
+        self.drinks.set_reach(reach, most, real, near, room, ice_to, ice_room, feet_to);
+    }
+    pub fn set_drink_needs(&mut self, needs: &[f32]) {
+        self.drinks.set_needs(needs);
+    }
+    /// the bottles there are, 16 floats each (drinks.rs BOTTLE)
+    pub fn put(&mut self, bottles: &[f32]) {
+        self.drinks.put_out(bottles);
+    }
+    /// dealt as seen from there (three's axes); `view` as `select` has it
+    pub fn deal(&mut self, view: &[f32], x: f32, y: f32, z: f32) {
+        self.drinks.see(&View::of(view));
+        self.drinks.deal([x, y, z]);
+    }
+    pub fn drinks_step(&self) -> f32 {
+        self.drinks.step()
+    }
+    pub fn drinks_nearest(&self) -> f32 {
+        self.drinks.nearest()
+    }
+    pub fn drinks_count(&self, level: usize) -> u32 {
+        (self.drinks.list(level).len() / BOTTLE) as u32
+    }
+    pub fn drinks_ptr(&self, level: usize) -> *const f32 {
+        self.drinks.list(level).as_ptr()
     }
 }

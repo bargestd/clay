@@ -97,6 +97,12 @@ export function place(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Ui
 export function thatch_uv(pos: Float32Array, nrm: Int8Array, pm: Uint8Array, idx: Uint32Array, uv: Uint16Array, uv_box: Float64Array, kinds: Uint8Array): ThatchUv | undefined;
 
 /**
+ * a node's matrix (column-major 16) as `worlds` takes a node: translation, rotation xyzw, scale. Empty where it cannot
+ * be said that way (a skew, a flat axis, a last row that is not 0 0 0 1). Sketchfab's files place their parts so
+ */
+export function trs_of(m: Float64Array): Float64Array;
+
+/**
  * the nodes' world matrices, in the page's walk order: `trs` ten a node (translation, rotation xyzw, scale, the
  * defaults filled in), `parent` each one's index in that order (-1: a root). 16 a node, column-major
  */
@@ -133,6 +139,7 @@ export interface InitOutput {
     readonly thatch_uv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly thatchuv_take_box: (a: number) => [number, number];
     readonly thatchuv_take_uv: (a: number) => [number, number];
+    readonly trs_of: (a: number, b: number) => [number, number];
     readonly worlds: (a: number, b: number, c: number, d: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

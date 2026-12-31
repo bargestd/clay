@@ -467,7 +467,7 @@ function draw(dt: number): void {
   veg?.update(camera, agl, dt);
   viewCull.update(camera, q.shadowCascades > 0 ? (lighting?.sun.position ?? null) : null);
   lights?.frame(camera, state.night, 0, 3);
-  if (lighting) { lighting.update(agl); lighting.render(dt); } else { lights?.bind(true); mainCull.begin(); renderer.render(scene, camera); mainCull.end(); lights?.bind(false); }
+  if (lighting) { lighting.update(agl); lighting.render(dt); } else { lights?.bind(true); mainCull.begin(scene, camera); renderer.render(scene, camera); mainCull.end(); lights?.bind(false); }
 }
 function size(): void {
   if (!ui) { canvas.style.right = '0'; canvas.style.width = '100%'; }

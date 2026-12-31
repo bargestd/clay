@@ -28,6 +28,7 @@ export const readobject_take_uv_box: (a: number) => [number, number];
 export const thatch_uv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
 export const thatchuv_take_box: (a: number) => [number, number];
 export const thatchuv_take_uv: (a: number) => [number, number];
+export const trs_of: (a: number, b: number) => [number, number];
 export const worlds: (a: number, b: number, c: number, d: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;

@@ -150,14 +150,16 @@ Cheapest test first, each on the survivors of the last:
 2. layer rules (altitude, preset);
 3. chunk frustum (bounds from the worker);
 4. distance and size on screen, per instance, in the instance loop;
-5. occlusion, built 10 Nov 2026 (Quality.occlusion, `src/render/occlusion.ts`): each building chunk's walls
-   (`src/gen/occluders.ts`) rasterised small in Rust in a worker (`wasm/accra-vis`), the streamed city meshes'
-   boxes tested against it, the hidden ones left out of the main view only (`src/render/mainCull.ts`: they still
-   cast). Instance systems that keep their own lists (props, the street kit, night lights) cull by view per instance
-   (`src/render/viewCull.ts`, Quality.viewCull), and the shadow pass skips casters whose shadow cannot reach the view
-   (Quality.shadowCull). A new instanced system calls `viewCull.keeps()` in its fill loop and refills on
-   `viewCull.version`; a new streamed mesh layer gets judged by adding its name prefix to `occlusion.ts` PREFIXES.
-   From the air it gains nothing (nothing is asked above 100 m). Numbers: `docs/worklog/culling-session.md`.
+5. behind walls. **This and the view test come from the core, unasked** (`docs/core/README.md`): whatever is added to the scene, at any depth, is boxed by
+   squares, judged against the picture and against the walls (`wasm/accra-core`, `wasm/accra-vis`), and left out of the main view and out of the shadows no one can see. No
+   list to join. What a new thing does:
+   - **many copies**: a `CopyStore` (`src/core/scene/copies.ts`): give it the placements and the levels. Not an `InstancedMesh` refilled on `viewCull.version`;
+   - **a kernel that chooses its own copies**: `accra_view::View` and `List` (`wasm/accra-view`), and the store's chosen form (`chooseBy`);
+   - **a shader that moves its corners** says how far, on that line: `/* core: room 2 */`;
+   - **something solid that stands still** and is not a building: `occlusion.standing(mesh, true)`, and it hides what is behind it;
+   - **a pass, bake or choice**: `plan.part(name, { needs, gone, turned, every })` and `if (part.due())`.
+   Check it with `tools/core/seen.mjs` (the picture with everything against the picture with what is left out) and `tools/perf/waste.mjs`.
+   From the air walls hide nothing (nothing is asked above 100 m).
 
 ## Before calling it done
 

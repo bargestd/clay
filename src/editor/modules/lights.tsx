@@ -1,266 +1,223 @@
-// Lights: lights placed by hand (Kobina, 10 Dec 2026: "I want to be able to place lights of all kinds and edit their
-// settings to control them"). The Light tool puts a warm bulb three metres over the ground where it is clicked; its
-// kind (a bulb, a tube, a lantern, a fire, a sodium or LED street lamp, a flood, a down light, neon), colour, strength,
-// reach, beam and aim, when it is lit and its glow in Properties (src/editor/panels/lights.tsx). The game lights with
-// it as with any lamp (src/render/lights/placed.ts: the local lights' capped pool). In the editor each light shows as a
-// small badge in its colour with a line down to the ground, and the selected one its reach (a point light's ring) or
-// its beam (a spot's cone). The Move gizmo moves it anywhere and turns it about the vertical (a spot's bearing). Saved
-// in world.json `lights`; "Lights" in Layers holds them.
+// Lights in the world editor (docs/research/placeable-lights; playground/lights.html first, Kobina, 27 Dec 2026): each light placed on its own
+// is a row under "Lights", and what a model carries is edited from the copy picked (its Properties: src/editor/panels/lights.tsx), for that copy
+// or for every one. The rows are the book's (src/render/lights/gameLights.ts, world.json `lights`): a row changed is written to the
+// book, and what is written to the book by a handle, a pane or an agent comes back to the rows (`back`), so the editor's undo holds all.
+// The Light tool fixes a light to the wall or ceiling clicked, or stands it over the ground. In the view: a badge at each light within 150 m,
+// and of the picked one its beam, reach, size, the plane its light stops at and its handles (src/editor/lights/view.ts); the Move gizmo
+// moves it and turns it about the vertical. Nothing of it in play.
 import * as THREE from 'three';
+import { create } from 'zustand';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
-import { nextId, useEditor } from '@sculptor/state/store';
+import { useEditor } from '@sculptor/state/store';
+import { decomposeFrames, parentWorldFrame } from '@sculptor/state/sceneGraph';
+import { viewRect } from '../../ui/viewport';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
+import { onFrame } from '../frame';
 import { host } from '../host';
+import { LightOver } from '../lights/over';
+import { E, badgeAt, px, spotFor, T, type LightView } from '../lights/view';
 import { pickPoint } from '../pick';
-import { FatLine } from '../fatLine';
-import { PLACED_DEFAULT, PLACED_OWNER, placedRecords, type PlacedLight } from '../../render/lights/placed';
-import { kelvin } from '../../render/lights/records';
+import { roadLampShare } from '../lampShare';
+import { KINDS, LIGHT_DEFAULT, type LightDoc, type LightModel, type Vec3, type Wrote } from '../../render/lights/doc';
+import { LANDMARK } from '../../render/lights/gameLights';
 
-const GROUP = 'g:lights';
-export const isLight = (e: EntityBase) => e.kind === 'light' && e.id !== GROUP;
-const pidOf = (e: EntityBase): string => (e.id.startsWith('lgt:') ? e.id.slice(4) : e.id);
-/** how high over the ground a new light is put (m) */
-const LIFT = 3;
+// (the group's id is the module's: only so is a change of the group, and an undo of it, handed to `apply`: ../sync.ts)
+const GROUP = 'lights', NEAR = 150;
+export const isLight = (e: EntityBase): boolean => e.kind === 'light' && e.id !== GROUP;
+const idOf = (e: EntityBase): string => (e.id.startsWith('lgt:') ? e.id.slice(4) : e.id);
+const deg = (v: number): number => (((v * 180) / Math.PI) % 360 + 360) % 360;
 
-/** the kinds of light, and what choosing one sets (its colour, strength, reach, beam, when it is lit) */
-export interface LightKind { label: string; set: Partial<PlacedLight> }
-export const LIGHT_KINDS: Record<string, LightKind> = {
-  bulb: { label: 'Warm bulb', set: { type: 'point', kelvin: 2700, colour: '', cd: 150, range: 12, size: 0.06, night: true } },
-  tube: { label: 'Fluorescent tube', set: { type: 'point', kelvin: 4000, colour: '', cd: 250, range: 10, size: 0.3, night: true } },
-  lantern: { label: 'Lantern or candle', set: { type: 'point', kelvin: 1900, colour: '', cd: 40, range: 6, size: 0.05, night: true } },
-  fire: { label: 'Fire', set: { type: 'point', kelvin: 1800, colour: '', cd: 300, range: 14, size: 0.4, night: false } },
-  sodium: { label: 'Street lamp (sodium)', set: { type: 'spot', colour: '#ffb559', cd: 3500, range: 34, inner: 50, outer: 76, tilt: 78, size: 0.15, night: true } },
-  led: { label: 'Street lamp (LED)', set: { type: 'spot', kelvin: 4000, colour: '', cd: 4000, range: 34, inner: 50, outer: 76, tilt: 78, size: 0.15, night: true } },
-  flood: { label: 'Floodlight', set: { type: 'spot', kelvin: 5000, colour: '', cd: 12000, range: 45, inner: 20, outer: 40, tilt: 35, size: 0.25, night: true } },
-  down: { label: 'Down light', set: { type: 'spot', kelvin: 3000, colour: '', cd: 400, range: 8, inner: 30, outer: 55, tilt: 90, size: 0.05, night: true } },
-  neon: { label: 'Neon', set: { type: 'point', colour: '#ff2a6d', cd: 60, range: 5, size: 0.3, night: false } },
+/** what the panes keep: the kind the tool places, the light of the picked copy that is open, and whether a change to it is for every copy */
+export const useLights = create<{ kind: string; open: string; every: boolean; version: number }>(() => ({ kind: 'warm_bulb', open: '', every: false, version: 0 }));
+
+// ------------------------------------------------------------------ rows and lights
+export function docOf(e: EntityBase): LightDoc {
+  const w = worldOf(e);
+  return { ...structuredClone(LIGHT_DEFAULT), ...(structuredClone(e.data) as Partial<LightDoc>), id: idOf(e), name: e.name, hidden: !shown(e),
+    at_m: [+w.x.toFixed(3), +(-w.z).toFixed(3), +w.y.toFixed(3)], bearing_deg: +deg(-w.rotationY).toFixed(2) };
+}
+const same = (a: LightDoc, b: LightDoc): boolean => {
+  const turn = Math.abs(((a.bearing_deg - b.bearing_deg + 540) % 360) - 180);
+  return a.at_m.every((v, i) => Math.abs(v - b.at_m[i]) < 0.0025) && turn < 0.02
+    && Object.keys({ ...a, ...b }).every((k) => k === 'at_m' || k === 'bearing_deg' || JSON.stringify(a[k as keyof LightDoc]) === JSON.stringify(b[k as keyof LightDoc]));
 };
+function rowOf(l: LightDoc, was?: EntityBase, all: Record<string, EntityBase> = {}): EntityBase {
+  const { id, name, at_m: [x, y, z], bearing_deg, hidden, ...data } = structuredClone(l), parentId = was?.parentId ?? GROUP, r = -(bearing_deg * Math.PI) / 180;
+  const f = was ? decomposeFrames(parentWorldFrame(was.parentId, all), { x, y: z, z: -y, rotationY: r }) : { x, y: z, z: -y, rotationY: r };
+  const row = entity({ id: was?.id ?? `lgt:${id}`, name, kind: 'light', parentId, position: [f.x, f.y, f.z], rotation: [0, f.rotationY, 0], visible: !hidden, data });
+  return was ? { ...was, ...row } : row;
+}
+const book = () => host().lights.book;
+/** the row of a copy whose model carries lights, and the copy of a row */
+const copyRow = (id: string): string => (id.startsWith(LANDMARK) ? `lm:${id.slice(LANDMARK.length)}` : `asset:${id}`);
+export const copyOf = (e: EntityBase): string => (e.kind === 'landmark' ? LANDMARK + String(e.data.lid) : e.id.startsWith('asset:') ? e.id.slice(6) : e.id);
+const rowFor = (copy: string, all: Record<string, EntityBase>): EntityBase | undefined => all[copyRow(copy)] ?? all[copy];
 
-const lights = new Map<string, PlacedLight>();
-
-/** a light's record from its row: where it stands, and its settings (the bearing from the row's turn) */
-export function recOf(e: EntityBase): PlacedLight {
-  const w = worldOf(e), d = e.data;
-  const r: PlacedLight = {
-    id: pidOf(e), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), z: +w.y.toFixed(2),
-    type: d.type === 'spot' ? 'spot' : 'point', kelvin: Number(d.kelvin ?? PLACED_DEFAULT.kelvin), cd: Number(d.cd ?? PLACED_DEFAULT.cd),
-    range: Number(d.range ?? PLACED_DEFAULT.range),
-  };
-  if (d.kind) r.kind = String(d.kind);
-  if (d.colour) r.colour = String(d.colour);
-  if (r.type === 'spot') {
-    r.inner = Number(d.inner ?? PLACED_DEFAULT.inner); r.outer = Number(d.outer ?? PLACED_DEFAULT.outer);
-    r.tilt = Number(d.tilt ?? PLACED_DEFAULT.tilt);
-    r.bearing = +((((-THREE.MathUtils.radToDeg(w.rotationY)) % 360) + 360) % 360).toFixed(1);
+/** what was written to the book, on the rows (no undo step of its own: the writer opened one) */
+function back(): void {
+  const s = useEditor.getState(), b = book(), next = { ...s.entities };
+  if (!next[GROUP]) return;
+  let any = false;
+  const have = new Map<string, EntityBase>();
+  for (const e of Object.values(s.entities)) if (isLight(e)) have.set(idOf(e), e);
+  for (const l of b.lights) {
+    const e = have.get(l.id);
+    have.delete(l.id);
+    // (hidden by its group in Layers: its own eye stays as it is)
+    if (e && same(docOf(e), l)) continue;
+    const row = rowOf(l, e, s.entities);
+    next[row.id] = e && l.hidden && !shown(e) ? { ...row, visible: e.visible } : row;
+    any = true;
   }
-  if (d.size !== undefined) r.size = Number(d.size);
-  if (d.night === false) r.night = false;
-  if (d.noGlow) r.noGlow = true;
-  if (!shown(e)) r.hidden = true;
-  return r;
+  for (const e of have.values()) { delete next[e.id]; any = true; }
+  for (const c of b.entities) {
+    const e = rowFor(c.id, next), had = JSON.stringify(e?.data.lights ?? {}), now = JSON.stringify(c.changes);
+    if (!e || had === now) continue;
+    const { lights: _, ...data } = e.data;
+    next[e.id] = { ...e, data: now === '{}' ? data : { ...data, lights: structuredClone(c.changes) } };
+    any = true;
+  }
+  if (JSON.stringify(next[GROUP].data.models ?? {}) !== JSON.stringify(b.models)) { next[GROUP] = { ...next[GROUP], data: { ...next[GROUP].data, models: structuredClone(b.models) } }; any = true; }
+  if (any) useEditor.setState((st) => ({ entities: next, ...(st.selectedIds.every((id) => next[id]) ? {} : { selectedIds: st.selectedIds.filter((id) => next[id]) }) }));
+  tell();
+}
+const tell = (): void => { stale = true; useLights.setState((v) => ({ version: v.version + 1 })); };
+
+// ------------------------------------------------------------------ what is picked, and writing to it
+/** the lights picked: the rows', or the one open of the copy picked */
+export function pickedLights(): string[] {
+  const s = useEditor.getState(), rows = s.selectedIds.map((id) => s.entities[id]).filter((e): e is EntityBase => !!e), on = rows.filter(isLight).map(idOf);
+  if (on.length) return on;
+  const { open } = useLights.getState(), c = rows.length === 1 && (rows[0].kind === 'asset' || rows[0].kind === 'landmark') ? copyOf(rows[0]) : '';
+  return c && open.startsWith(`${c}/`) && book().get(open) ? [open] : [];
+}
+export function say(w: Wrote): Wrote { const t = [...w.refused, ...w.adjusted]; if (t.length) useEditor.getState().setStatus(t.join(' · ')); return w; }
+let lastKey = '', lastAt = 0, holding = false;
+/** a change to them: the same fields again within a second, or in one drag, are one undo step */
+export function editLights(patch: Partial<LightDoc>, ids = pickedLights()): void {
+  const key = `${ids}|${Object.keys(patch)}`, t = performance.now(), b = book();
+  b.held = key === lastKey && (holding || t - lastAt < 1000);
+  lastKey = key; lastAt = t;
+  say(b.set(ids.map((id) => ({ id, ...patch })), { on: useLights.getState().every ? 'model' : 'copy' }));
+  b.held = false;
 }
 
-function lightEntity(r: PlacedLight): EntityBase {
-  const { id, x, y, z, hidden, bearing, kind, ...data } = r;
-  return entity({
-    id: `lgt:${id}`, name: LIGHT_KINDS[kind ?? '']?.label ?? 'Light', kind: 'light', parentId: GROUP,
-    position: [x, z, -y], rotation: [0, -THREE.MathUtils.degToRad(bearing ?? 0), 0], visible: !hidden,
-    data: { ...data, kind: kind ?? 'bulb', night: r.night !== false },
+// ------------------------------------------------------------------ over the view
+let over: LightOver | null = null, near: LightDoc[] = [], stale = true, nearAt = new THREE.Vector3(Infinity, 0, 0), looked = 0;
+const view: LightView = {
+  get camera() { return host().camera; }, get width() { return viewRect.w; }, get height() { return viewRect.h; },
+  edit: (p) => editLights(p),
+  hit: () => (over ? pickPoint(viewRect.x + over.x, viewRect.y + over.y) : null),
+  // (how far the ground is under it: near enough for where a handle is drawn)
+  reachTo: (p, f) => (f.y < -0.05 ? Math.min(40, Math.max(0.5, (p.y - host().terrain.heightAt(p.x, -p.z)) / -f.y)) : 4),
+  plane: (l) => book().plane(l),
+};
+const TOOLS = new Set(['select', 'move', 'rotate', 'scale']);
+function frame(): void {
+  const s = useEditor.getState();
+  if (!s.editing) { over?.frame(false); return; }
+  const b = book(), sel = s.selectedIds.length === 1 ? s.entities[s.selectedIds[0]] : undefined, copy = sel && (sel.kind === 'asset' || sel.kind === 'landmark') ? copyOf(sel) : '';
+  if (!b.lights.length && !(copy && b.entities.some((e) => e.id === copy))) { over?.frame(false); near = []; stale = true; return; }
+  const c = host().camera.position;
+  if (stale || lastCopy !== copy || nearAt.distanceToSquared(c) > 100 || performance.now() - looked > 2000) {
+    stale = false; lastCopy = copy; nearAt = c.clone(); looked = performance.now();
+    const at = E(c);
+    near = [...b.lights.filter((l) => Math.hypot(l.at_m[0] - at[0], l.at_m[1] - at[1], l.at_m[2] - at[2]) < NEAR), ...(copy ? (b.models[b.entities.find((e) => e.id === copy)?.model ?? '']?.lights ?? []).flatMap((m) => b.get(`${copy}/${m.id}`) ?? []) : [])];
+  }
+  // (in the view's own box, under the editor's bars; the box is made again each time the editor opens)
+  const box = host().canvas.parentElement ?? document.body;
+  if (over && over.el.parentElement !== box) box.appendChild(over.el);
+  over ??= new LightOver(box, {
+    view, rect: () => viewRect, lights: () => near, picked: pickedLights, off: (l) => l.hidden, move: false,
+    live: () => { const t = useEditor.getState(); return TOOLS.has(t.activeTool) && !t.navMode; },
+    pick: (id, add) => { if (id.includes('/')) { useLights.setState({ open: id }); stale = true; } else { const row = Object.values(useEditor.getState().entities).find((e) => isLight(e) && idOf(e) === id); if (row) useEditor.getState().select([row.id], add); } },
+    hold: (on) => { holding = on; lastKey = ''; },
   });
+  // (under a window over the whole view there is nothing to mark)
+  over.frame(!document.querySelector('.fr-docw:not(.mdl-world)'));
+}
+let lastCopy = '';
+
+/** where a click puts a new light: fixed to the wall or the ceiling there, or standing over the ground */
+export function newLight(kind: string, pos: readonly number[]): LightDoc {
+  const p = new THREE.Vector3(pos[0], pos[1], pos[2]), way = host().camera.position.clone().sub(p).normalize(), s = host().around(p.clone().addScaledVector(way, 0.1), 0.2);
+  const n = s && Math.abs(s.point.distanceTo(p)) < 0.4 ? s.normal : new THREE.Vector3(0, 1, 0), k = KINDS[kind];
+  return { ...structuredClone(LIGHT_DEFAULT), ...structuredClone(k.set), kind, name: k.label, id: book().fresh(), ...spotFor(kind, { point: p, normal: n }) } as LightDoc;
 }
 
-/** a warm bulb three metres over the ground clicked */
-export function createLight(pos: readonly number[]): EntityBase {
-  return lightEntity({ id: nextId('light'), x: pos[0], y: -pos[2], z: pos[1] + LIFT, ...PLACED_DEFAULT, kind: 'bulb' });
-}
-
-let queued = false;
-function flush(): void {
-  if (queued) return;
-  queued = true;
-  requestAnimationFrame(() => {
-    queued = false;
-    const list = [...lights.values()], d = host().worldEdits.data;
-    if (list.length) d.lights = list; else delete d.lights;
-    feed(list);
-    badges.refresh();
-  });
-}
-
-/** the lights into the game's local lights (none on a preset without them) */
-function feed(list: readonly PlacedLight[]): void {
-  const L = host().scene.userData.localLights as { set(owner: string, recs: Float32Array | null): void } | undefined;
-  L?.set(PLACED_OWNER, placedRecords(list));
-}
-
-// ------------------------------------------------------------------ the badges (the editor only)
-const RGB = [0, 0, 0];
-/** a light's colour as the badge shows it (sRGB, its brightest channel full) */
-function badgeColour(r: PlacedLight, out: THREE.Color): THREE.Color {
-  if (r.colour && /^#[0-9a-f]{6}$/i.test(r.colour)) return out.set(r.colour);
-  kelvin(r.kelvin || 2700, RGB);
-  const m = Math.max(RGB[0], RGB[1], RGB[2]);
-  return out.setRGB(RGB[0] / m, RGB[1] / m, RGB[2] / m, THREE.LinearSRGBColorSpace);
-}
-
-/** a badge (an octahedron of 0.35 m) in each light's colour with a line down to the ground, and the selected one's
- *  reach or beam: made on change, shown while the editor is open; nothing in play */
-class Badges {
-  private group: THREE.Group | null = null;
-  private mesh: THREE.InstancedMesh | null = null;
-  private drops: FatLine | null = null;
-  private reach: FatLine | null = null;
-  private beam: FatLine | null = null;
-  private readonly geo = new THREE.OctahedronGeometry(0.35, 0);
-  private readonly mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false });
-  private readonly c = new THREE.Color();
-
-  refresh(): void {
-    const s = useEditor.getState(), list = Object.values(s.entities).filter((e) => isLight(e) && shown(e));
-    if (!list.length && !this.group) return;
-    if (!this.group) {
-      this.group = new THREE.Group();
-      this.group.name = 'editor_lights';
-      host().scene.add(this.group);
-      this.drops = new FatLine(512, 0x9aa4b2, 1.5, 'editor_light_drops');
-      // (the drops hidden behind what stands in front of them, a little faint: set on the line's own materials, so this
-      // needs nothing of FatLine's that is not yet committed)
-      for (const l of this.drops.group.children) {
-        const m = (l as THREE.Mesh).material as THREE.Material;
-        m.depthTest = true;
-        m.toneMapped = false;
-        m.opacity *= 0.7;
-      }
-      this.reach = new FatLine(96, 0xffd21a, 2.5, 'editor_light_reach');
-      this.beam = new FatLine(4 + 48, 0xffd21a, 2.5, 'editor_light_beam');
-      this.group.add(this.drops.group, this.reach.group, this.beam.group);
-    }
-    if (this.mesh) { this.group.remove(this.mesh); this.mesh.dispose(); this.mesh = null; }
-    this.reach!.visible = false;
-    this.beam!.visible = false;
-    if (list.length) {
-      const m = new THREE.InstancedMesh(this.geo, this.mat, list.length), o = new THREE.Object3D();
-      // (each light's drop to the ground below it: a segment each)
-      const n = Math.min(list.length, 512), pts = new Float32Array(n * 6);
-      list.forEach((e, i) => {
-        const w = worldOf(e);
-        o.position.set(w.x, w.y, w.z); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
-        m.setColorAt(i, badgeColour(recOf(e), this.c));
-        if (i < n) {
-          const g = host().terrain.heightAt(w.x, -w.z);
-          pts.set([w.x, w.y, w.z, w.x, g, w.z], i * 6);
-        }
-      });
-      this.drops!.segments(pts, n);
-      this.drops!.visible = true;
-      m.computeBoundingSphere();
-      m.renderOrder = 60;
-      m.raycast = () => {};
-      this.mesh = m;
-      this.group.add(m);
-    } else this.drops!.visible = false;
-    const sel = s.selectedIds.length === 1 ? s.entities[s.selectedIds[0]] : null;
-    if (sel && isLight(sel)) this.outline(recOf(sel));
-    this.group.visible = s.editing;
-  }
-
-  /** the selected light's reach (a point light: a ring at its height) or its beam (a spot: rays to its cone's rim at
-   *  its reach, and the rim) */
-  private outline(r: PlacedLight): void {
-    const x = r.x, y = r.z, z = -r.y;
-    if (r.type !== 'spot') {
-      const n = 96, pts = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; pts.set([x + Math.cos(a) * r.range, y, z + Math.sin(a) * r.range], i * 3); }
-      this.reach!.through(pts, n, true);
-      this.reach!.visible = true;
-      return;
-    }
-    const rad = Math.PI / 180, b = (r.bearing ?? 0) * rad, t = (r.tilt ?? 90) * rad;
-    const f = new THREE.Vector3(Math.sin(b) * Math.cos(t), -Math.sin(t), -Math.cos(b) * Math.cos(t));
-    const u = Math.abs(f.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-    const s1 = new THREE.Vector3().crossVectors(f, u).normalize(), s2 = new THREE.Vector3().crossVectors(f, s1);
-    const half = (r.outer ?? 45) * rad, len = r.range * Math.cos(half), wide = r.range * Math.sin(half);
-    // the rays from the lamp to four points of the rim, and the rim: a segment each
-    const n = 48, rays = 4, pts = new Float32Array((rays + n) * 6), p = new THREE.Vector3(), q = new THREE.Vector3();
-    const rim = (a: number, out: THREE.Vector3) =>
-      out.set(x, y, z).addScaledVector(f, len).addScaledVector(s1, Math.cos(a) * wide).addScaledVector(s2, Math.sin(a) * wide);
-    let k = 0;
-    for (let i = 0; i < rays; i++) { rim((i / rays) * Math.PI * 2, p); pts.set([x, y, z, p.x, p.y, p.z], k++ * 6); }
-    for (let i = 0; i < n; i++) {
-      rim((i / n) * Math.PI * 2, p); rim(((i + 1) / n) * Math.PI * 2, q);
-      pts.set([p.x, p.y, p.z, q.x, q.y, q.z], k++ * 6);
-    }
-    this.beam!.segments(pts, k);
-    this.beam!.visible = true;
-  }
-}
-const badges = new Badges();
-let lastSel: unknown = null, lastOn = false;
-useEditor.subscribe((s) => {
-  if (s.selectedIds === lastSel && s.editing === lastOn) return;
-  lastSel = s.selectedIds;
-  lastOn = s.editing;
-  badges.refresh();
-});
-
-/** the light a click hit: its badge (within a metre, or a few pixels' worth far off) */
+/** the light a click hit: its badge */
 function lightHit(probe: MenuProbe): MenuHitCandidate | null {
-  const s = useEditor.getState(), c = new THREE.Vector3();
-  let best: MenuHitCandidate | null = null, bestD = Infinity;
-  for (const e of Object.values(s.entities)) {
-    if (!isLight(e) || !shown(e)) continue;
-    const w = worldOf(e);
-    c.set(w.x, w.y, w.z);
-    const d = probe.ray.origin.distanceTo(c), reach = Math.max(0.8, d * 0.012);
-    if (probe.ray.distanceSqToPoint(c) > reach * reach || d >= bestD) continue;
-    bestD = d;
-    best = { entityId: e.id, kind: 'light', subject: null, specificity: MENU_HIT.BODY + 3, distance: d };
-  }
-  if (!best) return null;
-  const p = pickPoint(probe.pointer.x, probe.pointer.y);
-  return p && probe.ray.origin.distanceTo(p) < bestD - 2 ? null : best;
+  const all = Object.values(useEditor.getState().entities).filter((e) => isLight(e) && shown(e)), v = new THREE.Vector3();
+  const on = all.flatMap((e) => { const w = worldOf(e), c = px(v.set(w.x, w.y, w.z), view); return c ? [{ id: e.id, x: c[0], y: c[1] }] : []; });
+  const id = badgeAt(on, probe.pointer.x - viewRect.x, probe.pointer.y - viewRect.y);
+  if (!id) return null;
+  const w = worldOf(useEditor.getState().entities[id]);
+  return { entityId: id, kind: 'light', subject: null, specificity: MENU_HIT.BODY + 3, distance: probe.ray.origin.distanceTo(v.set(w.x, w.y, w.z)) };
 }
 
-// ------------------------------------------------------------------ the module
+let wired = false;
 export function lightsModule(): AccraModule {
   return {
     id: 'lights',
     title: 'Lights',
     kind: 'light',
     seed() {
-      lights.clear();
-      const saved = host().worldEdits.data.lights ?? [];
-      for (const r of saved) lights.set(r.id, r);
-      queueMicrotask(() => badges.refresh());
-      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true } }), ...saved.map(lightEntity)];
+      const L = host().lights;
+      if (!wired) {
+        wired = true;
+        L.onWrite = back;
+        L.onStep = () => useEditor.getState().pushHistory('Light');
+        L.onRoad = roadLampShare;
+        onFrame(frame);
+        useEditor.subscribe((s, p) => { if (s.selectedIds !== p.selectedIds) { lastKey = ''; stale = true; } });
+      }
+      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(L.book.models) } }), ...L.book.lights.map((l) => rowOf(l))];
     },
-    apply(e) {
+    apply(e, prev) {
+      const L = host().lights;
+      if (e.id === GROUP) {
+        const models = (e.data.models ?? {}) as Record<string, LightModel>;
+        if (prev && prev.data.models === e.data.models) return;
+        if (JSON.stringify(models) === JSON.stringify(L.book.models)) return;
+        L.quiet(() => { L.book.models = structuredClone(models); });
+        L.derive();
+        tell();
+        return;
+      }
       if (!isLight(e)) return;
-      const r = recOf(e), was = lights.get(r.id);
-      if (was && JSON.stringify(was) === JSON.stringify(r)) return;
-      lights.set(r.id, r);
-      flush();
+      const own = docOf(e), was = L.book.get(own.id);
+      if (was && same(was, own)) return;
+      // (moved by the gizmo or its numbers: its pole goes with it. An undo brings the length it had)
+      const l = was && prev && prev.data.mount_m === e.data.mount_m ? L.book.carried(own, was) : own;
+      L.quiet(() => L.book.put(l));
+      if (l.mount_m !== own.mount_m) queueMicrotask(back);
+      tell();
     },
     removed(e) {
       if (!isLight(e) || teardown.on) return;
-      lights.delete(pidOf(e));
-      flush();
+      const L = host().lights, id = idOf(e);
+      if (!L.book.lights.some((l) => l.id === id)) return;
+      L.quiet(() => L.book.drop(id));
+      tell();
     },
-    gizmo: (e) => (isLight(e) ? { translate: true, turn: true } : null),
+    gizmo: (e) => (isLight(e) ? { translate: true, rotate: true, turn: true } : null),
+    // (dragged, it lights where it is held)
+    preview(e, o) {
+      if (!isLight(e)) return;
+      const L = host().lights, at: Vec3 = E(o.position).map((v) => +v.toFixed(3)) as Vec3;
+      L.quiet(() => L.book.put(L.book.carried({ ...docOf(e), at_m: at, bearing_deg: +deg(-o.rotation.y).toFixed(2) }, docOf(e))));
+      stale = true;
+    },
+    ownOutline: isLight,
     bounds(e, out) {
       if (!isLight(e)) return false;
-      const w = worldOf(e);
-      out.min.set(w.x - 1, w.y - 1, w.z - 1);
-      out.max.set(w.x + 1, w.y + 1, w.z + 1);
+      const p = T(docOf(e).at_m);
+      out.setFromCenterAndSize(p, new THREE.Vector3(2, 2, 2));
       return true;
     },
-    save() {
-      const list = [...lights.values()], d = host().worldEdits.data;
-      if (list.length) d.lights = list; else delete d.lights;
-    },
-    createEntity: (pos) => createLight(pos),
-    duplicable: (e) => isLight(e),
+    createEntity: (pos) => rowOf(newLight(useLights.getState().kind, pos)),
+    duplicable: isLight,
     contextMenu: { hitTest: lightHit, provider: () => null },
   };
 }

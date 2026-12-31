@@ -8,7 +8,7 @@
 const POSE_YAW: f32 = 0.0203;
 use accra_clips::store::{F_SEATED, F_SIPS};
 use crate::birds::{B_GROUND, B_TRANSIT, SP_EGRET};
-use crate::cull::{self, CELLS, COUNTS, C_DRV, C_RIDER, NC, QUADS};
+use crate::cull::{self, CELLS, COUNTS, C_DRV, C_HAIR, C_PED, C_RIDER, C_SHADE, NC, PEDS, QUADS};
 use crate::ped::{K_STAND, K_STRAY, PF_DOG, PF_GAME};
 use crate::util::{hash32, turn, unit};
 use crate::{Sim, M_MOTO, M_PICKUP, N_MODEL};
@@ -466,6 +466,10 @@ impl Sim {
         let nv = self.cfg.n_variant;
         let mut dogs = 0usize;
         let dog_cap = self.cfg.dog_cap;
+        // (Quality.lifeCull: in each group those the camera could come to see soonest first, those behind walls after them, as
+        // the vehicles stand: cull.rs. A person's class is above the dog they walk in their group's word)
+        let mut peds = [[0u32; NC]; PEDS];
+        let mut darks = [[0u32; NC]; crate::MAX_VARIANT];
         let mut wear = [0u32; crate::MAX_VARIANT];
         for i in 0..self.p.hi {
             let mut b = SKIP;
@@ -494,6 +498,15 @@ impl Sim {
                         let k = B_PED + v * PED_LEVELS + l;
                         count[k] += 1;
                         b = k as u16;
+                        if culled {
+                            // (one aboard a train is where their car is: drawn as the train is)
+                            let aboard = self.p.kind[i] == crate::ped::K_BOARD && self.bd.ride[i] > 0;
+                            let p = &self.p;
+                            let (body, shade) = if aboard { (0, 0) } else { self.cull.person([p.ox[i], p.oy[i], p.oz[i], p.oh[i]], [x, y, z, p.h[i]]) };
+                            peds[k - B_PED][body] += 1;
+                            darks[v][shade] += 1;
+                            self.pcls[i] = body as u8;
+                        }
                         // their hairstyle as its cards within the hair's range, but under a cap or a head load (whose
                         // scalp alone shows as hair: src/hair/street.ts) and at the far level
                         let look = self.p.look[i] as u32;
@@ -524,6 +537,20 @@ impl Sim {
         at += count[B_LEASH] * LEASH_TEXELS;
         let mut cur = start;
         let len = self.out.len();
+        let mut pcur = [[0usize; NC]; PEDS];
+        if culled {
+            for (g, of) in peds.iter().enumerate() {
+                let mut to = start[B_PED + g];
+                for (c, n) in of.iter().enumerate() {
+                    pcur[g][c] = to;
+                    to += *n as usize * PED_TEXELS;
+                }
+                cull::counts(&mut self.out, w * 4 + C_PED + g * COUNTS, of);
+            }
+            for (v, of) in darks.iter().enumerate() {
+                cull::counts(&mut self.out, w * 4 + C_SHADE + v * COUNTS, of);
+            }
+        }
         for i in 0..self.p.hi {
             if !self.p.alive[i] {
                 continue;
@@ -537,10 +564,12 @@ impl Sim {
             if raw != SKIP {
                 let stray = p.kind[i] == K_STRAY;
                 let (b, dog) = if stray { (raw as usize, 0) } else { ((raw & 0xFF) as usize, (raw >> 8) & 3) };
-                let k = cur[b] * 4;
-                cur[b] += PED_TEXELS;
+                let class = if culled && !stray { self.pcls[i] as usize } else { 0 };
+                let at = if culled && !stray { &mut pcur[b - B_PED][class] } else { &mut cur[b] };
+                let k = *at * 4;
+                *at += PED_TEXELS;
                 if !stray && raw & HAIR_BIT != 0 && k + PED_TEXELS * 4 <= len {
-                    self.hair.push(((k / 4) as u32) << 5 | if raw & FULL_BIT != 0 { 0 } else { 16 } | (p.look[i] as u32 >> 5) & 15);
+                    self.hair.push(((k / 4) as u32) << 8 | (class as u32) << 5 | if raw & FULL_BIT != 0 { 0 } else { 16 } | (p.look[i] as u32 >> 5) & 15);
                 }
                 if !stray && p.load[i] != 0 && k + PED_TEXELS * 4 <= len {
                     let d2 = (p.x[i] - cam.x).powi(2) + (p.y[i] - cam.y).powi(2) + (p.z[i] - cam.z).powi(2);
@@ -817,8 +846,10 @@ impl Sim {
         // the full ones, then the light
         let mut hcount = [0usize; 2 * HAIR_SLOTS];
         let mut hstart = [0usize; 2 * HAIR_SLOTS];
+        let mut hairs = [[0u32; NC]; 2 * HAIR_SLOTS];
         for &e in &self.hair {
             hcount[(e & 31) as usize] += 1;
+            hairs[(e & 31) as usize][(e >> 5 & 7) as usize] += 1;
         }
         for s in 0..2 * HAIR_SLOTS {
             hstart[s] = at;
@@ -828,11 +859,22 @@ impl Sim {
             // (no room: none drawn as cards this snapshot rather than some styles' lists cut short)
             hcount = [0; 2 * HAIR_SLOTS];
         } else {
-            let mut hn = [0usize; 2 * HAIR_SLOTS];
+            // (and in a style's list, as in the people's own groups, those seen soonest first)
+            let mut hn = [[0usize; NC]; 2 * HAIR_SLOTS];
+            for (s, of) in hairs.iter().enumerate() {
+                let mut to = hstart[s] * 4;
+                for (c, n) in of.iter().enumerate() {
+                    hn[s][c] = to;
+                    to += *n as usize;
+                }
+                if culled {
+                    cull::counts(&mut self.out, w * 4 + C_HAIR + s * COUNTS, of);
+                }
+            }
             for &e in &self.hair {
-                let s = (e & 31) as usize;
-                self.out[hstart[s] * 4 + hn[s]] = (e >> 5) as f32;
-                hn[s] += 1;
+                let to = &mut hn[(e & 31) as usize][(e >> 5 & 7) as usize];
+                self.out[*to] = (e >> 8) as f32;
+                *to += 1;
             }
         }
         // ---- the loads' lists: a level's people by what they carry, and all of them first (their head rings)

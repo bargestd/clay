@@ -7,6 +7,7 @@
 // worker reads the file and makes the model ready to draw (src/gen/landmark.ts); here its buffers are wrapped, go to
 // the GPU a few a frame within the upload budget, and it is shown whole. The shader programs are used once while the
 // city loads, so the first model to arrive compiles nothing.
+import type { LightDoc } from './lights/doc';
 import * as THREE from 'three';
 import type { LandmarkMesh, LandmarkPart } from '../gen/landmark';
 import { LANDMARKS } from '../hero/landmarks.gen';
@@ -14,6 +15,7 @@ import type { Cell, LayerSpec } from '../stream/streaming';
 import type { GenChunkResult } from '../workers/protocol';
 import type { HeroMaterials } from './heroMaterial';
 import { kitMeans } from './kit/material';
+import { occlusion } from './occlusion';
 import { solidWalls } from './solidWalls';
 
 /** Bytes a part holds on the GPU (its vertex attributes), for the memory estimate and the upload budget. */
@@ -46,7 +48,9 @@ export function geometry(p: LandmarkPart, glass: boolean, bufs: THREE.BufferAttr
 /** a hand-built model moved, turned (radians, counter-clockwise) or hidden in the editor (src/data/worldEdits.ts) */
 export interface LandmarkPlacement { dx?: number; dy?: number; turn?: number; hidden?: boolean;
   /** stretched along its own axes about its anchor (east-west, up, north-south as it stood) */
-  scale?: [number, number, number] }
+  scale?: [number, number, number];
+  /** what is changed of the lights its model carries (src/render/lights/doc.ts) */
+  lights?: Record<string, Partial<LightDoc>> }
 
 const _P = new THREE.Matrix4(), _R = new THREE.Matrix4(), _T = new THREE.Matrix4(), _M = new THREE.Matrix4(), _S = new THREE.Matrix4();
 
@@ -77,13 +81,13 @@ function giveWalls(m: THREE.Object3D, key: number, walls: Float32Array, view: ()
   m.onAfterRender = (_r, _s, camera) => {
     if (camera !== view()) return;
     m.onAfterRender = THREE.Object3D.prototype.onAfterRender;
-    solidWalls.add(key, { uprights: walls });
+    occlusion.addWalls(key, walls.slice()); solidWalls.add(key, { uprights: walls });
   };
 }
 function dropWalls(objects: readonly THREE.Object3D[]): void {
   for (const o of objects) {
     if (o.userData.walls === undefined) continue;
-    solidWalls.remove(o.userData.walls as number);
+    solidWalls.remove(o.userData.walls as number); occlusion.dropWalls(o.userData.walls as number);
     o.userData.walls = undefined;
     o.onAfterRender = THREE.Object3D.prototype.onAfterRender;
   }

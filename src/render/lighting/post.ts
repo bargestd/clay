@@ -160,6 +160,8 @@ export class Post {
   setGrade(g: Grade): void { this.exposure = g.exposure; this.gradeDay.set(g); this.gradeNight.set(g); }
 
   private exposure = 1;
+  /** the exposure of the picture now */
+  get shown(): number { return this.gradeDay.uniforms.get('uExposure')!.value as number; }
   /** the grade's exposure times `k`: the eye in the shade (src/render/eye.ts) */
   setEye(k: number): void { this.gradeDay.uniforms.get('uExposure')!.value = this.gradeNight.uniforms.get('uExposure')!.value = this.exposure * k; }
 

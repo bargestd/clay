@@ -159,10 +159,15 @@ impl Phys {
     }
 
     pub fn step(&mut self) {
+        self.step_hooked(&());
+    }
+
+    /// a step with contact hooks (matter/mod.rs: what a blow does to what it strikes)
+    pub fn step_hooked(&mut self, hooks: &dyn PhysicsHooks) {
         self.ev.clear();
         // (gravity as tuned: tune.rs world.gravity)
         self.w.gravity = Vector::new(0.0, -crate::tune::get(crate::tune::T::Gravity), 0.0);
-        self.w.step_with_events(&(), &self.ev);
+        self.w.step_with_events(hooks, &self.ev);
         self.time += DT as f64;
     }
 }

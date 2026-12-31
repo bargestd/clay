@@ -26,7 +26,7 @@ import { Levels, sharing, unshare, type Leveled } from './levels';
 import { CraftShade } from './craftShade';
 import { CANOE_DESIGNS } from './flags/designs';
 import type { FlagRec } from './flags/flags';
-import { gamePropAt, gamePropBox, isGameProp, sendGameProps, type GamePropSinks } from './gameProps';
+import { gamePropAt, gamePropBox, gamePropFrame, isGameProp, sendGameProps, type GamePropSinks } from './gameProps';
 
 export { drawnAsset } from './assetGeo';
 
@@ -480,6 +480,17 @@ export class PlacedAssets {
     const t = this.made.get(modelOf(p) ?? p.asset);
     if (!t || t.box.isEmpty()) return false;
     out.copy(t.box).applyMatrix4(this.boatHook?.stands(p.id) ?? placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4()));
+    return true;
+  }
+  /** where a placement's model stands against the same model at the size its library gives it, unturned, on level ground at the origin (the frame a
+   *  model's own lights are kept in: src/render/lights/gameLights.ts); false: not made yet */
+  standsBy(p: AssetPlace, out: THREE.Matrix4): boolean {
+    // (an advert's stand, a mast, a bin: drawn by its own system)
+    if (isGameProp(p.asset)) { gamePropFrame(p, this.terrain, out); return true; }
+    const t = this.made.get(modelOf(p) ?? p.asset);
+    if (!t) return false;
+    placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, out);
+    out.multiply(new THREE.Matrix4().makeTranslation(0, t.boxA[1] === t.boxA[4] ? 0 : t.boxA[1], 0)).multiply(new THREE.Matrix4().makeScale(1 / t.fit, 1 / t.fit, 1 / t.fit));
     return true;
   }
   /** the models made so far */

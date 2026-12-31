@@ -1,0 +1,23 @@
+/* (the lights' page: the badges, outlines and handles over the view; its list, its views and the agent's box) */
+#li-lines { position: fixed; left: 0; top: 0; width: calc(100% - 408px); height: 100%; pointer-events: none; z-index: 20; font: 600 12px system-ui, sans-serif; paint-order: stroke; }
+#li-lines text { stroke: rgba(0, 0, 0, .8); stroke-width: 3px; }
+#pg-note { white-space: pre-line; }
+.li-table { display: flex; flex-direction: column; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.li-row { display: grid; grid-template-columns: 1fr 46px 56px 50px; gap: 6px; align-items: center; padding: 5px 8px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.li-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li-row span:nth-child(n + 3) { text-align: right; }
+.li-row i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.li-row:hover { background: rgba(255, 255, 255, .06); }
+.li-row.on { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text-strong); }
+.li-row.off { opacity: .45; }
+.li-headrow { cursor: default; opacity: .65; font-weight: 600; }
+.li-headrow:hover { background: none; }
+.li-views { display: flex; flex-wrap: wrap; gap: 5px; }
+.li-views .btn, .li-agent .btn { width: auto; padding: 3px 9px; font-size: 11.5px; }
+.li-scale { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 10.5px; }
+.li-scale i { flex: 0 0 100%; height: 10px; border-radius: 3px; margin-bottom: 3px; background: linear-gradient(90deg, #050010, #1f1499 25%, #009959 50%, #ffd90d 75%, #f21a05); }
+.li-agent { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.li-agent textarea { width: 100%; box-sizing: border-box; font: 12px/1.45 ui-monospace, Menlo, monospace; color: var(--text-strong); background: rgba(0, 0, 0, .3); border: 1px solid var(--glass-line); border-radius: 6px; padding: 8px; resize: vertical; }
+.li-agent pre { width: 100%; max-height: 320px; overflow: auto; margin: 0; font: 11px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.pg-panel input[type=text], .pg-panel input:not([type]) { box-sizing: border-box; max-width: 100%; }
+.pg-panel [role=tablist] { margin-top: 6px; }

@@ -2,7 +2,7 @@
 //! Dec 2026, bit for bit): each piece on its ground, street lights and bus stop poles turned to their road, as the editor
 //! changed them, the speed ramps laid with their signs, and the wires from each pole's insulators.
 use super::drops::Drops;
-use super::line::{hash32, rand01, square, u32_of};
+use super::line::{hash32, hash_at, rand01, square, u32_of};
 use super::mesh::{Batch, Decal};
 use super::poly::{hi, lo, Areas};
 use super::ramps::{self, is_ramp, At, Looks};
@@ -52,8 +52,13 @@ impl<'a> Read<'a> {
     fn take(&mut self, n: usize) -> &'a [f64] { self.k += n; &self.a[self.k - n..self.k] }
 }
 
-/// a carriageway's centre line: the way's seed, whether it is one-way, its points
-struct Way<'a> { seed: f64, one: bool, p: &'a [f64] }
+/// a street light that does not work (src/render/streetLights.ts LAMP_DEAD in the variant)
+const LAMP_DEAD: u32 = 16;
+/// the share of a road's street lights that work where nothing says otherwise (Kobina, 27 Dec 2026: three in four)
+const WORKING: f64 = 0.75;
+
+/// a carriageway's centre line: the way's seed, whether it is one-way, the share of its street lights that work, its points
+struct Way<'a> { seed: f64, one: bool, works: f64, p: &'a [f64] }
 /// the nearest of them within 25 m of a point: how far (squared), where on it, its way there, its number
 struct Nearest { d2: f64, q: [f64; 2], t: [f64; 2], way: usize }
 fn nearest(ways: &[Way], x: f64, y: f64) -> Option<Nearest> {
@@ -94,7 +99,10 @@ fn lamp(ways: &[Way], p: &mut [f32]) {
     let seed = match &near { Some(n) => u32_of(ways[n.way].seed), None => square(x, y, 150.0) };
     let r = rand01(seed, 71);
     let angled = if kind == DOUBLE { r < 0.35 } else { r < 0.6 };
-    p[5] = (v & 1 | (angled as u32) << 1 | ((angled || kind == SOLAR) as u32) << 2) as f32;
+    // (which of its road's do not work: by the place as packed, so the same ones every time, and more of them as the share falls)
+    let works = near.as_ref().map_or(WORKING, |n| ways[n.way].works);
+    let dead = rand01(hash_at(x, y, 10.0), 72) >= works;
+    p[5] = (v & 1 | (angled as u32) << 1 | ((angled || kind == SOLAR) as u32) << 2 | if dead { LAMP_DEAD } else { 0 }) as f32;
 }
 
 /// A bus stop pole's facing (Kobina, 22 Oct 2026: the signs "pointing in the wrong directions like the old street lights"):
@@ -113,7 +121,7 @@ fn bus_stop(ways: &[Way], p: &mut [f32]) {
 /// A piece as the editor changed it (src/data/worldEdits.ts FurnEdit; NaN: as it was): moved (on the ground there, as high
 /// over it as it stood), turned, and a street light's bracket, arms, lamps and panel (as src/render/streetLights.ts reads
 /// them: the type for one arm, two or the solar one, LAMP_ANGLED 2, LAMP_WHITE 4, LAMP_SOLAR 8 in the variant).
-/// `e`: east, north, heading, angled, how many heads, white, solar
+/// `e`: east, north, heading, angled, how many heads, white, solar, (its sign), whether it works
 fn edited(on: &On, p: &mut [f32], e: &[f64], side: bool) {
     let kind = p[0] as f64;
     if !e[0].is_nan() {
@@ -130,22 +138,23 @@ fn edited(on: &On, p: &mut [f32], e: &[f64], side: bool) {
         let solar = set(e[6], kind == SOLAR);
         let white = set(e[5], if e[3].is_nan() { v & 4 != 0 } else { angled || solar });
         p[0] = if heads == 2.0 { DOUBLE } else if solar { SOLAR } else { 0.0 } as f32;
-        p[5] = (v & 1 | (angled as u32) << 1 | (white as u32) << 2 | (solar as u32) << 3) as f32;
+        p[5] = (v & 1 | (angled as u32) << 1 | (white as u32) << 2 | (solar as u32) << 3 | v & LAMP_DEAD) as f32;
     }
+    if kind <= SOLAR && !e[8].is_nan() { p[5] = (p[5] as u32 & !LAMP_DEAD | if e[8] == 0.0 { LAMP_DEAD } else { 0 }) as f32; }
 }
 
 /// a wire's end: where it rests, its sag, its place across the span
 type End = [f32; 5];
 
 impl Furn {
-    /// Staged: the carriageways' centre lines (how many; each how many numbers, the way's seed, 1 one-way, its points); the
+    /// Staged: the carriageways' centre lines (how many; each how many numbers, the way's seed, 1 one-way, its working share, its points); the
     /// furniture (how many; each its number in the pack, type, east and north as packed, heading 0..255, variant, 1 where
-    /// the editor changed it, and then `edited`'s seven and the sign on a street light: src/render/ads/stands.ts, or NaN);
+    /// the editor changed it, and then `edited`'s seven, the sign on a street light (src/render/ads/stands.ts, or NaN) and whether it works);
     /// the speed ramps of the chunk and its neighbours (how many, x and y each); the utility poles the editor took out (how
     /// many, as packed); the cables (how many, both ends as packed). The ramps into `m` and their paint into `dec`
     pub fn lay(&mut self, on: &On, s: &Site, a: &[f64], m: &mut Batch, dec: &mut Decal) {
         let mut r = Read { a, k: 0 };
-        let ways: Vec<Way> = (0..r.n() as usize).map(|_| { let n = r.n() as usize; Way { seed: r.n(), one: r.n() != 0.0, p: r.take(n) } }).collect();
+        let ways: Vec<Way> = (0..r.n() as usize).map(|_| { let n = r.n() as usize; Way { seed: r.n(), one: r.n() != 0.0, works: r.n(), p: r.take(n) } }).collect();
         let props = &mut self.props;
         props.clear();
         // the utility poles by their place as packed: their record
@@ -153,7 +162,7 @@ impl Furn {
         let (mut laid, mut signs) = (Vec::new(), Vec::new());
         for _ in 0..r.n() as usize {
             let f = r.take(7);
-            let e = if f[6] != 0.0 { r.take(8) } else { &[f64::NAN; 8] };
+            let e = if f[6] != 0.0 { r.take(9) } else { &[f64::NAN; 9] };
             let (k, kind, v) = (f[0] as u32, f[1] as u8, f[5] as u32);
             let (x, y) = (s.o[0] + f[2] * s.q, s.o[1] + f[3] * s.q);
             let ramp = is_ramp(kind);

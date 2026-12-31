@@ -181,6 +181,11 @@ export class Game {
      */
     exit_vehicle(now: boolean): boolean;
     /**
+     * the floor just under a place (three.js x, y, z): within `down` m of it, from half a metre over it, so a floor
+     * under a roof is found where `ground` finds the roof; NaN where there is none
+     */
+    floor_under(x: number, y: number, z: number, down: number): number;
+    /**
      * The pieces a crash broke off a wall or a jersey unit, loose (their shapes made by the walls job, thrown by the page:
      * src/destruct/pieces.ts). Each record: its variant (DEBRIS: how the page draws it), mass (kg), middle (city east,
      * north, up), velocity and spin (three.js axes), its parts' count, then per part its corners' count and corners
@@ -656,10 +661,167 @@ export class WreckYard {
     whole(): boolean;
 }
 
+export class Yard {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * the player has gone `near` m from everything there: what was broken comes back; how many did
+     */
+    away(x: number, z: number, near: number): number;
+    /**
+     * boxes that stay: middle, half its size, then how it is turned about the upright; seven numbers each
+     */
+    blocks(group: number, mat: number, b: Float32Array): void;
+    caps(loose: number, pieces: number, voices: number, scrapes: number, soft: number): void;
+    /**
+     * a placed thing's part: its fields, where each is from (0 this one, 1 its kind, 2 as made, 3 a changed material, 4 the
+     * material, 5 its parent, 6 plain), then its weight, its volume (l), what it gives at, breaks at and is held by (J), its
+     * wear, whether it is still there, and whether it floats
+     */
+    card(id: number, kind: number, part: number): Float32Array;
+    /**
+     * what is held carried in front of a look; false once it is gone
+     */
+    carry(x: number, y: number, z: number, dx: number, dy: number, dz: number): boolean;
+    /**
+     * let go, or thrown along a look at `speed` m/s (what is heavy goes slower)
+     */
+    cast(dx: number, dy: number, dz: number, speed: number): void;
+    /**
+     * of the thing `mesh_next` just made: -1 no vehicle, else its kind, whether it is drawn as its model, and the bent model's
+     * vertices, where they are, face and are hurt (0 vertices: it is as it was made)
+     */
+    coach(): Int32Array;
+    /**
+     * things there, pieces, blows, breaks, pieces made, soft things live, bodies awake
+     */
+    count(): Uint32Array;
+    drag(x: number, y: number, z: number): void;
+    /**
+     * a vehicle kind's model, from now on drawn in place of its boxes: where, facing, colour and atlas place (5) a vertex,
+     * its part byte, the triangles and the draw group of each. What comes back is the model made finer: how many vertices
+     * and corners, the corners of each of eight groups, then where, facing, the five, and the corners
+     */
+    dress(kind: number, pos: Float32Array, nrm: Float32Array, _with: Float32Array, part: Uint8Array, idx: Uint32Array, of: Uint8Array): Float32Array;
+    dry_up(): void;
+    events_clear(): void;
+    events_len(): number;
+    events_ptr(): number;
+    floor(mat: number, x0: number, z0: number, x1: number, z1: number, y: number): void;
+    foot(x: number, y: number, z: number, run: boolean): void;
+    /**
+     * a thing of a kind made here, where its model stands (`m`: the matrix it is drawn with), asleep until something meets it
+     * (`hue`: its own paint, 0 as its kind has it)
+     */
+    give(id: number, kind: number, hue: number, m: Float32Array): void;
+    give_all(ids: Uint32Array, kinds: Uint16Array, hues: Uint32Array, m: Float32Array): void;
+    grab(slot: number, x: number, y: number, z: number, force: number): boolean;
+    grip(a: number, b: number, wet: number): number;
+    ground_at(x: number, z: number): number;
+    /**
+     * The loose thing a look meets within `far` m, taken hold of there (`force` N at most): the kind it is, -1 when it was broken off something, -2 nothing
+     */
+    hold(x: number, y: number, z: number, dx: number, dy: number, dz: number, far: number, force: number): number;
+    let_go(): void;
+    /**
+     * a placed thing taken up and let go from `h` m over where it stood, turned a little; false for what is fixed
+     */
+    lift(id: number, h: number): boolean;
+    /**
+     * a material's fields and where each is from
+     */
+    mat_card(m: number): Float32Array;
+    /**
+     * Triangles that stay (a room, a table's model at each of `places`: a matrix each, or none for as they are), called back by `group` (`unmesh`)
+     */
+    mesh(group: number, mat: number, pos: Float32Array, idx: Uint32Array, places: Float32Array): void;
+    mesh_clear(): boolean;
+    /**
+     * the next thing that changed made into triangles, its solid parts and then its clear ones; its slot, or -1 when none did
+     */
+    mesh_next(): number;
+    mesh_ptrs(): Uint32Array;
+    /**
+     * A kind made from a model `size` times as large as its points: `mat` the material's row, `sort` 0 boxes, 1 turned round, 2 a ball; `tough`: never breaks; `kg` its
+     * weight, `hue` its pieces' colour (0: the material's). Its number
+     */
+    model(mat: number, sort: number, tough: boolean, kg: number, hue: number, size: number, pos: Float32Array): number;
+    constructor(loose: number, pieces: number, voices: number, scrapes: number, soft: number);
+    own_len(): number;
+    own_ptr(): number;
+    /**
+     * Somebody walking, their feet there: 75 kg that shoves what is loose and is stopped by nothing (what they walk on and into is the page's own)
+     */
+    person(x: number, y: number, z: number): void;
+    /**
+     * the nearest thing along a line: slot, serial, thing, part, how far, and the way its face looks; empty for none
+     */
+    pick(x: number, y: number, z: number, dx: number, dy: number, dz: number): Float32Array;
+    /**
+     * `own`: what this one has of its own, f::N numbers a part (NaN: as its kind), or nothing
+     */
+    place(id: number, kind: number, x: number, y: number, z: number, turn: number, own: Float32Array): void;
+    poses_len(): number;
+    poses_ptr(): number;
+    /**
+     * x, z, how wide, the material, for each puddle
+     */
+    puddles(): Float32Array;
+    rain(how: number, felt: number): void;
+    restore(id: number): void;
+    set_kind(kind: number, part: number, k: number, x: number): void;
+    /**
+     * a material's field changed (NaN: as it was made), or a kind's part's; the things of it are made again by the page
+     */
+    set_mat(m: number, k: number, x: number): void;
+    /**
+     * the slot a placed thing is in, -1 when it is broken up
+     */
+    slot(id: number): number;
+    soft_idx_len(): number;
+    soft_idx_ptr(): number;
+    soft_len(): number;
+    soft_ptr(): number;
+    /**
+     * where a slot's thing is and how fast it goes, or nothing
+     */
+    state(slot: number): Float32Array;
+    /**
+     * `dt` s go by; steps taken
+     */
+    step(dt: number): number;
+    /**
+     * what lies about that nobody placed: gone
+     */
+    sweep(): void;
+    /**
+     * no longer the engine's: it stays as it lies
+     */
+    take(id: number): void;
+    take_all(ids: Uint32Array): void;
+    tank(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void;
+    /**
+     * thrown from a place at a speed (m/s along each axis), cleared after `life` s; its slot, -1 when there is no room
+     */
+    throw(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, kg: number, life: number): number;
+    unmesh(group: number): void;
+    unplace(id: number): void;
+    wall(mat: number, x: number, y: number, z: number, hx: number, hy: number, hz: number): void;
+}
+
 /**
  * tunable `k`'s value now (NaN: no such tunable)
  */
 export function get_tune(k: number): number;
+
+export function matter_grain(n: number): Uint8Array;
+
+/**
+ * what there is to choose from, once, as JSON: materials, sound sets, things, weights to strike with
+ */
+export function matter_lists(): string;
+
+export function matter_memory(): any;
 
 /**
  * tunable `k` set to `v` (clamped to its range); false when there is no such tunable
@@ -685,6 +847,7 @@ export interface InitOutput {
     readonly __wbg_game_free: (a: number, b: number) => void;
     readonly __wbg_hearing_free: (a: number, b: number) => void;
     readonly __wbg_wreckyard_free: (a: number, b: number) => void;
+    readonly __wbg_yard_free: (a: number, b: number) => void;
     readonly areas_count: (a: number) => number;
     readonly areas_look: (a: number, b: number) => number;
     readonly areas_new: () => number;
@@ -736,6 +899,7 @@ export interface InitOutput {
     readonly game_ev_len: (a: number) => number;
     readonly game_ev_ptr: (a: number) => number;
     readonly game_exit_vehicle: (a: number, b: number) => number;
+    readonly game_floor_under: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_fracture: (a: number, b: number, c: number) => void;
     readonly game_fracture_boxes: (a: number, b: number, c: number) => void;
     readonly game_ground: (a: number, b: number, c: number) => number;
@@ -847,6 +1011,9 @@ export interface InitOutput {
     readonly hearing_new: () => number;
     readonly hearing_shut: (a: number) => number;
     readonly hearing_size: (a: number) => number;
+    readonly matter_grain: (a: number) => [number, number];
+    readonly matter_lists: () => [number, number];
+    readonly matter_memory: () => any;
     readonly set_tune: (a: number, b: number) => number;
     readonly tune_info: () => [number, number];
     readonly tune_reset: () => void;
@@ -867,6 +1034,64 @@ export interface InitOutput {
     readonly wreckyard_start: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wreckyard_step: (a: number, b: number) => void;
     readonly wreckyard_whole: (a: number) => number;
+    readonly yard_away: (a: number, b: number, c: number, d: number) => number;
+    readonly yard_blocks: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly yard_caps: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly yard_card: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly yard_carry: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly yard_cast: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly yard_coach: (a: number) => [number, number];
+    readonly yard_count: (a: number) => [number, number];
+    readonly yard_drag: (a: number, b: number, c: number, d: number) => void;
+    readonly yard_dress: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
+    readonly yard_dry_up: (a: number) => void;
+    readonly yard_events_clear: (a: number) => void;
+    readonly yard_events_len: (a: number) => number;
+    readonly yard_events_ptr: (a: number) => number;
+    readonly yard_floor: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly yard_foot: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly yard_give: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly yard_give_all: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly yard_grab: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly yard_grip: (a: number, b: number, c: number, d: number) => number;
+    readonly yard_ground_at: (a: number, b: number, c: number) => number;
+    readonly yard_hold: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly yard_let_go: (a: number) => void;
+    readonly yard_lift: (a: number, b: number, c: number) => number;
+    readonly yard_mat_card: (a: number, b: number) => [number, number];
+    readonly yard_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly yard_mesh_clear: (a: number) => number;
+    readonly yard_mesh_next: (a: number) => number;
+    readonly yard_mesh_ptrs: (a: number) => [number, number];
+    readonly yard_model: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly yard_new: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly yard_own_len: (a: number) => number;
+    readonly yard_own_ptr: (a: number) => number;
+    readonly yard_person: (a: number, b: number, c: number, d: number) => void;
+    readonly yard_pick: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly yard_place: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly yard_poses_len: (a: number) => number;
+    readonly yard_poses_ptr: (a: number) => number;
+    readonly yard_puddles: (a: number) => [number, number];
+    readonly yard_rain: (a: number, b: number, c: number) => void;
+    readonly yard_restore: (a: number, b: number) => void;
+    readonly yard_set_kind: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly yard_set_mat: (a: number, b: number, c: number, d: number) => void;
+    readonly yard_slot: (a: number, b: number) => number;
+    readonly yard_soft_idx_len: (a: number) => number;
+    readonly yard_soft_idx_ptr: (a: number) => number;
+    readonly yard_soft_len: (a: number) => number;
+    readonly yard_soft_ptr: (a: number) => number;
+    readonly yard_state: (a: number, b: number) => [number, number];
+    readonly yard_step: (a: number, b: number) => number;
+    readonly yard_sweep: (a: number) => void;
+    readonly yard_take: (a: number, b: number) => void;
+    readonly yard_take_all: (a: number, b: number, c: number) => void;
+    readonly yard_tank: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly yard_throw: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly yard_unmesh: (a: number, b: number) => void;
+    readonly yard_unplace: (a: number, b: number) => void;
+    readonly yard_wall: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

@@ -148,7 +148,7 @@ export const LEVEL_WHERE = [
   'Beyond the middle level on every preset; all there is on Low. A converted car\'s far level is its role\'s built model: one draw for every far vehicle.',
 ];
 
-interface Pack {
+export interface Pack {
   json: VehiclesJson & { near_e?: string; atlas?: { white: number[]; tile: number[] } };
   /** per slot: its record (undefined: an empty slot) */
   recs: (ModelRec | undefined)[];
@@ -167,7 +167,7 @@ interface Pack {
 let packs: { root: string; p: Promise<Pack> } | null = null;
 
 /** vehicles.json, the middle and far levels and the atlas (once a session) */
-function pack(root: string): Promise<Pack> {
+export function pack(root: string): Promise<Pack> {
   if (packs?.root === root) return packs.p;
   const p = (async (): Promise<Pack> => {
     const json = await (await fetch(`${root}vehicles.json`)).json() as Pack['json'];
@@ -232,7 +232,7 @@ export async function packedEdits(root: string): Promise<string | undefined> {
 /** a level's bytes: the whole file once (`whole`), or only the level by an HTTP range (a server that sends the whole
  *  file anyway is read at its offsets) */
 const files = new Map<string, Promise<ArrayBuffer>>();
-async function levelBytes(url: string, L: LodRec, size: number, whole: boolean): Promise<{ buf: ArrayBuffer; at: number }> {
+export async function levelBytes(url: string, L: LodRec, size: number, whole: boolean): Promise<{ buf: ArrayBuffer; at: number }> {
   if (whole) {
     let f = files.get(url);
     if (!f) {
@@ -326,7 +326,7 @@ export function packPaint(hex: string, slot: number, finish: CarLook['finish']):
 }
 
 /** a geometry the game's programs draw: one instance, reading the record at texel 0 */
-function started(g: THREE.InstancedBufferGeometry): void {
+export function started(g: THREE.InstancedBufferGeometry): void {
   g.setAttribute('aStart', new THREE.InstancedBufferAttribute(new Float32Array(1), 1, false, 1e9));
   g.instanceCount = 1;
 }

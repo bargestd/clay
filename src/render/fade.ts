@@ -81,6 +81,9 @@ export const FADE = {
   thatch: { near: 16, far: 48, mask: 0.35 },
   /** the straw's depth (the march through it): from 0.6 of Quality.thatchFar to it (setFadeReach) */
   thatchRelief: { near: 0, far: 0, mask: 0.3 },
+  /** stacked ledgestone (src/surface/ledge.ts), its scanned stones; beyond, their mean (a course is a pixel or two by
+   *  then). Its depth goes with thatchRelief: one array, one set of knobs */
+  ledge: { near: 45, far: 110, mask: 0.3 },
   /** the beach bars' boards, canes and weaves (src/surface/bar.ts, Quality.barTex): the scans' slopes; their colour
    *  stays, small enough by then to be its own mean */
   bar: { near: 14, far: 34, mask: 0 },

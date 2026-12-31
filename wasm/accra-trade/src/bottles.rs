@@ -208,9 +208,10 @@ mod tests {
         }
         // (each mesh serves from further off than the finer one before it)
         for n in bottle_needs(&bytes).chunks_exact(1 + 3 * meshes) {
+            // (a dispenser's bottle is far larger than one to drink from, and its finest mesh gives out as much sooner)
             assert!(n[0] > 0.0 && n[0] < 0.6);
             for (k, on) in n[1..].chunks_exact(meshes).enumerate() {
-                assert!(on[0] < if k < 2 { 1.5 } else { 2.0 } && on.windows(2).all(|w| w[0] <= w[1] + 1e-3), "{on:?}");
+                assert!(on[0] < if k < 2 { 1.5 } else { 2.0 } * (n[0] / 0.25).max(1.0) && on.windows(2).all(|w| w[0] <= w[1] + 1e-3), "{on:?}");
             }
         }
         assert!(bottle_table(&bytes[..100]).is_empty());

@@ -90,6 +90,10 @@ export class VolumetricSky {
   quality: SkyQualityKey;
   /** rows of the screen (NDC, -1 bottom) from which sky can show; the library's targets are scissored to them */
   skyFloor = -1;
+  /** the part of the picture the open air is in (left, foot, right, head, of 1; empty: none), from inside a building; null: all of it (src/render/mainCull.ts `air`) */
+  window: Float32Array | null = null;
+  /** the part last worked out, a little wider than was asked, so that turning the head does not begin the clouds again each frame */
+  private readonly held = new Float32Array([0, 0, 1, 1]);
   /** look-dev / profiling: scissor the library's targets (true), or let it render every row */
   scissor = true;
   /** look-dev / profiling: see MARCH_STEP (takes effect at the next `apply()`) */
@@ -214,12 +218,13 @@ export class VolumetricSky {
     if (!this.active) return false;
     try {
       this.skyFloor = this.scissor ? this.lowestSkyRow(camera) : -1;
-      if (this.skyFloor > 1 && !this.tableDirty) {
+      if ((this.skyFloor > 1 || this.window?.length === 0) && !this.tableDirty) {
         // no row can show sky (looking down): nothing to render. The library's cloud history stops being updated,
         // so it starts again from a fresh march when the sky comes back
         this.system.historyValid = false;
       } else {
-        this.scissorTargets(this.skyFloor);
+        this.hold(camera);
+        this.scissorTargets(this.skyFloor, this.held);
         this.system.render(dt, { camera, post: false, present: false, view: 'main' });
       }
     } catch (e) { this.fail(e); return false; }
@@ -269,16 +274,33 @@ export class VolumetricSky {
     return row <= -1 ? -1 : row;
   }
 
+  /** the part of the picture to work out, from `window`: kept while it still holds what is asked and is not much too wide; when it grows its clouds begin afresh (what is new in it
+   *  has no past). With the sun or moon in front, as far as that too: the god rays are traced to it */
+  private hold(camera: THREE.PerspectiveCamera): void {
+    const w = this.window, h = this.held; if (!w || w.length < 4) { if (h[0] > 0 || h[1] > 0 || h[2] < 1 || h[3] < 1) this.system.historyValid = false; h.set([0, 0, 1, 1]); return; }
+    let [l, b, r, t] = w;
+    const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, d = this.system.sunDir.y < -0.02 ? this.system.moonDir : this.system.sunDir, z = -(d.x * e[8] + d.y * e[9] + d.z * e[10]);
+    if (z > 0) {
+      const x = THREE.MathUtils.clamp(((d.x * e[0] + d.y * e[1] + d.z * e[2]) * p[0]) / z, -1, 1) * 0.5 + 0.5, y = THREE.MathUtils.clamp(((d.x * e[4] + d.y * e[5] + d.z * e[6]) * p[5]) / z, -1, 1) * 0.5 + 0.5;
+      l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); t = Math.max(t, y);
+    }
+    const wide = 0.05, holds = h[0] <= l && h[1] <= b && h[2] >= r && h[3] >= t, loose = (h[2] - h[0]) * (h[3] - h[1]) > (r - l + 4 * wide) * (t - b + 4 * wide);
+    if (holds && !loose) return;
+    if (!holds) this.system.historyValid = false;
+    h.set([Math.max(0, l - wide), Math.max(0, b - wide), Math.min(1, r + wide), Math.min(1, t + wide)]);
+  }
+
   /** The library's per-frame targets cut down to the rows from `floor` (NDC y) up; three applies a target's own
    *  scissor whenever it is bound, clears included. Each stage reads a little below the rows the next one writes
    *  (the resolve's neighbourhood, the quad's bilinear filter), hence the paddings. */
-  private scissorTargets(floor: number): void {
+  private scissorTargets(floor: number, w: Float32Array | null = null): void {
     const s = this.system;
     const cut = (rt: THREE.WebGLRenderTarget | null, pad: number) => {
       if (!rt) return;
       const y0 = floor <= -1 ? 0 : Math.min(rt.height, Math.max(0, Math.floor((floor * 0.5 + 0.5) * rt.height) - pad));
-      rt.scissor.set(0, y0, rt.width, rt.height - y0);
-      rt.scissorTest = y0 > 0;
+      const x0 = w ? Math.max(0, Math.floor(w[0] * rt.width) - pad) : 0, x1 = w ? Math.min(rt.width, Math.ceil(w[2] * rt.width) + pad) : rt.width, y1 = w ? Math.min(rt.height, Math.ceil(w[3] * rt.height) + pad) : rt.height, y = w ? Math.max(y0, Math.floor(w[1] * rt.height) - pad) : y0;
+      rt.scissor.set(x0, y, Math.max(0, x1 - x0), Math.max(0, y1 - y));
+      rt.scissorTest = y > 0 || x0 > 0 || x1 < rt.width || y1 < rt.height;
     };
     cut(s.rtCloudMarch, 4);
     cut(s.rtCloudA, 4);

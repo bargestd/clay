@@ -371,10 +371,12 @@ export class StreetLife {
     this.tex = tex;
     this.u.uLife.value = tex;
     let bytes = TEX_W * this.rows * 16;
-    // (Quality.lifeCull: the vehicles' groups' counts, by the group; the drivers' and the beach riders' too)
+    // (Quality.lifeCull: the vehicles' groups' counts, by the group; the drivers', the beach riders', the people's and their hair's too)
     this.culls &&= !!veh;
     const byOf = (batch: number): number => (!this.culls || batch < 0 ? -1 : batch < B.vehFar ? C.cell + batch * COUNTS
-      : batch >= B.drvM && batch <= B.drvF1 ? C.drv + (batch - B.drvM) * COUNTS : batch >= B.rider && batch < B.rider + 6 ? C.rider + (batch - B.rider) * COUNTS : -1);
+      : batch >= B.drvM && batch <= B.drvF1 ? C.drv + (batch - B.drvM) * COUNTS : batch >= B.rider && batch < B.rider + 6 ? C.rider + (batch - B.rider) * COUNTS
+      : batch >= B.ped && batch < B.dog ? C.ped + (batch - B.ped) * COUNTS : batch >= B.hair && batch < B.hair + HAIR_GROUPS ? C.hair + (batch - B.hair) * COUNTS
+      : batch >= B.hairLight && batch < B.hairLight + HAIR_GROUPS ? C.hair + (HAIR_GROUPS + batch - B.hairLight) * COUNTS : -1);
     const add = (name: string, geom: THREE.InstancedBufferGeometry, material: THREE.Material, batch: number, texels: number): Group => {
       const start = new THREE.InstancedBufferAttribute(new Float32Array(1), 1, false, 1e9);
       start.setUsage(THREE.DynamicDrawUsage);
@@ -559,6 +561,7 @@ export class StreetLife {
           const g = add(`pedcast_${v}`, alias(levels[2]!), cm, B.ped + v * PED_LEVELS, TEXELS.ped);
           g.span = PED_LEVELS;
           g.mesh.renderOrder = 19;
+          if (g.by >= 0) { g.by = C.shade + v * COUNTS; g.any = 1; g.dark = g.cast = true; }
         });
         const dg = add('dogcast', alias(ppl.dog[1]), dogMaterial(this.u, shared, ppl.dogParts, ppl.dogPivots, true), B.dog, TEXELS.ped);
         dg.span = 2;

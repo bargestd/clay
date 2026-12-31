@@ -4,19 +4,23 @@
 export class Masts {
     free(): void;
     [Symbol.dispose](): void;
-    count(l: number): number;
-    insts_ptr(l: number): number;
+    count(k: number): number;
     /**
      * the red lamps as lights: a steady low-intensity obstruction light (32 cd), which only tints the steel round it
      */
     lights(): Float32Array;
-    mats_ptr(l: number): number;
+    mats_ptr(k: number): number;
     constructor(arch: Float32Array);
+    own_ptr(k: number): number;
     /**
      * the compounds' slabs as quads (four corners each, three's axes, `quads`' order) a little over the ground: what keeps
      * the grass out of them
      */
     pads(): Float32Array;
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     */
+    seen(k: number): number;
     /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats; the camera in three's axes; the near, mid and
      * far reach (m, from the camera to the mast's axis). The mid list holds the near ones too: their shadow is the mid
@@ -49,11 +53,12 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_masts_free: (a: number, b: number) => void;
     readonly masts_count: (a: number, b: number) => number;
-    readonly masts_insts_ptr: (a: number, b: number) => number;
     readonly masts_lights: (a: number) => [number, number];
     readonly masts_mats_ptr: (a: number, b: number) => number;
     readonly masts_new: (a: number, b: number) => number;
+    readonly masts_own_ptr: (a: number, b: number) => number;
     readonly masts_pads: (a: number) => [number, number];
+    readonly masts_seen: (a: number, b: number) => number;
     readonly masts_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly masts_set: (a: number, b: number, c: number) => void;
     readonly masts_solids: (a: number) => [number, number];

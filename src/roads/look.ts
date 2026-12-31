@@ -79,7 +79,12 @@ export interface RoadLook {
   median: MedianFill;
   /** a carriageway of block paving */
   pavers: PaverLook;
+  /** the share of its street lights that work, 0..1 (Kobina, 27 Dec 2026: "a share set for each road"): the same ones stay
+   *  dark every night (wasm/accra-gen/src/roads/furn.rs) */
+  lamps: number;
 }
+/** three in four, until a road is given its own */
+export const LAMPS_WORKING = 0.75;
 
 const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
@@ -121,5 +126,6 @@ export function lookOf(id: string, data: Readonly<Record<string, unknown>>, base
     dustAmount: num(r.dustAmount, base?.dustAmount ?? 1, 0, 2),
     median: pick(MEDIAN_FILLS, r.median, base?.median ?? 'grass'),
     pavers: readPavers(r.pavers, base?.pavers),
+    lamps: num(r.lamps, base?.lamps ?? LAMPS_WORKING, 0, 1),
   };
 }

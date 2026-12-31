@@ -54,8 +54,11 @@ import type { Props } from '../render/props';
 import type { Gates } from '../render/gates';
 import type { Signals } from '../traffic/signals';
 import type { HeadEdits } from '../traffic/headEdits';
+import type { CityMall } from '../mall/city';
 import type { LandmarkFlags } from '../render/flags/landmarkFlags';
 import type { BarLights } from '../render/lights/bars';
+import type { GameLights } from '../render/lights/gameLights';
+import type { LocalLights } from '../render/lights';
 
 /** what the status bar shows about the flight, read twice a second */
 export interface FlightReadout {
@@ -75,6 +78,13 @@ export interface FlightReadout {
 }
 
 export interface EditorHost {
+  /** the placed lights and those models carry (src/render/lights/gameLights.ts); the system that draws them (none: Quality.lights and lightsGlow 0) */
+  readonly lights: GameLights;
+  readonly localLights: LocalLights | null;
+  /** Chale City Mall's inside, once its code is in (src/mall/city.ts; Quality.mall 0: none) */
+  mall(): CityMall | null;
+  /** the surface nearest a place, and the way it faces (src/render/picker.ts) */
+  around(at: THREE.Vector3, within: number, also?: readonly THREE.Object3D[]): { point: THREE.Vector3; normal: THREE.Vector3 } | null;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   /** drawn over the finished frame (after the sea's composite and the grade), with no depth, while it is visible (the

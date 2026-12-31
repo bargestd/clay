@@ -135,7 +135,7 @@ const INFO: Record<string, ToolInfo> = {
   'place.flag': { name: 'Flag',
     hint: 'a flagpole and its flag, flying with the wind; click the ground · its design, pole and size in Properties' },
   'place.light': { name: 'Light',
-    hint: 'a bulb, a lamp, a flood, a fire, neon; click the ground (it goes 3 m up) · its kind, colour, strength, reach, beam and height in Properties' },
+    hint: 'click a wall, a ceiling or the ground: a bulb, a tube, a lantern, a street lamp and others · its kind, light, shape, beam and hours in Properties, its reach, aim and size by the handles in the view' },
   'place.sound': { name: 'Sound Emitter' },
   'place.text': { name: 'Text Label' },
   'place.asset': { name: 'Place Asset',

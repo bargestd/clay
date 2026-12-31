@@ -9,6 +9,7 @@
 //!            drawn at which level, into the twelve instance buffers (four models, three levels), on a refresh (8 m of
 //!            travel or a new view), never a frame
 use std::collections::HashMap;
+use accra_view::{List, View, OUT};
 use wasm_bindgen::prelude::*;
 
 pub mod dishbin;
@@ -95,29 +96,6 @@ const HEIGHT: [f32; 4] = [0.7, 2.6, 1.2, 0.9];
 /// Yagi's over its mast's foot (plus its lift)
 const MIDDLE: [f32; 4] = [0.15, 1.3, 0.5, 0.25];
 
-/// src/render/viewCull.ts's view, as numbers (as wasm/accra-gen balcony_select.rs keeps it)
-struct View { on: bool, c: [f32; 3], sx: f32, sz: f32, sun: bool, near_keep: f32, shadow_max: f32, pl: [f32; 24] }
-
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on { return true; }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) { return true; }
-        if h <= 0.0 || !self.sun { return false; }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let len = ox.hypot(oz);
-        if len > self.shadow_max { ox *= self.shadow_max / len; oz *= self.shadow_max / len; }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + len.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 
 /// a record's instance: its matrix (three's, column-major) and aInst, its middle and its model. aInst: a small dish
 /// (src/render/aerials.ts dish material): the post's lift (m), the head's turn and tilt (rad), bits (1 on a post) + age;
@@ -181,16 +159,14 @@ fn kept(r: &[f32], out: &mut Vec<f32>) {
 pub struct Aerials {
     chunks: HashMap<u64, Vec<f32>>,
     total: usize,
-    mats: Vec<Vec<f32>>,
-    insts: Vec<Vec<f32>>,
-    counts: Vec<u32>,
+    lists: Vec<List>,
 }
 
 #[wasm_bindgen]
 impl Aerials {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Aerials {
-        Aerials { chunks: HashMap::new(), total: 0, mats: vec![Vec::new(); MODELS * LEVELS], insts: vec![Vec::new(); MODELS * LEVELS], counts: vec![0; MODELS * LEVELS] }
+        Aerials { chunks: HashMap::new(), total: 0, lists: vec![List::default(); MODELS * LEVELS] }
     }
 
     /// a chunk's building detail (Props.set's array: type, x, y, z, heading, variant), its aerials kept; an empty one
@@ -202,10 +178,6 @@ impl Aerials {
         if v.is_empty() { return had; }
         self.total += v.len() / KEPT;
         self.chunks.insert(key.to_bits(), v);
-        // (room for every record in every list, so select never allocates)
-        for k in 0..MODELS * LEVELS {
-            if self.mats[k].len() < self.total * 16 { self.mats[k].resize(self.total * 16, 0.0); self.insts[k].resize(self.total * 4, 0.0); }
-        }
         true
     }
 
@@ -215,27 +187,27 @@ impl Aerials {
     pub fn select(&mut self, view: &[f32], cx: f32, cy: f32, cz: f32, near: f32, mid: f32, far: f32) {
         let vw = View::of(view);
         let (n2, m2, f2) = (near * near, mid * mid, far * far);
-        self.counts.iter_mut().for_each(|c| *c = 0);
+        self.lists.iter_mut().for_each(List::clear);
         for recs in self.chunks.values() {
             for r in recs.chunks_exact(KEPT) {
                 let (dx, dy, dz) = (r[0] - cx, r[1] - cy, r[2] - cz);
                 let model = r[3] as usize;
                 let d2 = (dx * dx + dy * dy + dz * dz) * if model as u32 == place::M_MESH { 0.25 } else { 1.0 };
                 if d2 > f2 { continue; }
-                if !vw.keeps(r[0], r[1], r[2], REACH[model] + r[20] * 0.5, HEIGHT[model] + r[20]) { continue; }
                 let level = if d2 < n2 { 0 } else if d2 < m2 { 1 } else { 2 };
-                let k = level * MODELS + model;
-                let i = self.counts[k] as usize;
-                self.mats[k][i * 16..i * 16 + 16].copy_from_slice(&r[4..20]);
-                self.insts[k][i * 4..i * 4 + 4].copy_from_slice(&r[20..24]);
-                self.counts[k] += 1;
+                // (the far level casts none)
+                let how = vw.how(r[0], r[1], r[2], REACH[model] + r[20] * 0.5, if level < 2 { HEIGHT[model] + r[20] } else { 0.0 });
+                if how != OUT { self.lists[level * MODELS + model].add(how, &r[4..20], &r[20..24]); }
             }
         }
+        self.lists.iter_mut().for_each(List::close);
     }
 
-    pub fn count(&self, k: usize) -> u32 { self.counts[k] }
-    pub fn mats_ptr(&self, k: usize) -> *const f32 { self.mats[k].as_ptr() }
-    pub fn insts_ptr(&self, k: usize) -> *const f32 { self.insts[k].as_ptr() }
+    pub fn count(&self, k: usize) -> u32 { self.lists[k].count() }
+    /// those of them the picture may show: they stand first, the others only cast
+    pub fn seen(&self, k: usize) -> u32 { self.lists[k].seen }
+    pub fn mats_ptr(&self, k: usize) -> *const f32 { self.lists[k].mats.as_ptr() }
+    pub fn own_ptr(&self, k: usize) -> *const f32 { self.lists[k].own.as_ptr() }
     /// records held
     pub fn total(&self) -> u32 { self.total as u32 }
 }
@@ -262,7 +234,7 @@ mod tests {
         // (the mesh dish at twice the reach: middle)
         assert_eq!(a.count(4 + 1), 1);
         // the matrix's place is three's (x, z, -y)
-        assert_eq!(a.mats[0][12], 10.0);
+        assert_eq!(a.lists[0].mats[12], 10.0);
         assert!(a.set(1.0, &[]));
         assert_eq!(a.total(), 0);
     }

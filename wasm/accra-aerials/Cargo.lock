@@ -6,8 +6,13 @@ version = 4
 name = "accra-aerials"
 version = "0.1.0"
 dependencies = [
+ "accra-view",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "accra-view"
+version = "0.1.0"
 
 [[package]]
 name = "bumpalo"

@@ -64,7 +64,7 @@ export class Sky {
           #include <colorspace_fragment>
         }`,
     });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(70000, 32, 16), mat);
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(70000, 32, 16), mat); this.mesh.name = 'sky';
     this.mesh.renderOrder = -1;
     this.mesh.frustumCulled = false;
     this.sun.position.copy(this.uni.uSunDir.value);

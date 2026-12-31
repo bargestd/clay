@@ -70,7 +70,8 @@ export function retroPatch(sh: Shader, k: RetroKind): void {
     vec3 rtLamps(vec3 gp, vec3 gv, vec3 gn) {
       vec3 s = vec3(0.0), up = llHead[1].xyz;
       int n = int(llHead[2].z + 0.5);
-      for (int i = 0; i < n; i++) {
+      for (int i = 0; i < 4; i++) {
+        if (i >= n) break;
         vec4 A = llR[i * 3], B = llR[i * 3 + 1], C = llR[i * 3 + 2];
         vec3 v = A.xyz - gp;
         float al = -dot(v, B.xyz);

@@ -83,7 +83,8 @@ Work down the list. An earlier "yes" is worth more than every later trick.
 1. **Does it have to run at all?** Out of view, behind the camera, too far to cover a pixel, too high up to see (road
    detail stops at `roadMaxAgl`, AO stops above 600 m), contributing nothing (no water in view means no water pass),
    off on this preset. Test for "nothing to do" first, and make that case cost nothing: no pass, no uniform upload, no
-   allocation.
+   allocation. **The answer belongs in the core, not in the feature** (`docs/core/README.md`, CLAUDE.md "The core decides what
+   runs"): if the test for "nothing to do" would serve other things too, build it where they all get it.
 2. **Can it be computed earlier?** Push it up the ladder, as far left as it will go:
 
    `pipeline (once ever)` → `build (const tables)` → `load (once a session)` → `per chunk or asset (worker, cached)`

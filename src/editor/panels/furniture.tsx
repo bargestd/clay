@@ -63,6 +63,8 @@ export function furniturePanel(e: EntityBase): Items {
         select('Bracket', String(d.style), STYLES, (v) => setLook(e, 'style', v, 'Bracket')),
         select('Lights', String(d.heads), ARMS, (v) => setLook(e, 'heads', Number(v), 'Lights')),
         select('Lamps', String(d.colour), COLOURS, (v) => setLook(e, 'colour', v, 'Lamps')),
+        toggle('Works', !!d.works, (v) => { const s = useEditor.getState(), cur = s.entities[e.id]; if (!cur) return; s.pushHistory('Street light works'); s.updateEntity(e.id, { data: { ...cur.data, works: v, worksSet: true } }); },
+          { hint: d.worksSet ? 'Set for this one' : 'As its road\'s share has it (the road\'s Properties, Furniture)' }),
         toggle('Solar panel', !!d.solar, (v) => setLook(e, 'solar', v, 'Solar panel')),
         ...(host().q.adStands > 0 ? signItems(e) : [note('Street light signs are drawn when the quality has advert stands.')]),
         host().q.streetPoles > 0 ? null : note('This quality draws the low-detail lamps; the new models are on High and Ultra.'),

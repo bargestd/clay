@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import init, { Trade as TradeCore } from '../wasm/trade/accra_trade.js';
 import { getQuality } from '../core/quality';
+import { castApart, castCopies } from '../core/scene';
 import { DATA_ROOT } from '../data/manifest';
 import { LAMPED, lampList, lampRows } from '../gen/landmarkLamps';
 import { LANDMARKS } from '../hero/landmarks.gen';
@@ -653,8 +654,7 @@ export class Trade {
       // (the shadow pass ends before its painted drinks: tools/trade/pack.py)
       // and it alone draws the ones at the end of the list, whose own picture is made of pieces or is out of the view
       const casts = this.pack!.casts[k];
-      m.onBeforeShadow = () => { g.drawRange.count = casts; m.count = this.casting[k]; };
-      m.onAfterShadow = () => { g.drawRange.count = Infinity; m.count = this.seen[k]; };
+      castApart(m, () => { g.drawRange.count = casts; }, () => { g.drawRange.count = Infinity; });
     }
     m.receiveShadow = !(flag & CLEAR) || (flag & NEAR_AT) !== 0;
     // (glass and film over the bottles that stand behind them, which hide what is behind them)
@@ -855,7 +855,7 @@ export class Trade {
       if (c && (!m || c > m.instanceMatrix.count)) m = this.mesh(k, Math.max(8, Math.ceil(c * 1.5)));
       if (!m) continue;
       this.casting[k] = m.castShadow ? c : 0; this.seen[k] = core.seen(k);
-      m.count = this.seen[k];
+      m.count = this.seen[k]; if (m.castShadow) castCopies(m, this.casting[k]);
       m.visible = this.visible && this.casting[k] + this.seen[k] > 0;
       if (!c) continue;
       const a = m.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute, l = m.geometry.getAttribute('aLit') as THREE.InstancedBufferAttribute;

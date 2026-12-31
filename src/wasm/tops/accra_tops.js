@@ -206,6 +206,16 @@ export class Tops {
         return ret >>> 0;
     }
     /**
+     * the staged corners put where they stand: by three's own sixteen numbers, in place (before `walls_of`)
+     * @param {number} n_pos
+     * @param {Float32Array} m
+     */
+    stand(n_pos, m) {
+        const ptr0 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.tops_stand(this.__wbg_ptr, n_pos, ptr0, len0);
+    }
+    /**
      * an indexed mesh in an object's own axes, turned about the vertical (cosine c, sine s of three's rotation.y)
      * and standing at (ox, oy, oz) in three's axes
      * @param {number} n_pos
@@ -227,6 +237,19 @@ export class Tops {
      */
     walls(n_pos) {
         const ret = wasm.tops_walls(this.__wbg_ptr, n_pos);
+        return ret >>> 0;
+    }
+    /**
+     * The same among an indexed mesh's triangles (in world axes, about (x, z)), each seen from its own side alone: a chunk's compound walls. None under a metre
+     * wide is told: their piers' faces are two thirds of them and hide next to nothing
+     * @param {number} n_pos
+     * @param {number} n_idx
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    walls_of(n_pos, n_idx, x, z) {
+        const ret = wasm.tops_walls_of(this.__wbg_ptr, n_pos, n_idx, x, z);
         return ret >>> 0;
     }
     /**
@@ -264,6 +287,14 @@ const TopsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_tops_free(ptr, 1));
 
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
 }
@@ -274,6 +305,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
@@ -290,11 +328,14 @@ function decodeText(ptr, len) {
     return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
+let WASM_VECTOR_LEN = 0;
+
 let wasmModule, wasmInstance, wasm;
 function __wbg_finalize_init(instance, module) {
     wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

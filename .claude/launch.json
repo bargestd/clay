@@ -498,6 +498,13 @@
       "autoPort": false
     },
     {
+      "name": "accra-lights",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--config", "tools/vite.lights.config.ts", "--port", "5411", "--strictPort"],
+      "port": 5411,
+      "autoPort": false
+    },
+    {
       "name": "accra-grass",
       "runtimeExecutable": "sh",
       "runtimeArgs": [

@@ -12,6 +12,7 @@
 //!
 //! An instance: its matrix (16, three's axes, the mesh's integer units to metres in it) and two vec4s: paint, colour, age,
 //! seed; what stands with it, kind, and two spare.
+use accra_view::{List, View, OUT};
 use wasm_bindgen::prelude::*;
 
 pub const REC: usize = 12;
@@ -43,9 +44,7 @@ pub struct Masts {
     recs: Vec<f32>,
     kept: Vec<f32>,
     /// near lists (a kind each), mid lists, then the one far list
-    mats: Vec<Vec<f32>>,
-    insts: Vec<Vec<f32>>,
-    counts: Vec<u32>,
+    lists: Vec<List>,
 }
 
 #[wasm_bindgen]
@@ -54,14 +53,13 @@ impl Masts {
     pub fn new(arch: &[f32]) -> Masts {
         let kinds = arch.len() / ARCH;
         let lists = 2 * kinds + 1;
-        Masts { arch: arch.to_vec(), kinds, recs: Vec::new(), kept: Vec::new(), mats: vec![Vec::new(); lists], insts: vec![Vec::new(); lists], counts: vec![0; lists] }
+        Masts { arch: arch.to_vec(), kinds, recs: Vec::new(), kept: Vec::new(), lists: vec![List::default(); lists] }
     }
 
     /// every mast, all of them each time (a few score: the editor changed one)
     pub fn set(&mut self, recs: &[f32]) {
         self.recs.clear();
         self.kept.clear();
-        let mut of = vec![0usize; self.kinds];
         for r in recs.chunks_exact(REC) {
             let k = r[0] as usize;
             if r[0] < 0.0 || k >= self.kinds {
@@ -79,17 +77,6 @@ impl Masts {
             let seed = ((x * 12.9898 + z * 78.233).sin() * 43758.547).rem_euclid(1.0);
             self.kept.extend_from_slice(&[r[6], r[7], r[8], seed, r[9], r[0], 0.0, 0.0]);
             self.recs.extend_from_slice(r);
-            of[k] += 1;
-        }
-        // (the lists sized here, so a refresh never allocates)
-        let all = self.kept.len() / KEPT;
-        for l in 0..self.mats.len() {
-            let n = if l == 2 * self.kinds { all } else { of[l % self.kinds] };
-            self.mats[l].clear();
-            self.mats[l].resize(n * 16, 0.0);
-            self.insts[l].clear();
-            self.insts[l].resize(n * INST, 0.0);
-            self.counts[l] = 0;
         }
     }
 
@@ -99,35 +86,37 @@ impl Masts {
     #[allow(clippy::too_many_arguments)]
     pub fn select(&mut self, view: &[f32], cx: f32, cy: f32, cz: f32, near: f32, mid: f32, far: f32) {
         let vw = View::of(view);
-        self.counts.iter_mut().for_each(|c| *c = 0);
+        self.lists.iter_mut().for_each(List::clear);
         for r in self.kept.chunks_exact(KEPT) {
             let d = dist(r, cx, cy, cz);
             let half = r[3] * 0.5;
-            if d > far + SLACK || !vw.keeps(r[0], r[1] + half, r[2], half.hypot(r[4]) + 1.0, if d < mid { r[3] } else { 0.0 }) {
+            if d > far + SLACK {
+                continue;
+            }
+            let how = vw.how(r[0], r[1] + half, r[2], half.hypot(r[4]) + 1.0, if d < mid { r[3] } else { 0.0 });
+            if how == OUT {
                 continue;
             }
             let k = r[5] as usize;
-            for (l, on) in [(k, d < near + SLACK), (self.kinds + k, d < mid + SLACK), (2 * self.kinds, true)] {
-                if !on {
-                    continue;
-                }
-                let i = self.counts[l] as usize;
-                self.mats[l][i * 16..i * 16 + 16].copy_from_slice(&r[HEAD..HEAD + 16]);
-                self.insts[l][i * INST..i * INST + INST].copy_from_slice(&r[HEAD + 16..KEPT]);
-                self.counts[l] += 1;
+            let mut own: [f32; INST] = r[HEAD + 16..KEPT].try_into().unwrap();
+            self.lists[2 * self.kinds].add(how, &r[HEAD..HEAD + 16], &own);
+            if d < mid + SLACK {
+                self.lists[self.kinds + k].add(how, &r[HEAD..HEAD + 16], &own);
+            }
+            if d < near + SLACK {
+                // (the near level is marked for the shader)
+                own[6] = 1.0;
+                self.lists[k].add(how, &r[HEAD..HEAD + 16], &own);
             }
         }
+        self.lists.iter_mut().for_each(List::close);
     }
 
-    pub fn count(&self, l: usize) -> u32 {
-        self.counts[l]
-    }
-    pub fn mats_ptr(&self, l: usize) -> *const f32 {
-        self.mats[l].as_ptr()
-    }
-    pub fn insts_ptr(&self, l: usize) -> *const f32 {
-        self.insts[l].as_ptr()
-    }
+    pub fn count(&self, k: usize) -> u32 { self.lists[k].count() }
+    /// those of them the picture may show: they stand first, the others only cast
+    pub fn seen(&self, k: usize) -> u32 { self.lists[k].seen }
+    pub fn mats_ptr(&self, k: usize) -> *const f32 { self.lists[k].mats.as_ptr() }
+    pub fn own_ptr(&self, k: usize) -> *const f32 { self.lists[k].own.as_ptr() }
     /// masts held
     pub fn total(&self) -> u32 {
         (self.kept.len() / KEPT) as u32
@@ -207,50 +196,6 @@ fn dist(r: &[f32], cx: f32, cy: f32, cz: f32) -> f32 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
-/// viewCull.pack's 33 floats (src/render/viewCull.ts; the same as wasm/accra-ads View)
-struct View {
-    on: bool,
-    c: [f32; 3],
-    sx: f32,
-    sz: f32,
-    sun: bool,
-    near_keep: f32,
-    shadow_max: f32,
-    pl: [f32; 24],
-}
-
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-
-    /// viewCull.keeps: in the view or near, or its shadow can fall in the view
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on {
-            return true;
-        }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) {
-            return true;
-        }
-        if h <= 0.0 || !self.sun {
-            return false;
-        }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let len = ox.hypot(oz);
-        if len > self.shadow_max {
-            ox *= self.shadow_max / len;
-            oz *= self.shadow_max / len;
-        }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + len.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -286,7 +231,7 @@ mod tests {
         r[4] = std::f32::consts::FRAC_PI_2;
         m.set(&r);
         m.select(&[0.0; 33], 100.0, 12.0, -200.0, 70.0, 420.0, 5000.0);
-        let k = &m.mats[0];
+        let k = &m.lists[0].mats;
         // (the lamp's corner of the mesh, 1 m along its x, by the matrix and by lights(): the same place)
         let p = 1.0 / 0.0016;
         let l = m.lights();

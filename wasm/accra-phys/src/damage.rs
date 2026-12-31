@@ -49,8 +49,8 @@ pub struct Base {
     pub nrm: Vec<f32>,
     pub idx: Vec<u32>,
     pub part: Vec<u8>,
-    piece: Vec<u16>,
-    kinds: Vec<u8>,
+    pub piece: Vec<u16>,
+    pub kinds: Vec<u8>,
 }
 
 impl Base {
@@ -104,7 +104,7 @@ pub fn add(dents: &mut Vec<Dent>, at: Vector, dir: Vector, jolt: f32) {
 }
 
 /// a fixed variation in [-1, 1] by place (a hash of the vertex's 12 cm cell, blended across the cell's corners in x)
-fn crease(p: Vector) -> f32 {
+pub fn crease(p: Vector) -> f32 {
     let h = |x: i32, y: i32, z: i32| {
         let mut v = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77) ^ (z as u32).wrapping_mul(0xc2b2_ae3d);
         v ^= v >> 15;

@@ -6,9 +6,9 @@ export const RATE = 48000, ENG_REC = 12, SHOT_REC = 9, RUN_REC = 5;
 const at = (p) => new URL(p, import.meta.url);
 let mod, meta, bank;
 /** the tables as src/sound/mixer.ts lays them out (wasm/accra-audio bank.rs TABLE_LEN) */
-const LEN = 128 * 4 + 8 * 6 + 24 * 34 + 8 + 1;
+const LEN = 192 * 4 + 9 * 6 + 48 * 34 + 8 + 1;
 function tables(t) {
-  const CLIP_REC = 4, KIT_REC = 6, SET_CAP = 16, SK_REC = 34, o1 = 128 * CLIP_REC, o2 = o1 + 8 * KIT_REC, o3 = o2 + 24 * SK_REC;
+  const CLIP_REC = 4, KIT_REC = 6, SET_CAP = 16, SK_REC = 34, o1 = 192 * CLIP_REC, o2 = o1 + 9 * KIT_REC, o3 = o2 + 48 * SK_REC;
   meta.clips.forEach((c, k) => t.set([c.start, c.len, c.loop ? 1 : 0, c.rpm], k * CLIP_REC));
   meta.engines.forEach((e, k) => t.set([e.idle[0], e.idle[1] ?? -1, e.drive, e.high, e.pitch, e.gain], o1 + k * KIT_REC));
   for (const [k, sets] of Object.entries(meta.shots)) sets.forEach((set, j) => { t[o2 + k * SK_REC + j] = set.length; t.set(set, o2 + k * SK_REC + 2 + j * SET_CAP); });

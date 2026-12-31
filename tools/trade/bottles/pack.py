@@ -344,8 +344,8 @@ def main():
         for k, (suffix, key) in enumerate((('', 'front'), ('-back', 'back'), ('-neck', 'neck'))):
             q, w = d.get(key), where.get(n + suffix) or where.get(d.get('same', '') + suffix)
             if q and w:
-                p[8 + 2 * k] = w['uv']
-                turns = round(q[0] / w['mm'][0]) if d['paper'] == 1 or d.get('can') else 1
+                p[8 + 2 * k] = w['uv'] if not d.get('turned') else (w['uv'][0] + w['uv'][2], w['uv'][1] + w['uv'][3], -w['uv'][2], -w['uv'][3])
+                turns = round(q[0] / w['mm'][0]) if (d['paper'] == 1 or d.get('can')) and 'turned' not in d else 1  # (the dispenser's: once, to the front)
                 p[9 + 2 * k] = w['layer'] + 16 * max(1, turns), q[0] * MM, q[1] * MM, q[2] * MM
         w = where.get(n + '-top') or where.get(('can' if d.get('can') else d.get('same', '')) + '-top')
         if w:

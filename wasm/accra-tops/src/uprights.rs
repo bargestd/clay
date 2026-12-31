@@ -69,6 +69,8 @@ impl Wall {
 pub struct Uprights {
     /// the faces are drawn from both sides
     pub two: bool,
+    /// none narrower than this is told (m)
+    pub wide: f32,
     origin: [f64; 2],
     planes: Vec<Plane>,
     heads: Vec<u32>,
@@ -98,6 +100,7 @@ impl Uprights {
         self.heads.clear();
         self.heads.resize(HEADS, u32::MAX);
         self.two = false;
+        self.wide = WIDE;
     }
 
     /// a triangle in three's axes (x east, y up, z south), world metres
@@ -228,6 +231,10 @@ impl Uprights {
                 });
             }
             close(&mut open, &mut self.walls, &self.planes[k], self.origin);
+        }
+        if self.wide > WIDE {
+            let w = self.wide * self.wide;
+            self.walls.retain(|q| (q.b[0] - q.a[0]).powi(2) + (q.b[1] - q.a[1]).powi(2) >= w);
         }
         if self.walls.len() > MOST {
             keys.clear();

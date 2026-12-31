@@ -83,8 +83,8 @@ fn main() {
     run(45.0, "shelter", &shelter);
     // trees (type 40, as src/gen/collide.ts makes their trunks: a capsule to 4 m; scale, height 7 m): a young tree
     // (trunk 0.15 m) breaks at 40 km/h; a street tree (0.35 m) stops the car
-    let young = [1.0, 42.0, 0.0, 2.0, 0.15, 1.85, 0.0, 0.0, 40.0, 0.0, 0.0, 0.0, 1.0, 7.0];
+    let young = [1.0, 42.0, 0.0, 2.0, 0.15, 1.85, 0.0, 0.0, 200.0, 0.0, 0.0, 0.0, 1.0, 7.0];
     run(40.0, "young tree", &young);
-    let big = [1.0, 42.0, 0.0, 2.0, 0.35, 1.65, 0.0, 0.0, 40.0, 0.0, 0.0, 0.0, 1.6, 12.0];
+    let big = [1.0, 42.0, 0.0, 2.0, 0.35, 1.65, 0.0, 0.0, 200.0, 0.0, 0.0, 0.0, 1.6, 12.0];
     run(40.0, "street tree", &big);
 }

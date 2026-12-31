@@ -24,6 +24,43 @@ focus on (white papers, how large scale modern AAA games handle the issue in que
    and **his calls** as choices he can click and send back.
 4. **The build follows the page.** A decision he changes is changed in the README too, with the date.
 
+## It is built in a playground first
+
+Kobina, 27 Dec 2026, on placeable lights: "don't start from the game world. start from a playground which makes it easier
+and faster to prototype and iterate. in fact make this a rule so that if we're building anything of this nature we do it
+in a new/old playground and before wiring it into the game and editor". In every session, for a new system, tool, effect,
+kind of object or model:
+
+1. **It starts in a playground** (`playground/<name>.html`): an old one where one fits, else a new one. Only what it needs
+   is loaded, every other system off, so a change shows at once.
+2. **The playground runs the real code**: the module, shader and wasm the game will import live in `src/` and `wasm/`,
+   and the page is a thin host round them. Never a copy that is written again for the game.
+3. **All of it is proved there**: the look, the controls when it is selected, saving and loading, what an agent calls,
+   and the cost on each preset.
+4. **Then it is wired into the game and the editor**, once Kobina has seen it in the playground. The page stays, for the
+   next change to it.
+
+Not for a fix or a small change to what is already in the game, nor for what only exists in the city (a road, a real
+building on its plot).
+
+## What we already have is used first
+
+Kobina, 28 Dec 2026, on cans in the mall that were not the cans we had designed: "why do I always have to tell you to
+re-use things we already have? add it to the rules to always look for options that can be reused or leveraged in our
+assets before making any new thing". In every session, before any model, texture, label, material, shader, sound,
+animation, generator, tool or editor control is made:
+
+1. **Look first, and write down what was looked for.** The game's own packs and tables (`public/textures`, `public/models`,
+   `src/render`, `src/game`, the crates in `wasm/`), what made them (`tools/`, `pipeline/`), the playgrounds, the engine kit
+   (`docs/game/kit.md`), the worklogs, and his external drive (read only).
+2. **In this order**: the thing as it is, placed again; the thing with another label, colour or size; a part of it, or the
+   code that draws it, given a new row in its table; an outside model he already has. Something new only when none of
+   these will do.
+3. **The best one we have is the one used.** Where two versions of a thing exist (a plain tin and the designed can), the
+   better replaces the other everywhere, and the poorer is taken out.
+4. **The report says it**: what was reused and from where, and for each new thing, what was looked at and why it would
+   not do.
+
 ## Performance comes first, in every session and every change
 
 Kobina's target, set on 11 Oct 2026: **120 fps on 120 Hz screens and 60 fps on 60 Hz screens, at every quality
@@ -71,6 +108,30 @@ When you hand work to a subagent that will touch game code, tell it to load `per
 
 Budgets and gates: `.claude/skills/perf-gate/references/budgets.md`. Check a benchmark result with
 `node .claude/skills/perf-gate/scripts/gate.mjs`.
+
+## The core decides what runs
+
+Kobina, 30 Dec 2026: "I don't want one off rules. for this only. that's one of the problems... I want these optimiszations (for example
+not rendering the sky or sun shadows even when they don't reach something and other wasteful things) to be built into the very core of the
+engine so that add new things won't have use redoing them again... inherit by default". The map, and which parts are built:
+`docs/core/README.md`. In every session:
+
+1. **An optimisation goes into the core, not into the thing that was slow.** Before making one thing cheaper, ask what else has the same waste,
+   and build it where all of them get it: what is seen, what casts, what light reaches a surface, when a pass or a simulation runs, how instances
+   are kept. If it can only be local, the report says why.
+2. **New things inherit.** Nothing is asked for by name: no prefix list to join, no call to remember. If a new kind of thing gets nothing from the
+   core, the core is what is fixed.
+3. **Turning a part down is said, with its reason**, on the line itself (`// core: <reason>`). `frustumCulled = false` is not a way out: give
+   the thing its bounds. A shader that moves its corners says how far, on that line: `/* core: room 2 */` (m; `src/core/scene`).
+4. **No copy of what the core has**: no view test, refill on a turn, frame loop, watch on the scene, off-screen picture or shadow flag of a
+   system's own. `npm run check` (`tools/core/corecheck.mjs`) fails on a new one. The counts in `tools/core/allowed.json` only go down, and a file
+   touched for other reasons loses its copies on the way once the core part that replaces them stands.
+5. **Resting is the default.** A pass, bake, upload or simulation runs because something needs it now (it is seen, the sun shines, it rains,
+   something changed), never because a frame went by.
+6. **Never by default: what changes the picture.** The core leaves out only what nobody can see, and that is proved by holding the pictures
+   against each other.
+7. **Shown with `node tools/perf/waste.mjs --q=<preset> --at=<place>`**, before and after, for anything that draws: what it adds must not be drawn
+   for nothing.
 
 ## Everything that can be Rust/wasm is Rust/wasm
 

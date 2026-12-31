@@ -21,6 +21,7 @@ import { packRoads } from '../editor/roadIndex';
 import { initGround } from '../gen/groundKernel';
 import { TerrainSampler, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import { Frame, type Bounds } from '../geo/frame';
+import { GameLights } from '../render/lights/gameLights';
 import type { SharedUniforms } from '../render/materials';
 import type { Picker } from '../render/picker';
 import type { PlacedAssets } from '../render/placedAssets';
@@ -129,10 +130,12 @@ async function start(): Promise<void> {
   const assets = (): Promise<PlacedAssets> => (making ??= import('../render/placedAssets').then((m) => (placed = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, false, q.kitTex, false, q.assetLods))));
 
   let hook: ((dt: number) => void) | null = null, fps = 0, night = false, labels = false;
+  // (the placed lights' own book, with nothing that draws them)
+  const lights = new GameLights({ lights: null, data: () => worldEdits.data, ground: (x, y) => terrain.heightAt(x, y), night: () => night, around: () => null, dataRoot });
   const own: Partial<EditorHost> = {
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, worldEdits, cityEdits, resize, pick,
     dataRoot, placedAssets: assets, worldLoaded: Promise.resolve(), places: [], bookmarks: [], landmarks: [],
-    lighting: null, flags: null, signs: null, landmarkFlags: null, barLights: null, ambience: null,
+    lighting: null, lights, flags: null, signs: null, landmarkFlags: null, barLights: null, ambience: null,
     streetBits: { props: nothing, gates: null, bins: null, trade: null, signals: () => null, heads: () => null, setBoards: () => {} },
     fountains: () => Promise.resolve(null), rivers: () => Promise.resolve(null), groundPaint: () => Promise.resolve(null),
     // (made the first time asked in the game, and never here: what waits for them waits)
@@ -152,7 +155,7 @@ async function start(): Promise<void> {
     },
     setFrameHook: (f) => { hook = f; },
     cityLayerStats: () => ({ chunks: 0, tris: 0, items: 0, props: 0, mb: 0, shown: true }),
-    gameCamera: { get: () => null, set: () => {}, on: () => () => {} }, game: () => null,
+    gameCamera: { get: () => null, set: () => {}, on: () => () => {} }, game: () => null, mall: () => null,
   };
   const sea = new THREE.Mesh();
   const host = new Proxy(own as EditorHost, { get: (o, k) => (k in o ? o[k as keyof EditorHost] : nothing) });

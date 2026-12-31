@@ -19,6 +19,7 @@ import { carEditsModule } from './carEdits';
 import { hairModule } from './hair';
 import { clothingModule } from './clothing';
 import { heroClothesModule } from './heroClothes';
+import { mallShopsModule } from './mallShops';
 import { characterRigModule } from './characterRig';
 import { ambienceRow } from '../panels/ambience';
 import { sculptModule } from './sculpt';
@@ -121,6 +122,7 @@ export function registerAccraModules(): void {
   registerAccra(roadsModule());
   registerAccra(cityRoadsModule());
   registerAccra(landmarksModule());
+  registerAccra(mallShopsModule());
   // (no rows in Layers: a station is picked in the view or in Fly-to)
   registerAccra(fuelModule());
   // (no rows: the ground selection the brushes keep to, its marquee tools and their options)

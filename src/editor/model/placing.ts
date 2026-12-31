@@ -15,7 +15,7 @@ function kindOf(name: string): number {
   if (l.glass || l.clear) return FLAT;
   if (l.a === FIN.thatch) return THATCH;
   if (l.a === FIN.zinc || l.a === FIN.bamboo) return SLOPE;
-  return (l.a >= MURAL0 && l.a < MURAL0 + MURALS) || l.a === FIN.pitch || l.a === FIN.gravel || l.a > FIN.thatch ? OWN : FLAT;
+  return (l.a >= MURAL0 && l.a < MURAL0 + MURALS) || l.a === FIN.pitch || l.a === FIN.gravel || (l.a > FIN.thatch && l.a !== FIN.ledge) ? OWN : FLAT;
 }
 const kindsOf = (mats: readonly string[]): Uint8Array => Uint8Array.from(mats, kindOf);
 

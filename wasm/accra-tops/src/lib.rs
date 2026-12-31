@@ -305,6 +305,29 @@ impl Tops {
         u.finish()
     }
 
+    /// The same among an indexed mesh's triangles (in world axes, about (x, z)), each seen from its own side alone: a chunk's compound walls. None under a metre
+    /// wide is told: their piers' faces are two thirds of them and hide next to nothing
+    pub fn walls_of(&mut self, n_pos: usize, n_idx: usize, x: f64, z: f64) -> usize {
+        let (pos, idx) = (&self.pos[..n_pos], &self.idx[..n_idx]);
+        if n_pos < 9 { return 0; }
+        let u = &mut self.up;
+        u.begin(x, -z);
+        u.wide = 1.0;
+        let at = |i: u32| { let p = &pos[i as usize * 3..i as usize * 3 + 3]; [p[0] as f64, p[1] as f64, p[2] as f64] };
+        for t in idx.as_chunks::<3>().0 {
+            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+            u.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+        }
+        u.finish()
+    }
+
+    /// the staged corners put where they stand: by three's own sixteen numbers, in place (before `walls_of`)
+    pub fn stand(&mut self, n_pos: usize, m: &[f32]) {
+        for p in self.pos[..n_pos].as_chunks_mut::<3>().0 {
+            let [x, y, z] = *p;
+            *p = [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+        }
+    }
     pub fn walls_ptr(&self) -> *const f32 { self.up.out.as_ptr() }
 }
 

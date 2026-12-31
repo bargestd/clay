@@ -28,6 +28,8 @@ export const SH = {
   /** air let go: a train's brakes, its doors */
   air: 23,
   plop: 18, splash: 19, cast: 20, snap: 21, flop: 22,
+  /** and from here on a thing struck, dropped, broken or dragged, one kind a sound set of the materials (wasm/accra-phys matter/table.rs SETS); param: its pitch, + 10 for the harder recordings */
+  matter: 24,
 } as const;
 /** what runs on for as long as it is written (wasm/accra-audio run.rs): which, how fast against its recording, how loud, how far, from which side */
 export const RUN_CAP = 4;

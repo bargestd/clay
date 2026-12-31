@@ -25,11 +25,9 @@ import { kitMaterial, kitMeans } from './kit/material';
 import type { SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
 import { SHELTER_PAINTS, shelterHash, shelterPaint } from './kit/shelterPaint';
-import { broken } from '../game/broken';
 import { PROP } from './props';
 import { shareGeometry } from './streetLights';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 // ------------------------------------------------------------------ the model (metres, y up, the road towards -z)
 /** half the roof's length; the roof's front and back edges (z); its top at the front and at the back (y) */
@@ -132,7 +130,7 @@ export function shelterModel(near: boolean): Kit {
 }
 
 // ------------------------------------------------------------------ the program
-const U = { uAds: { value: null as THREE.Texture | null } };
+const U = { uAds: { value: null as THREE.Texture | null }, uCampaigns: { value: 0 } };
 
 /** the kit's material with the shelters' paint (an instance's colour on the surfaces marked PAINTED) and the ad slots */
 function shelterMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
@@ -143,13 +141,14 @@ function shelterMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        attribute vec4 aInst;      // the shelter's paint (linear rgb), its ad campaign (-1: none)
+        attribute vec4 aInst;      // the shelter's paint (linear rgb), a hash of its place (its ad campaign; under 0: blank slots)
+        uniform float uCampaigns;
         varying float vAd;         // an ad slot's layer, -1 a blank slot, -2 not a slot`)
       .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
         vAd = -2.0;
         if (aKit.z > ${PAINTED - 0.5}) {
           if (aKit.z < ${PAINTED + 0.5}) vColor.rgb *= aInst.rgb;
-          else vAd = aInst.w < 0.0 ? -1.0 : aInst.w * ${SLOTS}.0 + aKit.z - ${AD}.0;
+          else vAd = aInst.w < 0.0 || uCampaigns < 0.5 ? -1.0 : (aInst.w - uCampaigns * floor((aInst.w + 0.5) / uCampaigns)) * ${SLOTS}.0 + aKit.z - ${AD}.0;
         }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uAds;\nvarying float vAd;')
@@ -167,56 +166,29 @@ function shelterMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
 }
 
 // ------------------------------------------------------------------ the instances
-/** floats a shelter record: x, y, z, heading, paint, a hash (the campaign it shows) */
-const REC = 6;
 /** the camera moves this far (m) before the shelters are sorted into the levels again */
 const REFRESH = 25;
-/** shelters a level holds from the start (the busiest disc: 9 on High, 14 on Ultra) */
-const CAP = [16, 24];
 
 export class Shelters {
   readonly material: THREE.MeshStandardMaterial;
-  /** shelters in the instance buffers now, near and far */
-  shown = [0, 0];
-  private readonly chunks = new Map<number, Float32Array>();
-  private readonly meshes: THREE.InstancedMesh[] = [];
+  private readonly store = new CopyStore('shelters', { own: 4, step: REFRESH, breaks: true });
   private readonly geoms: THREE.BufferGeometry[] = [];
-  private readonly fill = [0, 0];
-  /** the ad campaigns given (setAds), 0 none */
-  private campaigns = 0;
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity;
-  /** the view's version the levels were sorted for (Quality.viewCull) */
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null;
-  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3();
-  private readonly one = new THREE.Vector3(1, 1, 1);
 
   /** `near`: Quality.busShelters (m of full detail). The kit's textures are main.ts's to load once the city is flyable
    *  (the street lights'); each layer's mean colour until then */
-  constructor(private readonly scene: THREE.Scene, shared: SharedUniforms, private readonly near: number) {
+  constructor(scene: THREE.Scene, shared: SharedUniforms, near: number) {
     void kitMeans();
     // (a layer of one texel until ads are given: nothing samples it, but the program must have something bound)
     const none = new THREE.DataArrayTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, 1);
     none.needsUpdate = true;
     U.uAds.value ??= none;
     this.material = shelterMaterial(shared);
-    for (let l = 0; l < 2; l++) {
-      const g = shelterModel(l === 0).done().single!;
-      memory.add('shelters', g.getAttribute('position').count * 36);
-      this.geoms.push(g);
-      this.mesh(l, CAP[l]);
-    }
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(scene, this.meshes.map((m) => {
-      const w = new THREE.InstancedMesh(shareGeometry(m.geometry), this.material, 1);
-      w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-      w.setMatrixAt(0, zero);
-      w.name = m.name;
-      return w;
-    }), true);
-    broken.onChange(() => { this.dirty = true; });
+    // (near: a small shadow caster with the props, out of the reflection probes; far: neither: src/render/lighting)
+    for (const full of [true, false]) { const g = shelterModel(full).done().single!; memory.add('shelters', g.getAttribute('position').count * 36); this.geoms.push(g);
+      this.store.mesh({ geometry: g, material: this.material, name: full ? 'props' : 'detail_shelters', casts: full, own: { aInst: [0, 4] } }); }
+    // (3 m round a point 1.3 m up: the roof 4.4 m long, 2.62 m high at its front)
+    this.store.kind(0, { levels: [[0, near], [1, Infinity]], lift: 1.3, ball: 3, high: 2.7 });
+    scene.add(this.store.group);
   }
 
   /** a shelter the game knocked down (`paint` its index in SHELTER_PAINTS), drawn where its body is (src/game/draw.ts):
@@ -233,49 +205,13 @@ export class Shelters {
     return m;
   }
 
-  /** a level's mesh holding `cap` shelters (a bigger one replaces the old) */
-  private mesh(level: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[level];
-    if (old) { this.scene.remove(old); old.dispose(); memory.remove('shelters', old.instanceMatrix.count * 80); }
-    const g = shareGeometry(this.geoms[level]);
-    const inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    inst.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aInst', inst);
-    const m = new THREE.InstancedMesh(g, this.material, cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;        // instances span the detail disc
-    m.matrixAutoUpdate = false;
-    // near: a small shadow caster with the props, out of the reflection probes; far: neither (src/render/lighting)
-    m.name = level === 0 ? 'props' : 'detail_shelters';
-    memory.add('shelters', cap * 80);
-    this.meshes[level] = m;
-    this.scene.add(m);
-    return m;
-  }
-
   /** the shelters among a chunk's street furniture (Props.set's array: type, x, y, z, heading, variant), or null */
   set(chunkKey: number, props: Float32Array | null): void {
-    let n = 0;
-    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP.busShelter) n++;
-    if (!n) {
-      if (this.chunks.delete(chunkKey)) this.dirty = true;
-      return;
+    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP.busShelter) {
+      const x = props[i + 1], y = props[i + 2], h = shelterHash(x, y), c = PAINT_RGB[shelterPaint(h)];
+      this.store.put(x, y, props[i + 3], props[i + 4], 1, 1, 1, 0, c.r, c.g, c.b, (h >>> 8) & 0xffff);
     }
-    const out = new Float32Array(n * REC);
-    let k = 0;
-    for (let i = 0; i < props!.length; i += 6) {
-      if (props![i] !== PROP.busShelter) continue;
-      const x = props![i + 1], y = props![i + 2];
-      const h = shelterHash(x, y);
-      out[k * REC] = x; out[k * REC + 1] = y; out[k * REC + 2] = props![i + 3]; out[k * REC + 3] = props![i + 4];
-      out[k * REC + 4] = shelterPaint(h);
-      out[k * REC + 5] = (h >>> 8) & 0xffff;
-      k++;
-    }
-    this.chunks.set(chunkKey, out);
-    this.dirty = true;
+    this.store.end(chunkKey);
   }
 
   /**
@@ -285,62 +221,13 @@ export class Shelters {
    */
   setAds(texture: THREE.Texture | null, campaigns: number): void {
     if (texture && campaigns > 0) U.uAds.value = texture;
-    this.campaigns = texture ? Math.max(0, Math.floor(campaigns)) : 0;
-    this.dirty = true;
+    U.uCampaigns.value = texture ? Math.max(0, Math.floor(campaigns)) : 0;
   }
 
   /** shown or hidden with the street's props (the editor's Layers eye) */
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) m.visible = on && m.count > 0;
-  }
-
-  /** once a frame: the camera's local position (x east, y north) */
-  update(x: number, y: number): void {
-    if (this.warmed?.()) this.warmed = null;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const near2 = this.near * this.near, f = this.fill;
-    // (the view's choice, Quality.viewCull: a shelter's sphere, 3 m round a point 1.3 m up (the roof 4.4 m long, 2.62 m
-    // high at its front); the near level casts with the props, so its shadow's reach counts too, the far one none)
-    const kept = (a: Float32Array, i: number, l: number) => viewCull.keeps(a[i], a[i + 2] + 1.3, -a[i + 1], 3, l === 0 ? 2.7 : 0);
-    // count, so each buffer is big enough before any is written
-    f[0] = f[1] = 0;
-    for (const a of this.chunks.values()) {
-      for (let i = 0; i < a.length; i += REC) {
-        if (broken.count && broken.near(a[i], a[i + 1])) continue;
-        const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1;
-        if (!kept(a, i, l)) continue;
-        f[l]++;
-      }
-    }
-    for (let l = 0; l < 2; l++) if (f[l] > this.meshes[l].instanceMatrix.count) this.mesh(l, Math.ceil(f[l] * 1.5));
-    f[0] = f[1] = 0;
-    for (const a of this.chunks.values()) {
-      for (let i = 0; i < a.length; i += REC) {
-        // (one the game knocked down is drawn where its body is: src/game/draw.ts, debrisMesh)
-        if (broken.count && broken.near(a[i], a[i + 1])) continue;
-        const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1;
-        if (!kept(a, i, l)) continue;
-        const m = this.meshes[l], n = f[l]++;
-        this.q.setFromAxisAngle(UP, -a[i + 3]);
-        this.p.set(a[i], a[i + 2], -a[i + 1]);
-        this.m4.compose(this.p, this.q, this.one).toArray(m.instanceMatrix.array, n * 16);
-        const c = PAINT_RGB[a[i + 4]], inst = m.geometry.getAttribute('aInst').array as Float32Array;
-        inst[n * 4] = c.r; inst[n * 4 + 1] = c.g; inst[n * 4 + 2] = c.b;
-        inst[n * 4 + 3] = this.campaigns > 0 ? a[i + 5] % this.campaigns : -1;
-      }
-    }
-    for (let l = 0; l < 2; l++) {
-      const m = this.meshes[l];
-      m.count = f[l];
-      m.visible = this.visible && m.count > 0;
-      if (m.count) { m.instanceMatrix.needsUpdate = true; m.geometry.getAttribute('aInst').needsUpdate = true; }
-      this.shown[l] = m.count;
-    }
-  }
+  setShown(on: boolean): void { this.store.setShown(on); }
+  /** shelters in the lists now, near and far */
+  get shown(): [number, number] { return [this.store.count(0), this.store.count(1)]; }
 
   /** triangles a shelter at each level */
   get triangles(): number[] { return this.geoms.map((g) => g.getAttribute('position').count / 3); }

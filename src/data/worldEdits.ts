@@ -23,7 +23,8 @@ import type { PowerLinePlace } from '../render/powerLines';
 import type { SubstationPlace } from '../render/grid/city';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
-import type { PlacedLight } from '../render/lights/placed';
+import type { LightDoc, WorldLights } from '../render/lights/doc';
+export type { WorldLights };
 import type { BalconyEdit } from '../gen/balconies';
 import type { SurfaceLook } from '../surface/look';
 import type { PorchEdit } from '../gen/porches';
@@ -162,7 +163,10 @@ export interface AssetPlace {
   trade?: TradeSet;
   /** a boat's (src/shore/boats.ts): her load, age, engine and the water in her, where not as she comes */
   boat?: BoatSet;
+  /** what this copy changes of the lights its model carries, by the light's id (src/render/lights/doc.ts) */
+  lights?: LightChanges;
 }
+export type LightChanges = Record<string, Partial<LightDoc>>;
 
 /** a selling point (src/render/trade.ts, tools/trade): its second and third colours (none: its kind's, by its seed), how much
  *  is left on it (0 to 1, 1 full), its age (0 new to 1 worn), open all night, how cold its drinks and sachets are (0 warm, 1
@@ -382,6 +386,8 @@ export interface FurnEdit {
   /** a street light's sign (Kobina, 16 Dec 2026: src/render/ads/stands.ts): its picture's id (src/render/ads/catalogue.ts),
    *  its width and height (m; none: 0.75 x 1.33) */
   sign?: { ad: string; w?: number; h?: number };
+  /** a street light that works, or does not, whatever its road's share says (src/roads/look.ts RoadLook `lamps`) */
+  works?: boolean;
 }
 
 /** a gate of the city changed in the editor: taken out (`fill`: its gap walled up, as a generated gate's is unless
@@ -656,7 +662,7 @@ export interface FlagPlace {
 }
 
 /** a hand-built model moved, turned or hidden */
-export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
+export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number]; /** what it changes of its model's lights (src/render/lights/gameLights.ts) */ lights?: LightChanges }
 
 export type SettingValue = number | boolean | string | number[];
 
@@ -680,8 +686,9 @@ export interface WorldEditsData {
   paint?: { layers: PaintLayerRec[] };
   /** text placed in the editor (src/ui/labels.ts setTexts) */
   texts?: TextLabel[];
-  /** lights placed in the editor (src/render/lights/placed.ts; the editor's Light tool) */
-  lights?: PlacedLight[];
+  /** lights placed on their own, and those models carry (src/render/lights/doc.ts, gameLights.ts; the editor's Light tool, the model editor,
+   *  `__accra.lights`). What a copy of a model has of its own is with the copy */
+  lights?: WorldLights;
   /** tunnels placed in the editor (src/render/tunnels.ts) */
   tunnels?: TunnelPlace[];
   /** power lines placed in the editor (src/render/powerLines.ts) */

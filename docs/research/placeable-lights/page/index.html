@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Placeable lights</title>
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}figure>img{display:block;width:100%;border-radius:10px}figcaption{font-size:13px;color:#a6a6a6;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#a6a6a6;font-weight:500}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.yard{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;align-items:start}#yard{width:100%;aspect-ratio:16/10;border-radius:10px;background:#0b0d12;display:block}
+.ctl{display:grid;gap:10px}.ctl label{display:grid;grid-template-columns:1fr auto;font-size:13px;color:#bdbdbd}.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:#ececec;margin:4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px}.bar+.bar{margin-top:8px}@media(max-width:820px){.yard{grid-template-columns:1fr}}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block}.q p{margin:2px 0 10px;font-size:14px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+</style></head><body><main>
+<h1>Placeable lights</h1>
+<p>We already have a small Light tool, so this grows it: real shapes, no light through walls, and one way in for you and for agents. Try the yard, then answer the six questions at the end. The playground is built from your answers.</p>
+
+<h2>What is wrong today</h2>
+<div class="two"><figure><img src="img/today-kinds.jpg" alt="Four lights over dark ground at night: each a dot with a round pool under it"><figcaption>In the game: warm bulb, “fluorescent tube”, floodlight, “neon”. The tube and the neon are dots</figcaption></figure>
+<figure><img src="img/leak-on.jpg" alt="A compound wall at night. The wall is dark, the road in front of it is lit"><figcaption>In the game: the lamp is <b>behind</b> this wall. The wall stays dark but the road in front lights up</figcaption></figure></div>
+<p style="margin-top:16px">An agent has nothing to call, and entities have few light settings: street lamps a colour, masts, gates and fountains little more than on and off.</p>
+
+<h2>Try it</h2>
+<p>This is the look to aim for, worked out the slow, exact way. The game will use cheaper forms, compared against this.</p>
+<div class="yard"><div><canvas id="yard" role="img" aria-label="A night yard with a wall, a post and a box, lit by the light you choose"></canvas><p id="yard-note"></p>
+<div class="bar" id="presets"></div></div><div class="ctl" id="ctl"></div></div>
+
+<h2>What the sources say</h2>
+<div class="wrap"><table><tr><th>Question</th><th>Finding</th><th>For us</th></tr>
+<tr><td>Which shapes?</td><td>GTA V's models hold <a href="https://github.com/dexyfex/CodeWalker/blob/master/CodeWalker.Core/GameFiles/Resources/Drawable.cs">point, spot and capsule</a> (from a modding tool, not Rockstar)</td><td>Point, spot, tube, panel, disc</td></tr>
+<tr><td>How is a tube lit cheaply?</td><td>Take the point on it nearest the reflection: <a href="https://cgvr.informatik.uni-bremen.de/teaching/cg_literatur/Brian%20Karis%20-%20Real%20Shading%20in%20Unreal%20Engine%204,%202013%20Siggraph%20Course.pdf">Unreal's 2013 method</a>, no textures</td><td>Yes. Our ground has no texture slot left</td></tr>
+<tr><td>Shadows for many lights?</td><td>Call of Duty refreshes only <a href="https://www.activision.com/cdn/research/2017_DD_Rendering_of_COD_IW.pdf">4 to 8 local shadow maps</a> and keeps the still part</td><td>A small kept pool, High and Ultra</td></tr>
+<tr><td>Walls without shadows?</td><td>Each GTA V light carries <a href="https://github.com/dexyfex/CodeWalker/blob/master/CodeWalker.Core/GameFiles/Resources/Drawable.cs">one stop plane</a></td><td>Set by itself when you place a light on a wall</td></tr>
+<tr><td>Who owns a lamp's light?</td><td>GTA V: <a href="https://github.com/dexyfex/CodeWalker/blob/master/CodeWalker.Core/GameFiles/FileTypes/YmapFile.cs">the model</a>, shared by every copy. No source said who wins when a copy differs</td><td>The model, and a copy keeps only what you change on it</td></tr>
+<tr><td>What does Accra look like?</td><td>Orange pools beside blue-white points and dark gaps, <a href="https://commons.wikimedia.org/wiki/File:Osu_at_night.jpg">as over Osu</a></td><td>Presets near 2,000, 4,000 and 6,500 K, mixed</td></tr>
+<tr><td>Are the street lamps on?</td><td>Reporters found <a href="https://www.myjoyonline.com/millions-of-dollars-spent-on-accra-streetlighting-project-but-roads-remain-dark-at-night">most poles they saw unlit</a> in 13 assemblies, 2024</td><td>A share that work, for each road. Your call below</td></tr>
+</table></div>
+
+<h2>What you get when a light is selected</h2>
+<div class="wrap"><table><tr><th>Part</th><th>Controls</th></tr>
+<tr><td>In the view</td><td>Drag the reach, the beam's edges, a tube's ends, a panel's sides. Drag a target to aim. Look through the light; show it alone</td></tr>
+<tr><td>Light</td><td>25 Accra presets, shape, size, lumens, warmth or colour, reach, beam</td></tr>
+<tr><td>Behaviour</td><td>Steady, failing tube, flame, evening voltage dip, battery, generator; and the hours it is lit</td></tr>
+<tr><td>Limits</td><td>Stop plane, shadow, glow, beam in the air</td></tr>
+<tr><td>A list of lights</td><td>All of them in one table, many edited at once, and a view of how bright each spot is</td></tr>
+<tr><td>For agents</td><td>The same functions the panel uses: kinds, place, set, list, remove, measure, look. A wrong setting is refused with the reason</td></tr></table></div>
+
+<h2>What it costs</h2>
+<p>Nothing is timed yet: each row is measured in the playground before the game is touched. The number of lights drawn stays as it is today, so more placed lights never mean a slower frame.</p>
+<div class="wrap"><table><tr><th></th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr>
+<tr><td>Lights drawn (today, kept)</td><td>0</td><td>32 within 70 m</td><td>96 within 140 m</td><td>128 within 200 m</td></tr>
+<tr><td>Shapes</td><td>Your call</td><td>All, simple form</td><td>All</td><td>All, finer panels</td></tr>
+<tr><td>Stop planes</td><td>None</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Lights with shadows, to start</td><td>0</td><td>0</td><td>4</td><td>8</td></tr>
+<tr><td>Added memory, worked out</td><td>0</td><td>under 0.1 MB</td><td>about 8 MB</td><td>about 8 MB</td></tr></table></div>
+
+<h2>Turned down</h2>
+<p><b>A shadow for every light.</b> Call of Duty refreshes only a few each frame, and Cyberpunk 2077 a fixed number.</p>
+<p><b>three.js's own lights.</b> Its clustered and beam-pattern lights need its newer WebGPU renderer; ours is WebGL2.</p>
+<p><b>Mains hum flicker.</b> At 60 frames a second it would show as a false strobe.</p>
+
+<h2>Your calls</h2>
+<p>The first choice in each is my recommendation.</p>
+<div id="qs"></div><div class="bar"><button id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+<h2>Less certain</h2>
+<p>No Ghanaian source gave mounting heights, and almost none gave wattages, so the presets' heights, hours and flicker are estimates. I found nothing usable for chop bars, Jamestown, Makola, churches or beach bars at night: those need your eye.</p>
+<p>The full reports, with a link for each claim, are in <code>docs/research/placeable-lights/reports</code>.</p>
+</main>
+<script src="demo.js"></script>
+<script>
+const $=(i)=>document.getElementById(i),S=window.yardState||{},el=(t,p={})=>Object.assign(document.createElement(t),p);
+const base={type:0,lm:800,k:3000,colour:'',w:1.2,h:.6,inner:20,outer:40,tilt:90,off:.2,high:2.4,flicker:'steady',dot:false};
+const PRE={'Porch batten':{type:2,lm:2500,k:6200},'Warm bulb':{},'Kerosene lantern':{lm:60,k:1850,high:.7,off:1.4,flicker:'fire'},'Security flood':{type:1,lm:6000,k:6500,inner:35,outer:55,tilt:55,off:.3,high:2.9},'Gate canopy panel':{type:3,lm:4000,k:5000,off:1,high:2.9},'Red neon':{type:2,lm:500,colour:'#ff2030',w:2},'Failing tube':{type:2,lm:2500,k:6200,flicker:'tube'}};
+const TYPES=['Point','Spot','Tube','Panel','Disc'];
+const R=[['lm','Lumens',20,8000,10,'lm'],['k','Warmth',1500,7000,50,'K'],['w','Length or width',.1,4,.1,'m',s=>s.type>=2],['h','Height of panel',.1,2,.1,'m',s=>s.type===3],['outer','Beam, half angle',5,80,1,'°',s=>s.type===1],['tilt','Aims down',0,90,1,'°',s=>s.type===1||s.type>=3],['off','Off the wall',.05,3,.05,'m'],['high','Above the ground',.3,3.5,.1,'m']];
+let now='Porch batten';
+function ui(){
+  const c=$('ctl');c.replaceChildren();
+  const bar=(xs)=>{const b=el('div',{className:'bar'});for(const [t,on,f] of xs){const k=el('button',{textContent:t,onclick(){f();ui();window.yardDraw?.()}});k.setAttribute('aria-pressed',!!on);b.append(k)}c.append(b)};
+  bar(TYPES.map((t,i)=>[t,S.type===i,()=>{S.type=i;now=''}]));
+  if(S.type>=2)bar([['As a dot, today',S.dot,()=>S.dot=true],['Its real shape',!S.dot,()=>S.dot=false]]);
+  for(const [k,t,a,b,st,u,when] of R){if(when&&!when(S))continue;if(k==='k'&&S.colour)continue;const l=el('label'),v=el('span'),i=el('input',{type:'range',min:a,max:b,step:st,value:S[k]});const say=()=>v.textContent=`${+(+S[k]).toFixed(2)} ${u}`;say();
+    i.oninput=()=>{S[k]=+i.value;if(k==='outer')S.inner=S.outer*.6;say();window.yardDraw?.()};l.append(el('span',{textContent:t}),v,i);c.append(l)}
+  bar([['Shadows',S.shadow,()=>S.shadow=!S.shadow],['Glow',S.glow,()=>S.glow=!S.glow],['How bright, in colour',S.lux,()=>S.lux=!S.lux]]);
+  bar([['Steady','steady'],['Flame','fire'],['Failing tube','tube'],['Voltage dip','dip']].map(([t,f])=>[t,S.flicker===f,()=>S.flicker=f]));
+  $('presets').replaceChildren(...Object.keys(PRE).map(n=>{const b=el('button',{textContent:n,onclick(){Object.assign(S,base,PRE[n]);now=n;ui();window.yardDraw?.()}});b.setAttribute('aria-pressed',now===n);return b}));
+}
+Object.assign(S,base,PRE[now]);ui();window.yardDraw?.();
+const Q=[
+ ['leaks','How do we stop light going through walls?','Planes cost almost nothing; shadows look best but only a few lights can have them.',['Planes on all presets with lights, plus a few shadows on High and Ultra','Planes only','Shadows only, High and Ultra']],
+ ['entities','Where are an entity\'s lights edited?','For a street lamp, a bar, a shop, a car.',['Model editor for all copies, world editor for one copy','Model editor only','World editor only']],
+ ['low','What does Low get?','Low draws no local lights today, only the painted street light.',['The glow at the lamp only, no light cast','The 8 nearest lights, if they fit the frame','Nothing, as today']],
+ ['dead','How many street lamps are dead?','Most seen were unlit in 2024; a dark city is true but harder to play.',['Set for each road, three in four working to start','All working','As dark as reported']],
+ ['power','Power cuts by neighbourhood?','Lights would belong to a power area; generators and batteries stay lit.',['Store the area now, build cuts later','Build cuts in this round','Leave it out']],
+ ['scene','What stands in the playground?','It opens in seconds, with no city loaded.',['A night compound: porch, kiosk, wall, street lamp, one person, wet and dry ground','An empty yard with a wall and a box','One beach bar']]];
+const A={};
+for(const [id,t,why,os] of Q){const d=el('div',{className:'q'});d.append(el('b',{textContent:t}),el('p',{textContent:why}));const b=el('div',{className:'bar'});os.forEach((o,i)=>{const k=el('button',{textContent:o,onclick(){A[id]=i;mark()}});k.dataset.q=id;k.dataset.o=i;b.append(k)});d.append(b);$('qs').append(d)}
+const say=()=>'Placeable lights, my answers:\n'+Q.map(([id,t,,o])=>`- ${t} ${A[id]===undefined?'(not answered)':o[A[id]]}`).join('\n');
+function mark(){document.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',A[b.dataset.q]===+b.dataset.o));$('out').textContent=say();$('copy').textContent='Copy my answers'}
+mark();$('out').textContent='';
+$('rec').onclick=()=>{Q.forEach(([id])=>A[id]=0);mark()};
+$('copy').onclick=async()=>{$('out').textContent=say();try{await navigator.clipboard.writeText(say());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+</script></body></html>

@@ -73,7 +73,9 @@ const GROUND: Laying = {
         vec3 gM = mat3(modelMatrix) * vec3(0.0, g2.z * 0.5, 0.0);
         float gap = max(gM.y - g2.z * 0.5 - g0.x - 0.05, 0.0), lit = 1.0 - uNight;
         vec2 dir = g1.xy;
-        // (shorter up a slope, longer down one, as the shape is)
+        // (shorter up a slope, longer down one, as the shape is; none under a roof, where the length is given as less than nothing)
+        lit *= step(0.0, g1.z);
+        g1.z = abs(g1.z);
         float reach = min(g2.z * shadeReach(), g2.z * 2.2) * 0.5 * lit / clamp(1.0 + (g0.z - g0.x) / max(g1.z, 0.5) * shadeReach(), 0.6, 2.5);
         ${vehicle ? /* glsl */ `// (a narrow thing's, a bicycle's, is soft to its middle: a box's edge shows on it)
         vShape = vec2(g2.y < 0.25 ? 0.15 : 0.72, 0.6);
@@ -259,11 +261,13 @@ export class GameShade {
     return s;
   }
 
+  /** the player is under a roof: no shape along the sun's rays (src/game/game.ts) */
+  roof = false;
   /** a frame begins: none is there until it is put; `night`, 0 to 1, as the street's shadows go by it */
   begin(): void {
     if (this.warming && this.warming()) this.warming = null;
     this.on.fill(0);
-    this.shapes = this.mode > 1 && this.kit.shade!.night.value < 0.99 && castSun.value > 0.01;
+    this.shapes = this.mode > 1 && !this.roof && this.kit.shade!.night.value < 0.99 && castSun.value > 0.01;
   }
 
   /** The shadow of the thing at place `i` (a vehicle's slot, PEOPLE + a person's place, LOADS + a load's), drawn at `m`.
@@ -279,14 +283,15 @@ export class GameShade {
     const at = (j: number) => q[b + j] + (c[a + j] - q[b + j]) * f;
     r[t] = at(0) - y; r[t + 1] = at(1) - y; r[t + 2] = at(2) - y; r[t + 3] = at(3);
     // (the sun's way is the newest: it turns by nothing in a step)
-    r[t + 4] = c[a + 4]; r[t + 5] = c[a + 5]; r[t + 6] = at(6); r[t + 7] = at(7);
+    r[t + 4] = c[a + 4]; r[t + 5] = c[a + 5]; r[t + 6] = this.roof ? -at(6) : at(6); r[t + 7] = at(7);
     r[t + 8] = s.long; r[t + 9] = s.wide; r[t + 10] = s.tall;
     // under the shape, the patch is the light a body keeps off the ground it is on, gone as it leaves it; alone, it is
     // the shadow, softer the higher the thing is
     const gap = Math.max(0, m.elements[5] * s.tall * 0.5 - s.tall * 0.5 - r[t]);
     const e = Math.min(1, Math.max(0, (gap - 0.1) / 1.1));
     const dark = s.patch || c[a + 8] < 0 ? much * (this.mode > 1 ? 1 - e * e * (3 - 2 * e) : 1 / (1 + 0.35 * gap)) : 0;
-    r[t + 11] = dark + 2 * Math.round(much * 64);
+    // (under a roof it is all the shadow there is, from lamps all over the ceiling)
+    r[t + 11] = (this.roof && (this.mode > 1 || this.kit.shade!.night.value > 0.5) ? Math.min(1.95, dark * 1.95) : dark) + 2 * Math.round(much * 64);
     // (on a bed the sea may stand over, before Low's and Medium's sheet, src/render/water/plainSea.ts: it lay on the foam over a swimmer)
     const order = at(0) < SHORE ? 10.5 : 19;
     let what = 0;

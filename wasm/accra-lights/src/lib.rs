@@ -20,7 +20,13 @@
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
+pub mod fittings;
 pub mod lamps;
+pub mod placed;
+mod shadows;
+pub mod street;
+
+use placed::EXT;
 
 /// floats a light record (src/render/lights/records.ts keeps the same layout):
 ///   0-2 position, 3 range (m: the light is nothing beyond it)
@@ -64,6 +70,22 @@ pub const O_LIGHT: usize = O_TILE + TILES * 4;
 pub const O_RETRO: usize = O_LIGHT + MAX_OUT * 16;
 pub const RETRO: usize = 4;
 pub const WORDS: usize = O_RETRO + RETRO * 12;
+/// then, for a page that has the shapes on (`set_shapes`), two vec4 a light: its long axis (view space) and half its length;
+/// its stop plane (view space, lit where n.p >= w). The game's shaders do not declare them
+pub const O_EXT: usize = WORDS;
+/// (and after them the rooms near the eye with their bounced light, written on the page: src/render/lights/bounce.ts)
+pub const WORDS_ALL: usize = O_EXT + MAX_OUT * 8 + 4 + 8 * 20;
+/// in the block's flags (never in a record's): this light has the two vec4, its shape in two bits, its shadow's first
+/// tile in five (0: none)
+pub const F_EXT: u32 = 64;
+pub const SHAPE_SHIFT: u32 = 7;
+pub const TILE_SHIFT: u32 = 9;
+/// its lit face is drawn
+pub const F_BODY: u32 = 1 << 14;
+/// a road lamp's beam (placed.rs `road`)
+pub const F_ROAD: u32 = 1 << 15;
+/// it has a stop plane (the shader reads the plane only then)
+pub const F_PLANE: u32 = 1 << 16;
 /// the camera block the page writes before `frame`: view matrix (0-15, column-major), camera position (16-18), tan of
 /// half the vertical field of view (19), aspect (20), near (21), far (22), lights at most (23), radius (24), night (25),
 /// light units to the scene's (26), the drawing buffer's width and height (27, 28), the signals' clock and amber (29,
@@ -105,6 +127,17 @@ pub struct Lights {
     buckets: Vec<Vec<u32>>,
     stamp: Vec<u32>,
     frame_no: u32,
+    /// beside each static record, EXT floats (placed.rs); all zero for a plain light
+    ext: Vec<f32>,
+    shapes: bool,
+    /// s and hours of the day, for how lights burn and when they are lit
+    time: f32,
+    hour: f32,
+    shadows: shadows::Pool,
+    /// the lamps themselves, on a page that draws them (`set_lamps`)
+    fit: fittings::Fittings,
+    /// `lux_at`: key and lux of the lights that give the most
+    lux: Vec<f32>,
     dyn_buf: Vec<f32>,
     cam: Vec<f32>,
     out: Vec<u32>,
@@ -156,9 +189,16 @@ impl Lights {
             buckets,
             stamp: vec![0; BUCKETS],
             frame_no: 0,
+            ext: Vec::with_capacity(4096 * EXT),
+            fit: fittings::Fittings::default(),
+            shapes: false,
+            time: 0.0,
+            hour: 20.0,
+            shadows: shadows::Pool::default(),
+            lux: Vec::with_capacity(17),
             dyn_buf: vec![0.0; DYN_CAP * REC],
             cam: vec![0.0; CAM],
-            out: vec![0; WORDS],
+            out: vec![0; WORDS_ALL],
             cand: Vec::with_capacity(CAND_CAP),
             looked: 0,
             kept: 0,
@@ -179,12 +219,14 @@ impl Lights {
                 Some(s) => s as usize,
                 None => {
                     self.recs.extend_from_slice(&[0.0; REC]);
+                    self.ext.extend_from_slice(&[0.0; EXT]);
                     self.slot_bucket.push(0);
                     self.alive.push(false);
                     self.alive.len() - 1
                 }
             };
             self.recs[slot * REC..slot * REC + REC].copy_from_slice(r);
+            self.ext[slot * EXT..slot * EXT + EXT].fill(0.0);
             let b = bucket_of(r[0], r[2]);
             self.slot_bucket[slot] = b as u32;
             self.alive[slot] = true;
@@ -194,7 +236,77 @@ impl Lights {
         self.owners.insert(owner, slots);
     }
 
+    /// an owner's lights from what the editor set (placed.rs DEF floats a light), replacing what it had
+    pub fn set_placed(&mut self, owner: u32, defs: &[f32]) {
+        let n = defs.len() / placed::DEF;
+        let (mut recs, mut ext) = (vec![0.0; n * REC], vec![0.0; n * EXT]);
+        for i in 0..n {
+            placed::records(&defs[i * placed::DEF..(i + 1) * placed::DEF], &mut recs[i * REC..(i + 1) * REC], &mut ext[i * EXT..(i + 1) * EXT]);
+        }
+        self.set_owner(owner, &recs);
+        if let Some(slots) = self.owners.get(&owner) {
+            for (i, &s) in slots.iter().enumerate() {
+                self.ext[s as usize * EXT..(s as usize + 1) * EXT].copy_from_slice(&ext[i * EXT..(i + 1) * EXT]);
+                if self.fit.on {
+                    let d = &defs[i * placed::DEF..(i + 1) * placed::DEF];
+                    self.fit.set(owner, d, &ext[i * EXT..(i + 1) * EXT], &recs[i * REC..(i + 1) * REC], s);
+                    // (a lamp has its own lit glass)
+                    if d[33] > 0.5 { self.ext[s as usize * EXT + 18] = 0.25; }   // (its lamp has its own glass: no plain lit body, but the glow knows it)
+                }
+            }
+        }
+    }
+    /// the shapes, stop planes, behaviours and shadows on: `tiles` in the shadow atlas (0: no shadows), `lights` with a
+    /// shadow at most, `redraws` of them drawn again a frame at most
+    pub fn set_shapes(&mut self, on: bool, tiles: usize, lights: usize, redraws: usize) {
+        self.shapes = on;
+        self.shadows.set(tiles, lights, redraws);
+    }
+    /// the lamps are drawn (before any light is set)
+    pub fn set_lamps(&mut self, on: bool) { self.fit.on = on; }
+    /// after the camera and the clock: this frame's lamps (fittings.rs `Fittings::frame`)
+    pub fn lamps(&mut self, cap: usize, reach: f32) -> u32 { self.fit.frame(&self.cam, cap, reach, &self.recs, &self.ext, self.time, self.hour) }
+    pub fn lamps_known(&self) -> u32 { self.fit.known }
+    pub fn lamps_torch(&self) -> bool { self.fit.torch }
+    pub fn lamp_rows(&self) -> *const f32 { self.fit.rows.as_ptr() }
+    pub fn lamp_glow(&self) -> *const f32 { self.fit.glow.as_ptr() }
+    pub fn lamp_count(&self) -> u32 { (self.fit.glow.len() / 4) as u32 }
+    pub fn lamp_list(&self) -> *const f32 { self.fit.list.as_ptr() }
+    pub fn lamp_runs(&self) -> *const u32 { self.fit.runs.as_ptr() }
+    pub fn lamp_origin(&self) -> *const f32 { self.fit.origin.as_ptr() }
+    pub fn clock(&mut self, time: f32, hour: f32) {
+        self.time = time;
+        self.hour = hour;
+    }
+    /// something that throws a shadow moved within r of here
+    pub fn shadow_touch(&mut self, x: f32, y: f32, z: f32, r: f32) { self.shadows.touch([x, y, z], r); }
+    /// the views to draw into the atlas before this frame's scene: shadows::JOB floats each
+    pub fn jobs_ptr(&self) -> *const f32 { self.shadows.jobs.as_ptr() }
+    pub fn jobs(&self) -> u32 { (self.shadows.jobs.len() / shadows::JOB) as u32 }
+    /// candela straight ahead of a light of this type (placed.rs DEF) with so many lumens
+    pub fn candela(&self, kind: u32, lumens: f32, full: f32, gone: f32) -> f32 { lumens * placed::cd_per_lm(kind, full, gone) }
+    pub fn words_all(&self) -> u32 { WORDS_ALL as u32 }
+
+    /// The light at a place on a surface facing n, nothing in the way: the total (lux), then the eight lights that give the
+    /// most, key and lux each. For the editor and the agents, on a click, never a frame
+    pub fn lux_at(&mut self, x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32, night: bool) -> Vec<f32> {
+        let mut top: Vec<(f32, f32)> = Vec::new();
+        let mut sum = 0.0;
+        for s in (0..self.alive.len()).filter(|&s| self.alive[s]) {
+            let (r, e) = (&self.recs[s * REC..(s + 1) * REC], &self.ext[s * EXT..(s + 1) * EXT]);
+            if !placed::lit(e, r[14] as u32, night, self.hour) { continue; }
+            let l = placed::lux(r, e, [x, y, z], [nx, ny, nz]);
+            if l > 0.0 { sum += l; top.push((e[16], l)); }
+        }
+        top.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+        self.lux.clear();
+        self.lux.push(sum);
+        for (k, l) in top.iter().take(8) { self.lux.extend_from_slice(&[*k, *l]); }
+        self.lux.clone()
+    }
+
     pub fn remove_owner(&mut self, owner: u32) {
+        self.fit.remove(owner);
         if let Some(slots) = self.owners.remove(&owner) {
             for s in slots {
                 let b = self.slot_bucket[s as usize] as usize;
@@ -277,12 +389,13 @@ impl Lights {
         // one light's test and score; pushes a candidate
         #[inline]
         fn consider(
-            r: &[f32], idx: u32, cam: (f32, f32, f32), radius: f32, night: bool, sig: (f32, f32), near: f32, far: f32, px: f32, py: f32,
+            r: &[f32], ext: Option<(&[f32], f32)>, idx: u32, cam: (f32, f32, f32), radius: f32, night: bool, sig: (f32, f32), near: f32, far: f32, px: f32, py: f32,
             to_view: &dyn Fn(f32, f32, f32) -> (f32, f32, f32), cand: &mut Vec<Cand>,
         ) {
             let flags = r[14] as u32;
-            if !night && flags & F_NIGHT != 0 {
-                return;
+            match ext {
+                Some((e, hour)) => if !placed::lit(e, flags, night, hour) { return; },
+                None => if !night && flags & F_NIGHT != 0 { return; },
             }
             if flags & F_SIGNAL != 0 {
                 // (as the street program lights the lens: src/render/kit/streetMaterial.ts)
@@ -370,7 +483,8 @@ impl Lights {
                 for &s in &self.buckets[b] {
                     looked += 1;
                     let r = &self.recs[s as usize * REC..s as usize * REC + REC];
-                    consider(r, s, cam, radius, night, sig, near, far, px, py, &to_view, &mut self.cand);
+                    let e = if self.shapes { Some((&self.ext[s as usize * EXT..s as usize * EXT + EXT], self.hour)) } else { None };
+                    consider(r, e, s, cam, radius, night, sig, near, far, px, py, &to_view, &mut self.cand);
                 }
             }
         }
@@ -381,7 +495,7 @@ impl Lights {
         for j in 0..n_dyn {
             looked += 1;
             let r = &self.dyn_buf[j * REC..j * REC + REC];
-            consider(r, DYN_BIT | j as u32, cam, radius, night, sig, near, far, px, py, &to_view, &mut self.cand);
+            consider(r, None, DYN_BIT | j as u32, cam, radius, night, sig, near, far, px, py, &to_view, &mut self.cand);
         }
         self.looked = looked;
 
@@ -393,6 +507,9 @@ impl Lights {
         self.cand.sort_unstable_by(|a, b| a.z0.partial_cmp(&b.z0).unwrap_or(core::cmp::Ordering::Equal));
         let n = self.cand.len();
         self.kept = n as u32;
+        if self.shapes {
+            self.shadows.pick(self.cand.iter().filter(|c| c.idx & DYN_BIT == 0).map(|c| (c.score, c.idx as usize)), &self.recs, &self.ext);
+        }
 
         // the block
         let out = &mut self.out;
@@ -441,7 +558,9 @@ impl Lights {
             let (lx, ly, lz) = to_view(r[0], r[1], r[2]);
             let (dx, dy, dz) = dir_view(r[4], r[5], r[6]);
             let flags = r[14] as u32;
-            let k = units * cd.weight;
+            let mut k = units * cd.weight;
+            let e = if self.shapes && cd.idx & DYN_BIT == 0 { Some(&self.ext[cd.idx as usize * EXT..(cd.idx as usize + 1) * EXT]) } else { None };
+            if let Some(e) = e { k *= placed::burn(e, self.time, self.hour); }
             out[o] = f(lx); out[o + 1] = f(ly); out[o + 2] = f(lz); out[o + 3] = f(r[3]);
             out[o + 4] = f(dx); out[o + 5] = f(dy); out[o + 6] = f(dz);
             out[o + 8] = f(r[8] * k); out[o + 9] = f(r[9] * k); out[o + 10] = f(r[10] * k);
@@ -466,6 +585,27 @@ impl Lights {
                 out[o + 7] = f(0.0);
                 out[o + 11] = f(1.0);
             }
+            if let Some(e) = e {
+                let (shape, tile) = (e[0] as u32, self.shadows.tile_of(e[16]));
+                let plane = e[6] * e[6] + e[7] * e[7] + e[8] * e[8] > 0.5;
+                let body = if e[18] > 0.5 { F_BODY } else { 0 } | if e[19] > 0.5 { F_ROAD } else { 0 } | if plane { F_PLANE } else { 0 };
+                if shape > 0 || plane || tile > 0 || e[18] > 0.1 || body > 0 {
+                    let (a, p, q) = (dir_view(e[1], e[2], e[3]), dir_view(e[6], e[7], e[8]), O_EXT + i * 8);
+                    // (n.(V p) = n.p + n.t in view space: the plane's place moves with the camera)
+                    let w = if plane { e[9] + p.0 * v[12] + p.1 * v[13] + p.2 * v[14] } else { -1.0 };
+                    for (k, x) in [a.0, a.1, a.2, e[4], p.0, p.1, p.2, w].iter().enumerate() { out[q + k] = f(*x); }
+                    out[o + 14] = f((flags | F_EXT | shape << SHAPE_SHIFT | tile << TILE_SHIFT | body) as f32);
+                    // (a panel's softening word holds half its height)
+                    if shape > 1 { out[o + 12] = f(e[5]); }
+                    // (a shape has no cone: the square of how far off it counts as a point, eight times its size)
+                    if shape > 0 { let s = 8.0 * if shape > 1 { e[4].max(e[5]) } else { e[4] }; out[o + 11] = f(s * s); }
+                }
+            }
+        }
+        if self.shapes {
+            // (world east in view space: with up, the frame an all-round light's six shadow views are laid in)
+            let x = dir_view(1.0, 0.0, 0.0);
+            out[12] = f(x.0); out[13] = f(x.1); out[14] = f(x.2);
         }
         // ---- the lamps nearest the eye, in view space (nearest first): position, 1 / tan(vertical spread); the way it
         // points, 1 / tan(spread); its colour, tan(aim). Its own range is left out: a sign 100 m off still shows
@@ -668,5 +808,67 @@ mod tests {
             // the one kept is the lens shown: green, amber, red by its colour slot (all the same here: count only)
             let _ = want;
         }
+    }
+}
+
+/// The face of a mesh nearest a place, within so far of it: its nearest point and its normal turned to the place's side (six
+/// numbers; none: nothing that near). What a lamp of a model is fixed to, in the model editor (src/editor/model/lights.tsx)
+#[wasm_bindgen]
+pub fn nearest_face(pos: &[f32], idx: &[u32], x: f64, y: f64, z: f64, within: f64) -> Vec<f64> {
+    let p = [x, y, z];
+    let v = |i: u32| { let k = i as usize * 3; [pos[k] as f64 - p[0], pos[k + 1] as f64 - p[1], pos[k + 2] as f64 - p[2]] };
+    let (mut best, mut out) = (within * within, Vec::new());
+    for t in idx.chunks_exact(3) {
+        let (a, b, c) = (v(t[0]), v(t[1]), v(t[2]));
+        // (its box out of reach: most of them)
+        if (0..3).any(|k| a[k].min(b[k]).min(c[k]) > within || a[k].max(b[k]).max(c[k]) < -within) { continue; }
+        let q = nearest_on(a, b, c);
+        let d = dot(q, q);
+        if d >= best { continue; }
+        let n = cross(sub(b, a), sub(c, a));
+        let l = dot(n, n).sqrt();
+        if l < 1e-12 { continue; }
+        let s = if dot(n, q) > 0.0 { -l } else { l };
+        best = d;
+        out = vec![q[0] + p[0], q[1] + p[1], q[2] + p[2], n[0] / s, n[1] / s, n[2] / s];
+    }
+    out
+}
+type P3 = [f64; 3];
+fn dot(a: P3, b: P3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+fn sub(a: P3, b: P3) -> P3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+fn cross(a: P3, b: P3) -> P3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
+fn along(a: P3, d: P3, t: f64) -> P3 { [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t] }
+/// the point of a triangle nearest the origin (Ericson, Real-Time Collision Detection 5.1.5)
+fn nearest_on(a: P3, b: P3, c: P3) -> P3 {
+    let (ab, ac) = (sub(b, a), sub(c, a));
+    let (d1, d2) = (-dot(ab, a), -dot(ac, a));
+    if d1 <= 0.0 && d2 <= 0.0 { return a; }
+    let (d3, d4) = (-dot(ab, b), -dot(ac, b));
+    if d3 >= 0.0 && d4 <= d3 { return b; }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 { return along(a, ab, d1 / (d1 - d3)); }
+    let (d5, d6) = (-dot(ab, c), -dot(ac, c));
+    if d6 >= 0.0 && d5 <= d6 { return c; }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 { return along(a, ac, d2 / (d2 - d6)); }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0 { return along(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))); }
+    let k = 1.0 / (va + vb + vc);
+    along(along(a, ab, vb * k), ac, vc * k)
+}
+#[cfg(test)]
+mod face_tests {
+    use super::nearest_face;
+    #[test]
+    fn a_lamp_finds_what_it_is_on() {
+        // (a floor at 0 and a ceiling at 3, both wound the same way: each faces the lamp)
+        let pos: Vec<f32> = [0.0f32, 3.0].iter().flat_map(|&h| [-5.0, h, -5.0, 5.0, h, -5.0, 0.0, h, 5.0]).collect();
+        let idx = [0u32, 1, 2, 3, 4, 5];
+        let up = nearest_face(&pos, &idx, 0.0, 0.2, 0.0, 0.35);
+        assert!((up[1]).abs() < 1e-9 && up[4] > 0.99, "{up:?}");
+        let down = nearest_face(&pos, &idx, 0.0, 2.9, 0.0, 0.35);
+        assert!((down[1] - 3.0).abs() < 1e-9 && down[4] < -0.99, "{down:?}");
+        assert!(nearest_face(&pos, &idx, 0.0, 1.5, 0.0, 0.35).is_empty());
     }
 }

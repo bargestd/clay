@@ -54,3 +54,33 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0f; }
 body.pg-wide #gr-lines { width: 100%; }
 body.pg-wide #pg-note { max-width: calc(100% - 28px); }
 #pg-note:empty { display: none; }
+/* (the mall's page: the shops and places to go to) */
+.mall-find { display: flex; flex-direction: column; gap: 6px; }
+.clay .mall-find input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 6px; background: rgba(0, 0, 0, .28); color: var(--text-strong); font: inherit; font-size: 12.5px; }
+.clay .mall-find input:focus-visible { outline: 1px solid var(--accent); }
+.mall-list { max-height: 264px; overflow-y: auto; border-radius: 6px; background: rgba(0, 0, 0, .16); }
+.clay .mall-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; height: auto; min-height: 25px; padding: 4px 9px; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.clay .mall-list button b { font-weight: 500; color: var(--text-strong); white-space: nowrap; }
+.clay .mall-list button span { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clay .mall-list button:is(:hover, .at) { background: var(--glass-hi); }
+.clay .mall-list button.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+/* (every sound of the mall: play, right, wrong) */
+.mall-sounds h4 { margin: 10px 0 3px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.mall-sounds section > div { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.mall-sounds section > div:hover { background: var(--glass-hi); }
+.mall-sounds section > div.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.clay .mall-sounds button { height: 27px; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.clay .mall-sounds button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.clay .mall-sounds .play { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; text-align: left; color: var(--text-strong); }
+.mall-sounds .play svg { flex: none; }
+.mall-sounds .play b { font-weight: 500; white-space: nowrap; }
+.mall-sounds .play span { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clay .mall-sounds .use { flex: none; width: 44px; font-size: 11px; }
+.clay .mall-sounds .use[aria-pressed=true] { color: var(--accent); font-weight: 600; }
+.clay .mall-sounds :is(.good, .bad) { flex: none; display: grid; place-items: center; width: 25px; }
+.clay .mall-sounds .good[aria-pressed=true] { color: #69c98a; background: #69c98a26; }
+.clay .mall-sounds .bad[aria-pressed=true] { color: #ef7d6c; background: #ef7d6c26; }
+.mall-sounds > p { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 2px; font-size: 12px; }
+.mall-sounds a { color: var(--muted); margin-left: auto; }
+.clay .mall-sounds .copy { padding: 0 10px; background: var(--glass-hi); color: var(--text-strong); }
+.mall-list p { margin: 0; padding: 8px 9px; color: var(--muted); font-size: 12px; }

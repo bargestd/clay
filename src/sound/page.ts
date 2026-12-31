@@ -33,4 +33,10 @@ export const pageSound = {
     // (its side: along the eye's own x axis)
     out.shot(big < 1 ? SH.plop : SH.splash, s, d, (dx * m[0] + dy * m[1] + dz * m[2]) / d, seed >>> 8, 0, big < 1 ? big : big - 1);
   },
+  /** a thing knocked, slid or broken (src/mall/loose.ts) at a place in the axes `eye` stands in: `set` of the materials' sounds (wasm/accra-phys matter/table.rs), the harder ones, its pitch */
+  knock(eye: Camera, x: number, y: number, z: number, set: number, loud: number, hard: boolean, pitch: number): void {
+    if (!out || !spare.one(performance.now() / 1000)) return;
+    const m = eye.matrixWorld.elements, dx = x - m[12], dy = y - m[13], dz = z - m[14], d = Math.max(0.6, Math.hypot(dx, dy, dz)); seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    out.shot(SH.matter + set, loud, d * 0.45, Math.max(-1, Math.min(1, (dx * m[0] + dy * m[1] + dz * m[2]) / d)), seed >>> 8, 0, pitch + (hard ? 10 : 0));
+  },
 };

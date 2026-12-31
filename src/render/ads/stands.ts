@@ -26,8 +26,7 @@ import init, { Ads } from '../../wasm/ads/accra_ads.js';
 import { loadKtx2 } from '../ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../materials';
 import { memory } from '../../stream/memory';
-import { warmPrograms } from '../warm';
-import { viewCull } from '../viewCull';
+import { CopyStore } from '../../core/scene/copies';
 import { broken } from '../../game/broken';
 import { ADS } from './catalogue';
 import type { LocalLights } from '../lights';
@@ -139,7 +138,7 @@ function standMaterial(shared: SharedUniforms, alb: THREE.Texture, nrm: THREE.Te
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         vec3 adP = position;
         adShape(adP, objectNormal);`)
-      .replace('#include <begin_vertex>', `vec3 transformed = adP;
+      .replace('#include <begin_vertex>', `vec3 transformed = adP; /* core: room 12 */
         vUvA = uv; vB = aB; vCrop = aCrop; vPic = aPic.xyz; vFP = adP;
         vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`)
       .replace('#include <color_vertex>', `#include <color_vertex>
@@ -249,25 +248,19 @@ function parse(buf: ArrayBuffer): { geoms: THREE.BufferGeometry[]; metas: Meta[]
   return { geoms, metas };
 }
 
+/** the instance's floats as the shader has them */
+const OWN: Record<string, [number, number]> = { aSize: [0, 4], aCrop: [4, 4], aPic: [8, 4] };
+const casts = (k: number): boolean => k < NP && !SMALL.has(PIECES[k]) && !NO_SHADOW.has(PIECES[k]);
+
 export class AdStands {
-  readonly group = new THREE.Group();
-  /** pieces in the buffers now: near, far */
-  readonly shown = [0, 0];
+  private readonly store = new CopyStore('adstands', { own: INST, step: REFRESH, up: true, chosen: true });
+  readonly group = this.store.group;
   private kept: Ads | null = null;
-  private mem: WebAssembly.Memory | null = null;
   private readonly early = new Map<number, Float32Array | null>();
   private readonly earlyStands = new Map<number, Float32Array>();
-  /** level x PIECES + piece */
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(LEVELS * NP).fill(null);
   private geoms: THREE.BufferGeometry[] = [];
   private mat: THREE.MeshStandardMaterial | null = null;
   private depth: THREE.MeshDepthMaterial | null = null;
-  private readonly view = new Float32Array(33);
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity; private lastZ = Infinity;
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null = null;
   /** the pieces' constants (ads.bin's json), for the editor's boxes */
   metas: Meta[] = [];
   /** the placed stands as the game's collision takes them (src/workers/game.worker.ts adsInto), and its version */
@@ -286,7 +279,6 @@ export class AdStands {
 
   /** `near`: Quality.adStands (m of the big pieces' near level); `size`: Quality.adPictures (px) */
   constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly near: number, private readonly size: number) {
-    this.group.name = 'adstands';
     scene.add(this.group);
     broken.onChange(() => {
       if (!this.kept) return;
@@ -296,7 +288,7 @@ export class AdStands {
       for (let i = 0, j = 0; i < k.length; i += 6, j += 2) if (k[i + 5] === 1) { xy[j] = k[i]; xy[j + 1] = k[i + 1]; }
       this.kept.set_gone(xy);
       for (const key of this.keys) this.sendLights(key);
-      this.dirty = true;
+      this.store.touch();
     });
   }
 
@@ -307,7 +299,6 @@ export class AdStands {
       loadKtx2(renderer, ['albedo', 'normal', 'orm'].map((k) => `${TEX_ROOT}stands_${k}.ktx2`), { color: [true, false, false], aniso: 4, repeat: true }),
       loadKtx2(renderer, [`${TEX_ROOT}ads_${this.size}.ktx2`], { color: [true], aniso: 8 }),
     ]);
-    this.mem = out.memory;
     const { geoms, metas } = parse(geo);
     this.geoms = geoms; this.metas = metas;
     const arch = new Float32Array(NP * ARCH);
@@ -317,22 +308,17 @@ export class AdStands {
         (m.lo[1] + m.hi[1]) / 2, m.hi[1], SMALL.has(m.name) ? 1 : 0], k * ARCH);
     });
     const boards = ADS.map((a, k) => (a.kind === 'billboard' ? k : -1)).filter((k) => k >= 0);
-    this.kept = new Ads(arch, new Float32Array(ADS.map((a) => a.aspect)), new Float32Array(boards));
+    const kept = this.kept = new Ads(arch, new Float32Array(ADS.map((a) => a.aspect)), new Float32Array(boards));
     memory.add('adstands', st.gpuBytes + pc.gpuBytes + 2 * geo.byteLength);
     this.mat = standMaterial(this.shared, st.textures[0], st.textures[1], st.textures[2], pc.textures[0]);
     this.depth = depthMaterial();
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    // (one of the near head: the material's program, and its shadow program with it cast)
-    const w = this.make(0, 1);
-    w.setMatrixAt(0, zero);
-    w.count = 1;
-    w.visible = true;
-    this.warmed = warmPrograms(this.group, [w], true);
+    // (near: the big pieces cast with the props; the small ones and the far level none)
+    for (let k = 0; k < NP * LEVELS; k++) this.store.mesh({ geometry: this.geomOf(k), material: this.mat, depth: this.depth, name: 'props', casts: casts(k), own: OWN });
     for (const [k, p] of this.early) { this.kept.set(k, p ?? new Float32Array(0)); this.sendLights(k); }
     this.early.clear();
     for (const [k, r] of this.earlyStands) { this.kept.set_stands(k, r); this.sendLights(k); }
     this.earlyStands.clear();
-    this.dirty = true;
+    this.store.chooseBy(kept, out.memory, (view, p) => kept.select(view, p.x, p.y, p.z, this.near, FAR, this.near * SMALL_NEAR, FAR_SMALL));
   }
 
   /** the bus shelters' posters (src/render/shelters.ts setAds): SHELTER_CAMPAIGNS x 6 layers, at the pictures' size up
@@ -344,28 +330,18 @@ export class AdStands {
     return t.textures[0];
   }
 
-  private mesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('adstands', old.instanceMatrix.count * 112); }
-    const m = this.make(k, cap);
-    memory.add('adstands', cap * 112);
-    this.meshes[k] = m;
-    this.group.add(m);
-    return m;
-  }
+  /** piece and level `k` (level x PIECES + piece) */
+  private geomOf(k: number): THREE.BufferGeometry { return this.geoms[(k % NP) * 2 + ((k / NP) | 0)]; }
 
-  /** an instanced mesh of piece and level `k` (level x PIECES + piece) for `cap` instances: the piece's geometry shared,
-   *  its instance buffers its own */
+  /** an instanced mesh of piece `k` for `cap` knocked-down ones: the piece's geometry shared, its instance buffers its own */
   private make(k: number, cap: number): THREE.InstancedMesh {
-    const src = this.geoms[k % NP * 2 + ((k / NP) | 0)];
+    const src = this.geomOf(k);
     const g = new THREE.BufferGeometry();
     for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
     g.setIndex(src.getIndex());
     g.boundingSphere = src.boundingSphere;
     const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * INST), INST).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aSize', new THREE.InterleavedBufferAttribute(ib, 4, 0));
-    g.setAttribute('aCrop', new THREE.InterleavedBufferAttribute(ib, 4, 4));
-    g.setAttribute('aPic', new THREE.InterleavedBufferAttribute(ib, 4, 8));
+    for (const [n, [from, size]] of Object.entries(OWN)) g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, size, from));
     g.userData.inst = ib;
     const m = new THREE.InstancedMesh(g, this.mat!, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -374,8 +350,7 @@ export class AdStands {
     m.frustumCulled = false;
     m.matrixAutoUpdate = false;
     m.name = 'props';
-    // (near: the big pieces cast with the props; the small ones and the far level none)
-    m.castShadow = k < NP && !SMALL.has(PIECES[k]) && !NO_SHADOW.has(PIECES[k]);
+    m.castShadow = casts(k);
     m.customDepthMaterial = this.depth!;
     return m;
   }
@@ -383,14 +358,14 @@ export class AdStands {
   /** a road chunk's furniture (Props.set's array), or null: its rule billboards and street lights' signs */
   set(chunkKey: number, props: Float32Array | null): void {
     if (!this.kept) { this.early.set(chunkKey, props); return; }
-    if (this.kept.set(chunkKey, props ?? new Float32Array(0))) this.dirty = true;
+    if (this.kept.set(chunkKey, props ?? new Float32Array(0))) this.store.touch();
     this.sendLights(chunkKey);
   }
 
   /** stands of their own (STAND floats each: wasm/accra-ads), all of a group each time under its key */
   setStands(key: number, recs: Float32Array): void {
     if (!this.kept) { this.earlyStands.set(key, recs); return; }
-    if (this.kept.set_stands(key, recs)) this.dirty = true;
+    if (this.kept.set_stands(key, recs)) this.store.touch();
     this.sendLights(key);
   }
 
@@ -416,7 +391,7 @@ export class AdStands {
    *  where it stood (its size and more: wasm/accra-phys lib.rs knock_loose), and the stands' crate makes that stand at
    *  its foot once (`loose`); each frame its pieces are placed by the body's matrix. Null before the stands are in. */
   debrisMesh(cap: number): THREE.Object3D | null {
-    if (!this.kept || !this.mem) return null;
+    if (!this.kept) return null;
     const g = new THREE.Group();
     g.name = 'adstands-loose';
     const parts: THREE.InstancedMesh[] = [];
@@ -459,42 +434,10 @@ export class AdStands {
     return g;
   }
 
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-  }
+  setShown(on: boolean): void { this.store.setShown(on); }
 
-  /** once a frame: the camera (three's axes); a refresh only when due */
-  update(p: THREE.Vector3): void {
-    if (this.warmed?.()) this.warmed = null;
-    const kept = this.kept;
-    if (!kept || !this.mem) return;
-    if (!this.dirty && Math.abs(p.x - this.lastX) < REFRESH && Math.abs(p.z - this.lastZ) < REFRESH && Math.abs(p.y - this.lastY) < REFRESH
-      && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = p.x; this.lastY = p.y; this.lastZ = p.z;
-    this.cullVersion = viewCull.version;
-    viewCull.pack(this.view, 0);
-    kept.select(this.view, p.x, p.y, p.z, this.near, FAR, this.near * SMALL_NEAR, FAR_SMALL);
-    const buf = this.mem.buffer;
-    this.shown[0] = this.shown[1] = 0;
-    for (let k = 0; k < NP * LEVELS; k++) {
-      const n = kept.count(k);
-      let m = this.meshes[k];
-      if (n && (!m || n > m.instanceMatrix.count)) m = this.mesh(k, Math.max(16, Math.ceil(n * 1.5)));
-      if (!m) continue;
-      m.count = n;
-      m.visible = this.visible && n > 0;
-      this.shown[(k / NP) | 0] += n;
-      if (!n) continue;
-      (m.instanceMatrix.array as Float32Array).set(new Float32Array(buf, kept.mats_ptr(k), n * 16));
-      const ib = m.geometry.userData.inst as THREE.InstancedInterleavedBuffer;
-      (ib.array as Float32Array).set(new Float32Array(buf, kept.insts_ptr(k), n * INST));
-      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
-      ib.clearUpdateRanges(); ib.addUpdateRange(0, n * INST); ib.needsUpdate = true;
-    }
-  }
-
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; return n; }
+  /** pieces in the lists now: near, far */
+  get shown(): number[] { return this.kept ? [0, 1].map((l) => this.store.counts(PIECES.map((_, p) => l * NP + p))) : [0, 0]; }
+  get draws(): number { return this.store.draws; }
   get total(): number { return this.kept?.total() ?? 0; }
 }

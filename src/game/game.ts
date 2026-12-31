@@ -87,8 +87,10 @@ export interface GameOptions {
   rail?: () => { version: number; solid(): Float32Array; gates(): Float64Array | null } | null;
   /** its trains near the player (src/rail/city.ts): solid, the one the player is on, and told what vehicle ran into one */
   trains?: () => { solid(now?: boolean): { r: Float64Array; aboard: number } | null; struck(i: number, kg: number, met: number): void } | null;
-  /** a button pressed on foot, before the physics has it: what is left of them (src/rail/play.ts) */
-  presses?: (bits: number) => number;
+  /** the mall's inside (src/mall/city.ts): its shut shops' shutters, solid to the game; and what the player does in it (src/mall/play.ts) */
+  mall?: () => { version: number; solid(): Float32Array; movers(): Float64Array | null } | null;
+  /** `hands`: the hands' buttons (held, just pressed), what is left of them for the hands */
+  mallPlay?: { presses(bits: number): number; hands(held: number, pressed: number): boolean; roofed(): boolean };
   /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
   trade?: () => { version: number; cityVersion: number; solid(): Float32Array; citySolid(x0: number, y0: number, x1: number, y1: number): Float32Array; knocked(x: number, y: number): void } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
@@ -306,6 +308,7 @@ export class GameMode {
   private adsV = -1;
   private mastsV = -1;
   private gridV = -1; private railV = 0;
+  private mallV = 1;
   private tradeV = -1;
   private standsV = 0;
   private craftV = -1;
@@ -519,8 +522,10 @@ export class GameMode {
     a[IN.night] = this.o.night() ? 1 : 0;
     // (the ground under their shadows, and by day along the shapes: wasm/accra-phys shade.rs)
     const shade = this.o.shadows ?? 0, sun = shade > 0 ? this.o.life()?.kit?.u.uSun.value : null;
-    a[IN.shade] = sun ? (a[IN.night] ? 1 : shade) : 0;
-    if (sun) { a[IN.sunX] = sun.x; a[IN.sunY] = sun.y; a[IN.sunZ] = sun.z; }
+    // (under a roof the light comes from above: the soft patch alone, right under them)
+    const roof = this.o.mallPlay?.roofed() ?? false; if (this.draw?.shade) this.draw.shade.roof = roof;
+    a[IN.shade] = sun ? (a[IN.night] || roof ? 1 : shade) : 0;
+    if (sun) { a[IN.sunX] = roof ? 0 : sun.x; a[IN.sunY] = roof ? 1 : sun.y; a[IN.sunZ] = roof ? 0 : sun.z; }
     // the signal poles (x, y, foot's height, turn, archetype a pole), again when the sites change (the editor)
     const sig = this.o.signals();
     if (sig && sig.version !== this.polesV && this.worker) {
@@ -571,6 +576,15 @@ export class GameMode {
     const gt = this.worker ? rs?.gates() : null;
     if (gt) this.send({ type: 'gates', r: gt }, [gt.buffer as ArrayBuffer]);
     this.trainsNow(false);
+    const ml = this.o.mall?.();
+    if (ml && ml.version !== this.mallV && this.worker) {
+      this.mallV = ml.version;
+      const r = ml.solid();
+      this.send({ type: 'mall', r }, [r.buffer]);
+    }
+    // (its lift: told only while something of it moves)
+    const mv = this.worker ? ml?.movers() : null;
+    if (mv) this.send({ type: 'movers', r: mv }, [mv.buffer as ArrayBuffer]);
     const ts = this.o.trade?.();
     if (ts && ts.version !== this.tradeV && this.worker) {
       this.tradeV = ts.version;
@@ -589,20 +603,23 @@ export class GameMode {
       this.send({ type: 'stands' });
     }
     if (this.o.angling) inp.pressed = this.o.angling.presses(inp.pressed);
-    if (this.o.presses && inp.pressed) inp.pressed = this.o.presses(inp.pressed);
+    if (this.o.mallPlay && inp.pressed) inp.pressed = this.o.mallPlay.presses(inp.pressed);
+    // (what is in one's hands in the mall has them, or a button of its lift)
+    const taken = this.o.mallPlay?.hands(inp.handButtons, inp.handsPressed) ?? false, hands = taken ? 0 : inp.handButtons;
+    if (taken) inp.handsPressed = 0;
     const sh = this.shared;
     if (sh) {
       sh.input.set(a);
       Atomics.store(sh.ctl, C.held, inp.buttons);
       if (inp.pressed) Atomics.or(sh.ctl, C.pressed, inp.pressed);
-      Atomics.store(sh.ctl, C.hands, inp.handButtons);
+      Atomics.store(sh.ctl, C.hands, hands);
       if (inp.handsPressed) Atomics.or(sh.ctl, C.handsPressed, inp.handsPressed);
       if (inp.lookX) Atomics.add(sh.ctl, C.lookX, Math.round(inp.lookX * 1e6));
       if (inp.lookY) Atomics.add(sh.ctl, C.lookY, Math.round(inp.lookY * 1e6));
       if (inp.zoom) Atomics.add(sh.ctl, C.zoom, inp.zoom);
       this.poll();
     } else if (this.worker) {
-      this.send({ type: 'input', axes: a, held: inp.buttons, pressed: inp.pressed, hands: inp.handButtons, handsPressed: inp.handsPressed, lookX: inp.lookX, lookY: inp.lookY, zoom: inp.zoom });
+      this.send({ type: 'input', axes: a, held: inp.buttons, pressed: inp.pressed, hands, handsPressed: inp.handsPressed, lookX: inp.lookX, lookY: inp.lookY, zoom: inp.zoom });
     }
     inp.take();
     if (this.o.traffic && !this.linked && this.ready) this.link();

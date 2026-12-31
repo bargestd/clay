@@ -52,6 +52,7 @@ archetype, instanced); drain gratings; water barriers; the black welded-mesh fen
 gates (mesh leaves, banded posts; the north-west gate's middle island), the east yard's steel gates in a block wall,
 the north car park's blue cabin. The aisles OSM maps are the road layer's: the paving stops 1.95 m either side of them.
 """
+import bpy
 import json
 import math
 import sys
@@ -97,7 +98,7 @@ COPING = A.op("metal", "#a3a7a8", rough=0.5, metal=0.4, wear=0.2)
 SLAT = A.op("metal", "#5a6161", rough=0.5, metal=0.5, wear=0.2)        # the slatted canopies
 DCANOPY = A.op("metal", "#2f2e2b", rough=0.6, metal=0.3, wear=0.2)     # Shoprite's dark canopy
 STEEL = A.op("metal", "#a9adb0", rough=0.4, metal=0.8)                 # galvanised columns, posts
-SLATE = A.op("stone", "#4a4044", rough=0.8, wear=0.15)                 # the stacked-slate piers and planters
+SLATE = A.op("ledge", "#96938d", wear=0.15)                            # the stacked stone of the piers, planters and walls: the scan's own stones (src/surface/ledge.ts), the court's tint
 TBOX = A.op("render", "#8e929b", rough=0.75, wear=0.25)                # the towers' base boxes
 CORE = A.op("render", "#2a2e32", rough=0.8)
 SIGN = A.op("metal", "#4b4f55", rough=0.5, metal=0.4)
@@ -148,6 +149,10 @@ gb = A.Builder("mall-glass")
 sb = A.Builder("mall-site")            # forecourts, terraces, steps, planters, walls: rigid
 pb = A.Builder("drape_mall-paving")    # the car parks' surfaces: follow the terrain as built
 mb = A.Builder("drape_mall-marks")     # their lines, hatching, islands, kerbs, gratings
+# what shuts the building while nobody is near it: its doors, the shopfronts behind them, the court's glazing and paving. A model
+# of its own (accra-mall-doors), taken away in the game once the mall's inside is loaded (src/mall/city.ts)
+db = A.Builder("mall-shut")
+dgb = A.Builder("mall-shut-glass")
 fb = A.Builder("drape_mall-fence")     # the boundary fence's mesh, the gates
 PAVE_Z, MARK_Z = 0.12, 0.15            # over the terrain: the road layer's parking areas and aisles lie at 0.05
 
@@ -469,21 +474,37 @@ def runs(e, t0=0.0, t1=None):
 FRONT = lambda brg: brg >= 200 or brg <= 25     # the W, NW and N frontage faces the car parks
 
 
-def shopfront(e, t0, t1, zf, canopy=True, court=False, top=None):
-    """Shop glazing between render piers, the wall over it, a slatted canopy on outriggers (zf: the floor)."""
+def shopfront(e, t0, t1, zf, canopy=True, court=False, top=None, way=None, lintel=4.2):
+    """Shop glazing between render piers, the wall over it, a slatted canopy on outriggers (zf: the floor). `way`: a stretch
+    of it one goes in by, its glass, sill and piers up to `lintel` made in the doors' model."""
     top = zf + ZE if top is None else top
     n = max(1, round((t1 - t0) / 6.0))
-    e.quad(gb, t0, t1, -0.25, zf + 0.15, zf + 4.2, GL_SHOP)
-    e.quad(ob, t0, t1, 0.0, ZDEEP, zf + 0.15, PLINTH)
-    e.quad(ob, t0, t1, 0.0, zf + 4.2, top - 0.5, REND)
-    e.quad(ob, t0, t1, 0.1, top - 0.5, top + 0.2, COPING)
+    a, b = (max(t0, way[0]), min(t1, way[1])) if way else (t1, t1)
+    for (s0, s1, w) in ((t0, a, False), (a, b, True), (b, t1, False)):
+        if s1 - s0 < 0.02:
+            continue
+        foot = zf - 0.08 if w else zf + 0.15
+        e.quad(dgb if w else gb, s0, s1, -0.25, zf + 0.15, zf + 4.2, GL_SHOP)
+        e.quad(ob, s0, s1, 0.0, ZDEEP, foot, PLINTH)
+        if w:
+            e.quad(db, s0, s1, 0.0, foot, zf + 0.15, PLINTH)
+        else:                                      # (the sill the glass stands on: without it one looks in under the glass)
+            ob.quad(e.p(s0, -0.27, foot), e.p(s1, -0.27, foot), e.p(s1, 0.0, foot), e.p(s0, 0.0, foot), PLINTH)
+            ob.quad(e.p(s0, 0.0, zf + 4.2), e.p(s1, 0.0, zf + 4.2), e.p(s1, -0.27, zf + 4.2), e.p(s0, -0.27, zf + 4.2), REND)   # (and its head)
+        e.quad(ob, s0, s1, 0.0, zf + (lintel if w else 4.2), top - 0.5, REND)
+        e.quad(ob, s0, s1, 0.1, top - 0.5, top + 0.2, COPING)
+    on = lambda t: db if a - 0.35 < t < b + 0.35 and way else ob
     for k in range(n + 1):
         t = t0 + (t1 - t0) * k / n
-        e.box(ob, max(t0, t - 0.3), min(t1, t + 0.3), -0.25, 0.05, zf, zf + 4.2, SLATE if court else REND, top=False)
+        e.box(on(t), max(t0, t - 0.3), min(t1, t + 0.3), -0.25, 0.05, zf, zf + 4.2, SLATE if court else REND, top=False)
         if k < n:
             for f in (1 / 3, 2 / 3):
                 tm = t + (t1 - t0) / n * f
-                e.box(ob, tm - 0.04, tm + 0.04, -0.25, -0.18, zf + 0.15, zf + 4.2, COPING, top=False)
+                e.box(on(tm), tm - 0.04, tm + 0.04, -0.25, -0.18, zf + 0.15, zf + 4.2, COPING, top=False)
+    if way and not court:                          # (the opening's own jambs)
+        for t in (a, b):
+            if t0 + 0.4 < t < t1 - 0.4:
+                e.box(ob, t - 0.12 if t == a else t, t if t == a else t + 0.12, -0.4, 0.05, zf - 0.08, zf + lintel, REND, top=False)
     if not canopy:
         return
     zc = zf + 4.7
@@ -491,16 +512,25 @@ def shopfront(e, t0, t1, zf, canopy=True, court=False, top=None):
         t = t0 + 0.4 + (t1 - t0 - 0.8) * k / n
         e.box(ob, t - 0.08, t + 0.08, 0.0, 3.0, zc - 0.35, zc, SLAT, bottom=True)
         pa, pb_ = e.p(t, 0.05, zf + 2.9), e.p(t, 2.8, zc - 0.35)
-        beam(ob, pa, pb_, 0.1, SLAT)
+        beam(on(t), pa, pb_, 0.1, SLAT)
     for k in range(8):                             # the slats across them
         d = 0.35 + 2.6 * k / 7
         ob.quad(e.p(t0, d, zc + 0.02), e.p(t1, d, zc + 0.02), e.p(t1, d + 0.22, zc + 0.02), e.p(t0, d + 0.22, zc + 0.02), SLAT)
 
 
-def plain(e, t0, t1, zf, z1, mat=REND, plinth=PLINTH):
-    """A plain wall from the deep foot to z1, its plinth to 1.2 m over the floor zf."""
-    e.quad(ob, t0, t1, 0.0, ZDEEP, zf + 1.2, plinth)
-    e.quad(ob, t0, t1, 0.0, zf + 1.2, z1 - 0.5, mat)
+def plain(e, t0, t1, zf, z1, mat=REND, plinth=PLINTH, ways=()):
+    """A plain wall from the deep foot to z1, its plinth to 1.2 m over the floor zf (`ways`: the stretches one goes in by, 3.4 m high,
+    made in the doors' model)."""
+    cuts = [t0, *(t for w in ways for t in w), t1]
+    for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        if k % 2:
+            e.quad(ob, a, b, 0.0, ZDEEP, zf - 0.08, plinth)
+            e.quad(db, a, b, 0.0, zf - 0.08, zf + 1.2, plinth)
+            e.quad(db, a, b, 0.0, zf + 1.2, zf + 3.4, mat)
+            e.quad(ob, a, b, 0.0, zf + 3.4, z1 - 0.5, mat)
+        else:
+            e.quad(ob, a, b, 0.0, ZDEEP, zf + 1.2, plinth)
+            e.quad(ob, a, b, 0.0, zf + 1.2, z1 - 0.5, mat)
     e.quad(ob, t0, t1, 0.1, z1 - 0.5, z1 + 0.2, COPING)
 
 
@@ -515,7 +545,46 @@ def in_louvred(p):
     return 0.0 <= t <= 1.0 and d < 4.0
 
 
+def tower_at(cx, cy, facing):
+    """a tower's own axes on the plan: (u along its front, v out of it) of a point, and back (class Tower)"""
+    c, o = W(cx, cy), (math.sin(math.radians(facing)), math.cos(math.radians(facing)))
+    return (lambda p: ((p[0] - c[0]) * o[1] - (p[1] - c[1]) * o[0], (p[0] - c[0]) * o[0] + (p[1] - c[1]) * o[1]))
+
+
+TOWERS = (tower_at(5182.0, 1421.0, 305.0), tower_at(5107.0, 1319.0, 280.0))
+BAYS = ((2.6, 7.4), (8.5, 13.35))                  # the louvred entrance's two door bays along F5 (tools/mall/plan.py has the same)
+F5A, F5B = (-34.42, 40.33), (-44.22, 27.77)
+
+
+def way_in(e, t0, t1):
+    """the stretch of a wall under a tower's box, or None"""
+    for uv in TOWERS:
+        ts = [t for t in (t0 + (t1 - t0) * k / 200 for k in range(201)) if abs(uv(e.p(t, 0, 0)[:2])[0]) < 4.5 and -3.0 < uv(e.p(t, 0, 0)[:2])[1] < 5.5]
+        if ts and ts[-1] - ts[0] > 1.0:
+            return (ts[0], ts[-1])
+    return None
+
+
+def bays_on(e, t0, t1):
+    """the louvred entrance's door bays on a wall"""
+    out, L = [], math.dist(F5A, F5B)
+    for w in BAYS:
+        ts = []
+        for t in w:
+            p = (F5A[0] + (F5B[0] - F5A[0]) * t / L, F5A[1] + (F5B[1] - F5A[1]) * t / L)
+            d = e.p(1.0, 0, 0), e.p(0.0, 0, 0)
+            k = (p[0] - d[1][0]) * (d[0][0] - d[1][0]) + (p[1] - d[1][1]) * (d[0][1] - d[1][1])
+            ts.append(k)
+        # (a bay may lie over two stretches of the wall: each opens its part)
+        a, b = max(t0, min(ts)), min(t1, max(ts))
+        q = [(F5A[i] + (F5B[i] - F5A[i]) * sum(w) / 2 / L) for i in (0, 1)]
+        if b - a > 0.05 and abs((q[0] - e.p(0, 0, 0)[0]) * (e.p(1, 0, 0)[1] - e.p(0, 0, 0)[1]) - (q[1] - e.p(0, 0, 0)[1]) * (e.p(1, 0, 0)[0] - e.p(0, 0, 0)[0])) < 0.3:
+            out.append((a, b))
+    return sorted(out)
+
+
 OWNED = (A_RING, A1_RING, B_RING)
+N_WAYS = 0
 for e in ring_edges(OUTER):
     mid = e.p(e.L / 2, 0, 0)[:2]
     if any(near_ring(mid, r) for r in OWNED):
@@ -524,23 +593,46 @@ for e in ring_edges(OUTER):
         zf = ZFLOOR[zn]
         pm = e.p((t0 + t1) / 2, 0, 0)[:2]
         if in_louvred(pm):
-            plain(e, t0, t1, zf, zf + ZE, REND)    # behind the screens
+            _bays = bays_on(e, t0, t1)
+            N_WAYS += len(_bays)
+            plain(e, t0, t1, zf, zf + ZE, REND, ways=_bays)    # behind the screens
+        elif way_in(e, t0, t1):
+            # (tower 2's half that stands inside the west wall: a porch as high as its box's soffit)
+            N_WAYS += 1
+            shopfront(e, t0, t1, zf, canopy=e.L > 8.0, way=way_in(e, t0, t1), lintel=3.0 if zf == ZW and e.L > 8.0 else 4.2)
         elif t1 - t0 >= 3.0 and e.L >= 6.0 and FRONT(e.bearing()):
             shopfront(e, t0, t1, zf)
         else:
             plain(e, t0, t1, zf, zf + ZE)
 # the open court: restaurant glazing between stone-clad columns, no canopies (walls face into the court), its paving
 for e in ring_edges(COURT[::-1]):
-    shopfront(e, 0.0, e.L, ZN, canopy=False, court=True)
+    shopfront(e, 0.0, e.L, ZN, canopy=False, court=True, way=(0.0, e.L), lintel=3.88)
 for t in fine_tris(tess(COURT), 8.0):
-    fan(sb, t, ZN + 0.02, COURTP)
+    fan(db, t, ZN + 0.02, COURTP)
 
 # the roofs: each floor's parapet level, a step face where two meet
 _pieces = []
 for t in fine_tris(tess(OUTER, [COURT]), 12.0):
     _pieces += zone_pieces(list(t))
+# (the atrium, where the escalators go up to the cinema, is higher than the arcades round it: a flat lantern over it, 1.6 m over their
+# roof; the ring is the mall's own, tools/mall/plan.py, and its ceiling is at 8.25: wasm/accra-mall lib.rs HALL)
+_RJ = json.loads((Path(A.ROOT) / "blender/sites" / f"{LID}-rooms.json").read_text())
+_h = _RJ["over"]
+ATRIUM = A.ccw([(_h[i], _h[i + 1]) for i in range(0, len(_h), 2)])
+ATRIUM_Z = 8.6
+_at = [(t, planes_of(t), bbox(t)) for t in (list(t) for t in tess(ATRIUM))]
 for zn, P in _pieces:
-    fan(ob, P, ZFLOOR[zn] + ZE, ROOF_E)
+    left = [P]
+    for (_t, planes, bb) in _at:
+        if bb_hit(bbox(P), bb):
+            left = [o for q in left for o in split_by(q, planes)[1]]
+    for q in left:
+        fan(ob, q, ZFLOOR[zn] + ZE, ROOF_E)
+for (t, _p, _b) in _at:
+    fan(ob, t, ATRIUM_Z, ROOF_E)
+for i in range(len(ATRIUM)):
+    a, b = ATRIUM[i], ATRIUM[(i + 1) % len(ATRIUM)]
+    ob.quad((a[0], a[1], ZW + ZE), (b[0], b[1], ZW + ZE), (b[0], b[1], ATRIUM_Z + 0.2), (a[0], a[1], ATRIUM_Z + 0.2), REND)
 
 
 def _in_e(p):
@@ -765,10 +857,21 @@ def tower(T):
     def front(u0, u1, v, z0, z1, mat, b=ob):
         b.quad(P(u1, v, z0), P(u0, v, z0), P(u0, v, z1), P(u1, v, z1), mat)
 
-    box(-4.5, 4.5, -1.0, 4.0, 3.0, 5.6, TBOX, bottom=True)
-    front(-4.5, 4.5, 3.6, 0.0, 3.0, GL_SHOP, gb)
+    # (its sides a hand outside the porch's own walls, which are 12 cm thick from 4.4)
+    SIDE = 4.64
+    box(-SIDE, SIDE, -1.0, 4.0, 3.0, 5.6, TBOX, bottom=True)
+    front(-4.5, 4.5, 3.6, 0.0, 3.0, GL_SHOP, dgb)
     for u in (-3.0, -1.5, 0.0, 1.5, 3.0):
-        box(u - 0.05, u + 0.05, 3.6, 3.7, 0.0, 3.0, COPING, top=False)
+        box(u - 0.05, u + 0.05, 3.6, 3.7, 0.0, 3.0, COPING, top=False, b=db)
+    # the porch's sides, from the glass back to the building's own wall
+    for (u, sgn) in ((-SIDE, -1), (SIDE, 1)):
+        vs = [v for v in (3.6 - 0.05 * k for k in range(130)) if inside(P(u, v)[:2], OUTER)]
+        v0 = vs[0] if vs else 3.6
+        if v0 < 3.0:
+            q = [P(u, v0 - 0.1, -1.5), P(u, 3.0, -1.5), P(u, 3.0, 3.0), P(u, v0 - 0.1, 3.0)]
+            ob.face(q if sgn > 0 else q[::-1], REND)
+            if v0 < -1.0:                          # (its box does not reach the wall: the roof over the gap)
+                box(0.2, 4.5, v0 - 0.4, -1.0, 3.0, 5.6, TBOX, bottom=True)
     for u0 in (-5.7, 4.5):
         box(u0, u0 + 1.2, 2.8, 4.0, ZDEEP - T.zf, 6.9, SLATE)
         box(u0 - 0.05, u0 + 1.25, 2.75, 4.05, 6.9, 7.1, STAIR)
@@ -797,6 +900,10 @@ T1 = Tower(5182.0, 1421.0, 305.0, ZN)
 T2 = Tower(5107.0, 1319.0, 280.0, ZW)
 tower(T1)
 tower(T2)
+# tower 2's porch, where the west wall stands before its glass: its far side and the soffit from the box to the wall
+ob.quad(T2.P(-4.5, 5.2, -0.1), T2.P(-4.5, 3.5, -0.1), T2.P(-4.5, 3.5, 3.0), T2.P(-4.5, 5.2, 3.0), REND)
+ob.face([T2.P(-4.5, 4.0, 3.0), T2.P(-4.5, 4.78, 3.0), T2.P(0.3, 4.66, 3.0), T2.P(0.3, 4.0, 3.0)], TBOX)
+sb.quad(T2.P(-4.5, 3.4, 0.0), T2.P(0.35, 3.4, 0.0), T2.P(0.35, 4.8, 0.0), T2.P(-4.5, 4.9, 0.0), RED)
 
 # ================================================================================================ the designed ground
 # (written to blender/sites/accra-mall-ground.json at the end; the roads stage lays it into the terrain)
@@ -1139,7 +1246,7 @@ for (t0, t1) in ((1.45, 2.55), (7.4, 8.5), (13.35, 14.45)):      # the piers
     F5.box(ob, t0, t1, 2.3, 3.4, ZN, ZN + 6.6, SLATE)
     F5.box(ob, t0 - 0.05, t1 + 0.05, 2.25, 3.45, ZN + 6.6, ZN + 6.75, CAPST)
 for (t0, t1) in ((2.55, 7.4), (8.5, 13.35)):                     # the doors, the flat canopies over them
-    F5.quad(gb, t0, t1, 0.0, ZN + 0.02, ZN + 3.4, GL_SHOP)
+    F5.quad(dgb, t0, t1, 0.05, ZN + 0.02, ZN + 3.4, GL_SHOP)
     F5.box(ob, t0, t1, 0.0, 3.3, ZN + 3.4, ZN + 3.75, FASCIA, bottom=True)
     sb.quad(F5.p(t0, 3.3, ZN + 3.39), F5.p(t1, 3.3, ZN + 3.39), F5.p(t1, 0.0, ZN + 3.39), F5.p(t0, 0.0, ZN + 3.39), SOFFIT)
 F5.quad(gb, 0.8, 15.1, 1.2, ZN + 3.75, ZN + 8.3, GL_CLER)          # the box's glazed upper storey
@@ -1775,11 +1882,116 @@ A.write_hedges(LID, S, _hedges)
 ground = {"id": LID, "anchor": [AX, AY], "datum": DATUM,
           "boundary": [[round(x, 2), round(y, 2)] for x, y in GROUND_BOUNDARY], "feather": FEATHER,
           "pads": [{"poly": [[round(x, 2), round(y, 2)] for x, y in pd["poly"]], "z": pd["z"]} for pd in GROUND_PADS],
-          "points": [[round(x, 2), round(y, 2), round(z, 2)] for x, y, z in GROUND_POINTS]}
+          "points": [[round(x, 2), round(y, 2), round(z, 2)] for x, y, z in GROUND_POINTS], "paves": True}
 (Path(A.ROOT) / "blender/sites" / f"{LID}-ground.json").write_text(json.dumps(ground, separators=(",", ":")) + "\n")
 print(f"{LID}: ground design: {len(GROUND_POINTS)} spot heights, {len(GROUND_PADS)} pads; {N_PAVE} paving pieces, {N_LINES} lines, "
       f"{len(PALMS)} palms, {len(POLES)} poles, {len(BOLLARDS)} bollards, {len(POSTS)} fence posts; flights {STAIRS}; gates {GATES}")
 
+
+
+# ---- what of the shell stands in the mall's own rooms (the porches' floors and soffits, the court's plinth, the fronts' backs) goes into the doors'
+# model, cut at the rooms' edge (tools/mall/plan.py writes it): in the game it is there until the inside is
+def _tri(r):
+    ts = [[(r[i], r[i + 1]), (r[i + 2], r[i + 3]), (r[i + 4], r[i + 5])] for i in range(0, len(r), 6)]
+    return [(t, planes_of(t), bbox(t)) for t in ts if abs(A.signed_area(t)) > 1e-4]
+
+
+ROOMS, IN_HALL = _tri(_RJ["rooms"]), _tri(_RJ["hall"])
+_CB = bbox(COURT)
+
+
+def cut3(P, f):
+    """a flat polygon parted by a signed distance: (where it is not negative, the rest), either None"""
+    D = [f(p) for p in P]
+    if min(D) >= -1e-5:
+        return P, None
+    if max(D) <= 1e-5:
+        return None, P
+    a, b = [], []
+    for i, p in enumerate(P):
+        q, d, e = P[(i + 1) % len(P)], D[i], D[(i + 1) % len(P)]
+        (a if d >= 0 else b).append(p)
+        if (d >= 0) != (e >= 0):
+            x = p.lerp(q, d / (d - e))
+            a.append(x)
+            b.append(x)
+    return (a if len(a) > 2 else None), (b if len(b) > 2 else None)
+
+
+def area3(P):
+    s = Vector((0, 0, 0))
+    for i in range(1, len(P) - 1):
+        s += (P[i] - P[0]).cross(P[i + 1] - P[0])
+    return s.length / 2
+
+
+def rooms(src, to, where=ROOMS, under=None):
+    """(faces moved whole, faces cut); `to` None: left out altogether"""
+    moved = parted = 0
+    for f in list(src.bm.faces):
+        P = [v.co.copy() for v in f.verts]
+        bb = (min(p.x for p in P), min(p.y for p in P), max(p.x for p in P), max(p.y for p in P))
+        near = [r for r in where if bb_hit(bb, r[2])]
+        if not near:
+            continue
+        c = sum(P, Vector((0, 0, 0))) / len(P)
+        court = bb_hit(bb, _CB, 1.0) and (inside((c.x, c.y), COURT) or near_ring((c.x, c.y), COURT, 1.0))
+        u, v = TOWERS[0]((c.x, c.y))               # (tower 1's porch stands before the north wing's own zone)
+        top = ZN + 3.85 if court else (ZN if abs(u) < 7 and -8 < v < 6 else ZFLOOR[zone((c.x, c.y))]) + 4.35
+        top = under or top
+        low, high = cut3(P, lambda p: top - p.z)
+        if low is None:
+            continue
+        ins, outs = [], [low]
+        for (_t, planes, _b) in near:
+            rest = []
+            for q in outs:
+                for (a, n) in planes:
+                    m = math.hypot(*n)
+                    q, o = cut3(q, lambda p: ((p.x - a[0]) * n[0] + (p.y - a[1]) * n[1]) / m)
+                    if o:
+                        rest.append(o)
+                    if q is None:
+                        break
+                if q:
+                    ins.append(q)
+            outs = rest
+        if sum(map(area3, ins)) < 0.004:
+            continue
+        mat = src.mats[f.material_index]
+        if high is None and sum(map(area3, outs)) < 0.004:
+            if to:
+                to.face(P, mat)
+            moved += 1
+        else:
+            for q in ins if to else ():
+                to.face(q, mat)
+            for q in outs + ([high] if high else []):
+                if area3(q) > 1e-4:
+                    src.face(q, mat)
+            parted += 1
+        src.bm.faces.remove(f)
+    return moved, parted
+
+
+print(f"{LID}: {N_WAYS} openings under the doors' model; of the shell in the rooms (moved, cut): walls {rooms(ob, db)}, ground {rooms(sb, db)}, glass {rooms(gb, dgb)}, "
+      f"paving {rooms(pb, None)}, marks {rooms(mb, None)}; in the atrium: walls {rooms(ob, db, IN_HALL, 8.4)}, glass {rooms(gb, dgb, IN_HALL, 8.4)}")
 for b in (ob, gb, sb, pb, mb, fb):
     b.done()
 A.export(LID, gpu_instances=True)
+
+
+def only(keep):
+    for o in list(bpy.data.objects):
+        if not keep(o):
+            bpy.data.objects.remove(o, do_unlink=True)
+
+
+# the low version (Low and Medium, and far off): the same walls, forecourts and car parks, without the lines, the fence, the poles
+only(lambda o: o.type == "MESH" and o.name in ("mall-walls", "mall-glass", "mall-site", "drape_mall-paving"))
+A.export(LID + "-low")
+only(lambda o: False)
+for b in (db, dgb):
+    b.done()
+A.export(LID + "-doors")
+A.export(LID + "-doors-low")                    # (the same: the registry's `low`)

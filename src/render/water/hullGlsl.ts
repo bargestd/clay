@@ -15,7 +15,8 @@ export const HULL_GLSL = /* glsl */ `
     return rail > 0.0 ? (y > rail ? max(0.86 - 0.17 * u * u, 0.0) : sqrt(clamp((y - s.y) / max(rail - s.y, 0.01), 0.0, 1.0))) : sqrt(max(t * (2.0 - t), 0.0));
   }
   bool inHull(vec3 p) {
-    for (int k = 0; k < int(uHullN); k++) {
+    for (int k = 0; k < 64; k++) {
+      if (float(k) >= uHullN) break;
       // (four numbers a texel: place and turn 0 to 6, length 7, circle 8, then from 12 on three a station)
       vec4 a = hullAt(k, 0), b = hullAt(k, 1);
       vec3 d = p - a.xyz;

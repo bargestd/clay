@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Light that bounces round a room</title>
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}figure>img{display:block;width:100%;border-radius:10px}figcaption{font-size:13px;color:#a6a6a6;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#a6a6a6;font-weight:500}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.yard{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;align-items:start}#room{touch-action:pan-y;cursor:ew-resize;width:100%;aspect-ratio:16/10;border-radius:10px;background:#0b0d12;display:block}
+.ctl{display:grid;gap:10px}.ctl label{display:grid;grid-template-columns:1fr auto;font-size:13px;color:#bdbdbd}.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:#ececec;margin:4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px}.bar+.bar{margin-top:8px}@media(max-width:820px){.yard{grid-template-columns:1fr}}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block}.q p{margin:2px 0 10px;font-size:14px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+
+@media(min-width:821px){.yard>div:first-child{position:sticky;top:16px}}
+#luxes td:not(:first-child),#luxes th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.ctl b{font-size:13px;font-weight:500;margin-top:6px}
+.lr{display:flex;justify-content:space-between;font-size:13px;color:#a6a6a6;margin:8px 0}
+</style></head><body><main>
+<h1>Light that bounces round a room</h1>
+<p>You asked for path tracing indoors, so that a ceiling light also lights the ceiling above it, and whether it can be kept to chosen scenes or lights. Yes to both, if the tracing is done once and saved. Try the room, then answer the six questions at the end.</p>
+
+<h2>What is wrong today</h2>
+<div class="two"><figure><img src="img/tent-bulbs.jpg" alt="A beach bar at night. Bare bulbs light the roof, the floor and the tables"><figcaption>Labadi in the game now: bare bulbs hang below the roof and shine on it directly, so it looks right</figcaption></figure>
+<figure><img src="img/tent-down.jpg" alt="The same bar with lamps that shine only down. The floor is lit and the roof is black"><figcaption>A test: the same lamps made to shine only down. The floor is bright, yet nothing comes back up and the roof is black</figcaption></figure></div>
+<p style="margin-top:16px">Recessed and flat ceiling lamps, which you asked for in the last round, are this second kind.</p>
+
+<h2>Try it</h2>
+<p>Drag the line across the picture. Both sides are the same room; only the bounce is worked out differently.</p>
+<div class="yard"><div><canvas id="room" role="img" aria-label="Two rooms joined by a doorway, lit by a ceiling lamp; drag to move the line between two ways of lighting them"></canvas>
+<div class="lr"><span id="lname"></span><span id="rname"></span></div><p id="room-note" role="status"></p>
+<div class="wrap"><table id="luxes"></table></div></div><div class="ctl" id="ctl"></div></div>
+<p style="margin-top:16px">The tracing passes the lighting industry's standard test for bounced light (CIE 171, case 5.8): 104.1 and 416.7 lux, where the right answers are 104 and 417.</p>
+<p>What it showed me, with the lamp set into the ceiling, pale walls and eight bounces:</p>
+<div class="wrap"><table><tr><th>Way</th><th>Ceiling near the lamp</th><th>Under the table</th><th>Dark room, back of the wall</th></tr>
+<tr><td>Path traced (the truth)</td><td>25.1 lux</td><td>12.8</td><td>1.3</td></tr>
+<tr><td>Saved points, simple</td><td>23.6</td><td>14.4</td><td>1.4</td></tr>
+<tr><td>Saved points, finer</td><td>26.4</td><td>11.2</td><td>1.3</td></tr>
+<tr><td>Saved points, one grid through the wall</td><td>23.6</td><td>14.3</td><td><b>5.6, a leak</b></td></tr>
+<tr><td>One-line estimate</td><td>29.3</td><td><b>29.3</b></td><td>0</td></tr>
+<tr><td>Today</td><td><b>0.2</b></td><td>0.5</td><td>0.3</td></tr></table></div>
+
+<h2>What the sources say</h2>
+<div class="wrap"><table><tr><th>Question</th><th>Finding</th><th>For us</th></tr>
+<tr><td>Can it be kept to a scene?</td><td>Assassin's Creed Shadows has a mode that ray traces <a href="https://www.ubisoft.com/en-gb/game/assassins-creed/news/4XbPPtFyQEtIMWrA9xVDmZ/assassins-creed-shadows-tech-qa">only in the player's hideout</a></td><td>A box round each room</td></tr>
+<tr><td>Can it be kept to a light?</td><td>Unity gives each light <a href="https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Light-bounceIntensity.html">a bounce strength</a>: 0 is none, 1 is real</td><td>A “Bounces” switch and a strength</td></tr>
+<tr><td>Can lamps still switch and dim?</td><td>Call of Duty saves <a href="https://www.activision.com/cdn/research/The_design_and_evolution_of_the_UberBake_light_baking_system_FINAL.pdf">each group of lights apart</a> and adds them up by how bright each is now</td><td>The same, one group a switch</td></tr>
+<tr><td>What goes wrong most?</td><td>Light through walls. Treyarch ended up <a href="https://www.activision.com/cdn/research/Volumetric_Global_Illumination_at_Treyarch.pdf">cutting the saved volume to the room's shape</a></td><td>Points belong to one room</td></tr>
+<tr><td>How strong is real bounce?</td><td>In a closed room that reflects 70% of its light, <a href="https://arxiv.org/pdf/1703.01843">bounced light is 2.3 times the direct</a> (worked out from the paper's series)</td><td>Not subtle. Your call below</td></tr>
+<tr><td>Why not trace live?</td><td>Assassin's Creed Shadows' ray traced bounce took <a href="https://www.realtimerendering.com/advances/s2025/content/Advances%202025%20-%20Raytracing%20the%20world%20of%20Assassin's%20Creed%20Shadows.pdf">7.1 ms on a PlayStation 5</a>, with ray tracing hardware. Browsers have <a href="https://github.com/gpuweb/gpuweb/issues/535">no access to that hardware</a></td><td>Ruled out for the game</td></tr>
+<tr><td>Do games do without?</td><td>Ghost of Tsushima shipped with <a href="https://www.advances.realtimerendering.com/s2021/jpatry_advances2021.pdf">no bounce from lamps</a></td><td>A step up, not the minimum</td></tr>
+<tr><td>What does a real recessed lamp do?</td><td>In <a href="https://commons.wikimedia.org/wiki/File:Young_Entrepreneurs_Summit_1.jpg">this photographed hall</a> the ceiling is clearly greyer than the white walls, with no glow round the lamps</td><td>Your “subtle” ceiling is right for these</td></tr>
+<tr><td>Do finishes matter?</td><td>From white walls to bare block, ply and earth, bounced light falls from 17 to 3 lux for the same bulb (our sum)</td><td>Each surface's real colour must be known</td></tr>
+<tr><td>How bright are evenings?</td><td>In Kumasi the middle reading at the eye is <a href="https://github.com/MeLiDosProject/AkuffoEtAl_Dataset_2025">about 8 to 10 lux</a> (worked out from the open data)</td><td>Rooms should stay dim at night</td></tr>
+</table></div>
+
+<h2>What I would build</h2>
+<div class="wrap"><table><tr><th>Decision</th><th>Why</th><th>Turned down</th></tr>
+<tr><td>Trace the bounce once and save it. Light straight from the lamp stays live, as now</td><td>Switching, dimming and colouring a lamp need no new trace</td><td>Path tracing every picture</td></tr>
+<tr><td>One tracer, in Rust, used in two places: rooms that never change are traced when the city is built; a room you edit is traced again in the background</td><td>Players download a small result and wait for nothing</td><td>Tracing every room on every player's machine</td></tr>
+<tr><td>A set of points for each room, 0.5 to 1 m apart, and none inside furniture</td><td>In the test room 90 points did nearly as well as 720</td><td>One grid over several rooms; it leaks</td></tr>
+<tr><td>Eight bounces</td><td>In the test room one bounce gives half the ceiling's light, two give two thirds, eight nearly all</td><td>One or two bounces</td></tr>
+<tr><td>People, furniture and walls read the same points</td><td>They match the room they stand in</td><td>One value a person</td></tr>
+<tr><td>Each light gets “Bounces” and a strength, in both editors and for agents</td><td>It is part of the light, like its warmth</td><td>A separate kind of light</td></tr></table></div>
+
+<h2>What it costs</h2>
+<p>Nothing is timed in the game yet. These are sums, to be measured in the playground first.</p>
+<div class="wrap"><table><tr><th></th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr>
+<tr><td>Bounce</td><td>Your call</td><td>Your call</td><td>Saved points</td><td>Saved points, finer</td></tr>
+<tr><td>Where</td><td colspan="2">The room you are in</td><td>The nearest rooms, up to a fixed number</td><td>The same, more of them</td></tr>
+<tr><td>Saved size, an 8 × 6 × 3 m room</td><td>12 bytes a lamp group</td><td>12 bytes</td><td>6 KB at 1 m, 37 KB at 0.5 m</td><td>83 KB at 0.5 m</td></tr></table></div>
+<p style="margin-top:12px">The ground's shader has no texture slot left, so bare earth floors need another way in. That is the main technical risk.</p>
+
+<h2>What it will not do</h2>
+<p>People and moved furniture receive the light but do not change it. A lamp that is moved needs a new trace. Shiny floors and mirrors are separate work. Open-sided markets have no clean edge, so the light must fade out there, and that has to be proved.</p>
+
+<h2>Your calls</h2>
+<p>The first choice in each is my recommendation.</p>
+<div id="qs"></div><div class="bar"><button id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+<h2>Less certain</h2>
+<p>No measured light levels were found for Ghanaian homes, chop bars or markets at night, nor a free photo showing both a lit bulb and its ceiling. Your own photos would settle that. How much thatch, rusty sheet and plastic ceilings reflect is an estimate. The studios' slides were read as text, so numbers inside pictures were missed. What GTA V does comes from modding tools, not Rockstar. The full reports, with a link for each claim, are in <code>docs/research/room-light/reports</code>.</p>
+</main>
+<script src="demo.js"></script>
+<script>
+const $=(i)=>document.getElementById(i),S=window.roomState,el=(t,p={})=>Object.assign(document.createElement(t),p);
+const WAY=['Today','Saved bounce','Path traced','One-line estimate'];
+function ui(){ if(!S)return;
+  const c=$('ctl');c.replaceChildren();
+  const bar=(t,xs,again)=>{c.append(el('b',{textContent:t}));const b=el('div',{className:'bar',role:'group',ariaLabel:t});for(const [n,on,f] of xs){const k=el('button',{textContent:n,onclick(){f();ui();(again?roomBakeNow:roomDraw)()}});k.setAttribute('aria-pressed',!!on);b.append(k)}c.append(b)};
+  const pick=(t,key,xs,again)=>bar(t,xs.map(([n,v])=>[n,S[key]===v,()=>S[key]=v]),again);
+  pick('Left of the line','left',WAY.map((n,i)=>[n,i]));pick('Right of the line','mode',WAY.map((n,i)=>[n,i]));
+  pick('Lamp','kind',[['Set into the ceiling',0],['Flat on it',1],['Hanging bulb',2]],true);
+  bar('Switches',[['This room',S.on[0],()=>S.on[0]=!S.on[0]],['Next room',S.on[1],()=>S.on[1]=!S.on[1]]]);
+  for(const [t,a,b,st,u,get,set] of [['Brightness',100,4000,50,'lm',()=>S.lm[0],v=>S.lm[0]=v],['Warmth',1800,6500,100,'K',()=>S.k[0],v=>S.k[0]=v]]){const l=el('label'),v=el('span'),i=el('input',{type:'range',min:a,max:b,step:st,value:get()});const say=()=>v.textContent=`${get()} ${u}`;say();i.oninput=()=>{set(+i.value);say();roomDraw()};l.append(el('span',{textContent:t}),v,i);c.append(l)}
+  pick('Walls','wall',[['Cream','cream'],['Blue','blue'],['Green','green'],['Red','red'],['Bare block','block']],true);
+  pick('Floor','floor',[['Pale tile','tile'],['Red tile','red'],['Dark','dark']],true);
+  pick('Stand in','next',[['This room',false],['The dark room',true]]);
+  pick('Saved points','one',[['Kept to each room',false],['One grid, leaks',true]],true);
+  pick('Apart','step',[['1 m',1],['0.5 m',.5],['0.25 m',.25]],true);
+  pick('Each point keeps','order',[['Simple',1],['Finer',2]]);
+  pick('Bounces','bounces',[['1',1],['2',2],['8',8]],true);
+  bar('Show',[['Lamp and bounce',!S.part,()=>S.part=false],['The bounce alone',S.part,()=>S.part=true]]);
+  $('lname').textContent='← '+WAY[S.left];$('rname').textContent=WAY[S.mode]+' →';
+}
+if(S){S.bounces=8;ui();window.roomBakeNow?.()}
+const Q=[
+ ['first','Where does it go first?','The game has few closed rooms yet: mostly bars, stands, arcades and canopies.',['A closed test room in the lights playground, then the Labadi and Laboma bars','The playground room, then covered markets','The playground room only, for now']],
+ ['strength','How strong is the bounce?','You said subtly. Real bounce is strong in a pale room and weak in a dark one.',['As in life, with a strength slider on each light','Half of real everywhere, for a moodier look','As in life, no slider']],
+ ['low','What do Low and Medium get?','One colour for the whole room costs almost nothing, but it is too bright under tables and stops dead at doorways.',['Medium one colour a room, averaged from the trace; Low nothing, as Low casts no lamp light today','Medium the saved points too, if they fit the frame','Nothing on either']],
+ ['room','Who says where a room is?','The points must know the walls.',['The editor proposes a box, you or an agent adjust it','Drawn by hand only','Worked out for every building with no hand in it']],
+ ['day','Daylight through doors and windows?','The sun moves, so it needs several traces for a day.',['Lamps first, daylight as a second round','Both in this round','Lamps only']],
+ ['doors','A door that opens and shuts?','Saved bounce cannot follow a door exactly.',['Two traces, open and shut, and a blend between','Always as if open','Leave doors for later']]];
+const A={};
+for(const [id,t,why,os] of Q){const d=el('div',{className:'q'});d.append(el('b',{textContent:t}),el('p',{textContent:why}));const b=el('div',{className:'bar'});os.forEach((o,i)=>{const k=el('button',{textContent:o,onclick(){A[id]=i;mark()}});k.dataset.q=id;k.dataset.o=i;b.append(k)});d.append(b);$('qs').append(d)}
+const say=()=>'Room light, my answers:\n'+Q.map(([id,t,,o])=>`- ${t} ${A[id]===undefined?'(not answered)':o[A[id]]}`).join('\n');
+function mark(){document.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',A[b.dataset.q]===+b.dataset.o));$('out').textContent=say();$('copy').textContent='Copy my answers'}
+mark();$('out').textContent='';
+$('rec').onclick=()=>{Q.forEach(([id])=>A[id]=0);mark()};
+$('copy').onclick=async()=>{$('out').textContent=say();try{await navigator.clipboard.writeText(say());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+</script></body></html>

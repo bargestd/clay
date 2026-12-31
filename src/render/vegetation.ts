@@ -31,6 +31,7 @@
 //
 // Cost (perf-gate): `Quality.veg*`. Nothing here runs, loads or draws when `vegRadius` is 0.
 import * as THREE from 'three';
+import { mainCull } from './mainCull';
 import { missed } from './firstDraws';
 import type { Quality } from '../core/quality';
 import { SEA_BREEZE, wind, windToward } from '../core/wind';
@@ -71,6 +72,8 @@ const BAND = 0.1;
 const KEEP = 0.05;
 /** the frustum the selector culls with is this much wider than the camera's (degrees of vertical field) */
 const WIDE = 14;
+/** and the part of it that shows through a way out of a building, wider all round by this (of 1, the middle to the edge) */
+const OUT_PAD = 0.25;
 /** a full canopy's cards are all shown from this height on screen (px) */
 const CLOD_FULL = 320;
 /** the lists' records as a texture: this many records (texels) a row */
@@ -1274,6 +1277,9 @@ export class Vegetation implements VegHost {
   private readonly lastPos = new THREE.Vector3(1e9, 0, 0);
   private readonly lastQuat = new THREE.Quaternion();
   private lastF = 0;
+  private readonly out = new Float32Array(4);
+  private readonly outNow = new Float32Array(4);
+  private outAsked = false;
   private dirty = true;
   private time = 0;
   /** the game's (shake, gone): the next slot of the trees struck and when the last stops swaying; the next slot of the
@@ -2124,7 +2130,9 @@ export class Vegetation implements VegHost {
     // distance to the nearest plants (which is at least the height above them), or a turn of a few degrees; or when
     // the radius has grown by a twentieth since
     const moved = camera.position.distanceTo(this.lastPos), turned = camera.quaternion.angleTo(this.lastQuat);
-    if (this.dirty || this.again || moved > Math.max(0.8, 0.04 * (agl - 15)) || turned > 0.08 || F !== this.lastF || Math.abs(edge.value - this.reqEdge) > 0.05 * this.reqEdge + 1) {
+    // (or when more of the open air shows than was asked for)
+    let more = false; if (this.outAsked) { const o = this.outNow, a = this.out; more = !mainCull.outlook(0.02, o, 'past') || o[0] < a[0] || o[1] < a[1] || o[2] > a[2] || o[3] > a[3]; }
+    if (more || this.dirty || this.again || moved > Math.max(0.8, 0.04 * (agl - 15)) || turned > 0.08 || F !== this.lastF || Math.abs(edge.value - this.reqEdge) > 0.05 * this.reqEdge + 1) {
       this.request(camera, F);
     }
     mm.frame += performance.now() - t0; mm.frames++;
@@ -2149,7 +2157,9 @@ export class Vegetation implements VegHost {
     const w = this.wide;
     w.fov = Math.min(camera.fov + WIDE, 150); w.aspect = camera.aspect; w.near = camera.near; w.far = camera.far;
     w.updateProjectionMatrix();
-    this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(w.projectionMatrix, camera.matrixWorldInverse));
+    // (from indoors only what shows through the way out: src/render/mainCull.ts outlook)
+    this.m4.copy(w.projectionMatrix); this.outAsked = mainCull.outlook(OUT_PAD, this.out, 'past'); if (this.outAsked) mainCull.narrow(this.m4, camera.projectionMatrix, this.out);
+    this.frustum.setFromProjectionMatrix(this.m4.multiply(camera.matrixWorldInverse));
     P[0] = camera.position.x; P[1] = camera.position.y; P[2] = camera.position.z; P[3] = F;
     P[4] = q.vegCardPx; P[5] = q.vegCrownPx * 2.6; P[6] = q.vegCrownPx; P[7] = BAND; P[8] = KEEP;
     P[9] = q.vegCardMax; P[10] = q.vegCrownMax / 3; P[11] = q.vegCrownMax;

@@ -11,6 +11,8 @@ import * as THREE from 'three';
 const MOVED = 0.75, TURNED = Math.cos((0.15 * Math.PI) / 180);
 /** while the sea is seen it is asked again only so often (frames) */
 const EVERY = 6;
+/** and with nothing of it seen by an eye that stands still */
+const STILL = 30;
 
 export class SeaSeen {
   /** in the scene, asking while visible; draws no colour and no depth */
@@ -80,6 +82,9 @@ export class SeaSeen {
       this.wait = this.gone ? 0 : EVERY;
     }
     if (near) this.gone = false;
+    // (nothing of it seen, and the eye where it was: asked again only now and then, for what may have been opened or driven off)
+    const still = this.gone && this.camera.position.distanceToSquared(this.at) < 1e-6 && this.turn.equals(this.camera.quaternion);
+    if (still && this.wait <= 0) this.wait = STILL; if (!still && this.gone) this.wait = 0;
     this.mesh.visible = !near && !this.asked && --this.wait <= 0;
   }
 

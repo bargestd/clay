@@ -400,6 +400,21 @@ export function thatch_uv(pos, nrm, pm, idx, uv, uv_box, kinds) {
 }
 
 /**
+ * a node's matrix (column-major 16) as `worlds` takes a node: translation, rotation xyzw, scale. Empty where it cannot
+ * be said that way (a skew, a flat axis, a last row that is not 0 0 0 1). Sketchfab's files place their parts so
+ * @param {Float64Array} m
+ * @returns {Float64Array}
+ */
+export function trs_of(m) {
+    const ptr0 = passArrayF64ToWasm0(m, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.trs_of(ptr0, len0);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
+}
+
+/**
  * the nodes' world matrices, in the page's walk order: `trs` ten a node (translation, rotation xyzw, scale, the
  * defaults filled in), `parent` each one's index in that order (-1: a root). 16 a node, column-major
  * @param {Float64Array} trs

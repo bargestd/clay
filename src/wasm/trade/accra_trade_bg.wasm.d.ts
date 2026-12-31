@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_shelf_free: (a: number, b: number) => void;
 export const __wbg_trade_free: (a: number, b: number) => void;
 export const bottle_faces: (a: number, b: number, c: number) => [number, number];
 export const bottle_needs: (a: number, b: number) => [number, number];
@@ -8,6 +9,15 @@ export const bottle_points: (a: number, b: number, c: number) => [number, number
 export const bottle_table: (a: number, b: number) => [number, number];
 export const handle_faces: (a: number, b: number) => [number, number];
 export const handle_points: (a: number, b: number) => [number, number];
+export const shelf_deal: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const shelf_drinks_count: (a: number, b: number) => number;
+export const shelf_drinks_nearest: (a: number) => number;
+export const shelf_drinks_ptr: (a: number, b: number) => number;
+export const shelf_drinks_step: (a: number) => number;
+export const shelf_new: () => number;
+export const shelf_put: (a: number, b: number, c: number) => void;
+export const shelf_set_drink_needs: (a: number, b: number, c: number) => void;
+export const shelf_set_drink_reach: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
 export const trade_asked: (a: number) => number;
 export const trade_at_level: (a: number, b: number) => number;
 export const trade_carried_drinks: (a: number, b: number, c: number, d: number) => [number, number];

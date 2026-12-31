@@ -130,6 +130,8 @@ export type EntityKind =
   | 'plant'
   /** a hand-built model (src/hero/landmarks.gen.ts): the airport terminal, the stadium, Jubilee House… */
   | 'landmark'
+  /** Accra Flight: a shop of Chale City Mall's, and the mall (src/editor/modules/mallShops.tsx) */
+  | 'mallshop'
   /** the vehicles, people, dogs and birds round the camera (src/npc) */
   | 'streetlife'
   /** one of the city's streets (a pipeline way), picked with the road surface tool; drawn roads are Clay's `road` */

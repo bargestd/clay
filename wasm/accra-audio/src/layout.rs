@@ -41,6 +41,8 @@ pub const K_TROTRO: u8 = 4;
 pub const K_TRUCK: u8 = 5;
 pub const K_BUS: u8 = 6;
 pub const K_MOTO: u8 = 7;
+/// a railcar's diesel under its floor (wasm/accra-train sounds.rs)
+pub const K_TRAIN: u8 = 8;
 
 /// a one-shot: what, how hard (0 .. 1), how far, from which side, its variety, how long before it starts (s), what
 /// the kind says (S_PARAM), and how long it goes on (s, for those that last: an argument)
@@ -98,6 +100,9 @@ pub const SH_CAST: u8 = 20;
 pub const SH_SNAP: u8 = 21;
 /// a fish slapping about out of the water
 pub const SH_FLOP: u8 = 22;
+/// from here on, one a sound set of the materials (wasm/accra-phys/src/matter/table.rs SETS): a thing struck, dropped,
+/// broken or dragged. Strength is how loud, in full (0 is silence); param its pitch, 10 more for the harder recordings
+pub const SH_MATTER: u8 = 24;
 
 /// what runs on (run.rs): which (0 none; 1 a reel wound, 2 its drag giving line, 3 the line off the spool), how fast against how it was recorded,
 /// how loud (1: as a one-shot at its loudest would be), how far, from which side

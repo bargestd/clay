@@ -22,7 +22,7 @@ import type { BankMsg, MixerOptions } from './mixer.worklet';
 /** the sound bank (tools/sound/bank.py) */
 const BANK = `${import.meta.env.BASE_URL}data/v1/sound/`;
 /** the bank's tables (wasm/accra-audio bank.rs: CLIP_*, KIT_*, SK_*, TABLE_LEN) */
-const CLIP_CAP = 128, CLIP_REC = 4, KIT_CAP = 8, KIT_REC = 6, SK_CAP = 24, SET_CAP = 16, SK_REC = 2 + 2 * SET_CAP, RUNS = 8;
+const CLIP_CAP = 192, CLIP_REC = 4, KIT_CAP = 9, KIT_REC = 6, SK_CAP = 48, SET_CAP = 16, SK_REC = 2 + 2 * SET_CAP, RUNS = 8;
 const TABLE_LEN = CLIP_CAP * CLIP_REC + KIT_CAP * KIT_REC + SK_CAP * SK_REC + RUNS + 1;
 interface BankMeta {
   rate: number; sync: number;

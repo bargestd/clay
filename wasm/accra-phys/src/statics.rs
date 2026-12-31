@@ -121,14 +121,15 @@ pub const PRIM_BOARD: u32 = 5; // a direction board on two posts (props.rs board
 /// length, its top and its mesh's top (0 none); turned by its yaw as a box is; its New Jersey section swept along it
 pub const PRIM_JERSEY: u32 = 6;
 /// a guard rail's span post to post (src/gen/collide.ts barrierPrims): a capsule lying along it at its beams' height (its
-/// height the capsule's middle), half its length and its radius (half the rail's depth); round at its ends, so a car
-/// sliding along a bent rail goes over the joints between spans (a box's corner stood out at each one: lib.rs rail_hit)
+/// height the capsule's middle), half its length post to post and its radius (half the rail's depth); its round ends lie in
+/// the spans beside it, so a car sliding along a bent rail goes over the joints (a box's corner stood out at each one:
+/// lib.rs rail_hit; until 27 Dec 2026 the round ends met at the post, and a bumper's corner caught in the notch there)
 pub const PRIM_RAIL: u32 = 7;
 
-/// half the length of a rail span's or a box's shape along its x (lib.rs rail_hit)
+/// half the length of a rail span's or a box's shape along its x, post to post (lib.rs rail_hit)
 pub fn half_along(s: &dyn Shape) -> f32 {
     if let Some(c) = s.as_capsule() {
-        return c.half_height() + c.radius;
+        return c.half_height();
     }
     s.as_cuboid().map(|c| c.half_extents.x).unwrap_or(1.0)
 }

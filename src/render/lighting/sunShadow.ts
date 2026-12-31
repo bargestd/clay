@@ -31,6 +31,9 @@ const _dir = new THREE.Vector3(), _up = new THREE.Vector3(), _center = new THREE
 const _nearCorners = [0, 1, 2, 3].map(() => new THREE.Vector3());
 const _slice = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3());
 
+/** a surface is looked up at most this many texels off itself (`sunOut` in the patched chunk below: 2.2 across the light, or 0.8 x 2.1 along a wall's normal) */
+const PUSHED = 2.2;
+
 export class CityShadow extends SunLightShadow {
   /** nearest view depth that can hold geometry (m), set each frame from the height above ground */
   nearHint = 0;
@@ -47,6 +50,12 @@ export class CityShadow extends SunLightShadow {
   /** called as the renderer starts each cascade's face (index of the cascade), e.g. to leave small casters out of the
    *  far cascades, where they are under a texel */
   onCascade: ((cascade: number) => void) | null = null;
+  /** seen from in a building: the nearest and the far ones take turns, one a frame */
+  calm = false;
+  /** whether a cascade as it was last drawn no longer holds for this frame (a caster was left out whose shadow may show now): all are drawn again */
+  stale: ((cascade: number) => boolean) | null = null;
+  /** a frame went by without them: all are drawn at the next */
+  skipped = false;
   private span = 1;
   /** the cascades re-rendered this frame, and whether the renderer's shadow pass is under way */
   private chosen: number[] = [];
@@ -59,6 +68,7 @@ export class CityShadow extends SunLightShadow {
 
   constructor(readonly cascades: number) {
     super();
+    this.ends = new Float32Array(cascades * 3);
     const S = this as unknown as ShadowInternals;
     S._cameras = []; S._matrices = []; S._frustums = []; S._cascadeData = []; S._viewports = [];
     S._cascadeSplits = new Array(cascades + 1).fill(0);
@@ -81,15 +91,43 @@ export class CityShadow extends SunLightShadow {
   /** view depths where the cascades end (for the debug overlay and stats) */
   get splits(): number[] { return (this as unknown as ShadowInternals)._cascadeSplits; }
 
+  private anyStale(n: number): boolean { for (let i = 1; i < n; i++) if (this.stale!(i)) return true; return false; }
+  /** frames between two drawings of a far cascade */
+  get turns(): number { return this.stagger && this.cascades > 2 ? (this.calm ? 2 : 1) * (this.cascades - 1) : 1; }
+  /** three numbers a cascade (m): the view depths it is read between, and how far off a shadow's soft edge is read. `slice` has been called for this frame's camera */
+  readonly ends: Float32Array;
+
+  /** the splits and each cascade's stretch of the view for this camera, `nearHint` and `far` */
+  slice(cam: THREE.PerspectiveCamera): void {
+    const S = this as unknown as ShadowInternals, n = this.cascades, near = Math.max(cam.near, Math.min(this.nearHint, this.far * 0.5)), far = Math.max(near * 2, this.far), sp = S._cascadeSplits;
+    // splits: from the nearest possible geometry to `far`, blending logarithmic and uniform placement
+    sp[0] = near;
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      sp[i] = this.lambda * near * Math.pow(far / near, t) + (1 - this.lambda) * (near + (far - near) * t);
+    }
+    sp[n] = far;
+    // (the corners of the view off its middle, at a depth of 1)
+    const pe = cam.projectionMatrix.elements, wide = 1 / (pe[0] * pe[0]) + 1 / (pe[5] * pe[5]), res = this.mapSize.x * (1 - 2 * Math.min(0.25, (Math.ceil(this.radius) + 2) / this.mapSize.x));
+    for (let i = 0; i < n; i++) {
+      const d0 = i === 0 ? near : S._cascadeData[i - 1].z, d1 = sp[i + 1];
+      S._cascadeData[i].set(i === 0 ? -1e10 : d0, d1, d1 - this.fade * (d1 - sp[i]), S._cascadeData[i].w);
+      // (the filter's radius, a texel for its own blending and the push off the surface, in texels of the tile as `updateMatrices` makes it, a tenth over)
+      this.ends[i * 3] = i === 0 ? 0 : d0; this.ends[i * 3 + 1] = d1;
+      this.ends[i * 3 + 2] = (this.radius + PUSHED + 1) * 1.1 * 2 * Math.sqrt(d1 * d1 * wide + (d1 - d0) * (d1 - d0) * 0.25) / res;
+    }
+  }
+
   /** Before the frame's render (the renderer's shadow pass follows): picks the cascades to re-render and limits the
    *  atlas clear to their tiles. Jumps of the camera or the sun re-render all of them. */
   beginFrame(camera: THREE.Camera, sunDir: THREE.Vector3): void {
     const n = this.cascades, S = this as unknown as ShadowInternals;
     const jump = camera.position.distanceTo(this.lastPos) > 60 || camera.quaternion.angleTo(this.lastQuat) > 0.12 || !sunDir.equals(this.lastDir);
     this.lastPos.copy(camera.position); this.lastQuat.copy(camera.quaternion); this.lastDir.copy(sunDir);
-    const all = !this.stagger || n < 3 || !this.map || jump;
+    const all = !this.stagger || n < 3 || !this.map || jump || this.skipped || (this.stale !== null && this.anyStale(n)); this.skipped = false;
     const cols = S._frameExtents.x;
     if (all) this.chosen = Array.from({ length: n }, (_, i) => i);
+    else if (this.calm) this.chosen = [this.frameNo & 1 ? 1 + ((this.frameNo >> 1) % (n - 1)) : 0];
     else {
       // tile 0 and one far tile that shares its row or column, so the two form one scissor rectangle
       const k = 1 + (this.frameNo % (n - 1));
@@ -138,16 +176,8 @@ export class CityShadow extends SunLightShadow {
     if (!this.rendering) this.chosen = Array.from({ length: n }, (_, i) => i);
     const res = this.mapSize.x * (1 - 2 * inset);
 
-    // splits: from the nearest possible geometry to `far`, blending logarithmic and uniform placement
-    const near = Math.max(cam.near, Math.min(this.nearHint, this.far * 0.5));
-    const far = Math.max(near * 2, this.far);
-    const sp = S._cascadeSplits;
-    sp[0] = near;
-    for (let i = 1; i < n; i++) {
-      const t = i / n;
-      sp[i] = this.lambda * near * Math.pow(far / near, t) + (1 - this.lambda) * (near + (far - near) * t);
-    }
-    sp[n] = far;
+    this.slice(cam);
+    const sp = S._cascadeSplits, near = sp[0], far = sp[n];
 
     _dir.setFromMatrixPosition(light.matrixWorld).negate().normalize();
     _up.set(0, 1, 0);
@@ -173,14 +203,8 @@ export class CityShadow extends SunLightShadow {
     this.span = ceil - floorZ + 2 * shadowNear;
     this.bias = -this.biasTexels / this.span;      // scaled per cascade by its texel size in the patched chunk
 
-    // selection ranges for every cascade from this frame's splits; fits only for the cascades re-rendered now (the others
+    // (the selection ranges of every cascade are this frame's: `slice`); fits only for the cascades re-rendered now (the others
     // keep the matrix their depth was rendered with, and a sphere with room for the motion since)
-    for (let i = 0; i < n; i++) {
-      const d0 = i === 0 ? near : S._cascadeData[i - 1].z;
-      const d1 = sp[i + 1];
-      const fadeStart = d1 - this.fade * (d1 - sp[i]);
-      S._cascadeData[i].set(i === 0 ? -1e10 : d0, d1, fadeStart, S._cascadeData[i].w);
-    }
     for (const i of this.chosen) {
       const d0 = i === 0 ? near : S._cascadeData[i - 1].z;
       const d1 = sp[i + 1];

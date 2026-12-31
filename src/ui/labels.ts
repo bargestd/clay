@@ -163,8 +163,10 @@ export class Labels {
     }
   }
 
+  /** the eye is in a building (src/mall/city.ts): no names of what is outside it */
+  muted = false;
   update(camera: THREE.PerspectiveCamera, agl = 1000): void {
-    if (!this.on) {
+    if (!this.on || this.muted) {
       for (const [, el] of this.bound) { el.style.display = 'none'; this.free.push(el); }
       this.bound.clear();
       return;

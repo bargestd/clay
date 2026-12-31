@@ -84,7 +84,18 @@ pub const C_PATCH: usize = C_CAST + LIST * CASTS;
 /// the drivers' and the riders' groups' counts (their starts and wholes are with the other groups')
 pub const C_DRV: usize = C_PATCH + LIST;
 pub const C_RIDER: usize = C_DRV + 4 * COUNTS;
-const _: () = assert!(C_RIDER + 6 * COUNTS <= 1024 && CELLS * NC < u16::MAX as usize && CASTS < 16 && NC <= 8);
+/// the people's groups' counts (a variant's levels after one another, as they are drawn), their hairstyles' lists' (the full
+/// ones, then the light), and per variant how many shadows its people throw into the picture: a variant's are drawn whole or
+/// not at all
+pub const C_PED: usize = C_RIDER + 6 * COUNTS;
+pub const C_HAIR: usize = C_PED + PEDS * COUNTS;
+pub const C_SHADE: usize = C_HAIR + HAIRS * COUNTS;
+pub const PEDS: usize = 4 * crate::MAX_VARIANT;
+pub const HAIRS: usize = 32;
+/// the room a person is given: height, and to each side of where they stand (m). In every frame of every clip the street has a
+/// body is within 2.05 and 1.0 of it, and nobody is over 1.08 of that size (tools/occlusion/peoplebounds.mjs holds them against this)
+const PERSON: [f32; 3] = [2.35, 1.15, 1.15];
+const _: () = assert!(C_SHADE + crate::MAX_VARIANT * COUNTS <= 1024 && CELLS * NC < u16::MAX as usize && CASTS < 16 && NC <= 8);
 
 /// A group's counts written at `at` (zero before) from how many of each class it holds
 pub fn counts(out: &mut [f32], at: usize, of: &[u32]) {
@@ -265,8 +276,20 @@ impl Cull {
 
     /// A vehicle's class and its shadow's: its model, where it was at the last snapshot and is now (east, north, height
     /// of the ground under it, heading), and its climb
+    #[inline]
     pub fn classes(&self, m: usize, o: [f32; 4], p: [f32; 4], slope: f32) -> (usize, usize) {
-        let [h, ball, foot, ..] = self.hull[m];
+        self.classed(self.hull[m], o, p, slope)
+    }
+
+    /// The same of a person
+    pub fn person(&self, o: [f32; 4], p: [f32; 4]) -> (usize, usize) {
+        let [h, l, w] = PERSON;
+        let foot = l * l + w * w;
+        self.classed([h, (foot + 0.25 * h * h).sqrt(), foot.sqrt(), l, w], o, p, 0.0)
+    }
+
+    fn classed(&self, hull: [f32; 5], o: [f32; 4], p: [f32; 4], slope: f32) -> (usize, usize) {
+        let [h, ball, foot, ..] = hull;
         let way = 0.5 * ((p[0] - o[0]).powi(2) + (p[1] - o[1]).powi(2) + (p[2] - o[2]).powi(2)).sqrt();
         let mid = [0.5 * (o[0] + p[0]) - self.at[0], 0.5 * (o[1] + p[1]) - self.at[1], 0.5 * (o[2] + p[2]) - self.at[2]];
         let rise = slope.abs().min(0.5);
@@ -277,13 +300,13 @@ impl Cull {
         let r = foot + way + rise * (foot + self.ray_len * down) + off;
         let end = [mid[0] - self.ray[0] * down, mid[1] - self.ray[1] * down, mid[2]];
         let shade = self.class_of(&[mid, end], r);
-        if self.walled { self.behind(m, o, p, rise, down, off, body, shade) } else { (body, shade) }
+        if self.walled { self.behind(hull, o, p, rise, down, off, body, shade) } else { (body, shade) }
     }
 
     /// What is in a bin but behind walls
     #[allow(clippy::too_many_arguments)]
-    fn behind(&self, m: usize, o: [f32; 4], p: [f32; 4], rise: f32, down: f32, off: f32, body: usize, shade: usize) -> (usize, usize) {
-        let [h, _, _, l, w] = self.hull[m];
+    fn behind(&self, hull: [f32; 5], o: [f32; 4], p: [f32; 4], rise: f32, down: f32, off: f32, body: usize, shade: usize) -> (usize, usize) {
+        let [h, _, _, l, w] = hull;
         // (on its way from the one place to the other it turns: its corners go so far out of the straight)
         let round = turn(o[3], p[3]).abs();
         if body >= BINS && shade >= BINS || round > 0.5 {

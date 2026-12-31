@@ -11,18 +11,17 @@
 import * as THREE from 'three';
 import { ROAD_Y, SIDEWALK_UP } from '../gen/roadKinds';
 import { C, Model, V } from '../render/props';
-import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
 import { broken } from '../game/broken';
-import { viewCull } from '../render/viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 /** lens ids in aGlow */
 const LENS = { red: 1, amber: 2, green: 3 } as const;
-/** heads a mesh can show at once: the busiest junction has 15, and a radius rarely holds more than three junctions */
-const CAPACITY = 64;
 const CELL = 256;
 /** the camera moves this far (m) before the heads in range are gathered again */
-const REFRESH = 60;
+const REFRESH = 20;
+/** drawn so much farther than the preset's radius (m), as ever */
+const REACH = 90;
 
 function headModel(mast: boolean): THREE.BufferGeometry {
   const m = new Model();
@@ -49,28 +48,14 @@ function headModel(mast: boolean): THREE.BufferGeometry {
 }
 
 export class SignalHeads {
-  readonly group = new THREE.Group();
-  /** heads in the data, and in range now (in the instance buffers or not: the view chooses, Quality.viewCull) */
+  private readonly store = new CopyStore('signals', { own: 3, step: REFRESH });
+  readonly group = this.store.group;
+  /** heads in the data */
   count = 0;
-  shown = 0;
   private readonly uTime = { value: 0 };
-  private readonly meshes: THREE.InstancedMesh[] = [];
-  private readonly sig: THREE.InstancedBufferAttribute[] = [];
-  // every head, flat: 16 floats of matrix, 3 of timing, and which mesh it belongs to; a grid of indices over them
-  private mat = new Float32Array(0);
-  private tim = new Float32Array(0);
-  private kind = new Uint8Array(0);
-  private pos = new Float32Array(0);
-  private cellStart = new Uint32Array(1);
-  private cellItems = new Uint32Array(0);
-  private gx0 = 0; private gy0 = 0; private gw = 1; private gh = 1;
-  private lastX = Infinity; private lastY = Infinity;
-  /** the view's version the heads were gathered for (Quality.viewCull) */
-  private cullVersion = -1;
   /** the Signals.version the heads were gathered at */
   private built = -1;
-  /** takes the warm-up heads away once the program has been drawn (null from then on) */
-  private warmed: (() => boolean) | null;
+  private readonly squares = new Set<number>();
 
   /** `ground(x, y)`: terrain height at a local point; `radius`: Quality.signalRadius */
   constructor(scene: THREE.Scene, private readonly signals: Signals, private readonly ground: (x: number, y: number) => number, private readonly radius: number) {
@@ -100,124 +85,36 @@ export class SignalHeads {
           }`);
     };
     material.customProgramCacheKey = () => 'signal-heads';
-    this.build();
-
-    for (const mast of [0, 1]) {
-      const geom = headModel(mast === 1);
-      const mesh = new THREE.InstancedMesh(geom, material, CAPACITY);
-      const sig = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
-      sig.setUsage(THREE.DynamicDrawUsage);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      geom.setAttribute('aSig', sig);
-      mesh.count = 0;
-      mesh.visible = false;
-      mesh.frustumCulled = false;                  // the heads in range lie all round the camera
-      mesh.matrixAutoUpdate = false;
-      mesh.castShadow = false;
-      mesh.name = mast ? 'signals_mast' : 'signals_post';
-      this.group.add(mesh);
-      this.meshes.push(mesh);
-      this.sig.push(sig);
-    }
-    this.group.name = 'signals';
-    scene.add(this.group);
-    // The program is used before the first junction needs it (src/render/warm.ts): one head of no size of each mesh,
-    // drawn with the scene for its first seconds. Compiled ahead only, its first use came with the first junction in
-    // range and held that frame (0.45 s on Low just as the city appeared, uncapped)
-    const none = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(scene, this.meshes.map((m) => {
-      const w = new THREE.InstancedMesh(m.geometry, material, 1);
-      w.setMatrixAt(0, none);
-      w.name = m.name;
-      return w;
-    }), true);
-    broken.onChange(() => { this.lastX = Infinity; });
+    // (a mast's ball 6 m round a point 3 m up, its arm 4.6 m over the road, 6.2 m high; a post's 2 m round a point 1.7 m up; they cast nothing)
+    for (const mast of [0, 1]) this.store.kind(mast, { levels: [[this.store.mesh({ geometry: headModel(mast === 1), material, name: mast ? 'signals_mast' : 'signals_post', own: { aSig: [0, 3] } }), radius + REACH]], lift: mast ? 3 : 1.7, ball: mast ? 6 : 2 });
+    scene.add(this.group); this.build(); broken.onChange(() => { this.built = -1; });
   }
 
-  /** every head, flat, and a grid over them (at construction and when the sites change) */
+  /** every head into the store, by squares of CELL m (at construction, when the sites change, when one is knocked down) */
   private build(): void {
-    const signals = this.signals;
-    this.built = signals.version;
-    this.lastX = Infinity;
-    let n = 0;
-    for (const s of signals.sites) n += s.heads.length;
-    this.count = n;
-    this.mat = new Float32Array(n * 16); this.tim = new Float32Array(n * 3); this.kind = new Uint8Array(n); this.pos = new Float32Array(n * 2);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-    let k = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const signals = this.signals, bySquare = new Map<number, (() => void)[]>(); this.built = signals.version; this.count = 0;
     signals.sites.forEach((s, si) => {
       const cyc = signals.cycle[si];
       for (const h of s.heads) {
-        const a = s.approaches[h.a];
-        q.setFromAxisAngle(up, (-h.hd * Math.PI) / 180);
-        p.set(h.x, this.ground(h.x, h.y) + (h.sw ? ROAD_Y + SIDEWALK_UP : ROAD_Y), -h.y);
-        m4.compose(p, q, one).toArray(this.mat, k * 16);
-        const start = signals.greenStart(si, a.stage);
-        this.tim[k * 3] = cyc; this.tim[k * 3 + 1] = (((start - s.offset) % cyc) + cyc) % cyc; this.tim[k * 3 + 2] = s.stages[a.stage];
-        this.kind[k] = h.mast ? 1 : 0;
-        this.pos[k * 2] = h.x; this.pos[k * 2 + 1] = h.y;
-        x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y);
-        k++;
+        this.count++;
+        // (a pole the game knocked down: a mast stood at its head, a post within 2.5 m of the heads it gathered)
+        if (broken.count && broken.near(h.x, h.y, h.mast ? 0.6 : 2.6)) continue;
+        const a = s.approaches[h.a], start = signals.greenStart(si, a.stage), k = (Math.floor(h.x / CELL) + 4096) * 8192 + Math.floor(h.y / CELL) + 4096; let l = bySquare.get(k); if (!l) bySquare.set(k, l = []);
+        l.push(() => this.store.put(h.x, h.y, this.ground(h.x, h.y) + (h.sw ? ROAD_Y + SIDEWALK_UP : ROAD_Y), (h.hd * Math.PI) / 180, 1, 1, 1, h.mast ? 1 : 0, cyc, (((start - s.offset) % cyc) + cyc) % cyc, s.stages[a.stage]));
       }
     });
-    // ---- a grid over them, by counting sort (two flat arrays)
-    this.gx0 = n ? x0 : 0; this.gy0 = n ? y0 : 0;
-    this.gw = n ? Math.floor((x1 - x0) / CELL) + 1 : 1; this.gh = n ? Math.floor((y1 - y0) / CELL) + 1 : 1;
-    this.cellStart = new Uint32Array(this.gw * this.gh + 1);
-    this.cellItems = new Uint32Array(n);
-    const cellOf = (i: number) => Math.floor((this.pos[i * 2 + 1] - this.gy0) / CELL) * this.gw + Math.floor((this.pos[i * 2] - this.gx0) / CELL);
-    for (let i = 0; i < n; i++) this.cellStart[cellOf(i) + 1]++;
-    for (let c = 0; c < this.gw * this.gh; c++) this.cellStart[c + 1] += this.cellStart[c];
-    const fill = this.cellStart.slice(0, this.gw * this.gh);
-    for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
+    for (const k of this.squares) if (!bySquare.has(k)) this.store.set(k, null);
+    this.squares.clear(); for (const [k, l] of bySquare) { for (const f of l) f(); this.squares.add(k); this.store.end(k); }
   }
 
   /** the ground under the heads changed (a road chunk's ground laid flat under its roads): stood again at the next update */
   reground(): void { this.built = -1; }
+  /** heads in the lists now */
+  get shown(): number { return this.store.counts([0, 1]); }
 
-  /** call once a frame with the camera's local position (x east, y north) and its height above ground */
-  update(x: number, y: number, agl: number, maxAgl: number): void {
-    if (this.warmed?.()) this.warmed = null;
+  /** once a frame: the camera's height above ground */
+  update(agl: number, maxAgl: number): void {
     if (this.built !== this.signals.version) this.build();
-    this.uTime.value = this.signals.time;
-    const on = this.radius > 0 && agl < maxAgl;
-    this.group.visible = on;
-    if (!on) { this.lastX = Infinity; return; }
-    if (Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const R = this.radius + REFRESH * 1.5, R2 = R * R;
-    const i0 = Math.max(0, Math.floor((x - R - this.gx0) / CELL)), i1 = Math.min(this.gw - 1, Math.floor((x + R - this.gx0) / CELL));
-    const j0 = Math.max(0, Math.floor((y - R - this.gy0) / CELL)), j1 = Math.min(this.gh - 1, Math.floor((y + R - this.gy0) / CELL));
-    let n0 = 0, n1 = 0, inRange = 0;
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const c = j * this.gw + i;
-        for (let q = this.cellStart[c]; q < this.cellStart[c + 1]; q++) {
-          const h = this.cellItems[q], dx = this.pos[h * 2] - x, dy = this.pos[h * 2 + 1] - y;
-          if (dx * dx + dy * dy > R2) continue;
-          const mk = this.kind[h], at = mk ? n1 : n0;
-          if (at >= CAPACITY) continue;
-          // (a pole the game knocked down: a mast stood at its head, a post within 2.5 m of the heads it gathered)
-          if (broken.count && broken.near(this.pos[h * 2], this.pos[h * 2 + 1], mk ? 0.6 : 2.6)) continue;
-          inRange++;
-          // (the view's choice, Quality.viewCull: a mast's sphere 6 m round a point 3 m up (its arm 4.6 m over the road,
-          // 6.2 m high), a post's 2 m round a point 1.7 m up; they cast nothing)
-          const m = h * 16;
-          if (!viewCull.keeps(this.mat[m + 12], this.mat[m + 13] + (mk ? 3 : 1.7), this.mat[m + 14], mk ? 6 : 2)) continue;
-          const im = this.meshes[mk].instanceMatrix.array as Float32Array, sg = this.sig[mk].array as Float32Array;
-          for (let e = 0; e < 16; e++) im[at * 16 + e] = this.mat[h * 16 + e];
-          sg[at * 3] = this.tim[h * 3]; sg[at * 3 + 1] = this.tim[h * 3 + 1]; sg[at * 3 + 2] = this.tim[h * 3 + 2];
-          if (mk) n1++; else n0++;
-        }
-      }
-    }
-    for (let mk = 0; mk < 2; mk++) {
-      const cnt = mk ? n1 : n0, mesh = this.meshes[mk];
-      mesh.count = cnt;
-      mesh.visible = cnt > 0;
-      if (cnt) { mesh.instanceMatrix.needsUpdate = true; this.sig[mk].needsUpdate = true; }
-    }
-    this.shown = inRange;
+    this.uTime.value = this.signals.time; this.store.setShown(this.radius > 0 && agl < maxAgl);
   }
 }

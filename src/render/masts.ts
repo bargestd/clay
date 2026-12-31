@@ -29,8 +29,7 @@ import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type Shared
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform } from './fade';
 import { memory } from '../stream/memory';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 import type { LocalLights } from './lights';
 
 const TEX_ROOT = `${import.meta.env.BASE_URL}textures/`;
@@ -268,7 +267,7 @@ const THIN_BEGIN = /* glsl */ `
           vSt = vec3(sd * hw, r, px);
           wp += S * sd * hw + F * r;
           mat3 im = mat3(instanceMatrix);
-          transformed = position + (transpose(im) * (S * sd * hw + F * r)) / (u0 * u0);
+          transformed = position + (transpose(im) * (S * sd * hw + F * r)) / (u0 * u0); /* core: room 4 */
           vPW = wp; vHazeW = wp; vY = position.y * uMa[mk].x;
           vSide = (viewMatrix * vec4(S, 0.0)).xyz; vFace = (viewMatrix * vec4(F, 0.0)).xyz;
           vMC = uMatC[mm]; vMR = vec4(uMatR[mm], (mfl & 1) != 0 ? 1.0 : 0.0, uMa[mk].y);
@@ -473,30 +472,18 @@ export function solidGeometry(buf: ArrayBuffer, o: number, nv: number, ni: numbe
 const SOLID_N = 0, THIN_N = 1, SOLID_M = 2, THIN_M = 3, CARDS = 4 * NM;
 
 export class TelecomMasts {
-  readonly group = new THREE.Group();
-  /** masts in the buffers now: near, middle (the near ones among them), all */
-  readonly shown = [0, 0, 0];
+  private readonly store = new CopyStore('masts', { own: INST, step: REFRESH, up: true, chosen: true, filled: () => this.wanted() });
+  readonly group = this.store.group;
   metas: Meta[] = [];
   /** the placed masts' solid pieces (wasm/accra-masts solids, 14 floats each), and their version */
   private solidRecs = new Float32Array(0);
   version = 0;
   lights: LocalLights | null = null;
   private kept: Kept | null = null;
-  private mem: WebAssembly.Memory | null = null;
   private recs: Float32Array | null = null;
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(CARDS + 1).fill(null);
-  private readonly geoms: (THREE.BufferGeometry | null)[] = new Array(CARDS + 1).fill(null);
   /** the near meshes asked for */
   private readonly asked = new Uint8Array(NM);
-  private mats: THREE.Material[] = [];
-  private depths: THREE.MeshDepthMaterial[] = [];
-  private readonly view = new Float32Array(33);
   private readonly size = new THREE.Vector2();
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity; private lastZ = Infinity;
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null = null;
   private pads: THREE.Mesh | null = null;
   private padMat: THREE.Material | null = null;
   private readonly u: Uniforms;
@@ -504,7 +491,6 @@ export class TelecomMasts {
   /** `near`: Quality.masts (m); `relief`: Quality.mastRelief (m); `shadowRes`: Quality.shadowRes; `grass`: whether grass keeps
    *  clear of the compounds (Quality.grassBlades) */
   constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly near: number, relief: number, shadowRes: number, private readonly grass: boolean) {
-    this.group.name = 'masts';
     scene.add(this.group);
     const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
     this.u = {
@@ -519,7 +505,6 @@ export class TelecomMasts {
       loadKtx2(renderer, [`${TEX_ROOT}mast_detail.ktx2`, `${TEX_ROOT}mast_normal.ktx2`], { color: [false, false], aniso: 4, repeat: true }),
       loadKtx2(renderer, [`${TEX_ROOT}mastcard.ktx2`, `${TEX_ROOT}mastcard_n.ktx2`], { color: [true, false], aniso: 2 }),
     ]);
-    this.mem = out.memory;
     const { masts, mats, mid, thin } = parse(buf);
     this.metas = masts;
     const arch = new Float32Array(NM * ARCH);
@@ -527,61 +512,26 @@ export class TelecomMasts {
       arch.set([m.q, m.h, m.r, m.foot, m.yard, m.guy, ...m.lamp], k * ARCH);
       this.u.uMa.value[k].set(m.q, m.steel, m.cr, m.ch);
       this.u.uMb.value[k].set(...m.lamp, m.h);
-      this.geoms[k * 4 + THIN_N] = thin[k][0];
-      this.geoms[k * 4 + SOLID_M] = mid[k];
-      this.geoms[k * 4 + THIN_M] = thin[k][1];
     });
     mats.forEach((c, k) => { this.u.uMatC.value[k].set(c[0], c[1], c[2], c[3]); this.u.uMatR.value[k].set(c[4], c[5]); });
     // (the card and the lamp: two quads of x -1..1, y 0..1, z which)
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0, -1, 0, 1, 1, 0, 1, 1, 1, 1, -1, 1, 1]), 3));
     q.setIndex(new THREE.BufferAttribute(quads(2), 1));
-    this.geoms[CARDS] = q;
     const solid = solidMaterial(this.shared, this.u, det.textures[0], det.textures[1]), ribbons = thinMaterial(this.shared, this.u);
-    this.mats = [solid, ribbons, cardMaterial(this.shared, this.u, card.textures[0], card.textures[1])];
-    this.depths = [depthMaterial(this.u, false), depthMaterial(this.u, true)];
-    this.kept = new Kept(arch);
+    const sd = depthMaterial(this.u, false), rd = depthMaterial(this.u, true), own: Record<string, [number, number]> = { aO1: [0, 4], aO2: [4, 4] }, S = this.store;
+    // (the middle level casts, with the street's props, for the near one too; nothing else of them does)
+    for (let k = 0; k < NM; k++) {
+      S.mesh({ geometry: null, material: solid, name: 'detail_masts', own, list: k }); S.mesh({ geometry: thin[k][0], material: ribbons, name: 'detail_masts', own, list: k, cold: k > 0 });
+      S.mesh({ geometry: mid[k], material: solid, depth: sd, name: 'props', casts: true, own, list: NM + k, cold: k > 0 }); S.mesh({ geometry: thin[k][1], material: ribbons, depth: rd, name: 'props', casts: true, own, list: NM + k, cold: k > 0 });
+      // (until a kind's near mesh is in, the middle one stands)
+      S.showMesh(k * 4 + THIN_N, false);
+    }
+    S.mesh({ geometry: q, material: cardMaterial(this.shared, this.u, card.textures[0], card.textures[1]), name: 'detail_masts', own, list: 2 * NM });
+    const kept = this.kept = new Kept(arch);
     memory.add('masts', det.gpuBytes + card.gpuBytes + buf.byteLength);
-    // (one of each program, its shadow's too, while the city loads)
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    const warm = [SOLID_M, THIN_M, CARDS].map((l) => { const w = this.make(l, 1); w.setMatrixAt(0, zero); w.count = 1; w.visible = true; return w; });
-    this.warmed = warmPrograms(this.group, warm, true);
+    S.chooseBy(kept, out.memory, (view, p) => kept.select(view, p.x, p.y, p.z, this.near, this.near * MID, this.near * FAR));
     if (this.recs) this.apply(this.recs);
-  }
-
-  private make(l: number, cap: number): THREE.InstancedMesh {
-    const src = this.geoms[l]!, what = l === CARDS ? 2 : (l % 4) % 2;
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
-    g.setIndex(src.getIndex());
-    g.drawRange = src.drawRange;
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 32767);
-    const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * INST), INST).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aO1', new THREE.InterleavedBufferAttribute(ib, 4, 0));
-    g.setAttribute('aO2', new THREE.InterleavedBufferAttribute(ib, 4, 4));
-    g.userData.inst = ib;
-    const m = new THREE.InstancedMesh(g, this.mats[what], cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    // (by their names the lighting lets the middle level cast, with the street's props, and nothing else of them)
-    const casts = l !== CARDS && l % 4 >= SOLID_M;
-    m.name = casts ? 'props' : 'detail_masts';
-    m.castShadow = casts;
-    if (casts) m.customDepthMaterial = this.depths[what];
-    return m;
-  }
-  private mesh(l: number, n: number): THREE.InstancedMesh {
-    const old = this.meshes[l];
-    if (old && n <= old.instanceMatrix.count) return old;
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('masts', old.instanceMatrix.count * 96); }
-    const cap = Math.max(4, Math.ceil(n * 1.5)), m = this.make(l, cap);
-    memory.add('masts', cap * 96);
-    this.meshes[l] = m;
-    this.group.add(m);
-    return m;
   }
 
   /** every placed mast (MAST_REC floats each), all of them each time */
@@ -596,7 +546,7 @@ export class TelecomMasts {
     this.version++;
     const l = k.lights();
     this.lights?.set('masts', l.length ? l : null);
-    this.dirty = true;
+    this.store.touch();
     this.setPads(k.pads());
   }
   /** The compounds' slabs for the grass (src/render/grass.ts LIE, by the name: both its fields): nothing is seen of the mesh, and once the
@@ -620,66 +570,29 @@ export class TelecomMasts {
   /** a copy for the game worker (it is sent away) */
   solid(): Float32Array { return this.solidRecs.slice(); }
 
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-  }
+  setShown(on: boolean): void { this.store.setShown(on); }
 
+  /** the kinds with one near whose near mesh is not in yet */
+  private wanted(): void { for (let k = 0; k < NM; k++) if (!this.asked[k] && this.kept!.count(k)) this.fetchNear(k); }
   /** a kind's near mesh, asked for when the camera first comes near one; until it is in, the middle one stands */
   private fetchNear(k: number): void {
     this.asked[k] = 1;
     const m = this.metas[k];
     fetch(`${TEX_ROOT}mastnear_${m.name}.bin`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }).then((b) => {
-      this.geoms[k * 4 + SOLID_N] = solidGeometry(b, 0, m.nv[0], m.ni[0]);
+      this.store.arrives(k * 4 + SOLID_N, solidGeometry(b, 0, m.nv[0], m.ni[0])); this.store.showMesh(k * 4 + THIN_N, true);
       memory.add('masts', b.byteLength);
       this.u.uNear.value[k] = this.near;
-      this.dirty = true;
     }).catch((e) => console.warn(`mast ${m.name}`, e));
   }
 
-  /** once a frame: the camera; a refresh only when due */
+  /** once a frame: a pixel's angle, for the thin parts' least width */
   update(camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer): void {
-    if (this.warmed?.()) this.warmed = null;
-    const kept = this.kept, p = camera.position;
-    if (!kept || !this.mem) return;
     renderer.getDrawingBufferSize(this.size);
     this.u.uEnds.value.z = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, this.size.y);
-    if (!this.dirty && Math.abs(p.x - this.lastX) < REFRESH && Math.abs(p.z - this.lastZ) < REFRESH && Math.abs(p.y - this.lastY) < REFRESH
-      && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = p.x; this.lastY = p.y; this.lastZ = p.z;
-    this.cullVersion = viewCull.version;
-    viewCull.pack(this.view, 0);
-    kept.select(this.view, p.x, p.y, p.z, this.near, this.near * MID, this.near * FAR);
-    this.shown[0] = this.shown[1] = 0;
-    for (let k = 0; k < NM; k++) {
-      const a = kept.count(k), b = kept.count(NM + k);
-      this.shown[0] += a; this.shown[1] += b;
-      if (a && !this.asked[k]) this.fetchNear(k);
-      const ready = this.geoms[k * 4 + SOLID_N] !== null;
-      this.fill(k * 4 + SOLID_N, k, ready ? a : 0, 1);
-      this.fill(k * 4 + THIN_N, k, ready ? a : 0, 1);
-      this.fill(k * 4 + SOLID_M, NM + k, b, 0);
-      this.fill(k * 4 + THIN_M, NM + k, b, 0);
-    }
-    this.shown[2] = kept.count(2 * NM);
-    this.fill(CARDS, 2 * NM, this.shown[2], 0);
-  }
-  /** a list of the crate's into a mesh's instance buffers; `level` 1 marks the near level for the shader */
-  private fill(l: number, list: number, n: number, level: number): void {
-    if (!n && !this.meshes[l]) return;
-    const m = n ? this.mesh(l, n) : this.meshes[l]!, kept = this.kept!, buf = this.mem!.buffer;
-    m.count = n;
-    m.visible = this.visible && n > 0;
-    if (!n) return;
-    (m.instanceMatrix.array as Float32Array).set(new Float32Array(buf, kept.mats_ptr(list), n * 16));
-    const ib = m.geometry.userData.inst as THREE.InstancedInterleavedBuffer, a = ib.array as Float32Array;
-    a.set(new Float32Array(buf, kept.insts_ptr(list), n * INST));
-    if (level) for (let i = 0; i < n; i++) a[i * INST + 6] = 1;
-    m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
-    ib.clearUpdateRanges(); ib.addUpdateRange(0, n * INST); ib.needsUpdate = true;
   }
 
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.visible) n++; return n; }
+  /** masts in the lists now: near, middle (the near ones among them), all */
+  get shown(): number[] { const S = this.store; if (!this.kept) return [0, 0, 0]; const of = (l: number) => S.counts(Array.from({ length: NM }, (_, k) => k * 4 + l)); return [of(THIN_N), of(SOLID_M), S.count(CARDS)]; }
+  get draws(): number { return this.store.draws; }
   get total(): number { return this.kept?.total() ?? 0; }
 }

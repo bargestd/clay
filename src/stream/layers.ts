@@ -19,6 +19,7 @@ import type { GenChunkResult } from '../workers/protocol';
 import type { BalconyParts } from '../gen/balconies';
 import type { Attached, Cell, LayerSpec } from './streaming';
 import { occlusion } from '../render/occlusion';
+import { solidWalls } from '../render/solidWalls';
 import type { OpeningsStore } from '../render/openings';
 import { yardPropsSink } from '../render/yardPlants';
 
@@ -506,6 +507,8 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
   };
 }
 
+/** where the compound walls' keys start among what hides things (src/render/occlusion.ts, solidWalls.ts): past the building chunks' own */
+const WALL_KEYS = 1 << 28;
 /** M5: compound walls and gates around the camera (the same material and attributes as the buildings); the gates as
  *  records for the kit's models when `gates` draws them (src/render/gates.ts, Quality.gates), the old walls' spike runs
  *  to `spikes` (src/render/wallSpikes.ts, Quality.wallSpikes). */
@@ -541,8 +544,8 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
       // (its wire panels, blended, within the walls' bounds)
       if (wire && m.wire && m.wireIdx) objects.push(wireMesh(m.wire, m.wireIdx, box(m.bounds).getBoundingSphere(new THREE.Sphere()), bufs, `wire_${c.ci}_${c.cj}`));
       return { objects, bufs, bytes: meshBytes(m) + concBytes(m.conc) + (m.wire ? m.wire.byteLength + m.wireIdx!.byteLength : 0), tris: (m.indices.length + (m.conc?.indices.length ?? 0) + (m.wireIdx?.length ?? 0)) / 3, items: m.buildings };
-    }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); fracture?.take(r.mesh?.fracture, r.mesh?.fractureWalls); }),
-    detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); spikes?.set(c.key, null); },
+    }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); fracture?.take(r.mesh?.fracture, r.mesh?.fractureWalls); const u = r.mesh?.uprights; if (u) { occlusion.addWalls(WALL_KEYS + c.key, u.slice()); solidWalls.add(WALL_KEYS + c.key, { uprights: u }); } }),
+    detach(c: { key: number }, _a: Attached) { occlusion.dropWalls(WALL_KEYS + c.key); solidWalls.remove(WALL_KEYS + c.key); gates?.set(c.key, null); spikes?.set(c.key, null); },
   };
 }
 

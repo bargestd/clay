@@ -60,6 +60,18 @@ the terrain's parts one at a time saved under 0.2 ms together) while a setting n
 | `tools/variants.mjs`, `npm run shots`, `tools/street.mjs` | screenshots at fixed poses under different settings | proving the picture did not change |
 | `genbench.worker.ts`, `cargo run --release --example roofcheck` | kernel speed in a worker; kernel correctness over every footprint | Rust and generator work |
 
+For what is drawn for nothing and for old code against new (from the core, `docs/core/README.md`; all on the look server, :5271):
+
+| Tool | What it answers |
+|---|---|
+| `tools/perf/waste.mjs --q= --at=` | how many draws and shadow casters nobody can see |
+| `tools/perf/without.mjs --names=REGEXP` | what some things cost, seen or not: the most a cut of them can win |
+| `tools/perf/ab.mjs --set=field:0 [--was=URL] --warm=1500` | two settings, or two servers' code, in turns; without `--warm` the first second after a change of page spoils p99 |
+| `tools/perf/{shade,passes,fields,cpuprof}.mjs` | where shading, passes, settings and the page's own work go |
+| `tools/core/seen.mjs`, `tools/occlusion/people.mjs` | is anything left out that would have shown |
+| `tools/core/same.mjs --was=URL` | the same places by two servers, pixel for pixel; hold the old code against itself the same way first |
+| `tools/core/{planpage,shaders,knocked,copyspots}.mjs` | resting parts, programs that fail to build, things knocked down, where each copied thing stands |
+
 Other sessions share this checkout, `dist/` and port 4173. Run the bench in your own folder and port:
 
 ```bash

@@ -1,0 +1,16 @@
+[package]
+name = "accra-view"
+version = "0.1.0"
+edition = "2021"
+description = "What every kernel that chooses its own lists shares (docs/core/README.md parts 2 and 5): the picture as src/render/viewCull.ts packs it, and lists whose first copies are seen and whose others only cast"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

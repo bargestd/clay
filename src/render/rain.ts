@@ -15,6 +15,13 @@ const NEAR = 16, TUBES = [[8, 0.06], [19, 0.1], [44, 0.16]] as const;
 /** how fast it falls (m/s) and how big a drop is, by how hard it rains: a drizzle's hang in the wind */
 const COMMON = /* glsl */ `
   uniform vec3 uCam; uniform float uTime; uniform vec2 uWind; uniform float uRain;
+  // under a roof one can go beneath (Rain.under): where it starts and one over its reach (east, north), what its map's heights are over, and the map
+  uniform vec4 uRoofAt; uniform float uRoofUp; uniform highp sampler2D tRoof;
+  bool dry(vec3 p) {
+    if (uRoofAt.z == 0.0) return false;
+    vec2 q = (vec2(p.x, -p.z) - uRoofAt.xy) * uRoofAt.zw;
+    return q == clamp(q, 0.0, 1.0) && p.y < uRoofUp + 25.5 * textureLod(tRoof, q, 0.0).r;
+  }
   float big() { return smoothstep(0.08, 0.75, uRain); }
   float falls() { return mix(3.0, 9.0, big()); }
   // the sheets: 0.35 to 1 of the rain, in bands some twenty to sixty metres wide that go with the wind
@@ -27,6 +34,9 @@ const SEEN = /* glsl */ `
   uniform vec2 uOver; uniform highp sampler2D tDepth; uniform vec3 uGrey;
   // (drawn after the sea: against the scene's depth by hand, and none of it under the water)
   void hidden(float y) { if (uOver.x > 0.5 && (y < uOver.y || texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r < gl_FragCoord.z)) discard; }`;
+
+/** a roof the rain stops at: its ceiling's heights over `up` (R8, 0.1 m a step, 0 none) from (x, y) east and north, so many metres wide and deep */
+export interface Roof { map: THREE.Texture; x: number; y: number; w: number; h: number; up: number }
 
 const CLEAR = { blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 
@@ -56,7 +66,7 @@ export class Rain {
           vec3 p = h * B + drift * uTime;
           p = uCam + (fract((p - uCam) / B) - 0.5) * B;
           // (lighter rain and between the sheets: fewer)
-          if (g > mix(0.35, 1.0, uRain) * sheet(p.xz)) return;
+          if (g > mix(0.35, 1.0, uRain) * sheet(p.xz) || dry(p)) return;
           float d = distance(p, cameraPosition);
           vec3 dir = normalize(drift), side = normalize(cross(dir, cameraPosition - p));
           // a drop of half a millimetre to four, as long as it falls in a hundredth of a second; never under a pixel wide, and then as much fainter
@@ -99,6 +109,7 @@ export class Rain {
           vec4 h4(ivec2 c) { uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; uvec4 r = n * uvec4(1u, 747796405u, 2891336453u, 1181783497u); r ^= r >> 13; return vec4(r >> 8) / 16777216.0; }
           void main() {
             hidden(vP.z);
+            if (dry(vec3(uCam.x + vP.x, vP.z, uCam.z + vP.y))) discard;
             float x = atan(vP.y, vP.x) * uR.x / uR.y, px = fwidth(vP.z) / uR.y;
             // (the seam at the back of the turn: a whole number of columns round, so none is cut)
             float round = floor(6.28319 * uR.x / uR.y); x = (atan(vP.y, vP.x) / 6.28319 + 0.5) * round;

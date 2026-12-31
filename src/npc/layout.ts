@@ -104,14 +104,15 @@ export const B = {
  *  many it holds. `cast` per role and for the beaches' quads (CASTS of them), and `patch`: lists of
  *  LIST floats, the first texel of the record starts (four to a texel), how many, and the counts: whose flattened
  *  shadow is that role's, and every vehicle for its soft patch. `drv`, `rider`: the drivers' four groups' and the beach
- *  riders' six groups' counts */
+ *  riders' six groups' counts. `ped`, `hair`: the people's groups', and their hairstyles' (the full ones, then the light); `shade`:
+ *  per variant how many of its people's shadows a bin needs (they are drawn whole, or not at all) */
 export const BINS = 5;
 export const TURNS = [1, 4, 10, 22, 45] as const;
 /** floats a group's counts take: BINS + 1 of them, two to a float, the second MOST_OF + 1 times over; so many a group may hold */
 export const COUNTS = Math.ceil((BINS + 1) / 2), MOST_OF = 4095;
 export const LIST = 2 + COUNTS, CASTS = N_ROLE + 1;
-const CELL = 24, FAR = CELL + (3 * N_MODEL + N_ROLE) * COUNTS, CAST = FAR + 2 * N_ROLE, PATCH = CAST + LIST * CASTS, DRV = PATCH + LIST;
-export const C = { mode: 0, quat: 1, at: 5, tan: 8, eps: 10, sun: 15, wall: 18, near: 19, mid: 20, cell: CELL, far: FAR, cast: CAST, patch: PATCH, drv: DRV, rider: DRV + 4 * COUNTS } as const;
+const CELL = 24, FAR = CELL + (3 * N_MODEL + N_ROLE) * COUNTS, CAST = FAR + 2 * N_ROLE, PATCH = CAST + LIST * CASTS, DRV = PATCH + LIST, PED = DRV + 10 * COUNTS, HAIR = PED + PED_LEVELS * MAX_VARIANT * COUNTS;
+export const C = { mode: 0, quat: 1, at: 5, tan: 8, eps: 10, sun: 15, wall: 18, near: 19, mid: 20, cell: CELL, far: FAR, cast: CAST, patch: PATCH, drv: DRV, rider: DRV + 4 * COUNTS, ped: PED, hair: HAIR, shade: HAIR + 2 * 16 * COUNTS } as const;
 /** how many from the front of a group, whose counts stand at `at`, bin `i` needs (BINS: every bin, and what is behind walls) */
 export const countOf = (f: Float32Array, at: number, i: number): number => (f[at + (i >> 1)] >> (12 * (i & 1))) & MOST_OF;
 /** floats a vehicle whose lamps light the street (wasm/accra-sim lamps.rs SEL), and such vehicles at most (its MOST) */

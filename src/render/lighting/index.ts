@@ -16,6 +16,8 @@ import { NightLightsPass, lobbyLights } from './nightLights';
 import { GLASS_ALPHA_GLSL, SSRPass } from './ssr';
 import { mainCull } from '../mainCull';
 import { viewCull } from '../viewCull';
+import { SeenShades } from './seenShades';
+import { drawn } from '../../core/scene';
 
 export interface LightingOptions {
   renderer: THREE.WebGLRenderer;
@@ -31,10 +33,14 @@ export interface LightingOptions {
  *  landmarks, compound walls, footbridges and interchange structures from the roads upgrade). */
 // ('debris_': a crash's pieces and rubble, src/destruct/pieces.ts and src/render/rubbleDebris.ts, lying on the ground)
 const CASTERS = ['chunk_', 'hero_', 'heroglass_', 'herodetail_', 'landmark_', 'landmarkglass_', 'walls_', 'struct_', 'vegshadow_', 'drains_', 'hedges_', 'debris_', 'wire_', 'rparts_'];
+/** a sun this much of the sky's light is no sun: under half a step of 255 in the brightest surface */
+const UNSEEN_SUN = 0.002;
 /** small casters: only the nearest cascades take them (in the far ones they are under a texel and cost triangles) */
 const SMALL_CASTERS = new Set(['herodetail_', 'walls_', 'props', 'vegshadow_', 'drains_', 'hedges_', 'debris_', 'wire_', 'rparts_']);
 /** small objects the reflection probes skip */
-const NO_PROBE = new Set(['herodetail_', 'props', 'detail_', 'track_', 'decals_', 'cables_', 'drainmask_', 'veg_', 'vegfar_', 'vegshadow_', 'drains_', 'hedges_', 'hedgecards_', 'rparts_', 'trade_', 'sealife_']);
+const NO_PROBE = new Set(['herodetail_', 'props', 'detail_', 'track_', 'decals_', 'cables_', 'drainmask_', 'veg_', 'vegfar_', 'vegshadow_', 'drains_', 'hedges_', 'hedgecards_', 'rparts_', 'trade_', 'sealife_', 'lamps']);
+/** what comes later into a group of its own and takes no shadow: water that has its own light, wires a pixel thick, trees too far for a cascade, fish */
+const NO_SHADE = new Set(['river-chunk', 'cables_', 'vegfar_', 'sealife_', 'fountain_']);
 /** the authored glass, which takes the probe as its environment */
 const GLASS = new Set(['heroglass_', 'landmarkglass_']);
 
@@ -81,7 +87,6 @@ export class Lighting {
   look = { day: DAY, night: NIGHT };
   private readonly hemiBase: number;
   private casters: Set<string>;
-  private readonly small = new Set<THREE.Object3D>();
   /** the casters three can bound, for the shadow pass's choice (Quality.shadowCull) */
   private readonly casterSet = new Set<THREE.Object3D>();
   private shadowVersion = -1;
@@ -91,14 +96,15 @@ export class Lighting {
   private aoOn = true;
 
   /** shadow flags by name prefix: everything receives, the listed streamed objects cast */
-  private flag(root: THREE.Object3D): void {
+  private flag(root: THREE.Object3D, late = false): void {
     root.traverse((ob) => {
       const pre = ob.name.slice(0, ob.name.indexOf('_') + 1) || ob.name;
+      if (late && NO_SHADE.has(pre)) return;
       if (NO_PROBE.has(pre)) ob.layers.set(NO_PROBE_LAYER);
       if (!(ob as THREE.Mesh).isMesh) return;
       ob.receiveShadow = true;
-      ob.castShadow = this.casters.has(pre);
-      if (SMALL_CASTERS.has(pre) && ob.castShadow) this.small.add(ob); else this.small.delete(ob);
+      ob.castShadow = this.casters.has(pre) || (late && ob.castShadow);
+      if (SMALL_CASTERS.has(pre) && ob.castShadow) mainCull.small.add(ob); else mainCull.small.delete(ob);
       if (ob.castShadow && ob.frustumCulled && !(ob as THREE.InstancedMesh).isInstancedMesh) this.casterSet.add(ob); else this.casterSet.delete(ob);
       if (GLASS.has(pre)) {
         const m = (ob as THREE.Mesh).material as THREE.MeshStandardMaterial;
@@ -159,11 +165,13 @@ export class Lighting {
     this.ssr = q.ssr ? new SSRPass(camera) : null;
     this.flag(scene);
     scene.addEventListener('childadded', (e) => this.flag(e.child));
-    scene.addEventListener('childremoved', (e) => e.child.traverse((ob) => { this.nightLights.set(ob, null); this.small.delete(ob); this.casterSet.delete(ob); mainCull.shadowSkip.delete(ob); }));
+    const gone = (o: THREE.Object3D): void => o.traverse((ob) => { this.nightLights.set(ob, null); mainCull.small.delete(ob); this.casterSet.delete(ob); mainCull.shadowSkip.delete(ob); });
+    scene.addEventListener('childremoved', (e) => gone(e.child)); drawn.deep((o) => this.flag(o, true), gone);
     if (this.shadow) {
-      // small casters in the first two cascades only (-1: the shadow pass is over, everything back as flagged)
+      // small casters in the first two cascades only (mainCull.small; -1: the shadow pass is over)
       // (and the objects the occlusion leaves out of the main view cast while the shadow pass runs: src/render/mainCull.ts)
-      this.shadow.onCascade = (i) => { const on = i < 2; for (const ob of this.small) ob.castShadow = on; mainCull.shadows(i >= 0); };
+      this.shadow.onCascade = (i) => { mainCull.shadows(i); if (i >= 0) this.seen?.drawing(i); };
+      if (q.shadeSeen) this.seen = new SeenShades(this.shadow);
     }
 
     this.post = new Post(renderer, scene, camera, { ao: q.ao, aoSamples: q.aoSamples, bloom: q.bloom, aa: q.aa });
@@ -202,6 +210,9 @@ export class Lighting {
     if (this.post.bloom) this.post.bloom.luminanceMaterial.threshold = L.bloomThreshold;
   }
 
+  /** the eye is in a building drawn from inside (src/mall/city.ts): the ambient occlusion at a room's size */
+  indoors = false;
+
   /** per frame, before render: the sun follows the sky (day / night), the cascades and the AO radius follow the height */
   update(agl: number): void {
     const { sky } = this.o;
@@ -230,15 +241,16 @@ export class Lighting {
       // ground and the pass stops above that (2-3 ms a frame saved in flight)
       const k = 1 - THREE.MathUtils.smoothstep(agl, 250, 600);
       ao.enabled = k > 0.01;
-      const radius = Math.round(Math.min(1.5 + agl * 0.012, 8) * 10) / 10, intensity = Math.round(this.aoIntensity * k * 20) / 20;
+      const radius = this.indoors ? 0.6 : Math.round(Math.min(1.5 + agl * 0.012, 8) * 10) / 10, intensity = this.indoors ? 2 : Math.round(this.aoIntensity * k * 20) / 20;
       if (ao.configuration.aoRadius !== radius) ao.configuration.aoRadius = radius;
       if (ao.configuration.intensity !== intensity) ao.configuration.intensity = intensity;
     }
   }
 
   /** the casters the shadow pass leaves out: their sphere swept along the sun misses the view (src/render/viewCull.ts) */
-  private chooseCasters(): void {
-    this.shadowVersion = viewCull.version;
+  private chooseCasters(sunlit: Float32Array | null): void {
+    this.shadowVersion = viewCull.version; const part = sunlit && sunlit.length === 4 && (sunlit[0] > 0 || sunlit[1] > 0 || sunlit[2] < 1 || sunlit[3] < 1), eye = this.o.camera;
+    this.chosenAt.copy(eye.position); this.chosenTo.copy(eye.quaternion); this.chosenIn = !!sunlit; if (part) mainCull.window(sunlit, eye, this.part, 0.12);
     const skip = mainCull.shadowSkip;
     skip.clear();
     for (const ob of this.casterSet) {
@@ -246,9 +258,17 @@ export class Lighting {
       if (!g) continue;
       if (!g.boundingSphere) g.computeBoundingSphere();
       const s = this.sph.copy(g.boundingSphere!).applyMatrix4(ob.matrixWorld);
-      if (!viewCull.shadowReaches(s.center.x, s.center.y, s.center.z, s.radius, s.radius * 2)) skip.add(ob);
+      if (!viewCull.shadowReaches(s.center.x, s.center.y, s.center.z, s.radius, s.radius * 2, part ? this.part : null)) skip.add(ob);
     }
   }
+
+  /** the casters no shadow of which can be seen, left out of each cascade (Quality.shadeSeen) */
+  private seen: SeenShades | null = null;
+
+  private readonly part = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
+  private readonly chosenAt = new THREE.Vector3(); private readonly chosenTo = new THREE.Quaternion(); private chosenIn = false;
+  /** indoors the part of the picture the sun is in changes with every step: chosen again after half a metre or three degrees */
+  private movedIn(sunlit: Float32Array | null): boolean { const c = this.o.camera; return !!sunlit !== this.chosenIn || (!!sunlit && (c.position.distanceToSquared(this.chosenAt) > 0.25 || c.quaternion.angleTo(this.chosenTo) > 0.05)); }
 
   setSize(): void { this.post.setSize(); this.vsky?.setSize(); }
 
@@ -256,22 +276,33 @@ export class Lighting {
     const { renderer, camera } = this.o;
     renderer.info.reset();
     // the sky first, into its own buffer; its quad then draws with the scene (and only there: see its `layer`)
-    if (this.vsky) { this.vsky.update(dt); this.vsky.render(dt, camera); }
-    renderer.shadowMap.needsUpdate = true;
-    if (this.shadow && this.sun.castShadow) this.shadow.beginFrame(camera, this.sun.position);
+    // (where nothing of the city can be seen, neither its sky nor its shadows are drawn: src/render/mainCull.ts)
+    const shut = mainCull.sealed;
+    if (this.vsky && !shut) { this.vsky.window = mainCull.past ?? mainCull.air; this.vsky.update(dt); this.vsky.render(dt, camera); }
+    // (from indoors only what casts on what is seen of the sun's own ground is drawn into them, one a frame; nothing where none of that is seen)
+    // (and by night, or behind whatever takes it, when the sun gives nothing one could tell from the sky's light, there is no shadow of it to see: 297 draws and 3.3M triangles a frame at a street on High, 30 Dec 2026)
+    const sunlit = mainCull.sunlit, dark = shut || sunlit?.length === 0 || (this.sun.intensity <= UNSEEN_SUN * this.o.sky.hemi.intensity && !!this.shadow?.map);
+    renderer.shadowMap.needsUpdate = !dark;
+    if (this.shadow && this.sun.castShadow) { this.shadow.calm = !!sunlit; if (dark) this.shadow.skipped = true; else { this.seen?.ask(camera, this.sun.position, true); this.shadow.beginFrame(camera, this.sun.position); } }
+    if (dark) this.seen?.ask(camera, this.sun.position, false);
     if (this.vsky) camera.layers.enable(this.vsky.layer);
     // the casters whose shadow cannot fall in the view, chosen again when the view has changed (Quality.shadowCull)
-    if (this.o.q.shadowCull && viewCull.on && this.sun.castShadow) { if (viewCull.version !== this.shadowVersion) this.chooseCasters(); }
+    if (this.o.q.shadowCull && viewCull.on && this.sun.castShadow) { if (!dark && (viewCull.version !== this.shadowVersion || this.movedIn(sunlit))) this.chooseCasters(sunlit); }
     else if (mainCull.shadowSkip.size) { mainCull.shadowSkip.clear(); this.shadowVersion = -1; }
     // the occlusion's hidden objects out of the main view (the probe below sees them again)
-    mainCull.begin();
+    mainCull.begin(this.o.scene, camera);
+    // and out of each of the sun's cascades the casters whose shadow nobody can see (Quality.shadeSeen; docs/core part 3b)
+    this.seen?.choose(camera, !dark && this.sun.castShadow);
     // (the local lights are the main view's: bound for its passes, not for the probe's below: src/render/lights)
     this.local?.bind(true);
+    // (no map of the sun's shadows, no light of the sun: a surface that still looked itself up in the last one showed sun where none can fall: the mall's bank, 30 Dec 2026)
+    const strength = this.sun.intensity; if (dark && this.shadow) this.sun.intensity = 0;
     this.post.render(dt);
+    this.sun.intensity = strength;
     this.local?.bind(false);
     mainCull.end();
     if (this.vsky) camera.layers.disable(this.vsky.layer);
-    this.probe?.step(this.o.camera, this.ground);
+    if (!shut) this.probe?.step(this.o.camera, this.ground);
   }
 
   /** the sun from an azimuth (degrees clockwise from north) and an elevation (degrees) */

@@ -1157,7 +1157,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           else if (color.a > 0.5 && color.a < 0.99) {
             // (a face laid on another, up to three deep, 40 less each: pressed into one plane with it, it is drawn nearer the eye)
             float oL = length(mvPosition.xyz);
-            mvPosition.xyz *= 1.0 - min((1.0 - color.a) * 6.375 * max(0.0008, 0.015 / oL), 0.05);
+            mvPosition.xyz *= 1.0 - min((1.0 - color.a) * 6.375 * max(0.0008, 0.015 / oL), 0.05); /* core: room 1 */
             gl_Position = projectionMatrix * mvPosition;
           }
         }

@@ -78,6 +78,11 @@ Rules that have paid here; the detail and the GLSL idioms are in [references/gls
 
 - **Compute at the lowest rate that looks right**: constant, then uniform, then per instance, then per vertex, then
   per pixel. Fog factors, light directions, wear axes and most masks interpolate fine from the vertices.
+- **Every loop has a fixed last step**: `for (int i = 0; i < 32; i++) { if (done) break; ... }`. Never a `while`, a bound worked out in the
+  shader (`i < n`, `i < int(uCount)`), a start worked out, or `&& more` in the condition. Chrome on a Mac guards such a loop against never
+  ending, and with the guard the whole shader is slow for every pixel, whether or not the loop runs: the lamps' two loops cost Medium 2.6 of
+  its 5.6 ms by day, no lamp lit (30 Dec 2026). `tools/core/corecheck.mjs` fails on one; `tools/core/shaders.mjs` finds those of code from
+  outside, and the programs that do not build (the game itself does not say).
 - **Sample textures instead of computing noise.** A fetch from a small noise texture replaces dozens of
   instructions of hashing; the sky's march moved to 3D noise textures for this.
 - **Texture sampling is not free**: anisotropic filtering at 16x against 4x cost 0.7 ms a frame at street level for
@@ -129,8 +134,9 @@ Pipelines, bind groups, buffers, compute, WGSL pitfalls and the composite:
 ## Shadows, reflections, post
 
 - **Shadows**: cascades in one atlas, as built; resolution, distance, cascade count and prop casting are the knobs
-  (`shadowRes`, `shadowFar`, `shadowCascades`, `shadowProps`). The city does not move, so a cascade's depth is kept
-  while it still covers its slice and the far ones are redrawn in turn (`sunShadow.ts`). Before adding a caster
+  (`shadowRes`, `shadowFar`, `shadowCascades`, `shadowProps`). The nearest cascade and one far one are
+  drawn again every frame, even with nothing moving (`sunShadow.ts`); with no sun, none are. Keeping what stands still, and leaving
+  out casters whose shadow nobody sees, are parts 3b and 3c of `docs/core/README.md`, not built yet. Before adding a caster
   type, count its triangles times the cascades it lands in; anything that moves forces redraws the static city
   does not need, so moving casters get their own cheap path.
 - **Reflections**: one low-resolution probe per 400 m cell, rendered once and reused, feeds all glass. Screen-space

@@ -57,7 +57,8 @@ export class ViewCull {
   /** once a frame, after the camera's matrices are up to date; `sunDir` points towards the sun (null: no shadows) */
   update(camera: THREE.PerspectiveCamera, sunDir: THREE.Vector3 | null): void {
     if (this.margin <= 0) return;
-    const sunMoved = sunDir ? sunDir.distanceToSquared(this.lastSun) > 1e-6 : this.sunOn;
+    // (back from the night the sun may stand where it did: what casts from out of the view is asked for again)
+    const sunMoved = sunDir ? sunDir.distanceToSquared(this.lastSun) > 1e-6 || this.sunOn !== sunDir.y > SUN_MIN : this.sunOn;
     const turned = camera.quaternion.angleTo(this.lastQuat);
     if (camera.position.distanceToSquared(this.lastPos) < MOVE * MOVE && turned < (this.margin * Math.PI) / 360
       && camera.fov === this.lastFov && camera.aspect === this.lastAspect && !sunMoved) return;
@@ -124,8 +125,10 @@ export class ViewCull {
   /** For the shadow pass (Quality.shadowCull, src/render/lighting): can a caster's shadow fall inside the view? Its
    *  sphere at three's (x, y, z), radius r, swept along the sun's direction `h` metres down to the ground, the whole
    *  length, as one sphere half way. With the culling off, no sun to follow or the sun low, yes. */
-  shadowReaches(x: number, y: number, z: number, r: number, h: number): boolean {
+  shadowReaches(x: number, y: number, z: number, r: number, h: number, part: readonly { x: number; y: number; z: number; w: number }[] | null = null): boolean {
     if (this.margin <= 0 || !this.sunOn) return true;
+    // (`part`: the sides of the only part of the picture the sun is in, from indoors: half a metre more for the steps between two choices)
+    if (part) { const ox = this.sx * h, oz = this.sz * h, R = r + Math.hypot(ox, oz) / 2 + h / 2 + 0.6; for (const p of part) if (p.x * (x + ox / 2) + p.y * (y - h / 2) + p.z * (z + oz / 2) + p.w < -R) return false; }
     const dx = x - this.cx, dy = y - this.cy, dz = z - this.cz, n = NEAR_KEEP + r;
     if (dx * dx + dy * dy + dz * dz < n * n) return true;
     if (this.sees(x, y, z, r)) return true;

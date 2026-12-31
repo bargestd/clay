@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { Pass, type EffectComposer } from 'postprocessing';
 import { memory } from '../stream/memory';
+import { LOW, OUTSIDE, plan } from '../core/frame/plan';
 import { rainFallen, rainPars, RAIN_POOLS, rainUniforms, rainWet } from './rainWet';
 
 const FAR = 50;
@@ -91,6 +92,7 @@ export class PoolMirror extends Pass {
   private readonly take: THREE.ShaderMaterial;
   private readonly lay: THREE.ShaderMaterial;
   private copy: THREE.WebGLRenderTarget | null = null;
+  private readonly part = plan.part('the puddles\' mirror', { needs: OUTSIDE | LOW });
   constructor(private readonly view: THREE.PerspectiveCamera) {
     super('PoolMirrorPass');
     this.needsDepthTexture = true; this.needsSwap = false;
@@ -112,6 +114,8 @@ export class PoolMirror extends Pass {
   }
   override setDepthTexture(t: THREE.Texture): void { this.lay.uniforms.tDepth.value = t; }
   override render(r: THREE.WebGLRenderer, from: THREE.WebGLRenderTarget): void {
+    // (a puddle within FAR of the eye is all it is laid on)
+    if (rainFallen() > RAIN_POOLS && !this.part.due()) return;
     if (rainFallen() <= RAIN_POOLS) { if (this.copy) this.drop(); return; }
     const w = Math.max(2, from.width >> 1), h = Math.max(2, from.height >> 1);
     if (!this.copy || this.copy.width !== w || this.copy.height !== h) {

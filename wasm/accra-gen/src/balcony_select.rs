@@ -12,6 +12,7 @@
 //! no allocation once the output has grown to the caps the page asks for.
 
 use crate::balcony::{IDX, LISTS, REC};
+use accra_view::View;
 use wasm_bindgen::prelude::*;
 
 /// the meshes (src/render/balconies.ts M_*): coarse box, fine box, coarse lathe, fine lathe, card, glass
@@ -165,50 +166,6 @@ impl BalconySelect {
     }
 }
 
-/// src/render/viewCull.ts's view, as numbers
-struct View {
-    on: bool,
-    c: [f32; 3],
-    sx: f32,
-    sz: f32,
-    sun: bool,
-    near_keep: f32,
-    shadow_max: f32,
-    pl: [f32; 24],
-}
-
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-
-    /// viewCull.keeps: in the view or near, or its shadow can fall in the view
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on {
-            return true;
-        }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) {
-            return true;
-        }
-        if h <= 0.0 || !self.sun {
-            return false;
-        }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let len = ox.hypot(oz);
-        if len > self.shadow_max {
-            ox *= self.shadow_max / len;
-            oz *= self.shadow_max / len;
-        }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + len.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 
 #[cfg(test)]
 mod tests {

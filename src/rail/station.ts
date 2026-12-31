@@ -17,6 +17,7 @@ import { SHRUB_SCALE } from '../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
 import { F_BAKED, F_NIGHT, F_NO_GLOW, F_SIDE_GLOW } from '../render/lights/records';
 import { memory } from '../stream/memory';
+import { occlusion } from '../render/occlusion';
 import { Approach, Planting, Stage, StationWork, type RailWay } from '../wasm/train/accra_train.js';
 import { floats } from './pesaDesk';
 import list from './station.json';
@@ -95,6 +96,9 @@ export class Station {
     g.applyMatrix4(new THREE.Matrix4().makeRotationY(-this.at[3])); this.posts = P.lamps(); this.bedsOut = Array.from(P.beds()); P.free(); g.computeBoundingSphere(); const plain = stationMaterial(this.t, [1, 0]); this.stage = this.mesh('platform', g, plain, true); this.outside.push([this.stage, plain, stationMaterial(this.t, [1, 0], false, 0, true)]); memory.add('trains', g.index!.count * 4 + g.attributes.position.count * 28);
   }
   private mesh(part: Part, g: THREE.BufferGeometry, m: THREE.Material, casts: boolean): THREE.Mesh { const o = new THREE.Mesh(g, m); o.name = `railside_station_${part}`; o.castShadow = casts && this.shadows; o.receiveShadow = true; o.matrixAutoUpdate = false; this.groups[part].add(o); o.updateMatrixWorld(true); return o; }
+  /** its walls hide the city behind them, seen from outside and from its rooms: the holes in its clay blocks are carved, not through (stationLook.ts). Its rooms' own only while they are drawn */
+  private walls(part: 'building' | 'rooms', on: boolean): void { if (on === this.hides[part]) return; this.hides[part] = on; for (const o of this.groups[part].children as THREE.Mesh[]) if (o !== this.far && o.isMesh && (o.material as THREE.Material).colorWrite) occlusion.standing(o, on); }
+  private readonly hides = { building: false, rooms: false };
   async load(): Promise<void> {
     const k = await fetched(this.renderer, this.reach, this.t.uMallLamps), J = list.meshes as Record<string, number[]>, solid = stationMaterial(this.t, [0.001, -OFF]), tiled = stationMaterial(this.t, [0.001, -OFF], false, this.reach.tiles), pane = stationMaterial(this.t, [0.001, -OFF], true), leaf = stationMaterial(this.t, [1, 0]), leafPane = stationMaterial(this.t, [1, 0], true); this.t.uStLight.value = k.light;
     const sized = (o: THREE.Object3D): void => { o.matrix.makeScale(0.001, 0.001, 0.001).setPosition(0, 0, -OFF); o.updateMatrixWorld(true); };
@@ -108,7 +112,7 @@ export class Station {
     for (let d = 0; d < 6; d++) { const of = doors.map((_, i) => i).filter((i) => kinds[i] === d); if (!of.length) continue; const g = whole(`leaf${d}`), m = new THREE.InstancedMesh(g, leaf, of.length); g.setAttribute('aLight', new THREE.InstancedBufferAttribute(Uint8Array.from(of.flatMap((i) => [...doors[i].slice(7, 10), 0])), 4, true)); m.name = 'railside_station_doors'; m.frustumCulled = false; m.castShadow = this.shadows; m.receiveShadow = true; m.matrixAutoUpdate = false; this.groups.doors.add(m); m.updateMatrixWorld(true); this.leaves.push({ m, of }); if (d === 5) this.locks = { a: g.attributes.aLight as THREE.InstancedBufferAttribute, of };
       // (the glass in it, turned with it)
       if (J[`pane${d}`]) { const q = whole(`pane${d}`); q.setAttribute('aLight', g.attributes.aLight); const o = new THREE.InstancedMesh(q, leafPane, of.length); o.name = 'railside_station_doorglass'; o.renderOrder = 3; o.frustumCulled = false; o.matrixAutoUpdate = false; this.groups.doors.add(o); o.updateMatrixWorld(true); this.leaves.push({ m: o, of }); } }
-    this.stand();
+    this.stand(); this.walls('building', true);
     if (k.goods && k.home) {
       const mats = new Map<THREE.Material, THREE.Material>(), keep = (from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => { const c = from.clone(); c.onBeforeCompile = from.onBeforeCompile; c.customProgramCacheKey = from.customProgramCacheKey; return c; }, look = (m: THREE.MeshStandardMaterial, key: string): THREE.Material => { let r = mats.get(m); if (!r) mats.set(m, r = lit(keep(m), this.t, key)); return r; };
       for (const [id, [at, n]] of Object.entries(list.sets as unknown as Record<string, [number, number]>)) {
@@ -153,7 +157,7 @@ export class Station {
   update(camera: THREE.Camera, dt: number, night: number): void {
     const [x, y, z] = this.local(camera.position.x, -camera.position.z, camera.position.y), d = Math.hypot(Math.max(0, Math.abs(x) - 20), Math.max(0, Math.abs(y - 13) - 14), Math.max(0, z - 6)), r = this.reach, on = (p: Part): boolean => !this.hidden.has(p), whole = this.ready && d < r.whole, g = this.groups;
     this.root.visible = Math.hypot(Math.max(0, Math.abs(x) - this.spec.long / 2), y, z) < r.far; if (!this.root.visible) return;
-    if (this.ready) { for (const o of g.building.children) o.visible = (o === this.far) !== whole; } g.building.visible = on('building'); g.rooms.visible = whole && d < r.rooms && on('rooms'); g.glass.visible = whole && on('glass'); g.doors.visible = whole && on('doors'); g.furniture.visible = d < r.things && on('furniture'); g.goods.visible = d < r.things && on('goods'); g.platform.visible = on('platform');
+    if (this.ready) { for (const o of g.building.children) o.visible = (o === this.far) !== whole; } g.building.visible = on('building'); g.rooms.visible = whole && d < r.rooms && on('rooms'); if (this.ready) this.walls('rooms', g.rooms.visible); g.glass.visible = whole && on('glass'); g.doors.visible = whole && on('doors'); g.furniture.visible = d < r.things && on('furniture'); g.goods.visible = d < r.things && on('goods'); g.platform.visible = on('platform');
     const plain = d > r.near; if (plain !== this.plain) { this.plain = plain; for (const [a, b] of this.levels) { a.visible = !plain; b.visible = plain; } }
     // (the toilets' fittings: whole in the rooms that have them, plain from the passage outside, none past that; first aid's basin with them)
     const off = Math.min(Math.hypot(Math.max(0, 10.4 - x, x - 16.5), Math.max(0, 6.5 - y, y - 20.3), Math.max(0, z - 3)), Math.hypot(Math.max(0, -9.1 - x, x + 6), Math.max(0, 6.5 - y, y - 12), Math.max(0, z - 3))); for (const [a, b] of this.fits) { a.visible = off < 0.3; b.visible = !a.visible && off < 7; }
@@ -165,5 +169,5 @@ export class Station {
   }
   board(clock: number, due: Due[], trains: number[]): void { this.signs.say(clock, due, this.spec.stops, this.spec.here, trains); }
   stats(): { triangles: number; draws: number } { let t = 0, n = 0; this.root.traverseVisible((o) => { const m = o as THREE.InstancedMesh; if (m.isMesh) { n++; t += ((m.geometry.index?.count ?? 0) / 3) * (m.isInstancedMesh ? m.count : 1); } }); return { triangles: Math.round(t), draws: n }; }
-  dispose(): void { this.plant(null); this.scene.remove(this.root); this.root.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) m.dispose(); }); this.stage.geometry.dispose(); this.signs.dispose(); this.work.free(); this.drive?.free(); }
+  dispose(): void { this.walls('building', false); this.walls('rooms', false); this.plant(null); this.scene.remove(this.root); this.root.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) m.dispose(); }); this.stage.geometry.dispose(); this.signs.dispose(); this.work.free(); this.drive?.free(); }
 }

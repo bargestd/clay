@@ -25,6 +25,16 @@ export class Vis {
         wasm.vis_add_chunk(this.__wbg_ptr, key, ox, oy, ptr0, len0);
     }
     /**
+     * A hand-built model's solid upright walls (UPRIGHT numbers each, metres of the world), by a key of its own: each hides like a building of one wall.
+     * @param {number} key
+     * @param {Float32Array} data
+     */
+    add_uprights(key, data) {
+        const ptr0 = passArrayF32ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.vis_add_uprights(this.__wbg_ptr, key, ptr0, len0);
+    }
+    /**
      * buildings drawn at the last request
      * @returns {number}
      */
@@ -41,20 +51,25 @@ export class Vis {
     }
     /**
      * One request: `vp` the camera's projection times view (16 numbers, column-major), the camera in three's axes,
-     * the occluders' range (m) and the view's focal length in buffer pixels (half the height over tan of half the
-     * vertical angle). Returns how many boxes are hidden; `out()` holds 1 for each.
+     * the occluders' range (m). `side`, `up`: how far along the ground and up or down the eye may be from there when the
+     * answer is used (m): the walls' edges are drawn in by as much as they can move against what is behind them. `turn`: how
+     * far it may have turned by then (radians): the walls are drawn over that much more than the view. Returns how many boxes
+     * are hidden; `out()` holds for each 1 where it is, 2 where it is and goes on past the side of what was drawn (it holds
+     * only while the camera has turned no more than that), 0 where it may show.
      * @param {Float32Array} vp
      * @param {number} cx
      * @param {number} cy
      * @param {number} cz
      * @param {number} range
-     * @param {number} focal
+     * @param {number} side
+     * @param {number} up
+     * @param {number} turn
      * @returns {number}
      */
-    cull(vp, cx, cy, cz, range, focal) {
+    cull(vp, cx, cy, cz, range, side, up, turn) {
         const ptr0 = passArrayF32ToWasm0(vp, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.vis_cull(this.__wbg_ptr, ptr0, len0, cx, cy, cz, range, focal);
+        const ret = wasm.vis_cull(this.__wbg_ptr, ptr0, len0, cx, cy, cz, range, side, up, turn);
         return ret >>> 0;
     }
     /**
@@ -98,15 +113,64 @@ export class Vis {
     }
     /**
      * Boxes to judge: `ids[k]` takes `boxes[6k .. 6k + 6]` (min x, y, z, max x, y, z in three's axes).
+     * `casts[k]`: 1 where what it is of casts the sun's shadow (none given: none does).
      * @param {Uint32Array} ids
      * @param {Float32Array} boxes
+     * @param {Uint8Array} casts
      */
-    set_boxes(ids, boxes) {
+    set_boxes(ids, boxes, casts) {
         const ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArrayF32ToWasm0(boxes, wasm.__wbindgen_malloc);
         const len1 = WASM_VECTOR_LEN;
-        wasm.vis_set_boxes(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        const ptr2 = passArray8ToWasm0(casts, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.vis_set_boxes(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * The ground's heights on a grid (rows from north to south, `nx` a row; three's x and z of the first; `step` apart, m): where the sun's shadows end
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} step
+     * @param {number} nx
+     * @param {Float32Array} heights
+     */
+    set_ground(x0, z0, step, nx, heights) {
+        const ptr0 = passArrayF32ToWasm0(heights, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.vis_set_ground(this.__wbg_ptr, x0, z0, step, nx, ptr0, len0);
+    }
+    /**
+     * Whose shadow may be seen, after `cull` and by its picture: `(sx, sy, sz)` the way to the sun (a unit), `ends` three numbers a cascade: the view depths it is read between and how
+     * far off a shadow's soft edge is read (m; one after the other, at most eight cascades). Each caster's box goes down along the light to the ground, a piece at a time; a piece out of the wider view, or behind the walls,
+     * shades nothing that is seen. `shaded_ptr` holds a bit a cascade for each box. As the answers `2` of `cull`, it holds only while the eye has gone and turned no more than was asked for.
+     * Returns how many casters shade nothing that is seen
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} sz
+     * @param {number} side
+     * @param {Float32Array} ends
+     * @returns {number}
+     */
+    shade(sx, sy, sz, side, ends) {
+        const ptr0 = passArrayF32ToWasm0(ends, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.vis_shade(this.__wbg_ptr, sx, sy, sz, side, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    shaded_len() {
+        const ret = wasm.vis_shaded_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    shaded_ptr() {
+        const ret = wasm.vis_shaded_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * walls drawn at the last request
@@ -190,6 +254,13 @@ function passArray16ToWasm0(arg, malloc) {
 function passArray32ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 4, 4) >>> 0;
     getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
 }

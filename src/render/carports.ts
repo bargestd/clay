@@ -22,15 +22,12 @@ import * as THREE from 'three';
 import { Model, V } from './props';
 import { CARPORT, CARPORT_W, MODEL_D, unpackCarport } from '../gen/carports';
 import { memory } from '../stream/memory';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 const PROP_CARPORT = 36;
-/** floats a record: x, y, ground, heading, variant */
-const REC = 5;
 const REFRESH = 20;
 const KINDS = 4;
 /** meshes: (kind * 2 + double) near, then the same far */
-const MESHES = KINDS * 2 * 2;
 /** the frames' dark powder coat, the tensile posts' white, a sheet's galvanised underside, a light fitting's grey */
 const STEEL = 0x2e3134, WHITE = 0xe4e3dc, GALV = 0xa2a29c;
 /** how much brighter a translucent roof's underside is than its top */
@@ -228,121 +225,37 @@ export function carportTris(): number[] {
 }
 
 export class Carports {
-  readonly group = new THREE.Group();
-  private readonly chunks = new Map<number, Float32Array>();
-  private readonly geoms: THREE.BufferGeometry[] = [];
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(MESHES).fill(null);
-  private readonly fill = new Int32Array(MESHES);
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = Infinity;
-  private cullVersion = -1;
-  /** carports in the buffers now: near, far */
-  readonly shown = [0, 0];
-  private readonly m4 = new THREE.Matrix4(); private readonly c = new THREE.Color(); private readonly dust = new THREE.Color(0x8a7a66);
+  private readonly store = new CopyStore('carports', { own: 3, step: REFRESH });
+  readonly group = this.store.group;
+  private readonly nears: number[] = [];
+  private readonly fars: number[] = [];
 
   /** `near`: Quality.carports (m of the full models); `material`: the props' */
-  constructor(scene: THREE.Scene, private readonly material: THREE.Material, private readonly near: number) {
-    this.group.name = 'carports';
-    scene.add(this.group);
-    for (const far of [false, true]) for (let k = 0; k < KINDS; k++) for (const d of [false, true]) {
-      const g = (far ? farModel(k, d) : nearModel(k, d)).geometry();
-      memory.add('carports', g.getAttribute('position').count * 36);
-      this.geoms.push(g);
+  constructor(scene: THREE.Scene, material: THREE.Material, near: number) {
+    scene.add(this.group); const s = this.store;
+    for (let k = 0; k < KINDS; k++) for (const two of [false, true]) {
+      const [a, b] = [false, true].map((far) => { const geometry = (far ? farModel(k, two) : nearModel(k, two)).geometry(); memory.add('carports', geometry.getAttribute('position').count * 36);
+        // (near: a shadow caster with the props; far: not)
+        return s.mesh({ geometry, material, name: far ? 'detail_carports' : 'props', casts: !far, own: { color: [0, 3] } }); });
+      // (it stands behind its record, the gate: the ball about the gate holds all of its depth)
+      this.nears.push(a); this.fars.push(b); s.kind(k * 2 + (two ? 1 : 0), { levels: [[a, near], [b, Infinity]], lift: 1.5, ball: 4 + MODEL_D / 2, high: 3 });
     }
-  }
-
-  private mesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('carports', old.instanceMatrix.count * 76); }
-    const m = new THREE.InstancedMesh(this.geoms[k], this.material, cap);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    // (near: a shadow caster with the props; far: not)
-    m.name = k < MESHES / 2 ? 'props' : 'detail_carports';
-    memory.add('carports', cap * 76);
-    this.meshes[k] = m;
-    this.group.add(m);
-    return m;
   }
 
   /** the carports among a chunk's building detail (Props.set's array: type, x, y, z, heading, variant), or null */
   set(chunkKey: number, props: Float32Array | null): void {
-    let n = 0;
-    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP_CARPORT) n++;
-    if (!n) { if (this.chunks.delete(chunkKey)) this.dirty = true; return; }
-    const out = new Float32Array(n * REC);
-    let k = 0;
-    for (let i = 0; i < props!.length; i += 6) if (props![i] === PROP_CARPORT) { out.set(props!.subarray(i + 1, i + 6), k * REC); k++; }
-    this.chunks.set(chunkKey, out);
-    this.dirty = true;
+    if (props) for (let i = 0; i < props.length; i += 6) if (props[i] === PROP_CARPORT) {
+      // (its colour, dulled and dusted by its age; its local x along the gate, z in from it: the depth stretched)
+      const v = props[i + 5], cp = unpackCarport(v); C.setHex(cp.colour).lerp(DUST, 0.25 * cp.age).multiplyScalar(1 - 0.2 * cp.age);
+      this.store.put(props[i + 1], props[i + 2], props[i + 3], -props[i + 4], 1, 1, cp.depth / MODEL_D, (v & 3) * 2 + (v & 4 ? 1 : 0), C.r, C.g, C.b);
+    }
+    this.store.end(chunkKey);
   }
 
   /** shown or hidden with the buildings (the editor's Layers eye) */
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-  }
-
-  /** once a frame: the camera's local position (x east, y north) */
-  update(x: number, y: number): void {
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const near2 = this.near * this.near, f = this.fill;
-    // (which mesh, or -1 when out of view: by its middle, half its depth in from its front)
-    const which = (r: Float32Array, i: number): number => {
-      const v = r[i + 4], tx = Math.cos(r[i + 3]), ty = Math.sin(r[i + 3]), d = unpackDepth(v);
-      const cx = r[i] + ty * d / 2, cy = r[i + 1] - tx * d / 2;
-      if (!viewCull.keeps(cx, r[i + 2] + 1.5, -cy, 4, 3)) return -1;
-      const dx = cx - x, dy = cy - y, k = (v & 3) * 2 + ((v & 4) ? 1 : 0);
-      return dx * dx + dy * dy < near2 ? k : k + MESHES / 2;
-    };
-    f.fill(0);
-    for (const r of this.chunks.values()) for (let i = 0; i < r.length; i += REC) { const k = which(r, i); if (k >= 0) f[k]++; }
-    for (let k = 0; k < MESHES; k++) {
-      const m = this.meshes[k];
-      if (f[k] && (!m || f[k] > m.instanceMatrix.count)) this.mesh(k, Math.max(16, Math.ceil(f[k] * 1.5)));
-    }
-    f.fill(0);
-    const e = this.m4.elements;
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length; i += REC) {
-        const k = which(r, i);
-        if (k < 0) continue;
-        const m = this.meshes[k]!, n = f[k]++, cp = unpackCarport(r[i + 4]);
-        // (its local x along the gate, y up, z in from the gate: three's x east, y up, z south; the depth stretched)
-        const tx = Math.cos(r[i + 3]), ty = Math.sin(r[i + 3]), sz = cp.depth / MODEL_D;
-        e[0] = tx; e[1] = 0; e[2] = -ty; e[3] = 0;
-        e[4] = 0; e[5] = 1; e[6] = 0; e[7] = 0;
-        e[8] = ty * sz; e[9] = 0; e[10] = tx * sz; e[11] = 0;
-        e[12] = r[i]; e[13] = r[i + 2]; e[14] = -r[i + 1]; e[15] = 1;
-        this.m4.toArray(m.instanceMatrix.array, n * 16);
-        // (its colour, dulled and dusted by its age)
-        this.c.setHex(cp.colour).lerp(this.dust, 0.25 * cp.age).multiplyScalar(1 - 0.2 * cp.age);
-        this.c.toArray(m.instanceColor!.array, n * 3);
-      }
-    }
-    for (let k = 0; k < MESHES; k++) {
-      const m = this.meshes[k];
-      if (!m) continue;
-      m.count = f[k];
-      m.visible = this.visible && m.count > 0;
-      if (!m.count) continue;
-      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true;
-      m.instanceColor!.clearUpdateRanges(); m.instanceColor!.addUpdateRange(0, m.count * 3); m.instanceColor!.needsUpdate = true;
-    }
-    let near = 0, far = 0;
-    for (let k = 0; k < MESHES; k++) if (k < MESHES / 2) near += f[k]; else far += f[k];
-    this.shown[0] = near; this.shown[1] = far;
-  }
-
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; return n; }
+  setShown(on: boolean): void { this.store.setShown(on); }
+  /** carports in the lists now: near, far */
+  get shown(): [number, number] { return [this.store.counts(this.nears), this.store.counts(this.fars)]; }
+  get draws(): number { return this.store.draws; }
 }
-
-function unpackDepth(v: number): number { return unpackCarport(v).depth; }
+const C = new THREE.Color(), DUST = new THREE.Color(0x8a7a66);

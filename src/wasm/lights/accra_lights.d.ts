@@ -1,6 +1,20 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * a shape's arrays, asked for once at load
+ */
+export class LampShape {
+    free(): void;
+    [Symbol.dispose](): void;
+    col(): Uint8Array;
+    ext(): Int16Array;
+    idx(): Uint16Array;
+    constructor(shape_no: number, level: number);
+    nrm(): Int8Array;
+    pos(): Float32Array;
+}
+
 export class Lamps {
     free(): void;
     [Symbol.dispose](): void;
@@ -56,6 +70,11 @@ export class Lights {
     [Symbol.dispose](): void;
     cam_ptr(): number;
     /**
+     * candela straight ahead of a light of this type (placed.rs DEF) with so many lumens
+     */
+    candela(kind: number, lumens: number, full: number, gone: number): number;
+    clock(time: number, hour: number): void;
+    /**
      * static lights known
      */
     count(): number;
@@ -63,6 +82,28 @@ export class Lights {
      * This frame's block from the camera (`cam_ptr`) and `n_dyn` moving lights (lamps.rs `light`); returns the lights kept.
      */
     frame(n_dyn: number): number;
+    jobs(): number;
+    /**
+     * the views to draw into the atlas before this frame's scene: shadows::JOB floats each
+     */
+    jobs_ptr(): number;
+    lamp_count(): number;
+    lamp_glow(): number;
+    lamp_list(): number;
+    lamp_origin(): number;
+    lamp_rows(): number;
+    lamp_runs(): number;
+    /**
+     * after the camera and the clock: this frame's lamps (fittings.rs `Fittings::frame`)
+     */
+    lamps(cap: number, reach: number): number;
+    lamps_known(): number;
+    lamps_torch(): boolean;
+    /**
+     * The light at a place on a surface facing n, nothing in the way: the total (lux), then the eight lights that give the
+     * most, key and lux each. For the editor and the agents, on a click, never a frame
+     */
+    lux_at(x: number, y: number, z: number, nx: number, ny: number, nz: number, night: boolean): Float32Array;
     constructor();
     out_ptr(): number;
     /**
@@ -76,16 +117,58 @@ export class Lights {
     put_dyn(at: number, recs: Float32Array): number;
     remove_owner(owner: number): void;
     /**
+     * the lamps are drawn (before any light is set)
+     */
+    set_lamps(on: boolean): void;
+    /**
      * the lights of one owner (a chunk, a junction, the editor's set), replacing what it had; empty: none
      */
     set_owner(owner: number, recs: Float32Array): void;
+    /**
+     * an owner's lights from what the editor set (placed.rs DEF floats a light), replacing what it had
+     */
+    set_placed(owner: number, defs: Float32Array): void;
+    /**
+     * the shapes, stop planes, behaviours and shadows on: `tiles` in the shadow atlas (0: no shadows), `lights` with a
+     * shadow at most, `redraws` of them drawn again a frame at most
+     */
+    set_shapes(on: boolean, tiles: number, lights: number, redraws: number): void;
+    /**
+     * something that throws a shadow moved within r of here
+     */
+    shadow_touch(x: number, y: number, z: number, r: number): void;
     words(): number;
+    words_all(): number;
     kept: number;
     /**
      * last frame: candidates looked at, lights kept, static lights known
      */
     looked: number;
 }
+
+/**
+ * A hand-built model's lamps (src/gen/landmarkLamps.ts LampRow, ten floats each; a heading that is no number: a bulb, all round)
+ * where the model stands: `at` its anchor (east, north), how far the editor moved it (east, north, up), its turn, its scale (east, up, north)
+ */
+export function bar_lamps(rows: Float64Array, at: Float64Array): Float32Array;
+
+/**
+ * The face of a mesh nearest a place, within so far of it: its nearest point and its normal turned to the place's side (six
+ * numbers; none: nothing that near). What a lamp of a model is fixed to, in the model editor (src/editor/model/lights.tsx)
+ */
+export function nearest_face(pos: Float32Array, idx: Uint32Array, x: number, y: number, z: number, within: number): Float64Array;
+
+/**
+ * Every signal head's three lenses as lights, each lit while its head shows it (the signals' clock, lib.rs `frame`)
+ */
+export function signal_lenses(heads: Float32Array): Float32Array;
+
+/**
+ * The lights of a chunk's street furniture (type, x, y, z, heading, variant a prop): each lamp head a spot at its lens, down and a
+ * little out over the road. None from one that does not work, nor one knocked down (`knocked`: src/game/broken.ts, six floats each,
+ * east, north, .., 1 for one down)
+ */
+export function street_lamps(props: Float32Array, kit: boolean, knocked: Float32Array): Float32Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -96,11 +179,13 @@ export interface InitOutput {
     readonly __wbg_get_lights_kept: (a: number) => number;
     readonly __wbg_get_lights_looked: (a: number) => number;
     readonly __wbg_lamps_free: (a: number, b: number) => void;
+    readonly __wbg_lampshape_free: (a: number, b: number) => void;
     readonly __wbg_lights_free: (a: number, b: number) => void;
     readonly __wbg_set_lamps_beams: (a: number, b: number) => void;
     readonly __wbg_set_lamps_passed: (a: number, b: number) => void;
     readonly __wbg_set_lights_kept: (a: number, b: number) => void;
     readonly __wbg_set_lights_looked: (a: number, b: number) => void;
+    readonly bar_lamps: (a: number, b: number, c: number, d: number) => [number, number];
     readonly lamps_block_ptr: (a: number) => number;
     readonly lamps_chosen: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly lamps_light: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -110,19 +195,47 @@ export interface InitOutput {
     readonly lamps_placed: (a: number, b: number) => [number, number];
     readonly lamps_places: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly lamps_sel_ptr: (a: number) => number;
+    readonly lampshape_col: (a: number) => [number, number];
+    readonly lampshape_ext: (a: number) => [number, number];
+    readonly lampshape_idx: (a: number) => [number, number];
+    readonly lampshape_new: (a: number, b: number) => number;
+    readonly lampshape_nrm: (a: number) => [number, number];
+    readonly lampshape_pos: (a: number) => [number, number];
     readonly lights_cam_ptr: (a: number) => number;
+    readonly lights_candela: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly lights_clock: (a: number, b: number, c: number) => void;
     readonly lights_count: (a: number) => number;
     readonly lights_frame: (a: number, b: number) => number;
+    readonly lights_jobs: (a: number) => number;
+    readonly lights_jobs_ptr: (a: number) => number;
+    readonly lights_lamp_count: (a: number) => number;
+    readonly lights_lamp_glow: (a: number) => number;
+    readonly lights_lamp_list: (a: number) => number;
+    readonly lights_lamp_origin: (a: number) => number;
+    readonly lights_lamp_rows: (a: number) => number;
+    readonly lights_lamp_runs: (a: number) => number;
+    readonly lights_lamps: (a: number, b: number, c: number) => number;
+    readonly lights_lamps_known: (a: number) => number;
+    readonly lights_lamps_torch: (a: number) => number;
+    readonly lights_lux_at: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly lights_new: () => number;
     readonly lights_out_ptr: (a: number) => number;
     readonly lights_owner_recs: (a: number, b: number) => [number, number];
     readonly lights_put_dyn: (a: number, b: number, c: number, d: number) => number;
     readonly lights_remove_owner: (a: number, b: number) => void;
+    readonly lights_set_lamps: (a: number, b: number) => void;
     readonly lights_set_owner: (a: number, b: number, c: number, d: number) => void;
+    readonly lights_set_placed: (a: number, b: number, c: number, d: number) => void;
+    readonly lights_set_shapes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly lights_shadow_touch: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly lights_words: (a: number) => number;
+    readonly lights_words_all: (a: number) => number;
+    readonly nearest_face: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly signal_lenses: (a: number, b: number) => [number, number];
+    readonly street_lamps: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

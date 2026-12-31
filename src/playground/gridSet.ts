@@ -112,7 +112,7 @@ export async function ground(renderer: THREE.WebGLRenderer, q: Quality): Promise
         diffuseColor.rgb = mix(vec3(dot(gc, vec3(0.3, 0.6, 0.1))), gc, 0.62) * (0.9 + 0.3 * gN(gp / 170.0));
         vec2 gridSlope = mix(na.xy, nb.xy, gb) * gf;
         // (a yard's gravel, its edge a hand's breadth ragged; oil and dust in it; its sandy lane down the middle rows)
-        for (int k = 0; k < uYn; k++) {
+        for (int k = 0; k < 8; k++) { if (k >= uYn) break;
           float kind = floor((uYa[k].w + 1.5) / 10.0), sn = uYa[k].w - kind * 10.0;
           vec2 r = vec2(gp.x, -gp.y) - uYa[k].xy, l = vec2(uYa[k].z * r.x + sn * r.y, uYa[k].z * r.y - sn * r.x);
           vec2 e = min(l - uYb[k].xy, uYb[k].zw - l); float in1 = smoothstep(-0.1, 0.25, min(e.x, e.y) + 0.3 * (gN(gp * 2.3) - 0.5));

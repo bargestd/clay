@@ -9,6 +9,7 @@ roof is shit. get some PBR ones (likely for ploy haven) and add POM for realism"
 The layers, from two of Poly Haven's scans of real roofs (CC0, 4096 px over 2.5 m, downloaded on first use):
   0 reed   reed_roof_04 (Rob Tuytel): sun-dried golden reed, from the long combed straws under its ridge
   1 old    riet_01 (Rob Tuytel): old grey reed, gathered into locks by years of rain
+  2 ledge  not straw: stacked ledgestone (ledge.py), here because the material that draws both has no sampler to spare
 
 Each layer is a 1 m square laid afresh from the clean straw of its scan (never its heather, moss, tying twigs or the
 joins its photographs were put together at): tall pieces, each the best of a few hundred to carry on from the straw
@@ -31,6 +32,7 @@ import numpy as np
 from PIL import Image
 
 from .fetch import CACHE
+from .ledge import layer as ledge
 from .textures import BASISU, OUT, WORK
 
 PH4 = CACHE / "textures" / "polyhaven4k"
@@ -212,8 +214,9 @@ def run() -> None:
     means, proofs = [], []
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(len(LAYERS)) as ex:
-        made = list(ex.map(layer, *zip(*LAYERS)))
-    for (name, asset, *_), (a, n) in zip(LAYERS, made):
+        stone = ex.submit(ledge)
+        made = [*ex.map(layer, *zip(*LAYERS)), stone.result()]
+    for (name, asset, *_), (a, n) in zip([*LAYERS, ("ledge", "grey_stone_path, rock_wall_12, rock_wall_13")], made):
         lin = (a[..., :3] ** 2.2).mean((0, 1))
         means.append([round(float(v), 4) for v in lin])
         proofs.append((a, n))
@@ -240,9 +243,9 @@ def run() -> None:
         sizes[tag] = out.stat().st_size
         print(f"  {out.name}: {sizes[tag] / 1e6:.2f} MB", file=sys.stderr)
     (OUT / "thatch.json").write_text(json.dumps({
-        "layers": [l[0] for l in LAYERS], "size": SIZE, "metres": METRES, "mean_linear": means,
+        "layers": [*(l[0] for l in LAYERS), "ledge"], "size": SIZE, "metres": METRES, "mean_linear": means,
         "alpha": "height", "normal": "x, y, occlusion, roughness",
-        "source": {n: f"Poly Haven {a} (Rob Tuytel, CC0)" for n, a, *_ in LAYERS}, "bytes": sizes}, indent=1))
+        "source": {n: f"Poly Haven {a} (Rob Tuytel, CC0)" for n, a, *_ in LAYERS} | {"ledge": "Poly Haven grey_stone_path, rock_wall_12, rock_wall_13 (CC0), laid by ledge.py"}, "bytes": sizes}, indent=1))
 
 
 def proof(ls: list, f: Path) -> None:

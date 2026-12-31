@@ -1111,7 +1111,7 @@ const VERT_REL = /* glsl */ `
  * chords pass above the road; a lift growing with distance (under a pixel at that range) keeps the road on top.
  */
 const FAR_LIFT = /* glsl */ `
-  transformed.y += max(length((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition) - 500.0, 0.0) * 0.0005;`;
+  transformed.y += max(length((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition) - 500.0, 0.0) * 0.0005; /* core: room 2 */`;
 
 function stencilCut(m: THREE.Material): void {
   m.stencilWrite = true;                 // enables the stencil test in three.js

@@ -13,14 +13,10 @@ import { Kit, L, at, type Surf } from './kit/build';
 import { kitMaterial, kitMeans } from './kit/material';
 import type { SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
-import { warmPrograms } from './warm';
 import { SPIKE_REC } from '../gen/walls';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 const REFRESH = 8;
-/** instances at most (metres of spiked wall in range) */
-const CAP = 1024;
-const UP = new THREE.Vector3(0, 1, 0);
 
 const IRON: Surf = { layer: L.steelRusty, paint: 0.4, tint: 0x3a3430, metal: 0.5 };
 const GLASS: Surf = { layer: L.plastic, paint: 0, tint: 0x5f7a52, metal: 0.2 };
@@ -42,85 +38,25 @@ function strip(): THREE.BufferGeometry {
 }
 
 export class WallSpikes {
-  readonly group = new THREE.Group();
-  /** instances drawn now */
-  shown = 0;
-  private readonly chunks = new Map<number, Float32Array>();
-  private readonly mesh: THREE.InstancedMesh;
-  private dirty = false;
-  private lastX = Infinity; private lastY = Infinity;
-  /** the view's version the instances were written for (Quality.viewCull) */
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null;
-  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();
+  private readonly store = new CopyStore('wall spikes', { step: REFRESH });
+  readonly group = this.store.group;
 
   /** `range`: Quality.wallSpikes (m) */
-  constructor(scene: THREE.Scene, shared: SharedUniforms, private readonly range: number) {
-    void kitMeans();
-    const geo = strip(), material = kitMaterial(shared, THREE.FrontSide);
-    this.mesh = new THREE.InstancedMesh(geo, material, CAP);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
-    this.mesh.matrixAutoUpdate = false;
+  constructor(scene: THREE.Scene, shared: SharedUniforms, range: number) {
+    void kitMeans(); const geometry = strip(); memory.add('spikes', geometry.getAttribute('position').count * 36);
     // (no shadow and out of the probes: the lighting's names, src/render/lighting)
-    this.mesh.name = 'detail_spikes';
-    memory.add('spikes', geo.getAttribute('position').count * 36 + CAP * 64);
-    this.group.name = 'wall spikes';
-    this.group.add(this.mesh);
-    scene.add(this.group);
-    // (its program made while the city loads: one of no size, with the real buffers)
-    const w = new THREE.InstancedMesh(geo, material, 1);
-    w.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
-    w.name = 'detail_spikes';
-    this.warmed = warmPrograms(scene, [w], true);
+    const m = this.store.mesh({ geometry, material: kitMaterial(shared, THREE.FrontSide), name: 'detail_spikes' });
+    this.store.kind(0, { levels: [[m, range]], lift: 0, ball: 0.8 }); scene.add(this.group);
   }
 
-  /** a chunk's runs (the walls job's records), or null */
+  /** a chunk's runs (the walls job's records), or null: a strip a metre, turned end for end in turn so that its one jitter does not repeat */
   set(chunkKey: number, recs: Float32Array | null): void {
-    if (recs?.length) this.chunks.set(chunkKey, recs);
-    else if (!this.chunks.delete(chunkKey)) return;
-    this.dirty = true;
-  }
-
-  /** once a frame: the camera's local position (x east, y north) */
-  update(x: number, y: number): void {
-    if (this.warmed?.()) this.warmed = null;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = x; this.lastY = y;
-    this.cullVersion = viewCull.version;
-    const r2 = this.range * this.range, arr = this.mesh.instanceMatrix.array as Float32Array;
-    let n = 0;
-    for (const r of this.chunks.values()) {
-      for (let i = 0; i < r.length && n < CAP; i += SPIKE_REC) {
-        const ax = r[i], ay = r[i + 1], bx = r[i + 3], by = r[i + 4];
-        // (the run's nearest point within range)
-        const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey;
-        const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2)) : 0;
-        const dx = ax + ex * t - x, dy = ay + ey * t - y;
-        if (dx * dx + dy * dy > r2) continue;
-        const len = Math.sqrt(l2), k = Math.max(1, Math.round(len)), step = len / k, seed = r[i + 6] | 0;
-        // (the view's choice, Quality.viewCull: the whole run's sphere first, then each strip's, half its length and a
-        // little round the coping's top; they cast nothing)
-        const za = r[i + 2], zb = r[i + 5];
-        if (!viewCull.keeps((ax + bx) * 0.5, (za + zb) * 0.5, -(ay + by) * 0.5, Math.hypot(len, zb - za) * 0.5 + 0.3)) continue;
-        this.q.setFromAxisAngle(UP, Math.atan2(ey, ex));
-        for (let j = 0; j < k && n < CAP; j++) {
-          const f = (j + 0.5) / k, px = ax + ex * f, py = ay + ey * f;
-          if ((px - x) * (px - x) + (py - y) * (py - y) > r2) continue;
-          if (!viewCull.keeps(px, za + (zb - za) * f, -py, step * 0.5 + 0.3)) continue;
-          const flip = ((j + seed) & 1) ? -1 : 1;
-          this.m4.compose(this.p.set(px, r[i + 2] + (r[i + 5] - r[i + 2]) * f, -py), this.q, this.s.set(step * flip, 1, flip));
-          this.m4.toArray(arr, n * 16);
-          n++;
-        }
-      }
+    if (recs) for (let i = 0; i < recs.length; i += SPIKE_REC) {
+      const ax = recs[i], ay = recs[i + 1], az = recs[i + 2], ex = recs[i + 3] - ax, ey = recs[i + 4] - ay, ez = recs[i + 5] - az, len = Math.hypot(ex, ey), k = Math.max(1, Math.round(len)), seed = recs[i + 6] | 0, way = -Math.atan2(ey, ex);
+      for (let j = 0; j < k; j++) { const f = (j + 0.5) / k; this.store.put(ax + ex * f, ay + ey * f, az + ez * f, (j + seed) & 1 ? way + Math.PI : way, len / k, 1, 1, 0); }
     }
-    this.mesh.count = n;
-    this.mesh.visible = n > 0;
-    if (n) this.mesh.instanceMatrix.needsUpdate = true;
-    this.shown = n;
+    this.store.end(chunkKey);
   }
+  /** strips in the list now */
+  get shown(): number { return this.store.count(0); }
 }

@@ -248,7 +248,7 @@ export class Floods {
       }
       const sheet = this.sheets[wet];
       if (!sheet || d > SEEN) continue;
-      sheet.matrix.fromArray(F, at);
+      sheet.matrix.fromArray(F, at); sheet.matrixWorldNeedsUpdate = true;
       const many = k.sheet(i);
       if (!many) continue;
       F = this.view();

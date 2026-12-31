@@ -1,0 +1,1496 @@
+[
+ {
+  "id": "01A",
+  "real": "Melcom",
+  "trade": "general store and supermarket (was Game until about 2022)",
+  "area_m2": 2660,
+  "block": "B",
+  "corridor": "north arm",
+  "side": "NE, end of the stub between 9 and 10",
+  "neighbours": [
+   "9",
+   "10",
+   "1B"
+  ],
+  "x": 50.9,
+  "y": 84.6,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-xKErHdcNRU https://www.graphic.com.gh/news/general-news/ghana-news-melcom-opens-new-branch-at-accra-mall.html"
+ },
+ {
+  "id": "1B",
+  "real": "Decathlon",
+  "trade": "sports goods",
+  "area_m2": null,
+  "block": "E/B",
+  "corridor": "north arm",
+  "side": "SE end, facing up the corridor",
+  "neighbours": [
+   "14",
+   "12",
+   "01A"
+  ],
+  "x": 52.3,
+  "y": 28.1,
+  "confidence": "medium: number from the directory; placed on map unit 13 because its front is seen beside 14 and OSM puts it there",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-xKErHdcNRU https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "2",
+  "real": "Spendstre Foto Store",
+  "trade": "photo printing",
+  "area_m2": 72,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE",
+  "neighbours": [
+   "gate 1",
+   "3"
+  ],
+  "x": 8.7,
+  "y": 90.5,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "3",
+  "real": null,
+  "trade": "no name in the directory",
+  "area_m2": 107,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE",
+  "neighbours": [
+   "2",
+   "4"
+  ],
+  "x": 13.9,
+  "y": 83.5,
+  "confidence": "position high, tenant unknown",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "4",
+  "real": "Starlite",
+  "trade": "electronics and appliances",
+  "area_m2": 48,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE",
+  "neighbours": [
+   "3",
+   "5"
+  ],
+  "x": 18.1,
+  "y": 77.1,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "5",
+  "real": "Tecno",
+  "trade": "phones",
+  "area_m2": 48,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE",
+  "neighbours": [
+   "4",
+   "6/7"
+  ],
+  "x": 21.0,
+  "y": 73.0,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "6/7",
+  "real": "Ennzo",
+  "trade": "menswear",
+  "area_m2": 96,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE",
+  "neighbours": [
+   "5",
+   "8"
+  ],
+  "x": 23.7,
+  "y": 68.8,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=4HcYrPbrarA"
+ },
+ {
+  "id": "8",
+  "real": "Levi's",
+  "trade": "jeans",
+  "area_m2": 51,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE, corner of the Melcom stub",
+  "neighbours": [
+   "6/7",
+   "9"
+  ],
+  "x": 28.8,
+  "y": 56.5,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "9",
+  "real": null,
+  "trade": "no name in the directory",
+  "area_m2": 51,
+  "block": "E",
+  "corridor": "north arm, Melcom stub",
+  "side": "NW side of the stub",
+  "neighbours": [
+   "8",
+   "01A"
+  ],
+  "x": 34.2,
+  "y": 59.2,
+  "confidence": "position high, tenant unknown",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "10",
+  "real": "Magicland",
+  "trade": "toys, gifts (guess from the name)",
+  "area_m2": 53,
+  "block": "E",
+  "corridor": "north arm, Melcom stub",
+  "side": "SE side of the stub",
+  "neighbours": [
+   "11",
+   "01A"
+  ],
+  "x": 44.6,
+  "y": 44.1,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "11",
+  "real": "Aurum",
+  "trade": "jewellery",
+  "area_m2": 52,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE, corner of the Melcom stub",
+  "neighbours": [
+   "10",
+   "12"
+  ],
+  "x": 39.9,
+  "y": 40.1,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "12",
+  "real": null,
+  "trade": "shop fascia reads \"... books and more\" beside Decathlon in Oct 2026 (guess: this unit)",
+  "area_m2": 28,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "NE",
+  "neighbours": [
+   "11",
+   "1B"
+  ],
+  "x": 44.5,
+  "y": 33.1,
+  "confidence": "low",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "14",
+  "real": "Celio",
+  "trade": "menswear",
+  "area_m2": 129,
+  "block": "E",
+  "corridor": "east corridor",
+  "side": "E, corner facing the north arm",
+  "neighbours": [
+   "1B",
+   "15"
+  ],
+  "x": 54.3,
+  "y": 11.7,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "15",
+  "real": "Oppo",
+  "trade": "phones",
+  "area_m2": 61,
+  "block": "E",
+  "corridor": "east corridor",
+  "side": "E",
+  "neighbours": [
+   "14",
+   "16"
+  ],
+  "x": 45.5,
+  "y": 3.7,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "16",
+  "real": "Whiteleys",
+  "trade": "homeware and gifts",
+  "area_m2": 59,
+  "block": "E",
+  "corridor": "east corridor",
+  "side": "E",
+  "neighbours": [
+   "15",
+   "39"
+  ],
+  "x": 39.2,
+  "y": -3.1,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "17",
+  "real": "iStore",
+  "trade": "Apple reseller",
+  "area_m2": 121,
+  "block": "E",
+  "corridor": "north arm / east corridor",
+  "side": "corner, opposite 14 and 15",
+  "neighbours": [
+   "18",
+   "38"
+  ],
+  "x": 34.6,
+  "y": 17.2,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "18",
+  "real": "Maestro",
+  "trade": "fashion",
+  "area_m2": 44,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "19",
+   "17"
+  ],
+  "x": 30.1,
+  "y": 24.3,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "19",
+  "real": null,
+  "trade": "no name in the directory (a glazed unlettered front beside Sony, Aug 2026)",
+  "area_m2": 105,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "20",
+   "18"
+  ],
+  "x": 25.9,
+  "y": 30.6,
+  "confidence": "position high, tenant unknown",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "20",
+  "real": "Sony",
+  "trade": "electronics (directory number G20)",
+  "area_m2": 43,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "21",
+   "19"
+  ],
+  "x": 21.7,
+  "y": 36.9,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "21",
+  "real": "Manos",
+  "trade": "home decor",
+  "area_m2": 44,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "22",
+   "20"
+  ],
+  "x": 19.2,
+  "y": 41.4,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "22",
+  "real": "Compu-Ghana",
+  "trade": "computers",
+  "area_m2": 83,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "23/24",
+   "21"
+  ],
+  "x": 14.1,
+  "y": 48.0,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "23/24",
+  "real": "Telefonika",
+  "trade": "phones",
+  "area_m2": 99,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "25-28",
+   "22"
+  ],
+  "x": 9.0,
+  "y": 55.7,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "25-26",
+  "real": "The Mall Pharmacy",
+  "trade": "pharmacy",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW, first inside gate 1",
+  "neighbours": [
+   "gate 1",
+   "23/24",
+   "27-28"
+  ],
+  "x": -3.5,
+  "y": 64.9,
+  "confidence": "medium: shares the drawn unit 25-28",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "27-28",
+  "real": "Life Health Care",
+  "trade": "clinic",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "north arm",
+  "side": "SW",
+  "neighbours": [
+   "25-26",
+   "29A"
+  ],
+  "x": -3.5,
+  "y": 64.9,
+  "confidence": "medium: directory says 25-28, 378 m2 on the map with the pharmacy",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "29A",
+  "real": "KFC",
+  "trade": "fast food",
+  "area_m2": 219,
+  "block": "E",
+  "corridor": "louvred entrance",
+  "side": "NE",
+  "neighbours": [
+   "29B",
+   "27-28"
+  ],
+  "x": -21.3,
+  "y": 45.8,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "29B",
+  "real": "Pizza Hut",
+  "trade": "pizza (Eddys Pizza here before, OSM)",
+  "area_m2": 90,
+  "block": "E",
+  "corridor": "louvred entrance",
+  "side": "NE, frontage side",
+  "neighbours": [
+   "29A"
+  ],
+  "x": -29.7,
+  "y": 42.4,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "30-31",
+  "real": "Royal Rose",
+  "trade": "cafe or restaurant",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "court",
+  "side": "NE",
+  "neighbours": [
+   "32",
+   "29A"
+  ],
+  "x": 0.0,
+  "y": 41.2,
+  "confidence": "medium: 30/31/32 are one drawn shape of 207 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "32",
+  "real": "Little Paris",
+  "trade": "cafe, pastries",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "court",
+  "side": "NE",
+  "neighbours": [
+   "30-31",
+   "33"
+  ],
+  "x": 0.0,
+  "y": 41.2,
+  "confidence": "medium: 30/31/32 are one drawn shape of 207 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "33",
+  "real": "Pizza Inn",
+  "trade": "pizza",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "court",
+  "side": "NE",
+  "neighbours": [
+   "32",
+   "35"
+  ],
+  "x": 12.3,
+  "y": 24.5,
+  "confidence": "high: 33/34/35 are one drawn shape of 147 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-xKErHdcNRU"
+ },
+ {
+  "id": "35",
+  "real": "Chicken Inn",
+  "trade": "fried chicken",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "court",
+  "side": "NE",
+  "neighbours": [
+   "33",
+   "37"
+  ],
+  "x": 12.3,
+  "y": 24.5,
+  "confidence": "high: 33/34/35 are one drawn shape of 147 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-xKErHdcNRU"
+ },
+ {
+  "id": "37",
+  "real": "MV Accessories",
+  "trade": "accessories",
+  "area_m2": 50,
+  "block": "E",
+  "corridor": "east corridor / court",
+  "side": "W",
+  "neighbours": [
+   "35",
+   "38"
+  ],
+  "x": 19.7,
+  "y": 15.6,
+  "confidence": "medium: 37 is given to two tenants",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "37/38",
+  "real": "Charles Tyrwhitt",
+  "trade": "menswear",
+  "area_m2": 94,
+  "block": "E",
+  "corridor": "east corridor",
+  "side": "W",
+  "neighbours": [
+   "17",
+   "37",
+   "ATMs"
+  ],
+  "x": 24.9,
+  "y": 7.5,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=fCq3JoaEWUg"
+ },
+ {
+  "id": "39",
+  "real": "Ashfoam",
+  "trade": "beds and furniture",
+  "area_m2": 518,
+  "block": "E/C",
+  "corridor": "east corridor, hall",
+  "side": "E",
+  "neighbours": [
+   "16",
+   "39A",
+   "39B"
+  ],
+  "x": 36.7,
+  "y": -23.6,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "39A",
+  "real": "Yasore Forex Bureau",
+  "trade": "currency exchange",
+  "area_m2": 21,
+  "block": "E/C",
+  "corridor": "east corridor",
+  "side": "E",
+  "neighbours": [
+   "39",
+   "39B",
+   "40A"
+  ],
+  "x": 16.3,
+  "y": -24.4,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "39B",
+  "real": "Deichmann",
+  "trade": "shoes",
+  "area_m2": 169,
+  "block": "E/C",
+  "corridor": "east corridor",
+  "side": "E",
+  "neighbours": [
+   "39",
+   "39A",
+   "40A"
+  ],
+  "x": 24.0,
+  "y": -26.0,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "40A",
+  "real": "Fast Forward",
+  "trade": "fashion and trainers",
+  "area_m2": null,
+  "block": "E/C",
+  "corridor": "east corridor",
+  "side": "E",
+  "neighbours": [
+   "39A",
+   "40B"
+  ],
+  "x": 10.0,
+  "y": -42.3,
+  "confidence": "high: 40/41 is one drawn shape of 421 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "40B",
+  "real": "Skechers",
+  "trade": "shoes",
+  "area_m2": null,
+  "block": "E/C",
+  "corridor": "east corridor",
+  "side": "E",
+  "neighbours": [
+   "40A",
+   "41"
+  ],
+  "x": 10.0,
+  "y": -42.3,
+  "confidence": "high: 40/41 is one drawn shape of 421 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "41",
+  "real": "Paris II",
+  "trade": "perfume",
+  "area_m2": null,
+  "block": "E/C",
+  "corridor": "east corridor",
+  "side": "E, corner next to Mr Price",
+  "neighbours": [
+   "40B",
+   "42"
+  ],
+  "x": 10.0,
+  "y": -42.3,
+  "confidence": "high: 40/41 is one drawn shape of 421 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "42",
+  "real": "Mr Price",
+  "trade": "clothing",
+  "area_m2": 908,
+  "block": "E/A",
+  "corridor": "east corridor / south arm",
+  "side": "SE corner, closes the view down the east corridor",
+  "neighbours": [
+   "41",
+   "43B"
+  ],
+  "x": -5.6,
+  "y": -62.9,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "43A",
+  "real": "MAC Cosmetics",
+  "trade": "make-up",
+  "area_m2": 28,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "S",
+  "neighbours": [
+   "44",
+   "43B"
+  ],
+  "x": -24.8,
+  "y": -44.5,
+  "confidence": "high, area read by eye off the map",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "43B",
+  "real": "Hair Depot",
+  "trade": "wigs and hair",
+  "area_m2": 52,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "S",
+  "neighbours": [
+   "43A",
+   "42"
+  ],
+  "x": -20.2,
+  "y": -46.8,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "44",
+  "real": "Pandora",
+  "trade": "jewellery",
+  "area_m2": 45,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "S, corner of the supermarket stub",
+  "neighbours": [
+   "43A",
+   "45"
+  ],
+  "x": -31.4,
+  "y": -41.0,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "45",
+  "real": null,
+  "trade": "no name in the directory",
+  "area_m2": 55,
+  "block": "E",
+  "corridor": "south arm, supermarket stub",
+  "side": "E side of the stub",
+  "neighbours": [
+   "44",
+   "G46"
+  ],
+  "x": -33.3,
+  "y": -46.8,
+  "confidence": "position high, tenant unknown",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "G46",
+  "real": "Carrefour (Shoprite until 2026)",
+  "trade": "supermarket",
+  "area_m2": 3508,
+  "block": "A",
+  "corridor": "south arm",
+  "side": "S, end of the stub between 47/48 and 44/45",
+  "neighbours": [
+   "45",
+   "47",
+   "71",
+   "L row below"
+  ],
+  "x": -58.7,
+  "y": -72.5,
+  "confidence": "high for the unit; the Carrefour front was not seen",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ https://www.graphic.com.gh/business/business-news/leading-food-retailer-carrefour-group-taking-over-shoprite-franchise-in-ghana.html"
+ },
+ {
+  "id": "47",
+  "real": "Blooming Touch Saloon",
+  "trade": "beauty salon",
+  "area_m2": 30,
+  "block": "E",
+  "corridor": "south arm, supermarket stub",
+  "side": "W side of the stub",
+  "neighbours": [
+   "48",
+   "G46"
+  ],
+  "x": -49.4,
+  "y": -43.5,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "48",
+  "real": "Yves Rocher",
+  "trade": "cosmetics",
+  "area_m2": 21,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "S, corner of the supermarket stub",
+  "neighbours": [
+   "47",
+   "49"
+  ],
+  "x": -48.7,
+  "y": -37.6,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "49",
+  "real": "Vlisco",
+  "trade": "wax-print fabric",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "S",
+  "neighbours": [
+   "48",
+   "G50"
+  ],
+  "x": -61.9,
+  "y": -37.5,
+  "confidence": "high: 49/50 is one drawn shape of 209 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "G50",
+  "real": "Clarks",
+  "trade": "shoes",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "S, by gate 2",
+  "neighbours": [
+   "49",
+   "51"
+  ],
+  "x": -61.9,
+  "y": -37.5,
+  "confidence": "high: 49/50 is one drawn shape of 209 m2",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "51",
+  "real": "Say Cheers",
+  "trade": "drinks (listed under restaurants)",
+  "area_m2": 78,
+  "block": "E",
+  "corridor": "outside, W frontage",
+  "side": "S of tower 2",
+  "neighbours": [
+   "G50",
+   "71"
+  ],
+  "x": -75.3,
+  "y": -34.0,
+  "confidence": "medium: this shape has no number on the map",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=AvC3YSysdwI"
+ },
+ {
+  "id": "52",
+  "real": "Woodin",
+  "trade": "wax-print fashion",
+  "area_m2": 166,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "N, by gate 2",
+  "neighbours": [
+   "53-54",
+   "66-67"
+  ],
+  "x": -60.0,
+  "y": -17.5,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "53-54",
+  "real": "Scentopia",
+  "trade": "perfume",
+  "area_m2": 219,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "N",
+  "neighbours": [
+   "52",
+   "55"
+  ],
+  "x": -42.5,
+  "y": -21.3,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "55",
+  "real": "Maydan Home Decor",
+  "trade": "home decor",
+  "area_m2": 136,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "N",
+  "neighbours": [
+   "53-54",
+   "57"
+  ],
+  "x": -24.3,
+  "y": -25.3,
+  "confidence": "medium: 55/56 is one drawn shape",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "57",
+  "real": "AHA",
+  "trade": "fashion",
+  "area_m2": 43,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "N",
+  "neighbours": [
+   "55",
+   "58"
+  ],
+  "x": -15.1,
+  "y": -27.3,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "58",
+  "real": "Wardrobe Essentials",
+  "trade": "fashion",
+  "area_m2": 43,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "N",
+  "neighbours": [
+   "57",
+   "59"
+  ],
+  "x": -10.4,
+  "y": -28.4,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "59",
+  "real": "Swatch",
+  "trade": "watches",
+  "area_m2": 48,
+  "block": "E",
+  "corridor": "south arm / east corridor",
+  "side": "NW corner",
+  "neighbours": [
+   "58",
+   "60A"
+  ],
+  "x": -4.7,
+  "y": -28.6,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "60A",
+  "real": "ZigZag",
+  "trade": "bags and shoes",
+  "area_m2": 18,
+  "block": "E",
+  "corridor": "east corridor",
+  "side": "W",
+  "neighbours": [
+   "60B",
+   "59"
+  ],
+  "x": 2.8,
+  "y": -20.9,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "60B",
+  "real": "Galaxy Studio",
+  "trade": "Samsung phones",
+  "area_m2": 34,
+  "block": "E",
+  "corridor": "hall",
+  "side": "S",
+  "neighbours": [
+   "60A",
+   "61-64"
+  ],
+  "x": -2.0,
+  "y": -16.9,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=fCq3JoaEWUg"
+ },
+ {
+  "id": "61-64",
+  "real": "Barcelos",
+  "trade": "grilled chicken",
+  "area_m2": 259,
+  "block": "E",
+  "corridor": "court",
+  "side": "S",
+  "neighbours": [
+   "60B",
+   "65"
+  ],
+  "x": -17.1,
+  "y": -11.8,
+  "confidence": "high: drawn as 62/63/64",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "65",
+  "real": "Basilissa & Nominom",
+  "trade": "burgers, pizza",
+  "area_m2": 46,
+  "block": "E",
+  "corridor": "court",
+  "side": "S",
+  "neighbours": [
+   "61-64",
+   "68B",
+   "toilets (OSM)"
+  ],
+  "x": -34.0,
+  "y": -5.3,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "66-67",
+  "real": "FNB",
+  "trade": "bank",
+  "area_m2": 195,
+  "block": "E",
+  "corridor": "outside, W frontage",
+  "side": "S of the louvred entrance, four steps up",
+  "neighbours": [
+   "52",
+   "68B"
+  ],
+  "x": -50.5,
+  "y": -4.9,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-xKErHdcNRU https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "68A",
+  "real": "Chocolate Sarayi",
+  "trade": "chocolate cafe",
+  "area_m2": 105,
+  "block": "E",
+  "corridor": "louvred entrance",
+  "side": "SW, frontage side",
+  "neighbours": [
+   "68B"
+  ],
+  "x": -45.8,
+  "y": 18.4,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ },
+ {
+  "id": "68B",
+  "real": "Le Must Family Restaurant",
+  "trade": "restaurant",
+  "area_m2": 229,
+  "block": "E",
+  "corridor": "louvred entrance / court",
+  "side": "SW",
+  "neighbours": [
+   "68A",
+   "66-67",
+   "65"
+  ],
+  "x": -43.9,
+  "y": 9.6,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "69-70",
+  "real": "Vida e caffe",
+  "trade": "coffee",
+  "area_m2": 121,
+  "block": "E",
+  "corridor": "hall and court",
+  "side": "W, between hall and court",
+  "neighbours": [
+   "ATMs",
+   "stair and lift",
+   "60B"
+  ],
+  "x": 4.7,
+  "y": 1.3,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=fCq3JoaEWUg https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "71",
+  "real": "LC Waikiki (Jet before)",
+  "trade": "clothing",
+  "area_m2": 914,
+  "block": "A1",
+  "corridor": "outside, terrace S of tower 2",
+  "side": "doors in the N face",
+  "neighbours": [
+   "G46",
+   "51"
+  ],
+  "x": -103.6,
+  "y": -62.1,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "140",
+  "real": "Burger King",
+  "trade": "burgers",
+  "area_m2": 213,
+  "block": "upper floor",
+  "corridor": "upper foyer",
+  "side": "W, over the court and the hall",
+  "neighbours": [
+   "FF1-FF2"
+  ],
+  "x": 8.4,
+  "y": -19.6,
+  "confidence": "high for the floor, x y guessed; three shapes numbered 140, 213 m2 together",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=fCq3JoaEWUg"
+ },
+ {
+  "id": "FF1",
+  "real": "Silverbird Cinemas",
+  "trade": "cinema",
+  "area_m2": 406,
+  "block": "C, upper floor",
+  "corridor": "upper foyer",
+  "side": "E",
+  "neighbours": [
+   "140",
+   "FF2"
+  ],
+  "x": 32.4,
+  "y": -23.6,
+  "confidence": "x y guessed; closed for renovation in Oct 2026",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=3nDMKz5_5iw"
+ },
+ {
+  "id": "FF2",
+  "real": "Silverbird Cinemas",
+  "trade": "cinema",
+  "area_m2": 356,
+  "block": "C, upper floor",
+  "corridor": "upper foyer",
+  "side": "E",
+  "neighbours": [
+   "140",
+   "FF1"
+  ],
+  "x": 16.4,
+  "y": -45.4,
+  "confidence": "x y guessed; closed for renovation in Oct 2026",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.youtube.com/watch?v=3nDMKz5_5iw"
+ },
+ {
+  "id": "L-01",
+  "real": "Stanbic Bank",
+  "trade": "bank",
+  "area_m2": 303,
+  "block": "A, lower row",
+  "corridor": "outside, S face on the south car park",
+  "side": "W end of the row",
+  "neighbours": [
+   "L-02",
+   "72-75"
+  ],
+  "x": -77.2,
+  "y": -80.9,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "L-02",
+  "real": "Ecobank",
+  "trade": "bank (OSM only, not in the 2026 directory)",
+  "area_m2": 228,
+  "block": "A, lower row",
+  "corridor": "outside, S face",
+  "side": null,
+  "neighbours": [
+   "L-01",
+   "L-03A"
+  ],
+  "x": -65.8,
+  "y": -83.4,
+  "confidence": "low",
+  "year": "OSM, read 2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "L-03A",
+  "real": "MTN",
+  "trade": "telecom service centre",
+  "area_m2": 132,
+  "block": "A, lower row",
+  "corridor": "outside, S face",
+  "side": null,
+  "neighbours": [
+   "L-02",
+   "L-03B"
+  ],
+  "x": -57.8,
+  "y": -85.1,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "L-03B",
+  "real": "Telecel",
+  "trade": "telecom service centre (OSM has AT Ghana near here, Telecel in the north arm)",
+  "area_m2": 131,
+  "block": "A, lower row",
+  "corridor": "outside, S face",
+  "side": null,
+  "neighbours": [
+   "L-03A",
+   "L-04"
+  ],
+  "x": -51.7,
+  "y": -86.5,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "L-04",
+  "real": "Yetra Gaming",
+  "trade": "gaming",
+  "area_m2": 292,
+  "block": "A, lower row",
+  "corridor": "outside, S face",
+  "side": null,
+  "neighbours": [
+   "L-03B",
+   "L-05"
+  ],
+  "x": -42.3,
+  "y": -88.4,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "L-05",
+  "real": "SIC Insurance",
+  "trade": "insurance (directory number reads L0 1)",
+  "area_m2": 184,
+  "block": "A, lower row",
+  "corridor": "outside, S face",
+  "side": "E end of the row",
+  "neighbours": [
+   "L-04"
+  ],
+  "x": -31.6,
+  "y": -93.5,
+  "confidence": "low: unit taken from the OSM position",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "72-73",
+  "real": "Soccabet",
+  "trade": "betting",
+  "area_m2": 111,
+  "block": "A1, lower",
+  "corridor": "outside, SW corner",
+  "side": null,
+  "neighbours": [
+   "74",
+   "L-01"
+  ],
+  "x": -93.0,
+  "y": -86.5,
+  "confidence": "low",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "74",
+  "real": null,
+  "trade": "no name in the directory (OSM has a radio studio here, YFM)",
+  "area_m2": 55,
+  "block": "A1, lower",
+  "corridor": "outside, SW corner",
+  "side": null,
+  "neighbours": [
+   "72-73"
+  ],
+  "x": -109.7,
+  "y": -82.8,
+  "confidence": "low",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "75",
+  "real": null,
+  "trade": "no name in the directory",
+  "area_m2": 41,
+  "block": "A1, lower",
+  "corridor": "unknown",
+  "side": null,
+  "neighbours": [
+   "L-01"
+  ],
+  "x": -76.5,
+  "y": -63.8,
+  "confidence": "low",
+  "year": "2026",
+  "source": "https://accramall.com/accra-mall-stores https://cdn.prod.website-files.com/651590ace3ae5c8295a6ce8f/65238402e331313328703587_AccraMall_Map23.png"
+ },
+ {
+  "id": "ATM",
+  "real": "GT Bank, UBA, Absa, Standard Chartered and one unnamed",
+  "trade": "five cash machines (one more is in the side of the stair)",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "hall / court passage",
+  "side": "W",
+  "neighbours": [],
+  "x": 6,
+  "y": 17,
+  "confidence": "high",
+  "year": "OSM, read 2026",
+  "source": "https://www.openstreetmap.org/relation/8418096 https://www.youtube.com/watch?v=-xKErHdcNRU"
+ },
+ {
+  "id": "WC",
+  "real": "toilets",
+  "trade": "public toilets",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "behind 65, S side of the court",
+  "side": "W",
+  "neighbours": [],
+  "x": -43,
+  "y": -9,
+  "confidence": "medium",
+  "year": "OSM, read 2026",
+  "source": "https://www.openstreetmap.org/relation/8418096"
+ },
+ {
+  "id": "K1",
+  "real": "make-up bar (green)",
+  "trade": "kiosk",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "north arm, by Maestro",
+  "side": "middle of the floor",
+  "neighbours": [],
+  "x": null,
+  "y": null,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "K2",
+  "real": "phone accessories and phones",
+  "trade": "kiosk (blue light)",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "hall, by Ashfoam",
+  "side": "middle of the floor",
+  "neighbours": [],
+  "x": null,
+  "y": null,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "K3",
+  "real": "Samsung island",
+  "trade": "kiosk with wrapped columns",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "hall",
+  "side": "middle of the floor",
+  "neighbours": [],
+  "x": null,
+  "y": null,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "K4",
+  "real": "perfume bar",
+  "trade": "kiosk",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "hall, by Vida",
+  "side": "middle of the floor",
+  "neighbours": [],
+  "x": null,
+  "y": null,
+  "confidence": "high",
+  "year": "2025",
+  "source": "https://www.youtube.com/watch?v=fCq3JoaEWUg"
+ },
+ {
+  "id": "K5",
+  "real": "toys and books",
+  "trade": "kiosk, tall racks",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "south arm",
+  "side": "middle of the floor",
+  "neighbours": [],
+  "x": null,
+  "y": null,
+  "confidence": "high",
+  "year": "2026",
+  "source": "https://www.youtube.com/watch?v=-JnIV1o9fcQ"
+ },
+ {
+  "id": "K6",
+  "real": "JBL speakers",
+  "trade": "kiosk",
+  "area_m2": null,
+  "block": "E",
+  "corridor": "north arm, by Compu-Ghana",
+  "side": "middle of the floor",
+  "neighbours": [],
+  "x": null,
+  "y": null,
+  "confidence": "medium",
+  "year": "2026",
+  "source": "https://www.youtube.com/watch?v=VzMTY4sM2yU"
+ }
+]

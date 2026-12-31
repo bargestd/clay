@@ -292,6 +292,12 @@ vessel('sobolo-cooler', *TALL, 124, ((0.62, 0.020, 0.075), 0.10, (0.50, 0.01, 0.
 vessel('rocks', [(0, 4), (28, 3, 5), (37.5, 0, 5), (41.4, 7, 7), (42.6, 87.0, 1.1)], [(0, 15), (36.0, 15, 9), (39.6, 34, 40), (40.4, 87.4, 1.0)], 50, DRAM, wall=2.4, floor=15, ice=(4, 14.8, 0))
 vessel('colada', [(0, 3), (28, 1, 1.5), (33, 0, 0.6), (33.6, 1.3, 0.6), (15, 6.5, 9), (8, 15, 8), (8, 28, 10), (28, 52, 24), (33.4, 84, 40), (28.8, 122, 60), (36.6, 188.0, 0.7)],
        [(0, 40), (12, 41.5, 9), (26.2, 57, 22), (31.8, 84, 40), (27.2, 122, 60), (35.3, 188.4, 0.6)], 166, ((0.97, 0.90, 0.62), 0.975, (0.98, 0.875, 0.56)), wall=1.4, floor=40, foam=7, straw=((-8, 44, 6), (18, 188, -8), 3.4, '#e8b81e', 28))
+# the water dispenser's bottle, 19 litres (30 Dec 2026, Kobina: "the dispenser bottle up close must look like the bottled water bottle up close"): the mall's own shape
+# of it (tools/mall/home.py `bottle`), clear, two fat rings for the hands and one at the shoulder. `turned`: the same standing on its neck, its label printed to be read so
+KEG = [(0, 12), (60, 10, 30), (92, 0, 8), (112, 0, 10), (128, 14, 14), (132.5, 38, 14), (134.5, 78, 10), (145.5, 94, 8), (145.5, 112, 8), (134, 126, 10), (134, 240, 10), (146, 254, 8), (146, 274, 8), (134, 288, 9), (134, 302, 9),
+       (147, 316, 8), (147, 334, 14), (118, 362, 30), (68, 378, 40), (29, 392, 14), (27, 398, 4), (31.5, 406, 3), (31.5, 414, 3), (25, 419, 3), (25, 432, 3), (30.5, 436, 2), (30.5, 446, 1), (22, 446, 0)]
+for n in ('water-keg', 'water-keg-turned'):
+    drink(n, KEG, 446, (0.90, 0.965, 0.985), 352, CLEAR, cap=(SCREW, '#1660c4', 33.0, 405, 448, '#1660c4', 0), front=(290, 126, 238), wall=1.1, floor=1.6, pet=1, paper=1, same='water-1500', turned=n.endswith('turned'))
 NAMES = list(D)
 # how lively each is: bubbles on the wall, strings of them rising in a poured one
 FIZZ = {'chale-lager': 0.5, 'osu-stout': 0.35, 'labadi-gold': 0.5, 'harmattan-cider': 0.7, 'kola-glass': 0.7, 'citro-glass': 0.4, 'lemon-glass': 0.8, 'malt-glass': 0.4, 'citro-500': 0.4, 'kola-500': 0.7, 'sika-330': 0.7, 'beer-glass': 1.0, 'palm-wine': 0.25, 'highball': 0.6, 'cup-lager': 0.9, 'mug': 1.0, 'mint-cooler': 0.8, 'lagoon': 0.6}

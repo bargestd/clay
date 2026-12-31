@@ -78,6 +78,8 @@ impl Shot {
             SH_DOOR => (p >= 1.0) as usize,
             // (a body's or a hull's splash, else a hand's or a fish's)
             SH_SPLASH => (p >= 1.0) as usize,
+            // (a material's harder recordings)
+            k if k >= SH_MATTER => (p >= 10.0) as usize,
             _ => woman as usize,
         };
         if k.n[self.set] == 0 {
@@ -101,6 +103,7 @@ impl Shot {
             // (the bigger what went in, the lower: a plop by half again over its sizes, a splash by a third)
             (SH_PLOP, _) => 1.2 - 0.4 * p.clamp(0.0, 1.0),
             (SH_SPLASH, _) => 1.15 - 0.3 * (p - self.set as f32).clamp(0.0, 1.0),
+            (k, _) if k >= SH_MATTER => (p % 10.0).clamp(0.4, 2.4),
             (SH_HORN, 1) => 0.72,
             (SH_HORN, 2) => 1.55,
             (SH_HORN, 3) => 1.18,
@@ -124,7 +127,7 @@ impl Shot {
         };
         let d = r[S_DIST];
         // (what goes into the water is as quiet as it is small: a hand's stroke is no diver, 20 dB under one)
-        let by = if (SH_PLOP..=SH_FLOP).contains(&(kind as u8)) { 0.05 + 0.95 * s } else { 0.35 + 0.65 * s };
+        let by = if kind as u8 >= SH_MATTER { s } else if (SH_PLOP..=SH_FLOP).contains(&(kind as u8)) { 0.05 + 0.95 * s } else { 0.35 + 0.65 * s };
         let (hz, through) = behind(r[S_BEHIND]);
         self.gain = spread(d, 4.0) * level * by * through;
         let (gl, gr) = pan_gains(r[S_PAN]);

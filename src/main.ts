@@ -4,10 +4,14 @@ import { grassWindSync } from './render/grassGlsl';
 import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
 import { LocalLights } from './render/lights';
+import { stillMatrices } from './render/stillMatrices';
+import { LOW, NIGHT, OUTSIDE, PICTURE, plan, RAIN, SUN, TIME, WET } from './core/frame/plan';
+import { drawn } from './core/scene';
+import { readShaders } from './core/scene/corners';
 import { BarLights } from './render/lights/bars';
 import { Eye } from './render/eye';
 import { LampFeed } from './render/lights/lamps';
-import { PLACED_OWNER, placedRecords } from './render/lights/placed';
+import { GameLights, LANDMARK } from './render/lights/gameLights';
 import './style.css';
 import { getQuality } from './core/quality';
 import { Frame } from './geo/frame';
@@ -33,6 +37,8 @@ import { occlusion } from './render/occlusion';
 import { SeaSeen } from './render/gpuocean/seaSeen';
 import { surfaceTops } from './render/surfaceTops';
 import { mainCull } from './render/mainCull';
+import type { CityMall } from './mall/city';
+import type { MallPlay } from './mall/play';
 import { solidWalls } from './render/solidWalls';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals, loadBar, loadThatch } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
@@ -69,6 +75,7 @@ import { Gates } from './render/gates';
 import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
 import { RoofTanks } from './render/roofTanks';
+import { copyStores, fillCopies } from './core/scene/copies';
 import { Carports } from './render/carports';
 import { AcUnits } from './render/acUnits';
 import { WasteBins } from './render/wasteBins';
@@ -198,6 +205,8 @@ interface AccraApi {
   setNight(on: boolean): void;
   /** the local lights (src/render/lights), for measuring and look-dev: on, cap, radius, units */
   lightsDebug(o: { lamps?: number[] | null; on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number; glare?: number }): void;
+  /** the placed lights and those models carry, for an agent (src/render/lights/gameLights.ts): `describe()` says what there is */
+  lights: GameLights['agent'];
   /** checking: the local lights' block as the shaders get it (on every preset with lights; null without) */
   lightsBlock(): Uint32Array | null;
   /** the render scale that holds the screen's rate: its switch, a pinned scale for look checks, what it is doing */
@@ -252,6 +261,10 @@ interface AccraApi {
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
   groundAt?(x: number, y: number): number;
+  /** Chale City Mall's inside (src/mall/city.ts), once its code is in */
+  mall?: () => CityMall | null;
+  /** what the player does in it: money, what was bought (src/mall/play.ts) */
+  mallPlay?: () => MallPlay | null;
   /** the passenger trains: each one's route (its gauge), metres along it and the route's length (once they have loaded) */
   trains?(): { route: string; s: number; length: number; x: number; y: number; heading: number }[];
   /** the modelled track (Quality.track): pieces drawn at each level (new 0..2, old 0..2) and the texture's rows filled */
@@ -367,15 +380,18 @@ async function main(): Promise<void> {
   renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
   // the local lights (src/render/lights: street lamps, signals, vehicles' lamps, placed lights as real lights in every
   // lit material): its chunks and its block go in before any program is compiled. Quality.lights 0: nothing installed
-  const localLights = LocalLights.install(renderer, q);
+  const localLights = LocalLights.install(renderer, q, q.lightShapes, true, q.mall > 0 ? 'asked' : false);
+  /** where they light what is round them: the city's own lamps ask for this (Low has the placed lights' glow alone) */
+  const casting = q.lights > 0 ? localLights : null;
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const scene = new THREE.Scene();
+  stillMatrices(scene);
+  // (what each shader does with its corners is read as it goes to the card: the core's list goes by it)
+  if (q.seen > 0) readShaders(renderer);
   // (street life finds them here, as it finds the night pass: src/npc/headlights.ts)
-  if (localLights) {
-    scene.userData.localLights = localLights;
-    localLights.attach(scene);
-  }
+  if (casting) scene.userData.localLights = casting;
+  localLights?.attach(scene);
   /** the editor's gizmo and outlines, drawn over the finished frame (EditorHost.overlay); empty unless editing */
   const overlay = new THREE.Scene();
   overlay.visible = false;
@@ -440,7 +456,7 @@ async function main(): Promise<void> {
   };
   const sky = new Sky(renderer, scene, shared);
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
-  if (lighting) lighting.local = localLights;
+  if (lighting) lighting.local = casting;
   if (lighting) compileAheadFor(renderer, () => lighting.post.composer.inputBuffer);
   // (what arrives after loading is drawn once its programs are linked, one first draw at a time: no frame waits for them)
   const firstDraws = new FirstDraws(renderer, scene, camera);
@@ -557,7 +573,7 @@ async function main(): Promise<void> {
         return;
       }
       gpuSea = g;
-      if (q.surf > 0 && q.seaHide > 0) g.ocean.hidden = () => seaSeen !== null && seaSeen.hidden();
+      if (q.surf > 0 && q.seaHide > 0) g.ocean.hidden = () => mainCull.blind || mainCull.indoors || (seaSeen !== null && seaSeen.hidden());
       // (a world sculpted in the editor: gpuocean's sea bed takes the sculpting too, made in the place worker)
       sculptedSeaBed(g);
       g.on = sea.visible;
@@ -572,7 +588,7 @@ async function main(): Promise<void> {
     });
   };
   /** what the picker leaves out: it wants the ground under the water */
-  const pickHide: THREE.Object3D[] = [sky.mesh, sea];
+  const pickHide: THREE.Object3D[] = [sky.mesh, sea, ...(localLights?.marks ?? [])];
 
   const pickOwn: { obj: THREE.Mesh; material: THREE.Material }[] = [];
   // city edits (structure placements, named areas, road surfaces): public/edits/city-edits.json, fetched while the
@@ -906,7 +922,7 @@ async function main(): Promise<void> {
   const pool = new GenPool(q.workers);
   // (the solid walls the street's vehicles can stand behind: src/render/solidWalls.ts)
   solidWalls.on = q.lifeCull > 1 && q.traffic > 0;
-  pool.init({ type: 'init', ballast: q.ballast[0] > 0, solidWalls: solidWalls.on, dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, openNear: !q.m5 && q.openNear > 0, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
+  pool.init({ type: 'init', ballast: q.ballast[0] > 0, solidWalls: solidWalls.on || q.occlusion > 0, dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, track: q.track > 0, crossings: q.railCrossings > 0, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, shopRooms: q.m5 && q.shopRoom > 0, shopFronts: q.m5 && q.shopRoom > 0 && q.trade > 0, occluders: q.occlusion > 0, nearTops: q.nearTops, openNear: !q.m5 && q.openNear > 0, landmarkTs: params.get('landmark') === 'ts', wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, yardPlants: q.veg ? q.yardPlants : 0, yardShrubs: q.yardShrubs, yardPots: q.m5 ? q.yardPots : 0, balconies: q.m5 && q.balconies > 0, balconyForce: balconyForceOf(params.get('balc')), openings: q.m5 && q.openings > 0, openDebug: params.has('opendbg'), porches: q.m5 && q.porches > 0 && q.balconies > 0, porchForce: balconyForceOf(params.get('porch')), carports: q.m5 && q.carports > 0, carportForce: balconyForceOf(params.get('carport')), aerials: q.m5 && q.aerials > 0, wasteBins: q.m5 && q.wasteBins > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -930,7 +946,7 @@ async function main(): Promise<void> {
   const streetLights = q.streetPoles > 0 ? new StreetLights(scene, shared, q.streetPoles) : null;
   props.lights = streetLights;
   // (each lamp head a light: src/render/lights/lamps.ts)
-  if (localLights) props.lamps = new LampFeed(localLights, streetLights !== null);
+  if (casting) props.lamps = new LampFeed(casting, streetLights !== null);
   // the road signs as models on High and Ultra (Quality.roadSigns: src/render/signs): the chunks' signs, the junctions'
   // direction boards and speed limits, the editor's; a name plate's street from the labels, once they are in
   let labelsRef: Labels | null = null;
@@ -973,10 +989,10 @@ async function main(): Promise<void> {
   const adStands = q.adStands > 0 ? new AdStands(scene, shared, q.adStands, q.adPictures) : null;
   props.ads = adStands;
   // (the light the boards send into the street at night, as real lights)
-  if (adStands) adStands.lights = localLights;
+  if (adStands) adStands.lights = casting;
   // the telecom masts (src/render/masts.ts; Quality.masts 0: none, nothing loaded)
   const masts = q.masts > 0 ? new TelecomMasts(scene, shared, q.masts, q.mastRelief, q.shadowRes, q.grassBlades > 0) : null;
-  if (masts) masts.lights = localLights;
+  if (masts) masts.lights = casting;
   // the TV dishes and Yagis (src/render/aerials.ts; Quality.aerials 0: the props' plain dish on a few flat roofs)
   const aerials = q.m5 && q.aerials > 0 ? new Aerials(scene, shared, q.aerials, q.kitTex) : null;
   props.aerials = aerials;
@@ -993,15 +1009,29 @@ async function main(): Promise<void> {
   // the landmarks' flags (their scripts' flags.json) come and go with the landmarks
   const landmarkFlags = flags ? new LandmarkFlags(flags, DATA_ROOT, (x, y) => terrain.heightAt(x, y), (id) => worldEdits.data.landmarks[id]) : null;
   // (and the beach bars' bulbs as real lights: src/render/lights/bars.ts)
-  const barLights = localLights ? new BarLights(localLights, DATA_ROOT, (x, y) => terrain.heightAt(x, y), (id) => worldEdits.data.landmarks[id]) : null;
+  const barLights = casting ? new BarLights(casting, DATA_ROOT, (x, y) => terrain.heightAt(x, y), (id) => worldEdits.data.landmarks[id]) : null;
+  // the placed lights and those models carry (src/render/lights/gameLights.ts): the editors' and an agent's (`__accra.lights`)
+  const gameLights = new GameLights({ lights: localLights, data: () => worldEdits.data, ground: (x, y) => terrain.heightAt(x, y), night: () => sky.night, dataRoot: DATA_ROOT,
+    around: (at, within, also) => picker.around(at, within, also) });
+  if (barLights) { barLights.theirs = (id) => LANDMARK + id in gameLights.book.models; gameLights.onOwn = (id) => barLights.refresh(id); }
   // (the eye in the bars' shade by day)
   const eye = q.eye > 1 ? new Eye(DATA_ROOT, q.eye) : null;
+  // Chale City Mall's inside (Quality.mall: src/mall/city.ts): its code and all it draws come in when one is near it
+  let cityMall: CityMall | null = null, mallPlay: MallPlay | null = null, mallDoors: [readonly number[], number, THREE.Object3D[]] | null = null;
+  if (q.mall > 0) void worldLoaded.then(() => import('./mall/city')).then((m) => {
+    cityMall = new m.CityMall({ scene, renderer, q, lights: casting, lit: lighting !== null, probeLayer: 2, stone: landmarkMats.thatch, water: () => fountainsOf(), exposure: () => (lighting ? lighting.post.shown : renderer.toneMappingExposure), moved: () => { const e = worldEdits.data.landmarks['accra-mall']; return !!(e && (e.dx || e.dy || e.turn || e.scale || e.hidden)); },
+      lamp: (at) => gameLights.book.all().some((l) => at(l.at_m[0], l.at_m[1], l.at_m[2])),
+      doc: () => worldEdits.data.settings.mall, stand: (x, y, z, heading) => { cam.set({ x, y, z, yaw: -heading, pitch: 0 }); streamT = 1; } });
+    if (mallDoors) cityMall.attach(...mallDoors);
+    cam.indoorFloor = (x, y) => cityMall!.floorAt(x, y);
+    if (game) { const g = game; mallPlay = new m.MallPlay(() => cityMall, { where: (o) => g.where(o), kit: g.kit, tell: (t, s) => g.hud(t, s) }); }
+  });
   const withFlags = (l: LayerSpec): LayerSpec => {
-    if (!landmarkFlags && !barLights && !eye) return l;
+    if (!landmarkFlags && !localLights && !eye && !q.mall) return l;
     const { attach, detach } = l;
     return { ...l,
-      attach(c, r) { const e = LANDMARKS[c.cj]; if (e && r.landmark) { landmarkFlags?.attach(e.id, e.anchor, r.landmark.g0); barLights?.attach(e.id, e.anchor); eye?.attach(e.id); } return attach(c, r); },
-      detach(c, a) { const e = LANDMARKS[c.cj]; if (e) { landmarkFlags?.detach(e.id); barLights?.detach(e.id); eye?.detach(e.id); } detach?.(c, a); } };
+      attach(c, r) { const e = LANDMARKS[c.cj]; if (e && r.landmark) { landmarkFlags?.attach(e.id, e.anchor, r.landmark.g0); barLights?.attach(e.id, e.anchor); gameLights.attach(e.id, e.anchor); eye?.attach(e.id); } const a = attach(c, r); if (e?.id === 'accra-mall-doors' && r.landmark && a) { mallDoors = [e.anchor, r.landmark.g0, a.objects]; cityMall?.attach(...mallDoors); } return a; },
+      detach(c, a) { const e = LANDMARKS[c.cj]; if (e) { landmarkFlags?.detach(e.id); barLights?.detach(e.id); gameLights.detach(e.id); eye?.detach(e.id); if (e.id === 'accra-mall-doors') { mallDoors = null; cityMall?.detach(); } } detach?.(c, a); } };
   };
   void worldLoaded.then(() => placedPoles.set(worldEdits.data.poles ?? []));
   // (the street paths as edited in the editor: laid over the lane graph by the street life, src/traffic/simPaths.ts)
@@ -1184,7 +1214,9 @@ async function main(): Promise<void> {
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
     // (the railway's stations, solid: declared further down, made after the game is asked for)
-    rail: () => api.rail?.stations ?? null, trains: () => api.rail ?? null, presses: q.station > 0 ? (b) => api.railPlay?.presses(b) ?? b : undefined,
+    rail: () => api.rail?.stations ?? null, trains: () => api.rail ?? null,
+    // (the mall's shut shops, solid; F at its doors, lift and tills: src/mall/play.ts)
+    mall: () => cityMall, mallPlay: q.mall > 0 || q.station > 0 ? { presses: (b) => { const left = mallPlay?.presses(b) ?? b; return api.railPlay?.presses(left) ?? left; }, hands: (h, p) => mallPlay?.hands(h, p) ?? false, roofed: () => mallPlay?.roofed ?? false } : undefined,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1307,7 +1339,7 @@ async function main(): Promise<void> {
   // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
   labels.setTexts(worldEdits.data.texts ?? []);
   // the lights placed in the editor (the editor feeds its changes the same way: src/editor/modules/lights.tsx)
-  localLights?.set(PLACED_OWNER, placedRecords(worldEdits.data.lights ?? []));
+  gameLights.load();
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
   // old all / here / off mode: anything but 'off' reads as on)
   const setLabels = (on: boolean, kinds = labels.kinds) => {
@@ -1533,7 +1565,7 @@ async function main(): Promise<void> {
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, fine: terrainR.fineNodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
         laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null, lights: localLights?.stats() ?? null,
         structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null, veg: veg?.stats() ?? null,
-        grass: grass?.stats() ?? null, occlusion: occlusion.on ? { ...occlusion.stats(), mainHidden: mainCull.count } : null, viewCull: viewCull.on ? { version: viewCull.version, props: props.drawn } : null };
+        grass: grass?.stats() ?? null, plan: plan.stats(), stores: copyStores.map((c) => ({ name: c.group.name, placed: c.placed, draws: c.draws, ...c.last })), occlusion: occlusion.on ? { ...occlusion.stats(), mainHidden: mainCull.count } : null, seen: drawn.stats(), viewCull: viewCull.on ? { version: viewCull.version, props: props.drawn } : null };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -1558,6 +1590,8 @@ async function main(): Promise<void> {
     setNight,
     lightsDebug: (o) => localLights?.debug(o),
     lightsBlock: () => localLights?.block ?? null,
+    lights: gameLights.agent,
+    mall: () => cityMall, mallPlay: () => mallPlay,
     frameHold: hold,
     look(x, y, agl, heading, pitch) {
       // (over the sea above its surface, not its bed: the camera may dive since 15 Oct 2026, and the water tools'
@@ -1623,7 +1657,7 @@ async function main(): Promise<void> {
     if (q.signalRadius > 0) {
       // (its program is used from now, not when the first junction comes into range: src/render/warm.ts). High and
       // Ultra: the kit's poles and heads (src/traffic/signalPoles.ts); Low and Medium: the low-poly heads
-      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.drawnAt(x, y), q.signalRadius, q.streetPoles, streetLights.material, localLights);
+      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.drawnAt(x, y), q.signalRadius, q.streetPoles, streetLights.material, casting);
       else signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
       city.arrived('signals');
     }
@@ -1832,6 +1866,7 @@ async function main(): Promise<void> {
       if (runRow) await runs.set(runRow);
     }).catch((e: unknown) => console.error('what floats', e));
     craftLink?.join(placedAssets);
+    gameLights.join(placedAssets);
     // (the canoes' flags as the flag asset's: src/render/flags)
     if (flags) {
       placedAssets.flagsOn = true;
@@ -1921,7 +1956,7 @@ async function main(): Promise<void> {
     let xc = xOf(worldEdits.data.rail?.made);
     const v3 = new THREE.Vector3();
     const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: (x, y) => terrain.drawnAt(x, y) - (xc?.dropAt(x, y) ?? 0),
-      roadMat, marks: decalMat, lights: localLights, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0), hour: () => seaHour(),
+      roadMat, marks: decalMat, lights: casting, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0), hour: () => seaHour(),
       canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => { api.railTrack?.lay(made); xc?.w.free(); xc = xOf(made); life?.railLaid(made); layFlagmen?.(made); } }, worldEdits.data.rail);
     rail = api.rail = r;
     r.held = (i, s, v) => life?.railHeld(i, s, v);
@@ -1931,7 +1966,7 @@ async function main(): Promise<void> {
     const setDown = (x: number, y: number, z: number, heading: number): void => { r.aboard = -1; game?.trainsNow(); game?.kit.place({ x, y, z, heading }); };
     cabHud = new hud.CabHud({ over: renderer.domElement.parentElement ?? document.body, rail: () => rail, camera, dom: renderer.domElement, walker, free: (on) => { cam.enabled = on; }, busy: () => api.editor?.open === true && !game?.running,
       taken: () => railPlay?.wants ?? false, down: setDown });
-    if (game) { const g = game; railPlay = api.railPlay = new play.RailPlay({ rail: () => rail, camera, dom: renderer.domElement, kit: g.kit, tell: (t, s) => g.hud(t, s), purse: () => null, down: setDown,
+    if (game) { const g = game; railPlay = api.railPlay = new play.RailPlay({ rail: () => rail, camera, dom: renderer.domElement, kit: g.kit, tell: (t, s) => g.hud(t, s), purse: () => mallPlay, down: setDown,
       walker: (at, look) => { if (!walker(at)) return false; look.set(Math.sin(spot[2]), 0, Math.cos(spot[2])); return true; } }); }
     railWalker = () => { r.stations.walker = walker(v3) ? v3 : null; };
     api.trains = () => r.stats();
@@ -1998,7 +2033,7 @@ async function main(): Promise<void> {
         const { CityGrid } = await import('./render/grid/city');
         await ready;
         const g = new CityGrid(scene, shared, q, (x, y) => terrain.heightAt(x, y));
-        g.lights = localLights;
+        g.lights = casting;
         return g.load(renderer);
       } : null))));
   api.powerLines = lines;
@@ -2068,10 +2103,11 @@ async function main(): Promise<void> {
   /** the hour of the day (0 to 24) by the sun, for the tide */
   const seaHour = (): number => { const s = (lighting?.sun ?? sky.sun).position; return timeOfDayFromSun(s.x, s.y, s.z, sky.night) * 24; };
   const editorHost: EditorHost = {
+    lights: gameLights, localLights, around: (at, within, also) => picker.around(at, within, also),
     seaShape: () => shore?.shape ?? null, hour: seaHour,
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, rail: () => railOpen.then(() => rail), railNow: () => rail, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
+    mall: () => cityMall, worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, rail: () => railOpen.then(() => rail), railNow: () => rail, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
     streetBits: {
       props, gates, bins: wasteBins, trade, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null)); },
@@ -2145,7 +2181,11 @@ async function main(): Promise<void> {
   const cullSun = new THREE.Vector3();
   viewCull.setMargin(q.viewCull);
   // occlusion: the city's objects wholly behind the near buildings left out of the main view (Quality.occlusion)
+  // (and before it the core's list of everything drawn, which it goes by where it is on: Quality.seen, src/core/scene)
+  await drawn.start(scene, q.seen, renderer).catch((e: unknown) => console.error('the list of everything drawn', e));
   occlusion.start(scene, q.occlusion);
+  // (the ground, where the sun's shadows end: src/core/quality.ts shadeSeen)
+  occlusion.ground = { heights: (xy) => terrain.heights(xy), version: () => terrain.sculpt?.version ?? 0 };
   let lastStreamPass = false;
   const seaSun = new THREE.Vector3(), seaSize = new THREE.Vector2(), seaSky = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0 };
   /** the sea's and the inland water's second targets (the surroundings' reflection) as registered with memory */
@@ -2156,6 +2196,8 @@ async function main(): Promise<void> {
   /** ms spent frozen (the status bar's freeze frame, src/core/freeze.ts): the scene's clock is the real one less these */
   let frozenMs = 0;
 
+  // (the ground's pieces: chosen as the view changes; now and then besides, for what a setting of its own changed)
+  const groundPieces = plan.part('the ground\'s pieces', { gone: 0, turned: 0, every: 12 });
   renderer.setAnimationLoop((time: number) => {
     // the render scale's pacing (src/core/frameHold.ts): nothing drawn while it measures the screen's tick (twelve
     // callbacks at the start and after the window moved), nor on the callback between two frames at half a fast
@@ -2213,10 +2255,14 @@ async function main(): Promise<void> {
     const under = q.nearTops ? Math.max(ground, surfaceTops.topNear(p.x, -p.z, 4)) : ground;
     const near = Math.min(2, Math.max(0.2, (p.y - under) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45), submerged ? 0.05 : 2, plainUnder?.near ?? 2);
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
+    // what there is in this frame, for whatever says what it needs (src/core/frame/plan.ts); the last frame stays under the full-screen map (src/ui/bigMap.ts)
+    const covered = minimap?.covering === true; camera.updateMatrixWorld();
+    plan.begin(camera.matrixWorld.elements, camera.projectionMatrix.elements, (covered ? 0 : PICTURE) | (still ? 0 : TIME) | (sky.night ? NIGHT : SUN) | ((weather?.state.rain ?? 0) > 0 ? RAIN : 0) | ((weather?.rained ?? 0) > 0 ? WET : 0)
+      | (mainCull.indoors ? 0 : OUTSIDE) | (p.y - ground < 60 ? LOW : 0));
     // which of their instances the props, the street kit and the night lights keep: two comparisons a frame, a frustum
     // after a turn of half the margin or 8 m of travel; with props casting (or the shadow pass choosing its casters),
     // their shadows' reach too
-    viewCull.update(camera, lighting && (q.shadowProps || q.shadowCull) && lighting.sun.castShadow ? cullSun.copy(lighting.sun.position).normalize() : null);
+    viewCull.update(camera, lighting && (q.shadowProps || q.shadowCull) && lighting.sun.castShadow && lighting.sun.intensity > 0 ? cullSun.copy(lighting.sun.position).normalize() : null);
     // the occlusion worker's last answer applied, and the camera sent to it when no request is in flight
     occlusion.update(camera, p.y - ground);
     // velocity from the camera itself (free flight, fly-to, bench rails): feeds the streaming prefetch
@@ -2269,8 +2315,8 @@ async function main(): Promise<void> {
     track?.update(p, p.y - ground);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(sdt);
-    signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
-    signalPoles?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
+    signalHeads?.update(p.y - ground, q.roadMaxAgl);
+    signalPoles?.update(p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
     // (who sells and buys at the stands round the camera: told when they change, src/render/trade.ts crowd)
     // (the railway's stations' own with them, before them: src/rail/stations.ts crowd)
@@ -2297,48 +2343,38 @@ async function main(): Promise<void> {
     solidWalls.off = api.editor?.open === true || !city.shown('buildings');
     life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night, still, (sNow + railShiftMs) / 1000);
     uiFrame?.(dt);
-    props.update();
-    // the street lights: sorted into their two levels when the chunks change or the camera has moved 25 m
-    streetLights?.update(p.x, -p.z);
+    // what is placed all over the city in copies: each store's lists made again when its chunks, the view or the levels are due (src/core/scene/copies.ts)
+    fillCopies(p);
     // the road signs: sorted near and far when the chunks change or the camera has moved 20 m
     roadSigns?.update(p.x, -p.z);
-    // the bus shelters: sorted near and far when the chunks change or the camera has moved 25 m
-    shelters?.update(p.x, -p.z);
     gates?.update(p.x, -p.z);
-    wallSpikes?.update(p.x, -p.z);
     if (warmFracture?.()) warmFracture = null;
-    shopGates?.update(p.x, -p.z);
-    roofTanks?.update(p.x, -p.z);
-    carports?.update(p.x, -p.z);
-    acUnits?.update(p.x, -p.z);
     // (the waste bins: their lists chosen again in Rust when the chunks or the view change or the camera has moved 8 m)
     // (and the clock for the flies and roaches, moved in their shader)
     wasteBins?.update(camera.position, sNow / 1000);
     // (the selling points: likewise; who is out goes by the hour, the night being half past eight in the evening)
     if (trade) { const sd = (lighting?.sun ?? sky.sun).position; trade.update(camera.position, sky.night ? 20.5 : timeOfDayFromSun(sd.x, sd.y, sd.z, false) * 24); }
     // (the advert stands: likewise, in Rust)
-    adStands?.update(camera.position);
     // (the telecom masts: likewise)
     masts?.update(camera, renderer);
     powerLines?.grid?.update(camera, renderer);
     // (the aerials: their lists chosen again when the chunks or the view change or the camera has moved 8 m)
     aerials?.update(camera, renderer);
-    // (the yards' pots: refilled when the chunks or the view change or the camera has moved 8 m)
-    yardPots?.update(camera);
     // (the balconies: their lists chosen again when the chunks or the view change or the camera has moved 8 m)
     balconies?.update(p.x, -p.z, p.y);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
-    veg?.update(camera, p.y - ground, sdt);
+    if (!covered) veg?.update(camera, p.y - ground, sdt);
     // the fallen leaves: the camera, the wind and the vehicles near to their worker, its lists back to the GPU
-    leaves?.update(camera, sdt, p.y - ground, sNow / 1000);
+    if (!covered) leaves?.update(camera, sdt, p.y - ground, sNow / 1000);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     sandMap?.update(p);
     if (beach && sandNear) { const sand = bySand = sandNear.update(p.x, -p.z, p.y - ground); touchers?.update(p.x, p.z, sand, terrainR!.u.uTide.value); beach.update(p, sand); }
     turfMap?.update(p);                              // (the patches' map, when the camera has left its middle)
-    grass?.update(camera, p.y - ground);
+    if (!covered) grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)
     grassWindSync();                                 // (the one wind into the grass's shaders, on a change)
     if (q.rainLook > 0) terrainR?.setRain(weather?.state.rain ?? 0);
+    weather?.roof(cityMall?.roof ?? null);
     weather?.update(camera, sdt, sNow);              // rain's three uniforms, the wet, the dust on the haze, a flash
     if (q.rainWet > 0 && weather) rainFrame(weather.state.rain, weather.rained, sNow / 1000, camera.position, sdt);
     // the flags: the wind (the one, src/core/wind.ts) and the clock a frame; their levels chosen again when the camera
@@ -2352,6 +2388,7 @@ async function main(): Promise<void> {
       const m = camera.matrixWorld.elements, sd = (lighting?.sun ?? sky.sun).position;
       ambience.weather(weather?.state.rain ?? 0, wind.speed);
       ambience.flies(wasteBins?.swarm(p) ?? null);
+      ambience.within(cityMall?.inside && mallPlay?.roofed !== false ? 0.75 : 0);
       ambience.update({ x: p.x, y: p.y, z: p.z, rx: m[0], rz: m[2] }, timeOfDayFromSun(sd.x, sd.y, sd.z, sky.night));
     }
     // buoyancy: twenty times a second, what floats is sampled on the sea's waves in the place worker, and the boats near the
@@ -2387,14 +2424,14 @@ async function main(): Promise<void> {
       else terrainR.setSeaCull(seaCull && seaShow.water && p.y > 1 && (gpuSea ? gpuSea.on && gpuSea.ocean.visible : (ocean?.mesh ?? sea).visible) ? (gpuSea ? gpuSea.bedCull : ocean ? -1.6 : shore?.low ? -6 : -1) : -Infinity);
       camera.updateMatrixWorld();
       const tu = performance.now();
-      terrainR.update(camera, p.y - ground);
+      terrainR.update(camera, p.y - ground, groundPieces);
       terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
     }
     lighting?.update(p.y - ground);
     if (eye) { const was = eye.k, m = camera.matrixWorld.elements, k = eye.update(p.x, -p.z, p.y, -m[8], m[10], -m[9], sdt, !sky.night); if (k !== was) { if (lighting) lighting.post.setEye(k); else renderer.toneMappingExposure = sky.exposure * k; } }
     // the water features: their light and clock a frame, their pools' ripples where one is in view (nothing else runs
     // with none in view: the system's own culling)
-    if (fountains) {
+    if (fountains && !covered) {
       const L = featureLight, sun = lighting?.sun ?? sky.sun;
       L.sunDir.copy(sun.position).normalize();
       L.sunCol.copy(sun.color).multiplyScalar(sun.intensity);
@@ -2411,9 +2448,9 @@ async function main(): Promise<void> {
     // (no sun through a rain cloud, no sun's shadow under the street's and the game's things: gone from half the rain on)
     if (weather && q.rainWet > 0) castSun.value = Math.max(0, (weather.sunShare - 0.3) / 0.7);
     if (seaShow.water) { sea.layers.enable(0); ocean?.mesh.layers.enable(0); } else { sea.layers.disable(0); ocean?.mesh.layers.disable(0); }
-    if (ocean?.mesh.visible && seaShow.water) ocean.update(sdt, camera, lighting?.sun ?? sky.sun);
+    if (ocean?.mesh.visible && seaShow.water && !covered) ocean.update(sdt, camera, lighting?.sun ?? sky.sun);
     let inlandFrame: GpuInland | null = null;
-    if (gpuSea) {
+    if (gpuSea && !covered) {
       if (gpuSea.ocean.failed) {
         // the WebGPU device was lost (the GPU process restarted, the machine slept): the plane while a new one is made
         if (gpuSea.on) sea.visible = true;
@@ -2449,7 +2486,7 @@ async function main(): Promise<void> {
             const s = seaSeen = new SeaSeen(renderer.getContext() as WebGL2RenderingContext, camera, boxes);
             void renderer.compileAsync(s.mesh, camera, scene).then(() => { scene.add(s.mesh); });
           }
-          seaSeen?.update(!gpuSea.on || gpuSea.ocean.bySea(camera));
+          seaSeen?.update(!gpuSea.on || mainCull.blind || mainCull.indoors || gpuSea.ocean.bySea(camera));   // (from within a building with no way out in the picture nothing is asked: it is not seen)
         }
         if (gpuSea.on) {
           gpuSea.ocean.gain = gain;
@@ -2525,13 +2562,17 @@ async function main(): Promise<void> {
     game?.told();
     gpuTimer.begin();
     const r0 = performance.now();
-    // (not while the full-screen map covers the view: the last frame stays under it, src/ui/bigMap.ts)
-    const covered = minimap?.covering === true;
     // (without the lighting the main view is this one render: the occlusion's hidden objects are left out of it)
     // the local lights chosen for this view and sent (one wasm call, one upload: src/render/lights)
     // (the stands' lamps, told again when the camera has gone 20 m: src/render/trade.ts)
-    if (localLights && trade) { const l = trade.lamps(camera.position.x, -camera.position.z, sky.night); if (l) localLights.set('trade', l); }
-    if (localLights) localLights.frame(camera, sky.night, signals?.time ?? 0, signals?.amber ?? 3);
+    if (cityMall) { mallPlay?.frame(sdt); cityMall.frame(camera, sdt, sky.night ? 20.5 : seaHour()); if (lighting) lighting.indoors = cityMall.inside; }
+    if (casting && trade) { const l = trade.lamps(camera.position.x, -camera.position.z, sky.night); if (l) casting.set('trade', l); }
+    if (localLights) {
+      localLights.time = sNow / 1000; localLights.hour = sky.night ? 20.5 : seaHour();
+      localLights.frame(camera, sky.night, signals?.time ?? 0, signals?.amber ?? 3);
+      // (the few shadows of placed lights that have to be drawn anew: none on most frames)
+      if (!covered) localLights.drawShadows(scene, camera);
+    }
     if (!covered) {
       // (Adam's people round the render: each figure's pose sent and its hair by the camera, then put back)
       flagmen?.beforeRender(camera);
@@ -2544,7 +2585,7 @@ async function main(): Promise<void> {
       if (lakes) lakes.visible = false;   // (its sheet lies where the surface from below does)
       firstDraws.frame();
       if (lighting) lighting.render(sdt);
-      else { localLights?.bind(true); mainCull.begin(); renderer.render(scene, camera); mainCull.end(); localLights?.bind(false); }
+      else { localLights?.bind(true); mainCull.begin(scene, camera); renderer.render(scene, camera); mainCull.end(); localLights?.bind(false); }
       plainUnder?.end();
       if (lakes) lakes.visible = true;
       flagmen?.afterRender();
@@ -2561,7 +2602,7 @@ async function main(): Promise<void> {
     renderCpuMs += (performance.now() - r0 - renderCpuMs) * 0.05;
     gpuTimer.end();
     gpuMemMax = Math.max(gpuMemMax, memory.total() / 1048576);
-    if ((frameNo++ & 1) === 0) labels.update(camera, p.y - ground);
+    if ((frameNo++ & 1) === 0) { labels.muted = cityMall?.inside === true; labels.update(camera, p.y - ground); }   // (no names of the city through a building's walls)
 
     if (!loaded) {
       const s = streaming.stats();

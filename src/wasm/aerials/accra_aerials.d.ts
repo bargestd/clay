@@ -5,9 +5,13 @@ export class Aerials {
     free(): void;
     [Symbol.dispose](): void;
     count(k: number): number;
-    insts_ptr(k: number): number;
     mats_ptr(k: number): number;
     constructor();
+    own_ptr(k: number): number;
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     */
+    seen(k: number): number;
     /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats; the camera in three's axes; the levels' reach
      * (m): near, middle, far (the mesh dish's at twice: it is four times the small ones' size). Each list
@@ -80,9 +84,10 @@ export interface InitOutput {
     readonly __wbg_dishmesh_free: (a: number, b: number) => void;
     readonly __wbg_modelmesh_free: (a: number, b: number) => void;
     readonly aerials_count: (a: number, b: number) => number;
-    readonly aerials_insts_ptr: (a: number, b: number) => number;
     readonly aerials_mats_ptr: (a: number, b: number) => number;
     readonly aerials_new: () => number;
+    readonly aerials_own_ptr: (a: number, b: number) => number;
+    readonly aerials_seen: (a: number, b: number) => number;
     readonly aerials_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly aerials_set: (a: number, b: number, c: number, d: number) => number;
     readonly aerials_total: (a: number) => number;

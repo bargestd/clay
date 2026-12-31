@@ -7,7 +7,7 @@ import { buildPlainChunk } from '../gen/plainThatch';
 import { buildChunkMeshM5, initBuildingKernel, setOpenings, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { yardGardens } from '../gen/yardPlants';
 import { buildOccluders } from '../gen/occluders';
-import { TopsGrid, initTops, uprights, type Tops } from '../gen/tops';
+import { TopsGrid, initTops, uprights, uprightsOf, type Tops } from '../gen/tops';
 import { setRoadLooks } from '../gen/roadLooks';
 import { buildWallMesh, buildWallSolids, cityFence, hasFence, setBarrierDamage, setForecourts, setFractureLook, wallSolids, type WallCuts } from '../gen/walls';
 import { initFractureKernel } from '../destruct/kernel';
@@ -396,6 +396,13 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (pits) {
         const x0 = centreC[0] - chunkSize / 2, y0 = centreC[1] - chunkSize / 2, dr = drainsChunk(m.ci, m.cj, [x0, y0, x0 + chunkSize, y0 + chunkSize], terrain);
         if (dr) drawnPits(dr.mesh, dr.mask, DS.water, pits);
+        // (and under a model whose floors lie lower than the ground: its own collision is what one walks on there)
+        for (const l of LANDMARKS) {
+          if (!l.pit || l.bounds[0] > x0 + chunkSize || l.bounds[2] < x0 || l.bounds[1] > y0 + chunkSize || l.bounds[3] < y0) continue;
+          const o: number[] = [];
+          for (let k = 0; k < l.pit.length; k += 6) o.push(3, ...l.pit.slice(k, k + 6));
+          pits.open.push(Float64Array.from(o));
+        }
       }
       // (the pipeline's decks under a placed structure kept: src/gen/roads.ts withoutZones)
       const rb = p1 && sl && part === 'r' ? withoutZones(() => buildRoadBase(p1, sl, centreC, chunkSize, terrain!, block, blocksAround(m.ci, m.cj))) : null;
@@ -449,9 +456,11 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, wallCutsAt(centreW), own, round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh, wallConc, fencesOnly) : null;
     // (a crash's pieces made here: the chunk's walls collision as they are now goes with them, src/destruct/pieces.ts)
     if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: wallSolids().meshes };
+    // (its solid upright faces, for what stands behind them)
+    if (wm && solidWalls && wm.indices.length && await initTops()) wm.uprights = uprightsOf(wm.positions, wm.indices, centreW[0], centreW[1]) ?? undefined;
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
-    scope.postMessage(wmsg, (wm ? [...concBuffers(wm.conc), wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []), ...(wm.wire ? [wm.wire.buffer, wm.wireIdx!.buffer] : []),
+    scope.postMessage(wmsg, (wm ? [...concBuffers(wm.conc), wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.uprights ? [wm.uprights.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []), ...(wm.wire ? [wm.wire.buffer, wm.wireIdx!.buffer] : []),
       ...(wm.fracture ?? []).flatMap((f) => [f.bodies.buffer, f.pos.buffer, f.nrm.buffer, f.col.buffer, f.idx.buffer, f.at.buffer, f.rubble.buffer]),
       ...(wm.fractureWalls?.meshes ?? []).flatMap((q) => [q.v.buffer, q.i.buffer, ...(q.m ? [q.m.buffer] : [])])] : []) as Transferable[]);
     return;

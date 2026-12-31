@@ -9,6 +9,7 @@
 //!    run of it, at most `PIECE` strips of a run an instance, so every instance is full but a run's last. Three lists: the middle
 //!    level where it is seen (it casts too), the middle level of what is near, for its shadow alone, and all else, which casts none;
 //!  - wires: an instance each, bent in the shader; two draws, near and far.
+use accra_view::View;
 use wasm_bindgen::prelude::*;
 pub mod gear;
 pub mod line;
@@ -469,26 +470,6 @@ fn push(l: &mut Vec<f32>, it: &Item, q: f32, o: [f32; 4]) {
 /// from the camera to a thing's axis, the nearest point of it (the shader's gridDist)
 fn dist(x: f32, y: f32, z: f32, h: f32, c: P) -> f32 { len([c[0] - x, c[1] - c[1].clamp(y, y + h), c[2] - z]) }
 
-/// viewCull.pack's 33 floats (wasm/accra-masts View, the same)
-struct View { on: bool, c: P, sx: f32, sz: f32, sun: bool, near_keep: f32, shadow_max: f32, pl: [f32; 24] }
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool { !self.on || self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r) }
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on { return true; }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) { return true; }
-        if h <= 0.0 || !self.sun { return false; }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let l = ox.hypot(oz);
-        if l > self.shadow_max { ox *= self.shadow_max / l; oz *= self.shadow_max / l; }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + l.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 /// `n` quads' indices, four corners each (the thin lists' geometry)
 #[wasm_bindgen]
 pub fn quads(n: usize) -> Vec<u16> { (0..n).flat_map(|k| [0u16, 1, 2, 0, 2, 3].map(|i| (k * 4) as u16 + i)).collect() }

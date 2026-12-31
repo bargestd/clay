@@ -10,7 +10,7 @@
 // the look.
 import { hash32 } from '../core/hash';
 import type { RoadEdit, RoadSideEdit, SurfaceKind } from './types';
-import { CITY_ASPHALT, DEFAULT_PAVERS, type PaverLook, type RoadLook, type RoadMaterial } from './look';
+import { CITY_ASPHALT, DEFAULT_PAVERS, LAMPS_WORKING, type PaverLook, type RoadLook, type RoadMaterial } from './look';
 import type { CurbPaint, CurbStyle } from './sides';
 
 /** a carriageway's material as an edit keeps it (SurfaceKind: 'asphalt' is the city's own, 'dirt' laterite) */
@@ -43,7 +43,7 @@ export function cityLook(cls: number, x: number, y: number, seed: number, materi
   const t = TRAFFIC[cls] ?? 1;
   return {
     material, shoulder: 'laterite', wear: Math.min(1, Math.max(0, WEAR[t] + 0.5 * (wearNoise(x, y) - 0.5))), traffic: t / 7, paint: 0.6, lines: 'white', seed,
-    grates: true, manholes: true, dust: true, ruts: true, dustAmount: 1, median: 'grass', pavers: DEFAULT_PAVERS,
+    grates: true, manholes: true, dust: true, ruts: true, dustAmount: 1, median: 'grass', pavers: DEFAULT_PAVERS, lamps: LAMPS_WORKING,
   };
 }
 

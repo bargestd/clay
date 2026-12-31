@@ -25,6 +25,7 @@
 //! layer, back layer, night glow: 0 none, 1 lit by its lamps above the face, 2 lit from behind, 3 lit by its lamps below the
 //! face (the lattice board's, on its walkway); and the scale below the face's foot).
 use std::collections::HashMap;
+use accra_view::{List, View, OUT};
 use wasm_bindgen::prelude::*;
 
 pub const PIECES: usize = 8;
@@ -123,9 +124,7 @@ pub struct Ads {
     raw: HashMap<u64, Vec<f32>>,
     gone: Vec<f32>,
     total: usize,
-    mats: Vec<Vec<f32>>,
-    insts: Vec<Vec<f32>>,
-    counts: Vec<u32>,
+    lists: Vec<List>,
 }
 
 /// a piece's instance: where (the foot, heading, a lift and an offset in the stand's own frame, the pole's thickness)
@@ -157,9 +156,7 @@ impl Ads {
             raw: HashMap::new(),
             gone: Vec::new(),
             total: 0,
-            mats: vec![Vec::new(); PIECES * LEVELS],
-            insts: vec![Vec::new(); PIECES * LEVELS],
-            counts: vec![0; PIECES * LEVELS],
+            lists: vec![List::default(); PIECES * LEVELS],
         }
     }
 
@@ -317,13 +314,6 @@ impl Ads {
         }
         self.total += v.len() / KEPT;
         self.groups.insert(key.to_bits(), v);
-        // (room for every instance in every list, so select never allocates)
-        for k in 0..PIECES * LEVELS {
-            if self.mats[k].len() < self.total * 16 {
-                self.mats[k].resize(self.total * 16, 0.0);
-                self.insts[k].resize(self.total * INST, 0.0);
-            }
-        }
         true
     }
 
@@ -333,7 +323,7 @@ impl Ads {
     pub fn select(&mut self, view: &[f32], cx: f32, cy: f32, cz: f32, near: f32, far: f32, near_small: f32, far_small: f32) {
         let vw = View::of(view);
         let (n2, f2, ns2, fs2) = (near * near, far * far, near_small * near_small, far_small * far_small);
-        self.counts.iter_mut().for_each(|c| *c = 0);
+        self.lists.iter_mut().for_each(List::clear);
         let gone = &self.gone;
         for recs in self.groups.values() {
             for r in recs.chunks_exact(KEPT) {
@@ -341,31 +331,28 @@ impl Ads {
                 let d2 = dx * dx + dy * dy + dz * dz;
                 let small = r[5] > 0.5;
                 let (a2, b2) = if small { (ns2, fs2) } else { (n2, f2) };
-                if d2 > b2 || !vw.keeps(r[0], r[1], r[2], r[3], r[4]) {
+                if d2 > b2 {
+                    continue;
+                }
+                let how = vw.how(r[0], r[1], r[2], r[3], r[4]);
+                if how == OUT {
                     continue;
                 }
                 if !gone.is_empty() && gone.chunks_exact(2).any(|g| (g[0] - r[6]).powi(2) + (g[1] - r[7]).powi(2) < GONE_R * GONE_R) {
                     continue;
                 }
                 let level = if d2 < a2 { 0 } else { 1 };
-                let k = level * PIECES + r[8] as usize;
-                let i = self.counts[k] as usize;
-                self.mats[k][i * 16..i * 16 + 16].copy_from_slice(&r[12..28]);
-                self.insts[k][i * INST..i * INST + INST].copy_from_slice(&r[28..40]);
-                self.counts[k] += 1;
+                self.lists[level * PIECES + r[8] as usize].add(how, &r[12..28], &r[28..40]);
             }
         }
+        self.lists.iter_mut().for_each(List::close);
     }
 
-    pub fn count(&self, k: usize) -> u32 {
-        self.counts[k]
-    }
-    pub fn mats_ptr(&self, k: usize) -> *const f32 {
-        self.mats[k].as_ptr()
-    }
-    pub fn insts_ptr(&self, k: usize) -> *const f32 {
-        self.insts[k].as_ptr()
-    }
+    pub fn count(&self, k: usize) -> u32 { self.lists[k].count() }
+    /// those of them the picture may show: they stand first, the others only cast
+    pub fn seen(&self, k: usize) -> u32 { self.lists[k].seen }
+    pub fn mats_ptr(&self, k: usize) -> *const f32 { self.lists[k].mats.as_ptr() }
+    pub fn own_ptr(&self, k: usize) -> *const f32 { self.lists[k].own.as_ptr() }
     /// pieces held
     pub fn total(&self) -> u32 {
         self.total as u32
@@ -529,50 +516,6 @@ fn light(out: &mut Vec<f32>, p: [f32; 3], dir: [f32; 3], range: f32, cone: [f32;
     ]);
 }
 
-/// viewCull.pack's 33 floats (src/render/viewCull.ts; the same as wasm/accra-bins View)
-struct View {
-    on: bool,
-    c: [f32; 3],
-    sx: f32,
-    sz: f32,
-    sun: bool,
-    near_keep: f32,
-    shadow_max: f32,
-    pl: [f32; 24],
-}
-
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-
-    /// viewCull.keeps: in the view or near, or its shadow can fall in the view
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on {
-            return true;
-        }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) {
-            return true;
-        }
-        if h <= 0.0 || !self.sun {
-            return false;
-        }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let len = ox.hypot(oz);
-        if len > self.shadow_max {
-            ox *= self.shadow_max / len;
-            oz *= self.shadow_max / len;
-        }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + len.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -644,7 +587,7 @@ mod tests {
         a.select(&[0.0; 33], 100.0, 2.0, 0.0, 200.0, 1500.0, 40.0, 200.0);
         assert_eq!((a.count(P_HEAD), a.count(P_BEAM), a.count(P_POLE), a.count(P_LAMP)), (1, 1, 1, 3));
         // its three lamps (9 m: one every 3 m) on the face's top edge (7.6 m + 5.06 m up), on its plane, across it
-        let m = &a.mats[P_LAMP];
+        let m = &a.lists[P_LAMP].mats;
         let xs: Vec<f32> = (0..3).map(|i| m[i * 16 + 12]).collect();
         for i in 0..3 {
             assert!((m[i * 16 + 13] - (7.6 + 5.06)).abs() < 1e-3 && (m[i * 16 + 14] + 0.6).abs() < 1e-3, "{m:?}");
@@ -653,9 +596,9 @@ mod tests {
         xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
         assert!((xs[0] - 97.0).abs() < 1e-3 && (xs[1] - 100.0).abs() < 1e-3 && (xs[2] - 103.0).abs() < 1e-3, "{xs:?}");
         // the head's size: 9 m over his 10.77, 5.06 over 3.45; lifted to a 7.6 m clearance
-        let s = &a.insts[P_HEAD][0..12];
+        let s = &a.lists[P_HEAD].own[0..12];
         assert!((s[0] - 9.0 / 10.77).abs() < 1e-4 && (s[1] - 5.06 / 3.45).abs() < 1e-4, "{s:?}");
-        assert!((a.mats[P_HEAD][13] - (7.6 - 8.63)).abs() < 1e-4);
+        assert!((a.lists[P_HEAD].mats[13] - (7.6 - 8.63)).abs() < 1e-4);
         // a 16:9 picture on a 16:9 face: no crop
         assert!((s[4] - 1.0).abs() < 1e-2 && (s[5] - 1.0).abs() < 1e-2, "{s:?}");
     }
@@ -681,9 +624,9 @@ mod tests {
         a.select(&[0.0; 33], 0.0, 2.0, 0.0, 200.0, 1500.0, 40.0, 200.0);
         assert_eq!((a.count(P_HEAD), a.count(P_BEAM), a.count(P_POLE)), (3, 3, 1));
         // each its own picture
-        assert_eq!((a.insts[P_HEAD][8], a.insts[P_HEAD][INST + 8], a.insts[P_HEAD][2 * INST + 8]), (0.0, 1.0, 2.0));
+        assert_eq!((a.lists[P_HEAD].own[8], a.lists[P_HEAD].own[INST + 8], a.lists[P_HEAD].own[2 * INST + 8]), (0.0, 1.0, 2.0));
         // and pushed out from the pole: each head 9 x 0.2887 + 0.2 m from it
-        let m = &a.mats[P_HEAD][0..16];
+        let m = &a.lists[P_HEAD].mats[0..16];
         let d = (m[12] * m[12] + m[14] * m[14]).sqrt();
         assert!((d - (9.0 * 0.2887 + 0.2)).abs() < 1e-3, "{d}");
     }
@@ -697,7 +640,7 @@ mod tests {
         assert!(a.set(7.0, &props));
         a.select(&[0.0; 33], 0.0, 2.0, 0.0, 200.0, 1500.0, 40.0, 200.0);
         assert_eq!((a.count(P_HEAD), a.count(P_POLE), a.count(P_LAMPSIGN)), (1, 2, 1));
-        let s = &a.insts[P_LAMPSIGN][0..12];
+        let s = &a.lists[P_LAMPSIGN].own[0..12];
         assert!((s[0] - 0.8 / 0.75).abs() < 1e-4 && (s[1] - 1.4 / 1.33).abs() < 1e-4 && s[8] == 2.0 && s[9] == 2.0, "{s:?}");
         // knocked down: left out
         a.set_gone(&[5.0, 5.0]);
@@ -715,7 +658,7 @@ mod tests {
         r[4] = std::f32::consts::FRAC_PI_2;
         a.set_stands(-1.0, &r);
         a.select(&[0.0; 33], 0.0, 2.0, 0.0, 200.0, 1500.0, 40.0, 200.0);
-        let m = &a.mats[P_LIGHTBOX][0..16];
+        let m = &a.lists[P_LIGHTBOX].mats[0..16];
         let f = [-m[8], -m[9], -m[10]];
         assert!((f[0] - 1.0).abs() < 1e-5 && f[2].abs() < 1e-5, "{f:?}");
     }

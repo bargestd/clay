@@ -28,6 +28,7 @@
 //! (`heights_ptr`: the drawn ground is src/gen/terrainSampler.ts's), and `lay` shears each to them. An empty skip or drum
 //! is drawn by its near mesh at every distance (770 and 620 triangles: the middle and far ones have the rubbish in them).
 use std::collections::HashMap;
+use accra_view::{List, View, OUT, SEEN};
 use wasm_bindgen::prelude::*;
 
 pub const MODELS: usize = 5;
@@ -168,9 +169,7 @@ pub struct Bins {
     edits: Vec<f32>,
     cells: HashMap<(i32, i32), Vec<u32>>,
     total: usize,
-    mats: Vec<Vec<f32>>,
-    insts: Vec<Vec<f32>>,
-    counts: Vec<u32>,
+    lists: Vec<List>,
     /** the skips and home bins to lay (the litter's and the roaches', LAID each at most of either), and the middle level's,
      *  laid after the near */
     skips: [Skip; 4 * LAID],
@@ -187,8 +186,8 @@ pub struct Bins {
 impl Bins {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Bins {
-        Bins { chunks: HashMap::new(), raw: HashMap::new(), edits: Vec::new(), cells: HashMap::new(), total: 0, mats: vec![Vec::new(); LISTS],
-            insts: vec![Vec::new(); LISTS], counts: vec![0; LISTS], skips: [NO_SKIP; 4 * LAID], laid: 0, mid: [[NO_SKIP; LAID]; 2], points: [0.0; 32 * LAID],
+        Bins { chunks: HashMap::new(), raw: HashMap::new(), edits: Vec::new(), cells: HashMap::new(), total: 0, lists: vec![List::default(); LISTS],
+            skips: [NO_SKIP; 4 * LAID], laid: 0, mid: [[NO_SKIP; LAID]; 2], points: [0.0; 32 * LAID],
             heights: [0.0; 16 * LAID], near: [f32::INFINITY; 15] }
     }
 
@@ -286,7 +285,7 @@ impl Bins {
         let vw = View::of(view);
         let (n2, m2, f2) = (near * near, mid * mid, far * far);
         let (nb2, mb2, fb2) = (n2 * big * big, m2 * big * big, far_big * far_big);
-        self.counts.iter_mut().for_each(|c| *c = 0);
+        self.lists.iter_mut().for_each(List::clear);
         self.laid = 0;
         // (of the skips, of the home bins)
         let (mut litter, mut roaches, mut mids) = ([0usize; 2], [0usize; 2], [0usize; 2]);
@@ -299,19 +298,21 @@ impl Bins {
                 let model = r[3] as usize;
                 let large = model == M_SKIP || model == M_HEAP;
                 let (a2, b2, c2) = if large { (nb2, mb2, fb2) } else { (n2, m2, f2) };
-                if d2 > c2 || !vw.keeps(r[0], r[1], r[2], REACH[model] * r[24], HIGH[model] * r[24]) {
+                if d2 > c2 {
                     continue;
                 }
                 let level = if d2 < a2 { 0 } else if d2 < b2 { 1 } else { 2 };
+                // (the far level casts none)
+                let how = vw.how(r[0], r[1], r[2], REACH[model] * r[24], if level < 2 { HIGH[model] * r[24] } else { 0.0 });
+                if how == OUT {
+                    continue;
+                }
                 let about = r[25] as u32;
                 let empty = about & EMPTY != 0 && (model == M_SKIP || model == M_DRUM);
                 let home = model == M_WHEELIE || model == M_FULL;
                 let mut add = |k: usize, a: f32| {
-                    let i = self.counts[k] as usize;
-                    self.mats[k][i * 16..i * 16 + 16].copy_from_slice(&r[4..20]);
-                    self.insts[k][i * 4..i * 4 + 3].copy_from_slice(&r[20..23]);
-                    self.insts[k][i * 4 + 3] = a;
-                    self.counts[k] += 1;
+                    // (what goes with a bin, its filling, its flies, is drawn whole: src/render/refuse.ts)
+                    self.lists[k].add(if k < X { how } else { SEEN }, &r[4..20], &[r[20], r[21], r[22], a]);
                 };
                 add(if empty { model } else { level * MODELS + model }, r[23]);
                 if level == 0 {
@@ -354,6 +355,7 @@ impl Bins {
                 }
             }
         }
+        self.lists.iter_mut().for_each(List::close);
         for h in 0..2 {
             for s in &self.mid[h][..mids[h].min(LAID - litter[h])] {
                 self.skips[self.laid] = *s;
@@ -399,14 +401,8 @@ impl Bins {
             m[13] = ((p + q + r + t) / 4.0 + dz * sz + 0.004) as f32;
             for (k, on) in [(if s.bin { X_LITTER_BIN } else { X_LITTER }, s.litter), (X_ROACHES, s.roaches)] {
                 if on {
-                    let i = self.counts[k] as usize;
-                    self.mats[k][i * 16..i * 16 + 16].copy_from_slice(&m);
-                    self.insts[k][i * 4..i * 4 + 4].copy_from_slice(&s.i);
                     // (a home bin's roaches run on its own litter's ground: src/render/refuse.ts)
-                    if k == X_ROACHES && s.bin {
-                        self.insts[k][i * 4 + 3] = -1.0;
-                    }
-                    self.counts[k] += 1;
+                    self.lists[k].add(SEEN, &m, &[s.i[0], s.i[1], s.i[2], if k == X_ROACHES && s.bin { -1.0 } else { s.i[3] }]);
                 }
             }
         }
@@ -419,7 +415,7 @@ impl Bins {
         self.near = [f32::INFINITY; 15];
         for (o, k) in [X_FLIES, X_FLIES_HEAP, X_FLIES_BIN, X_LITTER, X_LITTER_BIN, X_ROACHES].into_iter().enumerate() {
             let (mut best, mut at) = (f32::INFINITY, [0.0f32; 3]);
-            for m in self.mats[k][..self.counts[k] as usize * 16].chunks_exact(16) {
+            for m in self.lists[k].mats.chunks_exact(16) {
                 let (dx, dy, dz) = (m[12] - x, m[13] - y, m[14] - z);
                 let d = dx * dx + dy * dy + dz * dz;
                 if d < best {
@@ -437,15 +433,11 @@ impl Bins {
         self.near.as_ptr()
     }
 
-    pub fn count(&self, k: usize) -> u32 {
-        self.counts[k]
-    }
-    pub fn mats_ptr(&self, k: usize) -> *const f32 {
-        self.mats[k].as_ptr()
-    }
-    pub fn insts_ptr(&self, k: usize) -> *const f32 {
-        self.insts[k].as_ptr()
-    }
+    pub fn count(&self, k: usize) -> u32 { self.lists[k].count() }
+    /// those of them the picture may show: they stand first, the others only cast
+    pub fn seen(&self, k: usize) -> u32 { self.lists[k].seen }
+    pub fn mats_ptr(&self, k: usize) -> *const f32 { self.lists[k].mats.as_ptr() }
+    pub fn own_ptr(&self, k: usize) -> *const f32 { self.lists[k].own.as_ptr() }
     /// records held
     pub fn total(&self) -> u32 {
         self.total as u32
@@ -482,8 +474,7 @@ fn hit(m: &[f32], b: &[f32; 6], o: [f32; 3], d: [f32; 3]) -> Option<f32> {
 }
 
 impl Bins {
-    /// a chunk's kept records in place of what it had (none: the chunk out), with room for every record in every list, so
-    /// select never allocates. True when it had or has any
+    /// a chunk's kept records in place of what it had (none: the chunk out). True when it had or has any
     fn keep(&mut self, key: u64, v: Vec<f32>) -> bool {
         let had = match self.chunks.remove(&key) {
             Some(o) => {
@@ -497,13 +488,6 @@ impl Bins {
         }
         self.total += v.len() / KEPT;
         self.chunks.insert(key, v);
-        for k in 0..LISTS {
-            if self.mats[k].len() < self.total * 16 {
-                let n = self.total.max(2 * LAID);
-                self.mats[k].resize(n * 16, 0.0);
-                self.insts[k].resize(n * 4, 0.0);
-            }
-        }
         true
     }
 
@@ -556,50 +540,6 @@ impl Default for Bins {
     }
 }
 
-/// viewCull.pack's 33 floats (src/render/viewCull.ts; the same as wasm/accra-gen balcony_select.rs View)
-struct View {
-    on: bool,
-    c: [f32; 3],
-    sx: f32,
-    sz: f32,
-    sun: bool,
-    near_keep: f32,
-    shadow_max: f32,
-    pl: [f32; 24],
-}
-
-impl View {
-    fn of(v: &[f32]) -> View {
-        let mut pl = [0.0; 24];
-        pl.copy_from_slice(&v[9..33]);
-        View { on: v[0] > 0.0, c: [v[1], v[2], v[3]], sx: v[4], sz: v[5], sun: v[6] > 0.5, near_keep: v[7], shadow_max: v[8], pl }
-    }
-
-    fn sees(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.pl.chunks_exact(4).all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] >= -r)
-    }
-
-    /// viewCull.keeps: in the view or near, or its shadow can fall in the view
-    fn keeps(&self, x: f32, y: f32, z: f32, r: f32, h: f32) -> bool {
-        if !self.on {
-            return true;
-        }
-        let (dx, dy, dz, n) = (x - self.c[0], y - self.c[1], z - self.c[2], self.near_keep + r);
-        if dx * dx + dy * dy + dz * dz < n * n || self.sees(x, y, z, r) {
-            return true;
-        }
-        if h <= 0.0 || !self.sun {
-            return false;
-        }
-        let (mut ox, mut oz) = (self.sx * h, self.sz * h);
-        let len = ox.hypot(oz);
-        if len > self.shadow_max {
-            ox *= self.shadow_max / len;
-            oz *= self.shadow_max / len;
-        }
-        self.sees(x + ox / 2.0, y - h / 2.0, z + oz / 2.0, r + len.min(self.shadow_max) / 2.0 + h / 2.0)
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -623,7 +563,7 @@ mod tests {
         // (full ones: their lids up; two shut ones beside them below)
         assert_eq!((b.count(M_FULL), b.count(MODELS + M_FULL), b.count(2 * MODELS + M_FULL), b.count(1)), (1, 1, 1, 1));
         // the matrix's place is three's (x, z, -y)
-        assert_eq!(b.mats[M_FULL][12], 10.0);
+        assert_eq!(b.lists[M_FULL].mats[12], 10.0);
         assert!(b.set(1.0, &[]));
         assert_eq!(b.total(), 0);
     }
@@ -683,7 +623,7 @@ mod tests {
         assert_eq!(with(NO_ROACHES).1, [1, 1, 1, 1, 1, 0]);
         assert_eq!(with(NO_LITTER | EMPTY | NO_FLIES | NO_ROACHES).1, [0; 6]);
         // (the flies over an empty one stay up; the skips and drums themselves are drawn whatever is off)
-        assert_eq!(with(EMPTY).0.insts[X_FLIES][3], -1.0);
+        assert_eq!(with(EMPTY).0.lists[X_FLIES].own[3], -1.0);
         let b = with(31).0;
         assert_eq!((b.count(M_SKIP), b.count(M_DRUM), b.count(M_HEAP)), (1, 1, 1));
     }
@@ -720,7 +660,7 @@ mod tests {
             b.heights[k] = 0.1 * b.points[2 * k + 1];
         }
         b.lay();
-        let m = &b.mats[X_LITTER][..16];
+        let m = &b.lists[X_LITTER].mats[..16];
         // (its z column's foot runs south, so the ground falls 0.1 a metre along it)
         assert!(m[10] < 0.0, "turned half round: {m:?}");
         let at = |x: f32, z: f32| (m[0] * x + m[8] * z + m[12], m[1] * x + m[9] * z + m[13], m[2] * x + m[10] * z + m[14]);
@@ -752,8 +692,8 @@ mod tests {
         assert_eq!(of(NO_ROACHES).0, [0, 1, 1, 1, 1, 0]);
         assert_eq!(of(NO_LITTER | EMPTY | NO_FLIES | NO_ROACHES).0, [1, 0, 0, 0, 0, 0]);
         // (its roaches on its own paths; the flies over a shut one never land)
-        assert_eq!(of(0).1.insts[X_ROACHES][3], -1.0);
-        assert_eq!(of(EMPTY).1.insts[X_FLIES_BIN][3], -1.0);
+        assert_eq!(of(0).1.lists[X_ROACHES].own[3], -1.0);
+        assert_eq!(of(EMPTY).1.lists[X_FLIES_BIN].own[3], -1.0);
     }
 
     /// an edit with nothing changed, of a record at (x, y)

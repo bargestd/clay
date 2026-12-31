@@ -139,6 +139,41 @@ fn q16(x: f64) -> u16 {
   if r.is_nan() { 0 } else if r < 0.0 { 0 } else if r > 65535.0 { 65535 } else { r as u16 }
 }
 
+/// a node's matrix (column-major 16) as `worlds` takes a node: translation, rotation xyzw, scale. Empty where it cannot
+/// be said that way (a skew, a flat axis, a last row that is not 0 0 0 1). Sketchfab's files place their parts so
+#[wasm_bindgen]
+pub fn trs_of(m: &[f64]) -> Vec<f64> {
+  if m.len() != 16 || m.iter().any(|v| !v.is_finite()) || m[3] != 0.0 || m[7] != 0.0 || m[11] != 0.0 || m[15] != 1.0 { return Vec::new(); }
+  let len = |c: usize| (m[c] * m[c] + m[c + 1] * m[c + 1] + m[c + 2] * m[c + 2]).sqrt();
+  let (mut x, y, z) = (len(0), len(4), len(8));
+  if x == 0.0 || y == 0.0 || z == 0.0 { return Vec::new(); }
+  // (mirrored: the mirror goes on x, as three.js Matrix4.decompose puts it)
+  let det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+  if det < 0.0 { x = -x; }
+  let r = |row: usize, col: usize| m[col * 4 + row] / [x, y, z][col];
+  let (a, b, c) = (r(0, 0), r(1, 1), r(2, 2));
+  let t = a + b + c;
+  let q = if t > 0.0 {
+    let s = 0.5 / (t + 1.0).sqrt();
+    [(r(2, 1) - r(1, 2)) * s, (r(0, 2) - r(2, 0)) * s, (r(1, 0) - r(0, 1)) * s, 0.25 / s]
+  } else if a > b && a > c {
+    let s = 2.0 * (1.0 + a - b - c).sqrt();
+    [0.25 * s, (r(0, 1) + r(1, 0)) / s, (r(0, 2) + r(2, 0)) / s, (r(2, 1) - r(1, 2)) / s]
+  } else if b > c {
+    let s = 2.0 * (1.0 + b - a - c).sqrt();
+    [(r(0, 1) + r(1, 0)) / s, 0.25 * s, (r(1, 2) + r(2, 1)) / s, (r(0, 2) - r(2, 0)) / s]
+  } else {
+    let s = 2.0 * (1.0 + c - a - b).sqrt();
+    [(r(0, 2) + r(2, 0)) / s, (r(1, 2) + r(2, 1)) / s, 0.25 * s, (r(1, 0) - r(0, 1)) / s]
+  };
+  let out = vec![m[12], m[13], m[14], q[0], q[1], q[2], q[3], x, y, z];
+  // (put together again it has to be the matrix that came: a skew is lost on the way)
+  let (mut back, near) = ([0.0; 16], 1e-5 * x.abs().max(y).max(z));
+  compose(&mut back, &out);
+  if (0..12).any(|k| (back[k] - m[k]).abs() > near) { return Vec::new(); }
+  out
+}
+
 /// the nodes' world matrices, in the page's walk order: `trs` ten a node (translation, rotation xyzw, scale, the
 /// defaults filled in), `parent` each one's index in that order (-1: a root). 16 a node, column-major
 #[wasm_bindgen]
@@ -538,3 +573,30 @@ impl Overlay {
 }
 
 impl Default for Overlay { fn default() -> Self { Self::new() } }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  #[test]
+  fn a_matrix_as_its_parts() {
+    // turned about a slanted axis, unequal sizes, mirrored or not
+    for mirror in [1.0, -1.0] {
+      let n = (0.5f64 * 0.5 + 0.3 * 0.3 + 0.7 * 0.7 + 0.4 * 0.4).sqrt();
+      let trs = [4.0, -5.0, 6.0, 0.5 / n, -0.3 / n, 0.7 / n, 0.4 / n, 80.0 * mirror, 2.0, 0.5];
+      let mut m = [0.0; 16];
+      compose(&mut m, &trs);
+      let got = trs_of(&m);
+      for (a, b) in got.iter().zip(&trs) { assert!((a - b).abs() < 1e-9, "{got:?}"); }
+      assert_eq!(got.len(), 10);
+    }
+    // the half turns (each branch), as the Sketchfab files have them
+    for q in [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]] {
+      let mut m = [0.0; 16];
+      compose(&mut m, &[0.0, 0.0, 0.0, q[0], q[1], q[2], q[3], 1.0, 1.0, 1.0]);
+      assert_eq!(trs_of(&m).len(), 10);
+    }
+    // skewed, flat
+    assert!(trs_of(&[1.0, 0.0, 0.0, 0.0, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]).is_empty());
+    assert!(trs_of(&[0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]).is_empty());
+  }
+}

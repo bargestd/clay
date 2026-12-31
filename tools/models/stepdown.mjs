@@ -13,7 +13,8 @@
 //   --crease=40 --angle=50   his remesher's own two angles     --no-sheet      the levels alone
 //
 // <dir>/<name>_src.bin and its pictures are tools/models/source.py's. Out, a step: <name>_<count>.bin ("ACM1": positions,
-// normals, uvs, indices) and <name>_<count>_{color,normal,orm}.rgba; and <name>_steps.jpg, <name>_steps.json.
+// normals, uvs, indices) and <name>_<count>_{color,normal,orm}.rgba (and _mask, where
+// the source has one); and <name>_steps.jpg, <name>_steps.json.
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -35,8 +36,10 @@ async function step(count, px) {
   R.clear_materials();
   about.materials.forEach((m, k) => {
     const [base, nrm, orm] = ['albedo', 'normal', 'orm'].map((t) => R.add_texture(m[t][0], m[t][1], readFileSync(`${dir}/${name}_${t}${k}.rgba`), false, 0, 0, 0, 0, 1, 1));
+    // (a fourth picture, `mask`, where there is one: what else its maker wants to know of each spot, carried in the place of light)
+    const mask = m.mask ? R.add_texture(m.mask[0], m.mask[1], readFileSync(`${dir}/${name}_mask${k}.rgba`), false, 0, 0, 0, 0, 1, 1) : -1, on = m.mask ? 1 : 0;
     // (base rgba, metal, rough, emissive, normal's scale; the base, rough, normal, emissive and occlusion pictures; alpha mode, cutoff; the metal picture)
-    R.add_material(new Float32Array([1, 1, 1, 1, 1, 1, 0, 0, 0, 1, base, orm, nrm, -1, orm, 2, 0.5, orm]));
+    R.add_material(new Float32Array([1, 1, 1, 1, 1, 1, on, on, on, 1, base, orm, nrm, mask, orm, 2, 0.5, orm]));
   });
   // (its own normals, where the file had them: they come out in the baked normal picture)
   const own = `${dir}/${name}_nrm.bin`, nrm = existsSync(own) ? readFileSync(own) : null;
@@ -47,7 +50,7 @@ async function step(count, px) {
   while (R.bake_step(64) < 1);
   R.bake_finish(Math.max(4, Math.round(px / 128)));
   const tag = `${dir}/${name}_${count}`;
-  for (const [k, d] of [['color', R.take_color()], ['normal', R.take_normal()], ['orm', R.take_orm()]]) writeFileSync(`${tag}_${k}.rgba`, d);
+  for (const [k, d] of [['color', R.take_color()], ['normal', R.take_normal()], ['orm', R.take_orm()], ...(about.materials[0].mask ? [['mask', R.take_emissive()]] : [])]) writeFileSync(`${tag}_${k}.rgba`, d);
   const p = R.positions(), n = R.normals(), t = R.uvs(), i = R.indices(), h = Buffer.alloc(12);
   h.write('ACM1'); h.writeUInt32LE(p.length / 3, 4); h.writeUInt32LE(i.length, 8);
   writeFileSync(`${tag}.bin`, Buffer.concat([h, ...[p, n, t, i].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength))]));

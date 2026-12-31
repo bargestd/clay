@@ -1,6 +1,30 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * Drinks somebody else has put out, one by one (Chale City Mall's shelves: wasm/accra-mall stock.rs says which stand where): dealt to the same meshes by the
+ * same rules as the stands' own. Its calls are named as `Trade`'s, so src/render/tradeDrinks.ts draws either
+ */
+export class Shelf {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * dealt as seen from there (three's axes); `view` as `select` has it
+     */
+    deal(view: Float32Array, x: number, y: number, z: number): void;
+    drinks_count(level: number): number;
+    drinks_nearest(): number;
+    drinks_ptr(level: number): number;
+    drinks_step(): number;
+    constructor();
+    /**
+     * the bottles there are, 16 floats each (drinks.rs BOTTLE)
+     */
+    put(bottles: Float32Array): void;
+    set_drink_needs(needs: Float32Array): void;
+    set_drink_reach(reach: number, most: number, real: number, near: number, room: Uint32Array, ice_to: number, ice_room: number, feet_to: number): void;
+}
+
 export class Trade {
     free(): void;
     [Symbol.dispose](): void;
@@ -287,6 +311,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_shelf_free: (a: number, b: number) => void;
     readonly __wbg_trade_free: (a: number, b: number) => void;
     readonly bottle_faces: (a: number, b: number, c: number) => [number, number];
     readonly bottle_needs: (a: number, b: number) => [number, number];
@@ -294,6 +319,15 @@ export interface InitOutput {
     readonly bottle_table: (a: number, b: number) => [number, number];
     readonly handle_faces: (a: number, b: number) => [number, number];
     readonly handle_points: (a: number, b: number) => [number, number];
+    readonly shelf_deal: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly shelf_drinks_count: (a: number, b: number) => number;
+    readonly shelf_drinks_nearest: (a: number) => number;
+    readonly shelf_drinks_ptr: (a: number, b: number) => number;
+    readonly shelf_drinks_step: (a: number) => number;
+    readonly shelf_new: () => number;
+    readonly shelf_put: (a: number, b: number, c: number) => void;
+    readonly shelf_set_drink_needs: (a: number, b: number, c: number) => void;
+    readonly shelf_set_drink_reach: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly trade_asked: (a: number) => number;
     readonly trade_at_level: (a: number, b: number) => number;
     readonly trade_carried_drinks: (a: number, b: number, c: number, d: number) => [number, number];

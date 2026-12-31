@@ -10,6 +10,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# the picture and the lists every kernel shares
+accra-view = { path = "../accra-view" }
 wasm-bindgen = "=0.2.129"
 
 # Clay's release profile (wasm/accra-gen, accra-aerials; perf-rust-wasm skill): keep it identical

@@ -10,7 +10,7 @@
 // Nothing exists until a weather is set; a clear sky costs nothing.
 import * as THREE from 'three';
 import type { SharedUniforms } from './materials';
-import { Rain } from './rain';
+import { Rain, type Roof } from './rain';
 import { setWind, wind } from '../core/wind';
 
 export interface WeatherState {
@@ -45,7 +45,10 @@ export class Weather {
   /** the new rain's low grey sky (rain.ts) */
   private low: THREE.Mesh | null = null;
   private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 }, uGrey: { value: new THREE.Color() },
-    uOver: { value: new THREE.Vector2() }, tDepth: { value: null as THREE.Texture | null } };
+    uOver: { value: new THREE.Vector2() }, tDepth: { value: null as THREE.Texture | null },
+    uRoofAt: { value: new THREE.Vector4() }, uRoofUp: { value: 0 }, tRoof: { value: null as THREE.Texture | null } };
+  /** the roof one is under or by (null: none near) */
+  roof(r: Roof | null): void { const u = this.rainU; if (r) { u.uRoofAt.value.set(r.x, r.y, 1 / r.w, 1 / r.h); u.uRoofUp.value = r.up; u.tRoof.value = r.map; } else { u.uRoofAt.value.set(0, 0, 0, 0); u.tRoof.value = null; } }
   /** the rain on its own, while the sea's pass draws it (over()) */
   private readonly alone = new THREE.Scene();
   private flash: THREE.Mesh | null = null;

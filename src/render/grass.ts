@@ -28,6 +28,7 @@
 // The stand-ins sit in a scene of their own, kept up as the city's meshes come and go, so drawing the field walks only
 // them. From the air (above the radius) there is no field, no draw and no work at all.
 import * as THREE from 'three';
+import { mainCull } from './mainCull';
 import type { Quality } from '../core/quality';
 import { SAND_COVER_GLSL, sandU } from './shore/sandGlsl';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_BLADES_GLSL, TURF_MAP_GLSL, TURF_MASK_GLSL, grassCanopyLight, grassDry, grassWind, turfMask, turfU } from './grassGlsl';
@@ -1222,6 +1223,8 @@ export class GrassBlades {
   /** the culling's camera (padded) and its matrix */
   private readonly cullCam = new THREE.PerspectiveCamera();
   private readonly vp = new THREE.Matrix4();
+  /** the part of the picture the open air shows in, from indoors (src/render/mainCull.ts outlook) */
+  private readonly out = new Float32Array(4);
   /** the meshes sent to the worker for their grass, by id */
   private readonly sent = new Map<THREE.Object3D, number>();
   private nextMesh = 1;
@@ -2080,7 +2083,8 @@ export class GrassBlades {
     c.fov = Math.min(170, camera.fov + PAD_DEG); c.aspect = camera.aspect * 1.25; c.near = 0.05; c.far = this.R + 20;
     c.position.copy(p); c.quaternion.copy(camera.quaternion);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
-    const e = this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements, told = grassTold();
+    this.vp.copy(c.projectionMatrix); if (mainCull.outlook(0.3, this.out, 'ground')) mainCull.narrow(this.vp, camera.projectionMatrix, this.out);
+    const e = this.vp.multiply(c.matrixWorldInverse).elements, told = grassTold();
     let same = !this.stale && told === this.toldAt;
     const put = (a: Float32Array, i: number, v: number) => { const f = Math.fround(v); if (a[i] !== f) { a[i] = f; same = false; } };
     const C = this.cam;

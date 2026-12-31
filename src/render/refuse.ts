@@ -28,6 +28,7 @@ import { loadImages } from './ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, wetPatch, type SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
 import type { Bins } from '../wasm/bins/accra_bins.js';
+import type { CopyStore } from '../core/scene/copies';
 
 /** refuse.bin's meshes */
 export const FILL = 0, HEAP = 1, DRUM = 2, LITTER = 3, BIN = 4, LITTER_BIN = 5;
@@ -62,7 +63,7 @@ function refuseMaterial(shared: SharedUniforms, map: THREE.Texture, normalMap: T
         float rfTurn = aA.x == 1.0 ? refuseTurn(instanceMatrix[3].xyz) : 1.0;
         vec3 objectNormal = vec3(normal.x * rfTurn, normal.y, normal.z * rfTurn);`)
       .replace('#include <begin_vertex>', `
-        vec3 transformed = vec3(position.x * rfTurn, position.y, position.z * rfTurn);
+        vec3 transformed = vec3(position.x * rfTurn, position.y, position.z * rfTurn); /* core: room 3 */
         vTint = pow(aCol.rgb, vec3(2.2)); vLook = vec3(aA.z / 255.0, aA.w / 255.0, aInst.a);
         vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
         vGone = aA.x == 2.0 ? smoothstep(uLitter.x, uLitter.y, distance(cameraPosition, instanceMatrix[3].xyz)) : 0.0;`);
@@ -187,7 +188,7 @@ function pestMaterial(shared: SharedUniforms, u: PestUniforms): THREE.MeshStanda
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${PEST_GLSL}`)
       .replace('#include <beginnormal_vertex>', 'vec3 pestP, pestN; pest(pestP, pestN); vec3 objectNormal = pestN;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = pestP; vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = pestP; /* core: room 4 */\n vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uNight; varying vec4 vTint; varying vec3 vPW; varying float vDull;\n${STREETLIGHT_GLSL}`)
       .replace('#include <map_fragment>', 'diffuseColor = vTint;')
@@ -223,34 +224,17 @@ function parsePests(buf: ArrayBuffer): { geoms: THREE.BufferGeometry[]; path: Fl
   return { geoms, path: new Float32Array(buf, o, dv.getUint32(4 + PESTS * 8, true) * 4) };
 }
 
-function dress(m: THREE.InstancedMesh, name: string, shadow: boolean): THREE.InstancedMesh {
-  m.count = 0; m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false;
-  m.name = name; m.castShadow = shadow;
-  return m;
-}
-
-/** wasm/accra-bins' lists for what is here, from its `FIRST` on: the skips' fill, the drums', the flies over skips and over
+/** wasm/accra-bins' lists for what is here, after the bins' own: the skips' fill, the drums', the flies over skips and over
  *  heaps, the skips' litter, the roaches, the home bins' fill, flies and litter. Which of them one has is its record's
  *  (src/render/gameProps.ts: each switched on its own in Properties) */
-const FIRST = 15;
 /** each list's mesh of refuse.bin, or of pests.bin */
 const MESH = [FILL, DRUM, -1, -1, LITTER, -1, BIN, -1, LITTER_BIN], PEST = [-1, -1, FLIES, FLIES_HEAP, -1, ROACHES, -1, FLIES_BIN, -1];
-const LISTS = MESH.length;
 /** `nearest`'s numbers: the distances to a skip's flies, a heap's, a home bin's, the skips' litter, the home bins', the
  *  roaches; where the three swarms are, from N_AT */
 const N_LITTER = 3, N_LITTER_BIN = 4, N_ROACHES = 5, N_AT = 6, N_ALL = 15;
 /** a swarm's: how near it must be against a skip's to be the one heard, how high over the foot its middle is, how many of
  *  them there are of a skip's */
 const SWARM = [[1, 1.9, 1], [0.6, 0.6, 0.5], [0.45, 1.4, 0.3]];
-
-/** a list copied from wasm memory into its mesh's buffers */
-export function copyList(m: THREE.InstancedMesh, kept: Bins, buf: ArrayBufferLike, k: number, n: number): void {
-  const a = m.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute;
-  (m.instanceMatrix.array as Float32Array).set(new Float32Array(buf, kept.mats_ptr(k), n * 16));
-  (a.array as Float32Array).set(new Float32Array(buf, kept.insts_ptr(k), n * 4));
-  m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
-  a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true;
-}
 
 export class Refuse {
   geoms: THREE.BufferGeometry[] = [];
@@ -259,15 +243,15 @@ export class Refuse {
   private pestMat: THREE.MeshStandardMaterial | null = null;
   private readonly u: PestUniforms;
   private readonly fade = { value: new THREE.Vector2(1, 2) };
-  /** a mesh a list */
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(LISTS).fill(null);
+  /** each list's mesh in the bins' store (-1: none) */
+  private at: number[] = [];
   private kept: Bins | null = null;
   private mem: WebAssembly.Memory | null = null;
   private near = new Float32Array(0);
   private readonly litterTo: number;
 
   /** `near` the skips' near range (m), `reach` Quality.binBugs (m; 0 no pests), `ground` the drawn ground's height */
-  constructor(private readonly group: THREE.Group, private readonly shared: SharedUniforms, near: number, private readonly reach: number,
+  constructor(private readonly store: CopyStore, private readonly shared: SharedUniforms, near: number, private readonly reach: number,
     private readonly ground: (x: number, y: number) => number) {
     this.u = { uT: { value: 0 }, uReach: { value: Math.max(1, reach) }, uPath: { value: new Float32Array(PATHS * POINTS * 4) } };
     this.litterTo = near * 1.5;
@@ -291,56 +275,22 @@ export class Refuse {
     }
   }
 
-  /** one of each program, for warmPrograms */
-  warm(): THREE.InstancedMesh[] {
-    const out: THREE.InstancedMesh[] = [], zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const [g, m, n, s] of [[this.geoms[DRUM], this.mat, 'props', true], [this.pests[ROACHES], this.pestMat, 'detail_pests', false]] as const) {
-      if (!g || !m) continue;
-      const w = new THREE.InstancedMesh(g.clone(), m, 1);
-      w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-      w.setMatrixAt(0, zero); w.name = n; w.castShadow = s;
-      out.push(w);
-    }
-    return out;
+  /** its meshes in the bins' store, each its own list from `first` */
+  meshes(first: number): void {
+    this.at = MESH.map((g, l) => {
+      const pest = PEST[l], own: Record<string, [number, number]> = { aInst: [0, 4] };
+      if (pest >= 0) return this.pestMat ? this.store.mesh({ geometry: this.pests[pest], material: this.pestMat, name: 'detail_pests', receives: false, own, list: first + l }) : -1;
+      return this.store.mesh({ geometry: this.geoms[g], material: this.mat!, name: 'props', casts: true, own, list: first + l });
+    });
   }
 
-  /** list `l`'s mesh with room for `cap` */
-  private mesh(l: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[l];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('wastebins', old.instanceMatrix.count * 80); }
-    const pest = PEST[l], src = pest < 0 ? this.geoms[MESH[l]] : this.pests[pest];
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
-    g.setIndex(src.getIndex());
-    g.boundingSphere = src.boundingSphere;
-    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    const m = dress(new THREE.InstancedMesh(g, pest < 0 ? this.mat! : this.pestMat!, cap), pest < 0 ? 'props' : 'detail_pests', pest < 0);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    memory.add('wastebins', cap * 80);
-    this.meshes[l] = m;
-    this.group.add(m);
-    return m;
-  }
-
-  /** after `select` chose the lists: what lies on the ground laid on it, and each list copied once */
-  refresh(kept: Bins, mem: WebAssembly.Memory): void {
-    if (!this.mat) return;
+  /** after `select` chose the lists: what lies on the ground laid on it (four points each, at most 48 skips and bins: the drawn ground is the page's, its slope and the laying the Rust's) */
+  lay(kept: Bins, mem: WebAssembly.Memory): void {
     this.kept = kept; this.mem = mem;
-    // (four points each, at most 48 skips and bins: the drawn ground is the page's, its slope and the laying the Rust's)
-    const laid = kept.laid();
-    if (laid) {
-      const at = new Float64Array(mem.buffer, kept.points_ptr(), laid * 8), h = new Float64Array(mem.buffer, kept.heights_ptr(), laid * 4);
-      for (let i = 0; i < laid * 4; i++) h[i] = this.ground(at[2 * i], at[2 * i + 1]);
-      kept.lay();
-    }
-    for (let l = 0; l < LISTS; l++) {
-      const n = PEST[l] >= 0 && !this.pestMat ? 0 : kept.count(FIRST + l);
-      let m = this.meshes[l];
-      if (n && (!m || n > m.instanceMatrix.count)) m = this.mesh(l, Math.max(12, Math.ceil(n * 1.5)));
-      if (!m) continue;
-      m.count = n;
-      if (n) copyList(m, kept, mem.buffer, FIRST + l, n);
-    }
+    const laid = kept.laid(); if (!laid) return;
+    const at = new Float64Array(mem.buffer, kept.points_ptr(), laid * 8), h = new Float64Array(mem.buffer, kept.heights_ptr(), laid * 4);
+    for (let i = 0; i < laid * 4; i++) h[i] = this.ground(at[2 * i], at[2 * i + 1]);
+    kept.lay();
   }
 
   /** the nearest of each list to a point, in one call (a view of wasm memory, good until the next call) */
@@ -352,20 +302,13 @@ export class Refuse {
   }
 
   /** once a frame: the clock, and which of them there is any need to draw */
-  update(p: THREE.Vector3, t: number, visible: boolean): void {
+  update(p: THREE.Vector3, t: number): void {
     if (!this.kept) return;
     // (an hour's wrap keeps the clock fine enough for the wings)
     this.u.uT.value = t % 3600;
-    const n = this.nearest(p), M = this.meshes;
-    show(M[0], visible);
-    show(M[1], visible);
-    show(M[6], visible);
-    show(M[2], visible && n[0] < this.reach);
-    show(M[3], visible && n[1] < this.reach);
-    show(M[7], visible && n[2] < this.reach);
-    show(M[4], visible && n[N_LITTER] < this.litterTo);
-    show(M[8], visible && n[N_LITTER_BIN] < this.litterTo);
-    show(M[5], visible && n[N_ROACHES] < this.reach);
+    const n = this.nearest(p), show = (l: number, on: boolean) => { if (this.at[l] >= 0) this.store.showMesh(this.at[l], on); };
+    show(2, n[0] < this.reach); show(3, n[1] < this.reach); show(7, n[2] < this.reach);
+    show(4, n[N_LITTER] < this.litterTo); show(8, n[N_LITTER_BIN] < this.litterTo); show(5, n[N_ROACHES] < this.reach);
   }
 
   /** the flies' sound (src/sound/ambience.ts, five times a second): the nearest swarm's middle and how many there are
@@ -380,5 +323,3 @@ export class Refuse {
     return { x: n[o], y: n[o + 1] + SWARM[k][1], z: n[o + 2], of: SWARM[k][2] };
   }
 }
-
-function show(m: THREE.InstancedMesh | null, on: boolean): void { if (m) m.visible = on && m.count > 0; }

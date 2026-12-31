@@ -46,6 +46,7 @@ import { unzipped } from '../../data/unzip';
 import { nearKitsPacked, type NearKitIndex } from '../../render/nearKitList';
 import { withThatch } from './placing';
 import { newModel, openModelFile, saveToAssets } from './assetModel';
+import { LightsTab, keepLights, lightsNow, onlyLights, useModelLights } from './lights';
 import { holdAsset } from '../modules/placedAssets';
 import { FINISHES, STARTERS, fromMaterial, labelOf, nameOf, specOf, toMaterial, type LookKind, type LookSpec } from './looks';
 import { LookPanel, type OwnLook } from '../ui/look/LookPanel';
@@ -177,7 +178,15 @@ export async function saveModel(): Promise<boolean> {
   const s = useModel.getState(), open = s.open, doc = s.doc;
   if (open?.kind === 'host') return saveHosted();
   // (a model of the asset library: written whole into it: src/editor/model/assetModel.ts)
-  if (open?.kind === 'asset') return saveToAssets();
+  // (its lights with it, for every copy; only they changed: nothing of its file is written)
+  const lights = lightsNow();
+  if (doc && open?.id && onlyLights()) {
+    keepLights(lights);
+    useModel.setState({ saved: doc });
+    s.say(`${open.title}: ${lights.length} light${lights.length === 1 ? '' : 's'}, on every copy · the world's Save writes them`);
+    return true;
+  }
+  if (open?.kind === 'asset') { const ok = await saveToAssets(); if (ok) keepLights(lights); return ok; }
   if (!open || !doc || saving) return false;
   if (!import.meta.env.DEV) { s.say('Saving needs the dev server (it writes the model\'s file)'); return false; }
   saving = true;
@@ -194,6 +203,7 @@ export async function saveModel(): Promise<boolean> {
     if (useModel.getState().doc === doc) useModel.setState({ saved: doc });
     else useModel.setState({ saved: doc });
     const l = LANDMARKS.find((x) => x.id === open.id);
+    keepLights(lights);
     // (the game's own copy made again from the file: the full model on High and Ultra, the far version on the others)
     if (l && open.level !== 'col') refreshGame(l);
     useModel.getState().say(`${open.title} saved: ${ov.names.length} object${ov.names.length === 1 ? '' : 's'} by hand${ov.deleted.length ? `, ${ov.deleted.length} taken away` : ''}, the file${out.packed ? 's' : ''} ${((out.bytes ?? 0) / 1e6).toFixed(2)} MB`);
@@ -290,7 +300,7 @@ function cursorOf(tool: Tool): string {
 // ---- the window, mounted with the editor's other windows (src/editor/boot.tsx)
 
 /** its dock: the material over what is edited; a garment's, its pieces over its cloth */
-const modelKit = makeKit('model', layoutOf([[['material'], 'material'], [['edit', 'remesh', 'model'], 'edit']]));
+const modelKit = makeKit('model', layoutOf([[['material'], 'material'], [['edit', 'remesh', 'lights', 'model'], 'edit']]));
 const hostedKit = makeKit('model.host', layoutOf([[['garment', 'edit', 'remesh'], 'garment'], [['fabric', 'stitches', 'paths', 'refs'], 'fabric']]));
 
 /** the model's tab: open until it is closed, its editor drawn while it is in front (what it holds is the store's, so
@@ -331,6 +341,7 @@ function Editor({ open }: { open: ModelOpen }) {
   const dirty = useModel((s) => isDirty(s)), status = useModel((s) => s.status);
   const box = useRef<HTMLDivElement>(null);
   const [kit, setKit] = useState<{ stage: ModelStage; session: Session; studio: Studio | null } | null>(null);
+  const lights = useModelLights(open, kit?.stage ?? null);
   const asking = useLeaving((s) => s.then !== null), docKit = open.kind === 'host' && hostNow()?.tabs ? hostedKit : modelKit;
   const [help, setHelp] = useState(false), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false);
   const hosted: ModelHost | null = open.kind === 'host' ? hostNow() : null;
@@ -695,6 +706,7 @@ function Editor({ open }: { open: ModelOpen }) {
     // (a host's tabs take the place of the landmark's own that say nothing of its document: the material, the files)
     ...(hosted?.tabs ? {} : { material: { title: 'Material', icon: 'model.paint', node: doc && ss ? <MaterialTab doc={doc} ss={ss} /> : null } }),
     remesh: { title: 'Remesh', icon: 'model.remesh', node: <RemeshTab ss={ss} /> },
+    ...(open.kind === 'host' ? {} : { lights: { title: 'Lights', icon: 'place.light', node: <LightsTab it={lights} open={open} /> } }),
     ...(hosted?.tabs ? {} : { model: { title: 'Model', icon: 'model.file', node: entry ? <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} onAssets={() => setAdding(true)} />
       : open.kind === 'asset' ? <AssetTab open={open} onWhere={(w) => switchTo(w)} onSave={() => void save()} /> : null } }),
     ...Object.fromEntries(Object.entries(hosted?.tabs ?? {}).map(([k, t]) => [k, { title: t.title, icon: t.icon, node: t.render() }])),

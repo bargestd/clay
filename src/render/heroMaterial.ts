@@ -21,7 +21,8 @@ import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform } from './fade';
 import { BEACH_GLSL } from '../surface/beach';
 import { THATCH_BODY, THATCH_GLSL } from '../surface/thatch';
-import { BAR0, BAR_BODY, BAR_COLOUR, BAR_FILES, BAR_GLSL, BAR_PAVE } from '../surface/bar';
+import { BAR0, BAR_BODY, BAR_COLOUR, BAR_FILES, BAR_GLSL, BAR_PAVE, LEDGE } from '../surface/bar';
+import { LEDGE_GLSL, ledgeBody, loadScans, noScans, type Scans } from '../surface/ledge';
 import { POOL, POOL_COLOUR, POOL_GLSL } from '../surface/pool';
 import { MORTAR_TILE, STONE_GLSL, STONE_KINDS, STONE_LAYER } from '../surface/stone';
 
@@ -95,7 +96,7 @@ const FACE_PARS = /* glsl */ `
 const FACE_NORMAL = /* glsl */ `
         vec3 objectNormal = floor(normalize(cross(aFC - aFA, aFD - aFB)) * 127.0 + 0.5) / 127.0;`;
 const FACE_BEGIN = /* glsl */ `
-        vec3 transformed = position.y < 0.5 ? (position.x < 0.5 ? aFA : aFB) : (position.x < 0.5 ? aFD : aFC);`;
+        vec3 transformed = position.y < 0.5 ? (position.x < 0.5 ? aFA : aFB) : (position.x < 0.5 ? aFD : aFC); /* core: corners aFA aFB aFC aFD */`;
 const FACE_UV = /* glsl */ `
         vUv = vec2(position.x < 0.5 ? aFUv.x : aFUv.z, position.y < 0.5 ? aFUv.y : aFUv.w);`;
 
@@ -140,7 +141,7 @@ export interface HeroMaterials {
   murals: { value: THREE.Texture };
   /** thatch's scans (Quality.thatch, src/surface/thatch.ts): `want` is called when the first thatch comes in, and
    *  loads them once; until then, and with none, a thatch is its straw's mean colour */
-  thatch: { a: { value: THREE.Texture }; n: { value: THREE.Texture }; on: { value: number }; want: () => void };
+  thatch: Scans;
   /** the beach bars' scans and pictures (Quality.barTex, src/surface/bar.ts), as thatch's: `want` when the first model
    *  with them comes in; until then their mean colour */
   bar: { a: { value: THREE.Texture }; n: { value: THREE.Texture }; p: { value: THREE.Texture }; on: { value: number }; want: () => void };
@@ -176,21 +177,7 @@ export function loadMurals(m: HeroMaterials, renderer: THREE.WebGLRenderer): voi
 /** Thatch's scans (Quality.thatch, src/surface/thatch.ts), once: 1024 the colour with its height and the slopes, hollows
  *  and roughness, 512 the colour alone at half size. Sent to the GPU one at a time, a frame apart. */
 export function loadThatch(m: HeroMaterials, renderer: THREE.WebGLRenderer, size: number): void {
-  m.thatch.want = () => {};
-  const at = `${import.meta.env.BASE_URL}textures/`, full = size > 512;
-  loadKtx2(renderer, full ? [`${at}thatch_albedo.ktx2`, `${at}thatch_normal.ktx2`] : [`${at}thatch_albedo_half.ktx2`],
-    { repeat: true, color: [true, false], aniso: full ? 8 : 4 }).then(async (r) => {
-    const [a, n] = r.textures;
-    if (!a) return;
-    for (const t of r.textures) {
-      await new Promise((ok) => setTimeout(ok, 34));
-      renderer.initTexture(t);
-    }
-    m.thatch.a.value = a;
-    if (n) m.thatch.n.value = n;
-    m.thatch.on.value = 1;
-    memory.add('thatch', r.gpuBytes);
-  }).catch((e) => console.warn('thatch:', e));
+  loadScans(m.thatch, renderer, size);
 }
 
 /** The beach bars' materials (Quality.barTex, src/surface/bar.ts), once: 1024 the colours, three files put together as one
@@ -254,7 +241,7 @@ const INSTANCED_WORLD = `
           #ifdef BEACH_FIN
           // (the beach bars' scans keep the shape's own coordinates, each part at a place of its own along the grain and
           // a little lighter or darker than the next; a painted picture stays in its frame)
-          if (aCol.a * 255.0 > ${BAR0 - 0.5}) {
+          if (aCol.a * 255.0 > ${BAR0 - 0.5} && aCol.a * 255.0 < ${LEDGE - 0.5}) {
             // (nothing of the kind for a part there is one of, its origin the model's; the slabs are cut from corners of
             // their layer, not strips)
             float hIR = fract(dot(instanceMatrix[3].xyz, vec3(1.7183, 0.8191, 2.6651)));
@@ -281,7 +268,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   const uMurals = { value: blank as THREE.Texture };
   const blank2 = new THREE.DataArrayTexture(new Uint8Array(8), 1, 1, 2);
   blank2.needsUpdate = true;
-  const thatch: HeroMaterials['thatch'] = { a: { value: blank2 }, n: { value: blank2 }, on: { value: 0 }, want: () => {} };
+  const thatch: HeroMaterials['thatch'] = noScans();
   const bar: HeroMaterials['bar'] = { a: { value: blank2 }, n: { value: blank2 }, p: { value: blank2 }, on: { value: 0 }, want: () => {} };
   const uDetailR = { value: detailR };
   // ---------------------------------------------------------------------------------------------- opaque
@@ -297,7 +284,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   if (st) Object.assign(opaque.defines as Record<string, number>, { STONE: 1, ST_RELIEF: st.opt[1], ST_METHOD: st.opt[2] });
   // (bamboo and corrugated zinc, the landmarks' finishes 68 and 69: src/surface/beach.ts; thatch, 70:
   // src/surface/thatch.ts, its scans on all but the small near parts)
-  if (double) Object.assign(opaque.defines as Record<string, string | number>, { BEACH_FIN: '', LL_FRONT: '', THATCH: straw[1], BAR_TEX: bars }, straw[0] && !detail ? { THATCH_TEX: straw[0] } : {});
+  if (double) Object.assign(opaque.defines as Record<string, string | number>, { BEACH_FIN: '', LL_FRONT: '', THATCH: straw[1], LEDGE: straw[1], BAR_TEX: bars }, straw[0] && !detail ? { THATCH_TEX: straw[0], LEDGE_TEX: straw[0], ...(straw[0] > 512 ? { LEDGE_FULL: '' } : {}) } : {});
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '') + (weather > 0 ? '-cw' : '') + (st ? `-st${st.opt[1]}.${st.opt[2]}` : '') + (double ? `-th${detail ? 0 : straw[0]}.${straw[1]}-bar${bars}` : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR: range, uGrass: shared.uGrass, uGDry: grassDry.uGDry, uLogos,
@@ -363,6 +350,9 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         #endif
         ${BEACH_GLSL}
         ${THATCH_GLSL}
+        #define LG_H(p) hh12(p)
+        #define LG_N(p) vn(p)
+        ${LEDGE_GLSL}
         ${BAR_GLSL}
         ${POOL_GLSL}
         #endif`)
@@ -453,6 +443,8 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
         #ifdef BEACH_FIN
+        } else if (hFin > ${LEDGE - 0.5}) {      // stacked ledgestone: drawn in the normal step below, which has the face's frame
+          hK = 1.0;
         } else if (hFin > ${POOL - 0.5}) {       // a swimming pool's water: src/surface/pool.ts
           ${POOL_COLOUR}
         } else if (hFin > 70.5) {       // the beach bars' scans and painted pictures (71 + a layer): src/surface/bar.ts
@@ -680,6 +672,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           }
         }
         ${THATCH_BODY}
+        ${ledgeBody(LEDGE)}
         ${BAR_BODY}`);
     }
     if (st) {

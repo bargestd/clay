@@ -53,6 +53,8 @@ export interface BottleMaps {
   wet: THREE.Texture;
   /** the city's lamps at night as painted on its ground (materials.ts streetLightUniforms, and uNight), where there is a city */
   night?: Record<string, THREE.IUniform>;
+  /** on the shelves of a lit room whose light was baked (Chale City Mall): what stands round a bottle is that room, not a bar by the sea */
+  room?: boolean;
 }
 
 /** trade_bottles.bin as the shader reads it, and from how far off each mesh is good enough for each drink (`needs`: wasm/accra-trade
@@ -223,7 +225,8 @@ const LOOKS = /* glsl */ `
     int i = int(vGap.x + 0.5), j = int(vGap.y + 0.5);
     vec2 o = toes > 0.0 ? bToes(A.xy, a, toes) : A.xy, c = (toes > 0.0 ? bToes(B.xy, a, toes) : B.xy) - o;
     float to = dot(c, c), want = clamp(t, 0.0, 1.0) * to, from = 0.0;
-    for (int n = 0; n < 7 && j - i > 1; n++) {
+    for (int n = 0; n < 7; n++) {
+      if (j - i <= 1) break;
       int m = (i + j) >> 1;
       vec4 M = bTab(m, k);
       float d = dot((toes > 0.0 ? bToes(M.xy, a, toes) : M.xy) - o, c);
@@ -521,7 +524,7 @@ const STREET_AT = /* glsl */ `
     vStreet = bStreet(bWhere) * barWash(vBar);
   #endif`;
 /** a material's part of it */
-const lamplit = (m: THREE.MeshStandardMaterial, night?: Record<string, THREE.IUniform>): void => { if (night) m.defines = { ...m.defines, BOTTLE_STREET: '' }; };
+const lamplit = (m: THREE.MeshStandardMaterial, { night, room }: BottleMaps): void => { if (night) m.defines = { ...m.defines, BOTTLE_STREET: '' }; if (room) m.defines = { ...m.defines, BOTTLE_ROOM: '' }; };
 
 /** the light round about, once a frame (src/render/tradeDrinks.ts frame): the way to the sun; what the ground gives back of its
  *  light, and whether the scene's map holds the sky alone, as the city's does (1), or all there is (0, the drinks' page) */
@@ -557,7 +560,38 @@ const AROUND_AT = /* glsl */ `
   }
   // (a lamp of the bar's shines into a fridge through its door alone: how much of it comes in, by the way to it)
   float aDoor(vec3 l) { return vCase.x > 0.0 ? smoothstep(0.25, 1.1, dot(l.xz, aFront()) / max(l.y, 0.15)) : 1.0; }
+  #ifdef BOTTLE_ROOM
+    // a room's light where it stands (render/lights bounce.ts: four numbers a colour, of which way the light comes), read once a pixel: what falls on
+    // something that faces that way. Where nothing was baked (Low), the sky lamp's
+    vec4 aHere[3]; bool aGot = false;
+    vec3 aFalls(vec3 n) {
+      #if defined(LL_ROOMS) && !defined(LL_ROOM_FLAT)
+        if (!aGot) {
+          aGot = true;
+          // (of the volumes baked, the first it stands in: upstairs has its own. Read out from the shelf as far as a wall's is: glsl.ts llRoomAt)
+          for (int i = 0; i < 8; i++) {
+            if (float(i) >= llRooms.x) break;
+            vec4 g = llRoom[i * 5 + 4], h = llRoom[i * 5 + 3]; float gap = max(0.15, 1.24 * h.x / max(g.x - 1.0, 1.0));
+            vec3 p = vFoot + (viewMatrix * vec4(aFront().x * gap, 0.10, aFront().y * gap, 0.0)).xyz, q = vec3(dot(llRoom[i * 5], vec4(p, 1.0)), dot(llRoom[i * 5 + 1], vec4(p, 1.0)), dot(llRoom[i * 5 + 2], vec4(p, 1.0))), o = abs(q) - h.xyz;
+            if (max(o.x, max(o.y, o.z)) > 0.05 && i + 1 < int(llRooms.x)) continue;
+            vec3 t = 0.5 + (clamp(q / max(h.xyz - LL_ROOM_INSET, vec3(0.01)), -1.0, 1.0) * 0.5 + 0.5) * (g.xyz - 1.0), size = vec3(textureSize(llRoomTex, 0));
+            for (int k = 0; k < 3; k++) aHere[k] = h.w * textureLod(llRoomTex, vec3(t.xy, t.z + g.w + float(k) * g.z) / size, 0.0);
+            break;
+          }
+        }
+        vec4 q = vec4(1.0, n);
+        return max(vec3(dot(aHere[0], q), dot(aHere[1], q), dot(aHere[2], q)), 0.0);
+      #elif NUM_HEMI_LIGHTS > 0
+        return getHemisphereLightIrradiance(hemisphereLights[0], (viewMatrix * vec4(n, 0.0)).xyz);
+      #else
+        return vec3(1.0);
+      #endif
+    }
+  #endif
   vec3 aMap(vec3 d, float rough) {
+    #ifdef BOTTLE_ROOM
+      return aFalls(d) * RECIPROCAL_PI;
+    #endif
     #ifdef ENVMAP_TYPE_CUBE_UV
       return textureCubeUV(envMap, envMapRotation * d, rough).rgb * envMapIntensity;
     #else
@@ -571,6 +605,10 @@ const AROUND_AT = /* glsl */ `
   }
   // how much of the shade's light comes from that side
   float aSide(vec3 n) {
+    #ifdef BOTTLE_ROOM
+      // (the shelf over it and its neighbours: what light there is comes in at the front)
+      return max(0.30, 0.66 + 0.36 * dot(n.xz, aFront())) * (1.0 - 0.30 * max(n.y, 0.0));
+    #endif
     if (uGroundLit.w < 0.5 || vRoof < 0.5) return 1.0;
     if (vRoof >= 2.0 && vRoof < 3.0) return 0.95 * (1.0 - 0.36 * max(n.y, 0.0));
     vec2 f = aFront();
@@ -580,6 +618,9 @@ const AROUND_AT = /* glsl */ `
   // the soft light there is on something that faces that way: the map's and the sky lamp's, as three lights a label by them, and
   // the street's and the bar's lamps' at night
   vec3 aLamp(vec3 n) {
+    #ifdef BOTTLE_ROOM
+      return aMap(n, 1.0);
+    #endif
     vec3 aBar = BAR_COLOUR * barRound(vBar, n);
     #if NUM_HEMI_LIGHTS > 0
       return aBar + aMap(n, 1.0) + (getHemisphereLightIrradiance(hemisphereLights[0], (viewMatrix * vec4(n, 0.0)).xyz) + vStreet) * RECIPROCAL_PI;
@@ -590,7 +631,41 @@ const AROUND_AT = /* glsl */ `
   vec3 bSoft(vec3 n) { return aLamp(n) * aSide(n) + aCase(n); }
   // (a can's foot turns in over what it stands on, into its own shadow)
   float tinFoot(float ny, float y) { return 1.0 - smoothstep(-0.12, -0.55, ny) * mix(0.86, 0.42, smoothstep(0.0, 0.0065, y)); }
+  #ifdef BOTTLE_ROOM
+  // what a shelf looks out on: the aisle and the goods across it, some light and some dark; the lit fronts of two shops or a doorway, upright and bright;
+  // the ceiling's square lamps; the underside of the shelf over it; the pale back behind; its neighbours to the sides; the board it stands on
+  vec3 aRoom(vec3 d, float rough) {
+    vec2 f = aFront();
+    float run = max(length(d.xz), 1e-3), z = dot(d.xz, f) / run, x = (d.x * f.y - d.z * f.x) / run, t = d.y / run, w = 0.012 + 0.70 * rough, fine = smoothstep(0.30, 0.06, w), u = x / max(z, 0.12);
+    vec3 open_ = aMap(d, rough), ahead = aMap(vec3(f.x, 0.0, f.y), rough), c = open_;
+    float shelf = floor(t * 5.0 + 9.0), n = fine > 0.0 && abs(t) < 0.62 ? aNoise(vec2(u * 6.0 + 40.0, shelf * 3.7)) : 0.0, gap = smoothstep(0.10 + w, 0.04, abs(fract(t * 5.0 + 9.0) - 0.06));
+    c *= mix(1.0, mix(0.40, 1.65, smoothstep(0.40 - w, 0.62 + w, n)) * (1.0 - 0.5 * gap), fine * smoothstep(0.62, 0.45, abs(t)));
+    // (as much light in all when it is dull: as it widens it pales)
+    float s1 = smoothstep(0.17 + w, 0.17 - w, abs(u - 0.62)), s2 = smoothstep(0.09 + w, 0.09 - w, abs(u + 0.95)), tall = smoothstep(0.42 + w, 0.42 - w, abs(t - 0.12));
+    c += ahead * tall * (7.0 * s1 * 0.17 / (0.17 + 0.5 * w) + 4.5 * s2 * 0.09 / (0.09 + 0.5 * w)) * smoothstep(0.0, 0.2, z);
+    if (d.y > 0.25) {
+      vec2 g = vec2(x, z) / t * 1.5, q = abs(fract(g / vec2(2.4, 2.4) + vec2(0.31, 0.12)) - 0.5) * 2.4;
+      float lamp = smoothstep(0.30 + 2.0 * w, 0.30 - 0.3 * w, max(q.x, q.y)) / (1.0 + 14.0 * w);
+      c += aMap(vec3(0.0, 1.0, 0.0), rough) * 16.0 * lamp * smoothstep(0.25, 0.45, d.y);
+    }
+    c = mix(c, open_ * vec3(0.26, 0.25, 0.24), smoothstep(1.5, 2.6, t / max(z, 0.05)));
+    // (the noise only where it shows)
+    float nigh = smoothstep(0.80 - w, 0.97 + w, abs(x)) * smoothstep(1.2, 0.8, abs(t));
+    if (nigh > 0.0) c = mix(c, ahead * mix(vec3(0.30), vec3(0.16, 0.15, 0.14), fine > 0.0 ? fine * smoothstep(0.35, 0.65, aNoise(vec2(atan(x, z) * 7.0, 3.0))) : 0.0), nigh);
+    c = mix(c, ahead * vec3(0.36, 0.355, 0.34), smoothstep(w, -w, z + 0.05));
+    #ifdef AROUND_BOARD
+      float b = 0.005 + 0.12 * rough;
+      c = mix(c, ahead * vec3(0.42, 0.41, 0.385) * (0.55 + 0.45 * smoothstep(-0.4, 0.6, z)), smoothstep(-b, b, -0.22 * t - bStand()));
+    #else
+      c = mix(c, open_ * 0.5, smoothstep(w, -w, t + 0.5));
+    #endif
+    return c;
+  }
+  #endif
   vec3 aRound(vec3 d, float rough) {
+    #ifdef BOTTLE_ROOM
+      return aRoom(d, rough);
+    #endif
     if (uGroundLit.w < 0.5) return aMap(d, rough);
     if (aSky.x < 0.0) aSky = aLamp(vec3(0.0, 1.0, 0.0));
     float w = 0.012 + 0.70 * rough, run = max(length(d.xz), 1e-3), t = d.y / run, down = max(-d.y, 0.0);
@@ -698,7 +773,13 @@ export const AROUND_STEEL = /* glsl */ `
   ${AROUND_AT}`;
 /** what three itself takes from the map, laid in after it has: the shade by the side it comes from, and the surroundings */
 const AROUND_MAPS = /* glsl */ `#include <lights_fragment_maps>
-  #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+  #if defined(BOTTLE_ROOM) && defined(RE_IndirectSpecular)
+    vec3 aR = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, pow4(material.roughness))), viewMatrix);
+    radiance = aRoom(aR, min(max(material.roughness, 0.6 * length(fwidth(aR))), 1.0));
+    { vec3 aN = inverseTransformDirection(geometryNormal, viewMatrix); irradiance = aFalls(aN) * aSide(aN); }
+    #undef LL_ROOMS        // (the room's light is in: not again by glsl.ts LL_ROOM_LIGHT)
+  #endif
+  #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular) && !defined(BOTTLE_ROOM)
     vec3 aR = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, pow4(material.roughness))), viewMatrix);
     float aRun = 0.6 * length(fwidth(aR));        // (over the whole pixel)
     if (uGroundLit.w > 0.5 || vCase.x > 0.0) {
@@ -854,7 +935,22 @@ const HOLD = /* glsl */ `
 const TRACE = /* glsl */ `
   // ------------------------------------------------------------ what it is made of
   vec4 b0, b1, b2, b3, b4, b5, b6, b7, b15, b16, b17, b20, b21;
-  bool bRoundOne, bThin, bOpen;
+  bool bRoundOne, bThin;
+  // (a shop's shelf holds sealed ones only: nothing stands in them, none is poured, none has a head or a handle. Left out before the
+  //  compiler sees it, what a mixed drink needs costs them nothing)
+  #ifdef BOTTLE_SHUT
+    #define bOpen false
+    #define B_HOLDS false
+    #define B_FOAM 0.0
+    #define B_ICE(s) false
+    #define B_GRIPPED false
+  #else
+    bool bOpen;
+    #define B_HOLDS (b24.x > 0.5)
+    #define B_FOAM b7.w
+    #define B_ICE(s) ((s) == 3)
+    #define B_GRIPPED (part == 4)
+  #endif
   vec3 bUp;                       // up, in its own frame
   float bLevel;                   // how high its drink stands along that
   const float GL = 1.52, WA = 1.35, CURL = 0.0024;
@@ -1021,13 +1117,13 @@ const TRACE = /* glsl */ `
     return normalize(mix(r, o, w.z));
   }
   void bTrace(vec3 P, vec3 d, int st) {
-    bWetLen = bGlassLen = bLeg = 0.0; bLeft = bIceBy = 1.0; bIceLit = vec3(0.0); bIceAt = st == 3 ? 1 : 0; bEnd = 5; bN2 = vec3(0.0); bInP = st == 1 ? P : vec3(0.0, -1.0, 0.0);
+    bWetLen = bGlassLen = bLeg = 0.0; bLeft = bIceBy = 1.0; bIceLit = vec3(0.0); bIceAt = B_ICE(st) ? 1 : 0; bEnd = 5; bN2 = vec3(0.0); bInP = st == 1 ? P : vec3(0.0, -1.0, 0.0);
     vec3 g, n, r;
-    float foam = b7.w * step(0.02, vHow.x);
+    float foam = B_FOAM * step(0.02, vHow.x);
     int back = 0;
     for (int e = 0; e < 18; e++) {
-      if (back > 2 || e > 8 && b24.x < 0.5) break;
-      if (st == 3) {
+      if (back > 2 || e > 8 && !B_HOLDS) break;
+      if (B_ICE(st)) {
         // ---- in a lump of ice: no drink on the way, its own milk instead
         float milk, t = bMelt(P, d, n, milk);
         P += d * t;
@@ -1096,7 +1192,7 @@ const TRACE = /* glsl */ `
       // ---- in the hollow: 1 in the drink, 2 in the air over it
       float du = dot(d, bUp), h = bLevel + (st == 2 ? foam : 0.0) - dot(P, bUp), face = vHow.x > 0.02 && abs(du) > 1e-5 ? h / du : -1.0;
       float far = 1e3;
-      bool met = b24.x > 0.5 && bHold(P, d, far, n);
+      bool met = B_HOLDS && bHold(P, d, far, n);
       if (met && !(face > 2e-6 && face < far)) {
         // (something stands in it)
         P += d * far;
@@ -1223,7 +1319,11 @@ const LOOK = /* glsl */ `
   // their pale back a hand behind it, and clean glasses on a bar's shelf its wall or mirror (taken as far off, an empty
   // glass's least unevenness moved what is seen through it by centimetres: wavy streaks, as of crumpled film)
   vec3 bSeen(vec3 q, vec3 d, float rough, float lod) {
-    vec3 e = bAround(d, rough);
+    #ifndef BOTTLE_SHUT
+      vec3 e = bAround(d, rough);
+    #else
+      vec3 e = vec3(0.0);
+    #endif
     float far = 3.0, down = (vAt.y - q.y) / min(d.y, -1e-4);
     if (d.y < -0.002 && down < far && vRy.y > -0.5) far = max(down, 0.0);
     if (vWall > 0.0) {
@@ -1233,6 +1333,11 @@ const LOOK = /* glsl */ `
       if (vRoof >= 3.0) e += bWallLit * vec3(0.159, 0.156, 0.153) * smoothstep(0.0, 0.3, z);
     }
     vec4 s = bShot(q + d * far, bLod(lod, far));
+    #ifdef BOTTLE_SHUT
+      // (the room round it is worked out only where the picture of what is behind has none: at the screen's edge)
+      if (s.a >= 1.0) return s.rgb;
+      e += bAround(d, rough);
+    #endif
     return mix(e, s.rgb, s.a);
   }
   // what the lamps do beyond three's own part: seen through it, on a cloudy drink, on a label from behind
@@ -1265,7 +1370,8 @@ const DIRECT = /* glsl */ `
     }
   }
   #undef RE_Direct
-  #define RE_Direct RE_Direct_Bottle`;
+  #define RE_Direct RE_Direct_Bottle
+#define LL_WHOLE`;
 
 /** where the pixel is on the bottle and what covers it there: label, scuffs, cap */
 const SKIN = /* glsl */ `
@@ -1273,7 +1379,10 @@ const SKIN = /* glsl */ `
   vLoc = vPos;
   b0 = bTab(0, 0); b1 = bTab(1, 0); b2 = bTab(2, 0); b3 = bTab(3, 0); b4 = bTab(4, 0); b5 = bTab(5, 0); b6 = bTab(6, 0); b7 = bTab(7, 0);
   b15 = bTab(15, 0); b16 = bTab(16, 0); b17 = bTab(17, 0); b20 = bTab(20, 0); b21 = bTab(21, 0);
-  bRoundOne = b1.x > 0.999 && b1.y < 2.05; bThin = b15.w > 0.5; bOpen = b17.y > 0.5;
+  bRoundOne = b1.x > 0.999 && b1.y < 2.05; bThin = b15.w > 0.5;
+  #ifndef BOTTLE_SHUT
+    bOpen = b17.y > 0.5;
+  #endif
   bUp = vec3(vRx.y, vRy.y, vRz.y);
   int part = int(vTSP.z + 0.5);
   vec3 bV = normalize(vPos - vEye);                                 // the way the eye looks
@@ -1301,7 +1410,7 @@ const SKIN = /* glsl */ `
       b3 = mix(b3, vec4(lo.rgb, gives.w), low); b4.rgb = mix(b4.rgb, gives.rgb, low);
     }
   }
-  if (b24.x > 0.5) { b27 = bTab(27, 0); bDown = b0.y - bLevel; }
+  if (B_HOLDS) { b27 = bTab(27, 0); bDown = b0.y - bLevel; }
   vec3 bX = dFdx(vLoc), bY = dFdy(vLoc);
   float bPx = max(length(bX), length(bY));                          // metres a pixel
   bFine = bPx;
@@ -1464,7 +1573,7 @@ const SKIN = /* glsl */ `
       }
     }
     // ---- its labels (none on what is under its foot: a can's dome is as high as the foot of its print)
-    for (int k = 0; k < 3 && vTSP.y > bTab(97, 0).y; k++) if (bLabelAt(k, arc, whole, vLoc.y, f, uv, layer)) {
+    if (vTSP.y > bTab(97, 0).y) for (int k = 0; k < 3; k++) if (bLabelAt(k, arc, whole, vLoc.y, f, uv, layer)) {
       vec4 at = bTab(9 + 2 * k, 0);
       vec2 mm = vec2(floor(at.x / 16.0) / at.y, 1.0 / (at.w - at.z)) * uv.zw;
       vec2 gx = vec2(dot(bX, tanU), -bX.y) * mm, gy = vec2(dot(bY, tanU), -bY.y) * mm;
@@ -1490,7 +1599,7 @@ const SKIN = /* glsl */ `
     coat = water.z * (1.0 - clear_);
     if (water.z > 0.0) { nl = normalize(mix(nl, bBead(bOwn, water.xy), water.z * clear_)); rgh = mix(rgh, 0.03, water.z * clear_); }
     rgh = mix(rgh, 0.40, 0.8 * water.w * clear_);
-  } else if (part == 3 && b7.w > 0.0) {
+  } else if (part == 3 && B_FOAM > 0.0) {
     // ---- a head of foam from above: soft lumps, and bubbles where they are bigger than a pixel, a few large among the fine
     clear_ = 0.0; rgh = 0.7;
     vec2 p = vLoc.xz * 900.0;
@@ -1507,14 +1616,14 @@ const SKIN = /* glsl */ `
     nl = normalize(nl + 1.5 * vec3(lean.x, 0.0, lean.y) + 0.34 * vec3(lump.x, 0.0, lump.y));
     alb = mix(vec3(0.95, 0.905, 0.80), b4.rgb, 0.05 + 0.10 * big + 0.55 * smoothstep(0.85, 0.97, b3.w)) * (1.0 - 0.10 * dim) * (0.97 + 0.06 * bNoise(p * 0.30));
   } else if (part == 3 && !bOpen) { nl = -bV; rgh = 1.0; }
-  else if (part == 4) {
+  else if (B_GRIPPED) {
     vec3 q = vLoc * 170.0 + vHow.z * 61.0;
     nl = normalize(nl + 0.020 * vec3(sin(q.y + 1.7 * sin(q.z)), sin(q.x * 1.3 + q.z), sin(q.y * 0.9 + 2.0)));
   }
   // looked at from above: what stands out of the drink, before its face and before the far side of the glass
   bool held = false;
   vec3 heldP = vLoc;
-  if (b24.x > 0.5 && (part == 2 || part == 3) && bV.y < -1e-3) {
+  if (B_HOLDS && (part == 2 || part == 3) && bV.y < -1e-3) {
     float t = (b0.x - vLoc.y) / -bV.y - 1e-4;
     vec3 M = vLoc + bV * (vLoc.y - b0.x) / -bV.y, n;
     if (t > 0.0 && bHold(M, bV, t, n)) {
@@ -1546,7 +1655,7 @@ const THROUGH = /* glsl */ `
     float h = dot(vLoc, bUp) - bLevel;
     bool wet = h < 0.0 && vHow.x > 0.02;
     if (held) bTrace(heldP - n * 3e-5, refract(d, n, 1.0 / ICE), 3);
-    else if (part == 4) {
+    else if (B_GRIPPED) {
       // (its own glass, then what lies behind it: the mug with its beer, or the world)
       vec3 P = vLoc, in_ = refract(d, n, 1.0 / GL), N, g;
       float len, t;
@@ -1572,7 +1681,7 @@ const THROUGH = /* glsl */ `
       bTrace(vLoc - bUp * 3e-5, refract(d, n, 1.0 / WA), 1);
     } else if (bThin && bOpen && vLoc.y < b0.z + 0.0016) {
       bEnd = 0; bQ = vLoc; bD = normalize(d - 0.12 * n); bWetLen = 0.004; bGlassLen = 0.0; bLeft = 0.86; bN2 = vec3(0.0); bInP = vec3(0.0, -1.0, 0.0); bIceBy = 1.0; bIceAt = 0;
-    } else if (bThin && b7.w > 0.0 && vHow.x > 0.02 && h < b7.w && h > -FROTH(ang)) {
+    } else if (bThin && B_FOAM > 0.0 && vHow.x > 0.02 && h < B_FOAM && h > -FROTH(ang)) {
       bEnd = 4; bQ = vLoc; bCardN = n; bWetLen = bGlassLen = 0.0; bLeft = 0.95; bN2 = vec3(0.0); bInP = vec3(0.0, -1.0, 0.0); bIceBy = 1.0; bIceAt = 0;
     } else {
       vec3 in_ = bThin ? wet ? refract(d, n, 1.0 / WA) : d : refract(d, n, 1.0 / GL);
@@ -1706,12 +1815,13 @@ export const bottleTime = { value: 0 };
 
 /** the one material of them all */
 export function bottleMaterial(maps: BottleMaps, behind: Behind, bug = '', carry?: BottleCarry): THREE.MeshStandardMaterial {
+  const shut = !!maps.room && !carry;        // (on a shelf in a shop)
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   // (drawn after everything solid, whose picture it takes; it hides what is behind it itself, so nothing is mixed or sorted)
   m.transparent = true;
   m.blending = THREE.NoBlending;
   m.depthWrite = true;
-  lamplit(m, maps.night);
+  lamplit(m, maps);
   const uniforms = {
     ...tableUniforms(maps),
     uInk: { value: maps.ink }, uPrint: { value: maps.print }, uWetTex: { value: maps.wet }, ...behindUniforms(behind), uTime: bottleTime,
@@ -1722,6 +1832,7 @@ export function bottleMaterial(maps: BottleMaps, behind: Behind, bug = '', carry
     placed(sh, carry, 'flat varying float vWall;', 'vWall = aHow.w >= 16.0 ? 0.14 : 0.0;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+        ${shut ? '#define BOTTLE_SHUT' : ''}
         flat varying float vWall;
         uniform highp sampler2D uTab, uShape;
         uniform highp sampler2DArray uInk, uPrint;
@@ -1746,7 +1857,7 @@ export function bottleMaterial(maps: BottleMaps, behind: Behind, bug = '', carry
       .replace('#include <lights_fragment_maps>', AROUND_MAPS)
       .replace('#include <opaque_fragment>', `${COMPOSE}\n${bug}\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `tradeBottles${bug}${carry ? 'H' : ''}${maps.night ? 'N' : ''}`;
+  m.customProgramCacheKey = () => `tradeBottles${bug}${carry ? 'H' : ''}${maps.night ? 'N' : ''}${maps.room ? 'R' : ''}${shut ? 'S' : ''}`;
   behind.readers.push(m);
   return m;
 }
@@ -1863,7 +1974,7 @@ const PLAIN = /* glsl */ `
   } else if (part == 0) {
     if (tin) { clear_ = 0.0; met = 1.0; rgh = 0.28; alb = vec3(0.81, 0.82, 0.83) * tinFoot(own.y, vLoc.y); }
     float whole = vWay.y;
-    for (int k = 0; k < 3 && vTSP.y > bTab(97, 0).y; k++) {
+    if (vTSP.y > bTab(97, 0).y) for (int k = 0; k < 3; k++) {
       vec4 q = bTab(9 + 2 * k, 0);
       if (q.y <= 0.0) continue;
       float arc = vWay.x, times = floor(q.x / 16.0);
@@ -2021,14 +2132,15 @@ const PLAIN_DIRECT = /* glsl */ `
     r.directDiffuse += L.color * (pBack * w * w + pSoft * e * e + pInner) * RECIPROCAL_PI;
   }
   #undef RE_Direct
-  #define RE_Direct RE_Direct_Plain`;
+  #define RE_Direct RE_Direct_Plain
+#define LL_WHOLE`;
 
 export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarry, bug = ''): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.transparent = true; m.depthWrite = true;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
   if (wet) m.defines = { ...m.defines, PLAIN_WET: '' };
-  lamplit(m, maps.night);
+  lamplit(m, maps);
   const uniforms = { ...tableUniforms(maps), uInk: { value: maps.ink }, uPrint: { value: maps.print }, uWetTex: { value: maps.wet } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, carry?.uniforms);
@@ -2071,7 +2183,7 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
             below = smoothstep(0.015, -0.015, vLoc.y + 0.12 * wayW.y / max(length(wayW.xz), 0.1));
             far_ = vCase.x > 0.0 ? bAround(vec3(wayW.x, clamp(wayW.y, -0.3, 0.6), wayW.z), 0.30) : ((irradiance + iblIrradiance) * vec3(0.367, 0.362, 0.357) + pWall * vec3(0.50, 0.49, 0.48)) * RECIPROCAL_PI;
           }
-          #ifdef ENVMAP_TYPE_CUBE_UV
+          #if defined(ENVMAP_TYPE_CUBE_UV) || defined(BOTTLE_ROOM)
             else if (below < 0.99) {
               far_ = bAround(wayW, 0.16 + 0.2 * water.w);
               far_ = mix(vec3(dot(far_, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 1.0, 0.88), far_, 0.45);
@@ -2082,14 +2194,14 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
           far_ = mix(far_, (irradiance + iblIrradiance + pFloor) * vec3(0.35, 0.295, 0.235) * (b17.y > 0.5 && wet ? 1.8 : 1.0) * RECIPROCAL_PI, below);
           bBehind = far_;
           outgoingLight += seen * sees * T * (far_ + pThrough);
-          #ifdef ENVMAP_TYPE_CUBE_UV
+          #if defined(ENVMAP_TYPE_CUBE_UV) || defined(BOTTLE_ROOM)
             if (cover * thru.w > 0.02) outgoingLight += clear_ * cover * (1.0 - F) * thru.rgb * aBeyond(vRx * d.x + vRy * d.y + vRz * d.z);
           #endif
           diffuseColor.a = 1.0 - seen * (1.0 - sees) * dot(T, vec3(0.3, 0.5, 0.2));
           // (what little is let by takes the glass's colour: the rest of it is laid over)
           outgoingLight += seen * (1.0 - sees) * (T - dot(T, vec3(0.3, 0.5, 0.2))) * 0.25 * far_;
         }
-        #ifdef ENVMAP_TYPE_CUBE_UV
+        #if defined(ENVMAP_TYPE_CUBE_UV) || defined(BOTTLE_ROOM)
           if (inner.r + inner.g + inner.b > 0.01) outgoingLight += 0.46 * inner * aBeyond(vRx * d.x + vRy * d.y + vRz * d.z);
         #endif
         outgoingLight = clamp(outgoingLight, vec3(0.0), vec3(16.0));
@@ -2109,7 +2221,19 @@ export function plainMaterial(maps: BottleMaps, wet: boolean, carry?: BottleCarr
           #include <colorspace_fragment>
         #endif`);
   };
-  m.customProgramCacheKey = () => `tradePlain${bug}${wet ? 'W' : ''}${carry ? 'H' : ''}${maps.night ? 'N' : ''}`;
+  m.customProgramCacheKey = () => `tradePlain${bug}${wet ? 'W' : ''}${carry ? 'H' : ''}${maps.night ? 'N' : ''}${maps.room ? 'R' : ''}`;
+  return m;
+}
+
+/** the depth alone of what a bottle material draws, laid before it, so that where shelves of them stand behind one another only the nearest is
+ *  worked out (28 Dec 2026: 1.1 ms of 7.9 at a fridge on High, 0.6 of 2.8 on Low; the picture is the same: they hide one another either way).
+ *  A hair further off than the bottles themselves, whose own test then passes to the bit */
+export function depthFirst(of: THREE.Material): THREE.Material {
+  const m = of.clone();
+  m.onBeforeCompile = (sh, r) => { of.onBeforeCompile(sh, r); sh.fragmentShader = 'void main() { gl_FragColor = vec4(0.0); }'; };
+  m.customProgramCacheKey = () => `depthFirst${of.customProgramCacheKey()}`;
+  m.colorWrite = false; m.depthWrite = true; m.transparent = true;        // (in the drawing's order with the rest)
+  m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 1;
   return m;
 }
 
@@ -2356,7 +2480,7 @@ export function iceGeometry(n = 4): THREE.InstancedBufferGeometry {
 export function iceMaterial(behind: Behind, night?: BottleMaps['night']): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 0 });
   m.transparent = true; m.blending = THREE.NoBlending; m.depthWrite = true;
-  lamplit(m, night);
+  if (night) m.defines = { ...m.defines, BOTTLE_STREET: '' };
   const uniforms = { ...behindUniforms(behind), ...bottleAround, ...night };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -2401,7 +2525,8 @@ export function iceMaterial(behind: Behind, night?: BottleMaps['night']): THREE.
           r.directDiffuse += L.color * m.diffuseColor * 0.45 * RECIPROCAL_PI * (0.35 + 0.65 * max(-dot(L.direction, gn), 0.0));   // (light runs all through it)
         }
         #undef RE_Direct
-        #define RE_Direct RE_Direct_Ice`)
+        #define RE_Direct RE_Direct_Ice
+#define LL_WHOLE`)
       .replace('#include <map_fragment>', `
         float own = vOwn.x * 57.0, px = max(length(dFdx(vP)), length(dFdy(vP)));
         vec3 nl = normalize(vNo), d = normalize(vP - vEye);
@@ -2431,7 +2556,7 @@ export function iceMaterial(behind: Behind, night?: BottleMaps['night']): THREE.
       .replace('#include <lights_fragment_maps>', AROUND_MAPS)
       .replace('#include <opaque_fragment>', `
         vec3 back = vec3(0.0);
-        #ifdef ENVMAP_TYPE_CUBE_UV
+        #if defined(ENVMAP_TYPE_CUBE_UV) || defined(BOTTLE_ROOM)
           back = bAround(outW, 0.25);
         #endif
         vec3 v = -vViewPosition + mat3(viewMatrix) * (outW * (far_ * vBig + 0.03));

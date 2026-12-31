@@ -12,19 +12,11 @@ export class Masts {
         wasm.__wbg_masts_free(ptr, 0);
     }
     /**
-     * @param {number} l
+     * @param {number} k
      * @returns {number}
      */
-    count(l) {
-        const ret = wasm.masts_count(this.__wbg_ptr, l);
-        return ret >>> 0;
-    }
-    /**
-     * @param {number} l
-     * @returns {number}
-     */
-    insts_ptr(l) {
-        const ret = wasm.masts_insts_ptr(this.__wbg_ptr, l);
+    count(k) {
+        const ret = wasm.masts_count(this.__wbg_ptr, k);
         return ret >>> 0;
     }
     /**
@@ -38,11 +30,11 @@ export class Masts {
         return v1;
     }
     /**
-     * @param {number} l
+     * @param {number} k
      * @returns {number}
      */
-    mats_ptr(l) {
-        const ret = wasm.masts_mats_ptr(this.__wbg_ptr, l);
+    mats_ptr(k) {
+        const ret = wasm.masts_mats_ptr(this.__wbg_ptr, k);
         return ret >>> 0;
     }
     /**
@@ -57,6 +49,14 @@ export class Masts {
         return this;
     }
     /**
+     * @param {number} k
+     * @returns {number}
+     */
+    own_ptr(k) {
+        const ret = wasm.masts_own_ptr(this.__wbg_ptr, k);
+        return ret >>> 0;
+    }
+    /**
      * the compounds' slabs as quads (four corners each, three's axes, `quads`' order) a little over the ground: what keeps
      * the grass out of them
      * @returns {Float32Array}
@@ -66,6 +66,15 @@ export class Masts {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     * @param {number} k
+     * @returns {number}
+     */
+    seen(k) {
+        const ret = wasm.masts_seen(this.__wbg_ptr, k);
+        return ret >>> 0;
     }
     /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats; the camera in three's axes; the near, mid and

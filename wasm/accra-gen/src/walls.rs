@@ -558,9 +558,10 @@ impl Walls {
             // (heading clockwise from north, as the furniture's; yaw as statics.rs turns a box)
             let hd = std::f64::consts::FRAC_PI_2 - dir;
             if k == 0.0 { out.extend([6.0, x, y, g, half, top, e, dir, P_JERSEY, (e > 0.0) as u8 as f64, hd, 0.0, 0.0, 0.0]); continue; }
-            // (a capsule as deep as the rail, its top at the beam's: round ends, so a car slides over the joints)
+            // (a capsule as deep as the rail, its top at the beam's, straight from post to post, its round ends in the spans
+            // beside it: with the ends meeting at the post a car's corner caught in the notch between them and stopped dead)
             let r = if e == 0.0 { DEEP * 2.0 } else { DEEP + 0.075 } / 2.0;
-            out.extend([7.0, x, y, g + top - r, (half - r).max(0.05), r, 0.0, dir, P_RAIL, e, hd, 0.0, 0.0, 0.0]);
+            out.extend([7.0, x, y, g + top - r, half.max(0.05), r, 0.0, dir, P_RAIL, e, hd, 0.0, 0.0, 0.0]);
         }
         out
     }
@@ -577,8 +578,8 @@ impl Walls {
 }
 
 /// the game's kinds of a jersey unit and a guard rail's span (src/game/shared.ts JERSEY, RAIL)
-const P_JERSEY: f64 = 42.0;
-const P_RAIL: f64 = 43.0;
+const P_JERSEY: f64 = 202.0;
+const P_RAIL: f64 = 203.0;
 
 /// the module's memory, for the arrays `spans` points at
 #[wasm_bindgen]

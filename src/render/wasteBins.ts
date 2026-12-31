@@ -46,9 +46,8 @@ import init, { Bins } from '../wasm/bins/accra_bins.js';
 import { loadKtx2 } from './ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
-import { copyList, HEAP, REFUSE_TURN, Refuse } from './refuse';
+import { CopyStore } from '../core/scene/copies';
+import { HEAP, REFUSE_TURN, Refuse } from './refuse';
 import { binEdits } from './gameProps';
 import type { BinEdit } from '../data/worldEdits';
 
@@ -111,7 +110,7 @@ function binMaterial(shared: SharedUniforms, alb: THREE.Texture, nrm: THREE.Text
         float wbTurn = aA.y == 2.0 && aA.x == 1.0 ? refuseTurn(instanceMatrix[3].xyz) : 1.0;
         objectNormal.xz *= wbTurn;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed.xz *= wbTurn;
+        transformed.xz *= wbTurn; /* core: room 1.5 */
         vUvB = uv; vA = vec4(aA.xy, aA.zw / 255.0); vCol = pow(aCol.rgb, vec3(2.2)); vInst = aInst; vPL = transformed; vNL = objectNormal;
         vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
@@ -226,34 +225,23 @@ const cityBin = (r: Float32Array, i: number, edits: Record<string, BinEdit> | un
   ({ type: r[i], x: r[i + 1], y: r[i + 2], z: r[i + 3], head: r[i + 4], variant: r[i + 5], edit: r[i + 6] < 0 ? null : Object.keys(edits ?? {})[r[i + 6]] ?? null });
 
 export class WasteBins {
-  readonly group = new THREE.Group();
-  /** bins in the buffers now: near, middle, far */
-  readonly shown = [0, 0, 0];
+  private readonly store = new CopyStore('wastebins', { own: 4, step: REFRESH, up: true, chosen: true });
+  readonly group = this.store.group;
   private kept: Bins | null = null;
-  private mem: WebAssembly.Memory | null = null;
   /** chunks that came before the module did */
   private readonly early = new Map<number, Float32Array | null>();
   private earlyPlaced: Float32Array | null = null;
   private edits: Record<string, BinEdit> | undefined;
-  /** level x MODELS + model */
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(LEVELS * MODELS).fill(null);
   private geoms: THREE.BufferGeometry[] | null = null;
-  private mats: THREE.MeshStandardMaterial[] | null = null;
-  private readonly view = new Float32Array(33);
-  private dirty = false;
   private visible = true;
-  private lastX = Infinity; private lastY = Infinity; private lastZ = Infinity;
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null = null;
   /** the near rubbish, the flies, the roaches (src/render/refuse.ts) */
   private readonly refuse: Refuse;
 
   /** `near`: Quality.wasteBins (m of his models); `bugs`: Quality.binBugs (m; 0 none); `ground`: the drawn ground's
    *  height at local x, y */
   constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly near: number, bugs: number, private readonly ground: (x: number, y: number) => number) {
-    this.group.name = 'wastebins';
     scene.add(this.group);
-    this.refuse = new Refuse(this.group, shared, near * BIG, bugs, ground);
+    this.refuse = new Refuse(this.store, shared, near * BIG, bugs, ground);
   }
 
   /** the module, the models and their textures, after the city is ready */
@@ -266,8 +254,7 @@ export class WasteBins {
       loadKtx2(renderer, [`${TEX_ROOT}binfar_albedo.ktx2`], { color: [true] }),
       this.refuse.load(renderer, TEX_ROOT, parse),
     ]);
-    this.mem = out.memory;
-    this.kept = new Bins();
+    const kept = this.kept = new Bins();
     // (the print: one channel, its mipmaps made by the GPU)
     const print = new THREE.DataTexture(new Uint8Array(pr), 512, 256, THREE.RedFormat, THREE.UnsignedByteType);
     print.generateMipmaps = true;
@@ -278,61 +265,30 @@ export class WasteBins {
     // (the vertices are uploaded twice, as floats and as bytes: two views of one file)
     memory.add('wastebins', tn.gpuBytes + tm.gpuBytes + tf.gpuBytes + 2 * geo.byteLength + Math.round(pr.byteLength * 4 / 3));
     this.geoms = parse(geo);
-    this.mats = [binMaterial(this.shared, tn.textures[0], tn.textures[1], tn.textures[2], false, print),
+    const mats = [binMaterial(this.shared, tn.textures[0], tn.textures[1], tn.textures[2], false, print),
       binMaterial(this.shared, tm.textures[0], tm.textures[1], tm.textures[2], false, print), binMaterial(this.shared, tf.textures[0], null, null, true, print)];
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(this.group, [...this.refuse.warm(), ...[0, MODELS, 2 * MODELS].map((k) => {
-      const w = new THREE.InstancedMesh(this.geoms![k].clone(), this.mats![(k / MODELS) | 0], 1);
-      w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-      w.setMatrixAt(0, zero);
-      w.name = k < 2 * MODELS ? 'props' : 'detail_wastebins';
-      w.castShadow = k < 2 * MODELS;
-      return w;
-    })], true);
+    // (level x MODELS + model; the near heap is the near rubbish's own: its things, its atlas; near and middle: small shadow casters with the props; far: none)
+    this.geoms.forEach((g, k) => { if (k < LEVELS * MODELS) this.store.mesh({ geometry: k === M_HEAP ? this.refuse.geoms[HEAP] : g, material: k === M_HEAP ? this.refuse.mat! : mats[(k / MODELS) | 0], name: k < 2 * MODELS ? 'props' : 'detail_wastebins', casts: k < 2 * MODELS, own: { aInst: [0, 4] } }); });
+    this.refuse.meshes(LEVELS * MODELS);
     this.setEdits(this.edits);
     for (const [k, p] of this.early) this.kept.set(k, p ?? new Float32Array(0));
     this.early.clear();
     if (this.earlyPlaced) this.kept.set_placed(PLACED_KEY, this.earlyPlaced);
     this.earlyPlaced = null;
-    this.dirty = true;
-  }
-
-  private mesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('wastebins', old.instanceMatrix.count * 80); }
-    // (the near heap is the near rubbish's own: its things, its atlas)
-    const heap = k === M_HEAP, src = heap ? this.refuse.geoms[HEAP] : this.geoms![k];
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
-    g.setIndex(src.getIndex());
-    g.boundingSphere = src.boundingSphere;
-    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.InstancedMesh(g, heap ? this.refuse.mat! : this.mats![(k / MODELS) | 0], cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    // (near and middle: small shadow casters with the props; far: none)
-    m.name = k < 2 * MODELS ? 'props' : 'detail_wastebins';
-    m.castShadow = k < 2 * MODELS;
-    memory.add('wastebins', cap * 80);
-    this.meshes[k] = m;
-    this.group.add(m);
-    return m;
+    this.store.chooseBy(kept, out.memory, (view, p) => { kept.select(view, p.x, p.y, p.z, this.near, this.near * MID, BIG, FAR, FAR_BIG); this.refuse.lay(kept, out.memory); });
   }
 
   /** a chunk's building detail (Props.set's array), or null */
   set(chunkKey: number, props: Float32Array | null): void {
     if (!this.kept) { this.early.set(chunkKey, props); return; }
-    if (this.kept.set(chunkKey, props ?? new Float32Array(0))) this.dirty = true;
+    if (this.kept.set(chunkKey, props ?? new Float32Array(0))) this.store.touch();
   }
 
   /** the bins placed from the asset library (src/render/gameProps.ts): eight floats each (type, x, y, foot height,
    *  heading clockwise from north, variant, colour 0xRRGGBB + 1 or 0, size), all of them each time */
   setPlaced(recs: Float32Array): void {
     if (!this.kept) { this.earlyPlaced = recs; return; }
-    if (this.kept.set_placed(PLACED_KEY, recs)) this.dirty = true;
+    if (this.kept.set_placed(PLACED_KEY, recs)) this.store.touch();
   }
 
   /** the city's own as the editor changed them (world.json `bins`), all of them each time: as the world loads, and at a
@@ -341,7 +297,7 @@ export class WasteBins {
     this.edits = edits;
     if (!this.kept) return;
     this.kept.set_edits(binEdits(edits, this.ground));
-    this.dirty = true;
+    this.store.touch();
   }
 
   /** the city's own that a ray meets first, as far as they are drawn (the editor's click) */
@@ -361,45 +317,18 @@ export class WasteBins {
   /** shown or hidden with the buildings (the editor's Layers eye) */
   setShown(on: boolean): void {
     this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
+    this.store.setShown(on);
   }
 
   /** the nearest swarm of flies, for their sound (src/sound/ambience.ts) */
   swarm(p: THREE.Vector3): ReturnType<Refuse['swarm']> { return this.visible ? this.refuse.swarm(p) : null; }
 
-  /** once a frame: the camera (three's axes) and the clock (s); the lists' refresh only when due */
-  update(p: THREE.Vector3, t: number): void {
-    if (this.warmed?.()) this.warmed = null;
-    this.choose(p);
-    this.refuse.update(p, t, this.visible);
-  }
+  /** once a frame: the camera (three's axes) and the clock (s) */
+  update(p: THREE.Vector3, t: number): void { this.refuse.update(p, t); }
 
-  private choose(p: THREE.Vector3): void {
-    const kept = this.kept;
-    if (!kept || !this.mem) return;
-    if (!this.dirty && Math.abs(p.x - this.lastX) < REFRESH && Math.abs(p.z - this.lastZ) < REFRESH && Math.abs(p.y - this.lastY) < REFRESH
-      && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = p.x; this.lastY = p.y; this.lastZ = p.z;
-    this.cullVersion = viewCull.version;
-    viewCull.pack(this.view, 0);
-    kept.select(this.view, p.x, p.y, p.z, this.near, this.near * MID, BIG, FAR, FAR_BIG);
-    const buf = this.mem.buffer;
-    this.shown[0] = this.shown[1] = this.shown[2] = 0;
-    for (let k = 0; k < MODELS * LEVELS; k++) {
-      const n = kept.count(k);
-      let m = this.meshes[k];
-      if (n && (!m || n > m.instanceMatrix.count)) m = this.mesh(k, Math.max(16, Math.ceil(n * 1.5)));
-      if (!m) continue;
-      m.count = n;
-      m.visible = this.visible && n > 0;
-      this.shown[(k / MODELS) | 0] += n;
-      if (n) copyList(m, kept, buf, k, n);
-    }
-    this.refuse.refresh(kept, this.mem);
-  }
-
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; return n; }
+  /** bins in the lists now: near, middle, far */
+  get shown(): number[] { return this.kept ? [0, 1, 2].map((l) => this.store.counts([0, 1, 2, 3, 4].map((m) => l * MODELS + m))) : [0, 0, 0]; }
+  get draws(): number { return this.store.draws; }
   /** records held */
   get total(): number { return this.kept?.total() ?? 0; }
 }

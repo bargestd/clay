@@ -23,11 +23,9 @@ import * as THREE from 'three';
 import { Kit, L, at } from './kit/build';
 import { kitMaterial, kitTextures } from './kit/material';
 import type { SharedUniforms } from './materials';
-import { memory } from '../stream/memory';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import type { RoadUniforms } from './roadMaterial';
-import { warmPrograms } from './warm';
 
 /** floats a packed record (wasm yardplants.rs pack_props): model, linear r, g, b, a 4x4 matrix */
 const REC = 20;
@@ -162,136 +160,45 @@ function potModels(): THREE.BufferGeometry[] {
 }
 
 export class YardPots {
-  private readonly meshes: THREE.InstancedMesh[] = [];
+  private readonly store = new CopyStore('yardPots', { own: 3, whole: true, step: REFRESH });
   /** the chunks' records (public for the look drivers: tools/looks/yardplants.mjs) */
   readonly chunks = new Map<number, Float32Array>();
-  private dirty = false;
-  private readonly at = new THREE.Vector3(1e9, 0, 1e9);
-  private viewV = -1;
-  private bytes = 0;
-  private readonly counts = new Int32Array(MODELS);
-  private shown = true;
-  private warmed: (() => boolean) | null;
+  private readonly mats: THREE.Material[];
 
-  constructor(private readonly scene: THREE.Scene, shared: SharedUniforms, renderer: THREE.WebGLRenderer, kitTex: number,
-    road: RoadUniforms, private range: number) {
+  constructor(private readonly scene: THREE.Scene, shared: SharedUniforms, renderer: THREE.WebGLRenderer, kitTex: number, road: RoadUniforms, range: number) {
     void kitTextures(renderer, kitTex);
-    const mat = kitMaterial(shared, THREE.FrontSide), soil = soilMaterial(road);
-    const isSoil = (i: number) => (i >= POTS && i < FAR0);
-    potModels().forEach((g, i) => {
-      g.computeBoundingSphere();
-      this.meshes.push(this.make(i, g, isSoil(i) ? soil : mat, 16));
+    const mat = kitMaterial(shared, THREE.FrontSide), soil = soilMaterial(road); this.mats = [mat, soil];
+    potModels().forEach((geometry, k) => {
+      // (the soil takes no colour: it is its own; the pots cast, their soil and the ridges do not, being low)
+      const isSoil = k >= POTS && k < FAR0; this.store.mesh({ geometry, material: isSoil ? soil : mat, name: isSoil ? 'detail_soil' : 'props', casts: !isSoil, own: isSoil ? undefined : { color: [0, 3] } });
     });
-    // (both programs, instanced, used while the city loads: one of no size each with the real meshes' geometry)
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    this.warmed = warmPrograms(scene, [0, POTS].map((k) => {
-      const w = new THREE.InstancedMesh(this.meshes[k].geometry, this.meshes[k].material, 1);
-      if (k === 0) w.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3);
-      w.setMatrixAt(0, zero);
-      w.name = 'props';
-      return w;
-    }), true);
-  }
-
-  /** model k's instanced mesh for `cap` instances, in the scene */
-  private make(k: number, g: THREE.BufferGeometry, mat: THREE.Material, cap: number): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(g, mat, cap);
-    // (the soil takes no colour: it is its own; an instance colour would multiply it)
-    if (k < POTS || k >= FAR0) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-    m.count = 0;
-    m.frustumCulled = false;
-    // (the pots cast; their soil and the ridges do not, being low)
-    m.castShadow = k < POTS || k >= FAR0;
-    m.receiveShadow = true;
-    m.visible = false;
-    m.name = 'props';
-    this.scene.add(m);
-    return m;
+    this.setRange(range); scene.add(this.store.group);
   }
 
   /** a building detail chunk's records (null: it went) */
   set(key: number, recs: Float32Array | null | undefined): void {
-    if (recs && recs.length) this.chunks.set(key, recs);
-    else if (!this.chunks.delete(key)) return;
-    this.dirty = true;
-  }
-
-  /** once a frame: refill when the chunks changed, the view changed or the camera moved REFRESH m */
-  update(camera: THREE.Camera): void {
-    if (this.warmed?.()) this.warmed = null;
-    const p = camera.position;
-    if (!this.dirty && this.viewV === viewCull.version && (p.x - this.at.x) ** 2 + (p.z - this.at.z) ** 2 < REFRESH * REFRESH) return;
-    this.dirty = false;
-    this.viewV = viewCull.version;
-    this.at.copy(p);
-    this.fill(p);
-  }
-
-  private fill(p: THREE.Vector3): void {
-    const r2 = (this.range + REFRESH) ** 2, n2 = (this.range * NEAR) ** 2;
-    const counts = this.counts.fill(0);
-    // (count, then grow what is short)
-    for (const a of this.chunks.values()) {
-      for (let o = 0; o < a.length; o += REC) {
-        const dx = a[o + 16] - p.x, dz = a[o + 18] - p.z, d2 = dx * dx + dz * dz;
-        if (d2 > r2) continue;
-        const m = a[o];
-        if (m >= POTS) counts[POTS * 2 + (Math.round((m - POTS) * 8) & (RIDGES - 1))]++;
-        else if (d2 > n2) counts[FAR0 + (m | 0)]++;
-        else { counts[m | 0]++; counts[(m | 0) + POTS]++; }
+    if (recs?.length) {
+      this.chunks.set(key, recs);
+      for (let o = 0; o < recs.length; o += REC) {
+        const m = recs[o], ridge = m >= POTS;
+        if (ridge) this.store.putWhole(recs, o + 4, POTS * 2 + (Math.round((m - POTS) * 8) & (RIDGES - 1)));
+        else { this.store.putWhole(recs, o + 4, m | 0, recs[o + 1], recs[o + 2], recs[o + 3]); this.store.putWhole(recs, o + 4, POTS + (m | 0)); }
       }
-    }
-    let bytes = 0;
-    for (let k = 0; k < MODELS; k++) {
-      let mesh = this.meshes[k];
-      if (counts[k] > mesh.instanceMatrix.count) {
-        // (a new mesh, the old one's buffers let go: as the props do, src/render/props.ts)
-        this.scene.remove(mesh);
-        mesh.dispose();
-        mesh = this.meshes[k] = this.make(k, mesh.geometry, mesh.material as THREE.Material, Math.ceil(counts[k] * 1.5));
-      }
-      mesh.count = 0;
-      bytes += mesh.instanceMatrix.array.byteLength + (mesh.instanceColor?.array.byteLength ?? 0);
-    }
-    for (const a of this.chunks.values()) {
-      for (let o = 0; o < a.length; o += REC) {
-        const x = a[o + 16], y = a[o + 17], z = a[o + 18];
-        const dx = x - p.x, dz = z - p.z, d2 = dx * dx + dz * dz;
-        if (d2 > r2 || !viewCull.keeps(x, y + 0.3, z, REACH)) continue;
-        const m = a[o];
-        if (m >= POTS) this.put(this.meshes[POTS * 2 + (Math.round((m - POTS) * 8) & (RIDGES - 1))], a, o);
-        else if (d2 > n2) this.put(this.meshes[FAR0 + (m | 0)], a, o);
-        else { this.put(this.meshes[m | 0], a, o); this.put(this.meshes[(m | 0) + POTS], a, o); }
-      }
-    }
-    for (const m of this.meshes) {
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      m.visible = this.shown && m.count > 0;
-    }
-    if (bytes !== this.bytes) { memory.remove('yardPots', this.bytes); memory.add('yardPots', bytes); this.bytes = bytes; }
-  }
-
-  private put(mesh: THREE.InstancedMesh, a: Float32Array, o: number): void {
-    const i = mesh.count++;
-    (mesh.instanceMatrix.array as Float32Array).set(a.subarray(o + 4, o + 20), i * 16);
-    if (mesh.instanceColor) (mesh.instanceColor.array as Float32Array).set(a.subarray(o + 1, o + 4), i * 3);
+    } else this.chunks.delete(key);
+    this.store.end(key);
   }
 
   /** shown or hidden (the cost bench, tools/looks/yardplantsprof.mjs) */
-  show(on: boolean): void {
-    this.shown = on;
-    for (const m of this.meshes) m.visible = on && m.count > 0;
+  show(on: boolean): void { this.store.setShown(on); }
+
+  /** the range (Quality.yardPots), live: a pot near is its full model with its soil, beyond NEAR of it one simple piece; a ridge itself all the way */
+  setRange(m: number): void {
+    const ball = { lift: 0.3, ball: REACH, high: 1 }, far = m + REFRESH;
+    for (let k = 0; k < POTS; k++) { this.store.kind(k, { levels: [[k, m * NEAR], [FAR0 + k, far]], ...ball }); this.store.kind(POTS + k, { levels: [[POTS + k, m * NEAR]], ...ball }); }
+    for (let k = 0; k < RIDGES; k++) this.store.kind(POTS * 2 + k, { levels: [[POTS * 2 + k, far]], ...ball });
   }
 
-  /** the range (Quality.yardPots), live */
-  setRange(m: number): void { this.range = m; this.dirty = true; }
-
-  dispose(): void {
-    for (const m of this.meshes) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
-    for (const m of new Set(this.meshes.map((x) => x.material as THREE.Material))) m.dispose();
-    memory.remove('yardPots', this.bytes);
-  }
+  dispose(): void { this.scene.remove(this.store.group); this.store.dispose(); for (const m of this.mats) m.dispose(); }
 }
 
 /** where the building detail layer hands the chunks' records (src/stream/layers.ts): held until the pots exist */

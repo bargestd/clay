@@ -49,6 +49,8 @@ export interface ChunkMesh {
   ci: number;
   cj: number;
   buildings: number;
+  /** walls: their solid upright faces, for what stands behind them (src/gen/tops.ts uprightsOf) */
+  uprights?: Float32Array;
   positions: Float32Array;
   uvs: Float32Array;
   colors: Uint8Array;

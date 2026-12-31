@@ -23,14 +23,6 @@ export class Aerials {
      * @param {number} k
      * @returns {number}
      */
-    insts_ptr(k) {
-        const ret = wasm.aerials_insts_ptr(this.__wbg_ptr, k);
-        return ret >>> 0;
-    }
-    /**
-     * @param {number} k
-     * @returns {number}
-     */
     mats_ptr(k) {
         const ret = wasm.aerials_mats_ptr(this.__wbg_ptr, k);
         return ret >>> 0;
@@ -40,6 +32,23 @@ export class Aerials {
         this.__wbg_ptr = ret;
         AerialsFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * @param {number} k
+     * @returns {number}
+     */
+    own_ptr(k) {
+        const ret = wasm.aerials_own_ptr(this.__wbg_ptr, k);
+        return ret >>> 0;
+    }
+    /**
+     * those of them the picture may show: they stand first, the others only cast
+     * @param {number} k
+     * @returns {number}
+     */
+    seen(k) {
+        const ret = wasm.aerials_seen(this.__wbg_ptr, k);
+        return ret >>> 0;
     }
     /**
      * which are drawn at which level: `view` viewCull.pack's 33 floats; the camera in three's axes; the levels' reach

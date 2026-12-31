@@ -66,7 +66,8 @@ const LIGHT_IN = /* glsl */ `
     vec2 e = P.xz - vHulls.xy;
     float r = vHulls.z + length(uShade) * max(vHulls.w - P.y, 1.0);
     if (dot(e, e) > r * r) return s;
-    for (int k = 0; k < int(uHullN); k++) {
+    for (int k = 0; k < 64; k++) {
+      if (float(k) >= uHullN) break;
       vec4 a = hullAt(k, 0);
       vec2 d = P.xz + uShade * (a.y - uCamPos.y - P.y) - (a.xz - uCamPos.xz);
       // (none of them is longer than some twenty metres)
@@ -123,7 +124,8 @@ export const HULLS_ROUND_PARS = /* glsl */ `
 export const HULLS_ROUND = /* glsl */ `
   #if GOD_STEPS > 0 && SURF > 1 && HULLS > 0
   vec3 lo = vec3(1e6), hi = vec3(-1e6);
-  for (int k = 0; k < int(uHullN); k++) { vec3 a = texelFetch(uHulls, ivec2(0, k), 0).xyz - uCamPos; lo = min(lo, a); hi = max(hi, a); }
+  for (int k = 0; k < 64; k++) {
+      if (float(k) >= uHullN) break; vec3 a = texelFetch(uHulls, ivec2(0, k), 0).xyz - uCamPos; lo = min(lo, a); hi = max(hi, a); }
   // (13 m and a little: how far from her middle a boat's shade is looked for, hullShade)
   vHulls = uHullN > 0.5 ? vec4(0.5 * (lo.xz + hi.xz), 0.5 * length(hi.xz - lo.xz) + 13.2, hi.y) : vec4(0.0);
   #endif
@@ -161,7 +163,8 @@ export const SURF_PARS = /* glsl */ `
   float seaSun(vec3 rel) {
     float vd = -dot(rel, uCamWorld[2].xyz), s = 1.0;
     vec2 px = 1.0 / vec2(textureSize(tShadow, 0));
-    for (int i = SEA_CASCADES - 1; i >= 0; i--) {
+    for (int i9 = 0; i9 < SEA_CASCADES; i9++) {
+      int i = SEA_CASCADES - 1 - i9;
       vec4 cs = uShadowC[i];
       if (vd < cs.x || vd >= cs.y) continue;
       vec4 q = uShadowM[i] * vec4(uCamPos + rel, 1.0);

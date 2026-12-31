@@ -11,10 +11,13 @@ import * as THREE from 'three';
 import type { Trade as TradeCore } from '../wasm/trade/accra_trade.js';
 import { memory } from '../stream/memory';
 import { loadKtx2 } from './ktx2';
-import { Behind, BOTTLE_REC, BottleSet, bottleMaterial, bottleMesh, bottleTables, bottleTime, footMaterial, footPlainMaterial, footSet, handleGeometry, iceGeometry, iceMaterial, lightAround, MESHES, plainMaterial, type BottleCarry, type BottleMaps } from './tradeBottles';
+import { Behind, BOTTLE_REC, BottleSet, bottleMaterial, bottleMesh, bottleTables, bottleTime, footMaterial, footPlainMaterial, footSet, handleGeometry, iceGeometry, iceMaterial, depthFirst, lightAround, MESHES, plainMaterial, type BottleCarry, type BottleMaps } from './tradeBottles';
 
 /** how the bottles are drawn on a preset (src/core/quality.ts drinks, drinksReal, drinksMost) */
 export interface DrinksQuality { reach: number; real: number; most: number }
+
+/** a kernel that deals the bottles to their meshes: the stands', or a mall's shelves (wasm/accra-trade lib.rs `Shelf`) */
+export type DrinksCore = Pick<TradeCore, 'set_drink_needs' | 'set_drink_reach' | 'drinks_count' | 'drinks_ptr' | 'drinks_nearest'>;
 
 /** the kernel's lists (wasm/accra-trade drinks.rs `list`): the bottles that are seen through, a mesh each, the finest first; the plain
  *  ones; the ice near and further; the mugs' handles near, further and plain; what the bottles do to what they stand on */
@@ -32,7 +35,7 @@ const FEET_TO = [7, 5];
 const ICE_TO = 6, ICE_ROOM = 420;
 /** their place in the order of drawing: what they do to the ground, the ice, themselves (after everything solid; the stands' own
  *  glass comes after them: src/render/trade.ts GLASS_ORDER) */
-const FEET_ORDER = 4, ICE_ORDER = 4.5, ORDER = 5;
+const FEET_ORDER = 4, ICE_ORDER = 4.5, DEPTH_ORDER = 4.8, ORDER = 5;
 export const GLASS_ORDER = 6;
 
 const ROOT = `${import.meta.env.BASE_URL}textures/trade_bottles`;
@@ -57,7 +60,7 @@ export class StandDrinks {
 
   /** the tables, the labels and the water, at half the size where nothing is seen through (Low, Medium); `kernel`: once
    *  wasm/accra-trade is in, which makes the meshes; `night`: the city's painted lamps */
-  static async load(renderer: THREE.WebGLRenderer, q: DrinksQuality, kernel: Promise<unknown>, night?: BottleMaps['night']): Promise<StandDrinks> {
+  static async load(renderer: THREE.WebGLRenderer, q: DrinksQuality, kernel: Promise<unknown>, night?: BottleMaps['night'], room = false): Promise<StandDrinks> {
     const tag = q.real > 0 ? '' : 'small_';
     const [buf, labels, wet] = await Promise.all([
       fetch(`${ROOT}.bin`).then((r) => { if (!r.ok) throw new Error(`trade_bottles.bin: HTTP ${r.status}`); return r.arrayBuffer(); }),
@@ -67,7 +70,7 @@ export class StandDrinks {
     ]);
     memory.add('trade', buf.byteLength + labels.gpuBytes + wet.gpuBytes);
     const { needs, ...tables } = bottleTables(buf);
-    const d = new StandDrinks(q, { ...tables, ink: labels.textures[0], print: labels.textures[1], wet: wet.textures[0], night }, needs);
+    const d = new StandDrinks(q, { ...tables, ink: labels.textures[0], print: labels.textures[1], wet: wet.textures[0], night, room }, needs);
     d.make();
     return d;
   }
@@ -81,11 +84,18 @@ export class StandDrinks {
   private make(): void {
     const { q, maps, feet } = this, real = q.real > 0;
     const plain = plainMaterial(maps, !real), near = real ? bottleMaterial(maps, this.behind) : plain;
+    // (a shop's shelves stand behind one another by the hundred; a stand's few do not pay for it)
+    const first = maps.room ? new Map<THREE.Material, THREE.Material>([near, plain].map((m) => [m, depthFirst(m)])) : null;
     this.rooms.forEach((room, i) => {
       if (!room) return;
       const s = new BottleSet(bottleMesh(i % M), room, i < PLAIN ? near : plain);
       this.add(i, s, `trade_bottles${i % M}${real && i >= PLAIN ? 'p' : ''}`, ORDER + i * 0.005, i < PLAIN);
       this.sets.push(s);
+      if (first) {
+        const d = new THREE.Mesh(s.mesh.geometry, first.get(s.mesh.material)!);
+        d.name = 'trade_bottles_depth'; d.renderOrder = DEPTH_ORDER; d.frustumCulled = false; d.matrixAutoUpdate = false;
+        s.mesh.add(d);
+      }
     });
     HANDLES.forEach(([along, round, room], k) => {
       if (k === 2 && !real) return;
@@ -112,14 +122,14 @@ export class StandDrinks {
   private get feet(): number { return FEET_TO[this.q.real > 0 ? 0 : 1] * this.near; }
 
   /** what the kernel is told of them, once */
-  tell(core: TradeCore): void {
+  tell(core: DrinksCore): void {
     const { q, near, rooms, feet } = this, ice = q.real > 0;
     core.set_drink_needs(this.needs);
     core.set_drink_reach(q.reach, q.most, q.real, near, rooms, ice ? ICE_TO : 0, ice ? ICE_ROOM : 0, feet);
   }
 
   /** after the kernel's lists were made: each into its buffer, no more copied than there are */
-  show(core: TradeCore, mem: ArrayBuffer): void {
+  show(core: DrinksCore, mem: ArrayBuffer): void {
     let n = 0, ice = 0;
     for (const { at, set } of this.lists) {
       const c = core.drinks_count(at);

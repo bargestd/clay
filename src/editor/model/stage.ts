@@ -8,6 +8,7 @@
 // into a small target, read back, and the triangles at that vertex met with the pointer's ray. Editor only, and only on a
 // press or a hover: nothing here runs in the game's frame but the drawing of the objects themselves.
 import * as THREE from 'three';
+import { loose } from '../../render/stillMatrices';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -240,7 +241,7 @@ export class ModelStage {
   worldFade = 1;
 
   constructor(readonly v: StageView, readonly placer: Placer) {
-    v.scene.add(this.root);
+    v.scene.add(this.root); loose(this.root);
     v.overlay.add(this.marks);
     this.root.name = 'model_edit';
     this.marks.name = 'model_marks';

@@ -28,8 +28,7 @@ import { kitMaterial, kitTextures } from './kit/material';
 import { loadKtx2 } from './ktx2';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
-import { warmPrograms } from './warm';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 /** the models (place.rs M_*): the white dish, the mesh dish, the Yagi, the blue dish */
 const MODELS = 4;
@@ -128,7 +127,7 @@ function aerialMaterial(shared: SharedUniforms, px: { value: number }): THREE.Me
         }
         #include <defaultnormal_vertex>`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed = aeP;`)
+        transformed = aeP; /* core: room 0.6 */`)
       .replace('vKUv = aKUv;', `vKUv = aKUv;
         {
           int fl = int(aAer.z + 0.5), bits = int(aInst.w);
@@ -262,7 +261,7 @@ function dishMaterial(shared: SharedUniforms, alb: THREE.Texture, nrm: THREE.Tex
         dsP = position;
         dsShape(dsP, objectNormal);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed = dsP;
+        transformed = dsP; /* core: room 3.5 */
         vDsUv = uv; vDsLay = aLF.x; vDsFl = aLF.y; vDsL = dsP; vDsN = objectNormal; vDsAge = fract(aInst.w);
         vDsW = (modelMatrix * instanceMatrix * vec4(dsP, 1.0)).xyz;`);
     sh.fragmentShader = sh.fragmentShader
@@ -359,31 +358,17 @@ function geometry(kind: number, level: number): THREE.BufferGeometry {
 }
 
 export class Aerials {
-  readonly group = new THREE.Group();
-  /** shown now: near, middle, far */
-  shown = [0, 0, 0];
+  private readonly store = new CopyStore('aerials', { own: 4, step: REFRESH, up: true, chosen: true });
+  readonly group = this.store.group;
   private kept: Kept | null = null;
-  private mem: WebAssembly.Memory | null = null;
-  private geoms: THREE.BufferGeometry[] = [];
-  /** each list's material and shadow material: the Yagi's kit, the dishes' near (and far) and middle */
-  private mats: THREE.Material[] = [];
-  private depths: THREE.Material[] = [];
-  private readonly meshes: (THREE.InstancedMesh | null)[] = new Array(MODELS * LEVELS).fill(null);
   /** chunks that came before the module did */
   private readonly early = new Map<number, Float32Array | null>();
-  private readonly view = new Float32Array(33);
   private readonly px = { value: 0.001 };
-  private dirty = false;
-  private visible = true;
-  private lastX = Infinity; private lastY = 0; private lastZ = 0;
-  private cullVersion = -1;
-  private warmed: (() => boolean) | null = null;
   private readonly size = new THREE.Vector2();
   private phase = 'waiting for the city';
 
   /** `near`: Quality.aerials (m of the whole model); `kitTex`: Quality.kitTex */
   constructor(scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly near: number, private readonly kitTex: number) {
-    this.group.name = 'aerials';
     scene.add(this.group);
   }
 
@@ -398,116 +383,46 @@ export class Aerials {
     const [out, , near, mid, tn, tm] = await Promise.all([init(), kitTextures(renderer, this.kitTex), bin('dishes.bin'), bin('dishmid.bin'),
       loadKtx2(renderer, ['albedo', 'normal', 'orm'].map((k) => `${TEX_ROOT}dishes_${k}.ktx2`), { color: [true, false, false], aniso: 4 }),
       loadKtx2(renderer, ['albedo', 'normal', 'orm'].map((k) => `${TEX_ROOT}dishmid_${k}.ktx2`), { color: [true, false, false], aniso: 4 })]);
-    this.mem = out.memory;
-    this.kept = new Kept();
+    const kept = this.kept = new Kept();
     const nb = new Uint8Array(near), mb = new Uint8Array(mid);
     const kit = aerialMaterial(this.shared, this.px), kitDepth = depthMaterial();
     const dn = dishMaterial(this.shared, tn.textures[0], tn.textures[1], tn.textures[2]);
     const dm = dishMaterial(this.shared, tm.textures[0], tm.textures[1], tm.textures[2]);
     const dd = dishDepth();
+    let bytes = tn.gpuBytes + tm.gpuBytes;
     for (let level = 0; level < LEVELS; level++) {
       for (let model = 0; model < MODELS; model++) {
-        const yagi = model === M_YAGI;
-        this.geoms.push(yagi ? geometry(model, level) : dishGeometry(nb, mb, BIN_OF[model], level));
-        this.mats.push(yagi ? kit : level === 1 ? dm : dn);
-        this.depths.push(yagi ? kitDepth : dd);
+        const yagi = model === M_YAGI, g = yagi ? geometry(model, level) : dishGeometry(nb, mb, BIN_OF[model], level);
+        // (near and middle: small shadow casters with the props; far: none)
+        this.store.mesh({ geometry: g, material: yagi ? kit : level === 1 ? dm : dn, depth: yagi ? kitDepth : dd, name: level < 2 ? 'props' : 'detail_aerials', casts: level < 2, own: { aInst: [0, 4] } });
+        for (const a of Object.values(g.attributes)) bytes += (a.array as ArrayLike<number> & { byteLength: number }).byteLength;
+        bytes += (g.getIndex()?.array.byteLength ?? 0);
       }
     }
-    let bytes = tn.gpuBytes + tm.gpuBytes;
-    for (const g of this.geoms) {
-      for (const a of Object.values(g.attributes)) bytes += (a.array as ArrayLike<number> & { byteLength: number }).byteLength;
-      bytes += (g.getIndex()?.array.byteLength ?? 0);
-    }
     memory.add('aerials', bytes);
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    // (the two programs and their shadow twins: the Yagi's kit, the dishes'; the middle and far dishes share the near's)
-    this.warmed = warmPrograms(this.group, [M_YAGI, 0].map((k) => {
-      const w = new THREE.InstancedMesh(this.geoms[k].clone(), this.mats[k], 1);
-      w.geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
-      w.setMatrixAt(0, zero);
-      w.name = 'props';
-      w.castShadow = true;
-      w.customDepthMaterial = this.depths[k];
-      return w;
-    }), false);
     for (const [k, p] of this.early) this.kept.set(k, p ?? new Float32Array(0));
     this.early.clear();
-    this.dirty = true;
-  }
-
-  private mesh(k: number, cap: number): THREE.InstancedMesh {
-    const old = this.meshes[k];
-    if (old) { this.group.remove(old); old.dispose(); memory.remove('aerials', old.instanceMatrix.count * 80); }
-    const src = this.geoms[k];
-    const g = new THREE.BufferGeometry();
-    for (const [n, a] of Object.entries(src.attributes)) g.setAttribute(n, a);
-    g.setIndex(src.getIndex());
-    g.boundingSphere = src.boundingSphere;
-    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.InstancedMesh(g, this.mats[k], cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.visible = false;
-    m.frustumCulled = false;
-    m.matrixAutoUpdate = false;
-    // (near and middle: small shadow casters with the props; far: none)
-    m.name = k < 2 * MODELS ? 'props' : 'detail_aerials';
-    m.castShadow = k < 2 * MODELS;
-    m.customDepthMaterial = this.depths[k];
-    memory.add('aerials', cap * 80);
-    this.meshes[k] = m;
-    this.group.add(m);
-    return m;
+    this.store.chooseBy(kept, out.memory, (view, p) => kept.select(view, p.x, p.y, p.z, this.near, this.near * MID, FAR));
   }
 
   /** a chunk's building detail (Props.set's array), or null */
   set(chunkKey: number, props: Float32Array | null): void {
     if (!this.kept) { this.early.set(chunkKey, props); return; }
-    if (this.kept.set(chunkKey, props ?? new Float32Array(0))) this.dirty = true;
+    if (this.kept.set(chunkKey, props ?? new Float32Array(0))) this.store.touch();
   }
 
   /** shown or hidden with the buildings (the editor's Layers eye) */
-  setShown(on: boolean): void {
-    this.visible = on;
-    for (const m of this.meshes) if (m) m.visible = on && m.count > 0;
-  }
+  setShown(on: boolean): void { this.store.setShown(on); }
 
-  /** once a frame */
+  /** once a frame: a pixel's angle, for the rods' least width: the view as it is drawn */
   update(camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer): void {
-    if (this.warmed?.()) this.warmed = null;
-    const kept = this.kept;
-    if (!kept || !this.mem) return;
-    // (a pixel's angle, for the rods' least width: the view as it is drawn)
     renderer.getDrawingBufferSize(this.size);
     this.px.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, this.size.y);
-    const p = camera.position;
-    if (!this.dirty && Math.abs(p.x - this.lastX) < REFRESH && Math.abs(p.z - this.lastZ) < REFRESH && Math.abs(p.y - this.lastY) < REFRESH
-      && this.cullVersion === viewCull.version) return;
-    this.dirty = false;
-    this.lastX = p.x; this.lastY = p.y; this.lastZ = p.z;
-    this.cullVersion = viewCull.version;
-    viewCull.pack(this.view, 0);
-    kept.select(this.view, p.x, p.y, p.z, this.near, this.near * MID, FAR);
-    const buf = this.mem.buffer;
-    for (let l = 0; l < LEVELS; l++) this.shown[l] = 0;
-    for (let k = 0; k < MODELS * LEVELS; k++) {
-      const n = kept.count(k);
-      let m = this.meshes[k];
-      if (n && (!m || n > m.instanceMatrix.count)) m = this.mesh(k, Math.max(16, Math.ceil(n * 1.5)));
-      if (!m) continue;
-      m.count = n;
-      m.visible = this.visible && n > 0;
-      this.shown[(k / MODELS) | 0] += n;
-      if (!n) continue;
-      (m.instanceMatrix.array as Float32Array).set(new Float32Array(buf, kept.mats_ptr(k), n * 16));
-      const a = m.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute;
-      (a.array as Float32Array).set(new Float32Array(buf, kept.insts_ptr(k), n * 4));
-      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
-      a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true;
-    }
   }
 
-  get draws(): number { let n = 0; for (const m of this.meshes) if (m?.count) n++; return n; }
+  /** in the lists now: near, middle, far */
+  get shown(): number[] { return this.kept ? [0, 1, 2].map((l) => this.store.counts([0, 1, 2, 3].map((m) => l * MODELS + m))) : [0, 0, 0]; }
+  get draws(): number { return this.store.draws; }
   /** records held */
   get total(): number { return this.kept?.total() ?? 0; }
   /** for the tools: how far its load got, and the chunks that came before it */

@@ -139,10 +139,14 @@ export class FreeCamera {
    *  floor; over the sea the sea's surface, or with `dive` its bed, so it can go under the water (Kobina, 15 Oct 2026:
    *  the only place it goes below the ground's level); it never goes into the ground */
   groundAt(x: number, y: number): number {
+    const f = this.indoorFloor?.(x, y) ?? NaN; if (f === f) return f;
     const h = this.terrain.heightAt(x, y), w = this.waterFloor?.(x, y) ?? NaN;
     // (inland water's surface is a floor too: there is no view from under it yet)
     return Math.max(this.dive ? h : Math.max(h, 0), w === w ? w : -Infinity);
   }
+
+  /** the floor of a building one is in, whose floors are its own and not the ground's (src/mall/city.ts), NaN outside */
+  indoorFloor: ((x: number, y: number) => number) | null = null;
 
   /** the surface of inland water at (x, y north), NaN where there is none (main.ts: gpuocean's inland water) */
   waterFloor: ((x: number, y: number) => number) | null = null;

@@ -31,8 +31,12 @@ export const BAR_MIRROR = BAR0 + BAR_LAYERS.length;
  *  in that finish's metres. At night it takes the city's painted light as the ground beside it does (heroMaterial.ts).
  *  (BAR_MIRROR + 1 is the pools' water, pool.ts) */
 export const BAR_PAVER = BAR_MIRROR + 2;
+/** stacked ledgestone (src/surface/ledge.ts): the last finish, and none of the bars' */
+export const LEDGE = BAR_PAVER + 1;
+/** a finish of the bars' scans (their arrays are wanted) */
+export const isBar = (fin: number): boolean => fin >= BAR0 && fin !== LEDGE;
 /** GLSL, first of all: a slab of paving is the slab layer from here on */
-export const BAR_PAVE = /* glsl */ `bool hPave = hFin > ${BAR_PAVER - 0.5};
+export const BAR_PAVE = /* glsl */ `bool hPave = hFin > ${BAR_PAVER - 0.5} && hFin < ${BAR_PAVER + 0.5};
         if (hPave) {
           hFin = vPbr.w > 0.002 ? ${BAR0 + BAR_LAYERS.indexOf('slab')}.0 : 4.0;
           if (vPbr.w <= 0.002) hWq = hFu;

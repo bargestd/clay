@@ -704,8 +704,9 @@ export interface Quality {
    *  one a frame in turn. 0: no holes, no code, and the floating things' program without them */
   floodBodies: number;
   /** thatch's straw from scans (src/surface/thatch.ts; Kobina, 22 Dec 2026: "get some PBR ones ... and add POM for
-   *  realism"), on the hand-built thatch roofs and the houses given one: the scans' size, 512 (colour alone, 0.25 MB) or
-   *  1024 (with its slopes, hollows and roughness, 4.6 MB), 0 none. Fetched when the first thatch comes in, nothing before.
+   *  realism"), on the hand-built thatch roofs and the houses given one, and in the same arrays the stacked stone of Accra Mall's pillars
+   *  and planters, outside and in (src/surface/ledge.ts): the scans' size, 512 (colour alone, 0.36 MB) or 1024 (with its slopes, hollows
+   *  and roughness, 6.9 MB), 0 none. Fetched when the first of either comes in, nothing before.
    *  `thatchRelief` the most steps its depth takes (0 none), within `thatchFar` metres (FADE.thatchRelief) */
   thatch: number;
   thatchRelief: number;
@@ -1819,6 +1820,11 @@ export interface Quality {
    *  0 = none of it drawn. Nothing in the hands: one compare a frame, nothing downloaded. Out: 1 or 2 draws, at most 1,200 triangles, 75 kB and a picture
    *  of 0.56 MB (1.4 MB on the GPU) fetched the first time; the marks 1 draw of two triangles each. What it does is the same whatever the value is */
   heldMarks: number;
+  /** what things are made of (wasm/accra-phys matter/, src/matter: blows, breaking, sounds, grip), 0 off to 4: how much of it at once, src/matter/caps.ts
+   *  (loose pieces 32/64/96/128, pieces a break 4/8/14/20, hits heard 4/6/10/16, cloth and soft things that truly bend 0/0/2/4). The rules are the same
+   *  on every preset. A worker's; the page's a matrix a thing that moves. The materials playground reads it, and the mall, on its page and in the city (src/mall/loose.ts: 24/40/64/96 loose things near
+   *  the player), its worker made when the player first walks in */
+  matter: number;
   /** the minimap (src/ui/minimap.ts): bottom left, turned with the camera, closer on foot and further out with speed
    *  and height. Drawn by its own worker on an OffscreenCanvas (src/workers/minimap.worker.ts, wasm/accra-map) as 256 px
    *  tiles painted from the ground classes and the overview's lines, which the game has already downloaded (read again
@@ -1861,6 +1867,7 @@ export interface Quality {
    *  is made (wasm/accra-tops/src/uprights.rs; src/render/solidWalls.ts brings both). The simulation draws those within
    *  160 m into a small round depth picture with each list, and what lies behind it, with the way the camera may go until
    *  the next list allowed for, comes last in its group; a camera gone further, or a wall gone, and it is drawn.
+   *  The street's people, their hair and their shadows go by the same (tools/occlusion/people.mjs): 0.4 ms less at Makola on High.
    *  Cost: a dozen sums a frame on the main thread, no loop over vehicles; in the worker, a step, two tests a vehicle and
    *  the walls near by once; up to 14 draws more; 0.3 to 2 MB of walls held in that worker. Nothing on the graphics
    *  card. 0 = off: everything within 30 m and in a round cone about the view, as before */
@@ -1873,6 +1880,12 @@ export interface Quality {
    *  above 100 m. Measured 8 Nov 2026 at street level on High: 29% of the main pass's draws and 18% of its triangles
    *  were wholly hidden (docs/worklog/culling-session.md). 0 = off: no worker, no occluders made, nothing a frame */
   occlusion: number;
+  /** The core's list of everything drawn and who sees it (src/core/scene, wasm/accra-core; docs/core parts 1 and 2): every thing in the scene, whatever it is called and wherever it hangs,
+   *  boxed once in squares of this side (m), and left out of the main view where none of its squares is in the picture or all are behind walls (`occlusion`, which then judges all of them, not
+   *  fifteen names). 0 = off: nothing patched, nothing a frame, the old lists. On the page 0.04 ms a frame
+   *  (Low, Medium), 0.17 (High's streets), 0.24 to 0.29 (Ultra), 0.42 (High in the mall, 4,300 things); against the old lists, 30 Dec 2026: High 0.35 to 0.8 ms a frame less, Ultra 0.5 to 0.6,
+   *  Medium and Low level (docs/worklog/core-session.md) */
+  seen: number;
   /** The near plane follows the height above whatever is under the camera (roofs, roof decks, bridge and flyover decks,
    *  landmarks), not the terrain alone (src/main.ts; Kobina's roof tanks were cut by a 2 m near plane on a 30 m roof,
    *  11 Dec 2026). The generation workers send with each building, roof parts, road, bridge and landmark result the top
@@ -1887,6 +1900,12 @@ export interface Quality {
    *  against each cascade's box stays. Only where there are shadows (High, Ultra); false = every caster in a cascade
    *  drawn into it, as before */
   shadowCull: boolean;
+  /** Out of each of the sun's cascades are left the casters none of whose shadow there can be seen (docs/core part 3b; with the core's list, `seen`): every box of a caster is followed down the
+   *  light to the ground, and what falls behind walls, outside the picture or where another cascade is read shades nothing (wasm/accra-vis shade, in the occlusion's worker with its walls).
+   *  Where the answer no longer holds (the eye went or turned farther than it was asked for) all are drawn. Only where there are shadows (High, Ultra). false = none left out so, nothing asked.
+   *  Measured 30 Dec 2026 (without traffic, with -> without): High, street 11.69 -> 12.02 ms, 274 -> 390 draws, 2.28 -> 3.73 M triangles; Makola 11.28 -> 11.91 ms, 390 -> 523, 2.40 -> 3.65 M;
+   *  Ultra, street 17.69 -> 18.71 ms, 332 -> 462, 3.54 -> 5.01 M. The page pays 0.01 ms a frame, the worker the walk down the light */
+  shadeSeen: boolean;
   /** Local lights (the light system, Kobina 9 Dec 2026: "these lights should work like real light"; src/render/lights,
    *  wasm/accra-lights): the street lamps (the utility poles' too), the signals' lit lenses, the vehicles' head, tail and
    *  brake lamps and the editor's placed lights light every lit material through its own BRDF (colour, normal,
@@ -1904,13 +1923,10 @@ export interface Quality {
   /** how far from the camera (m) a local light is used at most (its light fades out over the last fifth; beyond it the
    *  painted night light and the lamps' own glow carry the street) */
   lightsRadius: number;
-  /** at most this many local lights light one pixel: of those that reach it, the ones nearest the camera (the lights
-   *  are sorted by depth; where a queue of cars' head lamps and the street lamps overlap on the road). Bounds the light
-   *  loop's cost per pixel, the part of the lights' cost that grows with the screen. Sent in the lights' block each
-   *  frame (no shader compiled to change it). Where more lights than this reach a pixel, the one past the cap is left
-   *  out whole, and the edge where a nearer light's reach begins shows as a hard line: on Medium 3 drew one beside a
-   *  stopped car and 2 cut whole beams off (10 Dec 2026, docs/worklog/lights-session.md): lower it only with that
-   *  seen */
+  /** about how many local lights a pixel runs the material's whole sums for (its shine with them), about 0.5 ms each on High where
+   *  twelve lamps fill the view: a light gets them when its share of the pixel's light passes 1 / this, faded in to twice that. Every
+   *  light that reaches the pixel gives it its plain light whatever this is, so more of them in one place leave no edge (27 Dec 2026; until
+   *  then those past the count were left out whole, a hard line). Sent in the lights' block each frame (no shader compiled to change it) */
   lightsPerPixel: number;
   /** beyond this (m) from the camera a vehicle's two head lamps are one local light between them carrying both lamps'
    *  light (src/npc/headlights.ts): on the road they cannot be told apart from there, and each light is a pass of the
@@ -1923,6 +1939,70 @@ export interface Quality {
    *  lost the road ahead of the car in the chase view (10 Dec 2026, docs/worklog/lights-session.md). The lights' cost is
    *  the pixels within their reach, whatever lights them: a flat beam profile saved nothing measurable either */
   lightsBeamReach: number;
+  /** The placed lights' shapes (tubes, panels, discs, street lamps' throw), what stops their light, how they burn, and their lit faces
+   *  (src/render/lights/doc.ts, gameLights.ts): 4 kB more in the lights' block, and a branch a light a pixel. Off: a placed light is not drawn.
+   *  Cost measured in docs/worklog/placeable-lights-session.md */
+  lightShapes: boolean;
+  /** Where `lights` is 0, how many placed lights still show their glow and their lit face, casting no light (Low: Kobina, 27 Dec
+   *  2026, "the glow at the lamp only"). src/render/lights) */
+  lightsGlow: number;
+  /** Placed lights that may throw a shadow at once (src/render/lights/shadowPool.ts): those that light the most of the view. A
+   *  spot, a panel or a disc is one 512 px view, a bulb or a tube six; what stands still is drawn once and kept. 0 = none, no
+   *  atlas, no sampler in any shader. The playground alone, as above */
+  lightShadows: number;
+  /** The light a room's lamps bounce off its walls (src/render/lights/bounce.ts, wasm/accra-bounce; docs/research/room-light): 0 none; 1 one colour a
+   *  room, no texture (Medium); 2 points `bounceSpacing` apart (m), four reads of a small 3D texture a pixel in a room. Traced once in a worker, never
+   *  in a frame; outdoors a branch. In a room +0.3 ms Medium, +0.5 High and Ultra, 0.1 outside it (1600x900, M3 Pro)
+   *  (docs/worklog/room-light-session.md) */
+  bounce: number;
+  /** Chale City Mall's inside in the city (src/mall/city.ts): 1 fetched when one has been within 250 m of it for a second, drawn within 60 m of a way in, let go past 480 m; 0 nothing of it, its
+   *  ways out stay dark glass. What it costs is in docs/worklog/mall-session.md; where no open air is in sight from its floor the city outside is not drawn */
+  mall: number;
+  /** Shops of the mall drawn whole at once (src/mall/fitout.ts), the nearest within 12 m; the others in 35 m are plain forms, past that a picture. 0: the rooms
+   *  stand empty. About 300 to 400 thousand triangles a whole shop in view */
+  mallShops: number;
+  /** Its shops from so many metres off are one picture in each window with how deep things in it stand (src/mall/panes.ts), the eye's ray followed into it in so many steps: two triangles
+   *  a window and one draw for all of them. Nearer than that and not whole (`mallShops`): plain forms. 18 MB of GPU memory. From 36 m: nearer, a picture
+   *  showed the wrong things from the side (seen from 18 and 26 m, 30 Dec 2026), for 0 to 0.4 ms */
+  mallPanes: readonly [from: number, steps: number];
+  /** The picture of all the mall's goods (public/textures/mall_goods*.ktx2, src/mall/goodsMaterial.ts): pixels a side, 4096 or 2048 (44 MB or 11 MB of GPU memory) */
+  mallGoods: number;
+  /** The drinks on its nearest shelves are the city's real bottles (src/mall/drinks.ts; `drinks`, `drinksReal`), dealt a row at a time: within this many metres,
+   *  so many at most, seen through to their far side within so many. The rest are painted rows. Drawn depth first in the shop (one more draw a kind, no colour),
+   *  so what is behind glass is shaded once: 7.9 to 6.8 ms at the supermarket's fridges on High. [0, 0, 0]: all painted */
+  mallDrinks: [reach: number, most: number, real: number];
+  /** What the mall's glass and metal show of it (src/mall/shine.ts): 0 nothing, 1 the glass and the frames, 95 pictures 64 pixels a side, two reads of an array a pixel of them (2.1 MB), 2 the floor and
+   *  tiles too, 128 a side, three to six reads (8.3 MB, a file of 6.2 MB). The pictures are a file; nothing is drawn for them at run time */
+  mallShine: number;
+  /** The cinema's films (src/mall/cinema.ts): each a video of 1 to 3 MB (960 x 402, 24 pictures a second) loaded only when one walks into its hall, sent to the GPU as it
+   *  plays (1.5 MB a picture), nothing outside the halls. 0 the film alone, 1 its light on the seats and the walls too (one soft light worked out a pixel, in a hall only) */
+  mallFilm: number;
+  /** Chale City Mall's whole racks (src/mall/racks.ts): metres within which a rack's goods are drawn as they are made (bottles 2.5 times as far: racks.rs HOLD), and
+   *  how high the pictures of them are past that (pixels: 208 or 416; 0: no pictures, every rack in an open shop as made). What a rack stands in is geometry at any
+   *  distance; goods in pictures are 8 triangles a rack, one draw for all. High, 1080p: 1,149 racks of pictures 0.5 ms; every rack as made, 3 ms more. */
+  mallRacks: [near: number, high: number];
+  /** The mall's outside models (beds, cookers, clothes, shoes: src/mall/home.ts), what of their baked look is read: 0 the colour alone at half size and the lighter level at every distance (14 MB of GPU
+   *  memory), 1 with the normals and the shine at half size (28 MB), 2 whole (89 MB). Its cost a frame is in docs/worklog/mall-session.md. */
+  mallFit: number;
+  /** the depth of the mall's tiles, paving blocks and slats, close to (src/mall/relief.ts): 0 none, 1 their slopes and dark joints, more: that many steps of a march
+   *  through it too. Only on faces with a joint, within 9 m; the stacked stone goes by `thatch`, `thatchRelief` */
+  mallRelief: number;
+  /** the food court's plants (src/mall/green.ts): from 0.6 its seven clipped figs as Eden Tree grew them (about 5,000 triangles each), under it their middle level (2,400); and the share of
+   *  the hedges' leaves, each larger the fewer; 0 none. Seven draws, 0.9 MB to fetch, 3 MB of pictures */
+  mallGreen: number;
+  /** What goes on being heard in the mall at once (src/mall/sound.ts: people, the food court, air conditioning, fridges, tills, fryers, popcorn), the loudest first; 0 no
+   *  sound of its own. One call to the core a frame; the audio is the browser's own thread. Its recordings (2.2 MB, 23 MB decoded) are fetched when one first walks in, never before flying */
+  mallSounds: number;
+  bounceSpacing: number;
+  /** The placed lights' lamps (src/render/lights/fittings.ts: bulbs, battens, ceiling lights, pendants, floods and their poles): how many metres off a
+   *  metre of lamp is still drawn (0: none are), and how many parts at most (a lamp is one or two). Cost measured in docs/worklog/placeable-lights-session.md */
+  lampReach: number;
+  lampsDrawn: number;
+  /** at most this many of them drawn again in one frame, as things move by them */
+  lightShadowDraws: number;
+  /** the shine of a tube, a panel or a disc drawn in its shape, not as a point's (a tube in a puddle is a line): the
+   *  material's sums run twice for each shaped light on a pixel. Cost measured in docs/worklog/placeable-lights-session.md */
+  lightShine: boolean;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -1934,16 +2014,16 @@ const PRESETS: Record<PresetName, Quality> = {
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0, surf: 1, seaLod: 0, seaPlain: 0, seaWorker: 0, seaHide: 0, hulls: 3, wakes: 2, wakeSpray: 768,
     plainUnder: 9, lakeThings: 0, seaLife: 26, seaLifeCap: 0, fish: 90, fishPictures: 256, fishLod: 0.35, seaAmbient: 1, seaChase: 0, plankton: 0,
-    ballast: [0, 0, 0], trainLevels: [0, 12, 150, 1500], stationPeople: 0.8, passengers: 16, trainDesk: [3, 14, 0.5], trainSaloon: [4, 1.5, 5, 14, 0], railSide: [12, 250], station: 700, roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signFaces: 0, retro: 0, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, openNear: 260, wireMesh: 0, fences: 120, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 0, gullyDepth: 1, drainCover: 0, fade: 0.75, antiTile: 1, crackNet: 1, concrete: 0, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 0, sandRelief: 0, shorePrints: 8, shoreSand: 0, shoreSplash: 128, shoreWater: 16, shoreRain: 0, shoreDrops: 150, shoreCloud: 12, rainWet: 1, shoreLitter: 0, floodBodies: 2, barTex: 512, barKit: 0, eye: 1.4, thatch: 512, thatchRelief: 0, thatchFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, assetLods: 0.5, craftShade: 99, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, splashSounds: 6, rain: 1500, rainLook: 1500, powerLines: 600, powerNear: 0, trains: 1500, track: 0, trackNear: 0, trackMid: 0, trackFar: 0, railCrossings: 1, flagmen: 0, flagmanRange: 120, flagmanFinest: 2, humanPool: 2, humanRigPool: 1, drains: 250, stormDrains: 700, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
+    ballast: [0, 0, 0], trainLevels: [0, 12, 150, 1500], stationPeople: 0.8, passengers: 16, trainDesk: [3, 14, 0.5], trainSaloon: [4, 1.5, 5, 14, 0], railSide: [12, 250], station: 700, roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signFaces: 0, retro: 0, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, openNear: 260, wireMesh: 0, fences: 120, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 0, gullyDepth: 1, drainCover: 0, fade: 0.75, antiTile: 1, crackNet: 1, concrete: 0, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 0, sandRelief: 0, shorePrints: 8, shoreSand: 0, shoreSplash: 128, shoreWater: 16, shoreRain: 0, shoreDrops: 150, shoreCloud: 12, rainWet: 1, shoreLitter: 0, floodBodies: 2, barTex: 512, barKit: 0, eye: 1.4, thatch: 512, thatchRelief: 0, thatchFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, assetLods: 0.5, craftShade: 99, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, splashSounds: 6, hearing: 1, rain: 1500, rainLook: 1500, powerLines: 600, powerNear: 0, trains: 1500, track: 0, trackNear: 0, trackMid: 0, trackFar: 0, railCrossings: 1, flagmen: 0, flagmanRange: 120, flagmanFinest: 2, humanPool: 2, humanRigPool: 1, drains: 250, stormDrains: 700, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPlumes: 0, grassPress: 0, grassStand: 0, grassTurf: 256, grassMown: 0, roadGrass: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegCanopy: 0, vegSelfShade: true, vegPrepass: 0, vegImpostor: 0, vegImpostorPx: 0, vegHide: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: true,
     beachRides: 2, traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, humanPeople: 8, humanClose: 0, lifeFull: 0, lifeNear: 0, humanFaces: 0, humanCloth: 0, humanLadder: [0, 0, 4, 52, 520], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 0, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 0, playerModel: 1, heroSweat: 1, heroHands: true, heroPools: 0, heroCloth: 1, faceShapes: 1, hairCards: 8, hairFull: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
-    game: 0, hearing: 1, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8, gameShadows: 1, gameMoves: 1, angling: 1, heldMarks: 12,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8, gameShadows: 1, gameMoves: 1, angling: 1, heldMarks: 12, matter: 1,
     minimap: 1, minimapHz: 30, bigMap: 1,
     viewCull: 10, lifeCull: 2,
-    occlusion: 400, nearTops: true,
-    shadowCull: false,
-    lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
+    occlusion: 400, seen: 64, nearTops: true,
+    shadowCull: false, shadeSeen: false,
+    lightShapes: true, mall: 1, mallShops: 2, mallPanes: [36, 4], mallGoods: 2048, mallDrinks: [3.5, 260, 0], mallShine: 0, mallFilm: 0, mallRacks: [2.4, 208], mallFit: 0, mallRelief: 0, mallGreen: 0.45, mallSounds: 3, bounce: 0, bounceSpacing: 1, lampReach: 90, lampsDrawn: 96, lightsGlow: 24, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -1953,16 +2033,16 @@ const PRESETS: Record<PresetName, Quality> = {
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0, surf: 1, seaLod: 0, seaPlain: 0, seaWorker: 0, seaHide: 0, hulls: 4, wakes: 3, wakeSpray: 1536,
     plainUnder: 11, lakeThings: 0, seaLife: 40, seaLifeCap: 0, fish: 220, fishPictures: 512, fishLod: 0.55, seaAmbient: 1, seaChase: 0, plankton: 0,
-    ballast: [0, 0, 0], trainLevels: [0, 25, 180, 2500], stationPeople: 0.8, passengers: 24, trainDesk: [4, 20, 0.5], trainSaloon: [5, 2, 7, 28, 0], railSide: [25, 450], station: 1100, roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signFaces: 0, retro: 0, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, openNear: 350, wireMesh: 0, fences: 200, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 1, gullyDepth: 1, drainCover: 0, fade: 0.9, antiTile: 1, crackNet: 1, concrete: 0, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 8, sandRelief: 4, shorePrints: 24, shoreSand: 1, shoreSplash: 400, shoreWater: 48, shoreRain: 150, shoreDrops: 400, shoreCloud: 32, rainWet: 1, shoreLitter: 16, floodBodies: 4, barTex: 768, barKit: 0, eye: 1.4, thatch: 512, thatchRelief: 0, thatchFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, assetLods: 0.7, craftShade: 99, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, splashSounds: 10, rain: 3000, rainLook: 3500, powerLines: 900, powerNear: 0, trains: 2500, track: 0, trackNear: 0, trackMid: 0, trackFar: 0, railCrossings: 1, flagmen: 0, flagmanRange: 160, flagmanFinest: 2, humanPool: 2, humanRigPool: 1, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
+    ballast: [0, 0, 0], trainLevels: [0, 25, 180, 2500], stationPeople: 0.8, passengers: 24, trainDesk: [4, 20, 0.5], trainSaloon: [5, 2, 7, 28, 0], railSide: [25, 450], station: 1100, roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signFaces: 0, retro: 0, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, openNear: 350, wireMesh: 0, fences: 200, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 1, gullyDepth: 1, drainCover: 0, fade: 0.9, antiTile: 1, crackNet: 1, concrete: 0, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 8, sandRelief: 4, shorePrints: 24, shoreSand: 1, shoreSplash: 400, shoreWater: 48, shoreRain: 150, shoreDrops: 400, shoreCloud: 32, rainWet: 1, shoreLitter: 16, floodBodies: 4, barTex: 768, barKit: 0, eye: 1.4, thatch: 512, thatchRelief: 0, thatchFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, assetLods: 0.7, craftShade: 99, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, splashSounds: 10, hearing: 1, rain: 3000, rainLook: 3500, powerLines: 900, powerNear: 0, trains: 2500, track: 0, trackNear: 0, trackMid: 0, trackFar: 0, railCrossings: 1, flagmen: 0, flagmanRange: 160, flagmanFinest: 2, humanPool: 2, humanRigPool: 1, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPlumes: 0, grassPress: 0, grassStand: 0, grassTurf: 512, grassMown: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 1, vegImpostor: 1, vegImpostorPx: 22, vegHide: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
     beachRides: 4, traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, humanPeople: 12, humanClose: 0, lifeFull: 0, lifeNear: 0, humanFaces: 1, humanCloth: 0, humanLadder: [0, 2, 8, 104, 800], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 0, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 0, playerModel: 1, heroSweat: 2, heroHands: true, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, hairFull: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 50, lifeHeadlightMax: 4, lifeBeams: 0, lifeHeadlightRes: 1,
-    game: 0, hearing: 1, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 24,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 24, matter: 2,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
     viewCull: 10, lifeCull: 2,
-    occlusion: 500, nearTops: true,
-    shadowCull: false,
-    lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
+    occlusion: 500, seen: 64, nearTops: true,
+    shadowCull: false, shadeSeen: false,
+    lightShapes: true, mall: 1, mallShops: 4, mallPanes: [36, 8], mallGoods: 2048, mallDrinks: [5, 420, 0], mallShine: 1, mallFilm: 1, mallRacks: [3, 208], mallFit: 1, mallRelief: 1, mallGreen: 0.7, mallSounds: 5, bounce: 1, bounceSpacing: 1, lampReach: 160, lampsDrawn: 160, lightsGlow: 0, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -1972,16 +2052,16 @@ const PRESETS: Record<PresetName, Quality> = {
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8, surf: 2, seaLod: 12, seaPlain: 1, seaWorker: 1, seaHide: 1, hulls: 8, wakes: 4, wakeSpray: 4096,
     plainUnder: 11, lakeThings: 1, seaLife: 60, seaLifeCap: 8000, fish: 700, fishPictures: 512, fishLod: 1, seaAmbient: 1, seaChase: 1, plankton: 1500,
-    ballast: [8, 12, 12], trainLevels: [18, 55, 220, 4000], stationPeople: 0.5, passengers: 28, trainDesk: [6, 35, 1], trainSaloon: [7, 3, 9, 58, 1], railSide: [50, 900], station: 2200, roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signFaces: 10, retro: 1, rampSigns: true, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, openNear: 0, wireMesh: 300, fences: 0, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, groundDetail: 2, gullyDepth: 1, drainCover: 1, fade: 1, antiTile: 1, crackNet: 1, concrete: 1, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 14, sandRelief: 10, shorePrints: 64, shoreSand: 3, shoreSplash: 1500, shoreWater: 96, shoreRain: 400, shoreDrops: 900, shoreCloud: 64, rainWet: 2, shoreLitter: 28, floodBodies: 6, barTex: 1024, barKit: 70, eye: 2.8, thatch: 1024, thatchRelief: 8, thatchFar: 14, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, riverTrash: 1, riverTrashLod: 4, riverTrashJump: 0.5, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, assetLods: 1, craftShade: 1.25, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, splashSounds: 16, rain: 6000, rainLook: 7000, powerLines: 1300, powerNear: 110, trains: 4000, track: 1, trackNear: 40, trackMid: 150, trackFar: 250, railCrossings: 1, flagmen: 0, flagmanRange: 220, flagmanFinest: 1, humanPool: 3, humanRigPool: 1, drains: 700, stormDrains: 1800, stormRiver: 1, stormTrash: 600, stormTrashSteps: 2, stormTrashHz: 30, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
+    ballast: [8, 12, 12], trainLevels: [18, 55, 220, 4000], stationPeople: 0.5, passengers: 28, trainDesk: [6, 35, 1], trainSaloon: [7, 3, 9, 58, 1], railSide: [50, 900], station: 2200, roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signFaces: 10, retro: 1, rampSigns: true, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, openNear: 0, wireMesh: 300, fences: 0, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, groundDetail: 2, gullyDepth: 1, drainCover: 1, fade: 1, antiTile: 1, crackNet: 1, concrete: 1, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 14, sandRelief: 10, shorePrints: 64, shoreSand: 3, shoreSplash: 1500, shoreWater: 96, shoreRain: 400, shoreDrops: 900, shoreCloud: 64, rainWet: 2, shoreLitter: 28, floodBodies: 6, barTex: 1024, barKit: 70, eye: 2.8, thatch: 1024, thatchRelief: 8, thatchFar: 14, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, riverTrash: 1, riverTrashLod: 4, riverTrashJump: 0.5, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, assetLods: 1, craftShade: 1.25, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, splashSounds: 16, hearing: 2, rain: 6000, rainLook: 7000, powerLines: 1300, powerNear: 110, trains: 4000, track: 1, trackNear: 40, trackMid: 150, trackFar: 250, railCrossings: 1, flagmen: 0, flagmanRange: 220, flagmanFinest: 1, humanPool: 3, humanRigPool: 1, drains: 700, stormDrains: 1800, stormRiver: 1, stormTrash: 600, stormTrashSteps: 2, stormTrashHz: 30, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPlumes: 1.2, grassPress: 64, grassStand: 2, grassTurf: 512, grassMown: 16000, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 2, vegImpostor: 2, vegImpostorPx: 22, vegHide: 0, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
     beachRides: 6, traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, lifeFull: 8, lifeNear: 44, humanFaces: 1, humanCloth: 1, humanLadder: [1, 8, 20, 160, 1300], humanLineScale: 1, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 64, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 5, playerModel: 2, heroSweat: 2, heroHands: true, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, hairFull: 4, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
-    game: 0, hearing: 2, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 48,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 48, matter: 3,
     minimap: 2, minimapHz: 0, bigMap: 1,
     viewCull: 10, lifeCull: 2,
-    occlusion: 600, nearTops: true,
-    shadowCull: true,
-    lights: 96, lightsRadius: 140, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
+    occlusion: 600, seen: 64, nearTops: true,
+    shadowCull: true, shadeSeen: true,
+    lightShapes: true, mall: 1, mallShops: 6, mallPanes: [36, 12], mallGoods: 4096, mallDrinks: [6, 800, 3], mallShine: 2, mallFilm: 1, mallRacks: [6, 416], mallFit: 2, mallRelief: 6, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.6, lampReach: 260, lampsDrawn: 256, lightsGlow: 0, lightShadows: 4, lightShadowDraws: 1, lightShine: true, lights: 96, lightsRadius: 140, lightsPerPixel: 4, lightsMergeAt: 25, lightsBeamReach: 1,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -1991,16 +2071,16 @@ const PRESETS: Record<PresetName, Quality> = {
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 17, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12, surf: 3, seaLod: 10, seaPlain: 0.5, seaWorker: 1, seaHide: 1, hulls: 8, wakes: 4, wakeSpray: 8192,
     plainUnder: 11, lakeThings: 1, seaLife: 70, seaLifeCap: 16000, fish: 1400, fishPictures: 1024, fishLod: 1, seaAmbient: 1, seaChase: 2, plankton: 3000,
-    ballast: [16, 25, 30], trainLevels: [30, 90, 350, 6000], stationPeople: 0.5, passengers: 32, trainDesk: [10, 50, 1], trainSaloon: [12, 5, 14, 95, 1], railSide: [90, 1600], station: 4000, roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signFaces: 16, retro: 1, rampSigns: true, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, openNear: 0, wireMesh: 450, fences: 0, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, groundDetail: 2, gullyDepth: 1, drainCover: 1, fade: 1.2, antiTile: 1, crackNet: 1, concrete: 1, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 22, sandRelief: 18, shorePrints: 128, shoreSand: 4, shoreSplash: 4000, shoreWater: 192, shoreRain: 900, shoreDrops: 1400, shoreCloud: 96, rainWet: 2, shoreLitter: 42, floodBodies: 8, barTex: 1024, barKit: 110, eye: 2.8, thatch: 1024, thatchRelief: 14, thatchFar: 24, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, riverTrash: 1, riverTrashLod: 3, riverTrashJump: 0.25, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, assetLods: 1.5, craftShade: 1.25, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, splashSounds: 24, rain: 9000, rainLook: 12000, powerLines: 1800, powerNear: 160, trains: 6000, track: 1, trackNear: 60, trackMid: 250, trackFar: 400, railCrossings: 1, flagmen: 0, flagmanRange: 300, flagmanFinest: 1, humanPool: 4, humanRigPool: 1, drains: 1000, stormDrains: 2600, stormRiver: 1, stormTrash: 900, stormTrashSteps: 3, stormTrashHz: 60, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
+    ballast: [16, 25, 30], trainLevels: [30, 90, 350, 6000], stationPeople: 0.5, passengers: 32, trainDesk: [10, 50, 1], trainSaloon: [12, 5, 14, 95, 1], railSide: [90, 1600], station: 4000, roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signFaces: 16, retro: 1, rampSigns: true, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, openNear: 0, wireMesh: 450, fences: 0, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, groundDetail: 2, gullyDepth: 1, drainCover: 1, fade: 1.2, antiTile: 1, crackNet: 1, concrete: 1, stone: 0, stoneRelief: 0, stoneReliefFar: 0, sandKinds: 1, sandSparkle: 22, sandRelief: 18, shorePrints: 128, shoreSand: 4, shoreSplash: 4000, shoreWater: 192, shoreRain: 900, shoreDrops: 1400, shoreCloud: 96, rainWet: 2, shoreLitter: 42, floodBodies: 8, barTex: 1024, barKit: 110, eye: 2.8, thatch: 1024, thatchRelief: 14, thatchFar: 24, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, riverTrash: 1, riverTrashLod: 3, riverTrashJump: 0.25, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, assetLods: 1.5, craftShade: 1.25, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, splashSounds: 24, hearing: 4, rain: 9000, rainLook: 12000, powerLines: 1800, powerNear: 160, trains: 6000, track: 1, trackNear: 60, trackMid: 250, trackFar: 400, railCrossings: 1, flagmen: 0, flagmanRange: 300, flagmanFinest: 1, humanPool: 4, humanRigPool: 1, drains: 1000, stormDrains: 2600, stormRiver: 1, stormTrash: 900, stormTrashSteps: 3, stormTrashHz: 60, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPlumes: 1.6, grassPress: 128, grassStand: 2, grassTurf: 512, grassMown: 22000, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegCanopy: 1, vegSelfShade: true, vegPrepass: 2, vegImpostor: 2, vegImpostorPx: 16, vegHide: 0, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
     beachRides: 8, traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, lifeFull: 16, lifeNear: 88, humanFaces: 1, humanCloth: 2, humanLadder: [2, 8, 24, 220, 1900], humanLineScale: 1.5, humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 96, humanSmallShadows: 2, humanShadowTwins: true, humanFarBatch: 0, lifeClose: 7, playerModel: 2, heroSweat: 2, heroHands: true, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, hairFull: 8, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
-    game: 0, hearing: 4, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 96,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24, gameShadows: 2, gameMoves: 1, angling: 1, heldMarks: 96, matter: 4,
     minimap: 2, minimapHz: 0, bigMap: 1.5,
     viewCull: 10, lifeCull: 2,
-    occlusion: 800, nearTops: true,
-    shadowCull: true,
-    lights: 128, lightsRadius: 200, lightsPerPixel: 12, lightsMergeAt: 25, lightsBeamReach: 1,
+    occlusion: 800, seen: 64, nearTops: true,
+    shadowCull: true, shadeSeen: true,
+    lightShapes: true, mall: 1, mallShops: 8, mallPanes: [36, 14], mallGoods: 4096, mallDrinks: [9, 1600, 5], mallShine: 2, mallFilm: 1, mallRacks: [8, 416], mallFit: 2, mallRelief: 10, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.45, lampReach: 400, lampsDrawn: 512, lightsGlow: 0, lightShadows: 8, lightShadowDraws: 2, lightShine: true, lights: 128, lightsRadius: 200, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
   },
 };
 

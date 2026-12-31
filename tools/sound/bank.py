@@ -48,6 +48,11 @@ RUNS = [
     ('reel.wind', 464701, 0.590, 2.272, 300),   # a spinning reel wound: four turns of its handle, 2.4 a second
     ('reel.runs', 507095, 0.700, 1.760, 300),   # a reel giving line against its click, steadily
     ('reel.cast', 507087, 1.450, 3.844, 300),   # line drawn off a reel at an even pace
+    ('train.roll', 438770, 12.0, 20.0, 40),     # wheels on the rail, from inside a moving train, steady
+    ('train.squeal', 250516, 9.5, 12.0, 300),   # a train's brakes singing as it comes into a station
+    ('train.horn', 316689, 0.180, 0.540, 120),  # a Class 142's high note, held; the low one is the same, lower
+    ('train.buzz', 510932, 0.600, 2.900, 200),  # the Paris Metro's closing tone: the driver's buzzer
+    ('train.warn', 346572, 0.330, 2.060, 400),  # a train door's beeps, two of them
 ]
 
 # ---- one-shots: name, source, start, length (s), loudness (dB, loudest 100 ms), fade out (s); and where what is under it is cut off (Hz: a field
@@ -70,6 +75,11 @@ SHOTS = [
     ('starter.car', 437983, 11.54, 1.35, -16, 0.15), ('starter.diesel', 622829, 2.9, 2.4, -16, 0.3),
     ('airbrake', 504865, 0.0, 1.6, -17, 0.5),
     ('horn.0', 182474, 0.59, 0.8, -12, 0.08), ('horn.1', 434878, 0.0, 0.45, -12, 0.05),
+    # what the materials are heard by (kits 25 on): each cut on its one hit. Named hit.* so no family of the game's own takes them in
+    ('hit.glass', 244238, 0.30, 0.55, -13, 0.12), ('hit.bits.0', 244238, 0.93, 0.48, -17, 0.1), ('hit.bits.1', 440773, 0.87, 0.70, -17, 0.15),
+    ('hit.crash', 237375, 0.40, 1.4, -9, 0.3), ('hit.panel', 151624, 0.0, 0.18, -14, 0.05), ('hit.block', 504626, 0.415, 0.24, -14, 0.06),
+    ('hit.body', 144113, 0.595, 0.35, -13, 0.1), ('hit.knock', 562189, 0.0, 0.25, -13, 0.06), ('hit.splinter', 536777, 0.17, 0.4, -13, 0.1),
+    ('hit.step', 437946, 31.36, 0.20, -18, 0.05),
     # voices: a man's grunts and shouts, the street's yelling and an argument, a woman's "what!"
     *[(f'grunt.{k}', 427972, t - 0.04, d + 0.12, -15, 0.06) for k, (t, d) in enumerate(
         [(0.57, .30), (1.97, .29), (3.24, .31), (4.37, .23), (5.64, .26), (6.83, .35), (8.13, .28), (9.21, .33)])],
@@ -93,6 +103,9 @@ SHOTS = [
     ('cast.0', 371313, 2.70, 0.32, -16, 0.08, 90), ('cast.1', 371313, 5.30, 0.33, -16, 0.08, 90), ('cast.2', 468861, 0.20, 0.7, -16, 0.15, 90),
     ('snap.0', 537084, 11.57, 0.31, -13, 0.12, 120), ('snap.1', 537084, 8.14, 0.35, -13, 0.15, 120), ('snap.2', 337668, 2.47, 0.27, -13, 0.08, 120),
     ('flop.0', 450830, 1.12, 0.19, -15, 0.06, 90), ('flop.1', 450830, 4.98, 0.26, -15, 0.08, 90), ('flop.2', 450830, 3.30, 0.19, -16, 0.08, 90), ('flop.3', 450830, 0.02, 0.18, -16, 0.06, 90),
+    # a train's wheel over a rail joint, one axle each; its doors as they meet and lock, and as they stop open
+    *[(f'joint.{k}', 720609, t, 0.17, -14, 0.09, 60) for k, t in enumerate([0.63, 0.86, 1.355, 1.60, 2.77, 2.98, 4.53, 4.745])],
+    ('raildoor.shut', 510932, 5.565, 0.60, -13, 0.2, 60), ('raildoor.open', 510932, 5.300, 0.20, -15, 0.08, 60),
 ]
 
 # ---- what each vehicle kind plays (wasm/accra-sim lib.rs M_*: sedan, hatch, SUV, pickup, trotro, truck, bus, okada):
@@ -106,6 +119,8 @@ ENGINES = [
     {'idle': ['lorry.idle'], 'drive': 'minibus.drive', 'pitch': 0.8, 'gain': 1.4},
     {'idle': ['bus.idle'], 'drive': 'minibus.drive', 'pitch': 0.75, 'gain': 1.3},
     {'idle': ['moto.idle'], 'drive': 'moto.drive', 'high': 'moto.high', 'pitch': 1.0, 'gain': 1.0},
+    # (a railcar's diesel: the coach's idle raised with the revs; the driving loop was recorded inside a bus, and dulls as it pulls)
+    {'idle': ['bus.idle'], 'pitch': 0.8, 'gain': 1.5},
 ]
 # what each one-shot kind (wasm/accra-audio layout.rs SH_*) draws from: its clips, and the other set it takes instead
 # (a heavy crash, a heavy clang, a woman's voice, a diesel's starter, a door opening)
@@ -114,7 +129,32 @@ SHOT_KITS = {
     6: ('scuffle', None), 7: ('grunt', None), 8: ('shout', 'what'), 9: ('argue', None), 10: ('grunt', None),
     11: ('clang.light', 'clang.heavy'), 12: ('wood', None), 13: ('leaves', None), 14: ('starter.car', 'starter.diesel'),
     15: ('door', 'dooropen'), 16: ('horn', None), 17: ('scuffle', None), 18: ('plop', None), 19: ('splash', 'plunge'),
-    20: ('cast', None), 21: ('snap', None), 22: ('flop', None),
+    20: ('cast', None), 21: ('snap', None), 22: ('flop', None), 23: ('airbrake', None),
+    # what a thing struck, dropped or broken is heard by, one a sound set (wasm/accra-phys/src/matter/table.rs SETS, from 24 on): its
+    # softer recordings, then its harder ones. Clips by name; many are stand-ins until the real thing is recorded (SETS `needs`)
+    # A pane's or a pot's softer ones are its pieces landing; a crash is heard from a vehicle alone, or by what it folds
+    25: (['hit.block'], ['hit.block']),  # masonry
+    26: (['hit.block'], ['hit.block']),  # stone
+    27: (['hit.bits.0', 'hit.bits.1'], ['glass.0']),  # ceramic
+    28: (['clang.light.0'], ['crash.light.0', 'clang.light.0']),  # sheet
+    29: (['clang.light.0'], ['clang.heavy.0']),  # steel
+    30: (['door.0'], ['crash.heavy.1']),  # container
+    31: (['hit.knock'], ['hit.splinter']),  # wood
+    32: (['hit.knock'], ['hit.splinter']),  # board
+    33: (['hit.bits.0', 'hit.bits.1'], ['hit.glass', 'glass.0']),  # glass
+    34: (['door.0'], ['door.0', 'hit.knock']),  # plastic
+    35: (['punch.1'], ['punch.1']),  # rubber, and anything full of water
+    36: (['leaves.0'], ['leaves.0']),  # cloth
+    37: (['hit.step'], ['hit.step']),  # card
+    38: (['punch.1'], ['punch.1']),  # produce
+    39: (['punch.1'], ['hit.body', 'punch.1']),  # flesh
+    40: (['scuffle.0', 'scuffle.2'], ['punch.1']),  # ground: a foot, a thing landing
+    41: (['scuffle.0'], ['punch.1']),  # sand
+    42: (['leaves.0'], ['leaves.1']),  # leaves
+    43: (['splash.0', 'splash.2', 'splash.4'], ['plunge.0', 'plunge.2', 'plunge.4']),  # water
+    44: (['hit.panel'], ['hit.crash']),  # car body
+    # a train's, from the far end so the sound sets have room to grow
+    46: (['raildoor.shut'], ['raildoor.open']), 47: ('joint', None),
 }
 
 
@@ -200,8 +240,11 @@ def main() -> None:
         parts += [y, gap]; at += len(y) + len(gap); used.add(sid)
     bank = np.concatenate(parts)
     names = [c['name'] for c in clips]
-    family = lambda f: [i for i, n in enumerate(names) if n == f or n.startswith(f + '.')]  # noqa: E731
-    engines = [{'idle': [names.index(n) for n in e['idle']], 'drive': names.index(e['drive']),
+    # (past the mixer's table a clip is silent without a word: CLIP_CAP in wasm/accra-audio bank.rs, src/sound/mixer.ts and mix.mjs)
+    assert len(clips) <= 192, f'{len(clips)} clips, room for 192'
+    # (a family by its name, or clips picked one by one)
+    family = lambda f: [names.index(n) for n in f] if isinstance(f, list) else [i for i, n in enumerate(names) if n == f or n.startswith(f + '.')]  # noqa: E731
+    engines = [{'idle': [names.index(n) for n in e['idle']], 'drive': names.index(e['drive']) if 'drive' in e else -1,
                 'high': names.index(e['high']) if 'high' in e else -1, 'pitch': e['pitch'], 'gain': e['gain']} for e in ENGINES]
     shots = {str(k): [family(a), family(b) if b else []] for k, (a, b) in SHOT_KITS.items()}
     OUT.mkdir(parents=True, exist_ok=True)

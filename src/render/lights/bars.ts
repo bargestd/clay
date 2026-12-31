@@ -3,16 +3,15 @@
 // blender/lib/beach.py hung them) given to the local lights as the landmark comes, taken back as it goes. The bulbs' glass
 // and its glow are the building's own. Lit at night; which of them light the picture, and how many, is the light system's
 // (Quality.lights). Nothing where there are none. A landmark the editor moved or hid takes its lights along (`refresh`).
-import { FLOOD, LAMPED, lampList, type LampRow } from '../../gen/landmarkLamps';
+import { LAMPED, lampList, type LampRow } from '../../gen/landmarkLamps';
 import type { LandmarkPlacement } from '../landmarks';
 import type { LocalLights } from './index';
-import { F_NIGHT, F_NO_GLOW, REC, kelvin, writeLight } from './records';
-
-const RAD = Math.PI / 180;
 
 export class BarLights {
   private readonly rows = new Map<string, Promise<LampRow[]>>();
   private readonly live = new Map<string, readonly [number, number]>();
+  /** the ones whose lamps somebody has edited: they are placed lights now (src/render/lights/gameLights.ts) */
+  theirs: (id: string) => boolean = () => false;
   constructor(private readonly lights: LocalLights, private readonly dataRoot: string, private readonly ground: (x: number, y: number) => number,
     private readonly placement: (id: string) => LandmarkPlacement | undefined) {}
 
@@ -31,15 +30,10 @@ export class BarLights {
     void this.rows.get(id)!.then((rows) => {
       if (this.live.get(id) !== at) return;
       const e = p ?? this.placement(id);
-      if (e?.hidden || !rows.length) { this.lights.set(`bars:${id}`, null); return; }
-      const [ax, ay] = at, dx = e?.dx ?? 0, dy = e?.dy ?? 0, c = Math.cos(e?.turn ?? 0), s = Math.sin(e?.turn ?? 0), sc = e?.scale ?? [1, 1, 1];
-      const dz = e ? this.ground(ax + dx, ay + dy) - this.ground(ax, ay) : 0, rgb = kelvin(3300), out = new Float32Array(rows.length * REC);
-      rows.forEach(([x, y, z, range, cd, radius = 0.05, heading, down = 0, colour, under = 0], i) => {
-        const u = (x - ax) * sc[0], v = (y - ay) * sc[2], h = (heading ?? 0) * RAD - (e?.turn ?? 0), q = Math.cos(down * RAD);
-        writeLight(out, i * REC, { x: ax + dx + u * c - v * s, y: z * sc[1] + dz, z: -(ay + dy + u * s + v * c), range, rgb: colour ? kelvin(colour) : rgb, cd, radius, under: under * sc[1], flags: F_NIGHT | F_NO_GLOW,
-          dir: heading == null ? undefined : [Math.sin(h) * q, -Math.sin(down * RAD), -Math.cos(h) * q], ...FLOOD });
-      });
-      this.lights.set(`bars:${id}`, out);
+      if (e?.hidden || !rows.length || this.theirs(id)) { this.lights.set(`bars:${id}`, null); return; }
+      const [ax, ay] = at, dx = e?.dx ?? 0, dy = e?.dy ?? 0, dz = e ? this.ground(ax + dx, ay + dy) - this.ground(ax, ay) : 0;
+      const flat = Float64Array.from(rows.flatMap(([x, y, z, range, cd, radius = 0.05, heading, down = 0, colour = 0, under = 0]) => [x, y, z, range, cd, radius, heading ?? NaN, down, colour, under]));
+      this.lights.set(`bars:${id}`, (m) => m.bar_lamps(flat, Float64Array.of(ax, ay, dx, dy, dz, e?.turn ?? 0, ...(e?.scale ?? [1, 1, 1]))));
     });
   }
 }

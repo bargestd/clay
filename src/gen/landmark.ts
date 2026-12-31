@@ -18,7 +18,7 @@
 // Here stay what both need, the looks and the scene (`landmarkScene`: the file's JSON, its nodes and their names), and
 // the TypeScript builder: for ?landmark=ts, a page or a tool without the kernel, and the proof that the two agree.
 import type { TerrainSampler } from './terrainSampler';
-import { BAR0, BAR_LAYERS, BAR_MIRROR, BAR_PAVER } from '../surface/bar';
+import { BAR0, BAR_LAYERS, BAR_MIRROR, BAR_PAVER, isBar, LEDGE } from '../surface/bar';
 import { POOL } from '../surface/pool';
 import { TH_COURSE } from '../surface/thatchSize';
 
@@ -41,13 +41,15 @@ export const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, sto
   // src/surface/pool.ts)
   pool: POOL,
   // (a terrace's paving slabs, src/surface/bar.ts BAR_PAVE: their wear is their width in 2 m)
-  paver: BAR_PAVER };
+  paver: BAR_PAVER,
+  // (stacked ledgestone, thin stones laid dry; its colour is a tint, 808080 as they are: src/surface/ledge.ts)
+  ledge: LEDGE };
 /** a painted mural's finish: 49 + its tile in the murals' atlas (src/render/heroMaterial.ts hMural) */
 const MURAL0 = 49, MURALS = 16;
 export const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
   precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], pitch: [0.95, 0], turf: [0.97, 0], lawn: [0.95, 0],
-  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8], gravel: [0.97, 0], soil: [0.97, 0], zinc: [0.46, 0.6], bamboo: [0.62, 0], thatch: [0.95, 0], mirror: [0.05, 1], pool: [0.05, 0], paver: [0.8, 0],
+  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8], gravel: [0.97, 0], soil: [0.97, 0], zinc: [0.46, 0.6], bamboo: [0.62, 0], thatch: [0.95, 0], mirror: [0.05, 1], pool: [0.05, 0], paver: [0.8, 0], ledge: [0.88, 0],
   glassy: [0.1, 0.2],                 // glazing drawn opaque (curtains behind it, frosted glass), as the authored streets' glassy
 };
 
@@ -73,7 +75,7 @@ export function parseLook(name: string): Look {
   if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, Math.round((1 - Number(p[3] ?? 100) / 100) * 255)] };
   const finish = p[1] in FIN ? p[1] : 'render';
   // (the beach bars' scans: their wear is the light they give off, none unless the model says so)
-  const scan = FIN[finish] >= BAR0;
+  const scan = isBar(FIN[finish]);
   let [r, m] = ROUGH[finish] ?? [0.72, 0];
   let w = scan ? 0 : 0.3;
   for (const t of p.slice(3)) {
@@ -83,6 +85,9 @@ export function parseLook(name: string): Look {
   return { glass: false, clear: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
 }
 
+/** stacked stone: its scan is in the thatch's arrays */
+export const isLedge = (l: Look): boolean => l.a === FIN.ledge && !l.glass && !l.clear;
+
 /** how a look's texture coordinates are had, as bits: 1, the model's own where it has them (a mural's, its tile's: glTF's
  *  v runs down the image, the shader's up; stone pitching's, metres along and up its bank, so the rubble runs on across
  *  the faces; thatch's, metres along a course and courses up the slope: src/surface/thatch.ts; the beach bars' scans, a
@@ -90,7 +95,7 @@ export function parseLook(name: string): Look {
  *  and y (zinc, bamboo, thatch); 4, in courses of thatch up it. (A glass keeps its reflection where the finish is) */
 export function uvRule(look: Look | undefined): number {
   const fin = look && !look.glass && !look.clear ? look.a : -1;
-  return ((fin >= MURAL0 && fin < MURAL0 + MURALS) || fin === FIN.pitch || fin === FIN.gravel || fin >= FIN.thatch ? 1 : 0)
+  return ((fin >= MURAL0 && fin < MURAL0 + MURALS) || fin === FIN.pitch || fin === FIN.gravel || (fin >= FIN.thatch && fin !== FIN.ledge) ? 1 : 0)
     | (fin >= FIN.zinc && fin <= FIN.thatch ? 2 : 0) | (fin === FIN.thatch ? 4 : 0);
 }
 
@@ -477,8 +482,8 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     const pos = read(def.attributes.POSITION, 'VEC3', true), nrm = read(def.attributes.NORMAL, 'VEC3', true);
     const how = uvRule(look), tex = how & 1 && def.attributes.TEXCOORD_0 !== undefined ? read(def.attributes.TEXCOORD_0, 'VEC2', true) : null;
     const slope = (how & 2) !== 0, up = how & 4 ? 1 / TH_COURSE : 1;
-    if (how & 4) thatch = true;
-    if (look && !look.glass && !look.clear && look.a >= BAR0) bar = true;
+    if (how & 4 || (look && isLedge(look))) thatch = true;
+    if (look && !look.glass && !look.clear && isBar(look.a)) bar = true;
     const n = pos.length / 3;
     if (nrm.length !== pos.length) throw new Error('glTF: positions and normals differ in count');
     if (V.length < n * 8) V = new Float32Array(n * 8);
@@ -533,7 +538,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     for (const p of prims) {
       // (a repeated part keeps the beach bars' texture coordinates its shape has; any other's are worked out where it
       // stands, in the vertex shader: src/render/heroMaterial.ts INSTANCED_WORLD)
-      const n = finish(p.def, null, 0, 0, 0, false, p.look.a >= BAR0 && !p.look.glass ? p.look : undefined), idx = index(p.def);
+      const n = finish(p.def, null, 0, 0, 0, false, isBar(p.look.a) && !p.look.glass ? p.look : undefined), idx = index(p.def);
       shapeOut.add(idx, idx ? idx.length : n, p.look);
     }
     const shape = shapeOut.part(s.look.glass);

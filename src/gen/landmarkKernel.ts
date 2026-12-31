@@ -5,9 +5,9 @@
 import genWasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
 import { GroundTerrain, Landmark, wasm_memory } from '../wasm/pkg/accra_gen.js';
 import { fractureKernel, initFractureKernel } from '../destruct/kernel';
-import { BAR0 } from '../surface/bar';
+import { isBar } from '../surface/bar';
 import { TH_COURSE } from '../surface/thatchSize';
-import { buildLandmark as buildInTs, landmarkScene, standing, uvRule, type LandmarkInstances, type LandmarkMesh, type LandmarkPart, type Look, type Obj, type Prim } from './landmark';
+import { buildLandmark as buildInTs, landmarkScene, standing, uvRule, type LandmarkInstances, type LandmarkMesh, type LandmarkPart, type Look, type Obj, type Prim, isLedge } from './landmark';
 import type { TerrainSampler } from './terrainSampler';
 
 let inTs = false;
@@ -59,12 +59,12 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     let g = 0;
     // (a group named mid*: a building on a steep slope, its walls run deep, stands on the mean ground under it)
     if (p.group) { g = groups.get(p.group) ?? 0; if (!g) { groups.set(p.group, g = groups.size + 1); mid.push(p.group.startsWith('mid') ? 1 : 0); } }
-    if (prim(p, p.look.glass ? 1 : p.look.clear ? 2 : 0, p.look, p.drape, g) & 4) thatch = true;
-    if (!p.look.glass && !p.look.clear && p.look.a >= BAR0) bar = true;
+    if (prim(p, p.look.glass ? 1 : p.look.clear ? 2 : 0, p.look, p.drape, g) & 4 || isLedge(p.look)) thatch = true;
+    if (!p.look.glass && !p.look.clear && isBar(p.look.a)) bar = true;
   }
   const stands = shapes.map((ps) => {
     const s = ps[0], how = standing(s.obj), first = prims.length / 13;
-    for (const p of ps) { const own = p.look.a >= BAR0 && !p.look.glass; if (own) bar = true; prim(p, 0, own ? p.look : undefined, false, 0); }
+    for (const p of ps) { const own = isBar(p.look.a) && !p.look.glass; if (own) bar = true; if (isLedge(p.look)) thatch = true; prim(p, 0, own ? p.look : undefined, false, 0); }
     const list = (name: string, type: string): number => (s.trs[name] !== undefined ? at(s.trs[name], type, true).at - binAt : -1);
     rows.push(first, ps.length, obj(s.obj), list('TRANSLATION', 'VEC3'), list('ROTATION', 'VEC4'), list('SCALE', 'VEC3'), copies(s), (how.perch ? 1 : 0) | (how.onTerrain ? 2 : 0));
     return { glass: s.look.glass, near: how.near && !s.look.glass };

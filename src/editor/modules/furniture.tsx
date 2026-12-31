@@ -27,7 +27,7 @@ import { carriedKind } from '../carry';
 import { blockRoadBits, loadedRoadBits } from '../blockData';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { PROP } from '../../render/props';
-import { LAMP_ANGLED, LAMP_SOLAR, LAMP_WHITE } from '../../render/streetLights';
+import { LAMP_ANGLED, LAMP_DEAD, LAMP_SOLAR, LAMP_WHITE } from '../../render/streetLights';
 import { CORNER, OVER } from '../../render/kit/poles';
 import { SIGN, type SignRec } from '../../render/signs/signs';
 import { junctionSigns } from '../../render/signs/roadside';
@@ -143,6 +143,8 @@ function roadEntity(key: string, j: number): EntityBase | null {
       style: ed.style ?? (v & LAMP_ANGLED ? 'angled' : 'curved'), heads: ed.heads ?? (t === PROP.streetlightDouble ? 2 : 1),
       solar: ed.solar ?? (t === PROP.streetlightSolar || (v & LAMP_SOLAR) !== 0), colour: ed.colour ?? (v & LAMP_WHITE ? 'white' : 'orange'),
       lookSet: !!(ed.style || ed.heads || ed.colour || ed.solar !== undefined),
+      // (works, or is dark at night: its road's share unless it is set)
+      works: ed.works ?? !(v & LAMP_DEAD), worksSet: ed.works !== undefined,
       // (its sign: src/render/ads/stands.ts)
       sign: ed.sign ?? null,
     });
@@ -170,6 +172,7 @@ function writeRoad(e: EntityBase): void {
   if (!near(x, Number(d.bx), 0.02) || !near(y, Number(d.by), 0.02)) { want.x = +x.toFixed(2); want.y = +y.toFixed(2); }
   if (d.hdSet || !angleNear(hd, Number(d.baseHd), 0.5)) want.hd = +hd.toFixed(1);
   lookOf(e, want);
+  if (isLamp(Number(d.type)) && d.worksSet) want.works = !!d.works;
   if (isLamp(Number(d.type)) && d.sign) want.sign = d.sign as FurnEdit['sign'];
   const blocks = host().worldEdits.data.blocks;
   if (JSON.stringify(blocks[key]?.furniture?.[j] ?? {}) === JSON.stringify(want)) return;

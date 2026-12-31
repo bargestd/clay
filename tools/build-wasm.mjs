@@ -54,7 +54,13 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wasm/accra-sim', 'src/wasm/sim', 'accra_sim'],
   veg: ['wasm/accra-veg', 'src/wasm/veg', 'accra_veg'], phys: ['wasm/accra-phys', 'src/wasm/phys', 'accra_phys'],
   audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'], grass: ['wasm/accra-grass', 'src/wasm/grass', 'accra_grass'], turf: ['wasm/accra-turf', 'src/wasm/turf', 'accra_turf'],
-  vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
+  // the core: the list of everything drawn and who sees it (the page, a call a frame: src/core/scene, docs/core)
+  core: ['wasm/accra-core', 'src/wasm/core', 'accra_core'],
+  vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'],
+  // the light bounced in a room: traced once in its worker, added up by how the lamps burn on the page (src/render/lights/bounce.ts)
+  bounce: ['wasm/accra-bounce', 'src/wasm/bounce', 'accra_bounce'],
+  // Chale City Mall made from its plan (src/mall)
+  mall: ['wasm/accra-mall', 'src/wasm/mall', 'accra_mall'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
   cracks: ['wasm/accra-cracks', 'src/wasm/cracks', 'accra_cracks'], trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
   rig: ['wasm/accra-rig', 'src/wasm/rig', 'accra_rig'], live: ['wasm/accra-live', 'src/wasm/live', 'accra_live'],
   hair: ['wasm/accra-hair', 'src/wasm/hair', 'accra_hair'],

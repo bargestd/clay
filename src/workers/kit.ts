@@ -132,7 +132,10 @@ export class Kit {
     }
     this.going = null;
     // (a floor higher than the ground is kept; under the ground, or none given: on it)
-    const y = at.y === null || (Number.isFinite(h) && at.y < h) ? (Number.isFinite(h) ? h : 2) : at.y;
+    // (a floor under a roof, where one is asked for: the ground there is the roof. As far down as a storey for a game saved in a lift; else within a metre: a
+    // click on a building's wall is not a place inside it)
+    const f = at.y !== null && Number.isFinite(h) && at.y < h ? g.floor_under(at.x, at.y, at.z, go.state ? 7 : 1) : NaN;
+    const y = Number.isFinite(f) ? f : at.y === null || (Number.isFinite(h) && at.y < h) ? (Number.isFinite(h) ? h : 2) : at.y;
     g.player_spawn(at.x, y + 0.02, at.z, at.heading);
     const s = go.state, missing: string[] = [];
     if (s) {

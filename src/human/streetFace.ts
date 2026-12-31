@@ -91,7 +91,8 @@ float chmBlinkProfile(float u) {
 float chmBlink(float t, uint seed) {
 	int k = int(floor(t / 5.0));
 	float w = 0.0;
-	for (int j = k - 1; j <= k; j++) {
+	for (int i = 0; i < 2; i++) {
+		int j = k - 1 + i;
 		float at = float(j) * 5.0 + chmUnit(seed ^ (uint(j) * 0x9e3779b9u)) * 4.5;
 		w = max(w, chmBlinkProfile(t - at));
 	}

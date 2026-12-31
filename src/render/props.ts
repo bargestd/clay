@@ -3,13 +3,14 @@
 // reference pass). Model space: Y up, front = -Z (the pipeline heading), so rotation.y = -heading.
 // Vertex attributes: colour, aTint (1 = takes the instance colour: container paint, ad panels, umbrellas) and
 // aGlow (1 = lamp, emissive at night).
+import { LAMP_DEAD } from './streetLights';
 import * as THREE from 'three';
 import { hash32 } from '../core/hash';
 import { SHOP_COLOURS } from '../core/shopColours';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { broken } from '../game/broken';
 import { DECK, STAND, STAND_H, STAND_PAIR, standScale } from '../gen/stands';
-import { viewCull } from './viewCull';
+import { CopyStore } from '../core/scene/copies';
 
 /** a leant pole's lean (src/game/broken.ts leanAt), and its turn about the foot: about the level axis across the way
  *  its top went (up x that way, in three's axes: the way is east dx, north dy) */
@@ -558,7 +559,6 @@ const PAL = {
   shop: SHOP_COLOURS as readonly number[],
 };
 
-interface ModelDef { key: number; geom: THREE.BufferGeometry }
 
 /** (type, variant) -> model key */
 function modelKey(type: number, variant: number): number {
@@ -579,26 +579,19 @@ export function propPart(type: number): PropPart {
   return type >= PROP.tank ? 'building' : 'street';
 }
 
+const UP = new THREE.Vector3(0, 1, 0), AT = new THREE.Vector3(), SIZE = new THREE.Vector3(), TURN = new THREE.Quaternion(), M4 = new THREE.Matrix4(), COL = new THREE.Color();
+
 export class Props {
-  private readonly meshes = new Map<number, THREE.InstancedMesh>();
+  private readonly store = new CopyStore('street and roof props', { own: 3, whole: true });
+  private readonly models = new Map<number, { geometry: THREE.BufferGeometry; mesh: number }>();
   private readonly chunks = new Map<number, Float32Array>();
-  private dirty = false;
+  /** the props drawn here each chunk holds */
+  private readonly held = new Map<number, number>();
   readonly material: THREE.MeshStandardMaterial;
   /** the props the chunks hold (drawn or not) */
   count = 0;
-  /** of those, the ones in the instance buffers now: the view's choice (Quality.viewCull) */
-  drawn = 0;
-  /** every held prop ready to draw (records()): its mesh key, matrix, colour, sphere in three's axes (x, y, z, r) */
-  private recKey = new Int32Array(0);
-  private recM = new Float32Array(0);
-  private recC = new Float32Array(0);
-  private recS = new Float32Array(0);
-  private recN = 0;
-  /** held props per mesh key */
-  private totals = new Map<number, number>();
-  private readonly fillCount = new Map<number, number>();
-  /** the view's version the buffers were chosen for */
-  private cullVersion = -1;
+  /** of those, the ones in the lists now: the view's choice (Quality.viewCull) */
+  get drawn(): number { return this.store.counts([...this.models.values()].map((m) => m.mesh)); }
   /** the parts hidden from the view (setShown): their meshes are not drawn (and made so when they grow) */
   private readonly hidden = new Set<PropPart>();
   /** High and Ultra (Quality.streetPoles): the street lights are the kit's models (src/render/streetLights.ts), handed
@@ -640,10 +633,10 @@ export class Props {
     this.poleLines = p;
     for (const [k, arr] of this.chunks) p.setCity(k, arr);
     p.setCityShown(!this.hidden.has('poles'));
-    this.dirty = true;
+    this.again();
   }
 
-  constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
+  constructor(scene: THREE.Scene, shared: SharedUniforms) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
     this.material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uNight: shared.uNight }, streetLightUniforms(shared));
@@ -660,7 +653,11 @@ export class Props {
           #ifdef USE_INSTANCING_COLOR
             vColor.rgb *= mix(vec3(1.0), instanceColor, aTint);
           #endif
-          vGlow = aGlow;`);
+          vGlow = aGlow;
+          #ifdef USE_INSTANCING_COLOR
+            // (a street light that does not work: its colour black, which only its lens reads)
+            vGlow *= step(1e-4, instanceColor.r + instanceColor.g + instanceColor.b);
+          #endif`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying float vGlow;\nvarying vec3 vPW;\n${STREETLIGHT_GLSL}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -685,17 +682,19 @@ export class Props {
       ...[0, 1, 2, 3].flatMap((k): [number, number, Model][] => [[PROP.tankStand, k, standModel(k, false)], [PROP.tankStand2, k, standModel(k, true)]]),
     ];
     for (const [type, variant, model] of defs) {
-      const def: ModelDef = { key: modelKey(type, variant), geom: model.geometry() };
-      this.meshes.set(def.key, this.makeMesh(def.key, def.geom, 64));
+      const k = modelKey(type, variant), geometry = model.geometry(), mesh = this.store.mesh({ geometry, material: this.material, name: 'props', casts: true, own: { color: [0, 3] } });
+      geometry.computeBoundingSphere(); const { center: c, radius: r } = geometry.boundingSphere!;
+      this.models.set(k, { geometry, mesh }); this.store.kind(k, { levels: [[mesh, Infinity]], lift: c.y, ball: r + Math.abs(c.y) + Math.hypot(c.x, c.z), high: r * 2 });
     }
-    // (what the game knocks loose is left out where it stood: src/game/broken.ts)
-    broken.onChange(() => { this.dirty = true; });
+    scene.add(this.store.group);
+    // (what the game knocks loose is left out where it stood, a pole it leant over leans: src/game/broken.ts)
+    broken.onChange(() => { for (const [k, a] of this.chunks) for (let i = 0; i < a.length; i += 6) if ((a[i + 1] - broken.lastX) ** 2 + (a[i + 2] - broken.lastY) ** 2 < 0.36) { this.lay(k, a); break; } });
   }
 
   /** a mesh of one model, for the game's loose furniture (src/game/draw.ts): its geometry and material shared */
   debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
     // (a ramp's sign knocked down comes back from the physics as a speed sign of its own variant: src/gen/collide.ts)
-    const m = this.meshes.get(type === PROP.speedSign && variant === RAMP_SIGN_VAR ? modelKey(PROP.rampSign, 0) : modelKey(type, variant));
+    const m = this.models.get(type === PROP.speedSign && variant === RAMP_SIGN_VAR ? modelKey(PROP.rampSign, 0) : modelKey(type, variant));
     if (!m) return null;
     const d = new THREE.InstancedMesh(m.geometry, this.material, cap);
     d.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -706,23 +705,10 @@ export class Props {
     return d;
   }
 
-  private makeMesh(key: number, geom: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(geom, this.material, capacity);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
-    m.count = 0;
-    m.frustumCulled = false;      // instances span the whole LOD0 disc
-    m.matrixAutoUpdate = false;
-    m.name = 'props';
-    m.visible = !this.hidden.has(propPart(key >> 2));
-    this.scene.add(m);
-    return m;
-  }
-
   /** Draw a part's props or not (the editor's Layers eye): its models' meshes shown or hidden, on a click, never a frame. */
   setShown(part: PropPart, on: boolean): void {
     if (on) this.hidden.delete(part); else this.hidden.add(part);
-    for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
+    for (const [k, m] of this.models) if (propPart(k >> 2) === part) this.store.showMesh(m.mesh, on);
     if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); this.ads?.setShown(on); }
     if (part === 'building') { this.shopGates?.setShown(on); this.tanks?.setShown(on); this.ac?.setShown(on); this.carports?.setShown(on); this.aerials?.setShown(on); this.bins?.setShown(on); }
     if (part === 'poles') this.poleLines?.setCityShown(on);
@@ -731,7 +717,7 @@ export class Props {
   /** the props of a part held (drawn or not: the view chooses which are in the buffers) */
   countOf(part: PropPart): number {
     let n = 0;
-    for (const [k, t] of this.totals) if (propPart(k >> 2) === part) n += t;
+    for (const a of this.chunks.values()) for (let i = 0; i < a.length; i += 6) if (propPart(a[i]) === part && this.mine(a[i])) n++;
     if (part === 'poles' && this.poleLines) n += this.poleLines.cityCount;
     return n;
   }
@@ -751,129 +737,59 @@ export class Props {
     this.carports?.set(chunkKey, props);
     this.trade?.setFronts(chunkKey, props);
     this.poleLines?.setCity(chunkKey, props);
-    if (props && props.length) this.chunks.set(chunkKey, props);
-    else if (!this.chunks.delete(chunkKey)) return;
-    this.dirty = true;
+    if (props?.length) { this.chunks.set(chunkKey, props); this.lay(chunkKey, props); }
+    else if (this.chunks.delete(chunkKey)) { this.count -= this.held.get(chunkKey) ?? 0; this.held.delete(chunkKey); this.store.set(chunkKey, null); }
   }
 
-  /** Rebuild the instance buffers after chunk changes, and choose again which instances are drawn when the view has
-   *  changed (Quality.viewCull; call once per frame). A chunk change makes every record ready to draw (matrix, colour,
-   *  sphere); the view's choice then copies the kept ones into the buffers, so a turn costs a loop and a copy. */
-  update(): void {
-    if (this.dirty) this.records();
-    else if (this.cullVersion === viewCull.version) return;
-    this.cullVersion = viewCull.version;
-    const fill = this.fillCount;
-    fill.clear();
-    const key = this.recKey, M = this.recM, C = this.recC, S = this.recS;
-    let drawn = 0;
-    for (let r = 0; r < this.recN; r++) {
-      // (a prop casts in the first cascades when shadowProps is on: its height, so its shadow's reach is kept too)
-      const s4 = r * 4, rad = S[s4 + 3];
-      if (!viewCull.keeps(S[s4], S[s4 + 1], S[s4 + 2], rad, rad * 2)) continue;
-      const k = key[r], mesh = this.meshes.get(k);
-      if (!mesh) continue;
-      const n = fill.get(k) ?? 0;
-      fill.set(k, n + 1);
-      (mesh.instanceMatrix.array as Float32Array).set(M.subarray(r * 16, r * 16 + 16), n * 16);
-      if (mesh.instanceColor) (mesh.instanceColor.array as Float32Array).set(C.subarray(r * 3, r * 3 + 3), n * 3);
-      drawn++;
-    }
-    for (const [k, mesh] of this.meshes) {
-      const n = fill.get(k) ?? 0;
-      mesh.count = n;
-      if (!n) continue;
-      // (only the part in use goes to the GPU)
-      mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, n * 16); mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, n * 3); mesh.instanceColor.needsUpdate = true; }
-    }
-    this.drawn = drawn;
-  }
-
-  /** every prop the chunks hold, ready to draw: its mesh, matrix, colour and sphere (three's axes) */
-  private records(): void {
-    this.dirty = false;
-    const counts = new Map<number, number>();
+  /** whether a type is drawn here: some have models of their own elsewhere on this preset */
+  private mine(t: number): boolean {
     const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters, tanks = !!this.tanks, ac = !!this.ac, ads = !!this.ads;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
     const poles = !!this.poleLines;
     // (a speed ramp and a hump are laid in the roads' own materials, with the street detail: src/gen/roads.ts speedTable,
     // speedHump; a ramp's sign by the road signs, or nowhere with Quality.rampSigns off)
     const ramps = this.rampSigns;
-    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || t === PROP.carport || t === PROP.aerial || (t >= PROP.bin && t <= PROP.litter) || (tanks && (t === PROP.tank || t === PROP.tankStand || t === PROP.tankStand2)) || (ac && (t === PROP.acWall || t === PROP.acRoof))
+    return !(t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || t === PROP.carport || t === PROP.aerial || (t >= PROP.bin && t <= PROP.litter) || (tanks && (t === PROP.tank || t === PROP.tankStand || t === PROP.tankStand2)) || (ac && (t === PROP.acWall || t === PROP.acRoof))
       || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps))
-      || (ads && (t === PROP.billboardLarge || t === PROP.billboardMedium)) || t === PROP.lampSign || t === PROP.shopFront;
-    let total = 0;
-    for (const arr of this.chunks.values()) {
-      for (let i = 0; i < arr.length; i += 6) {
-        if (drawnElsewhere(arr[i]) || broken.near(arr[i + 1], arr[i + 2])) continue;
-        const k = modelKey(arr[i], arr[i + 5]);
-        if (!this.meshes.has(k)) continue;
-        counts.set(k, (counts.get(k) ?? 0) + 1);
-        total++;
-      }
+      || (ads && (t === PROP.billboardLarge || t === PROP.billboardMedium)) || t === PROP.lampSign || t === PROP.shopFront);
+  }
+  /** every chunk's props laid again (who draws what has changed) */
+  private again(): void { for (const [k, a] of this.chunks) this.lay(k, a); }
+
+  /** a chunk's props into the store: each one's matrix, colour and model */
+  private lay(chunk: number, arr: Float32Array): void {
+    let n = 0;
+    for (let i = 0; i < arr.length; i += 6) {
+      const type = arr[i], x = arr[i + 1], y = arr[i + 2], z = arr[i + 3], head = arr[i + 4], variant = arr[i + 5];
+      if (!this.mine(type) || broken.near(x, y)) continue;
+      const k = modelKey(type, variant); if (!this.models.has(k)) continue;
+      const hsh = hash32((Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(y * 10), 19349663)) >>> 0), s = SIZE.set(1, 1, 1), q = TURN, col = COL;
+      if (type === PROP.speedBump) s.x = Math.max(3, variant / 10);
+      if (type === PROP.palm) s.setScalar(0.8 + 0.12 * (variant & 3));
+      if (type === PROP.awning || type === PROP.sign) s.x = Math.max(0.8, (variant & 63) / 10);
+      if (type === PROP.bulkhead && variant === 1) s.set(1.5, 1.15, 1.35);
+      // (a tank's size in its variant's bits 2 to 5, its look in 0 and 1: src/render/roofTanks.ts)
+      if (type === PROP.tank) s.setScalar(1 + ((variant >> 2) & 15) * 0.01);
+      const stand = type === PROP.tankStand || type === PROP.tankStand2;
+      if (stand) s.y = standScale(variant);
+      q.setFromAxisAngle(UP, -head);
+      // (a utility pole the game leant over: turned about its foot, its top the way it went: src/game/broken.ts)
+      if ((type === PROP.utilityPole || type === PROP.utilityPoleLamp) && broken.leanAt(x, y, LEAN)) q.premultiply(leanOf(LEAN));
+      AT.set(x, z, -y);
+      M4.compose(AT, q, s);
+      const pal = type === PROP.kioskContainer ? PAL.container : type === PROP.kioskSmall ? PAL.kiosk
+        : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads
+        : type === PROP.awning || type === PROP.sign ? PAL.shop : null;
+      if (type === PROP.tank) col.setHex(TANK_FAR[Math.min(2, variant & 3)]);
+      else if (stand) standColour(variant, col);
+      else if (type <= PROP.streetlightSolar && variant & LAMP_DEAD) col.setHex(0);
+      else col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
+      this.store.putWhole(M4.elements, 0, k, col.r, col.g, col.b); n++;
     }
-    for (const [k, mesh] of this.meshes) {
-      const need = counts.get(k) ?? 0;
-      if (need > mesh.instanceMatrix.count) {
-        this.scene.remove(mesh);
-        mesh.dispose();
-        this.meshes.set(k, this.makeMesh(k, mesh.geometry, Math.ceil(need * 1.5)));
-      }
-    }
-    this.totals = counts;
-    if (this.recKey.length < total) {
-      const cap = Math.ceil(total * 1.5);
-      this.recKey = new Int32Array(cap); this.recM = new Float32Array(cap * 16); this.recC = new Float32Array(cap * 3); this.recS = new Float32Array(cap * 4);
-    }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
-    const up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3();
-    let r = 0;
-    for (const arr of this.chunks.values()) {
-      for (let i = 0; i < arr.length; i += 6) {
-        const type = arr[i], x = arr[i + 1], y = arr[i + 2], z = arr[i + 3], head = arr[i + 4], variant = arr[i + 5];
-        if (drawnElsewhere(type) || broken.near(x, y)) continue;
-        const k = modelKey(type, variant);
-        const mesh = this.meshes.get(k);
-        if (!mesh) continue;
-        const hsh = hash32((Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(y * 10), 19349663)) >>> 0);
-        s.set(1, 1, 1);
-        if (type === PROP.speedBump) s.x = Math.max(3, variant / 10);
-        if (type === PROP.palm) s.setScalar(0.8 + 0.12 * (variant & 3));
-        if (type === PROP.awning || type === PROP.sign) s.x = Math.max(0.8, (variant & 63) / 10);
-        if (type === PROP.bulkhead && variant === 1) s.set(1.5, 1.15, 1.35);
-        // (a tank's size in its variant's bits 2 to 5, its look in 0 and 1: src/render/roofTanks.ts)
-        if (type === PROP.tank) s.setScalar(1 + ((variant >> 2) & 15) * 0.01);
-        const stand = type === PROP.tankStand || type === PROP.tankStand2;
-        if (stand) s.y = standScale(variant);
-        q.setFromAxisAngle(up, -head);
-        // (a utility pole the game leant over: turned about its foot, its top the way it went: src/game/broken.ts)
-        if ((type === PROP.utilityPole || type === PROP.utilityPoleLamp) && broken.leanAt(x, y, LEAN)) q.premultiply(leanOf(LEAN));
-        p.set(x, z, -y);
-        m4.compose(p, q, s);
-        m4.toArray(this.recM, r * 16);
-        const pal = type === PROP.kioskContainer ? PAL.container : type === PROP.kioskSmall ? PAL.kiosk
-          : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads
-          : type === PROP.awning || type === PROP.sign ? PAL.shop : null;
-        if (type === PROP.tank) col.setHex(TANK_FAR[Math.min(2, variant & 3)]);
-        else if (stand) standColour(variant, col);
-        else col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
-        col.toArray(this.recC, r * 3);
-        // the model's sphere where it stands (for the view's choice)
-        const g = mesh.geometry;
-        if (!g.boundingSphere) g.computeBoundingSphere();
-        c.copy(g.boundingSphere!.center).applyMatrix4(m4);
-        this.recS[r * 4] = c.x; this.recS[r * 4 + 1] = c.y; this.recS[r * 4 + 2] = c.z;
-        this.recS[r * 4 + 3] = g.boundingSphere!.radius * Math.max(s.x, s.y, s.z);
-        this.recKey[r] = k;
-        r++;
-      }
-    }
-    this.recN = r;
-    this.count = r;
+    this.count += n - (this.held.get(chunk) ?? 0); this.held.set(chunk, n); this.store.end(chunk);
   }
 
-  get drawCalls(): number { let n = 0; for (const m of this.meshes.values()) if (m.count) n++; return n; }
+  get drawCalls(): number { return this.store.draws; }
 
   /** the furniture drawn nearest (x, y) within `r` m whose type `match` takes, as it is drawn (its type, heading and
    *  variant: a street light's facing and look as the generators made them), or null: the editor's, on a pick */

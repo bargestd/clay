@@ -47,7 +47,7 @@ renderer.capabilities.maxTextures = renderer.getContext().getParameter(renderer.
 renderer.setPixelRatio(Number(params.get('dpr')) || Math.min(devicePixelRatio, q.pixelRatioCap));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 setFade(q.fade, q.splatFar); setAntiTile(q.antiTile);
-const lights = LocalLights.install(renderer, q);
+const lights = LocalLights.install(renderer, q, true);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.3, 90000), orbit = new OrbitControls(camera, canvas);
 orbit.maxPolarAngle = Math.PI * 0.97; orbit.zoomToCursor = true;
 const blank = new THREE.DataArrayTexture(new Uint8Array(8), 1, 1, 2);
@@ -344,7 +344,7 @@ function draw(dt: number): void {
   viewCull.update(camera, q.shadowCascades > 0 ? (lighting?.sun.position ?? null) : null);
   grid.update(camera, renderer);
   lights?.frame(camera, state.night, 0, 3);
-  if (lighting) { lighting.update(agl); lighting.render(dt); } else { lights?.bind(true); mainCull.begin(); renderer.render(scene, camera); mainCull.end(); lights?.bind(false); }
+  if (lighting) { lighting.update(agl); lighting.render(dt); } else { lights?.bind(true); mainCull.begin(scene, camera); renderer.render(scene, camera); mainCull.end(); lights?.bind(false); }
 }
 function size(): void {
   if (!ui) { canvas.style.right = '0'; canvas.style.width = '100%'; }

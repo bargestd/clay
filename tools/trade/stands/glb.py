@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-T = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+T = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 N = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
 
@@ -26,7 +26,9 @@ def load(path):
         o = o0 + v.get('byteOffset', 0) + a.get('byteOffset', 0)
         raw = np.frombuffer(b, np.uint8, (a['count'] - 1) * st + d.itemsize * c, o)
         ix = np.arange(a['count'])[:, None] * st + np.arange(d.itemsize * c)
-        return np.frombuffer(raw[ix].tobytes(), d).reshape(-1, c)
+        got = np.frombuffer(raw[ix].tobytes(), d).reshape(-1, c)
+        # (whole numbers that stand for parts of one: KHR_mesh_quantization)
+        return np.maximum(got / np.iinfo(d).max, -1) if a.get('normalized') and d.kind in 'iu' else got
 
     def pic(k):
         v = j['bufferViews'][j['images'][k]['bufferView']]
@@ -54,7 +56,7 @@ def load(path):
                 nn = acc(at['NORMAL']).astype(np.float64) @ np.linalg.inv(M[:3, :3])
                 nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-12)
                 uv = acc(at['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in at else np.zeros((len(P), 2))
-                i = acc(p['indices']).reshape(-1).astype(np.int64).reshape(-1, 3)
+                i = (acc(p['indices']).reshape(-1).astype(np.int64) if 'indices' in p else np.arange(len(acc(p['attributes']['POSITION'])))).reshape(-1, 3)
                 out.append((x.get('name'), x['mesh'], p.get('material', 0), P[i], nn[i], uv[i]))
         for c in x.get('children', []):
             walk(c, M)
