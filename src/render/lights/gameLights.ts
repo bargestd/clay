@@ -94,13 +94,13 @@ export class GameLights {
 
   /** The copies in the city whose models carry lights, where each stands now: after models were built, moved or taken away. `moved`: one of them as
    *  it is being dragged */
-  derive(moved?: AssetPlace): void {
+  derive(moved?: AssetPlace | ReadonlyMap<string, AssetPlace>): void {
     const { book } = this, out: LitEntity[] = [];
     if (Object.keys(book.models).length) {
       if (this.assets) {
         const all = this.assets.placed as AssetPlace[];
         for (const o of this.assets.now?.(all) ?? all) {
-          const p = moved?.id === o.id ? moved : o, model = modelIdOf(p);
+          const p = (moved instanceof Map ? moved.get(o.id) : (moved as AssetPlace | undefined)?.id === o.id ? moved as AssetPlace : null) ?? o, model = modelIdOf(p);
           if (p.hidden || p.id === this.inHand || !book.models[model] || !this.assets.standsBy(p, M)) continue;
           M.decompose(P, Q, S);
           out.push({ id: p.id, model, at_m: mapOf(P), turn_deg: -(E.setFromQuaternion(Q, 'YXZ').y * 180) / Math.PI, ...sized(S.x, S.z, S.y), changes: structuredClone(p.lights ?? {}) });
@@ -146,6 +146,8 @@ export class GameLights {
     const s = book.save();
     if (s.lights.length || Object.keys(s.models).length) data.lights = { version: 1, lights: s.lights, models: s.models }; else delete data.lights;
   }
+  /** what scripts changed of the lights (null: nothing any more) */
+  play(now: LightBook['playing']): void { this.book.playing = now; this.feed(); }
   private feed(): void {
     if (this.due) return;
     this.due = true;

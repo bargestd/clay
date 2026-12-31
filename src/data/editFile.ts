@@ -20,7 +20,7 @@ export const editing = { by: 'me', step: 0, label: '' };
 export type Part = readonly string[];
 
 // (no crypto on a page that is not localhost or https: such a page cannot save, and is told so)
-const versionOf = async (text: string): Promise<string> => !crypto.subtle ? '?' :
+export const versionOf = async (text: string): Promise<string> => !crypto.subtle ? '?' :
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const bare = (o: object): Record<string, unknown> => { const { savedAt: _, ...rest } = o as Record<string, unknown>; return rest; };
 const list = (text: string): Change[] => JSON.parse(text) as Change[];

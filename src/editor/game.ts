@@ -13,6 +13,8 @@ export interface EditorGame {
   /** it can be played: Play, the game's camera and sound, and the graphs, tables and panels behind it. (Those are the city's own files as
    *  yet: a project without them must not open them, or it would write the city's) */
   plays: boolean;
+  /** its things and blocks can have scripts, and Play runs them where it stands (src/editor/scripts) */
+  scripts?: boolean;
   /** the tools it has (their ids; one of several kinds by its base), or null: every one there is */
   tools: ReadonlySet<string> | null;
   /** its rows, tools and panes put in (src/editor/accra.ts registerAccra), once */

@@ -159,6 +159,8 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.boat && typeof d.boat === 'object') r.boat = d.boat as AssetPlace['boat'];
   // (what this copy changes of its model's lights: src/render/lights/gameLights.ts)
   if (d.lights && typeof d.lights === 'object' && Object.keys(d.lights).length) r.lights = d.lights as AssetPlace['lights'];
+  // (the project's scripts on it: src/editor/scripts)
+  if (Array.isArray(d.scripts) && d.scripts.length) r.scripts = d.scripts as AssetPlace['scripts'];
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -170,7 +172,7 @@ export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBas
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
     data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}),
-      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.lights ? { lights: r.lights } : {}), ...(r.ad ? { ad: r.ad } : {}), ...(r.waste ? { waste: r.waste } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}), ...(r.boat ? { boat: r.boat } : {}) },
+      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.lights ? { lights: r.lights } : {}), ...(r.scripts ? { scripts: r.scripts } : {}), ...(r.ad ? { ad: r.ad } : {}), ...(r.waste ? { waste: r.waste } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}), ...(r.boat ? { boat: r.boat } : {}) },
   });
 }
 
@@ -323,8 +325,8 @@ export function applyAsset(e: EntityBase, prev: EntityBase | undefined): void {
   const was = placements.get(r.id);
   if (was && JSON.stringify(was) === JSON.stringify(r)) return;
   placements.set(r.id, r);
-  // (only its lights: nothing of its model is built again)
-  if (was && JSON.stringify({ ...was, lights: 0 }) === JSON.stringify({ ...r, lights: 0 })) {
+  // (only its lights or its scripts: nothing of its model is built again)
+  if (was && JSON.stringify({ ...was, lights: 0, scripts: 0 }) === JSON.stringify({ ...r, lights: 0, scripts: 0 })) {
     const d = host().worldEdits.data, i = d.assets?.findIndex((p) => p.id === r.id) ?? -1;
     if (i >= 0) d.assets![i] = r;
     const p = drawer?.placed.find((x) => x.id === r.id);

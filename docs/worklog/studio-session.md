@@ -124,9 +124,21 @@ Next: step 8, scripts on blocks.
 
 ## Roles for any team
 
-There is no owner any more: viewer, builder, admin, super admin, as many of each as a team likes, changed from People under Share. Whoever is at the machine itself is a super admin nobody can take out. Admins and super admins will add scripts, builders use them. The website and its docs are step 11 of the plan (D12).
+The roles are viewer, builder, admin and owner, as many of each as a team likes, changed from People under Share. Whoever is at the machine itself is an owner nobody can take out. Admins and owners will add scripts, builders use them. The website and its docs are step 11 of the plan (D12).
 
 ## Step 8, scripts: where they are kept
 
-A project's scripts are files in its `scripts` folder, read by everybody in it and written by admins and super admins only; the host decides that before a request is read (`for_guests`), and never saves one over a version somebody else changed. Proof: `tools/host/livecheck.mjs`.
-Not built yet: running them, putting one on a thing or a block, Play in a project of your own (which has none today), a window to write them in, and the page that teaches them.
+A project's scripts are files in its `scripts` folder, read by everybody in it and written by admins and owners only; the host decides that before a request is read (`for_guests`), and never saves one over a version somebody else changed. Proof: `tools/host/livecheck.mjs`.
+
+## Step 8, scripts: running them
+
+- `public/clay`: what a script imports (`script.js`), all it can do (`script.d.ts`) and the guide (`scripts.md`). The window shows those same two texts, and the website will take them from there.
+- `src/script`: reading and keeping scripts (`files.ts`), and running them (`run.ts`), which knows nothing of the editor. `src/editor/scripts`: Play, the Scripts window, and the Scripts parts of Properties for a placed thing and for the floor's blocks.
+- Drawn by what was there: `placedAssets.moveAll` moves the instances of what a script changed, and the lights' book takes a script's values over its own while it plays (`LightBook.playing`).
+- Reused: the document windows and list of the engine tables, the Properties items, the faults list, the host's file watch, the lights' `derive`.
+- Found and fixed on the way: the space bar could not be typed in any large text box (the camera took it, `src/camera/freecam.ts`); Reset on the floor would have taken its blocks and scripts away.
+- Proof: `tools/editor/scriptcheck.mjs`; two people in `togethercheck.mjs`; the dev server and the host alike in `samecheck.mjs`.
+- A thousand things moved in one frame take 0.4 ms of the page's time, on this machine. Nothing runs while nothing plays. The frame rate with many scripts was not measured.
+
+TypeScript left: it runs people's own JavaScript, so it cannot be Rust; the window; who is near, ten times a second over the scripts that ask.
+Next: step 9, plugins.

@@ -185,6 +185,8 @@ export class LightBook {
   roads: Record<string, LampRoad> = {};
   /** only these are lit (the editor's Solo); empty: all */
   solo: string[] = [];
+  /** while scripts run (src/script/run.ts): what they changed of a light, shown and never kept */
+  playing: ReadonlyMap<string, { off?: boolean; power?: number; colour?: string }> | null = null;
   private readonly past: string[] = [];
   private readonly ahead: string[] = [];
   private readonly planes = new Map<string, { of: string; plane: [number, number, number, number] | null }>();
@@ -384,7 +386,8 @@ export class LightBook {
   forgetPlanes(): void { this.planes.clear(); }
   /** the lights shown as wasm takes them (accra-lights placed.rs DEF) */
   defs(): Float32Array {
-    const on = this.all().filter((l) => !l.hidden && l.lumens > 0 && !this.dead(l.id) && (!this.solo.length || this.solo.includes(l.id)));
+    const now = this.playing, all = now ? this.all().map((l) => { const c = now.get(l.id); return c ? { ...l, hidden: l.hidden || !!c.off, lumens: l.lumens * (c.power ?? 1), colour: c.colour || l.colour } : l; }) : this.all();
+    const on = all.filter((l) => !l.hidden && l.lumens > 0 && !this.dead(l.id) && (!this.solo.length || this.solo.includes(l.id)));
     const out = new Float32Array(on.length * DEF), areas = new Map<string, number>([['', 0]]);
     on.forEach((l, i) => {
       const c = /^#[0-9a-f]{6}$/i.test(l.colour) ? [1, 3, 5].map((k) => parseInt(l.colour.slice(k, k + 2), 16) / 255) : [-1, 0, 0], p = this.plane(l);

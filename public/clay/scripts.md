@@ -1,0 +1,108 @@
+# Scripts
+
+A script makes something in your project do something: a door that opens when you come near, a lamp that flickers, a stall that shuts at night. It is a small file of JavaScript, kept in your project's `scripts` folder.
+
+## Your first one
+
+1. Open **+ ▸ Scripts**, press **+** in the list and call it `spin`. It starts as this:
+
+```js spin.js
+import { Script, prop } from 'clay/script';
+
+export default class Spin extends Script {
+  static props = { speed: prop.number(45, { min: -360, max: 360, unit: 'degrees a second' }) };
+
+  update(dt) {
+    this.thing.turn += this.props.speed * dt;
+  }
+}
+```
+
+2. Save it (Ctrl or ⌘ S).
+3. Place something, pick it, and under **Properties ▸ Scripts** choose `spin`.
+4. Press **Play**. It turns. Change its speed under Properties while it plays, or change the script and save: both show at once.
+5. Press **Stop**. Everything goes back to where it was. A script never changes your project, only what is shown while it plays.
+
+## When it is called
+
+- `start()` once, when Play is pressed.
+- `update(dt)` before every picture. `dt` is the seconds since the last one: multiply by it, so that it goes as fast on every computer. Leave it out if you do not need it.
+- `stop()` when Play ends.
+
+## When somebody comes near
+
+The player is wherever you look from.
+
+```js door.js
+import { Script, prop } from 'clay/script';
+
+export default class Door extends Script {
+  static props = { within: prop.number(4, { min: 1, max: 20, unit: 'm' }), opens: prop.number(90, { min: -180, max: 180 }) };
+
+  start() {
+    this.shut = this.thing.turn;
+    this.to = this.shut;
+    const how = { within: this.props.within };
+    this.on('player:near', () => { this.to = this.shut + this.props.opens; this.world.say('Come in'); }, how);
+    this.on('player:far', () => { this.to = this.shut; }, how);
+  }
+  update(dt) {
+    this.thing.turn += (this.to - this.thing.turn) * Math.min(1, dt * 4);
+  }
+}
+```
+
+## Lights, and things that happen later
+
+`this.world.light('Lamp')` finds a light by its name; `this.thing.lights` are those the thing's own model carries. `this.after(seconds, ...)` does something once, `this.every(seconds, ...)` again and again.
+
+```js flicker.js
+import { Script, prop } from 'clay/script';
+
+export default class Flicker extends Script {
+  static props = { light: prop.text('Lamp', { label: "The light's name" }) };
+
+  start() {
+    const light = this.world.light(this.props.light);
+    if (light) this.every(0.1, () => { light.power = 0.6 + Math.random() * 0.4; });
+  }
+}
+```
+
+## A script on a block
+
+One on a block looks after everything in it. Put it there under **Floor ▸ Scripts on blocks**.
+
+```js market.js
+import { onBlock, prop } from 'clay/script';
+
+export const nightMarket = onBlock({
+  props: { opens: prop.number(18, { min: 0, max: 24, unit: "o'clock" }) },
+  load(block) {
+    this.every(1, () => { for (const stall of block.find('Stall')) stall.shown = this.world.hour >= this.props.opens; });
+  },
+});
+```
+
+## Scripts that talk to each other
+
+```js bell.js
+import { Script } from 'clay/script';
+
+export default class Bell extends Script {
+  start() {
+    this.on('player:near', () => this.world.send('bell', { from: this.thing.name }));
+    this.on('bell', (said) => this.world.say(`${said.from} rang`));
+  }
+}
+```
+
+## When something is wrong
+
+A script that goes wrong is stopped and the others go on. The Scripts window says what happened and in which line. A loop that never ends stops the whole page, so do not write one: use `update` or `every`.
+
+## In a team
+
+Admins and owners write scripts. Builders put them on things and set what can be set. Playing is your own: nobody else sees it.
+
+Everything a script can do is under **Reference**.

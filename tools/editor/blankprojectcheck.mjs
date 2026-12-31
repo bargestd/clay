@@ -46,7 +46,7 @@ try {
   const theirs = [...new Set(asked.filter((u) => /\/data\/|\/edits\/|\/models\/|\/textures\/|\/veg\/|\/npc\/|__roadlive|__world|__edits|people|recipes/.test(u) && !/\/src\/|\/games\/|\/node_modules\//.test(u)))];
   check(!theirs.length, `none of the city's files is asked for${theirs.length ? `: ${theirs.slice(0, 6).join(', ')} (${theirs.length})` : ''}`);
   check(!asked.some((u) => /\/games\//.test(u)), 'nor any of its code (games/accra)');
-  check(await page.locator('.fr-doc').first().innerText() === NAME && await page.locator('.fr-go').count() === 0, 'its tab has its name; no Play yet');
+  check(await page.locator('.fr-doc').first().innerText() === NAME && await page.locator('.fr-go').count() === 1, 'its tab has its name, and Play, for its scripts');
   check(await page.locator('[title="Graphs"], [aria-label="Graphs"], [aria-label="Materials"]').count() === 0, 'the graphs are the city’s files as yet: nothing opens them here');
   await shot('new');
   // the toolbox and Find

@@ -153,6 +153,8 @@ export interface AssetPlace {
   /** made by an aquatic zone (its id): the zone's row owns it, and lays it out again when it changes */
   zone?: string;
   hidden?: boolean;
+  /** the project's scripts on it (src/script) */
+  scripts?: { file: string; name?: string; props?: Record<string, number | string | boolean> }[];
   /** an advert stand's (src/render/gameProps.ts, src/render/ads/stands.ts): its faces' pictures by id
    *  (src/render/ads/catalogue.ts; front, back, third), its face's width, height and clearance (m; 0 or none: its
    *  kind's own), 1: the picture stretched to the face (else cropped), the pole's thickness (x his) */

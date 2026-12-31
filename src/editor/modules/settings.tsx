@@ -37,6 +37,8 @@ export interface Field {
   options?: { value: string; label: string }[];
   /** the section it is shown in */
   group: string;
+  /** made here and not a setting of a look (a floor's blocks, its scripts): Reset leaves it */
+  made?: boolean;
   /** the game's value now, or undefined when this preset or device has no such thing (the field is hidden) */
   get(): SettingValue | undefined;
   /** show `v` in the game; `data` has the entity's other changed values */
@@ -135,7 +137,8 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       { open: !spec.openGroups || spec.openGroups.includes(g), key: g, hint: spec.groupNotes?.[g]?.() || undefined });
     const bands = spec.bands ?? [{ title: spec.name, sections: groups }];
     const placed = new Set(bands.flatMap((b) => b.sections)), rest = groups.filter((g) => !placed.has(g) && !spec.elsewhere?.includes(g));
-    const changed = Object.keys(e.data).filter((k) => !META.has(k));
+    const stays = (k: string): boolean => META.has(k) || spec.fields.some((f) => f.k === k && f.made);
+    const changed = Object.keys(e.data).filter((k) => !stays(k));
     return [
       ...(spec.first?.(e) ?? []),
       ...bands.map((b) => {
@@ -151,7 +154,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
         const st = useEditor.getState();
         st.pushHistory(`Reset ${spec.name}`);
         const data: Record<string, unknown> = {};
-        for (const k of Object.keys(e.data)) if (META.has(k)) data[k] = e.data[k];
+        for (const k of Object.keys(e.data)) if (stays(k)) data[k] = e.data[k];
         st.updateEntity(e.id, { data });
       }, { title: "Take every change away: the game's own values come back" }),
     ];

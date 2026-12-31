@@ -18,6 +18,7 @@ import { mastItems } from './mast';
 import { tradeItems } from './trade';
 import { useBoatSection } from './hullHoles';
 import { useCarriedLights } from './lights';
+import { useThingScripts } from '../scripts/panel';
 import { canOpenAsset, openAssetModel } from '../model/assetModel';
 
 /** a placed asset's pane: what it is (its model, swapped here), its size and lift, its paint (the props kit's and
@@ -28,6 +29,7 @@ export function assetsPanel (e: EntityBase): Items {
   // (a car of the Assets panel's Cars: not in the library, known by its id; src/editor/panels/car.tsx)
   const car = useCarSection(e), boat = useBoatSection(e);
   const lit = useCarriedLights(e, def?.name ?? r.asset, canOpenAsset(r.model ?? r.asset) ? () => openAssetModel(r.model ?? r.asset, 'window', e.id) : null);
+  const scripts = useThingScripts(e);
   const models = useMemo(() => all.filter((a) => a.kind !== 'group').map((a) => ({
     value: a.id,
     label: `${a.category}: ${a.name}`
@@ -63,6 +65,7 @@ export function assetsPanel (e: EntityBase): Items {
     boat,
     // (the lights its model carries, this copy's and every copy's)
     lit,
+    scripts,
     section('Size and lift', [
       slider('Scale', e.scale[0], [0.05, 20, 0.05], (v) => useEditor.getState().updateEntity(e.id, { scale: [v, v, v] }), { history: 'Scale' }),
       canFloat(e) && toggle('Floats', d.buoyant !== false, (v) => setDataStep(e.id, 'buoyant', v ? undefined : false, v ? 'Float' : 'Sink')),

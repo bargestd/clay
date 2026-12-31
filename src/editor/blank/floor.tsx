@@ -7,6 +7,7 @@ import { FLOOR, blocksOf, type Floor } from '../../render/floor';
 import { worldOf } from '../accra';
 import { host } from '../host';
 import type { SettingsSpec } from '../modules/settings';
+import { useBlockScripts } from '../scripts/panel';
 import { setDataStep } from '../ui/props';
 import { custom, group, note } from '../ui/panel/items';
 import './blank.css';
@@ -44,20 +45,22 @@ function BlockGrid({ e, floor }: { e: EntityBase; floor: Floor }) {
 }
 
 export const floorRow = (floor: Floor): SettingsSpec => {
-  const look = { colour: FLOOR.colour, lines: FLOOR.lines, blocks: FLOOR.blocks };
+  const look = { colour: FLOOR.colour, lines: FLOOR.lines, blocks: FLOOR.blocks, scripts: '' };
   const draw = (): void => floor.look(look.colour, look.lines);
   return {
     id: 'floor', kind: 'terrain', name: 'Floor', title: 'Floor',
     view: (hidden) => { floor.mesh.visible = !hidden; },
-    elsewhere: ['Blocks'], bands: [{ title: 'Floor', sections: ['Look'] }],
+    elsewhere: ['Blocks', 'Scripts'], bands: [{ title: 'Floor', sections: ['Look'] }],
     fields: [
       { k: 'colour', label: 'Colour', type: 'color', group: 'Look', get: () => look.colour, set: (v) => { look.colour = String(v); draw(); } },
       { k: 'lines', label: 'Lines every 10 m', type: 'bool', group: 'Look', get: () => look.lines, set: (v) => { look.lines = v === true; draw(); } },
-      { k: 'blocks', label: 'Blocks', type: 'choice', options: [], group: 'Blocks', get: () => look.blocks, set: (v) => { look.blocks = String(v); floor.set(look.blocks); } },
+      { k: 'blocks', label: 'Blocks', type: 'choice', options: [], group: 'Blocks', made: true, get: () => look.blocks, set: (v) => { look.blocks = String(v); floor.set(look.blocks); } },
+      // (which scripts are on which blocks, by the block's place: src/editor/scripts/panel.tsx)
+      { k: 'scripts', label: 'Scripts', type: 'choice', options: [], group: 'Scripts', made: true, get: () => look.scripts, set: (v) => { look.scripts = String(v); } },
     ],
     items: (e) => [group('Blocks', [
       custom('blocks', () => <BlockGrid e={e} floor={floor} />),
       note(`Each is ${host().frame.chunk} m by ${host().frame.chunk} m, north at the top. The number is how many things stand in it.`),
-    ], { key: 'band:blocks' })],
+    ], { key: 'band:blocks' }), useBlockScripts(e, blocksOf(now(e)).map((k) => k.join()))],
   };
 };

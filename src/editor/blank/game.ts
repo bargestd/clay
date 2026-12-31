@@ -19,7 +19,7 @@ const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = { assets: asse
 const TOOLS = new Set(['select', 'move', 'rotate', 'scale', 'zoom', 'place.light', 'place.asset']);
 
 export const blankGame = (name: string, floor: Floor): EditorGame => ({
-  name, place: 'the world', city: false, plays: false, tools: TOOLS,
+  name, place: 'the world', city: false, plays: false, scripts: true, tools: TOOLS,
   register() {
     setPanes(PANES);
     registerAccra(modelsModule());

@@ -81,6 +81,13 @@ try {
   await same('not a world', 'POST', `${p}/world.json`, { body: '[]', heads: { 'x-onto': sha(WORLD) }, words: true }); await same('its name written', 'POST', `${p}/clay.project.json`, { body: '{}' });
   for (const f of ['kept.glb', 'free.gltf', 'Bad.glb', 'a.exe']) await same('its model', 'POST', `${p}/assets/${f}`, { body: 'model' });
   for (const f of ['kept.glb', 'free.gltf']) await same('its copy deleted', 'DELETE', `${p}/assets/${f}`, { words: true });
+  const one = 'export default 1;\n', two = 'export default 2;\n', q1 = `${p}/scripts/spin.js`;
+  await same('no scripts yet', 'GET', `${p}/scripts`);
+  for (const f of ['Spin.js', 'a.ts', '-a.js', '..%2fworld.js', `${'a'.repeat(61)}.js`, 'a/b.js']) for (const m of ['GET', 'POST']) await same('a script of a wrong name', m, `${p}/scripts/${f}`, { ...(m === 'POST' ? { body: one, heads: { 'x-onto': '' } } : {}), words: true });
+  await same('a script made', 'POST', q1, { body: one, heads: { 'x-onto': '' } }); await same('made twice', 'POST', q1, { body: two, heads: { 'x-onto': '' }, words: true }); await same('no version said', 'POST', q1, { body: two, words: true });
+  await same('read', 'GET', q1); await same('written on', 'POST', q1, { body: two, heads: { 'x-onto': sha(one) } }); await same('late', 'POST', q1, { body: one, heads: { 'x-onto': sha(one) }, words: true });
+  await same('listed', 'GET', `${p}/scripts`); await same('one that is not there', 'GET', `${p}/scripts/none.js`, { words: true }); await same('of no project', 'GET', '/__projects/none/scripts', { words: true });
+  await same('deleted late', 'DELETE', q1, { heads: { 'x-onto': sha(one) }, words: true }); await same('deleted', 'DELETE', q1, { heads: { 'x-onto': sha(two) } }); await same('none again', 'GET', `${p}/scripts`);
   await same('another site', 'POST', '/__projects', { body: { name: 'z' }, heads: { 'sec-fetch-site': 'cross-site' } });
   for (const w of ['tables', 'screens', 'other', '']) await same('the tables', 'GET', `/__engine/${w}`, { words: true });
   for (const [w, body] of [['tables', { file: 'b.table.json', data: { n: 1, l: [], o: {}, t: 'é\n', d: [[1, 2], { a: null }] } }], ['tables', { file: 'c.table.json', data: [1] }], ['tables', { file: 'b.table.json', drop: true }], ['tables', { file: 'b.table.json', drop: true }], ['tables', { file: '../x.table.json', data: {} }],

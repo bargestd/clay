@@ -16,13 +16,13 @@ export function Rows({ items, on, pick }: { items: { id: string; name: string; s
   );
 }
 /** a new one's id, typed: what is wrong with it is said as it is typed */
-export function NameNew({ issue, example, make, close }: { issue(id: string): string; example: string; make(id: string): void; close(): void }) {
+export function NameNew({ issue, example, note = 'Its name, as graphs and code call it', make, close }: { issue(id: string): string; example: string; note?: string; make(id: string): void; close(): void }) {
   const [v, setV] = useState(''), id = v.trim(), bad = id ? issue(id) : '';
   return (
     <form className="gx-newrow" onSubmit={(e) => { e.preventDefault(); if (id && !bad) { make(id); close(); } }}>
       <input className="gx-find" autoFocus value={v} placeholder={example} aria-label="Its name" spellCheck={false} onChange={(e) => setV(e.target.value.toLowerCase())}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }} />
-      <small className={`gx-newnote ${bad ? 'bad' : ''}`}>{bad || 'Its name, as graphs and code call it'}</small>
+      <small className={`gx-newnote ${bad ? 'bad' : ''}`}>{bad || note}</small>
       <div className="gx-newacts"><button type="button" className="gx-chip" onClick={close}>Cancel</button><button type="submit" className="gx-chip on" disabled={!id || !!bad}>Create</button></div>
     </form>
   );

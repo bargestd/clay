@@ -11,6 +11,7 @@ import { game } from '../game';
 import { host } from '../host';
 import { Share } from '../live/Share';
 import { useRoom } from '../live/room';
+import { PlayScripts, openScripts } from '../scripts/Scripts';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
 import { useTools } from '../tools';
 import { UndoRedo } from '../ui/HistoryMenu';
@@ -92,6 +93,7 @@ function newMenu(): MenuSection[] {
       ...(game().plays ? [act('graphs', 'Graphs', 'graphs', openGraphs),
         act('tables', 'Tables', 'tables', openTables),
         act('panels', 'Panels', 'panels', openPanels)] : []),
+      ...(game().scripts ? [act('scripts', 'Scripts', 'graphs', () => openScripts())] : []),
       act('faults', 'Errors', 'faults', openFaults),
     ] },
   ];
@@ -136,6 +138,7 @@ export function TopBar() {
       {!doc?.own && !together && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
         {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data. Until then it is kept in this browser' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
       {/* (a project that is not the city has nobody to play as yet: docs/research/studio) */}
+      {!doc?.own && game().scripts && <PlayScripts />}
       {game().plays && <><button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
         {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}><Icon name="play" size={14} /> Play</button>
       <PlayMore /></>}

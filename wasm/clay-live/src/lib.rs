@@ -6,7 +6,7 @@ use owner::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
-pub enum Role { Viewer, Builder, Admin, Super }
+pub enum Role { Viewer, Builder, Admin, Owner }
 
 #[derive(Clone, Debug)]
 pub struct Person { pub name: String, pub role: Role, pub here: bool, /** when last heard of */ pub seen: i64 }

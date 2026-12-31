@@ -455,21 +455,32 @@ export class PlacedAssets {
 
   /** a placement moved on screen without building anything (the gizmo's drag): its one instance's matrix in each of
    *  its model's batches (found when it is first dragged) */
-  moveLive(p: AssetPlace): void {
-    if (isGameProp(p.asset)) {
+  moveLive(p: AssetPlace): void { this.moveAll([p]); }
+  /** several at once: the game's own props are sent once for all of them */
+  moveAll(list: readonly AssetPlace[]): void {
+    let own = false;
+    for (const p of list) {
+      if (!isGameProp(p.asset)) { this.moveOne(p); continue; }
       const i = this.gameOwn.findIndex((o) => o.id === p.id);
-      if (i >= 0 && this.gameProps) { this.gameOwn[i] = p; sendGameProps(this.gameOwn, this.gameProps, this.terrain); }
-      return;
+      if (i >= 0) { this.gameOwn[i] = p; own = true; }
     }
+    if (own && this.gameProps) sendGameProps(this.gameOwn, this.gameProps, this.terrain);
+  }
+  /** where each placement is in the batches, found once a build */
+  private spots: { of: unknown; by: Map<string, [THREE.InstancedMesh, number][]> } = { of: null, by: new Map() };
+  private moveOne(p: AssetPlace): void {
     const t = this.made.get(modelOf(p) ?? p.asset);
     if (!t) return;
     const m = placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4());
     this.boatHook?.dragged(p.id, m);
     this.shade?.move(p.id, m);
     const round = new THREE.Sphere(new THREE.Vector3().setFromMatrixPosition(m), t.box.isEmpty() ? 2 : t.box.max.distanceTo(t.box.min));
-    for (const [mesh, ids] of this.owners) {
-      const k = ids.indexOf(p.id);
-      if (k < 0) continue;
+    if (this.spots.of !== this.owners) {
+      const by = new Map<string, [THREE.InstancedMesh, number][]>();
+      for (const [mesh, ids] of this.owners) ids.forEach((id, k) => { const l = by.get(id); if (l) l.push([mesh, k]); else by.set(id, [[mesh, k]]); });
+      this.spots = { of: this.owners, by };
+    }
+    for (const [mesh, k] of this.spots.by.get(p.id) ?? []) {
       mesh.setMatrixAt(k, m);
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere!.union(round);

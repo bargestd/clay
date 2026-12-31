@@ -12,7 +12,7 @@ export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   rmSync(to, { recursive: true, force: true }); mkdirSync(join(to, 'public'), { recursive: true });
   cpSync(join(TREE, 'dist-editor'), join(to, 'page'), { recursive: true, filter: (f) => !f.endsWith('/index.html') });
   cpSync(join(TREE, 'templates'), join(to, 'templates'), { recursive: true });
-  for (const d of ['icons', 'basis']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
+  for (const d of ['icons', 'basis', 'clay']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
   for (const f of ['LICENSE', 'ATTRIBUTION.md']) cpSync(join(TREE, f), join(to, f));
   cpSync(join(TREE, 'wasm/target/native', exe), join(to, exe));
   // (the icon, from the one the page has)

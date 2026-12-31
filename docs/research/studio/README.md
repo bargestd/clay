@@ -181,7 +181,7 @@ An invitation's key opens one project and nothing else.
 - **A block is claimed before it is touched** (Kobina, 31 Dec 2026; open to every builder was proposed). To keep that from being a chore, the first edit in a free block claims it and says so. A claimed block is read-only for others and still changes live before their eyes.
 - Several blocks are claimed all or none.
 - Closing the laptop does not lose a claim. After 30 minutes away, others may take it.
-- **An admin or super admin can release or hand over any claim.** The number goes up, so late edits from the old holder are refused, but kept for them as a draft. It is written in the history with both names.
+- **An admin or owner can release or hand over any claim.** The number goes up, so late edits from the old holder are refused, but kept for them as a draft. It is written in the history with both names.
 - **Things that cross blocks own themselves** (Kobina, 31 Dec 2026: "the superior more modern industry standard"; "every block free or yours" was proposed):
   - A road, bridge, river or power line is a record of its own with a claim of its own. You claim the road, not the six blocks under it, and its neighbours go on working. This is what Unreal does with [One File Per Actor](https://dev.epicgames.com/documentation/en-us/unreal-engine/one-file-per-actor-in-unreal-engine): the thing is what is checked out, not the part of the map it stands in.
   - Long ones are claimed a stretch at a time, junction to junction, so one person never holds a whole highway.
@@ -194,12 +194,13 @@ An invitation's key opens one project and nothing else.
 | Viewer | yes | | | | | | |
 | Builder | yes | yes | yes | | | uses those there are | |
 | Admin | yes | yes | yes | yes | yes | yes | |
-| Super admin | yes | yes | yes | yes | yes | yes | yes |
+| Owner | yes | yes | yes | yes | yes | yes | yes |
 
 **The engine is for any team, not for one person** (Kobina, 31 Dec 2026: "This engine will be made available to other people and their own teams so it should not be about me. Admins and super admin"). So:
-- There is no single owner. A team has as many super admins as it likes; a super admin makes the others. Nobody takes out or changes their equal.
-- Whoever works on the machine the project is on is a super admin nobody can take out, since the files are in their hands anyway. Reaching that machine from others is their switch.
-- A script runs on the machine of everybody who opens the project, so admins and super admins add and change them, and builders use the ones that are there.
+- Kobina, the same day: "Instead of Super admin, let's call that role Owner".
+- There is no single owner. A team has as many owners as it likes; an owner makes the others. Nobody takes out or changes their equal.
+- Whoever works on the machine the project is on is an owner nobody can take out, since the files are in their hands anyway. Reaching that machine from others is their switch.
+- A script runs on the machine of everybody who opens the project, so admins and owners add and change them, and builders use the ones that are there.
 
 ### D5. Packages
 
@@ -364,6 +365,12 @@ export const nightMarket = onBlock({       // a script on a block: runs while th
 - Changing a script while playing keeps its props; anything else moves over in `swap(old)`.
 - Scripts are glue. Loops over many things are asked for in one call and run in Rust, as our own rules say.
 - A script may use Rust: a wasm file beside it, loaded by `this.world.wasm(...)`.
+- **Built 31 Dec 2026** (`public/clay`, `src/script`, `src/editor/scripts`; checked by `tools/editor/scriptcheck.mjs`, which runs every example of the guide as it is printed). What differs from the above:
+  - It is imported as `clay/script`, and is plain JavaScript that needs no building. A script on a block is put there under the Floor's Properties.
+  - Play runs them where the editor stands. What they do is only shown: Stop puts all back, and the project is never changed. In a team everybody plays for themself.
+  - "Somebody near" is where you look from: a blank project has nobody to walk about in it yet.
+  - A script that goes wrong is stopped alone, and the window says in which line. A name in a world that is not one of the project's own scripts is never fetched, so a builder cannot make a page run anything else.
+  - Not built: props in Graphs, `prop.asset`, effects and sounds from a script, clicking on things, wasm beside a script, scripts in the city, stopping a loop that never ends.
 - *Turned down:* asking newcomers to learn an entity-component system first; wasm components as the first format (browsers do not run them directly).
 
 ### D10. Plugins

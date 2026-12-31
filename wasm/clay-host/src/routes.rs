@@ -49,7 +49,7 @@ impl Host {
             Some(&"__clay") => true,
             Some(&"__watch") => r.q("p").as_deref() == Some(project),
             Some(&"__live") => p.get(1) == Some(&project),
-            // (a script runs on the machine of everybody who opens the project: admins and super admins write them, the others use them)
+            // (a script runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
             Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
             Some(f) => !f.starts_with("__"),
@@ -109,7 +109,7 @@ impl Host {
         // (a built file's name has its content in it: it can never be another)
         if let Some(f) = below(&self.page, asked) { return Ok(give(r, &f, if asked.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" })); }
         // (whoever comes from another machine has the page and what it is drawn with; the city beside it is not theirs to look through)
-        if r.far && !["/icons/", "/basis/"].iter().any(|d| asked.starts_with(d)) { return no(404, "no such file"); }
+        if r.far && !["/icons/", "/basis/", "/clay/"].iter().any(|d| asked.starts_with(d)) { return no(404, "no such file"); }
         if let Some(f) = below(&self.root.join("public"), asked) { return Ok(give(r, &f, "no-cache")); }
         if asked == "/index.html" { return no(404, format!("the editor is not built yet: npm run build:host (looked in {})", self.page.display())); }
         no(404, "no such file")

@@ -13,9 +13,9 @@ import './live.css';
 
 const TABS = ['People', 'Blocks', 'Waiting', 'History'] as const;
 type Tab = typeof TABS[number];
-const ROLES = { viewer: 'Viewer', builder: 'Builder', admin: 'Admin', super: 'Super admin' } as const, RANK = { viewer: 0, builder: 1, admin: 2, super: 3 } as const;
+const ROLES = { viewer: 'Viewer', builder: 'Builder', admin: 'Admin', owner: 'Owner' } as const, RANK = { viewer: 0, builder: 1, admin: 2, owner: 3 } as const;
 /** what somebody of this role may make another */
-const mayGive = (r: Role) => (Object.keys(ROLES) as Role[]).filter((k) => RANK[k] < 2 || r === 'super').map((k) => <option key={k} value={k}>{ROLES[k]}</option>);
+const mayGive = (r: Role) => (Object.keys(ROLES) as Role[]).filter((k) => RANK[k] < 2 || r === 'owner').map((k) => <option key={k} value={k}>{ROLES[k]}</option>);
 const ago = (t: number): string => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
 const who = (id: string | null): string => { const n = nameOf(id); return n[0].toUpperCase() + n.slice(1); };
 /** done, or said why not */

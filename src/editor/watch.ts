@@ -30,6 +30,7 @@ export async function watchFiles(): Promise<void> {
   on = true;
   let last = Promise.resolve();
   (await platform()).files.watch(project().id || null, (all) => {
+    for (const c of all) { const f = /\/scripts\/([^/]+\.js)$/.exec(c.url)?.[1]; if (f) void import('./scripts/play').then((m) => m.scriptChanged(f)); }
     const files = all.filter((c) => !c.gone && !isMine(c.url));
     last = last.then(async () => {
       const shown: string[] = [];

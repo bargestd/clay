@@ -19,8 +19,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 type Said = Result<Res, (u16, String)>;
 fn no<T>(code: u16, why: impl Into<String>) -> Result<T, (u16, String)> { Err((code, why.into())) }
 fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64) }
-/** whoever works on the machine the project is on, with that machine's own key: a super admin nobody can take out. The others of the team,
- *  super admins among them, are invited */
+/** whoever works on the machine the project is on, with that machine's own key: an owner nobody can take out. The others of the team, other
+ *  owners among them, are invited */
 pub const OWNER: &str = "owner";
 
 /** somebody invited: their key itself is kept nowhere, only its sum */
@@ -41,8 +41,8 @@ pub struct Live { dir: PathBuf, run: String, in_: Mutex<Inside>, news: Condvar }
 #[derive(Default)]
 pub struct Lives(Mutex<HashMap<PathBuf, Arc<Live>>>);
 
-fn role_of(s: &str) -> Option<Role> { Some(match s { "viewer" => Role::Viewer, "builder" => Role::Builder, "admin" => Role::Admin, "super" => Role::Super, _ => return None }) }
-fn role(r: Role) -> &'static str { match r { Role::Viewer => "viewer", Role::Builder => "builder", Role::Admin => "admin", Role::Super => "super" } }
+fn role_of(s: &str) -> Option<Role> { Some(match s { "viewer" => Role::Viewer, "builder" => Role::Builder, "admin" => Role::Admin, "owner" => Role::Owner, _ => return None }) }
+fn role(r: Role) -> &'static str { match r { Role::Viewer => "viewer", Role::Builder => "builder", Role::Admin => "admin", Role::Owner => "owner" } }
 fn read_guests(dir: &Path) -> BTreeMap<String, Guest> {
     let Some(J::Obj(o)) = std::fs::read_to_string(dir.join("people.json")).ok().and_then(|t| json::parse(&t).ok()) else { return BTreeMap::new() };
     o.into_iter().filter_map(|(id, g)| { let f = |k: &str| g.get(k).and_then(J::str); Some((id, Guest { name: f("name")?.into(), role: role_of(f("role")?)?, sum: f("sum")?.into() })) }).collect()
@@ -84,7 +84,7 @@ impl Live {
         let guests = read_guests(dir);
         for (id, g) in &guests { room.people.insert(id.clone(), Person { name: g.name.clone(), role: g.role, here: false, seen: now() }); }
         // (they were here when this stopped: half an hour from now, and not from then)
-        room.people.insert(OWNER.into(), Person { name: "Super admin".into(), role: Role::Super, here: false, seen: now() });
+        room.people.insert(OWNER.into(), Person { name: "Owner".into(), role: Role::Owner, here: false, seen: now() });
         if let Some(j) = std::fs::read_to_string(dir.join("live.json")).ok().and_then(|t| json::parse(&t).ok()) { restore(&mut room, &j); }
         Ok(Live { dir: dir.into(), run: new_key(), news: Condvar::new(), in_: Mutex::new(Inside { room, guests, at: BTreeMap::new(), moves: 0, pages: HashMap::new(), file, due: None }) })
     }
@@ -209,9 +209,9 @@ impl Live {
                 Ok("{}".into())
             }
             "invite" => {
-                if mine < Role::Admin { return no(403, "an admin or a super admin invites"); }
-                let (name, as_) = (name_of(need("name")?)?, role_of(need("role")?).ok_or((400, "viewer, builder, admin or super".to_string()))?);
-                if as_ >= Role::Admin && mine < Role::Super { return no(403, "only a super admin makes admins"); }
+                if mine < Role::Admin { return no(403, "an admin or an owner invites"); }
+                let (name, as_) = (name_of(need("name")?)?, role_of(need("role")?).ok_or((400, "viewer, builder, admin or owner".to_string()))?);
+                if as_ >= Role::Admin && mine < Role::Owner { return no(403, "only an owner makes admins"); }
                 if g.guests.len() >= 200 { return no(409, "two hundred people already"); }
                 let (id, key) = (new_key()[..12].to_string(), format!("{project}~{}", new_key()));
                 g.guests.insert(id.clone(), Guest { name: name.clone(), role: as_, sum: sha256::hex(key.as_bytes()) });
@@ -231,9 +231,9 @@ impl Live {
                 Ok("{}".into())
             }
             "role" => {
-                let (id, as_) = (need("id")?, role_of(need("role")?).ok_or((400, "viewer, builder, admin or super".to_string()))?);
+                let (id, as_) = (need("id")?, role_of(need("role")?).ok_or((400, "viewer, builder, admin or owner".to_string()))?);
                 let x = g.guests.get_mut(id).ok_or((404, "nobody of that name".to_string()))?;
-                if mine < Role::Admin || x.role >= mine && who != OWNER || as_ >= Role::Admin && mine < Role::Super { return no(403, "not by you"); }
+                if mine < Role::Admin || x.role >= mine && who != OWNER || as_ >= Role::Admin && mine < Role::Owner { return no(403, "not by you"); }
                 x.role = as_;
                 let name = x.name.clone();
                 self.write_people(g)?;
