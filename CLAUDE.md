@@ -234,6 +234,17 @@ the Blocks window, path nodes, road anchors, anything added later):
 
 Check any new pick, click or box handler against this before it lands.
 
+## What a commit is called, for Clay's releases
+
+Kobina, 31 Dec 2026: "let's set up release please to handle the engine releases process". In every session:
+
+1. A commit that somebody who **uses Clay** would notice (the editor, the desktop apps, `clay-host`, the player, scripts, plugins) begins with
+   `feat: ` or `fix: `, in words for them. Those lines are the release's notes, and set its number.
+2. Everything else (the city, documents, checks, research) is written as always, without them.
+3. Versions, `CHANGELOG.md` and tags are Release Please's: never written by hand. Its pull request is merged by Kobina, or when he says so.
+
+How a version goes out: `docs/releasing.md`.
+
 ## Adam is the single source of truth for people
 
 Kobina, 6 Dec 2026: "clay human is the single source of truth for all things game human characters. Point blank!"

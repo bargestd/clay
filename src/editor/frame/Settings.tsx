@@ -114,7 +114,7 @@ function useSound(): Group[] {
 function Picture({ name, src, off, set }: { name: string; src: string; off: boolean; set: (f: Blob | null) => void }) {
   const file = useRef<HTMLInputElement>(null);
   return (
-    <span className="fr-pick">
+    <span className="fr-own">
       {src && <img src={src} width={name === 'Icon' ? 40 : 71} height={40} alt={`${name}, as it is`} />}
       <button type="button" className="fr-bt" aria-label={`${name}: choose`} disabled={off} onClick={() => file.current?.click()}>Choose…</button>
       {src && <button type="button" className="fr-ib" aria-label={`${name}: take out`} title="Take out" disabled={off} onClick={() => set(null)}><Icon name="x" size={13} /></button>}

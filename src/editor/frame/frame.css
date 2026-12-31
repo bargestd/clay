@@ -217,9 +217,9 @@ body.fr-carry, body.fr-carry * { cursor: grabbing !important; user-select: none;
 .fr-sr > div:first-child { flex: 1; min-width: 0; }
 .fr-sr b { font-weight: 400; font-size: 13px; }
 .fr-sr p { margin: 2px 0 0; color: var(--fr-t3); }
-.fr-pick { display: flex; align-items: center; gap: 6px; flex: none; }
-.fr-pick img { flex: none; margin-left: 10px; border-radius: 5px; object-fit: cover; background: var(--fr-f); }
-.clay .fr-pick .fr-ib { width: 24px; height: 24px; }
+.fr-own { display: flex; align-items: center; gap: 6px; flex: none; }
+.fr-own img { flex: none; margin-left: 10px; border-radius: 5px; object-fit: cover; background: var(--fr-f); }
+.clay .fr-own .fr-ib { width: 24px; height: 24px; }
 .clay .fr-sr > .fr-ib { width: 24px; height: 24px; }
 .fr-pics { display: flex; gap: 14px; flex: none; }
 .clay .fr-pics button { width: 132px; padding: 0; border: 0; background: none; color: var(--fr-t2); font: inherit; text-align: center; cursor: pointer; }
