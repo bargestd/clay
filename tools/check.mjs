@@ -60,6 +60,7 @@ const TABLE = [
   ['trainstand', 'plain', 'node tools/train/standcheck.mjs', 60],
   ['trainsounds', 'plain', 'node tools/sound/tablecheck.mjs', 60],
   ['save', 'editor', 'node tools/editor/savecheck.mjs --base={base}', 240, 1],
+  ['day', 'editor', 'node tools/editor/daycheck.mjs --base={base}', 180, 1],
   ['project', 'editor', 'node tools/editor/projectcheck.mjs --base={base}', 240, 1],
   ['rail', 'editor', 'node tools/editor/railcheck.mjs --base={base}', 240, 1],
   ['engine', 'editor', 'node tools/editor/enginecheck.mjs --base={base}', 240, 1],

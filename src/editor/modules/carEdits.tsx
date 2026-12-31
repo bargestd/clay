@@ -46,8 +46,7 @@ export function carEditsModule(): AccraModule {
     removed() { /* undeletable */ },
     save() {
       const out = carRecord(useEditor.getState().entities[CARS]);
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[CARS] = out; else delete all[CARS];
+      host().worldEdits.put('settings', CARS, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

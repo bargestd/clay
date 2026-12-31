@@ -82,19 +82,14 @@ const keptIn = new Map<string, string>();
 
 /** the record into its block's list (and out of the one it was in); the blocks touched are built again */
 export function writePlaced(e: EntityBase | null, rec: BuildingPlace | null, id: string): void {
-  const blocks = host().worldEdits.data.blocks;
   const was = keptIn.get(id) ?? null, now = rec ? blockOf(rec.x, rec.y) : null;
   const take = (key: string) => {
-    const b = blocks[key];
-    if (!b?.placed) return;
-    b.placed = b.placed.filter((p) => p.id !== id);
-    if (!b.placed.length) delete b.placed;
-    if (!Object.keys(b).length) delete blocks[key];
+    if (!host().worldEdits.data.blocks[key]?.placed) return;
+    host().worldEdits.editBlock(key, (b) => { b.placed = b.placed!.filter((p) => p.id !== id); if (!b.placed.length) delete b.placed; });
   };
   if (was) take(was);
   if (rec && now) {
-    const b = (blocks[now] ??= {});
-    (b.placed ??= []).push(rec);
+    host().worldEdits.editBlock(now, (b) => { (b.placed ??= []).push(rec); });
     keptIn.set(id, now);
   } else keptIn.delete(id);
   for (const k of new Set([was, now])) if (k) regenBlock(k, ['buildings', 'bdetail', 'rparts']);

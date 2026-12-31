@@ -131,8 +131,7 @@ export function aquaticModule(): AccraModule {
     removed(e) { if (isZone(e)) void write(null, e.id).catch((err: unknown) => console.warn('fishing beach', err)); },
     save() {
       const list: AquaticRec[] = seededRows(isZone).map(recOf);
-      const w = host().worldEdits.data;
-      if (list.length) w.aquatic = list; else delete w.aquatic;
+      host().worldEdits.set('aquatic', list);
     },
     canReparent: (e, parent) => !isZone(e) || parent?.id === GROUP,
     ...beachPath.hooks,

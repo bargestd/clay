@@ -191,8 +191,7 @@ function flush(): void {
   requestAnimationFrame(() => {
     queued = false;
     const list = [...placements.values(), ...[...zones.values()].flat()];
-    const d = host().worldEdits.data;
-    if (list.length) d.assets = list; else delete d.assets;
+    host().worldEdits.set('assets', list);
     const drawn = held.size ? list.map((p) => (held.has(p.id) ? { ...p, hidden: true } : p)) : list;
     // (the boats' own first, so that a holed one is drawn with the program that cuts holes: src/render/shore/boats.ts)
     if (list.length || drawer) void drawerReady().then(async (a) => { await host().floods()?.set(drawn, hullHoles); await a.set(drawn); });
@@ -397,8 +396,8 @@ export function assetBounds(e: EntityBase, out: THREE.Box3): boolean {
 }
 
 export function saveAssets(): void {
-  const d = host().worldEdits.data, list = [...placements.values()];
-  if (list.length) d.assets = list; else delete d.assets;
+  const list = [...placements.values()];
+  host().worldEdits.set('assets', list);
 }
 
 // ------------------------------------------------------------------ panel and properties

@@ -43,8 +43,7 @@ export function characterRigModule(): AccraModule {
       if (!e) return;
       const out: Record<string, SettingValue> = {};
       for (const [k, v] of Object.entries(kept(e.data))) if (typeof v === 'string' && v) out[k] = v;
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[KEY] = out; else delete all[KEY];
+      host().worldEdits.put('settings', KEY, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

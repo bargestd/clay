@@ -75,16 +75,14 @@ const keptIn = new Map<string, { key: string; reach: Set<string> }>();
 let roadsDue = 0;
 
 function writeDrop(rec: DropKerb | null, id: string): void {
-  const blocks = host().worldEdits.data.blocks, was = keptIn.get(id);
+  const was = keptIn.get(id);
   const touched = new Set<string>(was ? [was.key, ...was.reach] : []);
   if (was) {
-    const b = blocks[was.key];
-    if (b?.drops) { b.drops = b.drops.filter((d) => d.id !== id); if (!b.drops.length) delete b.drops; }
-    if (b && !Object.keys(b).length) delete blocks[was.key];
+    host().worldEdits.editBlock(was.key, (b) => { if (b.drops) { b.drops = b.drops.filter((d) => d.id !== id); if (!b.drops.length) delete b.drops; } });
   }
   const key = rec ? blockOfPoint(rec.x, rec.y) : null;
   if (rec && key) {
-    ((blocks[key] ??= {}).drops ??= []).push(rec);
+    host().worldEdits.editBlock(key, (b) => { (b.drops ??= []).push(rec); });
     const reach = reachOf(rec);
     touched.add(key);
     for (const k of reach) touched.add(k);

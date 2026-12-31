@@ -1,6 +1,6 @@
 # Clay for other people
 
-The plan and Kobina's nine calls: [`docs/research/studio/README.md`](../research/studio/README.md). Steps 1, 2 and 3 are built (31 Dec 2026).
+The plan and Kobina's nine calls: [`docs/research/studio/README.md`](../research/studio/README.md). Steps 1 to 4 are built (31 Dec 2026).
 
 ## Step 1, untie
 
@@ -42,3 +42,21 @@ Not yet: see D6 in the README. No frame rate was measured.
 
 - Checks after it: 65 of 70 of the editor, plain and quick game checks. The five: `drains` and `fuel` (known); `homewaste` and `bins` call parts of the bins that 4905f9d4 took out; `merge` ends on the railway's own clearances (`rail.made`)
   worked out anew while the page is open (when, not looked into); the merges themselves undo cleanly. This step touched neither.
+
+## Step 4, edits as operations
+
+- `wasm/clay-doc`: the world file as one document with every edit an operation (whose, which step, what it is called, which parts changed). It finds the changes, lays them over somebody else's file, says what clashes, writes the file
+  and takes back one person's own work. Eight tests.
+- The world is read only in the editor's code now, and changed by `worldEdits.set`, `put`, `editBlock`, `edit` and `replace` alone (`src/data/worldEdits.ts`). Some 55 files were moved over; the compiler refuses a write past them.
+  What it cannot see (a thing changed inside a list) is looked for at every Save and as the page goes, kept all the same, and said in the console.
+- The document is told at the end of a step or when it is asked, not at every move of a slider (`EditFile.note`, `tell`). `src/editor/steps.ts` ties the steps to the undo list.
+- Undo: Clay's snapshots stay. Other people's changes to rows (`takeTheirs`, in the vendored store, marked) are laid over what an undo or a redo brings back. Nothing calls it yet but the check.
+- `src/data/changes.ts` keeps only what a change is and how it is said in words.
+- Proof: `node tools/editor/daycheck.mjs` plays 182 edits over 62 kinds of row in the real game. Against the build before it (`--against`), the world in the morning, at night, undone and done again is the same byte for byte. On the
+  file's 14 versions in git, the Rust finds the same 1,380 changes the TypeScript did.
+- Times: finding the changes after one edit was 5.8 ms, is under 0.4 ms. A look at the whole file (Save, leaving the page) is about 20 ms. After an edit settles, every list is written out again as before and the document is told:
+  up to 20 ms, once, when idle, where it was 5.8. No frame rate was measured.
+
+Reused: the rules of `changes.ts`, the guarded saving, the kept unsaved work, Clay's undo.
+TypeScript left: the hand-over to the document, the fetches and the asking; the undo rows, which live in the editor's store.
+Not yet: an edit written only at `save()` (roads, groups, settings) counts to the step it is written in, up to 1.5 s later.

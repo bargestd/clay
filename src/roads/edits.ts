@@ -27,7 +27,7 @@ export class EditStore {
    *  so the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
   /** the file this came from: what this page has changed in it, and saving onto it */
-  readonly file = new EditFile('city-edits', () => '/__edits', () => `${import.meta.env.BASE_URL}edits/city-edits.json`, (raw) => tidy(raw as Stored));
+  readonly file = new EditFile('city-edits', () => '/__edits', () => `${import.meta.env.BASE_URL}edits/city-edits.json`, (raw) => tidy(raw as Stored), () => this.data, true);
 
   async load(): Promise<void> {
     let file: Stored | null = null, text = '';
@@ -124,11 +124,11 @@ export class EditStore {
    *  has saved since, the two are put together, and `ask` is asked about what both changed */
   async save(ask: AskClash = noAsk): Promise<'file' | 'browser'> {
     if (import.meta.env.DEV) {
-      await this.file.write(this.data, ask);
+      await this.file.write(ask);
       return this.savedTo = 'file';
     }
     try { localStorage.setItem(LOCAL_KEY, this.json()); } catch { throw new NotSaved('this browser has no room for it. Files downloads it'); }
-    this.file.settled(this.data);
+    this.file.settled();
     return this.savedTo = 'browser';
   }
 

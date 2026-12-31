@@ -207,8 +207,8 @@ function objectModule(d: SeaKindDef): AccraModule {
     },
     save() {
       if (!ents()[STYLES_GROUP]) return;
-      const w = host().worldEdits.data, l = rowsOf(d.kind).map(seaRec);
-      if (l.length) w[d.key] = l; else delete w[d.key];
+      const l = rowsOf(d.kind).map(seaRec);
+      host().worldEdits.set(d.key, l);
     },
     canReparent: (e, parent) => (is(e) ? parent?.id === d.part : true),
     ...path.hooks,
@@ -235,8 +235,8 @@ export const seaObjectModules = (): AccraModule[] => [
     removed: laySea,
     save() {
       if (!ents()[STYLES_GROUP]) return;
-      const w = host().worldEdits.data, l = stylesNow();
-      if (l.length) w.waveStyles = l; else delete w.waveStyles;
+      const l = stylesNow();
+      host().worldEdits.set('waveStyles', l);
     },
     canReparent: (e, parent) => (isWaveStyle(e) ? parent?.id === STYLES_GROUP : true),
     duplicable: isWaveStyle,

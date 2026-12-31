@@ -160,11 +160,12 @@ function writeCity(e: EntityBase): void {
   const blocks = host().worldEdits.data.blocks;
   const cur = blocks[key]?.surfaces?.edits?.[j];
   if (JSON.stringify(cur ?? {}) === JSON.stringify(want)) return;
-  const b = (blocks[key] ??= {}), w = (b.surfaces ??= {}), all = (w.edits ??= {});
-  if (Object.keys(want).length) all[j] = want; else delete all[j];
-  if (!Object.keys(all).length) delete w.edits;
-  if (!Object.keys(w).length) delete b.surfaces;
-  if (!Object.keys(b).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (b) => {
+    const w = (b.surfaces ??= {}), all = (w.edits ??= {});
+    if (Object.keys(want).length) all[j] = want; else delete all[j];
+    if (!Object.keys(all).length) delete w.edits;
+    if (!Object.keys(w).length) delete b.surfaces;
+  });
   regenBlock(key, LAYERS);
 }
 
@@ -319,18 +320,18 @@ const SORT_NAMES = ['surfaces', 'pavements', 'shoulders', '', 'medians'];
 const keptIn = new Map<string, { key: string; blocks: Set<string> }>();
 
 function writeDrawn(rec: SurfArea | null, id: string): void {
-  const blocks = host().worldEdits.data.blocks, was = keptIn.get(id);
+  const was = keptIn.get(id);
   const touched = new Set<string>(was ? [was.key, ...was.blocks] : []);
   if (was) {
-    const w = blocks[was.key]?.surfaces;
-    if (w?.added) { w.added = w.added.filter((a) => a.id !== id); if (!w.added.length) delete w.added; }
-    if (w && !Object.keys(w).length) delete blocks[was.key]!.surfaces;
-    if (blocks[was.key] && !Object.keys(blocks[was.key]).length) delete blocks[was.key];
+    host().worldEdits.editBlock(was.key, (b) => {
+      const w = b.surfaces;
+      if (w?.added) { w.added = w.added.filter((a) => a.id !== id); if (!w.added.length) delete w.added; }
+      if (w && !Object.keys(w).length) delete b.surfaces;
+    });
   }
   const key = rec && rec.rings[0]?.length ? blockOfPoint(rec.rings[0][0][0], rec.rings[0][0][1]) : null;
   if (rec && key) {
-    const b = (blocks[key] ??= {}), w = (b.surfaces ??= {});
-    (w.added ??= []).push(rec);
+    host().worldEdits.editBlock(key, (b) => { ((b.surfaces ??= {}).added ??= []).push(rec); });
     const reach = blocksOfBox(rec.rings);
     touched.add(key);
     for (const k of reach) touched.add(k);

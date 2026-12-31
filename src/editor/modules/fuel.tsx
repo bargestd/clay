@@ -33,7 +33,8 @@ const LAYERS: LayerKind[] = ['buildings', 'opens', 'hdetail', 'bdetail', 'rparts
 const deg = (r: number) => (r * 180) / Math.PI, rad = (d: number) => (d * Math.PI) / 180;
 const norm360 = (d: number) => ((d % 360) + 360) % 360;
 
-const edits = (): Record<string, FuelEdit> => (host().worldEdits.data.fuel ??= {});
+const edits = (): Readonly<Record<string, FuelEdit>> => host().worldEdits.data.fuel ?? {};
+const setEdit = (sid: string, ed: FuelEdit | undefined): void => host().worldEdits.put('fuel', sid, ed);
 /** the station as the data and the overrides have it (what an edit is measured against) */
 export const baseOf = (sid: string): StationRow => stationAsIs(BY_ID.get(sid)!, undefined);
 /** the station as it stands now, with its saved edit */
@@ -163,7 +164,7 @@ function write(sid: string): void {
   const row = rowOf(sid), want = editOf(sid, row, st?.data.keep === true);
   const all = edits();
   if (same(all[sid] ?? {}, want)) return;
-  if (Object.keys(want).length) all[sid] = want; else delete all[sid];
+  setEdit(sid, Object.keys(want).length ? want : undefined);
   hitRows = null;
   // (the walls cut round a forecourt reach 90 m, the kiosks kept off it as far: 100 m round both)
   const a = reach(before), b = reach(asIs(sid)), m = 100;
@@ -292,7 +293,7 @@ export function reset(sid: string): void {
   const s = useEditor.getState();
   s.pushHistory(`Reset ${nameOf(asIs(sid))}`);
   const before = asIs(sid);
-  delete edits()[sid];
+  setEdit(sid, undefined);
   hitRows = null;
   const ids = Object.keys(s.entities).filter((id) => id === SID(sid) || id.startsWith(`${SID(sid)}:`));
   teardown.on = true;
@@ -320,8 +321,7 @@ export function fuelModule(): AccraModule {
       const sid = String(e.data.sid);
       if (e.data.part === 'station') {
         // deleting a station hides it (undo brings it back); what was filed under it goes with it
-        const ed = edits()[sid] ?? {};
-        edits()[sid] = { ...ed, hidden: true };
+        setEdit(sid, { ...edits()[sid], hidden: true });
         hitRows = null;
         made.delete(sid);
         const a = reach(asIs(sid)), m = 100;

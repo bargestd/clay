@@ -64,8 +64,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...sounds.values(), ...[...zones.values()].flat()], d = host().worldEdits.data;
-    if (list.length) d.sounds = list; else delete d.sounds;
+    const list = [...sounds.values(), ...[...zones.values()].flat()];
+    host().worldEdits.set('sounds', list);
     host().ambience?.set(list);
     badges.refresh();
   });
@@ -186,8 +186,8 @@ export function soundModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...sounds.values(), ...[...zones.values()].flat()], d = host().worldEdits.data;
-      if (list.length) d.sounds = list; else delete d.sounds;
+      const list = [...sounds.values(), ...[...zones.values()].flat()];
+      host().worldEdits.set('sounds', list);
     },
     createEntity: (pos) => createSound(pos),
     duplicable: (e) => isSound(e),

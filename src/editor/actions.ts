@@ -6,6 +6,7 @@ import { accraModules, moduleOf } from './accra';
 import { saveLayout } from './layout';
 import { host } from './host';
 import { project } from '../data/project';
+import type { WorldEditsData } from '../data/worldEdits';
 import { sweep } from './project/files';
 import { askClash, savedAll } from './unsaved';
 
@@ -76,7 +77,7 @@ export function openWorld(): void {
       if (j.v !== 1 || typeof j.settings !== 'object' || typeof j.blocks !== 'object') throw new Error('not a world file (world.json)');
       if (!confirm(`Open ${f.name}? It replaces the world edits (saved as Save saves them), and the page loads again.`)) return;
       const h = host();
-      h.worldEdits.data = { ...(j as typeof h.worldEdits.data), v: 1, landmarks: (j.landmarks as typeof h.worldEdits.data.landmarks) ?? {} };
+      h.worldEdits.replace({ ...(j as WorldEditsData), v: 1, landmarks: (j.landmarks as WorldEditsData['landmarks']) ?? {} });
       await h.worldEdits.save(askClash);
       savedAll();
       location.reload();

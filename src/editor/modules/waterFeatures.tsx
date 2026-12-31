@@ -80,8 +80,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...recs.values()], d = host().worldEdits.data;
-    if (list.length) d.waterFeatures = list; else delete d.waterFeatures;
+    const list = [...recs.values()];
+    host().worldEdits.set('waterFeatures', list);
     const h = (x: number, y: number) => host().terrain.heightAt(x, y);
     void host().fountains().then((f) => f?.set(sceneSpecs(list, h)));
   });
@@ -306,8 +306,8 @@ export function waterFeaturesModule(): AccraModule {
     seed() {
       recs.clear();
       // (a pool saved with its jets in it: split into the pool and its jets, each its own; saved that way)
-      const d = host().worldEdits.data, was = d.waterFeatures ?? [], saved = was.flatMap(splitOldJets);
-      if (saved.length !== was.length) d.waterFeatures = saved;
+      const was = host().worldEdits.data.waterFeatures ?? [], saved = was.flatMap(splitOldJets);
+      if (saved.length !== was.length) host().worldEdits.set('waterFeatures', saved);
       for (const r of saved) recs.set(r.id, r);
       return [entity({ id: GROUP, name: 'Water features', kind: 'group', data: { undeletable: true } }), ...saved.map(featureEntity)];
     },
@@ -335,8 +335,8 @@ export function waterFeaturesModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...recs.values()], d = host().worldEdits.data;
-      if (list.length) d.waterFeatures = list; else delete d.waterFeatures;
+      const list = [...recs.values()];
+      host().worldEdits.set('waterFeatures', list);
     },
     createEntity: (pos) => createFeature(pos) as EntityBase,
     duplicable: (e) => isFeature(e),

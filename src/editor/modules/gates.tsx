@@ -110,11 +110,12 @@ function writeCity(e: EntityBase): void {
   const blocks = host().worldEdits.data.blocks;
   const cur = blocks[key]?.gates?.edits?.[j];
   if (JSON.stringify(cur ?? {}) === JSON.stringify(want)) return;
-  const bl = (blocks[key] ??= {}), g = (bl.gates ??= {}), all = (g.edits ??= {});
-  if (Object.keys(want).length) all[j] = want; else delete all[j];
-  if (!Object.keys(all).length) delete g.edits;
-  if (!Object.keys(g).length) delete bl.gates;
-  if (!Object.keys(bl).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (bl) => {
+    const g = (bl.gates ??= {}), all = (g.edits ??= {});
+    if (Object.keys(want).length) all[j] = want; else delete all[j];
+    if (!Object.keys(all).length) delete g.edits;
+    if (!Object.keys(g).length) delete bl.gates;
+  });
   regenAround(Number(b.x), Number(b.y));
   regenAround(x, y);
 }
@@ -124,8 +125,9 @@ export function gateBack(e: EntityBase): void {
   if (isPlacedGate(e)) return;
   const s = useEditor.getState(), key = String(e.data.block), j = Number(e.data.j), b = e.data.base as Record<string, number>;
   s.pushHistory('Gate as the city has it');
-  const bl = host().worldEdits.data.blocks[key];
-  if (bl?.gates?.edits) { delete bl.gates.edits[j]; if (!Object.keys(bl.gates.edits).length) delete bl.gates.edits; if (!Object.keys(bl.gates).length) delete bl.gates; }
+  host().worldEdits.editBlock(key, (bl) => {
+    if (bl.gates?.edits) { delete bl.gates.edits[j]; if (!Object.keys(bl.gates.edits).length) delete bl.gates.edits; if (!Object.keys(bl.gates).length) delete bl.gates; }
+  });
   const w = worldOf(e);
   regenAround(Number(b.x), Number(b.y));
   regenAround(w.x, -w.z);
@@ -166,18 +168,18 @@ export function placedEntity(r: GatePlace, about?: Owner): EntityBase {
 const keptIn = new Map<string, { key: string; x: number; y: number }>();
 
 function writePlaced(rec: GatePlace | null, id: string): void {
-  const blocks = host().worldEdits.data.blocks, was = keptIn.get(id);
+  const was = keptIn.get(id);
   if (was) {
-    const g = blocks[was.key]?.gates;
-    if (g?.added) { g.added = g.added.filter((a) => a.id !== id); if (!g.added.length) delete g.added; }
-    if (g && !Object.keys(g).length) delete blocks[was.key]!.gates;
-    if (blocks[was.key] && !Object.keys(blocks[was.key]).length) delete blocks[was.key];
+    host().worldEdits.editBlock(was.key, (b) => {
+      const g = b.gates;
+      if (g?.added) { g.added = g.added.filter((a) => a.id !== id); if (!g.added.length) delete g.added; }
+      if (g && !Object.keys(g).length) delete b.gates;
+    });
     regenAround(was.x, was.y);
   }
   const key = rec ? blockOfPoint(rec.x, rec.y) : null;
   if (rec && key) {
-    const b = (blocks[key] ??= {}), g = (b.gates ??= {});
-    (g.added ??= []).push(rec);
+    host().worldEdits.editBlock(key, (b) => { ((b.gates ??= {}).added ??= []).push(rec); });
     keptIn.set(id, { key, x: rec.x, y: rec.y });
     regenAround(rec.x, rec.y);
   } else keptIn.delete(id);

@@ -196,14 +196,14 @@ try {
           return o.map((_, k) => k);
         }, site.i);
         await page.evaluate(([sid, ids]) => {
-          const h = window.__accra.editor.host, all = (h.worldEdits.data.heads ??= {});
-          for (const k of ids) all[`${sid}:${k}`] = { hidden: true };
-          h.streetBits.heads().apply(all);
+          const h = window.__accra.editor.host;
+          for (const k of ids) h.worldEdits.put('heads', `${sid}:${k}`, { hidden: true });
+          h.streetBits.heads().apply(h.worldEdits.data.heads);
         }, [site.id, ids]);
         await page.waitForTimeout(1500);
         const off = await page.evaluate((si) => !!window.__accra.traffic.signals.sites[si].off, site.i);
         check(off, 'all its lights out: the junction off');
-        await page.evaluate((was) => { const h = window.__accra.editor.host; h.worldEdits.data.heads = was; h.streetBits.heads().apply(was); }, start.heads ?? {});
+        await page.evaluate((was) => { const h = window.__accra.editor.host; h.worldEdits.set('heads', Object.keys(was).length ? was : undefined); h.streetBits.heads().apply(was); }, start.heads ?? {});
         await page.waitForTimeout(800);
         check(!(await page.evaluate((si) => !!window.__accra.traffic.signals.sites[si].off, site.i)), 'lights back: the junction signals again');
       }

@@ -1,0 +1,87 @@
+/* tslint:disable */
+/* eslint-disable */
+
+export class Doc {
+    free(): void;
+    [Symbol.dispose](): void;
+    begin(): string;
+    changes(): string;
+    clashes(changes: string): string;
+    /**
+     * `parts`: a list of [path, value], or [path] for what is gone. Whether anything changed
+     */
+    edit(by: string, step: number, label: string, parts: string): boolean;
+    found(text: string): void;
+    go(changes: string, saved_at: string): string;
+    /**
+     * `text`: the file's data as JSON.stringify writes it
+     */
+    constructor(text: string);
+    /**
+     * the operations since one of them, in order
+     */
+    ops(after: number): string;
+    part(path: string): string | undefined;
+    settled(): void;
+    stop(): void;
+    take(by: string, step: number, label: string, changes: string): void;
+    text(): string;
+    /**
+     * {"did": changes, "left": how many}, or nothing to do
+     */
+    turn(by: string, again: boolean): string | undefined;
+    untouched(): void;
+    went(): void;
+    readonly behind: boolean;
+}
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_doc_free: (a: number, b: number) => void;
+    readonly doc_begin: (a: number) => [number, number];
+    readonly doc_behind: (a: number) => number;
+    readonly doc_changes: (a: number) => [number, number];
+    readonly doc_clashes: (a: number, b: number, c: number) => [number, number];
+    readonly doc_edit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly doc_found: (a: number, b: number, c: number) => void;
+    readonly doc_go: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly doc_new: (a: number, b: number) => number;
+    readonly doc_ops: (a: number, b: number) => [number, number];
+    readonly doc_part: (a: number, b: number, c: number) => [number, number];
+    readonly doc_settled: (a: number) => void;
+    readonly doc_stop: (a: number) => void;
+    readonly doc_take: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly doc_text: (a: number) => [number, number];
+    readonly doc_turn: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly doc_untouched: (a: number) => void;
+    readonly doc_went: (a: number) => void;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

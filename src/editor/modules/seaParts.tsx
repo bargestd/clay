@@ -257,8 +257,7 @@ export function seaPartsModule(): AccraModule {
     apply(e, prev) { if (isSeaPart(e) && (!prev || prev.visible !== e.visible || prev.data !== e.data)) seaPartsChanged(); },
     removed(e) { if (isSeaPart(e)) seaPartsChanged(); },
     save() {
-      const w = host().worldEdits.data, r = seaPartsNow();
-      if (r) w.seaParts = r; else delete w.seaParts;
+      host().worldEdits.set('seaParts', seaPartsNow());
     },
     // (a part belongs to the Sea and keeps its place; its eye is its row's own, told through `apply`)
     canReparent: () => false,

@@ -1,0 +1,13 @@
+[package]
+name = "clay-doc"
+version = "0.1.0"
+edition = "2021"
+description = "A project's edits (world.json) as one document changed by small operations: what differs, laid over another copy, what clashes, whose each change was, and taking back only your own. The same crate in the browser (src/data/doc.ts) and in clay-host"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"

@@ -299,7 +299,7 @@ try {
     console.log('  isolated', JSON.stringify(await page.evaluate(() => window.__accra.editor.store.getState().isolated)), 'veil',
       await page.evaluate(() => !!window.__accra.editor.host.scene.getObjectByName('editor_veil')));
     // put it back as it was: unlocked, unnamed, nothing isolated
-    await page.evaluate((k) => { const h = window.__accra.editor.host; delete h.worldEdits.data.blocks[k]; window.__accra.editor.store.getState().isolate([]); }, other);
+    await page.evaluate((k) => { const h = window.__accra.editor.host; h.worldEdits.editBlock(k, (b) => { for (const p in b) delete b[p]; }); window.__accra.editor.store.getState().isolate([]); }, other);
     await page.waitForTimeout(1500);
   }
   if (steps.has('road')) {

@@ -284,8 +284,7 @@ export function sculptModule(): AccraModule {
         for (const [k, t] of Object.entries(tilesOf(e))) tiles[k] = packTile(t);
         return { id: e.id, name: e.name, tool: String(e.data.tool), visible: e.visible, tiles };
       });
-      const d = host().worldEdits.data;
-      if (layers.length) d.sculpt = { layers }; else delete d.sculpt;
+      host().worldEdits.set('sculpt', layers.length ? { layers } : undefined);
     },
   };
 }

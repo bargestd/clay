@@ -4,7 +4,7 @@
 # src/vendor/remesh). engine/physics stays apart: it patches Rapier, and a patch would reach every crate here.
 [workspace]
 resolver = "2"
-members = ["accra-*", "remesh-core"]
+members = ["accra-*", "clay-*", "remesh-core"]
 
 [workspace.package]
 rust-version = "1.95"

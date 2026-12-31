@@ -51,6 +51,33 @@ interface HistoryEntry {
   label: string;
   /** the entities record as it was: by reference (see the header) */
   entities: Record<string, EntityBase>;
+  /** Accra Flight: how many of other people's changes it has in it (`takeTheirs`) */
+  seen: number;
+}
+
+/** Accra Flight: a row as somebody else has changed it: what they set, what they took out of its data, and whether they
+ *  added it or took it out as a whole */
+interface Theirs { id: string; set: Partial<EntityBase>; data: Record<string, unknown>; gone: string[]; row: EntityBase | null; was: boolean }
+/** other people's changes, in the order they came; `first`: how many are no longer needed by any step kept */
+let theirs: Theirs[] = [], first = 0;
+
+/** Accra Flight: the rows of a step as it was kept, with what other people have done since laid over it: an undo takes back
+ *  this person's own work and nobody else's. Where both changed one field of a row, theirs stays */
+function withTheirs(h: HistoryEntry): Record<string, EntityBase> {
+  const from = Math.max(0, h.seen - first);
+  if (from >= theirs.length) return h.entities;
+  const out = { ...h.entities };
+  for (const t of theirs.slice(from)) {
+    const r = out[t.id];
+    if (!t.row) delete out[t.id];
+    else if (!t.was) out[t.id] = t.row;
+    else if (r) {
+      const data = { ...r.data, ...t.data };
+      for (const k of t.gone) delete data[k];
+      out[t.id] = { ...r, ...t.set, data };
+    }
+  }
+  return out;
 }
 
 export interface EditorState {
@@ -140,6 +167,9 @@ export interface EditorState {
    *  lists of changes: src/editor/ui/HistoryMenu.tsx); the lists end as `n` undos or redos would leave them */
   undoSteps: (n: number) => void;
   redoSteps: (n: number) => void;
+  /** Accra Flight: rows as somebody else has made them (null: taken out): in the scene graph now, no step of this
+   *  person's, and still there after this person's undos and redos */
+  takeTheirs: (rows: Record<string, EntityBase | null>) => void;
   /** Accra Flight: the undo list, the redo list or both emptied (the scene graph stays as it is) */
   clearHistory: (which: 'undo' | 'redo' | 'all') => void;
 
@@ -165,7 +195,7 @@ export function registerExpander(kind: EntityKind, fn: (e: EntityBase) => void):
 
 /** A snapshot of the scene graph: the record itself (see the header). */
 function snapshot(s: EditorState, label: string): HistoryEntry {
-  return { label, entities: s.entities };
+  return { label, entities: s.entities, seen: first + theirs.length };
 }
 
 const HISTORY_LIMIT = 60;
@@ -571,7 +601,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       const prev = s.past[s.past.length - 1];
       if (!prev) return {};
       const present = snapshot(s, prev.label);
-      const entities = prev.entities;
+      const entities = withTheirs(prev);
       return {
         entities,
         order: topLevelOrder(entities),
@@ -597,7 +627,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       const nxt = s.future[0];
       if (!nxt) return {};
       const present = snapshot(s, nxt.label);
-      const entities = nxt.entities;
+      const entities = withTheirs(nxt);
       return {
         entities,
         order: topLevelOrder(entities),
@@ -616,8 +646,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       const k = Math.min(Math.floor(n), s.past.length);
       if (k <= 0) return {};
       const at = s.past.length - k, back = s.past.slice(at);
-      const redo = back.map((e, i) => ({ label: e.label, entities: i + 1 < back.length ? back[i + 1].entities : s.entities }));
-      const entities = back[0].entities;
+      const redo = back.map((e, i) => (i + 1 < back.length ? { ...back[i + 1], label: e.label } : snapshot(s, e.label)));
+      const entities = withTheirs(back[0]);
       return {
         entities,
         order: topLevelOrder(entities),
@@ -633,8 +663,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       const k = Math.min(Math.floor(n), s.future.length);
       if (k <= 0) return {};
       const fwd = s.future.slice(0, k);
-      const undo = fwd.map((e, i) => ({ label: e.label, entities: i === 0 ? s.entities : fwd[i - 1].entities }));
-      const entities = fwd[k - 1].entities;
+      const undo = fwd.map((e, i) => (i === 0 ? snapshot(s, e.label) : { ...fwd[i - 1], label: e.label }));
+      const entities = withTheirs(fwd[k - 1]);
       return {
         entities,
         order: topLevelOrder(entities),
@@ -643,6 +673,25 @@ export const useEditor = create<EditorState>((set, get) => ({
         dirty: s.dirty + 1,
         selectedIds: s.selectedIds.filter((id) => entities[id] !== undefined),
       };
+    }),
+
+  takeTheirs: (rows) =>
+    set((s) => {
+      const entities = { ...s.entities }, eq = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+      const need = Math.min(first + theirs.length, ...s.past.map((h) => h.seen), ...s.future.map((h) => h.seen));
+      if (need > first) { theirs = theirs.slice(need - first); first = need; }
+      for (const [id, row] of Object.entries(rows)) {
+        const was = entities[id];
+        const t: Theirs = { id, set: {}, data: {}, gone: [], row, was: !!was };
+        if (row && was) {
+          for (const k of Object.keys(row) as (keyof EntityBase)[]) if (k !== 'data' && !eq(row[k], was[k])) (t.set as Record<string, unknown>)[k] = row[k];
+          for (const k of Object.keys(row.data)) if (!eq(row.data[k], was.data[k])) t.data[k] = row.data[k];
+          t.gone = Object.keys(was.data).filter((k) => !(k in row.data));
+        }
+        theirs.push(t);
+        if (row) entities[id] = row; else delete entities[id];
+      }
+      return { entities, order: topLevelOrder(entities), selectedIds: s.selectedIds.filter((id) => entities[id] !== undefined) };
     }),
 
   clearHistory: (which) => set(() => (which === 'undo' ? { past: [] } : which === 'redo' ? { future: [] } : { past: [], future: [] })),

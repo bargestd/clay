@@ -44,8 +44,7 @@ export function facesModule(): AccraModule {
       if (!e) return;
       const out: Record<string, SettingValue> = {};
       for (const [k, v] of Object.entries(e.data)) if (!META.has(k)) out[k] = v as SettingValue;
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[FACES] = out; else delete all[FACES];
+      host().worldEdits.put('settings', FACES, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

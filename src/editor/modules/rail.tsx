@@ -199,7 +199,7 @@ export function railModule(): AccraModule {
       const s = standing(r); if (!s) return false; const z = T.heightAt(s.x, s.y), ex = Math.abs(Math.cos(s.a)) * s.hu + Math.abs(Math.sin(s.a)) * s.hv, ey = Math.abs(Math.sin(s.a)) * s.hu + Math.abs(Math.cos(s.a)) * s.hv;
       out.min.set(s.x - ex, z - 0.2, -s.y - ey); out.max.set(s.x + ex, z + s.h, -s.y + ey); return true;
     },
-    save() { if (!rail) return; const s = rail.save(), d = host().worldEdits.data; if (s) d.rail = s; else delete d.rail; },
+    save() { if (!rail) return; host().worldEdits.set('rail', rail.save() ?? undefined); },
     contextMenu: { hitTest: railHit, provider: () => null },
   };
 }

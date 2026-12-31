@@ -172,8 +172,8 @@ function roadsChanged(): void {
  */
 function send(): void {
   timer = 0;
-  const h = host(), list = [...recs.values()], d = h.worldEdits.data;
-  if (list.length) d.bridges = list; else delete d.bridges;
+  const h = host(), list = [...recs.values()];
+  host().worldEdits.set('bridges', list);
   const put = [...pendingPut.values()].map(carriedRec), drop = [...pendingDrop];
   pendingPut.clear(); pendingDrop.clear();
   if (!h.q.bridgePaths || (!put.length && !drop.length)) return;
@@ -701,8 +701,8 @@ export function bridgePathsModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...recs.values()], d = host().worldEdits.data;
-      if (list.length) d.bridges = list; else delete d.bridges;
+      const list = [...recs.values()];
+      host().worldEdits.set('bridges', list);
     },
     saved(to) {
       // a bridge drawn (or changed) in the editor lifts the city road along it in the roads stage (pipeline

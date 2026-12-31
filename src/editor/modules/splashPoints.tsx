@@ -94,8 +94,8 @@ export function splashPointsModule(): AccraModule {
     removed(e) { if (isSplash(e)) { layBeach(); mark(); } },
     save() {
       if (!ents()[SPLASHES_GROUP]) return;
-      const w = host().worldEdits.data, l = splashesNow();
-      if (l.length) w.splashPoints = l; else delete w.splashPoints;
+      const l = splashesNow();
+      host().worldEdits.set('splashPoints', l);
     },
     gizmo: (e) => (isSplash(e) ? { translate: true, rotate: false, planar: true } : null),
     bounds(e, out) {

@@ -489,16 +489,15 @@ export function waterBodiesModule(): AccraModule {
         ...(e.data.look ? { look: String(e.data.look) } : {}),
         ...(ownLook(e) ? { ocean: ownLook(e)! } : {}), ...(e.data.bed ? { bed: e.data.bed as BodyBed } : {}),
       }));
-      const d = host().worldEdits.data;
-      if (list.length) d.water = list; else delete d.water;
+      host().worldEdits.set('water', list);
       const city = seededRows((e) => isCity(e) && (cityEdited(e) || ownLook(e))).map((e) => ({
         osm: String(e.data.city), name: e.name, kind: String(e.data.cityKind), orig: e.data.orig as [number, number][], origLevel: Number(e.data.origLevel),
         pts: ptsOf(e) as [number, number][], level: Number(e.data.level),
         ...(ownLook(e) ? { ocean: ownLook(e)! } : {}), ...(e.data.bed ? { bed: e.data.bed as BodyBed } : {}),
       }));
-      if (city.length) d.cityWater = city; else delete d.cityWater;
+      host().worldEdits.set('cityWater', city);
       const sea = useEditor.getState().entities[SEA];
-      if (sea?.data.edited && ptsOf(sea).length >= 3) d.sea = { ring: ptsOf(sea).map((p) => [p[0], p[1]] as [number, number]) }; else delete d.sea;
+      host().worldEdits.set('sea', sea?.data.edited && ptsOf(sea).length >= 3 ? { ring: ptsOf(sea).map((p) => [p[0], p[1]] as [number, number]) } : undefined);
     },
     canReparent: (e, parent) => (isCity(e) ? parent?.id === CITY : isSea(e) ? parent?.id === SEA_ROW : !isBody(e) || parent?.id === GROUP),
     ...waterPath.hooks,

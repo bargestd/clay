@@ -50,8 +50,7 @@ export function clothingModule(): AccraModule {
       if (!e) return;
       const out: Record<string, SettingValue> = {};
       for (const [k, v] of Object.entries(e.data)) if (!META.has(k)) out[k] = v as SettingValue;
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[CLOTHING] = out; else delete all[CLOTHING];
+      host().worldEdits.put('settings', CLOTHING, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

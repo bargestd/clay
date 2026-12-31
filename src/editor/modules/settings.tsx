@@ -184,8 +184,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       if (!e) return;
       const out: Record<string, SettingValue> = {};
       for (const [k, v] of Object.entries(e.data)) if (!META.has(k)) out[k] = v as SettingValue;
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[spec.id] = out; else delete all[spec.id];
+      host().worldEdits.put('settings', spec.id, Object.keys(out).length ? out : undefined);
     },
     panel,
   };

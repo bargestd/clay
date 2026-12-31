@@ -349,10 +349,10 @@ function compose(now = false): void {
   if (links.length) p.links = links;
   if (lanes.length) p.lanes = lanes;
   if (turns.length) p.turns = turns;
-  const w = host().worldEdits.data;
-  if (isEmptyPaths(p)) delete w.paths; else w.paths = p;
+  const w = host().worldEdits;
+  w.set('paths', isEmptyPaths(p) ? undefined : p);
   addedOrder = order;
-  simPaths.set(w.paths, now);
+  simPaths.set(w.data.paths, now);
 }
 
 // ------------------------------------------------------------------ the layers (Debug ▸ Street paths)

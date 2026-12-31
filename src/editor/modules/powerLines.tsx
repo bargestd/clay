@@ -129,8 +129,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...lines.values()], d = host().worldEdits.data;
-    if (list.length) d.powerLines = list; else delete d.powerLines;
+    const list = [...lines.values()];
+    host().worldEdits.set('powerLines', list);
     if (list.length || drawer) void drawerReady().then((a) => a.set(list));
   });
 }
@@ -426,13 +426,11 @@ function cityPoles(refs: [string, number][], off: boolean): void {
   for (const [key, j] of refs) {
     const cur = bl[key]?.furniture?.[j];
     if (!!cur?.hidden === off) continue;
-    if (off) ((bl[key] ??= {}).furniture ??= {})[j] = { hidden: true };
-    else if (cur) {
-      const b = bl[key]!, all = b.furniture!;
-      delete all[j];
+    if (off || cur) host().worldEdits.editBlock(key, (b) => {
+      const all = (b.furniture ??= {});
+      if (off) all[j] = { hidden: true }; else delete all[j];
       if (!Object.keys(all).length) delete b.furniture;
-      if (!Object.keys(b).length) delete bl[key];
-    }
+    });
     touched.add(key);
   }
   for (const k of touched) regenBlock(k, ['detail']);
@@ -555,8 +553,8 @@ export function powerLinesModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...lines.values()], d = host().worldEdits.data;
-      if (list.length) d.powerLines = list; else delete d.powerLines;
+      const list = [...lines.values()];
+      host().worldEdits.set('powerLines', list);
     },
     createEntity: (pos) => createPowerLine(pos),
     // a run of the city's poles as a row: the whole run, its blocks read first where it reaches into one not read yet

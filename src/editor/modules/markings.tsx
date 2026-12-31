@@ -149,11 +149,12 @@ function writeCity(e: EntityBase): void {
   const blocks = host().worldEdits.data.blocks;
   const cur = blocks[key]?.markings?.edits?.[j];
   if (JSON.stringify(cur ?? {}) === JSON.stringify(want)) return;
-  const b = (blocks[key] ??= {}), w = (b.markings ??= {}), all = (w.edits ??= {});
-  if (Object.keys(want).length) all[j] = want; else delete all[j];
-  if (!Object.keys(all).length) delete w.edits;
-  if (!Object.keys(w).length) delete b.markings;
-  if (!Object.keys(b).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (b) => {
+    const w = (b.markings ??= {}), all = (w.edits ??= {});
+    if (Object.keys(want).length) all[j] = want; else delete all[j];
+    if (!Object.keys(all).length) delete w.edits;
+    if (!Object.keys(w).length) delete b.markings;
+  });
   regenBlock(key, LAYERS);
 }
 
@@ -303,18 +304,18 @@ function drawnEntity(r: MarkingLine): EntityBase {
 const keptIn = new Map<string, { key: string; blocks: Set<string> }>();
 
 function writeDrawn(rec: MarkingLine | null, id: string): void {
-  const blocks = host().worldEdits.data.blocks, was = keptIn.get(id);
+  const was = keptIn.get(id);
   if (was) {
-    const w = blocks[was.key]?.markings;
-    if (w?.added) { w.added = w.added.filter((a) => a.id !== id); if (!w.added.length) delete w.added; }
-    if (w && !Object.keys(w).length) delete blocks[was.key]!.markings;
-    if (blocks[was.key] && !Object.keys(blocks[was.key]).length) delete blocks[was.key];
+    host().worldEdits.editBlock(was.key, (b) => {
+      const w = b.markings;
+      if (w?.added) { w.added = w.added.filter((a) => a.id !== id); if (!w.added.length) delete w.added; }
+      if (w && !Object.keys(w).length) delete b.markings;
+    });
   }
   const touched = new Set<string>(was ? [was.key, ...was.blocks] : []);
   const key = rec ? blockOfPoint(rec.pts[0][0], rec.pts[0][1]) : null;
   if (rec && key) {
-    const b = (blocks[key] ??= {}), w = (b.markings ??= {});
-    (w.added ??= []).push(rec);
+    host().worldEdits.editBlock(key, (b) => { ((b.markings ??= {}).added ??= []).push(rec); });
     const through = blocksOf(rec.closed ? [...rec.pts, rec.pts[0]] : rec.pts);
     touched.add(key);
     for (const k of through) touched.add(k);

@@ -53,8 +53,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...effects.values(), ...[...zones.values()].flat()], d = host().worldEdits.data;
-    if (list.length) d.fx = list; else delete d.fx;
+    const list = [...effects.values(), ...[...zones.values()].flat()];
+    host().worldEdits.set('fx', list);
     if ((list.length || drawer) && host().q.fx > 0) void drawerReady().then((a) => a.set(list));
   });
 }
@@ -137,8 +137,8 @@ export function fxModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...effects.values(), ...[...zones.values()].flat()], d = host().worldEdits.data;
-      if (list.length) d.fx = list; else delete d.fx;
+      const list = [...effects.values(), ...[...zones.values()].flat()];
+      host().worldEdits.set('fx', list);
     },
     createEntity: (pos) => createFx(pos),
     duplicable: (e) => isFx(e),

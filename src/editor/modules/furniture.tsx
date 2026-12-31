@@ -176,10 +176,11 @@ function writeRoad(e: EntityBase): void {
   if (isLamp(Number(d.type)) && d.sign) want.sign = d.sign as FurnEdit['sign'];
   const blocks = host().worldEdits.data.blocks;
   if (JSON.stringify(blocks[key]?.furniture?.[j] ?? {}) === JSON.stringify(want)) return;
-  const b = (blocks[key] ??= {}), all = (b.furniture ??= {});
-  if (Object.keys(want).length) all[j] = want; else delete all[j];
-  if (!Object.keys(all).length) delete b.furniture;
-  if (!Object.keys(b).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (b) => {
+    const all = (b.furniture ??= {});
+    if (Object.keys(want).length) all[j] = want; else delete all[j];
+    if (!Object.keys(all).length) delete b.furniture;
+  });
   regenBlock(key, ['detail']);
 }
 
@@ -199,7 +200,6 @@ carriedKind('furniture', { row: 'furn', layers: ['detail'], flat: true });
 
 // ------------------------------------------------------------------ the signals' heads, as poles
 const headId = (siteId: number, h0: number) => `shead:${siteId}:${h0}`;
-const headEdits = () => (host().worldEdits.data.heads ??= {});
 
 /** a pole of a city site: its heads (indices among the site's in signals.json) and whether it is a mast */
 function headPoles(si: number): { mast: boolean; heads: number[] }[] {
@@ -233,7 +233,7 @@ function writeHeads(e: EntityBase): void {
   if (!he) return;
   const d = e.data, si = Number(d.si), site = Number(d.site), o = he.original(si), w = worldOf(e);
   const px = w.x, py = -w.z, dh = hdOf(w.rotationY) - Number(d.baseHd), a = (dh * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
-  const all = headEdits(), before = JSON.stringify(all);
+  const was = host().worldEdits.data.heads ?? {}, all = { ...was };
   for (const k of d.heads as number[]) {
     const h = o[k], key = `${site}:${k}`;
     if (!h) continue;
@@ -245,9 +245,9 @@ function writeHeads(e: EntityBase): void {
     if (!angleNear(hd, h.hd, 0.5)) want.hd = +hd.toFixed(1);
     if (Object.keys(want).length) all[key] = want; else delete all[key];
   }
-  if (!Object.keys(all).length) delete host().worldEdits.data.heads;
-  if (JSON.stringify(host().worldEdits.data.heads ?? {}) === before) return;
-  he.apply(host().worldEdits.data.heads ?? {});
+  if (JSON.stringify(all) === JSON.stringify(was)) return;
+  host().worldEdits.set('heads', Object.keys(all).length ? all : undefined);
+  he.apply(all);
 }
 
 // ------------------------------------------------------------------ the junction boards
@@ -280,30 +280,26 @@ function writeBoard(e: EntityBase): void {
   if (!shown(e)) want.hidden = true;
   if (!near(x, Number(d.bx), 0.02) || !near(y, Number(d.by), 0.02)) { want.x = +x.toFixed(2); want.y = +y.toFixed(2); }
   if (!angleNear(hd, Number(d.baseHd), 0.5)) want.hd = +hd.toFixed(1);
-  const data = host().worldEdits.data, all = (data.boards ??= {});
-  if (JSON.stringify(all[key] ?? {}) === JSON.stringify(want)) { if (!Object.keys(all).length) delete data.boards; return; }
-  if (Object.keys(want).length) all[key] = want; else delete all[key];
-  if (!Object.keys(all).length) delete data.boards;
-  host().streetBits.setBoards(data.boards);
+  if (JSON.stringify(host().worldEdits.data.boards?.[key] ?? {}) === JSON.stringify(want)) return;
+  host().worldEdits.put('boards', key, Object.keys(want).length ? want : undefined);
+  host().streetBits.setBoards(host().worldEdits.data.boards);
 }
 
 // ------------------------------------------------------------------ put back as the city has it
 /** the thing back as the city has it: its edit dropped and its row taken out (a click picks it afresh) */
 export function furnBack(e: EntityBase): void {
-  const s = useEditor.getState(), d = e.data, data = host().worldEdits.data;
+  const s = useEditor.getState(), d = e.data, w = host().worldEdits;
   s.pushHistory(`${e.name} as the city has it`);
   if (srcOf(e) === 'road') {
-    const key = String(d.block), b = data.blocks[key];
-    if (b?.furniture) { delete b.furniture[Number(d.j)]; if (!Object.keys(b.furniture).length) delete b.furniture; }
+    const key = String(d.block);
+    w.editBlock(key, (b) => { if (b.furniture) { delete b.furniture[Number(d.j)]; if (!Object.keys(b.furniture).length) delete b.furniture; } });
     regenBlock(key, ['detail']);
   } else if (srcOf(e) === 'head') {
-    for (const k of d.heads as number[]) delete data.heads?.[`${d.site}:${k}`];
-    if (data.heads && !Object.keys(data.heads).length) delete data.heads;
-    host().streetBits.heads()?.apply(data.heads ?? {});
+    for (const k of d.heads as number[]) w.put('heads', `${d.site}:${k}`, undefined);
+    host().streetBits.heads()?.apply(w.data.heads ?? {});
   } else {
-    delete data.boards?.[String(d.key)];
-    if (data.boards && !Object.keys(data.boards).length) delete data.boards;
-    host().streetBits.setBoards(data.boards);
+    w.put('boards', String(d.key), undefined);
+    host().streetBits.setBoards(w.data.boards);
   }
   teardown.on = true;
   try { useEditor.setState((st) => { const { [e.id]: _, ...entities } = st.entities; return { entities, selectedIds: st.selectedIds.filter((i) => i !== e.id) }; }); }

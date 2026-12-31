@@ -50,8 +50,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...texts.values()], d = host().worldEdits.data;
-    if (list.length) d.texts = list; else delete d.texts;
+    const list = [...texts.values()];
+    host().worldEdits.set('texts', list);
     host().labels.setTexts(list);
   });
 }
@@ -107,8 +107,8 @@ export function textModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...texts.values()], d = host().worldEdits.data;
-      if (list.length) d.texts = list; else delete d.texts;
+      const list = [...texts.values()];
+      host().worldEdits.set('texts', list);
     },
     createEntity: (pos) => createText(pos),
     duplicable: (e) => isText(e),

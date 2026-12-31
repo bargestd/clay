@@ -78,8 +78,8 @@ function put(key: string, e: StandEdit | null): void {
   if (none ? !was : JSON.stringify(was) === JSON.stringify(e)) { send(data.stands); return; }
   const all = { ...data.stands };
   if (none) delete all[key]; else all[key] = e;
-  if (Object.keys(all).length) data.stands = all; else delete data.stands;
-  send(data.stands);
+  host().worldEdits.set('stands', Object.keys(all).length ? all : undefined);
+  send(host().worldEdits.data.stands);
 }
 
 /** as the city has it: its edit dropped and its row taken out (a click picks it afresh) */

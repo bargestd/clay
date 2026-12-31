@@ -58,8 +58,8 @@ function ready(): Promise<CityGrid | null> {
 export const gridNow = (): CityGrid | null => { if (!grid && !asked) void ready(); return grid; };
 let waiting = false;
 function flush(): void {
-  const d = host().worldEdits.data, list = [...yards.values()];
-  if (list.length) d.substations = list; else delete d.substations;
+  const list = [...yards.values()];
+  host().worldEdits.set('substations', list);
   if (waiting) return;
   waiting = true;
   queueMicrotask(() => { waiting = false; void host().powerLines().then((p) => { p.setYards([...yards.values()]); gridNow(); useYards.setState((s) => ({ version: s.version + 1 })); }); });
@@ -229,7 +229,7 @@ export function substationsModule(): AccraModule {
       else out.setFromCenterAndSize(new THREE.Vector3(w.x, w.y + 4, w.z), new THREE.Vector3(30, 8, 30));
       return true;
     },
-    save() { const list = [...yards.values()], d = host().worldEdits.data; if (list.length) d.substations = list; else delete d.substations; },
+    save() { const list = [...yards.values()]; host().worldEdits.set('substations', list); },
     duplicable: isYard,
     contextMenu: { hitTest: yardHit, provider: () => null },
   };

@@ -42,8 +42,7 @@ export function hairModule(): AccraModule {
       if (!e) return;
       const out: Record<string, SettingValue> = {};
       for (const [k, v] of Object.entries(e.data)) if (!META.has(k)) out[k] = v as SettingValue;
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[HAIR] = out; else delete all[HAIR];
+      host().worldEdits.put('settings', HAIR, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

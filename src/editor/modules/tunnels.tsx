@@ -53,8 +53,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...tunnels.values()], d = host().worldEdits.data;
-    if (list.length) d.tunnels = list; else delete d.tunnels;
+    const list = [...tunnels.values()];
+    host().worldEdits.set('tunnels', list);
     if (list.length || drawer) void drawerReady().then((a) => a.set(list));
   });
 }
@@ -118,8 +118,8 @@ export function tunnelsModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...tunnels.values()], d = host().worldEdits.data;
-      if (list.length) d.tunnels = list; else delete d.tunnels;
+      const list = [...tunnels.values()];
+      host().worldEdits.set('tunnels', list);
     },
     createEntity: (pos) => createTunnel([pos[0], pos[1] + 6, pos[2]]),
     duplicable: (e) => isTunnel(e),

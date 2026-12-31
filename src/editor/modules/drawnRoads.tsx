@@ -353,7 +353,7 @@ export function drawnRoadsModule(): AccraModule {
       return true;
     },
     save() {
-      host().worldEdits.data.roads = seededRows((e) => isRoadEntity(e) && e.id !== recordingRoadId());
+      host().worldEdits.set('roads', seededRows((e) => isRoadEntity(e) && e.id !== recordingRoadId()));
     },
     editing(on) {
       if (overlay) overlay.group.visible = on;

@@ -73,21 +73,25 @@ async function write(e: EntityBase | null, id: string): Promise<number> {
     laid = await place<{ buildings: BuildingPlace[]; walls: WallLine[] }>({ type: 'settlement', rec: recOf(e) });
     if (asked.get(id) !== mine) return 0;
   }
-  const blocks = host().worldEdits.data.blocks, touched = new Set<string>();
-  for (const [k, b] of Object.entries(blocks)) {
-    if (b.placed?.some((p) => p.settlement === id)) { b.placed = b.placed.filter((p) => p.settlement !== id); if (!b.placed.length) delete b.placed; touched.add(k); }
-    const wa = b.walls?.added;
-    if (wa?.some((w) => w.settlement === id)) { b.walls!.added = wa.filter((w) => w.settlement !== id); if (!b.walls!.added.length) delete b.walls!.added; if (!Object.keys(b.walls!).length) delete b.walls; touched.add(k); }
-    if (!Object.keys(b).length) delete blocks[k];
-  }
+  const we = host().worldEdits, touched = new Set<string>(), into = new Map<string, { placed: BuildingPlace[]; walls: WallLine[] }>();
+  const at = (k: string) => { let o = into.get(k); if (!o) into.set(k, (o = { placed: [], walls: [] })); touched.add(k); return o; };
+  for (const [k, b] of Object.entries(we.data.blocks)) if (b.placed?.some((p) => p.settlement === id) || b.walls?.added?.some((w) => w.settlement === id)) at(k);
   let count = 0;
   if (laid) {
     const { buildings, walls } = laid;
-    for (const b of buildings) { const k = blockOf(b.x, b.y); if (!k) continue; ((blocks[k] ??= {}).placed ??= []).push(b); touched.add(k); }
-    for (const w of walls) { const k = blockOf(...w.pts[0]); if (!k) continue; const bl = (blocks[k] ??= {}); ((bl.walls ??= {}).added ??= []).push(w); touched.add(k); for (const p of w.pts) { const k2 = blockOf(...p); if (k2) touched.add(k2); } }
+    for (const b of buildings) { const k = blockOf(b.x, b.y); if (k) at(k).placed.push(b); }
+    for (const w of walls) { const k = blockOf(...w.pts[0]); if (!k) continue; at(k).walls.push(w); for (const p of w.pts) { const k2 = blockOf(...p); if (k2) touched.add(k2); } }
     count = buildings.length;
     lastCount.set(id, { buildings: buildings.length, walls: walls.length });
   }
+  for (const [k, now] of into) we.editBlock(k, (b) => {
+    b.placed = [...(b.placed ?? []).filter((p) => p.settlement !== id), ...now.placed];
+    if (!b.placed.length) delete b.placed;
+    const w = (b.walls ??= {});
+    w.added = [...(w.added ?? []).filter((x) => x.settlement !== id), ...now.walls];
+    if (!w.added.length) delete w.added;
+    if (!Object.keys(w).length) delete b.walls;
+  });
   laidVersion++;
   for (const f of laidOut) f();
   for (const k of touched) regenBlock(k, ['buildings', 'bdetail', 'rparts', 'walls']);
@@ -134,8 +138,7 @@ export function settlementsModule(): AccraModule {
     removed(e) { if (isSettlement(e)) void write(null, e.id).catch((err: unknown) => console.warn('settlement', err)); },
     save() {
       const list: SettlementRec[] = seededRows(isSettlement).map(recOf);
-      const w = host().worldEdits.data;
-      if (list.length) w.settlements = list; else delete w.settlements;
+      host().worldEdits.set('settlements', list);
     },
     canReparent: (e, parent) => !isSettlement(e) || parent?.id === GROUP,
     ...settlementPath.hooks,

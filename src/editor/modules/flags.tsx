@@ -46,8 +46,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...flags.values()], d = host().worldEdits.data;
-    if (list.length) d.flags = list; else delete d.flags;
+    const list = [...flags.values()];
+    host().worldEdits.set('flags', list);
     host().flags?.setGroup('placed', placedFlags(list, (x, y) => host().terrain.heightAt(x, y)));
   });
 }
@@ -112,8 +112,8 @@ export function flagsModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...flags.values()], d = host().worldEdits.data;
-      if (list.length) d.flags = list; else delete d.flags;
+      const list = [...flags.values()];
+      host().worldEdits.set('flags', list);
     },
     createEntity: (pos) => createFlag(pos),
     duplicable: (e) => isFlag(e),

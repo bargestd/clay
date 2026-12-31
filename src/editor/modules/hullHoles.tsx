@@ -121,8 +121,8 @@ export function hullHolesModule(): AccraModule {
     removed(e) { if (isHole(e)) lay(); },
     save() {
       if (!on()) return;
-      const w = host().worldEdits.data, l = holesNow().sort((a, b) => (a.boat < b.boat ? -1 : a.boat > b.boat ? 1 : a.seed - b.seed));   // (the same file however the rows lie)
-      if (l.length) w.hullHoles = l; else delete w.hullHoles;
+      const l = holesNow().sort((a, b) => (a.boat < b.boat ? -1 : a.boat > b.boat ? 1 : a.seed - b.seed));   // (the same file however the rows lie)
+      host().worldEdits.set('hullHoles', l);
     },
     pressAt: press,
     gizmo: () => null,

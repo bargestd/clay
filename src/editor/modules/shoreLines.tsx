@@ -171,8 +171,7 @@ function lineModule(kind: 'wrack' | 'track', title: string, group: string, path:
     },
     save() {
       if (!ents()[group]) return;
-      const w = host().worldEdits.data;
-      if (kind === 'wrack') { const l = wracksNow(); if (l.length) w.wracks = l; else delete w.wracks; } else { const l = tracksNow(); if (l.length) w.tracks = l; else delete w.tracks; }
+      if (kind === 'wrack') { const l = wracksNow(); host().worldEdits.set('wracks', l); } else { const l = tracksNow(); host().worldEdits.set('tracks', l); }
     },
     canReparent: (e, parent) => (is(e) ? parent?.id === group : true),
     ...path.hooks,
@@ -205,8 +204,8 @@ export function printShapesModule(): AccraModule {
     removed: layBeach,
     save() {
       if (!ents()[SHAPES_GROUP]) return;
-      const w = host().worldEdits.data, l = shapesToSave(shapesNow());
-      if (l.length) w.printShapes = l; else delete w.printShapes;
+      const l = shapesToSave(shapesNow());
+      host().worldEdits.set('printShapes', l);
     },
     canReparent: (e, parent) => (isPrintShape(e) ? parent?.id === SHAPES_GROUP : true),
     duplicable: isPrintShape,

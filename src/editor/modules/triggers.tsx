@@ -100,8 +100,8 @@ export function triggersModule(): AccraModule {
     apply(e) { if (isTrigger(e)) tell(); },
     removed(e) { if (isTrigger(e)) tell(); },
     save() {
-      const list = seededRows(isTrigger).map(recOf), w = host().worldEdits.data;
-      if (list.length) w.triggers = list; else delete w.triggers;
+      const list = seededRows(isTrigger).map(recOf);
+      host().worldEdits.set('triggers', list);
     },
     canReparent: (e, parent) => !isTrigger(e) || parent?.id === GROUP,
     ...triggerPath.hooks,

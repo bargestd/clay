@@ -55,8 +55,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...signs.values()], d = host().worldEdits.data;
-    if (list.length) d.signs = list; else delete d.signs;
+    const list = [...signs.values()];
+    host().worldEdits.set('signs', list);
     host().signs?.setGroup('placed', placedSigns(list, (x, y) => host().terrain.heightAt(x, y)));
   });
 }
@@ -134,8 +134,8 @@ export function signsModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...signs.values()], d = host().worldEdits.data;
-      if (list.length) d.signs = list; else delete d.signs;
+      const list = [...signs.values()];
+      host().worldEdits.set('signs', list);
     },
     createEntity: (pos) => createSign(pos),
     duplicable: (e) => isSign(e),

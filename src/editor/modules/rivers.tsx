@@ -103,8 +103,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...recs.values()], d = host().worldEdits.data;
-    if (list.length) d.rivers = list; else delete d.rivers;
+    const list = [...recs.values()];
+    host().worldEdits.set('rivers', list);
     void host().rivers().then((rv) => {
       if (!rv) return;
       // (a change of a river's surface alone, its colour, ripples, glitter: the material's uniforms, no rebuild)
@@ -273,8 +273,8 @@ export function riversModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...recs.values()], d = host().worldEdits.data;
-      if (list.length) d.rivers = list; else delete d.rivers;
+      const list = [...recs.values()];
+      host().worldEdits.set('rivers', list);
     },
     duplicable: (e) => isRiver(e),
     contextMenu: { hitTest: riverHit, provider: () => null },

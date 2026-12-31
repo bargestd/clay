@@ -195,11 +195,12 @@ function writeCity(e: EntityBase): void {
   }
   const blocks = host().worldEdits.data.blocks;
   if (JSON.stringify(blocks[key]?.drains?.edits?.[j] ?? {}) === JSON.stringify(want)) return;
-  const b = (blocks[key] ??= {}), w = (b.drains ??= {}), all = (w.edits ??= {});
-  if (Object.keys(want).length) all[j] = want; else delete all[j];
-  if (!Object.keys(all).length) delete w.edits;
-  if (!Object.keys(w).length) delete b.drains;
-  if (!Object.keys(b).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (b) => {
+    const w = (b.drains ??= {}), all = (w.edits ??= {});
+    if (Object.keys(want).length) all[j] = want; else delete all[j];
+    if (!Object.keys(all).length) delete w.edits;
+    if (!Object.keys(w).length) delete b.drains;
+  });
   regenBlock(key, LAYERS);
 }
 
@@ -255,18 +256,18 @@ function blocksThrough(pts: readonly Pt[]): Set<string> {
   return out;
 }
 function writeMade(rec: CityDrainLine | null, id: string): void {
-  const blocks = host().worldEdits.data.blocks, was = keptMade.get(id);
+  const was = keptMade.get(id);
   const touched = new Set<string>(was ? [was.key, ...was.blocks] : []);
   if (was) {
-    const w = blocks[was.key]?.drains;
-    if (w?.added) { w.added = w.added.filter((a) => a.id !== id); if (!w.added.length) delete w.added; }
-    if (w && !Object.keys(w).length) delete blocks[was.key]!.drains;
-    if (blocks[was.key] && !Object.keys(blocks[was.key]).length) delete blocks[was.key];
+    host().worldEdits.editBlock(was.key, (b) => {
+      const w = b.drains;
+      if (w?.added) { w.added = w.added.filter((a) => a.id !== id); if (!w.added.length) delete w.added; }
+      if (w && !Object.keys(w).length) delete b.drains;
+    });
   }
   const key = rec ? blockOfPoint(rec.pts[0][0], rec.pts[0][1]) : null;
   if (rec && key) {
-    const b = (blocks[key] ??= {}), w = (b.drains ??= {});
-    (w.added ??= []).push(rec);
+    host().worldEdits.editBlock(key, (b) => { ((b.drains ??= {}).added ??= []).push(rec); });
     const through = blocksThrough(rec.pts);
     touched.add(key);
     for (const k of through) touched.add(k);

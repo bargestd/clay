@@ -132,6 +132,8 @@ Every edit is a small operation. The server puts them in order, checks each, wri
 - This is how Figma works. Shared-editing libraries (Yjs, Automerge, Loro) merge everything and cannot refuse; Loro's own guide sends exclusive ownership to a central authority ([report](02-live-sync.md)).
   Claims and roles are about refusing.
 - One Rust crate, `clay-doc`, holds the records, the rules and the undo. It is wasm in the browser and plain Rust in `clay-host`, so both judge alike.
+  **Built 31 Dec 2026** (`wasm/clay-doc`, `src/data/editFile.ts`, `src/editor/steps.ts`; checked by `tools/editor/daycheck.mjs` and `changescheck.mjs`). The editor's own undo still puts its rows back as before, with
+  other people's changes to them laid over again (`takeTheirs` in the store); `clay-doc`'s undo by person is for the server. Nothing sends other people's changes yet: that is step 7.
 - Your own edit shows at once and is taken back if refused. Working offline is allowed and laid over the newest on return.
 - *Turned down:* a CRDT for the world (kept in mind for long shared text); both side by side (two undo lists, two histories); a ready-made
   server (none had Rust, offline work, per-record refusal and an open licence together).
@@ -366,7 +368,7 @@ npm run check
 | **1** ✓ 31 Dec | **Untie.** The 25 files stop importing the editor; the check that keeps it so; one Cargo workspace; pinned Rust | M | the check passes with no exceptions, the city's pictures are the same before and after, `npm run check` passes as before |
 | **2** ✓ 31 Dec | **The list's tabs.** Entities becomes Scene entities; Drive and Project beside it, on Chrome's folder access first | M | a GLB goes from Drive to Project to the floor, is renamed, and still stands |
 | **3** ✓ 31 Dec | **Blank projects.** The city's rows and systems register from `games/accra`; `clay.project.json`; the template | L | a new project opens with 0 city rows and asks for no city file; the city looks and runs the same |
-| **4** | **Edits as operations.** `clay-doc`; the 73 files go through `world.edit(...)`, a module at a time; undo by person | L | `world.json` comes out the same as by the old way over a recorded day of edits; undo takes back only your own |
+| **4** ✓ 31 Dec | **Edits as operations.** `clay-doc`; the 73 files go through `world.edit(...)`, a module at a time; undo by person | L | `world.json` comes out the same as by the old way over a recorded day of edits; undo takes back only your own |
 | **5** | **`clay-host`.** The 18 addresses move from Vite, one at a time; `PlatformHost`; folder watching | M | the editor runs with Vite not running, saves, bakes, and a changed texture shows by itself |
 | **6** | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
 | **7** | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
@@ -386,7 +388,7 @@ operations are applied in one batch a frame with a limit; other people are at mo
 3. The Cargo workspace over today's folders, no renames yet.
 4. Pinned Rust. Then the folders move into `packages/` one at a time, engine first.
 
-1 to 3 and the pinned Rust are built (31 Dec 2026; `tools/core/borders.mjs`, no exceptions). The move into `packages/` is still to do: step 3 put the city's list of rows, panes and windows in `games/accra`, and its data and drawing stay where they were.
+1 to 4 and the pinned Rust are built (31 Dec 2026; `tools/core/borders.mjs`, no exceptions). The move into `packages/` is still to do: step 3 put the city's list of rows, panes and windows in `games/accra`, and its data and drawing stay where they were.
 
 Other sessions share this checkout. Big folder moves are done in one short go, when they have committed.
 

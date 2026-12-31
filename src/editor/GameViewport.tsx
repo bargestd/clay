@@ -11,6 +11,7 @@ import { cursorFor } from '@sculptor/ui/cursors';
 import { pathCursor } from './pathCursor';
 import { host } from './host';
 import { Interaction } from './interaction';
+import { installSteps } from './steps';
 import { installSync } from './sync';
 import { flyToSelection } from './actions';
 import { ViewGizmo } from './ui/ViewGizmo';
@@ -44,6 +45,7 @@ export default function GameViewport() {
     });
     ro.observe(box);
     h.resize();
+    installSteps();
     installSync();
     const ix = new Interaction();
     const w = globalThis as Record<string, unknown>;

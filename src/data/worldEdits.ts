@@ -818,14 +818,52 @@ function tidy(from: Stored): WorldEditsData {
   return d;
 }
 
+/** the edits as everybody but `edit`, `put` and `editBlock` has them: to read. (The things in a list are not marked: one changed in place
+ *  past those three is found at the next Save, put in all the same, and said in the console) */
+export type WorldRead = { readonly [K in keyof WorldEditsData]: K extends 'blocks' ? Readonly<Record<string, BlockRead>> : NonNullable<WorldEditsData[K]> extends readonly unknown[] ? WorldEditsData[K] : Readonly<WorldEditsData[K]> };
+export type BlockRead = Readonly<BlockEdits>;
+/** the parts that hold their things by a key: one of them is set or taken out with `put` */
+type Keyed = 'settings' | 'landmarks' | 'bins' | 'stands' | 'fuel' | 'boards' | 'heads';
+
 export class WorldEdits {
-  data: WorldEditsData = EMPTY();
+  private held: WorldEditsData = EMPTY();
+  /** what the world holds. Changed by `edit`, `put` and `editBlock` only: each is noted as an operation of whoever is editing
+   *  (src/data/editFile.ts), which is what a Save, the unsaved work, taking back and other people go by */
+  get data(): WorldRead { return this.held as WorldRead; }
+
+  /** some parts of the world changed: `fn` is given them to change as it likes, and only what differs after is noted */
+  edit<K extends Exclude<keyof WorldEditsData, 'blocks'>>(parts: K | readonly K[], fn: (d: Pick<WorldEditsData, K>) => void): void {
+    fn(this.held);
+    this.file.note((typeof parts === 'string' ? [parts] : parts).map((k) => [k]));
+  }
+  /** a part of the world as it now is: none, or an empty list, is no part at all (the drawn roads' list is always there) */
+  set<K extends Exclude<keyof WorldEditsData, 'blocks' | 'v'>>(part: K, now: WorldEditsData[K] | undefined): void {
+    if (now === undefined || (Array.isArray(now) && !now.length && part !== 'roads')) delete this.held[part]; else this.held[part] = now;
+    this.file.note([[part]]);
+  }
+  /** one thing of a part that holds them by a key, or none any more */
+  put<K extends Keyed>(part: K, key: string, now: NonNullable<WorldEditsData[K]>[string] | undefined): void {
+    const all = (this.held[part] ??= {} as NonNullable<WorldEditsData[K]>) as Record<string, unknown>;
+    if (now === undefined) delete all[key]; else all[key] = now;
+    if (part !== 'settings' && part !== 'landmarks' && !Object.keys(all).length) { delete this.held[part]; this.file.note([[part]]); }
+    else this.file.note([[part, key]]);
+  }
+  /** a block's edits changed; one left with none is not kept */
+  editBlock(key: string, fn: (b: BlockEdits) => void): void {
+    const all = this.held.blocks, b = (all[key] ??= {});
+    fn(b);
+    if (!Object.keys(b).length) delete all[key];
+    this.file.note([['blocks', key]]);
+  }
+  /** another world in place of this one (a file opened) */
+  replace(d: WorldEditsData): void { const was = this.held; this.held = d; this.file.note([...new Set([...Object.keys(was), ...Object.keys(d)])].map((k) => [k])); }
+
   savedTo: 'file' | 'browser' | null = null;
   /** the data as loaded or last written out, and when it was saved: a Save that changed nothing keeps that time, so
    *  the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
   /** the file this came from: what this page has changed in it, and saving onto it */
-  readonly file = new EditFile('world', () => project().save, () => project().world, (raw) => tidy(raw as Stored));
+  readonly file = new EditFile('world', () => project().save, () => project().world, (raw) => tidy(raw as Stored), () => this.held);
 
   async load(): Promise<void> {
     let file: Stored | null = null, text = '';
@@ -840,14 +878,14 @@ export class WorldEdits {
     try { const s = localStorage.getItem(LOCAL_KEY()); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
-    this.data = await this.file.read(text, pick ? tidy(pick) : EMPTY());
+    this.held = await this.file.read(text, pick ? tidy(pick) : EMPTY());
     this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
 
   json(): string {
     const body = JSON.stringify(this.data, null, 1);
     if (body !== this.last.body || !this.last.at) this.last = { body, at: Date.now() };
-    const out: Stored = { ...this.data, savedAt: this.last.at };
+    const out: Stored = { ...this.held, savedAt: this.last.at };
     return JSON.stringify(out, null, 1) + '\n';
   }
 
@@ -855,11 +893,11 @@ export class WorldEdits {
    *  has saved since, the two are put together, and `ask` is asked about what both changed */
   async save(ask: AskClash = noAsk): Promise<'file' | 'browser'> {
     if (import.meta.env.DEV) {
-      await this.file.write(this.data, ask);
+      await this.file.write(ask);
       return this.savedTo = 'file';
     }
     try { localStorage.setItem(LOCAL_KEY(), this.json()); } catch { throw new NotSaved('this browser has no room for it. Files downloads it'); }
-    this.file.settled(this.data);
+    this.file.settled();
     return this.savedTo = 'browser';
   }
 

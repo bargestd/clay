@@ -131,13 +131,11 @@ function writeEdit(e: EntityBase, gone = false): void {
   const r = recOf(e);
   const key = String(e.data.block ?? blockAt(r.x, r.y) ?? '');
   if (!key) return;
-  const blocks = host().worldEdits.data.blocks;
-  const b = (blocks[key] ??= {});
-  const pe = (b.plants ??= {});
-  const removed = new Set(pe.removed ?? []);
+  const had = host().worldEdits.data.blocks[key]?.plants;
+  const removed = new Set(had?.removed ?? []);
   const fromPack = e.data.qx !== undefined;
   const id = fromPack ? `${String(e.data.qx)},${String(e.data.qy)}` : e.id;
-  let added = (pe.added ?? []).filter((a) => a.id !== id);
+  let added = (had?.added ?? []).filter((a) => a.id !== id);
   const rec: PlantEdit = { id, x: +r.x.toFixed(2), y: +r.y.toFixed(2), sp: r.sp, k: r.k, w: r.w, h: r.h, tone: r.tone,
     ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.leaves ? { leaves: r.leaves } : {}) };
   if (fromPack) {
@@ -148,12 +146,14 @@ function writeEdit(e: EntityBase, gone = false): void {
     else { removed.add(id); if (!gone && shown(e)) added.push(rec); }
   } else if (!gone && shown(e)) added.push(rec);
   added = added.sort((a, c) => (a.id ?? '').localeCompare(c.id ?? ''));
-  pe.removed = [...removed].sort();
-  pe.added = added;
-  if (!pe.removed.length) delete pe.removed;
-  if (!pe.added.length) delete pe.added;
-  if (!Object.keys(pe).length) delete b.plants;
-  if (!Object.keys(b).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (b) => {
+    const pe = (b.plants ??= {});
+    pe.removed = [...removed].sort();
+    pe.added = added;
+    if (!pe.removed.length) delete pe.removed;
+    if (!pe.added.length) delete pe.added;
+    if (!Object.keys(pe).length) delete b.plants;
+  });
   regenBlock(key, ['veg']);
 }
 

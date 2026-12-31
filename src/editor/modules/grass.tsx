@@ -705,18 +705,17 @@ export function grassModule(): AccraModule {
       flushPatches();
     },
     save() {
-      const s = useEditor.getState(), w = host().worldEdits.data;
+      const s = useEditor.getState(), w = host().worldEdits;
       const rec = recOf(s.entities[GRASS_ALL]);
-      if (s.entities[GRASS_ALL] && !isDefaultGrass(rec)) w.grass = rec; else delete w.grass;
+      w.set('grass', s.entities[GRASS_ALL] && !isDefaultGrass(rec) ? rec : undefined);
       const road = s.entities[GRASS_ROAD];
-      if (road && (road.data.rec || !road.visible)) w.grassRoad = { rec: (road.data.rec as GrassRec | null) ?? null, ...(road.visible ? {} : { hidden: true }) };
-      else delete w.grassRoad;
+      w.set('grassRoad', road && (road.data.rec || !road.visible) ? { rec: (road.data.rec as GrassRec | null) ?? null, ...(road.visible ? {} : { hidden: true }) } : undefined);
       // (a patch is kept once edited, or renamed)
       const keep = seededRows(isGrassPatch).filter((e) => edited(e) || e.name !== e.data.named);
       const list: GrassPatchRec[] = keep.map((e) => ({ id: e.id, name: e.name, kind: Number(e.data.kind), ring: ringOf(e), orig: e.data.orig as Pt[], rec: recOf(e),
         fullness: Number(e.data.fullness), ...(edgesOf(e)?.some((k) => k > 0) ? { edge: edgesOf(e) } : {}), ...(e.visible ? {} : { hidden: true }) }));
       for (const r of roadGone.values()) if (!list.some((p) => p.id === r.id)) list.push(r);
-      if (list.length) w.grassPatches = list; else delete w.grassPatches;
+      w.set('grassPatches', list);
     },
     saved: (to) => clearOwed(to) + sitesOwed(to),
     canReparent: (e, parent) => !isGrass(e) || parent?.id === GRASS_GROUP,

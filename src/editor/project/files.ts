@@ -27,8 +27,8 @@ const fileOf = (id: string): AssetFile | undefined => files().find((f) => f.id =
 
 /** the list changed: written with the next Save, as any edit is */
 function put(f: AssetFile): void {
-  const d = host().worldEdits.data, l = files(), i = l.findIndex((x) => x.id === f.id);
-  d.assetFiles = i < 0 ? [...l, f] : l.map((x, k) => (k === i ? f : x));
+  const l = files(), i = l.findIndex((x) => x.id === f.id);
+  host().worldEdits.set('assetFiles', i < 0 ? [...l, f] : l.map((x, k) => (k === i ? f : x)));
   assetStore.add(importedDef(f));
   touched();
 }
@@ -128,7 +128,7 @@ const gone = new Set<string>();
 export async function remove(id: string): Promise<void> {
   const f = fileOf(id);
   if (!f || uses().get(id)) return;
-  host().worldEdits.data.assetFiles = files().filter((x) => x.id !== id);
+  host().worldEdits.edit('assetFiles', (d) => { d.assetFiles = files().filter((x) => x.id !== id); });
   gone.add(f.file);
   assetStore.drop(id);
   touched();

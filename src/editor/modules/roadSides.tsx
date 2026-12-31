@@ -42,11 +42,12 @@ export function applyRoadSides(r: SidesResult): void {
     const b = blocks[key], added = b?.plants?.added ?? [], now = (want.get(key) ?? []).sort((a, c) => a.id!.localeCompare(c.id!));
     const old = added.filter(isRoadTree);
     if (JSON.stringify(old) === JSON.stringify(now)) continue;
-    const bb = (blocks[key] ??= {}), pe = (bb.plants ??= {});
-    pe.added = [...added.filter((a) => !isRoadTree(a)), ...now].sort((a, c) => (a.id ?? '').localeCompare(c.id ?? ''));
-    if (!pe.added.length) delete pe.added;
-    if (!Object.keys(pe).length) delete bb.plants;
-    if (!Object.keys(bb).length) delete blocks[key];
+    host().worldEdits.editBlock(key, (bb) => {
+      const pe = (bb.plants ??= {});
+      pe.added = [...added.filter((a) => !isRoadTree(a)), ...now].sort((a, c) => (a.id ?? '').localeCompare(c.id ?? ''));
+      if (!pe.added.length) delete pe.added;
+      if (!Object.keys(pe).length) delete bb.plants;
+    });
     touched.push(key);
   }
   for (const k of touched) regenBlock(k, ['veg']);

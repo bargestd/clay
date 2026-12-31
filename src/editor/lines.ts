@@ -48,8 +48,8 @@ export function writeLines(): void {
   // (the first time: what the page started with is what the workers have)
   if (!primed) { primed = true; sent = snapshot(d.drains ?? [], d.hedges ?? []); }
   const drains = [...drawnDrains.values(), ...roadDrains.values()], hedges = [...hedgeLines.values()];
-  if (drains.length) d.drains = drains; else delete d.drains;
-  if (hedges.length) d.hedges = hedges; else delete d.hedges;
+  host().worldEdits.set('drains', drains);
+  host().worldEdits.set('hedges', hedges);
   const now = snapshot(drains, hedges), areas: [number, number, number, number][] = [];
   for (const [k, v] of now) { const was = sent.get(k); if (!was || was.json !== v.json) { areas.push(v.box); if (was) areas.push(was.box); } }
   for (const [k, v] of sent) if (!now.has(k)) areas.push(v.box);

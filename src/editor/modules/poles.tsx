@@ -64,8 +64,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...poles.values()], d = host().worldEdits.data;
-    if (list.length) d.poles = list; else delete d.poles;
+    const list = [...poles.values()];
+    host().worldEdits.set('poles', list);
     void host().poles.set(list);
   });
 }
@@ -168,8 +168,8 @@ export function polesModule(): AccraModule {
       return true;
     },
     save() {
-      const list = [...poles.values()], d = host().worldEdits.data;
-      if (list.length) d.poles = list; else delete d.poles;
+      const list = [...poles.values()];
+      host().worldEdits.set('poles', list);
     },
     createEntity: (pos) => createPole(pos),
     duplicable: (e) => isPole(e),

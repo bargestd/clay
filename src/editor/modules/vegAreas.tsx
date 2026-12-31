@@ -70,22 +70,22 @@ async function write(e: EntityBase | null, id: string): Promise<void> {
     masks = await place<Record<string, string>>({ type: 'vegmask', area });
     if (asked.get(id) !== mine) return;
   }
-  const blocks = host().worldEdits.data.blocks, touched = new Set<string>();
-  for (const [k, b] of Object.entries(blocks)) {
-    const l = b.plants?.areas;
-    if (!l?.some((a) => a.id === id)) continue;
-    b.plants!.areas = l.filter((a) => a.id !== id);
-    if (!b.plants!.areas.length) delete b.plants!.areas;
-    if (!Object.keys(b.plants!).length) delete b.plants;
-    if (!Object.keys(b).length) delete blocks[k];
+  const we = host().worldEdits, touched = new Set<string>();
+  for (const [k, had] of Object.entries(we.data.blocks)) {
+    if (!had.plants?.areas?.some((a) => a.id === id)) continue;
+    we.editBlock(k, (b) => {
+      const p = b.plants!;
+      p.areas = p.areas!.filter((a) => a.id !== id);
+      if (!p.areas.length) delete p.areas;
+      if (!Object.keys(p).length) delete b.plants;
+    });
     touched.add(k);
   }
   if (e) {
     const d = e.data;
     for (const [k, mask] of Object.entries(masks)) {
       const a: VegArea = { id, mask, mix: (d.mix as number[]).map((v) => +v.toFixed(3)), density: Number(d.density), k: d.k as [number, number], seed: Number(d.seed), ...(d.clear ? { clear: true } : {}), ...(d.leaves ? { leaves: d.leaves as PlantLeaves } : {}) };
-      const b = (blocks[k] ??= {}), p = (b.plants ??= {});
-      (p.areas ??= []).push(a);
+      we.editBlock(k, (b) => { ((b.plants ??= {}).areas ??= []).push(a); });
       touched.add(k);
     }
   }
@@ -131,8 +131,7 @@ export function vegAreasModule(): AccraModule {
         id: e.id, name: e.name, ring: ringOf(e), mix: e.data.mix as number[], density: Number(e.data.density), k: e.data.k as [number, number],
         seed: Number(e.data.seed), ...(e.data.clear ? { clear: true } : {}), ...(e.data.leaves ? { leaves: e.data.leaves as PlantLeaves } : {}), ...(!e.visible ? { hidden: true } : {}),
       }));
-      const d = host().worldEdits.data;
-      if (list.length) d.vegAreas = list; else delete d.vegAreas;
+      host().worldEdits.set('vegAreas', list);
     },
     canReparent: (e, parent) => !isArea(e) || parent?.id === GROUP,
     ...areaPath.hooks,

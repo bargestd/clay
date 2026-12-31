@@ -195,11 +195,11 @@ export function sandModule(): AccraModule {
     },
     save() {
       if (!ents()[SAND_GROUP]) return;
-      const w = host().worldEdits.data, kinds = kindsToSave(kindsNow()), list = seededRows(isSandPatch).map((e) => patchRec(e));
-      if (kinds.length) w.sandKinds = kinds; else delete w.sandKinds;
-      if (list.length) w.sandPatches = list; else delete w.sandPatches;
+      const kinds = kindsToSave(kindsNow()), list = seededRows(isSandPatch).map((e) => patchRec(e));
+      host().worldEdits.set('sandKinds', kinds);
+      host().worldEdits.set('sandPatches', list);
       const own = ownBeach();
-      if (own.weed !== 1 || own.shells !== 1) w.sandBeach = own; else delete w.sandBeach;
+      host().worldEdits.set('sandBeach', own.weed !== 1 || own.shells !== 1 ? own : undefined);
     },
     canReparent: (e, parent) => (isSandPatch(e) ? parent?.id === SAND_GROUP : isSandKind(e) ? parent?.id === SAND_KINDS_GROUP : true),
     ...sandPath.hooks,

@@ -45,7 +45,8 @@ export function carriedList(part: Part, k: CarriedList): void { lists.set(part, 
  * thing's row is made anew when it is picked or its block opened.
  */
 export function takeCarried(carried: Record<string, { before: CarriedParts; after: CarriedParts }>): string[] {
-  const blocks = host().worldEdits.data.blocks as unknown as Record<string, Record<string, unknown>>;
+  const blocks = host().worldEdits.data.blocks as unknown as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  const put = (key: string, part: Part, v: unknown) => host().worldEdits.editBlock(key, (b) => { const o = b as Record<string, unknown>; if (v) o[part] = v; else delete o[part]; });
   const st = useEditor.getState(), lost = new Set<string>(), drop = new Set<string>(), add: Record<string, EntityBase> = {};
   const regen = new Map<string, Set<LayerKind>>();
   const again = (key: string, layers: LayerKind[]) => { const s = regen.get(key) ?? new Set<LayerKind>(); for (const l of layers) s.add(l); regen.set(key, s); };
@@ -57,7 +58,7 @@ export function takeCarried(carried: Record<string, { before: CarriedParts; afte
       const was = new Set(((before[part] as Drawn[] | null | undefined) ?? []).map((r) => r.id));
       const fresh = ((after[part] as Drawn[] | null | undefined) ?? []).filter((r) => !was.has(r.id) && !have.has(r.id));
       if (!fresh.length) continue;
-      (blocks[key] ??= {})[part] = [...cur, ...fresh];
+      put(key, part, [...cur, ...fresh]);
       for (const r of fresh) {
         const e = l.entity(r);
         add[e.id] = e;
@@ -96,8 +97,7 @@ export function takeCarried(carried: Record<string, { before: CarriedParts; afte
         }
       }
     }
-    if (rec) (blocks[key] ??= {})[part] = rec;
-    else if (blocks[key]) { delete blocks[key][part]; if (!Object.keys(blocks[key]).length) delete blocks[key]; }
+    if (rec || blocks[key]) put(key, part, rec);
     if (!k) continue;
     // (the city things' rows go: their numbers are the old ones)
     for (const id in st.entities) if (id.startsWith(`${k.row}:${key}:`)) drop.add(id);

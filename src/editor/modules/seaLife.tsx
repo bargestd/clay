@@ -135,9 +135,9 @@ export function seaLifeModule(): AccraModule {
     removed(e) { if (isSeaLife(e)) flush(); },
     save() {
       const list = seededRows(isSeaLife).map(recOf);
-      const w = host().worldEdits.data, amb = ambientOf(useEditor.getState().entities[GROUP]);
-      if (list.length) w.sealife = list; else delete w.sealife;
-      if (amb.off || amb.density !== 1 || amb.chases !== 1) w.sealifeAmbient = amb; else delete w.sealifeAmbient;
+      const amb = ambientOf(useEditor.getState().entities[GROUP]);
+      host().worldEdits.set('sealife', list);
+      host().worldEdits.set('sealifeAmbient', amb.off || amb.density !== 1 || amb.chases !== 1 ? amb : undefined);
     },
     canReparent: (e, parent) => !isSeaLife(e) || parent?.id === GROUP,
     ...seaLifePath.hooks,

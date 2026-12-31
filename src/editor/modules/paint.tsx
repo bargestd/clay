@@ -203,8 +203,7 @@ export function paintModule(): AccraModule {
         for (const [k, t] of Object.entries(tilesOf(e))) tiles[k] = packPaint(t);
         return { id: e.id, name: e.name, cls: Number(e.data.cls), visible: e.visible, tiles };
       });
-      const d = host().worldEdits.data;
-      if (list.length) d.paint = { layers: list }; else delete d.paint;
+      host().worldEdits.set('paint', list.length ? { layers: list } : undefined);
     },
   };
 }

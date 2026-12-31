@@ -26,10 +26,10 @@ export const askClash = (clash: Change[]): Promise<Change[] | null> => new Promi
 const on = (): boolean => host().worldEdits.file.ready && host().cityEdits.file.ready;
 /** every module's rows into the edits, as Save puts them */
 const write = (): void => { for (const m of accraModules()) m.save?.(); saveLayout(useEditor.getState().entities); };
-const files = (): Kept['files'] => {
+const files = (all = false): Kept['files'] => {
   const h = host();
   write();
-  return { world: h.worldEdits.file.changes(h.worldEdits.data), 'city-edits': h.cityEdits.file.changes(h.cityEdits.data) };
+  return { world: h.worldEdits.file.changes(all), 'city-edits': h.cityEdits.file.changes() };
 };
 
 let timer = 0, since = 0, held = false, leaving = false;
@@ -71,7 +71,7 @@ export function startUnsaved(): void {
       if (useEditor.getState().dirty) return;
       write();
       const h = host();
-      h.worldEdits.file.untouched(h.worldEdits.data); h.cityEdits.file.untouched(h.cityEdits.data);
+      h.worldEdits.file.untouched(); h.cityEdits.file.untouched();
     }), 2000);
     if (!back) void leftBehind().then((left) => { if (left.length && !useEditor.getState().dirty) useAsk.setState({ left }); }).catch(() => {});
   };
@@ -89,7 +89,7 @@ export function startUnsaved(): void {
   import.meta.hot?.on('vite:beforeFullReload', own);
   addEventListener('beforeunload', (e) => {
     if (dropping) return;
-    if (useEditor.getState().dirty) keepNow(files());
+    if (useEditor.getState().dirty) keepNow(files(true));
     if (!leaving && (useEditor.getState().dirty || useDocs.getState().tabs.some((t) => t.dirty))) { e.preventDefault(); e.returnValue = ''; }
   });
 }

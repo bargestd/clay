@@ -108,14 +108,14 @@ export function landmarksModule(): AccraModule {
       const lid = String(e.data.lid), p = placementOf(e);
       const all = host().worldEdits.data.landmarks;
       const cur = JSON.stringify(all[lid] ?? {}), want = JSON.stringify(p);
-      if (cur === want) { if (!prev) return; } else if (Object.keys(p).length) all[lid] = p; else delete all[lid];
+      if (cur === want) { if (!prev) return; } else host().worldEdits.put('landmarks', lid, Object.keys(p).length ? p : undefined);
       show(lid, p);
     },
     removed(e) {
       if (teardown.on) return;
       // deleting one of the city's models hides it (undo brings it back)
       const lid = String(e.data.lid), p = { ...placementOf(e), hidden: true };
-      host().worldEdits.data.landmarks[lid] = p;
+      host().worldEdits.put('landmarks', lid, p);
       show(lid, p);
     },
     gizmo: () => ({ translate: true, rotate: true, scale: true, planar: true }),

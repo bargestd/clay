@@ -147,11 +147,11 @@ function writeEdit(e: EntityBase): void {
   const want = editOf(e);
   const cur = blocks[key]?.buildings?.[bid];
   if (JSON.stringify(cur ?? {}) === JSON.stringify(want)) return;
-  const b = (blocks[key] ??= {});
-  const all = (b.buildings ??= {});
-  if (Object.keys(want).length) all[bid] = want; else delete all[bid];
-  if (!Object.keys(all).length) delete b.buildings;
-  if (!Object.keys(b).length) delete blocks[key];
+  host().worldEdits.editBlock(key, (b) => {
+    const all = (b.buildings ??= {});
+    if (Object.keys(want).length) all[bid] = want; else delete all[bid];
+    if (!Object.keys(all).length) delete b.buildings;
+  });
   // (the authored buildings' small parts too: 'hdetail' is the same buildings again, near the camera)
   // (and its collision, where the game has it: a moved or reshaped building is solid where it now stands)
   regenBlock(key, ['buildings', 'opens', 'bdetail', 'hdetail', 'rparts', 'collide']);

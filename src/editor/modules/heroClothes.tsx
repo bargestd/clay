@@ -40,8 +40,7 @@ export function heroClothesModule(): AccraModule {
       if (!e) return;
       const out: Record<string, SettingValue> = {};
       for (const [k, v] of Object.entries(rings(e.data))) out[k] = v as SettingValue;
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[KEY] = out; else delete all[KEY];
+      host().worldEdits.put('settings', KEY, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

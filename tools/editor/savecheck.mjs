@@ -42,7 +42,7 @@ const go = async (page) => { await page.goto(`${base}?q=low&veg=0&qset=sounds:0,
 /** an edit as the editor makes one: a setting row's own value, with its step in the undo list */
 const edit = (page, k, v) => page.evaluate(([k, v]) => {
   const s = window.__accra.editor.store; s.getState().pushHistory('check');
-  window.__accra.editor.host.worldEdits.data.landmarks[k] = { x: v };
+  window.__accra.editor.host.worldEdits.put('landmarks', k, { x: v });
 }, [k, v]);
 const mark = (page, k) => page.evaluate((k) => window.__accra.editor.host.worldEdits.data.landmarks[k]?.x ?? null, k);
 const dirty = (page) => page.evaluate(() => window.__accra.editor.store.getState().dirty);

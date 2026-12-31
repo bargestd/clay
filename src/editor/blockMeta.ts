@@ -30,11 +30,10 @@ export const isLocked = (key: string): boolean => host().worldEdits.data.blocks[
 
 /** name or lock a block (an empty name gives it back the place's) */
 export function setBlockMeta(key: string, patch: { label?: string; locked?: boolean }): void {
-  const all = host().worldEdits.data.blocks;
-  const b = { ...(all[key] ?? {}) };
-  if (patch.label !== undefined) { const l = patch.label.trim(); if (l) b.label = l; else delete b.label; }
-  if (patch.locked !== undefined) { if (patch.locked) b.locked = true; else delete b.locked; }
-  if (Object.keys(b).length) all[key] = b; else delete all[key];
+  host().worldEdits.editBlock(key, (b) => {
+    if (patch.label !== undefined) { const l = patch.label.trim(); if (l) b.label = l; else delete b.label; }
+    if (patch.locked !== undefined) { if (patch.locked) b.locked = true; else delete b.locked; }
+  });
   useEditor.setState((s) => ({ dirty: s.dirty + 1 }));
   useTools.getState().set({ blocksVersion: useTools.getState().blocksVersion + 1 });
   // a locked block leaves isolation

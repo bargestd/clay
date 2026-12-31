@@ -100,8 +100,7 @@ export function humansModule(): AccraModule {
       const e = useEditor.getState().entities[HUMANS];
       if (!e) return;
       const out = charactersOf(e);
-      const all = host().worldEdits.data.settings;
-      if (Object.keys(out).length) all[HUMANS] = out; else delete all[HUMANS];
+      host().worldEdits.put('settings', HUMANS, Object.keys(out).length ? out : undefined);
     },
     panel: pane,
   };

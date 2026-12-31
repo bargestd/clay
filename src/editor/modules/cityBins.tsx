@@ -69,8 +69,8 @@ function put(key: string, e: BinEdit | null): void {
   if (none ? !was : JSON.stringify(was) === JSON.stringify(e)) { bins()?.setEdits(data.bins); return; }
   const all = { ...data.bins };
   if (none) delete all[key]; else all[key] = e;
-  if (Object.keys(all).length) data.bins = all; else delete data.bins;
-  bins()?.setEdits(data.bins);
+  host().worldEdits.set('bins', Object.keys(all).length ? all : undefined);
+  bins()?.setEdits(host().worldEdits.data.bins);
 }
 
 /** as the city has it: its edit dropped and its row taken out (a click picks it afresh) */

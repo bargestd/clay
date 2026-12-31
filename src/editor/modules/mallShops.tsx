@@ -29,11 +29,11 @@ function shopEntity(i: number, shut: Set<string>): EntityBase {
 
 /** what is kept: the hours where they are not the mall's own, the shops shut by hand */
 function write(): void {
-  const s = useEditor.getState().entities, g = s[MALL], out: Record<string, SettingValue> = {}, all = host().worldEdits.data.settings; if (!g) return;
+  const s = useEditor.getState().entities, g = s[MALL], out: Record<string, SettingValue> = {}; if (!g) return;
   if (Number(g.data.opens ?? 9) !== 9) out.opens = Number(g.data.opens);
   if (Number(g.data.shuts ?? 21) !== 21) out.shuts = Number(g.data.shuts);
   const shut = SHOPS.filter((x) => s[`mallshop:${x.id}`]?.data.shut).map((x) => x.id); if (shut.length) out.shut = shut.join(',');
-  if (Object.keys(out).length) all[KEY] = out; else delete all[KEY];
+  host().worldEdits.put('settings', KEY, Object.keys(out).length ? out : undefined);
 }
 let queued = false;
 const later = (): void => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; write(); }); };
