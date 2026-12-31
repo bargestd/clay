@@ -115,8 +115,10 @@ function useBuildPage(): Group[] {
   const b = useBuilds();
   return [
     { title: 'What this project is for', rows: b.targets.map((t) => ({ name: t.name, note: t.about, at: <Switch name={t.name} value={t.on} off={!b.sets} onChange={t.set} /> })) },
-    ...(b.web ? [{ title: 'Make the game', rows: [{ name: 'Export for the web', big: true, note: b.makes ? b.said || 'Saves the project, then puts the game in its builds folder. It starts from the view you have now' : 'The machine the project is on exports it',
-      at: <button type="button" className="fr-bt" disabled={b.busy || !b.makes} onClick={b.make}>{b.busy ? 'Exporting' : 'Export'}</button> }] }] : b.said ? [{ title: b.said, rows: [] }] : []),
+    { title: 'Make the game', rows: b.targets.filter((t) => t.ready && t.on).map((t) => ({ name: t.id === 'web' ? 'Export for the web' : `Export for the ${t.name}`, big: true,
+      note: !b.makes ? 'The machine the project is on exports it' : b.of === t.id && b.said ? b.said : 'Saves the project, then puts the game in its builds folder. It starts from the view you have now',
+      at: <button type="button" className="fr-bt" aria-label={`Export for ${t.name}`} disabled={!!b.busy || !b.makes} onClick={() => b.make(t.id)}>{b.busy === t.id ? 'Exporting' : 'Export'}</button> })) },
+    ...(b.said && !b.of ? [{ title: b.said, rows: [] }] : []),
   ];
 }
 

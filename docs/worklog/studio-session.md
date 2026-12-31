@@ -238,3 +238,12 @@ TypeScript left: icons, buttons and where they stand; nothing here computes.
 
 TypeScript left: the player's page (WebGL, the DOM, the order of loading), the Builds page and the two addresses of the dev server. None of it computes.
 Next: step B, Mac and Windows in the shell, with the city measured in Chrome and in Electron on all four presets first.
+
+## A project made into an app for the Mac (31 Dec 2026)
+
+- **Build targets, step B, the Mac** ([as built, with the numbers](../research/targets/README.md)): an Export row for each target that can be built; the app is Clay's own Electron with the game in it. Reused: the web export whole, `carry.mjs`, Clay's icon.
+- The city costs the same in Electron as in Chromium on all four presets (`tools/perf/shell.mjs`, new).
+- Checks: `maccheck.mjs` (new, in `npm run check`), from the checkout and out of a packed Clay; `exportcheck` presses the button too; `samecheck`, clay-host's tests, `borders`, `corecheck`, and the packed app's own check.
+
+TypeScript and JavaScript left: the game's window (Electron's own calls) and the Builds page. The exporter is Rust.
+Next: Windows needs Electron's Windows files (a download, to ask for) and a Windows PC. Then step C, the trial of one view.

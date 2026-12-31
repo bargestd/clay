@@ -22,7 +22,7 @@ code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overfl
 .t{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:14px 0}.t div{background:#222;border-radius:8px;padding:14px}.t b{display:block;font-weight:500}.t span{font-size:13px;color:#9a9a9a}.t div[data-on="1"]{background:#ececec}.t div[data-on="1"] b{color:#191919}.t div[data-on="1"] span{color:#555}
 </style></head><body><main>
 <h1>Build targets</h1>
-<p>What a Clay project can be built for, and what it takes to reach Mac, Windows, Xbox and PS5. 31 Dec 2026. The web export (step A) is built; the rest is not.</p>
+<p>What a Clay project can be built for, and what it takes to reach Mac, Windows, Xbox and PS5. 31 Dec 2026. The web export (step A) and the Mac app (step B) are built; the rest is not.</p>
 <p>Mac and Windows can be reached soon, with the picture we have. Xbox and PS5 need a new renderer that does not stand on a browser. That is the largest piece of work in the whole plan, so we would try one view first and decide on its numbers.</p>
 
 <h2>Try it: pick a way, see what it reaches</h2>
@@ -37,7 +37,7 @@ code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overfl
 <h2>The order</h2><p>Sizes are guesses.</p><div class="wrap"><table id="plan"></table></div>
 <p>None of this costs the game a frame on any preset: a target is a line in a file and work at build time.</p>
 <h2>Not known</h2>
-<ul><li>Whether 120 fps holds in Electron for this city.</li><li>What Sony and Microsoft say of Rust, or of scripts inside a game. Their rules are under NDA.</li><li>How fast our Rust runs without a browser. It was compiled, not run.</li><li>Any licensed console game that ships with wgpu, the Rust graphics library we would try.</li></ul>
+<ul><li>Whether Electron paces frames as evenly as Chrome on a real 120 Hz screen. The cost of a frame was measured: the same.</li><li>What Sony and Microsoft say of Rust, or of scripts inside a game. Their rules are under NDA.</li><li>How fast our Rust runs without a browser. It was compiled, not run.</li><li>Any licensed console game that ships with wgpu, the Rust graphics library we would try.</li></ul>
 <h2>Your calls</h2>
 <div id="qs"></div><div class="bar"><button class="go" id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
 </main><script>

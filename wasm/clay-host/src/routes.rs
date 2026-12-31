@@ -26,7 +26,7 @@ pub struct Host {
     pub places: Places,
     /** the built editor, and the page every exported game opens with */
     pub page: PathBuf,
-    pub player: PathBuf,
+    pub parts: export::Parts,
     pub door: Door,
     pub helper: Helper,
     pub lives: Lives,
@@ -228,10 +228,9 @@ impl Host {
             if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
             let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
             if file == "targets" { alone(|| export::aim(&at, export::targets(&j)?))?; return Ok(Res::new(200, "ok")); }
-            if j.get("target").and_then(J::str) != Some("web") { return no(501, "Clay builds for the web only, as yet"); }
             // (what those in it have done is written first)
             self.lives.flush();
-            return Ok(Res::json(200, export::web(&at, &self.player, &self.root, j.get("start"))?.json()));
+            return Ok(Res::json(200, export::build(j.get("target").and_then(J::str).unwrap_or(""), &at, &self.parts, j.get("start"))?.json()));
         }
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
         if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }

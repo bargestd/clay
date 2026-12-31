@@ -36,6 +36,7 @@ export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   cpSync(join(TREE, 'dist-editor'), join(to, 'page'), { recursive: true, filter: (f) => !f.endsWith('/index.html') });
   // (what a project's exported game opens with: wasm/clay-host/src/export.rs)
   cpSync(join(TREE, 'dist-player'), join(to, 'player'), { recursive: true });
+  cpSync(join(TREE, 'apps/desktop/game'), join(to, 'shell'), { recursive: true });
   cpSync(join(TREE, 'templates'), join(to, 'templates'), { recursive: true });
   for (const d of ['icons', 'basis', 'clay']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
   // (what the library's own things are drawn with: src/render/kit/material.ts)

@@ -425,8 +425,9 @@ late), the performance overlay. **Changing Quality reloads the page: save first.
 
 **Sound**: The game's sound, and Show sound in the view.
 
-**Builds** (in a project of your own, not the city): a switch for each thing the project is for, with what each needs. **Export** saves the project and makes its
-web game in `builds/web` in the project's folder: put that folder on any web server. It starts from the view you have when you press it. Mac, Windows and the
+**Builds** (in a project of your own, not the city): a switch for each thing the project is for, with what each needs. Each one that can be built has an **Export** row of
+its own. It saves the project and makes the game in the project's folder: for the web in `builds/web`, to put on any web server; for the Mac in `builds/mac`, an app
+that opens by itself (made on a Mac only, and signed by nobody yet). The game starts from the view you have when you press it. Windows and the
 consoles can be chosen, and cannot be built yet.
 
 ## Keyboard

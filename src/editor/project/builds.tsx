@@ -11,8 +11,8 @@ import { host } from '../host';
 import { useRoom } from '../live/room';
 
 type Aims = NonNullable<ProjectFile['targets']>;
-interface Builds { aims: Aims | null; busy: boolean; /** what came of the last one */ said: string }
-const useStore = create<Builds>(() => ({ aims: null, busy: false, said: '' }));
+interface Builds { aims: Aims | null; busy: TargetId | null; /** what came of the last one */ said: string; /** ... and which that was */ of: TargetId | null }
+const useStore = create<Builds>(() => ({ aims: null, busy: null, said: '', of: null }));
 /** a project of its own has builds: the city has not */
 export const hasBuilds = (): boolean => !!project().id && !!game().scripts;
 const post = async (what: string, body: object): Promise<Response> => {
@@ -26,19 +26,19 @@ const why = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 async function aim(id: TargetId, on: boolean): Promise<void> {
   const was = useStore.getState().aims ?? {}, next = { ...was };
   if (on) next[id] = {}; else delete next[id];
-  useStore.setState({ aims: next, said: '' });
+  useStore.setState({ aims: next, said: '', of: null });
   try { await post('targets', next); } catch (e) { useStore.setState({ aims: was, said: `Not changed: ${why(e)}` }); }
 }
-async function make(): Promise<void> {
+async function make(target: TargetId): Promise<void> {
   if (useStore.getState().busy) return;
-  useStore.setState({ busy: true, said: 'Saving, then building' });
+  useStore.setState({ busy: target, of: target, said: 'Saving, then building' });
   try {
     await saveAll();
     if (useEditor.getState().dirty) throw new Error('it could not be saved first');
-    const { yaw, pitch } = host().cam, { x, y, z } = host().camera.position, r = await (await post('export', { target: 'web', start: { x, y, z, yaw, pitch } })).json() as { folder: string; files: number; bytes: number };
+    const { yaw, pitch } = host().cam, { x, y, z } = host().camera.position, r = await (await post('export', { target, start: { x, y, z, yaw, pitch } })).json() as { folder: string; files: number; bytes: number };
     useStore.setState({ said: `${r.files} files, ${(r.bytes / 1e6).toFixed(1)} MB, in ${r.folder}. It opens where you are looking from now` });
   } catch (e) { useStore.setState({ said: `Not built: ${why(e)}` }); }
-  useStore.setState({ busy: false });
+  useStore.setState({ busy: null });
 }
 
 export function useBuilds() {
@@ -48,5 +48,5 @@ export function useBuilds() {
     fetch(`${project().root}clay.project.json`, { cache: 'no-store' }).then((r) => r.json()).then((p: ProjectFile) => useStore.setState({ aims: p.targets ?? Object.fromEntries(targetsOf(p).map((t) => [t, {}])) }), () => no((n) => n + 1));
   }, [here]);
   const role = room.on ? room.people[room.me]?.role ?? '' : 'owner', sets = role === 'owner' || role === 'admin';
-  return { targets: TARGETS.map((t) => ({ ...t, on: !!s.aims && t.id in s.aims, set: (v: boolean) => void aim(t.id, v) })), web: !!s.aims && 'web' in s.aims, busy: s.busy, said: s.said, sets, makes: role === 'owner', make: () => void make() };
+  return { targets: TARGETS.map((t) => ({ ...t, on: !!s.aims && t.id in s.aims, set: (v: boolean) => void aim(t.id, v) })), busy: s.busy, said: s.said, of: s.of, sets, makes: role === 'owner', make: (t: TargetId) => void make(t) };
 }

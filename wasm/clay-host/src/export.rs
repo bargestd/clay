@@ -1,6 +1,6 @@
 //! A project made into a game (docs/research/targets, step A): the engine's player (`npm run build:player`), what it draws with, and of the
 //! project only what a game needs, in <project>/builds/web, to put on any web server. Who is in the project, its backups and its plugins
-//! are never in it. Also from the command line: clay-host --export=<project's folder>.
+//! are never in it. For the Mac the same goes into an app of its own (`mac`). Also from the command line: clay-host --export=<project's folder>.
 use crate::files::below;
 use crate::json::{self, quote, J};
 use std::fs;
@@ -53,44 +53,131 @@ fn obj(at: &Path, f: &str) -> Result<J, No> {
 fn escaped(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
 fn is_start(j: &J) -> bool { matches!(j, J::Obj(o) if o.len() == 5) && ["x", "y", "z", "yaw", "pitch"].iter().all(|k| matches!(j.get(k), Some(J::Num(_)))) }
 
-/** `start`: where it is looked at from as it opens (none: as a new project is) */
-pub fn web(project: &Path, player: &Path, root: &Path, start: Option<&J>) -> Result<Built, No> {
+/** what games are made of: the player, the checkout or what a desktop app carries of it, and Electron's app where there is one */
+pub struct Parts { pub player: PathBuf, pub root: PathBuf, pub shell: Option<PathBuf> }
+
+/** the project made for `target`. `start`: where it is looked at from as it opens (none: as a new project is) */
+pub fn build(target: &str, project: &Path, from: &Parts, start: Option<&J>) -> Result<Built, No> {
+    match target {
+        "web" => into(project, "web", |o| { let name = game(o, "", project, from, start)?; mark(o, "web", &name) }),
+        "mac" => mac(project, from, start),
+        t if TARGETS.contains(&t) => Err((501, "Clay builds for the web and the Mac only, as yet".into())),
+        _ => Err((400, format!("targets are {}", TARGETS.join(", ")))),
+    }
+}
+fn mark(o: &mut Out, target: &str, name: &str) -> Result<(), No> { o.write(MARK, format!("{{\"target\":{},\"name\":{},\"clay\":{}}}\n", quote(target), quote(name), quote(env!("CARGO_PKG_VERSION"))).as_bytes()) }
+
+/** <project>/builds/<folder>, made whole beside the last one before it takes its place. A folder of that name that is not ours is left alone */
+fn into(project: &Path, folder: &str, make: impl FnOnce(&mut Out) -> Result<(), No>) -> Result<Built, No> {
+    let (builds, end) = (project.join("builds"), project.join("builds").join(folder));
+    if end.exists() && !end.join(MARK).is_file() { return Err((409, format!("{} is there, and is not an export of Clay's: move it first", end.display()))); }
+    let mut o = Out { at: builds.join(format!(".{folder}-{}", std::process::id())), files: 0, bytes: 0 };
+    let _ = fs::remove_dir_all(&o.at);
+    let put = make(&mut o).and_then(|()| { if end.exists() { fs::remove_dir_all(&end).map_err(io_no(&end))?; } fs::rename(&o.at, &end).map_err(io_no(&end)) });
+    if let Err(e) = put { let _ = fs::remove_dir_all(&o.at); return Err(e); }
+    Ok(Built { folder: end, files: o.files, bytes: o.bytes })
+}
+
+/** the game itself, in `at` of what is made (with its slash): its page and all the page asks for. Its name */
+fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: Option<&J>) -> Result<String, No> {
+    let (player, root) = (&from.player, &from.root);
     let (about, world) = (obj(project, "clay.project.json")?, obj(project, "world.json")?);
     let name = about.get("name").and_then(J::str).unwrap_or("Game");
     if start.is_some_and(|s| !is_start(s)) { return Err((400, "start is x, y, z, yaw and pitch".into())); }
     let page = fs::read_to_string(player.join("play.html")).map_err(|_| (501, format!("the player is not built yet: npm run build:player (looked in {})", player.display())))?;
-    let (builds, end) = (project.join("builds"), project.join("builds/web"));
-    // (a folder of the same name that is not ours is left alone)
-    if end.exists() && !end.join(MARK).is_file() { return Err((409, format!("{} is there, and is not an export of Clay's: move it first", end.display()))); }
-    let mut o = Out { at: builds.join(format!(".web-{}", std::process::id())), files: 0, bytes: 0 };
-    let _ = fs::remove_dir_all(&o.at);
-    let made = (|| -> Result<(), No> {
-        o.write("index.html", page.replacen("<title>Game</title>", &format!("<title>{}</title>", escaped(name)), 1).as_bytes())?;
-        o.all(&player.join("assets"), "assets")?;
-        o.all(&root.join("public/basis"), "basis")?;
-        o.copy(&root.join("public/clay/script.js"), "clay/script.js")?;
-        for (f, to) in [(player.join("licences.md"), "LICENCES.md"), (root.join("LICENSE"), "LICENCE-CLAY.txt")] { if f.is_file() { o.copy(&f, to)?; } }
-        let kept = ["clay", "name", "engine", "block", "grid"].iter().filter_map(|k| about.get(k).map(|v| format!("{}:{}", quote(k), v.text())));
-        o.write("project/clay.project.json", format!("{{{}}}", kept.chain(start.map(|s| format!("\"start\":{}", s.text()))).collect::<Vec<_>>().join(",")).as_bytes())?;
-        o.write("project/world.json", world.text().as_bytes())?;
-        for f in world.get("assetFiles").and_then(J::list).unwrap_or(&[]).iter().filter_map(|f| f.get("file").and_then(J::str)) {
-            let from = below(project, &format!("assets/{f}")).ok_or((409, format!("the model {f} is in the world but not in the project's assets")))?;
-            o.copy(&from, &format!("project/assets/{f}"))?;
+    o.write(&format!("{at}index.html"), page.replacen("<title>Game</title>", &format!("<title>{}</title>", escaped(name)), 1).as_bytes())?;
+    o.all(&player.join("assets"), &format!("{at}assets"))?;
+    o.all(&root.join("public/basis"), &format!("{at}basis"))?;
+    o.copy(&root.join("public/clay/script.js"), &format!("{at}clay/script.js"))?;
+    for (f, to) in [(player.join("licences.md"), "LICENCES.md"), (root.join("LICENSE"), "LICENCE-CLAY.txt")] { if f.is_file() { o.copy(&f, &format!("{at}{to}"))?; } }
+    let kept = ["clay", "name", "engine", "block", "grid"].iter().filter_map(|k| about.get(k).map(|v| format!("{}:{}", quote(k), v.text())));
+    o.write(&format!("{at}project/clay.project.json"), format!("{{{}}}", kept.chain(start.map(|s| format!("\"start\":{}", s.text()))).collect::<Vec<_>>().join(",")).as_bytes())?;
+    o.write(&format!("{at}project/world.json"), world.text().as_bytes())?;
+    for f in world.get("assetFiles").and_then(J::list).unwrap_or(&[]).iter().filter_map(|f| f.get("file").and_then(J::str)) {
+        let from = below(project, &format!("assets/{f}")).ok_or((409, format!("the model {f} is in the world but not in the project's assets")))?;
+        o.copy(&from, &format!("{at}project/assets/{f}"))?;
+    }
+    if world.get("assets").and_then(J::list).unwrap_or(&[]).iter().any(|a| a.get("asset").and_then(J::str).is_some_and(|a| !a.starts_with("imported/"))) {
+        for f in KIT { o.copy(&root.join("public/textures").join(f), &format!("{at}textures/{f}"))?; }
+    }
+    if let Ok(l) = fs::read_dir(project.join("scripts")) {
+        for n in l.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| crate::routes::is_script(n)) {
+            if let Some(from) = below(project, &format!("scripts/{n}")) { o.copy(&from, &format!("{at}project/scripts/{n}"))?; }
         }
-        if world.get("assets").and_then(J::list).unwrap_or(&[]).iter().any(|a| a.get("asset").and_then(J::str).is_some_and(|a| !a.starts_with("imported/"))) {
-            for f in KIT { o.copy(&root.join("public/textures").join(f), &format!("textures/{f}"))?; }
-        }
-        if let Ok(l) = fs::read_dir(project.join("scripts")) {
-            for n in l.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| crate::routes::is_script(n)) {
-                if let Some(from) = below(project, &format!("scripts/{n}")) { o.copy(&from, &format!("project/scripts/{n}"))?; }
+    }
+    Ok(name.into())
+}
+
+/** a name the Finder and the Terminal both take */
+fn file_name(n: &str) -> String { let s: String = n.chars().map(|c| if c.is_control() || "/:\\".contains(c) { '-' } else { c }).collect(); let s = s.trim().trim_start_matches('.').trim(); if s.is_empty() { "Game".into() } else { s.into() } }
+fn run(cmd: &str, args: &[&std::ffi::OsStr]) -> Result<(), No> {
+    let r = std::process::Command::new(cmd).args(args).output().map_err(|e| (500, format!("{cmd}: {e}")))?;
+    if r.status.success() { Ok(()) } else { Err((500, format!("{cmd}: {}", String::from_utf8_lossy(&r.stderr).trim()))) }
+}
+fn plist(f: &Path, verb: &str, key: &str, text: Option<&str>) -> Result<(), No> {
+    let mut a: Vec<&std::ffi::OsStr> = vec![verb.as_ref(), key.as_ref()];
+    if let Some(t) = text { a.extend(["-string".as_ref(), std::ffi::OsStr::new(t)]); }
+    a.push(f.as_os_str());
+    run("/usr/bin/plutil", &a)
+}
+/** the game as an app of its own: Electron's, taken from Clay itself or from the checkout, with the game in it and its name on it. Signed by nobody:
+ *  it opens on this Mac, and on another one only after its owner allows it */
+fn mac(project: &Path, from: &Parts, start: Option<&J>) -> Result<Built, No> {
+    if !cfg!(target_os = "macos") { return Err((501, "an app for the Mac is made on a Mac".into())); }
+    let shell = from.shell.as_ref().filter(|s| s.join("Contents/Info.plist").is_file()).ok_or((501, "this Clay has no shell to put a game in: the Electron app of Clay has, and a checkout after npm install in apps/desktop".to_string()))?;
+    let (main, icon) = ([from.root.join("shell/main.js"), from.root.join("apps/desktop/game/main.js")].into_iter().find(|f| f.is_file()).ok_or((501, "the game's window is not here (apps/desktop/game)".to_string()))?, from.root.join("public/icons/icon-512-maskable.png"));
+    into(project, "mac", |o| {
+        let about = obj(project, "clay.project.json")?;
+        let name = file_name(about.get("name").and_then(J::str).unwrap_or("Game"));
+        // (what macOS knows it by: small letters, figures and dashes; its folder's name has only those)
+        let id: String = project.file_name().and_then(|n| n.to_str()).unwrap_or("game").to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let (app, inside) = (o.at.join(format!("{name}.app")), format!("{name}.app/Contents/Resources/app/"));
+        fs::create_dir_all(&o.at).map_err(io_no(&o.at))?;
+        // (cloned, not copied, where the disk can: no room taken and no time)
+        run("/bin/cp", &["-Rc".as_ref(), shell.as_os_str(), app.as_os_str()]).or_else(|_| { let _ = fs::remove_dir_all(&app); run("/bin/cp", &["-R".as_ref(), shell.as_os_str(), app.as_os_str()]) })?;
+        let (c, res) = (app.join("Contents"), app.join("Contents/Resources"));
+        // (Clay's own things out of it, or Electron's)
+        for f in ["clay", "app"] { let _ = fs::remove_dir_all(res.join(f)); }
+        for f in ["app.asar", "default_app.asar", "electron.icns"] { let _ = fs::remove_file(res.join(f)); }
+        let info = c.join("Info.plist");
+        let read = std::process::Command::new("/usr/bin/plutil").args(["-extract", "CFBundleExecutable", "raw", "-o", "-"]).arg(&info).output().map_err(io_no(&info))?;
+        let was = String::from_utf8_lossy(&read.stdout).trim().to_string();
+        if was.is_empty() || was.contains('/') { return Err((500, "the shell does not say what it runs".into())); }
+        // (plain letters here only: Apple's codesign falls over at a program called "é")
+        fs::rename(c.join("MacOS").join(&was), c.join("MacOS").join(&id)).map_err(io_no(&c))?;
+        for (k, v) in [("CFBundleExecutable", id.as_str()), ("CFBundleName", &name), ("CFBundleDisplayName", &name), ("CFBundleIdentifier", &format!("game.clay.{id}")), ("CFBundleIconFile", "game.icns"), ("CFBundleShortVersionString", "1.0"), ("CFBundleVersion", "1.0"), ("LSApplicationCategoryType", "public.app-category.games")] { plist(&info, "-replace", k, Some(v))?; }
+        for k in ["CFBundleDocumentTypes", "ElectronAsarIntegrity", "NSAudioCaptureUsageDescription", "NSBluetoothAlwaysUsageDescription", "NSBluetoothPeripheralUsageDescription", "NSCameraUsageDescription", "NSMicrophoneUsageDescription"] { let _ = plist(&info, "-remove", k, None); }
+        // (its helpers go by Electron's own name, which it looks for first, whatever the app is called)
+        for e in fs::read_dir(c.join("Frameworks")).map_err(io_no(&c))?.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let Some((_, tail)) = n.strip_suffix(".app").and_then(|n| n.split_once(" Helper")) else { continue };
+            let (old, new) = (n.trim_end_matches(".app").to_string(), format!("Electron Helper{tail}"));
+            if old != new {
+                fs::rename(e.path().join("Contents/MacOS").join(&old), e.path().join("Contents/MacOS").join(&new)).map_err(io_no(&e.path()))?;
+                for k in ["CFBundleExecutable", "CFBundleName", "CFBundleDisplayName"] { plist(&e.path().join("Contents/Info.plist"), "-replace", k, Some(&new))?; }
+                fs::rename(e.path(), e.path().with_file_name(format!("{new}.app"))).map_err(io_no(&e.path()))?;
             }
+            let kind: String = tail.to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();
+            plist(&e.path().with_file_name(format!("{new}.app")).join("Contents/Info.plist"), "-replace", "CFBundleIdentifier", Some(&format!("game.clay.{id}.helper{}{kind}", if kind.is_empty() { "" } else { "." })))?;
         }
-        o.write(MARK, format!("{{\"target\":\"web\",\"name\":{},\"clay\":{}}}\n", quote(name), quote(env!("CARGO_PKG_VERSION"))).as_bytes())
-    })();
-    // (whole before it takes the last one's place)
-    let put = made.and_then(|()| { if end.exists() { fs::remove_dir_all(&end).map_err(io_no(&end))?; } fs::rename(&o.at, &end).map_err(io_no(&end)) });
-    if let Err(e) = put { let _ = fs::remove_dir_all(&o.at); return Err(e); }
-    Ok(Built { folder: end, files: o.files, bytes: o.bytes })
+        if icon.is_file() { run("/usr/bin/sips", &["-s".as_ref(), "format".as_ref(), "icns".as_ref(), icon.as_os_str(), "--out".as_ref(), res.join("game.icns").as_os_str()])?; }
+        let dist = shell.with_file_name("");
+        for f in ["LICENSE", "LICENSES.chromium.html"] { let (f, to) = (dist.join(f), res.join(format!("electron-{f}"))); if f.is_file() && !to.exists() { fs::copy(&f, &to).map_err(io_no(&f))?; } }
+        o.copy(&main, &format!("{inside}main.js"))?;
+        o.write(&format!("{inside}package.json"), format!("{{\"name\":{},\"productName\":{},\"version\":\"1.0.0\",\"main\":\"main.js\"}}\n", quote(&id), quote(&name)).as_bytes())?;
+        game(o, &format!("{inside}game/"), project, from, start)?;
+        run("/usr/bin/codesign", &["--force".as_ref(), "--deep".as_ref(), "--sign".as_ref(), "-".as_ref(), app.as_os_str()])?;
+        (o.files, o.bytes) = size(&o.at)?;
+        mark(o, "mac", &name)
+    })
+}
+fn size(at: &Path) -> Result<(usize, u64), No> {
+    let mut s = (0, 0);
+    for e in fs::read_dir(at).map_err(io_no(at))?.flatten() {
+        let t = e.file_type().map_err(io_no(at))?;
+        if t.is_dir() { let (n, b) = size(&e.path())?; s.0 += n; s.1 += b; } else if t.is_file() { s.0 += 1; s.1 += e.metadata().map_err(io_no(at))?.len(); }
+    }
+    Ok(s)
 }
 impl Built { pub fn json(&self) -> String { format!("{{\"folder\":{},\"files\":{},\"bytes\":{}}}", quote(&self.folder.to_string_lossy()), self.files, self.bytes) } }
 
@@ -119,6 +206,10 @@ mod tests {
         put(p.join("clay.project.json"), r#"{"clay":1,"name":"A <b>","engine":"0.1","block":500,"grid":[65,65],"targets":{"web":{}}}"#);
         put(p.join("world.json"), r#"{"v":1,"settings":{},"blocks":{},"landmarks":{},"assetFiles":[{"file":"m.glb"}]}"#);
         for (f, s) in [("assets/m.glb", "m"), ("assets/unused.glb", "u"), ("scripts/spin.js", "k"), ("scripts/notes.txt", "n"), ("people.json", "keys"), ("backups/1.json", "old"), ("plugins/a.b/main.js", "pl")] { put(p.join(f), s); }
+        let from = Parts { player: player.clone(), root: root.clone(), shell: None };
+        let web = |p: &Path, _: &Path, _: &Path, s: Option<&J>| build("web", p, &from, s);
+        assert_eq!(build("xbox", &p, &from, None).err().unwrap().0, 501); assert_eq!(build("mac", &p, &from, None).err().unwrap().0, 501);
+        assert_eq!((file_name("A/b: c"), file_name(" .. ")), ("A-b- c".into(), "Game".to_string()));
         let start = json::parse(r#"{"x":1,"y":2,"z":3,"yaw":0,"pitch":-0.5}"#).unwrap();
         let b = web(&p, &player, &root, Some(&start)).ok().unwrap();
         let mut l = vec![]; let mut dirs = vec![b.folder.clone()];

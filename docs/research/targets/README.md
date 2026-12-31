@@ -1,6 +1,6 @@
 # Build targets
 
-Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Step A is built** (31 Dec 2026, below); the rest is not.
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Step A is built, and step B for the Mac** (31 Dec 2026, below); the rest is not.
 
 Reports, with a link for each claim and what could not be established: [consoles and desktops](01-consoles-and-desktops.md), [our own code, counted](02-our-own-code.md), [how engines declare and build targets](03-how-engines-do-targets.md), [drawing without a browser](04-drawing-without-a-browser.md).
 
@@ -52,6 +52,28 @@ Sizes are guesses. C is the one to spend before promising D or E.
 - Proof: `tools/host/exportcheck.mjs`.
 - **Not yet**: quality sets and overrides of a target (the second half of T2: a target is kept as `{}`); a loading picture, an icon, full screen; touch buttons.
 
+## Step B, the Mac, as built (31 Dec 2026)
+
+- Settings, Builds, **Export** beside Mac; or `clay-host --export=<project> --target=mac`. It writes `<project>/builds/mac/<name>.app`: Electron, taken from Clay's own app (or from `apps/desktop/node_modules` in a checkout), with Clay taken out and the game put in.
+- The app is one window on the game (`apps/desktop/game/main.js`). No server and no address on the network: its files are read out of the app, and nothing outside the game can be asked for. The game's files are the ones the web export makes.
+- It is **signed by nobody**: it opens on the Mac that made it, and another Mac warns until its owner allows it. A signature needs an Apple developer account of whoever makes the game.
+- For the kind of Mac that Clay itself runs on (Apple's chips or Intel), as it is Clay's own Electron that goes in.
+- **The shell costs nothing** (31 Dec 2026, `tools/perf/shell.mjs`: the same page from the same server, uncapped, in turns, 240 frames a round, Apple M3 Pro). Middle frame, ms:
+
+  | | Chromium 159, street | Electron 156, street | Chromium, Makola | Electron, Makola |
+  |---|---|---|---|---|
+  | Low 1600x900 | 2.33 | 2.42 | 2.89 | 2.93 |
+  | Medium 1600x900 | 2.87 | 2.86 | | |
+  | High 1920x1080 | 10.57 | 10.52 | 11.42 | 11.35 |
+  | Ultra 2560x1440, alone | 25.25 | 25.43 | 26.07* | 26.13* |
+
+  \* Both held in memory at once, as on the other rows; Ultra's street was timed again with each alone, as both had stalls of 100 to 665 ms together and none over 46 ms alone. One stall of 153 ms in Electron on High, once in 720 frames at Makola, is not explained. Not measured: a real window on a 120 Hz screen, Medium at Makola, Windows.
+- What the city itself does at these two places is over its own budget on High and Ultra (8.3 and 16.7 ms), in either. That is the city's, not the shell's.
+- Proof: `tools/host/maccheck.mjs` (and with `--electron=<Clay.app>`, out of a packed Clay).
+- Apple's `codesign` crashes on a program whose file name has a letter like é or ɛ: the program inside has a plain name, the app the real one.
+- **Windows is not built.** It needs Electron's Windows files (a download) and a Windows PC to try it on.
+- **Not yet**: an icon of the project's own (it has Clay's), its version (it says 1.0).
+
 ## His calls (Kobina, 31 Dec 2026)
 
 1. First: web, Mac and Windows, in the shell.
@@ -62,4 +84,4 @@ Sizes are guesses. C is the one to spend before promising D or E.
 
 ## Not known
 
-Whether 120 fps holds in Electron for this city. What Sony or Microsoft say of Rust, of WGSL or of a script engine inside a game. Any licensed console game out with wgpu or Dawn. How fast our crates run natively: they were compiled, not run.
+Whether Electron paces its frames as well as Chrome on a real 120 Hz screen (the cost of a frame is the same, step B). What Sony or Microsoft say of Rust, of WGSL or of a script engine inside a game. Any licensed console game out with wgpu or Dawn. How fast our crates run natively: they were compiled, not run.

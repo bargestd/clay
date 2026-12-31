@@ -4,7 +4,7 @@ export type TargetId = 'web' | 'mac' | 'windows' | 'xbox' | 'ps5';
 export interface Target { id: TargetId; name: string; /** this Clay builds it */ ready: boolean; about: string }
 export const TARGETS: readonly Target[] = [
   { id: 'web', name: 'Web', ready: true, about: 'A folder to put on any web server. It plays in a browser.' },
-  { id: 'mac', name: 'Mac', ready: false, about: 'An app that opens by itself. Clay cannot build it yet: it comes next.' },
+  { id: 'mac', name: 'Mac', ready: true, about: 'An app that opens by itself, about 270 MB. It is made on a Mac, and Apple warns whoever opens it until it is signed.' },
   { id: 'windows', name: 'Windows', ready: false, about: 'An app that opens by itself. Clay cannot build it yet: it comes next.' },
   { id: 'xbox', name: 'Xbox', ready: false, about: 'Clay cannot build it yet. It will need a renderer without a browser, and Microsoft’s developer programme.' },
   { id: 'ps5', name: 'PlayStation 5', ready: false, about: 'Clay cannot build it yet. It will need a renderer without a browser, and Sony’s approval and kit.' },

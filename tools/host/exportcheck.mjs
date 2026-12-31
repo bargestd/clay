@@ -26,7 +26,7 @@ try {
   await cp(join(ROOT, 'templates'), join(tmp, 'templates'), { recursive: true });
   for (const d of ['icons', 'clay', 'basis']) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
   await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`, `--electron=${join(ROOT, 'apps/desktop/node_modules/electron/dist/Electron.app')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = []; page.setDefaultTimeout(15000);
@@ -55,12 +55,18 @@ try {
   await page.getByRole('button', { name: 'Clay menu' }).click(); await page.getByRole('menuitem', { name: 'Builds' }).click();
   await page.getByRole('switch', { name: 'Xbox' }).click(); check(await until(async () => 'xbox' in ((await about()).targets ?? {})), 'a target put in later, in Settings');
   await page.getByRole('switch', { name: 'Windows' }).click(); check(await until(async () => !('windows' in (await about()).targets)), 'and one taken out');
-  await page.getByRole('button', { name: 'Export', exact: true }).click(); const made = page.getByText(/files, .* MB, in /);
+  await page.getByRole('button', { name: 'Export for Web' }).click(); const made = page.getByText(/files, .* MB, in /);
   await made.waitFor().catch(() => {}); await shot(page, '3-builds'); check(await made.count() === 1, `exported: ${await page.locator('.fr-sr.big p').innerText()}`);
   const at = join(P, 'builds/web'), l = await files(at);
   check(l.filter((f) => f.startsWith('project/')).join() === 'project/clay.project.json,project/scripts/spin.js,project/world.json' && !l.some((f) => /plugin|unused|people|backup/.test(f)), `the project's own files in it are what a game needs, of ${l.length}`);
   let code = ''; for (const f of l.filter((f) => f.endsWith('.js'))) code += await readFile(join(at, f), 'utf8');
   check(!/fr-top|MenuSection|react\.|__projects/.test(code), 'nothing of the editor is in its code');
+  if (process.platform === 'darwin') {
+    await cp(join(ROOT, 'apps/desktop/game'), join(tmp, 'apps/desktop/game'), { recursive: true });
+    await page.getByRole('switch', { name: 'Mac' }).click(); await page.getByRole('button', { name: 'Export for Mac' }).click();
+    check(await until(async () => (await page.getByText(/builds\/mac/).count()) === 1, 30000), 'and an app for the Mac, from the same page'); await shot(page, '3-builds-mac');
+    check((await readdir(join(P, 'builds/mac'))).includes('My <game>.app'), 'it is there'); await rm(join(P, 'builds/mac'), { recursive: true });
+  }
   await page.close(); host.kill();
 
   // from a plain web server, in a folder of it, saying nothing special

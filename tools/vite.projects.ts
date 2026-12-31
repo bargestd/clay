@@ -106,8 +106,9 @@ export function projects(root: string): Plugin {
     if (ID.test(id) && req.method === 'POST' && (file === 'targets' || file === 'export')) {
       const at = `${DIR}/${id}`, about = await readFile(`${at}/clay.project.json`, 'utf8').catch(() => { throw new Said(404, 'no such project'); }), j = JSON.parse((await body(req, 1e4)).toString('utf8')) as { target?: unknown; start?: unknown };
       if (file === 'targets') { await writeFile(`${at}/clay.project.json`, `${JSON.stringify({ ...JSON.parse(about) as object, targets: targets(j) }, null, 2)}\n`); res.end('ok'); return; }
-      if (j?.target !== 'web') throw new Said(501, 'Clay builds for the web only, as yet');
-      const said = await new Promise<string>((ok, no) => execFile(`${root}/wasm/target/native/clay-host`, [`--root=${root}`, `--export=${at}`, `--player=${root}/dist-player`, ...(j.start === undefined ? [] : [`--start=${JSON.stringify(j.start)}`])],
+      if (!TARGETS.includes(j?.target as string)) throw new Said(400, `targets are ${TARGETS.join(', ')}`);
+      if (!['web', 'mac'].includes(j.target as string)) throw new Said(501, 'Clay builds for the web and the Mac only, as yet');
+      const said = await new Promise<string>((ok, no) => execFile(`${root}/wasm/target/native/clay-host`, [`--root=${root}`, `--export=${at}`, `--target=${j.target as string}`, `--player=${root}/dist-player`, ...(j.start === undefined ? [] : [`--start=${JSON.stringify(j.start)}`])],
         (e, out, err) => (!e ? ok(out) : no((e as NodeJS.ErrnoException).code === 'ENOENT' ? new Said(501, 'clay-host is not built yet: npm run build:host') : new Said(500, err.replace(/^clay-host: /, '').trim())))));
       json(JSON.parse(said));
       return;
