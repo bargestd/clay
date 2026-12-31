@@ -17,7 +17,7 @@
 // Line tool (L, with SketchUp's Endpoint, Midpoint and On Edge), their rules in src/editor/carTopo.ts.
 import { Component, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { ArrowUpFromLine, Circle, ScanEye, Triangle, CircleDot, CircleHelp, DoorOpen, Eraser, FlipVertical2, Grid3x3, Hexagon, Merge, Package, Pencil, Plus, RectangleHorizontal, Scissors, Shapes, Sparkles, Square, Trash2 } from 'lucide-react';
+import { ArrowUpFromLine, Circle, Triangle, CircleDot, CircleHelp, Eraser, FlipVertical2, Hexagon, Merge, Pencil, Plus, RectangleHorizontal, Scissors, Shapes, Square, Trash2 } from 'lucide-react';
 import { Matrix4, Ray, Vector3 } from 'three';
 import { useEditor } from '@sculptor/state/store';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
@@ -55,6 +55,9 @@ import { HEADLIGHT_FIELDS, headlightDefault } from '../../npc/headlights';
 import { LAMP_NAMES, LAMP_PARTS, reflectorSettings } from '../../npc/reflectors';
 import { addCar, editsHash, needsPack, onPacked, packBlocked, packCars, packedWith, readCatalogue, removeCar, useCatalogue, usePack, type NewCar } from '../carPack';
 import { PickIcon } from './pickIcons';
+import { ResetIcon } from './ResetIcon';
+import { closeQuick, openQuick, quickAbove, type Quick } from './QuickMenu';
+import { DRAWN, drawn, panelLayers } from '../frame/drawn';
 import { GRIP_PATH } from './gripIcon';
 import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from './ViewGizmo';
 import { DocCamera, DocShell, toolOf, type ShellTab } from '../frame/DocShell';
@@ -71,10 +74,10 @@ const root = () => `${host().dataRoot}npc/`;
 
 // the car editor's own glyphs, in the editor's registry (so its cursors are built from them as the main tools' are)
 registerIcon('car.erase', Eraser);
-registerIcon('car.mesh', Grid3x3);
-registerIcon('car.through', ScanEye);
+registerIcon('car.mesh', drawn(DRAWN.mesh));
+registerIcon('car.through', drawn(DRAWN.seethrough));
 registerIcon('car.close', Triangle);
-registerIcon('car.parts', Shapes);
+registerIcon('car.parts', drawn(DRAWN.cardoor));
 registerIcon('car.outline', Hexagon);
 // (where the hands go: a hand on a steering wheel, traced from Kobina's picture: src/editor/ui/gripIcon.ts)
 registerIcon('car.grip', (p: { size?: number | string; className?: string }) => (
@@ -82,8 +85,9 @@ registerIcon('car.grip', (p: { size?: number | string; className?: string }) => 
     <path d={GRIP_PATH} fillRule="evenodd" />
   </svg>
 ));
-registerIcon('car.panels', DoorOpen);
-registerIcon('car.finish', Sparkles);
+registerIcon('car.panels', drawn(DRAWN.carpanels));
+registerIcon('car.asfound', (p: { size?: number | string; className?: string }) => <ResetIcon size={Number(p.size ?? 16)} strokeWidth={1.3} className={p.className} />);
+registerIcon('car.finish', drawn(DRAWN.carfinish));
 registerIcon('car.split', Scissors);
 registerIcon('car.flip', FlipVertical2);
 registerIcon('car.wheel', CircleDot);
@@ -92,7 +96,7 @@ registerIcon('car.delete', Trash2);
 registerIcon('car.help', CircleHelp);
 registerIcon('car.line', Pencil);
 registerIcon('car.merge', Merge);
-registerIcon('car.pack', Package);
+registerIcon('car.pack', drawn(DRAWN.packpreview));
 registerIcon('car.add', Plus);
 registerIcon('car.rect', Square);
 registerIcon('car.circle', Circle);
@@ -371,6 +375,8 @@ interface PartCount { part: number; n: number }
 /** the panels and the body in the Panels view's colours (src/editor/carPanels.ts PANEL_KINDS; 0 the body) */
 const PANEL_ROWS: readonly { id: number; label: string; colour: string }[] = [...PANEL_KINDS.map((k) => ({ id: k.id as number, label: k.label as string, colour: k.colour as string })),
   { id: 0, label: 'Body', colour: BODY_COLOUR }];
+// (an icon each, in its colour)
+for (const r of PANEL_ROWS) registerIcon(`car.panel.${r.id}`, drawn(panelLayers(r.id, r.colour)));
 const panelRow = (id: number) => PANEL_ROWS.find((r) => r.id === id) ?? PANEL_ROWS[PANEL_ROWS.length - 1];
 /** what a selection is now: a panel each, how many of it */
 interface PanelCount { panel: number; n: number }
@@ -1576,6 +1582,16 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
 
   // ---- the picture's right-click: the editor's own menu (@sculptor/ui/ContextMenu), on the selection or what is under
   // the pointer (selected first, as a click would, when it is not)
+  // (the Panels view's quick row, over that menu and alone after a selection: the triangles into a panel, each in its colour)
+  const panelQuick = (ids: number[]): Quick => {
+    const now = stage.current?.panelsNow(ids) ?? [], one = now.length === 1 ? now[0].panel : -1, n = plural(ids.length);
+    return { label: 'Make it a panel', groups: [
+      PANEL_ROWS.map((k) => ({ id: `p${k.id}`, name: k.label, icon: `car.panel.${k.id}`, on: one === k.id,
+        hint: one === k.id ? `What ${n} ${ids.length === 1 ? 'is' : 'are'} in now` : k.id ? `Put ${n} in the ${k.label.toLowerCase()}` : `Take ${n} out of every panel`,
+        run: () => setMarks(ids, k.id, `${title}: ${n} to the ${k.label.toLowerCase()}`) })),
+      [{ id: 'found', name: 'As found', icon: 'car.asfound', hint: 'The panels the packer found for them', run: () => setMarks(ids, null, `${title}: ${n} panels as found`) }],
+    ] };
+  };
   const openMenu = (cx: number, cy: number, px: number, py: number) => {
     const st = stage.current;
     if (!st || !v || !edit) return;
@@ -1676,7 +1692,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       { kind: MENU_ITEM.CHECKBOX, id: 'valone', label: 'Selection only', checked: t.alone, disabled: n ? undefined : 'Nothing is selected', run: () => setTk({ alone: !tk.alone }) } as MenuItem,
     ] });
     const at0 = { x: cx, y: cy };
-    openMenuAt(sections, at0, { pointer: at0, ray: new Ray(), selection: [], tool: useEditor.getState().activeTool, hit: null });
+    openMenuAt(sections, at0, { pointer: at0, ray: new Ray(), selection: [], tool: useEditor.getState().activeTool, hit: null }, n && panelled && t.view === 'panels' ? quickAbove(panelQuick(ids)) : undefined);
   };
   const paint = (e: React.PointerEvent) => {
     const st = stage.current, s = stroke.current;
@@ -1686,9 +1702,19 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     st.highlight([...s.ids]);
     draw();
   };
+  // (a selection made in the picture, in the Panels view: the quick row by it; one made elsewhere, or let go, puts it away)
+  const quickAt = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const p = quickAt.current;
+    quickAt.current = null;
+    if (p && edit && v && !v.built && t.view === 'panels' && t.tool === 'select' && sel.length) openQuick(panelQuick(sel), p);
+    else closeQuick();
+  }, [sel]);
+  useEffect(() => closeQuick, [t.view, t.tool, edit, id]);
   const down = (e: React.PointerEvent) => {
     const st = stage.current;
     if (!st) return;
+    quickAt.current = null;
     if (edit && e.button === 0 && st.gizmoActive) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = at(e);
@@ -1814,13 +1840,14 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         } else combinePath(vs.map((x) => p3(vpos(T, x))), [], d.add, d.alt);
         return;
       }
+      quickAt.current = { x: e.clientX, y: e.clientY };
       combine(st.under(0, 0, 0, marquee).ids, d.add, d.alt);
       return;
     }
     if (!d.moved && e.button === 0 && t.tool !== 'orbit' && t.tool !== 'pan') {
       const p = at(e);
       if (t.tool === 'vsel') clickPath(p.x, p.y, d.add, d.alt);
-      else clickSelect(p.x, p.y, d.add, d.alt);
+      else { quickAt.current = { x: e.clientX, y: e.clientY }; clickSelect(p.x, p.y, d.add, d.alt); }
     }
   };
   const wheel = (e: React.WheelEvent) => {
@@ -2452,11 +2479,11 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       optionsEnd={<>
         {edit && v && (
           <div className="veh-view" role="toolbar" aria-label="View">
-            <button type="button" className={`fr-ib ${t.view === 'finish' ? 'on' : ''}`} title="The car as the game draws it" onClick={() => setTk({ view: 'finish' })}><Icon name="car.finish" /></button>
-            <button type="button" className={`fr-ib ${t.view === 'parts' ? 'on' : ''}`} title="The parts in false colours (the swatches), the wheels tinted" onClick={() => setTk({ view: 'parts' })}><Icon name="car.parts" /></button>
+            <button type="button" className={`fr-ib ${t.view === 'finish' ? 'on' : ''}`} title="The car as the game draws it" onClick={() => setTk({ view: 'finish' })}><Icon name="car.finish" size={18} /></button>
+            <button type="button" className={`fr-ib ${t.view === 'parts' ? 'on' : ''}`} title="The parts in false colours (the swatches), the wheels tinted" onClick={() => setTk({ view: 'parts' })}><Icon name="car.parts" size={18} /></button>
             {v && !v.built && <button type="button" className={`fr-ib ${t.view === 'panels' ? 'on' : ''}`} aria-pressed={t.view === 'panels'}
               title="Panels: the doors, the bonnet, the boot and the bumpers (what opens or comes off) each in its colour, the body grey; select triangles and put them in a panel, or draw its outline (again: the parts)"
-              onClick={() => setTk({ view: t.view === 'panels' ? 'parts' : 'panels' })}><Icon name="car.panels" /></button>}
+              onClick={() => setTk({ view: t.view === 'panels' ? 'parts' : 'panels' })}><Icon name="car.panels" size={18} /></button>}
             {v && !v.built && (
               <button type="button" className={`fr-ib veh-wide ${prev.on && previewMade ? 'on' : ''} ${prev.busy ? 'veh-busy' : ''}`} aria-pressed={prev.on && !!previewMade} disabled={prev.busy || !!packBlocked()}
                 title={packBlocked() || (prev.busy ? 'Packing this car alone…'
@@ -2464,11 +2491,11 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
                     : previewMade && previewStale ? 'Pack preview: out of date, the edits changed since (click to pack it again)'
                       : previewMade && prev.on ? 'Pack preview: shown, click for the editor\'s copy'
                         : 'Pack preview: this car packed alone as the game will have it, from the edits as they are, saved or not (its doors\' trim, the seals between skin and lining, the cut), drawn in place of the editor\'s copy. Nothing in the game changes')}
-                onClick={previewClick}><Icon name="car.pack" /><span className="veh-tool-label">{prev.busy ? 'Packing…' : 'Pack preview'}</span>
+                onClick={previewClick}><Icon name="car.pack" size={18} /><span className="veh-tool-label">{prev.busy ? 'Packing…' : 'Pack preview'}</span>
                 {previewMade && previewStale && !prev.busy && <span className="veh-dot" />}</button>
             )}
-            <button type="button" className={`fr-ib ${t.wire ? 'on' : ''}`} title="The mesh: its triangles' edges over it" onClick={() => setTk({ wire: !t.wire })}><Icon name="car.mesh" /></button>
-            <button type="button" className={`fr-ib ${t.through ? 'on' : ''}`} aria-pressed={t.through} title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" /></button>
+            <button type="button" className={`fr-ib ${t.wire ? 'on' : ''}`} title="The mesh: its triangles' edges over it" onClick={() => setTk({ wire: !t.wire })}><Icon name="car.mesh" size={18} /></button>
+            <button type="button" className={`fr-ib ${t.through ? 'on' : ''}`} aria-pressed={t.through} title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" size={18} /></button>
           </div>
         )}
       </>}
@@ -2698,7 +2725,7 @@ const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
     [['1', '2', '3', '4'], 'A click takes a triangle, a piece, a part or a wheel (V again cycles them)'],
     [[`${ADD_KEY}-click`], 'Add to the selection'], [['Alt-click'], 'Take away from it'],
     [[mod('A'), 'Esc'], 'All, none'],
-    [['Right-click'], 'The menu: group, make a part, edit, select, view'],
+    [['Right-click'], 'The menu: group, make a part, edit, select, view. In the Panels view a row of the panels stands over it, and by itself after a selection: one click puts the triangles in that panel'],
   ] },
   { title: 'Edit: changing', icon: 'car.parts', rows: [
     [[mod('G'), mod('G', true)], 'Group as a piece, ungroup: the Piece pick then takes it whole'],

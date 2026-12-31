@@ -508,6 +508,9 @@ itself fails: "The viewer failed: (why)" and **Close**.
 | Select | **A click takes** ▸ (triangle, piece, part, wheel), All, None, Invert, **Wheels** ▸, **Every one of a part** ▸, **Every one of a panel** ▸, **A piece** ▸ |
 | View | As the game draws it, Parts, Panels, Mesh, See through (X), Selection only |
 
+**The quick row**, in the Panels view: a button for each panel in its colour, Body, and As found. It stands over the right-click menu, and by itself after
+you select triangles in the picture. One click puts them in that panel.
+
 **Right-click menu, vertices and edges**: Erase, Select common sibling vertex, Close, Merge at their middle, Select their faces, Select none; Move, Line; and what
 a click takes: either, vertices only, edges only.
 

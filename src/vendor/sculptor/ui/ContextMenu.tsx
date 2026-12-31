@@ -65,6 +65,8 @@ export interface ContextMenuSession {
   readonly model: ContextMenuModel;
   /** Where the press landed, in client coordinates. */
   readonly at: { readonly x: number; readonly y: number };
+  /** Accra Flight: what stands over the menu (the quick row: src/editor/ui/QuickMenu.tsx) */
+  readonly above?: ReactNode;
 }
 
 let session: ContextMenuSession | null = null;
@@ -97,9 +99,9 @@ export function openContextMenu(probe: MenuProbe): boolean {
  * Accra Flight: open a menu of given sections at a point (the Layers rows' right-click: src/editor/layerMenu.ts),
  * outside the canvas's hit-and-provider path.
  */
-export function openMenuAt(sections: readonly MenuSection[], at: { x: number; y: number }, context: MenuContext): void {
+export function openMenuAt(sections: readonly MenuSection[], at: { x: number; y: number }, context: MenuContext, above?: ReactNode): void {
   if (!sections.some((sec) => sec.items.length > 0)) { closeContextMenu(); return; }
-  session = { model: { context, sections }, at };
+  session = { model: { context, sections }, at, above };
   emit();
 }
 
@@ -198,7 +200,12 @@ export interface ContextMenuProps {
   readonly title?: string;
   /** Injected by suites and by anything rendering into a sub-window. */
   readonly viewport?: MenuViewport;
+  /** Accra Flight: a row over the menu, moved, kept in the window and put away with it. */
+  readonly above?: ReactNode;
 }
+
+/** The gap between that row and the menu, px. */
+const ABOVE_GAP = 6;
 
 /**
  * `useLayoutEffect` in a browser, `useEffect` on a server.
@@ -219,7 +226,9 @@ const windowViewport = (): MenuViewport =>
         height: document.documentElement.clientHeight,
       };
 
-export function ContextMenu({ model, at, onClose, title, viewport }: Readonly<ContextMenuProps>) {
+export function ContextMenu({ model, at, onClose, title, viewport, above }: Readonly<ContextMenuProps>) {
+  const aboveEl = useRef<HTMLDivElement>(null);
+  const [abovePlace, setAbovePlace] = useState<{ left: number; top: number } | null>(null);
   const [cursor, setCursor] = useState<MenuCursor>(MENU_CURSOR_NONE);
   const [placements, setPlacements] = useState<readonly MenuPlacement[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -268,7 +277,12 @@ export function ContextMenu({ model, at, onClose, title, viewport }: Readonly<Co
       if (!el) break;
       const size = { width: el.offsetWidth, height: el.offsetHeight };
       if (depth === 0) {
-        next.push(placeContextMenu(at, size, bounds));
+        // (the row's height is kept free over the menu, wherever the menu ends up)
+        const row = aboveEl.current;
+        const lift = row ? row.offsetHeight + ABOVE_GAP : 0;
+        const p = placeContextMenu({ x: at.x, y: at.y - lift }, size, { width: bounds.width, height: bounds.height - lift });
+        next.push({ ...p, top: p.top + lift });
+        if (row) setAbovePlace({ left: Math.max(8, Math.min(p.left, bounds.width - row.offsetWidth - 8)), top: p.top });
         continue;
       }
       const parentEl = paneEls.current[depth - 1];
@@ -332,6 +346,7 @@ export function ContextMenu({ model, at, onClose, title, viewport }: Readonly<Co
     // what `useDismissOnOutside` tests `contains()` against, while the panes
     // inside it stay `position: fixed`.
     <div ref={rootRef} className="ctx-root">
+      {above != null && <div ref={aboveEl} className={`ctx-above${abovePlace ? '' : ' ctx-above-unplaced'}`} style={abovePlace ?? undefined}>{above}</div>}
       <MenuPane
         depth={0}
         panes={panes}
@@ -600,7 +615,7 @@ export function ContextMenuHost() {
 
   if (session === null || typeof document === 'undefined') return null;
   return createPortal(
-    <ContextMenu model={session.model} at={session.at} title={title} onClose={closeContextMenu} />,
+    <ContextMenu model={session.model} at={session.at} above={session.above} title={title} onClose={closeContextMenu} />,
     document.body,
   );
 }

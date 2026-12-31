@@ -216,3 +216,14 @@ Next: build targets (D14) want research first; then the website and its docs (D1
 - Checked on the files that are sent: `check.mjs --dmg` for both chips, `updatecheck.mjs`.
 - **Build targets** researched: [docs/research/targets](../research/targets/README.md). **Sign-in without a set-up**: D15 in [the plan](../research/studio/README.md). Both wait for Kobina.
 - Not tried: an update from GitHub to a newer version (it needs a second version), a real Intel Mac, another Mac.
+
+## Our own icons, and the quick row (31 Dec 2026)
+
+- **Clay 0.1.0 is out**, and a packed Clay reads its list from GitHub: up to date.
+- **Icons** (`src/editor/frame/drawn.tsx`, in the registry as `g:<name>`), after Kobina's pictures: car as the game draws it, parts (a door in the parts'
+  colours), panels, pack preview, mesh, see through, rig, pose, motion, hand, foot; triangle, joined triangles, face, object, material; the car's piece, part and
+  wheel redrawn. First drawn with a 1.6 line, which was too thick for him: **the family's line is 1.15**. Used in the vehicle, model, people and Adam windows.
+- **The quick row** (`src/editor/ui/QuickMenu.tsx`): over a right-click menu (the menu leaves it room at any edge) or alone after a selection.
+- `tools/editor/quickcheck.mjs`: thirteen checks on the blank editor, nothing saved.
+
+TypeScript left: icons, buttons and where they stand; nothing here computes.

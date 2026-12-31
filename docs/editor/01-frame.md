@@ -563,6 +563,10 @@ What you get depends on what is under the pointer.
 | | Place … here, when a placing tool is in hand (greyed otherwise) |
 | | Frame all ⌘0 · Camera ▸ Orbit, Pan, Fly, Zoom in, Zoom out |
 
+**The quick row**: a few icon buttons in one line, over a right-click menu or alone beside what was just selected, for what is done again and again. Each has
+its name on hover; what is so now is lit. Alone it takes no keys, and goes with the next click, the wheel or Esc. First in the vehicles' Panels view
+([Vehicles](06-vehicles-people-graphs-blocks.md)). Any window can have one: `openQuick`, or `quickAbove` as `openMenuAt`'s last argument (`src/editor/ui/QuickMenu.tsx`).
+
 ## Inspecting one thing
 
 **Inspect** on a row, or a double-click on it, shows that thing alone on grey. The bar above has its name, its group, which of

@@ -24,6 +24,7 @@ import { DockPanels, DockRail, ListPane, dockVars } from '../../editor/frame/Doc
 import { CITY, useDocs } from '../../editor/frame/docs';
 import { Find } from '../../editor/frame/Find';
 import { registerFrameIcons } from '../../editor/frame/icons';
+import { QuickMenuHost } from '../../editor/ui/QuickMenu';
 import { installKeys } from '../../editor/frame/keys';
 import { useFrame } from '../../editor/frame/prefs';
 import { Settings } from '../../editor/frame/Settings';
@@ -162,6 +163,7 @@ export default function App() {
       {chrome && <TabPortals />}
       <StatusBar />
       <ContextMenuHost />
+      <QuickMenuHost />
     </div>
   );
 }

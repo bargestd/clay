@@ -4,6 +4,7 @@
 import { Building2, BusFront, Camera, Fuel, House, Landmark, Route, TrainFront, Waypoints, Armchair, Clapperboard, PanelRight, PanelTop, LayoutList, Image as Picture, ArrowLeftRight, CupSoda, Fan, Fence, Fish, Mountain, Package, Star, Trash2, TreeDeciduous, TreePalm, Utensils, Cylinder, Crosshair, Ellipsis, EllipsisVertical, ExternalLink, Headphones, Scan, SlidersHorizontal, VolumeX, ChevronDown, Keyboard, Layers, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
 import { registerIcon, type IconProps } from '@sculptor/ui/icons';
 import { GLYPHS } from './glyphs';
+import { DRAWN, drawn } from './drawn';
 
 export const glyph = (d: string) => function Glyph({ size = 16, color = 'currentColor', strokeWidth = 1.6, className }: IconProps) {
   return <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
@@ -11,6 +12,7 @@ export const glyph = (d: string) => function Glyph({ size = 16, color = 'current
 
 export function registerFrameIcons(): void {
   for (const [k, d] of Object.entries(GLYPHS)) registerIcon(`g:${k}`, glyph(d));
+  for (const [k, l] of Object.entries(DRAWN)) registerIcon(`g:${k}`, drawn(l));
   registerIcon('fr.plug', glyph('M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'));
   registerIcon('sculpt.erosion', glyph(GLYPHS.erosion));
   registerIcon('place.water', Waves);

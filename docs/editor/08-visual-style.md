@@ -175,8 +175,10 @@ Not available: 35% strength, and no answer. `tools/editor/motioncheck.mjs` holds
 ## Icons
 
 - Line icons on a 24 grid, round ends and corners, drawn at 16 with a 1.6 line. No filled icons except Play.
+- **The drawn ones** (`src/editor/frame/drawn.tsx`, 31 Dec 2026) are Clay's own family, with a thinner line, 1.15: how a car is shown, its parts and panels,
+  mesh, see through, pack preview, rig, pose, motion, hand, foot, and what a click takes. One may have a single thing in colour: what it is about.
 - 14 in list rows and panel buttons, 11 to 13 for arrows and small marks, 21 for the big one in Properties, 26 to 30 on tiles.
-- They take the colour of the words beside them; never a colour of their own.
+- They take the colour of the words beside them; never a colour of their own, but for the drawn ones above.
 - Ordinary ones come from Lucide. 61 were drawn for Clay (`editor-icons.js`): building kinds, bridges, interchanges, the
   sound waveform, erosion, the assets folder.
 - **Each kind of thing has its own icon**, the same in the list, Properties, the options bar and menus.

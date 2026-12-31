@@ -128,7 +128,7 @@ export function PosePanel({ pe }: { pe: PoseEditor }) {
     return custom(`ik-${l}`, () => (
       <div className="chm-ik">
         <div className="chm-ik-row">
-          <span>{LIMB_TITLES[l]}</span>
+          <span className="chm-limb"><Icon name={l.startsWith('foot') ? 'chm.foot' : 'chm.hand'} size={16} className={l.endsWith('R') ? 'chm-limb-r' : ''} />{LIMB_TITLES[l]}</span>
           <div className="chm-seg" role="radiogroup" aria-label={`${LIMB_TITLES[l]}: FK or IK`}>
             <button type="button" role="radio" aria-checked={!on} className={!on ? 'on' : ''} title="Forward kinematics: the bones' own turns" onClick={() => on && pe.setIK(l, false)}>FK</button>
             <button type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} title="Inverse kinematics: the hand or foot to its goal (taken where it is now)" onClick={() => !on && pe.setIK(l, true)}>IK</button>

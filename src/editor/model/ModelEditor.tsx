@@ -7,14 +7,16 @@
 import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Box3, Ray, Vector3, type Quaternion } from 'three';
 import {
-  AppWindow, ArrowUpFromLine, Box, Boxes, Crosshair, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Grid3x3, Hexagon,
-  AlignVerticalJustifyEnd, Check, ArrowBigDownDash, ArrowBigUpDash, ArrowDownToLine, ArrowRightFromLine, ArrowUpToLine, Brush as BrushIcon, FoldVertical, Grid2x2, Hand, Layers, Mountain, MoveUpRight, PaintRoller, RotateCw, Spline, Tent, House, MapPinned, Maximize2, Merge, Minimize2, Package, PaintBucket, Pencil, Route, Ruler, ScanEye, Scissors, Shapes, Slice, SlidersHorizontal, Sparkles, Square, SquareSquare,
+  AppWindow, ArrowUpFromLine, Box, Boxes, Crosshair, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Hexagon,
+  AlignVerticalJustifyEnd, Check, ArrowBigDownDash, ArrowBigUpDash, ArrowDownToLine, ArrowRightFromLine, ArrowUpToLine, Brush as BrushIcon, FoldVertical, Grid2x2, Layers, Mountain, MoveUpRight, PaintRoller, RotateCw, Spline, Tent, House, MapPinned, Maximize2, Merge, Minimize2, Package, PaintBucket, Pencil, Route, Ruler, Scissors, Shapes, Slice, SlidersHorizontal, Sparkles, Square, SquareSquare,
   ArchiveRestore, PersonStanding, Trash2, Triangle, Waves, ZoomIn, PackagePlus, ScissorsLineDashed, ChevronDown, ChevronRight, CornerLeftDown, Folder, FolderOpen, Group as GroupIcon, Ungroup as UngroupIcon, Lock, LockOpen,
 } from 'lucide-react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { contextMenuSession, openMenuAt } from '@sculptor/ui/ContextMenu';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { Icon, registerIcon } from '@sculptor/ui/icons';
+import { DRAWN, drawn } from '../frame/drawn';
+import { PickIcon } from '../ui/pickIcons';
 import { useEditor } from '@sculptor/state/store';
 import { LANDMARKS, type LandmarkEntry } from '../../hero/landmarks.gen';
 import { viewRect } from '../../ui/viewport';
@@ -82,10 +84,10 @@ registerIcon('model.distort', quadIcon('M4 6l15-3l2 17l-17-3z'));
 registerIcon('model.bevel', quadIcon('M4 20V4h8a8 8 0 0 1 8 8v8z'));
 for (const [k, v] of Object.entries({
   line: Pencil, rect: Square, circle: Circle, poly: Hexagon, push: ArrowUpFromLine, inset: SquareSquare, slice: Slice, paint: PaintBucket, erase: Eraser, measure: Ruler,
-  box: Box, cylinder: Cylinder, cone: Cone, sphere: Globe, plane: Square, wedge: House, stairs: ChartNoAxesColumnIncreasing, mesh: Grid3x3, through: ScanEye, finish: Sparkles,
+  box: Box, cylinder: Cylinder, cone: Cone, sphere: Globe, plane: Square, wedge: House, stairs: ChartNoAxesColumnIncreasing, mesh: drawn(DRAWN.mesh), through: drawn(DRAWN.seethrough), finish: Sparkles,
   objects: Boxes, human: PersonStanding, plain: Shapes, alone: Focus, scroll: LocateFixed, frame: Crosshair, help: CircleHelp, copy: Copy, mirror: FlipHorizontal2, split: Scissors, merge: Merge, close: Triangle, delete: Trash2, eye: Eye,
   eyeOff: EyeOff, sit: CornerLeftDown, lock: Lock, unlock: LockOpen, group: GroupIcon, ungroup: UngroupIcon, folder: Folder, folderOpen: FolderOpen, chevR: ChevronRight, chevD: ChevronDown, window: AppWindow, world: MapPinned, follow: Route, sculpt: BrushIcon, zoom: ZoomIn, edit: SlidersHorizontal, file: Package, home: House,
-  'b-draw': BrushIcon, 'b-grab': Hand, 'b-smooth': Waves, 'b-flatten': FoldVertical, 'b-inflate': Maximize2, 'b-pinch': Minimize2, 'b-clay': Mountain, 'b-layer': Layers, 'b-crease': Tent,
+  'b-draw': BrushIcon, 'b-grab': drawn(DRAWN.hand), 'b-smooth': Waves, 'b-flatten': FoldVertical, 'b-inflate': Maximize2, 'b-pinch': Minimize2, 'b-clay': Mountain, 'b-layer': Layers, 'b-crease': Tent,
   'b-fill': ArrowUpToLine, 'b-scrape': ArrowDownToLine, 'b-snake': Spline, 'b-nudge': ArrowRightFromLine, 'b-twist': RotateCw, align: AlignVerticalJustifyEnd, check: Check, 'b-raise': ArrowBigUpDash, 'b-lower': ArrowBigDownDash, arc: Tent, spline: Spline, remesh: Grid2x2, roller: PaintRoller, up: MoveUpRight,
   addModel: PackagePlus, cutIn: ScissorsLineDashed, toAssets: ArchiveRestore, origin: LocateFixed,
 })) registerIcon(`model.${k}`, v);
@@ -859,8 +861,8 @@ function Options({ ss }: { ss: Session | null }) {
   // (what a click takes, Select's (1 to 5), and what a click on vertices and edges takes, A's (1 to 3; with Move, Turn
   // and Stretch, whose click is Select's and whose Alt-click A's, Alt and 1 to 3))
   const picks = (more: string) => (
-    <div className="fmod-tools veh-path-pick" role="radiogroup" aria-label="What a click selects">
-      {PICKS.map((p, k) => <button key={p} type="button" role="radio" aria-checked={t.pick === p} className={t.pick === p ? 'on' : ''} title={`${PICK_NAMES[p][1]} (${k + 1}).${more}`} onClick={() => setTk({ pick: p })}>{PICK_NAMES[p][0]}</button>)}
+    <div className="fmod-tools veh-path-pick mdl-picks" role="radiogroup" aria-label="What a click selects">
+      {PICKS.map((p, k) => <button key={p} type="button" role="radio" aria-checked={t.pick === p} className={t.pick === p ? 'on' : ''} {...tipAttrs({ name: PICK_NAMES[p][0], key: String(k + 1), hint: `${PICK_NAMES[p][1]}.${more}` })} onClick={() => setTk({ pick: p })}><PickIcon kind={p} size={17} /></button>)}
     </div>
   );
   const PATH_TIPS: Record<ToolSettings['path'], [string, string]> = { both: ['Both', 'A click takes the vertex or the edge nearest it; a box, the vertices in it'], verts: ['Vertices', 'Vertices only'], edges: ['Edges', 'Edges only (a box: those wholly in it)'] };

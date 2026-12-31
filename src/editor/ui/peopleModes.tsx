@@ -3,8 +3,9 @@
 // panels and bars that are components of their own: the bones as a tree, the weights' colour scale, the saved poses,
 // and the clip's transport (first frame, a frame back, play, a frame on, the frame's slider).
 import { useState } from 'react';
-import { Bone as BoneIcon, Blend, Brush, ChevronFirst, Eraser, Footprints, Layers, Palette, Pause, Pencil, PersonStanding, Play, Plus, Save, StepBack, StepForward, Trash2 } from 'lucide-react';
+import { Blend, Brush, ChevronFirst, Eraser, Layers, Palette, Pause, Pencil, Play, Plus, Save, StepBack, StepForward, Trash2 } from 'lucide-react';
 import { Icon, registerIcon } from '@sculptor/ui/icons';
+import { DRAWN, drawn } from '../frame/drawn';
 import { BONES, PARENT } from '../../npc/pose';
 import { SHOWN, boneTitle } from '../../rig/skeleton';
 import type { SavedPose } from '../rig/poseRow';
@@ -18,7 +19,7 @@ export const MODES: readonly { id: Mode; title: string; hint: string }[] = [
   { id: 'anim', title: 'Animations', hint: 'Play the clips: walks, runs, starts, stops, turns and standing; step through one frame by frame' },
 ];
 
-registerIcon('ppl.bone', BoneIcon);
+registerIcon('ppl.bone', drawn(DRAWN.rig));
 registerIcon('ppl.paint', Brush);
 registerIcon('ppl.add', Plus);
 registerIcon('ppl.take', Eraser);
@@ -29,11 +30,11 @@ registerIcon('ppl.pause', Pause);
 registerIcon('ppl.first', ChevronFirst);
 registerIcon('ppl.back', StepBack);
 registerIcon('ppl.fwd', StepForward);
-registerIcon('ppl.stand', PersonStanding);
+registerIcon('ppl.stand', drawn(DRAWN.pose));
 registerIcon('ppl.keep', Save);
 registerIcon('ppl.name', Pencil);
 registerIcon('ppl.bin', Trash2);
-registerIcon('ppl.feet', Footprints);
+registerIcon('ppl.feet', drawn(DRAWN.foot));
 registerIcon('ppl.colours', Palette);
 
 /** the tools of a mode besides the camera's (their icons where they are not the tool's own id) */

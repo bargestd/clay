@@ -259,3 +259,5 @@
 .fr-docw.mdl-world .mdl-view > :is(.fr-pal, .fr-cam, .view-gizmo, .mdl-rm) { pointer-events: auto; }
 body.model-world .editor.clay .workspace > .viewport-host { position: fixed; left: var(--mdl-x, 0); top: var(--mdl-y, 0); width: var(--mdl-w, 100vw); height: var(--mdl-h, 100vh); z-index: 149; }
 body.model-world .editor.clay .viewport-host .view-gizmo { display: none; }
+/* (what a click takes, as icons) */
+.mdl-win .mdl-picks button { display: inline-flex; align-items: center; justify-content: center; }
