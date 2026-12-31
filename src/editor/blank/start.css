@@ -7,8 +7,9 @@
 .st-new button { height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: #f2f2f3; color: #1b1b1c; font: inherit; font-weight: 600; cursor: pointer; }
 .st-new button:disabled { opacity: 0.5; }
 .st-note { min-height: 20px; margin-top: 8px; margin-bottom: 12px; color: #e0a36a; }
-.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 12px; border-top: 1px solid #2e2e30; color: inherit; text-decoration: none; }
-.st-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #f2f2f3; }
+.st-note a { color: #f2f2f3; }
+.st-row { display: flex; align-items: baseline; gap: 16px; padding: 11px 12px; border-top: 1px solid #2e2e30; color: inherit; text-decoration: none; }
+.st-row b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: #f2f2f3; }
 .st-row span { flex: none; color: #8d8d92; font-size: 12px; }
 .st-join { margin-top: 8px; } .st-join button { background: #333336; color: #f2f2f3; }
 .st-drop { flex: none; margin: -4px 0; padding: 4px 9px; border: 0; border-radius: 6px; background: #333336; color: #c9c9cc; font: inherit; font-size: 12px; cursor: pointer; }

@@ -183,3 +183,17 @@ Next: signing, installers and updates.
 - Licences: the page's by Vite's own list, the Rust parts' from cargo (`licences.mjs`), Inter's, Electron's and Chromium's.
 - Proof: `node check.mjs --dmg` puts each on from its installer and runs the whole desktop check on the copy. macOS's own check (`spctl`) refuses both, as it does anything unsigned: that is the warning.
 - Not tried: another Mac, macOS 13, 14 or 26, the warning itself clicked through. Not made: Intel, Windows, updates. Both apps are called Clay, so one put in Applications takes the other's place.
+
+## Step 10: updates by themselves, Intel Macs, signing in with Google (31 Dec 2026)
+
+- `wasm/clay-host/src/update.rs`: fetches with the system's `curl`, checks with `ring` (both there already), swaps the app after it has closed, puts the old one back if that fails. The shells only pass `--app` and leave when told (`leave`). `src/editor/update.tsx`: the Update button, the menu row, the switch in Settings. `apps/desktop/release.mjs`: the key, the list, the release on GitHub. Nothing was published and no key was made: both are Kobina's.
+- `wasm/clay-host/src/google.rs`, with `far.rs` (the way in), `live.rs` (who it is), `door.rs` (the one door open to strangers). Reused: the invitations, the pinned certificate, `curl`, Share's rows.
+- `--arch=x64` for `electron:pack` and `tauri:pack`; `dmg` makes an installer of each app that is packed.
+- One version for all: `carry.mjs` stops if `package.json`, `tauri.conf.json` and `clay-host` disagree.
+- Proof: `apps/desktop/updatecheck.mjs` (both apps really brought from one version to the next; a list signed by another, a spoilt file and an older version refused), `tools/host/googlecheck.mjs` (row `google`), tests in both Rust files, `check.mjs --dmg [--arch=x64]`.
+- Found: the apps would not start at first, as `clay-host` ends on an argument it does not know.
+- Not tried: Google itself; an update from GitHub itself; a real Intel Mac.
+- Found: Save did nothing in a blank project once `EditorHost` had an optional `saveAlone`: `blank/bare.ts` answers for whatever it has not got with a stand-in, which is truthy. An optional member that is asked `if (host().x)` has to be named there as undefined. `backupcheck` catches it.
+
+TypeScript left: the button, the window, the page of projects.
+Next: the desktop window's own bar (D13).

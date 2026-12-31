@@ -132,6 +132,8 @@ In `apps/desktop`, `npm run electron:pack` and `npm run tauri:pack` make a Clay.
 - A project opened from outside Clay's folder is known by its folder's name and a short sum of its path. Only the app can open one: no page can ask `clay-host` for a folder.
 - The apps do not carry the city, so their list of projects leaves it out. Run from the checkout they are meant to have it; that was not tried.
 - They are signed by nobody yet, so another Mac will refuse them: step 10. Only the Mac was tried. No frame rate was measured: step 0 is now possible.
+- Built 31 Dec 2026 (step 10): **new versions come by themselves**. `clay-host` looks at a list on GitHub at the start and every six hours, takes only what is signed with our own key (Ed25519; not Apple's), checks its sum, makes it ready beside the app, and puts it in place when Clay is closed or at once if asked. Off until the key is made (`npm run release -- key`) and a first version is out.
+- Built 31 Dec 2026 (step 10): **Intel Macs**. Both apps, each from its installer, through the whole desktop check in Apple's emulator. Not tried on a real Intel Mac.
 
 ### D2. `clay-host`: the back end as one file
 
@@ -143,6 +145,7 @@ A Rust library with a thin program round it. It serves the editor, the project's
 - **Reaching it from another machine: HTTPS in Clay itself** (Kobina, 31 Dec 2026, asked for what another company could use too), by the open library `rustls`, never encryption of our own. A small team: one machine hosts, and the invitation carries
   that machine's fingerprint. A company: the same file on its own server, with its own address and certificate. *Turned down as a requirement:* Tailscale, which every company would have to install and manage; Clay still works over it.
   Built 31 Dec 2026 (step 10): backups. `clay-host` keeps a project's world as it was before it is written over, every ten minutes while it is worked on, in `projects/<id>/backups`: all of the last hour, then one in ten minutes for two hours, one an hour for two days, one a day for a month, one a week for a year. A model deleted from the project is kept for as long as a kept world has it. Share, Backups: admins and owners bring one back, for everyone in the project; what is there now is kept first. They are on the same disk as the project, so they do not save it from a lost disk.
+  Built 31 Dec 2026 (step 10): signing in with Google. An admin invites an address, or a whole company as `@company.com`; the invitation has no secret in it. They sign in in their own browser, and their Clay is given a key that lasts a month. The company's own client at Google is set up under Share, and its secret never leaves that machine. Someone is who Google says by its own number for them, not by their address; a company is Google's word (`hd`), not the end of an address. With a company's own certificate it is all in the browser. Tried against a stand-in for Google, never yet against Google itself: that needs a client of a company's own.
   Many people (`manycheck.mjs`, all on one machine): 40 at four edits a second each and 100 at two all ended with the same world; an edit reached the others in 12 and 36 ms (the middle one). 150 did not work: the host takes 256 connections at once.
   Mac installers (his call, 31 Dec 2026: unsigned first): `npm run dmg` in `apps/desktop` makes a disk image of each packed app, 166 MB (Electron) and 48 MB (Tauri), for Apple chips. The Mac warns the first time; a page in the image says how to open it. Third-party licences are in the app, and the home folder of whoever packs is taken out of it.
   Left: signing with Apple, updates, Macs with an Intel chip, Windows, company sign-in.
@@ -439,6 +442,24 @@ Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and 
 - The pages for scripts begin with step 8 and those for plugins with step 9, as each is built. The site gathers them.
 - *To settle when it starts:* whether to research it first and from which sources, its name and address, where it is hosted, and what makes the pages. Kobina is asked then.
 
+### D13. The desktop window's own bar
+
+Asked for by Kobina, 31 Dec 2026: "for visual consistency sake, we'll build a custom title bar like figma does but in our design style so web doesn't look too different from desktop. maintaining our top bar height across the board". The system's title bar goes; Clay's top bar is the window's, at the same height as on the web, with the Mac's three buttons at its left end. The bar's empty parts drag the window. The page of projects has the same strip.
+
+### D14. What a project is built for
+
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web." **Noted, not designed.** A project says its targets in `clay.project.json`; they are picked when it is made and changed in its settings later.
+
+| Target | What it stands on | What is missing |
+|---|---|---|
+| Web | today's page | an export of a project as a site of its own |
+| Mac, Windows, in the app's shell | Electron or Tauri round the same page, as Clay itself is | the export; a Windows PC to build and try it on; signing on both |
+| Mac, Windows, native | the Rust crates, compiled for the machine | a renderer in Rust (Metal, Direct3D 12): three.js and its GLSL need a browser. What is still TypeScript in the game, in Rust. Input, sound and files without a browser. How scripts run without a browser |
+| Xbox | native Windows first | Microsoft's developer programme, its kit and a test console |
+| PS5 | the same native game | Sony's approval, its kit and SDK, a back end of the renderer for its own graphics interface. All of it under NDA, so not in a public repository |
+
+One renderer in Rust is what the last three wait for, and it is the largest piece of work in this plan. The two rows for consoles are from general knowledge and *unverified*: to be researched, with sources, before anything is decided.
+
 ## 4. The plan
 
 | Step | What | Size | Done when |
@@ -454,7 +475,9 @@ Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and 
 | **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |
 | **9** *(built)* | **Plugins and docs** | L | the plants extension runs as a plugin; a community one is refused what it did not ask for |
 | **10** | **Give it out.** Signing, updates, installers | M | a fresh Mac and a fresh Windows PC install and update it |
+| **10b** | **The desktop window's own bar** (D13) | S | web and desktop held side by side: one bar, one height |
 | **11** | **The website and its docs** (D12) | L | somebody who has never seen Clay goes from the front page to a project of their own, and finds the call they need, without asking anybody |
+| **12** | **Build targets** (D14) | XL | researched first; then a project exported for the web and for the desktop shells, and the native renderer decided on its own |
 
 Steps 0, 1 and 2 do not wait for each other. 4 comes before 7 and 9 because both stand on operations; 3 needs 1; 6 needs 5.
 

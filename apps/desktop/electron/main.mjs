@@ -11,7 +11,7 @@ import { startHost } from './host.mjs';
 const exe = process.platform === 'win32' ? 'clay-host.exe' : 'clay-host';
 const carried = join(process.resourcesPath, 'clay'), tree = resolve(import.meta.dirname, '../../..');
 const where = app.isPackaged
-  ? { root: carried, page: join(carried, 'page'), program: join(carried, exe), projects: process.env.CLAY_PROJECTS ?? join(homedir(), 'Documents', 'Clay') }
+  ? { root: carried, page: join(carried, 'page'), program: join(carried, exe), projects: process.env.CLAY_PROJECTS ?? join(homedir(), 'Documents', 'Clay'), app: process.platform === 'darwin' ? resolve(process.execPath, '../../..') : '' }
   : { root: tree, page: join(tree, 'dist-editor'), program: join(tree, 'wasm/target/native', exe), projects: process.env.CLAY_PROJECTS ?? join(tree, 'projects') };
 app.setName('Clay');
 // (a check has one of its own, so it never meets the one that is open)
@@ -83,7 +83,7 @@ async function start() {
   menu();
   try {
     mkdirSync(where.projects, { recursive: true });
-    host = await startHost(where, () => { if (leaving) return; dialog.showErrorBox('Clay has to close', 'Its back end has stopped. Unsaved work is kept.'); app.quit(); });
+    host = await startHost(where, () => { if (leaving) return; dialog.showErrorBox('Clay has to close', 'Its back end has stopped. Unsaved work is kept.'); app.quit(); }, () => app.quit());
     const c = (await import('electron')).session.defaultSession.cookies, u = new URL(host.url);
     // (the key goes into the cookie the address would have set, and never into an address)
     await c.set({ url: host.base, name: `clay_${u.port}`, value: u.searchParams.get('key'), httpOnly: true, sameSite: 'strict' });

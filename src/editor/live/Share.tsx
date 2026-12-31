@@ -27,26 +27,29 @@ const Face = ({ p, click }: { p: Person; click?: () => void }) => (
   <button type="button" className={`lv-face ${p.here ? '' : 'off'}`} style={{ '--who': colourOf(p.id) } as React.CSSProperties} aria-label={`${p.name}${click ? ': go to where they are' : ''}`} onClick={click} title={p.name}>{letters(p)}</button>);
 
 function People() {
-  const s = useRoom(), role = myRole(), [name, setName] = useState(''), [as, setAs] = useState<Role>('builder'), [link, setLink] = useState<{ name: string; address: string } | null>(null), [busy, setBusy] = useState(false);
+  const s = useRoom(), role = myRole(), [name, setName] = useState(''), [as, setAs] = useState<Role>('builder'), [link, setLink] = useState<{ name: string; address: string; google?: boolean } | null>(null), [busy, setBusy] = useState(false);
   const mine = s.people[s.me], [own, setOwn] = useState<string | null>(null);
   // (nobody changes or takes out their equals, but for whoever is at the machine itself)
   const over = (p: Person) => p.id !== s.me && p.id !== 'owner' && RANK[role] >= 2 && (RANK[p.role] < RANK[role] || s.me === 'owner');
+  // (an address of theirs, or a company's: they sign in with Google. Else a key goes to them)
+  const google = name.includes('@'), company = name.trim().startsWith('@');
   const invite = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
-    await go((async () => { if (!useRoom.getState().on) await join(); const r = await ask<{ address: string }>('invite', { name: name.trim(), role: as }); setLink({ name: name.trim(), address: r.address }); setName(''); })());
+    await go((async () => { if (!useRoom.getState().on) await join(); const n = name.trim(), r = await ask<{ address: string }>('invite', google ? { name: n.slice(0, 40), mail: n, role: as } : { name: n, role: as }); setLink({ name: company ? `anyone at ${n.slice(1)}` : n, address: r.address, google }); setName(''); })());
     setBusy(false);
   };
   const rename = () => { const n = own?.trim(); setOwn(null); if (n && n !== mine?.name) void go(ask('name', { name: n }).then(() => localStorage.setItem('clay.name', n))); };
   return <>
     {!s.on && <p>Only you are in this project. Invite somebody, and from then on it is saved as you both work.</p>}
-    {(!s.on || s.me === 'owner') && <Reach />}
+    {(!s.on || s.me === 'owner') && <><Reach /><Google /></>}
     {RANK[role] >= 2 && <form className="lv-form" onSubmit={(e) => { e.preventDefault(); void invite(); }}>
-      <input value={name} maxLength={40} placeholder="Their name" aria-label="Name of who to invite" onChange={(e) => setName(e.target.value)} />
+      <input value={name} maxLength={40} placeholder="Name, address or @company" aria-label="Name of who to invite" onChange={(e) => setName(e.target.value)} />
       <select value={as} aria-label="What they may do" onChange={(e) => setAs(e.target.value as typeof as)}>{mayGive(role)}</select>
       <button type="submit" className="fr-go" disabled={!name.trim() || busy}>Invite</button>
     </form>}
-    {link && <div className="lv-link"><p>The way in for {link.name}. It is shown this once: whoever has it comes in as {link.name}.{link.address.startsWith('clay:') ? ' They paste it where Clay lists their projects.' : ''}</p>
+    {google && <p>{company ? `Whoever signs in with a Google account of ${name.trim().slice(1) || 'that company'} comes in` : 'They come in by signing in with that Google account'}: nothing secret is sent to them.</p>}
+    {link && <div className="lv-link"><p>{link.google ? `Send this to ${link.name}. They sign in with Google${link.address.startsWith('clay:') ? ', after pasting it where Clay lists their projects' : ''}. It lets nobody else in.` : <>The way in for {link.name}. It is shown this once: whoever has it comes in as {link.name}.{link.address.startsWith('clay:') ? ' They paste it where Clay lists their projects.' : ''}</>}</p>
       <div className="lv-form"><input readOnly value={link.address} aria-label="Invitation" onFocus={(e) => e.target.select()} />
         <button type="button" className="fr-go" onClick={() => void go(navigator.clipboard.writeText(link.address).then(() => useEditor.getState().setStatus('Copied')))}>Copy</button></div></div>}
     {s.on && Object.values(s.people).sort((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name)).map((p) => (
@@ -54,7 +57,7 @@ function People() {
         <Face p={p} click={s.at[p.id] ? () => goTo(p.id) : undefined} />
         {p.id === s.me ? <input value={own ?? p.name} maxLength={40} aria-label="Your name" onChange={(e) => setOwn(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
           : <span>{p.name}</span>}
-        <small>{p.id === s.me ? 'you' : p.here ? 'here' : ago(p.seen)}{over(p) ? '' : ` · ${ROLES[p.role]}`}</small>
+        <small>{p.id === s.me ? 'you' : p.id.startsWith('at-') ? 'the company' : p.here ? 'here' : ago(p.seen)}{over(p) ? '' : ` · ${ROLES[p.role]}`}</small>
         {over(p) && <select value={p.role} aria-label={`What ${p.name} may do`} onChange={(e) => void go(ask('role', { id: p.id, role: e.target.value }))}>{mayGive(role)}</select>}
         {over(p) && <Sure label="Take out" again="Take out for good" run={() => void go(ask('expel', { id: p.id }))} />}
       </div>))}
@@ -73,6 +76,27 @@ function Reach() {
   return <div className="lv-row two lv-reach"><span>Other machines<small>{s.on ? `Whoever you invite reaches this one at ${s.at}, encrypted. Turn it off and they are cut off` : 'Off: an invitation opens on this machine only. Turn it on before you invite'}</small></span>
     <button type="button" role="switch" aria-checked={s.on} aria-label="Reached from other machines" className={`fr-sw ${s.on ? 'on' : ''}`} disabled={busy} onClick={() => void turn()}><i /></button></div>;
 }
+/** the company's own client at Google, once: then people are invited by their address (wasm/clay-host google.rs) */
+function Google() {
+  const [s, setS] = useState<{ client: string; back: string } | null>(null), [open, setOpen] = useState(false), [id, setId] = useState(''), [secret, setSecret] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => { void fetch('/__google').then(async (r) => { if (r.ok) setS(await r.json() as { client: string; back: string }); }).catch(() => {}); }, []);
+  if (!s) return null;
+  const put = async (o: { id: string; secret: string }) => {
+    setBusy(true);
+    if (await go(fetch('/__google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).then(async (r) => { if (!r.ok) throw new Error(await r.text()); setS(await r.json() as { client: string; back: string }); }))) { setOpen(false); setId(''); setSecret(''); }
+    setBusy(false);
+  };
+  return <>
+    <div className="lv-row two lv-reach"><span>Sign in with Google<small>{s.client ? 'Set up: invite people by their Google address, or a whole company as @company.com' : 'Not set up. With it you invite people by their address, and send no keys'}</small></span>
+      {s.client ? <Sure label="Remove" again="Remove it" run={() => void put({ id: '', secret: '' })} /> : <button type="button" className="en-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Set up</button>}</div>
+    {open && !s.client && <form className="lv-google" onSubmit={(e) => { e.preventDefault(); void put({ id, secret }); }}>
+      <p>In your company’s project at console.cloud.google.com, under Google Auth Platform, Clients, create a client of the type {s.back ? <>Web application, with this redirect address: <b>{s.back}</b></> : <>Desktop app</>}. Copy its ID and secret here. The secret stays on this machine.</p>
+      <input value={id} placeholder="Client ID" aria-label="Client ID" autoComplete="off" spellCheck={false} onChange={(e) => setId(e.target.value)} />
+      <div className="lv-form"><input type="password" value={secret} placeholder="Client secret" aria-label="Client secret" autoComplete="off" onChange={(e) => setSecret(e.target.value)} />
+        <button type="submit" className="fr-go" disabled={!id.trim() || busy}>Keep</button></div>
+    </form>}
+  </>;
+}
 function Sure({ label, again: twice, run }: { label: string; again: string; run: () => void }) {
   const [sure, setSure] = useState(false);
   return <button type="button" className="en-btn danger" onBlur={() => setSure(false)} onClick={() => { if (sure) { setSure(false); run(); } else setSure(true); }}>{sure ? twice : label}</button>;
@@ -86,7 +110,7 @@ function heldMenu(key: string): MenuItem[] {
   const l: MenuItem[] = [];
   if (mine || admin) l.push(act('free', mine ? 'Let go of it' : `Take it from ${p?.name ?? 'them'}`, 'x', 'release'));
   else if (long) l.push(act('take', `Claim it: ${p?.name ?? 'they'} left ${p ? ago(p.seen) : ''}`, 'plus', 'claim'));
-  if (mine || admin) for (const q of Object.values(s.people)) if (q.id !== c.holder && q.role !== 'viewer') l.push(act(`to-${q.id}`, `Give it to ${q.id === s.me ? 'yourself' : q.name}`, 'fr.next', 'hand', { to: q.id }));
+  if (mine || admin) for (const q of Object.values(s.people)) if (q.id !== c.holder && q.role !== 'viewer' && !q.id.startsWith('at-')) l.push(act(`to-${q.id}`, `Give it to ${q.id === s.me ? 'yourself' : q.name}`, 'fr.next', 'hand', { to: q.id }));
   return l.length ? l : [{ id: 'none', kind: MENU_ITEM.ACTION, label: `${who(c.holder)} has it`, icon: 'fr.block', disabled: 'Ask them for it', run: () => {} }];
 }
 function Blocks() {

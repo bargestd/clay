@@ -73,6 +73,7 @@ const TABLE = [
   ['plants', 'editor', 'node tools/editor/plantscheck.mjs --base={base}', 240],
   ['together-far', 'editor', 'node tools/host/togethercheck.mjs --far --build', 300, 1],
   ['far', 'rust', 'node tools/host/farcheck.mjs --build', 240, 1],
+  ['google', 'editor', 'node tools/host/googlecheck.mjs --build', 240, 1],
   ['project', 'editor', 'node tools/editor/projectcheck.mjs --base={base}', 240, 1],
   ['rail', 'editor', 'node tools/editor/railcheck.mjs --base={base}', 240, 1],
   ['engine', 'editor', 'node tools/editor/enginecheck.mjs --base={base}', 240, 1],

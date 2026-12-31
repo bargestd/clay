@@ -9,6 +9,8 @@ publish = false
 [dependencies]
 clay-doc = { path = "../clay-doc" }
 clay-live = { path = "../clay-live" }
+# (ring is what rustls and rcgen stand on already: the signature of an update, and of a sign-in)
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 

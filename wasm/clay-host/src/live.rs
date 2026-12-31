@@ -3,6 +3,7 @@
 //!   GET  /__live/<project>/news?run=&after=   the whole, or what is new since; then as it happens
 //!   POST /__live/<project>/do                 { "op": "edit" | "claim" | "release" | "hand" | "answer" | "at" | "name" | "invite" | "role" | "expel" | "drafts" | "drop" | "history" }
 use crate::door::new_key;
+use crate::google::Who;
 use crate::files::whole;
 use crate::http::{Req, Res};
 use crate::json::{self, quote, J};
@@ -23,9 +24,17 @@ fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.a
  *  owners among them, are invited */
 pub const OWNER: &str = "owner";
 
-/** somebody invited: their key itself is kept nowhere, only its sum */
-#[derive(Clone)]
-struct Guest { name: String, role: Role, sum: String }
+/** somebody invited: their key itself is kept nowhere, only its sum. Who comes in with Google (google.rs) has the address they were invited
+ *  by (@company for all of one), who that is at Google once they came, and up to five keys, each with the time it ends. `out`: taken out,
+ *  though their company may come in */
+#[derive(Clone, Default)]
+struct Guest { name: String, role: Role, sum: String, mail: String, sub: String, out: bool }
+/** what stands for a whole company in the list of people: nobody themself */
+const COMPANY: &str = "at-";
+const MONTH: i64 = 30 * 24 * 3_600_000;
+impl Guest {
+    fn has(&self, sum: &str) -> bool { !self.out && self.sum.split(' ').any(|s| s.split_once('@').map_or(s == sum, |(s, end)| s == sum && end.parse::<i64>().is_ok_and(|e| e > now()))) }
+}
 struct Inside {
     room: Room,
     guests: BTreeMap<String, Guest>,
@@ -45,7 +54,7 @@ fn role_of(s: &str) -> Option<Role> { Some(match s { "viewer" => Role::Viewer, "
 fn role(r: Role) -> &'static str { match r { Role::Viewer => "viewer", Role::Builder => "builder", Role::Admin => "admin", Role::Owner => "owner" } }
 fn read_guests(dir: &Path) -> BTreeMap<String, Guest> {
     let Some(J::Obj(o)) = std::fs::read_to_string(dir.join("people.json")).ok().and_then(|t| json::parse(&t).ok()) else { return BTreeMap::new() };
-    o.into_iter().filter_map(|(id, g)| { let f = |k: &str| g.get(k).and_then(J::str); Some((id, Guest { name: f("name")?.into(), role: role_of(f("role")?)?, sum: f("sum")?.into() })) }).collect()
+    o.into_iter().filter_map(|(id, g)| { let f = |k: &str| g.get(k).and_then(J::str); Some((id, Guest { name: f("name")?.into(), role: role_of(f("role")?)?, sum: f("sum")?.into(), mail: f("mail").unwrap_or("").into(), sub: f("google").unwrap_or("").into(), out: g.get("out") == Some(&J::Bool(true)) })) }).collect()
 }
 /** a guest's key has the project's name in it: "<project>~<32 letters and figures>" */
 pub fn project_of(key: &str) -> Option<&str> { key.split_once('~').filter(|k| k.1.len() == 32).map(|k| k.0) }
@@ -56,7 +65,7 @@ impl Lives {
     /** whose key this is */
     pub fn guest(&self, dir: &Path, key: &str) -> Option<(String, Role)> {
         let sum = sha256::hex(key.as_bytes());
-        let find = |g: &BTreeMap<String, Guest>| g.iter().find(|g| g.1.sum == sum).map(|g| (g.0.clone(), g.1.role));
+        let find = |g: &BTreeMap<String, Guest>| g.iter().find(|g| g.1.has(&sum)).map(|g| (g.0.clone(), g.1.role));
         let l = self.all().get(dir).cloned();
         match l { Some(l) => find(&l.lock().guests), None => find(&read_guests(dir)) }
     }
@@ -69,6 +78,8 @@ impl Lives {
         std::thread::spawn(move || me.keep());
         Ok(l)
     }
+    /** somebody Google knows: their own key, if they or their company were invited */
+    pub fn sign_in(&self, dir: &Path, project: &str, who: &Who) -> Result<String, (u16, String)> { self.room(dir)?.sign_in(project, who) }
     pub fn flush(&self) { for l in self.all().values() { l.write(&mut l.lock()); } }
 }
 
@@ -82,7 +93,7 @@ impl Live {
         let (Some(size), &[nx, ny]) = (p.get("block").and_then(num).filter(|s| *s > 0.0), &grid[..]) else { return no(500, "clay.project.json does not say its blocks") };
         let mut room = Room::new(Grid::round_middle(size, nx as i32, ny as i32), &plain(&file)?);
         let guests = read_guests(dir);
-        for (id, g) in &guests { room.people.insert(id.clone(), Person { name: g.name.clone(), role: g.role, here: false, seen: now() }); }
+        for (id, g) in guests.iter().filter(|g| !g.1.out) { room.people.insert(id.clone(), Person { name: g.name.clone(), role: g.role, here: false, seen: now() }); }
         // (they were here when this stopped: half an hour from now, and not from then)
         room.people.insert(OWNER.into(), Person { name: "Owner".into(), role: Role::Owner, here: false, seen: now() });
         if let Some(j) = std::fs::read_to_string(dir.join("live.json")).ok().and_then(|t| json::parse(&t).ok()) { restore(&mut room, &j); }
@@ -135,8 +146,44 @@ impl Live {
         self.news.notify_all();
     }
     fn write_people(&self, g: &Inside) -> Result<(), (u16, String)> {
-        let l: Vec<String> = g.guests.iter().map(|(id, p)| format!("  {}: {{ \"name\": {}, \"role\": \"{}\", \"sum\": \"{}\" }}", quote(id), quote(&p.name), role(p.role), p.sum)).collect();
+        let l: Vec<String> = g.guests.iter().map(|(id, p)| format!("  {}: {{ \"name\": {}, \"role\": \"{}\", \"sum\": \"{}\"{}{}{} }}", quote(id), quote(&p.name), role(p.role), p.sum,
+            if p.mail.is_empty() { String::new() } else { format!(", \"mail\": {}", quote(&p.mail)) }, if p.sub.is_empty() { String::new() } else { format!(", \"google\": {}", quote(&p.sub)) }, if p.out { ", \"out\": true" } else { "" })).collect();
         whole(&self.dir.join("people.json"), format!("{{\n{}\n}}\n", l.join(",\n")).as_bytes()).map_err(|e| (500, e.to_string()))
+    }
+
+    /** by who they are at Google where they came before, else by the address they were invited by, else as one of their company */
+    fn sign_in(&self, project: &str, w: &Who) -> Result<String, (u16, String)> {
+        let mut g = self.lock();
+        let g = &mut *g;
+        let at = g.guests.iter().find(|x| x.1.sub == w.sub).or_else(|| g.guests.iter().find(|x| x.1.sub.is_empty() && x.1.mail == w.mail)).map(|x| x.0.clone());
+        let id = match at {
+            Some(id) => id,
+            None => {
+                let rule = w.company.as_ref().and_then(|c| g.guests.values().find(|x| x.mail.strip_prefix('@') == Some(c))).map(|x| x.role);
+                let Some(role) = rule else { return no(403, format!("{} was not invited to this project", w.mail)) };
+                if g.guests.len() >= 200 { return no(409, "two hundred people already"); }
+                let id = new_key()[..12].to_string();
+                g.guests.insert(id.clone(), Guest { name: w.name.clone(), role, mail: w.mail.clone(), ..Guest::default() });
+                id
+            }
+        };
+        let key = format!("{project}~{}", new_key());
+        let Some(x) = g.guests.get_mut(&id).filter(|x| !x.out) else { return no(403, format!("{} was taken out of this project", w.mail)) };
+        // (invited by their address alone: now they have a name)
+        if x.name == x.mail { x.name = w.name.clone(); }
+        x.sub = w.sub.clone();
+        let mut l: Vec<&str> = x.sum.split(' ').filter(|s| !s.is_empty()).collect();
+        let one = format!("{}@{}", sha256::hex(key.as_bytes()), now() + MONTH);
+        l.push(&one);
+        x.sum = l[l.len().saturating_sub(5)..].join(" ");
+        let (name, role) = (x.name.clone(), x.role);
+        self.write_people(g)?;
+        let here = g.room.people.get(&id).is_some_and(|p| p.here);
+        g.room.join(now(), &id, &name, role);
+        if !here { g.room.leave(now(), &id); }
+        g.due.get_or_insert_with(Instant::now);
+        self.news.notify_all();
+        Ok(key)
     }
 
     // ---- what goes out
@@ -181,7 +228,7 @@ impl Live {
     }
 
     // ---- what comes in
-    pub fn act(&self, r: &Req, who: &str, project: &str, way_in: &dyn Fn(&str) -> String) -> Said {
+    pub fn act(&self, r: &Req, who: &str, project: &str, way_in: &dyn Fn(Option<&str>) -> Result<String, (u16, String)>) -> Said {
         let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
         let s = |k: &str| j.get(k).and_then(J::str);
         let need = |k: &str| s(k).ok_or((400, format!("no {k}")));
@@ -208,6 +255,7 @@ impl Live {
                 g.room.claim(t, who, &keys).map(|l| format!("{{\"claimed\":{}}}", numbers(&l)))
             }
             "release" => g.room.release(t, who, need("key")?).map(|_| "{}".into()),
+            "hand" if s("to").is_some_and(|t| t.starts_with(COMPANY)) => return no(400, "a whole company holds nothing"),
             "hand" => g.room.hand(t, who, need("key")?, need("to")?).map(|n| format!("{{\"number\":{n}}}")),
             "answer" => g.room.answer(t, who, n(j.get("id")).unwrap_or(0), j.get("yes") == Some(&J::Bool(true))).map(|_| "{}".into()),
             "at" => {
@@ -228,26 +276,47 @@ impl Live {
                 let (name, as_) = (name_of(need("name")?)?, role_of(need("role")?).ok_or((400, "viewer, builder, admin or owner".to_string()))?);
                 if as_ >= Role::Admin && mine < Role::Owner { return no(403, "only an owner makes admins"); }
                 if g.guests.len() >= 200 { return no(409, "two hundred people already"); }
+                if let Some(mail) = s("mail") {
+                    let mail = mail.trim().to_lowercase();
+                    let company = mail.starts_with('@');
+                    if mail.len() > 200 || !mail.split_once('@').is_some_and(|(a, b)| (company || !a.is_empty()) && b.contains('.') && !b.starts_with('.')) || !mail.bytes().all(|c| c.is_ascii_alphanumeric() || b"@.-_+'".contains(&c)) { return no(400, "that is not an address, or a company's @name"); }
+                    if company && as_ >= Role::Admin { return no(400, "a whole company are viewers or builders: make somebody an admin by themself"); }
+                    if company && matches!(&*mail, "@gmail.com" | "@googlemail.com") { return no(400, "that is everybody, not a company"); }
+                    let address = way_in(None)?;
+                    if g.guests.values().any(|x| x.mail == mail && !x.out) { return no(409, "they are invited already"); }
+                    // (taken out before, and wanted again)
+                    let id = g.guests.iter().find(|x| x.1.mail == mail).map_or_else(|| format!("{}{}", if company { COMPANY } else { "" }, &new_key()[..12]), |x| x.0.clone());
+                    let sub = g.guests.get(&id).map_or(String::new(), |x| x.sub.clone());
+                    g.guests.insert(id.clone(), Guest { name: name.clone(), role: as_, mail, sub, ..Guest::default() });
+                    self.write_people(g)?;
+                    g.room.join(t, &id, &name, as_);
+                    g.room.leave(t, &id);
+                    g.due.get_or_insert_with(Instant::now);
+                    self.news.notify_all();
+                    return ok(format!("{{\"id\":{},\"address\":{}}}", quote(&id), quote(&address)));
+                }
                 let (id, key) = (new_key()[..12].to_string(), format!("{project}~{}", new_key()));
-                g.guests.insert(id.clone(), Guest { name: name.clone(), role: as_, sum: sha256::hex(key.as_bytes()) });
+                g.guests.insert(id.clone(), Guest { name: name.clone(), role: as_, sum: sha256::hex(key.as_bytes()), ..Guest::default() });
                 self.write_people(g)?;
                 g.room.join(t, &id, &name, as_);
                 g.room.leave(t, &id);
                 // (said once, here, and never again)
-                Ok(format!("{{\"id\":{},\"address\":{}}}", quote(&id), quote(&way_in(&key))))
+                Ok(format!("{{\"id\":{},\"address\":{}}}", quote(&id), quote(&way_in(Some(&key))?)))
             }
             "expel" => {
                 let id = need("id")?;
-                let theirs = g.guests.get(id).ok_or((404, "nobody of that name".to_string()))?.role;
+                let theirs = g.guests.get(id).filter(|x| !x.out).ok_or((404, "nobody of that name".to_string()))?.role;
                 if mine < Role::Admin || theirs >= mine && who != OWNER { return no(403, "not by you"); }
-                g.guests.remove(id);
+                // (one of a company that may come in would be back at once: it is kept that they may not)
+                let covered = g.guests.values().any(|x| x.mail.starts_with('@'));
+                match g.guests.get_mut(id) { Some(x) if covered && !x.sub.is_empty() => { x.out = true; x.sum.clear(); } _ => { g.guests.remove(id); } }
                 self.write_people(g)?;
                 g.room.expel(t, who, id);
                 Ok("{}".into())
             }
             "role" => {
                 let (id, as_) = (need("id")?, role_of(need("role")?).ok_or((400, "viewer, builder, admin or owner".to_string()))?);
-                let x = g.guests.get_mut(id).ok_or((404, "nobody of that name".to_string()))?;
+                let x = g.guests.get_mut(id).filter(|x| !x.out).ok_or((404, "nobody of that name".to_string()))?;
                 if mine < Role::Admin || x.role >= mine && who != OWNER || as_ >= Role::Admin && mine < Role::Owner { return no(403, "not by you"); }
                 x.role = as_;
                 let name = x.name.clone();

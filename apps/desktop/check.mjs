@@ -1,6 +1,6 @@
 // The desktop apps, as they are packed: a project opened as the Finder opens it, edited, saved and there again, and nothing asked of the
 // network. On folders of its own; the apps' windows come up for a few seconds.
-//   npm run electron:pack, npm run tauri:pack; then node check.mjs [--only=electron|tauri] [--shots=<folder>]
+//   npm run electron:pack, npm run tauri:pack; then node check.mjs [--only=electron|tauri] [--arch=x64] [--shots=<folder>]
 //   and after npm run dmg, node check.mjs --dmg: the same, with the apps put on from their installers, as somebody who got them does it
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ const running = (app) => { try { return execFileSync('pgrep', ['-f', `${app}/Con
 /** as the Finder does it: the folder opened with the app. What it says of its windows' titles */
 async function finder(app, name, ask) {
   const at = project(name), out = join(tmp, `${name}.txt`);
-  execFileSync('open', ['-n', '-g', '-a', app, '--env', 'CLAY_SAYS=1', ...(ask ? ['--env', `CLAY_ASK=${ask}`] : []), '--env', `CLAY_PROJECTS=${join(tmp, 'own')}`, '--env', `CLAY_USER_DATA=${join(tmp, `user-${name}`)}`, '--stdout', out, '--stderr', out, at]);
+  execFileSync('open', ['-n', '-g', '-a', app, '--env', 'CLAY_SAYS=1', ...(ask ? ['--env', `CLAY_ASK=${ask}`] : []), '--env', `CLAY_HOME=${join(tmp, 'home')}`, '--env', `CLAY_PROJECTS=${join(tmp, 'own')}`, '--env', `CLAY_USER_DATA=${join(tmp, `user-${name}`)}`, '--stdout', out, '--stderr', out, at, '--args', '-ApplePersistenceIgnoreState', 'YES']);  // (or the system asks, after a check that ended an app by force, whether to open its windows again)
   const said = () => (existsSync(out) ? readFileSync(out, 'utf8') : '');
   const ok = await until(() => new RegExp(`^title .*${name}`, 'm').test(said()));
   check(ok, `opened from the Finder: its window is of ${name}${ok ? '' : `; it said: ${said().slice(0, 300)}`}`);
@@ -56,11 +56,11 @@ async function finder(app, name, ask) {
   check(await until(() => running(app).length === 0, 8000), 'closed: nothing of it goes on, clay-host with it');
 }
 try {
-  const [E, T] = APPS.map((a) => ('dmg' in args && args.only !== (a.what === 'Electron' ? 'tauri' : 'electron') ? putOn(a) : a.app));
+  const [E, T] = APPS.filter((a) => a.arch === (args.arch ?? process.arch)).map((a) => ('dmg' in args && args.only !== (a.what === 'Electron' ? 'tauri' : 'electron') ? putOn(a) : a.app));
   for (const a of [E, T]) if (args.only !== (a === E ? 'tauri' : 'electron') && running(a).length) throw new Error(`${a} is open: close it first (this check, or another of it, would be mistaken for it)`);
   if (!args.only || args.only === 'electron') {
     const at = project('Somewhere Else');
-    const app = await _electron.launch({ executablePath: join(E, 'Contents/MacOS/Clay'), args: [at], env: { ...process.env, CLAY_PROJECTS: join(tmp, 'own'), CLAY_USER_DATA: join(tmp, 'user') } });
+    const app = await _electron.launch({ executablePath: join(E, 'Contents/MacOS/Clay'), args: [at], env: { ...process.env, CLAY_HOME: join(tmp, 'home'), CLAY_PROJECTS: join(tmp, 'own'), CLAY_USER_DATA: join(tmp, 'user') } });
     const page = await app.firstWindow(), away = [], errors = [], lost = [];
     page.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
     page.on('request', (r) => { const u = new URL(r.url()); if (/^(http|ws)/.test(u.protocol) && u.hostname !== 'localhost') away.push(u.origin); });
@@ -74,7 +74,7 @@ try {
     const row = (path) => app.evaluate(({ Menu }, path) => { let m = Menu.getApplicationMenu(); for (const p of path) { const i = m.items.find((i) => i.label === p); if (p === path.at(-1)) i.click(); else m = i.submenu; } }, path);
     await row(['File', 'Save']);
     check(await until(() => JSON.parse(readFileSync(join(at, 'world.json'), 'utf8')).settings.desktopcheck?.a === 1), 'File, Save: into the folder it was opened from');
-    await page.waitForTimeout(500); await page.reload(); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000, polling: 200 });
+    const t0 = Date.now(); await page.waitForFunction(() => !window.__accra.editor.store.getState().dirty, null, { timeout: 30000, polling: 100 }); console.log(`     the page says Saved after ${((Date.now() - t0) / 1000).toFixed(1)} s`); await page.reload({ timeout: 60000 }); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000, polling: 200 }); console.log(`     read again in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     check(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.settings.desktopcheck?.a === 1), 'and there after a reload');
     if (args.shots) await page.screenshot({ path: join(args.shots, 'desktop-electron.png') });
     await row(['File', 'Projects']); await page.getByRole('heading', { name: 'Projects' }).waitFor({ timeout: 15000 });

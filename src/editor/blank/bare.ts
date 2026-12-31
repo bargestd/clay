@@ -122,6 +122,8 @@ export async function openBare(o: Bare): Promise<void> {
   let hook: ((dt: number) => void) | null = null, fps = 0, labels = false;
   const on = o.dress({ renderer, scene, camera, terrain, shared, canvas });
   const own: Partial<EditorHost> = {
+    // (said, or the stand-in below would answer for it, and Save would do nothing)
+    ...{ saveAlone: undefined },
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, worldEdits, cityEdits, resize, pick,
     dataRoot, placedAssets: assets, worldLoaded: Promise.resolve(), places: [], bookmarks: [], landmarks: [],
     lighting: null, lights: on.lights, localLights: null, shared, around: () => null, flags: null, signs: null, landmarkFlags: null, barLights: null, ambience: null,

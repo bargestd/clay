@@ -22,6 +22,8 @@
 .fr-docs { display: flex; align-items: center; gap: 2px; margin-left: 10px; }
 .fr-doc { display: flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 7px; background: var(--fr-f2); font-weight: 550; }
 .fr-note { color: var(--fr-t3); font-size: 12px; margin-left: 10px; }
+.clay .fr-update { height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: var(--fr-f2); color: var(--text-strong); font: inherit; cursor: pointer; }
+.clay .fr-update:hover { background: var(--fr-f3); }
 .clay .fr-save { height: 30px; padding: 0 10px; border-radius: 7px; color: var(--fr-t3); }
 .clay .fr-save.dirty { color: var(--text-strong); }
 .clay .fr-go { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 14px 0 11px; margin-left: 6px; border-radius: 7px; background: #ededed; color: #141414; font-weight: 600; }

@@ -2,10 +2,10 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-/** `where`: { program, root, page, projects }. Resolves once it listens: { url, base, open(path) → id, stop() } */
-export async function startHost(where, ended = () => {}) {
+/** `where`: { program, root, page, projects, app }. Resolves once it listens: { url, base, open(path) → id, stop() } */
+export async function startHost(where, ended = () => {}, leave = () => {}) {
   const run = (port) => new Promise((ok, no) => {
-    const p = spawn(where.program, ['--shell', `--root=${where.root}`, `--page=${where.page}`, `--projects=${where.projects}`, `--port=${port}`], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(where.program, ['--shell', `--root=${where.root}`, `--page=${where.page}`, `--projects=${where.projects}`, `--port=${port}`, ...(where.app ? [`--app=${where.app}`, '--kind=electron'] : [])], { stdio: ['pipe', 'pipe', 'pipe'] });
     const waiting = [];
     let said = '', url = '';
     p.on('error', no); p.stderr.on('data', (d) => { said += d; process.stderr.write(d); });
@@ -15,6 +15,8 @@ export async function startHost(where, ended = () => {}) {
       const at = /^Clay is at (\S+)/.exec(l), [what, ...rest] = l.split(' ');
       if (at) { url = at[1]; ok({ url, base: new URL(url).origin, stop: () => p.stdin.end(), open: (path) => new Promise((ok, no) => { if (/[\r\n]/.test(path)) { no(new Error('a folder with a line break in its name')); return; } waiting.push({ ok, no }); p.stdin.write(`open ${path}\n`); }) }); }
       else if (what === 'opened') waiting.shift()?.ok(rest.join(' '));
+      // (a new version is ready, and was asked for now)
+      else if (l === 'leave') leave();
       else if (what === 'refused') waiting.shift()?.no(new Error(rest.join(' ')));
     });
   });

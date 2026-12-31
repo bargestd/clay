@@ -9,7 +9,7 @@ import type { NodeEdit, RoadEdit } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
 import { nodeEditKey, nodeKey } from '../roads/nodeEdits';
 import { bakedEdit } from '../roads/cityLook';
-import { SERVED } from '../core/served';
+import { platform } from '../platform';
 
 /** a block's parts a bake carried, as world.json had them (null: none) */
 export type CarriedParts = { [F in 'kerbs' | 'drains' | 'surfaces' | 'furniture' | 'walls' | 'gates' | 'drops']?: BlockEdits[F] | null };
@@ -128,7 +128,7 @@ export function bakedGone(roads: RoadEdit[], nodes: NodeEdit[], signals: { node:
 
 /** the dev server's bake (null on a static build) */
 export async function bakeStatus(): Promise<BakeState | null> {
-  if (!SERVED) return null;
+  if (!(await platform()).can.bake) return null;
   let text = '';
   try {
     const r = await fetch('/__bake', { cache: 'no-store' });
@@ -147,7 +147,7 @@ let lastText = '';
 
 /** start the bake (or queue one after the running one) */
 export async function startBake(): Promise<BakeState | null> {
-  if (!SERVED) return null;
+  if (!(await platform()).can.bake) return null;
   try {
     const r = await fetch('/__bake', { method: 'POST' });
     state = r.ok ? ((await r.json()) as BakeState) : null;

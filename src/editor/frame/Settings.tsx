@@ -1,6 +1,7 @@
 // Settings (Kobina, 26 Dec 2026: "in our current app we don't have settings: we need it"): how the editor is laid out,
 // the keymap, the camera, the picture and speed, the sound. Every control here does something now; nothing is a promise.
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { autoUpdate, useUpdate } from '../update';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
@@ -56,7 +57,7 @@ const Row = ({ name, note, big, at, back }: Set1) => (
 );
 
 function useInterface(): Group[] {
-  const f = useFrame();
+  const f = useFrame(), up = useUpdate((u) => u.said);
   const back = <K extends keyof FrameSet>(k: K) => (f[k] === FRAME_DEFAULTS[k] ? undefined : () => (k === 'assets' || k === 'sound' ? setWhere(k, 'window') : setFrame({ [k]: FRAME_DEFAULTS[k] })));
   const sw = (k: 'next' | 'openOnPick' | 'calm', name: string, note?: string): Set1 => ({ name, note, back: back(k), at: <Switch name={name} value={f[k]} onChange={(v) => setFrame({ [k]: v })} /> });
   // (open now: moved there at once; a tab of their own would come over this window, so it waits)
@@ -76,6 +77,8 @@ function useInterface(): Group[] {
       sw('openOnPick', 'Picking a thing opens its Properties'),
       sw('calm', 'Less movement', 'No fades and no sliding in the editor'),
     ] },
+    // (the desktop app alone)
+    ...(up ? [{ title: `Clay ${up.now}`, rows: [{ name: 'New versions come by themselves', note: up.can ? 'Fetched while you work, and put in place when you close Clay' : up.why, at: up.can ? <Switch name="New versions come by themselves" value={up.auto} onChange={autoUpdate} /> : undefined }] }] : []),
   ];
 }
 

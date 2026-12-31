@@ -10,6 +10,7 @@ use crate::json::{self, quote, J};
 use crate::letters::PLAIN;
 use crate::live::{project_of, Lives, OWNER};
 use crate::places::Places;
+use crate::update::Update;
 use crate::watch::{tell, Watched};
 use crate::wire::Wire;
 use clay_live::Role;
@@ -28,6 +29,8 @@ pub struct Host {
     pub helper: Helper,
     pub lives: Lives,
     pub far: Far,
+    /** the desktop app this was started by, kept up to date */
+    pub update: std::sync::Arc<Update>,
 }
 type Said = Result<Res, (u16, String)>;
 fn no<T>(code: u16, why: impl Into<String>) -> Result<T, (u16, String)> { Err((code, why.into())) }
@@ -48,6 +51,8 @@ impl Host {
         let p: Vec<&str> = r.path.split('/').filter(|p| !p.is_empty()).collect();
         match p.first() {
             Some(&"__clay") => true,
+            // (again, a month later; from this machine it is the owner's settings)
+            Some(&"__google") => r.far,
             Some(&"__watch") => r.q("p").as_deref() == Some(project),
             Some(&"__live") => p.get(1) == Some(&project),
             // (a script or a plugin runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
@@ -67,7 +72,7 @@ impl Host {
         if r.reads() { return Ok(0); }
         Ok(match r.path.split('/').nth(1).unwrap_or("") {
             "__edits" | "__world" | "__live" => 16 * MB,
-            "__share" | "__join" => 10_000,
+            "__share" | "__join" | "__update" | "__google" => 10_000,
             "__asset" => 64 * MB,
             "__engine" => 8 * MB,
             "__projects" => match r.path.split('/').filter(|p| !p.is_empty()).count() { 1 => 10_000, 3 => 16 * MB, _ => 64 * MB },
@@ -92,6 +97,8 @@ impl Host {
             "__engine" => self.engine(&r),
             "__share" => self.far.share(&r),
             "__join" => self.far.join(&r),
+            "__google" => if r.far { self.sign_in(&r) } else { self.far.google(&r) },
+            "__update" => self.update.answer(&r),
             f if f.starts_with("__") => return self.pass(&r, out),
             // (while the roads are baked, the list of what is baked is as the live roads have it: the tool that bakes holds it)
             "data" if !r.far && r.path == "/data/v1/ways-baked.json" && self.helper.up() => return self.pass(&r, out),
@@ -118,6 +125,12 @@ impl Host {
         no(404, "no such file")
     }
 
+    /** from another machine, by who has no key yet: with Google (google.rs) */
+    fn sign_in(&self, r: &Req) -> Said {
+        let dir = |p: &str| self.places.at(p).filter(|d| is_id(p) && d.join("people.json").is_file()).ok_or((403, "you were not invited".to_string()));
+        self.far.sign_in(r, &|p| dir(p).map(|_| ()), &|p, who| self.lives.sign_in(&dir(p)?, p, who), &|key| self.door.cookie_of(key, true))
+    }
+
     /** a project worked on together (None: the connection was taken) */
     fn live(&self, r: &Req, out: &mut Wire) -> Option<Said> {
         let mut p = r.path.split('/').filter(|p| !p.is_empty()).skip(1);
@@ -129,7 +142,7 @@ impl Host {
         let room = match self.lives.room(&dir) { Ok(l) => l, Err(e) => return Some(Err(e)) };
         match (what, r.method.as_str()) {
             ("news", "GET") => { room.tell(r, &who, out); None }
-            ("do", "POST") => Some(room.act(r, &who, id, &|key| self.far.invite(id, key).unwrap_or_else(|| format!("http://localhost:{}/project.html?p={id}&key={key}", self.door.port)))),
+            ("do", "POST") => Some(room.act(r, &who, id, &|key| match key { Some(key) => Ok(self.far.invite(id, key).unwrap_or_else(|| format!("http://localhost:{}/project.html?p={id}&key={key}", self.door.port))), None => self.far.invite_google(id) })),
             _ => Some(no(405, "")),
         }
     }
@@ -354,7 +367,7 @@ pub fn folder_name(name: &str) -> String {
     dashed(&t, 50).trim_end_matches('-').into()
 }
 /** far: those on other machines, last: nothing here knows when they were saved */
-fn list(places: &Places, far: &[(String, String, String)]) -> String {
+fn list(places: &Places, far: &[(String, String, String, bool)]) -> String {
     let own = fs::read_dir(&places.dir).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e.path(), e.file_type().ok()?.is_dir()))).filter(|e| e.2 && is_id(&e.0)).map(|e| (e.0, e.1, false));
     let mut l: Vec<(f64, String)> = own.chain(places.opened().into_iter().map(|(id, at)| (id, at, true))).filter_map(|(id, at, away)| {
         let j = json::parse(&fs::read_to_string(at.join("clay.project.json")).ok()?).ok()?;
@@ -363,7 +376,7 @@ fn list(places: &Places, far: &[(String, String, String)]) -> String {
             if away { format!(",\"folder\":{}", quote(&at.to_string_lossy())) } else { String::new() })))
     }).collect();
     l.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let away = far.iter().map(|(id, name, on)| format!("{{\"id\":{},\"name\":{},\"on\":{}}}", quote(id), quote(name), quote(on)));
+    let away = far.iter().map(|(id, name, on, google)| format!("{{\"id\":{},\"name\":{},\"on\":{}{}}}", quote(id), quote(name), quote(on), if *google { ",\"google\":true" } else { "" }));
     format!("[{}]", l.into_iter().map(|x| x.1).chain(away).collect::<Vec<_>>().join(","))
 }
 fn copy(from: &Path, to: &Path) -> io::Result<()> {

@@ -15,6 +15,7 @@ import { openPlugins } from '../plugins/Plugins';
 import { PlayScripts, openScripts } from '../scripts/Scripts';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
 import { useTools } from '../tools';
+import { UpdateReady, lookForUpdate, useUpdate } from '../update';
 import { UndoRedo } from '../ui/HistoryMenu';
 import { openGraphs } from '../ui/GraphEditor';
 import { openFaults } from '../engine/Faults';
@@ -78,6 +79,7 @@ function clayMenu(): MenuSection[] {
     { id: 'app', items: [
       act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),
       act('keys', 'Keyboard shortcuts', 'fr.keys', () => openModal('settings', 'keys')),
+      ...(useUpdate.getState().said ? [act('update', 'Check for updates', 'download', () => void lookForUpdate())] : []),
       act('credits', 'Copyright and map data', 'credits', () => useTools.getState().set({ creditsOpen: true })),
     ] },
   ];
@@ -134,6 +136,7 @@ export function TopBar() {
       {!doc && <button type="button" className="fr-ib" onClick={() => openModal('find')} {...tipAttrs({ name: 'Find any tool', key: shown(keyOf('find')) || undefined })}><Icon name="fr.search" /></button>}
       <span className="fr-docbar" ref={barAt} />
       {!doc?.own && <UndoRedo />}
+      <UpdateReady />
       <Share />
       {!doc?.own && together && <span className="fr-note" role="status">{link !== 'live' ? 'Not connected' : sending ? 'Saving' : 'Saved'}</span>}
       {!doc?.own && !together && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}

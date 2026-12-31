@@ -37,12 +37,12 @@ try {
   if (process.platform !== 'win32') check((statSync(join(a.root, 'home/machine.key')).mode & 0o777) === 0o600 && (statSync(join(a.root, 'home')).mode & 0o777) === 0o700, "its key is in a file only its owner's account can read");
 
   const inv = (await a.do(id, 'invite', { name: 'Kofi', role: 'builder' })), way = inv.address, [, secret, sum] = /#(\w{32})\.(\w{64})$/.exec(way), G = { 'x-clay-key': `${id}~${secret}` };
-  const all = ['/', '/project.html', '/assets/a.js', '/icons/i.png', '/edits/world.json', '/__clay', '/__projects', `/__projects/${id}/world.json`, `/__live/${id}`, `/__live/${id}/news`, `/__watch?p=${id}`, '/__share', '/__join', '/__cars', '/project.html?key=zzz'];
+  const all = ['/', '/project.html', '/assets/a.js', '/icons/i.png', '/edits/world.json', '/__clay', '/__projects', `/__projects/${id}/world.json`, `/__live/${id}`, `/__live/${id}/news`, `/__watch?p=${id}`, '/__share', '/__join', '/__update', '/__google', '/__cars', '/project.html?key=zzz'];
   const codes = async (heads) => Promise.all(all.map(async (p) => (await far(port, p, { headers: heads })).code));
   check((await codes({})).every((c) => c === 403), 'not invited: nothing is shown, not even the page');
   check((await codes({ 'x-clay-key': KEY })).every((c) => c === 403) && (await far(port, `/project.html?key=${KEY}`)).code === 403, "the owner's own key opens nothing from there");
   check((await codes({ 'x-clay-key': `${id}~${'0'.repeat(32)}` })).every((c) => c === 403), 'nor does a made-up one');
-  const shut = ['/edits/world.json', '/__projects', '/__projects/other/world.json', '/__live/other/news', '/__watch', '/__share', '/__join', '/__cars', '/__engine/tables', '/data/v1/ways-baked.json'];
+  const shut = ['/edits/world.json', '/__projects', '/__projects/other/world.json', '/__live/other/news', '/__watch', '/__share', '/__join', '/__update', '/__cars', '/__engine/tables', '/data/v1/ways-baked.json'];
   const got = await Promise.all(shut.map(async (p) => (await far(port, p, { headers: G })).code));
   check(got.every((c) => c === 403 || c === 404), `invited: still not the city, the other projects or the machine's own switches (${got})`);
   check((await far(port, `/__projects/${id}/world.json`, { headers: G })).code === 200 && (await far(port, '/icons/i.png', { headers: G })).code === 200, 'but their project, and what the page is drawn with');

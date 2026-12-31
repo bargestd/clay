@@ -19,11 +19,13 @@ fn places(app: &AppHandle) -> Result<Where, String> {
     let own = std::env::var_os("CLAY_PROJECTS").map(PathBuf::from);
     if cfg!(debug_assertions) {
         let tree = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().map_err(|e| e.to_string())?;
-        return Ok(Where { program: tree.join("wasm/target/native").join(exe), page: tree.join("dist-editor"), projects: own.unwrap_or(tree.join("projects")), root: tree });
+        return Ok(Where { program: tree.join("wasm/target/native").join(exe), page: tree.join("dist-editor"), projects: own.unwrap_or(tree.join("projects")), root: tree, app: None });
     }
+    // (Clay.app/Contents/MacOS/clay-tauri)
+    let bundle = std::env::current_exe().ok().and_then(|e| e.ancestors().nth(3).map(PathBuf::from)).filter(|a| cfg!(target_os = "macos") && a.extension().is_some_and(|x| x == "app"));
     let c = app.path().resource_dir().map_err(|e| e.to_string())?.join("clay");
     let docs = app.path().document_dir().map_err(|e| e.to_string())?.join("Clay");
-    Ok(Where { program: c.join(exe), page: c.join("page"), projects: own.unwrap_or(docs), root: c })
+    Ok(Where { program: c.join(exe), page: c.join("page"), projects: own.unwrap_or(docs), root: c, app: bundle })
 }
 
 fn go(app: &AppHandle, page: &str) -> Result<(), String> {
@@ -79,7 +81,8 @@ fn main() {
         .setup(|app| {
             let w = places(app.handle())?;
             std::fs::create_dir_all(&w.projects)?;
-            app.manage(Host::start(&w)?);
+            let a = app.handle().clone();
+            app.manage(Host::start(&w, move || a.exit(0))?);
             Ok(())
         })
         .build(tauri::generate_context!()).expect("Clay could not start");

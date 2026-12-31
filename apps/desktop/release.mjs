@@ -1,0 +1,40 @@
+// What every Clay out there looks at to know of a new version: a list of the installers with their sums, signed (wasm/clay-host update.rs).
+//   npm run release -- key                      once: the key the lists are signed with. Its secret half stays in ~/.clay-release and never
+//                                               goes into the repository: whoever has it can put any program on every Clay, and without it
+//                                               no Clay that is out can be brought up to date. Its public half goes into clay-host
+//   npm run release -- list [--notes="…"]       out/installers/latest.json and its signature, of the installers that are there
+//   npm run release -- publish [--notes="…"]    the list, and all of it put on GitHub for everybody
+import { execFileSync } from 'node:child_process';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { VERSION } from './carry.mjs';
+import { APPS, OUT } from './dmg.mjs';
+
+const REPO = 'bargestd/clay', SECRET = join(homedir(), '.clay-release/update.key'), PUBLIC = resolve(import.meta.dirname, '../../wasm/clay-host/src/update.pub');
+/** the public half as clay-host has it: 32 bytes in hex */
+export const half = (key) => createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
+/** `files`: [which, path]. The list's text and its signature */
+export function list(key, version, at, files, notes = '') {
+  const text = `${JSON.stringify({ version, notes, at, files: Object.fromEntries(files.map(([which, f]) => [which, { name: basename(f), size: statSync(f).size, sha256: createHash('sha256').update(readFileSync(f)).digest('hex') }])) }, null, 1)}\n`;
+  return { text, sig: sign(null, Buffer.from(text), key).toString('hex') };
+}
+if (process.argv[1] === import.meta.filename) {
+  const [what, ...more] = process.argv.slice(2), notes = more.find((a) => a.startsWith('--notes='))?.slice(8) ?? '';
+  if (what === 'key') {
+    if (existsSync(SECRET)) throw new Error(`there is a key already: ${SECRET}. With another, no Clay that is out could be brought up to date`);
+    const { privateKey } = generateKeyPairSync('ed25519');
+    mkdirSync(join(SECRET, '..'), { recursive: true, mode: 0o700 }); writeFileSync(SECRET, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600, flag: 'wx' }); writeFileSync(PUBLIC, `${half(privateKey)}\n`);
+    console.log(`The key is in ${SECRET}. Keep a copy somewhere safe, and show it to nobody.\nPack the apps again: they carry its public half.`);
+  } else if (what === 'list' || what === 'publish') {
+    if (!existsSync(SECRET)) throw new Error('no key yet: npm run release -- key');
+    const key = createPrivateKey(readFileSync(SECRET)), files = APPS.filter((a) => existsSync(a.dmg));
+    if (half(key) !== readFileSync(PUBLIC, 'utf8').trim()) throw new Error('the key is not the one clay-host has the public half of');
+    if (!files.length) throw new Error(`no installers of ${VERSION}: npm run dmg`);
+    for (const a of files) if (!readFileSync(join(a.app, 'Contents/Resources/clay/clay-host')).includes(half(key))) throw new Error(`${a.which} was packed before the key was made: it could never be brought up to date. Pack it again`);
+    const l = list(key, VERSION, `https://github.com/${REPO}/releases/download/v${VERSION}/`, files.map((a) => [a.which, a.dmg]), notes);
+    writeFileSync(join(OUT, 'latest.json'), l.text); writeFileSync(join(OUT, 'latest.json.sig'), l.sig); console.log(l.text);
+    if (what === 'publish') execFileSync('gh', ['release', 'create', `v${VERSION}`, '--repo', REPO, '--title', `Clay ${VERSION}`, '--notes', notes || `Clay ${VERSION}`, ...files.map((a) => a.dmg), join(OUT, 'latest.json'), join(OUT, 'latest.json.sig')], { stdio: 'inherit' });
+  } else console.log('key, list or publish');
+}

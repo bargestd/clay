@@ -18,11 +18,10 @@ pub struct Req {
 }
 impl Req {
     pub fn head(&self, k: &str) -> Option<&str> { self.heads.iter().find(|h| h.0 == k).map(|h| h.1.as_str()) }
-    pub fn q(&self, k: &str) -> Option<String> {
-        self.query.split('&').filter_map(|p| { let (a, b) = p.split_once('=').unwrap_or((p, "")); Some((form(a)?, form(b)?)) }).find(|p| p.0 == k).map(|p| p.1)
-    }
+    pub fn q(&self, k: &str) -> Option<String> { param(&self.query, k) }
     pub fn reads(&self) -> bool { self.method == "GET" || self.method == "HEAD" }
 }
+pub fn param(query: &str, k: &str) -> Option<String> { query.split('&').filter_map(|p| { let (a, b) = p.split_once('=').unwrap_or((p, "")); Some((form(a)?, form(b)?)) }).find(|p| p.0 == k).map(|p| p.1) }
 fn form(s: &str) -> Option<String> { decode(&s.replace('+', " ")) }
 /** %41 to A; None where it is not text */
 pub fn decode(s: &str) -> Option<String> {

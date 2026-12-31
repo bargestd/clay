@@ -4,7 +4,7 @@ import { platform } from '../../platform';
 import './start.css';
 
 /** folder: one opened from elsewhere on this machine. on: the other machine it is on */
-interface Row { id: string; name: string; at: number; folder?: string; on?: string }
+interface Row { id: string; name: string; at: number; folder?: string; on?: string; /** one signs in there with Google */ google?: boolean }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const when = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -25,11 +25,23 @@ export async function startPage(said = ''): Promise<void> {
   join.onsubmit = async (e) => {
     e.preventDefault();
     if (!way.value.trim()) { way.focus(); return; }
-    enter.disabled = true; note.textContent = 'Looking for that machine';
-    const r = await fetch('/__join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: way.value.trim() }) }).catch(() => null);
-    if (r?.ok) { location.assign(`?p=${(await r.json() as Row).id}`); return; }
-    note.textContent = r ? await r.text() : 'Clay did not answer';
+    enter.disabled = true;
+    await joinBy({ invite: way.value.trim() });
     enter.disabled = false;
+  };
+  /** in by an invitation; where they sign in with Google it is done in their own browser, and this waits for it */
+  const joinBy = async (o: { invite: string } | { again: string }): Promise<void> => {
+    note.textContent = 'Looking for that machine';
+    let r = await fetch('/__join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).catch(() => null);
+    let said = r?.ok ? await r.json() as { id?: string; sign?: string } : null;
+    if (said?.sign) {
+      const a = el('a', '', 'Open that page again');
+      a.href = said.sign; a.target = '_blank'; a.rel = 'noreferrer';
+      note.replaceChildren('Sign in with Google in your browser, then come back here. ', a);
+      while (r?.ok && !said?.id) { await new Promise((ok) => setTimeout(ok, 700)); r = await fetch('/__join').catch(() => null); said = r?.ok ? await r.json() as { id?: string } : null; }
+    }
+    if (said?.id) { location.assign(`?p=${said.id}`); return; }
+    note.textContent = r ? await r.text() : 'Clay did not answer';
   };
   page.append(head, form, ...((await platform()).can.live ? [join] : []), note, list);
   document.body.replaceChildren(page);
@@ -51,6 +63,11 @@ export async function startPage(said = ''): Promise<void> {
     drop.type = 'button'; drop.setAttribute('aria-label', `Forget ${p.name}`);
     drop.onclick = async (e) => { e.preventDefault(); if (drop.textContent === 'Forget') { drop.textContent = 'Forget it: you need a new invitation to come back'; return; } if ((await fetch(`/__join?id=${p.id}`, { method: 'DELETE' })).ok) line.remove(); };
     drop.onblur = () => { drop.textContent = 'Forget'; };
+    if (p.google) {
+      const sign = el('button', 'st-drop', 'Sign in again');
+      sign.type = 'button'; sign.onclick = (e) => { e.preventDefault(); void joinBy({ again: p.id }); };
+      line.append(sign);
+    }
     line.append(drop);
   }
   // (the desktop apps do not carry the city)

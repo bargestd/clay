@@ -16,17 +16,27 @@ export function noHome(file) {
   return n;
 }
 export const sign = (at) => execFileSync('codesign', ['--force', '--deep', '--sign', '-', at], { stdio: ['ignore', 'ignore', 'inherit'] });
+/** the kind of Mac it is for: --arch=x64 for Intel. Else this machine's own */
+export const ARCH = process.argv.find((a) => a.startsWith('--arch='))?.slice(7) ?? process.arch;
+export const TRIPLE = { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' }[ARCH];
+/** the apps and clay-host are one thing with one version: an update goes by it */
+export const VERSION = (() => {
+  const of = (f, r) => r.exec(readFileSync(join(TREE, f), 'utf8'))[1], l = [of('apps/desktop/package.json', /"version": "(.*?)"/), of('apps/desktop/tauri/tauri.conf.json', /"version": "(.*?)"/), of('wasm/clay-host/Cargo.toml', /^version = "(.*?)"/m)];
+  if (new Set(l).size > 1) throw new Error(`three versions of one Clay (package.json, tauri.conf.json, clay-host's Cargo.toml): ${l.join(', ')}`);
+  return l[0];
+})();
 export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
   run('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], TREE);
-  run('cargo', ['build', '-q', '--profile', 'native', '-p', 'clay-host'], join(TREE, 'wasm'));
+  const cross = ARCH !== process.arch;
+  run('cargo', ['build', '-q', '--profile', 'native', '-p', 'clay-host', ...(cross ? ['--target', TRIPLE] : [])], join(TREE, 'wasm'));
   rmSync(to, { recursive: true, force: true }); mkdirSync(join(to, 'public'), { recursive: true });
   cpSync(join(TREE, 'dist-editor'), join(to, 'page'), { recursive: true, filter: (f) => !f.endsWith('/index.html') });
   cpSync(join(TREE, 'templates'), join(to, 'templates'), { recursive: true });
   for (const d of ['icons', 'basis', 'clay']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
   for (const f of ['LICENSE', 'ATTRIBUTION.md']) cpSync(join(TREE, f), join(to, f));
   cpSync(join(TREE, 'src/editor/frame/fonts/OFL.txt'), join(to, 'LICENCE-INTER.txt'));
-  cpSync(join(TREE, 'wasm/target/native', exe), join(to, exe));
+  cpSync(join(TREE, 'wasm/target', cross ? TRIPLE : '', 'native', exe), join(to, exe));
   writeFileSync(join(to, 'LICENCES-RUST.txt'), rustLicences([join(TREE, 'wasm/Cargo.toml'), join(TREE, 'apps/desktop/tauri/Cargo.toml')]));
   for (const f of readdirSync(to, { recursive: true, withFileTypes: true })) if (f.isFile() && (f.name.endsWith('.wasm') || f.name === exe)) noHome(join(f.parentPath, f.name));
   if (process.platform === 'darwin') sign(join(to, exe));

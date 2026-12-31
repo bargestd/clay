@@ -474,6 +474,7 @@ dependencies = [
  "clay-doc",
  "clay-live",
  "rcgen",
+ "ring",
  "rustls",
 ]
 

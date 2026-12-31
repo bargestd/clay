@@ -5,8 +5,8 @@ use clay_doc::{change::*, Doc};
 use owner::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
-pub enum Role { Viewer, Builder, Admin, Owner }
+#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
+pub enum Role { #[default] Viewer, Builder, Admin, Owner }
 
 #[derive(Clone, Debug)]
 pub struct Person { pub name: String, pub role: Role, pub here: bool, /** when last heard of */ pub seen: i64 }
