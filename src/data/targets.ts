@@ -5,7 +5,7 @@ export interface Target { id: TargetId; name: string; /** this Clay builds it */
 export const TARGETS: readonly Target[] = [
   { id: 'web', name: 'Web', ready: true, about: 'A folder to put on any web server. It plays in a browser.' },
   { id: 'mac', name: 'Mac', ready: true, about: 'An app that opens by itself, about 270 MB. It is made on a Mac, and Apple warns whoever opens it until it is signed.' },
-  { id: 'windows', name: 'Windows', ready: false, about: 'An app that opens by itself. Clay cannot build it yet: it comes next.' },
+  { id: 'windows', name: 'Windows', ready: true, about: 'A folder with a program in it, about 380 MB, made on any computer. The first time, Clay fetches 159 MB from Electron’s page on GitHub. Windows may warn whoever opens it until it is signed.' },
   { id: 'xbox', name: 'Xbox', ready: false, about: 'Clay cannot build it yet. It will need a renderer without a browser, and Microsoft’s developer programme.' },
   { id: 'ps5', name: 'PlayStation 5', ready: false, about: 'Clay cannot build it yet. It will need a renderer without a browser, and Sony’s approval and kit.' },
 ];

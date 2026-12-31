@@ -57,7 +57,7 @@ fn read(list: &[u8], sig: &str, key: &[u8], now: &str, which: &str) -> Result<Op
     let size = match f.get("size") { Some(J::Num(n)) => n.parse().ok(), _ => None }.filter(|n| *n > 0 && *n <= MOST).ok_or("the list says no size")?;
     Ok(Some(New { url: format!("{}{}", s(&j, "at")?, s(f, "name")?), sum: s(f, "sha256")?, notes: s(&j, "notes").unwrap_or_default(), version: v, size }))
 }
-fn sum(p: &Path) -> std::io::Result<String> {
+pub fn sum(p: &Path) -> std::io::Result<String> {
     let (mut f, mut d, mut b) = (std::fs::File::open(p)?, digest::Context::new(&digest::SHA256), vec![0; 1 << 20]);
     loop { let n = f.read(&mut b)?; if n == 0 { break; } d.update(&b[..n]); }
     Ok(d.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect())

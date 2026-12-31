@@ -7,6 +7,8 @@ const { extname, join, normalize, sep } = require('node:path');
 const GAME = join(__dirname, 'game'), { productName } = require('./package.json');
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.txt': 'text/plain', '.md': 'text/plain' };
 app.setName(productName);
+// (Windows puts a game's windows together under this, and not with other games')
+if (process.platform === 'win32') app.setAppUserModelId(`game.clay.${productName.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 100)}`);
 if (process.env.CLAY_USER_DATA) app.setPath('userData', process.env.CLAY_USER_DATA);
 protocol.registerSchemesAsPrivileged([{ scheme: 'game', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 

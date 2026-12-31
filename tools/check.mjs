@@ -69,6 +69,7 @@ const TABLE = [
   ['jail', 'editor', 'node tools/host/jailcheck.mjs', 150, 1],
   ['export', 'editor', 'node tools/host/exportcheck.mjs --build', 240, 1],
   ['mac', 'editor', 'node tools/host/maccheck.mjs --build', 240, 1],
+  ['windows', 'editor', 'node tools/host/wincheck.mjs --build', 240, 1],
   ['quick', 'editor', 'node tools/editor/quickcheck.mjs --base={base}', 240],
   ['scripts', 'editor', 'node tools/editor/scriptcheck.mjs --build', 240, 1],
   ['plugins', 'editor', 'node tools/editor/plugincheck.mjs --build', 240, 1],

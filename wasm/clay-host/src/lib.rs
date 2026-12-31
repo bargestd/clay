@@ -4,6 +4,8 @@
 pub mod backups;
 pub mod door;
 pub mod export;
+mod pe;
+mod windows;
 pub mod far;
 pub mod files;
 pub mod google;

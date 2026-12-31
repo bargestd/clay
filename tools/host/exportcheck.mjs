@@ -2,6 +2,7 @@
 // for, a thing and a script in it, exported from Settings, then opened from a plain web server in a folder of it, with none of Clay running.
 //   node tools/host/exportcheck.mjs [--build] [--shots=<folder>] [--headed]
 import { execFileSync, spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -19,14 +20,15 @@ let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
 const until = async (f, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f()) return true; await wait(50); } return false; };
 const files = async (dir, at = '') => (await Promise.all((await readdir(join(dir, at), { withFileTypes: true })).map((e) => (e.isDirectory() ? files(dir, join(at, e.name)) : [join(at, e.name)])))).flat().sort();
 const tmp = await mkdtemp(join(tmpdir(), 'clay-export-'));
-let host, browser, web, dev; const said = [];
+let host, browser, web, dev, zips; const said = [];
 const shot = (p, n) => (args.shots ? p.screenshot({ path: join(args.shots, `${n}.png`) }) : Promise.resolve());
 setTimeout(() => { console.log('FAIL it did not end in two minutes'); host?.kill(); process.exit(1); }, 120000).unref();
 try {
   await cp(join(ROOT, 'templates'), join(tmp, 'templates'), { recursive: true });
   for (const d of ['icons', 'clay', 'basis']) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
   await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`, `--electron=${join(ROOT, 'apps/desktop/node_modules/electron/dist/Electron.app')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const zip = (await readdir(join(ROOT, 'apps/desktop/out')).catch(() => [])).find((f) => /^electron-v.*-win32-x64\.zip$/.test(f)); if (zip) { zips = createServer((_q, r) => createReadStream(join(ROOT, 'apps/desktop/out', zip)).pipe(r)); await new Promise((ok) => zips.listen(0, '127.0.0.1', ok)); }
+  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`, `--electron=${join(ROOT, 'apps/desktop/node_modules/electron/dist/Electron.app')}`], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...(zip ? { CLAY_WINDOWS_FROM: `http://127.0.0.1:${zips.address().port}/` } : {}) } });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = []; page.setDefaultTimeout(15000);
@@ -67,6 +69,12 @@ try {
     check(await until(async () => (await page.getByText(/builds\/mac/).count()) === 1, 30000), 'and an app for the Mac, from the same page'); await shot(page, '3-builds-mac');
     check((await readdir(join(P, 'builds/mac'))).includes('My <game>.app'), 'it is there'); await rm(join(P, 'builds/mac'), { recursive: true });
   }
+  // (Electron's file for Windows, where wincheck has brought it: from this machine, not from GitHub)
+  if (zip) {
+    await page.getByRole('switch', { name: 'Windows' }).click(); await page.getByRole('button', { name: 'Export for Windows' }).click();
+    check(await until(async () => (await page.getByText(/builds\/windows/).count()) === 1, 40000), 'and a folder for Windows'); await shot(page, '3-builds-windows');
+    check((await readdir(join(P, 'builds/windows/My -game-'))).includes('My -game-.exe'), 'its program is there'); await rm(join(P, 'builds/windows'), { recursive: true });
+  }
   await page.close(); host.kill();
 
   // from a plain web server, in a folder of it, saying nothing special
@@ -97,5 +105,5 @@ try {
   const r = await fetch(`http://127.0.0.1:${dev.address().port}/__projects/my-game/export`, { method: 'POST', body: '{"target":"web"}' }), j = await r.json().catch(() => ({}));
   check(r.ok && j.files === l.length && (await files(at)).join() === l.join(), 'the dev server exports the same, over the last one');
 } catch (e) { check(false, String(e.stack).split('\n').slice(0, 6).join('\n')); for (const p of browser?.contexts().flatMap((c) => c.pages()) ?? []) await shot(p, 'failed').catch(() => {}); console.log('     page:', said.slice(-6)); }
-finally { await browser?.close(); host?.kill(); web?.close(); dev?.close(); dev?.closeAllConnections(); await rm(tmp, { recursive: true, force: true }); }
+finally { await browser?.close(); host?.kill(); web?.close(); zips?.close(); dev?.close(); dev?.closeAllConnections(); await rm(tmp, { recursive: true, force: true }); }
 console.log(bad ? `${bad} FAILED` : 'all right'); process.exit(bad ? 1 : 0);

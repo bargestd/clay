@@ -31,7 +31,7 @@ async function aim(id: TargetId, on: boolean): Promise<void> {
 }
 async function make(target: TargetId): Promise<void> {
   if (useStore.getState().busy) return;
-  useStore.setState({ busy: target, of: target, said: 'Saving, then building' });
+  useStore.setState({ busy: target, of: target, said: target === 'windows' ? 'Saving, then building. The first time takes some minutes: Electron’s files are fetched' : 'Saving, then building' });
   try {
     await saveAll();
     if (useEditor.getState().dirty) throw new Error('it could not be saved first');

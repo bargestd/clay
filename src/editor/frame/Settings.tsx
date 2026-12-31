@@ -115,7 +115,7 @@ function useBuildPage(): Group[] {
   const b = useBuilds();
   return [
     { title: 'What this project is for', rows: b.targets.map((t) => ({ name: t.name, note: t.about, at: <Switch name={t.name} value={t.on} off={!b.sets} onChange={t.set} /> })) },
-    { title: 'Make the game', rows: b.targets.filter((t) => t.ready && t.on).map((t) => ({ name: t.id === 'web' ? 'Export for the web' : `Export for the ${t.name}`, big: true,
+    { title: 'Make the game', rows: b.targets.filter((t) => t.ready && t.on).map((t) => ({ name: t.id === 'web' ? 'Export for the web' : t.id === 'mac' ? 'Export for the Mac' : `Export for ${t.name}`, big: true,
       note: !b.makes ? 'The machine the project is on exports it' : b.of === t.id && b.said ? b.said : 'Saves the project, then puts the game in its builds folder. It starts from the view you have now',
       at: <button type="button" className="fr-bt" aria-label={`Export for ${t.name}`} disabled={!!b.busy || !b.makes} onClick={() => b.make(t.id)}>{b.busy === t.id ? 'Exporting' : 'Export'}</button> })) },
     ...(b.said && !b.of ? [{ title: b.said, rows: [] }] : []),

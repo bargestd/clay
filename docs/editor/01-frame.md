@@ -427,8 +427,8 @@ late), the performance overlay. **Changing Quality reloads the page: save first.
 
 **Builds** (in a project of your own, not the city): a switch for each thing the project is for, with what each needs. Each one that can be built has an **Export** row of
 its own. It saves the project and makes the game in the project's folder: for the web in `builds/web`, to put on any web server; for the Mac in `builds/mac`, an app
-that opens by itself (made on a Mac only, and signed by nobody yet). The game starts from the view you have when you press it. Windows and the
-consoles can be chosen, and cannot be built yet.
+that opens by itself (made on a Mac only, and signed by nobody yet); for Windows in `builds/windows`, a folder with a program in it (the first time, Clay fetches 159 MB of Electron's files from GitHub).
+The game starts from the view you have when you press it. The consoles can be chosen, and cannot be built yet.
 
 ## Keyboard
 

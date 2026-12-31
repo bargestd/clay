@@ -1,6 +1,6 @@
 # Build targets
 
-Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Step A is built, and step B for the Mac** (31 Dec 2026, below); the rest is not.
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Steps A and B are built** (31 Dec 2026, below); the Windows game has not yet been opened on a Windows PC. The rest is not built.
 
 Reports, with a link for each claim and what could not be established: [consoles and desktops](01-consoles-and-desktops.md), [our own code, counted](02-our-own-code.md), [how engines declare and build targets](03-how-engines-do-targets.md), [drawing without a browser](04-drawing-without-a-browser.md).
 
@@ -71,8 +71,16 @@ Sizes are guesses. C is the one to spend before promising D or E.
 - What the city itself does at these two places is over its own budget on High and Ultra (8.3 and 16.7 ms), in either. That is the city's, not the shell's.
 - Proof: `tools/host/maccheck.mjs` (and with `--electron=<Clay.app>`, out of a packed Clay).
 - Apple's `codesign` crashes on a program whose file name has a letter like é or ɛ: the program inside has a plain name, the app the real one.
-- **Windows is not built.** It needs Electron's Windows files (a download) and a Windows PC to try it on.
 - **Not yet**: an icon of the project's own (it has Clay's), its version (it says 1.0).
+
+## Step B, Windows, as built (31 Dec 2026)
+
+- Settings, Builds, **Export** beside Windows; or `clay-host --export=<project> --target=windows`. It writes `<project>/builds/windows/<name>/` with `<name>.exe` in it: the whole folder is the game (380 MB, 162 MB zipped). Made on any computer.
+- Electron's Windows files are not in Clay. The first export fetches them from Electron's page on GitHub (159 MB), holds them to the sum Electron publishes, and keeps them in `~/.clay/shells` (`wasm/clay-host/src/windows.rs`). A new Electron in `apps/desktop/package.json` needs its number, sum and size there: a test says so.
+- The program says the game's name and shows Clay's icon: written by our own Rust (`pe.rs`), nothing else in it moved. Names Windows refuses are changed.
+- The window and the game's files are the Mac's own. For Intel and AMD PCs (x64); an ARM PC runs it through Windows' own translation, not tried.
+- Proof: `tools/host/wincheck.mjs`. **Not proved: that it opens.** No Windows PC here.
+- **Not yet**: an installer, a signature, an icon of the project's own.
 
 ## His calls (Kobina, 31 Dec 2026)
 

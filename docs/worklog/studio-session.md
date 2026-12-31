@@ -246,4 +246,11 @@ Next: step B, Mac and Windows in the shell, with the city measured in Chrome and
 - Checks: `maccheck.mjs` (new, in `npm run check`), from the checkout and out of a packed Clay; `exportcheck` presses the button too; `samecheck`, clay-host's tests, `borders`, `corecheck`, and the packed app's own check.
 
 TypeScript and JavaScript left: the game's window (Electron's own calls) and the Builds page. The exporter is Rust.
-Next: Windows needs Electron's Windows files (a download, to ask for) and a Windows PC. Then step C, the trial of one view.
+
+## ... and into a folder for Windows (31 Dec 2026)
+
+- [As built](../research/targets/README.md): Electron's files fetched once and held to their sum (downloaded with Kobina's yes), the program given the game's name and icon by our own Rust (`wasm/clay-host/src/pe.rs`). Reused: the Mac's window, the web export, the updater's fetch.
+- Checks: `wincheck.mjs` (new, in `npm run check`; it reads the program with electron-packager's reader), `exportcheck` presses the button, and a packed Clay made a game for Windows.
+- **Not opened on Windows.** A test game to try is made in `apps/desktop/out/Clay test for Windows.zip` (not in git).
+
+Next: the Windows game opened on a PC. Then step C, the trial of one view (wgpu: a download, to ask for).
