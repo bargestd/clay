@@ -21,3 +21,7 @@ resolver = "3"
 [profile.release]
 strip = true
 lto = "thin"
+
+# (Tauri's own already: to have the window's buttons put back in our bar)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"

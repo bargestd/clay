@@ -1,6 +1,8 @@
 // project.html: a project that is not the city (?p=<its folder in projects/>), or with none named the list of them (./start.ts), which
 // is up without the editor being fetched. Dev server only for now (tools/vite.projects.ts), as the editor is.
 import '../../style.css';
+import '../../platform/bar.css';
+import { ownBar } from '../../platform/bar';
 import type { ProjectFile } from '../../data/project';
 import { startPage } from './start';
 
@@ -12,4 +14,5 @@ async function start(): Promise<void> {
   const file = await r.json() as ProjectFile;
   await (await import('./open')).openOn(id, file);
 }
+ownBar();
 void start();

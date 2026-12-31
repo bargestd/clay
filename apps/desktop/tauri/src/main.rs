@@ -42,9 +42,15 @@ fn go(app: &AppHandle, page: &str) -> Result<(), String> {
     let base = host.base.clone();
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Clay").inner_size(1440.0, 900.0).min_inner_size(900.0, 600.0)
         .initialization_script("Object.defineProperty(window, '__clayShell', { value: 'tauri' });")
+        .on_page_load(|w, _| full(&w));
+    // (the page's bar is the window's: src/platform/bar.ts. Moving it is all the page may ask of Tauri: capabilities/bar.json)
+    #[cfg(target_os = "macos")]
+    let w = w.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(18.0, 21.0))
+        .initialization_script("Object.defineProperty(window, '__clayBar', { value: 84 });");
+    let w = w
         // (only clay-host's own pages in here)
         .on_navigation(move |u| u.origin().ascii_serialization() == base || u.scheme() == "about" || u.scheme() == "blob")
-        .on_document_title_changed(move |w, t| { if says { println!("title {t}"); } let _ = w.set_title(&t); })
+        .on_document_title_changed(move |w, t| { if says { println!("title {t}"); } let _ = w.set_title(&t); again(&w); })
         .build().map_err(|e| e.to_string())?;
     // (check.mjs asks what the page came to: there is no other way into this web view)
     if let Some(ask) = std::env::var("CLAY_ASK").ok().filter(|_| says) {
@@ -52,6 +58,19 @@ fn go(app: &AppHandle, page: &str) -> Result<(), String> {
     }
     Ok(())
 }
+/// macOS puts the window's buttons back in its own place when the title changes; Tauri puts them in ours as it draws the view round the page
+fn again(w: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    let _ = w.with_webview(|v| {
+        use objc2::{msg_send, runtime::AnyObject};
+        // SAFETY: a live WKWebView, on the main thread, where with_webview runs this; its parent may be nil, and a message to nil does nothing
+        unsafe { let page = v.inner() as *mut AnyObject; let round: *mut AnyObject = msg_send![page, superview]; if !round.is_null() { let _: () = msg_send![round, setNeedsDisplay: true]; } }
+    });
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
+}
+/// the window fills the screen or not: its buttons are gone from the bar, or back
+fn full(w: &tauri::WebviewWindow) { let _ = w.eval(format!("document.documentElement?.toggleAttribute('data-full', {})", w.is_fullscreen().unwrap_or(false))); }
 fn open(app: &AppHandle, path: PathBuf) {
     let Some(host) = app.try_state::<Host>() else { app.state::<Asked>().0.lock().unwrap_or_else(|e| e.into_inner()).push(path); return };
     if let Err(e) = host.open(&path).and_then(|id| go(app, &format!("?p={id}"))) { say(app, "This folder could not be opened", &e); }
@@ -96,6 +115,7 @@ fn main() {
         RunEvent::Opened { urls } => for p in urls.iter().filter_map(|u| u.to_file_path().ok()) { open(app, p); },
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => { let _ = go(app, ""); }
+        RunEvent::WindowEvent { event: tauri::WindowEvent::Resized(_), .. } => if let Some(w) = app.get_webview_window("main") { full(&w); },
         _ => {}
     });
 }

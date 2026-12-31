@@ -196,4 +196,13 @@ Next: signing, installers and updates.
 - Found: Save did nothing in a blank project once `EditorHost` had an optional `saveAlone`: `blank/bare.ts` answers for whatever it has not got with a stand-in, which is truthy. An optional member that is asked `if (host().x)` has to be named there as undefined. `backupcheck` catches it.
 
 TypeScript left: the button, the window, the page of projects.
-Next: the desktop window's own bar (D13).
+
+## The desktop window's own bar (D13, 31 Dec 2026)
+
+- `src/platform/bar.ts`, `bar.css`: Clay's top bar takes the title bar's place, 46 px as on the web. Nothing of it runs in a browser.
+- Electron: `titleBarStyle: 'hidden'`. Tauri: the overlay style, with one capability for moving and zooming the window.
+- Found: macOS puts the buttons back in its own place whenever a window's title is set, and Tauri does not notice. `again` in `tauri/src/main.rs` has the view drawn again, which puts them in ours.
+- Proof: `check.mjs` measures the bar in both apps, in and out of full screen in Electron, and that Tauri refuses the page any other command. Seen: Electron's window with its buttons. Tauri's buttons were measured in the running app (18 px from the left, in the middle of the bar), not seen in a picture; its full screen was not tried.
+
+TypeScript left: two attributes and a style on the page.
+Next: build targets (D14) want research first; then the website and its docs (D12).

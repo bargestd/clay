@@ -1,0 +1,9 @@
+{
+  "identifier": "bar",
+  "description": "The page's own bar moves the window, and a double click on it zooms it. Nothing else of Tauri's is open to the page.",
+  "windows": ["main"],
+  "platforms": ["macOS"],
+  "local": false,
+  "remote": { "urls": ["http://localhost:*"] },
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

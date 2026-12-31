@@ -5,6 +5,7 @@ import { useEffect, type MouseEvent } from 'react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
+import { HOLD } from '../../platform/bar';
 import { askDrop } from '../unsaved';
 import { downloadAll, exportGlb, openWorld, saveAll } from '../actions';
 import { game } from '../game';
@@ -114,7 +115,7 @@ export function TopBar() {
     return at === 'list' || at === 'settings';
   }), []);
   return (
-    <div className="fr-top">
+    <div className="fr-top" {...HOLD}>
       <ToolTips />
       <button type="button" className="fr-mark" aria-haspopup="menu" aria-label="Clay menu" onClick={(e) => menuAt(clayMenu(), under(e))}>
         <img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={20} height={20} alt="" /> Clay <Icon name="fr.menu" size={12} />

@@ -1,6 +1,7 @@
 // The start screen (project.html with no project named): the projects there are, the city among them, and a new one. Plain page, no
 // WebGL and no React: it is up at once.
 import { platform } from '../../platform';
+import { HOLD } from '../../platform/bar';
 import './start.css';
 
 /** folder: one opened from elsewhere on this machine. on: the other machine it is on */
@@ -43,7 +44,10 @@ export async function startPage(said = ''): Promise<void> {
     if (said?.id) { location.assign(`?p=${said.id}`); return; }
     note.textContent = r ? await r.text() : 'Clay did not answer';
   };
-  page.append(head, form, ...((await platform()).can.live ? [join] : []), note, list);
+  // (where the window has no bar of the system's: what it is moved by)
+  const bar = el('div', 'st-bar');
+  for (const [k, v] of Object.entries(HOLD)) bar.setAttribute(k, v);
+  page.append(bar, head, form, ...((await platform()).can.live ? [join] : []), note, list);
   document.body.replaceChildren(page);
   const row = (title: string, sub: string, href: string): void => { const a = el('a', 'st-row'); a.href = href; a.append(el('b', '', title), el('span', '', sub)); list.append(a); };
   form.onsubmit = async (e) => {

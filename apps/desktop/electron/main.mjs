@@ -36,10 +36,14 @@ const press = (keyCode, modifiers) => { for (const type of ['keyDown', 'keyUp'])
 
 function makeWindow() {
   win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#1b1b1b', title: 'Clay',
+    // (the page's bar is the window's: 46 px, the buttons in its middle. Elsewhere the system's bar stays, as the menu is in it)
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 18, y: 15 } } : {}),
     webPreferences: { preload: join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   win.once('ready-to-show', () => { if (!process.env.CLAY_HIDDEN) win?.show(); });
   win.on('closed', () => { win = null; });
   if (process.env.CLAY_SAYS) win.on('page-title-updated', (_e, t) => console.log(`title ${t}`));
+  const full = () => void win?.webContents.executeJavaScript(`document.documentElement.toggleAttribute('data-full', ${win.isFullScreen()})`).catch(() => {});
+  win.on('enter-full-screen', full); win.on('leave-full-screen', full); win.webContents.on('dom-ready', full);
   const c = win.webContents, ours = (u) => { try { return new URL(u).origin === host.base; } catch { return false; } };
   // (only clay-host's own pages in here; a link to a site opens in the browser)
   c.on('will-navigate', (e) => { if (!ours(e.url)) e.preventDefault(); });

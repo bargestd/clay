@@ -1,0 +1,6 @@
+/* the window's own bar (./bar.ts) */
+[data-bar] :is(.fr-top, .st-bar) { padding-left: var(--win-l); -webkit-app-region: drag; user-select: none; -webkit-user-select: none; }
+[data-bar][data-full] :is(.fr-top, .st-bar) { padding-left: 8px; }
+[data-bar] .fr-top > :not(.fr-sp, .fr-note) { -webkit-app-region: no-drag; }
+.st-bar { display: none; }
+[data-bar] .st-bar { display: block; position: fixed; inset: 0 0 auto; max-width: none; height: 46px; box-sizing: border-box; }

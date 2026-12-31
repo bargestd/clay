@@ -446,6 +446,8 @@ Asked for by Kobina, 31 Dec 2026: "we need to plan a website for our engine and 
 
 Asked for by Kobina, 31 Dec 2026: "for visual consistency sake, we'll build a custom title bar like figma does but in our design style so web doesn't look too different from desktop. maintaining our top bar height across the board". The system's title bar goes; Clay's top bar is the window's, at the same height as on the web, with the Mac's three buttons at its left end. The bar's empty parts drag the window. The page of projects has the same strip.
 
+Built 31 Dec 2026, on the Mac. The app says how much room its buttons need and the page does the rest (`src/platform/bar.ts`, `bar.css`); in full screen the room goes. In Tauri the page may move and zoom its own window, and every other command of Tauri's stays shut (`capabilities/bar.json`). On Windows the system's bar stays for now: the menu is in it, and there was no Windows PC to try another on.
+
 ### D14. What a project is built for
 
 Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web." **Noted, not designed.** A project says its targets in `clay.project.json`; they are picked when it is made and changed in its settings later.

@@ -6,6 +6,7 @@ import { useEditor } from '@sculptor/state/store';
 import { project } from '../../data/project';
 import { blocksOf, FLOOR } from '../../render/floor';
 import { saveAll } from '../actions';
+import { NO_HOLD } from '../../platform/bar';
 import { host } from '../host';
 import { menuAt } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
@@ -205,7 +206,7 @@ export function Share() {
     <div ref={ref} style={{ display: 'contents' }} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
       {here.length > 0 && <span className="lv-faces">{here.slice(0, 5).map((p) => <Face key={p.id} p={p} click={() => goTo(p.id)} />)}{here.length > 5 && <small>+{here.length - 5}</small>}</span>}
       <button type="button" className={`lv-share ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} {...tipAttrs({ name: 'Share', hint: 'Who is here, who holds what, and inviting somebody' })}>Share{n > 0 && <b>{n}</b>}</button>
-      {open && <div className="lv-pop" role="dialog" aria-label="Share">
+      {open && <div className="lv-pop" role="dialog" aria-label="Share" {...NO_HOLD}>
         <div className="fr-seg" role="tablist">{tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={t === tab} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}{t === 'Waiting' && n > 0 ? ` ${n}` : ''}</button>)}</div>
         <div className="lv-in">{s.link === 'away' && s.on && <p className="bad">Cut off from the others. What you make goes up when they are back.</p>}{s.link === 'out' && <p className="bad">You were taken out of this project.</p>}<Page /></div>
       </div>}

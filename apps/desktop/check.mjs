@@ -47,6 +47,7 @@ async function finder(app, name, ask) {
     // (the picture comes in the Save: a window's title is cut short)
     const kept = JSON.parse(readFileSync(join(at, 'world.json'), 'utf8')).settings.asked;
     if (kept?.picture && args.shots) writeFileSync(join(args.shots, 'desktop-tauri.jpg'), Buffer.from(kept.picture.split(',')[1], 'base64'));
+    check(r.bar === 46 && r.left === 84 && r.move === 'yes' && r.other === 'no', `our bar is the window's, 46 px, with room for its buttons; it may move the window and nothing else (${r.bar}, ${r.left}, ${r.move}, ${r.other})`);
     check(got && r.rows >= 5 && r.shell === 'tauri' && r.colours >= 20 && r.saved, `the editor is up in it, draws and saves: ${JSON.stringify(r)}`);
     check(kept?.a === 1, 'the Save is in the folder it was opened from');
   }
@@ -71,6 +72,9 @@ try {
     const what = await page.evaluate(async () => ({ gpu: !!(await navigator.gpu?.requestAdapter()), folders: 'showDirectoryPicker' in window, gl: (() => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })() }));
     check(what.gpu && what.folders && !/swiftshader|software/i.test(what.gl), `WebGPU, folders and the graphics chip (${what.gl.slice(0, 60)})`);
     await page.evaluate(() => { window.__accra.editor.host.worldEdits.put('settings', 'desktopcheck', { a: 1 }); window.__accra.editor.store.setState((s) => ({ dirty: s.dirty + 1 })); });
+    const bar = () => page.evaluate(() => { const b = document.querySelector('.fr-top'), f = b.querySelector('button'); return [b.getBoundingClientRect().height, f.getBoundingClientRect().left, getComputedStyle(b).webkitAppRegion, getComputedStyle(f).webkitAppRegion].join(); });
+    const fill = (on) => app.evaluate(({ BrowserWindow }, on) => BrowserWindow.getAllWindows()[0].setFullScreen(on), on), b0 = await bar(); await fill(true); const b1 = await until(async () => (await bar()) === '46,8,drag,no-drag', 8000); await fill(false); const b2 = await until(async () => (await bar()) === b0, 8000);
+    check(b0 === '46,84,drag,no-drag' && b1 && b2, `our bar is the window's, 46 px, with room for its buttons, and none of it in full screen (${b0}; ${b1}; ${b2})`);
     const row = (path) => app.evaluate(({ Menu }, path) => { let m = Menu.getApplicationMenu(); for (const p of path) { const i = m.items.find((i) => i.label === p); if (p === path.at(-1)) i.click(); else m = i.submenu; } }, path);
     await row(['File', 'Save']);
     check(await until(() => JSON.parse(readFileSync(join(at, 'world.json'), 'utf8')).settings.desktopcheck?.a === 1), 'File, Save: into the folder it was opened from');
@@ -91,9 +95,10 @@ try {
     const s = e.store, c = e.host.renderer.domElement, k = Object.assign(document.createElement('canvas'), { width: 480, height: 300 }), g = k.getContext('2d', { willReadFrequently: true });
     // (its picture, taken in the frame that drew it: afterwards the canvas is empty)
     let seen = 0; for (let i = 0; i < 90 && seen < 20; i++) { await new Promise(requestAnimationFrame); g.drawImage(c, 0, 0, 480, 300); const d = g.getImageData(0, 0, 480, 300).data, l = new Set(); for (let p = 0; p < d.length; p += 404) l.add(d[p] << 16 | d[p + 1] << 8 | d[p + 2]); seen = l.size; }
+    const bar = document.querySelector('.fr-top'), may = (c, a) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'yes', () => 'no'), top = { bar: bar.getBoundingClientRect().height, left: bar.querySelector('button').getBoundingClientRect().left, move: await may('plugin:window|start_dragging'), other: await may('plugin:window|close') };
     let n = 0; const t = performance.now(); await new Promise((ok) => { const f = () => { n++; performance.now() - t < 2000 ? requestAnimationFrame(f) : ok(); }; f(); });
     e.host.worldEdits.put('settings', 'asked', { a: 1, picture: k.toDataURL('image/jpeg', 0.7) }); let saved = false; try { saved = await e.host.worldEdits.save() === 'file'; } catch (x) { saved = String(x); }
-    document.title = 'asked ' + JSON.stringify({ rows: Object.keys(s.getState().entities).length, shell: window.__clayShell, colours: seen, saved, isolated: crossOriginIsolated, gpu: !!navigator.gpu, folders: 'showDirectoryPicker' in window, perSecond: Math.round(n / 2) });
+    document.title = 'asked ' + JSON.stringify({ ...top, rows: Object.keys(s.getState().entities).length, shell: window.__clayShell, colours: seen, saved, isolated: crossOriginIsolated, gpu: !!navigator.gpu, folders: 'showDirectoryPicker' in window, perSecond: Math.round(n / 2) });
   })()`); }
 } catch (e) { check(false, e instanceof Error ? e.message.split('\n').slice(0, 3).join(' ') : String(e)); } finally { rmSync(tmp, { recursive: true, force: true }); }
 console.log(bad ? `${bad} FAILED` : 'all right'); process.exit(bad ? 1 : 0);
