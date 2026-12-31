@@ -18,6 +18,7 @@ import { useEditor } from '@sculptor/state/store';
 import type { LayerKind } from '../workers/protocol';
 import { host } from './host';
 import { bakedEdit } from '../roads/cityLook';
+import { SERVED } from '../core/served';
 
 const TICK = 300;
 const SETTLE = 400;
@@ -57,7 +58,7 @@ const say = (s: string) => useEditor.getState().setStatus(s);
 
 /** the preview starts asking (once; on the dev server only) */
 export function startRoadLive(): void {
-  if (started || !import.meta.env.DEV) return;
+  if (started || !SERVED) return;
   started = true;
   fetch('/__roadlive', { cache: 'no-store' }).then((r) => r.ok ? r.json() as Promise<{ state: string }> : null).then((s) => {
     if (!s) return;

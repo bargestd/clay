@@ -104,6 +104,8 @@ try {
   await page.evaluate(async () => { (await import('/src/editor/frame/commands.ts')).run('assets'); });
   await page.locator('input[accept=".glb,.gltf"]').setInputFiles({ name: 'flag.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(glb) });
   check(await until(async () => (await readdir(join(DIR, ID, 'assets'))).join() === 'flag.glb'), 'Import: the model is in the project’s own assets folder');
+  // (the file is there a moment before the page has heard so)
+  check(await until(() => page.evaluate(() => (window.__accra.editor.host.worldEdits.data.assetFiles ?? []).some((f) => f.file === 'flag.glb'))), 'and the page has it');
   await press('Escape'); await press('ControlOrMeta+s');
   check(await until(async () => (await saved()).assetFiles?.some((f) => f.file === 'flag.glb')), 'and saved with it');
   check(await page.evaluate(async (p) => (await fetch(p)).status, `/__projects/${ID}/assets/flag.glb`) === 200, 'and served from there');

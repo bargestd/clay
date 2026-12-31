@@ -27,6 +27,7 @@ import {
 import { isAddedEdit, isJoin, isWayDel } from '../../roads/nodeEdits';
 import { breakEnds, selectRoad, signalSites } from '../modules/cityRoads';
 import { button, buttons, group, note, row, section, select, slider, sub, tab, toggle, type Items } from '../ui/panel/items';
+import { SERVED } from '../../core/served';
 
 const ONEWAY_OPTIONS = [{ value: '', label: 'As built' }, { value: 'one', label: 'One way' }, { value: 'two', label: 'Two way' }];
 const KERB_OPTIONS = [{ value: '', label: 'As built' }, { value: '0', label: 'None' }, { value: '1', label: 'Kerb' }, { value: '2', label: 'Painted kerb' }];
@@ -59,13 +60,13 @@ function bakeItems(b: ReturnType<typeof useBake>): Items {
   }
   if (s && s.ok === false) return [note(`The last bake stopped: ${s.error}. ${s.tail.slice(-2).join(' ')}`, { inline: true })];
   if (b.finished && s?.ok && !pending) return [note('Baked: every road edit is in the city. The traffic drives the new roads after a page reload.', { inline: true }), button('Reload', () => location.reload())];
-  if (!pending && s?.owed?.length && import.meta.env.DEV) {
+  if (!pending && s?.owed?.length && SERVED) {
     return [note(`Every road edit is in the city; ${follows(s.owed)} still to follow them.`, { inline: true }), button('Finish now', () => { void startBake(); })];
   }
   if (!pending) return [note('Every road edit is in the city.', { inline: true })];
   return [
-    note(`${pending} road change${pending === 1 ? '' : 's'} wait${pending === 1 ? 's' : ''} for the bake: shown as ghosts until then. Save bakes them${import.meta.env.DEV ? ' (in the background: they show by themselves in a few minutes)' : ' with the next data run (npm run data -- roads pack)'}.`, { inline: true }),
-    import.meta.env.DEV && button('Save and bake now', () => { void import('../actions').then((a) => a.saveAll()); }),
+    note(`${pending} road change${pending === 1 ? '' : 's'} wait${pending === 1 ? 's' : ''} for the bake: shown as ghosts until then. Save bakes them${SERVED ? ' (in the background: they show by themselves in a few minutes)' : ' with the next data run (npm run data -- roads pack)'}.`, { inline: true }),
+    SERVED && button('Save and bake now', () => { void import('../actions').then((a) => a.saveAll()); }),
   ];
 }
 

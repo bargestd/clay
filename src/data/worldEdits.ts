@@ -39,6 +39,7 @@ import type { PrintShapeRec } from '../shore/prints';
 import type { SplashPointRec } from '../shore/splash';
 import type { BoatSet, HullHoleRec } from '../shore/boats';
 import { ofProject, project } from './project';
+import { SERVED } from '../core/served';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -870,14 +871,14 @@ export class WorldEdits {
     try {
       // (on the dev server, ?worldEdits=<name> reads edits/<name>.json instead: a look check of edits before they are
       // written into the shared file)
-      const alt = import.meta.env.DEV ? new URLSearchParams(location.search).get('worldEdits') : null;
+      const alt = SERVED ? new URLSearchParams(location.search).get('worldEdits') : null;
       const r = await fetch(alt && /^[\w-]+$/.test(alt) ? `${import.meta.env.BASE_URL}edits/${alt}.json` : project().world, { cache: 'no-store' });
       if (r.ok) { const got = await r.text(); file = JSON.parse(got) as Stored; text = got; }
     } catch { /* no file yet */ }
     let local: Stored | null = null;
     try { const s = localStorage.getItem(LOCAL_KEY()); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
-    const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
+    const pick = !SERVED && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
     this.held = await this.file.read(text, pick ? tidy(pick) : EMPTY());
     this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
@@ -892,7 +893,7 @@ export class WorldEdits {
   /** save: to the repository file on the dev server, else to this browser. Onto what is there now: where somebody else
    *  has saved since, the two are put together, and `ask` is asked about what both changed */
   async save(ask: AskClash = noAsk): Promise<'file' | 'browser'> {
-    if (import.meta.env.DEV) {
+    if (SERVED) {
       await this.file.write(ask);
       return this.savedTo = 'file';
     }

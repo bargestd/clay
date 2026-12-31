@@ -24,6 +24,7 @@ import { bake, docOf, docTris, meshOf, useModel, type Doc, type ModelOpen, type 
 import { glbRsReady, readModel, writeOverlay, type OverlayObject } from './glb';
 import { withThatch } from './placing';
 import { nameOf, specOf } from './looks';
+import { SERVED } from '../../core/served';
 
 /** the store's state for a model just opened: no history, no selection, nothing faded */
 const fresh = (): Partial<ModelState> => ({ past: [], future: [], active: null, sel: [], vsel: [], esel: [], osel: [], fade: {} });
@@ -185,7 +186,7 @@ export async function saveToAssets(name?: string): Promise<boolean> {
   if (!open || !doc) return false;
   const objects = wholeOf(doc);
   if (!objects.length) { s.say('Nothing to add yet: draw or add a shape first'); return false; }
-  if (!import.meta.env.DEV) { s.say('Adding to the assets needs the dev server (it writes the model\'s file)'); return false; }
+  if (!SERVED) { s.say('Adding to the assets needs the dev server (it writes the model\'s file)'); return false; }
   const title = (name ?? open.title).trim() || 'Model';
   s.say(`Adding ${title} to the assets…`);
   try {

@@ -11,6 +11,7 @@ import type { AssetFile } from '../../data/worldEdits';
 import { importedDef } from '../../render/placedAssets';
 import { forgetTaken } from '../frame/Pic';
 import { host } from '../host';
+import { wroteFile } from '../watch';
 import { allowed, dropSource, keepSource, pickModel, sources, type Source } from './drive';
 
 /** how its original stands: as it was taken; newer; not where it was; the browser must be asked again; never on this computer */
@@ -80,6 +81,7 @@ export async function bringIn(file: File, o: Bring = {}): Promise<string> {
   // (kept under its id, not its name: two files of one name from two folders are two files)
   const kept = await fetch(project().asset(`${id.replace(/^imported\//, '')}${/\.gltf$/i.test(file.name) ? '.gltf' : '.glb'}`), { method: 'POST', body: file })
     .then(async (r) => (r.ok ? (await r.json()) as { file: string; bytes: number } : null), () => null);
+  if (kept) wroteFile(`${project().assets}${kept.file}`);
   if (!kept) {
     // (no server to write it: for this session only)
     assetStore.add({ id, name: old?.name ?? parsed.name, category: 'Imported', icon: '📥', kind: 'gltf', tags: [...parsed.tags, 'imported'], url, sizeBytes: file.size, ephemeral: true });

@@ -6,6 +6,7 @@
 import type { Doc } from '../wasm/doc/clay_doc.js';
 import type { Change } from './changes';
 import { broughtBack, type FileName } from './kept';
+import { SERVED } from '../core/served';
 
 /** asked where both changed the same things: the changes of this page's to go in all the same, or null for no Save */
 export type AskClash = (clashes: Change[]) => Promise<Change[] | null>;
@@ -47,12 +48,13 @@ export class EditFile {
     const m = await import('../wasm/doc/clay_doc.js');
     await m.default();
     this.doc = new m.Doc(JSON.stringify(data));
-    if (import.meta.env.DEV) this.version = text ? await versionOf(text) : '';
+    if (SERVED) this.version = text ? await versionOf(text) : '';
     this.ready = true;
     const k = (await broughtBack())?.files[this.name];
     if (!k?.length) return data;
-    this.back = k.length;
     this.doc.take(JSON.stringify(editing.by), 0, '"Unsaved work brought back"', JSON.stringify(k));
+    // (what the file does not have already: a page left in the moment after a Save has kept what was saved)
+    this.back = list(this.doc.changes()).length;
     return JSON.parse(this.doc.text()) as T;
   }
 

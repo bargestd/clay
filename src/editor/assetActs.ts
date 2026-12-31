@@ -7,6 +7,7 @@ import { useEditor } from '@sculptor/state/store';
 import type { Act } from './frame/browse';
 import { closeModal, placedNow } from './frame/prefs';
 import { assetEntity, isAsset, recOf } from './modules/placedAssets';
+import { SERVED } from '../core/served';
 
 /** the buttons for an item of the window (`id`: what a drag into the view carries), as things stand now */
 export function assetActs(id: string, name: string): Act[] {
@@ -21,7 +22,7 @@ export function assetActs(id: string, name: string): Act[] {
   if (def?.kind === 'gltf' && def.url && !def.ephemeral) {
     const url = def.url;
     acts.push({ label: 'Edit its model', icon: 'fr.open', run: () => void import('./model/assetModel').then((m) => m.openAssetModel(arg, 'window')) },
-      { label: 'Open in Blender', icon: 'load', off: !import.meta.env.DEV && 'Needs the dev server, which starts Blender', run: () => void import('./blender').then((m) => m.openInBlender({ url }, name)) });
+      { label: 'Open in Blender', icon: 'load', off: !SERVED && 'Needs the dev server, which starts Blender', run: () => void import('./blender').then((m) => m.openInBlender({ url }, name)) });
   }
   return acts;
 }

@@ -5,6 +5,7 @@
 // static build has no dev server, and the item says so.
 import { MENU_ITEM, type MenuActionItem } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
+import { SERVED } from '../core/served';
 
 /** what is opened: a hand-built landmark by its id, or a model file by its url */
 export type BlenderTarget = { landmark: string } | { url: string };
@@ -29,7 +30,7 @@ export async function openInBlender(t: BlenderTarget, name: string): Promise<voi
 
 /** the menu's row: `target` what to open, or the reason it cannot be */
 export function blenderItem(target: BlenderTarget | string, name: string): MenuActionItem {
-  const why = typeof target === 'string' ? target : !import.meta.env.DEV ? 'Needs the dev server, which starts Blender' : undefined;
+  const why = typeof target === 'string' ? target : !SERVED ? 'Needs the dev server, which starts Blender' : undefined;
   return {
     kind: MENU_ITEM.ACTION, id: 'open-in-blender', label: 'Open in Blender', icon: 'load',
     ...(why ? { disabled: why } : {}),

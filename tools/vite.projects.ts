@@ -15,7 +15,7 @@ import { writeOnto } from './guard.mjs';
 const ID = /^[a-z0-9][a-z0-9-]{0,59}$/, MODEL = /^[a-z0-9-]+\.(glb|gltf)$/;
 const slug = (s: string): string => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
 const TYPE: Record<string, string> = { json: 'application/json', glb: 'model/gltf-binary', gltf: 'model/gltf+json' };
-class Said extends Error { constructor(readonly code: number, m: string) { super(m); } }
+class Said extends Error { code: number; constructor(code: number, m: string) { super(m); this.code = code; } }
 const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promise((ok, no) => {
   const l: Buffer[] = [];
   let n = 0;

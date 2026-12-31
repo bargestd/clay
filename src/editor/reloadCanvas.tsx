@@ -19,6 +19,7 @@ import { dropRoadLive } from './roadLive';
 import { takeCarried } from './carry';
 import { regenNow } from './regen';
 import type { LayerKind } from '../workers/protocol';
+import { SERVED } from '../core/served';
 
 registerIcon('reload', RefreshCw);
 
@@ -101,7 +102,7 @@ export async function reloadPacks(s: BakeSwap): Promise<void> {
 onSwap((s) => { void reloadPacks(s); });
 // (a page that did not start the bake hears of its swaps too, or its next Save writes the kerbs' old numbers: asked
 // every 10 s; while a bake runs it asks every 3 s)
-if (import.meta.env.DEV) setInterval(() => { if (!currentBake()?.running) void bakeStatus(); }, 10000);
+if (SERVED) setInterval(() => { if (!currentBake()?.running) void bakeStatus(); }, 10000);
 
 // (no key reaches the editor or the game while it reloads)
 addEventListener('keydown', (e) => { if (reloading) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });

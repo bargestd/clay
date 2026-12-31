@@ -63,6 +63,7 @@ import { Studio, studioPlacer } from './studio';
 import { WorldPlacer, WorldView, enterWorld, leaveWorld, refreshGame } from './world';
 import { closeHosted, hostNow, saveHosted, type AddedPiece, type ModelHost, type ModelSource, type Scenery } from './hosted';
 import { create } from 'zustand';
+import { SERVED } from '../../core/served';
 
 registerIcon('model.vsel', (p: { size?: number | string; strokeWidth?: number | string; className?: string }) => (
   <svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={p.strokeWidth ?? 2} strokeLinecap="round" strokeLinejoin="round" className={p.className}>
@@ -188,7 +189,7 @@ export async function saveModel(): Promise<boolean> {
   }
   if (open?.kind === 'asset') { const ok = await saveToAssets(); if (ok) keepLights(lights); return ok; }
   if (!open || !doc || saving) return false;
-  if (!import.meta.env.DEV) { s.say('Saving needs the dev server (it writes the model\'s file)'); return false; }
+  if (!SERVED) { s.say('Saving needs the dev server (it writes the model\'s file)'); return false; }
   saving = true;
   s.say(`Saving ${open.title}…`);
   try {

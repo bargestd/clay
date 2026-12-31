@@ -60,3 +60,17 @@ Not yet: see D6 in the README. No frame rate was measured.
 Reused: the rules of `changes.ts`, the guarded saving, the kept unsaved work, Clay's undo.
 TypeScript left: the hand-over to the document, the fetches and the asking; the undo rows, which live in the editor's store.
 Not yet: an edit written only at `save()` (roads, groups, settings) counts to the step it is written in, up to 1.5 s later.
+
+## Step 5, clay-host
+
+- `wasm/clay-host`: a small web server in Rust with no outside crates. It gives out the editor, `public/` and the projects, takes the Saves, watches folders, and listens on this machine only, with a key made at each start.
+- `tools/host/helper.mjs` runs the dev server's own plugins without Vite (`shim.mjs`), for what starts Python, Blender or Node. `clay-host` starts it when first asked and passes those requests on.
+- `tools/vite.host.config.ts` builds the editor for it in about two seconds, into `dist-editor/` (not in git). `src/core/served.ts` says a server keeps this page's files: twelve files asked "is this the dev server?" for that, and ask it instead.
+- `src/platform` is the one door for what differs by where it runs. `src/editor/watch.ts` shows a file that changed on the disk: models through `PlacedAssets.renew`, textures through the shared loader (`renewLoaded` in `src/render/ktx2.ts`, kept in the editor's build only) and plain pictures (`src/render/renewTexture.ts`).
+- Proof: `samecheck.mjs` asks both servers the same hundred or so things and holds answers and files against each other. `hostcheck.mjs` runs the real editor on it with no Vite, on a clone: a project made, edited, saved, opened again; a model and the roads' texture changed on the disk; the city opened and saved twice with nothing else changed.
+- Found on the way: with the helper running, the list of baked roads was a 404; the helper took its own folder for the project's. Both fixed, the first is in the check.
+- The first Save of any world also tidies `blocks`, `powerLines`, `substations` and `rail` (order, middle points, the railway's sums). The dev server's does the same; it was so before.
+
+Reused: every address's own code in `tools/vite.*.ts`, `PlacedAssets.renew`, the shared texture loader, the blank template.
+TypeScript left: the page's side (fetches, the event stream, three.js textures) and the helper's plugins, which start other programs.
+Not run: a real bake through clay-host (it would write the city's roads); its state is read and the same code starts it. The hair editor's page still needs Vite. Changed tables, screens and graphs show after the next `build:host`. No frame rate was measured.

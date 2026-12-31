@@ -14,3 +14,8 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# clay-host, the program on this machine: one bad request must not end it
+[profile.native]
+inherits = "release"
+panic = "unwind"

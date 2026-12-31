@@ -5,6 +5,7 @@
 import type { AreaEdit, CityEdits, NodeEdit, RoadEdit, StructureEdit, SurfaceKind } from './types';
 import { nodeEditKey } from './nodeEdits';
 import { EditFile, noAsk, NotSaved, type AskClash } from '../data/editFile';
+import { SERVED } from '../core/served';
 
 const LOCAL_KEY = 'accra.cityEdits';
 const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [], roads: [] });
@@ -40,7 +41,7 @@ export class EditStore {
     this.fileAt = file?.savedAt ?? 0;
     // on the dev server the repository file is the truth (saves go straight into it); a static build has only the
     // browser's copy to add to what it shipped with
-    const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > this.fileAt ? local : file ?? local;
+    const pick = !SERVED && local && (local.savedAt ?? 0) > this.fileAt ? local : file ?? local;
     this.data = await this.file.read(text, pick ? tidy(pick) : EMPTY());
     this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
@@ -123,7 +124,7 @@ export class EditStore {
   /** save: to the repository file on the dev server, else to this browser. Onto what is there now: where somebody else
    *  has saved since, the two are put together, and `ask` is asked about what both changed */
   async save(ask: AskClash = noAsk): Promise<'file' | 'browser'> {
-    if (import.meta.env.DEV) {
+    if (SERVED) {
       await this.file.write(ask);
       return this.savedTo = 'file';
     }

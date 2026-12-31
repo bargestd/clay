@@ -125,6 +125,13 @@ A Rust library with a thin program round it. It serves the editor, the project's
 - It keeps one fixed address, since a browser ties its stored data to the address.
 - *Turned down:* Rust loaded into Electron as an add-on (a build for every system, and still a copy of the data).
 
+**Built 31 Dec 2026** (`wasm/clay-host`, no outside crates; checked by `tools/host/samecheck.mjs` and `hostcheck.mjs`). `npm run build:host` builds the editor for it, `npm run host` runs it and prints the address with its key.
+
+- Rust has the files: the built page, `public/`, the city's edits and world, models, projects, the engine's tables and screens, and the watching. Each answers as the dev server does, request for request.
+- What starts Python, Blender or Node tools (the roads' bake, the cars, hair, Adam's Wardrobe, the live road preview, the graphs) still runs the dev server's own code, in a Node helper that `clay-host` starts the first time one is asked for and ends with itself. Baking on all cores in Rust is not built.
+- Folders are looked at about once a second or less, not told of by the system.
+- The key is asked for once and kept as a cookie; a page from another site is refused.
+
 ### D3. Live work: the server is in charge
 
 Every edit is a small operation. The server puts them in order, checks each, writes it down and sends it on. The latest value of a field wins.
@@ -272,6 +279,8 @@ pub trait Host: Send + Sync {
 
 A changed file is read, checked, converted as its import settings say, and swapped under the same id. If it fails, the old one stays and the row says why.
 
+**Built 31 Dec 2026** (`src/platform`, `src/editor/watch.ts`): `kind`, `can.folders`, `can.watch`, `can.bake` and `files.watch`. A changed GLB, KTX2 or picture shows in the open page within about a second; a broken one leaves what was there. Not yet: the row saying why; a texture file whose number of layers changed, which needs a reload; pictures that do not come through the shared loader (people, plants, cars). The rest of the interface comes with step 6.
+
 ### D8. The list becomes three compact tabs
 
 | Tab | Holds | Is not |
@@ -369,7 +378,7 @@ npm run check
 | **2** ✓ 31 Dec | **The list's tabs.** Entities becomes Scene entities; Drive and Project beside it, on Chrome's folder access first | M | a GLB goes from Drive to Project to the floor, is renamed, and still stands |
 | **3** ✓ 31 Dec | **Blank projects.** The city's rows and systems register from `games/accra`; `clay.project.json`; the template | L | a new project opens with 0 city rows and asks for no city file; the city looks and runs the same |
 | **4** ✓ 31 Dec | **Edits as operations.** `clay-doc`; the 73 files go through `world.edit(...)`, a module at a time; undo by person | L | `world.json` comes out the same as by the old way over a recorded day of edits; undo takes back only your own |
-| **5** | **`clay-host`.** The 18 addresses move from Vite, one at a time; `PlatformHost`; folder watching | M | the editor runs with Vite not running, saves, bakes, and a changed texture shows by itself |
+| **5** ✓ 31 Dec | **`clay-host`.** The 18 addresses move from Vite, one at a time; `PlatformHost`; folder watching | M | the editor runs with Vite not running, saves, bakes, and a changed texture shows by itself |
 | **6** | **Desktop apps.** Electron and Tauri shells, menus, dialogs, trackpad taps, linked assets | M | both open a project from the Finder with no network |
 | **7** | **Together.** Live session, people shown in the view, claims, roles, forcing, offline return, history | L | two machines on one world for an hour: nothing lost; a forced release keeps the old holder's draft |
 | **8** | **Scripts on blocks** | M | a stranger adds a working script to the template from the docs alone |

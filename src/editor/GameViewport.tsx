@@ -47,6 +47,7 @@ export default function GameViewport() {
     h.resize();
     installSteps();
     installSync();
+    void import('./watch').then((m) => m.watchFiles());
     const ix = new Interaction();
     const w = globalThis as Record<string, unknown>;
     w.__gwmPick = (x: number, y: number) => {

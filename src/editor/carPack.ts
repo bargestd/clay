@@ -11,6 +11,7 @@ import { useEditor } from '@sculptor/state/store';
 import { saveAll } from './actions';
 import { forgetPack } from './vehiclePreview';
 import { CARS, PACKED_KINDS } from '../npc/carEdits';
+import { SERVED } from '../core/served';
 
 export interface PackState {
   running: boolean; ok: boolean | null; error: string; tail: string[]; at: number;
@@ -20,7 +21,7 @@ export interface PackState {
 export const usePack = create<PackState>(() => ({ running: false, ok: null, error: '', tail: [], at: 0, packed: null }));
 
 /** why the cars cannot be packed from here ('' where they can) */
-export const packBlocked = (): string => (import.meta.env.DEV ? '' : 'Needs the dev server, which runs the packer');
+export const packBlocked = (): string => (SERVED ? '' : 'Needs the dev server, which runs the packer');
 
 /** what to do once they are packed (the viewer reads them again) */
 const after = new Set<() => void>();

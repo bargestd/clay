@@ -1,0 +1,272 @@
+//! What each address does. The editor asks these of the dev server too (tools/vite.*.ts), and must not be able to tell the two
+//! apart: tools/host/samecheck.mjs asks both the same things and holds the answers and the files against each other.
+use crate::door::Door;
+use crate::files::{below, give, whole, write_onto};
+use crate::helper::Helper;
+use crate::http::{decode, Done, Req, Res};
+use crate::json::{self, quote, J};
+use crate::letters::PLAIN;
+use crate::watch::{tell, Watched};
+use std::fs;
+use std::io;
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+pub struct Host {
+    /** the checkout: its projects/, public/, templates/ and tools/ */
+    pub root: PathBuf,
+    /** the built editor */
+    pub page: PathBuf,
+    pub door: Door,
+    pub helper: Helper,
+}
+type Said = Result<Res, (u16, String)>;
+fn no<T>(code: u16, why: impl Into<String>) -> Result<T, (u16, String)> { Err((code, why.into())) }
+fn io_err(e: io::Error) -> (u16, String) { if e.kind() == io::ErrorKind::NotFound { (404, "no such file".into()) } else { (500, e.to_string()) } }
+
+const MB: u64 = 1_000_000;
+
+impl Host {
+    /** before a request's body is taken in: may it come in, and how much may it send */
+    pub fn admit(&self, r: &Req) -> Result<u64, Res> {
+        if let Some(no) = self.door.refuse(r) { return Err(no); }
+        if r.reads() { return Ok(0); }
+        Ok(match r.path.split('/').nth(1).unwrap_or("") {
+            "__edits" | "__world" => 16 * MB,
+            "__asset" => 64 * MB,
+            "__engine" => 8 * MB,
+            "__projects" => match r.path.split('/').filter(|p| !p.is_empty()).count() { 1 => 10_000, 3 => 16 * MB, _ => 64 * MB },
+            "__cars" => 1000 * MB,
+            p if p.starts_with("__") => 96 * MB,
+            _ => 0,
+        })
+    }
+
+    pub fn answer(&self, r: Req, out: &mut TcpStream) -> Done {
+        let first = r.path.split('/').nth(1).unwrap_or("").to_string();
+        let res = match first.as_str() {
+            "__clay" => Ok(Res::json(200, format!("{{\"host\":\"clay-host\",\"version\":{},\"can\":{{\"watch\":true,\"bake\":{}}}}}", quote(env!("CARGO_PKG_VERSION")), self.root.join("tools/host/helper.mjs").is_file())).with("Cache-Control", "no-store")),
+            "__watch" if r.method == "GET" => match self.watched(&r) { Ok(w) => { tell(out, &w); return Done::Taken; } Err(e) => Err(e) },
+            "__edits" => self.edits(&r),
+            "__world" => self.world(&r),
+            "__asset" => self.asset(&r),
+            "__projects" => self.projects(&r),
+            "__engine" => self.engine(&r),
+            f if f.starts_with("__") => return self.pass(&r, out),
+            // (while the roads are baked, the list of what is baked is as the live roads have it: the tool that bakes holds it)
+            "data" if r.path == "/data/v1/ways-baked.json" && self.helper.up() => return self.pass(&r, out),
+            _ => self.plain(&r),
+        };
+        Done::Answer(res.unwrap_or_else(|(code, why)| Res::new(code, why)))
+    }
+    fn pass(&self, r: &Req, out: &mut TcpStream) -> Done { match self.helper.pass(&self.root, r, out) { Ok(()) => Done::Taken, Err(res) => Done::Answer(res) } }
+
+    /** the built editor, and the files beside it */
+    fn plain(&self, r: &Req) -> Said {
+        if !r.reads() { return no(405, ""); }
+        let asked = if r.path == "/" { "/index.html" } else { &r.path };
+        if asked.ends_with(".html") {
+            if let Some(res) = self.door.let_in(r) { return Ok(res); }
+            if !self.door.has_key(r) { return Ok(Res::new(403, "<!doctype html><meta charset=utf-8><title>Clay</title><p>Open the address that clay-host printed when it started: it has the key.").with("Content-Type", "text/html; charset=utf-8")); }
+        }
+        // (a built file's name has its content in it: it can never be another)
+        if let Some(f) = below(&self.page, asked) { return Ok(give(r, &f, if asked.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "no-cache" })); }
+        if let Some(f) = below(&self.root.join("public"), asked) { return Ok(give(r, &f, "no-cache")); }
+        if asked == "/index.html" { return no(404, format!("the editor is not built yet: npm run build:host (looked in {})", self.page.display())); }
+        no(404, "no such file")
+    }
+
+    fn watched(&self, r: &Req) -> Result<Vec<Watched>, (u16, String)> {
+        let public = self.root.join("public");
+        let mut w: Vec<Watched> = ["textures", "models"].iter().map(|d| Watched { dir: public.join(d), url: format!("/{d}") }).collect();
+        match r.q("p") {
+            None => w.push(Watched { dir: public.join("edits"), url: "/edits".into() }),
+            Some(id) if is_id(&id) && self.root.join("projects").join(&id).is_dir() => w.push(Watched { dir: self.root.join("projects").join(&id), url: format!("/__projects/{id}") }),
+            _ => return no(404, "no such project"),
+        }
+        Ok(w)
+    }
+
+    fn save(&self, r: &Req, file: PathBuf, right: impl Fn(&J) -> bool, what: &str) -> Said {
+        let text = std::str::from_utf8(&r.body).map_err(|e| (400, e.to_string()))?;
+        if !right(&json::parse(text).map_err(|e| (400, e))?) { return no(400, what); }
+        if !write_onto(&file, r.head("x-onto").unwrap_or("?"), &r.body).map_err(|e| (500, e.to_string()))? { return no(409, "saved by somebody else since"); }
+        Ok(Res::new(200, "ok"))
+    }
+    fn edits(&self, r: &Req) -> Said {
+        if r.method != "POST" { return no(405, ""); }
+        let list = |j: &J, k: &str| j.get(k).is_some_and(|v| v.list().is_some());
+        self.save(r, self.root.join("public/edits/city-edits.json"), |j| j.get("v").is_some_and(|v| v.is(1.0)) && list(j, "structures") && list(j, "areas"), "not city edits")
+    }
+    fn world(&self, r: &Req) -> Said {
+        if r.method != "POST" { return no(405, ""); }
+        self.save(r, self.root.join("public/edits/world.json"), is_world, "not world edits")
+    }
+
+    fn asset(&self, r: &Req) -> Said {
+        let (name, dir) = (r.q("name").unwrap_or_default(), self.root.join("public/edits/assets"));
+        match r.method.as_str() {
+            "DELETE" => {
+                if !is_model(&name) { return no(409, ""); }
+                self.drop_model(&self.root.join("public/edits/world.json"), &dir, &name).map_err(|e| if e.0 == 500 { (404, String::new()) } else { (e.0, String::new()) })
+            }
+            "POST" => {
+                let low = name.to_lowercase();
+                let Some((stem, ext)) = low.rsplit_once('.').filter(|(s, e)| !s.is_empty() && matches!(*e, "glb" | "gltf")) else { return no(400, "a .glb or .gltf") };
+                let s = dashed(stem, 60);
+                let file = format!("{}.{ext}", if s.is_empty() { "model" } else { &s });
+                whole(&dir.join(&file), &r.body).map_err(|e| (500, e.to_string()))?;
+                Ok(Res::json(200, format!("{{\"file\":{},\"bytes\":{}}}", quote(&file), r.body.len())))
+            }
+            _ => no(405, ""),
+        }
+    }
+    /** a model's copy deleted, once the saved world no longer has it */
+    fn drop_model(&self, world: &Path, dir: &Path, name: &str) -> Said {
+        let w = json::parse(&fs::read_to_string(world).map_err(io_err)?).map_err(|e| (500, e))?;
+        if w.get("assetFiles").and_then(J::list).is_some_and(|l| l.iter().any(|f| f.get("file").and_then(J::str) == Some(name))) { return no(409, "the saved world has it"); }
+        fs::remove_file(dir.join(name)).map_err(io_err)?;
+        Ok(Res::new(200, ""))
+    }
+
+    fn projects(&self, r: &Req) -> Said {
+        let dir = self.root.join("projects");
+        let Some(parts) = r.raw.split('/').filter(|p| !p.is_empty()).skip(1).map(decode).collect::<Option<Vec<_>>>() else { return no(400, "URI malformed") };
+        let Some((id, rest)) = parts.split_first() else {
+            return match r.method.as_str() {
+                "GET" => Ok(Res::json(200, list(&dir))),
+                "POST" => {
+                    let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
+                    match j.get("name").and_then(J::str) {
+                        Some(n) if !n.trim().is_empty() && n.encode_utf16().count() <= 60 => self.make(&dir, n.trim()),
+                        _ => no(400, "a name of 1 to 60 letters"),
+                    }
+                }
+                _ => no(405, ""),
+            };
+        };
+        let (file, at) = (rest.join("/"), dir.join(id));
+        let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
+        if !is_id(id) || !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
+        if r.reads() {
+            return match below(&at, &file) { Some(f) => Ok(give(r, &f, "no-store")), None => no(404, "no such file") };
+        }
+        if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
+        match r.method.as_str() {
+            "POST" if file == "world.json" => self.save(r, at.join("world.json"), is_world, "not a world"),
+            "POST" if !model.is_empty() => {
+                whole(&at.join("assets").join(model), &r.body).map_err(|e| (500, e.to_string()))?;
+                Ok(Res::json(200, format!("{{\"file\":{},\"bytes\":{}}}", quote(model), r.body.len())))
+            }
+            "DELETE" if !model.is_empty() => self.drop_model(&at.join("world.json"), &at.join("assets"), model),
+            _ => no(405, ""),
+        }
+    }
+    /** a new project from the template, in a folder named after it */
+    fn make(&self, dir: &Path, name: &str) -> Said {
+        let s = folder_name(name);
+        let base = if s.is_empty() { "project" } else { &s };
+        fs::create_dir_all(dir).map_err(|e| (500, e.to_string()))?;
+        for n in 1..100 {
+            let id = if n > 1 { format!("{base}-{n}") } else { base.to_string() };
+            let at = dir.join(&id);
+            // (the folder is taken by making it: one that is there is never written into)
+            match fs::create_dir(&at) { Ok(()) => {} Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue, Err(e) => return no(500, e.to_string()) }
+            let fill = || -> Result<(), String> {
+                copy(&self.root.join("templates/blank"), &at).map_err(|e| e.to_string())?;
+                fs::create_dir_all(at.join("assets")).map_err(|e| e.to_string())?;
+                let f = at.join("clay.project.json");
+                let J::Obj(mut o) = json::parse(&fs::read_to_string(&f).map_err(|e| e.to_string())?)? else { return Err("the template is not a project".into()) };
+                match o.iter_mut().find(|e| e.0 == "name") { Some(e) => e.1 = J::Str(name.into()), None => o.push(("name".into(), J::Str(name.into()))) }
+                fs::write(&f, J::Obj(o).pretty() + "\n").map_err(|e| e.to_string())
+            };
+            if let Err(e) = fill() { let _ = fs::remove_dir_all(&at); return no(500, e); }
+            return Ok(Res::json(200, format!("{{\"id\":{},\"name\":{}}}", quote(&id), quote(name))));
+        }
+        no(409, "there are a hundred of that name")
+    }
+
+    /** the game's tables, and its on-screen panels with their look */
+    fn engine(&self, r: &Req) -> Said {
+        let which = r.path["/__engine".len()..].trim_start_matches('/').to_string();
+        let bad = |code: u16, e: &str| Ok(Res::json(code, format!("{{\"error\":{}}}", quote(e))));
+        let ok = |f: &str| {
+            let stem = match which.as_str() { "tables" => f.strip_suffix(".table.json"), _ if f == "theme.json" => return true, _ => f.strip_suffix(".screen.json") };
+            stem.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-')))
+        };
+        if which != "tables" && which != "screens" { return bad(404, "tables or screens"); }
+        let dir = self.root.join("src/game").join(&which);
+        match r.method.as_str() {
+            "GET" => {
+                let mut names: Vec<String> = fs::read_dir(&dir).map(|d| d.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|f| ok(f)).collect()).unwrap_or_default();
+                names.sort();
+                let rows: Vec<String> = names.iter().map(|f| match fs::read_to_string(dir.join(f)).map_err(|e| e.to_string()).and_then(|t| json::parse(&t)) {
+                    Ok(j) => format!("{{\"file\":{},\"data\":{}}}", quote(f), j.text()),
+                    Err(e) => format!("{{\"file\":{},\"error\":{}}}", quote(f), quote(&e)),
+                }).collect();
+                Ok(Res::json(200, format!("[{}]", rows.join(","))))
+            }
+            "POST" => {
+                let j = match std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse) { Ok(j) => j, Err(e) => return bad(400, &e) };
+                let (file, drop) = (j.get("file").and_then(J::str).unwrap_or(""), j.get("drop") == Some(&J::Bool(true)));
+                let data = j.get("data").filter(|d| d.is_obj() || d.list().is_some());
+                if !ok(file) || (!drop && data.is_none()) { return bad(400, &format!("expects {{ file, data }} with a file like {}", if which == "tables" { "name.table.json" } else { "name.screen.json" })); }
+                let at = dir.join(file);
+                let done = match data { Some(d) if !drop => whole(&at, (d.pretty() + "\n").as_bytes()), _ => match fs::remove_file(&at) { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) } };
+                match done { Ok(()) => Ok(Res::json(200, "{\"ok\":true}")), Err(e) => bad(400, &e.to_string()) }
+            }
+            _ => no(405, ""),
+        }
+    }
+}
+
+fn is_world(j: &J) -> bool { j.get("v").is_some_and(|v| v.is(1.0)) && ["settings", "blocks", "landmarks"].iter().all(|k| j.get(k).is_some_and(J::is_obj)) }
+fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') }
+fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
+fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
+/** small letters and figures, everything else between them a dash */
+fn dashed(s: &str, most: usize) -> String {
+    let mut o = String::new();
+    for c in s.chars() { if c.is_ascii_lowercase() || c.is_ascii_digit() { o.push(c); } else if !o.is_empty() && !o.ends_with('-') { o.push('-'); } }
+    o.trim_end_matches('-').chars().take(most).collect()
+}
+/** a project's folder, from its name */
+pub fn folder_name(name: &str) -> String {
+    let mut t = String::new();
+    for c in name.chars() {
+        if c.is_ascii() { t.push(c.to_ascii_lowercase()); }
+        else if let Some((l, marked, _)) = PLAIN.iter().find(|p| p.2.contains(c)) { t.push(*l); if *marked { t.push('-'); } }
+        else { t.push('-'); }
+    }
+    dashed(&t, 50).trim_end_matches('-').into()
+}
+fn list(dir: &Path) -> String {
+    let mut l: Vec<(f64, String)> = fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
+        let (id, at) = (e.file_name().into_string().ok()?, e.path());
+        if !e.file_type().ok()?.is_dir() || !is_id(&id) { return None; }
+        let j = json::parse(&fs::read_to_string(at.join("clay.project.json")).ok()?).ok()?;
+        let ms = fs::metadata(at.join("world.json")).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs_f64() * 1000.0;
+        Some((ms, format!("{{\"id\":{}{},\"at\":{ms}}}", quote(&id), j.get("name").map_or(String::new(), |n| format!(",\"name\":{}", n.text())))))
+    }).collect();
+    l.sort_by(|a, b| b.0.total_cmp(&a.0));
+    format!("[{}]", l.into_iter().map(|x| x.1).collect::<Vec<_>>().join(","))
+}
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    for e in fs::read_dir(from)? {
+        let (e, t) = (e?, to);
+        let t = t.join(e.file_name());
+        if e.file_type()?.is_dir() { fs::create_dir_all(&t)?; copy(&e.path(), &t)?; } else { fs::copy(e.path(), t)?; }
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn names() {
+        for (a, b) in [("My World", "my-world"), ("Café Ñandú!", "cafe-n-andu"), ("  --  ", ""), ("Ɔdɔ", "d"), ("a/../b", "a-b")] { assert_eq!(folder_name(a), b); }
+        assert!(is_id("a-1") && !is_id("-a") && !is_id("..") && !is_id("") && !is_id("A"));
+        assert!(is_model("a-b.glb") && !is_model("../a.glb") && !is_model(".glb") && !is_model("a.b.glb") && !is_model("a.exe"));
+    }
+}

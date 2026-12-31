@@ -3,6 +3,30 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
+// Which textures came from which file, so that one changed on the disk can be shown (src/editor/watch.ts). In the editor alone.
+const from = new Map<string, WeakRef<THREE.Texture>[]>();
+const pathOf = (url: string): string => new URL(url, globalThis.location?.href).pathname;
+function cameFrom(url: string, t: THREE.Texture): void {
+  if (!__EDITOR__) return;
+  const k = pathOf(url), had = from.get(k)?.filter((r) => r.deref()) ?? [];
+  from.set(k, [...had, new WeakRef(t)]);
+}
+/** the textures loaded from this file, read again into the same textures. How many: 0 where none is in use, or the file has another
+ *  number of layers than what draws them counts on. One that cannot be read leaves what was there */
+export async function renewLoaded(renderer: THREE.WebGLRenderer, url: string): Promise<number> {
+  const k = pathOf(url), all = (from.get(k) ?? []).map((r) => r.deref()).filter((t) => t !== undefined);
+  if (!all.length) return 0;
+  const layers = (t: THREE.Texture): number => (t.image as { depth?: number }).depth ?? 1;
+  const { textures: [now] } = await (/\.ktx2$/i.test(k) ? loadKtx2 : loadImages)(renderer, [`${k}?v=${Date.now()}`]);
+  const same = all.filter((t) => layers(t) === layers(now));
+  for (const t of same) {
+    // (its room on the card was made for the file as it was)
+    t.dispose();
+    t.image = now.image; t.mipmaps = now.mipmaps; t.format = now.format; t.type = now.type; t.needsUpdate = true;
+  }
+  return same.length;
+}
+
 export interface Ktx2Result { textures: THREE.CompressedTexture[]; bytes: number; gpuBytes: number; format: string }
 
 /** Load a batch of KTX2 files (one transcoder pool for the batch). `color[i]` marks albedo-like textures (sRGB);
@@ -27,6 +51,7 @@ export async function loadKtx2(renderer: THREE.WebGLRenderer, urls: string[], o:
       t.anisotropy = aniso;
       if (o.color && !o.color[i]) t.colorSpace = THREE.NoColorSpace;
       t.needsUpdate = true;
+      cameFrom(urls[i], t);
       for (const mip of t.mipmaps as unknown as { data: ArrayBufferView }[]) gpuBytes += mip.data.byteLength;
     });
     return { textures, bytes, gpuBytes, format: String(textures[0]?.format) };
@@ -51,6 +76,7 @@ export async function loadImages(renderer: THREE.WebGLRenderer, urls: string[]):
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     t.needsUpdate = true;
+    cameFrom(url, t);
     gpuBytes += Math.round(img.width * img.height * 4 * 4 / 3);
     return t as unknown as THREE.CompressedTexture;
   }));
