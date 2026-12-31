@@ -273,3 +273,10 @@ JavaScript left: the recorder (it hooks the page's own WebGL calls) and the tool
 - Nothing new runs in a frame but one test of the stick. Frame rate not measured.
 
 TypeScript left: the page's own buttons and fingers, and fitting a picture, which is the browser's decoder and canvas.
+
+## Updates from GitHub itself, and Release Please (31 Dec 2026)
+
+- **A demo release** (`apps/desktop/updatedemo.mjs`): a pre-release, so no Clay out there is told of it; its list is signed with a key made for the one run and stays on this machine. The release and its tag are removed at the end.
+- **What it found**: a download had about five minutes in all, and began again from nothing six hours later, so on a slow line Clay never updated. Now it goes on for as long as anything comes, from where it stopped, also after Clay was closed (`update.rs`, `bring`). The Windows export's files come the same way. 0.1.0 still has the fault: on a slow line its next version is fetched by hand.
+- **Release Please**: `.github/workflows/release-please.yml`, [how a version goes out](../releasing.md), the rule for commits in `CLAUDE.md`. `release.mjs publish` now needs its draft, and takes its notes from there.
+- Not done: a whole release by the new way (its pull request is open, for Kobina to merge).
