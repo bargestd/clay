@@ -3,6 +3,7 @@
 // lamps and the floor. Knows no editor.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
+import { packsOf, type PackId } from '../data/packs';
 import type { ProjectFile } from '../data/project';
 import type { WorldEditsData } from '../data/worldEdits';
 import type { HeightGrid, TerrainData, TerrainSampler } from '../gen/terrainSampler';
@@ -14,6 +15,7 @@ import { GameLights } from '../render/lights/gameLights';
 import type { SharedUniforms } from '../render/materials';
 import { setPlaceInit } from '../render/placeWorker';
 import { Sky } from '../render/sky';
+import { loads } from './packs';
 
 /** the world's frame: a grid of blocks with one round the middle. Its north and east are only names: it is nowhere on the globe */
 export function frameOf(p: ProjectFile): FrameJson {
@@ -42,8 +44,11 @@ export const floorOf = (p: ProjectFile, d: WorldEditsData): Floor => {
 };
 
 const SHADOW = 90;
-export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; terrain: TerrainSampler; shared: SharedUniforms; q: Quality; floor: Floor; dataRoot: string; data(): WorldEditsData }
-export function projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot, data }: In) {
+export interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; terrain: TerrainSampler; shared: SharedUniforms; q: Quality; floor: Floor; dataRoot: string; data(): WorldEditsData; /** the packs that are on (src/data/packs.ts) */ packs: ReadonlySet<PackId> }
+/** how the picture is made with these packs: with the sky's own lighting (Quality.light) the edges are its last pass's, and it is drawn as fine as the preset has it */
+export const canvasFor = (packs: ReadonlySet<PackId>, q: Quality): { antialias: boolean; ratio: number } => { const own = packs.has('sky'); return { antialias: !(own && q.light), ratio: Math.min(devicePixelRatio, own ? q.pixelRatioCap : 2) }; };
+export const packsIn = (p: ProjectFile): ReadonlySet<PackId> => packsOf(p);
+export async function projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot, data, packs }: In) {
   const lamps = LocalLights.install(renderer, q, q.lightShapes, true);
   if (q.lights > 0 && lamps) scene.userData.localLights = lamps;
   lamps?.attach(scene);
@@ -58,22 +63,31 @@ export function projectScene({ renderer, scene, camera, terrain, shared, q, floo
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.05;
   cam.left = cam.bottom = -SHADOW; cam.right = cam.top = SHADOW; cam.near = 1; cam.far = 600;
-  scene.add(sun, sun.target);
+  // (the Sky pack's lighting has a sun of its own on High and Ultra)
+  const own = packs.has('sky') ? await loads.sky().then((m) => m.skyPack({ renderer, scene, camera, sky, shared, q, floor, lamps, ground: (x, y) => terrain.heightAt(x, y) })) : null;
+  if (!own?.lighting) scene.add(sun, sun.target);
   const at = new THREE.Vector3(), way = new THREE.Vector3(), step = (2 * SHADOW) / 2048;
   const setSun = (az: number, el: number): void => {
+    if (own?.setSun(az, el)) return;
     const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
     sky.setSunDirection(way.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)));
   };
-  const setNight = (on: boolean): void => sky.set(on);
+  const setNight = (on: boolean): void => { sky.set(on); own?.setNight(on); };
   // (night is a switch of its own, as in the game: the lamps that burn by the clock come on with it)
   const hour = (): number => (sky.night ? 20.5 : dayTime() * 24);
-  ownDay({ sun: () => sky.sun.position, setSun, night: () => sky.night, setNight });
+  const sunIs = (): THREE.Vector3 => (own?.lighting?.sun ?? sky.sun).position;
+  ownDay({ sun: sunIs, setSun, night: () => sky.night, setNight });
   const lights = new GameLights({ lights: lamps, data, ground: (x, y) => terrain.heightAt(x, y), night: () => sky.night, around: () => null, dataRoot });
   lights.load();
   return {
-    sky, lamps, lights, hour, setSun, setNight, night: () => sky.night,
-    frame() {
+    sky, lamps, lights, hour, sun: sunIs, setSun, setNight, night: () => sky.night,
+    /** the Sky pack, where it is on */
+    own,
+    resize(): void { own?.setSize(); },
+    frame(dt: number) {
       sky.follow(camera);
+      own?.frame(dt);
+      if (own?.lighting) return;
       // (what is looked at: ahead on the floor, no farther than the shadows reach; kept to whole texels, so edges do not crawl)
       camera.getWorldDirection(way);
       const d = Math.min(SHADOW * 0.8, way.y < -0.02 ? camera.position.y / -way.y : SHADOW * 0.8);
@@ -89,8 +103,9 @@ export function projectScene({ renderer, scene, camera, terrain, shared, q, floo
         lamps.time = performance.now() / 1000; lamps.hour = hour();
         lamps.frame(camera, sky.night, 0, 3);
         lamps.drawShadows(scene, camera);
-        lamps.bind(true);
       }
+      if (own) { own.draw(); return; }
+      lamps?.bind(true);
       renderer.render(scene, camera);
       lamps?.bind(false);
     },

@@ -11,6 +11,13 @@ use std::path::{Path, PathBuf};
 pub const TARGETS: [&str; 5] = ["web", "mac", "windows", "xbox", "ps5"];
 /** what the library's own things are drawn with (src/render/kit/material.ts): in a game that has any */
 const KIT: [&str; 4] = ["props.json", "props_albedo.ktx2", "props_normal.ktx2", "props_orm.ktx2"];
+/** the engine's packs (src/data/packs.ts): what of public/ each draws with, and whether a world has anything of it. One that is on and has nothing in
+ *  the world stays out of the game, its code too (packs.json, written with the player: tools/vite.player.config.ts) */
+struct Pack { id: &'static str, files: &'static [&'static str], used: fn(&J) -> bool }
+const PACKS: [Pack; 1] = [
+    // (a sky is over everything)
+    Pack { id: "sky", files: &[], used: |_| true },
+];
 /** a project's own pictures: its icon and what is shown while its game loads. The editor makes them so (src/editor/project/builds.tsx), and nothing else is taken */
 pub const PICTURES: [(&str, &[u8]); 2] = [("icon.png", b"\x89PNG\r\n\x1a\n"), ("loading.jpg", &[0xff, 0xd8, 0xff])];
 /** says that a folder is an export of ours, which may be made again in its place */
@@ -34,6 +41,14 @@ impl Out {
         if let Some(d) = to.parent() { fs::create_dir_all(d).map_err(io_no(d))?; }
         self.bytes += fs::copy(from, &to).map_err(io_no(from))?;
         self.files += 1;
+        Ok(())
+    }
+    /** the files of one folder that `take` says yes to */
+    pub fn some(&mut self, from: &Path, name: &str, take: &dyn Fn(&str) -> bool) -> Result<(), No> {
+        for e in fs::read_dir(from).map_err(io_no(from))?.flatten() {
+            let Ok(n) = e.file_name().into_string() else { continue };
+            if !n.starts_with('.') && e.path().is_file() && take(&n) { self.copy(&e.path(), &format!("{name}/{n}"))?; }
+        }
         Ok(())
     }
     /** a folder as it is, but for what starts with a dot */
@@ -98,12 +113,16 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
     o.write(&format!("{at}index.html"), page.replacen("<!-- its icon -->", &head, 1).as_bytes())?;
     let icons = if icon.is_some() { "{\"src\":\"icon.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}" } else { "" };
     o.write(&format!("{at}manifest.json"), format!("{{\"name\":{0},\"short_name\":{0},\"start_url\":\"./\",\"display\":\"fullscreen\",\"background_color\":\"#000000\",\"theme_color\":\"#000000\",\"icons\":[{icons}]}}\n", quote(name)).as_bytes())?;
-    o.all(&player.join("assets"), &format!("{at}assets"))?;
+    // (the packs that are on and used, and of the player's code all but what only the others need)
+    let has: Vec<&Pack> = PACKS.iter().filter(|p| about.get("packs").and_then(|k| k.get(p.id)).is_some() && (p.used)(&world)).collect();
+    let of = fs::read_to_string(player.join("packs.json")).ok().and_then(|t| json::parse(&t).ok()).unwrap_or(J::Obj(vec![]));
+    o.some(&player.join("assets"), &format!("{at}assets"), &|n| of.get(n).and_then(J::list).is_none_or(|l| l.iter().filter_map(J::str).any(|p| has.iter().any(|h| h.id == p))))?;
+    for f in has.iter().flat_map(|p| p.files) { let from = root.join("public").join(f); if from.is_dir() { o.all(&from, &format!("{at}{f}"))?; } else { o.copy(&from, &format!("{at}{f}"))?; } }
     o.all(&root.join("public/basis"), &format!("{at}basis"))?;
     o.copy(&root.join("public/clay/script.js"), &format!("{at}clay/script.js"))?;
     for (f, to) in [(player.join("licences.md"), "LICENCES.md"), (root.join("LICENSE"), "LICENCE-CLAY.txt")] { if f.is_file() { o.copy(&f, &format!("{at}{to}"))?; } }
     let kept = ["clay", "name", "engine", "block", "grid"].iter().filter_map(|k| about.get(k).map(|v| format!("{}:{}", quote(k), v.text())));
-    o.write(&format!("{at}project/clay.project.json"), format!("{{{}}}", kept.chain(start.map(|s| format!("\"start\":{}", s.text()))).collect::<Vec<_>>().join(",")).as_bytes())?;
+    o.write(&format!("{at}project/clay.project.json"), format!("{{{}}}", kept.chain((!has.is_empty()).then(|| format!("\"packs\":{{{}}}", has.iter().map(|p| format!("{}:{}", quote(p.id), about.get("packs").and_then(|k| k.get(p.id)).map_or("{}".into(), J::text))).collect::<Vec<_>>().join(",")))).chain(start.map(|s| format!("\"start\":{}", s.text()))).collect::<Vec<_>>().join(",")).as_bytes())?;
     o.write(&format!("{at}project/world.json"), world.text().as_bytes())?;
     for f in world.get("assetFiles").and_then(J::list).unwrap_or(&[]).iter().filter_map(|f| f.get("file").and_then(J::str)) {
         let from = below(project, &format!("assets/{f}")).ok_or((409, format!("the model {f} is in the world but not in the project's assets")))?;
@@ -197,10 +216,14 @@ impl Built { pub fn json(&self) -> String { format!("{{\"folder\":{},\"files\":{
 pub fn targets(j: &J) -> Result<J, No> {
     match j { J::Obj(o) if o.iter().all(|(k, v)| TARGETS.contains(&k.as_str()) && v.is_obj()) => Ok(j.clone()), _ => Err((400, format!("targets are {}", TARGETS.join(", ")))) }
 }
-/** ... written into its clay.project.json */
-pub fn aim(project: &Path, t: J) -> Result<(), No> {
+/** the packs a project has on, as asked: known ones, each with an object of its own */
+pub fn packs(j: &J) -> Result<J, No> {
+    match j { J::Obj(o) if o.iter().all(|(k, v)| PACKS.iter().any(|p| p.id == k) && v.is_obj()) => Ok(j.clone()), _ => Err((400, format!("packs are {}", PACKS.map(|p| p.id).join(", ")))) }
+}
+/** `key` of a project (targets, packs) written into its clay.project.json */
+pub fn aim(project: &Path, key: &str, t: J) -> Result<(), No> {
     let J::Obj(mut o) = obj(project, "clay.project.json")? else { return Err((500, "clay.project.json cannot be read".into())) };
-    match o.iter_mut().find(|e| e.0 == "targets") { Some(e) => e.1 = t, None => o.push(("targets".into(), t)) }
+    match o.iter_mut().find(|e| e.0 == key) { Some(e) => e.1 = t, None => o.push((key.into(), t)) }
     let f = project.join("clay.project.json");
     crate::files::whole(&f, (J::Obj(o).pretty() + "\n").as_bytes()).map_err(io_no(&f))
 }
@@ -213,7 +236,7 @@ mod tests {
         let t = std::env::temp_dir().join(format!("clay-export-{}", std::process::id()));
         let (p, player, root) = (t.join("mine"), t.join("player"), t.join("root"));
         let put = |f: PathBuf, s: &str| { fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::write(f, s).unwrap(); };
-        put(player.join("play.html"), "<title>Game</title><!-- its icon --><!-- its picture --><b>Game</b>"); put(p.join("loading.jpg"), "j"); put(root.join("public/icons/icon-512-maskable.png"), "clay"); put(player.join("assets/a.js"), "a");
+        put(player.join("play.html"), "<title>Game</title><!-- its icon --><!-- its picture --><b>Game</b>"); put(p.join("loading.jpg"), "j"); put(root.join("public/icons/icon-512-maskable.png"), "clay"); put(player.join("assets/a.js"), "a"); put(player.join("assets/s.js"), "sky"); put(player.join("packs.json"), r#"{"s.js":["sky"]}"#);
         put(root.join("public/basis/b.js"), "b"); put(root.join("public/clay/script.js"), "s"); put(root.join("public/clay/plugins.md"), "x");
         put(p.join("clay.project.json"), r#"{"clay":1,"name":"A <b>","engine":"0.1","block":500,"grid":[65,65],"targets":{"web":{}}}"#);
         put(p.join("world.json"), r#"{"v":1,"settings":{},"blocks":{},"landmarks":{},"assetFiles":[{"file":"m.glb"}]}"#);
@@ -235,6 +258,11 @@ mod tests {
         assert_eq!(fs::read_to_string(b.folder.join("icon.png")).unwrap(), "clay"); put(p.join("icon.png"), "own");
         let about = fs::read_to_string(b.folder.join("project/clay.project.json")).unwrap();
         assert!(about.contains("\"start\"") && !about.contains("targets"));
+        // (a pack that is on brings its code, and is said in the game's file; off, neither)
+        assert!(!about.contains("packs"));
+        aim(&p, "packs", packs(&json::parse(r#"{"sky":{}}"#).unwrap()).ok().unwrap()).ok().unwrap();
+        assert!(web(&p, &player, &root, None).is_ok() && b.folder.join("assets/s.js").is_file() && fs::read_to_string(b.folder.join("project/clay.project.json")).unwrap().contains("\"packs\":{\"sky\":{}}"));
+        assert!(packs(&json::parse(r#"{"moon":{}}"#).unwrap()).is_err());
         // again, in its place (now with its own icon); never over a folder that is not ours; nothing half made left behind
         assert!(web(&p, &player, &root, None).is_ok()); assert_eq!(fs::read_to_string(b.folder.join("icon.png")).unwrap(), "own");
         fs::remove_file(p.join("assets/m.glb")).unwrap();

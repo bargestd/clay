@@ -12,6 +12,9 @@ export class Floor {
   private readonly lines = { value: 1 };
   private readonly mat = new THREE.MeshStandardMaterial({ color: FLOOR.colour, roughness: 0.95 });
   private has = new Set<string>();
+  private wet: ((sh: THREE.WebGLProgramParametersWithUniforms) => void) | null = null;
+  /** how it takes the rain, where there is any (before it is first drawn) */
+  wets(patch: (sh: THREE.WebGLProgramParametersWithUniforms) => void): void { this.wet = patch; this.mat.needsUpdate = true; }
 
   /** `side`: a block's (m); `most`: how many there can be */
   constructor(private readonly side: number, private readonly most: number) {
@@ -28,6 +31,7 @@ export class Floor {
           return max(on.x, on.y);
         }`)
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - uLines * max(0.16 * ruled(10.0, 0.04), 0.34 * ruled(100.0, 0.1));');
+      this.wet?.(sh);
     };
     const g = new THREE.PlaneGeometry(side, side).rotateX(-Math.PI / 2);
     this.mesh = new THREE.InstancedMesh(g, this.mat, most);

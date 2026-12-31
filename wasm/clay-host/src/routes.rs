@@ -63,7 +63,7 @@ impl Host {
             Some(&"__live") => p.get(1) == Some(&project),
             // (a script or a plugin runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts") || f.eq_ignore_ascii_case("plugins")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
-            Some(&"__projects") if p.len() == 3 && p[2] == "targets" => p[1] == project && role >= Role::Admin,
+            Some(&"__projects") if p.len() == 3 && matches!(p[2], "targets" | "packs") => p[1] == project && role >= Role::Admin,
             // (and its icon and loading picture, which everybody sees)
             Some(&"__projects") if p.len() == 3 && export::PICTURES.iter().any(|x| x.0 == p[2]) => p[1] == project && (r.reads() || role >= Role::Admin),
             // (and only they see what was, and bring it back)
@@ -243,10 +243,11 @@ impl Host {
         let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
         if let Some(what @ ("scripts" | "plugins")) = rest.first().map(String::as_str) { return self.code(r, &at, what, &rest[1..]); }
         if rest.first().is_some_and(|f| f == "backups") { return self.backups(r, &at, &rest[1..]); }
-        if r.method == "POST" && matches!(file.as_str(), "targets" | "export") {
+        if r.method == "POST" && matches!(file.as_str(), "targets" | "packs" | "export") {
             if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
             let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
-            if file == "targets" { alone(|| export::aim(&at, export::targets(&j)?))?; return Ok(Res::new(200, "ok")); }
+            if file == "targets" { alone(|| export::aim(&at, "targets", export::targets(&j)?))?; return Ok(Res::new(200, "ok")); }
+            if file == "packs" { alone(|| export::aim(&at, "packs", export::packs(&j)?))?; return Ok(Res::new(200, "ok")); }
             // (what those in it have done is written first)
             self.lives.flush();
             return Ok(Res::json(200, export::build(j.get("target").and_then(J::str).unwrap_or(""), &at, &self.parts, j.get("start"))?.json()));

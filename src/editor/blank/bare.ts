@@ -54,6 +54,8 @@ export interface Dress {
   /** before each picture, and the picture itself where drawing the scene is not all of it */
   frame?(dt: number): void;
   draw?(): void;
+  /** the picture has another size */
+  resize?(): void;
 }
 export interface Bare {
   q: Quality; frame: Frame; manifest: Manifest; dataRoot: string;
@@ -62,7 +64,9 @@ export interface Bare {
   /** placed things cast shadows */
   shadows: boolean;
   worldEdits: WorldEdits; cityEdits: EditStore; game: EditorGame;
-  dress(s: Stage): Dress;
+  /** how the picture is made: smooth edges by the canvas itself, and so many pixels for each of the screen's points (none said: yes, and 2 at most) */
+  canvas?: { antialias: boolean; ratio: number };
+  dress(s: Stage): Dress | Promise<Dress>;
 }
 
 export async function openBare(o: Bare): Promise<void> {
@@ -74,8 +78,8 @@ export async function openBare(o: Bare): Promise<void> {
   roadIndex.load = roadIndex.reload = () => Promise.resolve();
 
   const canvas = document.getElementById('c') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: o.canvas?.antialias ?? true, stencil: true });
+  renderer.setPixelRatio(o.canvas?.ratio ?? Math.min(devicePixelRatio, 2));
   renderer.autoClear = false;
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 90000);
@@ -84,7 +88,9 @@ export async function openBare(o: Bare): Promise<void> {
     camera.aspect = viewRect.w / viewRect.h;
     camera.updateProjectionMatrix();
     renderer.setSize(viewRect.w, viewRect.h, false);
+    dressed?.resize?.();
   };
+  let dressed: Dress | null = null;
   resize();
   addEventListener('resize', resize);
 
@@ -112,7 +118,7 @@ export async function openBare(o: Bare): Promise<void> {
   }));
 
   let hook: ((dt: number) => void) | null = null, fps = 0, labels = false;
-  const on = o.dress({ renderer, scene, camera, terrain, shared, canvas });
+  const on = dressed = await o.dress({ renderer, scene, camera, terrain, shared, canvas });
   const own: Partial<EditorHost> = {
     // (said, or the stand-in below would answer for it, and Save would do nothing)
     ...{ saveAlone: undefined },

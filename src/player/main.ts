@@ -17,7 +17,7 @@ import { placeOf } from '../script/files';
 import { Run } from '../script/run';
 import { stageOn } from '../script/stage';
 import { measureView, viewRect } from '../ui/viewport';
-import { flatGround, floorOf, frameOf, plainUniforms, projectScene } from './scene';
+import { canvasFor, flatGround, floorOf, frameOf, packsIn, plainUniforms, projectScene } from './scene';
 import { failed, fullScreen, opened, step, touch } from './shell';
 import './player.css';
 
@@ -38,18 +38,22 @@ async function start(): Promise<void> {
   step();
   await initGround(); step();
   const terrain = new TerrainSampler(flatGround(frame, 0, root)), canvas = document.getElementById('c') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const packs = packsIn(file), look = canvasFor(packs, q);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: look.antialias, stencil: true });
+  renderer.setPixelRatio(look.ratio);
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.2, 90000), shared = plainUniforms();
   const resize = (): void => { measureView(canvas); camera.aspect = viewRect.w / viewRect.h; camera.updateProjectionMatrix(); renderer.setSize(viewRect.w, viewRect.h, false); };
   resize(); addEventListener('resize', resize);
 
-  const floor = floorOf(file, world), w = projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot: root, data: () => world });
+  const floor = floorOf(file, world), w = await projectScene({ renderer, scene, camera, terrain, shared, q, floor, dataRoot: root, data: () => world, packs });
+  addEventListener('resize', w.resize);
   const { sky = {}, sun = {}, floor: ground = {} } = world.settings;
   floor.look(String(ground.colour ?? FLOOR.colour), ground.lines !== false);
   if (sky.time !== undefined) setDayNow(Number(sky.time));
-  if (sun.sunAz !== undefined || sun.sunEl !== undefined) { const now = sunAt(w.sky.sun.position); w.setSun(Number(sun.sunAz ?? now.az), Number(sun.sunEl ?? now.el)); }
+  // (its hour is laid: the sun set by hand comes after it)
+  if (w.own) w.own.lay({ ...world.settings, sky: { ...sky, time: undefined } });
+  else if (sun.sunAz !== undefined || sun.sunEl !== undefined) { const now = sunAt(w.sun()); w.setSun(Number(sun.sunAz ?? now.az), Number(sun.sunEl ?? now.el)); }
 
   const ray = new THREE.Raycaster(), at = new THREE.Vector2(), flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const pick = (x: number, y: number): THREE.Vector3 | null => {
@@ -86,13 +90,13 @@ async function start(): Promise<void> {
     cam.update(dt);
     run?.frame(dt);
     if (placed && (tick++ & 7) === 0) placed.update(camera.position);
-    w.frame();
+    w.frame(dt);
     renderer.clear();
     w.draw();
     // (the first one is seen as the second begins)
     if (shown < 2 && ++shown === 2) opened();
   });
-  (window as unknown as { __clay: unknown }).__clay = { camera: cam, placed, scripts: () => run?.count ?? 0 };
+  (window as unknown as { __clay: unknown }).__clay = { camera: cam, placed, scripts: () => run?.count ?? 0, sky: () => w.own };
 }
 const EMPTY = { settings: {}, blocks: {}, landmarks: {} };
 start().catch((e: unknown) => { console.error(e); failed(); say(`This game could not start: ${e instanceof Error ? e.message : String(e)}`); });

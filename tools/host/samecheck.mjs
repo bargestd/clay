@@ -75,6 +75,8 @@ try {
   await same('what it is for, as it is made', 'POST', '/__projects', { body: { name: 'Aimed', targets: { web: {}, xbox: {} } } });
   for (const t of [{ dos: {} }, null, [], { web: 1 }]) await same('for what is not a target', 'POST', '/__projects', { body: { name: 'z', targets: t } });
   for (const t of [{}, { web: {}, mac: { a: 1.5 } }, { dos: {} }, []]) await same('what it is for, later', 'POST', '/__projects/aimed/targets', { body: t });
+  for (const t of [{ sky: {} }, {}, { moon: {} }, [], { sky: 1 }]) await same('the packs it has on', 'POST', '/__projects/aimed/packs', { body: t });
+  await same('and its file after', 'GET', '/__projects/aimed/clay.project.json'); await same('packs of no project', 'POST', '/__projects/none/packs', { body: {} });
   await same('of no project', 'POST', '/__projects/none/targets', { body: {} }); await same('a game for what cannot be built yet', 'POST', '/__projects/aimed/export', { body: { target: 'xbox' } });
   for (const body of ['', '{', '{"name":5}', '[]', 'x'.repeat(200)]) await same('no name', 'POST', '/__projects', { body, words: true });
   const ids = async (p) => json((await ask(p, 'GET', '/__projects')).body).map((x) => `${x.id}|${x.name}`).sort().join();

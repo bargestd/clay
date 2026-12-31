@@ -2,6 +2,7 @@
 // saying: its edits are public/edits, as they always were. Any other is a folder of its own (projects/<id>: its clay.project.json,
 // world.json and assets/), named by project.html before anything reads a file. What a browser keeps for a project (work not saved
 // yet, where the view was, where its files came from) is kept under the project's own name, so two never mix.
+import type { Packs } from './packs';
 import type { TargetId } from './targets';
 
 /** clay.project.json */
@@ -15,6 +16,8 @@ export interface ProjectFile {
   grid: [number, number];
   /** what it is built for (./targets.ts), each with only what differs there from the project; none said: the web */
   targets?: Partial<Record<TargetId, object>>;
+  /** the engine's larger systems it has turned on (./packs.ts); none said: none */
+  packs?: Packs;
   /** in an exported game: where it is looked at from as it opens, and the scripts there are */
   start?: { x: number; y: number; z: number; yaw: number; pitch: number };
 }

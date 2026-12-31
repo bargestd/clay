@@ -1,7 +1,8 @@
 // What the editor has in a project that is not the city: a sky and a sun, a floor, lights, and models placed from the engine's
-// library or brought in. A row is here once what it makes is drawn on the project's page; the engine's other tools
-// (roads, walls, plants, water) join this list as what draws them is untied from the city (docs/research/studio, step 3).
+// library or brought in, and the rows of the packs it has on (./packs.ts). A row is here once what it makes is drawn on the project's page; the
+// engine's other tools (roads, walls) join as what draws them is untied from the city (docs/research/studio, step 3).
 import type { EntityBase } from '@sculptor/core/types';
+import type { PackId } from '../../data/packs';
 import { registerAccra, setPanes } from '../accra';
 import type { EditorGame } from '../game';
 import type { Floor } from '../../render/floor';
@@ -14,19 +15,21 @@ import { lightPanel } from '../panels/lights';
 import { skyRow, sunRow } from '../panels/sky';
 import type { Items } from '../ui/panel/items';
 import { floorRow } from './floor';
+import { PACK_IN } from './packs';
 
 const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = { assets: assetsPanel, lights: lightPanel };
 const TOOLS = new Set(['select', 'move', 'rotate', 'scale', 'zoom', 'place.light', 'place.asset']);
 
-export const blankGame = (name: string, floor: Floor): EditorGame => ({
-  name, place: 'the world', city: false, plays: false, scripts: true, tools: TOOLS,
+export const blankGame = (name: string, floor: Floor, packs: ReadonlySet<PackId>): EditorGame => ({
+  name, place: 'the world', city: false, plays: false, scripts: true, tools: new Set([...TOOLS, ...[...packs].flatMap((p) => PACK_IN[p].tools ?? [])]),
   register() {
-    setPanes(PANES);
+    setPanes(Object.assign({}, PANES, ...[...packs].map((p) => PACK_IN[p].panes)) as typeof PANES);
     registerAccra(modelsModule());
     registerAccra(settingsModule(skyRow()));
     registerAccra(settingsModule(sunRow()));
     registerAccra(settingsModule(floorRow(floor)));
     registerAccra(assetsModule());
     registerAccra(lightsModule());
+    for (const p of packs) PACK_IN[p].rows();
   },
 });

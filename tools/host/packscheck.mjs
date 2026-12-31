@@ -1,0 +1,94 @@
+// The engine's packs in a project of somebody's (src/data/packs.ts), the whole way as they would do it: a new project, a pack switched on in
+// Settings, its things set and saved, the project closed and opened again, exported for the web, and the game opened from a plain web server
+// with none of Clay running. And with the pack off again: nothing of it fetched, nothing of it in the game.
+//   node tools/host/packscheck.mjs [--build] [--only=sky] [--q=low,high] [--shots=<folder>] [--headed]
+import { execFileSync, spawn } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, ''), args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
+if ('build' in args) {
+  execFileSync('cargo', ['build', '-q', '--offline', '--profile', 'native', '-p', 'clay-host'], { cwd: join(ROOT, 'wasm'), stdio: 'inherit' });
+  for (const f of ['host', 'player']) execFileSync('npx', ['vite', 'build', '--logLevel', 'error', '--config', `tools/vite.${f}.config.ts`], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+}
+const KEY = 'e'.repeat(32), wait = (ms) => new Promise((r) => setTimeout(r, ms)), PRESETS = (args.q ?? 'low,high').split(',');
+let bad = 0; const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; return ok; };
+const until = async (f, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (await f().catch(() => false)) return true; await wait(50); } return false; };
+const near = (a, b, by = 0.02) => Math.abs(a - b) <= by;
+
+/** what each pack is tried with: its code's files in the player, those of them the editor's page has under the same names, what is set in the editor, what a world must say after, what the editor and the game must have */
+const PACKS = {
+  sky: {
+    name: 'Sky and weather', code: /^(sky|lighting|volumetricSky)-/, big: /^(lighting|volumetricSky)-/, rows: ['skyBackdrop', 'clouds', 'weather', 'moon', 'stars'],
+    async set(page) { await page.evaluate(() => { const s = window.__accra.editor.store.getState(); for (const [id, d] of [['weather', { preset: 'rain' }], ['sky', { time: 0.7 }]]) s.updateEntity(id, { data: { ...s.entities[id].data, ...d } }); }); },
+    saved: (w) => w.settings.weather?.preset === 'rain' && near(w.settings.weather.rain, 0.55) && near(w.settings.clouds?.coverage ?? -1, 0.93) && w.settings.sky?.look === 'stormyEvening',
+    inEditor: (page) => page.evaluate(() => { const h = window.__accra.editor.host; return { rain: h.weather().state.rain, light: !!h.lighting, cover: h.lighting?.vsky?.system.state?.cloud.shape.coverage ?? null }; }),
+    inGame: (g) => g.evaluate(() => { const o = window.__clay.sky(); return o && { rain: o.weather().state.rain, light: !!o.lighting, cover: o.lighting?.vsky?.system.state?.cloud.shape.coverage ?? null }; }),
+    right: (s, q) => s && near(s.rain, 0.55) && s.light === (q === 'high' || q === 'ultra') && (s.cover === null) === !s.light && (s.cover === null || near(s.cover, 0.93)),
+  },
+};
+const tmp = await mkdtemp(join(tmpdir(), 'clay-packs-')), said = [];
+let host, browser, web;
+const shot = async (p, n) => { if (args.shots) { await mkdir(args.shots, { recursive: true }); await p.screenshot({ path: join(args.shots, `${n}.png`) }); } };
+setTimeout(() => { console.log('FAIL it did not end in three minutes'); host?.kill(); process.exit(1); }, 180000).unref();
+try {
+  await cp(join(ROOT, 'templates'), join(tmp, 'templates'), { recursive: true });
+  for (const d of ['icons', 'clay', 'basis']) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
+  await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
+  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
+  browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
+  const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
+  let served = ''; const gone = [];
+  web = createServer(async (q, r) => {
+    const f = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+    try { const b = await readFile(join(served, f === '/' ? 'index.html' : f)); r.writeHead(200, { 'Content-Type': f === '/' ? 'text/html' : TYPE[extname(f)] ?? 'application/octet-stream' }); r.end(b); }
+    catch { if (!f.endsWith('favicon.ico')) gone.push(f); r.writeHead(404); r.end(); }
+  });
+  await new Promise((ok) => web.listen(0, '127.0.0.1', ok));
+
+  for (const [id, k] of Object.entries(PACKS).filter(([id]) => !args.only || args.only.split(',').includes(id))) {
+    const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(15000);
+    page.on('pageerror', (e) => { errors.push(e.message); said.push(e.stack); }); page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { said.push(m.text().slice(0, 400)); if (m.type() === 'error') errors.push(m.text().slice(0, 200)); } });
+    page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+    const p = `pack-${id}`, P = join(tmp, 'projects', p), json = async (f) => JSON.parse(await readFile(join(P, f), 'utf8'));
+    const ready = () => page.waitForFunction(() => window.__accra?.editor?.open, null, { polling: 100, timeout: 40000 }), open = async (q) => { asked.length = 0; await page.goto(`${base}/project.html?p=${p}&q=${q}`); await ready(); };
+    const rows = () => page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).map((e) => e.id));
+    await page.goto(`${base}/project.html?key=${KEY}`); await page.getByLabel('Name of the new project').fill(`Pack ${id}`); await page.getByRole('button', { name: 'New project' }).click(); await page.waitForURL(/\?p=/); await ready();
+
+    // off: none of it; then on, from Settings
+    await open(PRESETS.at(-1));
+    check(!asked.some((f) => k.big.test(f.split('/').pop())) && !(await rows()).some((r) => k.rows.includes(r)), `${id}: off, nothing of it is fetched and it has no rows`);
+    const flip = async () => { await page.getByRole('button', { name: 'Clay menu' }).click(); await page.getByRole('menuitem', { name: 'Settings' }).first().click().catch(() => {}); await page.getByRole('button', { name: 'Packs' }).click(); await shot(page, `${id}-settings`); await Promise.all([page.waitForEvent('framenavigated', { timeout: 20000 }), page.getByRole('switch', { name: k.name }).click()]); await ready(); };
+    await flip(); check(id in ((await json('clay.project.json')).packs ?? {}), `${id}: switched on in Settings, it is in the project's file`);
+    check(k.rows.every((r, _, l) => l.includes(r)) && await until(async () => { const l = await rows(); return k.rows.every((r) => l.includes(r)); }), `${id}: its rows are there`);
+    await k.set(page); await wait(300); await page.keyboard.press('ControlOrMeta+s');
+    check(await until(async () => k.saved(await json('world.json')), 8000), `${id}: what is set is saved`);
+    for (const q of PRESETS) {
+      await open(q); let s; check(await until(async () => k.right(s = await k.inEditor(page), q), 12000), `${id}: opened again on ${q} (${JSON.stringify(s)})`);
+      await wait(1500); await shot(page, `${id}-editor-${q}`);
+    }
+
+    // exported, and the game by itself
+    const send = async () => { const r = await page.evaluate(async (p) => { const r = await fetch(`/__projects/${p}/export`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'web' }) }); return [r.status, await r.text()]; }, p); if (r[0] !== 200) console.log(r.join(' ')); return readdir(join(P, 'builds/web/assets')); };
+    const has = await send(); check(has.some((f) => k.code.test(f)) && id in ((await json('builds/web/project/clay.project.json')).packs ?? {}), `${id}: an exported game has its code (${has.length} files)`);
+    served = join(P, 'builds/web');
+    for (const q of PRESETS) {
+      const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = []; g.on('pageerror', (e) => { wrong.push(e.message); said.push(e.stack); }); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text().slice(0, 200)); });
+      await g.goto(`http://127.0.0.1:${web.address().port}/?q=${q}`); let s;
+      check(await until(async () => k.right(s = await k.inGame(g), q), 20000), `${id}: the game has it on ${q} (${JSON.stringify(s)})`); await wait(2500); await shot(g, `${id}-game-${q}`);
+      check(!wrong.length, `${id}: the game on ${q} says no error ${wrong.slice(0, 2)}`); await g.context().close();
+    }
+    check(!gone.length, `${id}: everything the game asks for is there ${gone.slice(0, 4)}`); gone.length = 0;
+
+    // off again: out of the game, and what was set is kept
+    await flip(); const without = await send(), world = await json('world.json');
+    check(!without.some((f) => k.code.test(f)) && !('packs' in await json('builds/web/project/clay.project.json')), `${id}: off, an exported game has none of it (${without.length} files)`);
+    check(k.saved(world), `${id}: and what was set with it is kept`); check(!errors.length, `${id}: the editor says no error ${errors.slice(0, 2)}`);
+    await page.context().close(); await rm(join(P, 'builds'), { recursive: true });
+  }
+} catch (e) { check(false, e.stack ?? String(e)); } finally { if (bad) console.log([...new Set(said)].slice(0, 8).join('\n')); await browser?.close(); host?.kill(); web?.close(); await rm(tmp, { recursive: true, force: true }); }
+console.log(bad ? `${bad} wrong` : 'ok: every pack goes the whole way'); process.exit(bad ? 1 : 0);

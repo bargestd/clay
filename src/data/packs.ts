@@ -1,0 +1,11 @@
+// The packs a project can turn on (Settings, Packs): the engine's larger systems, each fetched by the editor and by the game only where it is
+// on, and carried by an exported game only where it is on and used (wasm/clay-host/src/export.rs has the same names). What a pack draws:
+// src/player/packs/<id>.ts, for the editor and the game alike; its rows, tools and panes: src/editor/blank/packs.ts.
+export type PackId = 'sky';
+export interface Pack { id: PackId; name: string; about: string }
+export const PACKS: readonly Pack[] = [
+  { id: 'sky', name: 'Sky and weather', about: 'Clouds, stars and a moon, light that follows the hour, rain, dust, wind and lightning. Clouds and soft shadows are drawn on High and Ultra; Low and Medium have the weather under a plain sky.' },
+];
+export type Packs = Partial<Record<PackId, object>>;
+/** the ones that are on: one this Clay does not know is left alone, and out */
+export const packsOf = (p: { packs?: Packs }): Set<PackId> => new Set(PACKS.filter((k) => p.packs && Object.hasOwn(p.packs, k.id)).map((k) => k.id));

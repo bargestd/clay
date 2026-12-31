@@ -12,6 +12,7 @@ import '../code/code.css';
 import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
 import { hasBuilds, useBuilds } from '../project/builds';
+import { usePacks } from '../project/packs';
 import { Keymap, keysFound } from './Keymap';
 import { keyOf, shown } from './keys';
 import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type GraphView, type Where } from './prefs';
@@ -22,8 +23,8 @@ const PAGES = [
   { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keymap', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
   { id: 'code', name: 'Code', icon: 'fr.code' }, { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
 ];
-/** ... and of a project of its own, what it is built for */
-const pages = () => (hasBuilds() ? [...PAGES, { id: 'builds', name: 'Builds', icon: 'fr.build' }] : PAGES);
+/** ... and of a project of its own, the packs it has on and what it is built for */
+const pages = () => (hasBuilds() ? [...PAGES, { id: 'packs', name: 'Packs', icon: 'fr.many' }, { id: 'builds', name: 'Builds', icon: 'fr.build' }] : PAGES);
 
 function Seg<T extends string | number>({ name, value, options, onChange }: { name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return <span className="fr-seg" role="radiogroup" aria-label={name}>{options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</span>;
@@ -157,10 +158,17 @@ function useBuildPage(): Group[] {
   ];
 }
 
+function usePackPage(): Group[] {
+  const p = usePacks();
+  return [{ title: 'What this project can use besides', rows: p.packs.map((k) => ({ name: k.name, note: k.about, at: <Switch name={k.name} value={k.on} off={!p.sets} onChange={k.set} /> })) },
+    { title: 'What a pack costs', rows: [{ name: 'Only where it is on', note: 'A pack that is off is not fetched, and not in an exported game. A change saves the project and opens it again. What you made with a pack stays in the project while it is off', at: null }] },
+    ...(p.said ? [{ title: p.said, rows: [] }] : [])];
+}
+
 export function Settings() { return useOpenNow((s) => s.modal === 'settings') ? <Box /> : null; }
 function Box() {
   const shownPages = pages(), page = useOpenNow((s) => s.page), now = shownPages.find((p) => p.id === page) ?? PAGES[0], [q, setQ] = useState(''), w = q.toLowerCase().trim();
-  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), code: useCodePage(), builds: useBuildPage() };
+  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), code: useCodePage(), builds: useBuildPage(), packs: usePackPage() };
   // (a search looks through every page at once, and the keys)
   const found = !w ? [] : shownPages.flatMap((p) => {
     const rows = (all[p.id] ?? []).flatMap((g) => g.rows.filter((r) => `${p.name} ${g.title} ${r.name} ${r.note ?? ''}`.toLowerCase().includes(w)));

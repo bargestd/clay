@@ -3,6 +3,7 @@
 //   GET  /__projects                        the list: id, name, when it was last saved
 //   POST /__projects {name, targets?}       a new one from templates/blank, under a folder name made from its name
 //   POST /__projects/<id>/targets           what it is built for (src/data/targets.ts)
+//   POST /__projects/<id>/packs             the engine's packs it has on (src/data/packs.ts)
 //   POST /__projects/<id>/export {target, start?}   its game made, in its builds folder: clay-host does it (wasm/clay-host/src/export.rs)
 //   GET, POST, DELETE /__projects/<id>/icon.png, loading.jpg   what its game shows; 204 where there is none
 //   GET  /__projects/<id>/<file>            one of its files: clay.project.json, world.json, assets/<model>
@@ -35,6 +36,7 @@ const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promis
 const SCRIPT = /^[a-z0-9][a-z0-9-]{0,59}\.js$/, PLUGIN = /^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$/;
 const TARGETS = ['web', 'mac', 'windows', 'xbox', 'ps5'], plain = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o);
 const targets = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => TARGETS.includes(k) && plain(v))) return t; throw new Said(400, `targets are ${TARGETS.join(', ')}`); };
+const PACKS = ['sky'], packs = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => PACKS.includes(k) && plain(v))) return t; throw new Said(400, `packs are ${PACKS.join(', ')}`); };
 export function projects(root: string): Plugin {
   const DIR = `${root}/projects`;
   const list = async (): Promise<{ id: string; name: string; at: number }[]> => {
@@ -106,9 +108,10 @@ export function projects(root: string): Plugin {
       res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(text);
       return;
     }
-    if (ID.test(id) && req.method === 'POST' && (file === 'targets' || file === 'export')) {
+    if (ID.test(id) && req.method === 'POST' && ['targets', 'packs', 'export'].includes(file)) {
       const at = `${DIR}/${id}`, about = await readFile(`${at}/clay.project.json`, 'utf8').catch(() => { throw new Said(404, 'no such project'); }), j = JSON.parse((await body(req, 1e4)).toString('utf8')) as { target?: unknown; start?: unknown };
       if (file === 'targets') { await writeFile(`${at}/clay.project.json`, `${JSON.stringify({ ...JSON.parse(about) as object, targets: targets(j) }, null, 2)}\n`); res.end('ok'); return; }
+      if (file === 'packs') { await writeFile(`${at}/clay.project.json`, `${JSON.stringify({ ...JSON.parse(about) as object, packs: packs(j) }, null, 2)}\n`); res.end('ok'); return; }
       if (!TARGETS.includes(j?.target as string)) throw new Said(400, `targets are ${TARGETS.join(', ')}`);
       if (!['web', 'mac', 'windows'].includes(j.target as string)) throw new Said(501, 'Clay builds for the web, the Mac and Windows, as yet');
       const said = await new Promise<string>((ok, no) => execFile(`${root}/wasm/target/native/clay-host`, [`--root=${root}`, `--export=${at}`, `--target=${j.target as string}`, `--player=${root}/dist-player`, ...(j.start === undefined ? [] : [`--start=${JSON.stringify(j.start)}`])],
