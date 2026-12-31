@@ -64,10 +64,15 @@ pub fn drop_onto(p: &Path, onto: &str) -> io::Result<bool> {
     if sha256::hex(&fs::read(p)?) != onto { return Ok(false); }
     fs::remove_file(p).map(|_| true)
 }
+/** done with nobody saving meanwhile */
+pub fn alone<T>(f: impl FnOnce() -> T) -> T { let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner()); f() }
 /** written if the file is still the version the page read (its SHA-256, or nothing for no file): false when it is another by now */
-pub fn write_onto(p: &Path, onto: &str, bytes: &[u8]) -> io::Result<bool> {
+pub fn write_onto(p: &Path, onto: &str, bytes: &[u8]) -> io::Result<bool> { write_after(p, onto, bytes, || {}) }
+/** the same, with something done just before it is written over */
+pub fn write_after(p: &Path, onto: &str, bytes: &[u8], first: impl FnOnce()) -> io::Result<bool> {
     let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
     let now = match fs::read(p) { Ok(b) => sha256::hex(&b), Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(), Err(e) => return Err(e) };
     if now != onto { return Ok(false); }
+    first();
     whole(p, bytes).map(|_| true)
 }

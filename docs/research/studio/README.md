@@ -142,7 +142,9 @@ A Rust library with a thin program round it. It serves the editor, the project's
 - It keeps one fixed address, since a browser ties its stored data to the address.
 - **Reaching it from another machine: HTTPS in Clay itself** (Kobina, 31 Dec 2026, asked for what another company could use too), by the open library `rustls`, never encryption of our own. A small team: one machine hosts, and the invitation carries
   that machine's fingerprint. A company: the same file on its own server, with its own address and certificate. *Turned down as a requirement:* Tailscale, which every company would have to install and manage; Clay still works over it.
-  Left for step 10: company sign-in, backups, a test with many people.
+  Built 31 Dec 2026 (step 10): backups. `clay-host` keeps a project's world as it was before it is written over, every ten minutes while it is worked on, in `projects/<id>/backups`: all of the last hour, then one in ten minutes for two hours, one an hour for two days, one a day for a month, one a week for a year. A model deleted from the project is kept for as long as a kept world has it. Share, Backups: admins and owners bring one back, for everyone in the project; what is there now is kept first. They are on the same disk as the project, so they do not save it from a lost disk.
+  Many people (`manycheck.mjs`, all on one machine): 40 at four edits a second each and 100 at two all ended with the same world; an edit reached the others in 12 and 36 ms (the middle one). 150 did not work: the host takes 256 connections at once.
+  Left: company sign-in.
 - *Turned down:* Rust loaded into Electron as an add-on (a build for every system, and still a copy of the data).
 
 **Built 31 Dec 2026** (`wasm/clay-host`, no outside crates; checked by `tools/host/samecheck.mjs` and `hostcheck.mjs`). `npm run build:host` builds the editor for it, `npm run host` runs it and prints the address with its key.

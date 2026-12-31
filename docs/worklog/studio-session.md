@@ -162,3 +162,16 @@ TypeScript left: it runs people's own JavaScript and hands messages over; the wi
 Not measured: the editor's frame rate with many plugins. Not tried: a plugin's edit while two people build; a real site over the network.
 Seen, not this step's: `mergecheck` ends with six of the railway's clearances changed (`rail.made.clear`) and a station's fields in another order.
 Next: step 10.
+
+## Step 10, giving it out: backups, and many people at once
+
+- `wasm/clay-host/src/backups.rs`: the world as it was, kept before each write over it (a Save, and the room's own), thinned as it ages, brought back through the room so that everybody has it at once. For admins and owners (`for_guests`).
+- Share has a Backups tab, there also for somebody alone in a project.
+- Reused: the room's way of taking in a world file changed on the disk (`from_file`), which brings one back; `whole`; Share's rows and its two-press button.
+- Not in the dev server, which is for work on Clay itself: `samecheck` leaves the backups folder out of what it compares. The city's own world has no backups either: git has it.
+- Found and fixed: a backup made just before one is brought back was thinned out at once if another was close to it in time.
+- Proof: `backupcheck.mjs` (row `backups`), `manycheck.mjs` (row `many`), lines in `livecheck.mjs`, tests in `backups.rs`.
+- 150 people at once did not work: 256 connections are the host's limit.
+
+TypeScript left: the tab.
+Next: signing, installers and updates.

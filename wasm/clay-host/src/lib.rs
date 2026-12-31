@@ -1,6 +1,7 @@
 //! The back end of the editor as one program (docs/research/studio D2). The web's part of it is small (`http`), it
 //! listens on this machine alone, and a page of another site, or another name for this machine, is refused (`door`). Other machines come
 //! in only encrypted, and only once its owner says so (`far`): that is what its two dependencies are for.
+pub mod backups;
 pub mod door;
 pub mod far;
 pub mod files;

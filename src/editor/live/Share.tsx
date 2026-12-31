@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MENU_ITEM, type MenuItem } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
+import { project } from '../../data/project';
 import { blocksOf, FLOOR } from '../../render/floor';
+import { saveAll } from '../actions';
 import { host } from '../host';
 import { menuAt } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
@@ -11,8 +13,8 @@ import { colourOf, goTo, letters, startOver } from './over';
 import { again, ask, join, myRole, nameOf, sayNo, thingOf, useRoom, type Draft, type Note, type Person, type Role } from './room';
 import './live.css';
 
-const TABS = ['People', 'Blocks', 'Waiting', 'History'] as const;
-type Tab = typeof TABS[number];
+const TABS = ['People', 'Blocks', 'Waiting', 'History', 'Backups'] as const, ALONE: readonly Tab[] = ['People', 'Backups'];
+type Tab = 'People' | 'Blocks' | 'Waiting' | 'History' | 'Backups';
 const ROLES = { viewer: 'Viewer', builder: 'Builder', admin: 'Admin', owner: 'Owner' } as const, RANK = { viewer: 0, builder: 1, admin: 2, owner: 3 } as const;
 /** what somebody of this role may make another */
 const mayGive = (r: Role) => (Object.keys(ROLES) as Role[]).filter((k) => RANK[k] < 2 || r === 'owner').map((k) => <option key={k} value={k}>{ROLES[k]}</option>);
@@ -138,6 +140,28 @@ function History() {
   return <>{l?.length === 0 && <p>Nothing has changed hands yet.</p>}{l?.map((n, i) => <div key={i} className="lv-row"><span>{who(n.who)} {did(n)}</span><small>{ago(n.at)}</small></div>)}</>;
 }
 
+/** with its seconds: two can be made within one minute */
+const when = (t: number): string => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const size = (n: number): string => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
+/** the world as it was, kept by the host as it is saved (wasm/clay-host backups.rs): brought back for everyone in it */
+function Backups() {
+  const [l, setL] = useState<[number, number][] | null>(null), on = useRoom((s) => s.on), at = `/__projects/${project().id}/backups`;
+  const read = useCallback(() => { void fetch(at).then((r) => (r.ok ? r.json() as Promise<[number, number][]> : [])).then(setL).catch(() => setL([])); }, [at]);
+  useEffect(read, [read]);
+  const back = async (t: number) => {
+    // (what is made and not saved yet goes in first: then it is in the backup made of now)
+    await saveAll();
+    if (!useRoom.getState().on && useEditor.getState().dirty) throw new Error('what is here now could not be saved, so nothing was brought back');
+    const r = await fetch(`${at}/${t}`, { method: 'POST' });
+    if (!r.ok) throw new Error(await r.text() || `the project said ${r.status}`);
+    if (useRoom.getState().on) { read(); useEditor.getState().setStatus(`Brought back: ${when(t)}. The world as it was until now is the newest backup`); } else location.reload();
+  };
+  return <>
+    <p>{l?.length === 0 ? 'None yet. ' : ''}The world is kept as it was every ten minutes while it is worked on, and less often the older it gets. Bringing one back changes the world{on ? ' for everyone' : ''}; as it is now is kept first.</p>
+    {l?.map(([t, n]) => <div key={t} className="lv-row"><span>{when(t)}</span><small>{size(n)}</small><Sure label="Bring back" again="Yes, bring it back" run={() => void go(back(t))} /></div>)}
+  </>;
+}
+
 export function Share() {
   const s = useRoom(), [open, setOpen] = useState(false), [tab, setTab] = useState<Tab>('People'), ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (s.on) startOver(); }, [s.on]);
@@ -150,13 +174,15 @@ export function Share() {
   }, [open]);
   useEffect(() => { if (!s.on) setTab('People'); }, [s.on]);
   if (!s.can) return null;
-  const here = Object.values(s.people).filter((p) => p.here && p.id !== s.me), n = s.waiting.filter((w) => w.waits.includes(s.me)).length + s.refused, Page = { People, Blocks, Waiting, History }[tab];
+  // (backups are for those who may bring one back)
+  const tabs = (s.on ? TABS : ALONE).filter((t) => t !== 'Backups' || !s.on || RANK[myRole()] >= 2);
+  const here = Object.values(s.people).filter((p) => p.here && p.id !== s.me), n = s.waiting.filter((w) => w.waits.includes(s.me)).length + s.refused, Page = { People, Blocks, Waiting, History, Backups }[tab];
   return (
     <div ref={ref} style={{ display: 'contents' }} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
       {here.length > 0 && <span className="lv-faces">{here.slice(0, 5).map((p) => <Face key={p.id} p={p} click={() => goTo(p.id)} />)}{here.length > 5 && <small>+{here.length - 5}</small>}</span>}
       <button type="button" className={`lv-share ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} {...tipAttrs({ name: 'Share', hint: 'Who is here, who holds what, and inviting somebody' })}>Share{n > 0 && <b>{n}</b>}</button>
       {open && <div className="lv-pop" role="dialog" aria-label="Share">
-        {s.on && <div className="fr-seg" role="tablist">{TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={t === tab} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}{t === 'Waiting' && n > 0 ? ` ${n}` : ''}</button>)}</div>}
+        <div className="fr-seg" role="tablist">{tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={t === tab} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}{t === 'Waiting' && n > 0 ? ` ${n}` : ''}</button>)}</div>
         <div className="lv-in">{s.link === 'away' && s.on && <p className="bad">Cut off from the others. What you make goes up when they are back.</p>}{s.link === 'out' && <p className="bad">You were taken out of this project.</p>}<Page /></div>
       </div>}
     </div>

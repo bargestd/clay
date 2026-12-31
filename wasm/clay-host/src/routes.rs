@@ -1,8 +1,9 @@
 //! What each address does. The editor asks these of the dev server too (tools/vite.*.ts), and must not be able to tell the two
 //! apart: tools/host/samecheck.mjs asks both the same things and holds the answers and the files against each other.
+use crate::backups;
 use crate::door::Door;
 use crate::far::Far;
-use crate::files::{below, drop_onto, give, whole, write_onto};
+use crate::files::{alone, below, drop_onto, give, whole, write_after, write_onto};
 use crate::helper::Helper;
 use crate::http::{decode, Done, Req, Res};
 use crate::json::{self, quote, J};
@@ -51,6 +52,8 @@ impl Host {
             Some(&"__live") => p.get(1) == Some(&project),
             // (a script or a plugin runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts") || f.eq_ignore_ascii_case("plugins")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
+            // (and only they see what was, and bring it back)
+            Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("backups")) => p.get(1) == Some(&project) && role >= Role::Admin,
             Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
             Some(f) => !f.starts_with("__"),
             None => true,
@@ -144,20 +147,20 @@ impl Host {
         Ok(w)
     }
 
-    fn save(&self, r: &Req, file: PathBuf, right: impl Fn(&J) -> bool, what: &str) -> Said {
+    fn save(&self, r: &Req, file: PathBuf, right: impl Fn(&J) -> bool, what: &str, first: impl FnOnce()) -> Said {
         let text = std::str::from_utf8(&r.body).map_err(|e| (400, e.to_string()))?;
         if !right(&json::parse(text).map_err(|e| (400, e))?) { return no(400, what); }
-        if !write_onto(&file, r.head("x-onto").unwrap_or("?"), &r.body).map_err(|e| (500, e.to_string()))? { return no(409, "saved by somebody else since"); }
+        if !write_after(&file, r.head("x-onto").unwrap_or("?"), &r.body, first).map_err(|e| (500, e.to_string()))? { return no(409, "saved by somebody else since"); }
         Ok(Res::new(200, "ok"))
     }
     fn edits(&self, r: &Req) -> Said {
         if r.method != "POST" { return no(405, ""); }
         let list = |j: &J, k: &str| j.get(k).is_some_and(|v| v.list().is_some());
-        self.save(r, self.root.join("public/edits/city-edits.json"), |j| j.get("v").is_some_and(|v| v.is(1.0)) && list(j, "structures") && list(j, "areas"), "not city edits")
+        self.save(r, self.root.join("public/edits/city-edits.json"), |j| j.get("v").is_some_and(|v| v.is(1.0)) && list(j, "structures") && list(j, "areas"), "not city edits", || {})
     }
     fn world(&self, r: &Req) -> Said {
         if r.method != "POST" { return no(405, ""); }
-        self.save(r, self.root.join("public/edits/world.json"), is_world, "not world edits")
+        self.save(r, self.root.join("public/edits/world.json"), is_world, "not world edits", || {})
     }
 
     fn asset(&self, r: &Req) -> Said {
@@ -165,7 +168,7 @@ impl Host {
         match r.method.as_str() {
             "DELETE" => {
                 if !is_model(&name) { return no(409, ""); }
-                self.drop_model(&self.root.join("public/edits/world.json"), &dir, &name).map_err(|e| if e.0 == 500 { (404, String::new()) } else { (e.0, String::new()) })
+                self.drop_model(&self.root.join("public/edits/world.json"), &name, || fs::remove_file(dir.join(&name))).map_err(|e| if e.0 == 500 { (404, String::new()) } else { (e.0, String::new()) })
             }
             "POST" => {
                 let low = name.to_lowercase();
@@ -179,10 +182,10 @@ impl Host {
         }
     }
     /** a model's copy deleted, once the saved world no longer has it */
-    fn drop_model(&self, world: &Path, dir: &Path, name: &str) -> Said {
+    fn drop_model(&self, world: &Path, name: &str, drop: impl FnOnce() -> std::io::Result<()>) -> Said {
         let w = json::parse(&fs::read_to_string(world).map_err(io_err)?).map_err(|e| (500, e))?;
         if w.get("assetFiles").and_then(J::list).is_some_and(|l| l.iter().any(|f| f.get("file").and_then(J::str) == Some(name))) { return no(409, "the saved world has it"); }
-        fs::remove_file(dir.join(name)).map_err(io_err)?;
+        drop().map_err(io_err)?;
         Ok(Res::new(200, ""))
     }
 
@@ -204,6 +207,7 @@ impl Host {
         };
         let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
         if let Some(what @ ("scripts" | "plugins")) = rest.first().map(String::as_str) { return self.code(r, &at, what, &rest[1..]); }
+        if rest.first().is_some_and(|f| f == "backups") { return self.backups(r, &at, &rest[1..]); }
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
         if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
         if r.reads() {
@@ -212,12 +216,27 @@ impl Host {
         if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
         match r.method.as_str() {
             "POST" if file == "world.json" && self.lives.open(&at) => no(423, "this project is open together: its room saves it"),
-            "POST" if file == "world.json" => self.save(r, at.join("world.json"), is_world, "not a world"),
+            "POST" if file == "world.json" => self.save(r, at.join("world.json"), is_world, "not a world", || backups::keep(&at, false)),
             "POST" if !model.is_empty() => {
                 whole(&at.join("assets").join(model), &r.body).map_err(|e| (500, e.to_string()))?;
                 Ok(Res::json(200, format!("{{\"file\":{},\"bytes\":{}}}", quote(model), r.body.len())))
             }
-            "DELETE" if !model.is_empty() => self.drop_model(&at.join("world.json"), &at.join("assets"), model),
+            "DELETE" if !model.is_empty() => self.drop_model(&at.join("world.json"), model, || backups::drop_model(&at, model)),
+            _ => no(405, ""),
+        }
+    }
+    /** the world as it was: GET when (ms) and how large, the newest first; POST /<when> brings that one back, for everyone in it */
+    fn backups(&self, r: &Req, at: &Path, rest: &[String]) -> Said {
+        if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
+        match (r.method.as_str(), rest) {
+            ("GET" | "HEAD", []) => Ok(Res::json(200, format!("[{}]", backups::list(at).iter().map(|(t, n)| format!("[{t},{n}]")).collect::<Vec<_>>().join(","))).with("Cache-Control", "no-store")),
+            ("POST", [t]) => {
+                let Ok(t) = t.parse::<i64>() else { return no(400, "a backup is named by its time") };
+                if self.lives.open(at) { self.lives.room(at)?.bring_back(t)?; } else {
+                    alone(|| { backups::keep(at, true); whole(&at.join("world.json"), backups::take(at, t)?.as_bytes()) }).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { (404, "there is no backup of that time".into()) } else { io_err(e) })?;
+                }
+                Ok(Res::new(200, "ok"))
+            }
             _ => no(405, ""),
         }
     }

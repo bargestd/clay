@@ -72,6 +72,13 @@ try {
   const plug = (who, name, onto = '', method = 'POST') => who.ask(`/__projects/two-hands/plugins/${name}`, { method, body: method === 'POST' ? '{}' : undefined, headers: { 'x-onto': onto } }).then((r) => r.status);
   check(await plug(ama, 'ama.row/main.js') === 403 && await plug(ama, 'allowed.json') === 403 && await plug(yaw, 'allowed.json') === 403 && await plug(ama, '%2e%2e/PLUGINS/allowed.json') !== 200 && await plug(adm, 'ama.row/plugin.json') === 200 && await plug(adm, 'allowed.json') === 200, 'plugins too are put in and allowed by admins and owners alone');
   check(await (await ama.ask('/__projects/two-hands/plugins')).text() === '["ama.row"]' && await plug(ama, 'ama.row/plugin.json', sum('{}'), 'DELETE') === 403, 'and are there for everybody');
+  // backups: kept before the first write over, seen and brought back by admins and owners alone, for everyone in it
+  const back = (who, t = '', m = 'GET') => who.ask(`/__projects/two-hands/backups${t}`, { method: m }), was = boss.has;
+  await ama.edit('bk', 12); await until(() => file().assets?.some((a) => a.id === 'bk')); const l0 = await (await back(adm)).json();
+  check(l0.length >= 1 && (await back(ama)).status === 403 && (await back(ama, `/${l0[0][0]}`, 'POST')).status === 403 && (await back(adm, '/12', 'POST')).status === 404 && (await back(adm, '/..%2fworld', 'POST')).status === 400, 'the world as it was is kept, for admins and owners');
+  check((await back(adm, `/${l0[0][0]}`, 'POST')).status === 200 && await until(() => !ama.things.has('bk') && !kofi.things.has('bk')) && ama.has === kofi.has && !file().assets?.some((a) => a.id === 'bk'), 'brought back, it is what everybody has');
+  const l1 = await (await back(adm)).json(); check(l1.length > l0.length && (await back(adm, `/${l1[0][0]}`, 'POST')).status === 200 && await until(() => ama.things.has('bk')), 'and what was there before that can be brought back too');
+  await ama.do('release', { key: ama.told.map((t) => t.claim?.key).filter(Boolean).at(-1) ?? '' });
   check((await root.do('expel', { id: 'owner' })).code === 404 && (await boss.do('expel', { id: root.id })).code === 200 && (await boss.do('expel', { id: adm.id })).code === 200, 'nobody takes out whoever is at the machine itself, who can take out anybody');
 
   // claims

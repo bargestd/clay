@@ -50,7 +50,8 @@ async function same(what, method, path, o = {}) {
   if (!why && o.words && ja && strip(ja) !== strip(jb)) why = `${strip(ja)} and ${strip(jb)}`;
   const type = (r) => (r.heads['content-type'] ?? '').split(';')[0];
   if (!why && a.code === 200 && type(a) && type(a) !== type(b)) why = `${type(a)} and ${type(b)}`;
-  const [fa, fb] = await Promise.all([files(A), files(B)]);
+  // (the world as it was is kept by clay-host alone: livecheck and backupcheck prove that)
+  const kept = (o) => Object.fromEntries(Object.entries(o).filter(([f]) => !/^projects\/[^/]+\/backups\//.test(f))), [fa, fb] = (await Promise.all([files(A), files(B)])).map(kept);
   if (!why && JSON.stringify(Object.entries(fa).sort()) !== JSON.stringify(Object.entries(fb).sort())) why = `the files differ: ${[...new Set([...Object.keys(fa), ...Object.keys(fb)])].filter((f) => fa[f] !== fb[f]).join(', ')}`;
   n++;
   if (why) check(false, `${what} (${method} ${path}): ${why}`);

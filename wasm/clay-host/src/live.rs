@@ -100,17 +100,32 @@ impl Live {
             }
         }
     }
+    /** what makes the one text of a world the other */
+    fn between(old: &str, new: &str) -> Vec<clay_doc::change::Change> {
+        let Ok(p) = plain(new) else { return vec![] };
+        let (mut l, old) = (vec![], plain(old).map(|f| parse_file(&f)).ok().map(Arc::new));
+        diff(old.as_ref(), Some(&Arc::new(parse_file(&p))), &mut vec![], true, &mut l);
+        l.retain(|c| !c.path.is_empty() && !matches!(&c.path[0], clay_doc::change::Step::Key(k) if &**k == "\"savedAt\""));
+        l
+    }
+    /** the world as it was at that time, for everyone in it; as it is now is kept first */
+    pub fn bring_back(&self, at: i64) -> Result<(), (u16, String)> {
+        let mut g = self.lock();
+        self.write(&mut g);
+        if g.due.is_some() { return no(500, "the world could not be written: nothing was brought back"); }
+        crate::backups::keep(&self.dir, true);
+        let text = crate::backups::take(&self.dir, at).map_err(|e| (404, e.to_string()))?;
+        let l = Self::between(&g.file, &text);
+        if !l.is_empty() { g.room.from_file(l); g.due = Some(Instant::now()); self.write(&mut g); }
+        self.news.notify_all();
+        Ok(())
+    }
     fn write(&self, g: &mut Inside) {
         if g.due.is_none() { return; }
         let at = self.dir.join("world.json");
         // (changed on the disk by something else since: its changes are taken in, and told to everyone)
-        if let Ok(t) = std::fs::read_to_string(&at) { if t != g.file { if let Ok(p) = plain(&t) {
-            let mut l = vec![];
-            let old = plain(&g.file).map(|f| parse_file(&f)).ok().map(Arc::new);
-            diff(old.as_ref(), Some(&Arc::new(parse_file(&p))), &mut vec![], true, &mut l);
-            l.retain(|c| !c.path.is_empty() && !matches!(&c.path[0], clay_doc::change::Step::Key(k) if &**k == "\"savedAt\""));
-            if !l.is_empty() { g.room.from_file(l); }
-        } } }
+        if let Ok(t) = std::fs::read_to_string(&at) { if t != g.file { let l = Self::between(&g.file, &t); if !l.is_empty() { g.room.from_file(l); } } }
+        crate::backups::keep(&self.dir, false);
         let text = g.room.doc.go(&[], &now().to_string());
         let done = whole(&at, text.as_bytes()).and_then(|_| whole(&self.dir.join("live.json"), kept(&g.room).as_bytes()));
         match done {
