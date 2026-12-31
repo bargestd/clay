@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Build targets</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif;overflow-wrap:break-word}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;text-align:left}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+details{border-top:1px solid #303030}summary{cursor:pointer;padding:12px 0;list-style:none}summary::-webkit-details-marker{display:none}
+summary:hover b{color:#fff}.row{display:grid;grid-template-columns:28px minmax(0,1fr) 56px;gap:12px;align-items:baseline}.row b{font-weight:500}.row span{font-size:13px;color:#9a9a9a}
+.in{padding:0 0 16px 40px}.in p,.in li{font-size:14px}ul{margin:0 0 12px;padding-left:18px;color:#bdbdbd;max-width:72ch}li{margin:0 0 6px}
+code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overflow-wrap:anywhere}pre{background:#202020;border-radius:8px;padding:14px;overflow:auto;margin:0 0 14px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0 16px}th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-top:1px solid #303030;color:#bdbdbd}th{color:#9a9a9a;font-weight:500;font-size:13px}td:first-child{color:#e6e6e6}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin:14px 0}figure{margin:0}img{width:100%;border-radius:8px;display:block}figcaption{font-size:13px;color:#9a9a9a;margin-top:6px}
+#live{aspect-ratio:16/10;width:100%;border:0;border-radius:10px;background:#1c1c1c;display:block}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block;margin-bottom:2px}.q p{font-size:14px;margin-bottom:10px}.q div{display:flex;flex-wrap:wrap;gap:8px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+@media(max-width:560px){main{padding:32px 16px 60px}h1{font-size:28px}.in{padding-left:0}#live{aspect-ratio:auto;height:560px}}
+
+.t{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:14px 0}.t div{background:#222;border-radius:8px;padding:14px}.t b{display:block;font-weight:500}.t span{font-size:13px;color:#9a9a9a}.t div[data-on="1"]{background:#ececec}.t div[data-on="1"] b{color:#191919}.t div[data-on="1"] span{color:#555}
+</style></head><body><main>
+<h1>Build targets</h1>
+<p>What a Clay project can be built for, and what it takes to reach Mac, Windows, Xbox and PS5. 31 Dec 2026. Nothing here is built yet.</p>
+<p>Mac and Windows can be reached soon, with the picture we have. Xbox and PS5 need a new renderer that does not stand on a browser. That is the largest piece of work in the whole plan, so we would try one view first and decide on its numbers.</p>
+
+<h2>Try it: pick a way, see what it reaches</h2>
+<div class="bar" id="ways"></div><div class="t" id="reach" aria-live="polite"></div><div id="say"></div>
+
+<h2>What stands in the way today</h2>
+<p>Counted in our code on 31 Dec. Open a line for the detail.</p><div id="knots"></div>
+<div class="pics"><figure><img src="../../studio/page/img/city-in-mac-web-view.jpg" alt="The city from the air, drawn in the Mac's own web view"><figcaption>The city in the web view Tauri uses on a Mac. The same code runs, but that view had no WebGPU, so the sea drops to its plain version. Electron brings its own browser and keeps it.</figcaption></figure></div>
+
+<h2>What was found</h2><div id="finds"></div>
+<h2>What we would build</h2><div id="decs"></div>
+<h2>The order</h2><p>Sizes are guesses.</p><div class="wrap"><table id="plan"></table></div>
+<p>None of this costs the game a frame on any preset: a target is a line in a file and work at build time.</p>
+<h2>Not known</h2>
+<ul><li>Whether 120 fps holds in Electron for this city.</li><li>What Sony and Microsoft say of Rust, or of scripts inside a game. Their rules are under NDA.</li><li>How fast our Rust runs without a browser. It was compiled, not run.</li><li>Any licensed console game that ships with wgpu, the Rust graphics library we would try.</li></ul>
+<h2>Your calls</h2>
+<div id="qs"></div><div class="bar"><button class="go" id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+</main><script>
+const a=(t,u)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+const WAYS=[
+["Today's page in a shell","Weeks. The same code and the same picture. It stops at the desktop.",{Web:"as now",Mac:"yes",Windows:"yes, built and tried on a Windows PC","Xbox":0,"PS5":0}],
+["three.js's new renderer","Every shader is rewritten, and consoles are still not reached. Its own manual calls it experimental.",{Web:"yes",Mac:"in a shell",Windows:"in a shell","Xbox":0,"PS5":0}],
+["One renderer in Rust (wgpu)","Many months. One renderer for all, but each console needs a private part that nobody gives out.",{Web:"yes",Mac:"yes",Windows:"yes, its speed to be proved","Xbox":"with a private part","PS5":"with a private part"}],
+["A graphics layer all our own","The most work and the most control. What the largest studios have.",{Web:"one more part to write",Mac:"yes",Windows:"yes","Xbox":"with a private part","PS5":"with a private part"}]];
+const KNOTS=[
+["The drawing is written for a browser","about 40,700 lines",["Shader code in 228 files, outside the editor. The count is an estimate.","221 places change three.js's own shaders, and 117 shaders are ours."]],
+["The Rust is ready to be tried","51 of 51",["All 51 crates compile for a plain Mac, with no browser and no errors.","That is 225,792 lines: generating the city, simulation, physics. Compiled, not run."]],
+["The page is all through the game","126 files",["126 files fetch, 48 touch the page itself, 33 start workers and 10 play sound, outside the editor. Each needs another way in on a console."]],
+["A project says nothing of what it is for","0 settings",["Its file holds a name, the engine's version and the block size. There is no export either."]]];
+const FINDS=[
+["A web game cannot get onto a console",`<p>Xbox takes ${a('no more UWP games','https://learn.microsoft.com/windows/uwp/xbox-apps/frequently-asked-questions')}, the only kind that could hold a web view. We found no other way in.</p>`],
+["Xbox is the easier console",`<p>Since 2 Dec 2026 a member needs ${a('no approval of the idea first, and can build on a shop-bought Xbox','https://news.xbox.com/en-us/2026/12/02/making-easier-build-and-ship-games-xbox/')}. PS5 starts with ${a("Sony's partner programme",'https://sonyinteractive.com/en/news/blog/complimentary-development-hardware/')}, and most of its rules are private.</p>`],
+["Scripts will run slower on consoles",`<p>V8's makers say ${a('consoles forbid compiling code while a game runs','https://v8.dev/blog/jitless')}. Without it their engine was 40% to 80% slower in two tests (2019). So heavy work stays in Rust.</p>`],
+["Others needed a year or more",`<p>Figma: ${a('"a year of hard work"','https://www.figma.com/blog/figma-rendering-powered-by-webgpu/')} to add a second graphics interface. Detroit, from PS4 to PC: ${a('5 developers for 18 months','https://blog.quanticdream.com/?p=1445')}.</p>`],
+["Tauri may hold a Mac to 60",`<p>The Mac's own web view ${a('has been held near 60 fps on 120 Hz screens','https://github.com/wailsapp/wails/issues/6056')} on some systems. Electron does not use it.</p>`],
+["How others keep console code",`<p>In a private add-on, given to those the console's maker has approved: ${a('Defold','https://defold.com/2023/10/01/How-Defold-works-with-consoles/')}, ${a('SDL','https://github.com/libsdl-org/SDL/blob/main/docs/README-platforms.md')}, ${a('MonoGame','https://docs.monogame.net/articles/getting_started/preparing_for_consoles.html')}.</p>`]];
+const DECS=[
+["Targets live in the project",`<p>Picked when it is made, changed in its settings at any time. Web alone to begin with. Turned down: asking once and fixing it for good.</p><pre>"targets": { "web": {}, "mac": {},
+  "xbox": { "profiles": ["quality", "performance"] } }</pre>`],
+["Only what differs is written down",`<p>A target names its quality sets and a few changes. The engine knows the rest, such as texture formats. Turned down: a full copy of the settings for each target, which goes stale.</p>`],
+["Each target says how it stands",`<ul><li>Ready</li><li>Needs a kit installed</li><li>Needs the maker's licence</li><li>Clay cannot build this yet</li></ul><p>So Xbox and PS5 can be on the list without a false promise.</p>`],
+["Warn while editing, stop only at the build",`<p>A plugin or an asset that will not work on a chosen target says so early. Nobody is kept from working.</p>`],
+["Mac and Windows first, in Electron",`<p>Same code, same picture. Turned down: waiting for a native renderer.</p>`],
+["Console code stays private",`<p>Our repository is public and the kits are under NDA. The public code gets the name, the status and an empty socket.</p>`]];
+const PLAN=[["A","Targets in the project, and export for the web","days","A blank project opens from a plain web server"],["B","Export for Mac and Windows in the shell","a week or two","The game opens by itself, without the editor. Windows needs a Windows PC"],["C","A trial: one heavy view of the city drawn by Rust, beside today's","several weeks","Pictures laid on each other, and frame times on Mac, Windows and web. Then we decide"],["D","The renderer moved piece by piece","many months","Every view the same, no preset slower"],["E","Xbox, then PS5","unknown","Needs C, D, the makers' approval and their kits"]];
+const CALLS=[["What do we reach first?","",["Web, Mac and Windows, in the shell","Web export only","Mac and Windows only"]],
+["Do we go for a renderer without a browser?","Without it there is no Xbox and no PS5.",["Try one view, then decide on its numbers","Commit to it now","No, stay with web and desktop"]],
+["If it goes ahead, one language for all shaders?","Our water is already in WGSL, and browsers take it directly.",["WGSL","Keep GLSL and translate it","Decide after the trial"]],
+["Which console first?","",["Xbox","PS5","Neither for now"]],
+["When does the trial start?","The website and the docs are also waiting.",["After A and B","Now, before them","After the website and docs"]]];
+const $=(s)=>document.getElementById(s),fold=(n,t,s,b)=>`<details><summary class="row"><span>${n}</span><b>${t}</b><span>${s}</span></summary><div class="in">${b}</div></details>`;
+let way=0;const ways=()=>{$('ways').innerHTML=WAYS.map((w,i)=>`<button data-w="${i}" aria-pressed="${i===way}">${w[0]}</button>`).join('');$('reach').innerHTML=Object.entries(WAYS[way][2]).map(([k,v])=>`<div data-on="${v?1:0}"><b>${k}</b><span>${v||'not reached'}</span></div>`).join('');$('say').innerHTML=`<p>${WAYS[way][1]}</p>`};
+$('ways').onclick=(e)=>{const b=e.target.closest('button');if(!b)return;way=+b.dataset.w;ways();$('ways').children[way].focus()};ways();
+$('knots').innerHTML=KNOTS.map(([t,s,l],i)=>fold(i+1,t,'',`<p>${s}</p><ul>${l.map((x)=>`<li>${x}</li>`).join('')}</ul>`)).join('');
+$('finds').innerHTML=FINDS.map(([t,b],i)=>fold(i+1,t,'',b)).join('');$('decs').innerHTML=DECS.map(([t,b],i)=>fold(i+1,t,'',b)).join('');
+$('plan').innerHTML='<tr><th>Step</th><th>What</th><th>Size</th><th>Done when</th></tr>'+PLAN.map((r)=>`<tr>${r.map((c)=>`<td>${c}</td>`).join('')}</tr>`).join('');
+const got=new Map(CALLS.map((_,i)=>[i,0]));
+const draw=()=>{$('qs').innerHTML=CALLS.map(([q,w,c],i)=>`<div class="q"><b>${i+1}. ${q}</b>${w?`<p>${w}</p>`:''}<div>${c.map((x,j)=>`<button data-q="${i}" data-c="${j}" aria-pressed="${got.get(i)===j}">${x}${j===0?' (recommended)':''}</button>`).join('')}</div></div>`).join('')};draw();
+$('qs').onclick=(e)=>{const b=e.target.closest('button');if(!b)return;const q=+b.dataset.q,c=+b.dataset.c;got.get(q)===c?got.delete(q):got.set(q,c);draw();$('qs').querySelector(`[data-q="${q}"][data-c="${c}"]`).focus()};
+$('rec').onclick=()=>{CALLS.forEach((c,i)=>got.set(i,0));draw();$('out').textContent='Every recommendation taken.'};
+$('copy').onclick=async()=>{const t='Build targets, my calls:\n'+CALLS.map(([q,,c],i)=>`${i+1}. ${q} ${got.has(i)?c[got.get(i)]:'not answered'}`).join('\n');let ok=true;try{await navigator.clipboard.writeText(t)}catch{ok=false}$('out').textContent=(ok?'Copied. Paste it in the chat.\n\n':'Copy this into the chat:\n\n')+t};
+</script></body></html>

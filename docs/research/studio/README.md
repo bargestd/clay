@@ -450,7 +450,7 @@ Built 31 Dec 2026, on the Mac. The app says how much room its buttons need and t
 
 ### D14. What a project is built for
 
-Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web." **Noted, not designed.** A project says its targets in `clay.project.json`; they are picked when it is made and changed in its settings later.
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web." **Researched the same day, with sources: [docs/research/targets](../targets/README.md)** (its decisions T1 to T6 and its order stand in place of the table's last column where they differ). Five calls wait for him there. Not built. A project says its targets in `clay.project.json`; they are picked when it is made and changed in its settings later.
 
 | Target | What it stands on | What is missing |
 |---|---|---|
@@ -460,7 +460,22 @@ Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either a
 | Xbox | native Windows first | Microsoft's developer programme, its kit and a test console |
 | PS5 | the same native game | Sony's approval, its kit and SDK, a back end of the renderer for its own graphics interface. All of it under NDA, so not in a public repository |
 
-One renderer in Rust is what the last three wait for, and it is the largest piece of work in this plan. The two rows for consoles are from general knowledge and *unverified*: to be researched, with sources, before anything is decided.
+One renderer in Rust is what the last three wait for, and it is the largest piece of work in this plan. Both consoles are out of reach of a page in a shell. A trial of one view comes before any promise.
+
+### D15. Signing in without a set-up of one's own
+
+Asked by Kobina, 31 Dec 2026: everybody who uses Clay would have to make a Google client of their own, "which is clanky and we don't want to do saas. Everyone should manage their own thing. We need a way to make sign in and auth work with a self set up. What are the options?" **His call, not made yet.**
+
+| Way | Set up by a team | Set up by us, once | What to know |
+|---|---|---|---|
+| **A. The invitation is the sign-in** (built: `live.rs`) | nothing | nothing | A link lets one person in, and their Clay keeps a key. Works offline. Missing: a second computer of the same person's, and a short code to say to somebody instead of a link |
+| **B. A Google client that comes with Clay** | nothing | one free client at Google, and a home page for Clay | Google's desktop apps [cannot keep a secret](https://developers.google.com/accounts/docs/OAuth2InstalledApp), so the client may be in the app. No server of ours: each project's machine asks Google itself. Only `openid email profile`, for which [full verification is not mandatory](https://support.google.com/cloud/answer/13463073), only that of the name and logo. If Google shuts that client, it is shut for everybody: A must go on working |
+| **C. GitHub, by a code** | nothing | one free app at GitHub, with [the device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) on | It is said to [need no secret](https://redirect.github.com/octokit/auth-oauth-device.js). Good for those who program; artists often have no account |
+| **D. A company's own** (Google is built; Microsoft, Okta and the like by the same standard are not) | a client of their own | nothing | For companies whose rules ask for it |
+| **E. Passkeys** | a real address and a certificate browsers trust | nothing | [Not possible on a bare IP address](https://web.dev/articles/webauthn-rp-id), which is where most teams' machines are |
+| **F. A link by e-mail, or passwords** | a mail server; or passwords to look after | nothing | the most work for a team, and the weakest |
+
+**Recommended:** A for everybody, from the first minute, with the two missing parts built; B on top of it as a button; D kept for companies. A client shared by all is safe here because what Google signs names the certificate of the one machine it was asked for (`google.rs`, the nonce), so a dishonest project cannot use it to get into another.
 
 ## 4. The plan
 
