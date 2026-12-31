@@ -167,6 +167,49 @@ export class Grown {
 if (Symbol.dispose) Grown.prototype[Symbol.dispose] = Grown.prototype.free;
 
 /**
+ * the outline of a 256 px picture of the twig atlas (its rows from the bottom, 4 bytes a pixel), as the bake cuts a card
+ * to it (bin/treebake.rs `hull`): eight corners, x and y each
+ * @param {Uint8Array} px
+ * @returns {Float32Array}
+ */
+export function cell_outline(px) {
+    const ptr0 = passArray8ToWasm0(px, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.cell_outline(ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
+}
+
+/**
+ * One tree of somebody's own, from Eden Tree's options (ez.rs OPT_*), as the bake makes the game's (eden.rs `bake`), `height`
+ * *  metres tall, with a ready kind's leaves: its block of the twig atlas, its stem's share of a twig's picture and its
+ * *  pictures' outlines (`hulls`: the two twigs' and the clump's, eight corners each; empty: whole squares), its donor
+ * *  species (its fruit). Out as the game's model container, each part's indices moved up by `at` (the vertices already in
+ * *  that part's buffer: canopy, crownMid, crownFar, trunkMid, trunkFar), so it goes in after what is there as it is.
+ * @param {Float32Array} opts
+ * @param {number} height
+ * @param {number} share
+ * @param {number} donor
+ * @param {number} block
+ * @param {Float32Array} hulls
+ * @param {Uint32Array} at
+ * @returns {Uint8Array}
+ */
+export function grow_eden(opts, height, share, donor, block, hulls, at) {
+    const ptr0 = passArrayF32ToWasm0(opts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(hulls, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.grow_eden(ptr0, len0, height, share, donor, block, ptr1, len1, ptr2, len2);
+    var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v4;
+}
+
+/**
  * the tree at a level of detail (-1: the options as given; 0 near, 1 mid, 2 far: ez::LODS)
  * @param {Float32Array} opts
  * @param {number} lod
@@ -289,6 +332,20 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArrayF32ToWasm0(arg, malloc) {

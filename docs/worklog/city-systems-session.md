@@ -81,3 +81,43 @@ with those before them: ten views on High (streets, a fountain, the air, Labadi'
 - With the pack on, a change by somebody else in a shared project is seen when the project is opened again.
 
 TypeScript left: calls to three.js and the browser, settings, and short loops when something is edited (the quay's walls, the sea's 512 x 512 bed); none in a frame.
+
+## Trees and plants (31 Dec 2026)
+
+**Works**: the ready trees (fourteen and two palms) and 30 shrubs placed one by one or painted; each plant's kind, tone, size, crown and facing changed in its pane; trees of the project's own, made with Eden Tree's
+settings from the scene list ("My trees") or from any ready one ("Make my own from it"), grown again in about 12 ms at every change and shown on every plant of that tree. Saved in the project's `world.json`
+(a tree of one's own is its settings, not a model), opened again, exported. None of the city's `v_*.bin` is read. An exported game with plants carries 14 MB more; one with none carries nothing of it.
+
+**Reused, as it is**: `src/render/vegetation.ts` (levels, wind, shadows, culling, far pictures), the dealer in `wasm/accra-veg`, Eden Tree (`wasm/accra-trees`), `eden.bin`, `shrubs.bin`, and the city's plant tool,
+brush and pane (`src/editor/ext/plants`, `src/editor/panels/plant.tsx`). What tied them to the city is handed in: the pictures' folder and far-picture table, the ground's height, the kinds offered, and rows for trees that are not
+in `eden.bin`. **New**: `src/player/packs/plants.ts` and its worker; `grow_eden` in Rust, which grows a tree, cuts its leaf cards and makes its shadow shape and far levels as `tools/veg/treebake.mjs` does; the panes for one's own trees.
+A tree of one's own borrows the far picture of the ready one it is nearest to.
+
+**Licences**: the pictures are a copy of the game's with everything taken out that nobody cleared (`tools/veg/ownpack.py` → `public/veg/own`): coloured-leaf trees, flower heads, the orange, bananas, the coconut's second bark.
+What is left is CC BY 4.0, MIT or CC0; `CREDITS.md` goes out with every game that has them.
+
+**Cost** (exported game, 1920x1080, uncapped, one pixel read back a frame, 240 frames x 2, M3 Pro, other sessions running, load 5 to 9; the spread is about 1 ms):
+
+| | off | 40 trees | 1,200 trees in view | the same, looking away |
+|---|---|---|---|---|
+| Low | 3.0 ms | 2.1 | 3.2 | 3.1 |
+| Medium | 3.0 | 2.5 | 5.3 | 3.2 |
+| High | 3.8 | 4.3 | 6.7 | 2.7 |
+| Ultra | 2.2 | 4.0 | 8.0 | 2.1 |
+| High, with the sky | 7.0 | 7.9 | 9.8 | 6.9 |
+| Ultra, with the sky | 8.9 | 10.3 | 14.2 | 9.0 |
+
+On High a wood of 1,200 with the full sky is over the 7 ms gate and inside a 60 Hz frame. No new `Quality` field: the city's plant fields hold it. Not measured: other hardware.
+
+**Looked at**: all kinds on the four presets, with and without the sky: from above, all round, close, under the crowns, bark, far; a wood of 1,200 straight down from 25, 60 and 150 m and slantwise from 30 m (no repeat seen);
+the panes; the exported game. The city, with these files and with those before them: eight views on High, the same but for wind, clouds and trains. The dealing of the city's 5.7 million plants: 0 differ.
+
+**Open**
+- Low draws trees as round crowns on a stick and shrubs as they are, as in the city.
+- Shadows near a low tree show its simple shadow shape, as in the city; shrubs throw none.
+- Ash is in its yellow autumn leaves: the only picture we have of it.
+- The first plants show 3 to 6 s after a project is opened on High (unpacking the pictures), 0.4 s on Low.
+- No fallen leaves, hedges, grass or planted areas in a project.
+- With the pack on, a change by somebody else in a shared project is seen when the project is opened again.
+
+TypeScript left: calls to three.js and the browser, settings, and the short loops that hand rows to Rust when something is edited; none in a frame.

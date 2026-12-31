@@ -11,7 +11,8 @@
 //   src/veg/treeimp.gen.ts     the model each layer was baked from and its sphere, the grid and cell
 // Run it after tools/veg/treebake.mjs (the models must be the ones in eden.bin):
 //   node tools/veg/impbake.mjs [--n=8] [--cell=64] [--levels=6] [--only=0,5] [--out=DIR] (only: a few models; out:
-//   everything written to DIR, the generated table too, the game's files untouched)
+//   everything written to DIR, the generated table too, the game's files untouched) [--plain] (the coconut without its
+//   second bark: the Plants pack's, tools/veg/ownpack.py)
 import { writeFile, rm, mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -56,6 +57,7 @@ try {
   page.on('console', (m) => { if (m.type() === 'error') console.log('  console error:', m.text().slice(0, 300)); });
   await page.goto(`${base}tools/veg/plants.html?subject=game:0`);
   await page.waitForFunction(() => window.__plantsReady === true, null, { timeout: 180000 });
+  if (args.plain) await page.evaluate(() => window.__plainBark());
   const models = only ?? await page.evaluate(() => window.__impModels());
   const N = models.length, info = [], colFiles = [], nrmFiles = [], visFiles = [];
   const t0 = Date.now();

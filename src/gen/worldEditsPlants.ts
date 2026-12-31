@@ -20,7 +20,7 @@ import { blockEditsOf } from './worldEdits';
 export interface BlockPlants { removed?: string[]; added?: PlantEdit[]; areas?: VegArea[] }
 
 /** numbers a plant, an area, a row of leaves (edits.rs ADD, AREA, LV), and a bed (BED) */
-const ADD = 12, AREA = 15;
+const ADD = 13, AREA = 15;
 export const LEAF_BED = 16;
 const MASK_B = (VEG_MASK_N * VEG_MASK_N) / 8;
 
@@ -67,7 +67,7 @@ export function applyPlantEdits(kit: PlantsKit, v: VegChunk | null, pe: BlockPla
   };
   const added = pe.added ?? [], areas = pe.areas ?? [];
   const a = new Float64Array(added.length * ADD), z = new Float64Array(areas.length * AREA), masks = new Uint8Array(areas.length * MASK_B);
-  added.forEach((p, i) => a.set([p.x, p.y, p.sp, p.k, p.w ?? 4, p.h ?? 1, p.tone ?? 0, p.bend === undefined ? -1 : Math.max(0, p.bend), p.yaw ?? NaN, p.kind ?? -1, p.id?.includes(',') ? 1 : 0, leaves(p.leaves)], i * ADD));
+  added.forEach((p, i) => a.set([p.x, p.y, p.sp, p.k, p.w ?? 4, p.h ?? 1, p.tone ?? 0, p.bend === undefined ? -1 : Math.max(0, p.bend), p.yaw ?? NaN, p.kind ?? -1, p.id?.includes(',') ? 1 : 0, leaves(p.leaves), p.tree === undefined ? -1 : kit.kinds.indexOf(p.tree)], i * ADD));
   areas.forEach((r, i) => {
     z.set([r.density, r.k[0], r.k[1], r.seed, r.clear ? 1 : 0, leaves(r.leaves), r.mix.length, ...r.mix.slice(0, 8)], i * AREA);
     const s = atob(r.mask);

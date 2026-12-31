@@ -282,6 +282,7 @@ export function registerAccraIcons(): void {
   registerIcon('structure', Bridge);
   registerIcon('area', MapPin);
   registerIcon('plant', TreePine);
+  registerIcon('tree', TreePine);
   registerIcon('landmark', Landmark);
   registerIcon('mallshop', Store);
   registerIcon('streetlife', Car);

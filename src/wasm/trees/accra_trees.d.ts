@@ -30,6 +30,21 @@ export class Grown {
 }
 
 /**
+ * the outline of a 256 px picture of the twig atlas (its rows from the bottom, 4 bytes a pixel), as the bake cuts a card
+ * to it (bin/treebake.rs `hull`): eight corners, x and y each
+ */
+export function cell_outline(px: Uint8Array): Float32Array;
+
+/**
+ * One tree of somebody's own, from Eden Tree's options (ez.rs OPT_*), as the bake makes the game's (eden.rs `bake`), `height`
+ * *  metres tall, with a ready kind's leaves: its block of the twig atlas, its stem's share of a twig's picture and its
+ * *  pictures' outlines (`hulls`: the two twigs' and the clump's, eight corners each; empty: whole squares), its donor
+ * *  species (its fruit). Out as the game's model container, each part's indices moved up by `at` (the vertices already in
+ * *  that part's buffer: canopy, crownMid, crownFar, trunkMid, trunkFar), so it goes in after what is there as it is.
+ */
+export function grow_eden(opts: Float32Array, height: number, share: number, donor: number, block: number, hulls: Float32Array, at: Uint32Array): Uint8Array;
+
+/**
  * the tree at a level of detail (-1: the options as given; 0 near, 1 mid, 2 far: ez::LODS)
  */
 export function grow_ez(opts: Float32Array, lod: number): Grown;
@@ -57,6 +72,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_grown_free: (a: number, b: number) => void;
+    readonly cell_outline: (a: number, b: number) => [number, number];
+    readonly grow_eden: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly grow_ez: (a: number, b: number, c: number) => number;
     readonly grow_palm: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly grown_bark_across: (a: number) => [number, number];
@@ -79,8 +96,8 @@ export interface InitOutput {
     readonly palm_defaults: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

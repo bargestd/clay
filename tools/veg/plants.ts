@@ -1127,5 +1127,7 @@ async function bakeGameImpostor(a: number, n = 8, cell = 64, levels = 6): Promis
 /** the models the impostors are baked from (src/veg/treeimp.gen.ts): every one, a layer each (12 Dec 2026: a tree far
  *  off is its own model's picture, not its kind's) */
 (window as unknown as { __impModels: () => number[] }).__impModels = () => VEG_TREE_MODELS.map((_, i) => i);
+/** the coconut's second bark off, for the pictures the Plants pack carries (its source is not cleared: ATTRIBUTION.md) */
+(window as unknown as { __plainBark: () => Promise<void> }).__plainBark = async () => { const v = await vegOf(); VEG_TREE_MODELS.forEach((m, i) => { if (m.bark2) v?.setModelRow(i, 10, [-1, 0, 1, 0.55]); }); };
 (window as unknown as { __plantsReady: boolean; __plants: unknown }).__plantsReady = true;
 (window as unknown as { __plants: unknown }).__plants = { ...api, renderer, camera, controls, scene };

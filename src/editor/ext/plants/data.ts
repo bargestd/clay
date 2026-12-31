@@ -5,6 +5,7 @@ import { parseKey } from '../../modules/blocks';
 import { onForgetBlock } from '../../blockData';
 import type { BlockPlants, PlantsRequest, PlantsResponse } from '../../../workers/editorPlants.worker';
 import { VEG_Q } from '../../../veg/species';
+import { choices } from './choice';
 
 let worker: Worker | null = null;
 let nextId = 1;
@@ -28,6 +29,8 @@ function ask(m: Omit<PlantsRequest, 'id'>): Promise<PlantsResponse> {
 export function blockPlants(key: string): Promise<BlockPlants | null> {
   let p = plants.get(key);
   if (p) return p;
+  // (a project has only what is planted in it)
+  if (choices()) return Promise.resolve(null);
   const [ci, cj] = parseKey(key), h = host(), per = h.frame.chunksPerPack;
   const file = `veg/v_${Math.floor(ci / per)}_${Math.floor(cj / per)}.bin`;
   p = ask({ type: 'plants', dataRoot: h.dataRoot, file, ci, cj, centre: h.frame.chunkCentre(ci, cj), size: h.frame.chunk })

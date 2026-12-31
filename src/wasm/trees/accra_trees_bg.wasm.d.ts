@@ -2,6 +2,8 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_grown_free: (a: number, b: number) => void;
+export const cell_outline: (a: number, b: number) => [number, number];
+export const grow_eden: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
 export const grow_ez: (a: number, b: number, c: number) => number;
 export const grow_palm: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const grown_bark_across: (a: number) => [number, number];
@@ -24,6 +26,6 @@ export const lod_table: () => [number, number];
 export const palm_defaults: (a: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
-export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_start: () => void;

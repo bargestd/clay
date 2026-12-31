@@ -42,9 +42,27 @@ const PACKS = {
     inEditor: (page) => page.evaluate(() => WATER(window.__accra.editor.host.scene)), inGame: (g) => g.evaluate(() => WATER(window.__clay.scene)),
     right: (s, q) => s && s.lakes === 1 && s.sea && (q === 'high' || q === 'ultra' ? s.rivers === 0 && s.real : s.rivers === 1 && s.basins && !s.real),
   },
+  plants: {
+    name: 'Trees and plants', code: /^(plants|vegetation|veg|vegTex|accra_trees|accra_veg|eden|ownKinds)[.-]/, big: /^(vegetation|accra_trees|ownKinds)[.-]/, rows: ['g:placed-plants', 'g:own-trees'],
+    // (a palm put down, a patch of trees painted, and a tree made from the ready oak, its seed and height changed)
+    async set(page) {
+      const S = (f, a) => page.evaluate(f, a);
+      await S(() => window.__accra.editor.host.cam.set({ x: 0, y: 40, z: 60, yaw: 0, pitch: -0.7 })); await wait(400);
+      await S(() => window.__accra.editor.store.getState().setTool('place.plant')); await page.locator('.to-field select').first().selectOption({ label: 'Coconut palm' }); await page.mouse.click(520, 420); await wait(300);
+      await S(() => window.__accra.editor.store.getState().setTool('paint.plant')); await page.locator('.to-field select').first().selectOption({ label: 'Mixed trees' });
+      await page.mouse.move(800, 420); await page.mouse.down(); await page.mouse.move(900, 440, { steps: 6 }); await page.mouse.up(); await S(() => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.select(['g:own-trees']); });
+      await page.getByRole('button', { name: 'From oak' }).click(); await until(() => S(() => Object.values(window.__accra.editor.store.getState().entities).some((e) => e.id.startsWith('tree:'))));
+      await S(() => { const s = window.__accra.editor.store.getState(), e = Object.values(s.entities).find((e) => e.id.startsWith('tree:')); s.updateEntity(e.id, { data: { ...e.data, metres: 9, opts: { ...e.data.opts, seed: 4321 } } }); });
+    },
+    saved: (w) => { const a = Object.values(w.blocks).flatMap((b) => b.plants?.added ?? []); return w.trees?.length === 1 && w.trees[0].opts.seed === 4321 && w.trees[0].metres === 9 && a.some((p) => p.sp === 6) && a.some((p) => p.tree === `own:${w.trees[0].id}`) && a.filter((p) => p.tree && !p.tree.startsWith('own:')).length > 2; },
+    inEditor: (page) => page.evaluate(() => PLANTS(window.__accra.editor.host.veg(), window.__accra.editor.host.scene)), inGame: (g) => g.evaluate(() => PLANTS(window.__clay.plants()?.veg, window.__clay.scene)),
+    right: (s, q) => !!s && s.ready && s.chunks >= 1 && s.own > 0 && (q === 'low' || s.drawn > 0),
+  },
 };
 /** what of the Water pack a scene has (put into every page) */
 const WATER = `window.WATER = (scene) => { const l = scene.getObjectByName('lakes'); if (!l) return null; const n = l.children.map((o) => o.name); return { lakes: n.filter((k) => k.startsWith('lake:')).length, rivers: n.filter((k) => k.startsWith('river:')).length, basins: n.includes('basins'), sea: !!scene.getObjectByName('quay')?.visible, real: performance.getEntriesByType('resource').some((r) => /\\/(fountain|gpuocean)-/.test(r.name)) }; }`;
+/** what the Plants pack has drawn: the blocks held, the own trees' models, the draws of near trees */
+const PLANTS = `window.PLANTS = (v, scene) => v && ((s) => ({ ready: v.ready, chunks: s.chunks, own: v.ownCount, drawn: (s.cards ?? 0) + (s.mid ?? 0) + (s.far ?? 0) }))(v.stats());`;
 const tmp = await mkdtemp(join(tmpdir(), 'clay-packs-')), said = [];
 let host, browser, web;
 const shot = async (p, n) => { if (args.shots) { await mkdir(args.shots, { recursive: true }); await p.screenshot({ path: join(args.shots, `${n}.png`) }); } };
@@ -52,6 +70,7 @@ setTimeout(() => { console.log('FAIL it did not end in three minutes'); host?.ki
 try {
   await cp(join(ROOT, 'templates'), join(tmp, 'templates'), { recursive: true });
   for (const d of ['icons', 'clay', 'basis', 'water/own']) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
+  await mkdir(join(tmp, 'public/veg')); await cp(join(ROOT, 'public/veg/own'), join(tmp, 'public/veg/own'), { recursive: true }); for (const f of ['eden.bin', 'shrubs.bin']) await cp(join(ROOT, 'public/veg', f), join(tmp, 'public/veg', f));
   await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
   host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
@@ -66,7 +85,7 @@ try {
   await new Promise((ok) => web.listen(0, '127.0.0.1', ok));
 
   for (const [id, k] of Object.entries(PACKS).filter(([id]) => !args.only || args.only.split(',').includes(id))) {
-    const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(15000); await page.addInitScript(WATER);
+    const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(15000); await page.addInitScript(`${WATER};${PLANTS}`);
     page.on('pageerror', (e) => { errors.push(e.message); said.push(e.stack); }); page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { said.push(m.text().slice(0, 400)); if (m.type() === 'error') errors.push(m.text().slice(0, 200)); } });
     page.on('request', (r) => asked.push(new URL(r.url()).pathname));
     const p = `pack-${id}`, P = join(tmp, 'projects', p), json = async (f) => JSON.parse(await readFile(join(P, f), 'utf8'));
@@ -82,6 +101,8 @@ try {
     check(k.rows.every((r, _, l) => l.includes(r)) && await until(async () => { const l = await rows(); return k.rows.every((r) => l.includes(r)); }), `${id}: its rows are there`);
     await k.set(page); await wait(300); await page.keyboard.press('ControlOrMeta+s');
     if (!check(await until(async () => k.saved(await json('world.json')), 6000), `${id}: what is set is saved`)) said.push(JSON.stringify(await json('world.json')).slice(0, 1500));
+    // (the editor hears a moment after the file is written that it is: left before that, it rightly offers the work again as not saved)
+    await page.getByText('Saved', { exact: true }).first().waitFor({ timeout: 8000 }); await wait(300);
     for (const q of PRESETS) {
       await open(q); let s; check(await until(async () => k.right(s = await k.inEditor(page), q), 12000), `${id}: opened again on ${q} (${JSON.stringify(s)})`);
       await wait(1500); await shot(page, `${id}-editor-${q}`);
@@ -92,7 +113,7 @@ try {
     const has = await send(); check(has.some((f) => k.code.test(f)) && id in ((await json('builds/web/project/clay.project.json')).packs ?? {}), `${id}: an exported game has its code (${has.length} files)`);
     served = join(P, 'builds/web');
     for (const q of PRESETS) {
-      const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = []; await g.addInitScript(WATER); g.on('pageerror', (e) => { wrong.push(e.message); said.push(e.stack); }); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text().slice(0, 200)); });
+      const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = []; await g.addInitScript(`${WATER};${PLANTS}`); g.on('pageerror', (e) => { wrong.push(e.message); said.push(e.stack); }); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text().slice(0, 200)); });
       await g.goto(`http://127.0.0.1:${web.address().port}/?q=${q}`); let s;
       check(await until(async () => k.right(s = await k.inGame(g), q), 20000), `${id}: the game has it on ${q} (${JSON.stringify(s)})`); await wait(2500); await shot(g, `${id}-game-${q}`);
       check(!wrong.length, `${id}: the game on ${q} says no error ${wrong.slice(0, 2)}`); await g.context().close();

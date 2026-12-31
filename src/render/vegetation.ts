@@ -1129,7 +1129,7 @@ const BLOCK_RUNS = 128;
 const stemOf = (name: string): number => (name === 'royal' ? VEG_STEM[7] : name === 'palm' ? VEG_STEM[6] : VEG_STEM[0]);
 
 /** the model table: a column a model, MT_ROWS rows (VERT_PARS uVegModel); the impostors' rows where they are baked */
-function modelTable(): Float32Array {
+function modelTable(imps: typeof VEG_IMP = VEG_IMP): Float32Array {
   const t = new Float32Array(MAX_DRAWS * MT_ROWS * 4);
   const put = (m: number, row: number, a: number, b: number, c: number, d: number) => t.set([a, b, c, d], (row * MAX_DRAWS + m) * 4);
   const H = (m: number) => VEG_TREE_GEO[VEG_TREE_MODELS[m].geo].height;
@@ -1142,9 +1142,9 @@ function modelTable(): Float32Array {
     // (its impostor: the layer baked from this model itself (12 Dec 2026), else from another of its kind scaled to this
     // one's height, its leaves' colour over the baked ones'; -1 none. Row 4's w and row 8's w: the upright cylinder
     // that holds it, half its height and its radius, the quad drawn only that large)
-    let L = VEG_IMP.findIndex((e) => e.model === i);
-    if (L < 0) L = VEG_IMP.findIndex((e) => { const b = VEG_TREE_MODELS[e.model]; return b && (m.kind >= 0 ? b.kind === m.kind : b.geo === m.geo); });
-    const e = L >= 0 ? VEG_IMP[L] : null, k = e ? H(i) / H(e.model) : 1;
+    let L = imps.findIndex((e) => e.model === i);
+    if (L < 0) L = imps.findIndex((e) => { const b = VEG_TREE_MODELS[e.model]; return b && (m.kind >= 0 ? b.kind === m.kind : b.geo === m.geo); });
+    const e = L >= 0 ? imps[L] : null, k = e ? H(i) / H(e.model) : 1;
     // (a palm's bark tint and swing: its playground preset's, src/veg/palms.gen.ts)
     const pl = m.kind < 0 ? PALM_LOOK[m.name] : undefined, bt = pl?.barkTint ?? m.barkTint;
     put(i, 4, bt[0], bt[1], bt[2], e ? e.hh * k : 0);
@@ -1191,7 +1191,14 @@ export interface VegOptions {
   layer: number;
   /** where the trees stand, for what lies under them (the roads' fallen leaves): the worker fills it, or null */
   canopy?: CanopyAtlas | null;
+  /** its pictures from another folder than the city's (the Plants pack: src/player/packs/plants.ts), and the far trees' that are in it; the old
+   *  leaf atlas, which only the city's hedges use, left out */
+  art?: { url: string; imps: typeof VEG_IMP };
 }
+
+/** a tree of somebody's own as it was grown (src/veg/own.ts, wasm/accra-trees `grow_eden`): the model number it takes, the ready model whose
+ *  leaves and bark it wears, its measures, its parts, and its leaves' and bark's own tints (linear, over the ready model's) */
+export interface OwnModel { slot: number; like: number; height: number; trunk: number; centre: readonly number[]; radii: readonly number[]; leaf: readonly number[]; bark: readonly number[]; parts: Container }
 
 /**
  * The main thread's part of the vegetation. It is WebGL and nothing else: it creates the buffers, textures and
@@ -1243,6 +1250,9 @@ export class Vegetation implements VegHost {
   /** every model's part merged (the card rung's only where it is drawn), and each geometry's stretch of its index */
   private bases: Partial<Record<Part, Base>> = {};
   private ranges: Partial<Record<Part, Uint32Array>> = {};
+  /** the parts as they came, and which stretch each model draws: its geometry's, or one of a project's own trees' (`setOwn`) */
+  private stock: { parts: Container; ranges: Partial<Record<Part, Uint32Array>> } | null = null;
+  private readonly geoOf = Uint16Array.from({ length: N_MODEL }, (_, i) => VEG_TREE_MODELS[i]?.geo ?? 0);
   /** a knocked-down tree's parts and materials (the card rung's, else the middle's) */
   private loose: { part: Part; mat: THREE.Material }[] = [];
   /** the worker (src/workers/veg.worker.ts) and the two pairs of buffers that go back and forth: one holds the lists
@@ -1317,6 +1327,7 @@ export class Vegetation implements VegHost {
 
   constructor(private readonly o: VegOptions) {
     const { q } = o;
+    if (o.art) (this.modelTex.image.data as Float32Array).set(modelTable(o.art.imps));
     // an impostor is two triangles; where it is the whole tree (no crowns on this preset) it has a trunk strip too
     this.farV = vegFarVerts(q);
     this.farPlants = 65536 / this.farV;               // (16-bit indices)
@@ -1545,7 +1556,7 @@ export class Vegetation implements VegHost {
   /** Fetch and build everything (after the city is flyable). Resolves when the layer may stream. */
   async load(): Promise<void> {
     const { o } = this, { q, renderer } = o;
-    const base = new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href;
+    const base = new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href, art = o.art?.url ?? base, imps = o.art?.imps ?? VEG_IMP, hedges = !o.art;
     // (a stretch of this function between two awaits is one task on the main thread: the longest of each kind is kept)
     let lapT = performance.now();
     const lap = (name: string) => { const t = performance.now(); this.loadMs[name] = +Math.max(this.loadMs[name] ?? 0, t - lapT).toFixed(2); lapT = t; };
@@ -1553,7 +1564,7 @@ export class Vegetation implements VegHost {
     try {
       const cards = q.vegCardPx > 0, crowns = q.vegCrownPx > 0, nrm = q.preset === 'high' || q.preset === 'ultra';
       // (the impostors: where crowns load the textures, and once they are baked for these models)
-      const imp = crowns && VEG_IMP.length ? q.vegImpostor : 0;
+      const imp = crowns && imps.length ? q.vegImpostor : 0;
       // ---- the worker: the selector, and the textures on their way while the models come. A rung's cap is for every
       // model's trees on it together, the fade bands' room in it
       const capCard = cards ? Math.ceil(q.vegCardMax * 1.35) + 8 : 0;
@@ -1577,7 +1588,7 @@ export class Vegetation implements VegHost {
         const tex = new Worker(new URL('../workers/vegTex.worker.ts', import.meta.url), { type: 'module', name: 'vegTex' });
         tex.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
         tex.onerror = (e) => { console.error('vegetation textures worker', e.message); this.failed = true; this.wake?.(); };
-        tex.postMessage({ type: 'textures', base, leaf: crowns, leafN: nrm && cards, twig: crowns, twigN: nrm && cards, twigDiv: cards ? 0 : 1, bark: crowns, barkN: crowns && nrm, shrub: shrubs, shrubPx: q.shrubTexPx, shrubFar: q.shrubFarLeaves } satisfies VegRequest);
+        tex.postMessage({ type: 'textures', base: art, leaf: crowns && hedges, leafN: nrm && cards && hedges, twig: crowns, twigN: nrm && cards, twigDiv: cards ? 0 : 1, bark: crowns, barkN: crowns && nrm, shrub: shrubs, shrubPx: q.shrubTexPx, shrubFar: q.shrubFarLeaves } satisfies VegRequest);
       }
       const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'eden.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
       const ready = await this.got('ready');
@@ -1602,7 +1613,7 @@ export class Vegetation implements VegHost {
       if (models) {
         const c = models.container;
         // ---- textures: the twig atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
-        const tex = await this.textures({ leaf: true, leafN: nrm && cards, twig: true, twigN: nrm && cards, bark: true, barkN: nrm, shrub: shrubs, imp: imp > 0, aniso: q.texAniso }, frame);
+        const tex = await this.textures({ leaf: hedges, leafN: nrm && cards && hedges, twig: true, twigN: nrm && cards, bark: true, barkN: nrm, shrub: shrubs, imp: imp > 0, aniso: q.texAniso }, frame);
         // (the impostors: the far material draws them from here on, the ellipsoid until then)
         if (tex.imp && this.farMat) {
           const U = this.farMat.uniforms;
@@ -1640,6 +1651,7 @@ export class Vegetation implements VegHost {
         const clodOff = new THREE.Vector4(1e6, 1, -1.3, 0);
         const shrubClod = new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), shrubTwo = !!shrubModels && !!tex.shrub && q.vegPrepass > 1;
         // ---- every model's parts, merged: the near ones only where the card rung is drawn
+        this.stock = { parts: c, ranges: this.ranges };
         for (const part of PARTS) {
           if (!cards && (part === 'canopy' || part === 'trunkMid')) continue;
           this.bases[part] = basePart(c, part, part.startsWith('trunk') ? 'trunk' : 'cards');
@@ -1951,7 +1963,7 @@ export class Vegetation implements VegHost {
     let imp: { col: THREE.Texture; nrm: THREE.Texture; vis: THREE.Texture } | null = null;
     if (want.imp) {
       try {
-        const at = new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href;
+        const at = this.o.art?.url ?? new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href;
         const k = await loadKtx2(renderer, [`${at}timp_col.ktx2`, `${at}timp_nrm.ktx2`, `${at}timp_vis.ktx2`], { color: [false, false, false], aniso: 1 });
         const [col, nrm, vis] = k.textures as THREE.CompressedArrayTexture[];
         for (const t of [col, nrm, vis]) {
@@ -2092,6 +2104,54 @@ export class Vegetation implements VegHost {
   setModelRow(model: number, row: number, v: readonly number[]): void {
     (this.modelTex.image.data as Float32Array).set(v.slice(0, 4), (row * MAX_DRAWS + model) * 4);
     this.modelTex.needsUpdate = true;
+  }
+
+  /** the vertices each part already has, for what is grown to go in after them (wasm/accra-trees `grow_eden` `at`) */
+  get partVerts(): number[] { return PARTS.map((p) => (this.stock && this.bases[p] ? this.stock.parts.i16(`${p}_pos`).length / 4 : 0)); }
+
+  ownCount = 0;
+  /** A project's own trees (src/veg/own.ts), all of them, each in the place of a model that no plant there is dealt: their measures and looks in
+   *  the model table, their parts after the ready models' in the same buffers, so they are drawn in the same draws. The chunks are to be added
+   *  again after it (their plants' heights are others). Of an edit, never of the frame loop */
+  setOwn(own: readonly OwnModel[]): void {
+    this.ownCount = own.length;
+    const t = modelTable(this.o.art?.imps), at = (m: number, r: number): number => (r * MAX_DRAWS + m) * 4, heights = new Float32Array(N_MODEL).fill(10);
+    VEG_TREE_MODELS.forEach((m, i) => { heights[i] = VEG_TREE_GEO[m.geo].height; this.geoOf[i] = m.geo; });
+    own.forEach((o, i) => {
+      for (let r = 0; r < MT_ROWS; r++) t.copyWithin(at(o.slot, r), at(o.like, r), at(o.like, r) + 4);
+      t.set([o.height, o.trunk], at(o.slot, 0)); t.set(o.centre, at(o.slot, 1)); t.set(o.radii, at(o.slot, 2));
+      for (let k = 0; k < 3; k++) { t[at(o.slot, 6) + k] *= o.leaf[k]; t[at(o.slot, 4) + k] *= o.bark[k]; }
+      // (no picture of it is baked: far off it is its crown's ellipsoid, as every tree is on Low)
+      t[at(o.slot, 6) + 3] = -1;
+      heights[o.slot] = o.height; this.geoOf[o.slot] = VEG_TREE_GEO.length + i;
+    });
+    (this.modelTex.image.data as Float32Array).set(t); this.modelTex.needsUpdate = true;
+    this.worker?.postMessage({ type: 'heights', heights } satisfies VegRequest);
+    const { stock } = this; if (!stock) return;
+    for (const part of PARTS) {
+      if (!this.bases[part]) continue;
+      const all = [stock.parts, ...own.map((o) => o.parts)], cards = !part.startsWith('trunk'), made = new Map<string, Float32Array | Int16Array | Int8Array | Uint8Array | Uint32Array>();
+      const join = <A extends Float32Array | Int16Array | Int8Array | Uint8Array | Uint32Array>(k: string, make: (n: number) => A, read: (c: Container) => ArrayLike<number>): number[] => {
+        const l = all.map(read), out = make(l.reduce((n, a) => n + a.length, 0)), from: number[] = []; let n = 0;
+        for (const a of l) { out.set(a, n); from.push(n); n += a.length; }
+        made.set(`${part}_${k}`, out); return from;
+      };
+      join('pos', (n) => new Int16Array(n), (c) => c.i16(`${part}_pos`)); join('nrm', (n) => new Int8Array(n), (c) => c.i8(`${part}_nrm`)); join('uv', (n) => new Float32Array(n), (c) => c.f32(`${part}_uv`));
+      if (cards) { join('card', (n) => new Int16Array(n), (c) => c.i16(`${part}_card`)); join('leaf', (n) => new Uint8Array(n), (c) => c.u8(`${part}_leaf`)); } else join('ao', (n) => new Uint8Array(n), (c) => c.u8(`${part}_ao`));
+      const idx = (c: Container): Uint32Array | Uint16Array => (c.dtype(`${part}_idx`) === 'u32' ? c.u32(`${part}_idx`) : c.u16(`${part}_idx`)), from = join('idx', (n) => new Uint32Array(n), idx);
+      const get = (k: string): never => made.get(k) as never, base = basePart({ i16: get, i8: get, u8: get, u16: get, f32: get, u32: get, dtype: () => 'u32' } as unknown as Container, part, cards ? 'cards' : 'trunk');
+      this.bases[part] = base;
+      this.ranges = { ...this.ranges, [part]: Uint32Array.from([...stock.ranges[part]!, ...own.flatMap((o, i) => [from[i + 1], idx(o.parts).length])]) };
+      for (const L of this.leaders) {
+        if (L.part !== part) continue;
+        const was = L.mesh.geometry, g = new THREE.InstancedBufferGeometry();
+        for (const k in base.attrs) g.setAttribute(k, base.attrs[k]);
+        g.setIndex(base.index); g.instanceCount = 0; g.boundingSphere = FAR_SPHERE;
+        L.mesh.geometry = g; L.type = (this.o.renderer.getContext() as WebGL2RenderingContext).UNSIGNED_INT; L.bytes = 4; L.mesh.visible = false; was.dispose();
+      }
+    }
+    // (what was in view is drawn from the old numbers until the worker's next answer: nothing, for that moment)
+    this.dirty = true;
   }
 
   /** Every frame, before the render: the light, the time and the size of a pixel for the shaders, and a word to the
@@ -2283,7 +2343,7 @@ export class Vegetation implements VegHost {
         const d = this.rd[L.rung], R = this.ranges[L.part]!;
         let tris = 0;
         for (let k = 0; k < d.n; k++) {
-          const g = VEG_TREE_MODELS[d.model[k]].geo;
+          const g = this.geoOf[d.model[k]];
           L.offsets[k] = R[g * 2] * L.bytes; L.counts[k] = R[g * 2 + 1];
           tris += (R[g * 2 + 1] / 3) * d.inst[k];
         }

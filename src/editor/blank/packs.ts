@@ -1,5 +1,6 @@
 // A pack's rows, tools and panes in a project's editor, put in only where the project has the pack on (src/data/packs.ts). The city's own
 // modules, as they are: a pack's drawing is src/player/packs/<id>.ts, which hands the editor what they ask the host for (./open.ts).
+import { createElement } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import type { PackId } from '../../data/packs';
 import { registerAccra } from '../accra';
@@ -7,6 +8,16 @@ import { lakesModule, lakesPanel } from '../modules/lakes';
 import { riversModule } from '../modules/rivers';
 import { settingsModule } from '../modules/settings';
 import { waterFeaturesModule } from '../modules/waterFeatures';
+import { newTree, ownTreesModule } from '../modules/ownTrees';
+import { ownTreePanel } from '../panels/ownTree';
+import { plantsPanel } from '../panels/plant';
+import { setChoices, take } from '../ext/plants/choice';
+import { plantsModule } from '../ext/plants/module';
+import { paintTool } from '../ext/plants/paint';
+import { PlantBar, usePlantItems } from '../ext/plants/ui';
+import { addAssetSection, addStrokeTool, addToolBar, addToolButton } from '../extensions';
+import { host } from '../host';
+import { plantsOf } from '../../veg/own';
 import { openSeaRow } from '../panels/openSea';
 import { riverPanel } from '../panels/river';
 import { waterFeaturePanel } from '../panels/waterFeature';
@@ -25,5 +36,16 @@ export const PACK_IN: Record<PackId, PackIn> = {
     // (the lakes before the sea: both are water, and a row is its kind's first module's; the sea's one row is found by its name)
     rows() { registerAccra(lakesModule()); registerAccra(settingsModule(openSeaRow())); registerAccra(riversModule()); registerAccra(waterFeaturesModule()); },
     tools: ['place.water', 'spline.river', 'place.waterfeature'], panes: { lakes: lakesPanel, rivers: riverPanel, waterfeatures: waterFeaturePanel },
+  },
+  plants: {
+    rows() {
+      setChoices(() => plantsOf(host().worldEdits.data.trees)); take(0);
+      registerAccra(ownTreesModule()); registerAccra(plantsModule());
+      addAssetSection({ order: 0, title: 'Plants', useItems: () => [...usePlantItems(), { id: 'plant-new', name: 'A tree of your own', cat: 'Plants', icon: 'g:tree', words: 'eden tree make new', place: () => { void newTree(); return false; } }] });
+      addToolButton({ id: 'place.plant', icon: 'place.plant', name: 'Place a plant', hint: 'the kind in Assets' });
+      addToolButton({ id: 'paint.plant', icon: 'paint.plant', name: 'Paint plants', hint: 'drag on the ground, Shift-drag takes them out' });
+      addToolBar('place.plant', () => createElement(PlantBar)); addToolBar('paint.plant', () => createElement(PlantBar, { paint: true })); addStrokeTool('paint.plant', paintTool);
+    },
+    tools: ['place.plant', 'paint.plant'], panes: { plants: plantsPanel, trees: ownTreePanel },
   },
 };

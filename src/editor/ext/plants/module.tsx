@@ -24,6 +24,8 @@ import { SHRUB_MODEL_INFO } from '../../../veg/shrubs.gen';
 import { parseKey } from '../../modules/blocks';
 import { plantGrid } from './data';
 import { keepShown } from '../../shown';
+import { treeByName } from '../../../veg/own';
+import { choiceOf, choices } from './choice';
 
 export { PLACED };
 export const SPECIES_NAMES = ['Street tree (neem)', 'Park tree', 'Umbrella crown (flamboyant)', 'Small tree (mango)', 'Casuarina', 'Shrub', 'Coconut palm', 'Royal palm'];
@@ -36,6 +38,8 @@ const packId = (key: string, qx: number, qy: number) => `plant:${key}:${qx},${qy
 export interface Rec { x: number; y: number; sp: number; k: number; w: number; h: number; tone: number; bend?: number; yaw?: number;
   /** a shrub's kind (src/veg/shrubs.ts), when set (otherwise its own: the pack's, or one where it stands gives) */
   kind?: number;
+  /** a tree's own kind by name, in a project (src/veg/own.ts); none: dealt */
+  tree?: string;
   /** the leaves lying under it and falling from it, when it has them (src/veg/fallen.ts) */
   leaves?: PlantLeaves;
   /** placed by hand: its tree dealt by its tone as set, not the city's colours (src/veg/dealt.ts vegDealCity) */
@@ -50,7 +54,7 @@ function crown(r: Rec, ground: number, h = 0): { c: THREE.Vector3; r: number; to
     return { c: new THREE.Vector3(r.x, ground + m.centre[1] * f * ht, -r.y), r: Math.max(Math.max(m.radii[0], m.radii[2]) * f * wd, 0.4), top: ground + m.height * f * ht };
   }
   // (a tree: the model and scale the chunk builder deals it, src/veg/dealt.ts; its height all in them)
-  const { geo: info, scale: s } = vegTreeAt(r.sp, r.tone, r.x, r.y, h, r.k, r.h, !!r.placed), wd = VEG_WD0 + r.w * VEG_WDSTEP;
+  const { geo: info, scale: s } = r.tree ? treeByName(r.tree, r.sp, r.k, r.h) : vegTreeAt(r.sp, r.tone, r.x, r.y, h, r.k, r.h, !!r.placed), wd = VEG_WD0 + r.w * VEG_WDSTEP;
   const rad = Math.max(info.radii[0], info.radii[2]) * s * wd;
   const cy = info.centre[1] * s, top = info.height * s;
   // (the bend as src/render/vegetation.ts vegBend makes it: the trunk an arc, the crown on its end, turned with it)
@@ -75,7 +79,7 @@ function hashIn(key: string, x: number, y: number, qx?: number, qy?: number): nu
 export const recOf = (e: EntityBase): Rec => {
   const w = worldOf(e);
   const opt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-  return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw), kind: opt(e.data.kind), leaves: e.data.leaves as PlantLeaves | undefined, placed: !!e.data.placed };
+  return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw), kind: opt(e.data.kind), tree: e.data.tree as string | undefined, leaves: e.data.leaves as PlantLeaves | undefined, placed: !!e.data.placed };
 };
 
 /** the hash a plant's own facing and bend come from: its place in its chunk's grid (the pack's, or where it stands) */
@@ -90,10 +94,10 @@ export function hashOf(e: EntityBase, r: Rec): number {
 export function plantEntity(id: string, key: string | null, r: Rec, extra: Record<string, unknown>, visible = true): EntityBase {
   const g = host().terrain.heightAt(r.x, r.y);
   return entity({
-    id, name: `${SPECIES_NAMES[r.sp] ?? 'Plant'}${extra.qx !== undefined ? ` ${String(extra.qx)},${String(extra.qy)}` : ''}`, kind: 'plant',
+    id, name: choices() ? choiceOf(r)?.name ?? 'Plant' : `${SPECIES_NAMES[r.sp] ?? 'Plant'}${extra.qx !== undefined ? ` ${String(extra.qx)},${String(extra.qy)}` : ''}`, kind: 'plant',
     parentId: key && useEditor.getState().entities[`block:${key}:plants`] ? `block:${key}:plants` : PLACED,
     position: [r.x, g, -r.y], visible,
-    data: { block: key, sp: r.sp, k: r.k, w: r.w, hc: r.h, tone: r.tone, ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.leaves ? { leaves: r.leaves } : {}), ...extra },
+    data: { block: key, sp: r.sp, k: r.k, w: r.w, hc: r.h, tone: r.tone, ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.tree ? { tree: r.tree } : {}), ...(r.leaves ? { leaves: r.leaves } : {}), ...extra },
   });
 }
 
@@ -137,7 +141,7 @@ function writeEdit(e: EntityBase, gone = false): void {
   const id = fromPack ? `${String(e.data.qx)},${String(e.data.qy)}` : e.id;
   let added = (had?.added ?? []).filter((a) => a.id !== id);
   const rec: PlantEdit = { id, x: +r.x.toFixed(2), y: +r.y.toFixed(2), sp: r.sp, k: r.k, w: r.w, h: r.h, tone: r.tone,
-    ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.leaves ? { leaves: r.leaves } : {}) };
+    ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.tree ? { tree: r.tree } : {}), ...(r.leaves ? { leaves: r.leaves } : {}) };
   if (fromPack) {
     const o = e.data.o as number[];
     const same = !gone && shown(e) && Math.abs(r.x - Number(e.data.ox)) < 0.05 && Math.abs(r.y - Number(e.data.oy)) < 0.05
@@ -231,7 +235,10 @@ export function plantsModule(): AccraModule {
     title: 'Plants',
     kind: 'plant',
     seed() {
-      return [entity({ id: PLACED, name: 'Placed plants', kind: 'group', data: { undeletable: true } })];
+      const g = entity({ id: PLACED, name: 'Placed plants', kind: 'group', data: { undeletable: true } });
+      // (a project's are all placed by hand, and there from the start; the city's come with their block)
+      return choices() ? [g, ...Object.entries(host().worldEdits.data.blocks).flatMap(([key, b]) => (b.plants?.added ?? []).filter((a) => a.id).map((a) => plantEntity(a.id!, key,
+        { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind, tree: a.tree }, { placed: true, saved: true })))] : [g];
     },
     apply(e, prev) {
       // materialised as the data and the saved edits have it: nothing to write (a pack plant materialised hidden was
@@ -260,8 +267,8 @@ export function plantsModule(): AccraModule {
     createEntity(pos) {
       const t = useTools.getState();
       const x = pos[0], y = -pos[2];
-      const key = blockAt(x, y);
-      return plantEntity(nextId('plant'), key, { x, y, sp: t.plantSpecies, k: t.plantSize, w: 4, h: 1, tone: 0, bend: t.plantBend >= 0 ? t.plantBend : undefined }, { placed: true });
+      const key = blockAt(x, y), c = choices()?.[Math.max(0, t.plantSpecies)];
+      return plantEntity(nextId('plant'), key, { x, y, sp: c?.sp ?? t.plantSpecies, ...(c && { tree: c.tree, kind: c.kind }), k: t.plantSize, w: 4, h: 1, tone: 0, bend: t.plantBend >= 0 ? t.plantBend : undefined }, { placed: true });
     },
     // (not while the City's Trees and plants are hidden from the view)
     contextMenu: { hitTest: (p) => (cityShown('trees') ? plantHit(p) : null), provider: () => null },

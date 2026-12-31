@@ -36,6 +36,8 @@ export type VegRequest =
   /** a chunk's plants as the generator's worker made them (src/gen/vegetation.ts), handed on untouched */
   | { type: 'add'; key: number; ox: number; oz: number; inst: Float32Array; prm: Uint8Array; cells: Uint16Array }
   | { type: 'remove'; key: number }
+  /** the tree models' heights are others (a project's own trees: src/veg/own.ts), for the chunks added from now on */
+  | { type: 'heights'; heights: Float32Array }
   /** `f` and `b`: the travelling buffers (the camera in f's head; with the hiding on, its view's depths go back at the
    *  place f[60] names); `runs`: time that many passes instead of one */
   | { type: 'select'; id: number; f: Float32Array; b: Uint8Array; runs: number }

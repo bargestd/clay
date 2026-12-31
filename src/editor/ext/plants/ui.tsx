@@ -9,10 +9,16 @@ import { useTools } from '../../tools';
 import { armTool } from '../../toolAvailability';
 import type { BrowseItem } from '../../frame/browse';
 import { SPECIES_NAMES } from './module';
+import { choices, take } from './choice';
 import { VEG_BEND_MAX, VEG_BEND_STEP } from '../../../veg/species';
 
 export function usePlantItems(): BrowseItem[] {
   const tool = useEditor((s) => s.activeTool), kind = useTools((s) => s.plantSpecies);
+  const own = choices();
+  if (own) return own.map((c, i): BrowseItem => ({
+    id: `plant:${i}`, name: c.name, cat: 'Plants', words: c.group, icon: c.group === 'Palms' ? 'g:palm' : c.group === 'Shrubs' ? 'place.plant' : 'g:tree', on: (tool === 'place.plant' || tool === 'paint.plant') && kind === i,
+    place: () => { take(i); return tool === 'paint.plant' || armTool('place.plant', 'Place Plant'); },
+  }));
   return SPECIES_NAMES.map((n, i): BrowseItem => ({
     id: `plant:${i}`, name: n, cat: 'Plants', icon: i > 5 ? 'g:palm' : i === 5 ? 'place.plant' : 'g:tree', on: (tool === 'place.plant' || tool === 'paint.plant') && kind === i,
     // (with the plant brush in hand, the brush goes on with this kind)
@@ -24,15 +30,15 @@ export function usePlantItems(): BrowseItem[] {
 export function PlantBar({ paint }: { paint?: boolean }) {
   const t = useTools();
   const brush = useEditor((s) => s.brush);
-  const setBrush = useEditor((s) => s.setBrush);
+  const setBrush = useEditor((s) => s.setBrush), own = choices();
   return (
     <>
       <span className="to-name">{paint ? 'paint plants' : 'plant'}</span>
       <label className="to-field">
-        <span>Species</span>
-        <select value={t.plantSpecies} onChange={(e) => t.set({ plantSpecies: +e.target.value })}>
-          {SPECIES_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-          {paint && <option value={-1}>Mixed (as the city's)</option>}
+        <span>{own ? 'Plant' : 'Species'}</span>
+        <select value={t.plantSpecies} onChange={(e) => (own ? take(+e.target.value) : t.set({ plantSpecies: +e.target.value }))}>
+          {(own?.map((c) => c.name) ?? SPECIES_NAMES).map((n, i) => <option key={i} value={i}>{n}</option>)}
+          {paint && <option value={-1}>{own ? 'Mixed trees' : 'Mixed (as the city\'s)'}</option>}
         </select>
       </label>
       <label className="to-field"><span>Size</span><RangeSlider value={t.plantSize} min={0} max={31} step={1} onChange={(v) => t.set({ plantSize: v })} size="sm" showValue={false} /><b>{t.plantSize}</b></label>

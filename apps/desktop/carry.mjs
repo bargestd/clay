@@ -41,6 +41,8 @@ export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   for (const d of ['icons', 'basis', 'clay']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
   // (the Water pack's sea: src/render/water/openSea.ts)
   cpSync(join(TREE, 'public/water/own'), join(to, 'public/water/own'), { recursive: true });
+  // (the Trees and plants pack: src/player/packs/plants.ts)
+  for (const f of ['own', 'eden.bin', 'shrubs.bin']) cpSync(join(TREE, 'public/veg', f), join(to, 'public/veg', f), { recursive: true });
   // (what the library's own things are drawn with: src/render/kit/material.ts)
   for (const f of KIT) cpSync(join(TREE, 'public/textures', f), join(to, 'public/textures', f));
   for (const f of ['LICENSE', 'ATTRIBUTION.md']) cpSync(join(TREE, f), join(to, f));

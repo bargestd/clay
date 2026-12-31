@@ -11,6 +11,7 @@ import { blockAt } from '../../modules/blocks';
 import { blockPlants, loadedPlants } from './data';
 import { plantEntity } from './module';
 import type { StrokeTool } from '../../extensions';
+import { choices, MIXED } from './choice';
 
 /** the city's own mix, for the Mixed choice: street, park, umbrella, small, casuarina, shrub, palm */
 const MIX = [0.3, 0.2, 0.1, 0.2, 0.05, 0.1, 0.05];
@@ -33,6 +34,15 @@ function species(): number {
   return 0;
 }
 
+/** a project's: the plant in hand, or one of the mix at its own size; `by` is how much larger or smaller than usual */
+function ofList(by: number): { sp: number; tree?: string; kind?: number; k: number; tone: number } | null {
+  const l = choices(), t = useTools.getState();
+  if (!l) return null;
+  const mix = t.plantSpecies < 0 ? l.filter((c) => MIXED.includes(c.id)) : [], c = mix.length ? mix[Math.floor(rand() * mix.length)] : l[t.plantSpecies] ?? l[0];
+  // (a tree's first four tones are its greens; a shrub's are its own colours)
+  return { sp: c.sp, tree: c.tree, kind: c.kind, k: Math.max(0, Math.min(31, (mix.length ? c.k : t.plantSize) + by)), tone: Math.floor(rand() * (c.kind !== undefined ? 8 : 3)) };
+}
+
 /** one dab of the brush at (x, y) local metres */
 function dab(x: number, y: number): void {
   const s = useEditor.getState();
@@ -49,7 +59,8 @@ function dab(x: number, y: number): void {
     const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * r;
     const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
     if (near(px, py)) continue;
-    const e = plantEntity(nextId('plant'), blockAt(px, py), {
+    const own = ofList(Math.round((rand() - 0.5) * 4));
+    const e = plantEntity(nextId('plant'), blockAt(px, py), own ? { x: px, y: py, w: 2 + Math.floor(rand() * 5), h: Math.floor(rand() * 4), ...own } : {
       x: px, y: py, sp: species(), k: Math.max(0, Math.min(31, t.plantSize + Math.round((rand() - 0.5) * 4))),
       w: 2 + Math.floor(rand() * 5), h: Math.floor(rand() * 4), tone: rand() < 0.85 ? Math.floor(rand() * 3) : 3 + Math.floor(rand() * 5),
     }, { placed: true });

@@ -146,7 +146,7 @@ const colourPool = (list: readonly (readonly [number, number, number])[], key: s
 export let vegCityTone = 0;
 
 /** the size of kind `k` in look row `look` nearest a plant `hp` m tall, as the record's scale (or `s` where none) */
-function sized(k: number, look: number, hp: number, s: number): number {
+export function sized(k: number, look: number, hp: number, s: number): number {
   const kind = VEG_TREE_KINDS[k], row = kind.models[Math.min(look, kind.models.length - 1)];
   let best = -1, bd = Infinity;
   for (let z = 0; z < row.length; z++) {

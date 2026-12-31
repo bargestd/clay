@@ -6,8 +6,9 @@ use crate::plants::{bend_of, hash32, imul, shrub_kind_of, third_byte, Plants, CE
 use wasm_bindgen::prelude::*;
 
 /// f64s a placed plant: x, y, species, size, width, height, tone, bend (-1 none), yaw (NaN none), kind (-1 none),
-/// one of the pipeline's (1), its leaves (a row of `leaves`; -1 the trees' default, -2 none)
-const ADD: usize = 12;
+/// one of the pipeline's (1), its leaves (a row of `leaves`; -1 the trees' default, -2 none), a tree's own kind (-1: dealt
+/// by its species)
+const ADD: usize = 13;
 /// f64s an area: plants a hectare, size classes from and to, seed, clears (1), its leaves (-1 none), weights, the weights (8)
 const AREA: usize = 15;
 /// floats a row of leaves: cover, a minute, spread, heap, green, dry, rot, how far plants differ (0..1), leaf (-1 the
@@ -18,7 +19,7 @@ const MASK_N: i32 = 100;
 const MASK_B: usize = 1250;
 
 #[derive(Clone, Copy)]
-struct P { x: f64, y: f64, sp: u32, k: u32, w: u32, h: u32, tone: u32, bend: f64, yaw: f64, kind: i32, city: bool, lv: i32 }
+struct P { x: f64, y: f64, sp: u32, k: u32, w: u32, h: u32, tone: u32, bend: f64, yaw: f64, kind: i32, city: bool, lv: i32, tree: i32 }
 
 /// what an edit leaves: the added plants to be stood on the ground, and the beds
 #[wasm_bindgen]
@@ -61,7 +62,7 @@ fn scatter(a: &[f64], mask: &[u8], c0: f64, c1: f64, size: f64, density: f64, ou
         if density < 1.0 && (h2 & 1023) as f64 / 1024.0 > density { continue; }
         let x = (gi as f64 + 0.15 + 0.7 * ((h & 1023) as f64 / 1023.0)) * s; let y = (gj as f64 + 0.15 + 0.7 * (((h >> 10) & 1023) as f64 / 1023.0)) * s; let o = mask_at(x - x0, y - y0, size); if o < 0 || !bit(mask, o) { continue; }
         let mut r = ((h2 >> 10) & 1023) as f64 / 1024.0 * tot; let mut sp = 0; while sp + 1 < n { r -= mix[sp].max(0.0); if r < 0.0 { break; } sp += 1; }
-        let t = h >> 27; out.push(P { x, y, sp: sp as u32, k: k0 + (h2 >> 20) % (k1 - k0 + 1), w: 2 + (h >> 20) % 5, h: (h >> 25) & 3, tone: if t < 27 { t % 3 } else { 3 + t % 5 }, bend: -1.0, yaw: f64::NAN, kind: -1, city: false, lv: a[5] as i32 }); } } }
+        let t = h >> 27; out.push(P { x, y, sp: sp as u32, k: k0 + (h2 >> 20) % (k1 - k0 + 1), w: 2 + (h >> 20) % 5, h: (h >> 25) & 3, tone: if t < 27 { t % 3 } else { 3 + t % 5 }, bend: -1.0, yaw: f64::NAN, kind: -1, city: false, lv: a[5] as i32, tree: -1 }); } } }
 
 #[wasm_bindgen]
 impl Edits {
@@ -150,7 +151,7 @@ impl Plants {
     pub fn edit(&mut self, e: &mut Edits, inst: &[f32], prm: &[u8], cells: &[u16], removed: &[i32], added: &[f64], areas: &[f64], masks: &[u8], leaves: &[f32], key: u32, c0: f64, c1: f64, size: f64, density: f64) -> u32 {
         let step = size / VEG_Q; let half = size / 2.0; let cs = size / 4.0; let mut gone = removed.to_vec(); gone.sort_unstable(); e.add.clear(); e.beds.clear(); e.off.clear(); e.n_add = 0;
         let clearing: Vec<&[u8]> = areas.chunks_exact(AREA).zip(masks.chunks_exact(MASK_B)).filter(|(a, _)| a[4] != 0.0).map(|(_, m)| m).collect();
-        let mut list: Vec<P> = added.chunks_exact(ADD).map(|a| P { x: a[0], y: a[1], sp: a[2] as u32, k: a[3] as u32, w: a[4] as u32, h: a[5] as u32, tone: a[6] as u32, bend: a[7], yaw: a[8], kind: a[9] as i32, city: a[10] != 0.0, lv: a[11] as i32 }).collect();
+        let mut list: Vec<P> = added.chunks_exact(ADD).map(|a| P { x: a[0], y: a[1], sp: a[2] as u32, k: a[3] as u32, w: a[4] as u32, h: a[5] as u32, tone: a[6] as u32, bend: a[7], yaw: a[8], kind: a[9] as i32, city: a[10] != 0.0, lv: a[11] as i32, tree: a[12] as i32 }).collect();
         for (a, m) in areas.chunks_exact(AREA).zip(masks.chunks_exact(MASK_B)) { scatter(a, m, c0, c1, size, density, &mut list); }
         let mut by: Vec<Vec<u32>> = vec![vec![]; CELLS]; let cl = |v: f64| ((v + half) / cs).floor().clamp(0.0, 3.0) as usize;
         for (i, a) in list.iter().enumerate() { let (lx, ly) = (a.x - c0, a.y - c1); if lx.abs() > half || ly.abs() > half { continue; } by[cl(ly) * 4 + cl(lx)].push(i as u32); }
@@ -164,7 +165,7 @@ impl Plants {
                 oi.extend_from_slice(&inst[o..o + 4]); op.extend_from_slice(&prm[o..o + 4]); self.cells[c] += 1; }
             for &i in &by[c] { let a = list[i as usize]; let (lx, ly) = (a.x - c0, a.y - c1); let q = |v: f64| ((v + half) / step).floor().clamp(0.0, VEG_Q - 1.0) as i32; let (qx, qy) = (q(lx), q(ly));
                 let h = hash32(imul(qx + 1, 73856093) ^ imul(qy + 1, 19349663) ^ imul(key as i32 + 1, 83492791)); let sp = a.sp & 7; let s = self.scale[(a.k & 31) as usize]; let tree = sp != SHRUB_SP; let hp = self.species_h[sp as usize] * s * self.ht[(a.h & 3) as usize]; let mut tone = a.tone & 7;
-                let v = if !tree { s } else if a.city { let v = self.deal_city(sp, tone, a.x, a.y, h, hp, s); tone = self.tone(); v } else { self.deal(sp, tone, a.x, a.y, h, hp, s) };
+                let v = if !tree { s } else if a.tree >= 0 { self.sized(a.tree as usize, 0, hp, s) } else if a.city { let v = self.deal_city(sp, tone, a.x, a.y, h, hp, s); tone = self.tone(); v } else { self.deal(sp, tone, a.x, a.y, h, hp, s) };
                 let rec = (oi.len() / 4) as u32; oi.extend_from_slice(&[lx as f32, 0.0, (-ly) as f32, v as f32]); e.add.extend_from_slice(&[a.x, a.y, rec as f64]); e.n_add += 1;
                 let yaw = if a.yaw.is_nan() { h & 255 } else { ((a.yaw / 360.0) * 256.0 + 0.5).floor() as i32 as u32 & 255 };
                 let bits = if a.bend >= 0.0 && tree { (a.bend + 0.5).floor().min(15.0) as u32 } else if !tree { if a.kind >= 0 { a.kind as u32 & 31 } else { shrub_kind_of((hash32(h ^ 0x5bd1e995) >> 8) as f64 / 16777216.0, &self.garden) } } else { bend_of(sp, hash32(h ^ 0x27d4eb2f)) };

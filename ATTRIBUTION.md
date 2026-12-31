@@ -1101,6 +1101,11 @@ One Dark, by GitHub (https://github.com/atom/atom, MIT); Solarized Light, by Eth
 MIT); GitHub Light, by GitHub (https://github.com/primer/github-vscode-theme, MIT). Cobalt is from Kobina's own WebStorm setting; the
 licence of the scheme it began as is not known.
 
+## The trees and plants of projects that are not the city (`public/veg/own`, 31 Dec 2026)
+
+The atlases above with everything taken out that is not cleared for passing on (`tools/veg/ownpack.py`): the coloured leaves, the orange tree's, the flower heads, the coconut's second bark,
+the bananas' and plantains'. What is left is CC BY 4.0, MIT or CC0, each named in `public/veg/own/CREDITS.md`, which goes out with every exported game that has the pack.
+
 ## The station's gates, bananas, ferns, bird of paradise (30 Dec 2026)
 
 From Kobina's drive. The first four are CC BY 4.0 (creativecommons.org/licenses/by/4.0), as each file says itself.

@@ -10,12 +10,16 @@ import { COLOUR_KIND, FLAMBOYANT, VEG_CITY_SHARES, VEG_FLOWERING, VEG_SPECIES_H,
 import { leafCrowns } from './fallen';
 import { NEW_GARDEN, NEW_WILD, SHRUB_ANY, SHRUB_GARDEN } from './shrubs';
 
-export interface PlantsKit { p: Plants; e: Edits; memory: WebAssembly.Memory }
+/** `kinds`: the kinds a planted tree can be of by name (src/data/worldEdits.ts PlantEdit `tree`), in the tables' order */
+export interface PlantsKit { p: Plants; e: Edits; memory: WebAssembly.Memory; kinds: string[] }
+/** a tree of somebody's own (src/veg/own.ts): a kind of one size, drawn from the model numbered `slot` */
+export interface OwnKindRow { id: string; slot: number; height: number }
 
 /** the models a record's scale can name (wasm/accra-veg N_MODEL is 120; 128 covers `only`'s seven bits) */
 const MODELS = 128;
 
-function fill(p: Plants): void {
+/** the tables handed over (again, when a project's own trees change) */
+export function fill(p: Plants, own: readonly OwnKindRow[] = []): string[] {
   // the models: height at scale 1 (as vegModelH, past the last one too), kind, whether it flowers
   const mh = new Float64Array(MODELS), mk = new Int32Array(MODELS).fill(-1), mf = new Uint8Array(MODELS);
   for (let i = 0; i < MODELS; i++) {
@@ -23,12 +27,13 @@ function fill(p: Plants): void {
     const m = VEG_TREE_MODELS[i];
     if (m) { mk[i] = m.kind; mf[i] = m.flower > 0 ? 1 : 0; }
   }
+  own.forEach((t, i) => { mh[t.slot] = t.height; mk[t.slot] = VEG_TREE_KINDS.length + i; mf[t.slot] = 0; });
   p.set_models(mh, mk, mf);
   // the kinds: the heights their sizes span (as fits finds them), their look rows
-  const nk = VEG_TREE_KINDS.length;
+  const kinds = [...VEG_TREE_KINDS, ...own.map((t) => ({ id: t.id, metres: [t.height], models: [[t.slot]] }))], nk = kinds.length;
   const lo = new Float64Array(nk), hi = new Float64Array(nk), at = new Uint32Array(nk), looks = new Uint32Array(nk), len = new Uint32Array(nk);
   const rows: number[] = [];
-  VEG_TREE_KINDS.forEach((k, i) => {
+  kinds.forEach((k, i) => {
     let l = Infinity, h = 0;
     for (const v of k.metres) if (v > 0) { l = Math.min(l, v); h = Math.max(h, v); }
     lo[i] = l; hi[i] = h;
@@ -68,6 +73,7 @@ function fill(p: Plants): void {
   const ws = (l: readonly (readonly [number, number])[]) => Float64Array.from(l.map((x) => x[1]));
   p.set_shrubs(ks(SHRUB_ANY), ws(SHRUB_ANY), ks(NEW_WILD), ws(NEW_WILD), ks(NEW_GARDEN), ws(NEW_GARDEN));
   p.set_garden(ks(SHRUB_GARDEN), ws(SHRUB_GARDEN));
+  return kinds.map((k) => k.id);
 }
 
 let kit: Promise<PlantsKit> | null = null;
@@ -75,9 +81,9 @@ let kit: Promise<PlantsKit> | null = null;
 export function plantsKit(): Promise<PlantsKit> {
   return (kit ??= init().then((w) => {
     const p = new Plants();
-    fill(p);
+    const kinds = fill(p);
     const e = new Edits();
     e.set_crowns(...leafCrowns());
-    return { p, e, memory: w.memory };
+    return { p, e, memory: w.memory, kinds };
   }));
 }

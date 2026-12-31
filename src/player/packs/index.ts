@@ -3,4 +3,5 @@
 export const loads = {
   sky: () => import('./sky'),
   water: () => import('./water'),
+  plants: () => import('./plants'),
 };

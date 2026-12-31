@@ -128,6 +128,8 @@ export type EntityKind =
   | 'area'
   /** one plant of an isolated block, or one placed by hand */
   | 'plant'
+  /** a tree somebody made with Eden Tree, in a project (src/editor/modules/ownTrees.tsx) */
+  | 'tree'
   /** a hand-built model (src/hero/landmarks.gen.ts): the airport terminal, the stadium, Jubilee House… */
   | 'landmark'
   /** Accra Flight: a shop of Chale City Mall's, and the mall (src/editor/modules/mallShops.tsx) */

@@ -30,6 +30,7 @@ import type { SurfaceLook } from '../surface/look';
 import type { PorchEdit } from '../gen/porches';
 import type { CarportEdit } from '../gen/carports';
 import type { WaterFeatureRec } from './waterFeatures';
+import type { OwnTree } from '../veg/own';
 import type { RiverRec } from './rivers';
 import type { FuelEdit } from '../fuel/types';
 import type { GrassPatchRec, GrassRec, GrassRoadRec } from '../grass/settings';
@@ -263,6 +264,8 @@ export interface PlantEdit {
   yaw?: number;
   /** a shrub's kind (src/veg/shrubs.ts SHRUB_KINDS; none: one its place gives) */
   kind?: number;
+  /** a tree's own kind (src/veg/eden.gen.ts VEG_TREE_KINDS id, or `own:<id>`, one of world.json `trees`): none, dealt by its species */
+  tree?: string;
   leaves?: PlantLeaves;
 }
 
@@ -785,6 +788,8 @@ export interface WorldEditsData {
   /** rivers drawn with the River tool (src/data/rivers.ts: the fountain project's rivers, Kobina 12 Nov 2026), drawn by
    *  src/render/fountain/rivers.ts. The rivers drawn before it are water bodies (`water`, shape river) */
   rivers?: RiverRec[];
+  /** trees of somebody's own, made with Eden Tree in a project with the Plants pack on (src/veg/own.ts) */
+  trees?: OwnTree[];
   /** bridges as paths of nodes (src/bridges/types.ts; the city's made by tools/roads/bridgeseed.py): the road chunks
    *  build them in place of the pipeline's decks (Quality.bridgePaths) */
   bridges?: BridgeDef[];

@@ -9,10 +9,20 @@ import { Frame } from '../../geo/frame';
 import { canvasFor, floorOf, frameOf, packsIn, projectScene } from '../../player/scene';
 import { dayTime, setDayNow, sunAt } from '../../render/dayTime';
 import { EditStore } from '../../roads/edits';
+import type { PlantsPack } from '../../player/packs/plants';
+import type { EditorHost } from '../host';
+import { grownBy } from '../modules/ownTrees';
 import { openBare } from './bare';
 import { blankGame } from './game';
 import { startRoom } from '../live/room';
 import { sync } from '../plugins/store';
+
+/** what the plants' rows, tools and panes ask the host for: their drawer, and that some blocks' plants are made again */
+const plantsHost = (p: PlantsPack): Partial<EditorHost> => {
+  grownBy(p);
+  return { veg: () => p.veg, pool: { setEdits: () => { /* it reads the world itself */ } } as unknown as EditorHost['pool'],
+    streaming: { refresh: (_: unknown, x0: number, y0: number, x1: number, y1: number) => p.changed(x0, y0, x1, y1) } as unknown as EditorHost['streaming'] };
+};
 
 export async function openOn(id: string, p: ProjectFile): Promise<void> {
   openProject(id, p.name);
@@ -32,7 +42,7 @@ export async function openOn(id: string, p: ProjectFile): Promise<void> {
     async dress({ renderer, scene, camera, terrain, shared }) {
       const w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data: () => worldEdits.data, packs });
       turn = { sun: w.sun, set: w.setSun };
-      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => w.lights.join(d), own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }) }, frame: w.frame, draw: w.draw, resize: w.resize };
+      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => w.lights.join(d), own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }), ...(w.plants && plantsHost(w.plants)) }, frame: w.frame, draw: w.draw, resize: w.resize };
     },
   });
   // (the hour, laid a moment after the rows were read, would take the place of a sun set by hand)

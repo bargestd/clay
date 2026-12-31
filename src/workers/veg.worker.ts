@@ -46,7 +46,8 @@ function canopyNear(): void {
 
 function handle(m: VegRequest): void {
   if (!sel || !memory) return;
-  if (m.type === 'add') {
+  if (m.type === 'heights') sel.set_models(m.heights);
+  else if (m.type === 'add') {
     sel.add_chunk(m.key, m.ox, m.oz, m.inst, m.prm, m.cells);
     if (canopyR > 0) {
       centres.set(m.key, [m.ox, m.oz]);

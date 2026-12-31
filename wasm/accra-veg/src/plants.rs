@@ -383,7 +383,7 @@ impl Plants {
     }
 
     /// src/veg/dealt.ts sized: kind `k`'s size in look row `look` nearest `hp`, as the record's scale
-    fn sized(&self, k: usize, look: u32, hp: f64, s: f64) -> f64 {
+    pub(crate) fn sized(&self, k: usize, look: u32, hp: f64, s: f64) -> f64 {
         let looks = self.kind_looks[k];
         let len = self.kind_len[k] as usize;
         let r = (look.min(looks - 1)) as usize;
