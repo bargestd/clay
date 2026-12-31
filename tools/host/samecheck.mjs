@@ -72,9 +72,13 @@ try {
   await same('no projects', 'GET', '/__projects');
   const names = ['My World', 'My World', 'Café Ñandú!', 'Ɔdɔ Ɛyɛ', 'İstanbul Ế Å', '한국 2', '日本', '..', '  spaced  ', 'x'.repeat(60), 'x'.repeat(61), '   ', '"quoted" \\ back', '😀'.repeat(30), '😀'.repeat(31), `${'ab '.repeat(17)}cd`];
   for (const name of names) await same(`a project named ${name}`, 'POST', '/__projects', { body: { name } });
+  await same('what it is for, as it is made', 'POST', '/__projects', { body: { name: 'Aimed', targets: { web: {}, xbox: {} } } });
+  for (const t of [{ dos: {} }, null, [], { web: 1 }]) await same('for what is not a target', 'POST', '/__projects', { body: { name: 'z', targets: t } });
+  for (const t of [{}, { web: {}, mac: { a: 1.5 } }, { dos: {} }, []]) await same('what it is for, later', 'POST', '/__projects/aimed/targets', { body: t });
+  await same('of no project', 'POST', '/__projects/none/targets', { body: {} }); await same('a game for what cannot be built yet', 'POST', '/__projects/aimed/export', { body: { target: 'xbox' } });
   for (const body of ['', '{', '{"name":5}', '[]', 'x'.repeat(200)]) await same('no name', 'POST', '/__projects', { body, words: true });
   const ids = async (p) => json((await ask(p, 'GET', '/__projects')).body).map((x) => `${x.id}|${x.name}`).sort().join();
-  check(await ids(PORT) === await ids(dev.address().port) && (await ids(PORT)).split(',').length === names.length - 3, 'the same projects under the same names');
+  check(await ids(PORT) === await ids(dev.address().port) && (await ids(PORT)).split(',').length === names.length - 3 + 1, 'the same projects under the same names');
   const p = '/__projects/my-world', blank = sha(await readFile(join(B, 'projects/my-world/world.json')));
   for (const f of ['clay.project.json', 'world.json', 'nothing.json', '..%2fmy-world-2%2fworld.json', 'assets/a.glb', 'assets', '', '%zz']) for (const m of ['GET', 'HEAD']) await same('a file of it', m, `${p}/${f}`, { words: f === '%zz' });
   for (const id of ['none', '-x', 'A', '%2e%2e']) await same('no such project', 'GET', `/__projects/${id}/world.json`), await same('no such project', 'POST', `/__projects/${id}/world.json`, { body: WORLD });

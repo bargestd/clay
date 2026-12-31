@@ -1,6 +1,6 @@
 # Build targets
 
-Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). Nothing here is built.
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web. what will be needed to support mac, windows(by extension X box), ps5, natively?" Researched the same day from all four kinds of source. The interactive page: [page/index.html](page/index.html). **Step A is built** (31 Dec 2026, below); the rest is not.
 
 Reports, with a link for each claim and what could not be established: [consoles and desktops](01-consoles-and-desktops.md), [our own code, counted](02-our-own-code.md), [how engines declare and build targets](03-how-engines-do-targets.md), [drawing without a browser](04-drawing-without-a-browser.md).
 
@@ -43,6 +43,14 @@ Cost on each preset: none. A target is a choice in a file and work at build time
 | E | Xbox, then PS5 | unknown | needs C and D, the makers' approval and their kits |
 
 Sizes are guesses. C is the one to spend before promising D or E.
+
+## Step A, as built (31 Dec 2026)
+
+- **What a project is for**: ticked on the start page as it is made (web alone at first), changed in Settings, **Builds**. One table, `src/data/targets.ts`, says how each stands. Admins and owners change it.
+- **Export for the web**: Settings, Builds, **Export**; or `clay-host --export=<project>`. It writes `<project>/builds/web`: the player (`play.html`, `src/player`, 4.1 MB with none of the editor), and of the project only its name, world, scripts and the models it uses. Who is in it, its backups and its plugins stay out. The last export is replaced only when the new one is whole, and a folder that is not an export of ours is left alone.
+- It opens from any web server, in any folder of it, with no special headers; where the editor was looking when it was exported. The sky, floor, lights and scripts are the editor's own code (`src/player/scene.ts`, `src/script/stage.ts`), not a copy.
+- Proof: `tools/host/exportcheck.mjs`.
+- **Not yet**: quality sets and overrides of a target (the second half of T2: a target is kept as `{}`); a loading picture, an icon, full screen; touch buttons.
 
 ## His calls (Kobina, 31 Dec 2026)
 

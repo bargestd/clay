@@ -12,7 +12,7 @@ export interface Loaded { file: string; /** the version this is */ n: number; th
 
 export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.js$/;
 const TYPES = new Set(['number', 'text', 'yes', 'color', 'choice', 'thing']), KIND = Symbol.for('clay.kind');
-const at = (file = ''): string => `/__projects/${project().id}/scripts${file && `/${file}`}`;
+const at = (file = ''): string => `${project().root}scripts${file && `/${file}`}`;
 
 export async function listScripts(): Promise<string[]> {
   const r = await fetch(at(), { cache: 'no-store' });

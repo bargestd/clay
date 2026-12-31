@@ -12,6 +12,7 @@ import { game } from '../game';
 import { host } from '../host';
 import { Share } from '../live/Share';
 import { useRoom } from '../live/room';
+import { hasBuilds } from '../project/builds';
 import { openPlugins } from '../plugins/Plugins';
 import { PlayScripts, openScripts } from '../scripts/Scripts';
 import { reloadCanvas, useReloading } from '../reloadCanvas';
@@ -76,6 +77,7 @@ function clayMenu(): MenuSection[] {
       act('drop', 'Throw away unsaved changes', 'delete', askDrop, { disabled: s.dirty ? undefined : 'Everything is saved' }),
       act('reload', `Reload ${game().place} from its files`, 'reload', () => (game().city ? void reloadCanvas() : location.reload())),
       act('projects', 'Projects', 'load', () => location.assign(`${import.meta.env.BASE_URL}project.html`)),
+      ...(hasBuilds() ? [act('builds', 'Builds', 'fr.build', () => openModal('settings', 'builds'))] : []),
     ] },
     { id: 'app', items: [
       act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),

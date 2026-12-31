@@ -13,6 +13,7 @@ export const glyph = (d: string) => function Glyph({ size = 16, color = 'current
 export function registerFrameIcons(): void {
   for (const [k, d] of Object.entries(GLYPHS)) registerIcon(`g:${k}`, glyph(d));
   for (const [k, l] of Object.entries(DRAWN)) registerIcon(`g:${k}`, drawn(l));
+  registerIcon('fr.build', glyph('M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8'));
   registerIcon('fr.plug', glyph('M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'));
   registerIcon('sculpt.erosion', glyph(GLYPHS.erosion));
   registerIcon('place.water', Waves);

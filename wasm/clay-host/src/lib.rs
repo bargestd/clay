@@ -3,6 +3,7 @@
 //! in only encrypted, and only once its owner says so (`far`): that is what its two dependencies are for.
 pub mod backups;
 pub mod door;
+pub mod export;
 pub mod far;
 pub mod files;
 pub mod google;

@@ -450,11 +450,11 @@ Built 31 Dec 2026, on the Mac. The app says how much room its buttons need and t
 
 ### D14. What a project is built for
 
-Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web." **Researched the same day, with sources: [docs/research/targets](../targets/README.md)** (its decisions T1 to T6 and its order stand in place of the table's last column where they differ). Five calls wait for him there. Not built. A project says its targets in `clay.project.json`; they are picked when it is made and changed in its settings later.
+Asked for by Kobina, 31 Dec 2026: "a project must define build targets, either at inception or later. we already support web." **Researched the same day, with sources: [docs/research/targets](../targets/README.md)** (its decisions T1 to T6 and its order stand in place of the table's last column where they differ). His five calls are recorded there. **Its step A is built: targets in the project, and the export for the web.** A project says its targets in `clay.project.json`; they are picked when it is made and changed in its settings later.
 
 | Target | What it stands on | What is missing |
 |---|---|---|
-| Web | today's page | an export of a project as a site of its own |
+| Web | today's page | nothing: built, 31 Dec 2026 |
 | Mac, Windows, in the app's shell | Electron or Tauri round the same page, as Clay itself is | the export; a Windows PC to build and try it on; signing on both |
 | Mac, Windows, native | the Rust crates, compiled for the machine | a renderer in Rust (Metal, Direct3D 12): three.js and its GLSL need a browser. What is still TypeScript in the game, in Rust. Input, sound and files without a browser. How scripts run without a browser |
 | Xbox | native Windows first | Microsoft's developer programme, its kit and a test console |

@@ -30,6 +30,8 @@ import type { FlagRec } from './flags/flags';
 import { gamePropAt, gamePropBox, gamePropFrame, isGameProp, sendGameProps, type GamePropSinks } from './gameProps';
 
 export { drawnAsset } from './assetGeo';
+/** what a model of the library is called */
+export const nameOfAsset = (id: string): string => assetStore.get(id)?.name ?? id;
 
 interface Part { geometry: THREE.BufferGeometry; material: THREE.Material; slot: Slot }
 interface Template { parts: Part[]; box: THREE.Box3; boxA: number[]; fit: number; bytes: number; lods?: { far: number[]; parts: Part[][] }; hull?: Float32Array; craft?: CraftData; draft?: number }

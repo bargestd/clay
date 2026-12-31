@@ -2,6 +2,7 @@
 //! apart: tools/host/samecheck.mjs asks both the same things and holds the answers and the files against each other.
 use crate::backups;
 use crate::door::Door;
+use crate::export;
 use crate::far::Far;
 use crate::files::{alone, below, drop_onto, give, whole, write_after, write_onto};
 use crate::helper::Helper;
@@ -23,8 +24,9 @@ pub struct Host {
     /** the checkout, or what a desktop app carries of it: its public/, templates/ and tools/ */
     pub root: PathBuf,
     pub places: Places,
-    /** the built editor */
+    /** the built editor, and the page every exported game opens with */
     pub page: PathBuf,
+    pub player: PathBuf,
     pub door: Door,
     pub helper: Helper,
     pub lives: Lives,
@@ -57,6 +59,7 @@ impl Host {
             Some(&"__live") => p.get(1) == Some(&project),
             // (a script or a plugin runs on the machine of everybody who opens the project: admins and owners write them, the others use them)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("scripts") || f.eq_ignore_ascii_case("plugins")) => p.get(1) == Some(&project) && (r.reads() || role >= Role::Admin),
+            Some(&"__projects") if p.len() == 3 && p[2] == "targets" => p[1] == project && role >= Role::Admin,
             // (and only they see what was, and bring it back)
             Some(&"__projects") if p.get(2).is_some_and(|f| f.eq_ignore_ascii_case("backups")) => p.get(1) == Some(&project) && role >= Role::Admin,
             Some(&"__projects") => p.get(1) == Some(&project) && (r.reads() || r.method == "POST" && p.len() == 4 && role >= Role::Builder),
@@ -211,7 +214,7 @@ impl Host {
                 "POST" => {
                     let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
                     match j.get("name").and_then(J::str) {
-                        Some(n) if !n.trim().is_empty() && n.encode_utf16().count() <= 60 => self.make(dir, n.trim()),
+                        Some(n) if !n.trim().is_empty() && n.encode_utf16().count() <= 60 => self.make(dir, n.trim(), j.get("targets").map(export::targets).transpose()?),
                         _ => no(400, "a name of 1 to 60 letters"),
                     }
                 }
@@ -221,6 +224,15 @@ impl Host {
         let (file, Some(at)) = (rest.join("/"), self.places.at(id)) else { return no(404, "no such file") };
         if let Some(what @ ("scripts" | "plugins")) = rest.first().map(String::as_str) { return self.code(r, &at, what, &rest[1..]); }
         if rest.first().is_some_and(|f| f == "backups") { return self.backups(r, &at, &rest[1..]); }
+        if r.method == "POST" && matches!(file.as_str(), "targets" | "export") {
+            if !at.join("clay.project.json").is_file() { return no(404, "no such project"); }
+            let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
+            if file == "targets" { alone(|| export::aim(&at, export::targets(&j)?))?; return Ok(Res::new(200, "ok")); }
+            if j.get("target").and_then(J::str) != Some("web") { return no(501, "Clay builds for the web only, as yet"); }
+            // (what those in it have done is written first)
+            self.lives.flush();
+            return Ok(Res::json(200, export::web(&at, &self.player, &self.root, j.get("start"))?.json()));
+        }
         let model = if rest.len() == 2 && rest[0] == "assets" && is_model(&rest[1]) { rest[1].as_str() } else { "" };
         if !(file == "clay.project.json" || file == "world.json" || !model.is_empty()) { return no(404, "no such file"); }
         if r.reads() {
@@ -286,7 +298,7 @@ impl Host {
         match done { Ok(true) => Ok(Res::new(200, "ok")), Ok(false) => no(409, "changed by somebody else since"), Err(e) => Err(io_err(e)) }
     }
     /** a new project from the template, in a folder named after it */
-    fn make(&self, dir: &Path, name: &str) -> Said {
+    fn make(&self, dir: &Path, name: &str, targets: Option<J>) -> Said {
         let s = folder_name(name);
         let base = if s.is_empty() { "project" } else { &s };
         fs::create_dir_all(dir).map_err(|e| (500, e.to_string()))?;
@@ -301,6 +313,7 @@ impl Host {
                 let f = at.join("clay.project.json");
                 let J::Obj(mut o) = json::parse(&fs::read_to_string(&f).map_err(|e| e.to_string())?)? else { return Err("the template is not a project".into()) };
                 match o.iter_mut().find(|e| e.0 == "name") { Some(e) => e.1 = J::Str(name.into()), None => o.push(("name".into(), J::Str(name.into()))) }
+                if let Some(t) = &targets { o.push(("targets".into(), t.clone())); }
                 fs::write(&f, J::Obj(o).pretty() + "\n").map_err(|e| e.to_string())
             };
             if let Err(e) = fill() { let _ = fs::remove_dir_all(&at); return no(500, e); }
@@ -347,7 +360,7 @@ fn is_world(j: &J) -> bool { j.get("v").is_some_and(|v| v.is(1.0)) && ["settings
 fn word(s: &str) -> bool { !s.is_empty() && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') }
 pub fn is_id(s: &str) -> bool { word(s) && !s.starts_with('-') && s.len() <= 60 }
 fn is_model(s: &str) -> bool { s.rsplit_once('.').is_some_and(|(a, b)| word(a) && matches!(b, "glb" | "gltf")) }
-fn is_script(s: &str) -> bool { s.strip_suffix(".js").is_some_and(|n| is_id(n)) }
+pub fn is_script(s: &str) -> bool { s.strip_suffix(".js").is_some_and(|n| is_id(n)) }
 /** who.what */
 fn is_plugin(s: &str) -> bool { s.split_once('.').is_some_and(|(a, b)| [a, b].iter().all(|p| is_id(p) && p.len() <= 40)) }
 /** small letters and figures, everything else between them a dash */

@@ -25,15 +25,21 @@ export const VERSION = (() => {
   if (new Set(l).size > 1) throw new Error(`three versions of one Clay (package.json, tauri.conf.json, clay-host's Cargo.toml): ${l.join(', ')}`);
   return l[0];
 })();
+const KIT = ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2'];
 export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
   run('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.host.config.ts'], TREE);
+  run('npx', ['vite', 'build', '--logLevel', 'error', '--config', 'tools/vite.player.config.ts'], TREE);
   const cross = ARCH !== process.arch;
   run('cargo', ['build', '-q', '--profile', 'native', '-p', 'clay-host', ...(cross ? ['--target', TRIPLE] : [])], join(TREE, 'wasm'));
   rmSync(to, { recursive: true, force: true }); mkdirSync(join(to, 'public'), { recursive: true });
   cpSync(join(TREE, 'dist-editor'), join(to, 'page'), { recursive: true, filter: (f) => !f.endsWith('/index.html') });
+  // (what a project's exported game opens with: wasm/clay-host/src/export.rs)
+  cpSync(join(TREE, 'dist-player'), join(to, 'player'), { recursive: true });
   cpSync(join(TREE, 'templates'), join(to, 'templates'), { recursive: true });
   for (const d of ['icons', 'basis', 'clay']) cpSync(join(TREE, 'public', d), join(to, 'public', d), { recursive: true });
+  // (what the library's own things are drawn with: src/render/kit/material.ts)
+  for (const f of KIT) cpSync(join(TREE, 'public/textures', f), join(to, 'public/textures', f));
   for (const f of ['LICENSE', 'ATTRIBUTION.md']) cpSync(join(TREE, f), join(to, f));
   cpSync(join(TREE, 'src/editor/frame/fonts/OFL.txt'), join(to, 'LICENCE-INTER.txt'));
   cpSync(join(TREE, 'wasm/target', cross ? TRIPLE : '', 'native', exe), join(to, exe));

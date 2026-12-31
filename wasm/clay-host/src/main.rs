@@ -4,8 +4,10 @@
 //! --share: reached from other machines from the start, encrypted, by who was invited (the page has a switch for it too). --far: at what
 //! address. With a certificate of your own and the name it is for, people come in by their browser; without, by their own Clay.
 //! --app=<Clay.app> --kind=electron|tauri: the app that started it, which it brings up to date (update.rs).
+//! --export=<a project's folder>: that project made into a web game in its builds/web, and nothing else is done. --start: where it is
+//! looked at from as it opens, as {"x":…,"y":…,"z":…,"yaw":…,"pitch":…}. --player: the built player (npm run build:player).
 //! It prints the address to open. That address stays the same from start to start, since a browser ties what it keeps to it.
-use clay_host::{door::{new_key, Door}, far::{Far, Own, PORT}, helper::Helper, http::serve, live::Lives, places::Places, routes::Host, update::Update, wire::Wire};
+use clay_host::{door::{new_key, Door}, export, far::{Far, Own, PORT}, helper::Helper, http::serve, json, live::Lives, places::Places, routes::Host, update::Update, wire::Wire};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
@@ -14,12 +16,18 @@ const MOST: usize = 256;
 
 fn main() {
     let arg = |k: &str| std::env::args().skip(1).find_map(|a| a.strip_prefix(&format!("--{k}=")).map(String::from));
-    if let Some(a) = std::env::args().skip(1).find(|a| *a != "--shell" && *a != "--share" && !["root", "projects", "port", "page", "key", "far", "home", "cert", "cert-key", "name", "app", "kind"].iter().any(|k| a.starts_with(&format!("--{k}=")))) {
-        eprintln!("clay-host does not know {a}\n  clay-host [--root=<folder>] [--projects=<folder>] [--port=5280] [--page=<folder>] [--key=<key>] [--shell]\n             [--share] [--far=<address:port>] [--cert=<file> --cert-key=<file> --name=<name>] [--home=<folder>] [--app=<Clay.app> --kind=<which>]");
+    if let Some(a) = std::env::args().skip(1).find(|a| *a != "--shell" && *a != "--share" && !["root", "projects", "port", "page", "key", "far", "home", "cert", "cert-key", "name", "app", "kind", "player", "export", "start"].iter().any(|k| a.starts_with(&format!("--{k}=")))) {
+        eprintln!("clay-host does not know {a}\n  clay-host [--root=<folder>] [--projects=<folder>] [--port=5280] [--page=<folder>] [--key=<key>] [--shell]\n             [--share] [--far=<address:port>] [--cert=<file> --cert-key=<file> --name=<name>] [--home=<folder>] [--app=<Clay.app> --kind=<which>]\n  clay-host --export=<a project's folder> [--player=<folder>] [--start=<json>]");
         std::process::exit(2);
     }
     let end = |why: String| -> ! { eprintln!("clay-host: {why}"); std::process::exit(1) };
     let root = PathBuf::from(arg("root").unwrap_or(".".into())).canonicalize().unwrap_or_else(|e| end(format!("no such folder: {e}")));
+    let page = arg("page").map_or(root.join("dist-editor"), PathBuf::from);
+    let player = arg("player").map(PathBuf::from).unwrap_or_else(|| Some(page.with_file_name("player")).filter(|p| p.is_dir()).unwrap_or(root.join("dist-player")));
+    if let Some(p) = arg("export") {
+        let start = arg("start").map(|s| json::parse(&s).unwrap_or_else(|e| end(format!("--start: {e}"))));
+        match export::web(&PathBuf::from(p), &player, &root, start.as_ref()) { Ok(b) => { println!("{}", b.json()); return; } Err((_, why)) => end(why) }
+    }
     let port: u16 = arg("port").map_or(Some(5280), |p| p.parse().ok()).unwrap_or_else(|| end("the port is a number".into()));
     let key = arg("key").unwrap_or_else(new_key);
     if key.len() < 16 || !key.bytes().all(|c| c.is_ascii_alphanumeric()) { end("a key is 16 letters and figures or more".into()); }
@@ -31,7 +39,7 @@ fn main() {
     let test = std::env::var("CLAY_UPDATE_FEED").ok().zip(std::env::var("CLAY_UPDATE_KEY").ok());
     let update = Update::new(&home, arg("app").map(|a| (PathBuf::from(a), arg("kind").unwrap_or_default())), test);
     let far = Far::new(home, arg("far").unwrap_or(format!("0.0.0.0:{PORT}")), own);
-    let host = Arc::new(Host { page: arg("page").map_or(root.join("dist-editor"), PathBuf::from), places: Places::new(arg("projects").map_or(root.join("projects"), PathBuf::from)), root, door: Door { key, port }, helper: Helper::default(), lives: Lives::default(), far, update });
+    let host = Arc::new(Host { page, player, places: Places::new(arg("projects").map_or(root.join("projects"), PathBuf::from)), root, door: Door { key, port }, helper: Helper::default(), lives: Lives::default(), far, update });
     let _ = host.far.host.set(Arc::downgrade(&host));
     if std::env::args().any(|a| a == "--share") { host.far.start().unwrap_or_else(|e| end(format!("other machines: {e}"))); println!("  reached from other machines, by who is invited"); }
     if std::env::args().any(|a| a == "--shell") {

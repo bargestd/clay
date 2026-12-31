@@ -11,13 +11,13 @@ import { project } from '../../data/project';
 import type { Manifest } from '../../data/manifest';
 import type { WorldEdits } from '../../data/worldEdits';
 import { initGround } from '../../gen/groundKernel';
-import { TerrainSampler, type HeightGrid, type TerrainData } from '../../gen/terrainSampler';
-import type { Bounds, Frame } from '../../geo/frame';
+import { TerrainSampler } from '../../gen/terrainSampler';
+import type { Frame } from '../../geo/frame';
+import { flatGround, plainUniforms } from '../../player/scene';
 import type { GameLights } from '../../render/lights/gameLights';
 import type { SharedUniforms } from '../../render/materials';
 import type { Picker } from '../../render/picker';
 import type { PlacedAssets } from '../../render/placedAssets';
-import { setPlaceInit } from '../../render/placeWorker';
 import type { EditStore } from '../../roads/edits';
 import { packRoads } from '../../roads/roadIndex';
 import { measureView, viewRect } from '../../ui/viewport';
@@ -68,13 +68,7 @@ export interface Bare {
 export async function openBare(o: Bare): Promise<void> {
   const { q, frame, manifest, dataRoot, level, worldEdits, cityEdits } = o;
   await initGround();
-  const flat = (b: Bounds, res: number): HeightGrid => {
-    const w = Math.ceil((b[2] - b[0]) / res), h = Math.ceil((b[3] - b[1]) / res);
-    return { data: new Uint16Array(w * h).fill(level * 10), w, h, bounds: b, res };
-  };
-  const ground: TerrainData = { detail: flat(frame.detail, 250), ring: flat(frame.ring, 2000), hOffset: 0, hStep: 0.1 };
-  const terrain = new TerrainSampler(ground);
-  setPlaceInit(() => ({ terrain: ground, classes: null, frame: { detail: frame.detail, chunk: frame.chunk, chunksX: frame.chunksX, chunksY: frame.chunksY }, dataRoot }));
+  const terrain = new TerrainSampler(flatGround(frame, level, dataRoot));
   // (the city's roads as the editor knows them: none, and never asked for)
   roadIndex.set(packRoads({ names: [], ways: [] }));
   roadIndex.load = roadIndex.reload = () => Promise.resolve();
@@ -108,9 +102,7 @@ export async function openBare(o: Bare): Promise<void> {
   cam.set(readResume()?.pose ?? cam.viewOf(0, 0, 20, 25, 60));
 
   // (what is placed from the Assets window is drawn, by the game's own code, fetched with the first of it)
-  const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
-    uNightWin: { value: new THREE.Vector4(1, 1, 0, 0) }, uNightSize: { value: 1 }, uHaze: { value: 40000 }, uFadeR: { value: 5000 }, uWet: { value: 0 },
-    uGrass: { value: new THREE.Vector4(0, 0.4, 0, 1) } };
+  const shared = plainUniforms();
   let placed: PlacedAssets | null = null, making: Promise<PlacedAssets> | null = null, tick = 0;
   const assets = (): Promise<PlacedAssets> => (making ??= import('../../render/placedAssets').then((m) => {
     m.registerAssetFiles(worldEdits.data.assetFiles ?? []);

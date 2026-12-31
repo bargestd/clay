@@ -1,5 +1,6 @@
 // The start screen (project.html with no project named): the projects there are, the city among them, and a new one. Plain page, no
 // WebGL and no React: it is up at once.
+import { TARGETS } from '../../data/targets';
 import { platform } from '../../platform';
 import { HOLD } from '../../platform/bar';
 import './start.css';
@@ -18,6 +19,9 @@ export async function startPage(said = ''): Promise<void> {
   name.placeholder = 'Name of the new project'; name.setAttribute('aria-label', 'Name of the new project'); name.maxLength = 60;
   note.setAttribute('role', 'status');
   form.append(name, go);
+  // (what it is for: changed later in Settings, Builds)
+  const aims = el('fieldset', 'st-for'), boxes = TARGETS.map((t) => { const l = el('label'), b = el('input'); b.type = 'checkbox'; b.checked = t.id === 'web'; l.title = t.about; l.append(b, t.name); aims.append(l); return { id: t.id, b }; });
+  aims.prepend(el('legend', '', 'Built for'));
   const list = el('div', 'st-list');
   // (an invitation to a project on another machine: src/editor/live, wasm/clay-host/src/far.rs)
   const join = el('form', 'st-new st-join'), way = el('input'), enter = el('button', '', 'Join');
@@ -47,14 +51,14 @@ export async function startPage(said = ''): Promise<void> {
   // (where the window has no bar of the system's: what it is moved by)
   const bar = el('div', 'st-bar');
   for (const [k, v] of Object.entries(HOLD)) bar.setAttribute(k, v);
-  page.append(bar, head, form, ...((await platform()).can.live ? [join] : []), note, list);
+  page.append(bar, head, form, aims, ...((await platform()).can.live ? [join] : []), note, list);
   document.body.replaceChildren(page);
   const row = (title: string, sub: string, href: string): void => { const a = el('a', 'st-row'); a.href = href; a.append(el('b', '', title), el('span', '', sub)); list.append(a); };
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (!name.value.trim()) { name.focus(); note.textContent = 'Give it a name first'; return; }
     go.disabled = true;
-    const r = await fetch('/__projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.value.trim() }) }).catch(() => null);
+    const r = await fetch('/__projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.value.trim(), targets: Object.fromEntries(boxes.filter((x) => x.b.checked).map((x) => [x.id, {}])) }) }).catch(() => null);
     if (r?.ok) { location.assign(`?p=${(await r.json() as Row).id}`); return; }
     note.textContent = r ? await r.text() : 'Clay did not answer';
     go.disabled = false;

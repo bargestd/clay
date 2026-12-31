@@ -33,6 +33,8 @@ export function setDayTime(t: number): void {
   touchParam('world.hour');
   timer ||= window.setTimeout(apply, 90);
 }
+/** at once, for a world as it opens */
+export function setDayNow(t: number): void { setDayTime(t); clearTimeout(timer); apply(); }
 function apply(): void {
   timer = 0;
   if (!own || now === null) return;

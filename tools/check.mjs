@@ -67,6 +67,8 @@ const TABLE = [
   ['host', 'editor', 'node tools/host/hostcheck.mjs --build', 300, 1],
   ['together', 'editor', 'node tools/host/togethercheck.mjs --build', 300, 1],
   ['jail', 'editor', 'node tools/host/jailcheck.mjs', 150, 1],
+  ['export', 'editor', 'node tools/host/exportcheck.mjs --build', 240, 1],
+  ['quick', 'editor', 'node tools/editor/quickcheck.mjs --base={base}', 240],
   ['scripts', 'editor', 'node tools/editor/scriptcheck.mjs --build', 240, 1],
   ['plugins', 'editor', 'node tools/editor/plugincheck.mjs --build', 240, 1],
   ['backups', 'editor', 'node tools/editor/backupcheck.mjs --build', 240, 1],

@@ -1,14 +1,13 @@
 // Play in a project of one's own: its scripts run where the editor stands (src/script/run.ts), and what they do is drawn by the game's
 // own code (src/render/placedAssets.ts, src/render/lights). And the scripts themselves as the editor has them: which there are, what is
 // written and not saved, what went wrong. Nothing here costs anything while nothing plays.
-import * as THREE from 'three';
 import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { fault } from '../../core/faults';
 import type { AssetPlace } from '../../data/worldEdits';
-import { modelIdOf } from '../../render/lights/gameLights';
-import { dropScript, forgetScript, listScripts, Newer, placeOf, readScript, writeScript, type On } from '../../script/files';
+import { dropScript, forgetScript, listScripts, Newer, placeOf, readScript, writeScript } from '../../script/files';
 import { Run } from '../../script/run';
+import { stageOn } from '../../script/stage';
 import { onFrame } from '../frame';
 import { host } from '../host';
 import { isAsset, recOf } from '../modules/placedAssets';
@@ -75,10 +74,6 @@ export async function drop(file: string): Promise<void> {
   } catch (e) { say(told(e)); }
 }
 
-/** the scripts on the floor's blocks, as its row keeps them */
-export function onBlocks(raw: unknown): Record<string, On[]> {
-  try { const o = JSON.parse(String(raw || '{}')) as Record<string, unknown>; return Object.fromEntries(Object.entries(o).filter(([, l]) => Array.isArray(l))) as Record<string, On[]>; } catch { return {}; }
-}
 const things = (): AssetPlace[] => Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; });
 
 let run: Run | null = null, off: (() => void)[] = [], going = 0;
@@ -88,25 +83,9 @@ export async function play(): Promise<void> {
   set({ playing: true, bad: [] });
   const mine = ++going, H = host(), d = await H.placedAssets(), L = H.lights;
   if (mine !== going) return;
-  const at = new THREE.Vector3(), moved = new Map<string, AssetPlace>(), side = H.frame.chunk;
-  const blockAt = (x: number, y: number): string => `${Math.round(x / side)},${Math.round(y / side)}`;
-  run = new Run({
-    things, blockAt, hour: () => H.hour?.() ?? 12,
-    blocks: () => { const f = useEditor.getState().entities.floor?.data ?? {}, has = new Set(String(f.blocks ?? '0,0').split(' ')); return Object.entries(onBlocks(f.scripts)).filter(([k]) => has.has(k)).map(([id, on]) => { const [i, j] = id.split(',').map(Number); return { id, x: i * side, y: j * side, side, on }; }); },
-    player: () => { const c = H.camera.position; return { x: c.x, y: -c.z, z: c.y - H.terrain.heightAt(c.x, -c.z) }; },
-    drawn: () => d.placed,
-    show(list) {
-      d.moveAll(list);
-      let lit = false;
-      for (const p of list) {
-        moved.set(p.id, p.scale[0] ? p : { ...p, hidden: true });
-        lit ||= !!L.book.models[modelIdOf(p)];
-        H.localLights?.touch(at.set(p.x, H.terrain.heightAt(p.x, p.y) + p.dz, -p.y), 4);
-      }
-      if (lit) L.derive(moved);
-    },
-    lights: () => L.book.all().map((l) => ({ id: l.id, name: l.name ?? l.id })),
-    light: (now) => L.play(now && new Map(now)),
+  const on = stageOn({
+    placed: d, lights: L, lamps: H.localLights, camera: H.camera, ground: (x, y) => H.terrain.heightAt(x, y), side: H.frame.chunk,
+    things, floor: () => useEditor.getState().entities.floor?.data ?? {}, hour: () => H.hour?.() ?? 12,
     say: banner,
     bad(file, on, e) {
       const where = placeOf(e), text = e instanceof Error ? e.message : String(e);
@@ -116,9 +95,10 @@ export async function play(): Promise<void> {
       count();
     },
   });
+  run = new Run(on);
   let due = 0;
   const now = run, again = (): void => { clearTimeout(due); due = window.setTimeout(() => void now.sync().then(count), 80); };
-  off = [onFrame((dt) => now.frame(dt)), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => { if (moved.size) L.derive(); }];
+  off = [onFrame((dt) => now.frame(dt)), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => on.end()];
   await now.sync();
   count();
 }

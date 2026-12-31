@@ -1,12 +1,15 @@
 // The projects that are not the city (docs/research/studio, D6), for project.html. Dev only. Each is a folder in projects/: its
 // clay.project.json, its world.json and assets/.
 //   GET  /__projects                        the list: id, name, when it was last saved
-//   POST /__projects {name}                 a new one from templates/blank, under a folder name made from its name
+//   POST /__projects {name, targets?}       a new one from templates/blank, under a folder name made from its name
+//   POST /__projects/<id>/targets           what it is built for (src/data/targets.ts)
+//   POST /__projects/<id>/export {target, start?}   its game made, in its builds folder: clay-host does it (wasm/clay-host/src/export.rs)
 //   GET  /__projects/<id>/<file>            one of its files: clay.project.json, world.json, assets/<model>
 //   POST /__projects/<id>/world.json        saved whole, and only onto the version the page read (x-onto: tools/guard.mjs)
 //   GET, POST, DELETE /__projects/<id>/scripts[/<name>.js]   its scripts (src/script), each kept onto the version it was read at
 //   POST, DELETE /__projects/<id>/assets/<name>   a model kept, or its copy deleted once the saved world no longer has it
 // Nothing outside a project's own folder can be named: an id and a model's name have no dot-dot and no slash in them.
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
@@ -27,6 +30,8 @@ const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promis
 });
 
 const SCRIPT = /^[a-z0-9][a-z0-9-]{0,59}\.js$/, PLUGIN = /^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$/;
+const TARGETS = ['web', 'mac', 'windows', 'xbox', 'ps5'], plain = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o);
+const targets = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => TARGETS.includes(k) && plain(v))) return t; throw new Said(400, `targets are ${TARGETS.join(', ')}`); };
 export function projects(root: string): Plugin {
   const DIR = `${root}/projects`;
   const list = async (): Promise<{ id: string; name: string; at: number }[]> => {
@@ -37,7 +42,7 @@ export function projects(root: string): Plugin {
     }
     return out.sort((a, b) => b.at - a.at);
   };
-  const make = async (name: string): Promise<{ id: string; name: string }> => {
+  const make = async (name: string, aims?: object): Promise<{ id: string; name: string }> => {
     const base = slug(name) || 'project';
     await mkdir(DIR, { recursive: true });
     for (let n = 1; n < 100; n++) {
@@ -47,7 +52,7 @@ export function projects(root: string): Plugin {
       try {
         await cp(`${root}/templates/blank`, at, { recursive: true });
         await mkdir(`${at}/assets`, { recursive: true });
-        const file = { ...JSON.parse(await readFile(`${at}/clay.project.json`, 'utf8')) as object, name };
+        const file = { ...JSON.parse(await readFile(`${at}/clay.project.json`, 'utf8')) as object, name, ...(aims && { targets: aims }) };
         await writeFile(`${at}/clay.project.json`, `${JSON.stringify(file, null, 2)}\n`);
       } catch (e) { await rm(at, { recursive: true, force: true }); throw e; }
       return { id, name };
@@ -62,9 +67,9 @@ export function projects(root: string): Plugin {
     if (!id) {
       if (req.method === 'GET') { json(await list()); return; }
       if (req.method !== 'POST') throw new Said(405, '');
-      const { name } = JSON.parse((await body(req, 1e4)).toString('utf8')) as { name?: unknown };
+      const { name, targets: aims } = JSON.parse((await body(req, 1e4)).toString('utf8')) as { name?: unknown; targets?: unknown };
       if (typeof name !== 'string' || !name.trim() || name.length > 60) throw new Said(400, 'a name of 1 to 60 letters');
-      json(await make(name.trim()));
+      json(await make(name.trim(), aims === undefined ? undefined : targets(aims)));
       return;
     }
     // (its scripts and its plugins: text, each written onto the version it was read at)
@@ -96,6 +101,15 @@ export function projects(root: string): Plugin {
       }
       if (req.method !== 'GET') throw new Said(405, '');
       res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(text);
+      return;
+    }
+    if (ID.test(id) && req.method === 'POST' && (file === 'targets' || file === 'export')) {
+      const at = `${DIR}/${id}`, about = await readFile(`${at}/clay.project.json`, 'utf8').catch(() => { throw new Said(404, 'no such project'); }), j = JSON.parse((await body(req, 1e4)).toString('utf8')) as { target?: unknown; start?: unknown };
+      if (file === 'targets') { await writeFile(`${at}/clay.project.json`, `${JSON.stringify({ ...JSON.parse(about) as object, targets: targets(j) }, null, 2)}\n`); res.end('ok'); return; }
+      if (j?.target !== 'web') throw new Said(501, 'Clay builds for the web only, as yet');
+      const said = await new Promise<string>((ok, no) => execFile(`${root}/wasm/target/native/clay-host`, [`--root=${root}`, `--export=${at}`, `--player=${root}/dist-player`, ...(j.start === undefined ? [] : [`--start=${JSON.stringify(j.start)}`])],
+        (e, out, err) => (!e ? ok(out) : no((e as NodeJS.ErrnoException).code === 'ENOENT' ? new Said(501, 'clay-host is not built yet: npm run build:host') : new Said(500, err.replace(/^clay-host: /, '').trim())))));
+      json(JSON.parse(said));
       return;
     }
     const model = rest.length === 2 && rest[0] === 'assets' ? rest[1] : '', at = `${DIR}/${id}`;

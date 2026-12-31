@@ -227,3 +227,14 @@ Next: build targets (D14) want research first; then the website and its docs (D1
 - `tools/editor/quickcheck.mjs`: thirteen checks on the blank editor, nothing saved.
 
 TypeScript left: icons, buttons and where they stand; nothing here computes.
+
+## The vehicles' menu folded, and a project exported for the web (31 Dec 2026)
+
+- **The menu**: Change, Select and View open as rows of their own. 306 px, where it filled the window. Nothing left out. **The mesh icon** is in a square.
+- **Build targets, step A** ([as built](../research/targets/README.md)). One exporter, in Rust (`wasm/clay-host/src/export.rs`): the dev server starts it too.
+- The editor and the exported game share the scene and the scripts' stage: taken out of `src/editor/blank` and `src/editor/scripts` into `src/player/scene.ts` and `src/script/stage.ts`.
+- **Found on the way**: the library's own models need `public/textures/props*` (1.6 MB), which the desktop app did not carry. **In Clay 0.1.0 those models do not show.** `carry.mjs` takes them now; the next release has the fix.
+- Checks: `exportcheck.mjs` (new), more in `samecheck.mjs` and `quickcheck.mjs`; the first and the last are in `npm run check`.
+
+TypeScript left: the player's page (WebGL, the DOM, the order of loading), the Builds page and the two addresses of the dev server. None of it computes.
+Next: step B, Mac and Windows in the shell, with the city measured in Chrome and in Electron on all four presets first.

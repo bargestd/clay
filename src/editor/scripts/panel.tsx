@@ -8,7 +8,8 @@ import { game } from '../game';
 import { isAsset } from '../modules/placedAssets';
 import { setData, setDataStep } from '../ui/props';
 import { button, buttons, color, group, type Item, type Items, note, section, select, slider, sub, text, toggle } from '../ui/panel/items';
-import { onBlocks, refresh, useScripts } from './play';
+import { onBlocks } from '../../script/stage';
+import { refresh, useScripts } from './play';
 import { openScripts } from './Scripts';
 
 /** every script of the project, read (their props are in them) */

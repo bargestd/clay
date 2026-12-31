@@ -8,6 +8,7 @@ import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
 import { host } from '../host';
 import { resetDocks } from '../ui/dockFloat';
+import { hasBuilds, useBuilds } from '../project/builds';
 import { Keymap, keysFound } from './Keymap';
 import { keyOf, shown } from './keys';
 import { FRAME_DEFAULTS, closeModal, setFrame, setWhere, useFrame, useOpenNow, type FrameSet, type GraphView, type Where } from './prefs';
@@ -18,12 +19,14 @@ const PAGES = [
   { id: 'ui', name: 'Interface', icon: 'g:panel' }, { id: 'keys', name: 'Keymap', icon: 'fr.keys' }, { id: 'camera', name: 'Camera', icon: 'orbit' },
   { id: 'picture', name: 'Picture and speed', icon: 'fps' }, { id: 'sound', name: 'Sound', icon: 'sound' },
 ];
+/** ... and of a project of its own, what it is built for */
+const pages = () => (hasBuilds() ? [...PAGES, { id: 'builds', name: 'Builds', icon: 'fr.build' }] : PAGES);
 
 function Seg<T extends string | number>({ name, value, options, onChange }: { name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return <span className="fr-seg" role="radiogroup" aria-label={name}>{options.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</span>;
 }
-function Switch({ name, value, onChange }: { name: string; value: boolean; onChange: (v: boolean) => void }) {
-  return <button type="button" role="switch" aria-checked={value} aria-label={name} className={`fr-sw ${value ? 'on' : ''}`} onClick={() => onChange(!value)}><i /></button>;
+function Switch({ name, value, off, onChange }: { name: string; value: boolean; off?: boolean; onChange: (v: boolean) => void }) {
+  return <button type="button" role="switch" disabled={off} aria-checked={value} aria-label={name} className={`fr-sw ${value ? 'on' : ''}`} onClick={() => onChange(!value)}><i /></button>;
 }
 
 /** the screen in small, the part in question lit: [x, y, w, h, class] over 132 × 78 */
@@ -108,12 +111,21 @@ function useSound(): Group[] {
   ] }];
 }
 
+function useBuildPage(): Group[] {
+  const b = useBuilds();
+  return [
+    { title: 'What this project is for', rows: b.targets.map((t) => ({ name: t.name, note: t.about, at: <Switch name={t.name} value={t.on} off={!b.sets} onChange={t.set} /> })) },
+    ...(b.web ? [{ title: 'Make the game', rows: [{ name: 'Export for the web', big: true, note: b.makes ? b.said || 'Saves the project, then puts the game in its builds folder. It starts from the view you have now' : 'The machine the project is on exports it',
+      at: <button type="button" className="fr-bt" disabled={b.busy || !b.makes} onClick={b.make}>{b.busy ? 'Exporting' : 'Export'}</button> }] }] : b.said ? [{ title: b.said, rows: [] }] : []),
+  ];
+}
+
 export function Settings() { return useOpenNow((s) => s.modal === 'settings') ? <Box /> : null; }
 function Box() {
-  const page = useOpenNow((s) => s.page), now = PAGES.find((p) => p.id === page) ?? PAGES[0], [q, setQ] = useState(''), w = q.toLowerCase().trim();
-  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound() };
+  const shownPages = pages(), page = useOpenNow((s) => s.page), now = shownPages.find((p) => p.id === page) ?? PAGES[0], [q, setQ] = useState(''), w = q.toLowerCase().trim();
+  const all: Record<string, Group[]> = { ui: useInterface(), camera: useCamera(), picture: usePicture(), sound: useSound(), builds: useBuildPage() };
   // (a search looks through every page at once, and the keys)
-  const found = !w ? [] : PAGES.flatMap((p) => {
+  const found = !w ? [] : shownPages.flatMap((p) => {
     const rows = (all[p.id] ?? []).flatMap((g) => g.rows.filter((r) => `${p.name} ${g.title} ${r.name} ${r.note ?? ''}`.toLowerCase().includes(w)));
     return rows.length ? [{ title: p.name, rows }] : [];
   });
@@ -127,7 +139,7 @@ function Box() {
         <header><h2>Settings</h2>
           <label className="fr-bfind"><Icon name="fr.search" size={13} /><input value={q} autoFocus placeholder="Search settings and keys" aria-label="Search settings and keys" onChange={(e) => setQ(e.target.value)} /></label>
           <span className="fr-sp" /><button type="button" className="fr-ib" title="Close (Esc)" aria-label="Close" onClick={closeModal}><Icon name="x" /></button></header>
-        <nav>{PAGES.map((p) => <button key={p.id} type="button" className={!w && p === now ? 'on' : ''} onClick={() => go(p.id)}><Icon name={p.icon} />{p.name}</button>)}
+        <nav>{shownPages.map((p) => <button key={p.id} type="button" className={!w && p === now ? 'on' : ''} onClick={() => go(p.id)}><Icon name={p.icon} />{p.name}</button>)}
           <span className="fr-sp" />
           <button type="button" title="The dock's groups, the windows, the toolbox's place and everything on the Interface page"
             onClick={() => { resetDocks(); setWhere('assets', 'window'); setWhere('sound', 'window'); setFrame({ ...FRAME_DEFAULTS }); }}><Icon name="undo" />Reset the layout</button></nav>

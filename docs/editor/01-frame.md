@@ -63,7 +63,7 @@ Left to right:
 
 ## Projects
 
-`project.html` lists the projects in `projects/`, and the city. **New project** makes one from its name and opens it: a sky, a sun and a floor of one block. Its tab in the top bar has its name.
+`project.html` lists the projects in `projects/`, and the city. **New project** makes one from its name and opens it: a sky, a sun and a floor of one block. **Built for** under it says what the project is for: Web (ticked), Mac, Windows, Xbox, PlayStation 5; Settings, Builds changes it later. Its tab in the top bar has its name.
 
 | In a project | |
 |---|---|
@@ -91,6 +91,7 @@ Left to right:
 | Throw away unsaved changes | | Loads the page again as last saved, after asking. Grey when everything is saved |
 | Reload the city from its files | | Remakes the city in place, without reloading the page. See below. In a project: loads the page again |
 | Projects | | The start page: [projects of your own](#projects) |
+| Builds | | In a project of your own: Settings, on its Builds page |
 | Settings | ⌘, | [Settings](#settings) |
 | Keyboard shortcuts | | Settings, at the Keyboard page |
 | Copyright and map data | | Credits, model licences and the map's licence. Esc, × or a click outside closes it |
@@ -423,6 +424,10 @@ The search at the top finds an action in any editor, by its name or its key.
 late), the performance overlay. **Changing Quality reloads the page: save first.**
 
 **Sound**: The game's sound, and Show sound in the view.
+
+**Builds** (in a project of your own, not the city): a switch for each thing the project is for, with what each needs. **Export** saves the project and makes its
+web game in `builds/web` in the project's folder: put that folder on any web server. It starts from the view you have when you press it. Mac, Windows and the
+consoles can be chosen, and cannot be built yet.
 
 ## Keyboard
 
