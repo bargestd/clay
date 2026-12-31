@@ -206,3 +206,13 @@ TypeScript left: the button, the window, the page of projects.
 
 TypeScript left: two attributes and a style on the page.
 Next: build targets (D14) want research first; then the website and its docs (D12).
+
+## Updates switched on, build targets, sign-in (31 Dec 2026)
+
+- **The update key** is made. Its public half is in `wasm/clay-host/src/update.pub`; the secret half is outside the repository.
+- **Packed from a clean copy.** The first installers held another session's unfinished car interiors, because everybody works in one folder. `release.mjs publish` now refuses anything but a clean copy of a commit that is on GitHub.
+- **Sent file by file.** The first upload died after nine minutes on a slow line. It now goes into a draft nobody sees, goes on where it stopped, and is public only when every file is there and whole.
+- **Four checks failed with nothing wrong**: the screen was locked, so no full screen, and web views asleep. The same files passed when it was unlocked. `check.mjs` now says so and stops.
+- Checked on the files that are sent: `check.mjs --dmg` for both chips, `updatecheck.mjs`.
+- **Build targets** researched: [docs/research/targets](../research/targets/README.md). **Sign-in without a set-up**: D15 in [the plan](../research/studio/README.md). Both wait for Kobina.
+- Not tried: an update from GitHub to a newer version (it needs a second version), a real Intel Mac, another Mac.
