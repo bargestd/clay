@@ -317,6 +317,54 @@ export class Roads {
     }
 }
 if (Symbol.dispose) Roads.prototype[Symbol.dispose] = Roads.prototype.free;
+
+export class Signs {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SignsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_signs_free(ptr, 0);
+    }
+    /**
+     * x, y (local m) and kind (0 to 7), three a sign, in the order they are drawn
+     * @param {Float32Array} at
+     */
+    constructor(at) {
+        const ptr0 = passArrayF32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signs_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        SignsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr() {
+        const ret = wasm.signs_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the signs from west `w` to east `e` and south `s` to north `n`, in their order; after them the nearest of each kind to (x, y), in that
+     * view or not, its kind with NEAREST added. How many; they are at `ptr`, three numbers each
+     * @param {number} w
+     * @param {number} s
+     * @param {number} e
+     * @param {number} n
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    view(w, s, e, n, x, y) {
+        const ret = wasm.signs_view(this.__wbg_ptr, w, s, e, n, x, y);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Signs.prototype[Symbol.dispose] = Signs.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -345,6 +393,17 @@ const MapDataFinalization = (typeof FinalizationRegistry === 'undefined')
 const RoadsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_roads_free(ptr, 1));
+const SignsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_signs_free(ptr, 1));
+
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
 
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
@@ -395,6 +454,13 @@ function passArray8ToWasm0(arg, malloc) {
     return ptr;
 }
 
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
@@ -416,6 +482,7 @@ function __wbg_finalize_init(instance, module) {
     wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
     cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;

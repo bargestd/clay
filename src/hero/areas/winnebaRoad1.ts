@@ -173,7 +173,7 @@ export const specs: HeroSpec[] = [
   // The Shell station's canopy over the pumps: a white underside on white columns, the deep fascia in the brand's
   // yellow with a red stripe (the logos left out).
   // ref: SV Oct 2024 (5.54614,-0.34195 h158) and (5.54626,-0.34167 h214)
-  { id: 'w1452376553', name: 'Shell', floors: 1, groundH: 5.6,
+  { id: 'w1452376553', name: 'Snail', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 8.5, colW: 0.6, colour: '#efeeea', fascia: 1.2, fasciaColour: '#f2b51c', stripe: '#d63a2a' } }],
     roof: { parapet: 0, deck: '#e8e8e5' } },
   // The Melcom building (the store has moved to West Hills Mall): two tall storeys of mustard-yellow render, a row of
@@ -313,7 +313,7 @@ export const specs: HeroSpec[] = [
   // The Petrosol station's canopy: a white underside on two white columns, the deep fascia in the brand's navy (logo
   // and coloured badge left out).
   // ref: SV Oct 2024 (5.54899,-0.33500 h331) and (5.54887,-0.33528 h14)
-  { id: 'w1475421905', name: 'Petrosol', floors: 1, groundH: 5.6,
+  { id: 'w1475421905', name: 'Petrosorry', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 7.0, colW: 0.6, colour: '#efeeea', fascia: 1.1, fasciaColour: '#1f3b7d' } }],
     roof: { parapet: 0, deck: '#e8e8e5' } },
   // Amalena Plaza (the name is on its roof frame): four storeys, the front a glass curtain wall in a grey frame banded

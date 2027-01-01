@@ -13,6 +13,7 @@ export const __wbg_set_lamps_passed: (a: number, b: number) => void;
 export const __wbg_set_lights_kept: (a: number, b: number) => void;
 export const __wbg_set_lights_looked: (a: number, b: number) => void;
 export const bar_lamps: (a: number, b: number, c: number, d: number) => [number, number];
+export const canopy_lamps: (a: number, b: number) => [number, number];
 export const lamps_block_ptr: (a: number) => number;
 export const lamps_chosen: (a: number, b: number, c: number, d: number, e: number) => void;
 export const lamps_light: (a: number, b: number, c: number, d: number, e: number, f: number) => number;

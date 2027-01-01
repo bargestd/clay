@@ -230,6 +230,31 @@ his drive, a scan), whatever it is for:
 
 People are not brought in at all: they come from Adam (below).
 
+## Money is written with the cedi sign alone: ₵
+
+Kobina, 1 Jan 2027, on the fuel stations' price boards: "use cedis as currency symbol not ghana cedis. pls write this as a rule to be follow
+all the time". In every session, for every price, balance, receipt, sign, poster, label, menu and message in the game, in any language or file:
+
+1. **The sign is ₵ and stands right before the number**: ₵15, ₵2.50, ₵6,499. Never GH₵, GH¢, GHS, GHC or "Ghana cedis".
+2. **In words it is "cedis"**: "ten cedis' worth", "15 cedis a litre".
+3. **A font without the sign gets one drawn** (a C with its stroke, as `pipeline/accra_pipeline/barpaint.py` does); it is never swapped for GHS.
+4. **A picture made elsewhere** (a generated poster, an outside model's label) that says it another way is changed before it goes in.
+5. `npm run check` (`tools/moneycheck.mjs`) fails on another spelling in the code and the tools. Research notes that quote a real price keep what
+   the source says.
+
+## The words are Ghana's
+
+Kobina, 1 Jan 2027, on a shop sign that sold "chin chin": "there's nothing like chinchin in ghana. either use Achumɔ or leave it. please don't use
+Nigerian slang/pidgin. this is a Ghana based game. so stick to Ghana based slang and pidgin if you want to use any such thing. make this a rule as
+well". In every session, for every sign, label, menu, poster, advert, name, chat, caption, spoken line and song blurb in the game:
+
+1. **Slang, pidgin and food names are Ghanaian, or they are plain English.** Never Nigerian: no chin chin, suya, puff puff, akara, abeg, wetin, oga,
+   naija and the like. Where a thing has a Ghanaian name, that is the one used: **Achumɔ**, chichinga, bofrot, koose, sobolo, gari, chop bar.
+2. **Not sure a word is said in Ghana? It is left out**, or put to Kobina. It is never guessed at.
+3. **The letters are there**: a font without ɔ and ɛ is not used for a word that has them (Anton and Noto Serif Display have both).
+4. **Voices too**: people in the street are heard in Ghana's languages and accents.
+5. `npm run check` (`tools/wordscheck.mjs`) fails on the words we know of; a new one Kobina finds is added to its list. Names of real places stay.
+
 ## Editor input
 
 Kobina, 6 Nov 2026, after finding Shift was the key to pick more than one thing: "it must be cmd/ctrl ... this should

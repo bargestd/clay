@@ -1,0 +1,14 @@
+[package]
+name = "accra-yard"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight (wasm): where a vehicle is filled, mended, washed and resprayed: the workshops' models, what is solid of them, and which pump or bay a vehicle stands at"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+accra-fuel = { path = "../accra-fuel" }

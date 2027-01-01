@@ -3,6 +3,7 @@
 import { host } from '../host';
 import { GROUP, type SearchHit, type SearchItem } from '../../search/engine';
 import type { SearchRequest, SearchResponse } from '../../workers/search.worker';
+import type { CityEdits } from '../../search/places';
 import type { AreaEdit } from '../../roads/types';
 
 let worker: Worker | null = null;
@@ -18,6 +19,10 @@ function areaItems(areas: AreaEdit[]): SearchItem[] {
   });
 }
 
+/** the fuel stations and the railway as the editor has them now, and as the worker was last told */
+const cityEdits = (): CityEdits => { const h = host(); return { fuel: h.worldEdits.data.fuel ?? {}, rail: h.railNow()?.book.save() ?? h.worldEdits.data.rail ?? null }; };
+let told = '';
+
 function start(): Worker {
   if (worker) return worker;
   const h = host();
@@ -26,14 +31,21 @@ function start(): Worker {
     const m = e.data;
     if (m.type === 'result' && m.id === wanted) listener?.(m.hits);
   };
-  const f = h.manifest.files;
+  const f = h.manifest.files, edits = cityEdits();
+  told = JSON.stringify(edits);
   w.postMessage({ type: 'init', dataRoot: h.dataRoot, files: { places: f.places, bookmarks: f.bookmarks, landmarks: f.landmarks },
-    areas: areaItems(h.cityEdits.data.areas) } satisfies SearchRequest);
+    areas: areaItems(h.cityEdits.data.areas), edits } satisfies SearchRequest);
   return w;
 }
 
 /** start the worker now (it reads its names while the player looks at the city) */
 export function warmSearch(): void { start(); }
+
+/** the box opened: a station moved, renamed or given another company since is told */
+export function freshSearch(): void {
+  const w = start(), edits = cityEdits(), now = JSON.stringify(edits);
+  if (now !== told) { told = now; w.postMessage({ type: 'edits', edits } satisfies SearchRequest); }
+}
 
 /** the named areas changed (the editor's area tool) */
 export function searchAreas(areas: AreaEdit[]): void {

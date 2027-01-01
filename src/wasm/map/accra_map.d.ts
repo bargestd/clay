@@ -115,12 +115,28 @@ export class Roads {
     visited(): number;
 }
 
+export class Signs {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * x, y (local m) and kind (0 to 7), three a sign, in the order they are drawn
+     */
+    constructor(at: Float32Array);
+    ptr(): number;
+    /**
+     * the signs from west `w` to east `e` and south `s` to north `n`, in their order; after them the nearest of each kind to (x, y), in that
+     * view or not, its kind with NEAREST added. How many; they are at `ptr`, three numbers each
+     */
+    view(w: number, s: number, e: number, n: number, x: number, y: number): number;
+}
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_mapdata_free: (a: number, b: number) => void;
     readonly __wbg_roads_free: (a: number, b: number) => void;
+    readonly __wbg_signs_free: (a: number, b: number) => void;
     readonly mapdata_add_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
     readonly mapdata_build_index: (a: number) => void;
     readonly mapdata_ground_band: (a: number, b: number) => void;
@@ -150,6 +166,9 @@ export interface InitOutput {
     readonly roads_ready: (a: number) => number;
     readonly roads_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly roads_visited: (a: number) => number;
+    readonly signs_new: (a: number, b: number) => number;
+    readonly signs_ptr: (a: number) => number;
+    readonly signs_view: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_start: () => void;

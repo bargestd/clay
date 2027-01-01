@@ -1,10 +1,10 @@
-// A chunk's buildings as solids, from this side: the kernel (wasm/accra-gen/src/solids.rs, stations.rs) given the pack's
+// A chunk's buildings as solids, from this side: the kernel (wasm/accra-gen/src/solids.rs, wasm/accra-fuel) given the pack's
 // columns, the chunk's open buildings (tools/solids/bake.mjs, a file a chunk that has any) and its fuel stations' numbers.
 // The same on every preset: nothing here reads Quality (perf-gate contract).
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { CollideChunk } from '../game/shared';
-import { liveryOf } from '../fuel/brands';
-import type { Blade, StationRow } from '../fuel/types';
+import { stationRows } from '../fuel/row';
+import type { StationRow } from '../fuel/types';
 import { ChunkSolids } from '../wasm/pkg/accra_gen.js';
 import { kernelMemory } from './roadKernel';
 import { SOLID_CHUNKS } from './solids.gen';
@@ -22,28 +22,6 @@ export async function solidsFile(ci: number, cj: number, url: (f: string) => str
   const b = (await get()) ?? (await get());
   if (!b) console.warn(`solids ${ci}_${cj}: not loaded, its open buildings are closed`);
   return b && new Uint8Array(b);
-}
-
-/** a blade sign's numbers: where it stands and which way it faces, its size, its outline (stations.rs blade) */
-const bladeRow = (b: Blade, x: number, y: number, h: number): number[] =>
-  [x, y, h, b.w, b.h, b.d, b.foot, ...[b.left, b.top, b.right].flatMap((l) => [l.length, ...l.flat()])];
-
-/** the stations' numbers for stations.rs `lay`, in the order it reads them: only sizes and places, from the row and its
- *  brand's livery as src/gen/fuel/kit.ts reads them */
-export function stationRows(list: readonly StationRow[]): Float64Array {
-  const out: number[] = [];
-  for (const s of list) {
-    const lv = liveryOf(s.b, s.id), cn = lv.canopy, il = lv.island, t = lv.totem, [across, per] = s.i ?? [1, 1];
-    out.push(s.x, s.y, s.h, s.L, s.D, s.H, across, per, cn.fascia, cn.arch?.rise ?? 0,
-      lv.column.w, +!!lv.column.round, +!!il.across, il.len ?? 0, il.h ?? 0.2, il.chamfer ?? 0,
-      il.frame?.h ?? 0, il.frame?.w ?? 0, +!!il.one, +!!il.cabinet, +!!il.guards, +!!il.hoops);
-    const signs = s.e && lv.signs ? s.e.map(([x, y, h, k]) => bladeRow(k ? lv.signs!.exit : lv.signs!.entry, x, y, h)) : [];
-    if (s.t && t.kind === 'blade' && t.blade) { out.push(0); signs.push(bladeRow(t.blade, ...s.t)); }
-    else if (s.t) out.push(t.kind === 'slab' ? 1 : 2, ...s.t, t.w, t.d, t.h, t.posts ?? 0, t.panels.reduce((a, p) => a + p.h, 0), t.edge?.w ?? 0);
-    else out.push(0);
-    out.push(signs.length, ...signs.flat());
-  }
-  return Float64Array.from(out);
 }
 
 /** what the editor changed of a chunk's buildings, for its open ones (solids.rs EDIT); `first`: the slice's first building */

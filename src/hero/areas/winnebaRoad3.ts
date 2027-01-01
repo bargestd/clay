@@ -123,7 +123,7 @@ export const specs: HeroSpec[] = [
   // The Goil filling station's canopy over the pumps: an oval roof whose rim flares up, all in the brand's orange on
   // two orange columns, white underneath (the logo left out). The station shop behind it is another footprint.
   // ref: SV Oct 2024 (5.55340,-0.32067 h3), (5.55338,-0.32085 h39)
-  { id: 'w1431834995', name: 'Goil', floors: 1, groundH: 5.6,
+  { id: 'w1431834995', name: 'BoilMax', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 8.0, colW: 0.7, colour: '#e0662f', fascia: 1.0, fasciaColour: '#e8692f' } }],
     roof: { parapet: 0, deck: '#dd6a3a' } },
   // A row of some nine barrel-vaulted warehouse bays, their arched ends to the road with vent rows under the arches,
@@ -149,7 +149,7 @@ export const specs: HeroSpec[] = [
   // North side: a filling station's canopy (Glasark in 2016, Goil in OSM now): a flat roof on dark red columns with a
   // black fascia, topped by a low red gable along its length. Paint as in 2016; it may carry Goil's orange now.
   // ref: SV Mar 2016 (5.55344,-0.31891 h1), (5.55343,-0.31913 h35)
-  { id: 'w1476219574', name: 'Goil', floors: 1, groundH: 4.8,
+  { id: 'w1476219574', name: 'BoilMax', floors: 1, groundH: 4.8,
     skin: [{ skin: { kind: 'open', module: 5.3, colW: 0.5, colour: '#8a2b25', fascia: 0.9, fasciaColour: '#2b2c2e' } }],
     roof: { gables: { n: 1, pitch: 0.22, colour: '#a8362d', along: true, overhang: 0.3 } } },
   // South side: three storeys of bare grey blockwork under a coral hipped sheet roof, a short tower at the west end
@@ -239,7 +239,7 @@ export const specs: HeroSpec[] = [
   },
   // Frimps Oil's canopy: a flat roof on white columns with a red fascia (the logo left out), white underneath.
   // ref: SV Oct 2024 (5.55418,-0.30873 h347), (5.55408,-0.30906 h16)
-  { id: 'w585935558', name: 'Frimps Oil', floors: 1, groundH: 5.4,
+  { id: 'w585935558', name: 'Skimps', floors: 1, groundH: 5.4,
     skin: [{ skin: { kind: 'open', module: 6.0, colW: 0.45, colour: '#e9e9e7', fascia: 1.0, fasciaColour: '#d3262c' } }],
     roof: { parapet: 0, deck: '#dcdcda' } },
   // A row of single-storey lock-up shops under signboards (a chemist among them) with a white first floor of a few
@@ -267,7 +267,7 @@ export const specs: HeroSpec[] = [
   // Engen's canopy at the Weija junction: a flat roof on white columns with a deep blue fascia (the logo left out),
   // white underneath. (The red and white block behind is another footprint.)
   // ref: SV Oct 2024 (5.55561,-0.30471 h339), (5.55550,-0.30500 h20)
-  { id: 'w585935555', name: 'Engen', floors: 1, groundH: 5.4,
+  { id: 'w585935555', name: 'Gulp', floors: 1, groundH: 5.4,
     skin: [{ skin: { kind: 'open', module: 6.2, colW: 0.5, colour: '#e6e6e4', fascia: 1.0, fasciaColour: '#1f4f9e' } }],
     roof: { parapet: 0, deck: '#dcdcda' } },
   // Advance Body Sculpture: four storeys, the end to the road all blue reflective glass, a round drum at the west corner
@@ -298,7 +298,7 @@ export const specs: HeroSpec[] = [
   // with a blue fascia; behind it the station building, two storeys of white render under a blue hipped sheet roof,
   // blue-framed glazing below and a first-floor balcony with white rails.
   // ref: SV Oct 2024 (5.55726,-0.29979 h340), May 2016 (5.55718,-0.30015 h12)
-  { id: 'ob@-8863.4,-5782.7', name: 'Lucky Oil', floors: 1, groundH: 5.0,
+  { id: 'ob@-8863.4,-5782.7', name: 'Good Luck', floors: 1, groundH: 5.0,
     skin: [{ skin: { kind: 'open', module: 6.0, colW: 0.45, colour: '#c8352d', fascia: 0.9, fasciaColour: '#2a55a3' } }],
     roof: { parapet: 0, deck: '#dcdcda' },
     parts: [{
@@ -319,7 +319,7 @@ export const specs: HeroSpec[] = [
     roof: { vault: { rise: 3.4, colour: '#b29b7d', n: 8, overhang: 0.4 } } },
   // TotalEnergies' canopy: a flat roof on dark grey columns, a dark grey fascia with a red stripe (logos left out).
   // ref: SV Oct 2024 (5.55765,-0.29877 h333), (5.55754,-0.29903 h27)
-  { id: 'w672674945', name: 'TotalEnergies', floors: 1, groundH: 4.8,
+  { id: 'w672674945', name: 'Subtotal', floors: 1, groundH: 4.8,
     skin: [{ skin: { kind: 'open', module: 5.3, colW: 0.45, colour: '#6b6661', fascia: 0.7, fasciaColour: '#5b5753', stripe: '#d9452f' } }],
     roof: { parapet: 0, deck: '#dcdcda' } },
   // EU Chinatown (the mall's name over its roof), its east block: a tall box clad in dark grey ribbed metal with a row

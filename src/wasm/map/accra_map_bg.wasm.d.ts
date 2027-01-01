@@ -3,6 +3,7 @@
 export const memory: WebAssembly.Memory;
 export const __wbg_mapdata_free: (a: number, b: number) => void;
 export const __wbg_roads_free: (a: number, b: number) => void;
+export const __wbg_signs_free: (a: number, b: number) => void;
 export const mapdata_add_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
 export const mapdata_build_index: (a: number) => void;
 export const mapdata_ground_band: (a: number, b: number) => void;
@@ -32,6 +33,9 @@ export const roads_pts_ptr: (a: number) => number;
 export const roads_ready: (a: number) => number;
 export const roads_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
 export const roads_visited: (a: number) => number;
+export const signs_new: (a: number, b: number) => number;
+export const signs_ptr: (a: number) => number;
+export const signs_view: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_start: () => void;

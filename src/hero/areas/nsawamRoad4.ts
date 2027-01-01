@@ -128,7 +128,7 @@ export const specs: HeroSpec[] = [
   // yellow with a red stripe along the bottom (the logos left out). ref: SV Aug 2024 (5.60069,-0.22489 h257) and
   // (5.60044,-0.22476 h304)
   {
-    id: 'w647467824', name: 'Shell', floors: 1, groundH: 5.8,
+    id: 'w647467824', name: 'Snail', floors: 1, groundH: 5.8,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.6, colour: '#eeeeeb', fascia: 1.1, fasciaColour: '#f2c21b', stripe: '#d3262c' } }],
     roof: { parapet: 0, deck: '#dcdcd8' },
   },

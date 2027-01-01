@@ -34,8 +34,7 @@ writeFileSync(join(dir, 'in.ts'), [
   `export { HERO_AREAS, heroSpecsIn } from '${ROOT}src/hero/index.ts';`, `export { LANDMARKS } from '${ROOT}src/hero/landmarks.gen.ts';`,
   `export { buildHero, setShopRooms } from '${ROOT}src/gen/hero/build.ts';`, `export { Stream } from '${ROOT}src/gen/hero/out.ts';`,
   `export { centroid } from '${ROOT}src/gen/hero/outline.ts';`, `export { underCanopy } from '${ROOT}src/gen/hero/chunk.ts';`,
-  `export { buildLandmark, landmarkScene } from '${ROOT}src/gen/landmark.ts';`, `export { setFuel, stationsIn, fuelSkips } from '${ROOT}src/fuel/index.ts';`,
-  `export { buildStation } from '${ROOT}src/gen/fuel/kit.ts';`].join('\n'));
+  `export { buildLandmark, landmarkScene } from '${ROOT}src/gen/landmark.ts';`, `export { setFuel, stationsIn, fuelSkips } from '${ROOT}src/fuel/index.ts';`].join('\n'));
 const b = await rolldown({ input: join(dir, 'in.ts'), platform: 'node', logLevel: 'silent' });
 await b.write({ file: join(dir, 'in.mjs'), format: 'esm', codeSplitting: false });
 const G = await import(join(dir, 'in.mjs'));
@@ -192,9 +191,9 @@ for (const l of kind === 'landmark' ? G.LANDMARKS : []) {
 for (const st of stations) {
   const own = (st.fp ? [st.fp, ...(st.fx ?? [])] : st.fx ?? []).map(find).filter(Boolean), fs = new Set(own);
   for (const f of all) if (Math.abs(f.cx - st.x) < 40 && Math.abs(f.cy - st.y) < 40 && G.underCanopy(f.cx, f.cy, [st])) fs.add(f);
+  // (what it is solid as, and where it reaches, is its own layout's: wasm/accra-fuel, src/fuel/sites.gen.ts; here only the footprints it stands for)
   const op = new G.Stream(0, 0), dt = new G.Stream(0, 0);
-  G.buildStation({ ...st }, FLAT, op, dt);
-  items.push({ kind: 'fuel', id: st.id, name: st.b ?? st.brand ?? '', x: st.x, y: st.y, parts: { op: stream(op, false, st.x, st.y), dt: stream(dt, false, st.x, st.y) }, feet: feet([...fs], st.x, st.y) });
+  items.push({ kind: 'fuel', id: st.id, name: st.b, x: st.x, y: st.y, parts: { op: stream(op, false, st.x, st.y), dt: stream(dt, false, st.x, st.y) }, feet: feet([...fs], st.x, st.y) });
 }
 console.log(`${kind}: ${items.length} items, ${at} triangles`);
 writeFileSync(join(OUT, `${kind}.bin`), Buffer.concat(chunksOut));

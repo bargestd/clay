@@ -94,7 +94,7 @@ export const specs: HeroSpec[] = [
   // The filling station's small canopy on its forecourt by the tyre shed: an orange fascia on grey columns.
   // ref: SV Oct 2024 (5.61871,-0.23011 h314; 5.61891,-0.23017 h242)
   {
-    id: 'ob@-1140.9,984.2', name: 'Total', floors: 1, groundH: 5.0,
+    id: 'ob@-1140.9,984.2', name: 'Subtotal', floors: 1, groundH: 5.0,
     skin: [{ skin: { kind: 'open', module: 6.6, colW: 0.5, colour: '#dcdad6', fascia: 1.0, fasciaColour: '#e4572a' } }],
     roof: { parapet: 0 },
   },
@@ -115,7 +115,7 @@ export const specs: HeroSpec[] = [
   // The Shell station's canopy: white under a yellow fascia with a red line, in two parts at slightly different heights.
   // ref: SV Oct 2024 (5.61831,-0.22990 h74; 5.61852,-0.22996 h116)
   {
-    id: 'w742357042', name: 'Shell', floors: 1, groundH: 5.6,
+    id: 'w742357042', name: 'Snail', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.5, colour: '#e9e9e6', fascia: 1.0, fasciaColour: '#f2c230', stripe: '#d8312a' } }],
     roof: { parapet: 0 },
   },
@@ -168,7 +168,7 @@ export const specs: HeroSpec[] = [
   // The second filling station's canopy in the middle of its forecourt: a dark grey fascia with a red edge on pale
   // columns, the shop behind it. ref: SV Oct 2024 (5.61721,-0.22964 h253; 5.61693,-0.22959 h291)
   {
-    id: 'w745434950', name: 'Achimota Total', floors: 1, groundH: 5.4,
+    id: 'w745434950', name: 'Achimota Subtotal', floors: 1, groundH: 5.4,
     skin: [{ skin: { kind: 'open', module: 7.9, colW: 0.6, colour: '#d8d7d3', fascia: 1.1, fasciaColour: '#55585c', stripe: '#d7312a' } }],
     roof: { parapet: 0 },
   },

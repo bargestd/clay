@@ -24,9 +24,11 @@ export function stationAsIs(s0: StationRow, ed: FuelEdit | undefined): StationRo
   if (!o && !ed) return s0;
   const s: StationRow = { ...s0, ...o };
   if (ed) {
-    const { t, ...rest } = ed;
+    const { t, s: shop, g, ...rest } = ed;
     Object.assign(s, rest);
     if (t === null) delete s.t; else if (t) s.t = t;
+    if (shop === null) delete s.s; else if (shop) s.s = shop;
+    if (g === null) delete s.g; else if (g) s.g = g;
   }
   return s;
 }
@@ -43,6 +45,9 @@ function build(): Map<number, StationRow[]> {
   }
   return g;
 }
+
+/** every station that stands, as it stands now */
+export function stationsNow(): StationRow[] { grid ??= build(); return [...grid.values()].flat(); }
 
 /** Stations whose canopy centre lies in the box (a chunk: each station belongs to one). `always`: whatever the preset draws
  *  (the game's collision is the same on all of them: src/gen/solids.ts) */
@@ -66,7 +71,7 @@ export function fuelSkips(x0: number, y0: number, x1: number, y1: number, always
   for (const s of stationsIn(x0 - 60, y0 - 60, x1 + 60, y1 + 60, always)) {
     // (unless the editor kept them: the station had been put on the wrong building)
     if (edits[s.id]?.keep) continue;
-    for (const id of s.fp ? [s.fp, ...(s.fx ?? [])] : s.fx ?? []) out.push({ id, name: 'under a fuel station canopy (src/gen/fuel/kit.ts)', skip: true, floors: 1, skin: [] });
+    for (const id of s.fp ? [s.fp, ...(s.fx ?? [])] : s.fx ?? []) out.push({ id, name: 'a fuel station stands here (src/fuel)', skip: true, floors: 1, skin: [] });
   }
   return out;
 }
@@ -75,10 +80,17 @@ export function fuelSkips(x0: number, y0: number, x1: number, y1: number, always
  *  billboards, src/gen/roads.ts): within 6 m of the canopy, along the frontage from the canopy to the totem by the road,
  *  and within 3 m of the entry and exit signs (the plots' compound walls otherwise closed the forecourts off, and the
  *  roadside kiosks stood on the totems). Tested in wasm/accra-gen forecourts.rs: a station its middle, its axes, half its
- *  sides, the way to its totem, how many signs and their ends (null: none near, most chunks). `always`: as stationsIn has it */
+ *  sides, the way to its totem, how many signs and their ends (null: none near, most chunks). The ground laid for it and its shop are outlines
+ *  after it: half a side of -1, how far it reaches, its corners for the signs. `always`: as stationsIn has it */
 export function fuelCutRows(x0: number, y0: number, x1: number, y1: number, always = false): Float64Array | null {
   const near = stationsIn(x0 - 90, y0 - 90, x1 + 90, y1 + 90, always);
-  return near.length ? Float64Array.from(near.flatMap((s) => { const c = forecourtOf(s); return [c.x, c.y, c.ux, c.uy, c.hu, c.hv, c.ax, c.ay, c.e.length, ...c.e.flatMap((g) => [g[0], g[1]])]; })) : null;
+  return near.length ? Float64Array.from(near.flatMap((s) => { const c = forecourtOf(s); return [c.x, c.y, c.ux, c.uy, c.hu, c.hv, c.ax, c.ay, c.e.length, ...c.e.flatMap((g) => [g[0], g[1]]), ...outline(s.g?.ring), ...outline(shopOf(s))]; })) : null;
+}
+const outline = (r: readonly (readonly [number, number])[] | undefined): number[] => (r && r.length > 2 ? [r[0][0], r[0][1], 0, 1, -1, Math.max(...r.map((p) => Math.hypot(p[0] - r[0][0], p[1] - r[0][1]))), 0, 0, r.length, ...r.flat()] : []);
+/** the corners a metre round its shop */
+function shopOf(s: StationRow): [number, number][] | undefined {
+  if (!s.s) return undefined; const [, x, y, h, w, d] = s.s, a = (h * Math.PI) / 180, [u, v] = [w / 2 + 1, d / 2 + 1];
+  return ([[-u, -v], [u, -v], [u, v], [-u, v]] as const).map(([p, q]) => [x + Math.cos(a) * p + Math.sin(a) * q, y - Math.sin(a) * p + Math.cos(a) * q]);
 }
 function forecourtOf(s: StationRow) {
   const t = (s.h * Math.PI) / 180;

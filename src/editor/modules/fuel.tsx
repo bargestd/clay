@@ -1,11 +1,10 @@
-// The fuel stations (src/fuel, Kobina 15 Oct 2026: "most of these fuel stations are not positioned right. I want to be
-// able to fix that by hand"). Not in Layers (six hundred and more): a station is picked with a click on its canopy,
-// islands, totem or signs, or chosen in Fly-to, and only then becomes entities: the station (the canopy and its
-// islands) and, filed under it, its totem and its entry and exit signs, each picked on its own. Move (M) and Turn (R)
-// the station and everything moves with it; move or turn the totem or a sign alone; resize the canopy, set its
-// height, its islands and its brand in Properties (src/editor/panels/fuel.tsx); hide or delete any of them, add a
-// totem or a sign. Each change is saved as the station's edit (public/edits/world.json `fuel`: only what differs from
-// its row), sent to the workers, and the chunks it reaches are generated again (src/editor/regen.ts regenRect).
+// The fuel stations (src/fuel; Kobina, 15 Oct 2026: "most of these fuel stations are not positioned right. I want to be able to fix that by hand"; 1 Jan 2027: "not very
+// editable ... the ground is not editable ... the marts are not editable"). Not in Layers (six hundred and more): a station is picked with a click on any part of it, or chosen in Fly-to,
+// and only then becomes entities: the station (its canopy and islands) and, filed under it, its road sign, its entry and exit signs, its shop, its ground and the lowered kerbs by the
+// road, each picked on its own. Move (M) and Turn (R) the station and everything goes with it; move or turn a part alone; drag the ground's nodes; the rest is in Properties
+// (src/editor/panels/fuel.tsx). Any part can be hidden, deleted or added. Each change is saved as the station's edit (public/edits/world.json `fuel`: only what differs from its row), sent
+// to the workers, and the chunks it reaches are generated again (src/editor/regen.ts regenRect). Where its parts are, for the click and the outline, is asked of the layout they are drawn
+// from (wasm/accra-fuel boxes.rs).
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
@@ -14,22 +13,33 @@ import { decomposeFrames } from '@sculptor/state/sceneGraph';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { host } from '../host';
+import { definePath } from '../pathKind';
+import type { Pt } from '../draw';
+import { pickPoint } from '../pick';
 import { cityShown } from './cityLayers';
 import { regenRect } from '../regen';
-import { STATIONS } from '../../fuel/stations.gen';
+import type { PaveLook } from '../../data/worldEdits';
+import type { Company } from '../../fuel/atlas';
 import { stationAsIs } from '../../fuel/index';
-import { liveryOf } from '../../fuel/brands';
-import { stationName, type PlacePt } from '../../fuel/names';
-import type { FuelEdit, StationRow } from '../../fuel/types';
+import { stationName } from '../../fuel/names';
+import { isAcross, isArch, stationRows, wearOf } from '../../fuel/row';
+import { STATIONS } from '../../fuel/stations.gen';
+import type { FuelEdit, Part, ShopKind, StationRow } from '../../fuel/types';
+import { yardReady } from '../../services/model';
+import { station_boxes, StationPick } from '../../services/wasm/accra_yard.js';
 import type { LayerKind } from '../../workers/protocol';
 import { keepShown } from '../shown';
 
 const BY_ID = new Map(STATIONS.map((s) => [s.id, s]));
 export const SID = (sid: string) => `fuel:${sid}`;
 export const TID = (sid: string) => `fuel:${sid}:totem`;
-const EID = (sid: string, k: number) => `fuel:${sid}:sign${k}`;
-/** the layers a station is in: its structure, its small parts, the roofs and walls round it, the kiosks by the road */
-const LAYERS: LayerKind[] = ['buildings', 'opens', 'hdetail', 'bdetail', 'rparts', 'walls', 'detail'];
+export const SHOP = (sid: string) => `fuel:${sid}:shop`;
+export const LAND = (sid: string) => `fuel:${sid}:ground`;
+const EID = (sid: string, k: number) => `fuel:${sid}:sign${k}`, KID = (sid: string, k: number) => `fuel:${sid}:kerb${k}`;
+/** what a box of wasm/accra-fuel boxes.rs is (`Part`), by the entity it picks */
+const PICKS = [(s: string) => SID(s), (s: string) => TID(s), EID, (s: string) => SHOP(s)];
+/** the layers a station is in: its structure, its small parts, the roofs and walls round it, the kiosks by the road; and with its ground or a lowered kerb changed, the roads */
+const LAYERS: LayerKind[] = ['buildings', 'opens', 'hdetail', 'bdetail', 'rparts', 'walls', 'detail', 'collide'], LAID: LayerKind[] = [...LAYERS, 'roads'];
 const deg = (r: number) => (r * 180) / Math.PI, rad = (d: number) => (d * Math.PI) / 180;
 const norm360 = (d: number) => ((d % 360) + 360) % 360;
 
@@ -40,44 +50,47 @@ export const baseOf = (sid: string): StationRow => stationAsIs(BY_ID.get(sid)!, 
 /** the station as it stands now, with its saved edit */
 const asIs = (sid: string): StationRow => stationAsIs(BY_ID.get(sid)!, edits()[sid]);
 
-/** the neighbourhoods, for the stations' names ("Goil filling station Tabora"; places.json, read once) */
-let places: PlacePt[] = [];
-let placesAsked = false;
-function askPlaces(): void {
-  if (placesAsked) return;
-  placesAsked = true;
-  const h = host();
-  fetch(h.dataRoot + h.manifest.files.places).then((r) => (r.ok ? r.json() : [])).then((p: PlacePt[]) => { places = p; }).catch(() => {});
-}
-const nameOf = (s: StationRow) => stationName(s, places);
+const nameOf = stationName;
 
-/** stations made into entities this session: for them, a totem or sign missing from the scene graph was deleted */
-const made = new Map<string, number>();
+/** stations made into entities this session, and how many signs and kerbs each has had: for them, a part missing from the scene graph was deleted */
+const made = new Map<string, { e: number; k: number }>();
 /** entities just put in the scene graph as the data has them: their first `apply` writes nothing */
 const quiet = new Set<string>();
 
 // ------------------------------------------------------------------ entities
-function frameOfPoint(x: number, y: number, bearing: number) {
-  return { x, y: host().terrain.heightAt(x, y), z: -y, rotationY: rad(90 - bearing) };
+const frameOfPoint = (x: number, y: number, bearing: number) => ({ x, y: host().terrain.heightAt(x, y), z: -y, rotationY: rad(90 - bearing) });
+type Spot = ReturnType<typeof frameOfPoint>;
+/** the icon of each part, where Properties and the bar name what is picked */
+const ICON: Record<string, string> = { totem: 'g:sign', sign: 'g:sign', shop: 'fr.block', ground: 'fr.cells', kerb: 'sc.line' };
+const childAt = (sid: string, from: Spot, id: string, name: string, x: number, y: number, bearing: number, data: Record<string, unknown>): EntityBase => {
+  const l = decomposeFrames(from, frameOfPoint(x, y, bearing));
+  return entity({ id, name, kind: 'fuel', parentId: SID(sid), position: [l.x, l.y, l.z], rotation: [0, l.rotationY, 0], data: { sid, offLayers: true, icon: ICON[String(data.part)], ...data } });
+};
+type Ground = NonNullable<StationRow['g']>;
+type Kerb = NonNullable<StationRow['k']>[number];
+/** the ground's entity: at the middle of its outline, which it holds about itself (so moving the station takes it along) */
+function groundEntity(sid: string, from: Spot, g: Ground): EntityBase {
+  const cx = g.ring.reduce((a, p) => a + p[0], 0) / g.ring.length, cy = g.ring.reduce((a, p) => a + p[1], 0) / g.ring.length;
+  return childAt(sid, from, LAND(sid), 'Forecourt', cx, cy, 90, { part: 'ground', mat: g.m, pave: g.pave ?? null, local: g.ring.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]) });
 }
+const signEntity = (sid: string, from: Spot, k: number, [x, y, f, kind]: readonly number[]) => childAt(sid, from, EID(sid, k), kind ? 'Exit sign' : 'Entry sign', x, y, f, { part: 'sign', k, kind });
+const kerbEntity = (sid: string, from: Spot, k: number, [x, y, hd, len, depth]: Kerb) => childAt(sid, from, KID(sid, k), 'Lowered kerb', x, y, hd, { part: 'kerb', k, len, depth });
+const shopEntity = (sid: string, from: Spot, [what, x, y, h, w, d]: NonNullable<StationRow['s']>) => childAt(sid, from, SHOP(sid), 'Shop', x, y, h, { part: 'shop', what, w, d });
+const totemEntity = (sid: string, from: Spot, [x, y, f, high]: NonNullable<StationRow['t']>) => childAt(sid, from, TID(sid), 'Road sign', x, y, f, { part: 'totem', high: high ?? 0 });
 
-/** a station's entities (the station, its totem, its signs) as it stands now; filed under the station, out of Layers */
+/** a station's entities (the station and its parts) as it stands now; filed under the station, out of Layers */
 function stationEntities(sid: string): EntityBase[] {
-  const s = asIs(sid), ed = edits()[sid];
-  const sf = frameOfPoint(s.x, s.y, s.h);
+  const s = asIs(sid), sf = frameOfPoint(s.x, s.y, s.h);
   const out: EntityBase[] = [entity({
-    id: SID(sid), name: nameOf(s), kind: 'fuel', visible: !s.hidden,
-    position: [sf.x, sf.y, sf.z], rotation: [0, sf.rotationY, 0],
-    data: { part: 'station', sid, offLayers: true, b: s.b, L: s.L, D: s.D, H: s.H, rows: s.i?.[0] ?? 1, per: s.i?.[1] ?? 1, keep: ed?.keep === true },
+    id: SID(sid), name: nameOf(s), kind: 'fuel', visible: !s.hidden, position: [sf.x, sf.y, sf.z], rotation: [0, sf.rotationY, 0],
+    data: { part: 'station', sid, offLayers: true, icon: 'fr.fuel', b: s.b, L: s.L, D: s.D, H: s.H, rows: s.i?.[0] ?? 1, per: s.i?.[1] ?? 1, pumps: s.p ?? 0, across: isAcross(s), arch: isArch(s), wear: wearOf(s), no: s.no ?? [], keep: edits()[sid]?.keep === true },
   })];
-  const child = (id: string, name: string, x: number, y: number, bearing: number, data: Record<string, unknown>) => {
-    const l = decomposeFrames(sf, frameOfPoint(x, y, bearing));
-    out.push(entity({ id, name, kind: 'fuel', parentId: SID(sid), position: [l.x, l.y, l.z], rotation: [0, l.rotationY, 0],
-      data: { sid, offLayers: true, ...data } }));
-  };
-  if (s.t) child(TID(sid), `Totem of ${nameOf(s)}`, s.t[0], s.t[1], s.t[2], { part: 'totem' });
-  (s.e ?? []).forEach(([x, y, f, k], i) => child(EID(sid, i), `${k ? 'Exit' : 'Entry'} sign of ${nameOf(s)}`, x, y, f, { part: 'sign', k: i, kind: k }));
-  made.set(sid, (s.e ?? []).length);
+  if (s.t) out.push(totemEntity(sid, sf, s.t));
+  (s.e ?? []).forEach((g, k) => out.push(signEntity(sid, sf, k, g)));
+  if (s.s) out.push(shopEntity(sid, sf, s.s));
+  if (s.g) out.push(groundEntity(sid, sf, s.g));
+  (s.k ?? []).forEach((g, k) => out.push(kerbEntity(sid, sf, k, g)));
+  made.set(sid, { e: (s.e ?? []).length, k: (s.k ?? []).length });
   return out;
 }
 
@@ -86,11 +99,7 @@ function materialiseStation(sid: string): void {
   if (!BY_ID.has(sid) || useEditor.getState().entities[SID(sid)]) return;
   const list = stationEntities(sid);
   for (const e of list) quiet.add(e.id);
-  useEditor.setState((st) => {
-    const add: Record<string, EntityBase> = {};
-    for (const e of list) add[e.id] = e;
-    return { entities: { ...st.entities, ...add } };
-  });
+  useEditor.setState((st) => ({ entities: { ...st.entities, ...Object.fromEntries(list.map((e) => [e.id, e])) } }));
   keepShown(list);
 }
 
@@ -101,140 +110,115 @@ export function selectFuelStation(sid: string): void {
 }
 
 // ------------------------------------------------------------------ the row the entities say, and its edit
-/** the station's row from its entities (the station's placement and settings, its totem's and signs' places) */
+const bearingOf = (rotationY: number) => norm360(90 - deg(rotationY));
+/** the ground's outline where it lies now (local metres) */
+function ringNow(e: EntityBase, at?: { x: number; z: number; rotationY: number }): Pt[] {
+  const w = at ?? worldOf(e), c = Math.cos(w.rotationY), s = Math.sin(w.rotationY);
+  return (e.data.local as Pt[]).map(([x, y]) => [w.x + x * c - y * s, -w.z + x * s + y * c]);
+}
+/** the station's row from its entities: the station's placement and settings, its parts' places and theirs */
 export function rowOf(sid: string): StationRow {
-  const all = useEditor.getState().entities, st = all[SID(sid)];
-  const row: StationRow = { ...asIs(sid) };
+  const all = useEditor.getState().entities, st = all[SID(sid)], row: StationRow = { ...asIs(sid) };
   if (!st) return row;
   const w = worldOf(st), d = st.data;
-  row.x = w.x; row.y = -w.z; row.h = norm360(90 - deg(w.rotationY));
-  row.b = String(d.b); row.L = Number(d.L); row.D = Number(d.D); row.H = Number(d.H);
+  row.x = w.x; row.y = -w.z; row.h = bearingOf(w.rotationY); row.b = d.b as Company; row.L = Number(d.L); row.D = Number(d.D); row.H = Number(d.H);
   row.i = [Math.max(1, Math.round(Number(d.rows))), Math.max(1, Math.round(Number(d.per)))];
+  row.p = Number(d.pumps) || undefined; row.a = d.across === true; row.f = d.arch ? 'arch' : 'flat'; row.w = Number(d.wear); row.no = d.no as Part[];
   if (shown(st)) delete row.hidden; else row.hidden = true;
-  const at = (e: EntityBase): [number, number, number] => { const p = worldOf(e); return [p.x, -p.z, norm360(90 - deg(p.rotationY))]; };
-  if (made.has(sid)) {
-    const te = all[TID(sid)];
-    if (te && te.visible) row.t = at(te); else delete row.t;
-    const signs: [number, number, number, number][] = [];
-    for (let k = 0; k < (made.get(sid) ?? 0); k++) {
-      const e = all[EID(sid, k)];
-      if (e && e.visible) signs.push([...at(e), Number(e.data.kind) ? 1 : 0]);
-    }
-    row.e = signs;
-  }
+  const n = made.get(sid); if (!n) return row;
+  const at = (e: EntityBase): [number, number, number] => { const p = worldOf(e); return [p.x, -p.z, bearingOf(p.rotationY)]; };
+  const is = (id: string) => { const e = all[id]; return e?.visible ? e : null; }, t = is(TID(sid)), s = is(SHOP(sid)), g = is(LAND(sid));
+  if (t) row.t = [...at(t), ...(Number(t.data.high) > 0 ? [Number(t.data.high)] : [])] as StationRow['t']; else delete row.t;
+  if (s) row.s = [s.data.what as ShopKind, ...at(s), Number(s.data.w), Number(s.data.d)]; else delete row.s;
+  if (g) row.g = { m: Number(g.data.mat), ring: ringNow(g), ...(g.data.pave ? { pave: g.data.pave as PaveLook } : {}) }; else delete row.g;
+  row.e = []; row.k = [];
+  for (let k = 0; k < n.e; k++) { const e = is(EID(sid, k)); if (e) row.e.push([...at(e), Number(e.data.kind) ? 1 : 0]); }
+  for (let k = 0; k < n.k; k++) { const e = is(KID(sid, k)); if (e) row.k.push([...at(e), Number(e.data.len), Number(e.data.depth)]); }
   return row;
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const roundPt = (p: number[]) => p.map((v, i) => (i < 2 ? r1(v) : i === 2 ? Math.round(norm360(v)) : v));
+/** a place: to 10 cm, its way to a tenth of a degree, its own numbers after */
+const spot = (p: readonly (number | undefined)[]) => p.map((v, i) => (i === 2 ? r1(norm360(v!)) : r1(v!)));
+/** a row as it is saved, so that two that say the same are the same */
+function told(s: StationRow) {
+  return { t: s.t ? spot(s.t) : null, s: s.s ? [s.s[0], ...spot(s.s.slice(1) as number[])] : null, e: (s.e ?? []).map(spot), k: (s.k ?? []).map(spot),
+    g: s.g ? { m: s.g.m, ring: s.g.ring.map((p) => p.map(r1)), ...(s.g.pave ? { pave: s.g.pave } : {}) } : null };
+}
 
 /** what a row says that its base does not */
 function editOf(sid: string, row: StationRow, keep: boolean): FuelEdit {
-  const b = baseOf(sid), out: FuelEdit = {};
+  const b = baseOf(sid), out: FuelEdit = {}, now = told(row), was = told(b);
   if (row.b !== b.b) out.b = row.b;
   if (Math.abs(row.x - b.x) > 0.05 || Math.abs(row.y - b.y) > 0.05) { out.x = r1(row.x); out.y = r1(row.y); }
-  const dh = Math.abs(((row.h - b.h + 540) % 360) - 180);
-  if (dh > 0.05) out.h = r1(norm360(row.h));
-  if (Math.abs(row.L - b.L) > 0.01) out.L = r1(row.L);
-  if (Math.abs(row.D - b.D) > 0.01) out.D = r1(row.D);
-  if (Math.abs(row.H - b.H) > 0.01) out.H = r1(row.H);
-  if (!same(row.i, b.i)) out.i = row.i;
-  const t = row.t ? roundPt(row.t) as [number, number, number] : null, tb = b.t ? roundPt(b.t) : null;
-  if (!same(t, tb)) out.t = t;
-  const e = (row.e ?? []).map(roundPt), eb = (b.e ?? []).map(roundPt);
-  if (!same(e, eb)) out.e = e as [number, number, number, number][];
+  if (Math.abs(((row.h - b.h + 540) % 360) - 180) > 0.05) out.h = r1(norm360(row.h));
+  for (const k of ['L', 'D', 'H'] as const) if (Math.abs(row[k] - b[k]) > 0.01) out[k] = r1(row[k]);
+  if (!same(row.i, b.i ?? [1, 1])) out.i = row.i;
+  if ((row.p ?? 0) !== (b.p ?? 0)) out.p = row.p ?? 0;
+  // (against what it would be with no word of it, in the company it is in now)
+  if (isAcross(row) !== isAcross({ ...b, b: row.b })) out.a = row.a;
+  if (isArch(row) !== isArch({ ...b, b: row.b })) out.f = row.f;
+  if (Math.abs(wearOf(row) - wearOf(b)) > 0.004) out.w = Math.round(row.w! * 100) / 100;
+  if (!same(row.no ?? [], b.no ?? [])) out.no = row.no;
+  for (const k of ['t', 's', 'e', 'k', 'g'] as const) if (!same(now[k], was[k])) Object.assign(out, { [k]: now[k] });
   if (row.hidden) out.hidden = true;
   if (keep) out.keep = true;
   return out;
 }
 
-/** the area a station reaches (its canopy, totem and signs), local metres */
+/** the area a station reaches (local metres) */
 function reach(s: StationRow): [number, number, number, number] {
-  const r = Math.max(s.L, s.D) / 2 + 2;
-  let x0 = s.x - r, y0 = s.y - r, x1 = s.x + r, y1 = s.y + r;
-  for (const p of [...(s.t ? [s.t] : []), ...(s.e ?? [])]) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
-  return [x0, y0, x1, y1];
+  const r = Math.max(s.L, s.D, 8) / 2 + 2, at = [[s.x - r, s.y - r], [s.x + r, s.y + r], ...(s.t ? [s.t] : []), ...(s.e ?? []), ...(s.k ?? []), ...(s.g?.ring ?? [])] as number[][];
+  if (s.s) { const q = Math.hypot(s.s[4], s.s[5]) / 2; at.push([s.s[1] - q, s.s[2] - q], [s.s[1] + q, s.s[2] + q]); }
+  return at.reduce<[number, number, number, number]>((a, [x, y]) => [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
+}
+/** what a station reached and reaches, made again. The walls cut round a forecourt reach 90 m, the kiosks kept off it as far: 100 m round both; the roads where its ground or a kerb changed */
+function again(was: StationRow, now: StationRow): void {
+  const a = reach(was), b = reach(now), m = 100, g = (s: StationRow) => (s.hidden ? null : [s.g, s.k]), box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+  regenRect(LAYERS, box[0] - m, box[1] - m, box[2] + m, box[3] + m);
+  if (!same(g(was), g(now))) regenRect(LAID, box[0] - 4, box[1] - 4, box[2] + 4, box[3] + 4);
+  pick = null;
 }
 
 /** the station's entities changed: its edit as they now say, and the chunks it reaches (before and after) again */
 function write(sid: string): void {
-  const before = asIs(sid);
-  const st = useEditor.getState().entities[SID(sid)];
-  const row = rowOf(sid), want = editOf(sid, row, st?.data.keep === true);
-  const all = edits();
-  if (same(all[sid] ?? {}, want)) return;
+  const before = asIs(sid), want = editOf(sid, rowOf(sid), useEditor.getState().entities[SID(sid)]?.data.keep === true);
+  if (same(edits()[sid] ?? {}, want)) return;
   setEdit(sid, Object.keys(want).length ? want : undefined);
-  hitRows = null;
-  // (the walls cut round a forecourt reach 90 m, the kiosks kept off it as far: 100 m round both)
-  const a = reach(before), b = reach(asIs(sid)), m = 100;
-  regenRect(LAYERS, Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[2], b[2]) + m, Math.max(a[3], b[3]) + m);
+  again(before, asIs(sid));
 }
 
 // ------------------------------------------------------------------ picking
-/** every station as it stands, for the hit test (made again after an edit) */
-let hitRows: StationRow[] | null = null;
-const rowsNow = () => (hitRows ??= STATIONS.map((s) => stationAsIs(s, edits()[s.id])));
-
-/** sizes of a station's totem and signs (width, depth, height), from its brand */
-function signSize(s: StationRow, part: 'totem' | 'sign'): [number, number, number] {
-  const lv = liveryOf(s.b, s.id);
-  if (part === 'sign') { const b = lv.signs?.entry; return b ? [b.w, b.d + 0.1, b.h + b.foot] : [0.8, 0.3, 2.2]; }
-  const t = lv.totem;
-  return t.kind === 'blade' && t.blade ? [t.blade.w, t.blade.d + 0.2, t.h] : [t.w + (t.edge?.w ?? 0), t.d + 0.1, t.h];
-}
-
-const tmpO = new THREE.Vector3(), tmpD = new THREE.Vector3();
-/** the ray's entry into a box standing on (x, y) at height g, turned to `bearing` (its width along it), or -1 */
-function boxHit(ray: THREE.Ray, x: number, y: number, g: number, bearing: number, w: number, d: number, h: number): number {
-  const t = rad(bearing), ux = Math.sin(t), uz = -Math.cos(t), vx = Math.cos(t), vz = Math.sin(t);
-  tmpO.copy(ray.origin).sub(new THREE.Vector3(x, g, -y));
-  tmpD.copy(ray.direction);
-  // the ray in the box's axes (u along, v across, up)
-  const o = [tmpO.x * ux + tmpO.z * uz, tmpO.x * vx + tmpO.z * vz, tmpO.y], dd = [tmpD.x * ux + tmpD.z * uz, tmpD.x * vx + tmpD.z * vz, tmpD.y];
-  const lo = [-w / 2, -d / 2, -0.3], hi = [w / 2, d / 2, h];
-  let t0 = 0, t1 = Infinity;
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(dd[i]) < 1e-9) { if (o[i] < lo[i] || o[i] > hi[i]) return -1; continue; }
-    let a = (lo[i] - o[i]) / dd[i], b = (hi[i] - o[i]) / dd[i];
-    if (a > b) [a, b] = [b, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-    if (t0 > t1) return -1;
+/** every station's parts as they stand, for the hit test (made again after an edit) */
+let pick: { rows: StationRow[]; at: StationPick } | null = null, yardIn = false;
+function picker() {
+  if (!pick) {
+    const rows = STATIONS.map((s) => stationAsIs(s, edits()[s.id])).filter((s) => !s.hidden), ring: number[] = [], ends = rows.map((s) => { for (const p of s.g?.ring ?? []) ring.push(p[0], p[1]); return ring.length; });
+    pick = { rows, at: new StationPick(stationRows(rows), Float64Array.from(ring), Uint32Array.from(ends)) };
   }
-  return t0;
+  return pick;
 }
-
+const hitOf = (sid: string, entityId: string, distance: number): MenuHitCandidate => ({ entityId, kind: 'fuel', subject: { sid }, specificity: MENU_HIT.BODY, distance });
 function fuelHit(probe: MenuProbe): MenuHitCandidate | null {
   // (a station is drawn with the buildings: not while the City's Buildings are hidden from the view)
-  if (!host().q.fuel || !cityShown('buildings')) return null;
-  const ray = probe.ray, t = host().terrain;
-  let best: MenuHitCandidate | null = null;
-  for (const s of rowsNow()) {
-    // (a station far off the ray is passed over before any box is tried)
-    const cx = s.x - ray.origin.x, cz = -s.y - ray.origin.z;
-    const along = cx * ray.direction.x + cz * ray.direction.z;
-    if (along < -60) continue;
-    const hd = Math.hypot(ray.direction.x, ray.direction.z) || 1e-6;
-    const off = Math.abs(cx * ray.direction.z - cz * ray.direction.x) / hd;
-    if (off > Math.max(s.L, s.D) / 2 + 60) continue;
-    const try1 = (id: string, part: string, x: number, y: number, bearing: number, w: number, d: number, h: number) => {
-      const dist = boxHit(ray, x, y, t.heightAt(x, y), bearing, w, d, h);
-      if (dist < 0 || (best && dist >= (best.distance ?? Infinity))) return;
-      best = { entityId: id, kind: 'fuel', subject: { sid: s.id, part }, specificity: MENU_HIT.BODY, distance: dist };
-    };
-    if (s.L > 0) try1(SID(s.id), 'station', s.x, s.y, s.h, s.L, s.D, s.H + 1.6);
-    if (s.t) { const [w, d, h] = signSize(s, 'totem'); try1(TID(s.id), 'totem', s.t[0], s.t[1], s.t[2], w, d, h); }
-    (s.e ?? []).forEach(([x, y, f], k) => { const [w, d, h] = signSize(s, 'sign'); try1(EID(s.id, k), 'sign', x, y, f, w, d, h); });
-    if (s.L <= 0) try1(SID(s.id), 'station', s.x, s.y, s.h, 6, 4, 3);
-  }
-  return best;
+  const h = host(); if (!yardIn || !(h.q.fuel || h.q.openNear > 0)) return null;
+  const { rows, at } = picker(), { origin: o, direction: d } = probe.ray, near = cityShown('buildings') ? at.near(o.x, -o.z, d.x, -d.z) : [], of: number[] = [], ground: number[] = [];
+  for (let k = 0; k < near.length; k += 3) { of.push(near[k]); ground.push(h.terrain.heightAt(near[k + 1], near[k + 2])); }
+  const got = of.length ? at.hit(Float64Array.of(o.x, -o.z, o.y, d.x, -d.z, d.y), Uint32Array.from(of), Float64Array.from(ground)) : [];
+  // (its ground and lowered kerbs: where the click meets the ground, unless a part stands before it)
+  const p = cityShown('roads') ? pickPoint(probe.pointer.x, probe.pointer.y) : null, far = p ? o.distanceTo(p) : Infinity;
+  if (got.length && got[3] <= far + 0.3) { const s = rows[got[0]]; return hitOf(s.id, PICKS[got[1]](s.id, got[2]), got[3]); }
+  if (!p || p.y > h.terrain.heightAt(p.x, -p.z) + 0.6) return null;
+  const on = at.ground(p.x, -p.z); if (on < 0) return null;
+  return hitOf(rows[on].id, LAND(rows[on].id), far - 0.02);
 }
 
 // ------------------------------------------------------------------ the outline of the one being edited
 let lines: FatLine | null = null;
 const pts: number[] = [];
 
-/** a box's edges (world), standing on the ground at (x, y), turned to `bearing` */
+/** a box's edges (world), turned to `bearing`, from `y0` up to `y1` */
 function boxEdges(x: number, y: number, bearing: number, w: number, d: number, y0: number, y1: number): void {
   const t = rad(bearing), ux = Math.sin(t), uy = Math.cos(t), vx = uy, vy = -ux;
   const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + ux * a * w / 2 + vx * b * d / 2, y + uy * a * w / 2 + vy * b * d / 2]);
@@ -244,69 +228,95 @@ function boxEdges(x: number, y: number, bearing: number, w: number, d: number, y
   }
 }
 
-function drawOutline(s: StationRow | null): void {
-  const h = host();
-  if (!lines) { lines = new FatLine(512, EDITOR_LINE.select, 2.5, 'editor_fuel'); h.overlay.add(lines.group); }
-  if (!s) { lines.visible = false; return; }
-  pts.length = 0;
-  const t = h.terrain, g = t.heightAt(s.x, s.y);
-  if (s.L > 0) boxEdges(s.x, s.y, s.h, s.L, s.D, g + 0.15, g + s.H);
-  if (s.t) { const [w, d, hh] = signSize(s, 'totem'), gt = t.heightAt(s.t[0], s.t[1]); boxEdges(s.t[0], s.t[1], s.t[2], w, d, gt + 0.1, gt + hh); }
-  for (const [x, y, f] of s.e ?? []) { const [w, d, hh] = signSize(s, 'sign'), gs = t.heightAt(x, y); boxEdges(x, y, f, w, d, gs + 0.1, gs + hh); }
+/** the edges of a station, or of one part of it (`only`, as wasm/accra-fuel boxes.rs counts them; 'kerb': the lowered kerb `k`), onto `pts` */
+function edges(s: StationRow, only?: number | 'kerb', k = 0): void {
+  const t = host().terrain;
+  if (only === 'kerb') { const q = s.k?.[k]; if (q) { const r = rad(q[2]), g = t.heightAt(q[0], q[1]); boxEdges(q[0] + Math.cos(r) * q[4] / 2, q[1] - Math.sin(r) * q[4] / 2, q[2], q[3], q[4], g + 0.05, g + 0.25); } }
+  else {
+    const b = station_boxes(stationRows([s]));
+    for (let i = 0; i < b.length && pts.length < 512 * 6 - 72; i += 9) {
+      if (only !== undefined && (b[i] !== only || (only === 2 && b[i + 1] !== k))) continue;
+      const g = t.heightAt(b[i + 2], b[i + 3]); boxEdges(b[i + 2], b[i + 3], b[i + 4], b[i + 5], b[i + 6], g + Math.max(0.1, b[i + 7]), g + b[i + 8]);
+    }
+  }
+}
+/** the outline drawn: of one (null: none), or of all that is picked */
+function drawOutline(...of: (Parameters<typeof edges> | null)[]): void {
+  if (!lines) { lines = new FatLine(512, EDITOR_LINE.select, 2.5, 'editor_fuel'); host().overlay.add(lines.group); }
+  pts.length = 0; if (yardIn) for (const a of of) if (a) edges(...a);
   lines.segments(pts, pts.length / 6);
-  lines.visible = true;
+  lines.visible = pts.length > 0;
 }
 
-const sidOf = (e: EntityBase | undefined) => (e?.kind === 'fuel' ? String(e.data.sid) : null);
+/** which boxes a part's outline is of (undefined: all of the station's) */
+const boxOf = (e: EntityBase): number | 'kerb' | undefined => ({ totem: 1, sign: 2, shop: 3, kerb: 'kerb' } as Record<string, number | 'kerb'>)[String(e.data.part)];
+/** a sign's or a kerb's place among those shown, as its row lists them */
+function among(e: EntityBase): number {
+  const sid = String(e.data.sid), all = useEditor.getState().entities, id = e.data.part === 'kerb' ? KID : EID;
+  let n = 0; for (let j = 0; j < Number(e.data.k ?? 0); j++) if (all[id(sid, j)]?.visible) n++; return n;
+}
 
 function redraw(): void {
   const s = useEditor.getState();
-  const sid = sidOf(s.entities[s.selectedIds[0] ?? '']);
-  drawOutline(sid && s.editing ? rowOf(sid) : null);
+  // (the ground draws its own nodes)
+  drawOutline(...(s.editing ? s.selectedIds : []).map((id) => s.entities[id]).filter((e) => e?.kind === 'fuel' && e.data.part !== 'ground').map((e): Parameters<typeof edges> => [rowOf(String(e.data.sid)), boxOf(e), among(e)]));
 }
 
 // ------------------------------------------------------------------ what Properties does (src/editor/panels/fuel.tsx)
-export function addSign(sid: string, kind: 0 | 1 | 'totem'): void {
+export type Addable = 'totem' | 'entry' | 'exit' | 'shop' | 'ground' | 'kerb';
+/** a part added where such a part goes: in front of the canopy on its road side (the side its road sign is on), the shop behind it, the ground round all of it */
+export function addPart(sid: string, what: Addable): void {
   const s = rowOf(sid), st = useEditor.getState().entities[SID(sid)];
   if (!st) return;
-  // in front of the canopy, on its road side if it has a totem, else beside it
-  const t = rad(s.h), vx = Math.cos(t), vy = -Math.sin(t), ux = Math.sin(t), uy = Math.cos(t);
-  const side = s.t && ((s.t[0] - s.x) * vx + (s.t[1] - s.y) * vy) < 0 ? -1 : 1;
-  const off = s.D / 2 + 6, lat = kind === 'totem' ? 0 : (kind ? 1 : -1) * (s.L / 2 + 1);
-  const x = s.x + vx * off * side + ux * lat, y = s.y + vy * off * side + uy * lat;
-  const facing = norm360(s.h + 90 * side);
-  const sf = { x: st.position[0], y: st.position[1], z: st.position[2], rotationY: worldOf(st).rotationY };
-  const l = decomposeFrames(sf, frameOfPoint(x, y, facing));
-  let id: string, name: string, data: Record<string, unknown>;
-  if (kind === 'totem') { id = TID(sid); name = `Totem of ${nameOf(s)}`; data = { sid, offLayers: true, part: 'totem' }; }
-  else {
-    const k = made.get(sid) ?? 0;
-    made.set(sid, k + 1);
-    id = EID(sid, k); name = `${kind ? 'Exit' : 'Entry'} sign of ${nameOf(s)}`; data = { sid, offLayers: true, part: 'sign', k, kind };
+  const t = rad(s.h), vx = Math.cos(t), vy = -Math.sin(t), ux = Math.sin(t), uy = Math.cos(t), L = Math.max(s.L, 8), D = Math.max(s.D, 6);
+  const side = s.t && ((s.t[0] - s.x) * vx + (s.t[1] - s.y) * vy) < 0 ? -1 : 1, from = worldOf(st), n = made.get(sid) ?? { e: 0, k: 0 };
+  const at = (u: number, v: number): [number, number] => [s.x + vx * v * side + ux * u, s.y + vy * v * side + uy * u], out = norm360(s.h + 90 * side), front = D / 2 + 6;
+  let e: EntityBase;
+  if (what === 'totem') e = totemEntity(sid, from, [...at(0, front), out]);
+  else if (what === 'shop') {
+    // (where the data has one, if it has, carried along with the station)
+    const b = baseOf(sid), o = b.s, a = o && frameOfPoint(b.x, b.y, b.h), l = o && decomposeFrames(a!, frameOfPoint(o[1], o[2], o[3]));
+    e = shopEntity(sid, from, o ?? ['glass', ...at(0, -(D / 2 + 8)), out, 10, 7]); if (l) { e.position = [l.x, l.y, l.z]; e.rotation = [0, l.rotationY, 0]; }
   }
-  useEditor.getState().addEntity(entity({ id, name, kind: 'fuel', parentId: SID(sid), position: [l.x, l.y, l.z], rotation: [0, l.rotationY, 0], data }), true,
-    kind === 'totem' ? 'Add totem' : `Add ${kind ? 'exit' : 'entry'} sign`);
+  else if (what === 'kerb') { e = kerbEntity(sid, from, n.k, [...at(0, front + 2), norm360(s.h + (side > 0 ? 180 : 0)), 7, 2.1]); made.set(sid, { ...n, k: n.k + 1 }); }
+  else if (what === 'ground') { const back = s.s ? 13 : 5; e = groundEntity(sid, from, { m: 3, ring: [at(-L / 2 - 5, front), at(L / 2 + 5, front), at(L / 2 + 5, -D / 2 - back), at(-L / 2 - 5, -D / 2 - back)] }); }
+  else { const x = what === 'exit'; e = signEntity(sid, from, n.e, [...at((x ? 1 : -1) * (L / 2 + 1), front), out, x ? 1 : 0]); made.set(sid, { ...n, e: n.e + 1 }); }
+  useEditor.getState().addEntity(e, true, `Add ${e.name.toLowerCase()}`);
+}
+/** a station's parts that are there now, for its pane: the entity and what it is called */
+export function partsOf(sid: string): EntityBase[] {
+  const all = useEditor.getState().entities, n = made.get(sid) ?? { e: 0, k: 0 };
+  return [TID(sid), SHOP(sid), LAND(sid), ...Array.from({ length: n.e }, (_, k) => EID(sid, k)), ...Array.from({ length: n.k }, (_, k) => KID(sid, k))].map((id) => all[id]).filter(Boolean);
 }
 
 /** the station back as the data has it: its edit cleared, its entities made again */
 export function reset(sid: string): void {
-  const s = useEditor.getState();
-  s.pushHistory(`Reset ${nameOf(asIs(sid))}`);
-  const before = asIs(sid);
+  const s = useEditor.getState(), before = asIs(sid);
+  s.pushHistory(`Reset ${nameOf(before)}`);
   setEdit(sid, undefined);
-  hitRows = null;
   const ids = Object.keys(s.entities).filter((id) => id === SID(sid) || id.startsWith(`${SID(sid)}:`));
   teardown.on = true;
   try { useEditor.setState((st) => { const next = { ...st.entities }; for (const id of ids) delete next[id]; return { entities: next }; }); } finally { teardown.on = false; }
   made.delete(sid);
   selectFuelStation(sid);
-  const a = reach(before), b = reach(asIs(sid)), m = 100;
-  regenRect(LAYERS, Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[2], b[2]) + m, Math.max(a[3], b[3]) + m);
+  again(before, asIs(sid));
 }
+
+// One path kind (src/editor/pathKind.ts): a forecourt's outline. Its nodes are dragged, added, taken out and rounded as any surface's.
+export const groundPath = definePath({
+  kind: 'fuel', noun: ['forecourt', 'forecourts'], closed: true, is: (e) => e.kind === 'fuel' && e.data.part === 'ground', pts: (e) => ringNow(e),
+  set(e, q) {
+    const cur = useEditor.getState().entities[e.id]; if (!cur) return;
+    const w = worldOf(cur), c = Math.cos(w.rotationY), s = Math.sin(w.rotationY);
+    useEditor.getState().updateEntity(e.id, { data: { ...cur.data, local: q.map(([x, y]) => { const a = x - w.x, b = y + w.z; return [+(a * c + b * s).toFixed(3), +(b * c - a * s).toFixed(3)]; }) } });
+  },
+  duplicable: () => false,
+  off: { merge: 'each station has one ground', draw: 'added from the station\'s Properties', back: 'Reset in the station\'s Properties puts all of it back', copy: 'each station has one ground' },
+});
 
 // ------------------------------------------------------------------ the module
 export function fuelModule(): AccraModule {
-  askPlaces();
+  void yardReady.then(() => { yardIn = true; });
   return {
     id: 'fuel',
     title: 'Fuel stations',
@@ -321,11 +331,10 @@ export function fuelModule(): AccraModule {
       const sid = String(e.data.sid);
       if (e.data.part === 'station') {
         // deleting a station hides it (undo brings it back); what was filed under it goes with it
+        const before = asIs(sid);
         setEdit(sid, { ...edits()[sid], hidden: true });
-        hitRows = null;
         made.delete(sid);
-        const a = reach(asIs(sid)), m = 100;
-        regenRect(LAYERS, a[0] - m, a[1] - m, a[2] + m, a[3] + m);
+        again(before, asIs(sid));
         drawOutline(null);
         return;
       }
@@ -333,44 +342,37 @@ export function fuelModule(): AccraModule {
       write(sid);
       redraw();
     },
+    ...groundPath.hooks,
+    // (each part in its own box, turned as it is turned)
+    ownOutline: () => true,
     gizmo: () => ({ translate: true, rotate: true, planar: true }),
     duplicable: () => false,
     canReparent: () => false,
     preview(e, o) {
-      // the outline follows the gizmo: the station and what is filed under it, or the totem or sign alone
-      const sid = String(e.data.sid), row = rowOf(sid);
-      if (e.data.part === 'station') {
-        const w = worldOf(e), dth = o.rotation.y - w.rotationY, c = Math.cos(dth), sn = Math.sin(dth);
-        const nx = o.position.x, ny = -o.position.z;
-        const move = (p: number[]) => {
-          // about the old centre (three.js turn: counter-clockwise seen from above), then to the new one
-          const dx = p[0] - row.x, dy = p[1] - row.y;
-          return [nx + dx * c - dy * sn, ny + dx * sn + dy * c, norm360(p[2] - deg(dth)), ...p.slice(3)];
-        };
-        if (row.t) row.t = move(row.t) as [number, number, number];
-        row.e = (row.e ?? []).map((p) => move(p) as [number, number, number, number]);
+      // the outline follows the gizmo: the station and what is filed under it, or the part alone
+      const sid = String(e.data.sid), row = rowOf(sid), part = String(e.data.part);
+      if (part === 'ground') return;
+      if (part === 'station') {
+        const w = worldOf(e), dth = o.rotation.y - w.rotationY, c = Math.cos(dth), sn = Math.sin(dth), nx = o.position.x, ny = -o.position.z;
+        // (about the old centre, three.js's turn: counter-clockwise seen from above; then to the new one)
+        const move = (x: number, y: number, h: number): [number, number, number] => { const dx = x - row.x, dy = y - row.y; return [nx + dx * c - dy * sn, ny + dx * sn + dy * c, norm360(h - deg(dth))]; };
+        if (row.t) row.t = [...move(row.t[0], row.t[1], row.t[2]), row.t[3]];
+        if (row.s) row.s = [row.s[0], ...move(row.s[1], row.s[2], row.s[3]), row.s[4], row.s[5]];
+        row.e = (row.e ?? []).map(([x, y, h, k]) => [...move(x, y, h), k]);
         row.x = nx; row.y = ny; row.h = norm360(row.h - deg(dth));
-      } else {
-        const p: [number, number, number] = [o.position.x, -o.position.z, norm360(90 - deg(o.rotation.y))];
-        if (e.data.part === 'totem') row.t = p;
-        else {
-          const k = Number(e.data.k), signs = row.e ?? [];
-          const all = useEditor.getState().entities;
-          // (row.e lists the shown signs in order: find this one's place among them)
-          let at = 0;
-          for (let j = 0; j < k; j++) if (all[EID(sid, j)]?.visible) at++;
-          if (signs[at]) signs[at] = [...p, signs[at][3]];
-        }
+        drawOutline([row]); return;
       }
-      drawOutline(row);
+      const p: [number, number, number] = [o.position.x, -o.position.z, bearingOf(o.rotation.y)], k = among(e);
+      if (part === 'totem') row.t = [...p, row.t?.[3]]; else if (part === 'shop' && row.s) row.s = [row.s[0], ...p, row.s[4], row.s[5]];
+      else if (part === 'sign' && row.e?.[k]) row.e[k] = [...p, row.e[k][3]]; else if (part === 'kerb' && row.k?.[k]) row.k[k] = [...p, row.k[k][3], row.k[k][4]];
+      drawOutline([row, boxOf(e), k]);
     },
     bounds(e, out) {
-      const s = rowOf(String(e.data.sid)), t = host().terrain;
-      let x = s.x, y = s.y, r = Math.max(s.L, s.D) / 2 + 2, h = s.H + 2;
-      if (e.data.part === 'totem' && s.t) { x = s.t[0]; y = s.t[1]; r = 3; h = 8; }
-      if (e.data.part === 'sign') { const w = worldOf(e); x = w.x; y = -w.z; r = 2; h = 3; }
-      const g = t.heightAt(x, y);
-      out.set(new THREE.Vector3(x - r, g, -y - r), new THREE.Vector3(x + r, g + h, -y + r));
+      const t = host().terrain, s = rowOf(String(e.data.sid)), part = String(e.data.part), w = worldOf(e);
+      const [r, h] = part === 'station' ? [Math.max(s.L, s.D, 8) / 2 + 2, s.H + 2] : part === 'totem' ? [3, 8] : part === 'shop' ? [Math.hypot(Number(e.data.w), Number(e.data.d)) / 2, 4] : part === 'kerb' ? [4, 1] : [2, 3];
+      if (part === 'ground') { out.makeEmpty(); for (const [x, y] of ringNow(e)) { const g = t.heightAt(x, y); out.expandByPoint(new THREE.Vector3(x, g, -y)).expandByPoint(new THREE.Vector3(x, g + 0.3, -y)); } return true; }
+      const g = t.heightAt(w.x, -w.z);
+      out.set(new THREE.Vector3(w.x - r, g, w.z - r), new THREE.Vector3(w.x + r, g + h, w.z + r));
       return true;
     },
     editing(on) { if (!on) drawOutline(null); else redraw(); },
@@ -380,10 +382,10 @@ export function fuelModule(): AccraModule {
 }
 
 // the outline follows the selection
-let lastSel = '';
+let lastSel: readonly string[] = [];
 useEditor.subscribe((s) => {
-  const id = s.selectedIds[0] ?? '';
-  if (id === lastSel) return;
-  lastSel = id;
-  redraw();
+  if (s.selectedIds === lastSel) return;
+  const any = (ids: readonly string[]) => ids.some((id) => id.startsWith('fuel:')), had = any(lastSel);
+  lastSel = s.selectedIds;
+  if (had || any(lastSel)) redraw();
 });

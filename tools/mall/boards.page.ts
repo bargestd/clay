@@ -7,7 +7,7 @@ const AISLES = ['Rice & Oil', 'Tins & Tomato', 'Breakfast', 'Snacks', 'Drinks', 
 /** a shop's menu: what it sells and for how many cedis */
 const MENUS: Record<string, [string, number][]> = {
   '29A': [['Nation Bucket', 145], ['Two Piece & Regret', 58], ['Spicy Parliament', 72], ['Wing Commander', 49], ['Coleslaw (why?)', 15]],
-  '29B': [['Margherita', 85], ['Suya Supreme', 110], ['Pineapple, sorry', 95], ['Kelewele Crust', 105], ['By the slice', 18]],
+  '29B': [['Margherita', 85], ['Chichinga Supreme', 110], ['Pineapple, sorry', 95], ['Kelewele Crust', 105], ['By the slice', 18]],
   '30-31': [['Jollof (correct)', 95], ['Banku & Tilapia', 140], ['Royal Fufu', 120], ['Goat Light Soup', 115], ['Table water', 45]],
   '32': [['Croissant-ish', 28], ['Pain au Cocoa', 32], ['Meat pie, chic', 25], ['Baguette, tall', 22], ['Le Coffee', 35]],
   '33': [['The Late One', 99], ['The Later One', 119], ['Cold on Arrival', 79], ['Extra Shito', 12], ['Apology Bread', 0]],

@@ -153,6 +153,12 @@ export class Lights {
 export function bar_lamps(rows: Float64Array, at: Float64Array): Float32Array;
 
 /**
+ * The fuel stations' canopies: one flood for the lamps of some nine metres of ceiling (wasm/accra-gen fuelfaces.rs station_things, twelve floats a record: x, up, -y, its reach,
+ * its candela, how large it is, its kelvin)
+ */
+export function canopy_lamps(recs: Float32Array): Float32Array;
+
+/**
  * The face of a mesh nearest a place, within so far of it: its nearest point and its normal turned to the place's side (six
  * numbers; none: nothing that near). What a lamp of a model is fixed to, in the model editor (src/editor/model/lights.tsx)
  */
@@ -186,6 +192,7 @@ export interface InitOutput {
     readonly __wbg_set_lights_kept: (a: number, b: number) => void;
     readonly __wbg_set_lights_looked: (a: number, b: number) => void;
     readonly bar_lamps: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly canopy_lamps: (a: number, b: number) => [number, number];
     readonly lamps_block_ptr: (a: number) => number;
     readonly lamps_chosen: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly lamps_light: (a: number, b: number, c: number, d: number, e: number, f: number) => number;

@@ -8,10 +8,10 @@
 //!  - near ones, a mesh for the chunks that have any: the same blocks again (the colour's fourth byte 0) and the open forms
 //!    (255), the one dithered into the other by distance (src/render/materials.ts). An open form is what is solid there: the
 //!    building's parts in the colours of its model (tools/solids, paint.rs), its block from the height it closes at up, and
-//!    the fuel stations in their brands' colours (stations.rs).
+//!    the fuel stations in their companies' colours (wasm/accra-fuel).
 use crate::roads::line::{hash32, rand01};
 use crate::solids::{read, stand, which, Edits, Ground, Move, Open};
-use crate::stations::{Faces, Paint};
+use accra_fuel::frame::{Out as Faces, Paint, LEAN};
 use accra_ground::js::hyp;
 use accra_ground::GroundTerrain;
 use earcut::Earcut;
@@ -164,12 +164,11 @@ impl PlainShells {
         if bad { -1 } else { self.built as i32 }
     }
 
-    /// The fuel stations whose canopies stand in the chunk (a near mesh's): stations.rs's rows, and their colours
-    /// (src/gen/opens.ts stationPaint)
-    pub fn stations(&mut self, g: &GroundTerrain, rows: &[f64], paint: &[f64]) {
+    /// The fuel stations whose canopies stand in the chunk (a near mesh's), from their rows (src/fuel/row.ts)
+    pub fn stations(&mut self, g: &GroundTerrain, rows: &[f64]) {
         self.m.flag = self.near.then_some(OPEN);
-        let mut to = Draw { m: &mut self.m, g: 0.0, row: paint, own: [[0; 3]; Paint::OWN], bands: Vec::new(), panels: Vec::new(), edge: Vec::new(), blade: Blade::default(), c: [0; 3] };
-        g.with(|t| crate::stations::lay(rows, &|x, y| t.height_at(x, y), &mut to));
+        let mut to = Draw { m: &mut self.m, g: 0.0, c: [0; 3] };
+        g.with(|t| accra_fuel::lay(&accra_fuel::station::read(rows), &|x, y| t.height_at(x, y), &mut to));
         self.m.whole();
     }
 
@@ -461,48 +460,14 @@ fn linear(c: u8) -> u8 {
     ((if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }) * 255.0).round() as u8
 }
 
-/// a blade sign's colours, and its swoosh with how wide its line is
-#[derive(Default)]
-struct Blade { c: [Rgb; 5], lw: f64, swoosh: Vec<[f64; 2]> }
-
-/// a station's faces, each in the colour the kit paints it
-struct Draw<'a> { m: &'a mut Mesh, g: f64, row: &'a [f64], own: [Rgb; Paint::OWN], bands: Vec<(f64, Rgb)>, panels: Vec<(f64, Rgb)>, edge: Vec<Rgb>, blade: Blade, c: Rgb }
-impl Draw<'_> {
-    fn n(&mut self) -> f64 { let Some((&v, rest)) = self.row.split_first() else { return 0.0 }; self.row = rest; v }
-    /// a colour, sent as a livery writes it (sRGB, red the highest): its linear bytes, as every colour of these meshes is
-    fn rgb(&mut self) -> Rgb { let v = self.n() as u32; [16, 8, 0].map(|k| linear((v >> k) as u8)) }
-    fn pairs(&mut self) -> Vec<(f64, Rgb)> { (0..self.n() as usize).map(|_| (self.n(), self.rgb())).collect() }
-}
+/// a station's faces in plain colours
+struct Draw<'a> { m: &'a mut Mesh, g: f64, c: Rgb }
 impl Faces for Draw<'_> {
-    const DRAWN: bool = true;
-    fn station(&mut self, ground: f64) {
-        self.m.whole();
-        self.g = ground;
-        self.own = std::array::from_fn(|_| self.rgb());
-        self.bands = self.pairs();
-        self.panels = self.pairs();
-        self.edge = (0..self.n() as usize).map(|_| self.rgb()).collect();
-    }
-    fn sign(&mut self, ground: f64) {
-        self.g = ground;
-        let c = std::array::from_fn(|_| self.rgb());
-        let lw = self.n();
-        self.blade = Blade { c, lw, swoosh: (0..self.n() as usize).map(|_| [self.n(), self.n()]).collect() };
-    }
-    fn paint(&mut self, with: Paint) {
-        self.c = match with {
-            Paint::Own(k) => self.own[k as usize],
-            Paint::Band(k) => self.bands[k].1,
-            Paint::Panel(k) => self.panels[k].1,
-            Paint::Edge(k) => self.edge[k],
-            Paint::Blade(k) => self.blade.c[k],
-        };
-    }
-    fn bands(&self) -> Vec<f64> { self.bands.iter().map(|b| b.0).collect() }
-    fn panels(&self) -> Vec<f64> { self.panels.iter().map(|b| b.0).collect() }
-    fn edges(&self) -> usize { self.edge.len() }
-    fn swoosh(&self) -> (&[[f64; 2]], f64) { (&self.blade.swoosh, self.blade.lw) }
-    fn face(&mut self, c: &[[f64; 3]]) {
+    const LEVEL: u8 = LEAN;
+    fn begin(&mut self) { self.m.whole(); }
+    fn ground(&mut self, z: f64) { self.g = z; }
+    fn paint(&mut self, p: Paint) { self.c = [16, 8, 0].map(|k| linear((p.rgb >> k) as u8)); }
+    fn face(&mut self, c: &[[f64; 3]], _: [f64; 4]) {
         let (g, rgb) = (self.g, self.c);
         let at: Vec<u32> = c.iter().map(|p| self.m.vert([p[0], p[2], -p[1]], BLIND, p[2] - g, rgb)).collect();
         for k in 1..at.len() - 1 { self.m.idx.extend([at[0], at[k], at[k + 1]]); }

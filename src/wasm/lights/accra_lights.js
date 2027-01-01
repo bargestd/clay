@@ -525,6 +525,21 @@ export function bar_lamps(rows, at) {
 }
 
 /**
+ * The fuel stations' canopies: one flood for the lamps of some nine metres of ceiling (wasm/accra-gen fuelfaces.rs station_things, twelve floats a record: x, up, -y, its reach,
+ * its candela, how large it is, its kelvin)
+ * @param {Float32Array} recs
+ * @returns {Float32Array}
+ */
+export function canopy_lamps(recs) {
+    const ptr0 = passArrayF32ToWasm0(recs, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.canopy_lamps(ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
+}
+
+/**
  * The face of a mesh nearest a place, within so far of it: its nearest point and its normal turned to the place's side (six
  * numbers; none: nothing that near). What a lamp of a model is fixed to, in the model editor (src/editor/model/lights.tsx)
  * @param {Float32Array} pos

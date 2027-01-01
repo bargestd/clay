@@ -82,6 +82,8 @@
 .fr-fly li > svg { flex: none; color: var(--fr-t3); }
 .fr-fly li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-fly mark { background: none; color: #ffab70; font-weight: 600; }
+/* the name it was found by, beside the one it goes by */
+.fr-fly li i { margin-left: 6px; font-style: normal; color: var(--fr-t3); }
 .fr-fly :is(small, em) { flex: none; font-size: 11px; font-style: normal; color: var(--fr-t3); font-variant-numeric: tabular-nums; }
 .fr-fly em { width: 48px; text-align: right; }
 .clay .fr-fly li button { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: inherit; opacity: 0; cursor: pointer; }

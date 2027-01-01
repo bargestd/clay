@@ -103,7 +103,7 @@ export const specs: HeroSpec[] = [
     parapet: 0.3, extra: { ground: { canopies: [{ sides: { facing: 33 }, depth: 2.0, h: 7.7, t: 0.35, colour: '#cec7b4' }] } } }),
   // The Goil fuel station: a canopy in the brand's orange on orange columns over the pumps (the logo left out).
   // ref: SV Aug 2024 (5.56321,-0.23256 h180), (5.56304,-0.23229 h247)
-  { id: 'w591551045', name: 'Goil', floors: 1, groundH: 5.8,
+  { id: 'w591551045', name: 'BoilMax', floors: 1, groundH: 5.8,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.6, colour: '#e0662f', fascia: 1.1, fasciaColour: '#e86a30' } }],
     roof: { parapet: 0, deck: '#dd6a3a' } },
   // Behind the Goil canopy: the station's service building, one tall storey of grey render with an orange band round
@@ -204,7 +204,7 @@ export const specs: HeroSpec[] = [
   shed('w510573835', '', 5.4, '#c5bba2', '#7a6e62', { roof: 'gable', wallMat: 'render', pitch: 0.25 }),
   // The TotalEnergies station: a flat canopy with a white fascia on slim grey columns over the pumps (brand left out).
   // ref: SV Aug 2024 (5.56165,-0.23014 h290), (5.56180,-0.23039 h267)
-  { id: 'w632373606', name: 'Total', floors: 1, groundH: 5.4,
+  { id: 'w632373606', name: 'Subtotal', floors: 1, groundH: 5.4,
     skin: [{ skin: { kind: 'open', module: 7.0, colW: 0.4, colour: '#c3c6c8', fascia: 0.9, fasciaColour: '#e8e9e7' } }],
     roof: { parapet: 0, deck: '#d8d9d7' } },
   // The Shell station north of the road has no canopy now: a single storey of white render, the shop with a glass front

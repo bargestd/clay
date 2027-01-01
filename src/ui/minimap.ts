@@ -15,6 +15,7 @@ import { MM, MM_LEN, TILE, tileCap, type MinimapAnswer, type MinimapRequest, typ
 import { DAY, DAY_SCHEME, NIGHT, NIGHT_SCHEME, toScheme, withColours, type PartialColours, type SchemeColours } from './minimapSchemes';
 import { BigMap } from './bigMap';
 import type { WaypointRoute } from './waypoint';
+import { signsOf, whenPlaces } from '../services/map';
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
@@ -90,6 +91,8 @@ export class Minimap {
       overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz, scheme: toScheme(this.dark ? this.night : this.day) }, [off]);
     if (this.to) this.send({ type: 'route', to: this.to });
     if (q.bigMap > 0) this.big = new BigMap(q.bigMap, (m, t) => this.send(m, t), () => ({ x: this.pose[MM.x], y: this.pose[MM.y] }));
+    // (the pumps, workshops, train stations and the rest, once they are in: the worker has them all from then on, and picks a view's itself)
+    whenPlaces(() => { const at = signsOf(); this.send({ type: 'signs', at }, [at.buffer]); });
     new ResizeObserver(([e]) => {
       const ratio = Math.min(devicePixelRatio || 1, q.minimap);
       const W = Math.round(e.contentRect.width * ratio), H = Math.round(e.contentRect.height * ratio);

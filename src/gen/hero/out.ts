@@ -65,6 +65,8 @@ export interface HeroMesh {
   conc?: ConcMesh | null;
   /** the detail pass, with the shop gate models: the shops' gates as Props records (src/render/shopGates.ts) */
   shopGates?: Float32Array;
+  /** the detail pass: what stands on the fuel stations' forecourts (src/fuel/forecourt.ts) */
+  things?: Float32Array;
   buildings: number;
   tris: number;
   bounds: Float32Array;
@@ -160,6 +162,18 @@ export class Stream {
     const ex = cx - ax, ey = cy - ay, ez = cz - az, fx = dx - bx, fy = dy - by, fz = dz - bz;
     if (Math.hypot(ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx) < 1e-9) return;
     this.face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1, this.c[3]);
+  }
+
+  /** faces made whole by a kernel (wasm/accra-gen fuelfaces.rs): where its a, b, c, d, uv, colour, surface and frame lie, how many faces, how many of them triangles, where
+   *  their bounds lie; about this stream's own middle */
+  take(M: ArrayBuffer, s: Uint32Array): void {
+    const n = s[8], at = this.count; if (this.off || !n) return;
+    [this.fa, this.fb, this.fc, this.fd].forEach((g, k) => { g.need(3 * n); g.f.set(new Float32Array(M, s[k], 3 * n), 3 * at); g.n = 3 * (at + n); });
+    this.uv.need(4 * n); this.uv.f.set(new Float32Array(M, s[4], 4 * n), 4 * at); this.uv.n = 4 * (at + n);
+    [this.col, this.ext, this.ext2].forEach((g, k) => { g.need(4 * n); g.f.set(new Uint8Array(M, s[5 + k], 4 * n), 4 * at); g.n = 4 * (at + n); });
+    const b = new Float32Array(M, s[10], 6); this.count += n; this.nTri += s[9];
+    this.minX = Math.min(this.minX, b[0]); this.minY = Math.min(this.minY, b[1]); this.minZ = Math.min(this.minZ, b[2]);
+    this.maxX = Math.max(this.maxX, b[3]); this.maxY = Math.max(this.maxY, b[4]); this.maxZ = Math.max(this.maxZ, b[5]);
   }
 
   private face(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number,

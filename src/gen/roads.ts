@@ -26,6 +26,9 @@ import type { CurbPaint, CurbStyle } from '../roads/sides';
 import { drainLook } from './drainLook';
 import { cityWiresOf } from '../data/powerLines';
 import type { RoadZone } from '../roads/types';
+import { stationsIn } from '../fuel';
+import { GROUND } from '../fuel/ground';
+import { stationRows } from '../fuel/row';
 import { DK, GRATE_L, GRATE_W, L, ROAD_Y, SIDEWALK_UP, type Rgb } from './roadKinds';
 import type { Crossings } from '../rail/crossings';
 import { drainFloor, drainFloorBare, kernelMemory, LAY, overDrain, putLine, putRings, roadKernel, stage, stageAreas, stageRings, withDrains } from './roadKernel';
@@ -762,6 +765,12 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     // (one merged from the city's medians or shoulders lies at their height, a median of turf unless made otherwise)
     if (a.sk === 4) { c.useDrop = true; drapeSurface(c, solid, a.mat, MEDIAN_Y, true, a.pave); c.useDrop = false; }
     else drapeSurface(c, solid, a.mat, a.sk === 2 ? SHOULDER_Y : a.keep ? ROAD_Y + 0.008 : ROAD_Y, false, a.pave);
+  }
+
+  // (and on the fuel stations' forecourts the oil of the cars at their pumps: wasm/accra-gen/src/roads/deco.rs stains)
+  if (!COLLIDE && added.some((a) => a.id.startsWith(GROUND))) {
+    const at = stationsIn(box[0] - 60, box[1] - 60, box[2] + 60, box[3] + 60, true).filter((q) => q.g);
+    if (at.length) dec.append(roadKernel().stains(c.m.k, stationRows(at), dec.nv, !!dec.lift));
   }
 
   // ---- markings and ruts (a marking as the editor left it: taken out, moved, reshaped or repainted: cityMarking)

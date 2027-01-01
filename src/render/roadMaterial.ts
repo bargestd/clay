@@ -2493,8 +2493,9 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
               col = mix(vec3(0.008, 0.007, 0.006), vec3(0.09, 0.07, 0.055), smoothstep(0.3, 0.85, r));
               rough = 1.0;
             } else {                                 // oil stain: soft and a little glossy
-              float r = length(q);
-              a = (1.0 - smoothstep(0.15, 1.0, r)) * (0.55 + 0.45 * n) * 0.5 * fade;
+              // (a fuel station's, years of them on one spot, size byte over 127: darker, and ragged at the edge)
+              float old = step(127.5, vPrm.w), r = length(q) + (n - 0.5) * 0.7 * old;
+              a = (1.0 - smoothstep(0.15, 1.0 - 0.1 * old, r)) * (0.55 + 0.45 * n) * mix(0.5, 0.95, old) * fade;
               col = vec3(0.006, 0.006, 0.006); rough = 0.35;
             }
           }

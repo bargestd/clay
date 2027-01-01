@@ -1912,22 +1912,33 @@ Low draws only the yards' trees. Pots and garden ridges are on High and Ultra.
 
 ### 8.6 Fuel station
 
-`fuel.tsx`.
+`fuel.tsx`. A station is found by its company's name in Fly-to. A click on its canopy picks the station; a click on its shop, ground, road
+sign, entry or exit sign or a lowered kerb picks that part. Moving or turning the station takes every part along; a part moves on its own.
 
 | Label | Values | What it does |
 |---|---|---|
-| OSM | read-out | Its number on the map |
-| Name; Brand | text; list | The brand sets colours and signs |
+| Company | list of twelve | Its name, colours, signs and pumps |
+| Worn | 0 to 1 | 0 just opened, 1 long neglected |
 | Moved; Facing | read-outs | |
 | Show the building it stood on | on or off | |
 | Hide, or Show; Reset to the data (buttons) | | |
-| Length (m); Depth (m) (Canopy) | 0 to 60; 0 to 30, step 0.1 | |
-| Height to the soffit (m) | 3.5 to 8, step 0.1 | |
-| Islands along it; Rows of islands | 1 to 8; 1 to 4 | Pump islands |
-| Totem, or Add totem; Add entry sign; Add exit sign (buttons) | | |
+| Form (Canopy) | Flat; Curved, with portals over the islands | |
+| Length (m); Depth (m); Height to the soffit (m) | 0 to 60; 0 to 30; 3.5 to 8, step 0.1 | Length 0: no canopy, only the pumps |
+| Islands along it; Rows of islands | 1 to 8; 1 to 4 | |
+| Pumps an island | As many as it has room for; One; Two | |
+| Islands across the canopy | on or off | |
+| Parts (buttons) | | Picks a part, or adds one: road sign, shop, ground, entry sign, exit sign, lowered kerb |
+| Its name on the canopy; Lamps under the canopy; Signs hung under the canopy; Steel guards at the islands; Bins, oil, fire points, cones; Air and water post | on or off | |
 
-A picked **totem or sign** has **Station** (read-out), **Says** (Entry, Exit; signs only), **Select the station** and
-**Remove**.
+A picked **part** has **Station** (read-out), **Select the station**, **Remove**, and its own:
+
+| Part | Settings |
+|---|---|
+| Shop | Is (Open: one walks in; Lit and stocked, its door shut; A cashier's cabin; Its shutter down), Width (2 to 24 m), Depth (2 to 16 m) |
+| Ground | Made of (the surfaces' materials); for paving its Pattern, Colours and Tone; its corners, as any path's |
+| Road sign | Height (0 to 12 m; 0: as its company has it) |
+| Entry or exit sign | Says (Entry, Exit) |
+| Lowered kerb | Length (2 to 14 m), Ramp behind it (0.6 to 5 m) |
 
 ### 8.7 Settlement
 

@@ -245,6 +245,10 @@ impl RoadKernel {
     pub fn scatter(&mut self, g: &GroundMesh, density: f64, seed: u32, fresh: bool, puddles: bool, looks: &RoadLooks, rows: &[f64], base: u32, keep: bool) -> *const u32 {
         self.decals(g, false, base, keep, |on, l, d| { let r = Rings::read(l.inp, &mut 0); deco::scatter(on, r, l.lay.cv.triangles(r), density, seed, fresh, puddles, looks, rows, d) })
     }
+    /// the oil on the forecourts of these fuel stations (src/fuel/row.ts), as far as this chunk goes
+    pub fn stains(&mut self, g: &GroundMesh, rows: &[f64], base: u32, keep: bool) -> *const u32 {
+        self.decals(g, false, base, keep, |on, l, d| deco::stains(on, &l.ch.b, rows, d))
+    }
     /// grates along a kerb or covers along a centre line of `n` staged points, each part between its `gaps` on its own (the
     /// medians are list 2)
     #[allow(clippy::too_many_arguments)]

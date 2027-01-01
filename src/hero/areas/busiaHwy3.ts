@@ -226,7 +226,7 @@ export const specs: HeroSpec[] = [
     shopsClosed: 0, shopsGlazed: 0.85, parapet: 1.2, canopy: { depth: 2.2, colour: '#7f8386' } }),
   // Darkuman Junction TotalEnergies: the canopy over the pumps, grey steel columns, a pale underside and a grey fascia
   // with a red band (the brand left out). ref: SV Aug 2024 (5.57671,-0.25463 h39) and (5.57688,-0.25487 h84)
-  { id: 'w1364297946', name: 'Darkuman Junction TotalEnergies', floors: 1, groundH: 5.6,
+  { id: 'w1364297946', name: 'Darkuman Junction Subtotal', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 7.0, colW: 0.45, colour: '#9a9ea2', fascia: 1.0, fasciaColour: '#8e9296', stripe: '#d3232c' } }],
     roof: { parapet: 0, deck: '#d9d9d6' } },
   // A drinking spot east of the station: one storey of steel grilles and glazed panels over a low wall of rough stone

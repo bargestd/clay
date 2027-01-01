@@ -55,7 +55,7 @@ const P = {
       <div class="abs col" style="left:64px;top:56px;width:640px">
         <div style="font-size:30px;font-weight:800;letter-spacing:-.5px">chaletel<span style="color:#ffcf1a">.</span></div>
         <div style="font-size:92px;font-weight:800;line-height:.98;letter-spacing:-3px;margin-top:26px">10GB for<br>the whole week.</div>
-        <div style="font-size:26px;font-weight:500;margin-top:24px;opacity:.9">GO MAX bundle · GH₵ 15 · Dial <b style="color:#ffcf1a">*155#</b></div>
+        <div style="font-size:26px;font-weight:500;margin-top:24px;opacity:.9">GO MAX bundle · ₵15 · Dial <b style="color:#ffcf1a">*155#</b></div>
       </div></div>`,
     // TroTroGo, the ride app
     `<div class="p" style="font-family:Grotesk">${bg('w_trotro', 'center 40%')}
@@ -96,7 +96,7 @@ const P = {
       <div class="abs col" style="left:64px;top:56px;width:560px">
         <div class="k" style="color:#0f6e4f">Chale City Metro</div>
         <div style="font-size:96px;font-weight:800;line-height:.96;letter-spacing:-3.5px;margin-top:22px">One card.<br>Every bus.</div>
-        <div style="font-size:24px;font-weight:600;margin-top:26px">Tap your Chale Card · GH₵ 4 a ride</div>
+        <div style="font-size:24px;font-weight:600;margin-top:26px">Tap your Chale Card · ₵4 a ride</div>
       </div></div>`,
   ],
   // ---------------------------------------------------------------- the small side's (2 : 3)
@@ -121,7 +121,7 @@ const P = {
       </div>
       <div class="abs col" style="left:52px;right:52px;bottom:52px">
         <div style="font-size:28px;font-weight:700">Sunday 3 pm · Chale City Stadium</div>
-        <div style="font-size:21px;font-weight:400;margin-top:8px;opacity:.85">Tickets GH₵ 20 at the gate</div>
+        <div style="font-size:21px;font-weight:400;margin-top:8px;opacity:.85">Tickets ₵20 at the gate</div>
       </div></div>`,
     // a school
     `<div class="p" style="color:#0d2a55">${bg('t_school', 'center 80%', 'top:150px')}
@@ -174,7 +174,7 @@ const P = {
     // ChaleTel: the words read up the strip
     `<div class="p" style="background:#06163a">
       <div class="abs" style="left:28px;top:30px;font-size:24px;font-weight:800">chaletel<span style="color:#ffcf1a">.</span></div>
-      <div class="abs" style="left:100px;top:540px;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font-size:84px;font-weight:800;letter-spacing:-2.5px">10GB · GH₵ 15</div>
+      <div class="abs" style="left:100px;top:540px;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font-size:84px;font-weight:800;letter-spacing:-2.5px">10GB · ₵15</div>
       <div class="abs" style="left:28px;bottom:32px;font-size:30px;font-weight:800;color:#ffcf1a">*155#</div></div>`,
     // TroTroGo: the rider, the name below
     `<div class="p" style="background:#05080a;font-family:Grotesk">

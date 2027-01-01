@@ -10,6 +10,7 @@ import type { Quality } from '../core/quality';
 import type { ChunkMesh, FracturePieces, StrawMesh } from '../gen/buildings';
 import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
 import type { ConcMesh, CoverMesh, DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
+import type { Forecourts } from '../fuel/forecourt';
 import type { Props } from '../render/props';
 import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
 import { geometry as landmarkGeometry } from '../render/landmarks';
@@ -317,8 +318,8 @@ const HERO_REACH = 200, HERO_TOP = 200;
  */
 /** the authored buildings' shop gates' chunk keys in the street furniture (Props), offset from the others' */
 const HERO_SHOPS_KEY = 60_000_000;
-/** `props`: where the shops' gates go (with the shop gate models, src/render/shopGates.ts, through Props) */
-export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THREE.Mesh>, props?: Props): LayerSpec {
+/** `props`: where the shops' gates go (with the shop gate models, src/render/shopGates.ts, through Props); `forecourts`: the fuel stations' pumps and what stands by them */
+export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THREE.Mesh>, props?: Props, forecourts?: Forecourts | null): LayerSpec {
   // each mesh with its bounding sphere in world axes
   const details = new Map<THREE.Mesh, THREE.Sphere>();
   return {
@@ -344,11 +345,13 @@ export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THRE
         details.set(m, s);
       }
       if (r.hero?.shopGates) props?.set(HERO_SHOPS_KEY + c.key, r.hero.shopGates);
+      if (r.hero?.things) forecourts?.set(c.key, r.hero.things);
     }),
     detach(c, a) {
       track(pick, a.objects, false);
       for (const o of a.objects) details.delete(o as THREE.Mesh);
       props?.set(HERO_SHOPS_KEY + c.key, null);
+      forecourts?.set(c.key, null);
     },
   };
 }

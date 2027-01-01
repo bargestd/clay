@@ -508,7 +508,7 @@ for i, (a, b, d) in enumerate(rows):
         c.text(t, x, y, 14, INK, 'sans' if x != 116 else 'bebas', 62, 'mm')
 c.rect(12, 257, 220, 284, CORAL)
 c.text('SEND  .  SAVE  .  PAY BILLS', 116, 271, 16, WHITE, 'anton', 196, 'mm')
-c.text('Amounts in GHS. Ask for your receipt.', 116, 297, 10, INK, 'sans', 200, 'mm')
+c.text('Amounts in cedis. Ask for your receipt.', 116, 297, 10, INK, 'sans', 200, 'mm')
 done(c.chart((0.46, 0.63), 0.4, 0.6, 5, 0.25))
 
 c = Print('agent')
@@ -561,7 +561,7 @@ for j, col in enumerate(((('Fried rice', '25'), ('Jollof rice', '25'), ('Chicken
     for i, (a, b) in enumerate(col):
         y = 48 + i * 20.5
         c.text(a, 16 + j * 194, y, 19, WHITE, 'kalam', 120)
-        c.text('GHS ' + b, 184 + j * 194, y, 16, '#f2b90f', 'bebas', None, 'rm')
+        c.text('₵' + b, 184 + j * 194, y, 14, '#f2b90f', 'anton', None, 'rm')   # (Bebas Neue has no cedi sign)
 done(c.chart((0.9, 0.35), 0.6, 0.6, 19, 0.05))
 
 c = Print('noodlesign', '#f3b80c')

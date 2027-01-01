@@ -1,0 +1,10 @@
+[package]
+name = "accra-fuel"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight: a fuel station laid out from its row: its canopy, islands, signs, shop and what stands about it, as faces for whoever draws it or makes it solid"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["rlib"]

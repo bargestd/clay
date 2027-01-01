@@ -1,0 +1,13 @@
+[package]
+name = "accra-search"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight's Fly-to search (wasm): every name held once, ranked against what is typed"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"

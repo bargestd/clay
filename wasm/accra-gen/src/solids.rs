@@ -3,12 +3,12 @@
 //! drawn open at the ground (stands, colonnades, arcades, canopies, bare frames) are solid as drawn: their own faces, picked
 //! and simplified offline (tools/solids/bake.mjs, whose head has the file), stood here on the ground each was drawn on; and
 //! above the height they close at (`cut`) the outline pulled up as before. The fuel stations are made from their rows, as
-//! their kit draws them (src/gen/fuel/kit.ts), so a station moved or changed in the editor is solid where it stands.
+//! their layout draws them (wasm/accra-fuel), so a station moved or changed in the editor is solid where it stands.
 //!
 //! One call a chunk each; metres from the chunk's middle, heights absolute. What is walked on goes to the ground's pieces,
 //! the rest to the buildings' (wasm/accra-phys statics.rs).
 use crate::roads::collide::{Out, Tris};
-use crate::stations::Faces;
+use accra_fuel::frame::{Out as Faces, SOLID};
 use accra_ground::js::hyp;
 use accra_ground::GroundTerrain;
 use earcut::Earcut;
@@ -166,9 +166,9 @@ impl ChunkSolids {
         g.with(|t| self.lay(&|x, y| t.height_at(x, y), quant, kind, h, minh, rings, len, verts, skip, edits));
     }
 
-    /// The fuel stations whose canopies stand in the chunk (src/gen/solids.ts stationRows)
+    /// The fuel stations whose canopies stand in the chunk (src/fuel/row.ts)
     pub fn stations(&mut self, g: &GroundTerrain, rows: &[f64]) {
-        g.with(|t| crate::stations::lay(rows, &|x, y| t.height_at(x, y), &mut Pieces { o: self.o, walk: &mut self.walk, solid: &mut self.solid }));
+        g.with(|t| accra_fuel::lay(&accra_fuel::station::read(rows), &|x, y| t.height_at(x, y), &mut Pieces { o: self.o, walk: &mut self.walk, solid: &mut self.solid }));
     }
 
     /// everything as pieces (roads/collide.rs Out): where the pieces' rows, the corners and the indices lie, each with how
@@ -288,7 +288,8 @@ fn place(p: &Part, v: &[[f64; 3]], walk: &mut Tris, solid: &mut Tris) {
 /// faces laid by which way they look: what is walked on, and the rest (city metres in)
 struct Pieces<'a> { o: [f64; 2], walk: &'a mut Tris, solid: &'a mut Tris }
 impl Faces for Pieces<'_> {
-    fn face(&mut self, c: &[[f64; 3]]) {
+    const LEVEL: u8 = SOLID;
+    fn face(&mut self, c: &[[f64; 3]], _: [f64; 4]) {
         let e = |i: usize, k: usize| c[i][k] - c[0][k];
         let n = [e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), e(1, 2) * e(2, 0) - e(1, 0) * e(2, 2), e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0)];
         let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();

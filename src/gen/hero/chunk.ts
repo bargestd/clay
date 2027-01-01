@@ -16,7 +16,7 @@ import { structsReady, wallFaces } from '../structs';
 import { buildingConcrete } from '../buildingConcrete';
 import { LOOK_BYTES, concreteOf, packConcrete } from '../../surface/look';
 import type { ChunkBuildingEdits } from '../worldEdits';
-import { buildStation } from '../fuel/kit';
+import { stationFaces, stationThings } from '../fuel/faces';
 import type { StationRow } from '../../fuel/types';
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
@@ -29,7 +29,7 @@ export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack 
 /** `want`: which streams to build. `packed`: as face records about the chunk's centre (Quality.heroPack), not vertices.
  *  `edits`: the editor's (src/gen/worldEdits.ts): an authored building hidden is left out, one moved or turned is built
  *  where it now stands, and its floors can change. `stations`: the fuel stations whose canopy centre is in the chunk
- *  (src/fuel, Quality.fuel), built into the same streams by their kit (src/gen/fuel/kit.ts); `zones`: the stations whose
+ *  (src/fuel, Quality.fuel), built into the same streams (src/gen/fuel/faces.ts); `zones`: the stations whose
  *  canopy could cover this chunk's footprints, which are left out under it. */
 /** `concrete`: the walls the editor made concrete go to a mesh of their own (Quality.concrete, the module loaded:
  *  src/gen/structs.ts); without it they are its plain colour */
@@ -126,14 +126,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     op.swap = dt.swap = op.twin = dt.twin = null;
   }
   if (want === 'plan') return { mesh: null, skip, overrides };
-  for (const st of stations ?? []) {
-    try {
-      buildStation(st, terrain, op, dt);
-      n++;
-    } catch (e) {
-      console.error(`fuel station ${st.id}:`, e);
-    }
-  }
+  if (stations?.length) { stationFaces(stations, terrain, ox, oy, op, dt, gl); n += stations.length; }
   if (!n || op.count + dt.count + gl.count + (kn?.count ?? 0) === 0) return { mesh: null, skip, overrides };
   if (MERGE) { op.merge(); dt.merge(); kn?.merge(); }
   const kf = kn?.faces(), conc = kf ? wallFaces(kf, knG, Uint8Array.from(knL), ox, -oy) : undefined;
@@ -147,7 +140,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
   const lobby = packed && faces[2] ? lobbyPicks(faces[2], ox, -oy, terrain) : undefined;
   const [opaque, detail, glass] = packed ? faces : [op.part(), dt.part(), gl.part(true)];
   const shopGates = shopRecs?.length ? new Float32Array(shopRecs) : undefined;
-  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, conc, shopGates, buildings: n, tris: tris + (kf?.tris ?? 0), bounds, genMs: performance.now() - t0 }, skip, overrides };
+  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, conc, shopGates, things: want === 'detail' && stations?.length ? stationThings(stations, terrain) : undefined, buildings: n, tris: tris + (kf?.tris ?? 0), bounds, genMs: performance.now() - t0 }, skip, overrides };
 }
 
 /** Where lit lobbies and shopfronts spill light at night: the ground-floor panes whose rooms are always lit (flags
@@ -185,6 +178,7 @@ export function heroTransfer(m: HeroMesh | null): ArrayBufferLike[] {
   const out: ArrayBufferLike[] = [m.bounds.buffer];
   if (m.lobby) out.push(m.lobby.buffer);
   if (m.shopGates) out.push(m.shopGates.buffer);
+  if (m.things) out.push(m.things.buffer);
   if (m.conc) for (const a of Object.values(m.conc) as ArrayBufferView[]) out.push(a.buffer);
   for (const part of [m.opaque, m.detail, m.glass]) {
     if (!part) continue;

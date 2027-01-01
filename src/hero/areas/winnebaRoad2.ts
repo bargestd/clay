@@ -73,7 +73,7 @@ export const specs: HeroSpec[] = [
   // The Star Oil station's canopy over the pumps: a flat roof on white columns with a deep fascia, blue below a yellow
   // band (the logo left out); its two-storey shop stands behind it. ref: SV Oct 2024 (5.55043,-0.33112 h165) and
   // (5.55052,-0.33084 h196)
-  { id: 'w1466886434', name: 'Star Oil', floors: 1, groundH: 5.4,
+  { id: 'w1466886434', name: 'One Star', floors: 1, groundH: 5.4,
     skin: [{ skin: { kind: 'open', module: 8.0, colW: 0.6, colour: '#ecebe7', fascia: 1.2, fasciaColour: '#2c5ca8', stripe: '#f0a43a' } }],
     roof: { parapet: 0, deck: '#d9d8d4' } },
   // Two storeys of salmon pink: a projecting slab band in pale pink over the ground floor, big windows behind white
@@ -304,7 +304,7 @@ export const specs: HeroSpec[] = [
   // The Goil station's canopy over the pumps: a flat roof with rounded ends, a deep fascia in the brand's orange-red on
   // orange-red columns (the logo left out); the station's shop stands behind it. ref: SV Oct 2024
   // (5.55304,-0.32307 h167) and (5.55308,-0.32280 h209)
-  { id: 'w1468490065', name: 'Goil', floors: 1, groundH: 5.6,
+  { id: 'w1468490065', name: 'BoilMax', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 7.0, colW: 0.6, colour: '#e0582f', fascia: 1.0, fasciaColour: '#e5552f' } }],
     roof: { parapet: 0, deck: '#e4e3df' } },
   // The Shell station's buildings behind its canopy: one storey of white render with a yellow fascia band (a red stripe

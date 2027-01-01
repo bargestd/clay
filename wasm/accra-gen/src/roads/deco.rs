@@ -69,22 +69,26 @@ pub fn dust(on: &On, c: &Chunk, rings: Rings, k: f64, roads: &Areas, sides: Opti
             let fade = lo(255.0, jround((120.0 + jround(135.0 * rand01(h0, 5))) * dusty));
             if sides.is_some_and(|s| s.at(mx + nx * 0.4, my + ny * 0.4, -1.0)) { continue; }
             let prm = [DUST, u32_of(fade) as u8, h0 as u8, earth];
-            let mut prev: Option<[u32; 3]> = None;
             ts.clear();
             on.line(x0, y0, x1, y1, ts);
-            for f in std::iter::once(0.0).chain(ts.iter().copied()).chain(std::iter::once(1.0)) {
-                let (x, y) = (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
-                let a = d.v(x, y, on.h(x, y) + ROAD_Y + DECAL_Y * 0.5, len * f, 0.0, prm);
-                let (xi, yi) = (x + nx * w, y + ny * w);
-                let b = d.v(xi, yi, on.h(xi, yi) + if outward { DECAL_Y } else { ROAD_Y + DECAL_Y * 0.5 }, len * f, 1.0, prm);
-                if let Some(p) = prev { d.quad_up(p[0], a, b, p[1]); }
-                let mut q = [a, b, 0];
-                if outward {
-                    let (xo, yo) = (x - nx * IN, y - ny * IN);
-                    q[2] = d.v(xo, yo, on.h(xo, yo) + ROAD_Y + DECAL_Y * 0.5, len * f, -0.4, prm);
-                    if let Some(p) = prev { d.quad_up(p[2], q[2], a, p[0]); }
+            // (none where a drawn surface has taken the road's edge away or lies beside it: a fuel station's paving, whatever is drawn in the editor)
+            let free = c.cut.as_ref().and_then(|q| q.areas.free_beside([x0, y0, x1, y1], [nx * 0.4, ny * 0.4]));
+            for &[a0, a1] in free.as_deref().unwrap_or(&[[0.0, 1.0]]) {
+                let mut prev: Option<[u32; 3]> = None;
+                for f in std::iter::once(a0).chain(ts.iter().copied().filter(|t| *t > a0 && *t < a1)).chain(std::iter::once(a1)) {
+                    let (x, y) = (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
+                    let a = d.v(x, y, on.h(x, y) + ROAD_Y + DECAL_Y * 0.5, len * f, 0.0, prm);
+                    let (xi, yi) = (x + nx * w, y + ny * w);
+                    let b = d.v(xi, yi, on.h(xi, yi) + if outward { DECAL_Y } else { ROAD_Y + DECAL_Y * 0.5 }, len * f, 1.0, prm);
+                    if let Some(p) = prev { d.quad_up(p[0], a, b, p[1]); }
+                    let mut q = [a, b, 0];
+                    if outward {
+                        let (xo, yo) = (x - nx * IN, y - ny * IN);
+                        q[2] = d.v(xo, yo, on.h(xo, yo) + ROAD_Y + DECAL_Y * 0.5, len * f, -0.4, prm);
+                        if let Some(p) = prev { d.quad_up(p[2], q[2], a, p[0]); }
+                    }
+                    prev = Some(q);
                 }
-                prev = Some(q);
             }
         }
     }
@@ -178,6 +182,31 @@ pub fn scatter(on: &On, rings: Rings, tris: &[u32], density: f64, seed: u32, fre
             d.quad_up(q[0], q[1], q[2], q[3]);
         }
     }
+}
+
+/// What the cars leave on a fuel station's forecourt (`rows`: src/fuel/row.ts): oil where they stand at the pumps, a dark patch by the nozzles where it drips; more of it the longer the
+/// place has been let go. Each chunk lays what falls in it, so that it lies on that chunk's own ground
+pub fn stains(on: &On, b: &[f64; 4], rows: &[f64], d: &mut Decal) {
+    use accra_fuel::station::{rand01, read, Thing};
+    for s in read(rows) { for (k, p) in s.places().iter().filter(|p| p.what == Thing::Pump).enumerate() {
+        let (sn, cs) = p.h.to_radians().sin_cos();
+        for (o, side) in [(0u32, 1.0), (1, -1.0)] {
+            let r = |n: u32| rand01(s.seed, 4000 + 64 * k as u32 + 32 * o + n);
+            let mut put = |n: u32, chance: f64, out: [f64; 2], along: f64, size: [f64; 2]| {
+                if r(n) > chance { return; }
+                let (f, a, z) = (side * (out[0] + (out[1] - out[0]) * r(n + 1)), along * (2.0 * r(n + 2) - 1.0), size[0] + (size[1] - size[0]) * r(n + 3) * r(n + 3));
+                let (x, y) = (p.x + sn * f + cs * a, p.y + cs * f - sn * a);
+                if x < b[0] || x >= b[2] || y < b[1] || y >= b[3] { return; }
+                let prm = [OIL, (170.0 + 85.0 * r(n + 4) * (0.5 + 0.5 * s.wear)) as u8, (r(n + 5) * 255.0) as u8, lo(255.0, 128.0 + z * 40.0) as u8];
+                let (c, t) = ((r(n + 6) * 6.3).cos(), (r(n + 6) * 6.3).sin()); let long = 1.0 + 0.9 * r(n + 7);
+                let q = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[u, v]: [f64; 2]| { let (e, w) = (u * z * long, v * z); let (xx, yy) = (x + e * c - w * t, y + e * t + w * c); d.v(xx, yy, on.h(xx, yy) + ROAD_Y + DECAL_Y * 0.8, u * 0.5 + 0.5, v * 0.5 + 0.5, prm) });
+                d.quad_up(q[0], q[1], q[2], q[3]);
+            };
+            put(0, 0.45 + 0.55 * s.wear, [1.7, 2.3], 1.5, [0.55, 1.3]);
+            put(8, 0.15 + 0.7 * s.wear, [1.5, 2.6], 2.4, [0.3, 0.8]);
+            put(16, 0.3 + 0.6 * s.wear, [0.95, 1.25], 0.6, [0.3, 0.6]);
+        }
+    } }
 }
 
 /// Gully grates along a kerb, or manhole covers along a centre line (Kobina, 18 Dec 2026: "drains inside intersections

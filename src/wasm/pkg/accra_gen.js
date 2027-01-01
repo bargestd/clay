@@ -771,7 +771,7 @@ export class ChunkSolids {
         return this;
     }
     /**
-     * The fuel stations whose canopies stand in the chunk (src/gen/solids.ts stationRows)
+     * The fuel stations whose canopies stand in the chunk (src/fuel/row.ts)
      * @param {GroundTerrain} g
      * @param {Float64Array} rows
      */
@@ -1993,19 +1993,15 @@ export class PlainShells {
         return this;
     }
     /**
-     * The fuel stations whose canopies stand in the chunk (a near mesh's): stations.rs's rows, and their colours
-     * (src/gen/opens.ts stationPaint)
+     * The fuel stations whose canopies stand in the chunk (a near mesh's), from their rows (src/fuel/row.ts)
      * @param {GroundTerrain} g
      * @param {Float64Array} rows
-     * @param {Float64Array} paint
      */
-    stations(g, rows, paint) {
+    stations(g, rows) {
         _assertClass(g, GroundTerrain);
         const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArrayF64ToWasm0(paint, wasm.__wbindgen_malloc);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.plainshells_stations(this.__wbg_ptr, g.__wbg_ptr, ptr0, len0, ptr1, len1);
+        wasm.plainshells_stations(this.__wbg_ptr, g.__wbg_ptr, ptr0, len0);
     }
 }
 if (Symbol.dispose) PlainShells.prototype[Symbol.dispose] = PlainShells.prototype.free;
@@ -2964,6 +2960,21 @@ export class RoadKernel {
         return ret >>> 0;
     }
     /**
+     * the oil on the forecourts of these fuel stations (src/fuel/row.ts), as far as this chunk goes
+     * @param {GroundMesh} g
+     * @param {Float64Array} rows
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    stains(g, rows, base, keep) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_stains(this.__wbg_ptr, g.__wbg_ptr, ptr0, len0, base, keep);
+        return ret >>> 0;
+    }
+    /**
      * the wires of the city's pole looks (furn.rs): for each of the three how many, then across, over the foot, sag each
      * @param {Float64Array} a
      */
@@ -3134,6 +3145,44 @@ export class RoughOut {
     }
 }
 if (Symbol.dispose) RoughOut.prototype[Symbol.dispose] = RoughOut.prototype.free;
+
+/**
+ * one a worker
+ */
+export class StationFaces {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        StationFacesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_stationfaces_free(ptr, 0);
+    }
+    /**
+     * The stations of `rows` (src/fuel/row.ts) about the chunk's middle: three lists' spans, the large parts, the small, the glass
+     * @param {GroundTerrain} g
+     * @param {Float64Array} rows
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    lay(g, rows, x, y) {
+        _assertClass(g, GroundTerrain);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.stationfaces_lay(this.__wbg_ptr, g.__wbg_ptr, ptr0, len0, x, y);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.stationfaces_new();
+        this.__wbg_ptr = ret;
+        StationFacesFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+}
+if (Symbol.dispose) StationFaces.prototype[Symbol.dispose] = StationFaces.prototype.free;
 
 export class Walls {
     __destroy_into_raw() {
@@ -4253,6 +4302,24 @@ export function roughen(positions, normals, uvs, indices, outer, len, amp, big, 
 }
 
 /**
+ * What stands on these stations' forecourts, on the same ground as their islands, for src/fuel/forecourt.ts: the pumps (kind: the company, and 16 more for their pictures),
+ * the small things (32 and accra-fuel station.rs `Thing`), the air and water's board (40). The older the station, the duller its things.
+ * Last, the light of the canopies' lamps (48: `FLOOD`), which is no model: x, up, -y, how far it reaches (m), its candela
+ * @param {GroundTerrain} g
+ * @param {Float64Array} rows
+ * @returns {Float32Array}
+ */
+export function station_things(g, rows) {
+    _assertClass(g, GroundTerrain);
+    const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.station_things(g.__wbg_ptr, ptr0, len0);
+    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v2;
+}
+
+/**
  * the module's memory, for the arrays `spans` points at
  * @returns {any}
  */
@@ -4421,6 +4488,9 @@ const RoadLooksFinalization = (typeof FinalizationRegistry === 'undefined')
 const RoughOutFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_roughout_free(ptr, 1));
+const StationFacesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_stationfaces_free(ptr, 1));
 const WallsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_walls_free(ptr, 1));

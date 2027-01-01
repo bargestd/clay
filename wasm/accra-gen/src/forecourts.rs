@@ -8,7 +8,8 @@ use std::collections::HashMap;
 /// a square of the rectangles' index (m)
 const CELL: f64 = 500.0;
 
-/// a station's forecourt: its middle, its axes, half its sides; the way to its totem; the ends of its entry and exit signs
+/// a station's forecourt: its middle, its axes, half its sides; the way to its totem; the ends of its entry and exit signs. With `hu` under nothing, an outline: a place in it, how far
+/// it reaches from there (`hv`), and its corners for `signs` (the ground laid for it, src/fuel/ground.ts)
 struct Station { x: f64, y: f64, ux: f64, uy: f64, hu: f64, hv: f64, ax: f64, ay: f64, signs: Vec<[f64; 2]> }
 
 #[derive(Default)]
@@ -77,6 +78,12 @@ impl Station {
     /// on the forecourt, within 8 m of the way to its totem, or 3 m of a sign (src/fuel/index.ts fuelCutRows)
     fn cut(&self, x: f64, y: f64) -> bool {
         let (dx, dy) = (x - self.x, y - self.y);
+        if self.hu < 0.0 {
+            if dx * dx + dy * dy > self.hv * self.hv { return false; }
+            let (q, mut a, mut inside) = (&self.signs, self.signs.len() - 1, false);
+            for b in 0..q.len() { let (p, r) = (q[a], q[b]); if (p[1] > y) != (r[1] > y) && x < (r[0] - p[0]) * (y - p[1]) / (r[1] - p[1]) + p[0] { inside = !inside; } a = b; }
+            return inside;
+        }
         if (dx * self.ux + dy * self.uy).abs() <= self.hu && (dx * self.uy - dy * self.ux).abs() <= self.hv { return true; }
         let l2 = self.ax * self.ax + self.ay * self.ay;
         if l2 > 0.0 {
@@ -98,6 +105,13 @@ mod tests {
         f.set(&[-10.0, -20.0, 1200.0, 30.0, 2000.0, 2000.0, 2010.0, 2010.0]);
         assert!(f.cut(-10.0, 0.0) && f.cut(1200.0, 30.0) && f.cut(700.0, -20.0) && f.cut(2005.0, 2005.0));
         assert!(!f.cut(-10.1, 0.0) && !f.cut(1200.0, 30.1) && !f.cut(2005.0, 1999.0) && !f.cut(9000.0, 9000.0));
+    }
+
+    #[test]
+    fn an_outline() {
+        let mut f = Forecourts::default();
+        f.set_stations(&[5.0, 5.0, 0.0, 1.0, -1.0, 8.0, 0.0, 0.0, 4.0, 0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0]);
+        assert!(f.cut(5.0, 5.0) && f.cut(0.1, 9.9) && !f.cut(-0.1, 5.0) && !f.cut(10.1, 5.0) && !f.cut(5.0, 20.0));
     }
 
     #[test]

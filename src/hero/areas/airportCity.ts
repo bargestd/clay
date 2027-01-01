@@ -396,7 +396,7 @@ const specs: HeroSpec[] = [
   // airport car-park shades (#82-#84) and the Airport Shell station canopy (#102) with its shop and food court (#100).
   shade('w1338018704', 'Airport car-park shade', 3.2, '#e8e8e6'), shade('w1338018705', 'Airport car-park shade', 3.2, '#e8e8e6'),
   shade('w1338018706', 'Airport car-park shade', 3.2, '#e8e8e6'),
-  { id: 'w604081147', name: 'Airport Shell canopy', floors: 1, groundH: 5.8,
+  { id: 'w604081147', name: 'Airport Snail canopy', floors: 1, groundH: 5.8,
     skin: [{ floors: [0, 0], skin: { kind: 'open', module: 8, colW: 0.6, colour: '#f2f2f0', fascia: 1.2, fasciaColour: '#f6c900', stripe: '#d81e05' } }],
     roof: { parapet: 0, deck: '#e9e9e6' } },
   flatBlock('w604081145', 'Airport Shell shop and food court', 2, '#f2f1ec'),

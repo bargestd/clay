@@ -489,7 +489,7 @@ Left to right:
 
 | Item | What it does |
 |---|---|
-| Magnifier (/) | Opens **Fly to** above it, ready to type. Type a place; ↑ ↓ and Enter flies there. ⇧Enter, or the road button on a result, draws a route. Esc closes |
+| Magnifier (/) | Opens **Fly to** above it, ready to type. Type a place, a company ("BoilMax"), or an area and what is wanted there ("Tabora fuel station"); a place that was renamed answers to its old name too, shown beside the new one. ↑ ↓ and Enter flies there. ⇧Enter, or the road button on a result, draws a route. Esc closes |
 | Pin and a name | The place under the view. A click opens the rest: place, height, flying speed, latitude, longitude, buildings loaded, the streets near |
 | Speed | Frames a second: green from 110, grey from 58, amber below |
 | Arrow and number | How many things are picked |

@@ -338,7 +338,7 @@ export const specs: HeroSpec[] = [
   // The Goil filling station's canopy: a flat roof with a deep rounded orange fascia and a white underside on orange-red
   // columns. ref: SV Oct 2024 (5.62147,-0.23125 h69; 5.62174,-0.23137 h107)
   {
-    id: 'w609024580', name: 'Goil', floors: 1, groundH: 5.6, round: 2.5,
+    id: 'w609024580', name: 'BoilMax', floors: 1, groundH: 5.6, round: 2.5,
     skin: [{ skin: { kind: 'open', module: 7.0, colW: 0.45, colour: '#d4573f', fascia: 0.9, fasciaColour: '#e5765f' } }],
     roof: { parapet: 0 },
   },

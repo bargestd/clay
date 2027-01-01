@@ -98,10 +98,14 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   structs: ['wasm/accra-structs', 'src/wasm/structs', 'accra_structs'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
+  // the workshops: their models, what of them is solid, what stands near a place, a tank filling (the page: src/services)
+  yard: ['wasm/accra-yard', 'src/services/wasm', 'accra_yard'],
   // the railway: the ballast's loose stones, the Pesa Link's model and how it drives (docs/research/train)
   train: ['wasm/accra-train', 'src/wasm/train', 'accra_train'],
   // how the regional jet flies (docs/research/flying): the playground's page, the game's worker later
   flight: ['wasm/accra-flight', 'src/wasm/flight', 'accra_flight'],
+  // Fly-to: every name held once, ranked against what is typed (src/workers/search.worker.ts)
+  search: ['wasm/accra-search', 'src/wasm/search', 'accra_search'],
   // the sea on the CPU: the wash, the waves' height, the waterline's table, the grid's blocks in view (the page), what
   // floats (place worker); its read.rs is every other crate's reader of where the water is
   sea: ['wasm/accra-sea', 'src/wasm/sea', 'accra_sea'],

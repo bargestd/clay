@@ -194,6 +194,9 @@ impl RoadKernel {
                     deco::ribbon(on, &part(q, r[0], r[1]), hw, kind, fade(o), (centre && o[2] != 0.0) as u8, sd, from + r[0], l.ts, d);
                 }
             };
+            // (an earth road's ruts end where a surface is drawn over it)
+            let under = if kind == RUT { l.ch.cut.as_ref() } else { None };
+            let mut lay = |q: &[f64], from: f64| match under { None => lay(q, from), Some(c) => for (r, at) in c.areas.free_line(q) { lay(&r, from + at); } };
             match if across { None } else { ramps::off(p, l.boxes) } {
                 None => lay(p, 0.0),
                 Some(parts) => for (q, from) in &parts { lay(q, *from); },

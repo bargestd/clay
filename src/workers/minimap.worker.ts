@@ -11,9 +11,10 @@
 // a route is found there (A*, wasm/accra-map/src/route.rs), followed here a frame (where the player is along it, a few
 // segments searched), found again when they leave it or change between driving and walking, and ended when they
 // arrive.
-import init, { MapData, Roads } from '../wasm/map/accra_map.js';
+import init, { MapData, Roads, Signs } from '../wasm/map/accra_map.js';
 import { fetchContainer } from '../data/container';
 import { MM, TILE, bigTileCap, tileCap, type MinimapAnswer, type MinimapInit, type MinimapRequest, type MinimapStats } from '../ui/minimapWire';
+import { SIGN } from '../services/map';
 import type { MinimapScheme } from '../ui/minimapSchemes';
 import type { WorkerScope } from './protocol';
 
@@ -143,8 +144,12 @@ async function load(m: MinimapInit): Promise<void> {
   gctx = gcan.getContext('2d') as OffscreenCanvasRenderingContext2D;
   tctx.lineJoin = 'round';
   dirty = true;
+  signsIn();
   post({ type: 'ready', ms: performance.now() - t0, bytes: g.bytes + ov.bytes, held: md.held_bytes(), wasm: mem.buffer.byteLength, lines: md.lines(), res });
 }
+
+/** the city's pumps, train stations and the rest into wasm, once both are here */
+function signsIn(): void { if (!signsAt) return; signs?.free(); signs = new Signs(signsAt); signsAt = null; dirty = bigDirty = true; }
 
 /** the roads for routes, the first time a waypoint is set: traffic.bin unpacked as it comes and fed to wasm a piece at
  *  a time until its roads are whole (the parked cars, wander points and the rest after them are never unpacked) */
@@ -468,6 +473,64 @@ function drawArrow(c: OffscreenCanvasRenderingContext2D, px: number, py: number,
   c.stroke();
 }
 
+// ---------------------------------------------------------------- the pumps, chargers, workshops, train stations, airport and mall
+/** their signs (src/services/map.ts SIGN): a tile of a colour with a white picture on it, in a box of 16 by 16 (the workshop's the panel's own: src/services/panel.ts, 24 by 24). Each is painted once a size and
+ *  kept; the map only lays it down */
+const SIGNS: { fill: string; path: string; box: number; line?: string }[] = [
+  { fill: '#d9541e', box: 16, path: 'M3 14V3.4Q3 2 4.4 2H8.4Q9.8 2 9.8 3.4V14ZM4.6 3.7V6.9H8.2V3.7Z', line: 'M9.8 8.2h.7q1.1 0 1.1 1.1v2.2q0 1.1.95 1.1t.95-1.1V6.1L11.4 4' },
+  { fill: '#1a8f9c', box: 16, path: 'M9.6 1.2 3.4 9.1h3.9L6.2 14.8 12.6 6.6H8.6z' },
+  { fill: '#2f6fd0', box: 24, path: 'M14.5 6.2a4.2 4.2 0 0 0-5.6 5.2L3.6 16.7a1.9 1.9 0 0 0 2.7 2.7l5.3-5.3a4.2 4.2 0 0 0 5.2-5.6l-2.5 2.5-2.3-.4-.4-2.3z' },
+  // a train from the front, an aircraft from above, a shopping bag
+  { fill: '#2e8b4f', box: 16, path: 'M5 1.6H11Q13 1.6 13 3.6V10Q13 12 11 12H5Q3 12 3 10V3.6Q3 1.6 5 1.6ZM4.7 3.9V7.3H11.3V3.9ZM4.9 8.7V10.3H6.5V8.7ZM9.5 8.7V10.3H11.1V8.7Z', line: 'M5.2 12.4 4 14.4M10.8 12.4 12 14.4' },
+  { fill: '#28406e', box: 16, path: 'M8 .9Q8.9 1.3 8.9 3V6L15 9.7V11.1L8.9 9.3V12.6L10.7 13.9V15L8 14.3 5.3 15V13.9L7.1 12.6V9.3L1 11.1V9.7L7.1 6V3Q7.1 1.3 8 .9Z' },
+  { fill: '#b8357d', box: 16, path: 'M2.9 5.6H13.1L13.9 14.3H2.1Z', line: 'M5.5 5.4V4.3Q5.5 1.8 8 1.8T10.5 4.3V5.4' },
+];
+let signs: Signs | null = null, signsAt: Float32Array | null = null;
+const signCut = new Map<number, OffscreenCanvas>();
+/** a sign's picture, `s` device pixels a side with its edge */
+function signOf(k: number, s: number): OffscreenCanvas {
+  const key = k * 1024 + s; let cut = signCut.get(key); if (cut) return cut;
+  if (signCut.size > 40) signCut.clear();
+  cut = new OffscreenCanvas(s, s); const c = cut.getContext('2d') as OffscreenCanvasRenderingContext2D, g = SIGNS[k], e = Math.max(1, s * 0.07), i = (s - 2 * e) * 0.8;
+  c.beginPath(); c.roundRect(e / 2, e / 2, s - e, s - e, s * 0.27); c.fillStyle = g.fill; c.fill(); c.lineWidth = e; c.strokeStyle = 'rgba(255,255,255,.92)'; c.stroke();
+  c.translate((s - i) / 2, (s - i) / 2); c.scale(i / g.box, i / g.box); c.fillStyle = c.strokeStyle = '#fff'; c.fill(new Path2D(g.path), 'evenodd'); if (g.line) { c.lineWidth = 1.5; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(new Path2D(g.line)); } else { c.lineWidth = g.box * 0.04; c.lineJoin = 'round'; c.stroke(new Path2D(g.path)); }
+  signCut.set(key, cut); return cut;
+}
+/** the signs of a view onto c: (cx, cy) the device pixel where the city's (x, y) is, `k` device pixels a metre, turned by `cs`, `sn` (the map's own turn); `w`, `e`, `s`, `n` how far the view reaches from there (device
+ *  pixels); `size` a sign's side; `rim` puts a nearest one off the view on its edge (null: it is not shown), of the kinds in `which` (a bit each); `big`: the whole window's, those larger and with how far they are */
+function drawSigns(c: OffscreenCanvasRenderingContext2D, x: number, y: number, k: number, cx: number, cy: number, cs: number, sn: number, w: number, e: number, s: number, n: number, size: number, b: number, rim: ((ux: number, uy: number) => number) | null, which: number, dots: boolean, big: boolean): void {
+  if (!signs || !pose) return;
+  const m = size / k, count = signs.view(x - w / k - m, y - s / k - m, x + e / k + m, y + n / k + m, pose[MM.x], pose[MM.y]), at = new Float32Array(mem!.buffer, signs.ptr(), count * 3);
+  const px = cx + (pose[MM.x] - x) * k, py = cy + (y - pose[MM.y]) * k;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < count; i++) {
+    const q = at[i * 3 + 2], near = q >= SIGN.nearest, kind = near ? q - SIGN.nearest : q, mx = (at[i * 3] - x) * k, my = (y - at[i * 3 + 1]) * k; let sx = mx * cs + my * sn, sy = -mx * sn + my * cs, z = size;
+    if (dots && kind === SIGN.fuel && !near) { c.beginPath(); c.arc(cx + sx, cy + sy, 2.4 * b, 0, Math.PI * 2); c.fillStyle = SIGNS[kind].fill; c.fill(); continue; }
+    if (near && which & (1 << kind)) {
+      z = big ? size * 1.25 : size; const d = Math.hypot(sx, sy), lim = rim && d > 0 ? rim(sx / d, sy / d) : Infinity;
+      if (d > lim) { sx *= lim / d; sy *= lim / d; z = big ? size : size * 0.9; }
+    }
+    z = Math.round(z); c.drawImage(signOf(kind, z), Math.round(cx + sx - z / 2), Math.round(cy + sy - z / 2));
+    // (how far it is, where that is clear of the player's arrow: from far out the nearest lie under it)
+    if (near && big && which & (1 << kind) && Math.hypot(cx + sx - px, cy + sy - py) > 42 * b) {
+      const d = Math.hypot(at[i * 3] - pose[MM.x], at[i * 3 + 1] - pose[MM.y]), t = d < 950 ? `${d < 100 ? Math.round(d / 10) * 10 : Math.round(d / 50) * 50} m` : `${(d / 1000).toFixed(1)} km`, tx = cx + sx, ty = cy + sy + z / 2 + 8 * b;
+      c.font = `650 ${11.5 * b}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 3.5 * b; c.strokeStyle = 'rgba(12,15,18,.85)'; c.strokeText(t, tx, ty); c.fillStyle = '#fff'; c.fillText(t, tx, ty);
+    }
+  }
+}
+
+
+/** how far from the player the rim is, the way (`ux`, `uy`) on the screen: of a sheet of half sizes `hw`, `hh` with corners round by `r` (a disc: all three the same), its middle
+ *  `off` below the player */
+function rimAt(ux: number, uy: number, hw: number, hh: number, r: number, off: number): number {
+  const tx = ux > 1e-6 ? hw / ux : ux < -1e-6 ? -hw / ux : Infinity, ty = uy > 1e-6 ? (off + hh) / uy : uy < -1e-6 ? (off - hh) / uy : Infinity, t = Math.min(tx, ty);
+  const qx = ux * t, qy = uy * t - off, kx = Math.abs(qx) - (hw - r), ky = Math.abs(qy) - (hh - r);
+  if (kx <= 0 || ky <= 0) return t;
+  // (in a corner: where the way meets its round)
+  const ox = Math.sign(qx) * (hw - r), oy = Math.sign(qy) * (hh - r) + off, m = ux * ox + uy * oy, d = m * m - (ox * ox + oy * oy - r * r);
+  return d > 0 ? m + Math.sqrt(d) : m;
+}
+
 // ---------------------------------------------------------------- a frame
 function frame(t: number): void {
   if (!running) return;
@@ -520,6 +583,7 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.scale(k, k);
   lay(c, level, i0, i1, j0, j1, x, y);
   drawRoute(c, x, y, k, b, cx, cy, 1);
+  drawSigns(c, x, y, k, cx, cy, cs, sn, R, R, R, R, Math.round(15 * b), b, null, 0, false, false);
   c.restore();
   // the waypoint: where it is, or on the rim the way it lies (smaller)
   if (dest) {
@@ -576,6 +640,7 @@ function frameBig(): void {
   // (the route and the arrow a third larger than on the minimap: the main roads are wider here)
   const ax = BW / 2 + (x - bx) * k, ay = BH / 2 + (by - y) * k;
   drawRoute(c, bx, by, k, b, ax, ay, 1.3);
+  drawSigns(c, bx, by, k, BW / 2, BH / 2, 1, 0, BW / 2, BW / 2, BH / 2, BH / 2, Math.round(19 * b), b, (ux, uy) => rimAt(ux, uy, BW / 2 - 24 * b, BH / 2 - 56 * b, 1, 0), 7, bMpp >= 14, true);
   if (dest) drawPin(c, BW / 2 + (dest.x - bx) * k, BH / 2 + (by - dest.y) * k, 8 * b, b);
   drawArrow(c, ax, ay, ph, b * 1.3);
   evict();
@@ -633,6 +698,8 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
   } else if (m.type === 'bigView') {
     bx = m.x; by = m.y; bMpp = m.mpp;
     bigDirty = true;
+  } else if (m.type === 'signs') {
+    signsAt = m.at; if (mem) signsIn();
   } else if (m.type === 'stats') {
     stats.tiles = tiles.size;
     stats.cap = cap;

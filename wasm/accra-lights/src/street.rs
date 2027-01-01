@@ -106,6 +106,16 @@ pub fn street_lamps(props: &[f32], kit: bool, knocked: &[f32]) -> Vec<f32> {
     out
 }
 
+/// The fuel stations' canopies: one flood for the lamps of some nine metres of ceiling (wasm/accra-gen fuelfaces.rs station_things, twelve floats a record: x, up, -y, its reach,
+/// its candela, how large it is, its kelvin)
+#[wasm_bindgen]
+pub fn canopy_lamps(recs: &[f32]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(recs.len() / 12 * REC);
+    for r in recs.chunks_exact(12) { let r: [f64; 7] = std::array::from_fn(|k| r[k] as f64);
+        put(&mut out, &Spec { at: [r[0], r[1], r[2]], range: r[3], dir: Some([0.0, -1.0, 0.0]), cone: (40.0, 78.0), rgb: kelvin(r[6]), cd: r[4], radius: r[5], under: 0.0, flags: F_NIGHT | F_NO_GLOW }); }
+    out
+}
+
 /// A hand-built model's lamps (src/gen/landmarkLamps.ts LampRow, ten floats each; a heading that is no number: a bulb, all round)
 /// where the model stands: `at` its anchor (east, north), how far the editor moved it (east, north, up), its turn, its scale (east, up, north)
 #[wasm_bindgen]

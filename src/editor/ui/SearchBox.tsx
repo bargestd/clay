@@ -8,7 +8,7 @@ import { Icon } from '@sculptor/ui/icons';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { host } from '../host';
 import { GROUP, GROUPS, norm, type SearchHit } from '../../search/engine';
-import { search, warmSearch } from '../search/client';
+import { freshSearch, search, warmSearch } from '../search/client';
 import { selectFuelStation } from '../modules/fuel';
 import { waypoint } from '../../ui/waypoint';
 
@@ -58,7 +58,7 @@ const km = (h: SearchHit): string => {
 };
 
 /** an icon for each of GROUPS, in its order */
-const ICON = ['fr.star', 'fr.landmark', 'fr.block', 'pin', 'fr.home', 'pin', 'fr.junction', 'road', 'pin', 'fr.bus', 'fr.fuel', 'fr.train'];
+const ICON = ['fr.star', 'fr.landmark', 'fr.block', 'pin', 'fr.home', 'pin', 'fr.junction', 'road', 'pin', 'fr.bus', 'fr.fuel', 'fr.train', 'fr.train'];
 
 export default function SearchBox() {
   const [q, setQ] = useState('');
@@ -69,7 +69,7 @@ export default function SearchBox() {
   const list = useRef<HTMLUListElement>(null), box = useRef<HTMLDivElement>(null);
   const close = () => { setOpen(false); setQ(''); };
   useDismissOnOutside(open, box, close);
-  useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  useEffect(() => { if (open) { freshSearch(); input.current?.focus(); } }, [open]);
   const id = useId();
 
   useEffect(() => { warmSearch(); }, []);
@@ -121,7 +121,7 @@ export default function SearchBox() {
                 onPointerMove={() => { if (active !== k) setActive(k); }}
               >
                 <Icon name={ICON[h.group] ?? 'pin'} size={16} />
-                <span>{marked(h.name, q)}</span>
+                <span>{marked(h.name, q)}{h.as && <i> {marked(h.as, q)}</i>}</span>
                 <small>{GROUPS[h.group]}</small><em>{km(h)}</em>
                 <button type="button" title="Route to (Shift+Enter)" aria-label={`Route to ${h.name}`} tabIndex={-1}
                   onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); pick(k, true); }}>

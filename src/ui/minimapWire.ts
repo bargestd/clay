@@ -55,7 +55,9 @@ export type MinimapRequest = MinimapInit | { type: 'size'; w: number; h: number;
   /** the full-screen map opened (its size in device pixels, its pixels a CSS pixel) or shut (w 0) */
   | { type: 'big'; w: number; h: number; ratio: number }
   /** where the full-screen map looks: its centre (local m) and its scale (m a CSS pixel) */
-  | { type: 'bigView'; x: number; y: number; mpp: number };
+  | { type: 'bigView'; x: number; y: number; mpp: number }
+  /** the pumps, chargers, workshops, train stations, airport and mall of the city (x, y and which, three a sign: src/services/map.ts), once and when the editor changes them */
+  | { type: 'signs'; at: Float32Array };
 
 export interface MinimapStats {
   /** redraws, ms a redraw (moving average), tiles painted, ms a tile (moving average, longest) */

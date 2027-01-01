@@ -222,7 +222,7 @@ export class ChunkSolids {
     finish(): number;
     constructor();
     /**
-     * The fuel stations whose canopies stand in the chunk (src/gen/solids.ts stationRows)
+     * The fuel stations whose canopies stand in the chunk (src/fuel/row.ts)
      */
     stations(g: GroundTerrain, rows: Float64Array): void;
 }
@@ -532,10 +532,9 @@ export class PlainShells {
      */
     constructor(colours: Uint8Array, counts: Uint8Array, lut: Uint8Array);
     /**
-     * The fuel stations whose canopies stand in the chunk (a near mesh's): stations.rs's rows, and their colours
-     * (src/gen/opens.ts stationPaint)
+     * The fuel stations whose canopies stand in the chunk (a near mesh's), from their rows (src/fuel/row.ts)
      */
-    stations(g: GroundTerrain, rows: Float64Array, paint: Float64Array): void;
+    stations(g: GroundTerrain, rows: Float64Array): void;
 }
 
 /**
@@ -848,6 +847,10 @@ export class RoadKernel {
      */
     sleepers(g: GroundMesh, n: number, base: number): number;
     /**
+     * the oil on the forecourts of these fuel stations (src/fuel/row.ts), as far as this chunk goes
+     */
+    stains(g: GroundMesh, rows: Float64Array, base: number, keep: boolean): number;
+    /**
      * the wires of the city's pole looks (furn.rs): for each of the three how many, then across, over the foot, sag each
      */
     wires(a: Float64Array): void;
@@ -896,6 +899,19 @@ export class RoughOut {
     outer(): number;
     positions(): Float32Array;
     uvs(): Float32Array;
+}
+
+/**
+ * one a worker
+ */
+export class StationFaces {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * The stations of `rows` (src/fuel/row.ts) about the chunk's middle: three lists' spans, the large parts, the small, the glass
+     */
+    lay(g: GroundTerrain, rows: Float64Array, x: number, y: number): number;
+    constructor();
 }
 
 export class Walls {
@@ -1247,6 +1263,13 @@ export function point_along(pts: Float64Array, d: number): Float64Array;
 export function roughen(positions: Float32Array, normals: Float32Array, uvs: Float32Array, indices: Uint32Array, outer: number, len: number, amp: number, big: number, small: number, seed: number): RoughOut;
 
 /**
+ * What stands on these stations' forecourts, on the same ground as their islands, for src/fuel/forecourt.ts: the pumps (kind: the company, and 16 more for their pictures),
+ * the small things (32 and accra-fuel station.rs `Thing`), the air and water's board (40). The older the station, the duller its things.
+ * Last, the light of the canopies' lamps (48: `FLOOD`), which is no model: x, up, -y, how far it reaches (m), its candela
+ */
+export function station_things(g: GroundTerrain, rows: Float64Array): Float32Array;
+
+/**
  * the module's memory, for the arrays `spans` points at
  */
 export function wasm_memory(): any;
@@ -1274,6 +1297,7 @@ export interface InitOutput {
     readonly __wbg_roadkernel_free: (a: number, b: number) => void;
     readonly __wbg_roadlooks_free: (a: number, b: number) => void;
     readonly __wbg_roughout_free: (a: number, b: number) => void;
+    readonly __wbg_stationfaces_free: (a: number, b: number) => void;
     readonly __wbg_walls_free: (a: number, b: number) => void;
     readonly __wbg_yard_free: (a: number, b: number) => void;
     readonly __wbg_yardfile_free: (a: number, b: number) => void;
@@ -1437,7 +1461,7 @@ export interface InitOutput {
     readonly plainshells_finish: (a: number) => number;
     readonly plainshells_heads: (a: number) => [number, number];
     readonly plainshells_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-    readonly plainshells_stations: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly plainshells_stations: (a: number, b: number, c: number, d: number) => void;
     readonly point_along: (a: number, b: number, c: number) => [number, number];
     readonly railcrossings_boxes: (a: number) => [number, number];
     readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
@@ -1510,6 +1534,7 @@ export interface InitOutput {
     readonly roadkernel_scatter: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly roadkernel_shape_ballast: (a: number, b: number) => void;
     readonly roadkernel_sleepers: (a: number, b: number, c: number, d: number) => number;
+    readonly roadkernel_stains: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly roadkernel_wires: (a: number, b: number, c: number) => void;
     readonly roadkernel_zones: (a: number, b: number, c: number) => void;
     readonly roadlooks_at: (a: number, b: number, c: number, d: number) => number;
@@ -1523,6 +1548,9 @@ export interface InitOutput {
     readonly roughout_outer: (a: number) => number;
     readonly roughout_positions: (a: number) => [number, number];
     readonly roughout_uvs: (a: number) => [number, number];
+    readonly station_things: (a: number, b: number, c: number) => [number, number];
+    readonly stationfaces_lay: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly stationfaces_new: () => number;
     readonly walls_barrier_prims: (a: number) => [number, number];
     readonly walls_begin: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly walls_build: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;

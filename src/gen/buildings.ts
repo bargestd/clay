@@ -44,6 +44,8 @@ export interface StrawMesh {
 }
 
 export interface ChunkMesh {
+  /** the near mesh of Low and Medium: what stands on its fuel stations' forecourts (src/fuel/forecourt.ts) */
+  things?: Float32Array;
   /** walls: the jersey barriers' concrete with each one's look (Quality.concrete; src/surface/material.ts) */
   conc?: ConcMesh;
   ci: number;
@@ -117,10 +119,10 @@ export interface OpenShells {
   /** pack indices of the footprints under a fuel station's canopy */
   under: ReadonlySet<number> | undefined;
   edits: ChunkBuildingEdits | null;
-  /** the near mesh instead of the chunk's own: the solids' file, its triangles' colours, the stations' numbers and colours */
+  /** the near mesh instead of the chunk's own: the solids' file, its triangles' colours, the stations' rows */
   /** written here: the buildings (pack indices) whose blocks come first */
   heads?: Set<number>;
-  near?: { file: Uint8Array | null; paint: Uint16Array | null; stations: [Float64Array, Float64Array] | null };
+  near?: { file: Uint8Array | null; paint: Uint16Array | null; stations: Float64Array | null };
 }
 
 const NO8 = new Uint8Array(0), NO16 = new Uint16Array(0), NO64 = new Float64Array(0);
@@ -153,7 +155,7 @@ export function buildChunkMesh(p: DecodedPack | null, s: Pick<ChunkSlice, 'ci' |
       opens?.rows ?? NO64, opens ? editRows(opens.edits, a) : NO64, near?.file ?? NO8, near?.paint ?? NO16);
     if (ok < 0) console.warn(`solids ${s.ci}_${s.cj}: a file that is not one`);
   }
-  if (near?.stations) K.stations(terrain.k, near.stations[0], near.stations[1]);
+  if (near?.stations) K.stations(terrain.k, near.stations);
   if (opens && !near) opens.heads = new Set(Array.from(K.heads(), (k) => k + s.first));
   const at = K.finish(), M = kernelMemory(), [pa, pn, ua, un, ca, cn, ia, n, short, head, built, ra, rn] = new Uint32Array(M, at, 13);
   if (!pn) return null;

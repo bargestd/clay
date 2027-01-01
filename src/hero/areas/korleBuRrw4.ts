@@ -23,7 +23,7 @@ export const specs: HeroSpec[] = [
     balcony: { floors: [1, 2], every: 2, w: 2, depth: 1.2, rail: 'solid', colour: '#ecebe6', slab: '#e2e0da' }, parapet: 1.8 }),
   // The Korle Bu Total fuel station canopy: a flat canopy on grey columns, a pale grey fascia with the brand's red band
   // (the logos left out). ref: SV Aug 2024 (5.53567,-0.22893 h160), (5.53571,-0.22873 h216)
-  { id: 'w514757265', name: 'Korle Bu Total', floors: 1, groundH: 5.0,
+  { id: 'w514757265', name: 'Korle Bu Subtotal', floors: 1, groundH: 5.0,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.45, colour: '#8e9295', fascia: 0.9, fasciaColour: '#e9e9e6', stripe: '#d42a2a' } }],
     roof: { parapet: 0, deck: '#e4e4e1' } },
   // 62 Guggisberg Avenue: a two-storey house of pale grey render with white quoins and bands, dark-framed windows with
@@ -199,7 +199,7 @@ export const specs: HeroSpec[] = [
 
   // The Mamprobi Shell station canopy: a long flat canopy on white columns, a yellow fascia with a red stripe (the
   // brand's paint, the logos left out). ref: SV Aug 2024 (5.53374,-0.23768 h186), (5.53370,-0.23799 h124)
-  { id: 'ob@-1965.0,-8457.9', name: 'Mamprobi Shell', floors: 1, groundH: 5.6,
+  { id: 'ob@-1965.0,-8457.9', name: 'Mamprobi Snail', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.5, colour: '#efefec', fascia: 1.0, fasciaColour: '#f3c316', stripe: '#d62b1f' } }],
     roof: { parapet: 0, deck: '#ecebe8' } },
   // A long school block behind a cream wall: two storeys of ochre render, a gallery along the upper floor with a

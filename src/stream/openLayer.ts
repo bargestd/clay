@@ -11,8 +11,9 @@
 // a frame on the main thread. With Quality.openNear 0 the layer is not made.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
+import type { Forecourts } from '../fuel/forecourt';
 import type { Manifest } from '../data/manifest';
-import { OPEN_SITES } from '../gen/opens.gen';
+import { openSites } from '../gen/openSites';
 import type { Frame } from '../geo/frame';
 import { warmPrograms } from '../render/warm';
 import { chunkGeometry, meshBytes, named, staged } from './layers';
@@ -38,10 +39,11 @@ export function openBase(key: number, objects: readonly THREE.Object3D[], on: bo
   for (const o of objects) if (o.userData.head) swap(bases, key, o as THREE.Mesh, on);
 }
 
-export function openLayer(material: THREE.Material, q: Quality, frame: Frame, manifest: Manifest, scene: THREE.Scene): LayerSpec {
+/** `forecourts`: where the pumps of the fuel stations in it go, with what stands by them */
+export function openLayer(material: THREE.Material, q: Quality, frame: Frame, manifest: Manifest, scene: THREE.Scene, forecourts: Forecourts | null = null): LayerSpec {
   const files = new Map(manifest.packs.map((p) => [p.i * 4096 + p.j, p.file])), per = frame.chunksPerPack, sites: Cell[] = [];
-  for (let k = 0; k < OPEN_SITES.length; k += 6) {
-    const [ci, cj, x0, y0, x1, y1] = OPEN_SITES.slice(k, k + 6), pi = Math.floor(ci / per), pj = Math.floor(cj / per), file = files.get(pi * 4096 + pj);
+  for (const [ci, cj, x0, y0, x1, y1] of openSites().values()) {
+    const pi = Math.floor(ci / per), pj = Math.floor(cj / per), file = files.get(pi * 4096 + pj);
     if (file) sites.push({ ci: sites.length, cj: ci * 4096 + cj, key: ci * 4096 + cj, x0, y0, x1, y1, file, roadFile: null, wallFile: null, affinity: pj * 64 + pi, dist: Infinity });
   }
   // its program first used while the city loads: a triangle of no size in the real ones' layout
@@ -59,7 +61,7 @@ export function openLayer(material: THREE.Material, q: Quality, frame: Frame, ma
       if (!m) return null;
       const mesh = named(new THREE.Mesh(chunkGeometry(m, bufs), material), `chunk_open_${_c.cj >> 12}_${_c.cj & 4095}`);
       return { objects: [mesh], bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: 0 };
-    }, (c, _r, b) => swap(nears, c.cj, b.objects[0] as THREE.Mesh, true)),
-    detach(c, a) { swap(nears, c.cj, a.objects[0] as THREE.Mesh, false); },
+    }, (c, r, b) => { swap(nears, c.cj, b.objects[0] as THREE.Mesh, true); if (r.mesh?.things) forecourts?.set(c.key, r.mesh.things); }),
+    detach(c, a) { swap(nears, c.cj, a.objects[0] as THREE.Mesh, false); forecourts?.set(c.key, null); },
   };
 }

@@ -5,6 +5,7 @@
 use wasm_bindgen::prelude::*;
 
 pub mod route;
+pub mod signs;
 
 /// line groups, in the order they are drawn (the worker's STYLES has one style each)
 pub const G_STREAM: u8 = 0;

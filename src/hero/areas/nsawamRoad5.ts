@@ -206,7 +206,7 @@ export const specs: HeroSpec[] = [
   // The Shell station's canopy: pale columns, a yellow fascia with a red stripe (the logos left out).
   // ref: SV Aug 2024 (5.58090,-0.21670 h87; 5.58132,-0.21670 h148)
   {
-    id: 'ob@387.3,-3220.1', name: 'Shell, Avenor', floors: 1, groundH: 5.4,
+    id: 'ob@387.3,-3220.1', name: 'Snail, Avenor', floors: 1, groundH: 5.4,
     skin: [{ floors: [0, 0], skin: { kind: 'open', module: 7, colW: 0.5, colour: '#e9e9e6', fascia: 1.1, fasciaColour: '#f2c230', stripe: '#d42a16' } }],
     roof: { parapet: 0, deck: '#e6e6e3' },
   },

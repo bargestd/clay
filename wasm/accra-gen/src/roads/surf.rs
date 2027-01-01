@@ -165,6 +165,47 @@ impl Cutter {
     }
 }
 
+impl Areas {
+    /// the parts of an edge (x0, y0, x1, y1) that neither lie in one of the areas nor have one beside them (`by`: that much to the side); nothing when no area is near, all of it is free then
+    pub fn free_beside(&self, e: [f64; 4], by: [f64; 2]) -> Option<Vec<[f64; 2]>> {
+        let m = by[0].abs() + by[1].abs();
+        let bb = [lo(e[0], e[2]) - m, lo(e[1], e[3]) - m, hi(e[0], e[2]) + m, hi(e[1], e[3]) + m];
+        let near: Vec<&Area> = self.a.iter().filter(|a| a.bb[0] <= bb[2] && a.bb[2] >= bb[0] && a.bb[1] <= bb[3] && a.bb[3] >= bb[1]).collect();
+        if near.is_empty() { return None; }
+        let (mut ts, mut out) = (vec![0.0, 1.0], Vec::<[f64; 2]>::new());
+        for a in &near { for k in [0.0, 1.0] { cross_t(e[0] + by[0] * k, e[1] + by[1] * k, e[2] + by[0] * k, e[3] + by[1] * k, a, &mut ts); } }
+        accra_ground::small::sort_f64(&mut ts);
+        for w in ts.windows(2) {
+            if w[1] - w[0] < 1e-6 { continue; }
+            let f = (w[0] + w[1]) / 2.0;
+            let (x, y) = (e[0] + (e[2] - e[0]) * f, e[1] + (e[3] - e[1]) * f);
+            let on = |x: f64, y: f64| near.iter().any(|a| !a.out_of_box(x, y) && a.holds(x, y));
+            if on(x, y) || on(x + by[0], y + by[1]) { continue; }
+            match out.last_mut() { Some(l) if l[1] == w[0] => l[1] = w[1], _ => out.push([w[0], w[1]]) }
+        }
+        Some(out)
+    }
+    /// the parts of a line in none of the areas, each with the metres to its start
+    pub fn free_line(&self, p: &[f64]) -> Vec<(Vec<f64>, f64)> {
+        let (mut out, mut cur, mut along) = (Vec::new(), None::<(Vec<f64>, f64)>, 0.0);
+        for s in p.windows(4).step_by(2) {
+            let (dx, dy) = (s[2] - s[0], s[3] - s[1]);
+            let l = hyp(dx, dy);
+            let free = self.free_beside([s[0], s[1], s[2], s[3]], [0.0; 2]);
+            let free = free.as_deref().unwrap_or(&[[0.0, 1.0]]);
+            if free.is_empty() { out.extend(cur.take()); }
+            for &[a, b] in free {
+                if a > 1e-9 { out.extend(cur.take()); }
+                cur.get_or_insert_with(|| (vec![s[0] + dx * a, s[1] + dy * a], along + l * a)).0.extend_from_slice(&[s[0] + dx * b, s[1] + dy * b]);
+                if b < 1.0 - 1e-9 { out.extend(cur.take()); }
+            }
+            along += l;
+        }
+        out.extend(cur);
+        out
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ wear axes
 struct Seg { ax: f64, ay: f64, dx: f64, dy: f64, l2: f64, l: f64, cum: f64 }
 /// a paved carriageway's centre line (roads.ts Axis)
@@ -671,4 +712,24 @@ fn cut_at_end(pieces: &Pieces, e: &[f64], out: &mut Pieces) {
 pub fn in_any(x: f64, y: f64, a: &[f64], n: usize) -> bool {
     let mut k = 0;
     (0..n).any(|_| in_rings(x, y, Rings::read(a, &mut k)))
+}
+
+#[cfg(test)]
+mod drawn_over {
+    use super::*;
+    /// one surface, 10 m by 10 m, drawn over the middle of a road
+    fn one() -> Areas { let v = [0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0]; Areas { a: vec![Area::new(0.0, Rings { len: &[8.0], v: &v }, [0.0, 0.0, 10.0, 10.0])] } }
+    #[test]
+    fn soil_and_ruts_stop_at_it() {
+        let a = one();
+        assert!(a.free_beside([20.0, 0.0, 30.0, 0.0], [0.0, 0.4]).is_none());
+        let f = a.free_beside([-10.0, 5.0, 20.0, 5.0], [0.0, 0.4]).unwrap();
+        assert!(f.len() == 2 && (f[0][1] - 1.0 / 3.0).abs() < 1e-9 && (f[1][0] - 2.0 / 3.0).abs() < 1e-9);
+        // (beside it: 0.2 m off its edge, spilling towards it, and away from it)
+        assert_eq!(a.free_beside([1.0, -0.2, 9.0, -0.2], [0.0, 0.4]), Some(vec![]));
+        assert_eq!(a.free_beside([1.0, -0.2, 9.0, -0.2], [0.0, -0.4]), Some(vec![[0.0, 1.0]]));
+        let l = a.free_line(&[-10.0, 5.0, -5.0, 5.0, 5.0, 5.0, 20.0, 5.0]);
+        assert_eq!(l.len(), 2);
+        assert!((l[0].0[4]).abs() < 1e-9 && l[0].1 == 0.0 && (l[1].0[0] - 10.0).abs() < 1e-9 && (l[1].1 - 20.0).abs() < 1e-9);
+    }
 }

@@ -21,6 +21,7 @@ import pickle
 import sys
 import time
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 import shapely
@@ -28,6 +29,9 @@ from shapely.geometry import LineString, MultiLineString
 
 from .fetch import CACHE
 from .frame import RING, in_detail, in_region
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/fuel"))
+from companies import in_the_city  # noqa: E402  (fuel companies go by the city's own names)
 
 ROOT = CACHE.parent.parent
 OUT = ROOT / "public" / "data" / "v1" / "names.json"
@@ -207,7 +211,7 @@ def run() -> None:
 
     pts.sort(key=lambda p: (p[1], p[0]))
     out = {"v": 1, "cats": CATS,
-           "pts": [[n, c, round(x), round(y)] for n, c, x, y in pts + juncs],
+           "pts": [[in_the_city(n), c, round(x), round(y)] for n, c, x, y in pts + juncs],
            "roads": roads}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))

@@ -113,6 +113,13 @@ export function heroFaceDepth(rgba = false): THREE.MeshDepthMaterial {
   return m;
 }
 
+/** what the lamps of a fuel station's shop throw on everything in it, as a share of its colour: by day to lift it out of the shade, by night less (the local lights do the rest) */
+export const INDOORS_GLSL = 'mix(vec3(0.50, 0.475, 0.42), vec3(0.17, 0.165, 0.15), uNight)';
+/** three's light loop with the sun (a SunLight: src/render/lighting/sunShadow.ts) kept off the walls and ceilings of the shops one walks into */
+function sunOutOfShops(): string {
+  const at = 'getSunLightInfo( sunLight, directLight );', chunk = THREE.ShaderChunk.lights_fragment_begin; if (!chunk.includes(at)) throw new Error('hero: three\'s light loop changed');
+  return chunk.replace(at, `${at}\n\t\tdirectLight.color *= 1.0 - hIndoors * step(vWN.y, 0.5);`);
+}
 export interface HeroMaterials {
   /** the chunk meshes are packed faces (Quality.heroPack): `opaque`, `detail` and `glass` are the variants for them */
   faces: boolean;
@@ -134,8 +141,10 @@ export interface HeroMaterials {
   /** the landmark models' clear glass (balustrades, glass boxes): seen through, blended after the opaque scene */
   landmarkClear: THREE.MeshStandardMaterial;
   detailR: { value: number };
-  /** the fuel stations' logo atlas (src/fuel/brands.ts TILES): a blank texel until loadFuelLogos() (Quality.fuel) */
+  /** the fuel stations' signs (src/fuel/atlas.ts): a blank texel until loadFuelSigns() (Quality.fuel) */
   logos: { value: THREE.Texture };
+  /** how near the glass of a fuel station's shop one walks into gives way to what is in it (m; 0: never), set once its racks' pictures are in (src/fuel/forecourt.ts) */
+  fuelIn: { value: number };
   /** the landmarks' murals atlas (4 x 4 tiles, tools/hero/murals_paint.py): a blank texel until loadMurals()
    *  (Quality.murals) */
   murals: { value: THREE.Texture };
@@ -147,19 +156,14 @@ export interface HeroMaterials {
   bar: { a: { value: THREE.Texture }; n: { value: THREE.Texture }; p: { value: THREE.Texture }; on: { value: number }; want: () => void };
 }
 
-/** The fuel stations' logos (Quality.fuel): one 1024 x 2048 atlas of 4 x 8 tiles, drawn by tools/fuel/logos.mjs. Faces
- *  whose finish is 16 + a tile show it (src/gen/fuel/kit.ts); loaded once, after the city, only with the stations on. */
-export function loadFuelLogos(m: HeroMaterials, renderer: THREE.WebGLRenderer): void {
-  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/fuel-logos.png`, (t) => {
-    t.colorSpace = THREE.NoColorSpace;          // the shader takes the texels as sRGB (srgb2lin)
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    m.logos.value = t;
-    memory.add('fuelLogos', textureBytes(t.image.width, t.image.height));
-  });
+/** The fuel stations' signs (Quality.fuel): one 2048 x 4096 KTX2 sheet of 16 square cells over 16 wide ones (src/fuel/atlas.ts), drawn by tools/fuel/signs.mjs. Faces
+ *  whose finish is 16 + a cell show it (wasm/accra-fuel canopy.rs `sign`); loaded once, after the city, only with the stations on. */
+export function loadFuelSigns(m: HeroMaterials, renderer: THREE.WebGLRenderer): void {
+  loadKtx2(renderer, [`${import.meta.env.BASE_URL}textures/fuel-signs.ktx2`], { color: [false], aniso: 8 }).then((r) => {
+    if (!r.textures[0]) return;
+    m.logos.value = r.textures[0];               // (the shader takes the texels as sRGB: srgb2lin)
+    memory.add('fuelSigns', r.gpuBytes);
+  }).catch((e) => console.warn('fuel signs:', e));
 }
 
 /** The landmarks' painted murals (Quality.murals; the Flower Pot Interchange's columns and caps): one 2048 x 2048 KTX2
@@ -270,7 +274,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   blank2.needsUpdate = true;
   const thatch: HeroMaterials['thatch'] = noScans();
   const bar: HeroMaterials['bar'] = { a: { value: blank2 }, n: { value: blank2 }, p: { value: blank2 }, on: { value: 0 }, want: () => {} };
-  const uDetailR = { value: detailR };
+  const uDetailR = { value: detailR }, fuelIn = { value: 0 };
   // ---------------------------------------------------------------------------------------------- opaque
   const makeOpaque = (detail: boolean, double = false, packed = false, range = uDetailR) => {
   const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
@@ -395,13 +399,15 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         // floodlit at night (the finish 65: the Nkrumah statue at Circle, Kobina 8 Nov 2026 "will be nice if it lights up
         // at night"): its own colour given off at night only, as if lit from its foot, no light of its own
         float hLit = step(64.5, hFin) * step(hFin, 65.5);
-        if (hLogo > 0.5) {              // a logo (the fuel stations' atlas, 4 x 8 tiles): tile hFin - 16 at the face's uv,
-          // which the kit gives as the tile's drawing; clear texels are not there (the face behind shows)
+        if (hLogo > 0.5) {              // a sign (the fuel stations' sheet, src/fuel/atlas.ts): cell hFin - 16 at the face's uv, v up across the
+          // cell, rows from the top; 0 to 15 a quarter of the sheet wide, 16 to 31 a half. Clear texels are not there (the face behind
+          // shows). Any wear: one of the copies behind a raised letter, which are its sides, darker
           float lt = hFin - 16.0;
-          vec2 lc = vec2(mod(lt, 4.0), 7.0 - floor(lt / 4.0));
-          vec4 lg = texture2D(uLogos, (lc + clamp(vUv, 0.004, 0.996)) / vec2(4.0, 8.0));
+          vec2 lq = lt < 15.5 ? vec2((mod(lt, 4.0) + vUv.x) / 4.0, (floor(lt / 4.0) + 1.0 - vUv.y) / 8.0)
+            : vec2((mod(lt, 2.0) + vUv.x) / 2.0, 0.5 + (floor((lt - 16.0) / 2.0) + 1.0 - vUv.y) / 16.0);
+          vec4 lg = texture2D(uLogos, lq);
           if (lg.a < 0.5) discard;
-          hBase = srgb2lin(lg.rgb);
+          hBase = srgb2lin(lg.rgb) * (vPbr.w > 0.5 ? 0.42 : 1.0);
         } else if (hMural > 0.5) {      // a mural (the murals' atlas, 4 x 4 tiles, rows from the top): tile hFin - 49 at the
           // face's own uv. Tiles 0-11 wrap a column once (u round it, v up it), inside an 8 px gutter; 12-15 are prints
           // that repeat (a cap's uv in repeats). Sampled with the uv's own gradients, so a repeat's seam takes no mip jump
@@ -590,7 +596,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         #else
         {
         #endif
-        float hWear = vPbr.w;
+        float hWear = vPbr.w * (1.0 - hLogo);
         // (concrete, precast and facing panels in the weather: rain runs, mould and washed streaks, groundGlsl.ts; any
         // wear at all gives them, a material made with none (_w0) stays new)
         #ifdef CONC_WEATHER
@@ -624,9 +630,17 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         roughnessFactor = clamp(vPbr.x + 0.08 * (hMot - 0.5) + hRufA, 0.04, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = vPbr.y * hMetK;`)
+      // (in a shop the sun falls on the floor alone: on its walls and ceiling its shadow, a few centimetres out at a roof's edge, drew teeth along the joint)
+      .replace('#include <lights_fragment_begin>', sunOutOfShops())
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += hLamp * hBase * mix(0.6, 4.0, uNight);
+        // (inside a fuel station's shop, wasm/accra-fuel frame.rs INDOORS: its lamps are on by day too)
+        float hIndoors = step(2.5, vPbr.y * 255.0) * step(vPbr.y * 255.0, 3.5);
+        totalEmissiveRadiance += hLamp * mix(hBase, vec3(0.96, 0.93, 0.86), hIndoors) * mix(0.6 + 2.0 * hIndoors, 4.0, uNight) + hIndoors * (1.0 - hLamp) * hBase * ${INDOORS_GLSL};
         totalEmissiveRadiance += hLit * hBase * 1.6 * uNight;
+        // (a ceiling with lamps in it, wasm/accra-fuel frame.rs UNDERLIT: what the lit floor gives back to it)
+        if (uNight > 0.0 && hFin > 9.5 && hFin < 10.5 && abs(vPbr.y * 255.0 - 2.0) < 0.5) totalEmissiveRadiance += uNight * 0.3 * hBase;
+        // (the stations' signs are lit from within, the sides of their letters a little)
+        totalEmissiveRadiance += hLogo * hBase * uNight * (vPbr.w > 0.5 ? 0.25 : 1.15);
         #ifdef BEACH_FIN
         totalEmissiveRadiance += barLit * hBase * mix(mix(0.25, 2.0, barDay), 3.2, uNight);
         // (paving in the open is lit as the ground beside it: the city's painted night light)
@@ -788,7 +802,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   glass.defines = { USE_UV: '', SHOP_ROOM: shops?.level ?? 0 };
   glass.customProgramCacheKey = () => 'hero-glass' + (shops ? `-s${shops.level}` : '') + (double ? '-2s' : '') + (packed ? '-f' : '');
   glass.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, ...(shops?.u ?? {}) });
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uFuelIn: fuelIn, ...(shops?.u ?? {}) });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aCol; attribute vec4 aRoom; attribute vec4 aFrame;${packed ? FACE_PARS : ''}
@@ -811,7 +825,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;
-        uniform float uNight; uniform float uFadeR; uniform float uDetailR;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform float uFuelIn;
         ${HAZE_PARS}
         ${COMMON}
         ${shops ? SHOP_ROOM_GLSL : ''}
@@ -917,6 +931,8 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         float gOpen = 0.0;
         #if SHOP_ROOM > 0
         if (gRail * gSpandrel > 0.5) {
+          // (the one a fuel station's walk-in shop has: gone from near, its real room behind it)
+          if (uFuelIn > 0.0 && vFrame.a > 0.99 && vFrame.r + vFrame.g + vFrame.b < 0.01 && smoothstep(uFuelIn, uFuelIn * 0.8, length(vHazeW - cameraPosition)) > fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;
           gOpen = 1.0 - step(0.5, vCol.a);
           gF0 = mix(vec3(0.06), vec3(0.0), gOpen);
           gTint = vec3(0.93, 0.97, 0.96); gRefl = 0.0;
@@ -1035,7 +1051,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           }
         #endif`);
   };
-  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkDetail, nearTo: (range) => makeOpaque(true, true, false, range), landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals, thatch, bar };
+  return { fuelIn, faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkDetail, nearTo: (range) => makeOpaque(true, true, false, range), landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals, thatch, bar };
 }
 
 const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);

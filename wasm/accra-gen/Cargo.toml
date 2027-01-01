@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # the picture and the lists every kernel shares
 accra-view = { path = "../accra-view" }
+# the fuel stations' layout, which the yard crate shares
+accra-fuel = { path = "../accra-fuel" }
 wasm-bindgen = "=0.2.129"
 earcut = "0.4"
 # the ground's height, read where it lies (19 Dec 2026)

@@ -122,3 +122,7 @@ docs/research/room-light/page/img/
 
 # Adam's people for projects that are not the city (tools/human/ownpack.mjs makes them; not published)
 /public/people/own/
+
+# the fuel stations' check shots (tools/fuel/editcheck.mjs, walkin.mjs; no screenshots in git)
+docs/screens/fuel-check/
+docs/screens/map-signs/

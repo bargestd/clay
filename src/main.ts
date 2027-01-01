@@ -26,6 +26,7 @@ import { Streaming, type LayerSpec } from './stream/streaming';
 import { LANDMARKS } from './hero/landmarks.gen';
 import { bridgeLayer, buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, roofPartsLayer, wallLayer } from './stream/layers';
 import { openLayer } from './stream/openLayer';
+import { Forecourts } from './fuel/forecourt';
 import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
@@ -42,7 +43,7 @@ import type { CityMall } from './mall/city';
 import type { MallPlay } from './mall/play';
 import { BTN } from './game/shared';
 import { solidWalls } from './render/solidWalls';
-import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals, loadBar, loadThatch } from './render/heroMaterial';
+import { createHeroMaterials, heroFaceDepth, loadFuelSigns, loadMurals, loadBar, loadThatch } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
 import { nearKitLayer } from './render/nearKits';
 import type { NearKitIndex } from './render/nearKitList';
@@ -1043,8 +1044,8 @@ async function main(): Promise<void> {
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroStone = q.stone > 0 ? { opt: stoneOpt, uA: roadUniforms.uAlbedo, uN: roadUniforms.uNormal, uTex: roadUniforms.uTex } : undefined;
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy, q.groundDetail, heroStone, q.shopRoom > 0 ? { level: q.shopRoom, u: shopLight.u } : null, [q.thatch, q.thatchRelief], q.barTex) : undefined;
-  // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
-  if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
+  // the fuel stations' signs (Quality.fuel): one sheet, only with the stations on
+  if (heroMats && q.fuel) loadFuelSigns(heroMats, renderer);
   if (heroMats && q.murals) loadMurals(heroMats, renderer);
   // their packed-face meshes in the scene, which the picker draws with a depth material of their own
   const heroFaceMeshes = new Set<THREE.Mesh>();
@@ -1070,10 +1071,13 @@ async function main(): Promise<void> {
   // where their bodies go (src/destruct/pieces.ts: one batched draw); thrown by the game once it is made, below
   let throwPieces: (bodies: Float32Array, boxes: Float32Array, walls: ChunkMesh['fractureWalls']) => boolean = () => false;
   const fracturePieces = new FracturePiecesDraw((b, x, w) => throwPieces(b, x, w));
+  // the pumps and what stands on the fuel stations' forecourts (Quality.forecourt), told of each chunk's as it comes; its models once the city is flyable
+  const forecourts = q.forecourt[2] > 0 ? new Forecourts({ shared, far: q.forecourt, sheet: heroMats && q.fuel ? heroMats.logos : null, inside: { renderer, full: [q.forecourt[0] >= 20, q.forecourt[0] >= 30], side: q.mallGoods, near: heroMats?.fuelIn ?? { value: 0 } }, lights: casting }) : null;
+  if (forecourts) scene.add(forecourts.group);
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene, openStore, concMat),
     // without M5 (Low, Medium) the buildings open at the ground and the fuel stations drawn open near the camera
-    ...(!q.m5 && q.openNear > 0 ? [openLayer(createBuildingMaterial(shared, false, { glass: 0, relief: 0, ssr: false, roofKit: 0, near: q.openNear }), q, frame, manifest, scene)] : []),
+    ...(!q.m5 && q.openNear > 0 ? [openLayer(createBuildingMaterial(shared, false, { glass: 0, relief: 0, ssr: false, roofKit: 0, near: q.openNear }), q, frame, manifest, scene, forecourts)] : []),
     roadLayer(roadMat, decalMat, q, scene, (ci, cj, tile) => {
       roadBed.set(ci, cj, tile);
       bedAtlas.set(ci, cj, tile);
@@ -1094,7 +1098,7 @@ async function main(): Promise<void> {
     ...(!q.m5 && q.plainWalls > 0 ? [wallLayer(buildingMat, q, null, null, null, q.plainWalls)] : []),
     // ... else the mesh fences alone, posts and wire (Quality.fences), as the telecom masts' compounds have
     ...(fencesAlone ? [wallLayer(buildingMat, q, null, null, null, q.fences, { ...createWireMeshMaterial(q.fences, shared.uHaze), scene })] : []),
-    ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
+    ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props, forecourts)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
     ...(barKits ? [nearKitLayer(scene, landmarkMats, barKits, q.barKit, { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })] : []),
@@ -1429,6 +1433,7 @@ async function main(): Promise<void> {
   let gpuMemMax = 0;
   let readyResolve!: () => void;
   const ready = new Promise<void>((r) => (readyResolve = r));
+  let signSights: ((rail: import('./rail/book').SavedRail | undefined) => void) | null = null;
   // what follows once the city is flyable: how much of it is still to come (the loading screen waits for it where first draws are slow)
   let lateAll = 0, lateLeft = 0;
   const later = <T>(what: string, p: Promise<T>): Promise<T> => {
@@ -1439,8 +1444,13 @@ async function main(): Promise<void> {
   };
   if (game && q.game) void ready.then(() => game.start());
   if (minimap) void ready.then(() => minimap.start());
+  // the train stations, the airport and the mall on the maps, as the editor left the railway (src/services/sights.ts)
+  if (minimap) void Promise.all([import('./services/map'), import('./services/sights'), worldLoaded]).then(([m, s]) => { signSights = (rail) => m.sightsIn(s.sightsOf(rail)); signSights(worldEdits.data.rail); });
+  // the pumps of the city's fuel stations on the maps (src/services/places.ts)
+  if (minimap) void Promise.all([ready, worldLoaded]).then(() => import('./services/places')).then((P) => P.ServicePlaces.load(worldEdits.data.fuel ?? {})).catch((e) => console.error('pumps', e));
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
-  if (streetLights || shelters || gates || shopGates) void later('kit', ready.then(() => kitTextures(renderer, q.kitTex)));
+  if (streetLights || shelters || gates || shopGates || forecourts) void later('kit', ready.then(() => kitTextures(renderer, q.kitTex)));
+  if (forecourts) void later('forecourts', ready.then(() => forecourts.load())).catch((e) => console.warn('forecourts', e));
   if (roofTanks) void later('roof tanks', ready.then(() => roofTanks.load(renderer))).catch((e) => console.warn('roof tanks', e));
   if (aerials) void later('aerials', ready.then(() => aerials.load(renderer))).catch((e) => console.warn('aerials', e));
   if (acUnits) void later('ac units', ready.then(() => acUnits.load(renderer))).catch((e) => console.warn('ac units', e));
@@ -1961,7 +1971,7 @@ async function main(): Promise<void> {
     const v3 = new THREE.Vector3();
     const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: (x, y) => terrain.drawnAt(x, y) - (xc?.dropAt(x, y) ?? 0), tops: (x, y) => surfaceTops.topNear(x, y, 2),
       roadMat, marks: decalMat, lights: casting, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0), hour: () => seaHour(),
-      canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => { api.railTrack?.lay(made); xc?.w.free(); xc = xOf(made); life?.railLaid(made); layFlagmen?.(made); } }, worldEdits.data.rail);
+      canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => { api.railTrack?.lay(made); xc?.w.free(); xc = xOf(made); life?.railLaid(made); layFlagmen?.(made); if (rail) signSights?.(rail.book.save()); } }, worldEdits.data.rail);
     rail = api.rail = r;
     r.held = (i, s, v) => life?.railHeld(i, s, v);
     const [hud, play] = await Promise.all([import('./rail/cabHud'), import('./rail/play')]), spot = new Float32Array(4);

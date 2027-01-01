@@ -171,7 +171,7 @@ export const specs: HeroSpec[] = [
   // The Goil filling station's canopy over the pumps: a flat roof with a deep fascia in the brand's orange on orange
   // columns (the logo left out); the station's shop stands behind it. ref: SV Aug 2024 (5.57331,-0.24913 h61) and
   // (5.57343,-0.24937 h95)
-  { id: 'w731069262', name: 'Goil', floors: 1, groundH: 5.8,
+  { id: 'w731069262', name: 'BoilMax', floors: 1, groundH: 5.8,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.6, colour: '#e0582f', fascia: 1.1, fasciaColour: '#e8582e' } }],
     roof: { parapet: 0, deck: '#dd6a3a' } },
   // J.C Quaye: two storeys at the back of a paved forecourt, its gable end to the road: salmon-pink render over a grey

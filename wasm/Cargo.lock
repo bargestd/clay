@@ -121,9 +121,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-fuel"
+version = "0.1.0"
+
+[[package]]
 name = "accra-gen"
 version = "0.1.0"
 dependencies = [
+ "accra-fuel",
  "accra-ground",
  "accra-view",
  "earcut",
@@ -272,6 +277,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-search"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "accra-shoes"
 version = "0.1.0"
 dependencies = [
@@ -383,6 +395,14 @@ version = "0.1.0"
 name = "accra-vis"
 version = "0.1.0"
 dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "accra-yard"
+version = "0.1.0"
+dependencies = [
+ "accra-fuel",
  "wasm-bindgen",
 ]
 

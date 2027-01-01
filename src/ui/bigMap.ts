@@ -1,12 +1,17 @@
 // The full-screen map (M; Quality.bigMap): the minimap's tiles over the whole window, north up, to look round the city
 // and set the waypoint (src/ui/waypoint.ts). Drawn by the minimap's worker (src/workers/minimap.worker.ts) on a second
 // OffscreenCanvas; this is its element and its input: drag to move, the wheel (or + and -) to zoom about the pointer,
-// a click to set the waypoint (on it, to clear it), a right-click to clear it, M or Escape to shut. While it is open
+// a click to set the waypoint (on it, to clear it; on a sign, to that place by its name, which shows
+// under the pointer), a right-click to clear it, M or Escape to shut. While it is open
 // the page's and the game's keys are held back and the view behind it is not drawn (src/main.ts). Shut, its canvas is
 // emptied and its tiles go back to the minimap's bound: it costs nothing until it is opened again.
 import { memory } from '../stream/memory';
 import { BIG_MPP, TILE, bigTileCap, type MinimapRequest } from './minimapWire';
 import { waypoint } from './waypoint';
+import { signAt } from '../services/map';
+
+/** from this scale out (m a CSS pixel) the pumps are dots, and not picked */
+const DOTS = 14;
 
 /** the scale bar's lengths (m) */
 const BARS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
@@ -24,6 +29,7 @@ export class BigMap {
   x = 0;
   y = 0;
   mpp: number = BIG_MPP.open;
+  private readonly tip: HTMLDivElement;
   /** a drag: where it started (client pixels), and whether it has moved past a click */
   private down: { x: number; y: number; id: number; moved: boolean } | null = null;
 
@@ -42,6 +48,9 @@ export class BigMap {
     this.left = el.querySelector('.bm-left')!;
     this.bar = el.querySelector('.bm-scale i')!;
     this.barText = el.querySelector('.bm-scale b')!;
+    const tip = this.tip = document.createElement('div'); tip.hidden = true; tip.setAttribute('role', 'tooltip');
+    tip.style.cssText = 'position:absolute;transform:translate(-50%,calc(-100% - 15px));padding:6px 10px;border-radius:8px;background:rgba(16,20,24,.92);color:#eef2f4;font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;white-space:nowrap;text-align:center';
+    el.append(tip);
     const cv = this.cv;
     cv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -50,10 +59,11 @@ export class BigMap {
     });
     cv.addEventListener('pointermove', (e) => {
       const d = this.down;
-      if (!d || d.id !== e.pointerId) return;
+      if (!d) { this.point(e.clientX, e.clientY); return; }
+      if (d.id !== e.pointerId) return;
       const mx = e.clientX - d.x, my = e.clientY - d.y;
       if (!d.moved && Math.hypot(mx, my) < 4) return;
-      d.moved = true;
+      d.moved = true; this.point(NaN, NaN);
       this.x -= mx * this.mpp;
       this.y += my * this.mpp;
       d.x = e.clientX; d.y = e.clientY;
@@ -66,8 +76,9 @@ export class BigMap {
       // a click: the waypoint there, or cleared when it is on the waypoint
       const [wx, wy] = this.at(e.clientX, e.clientY), w = waypoint.get();
       if (w && Math.hypot(w.x - wx, w.y - wy) < 12 * this.mpp) waypoint.clear();
-      else waypoint.set(wx, wy);
+      else { const s = this.sign(wx, wy); if (s) waypoint.set(s.x, s.y, s.name); else waypoint.set(wx, wy); }
     });
+    cv.addEventListener('pointerleave', () => this.point(NaN, NaN));
     cv.addEventListener('pointercancel', () => (this.down = null));
     cv.addEventListener('contextmenu', (e) => { e.preventDefault(); waypoint.clear(); });
     cv.addEventListener('wheel', (e) => {
@@ -115,6 +126,15 @@ export class BigMap {
     return [this.x + (cx - r.left - r.width / 2) * this.mpp, this.y - (cy - r.top - r.height / 2) * this.mpp];
   }
 
+  /** the sign at a place of the city, as far off as its picture reaches */
+  private sign(x: number, y: number): ReturnType<typeof signAt> { return signAt(x, y, 12 * this.mpp, this.mpp >= DOTS); }
+  /** the name of the sign under the pointer */
+  private point(cx: number, cy: number): void {
+    const s = Number.isFinite(cx) ? this.sign(...this.at(cx, cy)) : null, t = this.tip; t.hidden = !s; this.cv.style.cursor = s ? 'pointer' : ''; if (!s) return;
+    const r = this.cv.getBoundingClientRect(); t.style.left = `${r.width / 2 + (s.x - this.x) / this.mpp}px`; t.style.top = `${r.height / 2 - (s.y - this.y) / this.mpp}px`;
+    t.replaceChildren(s.name); const k = document.createElement('div'); k.textContent = s.what; k.style.cssText = 'font-weight:450;font-size:12px;color:#a9b3ba'; t.append(k);
+  }
+
   private size(): void {
     const r = this.cv.getBoundingClientRect(), ratio = Math.min(devicePixelRatio || 1, this.ratioCap);
     const w = Math.round(r.width * ratio), h = Math.round(r.height * ratio);
@@ -137,6 +157,7 @@ export class BigMap {
 
   private view(): void {
     this.send({ type: 'bigView', x: this.x, y: this.y, mpp: this.mpp });
+    this.tip.hidden = true;
     // the scale bar: the longest of BARS that fits 140 pixels
     let m = BARS[0];
     for (const b of BARS) if (b / this.mpp <= 140) m = b;

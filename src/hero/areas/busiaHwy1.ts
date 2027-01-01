@@ -36,7 +36,7 @@ export const specs: HeroSpec[] = [
   // The Goil station's canopy: orange fascia on orange-red columns over the pumps (the brand's sign tower and logo left
   // out; the station's shop building behind it is not in this batch). ref: SV Aug 2024 (5.57348,-0.27944 h336) and
   // (5.57331,-0.27971 h6)
-  { id: 'w810476418', name: 'Goil', floors: 1, groundH: 5.6,
+  { id: 'w810476418', name: 'BoilMax', floors: 1, groundH: 5.6,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.6, colour: '#d9562b', fascia: 1.0, fasciaColour: '#e8652f' } }],
     roof: { parapet: 0, deck: '#dd6a3a' } },
   // Three parallel rows of market stalls under the footbridge, each a line of timber and sheet lock-ups under a rusty
@@ -111,7 +111,7 @@ export const specs: HeroSpec[] = [
     } }),
   // The Shell station's canopy: white columns and underside, the fascia yellow with a red stripe along its foot (the
   // logos and the price board left out). ref: SV Aug 2024 (5.57523,-0.27642 h325) and (5.57510,-0.27663 h359)
-  { id: 'w1363868647', name: 'Shell', floors: 1, groundH: 5.8,
+  { id: 'w1363868647', name: 'Snail', floors: 1, groundH: 5.8,
     skin: [{ skin: { kind: 'open', module: 7.5, colW: 0.6, colour: '#eeeeeb', fascia: 1.1, fasciaColour: '#f2c21b', stripe: '#d3262c' } }],
     roof: { parapet: 0, deck: '#dcdcd8' } },
   // South side, behind a big tree and the roadside kiosks: a white two-storey building with brown-framed windows under

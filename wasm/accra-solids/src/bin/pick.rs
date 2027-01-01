@@ -110,7 +110,7 @@ fn main() {
             }
         }
     }
-    // (what stands under a fuel station's canopy is the station's: src/gen/fuel/kit.ts, its solids wasm/accra-gen solids.rs)
+    // (what stands under a fuel station's canopy is the station's: wasm/accra-fuel, its solids wasm/accra-gen solids.rs)
     let fuel: std::collections::HashSet<String> = if kind == "spec" { Items::read(&dir, "fuel").list.iter().flat_map(|i| i.feet.iter().map(|f| f.id.clone())).collect() } else { Default::default() };
     let jobs: Vec<(usize, usize)> = its.list.iter().enumerate().flat_map(|(i, it)| (0..it.feet.len()).map(move |f| (i, f)))
         .filter(|&(i, f)| !ch.leave.contains(&its.list[i].feet[f].id) && (kind != "landmark" || !its.list[i].meta["low"].as_bool().unwrap_or(its.list[i].meta["low"].is_string())) && !fuel.contains(&its.list[i].feet[f].id) && (ch.also.contains(&its.list[i].feet[f].id) || ch.tall.contains(&its.list[i].feet[f].id) || ch.block.contains(&its.list[i].feet[f].id) || ch.bare.contains(&its.list[i].feet[f].id) || known.as_ref().is_none_or(|k| k.contains(&(its.list[i].id.clone(), its.list[i].feet[f].id.clone()))))).collect();
