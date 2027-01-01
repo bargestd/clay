@@ -422,6 +422,7 @@ Edges there. `Shift` also adds while `Alt` is held (see [Found](#found-while-wri
 | **Stretch** | A handle on each axis, and a yellow cube for all three ways at once |
 
 - Axis colours are X red, Y green, Z blue.
+- A ring in hand shows a mark every 15°, the turn so far filled in, and its degrees. `Shift` turns in steps of 15°.
 - **Stretch** works from one side: the side opposite the handle stays. Hold `Alt` to stretch from the middle. The yellow
   cube always works from the middle: drag up or right for larger, down or left for smaller.
 - Moving faces takes their corners along, so the walls round them stretch. Turn on **Lift off** to pull them away.

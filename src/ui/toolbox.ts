@@ -12,6 +12,7 @@
 // the area, 5 road surfaces, Esc cancel / deselect, Delete remove.
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { properTurn } from '../editor/turnGizmo';
 import type { MouseNav } from '../camera/mouseNav';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Picker } from '../render/picker';
@@ -81,6 +82,7 @@ export class Toolbox {
     this.panel.addEventListener('keydown', (e) => e.stopPropagation());     // typing never flies the camera
 
     this.tc = new TransformControls(d.camera, d.canvas);
+    properTurn(this.tc);
     this.tc.setSpace('local');
     this.tc.size = 0.9;
     this.helper = this.tc.getHelper();

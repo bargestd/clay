@@ -3,11 +3,12 @@
 // tools and gizmos reusable ... icons and mouse cursors should match"): the tools with their names and keys, the
 // camera's orbit and pan, the cursor each shows over a view (its own toolbar icon: @sculptor/ui/cursors), and three's
 // TransformControls as the editor sets them up (local axes, its size; the Stretch gizmo's yellow cube for all three ways
-// at once; the Move gizmo's turn ring for what floats).
+// at once; the turn rings of ./turnGizmo.ts; the Move gizmo's turn ring for what floats).
 import { BoxGeometry, type Camera, type MeshBasicMaterial, type Mesh, type Object3D, type Vector3 } from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { ToolId } from '@sculptor/core/types';
 import { cursorFor } from '@sculptor/ui/cursors';
+import { properTurn } from './turnGizmo';
 
 /** the transform tools, as the toolbar shows them */
 export const TRANSFORM_TOOLS: readonly { id: ToolId; label: string; key: string }[] = [
@@ -43,6 +44,7 @@ export function makeGizmo(camera: Camera, dom: HTMLElement): TransformControls {
   tc.enabled = false;
   tc.getHelper().visible = false;
   allWays(tc, dom);
+  properTurn(tc);
   return tc;
 }
 

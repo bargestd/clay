@@ -65,7 +65,7 @@ gap is a grey line.
 |---|---|---|
 | Select | V | Click picks; Ctrl/⌘-click adds or takes out |
 | Move | M | Drag the arrows |
-| Turn | R | Drag the ring. About the upright only |
+| Turn | R | Drag the ring: the thing follows the pointer round, with the degrees beside it. `Shift` turns in steps of 15°. About the upright only |
 | Stretch | S | Drag a handle; the yellow cube does all three ways |
 
 Move, Turn and Stretch pick too, so there is no need to go back to Select. With something picked, the options bar has its

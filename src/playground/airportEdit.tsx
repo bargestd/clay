@@ -2,6 +2,7 @@
 // src/airport/edit.ts (the game's editor will call the same); this is its mouse, its keys and its panel.
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { properTurn } from '../editor/turnGizmo';
 import { HallEdits, sameThing, type Saved, type Thing } from '../airport/edit';
 import type { Hall } from '../airport/hall';
 import { button, buttons, group, note, row, section, slider, toggle, type Items } from '../editor/ui/panel/items';
@@ -14,7 +15,7 @@ export class AirportEdit {
   private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffa033, depthTest: false, transparent: true })); private from: { pivot: THREE.Matrix4; at: THREE.Matrix4[] } | null = null; private message = '';
   constructor(private readonly p: EditPage) {
     this.edits = new HallEdits(p.halls, (green) => { if (green) p.green(); });
-    this.tc = new TransformControls(p.camera, p.canvas); this.tc.size = 0.8; this.tc.setSpace('local'); this.helper = this.tc.getHelper(); this.lines.renderOrder = 999; this.lines.frustumCulled = false; /* core: drawn only while something is picked */
+    this.tc = new TransformControls(p.camera, p.canvas); properTurn(this.tc); this.tc.size = 0.8; this.tc.setSpace('local'); this.helper = this.tc.getHelper(); this.lines.renderOrder = 999; this.lines.frustumCulled = false; /* core: drawn only while something is picked */
     this.tc.addEventListener('mouseDown', () => { this.pivot.updateMatrix(); this.from = { pivot: this.pivot.matrix.clone().invert(), at: this.picked.map((t) => this.edits.matrix(t)) }; });
     this.tc.addEventListener('objectChange', () => { const to = this.to(); if (to) { this.edits.drag(this.picked, to); this.outline(); } });
     this.tc.addEventListener('mouseUp', () => { const to = this.to(); if (to && this.from) { this.edits.set(this.picked, to, this.from.at); this.keep(); } this.from = null; this.outline(); p.told(); });
