@@ -15,6 +15,7 @@ import { drawn } from '../frame/drawn';
 import type { CodeProps } from './Code';
 import { findBar, shutFind } from './Find';
 import { changesOf, editsOf, fixes, fixOf, helpOn, madeAt, offOf, outline, plainHelp, posOf, renameable, renamed, showFaults, shutTip, takes, tidied, usedAt, type Place, type Sym } from './help';
+import { live, showLive } from './live';
 import { ACTS, keyShown, keysOn, type Asked } from './keys';
 import { schemeNow, useCodeSet } from './prefs';
 import type { Lang } from './scheme';
@@ -65,7 +66,7 @@ function made(path: string, text: string): EditorState {
     }),
     lineNumbers(), highlightActiveLineGutter(), lintGutter(), foldGutter({ openText: '⌄', closedText: '›' }), codeFolding({ placeholderText: '…' }), highlightSpecialChars(), drawSelection({ cursorBlinkRate: 1060 }), dropCursor(),
     EditorState.allowMultipleSelections.of(true), rectangularSelection(), crosshairCursor(), highlightActiveLine(), dent.of(dentIs(dentOf(text, lang))), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches({ minSelectionLength: 2 }),
-    findBar(), parserOf(lang), lang === 'js' ? helpOn(path) : plainHelp(),
+    findBar(), parserOf(lang), lang === 'js' ? [helpOn(path), live()] : plainHelp(),
     keymap.of(closeBracketsKeymap), keymap.of(searchKeymap.filter((k) => k.key === 'Escape' || k.key === 'F3' || k.key === 'Mod-g')), keysOn((w, v) => on()?.ask(w, v), () => on() ? on()!.v.state.readOnly : true),
     // (Escape goes out of the box only when nothing in it is left to shut)
     keymap.of([{ key: 'Escape', run: (v) => { if (completionStatus(v.state)) return false; if (shutTip(v)) return true; if (searchPanelOpen(v.state)) return shutFind(v); if (v.state.selection.ranges.length > 1 || !v.state.selection.main.empty) { v.dispatch({ selection: { anchor: v.state.selection.main.head } }); return true; } v.contentDOM.blur(); return true; } }]),
@@ -154,6 +155,13 @@ export default function CodeBox(p: CodeProps) {
   useEffect(() => { box.current?.v.dispatch({ effects: can.reconfigure(EditorState.readOnly.of(p.still || shutNow)) }); }, [p.still, shutNow, path]);
   const faults = JSON.stringify(p.bad);
   useEffect(() => { box.current?.v.dispatch({ effects: showFaults(JSON.parse(faults) as CodeProps['bad']) }); }, [faults, path]);
+  // (asked for while the box can be seen)
+  useEffect(() => {
+    const v = box.current?.v, l = p.live; if (!v || !l) return;
+    const tick = (): void => { if (!document.hidden && v.dom.checkVisibility({ visibilityProperty: true })) v.dispatch({ effects: showLive(l) }); }, t = setInterval(tick, 200);
+    tick();
+    return () => { clearInterval(t); if (box.current?.v === v && v.dom.isConnected) v.dispatch({ effects: showLive(null) }); };
+  }, [p.live, path]);
   useEffect(() => { const l = p.to; if (l && l.path === path && box.current) go({ path, from: { line: l.line - 1, character: 0 }, to: { line: l.line - 1, character: 0 } }, false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [p.to, path]);
   // (the project's others are told too, and one that is gone is taken away)
   useEffect(() => { const top = path.split('/')[0]; for (const [f, t] of Object.entries(p.others ?? {})) put(f, t); for (const f of paths()) if (f.split('/')[0] === top && f !== path && p.others && !(f in p.others)) put(f, null); }, [p.others, path]);

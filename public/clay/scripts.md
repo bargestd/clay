@@ -4,7 +4,7 @@ A script makes something in your project do something: a door that opens when yo
 
 ## Your first one
 
-1. Open **+ ▸ Scripts**, press **+** in the list and call it `spin`. It starts as this:
+1. Open **+ ▸ Scripts**, press **+** in the list, call it `spin`, and press **Create**. It starts as this:
 
 ```js spin.js
 import { Script, prop } from 'clay/script';
@@ -22,6 +22,12 @@ export default class Spin extends Script {
 3. Place something, pick it, and under **Properties ▸ Scripts** choose `spin`.
 4. Press **Play**. It turns. Change its speed under Properties while it plays, or change the script and save: both show at once.
 5. Press **Stop**. Everything goes back to where it was. A script never changes your project, only what is shown while it plays.
+
+## Ones to start from
+
+When you press **+**, a short list says what a new script can start as: something that turns, a door, a thing that goes along a path, a lamp that flickers, a night light, things to collect and count, things that appear one after another, a whole block, or nothing at all. Each is a whole script that works, short enough to read.
+
+Two need more than the thing they are on. **Along a path** goes to things called `Point`, in the order you placed them. **One after another** shows things called `Crate`: a script cannot make new things, so place as many as there may be at once. Both names are set under Properties.
 
 ## When it is called
 
@@ -128,6 +134,27 @@ script!(Wave);
 
 It is put on things as any other script is, and hears and sends the same events. It is one file, with no packages and no other files in it. Scripts for blocks are in JavaScript only.
 
+## Changing it while it plays
+
+Save a script while it plays and it goes on from where it was: a counter keeps its count, a door that is open stays open.
+
+- The new version starts: its `start()` runs, and what it listens to and waits for is its own. What the old one was waiting for is dropped.
+- Then what the old one held in `this.something` is put back into the field of the same name. Numbers, texts, yes and no, lists, plain objects, `Map` and `Set` are kept.
+- Written to start as something else, a field takes the new start: change `this.pace = 1` to `this.pace = 7` and it is 7. So does one that holds another kind of thing now. One that is gone from the script is gone.
+- Things and lights are those the new `start()` finds.
+- Not kept: functions, objects of your own classes, and `#private` fields.
+- A version that goes wrong loses nothing. Put it right, save, and it goes on from what was held. One that cannot be read at all leaves the old one running.
+
+To start afresh each time, write `static keep = false;` in the class (on a block, `keep: false`). To keep it your own way, write `save()`, which gives what to keep, and `load(kept)`, which the new version is handed after its `start()`. Stop and Play always begin from nothing, and so does a change under Properties.
+
+## Seeing what it holds
+
+While it plays, what a line sets stands beside it, as it is now: `this.open = false;   open = true`. The eye under the code leaves that out. Where many things have the script, pick one to see its values, or choose it beside the eye.
+
+The **Values** tab lists all it holds. So does **Properties ▸ Scripts**, under each script of the picked thing. It shows what is in `this`; a `const` or `let` inside a function is not shown, so use `console.log` for those. A script in Rust keeps its values to itself: use `log!`.
+
+The **Time** tab says how long each script takes in a frame, JavaScript and Rust alike, the slowest first. Yellow is a millisecond or more, red is three. A whole frame has 8.3.
+
 ## Writing it
 
 - As you type, the words that fit are listed. **Enter** or **Tab** takes one. **Ctrl Space** asks for them.
@@ -143,7 +170,7 @@ It is put on things as any other script is, and hears and sends the same events.
 
 `console.log(this.thing.turn)` shows in the **Console** tab while it plays; click a line there to go to it.
 
-A script that goes wrong is stopped and the others go on. The Scripts window says what happened and in which line. A loop that never ends stops the whole page, so do not write one: use `update` or `every`.
+A script that goes wrong is stopped and the others go on. The Scripts window says what happened and in which line. A loop that never ends is stopped after three seconds, and its line said. That is only here, and only in JavaScript: in a game you export, or in Rust, it stops the whole page. To wait for something use `update` or `every`.
 
 ## In a team
 

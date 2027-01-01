@@ -1,4 +1,4 @@
-/** A script on a thing: `export default class Name extends Script`. All of start, update, stop and swap may be left out. */
+/** A script on a thing: `export default class Name extends Script`. All of start, update and stop may be left out. */
 export class Script {
   /** the thing it is on */
   readonly thing: Thing;
@@ -14,7 +14,13 @@ export class Script {
   update?(dt: number): void;
   /** when Play ends. Clay puts everything back by itself */
   stop?(): void;
-  /** the script was saved while playing: this one takes over from `old`. Without it, `old` stops and this one starts */
+  /** the script was saved while playing. This one starts, and goes on with what the old one held: see the guide. Written only to keep it
+   *  another way: what `save` gives is handed to the new one's `load`, after its `start` */
+  save?(): any;
+  load?(kept: any): void;
+  /** false: saved while playing, it starts afresh */
+  static keep?: boolean;
+  /** instead of all that: this one takes over from `old`, which is not stopped, and `start` is not called */
   swap?(old: any): void;
 
   /** `player:near` and `player:far`: whoever plays came within `within` metres along the ground (3 unless said), or went away again.
@@ -30,6 +36,8 @@ export class Script {
 /** A script on a block: `export const name = onBlock({ ... })`. `this` has world, props, on, after and every, as in a Script */
 export function onBlock(what: {
   props?: Record<string, Prop>;
+  /** false: saved while playing, it starts afresh */
+  keep?: boolean;
   load?(this: any, block: Block): void;
   update?(this: any, block: Block, dt: number): void;
   unload?(this: any, block: Block): void;

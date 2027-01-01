@@ -27,12 +27,13 @@ reads nothing of the project, and works for a project on somebody else's machine
 | Mistakes as they are written, fixes with Alt Enter | IDEs, [Roblox](https://create.roblox.com/docs/studio/script-editor) | done |
 | Go to, usages, rename across scripts, structure, search everywhere | IDEs | done |
 | Reformat, surround, short words that become whole pieces | IDEs | done |
-| A change saved while it plays is taken up | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/debug/overview_of_debugging_tools.rst), [Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-live-coding-to-recompile-unreal-engine-applications-at-runtime) | done, but the script starts afresh |
+| A change saved while it plays is taken up | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/debug/overview_of_debugging_tools.rst), [Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-live-coding-to-recompile-unreal-engine-applications-at-runtime) | done |
 | An error, and a console line, lead to their line | all | done |
-| ... and keeps what it held | [Unity](https://docs.unity3d.com/ru/2020.2/Manual/script-Serialization.html) | next |
-| What a script holds, shown while it plays | Unity, Godot | next |
-| Time each script takes | [Roblox](https://create.roblox.com/docs/studio/optimization/scriptprofiler) | next |
-| Ready-made scripts to start from | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/creating_script_templates.rst) | one so far; more next |
+| ... and keeps what it held | [Unity](https://docs.unity3d.com/ru/2020.2/Manual/script-Serialization.html) | done, 1 Jan: the rule is in the guide |
+| What a script holds, shown while it plays | Unity, Godot | done, 1 Jan: beside the code, in Values, under Properties. Not a function's own variables |
+| Time each script takes | [Roblox](https://create.roblox.com/docs/studio/optimization/scriptprofiler) | done, 1 Jan: JavaScript and Rust |
+| A loop that never ends, stopped | | done, 1 Jan, in the editor, for JavaScript |
+| Ready-made scripts to start from | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/creating_script_templates.rst) | done, 1 Jan: eight and an empty one |
 | VS Code's colour schemes | | later, as asked |
 
 ## Scripts in Rust and C++
@@ -47,8 +48,23 @@ One small boundary with a version (`public/clay/clay.rs`, its end; `src/script/n
   on a yes. Apple's clang cannot make wasm (tried). clay-host builds; the web only runs what is built.
 - A new build is swapped in as [Fyrox does it](https://fyrox-book.github.io/beginning/hot_reloading.html): `save`, a new module, `load`.
 - Turned down: [the component model](https://github.com/bytecodealliance/jco) (browsers need it translated), Emscripten (brings its own runtime).
-- Still to prove: `zig c++` against the boundary, and what a limit on endless loops costs. No limit yet: such a loop stops the page, in either
-  language. Scripts for blocks are JavaScript only.
+- Still to prove: `zig c++` against the boundary, and what a limit on endless loops costs in Rust, where such a loop still stops the page.
+  Scripts for blocks are JavaScript only.
+
+## A limit on loops in JavaScript (1 Jan 2027)
+
+The editor puts a count into each loop of a script before it runs it; every 256 turns the clock is read, and after three seconds the script
+is stopped with the line of its loop. Tried, in Node on this Mac (median of 11, a busy machine):
+
+| A loop of | Without | With |
+|---|---|---|
+| nothing, 50 million turns | 20.5 ms | 81.9 ms, about 1.2 ns a turn |
+| 1,500 things and a sine | | 12% more |
+| 300 by 300 pairs | | 7% more |
+
+Counting down, or reading the clock every 1,024 turns, was no cheaper. So it is in the editor only: an exported game runs what was written.
+Turned down: running scripts in a worker that can be killed (every thing they touch would have to cross to it), and a parser of its own (the
+code box's reads JavaScript already).
 
 ## Left open
 

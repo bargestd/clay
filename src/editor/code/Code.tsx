@@ -1,6 +1,7 @@
 // The code box as windows use it: the editor itself (./CodeBox.tsx, with CodeMirror) is fetched when the first one is shown.
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { Fault } from './help';
+import type { Live } from './live';
 
 export interface CodeProps {
   /** scripts/spin.js, plugins/ama.row/main.js: by its end is known what it is written in */
@@ -18,6 +19,8 @@ export interface CodeProps {
   to?: { path: string; line: number } | null;
   /** another file changed from here (a name that is used there too) */
   write?(path: string, text: string): void;
+  /** while it plays: what it holds, to stand beside the lines that set it */
+  live?: Live | null;
   /** at the end of the line under the code */
   foot?: ReactNode;
 }

@@ -8,7 +8,7 @@ export interface Prop { type: 'number' | 'text' | 'yes' | 'color' | 'choice' | '
 /** a script put on something: its file, which of the file's (none: the one for things), what was set for it */
 export interface On { file: string; name?: string; props?: Record<string, number | string | boolean> }
 export interface Kind { props: Record<string, Prop>; /** for things: made with new; for blocks: its functions */ what: unknown }
-export interface Loaded { file: string; /** the version this is */ n: number; thing: Kind | null; blocks: Record<string, Kind>; bad: unknown }
+export interface Loaded { file: string; /** the version this is */ n: number; /** as it is written, where that was read (the editor) */ text?: string; thing: Kind | null; blocks: Record<string, Kind>; bad: unknown }
 
 export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.(js|rs)$/;
 const TYPES = new Set(['number', 'text', 'yes', 'color', 'choice', 'thing']), KIND = Symbol.for('clay.kind');
@@ -55,6 +55,8 @@ export async function buildScript(file: string): Promise<{ ok: boolean; wrong: {
 export const dropScript = (file: string, onto: string): Promise<void> => dropText(at(file), onto);
 
 const propsOf = (o: unknown): Record<string, Prop> => Object.fromEntries(Object.entries((o ?? {}) as Record<string, Prop>).filter(([, p]) => p && TYPES.has(p.type)));
+/** how a script in JavaScript is brought in: as it is. The editor puts its own here, which stops a loop that never ends (src/editor/scripts/guard.ts) */
+export const bring: { js(file: string, url: string): Promise<{ m: Record<string, unknown>; text?: string }> } = { js: async (_, url) => ({ m: await import(/* @vite-ignore */ url) as Record<string, unknown> }) };
 const loaded = new Map<string, Promise<Loaded>>();
 let made = 0;
 /** a script ready to run, once a version of it; what is wrong with one that cannot be is in `bad` */
@@ -66,7 +68,8 @@ export function loadScript(file: string): Promise<Loaded> {
       try {
         if (!FILE.test(file)) throw new Error('not one of this project\'s scripts');
         if (file.endsWith('.rs')) { const { native } = await import('./native'), k = await native(file, `${at(file.replace(/rs$/, 'wasm'))}?n=${Date.now()}-${n}`); out.thing = { props: propsOf(k.props), what: k.what }; return out; }
-        const m = await import(/* @vite-ignore */ `${at(file)}?n=${Date.now()}-${n}`) as Record<string, unknown>;
+        const { m, text } = await bring.js(file, `${at(file)}?n=${Date.now()}-${n}`);
+        out.text = text;
         for (const [k, v] of Object.entries(m)) {
           const kind = (v as { [KIND]?: string } | null)?.[KIND], props = propsOf((v as { props?: unknown } | null)?.props);
           if (kind === 'thing' && k === 'default') out.thing = { props, what: v };

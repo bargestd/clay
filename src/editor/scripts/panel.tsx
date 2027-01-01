@@ -7,10 +7,11 @@ import { loadScript, kindOf, valuesOf, type Loaded, type On } from '../../script
 import { game } from '../game';
 import { isAsset } from '../modules/placedAssets';
 import { setData, setDataStep } from '../ui/props';
-import { button, buttons, color, group, type Item, type Items, note, section, select, slider, sub, text, toggle } from '../ui/panel/items';
+import { button, buttons, color, custom, group, type Item, type Items, note, section, select, slider, sub, text, toggle } from '../ui/panel/items';
 import { onBlocks } from '../../script/stage';
 import { refresh, useScripts } from './play';
 import { openScripts } from './Scripts';
+import { ValuesHere } from './values';
 
 /** every script of the project, read (their props are in them) */
 function useLoaded(on: boolean): Map<string, Loaded> {
@@ -26,7 +27,7 @@ function useLoaded(on: boolean): Map<string, Loaded> {
 }
 const nameOf = (o: On): string => `${o.file.replace(/\.(js|rs)$/, '')}${o.name ? ` · ${o.name}` : ''}`;
 
-function items(on: On[], where: 'thing' | 'block', got: Map<string, Loaded>, put: (l: On[], label: string, live?: boolean) => void, things: { value: string; label: string }[]): Items {
+function items(on: On[], where: 'thing' | 'block', got: Map<string, Loaded>, put: (l: On[], label: string, live?: boolean) => void, things: { value: string; label: string }[], id = ''): Items {
   const could: On[] = [...got.values()].flatMap((l): On[] => (where === 'thing' ? (l.thing ? [{ file: l.file }] : []) : Object.keys(l.blocks).map((name) => ({ file: l.file, name }))));
   const out: Items = on.map((o, i): Item => {
     const l = got.get(o.file), kind = l && !l.bad ? kindOf(l, o) : null, v = kind ? valuesOf(kind, o.props) : {};
@@ -43,6 +44,8 @@ function items(on: On[], where: 'thing' | 'block', got: Map<string, Loaded>, put
             if (p.type === 'thing') return select(label, String(v[k]), [{ value: '', label: 'nothing' }, ...things], step, one);
             return text(label, String(v[k]), step, { key: one.key });
           })),
+      // (while it plays: what it holds)
+      id && custom(`${i}live`, () => <ValuesHere file={o.file} thing={id} nth={on.slice(0, i).filter((q) => q.file === o.file).length} />),
       buttons(button('Open', () => openScripts(o.file)), button('Take off', () => put(on.filter((_, j) => j !== i), `Take ${nameOf(o)} off`))),
     ], { key: `${i}${nameOf(o)}` });
   });
@@ -57,7 +60,7 @@ export function useThingScripts(e: EntityBase): Item | null {
   if (!yes || !all) return null;
   const on = Array.isArray(e.data.scripts) ? e.data.scripts as On[] : [];
   const things = Object.values(all).filter(isAsset).map((x) => ({ value: x.id.replace(/^asset:/, ''), label: x.name }));
-  return section('Scripts', items(on, 'thing', got, (l, label, live) => (live ? setData(e.id, 'scripts', l) : setDataStep(e.id, 'scripts', l.length ? l : undefined, label)), things));
+  return section('Scripts', items(on, 'thing', got, (l, label, live) => (live ? setData(e.id, 'scripts', l) : setDataStep(e.id, 'scripts', l.length ? l : undefined, label)), things, e.id.replace(/^asset:/, '')));
 }
 /** the floor's blocks', one block at a time */
 export function useBlockScripts(e: EntityBase, blocks: string[]): Item {

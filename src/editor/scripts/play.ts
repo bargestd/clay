@@ -6,11 +6,12 @@ import { useEditor } from '@sculptor/state/store';
 import { fault } from '../../core/faults';
 import type { AssetPlace } from '../../data/worldEdits';
 import { buildScript, dropScript, forgetScript, listScripts, Newer, placeOf, readScript, writeScript } from '../../script/files';
-import { Run } from '../../script/run';
 import { stageOn } from '../../script/stage';
 import { onFrame } from '../frame';
 import { host } from '../host';
 import { isAsset, recOf } from '../modules/placedAssets';
+import { changedWith } from './guard';
+import { ready, Watched } from './watched';
 
 interface Text { text: string; saved: string; v: string; newer?: boolean }
 export interface Bad { file: string; on: string; text: string; line?: number; /** the compiler's advice: it runs */ soft?: boolean }
@@ -36,16 +37,22 @@ export const type = (file: string, text: string): void => set((s) => ({ texts: {
 export const readAll = async (): Promise<void> => { await Promise.all(get().files.filter((f) => !get().texts[f]).map(reread)); };
 /** a script is another than it was: whatever runs it takes the new one */
 function fresh(file: string, clean = true): void {
-  forgetScript(file);
-  set((s) => ({ n: s.n + 1, bad: clean ? s.bad.filter((b) => b.file !== file) : s.bad }));
+  // (and those that take it in)
+  const all = changedWith(file); for (const f of all) forgetScript(f);
+  set((s) => ({ n: s.n + 1, bad: clean ? s.bad.filter((b) => !all.includes(b.file)) : s.bad }));
   void run?.sync().then(count);
 }
+/** being saved from here */
+let writing: { file: string; text: string } | null = null;
 /** changed by somebody else, or by another program */
 export async function scriptChanged(file: string): Promise<void> {
   if (file.endsWith('.wasm')) { const rs = file.replace(/wasm$/, 'rs'); if (get().building !== rs) fresh(rs, false); return; }
+  // (this page's own Save, told back: known by what is in it, so that somebody else's a moment later is not taken for it. It may be told
+  // before the save is answered, and another save may be made while it is read)
+  let was: Text | undefined, r: { text: string; v: string } | null;
+  do { was = get().texts[file]; r = was ? await readScript(file).catch(() => null) : null; } while (was && get().texts[file]?.v !== was.v);
   const t = get().texts[file];
-  // (this page's own Save, told back: known by what is in it, so that somebody else's a moment later is not taken for it)
-  if (t && ((await readScript(file).catch(() => null))?.v === get().texts[file]?.v)) return;
+  if (t && r && (r.v === t.v || (writing?.file === file && writing.text === r.text))) return;
   if (t) { if (t.text === t.saved) await reread(file); else set((s) => ({ texts: { ...s.texts, [file]: { ...t, newer: true } } })); }
   if (file.endsWith('.rs')) await build(file); else fresh(file);
   await refresh();
@@ -63,13 +70,13 @@ async function build(file: string): Promise<void> {
 export async function save(file = get().file): Promise<void> {
   const t = get().texts[file];
   if (!t || t.text === t.saved || get().busy) return;
-  set({ busy: true });
+  set({ busy: true }); writing = { file, text: t.text };
   try {
     const v = await writeScript(file, t.text, t.v);
     set((s) => ({ note: '', texts: { ...s.texts, [file]: { text: s.texts[file].text, saved: t.text, v } } }));
     if (file.endsWith('.rs')) await build(file); else fresh(file);
   } catch (e) { if (e instanceof Newer) set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], newer: true } } })); else say(`${file} is not saved: ${told(e)}`); }
-  set({ busy: false });
+  writing = null; set({ busy: false });
 }
 export async function saveAll(): Promise<void> { for (const [f, t] of Object.entries(get().texts)) if (t.text !== t.saved) await save(f); }
 export async function goLine(file: string, line: number): Promise<void> { await openFile(file); set({ to: { path: `scripts/${file}`, line } }); }
@@ -116,12 +123,14 @@ function listen(): () => void {
   return () => { clearTimeout(due); set({ said: l.slice(-300) }); Object.assign(console, were); };
 }
 
-let run: Run | null = null, off: (() => void)[] = [], going = 0;
+let run: Watched | null = null, off: (() => void)[] = [], going = 0;
+/** what runs, to be looked at (./values.tsx) */
+export const running = (): Watched | null => run;
 const count = (): void => set({ running: run?.count ?? 0 });
 export async function play(): Promise<void> {
   if (get().playing) return;
   set((s) => ({ playing: true, bad: s.bad.filter((b) => !b.on), said: [] }));
-  const mine = ++going, H = host(), d = await H.placedAssets(), L = H.lights;
+  const mine = ++going, H = host(), [d] = await Promise.all([H.placedAssets(), ready()]), L = H.lights;
   if (mine !== going) return;
   const on = stageOn({
     placed: d, lights: L, lamps: H.localLights, camera: H.camera, ground: (x, y) => H.terrain.heightAt(x, y), side: H.frame.chunk,
@@ -135,7 +144,7 @@ export async function play(): Promise<void> {
       count();
     },
   });
-  run = new Run(on);
+  run = new Watched(on);
   let due = 0;
   const now = run, again = (): void => { clearTimeout(due); due = window.setTimeout(() => void now.sync().then(count), 80); };
   off = [listen(), onFrame((dt) => now.frame(dt)), useEditor.subscribe((s, was) => { if (s.entities !== was.entities) again(); }), () => clearTimeout(due), () => on.end()];

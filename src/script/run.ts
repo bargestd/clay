@@ -58,9 +58,10 @@ export type ThingFace = Thing['face'];
 const behind = new WeakMap<ThingFace, Thing>();
 export const thingOf = (f: ThingFace): Pick<Thing, 'give' | 'take'> => behind.get(f)!;
 
+interface BlockFace { readonly id: string; readonly x: number; readonly y: number; readonly side: number; find(name?: string): ThingFace[] }
 /** one script on one thing or block */
-interface Going {
-  key: string; on: On; said: string; what: string; loaded: Loaded; thing: Thing | null; block: ReturnType<Run['blockFace']> | null;
+export interface Going {
+  key: string; on: On; said: string; what: string; loaded: Loaded; thing: Thing | null; block: BlockFace | null;
   self: Record<string | symbol, unknown>; update: ((dt: number) => void) | null;
   heard: { event: string; then: Fn; within: number; near: boolean }[];
   waits: { at: number; every: number; then: Fn }[];
@@ -68,8 +69,8 @@ interface Going {
 
 export class Run {
   readonly dirty = new Set<Thing>();
-  private readonly things = new Map<string, Thing>();
-  private readonly going = new Map<string, Going>();
+  protected readonly things = new Map<string, Thing>();
+  protected readonly going = new Map<string, Going>();
   /** stopped by what they did wrong: not started again until they are changed */
   private readonly broken = new Map<string, string>();
   private readonly lit = new Map<string, LightNow>();
@@ -100,19 +101,19 @@ export class Run {
       get color() { return lit.get(id)?.colour ?? ''; }, set color(v: string) { if (v && !/^#[0-9a-f]{6}$/i.test(v)) throw new Error(`a colour is written #rrggbb, not ${v}`); if (v !== (lit.get(id)?.colour ?? '')) put(id, { colour: v }); },
     }));
   }
-  private blockFace(b: { id: string; x: number; y: number; side: number }) {
+  protected blockFace(b: { id: string; x: number; y: number; side: number }): BlockFace {
     return Object.freeze({ id: b.id, x: b.x, y: b.y, side: b.side,
       find: (name?: string) => [...this.things.values()].filter((t) => (name === undefined || t.label === name) && this.s.blockAt(t.base.x, t.base.y) === b.id).map((t) => t.face) });
   }
   /** a script's own code, called: one that throws is stopped there */
-  private safe(g: Going, f: () => unknown): void {
+  protected safe(g: Going, f: () => unknown): void {
     if (this.going.get(g.key) !== g) return;
     try {
       const r = f();
       if (r instanceof Promise) r.catch((e: unknown) => this.broke(g, e));
     } catch (e) { this.broke(g, e); }
   }
-  private broke(g: Going, e: unknown): void {
+  protected broke(g: Going, e: unknown): void {
     if (this.going.get(g.key) !== g) return;
     this.going.delete(g.key);
     this.broken.set(g.key, `${g.loaded.n} ${g.said}`);
@@ -143,13 +144,19 @@ export class Run {
     }
     return g;
   }
-  private call(g: Going, name: string, ...a: unknown[]): boolean {
+  protected call(g: Going, name: string, ...a: unknown[]): boolean {
     const o = (g.block ? kindOf(g.loaded, g.on)!.what : g.self) as Record<string, unknown>;
     if (typeof o[name] !== 'function') return false;
     this.safe(g, () => (o[name] as (...a: unknown[]) => unknown).call(g.self, ...a));
     return true;
   }
-  private end(g: Going): void { if (g.block) this.call(g, 'unload', g.block); else this.call(g, 'stop'); this.going.delete(g.key); }
+  /** started; in the place of an older one, if there is one. (The editor's goes on with what that held: src/editor/scripts/watched.ts) */
+  protected begin(g: Going, old?: Going): void {
+    if (old) this.end(old);
+    this.going.set(g.key, g);
+    this.call(g, g.block ? 'load' : 'start', ...(g.block ? [g.block] : []));
+  }
+  protected end(g: Going): void { if (g.block) this.call(g, 'unload', g.block); else this.call(g, 'stop'); this.going.delete(g.key); }
 
   /** after anything changed: things, what is on them, what was set, a script's own text. One at a time */
   sync(): Promise<void> { return (this.turn = this.turn.then(() => this.look())); }
@@ -175,18 +182,15 @@ export class Run {
     for (const g of [...this.going.values()]) if (!keys.has(g.key)) this.end(g);
     for (const w of want) {
       const loaded = files.get(w.on.file)!, said = JSON.stringify(w.on.props ?? {}), old = this.going.get(w.key), mark = `${loaded.n} ${said}`;
-      if (old ? old.loaded === loaded && old.said === said : this.broken.get(w.key) === mark) continue;
+      if (old && old.loaded === loaded && old.said === said || this.broken.get(w.key) === mark) continue;
       const kind = kindOf(loaded, w.on), thing = w.thing ? this.things.get(w.thing)! : null;
       const no = (e: unknown): void => { this.broken.set(w.key, mark); this.s.bad(w.on.file, w.what, e); };
-      // (one that cannot be read now: what was running goes on)
+      // (one that cannot be read, or made, now: what was running goes on)
       if (loaded.bad || !kind) { no(loaded.bad ?? new Error(w.on.name ? `there is no “${w.on.name}” in it` : 'it is for blocks, not for things')); continue; }
-      this.broken.delete(w.key);
       let g: Going;
-      try { g = this.make(w.key, w.on, said, w.what, loaded, kind, thing, w.block ?? null); } catch (e) { if (old) this.end(old); no(e); continue; }
-      if (old && !g.block && typeof g.self.swap === 'function') { this.going.set(w.key, g); this.call(g, 'swap', old.self); continue; }
-      if (old) this.end(old);
-      this.going.set(w.key, g);
-      if (g.block) this.call(g, 'load', g.block); else this.call(g, 'start');
+      try { g = this.make(w.key, w.on, said, w.what, loaded, kind, thing, w.block ?? null); } catch (e) { no(e); continue; }
+      this.broken.delete(w.key);
+      this.begin(g, old);
     }
   }
 
