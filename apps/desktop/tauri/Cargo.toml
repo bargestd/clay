@@ -1,6 +1,6 @@
 [package]
 name = "clay-tauri"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Clay as a desktop app on the system's own web view: a window on clay-host (docs/research/studio D1)"

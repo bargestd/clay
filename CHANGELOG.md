@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.0](https://github.com/bargestd/clay/compare/v0.2.0...v0.3.0) (2027-01-01)
+
+
+### Features
+
+* a loop that never ends is stopped in exported games too ([4c84007](https://github.com/bargestd/clay/commit/4c84007e1511db7a7e65c01a949fe11c7e056361))
+* a loop that never ends is stopped in scripts in Rust too ([45fdefe](https://github.com/bargestd/clay/commit/45fdefe165b9db77c8e270b319cd3914589c677c))
+* a whole game with an editor of its own can be opened from the desktop app, and is remembered ([d90a2e6](https://github.com/bargestd/clay/commit/d90a2e6786fc11f98bf5d7db6f68f677ea58c4f2))
+* packs in a project's settings, the first of them the full sky: clouds, stars, light by the hour, rain, dust and storms ([b587f40](https://github.com/bargestd/clay/commit/b587f402a2540922e8791520ef8f88d364176c0e))
+* roads drawn in any project have a surface: asphalt, kerbs, footways, lane lines and junctions, each yours to set, in the editor and the games exported from it ([11c768a](https://github.com/bargestd/clay/commit/11c768a5fef90cdee86b6bd58cc520c00b857d00))
+* scripts are written as in WebStorm: names completed, mistakes shown and put right, renamed everywhere, in your own colour scheme ([80b16b4](https://github.com/bargestd/clay/commit/80b16b4b0a82fe233b3c0701156987addec5d550))
+* scripts can be written in Rust, and Find and Replace is laid out as in WebStorm ([fb18b39](https://github.com/bargestd/clay/commit/fb18b39638cf00b1c2fd186aa72c4b1e0d3deb07))
+* scripts keep what they held when saved while playing, show their values and their time, and can start from ready ones ([54e988d](https://github.com/bargestd/clay/commit/54e988dc11ba7d596fcb523300517ef289f77b67))
+* the Blocks window in any project: name, lock, isolate and fly to blocks on a map of your own ground, and claim them where people work together ([4671f3f](https://github.com/bargestd/clay/commit/4671f3fafebe8244ee2f41372cb876d91c8b0241))
+* the cars pack: cars to place, and roads drawn for traffic to drive, in any project and the games exported from it ([11c6329](https://github.com/bargestd/clay/commit/11c6329e909a80236cc57a0e76c03933f3311703))
+* the people pack: people to place, paths for people to walk, and characters of your own made in Adam, in any project and the games exported from it ([8f92a38](https://github.com/bargestd/clay/commit/8f92a38ba88b6749f294d0d46b739b24f1547539))
+* the trees and plants pack: ready trees, palms and shrubs to place or paint in any project, and trees of your own made with Eden Tree ([628e022](https://github.com/bargestd/clay/commit/628e022964c2fbb4bea43db806a801165c72cb49))
+* the water pack: lakes, rivers, fountains and a sea round the floor, in any project and the games exported from it ([7dc7ec9](https://github.com/bargestd/clay/commit/7dc7ec92a4c1b8d559f3888987517d22f93aa62f))
+
+
+### Bug Fixes
+
+* rain in the daytime has a grey sky on High and Ultra, not a black one ([de9009f](https://github.com/bargestd/clay/commit/de9009fec386bbe67d32c6bf311edbc340a23f8d))
+* trees on Low are pictures of the real trees, not balls on sticks ([9ee0c84](https://github.com/bargestd/clay/commit/9ee0c845106ae4fd5bd53af8f8cb9bbfedcdbf76))
+
 ## [0.2.0](https://github.com/bargestd/clay/compare/v0.1.0...v0.2.0) (2026-12-31)
 
 
