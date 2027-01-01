@@ -1,6 +1,6 @@
 {
   "name": "clay-desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Clay as a desktop app: a window round clay-host. Electron first, Tauri second (docs/research/studio D1)",
   "private": true,
   "license": "MIT",

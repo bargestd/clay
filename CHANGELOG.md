@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/bargestd/clay/compare/v0.3.0...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* a right click on the top bar: minimise, zoom, full screen, new or open, dock tabs; and on a tab, close it, the others or those to its right ([7bd2ac9](https://github.com/bargestd/clay/commit/7bd2ac9e47f5c46e4deaca7223a18bc4a1dd9d28))
+* Clay looks for a newer version each time it opens and tells you; nothing is fetched or changed until you press Update ([bc415bb](https://github.com/bargestd/clay/commit/bc415bb10be538836c99e01a128e127164be3a11))
+
+
+### Bug Fixes
+
+* in a whole game's own editor the top bar moves the window, and the window's buttons no longer lie on the Clay menu ([77cb281](https://github.com/bargestd/clay/commit/77cb281382479015f5de1e2884072eea90d23772))
+
 ## [0.3.0](https://github.com/bargestd/clay/compare/v0.2.0...v0.3.0) (2027-01-01)
 
 
