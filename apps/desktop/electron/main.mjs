@@ -2,7 +2,7 @@
 // rights than in a browser. A project is opened from the menu, or a folder dropped on the icon or opened with Clay in the Finder.
 //   npm run electron [-- <a project's folder>]        from the checkout
 //   npm run electron:pack                             an app of its own (electron/pack.mjs)
-import { BrowserWindow, Menu, app, dialog, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, shell } from 'electron';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -33,6 +33,13 @@ async function pick() {
 }
 /** the page has its own keys: a menu row that is one of them presses it there */
 const press = (keyCode, modifiers) => { for (const type of ['keyDown', 'keyUp']) win?.webContents.sendInputEvent({ type, keyCode, modifiers }); };
+
+/** what our bar's right-click menu asks of the window (src/platform/bar.ts askWindow) */
+const asks = { min: (w) => w.minimize(), zoom: (w) => (w.isMaximized() ? w.unmaximize() : w.maximize()), full: (w) => w.setFullScreen(!w.isFullScreen()) };
+ipcMain.on('window', (e, what) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (w && e.senderFrame === e.sender.mainFrame && host && new URL(e.senderFrame.url).origin === host.base && Object.hasOwn(asks, what)) asks[what](w);
+});
 
 function makeWindow() {
   win = new BrowserWindow({ width: 1440, height: 900, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#1b1b1b', title: 'Clay',

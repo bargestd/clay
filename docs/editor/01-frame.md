@@ -74,6 +74,10 @@ Left to right:
 | Save | Into the project's own folder |
 | Not there yet | Play, sounds, graphs, tables, panels, trigger areas, roads, walls, plants, water |
 
+**In the desktop app** the top bar is the window's own: any part of it that is not a button moves the window. With the editor shut, a strip 30 px high along the top does.
+
+**A right-click on the bar**: Minimise, Zoom and Full screen (desktop app only), New or open, Dock tabs, Find any tool, Projects, Settings, Keyboard shortcuts. On a tab: Close, Close the others, Close those to the right; a tab with unsaved changes stays open. On **Clay ▾**: its menu.
+
 ## Clay menu
 
 ![Clay menu](img/now-clay-menu.jpg)

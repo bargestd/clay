@@ -5,7 +5,7 @@ import { useEffect, type MouseEvent } from 'react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
-import { HOLD } from '../../platform/bar';
+import { HOLD, askWindow } from '../../platform/bar';
 import { askDrop } from '../unsaved';
 import { downloadAll, exportGlb, openWorld, saveAll } from '../actions';
 import { game } from '../game';
@@ -105,6 +105,46 @@ function newMenu(): MenuSection[] {
   ];
 }
 
+/** a right click on the bar: a tab's own menu on a tab, else the window's and the bar's (Kobina, 1 Jan 2027) */
+function barMenu(): MenuSection[] {
+  const ask = askWindow, full = document.documentElement.hasAttribute('data-full');
+  return [
+    ...(ask ? [{ id: 'window', items: [
+      act('min', 'Minimise', 'dockMinimise', () => ask('min'), { disabled: full ? 'The window fills the screen' : undefined }),
+      act('zoom', 'Zoom', 'fillArea', () => ask('zoom'), { disabled: full ? 'The window fills the screen' : undefined }),
+      act('full', full ? 'Leave full screen' : 'Full screen', full ? 'restoreSize' : 'bm.city', () => ask('full')),
+    ] }] : []),
+    { id: 'bar', items: [
+      { id: 'new', kind: MENU_ITEM.SUBMENU, label: 'New or open', icon: 'plus', items: newMenu().flatMap((s) => s.items) },
+      tabsMenu(),
+      ...(frontDoc() ? [] : [act('find', 'Find any tool', 'fr.search', () => openModal('find'), { at: 'find' })]),
+    ] },
+    { id: 'app', items: [
+      act('projects', 'Projects', 'load', () => location.assign(`${import.meta.env.BASE_URL}project.html`)),
+      act('settings', 'Settings', 'fr.settings', () => openModal('settings', 'ui'), { at: 'settings' }),
+      act('keys', 'Keyboard shortcuts', 'fr.keys', () => openModal('settings', 'keys')),
+    ] },
+  ];
+}
+function docMenu(id: string): MenuSection[] {
+  const tabs = useDocs.getState().tabs, k = tabs.findIndex((t) => t.id === id), own = tabs[k], others = tabs.filter((t) => t.id !== id), after = tabs.slice(k + 1);
+  // (one with changes not saved stays: closing it asks, and only one can ask at a time)
+  const shut = (l: typeof tabs) => { const kept = l.filter((t) => t.dirty).length; for (const t of l) if (!t.dirty) t.close(); if (kept) useEditor.getState().setStatus(kept > 1 ? `${kept} tabs with unsaved changes stay open` : 'One tab with unsaved changes stays open'); };
+  return [{ id: 'doc', label: own?.title ?? game().name, items: [
+    ...(own ? [act('close', 'Close', 'x', () => own.close())] : []),
+    act('others', own ? 'Close the others' : 'Close every other tab', 'x', () => shut(others), { disabled: others.length ? undefined : 'Nothing else is open' }),
+    ...(own ? [act('after', 'Close those to the right', 'x', () => shut(after), { disabled: after.length ? undefined : 'Nothing is open to the right' })] : []),
+  ] }];
+}
+function barContext(e: MouseEvent<HTMLElement>): void {
+  const t = e.target as HTMLElement;
+  // (undo and redo have their own; what is typed in keeps the system's)
+  if (e.defaultPrevented || t.closest('input, textarea, .lv-pop')) return;
+  e.preventDefault();
+  const tab = t.closest<HTMLElement>('.fr-doc');
+  menuAt(t.closest('.fr-mark') ? clayMenu() : tab ? docMenu(tab.dataset.doc ?? CITY) : barMenu(), { x: e.clientX, y: e.clientY });
+}
+
 const barAt = (el: HTMLElement | null) => useDocs.setState({ bar: el });
 export function TopBar() {
   useKeys((s) => s.set);
@@ -117,7 +157,7 @@ export function TopBar() {
     return at === 'list' || at === 'settings';
   }), []);
   return (
-    <div className="fr-top" {...HOLD}>
+    <div className="fr-top" {...HOLD} onContextMenu={barContext}>
       <ToolTips />
       <button type="button" className="fr-mark" aria-haspopup="menu" aria-label="Clay menu" onClick={(e) => menuAt(clayMenu(), under(e))}>
         <img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={20} height={20} alt="" /> Clay <Icon name="fr.menu" size={12} />
