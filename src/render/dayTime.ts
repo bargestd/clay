@@ -13,7 +13,7 @@ let own: DayOwner | null = null, now: number | null = null, timer = 0;
 
 /** the sun's compass bearing and height (degrees) */
 export function sunAt(d: THREE.Vector3): { az: number; el: number } {
-  const n = d.length() || 1;
+  const n = Math.hypot(d.x, d.y, d.z) || 1;
   return { az: (THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) + 360) % 360, el: THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y / n, -1, 1))) };
 }
 export function ownDay(o: DayOwner): void {

@@ -5,6 +5,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { chromium } from 'playwright';
@@ -72,11 +73,32 @@ const PACKS = {
     inEditor: (page) => page.evaluate(() => CARS(window.__accra.editor.host.life())), inGame: (g) => g.evaluate(() => CARS(window.__clay.cars()?.life)),
     right: (s) => !!s && s.ready && s.vehicles >= 4,
   },
+  people: {
+    name: 'People', code: /^(people|accra_crowd|accra_human|rigWorker)[.-]/, big: /^(accra_human|accra_ladder)[.-]/, rows: ['g:own-people', 'g:own-walks', 'humans'], without: () => !existsSync(join(ROOT, 'public/people/own/human/human.json')) && 'the people\'s files are not in this copy (tools/human/ownpack.mjs makes them)',
+    // (a path drawn with six on it, an older man put down and sat, Adam's window opened, a character made there, and placed)
+    async set(page) {
+      const S = (f, a) => page.evaluate(f, a), arm = (t) => S((t) => window.__accra.editor.store.getState().setTool(t), t);
+      await S(() => window.__accra.editor.host.cam.set({ x: 0, y: 14, z: 20, yaw: 0, pitch: -0.7 })); await wait(400);
+      await arm('peoplepath.draw'); for (const [x, y] of [[420, 420], [900, 420]]) { await page.mouse.click(x, y); await wait(350); } await page.keyboard.press('Enter'); await wait(300);
+      await arm('place.person'); await page.mouse.click(600, 560); await wait(300); await page.mouse.click(760, 560); await wait(300); await arm('select');
+      await S(() => { const s = window.__accra.editor.store.getState(), of = (k) => Object.values(s.entities).filter((e) => e.id.startsWith(k)), w = of('walk:')[0], [a] = of('person:'); s.updateEntity(w.id, { data: { ...w.data, people: 6 } }); s.updateEntity(a.id, { data: { ...a.data, who: 'older-man', pose: 'sit' } }); });
+      await S(() => window.__adamEditor.open()); await page.locator('.chm-win').waitFor(); await wait(6000); await shot(page, 'people-adam');
+      const made = await S(() => Object.keys(window.__accra.editor.store.getState().entities.humans.data).filter((k) => !['undeletable', 'icon'].includes(k)));
+      if (!made.length) { const w = page.locator('.chm-win'); await w.getByRole('button', { name: /new/i }).first().click().catch(() => {}); await wait(500); await shot(page, 'people-adam-new'); await page.getByRole('button', { name: /^(create|make|add)/i }).first().click().catch(() => {}); await wait(2500); }
+      await S(() => window.__adamEditor.close());
+      await S(() => { const s = window.__accra.editor.store.getState(), id = Object.keys(s.entities.humans.data).find((k) => !['undeletable', 'icon'].includes(k)), b = Object.values(s.entities).filter((e) => e.id.startsWith('person:'))[1]; if (!id) throw new Error('Adam made nobody'); s.updateEntity(b.id, { data: { ...b.data, character: id } }); });
+    },
+    saved: (w) => w.people?.length === 2 && w.people.some((p) => p.kind === 'older-man' && p.pose === 'sit') && w.people.some((p) => p.character && typeof w.settings.humans?.[p.character] === 'string') && w.walks?.length === 1 && w.walks[0].people === 6,
+    inEditor: (page) => page.evaluate(() => PEOPLE(window.__accra.editor.host.scene)), inGame: (g) => g.evaluate(() => PEOPLE(window.__clay.scene)),
+    right: (s) => !!s && s.there === 8 && s.made === 8 && !s.failed && s.gone > 3,
+  },
 };
 /** what of the Water pack a scene has (put into every page) */
 const WATER = `window.WATER = (scene) => { const l = scene.getObjectByName('lakes'); if (!l) return null; const n = l.children.map((o) => o.name); return { lakes: n.filter((k) => k.startsWith('lake:')).length, rivers: n.filter((k) => k.startsWith('river:')).length, basins: n.includes('basins'), sea: !!scene.getObjectByName('quay')?.visible, real: performance.getEntriesByType('resource').some((r) => /\\/(fountain|gpuocean)-/.test(r.name)) }; }`;
 /** what the Cars pack has: its simulation runs, and how many vehicles it has out, driven and placed */
 const CARS = `window.CARS = (l) => l && ({ ready: l.ready, vehicles: l.stats().vehicles, note: l.note });`;
+/** what the People pack has: who there is, who is made, and how far the walkers have gone since it was first asked (m) */
+const PEOPLE = `window.PEOPLE = (scene) => { const s = scene.getObjectByName('people')?.userData.stats(); if (!s) return null; const at = (window.PEOPLE0 ??= {}); let gone = 0; for (const p of s.people) { const o = (at[p.key] ??= { x: p.x, y: p.y, d: 0 }); o.d += Math.hypot(p.x - o.x, p.y - o.y); o.x = p.x; o.y = p.y; gone += o.d; } return { there: s.there, made: s.made, failed: s.failed, gone: Math.round(gone * 10) / 10 }; };`;
 /** what the Plants pack has drawn: the blocks held, the own trees' models, the draws of near trees */
 const PLANTS = `window.PLANTS = (v, scene) => v && ((s) => ({ ready: v.ready, chunks: s.chunks, own: v.ownCount, drawn: (s.cards ?? 0) + (s.mid ?? 0) + (s.far ?? 0) }))(v.stats());`;
 const tmp = await mkdtemp(join(tmpdir(), 'clay-packs-')), said = [];
@@ -85,7 +107,7 @@ const shot = async (p, n) => { if (args.shots) { await mkdir(args.shots, { recur
 setTimeout(() => { console.log('FAIL it did not end in three minutes'); host?.kill(); process.exit(1); }, 180000).unref();
 try {
   await cp(join(ROOT, 'templates'), join(tmp, 'templates'), { recursive: true });
-  for (const d of ['icons', 'clay', 'basis', 'water/own', 'cars/own']) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
+  for (const d of ['icons', 'clay', 'basis', 'water/own', 'cars/own', 'people/own']) if (existsSync(join(ROOT, 'public', d))) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
   await mkdir(join(tmp, 'public/veg')); await cp(join(ROOT, 'public/veg/own'), join(tmp, 'public/veg/own'), { recursive: true }); for (const f of ['eden.bin', 'shrubs.bin']) await cp(join(ROOT, 'public/veg', f), join(tmp, 'public/veg', f));
   await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
   host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -101,7 +123,8 @@ try {
   await new Promise((ok) => web.listen(0, '127.0.0.1', ok));
 
   for (const [id, k] of Object.entries(PACKS).filter(([id]) => !args.only || args.only.split(',').includes(id))) {
-    const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(15000); await page.addInitScript(`${WATER};${PLANTS};${CARS}`);
+    if (k.without?.()) { console.log(`skip ${id}: ${k.without()}`); continue; }
+    const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(15000); await page.addInitScript(`${WATER};${PLANTS};${CARS};${PEOPLE}`);
     page.on('pageerror', (e) => { errors.push(e.message); said.push(e.stack); }); page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { said.push(m.text().slice(0, 400)); if (m.type() === 'error') errors.push(m.text().slice(0, 200)); } });
     page.on('request', (r) => asked.push(new URL(r.url()).pathname));
     const p = `pack-${id}`, P = join(tmp, 'projects', p), json = async (f) => JSON.parse(await readFile(join(P, f), 'utf8'));
@@ -129,7 +152,7 @@ try {
     const has = await send(); check(has.some((f) => k.code.test(f)) && id in ((await json('builds/web/project/clay.project.json')).packs ?? {}), `${id}: an exported game has its code (${has.length} files)`);
     served = join(P, 'builds/web');
     for (const q of PRESETS) {
-      const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = []; await g.addInitScript(`${WATER};${PLANTS};${CARS}`); g.on('pageerror', (e) => { wrong.push(e.message); said.push(e.stack); }); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text().slice(0, 200)); });
+      const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = []; await g.addInitScript(`${WATER};${PLANTS};${CARS};${PEOPLE}`); g.on('pageerror', (e) => { wrong.push(e.message); said.push(e.stack); }); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text().slice(0, 200)); });
       await g.goto(`http://127.0.0.1:${web.address().port}/?q=${q}`); let s;
       check(await until(async () => k.right(s = await k.inGame(g), q), 20000), `${id}: the game has it on ${q} (${JSON.stringify(s)})`); await wait(2500); await shot(g, `${id}-game-${q}`);
       check(!wrong.length, `${id}: the game on ${q} says no error ${wrong.slice(0, 2)}`); await g.context().close();

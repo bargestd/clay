@@ -132,6 +132,9 @@ export type EntityKind =
   | 'tree'
   /** a car placed in a project (src/editor/modules/ownCars.tsx) */
   | 'car'
+  /** somebody placed in a project, and a path people walk (src/editor/modules/ownPeople.tsx) */
+  | 'person'
+  | 'peoplepath'
   /** a hand-built model (src/hero/landmarks.gen.ts): the airport terminal, the stadium, Jubilee House… */
   | 'landmark'
   /** Accra Flight: a shop of Chale City Mall's, and the mall (src/editor/modules/mallShops.tsx) */
@@ -245,6 +248,9 @@ export type ToolId =
   /** a car where you click, and a road for cars, in a project (src/editor/modules/ownCars.tsx) */
   | 'place.car'
   | 'carroad.draw'
+  /** somebody where you click, and a path for people, in a project (src/editor/modules/ownPeople.tsx) */
+  | 'place.person'
+  | 'peoplepath.draw'
   | 'place.rock'
   /** Drop a landmass, shaped by whatever the Terrain tab is currently set to. */
   | 'place.ground'

@@ -30,6 +30,7 @@ import type { SurfaceLook } from '../surface/look';
 import type { PorchEdit } from '../gen/porches';
 import type { CarportEdit } from '../gen/carports';
 import type { PlacedCar } from './cars';
+import type { PlacedPerson, WalkPath } from './people';
 import type { WaterFeatureRec } from './waterFeatures';
 import type { OwnTree } from '../veg/own';
 import type { RiverRec } from './rivers';
@@ -793,6 +794,9 @@ export interface WorldEditsData {
   trees?: OwnTree[];
   /** cars placed in a project with the Cars pack on (src/data/cars.ts) */
   cars?: PlacedCar[];
+  /** people placed in a project with the People pack on, and the paths people walk there (src/data/people.ts) */
+  people?: PlacedPerson[];
+  walks?: WalkPath[];
   /** bridges as paths of nodes (src/bridges/types.ts; the city's made by tools/roads/bridgeseed.py): the road chunks
    *  build them in place of the pipeline's decks (Quality.bridgePaths) */
   bridges?: BridgeDef[];

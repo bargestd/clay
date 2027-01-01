@@ -352,6 +352,103 @@ export class FarCrowd {
 }
 if (Symbol.dispose) FarCrowd.prototype[Symbol.dispose] = FarCrowd.prototype.free;
 
+export class PathWalk {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PathWalkFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_pathwalk_free(ptr, 0);
+    }
+    clear() {
+        wasm.pathwalk_clear(this.__wbg_ptr);
+    }
+    /**
+     * the `most` nearest a place within `range` (m), walkers by their number and the standing after them; one that is drawn already keeps its place against
+     * one a little nearer
+     * @param {number} x
+     * @param {number} y
+     * @param {number} most
+     * @param {number} range
+     * @returns {Uint32Array}
+     */
+    nearest(x, y, most, range) {
+        const ret = wasm.pathwalk_nearest(this.__wbg_ptr, x, y, most, range);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    constructor() {
+        const ret = wasm.pathwalk_new();
+        this.__wbg_ptr = ret;
+        PathWalkFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.pathwalk_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a path (x, y pairs), `people` on it, spread along it by `seed`; how many walkers there are now
+     * @param {Float64Array} pts
+     * @param {boolean} closed
+     * @param {number} width
+     * @param {number} people
+     * @param {number} seed
+     * @returns {number}
+     */
+    path(pts, closed, width, people, seed) {
+        const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.pathwalk_path(this.__wbg_ptr, ptr0, len0, closed, width, people, seed);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} i
+     * @param {boolean} on
+     */
+    set_made(i, on) {
+        wasm.pathwalk_set_made(this.__wbg_ptr, i, on);
+    }
+    /**
+     * a walker's own pace (m/s, its clip's on its body)
+     * @param {number} i
+     * @param {number} v
+     */
+    set_v(i, v) {
+        wasm.pathwalk_set_v(this.__wbg_ptr, i, v);
+    }
+    /**
+     * those who stand (x, y pairs): gone round. Told after the paths
+     * @param {Float64Array} at
+     */
+    stand(at) {
+        const ptr0 = passArrayF64ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.pathwalk_stand(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} dt
+     */
+    step(dt) {
+        wasm.pathwalk_step(this.__wbg_ptr, dt);
+    }
+    /**
+     * @returns {number}
+     */
+    travel_ptr() {
+        const ret = wasm.pathwalk_travel_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) PathWalk.prototype[Symbol.dispose] = PathWalk.prototype.free;
+
 /**
  * the far stand-in's base layer's rest (farBody.ts FarStandIn): the variant's rest and Adam's offset from the
  * person's skin, which the scale leaves as it is: `rest[i] + offset[i] / scale`, in doubles and rounded once as
@@ -399,10 +496,18 @@ const CrowdWalkFinalization = (typeof FinalizationRegistry === 'undefined')
 const FarCrowdFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_farcrowd_free(ptr, 1));
+const PathWalkFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_pathwalk_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 let cachedFloat32ArrayMemory0 = null;
@@ -411,6 +516,14 @@ function getFloat32ArrayMemory0() {
         cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
     }
     return cachedFloat32ArrayMemory0;
+}
+
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
 }
 
 function getStringFromWasm0(ptr, len) {
@@ -469,6 +582,13 @@ function passArrayF32ToWasm0(arg, malloc) {
     return ptr;
 }
 
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
@@ -491,6 +611,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
     cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;

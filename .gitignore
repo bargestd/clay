@@ -112,3 +112,6 @@ docs/research/studio/page/img/
 # the mall and room light research pages' pictures (photographs of the real place, and game shots): kept on this machine
 docs/research/accra-mall/page/*.jpg
 docs/research/room-light/page/img/
+
+# Adam's people for projects that are not the city (tools/human/ownpack.mjs makes them; not published)
+/public/people/own/

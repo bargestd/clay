@@ -64,6 +64,7 @@ import { NewCharacterDialog } from './NewCharacter';
 import { RefImagesView } from './RefImagesPanel';
 import '../ui/carsLibrary.css';
 import '../model/model.css';
+import { project } from '../../data/project';
 import './human.css';
 import './icons';
 
@@ -89,6 +90,8 @@ const later = (ids: Mode[]): ToolDef[] => ids.map((id) => {
   const m = MODES.find((x) => x.id === id)!;
   return { id, icon: LATER_ICONS[id] ?? 'chm.human', label: m.title, hint: `comes with ${m.phase}`, off: m.phase };
 });
+/** in a project the levels are not made: this repository's own tools pack them */
+const inProject = (): boolean => !!project().id;
 const TOOLBOX: ToolDef[][] = [
   [{ id: 'presets', icon: 'chm.presets', label: 'Presets', hint: 'start the face from one of the pack\'s faces; the body stays' }],
   [
@@ -447,7 +450,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true
       else if (k === 'r' || k === 'R') pickTool('rig');
       else if (k === 'j' || k === 'J') pickTool('pose');
       else if (k === 'a' || k === 'A') pickTool('anim');
-      else if (k === 'v' || k === 'V') pickTool('levels');
+      else if ((k === 'v' || k === 'V') && !inProject()) pickTool('levels');
       // (Shift and a digit: the level; the digit alone is the framing's)
       else if (e.shiftKey && /^Digit[0-4]$/.test(e.code)) showLevel(Number(e.code.slice(5)));
       else if (k === ' ' && ui.mode === 'anim') { const p = !usePose.getState().playing; usePose.setState({ playing: p }); if (!p) poser.settle(); }
@@ -492,12 +495,12 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true
     levels: ui.phase === 'ready' ? <LevelsPanel editor={editor} /> : null,
     character: ui.phase === 'ready' ? <CharacterPanel editor={editor} saveTo={saveTo} /> : null,
   };
-  const tabs = Object.fromEntries(Object.entries(TABS).map(([k, t]): [string, ShellTab] => [k, { ...t, node: <PanelOrderScope name={`adam/${k}`}>{nodes[k]}</PanelOrderScope> }]));
+  const tabs = Object.fromEntries(Object.entries(TABS).filter(([k]) => k !== 'levels' || !inProject()).map(([k, t]): [string, ShellTab] => [k, { ...t, node: <PanelOrderScope name={`adam/${k}`}>{nodes[k]}</PanelOrderScope> }]));
   const btn = (x: ToolDef): PTool => ({ id: x.id, name: x.label, icon: x.icon, key: x.key, hint: x.hint, off: x.off && `waits for ${x.off}`, on: toolNow === x.id, run: () => { if (!x.off) pickTool(x.id as ToolId); } });
   // (the Pose tool's poses under it: a pose put on from any mode, and kept there)
   const poses: PTool = { id: 'poses', name: 'Poses', icon: 'chm.poses', hint: 'The body put in one from any mode (at rest, T, A or one you saved), or Reset pose (the A pose)',
     off: ui.phase === 'ready' ? undefined : 'Adam is still loading', on: false, run: (at) => { if (at && ui.phase === 'ready') openPoses(poser, at); } };
-  const toolbox = TOOLBOX.flatMap((g, i): PItem[] => [...(i ? [null] : []), ...g.flatMap((x) => (x.id === 'pose' ? [btn(x), poses] : [btn(x)]))]);
+  const toolbox = TOOLBOX.map((g) => (inProject() ? g.filter((x) => x.id !== 'levels' && !x.off) : g)).flatMap((g, i): PItem[] => [...(i ? [null] : []), ...g.flatMap((x) => (x.id === 'pose' ? [btn(x), poses] : [btn(x)]))]);
   const inHand = TOOLBOX.flat().find((x) => x.id === toolNow);
   const hint = hintFor(toolNow);
 

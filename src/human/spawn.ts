@@ -84,8 +84,8 @@ import type { HumanReply } from './protocol';
 import { picturesDrawnBy } from './pictures';
 
 /** the pack the window reads (model.ts PACK_URL) and Clay's people pack, whose clips the window's Anim mode plays */
-export const HUMAN_PACK_URL = '/data/v1/npc/human/';
-export const PEOPLE_PACK_URL = '/data/v1/npc/';
+import { HUMAN_PACK_URL, PEOPLE_PACK_URL } from './roots';
+export { HUMAN_PACK_URL, PEOPLE_PACK_URL };
 
 export interface KitOptions {
   packUrl?: string; garmentsUrl?: string; peopleUrl?: string;

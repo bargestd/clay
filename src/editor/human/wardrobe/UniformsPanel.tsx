@@ -16,7 +16,7 @@ import { useWardrobe, type WardrobeDriver } from './driver';
 import { asManifest, outfitOf, rgbCss, wardrobeOf } from '../../../human/wardrobe/look/library';
 import './uniforms.css';
 
-export const UNIFORMS_URL = '/data/v1/npc/uniforms/';
+import { UNIFORMS_URL } from '../../../human/roots';
 
 /** a uniform as the tab lists it: its colours, its styles and an outfit for each style in each colour it comes in;
  *  with an `undershirt` (its name: the police's round neck, Kobina 28 Nov: "in some instances they wear round necks

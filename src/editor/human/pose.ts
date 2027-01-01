@@ -44,7 +44,8 @@ import { JointGizmo, RingDrag, hitRing, ringsOf } from './jointGizmo';
 import { SkeletonDraw, type SkeletonLook } from './skeletonDraw';
 import { heelToes, withHeel } from '../../human/wardrobe/runtime/heel';
 
-export const PEOPLE_URL = '/data/v1/npc/';
+import { PEOPLE_PACK_URL as PEOPLE_URL } from '../../human/roots';
+export { PEOPLE_URL };
 export type PoseMode = 'rig' | 'pose' | 'anim';
 const isPoseMode = (m: string): m is PoseMode => m === 'rig' || m === 'pose' || m === 'anim';
 

@@ -11,6 +11,9 @@ import { waterFeaturesModule } from '../modules/waterFeatures';
 import { newTree, ownTreesModule } from '../modules/ownTrees';
 import { armCar, armedCar, carRoadsModule, carsModule, trafficRow } from '../modules/ownCars';
 import { carPanel, carRoadPanel } from '../panels/ownCars';
+import { armedPerson, armPerson, charactersModule, openAdam, peopleModule, walksModule, whoever, whoKey } from '../modules/ownPeople';
+import { personPanel, walkPanel } from '../panels/ownPeople';
+import { peopleFrom } from '../../human/roots';
 import { ownTreePanel } from '../panels/ownTree';
 import { plantsPanel } from '../panels/plant';
 import { setChoices, take } from '../ext/plants/choice';
@@ -65,5 +68,21 @@ export const PACK_IN: Record<PackId, PackIn> = {
       addToolButton({ id: 'carroad.draw', icon: 'carroad.draw', name: 'Road for cars', hint: 'click along it, Enter or a double-click ends it · an end on another road joins it, two that cross make a junction · its lanes and speed in Properties' });
     },
     tools: ['place.car', 'carroad.draw'], panes: { owncars: carPanel, ownroads: carRoadPanel },
+  },
+  people: {
+    rows() {
+      // (Adam's window reads the same files as the pack's people)
+      peopleFrom(new URL(`${import.meta.env.BASE_URL}people/own/`, location.href).href);
+      registerAccra(peopleModule()); registerAccra(walksModule()); registerAccra(charactersModule());
+      addAssetSection({ order: 2, title: 'People', useItems: () => {
+        const on = useEditor((s) => s.activeTool) === 'place.person';
+        useEditor((s) => s.entities.humans);
+        return [...whoever().map((w): BrowseItem => ({ id: `person:${whoKey(w)}`, name: w.name, cat: 'People', icon: 'person', words: 'human character', on: on && armedPerson() === whoKey(w), place: () => { armPerson(whoKey(w)); return armTool('place.person', 'Person'); } })),
+          { id: 'person-new', name: 'Make your own in Adam', cat: 'People', icon: 'person', words: 'adam character wardrobe clothes new', place: () => { openAdam(); return false; } }];
+      } });
+      addToolButton({ id: 'place.person', icon: 'place.person', name: 'Person', hint: 'click the ground: who in Assets; what they do in Properties' });
+      addToolButton({ id: 'peoplepath.draw', icon: 'peoplepath.draw', name: 'Path for people', hint: 'click along it, Enter or a double-click ends it · how many walk it, and its width, in Properties' });
+    },
+    tools: ['place.person', 'peoplepath.draw'], panes: { ownpeople: personPanel, ownwalks: walkPanel },
   },
 };

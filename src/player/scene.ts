@@ -82,6 +82,7 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
   const water = packs.has('water') ? await loads.water().then((m) => m.waterPack({ renderer, scene, camera, sky, shared, q, floor, detail: frame.detail, ring: frame.ring, ground: (x, y) => terrain.heightAt(x, y), data, post: own?.lighting?.post ?? null, sun: () => own?.lighting?.sun ?? sky.sun })) : null;
   const plants = packs.has('plants') ? await loads.plants().then((m) => m.plantsPack({ renderer, scene, camera, sky, shared, q, frame, level: terrain.heightAt(0, 0), data, post: own?.lighting?.post ?? null, sun: () => own?.lighting?.sun ?? sun, lit: !!own?.lighting })) : null;
   const cars = packs.has('cars') ? await loads.cars().then((m) => m.carsPack({ renderer, scene, camera, shared, q, terrain: terrain.t, level: terrain.heightAt(0, 0), data, post: own?.lighting?.post ?? null, sun: sunIs, night: () => sky.night, lit: !!own?.lighting })) : null;
+  const people = packs.has('people') ? await loads.people().then((m) => m.peoplePack({ renderer, scene, camera, q, ground: (x, y) => terrain.heightAt(x, y), data, post: own?.lighting?.post ?? null, sun: () => own?.lighting?.sun ?? sun, hemi: sky.hemi })) : null;
   let step_ = 0;
   return {
     sky, lamps, lights, hour, sun: sunIs, setSun, setNight, night: () => sky.night,
@@ -93,6 +94,8 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
     plants,
     /** the Cars pack, where it is on */
     cars,
+    /** the People pack, where it is on */
+    people,
     resize(): void { own?.setSize(); water?.setSize(); },
     frame(dt: number) {
       sky.follow(camera);
@@ -100,6 +103,7 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
       water?.frame(step_ = dt);
       plants?.frame(dt);
       cars?.frame(dt);
+      people?.frame(dt);
       if (own?.lighting) return;
       // (what is looked at: ahead on the floor, no farther than the shadows reach; kept to whole texels, so edges do not crawl)
       camera.getWorldDirection(way);
@@ -112,15 +116,17 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
     },
     draw() {
       camera.updateMatrixWorld();
+      people?.beforeRender();
       if (lamps) {
         lamps.time = performance.now() / 1000; lamps.hour = hour();
         lamps.frame(camera, sky.night, 0, 3);
         lamps.drawShadows(scene, camera);
       }
-      if (own && !water?.own) { own.draw(); return; }
+      if (own && !water?.own) { own.draw(); people?.afterRender(); return; }
       lamps?.bind(true);
       if (water?.own) water.draw(step_); else renderer.render(scene, camera);
       lamps?.bind(false);
+      people?.afterRender();
     },
   };
 }

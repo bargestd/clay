@@ -5,4 +5,5 @@ export const loads = {
   water: () => import('./water'),
   plants: () => import('./plants'),
   cars: () => import('./cars'),
+  people: () => import('./people'),
 };

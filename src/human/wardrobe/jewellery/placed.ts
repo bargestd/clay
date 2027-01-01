@@ -86,7 +86,8 @@ function ringOn(mats: readonly THREE.Material[], grow: THREE.IUniform | null): v
   for (const m of mats) { m.userData.ringGrow = grow; m.onBeforeCompile = ringCompile; m.customProgramCacheKey = ringKey; }
 }
 
-export const JEWELLERY_URL = '/data/v1/npc/jewellery/';
+import { JEWELLERY_URL } from '../../roots';
+export { JEWELLERY_URL };
 
 /** what the jewellery asks of the one wearing it */
 export interface JewelWearer {

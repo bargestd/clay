@@ -93,6 +93,34 @@ export class FarCrowd {
     used_verts(k: number): number;
 }
 
+export class PathWalk {
+    free(): void;
+    [Symbol.dispose](): void;
+    clear(): void;
+    /**
+     * the `most` nearest a place within `range` (m), walkers by their number and the standing after them; one that is drawn already keeps its place against
+     * one a little nearer
+     */
+    nearest(x: number, y: number, most: number, range: number): Uint32Array;
+    constructor();
+    out_ptr(): number;
+    /**
+     * a path (x, y pairs), `people` on it, spread along it by `seed`; how many walkers there are now
+     */
+    path(pts: Float64Array, closed: boolean, width: number, people: number, seed: number): number;
+    set_made(i: number, on: boolean): void;
+    /**
+     * a walker's own pace (m/s, its clip's on its body)
+     */
+    set_v(i: number, v: number): void;
+    /**
+     * those who stand (x, y pairs): gone round. Told after the paths
+     */
+    stand(at: Float64Array): void;
+    step(dt: number): void;
+    travel_ptr(): number;
+}
+
 /**
  * the far stand-in's base layer's rest (farBody.ts FarStandIn): the variant's rest and Adam's offset from the
  * person's skin, which the scale leaves as it is: `rest[i] + offset[i] / scale`, in doubles and rounded once as
@@ -106,6 +134,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_crowdwalk_free: (a: number, b: number) => void;
     readonly __wbg_farcrowd_free: (a: number, b: number) => void;
+    readonly __wbg_pathwalk_free: (a: number, b: number) => void;
     readonly crowdwalk_add: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly crowdwalk_cap: (a: number) => number;
     readonly crowdwalk_new: (a: number) => number;
@@ -144,6 +173,16 @@ export interface InitOutput {
     readonly farcrowd_used_rows: (a: number, b: number) => number;
     readonly farcrowd_used_verts: (a: number, b: number) => number;
     readonly layer_rest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly pathwalk_clear: (a: number) => void;
+    readonly pathwalk_nearest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly pathwalk_new: () => number;
+    readonly pathwalk_out_ptr: (a: number) => number;
+    readonly pathwalk_path: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly pathwalk_set_made: (a: number, b: number, c: number) => void;
+    readonly pathwalk_set_v: (a: number, b: number, c: number) => void;
+    readonly pathwalk_stand: (a: number, b: number, c: number) => void;
+    readonly pathwalk_step: (a: number, b: number) => void;
+    readonly pathwalk_travel_ptr: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

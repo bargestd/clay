@@ -12,6 +12,7 @@ import { EditStore } from '../../roads/edits';
 import type { PlantsPack } from '../../player/packs/plants';
 import type { EditorHost } from '../host';
 import { carsBy } from '../modules/ownCars';
+import { adamFirst, peopleBy } from '../modules/ownPeople';
 import { grownBy } from '../modules/ownTrees';
 import { openBare } from './bare';
 import { blankGame } from './game';
@@ -38,12 +39,14 @@ export async function openOn(id: string, p: ProjectFile): Promise<void> {
     bytes: { overview: 0, terrain: 0, packs: 0, ground: 0, roadPacks: 0 } };
   const floor = floorOf(p, worldEdits.data), dataRoot = project().root, packs = packsIn(p);
   let turn: { sun(): Vector3; set(az: number, el: number): void } | null = null;
+  if (packs.has('people')) await adamFirst();
   await openBare({
     q, frame, manifest, dataRoot, level: 0, floorAt: (x, y) => floor.at(x, y), shadows: true, worldEdits, cityEdits, game: blankGame(p.name, floor, packs), canvas: canvasFor(packs, q),
     async dress({ renderer, scene, camera, terrain, shared }) {
       const w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data: () => worldEdits.data, packs });
       turn = { sun: w.sun, set: w.setSun };
       if (w.cars) carsBy(w.cars);
+      if (w.people) peopleBy(w.people);
       return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => w.lights.join(d), own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }), ...(w.plants && plantsHost(w.plants)), ...(w.cars && { life: () => w.cars!.life }) }, frame: w.frame, draw: w.draw, resize: w.resize };
     },
   });

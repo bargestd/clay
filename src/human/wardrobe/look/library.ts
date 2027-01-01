@@ -15,9 +15,9 @@ import type { AgeBand, AgeRange, Category, FitTemplate, GarmentLine, GarmentMani
 import { liveCategory } from '../runtime/live';
 import type { RecipeCloth } from '../bespoke/recipe';
 
-export const GARMENTS_URL = '/data/v1/npc/garments/';
-/** the placed shoes (tools/human/wardrobe/shoes/import.mjs: the drive's models as made, fitted at the age stops) */
-export const SHOES_URL = '/data/v1/npc/shoes/';
+import { GARMENTS_URL, SHOES_URL } from '../../roots';
+export { GARMENTS_URL, SHOES_URL };
+/* (SHOES_URL: the placed shoes, tools/human/wardrobe/shoes/import.mjs: the drive's models as made, fitted at the age stops) */
 
 export interface LibraryGarment {
   id: string; name: string; category: Category; layer: LayerSlot; ageBands: AgeBand[]; fitTemplate: FitTemplate;

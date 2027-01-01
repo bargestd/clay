@@ -18,6 +18,7 @@
 use wasm_bindgen::prelude::*;
 
 /// the street playground's walkers (apps/sandbox/street-life.ts): CrowdWalk
+mod paths;
 mod walk;
 
 /// a free list over a buffer's room: blocks (start, length) by start, joined when they touch

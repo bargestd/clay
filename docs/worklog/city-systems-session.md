@@ -154,3 +154,50 @@ Found on the way: on a small network, cars at a crossing could wait for each oth
 city's own field (`Quality.traffic`: 120, 220, 380, 600), so no new one. Download: 0.9 MB of models, 0.9 MB of wasm. Not measured: other hardware.
 
 **Looked at**: all six on the four presets from the front, back, sides, close, above and wheel height; the roads from straight above, slantwise and at eye level, by day, and by night on Low and High; the panes; the exported game.
+
+## People (1 Jan 2027)
+
+**Works**: people to place (a woman, a man, an older woman, an older man; standing, sitting or dancing), each turned and moved, told apart by skin, face, hair and clothes; paths drawn for people to walk, with a width, how
+many are on them, and whether they close on themselves: they keep to their side, out and back, step round each other and go on where two paths cross; characters of one's own, made in Adam's window, which opens in a project,
+kept in the project's `world.json` (`settings.humans`) and then placed like the others. Saved (`people`, `walks`), opened again, exported. The check: `node tools/host/packscheck.mjs --only=people`.
+
+**Does not, yet**
+- **The people's files are not in the repository** (`public/people/own`, 126 MB, git-ignored; `node tools/human/ownpack.mjs` makes them from Adam's packs on this machine). Without them the pack says so, and the check
+  skips it. Adam's packs have not been published, and putting them in a public repository is Kobina's call. `public/people/own/CREDITS.md` names every source: all CC0, MIT, Apache 2.0, CC BY 4.0 or CMU's.
+- An exported game with one person in it carries all 126 MB.
+- Adults only. No children, jewellery or uniforms, and two kinds of shoe. In a project Adam's Levels, Make, Import, Jewellery and Uniforms are left out: they need this repository's own tools.
+- The first people show some seconds after a project is opened, made one after another: 33 took 9 to 12 s on High here.
+- Walkers do not stop for cars, nor cars for them; they do not go round trees, walls or water; they do not talk, run or look at the player.
+- A character keeps the body and clothes Adam gives it; what each person placed wears is not set one by one.
+
+**Reused, as it is**: Adam (`src/human`: `HumanKit`, its rig, its clothes' material, its hair, its levels), its window (`src/editor/human`), its module for a project's characters, the path tools, and the bar's baked motions.
+**The thin wrapper round Adam** (the rule in `CLAUDE.md`): `src/player/packs/people.ts` asks `HumanKit` for people, says where they stand and which clip plays, and keeps the nearest within the preset's numbers. It has nothing of a
+person's look. `src/human/roots.ts` says where Adam's files are fetched from; in the city the addresses are what they were. `src/human/pack.ts` asks a second time, past the browser's store, when a file could not be kept there:
+four workers asking for the 27 MB of shapes at once failed in a private window, and nobody came.
+**New**: `wasm/accra-crowd/src/paths.rs` (walking the paths: where each is, who waits, who steps aside; the city's `crowd` walks its own lane graph, which a project does not have), the rows and panes
+(`src/editor/modules/ownPeople.tsx`, `src/editor/panels/ownPeople.tsx`), `tools/human/ownpack.mjs`, and seven motions that may be passed on with a game (CMU, Microsoft Rocketbox) in place of the city's Mixamo ones.
+
+**Found on the way and put right**: walkers stood still for ever once the motion's own travel drove them, as it says 0 for the first frames and they took that for being held up. A test now covers it.
+
+**Cost** (exported game with people alone in it, 33 there, 1920x1080, uncapped, one pixel read back a frame, 240 frames x 2, M3 Pro). **Rough**: another session ran its own browsers meanwhile (load 5 to 15). To be taken
+again on a quiet machine before anybody relies on it:
+
+| | made at most, how near | made, in view | off | on | draws | triangles |
+|---|---|---|---|---|---|---|
+| Low | 12, 60 m | 12, 8 to 10 | 2.6 ms | 4.8 | 10 to 103 | 107,000 |
+| Medium | 24, 90 m | 24, 15 | 3.8 | 7.5 | 10 to 142 | 122,000 |
+| High | 40, 130 m | 33, 21 | 2.4 | no figure that can be trusted (5.4 to 10.6) | 10 to 179 | 137,000 |
+| Ultra | 60, 180 m | 33, 21 | 2.2 | 10.0 | 10 to 211 | 214,000 |
+
+Draws and triangles do not hang on the load. A person is about 9 draws and 10,000 triangles on Low. Low and Medium are over their gates (3.0 and 6.5 ms) by these figures, and inside a 60 Hz frame. Bounded by a new field, `Quality.ownPeople`
+(how many are made, how near), beside the city's own for Adam (`humanLadder` and the rest). With the pack off nothing is fetched or run: no kernel, no kit, and since 1 Jan Adam's window neither.
+
+**Looked at**: one project with all five packs on (trees, lake, river, fountain, parked cars, traffic, 28 walkers, five placed), on Low, High and Ultra: from above, along the paths, at eye level near two who stand and two who dance, and
+by the fountain; Adam's window in a project; the exported game. Not looked at closely: faces, sitting, Medium, night, rain.
+
+TypeScript left: calls to three.js and Adam's kit, settings, and the short loops that hand paths to Rust when they are edited.
+
+**Also put right**: the editor on nothing (`playground/editor.html`) stopped opening with the sky pack's commit (`b587f402`): the sun's height asked its stand-in for a length. `sunAt` works it out itself now.
+
+**Checks run on the commit's own tree**: types, `corecheck`, `borders`, `packscheck --only=people` (Low, High), `hostcheck`, `hostcheck --as-app` (the city opened and saved), `exportcheck`, `blankprojectcheck`, `blankcheck` (both parts), the
+tests of `accra-crowd` and `clay-host`. Not run: the city's pictures before and after (its people fetch the same files from the same addresses; nothing else of theirs was touched).

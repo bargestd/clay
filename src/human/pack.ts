@@ -35,7 +35,8 @@ export async function fetchPack(url: string): Promise<PackFiles> {
   const folder = new URL(url, (globalThis as { location?: { href: string } }).location?.href);
   const get = async (file: string): Promise<Response> => {
     const at = new URL(file, folder);
-    const r = await fetch(at);
+    // (a file too large for what the browser keeps in memory, asked for by several workers at once, fails as it is put there: asked again past it)
+    const r = await fetch(at).then(async (x) => (x.ok ? new Response(await x.arrayBuffer(), x) : x)).catch(() => fetch(at, { cache: 'no-store' }));
     if (!r.ok) throw new Error(`the pack: ${at.href}: ${r.status}`);
     return r;
   };

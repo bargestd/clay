@@ -48,6 +48,7 @@ import { PinTool, pinSizeStep, pinsAfter, type GarmentHit } from './pins';
 import { ScrubField } from '../../ui/ScrubField';
 import type { GarmentDrape, GarmentPin } from '../../../human/contract';
 import { ShoeFitFields } from './ShoeFitPanel';
+import { project } from '../../../data/project';
 
 export const WARDROBE_TOOL_DEF = {
   id: 'wardrobe' as const, icon: 'chm.wardrobe', label: 'Wardrobe', key: 'C',
@@ -842,7 +843,9 @@ export function WardrobePanel({ editor, driver }: { editor: HumanEditor; driver:
     { id: 'jewellery', label: 'Jewellery', icon: <Icon name="chm.jewellery" size={12} />, title: 'Rings, bracelets, earrings, piercings and chains, a place on the body each, worn as made', content: <JewelleryPanel editor={editor} driver={driver} /> },
     { id: 'uniforms', label: 'Uniforms', icon: <Icon name="chm.uniform" size={12} />, title: 'A service\'s or a trade\'s outfits (the Ghana police\'s first), each style worn whole in the colour picked', content: <UniformsPanel editor={editor} driver={driver} /> },
   ];
-  return <CompactTabbedView tabs={tabs} activeId={tab} onActiveChange={(id) => setTab(id as WardrobeTab)} ariaLabel="Wardrobe" className="chm-preset-tabs" />;
+  // (in a project: what it has files for, and nothing that is packed by this repository's own tools)
+  const has = project().id ? tabs.filter((t) => t.id === 'outfit') : tabs;
+  return <CompactTabbedView tabs={has} activeId={has.some((t) => t.id === tab) ? tab : 'outfit'} onActiveChange={(id) => setTab(id as WardrobeTab)} ariaLabel="Wardrobe" className="chm-preset-tabs" />;
 }
 
 // ---- the top bar while the Wardrobe is in hand

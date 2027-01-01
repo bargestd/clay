@@ -12,6 +12,7 @@ are what their bakes write in public/data/v1/npc/src now, for this to read; the 
     clips.game.bin, clips.game.json  the player's own: moves_bake.mjs, rage_bake.mjs, for the water water_bake.mjs and, for
                                      fists, clubs and guns, hands_bake.mjs
     clips.kit.bin, clips.kit.json    the moves kit's (mocap/bake.mjs: crouching, climbing, vaults)
+    own (not with the rest)          public/people/own/clips.*: the people a project places (mocap/bake.mjs --set=own)
 
 The .json holds what is told by name (in the .bin's order): how a clip was made, how far a one-off turns, its path, which
 hands hold something. Each needs the ones before it only for the bodies' joints: run it again after pack_models.py
@@ -306,6 +307,19 @@ def pack(name: str, clips: list, rows: list, heads: list, dry: bool, more: dict,
     print(f"{out}: {out.stat().st_size:,} bytes")
 
 
+def own(dry: bool) -> None:
+    """the motions of the people a project places (mocap/bake.mjs --set=own: only what may be passed on with a game), with
+    the rig's joints beside them as src/human/rig/clips.ts reads them: public/people/own (tools/human/ownpack.mjs)"""
+    global NPC
+    NPC = ROOT / "public/people/own"
+    NPC.mkdir(parents=True, exist_ok=True)
+    j, data = json.loads((BAKED / "own.json").read_text()), floats(BAKED / "own.bin", "<f2")
+    clips = [{"name": c["name"], "row": c["row"], "len": c["len"], "stride": c["stride"], "set": 0, "made": "rocketbox" if "Rocketbox" in c["src"] else "cmu", "kind": "loop", "loop": True, "src": c["src"]} for c in j["clips"]]
+    head = np.asarray(rig.HEAD, float)[:NB].tolist()
+    pack("clips", clips, [data[c["row"]:c["row"] + c["len"]] for c in clips], [head], dry, {"grips": {}, "legs": []})
+    (NPC / "people.json").write_text(json.dumps({"nb": NB, "bones": [{"head": h} for h in head]}))
+
+
 def main() -> None:
     want = [a for a in sys.argv[1:] if not a.startswith("--")] or ["street", "game", "kit"]
     dry = "--dry" in sys.argv
@@ -313,6 +327,9 @@ def main() -> None:
         # (each by itself, side by side)
         done = [subprocess.Popen([sys.executable, __file__, w, *(a for a in sys.argv[1:] if a.startswith("--"))]) for w in want]
         sys.exit(max(p.wait() for p in done))
+    if want == ["own"]:
+        own(dry)
+        return
     heads = bodies()
     if "street" in want:
         clips, rows, grips, legs = street(heads)

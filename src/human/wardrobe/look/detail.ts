@@ -10,7 +10,7 @@ import type { FittedGarment } from '../runtime/fitter';
 import type { GarmentDetail } from '../format/types';
 import { KNIT_RIB, STITCH_REACH, STITCH_ROWS, STITCH_STEP } from '../bespoke/look';
 
-export const FABRICS_URL = '/data/v1/npc/fabrics/';
+export { FABRICS_URL } from '../../roots';
 /** the islands the shader can place (look.ts numbers them 0–3 the garment's, 6 on its parts) */
 export const DETAIL_ISLANDS = 32;
 /** the regions A can name (look.ts REGION_STEP 24: 9 at most, 255 / 24 - 1) */

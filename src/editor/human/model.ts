@@ -23,7 +23,8 @@ import type { BodyLevel } from '../../human/hair/lod';
 import type { HeelStance } from '../../human/wardrobe/runtime/heel';
 
 export const HUMANS = 'humans';
-export const PACK_URL = '/data/v1/npc/human/';
+import { HUMAN_PACK_URL as PACK_URL } from '../../human/roots';
+export { PACK_URL };
 // (`making`: the garment in Make's hand, its recipe and its cloth, kept in the row only so undo puts it back: not a
 // character, not saved; wardrobe/making.ts)
 const META = new Set(['undeletable', 'icon', 'poses', 'making']);

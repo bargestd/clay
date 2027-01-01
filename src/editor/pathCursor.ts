@@ -47,6 +47,7 @@ const PATH_TOOLS: Record<string, string> = {
   'harbour.draw': 'harbour.draw',
   'place.waterfeature': 'place.waterfeature',
   'carroad.draw': 'carroad.draw',
+  'peoplepath.draw': 'peoplepath.draw',
   'place.settlement': 'settlement',
   'place.trigger': 'trigger',
   'place.vegetation': 'vegetation',

@@ -101,6 +101,20 @@ export const BAR = [
   { name: 'danceF', from: ['rocketbox', 'f-dancing-cool', 30, 600], kind: 'loop', cycle: [80, 130], src: `${RB} f dancing cool` },
 ];
 
+// the motions of the people a project places (public/people/own, tools/human/ownpack.mjs: the People pack): only what may be passed on with a
+// game, so none of Mixamo's
+//   node tools/npc/mocap/bake.mjs --set=own --out=tools/npc/mocap/baked
+export const OWN = [
+  { name: 'walk', from: ['cmu', '39_14', 8, 100], kind: 'loop', cycle: [24, 40], src: `${CMU} 39_14` },
+  { name: 'walkF', from: ['cmu', '39_04', 8, 100], kind: 'loop', cycle: [24, 40], src: `${CMU} 39_04` },
+  { name: 'walkStroll', from: ['cmu', '39_09', 8, 100], kind: 'loop', cycle: [24, 40], src: `${CMU} 39_09` },
+  { name: 'walkBrisk', from: ['cmu', '39_07', 8, 100], kind: 'loop', cycle: [24, 40], src: `${CMU} 39_07` },
+  { name: 'idle', from: ['rocketbox', 'm-trolley-idle', 470, 590], kind: 'loop', pingpong: true, src: `${RB} m trolley idle` },
+  { name: 'idle2', from: ['rocketbox', 'm-dancing-neutral', 0, 60], kind: 'loop', pingpong: true, src: `${RB} m dancing neutral, before it starts` },
+  { name: 'idleOld', from: ['cmu', '142_07', 0, 60], kind: 'loop', pingpong: true, src: `${CMU} 142_07` },
+  ...BAR.filter((c) => ['sitChair', 'sitChairF', 'dance', 'danceF'].includes(c.name)),
+];
+
 // ---- takes
 
 const yawOf = (q) => { const f = V(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); };
@@ -392,8 +406,8 @@ function main() {
   const parts = [], clips = [];
   let row = 0;
   if (a.dump) fs.mkdirSync(a.dump, { recursive: true });
-  const bar = a.set === 'bar', file = bar ? 'bar' : 'mocap';
-  for (const c of bar ? BAR : CLIPS) {
+  const bar = a.set === 'bar', own = a.set === 'own', file = bar ? 'bar' : own ? 'own' : 'mocap';
+  for (const c of bar ? BAR : own ? OWN : CLIPS) {
     if (only && !only.has(c.name)) continue;
     let mx = take(c), note = '';
     if (c.cycle) mx = loopOf(mx, c.cycle, (s) => { note = s; });
