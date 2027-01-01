@@ -1,0 +1,11 @@
+/* a newer Clay is here (./update.ts): in the editor's own greys, on the start page too */
+.up-card { position: fixed; right: 16px; bottom: 40px; z-index: 900; width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 16px; border-radius: 12px; background: #1f1f1ff7; color: #a6a6a6;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .07); font: 13px/1.45 'Inter', system-ui, sans-serif; animation: up-in .18s ease-out; }
+.up-card b { display: block; color: #f2f2f3; font-weight: 600; } .up-card p { margin: 4px 0 0; }
+.up-card ul { max-height: 132px; margin: 10px 0 0; padding: 0 0 0 16px; overflow: auto; } .up-card li { margin: 0 0 4px; }
+.up-bar { height: 3px; margin-top: 12px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .09); } .up-bar i { display: block; height: 100%; background: #f2f2f3; transition: width .3s; }
+.up-row { display: flex; gap: 8px; margin-top: 14px; }
+.up-row button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .09); color: #f2f2f3; font: inherit; cursor: pointer; } .up-row button:hover { background: rgba(255, 255, 255, .14); }
+.up-row .up-main { background: #f2f2f3; color: #1b1b1c; font-weight: 600; } .up-row .up-main:hover { background: #fff; }
+.up-card :focus-visible { outline: 2px solid #ffb27d; outline-offset: 1px; }
+@keyframes up-in { from { opacity: 0; transform: translateY(6px); } } @media (prefers-reduced-motion: reduce) { .up-card { animation: none; } .up-bar i { transition: none; } }

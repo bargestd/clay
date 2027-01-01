@@ -3,6 +3,7 @@
 import { TARGETS } from '../../data/targets';
 import { platform } from '../../platform';
 import { HOLD } from '../../platform/bar';
+import { watchUpdate } from '../../platform/update';
 import './start.css';
 
 /** folder: one opened from elsewhere on this machine. on: the other machine it is on */
@@ -53,6 +54,7 @@ export async function startPage(said = ''): Promise<void> {
   for (const [k, v] of Object.entries(HOLD)) bar.setAttribute(k, v);
   page.append(bar, head, form, aims, ...((await platform()).can.live ? [join] : []), note, list);
   document.body.replaceChildren(page);
+  watchUpdate();
   const row = (title: string, sub: string, href: string): void => { const a = el('a', 'st-row'); a.href = href; a.append(el('b', '', title), el('span', '', sub)); list.append(a); };
   form.onsubmit = async (e) => {
     e.preventDefault();

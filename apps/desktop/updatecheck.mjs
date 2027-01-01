@@ -40,26 +40,30 @@ try {
       await page.waitForLoadState(); let s = await settled();
       check(s.now === was && s.stage === 'failed' && /not signed/.test(s.why), `${what} ${was}: a list signed by somebody else is refused (${s.why})`);
       const spoilt = Buffer.from(whole); spoilt[spoilt.length >> 1] ^= 1; set({ [`${feed}.sig`]: l.sig, [`${which}.dmg`]: spoilt });
-      await ask({ do: 'look' }); s = await settled(); check(s.stage === 'failed' && /thrown away/.test(s.why) && !left().length, 'an installer with one letter changed on the way is refused, and nothing of it is left');
+      await ask({ do: 'get' }); s = await settled(); check(s.stage === 'failed' && /thrown away/.test(s.why) && !left().length, 'an installer with one letter changed on the way is refused, and nothing of it is left');
       const o = list(privateKey, '0.0.1', at, [[which, dmg]]); set({ [feed]: o.text, [`${feed}.sig`]: o.sig }); await ask({ do: 'look' }); s = await settled(); check(s.stage === 'none', 'an older one, though signed, is not taken');
-      set({ [feed]: l.text, [`${feed}.sig`]: l.sig, [`${which}.dmg`]: whole }); drops.add(`/${which}.dmg`); await ask({ do: 'look' }); s = await settled();
+      set({ [feed]: l.text, [`${feed}.sig`]: l.sig, [`${which}.dmg`]: whole }); drops.add(`/${which}.dmg`); asked.length = 0; await ask({ do: 'look' }); s = await settled(); await wait(1500);
+      check(s.stage === 'found' && s.version === '9.9.9' && !asked.includes(`/${which}.dmg`) && !left().length, 'the true one is told of, and nothing of it is fetched unasked');
+      const card = page.locator('.up-card'); await page.reload(); await card.waitFor(); check(/9\.9\.9 is here/.test(await card.innerText()) && /Things that are new/.test(await card.innerText()), 'the start page says so by itself, with what is new'); if (args.shots) await page.screenshot({ path: join(args.shots, 'update-start.png') });
+      await card.getByText('Later').click(); await page.reload(); await wait(2500); check(!await card.count() && !asked.includes(`/${which}.dmg`), 'put off, it is not said again while Clay is open, and still nothing is fetched');
+      await page.evaluate(() => sessionStorage.clear()); await page.reload(); await card.getByText('Update', { exact: true }).click(); s = await settled();
       check(s.stage === 'ready' && s.version === '9.9.9' && version(old) === was, `the true one is fetched and made ready beside it, while Clay goes on ${s.why}`); check(went.includes(`/${which}.dmg`), 'though the line dropped half way: it went on from there');
       await page.getByText('New project', { exact: false }).first().waitFor(); const id = (await page.evaluate(async () => (await (await fetch('/__projects', { method: 'POST', body: '{"name":"Mine"}' })).json()).id));
       await page.evaluate((id) => { location.href = `/project.html?p=${id}`; }, id); await page.waitForFunction(() => window.__accra?.editor?.open, null, { timeout: 60000, polling: 200 });
       await page.evaluate(() => { window.__accra.editor.host.worldEdits.put('settings', 'updatecheck', { a: 1 }); window.__accra.editor.store.setState((s) => ({ dirty: s.dirty + 1 })); });
-      const b = page.locator('.fr-update'); await b.waitFor(); await b.click(); if (args.shots) { await wait(300); await page.screenshot({ path: join(args.shots, 'update.png') }); }
-      const first = pids(old); await page.getByText('Save, restart and update').click();
+      const b = page.locator('.fr-update'); await b.waitFor(); await b.click(); await card.waitFor(); if (args.shots) { await wait(300); await page.screenshot({ path: join(args.shots, 'update-editor.png') }); }
+      const first = pids(old); await page.getByText('Save and restart').click();
       check(await until(() => version(old) === '9.9.9' && !first.some((p) => pids(old).includes(p))), 'asked to restart: the old one is gone and the new one stands in its place');
       check(JSON.parse(readFileSync(join(dir, 'own', id, 'world.json'), 'utf8')).settings.updatecheck?.a === 1, 'what was not saved yet was saved first');
       check(await until(() => pids(old).some((p) => /clay-host/.test(sh('ps', '-o', 'command=', '-p', String(p))))), 'and it is open again');
       check(await until(() => !left().length), 'the old one is cleared away');
       await wait(2500); const main = Number(sh('pgrep', '-o', '-f', `^${old}/Contents/MacOS/`)); process.kill(main); check(await until(() => !pids(old).length) && version(old) === '9.9.9', 'closed, it stays as it is');
     } else {
-      drops.add(`/${which}.dmg`); set({ [`${feed}.sig`]: l.sig }); sh('open', '-n', '-g', '-a', old, ...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), '--args', '-ApplePersistenceIgnoreState', 'YES');
-      check(await until(() => left().some((f) => f.includes('9.9.9')) && asked.includes(`/${which}.dmg`), 60000), `${what} ${was}: the new one is fetched by itself`);
-      await until(() => { try { sh('codesign', '--verify', '--deep', '--strict', join(dir, 'Applications', left()[0])); return true; } catch { return false; } }); await wait(1500);
+      // (its page cannot be reached from here: that it looks by itself and takes nothing. What Update does is clay-host's, the same one as above)
+      set({ [`${feed}.sig`]: l.sig }); sh('open', '-n', '-g', '-a', old, ...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), '--args', '-ApplePersistenceIgnoreState', 'YES');
+      check(await until(() => asked.includes(`/${feed}.sig`), 60000), `${what} ${was}: it looks by itself as it opens`); await wait(4000);
       process.kill(Number(sh('pgrep', '-o', '-f', `^${old}/Contents/MacOS/`)));
-      check(await until(() => version(old) === '9.9.9' && !left().length && !pids(old).length), 'closed: the new one is in its place, and is not opened unasked');
+      check(await until(() => !pids(old).length) && version(old) === was && !left().length && !asked.includes(`/${which}.dmg`), 'closed without a word: it is the same one still, and nothing was fetched');
     }
   }));
   let mine = []; try { mine = readdirSync(own); } catch { /* none, as it should be */ } check(!mine.length, "nothing of it in this person's own folder");

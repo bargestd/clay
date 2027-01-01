@@ -1,6 +1,7 @@
-//! New versions of the desktop apps that come by themselves (docs/research/studio, step 10). What there is to have is a list signed with
+//! New versions of the desktop apps (docs/research/studio, step 10). Each time Clay opens, and every six hours after, it is asked quietly
+//! whether there is a newer one, and that is all: it is fetched only when the person says so. What there is to have is a list signed with
 //! the maker's own key (Ed25519, its public half in `update.pub`): it names each file and its sum, so where it was fetched from does not
-//! matter. The new app is made ready beside the one that runs, and takes its place when that one is closed, or at once when asked.
+//! matter. Once asked for, the new app is made ready beside the one that runs, and takes its place when that one is closed, or at once.
 //! Fetching is the system's own `curl`, with the system's certificates. The Mac only, as yet.
 use crate::files::whole;
 use crate::http::{Req, Res};
@@ -112,7 +113,7 @@ impl Update {
             u.sweep();
             let me = u.clone();
             // (not at once: the page comes first)
-            std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(if loopback(&me.feed) { 1 } else { 15 })); loop { if me.lock().auto { me.look(); } let failed = me.lock().stage == "failed"; std::thread::sleep(Duration::from_secs(if failed { 1800 } else { 6 * 3600 })); } });
+            std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(if loopback(&me.feed) { 1 } else { 3 })); loop { if me.lock().auto { me.look(); } let failed = me.lock().stage == "failed"; std::thread::sleep(Duration::from_secs(if failed { 1800 } else { 6 * 3600 })); } });
         }
         u
     }
@@ -123,32 +124,38 @@ impl Update {
     fn sweep(&self) {
         for e in self.app.parent().and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten() { if e.file_name().to_string_lossy().starts_with(LEFT) { let _ = std::fs::remove_dir_all(e.path()); } }
     }
-    /** is there a newer one: and if so it is fetched and made ready */
+    /** begun, unless something is under way or a new one stands ready already */
+    fn begin(&self, stage: &'static str) -> bool { let mut g = self.lock(); if g.busy || g.ready.is_some() || !self.off.is_empty() { return false; } g.busy = true; g.stage = stage; g.why.clear(); true }
+    fn end(&self, r: Result<&'static str, String>) { let mut g = self.lock(); g.busy = false; match r { Ok(s) => g.stage = s, Err(e) => { eprintln!("update: {e}"); g.stage = "failed"; g.why = e; } } }
+    /** is there a newer one: only that is asked, and nothing of it is fetched */
     pub fn look(&self) {
-        { let mut g = self.lock(); if g.busy || g.ready.is_some() || !self.off.is_empty() { return; } g.busy = true; g.stage = "looking"; g.why.clear(); g.new = None; }
-        let r = self.get();
-        // (what came so far stays for the next look; what is done with goes)
-        if r.is_ok() { let _ = std::fs::remove_dir_all(self.folder()); }
-        let mut g = self.lock();
-        g.busy = false;
-        match r {
-            Ok(None) => g.stage = "none",
-            Ok(Some(p)) => { g.ready = Some(p); g.stage = "ready"; }
-            Err(e) => { eprintln!("update: {e}"); g.stage = "failed"; g.why = e; }
-        }
+        if !self.begin("looking") { return; }
+        let r = self.list();
+        // (what came of one before is kept for when it is asked for again; with nothing newer it is of no use)
+        if matches!(r, Ok(None)) { let _ = std::fs::remove_dir_all(self.folder()); }
+        self.end(r.map(|n| { let s = if n.is_some() { "found" } else { "none" }; self.lock().new = n; s }));
     }
-    fn get(&self) -> Result<Option<PathBuf>, String> {
+    fn list(&self) -> Result<Option<New>, String> {
         let list = fetch(&self.feed, 1 << 20, 60, None, None)?;
         let sig = fetch(&format!("{}.sig", self.feed), 1000, 60, None, None)?;
-        let Some(new) = read(&list, &String::from_utf8_lossy(&sig), &self.key, &self.now, &self.which)? else { return Ok(None) };
-        { let mut g = self.lock(); g.stage = "getting"; g.new = Some(new.clone()); }
+        read(&list, &String::from_utf8_lossy(&sig), &self.key, &self.now, &self.which)
+    }
+    /** the person asked for it: the newest there is now is fetched and made ready */
+    pub fn get(&self) {
+        if !self.begin("getting") { return; }
+        let r = self.list().and_then(|n| match n { None => Ok("none"), Some(new) => self.take(new).map(|p| { self.lock().ready = Some(p); "ready" }) });
+        if r.is_ok() { let _ = std::fs::remove_dir_all(self.folder()); }
+        self.end(r);
+    }
+    fn take(&self, new: New) -> Result<PathBuf, String> {
+        self.lock().new = Some(new.clone());
         std::fs::create_dir_all(self.folder()).map_err(|e| e.to_string())?;
         let dmg = self.part(&new);
         // (what came of this one before is gone on with; of any other, nothing is kept)
         for e in std::fs::read_dir(self.folder()).into_iter().flatten().flatten() { if e.path() != dmg { let _ = std::fs::remove_file(e.path()); } }
         bring(&new.url, new.size, &dmg)?;
         if sum(&dmg).ok().as_deref() != Some(&*new.sum) { let _ = std::fs::remove_file(&dmg); return Err("what came is not what the list names: it was thrown away".into()); }
-        self.unpack(&dmg, &new.version).map(Some)
+        self.unpack(&dmg, &new.version)
     }
     /** beside the app, so that taking its place is one rename */
     fn unpack(&self, dmg: &Path, v: &str) -> Result<PathBuf, String> {
@@ -187,19 +194,20 @@ impl Update {
         let _ = std::fs::remove_dir_all(old);
     }
 
-    /** GET how it stands; POST { "do": "look" | "restart" | "auto", "on": … }: for who is at this machine alone */
+    /** GET how it stands; POST { "do": "look" | "get" | "restart" | "auto", "on": … }: for who is at this machine alone */
     pub fn answer(self: &Arc<Self>, r: &Req) -> Result<Res, (u16, String)> {
         if r.method == "POST" {
             let j = std::str::from_utf8(&r.body).map_err(|e| e.to_string()).and_then(json::parse).map_err(|e| (400, e))?;
             match j.get("do").and_then(J::str) {
                 Some("look") => { let me = self.clone(); std::thread::spawn(move || me.look()); std::thread::sleep(Duration::from_millis(30)); }
+                Some("get") => { let me = self.clone(); std::thread::spawn(move || me.get()); std::thread::sleep(Duration::from_millis(30)); }
                 Some("restart") => { let mut g = self.lock(); if g.ready.is_none() { return Err((409, "there is nothing to put in its place yet".into())); } g.again = Some(Instant::now()); println!("leave"); }
                 Some("auto") => {
                     let on = j.get("on") == Some(&J::Bool(true));
                     std::fs::create_dir_all(&self.home).and_then(|_| whole(&self.home.join("update.json"), format!("{{ \"auto\": {on} }}\n").as_bytes())).map_err(|e| (500, e.to_string()))?;
                     self.lock().auto = on;
                 }
-                _ => return Err((400, "look, restart or auto".into())),
+                _ => return Err((400, "look, get, restart or auto".into())),
             }
         } else if !r.reads() { return Err((405, String::new())); }
         let g = self.lock();

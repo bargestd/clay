@@ -85,7 +85,7 @@ function useInterface(): Group[] {
       sw('calm', 'Less movement', 'No fades and no sliding in the editor'),
     ] },
     // (the desktop app alone)
-    ...(up ? [{ title: `Clay ${up.now}`, rows: [{ name: 'New versions come by themselves', note: up.can ? 'Fetched while you work, and put in place when you close Clay' : up.why, at: up.can ? <Switch name="New versions come by themselves" value={up.auto} onChange={autoUpdate} /> : undefined }] }] : []),
+    ...(up ? [{ title: `Clay ${up.now}`, rows: [{ name: 'Look for new versions', note: up.can ? 'Each time Clay opens. Nothing is fetched or changed until you press Update' : up.why, at: up.can ? <Switch name="Look for new versions" value={up.auto} onChange={autoUpdate} /> : undefined }] }] : []),
   ];
 }
 
