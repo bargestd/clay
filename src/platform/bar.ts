@@ -10,3 +10,15 @@ export function ownBar(): void {
 /** what may be held to move the window: said for Tauri here, and for Electron in bar.css */
 export const HOLD = { 'data-tauri-drag-region': 'deep' } as const;
 export const NO_HOLD = { 'data-tauri-drag-region': 'false' } as const;
+/** a page with no bar of its own at times (the city while it loads, and the game): a strip along the top that moves the window */
+export function ownStrip(): void {
+  ownBar();
+  if (!document.documentElement.dataset.bar) return;
+  const s = document.createElement('div');
+  s.className = 'win-strip';
+  for (const [k, v] of Object.entries(HOLD)) s.setAttribute(k, v);
+  document.body.append(s);
+}
+/** what the app lets its page ask of the window it is in; none in a browser */
+export type WindowAsk = 'min' | 'zoom' | 'full';
+export const askWindow = (globalThis as { __clayWindow?: (what: WindowAsk) => void }).__clayWindow ?? null;

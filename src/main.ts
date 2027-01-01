@@ -13,6 +13,7 @@ import { Eye } from './render/eye';
 import { LampFeed } from './render/lights/lamps';
 import { GameLights, LANDMARK } from './render/lights/gameLights';
 import './style.css';
+import './platform/cityBar';
 import { getQuality } from './core/quality';
 import { Frame } from './geo/frame';
 import { standEdits } from './render/gameProps';

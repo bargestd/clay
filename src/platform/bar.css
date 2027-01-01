@@ -1,6 +1,11 @@
 /* the window's own bar (./bar.ts) */
 [data-bar] :is(.fr-top, .st-bar) { padding-left: var(--win-l); -webkit-app-region: drag; user-select: none; -webkit-user-select: none; }
 [data-bar][data-full] :is(.fr-top, .st-bar) { padding-left: 8px; }
-[data-bar] .fr-top > :not(.fr-sp, .fr-note) { -webkit-app-region: no-drag; }
-.st-bar { display: none; }
+/* (all of it is held but what is pressed: the gaps between the tabs and the buttons too) */
+[data-bar] .fr-top :is(button, [role="button"], a, input, select, .fr-docbar > *, .lv-pop) { -webkit-app-region: no-drag; }
+/* (what opens over the bar is pressed, not held) */
+[data-bar] :is([role="dialog"], [role="alertdialog"], [role="menu"]) { -webkit-app-region: no-drag; }
+.st-bar, .win-strip { display: none; }
 [data-bar] .st-bar { display: block; position: fixed; inset: 0 0 auto; max-width: none; height: 46px; box-sizing: border-box; }
+/* where there is no bar (the game, and the city as it loads): a strip along the top, as high as the window's buttons need */
+[data-bar]:not([data-full], :has(.fr-top)) .win-strip { display: block; position: fixed; inset: 0 0 auto; height: 30px; z-index: 50; -webkit-app-region: drag; }
