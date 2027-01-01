@@ -45,6 +45,10 @@ const MARCH_STEP = 1.5;
 /** the library's march defaults (its demo panel's DEFAULT_MARCH, which was not copied) */
 const MARCH = { lightStepSize: 25, lightConeSpread: 0.05, baseStepSize: 25, stepConeFactor: 1, maxOpticalDepthPerStep: 0.5, ditherStrength: 1 };
 
+/** A day look authored with its sun below the horizon (the stormy evening, which the rain takes) has an afterglow's light: under a sun that is up its
+ *  clouds were all but black at noon (1 Jan 2027). Its sun and its clouds' own light come up to these as the sun climbs from the horizon to `full` degrees */
+const DAYLIGHT = { sun: 10, ambient: 0.3, full: 42 };
+
 /** Fixed, so the clouds are the same shape every run (screenshots compare). */
 const BAKE_SEED = 1337;
 /** The sky's colours by height, tabulated once per look: the library's sky-view LUT is rendered for each of these
@@ -196,8 +200,13 @@ export class VolumetricSky {
     if (!s) return;
     const d = this.sunDir;
     s.sun.azimuth = THREE.MathUtils.radToDeg(Math.atan2(d.x, d.z));
-    if (!this.night) s.sun.elevation = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
-    else s.sun.elevation = Math.min(s.sun.elevation, -12);
+    if (this.night) { s.sun.elevation = Math.min(s.sun.elevation, -12); return; }
+    s.sun.elevation = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
+    const made = PRESETS[this.looks.day.preset];
+    if (made.sun.elevation >= 0) return;
+    const up = THREE.MathUtils.smoothstep(s.sun.elevation, 0, DAYLIGHT.full);
+    s.sun.intensity = THREE.MathUtils.lerp(made.sun.intensity, DAYLIGHT.sun, up);
+    s.cloud.lighting.ambientIntensity = THREE.MathUtils.lerp(Number(made.cloud.lighting.ambientIntensity), DAYLIGHT.ambient, up);
   }
 
   /** after the renderer was resized (the library takes CSS pixels and applies the pixel ratio itself) */
