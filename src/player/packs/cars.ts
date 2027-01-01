@@ -1,7 +1,7 @@
 // The Cars pack (src/data/packs.ts): the city's street life (src/npc/life.ts, its simulation in wasm/accra-sim) as it is, with a project's own
 // cars and roads and none of the city's: no people, animals or goods. The models are the engine's own (public/cars/own, made by
 // tools/cars/ownpack.py), and the lane graph it starts from is an empty one. Nothing is fetched and nothing runs until a car is placed or a road
-// is drawn, and nothing again once there is none.
+// is drawn, and nothing again once there is none. The roads' surface, kerbs and lines: src/roads/own, fetched with the first of them.
 import * as THREE from 'three';
 import type { Quality } from '../../core/quality';
 import { CARS, carKind, carsSeen, roadsOpen, trafficOf, type PlacedCar, type TrafficLook } from '../../data/cars';
@@ -11,6 +11,7 @@ import { N_ROLE } from '../../npc/layout';
 import { StreetLife } from '../../npc/life';
 import type { Post } from '../../render/lighting/post';
 import type { SharedUniforms } from '../../render/materials';
+import type { OwnRoads } from '../../roads/own';
 import { simPaths } from '../../traffic/simPaths';
 
 interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; shared: SharedUniforms; q: Quality; terrain: TerrainData; level: number; data(): WorldRead;
@@ -50,19 +51,29 @@ export function carsPack({ renderer, scene, camera, shared, q, terrain, level, d
     roads();
     begun = life.start().then(() => { if (life.note) console.error(life.note); }, (e: unknown) => console.error('cars', e));
   };
-  look();
+  let surface: OwnRoads | null = null, laying: Promise<void> | null = null;
+  /** the roads as they are seen (Quality.drawnRoads 0: not at all) */
+  const lay = (): void => {
+    if (surface) { surface.set(roadsOpen(data())); return; }
+    if (laying || q.drawnRoads === 0 || !roadsOpen(data()).length) return;
+    laying = import('../../roads/own').then((m) => { surface = m.ownRoads({ renderer, scene, camera, shared, q, level }); surface.set(roadsOpen(data())); }).catch((e: unknown) => console.error('roads', e));
+  };
+  look(); lay();
   return {
     life,
-    get loaded(): Promise<void> { return begun ?? Promise.resolve(); },
+    /** the roads' surface, once there is a road */
+    get surface(): OwnRoads | null { return surface; },
+    get loaded(): Promise<void> { return Promise.all([begun, laying?.then(() => surface?.settled())]).then(() => undefined); },
     /** the placed ones changed; `list`: as one is held while it is dragged, not written yet */
     cars(list?: readonly PlacedCar[]): void { if (begun) life.setOwn({ cars: records(list ?? carsSeen(data())) }); look(); },
     /** the roads changed */
-    roads(): void { if (begun) roads(); look(); },
+    roads(): void { if (begun) roads(); look(); lay(); },
     /** how the roads fill changed: they are filled again */
     traffic(t: TrafficLook = trafficOf(data())): void { if (begun) life.setOwn(shares(t)); },
     frame(dt: number): void {
-      if (!begun) return;
       clock += dt;
+      surface?.frame(clock);
+      if (!begun) return;
       if (dt > 0) vel.copy(camera.position).sub(was).divideScalar(dt);
       was.copy(camera.position);
       life.update(dt, clock, camera.position.y - level, vel, night());

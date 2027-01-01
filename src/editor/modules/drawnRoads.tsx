@@ -278,7 +278,7 @@ export function drawnRoadsModule(): AccraModule {
       // Add Spline Road makes (four tenths of it either side) and the drape's step for a car park's snap
       useEditor.setState({ heightfield: { size: 250, sampleWorld: (x: number, z: number) => h.terrain.heightAt(x, -z) } });
       // (and the drains and trees of the roads' sides, as the worker laid them out: into the world edits)
-      h.drawnRoads.onBuilt = (r) => { publishRoadReport(r.report); applyRoadSides(r.sides); };
+      h.drawnRoads.onBuilt = (r) => { if (r.report) publishRoadReport(r.report); applyRoadSides(r.sides); };
       overlay ??= new Overlay();
       h.overlay.add(overlay.group);
       // the network follows the road entities (the stroke being painted is shown as a line until it ends, as in

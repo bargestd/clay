@@ -263,6 +263,7 @@ dependencies = [
  "accra-clips",
  "accra-touch",
  "accra-train",
+ "clay-roads",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -491,6 +492,14 @@ name = "clay-live"
 version = "0.1.0"
 dependencies = [
  "clay-doc",
+]
+
+[[package]]
+name = "clay-roads"
+version = "0.1.0"
+dependencies = [
+ "earcut",
+ "wasm-bindgen",
 ]
 
 [[package]]

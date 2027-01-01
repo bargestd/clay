@@ -1,0 +1,19 @@
+[package]
+name = "clay-roads"
+version = "0.1.0"
+edition = "2021"
+description = "A project's own roads (wasm): the line drawn rounded, where roads cross and join, and how each junction is laid; the traffic's simulation compiles it in, so both have the same roads"
+license = "UNLICENSED"
+publish = false
+
+# (an rlib too: accra-sim compiles the network in, without the calls for the page)
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["web"]
+web = ["dep:wasm-bindgen"]
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.129", optional = true }
+earcut = "0.4"

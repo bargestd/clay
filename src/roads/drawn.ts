@@ -8,11 +8,10 @@
 // the city's road layout, drawn with the city's own road, street-detail and decal materials: no program of their own.
 import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
-import type { GenPool } from '../workers/pool';
 import type { DrawnRoadsResult, GeomData } from '../workers/drawnRoads';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { memory } from '../stream/memory';
-import { ORDER } from '../stream/layers';
+import { ORDER } from '../stream/order';
 
 /** the city's road materials the roads are drawn with in its look (src/main.ts: the road chunks' own), and road wear */
 export interface CityMats { flat: THREE.Material; raised: THREE.Material; decal: THREE.Material; wear: boolean }
@@ -23,7 +22,10 @@ export type DrawnRoad = EntityBase;
 type Mats = { surface: THREE.Material; marking: THREE.Material; body: THREE.Material; lens: THREE.Material; prop: (kind: string) => THREE.BufferGeometry;
   bridge: THREE.Material; bridgeMarking: THREE.Material };
 
-export class DrawnRoads {
+/** who meshes them: the generation workers (src/workers/pool.ts), or a project's own worker (src/roads/own) */
+export interface RoadMaker<R> { drawnRoads(roads: R[], look?: { city: boolean; wear: boolean }): Promise<{ result: DrawnRoadsResult | null; ms: number; message?: string }> }
+
+export class DrawnRoads<R extends { kind: string } = EntityBase> {
   readonly group = new THREE.Group();
   /** the surface mesh (for picking a road by its triangles), and whose each triangle is */
   surfaces: THREE.Mesh | null = null;
@@ -36,17 +38,17 @@ export class DrawnRoads {
   /** told where the speed ramps' warning signs stand after each build (x, y, ground, head each; empty: none) */
   onRampSigns: ((signs: Float32Array) => void) | null = null;
   private mats: Promise<Mats> | null = null;
-  private pending: EntityBase[] | null = null;
+  private pending: R[] | null = null;
   private busy = false;
   private bytes = 0;
 
   /** `city`: in the city's materials (null: Clay's) */
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera,
-    private readonly pool: GenPool, private readonly level: number, private readonly city: CityMats | null = null) {
+    private readonly pool: RoadMaker<R>, private readonly level: number, private readonly city: CityMats | null = null) {
     this.group.name = 'drawn_roads';
   }
 
-  private last: EntityBase[] = [];
+  private last: R[] = [];
 
   /** the same roads again (the ground under them changed: the editor's sculpting) */
   rebuild(): void {
@@ -54,12 +56,15 @@ export class DrawnRoads {
   }
 
   /** the roads as they now are (entities of kind `road`, and the composites they hang in) */
-  set(roads: EntityBase[]): void {
+  set(roads: R[]): void {
     this.last = roads;
     // (Quality.drawnRoads 0: none drawn)
     this.pending = this.level > 0 ? roads : [];
     void this.kick();
   }
+
+  /** what was last set is drawn */
+  get idle(): boolean { return !this.busy && !this.pending; }
 
   private async kick(): Promise<void> {
     if (this.busy || !this.pending) return;
@@ -98,7 +103,8 @@ export class DrawnRoads {
   }
 
   private async show(r: DrawnRoadsResult, ms: number): Promise<void> {
-    const m = await this.materials();
+    // (Clay's own materials and furniture, where there is anything to draw with them)
+    const m = (r.surfaces || r.markings || r.bridges || (this.level >= 2 && r.props.length) ? await this.materials() : null)!;
     const next = new THREE.Group();
     let bytes = 0, surfaces: THREE.Mesh | null = null;
     if (r.city && this.city) {

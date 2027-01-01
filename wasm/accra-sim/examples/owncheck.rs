@@ -46,6 +46,7 @@ fn main() {
     assert_eq!(s.parked_n(), 2);
     assert!(s.vehicles() >= 5, "the roads stay empty");
     let (mut least, mut kinds, mut way, mut looks) = (f32::MAX, [0u32; 8], 0.0f32, 0u32);
+    let mut worst = Vec::new();
     run(&mut s, 300.0, |s| {
         for v in s.vehicle_boxes() {
             kinds[v[6] as usize] += 1;
@@ -55,11 +56,13 @@ fn main() {
             let (dx, dy) = (v[0] - x, v[1] - y);
             for (a, b) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0), (0.0, 1.0), (0.0, -1.0)] {
                 let (cx, cy) = (dx + v[2] * a * v[4] * 0.5 + v[3] * b * v[5] * 0.5, dy + v[3] * a * v[4] * 0.5 - v[2] * b * v[5] * 0.5);
-                least = least.min((cx.abs() - 2.3).max(cy.abs() - 0.92));
+                let near = (cx.abs() - 2.3).max(cy.abs() - 0.92);
+                if near < least { least = near; worst = v.to_vec(); }
             }
         }
     });
     println!("after 5 min: {} vehicles; nearest to the placed car {least:.2} m; kinds seen {kinds:?}; {}", s.vehicles(), s.report());
+    println!("the nearest: {worst:.2?}");
     assert!(least > -0.05, "a car went through the placed one");
     assert!(kinds[2] + kinds[4] + kinds[5] + kinds[6] + kinds[7] == 0, "a kind that was not asked for");
     assert!(s.vehicles() >= 5);

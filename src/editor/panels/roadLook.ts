@@ -19,6 +19,7 @@ const SHOULDER_OPTIONS = [{ value: 'same', label: 'As the road' }, ...MATERIAL_O
 const PATTERN_OPTIONS = PAVER_PATTERNS.map((p) => ({ value: p, label: PATTERN_LABELS[p] }));
 const SCHEME_OPTIONS = PAVER_SCHEMES.map((p) => ({ value: p, label: SCHEME_LABELS[p] }));
 const MEDIAN_OPTIONS = MEDIAN_FILLS.map((m) => ({ value: m, label: MEDIAN_LABELS[m] }));
+const PLAIN_LINES = [{ value: 'white', label: 'All white' }, { value: 'class', label: 'Yellow in the middle' }];
 const LINE_OPTIONS = [{ value: 'class', label: "As the road's class" }, { value: 'white', label: 'All white' }];
 
 /** a change to the road's look (`label`: an undo step; null: a slider's drag, which opens its own) */
@@ -62,6 +63,8 @@ export interface LookModel {
   median: boolean;
   /** the city's: what its shoulders and its median are is in its data, shown as built until they are set */
   built?: boolean;
+  /** a project's own road: nothing said of the city's, and `worn` whether this preset draws the wear (none: the host's is asked) */
+  plain?: { worn: boolean };
   /** items before the material's, and in the median's section */
   first?: Items;
   medianFirst?: Items;
@@ -71,7 +74,7 @@ const AS_BUILT = { value: '', label: 'As built' };
 
 /** the Surface tab: what a road is made of and how it has aged */
 export function surfaceItems(m: LookModel): Items {
-  const { look, set } = m, sealed = isSealed(look.material), q = host().q;
+  const { look, set } = m, sealed = isSealed(look.material), worn = m.plain ? m.plain.worn : host().q.roadWear > 0;
   const own = Object.keys(m.own).length;
   const shoulder = m.built ? m.own.shoulder ?? '' : look.shoulder, median = m.built ? m.own.median ?? '' : look.median;
   return [
@@ -85,12 +88,12 @@ export function surfaceItems(m: LookModel): Items {
     section('Age and traffic', [
       slider('Wear', look.wear, [0, 1, 0.05], (v) => set({ wear: v }, null), { history: 'Road wear', hint: 'New (0) to neglected (1): stretches, cracks, patches, potholes' }),
       slider('Traffic', look.traffic, [0, 1, 0.05], (v) => set({ traffic: v }, null), { history: 'Road traffic', hint: 'Wheel paths polished, oil down the lanes' }),
-      q.roadWear === 0 && note('Cracks, wheel paths and oil are drawn on High and Ultra; this preset draws the wear as patches and potholes.', { inline: true }),
+      !worn && note('Cracks, wheel paths and oil are drawn on High and Ultra; this preset draws the wear as patches and potholes.', { inline: true }),
       slider('Pattern', look.seed, [0, 255, 1], (v) => set({ seed: Math.round(v) }, null), { history: 'Road variation', hint: 'Another layout of stretches, cracks, patches and grates' }),
       button('\u21bb Another pattern', () => set({ seed: (look.seed + 1 + Math.floor(Math.random() * 254)) % 256 }, 'Road variation')),
     ], { key: 'age' }),
     section('Dust and details', [
-      slider('Dust', look.dustAmount, [0, 2, 0.125], (v) => set({ dustAmount: v }, null), { history: 'Road dust', hint: 'Laterite dust over the road and against its edges: 0 none, 1 as the city\'s roads, 2 twice (drawn by the road-wear shader on High and Ultra)' }),
+      slider('Dust', look.dustAmount, [0, 2, 0.125], (v) => set({ dustAmount: v }, null), { history: 'Road dust', hint: m.plain ? 'Dust over the road and against its edges, from none to thick (drawn on High and Ultra)' : 'Laterite dust over the road and against its edges: 0 none, 1 as the city\'s roads, 2 twice (drawn by the road-wear shader on High and Ultra)' }),
       toggle('Edge dust', look.dust, (v) => set({ dust: v }, `Edge dust ${v ? 'on' : 'off'}`), { hint: 'Dust drifted against the kerbs and edges, and spilled where no kerb meets the road' }),
       sealed && toggle('Gully grates', look.grates, (v) => set({ grates: v }, `Gully grates ${v ? 'on' : 'off'}`), { hint: 'In front of the kerbs, every 26 m or so' }),
       sealed && toggle('Manholes', look.manholes, (v) => set({ manholes: v }, `Manholes ${v ? 'on' : 'off'}`)),
@@ -107,7 +110,7 @@ export function surfaceItems(m: LookModel): Items {
 export function paintSection(m: LookModel): Item {
   return section('Paint', [
     slider('Condition', m.look.paint, [0, 1, 0.05], (v) => m.set({ paint: v }, null), { history: 'Road paint', hint: 'Nearly gone (0) to fresh (1)' }),
-    select('Line colours', m.look.lines, LINE_OPTIONS, (v) => m.set({ lines: v as RoadLook['lines'] }, 'Line colours'), { hint: 'Ghana paints its roads white; a class may have a yellow centre line' }),
+    select('Line colours', m.look.lines, m.plain ? PLAIN_LINES : LINE_OPTIONS, (v) => m.set({ lines: v as RoadLook['lines'] }, 'Line colours'), { hint: m.plain ? 'All white, or the line between the two ways in yellow' : 'Ghana paints its roads white; a class may have a yellow centre line' }),
   ], { key: 'paint' });
 }
 

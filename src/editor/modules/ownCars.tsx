@@ -1,6 +1,6 @@
 // Cars and roads for them in a project (the Cars pack: src/player/packs/cars.ts draws and drives them). A car is a row under Cars, placed with a
 // click, moved and turned with the gizmo; a road is a path under Roads for cars, drawn a click a node, and traffic drives it as soon as it is
-// there. The roads have no surface of their own: they are seen here, as lines, and not in the game. Saved in world.json `cars` and `paths.added`.
+// there. What is seen of a road, and its settings: src/roads/own. Here only an arrow is drawn over one that goes one way. Saved in world.json `cars` and `paths.added`.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
@@ -16,6 +16,7 @@ import { pickPoint } from '../pick';
 import { CARS, carKind, PAINTS, TRAFFIC, type PlacedCar, type TrafficLook } from '../../data/cars';
 import type { CarsPack } from '../../player/packs/cars';
 import type { PathAdded } from '../../traffic/pathEdits';
+import type { Seen } from '../panels/ownRoad';
 import type { SettingsSpec } from './settings';
 
 const GROUP = 'g:own-cars', ROADS = 'g:own-roads';
@@ -83,7 +84,7 @@ function facing(x: number, y: number): number {
   let best = 6, way: Pt | null = null;
   for (const e of Object.values(useEditor.getState().entities)) {
     if (!isRoad(e)) continue;
-    const q = roadPts(e);
+    const q = runOf(e);
     for (let i = 1; i < q.length; i++) {
       const d = distToLine(x, y, [q[i - 1], q[i]]);
       if (d >= best) continue;
@@ -99,14 +100,28 @@ function facing(x: number, y: number): number {
 
 // ---- the roads
 const roadPts = rowPts;
+/** the line a road is laid and driven along: round through its nodes (wasm/clay-roads, as its surface and its traffic have it); straight from node
+ *  to node until that is in. Kept a road until its nodes change */
+let smooth: ((p: Float64Array) => Float64Array) | null = null, asked = false;
+const runs = new WeakMap<object, { at: string; q: Pt[] }>();
+function runOf(e: EntityBase): Pt[] {
+  if (!asked) { asked = true; void import('../../wasm/roads/clay_roads.js').then(async (m) => { await m.default(); smooth = m.line; drawn = false; }).catch((x: unknown) => console.error('roads', x)); }
+  const q = roadPts(e), key = e.data, at = e.position.join();
+  if (!smooth || q.length < 3) return q;
+  let k = runs.get(key);
+  if (k?.at !== at) { const l = smooth(Float64Array.from(q.flat())); k = { at, q: Array.from({ length: l.length / 2 }, (_, i): Pt => [l[2 * i], l[2 * i + 1]]) }; runs.set(key, k); }
+  return k.q;
+}
 export const LANE = 3;
+/** how it is seen, where anything of that is set */
+const seenOf = (r: Partial<Seen>): Partial<Seen> => ({ ...(r.look && Object.keys(r.look).length && { look: r.look }), ...(r.sides && { sides: r.sides }), ...(r.lines && { lines: r.lines }), ...(r.corner !== undefined && { corner: r.corner }) });
 const roadEntity = (r: PathAdded): EntityBase => {
   const { cx, cy, local: l } = centred(r.pts);
-  return entity({ id: `road:${r.id}`, name: r.name ?? 'Road', kind: 'streetpath', parentId: ROADS, position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden, data: { lf: r.lf, lb: r.lb, cls: r.cls, hw: r.hw, local: l } });
+  return entity({ id: `road:${r.id}`, name: r.name ?? 'Road', kind: 'streetpath', parentId: ROADS, position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden, data: { lf: r.lf, lb: r.lb, cls: r.cls, hw: r.hw, ...seenOf(r), local: l } });
 };
-const roadOf = (e: EntityBase): PathAdded => ({
+export const roadOf = (e: EntityBase): PathAdded => ({
   id: e.id.slice(5), ...(e.name !== 'Road' && { name: e.name }), ...(!shown(e) && { hidden: true }), lf: Number(e.data.lf), lb: Number(e.data.lb), cls: Number(e.data.cls), hw: Number(e.data.hw), swl: 0, swr: 0,
-  noWalkL: true, noWalkR: true, pts: roadPts(e).map(([x, y]): Pt => [+x.toFixed(2), +y.toFixed(2)]),
+  noWalkL: true, noWalkR: true, ...seenOf(e.data as Partial<Seen>), pts: roadPts(e).map(([x, y]): Pt => [+x.toFixed(2), +y.toFixed(2)]),
 });
 const writeRoads = once(() => {
   const w = host().worldEdits, l = Object.values(useEditor.getState().entities).filter(isRoad).map(roadOf);
@@ -124,21 +139,21 @@ export const roadPath = definePath({
 
 let line: FatLine | null = null, drawn = false;
 const V = new THREE.Vector3();
-/** the roads as they are driven, while editing: the edges of each, its middle, and an arrow where it is one way */
+/** while editing, an arrow every 12 m along a road that goes one way (the rest of it is seen: src/roads/own) */
 function draw(): void {
   const p: number[] = [], h = host().terrain, y = 0.06;
   const seg = (a: Pt, c: Pt): void => { p.push(a[0], h.heightAt(a[0], a[1]) + y, -a[1], c[0], h.heightAt(c[0], c[1]) + y, -c[1]); };
   for (const e of Object.values(useEditor.getState().entities)) {
-    if (!isRoad(e) || !shown(e)) continue;
-    const q = roadPts(e), w = Number(e.data.hw), one = Number(e.data.lb) === 0;
-    for (let i = 1; i < q.length; i++) {
+    if (!isRoad(e) || !shown(e) || Number(e.data.lb) !== 0) continue;
+    const q = runOf(e);
+    for (let i = 1, left = 6; i < q.length; i++) {
       const [a, c] = [q[i - 1], q[i]], L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L;
-      for (const s of [-w, w]) seg([a[0] - uy * s, a[1] + ux * s], [c[0] - uy * s, c[1] + ux * s]);
-      for (let d = 0; d < L; d += 6) {
-        const m: Pt = [a[0] + ux * d, a[1] + uy * d];
-        if (!one) seg(m, [a[0] + ux * Math.min(L, d + 2), a[1] + uy * Math.min(L, d + 2)]);
-        else if (d + 3 < L) for (const s of [-0.9, 0.9]) seg([m[0] + ux * 2 , m[1] + uy * 2], [m[0] + ux * 0.8 - uy * s, m[1] + uy * 0.8 + ux * s]);
+      for (; left < L; left += 12) {
+        const x = a[0] + ux * left, n = a[1] + uy * left, tip: Pt = [x + ux, n + uy];
+        seg([x - ux, n - uy], tip);
+        for (const s of [-0.7, 0.7]) seg(tip, [x + ux * 0.1 - uy * s, n + uy * 0.1 + ux * s]);
       }
+      left -= L;
     }
   }
   const n = Math.min(MOST, p.length / 6);
@@ -147,7 +162,7 @@ function draw(): void {
 }
 const MOST = 24576;
 let ticking = false;
-/** while editing the lines are there, and made again after a change */
+/** while editing the arrows are there, and made again after a change */
 function tick(): void {
   const on = useEditor.getState().editing;
   if (on && !drawn) { drawn = true; draw(); }
@@ -157,7 +172,7 @@ function roadHit(probe: MenuProbe): MenuHitCandidate | null {
   const p = pickPoint(probe.pointer.x, probe.pointer.y);
   if (!p) return null;
   let best: EntityBase | null = null, bd = Infinity;
-  for (const e of Object.values(useEditor.getState().entities)) if (isRoad(e) && shown(e)) { const d = distToLine(p.x, -p.z, roadPts(e)); if (d < Number(e.data.hw) && d < bd) { bd = d; best = e; } }
+  for (const e of Object.values(useEditor.getState().entities)) if (isRoad(e) && shown(e)) { const d = distToLine(p.x, -p.z, runOf(e)); if (d < Number(e.data.hw) && d < bd) { bd = d; best = e; } }
   return best && { entityId: best.id, kind: 'streetpath', subject: null, specificity: MENU_HIT.BODY, distance: probe.ray.origin.distanceTo(V.copy(p)) };
 }
 export function carRoadsModule(): AccraModule {
@@ -170,7 +185,7 @@ export function carRoadsModule(): AccraModule {
     removed(e) { if (isRoad(e) && !teardown.on) { drawn = false; writeRoads(); } },
     laid() { drawn = false; pack?.roads(); },
     ...roadPath.hooks,
-    bounds(e, out) { if (!isRoad(e)) return false; out.makeEmpty(); for (const [x, y] of roadPts(e)) out.expandByPoint(V.set(x, host().terrain.heightAt(x, y), -y)); out.expandByScalar(Number(e.data.hw)); return true; },
+    bounds(e, out) { if (!isRoad(e)) return false; out.makeEmpty(); for (const [x, y] of runOf(e)) out.expandByPoint(V.set(x, host().terrain.heightAt(x, y), -y)); out.expandByScalar(Number(e.data.hw)); return true; },
     canReparent: (_, parent) => parent?.id === ROADS,
     contextMenu: { hitTest: roadHit, provider: () => null },
   };

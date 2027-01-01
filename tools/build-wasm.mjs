@@ -105,6 +105,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   shore: ['wasm/accra-shore', 'src/wasm/shore', 'accra_shore'],
   // a project's edits as a document of operations: whose each was, undo, a Save onto somebody else's (src/data/doc.ts)
   doc: ['wasm/clay-doc', 'src/wasm/doc', 'clay_doc'],
+  // a project's own roads as they run and meet: what their surface is laid from (src/roads/own, in its worker; the editor's lines)
+  roads: ['wasm/clay-roads', 'src/wasm/roads', 'clay_roads'],
   // a count put in the loops of a script, so that one that never ends is stopped (the editor: src/editor/scripts/guard.ts)
   guard: ['wasm/clay-guard', 'src/wasm/guard', 'clay_guard'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB

@@ -4,6 +4,7 @@
 // Every layer with buffers stages them: its objects are made when the result arrives, the streamer puts their vertex
 // buffers on the GPU a few a frame within the upload budget, and the objects are shown when all of it is there
 // (src/stream/streaming.ts). So a chunk never costs a frame more than the budget, whatever its size.
+import { ORDER } from './order';
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { ChunkMesh, FracturePieces, StrawMesh } from '../gen/buildings';
@@ -161,8 +162,7 @@ export function named<T extends THREE.Object3D>(o: T, name: string, renderOrder 
   return o;
 }
 
-/** Render order: opaque detail (0) before the drain stencil mask (5) before terrain and road surfaces (10). */
-export const ORDER = { detail: 0, mask: 5, cut: 10 } as const;
+export { ORDER };
 
 /** What a layer makes of a result: its scene objects, and the vertex buffers under them. */
 interface Built { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[]; bytes: number; tris: number; items: number }

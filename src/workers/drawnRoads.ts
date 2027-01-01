@@ -16,7 +16,7 @@ import { buildRoadSides, type SidesResult } from '../roads/sideMeshes';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { kernelMemory, roadKernel } from '../gen/roadKernel';
 import { on_ramps, type GroundTerrain } from '../wasm/pkg/accra_gen.js';
-import { DK, L } from '../gen/roadKinds';
+import { L } from '../gen/roadKinds';
 import { flattenComposites } from '../vendor/sculptor/modules/roads/compositeGroup';
 import { ROAD_SURFACE_LIFT } from '../vendor/roads/groundDrape';
 import { surfaceBands } from '../vendor/roads/roadClasses';
@@ -27,7 +27,8 @@ import { MIN_MEDIAN_WIDTH } from '../vendor/roads/three/pavedAreas';
 import type { BandStation } from '../vendor/roads/three/curbs';
 import { readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
 import { CityDecals, CitySolid, NearestRoad, WHITE, convertClaySurfaces, emitCurb, emitStrip, markingDecals, paintOf, type CarriagewayVertex } from '../roads/cityMesh';
-import { isSealed, lookOf, type RoadLook } from '../roads/look';
+import { carriagewayDecals, ownerList, type Drawn as AnyDrawn } from '../roads/carriageway';
+import { lookOf, type RoadLook } from '../roads/look';
 import { allBlockEdits } from '../gen/worldEdits';
 import { DropField } from '../gen/drops';
 
@@ -59,7 +60,8 @@ export interface DrawnRoadsResult {
   owners: Uint32Array;
   ownerIds: string[];
   props: { kind: string; matrices: Float32Array; colors: Float32Array | null; count: number }[];
-  report: RoadNetworkReport;
+  /** (a project's own roads have none: src/roads/own) */
+  report: RoadNetworkReport | null;
   tris: number;
   /** the drains and trees of the roads whose sides are their own (src/roads/sideMeshes.ts): the editor writes them into
    *  the world edits */
@@ -68,18 +70,6 @@ export interface DrawnRoadsResult {
   rampSigns: Float32Array;
   /** the bridges (Clay's bridges module, with the roads they carry): their structure and their deck markings */
   bridges: { surfaces: GeomData | null; markings: GeomData | null; owners: Uint32Array; ownerIds: string[]; count: number; tris: number } | null;
-}
-
-/** each triangle's owner as an index into a list of ids */
-function ownerList(list: readonly string[], transfer: Transferable[]): { owners: Uint32Array; ownerIds: string[] } {
-  const ids = new Map<string, number>(), ownerIds: string[] = [], owners = new Uint32Array(list.length);
-  list.forEach((id, i) => {
-    let k = ids.get(id);
-    if (k === undefined) { k = ownerIds.length; ids.set(id, k); ownerIds.push(id); }
-    owners[i] = k;
-  });
-  transfer.push(owners.buffer);
-  return { owners, ownerIds };
 }
 
 /** the game's ground under three.js (x, z): the height every road vertex stands at (as the city's roads do) */
@@ -154,8 +144,7 @@ export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler,
   };
 }
 
-/** an edge as its carriageway was drawn: its frames trimmed at the junctions, and where they start along its road */
-interface Drawn { edge: RoadEdge; frames: readonly PathFrame[]; baseS: number }
+type Drawn = AnyDrawn<RoadEdge>;
 
 /** the props' batches (the batch's arrays may be views of a shared buffer: copy what is ours) */
 function propsOf(built: ReturnType<typeof buildRoadMeshesFromEntities>, transfer: Transferable[]): DrawnRoadsResult['props'] {
@@ -288,61 +277,12 @@ function speedRamps(edges: readonly Drawn[], raw: ReadonlyMap<string, EntityBase
       let seed = 2166136261;
       for (let i = 0; i < e.id.length; i++) seed = Math.imul(seed ^ e.id.charCodeAt(i), 16777619);
       // (its look as set in the editor: Ghana's usual where unset)
-      solid.append(K.drawn_ramp(g, ROAD_SURFACE_LIFT, x, y, tx, ty, Float64Array.of(r.high ?? 0, r.top ?? 0, r.slope ?? 0, r.across ?? 0), half, m,
+      solid.append(kernelMemory(), K.drawn_ramp(g, ROAD_SURFACE_LIFT, x, y, tx, ty, Float64Array.of(r.high ?? 0, r.top ?? 0, r.slope ?? 0, r.across ?? 0), half, m,
         p.surfaceHalfWidth, (seed + r.node * 7919) >>> 0, near));
       const o = new Float64Array(kernelMemory(), K.out_ptr(), K.out_len());
       // (the road's painted lines stop at it: markingDecals)
       boxes.push(x, y, tx, ty, o[0], o[1]);
       for (let k = 2; k < o.length; k++) signs.push(o[k]);
-    }
-  }
-}
-
-/** a small deterministic random stream (mulberry32) */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-
-/** the carriageways' own decals: manhole covers down the lanes, wheel ruts on laterite and gravel, and without road wear
- *  (Low, Medium) the patches and potholes the wear shader would draw (src/gen/roads.ts: the city's) */
-function carriagewayDecals(edges: readonly Drawn[], drape: GroundDrape, looks: (id: string) => RoadLook,
-  d: CityDecals, wear: boolean): void {
-  const ground = drape.sample, y = (x: number, z: number) => ground(x, z) + ROAD_SURFACE_LIFT + 0.02;
-  for (const { edge, frames, baseS } of edges) {
-    const look = looks(edge.entityId), p = edge.profile, len = pathLength(frames), sealed = isSealed(look.material);
-    let h = 2166136261;
-    for (let i = 0; i < edge.id.length; i++) h = Math.imul(h ^ edge.id.charCodeAt(i), 16777619);
-    const rand = rng((h ^ (look.seed * 7919)) >>> 0), lw = p.laneWidth, half = p.carriagewayHalfWidth;
-    const laneAt = (k: number) => -half + (k + 0.5) * (2 * half / Math.max(1, p.lanes));
-    if (sealed && look.manholes) {
-      for (let s = 8 + rand() * 40; s < len - 4; s += 70 * (0.8 + 0.4 * rand())) {
-        if (rand() > 0.55) continue;
-        const fr = frameAt(frames, s), t = laneAt(Math.floor(rand() * p.lanes)) + (rand() - 0.5) * 0.4 * lw;
-        const x = fr.x + fr.nx * t, z = fr.z + fr.nz * t;
-        d.blob(x, y(x, z), z, fr.tx, fr.tz, 0.36, 0.36, DK.manhole, 230, look.seed);
-      }
-    }
-    if (!sealed && look.ruts) {
-      // two wheel paths a lane, compacted and darker (DK.rut: across -1..1)
-      for (let k = 0; k < p.lanes; k++) for (const o of [-0.8, 0.8]) {
-        const t = laneAt(k) + o;
-        let prev: [number, number] | null = null;
-        for (const fr of frames) {
-          const ax = fr.x + fr.nx * (t - 0.28), az = fr.z + fr.nz * (t - 0.28), bx = fr.x + fr.nx * (t + 0.28), bz = fr.z + fr.nz * (t + 0.28);
-          const a = d.v(ax, y(ax, az), az, baseS + fr.s, -1, DK.rut, 255, look.seed, 0), b = d.v(bx, y(bx, bz), bz, baseS + fr.s, 1, DK.rut, 255, look.seed, 0);
-          if (prev) d.quadUp(prev[0], prev[1], b, a);
-          prev = [a, b];
-        }
-      }
-    }
-    if (!wear && sealed && look.wear > 0.05) {
-      for (let n = Math.round((len / 28) * look.wear * (0.6 + 0.8 * rand())); n > 0; n--) {
-        const s = 2 + rand() * Math.max(0, len - 4), fr = frameAt(frames, s), t = (rand() * 2 - 1) * Math.max(0, half - 0.8);
-        const x = fr.x + fr.nx * t, z = fr.z + fr.nz * t, hole = look.wear > 0.45 && rand() < 0.35;
-        if (hole) { const r = 0.25 + 0.35 * rand(); d.blob(x, y(x, z), z, fr.tx, fr.tz, r, r * (0.7 + 0.3 * rand()), DK.pothole, 230, look.seed); }
-        else d.blob(x, y(x, z) - 0.004, z, fr.tx, fr.tz, 0.6 + 1.0 * rand(), 0.4 + 0.6 * rand(), DK.patch, 200, Math.floor(rand() * 256));
-      }
     }
   }
 }

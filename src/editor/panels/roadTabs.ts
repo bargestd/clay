@@ -20,7 +20,8 @@ export interface RoadTabsOf {
   surface: Items;
   markings: Items;
   sides: { both: Items; l: Items; r: Items; note?: Items };
-  furniture: Items;
+  /** (a project's own road has none) */
+  furniture?: Items;
   /** what only this kind of road has, each a tab of its own */
   more?: (ReturnType<typeof tab> | false | null)[];
   /** the bands' colour (a bridge's road, set apart from the bridge's own) */
@@ -30,7 +31,7 @@ export interface RoadTabsOf {
 /** a road's pane */
 export function roadTabs(t: RoadTabsOf): Items {
   const band = (title: string, items: Items, key: string): Items => [group(title, items, { tone: 'selection', key, ...(t.hue ? { hue: t.hue } : {}) })];
-  const side = (id: string, label: string, title: string, items: Items) => tab(id, label, band(title, items, `side:${id}`), { title: `The road's ${title.toLowerCase()}: kerb, footway, drain` });
+  const side = (id: string, label: string, title: string, items: Items) => tab(id, label, band(title, items, `side:${id}`), { title: `The road's ${title.toLowerCase()}: kerb, footway${t.furniture ? ', drain' : ''}` });
   return [tabs(ROAD_TABS, [
     t.node && tab('node', 'Node', [t.node], { title: 'The node picked' }),
     tab('road', 'Road', band(t.name, t.road, 'road'), { title: 'What road it is: its class, lanes and width' }),
@@ -39,8 +40,8 @@ export function roadTabs(t: RoadTabsOf): Items {
     tab('sides', 'Sides', [
       ...(t.sides.note ?? []),
       tabs(SIDE_TABS, [side('both', 'Both', 'Both sides', t.sides.both), side('l', 'Left', 'Left side', t.sides.l), side('r', 'Right', 'Right side', t.sides.r)]),
-    ], { title: 'Its kerbs, footways and drains, both sides at once or one' }),
-    tab('furniture', 'Furniture', band('Street furniture', t.furniture, 'furniture'), { title: 'Street lights, trees, bus stops, speed ramps' }),
+    ], { title: `Its kerbs${t.furniture ? ', footways and drains' : ' and footways'}, both sides at once or one` }),
+    t.furniture && tab('furniture', 'Furniture', band('Street furniture', t.furniture, 'furniture'), { title: 'Street lights, trees, bus stops, speed ramps' }),
     ...(t.more ?? []),
   ])];
 }

@@ -8,11 +8,11 @@
 // car parks are taken from its surface mesh (convertClaySurfaces) and its painted lines from its marking mesh
 // (markingDecals); the kerbs, footways and verges are laid here, along the stations the road's sides work out
 // (src/roads/sideMeshes.ts). Worker code.
+import type { PathFrame } from '../vendor/roads/three/roadPath';
 import { dustEighths } from './cityLook';
 import type { BufferGeometry } from 'three';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { paverParams } from '../gen/roadKinds';
-import { kernelMemory } from '../gen/roadKernel';
 import { L, type Rgb } from '../gen/roadKinds';
 import type { BandStation } from '../vendor/roads/three/curbs';
 import { stationAt, stationPoint } from '../vendor/roads/three/curbs';
@@ -44,6 +44,24 @@ export class CitySolid {
     if (this.road) this.rd.push(a, b, c, d);
     return this.l.length - 1;
   }
+  /** the block paving from vertex `n` on laid one way (`way`: paverParams' first number): between two ways the blocks would be drawn out */
+  course(n: number, way: number): void { for (let i = n; i < this.l.length; i++) if (this.l[i] === L.pavers) this.c[i * 3] = way; }
+  /** the vertices from `n` on moved to or from a line they stand to the right of: `to` is how far out one is to be, from how far it is and where along
+   *  the line (a footway that narrows round a corner: src/roads/own/lay.ts). A corner's few dozen at a time */
+  pull(n: number, f: readonly PathFrame[], to: (out: number, s: number) => number): void {
+    for (let i = n * 3; i < this.p.length; i += 3) {
+      const x = this.p[i], z = this.p[i + 2];
+      let best = Infinity, bx = 0, bz = 0, s = 0;
+      for (let k = 1; k < f.length; k++) {
+        const a = f[k - 1], b = f[k], ux = b.x - a.x, uz = b.z - a.z, t = Math.min(1, Math.max(0, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1)));
+        const px = a.x + ux * t, pz = a.z + uz * t, d = Math.hypot(x - px, z - pz);
+        if (d < best) { best = d; bx = px; bz = pz; s = a.s + (b.s - a.s) * t; }
+      }
+      if (best < 0.01) continue;
+      const r = to(best, s) / best;
+      this.p[i] = bx + (x - bx) * r; this.p[i + 2] = bz + (z - bz) * r;
+    }
+  }
   tri(a: number, b: number, c: number): void { this.i.push(a, b, c); this.owners.push(this.owner); }
   /** a quad wound so its front faces up (+y), whatever order its corners came in */
   quadUp(a: number, b: number, c: number, d: number): void {
@@ -59,9 +77,9 @@ export class CitySolid {
     const fx = uy * vz - uz * vy, fz = ux * vy - uy * vx;
     if (fx * nx + fz * nz >= 0) { this.tri(a, b, c); this.tri(a, c, d); } else { this.tri(a, c, b); this.tri(a, d, c); }
   }
-  /** what a call of the roads' kernel made (src/gen/roadKernel.ts; `at`: where its spans lie), its triangles the owner's */
-  append(at: number): void {
-    const M = kernelMemory(), s = new Uint32Array(M, at, 14), nv = this.nv;
+  /** what a call of the roads' kernel made (src/gen/roadKernel.ts; `M`: its memory, `at`: where its spans lie), its triangles the owner's */
+  append(M: ArrayBuffer, at: number): void {
+    const s = new Uint32Array(M, at, 14), nv = this.nv;
     const all = (to: number[], a: ArrayLike<number>, add = 0) => { for (let k = 0; k < a.length; k++) to.push(a[k] + add); };
     all(this.p, new Float32Array(M, s[0], s[1])); all(this.l, new Uint8Array(M, s[2], s[3])); all(this.c, new Uint8Array(M, s[4], s[5]));
     if (this.road) for (let k = 0; k < 4 * s[11]; k++) this.rd.push(0);
@@ -380,7 +398,7 @@ function paintCode(r: number, g: number, b: number): number {
  * the paint stops (which of its points: on a speed ramp, src/workers/drawnRoads.ts), a triangle with a corner there left out,
  * so a dash goes whole.
  */
-export function markingDecals(d: CityDecals, g: BufferGeometry, roads: NearestRoad, looks: (id: string) => RoadLook,
+export function markingDecals(d: CityDecals, g: BufferGeometry, roads: Pick<NearestRoad, 'at'>, looks: (id: string) => RoadLook,
   off?: (points: Float32Array) => Uint8Array): void {
   const pos = g.getAttribute('position'), col = g.getAttribute('color'), idx = g.index;
   if (!pos || !idx) return;

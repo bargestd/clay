@@ -45,6 +45,8 @@ export function carry(to = resolve(import.meta.dirname, 'out/clay')) {
   for (const f of ['own', 'eden.bin', 'shrubs.bin']) cpSync(join(TREE, 'public/veg', f), join(to, 'public/veg', f), { recursive: true });
   // (the Cars pack: src/player/packs/cars.ts)
   cpSync(join(TREE, 'public/cars/own'), join(to, 'public/cars/own'), { recursive: true });
+  // (what its roads are made of: src/render/roadMaterial.ts loadRoadTextures)
+  for (const f of ['albedo', 'albedo_etc1s', 'normal', 'orm']) cpSync(join(TREE, `public/textures/roads_${f}.ktx2`), join(to, `public/textures/roads_${f}.ktx2`));
   // (the People pack: src/player/packs/people.ts; its files are not in the repository, tools/human/ownpack.mjs makes them)
   if (existsSync(join(TREE, 'public/people/own'))) cpSync(join(TREE, 'public/people/own'), join(to, 'public/people/own'), { recursive: true });
   // (what the library's own things are drawn with: src/render/kit/material.ts)

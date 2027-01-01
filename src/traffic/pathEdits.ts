@@ -60,6 +60,9 @@ export interface PathAdded {
   cross?: number[];
   wb?: [[number, number] | null, [number, number] | null];
   nocross?: number;
+  /** how a project's own road is seen (src/roads/own/road.ts says what each is until it is set): what it is made of and how it has aged
+   *  (src/roads/look.ts), its kerbs and footways (src/roads/sides.ts), its lines, its corners' radius (m). Nothing of it in the simulation */
+  look?: Record<string, unknown>; sides?: { l: unknown; r: unknown }; lines?: { centre?: 'dashed' | 'solid' | 'double' | 'none'; edges?: boolean }; corner?: number;
   /** its points from end to end (m, east and north): an end near a junction joins it, near a road's middle splits it */
   pts: [number, number][];
 }

@@ -129,7 +129,6 @@ fills them, keeps its lanes, gives way where roads cross, turns at corners and g
 `settings.traffic`), opened again, exported. Roads may cross, meet or close on themselves: they are cut and joined when they are laid.
 
 **Does not, yet**
-- **A road is a route and nothing more**: no asphalt, kerb or marking is drawn in the game (its lines show only while editing). `src/roads/drawn.ts` draws the city's and could become a pack.
 - **The car editor cannot be opened from a project**: it makes its models through the development server's packer, which a shipped Clay does not have, and another session is changing it now. So no cars of one's own; only the paint is.
 - Nobody is seen at the wheel; the motorbike is placed only, with no rider. Traffic drives on the right. The player cannot drive one. No horns or engine sounds.
 - On Low a lamp lights no ground.
@@ -154,6 +153,41 @@ Found on the way: on a small network, cars at a crossing could wait for each oth
 city's own field (`Quality.traffic`: 120, 220, 380, 600), so no new one. Download: 0.9 MB of models, 0.9 MB of wasm. Not measured: other hardware.
 
 **Looked at**: all six on the four presets from the front, back, sides, close, above and wheel height; the roads from straight above, slantwise and at eye level, by day, and by night on Low and High; the panes; the exported game.
+
+### The roads' surface (1 Jan 2027)
+
+**Works**: a road drawn in a project has asphalt (or another of the city's surfaces), kerbs, footways, lines, grates and manholes, and proper junctions: the kerb turns the corner at a radius of its own, the lines stop, the side road
+gets its stop bar. Properties has Road (width, speed, corners), Surface, Markings (middle line, edge lines, paint) and Sides (kerb, footway, paving, each side its own). Saved with the road in `world.json`
+(`paths.added[]`: `look`, `sides`, `lines`, `corner`, each only where something is set), opened again, exported. Tried on `playground/roads.html`; the check: `node tools/host/packscheck.mjs --only=cars`.
+
+**Reused**: the city's road mesher (`src/roads/cityMesh.ts`, `sideMeshes.ts`, `drawn.ts`), its materials, paint, decals and settings panes, made to take what they need instead of asking the city for it. **New**: `wasm/clay-roads`
+(the rounded line, where roads meet, the corners and the ground between them: the traffic drives by the same, `own.rs`), `src/roads/own/` and its worker, `src/editor/panels/ownRoad.ts` and `sideItems.tsx`.
+In a project the concrete and paving are without the city's laterite, damp and patches (`PLACE_CLEAN` in `roadMaterial.ts`, never set in the city).
+
+**The city is the same**: its road builder gives the same bytes before and after in six cases. Its shader is the same text once its switches are read. Not flown through again.
+
+**TypeScript left**: `src/roads/own/lay.ts` and the mesher it calls. It is the city's own; a second one in Rust would be a copy. It runs in a worker, when a road changes: 11 to 56 ms for up to seven streets.
+
+Perf: the roads' surface
+Scales with: the length of road drawn in the project (11,857 triangles for the playground's streets), in 5 draws whatever their number; nothing when no road is drawn.
+Frame, without -> with (the playground's streets, 1920x1080, uncapped, one pixel read back a frame, the fastest tenth of 50 frames, the middle of 6 rounds taken in turns, M3 Pro, other sessions busy, load 19 to 37):
+
+| | eye level | over a junction | looking away |
+|---|---|---|---|
+| Low | 3.2 -> 4.5 ms (+1.3) | 3.2 -> 4.8 (+1.6) | +0.2 |
+| Medium | 3.1 -> 4.4 (+1.3) | 3.0 -> 4.6 (+1.7) | +0.6 |
+| High | 3.0 -> 4.6 (+1.8) | 3.0 -> 5.2 (+2.1) | +0.3 |
+| Ultra | 1.8 -> 3.4 (+1.5) | 2.1 -> 4.3 (+2.3) | +0.2 |
+
+Main thread: under 0.001 ms a frame. Download, only with a road: 5.9 MB of textures, 13.4 on Ultra; an export carries both, 15.6 MB. Fields: the city's own (`drawnRoads` 1, 2, 2, 2; `roadWear` 0, 0, 1, 2; `groundDetail` 0, 1, 2, 2).
+Not measured: other hardware, a quiet machine, a project with kilometres of road, the city's benchmark flight.
+
+**Does not, yet**
+- Two junctions nearer than about 10 m run into each other. The inside of a very tight bend folds.
+- On High and Ultra the worn lanes stop in a faint straight edge where a junction's surface begins.
+- The paths people walk are not joined to the roads: no crossings, and people do not step up onto a footway.
+- **Now and then a car clips the corner of one parked in the road** (by 0.2 to 0.4 m; `owncheck`, which fails on it in its first case now, and did before in 2 of 6 others): a long one swings its tail back too soon after going round.
+  The rule is the city's too (`veh.rs`, `game.rs game_round`), so it is left as it was.
 
 ## People (1 Jan 2027)
 

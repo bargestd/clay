@@ -152,96 +152,33 @@ impl Sim {
     }
 }
 
-/// The roads drawn, cut where they cross and where one closes on itself, so that every crossing is a junction (edits.rs joins only a road's
-/// ends, for the city's roads pass over and under each other; a project's lie on its floor). `d` as `paths_edit` takes it
+/// The roads drawn as they run: rounded, and cut where they cross, join and close on themselves (wasm/clay-roads, which the roads' surface is
+/// laid with as well: src/roads/own), so that every crossing is a junction (edits.rs joins only a road's ends, for the city's roads pass over and
+/// under each other; a project's lie on its floor). `d` as `paths_edit` takes it
 pub(crate) fn cut(d: &[f32]) -> Vec<f32> {
-    /// an end this near a crossing is joined to the other road as it is (edits.rs JOIN_ROAD), and nothing is cut
-    const END: f32 = 2.5;
     const FIXED: usize = 14;
-    let mut out = Vec::with_capacity(d.len() * 2);
-    let mut roads: Vec<(usize, Vec<[f32; 2]>, Vec<f32>)> = Vec::new();   // (where its record starts, its points, how far along each is)
+    let mut at: Vec<usize> = Vec::new();   // (where each road's record starts)
+    let mut roads: Vec<clay_roads::net::Road> = Vec::new();
     let mut o = 0;
     while o + FIXED + 1 < d.len() && d[o] as u32 == crate::edits::OP_ADD {
         let nc = d[o + FIXED].max(0.0) as usize;
-        let at = o + FIXED + 1 + nc;
-        let np = d.get(at).map_or(0, |v| v.max(0.0) as usize);
-        if at + 1 + 2 * np > d.len() {
+        let p = o + FIXED + 1 + nc;
+        let np = d.get(p).map_or(0, |v| v.max(0.0) as usize);
+        if p + 1 + 2 * np > d.len() {
             break;
         }
-        let mut p: Vec<[f32; 2]> = d[at + 1..at + 1 + 2 * np].chunks_exact(2).map(|q| [q[0], q[1]]).collect();
-        p.dedup_by(|a, b| (a[0] - b[0]).hypot(a[1] - b[1]) < 0.05);
-        let mut l = vec![0.0f32; p.len()];
-        for k in 1..p.len() {
-            l[k] = l[k - 1] + (p[k][0] - p[k - 1][0]).hypot(p[k][1] - p[k - 1][1]);
-        }
-        roads.push((o, p, l));
-        o = at + 1 + 2 * np;
+        at.push(o);
+        // (as the records are read: one way each, a street's class, half of 6 m, where they say nothing)
+        let v = |k: usize, none: f32| if d[o + k].is_nan() { none } else { d[o + k] } as f64;
+        roads.push(clay_roads::net::Road { pts: d[p + 1..p + 1 + 2 * np].chunks_exact(2).map(|q| [q[0] as f64, q[1] as f64]).collect(), lf: v(1, 1.0), lb: v(2, 1.0), cls: v(3, 11.0), hw: v(4, 3.0),
+            ..Default::default() });
+        o = p + 1 + 2 * np;
     }
-    // ---- where they cross: each road's cuts, how far along it and the point
-    let mut cuts: Vec<Vec<(f32, [f32; 2])>> = vec![Vec::new(); roads.len()];
-    let segs: Vec<(usize, usize, [f32; 4])> = roads.iter().enumerate().flat_map(|(r, (_, p, _))| (1..p.len()).map(move |k| {
-        let (a, b) = (p[k - 1], p[k]);
-        (r, k, [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])
-    })).collect();
-    for (i, &(ra, ka, ba)) in segs.iter().enumerate() {
-        for &(rb, kb, bb) in &segs[i + 1..] {
-            if ba[2] < bb[0] || bb[2] < ba[0] || ba[3] < bb[1] || bb[3] < ba[1] || ra == rb && kb <= ka + 1 {
-                continue;
-            }
-            let (a, b, c, e) = (roads[ra].1[ka - 1], roads[ra].1[ka], roads[rb].1[kb - 1], roads[rb].1[kb]);
-            let (ux, uy, vx, vy) = (b[0] - a[0], b[1] - a[1], e[0] - c[0], e[1] - c[1]);
-            let w = ux * vy - uy * vx;
-            if w.abs() < 1e-6 {
-                continue;
-            }
-            let t = ((c[0] - a[0]) * vy - (c[1] - a[1]) * vx) / w;
-            let u = ((c[0] - a[0]) * uy - (c[1] - a[1]) * ux) / w;
-            if !(0.0..=1.0).contains(&t) || !(0.0..=1.0).contains(&u) {
-                continue;
-            }
-            let (sa, sb) = (roads[ra].2[ka - 1] + t * ux.hypot(uy), roads[rb].2[kb - 1] + u * vx.hypot(vy));
-            let (la, lb) = (roads[ra].2[roads[ra].2.len() - 1], roads[rb].2[roads[rb].2.len() - 1]);
-            if sa < END || sa > la - END || sb < END || sb > lb - END {
-                continue;
-            }
-            let p = [a[0] + t * ux, a[1] + t * uy];
-            cuts[ra].push((sa, p));
-            cuts[rb].push((sb, p));
-        }
-    }
-    // ---- each piece a record with its road's settings
-    for ((at, p, l), mut c) in roads.into_iter().zip(cuts) {
-        if p.len() < 2 {
-            continue;
-        }
-        c.sort_by(|a, b| a.0.total_cmp(&b.0));
-        c.dedup_by(|a, b| (a.0 - b.0).abs() < 0.5);
-        c.push((l[l.len() - 1], p[p.len() - 1]));
-        let mut k = 1;
-        let mut from = p[0];
-        for (s, end) in c {
-            let mut piece = vec![from];
-            while k < p.len() - 1 && l[k] < s - 0.05 {
-                piece.push(p[k]);
-                k += 1;
-            }
-            piece.push(end);
-            from = end;
-            // (a road that comes back to where it starts: two halves, for a section runs between two junctions)
-            let mut put = |q: &[[f32; 2]]| {
-                out.extend_from_slice(&d[at..at + FIXED]);
-                out.extend([0.0, q.len() as f32]);
-                out.extend(q.iter().flatten());
-            };
-            let (a, z) = (piece[0], piece[piece.len() - 1]);
-            if piece.len() > 3 && (a[0] - z[0]).hypot(a[1] - z[1]) < 0.75 {
-                let m = piece.len() / 2;
-                put(&piece[..=m]);
-                put(&piece[m..]);
-            } else {
-                put(&piece);
-            }
-        }
+    let mut out = Vec::with_capacity(d.len() * 2);
+    for e in clay_roads::net::net(&roads).edges {
+        out.extend_from_slice(&d[at[e.road]..at[e.road] + FIXED]);
+        out.extend([0.0, e.pts.len() as f32]);
+        out.extend(e.pts.iter().flatten().map(|&v| v as f32));
     }
     out.extend_from_slice(&d[o..]);
     out

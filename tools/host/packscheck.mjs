@@ -61,17 +61,23 @@ const PACKS = {
   },
   cars: {
     name: 'Cars', code: /^(cars|life|sim[.-]worker|accra_sim)[.-]/, big: /^(life|accra_sim)[.-]/, rows: ['g:own-cars', 'g:own-roads', 'traffic'],
-    // (a road drawn, one across it, a red pickup put down away from both, and the roads filled fuller)
+    // (a road drawn, one across it, a footway, other lines and a wider corner set on the first, a red pickup put down away from both, and the roads filled fuller)
     async set(page) {
       const S = (f, a) => page.evaluate(f, a), arm = (t) => S((t) => window.__accra.editor.store.getState().setTool(t), t);
       await S(() => window.__accra.editor.host.cam.set({ x: 0, y: 90, z: 100, yaw: 0, pitch: -0.75 })); await wait(400);
       for (const l of [[[300, 400], [1000, 400]], [[640, 250], [640, 640]]]) { await arm('carroad.draw'); for (const [x, y] of l) { await page.mouse.click(x, y); await wait(350); } await page.keyboard.press('Enter'); await wait(300); }
       await arm('place.car'); await page.mouse.click(820, 520); await wait(300); await arm('select');
-      await S(() => { const s = window.__accra.editor.store.getState(), of = (k) => Object.values(s.entities).find((e) => e.id.startsWith(k)), c = of('car:'), t = of('traffic'); s.updateEntity(c.id, { data: { ...c.data, car: 'pickup', colour: '#8a1c1c' } }); s.updateEntity(t.id, { data: { ...t.data, perKm: 30 } }); });
+      await S(() => { const s = window.__accra.editor.store.getState(), of = (k) => Object.values(s.entities).find((e) => e.id.startsWith(k)), c = of('car:'), t = of('traffic'); s.updateEntity(c.id, { data: { ...c.data, car: 'pickup', colour: '#8a1c1c' } }); s.updateEntity(t.id, { data: { ...t.data, perKm: 30 } });
+        const r = of('road:'); s.updateEntity(r.id, { data: { ...r.data, look: { material: 'concrete' }, sides: { l: { on: { curb: true, footway: true }, footway: { w: 2 } }, r: { on: { curb: true, footway: true }, footway: { w: 2 } } }, lines: { centre: 'solid', edges: true }, corner: 9 } }); });
+      // (and what a road is, in Properties: each of its tabs, and its middle line taken off the second one there)
+      const pick = (k) => S((k) => { const s = window.__accra.editor.store.getState(); s.select([Object.keys(s.entities).filter((e) => e.startsWith('road:'))[k]]); }, k);
+      await pick(0); for (const t of ['Surface', 'Sides', 'Markings', 'Road']) { await page.getByRole('tab', { name: t, exact: true }).click(); await wait(200); await shot(page, `cars-pane-${t.toLowerCase()}`); }
+      await pick(1); await page.getByRole('tab', { name: 'Markings', exact: true }).click(); await page.locator('select', { has: page.locator('option', { hasText: 'Two solid lines' }) }).first().selectOption({ label: 'None' }); await S(() => window.__accra.editor.store.getState().select([]));
     },
-    saved: (w) => w.cars?.length === 1 && w.cars[0].kind === 'pickup' && w.cars[0].colour === '#8a1c1c' && w.paths?.added?.length === 2 && w.settings.traffic?.perKm === 30,
-    inEditor: (page) => page.evaluate(() => CARS(window.__accra.editor.host.life())), inGame: (g) => g.evaluate(() => CARS(window.__clay.cars()?.life)),
-    right: (s) => !!s && s.ready && s.vehicles >= 4,
+    saved: (w) => w.cars?.length === 1 && w.cars[0].kind === 'pickup' && w.cars[0].colour === '#8a1c1c' && w.paths?.added?.length === 2 && w.paths.added.some((r) => r.lines?.centre === 'none') && w.settings.traffic?.perKm === 30 && ((r) => r.look.material === 'concrete' && r.sides.l.footway.w === 2 && r.lines.centre === 'solid' && r.corner === 9)(w.paths.added.find((r) => r.look) ?? { look: {}, sides: { l: { footway: {} } }, lines: {} }),
+    inEditor: (page) => page.evaluate(() => CARS(window.__accra.editor.host.life(), window.__accra.editor.host.scene)), inGame: (g) => g.evaluate(() => CARS(window.__clay.cars()?.life, window.__clay.scene)),
+    // (the roads are seen: their surface, their kerbs and footways, their paint)
+    right: (s) => !!s && s.ready && s.vehicles >= 4 && s.flat > 100 && s.kerbs > 200 && s.paint > 50,
   },
   people: {
     name: 'People', code: /^(people|accra_crowd|accra_human|rigWorker)[.-]/, big: /^(accra_human|accra_ladder)[.-]/, rows: ['g:own-people', 'g:own-walks', 'humans'], without: () => !existsSync(join(ROOT, 'public/people/own/human/human.json')) && 'the people\'s files are not in this copy (tools/human/ownpack.mjs makes them)',
@@ -96,7 +102,7 @@ const PACKS = {
 /** what of the Water pack a scene has (put into every page) */
 const WATER = `window.WATER = (scene) => { const l = scene.getObjectByName('lakes'); if (!l) return null; const n = l.children.map((o) => o.name); return { lakes: n.filter((k) => k.startsWith('lake:')).length, rivers: n.filter((k) => k.startsWith('river:')).length, basins: n.includes('basins'), sea: !!scene.getObjectByName('quay')?.visible, real: performance.getEntriesByType('resource').some((r) => /\\/(fountain|gpuocean)-/.test(r.name)) }; }`;
 /** what the Cars pack has: its simulation runs, and how many vehicles it has out, driven and placed */
-const CARS = `window.CARS = (l) => l && ({ ready: l.ready, vehicles: l.stats().vehicles, note: l.note });`;
+const CARS = `window.CARS = (l, scene) => { const n = (o) => (scene.getObjectByName(o)?.geometry.index?.count ?? 0) / 3; return l && { ready: l.ready, vehicles: l.stats().vehicles, note: l.note, flat: n('drawn_flat'), kerbs: n('drawn_kerbs'), paint: n('drawn_paint') }; };`;
 /** what the People pack has: who there is, who is made, and how far the walkers have gone since it was first asked (m) */
 const PEOPLE = `window.PEOPLE = (scene) => { const s = scene.getObjectByName('people')?.userData.stats(); if (!s) return null; const at = (window.PEOPLE0 ??= {}); let gone = 0; for (const p of s.people) { const o = (at[p.key] ??= { x: p.x, y: p.y, d: 0 }); o.d += Math.hypot(p.x - o.x, p.y - o.y); o.x = p.x; o.y = p.y; gone += o.d; } return { there: s.there, made: s.made, failed: s.failed, gone: Math.round(gone * 10) / 10 }; };`;
 /** what the Plants pack has drawn: the blocks held, the own trees' models, the draws of near trees */
@@ -109,7 +115,7 @@ try {
   await cp(join(ROOT, 'templates'), join(tmp, 'templates'), { recursive: true });
   for (const d of ['icons', 'clay', 'basis', 'water/own', 'cars/own', 'people/own']) if (existsSync(join(ROOT, 'public', d))) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
   await mkdir(join(tmp, 'public/veg')); await cp(join(ROOT, 'public/veg/own'), join(tmp, 'public/veg/own'), { recursive: true }); for (const f of ['eden.bin', 'shrubs.bin']) await cp(join(ROOT, 'public/veg', f), join(tmp, 'public/veg', f));
-  await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
+  await mkdir(join(tmp, 'public/textures')); for (const f of ['roads_albedo.ktx2', 'roads_albedo_etc1s.ktx2', 'roads_normal.ktx2', 'roads_orm.ktx2', 'props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
   host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--player=${process.env.CLAY_PLAYER ?? join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });

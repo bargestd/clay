@@ -38,7 +38,12 @@ import type { DropField } from '../gen/drops';
  *  look */
 export interface CitySides { flat: CitySolid; raised: CitySolid; decals: CityDecals; wear: boolean; looks: (id: string) => RoadLook;
   /** the dropped kerbs placed in the editor (src/gen/drops.ts), or null with none */
-  drops?: DropField | null }
+  drops?: DropField | null;
+  /** the road's surface over the ground (m; none: as Clay lays them) */
+  lift?: number }
+
+/** what of a road's piece its sides read: a network's edge, or a project's own (src/roads/own/lay.ts) */
+export interface SideEdge { readonly id: string; readonly entityId: string; readonly profile: Pick<RoadEdge['profile'], 'surfaceHalfWidth' | 'surfaceColor'> }
 
 /** a tree on a road's side, as a placed plant (local metres); `id` road:<road>:<edge>:<side>:<n> */
 export interface SideTree { id: string; x: number; y: number; sp: number; k: number; tone: number }
@@ -125,24 +130,25 @@ export function buildRoadSides(entities: readonly EntityBase[], network: RoadNet
 }
 
 /** a small deterministic random stream for an edge's side */
-const sideRng = (edge: RoadEdge, side: number, seed: number) => rng(hashOf(`${edge.id}:${side}:${seed}`));
+const sideRng = (edge: SideEdge, side: number, seed: number) => rng(hashOf(`${edge.id}:${side}:${seed}`));
 
 /**
  * The city's decals along one side of an edge: gully grates in front of a kerb that meets the road (every 26 m or
  * so, none in a bus bay), and where no kerb does, dust swept to the edge of a sealed road or spilling off an unsealed
  * one (src/gen/roads.ts: the city's grates and edge dust).
  */
-function sideDecals(edge: RoadEdge, frames: readonly PathFrame[], length: number, bays: readonly BusBay[], side: -1 | 1, spec: SideSpec, bands: readonly SideBand[],
+export function sideDecals(edge: SideEdge, frames: readonly PathFrame[], length: number, bays: readonly BusBay[], side: -1 | 1, spec: SideSpec, bands: readonly SideBand[],
   f: RoadFurnitureConfig, drape: GroundDrape, city: CitySides, baseS: number): void {
   const gutter = spec.curb.gutter;
   const look = city.looks(edge.entityId), ground = drape.sample, half = edge.profile.surfaceHalfWidth;
+  const LIFT = city.lift ?? ROAD_SURFACE_LIFT;
   const sealed = isSealed(look.material), curbFirst = bands[0]?.item === 'curb', rand = sideRng(edge, side, look.seed);
   if (curbFirst && sealed && look.grates) {
     for (let s = 6 + rand() * 20; s < length - 3; s += 26 * (0.8 + 0.4 * rand())) {
       if (bayDepthAt(s, bays, side, f.busStop.bayDepth) > 0.01) continue;
       const fr = frameAt(frames, s), L0 = half - (gutter ? 0.15 : 0.32);
       const x = fr.x + fr.nx * side * L0, z = fr.z + fr.nz * side * L0;
-      city.decals.blob(x, ground(x, z) + ROAD_SURFACE_LIFT + (gutter ? 0.03 : 0.02), z, fr.tx, fr.tz, 0.48, 0.24, DK.grate, 230, look.seed);
+      city.decals.blob(x, ground(x, z) + LIFT + (gutter ? 0.03 : 0.02), z, fr.tx, fr.tz, 0.48, 0.24, DK.grate, 230, look.seed);
     }
   }
   if (!curbFirst && look.dust) {
@@ -154,7 +160,7 @@ function sideDecals(edge: RoadEdge, frames: readonly PathFrame[], length: number
       if (bayDepthAt(fr.s, bays, side, f.busStop.bayDepth) > 0.01) { prev = null; continue; }
       const ex = fr.x + fr.nx * side * half, ez = fr.z + fr.nz * side * half;
       const iL = sealed ? half - 1.2 : half + 1.2, ix = fr.x + fr.nx * side * iL, iz = fr.z + fr.nz * side * iL;
-      const ey = ground(ex, ez) + (sealed ? ROAD_SURFACE_LIFT + 0.02 : 0.03), iy = ground(ix, iz) + (sealed ? ROAD_SURFACE_LIFT + 0.02 : 0.03);
+      const ey = ground(ex, ez) + (sealed ? LIFT + 0.02 : 0.03), iy = ground(ix, iz) + (sealed ? LIFT + 0.02 : 0.03);
       const a = city.decals.v(ex, ey, ez, baseS + fr.s, 0, DK.dust, fade, look.seed, sealed ? 0 : 1);
       const b = city.decals.v(ix, iy, iz, baseS + fr.s, 1, DK.dust, fade, look.seed, sealed ? 0 : 1);
       if (prev) city.decals.quadUp(prev[0], prev[1], b, a);
@@ -172,15 +178,17 @@ function claySurface(mb: MeshBuilder, m: CitySolid, layer: number, col: [number,
   for (let t = 0; t < mb.indices.length; t += 3) m.tri(base + mb.indices[t], base + mb.indices[t + 1], base + mb.indices[t + 2]);
 }
 
-/** one side of one edge */
-function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bays: readonly BusBay[], side: -1 | 1, key: 'l' | 'r', spec: SideSpec,
+/** one side of one edge (stations as far apart as the ground asks, `drape.step`; on ground with none to follow, Infinity, the line's own) */
+export function side1(edge: SideEdge, frames: readonly PathFrame[], length: number, bays: readonly BusBay[], side: -1 | 1, key: 'l' | 'r', spec: SideSpec,
   bands: readonly SideBand[], f: RoadFurnitureConfig, drape: GroundDrape, surfaces: MeshBuilder, budget: FurnitureBudget, out: SidesResult,
   city: CitySides | null, baseS: number): void {
-  const ground = drape.sample, half = edge.profile.surfaceHalfWidth, what = `sides of ${edge.id} (${key})`;
+  const ground = drape.sample, half = edge.profile.surfaceHalfWidth, what = `sides of ${edge.id} (${key})`, LIFT = city?.lift ?? ROAD_SURFACE_LIFT;
   // stations: the drape's step, and every bay's four corners on this side (so a taper's corner is not rounded off)
-  const count = stepsAcross(length, Math.max(1, drape.step), 'stations', what, budget);
   const ss: number[] = [];
-  for (let i = 0; i <= count; i++) ss.push((length * i) / Math.max(1, count));
+  if (Number.isFinite(drape.step)) {
+    const count = stepsAcross(length, Math.max(1, drape.step), 'stations', what, budget);
+    for (let i = 0; i <= count; i++) ss.push((length * i) / Math.max(1, count));
+  } else for (const fr of frames) ss.push(fr.s);
   for (const s of bayBreakStations(bays, side)) if (s > 1e-6 && s < length - 1e-6) ss.push(s);
   // and where the kerb passes a dropped kerb's breaks (its flush part, its tapers, its ramp's ends)
   const drops = city?.drops && !city.drops.empty ? city.drops : null;
@@ -202,14 +210,14 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
 
   for (const s of sList) {
     const fr = frameAt(frames, s), disp = bayDepthAt(s, bays, side, f.busStop.bayDepth), edgeL = half + disp;
-    const e = at(fr, side * edgeL), roadY = ground(e.x, e.z) + ROAD_SURFACE_LIFT;
+    const e = at(fr, side * edgeL), roadY = ground(e.x, e.z) + LIFT;
     edgeSt.push({ s, x: fr.x, z: fr.z, nx: fr.nx, nz: fr.nz, kerbLateral: side * edgeL, datumY: roadY, innerY: roadY, outerY: roadY, pavedWidth: 0 });
     let prevTop = roadY;
     bands.forEach((b, i) => {
       const iL = edgeL + b.from, oL = edgeL + b.to, ip = at(fr, side * iL), op = at(fr, side * oL);
       const gI = ground(ip.x, ip.z), gO = ground(op.x, op.z);
       let innerY = roadY + b.rise, outerY = innerY;
-      if (b.item === 'footway') outerY = Math.max(innerY, gO + ROAD_SURFACE_LIFT + b.rise);
+      if (b.item === 'footway') outerY = Math.max(innerY, gO + LIFT + b.rise);
       if (b.item === 'plants') { innerY = gI; outerY = gO; }
       st[i].push({ s, x: fr.x, z: fr.z, nx: fr.nx, nz: fr.nz, kerbLateral: side * iL, datumY: roadY, innerY, outerY, pavedWidth: oL - iL });
       // the step into this band: from what is before it (the road, or the band before) to its inner edge; a drain's top
@@ -287,7 +295,7 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
   // ---- the drain: along the middle of its band, at the road's height or the footway's (src/gen/drains.ts builds it)
   const db = bands.find((b) => b.item === 'drain');
   if (db && drainPts.length >= 2) {
-    out.drains.push({ id: `${edge.entityId}:${edge.id}:${key}`, road: `${edge.entityId}:${key}`, pts: thin(drainPts, 0.03), ...spec.drain, h: +(ROAD_SURFACE_LIFT + db.rise).toFixed(3) });
+    out.drains.push({ id: `${edge.entityId}:${edge.id}:${key}`, road: `${edge.entityId}:${key}`, pts: thin(drainPts, 0.03), ...spec.drain, h: +(LIFT + db.rise).toFixed(3) });
   }
   // ---- the trees: along the middle of their verge, kept off the bays and the junctions' ends
   const pb = bands.find((b) => b.item === 'plants');

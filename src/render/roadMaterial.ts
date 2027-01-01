@@ -770,6 +770,9 @@ const CONC_MAIN = /* glsl */ `
             // ---- another pour
             int lo = li == 3 ? 4 : 3;
             float ok = smoothstep(-0.1, 0.1, (n3 - (li == 4 ? 0.6 : li == 3 ? 0.52 : 0.64)) * 2.2 + (scanH - 0.5) * 0.35) * uTex;
+            #ifdef PLACE_CLEAN
+            ok = 0.0;
+            #endif
             if (ok > 0.003) {
               // (anti-tiled as the road's own scan: src/render/antiTile.ts)
               float oT = uTile[lo], oL = float(lo);
@@ -788,6 +791,9 @@ const CONC_MAIN = /* glsl */ `
             // ---- the weather on it
             float damp = smoothstep(0.58, 0.72, n1 * 0.5 + n2 * 0.5 - (scanH - 0.5) * 0.3) * (0.3 + 0.7 * age);
             float wash = smoothstep(0.54, 0.76, (1.0 - n1) * 0.45 + n3 * 0.2 + n2 * 0.35 - (scanH - 0.5) * 0.45) * (1.0 - damp);
+            #ifdef PLACE_CLEAN
+            damp *= 0.35; wash *= 0.25;
+            #endif
             float stain = smoothstep(0.6, 0.85, rnoise(q1 * 0.9 + 3.3) * 0.5 + n2 * 0.5) * 0.22 * f2 * (0.4 + 0.6 * age);
             float joint = 0.0, crack = 0.0, tyre = 0.0, slab = 0.5, edgeK = 0.0;
             float crackR = 1.0;   // how much of a crack's relief shows (a yard's network: none finer than a few pixels)
@@ -881,6 +887,9 @@ const STRUCT_MAIN = /* glsl */ `
           if ((!top || under) && !turf && !kerb && !tactile && !pav && !pitch && !riprap && !timber && (li == 3 || li == 4 || li == 8)) {
             vec3 wPs = vRel + uOrigin;
             vec4 cw = concWeather(under ? wPs.xz : vec2(abs(nW.x) > abs(nW.z) ? wPs.z : wPs.x, wPs.y), sPx, under);
+            #ifdef PLACE_CLEAN
+            cw *= vec4(0.25, 0.1, 1.0, 1.0);
+            #endif
             // (the runs dark grey-brown, the mould black-green, the washed streaks a little paler than the face, the
             // face's own cloudy tone; the years on all of it. Level 2's presets light a soffit by the sky's blue alone,
             // where the ground's own warm light would reach it: there it is dusted the laterite's tan, or it read
@@ -891,8 +900,13 @@ const STRUCT_MAIN = /* glsl */ `
             #else
             const vec3 soffit = vec3(0.66, 0.62, 0.56);
             #endif
+            #ifdef PLACE_CLEAN
+            const vec3 STRUCT_TONE = vec3(0.68, 0.68, 0.67);
+            #else
+            const vec3 STRUCT_TONE = vec3(0.68, 0.655, 0.61);
+            #endif
             wMul *= mix(vec3(1.0), vec3(0.45, 0.44, 0.4), cw.x * 0.9) * mix(vec3(1.0), vec3(0.4, 0.44, 0.38), cw.y * 0.8)
-              * (1.0 + 0.14 * cw.z) * (0.78 + 0.44 * cw.w) * (under ? soffit : vec3(0.68, 0.655, 0.61));
+              * (1.0 + 0.14 * cw.z) * (0.78 + 0.44 * cw.w) * (under ? soffit : STRUCT_TONE);
             rough = mix(rough, 0.95, max(cw.x, cw.y) * 0.6);
           }`;
 
@@ -1185,14 +1199,15 @@ const GRASS_MAIN = /* glsl */ `
 /** `wear`: Quality.roadWear (0 off, 1 road wear and kerbstones, 2 with close-range relief); `grass`: Quality.grass
  *  (0 the roads' grass on the laterite scan, 1 the terrain's grass, 2 with its grain and gusts: GRASS_MAIN); `relief`:
  *  Quality.dirtRelief, the steps the earth and gravel's relief takes through their height (0: none, no code); `stone`:
- *  Quality.stone, Quality.stoneRelief and the technique (src/surface/stone.ts ST_METHOD) */
-export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0, ground = 0, stone: [number, number, number] = [0, 0, 3], ballast = 0): THREE.MeshStandardMaterial {
+ *  Quality.stone, Quality.stoneRelief and the technique (src/surface/stone.ts ST_METHOD); `clean`: a place without the city's weather on its concrete
+ *  and paving (other pours, damp, laterite dust: a project's own roads, src/roads/own) */
+export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0, ground = 0, stone: [number, number, number] = [0, 0, 3], ballast = 0, clean = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
   const gc = grass > 0 ? canopy : 0;
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
   const [st, stRelief, stMethod] = stone[0] > 0 ? stone : [0, 0, 3];
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, BALLAST: ballast, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0, STONE: st, ST_RELIEF: stRelief, ST_METHOD: stMethod, CRACK_NET: u.uCrackNet.value ? 1 : 0 };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, BALLAST: ballast, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0, STONE: st, ST_RELIEF: stRelief, ST_METHOD: stMethod, CRACK_NET: u.uCrackNet.value ? 1 : 0, ...(clean && { PLACE_CLEAN: 1 }) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWind, grassDry, streetLightUniforms(shared), turfMask);
     wetPatch(sh, shared);
@@ -1775,6 +1790,9 @@ ${KERB_MAIN}
             float dust = smoothstep(0.45, 0.8, rnoise(wxz * 0.6 + 4.0)) * 0.5 + smoothstep(0.6, 0.9, rnoise(wxz * 3.1)) * 0.25;
             float grime = smoothstep(0.35, 0.85, rnoise(wxz * 0.22 + 9.0)) * 0.22 + smoothstep(0.55, 0.9, rnoise(wxz * 1.3 + 2.0)) * 0.12;
             vec3 dustCol = vec3(0.2, 0.12, 0.075);
+            #ifdef PLACE_CLEAN
+            dust *= 0.4; grime *= 0.6; dustCol = vec3(0.15, 0.14, 0.125);
+            #endif
             vec3 near = mix(brick * (1.0 - 0.22 * bevel) * (1.0 - 0.35 * chip), jointCol, joint * 0.9);
             near = mix(near, dustCol, (dust * 0.4 + chip * 0.3) * (1.0 - joint));
             near *= 1.0 - grime;
