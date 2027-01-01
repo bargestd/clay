@@ -1,13 +1,14 @@
-// What the editor works out about a script in JavaScript, without a browser (seconds): the count put in its loops changes nothing it does and stops
-// each kind that never ends; what it takes in; where it sets what it holds; what is kept of an old version, and put back in a new one.
+// What the editor works out about a script in JavaScript, without a browser (seconds): the count put in its loops (wasm/clay-guard; all
+// the packages' files in guardcheck) changes nothing it does and stops each kind that never ends; what it takes in; where it sets what it holds; what is kept of an old version, and put back in a new one.
 //   node tools/editor/keepcheck.mjs
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
 const R=resolve(import.meta.dirname,'../..'), out=mkdtempSync(join(tmpdir(),'clay-keep-')); process.on('exit',()=>rmSync(out,{recursive:true,force:true}));
 await build({ root:R, configFile:false, logLevel:'error', ssr:{ noExternal:true }, build:{ ssr:true, outDir:out, emptyOutDir:true, rollupOptions:{ input:{reads:`${R}/src/editor/code/reads.ts`,keep:`${R}/src/editor/scripts/keep.ts`} } } });
 const r=await import(out+'/reads.js'), k=await import(out+'/keep.js'); let bad=0; const ok=(c,w,x)=>{console.log(c?'ok  ':'FAIL',w,c?'':x);if(!c)bad++;};
+const count=await import(`${R}/src/wasm/guard/clay_guard.js`); count.initSync({ module:readFileSync(`${R}/src/wasm/guard/clay_guard_bg.wasm`) }); const guarded=(t)=>count.counted(r.withFiles(t,r.takesIn(t)??[],(f)=>f));
 let n=0; globalThis[Symbol.for('clay.loop')]=()=>{ if(++n>50) throw new Error('loop'); };
 const src=`let out=[];
 outer: for (let i=0;i<3;i++) { for (const j of [1,2]) { if (j==2) continue outer; out.push(i); } }
@@ -17,9 +18,9 @@ do { q++ } while (q<9);
 for (var z=0;z<4;z++); out.push(z); for (const a of [1]) for (const b of [2]) out.push(a+b)
 lab: while (true) { break lab }
 out.push(q);`;
-const g=r.guarded(src,(f)=>f); ok(g.split('\n').length===src.split('\n').length,'no line moved');
+const g=guarded(src); ok(g.split('\n').length===src.split('\n').length,'no line moved');
 ok(JSON.stringify(new Function(g+';return out')())===JSON.stringify(new Function(src+';return out')()),'the same done', g);
-for (const t of ['while(true);','for(;;){}','do{}while(1)','while(1) q=1','let i=0;for(;;)for(const a of [1])i++','while(1){try{for(;;);}catch(e){}}']) { n=0; let e=''; try { new Function('let q;'+r.guarded(t,(f)=>f).replace('const $clay','const $clay'))(); } catch(x){e=x.message;} ok(e==='loop',t,e); }
+for (const t of ['while(true);','for(;;){}','do{}while(1)','while(1) q=1','let i=0;for(;;)for(const a of [1])i++','while(1){try{for(;;);}catch(e){}}']) { n=0; let e=''; try { new Function('let q;'+guarded(t))(); } catch(x){e=x.message;} ok(e==='loop',t,e); }
 ok(r.takesIn("import a from './a.js'; export * from '../b.js'; import { Script } from 'clay/script'; import('./c.js')").map(x=>x.file).join()==='./a.js,../b.js,./c.js','what it takes in');
 const A=`const SPEED = 3, TWO = SPEED * 2;
 class Ball { x = 1; go() { this.x = 2; } }

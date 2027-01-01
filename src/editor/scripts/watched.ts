@@ -2,7 +2,6 @@
 // holds can be looked at, and how long each takes can be measured. Looking and measuring happen only while somebody asks; an exported
 // game has none of it, as nothing of this file is in it.
 import { type Going, Run, type ThingFace, thingOf } from '../../script/run';
-import { heldNoMore } from './guard';
 import { type Fields, fieldsOf, GIVEN, own, putBack } from './keep';
 
 type Own = Record<string, unknown>;
@@ -62,7 +61,6 @@ export class Watched extends Run {
   protected override broke(g: Going, e: unknown): void {
     if (this.going.get(g.key) !== g) return;
     super.broke(g, e);
-    heldNoMore();
     if (g === this.starting) return;
     const k = rust(g) ? this.last.get(g) : this.keep(g);
     if (k) this.held.set(g.key, k);

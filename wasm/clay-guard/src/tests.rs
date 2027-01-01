@@ -28,3 +28,13 @@ fn the_line_of_a_loop() {
     for (line, head) in [(3, 3), (4, 3), (6, 3), (8, 8), (12, 12), (16, 14), (99, 99)] { assert_eq!(lines::head(&t, line), head, "line {line}"); }
     assert_eq!(lines::bare("a /* /* b */ */ r#\"x\"y\"# 'q 'c' \"\\\"\" b"), "a               ".to_string() + &" ".repeat(8) + " 'q     " + "     b");
 }
+#[test]
+fn the_loops_of_a_script() {
+    let n = |t: &str| counted(t).map(|s| s.matches("&255)||").count());
+    for (t, k) in [("while(a)b()", 1), ("do{}while(a)", 1), ("for(;;);", 1), ("for(const a of b)c()", 1), ("for await(const a of b){}", 1), ("x.for(1);x?.while(2)", 0), ("x={while(a){},for:1,async*for(){}}", 0),
+        ("class A{while(a){for(;;);} static for(b){} c=1\nwhile(d){}}", 1), ("'for(;;)';`for(;;)${()=>{for(;;);}}while(1)`", 1), ("a=b/2;/for(;;)[/]/.test(c)/1", 0), ("if(a)/while(1)/.test(b)", 0), ("// for(;;)\n/* while(1) */", 0),
+        ("switch(a){case b?c:d:{while(1);}}", 1), ("x=a?{for(b){}}:{while(c){}}", 0), ("i++/2;while(1)i--", 1), ("for(let f=()=>{while(1);};;)g()", 2)] { assert_eq!(n(t), Some(k), "{t}"); }
+    for t in ["for(;;", "'a", "`${", "a)", "/* "] { assert_eq!(n(t), None, "{t}"); }
+    // (cut short anywhere: an answer, and never a fall)
+    let t = "class A{a(){for(const é of `x${{b:'c'}}`)/[/]\\//g.test(é?.for(1)??2)}} /* */ for(;;){}"; for i in 0..=t.len() { if t.is_char_boundary(i) { let _ = counted(&t[..i]); } }
+}

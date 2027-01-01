@@ -170,7 +170,11 @@ The **Time** tab says how long each script takes in a frame, JavaScript and Rust
 
 `console.log(this.thing.turn)` shows in the **Console** tab while it plays; click a line there to go to it.
 
-A script that goes wrong is stopped and the others go on. The Scripts window says what happened and in which line. A loop that never ends is stopped after three seconds, and its line said. That is only here: in a game you export it stops the whole page. A script in Rust built before this was added is stopped too, but its line is not known until it is saved again. To wait for something use `update` or `every`.
+A script that goes wrong is stopped and the others go on. The Scripts window says what happened and in which line. A loop that never ends is stopped after three seconds, and its line said; in a game you export, after ten, as a player's computer may be slower than yours. Its script stops and the game plays on.
+
+`while (true)` with a `break` is fine: only a loop that holds up the whole page for that long is stopped. Nothing is drawn and no key is heard until `update` returns, so what a loop waits for can never come while it runs. To wait for something use `update` or `every`. Work that takes seconds is better done a little each frame.
+
+A script in Rust built before this was added is stopped too, but its line is not known until it is saved again. A game exported before has no limit until it is exported again.
 
 ## In a team
 

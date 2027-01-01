@@ -21,12 +21,13 @@ const PACKS: [Pack; 5] = [
     Pack { id: "water", files: |w| if sea(w) { &["water/own"] } else { &[] }, used: |w| sea(w) || ["water", "rivers", "waterFeatures"].iter().any(|k| some(w, k)) },
     // (the trees' models, their pictures and the far trees'; a tree somebody made and planted nowhere is not anything of it)
     Pack { id: "plants", files: |_| &["veg/own", "veg/eden.bin", "veg/shrubs.bin"], used: planted },
-    // (the models, and the small lane graph a project's roads are laid over)
-    Pack { id: "cars", files: |_| &["cars/own"], used: |w| some(w, "cars") || w.get("paths").is_some_and(|p| some(p, "added")) },
+    // (the models, and the small lane graph a project's roads are laid over; what roads are made of, where there is one)
+    Pack { id: "cars", files: |w| if roads(w) { &["cars/own", "textures/roads_albedo.ktx2", "textures/roads_albedo_etc1s.ktx2", "textures/roads_normal.ktx2", "textures/roads_orm.ktx2"] } else { &["cars/own"] }, used: |w| some(w, "cars") || roads(w) },
     // (Adam's people, their clothes and motions: 118 MB, whoever is placed)
     Pack { id: "people", files: |_| &["people/own"], used: |w| some(w, "people") || some(w, "walks") },
 ];
 fn some(w: &J, key: &str) -> bool { w.get(key).and_then(J::list).is_some_and(|l| !l.is_empty()) }
+fn roads(w: &J) -> bool { w.get("paths").is_some_and(|p| some(p, "added")) }
 fn planted(w: &J) -> bool { matches!(w.get("blocks"), Some(J::Obj(b)) if b.iter().any(|(_, b)| b.get("plants").is_some_and(|p| some(p, "added")))) }
 fn sea(w: &J) -> bool { w.get("settings").and_then(|s| s.get("openSea")).and_then(|s| s.get("on")).is_some_and(|v| v.text() == "true") }
 /** a project's own pictures: its icon and what is shown while its game loads. The editor makes them so (src/editor/project/builds.tsx), and nothing else is taken */
@@ -150,7 +151,11 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
                 Some(b) => format!("{b}.wasm"),
                 None => n,
             };
-            if let Some(from) = below(project, &format!("scripts/{n}")) { o.copy(&from, &format!("{at}project/scripts/{n}"))?; }
+            let (Some(from), to) = (below(project, &format!("scripts/{n}")), format!("{at}project/scripts/{n}")) else { continue };
+            // (with a count in each loop, for the player to stop one that never ends: src/script/limit.ts. What cannot be read goes as it is)
+            let b = fs::read(&from).map_err(io_no(&from))?;
+            let counted = if n.ends_with(".wasm") { clay_guard::guard(&b).ok() } else { std::str::from_utf8(&b).ok().and_then(clay_guard::counted).map(String::into_bytes) };
+            o.write(&to, &counted.unwrap_or(b))?;
         }
     }
     Ok(name.into())
@@ -257,7 +262,7 @@ mod tests {
         put(root.join("public/basis/b.js"), "b"); put(root.join("public/clay/script.js"), "s"); put(root.join("public/clay/plugins.md"), "x");
         put(p.join("clay.project.json"), r#"{"clay":1,"name":"A <b>","engine":"0.1","block":500,"grid":[65,65],"targets":{"web":{}}}"#);
         put(p.join("world.json"), r#"{"v":1,"settings":{},"blocks":{},"landmarks":{},"assetFiles":[{"file":"m.glb"}]}"#);
-        for (f, s) in [("assets/m.glb", "m"), ("assets/unused.glb", "u"), ("scripts/spin.js", "k"), ("scripts/notes.txt", "n"), ("people.json", "keys"), ("backups/1.json", "old"), ("plugins/a.b/main.js", "pl")] { put(p.join(f), s); }
+        for (f, s) in [("assets/m.glb", "m"), ("assets/unused.glb", "u"), ("scripts/spin.js", "for (;;) k()"), ("scripts/odd.js", "for (;;"), ("scripts/notes.txt", "n"), ("people.json", "keys"), ("backups/1.json", "old"), ("plugins/a.b/main.js", "pl")] { put(p.join(f), s); }
         let from = Parts { player: player.clone(), root: root.clone(), shell: None, home: t.join("home") };
         let web = |p: &Path, _: &Path, _: &Path, s: Option<&J>| build("web", p, &from, s);
         assert_eq!(build("xbox", &p, &from, None).err().unwrap().0, 501); assert_eq!(build("mac", &p, &from, None).err().unwrap().0, 501);
@@ -267,8 +272,11 @@ mod tests {
         let mut l = vec![]; let mut dirs = vec![b.folder.clone()];
         while let Some(d) = dirs.pop() { for e in fs::read_dir(d).unwrap().flatten() { if e.path().is_dir() { dirs.push(e.path()); } else { l.push(e.path().strip_prefix(&b.folder).unwrap().to_string_lossy().replace('\\', "/")); } } }
         l.sort();
-        assert_eq!(l, ["assets/a.js", "basis/b.js", "clay-build.json", "clay/script.js", "icon.png", "index.html", "loading.jpg", "manifest.json", "project/assets/m.glb", "project/clay.project.json", "project/scripts/spin.js", "project/world.json"]);
+        assert_eq!(l, ["assets/a.js", "basis/b.js", "clay-build.json", "clay/script.js", "icon.png", "index.html", "loading.jpg", "manifest.json", "project/assets/m.glb", "project/clay.project.json", "project/scripts/odd.js", "project/scripts/spin.js", "project/world.json"]);
         assert_eq!(b.files, l.len());
+        // (a count in its loops; what cannot be read goes as it is)
+        let script = |n: &str| fs::read_to_string(b.folder.join("project/scripts").join(n)).unwrap();
+        assert!(script("spin.js").contains("clay.loop") && script("odd.js") == "for (;;");
         let page = fs::read_to_string(b.folder.join("index.html")).unwrap();
         assert!(page.starts_with("<title>A &lt;b&gt;</title><link rel=\"manifest\"") && page.ends_with("<img src=\"./loading.jpg\" alt=\"\"><b>A &lt;b&gt;</b>"));
         assert_eq!(json::parse(&fs::read_to_string(b.folder.join("manifest.json")).unwrap()).unwrap().get("name").and_then(J::str), Some("A <b>"));
@@ -280,6 +288,9 @@ mod tests {
         aim(&p, "packs", packs(&json::parse(r#"{"sky":{}}"#).unwrap()).ok().unwrap()).ok().unwrap();
         assert!(web(&p, &player, &root, None).is_ok() && b.folder.join("assets/s.js").is_file() && fs::read_to_string(b.folder.join("project/clay.project.json")).unwrap().contains("\"packs\":{\"sky\":{}}"));
         assert!(packs(&json::parse(r#"{"moon":{}}"#).unwrap()).is_err());
+        // (a road brings what roads are made of, a car alone does not)
+        let brings = |s: &str| { let w = json::parse(s).unwrap(); let c = PACKS.iter().find(|k| k.id == "cars").unwrap(); ((c.used)(&w), (c.files)(&w).iter().filter(|f| f.starts_with("textures/roads_")).count()) };
+        assert_eq!([brings("{}"), brings(r#"{"cars":[{}]}"#), brings(r#"{"paths":{"added":[{}]}}"#)], [(false, 0), (true, 0), (true, 4)]);
         // again, in its place (now with its own icon); never over a folder that is not ours; nothing half made left behind
         assert!(web(&p, &player, &root, None).is_ok()); assert_eq!(fs::read_to_string(b.folder.join("icon.png")).unwrap(), "own");
         fs::remove_file(p.join("assets/m.glb")).unwrap();

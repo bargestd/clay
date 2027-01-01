@@ -11,7 +11,7 @@ that never end. Notes and sources: `docs/research/script-editor/README.md`. For 
 | `src/editor/scripts/watched.ts` | The editor's `Run`: goes on with what was held, says what each holds, measures |
 | `src/editor/scripts/keep.ts` | What is kept of an old version, and what is put back. The rule is at its head |
 | `src/editor/scripts/guard.ts` | A count in each loop; and a file others take in (`./ease.js`) is taken up when it is saved, which it was not before |
-| `src/editor/code/reads.ts` | What is read out of a script's text: what it takes in, where it sets what, its loops |
+| `src/editor/code/reads.ts` | What is read out of a script's text: what it takes in, where it sets what |
 | `src/editor/code/live.ts`, `src/editor/scripts/values.tsx` | Values beside the code; the eye, Values, Time, and the list under Properties |
 | `src/editor/scripts/starters/` | The ready ones, each a file as it is made, and their list |
 
@@ -61,7 +61,16 @@ the clock and the three seconds of `guard.ts`, `Placed` for the line. An instruc
 three loops that never end, each told at its line, and looks that the exported module has no count. Cost: in the research notes; no difference
 on a real script that can be told from the noise. Draws and memory: none. TypeScript left: the hand-over (a table, an import), 20 lines.
 
+## Loops in exported games (later still)
+
+Kobina: "add it with the 10 second limit for both". `src/script/limit.ts` holds the clock for both, three seconds in the editor and ten in the
+player; `wasm/clay-guard/src/js.rs` (new) puts the count in JavaScript, for clay-host's export and in place of the editor's own; the one that was
+in `reads.ts` is gone. Found by the checks on the way: a loop in a `try` inside another loop was never left with one count for all loops (a turn
+after a stop asks again at once now), and the line said was that of the count itself (`placeOf` passes over it).
+
+Checks: `guardcheck` (every loop of every package's file), `loopcheck` (new: an exported game with one of each that never ends, and a slow one that
+does), `loopcheck --time` for the cost. TypeScript left: the clock, a table and a message, which are the browser's.
+
 ## Open
 
-- A loop that never ends still stops the page in an exported game.
 - A script in Rust keeps its values to itself.

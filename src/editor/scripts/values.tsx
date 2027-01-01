@@ -94,7 +94,7 @@ export function Times() {
             </button>
           ))}
           <div className="all" role="row"><span role="cell">All of them</span><i role="cell">{ms(all)}</i><i role="cell" /></div>
-          <p className="hint">A whole frame is {FRAME.toFixed(1)} ms at 120 a second, for the scripts and all else. In a game you export, JavaScript runs a little faster than here.</p>
+          <p className="hint">A whole frame is {FRAME.toFixed(1)} ms at 120 a second, for the scripts and all else.</p>
         </div>
       )}
     </div>

@@ -2,7 +2,7 @@
 name = "clay-guard"
 version = "0.1.0"
 edition = "2021"
-description = "A loop that never ends in a script in Rust, stopped: a count put in each loop of the module it was built to (the editor, src/editor/scripts/guard.ts), and the line each loop is on, noted in the module as it is built (clay-host)"
+description = "A loop that never ends in a script, stopped: a count put in each loop, of JavaScript in its text, of Rust in the module it was built to (the editor, src/editor/scripts/guard.ts, and every exported game, clay-host), and the line each loop is on, noted in the module as it is built (clay-host)"
 license = "MIT"
 publish = false
 

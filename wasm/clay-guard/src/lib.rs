@@ -1,8 +1,11 @@
 //! A script in Rust is built to a WebAssembly module, and that is what is read here. `guard` puts a count in each of its loops: every 256
 //! turns a function of the page's is called, which throws when the page has been held too long. `lined` is for the one that builds: it notes the
 //! line of each loop in a section of its own, `clay.loops`, and takes out all else the compiler said of lines and folders.
+//! A script in JavaScript has the same put in its text (`counted`).
 //! What is not known here (a newer instruction) is an error, and the module is then run as it was built.
+mod js;
 mod lines;
+pub use js::counted;
 
 /** what could not be read, and at which byte */
 pub type No = (&'static str, usize);
@@ -172,6 +175,9 @@ pub fn lined(b: &[u8], file: &str, text: &str) -> Yes<Vec<u8>> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(js_name = guard)]
 pub fn guard_js(b: &[u8]) -> Option<Vec<u8>> { guard(b).ok() }
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = counted)]
+pub fn counted_js(text: &str) -> Option<String> { counted(text) }
 
 #[cfg(test)]
 mod tests;

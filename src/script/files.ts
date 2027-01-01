@@ -55,7 +55,7 @@ export async function buildScript(file: string): Promise<{ ok: boolean; wrong: {
 export const dropScript = (file: string, onto: string): Promise<void> => dropText(at(file), onto);
 
 const propsOf = (o: unknown): Record<string, Prop> => Object.fromEntries(Object.entries((o ?? {}) as Record<string, Prop>).filter(([, p]) => p && TYPES.has(p.type)));
-/** how a script is brought in: as it is. The editor puts its own here, which stops a loop that never ends (src/editor/scripts/guard.ts). Of one in
+/** how a script is brought in: as it is. The editor puts its own here, with a count in each loop (src/editor/scripts/guard.ts; ./limit.ts). Of one in
  *  Rust: what it was built to, before it is run, and each that is made of it */
 export const bring: { js(file: string, url: string): Promise<{ m: Record<string, unknown>; text?: string }>; rust?(b: ArrayBuffer): Promise<BufferSource>; made?(of: WebAssembly.Exports): void } = { js: async (_, url) => ({ m: await import(/* @vite-ignore */ url) as Record<string, unknown> }) };
 const loaded = new Map<string, Promise<Loaded>>();
@@ -103,6 +103,7 @@ export function sayFrom(file: string, line: number, text: string): void { saying
 export function placeOf(e: unknown): { file: string; line: number } | null {
   if (e instanceof Placed) return e.line ? { file: e.file, line: e.line } : null;
   if (saying) return saying;
-  const m = /\/scripts\/([a-z0-9-]+\.js)[^\s:)]*:(\d+)/.exec(e instanceof Error ? e.stack ?? '' : '');
+  // (not where the count of its loops is asked, which is put before its first line: wasm/clay-guard)
+  const m = /\/scripts\/([a-z0-9-]+\.js)[^\s:)]*:(\d+)/.exec(e instanceof Error ? (e.stack ?? '').replace(/^\s*(at )?\$clay_*[ @].*$/gm, '') : '');
   return m && { file: m[1], line: +m[2] };
 }

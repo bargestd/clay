@@ -3,6 +3,7 @@
 // puts everything back. A script that throws is stopped, and the rest go on.
 import type { AssetPlace } from '../data/worldEdits';
 import { type Kind, type Loaded, type On, kindOf, loadScript, valuesOf } from './files';
+import { heldNoMore } from './limit';
 
 export interface LightNow { off?: boolean; power?: number; colour?: string }
 export interface Stage {
@@ -117,6 +118,7 @@ export class Run {
     if (this.going.get(g.key) !== g) return;
     this.going.delete(g.key);
     this.broken.set(g.key, `${g.loaded.n} ${g.said}`);
+    heldNoMore();
     this.s.bad(g.on.file, g.what, e);
   }
   private make(key: string, on: On, said: string, what: string, loaded: Loaded, kind: Kind, thing: Thing | null, block: Going['block']): Going {

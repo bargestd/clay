@@ -32,7 +32,7 @@ reads nothing of the project, and works for a project on somebody else's machine
 | ... and keeps what it held | [Unity](https://docs.unity3d.com/ru/2020.2/Manual/script-Serialization.html) | done, 1 Jan: the rule is in the guide |
 | What a script holds, shown while it plays | Unity, Godot | done, 1 Jan: beside the code, in Values, under Properties. Not a function's own variables |
 | Time each script takes | [Roblox](https://create.roblox.com/docs/studio/optimization/scriptprofiler) | done, 1 Jan: JavaScript and Rust |
-| A loop that never ends, stopped | | done, 1 Jan, in the editor, JavaScript and Rust |
+| A loop that never ends, stopped | | done, 1 Jan, JavaScript and Rust: after 3 s in the editor, 10 s in an exported game |
 | Ready-made scripts to start from | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/creating_script_templates.rst) | done, 1 Jan: eight and an empty one |
 | VS Code's colour schemes | | later, as asked |
 
@@ -61,14 +61,13 @@ is stopped with the line of its loop. Tried, in Node on this Mac (median of 11, 
 | 1,500 things and a sine | | 12% more |
 | 300 by 300 pairs | | 7% more |
 
-Counting down, or reading the clock every 1,024 turns, was no cheaper. So it is in the editor only: an exported game runs what was written.
-Turned down: running scripts in a worker that can be killed (every thing they touch would have to cross to it), and a parser of its own (the
-code box's reads JavaScript already).
+Counting down, or reading the clock every 1,024 turns, was no cheaper. Turned down: running scripts in a worker that can be killed (every thing they touch
+would have to cross to it). It was in the editor only at first; since later that day it is in exported games too (below).
 
 ## The same in Rust (1 Jan 2027)
 
 The count goes into the module a script was built to, as the editor brings it in (`wasm/clay-guard`, 32 KB, fetched with the first script in
-Rust). What is on the disk, and in an exported game, is as it was built. So it reaches every loop, those inside Rust's own library too.
+Rust). What is on the disk is as it was built. So it reaches every loop, those inside Rust's own library too.
 
 The line comes from the compiler's line table (`debuginfo=line-tables-only`). Tried: the code is the same size to the byte and the build no
 slower. clay-host notes one line for each loop in the module (`clay.loops`) and takes the table out: it is four times the script, and names folders.
@@ -78,6 +77,19 @@ next to nothing 78 and 82 ms; a module of 64 KB is made ready in under 2 ms.
 
 Turned down: fuel counted in the module alone (turns are not seconds), putting it in the source (Rust's own loops are not in it), and building
 twice, for the editor and for games.
+
+## In exported games too (1 Jan 2027)
+
+Kobina: "yes, add it with the 10 second limit for both". clay-host puts the count in as it exports, so a game made from the command line has
+it too. Ten seconds and not three: a player's computer may be far slower. The script is stopped, the game plays on.
+
+For JavaScript that needed a reader of its own in Rust (`wasm/clay-guard/src/js.rs`): CodeMirror's is not there when clay-host works alone,
+no parser in Rust was on this machine, and one carried in every game would be downloaded by every player. It only finds loops. Held against a
+whole parser (oxc, in Vite) on the 3,932 files of every package here: 10,900 loops, each counted, nothing else changed. A file it cannot read
+to its end goes out as it was written. The editor uses the same one now, so what is tried there is what is played.
+
+The cost in a game, M3 Pro, a busy machine, ms a frame, two runs each way: 1,500 things moved 0.40 and 0.30 as written, 0.40 and 0.40 with the
+count; a million turns of next to nothing 0.90 and 0.80, and 2.00 and 2.00. So about 1.1 ns a turn in JavaScript; in Rust none that can be told.
 
 ## Left open
 

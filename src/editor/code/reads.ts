@@ -1,6 +1,6 @@
 // What Clay looks up in a script in JavaScript, in the tree CodeMirror's own parser makes of it (no parser of ours): where a script sets what
-// it holds, what those start as, where its loops are and which files it takes in. Asked for by the values beside the code (./live.ts), by
-// what a saved script goes on with (../scripts/keep.ts) and by the guard against a loop that never ends (../scripts/guard.ts).
+// it holds, what those start as and which files it takes in. Asked for by the values beside the code (./live.ts), by
+// what a saved script goes on with (../scripts/keep.ts) and as a script is brought in (../scripts/guard.ts).
 import { javascriptLanguage } from '@codemirror/lang-javascript';
 
 type Tree = ReturnType<typeof javascriptLanguage.parser.parse>;
@@ -101,23 +101,8 @@ export function takesIn(text: string): { from: number; to: number; file: string 
   } });
   return odd ? null : out;
 }
-/** every loop counts its turns, and asks now and then if it has gone on for too long. No line is moved, so that a mistake is still said at its own */
-export function guarded(text: string, other: (file: string) => string): string {
-  const put: { at: number; to: number; text: string }[] = [], ask = 'if(!(++$k&255))$clay();';
-  for (const t of takesIn(text) ?? []) put.push({ at: t.from, to: t.to, text: JSON.stringify(other(t.file)) });
-  treeOf(text).iterate({ enter(r) {
-    if (r.name !== 'ForStatement' && r.name !== 'WhileStatement' && r.name !== 'DoStatement') return;
-    const n = r.node, body = r.name === 'DoStatement' ? n.firstChild!.nextSibling : n.lastChild;
-    // (half written: no body yet)
-    if (!body || n.getChild('⚠') || /Spec$|^ParenthesizedExpression$/.test(body.name)) return;
-    let out = n; while (out.parent?.name === 'LabeledStatement') out = out.parent;
-    put.push({ at: out.from, to: out.from, text: '{let $k=0;' });
-    if (body.name === 'Block') put.push({ at: body.from + 1, to: body.from + 1, text: ask });
-    else if (body.name === ';') put.push({ at: body.from, to: body.to, text: `{${ask}}` });
-    else put.push({ at: body.from, to: body.from, text: `{${ask}` }, { at: body.to, to: body.to, text: '}' });
-    put.push({ at: out.to, to: out.to, text: '}' });
-  } });
-  let s = 'const $clay=globalThis[Symbol.for("clay.loop")];', k = 0;
-  for (const p of put.map((x, i) => ({ ...x, i })).sort((a, b) => a.at - b.at || a.i - b.i)) { s += text.slice(k, p.at) + p.text; k = p.to; }
+/** the same text with other names for the files it takes in */
+export function withFiles(text: string, l: { from: number; to: number; file: string }[], other: (file: string) => string): string {
+  let s = '', k = 0; for (const t of l) { s += text.slice(k, t.from) + JSON.stringify(other(t.file)); k = t.to; }
   return s + text.slice(k);
 }

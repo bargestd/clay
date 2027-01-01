@@ -14,6 +14,7 @@ import { setDayNow, sunAt } from '../render/dayTime';
 import { FLOOR } from '../render/floor';
 import type { Picker } from '../render/picker';
 import { placeOf } from '../script/files';
+import { limitLoops } from '../script/limit';
 import { Run } from '../script/run';
 import { stageOn } from '../script/stage';
 import { measureView, viewRect } from '../ui/viewport';
@@ -76,6 +77,7 @@ async function start(): Promise<void> {
   step();
   let run: Run | null = null;
   if (placed && scripts) {
+    limitLoops(10);
     const named: AssetPlace[] = things.map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
     run = new Run(stageOn({ placed, lights: w.lights, lamps: w.lamps, camera, ground: (x, y) => terrain.heightAt(x, y), side: frame.chunk, things: () => named, floor: () => ground, hour: w.hour,
       say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
