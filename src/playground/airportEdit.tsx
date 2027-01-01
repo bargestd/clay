@@ -2,7 +2,7 @@
 // src/airport/edit.ts (the game's editor will call the same); this is its mouse, its keys and its panel.
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { properTurn } from '../editor/turnGizmo';
+import { properTurn } from '../ui/turnGizmo';
 import { HallEdits, sameThing, type Saved, type Thing } from '../airport/edit';
 import type { Hall } from '../airport/hall';
 import { button, buttons, group, note, row, section, slider, toggle, type Items } from '../editor/ui/panel/items';

@@ -12,7 +12,7 @@
 // the area, 5 road surfaces, Esc cancel / deselect, Delete remove.
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { properTurn } from '../editor/turnGizmo';
+import { properTurn } from './turnGizmo';
 import type { MouseNav } from '../camera/mouseNav';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Picker } from '../render/picker';
