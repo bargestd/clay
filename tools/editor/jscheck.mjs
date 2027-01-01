@@ -114,6 +114,7 @@ export default class Count extends Script {
     // under Properties
     await tab('Guide'); await page.locator('.fr-doc').first().click(); await pick('asset:one'); check(await until(async () => /n\s+\d+/.test(await page.locator('.sc-vals').last().innerText())), 'under Properties, for the picked thing'); await page.locator('.sc-vals:visible').last().scrollIntoViewIfNeeded(); await shot('properties');
     await Stop(); check(await until(async () => !(await page.locator('.sc-vals:visible').count())), 'Stop: no values left standing');
+    for (const id of ['asset:one', 'asset:two']) await put(id, undefined); // (the loop that never ends is on one of them still)
   }
 
   if (args.part !== 'live') {

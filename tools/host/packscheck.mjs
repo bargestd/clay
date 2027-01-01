@@ -110,7 +110,7 @@ try {
   for (const d of ['icons', 'clay', 'basis', 'water/own', 'cars/own', 'people/own']) if (existsSync(join(ROOT, 'public', d))) await cp(join(ROOT, 'public', d), join(tmp, 'public', d), { recursive: true });
   await mkdir(join(tmp, 'public/veg')); await cp(join(ROOT, 'public/veg/own'), join(tmp, 'public/veg/own'), { recursive: true }); for (const f of ['eden.bin', 'shrubs.bin']) await cp(join(ROOT, 'public/veg', f), join(tmp, 'public/veg', f));
   await mkdir(join(tmp, 'public/textures')); for (const f of ['props.json', 'props_albedo.ktx2', 'props_normal.ktx2', 'props_orm.ktx2']) await cp(join(ROOT, 'public/textures', f), join(tmp, 'public/textures', f));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, `--player=${join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--player=${process.env.CLAY_PLAYER ?? join(ROOT, 'dist-player')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
