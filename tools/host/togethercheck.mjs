@@ -25,7 +25,7 @@ const glb = () => {
 const tmp = await mkdtemp(join(tmpdir(), 'clay-together-')), P = join(tmp, 'projects/mine'), asset = (id, x, y) => ({ id, asset: 'imported/flag', x, y, dz: 0, turn: 0, scale: [1, 1, 1] });
 let host, there, browser, line;
 const run = async (more) => {
-  const h = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${join(ROOT, 'dist-editor')}`, ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const h = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { h.on('error', no); h.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); h.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   h.removeAllListeners('exit');
   return [h, base];

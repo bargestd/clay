@@ -59,12 +59,12 @@ function EditSwitches() {
   const tool = useEditor((s) => s.activeTool);
   return (
     <span className="gamectl">
-      {game().city && <><button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (G): the city's map of 500 m blocks, to name, lock, pick and isolate them"
+      {game().blocks && <><button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title={game().city ? "Blocks (G): the city's map of 500 m blocks, to name, lock, pick and isolate them" : "Blocks (G): a map of the blocks, to name, lock, pick and isolate them"}
         onClick={openBlocks}>
         <Icon name="blocks" size={13} /> Blocks
       </button>
       <button className={`status-tool-btn ${isolated.length ? 'on' : ''}`} disabled={!isolated.length && !blocks.length}
-        title={isolated.length ? `Show the whole city again (I) — ${isolated.length} block${isolated.length > 1 ? 's' : ''} isolated` : 'Isolate the picked blocks for editing (I)'}
+        title={isolated.length ? `Show ${game().blocks!.whole} again (I) — ${isolated.length} block${isolated.length > 1 ? 's' : ''} isolated` : 'Isolate the picked blocks for editing (I)'}
         onClick={() => (isolated.length ? showWholeCity() : isolate(blocks))}>
         <Icon name="isolate" size={13} />
       </button></>}

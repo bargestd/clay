@@ -14,7 +14,7 @@
 // keeping the selection box on a structure that is still being rebuilt.
 import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { menuContributions, type MenuHit, type MenuProbe } from '@sculptor/core/contextMenu';
+import { menuContributions, type MenuHit, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { decomposeFrames, parentWorldFrame } from '@sculptor/state/sceneGraph';
@@ -29,7 +29,9 @@ import { surfaceUnder } from './modules/surfaces';
 import { onFrame } from './frame';
 import { viewRect } from '../ui/viewport';
 import { blockAt, blocksInRect, clickBlock } from './modules/blocks';
-import { blockLabel, isLocked } from './blockMeta';
+import { blockCalled, blockLabel, blockSaid, heldBy, isLocked } from './blockMeta';
+import { blockSource } from './blockSource';
+import { inSight } from './inSight';
 import { surfaceClick } from './modules/roads';
 import { NODE, OUTLINE_MENU, drawCancel, drawClick, drawCount, drawFinish, drawToolFor, drawUndo, groundSegments, makeHandles, outlineOf, outlineUnder, pathLength, setHandles } from './draw';
 import { EDITOR_LINE, FatLine } from './fatLine';
@@ -48,16 +50,30 @@ const DOUBLE_MS = 1000;
  * its pavement, a pavement's over its kerb), and a click there picks what is there (Kobina, 5 Nov 2026: "you have to go
  * and select one that is far away first": the picked row's line took every click within 8 m of it).
  */
+/** the ground (m east, north) a thing placed in the world stands on; null: something else (a road, a setting) */
+function standsAt(h: MenuHit | MenuHitCandidate | null): [number, number] | null {
+  const e = h ? useEditor.getState().entities[h.entityId] : undefined;
+  if (!e || !['asset', 'light', 'car', 'person'].includes(e.kind)) return null;
+  const w = worldOf(e);
+  return [w.x, -w.z];
+}
+
 function pickHit(probe: MenuProbe): MenuHit | null {
   let best: MenuHit | null = null;
   for (const c of menuContributions()) {
     if (c.id === OUTLINE_MENU || !c.hitTest) continue;
     const h = c.hitTest(probe);
     if (!h) continue;
+    // (not drawn while other blocks are isolated)
+    const on = standsAt(h);
+    if (on && !inSight(...on)) continue;
     if (!best || h.specificity > best.specificity || (h.specificity === best.specificity && (h.distance ?? Infinity) < (best.distance ?? Infinity))) best = { ...h, source: c.id };
   }
   return best;
 }
+
+/** the tools a click picks with */
+const PICKS: ReadonlySet<string> = new Set(['select', 'move', 'rotate', 'scale', 'road.edit']);
 
 export class Interaction {
   private readonly tc: TransformControls;
@@ -453,13 +469,15 @@ export class Interaction {
     // (a tool that lays nodes on the ground takes the ground under the pointer's tip, the sea's surface over the sea, not
     // what stands there: the depth of a roof or a tree's crown put the node on the ground below it, metres from the
     // pointer; Kobina, 17 Oct 2026)
-    const at = drawToolFor(tool) ? this.groundHit(this.setRay(x, y), 0, true) : h.pick(x, y), atKey = at ? blockAt(at.x, -at.z) : null;
+    const at = drawToolFor(tool) ? this.groundHit(this.setRay(x, y), 0, true) : h.pick(x, y);
+    // (the block of the thing clicked, where a pick knows the ground alone: a project's. The ground behind a tall thing may be another's)
+    const on = blockSource().opens || strokeToolFor(tool) || !PICKS.has(tool) ? null : standsAt(pickHit(this.probe(x, y))), atKey = on ? blockAt(...on) : at ? blockAt(at.x, -at.z) : null;
     if (tool !== 'blocks' && atKey && (s.isolated.length ? !s.isolated.includes(atKey) : isLocked(atKey))) {
-      s.setStatus(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : `${blockLabel(atKey) || 'This block'} (${atKey}) is locked: unlock it in the Blocks window`);
+      s.setStatus(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : heldBy(atKey) ? `${blockCalled(atKey)}: ${heldBy(atKey)}` : `${blockLabel(atKey) || 'This block'} (${blockSaid(atKey)}) is locked: unlock it in the Blocks window`);
       if (!meta) s.select([]);
       return;
     }
-    if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale' || tool === 'road.edit') {
+    if (PICKS.has(tool)) {
       // (what was picked before a run of clicks on one spot: a double-click there may be meant for its outline)
       const now = t, b = this.before;
       if (!b || now - b.t > DOUBLE_MS || Math.hypot(x - b.x, y - b.y) >= CLICK_PX) this.before = { ids: s.selectedIds, t: now, x, y };

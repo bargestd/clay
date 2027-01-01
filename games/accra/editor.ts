@@ -2,6 +2,7 @@
 // editor knows none of them (src/editor/modules/index.ts); src/main.ts hands this over as it opens the editor, and a project that is not
 // the city has a list of its own (src/editor/blank/game.ts), so nothing of Accra is in it.
 import type { EditorGame } from '../../src/editor/game';
+import { cityBlocks } from './blocks';
 import { opens, pages, Windows } from './windows';
 import { startRoadLive } from '../../src/editor/roadLive';
 import { openAdam } from '../../src/editor/human/clay';
@@ -182,5 +183,5 @@ function register(): void {
   registerAccra(settingsModule(ambienceRow()));
 }
 
-export const accra: EditorGame = { name: 'City', place: 'the city', city: true, plays: true, tools: null, register, remove: blockRowsRemoved,
+export const accra: EditorGame = { name: 'City', place: 'the city', city: true, blocks: cityBlocks, plays: true, tools: null, register, remove: blockRowsRemoved,
   Windows, opens, pages, adam: openAdam };

@@ -2,6 +2,7 @@
 // src/editor/blank/game.ts). The editor asks this and never names a game: which rows there are, which tools make sense, what to call it.
 
 import type { ComponentType } from 'react';
+import type { BlockSource } from './blockSource';
 import type { BrowsePage } from './frame/browse';
 
 export interface EditorGame {
@@ -15,6 +16,8 @@ export interface EditorGame {
   plays: boolean;
   /** its things and blocks can have scripts, and Play runs them where it stands (src/editor/scripts) */
   scripts?: boolean;
+  /** its blocks, for the Blocks window and tool; none: it has neither */
+  blocks?: BlockSource;
   /** the tools it has (their ids; one of several kinds by its base), or null: every one there is */
   tools: ReadonlySet<string> | null;
   /** its rows, tools and panes put in (src/editor/accra.ts registerAccra), once */

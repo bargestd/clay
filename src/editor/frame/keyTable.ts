@@ -20,7 +20,7 @@ export const EVERYWHERE: Action[] = [
 ];
 export const CITY_ACTIONS: Action[] = [
   ...act('Getting about', [['find', 'Find any tool', '⌘K'], ['assets', 'Assets', ''], ['sounds', 'Sounds', '']]),
-  ...act('City', [['soundview', 'Show sound', '⇧L'], ['blocks', 'City blocks', 'G', '⇧G'], ['isolate', 'Isolate the picked blocks', 'I'], ['smaller', 'Smaller brush', '['], ['bigger', 'Bigger brush', ']']]),
+  ...act('City', [['soundview', 'Show sound', '⇧L'], ['blocks', 'Blocks', 'G', '⇧G'], ['isolate', 'Isolate the picked blocks', 'I'], ['smaller', 'Smaller brush', '['], ['bigger', 'Bigger brush', ']']]),
   ...act('Camera', [['orbit', 'Orbit', 'O', undefined, 'orbit'], ['pan', 'Pan', 'H', undefined, 'pan'], ['fly', 'Fly', '', undefined, 'fly']]),
 ];
 /** Blender's keys for the city's tools */
@@ -62,7 +62,7 @@ export const DOC_ACTIONS: Record<DocScope, Action[]> = {
       ['wire', 'Edges', 'W'], ['before', 'The character before', '←'], ['next', 'The next character', '→'], ['saveAs', 'Save as', '⇧⌘S']]),
     ...act('Camera', [['orbit', 'Orbit', 'O', undefined, 'orbit'], ['pan', 'Pan', 'H', undefined, 'pan']]),
   ],
-  blocks: act('City blocks', [['isolate', 'Isolate and edit', 'I', undefined, 'isolate'], ['in', 'Zoom in', '+', undefined, 'bm.zoomIn'], ['out', 'Zoom out', '−', undefined, 'bm.zoomOut'], ['close', 'Close', 'G', '⇧G']]),
+  blocks: act('Blocks', [['isolate', 'Isolate and edit', 'I', undefined, 'isolate'], ['in', 'Zoom in', '+', undefined, 'bm.zoomIn'], ['out', 'Zoom out', '−', undefined, 'bm.zoomOut'], ['close', 'Close', 'G', '⇧G']]),
   graph: [
     ...act('Nodes', [['add', 'Add a node', 'A', undefined, 'plus'], ['note', 'Comment box', 'C', undefined, 'gx.note'], ['all', 'Select all', '⌘A'], ['copy', 'Copy', '⌘C'], ['cut', 'Cut', '⌘X'], ['paste', 'Paste', '⌘V']]),
     ...act('Seeing it', [['fit', 'Fit', 'F']]),

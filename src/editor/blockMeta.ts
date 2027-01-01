@@ -1,50 +1,34 @@
-// A block's name and lock, kept with its edits in public/edits/world.json (`blocks["ci,cj"].label`, `.locked`). A
-// block without a name of its own goes by the nearest town, suburb or neighbourhood. A locked block cannot be isolated,
-// so nothing in it can be picked or changed until it is unlocked. Changes count as unsaved edits; Save writes them.
+// A block's name and lock, wherever its blocks come from (src/editor/blockSource.ts). A block without a name of its own goes by the place it
+// is in, where there is one. A locked block cannot be isolated, and nothing in it can be picked or changed until it is unlocked; one somebody
+// else holds is the same to everybody but them, with their name for the reason.
 import { useEditor } from '@sculptor/state/store';
-import { host } from './host';
-import { useTools } from './tools';
+import { blockSource, type BlockMark } from './blockSource';
 
-const parse = (k: string): [number, number] => { const [a, b] = k.split(',').map(Number); return [a, b]; };
-
-/** the nearest town, suburb or neighbourhood to a block's middle, within 2 km ('' when none) */
-const placeCache = new Map<string, string>();
-export function blockPlace(key: string): string {
-  let p = placeCache.get(key);
-  if (p !== undefined) return p;
-  const h = host(), [ci, cj] = parse(key), [x, y] = h.frame.chunkCentre(ci, cj);
-  let best = '', bd = 2000 * 2000;
-  for (const pl of h.places) {
-    if (pl.t > 1) continue;
-    const d = (pl.x - x) ** 2 + (pl.y - y) ** 2;
-    if (d < bd) { bd = d; best = pl.n; }
-  }
-  placeCache.set(key, best);
-  return best;
-}
-
-export const blockOwnLabel = (key: string): string => host().worldEdits.data.blocks[key]?.label ?? '';
+export const blockPlace = (key: string): string => blockSource().place(key);
+export const blockOwnLabel = (key: string): string => blockSource().own(key).label ?? '';
 /** what a block is called: its own name, else the place it is in */
 export const blockLabel = (key: string): string => blockOwnLabel(key) || blockPlace(key);
-export const isLocked = (key: string): boolean => host().worldEdits.data.blocks[key]?.locked === true;
+/** how its number is said, and it by name or by that */
+export const blockSaid = (key: string): string => blockSource().said(key);
+export const blockCalled = (key: string): string => blockLabel(key) || `Block ${blockSaid(key)}`;
+/** its own lock */
+export const ownLock = (key: string): boolean => blockSource().own(key).locked === true;
+/** who else has it ("Ama has it"), null: nobody */
+export const heldBy = (key: string): string | null => blockSource().held?.(key) ?? null;
+export const isLocked = (key: string): boolean => ownLock(key) || heldBy(key) !== null;
+/** why it cannot be touched, as the end of a sentence */
+export const lockWhy = (key: string): string => heldBy(key) ?? 'it is locked: unlock it in the Blocks window (G) first';
 
-/** name or lock a block (an empty name gives it back the place's) */
-export function setBlockMeta(key: string, patch: { label?: string; locked?: boolean }): void {
-  host().worldEdits.editBlock(key, (b) => {
-    if (patch.label !== undefined) { const l = patch.label.trim(); if (l) b.label = l; else delete b.label; }
-    if (patch.locked !== undefined) { if (patch.locked) b.locked = true; else delete b.locked; }
-  });
-  useEditor.setState((s) => ({ dirty: s.dirty + 1 }));
-  useTools.getState().set({ blocksVersion: useTools.getState().blocksVersion + 1 });
+/** name or lock blocks (an empty name gives them back the place's) */
+export function setBlocksMeta(keys: string[], patch: BlockMark, within = false): void {
+  blockSource().mark(keys, patch, within);
   // a locked block leaves isolation
   if (patch.locked) {
     const s = useEditor.getState();
-    if (s.isolated.includes(key)) s.isolate(s.isolated.filter((k) => k !== key));
+    if (s.isolated.some((k) => keys.includes(k))) s.isolate(s.isolated.filter((k) => !keys.includes(k)));
   }
 }
+export const setBlockMeta = (key: string, patch: BlockMark, within = false): void => setBlocksMeta([key], patch, within);
 
 /** the blocks that have a name or a lock of their own */
-export function namedOrLocked(): string[] {
-  const all = host().worldEdits.data.blocks;
-  return Object.keys(all).filter((k) => all[k].label || all[k].locked);
-}
+export const namedOrLocked = (): string[] => blockSource().marked();

@@ -455,6 +455,18 @@ export class PlacedAssets {
     this.drawn = n;
   }
 
+  /** all of them for one picture from far above (`f` draws it), however far each is from the camera, at the leanest level that is enough from `eye` */
+  fromAbove(eye: THREE.Vector3, f: () => void): void {
+    const on = this.batches.map((b) => (b.levels ? b.levels.shown : b.mesh!.visible)), show = (b: Batch, v: boolean): void => { if (b.levels) this.levels!.show(b.levels, v); else b.mesh!.visible = v; };
+    const was = this.levels?.from.clone();
+    this.levels?.pick(eye, true);
+    for (const b of this.batches) show(b, true);
+    try { f(); } finally {
+      this.batches.forEach((b, i) => show(b, on[i]));
+      if (was && was.x === was.x) this.levels!.pick(was, true);
+    }
+  }
+
   /** a placement moved on screen without building anything (the gizmo's drag): its one instance's matrix in each of
    *  its model's batches (found when it is first dragged) */
   moveLive(p: AssetPlace): void { this.moveAll([p]); }

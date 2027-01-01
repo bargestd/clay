@@ -14,20 +14,26 @@ import { assetsPanel } from '../panels/asset';
 import { lightPanel } from '../panels/lights';
 import { skyRow, sunRow } from '../panels/sky';
 import type { Items } from '../ui/panel/items';
+import { BlocksModal } from '../ui/BlocksModal';
+import { blockRowsRemoved, blocksModule } from '../modules/blocks';
+import { run } from '../frame/commands';
+import { blankBlocks, withMarks } from './blocks';
 import { floorRow } from './floor';
 import { PACK_IN } from './packs';
 
 const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = { assets: assetsPanel, lights: lightPanel };
-const TOOLS = new Set(['select', 'move', 'rotate', 'scale', 'zoom', 'place.light', 'place.asset']);
+const TOOLS = new Set(['select', 'move', 'rotate', 'scale', 'zoom', 'place.light', 'place.asset', 'blocks']);
 
 export const blankGame = (name: string, floor: Floor, packs: ReadonlySet<PackId>): EditorGame => ({
-  name, place: 'the world', city: false, plays: false, scripts: true, tools: new Set([...TOOLS, ...[...packs].flatMap((p) => PACK_IN[p].tools ?? [])]),
+  name, place: 'the world', city: false, blocks: blankBlocks(floor), plays: false, scripts: true, tools: new Set([...TOOLS, ...[...packs].flatMap((p) => PACK_IN[p].tools ?? [])]),
+  Windows: BlocksModal, opens: [{ id: 'blocks', label: 'Blocks', icon: 'blocks', at: 'blocks', run: () => run('blocks') }], remove: blockRowsRemoved,
   register() {
     setPanes(Object.assign({}, PANES, ...[...packs].map((p) => PACK_IN[p].panes)) as typeof PANES);
     registerAccra(modelsModule());
     registerAccra(settingsModule(skyRow()));
     registerAccra(settingsModule(sunRow()));
-    registerAccra(settingsModule(floorRow(floor)));
+    registerAccra(withMarks(settingsModule(floorRow(floor))));
+    registerAccra(blocksModule());
     registerAccra(assetsModule());
     registerAccra(lightsModule());
     for (const p of packs) PACK_IN[p].rows();

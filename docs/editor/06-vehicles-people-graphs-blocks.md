@@ -1064,6 +1064,7 @@ Moving or zooming with the wheel stops the map following the camera.
 
 | Camera bar | Key | Does |
 |---|---|---|
+| **The ground map** | | on at first: the ground under the grid. Off: the grid alone |
 | **Follow the camera** | | on at first: keeps the camera in the middle |
 | **Zoom out**, **Zoom in** | − + (with or without ⌘) | 4 to 120 m a pixel |
 | **The whole city** | | fits it all |
@@ -1108,6 +1109,32 @@ Messages: "Locked blocks cannot be isolated: unlock them first"; "n locked block
 ## 4.7 What Save writes
 
 A block's name and lock with its edits, in `blocks` of `public/edits/world.json`. The picks and the isolation are not saved there. The map's zoom and place start fresh each time.
+
+---
+
+## 4.8 In a project of its own
+
+The same window, called **Blocks**: **G**, the top bar's **+**, the status bar, or **Name, lock and isolate them** in the Floor's Properties. What a window shows and where its blocks come from are apart (`src/editor/blockSource.ts`): the city's are `games/accra/blocks.ts`, a project's `src/editor/blank/blocks.ts`. What differs from the city:
+
+| | |
+|---|---|
+| Blocks | the floor's, said by where they are from the middle one: "1,0" is one to the east |
+| The map | the project seen from above in the light of a plain day, drawn again when something changes and finer as the map comes closer. It opens on all of the blocks and does not follow the camera |
+| In place of Edits | how many things stand in it |
+| A plus beside the blocks | a click adds a block there |
+| **Take out** | the picked ones, when they are empty, unlocked and nobody else's. The last block stays |
+| Isolated | what is placed outside is neither drawn nor picked. Ground, water and roads stay, darkened |
+| Undo | takes back a name, a lock, and a block added or taken out |
+| Saved | `label` and `locked` in `blocks["i,j"]` of the project's `world.json` |
+
+Where people work on it together, and only then:
+
+- Each block held is in its holder's colour on the map, with their name. The list has a group **Claimed**, and Properties says **Whose**.
+- **Claim** takes the free ones among the picked blocks, **Let go** gives yours back. A right-click on a block, or **Change whose it is**, has the same choices as Share's page of blocks, by the same rules.
+- A block somebody else holds is as a locked one, for the reason that they have it: it is not isolated, named, locked or taken out, and nothing in it is picked. One that is isolated when somebody claims it leaves isolation.
+- Something new set down in it still asks its holder first, as before.
+
+`node tools/editor/blockscheck.mjs` goes through all of it, with two people.
 
 ---
 

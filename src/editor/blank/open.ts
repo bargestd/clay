@@ -9,6 +9,8 @@ import { Frame } from '../../geo/frame';
 import { canvasFor, floorOf, frameOf, packsIn, projectScene } from '../../player/scene';
 import { dayTime, setDayNow, sunAt } from '../../render/dayTime';
 import { EditStore } from '../../roads/edits';
+import type { PlacedCar } from '../../data/cars';
+import type { PlacedPerson } from '../../data/people';
 import type { PlantsPack } from '../../player/packs/plants';
 import type { EditorHost } from '../host';
 import { carsBy } from '../modules/ownCars';
@@ -16,6 +18,8 @@ import { adamFirst, peopleBy } from '../modules/ownPeople';
 import { grownBy } from '../modules/ownTrees';
 import { openBare } from './bare';
 import { blankGame } from './game';
+import { inSight, onSight, sightOf } from '../inSight';
+import { thingsBy } from './overhead';
 import { startRoom } from '../live/room';
 import { sync } from '../plugins/store';
 
@@ -43,11 +47,15 @@ export async function openOn(id: string, p: ProjectFile): Promise<void> {
   await openBare({
     q, frame, manifest, dataRoot, level: 0, floorAt: (x, y) => floor.at(x, y), shadows: true, worldEdits, cityEdits, game: blankGame(p.name, floor, packs), canvas: canvasFor(packs, q),
     async dress({ renderer, scene, camera, terrain, shared }) {
-      const w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data: () => worldEdits.data, packs });
+      const w = await projectScene({ renderer, scene, camera, terrain, frame, shared, q, floor, dataRoot, data: () => sightOf(worldEdits.data), packs });
       turn = { sun: w.sun, set: w.setSun };
-      if (w.cars) carsBy(w.cars);
-      if (w.people) peopleBy(w.people);
-      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => w.lights.join(d), own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }), ...(w.plants && plantsHost(w.plants)), ...(w.cars && { life: () => w.cars!.life }) }, frame: w.frame, draw: w.draw, resize: w.resize };
+      if (w.cars) { const c = w.cars; carsBy(Object.create(c, { cars: { value: (l?: readonly PlacedCar[]) => c.cars(l?.filter((p) => inSight(p.x, p.y))) } }) as typeof c); }
+      if (w.people) { const c = w.people; peopleBy(Object.create(c, { changed: { value: (l?: readonly PlacedPerson[]) => c.changed(l?.filter((p) => inSight(p.x, p.y))) } }) as typeof c); }
+      // (blocks isolated: what each of them draws is read again, with what stands outside left out)
+      const all = frame.detail;
+      w.lights.book.sight = inSight;
+      onSight(() => { w.lights.derive(); w.cars?.cars(); w.people?.changed(); w.plants?.changed(all[0], all[1], all[2] - 1, all[3] - 1); });
+      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => { thingsBy(d); d.now = (l) => l.filter((p) => inSight(p.x, p.y)); onSight(() => d.rebuild()); w.lights.join(d); }, own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }), ...(w.plants && plantsHost(w.plants)), ...(w.cars && { life: () => w.cars!.life }) }, frame: w.frame, draw: w.draw, resize: w.resize };
     },
   });
   // (the hour, laid a moment after the rows were read, would take the place of a sun set by hand)

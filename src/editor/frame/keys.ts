@@ -12,7 +12,7 @@ import { allTools, familyOf, toolInfo } from './tools';
 export type Preset = 'clay' | 'blender';
 /** where an action works: everywhere, in the city, in one of the other editors */
 export type Scope = 'all' | 'world' | DocScope;
-export const SCOPES: Record<Exclude<Scope, 'all'>, string> = { world: 'City', model: 'Model', vehicle: 'Vehicle', person: 'Person', blocks: 'City blocks', graph: 'Graph' };
+export const SCOPES: Record<Exclude<Scope, 'all'>, string> = { world: 'City', model: 'Model', vehicle: 'Vehicle', person: 'Person', blocks: 'Blocks', graph: 'Graph' };
 /** whether two places' keys can meet */
 export const near = (a: Scope, b: Scope): boolean => a === b || a === 'all' || b === 'all';
 

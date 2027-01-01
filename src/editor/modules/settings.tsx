@@ -88,6 +88,8 @@ export interface SettingsSpec {
   first?: (e: EntityBase) => Items;
   /** the sections shown on other rows' panes (the Sea's parts: src/editor/panels/seaPart.tsx), kept on this row */
   elsewhere?: readonly string[];
+  /** data kept on the row and saved elsewhere by whoever puts it there (the blocks' names on the Floor: src/editor/blank/blocks.ts) */
+  apart?: (k: string) => boolean;
 }
 
 /** the data keys that are not settings */
@@ -137,7 +139,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       { open: !spec.openGroups || spec.openGroups.includes(g), key: g, hint: spec.groupNotes?.[g]?.() || undefined });
     const bands = spec.bands ?? [{ title: spec.name, sections: groups }];
     const placed = new Set(bands.flatMap((b) => b.sections)), rest = groups.filter((g) => !placed.has(g) && !spec.elsewhere?.includes(g));
-    const stays = (k: string): boolean => META.has(k) || spec.fields.some((f) => f.k === k && f.made);
+    const stays = (k: string): boolean => META.has(k) || spec.apart?.(k) || spec.fields.some((f) => f.k === k && f.made);
     const changed = Object.keys(e.data).filter((k) => !stays(k));
     return [
       ...(spec.first?.(e) ?? []),
@@ -186,7 +188,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       const e = useEditor.getState().entities[spec.id];
       if (!e) return;
       const out: Record<string, SettingValue> = {};
-      for (const [k, v] of Object.entries(e.data)) if (!META.has(k)) out[k] = v as SettingValue;
+      for (const [k, v] of Object.entries(e.data)) if (!META.has(k) && !spec.apart?.(k)) out[k] = v as SettingValue;
       host().worldEdits.put('settings', spec.id, Object.keys(out).length ? out : undefined);
     },
     panel,

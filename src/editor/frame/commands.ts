@@ -52,9 +52,9 @@ const RUN: Record<string, () => void> = {
   pan: () => useEditor.getState().setCameraMode('pan'),
   fly: () => useEditor.getState().setCameraMode('fly'),
 };
-const CITY_ONLY = new Set(['blocks', 'isolate']), PLAYED = new Set(['sounds', 'soundview']);
+const ON_BLOCKS = new Set(['blocks', 'isolate']), PLAYED = new Set(['sounds', 'soundview']);
 /** whether it does anything here (a tool: one of those what is open has) */
-export const can = (at: string): boolean => (at.startsWith('tool:') ? added(at.slice(5)) : at in RUN && (game().city || !CITY_ONLY.has(at)) && (game().plays || !PLAYED.has(at)));
+export const can = (at: string): boolean => (at.startsWith('tool:') ? added(at.slice(5)) : at in RUN && (!!game().blocks || !ON_BLOCKS.has(at)) && (game().plays || !PLAYED.has(at)));
 export function run(at: string): void {
   if (!can(at)) return;
   if (at.startsWith('tool:')) { takeTool(at.slice(5)); return; }

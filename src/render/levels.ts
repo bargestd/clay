@@ -56,6 +56,8 @@ export class Levels {
   private send(l: Level, from: number, to = l.attrs.length): void {
     for (let s = from; s < to; s++) { const a = l.attrs[s]; if (a) { a.array.set(l.views[s]!); a.needsUpdate = true; } }
   }
+  /** where the eye was last said to be */
+  get from(): THREE.Vector3 { return this.eye; }
   /** the eye is at `eye` */
   pick(eye: THREE.Vector3, again = false): void {
     if (!again && eye.distanceToSquared(this.eye) < 0.25) return;

@@ -54,8 +54,10 @@ try {
   check(!tools.loose.length, `no tool of the city hangs loose${tools.loose.length ? `: ${tools.loose}` : ''}`);
   await page.getByRole('button', { name: 'Find any tool' }).click(); await page.keyboard.type('road'); await page.waitForTimeout(300);
   check(!/Road/.test(await page.locator('[role=listbox]').last().innerText().catch(() => '')), 'Find offers no roads'); await shot('find'); await press('Escape');
-  await press('g'); await page.waitForTimeout(200);
-  check(await page.evaluate(() => window.__accra.editor.store.getState().activeTool) === 'select', 'the key for city blocks does nothing');
+  // (Esc empties Find's field first, and then shuts it)
+  if (await page.evaluate(() => document.activeElement?.tagName === 'INPUT')) { await press('Escape'); await page.waitForTimeout(200); }
+  await press('g');
+  check(await until(async () => await page.locator('[role="region"][aria-label="Blocks"]').count() === 1, 4000), 'the key for blocks opens its own (tools/editor/blockscheck.mjs)'); await press('g'); await page.waitForTimeout(200);
   // the library, and one of its things on the floor
   await page.evaluate(async () => { (await import('/src/editor/frame/commands.ts')).run('assets'); });
   await page.waitForTimeout(800);

@@ -1,5 +1,5 @@
-// The city's blocks (G), a document of the editor's frame (src/editor/frame/DocShell.tsx, 26 Dec 2026): the map of the city
-// with its 500 m grid in the view, the blocks isolated, named, locked and edited in the list, the one picked in the dock,
+// The blocks (G) of the city, or of a project (src/editor/blockSource.ts says which, and what each has), a document of the editor's frame (src/editor/frame/DocShell.tsx, 26 Dec 2026): the map of the ground
+// with its grid in the view, the blocks isolated, named, locked and edited in the list, the one picked in the dock,
 // the tools for the picks at the view's top left and the map's own at its top right. Pick blocks on the map, name them,
 // lock them, and isolate them for editing (which closes it and flies there). + and − zoom the map; Esc, G or its tab's
 // close shut it and give back the tool that was in hand (src/editor/blocksWindow.ts).
@@ -16,17 +16,25 @@ import { layoutOf } from '../frame/dock';
 import { frameTakes, useDoc } from '../frame/docs';
 import { docKey } from '../frame/docKeys';
 import { Palette, type PItem, type PTool } from '../frame/Toolbox';
-import { BlockMap, blockEditsLine, type BlockMapApi } from './BlockMap';
-import { blockLabel, blockOwnLabel, blockPlace, isLocked, namedOrLocked, setBlockMeta } from '../blockMeta';
-import { makeKit, showTab } from './dockFloat';
+import { BlockMap, type BlockMapApi } from './BlockMap';
+import { blockCalled, blockLabel, blockOwnLabel, blockPlace, blockSaid, heldBy, isLocked, namedOrLocked, ownLock, setBlockMeta, setBlocksMeta } from '../blockMeta';
+import { blockSource } from '../blockSource';
+import { DRAWN, drawn } from '../frame/drawn';
+import { Btn } from '@sculptor/ui/controls';
+import { registerIcon } from '@sculptor/ui/icons';
+import { makeKit, menuAt, showTab } from './dockFloat';
 import { Panel } from './panel/Panel';
-import { custom, group, note, row, toggle, type Items } from './panel/items';
+import { button, custom, group, note, row, toggle, type Items } from './panel/items';
+
+registerIcon('bm.ground', drawn(DRAWN.groundmap));
+registerIcon('bm.out', drawn(DRAWN.blockout));
+registerIcon('bm.mine', drawn(DRAWN.blockmine));
 
 const kit = makeKit('blocks', layoutOf([[['details'], 'details']]));
 export function BlocksModal() {
   const open = useTools((s) => s.blocksOpen);
   const editing = useEditor((s) => s.editing);
-  const front = useDoc('blocks', open ? { title: 'City blocks', icon: 'blocks', kit, close } : null);
+  const front = useDoc('blocks', open ? { title: blockSource().title, icon: 'blocks', kit, close } : null);
   // (the game held still under it: src/editor/hold.ts)
   useHoldGame('blocks', open && editing && front);
   if (!open || !editing) return null;
@@ -35,6 +43,8 @@ export function BlocksModal() {
 
 const close = () => closeBlocks();
 const ZOOM_STEP = 1.4;
+/** the ground drawn under the grid: as it was left */
+let groundOn = true;
 
 function Blocks({ front }: { front: boolean }) {
   const blocks = useEditor((s) => s.blocks);
@@ -42,7 +52,10 @@ function Blocks({ front }: { front: boolean }) {
   useEditor((s) => s.dirty);
   useTools((s) => s.blocksVersion);
   const api = useRef<BlockMapApi | null>(null);
-  const [follow, setFollow] = useState(true);
+  const src = blockSource(), shape = src.shape, claims = src.claims?.on() ? src.claims : undefined;
+  // (a project is a few blocks: it opens on all of them, and stays there)
+  const [follow, setFollow] = useState(!shape);
+  const [ground, setGround] = useState(groundOn);
   const [hover, setHover] = useState<string | null>(null);
   const isolateRef = useRef(() => {});
   const s = useEditor.getState();
@@ -57,7 +70,8 @@ function Blocks({ front }: { front: boolean }) {
       const e = docKey('blocks', e0);
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.altKey) return;
+      // (a menu open over the window has the keys: Esc shuts it alone)
+      if (e.altKey || document.querySelector('[role="menu"]')) return;
       const zin = e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+' || e.key === '=';
       const zout = e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-' || e.key === '_';
       if (zin || zout) {
@@ -71,7 +85,7 @@ function Blocks({ front }: { front: boolean }) {
       if (k === 'escape' || k === 'g') {
         e.preventDefault();
         close();
-      } else if (k === 'i' && s.blocks.length) {
+      } else if (k === 'i' && useEditor.getState().blocks.length) {
         e.preventDefault();
         isolateRef.current();
       }
@@ -82,7 +96,7 @@ function Blocks({ front }: { front: boolean }) {
 
   const isolateNow = (keys: string[]) => {
     const ok = keys.filter((k) => !isLocked(k));
-    if (!ok.length) { s.setStatus('Locked blocks cannot be isolated: unlock them first'); return; }
+    if (!ok.length) { s.setStatus(keys.map(heldBy).find(Boolean) ?? 'Locked blocks cannot be isolated: unlock them first'); return; }
     if (ok.length < keys.length) s.setStatus(`${keys.length - ok.length} locked block${keys.length - ok.length > 1 ? 's' : ''} left out`);
     s.setBlocks(ok);
     s.isolate(ok);
@@ -105,68 +119,81 @@ function Blocks({ front }: { front: boolean }) {
 
   const one = blocks.length === 1 ? blocks[0] : null;
   const lockedN = blocks.filter(isLocked).length, allLocked = blocks.length > 0 && lockedN === blocks.length;
+  const ours = blocks.filter((k) => !heldBy(k)), allOwn = ours.length > 0 && ours.every(ownLock);
   const toggleFollow = useCallback(() => setFollow((f) => !f), []);
-  const f = host().frame;
 
   const n = blocks.length, them = n === 1 ? 'the block' : `all ${n}`, first = n ? undefined : 'pick blocks on the map first';
   const T = (id: string, name: string, icon: string, run: () => void, x: Partial<PTool> = {}): PTool => ({ id, name, icon, on: false, run, ...x });
+  const freeN = claims ? blocks.filter((k) => !claims.of(k)).length : 0, mineAll = !!claims && n > 0 && blocks.every((k) => claims.of(k)?.mine);
+  const takeOut = () => { const no = shape!.take(blocks); s.setStatus(no ?? `${n === 1 ? 'The block is' : `${n} blocks are`} taken out`); };
   const tools: PItem[] = [
     T('name', 'Name', 'bm.name', () => { showTab('details', false, kit); setTimeout(() => document.querySelector<HTMLInputElement>('.bm-name')?.select(), 60); }, { off: one ? undefined : 'pick one block first' }),
-    T('lock', allLocked ? 'Unlock' : 'Lock', allLocked ? 'bm.unlock' : 'bm.lock', () => blocks.forEach((k) => setBlockMeta(k, { locked: !allLocked })),
-      { on: allLocked, off: first, hint: n ? `${allLocked ? 'Unlock' : 'Lock'} ${them}: a locked block cannot be isolated or edited` : undefined }),
-    T('isolate', 'Isolate and edit', 'isolate', () => isolateNow(blocks), { key: 'I', off: first ?? (allLocked ? 'the picked blocks are locked' : undefined), hint: `${n - lockedN} block${n - lockedN === 1 ? '' : 's'}: the map closes and the camera flies there` }),
+    T('lock', allOwn ? 'Unlock' : 'Lock', allOwn ? 'bm.unlock' : 'bm.lock', () => setBlocksMeta(ours, { locked: !allOwn }),
+      { on: allOwn, off: first ?? (ours.length ? undefined : heldBy(blocks[0])!), hint: n ? `${allOwn ? 'Unlock' : 'Lock'} ${them}: a locked block cannot be isolated or edited` : undefined }),
+    T('isolate', 'Isolate and edit', 'isolate', () => isolateNow(blocks), { key: 'I', off: first ?? (allLocked ? heldBy(blocks[0]) ?? 'the picked blocks are locked' : undefined), hint: `${n - lockedN} block${n - lockedN === 1 ? '' : 's'}: the map closes and the camera flies there` }),
     T('fly', 'Fly there', 'bm.fly', () => flyThere(blocks), { off: first }),
     null,
     T('here', 'Pick the block under the camera', 'bm.here', here),
     T('view', 'Pick blocks in the view', 'bm.view', () => closeBlocks(true), { hint: 'The map closes and the Blocks tool stays in hand' }),
     T('clear', 'Clear the picks', 'bm.clear', () => s.setBlocks([]), { off: first }),
-    T('all', 'Show the whole city', 'bm.all', () => s.showWholeCity(), { off: isolated.length ? undefined : 'nothing is isolated', hint: `${isolated.length} isolated` }),
+    T('all', `Show ${src.whole}`, 'bm.all', () => s.showWholeCity(), { off: isolated.length ? undefined : 'nothing is isolated', hint: `${isolated.length} isolated` }),
+    ...(claims ? [T('claim', mineAll ? 'Let go' : 'Claim', 'bm.mine', () => (mineAll ? claims.release(blocks) : claims.claim(blocks)), { on: mineAll, off: first ?? (mineAll || freeN ? undefined : heldBy(blocks.find(heldBy) ?? '') ?? 'they are yours'),
+      hint: mineAll ? 'They are yours: others can have them' : 'The free ones among them become yours to work in' })] : []),
+    ...(shape ? [T('out', `Take out ${n > 1 ? 'the blocks' : 'the block'}`, 'bm.out', takeOut, { off: first, hint: 'Empty ones only. A plus on the map adds one' })] : []),
   ];
   const camera: PTool[] = [
+    T('ground', 'The ground map', 'bm.ground', () => setGround(groundOn = !ground), { on: ground, hint: ground ? 'Off: the grid alone' : 'On: the ground under the grid' }),
     T('follow', 'Follow the camera', 'bm.follow', toggleFollow, { on: follow, hint: 'Keep it in the middle of the map' }),
     T('out', 'Zoom out', 'bm.zoomOut', () => api.current?.zoom(ZOOM_STEP), { key: '−' }),
     T('in', 'Zoom in', 'bm.zoomIn', () => api.current?.zoom(1 / ZOOM_STEP), { key: '+' }),
-    T('whole', 'The whole city', 'bm.city', () => api.current?.fit()),
+    T('whole', src.whole[0].toUpperCase() + src.whole.slice(1), 'bm.city', () => api.current?.fit()),
   ];
   const items: Items = [
-    one ? group(blockLabel(one) || `Block ${one}`, [
+    one ? group(blockCalled(one), [
       custom('name', () => <NameField key={one} block={one} />),
-      row('Block', one),
-      toggle('Locked', isLocked(one), (v) => setBlockMeta(one, { locked: v }), { hint: 'A locked block cannot be isolated or edited' }),
+      row('Block', blockSaid(one)),
+      heldBy(one) ? row('Locked', heldBy(one)) : toggle('Locked', ownLock(one), (v) => setBlockMeta(one, { locked: v }), { hint: 'A locked block cannot be isolated or edited' }),
+      claims && row('Whose', whose(one)),
       row('Isolated', isolated.includes(one) ? 'Yes' : 'No'),
-      row('Edits', blockEditsLine(one) || 'None'),
-    ], { tone: 'selection', key: 'block' }) : n ? group(`${n} blocks picked`, [row('Locked', String(lockedN)), custom('picks', () => <List keys={blocks} onPick={pick} />)], { tone: 'selection', key: 'blocks' })
+      row(src.words.edits, src.edits(one) || (shape ? 'Nothing' : 'None')),
+      claims && custom('whose', () => <div className="blk-whose"><Btn onClick={() => { const r = document.querySelector('.blk-whose')!.getBoundingClientRect(); menuAt([{ id: 'held', label: blockCalled(one), items: claims.menu(one) }], { x: r.left, y: r.bottom + 2 }); }}>Change whose it is</Btn></div>),
+      shape && button('Take it out', takeOut),
+    ], { tone: 'selection', key: 'block' }) : n ? group(`${n} blocks picked`, [row('Locked', String(lockedN)), claims && row('Yours', String(blocks.filter((k) => claims.of(k)?.mine).length)), claims && row('Free', String(freeN)), custom('picks', () => <List keys={blocks} onPick={pick} />)], { tone: 'selection', key: 'blocks' })
       : note('Click a block on the map to pick it.', { inline: true }),
   ];
 
   return (
-    <DocShell kit={kit} front={front} title="City blocks" icon="blocks" label="City blocks" className="blk-win" close={close}
+    <DocShell kit={kit} front={front} title={src.title} icon="blocks" label={src.title} className="blk-win" close={close}
       tool={{ icon: 'blocks', name: 'Pick blocks' }}
-      hint="Click a block · Ctrl or ⌘ and click adds or takes one away, and a drag adds a rectangle · Shift and click picks the range · double-click isolates one and flies there"
+      hint={`Click a block · Ctrl or ⌘ and click adds or takes one away, and a drag adds a rectangle · Shift and click picks the range · double-click isolates one and flies there${shape ? ' · a plus adds a block' : ''}${claims ? ' · right-click: whose it is' : ''}`}
       list={{ title: 'Blocks', icon: 'blocks', node: <Lists isolated={isolated} onPick={pick} /> }}
       tabs={{ details: { title: 'Properties', icon: 'select', node: <Panel body items={items} /> } }}
       view={
         <main className="viewport-host">
-          <BlockMap api={api} follow={follow} onFollow={setFollow} onHover={setHover} onIsolate={close} />
+          <BlockMap api={api} ground={ground} follow={follow} onFollow={setFollow} onHover={setHover} onIsolate={close} />
           <Palette items={tools} />
           <DocCamera tools={camera} />
         </main>
       }
       status={<><span className="bm-info"><Info hover={hover} blocks={blocks} isolated={isolated} /></span><span className="push-right" />
-        <span>{f.chunksX} × {f.chunksY} blocks of 500 m; left out where they hold no city</span></>} />
+        <span>{src.count()}</span></>} />
   );
 }
 
 /** the status bar's line: the block under the pointer, or what is picked */
 function Info({ hover, blocks, isolated }: { hover: string | null; blocks: string[]; isolated: string[] }) {
   const key = hover ?? (blocks.length === 1 ? blocks[0] : null);
+  if (key && !blockPickable(key)) return <>Add a block here</>;
   if (key) {
-    const edits = blockEditsLine(key);
-    return <><b>{blockLabel(key) || `Block ${key}`}</b> · {key}{isLocked(key) ? ' · locked' : ''}{edits ? ` · edited: ${edits}` : ''}{isolated.includes(key) ? ' · isolated' : ''}</>;
+    const src = blockSource(), edits = src.edits(key), claims = src.claims?.on();
+    return <><b>{blockCalled(key)}</b>{blockLabel(key) || !src.shape ? ` · ${blockSaid(key)}` : ''}{ownLock(key) ? ' · locked' : ''}{claims ? ` · ${heldBy(key) ?? whose(key).toLowerCase()}` : ''}{edits ? ` · ${src.shape ? '' : 'edited: '}${edits}` : ''}{isolated.includes(key) ? ' · isolated' : ''}</>;
   }
   if (blocks.length) { const l = blocks.filter(isLocked).length; return <><b>{blocks.length} blocks picked</b>{l ? ` · ${l} locked` : ''}</>; }
   return <>Click a block to pick it</>;
 }
+
+/** who holds it, as it is said */
+const whose = (key: string): string => { const c = blockSource().claims!.of(key); return c ? (c.mine ? 'Yours' : c.name) : 'Free'; };
 
 /** its name, kept on Enter or when the field is left; empty: the place's again */
 function NameField({ block }: { block: string }) {
@@ -174,19 +201,20 @@ function NameField({ block }: { block: string }) {
   const [draft, setDraft] = useState(own);
   const commit = () => { if (draft.trim() !== own) setBlockMeta(block, { label: draft.trim() }); };
   return (
-    <input className="bm-name" aria-label="The block's name" value={draft} placeholder={blockPlace(block) || 'no place nearby'} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+    <input className="bm-name" aria-label="The block's name" value={draft} disabled={heldBy(block) !== null} placeholder={blockPlace(block) || blockSource().words.noPlace} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') setDraft(own); }} />
   );
 }
 
 function Lists({ isolated, onPick }: { isolated: string[]; onPick: (k: string) => void }) {
-  const edited = Object.keys(host().worldEdits.data.blocks).filter((k) => blockEditsLine(k)), marked = namedOrLocked();
+  const src = blockSource(), edited = src.edited(), marked = namedOrLocked(), held = src.claims?.on() ? src.regions().map((r) => blockAt((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)!).filter((k) => src.claims!.of(k)) : null;
   const part = (id: string, title: string, keys: string[], none: string) =>
     group(`${title} · ${keys.length}`, [custom(id, () => (keys.length ? <List keys={keys} onPick={onPick} /> : <p className="bmod-note">{none}</p>))], { tone: 'plain', key: id });
   return <Panel body items={[
     part('isolated', 'Isolated', isolated, 'None: isolate blocks to edit them.'),
     part('marked', 'Named and locked', marked, 'Name a block or lock it and it is listed.'),
-    part('edited', 'Edited', edited, 'None yet.'),
+    held && part('held', 'Claimed', held, 'Every block is free: the first to change something in one holds it.'),
+    part('edited', src.words.edited, edited, 'None yet.'),
   ]} />;
 }
 
@@ -195,7 +223,7 @@ function List({ keys, onPick }: { keys: string[]; onPick: (k: string) => void })
     <div className="bm-list">
       {keys.map((k) => (
         <button key={k} type="button" className="bm-row" title="Pick it and show it on the map" onClick={() => onPick(k)}>
-          <b>{k}</b><span>{isLocked(k) && <Icon name="bm.lock" size={11} className="lk" />}{blockLabel(k)}</span><em>{blockEditsLine(k)}</em>
+          <b>{blockSaid(k)}</b><span>{isLocked(k) && <Icon name="bm.lock" size={11} className="lk" />}{blockLabel(k)}</span><em>{blockSource().claims?.on() && blockSource().claims!.of(k) ? whose(k) : blockSource().edits(k)}</em>
         </button>
       ))}
     </div>

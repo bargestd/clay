@@ -4,6 +4,7 @@
 // each in Layers whose Buildings and Plants open into one entity per building and per plant: each selectable, editable
 // and movable on its own. Saved, they go back into the block's merged meshes and instanced plants, so the game draws
 // them in the draws it always did.
+// Which blocks there are, what they are called and who holds them: src/editor/blockSource.ts (the city's, or a project's own).
 // The Blocks window (G) shows the whole city as a map with the grid on it (src/editor/ui/BlocksModal.tsx), to find a
 // block, name it, lock it, pick it and isolate it from there. Blocks outside the city's data cannot be picked.
 import * as THREE from 'three';
@@ -18,7 +19,8 @@ import { onFrame } from '../frame';
 import { viewRect } from '../../ui/viewport';
 import { expandBuildings } from './buildings';
 import { blockGroupList } from '../extensions';
-import { blockLabel, isLocked, setBlockMeta } from '../blockMeta';
+import { blockCalled, blockLabel, blockSaid, heldBy, isLocked, ownLock, setBlockMeta } from '../blockMeta';
+import { blockSource } from '../blockSource';
 import { hidePlants, isolatePlants } from '../regen';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { MENU_ORDER, type MenuContext, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
@@ -48,31 +50,11 @@ export function blockBounds(key: string): [number, number, number, number] {
   return [b[0], b[1], b[2], b[3]];
 }
 
-type Rect4 = [number, number, number, number];
-
-/** the rectangles the city's data covers (the frame's `region`: since the east, the first city and the east beside
- *  it, with a corner of the grid in neither), or the whole grid when the data says nothing */
-export function cityRegions(): Rect4[] {
-  const h = host(), r = (h.manifest.frame as { region?: Rect4[] }).region;
-  return r?.length ? r : [h.frame.detail];
-}
-
-let pickMask: { frame: unknown; m: Uint8Array } | null = null;
-
-/** whether a block can be picked: in the grid and over the city's data (a mask of the grid, made once) */
+/** whether a block can be picked: in the grid, and one there is (src/editor/blockSource.ts) */
 export function blockPickable(key: string | null): boolean {
   if (!key) return false;
-  const f = host().frame;
-  if (pickMask?.frame !== f) {
-    const m = new Uint8Array(f.chunksX * f.chunksY), regs = cityRegions();
-    for (let j = 0; j < f.chunksY; j++) for (let i = 0; i < f.chunksX; i++) {
-      const [x0, y0, x1, y1] = f.chunkBounds(i, j);
-      m[j * f.chunksX + i] = regs.some((r) => x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) ? 1 : 0;
-    }
-    pickMask = { frame: f, m };
-  }
-  const [ci, cj] = parseKey(key);
-  return ci >= 0 && cj >= 0 && ci < f.chunksX && cj < f.chunksY && pickMask.m[cj * f.chunksX + ci] === 1;
+  const f = host().frame, [ci, cj] = parseKey(key);
+  return ci >= 0 && cj >= 0 && ci < f.chunksX && cj < f.chunksY && blockSource().has(key);
 }
 
 /** the pickable blocks of the rectangle with these two blocks at its corners */
@@ -188,6 +170,9 @@ class Overlay {
     if (k !== this.centre) { this.centre = k; this.buildGrid(); }
   }
 
+  /** there are other blocks */
+  again(): void { this.centre = ''; }
+
   private buildGrid(): void {
     const h = host(), f = h.frame, t = h.terrain;
     if (!this.centre) return;
@@ -203,8 +188,15 @@ class Overlay {
         pts.push(xa, Math.max(t.heightAt(xa, ya), 0) + 2, -ya, xb, Math.max(t.heightAt(xb, yb), 0) + 2, -yb);
       }
     };
-    for (let i = i0; i <= i1; i++) seg(f.detail[0] + i * f.chunk, y0, f.detail[0] + i * f.chunk, y1);
-    for (let j = j0; j <= j1; j++) seg(x0, f.detail[1] + j * f.chunk, x1, f.detail[1] + j * f.chunk);
+    if (!blockSource().veil) {
+      for (let i = i0; i <= i1; i++) seg(f.detail[0] + i * f.chunk, y0, f.detail[0] + i * f.chunk, y1);
+      for (let j = j0; j <= j1; j++) seg(x0, f.detail[1] + j * f.chunk, x1, f.detail[1] + j * f.chunk);
+    } else for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      // (round the blocks there are, and nothing where there is no ground)
+      const on = blockPickable(keyOf(i, j)), x = f.detail[0] + i * f.chunk, y = f.detail[1] + j * f.chunk;
+      if (j < j1 && (on || blockPickable(keyOf(i - 1, j)))) seg(x, y, x, y + f.chunk);
+      if (i < i1 && (on || blockPickable(keyOf(i, j - 1)))) seg(x, y, x + f.chunk, y);
+    }
     this.grid.geometry.dispose();
     this.grid.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   }
@@ -291,6 +283,7 @@ class Isolation {
     for (const o of this.hidden) o.visible = true;
     this.hidden.clear();
     this.keep = keys.length ? new Set(keys) : null;
+    blockSource().only?.(keys.length ? keys.filter((k) => !this.allHidden && this.view.get(k) !== 'all') : null);
     this.seen = 0;
     this.tick();
   }
@@ -337,7 +330,7 @@ class Veil {
     const h = host();
     if (this.mesh) { h.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
     if (!keys.length) return;
-    const f = h.frame, t = h.terrain, inside = new Set(keys);
+    const f = h.frame, t = h.terrain, inside = new Set(keys), veil = blockSource().veil, lift = veil?.lift ?? VEIL_LIFT;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of keys) { const b = blockBounds(k); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
     // (on the blocks' own lines, so the veil's edge is the isolated blocks' edge)
@@ -347,7 +340,7 @@ class Veil {
     const pos = new Float32Array((nx + 1) * (ny + 1) * 3), uv = new Float32Array((nx + 1) * (ny + 1) * 2), col = new Float32Array((nx + 1) * (ny + 1) * 4);
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
       const v = j * (nx + 1) + i, x = ax + i * VEIL_STEP, y = ay + j * VEIL_STEP;
-      pos[v * 3] = x; pos[v * 3 + 1] = Math.max(t.heightAt(x, y), 0) + VEIL_LIFT; pos[v * 3 + 2] = -y;
+      pos[v * 3] = x; pos[v * 3 + 1] = Math.max(t.heightAt(x, y), 0) + lift; pos[v * 3 + 2] = -y;
       uv[v * 2] = x / 30; uv[v * 2 + 1] = y / 30;
       // fading out over the last stretch before its edge
       const d = Math.max(x0 - x, x - x1, y0 - y, y - y1);
@@ -357,7 +350,7 @@ class Veil {
     const idx: number[] = [];
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const cx = ax + (i + 0.5) * VEIL_STEP, cy = ay + (j + 0.5) * VEIL_STEP, k = blockAt(cx, cy);
-      if (k && inside.has(k)) continue;
+      if (k && inside.has(k) || veil && !blockPickable(k)) continue;
       const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
       idx.push(a, b, c, b, d, c);   // (counter-clockwise from above: y north is -z)
     }
@@ -410,6 +403,7 @@ class Labels3D {
       for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) {
         if (i < 0 || j < 0 || i >= f.chunksX || j >= f.chunksY) continue;
         const k = keyOf(i, j), [x, y] = f.chunkCentre(i, j);
+        if (blockSource().veil && !blockPickable(k)) continue;
         let g = this.heights.get(k);
         if (g === undefined) { g = Math.max(h.terrain.heightAt(x, y), 0); this.heights.set(k, g); }
         this.v.set(x, g + 25, -y).project(cam);
@@ -417,8 +411,8 @@ class Labels3D {
         const el = this.pool[n] ?? this.make();
         n++;
         const locked = isLocked(k) || (iso.length > 0 && !iso.includes(k));
-        const text = blockLabel(k) || 'Block';
-        if (el.dataset.t !== text + k) { el.dataset.t = text + k; el.firstChild!.textContent = text; el.lastChild!.textContent = k; }
+        const text = blockLabel(k) || 'Block', said = blockSaid(k);
+        if (el.dataset.t !== text + k) { el.dataset.t = text + k; el.firstChild!.textContent = text; el.lastChild!.textContent = said; }
         el.className = `block-label${locked ? ' locked' : ''}${iso.includes(k) ? ' iso' : ''}`;
         el.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -50%)`;
         el.hidden = false;
@@ -439,9 +433,11 @@ class Labels3D {
 /** a block's rows: the block (at the origin: Clay places a row's children relative to it, and its buildings and plants
  *  carry world positions), its Buildings and its Plants, which open into one entity each */
 function blockEntity(key: string): EntityBase[] {
-  const id = `block:${key}`;
+  const id = `block:${key}`, row = entity({ id, name: blockSource().opens ? `Block ${blockSaid(key)}` : blockCalled(key), kind: 'block', parentId: BLOCKS_GROUP, data: { key } });
+  // (where what is in a block has its rows already, the block has one alone)
+  if (!blockSource().opens) return [row];
   return [
-    entity({ id, name: `Block ${key}`, kind: 'block', parentId: BLOCKS_GROUP, data: { key } }),
+    row,
     // (the eye on these hides them from the view only: `view`, src/editor/sync.ts; they cannot be deleted)
     entity({ id: `${id}:buildings`, name: 'Buildings', kind: 'group', parentId: id, data: { expandable: true, expands: 'buildings', key, view: 'blocks', undeletable: true } }),
     // (what extensions add: the plants)
@@ -500,6 +496,25 @@ function isolationChanged(keys: string[]): void {
   host().flyTo((x0 + x1) / 2, (y0 + y1) / 2, r * 0.75, r * 1.1);
 }
 
+/** a locked block is never isolated: those that are, and were locked or taken by somebody, leave. True: some did */
+function lockedLeave(): boolean {
+  const s = useEditor.getState(), out = s.isolated.filter(isLocked);
+  if (!out.length) return false;
+  s.isolate(s.isolated.filter((k) => !out.includes(k)));
+  const who = heldBy(out[0]);
+  s.setStatus(who ? `${blockCalled(out[0])} is not isolated any more: ${who}` : 'Locked blocks are not isolated: unlock them first (Blocks window)');
+  return true;
+}
+/** there are other blocks, or others are locked or held: what is shown of them follows */
+export function blocksChanged(): void {
+  const s = useEditor.getState();
+  if (s.blocks.some((k) => !blockPickable(k))) s.setBlocks(s.blocks.filter(blockPickable));
+  if (s.isolated.some((k) => !blockPickable(k))) s.isolate(s.isolated.filter(blockPickable));
+  lockedLeave();
+  overlay?.again();
+  useTools.getState().set({ blocksVersion: useTools.getState().blocksVersion + 1 });
+}
+
 /** set while blocks are isolated from the view's menu: the camera is left where it is */
 let fromView = false;
 
@@ -525,9 +540,9 @@ function blockMenu(ctx: MenuContext): MenuSection[] | null {
   const p = h.pick(ctx.pointer.x, ctx.pointer.y) ?? groundPointUnder(ctx.ray);
   const key = p ? blockAt(p.x, -p.z) : null;
   if (!key || !blockPickable(key)) return null;
-  const s = useEditor.getState(), name = blockLabel(key), what = name ? `${name} (${key})` : `Block ${key}`;
+  const s = useEditor.getState(), name = blockLabel(key), what = name ? `${name} (${blockSaid(key)})` : `Block ${blockSaid(key)}`;
   const picked = s.blocks.includes(key), iso = s.isolated, isolated = iso.includes(key);
-  const locked = isLocked(key) ? 'Locked: unlock it in the Blocks window (G) first' : undefined;
+  const src = blockSource(), who = heldBy(key), locked = isLocked(key) ? who ?? 'Locked: unlock it in the Blocks window (G) first' : undefined;
   const said = (t: string) => useEditor.getState().setStatus(t);
   const items: MenuItem[] = [];
   // picking
@@ -550,7 +565,8 @@ function blockMenu(ctx: MenuContext): MenuSection[] | null {
   if (picked && free.length > 1 && !(free.length === iso.length && free.every((k) => iso.includes(k)))) {
     items.push(menuAction({ id: 'block.isolate.picked', label: `Isolate the ${free.length} selected blocks`, icon: 'isolate', run: () => { isolateFromView(free); said(`${free.length} blocks isolated`); } }));
   }
-  if (iso.length) items.push(menuAction({ id: 'block.showAll', label: 'Show the whole city', icon: 'bm.all', run: () => s.showWholeCity() }));
+  if (iso.length) items.push(menuAction({ id: 'block.showAll', label: `Show ${src.whole}`, icon: 'bm.all', run: () => s.showWholeCity() }));
+  if (src.claims?.on()) items.push(...src.claims.menu(key));
   return [{ id: 'block', label: what, items }];
 }
 
@@ -576,25 +592,22 @@ export function blocksModule(): AccraModule {
       let last = { blocks: [] as string[], isolated: [] as string[], editing: false };
       useEditor.subscribe((s) => {
         // a locked block is never isolated
-        const free = s.isolated.filter((k) => !isLocked(k));
-        if (free.length < s.isolated.length) {
-          const st = useEditor.getState();
-          st.isolate(free);
-          st.setStatus('Locked blocks are not isolated: unlock them first (Blocks window)');
-          return;
-        }
+        if (s.isolated.length && lockedLeave()) return;
         if (s.blocks === last.blocks && s.isolated === last.isolated && s.editing === last.editing) return;
         const iso = s.isolated !== last.isolated;
         last = { blocks: s.blocks, isolated: s.isolated, editing: s.editing };
         overlay?.draw(s.editing, s.blocks, s.isolated);
         if (iso) isolationChanged(s.isolated);
       });
+      blockSource().watch?.(blocksChanged);
       registerExpander('group', (g) => {
         if (g.data.expands === 'buildings') void expandBuildings(String(g.data.key));
         else blockGroupList().find((x) => x.key === g.data.expands)?.expand(String(g.data.key));
       });
       return [];
     },
+    // (none of its rows are the world's: src/editor/live/room.ts)
+    rows: () => [],
     editing(on) {
       // leaving the editor shows the whole city again (the picked blocks stay picked)
       const keys = on ? useEditor.getState().isolated : [];
@@ -614,9 +627,9 @@ export function blocksModule(): AccraModule {
       if (e.kind !== 'block') return;
       const key = String(e.data.key), s = useEditor.getState();
       // the padlock on a block's row locks the block (as the Blocks window does), which takes it out of isolation
-      if (prev && e.locked !== prev.locked) { setBlockMeta(key, { locked: e.locked }); return; }
+      if (prev && e.locked !== prev.locked) { setBlockMeta(key, { locked: e.locked }, true); return; }
       // a block's row back with an undo (of its padlock, or of its trash): the block is unlocked and isolated again
-      if (!prev && !teardown.on && !e.locked && isLocked(key)) setBlockMeta(key, { locked: false });
+      if (!prev && !teardown.on && !e.locked && ownLock(key)) setBlockMeta(key, { locked: false }, true);
       if (!teardown.on && !e.locked && !isLocked(key) && !s.isolated.includes(key)) queueMicrotask(() => {
         const st = useEditor.getState();
         if (st.entities[e.id] && !st.isolated.includes(key)) st.isolate([...st.isolated, key]);

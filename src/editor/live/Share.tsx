@@ -1,7 +1,6 @@
 // Who is in a project that is open together, at the right end of the top bar, and the panel under Share: the people and inviting one, the
 // blocks and who holds them, what waits for a yes and what was refused, and what happened (docs/research/studio D3; ./room.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MENU_ITEM, type MenuItem } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 import { project } from '../../data/project';
 import { blocksOf, FLOOR } from '../../render/floor';
@@ -10,20 +9,16 @@ import { NO_HOLD } from '../../platform/bar';
 import { host } from '../host';
 import { menuAt } from '../ui/dockFloat';
 import { tipAttrs } from '../ui/ToolTip';
+import { ago, go, heldMenu, RANK, who } from './held';
 import { colourOf, goTo, letters, startOver } from './over';
 import { again, ask, join, myRole, nameOf, sayNo, thingOf, useRoom, type Draft, type Note, type Person, type Role } from './room';
 import './live.css';
 
 const TABS = ['People', 'Blocks', 'Waiting', 'History', 'Backups'] as const, ALONE: readonly Tab[] = ['People', 'Backups'];
 type Tab = 'People' | 'Blocks' | 'Waiting' | 'History' | 'Backups';
-const ROLES = { viewer: 'Viewer', builder: 'Builder', admin: 'Admin', owner: 'Owner' } as const, RANK = { viewer: 0, builder: 1, admin: 2, owner: 3 } as const;
+const ROLES = { viewer: 'Viewer', builder: 'Builder', admin: 'Admin', owner: 'Owner' } as const;
 /** what somebody of this role may make another */
 const mayGive = (r: Role) => (Object.keys(ROLES) as Role[]).filter((k) => RANK[k] < 2 || r === 'owner').map((k) => <option key={k} value={k}>{ROLES[k]}</option>);
-const ago = (t: number): string => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
-const who = (id: string | null): string => { const n = nameOf(id); return n[0].toUpperCase() + n.slice(1); };
-/** done, or said why not */
-const go = (p: Promise<unknown>): Promise<boolean> => p.then(() => true, (e: unknown) => { const t = e instanceof Error ? e.message : String(e); useEditor.getState().setStatus(t[0].toUpperCase() + t.slice(1)); return false; });
-
 const Face = ({ p, click }: { p: Person; click?: () => void }) => (
   <button type="button" className={`lv-face ${p.here ? '' : 'off'}`} style={{ '--who': colourOf(p.id) } as React.CSSProperties} aria-label={`${p.name}${click ? ': go to where they are' : ''}`} onClick={click} title={p.name}>{letters(p)}</button>);
 
@@ -103,17 +98,6 @@ function Sure({ label, again: twice, run }: { label: string; again: string; run:
   return <button type="button" className="en-btn danger" onBlur={() => setSure(false)} onClick={() => { if (sure) { setSure(false); run(); } else setSure(true); }}>{sure ? twice : label}</button>;
 }
 
-/** what may be done with something held, or free */
-function heldMenu(key: string): MenuItem[] {
-  const s = useRoom.getState(), c = s.claims[key], admin = RANK[myRole()] >= 2, act = (id: string, label: string, icon: string, op: string, more: object = {}): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, icon, run: () => void go(ask(op, { key, keys: [key], ...more })) });
-  if (!c?.holder) return [act('take', 'Claim it', 'plus', 'claim')];
-  const mine = c.holder === s.me, p = s.people[c.holder], long = !p || (!p.here && Date.now() - p.seen >= 30 * 60000);
-  const l: MenuItem[] = [];
-  if (mine || admin) l.push(act('free', mine ? 'Let go of it' : `Take it from ${p?.name ?? 'them'}`, 'x', 'release'));
-  else if (long) l.push(act('take', `Claim it: ${p?.name ?? 'they'} left ${p ? ago(p.seen) : ''}`, 'plus', 'claim'));
-  if (mine || admin) for (const q of Object.values(s.people)) if (q.id !== c.holder && q.role !== 'viewer' && !q.id.startsWith('at-')) l.push(act(`to-${q.id}`, `Give it to ${q.id === s.me ? 'yourself' : q.name}`, 'fr.next', 'hand', { to: q.id }));
-  return l.length ? l : [{ id: 'none', kind: MENU_ITEM.ACTION, label: `${who(c.holder)} has it`, icon: 'fr.block', disabled: 'Ask them for it', run: () => {} }];
-}
 function Blocks() {
   const s = useRoom(), floor = useEditor((e) => String(e.entities.floor?.data.blocks ?? FLOOR.blocks)), f = host().frame, mx = (f.chunksX - 1) / 2, my = (f.chunksY - 1) / 2;
   // (the floor's, and any held off it)
