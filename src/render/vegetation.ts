@@ -55,6 +55,7 @@ import { FADE } from './fade';
 import { loadKtx2 } from './ktx2';
 import { IMPOSTOR_GLSL } from './treeImpostor';
 import { VEG_IMP, VEG_IMP_CELL, VEG_IMP_GRID } from '../veg/treeimp.gen';
+import { OWN_IMP } from '../veg/treeimpOwn.gen';
 import { PALM_LOOK } from '../veg/palms.gen';
 
 /** the tree models drawn (src/veg/eden.gen.ts), and as many as a record's scale can carry (the selector's lists) */
@@ -739,7 +740,7 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
   return new THREE.ShaderMaterial({
     name: 'veg-far',
     // (VEG_IMP: Quality.vegImpostor, 0 the ellipsoid, 1 the billboard, 2 the impostor; chosen once by the preset)
-    defines: { FAR_MASK: verts - 1, VEG_PULL: Math.log2(verts), VEG_IMP: imp, IMP_N: VEG_IMP_GRID.toFixed(1), IMP_CELL: VEG_IMP_CELL.toFixed(1), ...(imp === 2 ? { IMP_DEPTH: 1 } : {}), ...(hide ? { VEG_HIDE: 1 } : {}) },
+    defines: { FAR_MASK: verts - 1, VEG_PULL: Math.log2(verts), VEG_IMP: imp, IMP_N: VEG_IMP_GRID.toFixed(1), IMP_CELL: VEG_IMP_CELL.toFixed(1), ...(imp === 2 ? { IMP_DEPTH: 1 } : {}), ...(imp && verts === 8 ? { IMP_NEAR: 1 } : {}), ...(hide ? { VEG_HIDE: 1 } : {}) },
     // (an impostor's record carries no rung: its own thresholds stand at the first place, a shrub's at its own)
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...common, ...light, uHaze: shared.uHaze, uVegRungs: { value: [farRung, farRung, farRung, farRung] },
       uShrubRungs: { value: [shrubRung, shrubRung] },
@@ -886,6 +887,10 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
           float hh = vegModel(4).w, rc = vegModel(8).w;
           vec2 ext = vec2(rc * sqrt(max(1.0 - r.y * r.y, 0.0)) + hh * abs(r.y), rc * sqrt(max(1.0 - u.y * u.y, 0.0)) + hh * abs(u.y));
           ext = min(ext * 1.02, vec2(S.w));
+          #ifdef IMP_NEAR
+          // (from under the crown's middle the picture is one from the horizon, upright: the quad, leant back, tall enough to reach its top, or it is cut straight)
+          if (Vl.y < 0.0) ext = vec2(rc, hh / max(u.y, 0.3)) * 1.02;
+          #endif
           vec3 pl = S.xyz + r * (corner.x * ext.x) + u * (corner.y * ext.y);
           wp = (modelMatrix * vec4(aInst.xyz + vegTurn(pl * k), 1.0)).xyz;
           vImpP = pl; vImpV = Vl; vImpL = m6.w; vImpTurn = vec2(vgCos, vgSin); vImpSC = S.xyz; vImpSR = S.w;
@@ -1130,6 +1135,10 @@ const stemOf = (name: string): number => (name === 'royal' ? VEG_STEM[7] : name 
 
 /** the model table: a column a model, MT_ROWS rows (VERT_PARS uVegModel); the impostors' rows where they are baked */
 function modelTable(imps: typeof VEG_IMP = VEG_IMP): Float32Array {
+  // (a model none of whose kind is in the pictures (Low's are the lean set): the tree there is whose crown is nearest to its own in shape, a palm
+  // a palm's, in this one's own leaves' colour)
+  const shape = (m: number): number => { const g = VEG_TREE_GEO[VEG_TREE_MODELS[m].geo]; return Math.max(g.radii[0], g.radii[2]) / g.height; };
+  const like = (i: number): number => { let best = -1, by = Infinity; imps.forEach((e, l) => { const b = VEG_TREE_MODELS[e.model], d = Math.abs(shape(e.model) - shape(i)); if (b && (b.kind < 0) === (VEG_TREE_MODELS[i].kind < 0) && d < by) { by = d; best = l; } }); return best; };
   const t = new Float32Array(MAX_DRAWS * MT_ROWS * 4);
   const put = (m: number, row: number, a: number, b: number, c: number, d: number) => t.set([a, b, c, d], (row * MAX_DRAWS + m) * 4);
   const H = (m: number) => VEG_TREE_GEO[VEG_TREE_MODELS[m].geo].height;
@@ -1144,6 +1153,7 @@ function modelTable(imps: typeof VEG_IMP = VEG_IMP): Float32Array {
     // that holds it, half its height and its radius, the quad drawn only that large)
     let L = imps.findIndex((e) => e.model === i);
     if (L < 0) L = imps.findIndex((e) => { const b = VEG_TREE_MODELS[e.model]; return b && (m.kind >= 0 ? b.kind === m.kind : b.geo === m.geo); });
+    if (L < 0) L = like(i);
     const e = L >= 0 ? imps[L] : null, k = e ? H(i) / H(e.model) : 1;
     // (a palm's bark tint and swing: its playground preset's, src/veg/palms.gen.ts)
     const pl = m.kind < 0 ? PALM_LOOK[m.name] : undefined, bt = pl?.barkTint ?? m.barkTint;
@@ -1325,9 +1335,14 @@ export class Vegetation implements VegHost {
   private readonly texGot = new Map<string, VegAnswer>();
   private wake: (() => void) | null = null;
 
+  /** the far trees' pictures (Quality.vegImpostor): where they are, and the models in them. Where they are all there is of a tree (Low: no crowns) the
+   *  lean set the Plants pack has, a picture a kind: 4 MB to fetch and 8 on the card, not the city's 30 and 50 */
+  private readonly pictures: { url: string; imps: typeof VEG_IMP };
+
   constructor(private readonly o: VegOptions) {
     const { q } = o;
-    if (o.art) (this.modelTex.image.data as Float32Array).set(modelTable(o.art.imps));
+    this.pictures = o.art ?? (q.vegCrownPx > 0 ? { url: new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href, imps: VEG_IMP } : { url: new URL(`${import.meta.env.BASE_URL}veg/own/`, location.href).href, imps: OWN_IMP });
+    if (this.pictures.imps !== VEG_IMP) (this.modelTex.image.data as Float32Array).set(modelTable(this.pictures.imps));
     // an impostor is two triangles; where it is the whole tree (no crowns on this preset) it has a trunk strip too
     this.farV = vegFarVerts(q);
     this.farPlants = 65536 / this.farV;               // (16-bit indices)
@@ -1556,15 +1571,15 @@ export class Vegetation implements VegHost {
   /** Fetch and build everything (after the city is flyable). Resolves when the layer may stream. */
   async load(): Promise<void> {
     const { o } = this, { q, renderer } = o;
-    const base = new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href, art = o.art?.url ?? base, imps = o.art?.imps ?? VEG_IMP, hedges = !o.art;
+    const base = new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href, art = o.art?.url ?? base, { imps } = this.pictures, hedges = !o.art;
     // (a stretch of this function between two awaits is one task on the main thread: the longest of each kind is kept)
     let lapT = performance.now();
     const lap = (name: string) => { const t = performance.now(); this.loadMs[name] = +Math.max(this.loadMs[name] ?? 0, t - lapT).toFixed(2); lapT = t; };
     const frame = () => new Promise<void>((r) => requestAnimationFrame(() => { lapT = performance.now(); r(); }));
     try {
       const cards = q.vegCardPx > 0, crowns = q.vegCrownPx > 0, nrm = q.preset === 'high' || q.preset === 'ultra';
-      // (the impostors: where crowns load the textures, and once they are baked for these models)
-      const imp = crowns && imps.length ? q.vegImpostor : 0;
+      // (the impostors, once they are baked for these models)
+      const imp = imps.length ? q.vegImpostor : 0;
       // ---- the worker: the selector, and the textures on their way while the models come. A rung's cap is for every
       // model's trees on it together, the fade bands' room in it
       const capCard = cards ? Math.ceil(q.vegCardMax * 1.35) + 8 : 0;
@@ -1610,15 +1625,18 @@ export class Vegetation implements VegHost {
         if (shrubF) { this.farMat.uniforms.tShrF.value = shrubF; this.farMat.uniforms.uShrubFarOn.value = 1; }
         memory.add('vegTextures', bytes);
       }
+      // (the impostors: the far material draws them from here on, the ellipsoid until then)
+      const painted = (p: VegTextures['imp']): void => { const U = this.farMat?.uniforms; if (p && U) { U.tImpC.value = p.col; U.tImpN.value = p.nrm; U.tImpV.value = p.vis; U.uImpOn.value = 1; U.uImpPx.value = q.vegImpostorPx; } };
+      if (imp && !models) {
+        // (Low: the pictures are the trees)
+        const t = await this.textures({ leaf: false, leafN: false, twig: false, twigN: false, bark: false, barkN: false, shrub: false, imp: true, aniso: 1 }, frame);
+        painted(t.imp); memory.add('vegTextures', t.bytes);
+      }
       if (models) {
         const c = models.container;
         // ---- textures: the twig atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
         const tex = await this.textures({ leaf: hedges, leafN: nrm && cards && hedges, twig: true, twigN: nrm && cards, bark: true, barkN: nrm, shrub: shrubs, imp: imp > 0, aniso: q.texAniso }, frame);
-        // (the impostors: the far material draws them from here on, the ellipsoid until then)
-        if (tex.imp && this.farMat) {
-          const U = this.farMat.uniforms;
-          U.tImpC.value = tex.imp.col; U.tImpN.value = tex.imp.nrm; U.tImpV.value = tex.imp.vis; U.uImpOn.value = 1; U.uImpPx.value = q.vegImpostorPx;
-        }
+        painted(tex.imp);
         memory.add('vegTextures', tex.bytes);
         if (tex.leaf) this.leafKit = { col: tex.leaf, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
@@ -1963,7 +1981,7 @@ export class Vegetation implements VegHost {
     let imp: { col: THREE.Texture; nrm: THREE.Texture; vis: THREE.Texture } | null = null;
     if (want.imp) {
       try {
-        const at = this.o.art?.url ?? new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href;
+        const at = this.pictures.url;
         const k = await loadKtx2(renderer, [`${at}timp_col.ktx2`, `${at}timp_nrm.ktx2`, `${at}timp_vis.ktx2`], { color: [false, false, false], aniso: 1 });
         const [col, nrm, vis] = k.textures as THREE.CompressedArrayTexture[];
         for (const t of [col, nrm, vis]) {
@@ -2115,14 +2133,17 @@ export class Vegetation implements VegHost {
    *  again after it (their plants' heights are others). Of an edit, never of the frame loop */
   setOwn(own: readonly OwnModel[]): void {
     this.ownCount = own.length;
-    const t = modelTable(this.o.art?.imps), at = (m: number, r: number): number => (r * MAX_DRAWS + m) * 4, heights = new Float32Array(N_MODEL).fill(10);
+    const t = modelTable(this.pictures.imps), at = (m: number, r: number): number => (r * MAX_DRAWS + m) * 4, heights = new Float32Array(N_MODEL).fill(10);
     VEG_TREE_MODELS.forEach((m, i) => { heights[i] = VEG_TREE_GEO[m.geo].height; this.geoOf[i] = m.geo; });
     own.forEach((o, i) => {
       for (let r = 0; r < MT_ROWS; r++) t.copyWithin(at(o.slot, r), at(o.like, r), at(o.like, r) + 4);
       t.set([o.height, o.trunk], at(o.slot, 0)); t.set(o.centre, at(o.slot, 1)); t.set(o.radii, at(o.slot, 2));
       for (let k = 0; k < 3; k++) { t[at(o.slot, 6) + k] *= o.leaf[k]; t[at(o.slot, 4) + k] *= o.bark[k]; }
-      // (no picture of it is baked: far off it is its crown's ellipsoid, as every tree is on Low)
-      t[at(o.slot, 6) + 3] = -1;
+      // (no picture of it is baked: far off, and at any distance on Low, it is the ready tree's it was made from, at its own height, its leaves' tint over it)
+      const k = o.height / (t[at(o.like, 0)] || 1);
+      for (let c = 0; c < 4; c++) t[at(o.slot, 7) + c] *= k;
+      for (let c = 0; c < 3; c++) t[at(o.slot, 8) + c] *= o.leaf[c];
+      t[at(o.slot, 8) + 3] *= k; t[at(o.slot, 4) + 3] *= k;
       heights[o.slot] = o.height; this.geoOf[o.slot] = VEG_TREE_GEO.length + i;
     });
     (this.modelTex.image.data as Float32Array).set(t); this.modelTex.needsUpdate = true;

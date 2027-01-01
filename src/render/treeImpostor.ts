@@ -587,8 +587,13 @@ export const IMPOSTOR_GLSL = /* glsl */ `
     vec3 c = impLat(p, dpx, dpy, R);
     vec2 gA;
     vec2 g = impPick(v, c, gA);
-    float a = impCell(g, p, 0.5 / R, dpx, dpy, col, N, cls, vis);
-    return a - impCutAt(c) + 0.5;
+    float a = impCell(g, p, 0.5 / R, dpx, dpy, col, N, cls, vis), cut = impCutAt(c);
+    #ifdef IMP_NEAR
+    // (Low, where the pictures are the trees however near: drawn larger than its texels the picture's own edge cuts it, a little ragged; the whole
+    // noise there wore trunks and crowns to dust)
+    cut = mix(0.34 + 0.2 * cut, cut, smoothstep(0.35, 1.0, max(length(dpx), length(dpy)) * IMP_CELL / (2.0 * R)));
+    #endif
+    return a - cut + 0.5;
   }
   // how much of the sun reaches this point of the crown (the bake's fit, sunReach): 'L' towards the sun, the tree's space
   float impSun(vec4 vis, vec3 L) { return clamp(vis.x + dot(vis.yzw, L), 0.0, 1.0); }

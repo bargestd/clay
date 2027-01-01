@@ -40,7 +40,8 @@ Off and on differ by less than the noise on Low and Medium when dry. No new `Qua
 **Looked at**: 13 views on High, 5 to 6 on each other preset, a lamp at night on High and Low, and the city on High with the same settings.
 
 **Open**
-- Midday rain on High and Ultra has a nearly black sky. The city has the same (its look `stormyEvening`), so it was left: a call for Kobina.
+- (done 1 Jan 2027, at Kobina's word) Midday rain on High and Ultra had a nearly black sky, in the city too: its look `stormyEvening` is authored with the sun below
+  the horizon. `applySun` (`src/sky/volumetricSky.ts`) brings such a look's sun and cloud light up with the sun, full at 42 degrees; at dusk and at night it is as it was.
 - The sun's shadow has a toothed edge within 3 m on High and Ultra (the first cascade's own fineness).
 - With the pack on, a change by somebody else in a shared project is seen when the project is opened again.
 
@@ -113,7 +114,12 @@ On High a wood of 1,200 with the full sky is over the 7 ms gate and inside a 60 
 the panes; the exported game. The city, with these files and with those before them: eight views on High, the same but for wind, clouds and trains. The dealing of the city's 5.7 million plants: 0 differ.
 
 **Open**
-- Low draws trees as round crowns on a stick and shrubs as they are, as in the city.
+- (done 1 Jan 2027, at Kobina's word) Low drew trees as round crowns on a stick, in the city too. They are the far trees' pictures now (`vegImpostor: 2`, the lean own set,
+  `VegetationField.pictures`, `IMP_NEAR` in `treeImpostor.ts`); a kind with no picture takes the nearest shape's, a tree of somebody's own the ready one's it came from.
+  Uncapped interval, balls to pictures, median of 3 or 4 x 240 frames in turns, M3 Pro, a phone's 1082 x 2402, Low (`tools/veg/lowpics.mjs`, run twice): street 2.05 to 2.10 ms,
+  airport-res-eye 2.25 to 2.34, achimota-air 2.70 to 2.68, achimota-eye (crowns over the lens, the worst) 2.32 to 2.53, 2.21 to 2.71 in the first run.
+  Download 4 MB, 8 MB on the card. Left: soft and blotchy within about 10 m (64 px a view), a view from right under a crown is one from the side, bright
+  flowering crowns are flat in colour close by. Not measured: a real phone, the bench flight.
 - Shadows near a low tree show its simple shadow shape, as in the city; shrubs throw none.
 - Ash is in its yellow autumn leaves: the only picture we have of it.
 - The first plants show 3 to 6 s after a project is opened on High (unpacking the pictures), 0.4 s on Low.
