@@ -9,6 +9,8 @@ import { riversModule } from '../modules/rivers';
 import { settingsModule } from '../modules/settings';
 import { waterFeaturesModule } from '../modules/waterFeatures';
 import { newTree, ownTreesModule } from '../modules/ownTrees';
+import { armCar, armedCar, carRoadsModule, carsModule, trafficRow } from '../modules/ownCars';
+import { carPanel, carRoadPanel } from '../panels/ownCars';
 import { ownTreePanel } from '../panels/ownTree';
 import { plantsPanel } from '../panels/plant';
 import { setChoices, take } from '../ext/plants/choice';
@@ -23,6 +25,10 @@ import { riverPanel } from '../panels/river';
 import { waterFeaturePanel } from '../panels/waterFeature';
 import { cloudsRow, moonRow, skyBackdropRow, starsRow, weatherRow } from '../panels/sky';
 import type { Items } from '../ui/panel/items';
+import { useEditor } from '@sculptor/state/store';
+import { CARS } from '../../data/cars';
+import type { BrowseItem } from '../frame/browse';
+import { armTool } from '../toolAvailability';
 
 export interface PackIn {
   /** its rows, after the project's own */
@@ -47,5 +53,17 @@ export const PACK_IN: Record<PackId, PackIn> = {
       addToolBar('place.plant', () => createElement(PlantBar)); addToolBar('paint.plant', () => createElement(PlantBar, { paint: true })); addStrokeTool('paint.plant', paintTool);
     },
     tools: ['place.plant', 'paint.plant'], panes: { plants: plantsPanel, trees: ownTreePanel },
+  },
+  cars: {
+    rows() {
+      registerAccra(carsModule()); registerAccra(carRoadsModule()); registerAccra(settingsModule(trafficRow()));
+      addAssetSection({ order: 1, title: 'Cars', useItems: () => {
+        const on = useEditor((s) => s.activeTool) === 'place.car';
+        return CARS.map((c, i): BrowseItem => ({ id: `car:${i}`, name: c.name, cat: 'Cars', icon: 'car', words: 'vehicle traffic', on: on && armedCar() === i, place: () => { armCar(i); return armTool('place.car', 'Car'); } }));
+      } });
+      addToolButton({ id: 'place.car', icon: 'place.car', name: 'Car', hint: 'click the ground: the kind in Assets; its paint and lamps in Properties' });
+      addToolButton({ id: 'carroad.draw', icon: 'carroad.draw', name: 'Road for cars', hint: 'click along it, Enter or a double-click ends it · an end on another road joins it, two that cross make a junction · its lanes and speed in Properties' });
+    },
+    tools: ['place.car', 'carroad.draw'], panes: { owncars: carPanel, ownroads: carRoadPanel },
   },
 };

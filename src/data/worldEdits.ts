@@ -29,6 +29,7 @@ import type { BalconyEdit } from '../gen/balconies';
 import type { SurfaceLook } from '../surface/look';
 import type { PorchEdit } from '../gen/porches';
 import type { CarportEdit } from '../gen/carports';
+import type { PlacedCar } from './cars';
 import type { WaterFeatureRec } from './waterFeatures';
 import type { OwnTree } from '../veg/own';
 import type { RiverRec } from './rivers';
@@ -790,6 +791,8 @@ export interface WorldEditsData {
   rivers?: RiverRec[];
   /** trees of somebody's own, made with Eden Tree in a project with the Plants pack on (src/veg/own.ts) */
   trees?: OwnTree[];
+  /** cars placed in a project with the Cars pack on (src/data/cars.ts) */
+  cars?: PlacedCar[];
   /** bridges as paths of nodes (src/bridges/types.ts; the city's made by tools/roads/bridgeseed.py): the road chunks
    *  build them in place of the pipeline's decks (Quality.bridgePaths) */
   bridges?: BridgeDef[];

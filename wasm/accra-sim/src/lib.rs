@@ -34,6 +34,7 @@ mod stand;
 mod tilt;
 mod foot;
 mod nofoot;
+mod own;
 pub mod touch;
 pub mod util;
 mod veh;
@@ -163,6 +164,8 @@ pub struct Sim {
     /// seconds between the last snapshot and this one (out.rs sip)
     pub(crate) span: f32,
     pub(crate) warm: f32,
+    /// a project's own street in place of the city's (own.rs); None: the city
+    pub(crate) own: Option<own::Own>,
     pub(crate) last_cam: (f32, f32),
     pub(crate) scan: u32,
     pub(crate) e_stamp: Vec<u32>,
@@ -415,7 +418,7 @@ impl Sim {
             k: park::Parked::new(cfg.park_cap, g.kx.len()),
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
-            rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, span: STEP, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
+            rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, span: STEP, warm: 3.0, own: None, last_cam: (f32::MAX, f32::MAX),
             scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip_rows: clip.map(|c| [c[1], 1.0]), clip_is: [(0, 0); N_CLIP], alarm: [0.0; 4], sits: Vec::new(), mids: Vec::new(), looks: gaze::Looks::default(), rows: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hum: false, slot: [ped::Slot::default(); MAX_VARIANT], slot_ver: 0.0, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3, sea: f32::NEG_INFINITY,
             out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
@@ -657,7 +660,8 @@ impl Sim {
         self.clear_vehicles();
         self.clear_peds();
         self.hawk_roads();
-        let out = self.g.edits_apply(d);
+        let made = self.own.as_ref().map(|_| own::cut(d));
+        let out = self.g.edits_apply(made.as_deref().unwrap_or(d));
         let tm = crate::edits::Tm::new();
         let (ne, nn, nw) = (self.g.n_edges(), self.g.nx.len(), self.g.wx.len());
         self.e_stamp = vec![0; ne];
@@ -682,6 +686,8 @@ impl Sim {
         self.flow = self.flow.renew(&self.g);
         tm.at("flow");
         self.g.nofoot.forget();
+        self.own_roads();
+        if self.own.is_some() { self.own_parked(); }
         // (the street filled at once again, as after a camera jump)
         self.warm = 2.5;
         out
@@ -862,7 +868,7 @@ impl Sim {
                 self.step_vehicles();
                 self.step_rides();
                 if self.cfg.park_cap > 0 && (self.step_no % 20 == 11 || self.warm > 0.0) {
-                    self.step_parked();
+                    if self.own.is_some() { self.own_parked() } else { self.step_parked() }
                 }
             } else if self.v.n > 0 {
                 self.clear_vehicles();
@@ -876,7 +882,7 @@ impl Sim {
             }
         }
         // (the vehicles and people near the game's player, while it has one in the street: game.rs)
-        if self.gm.n > 0 {
+        if self.gm.n > 0 && self.own.is_none() {
             self.game_near();
         } else {
             self.gm.near[0] = 0.0;

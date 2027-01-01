@@ -710,6 +710,7 @@ export class StreetLife {
     // (the street paths as edited in the editor, laid over the city's before the street fills: src/traffic/simPaths.ts)
     const paths = simPaths.initial();
     if (paths) init.paths = paths;
+    if (this.ownMsg) worker.postMessage(this.ownMsg satisfies SimRequest);
     worker.postMessage(init);
     this.touchers?.((m, t) => worker.postMessage(m satisfies SimRequest, t));
     // (the road chunks' ground laid flat so far; the rest as it comes: bed())
@@ -898,6 +899,9 @@ export class StreetLife {
 
   /** The sound bus (src/sound/mixer.ts): the worker writes the engines heard into it after each step (null: stops) */
   private soundMsg: SoundMsg | null = null;
+  private ownMsg: import('./layout').SimOwn | null = null;
+  /** a project's own cars and traffic, in place of the city's (src/player/packs/cars.ts): before the start, and as they change */
+  setOwn(m: Omit<import('./layout').SimOwn, 'type'>): void { this.ownMsg = { ...this.ownMsg, ...m, type: 'own' }; this.worker?.postMessage({ ...m, type: 'own' } satisfies SimRequest); }
   sound(m: SoundMsg): void {
     this.soundMsg = m;
     this.worker?.postMessage(m satisfies SimRequest);

@@ -222,6 +222,9 @@ export interface SimSlots { type: 'slots'; ver: number; t: Float32Array }
 /** the trains' passengers: how many at most and where they sit, once; the stations near, as wasm/accra-train boarding.rs `plan` has them, when they change */
 export interface SimBoard { type: 'board'; most: number; places: Float32Array | null; plans: Float32Array | null }
 export interface SimStands { type: 'stands'; d: Float32Array }
+/** a project's own cars and traffic in place of the city's (wasm/accra-sim own.rs; the Cars pack): the ones placed, seven numbers each, and how its
+ *  roads fill: vehicles a kilometre of lane, each role's share (MODELS). What is not given stays as it was */
+export interface SimOwn { type: 'own'; cars?: Float32Array; perKm?: number; mix?: Float32Array }
 export interface SimPorters { type: 'porters'; d: Float32Array }
 /** Quality.lifeFull, lifeNear and hairFull from now on (accra-sim set_near_limits) */
 export interface SimNearLimits { type: 'nearLimits'; full: number; near: number; hair: number }
@@ -268,7 +271,7 @@ export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
 export type SimRequest = SimBoard | SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimRailProbe | SimRailHeld | SimRailLaid | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk;
+  | SimSigProbe | SimRailProbe | SimRailHeld | SimRailLaid | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimWalls | SimPathsNear | SimPathsEdit | SimPathsLines | TouchAsk | SimOwn;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
 /** solid walls by the key of what draws them, or gone (null): what stands behind them is left out (src/render/solidWalls.ts) */

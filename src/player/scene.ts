@@ -81,6 +81,7 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
   lights.load();
   const water = packs.has('water') ? await loads.water().then((m) => m.waterPack({ renderer, scene, camera, sky, shared, q, floor, detail: frame.detail, ring: frame.ring, ground: (x, y) => terrain.heightAt(x, y), data, post: own?.lighting?.post ?? null, sun: () => own?.lighting?.sun ?? sky.sun })) : null;
   const plants = packs.has('plants') ? await loads.plants().then((m) => m.plantsPack({ renderer, scene, camera, sky, shared, q, frame, level: terrain.heightAt(0, 0), data, post: own?.lighting?.post ?? null, sun: () => own?.lighting?.sun ?? sun, lit: !!own?.lighting })) : null;
+  const cars = packs.has('cars') ? await loads.cars().then((m) => m.carsPack({ renderer, scene, camera, shared, q, terrain: terrain.t, level: terrain.heightAt(0, 0), data, post: own?.lighting?.post ?? null, sun: sunIs, night: () => sky.night, lit: !!own?.lighting })) : null;
   let step_ = 0;
   return {
     sky, lamps, lights, hour, sun: sunIs, setSun, setNight, night: () => sky.night,
@@ -90,12 +91,15 @@ export async function projectScene({ renderer, scene, camera, terrain, frame, sh
     water,
     /** the Plants pack, where it is on */
     plants,
+    /** the Cars pack, where it is on */
+    cars,
     resize(): void { own?.setSize(); water?.setSize(); },
     frame(dt: number) {
       sky.follow(camera);
       own?.frame(dt);
       water?.frame(step_ = dt);
       plants?.frame(dt);
+      cars?.frame(dt);
       if (own?.lighting) return;
       // (what is looked at: ahead on the floor, no farther than the shadows reach; kept to whole texels, so edges do not crawl)
       camera.getWorldDirection(way);

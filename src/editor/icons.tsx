@@ -189,6 +189,9 @@ export function registerAccraIcons(): void {
   // (the street paths vehicles and people follow: src/editor/modules/streetPaths.tsx)
   registerIcon('streetpath', Route);
   registerIcon('streetpath.draw', Route);
+  registerIcon('carroad.draw', Route);
+  registerIcon('car', Car);
+  registerIcon('place.car', Car);
   registerIcon('walkpath.draw', Footprints);
   registerIcon('walkspot.draw', MapPin);
   registerIcon('streetspot', MapPin);

@@ -14,13 +14,15 @@ const KIT: [&str; 4] = ["props.json", "props_albedo.ktx2", "props_normal.ktx2", 
 /** the engine's packs (src/data/packs.ts): what of public/ each draws with, and whether a world has anything of it. One that is on and has nothing in
  *  the world stays out of the game, its code too (packs.json, written with the player: tools/vite.player.config.ts) */
 struct Pack { id: &'static str, files: fn(&J) -> &'static [&'static str], used: fn(&J) -> bool }
-const PACKS: [Pack; 3] = [
+const PACKS: [Pack; 4] = [
     // (a sky is over everything)
     Pack { id: "sky", files: |_| &[], used: |_| true },
     // (the sea alone draws with pictures: its foam)
     Pack { id: "water", files: |w| if sea(w) { &["water/own"] } else { &[] }, used: |w| sea(w) || ["water", "rivers", "waterFeatures"].iter().any(|k| some(w, k)) },
     // (the trees' models, their pictures and the far trees'; a tree somebody made and planted nowhere is not anything of it)
     Pack { id: "plants", files: |_| &["veg/own", "veg/eden.bin", "veg/shrubs.bin"], used: planted },
+    // (the models, and the small lane graph a project's roads are laid over)
+    Pack { id: "cars", files: |_| &["cars/own"], used: |w| some(w, "cars") || w.get("paths").is_some_and(|p| some(p, "added")) },
 ];
 fn some(w: &J, key: &str) -> bool { w.get(key).and_then(J::list).is_some_and(|l| !l.is_empty()) }
 fn planted(w: &J) -> bool { matches!(w.get("blocks"), Some(J::Obj(b)) if b.iter().any(|(_, b)| b.get("plants").is_some_and(|p| some(p, "added")))) }

@@ -130,6 +130,8 @@ export type EntityKind =
   | 'plant'
   /** a tree somebody made with Eden Tree, in a project (src/editor/modules/ownTrees.tsx) */
   | 'tree'
+  /** a car placed in a project (src/editor/modules/ownCars.tsx) */
+  | 'car'
   /** a hand-built model (src/hero/landmarks.gen.ts): the airport terminal, the stadium, Jubilee House… */
   | 'landmark'
   /** Accra Flight: a shop of Chale City Mall's, and the mall (src/editor/modules/mallShops.tsx) */
@@ -240,6 +242,9 @@ export type ToolId =
   | 'harbour.draw'
   /** Accra Flight: a water feature (src/editor/modules/waterFeatures.tsx): placed, or a water wall drawn along its foot */
   | 'place.waterfeature'
+  /** a car where you click, and a road for cars, in a project (src/editor/modules/ownCars.tsx) */
+  | 'place.car'
+  | 'carroad.draw'
   | 'place.rock'
   /** Drop a landmass, shaped by whatever the Terrain tab is currently set to. */
   | 'place.ground'

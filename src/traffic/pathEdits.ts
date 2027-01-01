@@ -52,6 +52,8 @@ export interface PathNodeEdit { k: [number, number]; x: number; y: number }
 /** a section drawn in the editor: for vehicles, or for people only (no lanes) */
 export interface PathAdded {
   id: string;
+  /** a project's own road (the Cars pack): what it is called, and whether it is hidden (nothing drives it then) */
+  name?: string; hidden?: boolean;
   lf: number; lb: number; cls: number; hw: number;
   swl: number; swr: number;
   noWalkL?: boolean; noWalkR?: boolean;

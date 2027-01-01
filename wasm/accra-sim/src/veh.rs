@@ -974,6 +974,8 @@ impl Sim {
             else { (M_SUV, false) };
         // (a taxi where no model has a taxi's weight is the built saloon or hatchback, whose slot is its role's: the
         // page makes those two for it, src/npc/assets.ts)
+        // (a project's street has its own shares, and no taxis: own.rs)
+        let (kind, taxi, taxi_m) = match &self.own { Some(o) => (o.role(r)?, false, None), None => (kind, taxi, taxi_m) };
         let model = taxi_m.unwrap_or_else(|| if taxi { kind } else { self.pick_model(kind, hash32(seed ^ 0x6D0D_E1A5)) });
         let len = self.model_len[model as usize];
         // room: nobody within a length and a half either way in this lane
@@ -1084,7 +1086,8 @@ impl Sim {
     /// Keep the roads within the radius stocked: each direction of each road section has a number of vehicles it
     /// should carry (class, lanes, length in range, time of day); those short of it get one, out of sight.
     pub(crate) fn spawn_vehicles(&mut self) {
-        if self.v.n >= self.cfg.veh_cap {
+        let most = self.own.as_ref().map_or(self.cfg.veh_cap, |o| o.most.min(self.cfg.veh_cap));
+        if self.v.n >= most {
             return;
         }
         let r = self.cfg.veh_radius;
@@ -1094,7 +1097,8 @@ impl Sim {
         let warm = self.warm > 0.0;
         let mut budget = if warm { 90 } else { 10 };
         let time_f = if self.cam.night > 0.5 { 0.45 } else { 1.0 };
-        let near2 = (r * 0.42).min(260.0).powi(2);
+        // (a project's street: a few hundred metres all told, so what is out of the picture counts as unseen from near by)
+        let near2 = if self.own.is_some() { 40.0f32 } else { (r * 0.42).min(260.0) }.powi(2);
         let (i0, i1, j0, j1) = (self.g.grid.col(cx - r), self.g.grid.col(cx + r), self.g.grid.row(cy - r), self.g.grid.row(cy + r));
         // start at a different cell each scan, so the budget is not always spent in the same corner
         let (nw, nh) = (i1 - i0 + 1, j1 - j0 + 1);
@@ -1150,7 +1154,8 @@ impl Sim {
                         if lanes == 0 {
                             continue;
                         }
-                        let want = road_density(cls, fl) * busy * time_f * lanes as f32 * len * 0.001 * inside as f32 * 0.25;
+                        let per_km = match &self.own { Some(o) => o.per_km, None => road_density(cls, fl) * busy * time_f };
+                        let want = per_km * lanes as f32 * len * 0.001 * inside as f32 * 0.25;
                         let target = (want + unit(hash32(de ^ 0x9E37_79B9))) as u16;
                         if self.de_n[de as usize] >= target {
                             continue;
@@ -1161,7 +1166,7 @@ impl Sim {
                         let speed = road_speed(cls, fl) * 0.7;
                         if self.spawn_at(de, s, lane, speed, hash32(hs ^ de)).is_some() {
                             budget -= 1;
-                            if budget == 0 || self.v.n >= self.cfg.veh_cap {
+                            if budget == 0 || self.v.n >= most {
                                 return;
                             }
                         }
@@ -1521,7 +1526,9 @@ impl Sim {
                         let go = (!live || mine) && (clear || !patient || (mine && dstop < 0.5))
                             && !((box_full || (into_ring && box_tight)) && dstop > 0.5);
                         if go {
-                            if dstop < 7.0 + vel * 1.2 {
+                            // (in a project, whose few roads are all in view and lose nobody: one that stands there held up does not
+                            // keep the junction to itself; the one it waited on waited for the junction, and all stood for good)
+                            if dstop < 7.0 + vel * 1.2 && !(jn > 4.0 && vel < 0.3 && self.own.is_some()) {
                                 self.n_res_de[n] = de;
                                 self.n_res_until[n] = now + through / vel.max(2.5) + 0.4;
                                 self.n_res_lane[n] = self.v.next_lane[i];

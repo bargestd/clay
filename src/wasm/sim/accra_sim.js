@@ -555,6 +555,25 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * the cars placed in the project (REC floats each), all of them
+     * @param {Float32Array} d
+     */
+    own_cars(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_own_cars(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * how the project's roads fill: vehicles a kilometre of lane, each role's share. The street is emptied and filled again
+     * @param {number} per_km
+     * @param {Float32Array} mix
+     */
+    own_traffic(per_km, mix) {
+        const ptr0 = passArrayF32ToWasm0(mix, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_own_traffic(this.__wbg_ptr, per_km, ptr0, len0);
+    }
+    /**
      * Lay the street paths' edits over the city's lane graph (edits.rs `edits_apply`; an empty list takes them all
      * off). Every vehicle and person starts afresh: the sections they were on may be gone or elsewhere. Returns per
      * record what it found or made (-1: nothing). An edit's work, not a step's.

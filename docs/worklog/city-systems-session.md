@@ -121,3 +121,36 @@ the panes; the exported game. The city, with these files and with those before t
 - With the pack on, a change by somebody else in a shared project is seen when the project is opened again.
 
 TypeScript left: calls to three.js and the browser, settings, and the short loops that hand rows to Rust when something is edited; none in a frame.
+
+## Cars (1 Jan 2027)
+
+**Works**: six vehicles to place (saloon, hatchback, SUV, pickup, minibus, motorbike), each turned, moved, painted, its lamps lit; roads drawn as paths, one way or both, with lanes, width and a speed; traffic that
+fills them, keeps its lanes, gives way where roads cross, turns at corners and goes round a car parked in the road; how full the roads are and how common each vehicle is. Saved in `world.json` (`cars`, `paths`,
+`settings.traffic`), opened again, exported. Roads may cross, meet or close on themselves: they are cut and joined when they are laid.
+
+**Does not, yet**
+- **A road is a route and nothing more**: no asphalt, kerb or marking is drawn in the game (its lines show only while editing). `src/roads/drawn.ts` draws the city's and could become a pack.
+- **The car editor cannot be opened from a project**: it makes its models through the development server's packer, which a shipped Clay does not have, and another session is changing it now. So no cars of one's own; only the paint is.
+- Nobody is seen at the wheel; the motorbike is placed only, with no rider. Traffic drives on the right. The player cannot drive one. No horns or engine sounds.
+- On Low a lamp lights no ground.
+
+**Reused, as it is**: `src/npc/life.ts` and all it draws with, the simulation (`wasm/accra-sim`) in its worker, the road edits that lay paths into the lane graph (`edits.rs`), the path tools, and the city's own six built
+models. **New**: `wasm/accra-sim/src/own.rs` (parked cars, the traffic of a project, cutting roads where they cross), `src/player/packs/cars.ts`, the rows and panes (`src/editor/modules/ownCars.tsx`, `src/editor/panels/ownCars.tsx`).
+Cars from outside were looked at and left out: their makers allow use in our game, not all of them passing on. The number plates are new: the city's picture has a police crest, a flag and pictures nobody cleared.
+
+**In the city nothing changed**: `own.rs` is used only when a project asks. `trafficcheck` at two places gives the same numbers from the code before and after.
+Found on the way: on a small network, cars at a crossing could wait for each other for ever. It is put right for projects only; the city may have it too.
+
+**Cost** (exported game, 1920x1080, uncapped, one pixel read back a frame, 240 frames x 2, M3 Pro, other sessions open, load about 6; the spread is 1 to 2 ms, so a figure below "off" is noise):
+
+| | off | on, nothing placed | 30 parked | 30 parked and 14 roads of traffic | the same, looking away |
+|---|---|---|---|---|---|
+| Low | 3.5 ms | 3.1 | 3.3 | 3.5 | 2.7 |
+| Medium | 2.5 | 2.3 | 3.0 | 2.6 | 2.2 |
+| High | 2.1 | 2.3 | 3.6 | 4.8 | 4.6 |
+| Ultra | 6.7 | 4.0 | 4.8 | 5.1 | 2.3 |
+
+120 vehicles out on Low, 220 on Medium, 247 on High and Ultra, in 6, 16 and 26 draws; the simulation's step is 0.3 to 0.6 ms in its worker, the page's part under 0.01 ms. With nothing placed neither the worker nor the models are fetched. Capped by the
+city's own field (`Quality.traffic`: 120, 220, 380, 600), so no new one. Download: 0.9 MB of models, 0.9 MB of wasm. Not measured: other hardware.
+
+**Looked at**: all six on the four presets from the front, back, sides, close, above and wheel height; the roads from straight above, slantwise and at eye level, by day, and by night on Low and High; the panes; the exported game.

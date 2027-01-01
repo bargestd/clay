@@ -171,6 +171,14 @@ export class Sim {
      */
     out_ptr(): number;
     /**
+     * the cars placed in the project (REC floats each), all of them
+     */
+    own_cars(d: Float32Array): void;
+    /**
+     * how the project's roads fill: vehicles a kilometre of lane, each role's share. The street is emptied and filled again
+     */
+    own_traffic(per_km: number, mix: Float32Array): void;
+    /**
      * Lay the street paths' edits over the city's lane graph (edits.rs `edits_apply`; an empty list takes them all
      * off). Every vehicle and person starts afresh: the sections they were on may be gone or elsewhere. Returns per
      * record what it found or made (-1: nothing). An edit's work, not a step's.
@@ -487,6 +495,8 @@ export interface InitOutput {
     readonly sim_ok: (a: number) => number;
     readonly sim_out_len: (a: number) => number;
     readonly sim_out_ptr: (a: number) => number;
+    readonly sim_own_cars: (a: number, b: number, c: number) => void;
+    readonly sim_own_traffic: (a: number, b: number, c: number, d: number) => void;
     readonly sim_paths_edit: (a: number, b: number, c: number) => [number, number];
     readonly sim_paths_hits: (a: number) => number;
     readonly sim_paths_keep: (a: number, b: number, c: number) => void;

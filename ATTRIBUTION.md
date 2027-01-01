@@ -1106,6 +1106,10 @@ licence of the scheme it began as is not known.
 The atlases above with everything taken out that is not cleared for passing on (`tools/veg/ownpack.py`): the coloured leaves, the orange tree's, the flower heads, the coconut's second bark,
 the bananas' and plantains'. What is left is CC BY 4.0, MIT or CC0, each named in `public/veg/own/CREDITS.md`, which goes out with every exported game that has the pack.
 
+## The cars of projects that are not the city (`public/cars/own`, 1 Jan 2027)
+
+Six vehicles built here from nothing (`tools/npc/cars.py`, `blender/npc/accra_vehicles.py`), with number plates drawn by `tools/cars/ownpack.py`. Nothing from outside is in them.
+
 ## The station's gates, bananas, ferns, bird of paradise (30 Dec 2026)
 
 From Kobina's drive. The first four are CC BY 4.0 (creativecommons.org/licenses/by/4.0), as each file says itself.

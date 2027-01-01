@@ -14,7 +14,7 @@
 import init, { Sim } from '../wasm/sim/accra_sim.js';
 import { initGround } from '../gen/groundKernel';
 import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
-import { FLOW_REC, type SimBoard, type SimNearLimits, type SimRequest, type SimResponse, type SimWalls } from '../npc/layout';
+import { FLOW_REC, type SimBoard, type SimNearLimits, type SimOwn, type SimRequest, type SimResponse, type SimWalls } from '../npc/layout';
 import { StreetGround } from '../npc/streetGround';
 import { Crossings, withMade, type CrossingFile, type RailMade } from '../rail/crossings';
 import type { BridgeDef } from '../bridges/types';
@@ -136,6 +136,9 @@ let slotSet: Extract<SimRequest, { type: 'slots' }> | null = null;
 /** the trains' passengers: their seats, the stations near (wasm/accra-sim board.rs) */
 let seatsSet: SimBoard | null = null, plansSet: Float32Array | null = null;
 function board(s: Sim, m: SimBoard): void { if (m.places) s.board_places(m.most, m.places); if (m.plans) s.board_stations(m.plans); }
+/** a project's cars and traffic, as last given (own.rs): in before its roads, which are cut where they cross */
+let ownSet: Omit<SimOwn, 'type'> | null = null;
+function own(s: Sim, m: Omit<SimOwn, 'type'>): void { if (m.perKm !== undefined && m.mix) s.own_traffic(m.perKm, m.mix); if (m.cars) s.own_cars(m.cars); }
 let standsSet: Float32Array | null = null, portersSet: Float32Array | null = null, limitsSet: SimNearLimits | null = null;
 
 async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
@@ -152,7 +155,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   if (!s.ok()) throw new Error('traffic.bin is not a lane graph this build reads');
   // the room beside the roads before the first roof or wall (pipeline walkroom.py): walkers keep inside it, and a
   // vehicle going round something in its lane keeps inside it on the verge. Optional: without it all counts as open
-  try {
+  if (!ownSet) try {
     const rr = await fetch(m.dataRoot + 'walkroom.bin');
     if (rr.ok) {
       const room = new Uint8Array(await new Response(new Blob([await rr.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -184,6 +187,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   standOn(s, false, -Infinity, -Infinity, Infinity, Infinity);
   // (the street paths as edited in the world editor, over the city's own: its copy of the city keeps the heights just
   // given, and only spots the edits placed or moved need theirs)
+  if (ownSet) own(s, ownSet);
   if (m.paths?.length) {
     const t1 = performance.now();
     s.paths_edit(m.paths);
@@ -380,6 +384,7 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'slots') { slotSet = m; sim?.set_slots(m.ver, m.t); }
   else if (m.type === 'board') { if (m.places) seatsSet = m; if (m.plans) plansSet = m.plans; if (sim) board(sim, m); }
   else if (m.type === 'stands') { standsSet = m.d; sim?.set_stands(m.d); }
+  else if (m.type === 'own') { ownSet = { ...ownSet, ...m }; if (sim) own(sim, m); }
   else if (m.type === 'nearLimits') { limitsSet = m; sim?.set_near_limits(m.full, m.near, m.hair); }
   else if (m.type === 'porters') { portersSet = m.d; sim?.set_porters(m.d); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);

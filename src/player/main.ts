@@ -96,7 +96,7 @@ async function start(): Promise<void> {
     // (the first one is seen as the second begins)
     if (shown < 2 && ++shown === 2) opened();
   });
-  (window as unknown as { __clay: unknown }).__clay = { camera: cam, scene, placed, scripts: () => run?.count ?? 0, sky: () => w.own, water: () => w.water, plants: () => w.plants };
+  (window as unknown as { __clay: unknown }).__clay = { camera: cam, scene, placed, scripts: () => run?.count ?? 0, sky: () => w.own, water: () => w.water, plants: () => w.plants, cars: () => w.cars };
 }
 const EMPTY = { settings: {}, blocks: {}, landmarks: {} };
 start().catch((e: unknown) => { console.error(e); failed(); say(`This game could not start: ${e instanceof Error ? e.message : String(e)}`); });

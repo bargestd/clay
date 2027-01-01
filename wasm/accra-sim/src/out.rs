@@ -399,7 +399,7 @@ impl Sim {
                 o[6] = o[2];
                 o[7] = o[3];
                 o[8] = p.col[k];
-                o[9] = (p.flags[k] & 2) as f32 + p.model[k] as f32 * 8.0; // lamps out
+                o[9] = (p.flags[k] & 6) as f32 + p.model[k] as f32 * 8.0; // lamps out (4: lit, a placed car's: own.rs)
                 o[10] = 2000.5; // level, wheels straight
                 // its wheels as they happened to stop, below zero: a parked car (a moving one's turn is never below
                 // zero), which has nobody at the wheel (src/npc/driver.ts)

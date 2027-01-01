@@ -36,7 +36,7 @@ const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promis
 const SCRIPT = /^[a-z0-9][a-z0-9-]{0,59}\.js$/, PLUGIN = /^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$/;
 const TARGETS = ['web', 'mac', 'windows', 'xbox', 'ps5'], plain = (o: unknown): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o);
 const targets = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => TARGETS.includes(k) && plain(v))) return t; throw new Said(400, `targets are ${TARGETS.join(', ')}`); };
-const PACKS = ['sky', 'water', 'plants'], packs = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => PACKS.includes(k) && plain(v))) return t; throw new Said(400, `packs are ${PACKS.join(', ')}`); };
+const PACKS = ['sky', 'water', 'plants', 'cars'], packs = (t: unknown): object => { if (plain(t) && Object.entries(t).every(([k, v]) => PACKS.includes(k) && plain(v))) return t; throw new Said(400, `packs are ${PACKS.join(', ')}`); };
 export function projects(root: string): Plugin {
   const DIR = `${root}/projects`;
   const list = async (): Promise<{ id: string; name: string; at: number }[]> => {
