@@ -1,7 +1,7 @@
 // A script that was built to WebAssembly (public/clay/clay.rs is its other end, and says the boundary). To Run (./run.ts) it is a script as
 // any other: a class made for each thing it is on. All of a file's run in one memory of their own, new for each Play; what goes wrong in one
 // stops the file's others too, as what they hold may be half written.
-import { Placed, sayFrom, type Prop } from './files';
+import { bring, Placed, sayFrom, type Prop } from './files';
 import { thingOf, type ThingFace } from './run';
 
 interface Out {
@@ -39,6 +39,7 @@ class Up {
       clay_send: (t: number, n: number, d: number) => { const e = text(t, n); queueMicrotask(() => w().send(e, d)); },
       clay_light: (t: number, n: number, power: number) => { const l = w().light(text(t, n)); if (l) { l.on = power > 0; if (power > 0) l.power = power; } },
     } }).exports as unknown as Out;
+    bring.made?.(this.out as unknown as WebAssembly.Exports);
     this.f = new Float64Array(this.out.memory.buffer); this.u = new Uint32Array(this.out.memory.buffer);
   }
   /** its memory is another once it has grown */
@@ -51,7 +52,7 @@ class Up {
     if (this.ended) throw new Placed(this.file, 0, `stopped with the others of ${this.file}: ${this.ended}`);
     try { return f(this.out); } catch (e) {
       const why = this.fell; this.fell = null; this.ended = why?.text ?? (e instanceof Error ? e.message : String(e));
-      throw new Placed(this.file, why?.line ?? 0, this.ended);
+      throw new Placed(this.file, why?.line ?? (e instanceof Placed ? e.line : 0), this.ended);
     }
   }
 }
@@ -59,7 +60,7 @@ class Up {
 export async function native(file: string, url: string): Promise<{ props: Record<string, Prop>; what: unknown }> {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 404 ? 'it is not built yet: open it and save it' : await r.text());
-  const m = await WebAssembly.compile(await r.arrayBuffer()), first = new Up(m, file, null);
+  const b = await r.arrayBuffer(), m = await WebAssembly.compile(await bring.rust?.(b) ?? b), first = new Up(m, file, null);
   if (first.call((o) => o.clay_version()) !== 1) throw new Error('it was built for another Clay: open it and save it');
   const about = JSON.parse(dec.decode(first.span(first.call((o) => o.clay_about())))) as { props: Record<string, Prop>; hears: string[] };
   let up: Up | null = null;

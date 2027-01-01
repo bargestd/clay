@@ -32,7 +32,7 @@ reads nothing of the project, and works for a project on somebody else's machine
 | ... and keeps what it held | [Unity](https://docs.unity3d.com/ru/2020.2/Manual/script-Serialization.html) | done, 1 Jan: the rule is in the guide |
 | What a script holds, shown while it plays | Unity, Godot | done, 1 Jan: beside the code, in Values, under Properties. Not a function's own variables |
 | Time each script takes | [Roblox](https://create.roblox.com/docs/studio/optimization/scriptprofiler) | done, 1 Jan: JavaScript and Rust |
-| A loop that never ends, stopped | | done, 1 Jan, in the editor, for JavaScript |
+| A loop that never ends, stopped | | done, 1 Jan, in the editor, JavaScript and Rust |
 | Ready-made scripts to start from | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/creating_script_templates.rst) | done, 1 Jan: eight and an empty one |
 | VS Code's colour schemes | | later, as asked |
 
@@ -48,8 +48,7 @@ One small boundary with a version (`public/clay/clay.rs`, its end; `src/script/n
   on a yes. Apple's clang cannot make wasm (tried). clay-host builds; the web only runs what is built.
 - A new build is swapped in as [Fyrox does it](https://fyrox-book.github.io/beginning/hot_reloading.html): `save`, a new module, `load`.
 - Turned down: [the component model](https://github.com/bytecodealliance/jco) (browsers need it translated), Emscripten (brings its own runtime).
-- Still to prove: `zig c++` against the boundary, and what a limit on endless loops costs in Rust, where such a loop still stops the page.
-  Scripts for blocks are JavaScript only.
+- Still to prove: `zig c++` against the boundary. Scripts for blocks are JavaScript only.
 
 ## A limit on loops in JavaScript (1 Jan 2027)
 
@@ -65,6 +64,20 @@ is stopped with the line of its loop. Tried, in Node on this Mac (median of 11, 
 Counting down, or reading the clock every 1,024 turns, was no cheaper. So it is in the editor only: an exported game runs what was written.
 Turned down: running scripts in a worker that can be killed (every thing they touch would have to cross to it), and a parser of its own (the
 code box's reads JavaScript already).
+
+## The same in Rust (1 Jan 2027)
+
+The count goes into the module a script was built to, as the editor brings it in (`wasm/clay-guard`, 32 KB, fetched with the first script in
+Rust). What is on the disk, and in an exported game, is as it was built. So it reaches every loop, those inside Rust's own library too.
+
+The line comes from the compiler's line table (`debuginfo=line-tables-only`). Tried: the code is the same size to the byte and the build no
+slower. clay-host notes one line for each loop in the module (`clay.loops`) and takes the table out: it is four times the script, and names folders.
+
+Measured, M3 Pro, a busy machine: 1,500 things in one script, without the page's part, 17 to 23 µs a frame either way; 50 million turns of
+next to nothing 78 and 82 ms; a module of 64 KB is made ready in under 2 ms.
+
+Turned down: fuel counted in the module alone (turns are not seconds), putting it in the source (Rust's own loops are not in it), and building
+twice, for the editor and for games.
 
 ## Left open
 

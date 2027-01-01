@@ -51,7 +51,17 @@ Not measured: other machines; the city's own frame (this is the editor of a proj
 TypeScript left: all of it. It runs a person's JavaScript, looks at that script's own objects, and draws the editor; none of that can be
 done from wasm.
 
+## Loops in Rust (later the same day)
+
+Kobina: "stop endless loops in Rust scripts too". `wasm/clay-guard` is new: nothing we have reads or writes a module's instructions, and
+`wasm-opt` is a program of its own, not in the editor. It is one crate for both ends: the page's (`guard`) and clay-host's (`lined`). Reused:
+the clock and the three seconds of `guard.ts`, `Placed` for the line. An instruction it does not know leaves the module as it was built.
+
+`tools/editor/guardcheck.mjs` (new, no browser) puts the count in all 50 modules of the repository and asks the validator; `nativecheck` has
+three loops that never end, each told at its line, and looks that the exported module has no count. Cost: in the research notes; no difference
+on a real script that can be told from the noise. Draws and memory: none. TypeScript left: the hand-over (a table, an import), 20 lines.
+
 ## Open
 
-- A loop that never ends still stops the page in Rust, and in an exported game.
+- A loop that never ends still stops the page in an exported game.
 - A script in Rust keeps its values to itself.

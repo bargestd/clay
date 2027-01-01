@@ -55,8 +55,9 @@ export async function buildScript(file: string): Promise<{ ok: boolean; wrong: {
 export const dropScript = (file: string, onto: string): Promise<void> => dropText(at(file), onto);
 
 const propsOf = (o: unknown): Record<string, Prop> => Object.fromEntries(Object.entries((o ?? {}) as Record<string, Prop>).filter(([, p]) => p && TYPES.has(p.type)));
-/** how a script in JavaScript is brought in: as it is. The editor puts its own here, which stops a loop that never ends (src/editor/scripts/guard.ts) */
-export const bring: { js(file: string, url: string): Promise<{ m: Record<string, unknown>; text?: string }> } = { js: async (_, url) => ({ m: await import(/* @vite-ignore */ url) as Record<string, unknown> }) };
+/** how a script is brought in: as it is. The editor puts its own here, which stops a loop that never ends (src/editor/scripts/guard.ts). Of one in
+ *  Rust: what it was built to, before it is run, and each that is made of it */
+export const bring: { js(file: string, url: string): Promise<{ m: Record<string, unknown>; text?: string }>; rust?(b: ArrayBuffer): Promise<BufferSource>; made?(of: WebAssembly.Exports): void } = { js: async (_, url) => ({ m: await import(/* @vite-ignore */ url) as Record<string, unknown> }) };
 const loaded = new Map<string, Promise<Loaded>>();
 let made = 0;
 /** a script ready to run, once a version of it; what is wrong with one that cannot be is in `bad` */

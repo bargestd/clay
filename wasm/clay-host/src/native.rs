@@ -87,10 +87,12 @@ impl Native {
         std::fs::create_dir_all(&to).map_err(io)?;
         let done = (|| {
             std::fs::write(to.join(&file), &text).map_err(io)?;
-            let (ok, said) = run(&rustc, &to, &["--crate-type", "cdylib", "--crate-name", "script", "--extern", &format!("clay={}", lib.display()), "-C", "lto=fat", "-C", "link-arg=--max-memory=268435456", "-o", "out.wasm", &file])?;
+            let (ok, said) = run(&rustc, &to, &["--crate-type", "cdylib", "--crate-name", "script", "--extern", &format!("clay={}", lib.display()), "-C", "lto=fat", "-C", "strip=none", "-C", "debuginfo=line-tables-only", "-C", "link-arg=--max-memory=268435456", "-o", "out.wasm", &file])?;
             let mut l = wrongs(&said, &file);
             if ok {
+                // (the lines are for the loops: where each is is noted, and the rest, which names folders, is taken out)
                 let b = std::fs::read(to.join("out.wasm")).map_err(io)?;
+                let b = clay_guard::lined(&b, &file, &text).map_err(|(why, at)| (500, format!("what was built could not be read: {why}, at {at}")))?;
                 alone(|| whole(&scripts.join(format!("{name}.wasm")), &b)).map_err(io)?;
             } else if l.is_empty() { l.push(format!("{{\"level\":\"error\",\"text\":{}}}", quote(said.trim()))); }
             Ok(format!("{{\"ok\":{ok},\"wrong\":[{}]}}", l.join(",")))

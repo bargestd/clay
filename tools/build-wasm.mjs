@@ -105,6 +105,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   shore: ['wasm/accra-shore', 'src/wasm/shore', 'accra_shore'],
   // a project's edits as a document of operations: whose each was, undo, a Save onto somebody else's (src/data/doc.ts)
   doc: ['wasm/clay-doc', 'src/wasm/doc', 'clay_doc'],
+  // a count put in the loops of a script in Rust, so that one that never ends is stopped (the editor: src/editor/scripts/guard.ts)
+  guard: ['wasm/clay-guard', 'src/wasm/guard', 'clay_guard'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
   model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });

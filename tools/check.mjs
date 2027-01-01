@@ -77,6 +77,7 @@ const TABLE = [
   ['code', 'editor', 'node tools/editor/codecheck.mjs', 120, 1],
   ['scripts', 'editor', 'node tools/editor/scriptcheck.mjs --build', 240, 1],
   ['keep', 'plain', 'node tools/editor/keepcheck.mjs', 60, 1],
+  ['guard', 'plain', 'node tools/editor/guardcheck.mjs', 60, 1],
   ['js', 'editor', 'node tools/editor/jscheck.mjs', 130, 1],
   ['native', 'editor', 'node tools/editor/nativecheck.mjs', 180, 1],
   ['plugins', 'editor', 'node tools/editor/plugincheck.mjs --build', 240, 1],

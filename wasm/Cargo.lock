@@ -468,10 +468,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "clay-guard"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "clay-host"
 version = "0.2.0"
 dependencies = [
  "clay-doc",
+ "clay-guard",
  "clay-live",
  "rcgen",
  "ring",

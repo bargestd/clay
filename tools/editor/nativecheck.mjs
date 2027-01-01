@@ -86,6 +86,15 @@ try {
   check(await until(async () => /Line 14[\s\S]*too late/.test(await foot()), 20000), 'one that stops itself says why, at its line') || console.log(await foot());
   check(await run(() => fetch('/__projects/mine/scripts').then((r) => r.ok)), 'and the page goes on'); await Stop().click(); check(await until(async () => String(await el('b7')) === String(was)), 'Stop: all back as it stood');
 
+  // loops that never end, each in a way of its own; what else plays goes on
+  await put([{ file: 'clock.js' }, { file: 'flock.rs' }]); await Play().click(); const ticks = () => run(() => globalThis.__t.length);
+  for (const [what, with_, line] of [['loop {}', 'if self.t > 0.2 { loop {} }', 19], ['a while', 'let mut n = 0u64;\n        while self.t > 0.2 {\n            n = n.wrapping_mul(31).wrapping_add(7);\n            if n == 5 { me.thing.x += 1.0; }\n        }', 20], ['one that logs and calls', '// (a line of its own)\n        if self.t > 0.2 {\n            for i in 0u64.. {\n                let _ = me.find("bird");\n                if i % 20000 == 0 { log!("{}", "{"); }\n            }\n        }', 21]]) {
+    await box.fill(FLOCK.replace('self.birds.write();', `self.birds.write();\n        ${with_}`).replace('self.t + 1000.0', '0.0')); await saved(); const from = Date.now();
+    check(await until(async () => new RegExp(`Line ${line}\\b[\\s\\S]*did not end`).test(await foot()), 25000), `a loop that never ends, ${what}: stopped, and its line said (${((Date.now() - from) / 1000).toFixed(1)} s with the build)`) || console.log(await foot()); await shot(`4-loop-${line}`);
+    const n = await ticks(); check(await until(async () => (await ticks()) > n + 5), 'and the rest plays on');
+  }
+  await Stop().click();
+
   await box.fill('use clay::*;\nconst X: &str = include_str!("/etc/hosts");\n'); await saved(); check(await until(async () => /cannot take in other files/.test(await foot())), 'a file of the machine cannot be put into one') || console.log(await foot());
   const other = await fetch(`${base}/__projects/mine/scripts/flock.rs/build`, { method: 'POST', headers: { Origin: base } }).then((r) => r.status); check(other === 401 || other === 403, `nobody without the key builds (${other})`);
   await box.fill(FLOCK); await saved(); await until(async () => !(await foot()), 20000);
@@ -101,6 +110,7 @@ try {
   site = createServer((q, r) => { const f = decodeURIComponent(new URL(q.url, 'http://x').pathname); void readFile(join(web, f.endsWith('/') ? `${f}index.html` : f)).then((b) => { r.setHeader('Content-Type', KIND[f.endsWith('/') ? 'html' : f.split('.').pop()] ?? 'application/octet-stream'); r.end(b); }, () => { r.statusCode = 404; r.end(); }); }); await new Promise((ok) => site.listen(0, '127.0.0.1', ok));
   const game = await (await browser.newContext({ viewport: { width: 900, height: 600 } })).newPage(), hurt = []; game.on('pageerror', (e) => hurt.push(e.message)); game.on('console', (m) => { if (m.type() === 'error' || /birds/.test(m.text())) hurt.push(m.text()); });
   await game.goto(`http://127.0.0.1:${site.address().port}/`); check(await until(async () => hurt.some((t) => t.startsWith(`${N} birds`)), 20000) && hurt.length === 1, 'and it runs in the game') || console.log(hurt);
+  const kept = await readFile(join(web, 'project/scripts/flock.wasm')); check(!WebAssembly.Module.exports(new WebAssembly.Module(kept)).some((x) => x.name === 'clay.loop') && !kept.includes('.debug'), `the game has it as it was built, with no count in it (${(kept.length / 1024).toFixed(0)} KB)`);
   check(!/\/Users\/|\/home\/[a-z]/.test((await readFile(join(P, 'scripts/flock.wasm'))).toString('latin1')), 'what is built names nobody\'s folders');
   check(!wrong.length, `nothing thrown past it ${wrong.join()}`);
 } catch (e) { check(false, `it got to the end: ${e.message}`); } finally { site?.close(); await browser?.close(); host?.kill(); await rm(tmp, { recursive: true, force: true }); }

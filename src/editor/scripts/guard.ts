@@ -1,17 +1,19 @@
-// A loop that never ends, stopped. In the editor a script in JavaScript is brought in with a count in each of its loops (../code/reads.ts): one that
+// A loop that never ends, stopped. In the editor a script is brought in with a count in each of its loops, in JavaScript in its text
+// (../code/reads.ts) and in Rust in what it was built to (wasm/clay-guard): one that
 // has held the page for three seconds is thrown out of, and its script is stopped like any other that goes wrong. About a nanosecond a
 // turn of a loop (docs/research/script-editor). An exported game runs the scripts as they are written, and has nothing of this.
 // The files a script takes in (import './ease.js') come the same way, so one that is changed is taken up by those that use it.
-import { bring, FILE, readScript } from '../../script/files';
+import { bring, FILE, Placed, readScript } from '../../script/files';
 
 const LIMIT = 3000;
 let since = 0;
 // (the page gets round to this as soon as whatever runs has ended, which a loop that never ends does not)
 const turn = new MessageChannel(); turn.port1.onmessage = () => { since = 0; };
-(globalThis as unknown as Record<symbol, () => void>)[Symbol.for('clay.loop')] = () => {
+const held = (): void => {
   const t = performance.now();
   if (!since) { since = t; turn.port2.postMessage(0); } else if (t - since > LIMIT) throw new Error(`this loop did not end: it was stopped after ${LIMIT / 1000} seconds`);
 };
+(globalThis as unknown as Record<symbol, () => void>)[Symbol.for('clay.loop')] = held;
 /** whoever held the page was stopped: the others are not to answer for it */
 export const heldNoMore = (): void => { since = 0; };
 
@@ -44,6 +46,25 @@ bring.js = async (file, url) => {
     throw e;
   } finally { if (at) URL.revokeObjectURL(at); }
 };
+
+// ---- in Rust
+/** a module's table takes only what came out of a module: one that takes in a function of a number (the loop's line) and gives it out again */
+const PASS = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 1, 127, 0, 2, 7, 1, 1, 109, 1, 102, 0, 0, 7, 5, 1, 1, 102, 0, 0]);
+let stop: WebAssembly.ExportValue | null = null;
+bring.rust = async (b) => {
+  try {
+    const g = await import('../../wasm/guard/clay_guard.js'); await g.default();
+    const to = g.guard(new Uint8Array(b)) as Uint8Array<ArrayBuffer> | undefined;
+    if (to) return to;
+  } catch (e) { console.warn('the loops of a script in Rust are not watched', e); }
+  return b;
+};
+bring.made = (of) => {
+  const t = of['clay.loop']; if (!(t instanceof WebAssembly.Table)) return;
+  stop ??= new WebAssembly.Instance(new WebAssembly.Module(PASS), { m: { f: (line: number) => { try { held(); } catch (e) { throw new Placed('', line, (e as Error).message); } } } }).exports.f;
+  t.set(0, stop);
+};
+
 /** a file is another than it was: it, and all that take it in, are to be read again */
 export function changedWith(file: string): string[] {
   const l = [file];
