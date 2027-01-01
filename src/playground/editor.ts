@@ -58,7 +58,7 @@ async function start(): Promise<void> {
       return {
         night: () => night, setNight: (v) => { night = v; },
         // (the placed lights' own book, with nothing that draws them)
-        lights: new GameLights({ lights: null, data: () => worldEdits.data, ground: (x, y) => terrain.heightAt(x, y), night: () => night, around: () => null, dataRoot }),
+        lights: new GameLights({ lights: null, data: () => worldEdits.data, told: (k) => worldEdits.edit(k, () => undefined), ground: (x, y) => terrain.heightAt(x, y), night: () => night, around: () => null, dataRoot }),
         // (the floor's lines go with the camera, ten metres at a time)
         frame: () => { grid.position.set(Math.round(camera.position.x / 100) * 100, level, Math.round(camera.position.z / 100) * 100); },
       };

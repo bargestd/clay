@@ -81,15 +81,15 @@ pub struct Station { /** the outside, and what stands round it; the rooms; glass
     /** beds and pots to plant: from, to, height of the soil, how tall it may grow */ pub beds: Vec<[f32; 6]>, /** what stops a walker: a line and how thick it is each way */ pub stops: Vec<[f32; 5]> }
 
 /// one side of a wall: its colour and stuff, and another up to a height
-#[derive(Clone, Copy)] struct Side { c: C, f: u8, low: Option<(f32, C, u8)> }
-const fn side(c: C, f: u8) -> Side { Side { c, f, low: None } }
+#[derive(Clone, Copy)] pub struct Side { pub c: C, pub f: u8, pub low: Option<(f32, C, u8)> }
+pub const fn side(c: C, f: u8) -> Side { Side { c, f, low: None } }
 /// an opening: from, to along the wall; its sill, its head
-type Hole = [f32; 4];
+pub type Hole = [f32; 4];
 
 impl Station {
     /// a wall along a line, `a`'s side to its left and `b`'s to its right (each none: not seen); its openings lined
     #[allow(clippy::too_many_arguments)]
-    fn wall(&mut self, inside: bool, p: [f32; 2], q: [f32; 2], t: f32, z: [f32; 2], holes: &[Hole], a: Option<Side>, b: Option<Side>) {
+    pub fn wall(&mut self, inside: bool, p: [f32; 2], q: [f32; 2], t: f32, z: [f32; 2], holes: &[Hole], a: Option<Side>, b: Option<Side>) {
         let l = (q[0] - p[0]).hypot(q[1] - p[1]); let d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; let n = [-d[1], d[0]]; let at = |s: f32, o: f32, h: f32| -> V3 { [p[0] + d[0] * s + n[0] * o, p[1] + d[1] * s + n[1] * o, h] };
         let mut xs = vec![0.0, l]; for h in holes { xs.extend([h[0], h[1]]); } xs.sort_by(f32::total_cmp); xs.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
         for (s, left) in [(a, true), (b, false)] { let Some(s) = s else { continue }; let part = if left == inside || !inside && false { &mut self.rooms } else if inside { &mut self.rooms } else { &mut self.out }; let o = if left { t * 0.5 } else { -t * 0.5 };
@@ -103,7 +103,7 @@ impl Station {
     }
     /// a window's frame and glass in a wall along a line: `s` from, to; sill, head; how many lights across; `bars`: burglar bars outside
     #[allow(clippy::too_many_arguments)]
-    fn window(&mut self, p: [f32; 2], d: [f32; 2], h: Hole, n: usize, c: C, frost: bool) {
+    pub fn window(&mut self, p: [f32; 2], d: [f32; 2], h: Hole, n: usize, c: C, frost: bool) {
         let at = |s: f32, o: f32, z: f32| -> V3 { [p[0] + d[0] * s - d[1] * o, p[1] + d[1] * s + d[0] * o, z] }; let k = self.out.ink(c, ANODISED); let (ex, ey) = ([d[0], d[1], 0.0], [-d[1], d[0], 0.0]); let b = 0.05;
         let mut put = |lo: V3, hi: V3| self.out.s.cuboid_at(ex, ey, [0.0, 0.0, 1.0], [p[0], p[1], 0.0], lo, hi, 0.006, k);
         put([h[0], -0.035, h[2]], [h[1], 0.035, h[2] + b]); put([h[0], -0.035, h[3] - b], [h[1], 0.035, h[3]]); for i in 0..=n { let x = h[0] + (h[1] - h[0]) * i as f32 / n as f32; let (l, r) = if i == 0 { (0.0, b) } else if i == n { (-b, 0.0) } else { (-0.022, 0.022) }; put([x + l, -0.035, h[2] + b], [x + r, 0.035, h[3] - b]); }
@@ -112,13 +112,13 @@ impl Station {
         if h[2] > 0.3 && !frost { let k = self.out.ink(CONC, CONCRETE); self.out.s.cuboid_at(ex, ey, [0.0, 0.0, 1.0], [p[0], p[1], 0.0], [h[0] - 0.06, -0.16, h[2] - 0.06], [h[1] + 0.06, -0.03, h[2]], 0.01, k); }
     }
     fn stop(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) { let (w, h) = (x1 - x0, y1 - y0); if w > h { let m = (y0 + y1) * 0.5; self.stops.push([x0 + h * 0.5, m, x1 - h * 0.5, m, h * 0.5]); } else { let m = (x0 + x1) * 0.5; self.stops.push([m, y0 + w * 0.5, m, y1 - w * 0.5, w * 0.5]); } }
-    fn thing(&mut self, name: &'static str, x: f32, y: f32, z: f32, turn: f32) { self.dyed(name, x, y, z, turn, [0, 0, 0]); }
-    fn sized(&mut self, name: &'static str, x: f32, y: f32, z: f32, turn: f32, size: f32) { self.thing(name, x, y, z, turn); self.things.last_mut().unwrap().size = size; }
-    fn dyed(&mut self, name: &'static str, x: f32, y: f32, z: f32, turn: f32, c: C) { self.things.push(Thing { name, at: [x, y, z], turn, size: 1.0, c }); }
+    pub fn thing(&mut self, name: &'static str, x: f32, y: f32, z: f32, turn: f32) { self.dyed(name, x, y, z, turn, [0, 0, 0]); }
+    pub fn sized(&mut self, name: &'static str, x: f32, y: f32, z: f32, turn: f32, size: f32) { self.thing(name, x, y, z, turn); self.things.last_mut().unwrap().size = size; }
+    pub fn dyed(&mut self, name: &'static str, x: f32, y: f32, z: f32, turn: f32, c: C) { self.things.push(Thing { name, at: [x, y, z], turn, size: 1.0, c }); }
     /// a lamp let into a ceiling, `w` by `h`
-    fn panel(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, cd: f32) { self.rooms.big([x - w * 0.5, y - h * 0.5, z - 0.012], [x + w * 0.5, y + h * 0.5, z + 0.02], 32, [255, 250, 240], LAMP); self.rooms.boxed([x - w * 0.5 - 0.02, y - h * 0.5 - 0.02, z - 0.008], [x + w * 0.5 + 0.02, y + h * 0.5 + 0.02, z + 0.02], 0.0, WHITE, SATIN); self.lamps.push(Lamp { o: [x, y, z - 0.03], d: [0.0, 0.0, -1.0], half: [w * 0.5, h * 0.5], cd, night: false }); }
-    fn floor(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, z: f32, c: C, f: u8) { let mut x = x0; while x < x1 - 1e-3 { let e = (x + 7.0).min(x1); let e = if x1 - e < 1.0 { x1 } else { e }; self.rooms.pane([[x, y0, z], [e, y0, z], [e, y1, z], [x, y1, z]], c, f); x = e; } }
-    fn over(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, z: f32) { self.rooms.pane([[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]], WHITE, CEILING); }
+    pub fn panel(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, cd: f32) { self.rooms.big([x - w * 0.5, y - h * 0.5, z - 0.012], [x + w * 0.5, y + h * 0.5, z + 0.02], 32, [255, 250, 240], LAMP); self.rooms.boxed([x - w * 0.5 - 0.02, y - h * 0.5 - 0.02, z - 0.008], [x + w * 0.5 + 0.02, y + h * 0.5 + 0.02, z + 0.02], 0.0, WHITE, SATIN); self.lamps.push(Lamp { o: [x, y, z - 0.03], d: [0.0, 0.0, -1.0], half: [w * 0.5, h * 0.5], cd, night: false }); }
+    pub fn floor(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, z: f32, c: C, f: u8) { let mut x = x0; while x < x1 - 1e-3 { let e = (x + 7.0).min(x1); let e = if x1 - e < 1.0 { x1 } else { e }; self.rooms.pane([[x, y0, z], [e, y0, z], [e, y1, z], [x, y1, z]], c, f); x = e; } }
+    pub fn over(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, z: f32) { self.rooms.pane([[x0, y1, z], [x1, y1, z], [x1, y0, z], [x0, y0, z]], WHITE, CEILING); }
     /// a sign on a wall or hung: its middle, the way it is read from, its size, its cell
     fn plate(&mut self, o: V3, turn: f32, w: f32, h: f32, cell: u8, lit: bool, both: bool) {
         let (s, c) = turn.sin_cos(); let (r, n) = ([-c, -s, 0.0], [-s, c, 0.0]); let k = self.rooms.ink(DARK, SATIN); let t = 0.03; let b = sub(o, mul(n, t));
@@ -137,7 +137,7 @@ impl Station {
 /// what the toilets are fitted with: Kobina's own models (tools/train/fixtures.py, fixpack.py), each made once at its place on a wall (the wall at y 0, the floor at z 0, its front along +y) and set
 /// down as a thing: near, and far (past a few metres)
 pub const FIXES: [&str; 8] = ["fix-wc", "fix-roll", "fix-basin", "fix-urinal", "fix-soap", "fix-towel", "fix-dryer", "fix-bin"];
-fn fixes() -> Vec<Part> { macro_rules! his { ($n:literal) => { [&include_bytes!(concat!("fix/", $n, ".bin"))[..], &include_bytes!(concat!("fix/", $n, "_far.bin"))[..]] } } let mut o = vec![]; let china: C = [246, 246, 242];
+pub fn fixes() -> Vec<Part> { macro_rules! his { ($n:literal) => { [&include_bytes!(concat!("fix/", $n, ".bin"))[..], &include_bytes!(concat!("fix/", $n, "_far.bin"))[..]] } } let mut o = vec![]; let china: C = [246, 246, 242];
     for far in 0..2usize { for k in 0..FIXES.len() { let mut m = Part::new(if far == 0 { 20 } else { 8 }); match k {
         0 => { m.model(his!("pan")[far], [0.0, 0.002, 0.0], china, GLOSS); m.model(his!("seat")[far], [0.0, 0.002, 0.0], WHITE, SATIN); m.model(his!("flush")[far], [0.0, 0.003, 1.06], STEELY, CHROME); m.boxed([-0.105, 0.0, 0.99], [0.105, 0.004, 1.13], 0.0, DARK, SATIN); }
         1 => { m.model(his!("holder")[far], [0.0; 3], STEELY, CHROME); m.model(his!("paper")[far], [0.0; 3], WHITE, PAINT); }
@@ -151,7 +151,7 @@ fn fixes() -> Vec<Part> { macro_rules! his { ($n:literal) => { [&include_bytes!(
             if far == 0 { m.lathe([0.0, 0.1245, 0.0165], [0.0, 1.0, 0.0], &[[0.0, 0.0095], [0.004, 0.0085], [0.004, 0.0]], [10, 6, 14], GLOSS); m.boxed([0.030, 0.124, 0.0145], [0.036, 0.1285, 0.0185], 0.0, [60, 255, 120], LAMP); } }
         7 => { m.model(his!("bincase")[far], [0.0; 3], STEELY, BRUSH); m.model(his!("binbase")[far], [0.0; 3], DARK, SATIN); }
         _ => { m.model(his!("urinal")[far], [0.0, 0.0, 0.50], china, GLOSS); m.tube(&[[0.0, 0.05, 1.05], [0.0, 0.05, 1.22], [0.0, 0.03, 1.25], [0.0, 0.0, 1.25]], 0.012, STEELY, CHROME); m.lathe([0.0, 0.05, 1.19], [0.0, 1.0, 0.0], &[[0.0, 0.022], [0.03, 0.022], [0.034, 0.018], [0.034, 0.0]], STEELY, CHROME); m.rod([0.0, 0.07, 0.40], [0.0, 0.07, 0.52], 0.018, STEELY, CHROME); m.rod([0.0, 0.07, 0.41], [0.0, 0.0, 0.41], 0.016, STEELY, CHROME); } } o.push(m); } } o }
-fn skin(m: &mut Part, r: &[Vec<V3>], c: C, f: u8) { let k = m.ink(c, f); let n = r[0].len(); let b = m.s.count(); for a in 0..r.len() { for i in 0..n { let u = sub(r[a][(i + 1) % n], r[a][(i + n - 1) % n]); let v = sub(r[(a + 1).min(r.len() - 1)][i], r[a.saturating_sub(1)][i]); m.s.v(r[a][i], unit(cross(u, v)), k, [0, 0]); } }
+pub fn skin(m: &mut Part, r: &[Vec<V3>], c: C, f: u8) { let k = m.ink(c, f); let n = r[0].len(); let b = m.s.count(); for a in 0..r.len() { for i in 0..n { let u = sub(r[a][(i + 1) % n], r[a][(i + n - 1) % n]); let v = sub(r[(a + 1).min(r.len() - 1)][i], r[a.saturating_sub(1)][i]); m.s.v(r[a][i], unit(cross(u, v)), k, [0, 0]); } }
     for a in 0..r.len() as u32 - 1 { for i in 0..n as u32 { let j = (i + 1) % n as u32; let n = n as u32; let (p, q, s, t) = (b + a * n + i, b + a * n + j, b + (a + 1) * n + j, b + (a + 1) * n + i); m.s.tri(p, q, s); m.s.tri(p, s, t); } } }
 /// a bin with a hooped top; a bench is the pack's
 fn bin(st: &mut Station, x: f32, y: f32, out: bool) { let m = if out { &mut st.out } else { &mut st.rooms }; m.lathe([x, y, 0.0], [0.0, 0.0, 1.0], &[[0.0, 0.17], [0.03, 0.19], [0.68, 0.19], [0.68, 0.2], [0.72, 0.2], [0.72, 0.13], [0.6, 0.12], [0.6, 0.0]], GREEN, STEEL); st.stops.push([x, y, x, y, 0.2]); }

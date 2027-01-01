@@ -167,6 +167,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-home"
+version = "0.1.0"
+dependencies = [
+ "accra-bounce",
+ "accra-train",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "accra-human"
 version = "0.1.0"
 dependencies = [

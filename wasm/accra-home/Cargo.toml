@@ -1,0 +1,18 @@
+[package]
+name = "accra-home"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight, the hero's house (wasm): who walks in it, its doors, what of it is solid. How it is made and lit is make/ and examples/house.rs, run once"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+# (made with the station's own parts, its light traced with the room light's tree: nothing of it is in the game's module)
+[dev-dependencies]
+accra-train = { path = "../accra-train" }
+accra-bounce = { path = "../accra-bounce" }

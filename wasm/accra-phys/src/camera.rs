@@ -145,7 +145,8 @@ impl Camera {
         // kept out of the world: a short cast from the target back to where the camera wants to be (past the street
         // furniture and the trees' trunks, thin things it would jump in front of as each went by: only the ground,
         // buildings and walls hold it in)
-        let thin = |_: ColliderHandle, c: &Collider| c.user_data & TAG == 0;
+        // (and whatever is broad two ways, a wall or a floor of a place that sends its own solids: the thing is told by its shape, not by who sent it)
+        let thin = |_: ColliderHandle, c: &Collider| c.user_data & TAG == 0 || { let h = c.shape().compute_local_aabb().half_extents(); h.x.max(h.y).max(h.z) > 0.7 && h.x + h.y + h.z - h.x.max(h.y).max(h.z) - h.x.min(h.y).min(h.z) > 0.5 };
         let mut filter = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).predicate(&thin);
         if let Some(b) = f.body {
             filter = filter.exclude_rigid_body(b);

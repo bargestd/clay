@@ -10,6 +10,7 @@
 //   &pane=1|0   gpuocean's settings pane on the page's own water (src/playground/oceanPane.ts), on unless the page is held
 //   &night=1   the game's night (the sky's palette, no sun), and __surf.night(on)
 //   &shade=1   the city's sun shadows, and a jetty over the water to throw one
+//   &home=1   the hero's house and his dock where they stand (src/home), his boat and his jet ski at it
 //   &boats=0  no canoes and buoy on the water      &life=0   no plants, rocks or fish       &seaParts=<json>   a saved choice of parts to start with, as in world.json
 // Drag to turn round the point in the middle of the view, right-drag (or Shift and drag) to slide it, scroll or pinch to zoom to the
 // pointer, double-click to take another point; touch: one finger turns, two slide and zoom. W A S D and Q E fly (Shift faster).
@@ -327,10 +328,13 @@ async function main(): Promise<object> {
       runs.ribbons = w;
     }
   }
+  const home = params.get('home') === '1' ? await (await import('./surfHome')).surfHome(scene, renderer, shared, q) : null;
+  if (home) await boats?.set(home.dock.boats());
   let clock = 1000;
   const draw = (dt: number) => {
     shore?.tide(dt, hour, sea, camera.position.x, camera.position.z);
     boats?.update(camera.position);
+    home?.update(camera, dt);
     // (one clock for what is drawn afloat and for the space the sea keeps clear of it: without it a boat stood where the water had last
     // been asked for and went by jerks, and the sea was cut open beside her, 23 Dec 2026)
     // (and the sea's own: a film drawn faster or slower than the clock on the wall had boats a wave behind their water)
@@ -449,7 +453,7 @@ async function main(): Promise<object> {
     const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - was) / 1000)); watch?.(); draw(dt); pane?.tick(dt); was = t; };
     requestAnimationFrame(loop);
   }
-  return { look, sky: skies, night, weather, views: VIEWS, params: sea?.ocean.params ?? ocean?.params, terrain, sea, ocean, camera, ground, cam, show: seaShow, ed, life: () => life, shape, shore, rocks: shore?.rocks, low, boats, floats, pane, step: draw, info: () => renderer.info.render, hour: (h: number) => { hour = h; },
+  return { look, sky: skies, night, weather, views: VIEWS, params: sea?.ocean.params ?? ocean?.params, terrain, sea, ocean, camera, ground, cam, show: seaShow, ed, life: () => life, shape, shore, rocks: shore?.rocks, low, boats, floats, home, pane, step: draw, info: () => renderer.info.render, hour: (h: number) => { hour = h; },
     /** n frames of a 60th (or of `dt`; 0: the picture held), one a tick so the sea's own device keeps up; what floats has the water's
      *  answer before the frame after it, so the same frames are the same picture */
     draw: async (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) { draw(dt); await floats?.asked; await new Promise((r) => setTimeout(r, 4)); } } };

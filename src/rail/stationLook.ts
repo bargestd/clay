@@ -53,6 +53,10 @@ vec2 stChip(vec2 p, float s) { vec2 g = p / s, i = floor(g), f = g - i; float be
 // the pierced block: 1 where it is open. Stepped lozenges and bars, as in a strip of kente, a block 0.42 m square, every other one turned
 float stHole(vec2 p) { vec2 g = p / 0.42, i = floor(g), q = abs(fract(g) - 0.5); if (mod(i.x + i.y, 2.0) > 0.5) q = q.yx; float rim = max(q.x, q.y); vec2 z = floor(q * 14.0 + 0.5) / 14.0; float step1 = z.x + z.y; bool hole = (step1 < 0.17) || (step1 > 0.27 && step1 < 0.40 && rim < 0.43) || (q.x > 0.30 && q.y > 0.30 && rim < 0.43); return hole ? 1.0 : 0.0; }
 `;
+/** a mirror in a plain room: its walls, its floor, its ceiling with two rows of lamps, darker in its corners */
+const ROOMS = (n: number): string => `uniform vec3 uStRoom[${n}]; vec3 stRoom(vec3 p, vec3 r, int k) { vec3 a = uStRoom[k * 2], b = uStRoom[k * 2 + 1]; r += vec3(1e-5); vec3 q = (mix(a, b, step(0.0, r)) - p) / r; float t = min(q.x, min(q.y, q.z)); vec3 h = p + r * t, c, e = min(h - a, b - h);
+  if (t == q.y) { c = r.y > 0.0 ? vec3(0.78, 0.77, 0.74) : vec3(0.50, 0.46, 0.40) * (0.92 + 0.16 * mn(h.xz * 9.0)); if (r.y > 0.0) { vec2 w = (h.xz - a.xz) / (b.xz - a.xz), d = (fract(w * 2.0) - 0.5) * 0.5 * (b.xz - a.xz); if (length(d) < 0.09) c = vec3(2.6, 2.5, 2.3); } else c *= 0.7 + 0.3 * smoothstep(0.0, 0.6, min(e.x, e.z)); }
+  else { c = vec3(0.70, 0.68, 0.62); c *= 0.66 + 0.34 * smoothstep(0.0, 0.7, min(e.y, t == q.x ? e.z : e.x)); } return c; }`;
 const SURF = /* glsl */`
   // (chrome: what it mirrors is laid on after the light, so none of the mall's painted streaks)
   if (f == 31) c = pow(vStT.rgb, vec3(2.2)) * 1.25;
@@ -109,9 +113,9 @@ const SURF = /* glsl */`
     else if (f == 64) { c *= 0.6 + 0.7 * mn(p * 31.0) * near + 0.35 * (1.0 - near); mR = 1.0; } }
 `;
 /** the station's one material: solid, or its glass. \`from\`: how a mesh's own numbers come to the station's axes (scale, then added to z) */
-export function stationMaterial(t: StationTold, from: [number, number], glass = false, /** its tiles' depth (Quality.mallRelief) */ tiles = 0, /** made to ask the light system */ lamps = false): THREE.MeshStandardMaterial {
+export function stationMaterial(t: StationTold, from: [number, number], glass = false, /** its tiles' depth (Quality.mallRelief) */ tiles = 0, /** made to ask the light system */ lamps = false, /** the rooms its mirrors look into, two corners each (none: the station's own toilets) */ rooms: THREE.Vector3[] | null = null): THREE.MeshStandardMaterial {
   const m = mallMaterial({ glass, lamps: t.uMallLamps, shine: noShine(), level: 0, relief: { scans: null, size: 0, steps: 0, tiles } }), was = m.onBeforeCompile.bind(m); if (glass) { m.opacity = 1; m.color.set(0xffffff); }
-  m.onBeforeCompile = (s, r) => { was(s, r); Object.assign(s.uniforms, t, { uStFrom: { value: new THREE.Vector2(...from) } });
+  m.onBeforeCompile = (s, r) => { was(s, r); Object.assign(s.uniforms, t, { uStFrom: { value: new THREE.Vector2(...from) } }); if (rooms) s.uniforms.uStRoom = { value: rooms };
     const cut = (of: 'vertexShader' | 'fragmentShader', a: string | RegExp, b: string): void => { const n = s[of].replace(a, () => b); if (n === s[of]) throw new Error(`station material: the mall's has changed (${a})`); s[of] = n; };
     cut('vertexShader', 'attribute vec4 tint;', 'attribute vec4 tint; attribute vec2 aBake; attribute vec3 aOwn; uniform vec2 uStFrom; varying vec2 vStUv; varying vec4 vStT; varying vec3 vStL;\n#ifdef USE_INSTANCING\nattribute vec4 aLight;\n#endif\n');
     // (where it is on the station itself, so its courses run with its walls whichever way it is turned)
@@ -126,9 +130,9 @@ export function stationMaterial(t: StationTold, from: [number, number], glass = 
     } else {
       cut('fragmentShader', 'float mR = 0.8, mM = 0.0;', 'vec3 mBend = vec3(0.0); float mR = 0.8, mM = 0.0;'); cut('fragmentShader', '  diffuseColor = vec4(c * mLeft, diffuseColor.a); }', `${SURF}  diffuseColor = vec4(c * mLeft, diffuseColor.a); }`); cut('fragmentShader', '(viewMatrix * vec4(mNn, 0.0)).xyz', 'mat3(viewMatrix) * (uStWay * mNn)');
       cut('fragmentShader', '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(mBend, mBend) > 0.0) normal = normalize(normal + mat3(viewMatrix) * (uStWay * mBend));');
-      cut('fragmentShader', '#include <lights_fragment_end>', `#include <lights_fragment_end>\nvec3 stL = vStUv.x > 0.9999 ? vStL : texture2D(uStLight, vStUv).rgb; if (vStUv.x <= 0.9999) stL.b = sqrt(stL.b * stL.b + vStL.b * vStL.b);\nint fin = int(mTint.a * 255.0 + 0.5); float hMetal = fin == 31 || fin == 66 ? 1.0 : 0.0;\n${LIT}\n${CHROME.replace('lines * 0.9', '(fin == 66 ? 0.16 + 0.10 * up : lines * 0.9)').replace('* 2.3 *', '* 4.2 *')}`);
+      cut('fragmentShader', '#include <lights_fragment_end>', `#include <lights_fragment_end>\nvec3 stL = vStUv.x > 0.9999 ? vStL : texture2D(uStLight, vStUv).rgb; if (vStUv.x <= 0.9999) stL.b = sqrt(stL.b * stL.b + vStL.b * vStL.b);\nint fin = int(mTint.a * 255.0 + 0.5); float hMetal = fin == 31 || fin == 66 ? 1.0 : 0.0;\n${rooms ? '/* (sunlight only comes down: none of it can be above the heads of its windows, where a shadow as thin as a slab lets it through) */ { float h = mWp.y > 3.15 ? mWp.y - 3.3 : mWp.y, k = 1.0 - smoothstep(2.50, 2.60, h); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k; }\n' : ''}${LIT}\n${CHROME.replace('lines * 0.9', '(fin == 66 ? 0.16 + 0.10 * up : lines * 0.9)').replace('* 2.3 *', '* 4.2 *')}`);
     }
-    s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${GLSL}`); };
+    s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', `#include <color_pars_fragment>\n${rooms ? GLSL.replace(/vec3 stRoom\([\s\S]*?return c; }/, () => ROOMS(rooms.length)) : GLSL}`); };
   if (!lamps) (m.defines ??= {}).LL_NONE = '';
-  m.customProgramCacheKey = () => `station-own-${glass ? 1 : 0}-${glass ? 0 : tiles}`; m.side = glass ? THREE.DoubleSide : THREE.FrontSide; m.forceSinglePass = true; return m; // (glass in one go: in three's two, the one for the backs calls them fronts, and the name showed through from the hall)
+  m.customProgramCacheKey = () => `station-own-${glass ? 1 : 0}-${glass ? 0 : tiles}${rooms ? `-${rooms.length}` : ''}`; m.side = glass ? THREE.DoubleSide : THREE.FrontSide; m.forceSinglePass = true; return m; // (glass in one go: in three's two, the one for the backs calls them fronts, and the name showed through from the hall)
 }

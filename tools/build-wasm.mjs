@@ -63,6 +63,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   mall: ['wasm/accra-mall', 'src/wasm/mall', 'accra_mall'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
   // the airport's inside, Terminal 3 (src/airport)
   airport: ['wasm/accra-airport', 'src/wasm/airport', 'accra_airport'],
+  // the hero's house: who walks in it, its doors, what of it is solid (src/home)
+  home: ['wasm/accra-home', 'src/wasm/home', 'accra_home'],
   cracks: ['wasm/accra-cracks', 'src/wasm/cracks', 'accra_cracks'], trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
   rig: ['wasm/accra-rig', 'src/wasm/rig', 'accra_rig'], live: ['wasm/accra-live', 'src/wasm/live', 'accra_live'],
   hair: ['wasm/accra-hair', 'src/wasm/hair', 'accra_hair'],

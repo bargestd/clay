@@ -22,6 +22,7 @@ import { hairModule } from '../../src/editor/modules/hair';
 import { clothingModule } from '../../src/editor/modules/clothing';
 import { heroClothesModule } from '../../src/editor/modules/heroClothes';
 import { mallShopsModule } from '../../src/editor/modules/mallShops';
+import { homeModule } from '../../src/editor/modules/home';
 import { jetsModule } from '../../src/editor/modules/jets';
 import { characterRigModule } from '../../src/editor/modules/characterRig';
 import { ambienceRow } from '../../src/editor/panels/ambience';
@@ -123,6 +124,7 @@ function register(): void {
   registerAccra(cityRoadsModule());
   registerAccra(landmarksModule());
   registerAccra(mallShopsModule());
+  registerAccra(homeModule());
   registerAccra(jetsModule());
   // (no rows in Layers: a station is picked in the view or in Fly-to)
   registerAccra(fuelModule());

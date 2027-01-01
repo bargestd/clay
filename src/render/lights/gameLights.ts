@@ -28,6 +28,7 @@ interface Assets { readonly placed: readonly AssetPlace[]; now: ((l: AssetPlace[
 interface Host {
   lights: LocalLights | null;
   data(): { lights?: WorldLights; assets?: AssetPlace[]; landmarks: Record<string, LandmarkPlacement> };
+  /** the saved document told that its lights are changed (src/data/worldEdits.ts) */ told?(part: 'lights'): void;
   ground(x: number, y: number): number;
   night(): boolean;
   around(at: THREE.Vector3, within: number, also: readonly THREE.Object3D[]): { point: THREE.Vector3; normal: THREE.Vector3 } | null;
@@ -145,6 +146,7 @@ export class GameLights {
     for (const [k, m] of Object.entries(book.models)) if (!m.lights.length && !k.startsWith(LANDMARK)) delete book.models[k];
     const s = book.save();
     if (s.lights.length || Object.keys(s.models).length) data.lights = { version: 1, lights: s.lights, models: s.models }; else delete data.lights;
+    this.host.told?.('lights');
   }
   /** what scripts changed of the lights (null: nothing any more) */
   play(now: LightBook['playing']): void { this.book.playing = now; this.feed(); }

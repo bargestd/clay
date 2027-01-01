@@ -873,6 +873,13 @@
       "autoPort": false
     },
     {
+      "name": "accra-home",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--config", "tools/vite.home.config.ts", "--port", "5423", "--host", "127.0.0.1", "--strictPort"],
+      "port": 5423,
+      "autoPort": false
+    },
+    {
       "name": "accra-train",
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "SHOT_DIR=docs/screens/look/train exec npx vite --config tools/vite.train.config.ts --port 5419 --host 127.0.0.1 --strictPort"],
