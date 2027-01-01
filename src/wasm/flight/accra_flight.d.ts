@@ -34,6 +34,10 @@ export class Flight {
      * a frame of the hands: bank, pitch, rudder, lever, brake, trim as the keys have them; `seated`: a pilot is
      */
     hands(dt: number, seated: boolean, bank: number, pitch: number, rudder: number, lever: number, brake: number, trim: number): void;
+    /**
+     * what is heard of it (sound.rs `Ear::hear`): seventeen numbers
+     */
+    hear(x: number, y: number, z: number, rx: number, ry: number, rz: number, inside: boolean, runs: boolean, dt: number): number;
     help(): number;
     input(): number;
     /**
@@ -151,6 +155,7 @@ export interface InitOutput {
     readonly flight_grab: (a: number) => number;
     readonly flight_ground: (a: number, b: number, c: number, d: number) => void;
     readonly flight_hands: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly flight_hear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
     readonly flight_help: (a: number) => number;
     readonly flight_input: (a: number) => number;
     readonly flight_lamps: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

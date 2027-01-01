@@ -1131,3 +1131,20 @@ From Kobina's drive. The first four are CC BY 4.0 (creativecommons.org/licenses/
 | "Check-in desk - Free 3D Model" | Horrd | sketchfab.com/3d-models/check-in-desk-free-3d-model-c1d3845764334f50ad013fe109ab6eed | CC BY 4.0: `public/models/airport/` (not in git), the check-in desks, 37,688 -> 4,500 and 3,038 triangles, its picture made into plain colours, its front ours |
 | "Baggage carousel bend - Free 3D Model" | Horrd | sketchfab.com/3d-models/baggage-carousel-bend-free-3d-model-1719b8b1a2704f1bb11a2c70f47d6c88 | CC BY 4.0: `public/models/airport/` (not in git), the arrivals hall's baggage belts: its bend, one plate, a foot and a bolt, remeshed and recoloured; the straight sides drawn out from its own section |
 | "Monstera Deliciosa Potted Mid-Century plant" | Giora (ChubbyPanda) | sketchfab.com/3d-models/monstera-deliciosa-potted-mid-century-plant-1ab9bf841df04c07b1819be596327629 | CC BY 4.0: `public/models/airport/` (not in git), the potted monstera in the airport, 9,310 -> 2,759 and 1,506 triangles, its three pictures laid in one |
+
+## Sounds of the jets (`public/data/v1/sound/jets.mp3`, 1 Jan 2027)
+
+What is heard of the jets (src/airport/jetSounds.ts) is cut from these recordings by `tools/mall/sounds.py` (trimmed, looped, levelled, packed into one file; which stretch of which:
+`tools/airport/sounds/cuts.py`), from Freesound's public previews (`tools/sound/fetch.mjs tools/airport/sounds/sources.json`).
+
+| Id | Recording | Page | Licence |
+|---|---|---|---|
+| 437922 | "Constant Jet Noise - Interior" by craigsmith | freesound.org/people/craigsmith/sounds/437922/ | CC0 1.0 |
+| 152540 | "two_jet_engines" by minian89 | freesound.org/people/minian89/sounds/152540/ | CC0 1.0 |
+| 491407 | "Jet engine startup" by SamsterBirdies | freesound.org/people/SamsterBirdies/sounds/491407/ | CC0 1.0 |
+| 416891 | "Airplane_takeoff_interior" by Apheo | freesound.org/people/Apheo/sounds/416891/ | CC0 1.0 |
+| 796060 | "737 touchdown - interior" by SoundsLikeYukon | freesound.org/people/SoundsLikeYukon/sounds/796060/ | CC0 1.0 |
+| 787789 | "A350 extend landing gear" by Marschal | freesound.org/people/Marschal/sounds/787789/ | CC0 1.0 |
+| 787790 | "A350 landing flaps adjusted" by Marschal | freesound.org/people/Marschal/sounds/787790/ | CC0 1.0 |
+| 670297 | "Airplane, Seatbelt Sign Beep" by Kinoton | freesound.org/people/Kinoton/sounds/670297/ | CC0 1.0 |
+| 237375 | "Car Crash" by squareal | freesound.org/people/squareal/sounds/237375/ | CC0 1.0 |

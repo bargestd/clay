@@ -17,6 +17,7 @@ export const flight_foot: (a: number) => number;
 export const flight_grab: (a: number) => number;
 export const flight_ground: (a: number, b: number, c: number, d: number) => void;
 export const flight_hands: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const flight_hear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
 export const flight_help: (a: number) => number;
 export const flight_input: (a: number) => number;
 export const flight_lamps: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

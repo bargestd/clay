@@ -17,6 +17,7 @@ import type { Jumbo } from './jumbo';
 import type { Plane, PlaneSky } from './plane';
 import { apronLights, mastsAt, type MastAt } from './apronLights';
 import { JetLamps } from './jetLamps';
+import { JetSounds } from './jetSounds';
 import type { LocalLights } from '../render/lights';
 import { RunwayLamps, type RunwayAt } from './runwayLamps';
 import { hazed } from '../render/materials';
@@ -99,7 +100,7 @@ export class CityJets {
   }
   /** how far one is from the runway's middle line (m) */
   private off(x: number, y: number): number { const w = this.runway, e = Math.sin(w.way), n = Math.cos(w.way), a = Math.min(w.long, Math.max(0, (x - w.east) * e + (y - w.north) * n)); return Math.hypot(x - w.east - e * a, y - w.north - n * a); }
-  private glows: JetLamps[] = []; private poles: MastAt[] = []; private clock = 0; private ray: Float32Array | null = null;
+  /** what is heard of the one the player is in (Quality.sfxVoices 0: none) */ sounds: JetSounds | null = null; private glows: JetLamps[] = []; private poles: MastAt[] = []; private clock = 0; private ray: Float32Array | null = null;
   /** in the scene from the start: what comes into it later keeps the shadow it says it casts (src/render/lighting) */ private readonly group = new THREE.Group();
   private readonly parts: THREE.Object3D[] = [];
   private get all(): (Plane | Jumbo)[] { return this.jumbo ? [...this.stood.map((s) => s.plane), this.jumbo] : this.stood.map((s) => s.plane); }
@@ -151,11 +152,12 @@ export class CityJets {
   /** F pressed: true, it was for a jet's door */
   use(): boolean { if (this.by < 0 || this.aboard || this.busy) return false; void this.board(this.by); return true; }
   private async board(k: number): Promise<void> {
+    if (this.h.q.sfxVoices > 0) (this.sounds ??= new JetSounds()).wake();
     await this.swap(() => { const o = this.stood[k], f = this.fly!; this.k = k; this.settle(o); this.deck ??= new FlightDeck(this.h.renderer, f, o.plane.kit.words, this.h.q.plane[1] > 2048 ? 1 : 0.75, this.h.q.texAniso); this.fov = this.h.camera.fov; this.h.hands(true); f.stand(0.35, 3.3, 2.32, 0, 0); this.hud!.show(true); this.h.tell('', 0); });
   }
   /** out by its door, and down its stairs */
   private out(): void {
-    const o = this.stood[this.k], f = this.fly!; if (!f.still) { f.core.place(0.35, 3.3, 2.32, 0, 0); return; } this.keep(o); f.on = f.walking = false; f.let(); this.hud!.show(false); this.h.camera.fov = this.fov; this.h.camera.updateProjectionMatrix();
+    const o = this.stood[this.k], f = this.fly!; if (!f.still) { f.core.place(0.35, 3.3, 2.32, 0, 0); return; } this.keep(o); this.sounds?.hush(); f.on = f.walking = false; f.let(); this.hud!.show(false); this.h.camera.fov = this.fov; this.h.camera.updateProjectionMatrix();
     const [x, y] = this.spot(o, FOOT_AT[0], FOOT_AT[1]); this.k = -1; this.said = -1; this.h.hands(false); this.h.down(x, y, this.h.ground(x, y), o.way - Math.PI / 2);
   }
   /** where it has been left */
@@ -185,7 +187,7 @@ export class CityJets {
     const sky = this.h.sky(); for (const a of this.all) { a.lamps = 1; a.update(c, sky); }
     const o = f.out, seated = this.aboard && !f.walking && !f.cold, up = o[OUT.GROUND], lands = seated && f.gear && up < 600, tall = this.h.renderer.domElement.height; this.clock = (this.clock + dt) % 1e4;
     for (let i = 0; i < this.glows.length; i++) { const mine = this.aboard && i === this.k, runs = mine && !f.cold; this.glows[i].update(sky.night, runs, runs && (o[OUT.SPEED] > 6 || up > 3), mine && lands, this.clock, tall); }
-    if (lands && sky.night && this.h.lights) { const at = f.core.beam(); this.h.lights.moving(this.ray?.byteLength && this.ray.byteOffset === at ? this.ray : (this.ray = f.twenty(at))); }
+    if (lands && sky.night && this.h.lights) { const at = f.core.beam(); this.h.lights.moving(this.ray?.byteLength && this.ray.byteOffset === at ? this.ray : (this.ray = f.numbers(at, 20))); }
     for (const o of this.stood) if (o.away && o !== this.stood[this.k] && Math.hypot(p.x - o.x, p.z + o.y) > 2000) { [o.x, o.y] = o.home; o.way = o.faces; o.away = false; if (!this.aboard) this.settle(o); }
   }
   /** what is drawn: none of it from afar, and not what the editor took away */
@@ -197,6 +199,7 @@ export class CityJets {
     // (the roofs under its nose, tips and tail, while there is anything as tall)
     if (up < 260 && f.out[OUT.SPEED] > 20) { const r = f.core.reach(); for (let i = 0; i < 7; i++) this.low[i] = this.h.roof(r[i * 2], r[i * 2 + 1]); } else this.low.fill(-Infinity); f.core.roofs(this.low);
     const sitting = !f.walking; if (sitting) f.cold = false; f.step(this.h.paused() ? 0 : dt, this.h.camera); this.hud!.update(dt); this.deck?.frame(dt); this.h.camera.updateMatrixWorld();
+    if (this.sounds) { const w = this.h.camera.matrixWorld.elements; RIGHT[0] = w[0]; RIGHT[1] = w[1]; RIGHT[2] = w[2]; this.sounds.frame(f, this.h.camera.position, RIGHT, f.walking || f.view === 0 || f.view === 2, this.h.paused() ? 0 : dt); }
     if (f.walking && f.foot[FOOT.X] > 0.95 && f.foot[FOOT.UP] > 1.5) this.out();
   }
   /** is the player at the foot of one's stairs? ten times a second */
@@ -219,7 +222,7 @@ export class CityJets {
   stats(): Record<string, unknown> { return { state: this.state, shown: this.shown, by: this.by, aboard: this.k, at: this.stood.map((s) => [+s.x.toFixed(1), +s.y.toFixed(1), +s.z.toFixed(2)]), out: this.fly ? Array.from(this.fly.out).map((v) => +v.toFixed(2)) : null, walking: this.fly?.walking }; }
   get flight(): Flying | null { return this.fly; }
 }
-const BOX = new THREE.Box3(), LOW = new THREE.Vector3(), HIGH = new THREE.Vector3();
+const RIGHT: [number, number, number] = [1, 0, 0], BOX = new THREE.Box3(), LOW = new THREE.Vector3(), HIGH = new THREE.Vector3();
 const joined = (a: Float32Array, b: Float32Array): Float32Array<ArrayBuffer> => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
 interface Still { readonly version: number; solid(): Float32Array; gates(): Float64Array | null }
 /** what stands still and is solid, of the railway's stations and the airport */

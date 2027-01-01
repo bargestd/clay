@@ -8,18 +8,19 @@ pub mod help;
 pub mod jet;
 pub mod lamps;
 pub mod screens;
+pub mod sound;
 pub mod v3;
 #[cfg(test)]
 mod tests;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct Flight { f: fly::Fly, left: f32, pose: [f64; 7], body: [f32; 16], eye: eye::Eye, tower: [f64; 3], foot: aboard::Aboard, hands: hands::Hands, screens: Option<screens::Screens>, lit: [f32; 20] }
+pub struct Flight { f: fly::Fly, left: f32, pose: [f64; 7], body: [f32; 16], eye: eye::Eye, tower: [f64; 3], foot: aboard::Aboard, hands: hands::Hands, screens: Option<screens::Screens>, lit: [f32; 20], ear: sound::Ear }
 impl Default for Flight { fn default() -> Self { Self::new() } }
 #[wasm_bindgen]
 impl Flight {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Flight { Flight { f: fly::Fly::new(), left: 0.0, pose: [0.0; 7], body: [0.0; 16], eye: eye::Eye::default(), tower: [0.0, 0.0, 40.0], foot: Default::default(), hands: Default::default(), screens: None, lit: [0.0; 20] } }
+    pub fn new() -> Flight { Flight { f: fly::Fly::new(), left: 0.0, pose: [0.0; 7], body: [0.0; 16], eye: eye::Eye::default(), tower: [0.0, 0.0, 40.0], foot: Default::default(), hands: Default::default(), screens: None, lit: [0.0; 20], ear: Default::default() } }
     /// `dt` seconds on, in steps of 1/120 s (at most a quarter of a second caught up)
     pub fn run(&mut self, dt: f32) { self.left = (self.left + dt).min(0.25); while self.left >= fly::DT { self.left -= fly::DT; self.f.step(); } self.put(); }
     /// where it stands between two steps: its middle of weight (east, north, up), and its turn (x, y, z, w; its own forward, left, up)
@@ -79,6 +80,9 @@ impl Flight {
     pub fn seat(&mut self, left: bool) { self.eye.side = if left { 1.0 } else { -1.0 }; }
     pub fn rise(&mut self) { let (left, look) = (self.eye.side > 0.0, self.eye.look); self.foot.rise(left, [look[0], look[1] + eye::REST]); }
     pub fn view(&self) -> *const f32 { self.eye.m.as_ptr() }
+    /// what is heard of it (sound.rs `Ear::hear`): seventeen numbers
+    #[allow(clippy::too_many_arguments)]
+    pub fn hear(&mut self, x: f32, y: f32, z: f32, rx: f32, ry: f32, rz: f32, inside: bool, runs: bool, dt: f32) -> *const f32 { self.ear.hear(&self.body, [x, y, z], [rx, ry, rz], inside, runs, &self.f.o, dt); self.ear.o.as_ptr() }
     /// an aircraft's own lamps (lamps.rs `craft`, twelve floats each)
     pub fn craft_lamps(jumbo: bool) -> Vec<f32> { lamps::craft(jumbo) }
     /// the apron's floodlight masts (field.rs): x, y, the way each faces, in the airport's plan

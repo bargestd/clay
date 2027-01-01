@@ -278,7 +278,7 @@ Scales with: nothing of the city; four aircraft, fetched within 700 / 1100 / 180
 Not measured: Ultra, the cockpit over the city, flying low at speed while it streams, the bench flight, waste.mjs
 ```
 - **TypeScript left**: `cityJets.ts` (GL objects, the DOM, the order of things; the seven roof heights asked of `surfaceTops`).
-- **Open**: the bridges do not reach the jets yet; no sound.
+- **Open**: the bridges do not reach the jets yet.
 
 ## What was missing, put in (1 Jan 2027)
 
@@ -301,3 +301,17 @@ Medium 2.41 / 3.42 -> 2.46 / 3.42 ms   High 4.26 / 6.40 -> 4.19 / 6.65 (nothing 
 ```
 Checked: flown, landed, stairs climbed, trees hit (in the game, Medium), picking (Low), `tools/core/seen.mjs` High at three places (36 views, none differ), night pictures on all four. Not measured: the jets' lamps alone, the cockpit over
 the city, low flight while it streams, the bench flight, `waste.mjs`.
+
+## The jets heard (1 Jan 2027)
+
+Kobina: "add the sounds", then yes to the downloads. Real recordings, all CC0 (`ATTRIBUTION.md`): `tools/airport/sounds` (list and cuts), packed by the mall's own script (`tools/mall/sounds.py tools/airport/sounds jets`) to
+`public/data/v1/sound/jets.mp3` (1 MB, fetched the first time somebody boards).
+
+- **Going on**: the flight deck's hum, the fans' whine, the roar outside and another in the cabin, the runway under the wheels. How loud, how fast and how dull each is: `wasm/accra-flight/src/sound.rs` (by thrust, speed, inside or out,
+  how far, ahead or behind, coming or going). `src/airport/jetSounds.ts` plays them.
+- **Once**: the engines starting, the seat belt sign, flaps, landing gear, touchdown, a wreck (the game's own crash recording).
+- **Turned down**: 788872, the fly-over (mostly wind under 50 Hz); the distance and the change of pitch are worked out instead.
+- **Checked**: `tools/airport/heard.mjs`, Medium and High: a whole flight, the level measured at each stage. Never clipped. Nobody has listened yet: the balance is by measurement, for Kobina's ear.
+- **Cost**: 0.007 ms a frame on the main thread, aboard only; five going nodes on the browser's audio thread. Off with Quality.sfxVoices 0.
+- **Open**: only the jet one is in is heard; the playground page is silent.
+

@@ -8,6 +8,7 @@ what came just before its start, and it has a tenth of itself again on both side
 """
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,13 +17,15 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC, OUT = ROOT / 'tools/sound/src', ROOT / 'public/data/v1/sound'
 RATE = 32000
 PAD = 0.12
+# (another place's sounds the same way: `sounds.py tools/airport/sounds jets` reads its cuts.py and sources.json, and writes jets.mp3 and jets.json)
+CUTS, NAME = (ROOT / sys.argv[1], sys.argv[2]) if len(sys.argv) > 2 else (Path(__file__).with_name('sounds'), 'mall')
 
 # set, recording, from (s), how long (s), what is under it cut off (Hz)
 LOOPS, HITS, ROOMY = [], (), ()  # (ROOMY: recordings whose room is taken out first)
 LOOP_DB = -22.0
 # set, recording, from, how long, loudness (dB, the loudest 100 ms), fade out (s), cut off under (Hz)
 SHOTS = []
-exec((Path(__file__).with_name('sounds') / 'cuts.py').read_text())  # noqa: S102 (LOOPS and SHOTS, beside their list)
+exec((CUTS / 'cuts.py').read_text())  # noqa: S102 (LOOPS and SHOTS, beside their list)
 
 
 def decode(sid: int, low: float) -> np.ndarray:
@@ -124,11 +127,11 @@ def main() -> None:
         at += len(y) + pad
     x = np.concatenate(parts).astype('<f4')
     OUT.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['ffmpeg', '-y', '-nostdin', '-loglevel', 'error', '-f', 'f32le', '-ac', '1', '-ar', str(RATE), '-i', '-', '-c:a', 'libmp3lame', '-b:a', '96k', str(OUT / 'mall.mp3')], input=x.tobytes(), check=True)
-    (OUT / 'mall.json').write_text(json.dumps({'clips': clips}, separators=(',', ':')))
+    subprocess.run(['ffmpeg', '-y', '-nostdin', '-loglevel', 'error', '-f', 'f32le', '-ac', '1', '-ar', str(RATE), '-i', '-', '-c:a', 'libmp3lame', '-b:a', '96k', str(OUT / f'{NAME}.mp3')], input=x.tobytes(), check=True)
+    (OUT / f'{NAME}.json').write_text(json.dumps({'clips': clips}, separators=(',', ':')))
     used = {c['id'] for c in clips}
-    left = [s['id'] for s in json.loads((ROOT / 'tools/mall/sounds/sources.json').read_text()) if s['id'] not in used]
-    print(f"{len(clips)} clips, {len(x) / RATE:.0f} s, {(OUT / 'mall.mp3').stat().st_size / 1e6:.2f} MB, {len({c['set'] for c in clips})} sets; not used: {left}")
+    left = [s['id'] for s in json.loads((CUTS / 'sources.json').read_text()) if s['id'] not in used]
+    print(f"{len(clips)} clips, {len(x) / RATE:.0f} s, {(OUT / f'{NAME}.mp3').stat().st_size / 1e6:.2f} MB, {len({c['set'] for c in clips})} sets; not used: {left}")
 
 
 if __name__ == '__main__':

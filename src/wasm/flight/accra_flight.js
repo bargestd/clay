@@ -130,6 +130,23 @@ export class Flight {
         wasm.flight_hands(this.__wbg_ptr, dt, seated, bank, pitch, rudder, lever, brake, trim);
     }
     /**
+     * what is heard of it (sound.rs `Ear::hear`): seventeen numbers
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} rx
+     * @param {number} ry
+     * @param {number} rz
+     * @param {boolean} inside
+     * @param {boolean} runs
+     * @param {number} dt
+     * @returns {number}
+     */
+    hear(x, y, z, rx, ry, rz, inside, runs, dt) {
+        const ret = wasm.flight_hear(this.__wbg_ptr, x, y, z, rx, ry, rz, inside, runs, dt);
+        return ret >>> 0;
+    }
+    /**
      * @returns {number}
      */
     help() {
