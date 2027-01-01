@@ -149,6 +149,15 @@ export class Flight {
         wasm.flight_letters(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * how the frame the walls are in lies: its middle and its turn from the east (rad)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} turn
+     */
+    lie(x, y, turn) {
+        wasm.flight_lie(this.__wbg_ptr, x, y, turn);
+    }
+    /**
      * @param {number} dt
      * @returns {number}
      */
@@ -245,8 +254,26 @@ export class Flight {
         const ret = wasm.flight_pushed(this.__wbg_ptr);
         return ret !== 0;
     }
+    /**
+     * where its nose, tips and tail are: east and north of each; and the roofs there, given back
+     * @returns {Float64Array}
+     */
+    reach() {
+        const ret = wasm.flight_reach(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
     rise() {
         wasm.flight_rise(this.__wbg_ptr);
+    }
+    /**
+     * @param {Float32Array} at
+     */
+    roofs(at) {
+        const ptr0 = passArrayF32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.flight_roofs(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * `dt` seconds on, in steps of 1/120 s (at most a quarter of a second caught up)
@@ -442,12 +469,25 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
 let cachedFloat32ArrayMemory0 = null;
 function getFloat32ArrayMemory0() {
     if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
         cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
     }
     return cachedFloat32ArrayMemory0;
+}
+
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
 }
 
 function getStringFromWasm0(ptr, len) {
@@ -491,6 +531,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

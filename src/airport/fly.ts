@@ -37,6 +37,7 @@ export class Flying {
   }
   /** the list the deck's screens are written into */ written(n: number): Float32Array { return new Float32Array(mem!.buffer, this.core.written(), n * 16); }
   private get live(): boolean { return this.out.buffer === mem!.buffer; }
+  /** its body's matrix as the flight has it */ get body(): Float32Array { return this.mat; }
   get thrust(): number { return this.input[IN.THRUST]; } set thrust(v: number) { this.input[IN.THRUST] = Math.min(1, Math.max(0, v)); }
   get gear(): boolean { return this.input[IN.GEAR] > 0.5; } set gear(on: boolean) { this.input[IN.GEAR] = on ? 1 : 0; }
   get help(): number { return this.core.help(); } set help(bits: number) { if (!(bits & HELP.FLAPS) && this.help & HELP.FLAPS) this.input[IN.FLAPS] = this.out[OUT.LEVER]; this.core.set_help(bits); }

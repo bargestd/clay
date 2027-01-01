@@ -75,7 +75,7 @@ export function wireKit(o: Around): Wired {
 
   // ---- Esc and `. The browser keeps the Esc that frees the mouse to itself: the mouse let go is that press
   let freed = 0;
-  const playing = (): boolean => game.running && game.view === 'game' && !o.editing();
+  const playing = (): boolean => game.running && game.view === 'game' && !game.pilot?.() && !o.editing();
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) return;
     freed = performance.now();

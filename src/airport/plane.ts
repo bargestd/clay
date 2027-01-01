@@ -75,8 +75,8 @@ export class Plane {
   /** the seats where the jet is now (43 pairs: a few us) */
   private sit(): void { const s = this.seats; if (!s) return; const w = this.group.matrixWorld, m = this.one; for (const [x, y, z] of this.kit.seats) { m.makeTranslation(x, z, -y).premultiply(w); s.putWhole(m.elements, 0, 0); } s.end(0); }
   /** flown: its matrix (three's axes, its nose over the ground at 0), how far its wheels are down. Its seats go with it only while one sees in */
-  move(m: THREE.Matrix4, gear = 1): void {
-    const g = this.group; g.matrixAutoUpdate = false; g.matrix.copy(m); g.updateMatrixWorld(true); this.inverse.value.copy(g.matrixWorld).invert(); if (this.own.uSee.value > 0) this.sit();
+  move(m: THREE.Matrix4, gear = 1, seats = false): void {
+    const g = this.group; g.matrixAutoUpdate = false; g.matrix.copy(m); g.updateMatrixWorld(true); this.inverse.value.copy(g.matrixWorld).invert(); if (seats || this.own.uSee.value > 0) this.sit();
     // (the legs fold for real when the shell is cut for them: docs/research/flying, step 3)
     this.gear.visible = gear > 0.02; this.gear.position.y = 1.5 * (1 - gear);
   }

@@ -4,16 +4,17 @@ import type { Flying } from './fly';
 
 /** only words being typed keep the keys: a list or a slider that was touched last must not swallow E or W */
 export const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.closest?.('textarea,[contenteditable="true"],input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])');
-/** `get`: the jet, if there is one yet; `escape`: Esc in a seat or an outside view; `started`: Enter */
-export function flyHands(canvas: HTMLCanvasElement, get: () => Flying | null, o: { escape: () => void; enter: () => void }): void {
+/** `first`: before the page's own keys, which then do not hear the jet's (the game's);
+ *  `get`: the jet, if there is one yet; `escape`: Esc in a seat or an outside view; `started`: Enter */
+export function flyHands(canvas: HTMLCanvasElement, get: () => Flying | null, o: { escape: () => void; enter: () => void }, first = false): void {
   const on = (): Flying | null => { const f = get(); return f?.on ? f : null; };
   const release = (e: Event): void => { const t = e.target as HTMLElement | null; if (t?.matches?.('select,input[type=range],input[type=checkbox]')) t.blur(); }; addEventListener('change', release); addEventListener('pointerup', release);
   addEventListener('keydown', (e) => {
-    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const f = on(); if (!f) return;
+    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const f = on(); if (!f) return; if (first) e.stopImmediatePropagation();
     if (e.code === 'Enter') { if (!e.repeat && !(e.target as HTMLElement).closest('button')) { o.enter(); e.preventDefault(); } return; }
     if (e.code === 'Escape') { if (!f.walking) o.escape(); else if (!document.pointerLockElement) f.let(); return; }
     if (!(e.repeat && /Key[EGFVZ]/.test(e.code)) && f.key(e.code, true, e.shiftKey)) { e.preventDefault(); if (!f.walking && document.pointerLockElement === canvas) document.exitPointerLock(); }
-  });
+  }, first);
   addEventListener('keyup', (e) => { on()?.key(e.code, false, e.shiftKey); }); addEventListener('blur', () => { on()?.let(); });
   const place = (f: Flying, e: PointerEvent | WheelEvent): number => { const r = canvas.getBoundingClientRect(); return f.point(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, r.width / r.height); };
   canvas.addEventListener('pointerdown', (e) => { const f = on(); if (!f || f.walking || e.button) return; place(f, e); if (f.grab()) canvas.style.cursor = 'grabbing'; canvas.setPointerCapture(e.pointerId); });

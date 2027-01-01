@@ -261,3 +261,21 @@ Kobina: "I want to switch cams with C. from drive/pilot cam to chase cam to cine
 - **TypeScript left**: `trainView.ts` (pointer events and the camera object), the key handling.
 - **Open**: street cars and people are not looked for, so one can pass before the lens; poles and trees too. For trains only heights are known, not walls.
 - **Committed apart**: the director, the jets' and the trains' views. The cars', bikes' and boats' part (`accra-phys` `camera.rs`, `game.ts`, `shared.ts`, `input.ts`, `tools/camcity.mjs`, `examples/cinecost.rs`) edits the same lines as the vehicles' insides session's driver's eyes, not committed yet: it goes in with that, and until then `camcheck.mjs` is run with `--only=jet` or `--only=train`.
+
+## 1 Jan 2027: the jets in the city
+
+Kobina: "i want to play from clay desktop"; yes to the airport and its jets in the game. "if the planes are too short to meet the bridge, why not scale them up?": one walks in them, so doors and seats would grow along (the sill is 2.3 m up, the bridges' ends hang about 4 m over the apron); the bridges come down to them instead, with the terminal's inside.
+- **On the apron** (`src/airport/cityJets.ts`): three regional jets between the bridges on their own stairs, the jumbo and its stairs truck. F at the foot of the stairs boards, E takes a seat, S has the tug push back, Enter goes to the runway's end, Esc in the seat is back on the stand, out by the door. Flown from the real 03/21, towards 21.
+- **Reused as they are**: `plane.ts`, `jumbo.ts`, `truck.ts`, `fly.ts`, `flyHud.ts`, `flightDeck.ts`, `runwayLamps.ts`, the flight's Rust; the player is carried as on a train (`accra-phys` train.rs), and the jets near one are solid by the same.
+- **New in `wasm/accra-flight`**: the walls may lie in a frame of their own (`lie`; not used in the city yet), and roofs under its nose, tips and tail wreck it (`roofs`, `reach`). 25 tests.
+- **Found by playing it**: no shadows (the lighting keeps the flags only of what joins a group already in the scene); the ground of the apron used for a frame on the runway; a steady wind reads as moving, so there is none; Esc in the seat opened the pause menu as well.
+- **Checked**: whole trip with real keys on Medium (take-off after 378 m), landing on High and Medium (0.12 m/s, 0.13 m off the middle), into a real tower on High (wrecked). Pictures: five on High by day, eight on Medium.
+```
+Perf: the jets in the city (1920 x 1080, M3 Pro, with / without, medians of 3 x 180 frames, other sessions idle but the machine not quiet: load 7)
+At the stairs: Low 3.69 / 3.44, Medium 3.21 / 3.10, High 7.33 / 7.10 ms. Under a jet's tail, High: 9.08 / 8.85 (over High's 7 without them too)
+Draws: +10 Low, +20 Medium, +36 High. Triangles +0.02, +0.11, +0.14 M
+Scales with: nothing of the city; four aircraft, fetched within 700 / 1100 / 1800 / 2600 m (Quality.jets)
+Not measured: Ultra, the cockpit over the city, flying low at speed while it streams, the bench flight, waste.mjs
+```
+- **TypeScript left**: `cityJets.ts` (GL objects, the DOM, the order of things; the seven roof heights asked of `surfaceTops`).
+- **Open**: the runway has no painted marks; trees, poles and masts do not stop a jet; the truck is not solid; the jets cannot be picked in the editor; night not looked at; the bridges do not reach the jets yet.

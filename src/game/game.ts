@@ -196,7 +196,7 @@ export class GameMode {
     this.kit = new GameKit({
       send: (m) => this.send(m), up: () => !!this.worker, running: () => this.running, start: () => this.start(), stop: () => this.stop(), hud: (t, s) => this.hud(t, s),
       // (a menu: the physics, the page's clock and the keys stand still)
-      hold: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game'; this.held_(on); },
+      hold: (on) => { this.input.enabled = !on && this.running && this.viewMode === 'game' && !this.flown; this.held_(on); },
       grab: () => { if (this.viewMode === 'game') this.input.lock(); }, letGo: () => { if (document.pointerLockElement) document.exitPointerLock(); },
       over: o.canvas.parentElement ?? document.body, scene: o.scene,
       live: (n) => (n === 'energy' ? this.cur[S.energy] : n === 'speed' ? Math.round(Math.abs(this.cur[S.speed]) * 3.6) : n === 'driving' ? +(this.cur[S.mode] === 2 || this.cur[S.mode] === 3) : this.live[n]?.()), pad: () => this.input.menuPad(),
@@ -207,7 +207,7 @@ export class GameMode {
     // the collision jobs' results come back through the pool's one handler, which the streaming owns: take ours first
     const pass = o.pool.onResult;
     o.pool.onResult = (r, job) => (job.kind === 'collide' ? this.onChunk(r, job) : pass(r, job));
-    o.canvas.addEventListener('click', () => { if (this.running && this.viewMode === 'game') this.input.lock(); });
+    o.canvas.addEventListener('click', () => { if (this.running && this.viewMode === 'game' && !this.flown) this.input.lock(); });
     // (the overhead cables of the utility poles knocked down come down: src/game/cables.ts; from before the first
     // chunk arrives)
     const d = o.frame.detail;
@@ -292,6 +292,11 @@ export class GameMode {
   }
 
   private send(m: GameRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }
+  /** the keys and the pointer are a jet's while the player is in one (src/airport/cityJets.ts) */
+  private flown = false;
+  fly(on: boolean): void { this.flown = on; this.input.enabled = !on && this.running && this.viewMode === 'game' && !this.kit.holding; }
+  /** at a jet's controls Esc and a mouse let go are its own, not the pause menu's (src/game/kit/wire.ts) */
+  pilot: (() => boolean) | null = null;
   /** the trains told to the physics; `now`: even if nothing of them moved (somebody gets on or off) */
   trainsNow(now = true): void { const t = this.worker ? this.o.trains?.()?.solid(now) : null; if (t) this.send({ type: 'trains', r: t.r, aboard: t.aboard }, [t.r.buffer as ArrayBuffer]); }
 
@@ -335,7 +340,7 @@ export class GameMode {
   setView(v: CameraView): void {
     if (v === this.viewMode) return;
     this.viewMode = v;
-    this.input.enabled = this.running && v === 'game';
+    this.input.enabled = this.running && v === 'game' && !this.flown;
     if (v === 'editor' && document.pointerLockElement) document.exitPointerLock();
     for (const f of this.viewers) f();
   }
@@ -713,7 +718,7 @@ export class GameMode {
       this.hudEl = d;
     }
     this.hudEl.textContent = text;
-    this.hudEl.style.opacity = '1';
+    this.hudEl.style.opacity = text ? '1' : '0';
     clearTimeout(this.hudTimer);
     this.hudTimer = window.setTimeout(() => { if (this.hudEl) this.hudEl.style.opacity = '0'; }, seconds * 1000);
   }

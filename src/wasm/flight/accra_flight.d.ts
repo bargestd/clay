@@ -33,6 +33,10 @@ export class Flight {
      */
     static lamps(x: number, y: number, way: number, long: number, wide: number, level: number): Float32Array;
     letters(wide: Float32Array): void;
+    /**
+     * how the frame the walls are in lies: its middle and its turn from the east (rad)
+     */
+    lie(x: number, y: number, turn: number): void;
     look(dt: number): number;
     /**
      * its middle of weight in the model: aft of the nose, up from the ground
@@ -54,7 +58,12 @@ export class Flight {
     pose(): number;
     press(control: number): void;
     pushed(): boolean;
+    /**
+     * where its nose, tips and tail are: east and north of each; and the roofs there, given back
+     */
+    reach(): Float64Array;
     rise(): void;
+    roofs(at: Float32Array): void;
     /**
      * `dt` seconds on, in steps of 1/120 s (at most a quarter of a second caught up)
      */
@@ -123,6 +132,7 @@ export interface InitOutput {
     readonly flight_input: (a: number) => number;
     readonly flight_lamps: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly flight_letters: (a: number, b: number, c: number) => void;
+    readonly flight_lie: (a: number, b: number, c: number, d: number) => void;
     readonly flight_look: (a: number, b: number) => number;
     readonly flight_middle: () => [number, number];
     readonly flight_new: () => number;
@@ -135,7 +145,9 @@ export interface InitOutput {
     readonly flight_pose: (a: number) => number;
     readonly flight_press: (a: number, b: number) => void;
     readonly flight_pushed: (a: number) => number;
+    readonly flight_reach: (a: number) => [number, number];
     readonly flight_rise: (a: number) => void;
+    readonly flight_roofs: (a: number, b: number, c: number) => void;
     readonly flight_run: (a: number, b: number) => void;
     readonly flight_runway: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly flight_said: (a: number) => [number, number];

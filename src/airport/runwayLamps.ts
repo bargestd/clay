@@ -8,8 +8,9 @@ import { Flight } from '../wasm/flight/accra_flight.js';
 export interface RunwayAt { east: number; north: number; /** the way it runs from there (rad, clockwise from north) */ way: number; long: number; wide: number; level: number }
 export class RunwayLamps {
   readonly points: THREE.Points; private readonly u = { uNight: { value: 0 }, uTall: { value: 900 } };
-  constructor(at: RunwayAt) {
-    const r = new THREE.InterleavedBuffer(Flight.lamps(at.east, at.north, at.way, at.long, at.wide, at.level), 8), g = new THREE.BufferGeometry();
+  /** `ground`: how high the ground is under each, where it is not level */
+  constructor(at: RunwayAt, ground?: (x: number, y: number) => number) {
+    const all = Flight.lamps(at.east, at.north, at.way, at.long, at.wide, at.level); if (ground) for (let i = 0; i < all.length; i += 8) all[i + 2] += ground(all[i], all[i + 1]) - at.level; const r = new THREE.InterleavedBuffer(all, 8), g = new THREE.BufferGeometry();
     g.setAttribute('aAt', new THREE.InterleavedBufferAttribute(r, 4, 0)); g.setAttribute('aShows', new THREE.InterleavedBufferAttribute(r, 4, 4)); g.setDrawRange(0, r.count);
     // (three asks for a `position` to size by; the shader reads aAt, in the world's own axes)
     const s = at.long / 2, mid = new THREE.Vector3(at.east + Math.sin(at.way) * s, at.level, -(at.north + Math.cos(at.way) * s)); g.boundingSphere = new THREE.Sphere(mid, s + 800); memory.add('runway', r.array.byteLength);

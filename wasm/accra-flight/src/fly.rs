@@ -37,6 +37,8 @@ pub struct Fly {
     squash: [f32; 3], pub on: [bool; 3], rolled: f32, pub wrecked: bool, pub load: f32, pub alpha: f32, pub slip: f32, stalled: bool, pub air: f32,
     pub h: Helper,
     /** what stands about the field, a box each: west, south, east, north, foot, top. Near the ground only, and no more than a few dozen */ pub walls: Vec<[f32; 6]>,
+    /** how the walls' own frame lies: where its middle is, and the cosine and sine of its turn from the east (a building that stands askew) */ pub lie: [f64; 4],
+    /** the roofs under its nose, tips and tail (jet.rs REACH), as whoever knows the city last said; f32::MIN: none */ pub roofs: [f32; crate::jet::REACH.len()],
     /** a tug at the nose: the speed it holds it to (m/s, back is less than 0); 0: none */ pub push: f32,
 }
 pub fn toward(x: &mut f32, to: f32, by: f32) { *x += (to - *x).clamp(-by, by); }
@@ -48,7 +50,7 @@ impl Default for Fly { fn default() -> Self { Self::new() } }
 impl Fly {
     pub fn new() -> Fly {
         let mut f = Fly { c: [0.0; inp::N], help: help::MOST, o: [0.0; out::N], events: 0, at: [0.0; 3], v: V::default(), q: Q::of(0.0, 0.0, 0.0), w: V::default(), wind: V::default(), rough: 0.0, gust: V::default(), seed: 1, ground: [0.0; 3],
-            runway: Runway { long: 3403.0, ..Runway::default() }, top: [100.0, 129.0], engine: [0.0; 2], gear: 1.0, flaps: 0.0, spoil: 0.0, s: [0.0; 3], trim: 0.0, steer: 0.0, squash: [0.0; 3], on: [false; 3], rolled: 0.0, wrecked: false, load: 1.0, alpha: 0.0, slip: 0.0, stalled: false, air: 0.0, h: Helper::default(), walls: Vec::new(), push: 0.0 };
+            runway: Runway { long: 3403.0, ..Runway::default() }, top: [100.0, 129.0], engine: [0.0; 2], gear: 1.0, flaps: 0.0, spoil: 0.0, s: [0.0; 3], trim: 0.0, steer: 0.0, squash: [0.0; 3], on: [false; 3], rolled: 0.0, wrecked: false, load: 1.0, alpha: 0.0, slip: 0.0, stalled: false, air: 0.0, h: Helper::default(), walls: Vec::new(), lie: [0.0, 0.0, 1.0, 0.0], roofs: [f32::MIN; crate::jet::REACH.len()], push: 0.0 };
         f.stand(0.0, 0.0, 0.0); f
     }
     fn fresh(&mut self) { self.w = V::default(); self.gust = V::default(); self.s = [0.0; 3]; self.spoil = 0.0; self.steer = 0.0; self.wrecked = false; self.stalled = false; self.events = 0; self.rolled = 0.0; self.load = 1.0; self.air = 0.0; self.alpha = 0.0; self.slip = 0.0; self.c = [0.0; inp::N]; self.h = Helper::default(); self.push = 0.0; }
@@ -66,13 +68,21 @@ impl Fly {
     }
     fn noise(&mut self) -> f32 { self.seed ^= self.seed << 13; self.seed ^= self.seed >> 17; self.seed ^= self.seed << 5; (self.seed >> 8) as f32 * (2.0 / 16_777_216.0) - 1.0 }
 
+    /// a place in the walls' own frame
+    pub fn among(&self, x: f64, y: f64) -> [f64; 2] { let [ox, oy, c, s] = self.lie; let (x, y) = (x - ox, y - oy); [x * c + y * s, y * c - x * s] }
+    /// where its nose, tips and tail are (jet.rs REACH): east, north and up of each
+    pub fn reach(&self) -> [[f64; 3]; crate::jet::REACH.len()] { let [f, l, u] = self.q.axes(); crate::jet::REACH.map(|p| { let r = f * p.0 + l * p.1 + u * p.2; [self.at[0] + r.0 as f64, self.at[1] + r.1 as f64, self.at[2] + r.2 as f64] }) }
+
+    /// its nose, tips and tail against the roofs under them: in the air, or running off the field at speed (on its stand it has the gate's own links over its wings)
+    fn roofed(&mut self) { if !self.wrecked && (!self.on.iter().any(|o| *o) || self.v.len() > 25.0) && self.roofs.iter().any(|r| *r > f32::MIN) && self.reach().iter().zip(&self.roofs).any(|(p, r)| (p[2] as f32) < *r) { self.crash(); } }
     /// its nose, tips and tail against what stands about: a knock at a walking pace stops it, anything faster wrecks it
     fn strike(&mut self, f: V, l: V, u: V) {
         if self.walls.is_empty() || self.v.len() < 0.05 { return; }
-        for p in crate::jet::REACH { let r = f * p.0 + l * p.1 + u * p.2; let (x, y, z) = ((self.at[0] + r.0 as f64) as f32, (self.at[1] + r.1 as f64) as f32, (self.at[2] + r.2 as f64) as f32);
+        for p in crate::jet::REACH { let r = f * p.0 + l * p.1 + u * p.2; let [x, y] = self.among(self.at[0] + r.0 as f64, self.at[1] + r.1 as f64).map(|v| v as f32); let z = (self.at[2] + r.2 as f64) as f32;
             for b in &self.walls { if x < b[0] || x > b[2] || y < b[1] || y > b[3] || z < b[4] || z > b[5] { continue; }
                 // (only when it goes in, not when it is on its way out)
                 let v = self.v + (f * self.w.0 + l * self.w.1 + u * self.w.2).cross(r); let (ax, ay) = ((x - b[0]).min(b[2] - x), (y - b[1]).min(b[3] - y)); let n = if ax < ay { V(if x - b[0] < b[2] - x { -1.0 } else { 1.0 }, 0.0, 0.0) } else { V(0.0, if y - b[1] < b[3] - y { -1.0 } else { 1.0 }, 0.0) };
+                let (c, s) = (self.lie[2] as f32, self.lie[3] as f32); let n = V(n.0 * c - n.1 * s, n.0 * s + n.1 * c, 0.0);
                 let into = -v.dot(n); if into <= 0.0 { continue; } if into > 3.0 { self.crash(); } self.v += n * (into * 1.02); self.w = self.w * 0.7; self.events |= event::SCRAPE; return; } }
     }
 
@@ -151,6 +161,7 @@ impl Fly {
         let w = self.w; let spun = V(TURN.0 * w.0, TURN.1 * w.1, TURN.2 * w.2); let t = turn - w.cross(spun); self.w += V(t.0 / TURN.0, t.1 / TURN.1, t.2 / TURN.2) * DT; let m = self.w.len(); if m > 4.0 { self.w = self.w * (4.0 / m); }
         self.q = self.q.on(self.w, DT);
         if self.at[2] as f32 - self.floor(self.at[0], self.at[1]) < 0.3 { self.at[2] = (self.floor(self.at[0], self.at[1]) + 0.3) as f64; self.v.2 = self.v.2.max(0.0); self.crash(); }
+        self.roofed();
         self.write(f, l, u, speed, high, &k);
     }
     pub fn crash(&mut self) { if !self.wrecked { self.wrecked = true; self.events |= event::CRASH; } }

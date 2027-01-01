@@ -13,9 +13,11 @@ struct Field<'a>(&'a Fly);
 impl accra_cine::World for Field<'_> {
     fn clear(&self, a: [f64; 3], b: [f64; 3]) -> bool {
         let (a, b) = ([a[0], -a[2], a[1]], [b[0], -b[2], b[1]]);
+        // (the boxes lie in a frame of their own)
+        let on = |p: [f64; 3]| { let [x, y] = self.0.among(p[0], p[1]); [x, y, p[2]] }; let (a, b) = (on(a), on(b));
         !self.0.walls.iter().any(|q| { let (mut t0, mut t1) = (0.0f64, 1.0f64); for (k, (lo, hi)) in [(q[0], q[2]), (q[1], q[3]), (q[4], q[5])].into_iter().enumerate() { let (lo, hi, d) = (lo as f64, hi as f64, b[k] - a[k]); if d.abs() < 1e-9 { if a[k] < lo || a[k] > hi { return false; } continue; } let (x, y) = ((lo - a[k]) / d, (hi - a[k]) / d); t0 = t0.max(x.min(y)); t1 = t1.min(x.max(y)); } t0 <= t1 })
     }
-    fn floor(&self, p: [f64; 3]) -> Option<f64> { let (x, y) = (p[0], -p[2]); let g = self.0.floor(x, y) as f64; Some(self.0.walls.iter().filter(|q| x > q[0] as f64 && x < q[2] as f64 && y > q[1] as f64 && y < q[3] as f64 && p[1] > q[5] as f64).map(|q| q[5] as f64).fold(g, f64::max)) }
+    fn floor(&self, p: [f64; 3]) -> Option<f64> { let (x, y) = (p[0], -p[2]); let g = self.0.floor(x, y) as f64; let [x, y] = self.0.among(x, y); Some(self.0.walls.iter().filter(|q| x > q[0] as f64 && x < q[2] as f64 && y > q[1] as f64 && y < q[3] as f64 && p[1] > q[5] as f64).map(|q| q[5] as f64).fold(g, f64::max)) }
 }
 pub struct Eye { pub kind: u32, /** the looker's own turn: right and up (rad), nearer or farther */ pub look: [f32; 2], pub far: f32, pub at: [f64; 3], pub m: [f32; 16], pub fov: f32, /** the seat's own view (degrees) */ pub zoom: f32, from: [f64; 3], way: V, set: bool, /** which pilot's seat: 1 the captain's, -1 the other */ pub side: f32, /** on foot: where the eye is (in the model), its yaw and pitch */ pub foot: [f32; 5], /** the last look from inside, in the jet's own axes, and how far over to the new one */ was: Option<(V, V, f32)>, t: f32, cine: accra_cine::Director }
 impl Default for Eye { fn default() -> Self { Eye { kind: CHASE, look: [0.0; 2], far: 1.0, at: [0.0; 3], m: [0.0; 16], fov: 50.0, zoom: 64.0, from: [0.0; 3], way: V(1.0, 0.0, 0.0), set: false, side: 1.0, foot: [0.0; 5], was: None, t: 1.0, cine: Default::default() } } }

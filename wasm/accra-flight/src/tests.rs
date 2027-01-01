@@ -76,3 +76,17 @@ fn pushed_back() {
 fn buildings_are_solid() {
     for (v, bad) in [(1.5f32, false), (12.0, true)] { let mut f = Fly::new(); f.stand(0.0, 0.0, 0.0); f.walls = vec![[-50.0, 60.0, 50.0, 90.0, 0.0, 15.0]]; f.push = v; for _ in 0..(120 * 50) { f.step(); } println!("nose at {:.1}, wrecked {}", f.at[1] + 18.45, f.wrecked); assert!(f.wrecked == bad && f.at[1] + 18.45 < 62.0 && f.at[1] > 20.0); }
 }
+
+/// a building that stands askew is as solid: the same run at the same wall, the whole field turned
+#[test]
+fn buildings_askew() {
+    let way = 0.7f64; let (s, c) = way.sin_cos(); let (ox, oy) = (5300.0, -900.0);
+    for (v, bad) in [(1.5f32, false), (12.0, true)] { let mut f = Fly::new(); f.stand(ox, oy, -way as f32); f.lie = [ox, oy, c, s]; f.walls = vec![[-50.0, 60.0, 50.0, 90.0, 0.0, 15.0]]; f.push = v; for _ in 0..(120 * 50) { f.step(); } let [x, y] = f.among(f.at[0], f.at[1]); println!("nose at {:.1}, {x:.1} aside, wrecked {}", y + 18.45, f.wrecked); assert!(f.wrecked == bad && y + 18.45 < 62.0 && y > 20.0 && x.abs() < 3.0); }
+}
+
+/// a roof under a wing tip: nothing above it, a wreck below it, and nothing to one that stands at its gate
+#[test]
+fn roofs_are_solid() {
+    for (roof, bad) in [(80.0f32, false), (140.0, true)] { let mut f = Fly::new(); f.aloft(0.0, 0.0, 120.0, 0.0, 90.0, 0.0, false); f.roofs[1] = roof; for _ in 0..30 { f.step(); } assert_eq!(f.wrecked, bad, "roof at {roof}, jet at {:.0}", f.at[2]); }
+    let mut f = Fly::new(); f.stand(0.0, 0.0, 0.0); f.roofs = [9.0; 7]; for _ in 0..240 { f.step(); } assert!(!f.wrecked);
+}

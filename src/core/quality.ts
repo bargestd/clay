@@ -1994,6 +1994,9 @@ export interface Quality {
   /** The airliners on the stands (src/airport/plane.ts): metres within which one sees into them through their glass and the open door (it is never less than aboard), how wide the airline's picture is (px; 1,024: 2.4 MB of
    *  GPU memory, 4,096: 38 MB an airline), the sun's patches through the cabin's windows (worked out a pixel, aboard on the sunny side), and from where on their middle and far levels are drawn (m) */
   plane: readonly [see: number, art: number, sun: number, mid: number, far: number];
+  /** The jets at Kotoka in the city (src/airport/cityJets.ts): from how near the airport they are fetched and drawn (m; 0 none, and nothing fetched), the widest an airline's picture is there (px). The same
+   *  jets fly the same way on every preset; how finely one is drawn is `plane`'s. A jet is 3 draws, its inside 6 more when one is near it or aboard */
+  jets: readonly [near: number, art: number];
   /** The airport's inside (src/airport/hall.ts), how finely its many small things are made: 0 to 3 (the check-in hall: 1.6, 2.6, 3.6 and 5.0 hundred thousand triangles in all, in 22 draws). Its polish and
    *  its reflections go by `mallShine`, its light by `bounce` */
   airport: number;
@@ -2037,7 +2040,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10, lifeCull: 2,
     occlusion: 400, seen: 64, nearTops: true,
     shadowCull: false, shadeSeen: false,
-    lightShapes: true, mall: 1, plane: [9, 1024, 0, 22, 70], airport: 0, airportMirror: 0, airportCams: [90, 8], mallShops: 2, mallPanes: [36, 4], mallGoods: 2048, mallDrinks: [3.5, 260, 0], mallShine: 0, mallFilm: 0, mallRacks: [2.4, 208], mallFit: 0, mallRelief: 0, mallGreen: 0.45, mallSounds: 3, bounce: 0, bounceSpacing: 1, lampReach: 90, lampsDrawn: 96, lightsGlow: 24, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
+    lightShapes: true, mall: 1, plane: [9, 1024, 0, 22, 70], jets: [700, 1024], airport: 0, airportMirror: 0, airportCams: [90, 8], mallShops: 2, mallPanes: [36, 4], mallGoods: 2048, mallDrinks: [3.5, 260, 0], mallShine: 0, mallFilm: 0, mallRacks: [2.4, 208], mallFit: 0, mallRelief: 0, mallGreen: 0.45, mallSounds: 3, bounce: 0, bounceSpacing: 1, lampReach: 90, lampsDrawn: 96, lightsGlow: 24, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -2056,7 +2059,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10, lifeCull: 2,
     occlusion: 500, seen: 64, nearTops: true,
     shadowCull: false, shadeSeen: false,
-    lightShapes: true, mall: 1, plane: [24, 2048, 1, 30, 100], airport: 1, airportMirror: 0, airportCams: [120, 4], mallShops: 4, mallPanes: [36, 8], mallGoods: 2048, mallDrinks: [5, 420, 0], mallShine: 1, mallFilm: 1, mallRacks: [3, 208], mallFit: 1, mallRelief: 1, mallGreen: 0.7, mallSounds: 5, bounce: 1, bounceSpacing: 1, lampReach: 160, lampsDrawn: 160, lightsGlow: 0, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
+    lightShapes: true, mall: 1, plane: [24, 2048, 1, 30, 100], jets: [1100, 1024], airport: 1, airportMirror: 0, airportCams: [120, 4], mallShops: 4, mallPanes: [36, 8], mallGoods: 2048, mallDrinks: [5, 420, 0], mallShine: 1, mallFilm: 1, mallRacks: [3, 208], mallFit: 1, mallRelief: 1, mallGreen: 0.7, mallSounds: 5, bounce: 1, bounceSpacing: 1, lampReach: 160, lampsDrawn: 160, lightsGlow: 0, lightShadows: 0, lightShadowDraws: 0, lightShine: false, lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -2075,7 +2078,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10, lifeCull: 2,
     occlusion: 600, seen: 64, nearTops: true,
     shadowCull: true, shadeSeen: true,
-    lightShapes: true, mall: 1, plane: [45, 4096, 1, 45, 150], airport: 2, airportMirror: 0.4, airportCams: [180, 2], mallShops: 6, mallPanes: [36, 12], mallGoods: 4096, mallDrinks: [6, 800, 3], mallShine: 2, mallFilm: 1, mallRacks: [6, 416], mallFit: 2, mallRelief: 6, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.6, lampReach: 260, lampsDrawn: 256, lightsGlow: 0, lightShadows: 4, lightShadowDraws: 1, lightShine: true, lights: 96, lightsRadius: 140, lightsPerPixel: 4, lightsMergeAt: 25, lightsBeamReach: 1,
+    lightShapes: true, mall: 1, plane: [45, 4096, 1, 45, 150], jets: [1800, 2048], airport: 2, airportMirror: 0.4, airportCams: [180, 2], mallShops: 6, mallPanes: [36, 12], mallGoods: 4096, mallDrinks: [6, 800, 3], mallShine: 2, mallFilm: 1, mallRacks: [6, 416], mallFit: 2, mallRelief: 6, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.6, lampReach: 260, lampsDrawn: 256, lightsGlow: 0, lightShadows: 4, lightShadowDraws: 1, lightShine: true, lights: 96, lightsRadius: 140, lightsPerPixel: 4, lightsMergeAt: 25, lightsBeamReach: 1,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -2094,7 +2097,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10, lifeCull: 2,
     occlusion: 800, seen: 64, nearTops: true,
     shadowCull: true, shadeSeen: true,
-    lightShapes: true, mall: 1, plane: [75, 4096, 1, 70, 260], airport: 3, airportMirror: 0.6, airportCams: [240, 1], mallShops: 8, mallPanes: [36, 14], mallGoods: 4096, mallDrinks: [9, 1600, 5], mallShine: 2, mallFilm: 1, mallRacks: [8, 416], mallFit: 2, mallRelief: 10, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.45, lampReach: 400, lampsDrawn: 512, lightsGlow: 0, lightShadows: 8, lightShadowDraws: 2, lightShine: true, lights: 128, lightsRadius: 200, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
+    lightShapes: true, mall: 1, plane: [75, 4096, 1, 70, 260], jets: [2600, 2048], airport: 3, airportMirror: 0.6, airportCams: [240, 1], mallShops: 8, mallPanes: [36, 14], mallGoods: 4096, mallDrinks: [9, 1600, 5], mallShine: 2, mallFilm: 1, mallRacks: [8, 416], mallFit: 2, mallRelief: 10, mallGreen: 1, mallSounds: 7, bounce: 2, bounceSpacing: 0.45, lampReach: 400, lampsDrawn: 512, lightsGlow: 0, lightShadows: 8, lightShadowDraws: 2, lightShine: true, lights: 128, lightsRadius: 200, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
   },
 };
 

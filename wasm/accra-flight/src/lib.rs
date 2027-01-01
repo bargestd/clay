@@ -46,6 +46,11 @@ impl Flight {
     pub fn point(&mut self, x: f32, y: f32, wide: f32) -> i32 { if self.hands.held >= 0 { return self.hands.held; } let p = if x.abs() > 1.0 || y.abs() > 1.0 { None } else { self.eye.sight() }; self.hands.under = p.map_or(-1, |(p, d, fov)| { let (o, d) = hands::Hands::sight(p, d, fov, wide, x, y); self.hands.pick(o, d) }); self.hands.under }
     /// what stands about the field: six numbers a box (west, south, east, north, foot, top)
     pub fn walls(&mut self, b: &[f32]) { self.f.walls = b.chunks_exact(6).map(|b| [b[0], b[1], b[2], b[3], b[4], b[5]]).collect(); }
+    /// how the frame the walls are in lies: its middle and its turn from the east (rad)
+    pub fn lie(&mut self, x: f64, y: f64, turn: f64) { self.f.lie = [x, y, turn.cos(), turn.sin()]; }
+    /// where its nose, tips and tail are: east and north of each; and the roofs there, given back
+    pub fn reach(&self) -> Vec<f64> { self.f.reach().iter().flat_map(|p| [p[0], p[1]]).collect() }
+    pub fn roofs(&mut self, at: &[f32]) { for (r, v) in self.f.roofs.iter_mut().zip(at) { *r = if v.is_finite() { *v } else { f32::MIN }; } }
     /// pushed back by a tug at so many m/s (0: let go); only from standing still
     pub fn tug(&mut self, speed: f32) { if speed == 0.0 || (self.f.o[fly::out::SPEED] < 1.0 && self.f.o[fly::out::WHEELS] >= 2.0 && self.f.c[fly::inp::THRUST] <= 0.0) { self.f.push = -speed; } }
     pub fn pushed(&self) -> bool { self.f.push != 0.0 }

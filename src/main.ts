@@ -40,6 +40,7 @@ import { surfaceTops } from './render/surfaceTops';
 import { mainCull } from './render/mainCull';
 import type { CityMall } from './mall/city';
 import type { MallPlay } from './mall/play';
+import { BTN } from './game/shared';
 import { solidWalls } from './render/solidWalls';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals, loadBar, loadThatch } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
@@ -271,6 +272,7 @@ interface AccraApi {
   /** the modelled track (Quality.track): pieces drawn at each level (new 0..2, old 0..2) and the texture's rows filled */
   track?(): { pieces: number[]; rowsFilled: number };
   /** the railway (src/rail/city.ts) and its modelled track, once they are in */
+  /** the jets at the airport, once they are in */ jets?: import('./airport/cityJets').CityJets;
   rail?: import('./rail/city').CityRail; railPlay?: import('./rail/play').RailPlay; railTrack?: import('./rail/track').Track;
   /** the railway's flagmen (Quality.flagmen): each made one's crossing, what he is doing, his level, the frame's ms */
   flagmen?(o?: { programs?: boolean }): ReturnType<import('./rail/flagmen').Flagmen['stats']>;
@@ -1018,6 +1020,7 @@ async function main(): Promise<void> {
   // (the eye in the bars' shade by day)
   const eye = q.eye > 1 ? new Eye(DATA_ROOT, q.eye) : null;
   // Chale City Mall's inside (Quality.mall: src/mall/city.ts): its code and all it draws come in when one is near it
+  /** what carries the player beside the trains, once the jets are in */ let carries: ReturnType<typeof import('./airport/cityJets').carried> | null = null;
   let cityMall: CityMall | null = null, mallPlay: MallPlay | null = null, mallDoors: [readonly number[], number, THREE.Object3D[]] | null = null;
   if (q.mall > 0) void worldLoaded.then(() => import('./mall/city')).then((m) => {
     cityMall = new m.CityMall({ scene, renderer, q, lights: casting, lit: lighting !== null, probeLayer: 2, stone: landmarkMats.thatch, water: () => fountainsOf(), exposure: () => (lighting ? lighting.post.shown : renderer.toneMappingExposure), moved: () => { const e = worldEdits.data.landmarks['accra-mall']; return !!(e && (e.dx || e.dy || e.turn || e.scale || e.hidden)); },
@@ -1215,9 +1218,9 @@ async function main(): Promise<void> {
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
     // (the railway's stations, solid: declared further down, made after the game is asked for)
-    rail: () => api.rail?.stations ?? null, trains: () => api.rail ?? null,
+    rail: () => api.rail?.stations ?? null, trains: () => carries ?? api.rail ?? null,
     // (the mall's shut shops, solid; F at its doors, lift and tills: src/mall/play.ts)
-    mall: () => cityMall, mallPlay: q.mall > 0 || q.station > 0 ? { presses: (b) => { const left = mallPlay?.presses(b) ?? b; return api.railPlay?.presses(left) ?? left; }, hands: (h, p) => mallPlay?.hands(h, p) ?? false, roofed: () => mallPlay?.roofed ?? false } : undefined,
+    mall: () => cityMall, mallPlay: q.mall > 0 || q.station > 0 || q.jets[0] > 0 ? { presses: (b) => { if (b & BTN.use && api.jets?.use()) b &= ~BTN.use; const left = mallPlay?.presses(b) ?? b; return api.railPlay?.presses(left) ?? left; }, hands: (h, p) => mallPlay?.hands(h, p) ?? false, roofed: () => mallPlay?.roofed ?? false } : undefined,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1972,6 +1975,16 @@ async function main(): Promise<void> {
     railWalker = () => { r.stations.walker = walker(v3) ? v3 : null; };
     api.trains = () => r.stats();
   }).catch((e: unknown) => console.error('railway', e));
+  // the jets at Kotoka (src/airport/cityJets.ts; Quality.jets): boarded with F, flown from the real runway; the player goes along as on a train
+  const jetSky = { sun: null as THREE.Light | null, hemi: sky.hemi, night: false, fill: 1 }, jetAt = new Float32Array(4);
+  if (q.jets[0] > 0) void worldLoaded.then(() => import('./airport/cityJets')).then((m) => {
+    const jets = api.jets = new m.CityJets({ scene, renderer, camera, q, over: renderer.domElement.parentElement ?? document.body, ground: (x, y) => terrain.drawnAt(x, y), roof: (x, y) => surfaceTops.topNear(x, y, 3),
+      sky: () => { jetSky.sun = lighting?.sun ?? sky.sun; jetSky.night = sky.night; jetSky.fill = lighting ? 3.4 : 0.9; return jetSky; }, playing: () => game?.running === true, paused: () => game?.kit.holding === true,
+      walker: (out) => { if (!game || game.where(jetAt) !== 1) return false; out.set(jetAt[0], -jetAt[1], jetAt[3]); return true; }, hands: (on) => { cam.enabled = !on; game?.fly(on); }, tell: (t, s) => game?.hud(t, s),
+      down: (x, y, z, heading) => { game?.trainsNow(); game?.kit.place({ x, y: z, z: -y, heading }); } });
+    if (game) game.pilot = () => jets.seated;
+    carries = m.carried(() => api.rail ?? null, () => jets);
+  }).catch((e: unknown) => console.error('jets', e));
   let railWalker: (() => void) | null = null, sellersNow: Float32Array = new Float32Array(0), waitersNow: Float32Array = new Float32Array(0);
   // the railway's flagmen (src/rail/flagmen.ts; Quality.flagmen, flagmanRange, flagmanFinest): at each open level
   // crossing where trains run, an Adam person made by its spawn kit, who flags the road shut before each train;
@@ -2239,6 +2252,8 @@ async function main(): Promise<void> {
     }
     // the game: its input into shared memory and its last two snapshots drawn (src/game/game.ts)
     game?.update(dt);
+    // (a jet one is in has the camera from here: src/airport/cityJets.ts)
+    api.jets?.frame(dt);
     const p = camera.position;
     // (over the sea the water is the ground: the bed shelves away below it)
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
@@ -2254,7 +2269,7 @@ async function main(): Promise<void> {
     // moves it, is kept 35 cm off them (src/render/powerLines.ts CAMERA_KEEP), so that is never nearer than they are
     // (a cable was cut 13 cm from it)
     const under = q.nearTops ? Math.max(ground, surfaceTops.topNear(p.x, -p.z, 4)) : ground;
-    const near = Math.min(2, Math.max(0.2, (p.y - under) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45), submerged ? 0.05 : 2, plainUnder?.near ?? 2);
+    const near = Math.min(2, Math.max(0.2, (p.y - under) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45), submerged ? 0.05 : 2, plainUnder?.near ?? 2, api.jets?.near ?? 2);
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     // what there is in this frame, for whatever says what it needs (src/core/frame/plan.ts); the last frame stays under the full-screen map (src/ui/bigMap.ts)
     const covered = minimap?.covering === true; camera.updateMatrixWorld();
