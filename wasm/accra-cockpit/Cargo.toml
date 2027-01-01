@@ -1,0 +1,9 @@
+[package]
+name = "accra-cockpit"
+version = "0.1.0"
+edition = "2021"
+description = "Where every control and screen of the jet's flight deck is: its model is built from this (wasm/accra-airport plane/deck.rs) and the hands find them by it (wasm/accra-flight hands.rs)"
+license = "UNLICENSED"
+publish = false
+
+[dependencies]

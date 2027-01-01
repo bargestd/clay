@@ -12,7 +12,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from shapely import constrained_delaunay_triangles
 from shapely.geometry import Polygon, LineString, MultiPolygon
-from shapely.ops import unary_union
+from shapely.ops import polygonize, unary_union
 from shapely import affinity
 from svgelements import Path as SvgPath, Move, Close, Line
 
@@ -53,6 +53,20 @@ def fill(rings):
     for r in sorted((Polygon(r).buffer(0) for r in rings if len(r) > 2), key=lambda p: -p.area): out = out.symmetric_difference(r)
     return out
 
+def wound(rings):
+    """rings as a font means them: filled where they run round a place more one way than the other. A variable font's letters cross themselves and one another (an A is one stroke that
+    crosses its own legs: joined ring by ring, its hole was filled in on every sale flyer)"""
+    rings = [np.array(r if r[0] == r[-1] else r + [r[0]], float) for r in rings if len(r) > 2]
+    if not rings: return Polygon()
+    keep = []
+    for face in polygonize(unary_union([LineString(r) for r in rings])):
+        p = face.representative_point(); n = 0
+        for r in rings:
+            a, b = r[:-1], r[1:]; side = (b[:, 0] - a[:, 0]) * (p.y - a[:, 1]) - (p.x - a[:, 0]) * (b[:, 1] - a[:, 1])
+            n += int(((a[:, 1] <= p.y) & (b[:, 1] > p.y) & (side > 0)).sum()) - int(((a[:, 1] > p.y) & (b[:, 1] <= p.y) & (side < 0)).sum())
+        if n: keep.append(face)
+    return unary_union(keep)
+
 def text(s, face, tol=.012):
     f, glyphs, cmap, hmtx = font(face); _, _, lean, soft, gap = FACE[face]
     cap = getattr(f['OS/2'], 'sCapHeight', 0) or f['head'].unitsPerEm * .7; x, parts = 0., []
@@ -69,10 +83,7 @@ def text(s, face, tol=.012):
                     e = pts[i + 1] if i == len(pts) - 2 else tuple((np.array(q) + pts[i + 1]) / 2)
                     r += [tuple(p) for p in curve(r[-1], [q, e], tol * cap)]
             elif op in ('closePath', 'endPath') and r: rings.append(r); r = []
-        # (a variable font's letters overlap themselves: joined by which way round they run)
-        solid = unary_union([Polygon(q).buffer(0) for q in rings if len(q) > 2 and Polygon(q).exterior.is_ccw == (Polygon(max(rings, key=lambda k: abs(Polygon(k).area) if len(k) > 2 else 0)).exterior.is_ccw)]) if rings else Polygon()
-        holes = [Polygon(q).buffer(0) for q in rings if len(q) > 2 and Polygon(q).exterior.is_ccw != (Polygon(max(rings, key=lambda k: abs(Polygon(k).area) if len(k) > 2 else 0)).exterior.is_ccw)]
-        shape = solid.difference(unary_union(holes)) if holes else solid
+        shape = wound(rings)
         parts.append(affinity.translate(shape, x)); x += hmtx[g][0] + gap * cap
     s = affinity.scale(unary_union(parts), 1 / cap, 1 / cap, origin=(0, 0))
     if lean: s = affinity.skew(s, xs=np.degrees(np.arctan(lean)), origin=(0, 0))

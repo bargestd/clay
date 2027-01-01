@@ -14,6 +14,11 @@ impl Sight {
     fn set(&mut self) {
         if self.ways.is_empty() { self.ways = (0..N).map(|i| { let a = (i as f32 + 0.5) * TURN / N as f32; [a.cos(), a.sin()] }).collect(); self.far = vec![0.0; N]; }
     }
+    /// the ring as far as one likes along every way in the picture, and nothing beside it
+    fn look(&mut self, half: f32, dx: f32, dy: f32) {
+        if half >= TURN * 0.5 { self.far.fill(1e9); return; }
+        self.far.fill(0.0); let t = dy.atan2(dx); let (i, j) = Self::span(t - half, t + half, 1.0); for k in i..=j.min(i + N as i32 - 1) { self.far[(k as usize) & (N - 1)] = 1e9; }
+    }
     /// the directions a thing between two bearings covers, `more` of them round it
     fn span(a: f32, b: f32, more: f32) -> (i32, i32) { let k = N as f32 / TURN; ((a * k - 0.5 - more).ceil() as i32, (b * k - 0.5 + more).floor() as i32) }
     /// a line from the eye's own place, as the bearings of its ends with the first the smaller (it never turns through half a circle), and what is needed to know how far along each way it is
@@ -53,9 +58,15 @@ impl Mall {
             s.fronts = self.units.iter().map(|u| (0..u.ring.len()).filter(|&i| u.kinds[i] == 2).flat_map(|i| { let (a, b, _, o, _) = u.edge(i); [0.0, 0.45].map(|k| [a[0] + o[0] * k, a[1] + o[1] * k, b[0] + o[0] * k, b[1] + o[1] * k]) }).collect()).chain(self.gates.chunks_exact(4).map(|g| vec![[g[0], g[1], g[2], g[3]]])).collect();
         }
         let rooms = self.rooms(); let e = [x, y]; let n = parts + rooms + fronts + self.leaves.len(); let mut new = Vec::with_capacity(n);
-        if self.bare || !(-3.0..=cinema::HALF).contains(&z) { new.resize(n, 1u8); } else {
+        if self.branch {
+            // (another building's walls are not known here: which of its parts are looked into is told, and of those a shop is seen from before its front alone, or from within it, where the picture reaches it)
+            s.look(half, dx, dy); let on = |i: usize| self.units.get(i).is_some_and(|u| self.open >> u.part & 1 == 1); let within = |i: usize| self.units.get(i).is_some_and(|u| (u.z - z).abs() < 2.5 && off_ring(&u.ring, x, y) < 0.6);
+            let front: Vec<bool> = (0..fronts).map(|i| on(i) && (within(i) || s.fronts[i].is_empty() || s.fronts[i].iter().any(|w| s.sees(e, w, SLACK)))).collect();
+            let shop: Vec<bool> = (0..self.units.len()).map(|i| on(i) && (within(i) || s.fronts[i].is_empty() || s.fronts[i].chunks_exact(2).any(|w| { let (w, o) = (w[0], w[1]); (x - w[0]) * (o[0] - w[0]) + (y - w[1]) * (o[1] - w[1]) > -0.05 && s.sees(e, &w, 0.1) }))).collect();
+            let of = |i: usize| shop.get(i).copied().unwrap_or(false) as u8; new.extend(self.parts.iter().map(|p| (of(p.shop) == 1 && (p.whole || s.sees_round(e, p.c, p.r + 1.0))) as u8)); new.extend((0..rooms).map(of)); new.extend(front.iter().map(|&v| v as u8)); new.extend(self.leaves.iter().map(|l| front.get(l.shop as usize).copied().unwrap_or(false) as u8));
+        } else if self.bare || !(-3.0..=cinema::HALF).contains(&z) { new.resize(n, 1u8); } else {
             // (nothing beside the picture: as if one saw no way at all there)
-            if half >= TURN * 0.5 { s.far.fill(1e9); } else { s.far.fill(0.0); let t = dy.atan2(dx); let (i, j) = Sight::span(t - half, t + half, 1.0); for k in i..=j.min(i + N as i32 - 1) { s.far[(k as usize) & (N - 1)] = 1e9; } }
+            s.look(half, dx, dy);
             for i in 0..s.blinds.len() { let w = s.blinds[i]; s.blind(e, &w); }
             let home = self.units.iter().position(|u| !u.up && off_ring(&u.ring, x, y) == 0.0); let up = home.map(|i| fit::gaps(&self.units[i], e));
             // (a place upstairs has its counter and its tables out before its ring)

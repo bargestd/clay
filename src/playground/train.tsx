@@ -24,6 +24,7 @@ import { nodeBounds, slopeMips } from '../gen/terrainMaps';
 import { TerrainSampler } from '../gen/terrainSampler';
 import { CTL, CabHands, KEYS, OUT } from '../rail/cab';
 import { DOOR, PesaLink, pesaPack, type PesaState } from '../rail/pesa';
+import { SEEN, TrainOutside } from '../rail/trainView';
 import { PesaDesk, floats, useTrain } from '../rail/pesaDesk';
 import { PesaLamps } from '../rail/pesaLamps';
 import { PesaSounds } from '../rail/pesaSounds';
@@ -135,7 +136,7 @@ const ON: Record<string, [At, At, number?]> = {
 };
 const T = (p: V3): THREE.Vector3 => new THREE.Vector3(p[0], p[2], -p[1]);
 function look(from: V3, to: V3, fov = 50): void { camera.position.copy(T(from)); orbit.target.copy(T(to)); camera.fov = fov; camera.updateProjectionMatrix(); orbit.update(); }
-const view = (n: string): void => { if (play.walking) play.walk(false); const own = play.view(n); if (own) { if (hands?.seated) { hands.sit(false); orbit.enabled = true; } look(...own); return; } const w = VIEWS[n], o = ON[n], f = PLACES[n]; if (hands?.seated) { hands.sit(false); orbit.enabled = true; } const up = (p: V3): V3 => [p[0], p[1], ground(p[0], p[1]) + p[2]]; if (f) look(up(f[0]), up(f[1]), f[2]); else if (o) look(at([train.s + o[0][0], o[0][1], o[0][2]]), at([train.s + o[1][0], o[1][1], o[1][2]]), o[2]); else { const e = n.startsWith('Buffer') ? S0 + laid!.way(onLine)!.length() - 1.4 : 0, p = (a: At): V3 => at([a[0] + e, a[1], a[2]]); look(p(w[0]), p(w[1]), w[2]); } };
+const view = (n: string): void => { if (outside?.mode) { outside.to(0); orbit.enabled = true; } if (play.walking) play.walk(false); const own = play.view(n); if (own) { if (hands?.seated) { hands.sit(false); orbit.enabled = true; } look(...own); return; } const w = VIEWS[n], o = ON[n], f = PLACES[n]; if (hands?.seated) { hands.sit(false); orbit.enabled = true; } const up = (p: V3): V3 => [p[0], p[1], ground(p[0], p[1]) + p[2]]; if (f) look(up(f[0]), up(f[1]), f[2]); else if (o) look(at([train.s + o[0][0], o[0][1], o[0][2]]), at([train.s + o[1][0], o[1][1], o[1][2]]), o[2]); else { const e = n.startsWith('Buffer') ? S0 + laid!.way(onLine)!.length() - 1.4 : 0, p = (a: At): V3 => at([a[0] + e, a[1], a[2]]); look(p(w[0]), p(w[1]), w[2]); } };
 
 // ------------------------------------------------------------------ driving
 /** when it is due at each stop, going up the line (cab 0) or down it: from half past seven, 50 km/h between stops and half a minute at each */
@@ -186,8 +187,14 @@ const doorAt = (x: number, y: number): [number, number] | null => (drive && pesa
   canvas.addEventListener('pointermove', (e) => { if (!e.buttons && !hands?.seated) canvas.style.cursor = doorAt(...at(e)) ? 'pointer' : ''; });
 }
 const seat = new THREE.Matrix4();
+/** the camera key: the seat, from behind, cinematic; from the free view, the seat */
+let outside: TrainOutside | null = null;
+function nextView(): void {
+  if (!hands) return; outside ??= new TrainOutside(canvas, (x, y) => sampler?.heightAt(x, y) ?? LEVEL); if (!hands.seated && !outside.mode) { sit(true); return; }
+  outside.next(); if (!outside.mode) { sit(true); return; } if (play.walking) play.walk(false); hands.sit(false); orbit.enabled = false; say(SEEN[outside.mode], 1.5); told();
+}
 function sit(on: boolean): void {
-  if (!hands) return; const from = hands.seated; hands.sit(on); orbit.enabled = !on; canvas.focus();
+  if (!hands) return; outside?.to(0); const from = hands.seated; hands.sit(on); orbit.enabled = !on; canvas.focus();
   if (!on && from) view('The driver, from outside'); told();
 }
 let sounds: PesaSounds | null = null, mixer: SoundMixer | null = null, SOUNDS: string[] = [], LEVELS: [string, number][] = [];
@@ -210,7 +217,8 @@ function advance(dt: number): void {
   off!.step(dt, drive, state.night ? 1 : 0, camera.position); stood();
   if (!train.off) train.s = drive.place(); train.doors.set(floats(drive.doors_ptr(), 16)); train.wipe = block[OUT.wiper]; train.lamps = block[OUT.live] > 0.5 && controls[CTL.head] > 0; train.high = controls[CTL.head] > 1.5; train.saloon = block[OUT.live] > 0.5 && controls[CTL.saloon] > 0;
   hands?.update(dt, camera, pesa!.carAt(train, train.cab ?? 0, railAt, 0, seat)); if (run.help !== drive.helps()) { run.help = drive.helps(); told(); }
-  if (!hands?.seated && run.follow && !play.walking && !nearStation()) { (train.off ? after.set(train.off[12], train.off[13], train.off[14]) : railAt(0, train.s, after)).sub(before); if (after.lengthSq() < 400) { camera.position.add(after); orbit.target.add(after); } }
+  if (outside?.mode) outside.step(dt, camera, seat, train.cab ? -drive.velocity() : drive.velocity());
+  else if (!hands?.seated && run.follow && !play.walking && !nearStation()) { (train.off ? after.set(train.off[12], train.off[13], train.off[14]) : railAt(0, train.s, after)).sub(before); if (after.lengthSq() < 400) { camera.position.add(after); orbit.target.add(after); } }
   if (sounds) { camera.updateMatrixWorld(); sounds.step(drive, pesa!.carAt(train, 0, railAt, 0, carA), pesa!.carAt(train, 1, railAt, 0, carB), camera.matrixWorld, dt); }
   pesa!.desk?.update(block, controls, hands?.seated ? hands.under : -1, dt);
 }
@@ -256,7 +264,7 @@ async function build(): Promise<void> {
     if (params.get('mute') !== '1' && q.engineVoices > 0) { sounds = new PesaSounds(); mixer = new SoundMixer(q.engineVoices, q.engineReach, Math.max(8, q.sfxVoices)); mixer.attach(sounds, true); SOUNDS = sound_tests().split('\n'); LEVELS = sound_levels().split('\n').map((n) => [n, 1]); }
     tellLine();
     LOCKS = lock_words().split('\n'); DOORS = door_names().split('\n');
-    hands = new CabHands(canvas, desk, drive, (t) => say(t, 2.5), (w) => (w === 'seat' ? sit(!hands!.seated) : w === 'rerail' ? rerail() : ends()));
+    hands = new CabHands(canvas, desk, drive, (t) => say(t, 2.5), (w) => (w === 'seat' ? nextView() : w === 'rerail' ? rerail() : ends()));
     helps(); go(2, 0); resume = kept?.page ?? null;
   }
   const [tex] = await Promise.all([loadKtx2(renderer, ['ground_albedo.ktx2', 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => `${import.meta.env.BASE_URL}textures/${f}`), { repeat: true, color: [true, false, false], aniso: q.texAniso }),
@@ -365,7 +373,7 @@ function Hud(): ReactNode {
       <button type="button" {...hold('ArrowDown')}>{controls[CTL.reverser] < 0 ? '\u2193 Back' : b[OUT.kmh] < 0.2 ? '\u2193 Back' : '\u2193 Stop'}</button><button type="button" className="go" {...hold('ArrowUp')}>{controls[CTL.reverser] < 0 && b[OUT.kmh] > 0.2 ? '\u2191 Stop' : '\u2191 Go'}</button>
       <button type="button" onClick={() => drive!.ignition()}>{drive.engines_on() ? 'Stop the engines (I)' : 'Start the engines (I)'}</button>
       {train.off && <button type="button" className="go" onClick={rerail}>Back on the rails (N)</button>}
-      <button type="button" onClick={() => sit(!hands!.seated)}>{hands.seated ? 'Outside (C)' : 'Sit in the cab (C)'}</button>
+      <button type="button" onClick={() => nextView()}>{hands.seated ? 'From behind (C)' : outside?.mode === 1 ? 'Cinematic (C)' : 'Sit in the cab (C)'}</button>
     </div>
   </div>;
 }
@@ -480,7 +488,7 @@ function loop(t: number): void {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (t - lastT) / 1000 || 0.016);
   lastT = t;
-  if (!hands?.seated && !play.walking) orbit.update();
+  if (!hands?.seated && !play.walking && !outside?.mode) orbit.update();
   draw(dt);
   if (sayUntil && t > sayUntil) { sayUntil = 0; noteEl.textContent = ''; }
 }

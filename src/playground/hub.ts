@@ -90,6 +90,10 @@ hub.append(
   family('Light', 'The game\'s own lamps on one small place at night.', [
     { title: 'Lights', blurb: 'A compound at night: place any of twenty-six lamps, drag their reach, beam, ends and aim, and see where their light stops. A lamp that belongs to a kiosk or a post is changed for one copy or for all.', tests: ['Tubes, panels, bulbs, beams', 'Walls that stop light', 'Shadows on High and Ultra', 'Failing tubes, flames, low voltage', 'Lux as colours', 'What an agent calls'], href: '/playground/lights.html' },
   ]),
+  family('Airport', 'What Chale City International is made of, before it stands in the city.', [
+    { title: 'Airport', blurb: 'Terminal 3 of Chale City International Airport from the inside: the check-in hall first.', tests: ['Walk the hall', 'The islands and their desks', 'Day and night'], href: '/playground/airport.html' },
+    { title: 'Plane', blurb: 'The regional jet on its stand, in the colours of four airlines: up its stairs, through a cabin of 86 seats made and lit here, forward to the flight deck.', tests: ['From every side', 'Walk aboard', 'Change the airline', 'The hour and the lamps'], href: '/playground/plane.html' },
+  ]),
   family('Railway', 'The track and the train, on open ground.', [
     { title: 'Train', blurb: 'The ballast with real depth on any slope, stones that have rolled off it, and the modelled track, on the game\'s own ground and light. The Pesa Link to drive, its line to edit, and a new station to walk round: buy a ticket, pass the gates, board.', tests: ['The station, day and night', 'Walk round it', 'Drive the train', 'Edit the line'], href: '/playground/train.html' },
   ]),

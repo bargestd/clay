@@ -12,7 +12,7 @@ export const OUT = { kmh: 0, acc: 1, rpm: 2, gear: 4, pull: 5, brake: 6, cyl: 8,
 /** what a key asks of the page (hands.rs `does`) */
 const DOES = { seat: 2, ends: 3, rerail: 4 } as const;
 /** the keys, for the page to list */
-export const KEYS: [string, string][] = [['\u2191 \u2193 or W S', 'go and stop'], ['\u2193, once stopped', 'go backwards; then \u2191 stops it'], ['\u2190 \u2192', 'look round, in the seat'], ['I', 'stop the engines, or start them'], ['C', 'seat, or outside'], ['N', 'off the rails: put it back on'], ['T', 'change ends, standing'], ['A D', 'train brake: off, on'], ['R', 'direction, forward or back; W and S then work the lever'], ['1 2 3', 'doors: left, close, right'], ['Q', 'vigilance'], ['E G', 'horn, high and low'], ['H', 'head lamps'], ['X', 'sand'], ['- =', 'speed hold'], ['Backspace', 'emergency brake'], ['B', 'sun blind']];
+export const KEYS: [string, string][] = [['\u2191 \u2193 or W S', 'go and stop'], ['\u2193, once stopped', 'go backwards; then \u2191 stops it'], ['\u2190 \u2192', 'look round, in the seat'], ['I', 'stop the engines, or start them'], ['C', 'the camera: the seat, from behind, cinematic'], ['N', 'off the rails: put it back on'], ['T', 'change ends, standing'], ['A D', 'train brake: off, on'], ['R', 'direction, forward or back; W and S then work the lever'], ['1 2 3', 'doors: left, close, right'], ['Q', 'vigilance'], ['E G', 'horn, high and low'], ['H', 'head lamps'], ['X', 'sand'], ['- =', 'speed hold'], ['Backspace', 'emergency brake'], ['B', 'sun blind']];
 
 export class CabHands {
   private readonly core = new K.CabHands();

@@ -8,7 +8,9 @@ export const hedge: (a: number) => [number, number];
 export const mall_air_in_view: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const mall_arrive: (a: number, b: number) => [number, number];
 export const mall_ask_walls: (a: number, b: number) => void;
+export const mall_at_branch: (a: number, b: number, c: number, d: number, e: number) => void;
 export const mall_boards: (a: number) => [number, number];
+export const mall_branch_walls: (a: number) => [number, number];
 export const mall_build: (a: number) => number;
 export const mall_ceiling: (a: number, b: number) => void;
 export const mall_collide_floors: (a: number) => [number, number];
@@ -96,6 +98,7 @@ export const mall_new: (a: number, b: number, c: number, d: number, e: number, f
 export const mall_normals: (a: number, b: number) => [number, number];
 export const mall_open_at: (a: number, b: number, c: number) => number;
 export const mall_open_field: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const mall_open_parts: (a: number, b: number) => void;
 export const mall_pane_colours: (a: number) => [number, number];
 export const mall_pane_index: (a: number) => [number, number];
 export const mall_pane_normals: (a: number) => [number, number];

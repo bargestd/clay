@@ -31,16 +31,21 @@ export interface Ktx2Result { textures: THREE.CompressedTexture[]; bytes: number
 
 /** Load a batch of KTX2 files (one transcoder pool for the batch). `color[i]` marks albedo-like textures (sRGB);
  *  `aniso` caps anisotropic filtering (0: the GPU's maximum). */
-export async function loadKtx2(renderer: THREE.WebGLRenderer, urls: string[], o: { repeat?: boolean; color?: boolean[]; aniso?: number } = {}): Promise<Ktx2Result> {
+export async function loadKtx2(renderer: THREE.WebGLRenderer, urls: string[], o: { repeat?: boolean; color?: boolean[]; aniso?: number; /** read as arrays in the shader: a file of one layer is one too (three makes a plain texture of it, which reads black there) */ array?: boolean } = {}): Promise<Ktx2Result> {
   const loader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(renderer);
   let bytes = 0;
+    const layered = (t: THREE.CompressedTexture): THREE.CompressedTexture => {
+      if (!o.array || (t as unknown as { isCompressedArrayTexture?: boolean }).isCompressedArrayTexture) return t;
+      const { width, height } = t.image as { width: number; height: number }, a = new THREE.CompressedArrayTexture(t.mipmaps as unknown as ImageData[], width, height, 1, t.format as THREE.CompressedPixelFormat, t.type);
+      a.colorSpace = t.colorSpace; return a;
+    };
   try {
     const textures = await Promise.all(urls.map(async (url) => {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
       const buf = await res.arrayBuffer();
       bytes += buf.byteLength;
-      return new Promise<THREE.CompressedTexture>((resolve, reject) => loader.parse(buf, resolve as (t: THREE.CompressedTexture) => void, reject));
+      return new Promise<THREE.CompressedTexture>((resolve, reject) => loader.parse(buf, ((t: THREE.CompressedTexture) => resolve(layered(t))) as (t: THREE.CompressedTexture) => void, reject));
     }));
     const aniso = Math.min(o.aniso || Infinity, renderer.capabilities.getMaxAnisotropy());
     let gpuBytes = 0;

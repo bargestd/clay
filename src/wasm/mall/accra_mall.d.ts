@@ -17,7 +17,16 @@ export class Mall {
      * what is out of sight (sight.rs): left out (as it comes) or drawn all the same, to compare the two
      */
     ask_walls(on: boolean): void;
+    /**
+     * The last shop is a branch of one of the mall's in another building (the airport's: src/mall/branch.ts): its floor, how high its front may go, whose lettering it has, which part of
+     * that building it is in. None of the mall is made then
+     */
+    at_branch(z: number, tall: number, word: number, part: number): void;
     boards(): Float32Array;
+    /**
+     * what a walker meets of its shops: from, to, the floor it stands on (five numbers each)
+     */
+    branch_walls(): Float32Array;
     /**
      * everything but what is in the shops; how many triangles
      */
@@ -283,6 +292,10 @@ export class Mall {
      * that, over a square of the plan from (`x`, `y`), `side` m, as `n` bytes a side
      */
     open_field(n: number, x: number, y: number, side: number): Uint8Array;
+    /**
+     * which parts of that building are looked into (a bit each), before `sight`
+     */
+    open_parts(on: number): void;
     pane_colours(): Uint8Array;
     pane_index(): Uint32Array;
     pane_normals(): Int8Array;
@@ -557,7 +570,9 @@ export interface InitOutput {
     readonly mall_air_in_view: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly mall_arrive: (a: number, b: number) => [number, number];
     readonly mall_ask_walls: (a: number, b: number) => void;
+    readonly mall_at_branch: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly mall_boards: (a: number) => [number, number];
+    readonly mall_branch_walls: (a: number) => [number, number];
     readonly mall_build: (a: number) => number;
     readonly mall_ceiling: (a: number, b: number) => void;
     readonly mall_collide_floors: (a: number) => [number, number];
@@ -645,6 +660,7 @@ export interface InitOutput {
     readonly mall_normals: (a: number, b: number) => [number, number];
     readonly mall_open_at: (a: number, b: number, c: number) => number;
     readonly mall_open_field: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly mall_open_parts: (a: number, b: number) => void;
     readonly mall_pane_colours: (a: number) => [number, number];
     readonly mall_pane_index: (a: number) => [number, number];
     readonly mall_pane_normals: (a: number) => [number, number];

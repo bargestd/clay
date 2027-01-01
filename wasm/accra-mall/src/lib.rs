@@ -26,46 +26,8 @@ pub mod solid;
 pub mod stock;
 pub mod wares;
 
-pub type P = [f32; 3];
-/// what a surface is, for the shader (src/mall/material.ts FINISH)
-pub mod finish { pub const PAINT: u8 = 0; pub const TILE: u8 = 1; pub const CEILING: u8 = 2; pub const METAL: u8 = 3; pub const WOOD: u8 = 4; pub const LAMP: u8 = 5; pub const CLOTH: u8 = 6; pub const GLOSS: u8 = 7; pub const PAVING: u8 = 8; pub const CARPET: u8 = 9; pub const SCREEN: u8 = 10; pub const LABEL: u8 = 11; pub const PACKS: u8 = 12; pub const TICKETS: u8 = 13; pub const ANODISED: u8 = 14; pub const SATIN: u8 = 15; pub const TILED: u8 = 16; pub const MARBLED: u8 = 17; pub const STONES: u8 = 18; pub const GLOWS: u8 = 19; pub const NEONS: u8 = 20; pub const SEAM: u8 = 21; pub const WALK: u8 = 22; pub const GARMENT: u8 = 23; pub const MIRROR: u8 = 24; pub const LEATHER: u8 = 25; pub const SLATS: u8 = 26; pub const ART: u8 = 27; pub const FOOD: u8 = 28; pub const FOYER: u8 = 29; pub const WASH: u8 = 30; pub const CHROME: u8 = 31; pub const LEDGE: u8 = 32; pub const CONCRETE: u8 = 33; pub const GRATE: u8 = 34; }
+pub use accra_rooms::{cross, finish, sub, unit, Mesh, P};
 use finish::*;
-
-/// a mesh under way: place, normal and finish, colour
-#[derive(Default, Clone)]
-pub struct Mesh { pub pos: Vec<f32>, pub nrm: Vec<i8>, pub col: Vec<u8>, pub idx: Vec<u32> }
-pub fn sub(a: P, b: P) -> P { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
-pub fn cross(a: P, b: P) -> P { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-pub fn unit(a: P) -> P { let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-9); [a[0] / l, a[1] / l, a[2] / l] }
-impl Mesh {
-    pub fn add(&mut self, o: &Mesh) { let n = (self.pos.len() / 3) as u32; self.pos.extend(&o.pos); self.nrm.extend(&o.nrm); self.col.extend(&o.col); self.idx.extend(o.idx.iter().map(|i| i + n)); }
-    pub fn vert(&mut self, p: P, n: P, c: [u8; 3], f: u8) -> u32 {
-        self.pos.extend([p[0], p[2], -p[1]]);
-        // (never none at all: a pixel lit by it is not a number, and at night the glow spreads that over the whole picture)
-        let q = [(n[0] * 127.0) as i8, (n[2] * 127.0) as i8, (-n[1] * 127.0) as i8]; let q = if q == [0; 3] { [0, 127, 0] } else { q };
-        self.nrm.extend([q[0], q[1], q[2], 0]);
-        self.col.extend([c[0], c[1], c[2], f]);
-        (self.pos.len() / 3 - 1) as u32
-    }
-    pub fn tri(&mut self, a: P, b: P, c: P, col: [u8; 3], f: u8) {
-        let n = unit(cross(sub(b, a), sub(c, a)));
-        let i = [self.vert(a, n, col, f), self.vert(b, n, col, f), self.vert(c, n, col, f)];
-        self.idx.extend(i);
-    }
-    /// four corners anticlockwise from its front
-    pub fn quad(&mut self, q: [P; 4], col: [u8; 3], f: u8) {
-        let n = unit(cross(sub(q[1], q[0]), sub(q[3], q[0])));
-        let i = q.map(|p| self.vert(p, n, col, f));
-        self.idx.extend([i[0], i[1], i[2], i[0], i[2], i[3]]);
-    }
-    /// a box standing on `at`, its width along `d` (a unit way on the plan), its depth to the left of it
-    pub fn block(&mut self, at: P, d: [f32; 2], w: f32, dep: f32, h: f32, col: [u8; 3], f: u8) {
-        let q = |i: f32, j: f32, k: f32| -> P { [at[0] + d[0] * i * w * 0.5 - d[1] * j * dep * 0.5, at[1] + d[1] * i * w * 0.5 + d[0] * j * dep * 0.5, at[2] + k * h] };
-        let (a, b, c, e) = (q(-1., -1., 0.), q(1., -1., 0.), q(1., 1., 0.), q(-1., 1., 0.));
-        let (a1, b1, c1, e1) = (q(-1., -1., 1.), q(1., -1., 1.), q(1., 1., 1.), q(-1., 1., 1.));
-        for s in [[a, b, b1, a1], [b, c, c1, b1], [c, e, e1, c1], [e, a, a1, e1], [a1, b1, c1, e1], [e, c, b, a]] { self.quad(s, col, f); }
-    }
-}
 
 /// the walkways' level at a place: 1 in 28 down the east corridor from the main door's floor to the west wing's, the court flat at the hall's level and
 /// eased into what is round it (docs/research/accra-mall: the slope is ours, the two ends are the outside model's)
@@ -88,7 +50,7 @@ fn off_ring(r: &[[f32; 2]], x: f32, y: f32) -> f32 {
     if inside { 0.0 } else { best.sqrt() }
 }
 
-pub struct Unit { pub ring: Vec<[f32; 2]>, pub kinds: Vec<u8>, pub door: i32, pub tris: Vec<f32>, pub z: f32, pub wall: [u8; 3], pub floor: [u8; 3], pub floor_f: u8, pub accent: [u8; 3], pub ink: [u8; 3], pub second: [u8; 3], pub look: front::Look, pub above: [u8; 3], pub up: bool }
+pub struct Unit { pub ring: Vec<[f32; 2]>, pub kinds: Vec<u8>, pub door: i32, pub tris: Vec<f32>, pub z: f32, pub wall: [u8; 3], pub floor: [u8; 3], pub floor_f: u8, pub accent: [u8; 3], pub ink: [u8; 3], pub second: [u8; 3], pub look: front::Look, pub above: [u8; 3], pub up: bool, /** which shop's lettering it has, and which part of a building it is a branch in (`branch`) */ pub word: usize, pub part: u8, /** a branch: as high as it may go (m; 0: the mall's own) */ pub tall: f32 }
 impl Unit {
     /// an edge: its ends, its way along, its way out, its length
     pub fn edge(&self, i: usize) -> ([f32; 2], [f32; 2], [f32; 2], [f32; 2], f32) {
@@ -106,7 +68,7 @@ pub fn doorway(&self) -> (f32, f32) { let (_, _, _, _, l) = self.edge(self.door.
 pub const ROOM: f32 = 3.4; const WAY: f32 = 4.3; pub const HALL: f32 = 8.8; const OPEN: f32 = 5.6; const T: f32 = 0.12;
 
 #[wasm_bindgen]
-pub struct Mall { /** where the ground outside is seen from in here (city.rs) */ pub(crate) outs: Vec<[f32; 4]>, /** the court's clipped plants */ pub(crate) greens: Vec<court::Green>, /** shops behind the walls of the one stood in are drawn too (to compare) */ pub(crate) bare: bool, pub(crate) sight: sight::Sight, pub(crate) units: Vec<Unit>, pub(crate) court: Vec<f32>, pub(crate) hall: Vec<f32>, pub(crate) ways: Vec<f32>, court_ring: Vec<[f32; 2]>, hall_ring: Vec<[f32; 2]>, hall_top: Vec<f32>, tops: Vec<f32>, walls: Vec<f32>, gates: Vec<f32>, lamps: Vec<f32>, shell: Mesh, glass: Mesh, fixed: Vec<front::Fixed>, fronts: Vec<front::Front>, pub(crate) leaves: Vec<doors::Leaf>, words: letters::Letters, pub(crate) mirrored: Vec<usize>, pub(crate) solids: Vec<[f32; 4]>, pub(crate) shell_solids: [usize; 2], /** where one stands to pay, and in which shop */ pub(crate) pays: Vec<(usize, P)>, grid: Vec<Vec<u32>>, pub(crate) upper: cinema::Upper, grid_up: Vec<Vec<u32>>, fitted: Option<fit::Fit>, parts: Vec<fit::Part>, first: usize, pub(crate) stock: stock::Stock, rows: Vec<stock::DrinkRow>, near: stock::Near, pub(crate) racks: racks::Racks, ears: hear::Hear, loose: loose::Loose }
+pub struct Mall { /** its shops stand in another building, each at a level and under a ceiling of its own: none of the mall about them */ pub(crate) branch: bool, /** the parts of it that are looked into now (a bit each) */ pub(crate) open: u8, /** where the ground outside is seen from in here (city.rs) */ pub(crate) outs: Vec<[f32; 4]>, /** the court's clipped plants */ pub(crate) greens: Vec<court::Green>, /** shops behind the walls of the one stood in are drawn too (to compare) */ pub(crate) bare: bool, pub(crate) sight: sight::Sight, pub(crate) units: Vec<Unit>, pub(crate) court: Vec<f32>, pub(crate) hall: Vec<f32>, pub(crate) ways: Vec<f32>, court_ring: Vec<[f32; 2]>, hall_ring: Vec<[f32; 2]>, hall_top: Vec<f32>, tops: Vec<f32>, walls: Vec<f32>, gates: Vec<f32>, lamps: Vec<f32>, shell: Mesh, glass: Mesh, fixed: Vec<front::Fixed>, fronts: Vec<front::Front>, pub(crate) leaves: Vec<doors::Leaf>, words: letters::Letters, pub(crate) mirrored: Vec<usize>, pub(crate) solids: Vec<[f32; 4]>, pub(crate) shell_solids: [usize; 2], /** where one stands to pay, and in which shop */ pub(crate) pays: Vec<(usize, P)>, grid: Vec<Vec<u32>>, pub(crate) upper: cinema::Upper, grid_up: Vec<Vec<u32>>, fitted: Option<fit::Fit>, parts: Vec<fit::Part>, first: usize, pub(crate) stock: stock::Stock, rows: Vec<stock::DrinkRow>, near: stock::Near, pub(crate) racks: racks::Racks, ears: hear::Hear, loose: loose::Loose }
 fn pairs(v: &[f32]) -> Vec<[f32; 2]> { v.chunks_exact(2).map(|c| [c[0], c[1]]).collect() }
 const CELL: f32 = 4.0; const GX: i32 = 60; const GY: i32 = 64; const OX: f32 = -124.0; const OY: f32 = -112.0;
 
@@ -115,7 +77,7 @@ impl Mall {
     #[wasm_bindgen(constructor)]
     #[allow(clippy::too_many_arguments)]
     pub fn new(court: Vec<f32>, hall: Vec<f32>, ways: Vec<f32>, court_ring: &[f32], hall_ring: &[f32], hall_top: Vec<f32>, tops: Vec<f32>, walls: Vec<f32>, gates: Vec<f32>, lamps: Vec<f32>) -> Mall {
-        Mall { outs: Vec::new(), bare: false, sight: sight::Sight::default(), units: Vec::new(), court, hall, ways, court_ring: pairs(court_ring), hall_ring: pairs(hall_ring), hall_top, tops, walls, gates, lamps, shell: Mesh::default(), glass: Mesh::default(), fixed: Vec::new(), fronts: Vec::new(), leaves: Vec::new(), words: letters::Letters::default(), solids: Vec::new(), shell_solids: [0; 2], pays: Vec::new(), grid: Vec::new(), upper: cinema::Upper::default(), grid_up: Vec::new(), fitted: None, parts: Vec::new(), first: 0, stock: stock::Stock::default(), rows: Vec::new(), near: stock::Near::default(), racks: racks::Racks::default(), mirrored: Vec::new(), ears: hear::Hear::default(), loose: loose::Loose::default(), greens: Vec::new() }
+        Mall { branch: false, open: 255, outs: Vec::new(), bare: false, sight: sight::Sight::default(), units: Vec::new(), court, hall, ways, court_ring: pairs(court_ring), hall_ring: pairs(hall_ring), hall_top, tops, walls, gates, lamps, shell: Mesh::default(), glass: Mesh::default(), fixed: Vec::new(), fronts: Vec::new(), leaves: Vec::new(), words: letters::Letters::default(), solids: Vec::new(), shell_solids: [0; 2], pays: Vec::new(), grid: Vec::new(), upper: cinema::Upper::default(), grid_up: Vec::new(), fitted: None, parts: Vec::new(), first: 0, stock: stock::Stock::default(), rows: Vec::new(), near: stock::Near::default(), racks: racks::Racks::default(), mirrored: Vec::new(), ears: hear::Hear::default(), loose: loose::Loose::default(), greens: Vec::new() }
     }
     /// a shop: its ring anticlockwise, what each edge is (0 a wall, 2 its front, 3 its back on a passage), the edge its door is in (-1: none), its floor's
     /// triangles; its wall, its floor and its own colour (0xrrggbb), its floor's finish; its lettering's
@@ -123,10 +85,17 @@ impl Mall {
     #[allow(clippy::too_many_arguments)]
     pub fn unit(&mut self, ring: &[f32], kinds: Vec<u8>, door: i32, tris: Vec<f32>, wall: u32, floor: u32, floor_f: u8, accent: u32, ink: u32, second: u32, look: &[u8]) {
         let c = |v: u32| [(v >> 16) as u8, (v >> 8) as u8, v as u8];
-        let mut u = Unit { ring: pairs(ring), kinds, door, tris, z: WEST, wall: c(wall), floor: c(floor), floor_f, accent: c(accent), ink: c(ink), second: c(second), look: front::Look { kind: look[0], frame: look[1], door: look[2], at: look[3], sign: look[4], head: look[5] }, above: [232, 230, 224], up: false };
+        let mut u = Unit { ring: pairs(ring), kinds, door, tris, z: WEST, wall: c(wall), floor: c(floor), floor_f, accent: c(accent), ink: c(ink), second: c(second), look: front::Look { kind: look[0], frame: look[1], door: look[2], at: look[3], sign: look[4], head: look[5], over: 0.0 }, above: [232, 230, 224], up: false, word: self.units.len(), part: 0, tall: 0.0 };
         if door >= 0 { let (a, b, _, _, _) = u.edge(door as usize); u.z = self.floor((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5) + 0.015; }
         self.units.push(u);
     }
+    /// The last shop is a branch of one of the mall's in another building (the airport's: src/mall/branch.ts): its floor, how high its front may go, whose lettering it has, which part of
+    /// that building it is in. None of the mall is made then
+    pub fn at_branch(&mut self, z: f32, tall: f32, word: usize, part: u8) { self.branch = true; if let Some(u) = self.units.last_mut() { u.z = z + 0.012; u.tall = tall; u.word = word; u.part = part; u.look.over = tall - 0.05; } }
+    /// which parts of that building are looked into (a bit each), before `sight`
+    pub fn open_parts(&mut self, on: u8) { self.open = on; }
+    /// what a walker meets of its shops: from, to, the floor it stands on (five numbers each)
+    pub fn branch_walls(&self) -> Vec<f32> { self.solids.iter().flat_map(|s| [s[0], s[1], s[2], s[3], self.floor((s[0] + s[2]) * 0.5, (s[1] + s[3]) * 0.5)]).collect() }
     /// the last shop's ceiling (0xrrggbb), before `build`
     pub fn ceiling(&mut self, c: u32) { if let Some(u) = self.units.last_mut() { u.above = [(c >> 16) as u8, (c >> 8) as u8, c as u8]; } }
     /// the lettering (tools/mall/letters.py), before `build`
@@ -134,6 +103,7 @@ impl Mall {
     /// what the shops sell (`stock::Stock::new`), before any is fitted
     pub fn stock(&mut self, items: &[f32], mesh: &[f32]) { self.stock = stock::Stock::new(items, mesh); }
     pub fn floor(&self, x: f32, y: f32) -> f32 {
+        if self.branch { return self.units.iter().map(|u| (off_ring(&u.ring, x, y), u.z)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(0.0, |u| u.1); }
         let o = off_ring(&self.court_ring, x, y);
         let s = slope(x, y);
         let l = if o >= EASE { s } else { let k = o / EASE; COURT + (s - COURT) * k };
@@ -180,7 +150,7 @@ impl Mall {
         // the ways out: the same aluminium as the shops', a pair that slides in the middle
         for w in self.gates.chunks_exact(4) {
             let (a, b) = ([w[0], w[1]], [w[2], w[3]]); let (za, zb) = (self.floor(a[0], a[1]), self.floor(b[0], b[1]));
-            let u = Unit { ring: vec![a, b], kinds: vec![2, 2], door: 0, tris: vec![], z: self.floor((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5), wall: warm, floor: white, floor_f: TILE, accent: slate, ink: white, second: white, look: front::Look { kind: front::FULL, door: front::SLIDE, sign: front::UNSIGNED, ..front::Look::default() }, above: white, up: false };
+            let u = Unit { ring: vec![a, b], kinds: vec![2, 2], door: 0, tris: vec![], z: self.floor((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5), wall: warm, floor: white, floor_f: TILE, accent: slate, ink: white, second: white, look: front::Look { kind: front::FULL, door: front::SLIDE, sign: front::UNSIGNED, ..front::Look::default() }, above: white, up: false, word: 999, part: 0, tall: 0.0 };
             let mut f = front::Front::default(); front::front(&u, 999, 0, &self.words, za.min(zb) - 0.05, za.max(zb) + WAY, &mut f, &mut leaves, &mut solids);
             g.add(&f.glass); f.glass = Mesh::default(); gates.push(f);
         }
@@ -229,11 +199,12 @@ impl Mall {
                     m.quad([at(e1, -T, z), at(e0, -T, z), at(e0, -T, z + ROOM), at(e1, -T, z + ROOM)], u.wall, PAINT);
                     m.quad([at(e1, -T + 0.012, z), at(e0, -T + 0.012, z), at(e0, -T - 0.0, z + 0.1), at(e1, -T, z + 0.1)], slate, PAINT);
                     if u.up { up_solids.push([a[0], a[1], b[0], b[1]]); continue; }
-                    strip(&mut m, a, b, -0.05, 0.12, slate, METAL); strip(&mut m, a, b, 0.12, top, warm, PAINT);
+                    if !self.branch { strip(&mut m, a, b, -0.05, 0.12, slate, METAL); strip(&mut m, a, b, 0.12, top, warm, PAINT); }
                     solids.push([a[0], a[1], b[0], b[1]]);
                     continue;
                 }
                 if u.up { front::front(u, ui, i, &self.words, z - 0.05, cinema::ROOF, &mut made, &mut leaves, &mut up_solids); continue; }
+                if self.branch { let n = leaves.len(); front::front(u, u.word, i, &self.words, z - 0.05, z + u.tall, &mut made, &mut leaves, &mut solids); for l in &mut leaves[n..] { l.shop = ui as _; } continue; }
                 self.step_face(&mut m, u, i, slate);
                 let (fa, fb) = (self.floor(a[0], a[1]), self.floor(b[0], b[1]));
                 front::front(u, ui, i, &self.words, fa.min(fb).min(z) - 0.05, fa.max(fb).max(z) + top, &mut made, &mut leaves, &mut solids);
@@ -328,7 +299,7 @@ impl Mall {
     /// a shop's ceiling lamps, on a grid square to its door: at most about sixteen however large it is (east, north, up)
     pub fn hall_lamps(&self, i: usize) -> Vec<f32> { if shops::is_hall(&self.units[i], 26) { shops::bank::lamps(&self.units[i]) } else { Vec::new() } }
     pub fn shop_lamps(&self, i: usize) -> Vec<f32> {
-        let u = &self.units[i]; if i == front::BUREAU { return shops::bank::bureau_lamps(u); }
+        let u = &self.units[i]; if i == front::BUREAU && !self.branch { return shops::bank::bureau_lamps(u); }
         let (_, _, d, o, _) = u.edge(u.door.max(0) as usize);
         let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
         for p in &u.ring { let q = [p[0] * d[0] + p[1] * d[1], p[0] * o[0] + p[1] * o[1]]; for k in 0..2 { lo[k] = lo[k].min(q[k]); hi[k] = hi[k].max(q[k]); } }
@@ -371,7 +342,7 @@ impl Mall {
         vec![x, y, if u.up { self.level(x, y, cinema::UP) } else { u.z }, turn.to_degrees().rem_euclid(360.0)]
     }
     /// the shop a place at a level is in, or -1
-    pub fn shop_at(&self, x: f32, y: f32, z: f32) -> i32 { if z < cinema::HALF { return self.unit_at(x, y); } let p = self.part_at(x, y, z); if p == 1 { return -1; } self.units.iter().position(|u| u.up && (p == 3) == u.kinds.contains(&2)).map_or(-1, |i| i as i32) }
+    pub fn shop_at(&self, x: f32, y: f32, z: f32) -> i32 { if self.branch { let i = self.unit_at(x, y); return if i >= 0 && (self.units[i as usize].z - z).abs() < 2.5 { i } else { -1 }; } if z < cinema::HALF { return self.unit_at(x, y); } let p = self.part_at(x, y, z); if p == 1 { return -1; } self.units.iter().position(|u| u.up && (p == 3) == u.kinds.contains(&2)).map_or(-1, |i| i as i32) }
     /// the ground floor's shop a place is in, or -1
     pub fn unit_at(&self, x: f32, y: f32) -> i32 { self.units.iter().position(|u| !u.up && off_ring(&u.ring, x, y) == 0.0).map_or(-1, |i| i as i32) }
     pub fn positions(&self, glass: bool) -> Vec<f32> { if glass { self.glass.pos.clone() } else { self.shell.pos.clone() } }
@@ -430,5 +401,17 @@ pub(crate) mod tests {
         assert!((m.floor(48.0, 60.0) - NORTH).abs() < 1e-4 && (m.floor(-60.0, -30.0) - WEST).abs() < 1e-4);
         let (a, b) = (m.floor(20.0, -12.0), m.floor(19.31, -12.72)); assert!((a - b - 1.0 / 28.0).abs() < 0.003, "{}", a - b);
         assert!((m.unit_level(0) - m.floor(5.0, 0.0) - 0.015).abs() < 1e-4);
+    }
+    /// a branch in another building: at its own floor, nothing of it over its ceiling, none of the mall about it, out of sight with the part it is in
+    #[test]
+    fn a_branch_keeps_under_its_ceiling() {
+        for look in [[1u8, 0, 0, 0, 0, 1], [0, 1, 2, 0, 0, 0], [3, 1, 2, 0, 0, 1], [5, 3, 4, 0, 1, 3], [6, 1, 2, 0, 2, 4], [4, 0, 0, 0, 0, 2], [7, 0, 1, 1, 0, 1], [2, 2, 1, 0, 3, 5]] { for (z, tall) in [(-7.5f32, 2.9f32), (5.05, 3.25), (0.0, 3.6)] {
+            let n: Vec<f32> = vec![]; let mut m = Mall::new(n.clone(), n.clone(), n.clone(), &[], &[], n.clone(), n.clone(), n.clone(), n.clone(), n);
+            m.unit(&[0., -8., 8., -8., 8., 0., 0., 0.], vec![0, 0, 2, 0], 2, vec![0., -8., 8., -8., 8., 0., 0., -8., 8., 0., 0., 0.], 0xffffff, 0xffffff, 1, 0xff0000, 0, 0, &look); m.at_branch(z, tall, 24, 1); m.build();
+            for f in &m.fronts { for (_, y) in [&f.near, &f.far].iter().flat_map(|q| q.pos.chunks_exact(3).filter(|p| p[2] < 0.05).map(|p| (p[0], p[1]))) { assert!(y > z - 0.1 && y < z + tall + 0.02, "{look:?} at {z}: {y}"); } }
+            assert!((m.unit_level(0) - z).abs() < 0.05 && m.shop_at(4.0, -4.0, z) == 0 && m.branch_walls().chunks_exact(5).all(|w| (w[4] - z).abs() < 0.05));
+            m.open_parts(1); m.sight(4.0, 3.0, z, 0.0, -1.0, 0.0, 0.8, 0.5); assert!(m.sights().iter().all(|&v| v == 0)); m.open_parts(2); m.sight(4.0, 3.0, z, 0.0, -1.0, 0.0, 0.8, 0.5); assert!(m.sights().iter().all(|&v| v == 1));
+            // (from behind it nothing that is in it; turned away from it nothing at all)
+            let p = m.parts.len(); m.sight(4.0, -12.0, z, 0.0, 1.0, 0.0, 0.8, 0.5); assert!(m.sights()[..p + 1].iter().all(|&v| v == 0)); m.sight(4.0, 3.0, z, 0.0, 1.0, 0.0, 0.8, 0.5); assert!(m.sights().iter().all(|&v| v == 0)); } }
     }
 }

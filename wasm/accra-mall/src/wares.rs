@@ -1,6 +1,8 @@
 //! The pieces the mall's own trades sell or show their goods on, made here: bags, hats, vases, watches, wigs, the dressed figures and the rest. As fit.rs's
 //! pieces: x across, y towards who looks, z up, the middle of its foot at nothing; a copy brings its colour (OWN), and in a cloth's last three bits its pattern.
 use super::{cross, finish::*, fit::{ring, skin, OWN, X}, sub, unit, Mesh, P};
+pub use accra_rooms::shape::{soft, tube};
+use accra_rooms::shape::{ball, cap, lid};
 use std::f32::consts::{PI, TAU};
 
 pub const FIRST: usize = 15;
@@ -16,27 +18,6 @@ const GOLD: [u8; 3] = [212, 168, 84]; const STEEL: [u8; 3] = [186, 189, 194]; co
 
 /// rings from the top down: height, radius
 fn lathe(m: &mut Mesh, c: P, prof: &[(f32, f32)], n: usize, col: [u8; 3], f: u8) { let r: Vec<Vec<P>> = prof.iter().map(|q| ring([c[0], c[1], c[2] + q.0], q.1, q.1, n, 0.0, 0.0)).collect(); skin(m, &r, col, f); }
-fn cap(m: &mut Mesh, q: &[P], col: [u8; 3], f: u8) { for i in 1..q.len() - 1 { m.tri(q[0], q[i], q[i + 1], col, f); } }
-fn lid(m: &mut Mesh, c: P, r: f32, n: usize, col: [u8; 3], f: u8) { cap(m, &ring(c, r, r, n, 0.0, 0.0), col, f); }
-fn ball(m: &mut Mesh, c: P, r: P, n: usize, k: usize, col: [u8; 3], f: u8) { let q: Vec<Vec<P>> = (0..=k).map(|i| { let a = 0.06 + (PI - 0.12) * i as f32 / k as f32; ring([c[0], c[1], c[2] + a.cos() * r[2]], a.sin() * r[0], a.sin() * r[1], n, 0.0, 0.0) }).collect(); skin(m, &q, col, f); }
-/// a round of soft corners: `p` 1 an ellipse, less squarer
-pub fn soft(c: P, rx: f32, ry: f32, n: usize, p: f32) -> Vec<P> { (0..n).map(|i| { let a = (i as f32 + 0.5) / n as f32 * TAU; let g = |v: f32| v.signum() * v.abs().powf(p); [c[0] + g(a.cos()) * rx, c[1] + g(a.sin()) * ry, c[2]] }).collect() }
-/// a pipe along a path
-pub fn tube(m: &mut Mesh, path: &[P], r: &[f32], n: usize, col: [u8; 3], f: u8) {
-    // (a point named twice has no way along it: its ring would close to nothing, with no side to face)
-    let kept: Vec<usize> = (0..path.len()).filter(|&i| i == 0 || { let d = sub(path[i], path[i - 1]); d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 1e-10 }).collect();
-    if kept.len() < 2 { return; }
-    let (path, r): (Vec<P>, Vec<f32>) = kept.iter().map(|&i| (path[i], r[i.min(r.len() - 1)])).unzip();
-    // (one way up for the whole of it, so it does not turn about itself half way)
-    let run = unit(sub(path[path.len() - 1], path[0])); let up = if run[2].abs() > 0.6 { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
-    let rings: Vec<Vec<P>> = (0..path.len()).map(|i| {
-        let t = unit(sub(path[i.saturating_sub(1)], path[(i + 1).min(path.len() - 1)]));
-        let u = unit(cross(up, t)); let v = cross(t, u); let q = r[i.min(r.len() - 1)];
-        (0..n).map(|j| { let a = j as f32 / n as f32 * TAU; let (s, c) = a.sin_cos(); [0, 1, 2].map(|k| path[i][k] + (u[k] * c + v[k] * s) * q) }).collect()
-    }).collect();
-    skin(m, &rings, col, f);
-    let last = rings.len() - 1; cap(m, &rings[0], col, f); let mut e = rings[last].clone(); e.reverse(); cap(m, &e, col, f);
-}
 fn arc(c: P, rx: f32, rz: f32, a: f32, b: f32, n: usize) -> Vec<P> { (0..=n).map(|i| { let t = a + (b - a) * i as f32 / n as f32; [c[0] + t.cos() * rx, c[1], c[2] + t.sin() * rz] }).collect() }
 
 /// a garment's trunk by rings (height, half width, half depth, how far its folds stand), and its sleeves
@@ -174,11 +155,7 @@ pub fn piece(k: usize, far: bool) -> Mesh {
 
 /// between the places of a table
 fn along(t: &[(f32, f32)], y: f32) -> f32 { for w in t.windows(2) { if y <= w[1].0 { let k = ((y - w[0].0) / (w[1].0 - w[0].0)).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); return w[0].1 + (w[1].1 - w[0].1) * k; } } t[t.len() - 1].1 }
-/// a stuffed thing: its foot's middle, half its width and depth and its whole height, how far its edge is rounded
-pub fn pad(m: &mut Mesh, c: P, h: P, e: f32, n: usize, col: [u8; 3]) {
-    let e = e.min(h[0] * 0.6).min(h[1] * 0.8); let r: Vec<Vec<P>> = [(1.0f32, e), (1.0 - e * 0.35 / h[2], e * 0.35), (1.0 - e / h[2], 0.0), (e * 0.8 / h[2], 0.0), (0.0, e * 0.5)].iter().map(|q| soft([c[0], c[1], c[2] + q.0 * h[2]], h[0] - q.1, h[1] - q.1, n, 0.36)).collect();
-    skin(m, &r, col, LEATHER); cap(m, &r[0], col, LEATHER);
-}
+pub use accra_rooms::furniture::pad;
 /// a lump: an ellipsoid whose skin stands in and out by `k`
 pub fn lump(m: &mut Mesh, c: P, r: P, n: usize, q: usize, k: f32, seed: f32, col: [u8; 3], f: u8) {
     let v: Vec<Vec<P>> = (0..=q).map(|i| { let a = 0.05 + (PI - 0.1) * i as f32 / q as f32; (0..n).map(|j| { let b = j as f32 / n as f32 * TAU; let u = [a.sin() * b.cos(), a.sin() * b.sin(), a.cos()]; let s = 1.0 + k * ((u[0] * 5.1 + seed * 1.7).sin() * (u[1] * 4.3 + seed).cos() + 0.6 * (u[2] * 7.7 + u[0] * 6.1 + seed * 2.3).sin()); [c[0] + u[0] * r[0] * s, c[1] + u[1] * r[1] * s, c[2] + u[2] * r[2] * s] }).collect() }).collect(); skin(m, &v, col, f);

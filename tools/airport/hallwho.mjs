@@ -1,0 +1,12 @@
+// What the triangles and draws of the airport's pictures are: by the thing's name, with how many copies.   node tools/airport/hallwho.mjs [--q=high] [--top=16] [--views="a|b"]
+import { launchGpuBrowser } from '../lib.mjs';
+const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, q = arg('q', 'high'), top = +arg('top', 16);
+const VIEWS = { hall: ['In from the kerb', 'Along the desks', 'The gallery', 'In the toilets'], arrivals: ['Passport hall', 'The whole claim'], airside: ['Security', 'Along the shops', 'Gate C4'] }, want = arg('views', '').split('|').filter(Boolean);
+const b = await launchGpuBrowser(); try {
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 } }); await p.route('**/__world', (r) => r.abort());
+  for (const [place, views] of Object.entries(VIEWS)) { const some = want.length ? views.filter((v) => want.includes(v)) : views; if (!some.length) continue; await p.goto(`http://localhost:5431/playground/airport.html?ui=0&hold=1&dpr=1&hour=11&q=${q}&place=${place}`); await p.waitForFunction(() => window.__airport, null, { timeout: 60000 }); await p.waitForTimeout(1200);
+    for (const view of some) { const r = await p.evaluate((view) => { const A = __airport, R = A.renderer, was = R.renderBufferDirect, sum = {}; A.view(view); A.draw(8);
+      R.renderBufferDirect = function (c, s, g, m, o, gr) { const n = Math.min(g.drawRange.count, gr ? gr.count : Infinity, (g.index ?? g.attributes.position).count) / 3, k = o.isInstancedMesh ? o.count : g.instanceCount !== undefined && Number.isFinite(g.instanceCount) ? g.instanceCount : 1, t = R.getRenderTarget(); const name = `${o.name || o.parent?.name || m.name || m.type}`, e = (sum[name] ??= [0, 0, 0, 0]); e[0] += n * k; e[1] += 1; e[2] += k; e[3] = Math.round(n); return was.call(this, c, s, g, m, o, gr); };
+      A.draw(1); R.renderBufferDirect = was; const all = Object.values(sum).reduce((a, e) => [a[0] + e[0], a[1] + e[1]], [0, 0]); return { all, list: Object.entries(sum).sort((a, b) => b[1][0] - a[1][0]) }; }, view);
+      console.log(`\n${view} (${q}): ${Math.round(r.all[0] / 1000)}k triangles, ${r.all[1]} draws`); for (const [n, e] of r.list.slice(0, top)) console.log(`  ${String(Math.round(e[0] / 1000)).padStart(5)}k  ${String(e[1]).padStart(3)} draws  ${String(e[2]).padStart(5)} copies of ${String(e[3]).padStart(6)}  ${n}`); } }
+} finally { await b.close(); }

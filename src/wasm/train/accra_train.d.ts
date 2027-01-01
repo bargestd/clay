@@ -642,6 +642,22 @@ export class TrainStand {
     step(): void;
 }
 
+/**
+ * A train seen from outside: from behind it, or by the cinematic camera (wasm/accra-cine). For its driver and for whoever rides in it
+ */
+export class TrainView {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor();
+    reset(): void;
+    shot(): number;
+    /**
+     * its middle (three's), the way its driven end points, its speed that way (m/s), its whole length; `look`: the player's own turn, round and up. The camera's matrix goes to `view_ptr`, its field of view (degrees) after it
+     */
+    step(film: boolean, lands: any, x: number, y: number, z: number, dx: number, dy: number, dz: number, speed: number, long: number, round: number, up: number, zoom: number, dt: number): void;
+    view_ptr(): number;
+}
+
 export function cab_keys(): string;
 
 export function control_names(): string;
@@ -744,6 +760,7 @@ export interface InitOutput {
     readonly __wbg_trainlamps_free: (a: number, b: number) => void;
     readonly __wbg_trainsounds_free: (a: number, b: number) => void;
     readonly __wbg_trainstand_free: (a: number, b: number) => void;
+    readonly __wbg_trainview_free: (a: number, b: number) => void;
     readonly approach_asks: (a: number) => [number, number];
     readonly approach_new: (a: number, b: number) => number;
     readonly approach_on: (a: number, b: number, c: number) => void;
@@ -972,6 +989,11 @@ export interface InitOutput {
     readonly trainstand_new: (a: number, b: number, c: number, d: number) => number;
     readonly trainstand_one: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly trainstand_step: (a: number) => void;
+    readonly trainview_new: () => number;
+    readonly trainview_reset: (a: number) => void;
+    readonly trainview_shot: (a: number) => number;
+    readonly trainview_step: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly trainview_view_ptr: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

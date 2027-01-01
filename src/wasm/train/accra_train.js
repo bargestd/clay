@@ -2456,6 +2456,66 @@ export class TrainStand {
 if (Symbol.dispose) TrainStand.prototype[Symbol.dispose] = TrainStand.prototype.free;
 
 /**
+ * A train seen from outside: from behind it, or by the cinematic camera (wasm/accra-cine). For its driver and for whoever rides in it
+ */
+export class TrainView {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TrainViewFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_trainview_free(ptr, 0);
+    }
+    constructor() {
+        const ret = wasm.trainview_new();
+        this.__wbg_ptr = ret;
+        TrainViewFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    reset() {
+        wasm.trainview_reset(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    shot() {
+        const ret = wasm.trainview_shot(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * its middle (three's), the way its driven end points, its speed that way (m/s), its whole length; `look`: the player's own turn, round and up. The camera's matrix goes to `view_ptr`, its field of view (degrees) after it
+     * @param {boolean} film
+     * @param {any} lands
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} dx
+     * @param {number} dy
+     * @param {number} dz
+     * @param {number} speed
+     * @param {number} long
+     * @param {number} round
+     * @param {number} up
+     * @param {number} zoom
+     * @param {number} dt
+     */
+    step(film, lands, x, y, z, dx, dy, dz, speed, long, round, up, zoom, dt) {
+        wasm.trainview_step(this.__wbg_ptr, film, lands, x, y, z, dx, dy, dz, speed, long, round, up, zoom, dt);
+    }
+    /**
+     * @returns {number}
+     */
+    view_ptr() {
+        const ret = wasm.trainview_view_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) TrainView.prototype[Symbol.dispose] = TrainView.prototype.free;
+
+/**
  * @returns {string}
  */
 export function cab_keys() {
@@ -2735,6 +2795,10 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
+        __wbg_at_e9d3a2e89d9172c5: function(arg0, arg1, arg2) {
+            const ret = arg0.at(arg1, arg2);
+            return ret;
+        },
         __wbg_model_new: function(arg0) {
             const ret = Model.__wrap(arg0);
             return ret;
@@ -2820,6 +2884,9 @@ const TrainSoundsFinalization = (typeof FinalizationRegistry === 'undefined')
 const TrainStandFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_trainstand_free(ptr, 1));
+const TrainViewFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_trainview_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {

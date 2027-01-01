@@ -66,8 +66,8 @@ function place(core: Core, u: Shine): void {
 }
 
 /** for tools/mall/shine.mjs: the mall taken from every place, as the file has it. `draw` draws the scene lit for a camera into what is bound */
-export function takeShine(renderer: THREE.WebGLRenderer, u: Shine, n: number, side: number, draw: (c: THREE.PerspectiveCamera) => void): Uint8Array {
-  const S = side * 2, faces = new THREE.WebGLRenderTarget(S * 3, S * 2, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(S * 3, S * 2, THREE.FloatType) }), flat = new THREE.WebGLRenderTarget(side, side), cam = new THREE.PerspectiveCamera(90, 1, 0.05, 200);
+export function takeShine(renderer: THREE.WebGLRenderer, u: Shine, n: number, side: number, draw: (c: THREE.PerspectiveCamera, w: number, h: number) => void): Uint8Array {
+  const S = side * 2, faces = new THREE.WebGLRenderTarget(S * 3, S * 2, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(S * 3, S * 2, THREE.FloatType) }), one = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(S, S, THREE.FloatType) }), at = new THREE.Vector2(), flat = new THREE.WebGLRenderTarget(side, side), cam = new THREE.PerspectiveCamera(90, 1, 0.05, 200);
   const LOOK: [number[], number[]][] = [[[1, 0, 0], [0, 1, 0]], [[-1, 0, 0], [0, 1, 0]], [[0, 1, 0], [0, 0, 1]], [[0, -1, 0], [0, 0, -1]], [[0, 0, 1], [0, 1, 0]], [[0, 0, -1], [0, 1, 0]]];
   const views = LOOK.map(() => new THREE.Matrix4()), out = new Uint8Array(8 + n * side * side * 4), was = u.uShine.value;
   new Uint32Array(out.buffer, 0, 2).set([n, side]); u.uShine.value = 0;
@@ -80,17 +80,16 @@ export function takeShine(renderer: THREE.WebGLRenderer, u: Shine, n: number, si
         #endif
         float v = 0.05 * 200.0 / (200.0 - z * (200.0 - 0.05)), far = v * length(d) / max(a.x, max(a.y, a.z)); return vec4(min(texture2D(col, q).rgb, vec3(400.0)), far); }
       void main() { vec4 s = vec4(0.0); for (int j = 0; j < 9; j++) { vec2 p = (gl_FragCoord.xy + (vec2(j % 3, j / 3) - 1.0) / 3.0) / ${side.toFixed(1)} * 2.0 - 1.0; vec3 d = vec3(p.x, 1.0 - abs(p.x) - abs(p.y), p.y); if (d.y < 0.0) d.xz = (1.0 - abs(d.zx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.z >= 0.0 ? 1.0 : -1.0); s += see(normalize(d)); } s /= 9.0; gl_FragColor = vec4(sqrt(s.rgb / (s.rgb + 8.0)), clamp((log2(s.a) + 2.0) / 8.0, 0.0, 1.0)); }` });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fold), stage = new THREE.Scene(), eye = new THREE.Camera(), auto = renderer.autoClear; quad.frustumCulled = false; stage.add(quad); renderer.autoClear = false;
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fold), stage = new THREE.Scene(), eye = new THREE.Camera(), auto = renderer.autoClear; quad.frustumCulled = false; stage.add(quad); renderer.autoClear = false; renderer.initRenderTarget(faces);
   for (let i = 0; i < n; i++) {
-    faces.scissorTest = true;
     LOOK.forEach(([d, up], f) => {
       cam.position.fromArray(u.uShineAt.value!.image.data as Float32Array, i * 4); cam.up.fromArray(up); cam.lookAt(cam.position.x + d[0], cam.position.y + d[1], cam.position.z + d[2]); cam.updateMatrixWorld();
-      faces.viewport.set((f % 3) * S, Math.floor(f / 3) * S, S, S); faces.scissor.copy(faces.viewport); renderer.setRenderTarget(faces); renderer.clear(); draw(cam);
+      renderer.setRenderTarget(one); renderer.clear(); draw(cam, S, S); at.set((f % 3) * S, Math.floor(f / 3) * S); renderer.copyTextureToTexture(one.texture, faces.texture, null, at); renderer.copyTextureToTexture(one.depthTexture!, faces.depthTexture!, null, at);
       views[f].multiplyMatrices(new THREE.PerspectiveCamera(90, 1, 0.05, 200).projectionMatrix, cam.matrixWorldInverse);
     });
     renderer.setRenderTarget(flat); renderer.render(stage, eye);
     renderer.readRenderTargetPixels(flat, 0, 0, side, side, out.subarray(8 + i * side * side * 4, 8 + (i + 1) * side * side * 4));
   }
-  renderer.setRenderTarget(null); renderer.autoClear = auto; u.uShine.value = was; faces.dispose(); flat.dispose();
+  renderer.setRenderTarget(null); renderer.autoClear = auto; u.uShine.value = was; faces.dispose(); one.dispose(); flat.dispose();
   return out;
 }

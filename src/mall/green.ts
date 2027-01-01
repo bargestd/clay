@@ -6,10 +6,12 @@ import * as THREE from 'three';
 import { memory } from '../stream/memory';
 import { hedge, type Mall as Core } from '../wasm/mall/accra_mall.js';
 
+/** a hedge's leaves, by the plant */
+export const HEDGE_TINT = 'mix(vec3(1.62, 1.66, 1.45), vec3(1.95, 1.84, 1.60), vOwn)';
 const TREES = 3, ROOT = `${import.meta.env.BASE_URL}mall/`;
 
 /** leaves cut out of a picture `size` texels large; `light`: their tint, by how much light reaches them (vDeep, 0 to 1 a corner) and by the plant (vOwn) */
-function leaves(map: THREE.Texture, size: string, light: string): THREE.MeshStandardMaterial {
+export function leaves(map: THREE.Texture, size: string, light: string): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.62, metalness: 0, alphaTest: 0.4 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float deep; varying float vDeep; flat varying float vOwn;')
@@ -30,6 +32,15 @@ function set(g: THREE.BufferGeometry, m: THREE.Material, places: Float32Array, n
   o.receiveShadow = true; o.matrixAutoUpdate = false; o.computeBoundingSphere(); memory.add('mall green', bytes + places.byteLength); return o;
 }
 
+/** a metre of clipped hedge, its foot at the middle below (wasm/accra-mall court.rs): its shape and bytes */
+export function hedgeMetre(share: number): [THREE.BufferGeometry, number] {
+  const v = hedge(share), b = new THREE.InterleavedBuffer(v, 9), quads = v.length / 36, ix = new Uint16Array(quads * 6), g = new THREE.BufferGeometry();
+  for (let q = 0; q < quads; q++) ix.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
+  ([['position', 3, 0], ['normal', 3, 3], ['uv', 2, 6], ['deep', 1, 8]] as const).forEach(([name, size, at]) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(b, size, at)));
+  g.setIndex(new THREE.BufferAttribute(ix, 1));
+  return [g, v.byteLength + ix.byteLength];
+}
+
 export async function plants(renderer: THREE.WebGLRenderer, core: Core, share: number): Promise<THREE.Group | null> {
   if (!share) return null;
   const loader = new THREE.TextureLoader(), group = new THREE.Group(); group.name = 'mall plants';
@@ -42,11 +53,8 @@ export async function plants(renderer: THREE.WebGLRenderer, core: Core, share: n
     fetch(`${ROOT}trees.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]);
   const hedges = core.green_places(TREES);
   if (sprays && hedges.length) {
-    const v = hedge(share), b = new THREE.InterleavedBuffer(v, 9), quads = v.length / 36, ix = new Uint16Array(quads * 6), g = new THREE.BufferGeometry();
-    for (let q = 0; q < quads; q++) ix.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
-    ([['position', 3, 0], ['normal', 3, 3], ['uv', 2, 6], ['deep', 1, 8]] as const).forEach(([name, size, at]) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(b, size, at)));
-    g.setIndex(new THREE.BufferAttribute(ix, 1));
-    group.add(set(g, leaves(sprays, 'vec2(768.0, 256.0)', 'mix(vec3(1.62, 1.66, 1.45), vec3(1.95, 1.84, 1.60), vOwn)'), hedges, 'court hedges', v.byteLength + ix.byteLength));
+    const [g, size] = hedgeMetre(share);
+    group.add(set(g, leaves(sprays, 'vec2(768.0, 256.0)', HEDGE_TINT), hedges, 'court hedges', size));
   }
   if (!bin || !twigs || !bark || new Uint8Array(bin, 0, 4).join() !== '70,73,71,49') return group;
   // (a fig's leaves: yellower where the light is, as the clipped tops of them are)

@@ -31,7 +31,7 @@ pub fn volume(s: &Scene, defs: &[f32], whole: usize, bx: [f32; 6], n: [usize; 3]
         let p = [on(0, pi % n[0]), on(1, pi / n[0] % n[1]), on(2, pi / (n[0] * n[1]))];
         let mut r = Rng((pi as u32 + 1).wrapping_mul(0x9E37_79B9) | 1); r.f();
         let (r1, r2) = (r.f(), r.f());
-        let (mut sum, mut back) = ([0.0f32; 16], 0);
+        let (mut sum, mut back, mut near) = ([0.0f32; 16], 0, 0);
         for i in 0..paths {
             let (a, b) = ((i as f64 * 0.754_877_666_246_69).fract() as f32 + r1, (i as f64 * 0.569_840_290_998_05).fract() as f32 + r2);
             let y = 1.0 - 2.0 * a.fract();
@@ -43,6 +43,7 @@ pub fn volume(s: &Scene, defs: &[f32], whole: usize, bx: [f32; 6], n: [usize; 3]
                 let Some(h) = s.hit(o, d, 200.0, 2, false) else { if k == 0 { if d[1] > 0.0 { sky = 1.0 } else { back += 1 } } break };
                 let (nn, rgb, _) = s.face[h.tri as usize];
                 if dot(nn, d) > 0.0 { if k == 0 { back += 1; } break; }
+                if k == 0 && h.t < 0.45 { near += 1; }
                 let x = mad(mad(o, d, h.t), nn, 1e-3);
                 for c in 0..3 { through[c] *= rgb[c]; }
                 let c = cells(x[0], x[2]);
@@ -79,7 +80,8 @@ pub fn volume(s: &Scene, defs: &[f32], whole: usize, bx: [f32; 6], n: [usize; 3]
             if lux <= 0.0 || (far > 0.1 && s.hit(p, w, far - 0.09, 2, true).is_some()) { continue; }
             for c in 0..3 { let g = lux * power[l][c]; sum[c * 4] += g * 0.35; for j in 0..3 { sum[c * 4 + 1 + j] += g * 0.35 * w[j]; } }
         } }
-        (sum, (back as f32) < paths as f32 * 0.2)
+        // (shut in a gap nobody can be in, between two walls or under a deck's skin, it is dark, and would darken what stands beside it)
+        (sum, (back as f32) < paths as f32 * 0.2 && (near as f32) < paths as f32 * 0.55)
     };
     let next = std::sync::atomic::AtomicUsize::new(0);
     let parts: Vec<Vec<(usize, [f32; 16], bool)>> = std::thread::scope(|sc| (0..threads).map(|_| sc.spawn(|| { let mut v = Vec::new(); loop { let a = next.fetch_add(256, std::sync::atomic::Ordering::Relaxed); if a >= m { return v; } for i in a..(a + 256).min(m) { let (s, g) = one(i); v.push((i, s, g)); } } })).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
@@ -118,4 +120,25 @@ pub fn volume(s: &Scene, defs: &[f32], whole: usize, bx: [f32; 6], n: [usize; 3]
         }
     }
     out
+}
+
+/// a point far darker than what is beside it takes the mean of those, `steps` times over: where a room is narrower than the points are apart, the dark outside its walls must not show on their inside
+pub fn bleed(v: &mut [f32], n: [usize; 3], steps: usize) {
+    let lit = |v: &[f32], i: usize| v[i * 16] + v[i * 16 + 4] + v[i * 16 + 8];
+    for _ in 0..steps {
+        let was = v.to_vec();
+        for i in 0..n[0] * n[1] * n[2] {
+            let p = [i % n[0], i / n[0] % n[1], i / (n[0] * n[1])]; let step = [1, n[0], n[0] * n[1]];
+            let (mut sum, mut k, own) = ([0.0f32; 16], 0.0f32, lit(&was, i));
+            for d in 0..3 { for j in [(p[d] > 0).then(|| i - step[d]), (p[d] + 1 < n[d]).then(|| i + step[d])].into_iter().flatten() {
+                if lit(&was, j) > own * 2.0 + 1.0 { k += 1.0; for c in 0..16 { sum[c] += was[j * 16 + c]; } }
+            } }
+            if k > 0.0 { for c in 0..16 { v[i * 16 + c] = sum[c] / k; } }
+        }
+    }
+}
+#[test]
+fn light_bleeds_only_so_far() {
+    let mut v = vec![0.0f32; 16 * 7]; for c in [0, 4, 8] { v[c] = 100.0; } bleed(&mut v, [7, 1, 1], 2);
+    assert_eq!((0..7).map(|i| v[i * 16]).collect::<Vec<_>>(), [100.0, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0]);
 }

@@ -287,8 +287,9 @@ export class LocalLights {
   moving(recs: Float32Array): void { if (this.core) this.nDyn += this.core.put_dyn(this.nDyn, recs); }
 
   /** Once a frame before the scene is drawn: the lights chosen for this camera and uploaded. `sig`: the signals' clock
-   *  and amber (s) */
-  frame(camera: THREE.PerspectiveCamera, night: boolean, sigTime: number, amber: number): void {
+   *  and amber (s). `wide`, `high`: the size of a smaller picture this camera draws (from its target's own corner: a pixel
+   *  finds its lights by where it lies), left out for the screen; the main view is then asked for again before it is drawn */
+  frame(camera: THREE.PerspectiveCamera, night: boolean, sigTime: number, amber: number, wide = 0, high = 0): void {
     const core = this.core;
     if (!core) return;
     this.views();
@@ -301,7 +302,7 @@ export class LocalLights {
     c[19] = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
     c[20] = camera.aspect; c[21] = camera.near; c[22] = camera.far;
     c[23] = this.on ? this.cap : 0; c[24] = this.radius; c[25] = night ? 1 : 0; c[26] = this.units;
-    this.renderer.getDrawingBufferSize(this.size);
+    if (wide) this.size.set(wide, high); else this.renderer.getDrawingBufferSize(this.size);
     c[27] = this.size.x; c[28] = this.size.y; c[29] = sigTime; c[30] = amber; c[31] = this.stopBeams ? 1 : 0;
     llFade.value.set(night && this.on && this.cap > 0 ? this.radius : 0, this.wash);
     if (this.testLamps) this.nDyn += core.put_dyn(this.nDyn, this.testLamps);

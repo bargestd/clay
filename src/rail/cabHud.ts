@@ -15,17 +15,16 @@ export interface CabHudHost {
 }
 export class CabHud {
   private readonly root = document.createElement('div'); private readonly say = document.createElement('div'); private readonly row = document.createElement('div'); private readonly cells: HTMLElement[] = [];
-  private t = 0; private near = -1; private wasSaid = ''; private walked = false; private seat = false; private readonly at = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly back = new THREE.Matrix4();
+  private t = 0; private near = -1; private wasSaid = ''; private walked = false; private seat = false; private readonly at = new THREE.Vector3();
   constructor(private readonly h: CabHudHost) {
     this.root.className = 'cab-hud'; this.say.className = 'cab-say'; this.row.className = 'cab-row'; this.row.hidden = true;
     this.row.innerHTML = '<div class="cab-kmh"><b></b><span></span></div><div class="cab-lever"><span></span><i><u></u></i></div><div class="cab-next"><span></span><b></b></div>';
     this.cells = Array.from(this.row.querySelectorAll<HTMLElement>('b,span,u'));
     const button = (label: string, go: () => void): void => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { go(); b.blur(); }; this.row.append(b); };
-    button('Seat, outside (C)', () => this.sit()); button('Other end (B)', () => h.rail()?.ends()); button('Get out (F)', () => void this.go());
+    button('View (C)', () => h.rail()?.nextView()); button('Other end (B)', () => h.rail()?.ends()); button('Get out (F)', () => void this.go());
     this.root.append(this.say, this.row); h.over.append(this.root);
     addEventListener('keydown', (e) => { if (e.code !== 'KeyF' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || h.busy() || (e.target as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable]')) return; if ((this.near < 0 || h.taken?.()) && !h.rail()?.hands) return; e.preventDefault(); e.stopImmediatePropagation(); void this.go(); }, true);
   }
-  private sit(): void { const s = this.h.rail()?.hands; if (s) s.sit(!s.seated); }
   /** in, or out */
   async go(): Promise<void> {
     const r = this.h.rail(); if (!r) return;
@@ -38,9 +37,7 @@ export class CabHud {
   }
   /** after the railway has moved */
   update(dt: number): void {
-    const r = this.h.rail(); if (!r) return; const seat = r.seated; if (seat !== this.seat) { this.seat = seat; this.h.free(!seat); if (!seat && r.hands) { const m = r.trains[r.driven].mid; this.h.camera.position.set(m.x + 16, m.y + 9, m.z + 24); this.h.camera.lookAt(m); } }
-    // (got in on foot: the game's camera stays with the player, so from outside it follows the train instead, behind its rear end and above)
-    if (this.walked && r.hands && !seat) { const m = r.trains[r.driven].mid, a = (r.heading * Math.PI) / 180, b = r.trains[r.driven].q.cab ? -1 : 1, c = this.h.camera; c.position.set(m.x - Math.sin(a) * 40 * b + Math.cos(a) * 13, m.y + 11, m.z + Math.cos(a) * 40 * b + Math.sin(a) * 13); this.look.set(m.x, m.y + 2, m.z); c.up.set(0, 1, 0); c.lookAt(this.look); }
+    const r = this.h.rail(); if (!r) return; /* (at the desk, from behind or cinematic, the view is the train's: trainView.ts) */ const seat = !!r.hands; if (seat !== this.seat) { this.seat = seat; this.h.free(!seat); }
     if ((this.t -= dt) > 0) return; const T = r.told; this.t = T ? 0.1 : 0.25; let said = '';
     if (T) {
       const b = T.block, c = this.cells, pc = Math.round(Math.abs(T.power) * 100), stop = b[OUT.toStop]; said = T.hint; c[0].textContent = b[OUT.kmh].toFixed(0); c[1].textContent = `km/h\nlimit ${b[OUT.limit]}`;

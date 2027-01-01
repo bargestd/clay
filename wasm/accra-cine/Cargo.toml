@@ -1,0 +1,7 @@
+[package]
+name = "accra-cine"
+version = "0.1.0"
+edition = "2021"
+description = "The cinematic camera: a director that films whatever is driven, sailed, ridden or flown, shot by shot; and the chase view for what has none of its own"
+license = "UNLICENSED"
+publish = false

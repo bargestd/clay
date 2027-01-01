@@ -122,11 +122,13 @@ export interface Film { uFilmAt: { value: THREE.Vector4 }; uFilmWay: { value: TH
 export const FILM: Film = { uFilmAt: { value: new THREE.Vector4() }, uFilmWay: { value: new THREE.Vector3(0, 0, 1) }, uFilmSize: { value: new THREE.Vector2(1, 1) }, uFilmLight: { value: new THREE.Color(0) } };
 /** in a shader of the mall, after its lights: the film's own (needs FILM's uniforms, `mWp` and `mWn`) */
 export const FILM_GLSL = /* glsl */ `if (uFilmAt.w > 0.0) { vec3 d = uFilmAt.xyz - mWp; float before = -dot(d, uFilmWay); if (before > 0.0) { vec3 n = normalize(mWn), side = normalize(vec3(-uFilmWay.z, 0.0, uFilmWay.x)); d += side * clamp(dot(-d, side), -uFilmSize.x, uFilmSize.x) * 0.7; d.y += clamp(-d.y, -uFilmSize.y, uFilmSize.y) * 0.7; float q = dot(d, d); vec3 l = d / sqrt(q); reflectedLight.directDiffuse += diffuseColor.rgb * uFilmLight * uFilmAt.w * max(0.0, dot(n, l) * 0.85 + 0.15) * max(0.0, -dot(l, uFilmWay) * 0.9 + 0.1) * uFilmSize.x * uFilmSize.y * 4.0 / (3.14159 * (q + uFilmSize.x * uFilmSize.y)); } }`;
-export function mallMaterial(o: { glass?: boolean; lamps: { value: number }; shine: Shine; level: number; relief: Relief }): THREE.MeshStandardMaterial {
+/** another building's: finishes of its own (from 40; `surf` reads and writes what SURF does), what its polish shows, and a name for the pair. The mall's own programs stay as they are */
+export interface More { key: string; surf: string; shine: string; uniforms?: object }
+export function mallMaterial(o: { glass?: boolean; lamps: { value: number }; shine: Shine; level: number; relief: Relief; more?: More }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, side: o.glass ? THREE.DoubleSide : THREE.FrontSide });
   if (o.glass) { m.transparent = true; m.color.set(0x0c1412); m.opacity = 0.07; m.depthWrite = false; m.roughness = 0.05; m.metalness = 0; }
   m.onBeforeCompile = (s) => {
-    s.uniforms.uMallLamps = o.lamps; s.uniforms.uMallNoise = FIELDS.uMallNoise; Object.assign(s.uniforms, FILM, MALL_AT, o.glass ? {} : reliefUniforms(o.relief)); if (o.level) { Object.assign(s.uniforms, o.shine); s.fragmentShader = `#define MALL_SHINE ${o.level}\n${s.fragmentShader}`; }
+    s.uniforms.uMallLamps = o.lamps; s.uniforms.uMallNoise = FIELDS.uMallNoise; Object.assign(s.uniforms, o.more?.uniforms, FILM, MALL_AT, o.glass ? {} : reliefUniforms(o.relief)); if (o.level) { Object.assign(s.uniforms, o.shine); s.fragmentShader = `#define MALL_SHINE ${o.level}\n${s.fragmentShader}`; }
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tint; uniform vec3 uMallAt;\nvarying vec3 mWp; varying vec3 mWn; varying vec4 mTint; varying vec4 mOwn;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 mLocal = vec4(transformed, 1.0); vec3 mNorm = objectNormal; vec3 mCol = tint.rgb;
@@ -140,6 +142,9 @@ export function mallMaterial(o: { glass?: boolean; lamps: { value: number }; shi
         #endif
         mWp = ${localOf('mLocal.xyz')}; mWn = mat3(modelMatrix) * mNorm;
         mOwn = vec4(transformed, mod(floor(mCol.b * 255.0 + 0.5), 8.0));
+        #ifdef USE_INSTANCING
+          if (tint.a * 255.0 > 39.5) mOwn.w = float(gl_InstanceID % 4096); // (another building's finishes: which of its fellows this one is, so that no two are marked alike)
+        #endif
         mTint = vec4(mix(mCol / 12.92, pow((mCol + 0.055) / 1.055, vec3(2.4)), step(0.04045, mCol)), tint.a);`)
       .replace('#include <color_vertex>', '');
     // (glass: what it shows, by how glancing the look is, over what is behind it; the rest: polish over what the stuff is)
@@ -148,12 +153,12 @@ export function mallMaterial(o: { glass?: boolean; lamps: { value: number }; shi
       : `if (mR < 0.6${o.level > 1 ? '' : ' && mM > 0.5'} && mTint.a * 255.0 > 0.5) { vec3 n = mNn, v = normalize(cameraPosition - uMallAt - mWp); float e = 1.0 - max(0.0, dot(n, v)), k = 1.0 - smoothstep(0.35, 0.6, mR); vec3 f0 = mix(vec3(0.04), diffuseColor.rgb, mM), f = f0 + (max(vec3(1.0 - mR), f0) - f0) * e * e * e * e * e; vec3 seen = mallShine(mWp, n, reflect(-v, n), mR); if (mR < 0.03 && mM > 0.9 && seen.r + seen.g + seen.b > 0.0) outgoingLight = vec3(0.0); outgoingLight += k * f * seen; }\n#include <opaque_fragment>`);
     if (!o.glass) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       ${FILM_GLSL}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uMallAt; uniform vec4 uFilmAt; uniform vec3 uFilmWay; uniform vec2 uFilmSize; uniform vec3 uFilmLight;\nuniform float uMallLamps;${GLSL}${o.glass ? '' : reliefGlsl(o.relief)}${o.level ? SHINE_GLSL : ''}`)
-      .replace('#include <color_fragment>', `diffuseColor.rgb *= mTint.rgb;\n${o.glass ? 'float mR = 0.05, mM = 0.0; vec3 mE = vec3(0.0);' : SURF}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uMallAt; uniform vec4 uFilmAt; uniform vec3 uFilmWay; uniform vec2 uFilmSize; uniform vec3 uFilmLight;\nuniform float uMallLamps;${GLSL}${o.glass ? '' : reliefGlsl(o.relief)}${o.level ? o.more?.shine ?? SHINE_GLSL : ''}`)
+      .replace('#include <color_fragment>', `diffuseColor.rgb *= mTint.rgb;\n${o.glass ? 'float mR = 0.05, mM = 0.0; vec3 mE = vec3(0.0);' : o.more ? SURF.replace('diffuseColor = vec4(c * mLeft', () => `${o.more!.surf}\n  diffuseColor = vec4(c * mLeft`) : SURF}`)
       .replace('#include <normal_fragment_maps>', o.glass ? '' : '#include <normal_fragment_maps>\nif (mBent) normal = normalize((viewMatrix * vec4(mNn, 0.0)).xyz);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mM;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += mE * uMallLamps * ( mTint.a * 255.0 > 7.0 ? 2.6 : 11.0 );');
   };
-  m.customProgramCacheKey = () => `mall-${o.glass ? 'glass' : 'solid'}-${o.level}-${o.glass ? '' : reliefKey(o.relief)}`;
+  m.customProgramCacheKey = () => `mall-${o.glass ? 'glass' : 'solid'}-${o.level}-${o.glass ? '' : reliefKey(o.relief)}${o.more ? `-${o.more.key}` : ''}`;
   return m;
 }

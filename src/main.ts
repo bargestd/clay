@@ -1955,7 +1955,7 @@ async function main(): Promise<void> {
     const X = await import('./rail/crossings'), xFile = q.railCrossings > 0 ? await X.Crossings.file(`${DATA_ROOT}rail/crossings.json`) : null, xOf = (made: import('./rail/crossings').RailMade | null | undefined) => { const f = q.railCrossings > 0 ? X.withMade(xFile, made) : null; return f && new X.Crossings(f); };
     let xc = xOf(worldEdits.data.rail?.made);
     const v3 = new THREE.Vector3();
-    const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: (x, y) => terrain.drawnAt(x, y) - (xc?.dropAt(x, y) ?? 0),
+    const r = await m.CityRail.open({ scene, renderer, q, shared, root: DATA_ROOT, from: [frame.detail[0], frame.detail[1]], chunk: frame.chunk, ground: (x, y) => terrain.drawnAt(x, y) - (xc?.dropAt(x, y) ?? 0), tops: (x, y) => surfaceTops.topNear(x, y, 2),
       roadMat, marks: decalMat, lights: casting, lighting, sun: () => (lighting?.sun ?? sky.sun).position, plants: async () => { while (!veg && !vegSettled) await new Promise((ok) => setTimeout(ok, 500)); return veg; }, night: () => (sky.night ? 1 : 0), hour: () => seaHour(),
       canvas: renderer.domElement, sound: params.get('ui') !== '0', changed: (made) => { api.railTrack?.lay(made); xc?.w.free(); xc = xOf(made); life?.railLaid(made); layFlagmen?.(made); } }, worldEdits.data.rail);
     rail = api.rail = r;

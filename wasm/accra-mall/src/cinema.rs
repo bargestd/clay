@@ -1,7 +1,7 @@
 //! Upstairs: the stair and the lift in the hall, the gallery round it, and behind an arch Golden Fowl Cinemas: a long low lobby and five raked halls in the
 //! building's own cinema block (docs/research/accra-mall; blender/landmarks/accra_mall.py, block C). Worked out in the block's own axes: t along its front,
 //! v out of it towards the court, z up. Every part is a piece of its own, so what cannot be seen from where one stands is not drawn.
-use super::{finish::*, fit::{Fit, Piece, Rng, Spot, X}, letters::{self, Face, Letters, SHOPS}, lift::Lift, wares::{lump, pad, tube}, Mall, Mesh, Unit, COURT, HALL, P};
+use super::{finish::*, fit::{Fit, Piece, Rng, Spot, X}, letters::{self, Face, Letters, SHOPS}, lift::{Lift, Mark}, wares::{lump, pad, tube}, Mall, Mesh, Unit, COURT, HALL, P};
 use wasm_bindgen::prelude::*;
 
 const S: f32 = std::f32::consts::FRAC_1_SQRT_2; const PI: f32 = std::f32::consts::PI;
@@ -158,7 +158,7 @@ fn gallery(u: &mut Upper, words: &Letters, sign: usize) {
         for (p, q) in [(de - 0.06, de + 0.06), (ds - 0.06, ds + 0.06)] { bx(&mut m, [a - 0.03, a + 0.05], [p, q], [z, z + 2.18], STEEL, ANODISED); } bx(&mut m, [a - 0.03, a + 0.05], [ds, de], [z + 2.1, z + 2.18], STEEL, ANODISED);
     }
     // (its doors, its buttons and the cabin that goes between the two floors: lift.rs)
-    u.lift = Lift::make(&mut m, &mut u.leaves, [a - 0.0, b, c, d], [ds, de], [low, UP]); let mid = (ds + de) * 0.5; let (p, q) = (at(a, mid, low), at(a - 1.0, mid, low));
+    u.lift = Lift::make(&mut m, &mut u.leaves, F, [a - 0.0, b, c, d], [ds, de], [low, UP], [Mark::G, Mark::One]); let mid = (ds + de) * 0.5; let (p, q) = (at(a, mid, low), at(a - 1.0, mid, low));
     u.shut = seg((a, d), (a, c));
     u.fixed.push((super::home::LIFT, super::front::faces(at(Lift::cabin(a), mid, low + 0.002), [q[0] - p[0], q[1] - p[1]], [1.0, 0.98, 1.0])));
     let mut bars = vec![[a, c, b, c], [b, c, b, d], [b, d, a, d], [a, d, a, de], [a, ds, a, c]]; bars.extend(u.lift.walls()); for [t0, v0, t1, v1] in bars { u.ground.push(seg((t0, v0), (t1, v1))); u.solids.push(seg((t0, v0), (t1, v1))); }

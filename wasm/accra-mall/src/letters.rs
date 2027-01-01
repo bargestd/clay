@@ -1,5 +1,5 @@
 //! Words as shapes (tools/mall/letters.py): a shop's name, its mark, its slogan and what is written on its glass, laid flat on a pane or stood up as solid letters.
-use super::{Mesh, P};
+use super::Mesh;
 
 #[derive(Default)]
 pub struct Word { pub pts: Vec<[f32; 2]>, pub tris: Vec<[u16; 3]>, pub rim: Vec<[u16; 2]>, pub lo: [f32; 2], pub hi: [f32; 2] }
@@ -9,10 +9,7 @@ pub struct Letters { words: Vec<Word> }
 pub const SHOPS: usize = 66;
 /// what stands after the shops' names, marks (two colours) and slogans
 const E: usize = SHOPS * 4; pub const PUSH: usize = E; pub const PULL: usize = E + 1; pub const HOURS: usize = E + 3; pub const SUNDAY: usize = E + 4; pub const SALE: usize = E + 5; pub const HALF: usize = E + 6; pub const NEW: usize = E + 7; pub const AUTO: usize = E + 9; pub const SOON: usize = E + 10; pub const SINCE: usize = E + 11; pub const CINEMA: usize = E + 12; pub const TOILETS: usize = E + 14; pub const EXIT: usize = E + 15; pub const MALL: usize = E + 16; pub const CARDS: usize = E + 18;
-/// where words go: a corner, the way along, the way up, the way out
-#[derive(Clone, Copy)]
-pub struct Face { pub o: P, pub d: P, pub up: P, pub out: P }
-impl Face { pub fn at(&self, x: f32, y: f32, z: f32) -> P { let k = |i: usize| self.o[i] + self.d[i] * x + self.up[i] * y + self.out[i] * z; [k(0), k(1), k(2)] } }
+pub use accra_rooms::shape::Face;
 
 impl Letters {
     pub fn read(b: &[u8]) -> Letters {

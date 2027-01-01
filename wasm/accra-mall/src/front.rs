@@ -10,7 +10,7 @@ use super::{finish::*, unit, sub, Mesh, Unit, P};
 
 /// a front's make: kind, frame, door, where along, sign, head (the numbers are src/mall/index.ts FRONT's)
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
-pub struct Look { pub kind: u8, pub frame: u8, pub door: u8, pub at: u8, pub sign: u8, pub head: u8 }
+pub struct Look { pub kind: u8, pub frame: u8, pub door: u8, pub at: u8, pub sign: u8, pub head: u8, /** how high the front goes before the band over it, where that is less than the mall's own (a branch under a lower ceiling); 0: the mall's */ pub over: f32 }
 pub const FULL: u8 = 0; pub const BAND: u8 = 1; pub const GRID: u8 = 2; pub const FRAMELESS: u8 = 3; pub const OPENED: u8 = 4; pub const TIMBER: u8 = 5; pub const PORTAL: u8 = 6; pub const HATCH: u8 = 7; pub const HOARD: u8 = 8;
 /// the exchange bureau's place in shops.json (39A): a cash machine stands behind its window, and it has nothing new in and no sale
 pub const BUREAU: usize = 33;
@@ -27,7 +27,7 @@ pub struct Front { pub near: Mesh, pub far: Mesh, pub glass: Mesh, pub pane: Mes
 /// an outside model that is no shop's goods: which (home.rs), its place
 pub type Fixed = (usize, [f32; 16]);
 /// a model that faces three's -z, its foot at `p`, turned to face `way`, stretched by `k` across, up and deep
-pub fn faces(p: P, way: [f32; 2], k: [f32; 3]) -> [f32; 16] { [way[1] * k[0], 0.0, way[0] * k[0], 0.0, 0.0, k[1], 0.0, 0.0, -way[0] * k[2], 0.0, way[1] * k[2], 0.0, p[0], p[2], -p[1], 1.0] }
+pub use accra_rooms::shape::faces;
 /// a bar's stuff: its colour, its finish, whether it takes glass on its left and on its right, whether it is drawn plain
 #[derive(Clone, Copy)]
 pub struct Bar { pub half: f32, pub front: f32, pub back: f32, pub c: [u8; 3], pub f: u8, pub l: bool, pub r: bool, pub bead: bool }
@@ -85,7 +85,8 @@ pub fn doorway(l: f32, k: Look) -> (f32, f32) {
     (c - w * 0.5, c + w * 0.5)
 }
 pub fn pier(l: f32) -> f32 { if l < 2.6 { 0.14 } else if l < 4.5 { 0.2 } else { PIER } }
-pub fn top(k: Look) -> f32 { match k.kind { FULL | FRAMELESS => if k.head == PLASTER { TALL } else { 2.92 }, _ => LOW } }
+pub fn over(k: Look) -> f32 { if k.over > 0.0 { k.over.min(OVER) } else { OVER } }
+pub fn top(k: Look) -> f32 { let t = match k.kind { FULL | FRAMELESS => if k.head == PLASTER { TALL } else { 2.92 }, _ => LOW }; if k.over > 0.0 { t.min(over(k) - 0.42) } else { t } }
 
 /// one edge's front under way
 struct Make<'a> { f: Front, o: [f32; 2], d: P, n: P, z: f32, words: &'a Letters }
@@ -179,16 +180,16 @@ fn slider(w: f32, h: f32, k: Look, accent: [u8; 3], o: f32) -> (Mesh, Mesh) {
 /// a shop's front along one of its edges; its door's leaves go in `leaves`
 #[allow(clippy::too_many_arguments)]
 pub fn front(u: &Unit, ui: usize, i: usize, words: &Letters, foot: f32, ceil: f32, into: &mut Front, leaves: &mut Vec<Leaf>, solids: &mut Vec<[f32; 4]>) {
-    let (a, _, d, o, l) = u.edge(i); let k = u.look; let own = i as i32 == u.door; let accent = u.accent; let ink = u.ink;
+    let over = over(u.look); let (a, _, d, o, l) = u.edge(i); let k = u.look; let own = i as i32 == u.door; let accent = u.accent; let ink = u.ink;
     // (the glass stands 60 mm in from the line of the walls)
     let mut m = Make { f: std::mem::take(into), o: [a[0] - o[0] * 0.06, a[1] - o[1] * 0.06], d: [d[0], d[1], 0.], n: [o[0], o[1], 0.], z: u.z, words };
     let (p, hi, t) = (pier(l), top(k), kit(k, accent)); let low = foot - u.z;
     // the mall's piers: cream tile, one dark band across them, a dark foot
     for x in [p * 0.5, l - p * 0.5] {
-        m.solid(x, 0.02, low, p, 0.24, 0.13 - low, [70, 66, 62], STONES, true); m.solid(x, 0.015, 0.13, p - 0.006, 0.23, 0.99, [222, 208, 184], STONES, true); m.solid(x, 0.018, 1.12, p - 0.002, 0.236, 0.27, [84, 68, 58], STONES, true); m.solid(x, 0.015, 1.39, p - 0.006, 0.23, OVER - 1.39, [222, 208, 184], STONES, true);
+        m.solid(x, 0.02, low, p, 0.24, 0.13 - low, [70, 66, 62], STONES, true); m.solid(x, 0.015, 0.13, p - 0.006, 0.23, 0.99, [222, 208, 184], STONES, true); m.solid(x, 0.018, 1.12, p - 0.002, 0.236, 0.27, [84, 68, 58], STONES, true); m.solid(x, 0.015, 1.39, p - 0.006, 0.23, over - 1.39, [222, 208, 184], STONES, true);
     }
     // the mall's band over every front, out past the glass, a line of shadow under it
-    m.solid(l * 0.5, 0.06, OVER, l, 0.36, ceil - u.z - OVER, [236, 234, 228], PAINT, true); m.solid(l * 0.5, 0.225, OVER - 0.012, l, 0.014, 0.012, [120, 118, 114], PAINT, false);
+    m.solid(l * 0.5, 0.06, over, l, 0.36, ceil - u.z - over, [236, 234, 228], PAINT, true); m.solid(l * 0.5, 0.225, over - 0.012, l, 0.014, 0.012, [120, 118, 114], PAINT, false);
     let (s0, e0) = (p, l - p); let (s, e) = if own { doorway(l, k) } else { (e0, e0) };
     let head = Bar { front: 0.05, back: 0.05, ..t.rail };
     // ---- what fills it: left of the way in, right of it, over it
@@ -274,34 +275,34 @@ pub fn front(u: &Unit, ui: usize, i: usize, words: &Letters, foot: f32, ceil: f3
     for q in [[m.at(l, IN, o), m.at(0.0, IN, o), m.at(0.0, IN, super::ROOM), m.at(l, IN, super::ROOM)], [m.at(l, -0.05, o), m.at(0.0, -0.05, o), m.at(0.0, IN, o), m.at(l, IN, o)]] { m.f.near.quad(q, u.wall, PAINT); m.f.far.quad(q, u.wall, PAINT); }
     // ---- the head: from the glass's top to the mall's band
     let (dark, light) = (accent.map(|v| (v as f32 * 0.72) as u8), 0.299 * accent[0] as f32 + 0.587 * accent[1] as f32 + 0.114 * accent[2] as f32);
-    let tall = OVER - hi; let mid = l * 0.5; let w = l - 2.0 * p;
+    let tall = over - hi; let mid = l * 0.5; let w = l - 2.0 * p;
     let proud = match (k.kind, k.head) { (PORTAL, _) => 0.2, (_, PLASTER) => 0.1, _ => 0.15 };
     match k.head {
         PLASTER => m.solid(mid, proud * 0.5 - 0.06, hi, w, proud + 0.0, tall, [236, 234, 228], PAINT, true),
         PANEL => { m.solid(mid, proud * 0.5 - 0.075, hi, w, proud, tall, dark, SATIN, true); let n = (w / 1.35).round().max(1.0) as usize; let g = w / n as f32; for j in 0..n { m.solid(p + g * (j as f32 + 0.5), proud - 0.07, hi + 0.004, g - 0.01, 0.03, tall - 0.012, accent, SATIN, true); } }
         SLAT => { m.solid(mid, proud * 0.5 - 0.09, hi, w, proud, tall, [44, 34, 28], PAINT, true); let n = (tall / 0.075) as usize; for j in 0..n { m.solid(mid, proud - 0.06, hi + 0.01 + j as f32 * 0.075, w, 0.03, 0.05, [166, 118, 76], WOOD, true); } }
         BRICK => m.solid(mid, proud * 0.5 - 0.06, hi, w, proud, tall, if light > 110.0 { [214, 206, 192] } else { [142, 74, 56] }, TILED, true),
-        PLANK => { m.solid(mid, proud * 0.5 - 0.06, hi, w, proud, tall, t.post.c, WOOD, true); for h in [hi + 0.02, OVER - 0.06] { m.solid(mid, proud - 0.05, h, w + 0.02, 0.05, 0.035, t.post.c, WOOD, true); } }
+        PLANK => { m.solid(mid, proud * 0.5 - 0.06, hi, w, proud, tall, t.post.c, WOOD, true); for h in [hi + 0.02, over - 0.06] { m.solid(mid, proud - 0.05, h, w + 0.02, 0.05, 0.035, t.post.c, WOOD, true); } }
         _ => m.solid(mid, proud * 0.5 - 0.06, hi, w, proud, tall, if light > 110.0 { [226, 220, 210] } else { [38, 36, 38] }, MARBLED, true),
     }
     if k.kind == PORTAL { let c = if light > 110.0 { [226, 220, 210] } else { [38, 36, 38] }; for x in [p + 0.13, l - p - 0.13] { if (x - s).abs() > 0.3 && (x - e).abs() > 0.3 { m.solid(x, 0.04, low, 0.26, 0.2, hi - low, c, MARBLED, true); } } m.solid(mid, 0.142, hi - 0.012, w - 0.52, 0.01, 0.012, [255, 226, 180], LAMP, true); }
     // ---- the sign
     if l > 2.0 && k.sign != UNSIGNED {
         let (nw, mk) = (words.wide(ui, 1.0), 1.25f32); let gap = 0.42; let total = mk + gap + nw;
-        let band = if k.head == PLASTER && k.kind == FULL { 0.52 } else { (OVER - LOW) * 0.62 }; let band = if hi == TALL { band } else { (OVER - hi) * 0.66 };
+        let band = if k.head == PLASTER && k.kind == FULL { 0.52 } else { (over - LOW) * 0.62 }; let band = if hi == TALL { band } else { (over - hi) * 0.66 };
         let cap = (band * 0.56).min(w * 0.8 / total).min(0.42);
-        let centre = if hi == TALL { (DOOR + 0.08 + TALL) * 0.5 } else { (hi + OVER) * 0.5 };
-        let over = k.head == PLASTER && hi == TALL; let z0 = if over { 0.09 } else { proud - 0.045 }; let x = l * 0.5 - total * cap * 0.5; let y = centre - cap * 0.5;
+        let centre = if hi == TALL { (DOOR + 0.08 + TALL) * 0.5 } else { (hi + over) * 0.5 };
+        let onto = k.head == PLASTER && hi == TALL; let z0 = if onto { 0.09 } else { proud - 0.045 }; let x = l * 0.5 - total * cap * 0.5; let y = centre - cap * 0.5;
         let f = Face { o: m.at(0.0, z0, 0.0), d: m.d, up: [0., 0., 1.], out: m.n }; let (nx, my) = (x + (mk + gap) * cap, y - 0.125 * cap);
         let bright = 0.299 * ink[0] as f32 + 0.587 * ink[1] as f32 + 0.114 * ink[2] as f32;
-        let ground = match k.head { PLASTER if over => if bright > 140.0 { 0.15 } else { 0.94 }, PLASTER => 0.9, PANEL => light / 255.0, SLAT | PLANK => 0.3, BRICK | STONE => if light > 110.0 { 0.85 } else { 0.2 }, _ => 0.5 };
+        let ground = match k.head { PLASTER if onto => if bright > 140.0 { 0.15 } else { 0.94 }, PLASTER => 0.9, PANEL => light / 255.0, SLAT | PLANK => 0.3, BRICK | STONE => if light > 110.0 { 0.85 } else { 0.2 }, _ => 0.5 };
         // (the shop's own colour where its lettering would not show on what it stands on)
         let c = if (bright / 255.0 - ground).abs() > 0.28 { ink } else if (light / 255.0 - ground).abs() > 0.28 { accent } else if ground > 0.5 { [30, 30, 32] } else { [250, 246, 236] };
         let second = if (0.299 * u.second[0] as f32 + 0.587 * u.second[1] as f32 + 0.114 * u.second[2] as f32 - ground * 255.0).abs() > 50.0 { u.second } else { c };
         let all = |m: &mut Make, z: f32, deep: f32, c: [u8; 3], c2: [u8; 3], fin: u8, side: Option<([u8; 3], u8)>| { for (id, x, y, h, c) in [(ui, nx, y, cap, c), (letters::SHOPS + ui, x, my, cap * 1.25, c), (letters::SHOPS * 2 + ui, x + off(words, letters::SHOPS + ui, letters::SHOPS * 2 + ui) * cap * 1.25, my, cap * 1.25, c2)] { let z = if id >= letters::SHOPS * 2 { z + 0.002 } else { z }; words.put(&mut m.f.near, id, &f, x, y, h, z, deep, c, fin, side); words.put(&mut m.f.far, id, &f, x, y, h, z, deep, c, fin, None); } };
         let plate = |m: &mut Make, pad: f32, z: f32, deep: f32, c: [u8; 3], fin: u8, edge: [u8; 3], round: f32| rounded(&mut m.f, &f, [x - pad, y - pad * 0.8, x + total * cap + pad, y + cap + pad * 0.8], round, z, deep, c, fin, edge);
         // (loose letters over the fanlight stand on a panel of their own, hung on the glass's rails: against bare glass they cannot be read)
-        if over && matches!(k.sign, LIT | HALO | NEON | FLAT) {
+        if onto && matches!(k.sign, LIT | HALO | NEON | FLAT) {
             let c = if bright > 140.0 { [38, 40, 44] } else { [240, 239, 235] }; let (pw, ph) = ((total * cap + 0.5).min(w), cap * 2.1);
             m.solid(l * 0.5, 0.062, centre - ph * 0.5, pw, 0.05, ph, c, SATIN, true); for h in [centre - ph * 0.5 - 0.012, centre + ph * 0.5] { m.solid(l * 0.5, 0.062, h, pw + 0.024, 0.064, 0.012, t.post.c, t.post.f, false); }
         }

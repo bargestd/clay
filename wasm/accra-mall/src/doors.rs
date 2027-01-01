@@ -1,28 +1,11 @@
 //! The doors as they move: glass leaves on springs in the floor, pushed by whoever walks into them or opened by hand (they swing away from who opens them, and the
 //! spring brings them back), and pairs that slide apart for whoever comes near. All of it here, once a frame, only the leaves that are moving.
-use super::{Mall, Mesh, P};
+use super::Mall;
 use wasm_bindgen::prelude::*;
 
-pub struct Leaf { pub shop: i32, pub slides: bool, pub o: P, pub d: [f32; 2], pub out: [f32; 2], pub w: f32, pub metal: Mesh, pub glass: Mesh, pub kept: bool,
-    /// how far it is open: radians (past 0: outwards), or metres slid; how fast; how far it is asked; how long it stays so
-    pub open: f32, pub speed: f32, pub ask: f32, pub stay: f32 }
-/// a leaf wide open, how close one must come for a sliding pair to see them, how long it waits after
-const WIDE: f32 = 1.62; const SEES: f32 = 2.3; const WAITS: f32 = 1.4;
-impl Leaf {
-    pub fn swing(shop: i32, o: P, d: [f32; 2], out: [f32; 2], w: f32, m: (Mesh, Mesh), kept: bool) -> Leaf { let a = if kept { -WIDE } else { 0.0 }; Leaf { shop, slides: false, o, d, out, w, metal: m.0, glass: m.1, kept, open: a, speed: 0.0, ask: a, stay: 0.0 } }
-    pub fn slide(shop: i32, o: P, d: [f32; 2], out: [f32; 2], w: f32, m: (Mesh, Mesh)) -> Leaf { Leaf { slides: true, ..Leaf::swing(shop, o, d, out, w, m, false) } }
-    /// the way it lies now
-    fn way(&self) -> [f32; 2] { if self.slides { return self.d; } let (s, c) = self.open.sin_cos(); [self.d[0] * c + self.out[0] * s, self.d[1] * c + self.out[1] * s] }
-    fn from(&self) -> [f32; 2] { let k = if self.slides { self.open } else { 0.0 }; [self.o[0] + self.d[0] * k, self.o[1] + self.d[1] * k] }
-    /// the line it bars
-    pub fn line(&self) -> [f32; 4] { let (a, d) = (self.from(), self.way()); [a[0], a[1], a[0] + d[0] * self.w, a[1] + d[1] * self.w] }
-    /// its place for three (its own x along it, z up): the leaf is made with its outside at y times `o` where d x o is that side
-    pub fn place(&self) -> [f32; 16] {
-        let (a, d) = (self.from(), self.way());
-        // (map x along d, y a quarter turn left of it; three's x, z, -y)
-        [d[0], 0.0, -d[1], 0.0, 0.0, 1.0, 0.0, 0.0, d[1], 0.0, d[0], 0.0, a[0], self.o[2], -a[1], 1.0]
-    }
-}
+pub use accra_rooms::doors::{Leaf, WIDE};
+/// how close one must come for a sliding pair to see them, how long it waits after
+const SEES: f32 = 2.3; const WAITS: f32 = 1.4;
 
 #[wasm_bindgen]
 impl Mall {
@@ -62,9 +45,7 @@ impl Mall {
             let l = &mut self.leaves[i];
             if l.slides {
                 if l.shop <= super::lift::LANDING { /* (the lift says) */ } else if near { l.ask = l.w - 0.05; l.stay = WAITS; } else { l.stay -= dt; if l.stay <= 0.0 && !l.kept { l.ask = 0.0; } }
-                // (a motor: up to its speed, and easing into the stop)
-                let gap = l.ask - l.open; let top: f32 = if gap > 0.0 { 0.85 } else { 0.42 }; let want = gap.signum() * top.min((gap.abs() * 2.6).max(0.03)); l.speed += (want - l.speed).clamp(-2.6 * dt, 2.6 * dt);
-                if gap.abs() < 0.002 { l.open = l.ask; l.speed = 0.0; } else { let next = l.open + l.speed * dt; l.open = if (l.ask - next) * gap < 0.0 { l.ask } else { next }; }
+                l.glide(dt);
             } else {
                 if let Some(a) = push { let a = a.clamp(-WIDE, WIDE); l.speed = ((a - l.open) / dt.max(1e-3)).clamp(-2.2, 2.2); l.open = a; if l.stay < 0.6 { l.stay = 0.6; if !l.kept { l.ask = a; } } }
                 else {

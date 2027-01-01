@@ -28,7 +28,7 @@ import init, { Mall as Core, noise_tile } from '../wasm/mall/accra_mall.js';
 
 export const SHOPS = shopList as Shop[];
 /** a trade's room: its walls, its floor, the floor's finish (accra-mall `finish`) and its ceiling (a dark one is bare paint) */
-const ROOMS: [RegExp, number, number, number, number][] = [
+export const ROOMS: [RegExp, number, number, number, number][] = [
   [/supermarket|general store/, 0xe6e5df, 0xa9a8a2, 1, 0xe8e6e0],
   [/menswear|shirts/, 0xb9ab97, 0x7a5a40, 4, 0x2a2a2c], [/tailor/, 0xc4b08e, 0x8f6b48, 4, 0xe8e6e0], [/jeans/, 0x9a5c46, 0x6d5a4a, 4, 0x1f2022], [/wax/, 0xf0e4cc, 0xa06c42, 4, 0xe8e2d4], [/family/, 0xd6d2c8, 0xb3ab9c, 1, 0xd8d6d0], [/trainers/, 0xe6e2e4, 0xb9b4b2, 1, 0x26262a], [/fashion/, 0xdcd0c0, 0xb39470, 4, 0x34322f],
   [/^shoes/, 0xe6ded0, 0x9d7650, 4, 0xe8e2d6], [/bags/, 0xc9ab84, 0x6f4e36, 4, 0x3a2c22], [/fine jewellery|^jewellery/, 0x3f3631, 0x55483f, 9, 0x241f1d], [/watches/, 0x49505e, 0x3c4048, 9, 0x1e2126], [/access/, 0xcfc2ae, 0xb9ad9b, 17, 0xd8d2c8],

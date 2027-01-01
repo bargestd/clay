@@ -113,5 +113,12 @@ docs/research/studio/page/img/
 docs/research/accra-mall/page/*.jpg
 docs/research/room-light/page/img/
 
+# models from outside, made ready for the game (Kobina, 31 Dec 2026: never pushed; they go to an asset folder kept offline, with a backup online)
+/public/models/planes/
+/public/models/airport/
+
+# the airport research page: photographs of the real place and the game's shots (not ours to publish; no screenshots in git)
+/docs/research/airport/page/img/
+
 # Adam's people for projects that are not the city (tools/human/ownpack.mjs makes them; not published)
 /public/people/own/

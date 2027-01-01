@@ -1,0 +1,21 @@
+[package]
+name = "accra-airport"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight airport (wasm): Terminal 3 made from its plan, what stands in it, what its cameras see"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+accra-rooms = { path = "../accra-rooms" }
+accra-cockpit = { path = "../accra-cockpit" }
+# (what a ray meets first: the inside's light)
+accra-bounce = { path = "../accra-bounce" }
+
+[dev-dependencies]
+# (who walks in the jet is held against the jet: tests/aboard.rs)
+accra-flight = { path = "../accra-flight" }

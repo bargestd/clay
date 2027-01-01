@@ -7,6 +7,7 @@
 // of words and signs, drawn once.
 import * as THREE from 'three';
 import { memory } from '../stream/memory';
+import { letters, Plates } from '../render/plates';
 import { wearNoiseTexture } from '../render/wearNoise';
 import type { SharedUniforms } from '../render/materials';
 import type { PesaPart } from '../workers/pesa.worker';
@@ -42,10 +43,7 @@ function inkTexture(aniso: number): { map: THREE.Texture; wide: Float32Array } {
   const cell = (k: number, f: () => void): void => { g.save(); g.translate((k % 16) * 16 * U, (96 + (k >> 4) * 16) * U); g.lineWidth = 9; f(); g.restore(); };
   signs.forEach((f, k) => cell(k, f));
   '1 2 3 4 5 6 7 8 9 0 ▲ ▼ ◀ ▶ C E . . . . 1 2 3 A 4 5 6 B 7 8 9 0'.split(' ').forEach((t, k) => { if (t !== '.') cell(32 + k, () => T(t, 84)); });
-  // the letters the screens write with: a square of 64 each, the pen 8 in, 48 to an em
-  const wide = new Float32Array(96);
-  g.font = font(500, 48); g.textAlign = 'left';
-  for (let k = 0; k < 95; k++) { const t = String.fromCharCode(32 + k); wide[k] = g.measureText(t).width / 48; g.fillText(t, (k % 32) * 64 + 8, (160 + (k >> 5) * 8) * U + 34); }
+  const wide = letters(g, 160 * U);
   // the gauges: 0 to 12 bar round three quarters; the working range marked
   for (let d = 0; d < 2; d++) {
     const x = (d * 64 + 32) * U, y = 224 * U, R = 32 * U, a = (b: number): number => -Math.PI * 1.25 + (b / 12) * Math.PI * 1.5;
@@ -184,38 +182,11 @@ function material(shared: SharedUniforms, u: Record<string, THREE.IUniform>, ove
   return m;
 }
 
-/** the one picture all four screens show: plates and letters from Rust, drawn at once */
-class Show {
-  readonly target: THREE.WebGLRenderTarget;
-  private readonly scene = new THREE.Scene(); private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly buf = new THREE.InstancedInterleavedBuffer(new Float32Array(16 * 1400), 16); private readonly geo = new THREE.InstancedBufferGeometry();
-  drawn = 0;
-  constructor(private readonly renderer: THREE.WebGLRenderer, ink: THREE.Texture, scale: number, aniso: number) {
-    this.target = new THREE.WebGLRenderTarget(SHOW_W * scale, SHOW_H * scale, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.SRGBColorSpace, anisotropy: aniso });
-    memory.add('trains', SHOW_W * SHOW_H * scale * scale * 5.34);
-    this.buf.setUsage(THREE.DynamicDrawUsage);
-    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); this.geo.setIndex([0, 1, 2, 0, 2, 3]);
-    ['iBox', 'iTurn', 'iCell', 'iInk'].forEach((n, k) => this.geo.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, k * 4)));
-    const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide, uniforms: { uInk: { value: ink } },
-      vertexShader: /* glsl */`precision highp float; in vec3 position; in vec4 iBox, iTurn, iCell, iInk; out vec2 vP; out vec2 vC; flat out vec4 vInk; flat out vec4 vBox;
-        void main() { vec2 e = iCell.z > 0.0 ? vec2(0.0) : vec2(1.5); vec2 p = position.xy * (iBox.zw + e); vP = p; vC = mix(iCell.xy, iCell.zw, position.xy + 0.5); vInk = iInk; vBox = vec4(iBox.zw * 0.5, iTurn.z, iCell.z);
-          vec2 q = iBox.xy + vec2(p.x * iTurn.x - p.y * iTurn.y, p.x * iTurn.y + p.y * iTurn.x); gl_Position = vec4(q.x / ${SHOW_W}.0 * 2.0 - 1.0, q.y / ${SHOW_H}.0 * 2.0 - 1.0, 0.0, 1.0); }`,
-      fragmentShader: /* glsl */`precision highp float; uniform sampler2D uInk; in vec2 vP; in vec2 vC; flat in vec4 vInk; flat in vec4 vBox; out vec4 o;
-        void main() { float a; if (vBox.w > 0.0) a = texture(uInk, vC).r; else { vec2 q = abs(vP) - vBox.xy + vBox.z; a = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vBox.z) / max(fwidth(vP.x), fwidth(vP.y)), 0.0, 1.0); } o = vec4(vInk.rgb, vInk.a * a); }` });
-    const q = new THREE.Mesh(this.geo, m); q.frustumCulled = false; this.scene.add(q); this.scene.matrixWorldAutoUpdate = false;
-  }
-  draw(list: Float32Array, n: number): void {
-    n = Math.min(n, 1400); (this.buf.array as Float32Array).set(list.subarray(0, n * 16)); this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, n * 16); this.buf.needsUpdate = true; this.geo.instanceCount = n;
-    const r = this.renderer, was = r.getRenderTarget(), clear = r.autoClear, info = r.info.autoReset, shadow = r.shadowMap.autoUpdate;
-    r.autoClear = false; r.info.autoReset = false; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.target); r.render(this.scene, this.cam); r.setRenderTarget(was); r.autoClear = clear; r.info.autoReset = info; r.shadowMap.autoUpdate = shadow; this.drawn++;
-  }
-}
-
 /** a train's stops for its screens */
 export interface DeskLine { names: string[]; at: Float32Array; due: Float32Array }
 export class PesaDesk {
   private readonly levels: { meshes: THREE.InstancedMesh[]; state: THREE.InstancedBufferAttribute; n: number }[] = [];
-  live!: K.LiveDesk; private wide!: Float32Array; private show!: Show; private moved!: THREE.DataTexture;
+  live!: K.LiveDesk; private wide!: Float32Array; private show!: Plates; private moved!: THREE.DataTexture;
   private readonly cab = new THREE.Vector3(0, 0.8, 0.5);
   private wait = 0; private count = 0; private seen = false;
   triangles: number[] = [];
@@ -228,7 +199,7 @@ export class PesaDesk {
   build(parts: [PesaPart, PesaPart][], cap: number, layer: number | null, reflect?: (m: THREE.MeshStandardMaterial) => void): void {
     const ink = inkTexture(this.aniso); this.wide = ink.wide;
     this.live = new K.LiveDesk(ink.wide, this.line.names.join('\n'), this.line.at, this.line.due); this.count = this.live.count();
-    this.show = new Show(this.renderer, ink.map, this.sharp, this.aniso);
+    this.show = new Plates(this.renderer, ink.map, SHOW_W, SHOW_H, 1400, this.sharp, this.aniso, 'trains');
     const data = (a: Float32Array, w: number, h: number): THREE.DataTexture => { const t = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
     this.moved = data(new Float32Array(this.count * 8), this.count, 2);
     const u = { uParts: { value: data(this.live.table(), this.count * 2, 1) }, uMoved: { value: this.moved }, uInk: { value: ink.map }, uShow: { value: this.show.target.texture }, uCab: { value: this.cab } };

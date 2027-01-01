@@ -133,6 +133,19 @@ engine so that add new things won't have use redoing them again... inherit by de
 7. **Shown with `node tools/perf/waste.mjs --q=<preset> --at=<place>`**, before and after, for anything that draws: what it adds must not be drawn
    for nothing.
 
+## A room nobody can enter is a fake room
+
+Kobina, 1 Jan 2027: "if the closed room mean a player can never enter then make the interior an octahedral content imposter or the fake
+interior we we've used for sky scraper and rooms. make this a standing rule". In every session, for every building, shop, vehicle and aircraft:
+
+1. **Can a player ever get in?** Found by walking it (a walk test, as `accra-airport`'s `every_room_from_the_kerb`), not guessed. A door that opens
+   for whoever comes makes it a real room, modelled, and drawn only while it can be seen. A door that is shut for good makes it a fake one.
+2. **A fake room is never modelled and drawn as geometry.** What shows through its glass is one of two we have: the **room box** in the pane's shader
+   (interior mapping, `src/render/heroMaterial.ts`) for offices, flats, cabins and anything plain or seen from far; an **octahedral picture of its
+   contents** (`src/mall/racks.ts`, `src/render/treeImpostor.ts`) where what stands in it must be known for what it is from close by.
+3. **No glass, no room**: nothing at all is made behind a solid wall or a shut solid door.
+4. **If it is opened to players later**, the real room is built then and the fake one taken out.
+
 ## Everything that can be Rust/wasm is Rust/wasm
 
 Kobina, 13 Dec 2026: "if anthing can be come rust/wasm it must become rust/wasm. make this a rule. I shouldn't have

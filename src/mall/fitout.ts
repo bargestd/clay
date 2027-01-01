@@ -45,7 +45,7 @@ export class Fitout {
   /** the near rows' own meshes (stock.rs ROW on), for the racks and their pictures */
   rowsNear: THREE.BufferGeometry[] = []; firstRow = 0;
   /** `full`: how many shops are drawn whole at once at most (Quality.mallShops) */
-  constructor(private readonly core: Core, private readonly list: readonly Shop[], solid: THREE.Material, pane: THREE.Material, stock: Goods, private readonly full: number, private readonly drinks: MallDrinks, art: RackArt | null, reach: number, private readonly sight: Sight, private readonly far_: PanesQuality, lamps: { value: number }) {
+  constructor(private readonly core: Core, private readonly list: readonly Shop[], solid: THREE.Material, pane: THREE.Material, stock: Goods, private readonly full: number, private readonly drinks: MallDrinks, art: RackArt | null, reach: number, private readonly sight: Sight, private readonly far_: PanesQuality, lamps: { value: number }, /** branches of the mall's shops in another building (branch.ts): where each stands, and which of the mall's it is */ branch: { units: readonly { ring: readonly number[]; edges: readonly number[]; /** how high its front may go (m) */ tall: number }[]; word: readonly number[] } | null = null) {
     // (its goods are instances: none of its things ever changes place; the plants are put in later, within a shop)
     this.group.name = 'mall shops'; still(this.group);
     const geo = (k: number, far: boolean): THREE.BufferGeometry => { const p = new Piece(k, far), g = geometry(p.positions(), p.normals(), p.colours(), p.index()); p.free(); return g; };
@@ -66,7 +66,7 @@ export class Fitout {
       const room = new THREE.Mesh(geometry(core.room_positions(), core.room_normals(), core.room_colours(), core.room_index()), solid);
       room.name = `${name} room`; room.receiveShadow = true; f.group.add(room);
       const cases = core.pane_index(); if (cases.length) { const p = new THREE.Mesh(geometry(core.pane_positions(), core.pane_normals(), core.pane_colours(), cases), pane); p.name = `${name} cases`; p.renderOrder = 6; f.group.add(p); }
-      const b = core.boards(); for (let k = 0; k < b.length; k += 8) { const q = Array.from(b.subarray(k, k + 8)); if (q[7] >= 100 && q[7] < 1100) q[7] += i; this.boards.push(q); }
+      const b = core.boards(); for (let k = 0; k < b.length; k += 8) { const q = Array.from(b.subarray(k, k + 8)); if (q[7] >= 100 && q[7] < 1100) q[7] += branch?.word[i] ?? i; this.boards.push(q); }
       for (let l = 0; l < core.lots(); l++) {
         const lot: Lot = { whole: new THREE.Group(), plain: new THREE.Group(), of: [[], []] }, [x, y, r] = core.lot(l), round = ball ?? new THREE.Sphere(new THREE.Vector3(x, (i < list.length ? core.unit_level(i) : core.floor(x, y)) + 1.2, -y), r + 1.5);
         for (const plain of [false, true]) {
@@ -91,22 +91,24 @@ export class Fitout {
       const kind = kindOf(s);
       if (!kind) return null;
       this.goods += core.fit_shop(i, kind[0], kind[1], i * 7 + 3);
-      const u = plan.units[i], z = core.unit_level(i), box = new THREE.Box3();
+      const u = (branch?.units ?? plan.units)[i], z = core.unit_level(i), box = new THREE.Box3();
       for (let k = 0; k < u.ring.length; k += 2) { box.expandByPoint(new THREE.Vector3(u.ring[k], z, -u.ring[k + 1])); box.expandByPoint(new THREE.Vector3(u.ring[k], z + 3.4, -u.ring[k + 1])); }
       const f = build(i, s.name, core.lots() > 1 || (u as { up?: boolean }).up ? null : box.getBoundingSphere(new THREE.Sphere()));
       u.edges.forEach((e, k) => {
         if (e !== 2) return;
         const n = u.ring.length / 2, j = (k + 1) % n, a: [number, number] = [u.ring[k * 2], u.ring[k * 2 + 1]], b: [number, number] = [u.ring[j * 2], u.ring[j * 2 + 1]];
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1.2) { f.pictures.push(this.fronts.length); this.fronts.push({ shop: i, a, b, z: z + 0.12, head: z + core.front_top(i), deep: core.front_deep(i, ...a, ...b) }); }
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 1.2) { f.pictures.push(this.fronts.length); this.fronts.push({ shop: i, a, b, z: z + 0.12, head: z + Math.min(core.front_top(i), (branch?.units[i].tall ?? 1e9) - 0.1), deep: core.front_deep(i, ...a, ...b) }); }
       });
       return f;
     };
     this.fill = async (rest) => {
     for (let i = 0; i < list.length; i++) { this.shops.push(shop(list[i], i)); await rest(); }
+    if (!branch) {
     this.goods += core.fit_court(11);
     this.courtLamps = core.fit_lamps();
     this.shops.push(build(list.length, 'Court', null)); await rest();
     for (let k = 0; k < core.kiosks(); k++) { this.goods += core.fit_kiosk(k); this.shops.push(build(list.length + 1 + k, `Kiosk ${k + 1}`, null)); await rest(); }
+    }
     drinks.fill(stock, near[made - 5], near[made - 4]); this.group.add(drinks.group);
     this.firstRow = made - 5; this.rowsNear = near.slice(made - 5, made); this.racks = new Racks(core, solid, stock, this.rowsNear, art, reach); this.group.add(this.racks.group);
     if (this.fronts.length) { this.panes = new ShopPanes(this.fronts, far_[1]); this.group.add(this.panes.mesh); }

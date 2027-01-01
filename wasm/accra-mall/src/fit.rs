@@ -1,8 +1,10 @@
 //! The shops fitted out: bays along the walls, tables on the floor, a counter, and the goods on them, worked out from the shop's own shape, its trade and a
 //! seed. What stands is one mesh a shop; what is for sale is instances of a few pieces every shop shares (`piece`), each with a plain far form.
 //! A thing's own axes: x along the wall, y out from it, z up, its middle on the floor or on what it stands on.
-use super::{finish::*, food, shops, stock::{self, Stock}, sub, unit, wares, Mall, Mesh, P};
-use std::f32::consts::{PI, TAU};
+use super::{finish::*, food, shops, stock::{self, Stock}, wares, Mall, Mesh, P};
+pub(crate) use accra_rooms::shape::{ring, skin};
+pub use accra_rooms::Spot;
+use std::f32::consts::PI;
 use wasm_bindgen::prelude::*;
 
 /// the colour a copy brings (material.ts)
@@ -16,19 +18,6 @@ impl Rng {
     pub fn of<T: Copy>(&mut self, a: &[T]) -> T { a[((self.f() * a.len() as f32) as usize).min(a.len() - 1)] }
 }
 
-/// a skin over rings of points (each the same count, going round anticlockwise seen from the end the rings start from), smooth
-pub(crate) fn skin(m: &mut Mesh, rings: &[Vec<P>], col: [u8; 3], f: u8) {
-    let n = rings[0].len();
-    let at = |r: usize, i: usize| rings[r][i % n];
-    let base = (m.pos.len() / 3) as u32;
-    for r in 0..rings.len() { for i in 0..n {
-        let u = sub(at(r, i + 1), at(r, i + n - 1));
-        let v = sub(rings[(r + 1).min(rings.len() - 1)][i], rings[r.saturating_sub(1)][i]);
-        m.vert(at(r, i), unit(super::cross(v, u)), col, f);
-    } }
-    for r in 0..rings.len() - 1 { for i in 0..n { let (a, b, c, d) = ((r * n + i) as u32, (r * n + (i + 1) % n) as u32, ((r + 1) * n + (i + 1) % n) as u32, ((r + 1) * n + i) as u32); m.idx.extend([a + base, c + base, b + base, a + base, d + base, c + base]); } }
-}
-pub(crate) fn ring(c: P, rx: f32, ry: f32, n: usize, wave: f32, turn: f32) -> Vec<P> { (0..n).map(|i| { let a = i as f32 / n as f32 * TAU; let k = 1.0 + wave * (a * 3.0 + turn).sin(); [c[0] + a.cos() * rx * k, c[1] + a.sin() * ry * k, c[2]] }).collect() }
 pub(crate) const X: [f32; 2] = [1.0, 0.0];
 
 /// what is for sale, once each: `far` its plain form
@@ -69,13 +58,6 @@ pub fn piece(k: usize, far: bool) -> Mesh {
     m
 }
 
-/// a place in a shop and the way things there face: out from the wall
-#[derive(Clone, Copy)]
-pub struct Spot { pub o: P, pub d: [f32; 2] }
-impl Spot {
-    pub fn at(&self, x: f32, y: f32, z: f32) -> P { [self.o[0] + self.d[0] * x - self.d[1] * y, self.o[1] + self.d[1] * x + self.d[0] * y, self.o[2] + z] }
-    pub fn boxed(&self, m: &mut Mesh, x: f32, y: f32, z: f32, w: f32, dep: f32, h: f32, c: [u8; 3], f: u8) { m.block(self.at(x, y, z), self.d, w, dep, h, c, f); }
-}
 pub struct Fit { pub room: Mesh, pub goods: Vec<(usize, [f32; 16], [u8; 4])>, pub solids: Vec<[f32; 4]>, pub boards: Vec<[f32; 8]>, pub lamps: Vec<f32>, pub panes: Mesh, /** whole racks: which design, where, the shop's own colour (racks.rs) */ pub racks: Vec<(u32, Spot, [u8; 3])>, /** where one stands to pay */ pub pays: Vec<P> }
 /// one lot of a shop's goods, drawn at one level: a small shop is one, a supermarket one for each 7 m square of it, another large shop 14
 pub struct Part { pub(crate) shop: usize, pub(crate) whole: bool, /** a lot of a middling shop: as near as it is itself, but a shop still counts once */ mid: bool, pub(crate) c: [f32; 2], pub(crate) r: f32, n: [Vec<u32>; 2], all: usize, pub(crate) level: u8 }
@@ -295,7 +277,7 @@ impl Mall {
     /// supermarket, whose lots are many), the rest while their shop is within `mid`. A lot keeps its level until 1.5 m past where it changed. True when any changed
     pub fn pick(&mut self, x: f32, y: f32, z: f32, near: f32, mid: f32, full: usize) -> bool {
         // (a shop on the other storey is as far again as three times the height between)
-        let shop = |i: usize| { let u = self.units.get(i); let other = u.map_or(z > super::cinema::HALF, |u| u.up != (z > super::cinema::HALF)); super::off_ring(u.map_or(&self.court_ring, |u| &u.ring), x, y) + if other { 11.0 } else { 0.0 } };
+        let shop = |i: usize| { let u = self.units.get(i); let other = if self.branch { u.is_some_and(|u| (u.z - z).abs() > 2.5) } else { u.map_or(z > super::cinema::HALF, |u| u.up != (z > super::cinema::HALF)) }; super::off_ring(u.map_or(&self.court_ring, |u| &u.ring), x, y) + if other { 11.0 } else { 0.0 } };
         let mut by: Vec<(f32, f32, usize)> = self.parts.iter().enumerate().map(|(k, p)| { let near = ((x - p.c[0]).hypot(y - p.c[1]) - p.r).max(0.0); let s = if p.shop > self.units.len() { near } else { shop(p.shop) }; (if p.whole { s } else { near }, s, k) }).collect();
         by.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut changed = false; let (mut lots, mut seen) = (0, Vec::<usize>::new());

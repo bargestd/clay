@@ -13,6 +13,7 @@ import type { SharedUniforms } from '../render/materials';
 import type { Vegetation } from '../render/vegetation';
 import initTrain, { Driving, RailWay, rider_places } from '../wasm/train/accra_train.js';
 import { RailBook, type SavedRail } from './book';
+import { SEEN, TrainOutside } from './trainView';
 import { CabHands, CTL, OUT } from './cab';
 import { Crossings, type CrossingFile, type RailMade } from './crossings';
 import { RailLaid, TOP } from './laid';
@@ -32,7 +33,7 @@ import { BOGIE, NOSE, timetable, type RouteFile, type Timetable } from './timeta
 export interface SavedCityRail extends SavedRail { made?: RailMade }
 export interface CityRailOptions {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; q: Quality; shared: SharedUniforms; root: string; from: readonly [number, number]; chunk: number;
-  /** the ground as it is drawn */ ground(x: number, y: number): number;
+  /** the ground as it is drawn */ ground(x: number, y: number): number; /** the highest roof or deck by a place (-Infinity: none), where the page knows them */ tops?(x: number, y: number): number;
   roadMat: THREE.Material; marks: THREE.Material | null; lights: LocalLights | null; lighting: Lighting | null; sun(): THREE.Vector3; plants(): Promise<Vegetation | null>; night(): number; /** the city's hour of the day (0 to 24) */ hour(): number; canvas: HTMLCanvasElement; sound: boolean;
   /** the document has changed: its new form, for the modelled track */
   changed?(made: RailMade): void;
@@ -52,7 +53,9 @@ export class CityRail {
   private readonly m = new THREE.Matrix4(); private readonly n = new THREE.Matrix4(); private readonly before = new THREE.Vector3(); private wayOf: ReturnType<RailLaid['drive']> | null = null;
   /** what to tell the player (none: '') */
   said = ''; private saidTill = 0;
+  /** the train driven or ridden in, from outside (the camera key) */ readonly outside: TrainOutside;
   constructor(private readonly o: CityRailOptions) {
+    this.outside = new TrainOutside(o.canvas, (x, y) => Math.max(o.ground(x, y), o.tops?.(x, y) ?? -Infinity));
     this.book = new RailBook({ changed: () => { this.stale = true; this.staleAt = performance.now(); }, onto: (l, p) => this.laid.onto(l, p) }); this.laid = new RailLaid(this.book); const { q, scene, shared } = o;
     this.side = q.railSide[1] > 0 ? new RailSide(scene, shared, o.roadMat, q.texAniso, { near: q.railSide[0], far: q.railSide[1] }) : null;
     this.stations = new Stations({ scene, renderer: o.renderer, q, shared, ground: o.ground, told: () => {}, night: o.night, marks: () => o.marks, lights: o.lights, plants: o.plants, board: (_st, line, s) => this.board(line, s) }, this.book, () => this.laid, o.sound ? new StationSounds() : null);
@@ -197,7 +200,7 @@ export class CityRail {
   /** taken from its timetable by the driver, where it is and as fast as it goes */
   async take(i: number): Promise<boolean> {
     const t = this.trains[i], P = this.pesa; if (!t || !P?.ready || !P.desk) return false; if (!this.hold(i)) return false;
-    this.leftAt = 0; this.words(t); this.hands = new CabHands(this.o.canvas, P.desk, this.drive!, (s) => this.say(s, 2.5), (w) => { if (w === 'seat') this.hands!.sit(!this.hands!.seated); else if (w === 'rerail') this.rerail(); else this.ends(); }); this.hands.sit(true);
+    this.leftAt = 0; this.words(t); this.hands = new CabHands(this.o.canvas, P.desk, this.drive!, (s) => this.say(s, 2.5), (w) => { if (w === 'seat') this.nextView(); else if (w === 'rerail') this.rerail(); else this.ends(); }); this.outside.to(0); this.hands.sit(true);
     await this.hear(t); return true;
   }
   private async hear(t: Train): Promise<void> {
@@ -237,9 +240,13 @@ export class CityRail {
   }
   /** the driven train's heading (deg, clockwise from north) */
   get heading(): number { const t = this.trains[this.driven]; if (!t) return 0; this.laid.atInto(t.way, t.q.s, this.p); return 90 - (this.p[2] * 180) / Math.PI; }
+  /** the driver's next view: the desk, from behind, cinematic */
+  nextView(): void { const h = this.hands; if (!h) return; this.outside.next(); h.sit(this.outside.mode === 0); if (this.outside.mode) this.say(SEEN[this.outside.mode], 1.5); }
+  /** train `i` from outside, for somebody in it; false: it is not there */
+  seenFrom(i: number, dt: number, camera: THREE.PerspectiveCamera): boolean { const t = this.trains[i], back = t && (t.v < -0.1 || (Math.abs(t.v) <= 0.1 && t.q.way < 0)); if (!t || !this.carOf(i, back ? 1 : 0, this.m)) return false; this.outside.step(dt, camera, this.m, Math.abs(t.v)); return true; }
   get seated(): boolean { return !!this.hands?.seated; }
   /** the driver gets up and out: the train stands where it is till nobody is near, then goes back to its timetable */
-  leave(): void { this.hands?.dispose(); this.hands = null; this.leftAt = performance.now(); if (this.drive && !this.trains[this.driven]?.q.off) this.drive.set(CTL.power, -1); }
+  leave(): void { this.outside.to(0); this.hands?.dispose(); this.hands = null; this.leftAt = performance.now(); if (this.drive && !this.trains[this.driven]?.q.off) this.drive.set(CTL.power, -1); }
   /** back to its timetable */
   free(): void { const t = this.trains[this.driven]; this.hands?.dispose(); this.hands = null; this.off?.back(); if (t) t.q.off = null; this.lastOff = 0; this.driven = -1; this.leftAt = 0; this.times.hold(-1, 0, 0); this.held?.(-1, 0, 0); this.lineOfDesk = ''; }
   /** told where the driven train is, for the streets' crossings (src/npc/life.ts); -1: all on their timetable */
@@ -254,10 +261,8 @@ export class CityRail {
     const o = d.off(); if (o && !this.lastOff && off.start(P.carAt(q, 0, this.railAt, -1, this.m), P.carAt(q, 1, this.railAt, -1, this.n), d, this.laid.at(t.line, q.s)[3])) { q.off = off.cars; this.lastOff = o; this.say(OFF[o] ?? 'Off the rails', 5); }
     off.step(dt, d, this.o.night(), camera.position); if (!q.off) q.s = d.place(); t.v = d.velocity(); q.doors.set(floats(d.doors_ptr(), 16)); q.wipe = b[OUT.wiper]; q.lamps = b[OUT.live] > 0.5 && c[CTL.head] > 0; q.high = c[CTL.head] > 1.5; q.saloon = b[OUT.live] > 0.5 && c[CTL.saloon] > 0;
     const seat = P.carAt(q, q.cab ?? 0, this.railAt, -1, this.m);
-    if (this.hands?.seated) this.hands.update(dt, camera, seat);
-    else if (this.hands) { // (outside: the view goes with it)
-      if (q.off) this.off1.set(q.off[12], q.off[13], q.off[14]); else this.top(t, q.s, this.off1); this.off1.sub(this.before); if (this.off1.lengthSq() < 400) camera.position.add(this.off1);
-    }
+    // (the keys drive from outside as they do from the seat; the camera is the desk's only in it)
+    if (this.hands) { this.hands.update(dt, camera, seat); if (this.outside.mode) this.outside.step(dt, camera, seat, q.cab ? -t.v : t.v); }
     P.desk?.update(b, c, this.hands?.seated ? this.hands.under : -1, dt); if (this.sounds) { camera.updateMatrixWorld(); this.sounds.step(d, P.carAt(q, 0, this.railAt, -1, this.m), P.carAt(q, 1, this.railAt, -1, this.n), camera.matrixWorld, dt); }
     if ((this.heldT -= dt) <= 0) { this.heldT = 0.25; this.times.hold(this.driven, q.s, t.v); this.held?.(this.driven, q.s, t.v); }
   }

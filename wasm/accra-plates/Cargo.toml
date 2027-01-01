@@ -1,0 +1,9 @@
+[package]
+name = "accra-plates"
+version = "0.1.0"
+edition = "2021"
+description = "Live screens as a list of plates and letters: the train's desk and the jet's flight deck write with it, src/render/plates.ts draws it"
+license = "UNLICENSED"
+publish = false
+
+[dependencies]

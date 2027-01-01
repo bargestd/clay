@@ -1,0 +1,16 @@
+[package]
+name = "accra-flight"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight (wasm): how the regional jet flies: forces on its surfaces, its wheels, and the help over its controls"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+accra-cockpit = { path = "../accra-cockpit" }
+accra-cine = { path = "../accra-cine" }
+accra-plates = { path = "../accra-plates" }

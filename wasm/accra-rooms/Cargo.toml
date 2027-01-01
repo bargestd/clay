@@ -1,0 +1,7 @@
+[package]
+name = "accra-rooms"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight rooms: the mesh, the finishes and the plain shapes that every large building walked into is made of (the mall, the airport)"
+license = "UNLICENSED"
+publish = false

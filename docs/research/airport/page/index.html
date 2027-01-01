@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside the airport</title><link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}figure>img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#242424}figcaption{font-size:13px;color:#a6a6a6;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#a6a6a6;font-weight:500}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;text-align:left}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#plan{width:100%;display:block;background:#222;border-radius:10px;cursor:pointer}#room{min-height:4.6em;margin-top:10px}#room b{display:block;color:#e6e6e6}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 28px;margin:14px 0}.ctl label{display:grid;grid-template-columns:1fr auto;font-size:13px;color:#bdbdbd}.ctl input{grid-column:1/-1;width:100%;accent-color:#ececec}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block}.q p{margin:2px 0 0;font-size:14px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+</style></head><body><main>
+<h1>Inside the airport</h1>
+<p>You asked for Terminal 3's interior at AAA quality: every public area, and the whole passenger journey. The airport's operator turns out to have published its own floor plans, so most of this can be laid out from evidence. Click through the plan, try the passenger flow, then answer the seven questions at the end.</p>
+
+<h2>What is wrong today</h2>
+<p>Shot in the game on High, on 31 December. The outside was rebuilt in October; there is nothing behind it.</p>
+<div class="two">
+<figure><img src="img/today-inside.jpg" alt="A blank white box with bare brown earth for a floor"><figcaption>Inside the check-in hall today: a white box standing on bare earth</figcaption></figure>
+<figure><img src="img/ref-checkin.jpg" alt="The real check-in hall, bright, with white trusses, teal desks and patterned floor"><figcaption>The same hall in life: trusses, skylights, teal desks, patterned stone (<a href="https://commons.wikimedia.org/wiki/File:Embassy_Accra_Staff_Work_to_Assist_U.S._Citizens_Returning_Home.jpg">US State Department, 2020, public domain</a>)</figcaption></figure>
+<figure><img src="img/today-arrivals.jpg" alt="Arrivals level: columns standing on brown dirt, dark wall behind"><figcaption>The arrivals kerb today: columns on dirt, a black wall, no doors. A pole stands in the way</figcaption></figure>
+<figure><img src="img/ref-arrivals-kerb.jpg" alt="The real arrivals kerb under a concrete waffle deck with blue clad columns"><figcaption>In life: a deep concrete waffle deck, blue panelled columns, steps, planters, trolleys (<a href="https://commons.wikimedia.org/wiki/File:Kotoka_Airport.jpg">Kwasi Rex, 2026, CC BY-SA 4.0</a>)</figcaption></figure>
+<figure><img src="img/today-kerb.jpg" alt="Departures doors: a row of flat dark panels"><figcaption>The departures front today: dark panels, no doors to go in by</figcaption></figure>
+<figure><img src="img/ref-gate.jpg" alt="Gate C3 with gold lit letters on a black angled wall and a white podium"><figcaption>A real gate: gold letters on black, a lit podium, a floor scale (<a href="https://commons.wikimedia.org/wiki/File:Zoomlion_disinfects_Kotoka_International_Airport_6.jpg">Zoomlion Ghana, 2021, CC BY-SA 4.0</a>)</figcaption></figure></div>
+
+<h2>The plan</h2>
+<p>Traced from the operator's <a href="https://www.gacl.com.gh/wp-content/uploads/2019/02/Travel-Flight-Information-Guide.pdf">passenger guide</a> into the building already in the game. The departures floor lands within a metre at the front; the arrivals floor fits to about 2 m. The apron is at the top. Click a room.</p>
+<div class="bar" id="floors" role="group" aria-label="Floor"></div>
+<canvas id="plan" role="img" aria-label="Floor plan of Terminal 3; the rooms are also listed as buttons below"></canvas>
+<div id="room" role="status"></div><div class="bar" id="list" role="group" aria-label="Rooms"></div>
+
+<h2>Try the passengers</h2>
+<p>Each dot is a passenger on the departures floor, from the kerb to a gate. Close some desks and watch where the queue forms. The terminal is built for <a href="https://www.airport-technology.com/projects/terminal-3-kotoka-international-airport-accra/">5 million passengers a year</a>, and the guide says 1,250 an hour; half of those leaving is 625. How long each desk takes is my guess, not a measurement. This is how the game's queues would work: the flights cause them.</p>
+<div class="bar" id="runs"></div><div class="ctl" id="ctl"></div><div class="wrap"><table><thead><tr><th>Stage</th><th>Waiting now</th><th>Average wait, last 15 minutes</th><th>Can serve</th></tr></thead><tbody id="stages"></tbody></table></div>
+
+<h2>What the sources say</h2>
+<div class="wrap"><table><tr><th>Question</th><th>Finding</th><th>For us</th></tr>
+<tr><td>What is in it?</td><td><a href="https://www.gacl.com.gh/wp-content/uploads/2019/02/Travel-Flight-Information-Guide.pdf">56 check-in desks in three groups, 10 self-service machines, 26 exit counters, 8 security lanes, 6 bridge gates, 24 arrivals counters, 4 belts, 22 ticket booths</a></td><td>Built to those counts</td></tr>
+<tr><td>What makes it look like Accra's and no other?</td><td>Teal wedge desks, triangle panels, grey bands in cream stone, perforated blue balustrades over timber, gold gate letters</td><td>These are modelled first and best</td></tr>
+<tr><td>How big are the parts?</td><td><a href="https://www.fd.cvut.cz/projects/k621x1ml/dokumenty/Airport-Passenger-Terminal-Planning-and-Design-vol-2.pdf">American planning guide</a>: queue lanes 1.4 to 1.8 m, a pair of security lanes 7.6 by 18 m, gate lounges 9 m deep, 11 to 12 m between belts</td><td>Sizes where no photo gives them</td></tr>
+<tr><td>How do big games fill a hall?</td><td>Hitman (2016) ran <a href="https://gamedeveloper.com/design/the-ai-of-hitman-2016-">over 1,000 cheap people with about 300 full ones</a></td><td>Full people near you, simple ones beyond, a cap on each preset</td></tr>
+<tr><td>What do players remember of a game airport?</td><td><a href="https://www.thegamer.com/max-payne-3-airport-level/">Riding the luggage belts</a> in Max Payne 3 (seen in a search result only)</td><td>Belts and escalators that really carry you and your bags</td></tr>
+<tr><td>What slows airport games down?</td><td>Airport CEO's players blamed <a href="https://forum.apoglabs.com/t/airport-ceo-extreme-lag-fps-drops-solved/14579?page=2">everyone asking for a route at once</a> (a forum, search result only)</td><td>Nobody searches: the way to each place is worked out once and shared</td></tr></table></div>
+<p style="margin-top:12px">Openings between rooms, baked light, shop levels, crowds, sound and parody names were researched for the mall four days ago and are used from there.</p>
+
+<h2>What I would build</h2>
+<div class="wrap"><table><tr><th>Decision</th><th>Why</th><th>Turned down</th></tr>
+<tr><td>Rooms from the operator's plan, laid out in Rust from a table</td><td>Best evidence, and every part stays editable</td><td>One modelled block</td></tr>
+<tr><td>The mall's openings, baked light, glass, shops and lift moved to where both buildings use them</td><td>Your rules: reuse, and build it into the core</td><td>A copy for the airport</td></tr>
+<tr><td>One timetable drives the boards, queues, staff, belts and gates</td><td>The hall fills before a flight and empties after it</td><td>People wandering at random</td></tr>
+<tr><td>The front and the pier get clear glass, with the kerb and the apron beyond</td><td>The gates are about the view</td><td>Today's black glass</td></tr>
+<tr><td>Stone, steel, timber and glass as real materials: polish that reflects the skylights, joints, scuffs along the trolley routes</td><td>A big clean hall looks like plastic without them</td><td>Flat colours</td></tr>
+<tr><td>The check-in hall finished to final quality first, and shown to you</td><td>It sets the level for the rest</td><td>Everything half done at once</td></tr>
+<tr><td>It starts in <code>playground/airport.html</code></td><td>Your rule</td><td>Straight into the city</td></tr></table></div>
+<p style="margin-top:16px"><b>Used again:</b> shop fittings, food court, bank counters, cash machines, rope barriers, lift, doors and sounds from the mall; ticket machine, gates, clerks, boarding, toilets and seats from the station; Adam for every person; our plants and signs.</p>
+<p><b>Models that would help, if you have them:</b> an airliner, suitcases and bags, a luggage trolley, an X-ray lane, an escalator, gate seats. I found none by name in the project or on your drive. The belts, desks and booths I can make here.</p>
+
+<h2>What it costs</h2>
+<p>These are limits I am setting, not measurements. Each is timed in the playground before it goes near the game.</p>
+<div class="wrap"><table><tr><th></th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr>
+<tr><td>Whole frame, the project's own gate</td><td>3.0 ms</td><td>6.5 ms</td><td>7.0 ms</td><td>14.0 ms</td></tr>
+<tr><td>People drawn, full and simple</td><td>10 and 30</td><td>20 and 80</td><td>40 and 200</td><td>40 and 400</td></tr>
+<tr><td>Draws for the building</td><td>120</td><td>200</td><td>350</td><td>450</td></tr>
+<tr><td>Light</td><td>Baked</td><td>Baked</td><td>Baked, live sun through the skylights</td><td>The same, sharper</td></tr>
+<tr><td>Floor</td><td>Plain polish</td><td>Shine from a saved picture of the room</td><td>The same, with joints and scuffs in depth</td><td>The same, sharper</td></tr>
+<tr><td>Bags on belts</td><td>20</td><td>40</td><td>80</td><td>120</td></tr></table></div>
+<p style="margin-top:12px"><b>The risk is High.</b> The city already misses High's 7 ms at street level (10.5 ms on 31 December). The mall could leave the city undrawn from inside; the gates cannot, because they look out on it. The apron is open ground, which helps, and rooms with no view out will leave the city undrawn.</p>
+
+<h2>Your calls</h2>
+<p>The first choice in each is my recommendation.</p>
+<div id="qs"></div><div class="bar"><button id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+
+<h2>Less certain</h2>
+<p>No section was found, so floor heights are read from photographs and may be out by 1 to 3 m. No plan was found of the food court or the lounges; one photo shows the food court behind the glass over passport control. No free photo was found of the security lanes or the lounges, so those would be a good likeness. If you have flown from there, your own photos of them would settle it. The 2026 building works round the terminal are left out. The reports, with a link for each claim, are in <code>docs/research/airport/reports</code>.</p>
+</main>
+<script src="rooms.js"></script><script src="flow.js"></script>
+<script>
+const $=(i)=>document.getElementById(i),el=(t,p={})=>Object.assign(document.createElement(t),p),press=(b,on)=>b.setAttribute('aria-pressed',!!on);
+const INFO={
+ departures:{prescreen:['Pre-screening','A first check of ticket and bags at the doors, three ways in','#5fae5f'],checkin:['Check-in hall','56 desks in three groups, 10 self-service machines, baggage wrapping, a clinic, cash machines. White trusses and four skylights overhead','#d99a4e'],ticketing:['Ticket booths','22 booths at the two ends. You buy a ticket here or at a machine','#d9713c'],passport:['Passport control','26 counters, 10 document checks and 4 e-gates. The food court looks down over it','#a874a4'],screening:['Security','8 lanes: trays, X-ray, metal detector','#d47f80'],duty:['Duty free','The shop everybody walks past, between security and the glass','#7dbbd8'],retail:['Shops','Crafts, clothes, a pharmacy, a spa, cafes','#4f86bd'],gate:['Gates','C2 to C7 along 376 m of glass, each with a desk, a floor scale and beam seats, then the bridge','#9cc06f'],path:['The walk','A winding path under a bronze strip ceiling','#cfc557'],wash:['Toilets','Two blocks. The prayer rooms, baby room and play area are on this floor too, places not shown on the plan','#94704f']},
+ arrivals:{hall:['Arrivals hall','Where the stairs and escalators come down from the upper level','#a98bb8'],passport:['Immigration','24 counters and 4 e-gates in a hall two storeys high; the upper level looks down through blue perforated panels','#cf6262'],baggage:['Baggage hall','Four belts, trolleys, bright coved ceiling, teal triangle panels on the end wall','#9cc06f'],belt:['Belt','A sloped belt about 80 m round. Your bag comes out here','#3a3a3a'],duty:['Arrivals duty free','Two small shops between the belts','#7dbbd8'],customs:['Customs','Red and green channels','#5fae5f'],retail:['Shops','By the way out','#4f86bd'],lost:['Lost and found bags','A counter and shelves of cases nobody claimed','#d99a63'],greeters:['Meeters and greeters','Banks, phone shops, cafes, hotel desks, and the crowd holding name cards. Part of it is open, under the deck','#7d5aa6'],wash:['Toilets','','#94704f']}};
+let floor='departures',pick='checkin',running=true,fast=20;
+const rooms=()=>ROOMS.filter(r=>r.floor===floor);
+const cv=$('plan'),pad=10;let k=1;const X=s=>pad+(376-s)*k,Y=d=>pad+26-d*k; // apron up, north to the left, as the airport draws it
+const path=(g,q)=>{g.beginPath();for(const [s,d] of q.line)g.lineTo(X(s),Y(d));g.closePath()},within=(q,s,d)=>{let c=false;q.line.forEach((a,i)=>{const b=q.line.at(i-1);if((a[1]>d)!==(b[1]>d)&&s<(b[0]-a[0])*(d-a[1])/(b[1]-a[1])+a[0])c=!c});return c};
+function draw(){const W=cv.clientWidth,D=134;k=(W-2*pad)/376;const H=D*k+pad*2+26,r=Math.min(devicePixelRatio||1,2);if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r);cv.style.height=H+'px'}
+ const g=cv.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);g.fillStyle='#2e2e2e';
+ for(const [a,b,c,d] of [[0,376,-20,0],[125,257,-110,-19],[82,125,-99,-19],[257,312,-83,-19]])g.fillRect(X(b),Y(d),(b-a)*k,(d-c)*k);
+ for(const q of rooms()){const on=pick===q.room;g.globalAlpha=on?1:.62;g.fillStyle=INFO[floor][q.room][2];path(g,q);g.fill();if(on){g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke()}}g.globalAlpha=1;
+ g.fillStyle='#a6a6a6';g.font='12px Inter,system-ui';g.textAlign='center';g.fillText('Apron',W/2,pad+10);if(floor==='departures'){['C7','C6','C5','C4','C3','C2'].forEach((n,i)=>g.fillText(n,X(371-i*73.4),pad+22));g.fillText('Kerb',X(190),Y(-116))}
+ if(floor==='departures'){g.fillStyle='#fff';for(const p of Flow.people){g.beginPath();g.arc(X(p.s),Y(p.d),Math.max(1.1,.55*k),0,7);g.fill()}}}
+function show(){const i=INFO[floor][pick],a=rooms().filter(r=>r.room===pick);$('room').replaceChildren(el('b',{textContent:i[0]}),el('span',{textContent:`${i[1]?i[1]+'. ':''}${pick==='belt'?'Four of them.':`About ${a.reduce((s,r)=>s+r.m2,0).toLocaleString('en')} m² on the plan.`}`}));document.querySelectorAll('[data-room]').forEach(b=>press(b,b.dataset.room===pick))}
+function ui(){$('floors').replaceChildren(...[['departures','Departures, level 3'],['arrivals','Arrivals, level 1']].map(([f,n])=>{const b=el('button',{textContent:n,onclick(){floor=f;pick=f==='departures'?'checkin':'baggage';ui()}});press(b,f===floor);return b}));
+ $('list').replaceChildren(...Object.entries(INFO[floor]).map(([r,i])=>{const b=el('button',{textContent:i[0],onclick(){pick=r;show();draw()}});b.dataset.room=r;return b}));show();draw()}
+cv.onclick=e=>{const b=cv.getBoundingClientRect(),s=376-(e.clientX-b.left-pad)/k,d=-(e.clientY-b.top-pad-26)/k,h=rooms().filter(r=>within(r,s,d)).sort((a,c)=>a.m2-c.m2)[0];if(h){pick=h.room;show();draw()}};
+function runs(){$('runs').replaceChildren(...[[running?'Pause':'Run',()=>running=!running],...[5,20,60].map(v=>[`${v}× speed`,()=>fast=v,()=>fast===v]),['Start again',()=>Flow.reset()]].map(([n,f,on])=>{const b=el('button',{textContent:n,onclick(){f();if(floor!=='departures'){floor='departures';pick='checkin';ui()}runs()}});if(on)press(b,on());return b}))}
+for(const [t,max,get,set] of [['Passengers an hour',1250,()=>Flow.rate,v=>Flow.rate=v],['Check-in desks open',56,()=>Flow.open[0],v=>Flow.open[0]=v],['Passport counters open',26,()=>Flow.open[1],v=>Flow.open[1]=v],['Security lanes open',8,()=>Flow.open[2],v=>Flow.open[2]=v]]){const l=el('label'),v=el('span',{textContent:get()}),i=el('input',{type:'range',min:max===1250?50:1,max,step:max===1250?25:1,value:get()});i.oninput=()=>{set(+i.value);v.textContent=i.value};l.append(el('span',{textContent:t}),v,i);$('ctl').append(l)}
+function stages(){$('stages').replaceChildren(...Flow.say().map(s=>{const r=el('tr');r.append(el('td',{textContent:s.n}),el('td',{textContent:s.q}),el('td',{textContent:s.m<1?'under a minute':`${s.m.toFixed(0)} min`}),el('td',{textContent:`about ${s.limit} an hour`}));return r}))}
+let last=0,tick=0,seen=true;function frame(t){const dt=Math.min(.05,(t-last)/1000)*fast;last=t;if(seen&&running&&floor==='departures'){for(let q=0;q<dt;q+=.5)Flow.step(Math.min(.5,dt-q));draw();if(t-tick>500){tick=t;stages()}}requestAnimationFrame(frame)}
+for(let q=0;q<2400;q++)Flow.step(.75);
+new IntersectionObserver(()=>{const a=cv.getBoundingClientRect(),b=$('stages').getBoundingClientRect();seen=a.top<innerHeight+400&&b.bottom>-400},{threshold:[0,.5,1]}).observe(cv);addEventListener('scroll',()=>{const a=cv.getBoundingClientRect(),b=$('stages').getBoundingClientRect();seen=a.top<innerHeight&&b.bottom>0},{passive:true});
+addEventListener('resize',draw);ui();runs();stages();requestAnimationFrame(frame);
+const Q=[
+ ['name','What is it called?','The mall is Chale City Mall. The real airport went back to “Accra International” in February 2026.',['Chale City International Airport','Kotoka International Airport, its long-known name','Accra International Airport, its name now']],
+ ['planes','What stands at the gates?','The game has no aircraft yet. This needs a model from you, or I make one.',['Parked airliners first; landing and taking off as its own project later','Airliners that push back and taxi from the start','Empty stands for now']],
+ ['guns','You walk up to security with a weapon. What happens?','The game has police already.',['The alarm sounds, you may put it in a tray and go on; run and the police come','Straight to a police chase','Security ignores weapons']],
+ ['sneak','Can you get past without a ticket?','Doors marked for staff, and the belts behind the check-in desks.',['Yes, by staff doors and the belts, with police if you are seen','No, a ticket is the only way','Everyone may walk everywhere']],
+ ['busy','How busy is it?','Evenings are the rush for flights to Europe and America.',['It follows the flights: quiet mornings, packed evenings','Always busy','Always calm']],
+ ['wear','How worn does it look?','',['Used but cared for: scuffs, trolley marks, a few leaks on the ceiling','As new, on opening day','Tired and patched']],
+ ['lounge','Who gets into the business lounges?','Two on level 5.',['Business class tickets, or pay at the door','Anyone','Shut in the first build']]];
+const A={};
+for(const [id,t,w,os] of Q){const d=el('div',{className:'q'});d.append(el('b',{textContent:t}));if(w)d.append(el('p',{textContent:w}));const b=el('div',{className:'bar',role:'group',ariaLabel:t});os.forEach((o,i)=>{const x=el('button',{textContent:o,onclick(){A[id]=i;mark()}});x.dataset.q=id;x.dataset.o=i;b.append(x)});d.append(b);$('qs').append(d)}
+const say=()=>'The airport, my answers:\n'+Q.map(([id,t,,o])=>`- ${t} ${A[id]===undefined?'(not answered)':o[A[id]]}`).join('\n');
+function mark(){document.querySelectorAll('[data-q]').forEach(b=>press(b,A[b.dataset.q]===+b.dataset.o));$('out').textContent=say();$('copy').textContent='Copy my answers'}
+mark();$('out').textContent='';
+$('rec').onclick=()=>{Q.forEach(([id])=>A[id]=0);mark()};
+$('copy').onclick=async()=>{$('out').textContent=say();try{await navigator.clipboard.writeText(say());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+</script></body></html>

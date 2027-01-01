@@ -1,7 +1,8 @@
 //! What is eaten and where it is bought: the supermarket (kind 3: aisles of shelves, chillers round the walls, fruit, freezers, tills), the food counters
 //! (4: a counter, its kitchen behind, a menu over it, tables), the bottle shop (5), and the court's tables. Shelves are filled by the run, a shelf's width
 //! of one product in one copy (stock.rs).
-use super::{racks, finish::*, shops, wares::{dye, lump, pad, tube}, fit::{inside, ring, skin, Fit, Rng, Spot, OWN, X}, market, Mesh, stock::{self, Stock}, Unit, P, ROOM};
+use super::{racks, finish::*, shops, wares::{dye, lump, tube}, fit::{inside, ring, skin, Fit, Rng, Spot, OWN, X}, market, Mesh, stock::{self, Stock}, Unit, P, ROOM};
+pub(crate) use accra_rooms::{furniture, shape::{lid, turned}};
 use std::f32::consts::PI;
 
 pub const CHAIR: usize = 6; pub const TABLE: usize = 7; pub const CUP: usize = 8; pub const BURGER: usize = 9; pub const PIZZA: usize = 10; pub const BUCKET: usize = 11; pub const PASTRY: usize = 12; pub const PLATE: usize = 13; pub const CHOC: usize = 14;
@@ -9,23 +10,13 @@ pub const CHAIR: usize = 6; pub const TABLE: usize = 7; pub const CUP: usize = 8
 /// the pack's meshes, as pieces
 const OF: usize = stock::FIRST_MESH;
 const PALE: [u8; 3] = [246, 244, 236]; const STEEL: [u8; 3] = [176, 178, 182]; const DARK: [u8; 3] = [34, 34, 38];
-/// a turned thing: rings from the top down (height, radius), its colour
-pub(crate) fn turned(m: &mut Mesh, c: P, prof: &[(f32, f32)], n: usize, col: [u8; 3], f: u8) { let r: Vec<Vec<P>> = prof.iter().map(|q| ring([c[0], c[1], c[2] + q.0], q.1, q.1, n, 0.0, 0.0)).collect(); skin(m, &r, col, f); }
-pub(crate) fn lid(m: &mut Mesh, c: P, r: f32, n: usize, col: [u8; 3], f: u8) { let q = ring(c, r, r, n, 0.0, 0.0); for i in 1..n - 1 { m.tri(q[0], q[i], q[i + 1], col, f); } }
 pub fn piece(k: usize, far: bool) -> Mesh {
     let mut m = Mesh::default();
     let n = if far { 5 } else { 10 };
     match k {
         // timber legs and a bent back, a padded seat
-        CHAIR => {
-            let oak = [150, 108, 70]; for (x, y) in [(-0.19f32, -0.2f32), (0.19, -0.2), (0.18, 0.18), (-0.18, 0.18)] { if far { m.block([x, y, 0.0], X, 0.03, 0.03, if y < 0.0 { 0.8 } else { 0.43 }, oak, WOOD); } else { let top = if y < 0.0 { [x * 0.98, y - 0.03, 0.82] } else { [x, y, 0.43] }; tube(&mut m, &[top, [x, y, 0.43], [x * 1.08, y * 1.1, 0.0]], &[0.013, 0.018, 0.011], 6, oak, WOOD); } }
-            m.block([0.0, -0.01, 0.4], X, 0.4, 0.4, 0.035, oak, WOOD); if far { m.block([0.0, -0.01, 0.435], X, 0.42, 0.41, 0.045, OWN, LEATHER); m.block([0.0, -0.215, 0.62], X, 0.42, 0.022, 0.2, oak, WOOD); } else {
-                pad(&mut m, [0.0, -0.01, 0.43], [0.213, 0.208, 0.055], 0.03, 16, OWN);
-                let at = |i: usize, z: f32, o: f32| { let x = (i as f32 / 6.0 - 0.5) * 0.43; [x, -0.245 + x * x * 0.75 + o - (z - 0.6) * 0.12, z] };
-                for i in 0..6 { m.quad([at(i, 0.6, 0.012), at(i + 1, 0.6, 0.012), at(i + 1, 0.83, 0.012), at(i, 0.83, 0.012)].map(|p| p), oak, SATIN); m.quad([at(i + 1, 0.6, -0.006), at(i, 0.6, -0.006), at(i, 0.83, -0.006), at(i + 1, 0.83, -0.006)], oak, SATIN); m.quad([at(i, 0.83, 0.012), at(i + 1, 0.83, 0.012), at(i + 1, 0.83, -0.006), at(i, 0.83, -0.006)], oak, SATIN); m.quad([at(i, 0.6, -0.006), at(i + 1, 0.6, -0.006), at(i + 1, 0.6, 0.012), at(i, 0.6, 0.012)], oak, SATIN); }
-            }
-        }
-        TABLE => { turned(&mut m, [0.0; 3], &[(0.75, 0.38), (0.72, 0.38)], if far { 8 } else { 20 }, [120, 84, 56], WOOD); lid(&mut m, [0.0, 0.0, 0.75], 0.38, if far { 8 } else { 20 }, OWN, GLOSS); turned(&mut m, [0.0; 3], &[(0.72, 0.03), (0.03, 0.03), (0.02, 0.24), (0.0, 0.24)], n, [60, 60, 64], METAL); }
+        CHAIR => furniture::chair(&mut m, far, OWN),
+        TABLE => furniture::table(&mut m, far, OWN),
         CUP => { turned(&mut m, [0.0; 3], &[(0.14, 0.042), (0.0, 0.03)], n, OWN, GLOSS); turned(&mut m, [0.0; 3], &[(0.15, 0.036), (0.146, 0.045), (0.136, 0.045)], n, PALE, GLOSS); lid(&mut m, [0.0, 0.0, 0.15], 0.036, n, PALE, GLOSS); if !far { m.block([0.012, 0.0, 0.14], X, 0.006, 0.006, 0.08, [220, 60, 60], GLOSS); turned(&mut m, [0.0; 3], &[(0.1, 0.0397), (0.055, 0.0365)], n, PALE, LABEL); } }
         // in its paper: a toasted bun, lettuce with a ruffled edge, a thick patty, cheese hanging at its corners, tomato
         BURGER => {

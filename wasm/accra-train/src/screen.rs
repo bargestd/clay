@@ -1,49 +1,29 @@
 //! What the desk's four screens show: a list of plates and letters made from the driving's block, a few times a second, drawn by the page into one
-//! picture (src/rail/pesaDesk.ts). Sixteen numbers each: middle, size, (cos, sin) of its turn, corner's round, unused, the letter's cell (none: plain), colour.
+//! picture (src/rail/pesaDesk.ts). How a plate and a letter are written: accra-plates.
 //! The layouts are ours: no picture of a Link's screens in service was found but the round speed dial of SA139-002.
 use crate::drive::{ctl, lamp, out, TOP};
-type C = [f32; 4];
+use accra_plates::{Pen, Txt, C};
 const INK: C = [0.90, 0.94, 0.97, 1.0]; const DIM: C = [0.50, 0.57, 0.63, 1.0]; const LINE: C = [0.20, 0.25, 0.29, 1.0]; const BACK: C = [0.018, 0.026, 0.034, 1.0]; const PLATE: C = [0.045, 0.062, 0.078, 1.0];
 const RED: C = [0.95, 0.20, 0.14, 1.0]; const AMBER: C = [0.98, 0.66, 0.10, 1.0]; const GREEN: C = [0.20, 0.80, 0.42, 1.0]; const BLUE: C = [0.25, 0.62, 0.98, 1.0];
 /// each screen's place in the picture (left, top, width, height), of 1920 by 640
 pub const AT: [[f32; 4]; 4] = [[0.0, 484.0, 480.0, 156.0], [0.0, 0.0, 640.0, 480.0], [640.0, 0.0, 640.0, 480.0], [1280.0, 0.0, 640.0, 480.0]];
 pub const LOCKS: [&str; 11] = ["", "SWITCH THE DESK ON", "START THE ENGINES", "VIGILANCE BRAKE: STAND, FULL BRAKE, ACKNOWLEDGE", "EMERGENCY BRAKE", "DOORS NOT SHUT", "PARKING BRAKE IS ON", "SET THE DIRECTION", "BRAKE PIPE FILLING", "AIR PRESSURE LOW", "OFF THE RAILS"];
 
-/// letters without the allocator
-struct Txt { b: [u8; 64], n: usize }
-impl Txt {
-    fn new() -> Txt { Txt { b: [0; 64], n: 0 } }
-    fn s(mut self, t: &[u8]) -> Txt { for &c in t { if self.n < 64 { self.b[self.n] = c; self.n += 1; } } self }
-    fn n(mut self, v: f32, dec: u32) -> Txt { let k = 10u32.pow(dec); let q = (v.abs() * k as f32 + 0.5) as u32; if v < 0.0 && q > 0 { self = self.s(b"-"); } let mut d = [0u8; 10]; let mut i = 0; let mut x = q; while i <= dec as usize || x > 0 { d[i] = b'0' + (x % 10) as u8; x /= 10; i += 1; } for j in (0..i).rev() { if dec > 0 && j + 1 == dec as usize { self = self.s(b"."); } self = self.s(&[d[j]]); } self }
-    fn two(self, v: u32) -> Txt { self.s(&[b'0' + (v / 10 % 10) as u8, b'0' + (v % 10) as u8]) }
-    fn clock(self, t: f32, sec: bool) -> Txt { let q = t.max(0.0) as u32; let a = self.two(q / 3600 % 24).s(b":").two(q / 60 % 60); if sec { a.s(b":").two(q % 60) } else { a } }
-    fn far(self, m: f32) -> Txt { if m < 1000.0 { self.n((m / 10.0).round() * 10.0, 0).s(b" m") } else { self.n(m / 1000.0, 1).s(b" km") } }
-}
-pub struct Screens { pub q: Vec<f32>, last: Vec<f32>, wide: [f32; 96], names: Vec<Vec<u8>>, o: [f32; 2] }
+pub struct Screens { pen: Pen, names: Vec<Vec<u8>> }
+impl std::ops::Deref for Screens { type Target = Pen; fn deref(&self) -> &Pen { &self.pen } }
+impl std::ops::DerefMut for Screens { fn deref_mut(&mut self) -> &mut Pen { &mut self.pen } }
 impl Screens {
     /// `wide`: how far each letter from the space on moves the pen, of its size; `names` the stops'
-    pub fn new(wide: &[f32], names: Vec<Vec<u8>>) -> Screens { let mut w = [0.5; 96]; for (a, b) in w.iter_mut().zip(wide) { *a = *b; } Screens { q: Vec::with_capacity(16 * 1400), last: Vec::with_capacity(16 * 1400), wide: w, names, o: [0.0; 2] } }
-    fn put(&mut self, x: f32, y: f32, w: f32, h: f32, turn: f32, round: f32, c: C) { let (s, k) = turn.sin_cos(); self.q.extend_from_slice(&[self.o[0] + x, self.o[1] + y, w, h, k, s, round, 0.0, 0.0, 0.0, 0.0, 0.0, c[0], c[1], c[2], c[3]]); }
-    /** a plate by its left top corner */ fn plate(&mut self, x: f32, y: f32, w: f32, h: f32, round: f32, c: C) { self.put(x + w * 0.5, y + h * 0.5, w, h, 0.0, round, c); }
-    fn len(&self, t: &[u8], size: f32) -> f32 { t.iter().map(|&c| self.wide[(c.max(32) - 32).min(95) as usize]).sum::<f32>() * size }
-    /** words, their middle height at y; `side` 0 from x on, 1 about x, 2 up to x */
-    fn say(&mut self, x: f32, y: f32, size: f32, side: u32, c: C, t: &[u8]) {
-        let mut x = x - self.len(t, size) * [0.0, 0.5, 1.0][side as usize];
-        for &l in t { let k = (l.max(32) - 32).min(95) as usize; let w = self.wide[k] * size;
-            // (a cell is 64 of the picture's points, the letter 48 high in it, its pen 8 in)
-            if k > 0 { let e = size * 64.0 / 48.0; let (u, v) = ((k % 32) as f32 * 8.0, 160.0 + (k / 32) as f32 * 8.0); self.q.extend_from_slice(&[self.o[0] + x + e * 0.5 - size * 8.0 / 48.0, self.o[1] + y, e, e, 1.0, 0.0, 0.0, 1.0, u / 256.0, v / 256.0, (u + 8.0) / 256.0, (v + 8.0) / 256.0, c[0], c[1], c[2], c[3]]); }
-            x += w; }
-    }
-    fn txt(&mut self, x: f32, y: f32, size: f32, side: u32, c: C, t: Txt) { let (b, n) = (t.b, t.n); self.say(x, y, size, side, c, &b[..n]); }
+    pub fn new(wide: &[f32], names: Vec<Vec<u8>>) -> Screens { Screens { pen: Pen::new(wide, 160.0, 256.0, 1400), names } }
     fn begin(&mut self, k: usize) { let a = AT[k]; self.o = [a[0], a[1]]; self.plate(0.0, 0.0, a[2], a[3], 0.0, BACK); }
 
     /// drawn again from the block; true when anything has changed since
     pub fn make(&mut self, b: &[f32], c: &[f32], stops: &[f32], due: &[f32]) -> bool {
-        std::mem::swap(&mut self.q, &mut self.last); self.q.clear();
-        if b[out::LIVE] < 0.5 { for k in 0..4 { self.o = [AT[k][0], AT[k][1]]; self.plate(0.0, 0.0, AT[k][2], AT[k][3], 0.0, [0.0, 0.0, 0.0, 1.0]); } return self.q != self.last; }
+        self.fresh();
+        if b[out::LIVE] < 0.5 { for k in 0..4 { self.o = [AT[k][0], AT[k][1]]; self.plate(0.0, 0.0, AT[k][2], AT[k][3], 0.0, [0.0, 0.0, 0.0, 1.0]); } return self.changed(); }
         let lamps = b[out::LAMPS] as u32; let quick = (b[out::CLOCK] * 2.0).fract() < 0.5;
         self.radio(b); self.table(b, stops, due); self.speed(b, c, lamps, quick); self.train(b, lamps, quick);
-        self.q != self.last
+        self.changed()
     }
     fn radio(&mut self, b: &[f32]) {
         self.begin(0); self.say(16.0, 34.0, 30.0, 0, GREEN, b"TRAIN RADIO"); self.txt(464.0, 34.0, 30.0, 2, INK, Txt::new().clock(b[out::CLOCK], true));

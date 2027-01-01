@@ -9,6 +9,7 @@ import type { GameKit } from '../game/kit';
 import { tableOf } from '../game/kit/tables';
 import { savesToo } from '../game/kit/saves';
 import { BTN } from '../game/shared';
+import { SEEN } from './trainView';
 import type { CityRail } from './city';
 import type { Station } from './station';
 
@@ -66,9 +67,10 @@ export class RailPlay {
 
   /** the buttons pressed, on their way to the physics: F is the railway's where it has a use for it */
   presses(bits: number): number {
+    if (bits & BTN.camera && this.riding) { const o = this.h.rail()!.outside; o.next(); this.h.tell(SEEN[o.mode] || 'Your seat', 1.5); bits &= ~BTN.camera; }
     if (!(bits & BTN.use)) return bits; const r = this.h.rail(); if (!r) return bits; r.stations.sounds?.wake();
     if (this.riding) { this.off(r); return bits & ~BTN.use; }
-    if (this.door >= 0) { r.aboard = this.door; this.door = -1; this.used = true; this.yaw = this.pitch = 0; this.next = ''; this.nextT = 0; this.told = ''; this.h.tell(this.ticket ? `Aboard, to ${cap(this.ticket)}. The mouse looks round; F gets off at a stop` : 'Aboard. The mouse looks round; F gets off at a stop', 6); return bits & ~BTN.use; }
+    if (this.door >= 0) { r.outside.to(0); r.aboard = this.door; this.door = -1; this.used = true; this.yaw = this.pitch = 0; this.next = ''; this.nextT = 0; this.told = ''; this.h.tell(this.ticket ? `Aboard, to ${cap(this.ticket)}. The mouse looks round; F gets off at a stop` : 'Aboard. The mouse looks round; F gets off at a stop', 6); return bits & ~BTN.use; }
     if (this.spot >= 0 && this.st) { this.open(this.st, this.st.spots[this.spot].what); this.told = ''; this.wait = 0.4; return bits & ~BTN.use; }
     return bits;
   }
@@ -90,11 +92,11 @@ export class RailPlay {
   /** aboard: the view from a seat by the window, the mouse turning it, and which stop comes next */
   private ride(r: CityRail, dt: number): void {
     const c = this.h.camera, t = r.trains[r.aboard]; if (!t || !r.carOf(r.aboard, 0, this.m)) { r.aboard = -1; return; }
-    this.p.set(7.6, 3.05, -0.1).applyMatrix4(this.m); this.to.set(Math.cos(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.sin(this.yaw) * Math.cos(this.pitch)).transformDirection(this.m).add(this.p); c.position.copy(this.p); c.up.set(0, 1, 0); c.lookAt(this.to); if (Math.abs(c.fov - 70) > 0.1) { c.fov = 70; c.updateProjectionMatrix(); } c.updateMatrixWorld();
+    if (!r.outside.mode || !r.seenFrom(r.aboard, dt, c)) { this.p.set(7.6, 3.05, -0.1).applyMatrix4(this.m); this.to.set(Math.cos(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.sin(this.yaw) * Math.cos(this.pitch)).transformDirection(this.m).add(this.p); c.position.copy(this.p); c.up.set(0, 1, 0); c.lookAt(this.to); if (Math.abs(c.fov - 70) > 0.1) { c.fov = 70; c.updateProjectionMatrix(); } c.updateMatrixWorld(); } else this.p.set(7.6, 3.05, -0.1).applyMatrix4(this.m);
     if ((this.nextT -= dt) > 0) return; this.nextT = 0.5; const open = r.doorOut(r.aboard, this.p); let say = '';
     if (open) say = `F: get off${open.name ? ` at ${cap(open.name)}` : ''}`; else if (Math.abs(t.v) > 1) { const q = r.nextStop(r.aboard); if (q) say = `Next stop: ${cap(q)}`; }
     if (say && say !== this.next) { this.next = say; this.h.tell(say, 6); }
   }
-  private off(r: CityRail): void { const w = r.trains[r.aboard].q.off, o = r.doorOut(r.aboard, this.p) ?? (w ? { heading: 0, name: '' } : null); if (o && w) this.p.set(w[12] + w[8] * 4, w[13] + 1.5, w[14] + w[10] * 4); if (!o) { this.h.tell('Wait until it stands at a stop with its doors open', 3); return; } /* (turned along the train: the camera behind them then stands beside it, not in it) */ this.h.down(this.p.x, this.p.y, this.p.z, o.heading + Math.PI / 2); this.next = ''; this.wait = 1; }
+  private off(r: CityRail): void { r.outside.to(0); const w = r.trains[r.aboard].q.off, o = r.doorOut(r.aboard, this.p) ?? (w ? { heading: 0, name: '' } : null); if (o && w) this.p.set(w[12] + w[8] * 4, w[13] + 1.5, w[14] + w[10] * 4); if (!o) { this.h.tell('Wait until it stands at a stop with its doors open', 3); return; } /* (turned along the train: the camera behind them then stands beside it, not in it) */ this.h.down(this.p.x, this.p.y, this.p.z, o.heading + Math.PI / 2); this.next = ''; this.wait = 1; }
 }
 const r_sounds = (r: CityRail | null) => r?.stations.sounds;

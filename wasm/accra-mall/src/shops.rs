@@ -104,6 +104,11 @@ fn of(kind: u8) -> Trade {
     }
 }
 
+/// whether a board was painted (src/mall/boards.json, whose keys are the boards' numbers)
+fn painted(id: usize) -> bool {
+    static ALL: std::sync::OnceLock<std::collections::HashSet<usize>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| include_str!("../../../src/mall/boards.json").split('"').filter_map(|k| k.parse().ok()).collect()).contains(&id)
+}
 pub(crate) struct Kit<'a> { pub u: &'a Unit, pub st: &'a Stock, pub f: Fit, pub m: Mesh, pub r: Rng, taken: Vec<[f32; 3]>, wood: C, fin: u8, back: C, back_f: u8, tints: &'static [C], door: [f32; 2], along: [f32; 2], into: [f32; 2], beds: usize, seed: usize }
 impl<'a> Kit<'a> {
     pub fn new(u: &'a Unit, st: &'a Stock, seed: u32) -> Kit<'a> {
@@ -124,7 +129,9 @@ impl<'a> Kit<'a> {
     fn tint(&mut self) -> C { let t = self.tints; self.r.of(t) }
     fn pair(&mut self, k: usize, s: &Spot, x: f32, y: f32, z: f32, turn: f32, c: C) { self.put(k, s, x, y, z, turn, 1.0, c); }
     /// a sign or a poster standing out from the wall by `y`, its middle at `z`
-    pub fn sign(&mut self, s: &Spot, x: f32, y: f32, z: f32, w: f32, h: f32, id: f32) { let q = s.at(x, y, z); self.f.boards.push([q[0], q[1], q[2], -s.d[0], -s.d[1], w, h, id]); }
+    /// the poster asked for, or the other one where a shop has only that; None: nothing was painted for it
+    pub fn bill(&self, id: f32) -> Option<f32> { [id, POSTER + POSTER_B - id].into_iter().find(|&b| painted(b as usize + self.u.word)) }
+    pub fn sign(&mut self, s: &Spot, x: f32, y: f32, z: f32, w: f32, h: f32, id: f32) { let id = if id == POSTER || id == POSTER_B { let Some(b) = self.bill(id) else { return; }; b } else { id }; let q = s.at(x, y, z); self.f.boards.push([q[0], q[1], q[2], -s.d[0], -s.d[1], w, h, id]); }
     /// a strip with words over a bay, on its own board
     fn head(&mut self, s: &Spot, w: f32, y: f32, z: f32) { let id = if self.r.f() < 0.5 { HEAD } else { HEAD_B }; let w = (w - 0.1).min(1.5); self.b(s, 0.0, y - 0.012, z - w / 16.0 - 0.012, w + 0.03, 0.02, w / 8.0 + 0.024, DARK, SATIN); self.sign(s, 0.0, y, z, w, w / 8.0, id); }
     /// a pane, seen from both sides
@@ -176,7 +183,7 @@ impl<'a> Kit<'a> {
             Bay::Bags => self.shelved(s, w, 0.38, 2.24, 4, |t, z, _, l| { let n = ((w - 0.1) / 0.38) as i32; for i in 0..n { let c = t.tint(); let turn = (t.r.f() - 0.5) * 0.3; if l == 0 { let k = t.r.of(&[PUMP, PUMP, SLIDE]); let c = shoe(k, &mut t.r); t.pair(k, s, (i as f32 - (n - 1) as f32 * 0.5) * 0.38, 0.2, z, 0.5, c); } else { let q = 1.0 + t.r.f() * 0.2; t.put(BAG, s, (i as f32 - (n - 1) as f32 * 0.5) * 0.38, 0.2, z, turn, q, c); } } }),
             Bay::Pictures => { let (c, f) = (self.back, PAINT); self.b(s, 0.0, 0.01, 0.0, w, 0.02, 2.5, c, f); let n = (w / 0.7).max(1.0) as i32; for (z, q) in [(1.92f32, 1.0f32), (1.08, 0.78)] { for i in 0..n { let c = self.r.of(&BOLD); let e = self.r.of(&EARTH); let c = if self.r.f() < 0.5 { c } else { e }; let j = (self.r.f() * 200.0) as u8; self.put(FRAME, s, (i as f32 - (n - 1) as f32 * 0.5) * 0.68, 0.02, z, 0.0, q, [c[0], c[1] ^ (j & 7), c[2] ^ (j >> 4)]); } } let (c, f) = (self.wood, self.fin); self.b(s, 0.0, 0.18, 0.0, w - 0.04, 0.34, 0.52, c, f); let k = self.r.of(&[VASE, BASKET_W]); let t = self.tint(); let t = dyed(k, t, &mut self.r); self.put(k, s, 0.0, 0.18, 0.52, 0.0, 0.8, t); }
             Bay::Mirror => { let (bc, wc, wf) = (self.back, self.wood, self.fin); self.b(s, 0.0, 0.01, 0.0, w, 0.02, 2.5, bc, PAINT); let q = (w - 0.16).min(0.9); self.b(s, 0.0, 0.03, 0.16, q + 0.08, 0.03, 2.08, wc, wf); self.b(s, 0.0, 0.048, 0.2, q, 0.01, 2.0, [196, 206, 208], MIRROR); for (x, z, w, h) in [(0.0, 0.2, q, 0.022), (0.0, 2.178, q, 0.022), (q * 0.5 - 0.011, 0.2, 0.022, 2.0), (0.011 - q * 0.5, 0.2, 0.022, 2.0f32)] { self.b(s, x, 0.0545, z, w, 0.003, h, [140, 150, 153], MIRROR); } for x in [-0.5f32, 0.5] { self.b(s, x * (q + 0.02), 0.05, 0.2, 0.014, 0.014, 2.0, WARM, LAMP); } }
-            Bay::Poster => { let (c, wc, wf) = (self.back, self.wood, self.fin); self.b(s, 0.0, 0.012, 0.0, w, 0.024, 2.5, c, PAINT); let q = (w - 0.12).min(1.08); self.b(s, 0.0, 0.035, 1.42 - q * 0.667 - 0.03, q + 0.06, 0.04, q * 1.333 + 0.06, DARK, SATIN); let id = if self.r.f() < 0.5 { POSTER } else { POSTER_B }; self.sign(s, 0.0, 0.058, 1.42, q, q * 1.333, id); self.b(s, 0.0, 0.16, 0.0, w - 0.04, 0.3, 0.45, wc, wf); }
+            Bay::Poster => { let (c, wc, wf) = (self.back, self.wood, self.fin); self.b(s, 0.0, 0.012, 0.0, w, 0.024, 2.5, c, PAINT); let q = (w - 0.12).min(1.08); let id = if self.r.f() < 0.5 { POSTER } else { POSTER_B }; if self.bill(id).is_some() { self.b(s, 0.0, 0.035, 1.42 - q * 0.667 - 0.03, q + 0.06, 0.04, q * 1.333 + 0.06, DARK, SATIN); self.sign(s, 0.0, 0.058, 1.42, q, q * 1.333, id); } self.b(s, 0.0, 0.16, 0.0, w - 0.04, 0.3, 0.45, wc, wf); }
             Bay::Screens => { let (c, wc, wf) = (self.back, self.wood, self.fin); self.b(s, 0.0, 0.02, 0.0, w, 0.04, 2.5, c, PAINT); for (z, k) in [(1.72f32, 1.0f32), (0.98, 1.0)] { let q = (w - 0.08) * k; self.b(s, 0.0, 0.065, z, q, 0.05, q * 0.6, [14, 14, 16], GLOSS); let c = [(self.r.f() * 255.0) as u8, (self.r.f() * 255.0) as u8, 128]; st.thing(&mut self.f, s, stock::PANEL, 0.0, 0.0925, z + 0.022, 0.0, q - 0.044, c); } self.b(s, 0.0, 0.2, 0.0, w - 0.03, 0.38, 0.5, wc, wf); self.b(s, 0.0, 0.36, 0.52, (w - 0.3).max(0.4), 0.08, 0.07, [20, 20, 22], SATIN); }
             // the large machines: 0 a fridge, 1 washers one on another, 2 a cooker under its hood
             Bay::White(v) => {
@@ -534,8 +541,11 @@ pub fn fit(u: &Unit, st: &Stock, kind: u8, seed: u32) -> Fit {
         for j in 0..n {
             let e = l * (j as f32 + 0.5) / n.max(1) as f32; if e > gap.0 - 0.5 && e < gap.1 + 0.5 { continue; }
             let s = Spot { o: [a[0] + d[0] * e - d[1] * 0.6, a[1] + d[1] * e + d[0] * 0.6, u.z], d: [-d[0], -d[1]] }; if inside(&u.ring, s.o[0], s.o[1]) < 0.4 { continue; }
-            if t.window.is_empty() || j % 3 == 2 { if kind == 23 || kind == 24 || kind == 26 || kind == 36 { continue; } let up = if u.look.kind == crate::front::TIMBER { 0.6 } else { 0.0 }; /* over the low wall of a timber front */ k.b(&s, 0.0, 0.1, 0.0, 0.66, 0.3, 0.1 + up, DARK, SATIN); k.b(&s, 0.0, 0.1, 0.1 + up, 0.9, 0.05, 1.26, DARK, SATIN); k.sign(&s, 0.0, 0.127, 0.73 + up, 0.86, 1.147, if j % 2 == 0 { POSTER } else { POSTER_B }); k.f.stop(&s, 0.0, 0.1, 0.9, 0.2); continue; }
-            let w = l / n as f32; k.b(&s, 0.0, 0.0, 0.0, w + 0.002, 0.8, 0.12, WHITE, SATIN); let ware = t.window[j % t.window.len()]; let c = k.tint(); let c = dyed(ware, c, &mut k.r); let turn = turned(ware, &mut k.r); let tall = SIZES[ware - wares::FIRST];
+            // (what is shown keeps off the shelves of the wall beside it: it moves along the glass until both its ends are clear)
+            let bill = t.window.is_empty() || j % 3 == 2; let free = |dx: f32| [-0.47f32, 0.47].iter().all(|x| { let p = s.at(dx + x, 0.0, 0.0); inside(&u.ring, p[0], p[1]) > 0.46 });
+            let off = (0..14).map(|q| (if q % 2 == 0 { 1.0 } else { -1.0 }) * ((q + 1) / 2) as f32 * 0.05).find(|&dx| free(dx)); if bill && off.is_none() { continue; } let off = off.unwrap_or(0.0);
+            if bill { let s = Spot { o: s.at(off, 0.0, 0.0), d: s.d }; if kind == 23 || kind == 24 || kind == 26 || kind == 36 || k.bill(POSTER).is_none() { continue; } let up = if u.look.kind == crate::front::TIMBER { 0.6 } else { 0.0 }; /* over the low wall of a timber front */ k.b(&s, 0.0, 0.1, 0.0, 0.66, 0.3, 0.1 + up, DARK, SATIN); k.b(&s, 0.0, 0.1, 0.1 + up, 0.9, 0.05, 1.26, DARK, SATIN); k.sign(&s, 0.0, 0.127, 0.73 + up, 0.86, 1.147, if j % 2 == 0 { POSTER } else { POSTER_B }); k.f.stop(&s, 0.0, 0.1, 0.9, 0.2); continue; }
+            let w = l / n as f32; k.b(&s, 0.0, 0.0, 0.0, w + 0.002, 0.8, 0.12, WHITE, SATIN); let s = Spot { o: s.at(off, 0.0, 0.0), d: s.d }; let ware = t.window[j % t.window.len()]; let c = k.tint(); let c = dyed(ware, c, &mut k.r); let turn = turned(ware, &mut k.r); let tall = SIZES[ware - wares::FIRST];
             if tall > 1.0 { k.put(ware, &s, 0.0, 0.0, 0.12, turn, 1.0, c); }
             else { for (x, h) in [(-0.24f32, 0.86f32), (0.24, 0.58)] { let (wc, wf) = (k.wood, k.fin); k.b(&s, x, 0.0, 0.12, 0.4, 0.4, h, if wf == WOOD { WHITE } else { wc }, SATIN); let c = k.tint(); let c = dyed(ware, c, &mut k.r); let (q, step) = if ware == CAMERA { (2, 0.18) } else if tall < 0.13 { (3, 0.12) } else { (1, 0.0) }; for e in 0..q { k.put(ware, &s, x + (e as f32 - (q - 1) as f32 * 0.5) * step, 0.0, 0.12 + h, turn, if tall < 0.13 && ware != CAMERA && ware != CAR { 1.2 } else { 1.0 }, c); } } }
             k.f.stop(&s, 0.0, 0.0, w.min(1.0), 0.7);

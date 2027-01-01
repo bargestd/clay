@@ -19,6 +19,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-airport"
+version = "0.1.0"
+dependencies = [
+ "accra-bounce",
+ "accra-cockpit",
+ "accra-flight",
+ "accra-rooms",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "accra-animals"
 version = "0.1.0"
 dependencies = [
@@ -55,12 +66,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-cine"
+version = "0.1.0"
+
+[[package]]
 name = "accra-clips"
 version = "0.1.0"
 dependencies = [
  "serde_json",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "accra-cockpit"
+version = "0.1.0"
 
 [[package]]
 name = "accra-core"
@@ -88,6 +107,16 @@ dependencies = [
 name = "accra-figure"
 version = "0.1.0"
 dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "accra-flight"
+version = "0.1.0"
+dependencies = [
+ "accra-cine",
+ "accra-cockpit",
+ "accra-plates",
  "wasm-bindgen",
 ]
 
@@ -182,6 +211,7 @@ dependencies = [
 name = "accra-mall"
 version = "0.1.0"
 dependencies = [
+ "accra-rooms",
  "wasm-bindgen",
 ]
 
@@ -220,11 +250,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-plates"
+version = "0.1.0"
+
+[[package]]
 name = "accra-rig"
 version = "0.1.0"
 dependencies = [
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "accra-rooms"
+version = "0.1.0"
 
 [[package]]
 name = "accra-sea"
@@ -310,7 +348,9 @@ name = "accra-train"
 version = "0.1.0"
 dependencies = [
  "accra-bounce",
+ "accra-cine",
  "accra-mall",
+ "accra-plates",
  "wasm-bindgen",
 ]
 

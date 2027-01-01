@@ -284,6 +284,39 @@ impl CabHands {
     /// what was last touched and how it stands, once ("" when nothing was)
     pub fn said(&mut self, d: &Driving) -> String { let c = std::mem::replace(&mut self.h.said, -1); if c < 0 { return String::new(); } let c = c as usize; let w = hands::Hands::word(c, d.d.c[c]); if w.is_empty() { desk::NAMES[c].into() } else { format!("{}: {w}", desk::NAMES[c]) } }
 }
+#[wasm_bindgen]
+extern "C" {
+    /// the page's own knowledge of the ground (and the roofs on it, where it has them)
+    pub type Heights;
+    /// how high it is at a place (east, north, m)
+    #[wasm_bindgen(method)]
+    fn at(this: &Heights, x: f64, y: f64) -> f64;
+}
+struct Lands<'a>(&'a Heights);
+impl accra_cine::World for Lands<'_> {
+    // (only heights are known: the line between the two is held against them at eight places; over one of them alone is a bridge it goes under, not a house)
+    fn clear(&self, a: [f64; 3], b: [f64; 3]) -> bool { (1..=8).filter(|&k| { let t = k as f64 / 8.0; let p = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t); self.0.at(p[0], -p[2]) > p[1] }).count() < 2 }
+    fn floor(&self, p: [f64; 3]) -> Option<f64> { let h = self.0.at(p[0], -p[2]); (h < p[1] + 1.0).then_some(h) }
+}
+/// A train seen from outside: from behind it, or by the cinematic camera (wasm/accra-cine). For its driver and for whoever rides in it
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct TrainView { chase: accra_cine::Chase, cine: accra_cine::Director, m: [f32; 17] }
+#[wasm_bindgen]
+impl TrainView {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> TrainView { TrainView::default() }
+    pub fn reset(&mut self) { self.chase.reset(); self.cine.reset(); }
+    /// its middle (three's), the way its driven end points, its speed that way (m/s), its whole length; `look`: the player's own turn, round and up. The camera's matrix goes to `view_ptr`, its field of view (degrees) after it
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(&mut self, film: bool, lands: &Heights, x: f64, y: f64, z: f64, dx: f64, dy: f64, dz: f64, speed: f64, long: f64, round: f64, up: f64, zoom: f64, dt: f64) {
+        let s = accra_cine::Subject { at: [x, y, z], way: [dx, dy, dz], vel: [dx * speed, dy * speed, dz * speed], half: long * 0.5, wide: 1.5, high: 3.9, air: false, reach: 260.0 };
+        let w = Lands(lands); let p = if film { self.cine.step(&s, &w, zoom, dt) } else { None }.unwrap_or_else(|| self.chase.step(&s, &w, [round, up], zoom, dt));
+        for (c, a) in p.axes().iter().enumerate() { for k in 0..3 { self.m[c * 4 + k] = a[k] as f32; } self.m[c * 4 + 3] = 0.0; } for k in 0..3 { self.m[12 + k] = p.eye[k] as f32; } self.m[15] = 1.0; self.m[16] = p.fov as f32;
+    }
+    pub fn view_ptr(&self) -> *const f32 { self.m.as_ptr() }
+    pub fn shot(&self) -> i32 { self.cine.shot().map_or(-1, |k| k as i32) }
+}
 /// the sounds that can be tried, then the kinds that have a level, a line each
 #[wasm_bindgen]
 pub fn sound_tests() -> String { sounds::TESTS.map(|t| t.0).join("\n") }

@@ -61,6 +61,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   bounce: ['wasm/accra-bounce', 'src/wasm/bounce', 'accra_bounce'],
   // Chale City Mall made from its plan (src/mall)
   mall: ['wasm/accra-mall', 'src/wasm/mall', 'accra_mall'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
+  // the airport's inside, Terminal 3 (src/airport)
+  airport: ['wasm/accra-airport', 'src/wasm/airport', 'accra_airport'],
   cracks: ['wasm/accra-cracks', 'src/wasm/cracks', 'accra_cracks'], trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
   rig: ['wasm/accra-rig', 'src/wasm/rig', 'accra_rig'], live: ['wasm/accra-live', 'src/wasm/live', 'accra_live'],
   hair: ['wasm/accra-hair', 'src/wasm/hair', 'accra_hair'],
@@ -98,6 +100,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
   // the railway: the ballast's loose stones, the Pesa Link's model and how it drives (docs/research/train)
   train: ['wasm/accra-train', 'src/wasm/train', 'accra_train'],
+  // how the regional jet flies (docs/research/flying): the playground's page, the game's worker later
+  flight: ['wasm/accra-flight', 'src/wasm/flight', 'accra_flight'],
   // the sea on the CPU: the wash, the waves' height, the waterline's table, the grid's blocks in view (the page), what
   // floats (place worker); its read.rs is every other crate's reader of where the water is
   sea: ['wasm/accra-sea', 'src/wasm/sea', 'accra_sea'],

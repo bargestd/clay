@@ -47,10 +47,31 @@ export class Mall {
         wasm.mall_ask_walls(this.__wbg_ptr, on);
     }
     /**
+     * The last shop is a branch of one of the mall's in another building (the airport's: src/mall/branch.ts): its floor, how high its front may go, whose lettering it has, which part of
+     * that building it is in. None of the mall is made then
+     * @param {number} z
+     * @param {number} tall
+     * @param {number} word
+     * @param {number} part
+     */
+    at_branch(z, tall, word, part) {
+        wasm.mall_at_branch(this.__wbg_ptr, z, tall, word, part);
+    }
+    /**
      * @returns {Float32Array}
      */
     boards() {
         const ret = wasm.mall_boards(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * what a walker meets of its shops: from, to, the floor it stands on (five numbers each)
+     * @returns {Float32Array}
+     */
+    branch_walls() {
+        const ret = wasm.mall_branch_walls(this.__wbg_ptr);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
@@ -976,6 +997,13 @@ export class Mall {
         var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
+    }
+    /**
+     * which parts of that building are looked into (a bit each), before `sight`
+     * @param {number} on
+     */
+    open_parts(on) {
+        wasm.mall_open_parts(this.__wbg_ptr, on);
     }
     /**
      * @returns {Uint8Array}

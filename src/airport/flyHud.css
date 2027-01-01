@@ -1,0 +1,12 @@
+.fly-hud[hidden] { display: none; }
+.fly-hud .cab-kmh b { min-width: 52px; }
+.fly-hud .cab-kmh [data-k="ft"] { min-width: 72px; }
+.fly-hud .cab-kmh span { min-width: 54px; }
+.fly-hud .cab-lever { width: 96px; }
+.fly-hud .cab-next { min-width: 64px; }
+.fly-hud .cab-row { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); gap: 12px; }
+.fly-hud .cab-row[hidden], .fly-hud .cab-say[hidden] { display: none; }
+
+/* the picture changes behind this: from the terminal to the outdoors and back */
+.fly-veil { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity 0.24s; pointer-events: none; z-index: 3; }
+.fly-veil.on { opacity: 1; }
