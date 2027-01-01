@@ -20,6 +20,10 @@ export interface Room { shut: number; size: number }
 const short = (v: unknown): string => (v instanceof V3 ? `${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)}`
   : typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(Math.abs(v) < 10 ? 3 : 1)) : Array.isArray(v) ? v.map((x) => (x as number).toFixed(1)).join(', ') : String(v));
 
+/** the player on the way somewhere (the full-screen map's "Take me there"): what they drive (-1: on foot), and where it or they stood: x, y, z, heading. `back`: there again, as
+ *  there was nowhere to stand where they wanted to go */
+interface Trip { id: number; named: boolean; slot: number; was: [number, number, number, number]; back?: boolean }
+
 export class Kit {
   private readonly areas = new Areas();
   private areaNames: string[] = [];
@@ -31,7 +35,7 @@ export class Kit {
   rays = 0;
   private toldShut = 0;
   /** a place or a saved game going in: the player held there until its ground is */
-  private going: { at: Place; state: SaveState | null; t: number; put: number } | null = null;
+  private going: { at: Place; state: SaveState | null; t: number; put: number; trip?: Trip } | null = null;
   /** and then in at the wheel, once they are on their feet */
   private enter: { slot: number; tries: number } | null = null;
   private readonly p = new V3();
@@ -39,13 +43,16 @@ export class Kit {
   constructor(private readonly g: Game, private readonly ctx: Ctx, private readonly graphs: Graphs, private readonly models: readonly string[],
     private readonly post: (m: GameResponse, t?: Transferable[]) => void, private readonly ready: () => boolean,
     /** the graphs' start has run: it puts the player somewhere, so a place asked for comes after it */
-    private readonly started: () => boolean) {}
+    private readonly started: () => boolean,
+    /** nothing solid is wanted round the player: they are off the city's ground, out at sea or past its edge */
+    private readonly bare: () => boolean) {}
 
   take(m: KitRequest, out: Float32Array | null): void {
     const g = this.g;
     switch (m.op) {
       case 'save': this.post({ type: 'kit', op: 'saved', id: m.id, state: this.save(out) }); break;
       case 'load': {
+        this.calledOff();
         const p = m.state.player;
         // (its own vehicles in place of what is here)
         g.exit_vehicle(true);
@@ -53,7 +60,15 @@ export class Kit {
         this.going = { at: p ?? { x: out?.[S.focusX] ?? 0, y: null, z: out?.[S.focusZ] ?? 0, heading: 0 }, state: m.state, t: 0, put: -1 };
         break;
       }
-      case 'place': this.going = { at: m.at, state: null, t: 0, put: -1 }; break;
+      case 'place': this.calledOff(); this.going = { at: m.at, state: null, t: 0, put: -1 }; break;
+      case 'trip': {
+        this.calledOff();
+        const slot = g.possessed(), was: Trip['was'] = [0, 0, 0, 0];
+        if (g.vehicle_pos(slot)) { was[0] = g.scratch(0); was[1] = g.scratch(1); was[2] = g.scratch(2); g.vehicle_motion(slot); was[3] = Math.PI / 2 - g.scratch(4); }
+        else { this.ctx.playerPosition(this.p); was[0] = this.p.x; was[1] = this.p.y; was[2] = this.p.z; was[3] = m.at.heading; }
+        this.going = { at: { ...m.at, y: null }, state: null, t: 0, put: -1, trip: { id: m.id, named: m.named, slot, was } };
+        break;
+      }
       case 'shapes': this.shapes = m.on ? { reach: m.reach, kinds: m.kinds, cap: m.cap } : null; this.shapeT = 1; break;
       case 'areas': this.areaNames = m.names; this.areas.set(m.data); break;
       case 'tables': setTables(m.tables); break;
@@ -125,12 +140,17 @@ export class Kit {
     const go = this.going!, g = this.g, at = go.at;
     go.t += dt;
     // (the ground there is asked for a quarter of a second after they are; ready() until then speaks of the place before)
-    const there = go.t > 0.6 && this.ready(), h = g.ground(at.x, at.z);
+    const there = go.t > 0.6 && (this.ready() || this.bare()), h = g.ground(at.x, at.z);
     if (!there && go.t < 60) {
-      if (go.t - go.put > 0.2 || go.put < 0) { go.put = go.t; g.player_spawn(at.x, at.y ?? (Number.isFinite(h) ? h : 30), at.z, at.heading); }
+      if (go.t - go.put > 0.2 || go.put < 0) {
+        go.put = go.t; const y = at.y ?? (Number.isFinite(h) ? h : 30);
+        // (at the wheel: it and they in it. What floats stays where it is)
+        if (!go.trip || !g.vehicle_put(go.trip.slot, at.x, y, at.z, at.heading)) { if (go.trip) go.trip.slot = -1; g.player_spawn(at.x, y, at.z, at.heading); }
+      }
       return;
     }
     this.going = null;
+    if (go.trip) { this.arrive(go.trip, at); return; }
     // (a floor higher than the ground is kept; under the ground, or none given: on it)
     // (a floor under a roof, where one is asked for: the ground there is the roof. As far down as a storey for a game saved in a lift; else within a metre: a
     // click on a building's wall is not a place inside it)
@@ -155,6 +175,26 @@ export class Kit {
     }
     this.post({ type: 'kit', op: 'loaded', missing });
   }
+
+  /** a trip's end, its ground in: the vehicle on the road by the place, or the player on foot where there is room (wasm/accra-phys arrive.rs) */
+  private arrive(trip: Trip, at: Place): void {
+    const g = this.g, { slot, was } = trip, s = (k: number): number => g.scratch(k); let by: 'foot' | 'vehicle' = 'foot';
+    if (trip.back) { if (slot < 0 || !g.vehicle_put(slot, ...was)) g.player_spawn(...was); this.post({ type: 'kit', op: 'arrived', id: trip.id, by: null }); return; }
+    if (slot >= 0 && g.vehicle_valid(slot)) {
+      if (g.arrive(at.x, at.z, at.heading, trip.named, true)) { by = 'vehicle'; g.vehicle_put(slot, s(0), s(1) + 0.05, s(2), s(3)); }
+    }
+    if (by === 'foot') {
+      // (past the edge of the city's ground: back to where they were)
+      if (!g.arrive(at.x, at.z, at.heading, trip.named, false)) { this.going = { at: { x: was[0], y: was[1], z: was[2], heading: was[3] }, state: null, t: 0, put: -1, trip: { ...trip, back: true } }; return; }
+      const x = s(0), y = s(1), z = s(2), h = s(3);
+      // (no road there for what they drive, the sea or the bush: it is left where it was, and they go on foot)
+      if (slot >= 0) g.vehicle_put(slot, ...was);
+      g.player_spawn(x, y + 0.02, z, h);
+    }
+    this.post({ type: 'kit', op: 'arrived', id: trip.id, by });
+  }
+  /** one taken somewhere else before they were there */
+  private calledOff(): void { const t = this.going?.trip; if (t) this.post({ type: 'kit', op: 'arrived', id: t.id, by: null }); }
 
   // ---- a graph watched as it runs
   private word: WatchWord | null = null;

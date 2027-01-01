@@ -160,6 +160,10 @@ export class CityJets {
     const o = this.stood[this.k], f = this.fly!; if (!f.still) { f.core.place(0.35, 3.3, 2.32, 0, 0); return; } this.keep(o); this.sounds?.hush(); f.on = f.walking = false; f.let(); this.hud!.show(false); this.h.camera.fov = this.fov; this.h.camera.updateProjectionMatrix();
     const [x, y] = this.spot(o, FOOT_AT[0], FOOT_AT[1]); this.k = -1; this.said = -1; this.h.hands(false); this.h.down(x, y, this.h.ground(x, y), o.way - Math.PI / 2);
   }
+  /** nobody in it any more */
+  private let(): void { const c = this.h.camera; this.sounds?.hush(); this.fly!.on = this.fly!.walking = false; this.fly!.let(); this.hud!.show(false); this.k = -1; c.fov = this.fov; c.updateProjectionMatrix(); this.h.hands(false); }
+  /** the player taken somewhere else, from the full-screen map: left where it stands, back at its stand if it was flying */
+  quit(): void { if (!this.aboard) return; const o = this.stood[this.k]; if (this.fly!.still) this.keep(o); else { [o.x, o.y] = o.home; o.way = o.faces; o.away = false; this.settle(o); } this.let(); }
   /** where it has been left */
   private keep(o: Stood): void { const e = o.plane.group.matrixWorld.elements; o.x = e[12]; o.y = -e[14]; o.z = e[13]; o.way = this.fly!.out[OUT.HEADING]; o.away = Math.hypot(o.x - o.home[0], o.y - o.home[1]) > 3; }
   /** something changed behind a short dark */
@@ -180,7 +184,7 @@ export class CityJets {
     const c = this.h.camera, d = Math.hypot(c.position.x - this.mid[0], -c.position.z - this.mid[1]), far = this.h.q.jets[0];
     { const on = this.aboard || this.off(c.position.x, -c.position.z) < far * 2; if (on && !this.asked) void this.runwayIn().catch((e: unknown) => console.error('the runway', e)); if (this.strip) { if (on !== this.stripOn) { this.stripOn = on; for (const o of this.strip) o.visible = on; } if (on) this.lamps!.update(this.h.sky().night, this.h.renderer.domElement.height); } }
     if (this.state === 'off') { if (d < far) void this.bring(); return; } if (this.state !== 'here') return;
-    if (this.aboard && !this.h.playing()) { const o = this.stood[this.k]; this.keep(o); this.fly!.on = this.fly!.walking = false; this.fly!.let(); this.hud!.show(false); this.k = -1; c.fov = this.fov; c.updateProjectionMatrix(); this.h.hands(false); }
+    if (this.aboard && !this.h.playing()) { this.keep(this.stood[this.k]); this.let(); }
     const f = this.fly!; if (this.aboard && !this.busy) this.ride(f, dt); else if (!this.aboard) this.ask(dt);
     // (the jets, 36 m long, from as far as they are fetched)
     const p = c.position, show = this.aboard || d < far * 1.15; if (show !== this.shown) { this.shown = show; this.seen(); } if (!show) return;

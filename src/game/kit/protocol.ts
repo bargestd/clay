@@ -34,6 +34,8 @@ export type KitRequest = { type: 'kit' } & (
   | { op: 'save'; id: number }
   | { op: 'load'; state: SaveState }
   | { op: 'place'; at: Place }
+  /** the player taken to a place of the city at once, in what they drive: to the road by it, where something is built there or it is a building's own middle (`named`) */
+  | { op: 'trip'; at: { x: number; z: number; heading: number }; named: boolean; id: number }
   | { op: 'shapes'; on: boolean; reach: number; kinds: number; cap: number }
   | { op: 'areas'; names: string[]; data: Float64Array }
   | { op: 'tables'; tables: TableFile[] }
@@ -60,6 +62,8 @@ export type KitResponse = { type: 'kit' } & (
   | { op: 'tunes'; id: number; values: Record<string, number> }
   | { op: 'watch'; word: WatchWord }
   | { op: 'spawned'; id: number; ok: boolean }
+  /** a trip is over: how they came; null: called off by another, or there was nowhere to stand and they are back where they were */
+  | { op: 'arrived'; id: number; by: 'foot' | 'vehicle' | null }
   /** how shut in the ear is (0 in the open .. 1), when it has changed: for the page's own sounds */
   | { op: 'room'; shut: number }
 );

@@ -1327,7 +1327,9 @@ async function main(): Promise<void> {
   labelsRef = labels;
   // the minimap (src/ui/minimap.ts; Quality.minimap): its canvas now, so the editor takes it into its view with the
   // others; its worker and data once the city is flyable. A frame it costs a few numbers into shared memory
-  const minimap = !harness && params.get('ui') !== '0'
+  // (the harness has neither, unless it is asked for them: `hud=1`, to look at them)
+  const hud = params.get('ui') !== '0' && (!harness || params.get('hud') === '1');
+  const minimap = hud
     ? Minimap.create(q, { dataRoot: DATA_ROOT, ground: manifest.files.ground, overview: manifest.files.overview }, params) : null;
   // the waypoint (src/ui/waypoint.ts): the minimap finds and draws the road route to it, follows the player along it and
   // says when they arrive; K marks the point aimed at (the mouse's, the screen's centre while the game holds the
@@ -1336,6 +1338,23 @@ async function main(): Promise<void> {
     waypoint.subscribe((w, why) => { if (why !== 'route') minimap.route(w); });
     minimap.onRoute = (r) => waypoint.routed(r);
     minimap.onArrive = () => waypoint.clear('arrived');
+    // (straight to a place picked on the full-screen map: the player, with the vehicle they drive, out of a train or a jet; the view itself while nobody plays. Not more than
+    // 15 s of it: the map shuts and the place comes in round them)
+    minimap.onCover = (on) => game?.kit.cover(on ? 'still' : null);
+    minimap.onGo = async (x, y, named) => {
+      const late = (ms: number): Promise<null> => new Promise((ok) => setTimeout(() => ok(null), ms));
+      if (rail?.hands) rail.leave();
+      if (rail && rail.aboard >= 0) { rail.outside.to(0); rail.aboard = -1; }
+      if (game?.running) {
+        game.kit.cover('going'); api.jets?.quit(); game.trainsNow(); const d = camera.getWorldDirection(new THREE.Vector3());
+        // (to its front door, where the place has one)
+        const door = named ? (await import('./services/map')).doorOf(x, y) : undefined, at = door ? { x: door[0], z: -door[1], heading: door[2] } : { x, z: -y, heading: Math.atan2(d.x, -d.z) };
+        const by = await Promise.race([game.kit.trip(at, named && !door), late(15000).then(() => 'late')]);
+        if (by === null) game.hud('There is nowhere to stand out there', 4);
+      } else { cam.cancelFlight(); cam.set(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, named ? 70 : 120, named ? 180 : 320)); }
+      // (and the buildings round there, for as long as a breath)
+      const t0 = performance.now(); await late(400); while (!streaming.idle(['buildings']) && performance.now() - t0 < 4000) await late(100);
+    };
   }
   const aim = { x: -1, y: -1 }, aimRay = new THREE.Raycaster(), aimNdc = new THREE.Vector2();
   canvas.addEventListener('pointermove', (e) => { aim.x = e.clientX; aim.y = e.clientY; }, { passive: true });

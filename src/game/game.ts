@@ -451,7 +451,8 @@ export class GameMode {
       // street detail's sidewalks, kerbs and furniture)
       const part = Math.floor(k / (1 << 24)), ci = (k % (1 << 24)) >> 12, cj = k & 4095;
       const p = this.packs.get(`${Math.floor(ci / per)},${Math.floor(cj / per)}`);
-      if (!p) continue;
+      // (no city there, the open sea: said so, or whoever waits for the ground round them waits for good: a game saved out at sea, a trip there from the map)
+      if (!p) { this.none(k, ci, cj); continue; }
       const file = part === 4 ? `s|${p.roads ?? ''}` : part === 1 ? `r|${p.roads ?? ''}` : part === 2 ? `d|${p.roads ?? ''}` : `b|${p.file}|${p.walls ?? ''}|veg/v_${ci >> 2}_${cj >> 2}.bin|${p.roads ?? ''}`;
       // before the drawing's jobs (the game cannot go where its ground is not), the ground first
       let stands: Float32Array | undefined;
@@ -459,10 +460,16 @@ export class GameMode {
         // (the city's market stands, which the page knows: the job stands them on the chunk's ground)
         const b = this.o.frame.detail, s = this.o.frame.chunk, x = b[0] + ci * s, y = b[1] + cj * s;
         stands = this.o.trade?.()?.citySolid(x, y, x + s, y + s);
-        if (!stands?.length) { this.send({ type: 'chunk', key: k, data: { key: k, cx: x + s / 2, cy: y + s / 2, tiles: [], meshes: [], prims: new Float32Array(0), roads: new Float32Array(0), ms: 0 } }); continue; }
+        if (!stands?.length) { this.none(k, ci, cj); continue; }
       }
       this.jobs.set(k, this.o.pool.submit({ ci, cj, file, kind: 'collide', affinity: p.j * 64 + p.i, priority: part - 3, ...(stands && { stands }) }));
     }
+  }
+
+  /** a chunk's part with nothing solid in it */
+  private none(key: number, ci: number, cj: number): void {
+    const b = this.o.frame.detail, s = this.o.frame.chunk;
+    this.send({ type: 'chunk', key, data: { key, cx: b[0] + (ci + 0.5) * s, cy: b[1] + (cj + 0.5) * s, tiles: [], meshes: [], prims: new Float32Array(0), roads: new Float32Array(0), ms: 0 } });
   }
 
   private onChunk(r: GenResponse, job: Job): void {

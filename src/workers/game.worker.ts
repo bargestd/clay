@@ -725,7 +725,7 @@ scope.onmessage = (e: MessageEvent) => {
       if (m.tiring !== true) for (const key of ['stam.on', 'sweat.on']) { const k = tunes.get(key); if (k !== undefined) set_tune(k, 0); }
       if (paramsNow) ctx.takeParams(paramsNow);
       graphs = new Graphs(ctx, graphsNow);
-      engineKit = new Kit(game, ctx, graphs, [...vj.models.map((x) => x.name), ...CRAFT_NAMES], post, ready, () => started);
+      engineKit = new Kit(game, ctx, graphs, [...vj.models.map((x) => x.name), ...CRAFT_NAMES], post, ready, () => started, () => !!game && !wanted.size && pieceAt >= pieces.length);
       const walls = engineKit;
       sound.behind = (x, y, z) => (walls.rays ? walls.hearing.behind(sg, inView![IN.camX], inView![IN.camY], inView![IN.camZ], x, y, z) : 0);
       sound.room = walls.room;

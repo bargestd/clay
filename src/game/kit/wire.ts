@@ -79,7 +79,7 @@ export function wireKit(o: Around): Wired {
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) return;
     freed = performance.now();
-    if (playing() && !kit.holding && !up?.open) kit.escape();
+    if (playing() && !kit.holding && !kit.under && !up?.open) kit.escape();
   });
   addEventListener('keydown', (e) => {
     if (up?.open || o.editing()) return;

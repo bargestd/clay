@@ -101,6 +101,20 @@ samples a quantum into the module (16-bit, 9 MB of wasm memory).
 - Levels calibrated in the sheet against each other (a horn 8 m off as reference, about -15 dBFS loudest 100 ms): a
   car passing 4 m off -21, a lorry -16, an okada -20, a heavy crash 8 m off -12, glass -23, a shout 5 m off about -14.
 
+## The menus' sounds (1 Jan 2027)
+
+Kobina: "add game menu sound effects", "they should be subtle".
+
+- Every panel has them without asking: `dress` (`src/ui/screens.ts`) gives a panel its looks and, by `heard` (`src/sound/menu.ts`), its sounds. From line to line (keys, mouse,
+  gamepad), a button, a switch on and off, a slider (higher as it rises); the kit says a menu opening and shutting and a game saved; the full-screen map says its own. One at a time: a button that opens a menu is heard as the menu opening. The editor's Panels preview is silent (`quiet`).
+- Recordings we had, no download: 490951 (soft soles), 86232 (a car door's handle), 346169 (a card box), 543685 (two taps on wood), all CC0. `tools/sound/menu/cuts.py`, cut by
+  `tools/mall/sounds.py` into `public/data/v1/sound/menu.mp3` (32 KB) and `.json`. Chosen by length, pitch and spectrum, not by ear: his ear decides.
+- Their own level past the mixer's (a menu turns that one down), the slider "Menus" in Settings, at 50% to begin with. Measured in the game (Medium, Makola): the loudest tenth of a
+  second -41 dB, a step down a list -49, peaks -25; the world behind a menu is usually at -39, peaks -26.
+- Nothing a frame: one short voice a press. None where the mixer does not run (engineVoices and sfxVoices 0). TypeScript: page events and Web Audio calls only.
+- `node tools/sound/menucheck.mjs [--out=dir]` (25 s): real keys and clicks, what was said at each, how loud each came out, and a recording.
+- The cockpit's and the train cab's own bars of buttons are not menus and are silent.
+
 ## Gotchas
 
 - The game's input lets go of keys that are not pressed again each frame: a script holds them in a rAF loop

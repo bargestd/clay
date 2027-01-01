@@ -4,6 +4,7 @@
 // writes after the steps of a frame (layout.rs). Calls cross the boundary a few times a frame, never per entity.
 pub mod anim;
 pub mod areas;
+mod arrive;
 pub mod board;
 pub mod boat;
 pub mod camera;
@@ -1513,35 +1514,7 @@ impl Game {
     /// the ground under that point, the one nearest the point's height. The point (city) in scratch 0 .. 2, the heading
     /// in 3; false, with nothing written, when no road is near.
     pub fn road_near(&mut self, x: f64, y: f64, z: f64, heading: f32, person: bool) -> bool {
-        let Some(r) = self.statics.road_near(x, -z, 150.0) else { return false };
-        let (mut tx, mut ty) = r.dir;
-        if !r.one_way && tx * heading.sin() + ty * heading.cos() < 0.0 {
-            tx = -tx;
-            ty = -ty;
-        }
-        let lanes = if r.one_way { r.lanes.max(1) } else { r.lanes.max(2) } as f32;
-        let off = if person { (r.half - 0.6).max(0.0) } else { r.half - r.half / lanes };
-        let (e, n) = (r.east + (ty * off) as f64, r.north - (tx * off) as f64);
-        let filter = QueryFilter::default().groups(world::groups(world::G_ALL, world::G_GROUND));
-        let mut from = self.ph.to_phys(e, n, y + 80.0);
-        // (down to below the sea from wherever the point is: a camera hundreds of metres up asks from up there, and
-        // rays 400 m long missed the ground, so the player was put in the air at the camera's height)
-        let reach = (from.y + 100.0).max(400.0);
-        let mut best: Option<f32> = None;
-        for _ in 0..4 {
-            let Some((_, t)) = self.ph.w.cast_ray(&Ray::new(from, -Vector::Y), reach, false, filter) else { break };
-            let at = from.y - t;
-            if best.is_none_or(|b| (at - y as f32).abs() < (b - y as f32).abs()) {
-                best = Some(at);
-            }
-            from.y = at - 0.05;
-        }
-        let Some(h) = best else { return false };
-        self.scratch[0] = e;
-        self.scratch[1] = h as f64;
-        self.scratch[2] = -n;
-        self.scratch[3] = tx.atan2(ty) as f64;
-        true
+        self.road_at(x, y, z, heading, person, 150.0)
     }
 
     /// the player on foot at a city point, facing `heading` (clockwise from north); any person it was before goes

@@ -228,6 +228,23 @@ cd wasm/accra-map && cargo run --release --example routecheck -- /tmp/traffic.ra
 - Headless Chromium is pixel ratio 1 unless `--dpr=2` (Playwright `deviceScaleFactor`), which also doubles the
   game's pixels.
 
+## Take me there (1 Jan 2027)
+
+Kobina: "Selecting a point on the big map should give you an option to take you there straight there as well. Pressing enter should do same".
+
+- A point or a sign picked has a button under it, "Take me there", and Enter does the same (`src/ui/bigMap.ts`; `minimap.onGo` in `src/main.ts`). With nothing picked there
+  is no button and Enter does nothing. Once there the waypoint is cleared and the map shuts.
+- In the free view the camera goes there. Playing, the game's physics finds the place (`wasm/accra-phys/src/arrive.rs`): on foot the very point where it is open ground or water, the
+  road's edge nearest a sign or a building, never a roof, a deck or a canopy; driving, the kerb-side lane of the nearest road, still in the vehicle as it was. A vehicle taken to
+  sea is left where it stood. Out of a jet, a train cab or a train's seat first. Nowhere to stand (past the city's edge): back where they were, and told.
+- The mall and the airport have a front door (`door` in `src/services/sights.ts`: east, north, the way one faces); a sight without one gets the road's edge.
+- The map's keys are heard first while it is open (one capture listener from the start): the train's desk and the jet took them. M opens it from a jet too, and the jet holds still.
+- Found on the way: a cell with no pack (open sea) was never answered, so whatever waited for its ground waited up to 60 s. It is answered empty now (`none` in `src/game/game.ts`).
+- The game stands still behind the map and goes on when it shuts, the mouse the game's again (`cover` in `src/game/kit/index.ts`). Before, M with the mouse taken brought the pause
+  menu up under the map, and it was still there when the map shut.
+- Work only on the press, nothing a frame. TypeScript left: the page's elements, keys and messages.
+- `node tools/search/gocheck.mjs [--only=view,foot,drive,jet,train]` clicks and presses for real on the look server; `tools/search/mapcheck.mjs` still holds. Checked on Medium only.
+
 ## Open
 
 - Building footprints are not on it (the ground's built-over shading stands in); they live in the packs.

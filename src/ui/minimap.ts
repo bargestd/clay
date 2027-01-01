@@ -90,7 +90,8 @@ export class Minimap {
     this.send({ type: 'init', canvas: off, pose: this.pose.buffer as SharedArrayBuffer, dataRoot: files.dataRoot, ground: files.ground,
       overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz, scheme: toScheme(this.dark ? this.night : this.day) }, [off]);
     if (this.to) this.send({ type: 'route', to: this.to });
-    if (q.bigMap > 0) this.big = new BigMap(q.bigMap, (m, t) => this.send(m, t), () => ({ x: this.pose[MM.x], y: this.pose[MM.y] }));
+    if (q.bigMap > 0) this.big = new BigMap(q.bigMap, (m, t) => this.send(m, t), () => ({ x: this.pose[MM.x], y: this.pose[MM.y] }),
+      (x, y, named) => this.onGo?.(x, y, named) ?? Promise.resolve(), (on) => this.onCover?.(on));
     // (the pumps, workshops, train stations and the rest, once they are in: the worker has them all from then on, and picks a view's itself)
     whenPlaces(() => { const at = signsOf(); this.send({ type: 'signs', at }, [at.buffer]); });
     new ResizeObserver(([e]) => {
@@ -172,6 +173,11 @@ export class Minimap {
     this.send({ type: 'scheme', scheme: toScheme(s) });
     return s;
   }
+
+  /** taken straight to a place picked on the full-screen map (src/main.ts) */
+  onGo: ((x: number, y: number, named: boolean) => Promise<void>) | null = null;
+  /** the full-screen map opened or shut: the game stands still behind it */
+  onCover: ((on: boolean) => void) | null = null;
 
   /** the waypoint (local m) the route is drawn to, or none */
   route(to: { x: number; y: number } | null): void {

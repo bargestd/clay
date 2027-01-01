@@ -2,13 +2,15 @@
 // and set the waypoint (src/ui/waypoint.ts). Drawn by the minimap's worker (src/workers/minimap.worker.ts) on a second
 // OffscreenCanvas; this is its element and its input: drag to move, the wheel (or + and -) to zoom about the pointer,
 // a click to set the waypoint (on it, to clear it; on a sign, to that place by its name, which shows
-// under the pointer), a right-click to clear it, M or Escape to shut. While it is open
+// under the pointer), a right-click to clear it, M or Escape to shut. By the waypoint stands "Take me there", which goes
+// straight to it, as Enter does (Kobina, 1 Jan 2027): who goes, and how, is the page's (src/main.ts). While it is open
 // the page's and the game's keys are held back and the view behind it is not drawn (src/main.ts). Shut, its canvas is
 // emptied and its tiles go back to the minimap's bound: it costs nothing until it is opened again.
 import { memory } from '../stream/memory';
 import { BIG_MPP, TILE, bigTileCap, type MinimapRequest } from './minimapWire';
 import { waypoint } from './waypoint';
 import { signAt } from '../services/map';
+import { heard, menuSays } from '../sound/menu';
 
 /** from this scale out (m a CSS pixel) the pumps are dots, and not picked */
 const DOTS = 14;
@@ -30,16 +32,23 @@ export class BigMap {
   y = 0;
   mpp: number = BIG_MPP.open;
   private readonly tip: HTMLDivElement;
+  /** "Take me there", by the waypoint; and whether one is on the way */
+  private readonly card: HTMLButtonElement;
+  private going = false;
   /** a drag: where it started (client pixels), and whether it has moved past a click */
   private down: { x: number; y: number; id: number; moved: boolean } | null = null;
 
   constructor(private readonly ratioCap: number, private readonly send: (m: MinimapRequest, t?: Transferable[]) => void,
-    private readonly where: () => { x: number; y: number }) {
+    private readonly where: () => { x: number; y: number },
+    /** the player, or the view, taken to a place; `named`: a sign's. Done once they are there */
+    private readonly go: (x: number, y: number, named: boolean) => Promise<void>,
+    /** it is open, or shut again: the game stands still behind it (Kit.cover) */
+    private readonly cover: (on: boolean) => void) {
     const el = document.createElement('div');
     el.id = 'bigmap';
     el.hidden = true;
     el.innerHTML = `<canvas aria-label="Map: click to set the waypoint"></canvas><div class="bm-bar"><span class="bm-left"></span>`
-      + `<span class="bm-scale"><i></i><b></b></span><span class="bm-keys">Click: set the waypoint · Right-click: clear it · `
+      + `<span class="bm-scale"><i></i><b></b></span><span class="bm-keys">Click: set the waypoint · Enter: go straight there · Right-click: clear it · `
       + `Drag: move · Wheel: zoom · M or Esc: close</span>`
       + `<a class="bm-credits" href="${import.meta.env.BASE_URL}credits.html" target="_blank" rel="noreferrer">© OpenStreetMap contributors, and all credits</a></div>`;
     document.body.appendChild(el);
@@ -50,7 +59,9 @@ export class BigMap {
     this.barText = el.querySelector('.bm-scale b')!;
     const tip = this.tip = document.createElement('div'); tip.hidden = true; tip.setAttribute('role', 'tooltip');
     tip.style.cssText = 'position:absolute;transform:translate(-50%,calc(-100% - 15px));padding:6px 10px;border-radius:8px;background:rgba(16,20,24,.92);color:#eef2f4;font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;white-space:nowrap;text-align:center';
-    el.append(tip);
+    const card = this.card = document.createElement('button'); card.type = 'button'; card.className = 'bm-go'; card.hidden = true;
+    el.append(tip, card); heard(el);
+    card.addEventListener('click', () => void this.take());
     const cv = this.cv;
     cv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -75,27 +86,29 @@ export class BigMap {
       if (!d || d.id !== e.pointerId || d.moved) return;
       // a click: the waypoint there, or cleared when it is on the waypoint
       const [wx, wy] = this.at(e.clientX, e.clientY), w = waypoint.get();
-      if (w && Math.hypot(w.x - wx, w.y - wy) < 12 * this.mpp) waypoint.clear();
-      else { const s = this.sign(wx, wy); if (s) waypoint.set(s.x, s.y, s.name); else waypoint.set(wx, wy); }
+      if (w && Math.hypot(w.x - wx, w.y - wy) < 12 * this.mpp) { waypoint.clear(); menuSays('off'); }
+      else { menuSays('choose'); const s = this.sign(wx, wy); if (s) waypoint.set(s.x, s.y, s.name); else waypoint.set(wx, wy); }
     });
     cv.addEventListener('pointerleave', () => this.point(NaN, NaN));
     cv.addEventListener('pointercancel', () => (this.down = null));
-    cv.addEventListener('contextmenu', (e) => { e.preventDefault(); waypoint.clear(); });
-    cv.addEventListener('wheel', (e) => {
+    cv.addEventListener('contextmenu', (e) => { e.preventDefault(); if (waypoint.get()) menuSays('off'); waypoint.clear(); });
+    for (const on of [cv, card] as HTMLElement[]) on.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.zoom(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX, e.clientY);
     }, { passive: false });
-    addEventListener('resize', () => { if (this.open) this.size(); });
+    addEventListener('resize', () => { if (this.open) { this.size(); this.stand(); } });
     waypoint.subscribe(() => this.tell());
+    // (there from the start, so before the train's desk and the jet, who take keys for themselves: what is pressed on the map is the map's)
+    addEventListener('keydown', (e) => { if (this.open) this.onKey(e); }, true);
   }
 
   toggle(): void { if (this.open) this.hide(); else this.show(); }
 
   show(): void {
     if (this.open) return;
-    this.open = true;
+    this.open = true; menuSays('open');
     this.el.hidden = false;
-    if (document.pointerLockElement) document.exitPointerLock();
+    this.cover(true); if (document.pointerLockElement) document.exitPointerLock();
     const p = this.where();
     this.x = p.x; this.y = p.y; this.mpp = BIG_MPP.open;
     if (!this.handed) {
@@ -106,18 +119,16 @@ export class BigMap {
     this.size();
     this.view();
     this.tell();
-    addEventListener('keydown', this.onKey, true);
   }
 
   hide(): void {
     if (!this.open) return;
-    this.open = false;
+    this.open = false; menuSays('shut'); this.cover(false);
     this.el.hidden = true;
     this.down = null;
     this.send({ type: 'big', w: 0, h: 0, ratio: 1 });
     memory.remove('bigmap', this.bytes);
     this.bytes = 0;
-    removeEventListener('keydown', this.onKey, true);
   }
 
   /** the local point (m) under client pixel (cx, cy) */
@@ -158,6 +169,7 @@ export class BigMap {
   private view(): void {
     this.send({ type: 'bigView', x: this.x, y: this.y, mpp: this.mpp });
     this.tip.hidden = true;
+    this.stand();
     // the scale bar: the longest of BARS that fits 140 pixels
     let m = BARS[0];
     for (const b of BARS) if (b / this.mpp <= 140) m = b;
@@ -165,27 +177,48 @@ export class BigMap {
     this.barText.textContent = m >= 1000 ? `${m / 1000} km` : `${m} m`;
   }
 
+  /** the button where the waypoint is: under it, or over it at the foot of the map; none with no waypoint, or with it out of the view */
+  private stand(): void {
+    const w = waypoint.get(), b = this.card, r = this.cv.getBoundingClientRect(), x = w ? r.width / 2 + (w.x - this.x) / this.mpp : NaN, y = w ? r.height / 2 - (w.y - this.y) / this.mpp : NaN;
+    b.hidden = !(x >= 0 && x <= r.width && y >= 0 && y <= r.height); if (b.hidden) return;
+    const say = this.going ? 'On the way…' : 'Take me there'; if (b.firstChild?.textContent !== say) { b.replaceChildren(say); if (!this.going) { const k = document.createElement('kbd'); k.textContent = 'Enter'; b.append(k); } }
+    b.disabled = this.going; b.setAttribute('aria-label', `${say}${w!.name ? `: ${w!.name}` : ''}`);
+    const half = b.offsetWidth / 2 + 8, over = y + 18 + b.offsetHeight > r.height - 52;
+    b.style.left = `${Math.min(r.width - half, Math.max(half, x))}px`; b.style.top = `${over ? y - 42 - b.offsetHeight : y + 18}px`;
+  }
+  /** straight to the waypoint: the map stays until they are there, and the waypoint is done with */
+  private async take(): Promise<void> {
+    const w = waypoint.get(); if (!w || this.going) return;
+    this.going = true; menuSays('choose'); this.stand();
+    try { await this.go(w.x, w.y, !!w.name); } catch (e) { console.error('the map', e); } finally { this.going = false; }
+    if (waypoint.get() === w) waypoint.clear('arrived');
+    this.hide();
+  }
+
   /** what is left to the waypoint, or how to set one */
   private tell(): void {
     if (!this.open) return;
+    this.stand();
     const w = waypoint.get(), r = waypoint.route;
     const far = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
     this.left.textContent = !w ? 'No waypoint' : !r ? `${w.name ?? 'Waypoint'}: finding the way…`
       : r.ok ? `${w.name ?? 'Waypoint'}: ${far(r.left)} by road` : `${w.name ?? 'Waypoint'}: no road leads there`;
   }
 
-  /** while open: M and Escape shut it, + and - zoom, the arrows move it; no other key reaches the page or the game */
-  private readonly onKey = (e: KeyboardEvent): void => {
+  /** while open: M and Escape shut it, Enter goes to the waypoint, + and - zoom, the arrows move it; no other key reaches the page or the game */
+  private onKey(e: KeyboardEvent): void {
     const r = this.cv.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, step = 120 * this.mpp;
     if (e.code === 'KeyM' || e.code === 'Escape') { if (!e.repeat) this.hide(); }
+    // (on the credits' link it is the link's)
+    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !(e.target instanceof HTMLAnchorElement)) { if (!e.repeat) void this.take(); }
     else if (e.key === '+' || e.key === '=') this.zoom(1 / 1.5, cx, cy);
     else if (e.key === '-' || e.key === '_') this.zoom(1.5, cx, cy);
     else if (e.code === 'ArrowLeft') { this.x -= step; this.view(); }
     else if (e.code === 'ArrowRight') { this.x += step; this.view(); }
     else if (e.code === 'ArrowUp') { this.y += step; this.view(); }
     else if (e.code === 'ArrowDown') { this.y -= step; this.view(); }
-    else { e.stopPropagation(); return; }
+    else { e.stopImmediatePropagation(); return; }
     e.preventDefault();
-    e.stopPropagation();
-  };
+    e.stopImmediatePropagation();
+  }
 }

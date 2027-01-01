@@ -16,6 +16,7 @@ import { tables, setTables, type TableFile } from './tables';
 import { onByHand } from '../params';
 import type { Value } from '../graph/types';
 import type { Drawn } from '../../ui/screens';
+import { menuSays, unheard } from '../../sound/menu';
 
 export interface KitHost {
   send(m: KitRequest): void;
@@ -83,7 +84,7 @@ export class GameKit {
 
   hear(m: KitResponse): void {
     switch (m.op) {
-      case 'saved': case 'vars': case 'tunes': case 'spawned': this.asks.get(m.id)?.(m); this.asks.delete(m.id); break;
+      case 'saved': case 'vars': case 'tunes': case 'spawned': case 'arrived': this.asks.get(m.id)?.(m); this.asks.delete(m.id); break;
       case 'loaded':
         if (m.missing.length) this.h.hud(`Loaded, without ${m.missing.join(', ')}: not in the game any more`, 6);
         this.onLoaded?.(m.missing);
@@ -107,7 +108,7 @@ export class GameKit {
     if (!a.state.player) return 'the player is not in the game yet';
     const why = writeSave({ v: SAVE_V, slot, at: Date.now(), place: this.placeName(), state: a.state, page: pageState() });
     did(`saved "${slot}"`);
-    if (why) this.h.hud(`Not saved: ${why}`, 6); else if (!quiet) this.h.hud('Saved', 1.5);
+    if (why) this.h.hud(`Not saved: ${why}`, 6); else if (!quiet) { this.h.hud('Saved', 1.5); menuSays('done'); }
     return why;
   }
   /** a slot put back; false when there is nothing in it (or it is from a newer game) */
@@ -126,6 +127,12 @@ export class GameKit {
     did(`put at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
     if (!this.h.running()) this.h.start();
     this.later({ type: 'kit', op: 'place', at });
+  }
+  /** the player taken to a place at once, with the vehicle they are in (the full-screen map's "Take me there"): told once they stand there, how they came */
+  async trip(at: { x: number; z: number; heading: number }, named: boolean): Promise<'foot' | 'vehicle' | null> {
+    did(`taken to ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
+    if (!this.h.running()) this.h.start();
+    const a = await this.ask({ op: 'trip', at, named }); return a.op === 'arrived' ? a.by : null;
   }
 
   // ---------------------------------------------------------------- what a graph and the physics hold now
@@ -192,7 +199,19 @@ export class GameKit {
   private menus: string[] = [];
   private readonly showSubs = new Set<() => void>();
   onShown(f: () => void): () => void { this.showSubs.add(f); return () => { this.showSubs.delete(f); }; }
-  get holding(): boolean { return this.menus.length > 0; }
+  get holding(): boolean { return this.menus.length > 0 || this.covered === 'still'; }
+  private covered: 'still' | 'going' | null = null; private had = false;
+  /** something of the page's own over the whole view (the full-screen map): the game stands still behind it, as behind a menu, and no menu comes up for the mouse being let go.
+   *  'going': it runs again under it (the player is being taken somewhere); null: gone, and the mouse the game's again if it was */
+  cover(how: 'still' | 'going' | null): void {
+    const was = this.covered; if (how === was || (!was && (how !== 'still' || !this.h.running()))) return;
+    this.covered = how;
+    if (!was) { this.had = !!document.pointerLockElement; if (!this.menus.length) this.h.hold(true); this.h.letGo(); return; }
+    if (this.menus.length) return;
+    if (how === 'going') this.had = true;
+    this.h.hold(how === 'still'); if (!how && this.had && this.h.running()) this.h.grab();
+  }
+  get under(): boolean { return this.covered !== null; }
   showing(id: string): boolean { return this.shown.has(id); }
 
   show(id: string): boolean {
@@ -200,7 +219,7 @@ export class GameKit {
     if (!s) { console.warn(`there is no panel "${id}" (src/game/screens)`); return false; }
     if (this.shown.has(id)) return true;
     this.shown.set(id, null);
-    if (s.hold) { if (!this.menus.length) { this.h.hold(true); this.h.letGo(); } this.menus.push(id); }
+    if (s.hold) { if (!this.menus.length) { if (this.covered !== 'still') this.h.hold(true); this.h.letGo(); } this.menus.push(id); menuSays('open'); }
     this.beat ||= window.setInterval(this.tick, 100);
     this.draw(id);
     for (const f of this.showSubs) f();
@@ -211,15 +230,15 @@ export class GameKit {
     this.shown.get(id)?.el.remove();
     this.shown.delete(id);
     if (this.menus.includes(id)) {
-      this.menus = this.menus.filter((m) => m !== id);
-      if (!this.menus.length) { this.h.hold(false); if (play && this.h.running()) this.h.grab(); } else this.focus();
+      this.menus = this.menus.filter((m) => m !== id); menuSays('shut');
+      if (!this.menus.length) { if (this.covered !== 'still') { this.h.hold(false); if (play && this.h.running() && !this.covered) this.h.grab(); } } else this.focus();
     }
     if (!this.shown.size) { clearInterval(this.beat); this.beat = 0; }
     for (const f of this.showSubs) f();
   }
   closeMenus(play = true): void { for (const m of [...this.menus].reverse()) this.hide(m, play); }
   /** every panel away: the game stopped */
-  clear(): void { for (const id of [...this.shown.keys()]) this.hide(id, false); this.given.clear(); }
+  clear(): void { for (const id of [...this.shown.keys()]) this.hide(id, false); this.given.clear(); if (this.covered === 'still') this.h.hold(false); this.covered = null; }
   set(id: string, name: string, v: string | number): void { let g = this.given.get(id); if (!g) this.given.set(id, (g = {})); g[name] = v; }
 
   /** Esc in play: the top menu closed, or the pause menu opened; whether it did anything */
@@ -259,7 +278,7 @@ export class GameKit {
 
   // the keys and the gamepad through a menu: up and down from part to part, left and right on a slider are the browser's own
   private stops(): HTMLElement[] { const d = this.shown.get(this.menus.at(-1) ?? ''); return d ? [...d.el.querySelectorAll<HTMLElement>('button, input, select')].filter((e) => e.offsetParent !== null) : []; }
-  private focus(): void { requestAnimationFrame(() => { const l = this.stops(); if (l.length && !l.includes(document.activeElement as HTMLElement)) l[0].focus({ preventScroll: true }); }); }
+  private focus(): void { requestAnimationFrame(() => { const l = this.stops(); if (l.length && !l.includes(document.activeElement as HTMLElement)) unheard(() => l[0].focus({ preventScroll: true })); }); }
   private step(n: number): void { const l = this.stops(), i = l.indexOf(document.activeElement as HTMLElement); l[(i + n + l.length) % l.length]?.focus(); }
   /** a key while a menu is up; whether it was the menu's */
   key(e: KeyboardEvent): boolean {

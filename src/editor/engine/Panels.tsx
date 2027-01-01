@@ -50,7 +50,7 @@ function Stage({ s, theme, at, pick, size }: { s: ScreenFile; theme: Theme; at: 
   useLayoutEffect(() => {
     const bars = new Set<string>(), look = (ps: Part[]) => ps.forEach((p) => { if (p.kind === 'bar' && p.bind) bars.add(p.bind); if (p.parts) look(p.parts); });
     look(s.parts);
-    const d = drawScreen(s, theme, { value: (n) => SAMPLE[n] ?? (bars.has(n) ? 0.6 : n), press: () => {}, saves });
+    const d = drawScreen(s, theme, { value: (n) => SAMPLE[n] ?? (bars.has(n) ? 0.6 : n), press: () => {}, saves, quiet: true });
     screen.current!.replaceChildren(d.el);
     const e = d.at.get(at), m = mark.current!;
     m.hidden = !e;

@@ -10,7 +10,10 @@ export function flyHands(canvas: HTMLCanvasElement, get: () => Flying | null, o:
   const on = (): Flying | null => { const f = get(); return f?.on ? f : null; };
   const release = (e: Event): void => { const t = e.target as HTMLElement | null; if (t?.matches?.('select,input[type=range],input[type=checkbox]')) t.blur(); }; addEventListener('change', release); addEventListener('pointerup', release);
   addEventListener('keydown', (e) => {
-    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const f = on(); if (!f) return; if (first) e.stopImmediatePropagation();
+    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const f = on(); if (!f) return;
+    // (M is the city's map's: the page's own, and the stick let go of while one looks at it)
+    if (first && e.code === 'KeyM') { f.let(); return; }
+    if (first) e.stopImmediatePropagation();
     if (e.code === 'Enter') { if (!e.repeat && !(e.target as HTMLElement).closest('button')) { o.enter(); e.preventDefault(); } return; }
     if (e.code === 'Escape') { if (!f.walking) o.escape(); else if (!document.pointerLockElement) f.let(); return; }
     if (!(e.repeat && /Key[EGFVZ]/.test(e.code)) && f.key(e.code, true, e.shiftKey)) { e.preventDefault(); if (!f.walking && document.pointerLockElement === canvas) document.exitPointerLock(); }

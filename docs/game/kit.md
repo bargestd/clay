@@ -77,6 +77,7 @@ saved games. The look they share is `theme.json` (the **Look** tab).
 - **A button** can do one thing by itself (close, open another panel, save, load, leave) and always tells the graphs too.
 - **A menu** (the switch on the Panel tab) holds the game still and takes the mouse, the keys and the gamepad.
 - Two names mean something: `pause` opens on Esc, `start` opens as the game starts.
+- **Its sounds** come with it: a step, a press, a switch, a slider, opening and shutting (`src/sound/menu.ts`; the player's "Menus" slider sets how loud).
 
 ## 9. Settings
 

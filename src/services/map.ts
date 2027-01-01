@@ -24,6 +24,9 @@ export function signsOf(): Float32Array {
   return out;
 }
 
+/** before the front door of the sight whose sign stands at a place, where it has one */
+export const doorOf = (x: number, y: number): Sight['door'] => sights.find((s) => s.x === x && s.y === y)?.door;
+
 /** a station's name on a panel or a map: "BoilMax Tabora" */
 export const stationName = (s: { name: string; brand: string }): string => `${COMPANY[s.brand as Company]?.name ?? 'Filling station'}${s.name ? ` ${s.name}` : ''}`;
 

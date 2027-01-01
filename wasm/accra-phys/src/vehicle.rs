@@ -881,15 +881,20 @@ impl Vehicle {
 
     /// upright where it is, a metre up, still: the reset key
     pub fn reset(&mut self, ph: &mut Phys) {
-        let Some(b) = ph.w.bodies.get_mut(self.body) else { return };
+        let Some(b) = ph.w.bodies.get(self.body) else { return };
         let p = *b.position();
         let f = p.rotation * Vector::X;
         let yaw = (-f.z).atan2(f.x);
-        b.set_position(Pose::from_parts(p.translation + Vector::new(0.0, 1.0, 0.0), Rotation::from_rotation_y(yaw)), true);
+        self.put(ph, p.translation + Vector::new(0.0, 1.0, 0.0), yaw);
+        if let Some(b) = self.boat.as_mut() { b.reset(); }
+    }
+    /// upright and still with its ground point at `at`, turned `yaw` about up (arrive.rs)
+    pub fn put(&mut self, ph: &mut Phys, at: Vector, yaw: f32) {
+        let Some(b) = ph.w.bodies.get_mut(self.body) else { return };
+        b.set_position(Pose::from_parts(at, Rotation::from_rotation_y(yaw)), true);
         b.set_linvel(Vector::ZERO, true);
         b.set_angvel(Vector::ZERO, true);
         self.fallen = false;
         self.gear = 1;
-        if let Some(b) = self.boat.as_mut() { b.reset(); }
     }
 }

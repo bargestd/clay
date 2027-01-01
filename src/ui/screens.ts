@@ -9,8 +9,11 @@ import { getParam, setParam } from '../game/params';
 import { PARAM_BY_KEY } from '../game/graph/params';
 import { setSetting, setting, settingOf } from '../game/kit/settings';
 import { slotName, type SaveFile } from '../game/kit/saves';
+import { heard } from '../sound/menu';
 
 export interface Env {
+  /** only a picture of the panel: it makes no sound */
+  quiet?: boolean;
   value(name: string): string | number | undefined;
   press(name: string, action: string): void;
   saves(): SaveFile[];
@@ -30,7 +33,9 @@ export function dialOf(bind: string | undefined): Dial | null {
   if (bind?.startsWith('value:')) { const p = PARAM_BY_KEY.get(k); return p ? { label: p.label, min: p.min, max: p.max, step: p.step, unit: p.unit, get: () => getParam(k), set: (v) => void setParam(k, v) } : null; }
   return null;
 }
-export function dress(el: HTMLElement, t: Theme): void {
+/** a panel given the game's look, and its menus' sounds (`quiet`: a picture of one, in the editor) */
+export function dress(el: HTMLElement, t: Theme, quiet = false): void {
+  if (!quiet) heard(el);
   for (const [k, v] of Object.entries({ font: t.font, ink: t.ink, panel: t.panel, soft: t.soft, accent: t.accent, onaccent: t.onAccent, round: `${t.round}px`, text: `${t.text}px`, outline: t.outline })) el.style.setProperty(`--gs-${k}`, v);
 }
 
@@ -39,7 +44,7 @@ export function drawScreen(s: ScreenFile, t: Theme, env: Env): Drawn {
   el.dataset.at = s.at; el.dataset.screen = s.screen;
   el.style.setProperty('--gs-away', `${s.away ?? 24}px`);
   el.style.setProperty('--gs-dim', String(s.dim ?? 0));
-  dress(el, t);
+  dress(el, t, env.quiet);
   if (s.hold) { el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', s.title ?? s.screen); }
   el.append(body);
   /** written only when it is different */

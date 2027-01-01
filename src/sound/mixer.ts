@@ -16,6 +16,7 @@ import wasmUrl from '../wasm/audio/accra_audio.wasm?url';
 import { BUS_BYTES, ENG_GAME, type SoundMsg } from './bus';
 import { onSoundOn, soundOn } from './master';
 import { levelOf, onLevels } from '../game/kit/settings';
+import { menusIn } from './menu';
 import { pageSound } from './page';
 import type { BankMsg, MixerOptions } from './mixer.worklet';
 
@@ -132,6 +133,7 @@ export class SoundMixer {
       return;
     }
     this.ctx = ctx;
+    menusIn(ctx);
     const sab = this.sab;
     void Promise.all([ctx.audioWorklet.addModule(workletUrl), compile()]).then(async ([, module]) => {
       let node: AudioWorkletNode;

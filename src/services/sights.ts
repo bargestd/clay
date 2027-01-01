@@ -5,11 +5,11 @@ import type { SavedRail } from '../rail/book';
 import { TRAIN_STOPS } from './sights.gen';
 
 export type SightKind = 'train' | 'airport' | 'mall';
-export interface Sight { kind: SightKind; name: string; /** what it was called before, or is as well: told when one is found by it */ also: string[]; /** what else finds it, not told */ words: string[]; /** what is done there, on the map */ what: string; x: number; y: number }
+export interface Sight { kind: SightKind; name: string; /** what it was called before, or is as well: told when one is found by it */ also: string[]; /** what else finds it, not told */ words: string[]; /** what is done there, on the map */ what: string; x: number; y: number; /** before its front door: east, north, and the way one faces it (clockwise from north, rad) */ door?: [number, number, number] }
 
 const CITY: readonly Sight[] = [
-  { kind: 'airport', name: 'Chale City International Airport', also: ['Kotoka International Airport', 'Accra International Airport'], words: ['airport', 'KIA'], what: 'Flights, Terminal 3', x: 5233.8, y: -894.2 },
-  { kind: 'mall', name: 'Chale City Mall', also: ['Accra Mall'], words: ['mall', 'shopping mall'], what: 'Shops, food court, cinema', x: 5178.9, y: 1337.8 },
+  { kind: 'airport', name: 'Chale City International Airport', also: ['Kotoka International Airport', 'Accra International Airport'], words: ['airport', 'KIA'], what: 'Flights, Terminal 3', x: 5233.8, y: -894.2, door: [5150.8, -832, 1.968] },
+  { kind: 'mall', name: 'Chale City Mall', also: ['Accra Mall'], words: ['mall', 'shopping mall'], what: 'Shops, food court, cinema', x: 5178.9, y: 1337.8, door: [5130.3, 1379.2, 2.249] },
 ];
 /** what the city calls a place now, by the name it has on the map data */
 const NOW: readonly [RegExp, string][] = [

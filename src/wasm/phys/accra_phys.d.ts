@@ -22,6 +22,12 @@ export class Game {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Where somebody taken to a city point (three.js x, z) is put down: the point in scratch 0 .. 2, the way they face (clockwise from north) in 3; false: nowhere.
+     * On foot: the very point, where that is open ground or water; where something is built on it, or it is a building's or a station's own middle (`named`: a sign of the
+     * map), the edge of its road, facing it; with no road near, the nearest open ground. `driving`: the kerb-side lane of the nearest road, and nowhere else.
+     */
+    arrive(x: number, z: number, heading: number, named: boolean, driving: boolean): boolean;
+    /**
      * where the page's camera is (a city point), in scratch 0 .. 2
      */
     camera_eye(): void;
@@ -542,6 +548,10 @@ export class Game {
      * its ground point, in scratch 0 .. 2
      */
     vehicle_pos(slot: number): boolean;
+    /**
+     * Vehicle `slot` stood on its wheels at a place (three.js; `y` its ground), still, and otherwise as it is. false: there is none, or it floats
+     */
+    vehicle_put(slot: number, x: number, y: number, z: number, heading: number): boolean;
     vehicle_remove(slot: number): void;
     vehicle_reset(slot: number): void;
     /**
@@ -853,6 +863,7 @@ export interface InitOutput {
     readonly areas_new: () => number;
     readonly areas_said_ptr: (a: number) => number;
     readonly areas_set: (a: number, b: number, c: number) => void;
+    readonly game_arrive: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly game_camera_eye: (a: number) => void;
     readonly game_camera_forward: (a: number) => void;
     readonly game_camera_hit: (a: number) => number;
@@ -992,6 +1003,7 @@ export interface InitOutput {
     readonly game_vehicle_lights: (a: number, b: number) => number;
     readonly game_vehicle_motion: (a: number, b: number) => number;
     readonly game_vehicle_pos: (a: number, b: number) => number;
+    readonly game_vehicle_put: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly game_vehicle_remove: (a: number, b: number) => void;
     readonly game_vehicle_reset: (a: number, b: number) => void;
     readonly game_vehicle_rider: (a: number, b: number, c: number) => void;

@@ -66,6 +66,21 @@ export class Game {
         wasm.__wbg_game_free(ptr, 0);
     }
     /**
+     * Where somebody taken to a city point (three.js x, z) is put down: the point in scratch 0 .. 2, the way they face (clockwise from north) in 3; false: nowhere.
+     * On foot: the very point, where that is open ground or water; where something is built on it, or it is a building's or a station's own middle (`named`: a sign of the
+     * map), the edge of its road, facing it; with no road near, the nearest open ground. `driving`: the kerb-side lane of the nearest road, and nowhere else.
+     * @param {number} x
+     * @param {number} z
+     * @param {number} heading
+     * @param {boolean} named
+     * @param {boolean} driving
+     * @returns {boolean}
+     */
+    arrive(x, z, heading, named, driving) {
+        const ret = wasm.game_arrive(this.__wbg_ptr, x, z, heading, named, driving);
+        return ret !== 0;
+    }
+    /**
      * where the page's camera is (a city point), in scratch 0 .. 2
      */
     camera_eye() {
@@ -1412,6 +1427,19 @@ export class Game {
      */
     vehicle_pos(slot) {
         const ret = wasm.game_vehicle_pos(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * Vehicle `slot` stood on its wheels at a place (three.js; `y` its ground), still, and otherwise as it is. false: there is none, or it floats
+     * @param {number} slot
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @returns {boolean}
+     */
+    vehicle_put(slot, x, y, z, heading) {
+        const ret = wasm.game_vehicle_put(this.__wbg_ptr, slot, x, y, z, heading);
         return ret !== 0;
     }
     /**

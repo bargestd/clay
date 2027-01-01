@@ -14,6 +14,7 @@
       { "kind": "slider", "bind": "set:volume.effects" },
       { "kind": "slider", "bind": "set:volume.world" },
       { "kind": "slider", "bind": "set:volume.music" },
+      { "kind": "slider", "bind": "set:volume.menus" },
       { "kind": "line" },
       { "kind": "text", "text": "Controls", "size": "small", "quiet": true },
       { "kind": "slider", "bind": "set:look.speed" },

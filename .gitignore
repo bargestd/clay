@@ -126,3 +126,6 @@ docs/research/room-light/page/img/
 # the fuel stations' check shots (tools/fuel/editcheck.mjs, walkin.mjs; no screenshots in git)
 docs/screens/fuel-check/
 docs/screens/map-signs/
+# the check shots of the big map's "Take me there" and the menus' sounds (tools/search/gocheck.mjs, tools/sound/menucheck.mjs)
+docs/screens/map-go/
+docs/screens/menu-sounds/

@@ -54,13 +54,14 @@ defineSetting(level('volume.all', 'All sound', 'how loud everything is'));
 defineSetting(level('volume.effects', 'Engines and effects', 'engines, tyres, crashes, footsteps'));
 defineSetting(level('volume.world', 'The world', 'wind, sea, markets and every sound placed'));
 defineSetting(level('volume.music', 'Music', 'the music that plays in the world'));
+defineSetting({ ...level('volume.menus', 'Menus', 'the small sounds of the menus and the map'), def: 0.5 });
 /** what a kind of sound is played at: all sound and its own */
-export const levelOf = (kind: 'effects' | 'world' | 'music'): number => (kind === 'effects' && still ? 0 : setting('volume.all') * setting(`volume.${kind}`));
+export const levelOf = (kind: 'effects' | 'world' | 'music' | 'menus'): number => (kind === 'effects' && still ? 0 : setting('volume.all') * setting(`volume.${kind}`));
 /** a menu is up: the engines and effects of a game that stands still are not heard */
 let still = false;
 export function hushEffects(on: boolean): void { still = on; for (const f of hears.get('volume.effects') ?? []) f(setting('volume.effects')); }
 /** told when any level is changed */
-export function onLevels(f: () => void): void { for (const k of ['all', 'effects', 'world', 'music']) onSetting(`volume.${k}`, f); }
+export function onLevels(f: () => void): void { for (const k of ['all', 'effects', 'world', 'music', 'menus']) onSetting(`volume.${k}`, f); }
 defineSetting({ key: 'look.speed', label: 'Looking round', doc: 'how far the view turns for a move of the mouse or the stick', kind: 'slider', def: 1, min: 0.2, max: 3, step: 0.05 });
 defineSetting({ key: 'look.flip', label: 'Look up by pulling back', doc: 'up and down the other way about', kind: 'switch', def: 0 });
 defineSetting({ key: 'save.every', label: 'Save by itself', doc: 'how often the game keeps itself in its own slot', kind: 'choice', def: 2, options: ['Never', 'Every 2 minutes', 'Every 5 minutes', 'Every 15 minutes'] });
