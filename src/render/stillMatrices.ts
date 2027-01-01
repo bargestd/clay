@@ -16,7 +16,8 @@ function changed(o: Kept): boolean {
   return false;
 }
 
-/** told of each thing whose place in the world was just worked out (src/core/scene: its boxes) */
+/** told of each thing whose place in the world was just worked out (src/core/scene: its boxes), by the scene's round or by its own `updateMatrixWorld`: a flown jet is placed that way, and
+ *  its lamps were left out of the picture from the tower, their box still at the stand it had left (1 Jan 2027) */
 let placed: ((o: THREE.Object3D) => void) | null = null;
 export function onPlaced(f: (o: THREE.Object3D) => void): void { placed = f; }
 
@@ -37,7 +38,7 @@ export function stillMatrices(scene: THREE.Object3D | null): void {
   was = P.updateMatrixWorld;
   const three = was;
   P.updateMatrixWorld = function (this: Kept, force?: boolean): void {
-    if (!within) { if (this !== of) { three.call(this, force); return; } within = true; try { this.updateMatrixWorld(force); } finally { within = false; } return; }
+    if (!within) { if (this !== of) { three.call(this, force); placed?.(this); return; } within = true; try { this.updateMatrixWorld(force); } finally { within = false; } return; }
     // (put in, or put under another: its first time there)
     let moved = this.matrixWorldNeedsUpdate || this.under_ !== this.parent; this.under_ = this.parent;
     if (this.matrixAutoUpdate) { this.updateMatrix(); moved = changed(this) || moved; }

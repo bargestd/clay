@@ -12,9 +12,7 @@ const IN: f32 = -38.6; const FACE: f32 = -55.28; const LIGHT: C = [240, 240, 237
 pub const STANDS: [[f32; 2]; 2] = [[164.0, -112.0], [-150.0, -121.0]]; /** the jumbo's front door on its left: its middle aft, the truck's own front edge from the hull's middle */ const JUMBO: [f32; 2] = [9.18, 3.25];
 pub const TRUCK: [f32; 2] = [STANDS[1][0] - JUMBO[1] - 7.31, STANDS[1][1] - JUMBO[0]];
 /// how far one sees down here: a floor the walk may use up to
-/// the floodlight masts of the apron: at the head of the stands, between one bridge and the next (the game's own `pitch_mast`, src/render/lights/doc.ts)
-/// and one beside each of the two stands away from them. x, y, the way it faces (degrees from +y, clockwise)
-pub const MASTS: [[f32; 3]; 8] = [[-185.0, -66.0, 180.0], [-131.0, -66.0, 180.0], [-59.0, -66.0, 180.0], [14.0, -66.0, 180.0], [84.0, -66.0, 180.0], [167.0, -66.0, 180.0], [139.0, -106.0, 115.0], [-186.0, -112.0, 110.0]];
+include!("masts.rs");
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn masts() -> Vec<f32> { MASTS.concat() }
 pub const APRON: [f32; 4] = [-190.0, -212.0, 215.0, 2.0];

@@ -21,3 +21,32 @@ pub fn runway(at: [f64; 2], way: f32, long: f32, wide: f32, level: f32) -> Vec<f
     }
     o
 }
+/// the lamps an aircraft carries, as points for the page (src/airport/jetLamps.ts), twelve numbers each: its place in the model's own axes (x to its left, up, z to its front), what it does (0 always
+/// lit, 1 the red beacons, 2 the white strobes, 3 the landing lights), its colour and how strong it is, and the way it shows with the cosine of how far round. (The rules of the air: red on the left and
+/// green on the right from ahead to 110 degrees, white 70 degrees either side of behind. The places are the two shells' own, found by cutting them)
+pub const LAMP: usize = 12;
+pub fn craft(jumbo: bool) -> Vec<f32> {
+    const RED: [f32; 3] = [1.0, 0.04, 0.02]; const GREEN: [f32; 3] = [0.03, 1.0, 0.35]; const WHITE: [f32; 3] = [1.0, 0.96, 0.9]; const ROUND: [f32; 4] = [0.0, 0.0, 1.0, -1.1];
+    let (tip, back, belly, tail, root, most) = if jumbo { ([29.6f32, 6.86, -43.1], [0.0f32, 10.68, -24.5], [0.0f32, 2.8, -37.5], [0.0f32, 8.9, -66.3], [5.0f32, 4.25, -20.3], 1.5) } else { ([11.0, 1.95, -20.75], [0.0, 4.46, -13.2], [0.0, 1.12, -15.6], [0.0, 4.66, -33.6], [2.2, 1.74, -15.45], 1.0) };
+    let mut o = Vec::with_capacity(LAMP * 9); let mut put = |p: [f32; 3], kind: f32, c: [f32; 3], strong: f32, way: [f32; 4]| { o.extend(p); o.push(kind); o.extend(c); o.push(strong * most); o.extend(way); };
+    let (s, c) = 55f32.to_radians().sin_cos();
+    for (r, hue) in [(1.0f32, RED), (-1.0, GREEN)] { let at = [tip[0] * r, tip[1], tip[2]]; put(at, 0.0, hue, 1.0, [s * r, 0.0, c, c]); put([at[0], at[1] + 0.03, at[2] - 0.25], 2.0, WHITE, 4.0, ROUND); put([root[0] * r, root[1], root[2] + 0.05], 3.0, WHITE, 6.0, [0.0, 0.0, 1.0, 0.8]); }
+    put(tail, 0.0, WHITE, 0.8, [0.0, 0.0, -1.0, 0.342]); put(back, 1.0, RED, 2.2, ROUND); put(belly, 1.0, RED, 2.2, ROUND); o
+}
+/// the landing lights' beam on the ground before it, as one of the game's moving lights (wasm/accra-lights `REC`; both wings' as one, for the two lie over each other from 20 m on). `m`: where it is, as three has it
+pub fn beam(m: &[f32]) -> [f32; 20] {
+    let p = |x: [f32; 3]| [0, 1, 2].map(|k| m[k] * x[0] + m[4 + k] * x[1] + m[8 + k] * x[2] + m[12 + k]); let (at, d) = (p([0.0, 1.5, 0.3]), [m[8], m[9], m[10]]);
+    const CD: f32 = 260_000.0;
+    // (no glow of its own: its lamps are `craft`'s.) (A real one is 600,000 cd and up; the game's night does not open its eye to the dark: by eye, as the train's are)
+    [at[0], at[1], at[2], 260.0, d[0], d[1], d[2], 0.045, CD, CD * 0.95, CD * 0.86, 1.0 / 0.34, 0.12, 1.0 / 0.16, 2.0 + 16.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_aircraft_s_lamps() {
+        for j in [false, true] { let o = super::craft(j); assert!(o.len() == 9 * super::LAMP && o.iter().all(|v| v.is_finite()));
+            // red on its left (x), green on its right, each seen from ahead and from its own side, neither from behind
+            for (k, left) in [(0usize, true), (3, false)] { let q = &o[k * super::LAMP..]; assert!((q[0] > 0.0) == left && (q[4] > q[5]) == left); let sees = |x: f32, z: f32| x * q[8] + z * q[10] >= q[11] - 1e-3; assert!(sees(0.0, 1.0) && sees(if left { 1.0 } else { -1.0 }, 0.0) && !sees(0.0, -1.0)); } }
+        let mut m = [0.0f32; 16]; m[0] = 1.0; m[5] = 1.0; m[10] = 1.0; m[15] = 1.0; let b = super::beam(&m); assert!(b[6] == 1.0 && b[3] > 100.0 && b[14] == 18.0);
+    }
+}

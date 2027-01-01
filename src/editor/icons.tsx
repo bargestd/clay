@@ -292,6 +292,7 @@ export function registerAccraIcons(): void {
   registerIcon('tree', TreePine);
   registerIcon('landmark', Landmark);
   registerIcon('mallshop', Store);
+  registerIcon('jet', Plane);
   registerIcon('streetlife', Car);
   registerIcon('building', Building2);
   registerIcon('street', (p: IconProps) => <Icon name="road.edit" {...p} />);

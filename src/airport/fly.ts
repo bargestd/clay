@@ -36,6 +36,7 @@ export class Flying {
     const b = mem!.buffer, at = (p: number, n: number): Float32Array => new Float32Array(b, p, n), c = this.core; this.out = at(c.out(), OUT.N); this.input = at(c.input(), IN.N); this.foot = at(c.foot(), FOOT.N); this.mat = at(c.body(), 16); this.cam = at(c.view(), 16); this.parts = at(c.parts(), 47 * 4);
   }
   /** the list the deck's screens are written into */ written(n: number): Float32Array { return new Float32Array(mem!.buffer, this.core.written(), n * 16); }
+  /** twenty numbers of the flight's own, where they are */ twenty(at: number): Float32Array { return new Float32Array(mem!.buffer, at, 20); }
   private get live(): boolean { return this.out.buffer === mem!.buffer; }
   /** its body's matrix as the flight has it */ get body(): Float32Array { return this.mat; }
   get thrust(): number { return this.input[IN.THRUST]; } set thrust(v: number) { this.input[IN.THRUST] = Math.min(1, Math.max(0, v)); }

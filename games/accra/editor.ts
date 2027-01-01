@@ -22,6 +22,7 @@ import { hairModule } from '../../src/editor/modules/hair';
 import { clothingModule } from '../../src/editor/modules/clothing';
 import { heroClothesModule } from '../../src/editor/modules/heroClothes';
 import { mallShopsModule } from '../../src/editor/modules/mallShops';
+import { jetsModule } from '../../src/editor/modules/jets';
 import { characterRigModule } from '../../src/editor/modules/characterRig';
 import { ambienceRow } from '../../src/editor/panels/ambience';
 import { sculptModule } from '../../src/editor/modules/sculpt';
@@ -122,6 +123,7 @@ function register(): void {
   registerAccra(cityRoadsModule());
   registerAccra(landmarksModule());
   registerAccra(mallShopsModule());
+  registerAccra(jetsModule());
   // (no rows in Layers: a station is picked in the view or in Fly-to)
   registerAccra(fuelModule());
   // (no rows: the ground selection the brushes keep to, its marquee tools and their options)

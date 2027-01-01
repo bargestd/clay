@@ -96,6 +96,8 @@ export class Jumbo {
   }
   /** what is added to the scene */
   get parts(): THREE.Object3D[] { return [this.group]; }
+  /** stood somewhere else: its nose, and its turn about up as three has it */
+  place(east: number, north: number, up: number, turn: number): void { this.group.position.set(east, up, -north); this.group.rotation.y = turn; this.group.updateMatrixWorld(true); for (const o of this.group.children) o.updateMatrixWorld(true); this.inverse.copy(this.group.matrixWorld).invert(); }
   paint(id: string): void { this.airline = AIRLINES.find((a) => a.id === id) ?? this.airline; this.own.uArt.value?.dispose(); this.own.uArt.value = livery(this.airline, this.q[1], this.aniso, true); this.own.uEngine.value.set(this.airline.engine); }
   /** the fans, turned by so much (rad) */
   turn(by: number): void { this.spin = (this.spin + by) % (Math.PI * 2); for (let i = 0; i < 4; i++) { this.one.makeRotationZ(this.spin + i).scale(this.by).setPosition(FANS[i][0], FANS[i][1], FANS[i][2]); this.fans.setMatrixAt(i, this.one); } this.fans.instanceMatrix.needsUpdate = true; }

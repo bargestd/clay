@@ -7,10 +7,18 @@ export class Flight {
     air(from: number, speed: number, rough: number): void;
     aloft(x: number, y: number, z: number, heading: number, speed: number, path: number, landing: boolean): void;
     /**
+     * the landing lights' beam, twenty numbers, good until the next are asked for
+     */
+    beam(): number;
+    /**
      * the jet's matrix, in three's axes
      */
     body(): number;
     control(k: number): number;
+    /**
+     * an aircraft's own lamps (lamps.rs `craft`, twelve floats each)
+     */
+    static craft_lamps(jumbo: boolean): Float32Array;
     crash(): void;
     door(open: boolean): void;
     drag(dx: number, dy: number): void;
@@ -39,12 +47,24 @@ export class Flight {
     lie(x: number, y: number, turn: number): void;
     look(dt: number): number;
     /**
+     * the apron's floodlight masts (field.rs): x, y, the way each faces, in the airport's plan
+     */
+    static masts(): Float32Array;
+    /**
+     * met something solid, going so fast (m/s): a walking pace stops it, anything faster wrecks it
+     */
+    met(speed: number): void;
+    /**
      * its middle of weight in the model: aft of the nose, up from the ground
      */
     static middle(): Float32Array;
     constructor();
     notch(by: number): boolean;
     out(): number;
+    /**
+     * its paint, sixteen floats a piece; and what is solid of the stairs truck and the jumbo, as the physics takes it (field.rs)
+     */
+    static paint(x: number, y: number, way: number, long: number, wide: number, near: number, far: number): Float32Array;
     static part_table(): Float32Array;
     /**
      * every part as it stands, four numbers each; and what they turn about (fixed): eight each
@@ -83,6 +103,7 @@ export class Flight {
     seat(left: boolean): void;
     set_control(k: number, v: number): void;
     set_help(bits: number): void;
+    static solids(jumbo: boolean, e: number, n: number, up: number, turn: number): Float32Array;
     stand(x: number, y: number, heading: number): void;
     stride(right: number, ahead: number): void;
     told(): number;
@@ -117,8 +138,10 @@ export interface InitOutput {
     readonly __wbg_flight_free: (a: number, b: number) => void;
     readonly flight_air: (a: number, b: number, c: number, d: number) => void;
     readonly flight_aloft: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly flight_beam: (a: number) => number;
     readonly flight_body: (a: number) => number;
     readonly flight_control: (a: number, b: number) => number;
+    readonly flight_craft_lamps: (a: number) => [number, number];
     readonly flight_crash: (a: number) => void;
     readonly flight_door: (a: number, b: number) => void;
     readonly flight_drag: (a: number, b: number, c: number) => void;
@@ -134,10 +157,13 @@ export interface InitOutput {
     readonly flight_letters: (a: number, b: number, c: number) => void;
     readonly flight_lie: (a: number, b: number, c: number, d: number) => void;
     readonly flight_look: (a: number, b: number) => number;
+    readonly flight_masts: () => [number, number];
+    readonly flight_met: (a: number, b: number) => void;
     readonly flight_middle: () => [number, number];
     readonly flight_new: () => number;
     readonly flight_notch: (a: number, b: number) => number;
     readonly flight_out: (a: number) => number;
+    readonly flight_paint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly flight_part_table: () => [number, number];
     readonly flight_parts: (a: number) => number;
     readonly flight_place: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -155,6 +181,7 @@ export interface InitOutput {
     readonly flight_seat: (a: number, b: number) => void;
     readonly flight_set_control: (a: number, b: number, c: number) => void;
     readonly flight_set_help: (a: number, b: number) => void;
+    readonly flight_solids: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly flight_stand: (a: number, b: number, c: number, d: number) => void;
     readonly flight_stride: (a: number, b: number, c: number) => void;
     readonly flight_told: (a: number) => number;

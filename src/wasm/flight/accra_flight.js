@@ -32,6 +32,14 @@ export class Flight {
         wasm.flight_aloft(this.__wbg_ptr, x, y, z, heading, speed, path, landing);
     }
     /**
+     * the landing lights' beam, twenty numbers, good until the next are asked for
+     * @returns {number}
+     */
+    beam() {
+        const ret = wasm.flight_beam(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * the jet's matrix, in three's axes
      * @returns {number}
      */
@@ -46,6 +54,17 @@ export class Flight {
     control(k) {
         const ret = wasm.flight_control(this.__wbg_ptr, k);
         return ret;
+    }
+    /**
+     * an aircraft's own lamps (lamps.rs `craft`, twelve floats each)
+     * @param {boolean} jumbo
+     * @returns {Float32Array}
+     */
+    static craft_lamps(jumbo) {
+        const ret = wasm.flight_craft_lamps(jumbo);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     crash() {
         wasm.flight_crash(this.__wbg_ptr);
@@ -166,6 +185,23 @@ export class Flight {
         return ret;
     }
     /**
+     * the apron's floodlight masts (field.rs): x, y, the way each faces, in the airport's plan
+     * @returns {Float32Array}
+     */
+    static masts() {
+        const ret = wasm.flight_masts();
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * met something solid, going so fast (m/s): a walking pace stops it, anything faster wrecks it
+     * @param {number} speed
+     */
+    met(speed) {
+        wasm.flight_met(this.__wbg_ptr, speed);
+    }
+    /**
      * its middle of weight in the model: aft of the nose, up from the ground
      * @returns {Float32Array}
      */
@@ -195,6 +231,23 @@ export class Flight {
     out() {
         const ret = wasm.flight_out(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * its paint, sixteen floats a piece; and what is solid of the stairs truck and the jumbo, as the physics takes it (field.rs)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} way
+     * @param {number} long
+     * @param {number} wide
+     * @param {number} near
+     * @param {number} far
+     * @returns {Float32Array}
+     */
+    static paint(x, y, way, long, wide, near, far) {
+        const ret = wasm.flight_paint(x, y, way, long, wide, near, far);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * @returns {Float32Array}
@@ -337,6 +390,20 @@ export class Flight {
      */
     set_help(bits) {
         wasm.flight_set_help(this.__wbg_ptr, bits);
+    }
+    /**
+     * @param {boolean} jumbo
+     * @param {number} e
+     * @param {number} n
+     * @param {number} up
+     * @param {number} turn
+     * @returns {Float32Array}
+     */
+    static solids(jumbo, e, n, up, turn) {
+        const ret = wasm.flight_solids(jumbo, e, n, up, turn);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * @param {number} x

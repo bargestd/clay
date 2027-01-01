@@ -1021,7 +1021,7 @@ async function main(): Promise<void> {
   // (the eye in the bars' shade by day)
   const eye = q.eye > 1 ? new Eye(DATA_ROOT, q.eye) : null;
   // Chale City Mall's inside (Quality.mall: src/mall/city.ts): its code and all it draws come in when one is near it
-  /** what carries the player beside the trains, once the jets are in */ let carries: ReturnType<typeof import('./airport/cityJets').carried> | null = null;
+  /** what carries the player beside the trains, once the jets are in */ let carries: ReturnType<typeof import('./airport/cityJets').carried> | null = null, still: ReturnType<typeof import('./airport/cityJets').standing> | null = null;
   let cityMall: CityMall | null = null, mallPlay: MallPlay | null = null, mallDoors: [readonly number[], number, THREE.Object3D[]] | null = null;
   if (q.mall > 0) void worldLoaded.then(() => import('./mall/city')).then((m) => {
     cityMall = new m.CityMall({ scene, renderer, q, lights: casting, lit: lighting !== null, probeLayer: 2, stone: landmarkMats.thatch, water: () => fountainsOf(), exposure: () => (lighting ? lighting.post.shown : renderer.toneMappingExposure), moved: () => { const e = worldEdits.data.landmarks['accra-mall']; return !!(e && (e.dx || e.dy || e.turn || e.scale || e.hidden)); },
@@ -1222,7 +1222,7 @@ async function main(): Promise<void> {
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
     // (the railway's stations, solid: declared further down, made after the game is asked for)
-    rail: () => api.rail?.stations ?? null, trains: () => carries ?? api.rail ?? null,
+    rail: () => still ?? api.rail?.stations ?? null, trains: () => carries ?? api.rail ?? null,
     // (the mall's shut shops, solid; F at its doors, lift and tills: src/mall/play.ts)
     mall: () => cityMall, mallPlay: q.mall > 0 || q.station > 0 || q.jets[0] > 0 ? { presses: (b) => { if (b & BTN.use && api.jets?.use()) b &= ~BTN.use; const left = mallPlay?.presses(b) ?? b; return api.railPlay?.presses(left) ?? left; }, hands: (h, p) => mallPlay?.hands(h, p) ?? false, roofed: () => mallPlay?.roofed ?? false } : undefined,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
@@ -1988,12 +1988,12 @@ async function main(): Promise<void> {
   // the jets at Kotoka (src/airport/cityJets.ts; Quality.jets): boarded with F, flown from the real runway; the player goes along as on a train
   const jetSky = { sun: null as THREE.Light | null, hemi: sky.hemi, night: false, fill: 1 }, jetAt = new Float32Array(4);
   if (q.jets[0] > 0) void worldLoaded.then(() => import('./airport/cityJets')).then((m) => {
-    const jets = api.jets = new m.CityJets({ scene, renderer, camera, q, over: renderer.domElement.parentElement ?? document.body, ground: (x, y) => terrain.drawnAt(x, y), roof: (x, y) => surfaceTops.topNear(x, y, 3),
+    const jets = api.jets = new m.CityJets({ scene, renderer, camera, q, over: renderer.domElement.parentElement ?? document.body, ground: (x, y) => terrain.drawnAt(x, y), roof: (x, y) => surfaceTops.topNear(x, y, 3), paint: decalMat, haze: shared.uHaze, lights: casting, doc: () => worldEdits.data.settings.jets,
       sky: () => { jetSky.sun = lighting?.sun ?? sky.sun; jetSky.night = sky.night; jetSky.fill = lighting ? 3.4 : 0.9; return jetSky; }, playing: () => game?.running === true, paused: () => game?.kit.holding === true,
       walker: (out) => { if (!game || game.where(jetAt) !== 1) return false; out.set(jetAt[0], -jetAt[1], jetAt[3]); return true; }, hands: (on) => { cam.enabled = !on; game?.fly(on); }, tell: (t, s) => game?.hud(t, s),
       down: (x, y, z, heading) => { game?.trainsNow(); game?.kit.place({ x, y: z, z: -y, heading }); } });
     if (game) game.pilot = () => jets.seated;
-    carries = m.carried(() => api.rail ?? null, () => jets);
+    carries = m.carried(() => api.rail ?? null, () => jets); still = m.standing(() => api.rail?.stations ?? null, () => jets);
   }).catch((e: unknown) => console.error('jets', e));
   let railWalker: (() => void) | null = null, sellersNow: Float32Array = new Float32Array(0), waitersNow: Float32Array = new Float32Array(0);
   // the railway's flagmen (src/rail/flagmen.ts; Quality.flagmen, flagmanRange, flagmanFinest): at each open level
@@ -2131,7 +2131,7 @@ async function main(): Promise<void> {
     seaShape: () => shore?.shape ?? null, hour: seaHour,
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
-    mall: () => cityMall, worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, rail: () => railOpen.then(() => rail), railNow: () => rail, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
+    jets: () => api.jets ?? null, mall: () => cityMall, worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, rail: () => railOpen.then(() => rail), railNow: () => rail, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
     streetBits: {
       props, gates, bins: wasteBins, trade, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null)); },

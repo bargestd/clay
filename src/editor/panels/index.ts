@@ -28,6 +28,7 @@ import { fxPanel } from './fx';
 import { hedgesPanel } from './hedge';
 import { landmarksPanel } from './landmark';
 import { mallShopPanel } from './mallShop';
+import { jetPanel } from './jet';
 import { paintPanel } from './paint';
 import { plantsPanel } from './plant';
 import { flagPanel } from './flag';
@@ -102,6 +103,7 @@ export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
   hedges: hedgesPanel,
   landmarks: landmarksPanel,
   mallshops: mallShopPanel,
+  jets: jetPanel,
   paint: paintPanel,
   plants: plantsPanel,
   flags: flagPanel,

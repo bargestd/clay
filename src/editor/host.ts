@@ -55,6 +55,7 @@ import type { Gates } from '../render/gates';
 import type { Signals } from '../traffic/signals';
 import type { HeadEdits } from '../traffic/headEdits';
 import type { CityMall } from '../mall/city';
+import type { CityJets } from '../airport/cityJets';
 import type { LandmarkFlags } from '../render/flags/landmarkFlags';
 import type { BarLights } from '../render/lights/bars';
 import type { GameLights } from '../render/lights/gameLights';
@@ -83,6 +84,8 @@ export interface EditorHost {
   readonly localLights: LocalLights | null;
   /** Chale City Mall's inside, once its code is in (src/mall/city.ts; Quality.mall 0: none) */
   mall(): CityMall | null;
+  /** the aircraft at the airport, once their code is in (src/airport/cityJets.ts; Quality.jets 0: none) */
+  jets(): CityJets | null;
   /** the surface nearest a place, and the way it faces (src/render/picker.ts) */
   around(at: THREE.Vector3, within: number, also?: readonly THREE.Object3D[]): { point: THREE.Vector3; normal: THREE.Vector3 } | null;
   readonly renderer: THREE.WebGLRenderer;

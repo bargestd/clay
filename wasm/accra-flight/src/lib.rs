@@ -1,6 +1,7 @@
 //! How the regional jet flies (docs/research/flying). The game steps `fly::Fly` in its worker; `Flight` is the same for a page without one (playground/plane.html).
 pub mod aboard;
 pub mod eye;
+pub mod field;
 pub mod fly;
 pub mod hands;
 pub mod help;
@@ -13,12 +14,12 @@ mod tests;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct Flight { f: fly::Fly, left: f32, pose: [f64; 7], body: [f32; 16], eye: eye::Eye, tower: [f64; 3], foot: aboard::Aboard, hands: hands::Hands, screens: Option<screens::Screens> }
+pub struct Flight { f: fly::Fly, left: f32, pose: [f64; 7], body: [f32; 16], eye: eye::Eye, tower: [f64; 3], foot: aboard::Aboard, hands: hands::Hands, screens: Option<screens::Screens>, lit: [f32; 20] }
 impl Default for Flight { fn default() -> Self { Self::new() } }
 #[wasm_bindgen]
 impl Flight {
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Flight { Flight { f: fly::Fly::new(), left: 0.0, pose: [0.0; 7], body: [0.0; 16], eye: eye::Eye::default(), tower: [0.0, 0.0, 40.0], foot: Default::default(), hands: Default::default(), screens: None } }
+    pub fn new() -> Flight { Flight { f: fly::Fly::new(), left: 0.0, pose: [0.0; 7], body: [0.0; 16], eye: eye::Eye::default(), tower: [0.0, 0.0, 40.0], foot: Default::default(), hands: Default::default(), screens: None, lit: [0.0; 20] } }
     /// `dt` seconds on, in steps of 1/120 s (at most a quarter of a second caught up)
     pub fn run(&mut self, dt: f32) { self.left = (self.left + dt).min(0.25); while self.left >= fly::DT { self.left -= fly::DT; self.f.step(); } self.put(); }
     /// where it stands between two steps: its middle of weight (east, north, up), and its turn (x, y, z, w; its own forward, left, up)
@@ -78,8 +79,20 @@ impl Flight {
     pub fn seat(&mut self, left: bool) { self.eye.side = if left { 1.0 } else { -1.0 }; }
     pub fn rise(&mut self) { let (left, look) = (self.eye.side > 0.0, self.eye.look); self.foot.rise(left, [look[0], look[1] + eye::REST]); }
     pub fn view(&self) -> *const f32 { self.eye.m.as_ptr() }
+    /// an aircraft's own lamps (lamps.rs `craft`, twelve floats each)
+    pub fn craft_lamps(jumbo: bool) -> Vec<f32> { lamps::craft(jumbo) }
+    /// the apron's floodlight masts (field.rs): x, y, the way each faces, in the airport's plan
+    pub fn masts() -> Vec<f32> { field::masts() }
+    /// the landing lights' beam, twenty numbers, good until the next are asked for
+    pub fn beam(&mut self) -> *const f32 { self.lit = lamps::beam(&self.body); self.lit.as_ptr() }
     /// a runway's lamps (lamps.rs, eight floats each)
     pub fn lamps(x: f64, y: f64, way: f32, long: f32, wide: f32, level: f32) -> Vec<f32> { lamps::runway([x, y], way, long, wide, level) }
+    /// its paint, sixteen floats a piece; and what is solid of the stairs truck and the jumbo, as the physics takes it (field.rs)
+    #[allow(clippy::too_many_arguments)]
+    pub fn paint(x: f64, y: f64, way: f32, long: f32, wide: f32, near: u32, far: u32) -> Vec<f32> { let n = |v: u32| [(v / 10) as usize, (v % 10) as usize]; field::paint(x, y, way, long, wide, n(near), n(far)) }
+    pub fn solids(jumbo: bool, e: f32, n: f32, up: f32, turn: f32) -> Vec<f32> { if jumbo { field::jumbo(e, n, up, turn) } else { field::truck(e, n, up, turn) } }
+    /// met something solid, going so fast (m/s): a walking pace stops it, anything faster wrecks it
+    pub fn met(&mut self, speed: f32) { if speed > 3.0 { self.f.crash(); } else { self.f.v = v3::V::default(); self.f.w = v3::V::default(); self.f.push = 0.0; self.f.events |= fly::event::SCRAPE; } }
     pub fn pose(&self) -> *const f64 { self.pose.as_ptr() }
     pub fn out(&self) -> *const f32 { self.f.o.as_ptr() }
     pub fn input(&mut self) -> *mut f32 { self.f.c.as_mut_ptr() }

@@ -102,6 +102,15 @@ export const HAZE_FOG = /* glsl */ `
     }
   #endif`;
 export const HAZE_PARS = /* glsl */ `uniform float uHaze;`;
+/** a material made for a page of its own (its fog three's, which is full at the streaming's edge: a jet 2.4 km off at night was a flat grey cut-out) brought into the city: it takes the city's haze */
+export function hazed<M extends THREE.Material>(m: M, uHaze: { value: number }): M {
+  const was = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.call(m);
+  m.onBeforeCompile = (s, r) => {
+    was(s, r); s.uniforms.uHaze = uHaze;
+    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${HAZE_PARS}`).replace('#include <fog_fragment>', '#ifdef USE_FOG\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(1.0 - exp(-pow(vFogDepth / uHaze, 1.3)), 0.0, uHaze < 100.0 ? 1.0 : 0.9));\n#endif');
+  };
+  m.customProgramCacheKey = () => `hazed|${key}`; m.needsUpdate = true; return m;
+}
 
 /**
  * GLSL: street-light illuminance at a world position (three.js axes), 0 outside the detail domain: the window around

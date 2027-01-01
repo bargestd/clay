@@ -139,6 +139,8 @@ export type EntityKind =
   | 'landmark'
   /** Accra Flight: a shop of Chale City Mall's, and the mall (src/editor/modules/mallShops.tsx) */
   | 'mallshop'
+  /** Accra Flight: an aircraft at the airport (src/editor/modules/jets.tsx) */
+  | 'jet'
   /** the vehicles, people, dogs and birds round the camera (src/npc) */
   | 'streetlife'
   /** one of the city's streets (a pipeline way), picked with the road surface tool; drawn roads are Clay's `road` */

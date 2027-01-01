@@ -278,4 +278,26 @@ Scales with: nothing of the city; four aircraft, fetched within 700 / 1100 / 180
 Not measured: Ultra, the cockpit over the city, flying low at speed while it streams, the bench flight, waste.mjs
 ```
 - **TypeScript left**: `cityJets.ts` (GL objects, the DOM, the order of things; the seven roof heights asked of `surfaceTops`).
-- **Open**: the runway has no painted marks; trees, poles and masts do not stop a jet; the truck is not solid; the jets cannot be picked in the editor; night not looked at; the bridges do not reach the jets yet.
+- **Open**: the bridges do not reach the jets yet; no sound.
+
+## What was missing, put in (1 Jan 2027)
+
+Kobina: "fix the missing thing and add the sounds".
+
+- **The runway's paint** (`wasm/accra-flight/src/field.rs` `paint`): threshold bars, 21 and 03, aiming and touchdown bars, the middle line, both edges, in the city's own paint material. For the 45 m the city lays it at (12 bars an
+  end). It and the lamps have a reach of their own, along the whole strip, not the jets'.
+- **What stands stops a jet** (`wasm/accra-phys/src/train.rs` `jet_step`): trees, poles, walls and the stairs truck. The truck can be climbed to the jumbo's door (a half step under its lowest one, which hangs 38 cm up), not walked through.
+- **The jets in the editor** (`src/editor/modules/jets.tsx`, `panels/jet.tsx`): picked by a click, moved, turned, given another airline, hidden, undone; kept in `settings.jets` of world.json; the truck goes with the jumbo.
+- **Night**: the eight floodlight masts of the playground's apron (one table, `wasm/accra-airport/src/masts.rs`, read by both; the game's own `pitch_mast`), solid; the aircraft's own lamps (`lamps.rs` `craft`, `src/airport/jetLamps.ts`:
+  red and green tips, white tail, beacons while the engines run, white flashes once it moves, landing lights with the wheels down); the landing lights' beam as one of the game's moving lights, as the train's are.
+- **The jets take the city's haze** (`hazed`, `src/render/materials.ts`): they had three's fog, full at the streaming's edge, so one 2.4 km off at night was a flat grey cut-out.
+- **Put right in the core** (`src/render/stillMatrices.ts`): a thing placed by its own `updateMatrixWorld` was never told of to `src/core/scene`, so its box stayed where it first stood and it was left out of the picture. Found by the lamps
+  missing from the tower. Anything moved that way was open to it.
+- **Reused**: the city's paint material, `LightBook` and `pitch_mast`, the runway lamps' way of drawing points, the train's moving lights and its way of meeting solid things.
+
+```
+Perf: the apron's floodlights, at night by the stands, on and off in turns (5 x 240 frames, uncapped, M3 Pro, 1280 x 720), p50 / p99
+Medium 2.41 / 3.42 -> 2.46 / 3.42 ms   High 4.26 / 6.40 -> 4.19 / 6.65 (nothing to be told from noise)   Ultra 5.56 / 8.51 -> 6.06 / 9.90   Low: has no lamps, 0
+```
+Checked: flown, landed, stairs climbed, trees hit (in the game, Medium), picking (Low), `tools/core/seen.mjs` High at three places (36 views, none differ), night pictures on all four. Not measured: the jets' lamps alone, the cockpit over
+the city, low flight while it streams, the bench flight, `waste.mjs`.
