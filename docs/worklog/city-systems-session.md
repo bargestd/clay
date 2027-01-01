@@ -188,6 +188,8 @@ Not measured: other hardware, a quiet machine, a project with kilometres of road
 - The paths people walk are not joined to the roads: no crossings, and people do not step up onto a footway.
 - **Now and then a car clips the corner of one parked in the road** (by 0.2 to 0.4 m; `owncheck`, which fails on it in its first case now, and did before in 2 of 6 others): a long one swings its tail back too soon after going round.
   The rule is the city's too (`veh.rs`, `game.rs game_round`), so it is left as it was.
+  **Put off by Kobina, 1 Jan 2027: to be fixed once everything has moved to the new editor.** Start there: when `game_round` says it is past, the tail of a 5.3 m pickup is still beside the parked car. Show it with
+  `owncheck` (12 a km at y -1.5, and 30 at 1.5), then run `trafficcheck` before and after, as the city's traffic changes with it.
 
 ## People (1 Jan 2027)
 
