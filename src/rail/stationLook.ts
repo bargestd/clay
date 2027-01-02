@@ -54,7 +54,7 @@ vec2 stChip(vec2 p, float s) { vec2 g = p / s, i = floor(g), f = g - i; float be
 float stHole(vec2 p) { vec2 g = p / 0.42, i = floor(g), q = abs(fract(g) - 0.5); if (mod(i.x + i.y, 2.0) > 0.5) q = q.yx; float rim = max(q.x, q.y); vec2 z = floor(q * 14.0 + 0.5) / 14.0; float step1 = z.x + z.y; bool hole = (step1 < 0.17) || (step1 > 0.27 && step1 < 0.40 && rim < 0.43) || (q.x > 0.30 && q.y > 0.30 && rim < 0.43); return hole ? 1.0 : 0.0; }
 `;
 /** a mirror in a plain room: its walls, its floor, its ceiling with two rows of lamps, darker in its corners */
-const ROOMS = (n: number): string => `uniform vec3 uStRoom[${n}]; vec3 stRoom(vec3 p, vec3 r, int k) { vec3 a = uStRoom[k * 2], b = uStRoom[k * 2 + 1]; r += vec3(1e-5); vec3 q = (mix(a, b, step(0.0, r)) - p) / r; float t = min(q.x, min(q.y, q.z)); vec3 h = p + r * t, c, e = min(h - a, b - h);
+const ROOMS = (n: number): string => `uniform sampler2D uStMirror; uniform vec4 uStMir, uStMirU;\n#define MIRRORED(k) (k == int(uStMir.w + 0.5) && uStMir.w > -0.5)\nuniform vec3 uStRoom[${n}]; vec3 stRoom(vec3 p, vec3 r, int k) { vec3 a = uStRoom[k * 2], b = uStRoom[k * 2 + 1]; r += vec3(1e-5); vec3 q = (mix(a, b, step(0.0, r)) - p) / r; float t = min(q.x, min(q.y, q.z)); vec3 h = p + r * t, c, e = min(h - a, b - h);
   if (t == q.y) { c = r.y > 0.0 ? vec3(0.78, 0.77, 0.74) : vec3(0.50, 0.46, 0.40) * (0.92 + 0.16 * mn(h.xz * 9.0)); if (r.y > 0.0) { vec2 w = (h.xz - a.xz) / (b.xz - a.xz), d = (fract(w * 2.0) - 0.5) * 0.5 * (b.xz - a.xz); if (length(d) < 0.09) c = vec3(2.6, 2.5, 2.3); } else c *= 0.7 + 0.3 * smoothstep(0.0, 0.6, min(e.x, e.z)); }
   else { c = vec3(0.70, 0.68, 0.62); c *= 0.66 + 0.34 * smoothstep(0.0, 0.7, min(e.y, t == q.x ? e.z : e.x)); } return c; }`;
 const SURF = /* glsl */`
@@ -76,6 +76,9 @@ const SURF = /* glsl */`
     // (blisters 25 mm across every 67 mm, off set, as the tactile stones at a platform's edge)
     else if (f == 51) { vec2 q = p / 0.0667, e = (fract(q) - 0.5) * 0.0667; float r = length(e), seen = clamp(1.5 - wide * 60.0, 0.0, 1.0), dome = smoothstep(0.0135, 0.0095, r); c *= 0.86 + 0.10 * mn(p * 2.1) + 0.14 * dome * seen; c *= 1.0 - 0.3 * stJoint(p.x, 0.4, 0.004); if (r > 0.006 && r < 0.0135) mBend.xz += e / r * 0.8 * seen; mR = 0.7; }
     // (a mirror: the room worked out behind the glass; \`raw.b\` which)
+#ifdef MIRRORED
+    else if (f == 24 && MIRRORED(int(raw.b * 255.0 + 0.5))) { mE = texture2D(uStMirror, vec2(dot(mWp - uStMir.xyz, uStMirU.xyz), (mWp.y - uStMir.y) * uStMirU.w) + 0.5).rgb * vec3(0.90, 0.93, 0.92) / (2.6 * max(uMallLamps, 1e-3)); c = vec3(0.0); mR = 1.0; mM = 0.0; }
+#endif
     else if (f == 24) { vec3 v = normalize(mWp + uMallAt - cameraPosition); c = stRoom(mWp, reflect(v, normalize(mWn)), int(raw.b * 255.0 + 0.5)) * vec3(0.90, 0.93, 0.92); mR = 0.6; mM = 0.0; }
     // (a cubicle's lock, \`raw.r\`: somebody in it)
     else if (f == 65) { c = raw.r > 0.5 ? vec3(0.62, 0.02, 0.015) : vec3(0.02, 0.34, 0.09); mE = c * 0.12; mR = 0.4; }

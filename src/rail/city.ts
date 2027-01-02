@@ -25,7 +25,7 @@ import { PesaSaloon, saloonReach } from './pesaSaloon';
 import { RailSide } from './side';
 import type { Station } from './station';
 import { Stations, type Board } from './stations';
-import { StationSounds } from './stationSounds';
+import { doorSounds } from './stationSounds';
 import type { Due } from './stationSigns';
 import { BOGIE, NOSE, timetable, type RouteFile, type Timetable } from './timetable';
 
@@ -58,7 +58,7 @@ export class CityRail {
     this.outside = new TrainOutside(o.canvas, (x, y) => Math.max(o.ground(x, y), o.tops?.(x, y) ?? -Infinity));
     this.book = new RailBook({ changed: () => { this.stale = true; this.staleAt = performance.now(); }, onto: (l, p) => this.laid.onto(l, p) }); this.laid = new RailLaid(this.book); const { q, scene, shared } = o;
     this.side = q.railSide[1] > 0 ? new RailSide(scene, shared, o.roadMat, q.texAniso, { near: q.railSide[0], far: q.railSide[1] }) : null;
-    this.stations = new Stations({ scene, renderer: o.renderer, q, shared, ground: o.ground, told: () => {}, night: o.night, marks: () => o.marks, lights: o.lights, plants: o.plants, board: (_st, line, s) => this.board(line, s) }, this.book, () => this.laid, o.sound ? new StationSounds() : null);
+    this.stations = new Stations({ scene, renderer: o.renderer, q, shared, ground: o.ground, told: () => {}, night: o.night, marks: () => o.marks, lights: o.lights, plants: o.plants, board: (_st, line, s) => this.board(line, s) }, this.book, () => this.laid, o.sound ? doorSounds() : null);
   }
   static async open(o: CityRailOptions, saved: SavedCityRail | undefined): Promise<CityRail> {
     const [routes, file] = await Promise.all([fetchJson<RouteFile>('rail/routes.json'), o.q.railCrossings > 0 ? Crossings.file(`${o.root}rail/crossings.json`) : null, initTrain().then((w) => useTrain(w.memory))]);

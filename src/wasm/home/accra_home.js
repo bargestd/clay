@@ -56,6 +56,14 @@ export class HomeWork {
         return ret;
     }
     /**
+     * what was to be heard since: 1 opens or 2 shuts, its kind, its place
+     * @returns {number}
+     */
+    heard() {
+        const ret = wasm.homework_heard(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * the hero's feet are here, and he goes that way (nothing where he stands): the doors he comes to open, away from him
      * @param {number} x
      * @param {number} y
@@ -120,6 +128,20 @@ export class HomeWork {
         return this;
     }
     /**
+     * a thing that stops a body, moved (the editor): its block `k`, its middle, its floor, its width, depth and height, its turn; no height: taken away
+     * @param {number} k
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} w
+     * @param {number} d
+     * @param {number} high
+     * @param {number} turn
+     */
+    place(k, x, y, z, w, d, high, turn) {
+        wasm.homework_place(this.__wbg_ptr, k, x, y, z, w, d, high, turn);
+    }
+    /**
      * a hand on the door he looks at: opens or shuts it, and it stays so; its number, or -1
      * @param {number} x
      * @param {number} y
@@ -181,7 +203,6 @@ export class HomeWork {
         return v1;
     }
     /**
-     * what was to be heard since: 1 opens or 2 shuts, its kind, its place
      * @returns {Float32Array}
      */
     take_heard() {

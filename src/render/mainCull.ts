@@ -13,6 +13,9 @@ import { Sphere, Vector4 } from 'three';
 import type * as THREE from 'three';
 import { drawn } from '../core/scene';
 
+/** names of what in the scene is the city's own: left out of a picture taken inside a building of what is inside it */
+export const CITY_NAMES = /^(chunk_|roads_|decals_|detail_|landmark|hero|walls_|struct|veg|fallen_|drains_|drainmask_|hedge|cables_|track_|train|rparts_|wire_|debris_|props|trade|sealife_|terrain|sky|sea|surfpatch|signals|power_|masts|aerials|adstands|wastebins|acunits|rooftanks|balconies|gates|wall spikes|shopgates|flags|river|fountains|drawn_|boats|rock shelves|grass|railside|life|river_life)/;
+
 export class MainCull {
   /** what the main view leaves out at the next frame (the occlusion's answer) */
   readonly hidden = new Set<THREE.Object3D>();

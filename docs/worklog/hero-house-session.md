@@ -40,7 +40,8 @@ jetty (looked for: the sea page's test jetty is a plain box on posts; `accra-str
   `--save` nothing is written.
 - `beginAtHome` (main.ts): Play and a new game put him in his room, dark until he stands on its floor. An address with a place in it, a saved game, Play from here and key 3 begin where they say.
 - In Clay: kind `home` (`src/editor/modules/home.tsx`, `src/editor/panels/home.tsx`): the house and the dock move and turn, each part shows or hides, with undo. The dock follows the house until it is moved by
-  hand. **One piece of furniture cannot be moved by itself**: it is placed in `make/things.rs` and its shade is baked; a part is shown or hidden whole.
+  hand. Each piece of furniture
+  is a row of its own under Furniture (see the next part).
 - The boat: F from the landing puts him on her deck, F at her wheel takes her (as every fishing boat here). The jet ski: F, and off.
 - The game's camera now stops at anything broad two ways (`camera.rs` `thin`): before, walls sent as `rail` solids were let through and he was lost behind them indoors.
 
@@ -71,9 +72,31 @@ The desktop app carries its own copy of the game: a house wired in here shows in
 `npm run check` (1 Jan, with a home of its own): all 50 pass. On the way `day` found that lights placed in the editor did not tell the saved document they had changed (nothing was lost on a Save; the undo of
 several people went by it): `GameLights` now says so (`told`). The lamps on the way to the dock are the first lights ever saved in the city, which is why it had not shown.
 
+## The faults of the first evening, put right (2 Jan 2027, Kobina: "fix the things still wrong as reported and commit")
+
+- **Mirrors show the room and him** (`src/home/mirror.ts`; `Quality.heroHouse`'s sixth number, the picture's longer side: Low 0, Medium 384, High 768, Ultra 1024). Only the nearest one he is before, in its
+  room or at its door, is drawn: from his eye's place behind the glass, the pane as the near end of the view, the city left out (`CITY_NAMES`, now shared from `mainCull`), no sun (its shadows are drawn for
+  the main view alone) and the lamps chosen for it (`LocalLights.aside`). The others, and all on Low, keep the plain room of their shader. Nothing is drawn away from them.
+- **Wall pieces are one shade**: the light of a wall is smoothed over its whole plane, across the pieces round doors and windows (`examples/house.rs` `Walls`; `trace.rs` `raw` under `face`, the station's bake
+  unchanged). **Plants** have six lamps round each, by turns high and low. **Wardrobes** are 0.68 m deep with the rail at 0.35, so nothing comes through.
+- **Doors are heard**: the mall's recordings (`doorSounds`, one for the stations and the house; now silent when the game's sound is off, which the stations' were not). Glass slides as it starts to shut.
+- **Each piece of furniture by itself in Clay** (147): picked in the view or in Layers, moved, turned, hidden, put back, undone; what stands on a piece goes with it; a body meets it where it now is. Saved in
+  `settings.home.things`, only those that differ. The shade a piece was given on the floor stays until the house is baked again; units, tables, wardrobes, shelves and rugs are part of the rooms and do not move.
+- **A game saved in the house** loads to the same spot and floor, also on a page opened afresh; **heavy rain** does not fall in its rooms and does in the garden (`tools/home/keeps.mjs`).
+
+Checks added: `tools/home/mirror.mjs` (him before two mirrors, three doors heard), `keeps.mjs`, `cost.mjs`; `edit.mjs` has the furniture; `cargo test` in `wasm/accra-home` has a moved thing.
+
+Cost (`cost.mjs`, one page, house or mirror in and out by turns, 1920 x 1080): this Mac was short of memory (18 GB swapped out), and every High frame, house or not, took 12 to 20 ms after the first
+seconds, which is also the likely reason for the first evening's numbers. So only the difference is worth anything, and the frame rate itself is **still not known** on High and Ultra:
+
+| without -> with | garden | living room | his room | street | the hall's mirror |
+|---|---|---|---|---|---|
+| High | 15.5 -> 15.5 ms | 16.2 -> 14.7 | 20.0 -> 17.9 | 13.8 -> 13.6 | 12.4 -> 14.3 |
+| Ultra | 22.7 -> 21.9 ms | 23.3 -> 23.9 | 29.7 -> 29.2 | 21.1 -> 21.3 | 21.0 -> 22.5 |
+
+`waste.mjs` on Medium: of its furniture's draws 28 of 41 in the living room are behind walls (86k triangles): a kind is one draw for the whole house. The bench flight was not run.
+
 ## Still wrong
 
-- Mirrors show a plain room, not the room they hang in, and not him.
-- Some fronds of the indoor plants are dark from one side at night; some wall pieces beside windows and over doors are a shade off their neighbours.
-- No sound of its own for its doors.
-
+- High and Ultra want timing on a Mac with memory free.
+- By day a thin light streak lies on a wall of the guest bedroom, and the ceilings are a little smudged about the lamps.

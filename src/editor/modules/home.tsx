@@ -6,7 +6,8 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import type { SettingValue } from '../../data/worldEdits';
-import { homePlaces, type HomePlace } from '../../home/city';
+import { homePlaces, homeThings, type HomePlace } from '../../home/city';
+import { LIST, type Spot } from '../../home/house';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
@@ -19,6 +20,32 @@ export const stands = (e: EntityBase): boolean => e.id === HOUSE || e.id === DOC
 const deg = Math.PI / 180, first = homePlaces(undefined), turned = (r: number): number => +((((r / deg) % 360) + 360) % 360).toFixed(2);
 const thing = (id: string, name: string, p: HomePlace, on: boolean): EntityBase => entity({ id, name, kind: 'home', parentId: HOME_ROWS, position: [p.east, p.up, -p.north], rotation: [0, p.turn, 0], visible: on, data: { undeletable: true } });
 
+// ---- its furniture, each piece by itself: in its own place, in what it stands on (a lamp goes with its bedside table), in Furniture
+const THING = 'home:thing:', NAMES: Record<string, string> = { 'bed-grey': 'Bed, grey', 'bed-quilt': 'Bed, quilt', 'bed-ribbed': 'Bed, ribbed', 'bed-stripe': 'Bed, striped', bedside: 'Bedside table', 'chair-task': 'Desk chair', cinema: 'Cinema seat', 'dresser-2': 'Dresser', 'fix-roll': 'Toilet roll', 'fix-towel': 'Towel', 'fix-wc': 'Toilet', folded: 'Folded clothes', 'lamp-table': 'Table lamp', kitchen: 'Cooker and sink', 'monitor-24': 'Monitor', 'pack-bowl': 'Bowl', 'pack-coffee': 'Coffee machine', 'pack-diner': 'Dining chair', 'pack-lounge': 'Low table', 'pack-plates': 'Plates', 'pack-sofa': 'Sofa', 'phone-flat': 'Phone', 'plantain-ripe': 'Plantain', 'scent-square': 'Scent', 'stand-round': 'Clothes stand', sub: 'Bass speaker', washer: 'Washing machine', 'watch-gold': 'Watch' };
+const called = (id: string): string => NAMES[id] ?? ((s) => s[0].toUpperCase() + s.slice(1))(id.replace(/^(wear|shoe|pot|parasol)-(.*)$/, (_, a: string, b: string) => (a === 'pot' ? `${b} pot` : a === 'parasol' ? 'parasol' : b)).replace(/-/g, ' '));
+const roomOf = (x: number, y: number, z: number): string => LIST.rooms.find(([, x0, y0, x1, y1, f]) => x > x0 && x < x1 && y > y0 && y < y1 && z > f - 0.3 && z < f + 2.9)?.[0] ?? (z > 3 ? 'Balcony' : 'Outside');
+export const isThing = (e: EntityBase): boolean => e.id.startsWith(THING);
+const made = (key: string): (typeof LIST.stuff)[string][number] | undefined => { const k = key.lastIndexOf('.'); return LIST.stuff[key.slice(0, k)]?.[+key.slice(k + 1)]; };
+function things(to: Map<string, Spot | null>): EntityBase[] {
+  const at = (key: string): Spot => to.get(key) ?? (made(key)!.slice(0, 4) as Spot);
+  return Object.entries(LIST.stuff).flatMap(([id, l]) => l.map((was, i) => {
+    const key = `${id}.${i}`, [x, y, z, turn] = at(key), on = was[6], room = roomOf(was[0], was[1], was[2]); let position: EntityBase['position'] = [x, z, -y], spin = turn * deg;
+    if (on) { const b = at(on), a = b[3] * deg, c = Math.cos(a), s = Math.sin(a), dx = x - b[0], dy = y - b[1]; position = [dx * c + dy * s, z - b[2], -(dy * c - dx * s)]; spin -= a; }
+    return entity({ id: THING + key, name: `${called(id)} (${room.toLowerCase()})`, kind: 'home', parentId: on ? THING + on : 'home:part:furniture', position, rotation: [0, spin, 0], visible: to.get(key) !== null, data: { undeletable: true } });
+  }));
+}
+/** those that stand elsewhere than they were made, or are hidden, as saved */
+function moved(s: Record<string, EntityBase>, house: EntityBase): string {
+  const h = worldOf(house), c = Math.cos(h.rotationY), q = Math.sin(h.rotationY), out: string[] = [];
+  for (const [id, l] of Object.entries(LIST.stuff)) l.forEach((was, i) => {
+    const e = s[`${THING}${id}.${i}`]; if (!e) return; if (!e.visible) { out.push(`${id}.${i}:-`); return; } const w = worldOf(e), dx = w.x - h.x, dy = -(w.z - h.z), x = dx * c + dy * q, y = dy * c - dx * q, z = w.y - h.y, t = turned(w.rotationY - h.rotationY), dt = Math.abs(((t - was[3] + 540) % 360) - 180);
+    if (Math.hypot(x - was[0], y - was[1], z - was[2]) > 0.006 || dt > 0.3) out.push(`${id}.${i}:${+x.toFixed(3)},${+y.toFixed(3)},${+z.toFixed(3)},${t}`);
+  });
+  return out.join(';');
+}
+/** back where it was made, with what stands on it */
+export function putBack(e: EntityBase): void { const was = things(new Map()).find((q) => q.id === e.id); if (was) useEditor.getState().updateEntities([e.id], { position: was.position, rotation: was.rotation, visible: true }, 'Put back'); }
+
 /** what differs from how they were first built */
 function write(): void {
   const s = useEditor.getState().entities, h = s[HOUSE], d = s[DOCK]; if (!h || !d) return; const out: Record<string, SettingValue> = {}, off: string[] = [], was = homePlaces(host().worldEdits.data.settings[KEY]);
@@ -29,7 +56,7 @@ function write(): void {
   const away = (q: HomePlace): boolean => Math.hypot(dx - q.east, dy - q.north) > 0.03 || Math.abs(dt - turned(q.turn)) > 0.03;
   if (away(goes) && !was.dock.own && !away(was.dock)) useEditor.setState((t) => ({ entities: { ...t.entities, [DOCK]: { ...t.entities[DOCK], position: [goes.east, goes.up, -goes.north], rotation: [0, goes.turn, 0] } } }));
   else if (away(goes)) { out.dockX = dx; out.dockY = dy; out.dockTurn = dt; }
-  for (const [id] of PART_NAMES) { const e = s[`home:part:${id}`]; if ((e && !shown(e)) || !shown(h)) off.push(id); } if (!shown(d)) off.push('dock'); if (off.length) out.hidden = off.join(',');
+  for (const [id] of PART_NAMES) { const e = s[`home:part:${id}`]; if ((e && !shown(e)) || !shown(h)) off.push(id); } if (!shown(d)) off.push('dock'); if (off.length) out.hidden = off.join(','); const m = moved(s, h); if (m) out.things = m;
   host().worldEdits.put('settings', KEY, Object.keys(out).length ? out : undefined); host().home()?.relay();
 }
 let queued = false;
@@ -45,13 +72,13 @@ function hit(probe: MenuProbe): MenuHitCandidate | null {
 export function homeModule(): AccraModule {
   const rows = (): EntityBase[] => {
     const p = homePlaces(host().worldEdits.data.settings[KEY]), off = p.house.hidden, all = PART_NAMES.every(([k]) => off.includes(k));
-    return [entity({ id: HOME_ROWS, name: 'The hero’s house', kind: 'home', data: { undeletable: true } }), thing(HOUSE, 'House', p.house, !all), ...PART_NAMES.map(([k, name]) => entity({ id: `home:part:${k}`, name, kind: 'home', parentId: HOUSE, visible: all || !off.includes(k), data: { undeletable: true } })), thing(DOCK, 'Dock and its stairs', p.dock, !off.includes('dock'))];
+    return [entity({ id: HOME_ROWS, name: 'The hero’s house', kind: 'home', data: { undeletable: true } }), thing(HOUSE, 'House', p.house, !all), ...PART_NAMES.map(([k, name]) => entity({ id: `home:part:${k}`, name, kind: 'home', parentId: HOUSE, visible: all || !off.includes(k), data: { undeletable: true } })), ...things(homeThings(host().worldEdits.data.settings[KEY])), thing(DOCK, 'Dock and its stairs', p.dock, !off.includes('dock'))];
   };
   return {
     id: 'home', title: 'The hero’s house', kind: 'home', seed: rows, rows, apply: later, removed() { /* undeletable */ }, save: write,
-    gizmo: (e) => (stands(e) ? { translate: true, rotate: true, planar: true, turn: true } : null),
+    gizmo: (e) => (stands(e) ? { translate: true, rotate: true, planar: true, turn: true } : isThing(e) ? { translate: true, rotate: true, turn: true } : null),
     duplicable: () => false,
-    bounds(e, out) { const h = host().home(), b = new THREE.Box3(); out.makeEmpty(); for (const k of e.id === DOCK ? ['dock'] : e.id === HOME_ROWS ? ['house', 'dock'] : ['house']) if (h?.box(k, b)) out.union(b); return !out.isEmpty(); },
+    bounds(e, out) { const h = host().home(), b = new THREE.Box3(); out.makeEmpty(); for (const k of isThing(e) ? [e.id.slice(5)] : e.id === DOCK ? ['dock'] : e.id === HOME_ROWS ? ['house', 'dock'] : ['house']) if (h?.box(k, b)) out.union(b); return !out.isEmpty(); },
     contextMenu: { hitTest: hit, provider: () => null },
   };
 }

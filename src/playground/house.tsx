@@ -78,7 +78,7 @@ function foot(dt: number): void {
 
 // ------------------------------------------------------------------ the frame
 function draw(dt: number): void {
-  if (!house) return; if (walking) foot(dt); camera.updateMatrixWorld(); const p = camera.position, agl = p.y - (sampler?.heightAt(p.x, -p.z) ?? LEVEL); house.update(camera, dt, state.night ? 1 : 0); sky.follow(camera); updateRoadOrigin(roadU, camera); terrain?.update(camera, agl); veg?.update(camera, agl, dt); viewCull.update(camera, q.shadowCascades > 0 ? (lighting?.sun.position ?? null) : null); lights?.frame(camera, state.night, 0, 3);
+  if (!house) return; if (walking) foot(dt); camera.updateMatrixWorld(); const p = camera.position, agl = p.y - (sampler?.heightAt(p.x, -p.z) ?? LEVEL); house.update(camera, dt, state.night ? 1 : 0); house.reflect(camera, lights); sky.follow(camera); updateRoadOrigin(roadU, camera); terrain?.update(camera, agl); veg?.update(camera, agl, dt); viewCull.update(camera, q.shadowCascades > 0 ? (lighting?.sun.position ?? null) : null); lights?.frame(camera, state.night, 0, 3);
   if (lighting) { lighting.update(agl); lighting.render(dt); } else { lights?.bind(true); mainCull.begin(scene, camera); renderer.render(scene, camera); mainCull.end(); lights?.bind(false); } }
 function size(): void { if (!ui) { canvas.style.right = '0'; canvas.style.width = '100%'; } const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; renderer.setSize(w, h, false); lighting?.setSize(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); let lastT = 0;

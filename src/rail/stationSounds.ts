@@ -1,6 +1,8 @@
 // What one hears of a station's doors, gates and counters: the mall's own recordings (public/data/v1/sound/mall.mp3 and .json, tools/mall/sounds.py), only the few it needs of them.
 //
 // Cost: nothing until somebody first walks near one; then the file is fetched and decoded once off the main thread, the clips kept (about 1 MB) and the rest let go. A sound is one node, played by the browser's audio thread.
+import { soundOn } from '../sound/master';
+
 const SETS = { slide_open: 0.5, slide_shut: 0.5, push: 0.4, latch: 0.45, scan: 0.35, paid: 0.4, cash: 0.45, bell: 0.4 } as const;
 export type Heard = keyof typeof SETS;
 /** what StationWork tells of, by its number */
@@ -17,7 +19,10 @@ export class StationSounds {
   }
   /** one of them, `far` metres off, to the left or right (-1 to 1) */
   play(what: Heard, far = 0, side = 0, loud = 1): void {
-    const c = this.ctx, l = this.clips.get(what); if (!c || !l) return; const level = (SETS[what] * loud) / (1 + (far / 3) ** 2); if (level < 0.004) return;
+    const c = this.ctx, l = this.clips.get(what); if (!c || !l || !soundOn()) return; const level = (SETS[what] * loud) / (1 + (far / 3) ** 2); if (level < 0.004) return;
     const q = l[(Math.random() * l.length) | 0], s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = q.b; s.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = level * q.gain; p.pan.value = side * 0.8; s.connect(g).connect(p).connect(c.destination); s.start(); s.onended = () => p.disconnect();
   }
 }
+let one: StationSounds | null = null;
+/** the city's one: its stations and the hero's house share the recordings */
+export const doorSounds = (): StationSounds => one ??= new StationSounds();

@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import { memory } from '../stream/memory';
 import type { Roof } from '../render/rain';
-import { mainCull } from '../render/mainCull';
+import { CITY_NAMES, mainCull } from '../render/mainCull';
 import type { LocalLights } from '../render/lights';
 import { geometry } from './fitout';
 import { Mall } from './index';
@@ -40,7 +40,7 @@ const OWN = 0.27;
 /** the shops' hours, and how the lamps burn after them */
 export const HOURS = { opens: 9, shuts: 21 }, AFTER = 0.4;
 /** what of the city is not drawn where it cannot be seen (its scene's children by name) */
-const CITY = /^(chunk_|roads_|decals_|detail_|landmark|hero|walls_|struct|veg|fallen_|drains_|drainmask_|hedge|cables_|track_|train|rparts_|wire_|debris_|props|trade|sealife_|terrain|sky|sea|surfpatch|signals|power_|masts|aerials|adstands|wastebins|acunits|rooftanks|balconies|gates|wall spikes|shopgates|flags|river|fountains|drawn_|boats|rock shelves|grass|railside|life|river_life)/;
+const CITY = CITY_NAMES;
 /** and what of it lies on the ground: not seen from in here but through a way out, whatever stands over the court's roofs */
 const GROUND = /^(roads_|decals_|walls_|fallen_|drains_|drainmask_|hedge|track_|train|wire_|debris_|props|trade|sealife_|terrain|sea|surfpatch|adstands|wastebins|acunits|gates|wall spikes|shopgates|river|drawn_|boats|rock shelves|grass|railside|life|river_life)/;
 

@@ -19,6 +19,10 @@ export class HomeWork {
      */
     ground(x: number, y: number, z: number): number;
     /**
+     * what was to be heard since: 1 opens or 2 shuts, its kind, its place
+     */
+    heard(): number;
+    /**
      * the hero's feet are here, and he goes that way (nothing where he stands): the doors he comes to open, away from him
      */
     here(x: number, y: number, z: number, dx: number, dy: number): void;
@@ -33,6 +37,10 @@ export class HomeWork {
      * `blocks`, `floors`: six numbers each (make/house.rs); `doors`: kind, place, the way it runs, width: seven each; `area`: as far as one may go
      */
     constructor(blocks: Float32Array, floors: Float32Array, doors: Float32Array, area: Float32Array);
+    /**
+     * a thing that stops a body, moved (the editor): its block `k`, its middle, its floor, its width, depth and height, its turn; no height: taken away
+     */
+    place(k: number, x: number, y: number, z: number, w: number, d: number, high: number, turn: number): void;
     /**
      * a hand on the door he looks at: opens or shuts it, and it stays so; its number, or -1
      */
@@ -49,9 +57,6 @@ export class HomeWork {
      * a step of a body `r` wide from where its feet are: where it ends, slid along what it meets; `doors`: whether shut ones stop it
      */
     step(x: number, y: number, z: number, dx: number, dy: number, r: number, doors: boolean): Float32Array;
-    /**
-     * what was to be heard since: 1 opens or 2 shuts, its kind, its place
-     */
     take_heard(): Float32Array;
     /**
      * time goes on: how many leaves moved (the fans turn with `fans`)
@@ -68,12 +73,14 @@ export interface InitOutput {
     readonly homework_bars_ptr: (a: number) => number;
     readonly homework_door: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly homework_ground: (a: number, b: number, c: number, d: number) => number;
+    readonly homework_heard: (a: number) => number;
     readonly homework_here: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly homework_is_open: (a: number, b: number) => number;
     readonly homework_kinds: (a: number) => [number, number];
     readonly homework_leaves: (a: number) => number;
     readonly homework_leaves_ptr: (a: number) => number;
     readonly homework_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly homework_place: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly homework_press: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly homework_roof_map: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly homework_solids: (a: number, b: number, c: number, d: number, e: number) => [number, number];

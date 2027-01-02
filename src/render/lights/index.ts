@@ -331,6 +331,18 @@ export class LocalLights {
     if (!this.bare) this.lamps?.frame(this.on);
   }
 
+  /** The lights for another view that is drawn beside the main one (a mirror's: src/home/mirror.ts): chosen for it, bound while `draw` runs, in a block of its own. `tx`, `ty`: the tangents of half its
+   *  widest angles; its frustum may lie to one side, so every tile has every light of the view and the depth bins alone tell them apart. The main view's are chosen anew by `frame`, before or after */
+  private beside: WebGLBuffer | null = null;
+  aside(camera: THREE.PerspectiveCamera, tx: number, ty: number, draw: () => void): void {
+    const core = this.core; if (!core) { draw(); return; } this.views(); const c = this.camV, o = this.outV, v = camera.matrixWorldInverse.elements, p = camera.matrixWorld.elements, gl = this.gl;
+    for (let i = 0; i < 16; i++) c[i] = v[i]; c[16] = p[12]; c[17] = p[13]; c[18] = p[14]; c[19] = ty; c[20] = tx / ty; c[21] = camera.near; c[22] = camera.far; c[23] = this.on ? this.cap : 0; c[24] = this.radius; c[26] = this.units; c[27] = c[28] = 64;
+    core.frame(0); for (let w = 0; w < 4; w++) { let all = 0; for (let i = 80 + w; i < 656; i += 4) all |= o[i]; for (let i = 80 + w; i < 656; i += 4) o[i] = all; }
+    ONE_F[0] = this.perPixel; o[8] = ONE_U[0]; ONE_F[0] = 0; o[9] = ONE_U[0]; if (this.shapes) { ONE_F[0] = 1 / this.units; o[15] = this.lux ? ONE_U[0] : 0; if (this.rooms) o[ROOMS_AT] = 0; }
+    this.beside ??= gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.beside); gl.bufferData(gl.UNIFORM_BUFFER, o, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.UNIFORM_BUFFER, null); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.beside);
+    draw(); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.bound ? this.lit : this.zero);
+  }
+
   /** the main view's lights bound (true) or none (false: probes, picker, overlays) */
   bind(on: boolean): void {
     if (on === this.bound) return;

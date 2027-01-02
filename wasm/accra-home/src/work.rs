@@ -18,6 +18,7 @@ impl HomeWork {
             _ => { let (q, c) = (self.spin + k as f32).sin_cos(); d = [c, q]; } } if s == 0.0 { up = 1.0; }
         // (three's axes: x, up, south)
         self.out[k * 16..k * 16 + 16].copy_from_slice(&[d[0] * s, 0.0, -d[1] * s, 0.0, 0.0, up, 0.0, 0.0, d[1], 0.0, d[0], 0.0, x[0], l.o[2], -x[1], 1.0]); } }
+    fn cell_in(&mut self, i: usize) { let q = self.blocks[i]; let (x0, y0) = self.cell(q[0] - 0.5, q[1] - 0.5); let (x1, y1) = self.cell(q[2] + 0.5, q[3] + 0.5); for j in y0..=y1 { for k in x0..=x1 { self.cells[j * self.wide + k].push(i as u16); } } }
     fn hits(&self, p: [f32; 3], q: &[f32; 6]) -> bool { q[4] <= p[2] + 1.75 && q[5] >= p[2] + STEP }
 }
 #[wasm_bindgen]
@@ -27,7 +28,10 @@ impl HomeWork {
         let six = |v: &[f32]| v.chunks_exact(6).map(|q| q.try_into().unwrap()).collect::<Vec<[f32; 6]>>(); let a: [f32; 4] = area.try_into().unwrap(); let (wide, deep) = (((a[2] - a[0]) / CELL).ceil() as usize + 1, ((a[3] - a[1]) / CELL).ceil() as usize + 1);
         let leaves: Vec<Leaf> = doors.chunks_exact(7).map(|d| Leaf { kind: d[0] as usize, o: [d[1], d[2], d[3]], d: [d[4], d[5]], w: d[6], open: 0.0, want: false, side: 1.0, away: 0.0, held: false }).collect();
         let mut h = HomeWork { blocks: six(blocks), floors: six(floors), cells: vec![vec![]; wide * deep], area: a, wide, deep, out: vec![0.0; leaves.len() * 16], leaves, heard: Vec::with_capacity(64), me: [0.0, 0.0, -99.0], spin: 0.0, has: [usize::MAX; 8], bars_: [0.0; 72] };
-        for i in 0..h.blocks.len() { let q = h.blocks[i]; let (x0, y0) = h.cell(q[0] - 0.5, q[1] - 0.5); let (x1, y1) = h.cell(q[2] + 0.5, q[3] + 0.5); for j in y0..=y1 { for k in x0..=x1 { h.cells[j * wide + k].push(i as u16); } } } h.write(); h }
+        for i in 0..h.blocks.len() { h.cell_in(i); } h.write(); h }
+    /// a thing that stops a body, moved (the editor): its block `k`, its middle, its floor, its width, depth and height, its turn; no height: taken away
+    pub fn place(&mut self, k: usize, x: f32, y: f32, z: f32, w: f32, d: f32, high: f32, turn: f32) { if k >= self.blocks.len() { return; } let (s, c) = (turn.sin().abs(), turn.cos().abs()); let (w, d) = (w * c + d * s - 0.06, w * s + d * c - 0.06); self.blocks[k] = [x - w * 0.5, y - d * 0.5, x + w * 0.5, y + d * 0.5, z, z + high];
+        for c in &mut self.cells { c.retain(|&i| i as usize != k); } if high > 0.0 { self.cell_in(k); } }
     /// the floor under a body whose feet are at z: the highest it can step up to
     pub fn ground(&self, x: f32, y: f32, z: f32) -> f32 { let mut o = f32::MIN; for f in &self.floors { if x >= f[0] && x <= f[2] && y >= f[1] && y <= f[3] { let h = f[4] + (f[5] - f[4]) * (x - f[0]) / (f[2] - f[0]); if h <= z + STEP && h > o { o = h; } } } if o == f32::MIN { z } else { o } }
     /// a step of a body `r` wide from where its feet are: where it ends, slid along what it meets; `doors`: whether shut ones stop it
@@ -48,15 +52,16 @@ impl HomeWork {
     /// time goes on: how many leaves moved (the fans turn with `fans`)
     pub fn tick(&mut self, dt: f32, fans: bool) -> u32 { let (me, mut n) = (self.me, 0); for l in &mut self.leaves { if l.kind == FAN { continue; } let m = [l.o[0] + l.d[0] * l.w * 0.5, l.o[1] + l.d[1] * l.w * 0.5]; let far = if (l.o[2] - me[2]).abs() > 1.6 { 99.0 } else { (me[0] - m[0]).hypot(me[1] - m[1]) };
             if l.want && !l.held { l.away = if far > NEAR[l.kind] + 0.9 { l.away + dt } else { 0.0 }; if l.away > 1.6 { l.want = false; } }
-            let to = if l.want { 1.0 } else { 0.0 }; if l.open != to { let was = l.open; let d = dt / TAKES[l.kind]; l.open = if to > was { (was + d).min(1.0) } else if far < 0.75 { was } else { (was - d).max(0.0) }; if l.open != was { n += 1; let what = if was == 0.0 { 1.0 } else if l.open == 0.0 { 2.0 } else { 0.0 }; if what > 0.0 && self.heard.len() < 60 { self.heard.extend([what, l.kind as f32, m[0], m[1], l.o[2] + 1.1]); } } } }
+            let to = if l.want { 1.0 } else { 0.0 }; if l.open != to { let was = l.open; let d = dt / TAKES[l.kind]; l.open = if to > was { (was + d).min(1.0) } else if far < 0.75 { was } else { (was - d).max(0.0) }; if l.open != was { n += 1; /* (a glass door is heard as it starts to slide, the others as they fall shut) */ let what = if was == 0.0 { 1.0 } else if if l.kind == 2 { was == 1.0 } else { l.open == 0.0 } { 2.0 } else { 0.0 }; if what > 0.0 && self.heard.len() < 60 { self.heard.extend([what, l.kind as f32, m[0], m[1], l.o[2] + 1.1]); } } } }
         if fans { self.spin = (self.spin - dt * 9.0) % std::f32::consts::TAU; } if n > 0 || fans { self.write(); } n }
     /// each leaf's place: sixteen floats, three's axes, in the house's own way
     pub fn leaves_ptr(&self) -> *const f32 { self.out.as_ptr() } pub fn leaves(&self) -> usize { self.leaves.len() } pub fn kinds(&self) -> Vec<u8> { self.leaves.iter().map(|l| l.kind as u8).collect() }
     /// what was to be heard since: 1 opens or 2 shuts, its kind, its place
+    pub fn heard(&self) -> usize { self.heard.len() / 5 }
     pub fn take_heard(&mut self) -> Vec<f32> { let v = self.heard.clone(); self.heard.clear(); v }
     /// what stands still, as boxes for the game's physics (accra-phys PRIM_REC: box, its middle, half sizes, turn, fixed): the house stands at `e`, `n`, its floor `u` high, turned `a`
     pub fn solids(&self, e: f64, n: f64, u: f64, a: f64) -> Vec<f64> { let (s, c) = a.sin_cos(); let mut o = vec![]; let mut put = |q: [f32; 6]| { let q = q.map(|v| v as f64); let (x, y) = ((q[0] + q[2]) * 0.5, (q[1] + q[3]) * 0.5); o.extend([0.0, e + x * c - y * s, n + x * s + y * c, u + (q[4] + q[5]) * 0.5, (q[2] - q[0]) * 0.5, (q[3] - q[1]) * 0.5, (q[5] - q[4]) * 0.5, a, 12.0, 0.0, -a, 0.0, 0.0, 0.0]); };
-        for b in &self.blocks { put(*b); } for f in &self.floors { /* (as wide as all it may go on: the page's own ground, which in the city is the city's) */ if f[0] == self.area[0] && f[2] == self.area[2] { continue; } if f[4] == f[5] { put([f[0], f[1], f[2], f[3], f[4] - 0.3, f[4]]); } else { let k = ((f[5] - f[4]).abs() / 0.06).ceil() as usize; for i in 0..k { let (x0, x1) = (f[0] + (f[2] - f[0]) * i as f32 / k as f32, f[0] + (f[2] - f[0]) * (i + 1) as f32 / k as f32); let z = f[4] + (f[5] - f[4]) * (i as f32 + 0.5) / k as f32; put([x0, f[1], x1, f[3], z - 0.25, z]); } } } o }
+        for b in &self.blocks { if b[5] > b[4] { put(*b); } } for f in &self.floors { /* (as wide as all it may go on: the page's own ground, which in the city is the city's) */ if f[0] == self.area[0] && f[2] == self.area[2] { continue; } if f[4] == f[5] { put([f[0], f[1], f[2], f[3], f[4] - 0.3, f[4]]); } else { let k = ((f[5] - f[4]).abs() / 0.06).ceil() as usize; for i in 0..k { let (x0, x1) = (f[0] + (f[2] - f[0]) * i as f32 / k as f32, f[0] + (f[2] - f[0]) * (i + 1) as f32 / k as f32); let z = f[4] + (f[5] - f[4]) * (i as f32 + 0.5) / k as f32; put([x0, f[1], x1, f[3], z - 0.25, z]); } } } o }
     /// the doors nearest the hero as the physics' moving boxes, eight (accra-phys movers.rs MOVER_REC, MOVER_CAP: east, north, its middle's height, half sizes along, up and across, turn,
     /// rise, 1 there or 0 not); into `bars_ptr`. How many numbers of them are not as last asked: 0, nothing to tell
     pub fn bars(&mut self, e: f64, n: f64, u: f64, a: f64) -> u32 { let (s, c) = a.sin_cos(); let me = self.me; let far = |l: &Leaf| (l.o[0] + l.d[0] * l.w * 0.5 - me[0]).powi(2) + (l.o[1] + l.d[1] * l.w * 0.5 - me[1]).powi(2) + (l.o[2] - me[2]).powi(2) * 4.0;
