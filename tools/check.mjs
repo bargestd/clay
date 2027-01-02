@@ -13,13 +13,15 @@
 // and writes nothing in the repository but pictures git ignores. A file under tools/ named *check*.mjs that is neither in the
 // table nor in LEFT_OUT is told at the end, so none is forgotten.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), OUT = join(tmpdir(), 'accra-check');
+// (clay-host writes to the city last opened in Clay, which it reads in your own ~/.clay: every check has an empty home instead)
+process.env.CLAY_HOME = mkdtempSync(join(tmpdir(), 'clay-home-'));
 const argv = process.argv.slice(2), flags = Object.fromEntries(argv.filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.join('=') || '1']; }));
 const names = argv.filter((a) => !a.startsWith('--')), PAGES = Math.max(1, Number(flags.pages ?? 2)), PLAIN = 3;
 

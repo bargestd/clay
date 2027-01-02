@@ -29,7 +29,8 @@ for (const r of [A, B]) {
 }
 const [{ cityEdits }, { worldEdits }, { projects }, { engineFiles }] = await Promise.all(['edits', 'world', 'projects', 'engine'].map((f) => import(`../vite.${f}.ts`)));
 const dev = await serveAlone(A, [cityEdits(A), worldEdits(A), projects(A), engineFiles(A)]);
-const host = spawn(PROGRAM, [`--root=${B}`, '--port=0', `--key=${KEY}`, `--page=${join(B, 'page')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+// (a home of its own: with yours, the city last opened in Clay is the game it writes to, and these files went into the real one, 2 Jan 2027)
+const host = spawn(PROGRAM, [`--root=${B}`, `--home=${join(tmp, 'home')}`, '--port=0', `--key=${KEY}`, `--page=${join(B, 'page')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
 const PORT = await new Promise((ok, no) => { host.on('error', no); host.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); host.stdout.on('data', (d) => { const m = /localhost:(\d+)/.exec(d); if (m) ok(Number(m[1])); }); });
 
 const ask = (port, method, path, { body, heads = {}, key = true, host: as } = {}) => new Promise((ok, no) => {

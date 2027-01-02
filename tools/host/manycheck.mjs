@@ -14,7 +14,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 const until = async (f, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms;) { if (f()) return true; await wait(20); } return false; };
 mkdirSync(join(dir, 'assets'), { recursive: true }); cpSync(join(ROOT, 'templates/blank'), dir, { recursive: true });
 const { block, grid } = JSON.parse(readFileSync(join(dir, 'clay.project.json'), 'utf8'));
-const host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--shell', `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, '--port=0', `--key=${KEY}`], { stdio: ['pipe', 'pipe', 'inherit'] });
+const host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--shell', `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`, '--port=0', `--key=${KEY}`], { stdio: ['pipe', 'pipe', 'inherit'] });
 const sent = new Map(), took = [], due = [];
 class One {
   constructor(key) { this.key = key; this.things = new Map(); }

@@ -42,7 +42,7 @@ try {
   }
   // (an app opened from the Finder has a short PATH, with no Node in it)
   const start = () => { host = APP ? spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--shell', `--root=${carried}`, `--page=${join(carried, 'page')}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`, '--port=0', `--key=${KEY}`], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' } })
-    : spawn(args.host ?? join(ROOT, 'wasm/target/native/clay-host'), [`--root=${tmp}`, '--port=0', `--key=${KEY}`, `--page=${args.page ?? join(ROOT, 'dist-editor')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    : spawn(args.host ?? join(ROOT, 'wasm/target/native/clay-host'), [`--root=${tmp}`, `--home=${join(tmp, 'home')}`, '--port=0', `--key=${KEY}`, `--page=${args.page ?? join(ROOT, 'dist-editor')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
     return new Promise((ok, no) => { host.on('error', no); host.on('exit', (c) => no(new Error(`clay-host ended (${c})`))); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); }).then((b) => { host.removeAllListeners('exit'); return b; }); };
   let base = await start();
   browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });

@@ -15,7 +15,7 @@ mkdirSync(join(dir, 'assets'), { recursive: true }); cpSync(join(ROOT, 'template
 cpSync(dir, join(tmp, 'projects/other'), { recursive: true });
 let run, base, KEY = 'k'.repeat(32);
 const start = async (port = 0) => {
-  run = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--shell', `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--port=${port}`, `--key=${KEY}`], { stdio: ['pipe', 'pipe', 'inherit'] });
+  run = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--shell', `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`, `--port=${port}`, `--key=${KEY}`], { stdio: ['pipe', 'pipe', 'inherit'] });
   base = await new Promise((ok, no) => { run.on('exit', () => no(new Error('clay-host ended'))); run.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
 };
 const stop = async () => { run.removeAllListeners('exit'); const gone = new Promise((r) => run.on('exit', r)); run.stdin.end(); await gone; };
