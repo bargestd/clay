@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/bargestd/clay/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+
+### Features
+
+* a commit window like a code editor's, changes shown split or unified with ribbons, code, graph or both in one view, and a console that goes along the bottom ([9072f42](https://github.com/bargestd/clay/commit/9072f426d3025fb3731cfe70c0812aeee0618ed5))
+* clouds of your own: write them in a script, pick them beside Clay's, and they shade the ground, show in mirrors and go out with your game ([1349ae7](https://github.com/bargestd/clay/commit/1349ae70e379efbc0d8be69a9187511eb0a8bd0c))
+* Help in the Clay menu: how each part of the editor is used, page by page, and how to work together, with the guides to scripts and plugins beside it ([4543894](https://github.com/bargestd/clay/commit/45438949795f34a3c0c5eab88827db5ce5560e10))
+* panels with lists, looks that change, rules, tabs, text boxes, dials and pieces of your own, made without code ([89648cb](https://github.com/bargestd/clay/commit/89648cb7570d7ef44bc3695bf035880967143688))
+* prefabs, and camera shakes you make yourself, in every project and in exported games ([511a2bd](https://github.com/bargestd/clay/commit/511a2bd92023c6e02e56992c5a85ebfff8021aa4))
+* scripts in folders, git in the editor, scripts as graphs and back, docks on both sides, and a colour of your own ([2d9db55](https://github.com/bargestd/clay/commit/2d9db5584f72ecfc3aeb2d9baeaf9b3b06fe05c7))
+
 ## [0.5.0](https://github.com/bargestd/clay/compare/v0.4.0...v0.5.0) (2027-01-02)
 
 
