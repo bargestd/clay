@@ -1,4 +1,4 @@
-// What a script imports: import { Script, prop, onGame, onArea, onBlock, clouds } from 'clay/script'. What each part does is said in script.d.ts beside this file.
+// What a script imports: import { Script, prop, onGame, onArea, onBlock, sky, clouds, weather } from 'clay/script'. What each part does is said in script.d.ts beside this file.
 // It holds nothing of its own; Clay (src/script/run.ts) gives every script its thing, its world and its props before start().
 const HOST = Symbol.for('clay.script');
 
@@ -19,5 +19,7 @@ export const prop = {
 export const onBlock = (what) => ({ ...what, [Symbol.for('clay.kind')]: 'block' });
 export const onArea = (what) => ({ ...what, [Symbol.for('clay.kind')]: 'area' });
 // (one of your own in place of one of Clay's: src/systems)
+export const sky = (what) => ({ ...what, [Symbol.for('clay.kind')]: 'sky' });
+export const weather = (what) => ({ ...what, [Symbol.for('clay.kind')]: 'weather' });
 export const clouds = (what) => ({ ...what, [Symbol.for('clay.kind')]: 'clouds' });
 export const onGame = (what) => ({ ...what, [Symbol.for('clay.kind')]: 'game' });

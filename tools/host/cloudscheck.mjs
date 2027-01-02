@@ -72,7 +72,7 @@ try {
   await pick('none'); const clear = await mean(); check(clear.rough < 1, `“None” is a clear sky (${JSON.stringify(clear)})`); await shot(page, 'none');
 
   // ---- their own, from the button
-  await page.getByRole('region', { name: 'Properties' }).getByRole('button', { name: 'New clouds' }).click();
+  await page.getByRole('region', { name: 'Properties' }).getByRole('button', { name: 'New clouds' }).click(); await page.getByRole('dialog', { name: 'New clouds' }).getByRole('button', { name: 'Create' }).click();
   check(await until(async () => (await now()).at === 'clouds.js:puffs'), 'New clouds: a script of the project, made and picked'); await E(() => window.__accra.editor.store.getState().select(['clouds']));
   const mine = await mean(); await until(async () => (await now()).mirrored);
   check(mine.rough > clear.rough + 0.5, `they are seen (${JSON.stringify(mine)})`); check((await now()).mirrored && (await now()).shade > 0, 'in what shines, and with a shade'); await shot(page, 'puffs');

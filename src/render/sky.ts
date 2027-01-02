@@ -23,6 +23,8 @@ function airMass(elDeg: number): number {
 const elOf = (d: THREE.Vector3) => THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y / d.length(), -1, 1)));
 const TUNED_M = airMass(elOf(TUNED_SUN));
 
+export interface SkyGives { sun?: number; sunColour?: THREE.Color; sky?: THREE.Color; ground?: THREE.Color; hemi?: number; haze?: THREE.Color }
+
 export class Sky {
   readonly mesh: THREE.Mesh;
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
@@ -50,6 +52,13 @@ export class Sky {
   /** colours from the volumetric sky (linear) instead of the day or night palette: the dome's, and the distance haze's */
   private override: { dome: { top: THREE.Color; horizon: THREE.Color } | null; haze: THREE.Color } | null = null;
 
+  /** the light a sky of a project's own gives (src/systems/sky), in place of the palette's where it says: colours linear; `sun` 1 as strong as ours at its height, `hemi` 1 as our
+   *  sky's own fill by day; none: ours */
+  private theirs: SkyGives | null = null;
+  setTheirs(g: SkyGives | null): void { this.theirs = g; this.set(this.night); }
+  /** our own sky in what is lit and mirrored (another's stands in `envScene` in its place) */
+  readonly envSky: THREE.Mesh;
+
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uni, side: THREE.BackSide, depthWrite: false, fog: false,
@@ -71,7 +80,7 @@ export class Sky {
     scene.add(this.mesh, this.hemi, this.sun);
     scene.fog = this.fog;
     this.pmrem = new THREE.PMREMGenerator(renderer);
-    const envSky = this.mesh.clone();
+    const envSky = this.envSky = this.mesh.clone();
     envSky.scale.setScalar(0.001);
     this.envScene.add(envSky);
     this.set(false);
@@ -106,6 +115,15 @@ export class Sky {
       const { dome, haze } = this.override;
       if (dome) { this.uni.uTop.value.copy(dome.top); this.uni.uHorizon.value.copy(dome.horizon); }
       this.fog.color.copy(haze);
+    }
+    const g = this.theirs;
+    if (g) {
+      if (g.haze) this.fog.color.copy(g.haze);
+      if (g.sun !== undefined) this.sun.intensity = this.lit[0] = DAY.sun * g.sun;
+      if (g.sunColour) this.sun.color.copy(g.sunColour);
+      if (g.sky) this.hemi.color.copy(g.sky);
+      if (g.ground) this.hemi.groundColor.copy(g.ground);
+      if (g.hemi !== undefined) { this.fill = g.hemi; this.hemi.intensity = this.lit[1] = DAY.hemi * g.hemi; }
     }
     this.envRT?.dispose();
     this.envRT = this.pmrem.fromScene(this.envScene, 0.02);

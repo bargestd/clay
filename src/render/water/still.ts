@@ -22,6 +22,7 @@ export function stillWater(l: StillLook, depth?: number): THREE.MeshStandardMate
   Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const own = { uClear: { value: l.clear }, uWaves: { value: l.waves } };
   m.userData.still = own;
+  m.defines = { ...m.defines, CLAY_WATER: '' };
   if (depth !== undefined) m.defines = { ...m.defines, DEPTH: depth.toFixed(2) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, own);

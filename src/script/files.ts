@@ -10,7 +10,7 @@ export interface On { file: string; name?: string; props?: Record<string, number
 export interface Kind { /** what it is put on */ for: 'thing' | 'block' | 'area' | 'game'; props: Record<string, Prop>; /** for things: made with new; for the rest: its functions */ what: unknown }
 export interface Loaded { file: string; /** the version this is */ n: number; /** as it is written, where that was read (the editor) */ text?: string; thing: Kind | null; blocks: Record<string, Kind>; /** systems of its own for the engine (src/systems), by their names: which door each is for */ systems: Record<string, { for: string; props: Record<string, Prop>; what: unknown }>; bad: unknown }
 /** what a script may make one of its own of */
-export const SYSTEMS = new Set(['clouds']);
+export const SYSTEMS = new Set(['sky', 'clouds', 'weather']);
 
 /** a script's name is its path from the folder of scripts: move.js, or enemies/move.js */
 export const FILE = /^(?:[a-z0-9][a-z0-9-]{0,59}\/){0,7}[a-z0-9][a-z0-9-]{0,59}\.(js|rs|zig|cpp)$/;

@@ -55,7 +55,7 @@ export async function openOn(id: string, p: ProjectFile): Promise<void> {
       const all = frame.detail;
       w.lights.book.sight = inSight;
       onSight(() => { w.lights.derive(); w.cars?.cars(); w.people?.changed(); w.plants?.changed(all[0], all[1], all[2] - 1, all[3] - 1); });
-      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => { thingsBy(d); d.now = (l) => l.filter((p) => inSight(p.x, p.y)); onSight(() => d.rebuild()); w.lights.join(d); }, own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather, clouds: () => w.own!.clouds }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }), ...(w.plants && plantsHost(w.plants)), ...(w.cars && { life: () => w.cars!.life }) }, frame: w.frame, draw: w.draw, resize: w.resize };
+      return { lights: w.lights, night: w.night, setNight: w.setNight, placed: (d) => { thingsBy(d); d.now = (l) => l.filter((p) => inSight(p.x, p.y)); onSight(() => d.rebuild()); w.lights.join(d); }, own: { sky: w.sky, localLights: w.lamps, hour: w.hour, ...(w.own && { lighting: w.own.lighting, weather: w.own.weather, clouds: () => w.own!.clouds, skies: () => w.own!.skies, weathers: () => w.own!.weathers, doors: () => w.own!.doors, rain: w.own.rain }), ...(w.water && { fountains: w.water.fountains, rivers: w.water.rivers }), ...(w.plants && plantsHost(w.plants)), ...(w.cars && { life: () => w.cars!.life }) }, frame: w.frame, draw: w.draw, resize: w.resize };
     },
   });
   // (the hour, laid a moment after the rows were read, would take the place of a sun set by hand)

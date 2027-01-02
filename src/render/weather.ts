@@ -27,6 +27,8 @@ export interface WeatherState {
 }
 
 const DUST = new THREE.Color(0.78, 0.65, 0.5).convertSRGBToLinear();
+/** what a weather of a project's own says of the air (src/systems/weather): over the row's, which is kept under it; rain, dust and lightning left out are none */
+export interface WeatherSays { rain?: number; cover?: number; dust?: number; dustColour?: THREE.Color; lightning?: boolean; wet?: number }
 const BOX = 70, FALL = 9;
 
 export class Weather {
@@ -36,6 +38,16 @@ export class Weather {
     get wind() { return wind.speed; }, set wind(v: number) { setWind({ speed: v }); },
     get windFrom() { return wind.from; }, set windFrom(v: number) { setWind({ from: v }); },
   };
+  private told: WeatherSays | null = null;
+  private readonly mixed = { rain: 0, cover: 0, dust: 0, lightning: false, get wind() { return wind.speed; }, get windFrom() { return wind.from; } };
+  /** the weather there is: what the row has, or what a weather of the project's own says over it */
+  get now(): Readonly<WeatherState> { return this.told ? this.mixed : this.state; }
+  /** each frame, before `update`; null: the row's again */
+  says(t: WeatherSays | null): void {
+    this.told = t; if (!t) return;
+    const m = this.mixed; m.rain = t.rain ?? 0; m.dust = t.dust ?? 0; m.lightning = !!t.lightning; m.cover = t.cover ?? this.state.cover;
+    if (m.rain > 0 && !this.rainMesh) this.falls();
+  }
   /** a flash, as it happens (its thunder: src/sound/ambience.ts) */
   onFlash: (() => void) | null = null;
   /** how long it has rained (s, half an hour at most): it runs back down at a quarter of the pace once it is dry. With `state.rain`, how hard
@@ -68,11 +80,15 @@ export class Weather {
 
   set(s: Partial<WeatherState>): void {
     Object.assign(this.state, s);
-    if (this.state.rain > 0 && this.look > 0 && !this.rainMesh) {
+    if (this.state.rain > 0) this.falls();
+  }
+  /** what falls, made once it first rains */
+  private falls(): void {
+    if (this.look > 0 && !this.rainMesh) {
       const r = new Rain(this.look, this.rainU);
       this.scene.add((this.rainMesh = r.object), (this.low = r.sky));
     }
-    if (this.state.rain > 0 && this.drops > 0 && !this.rainMesh) this.makeRain();
+    if (this.drops > 0 && !this.rainMesh) this.makeRain();
   }
 
   private makeRain(): void {
@@ -124,7 +140,7 @@ export class Weather {
 
   /** a frame: the rain's few uniforms, the wet coming on and drying, the dust on the haze, a storm's flash */
   update(camera: THREE.Camera, dt: number, now: number): void {
-    const s = this.state, rad = ((s.windFrom + 180) * Math.PI) / 180;
+    const s = this.now, rad = ((s.windFrom + 180) * Math.PI) / 180;
     if (this.rainMesh) {
       this.rainMesh.visible = s.rain > 0;
       if (this.low) this.low.visible = s.rain > 0;
@@ -139,8 +155,8 @@ export class Weather {
     }
     this.rained = s.rain > 0 ? Math.min(1800, this.rained + dt) : Math.max(0, this.rained - dt / 4);
     // wet comes on in a minute or so of rain, dries in five once it stops
-    const want = Math.min(1, s.rain * 1.6);
-    this.wet += (want - this.wet) * Math.min(1, dt / (want > this.wet ? 40 : 300));
+    const said = this.told?.wet, want = said ?? Math.min(1, s.rain * 1.6);
+    this.wet += (want - this.wet) * Math.min(1, dt / (said !== undefined ? 1 : want > this.wet ? 40 : 300));
     if (Math.abs(this.shared.uWet.value - this.wet) > 0.002 || (this.wet < 0.003 && this.shared.uWet.value !== 0)) this.shared.uWet.value = this.wet < 0.003 ? 0 : this.wet;
     // dust: the haze drawn in and tinted (from what the sky last set, whenever it sets it again): at full dust its
     // distance is 900 m, as a harmattan haze is, the way there taken in proportion (a log scale)
@@ -153,7 +169,7 @@ export class Weather {
     this.hazeSet = this.hazeBase * f;
     this.shared.uHaze.value = this.hazeSet;
     if (fog) {
-      fog.color.copy(this.fogBase).lerp(DUST, s.dust * 0.85);
+      fog.color.copy(this.fogBase).lerp(this.told?.dustColour ?? DUST, s.dust * 0.85);
       if (veil > 0) {
         const c = fog.color, l = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * (1 - 0.3 * s.rain), t = Math.min(1, s.rain * 3);
         c.setRGB(c.r + (l * 0.96 - c.r) * t, c.g + (l - c.g) * t, c.b + (l * 1.04 - c.b) * t);
@@ -166,7 +182,7 @@ export class Weather {
       fog.near = this.nearSet = k > 0 ? Math.min(this.nearBase, 0.05 * this.hazeSet) : this.nearBase; fog.far = this.farSet = k > 0 ? Math.min(this.farBase, 1.7 * this.hazeSet) : this.farBase;
     }
     // lightning
-    if (s.lightning && s.rain > 0) {
+    if (s.lightning && (s.rain > 0 || this.told)) {
       if (now > this.nextFlash) {
         this.flashT = 0.12 + Math.random() * 0.1;
         this.nextFlash = now + 4000 + Math.random() * 14000;
@@ -219,7 +235,7 @@ export class Weather {
    */
   private dim = 0;
   overcastLight(sun: THREE.Light, hemi: THREE.Light, night: boolean, dt: number): void {
-    const s = this.state, c = Math.min(1, Math.max(0, (s.cover - 0.55) / 0.42));
+    const s = this.now, c = Math.min(1, Math.max(0, (s.cover - 0.55) / 0.42));
     const want = Math.max(c * c * (3 - 2 * c), Math.min(1, s.rain * 1.2));
     this.dim += (want - this.dim) * Math.min(1, dt / 3);
     if (this.dim < 0.002 || night) return;

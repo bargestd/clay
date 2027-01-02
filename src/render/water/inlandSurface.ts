@@ -26,7 +26,7 @@ export async function inlandSurface(dataRoot: string, edits: WorldEditsData, col
   for (const w of edits.water ?? []) if (!w.hidden && w.shape === 'lake' && w.pts.length >= 3) rings.push({ ring: w.pts, level: w.level });
   const g = surfaceGeometry(rings);
   if (!g) return null;
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(colour.x, colour.y, colour.z, THREE.LinearSRGBColorSpace), roughness: 0.45, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(colour.x, colour.y, colour.z, THREE.LinearSRGBColorSpace), roughness: 0.45, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide }); mat.defines = { ...mat.defines, CLAY_WATER: '' };
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'inland_surface';
   mesh.matrixAutoUpdate = false;

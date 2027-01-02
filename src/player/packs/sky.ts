@@ -17,26 +17,17 @@ import type { Sky } from '../../render/sky';
 import { laySky, skyIs } from '../../render/skyLook';
 import { viewCull } from '../../render/viewCull';
 import { Weather } from '../../render/weather';
+import { dayTime } from '../../render/dayTime';
+import { airIn } from '../../systems/air';
 import { cloudsIn } from '../../systems/clouds';
 import { CloudShade } from '../../systems/clouds/shade';
+import { skyIn } from '../../systems/sky';
+import { weatherIn } from '../../systems/weather';
 
 /** before the lamps are put in and anything is made: the shade clouds lay on the ground is in the sun's own sum */
 export const shadeFor = (renderer: THREE.WebGLRenderer, q: Quality): CloudShade | null => (q.cloudLayer > 0 && q.cloudShade > 0 ? new CloudShade(renderer, q.cloudShade) : null);
 
 interface In { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; sky: Sky; shared: SharedUniforms; q: Quality; floor: Floor; lamps: { bind(on: boolean): void } | null; shade: CloudShade | null; ground(x: number, y: number): number }
-
-/** Below the horizon, past the floor's edge, there is no ground to cover the sky, and the clouds are not worked out there (volumetricSky.ts
- *  lowestSkyRow): the haze's own colour, as the plain sky has it, gathering over the last three degrees above it so that no line shows. One draw at the far plane, of the pixels nothing else took */
-function beyond(haze: THREE.Color): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { uHaze: { value: haze } }, transparent: false, depthWrite: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: 'varying vec3 vWay; void main() { vec4 v = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0); vWay = transpose(mat3(viewMatrix)) * (v.xyz / v.w); gl_Position = vec4(position.xy, 1.0, 1.0); }',
-    fragmentShader: 'uniform vec3 uHaze; varying vec3 vWay; void main() { float a = clamp((0.05 - normalize(vWay).y) / 0.05, 0.0, 1.0); a *= a; if (a <= 0.0) discard; gl_FragColor = vec4(uHaze, a); }',
-  }));
-  m.name = 'skybeyond'; m.renderOrder = 1e6 + 1;
-  m.frustumCulled = false; // core: it is the whole picture's far plane, wherever the camera looks
-  return m;
-}
 
 export async function skyPack({ renderer, scene, camera, sky, shared, q, floor, lamps, shade, ground }: In) {
   // (before the first material's program is made, as in the city)
@@ -45,7 +36,6 @@ export async function skyPack({ renderer, scene, camera, sky, shared, q, floor, 
   const lighting: Lighting | null = q.light ? await import('../../render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
   if (lighting) {
     lighting.local = lamps; lighting.setGround(ground);
-    if (lighting.vsky) { const b = beyond(sky.fog.color); b.layers.set(lighting.vsky.layer); scene.add(b); }
     if (q.rainWet > 1) void import('../../render/poolMirror').then((m) => m.mirrorPools(lighting.post.composer, camera)).catch((e: unknown) => console.error('the puddles\' mirror', e));
   } else renderer.toneMapping = THREE.ACESFilmicToneMapping;
   viewCull.setMargin(q.viewCull);
@@ -53,19 +43,25 @@ export async function skyPack({ renderer, scene, camera, sky, shared, q, floor, 
 
   let made: Weather | null = null, step = 0;
   const weather = (): Weather => (made ??= new Weather(scene, shared, q.rain, q.rainLook)), sunWay = new THREE.Vector3();
-  const clouds = cloudsIn({ renderer, scene, camera, sky, lighting, q, shade, cover: () => made?.state.cover ?? 0 });
+  const about = airIn({ renderer, sky, lighting, cover: () => made?.now.cover ?? 0 }), on = { renderer, scene, camera, sky, lighting, q, about };
+  const skies = skyIn(on), clouds = cloudsIn({ ...on, shade }), weathers = weatherIn({ ...on, shade, weather, hour: () => (sky.night ? 20.5 : dayTime() * 24) });
   skyIs(() => ({ sky, lighting, shared, weather }));
   return {
-    lighting, weather, clouds,
+    lighting, weather, skies, clouds, weathers,
+    /** the systems a project can have its own of, by the row that says which */
+    doors: { sky: skies.door, clouds: clouds.door, weather: weathers.door },
+    /** how hard it rains now, whoever's weather it is */
+    rain: (): number => made?.now.rain ?? 0,
     /** what a saved world says of its sky, where no editor lays it */
-    async lay(settings: Parameters<typeof laySky>[0]): Promise<void> { laySky(settings); await clouds.door.lay(settings.clouds); },
+    async lay(settings: Parameters<typeof laySky>[0]): Promise<void> { laySky(settings); await Promise.all([skies.door.lay(settings.sky), clouds.door.lay(settings.clouds), weathers.door.lay(settings.weather)]); },
     setSun(az: number, el: number): boolean { lighting?.setSunAngles(az, el); return !!lighting; },
     setNight(on: boolean): void { lighting?.setNight(on); },
     setSize(): void { lighting?.setSize(); },
     /** a frame, after the sky has gone to the camera and before the lamps: what falls, what is wet, how much of the sun comes through */
     frame(dt: number): void {
       step = dt;
-      const p = camera.position, high = p.y - ground(p.x, -p.z), now = performance.now(), rain = made?.state.rain ?? 0;
+      weathers.frame(dt);
+      const p = camera.position, high = p.y - ground(p.x, -p.z), now = performance.now(), rain = made?.now.rain ?? 0;
       camera.updateMatrixWorld();
       plan.begin(camera.matrixWorld.elements, camera.projectionMatrix.elements, PICTURE | TIME | OUTSIDE | (sky.night ? NIGHT : SUN) | (rain > 0 ? RAIN : 0) | ((made?.rained ?? 0) > 0 ? WET : 0) | (high < 60 ? LOW : 0));
       viewCull.update(camera, lighting && lighting.sun.castShadow && lighting.sun.intensity > 0 ? sunWay.copy(lighting.sun.position).normalize() : null);
@@ -74,7 +70,7 @@ export async function skyPack({ renderer, scene, camera, sky, shared, q, floor, 
       lighting?.update(high);
       if (made && lighting) made.overcastLight(lighting.sun, sky.hemi, sky.night, dt);
       else if (made) { [sky.sun.intensity, sky.hemi.intensity] = sky.lit; made.overcastLight(sky.sun, sky.hemi, sky.night, dt); }
-      clouds.frame(dt);
+      about.frame(dt); skies.frame(); clouds.frame();
     },
     /** the picture; the lamps are bound round it */
     draw(): void {

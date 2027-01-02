@@ -83,6 +83,15 @@ export class Lighting {
   readonly vsky: VolumetricSky | null;
   /** the volumetric sky is being drawn (it is baked and has not failed): the main camera skips the M0 dome */
   private volumetric = false;
+  /** a sky of a project's own is drawn (src/systems/sky): ours rests, both of them, and nothing of them is drawn, baked or mirrored */
+  private other = false;
+  get rest(): boolean { return this.other; }
+  set rest(on: boolean) {
+    if (on === this.other) return;
+    this.other = on; const d = this.o.sky.mesh.layers;
+    if (on) { d.disable(0); d.disable(SKY_LAYER); } else { d.enable(SKY_LAYER); if (!this.volumetric) d.enable(0); this.vsky?.setLook(this.night, this.sun.position); }
+    this.o.sky.setColours(null); this.probe?.invalidate(); this.street?.invalidate();
+  }
   private readonly marked = new WeakSet<THREE.Material>();
   private ground = 0;
   private groundAt: ((x: number, y: number) => number) | null = null;
@@ -189,6 +198,7 @@ export class Lighting {
       // the distance haze takes the new sky's horizon colour; by day so does the dome the probes and the sky
       // environment still see (at night it keeps the M0 palette: the accepted night light on the city is its blue)
       vsky.onColours = (first) => {
+        if (this.other) return;
         sky.setColours(vsky.horizon, vsky.night ? null : { top: vsky.upper, horizon: vsky.horizon });
         if (first) { this.probe?.invalidate(); this.street?.invalidate(); } // (a drift with height waits for the probe's next cell)
       };
@@ -221,10 +231,10 @@ export class Lighting {
   update(agl: number): void {
     const { sky } = this.o;
     this.ground = this.o.camera.position.y - agl;
-    const vol = this.vsky?.active ?? false;
+    const vol = !this.other && (this.vsky?.active ?? false);
     if (vol !== this.volumetric) {
       this.volumetric = vol;
-      if (vol) sky.mesh.layers.disable(0); else { sky.mesh.layers.enable(0); sky.setColours(null); }
+      if (vol) sky.mesh.layers.disable(0); else if (!this.other) { sky.mesh.layers.enable(0); sky.setColours(null); }
     }
     // (the terrain debug's `cracks` hides the dome to show the clear colour: the quad goes with it)
     if (this.vsky) this.vsky.quad.visible = vol && sky.mesh.visible;
@@ -282,7 +292,7 @@ export class Lighting {
     // the sky first, into its own buffer; its quad then draws with the scene (and only there: see its `layer`)
     // (where nothing of the city can be seen, neither its sky nor its shadows are drawn: src/render/mainCull.ts)
     const shut = mainCull.sealed;
-    if (this.vsky && !shut) { this.vsky.window = mainCull.past ?? mainCull.air; this.vsky.update(dt); this.vsky.render(dt, camera); }
+    if (this.vsky && !shut && !this.other) { this.vsky.window = mainCull.past ?? mainCull.air; this.vsky.update(dt); this.vsky.render(dt, camera); }
     // (from indoors only what casts on what is seen of the sun's own ground is drawn into them, one a frame; nothing where none of that is seen)
     // (and by night, or behind whatever takes it, when the sun gives nothing one could tell from the sky's light, there is no shadow of it to see: 297 draws and 3.3M triangles a frame at a street on High, 30 Dec 2026)
     const sunlit = mainCull.sunlit, dark = shut || sunlit?.length === 0 || (this.sun.intensity <= UNSEEN_SUN * this.o.sky.hemi.intensity && !!this.shadow?.map);

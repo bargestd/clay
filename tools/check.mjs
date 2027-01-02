@@ -78,6 +78,7 @@ const TABLE = [
   ['export', 'editor', 'node tools/host/exportcheck.mjs --build', 240, 1],
   ['packs', 'editor', 'node tools/host/packscheck.mjs --build', 240, 1],
   ['clouds', 'editor', 'node tools/host/cloudscheck.mjs --build', 240, 1],
+  ['sky', 'editor', 'node tools/host/skycheck.mjs --build', 240, 1],
   ['mac', 'editor', 'node tools/host/maccheck.mjs --build', 240, 1],
   ['windows', 'editor', 'node tools/host/wincheck.mjs --build', 240, 1],
   ['quick', 'editor', 'node tools/editor/quickcheck.mjs --base={base}', 240],

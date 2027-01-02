@@ -131,7 +131,7 @@ export const flat = clouds({
 | The shader knows | |
 |---|---|
 | each of your props | a number, a yes or no, a colour (`vec3`), or which of a list (`int`, from 0) |
-| `time`, `drift` | seconds, and how far the wind has carried them (`vec2`, along x and z) |
+| `time`, `drift` | seconds, and how far the wind has carried things (`vec2`, along x and z) |
 | `sun`, `sunLight`, `skyLight` | the way to the sun; its light on something white, and the sky's |
 | `night`, `cover` | 1 at night; how much of the sky the weather has covered, 0 to 1 |
 | `noise(p)`, `puff(p)`, `fbm(p)` | 0 to 1, of a `vec2` or `vec3`: smooth, round heaps, and smooth with fine detail. A feature is about 1 across |
@@ -144,6 +144,72 @@ export const flat = clouds({
 - **By hand**: in place of a shader, `start({ gl, preset, quality })` gives back `{ frame(view), shade(view), stop() }` and draws with WebGL itself, colour already taken times how much is hidden. What a `view` holds is in the reference.
 - They are behind everything: what stands in the world is never inside a cloud.
 - When something is wrong, the line is shown under **Clouds**, and the clouds from before stay.
+
+## A sky of your own
+
+Pick **Sky** in the list and press **New sky**. It is asked for the light that comes along each way, and that is all it has to say: what stands in the world is lit by it, shines with it, and fades into it far off.
+
+```js two.js
+import { prop, sky } from 'clay/script';
+
+export const mars = sky({
+  name: 'Mars',
+  props: { dust: prop.color('#c98a5a') },
+  shader: `
+    vec3 sky(vec3 from, vec3 way) {
+      vec3 c = dust * mix(1.0, 0.35, clamp(way.y, 0.0, 1.0));
+      return mix(c, c * 0.02, night) + vec3(0.5, 0.7, 1.0) * pow(max(dot(way, sun), 0.0), 60.0) * (1.0 - night);
+    }
+  `,
+  light: (now) => ({ sun: '#ffe6cc', sunlight: now.height > 0 ? 0.5 : 0 }),
+});
+```
+
+It knows what clouds know (the table above) and can have the same `quality` numbers.
+
+- **Light.** The colour of the sky's light and of the haze are read off your sky a moment after it changes. `light` says any of it otherwise: `sun`, `sunlight`, `sky`, `skylight`, `ground`, `haze`. Where it says nothing of the sun, the sun is Clay's, and lower and redder in the evening.
+- **Under the horizon** the haze lies, so that the edge of the floor does not show. `round: true` leaves your sky all the way round: for space, or a world with no ground.
+- **Clouds.** Clay's are part of Clay's sky. With another sky, pick clouds of your own, or none.
+- **By hand**: `start({ gl, preset, quality })` gives back `{ frame(view), stop() }`, and draws the six sides of a box round the eye with WebGL: a picture you have, say. They are drawn when something changed; with `moves: true`, always, one after another.
+
+## A weather of your own
+
+Pick **Weather** in the list and press **New weather**. A weather says, before each picture, what the air is like. Rain, wet ground, haze, wind and lightning are made for it; what else falls, it draws itself.
+
+```js ash.js
+import { prop, weather } from 'clay/script';
+
+export const ash = weather({
+  name: 'Ash',
+  props: { thick: prop.number(0.6, { min: 0, max: 1 }) },
+  falls: {
+    many: [800, 2000, 5000, 9000],
+    size: 0.03,
+    speed: 0.5,
+    shader: `
+      vec4 fall(vec2 at, float which) { return vec4(vec3(0.15 + 0.2 * which), step(length(at), 0.5 + 0.4 * noise(at * 3.0 + which * 90.0))); }
+      vec3 sway(float which) { return vec3(sin(time * 0.7 + which * 60.0), 0.0, cos(time * 0.5 + which * 20.0)); }
+    `,
+  },
+  frame: (now) => ({ haze: now.props.thick * 0.7, hazeColor: '#6b625c', cover: 0.9, ground: now.props.thick * 0.5, groundColor: '#55504c' }),
+});
+```
+
+| It can say | |
+|---|---|
+| `rain`, `wet` | how hard; how wet everything is (left out, it follows the rain) |
+| `haze`, `hazeColor` | how near it has come, and its colour |
+| `cover` | how much of the sky is covered: the sun goes in |
+| `wind`, `windFrom` | metres a second, and the side it comes from |
+| `lightning` | yes or no |
+| `falls` | how much of what falls is falling |
+| `ground`, `groundColor` | how much lies on what faces up, and its colour |
+
+All from 0 to 1 but the wind. What is left out is none of it, and the world's own wind and cover. `now` has `time` (seconds since it began), `dt`, `hour`, `night`, `props`, and `x`, `y`, `z` of whoever looks, so a weather can come and go by itself, keep to the night, or to a place.
+
+- `speed` below 0 rises: embers, with `glows: true`. `stretch: 20` makes streaks of them.
+- It lies under a roof too: nothing knows yet what is covered.
+- **From a script**: `this.world.weather.use('ash.js:ash')`, `this.world.weather.set('thick', 1)`, and the same for `this.world.sky`. Both end with Play.
 
 ## When something happens
 

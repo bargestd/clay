@@ -33,7 +33,7 @@ export function plainSea(shared: SharedUniforms, curve: { value: number }, order
 }
 /** what it is drawn with, again when the waves come to a sheet that is there already (src/main.ts, while the city loads) */
 export function plainSeaMaterial(sea: THREE.Mesh, shared: SharedUniforms, curve: { value: number }, surf: PlainSurf | null, hulls: HullUniforms | null): void {
-  const m = new THREE.MeshStandardMaterial({ color: 0x1d5566, roughness: 0.12, metalness: 0.0, envMapIntensity: 0.9 });
+  const m = new THREE.MeshStandardMaterial({ color: 0x1d5566, roughness: 0.12, metalness: 0.0, envMapIntensity: 0.9 }); m.defines = { ...m.defines, CLAY_WATER: '' };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uHaze = shared.uHaze;
     sh.uniforms.uCurv = curve;

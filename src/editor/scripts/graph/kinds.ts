@@ -27,7 +27,10 @@ const CALLS: Kind[] = [
   row('do', 'say', 'Say', 'world', 'A line on the screen', 'this.world.say', [pin('text', 'text', 'What it says', { start: "'Hello'" }), pin('seconds', 'number', 'How long it stays', { maybe: true })]),
   row('do', 'send', 'Send a message', 'world', 'To every script that hears it', 'this.world.send', [pin('event', 'text', 'Its name', { start: "'score'" }), pin('data', 'any', 'What goes with it', { maybe: true })]),
   row('do', 'shake', 'Shake the picture', 'world', 'And the gamepad: 0.3 is a knock, 1 a blast', 'this.world.shake', [pin('strength', 'number', 'How hard', { start: '0.6', maybe: true }), pin('kind', 'text', "One of the game's own, by its name", { maybe: true })]),
-  row('do', 'clouds.use', 'Change the clouds', 'world', 'clay, none, or one of your own as file.js:name', 'this.world.clouds.use', [pin('name', 'text', 'Which', { start: "'clay'" })]),
+  ...([['sky', 'Change the sky'], ['clouds', 'Change the clouds'], ['weather', 'Change the weather']] as const).flatMap(([k, t]) => [
+    row('do', `${k}.use`, t, 'world', `clay${k === 'clouds' ? ', none' : ''}, or one of your own as file.js:name`, `this.world.${k}.use`, [pin('name', 'text', 'Which', { start: "'clay'" })]),
+    row('do', `${k}.set`, `Set for the ${k}`, 'world', 'One of the numbers or colours your own has, until Play ends', `this.world.${k}.set`, [pin('what', 'text', 'Its name', { start: "'amount'" }), pin('value', 'any', 'To what', { start: '1' })]),
+  ]),
   row('do', 'log', 'Write in the console', 'world', 'While you look for what is wrong', 'console.log', [pin('value', 'any', 'What', { start: "'here'" })]),
   row('value', 'thing', 'A thing by its name', 'world', 'The first of that name, or nothing', 'this.world.thing', [NAME]),
   row('value', 'find', 'All things of a name', 'world', 'With no name, every model that was placed', 'this.world.find', [{ ...NAME, maybe: true }]),
@@ -72,7 +75,7 @@ export const EVENTS: Record<string, Record<string, [title: string, gives: readon
   game: { start: ['When the game starts', []], update: ['Before every picture', ['dt']], stop: ['When the game ends', []] },
   area: { start: ['When it starts', []], enter: ['When someone comes in', ['who']], leave: ['When someone goes out', ['who']], update: ['Before every picture', ['dt']], stop: ['When Play ends', []] },
   block: { load: ['When the block is there', ['block']], update: ['Before every picture', ['block', 'dt']], unload: ['When it is put away', ['block']] },
-  clouds: {},
+  sky: {}, clouds: {}, weather: {},
 };
 
 /** what can be written in any input as it is: this.props.speed, Math.PI */
