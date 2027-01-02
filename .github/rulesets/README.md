@@ -7,6 +7,7 @@ Anybody can open a pull request. These say what gets in. GitHub reads them from 
 | `main.json` | `main` changes by pull request alone, with green checks, for everybody. It is never rewritten or deleted |
 | `who-merges.json` | only the accounts in `bypass_actors` merge into `main`, releases included: `@archx3` |
 | `releases.json` | what holds a release together ([`CODEOWNERS`](../CODEOWNERS)) needs its owner's approval, also if more people may merge into `main` one day |
+| `staging.json` | nobody writes to `staging` but the action that copies `main` to it |
 
 To let somebody else merge, put their number (`gh api users/<name> --jq .id`) beside the first in `bypass_actors`. Then, as an admin:
 
@@ -17,6 +18,6 @@ gh api -X PUT repos/bargestd/clay/rulesets/<id> --input .github/rulesets/who-mer
 
 Who merges ticks *Merge without waiting for requirements to be met*, or adds `--admin` to `gh pr merge`. That passes only the limit on who: the checks in `main.json` still have to be green.
 
-`staging` has no rule of its own: GitHub cannot make an exception for the action that copies `main` to it. Whatever else is pushed there is written over at the next merge.
+The action writes to `staging` with a deploy key, whose secret half is `STAGING_KEY` in the `staging` environment: only jobs on `main` are given it, and it opens no other branch that has a rule.
 
 An admin of the repository can change all of this in its settings, so admins are kept few.

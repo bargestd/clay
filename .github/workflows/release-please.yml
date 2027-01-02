@@ -15,21 +15,25 @@ jobs:
   staging:
     name: staging follows main
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
+    # (it holds the key, and gives it to jobs on main alone)
+    environment:
+      name: staging
+      deployment: false
     steps:
-      # (where main is now, and not this run's own commit: an old run started again must not take staging back)
-      - run: |
-          at=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
-          if gh api "repos/$REPO/git/ref/heads/staging" --silent 2>/dev/null; then
-            gh api -X PATCH "repos/$REPO/git/refs/heads/staging" -f sha="$at" -F force=true --silent
-          else
-            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/staging -f sha="$at" --silent
-          fi
-          echo "staging is at $at" >> "$GITHUB_STEP_SUMMARY"
+      # With a key of its own, since that is the one thing the rule for staging lets in (.github/rulesets/staging.json).
+      # Where main is now, and not this run's own commit: an old run started again must not take staging back
+      - env:
+          KEY: ${{ secrets.STAGING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077; mkdir "$RUNNER_TEMP/key"; cd "$RUNNER_TEMP/key"
+          printf '%s\n' "$KEY" > key
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > hosts
+          export GIT_SSH_COMMAND="ssh -i $PWD/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$PWD/hosts -o StrictHostKeyChecking=yes"
+          git init -q copy; cd copy
+          git fetch -q --depth=1 --filter=tree:0 "git@github.com:$GITHUB_REPOSITORY.git" main
+          git push --force "git@github.com:$GITHUB_REPOSITORY.git" FETCH_HEAD:refs/heads/staging
+          echo "staging is at $(git rev-parse FETCH_HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
   release-please:
     runs-on: ubuntu-latest
