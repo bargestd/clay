@@ -104,6 +104,7 @@ const TABLE = [
   ['engine', 'editor', 'node tools/editor/enginecheck.mjs --base={base}', 240, 1],
   ['blank-project', 'editor', 'node tools/editor/blankprojectcheck.mjs --base={base}', 240, 1],
   ['blank-tools', 'editor', 'node tools/editor/blankcheck.mjs --base={base} --part=tools', 240, 1],
+  ['prefabs', 'editor', 'node tools/editor/prefabcheck.mjs --base={base} --many=100', 90, 1],
   ['blank-rows', 'editor', 'node tools/editor/blankcheck.mjs --base={base} --part=rows', 240],
   ['blockmenu', 'editor', 'node tools/editor/blockmenucheck.mjs --base={base}', 240],
   ['docks', 'editor', 'node tools/editor/dockcheck.mjs --base={base}', 240],

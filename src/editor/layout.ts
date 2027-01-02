@@ -42,6 +42,6 @@ export function saveLayout(entities: Record<string, EntityBase>): void {
   };
   const groups = Object.values(entities).filter((e) => isUserGroup(e) && !inBlock(e));
   const parents: Record<string, string> = {};
-  for (const e of Object.values(entities)) if (kept(e) && e.parentId && entities[e.parentId] && isUserGroup(entities[e.parentId])) parents[e.id] = e.parentId;
+  for (const e of Object.values(entities)) if (kept(e) && !e.id.includes('~') && e.parentId && entities[e.parentId] && isUserGroup(entities[e.parentId])) parents[e.id] = e.parentId;
   host().worldEdits.set('layers', groups.length || Object.keys(parents).length ? { groups, parents } : undefined);
 }

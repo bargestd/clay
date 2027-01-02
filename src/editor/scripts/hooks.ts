@@ -44,7 +44,7 @@ function gone(key: string): boolean {
   return key.startsWith('lgt:') ? !host().lights.book.get(key.slice(4)) : key.startsWith('trigger');
 }
 export function gameModule(): AccraModule {
-  const seed = (): EntityBase[] => { const h = host().worldEdits.data.hooks; return [entity({ id: GAME, name: 'Game', kind: 'sky', data: { undeletable: true, icon: 'fr.play', ...(h && { hooks: structuredClone(h) }) } })]; };
+  const seed = (): EntityBase[] => { const h = host().worldEdits.data.hooks; return [entity({ id: GAME, name: 'Game', kind: 'sky', data: { undeletable: true, icon: 'fr.play', ...(h && { hooks: structuredClone(Object.fromEntries(Object.entries(h).filter(([k]) => !k.includes('~')))) }) } })]; };
   return {
     id: GAME, title: 'Game', kind: 'sky', seed, rows: seed,
     // (its own pane, or it would have the sky's; what is in it is the scripts': ./panel.tsx)
@@ -52,8 +52,9 @@ export function gameModule(): AccraModule {
     apply() { /* what runs takes it: src/editor/scripts/play.ts */ }, removed() { /* undeletable */ },
     save() {
       const now = hooksNow(), had = host().worldEdits.data.hooks ?? {};
-      for (const k of Object.keys(had)) if (!now[k] || gone(k)) host().worldEdits.put('hooks', k, undefined);
-      for (const [k, h] of Object.entries(now)) if (!gone(k)) host().worldEdits.put('hooks', k, k === GAME || k.startsWith('every ') ? h : { ...h, ...about(k) });
+      // (those on a prefab's pieces are the prefab's: src/prefab)
+      for (const k of Object.keys(had)) if (!k.includes('~') && (!now[k] || gone(k))) host().worldEdits.put('hooks', k, undefined);
+      for (const [k, h] of Object.entries(now)) if (!k.includes('~') && !gone(k)) host().worldEdits.put('hooks', k, k === GAME || k.startsWith('every ') ? h : { ...h, ...about(k) });
     },
   };
 }

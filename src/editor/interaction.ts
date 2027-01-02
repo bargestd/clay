@@ -14,6 +14,7 @@
 // keeping the selection box on a structure that is still being rebuilt.
 import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { rowHit } from './prefab/piecers';
 import { menuContributions, type MenuHit, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
@@ -53,7 +54,7 @@ const DOUBLE_MS = 1000;
 /** the ground (m east, north) a thing placed in the world stands on; null: something else (a road, a setting) */
 function standsAt(h: MenuHit | MenuHitCandidate | null): [number, number] | null {
   const e = h ? useEditor.getState().entities[h.entityId] : undefined;
-  if (!e || !['asset', 'light', 'car', 'person'].includes(e.kind)) return null;
+  if (!e || !['asset', 'light', 'car', 'person', 'prefab'].includes(e.kind)) return null;
   const w = worldOf(e);
   return [w.x, -w.z];
 }
@@ -62,8 +63,10 @@ function pickHit(probe: MenuProbe): MenuHit | null {
   let best: MenuHit | null = null;
   for (const c of menuContributions()) {
     if (c.id === OUTLINE_MENU || !c.hitTest) continue;
-    const h = c.hitTest(probe);
+    let h = c.hitTest(probe);
     if (!h) continue;
+    // (a piece of a prefab's copy that is not open: the copy)
+    if (h.entityId.includes('~')) h = { ...h, entityId: rowHit(h.entityId, h.entityId.replace(/^[a-z]+:/, '')) };
     // (not drawn while other blocks are isolated)
     const on = standsAt(h);
     if (on && !inSight(...on)) continue;

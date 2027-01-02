@@ -40,8 +40,8 @@ export interface Stage {
   moments?(names: readonly string[], f: (event: string, data: object) => void): () => void;
   rain?(): number;
   say(text: string, seconds: number): void;
-  /** the picture shaken, 0 to 1 */
-  shake?(strength: number): void;
+  /** the picture shaken, 0 to 1; `kind`: one of the game's own by its name (none: the plain one) */
+  shake?(strength: number, kind?: string): void;
   bad(file: string, on: string, e: unknown): void;
 }
 /** a light's row in the editor is its id after this */
@@ -153,7 +153,7 @@ export class Run {
       find: (name?: string) => run.found(name),
       light: (name: string) => run.lightsOf((id, n) => n === name || id === name)[0],
       say: (text: string, seconds = 3) => s.say(String(text), seconds),
-      shake: (strength = 0.6) => s.shake?.(Number(strength)),
+      shake: (strength = 0.6, kind?: string) => s.shake?.(Number(strength), kind === undefined ? undefined : String(kind)),
       lights: (name?: string) => run.lightsOf((id, n) => name === undefined || n === name || id === name),
       send: (event: string, data?: unknown) => run.tell(event, data),
     });

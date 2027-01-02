@@ -9,6 +9,8 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId } from '@sculptor/state/store';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
+import { piecer } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import { host } from '../host';
 import type { TextLabel } from '../../ui/labels';
 import { viewRect } from '../../ui/viewport';
@@ -50,11 +52,12 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...texts.values()];
-    host().worldEdits.set('texts', list);
-    host().labels.setTexts(list);
+    host().worldEdits.set('texts', [...texts.values()]);
+    host().labels.setTexts((host().worldEdits.data.texts ?? []) as TextLabel[]);
   });
 }
+
+piecer('texts', { is: isText, rec: recOf, row: (r: TextLabel) => textEntity(r), key: (id) => `txt:${id}`, relay: flush });
 
 /** the text a click is on: its label's point on screen, within 40 px */
 const V = new THREE.Vector3();
@@ -83,7 +86,7 @@ export function textModule(): AccraModule {
     kind: 'text',
     seed() {
       texts.clear();
-      const saved = host().worldEdits.data.texts ?? [];
+      const saved = (host().worldEdits.data.texts ?? []).filter((r) => !isPiece(r.id)) as TextLabel[];
       for (const r of saved) texts.set(r.id, r);
       return [entity({ id: GROUP, name: 'Text', kind: 'group', data: { undeletable: true } }), ...saved.map(textEntity)];
     },

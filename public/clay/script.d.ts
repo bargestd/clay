@@ -166,8 +166,8 @@ export interface World {
   lights(name?: string): Light[];
   /** a line on the screen */
   say(text: string, seconds?: number): void;
-  /** the picture shakes, and the gamepad with it, for a second or so: 0.3 is a knock, 1 a blast (0.6 when it is left out) */
-  shake(strength?: number): void;
+  /** the picture shakes, and the gamepad with it, for a second or so: 0.3 is a knock, 1 a blast (0.6 when it is left out). `kind`: one of the game's own, by its name (Camera shakes in the editor); the plain one when it is left out */
+  shake(strength?: number, kind?: string): void;
   /** to every script that listens with `on(event, ...)` */
   send(event: string, data?: any): void;
 }

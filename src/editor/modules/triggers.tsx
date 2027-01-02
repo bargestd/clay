@@ -10,6 +10,8 @@ import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { bboxOf, inside, type Pt } from '../draw';
 import { definePath } from '../pathKind';
+import { piecer } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import { NEW_TRIGGER, type TriggerRec } from '../../game/kit/areas';
 
 const GROUP = 'g:triggers';
@@ -79,8 +81,9 @@ let told = 0;
 function tell(): void {
   redraw();
   clearTimeout(told);
-  told = window.setTimeout(() => { const h = host(); h.game()?.kit.setAreas(seededRows(isTrigger).map(recOf), (x, y) => h.terrain.heightAt(x, y)); }, 120);
+  told = window.setTimeout(() => { const h = host(); h.game()?.kit.setAreas(h.worldEdits.laying.full('triggers', seededRows(isTrigger).map(recOf)), (x, y) => h.terrain.heightAt(x, y)); }, 120);
 }
+piecer('triggers', { is: isTrigger, rec: recOf, row: (r: TriggerRec) => rowOf(r, !r.hidden), key: (id) => id, relay: () => tell() });
 // (drawn while editing, gone in play)
 useEditor.subscribe((s, was) => { if (s.editing !== was.editing || s.isolated !== was.isolated) redraw(); });
 
@@ -96,7 +99,7 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
 export function triggersModule(): AccraModule {
   return {
     id: 'triggers', title: 'Trigger areas', kind: 'trigger',
-    seed: () => [groupEntity(), ...(host().worldEdits.data.triggers ?? []).map((r) => rowOf(r, !r.hidden))],
+    seed: () => [groupEntity(), ...(host().worldEdits.data.triggers ?? []).filter((r) => !isPiece(r.id)).map((r) => rowOf(r, !r.hidden))],
     apply(e) { if (isTrigger(e)) tell(); },
     removed(e) { if (isTrigger(e)) tell(); },
     save() {

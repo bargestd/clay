@@ -458,7 +458,7 @@ export class GameMode {
       this.draw?.mirrorBroke(m.x, m.y, m.z);
     } else if (m.type === 'blast') {
       this.blaze?.blast(m.x, m.y, -m.z, m.strength, m.slot, m.walls);
-      const q = this.o.camera.position; shaking.add(m.strength, Math.max(0.01, Math.hypot(m.x - q.x, m.y - q.y, m.z - q.z)), 19);
+      const q = this.o.camera.position; shaking.add(m.strength, Math.max(0.01, Math.hypot(m.x - q.x, m.y - q.y, m.z - q.z)), 19, 'blast');
     } else if (m.type === 'caught') {
       // (a vehicle's record says it burns; spilt petrol has none)
       if (m.slot < 0) this.blaze?.catchFire(m.x, m.y, -m.z);

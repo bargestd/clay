@@ -1,0 +1,9 @@
+.pf-own { display: flex; flex-direction: column; gap: 1px; }
+.pf-own > div { display: flex; align-items: center; gap: 2px; min-height: 22px; }
+.pf-own span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-own b { font-weight: 500; }
+.pf-own i { font-style: normal; opacity: .6; margin-left: 6px; }
+.pf-own .asleep { opacity: .5; }
+.pf-own button { width: 20px; height: 20px; padding: 3px; border: 0; background: none; color: inherit; opacity: .6; border-radius: 4px; display: grid; place-items: center; }
+.pf-own button:hover, .pf-own button:focus-visible { opacity: 1; background: rgb(127 127 127 / .18); }
+.pf-own button svg { width: 14px; height: 14px; }

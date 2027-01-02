@@ -8,11 +8,12 @@ export const places_set: (a: number, b: number, c: number, d: number, e: number)
 export const places_shake: (a: number) => number;
 export const places_step: (a: number, b: number, c: number, d: number, e: number) => number;
 export const places_wide: (a: number) => number;
-export const shake_add: (a: number, b: number) => void;
-export const shake_hold: (a: number, b: number) => void;
-export const shake_least: (a: number, b: number) => void;
+export const shake_add: (a: number, b: number, c: number) => void;
+export const shake_hold: (a: number, b: number, c: number) => void;
+export const shake_kinds: (a: number, b: number, c: number) => void;
+export const shake_least: (a: number, b: number, c: number) => void;
 export const shake_level: (a: number) => number;
-export const shake_near: (a: number, b: number, c: number, d: number) => void;
+export const shake_near: (a: number, b: number, c: number, d: number, e: number) => void;
 export const shake_new: () => number;
 export const shake_out: (a: number) => number;
 export const shake_step: (a: number, b: number) => number;

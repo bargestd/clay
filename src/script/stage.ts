@@ -27,7 +27,7 @@ export interface Theirs extends Pick<Stage, 'things' | 'hour' | 'say' | 'bad' | 
 export function stageOn(o: Theirs): Stage & { end(): void } {
   const { placed: d, lights: L, side } = o, at = new THREE.Vector3(), moved = new Map<string, AssetPlace>();
   return {
-    things: o.things, hour: o.hour, say: o.say, shake: (n) => shaking.kick(n), bad: o.bad, areas: o.areas, entered: o.entered, moments: o.moments, rain: o.rain, ...(o.world && elseOf(o.world, L)),
+    things: o.things, hour: o.hour, say: o.say, shake: (n, kind) => shaking.kick(n, kind), bad: o.bad, areas: o.areas, entered: o.entered, moments: o.moments, rain: o.rain, ...(o.world && elseOf(o.world, L)),
     blockAt: (x, y) => `${Math.round(x / side)},${Math.round(y / side)}`,
     blocks: () => { const f = o.floor(), has = new Set(String(f.blocks ?? '0,0').split(' ')); return Object.entries(onBlocks(f.scripts)).filter(([k]) => has.has(k)).map(([id, on]) => { const [i, j] = id.split(',').map(Number); return { id, x: i * side, y: j * side, side, on }; }); },
     player: () => { const who = o.player?.(); if (who) return who; const c = o.camera.position; return { x: c.x, y: -c.z, z: c.y - o.ground(c.x, -c.z) }; },

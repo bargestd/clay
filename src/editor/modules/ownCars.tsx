@@ -17,6 +17,8 @@ import { CARS, carKind, PAINTS, TRAFFIC, type PlacedCar, type TrafficLook } from
 import type { CarsPack } from '../../player/packs/cars';
 import type { PathAdded } from '../../traffic/pathEdits';
 import type { Seen } from '../panels/ownRoad';
+import { piecer } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import type { SettingsSpec } from './settings';
 
 const GROUP = 'g:own-cars', ROADS = 'g:own-roads';
@@ -42,7 +44,8 @@ export function carOf(e: EntityBase): PlacedCar {
   const w = worldOf(e), k = String(e.data.car);
   return { id: e.id.slice(4), ...(e.name !== carKind(k).name && { name: e.name }), kind: k, x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), rot: deg(w.rotationY), colour: String(e.data.colour), ...(e.data.lamps ? { lamps: true } : {}), ...(!shown(e) && { hidden: true }) };
 }
-const carList = (): PlacedCar[] => Object.values(useEditor.getState().entities).filter(isCar).map(carOf);
+const carList = (): PlacedCar[] => host().worldEdits.laying.full('cars', Object.values(useEditor.getState().entities).filter(isCar).map(carOf));
+piecer('cars', { is: isCar, rec: carOf, row: (r: PlacedCar) => carEntity(r), key: (id) => `car:${id}`, relay: () => { pack?.cars(); } });
 const writeCars = once(() => { const l = carList(); if (JSON.stringify(l) === JSON.stringify(host().worldEdits.data.cars ?? [])) return; host().worldEdits.set('cars', l.length ? l : undefined); pack?.cars(); });
 
 const M = new THREE.Matrix4(), inv = new THREE.Matrix4(), local = new THREE.Ray(), b = new THREE.Box3(), hit = new THREE.Vector3();
@@ -63,7 +66,7 @@ function carHit(probe: MenuProbe): MenuHitCandidate | null {
 }
 
 export function carsModule(): AccraModule {
-  const seed = (): EntityBase[] => [entity({ id: GROUP, name: 'Cars', kind: 'car', data: { undeletable: true } }), ...((host().worldEdits.data.cars ?? []) as PlacedCar[]).map(carEntity)];
+  const seed = (): EntityBase[] => [entity({ id: GROUP, name: 'Cars', kind: 'car', data: { undeletable: true } }), ...((host().worldEdits.data.cars ?? []) as PlacedCar[]).filter((c) => !isPiece(c.id)).map(carEntity)];
   return {
     id: 'owncars', title: 'Cars', kind: 'car', seed, rows: seed,
     apply() { writeCars(); },

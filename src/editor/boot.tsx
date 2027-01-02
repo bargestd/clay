@@ -16,6 +16,7 @@ import { GraphsDoc } from './ui/GraphEditor';
 import { EngineUi, startEngineUi } from './engine';
 import { ModelEditorHost } from './model/ModelEditor';
 import { ReloadVeil } from './reloadCanvas';
+import { PrefabBar } from './panels/prefab';
 import { InspectBar } from './inspect';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
@@ -57,6 +58,7 @@ export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false
       <ModelEditorHost />
       <ReloadVeil />
       <InspectBar />
+      <PrefabBar />
     </StrictMode>,
   );
   api.editor = {

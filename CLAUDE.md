@@ -133,6 +133,32 @@ engine so that add new things won't have use redoing them again... inherit by de
 7. **Shown with `node tools/perf/waste.mjs --q=<preset> --at=<place>`**, before and after, for anything that draws: what it adds must not be drawn
    for nothing.
 
+## The engine gives kinds, users make their own
+
+Kobina, 2 Jan 2027, on the camera shake, which was one fixed shake: "isn't it supposed to be a kind of something? it appears to me that you're
+building the engine for the Accra game specifically. we should be building things in general and allowing users to create and manage their own". In
+every session, for anything that goes into Clay (the engine, the editor, the player, scripts, graphs, panels):
+
+1. **A feature is a kind of thing, not one thing.** A user makes as many of it as they like, names, tries, copies, changes and deletes them in the
+   editor, and picks one by name wherever it is used: a panel, an area, a graph, a script, a prefab.
+2. **Its numbers are fields, not constants in the code.** Ours are only what a new one starts with, or examples that can be changed and deleted.
+3. **What sets it off is the user's to choose.** An event (a crash, a landing) does nothing fixed: the game says what it does, in the editor.
+4. **Nothing of Accra is in the engine**: no place, money, word, model, key or cost of this city. What Accra needs is in Accra's own data
+   (`games/accra`, its world file, its tables), made with the same tools anybody has.
+5. **Asked before it is called done**: could another team, making a racing game or a puzzle, use this without touching our code?
+
+Kobina, the same day: "What I need from you in this engine is like forest to trees thing for what is in an engine like unreal and what it provides (in
+fact even allowing users to build their own versions of things; like a developer should be able to build their own cloud system and use it in clay ...)
+you can use the Accra stuff as 'trees' when working on them but they cannot be the forests":
+
+6. **The forest is what an engine gives; Accra's things are trees.** What Clay needs is worked out from what a general engine provides (Unreal is the
+   measure), never from what Accra lacks. Accra is where a part of the engine is tried.
+7. **A system can be swapped for a developer's own.** Before one is built or moved into the engine (clouds, sky, water, weather, AI), the place it
+   plugs into is made first: what it is told, what it must give back, its settings in the editor, its quality, and that it goes out with an exported
+   game. Ours goes in by that same door, with no way in that theirs does not have.
+8. **Tried with a second one.** The door is right when something other than ours, made with the SDK alone, has gone through it in a blank project
+   and in its export.
+
 ## A room nobody can enter is a fake room
 
 Kobina, 1 Jan 2027: "if the closed room mean a player can never enter then make the interior an octahedral content imposter or the fake

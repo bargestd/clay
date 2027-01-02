@@ -10,6 +10,7 @@
 import { Euler, Quaternion, type PerspectiveCamera } from 'three';
 import { quiet, rumble } from '../core/pad';
 import { defineSetting, setting } from '../game/kit/settings';
+import { packShakes, type ShakeEvent, type ShakesRec } from './shakeKinds';
 import type { Shake } from '../wasm/camera/clay_camera.js';
 
 const less = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,6 +22,8 @@ class Shaking {
   private out = new Float32Array(0);
   private strength = 0;
   private stood = false;
+  /** pictures it was given so far: whoever lends a hand sees whether the page does it itself */
+  given = 0;
   private readonly e = new Euler(0, 0, 0, 'YXZ');
   private readonly q = new Quaternion();
 
@@ -29,22 +32,33 @@ class Shaking {
   async start(strength = this.strength): Promise<void> {
     this.strength = strength;
     if (!(strength > 0) || this.s) return;
-    await (this.coming ??= import('../wasm/camera/clay_camera.js').then(async (m) => { this.memory = (await m.default()).memory; this.s = new m.Shake(); }));
+    await (this.coming ??= import('../wasm/camera/clay_camera.js').then(async (m) => { this.memory = (await m.default()).memory; this.s = new m.Shake(); this.s.kinds(packShakes(this.rec).numbers); }));
   }
   private coming: Promise<void> | null = null;
-  /** a blow from a script, a graph or a button, whether or not anything shook before */
-  kick(strength: number): void { if (!Number.isFinite(strength)) throw new Error(`how hard to shake has to be a number from 0 to 1, not ${strength}`); void this.start().then(() => this.add(Math.min(1, Math.max(0, strength)))); }
+  private rec: ShakesRec | undefined;
+  private at = new Map<string, number>();
+  private heldBy = 0;
+  /** the kinds the game has (world.json `shakes`), now and whenever they are changed in the editor */
+  kinds(r: ShakesRec | undefined): void { this.rec = r; const p = packShakes(r); this.at = p.at; this.s?.hold(this.heldBy, 0); this.s?.kinds(p.numbers); }
+  /** a kind by its id or its name; 0: the plain one */
+  private of(kind?: string): number { return kind ? this.at.get(kind) ?? this.at.get(Object.entries(this.rec?.kinds ?? {}).find(([, k]) => k.name === kind)?.[0] ?? '') ?? 0 : 0; }
+  /** what an event sets off: a kind's number, or -1: the game has it do nothing */
+  private on(e: ShakeEvent): number { const k = this.rec?.on?.[e]; return k === 'none' ? -1 : this.of(k); }
+
+  /** a blow from a script, a graph or a button, whether or not anything shook before; `kind`: which of the game's, by its id or name */
+  kick(strength: number, kind?: string): void { if (!Number.isFinite(strength)) throw new Error(`how hard to shake has to be a number from 0 to 1, not ${strength}`); void this.start().then(() => this.s?.add(this.of(kind), Math.min(1, Math.max(0, strength)))); }
   /** a blow (0 .. 1) on top of what shakes already; with `far`, so many metres off: whole beside it, a quarter at `reach` */
-  add(strength: number, far = 0, reach = 15): void { if (far > 0) this.s?.near(strength, far, reach); else this.s?.add(strength); }
+  add(strength: number, far = 0, reach = 15, by: ShakeEvent = 'knock'): void { const k = this.on(by); if (k < 0) return; if (far > 0) this.s?.near(k, strength, far, reach); else this.s?.add(k, strength); }
   /** a blow told of for as long as it lasts, which is one blow however often */
-  least(strength: number): void { if (strength > 0) this.s?.least(strength); }
+  least(strength: number): void { const k = this.on('knock'); if (strength > 0 && k >= 0) this.s?.least(k, strength); }
   /** shaken all the while by this much, until told 0 */
-  hold(strength: number): void { this.s?.hold(strength); }
+  hold(strength: number): void { const k = this.on('area'); if (this.heldBy !== k) { this.s?.hold(Math.max(0, this.heldBy), 0); this.heldBy = Math.max(0, k); } if (k >= 0) this.s?.hold(k, strength); }
   get level(): number { return this.s?.level() ?? 0; }
 
   /** once a frame, after the camera is set. `dt` 0: the game stands still, and so does the picture */
   frame(camera: PerspectiveCamera, dt: number): void {
     const s = this.s;
+    this.given++;
     if (!s) return;
     if (dt <= 0) { if (!this.stood) { this.stood = true; quiet(); } return; }
     this.stood = false;

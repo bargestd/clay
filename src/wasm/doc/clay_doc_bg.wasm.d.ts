@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_doc_free: (a: number, b: number) => void;
+export const __wbg_prefabs_free: (a: number, b: number) => void;
 export const doc_back: (a: number, b: number, c: number) => void;
 export const doc_begin: (a: number) => [number, number];
 export const doc_behind: (a: number) => number;
@@ -24,8 +25,16 @@ export const doc_turn: (a: number, b: number, c: number, d: number) => [number, 
 export const doc_untouched: (a: number) => void;
 export const doc_went: (a: number) => void;
 export const doc_whole: (a: number, b: number, c: number) => void;
+export const prefabs_lay: (a: number, b: number, c: number) => [number, number];
+export const prefabs_local: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+export const prefabs_loops: (a: number, b: number, c: number, d: number, e: number) => number;
+export const prefabs_new: (a: number, b: number) => number;
+export const prefabs_own: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+export const prefabs_set: (a: number, b: number, c: number, d: number, e: number) => void;
+export const prefabs_within: (a: number, b: number, c: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __externref_drop_slice: (a: number, b: number) => void;
 export const __wbindgen_start: () => void;

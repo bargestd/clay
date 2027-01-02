@@ -9,6 +9,8 @@ import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import type { Pt } from '../draw';
 import { FatLine } from '../fatLine';
 import { onFrame } from '../frame';
+import { piecer } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import { host } from '../host';
 import { centred, distToLine, rowLocal, rowPts } from '../lines';
 import { definePath } from '../pathKind';
@@ -54,7 +56,8 @@ export function personOf(e: EntityBase): PlacedPerson {
   return { id: e.id.slice(7), ...(e.name !== personKind(k).name && { name: e.name }), kind: k, seed: Number(e.data.seed), ...(e.data.character ? { character: String(e.data.character) } : {}), x, y, ...(up && { up }), rot: deg(w.rotationY),
     ...(e.data.pose !== 'stand' && { pose: e.data.pose as PoseId }), ...(!shown(e) && { hidden: true }) };
 }
-const list = (): PlacedPerson[] => Object.values(useEditor.getState().entities).filter(isPerson).map(personOf);
+const list = (): PlacedPerson[] => host().worldEdits.laying.full('people', Object.values(useEditor.getState().entities).filter(isPerson).map(personOf));
+piecer('people', { is: isPerson, rec: personOf, row: (r: PlacedPerson) => personEntity(r), key: (id) => `person:${id}`, relay: () => { pack?.changed(); } });
 const write = once(() => { const l = list(); if (JSON.stringify(l) === JSON.stringify(host().worldEdits.data.people ?? [])) return; host().worldEdits.set('people', l.length ? l : undefined); pack?.changed(); });
 
 const M = new THREE.Matrix4(), inv = new THREE.Matrix4(), local = new THREE.Ray(), b = new THREE.Box3(), hit = new THREE.Vector3(), V = new THREE.Vector3();
@@ -73,7 +76,7 @@ function personHit(probe: MenuProbe): MenuHitCandidate | null {
   return best;
 }
 export function peopleModule(): AccraModule {
-  const seed = (): EntityBase[] => [entity({ id: GROUP, name: 'People', kind: 'person', data: { undeletable: true } }), ...((host().worldEdits.data.people ?? []) as PlacedPerson[]).map(personEntity)];
+  const seed = (): EntityBase[] => [entity({ id: GROUP, name: 'People', kind: 'person', data: { undeletable: true } }), ...((host().worldEdits.data.people ?? []) as PlacedPerson[]).filter((c) => !isPiece(c.id)).map(personEntity)];
   return {
     id: 'ownpeople', title: 'People', kind: 'person', seed, rows: seed,
     apply() { write(); },

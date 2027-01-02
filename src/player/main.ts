@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FreeCamera } from '../camera/freecam';
 import { cameraPlaces } from '../camera/places';
+import { shaking } from '../camera/shake';
 import { MouseNav } from '../camera/mouseNav';
 import { loadAgain, pickQuality, qualitySetting } from '../core/pick';
 import { getQuality } from '../core/quality';
@@ -15,6 +16,7 @@ import { Frame } from '../geo/frame';
 import { setDayNow, sunAt } from '../render/dayTime';
 import { FLOOR } from '../render/floor';
 import type { Picker } from '../render/picker';
+import { unpacked } from '../prefab/lay';
 import { placeOf } from '../script/files';
 import { limitLoops } from '../script/limit';
 import { Run } from '../script/run';
@@ -39,6 +41,8 @@ async function start(): Promise<void> {
   const file = await read<ProjectFile>(`${project().root}clay.project.json`), root = project().root;
   document.title = file.name;
   const params = new URLSearchParams(location.search), world: WorldEditsData = { ...EMPTY, ...await read<Partial<WorldEditsData>>(project().world), v: 1 }, q = getQuality(params, pickQuality(params)), frame = new Frame(frameOf(file));
+  // (its prefabs' copies, laid out as the things they are)
+  await unpacked(world);
   step();
   await initGround(); step();
   const terrain = new TerrainSampler(flatGround(frame, 0, root)), canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -95,6 +99,7 @@ async function start(): Promise<void> {
   step();
 
   // (what its areas set of the camera, and what shakes it)
+  shaking.kinds(world.shakes);
   const seen = cameraPlaces(camera, (world.triggers ?? []).filter((a) => !a.hidden), (x, y) => terrain.heightAt(x, y), q.cameraShake);
   let last = performance.now(), tick = 0, shown = 0;
   renderer.setAnimationLoop(() => {

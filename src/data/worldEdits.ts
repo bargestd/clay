@@ -9,6 +9,8 @@
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import { lay, Laying, LISTS, packed, prefabCore, type CopyRec, type ListId, type PrefabRec } from '../prefab/lay';
+import type { ShakesRec } from '../camera/shakeKinds';
 import { EditFile, noAsk, NotSaved, type AskClash } from './editFile';
 import type { TriggerRec } from '../game/kit/areas';
 import type { SeaObj, WaveStyle } from '../sea/objects';
@@ -737,6 +739,12 @@ export interface WorldEditsData {
   settlements?: SettlementRec[];
   /** areas that notice who comes in and goes out, for the graphs (src/game/kit/areas.ts, src/editor/modules/triggers.tsx) */
   triggers?: TriggerRec[];
+  /** prefabs, by id, and the copies of them that stand in the world (src/prefab/lay.ts). In memory the copies' pieces are in the lists above and
+   *  below, each with a `~` in its id; the file has none of them */
+  prefabs?: Record<string, PrefabRec>;
+  /** the kinds of camera shake this game has, and which of them what happens sets off (src/camera/shakeKinds.ts) */
+  shakes?: ShakesRec;
+  copies?: CopyRec[];
   /** scripts on the game itself (`game`), on things by their rows' ids, on each of a kind (`every …`): src/editor/scripts/hooks.ts */
   hooks?: Record<string, Hook>;
   /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
@@ -861,6 +869,8 @@ export class WorldEdits {
   }
   /** a part of the world as it now is: none, or an empty list, is no part at all (the drawn roads' list is always there) */
   set<K extends Exclude<keyof WorldEditsData, 'blocks' | 'v'>>(part: K, now: WorldEditsData[K] | undefined): void {
+    // (a list as its rows are, with the copies' pieces in it)
+    if (this.laying.size && (LISTS as readonly string[]).includes(part) && part !== 'lights') now = this.laying.full(part as ListId, (now ?? []) as { id: string }[]) as WorldEditsData[K];
     if (now === undefined || (Array.isArray(now) && !now.length && part !== 'roads')) delete this.held[part]; else this.held[part] = now;
     this.file.note([[part]]);
   }
@@ -881,15 +891,34 @@ export class WorldEdits {
   /** another world in place of this one (a file opened) */
   replace(d: WorldEditsData): void { const was = this.held; this.held = d; this.file.note([...new Set([...Object.keys(was), ...Object.keys(d)])].map((k) => [k])); }
 
+  /** the prefabs' copies as they are laid out in the lists; told which lists are different whenever that changes */
+  readonly laying = new Laying();
+  onLaid: ((lists: ReadonlySet<ListId>) => void) | null = null;
+  /** the prefabs and their copies as they now are (the editor's: src/editor/modules/prefabs.tsx, which has `prefabCore` in first) */
+  copiesAre(prefabs: Record<string, PrefabRec>, copies: CopyRec[]): void {
+    this.set('prefabs', Object.keys(prefabs).length ? prefabs : undefined);
+    this.set('copies', copies);
+    const l = this.laying.update(prefabs, copies);
+    lay(this.held, this.laying, l);
+    if (l.size) this.onLaid?.(l);
+  }
+
   /** as this page's copy now has it: others' changes are in it (src/editor/live/room.ts) */
-  laid(): void { if (this.file.copy) this.held = tidy(JSON.parse(this.file.copy.text()) as Stored); }
+  laid(): void {
+    if (!this.file.copy) return;
+    const had = this.laying.size > 0;
+    this.held = tidy(JSON.parse(this.file.copy.text()) as Stored);
+    if (!had && !this.held.copies?.length) return;
+    this.laying.update(this.held.prefabs, this.held.copies); lay(this.held, this.laying);
+    this.onLaid?.(new Set(LISTS));
+  }
 
   savedTo: 'file' | 'browser' | null = null;
   /** the data as loaded or last written out, and when it was saved: a Save that changed nothing keeps that time, so
    *  the file stays as it was, byte for byte */
   private last = { body: '', at: 0 };
   /** the file this came from: what this page has changed in it, and saving onto it */
-  readonly file = new EditFile('world', () => project().save, () => project().world, (raw) => tidy(raw as Stored), () => this.held);
+  readonly file = new EditFile('world', () => project().save, () => project().world, (raw) => tidy(raw as Stored), () => (this.laying.size ? packed(this.held) : this.held));
 
   async load(): Promise<void> {
     let file: Stored | null = null, text = '';
@@ -905,13 +934,16 @@ export class WorldEdits {
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !SERVED && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
     this.held = await this.file.read(text, pick ? tidy(pick) : EMPTY());
-    this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
+    this.last = { body: JSON.stringify(this.held, null, 1), at: pick?.savedAt ?? 0 };
+    if (!this.held.copies?.length) return;
+    await prefabCore();
+    this.laying.update(this.held.prefabs, this.held.copies); lay(this.held, this.laying);
   }
 
   json(): string {
-    const body = JSON.stringify(this.data, null, 1);
+    const held = packed(this.held), body = JSON.stringify(held, null, 1);
     if (body !== this.last.body || !this.last.at) this.last = { body, at: Date.now() };
-    const out: Stored = { ...this.held, savedAt: this.last.at };
+    const out: Stored = { ...held, savedAt: this.last.at };
     return JSON.stringify(out, null, 1) + '\n';
   }
 

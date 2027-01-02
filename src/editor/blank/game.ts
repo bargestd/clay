@@ -10,6 +10,8 @@ import { gameModule } from '../scripts/hooks';
 import { assetsModule } from '../modules/assets';
 import { lightsModule } from '../modules/lights';
 import { modelsModule } from '../modules/models';
+import { addPrefabs } from '../modules/prefabs';
+import { addShakes } from '../modules/shakes';
 import { triggersModule } from '../modules/triggers';
 import { settingsModule } from '../modules/settings';
 import { assetsPanel } from '../panels/asset';
@@ -41,6 +43,8 @@ export const blankGame = (name: string, floor: Floor, packs: ReadonlySet<PackId>
     registerAccra(assetsModule());
     registerAccra(lightsModule());
     registerAccra(triggersModule());
+    addPrefabs();
+    addShakes();
     for (const p of packs) PACK_IN[p].rows();
   },
 });

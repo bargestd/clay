@@ -71,24 +71,36 @@ export class Shake {
     }
     /**
      * a blow on top of what shakes already (0 .. 1)
+     * @param {number} kind
      * @param {number} s
      */
-    add(s) {
-        wasm.shake_add(this.__wbg_ptr, s);
+    add(kind, s) {
+        wasm.shake_add(this.__wbg_ptr, kind, s);
     }
     /**
      * shaken all the while (0 .. 1), until it is told 0
+     * @param {number} kind
      * @param {number} s
      */
-    hold(s) {
-        wasm.shake_hold(this.__wbg_ptr, s);
+    hold(kind, s) {
+        wasm.shake_hold(this.__wbg_ptr, kind, s);
+    }
+    /**
+     * the kinds there are, `KIND` numbers each, from number 1 on (0 is the plain one). What shakes now goes on where its kind is still there
+     * @param {Float32Array} v
+     */
+    kinds(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.shake_kinds(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * a blow as hard as this, where it does not shake harder already: the same one told of again adds nothing
+     * @param {number} kind
      * @param {number} s
      */
-    least(s) {
-        wasm.shake_least(this.__wbg_ptr, s);
+    least(kind, s) {
+        wasm.shake_least(this.__wbg_ptr, kind, s);
     }
     /**
      * @returns {number}
@@ -99,12 +111,13 @@ export class Shake {
     }
     /**
      * a blow so far off (m): whole beside it, a quarter at `reach`, and nothing to speak of at three times that
+     * @param {number} kind
      * @param {number} s
      * @param {number} far
      * @param {number} reach
      */
-    near(s, far, reach) {
-        wasm.shake_near(this.__wbg_ptr, s, far, reach);
+    near(kind, s, far, reach) {
+        wasm.shake_near(this.__wbg_ptr, kind, s, far, reach);
     }
     constructor() {
         const ret = wasm.shake_new();
@@ -166,6 +179,14 @@ const ShakeFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_shake_free(ptr, 1));
 
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
 let cachedFloat64ArrayMemory0 = null;
 function getFloat64ArrayMemory0() {
     if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
@@ -184,6 +205,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArrayF64ToWasm0(arg, malloc) {
@@ -214,6 +242,7 @@ function __wbg_finalize_init(instance, module) {
     wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
     cachedFloat64ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();

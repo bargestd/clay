@@ -12,6 +12,8 @@ import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { FX_KINDS } from '../../gen/place/fx';
+import { piecer } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import type { FxPlace } from '../../data/worldEdits';
 import type { Fx } from '../../render/fx';
 import { useTools } from '../tools';
@@ -53,8 +55,8 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...effects.values(), ...[...zones.values()].flat()];
-    host().worldEdits.set('fx', list);
+    host().worldEdits.set('fx', [...effects.values(), ...[...zones.values()].flat()]);
+    const list = (host().worldEdits.data.fx ?? []) as FxPlace[];
     if ((list.length || drawer) && host().q.fx > 0) void drawerReady().then((a) => a.set(list));
   });
 }
@@ -64,6 +66,8 @@ export function setZoneFx(zone: string, list: FxPlace[] | null): void {
   if (list?.length) zones.set(zone, list); else zones.delete(zone);
   flush();
 }
+
+piecer('fx', { is: isFx, rec: recOf, row: (r: FxPlace) => fxEntity(r), key: (id) => `fx:${id}`, relay: flush });
 
 /** the ground under the effects changed (sculpting): they rise from it again */
 export function fxGroundChanged(): void { drawer?.rebuild(); }
@@ -106,12 +110,13 @@ export function fxModule(): AccraModule {
       zones.clear();
       const saved: FxPlace[] = [];
       for (const r of host().worldEdits.data.fx ?? []) {
+        if (isPiece(r.id)) continue;
         // (a fishing beach's smoke is its row's)
         if (r.zone) { const l = zones.get(r.zone) ?? []; l.push(r); zones.set(r.zone, l); continue; }
         effects.set(r.id, r);
         saved.push(r);
       }
-      if ((effects.size || zones.size) && host().q.fx > 0) void drawerReady();
+      if (host().worldEdits.data.fx?.length && host().q.fx > 0) void drawerReady();
       return [entity({ id: GROUP, name: 'Effects', kind: 'group', data: { undeletable: true } }), ...saved.map(fxEntity)];
     },
     apply(e) {

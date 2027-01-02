@@ -98,14 +98,14 @@ let panes: Readonly<Record<string, (e: EntityBase) => Items>> = {};
 export function setPanes(p: Readonly<Record<string, (e: EntityBase) => Items>>): void { panes = p; }
 
 /** more on every row's pane, whatever the row is (its scripts: src/editor/scripts/panel.tsx), set before the modules are registered */
-let more: (e: EntityBase) => Items = () => [];
-export function setMore(f: (e: EntityBase) => Items): void { more = f; }
+const more: ((e: EntityBase) => Items)[] = [];
+export function setMore(f: (e: EntityBase) => Items): void { more.push(f); }
 
 export function registerAccra(m: AccraModule): void {
   if (modules.includes(m)) return;
   // (its pane, from src/editor/panels by its id, is the Inspector's Properties component)
   m.panel ??= panes[m.id];
-  if (m.panel && !m.PropertiesComponent) { const own = m.panel.bind(m), also = more; m.PropertiesComponent = panelProps((e) => [...own(e), ...also(e)]); }
+  if (m.panel && !m.PropertiesComponent) { const own = m.panel.bind(m), also = [...more]; m.PropertiesComponent = panelProps((e) => [...own(e), ...also.flatMap((f) => f(e))]); }
   modules.push(m);
   registry.register(m);
 }
@@ -146,7 +146,7 @@ export function shown(e: EntityBase): boolean {
   for (let n = 0; p && n < 16; n++) {
     const g = all[p];
     if (!g) break;
-    if (!g.visible && (g.kind === 'group' || g.kind === 'asset' || g.kind === 'substation') && !g.data.view) return false;
+    if (!g.visible && (g.kind === 'group' || g.kind === 'asset' || g.kind === 'substation' || g.kind === 'prefab') && !g.data.view) return false;
     p = g.parentId;
   }
   return true;

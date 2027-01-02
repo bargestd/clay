@@ -23,20 +23,24 @@ export class Shake {
     /**
      * a blow on top of what shakes already (0 .. 1)
      */
-    add(s: number): void;
+    add(kind: number, s: number): void;
     /**
      * shaken all the while (0 .. 1), until it is told 0
      */
-    hold(s: number): void;
+    hold(kind: number, s: number): void;
+    /**
+     * the kinds there are, `KIND` numbers each, from number 1 on (0 is the plain one). What shakes now goes on where its kind is still there
+     */
+    kinds(v: Float32Array): void;
     /**
      * a blow as hard as this, where it does not shake harder already: the same one told of again adds nothing
      */
-    least(s: number): void;
+    least(kind: number, s: number): void;
     level(): number;
     /**
      * a blow so far off (m): whole beside it, a quarter at `reach`, and nothing to speak of at three times that
      */
-    near(s: number, far: number, reach: number): void;
+    near(kind: number, s: number, far: number, reach: number): void;
     constructor();
     /**
      * round, up and down, over (rad); then the pad's strong motor and its weak one (0 .. 1)
@@ -63,11 +67,12 @@ export interface InitOutput {
     readonly places_shake: (a: number) => number;
     readonly places_step: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly places_wide: (a: number) => number;
-    readonly shake_add: (a: number, b: number) => void;
-    readonly shake_hold: (a: number, b: number) => void;
-    readonly shake_least: (a: number, b: number) => void;
+    readonly shake_add: (a: number, b: number, c: number) => void;
+    readonly shake_hold: (a: number, b: number, c: number) => void;
+    readonly shake_kinds: (a: number, b: number, c: number) => void;
+    readonly shake_least: (a: number, b: number, c: number) => void;
     readonly shake_level: (a: number) => number;
-    readonly shake_near: (a: number, b: number, c: number, d: number) => void;
+    readonly shake_near: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly shake_new: () => number;
     readonly shake_out: (a: number) => number;
     readonly shake_step: (a: number, b: number) => number;

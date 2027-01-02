@@ -24,6 +24,9 @@ import { menuAt } from '../ui/dockFloat';
 import type { BrowseItem } from '../frame/browse';
 import { setData } from '../ui/props';
 import { hasCompound, mastFence, refitFence } from '../mastFence';
+import { piecer, rowHit } from '../prefab/piecers';
+import { placeCopy } from '../prefab/prefabs';
+import { isPiece } from '../../prefab/lay';
 import type { AssetPlace } from '../../data/worldEdits';
 import type { HullHoleRec } from '../../shore/boats';
 import { drawnAsset, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
@@ -193,8 +196,9 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...placements.values(), ...[...zones.values()].flat()];
-    host().worldEdits.set('assets', list);
+    host().worldEdits.set('assets', [...placements.values(), ...[...zones.values()].flat()]);
+    // (and the pieces of the prefabs' copies: src/prefab)
+    const list = (host().worldEdits.data.assets ?? []) as AssetPlace[];
     const drawn = held.size ? list.map((p) => (held.has(p.id) ? { ...p, hidden: true } : p)) : list;
     // (the boats' own first, so that a holed one is drawn with the program that cuts holes: src/render/shore/boats.ts)
     if (list.length || drawer) void drawerReady().then(async (a) => { await host().floods()?.set(drawn, hullHoles); await a.set(drawn); });
@@ -222,12 +226,13 @@ export function seedAssets(): EntityBase[] {
   placements.clear();
   zones.clear();
   for (const r of d.assets ?? []) {
+    if (isPiece(r.id)) continue;
     // (a zone's placements are its row's)
     if (r.zone) { const l = zones.get(r.zone) ?? []; l.push(r); zones.set(r.zone, l); continue; }
     placements.set(r.id, r);
     out.push(assetEntity(r));
   }
-  if (placements.size || zones.size) void drawerReady();
+  if (d.assets?.length) void drawerReady();
   return out;
 }
 
@@ -235,7 +240,7 @@ export function seedAssets(): EntityBase[] {
 export function assetRows(): EntityBase[] {
   const d = host().worldEdits.data;
   registerAssetFiles(d.assetFiles ?? []);
-  return [entity({ id: ASSETS, name: 'Placed assets', kind: 'group', data: { undeletable: true } }), ...(d.assets ?? []).filter((r) => !r.zone).map((r) => assetEntity(r))];
+  return [entity({ id: ASSETS, name: 'Placed assets', kind: 'group', data: { undeletable: true } }), ...(d.assets ?? []).filter((r) => !r.zone && !isPiece(r.id)).map((r) => assetEntity(r))];
 }
 /** kept in the world's order: written in another, the list itself would be a change */
 export function assetsLaid(ids: string[]): void {
@@ -248,6 +253,7 @@ export function assetsLaid(ids: string[]): void {
 /** a library entry placed at a point (three.js coordinates): an arrangement becomes a group of its pieces, as Clay
  *  places it (one undo takes it back) */
 export function placeLibraryAsset(id: string, point: readonly number[]): void {
+  if (id.startsWith('prefab/')) { placeCopy(id.slice(7), point); return; }
   const def = assetStore.get(id);
   if (!def) return;
   const s = useEditor.getState();
@@ -367,14 +373,14 @@ export function assetHit(probe: MenuProbe): MenuHitCandidate | null {
   // (behind a building or a hill: the surface the pointer is on is nearer)
   const p = pickPoint(probe.pointer.x, probe.pointer.y);
   if (p && probe.ray.origin.distanceTo(p) < h.distance - 1) return null;
-  return { entityId: `asset:${h.id}`, kind: 'asset', subject: null, specificity: MENU_HIT.BODY + 2, distance: h.distance };
+  return { entityId: rowHit(`asset:${h.id}`, h.id), kind: 'asset', subject: null, specificity: MENU_HIT.BODY + 2, distance: h.distance };
 }
 
 /** the right-click on a placed asset with a custom model (the hand-built model it stands in for, the library model it
  *  stands in for or is): open that model in Blender. Kit and procedural models are made in code: nothing to open. */
 export function assetMenu(ctx: MenuContext): MenuSection[] | null {
   const e = ctx.hit?.kind === 'asset' ? useEditor.getState().entities[ctx.hit.entityId] : undefined;
-  if (!e) return null;
+  if (!e || !isAsset(e)) return null;
   const r = recOf(e), d = e.data;
   const model = String(d.model ?? '');
   let target: BlenderTarget | string, name = e.name;
@@ -411,6 +417,11 @@ export function assetBounds(e: EntityBase, out: THREE.Box3): boolean {
   out.set(new THREE.Vector3(r.x - 1, g, -r.y - 1), new THREE.Vector3(r.x + 1, g + 2, -r.y + 1));
   return true;
 }
+
+piecer('assets', { is: isAsset, rec: recOf, row: (r: AssetPlace) => assetEntity(r), key: (id) => `asset:${id}`, relay: flush,
+  drag: (l) => drawer?.moveAll(l as unknown as AssetPlace[]) });
+/** where a piece that is no row stands, as it is drawn (a copy's outline) */
+export const pieceBox = (r: AssetPlace, out: THREE.Box3): boolean => drawer?.boxNow(r, out) ?? false;
 
 export function saveAssets(): void {
   const list = [...placements.values()];

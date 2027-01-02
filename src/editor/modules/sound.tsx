@@ -21,6 +21,8 @@ import { timeOfDayFromSun } from '../../sound/ambience';
 import { domePress, refreshDomes } from './soundDomes';
 import { from, type Emitter } from './soundEmitters';
 import { SoundsBrowser } from '../frame/Sounds';
+import { piecer } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import type { SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:sounds';
@@ -64,12 +66,14 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...sounds.values(), ...[...zones.values()].flat()];
-    host().worldEdits.set('sounds', list);
+    host().worldEdits.set('sounds', [...sounds.values(), ...[...zones.values()].flat()]);
+    const list = (host().worldEdits.data.sounds ?? []) as SoundPlace[];
     host().ambience?.set(list);
     badges.refresh();
   });
 }
+
+piecer('sounds', { is: isSound, rec: recOf, row: (r: SoundPlace) => soundEntity(r), key: (id) => `snd:${id}`, relay: flush });
 
 /** a fishing beach's sounds (null: none any more) */
 export function setZoneSounds(zone: string, list: SoundPlace[] | null): void {
@@ -155,6 +159,7 @@ export function soundModule(): AccraModule {
       zones.clear();
       const saved: SoundPlace[] = [];
       for (const r of host().worldEdits.data.sounds ?? []) {
+        if (isPiece(r.id)) continue;
         // (a fishing beach's sounds are its row's)
         if (r.zone) { const l = zones.get(r.zone) ?? []; l.push(r); zones.set(r.zone, l); continue; }
         sounds.set(r.id, r);

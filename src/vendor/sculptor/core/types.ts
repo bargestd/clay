@@ -182,7 +182,11 @@ export type EntityKind =
   | 'streetlane'
   | 'streetturn'
   | 'streetwalk'
-  | 'streetcross';
+  | 'streetcross'
+  /** a copy of a prefab (src/editor/modules/prefabs.tsx) */
+  | 'prefab'
+  /** the game's kinds of camera shake (src/editor/modules/shakes.tsx) */
+  | 'shakes';
 
 export interface EntityBase {
   id: string;

@@ -47,9 +47,13 @@ try {
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8')), thing = (id, asset, x, y, o) => ({ id, asset, x, y, dz: 0, turn: 0, scale: [1, 1, 1], ...o });
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, settings: { ...w.settings, sky: { time: 0.66 }, floor: { colour: '#4a6a4a' } },
     assets: [thing('one', 'proc/parasol', 0, 0, { name: 'One', scripts: [{ file: 'spin.js' }] }), thing('two', 'proc/boulder', 6, 0)], hooks: { game: { on: [{ file: 'rules.js', name: 'rules' }] } },
+    // (a prefab of two with a script on one of them, twice, the second with a change of its own; and a shake of its own)
+    prefabs: { pair: { name: 'Pair', pieces: [{ id: 'p1', list: 'assets', rec: { asset: 'proc/parasol', x: 0, y: 0, dz: 0, turn: 0, scale: [1, 1, 1], scripts: [{ file: 'spin.js' }] } }, { id: 'p2', list: 'assets', rec: { asset: 'proc/boulder', x: 2, y: 0, dz: 0, turn: 0, scale: [1, 1, 1] } }] } },
+    copies: [{ id: 'c1', prefab: 'pair', x: -6, y: 0, dz: 0, g: 0, turn: 0, size: 1 }, { id: 'c2', prefab: 'pair', x: -6, y: 6, dz: 0, g: 0, turn: Math.PI / 2, size: 1, changes: { p2: { asset: 'proc/barrel' } } }],
+    shakes: { kinds: { big: { name: 'Big', side: 0, up: 20, over: 0, speed: 8, held: 8, lasts: 1.4, strong: 0, weak: 0 } }, on: {} },
     triggers: [{ id: 'a', name: 'Wide', ring: [[-5, -25], [12, -25], [12, -8], [-5, -8]], who: { player: true, people: false, vehicles: false }, low: -2, high: 9, camera: { wide: 12, ease: 0.3 } }] }));
   for (const d of ['scripts', 'plugins/ama.row', 'assets']) await mkdir(join(P, d), { recursive: true });
-  await writeFile(join(P, 'scripts/rules.js'), "import { onGame } from 'clay/script';\n\nexport const rules = onGame({ start() { this.world.send('go'); this.every(1.5, () => this.world.shake(1)); } });\n");
+  await writeFile(join(P, 'scripts/rules.js'), "import { onGame } from 'clay/script';\n\nexport const rules = onGame({ start() { this.world.send('go'); this.every(1.5, () => this.world.shake(1, 'Big')); } });\n");
   await writeFile(join(P, 'scripts/spin.js'), "import { Script } from 'clay/script';\n\nexport default class Spin extends Script {\n  update(dt) { this.thing.turn += 90 * dt; }\n}\n");
   await writeFile(join(P, 'plugins/ama.row/main.js'), 'secret'); await writeFile(join(P, 'assets/unused.glb'), 'unused');
 
@@ -97,13 +101,15 @@ try {
   const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = [], t0 = Date.now();
   g.on('pageerror', (e) => wrong.push(e.message)); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text()); });
   await g.goto(`http://127.0.0.1:${web.address().port}/games/mine/`);
-  check(await until(() => g.evaluate(() => window.__clay?.scripts() === 2)), `it starts, with its scripts, one on a thing and one on the whole game (${Date.now() - t0} ms)`);
+  check(await until(() => g.evaluate(() => window.__clay?.scripts() === 4)), `it starts, with its scripts, on a thing, on the whole game and on a piece of each copy of a prefab (${Date.now() - t0} ms)`);
   check(await until(async () => !(await g.locator('#loading').count())), 'the loading screen goes');
   const icon = await g.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return [m.name, m.display, (await fetch(document.querySelector('link[rel=icon]').href)).status, (await fetch(m.icons[0].src)).status].join(); });
   check(icon === 'My <game>,fullscreen,200,200', `its icon, and what a Home Screen needs (${icon})`);
   await g.getByRole('button', { name: 'Full screen' }).click(); check(await until(() => g.evaluate(() => !!document.fullscreenElement)), 'full screen'); await g.getByRole('button', { name: 'Leave full screen' }).click(); check(await until(() => g.evaluate(() => !document.fullscreenElement)), 'and back');
   check(!(await g.locator('#pad').isVisible()), 'no stick where there is a mouse');
   check(await g.title() === 'My <game>' && !(await g.locator('#said').isVisible()), 'its name, and nothing said over it');
+  const drawn = await g.evaluate(() => Object.fromEntries([...window.__clay.placed.owners.values()].flat().filter((i) => String(i).includes('~')).sort().map((i) => [i, 1]))), ids = Object.keys(drawn);
+  check(ids.join() === 'c1~p1,c1~p2,c2~p1,c2~p2', `both copies of a prefab are drawn (${ids})`);
   const turn = () => g.evaluate(() => { const d = window.__clay.placed; for (const [m, ids] of d.owners) { const k = ids.indexOf('one'); if (k >= 0) return [...m.instanceMatrix.array.slice(16 * k, 16 * k + 3)].map((x) => x.toFixed(2)).join(); } return ''; });
   const was = await turn(); await wait(700); const now = await turn(); check(was && now && was !== now, `the thing turns (${was} to ${now})`);
   const pose = await g.evaluate(() => window.__clay.camera.camera.position.toArray().map((v) => Math.round(v)).join()); check(pose === '3,5,16', `it opens where the editor looked from (${pose})`);
@@ -111,7 +117,7 @@ try {
   const seen = await g.evaluate(async () => { const c = window.__clay.camera.camera, q = []; for (let k = 0; k < 100; k++) { await new Promise((r) => setTimeout(r, 25)); q.push(c.quaternion.x); } return { fov: c.fov, turned: (Math.max(...q) - Math.min(...q)) * 115 }; });
   const own = await g.evaluate(async () => { const c = window.__clay.camera.camera; c.position.set(40, 5, 40); await new Promise((r) => setTimeout(r, 1500)); return c.fov; });
   check(Math.abs(seen.fov - own - 12) < 0.3, `an area makes the camera see wider, and out of it it is as it was (${seen.fov.toFixed(1)} and ${own.toFixed(1)})`);
-  check(seen.turned > 0.3 && seen.turned < 12, `a script shakes the picture (${seen.turned.toFixed(2)} degrees)`);
+  check(seen.turned > 5 && seen.turned < 20, `a script shakes the picture with a kind of the game's own (${seen.turned.toFixed(2)} degrees)`);
   await g.evaluate(() => window.__clay.camera.camera.position.set(3, 5, 16));
   await wait(1500); await shot(g, '4-game');
   // (its menus: Esc stands it still, a key is changed in its settings and flies, and the game goes on)
@@ -157,7 +163,7 @@ try {
   check(!gone.length, `everything it asks for is there ${gone.slice(0, 4)}`); check(!wrong.length && !errors.length, `no errors ${[...wrong, ...errors].slice(0, 3)}`);
 
   // the dev server's own way to the same
-  await mkdir(join(tmp, 'wasm/target'), { recursive: true }); await symlink(join(ROOT, 'wasm/target/native'), join(tmp, 'wasm/target/native')); await symlink(join(ROOT, 'dist-player'), join(tmp, 'dist-player'));
+  await mkdir(join(tmp, 'wasm/target'), { recursive: true }); await symlink(join(ROOT, 'wasm/target/native'), join(tmp, 'wasm/target/native')); await symlink(process.env.CLAY_PLAYER ?? join(ROOT, 'dist-player'), join(tmp, 'dist-player'));
   const { projects } = await import('../vite.projects.ts'); dev = await serveAlone(tmp, [projects(tmp)]);
   const r = await fetch(`http://127.0.0.1:${dev.address().port}/__projects/my-game/export`, { method: 'POST', body: '{"target":"web"}' }), j = await r.json().catch(() => ({}));
   check(r.ok && j.files === l.length && (await files(at)).join() === l.join(), 'the dev server exports the same, over the last one');

@@ -79,6 +79,8 @@ import { fuelModule } from '../../src/editor/modules/fuel';
 import { streetPathsModule } from '../../src/editor/modules/streetPaths';
 import { selectionModule } from '../../src/editor/selection';
 import { modelsModule } from '../../src/editor/modules/models';
+import { addPrefabs } from '../../src/editor/modules/prefabs';
+import { addShakes } from '../../src/editor/modules/shakes';
 import { loadBuiltIn } from '../../src/editor/plugins/builtin';
 import { registerAdam } from '../../src/editor/human/clay';
 
@@ -135,6 +137,8 @@ function register(): void {
   registerAccra(blocksModule());
   registerAccra(buildingsModule());
   registerAccra(assetsModule());
+  addPrefabs();
+  addShakes();
   // (the holes in its boats, each under its boat: src/editor/modules/hullHoles.tsx)
   registerAccra(hullHolesModule());
   registerAccra(powerLinesModule());

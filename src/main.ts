@@ -620,6 +620,8 @@ async function main(): Promise<void> {
   const editsLoaded = cityEdits.load();
   const worldEdits = new WorldEdits();
   const worldLoaded = worldEdits.load();
+  // (the game's own kinds of shake, and what sets each off)
+  void worldLoaded.then(() => shaking.kinds(worldEdits.data.shakes)).catch(() => undefined);
   // ------------------------------------------------------------------ world worker: heightmaps, terrain maps, night light
   setProgress(0.15, 'decoding terrain…');
   const maxTex = renderer.capabilities.maxTextureSize;

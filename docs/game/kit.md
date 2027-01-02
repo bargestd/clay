@@ -22,6 +22,7 @@ A new game calls `wireKit` once (`src/game/kit/wire.ts`; `src/main.ts` shows it)
 | Command line | ` while playing | | `command({name, args, help, run})` |
 | Camera shake, and areas that set the camera | a trigger area's Properties ▸ The camera in it | Shake the camera | `kit.shake(0 .. 1, where?)`; in a script `this.world.shake(0 .. 1)` |
 | Keys and buttons the player can change | ＋ ▸ Panels ▸ a part **Keys and buttons** | `{key:use}` in any text | `defineKeys([…])`, `isDown(keys, id)`, `keyText('{key:use}: get in')` |
+| A question while the game goes on | | | `game.ask.put({ title, choices: [{ label, more?, do }] })`, `game.ask.away()` |
 | Photo mode | ＋ ▸ Panels ▸ a button that **Opens photo mode** | | `kit.photo()` |
 | Picking the quality | ＋ ▸ Panels ▸ a choice of **Picture quality**, a button that **Tests this device** | | `pickQuality`, `qualitySetting`, `watchPick` in `src/core/pick.ts` |
 | Sound behind walls | | | `Quality.hearing` |
@@ -103,6 +104,11 @@ Ultra, 0 for off. Street cars' engines are dulled only by how shut in the ear is
 ## 12. Camera shake, and areas that set the camera
 
 **Shaken by itself**: the player's crashes, hard landings and blasts near them, in a vehicle, on foot and in a jet. Nothing to wire.
+
+**Your own kinds** (2 Jan 2027): select **Camera shakes** in Scene entities. New shake, then its name, how far and how fast, how long, and the
+gamepad's two motors; Try it shows it at once. Under **What sets them off** a crash, a blast and a shaking area each take one of yours, the plain
+shake, or nothing. A script names one: `this.world.shake(0.6, 'Quake')`. Not yet: a kind named in the graph node, in Rust, Zig or C++, or by one
+area alone. Kept in world.json `shakes`; the numbers are `src/camera/shakeKinds.ts`.
 
 - **Shaken when you say so**: the graph node **Shake the camera**, or `this.world.shake(0.6)` in a script (Rust: `me.shake(0.6)`, the same in Zig
   and C++). 0.3 is a knock, 1 a blast. From the engine's own code: `shaking.add(strength, metresOff, reach)` (`src/camera/shake.ts`).

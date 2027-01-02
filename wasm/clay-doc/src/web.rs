@@ -43,3 +43,19 @@ impl Doc {
     /** the operations since one of them, in order */
     pub fn ops(&self, after: u32) -> String { format!("[{}]", self.0.ops(after).map(|o| o.text()).collect::<Vec<_>>().join(",")) }
 }
+
+/** prefabs (../prefab.rs; src/prefab): the world's masters, and its copies laid out */
+#[wasm_bindgen]
+pub struct Prefabs(crate::prefab::Prefabs);
+#[wasm_bindgen]
+impl Prefabs {
+    #[wasm_bindgen(constructor)]
+    pub fn new(masters: &str) -> Prefabs { Prefabs(crate::prefab::Prefabs::new(masters)) }
+    pub fn set(&mut self, id: &str, master: Option<String>) { self.0.set(id, master.as_deref()); }
+    /** a list of copies: {"lists":{list:[records]},"bad":[[copy,why]],"asleep":[[copy,piece]]} */
+    pub fn lay(&mut self, copies: &str) -> String { crate::prefab::laid_text(&mut self.0, copies) }
+    pub fn own(&mut self, copy: &str, piece: &str, now: &str) -> Option<String> { self.0.own(copy, piece, now) }
+    pub fn within(&self, id: &str) -> Vec<String> { self.0.within(id) }
+    pub fn loops(&self, outer: &str, inner: &str) -> bool { self.0.loops(outer, inner) }
+    pub fn local(copy: &str, list: &str, now: &str) -> String { crate::prefab::Prefabs::local(copy, list, now) }
+}

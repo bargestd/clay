@@ -108,14 +108,14 @@ export async function drop(file: string): Promise<void> {
 }
 
 const things = (): AssetPlace[] => {
-  const l = Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; });
+  const l = Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; }), all = host().worldEdits.laying.full('assets', l).map((p) => (p.name ? p : { ...p, name: nameOfAsset(p.asset) }));
   // (played before the editor was ever opened: its rows are not made yet, and the world is as it was saved)
-  return l.length ? l : (host().worldEdits.data.assets ?? []).filter((p) => !p.zone && !p.hidden).map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
+  return all.length ? all : (host().worldEdits.data.assets ?? []).filter((p) => !p.zone && !p.hidden).map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
 };
 
 const areas = (): TriggerRec[] => {
-  const l = Object.values(useEditor.getState().entities).filter(isTrigger).map(areaOf);
-  return (l.length ? l : host().worldEdits.data.triggers ?? [] as readonly TriggerRec[]).filter((a) => !a.hidden) as TriggerRec[];
+  const l = Object.values(useEditor.getState().entities).filter(isTrigger).map(areaOf), full = host().worldEdits.laying.full('triggers', l);
+  return (full.length ? full : host().worldEdits.data.triggers ?? [] as readonly TriggerRec[]).filter((a) => !a.hidden) as TriggerRec[];
 };
 /** what is put in a console line, short */
 const brief = (v: unknown): string => {
@@ -153,7 +153,7 @@ export async function play(): Promise<void> {
   if (mine !== going) return;
   const G = H.game?.() ?? null, on = stageOn({
     ...(G && { player: () => playerIn(G, H.camera, (x, y) => H.terrain.heightAt(x, y)), ...(G.running && heardIn(G)) }),
-    areas, rain: () => getParam('world.rain'), world: { data: () => ({ ...H.worldEdits.data, hooks: hooksNow() }), sounds: H.ambience, texts: H.labels, ...(H.q.fx > 0 && { fx: () => H.fx() }) },
+    areas, rain: () => getParam('world.rain'), world: { data: () => ({ ...H.worldEdits.data, hooks: { ...H.worldEdits.laying.hooks, ...hooksNow() } }), sounds: H.ambience, texts: H.labels, ...(H.q.fx > 0 && { fx: () => H.fx() }) },
     placed: d, lights: L, lamps: H.localLights, camera: H.camera, ground: (x, y) => H.terrain.heightAt(x, y), side: H.frame.chunk,
     things, floor: () => useEditor.getState().entities.floor?.data ?? {}, hour: () => H.hour?.() ?? 12,
     say: banner,

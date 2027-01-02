@@ -19,6 +19,8 @@ import { LightOver } from '../lights/over';
 import { E, badgeAt, px, spotFor, T, type LightView } from '../lights/view';
 import { pickPoint } from '../pick';
 import { roadLampShare } from '../lampShare';
+import { piecer, rowHit } from '../prefab/piecers';
+import { isPiece } from '../../prefab/lay';
 import type { WorldLights } from '../../data/worldEdits';
 import { KINDS, LIGHT_DEFAULT, LightBook, type LightDoc, type LightModel, type Vec3, type Wrote } from '../../render/lights/doc';
 import { LANDMARK } from '../../render/lights/gameLights';
@@ -65,6 +67,8 @@ function back(): void {
   for (const l of b.lights) {
     const e = have.get(l.id);
     have.delete(l.id);
+    // (a piece of a prefab's copy has a row only while that is open)
+    if (!e && isPiece(l.id)) continue;
     // (hidden by its group in Layers: its own eye stays as it is)
     if (e && same(docOf(e), l)) continue;
     const row = rowOf(l, e, s.entities);
@@ -84,6 +88,15 @@ function back(): void {
   tell();
 }
 const tell = (): void => { stale = true; useLights.setState((v) => ({ version: v.version + 1 })); };
+
+/** the copies' lights, in the book in place of those that were there */
+function relay(): void {
+  const L = host().lights, mine = host().worldEdits.laying.of('lights') as unknown as LightDoc[];
+  L.quiet(() => { L.book.lights = [...L.book.lights.filter((l) => !isPiece(l.id)), ...mine.map((l) => ({ ...structuredClone(LIGHT_DEFAULT), ...structuredClone(l) }))]; });
+  tell();
+}
+piecer('lights', { is: isLight, rec: docOf, row: (r: LightDoc) => rowOf({ ...structuredClone(LIGHT_DEFAULT), ...r }), key: (id) => `lgt:${id}`, relay,
+  drag: (l) => { const L = host().lights; L.quiet(() => { for (const r of l) L.book.put({ ...structuredClone(LIGHT_DEFAULT), ...r } as unknown as LightDoc); }); stale = true; } });
 
 // ------------------------------------------------------------------ what is picked, and writing to it
 /** the lights picked: the rows', or the one open of the copy picked */
@@ -132,7 +145,7 @@ function frame(): void {
   over ??= new LightOver(box, {
     view, rect: () => viewRect, lights: () => near, picked: pickedLights, off: (l) => l.hidden, move: false,
     live: () => { const t = useEditor.getState(); return TOOLS.has(t.activeTool) && !t.navMode; },
-    pick: (id, add) => { if (id.includes('/')) { useLights.setState({ open: id }); stale = true; } else { const row = Object.values(useEditor.getState().entities).find((e) => isLight(e) && idOf(e) === id); if (row) useEditor.getState().select([row.id], add); } },
+    pick: (id, add) => { if (id.includes('/')) { useLights.setState({ open: id }); stale = true; } else { const row = Object.values(useEditor.getState().entities).find((e) => isLight(e) && idOf(e) === id); const on = row?.id ?? (isPiece(id) ? rowHit(`lgt:${id}`, id) : ''); if (on) useEditor.getState().select([on], add); } },
     hold: (on) => { holding = on; lastKey = ''; },
   });
   // (under a window over the whole view there is nothing to mark)
@@ -173,12 +186,12 @@ export function lightsModule(): AccraModule {
         onFrame(frame);
         useEditor.subscribe((s, p) => { if (s.selectedIds !== p.selectedIds) { lastKey = ''; stale = true; } });
       }
-      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(L.book.models) } }), ...L.book.lights.map((l) => rowOf(l))];
+      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(L.book.models) } }), ...L.book.lights.filter((l) => !isPiece(l.id)).map((l) => rowOf(l))];
     },
     rows() {
       const s = host().worldEdits.data.lights, b = new LightBook({ surface: () => null, measure: () => ({ lux: 0, from: [] }), changed: () => {}, ground: () => 0 });
       if (s) b.load({ version: 1, lights: s.lights, models: s.models, entities: [], roads: {} });
-      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(b.models) } }), ...b.lights.map((l) => rowOf(l))];
+      return [entity({ id: GROUP, name: 'Lights', kind: 'group', data: { undeletable: true, models: structuredClone(b.models) } }), ...b.lights.filter((l) => !isPiece(l.id)).map((l) => rowOf(l))];
     },
     laid(ids) {
       const L = host().lights, at = new Map(ids.map((id, i) => [id, i])), of = (l: LightDoc) => at.get(`lgt:${l.id}`) ?? Infinity;

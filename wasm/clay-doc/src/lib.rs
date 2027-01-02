@@ -1,6 +1,7 @@
 //! A project's edits as one document: what the file held, what it holds now, and every edit between as an operation with a
 //! name on it (docs/research/studio D3). The browser's copy and the host's are this same code, so both judge alike.
 pub mod change;
+pub mod prefab;
 pub mod tree;
 #[cfg(target_arch = "wasm32")]
 mod web;
