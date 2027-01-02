@@ -1,0 +1,62 @@
+# The checks a clean copy can run: the city's data and textures are not in git, so what needs them is run on a Mac that has them (npm run check)
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  page:
+    name: types, rules and builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # (the website's pages are opened in it)
+      - run: npx playwright install --with-deps --no-shell chromium
+      - run: npm run check -- --clean
+      - run: npm run build:host
+
+  # (on a Mac, which is what Clay's installers are for)
+  host:
+    name: clay-host
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            wasm/target
+          key: clay-host-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('wasm/Cargo.lock', 'rust-toolchain.toml') }}
+      - run: cargo test -p clay-host --locked
+        working-directory: wasm
+
+  # the one name the rule for main asks for, so a check can be added above without touching the rule
+  all:
+    name: all checks
+    needs: [page, host]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

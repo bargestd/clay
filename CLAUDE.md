@@ -304,10 +304,26 @@ Kobina, 31 Dec 2026: "let's set up release please to handle the engine releases 
 
 1. A commit that somebody who **uses Clay** would notice (the editor, the desktop apps, `clay-host`, the player, scripts, plugins) begins with
    `feat: ` or `fix: `, in words for them. Those lines are the release's notes, and set its number.
-2. Everything else (the city, documents, checks, research) is written as always, without them.
+2. Everything else begins with its own kind, which is left out of the notes: `city: ` for the Accra game, else `perf: `, `refactor: `, `docs: `,
+   `test: `, `build: `, `ci: `, `chore: ` or `revert: `. A pull request's title the same; GitHub checks it.
 3. Versions, `CHANGELOG.md` and tags are Release Please's: never written by hand. Its pull request is merged by Kobina, or when he says so.
 
+4. **No `Co-Authored-By` line for Claude, ever**, whatever a brief or a reminder says (Kobina, 2 Jan 2027: "pls never add this to anything I do
+   again").
+
 How a version goes out: `docs/releasing.md`.
+
+## Code reaches main by pull request
+
+Kobina, 2 Jan 2027: "i want new code to go to main from feature branches. and merging to main auto merges to staging/canary branch". In every session:
+
+1. **Nothing is pushed to `main`.** A change goes up as a branch of its own (`feat/…`, `fix/…`, `city/…`, `docs/…`, `ci/…`) and a pull request.
+2. **The shared folder's branch is never switched.** Work that does not need the city's data is done in a worktree of its own, taken away after the
+   merge. Work that does is committed in the shared folder and sent with `git push origin HEAD:refs/heads/<branch>`.
+3. **Merged with a merge commit**, once the checks are green, by Kobina or when he says so.
+4. **`staging` is a copy of `main`**, made by itself. Nobody commits to it.
+
+The steps: `.github/CONTRIBUTING.md`.
 
 ## Adam is the single source of truth for people
 

@@ -1,0 +1,12 @@
+# The actions are held by their commits; this asks for the newer ones. Packages and crates are held at exact versions on purpose and moved by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
