@@ -22,6 +22,7 @@ jobs:
   pack:
     name: pack for ${{ matrix.arch == 'arm64' && 'Apple chips' || 'Intel' }}
     strategy:
+      fail-fast: false
       matrix:
         arch: [arm64, x64]
     runs-on: macos-latest
@@ -40,6 +41,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix apps/desktop
+      # (all that the Rust parts are made of, as their locks say: the list of licences is made from it without asking the network)
+      - run: cargo fetch --locked --manifest-path wasm/Cargo.toml && cargo fetch --locked --manifest-path apps/desktop/tauri/Cargo.toml
       # (npm brings TypeScript's program for this Mac's own chip alone. The other comes by the same lock, and is put beside it)
       - if: matrix.arch == 'x64'
         run: |
