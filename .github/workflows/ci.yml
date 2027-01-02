@@ -24,6 +24,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # (the website's pages are opened in it)
+      - run: npx playwright install --with-deps --no-shell chromium
       - run: npm run check -- --clean
       - run: npm run build:host
 

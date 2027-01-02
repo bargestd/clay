@@ -8,7 +8,8 @@ const HERE = import.meta.dirname, args = Object.fromEntries(process.argv.slice(2
 let bad = 0; const fail = (w) => { bad++; console.log(`FAIL ${w}`); };
 const server = spawn(process.execPath, [join(HERE, '../build.mjs'), `--serve=${PORT}`, ...('draft' in args ? ['--draft'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((ok, no) => { server.stdout.on('data', (d) => { if (/http/.test(d)) ok(); }); server.on('exit', () => no(new Error('not built'))); });
-const browser = await chromium.launch({ channel: 'chromium' }); if (args.shots) mkdirSync(args.shots, { recursive: true });
+// (with no browser it says so and ends: the server left running would keep whoever waits for this check waiting)
+const browser = await chromium.launch({ channel: 'chromium' }).catch((e) => { server.kill(); throw e; }); if (args.shots) mkdirSync(args.shots, { recursive: true });
 try {
   const seen = new Map(), todo = ['']; const ids = new Map(), links = [];
   const ways = []; for (const [w, h, n] of [[1440, 900, 'desk'], [360, 780, 'phone']]) for (const c of ['dark', 'light']) { const p = await (await browser.newContext({ viewport: { width: w, height: h }, colorScheme: c, deviceScaleFactor: 1 })).newPage(); p.on('pageerror', (e) => fail(`${p.url()} ${e.message}`)); p.on('response', (r) => { if (r.status() >= 400) fail(`${r.status()} ${r.url()}`); }); ways.push([p, `${n}-${c}`, w]); }

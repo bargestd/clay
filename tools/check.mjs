@@ -159,7 +159,7 @@ const TABLE = [
   ['sea-programs', 'game', 'node tools/sea/programscheck.mjs --base={host}', 240],
   ['lights', 'game', 'node tools/lights/gamecheck.mjs {out} --base={host}', 240],
 ];
-/** those that need nothing but what is in git: no city data, no browser, no Rust to build */
+/** those that need nothing but what is in git: no city data and no Rust to build (`site` opens a browser) */
 const CLEAN = new Set(['types', 'graphs', 'changes', 'core', 'borders', 'money', 'words', 'corners', 'frameplan', 'keep', 'guard', 'graph', 'site']);
 const NO_PAGE = new Set(['types', 'plain', 'rust']);
 
