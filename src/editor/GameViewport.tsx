@@ -36,7 +36,7 @@ export default function GameViewport() {
     const box = ref.current?.parentElement;
     if (!box) return;
     const h = host();
-    for (const id of ['c', 'labels', 'top', 'touch', 'perf', 'minimap', 'meter']) {
+    for (const id of ['c', 'labels', 'touch', 'perf', 'minimap', 'meter']) {
       const el = document.getElementById(id);
       if (el) box.appendChild(el);
     }

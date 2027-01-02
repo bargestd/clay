@@ -22,7 +22,7 @@ import { useTools } from './tools';
 import { snapshot } from './actions';
 import { startMotion } from './frame/motion';
 import { roadIndex } from './roadEdit';
-import { readResume, writeResume } from '../core/resume';
+import { readResume, writeLeft, writeResume } from '../core/resume';
 import type { ToolId } from '@sculptor/core/types';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
@@ -30,8 +30,8 @@ import './editor.css';
 
 interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string; roads?: unknown } }
 
-/** `on`: what it is open on, its rows and tools (src/editor/game.ts) */
-export function boot(host: EditorHost, api: Api, on: EditorGame): void {
+/** `on`: what it is open on, its rows and tools (src/editor/game.ts); `editing`: open from the start */
+export function boot(host: EditorHost, api: Api, on: EditorGame, editing = false): void {
   setHost(host);
   setGame(on);
   registerAccraIcons();
@@ -79,15 +79,20 @@ export function boot(host: EditorHost, api: Api, on: EditorGame): void {
   // a page reloaded while editing opens editing again, with the tool it had (main.ts put the camera back where it was);
   // as the page goes, what to come back to is kept (src/core/resume.ts)
   const resume = readResume();
+  if (editing) useEditor.getState().setEditing(true);
   if (resume) {
     const s = useEditor.getState();
     s.setEditing(true);
     if (resume.tool) s.setTool(resume.tool as ToolId);
   }
+  const view = () => { const p = host.camera.position; return { x: p.x, y: p.y, z: p.z, yaw: host.cam.yaw, pitch: host.cam.pitch }; };
   const keep = () => {
-    const s = useEditor.getState(), p = host.camera.position;
-    writeResume(s.editing ? { pose: { x: p.x, y: p.y, z: p.z, yaw: host.cam.yaw, pitch: host.cam.pitch }, tool: s.activeTool, at: Date.now() } : null);
+    const s = useEditor.getState(), pose = view();
+    if (s.editing) writeLeft(pose);
+    writeResume(s.editing ? { pose, tool: s.activeTool, at: Date.now() } : null);
   };
+  // (the view as one leaves the editor for the game, which takes the camera: a page closed in play opens there)
+  useEditor.subscribe((s, was) => { if (was.editing && !s.editing) writeLeft(view()); });
   addEventListener('pagehide', keep);
   addEventListener('beforeunload', keep);
 }

@@ -6,7 +6,6 @@
 #ui .editor { height: 100%; }
 .viewport-host > #c { position: absolute; inset: 0; width: 100%; height: 100%; }
 .viewport-host > #labels { position: absolute; }
-.viewport-host > #top { position: absolute; }
 .viewport-host > #touch { position: absolute; }
 .viewport-host > #perf { position: absolute; }
 /* the armed tool's cursor (Clay's, from its toolbar glyph: src/editor/GameViewport.tsx); the camera's own cursors are
@@ -103,7 +102,6 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 }
 .statusbar .status-tool-wide { width: auto; padding: 0 7px; gap: 5px; }
 .statusbar .status-tool-label { font-size: 10.5px; white-space: nowrap; }
-.editor.editing .viewport-host > #top { display: none; }
 .status-dropup:has(.credits) { width: 440px; }
 @media (max-width: 720px) { .statusbar .status-tool-label { display: none; } }
 

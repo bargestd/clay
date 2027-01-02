@@ -100,3 +100,10 @@ seconds, which is also the likely reason for the first evening's numbers. So onl
 
 - High and Ultra want timing on a Mac with memory free.
 - By day a thin light streak lies on a wall of the guest bedroom, and the ceilings are a little smudged about the lamps.
+
+## 2 Jan 2027: a project opens in the editor
+
+Kobina: "when a clay project opens, it shouldn't be in game play mode. it should be in editor", and the panel at the top left gone. The city's page opens in the editor (`opensEditing`, `src/main.ts`), the loading
+screen staying until the editor is there; the view is where this project's editor was last left (`readLeft`, `src/core/resume.ts`), the first time the hero's house. `?game=1` is the game as before; a page driven by
+a script opens out of the editor as before unless it asks (`?edit=1`), as some forty checks press T themselves. `#hud` and what wrote it are taken out. Check: `tools/editor/opencheck.mjs`.
+The desktop app shows the city from this folder's `dist-editor`, so a change to the city's page needs that built, not the app.

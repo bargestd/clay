@@ -174,7 +174,8 @@ import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
 import { BedAtlas } from './render/bedAtlas';
 import type { EditorHost } from './editor/host';
-import { readResume } from './core/resume';
+import { readLeft, readResume } from './core/resume';
+import { HOME } from './home/place';
 import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
@@ -1214,6 +1215,9 @@ async function main(): Promise<void> {
   // flyable; on a page with the editor it is there unstarted (no worker, nothing a frame: GameMode.update returns) until
   // the editor's Play starts it (`play` below). G stops and starts it
   const withEditor = __EDITOR__ && !harness && params.get('ui') !== '0';
+  // a project opens in the editor, never in a view of the city that is neither it nor the game (Kobina, 2 Jan 2027). Not with ?game=1, which is the game;
+  // a page driven by a script opens as it did, unless it asks (?edit=1): the checks press T themselves
+  const opensEditing = withEditor && (params.has('edit') ? params.get('edit') === '1' : !q.game && !navigator.webdriver);
   /** the marks feet, hooves, paws and tyres leave, from the workers that move them to the shore's (Quality.shorePrints) */
   const touchers = q.shorePrints > 0 ? new Touchers(q.shorePrints, toucher) : null;
   throwPieces = (b, x, w) => game?.throwPieces(b, x, w) ?? false;
@@ -1328,13 +1332,17 @@ async function main(): Promise<void> {
   const hash = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+)(?:,([\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?/);
   // (a page reloaded while editing starts where the editor's view was: src/core/resume.ts)
   const resumed = __EDITOR__ ? readResume() : null;
+  // (opened anew: where the editor was last left, or at the hero's house the first time)
+  const left = opensEditing ? readLeft() : null;
   if (resumed) cam.set(resumed.pose);
   else if (startBm) cam.set(bmView(startBm, (params.get('view') as 'overview' | 'low') ?? 'overview'));
   else if (hash) {
     const { x, y } = frame.toLocal(+hash[1], +hash[2]);
     cam.set({ x, y: terrain.heightAt(x, y) + (hash[3] ? +hash[3] : 150), z: -y, yaw: hash[4] ? (-(+hash[4]) * Math.PI) / 180 : 0,
       pitch: hash[5] ? ((+hash[5]) * Math.PI) / 180 : -0.25 });
-  } else {
+  } else if (left) cam.set(left);
+  else if (opensEditing && q.heroHouse) cam.set(cam.viewOf(HOME[0], HOME[1], 325, 24, 36));
+  else {
     const mk = bookmarks.find((b) => b.id === 'makola');
     cam.set(mk ? cam.viewOf(mk.x, mk.y, 15, 420, 1500) : { x: 0, y: 400, z: 0, yaw: 0, pitch: -0.3 });
   }
@@ -1453,14 +1461,12 @@ async function main(): Promise<void> {
   const frames = new FrameStats();
   const gpuTimer = new GpuTimer(gl);
   const perf = new PerfOverlay(document.body, frames, gpuTimer, params.has('perf') && !harness);
-  // the overlays over the view: the panel at the top (#hud: where you are, the height, speed and frame rate) and, in
-  // play, the editor's status bar (src/editor/editor.css): hidden unless U shows them, the panel not written while
-  // hidden (Kobina, 25 Oct 2026: "remove and hide the status bar behind a U toggle"). Shown from the start on a page
-  // driven by a script (navigator.webdriver): the editor's checks click the bar in play, and the play profiles keep
-  // measuring what they measured
-  let hudOn = false, hudInPlay = false;
-  const setHud = (on: boolean): void => { hudOn = on; document.body.classList.toggle('overlays', on); };
-  setHud(navigator.webdriver);
+  // the editor's status bar in play (src/editor/editor.css): hidden unless U shows it (Kobina, 25 Oct 2026). Shown from the start on a page
+  // driven by a script (navigator.webdriver): the editor's checks click the bar in play. (The panel at the top left, where you are, the height
+  // and the buildings loaded, is gone: Kobina, 2 Jan 2027. Where you are is the status bar's pin, the numbers are the perf panel's, ` or P)
+  let barInPlay = navigator.webdriver;
+  const setBar = (on: boolean): void => { barInPlay = on; document.body.classList.toggle('overlays', on); };
+  setBar(barInPlay);
   cam.onKey = (code, shift, again) => {
     // (in a vehicle: the station before, the next one, off or on; with Shift softer and louder, for as long as it is held)
     if (radio && game?.running && (code === 'Comma' || code === 'Period' || code === 'Slash')) {
@@ -1479,8 +1485,8 @@ async function main(): Promise<void> {
     // (the waypoint where the view is aimed; the full-screen map: src/ui/waypoint.ts, src/ui/bigMap.ts)
     if (code === 'KeyK' && !editor) markWaypoint();
     if (code === 'KeyM' && !editor) minimap?.big?.toggle();
-    // (the overlays: the panel at the top and, in play, the status bar)
-    if (code === 'KeyU') setHud(!hudOn);
+    // (the status bar in play)
+    if (code === 'KeyU') setBar(!barInPlay);
   };
   if (params.get('night') === '1') setNight(true);
   // the time of day, for whoever changes it (src/render/dayTime.ts)
@@ -2262,22 +2268,24 @@ async function main(): Promise<void> {
   };
   // (not in the game that ships: __EDITOR__, vite.config.ts)
   if (withEditor) {
-    ready.then(() => Promise.all([import('./editor/boot'), import('../games/accra/editor')])).then(([m, g]) => m.boot(editorHost, api, g.accra)).catch((e: unknown) => console.error('editor', e));
+    ready.then(() => Promise.all([import('./editor/boot'), import('../games/accra/editor')])).then(([m, g]) => m.boot(editorHost, api, g.accra, opensEditing)).catch((e: unknown) => console.error('editor', e))
+      .then(() => setTimeout(() => { editorComing = false; if (openAsked) open(); }, 60));
   }
   // (dev: the workers and streaming for scripted checks before the editor is up, or on a page that has none: a crash's
   // damage fed in by hand, tools/look)
   if (import.meta.env.DEV) Object.assign(api as unknown as object, { host: editorHost, fracture: fracturePieces });
 
   // ------------------------------------------------------------------ loop
-  const hudCard = $('hud'), hudWhere = hudCard.querySelector('.where') as HTMLElement, hudStats = hudCard.querySelector('.stats') as HTMLElement;
-  let last = performance.now(), streamT = 1, hudT = 1, frameNo = 0, loaded = false;
+  let last = performance.now(), streamT = 1, frameNo = 0, loaded = false;
   // the loading screen kept past `loaded` (when that began, 0: not), how far its bar is, and taking it away
   let opening = 0, opened = 0;
   // (this build, by its file's name, which every update changes, is known to have had all its programs drawn on this machine: with an update some are new)
   const build = import.meta.url.split('/').pop()!.split('?')[0], readyKey = `accra.ready.${q.preset}`;
   let known = true;
   try { known = localStorage.getItem(readyKey) === build; } catch { /* private mode: by the first draws alone */ }
-  const open = (): void => { api.openMs = Math.round(performance.now()); $('loading').style.display = 'none'; };
+  // (and until the editor is there, on a page that opens in it)
+  let editorComing = opensEditing, openAsked = false;
+  const open = (): void => { if (editorComing) { openAsked = true; return; } api.openMs = Math.round(performance.now()); $('loading').style.display = 'none'; };
   const camVel = new THREE.Vector3(), prevPos = camera.position.clone(), tmpV = new THREE.Vector3();
   // culling by view for the systems that keep their own instance lists (Quality.viewCull): src/render/viewCull.ts
   const cullSun = new THREE.Vector3();
@@ -2746,23 +2754,6 @@ async function main(): Promise<void> {
         if (!api.openMs) open();
         try { localStorage.setItem(readyKey, build); } catch { /* private mode */ }
       }
-    }
-    // (twice a second while shown; hidden, the time runs on so U shows it up to date in the next frame)
-    // (never in play: it is for whoever works on the city; the game's own numbers are in the perf panel, ` or P: Kobina, 1 Jan 2027, "remove this in game play")
-    hudT += dt;
-    const playing = game?.running === true && game.view === 'game';
-    if (playing !== hudInPlay) { hudInPlay = playing; hudCard.classList.toggle('inplay', playing); }
-    if (hudOn && !playing && hudT > 0.5) {
-      hudT = 0;
-      const w = labels.where(p.x, -p.z, p.y - ground), esc = (t: string) => t.replace(/[<>&]/g, '');
-      hudWhere.innerHTML = (w.place ? `Over <span>${esc(w.place)}</span>${w.area ? ', ' + esc(w.area) : ''}` : 'Greater Accra')
-        + (w.detail.length ? `<span class="sub">${esc(w.detail.join(' · '))}</span>` : '');
-      const ll = frame.toLatLon(p.x, -p.z);
-      const s = streaming.stats();
-      hudStats.textContent = `${Math.round(p.y - ground)} m up · ${Math.round(cam.flySpeed)} m/s · ${frames.summary().fps.toFixed(0)} fps\n`
-        + `${s.buildings.toLocaleString()} of ${streaming.totalBuildings.toLocaleString()} buildings loaded\n`
-        + `${ll.lat.toFixed(4)}°N, ${Math.abs(ll.lon).toFixed(4)}°${ll.lon < 0 ? 'W' : 'E'}`
-        + (seaNote ? `\n${seaNote}` : '') + (life?.note ? `\n${life.note}` : '');
     }
     if (perf.due(dt)) {
       const s = streaming.stats(), r = s.layers.roads, d = s.layers.detail;

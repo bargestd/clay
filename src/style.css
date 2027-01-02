@@ -36,17 +36,6 @@ body {
 .panel {
   background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px;
 }
-#top {
-  position: fixed; top: 0; left: 0; right: 0; pointer-events: none; z-index: 3;
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px 0 10px;
-  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
-}
-#hud { padding: 9px 12px; min-width: 210px; max-width: 46vw; }
-/* (the panel and, in play, the editor's status bar: hidden unless U shows them, body.overlays: src/main.ts) */
-body:not(.overlays) #hud, #hud.inplay { display: none; }
-#hud .where { font-weight: 650; font-size: 15px; letter-spacing: .01em; }
-#hud .where span { color: var(--accent); }
-#hud .stats { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; margin-top: 2px; white-space: pre-wrap; }
 #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
 .lbl {
   position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--label);
@@ -113,8 +102,6 @@ body:not(.overlays) #hud, #hud.inplay { display: none; }
 #toolbox .status { color: var(--muted); font-size: 11px; }
 body.harness #toolbox { display: none; }
 @media (max-width: 640px) { #toolbox { width: auto; left: 10px; top: auto; bottom: 70px; max-height: 45vh; } }
-#hud .where .sub { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 1px; }
-#hud.nowhere .where { display: none; }
 #touch {
   position: fixed; right: 10px; z-index: 4; display: none; gap: 8px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 46px);
@@ -145,10 +132,7 @@ body.harness #toolbox { display: none; }
   display: flex; flex-direction: column; gap: 6px; font-size: 12px;
 }
 #tdebug label { display: flex; align-items: center; gap: 6px; }
-@media (max-width: 640px) {
-  #hud { min-width: 0; max-width: 58vw; }
-}
-body.harness #top, body.harness #touch { display: none; }
+body.harness #touch { display: none; }
 /* the minimap (src/ui/minimap.ts), drawn by its own worker; nothing over or on it that filters (a filter or blur over
    the canvas makes Chromium composite the whole frame through a pass of its own: see .panel). Above the editor's
    status bar while U shows it; hidden while editing */

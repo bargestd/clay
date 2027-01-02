@@ -2,8 +2,8 @@
 // edit mode, activate edit mode and take user to location they were before reloading"). As the page goes, the editor
 // (src/editor/boot.tsx) keeps the view (the free camera's place and turn) and the tool in hand in this tab's session
 // storage, or clears it when not editing; main.ts starts the camera there (before the city streams in round anywhere
-// else), and the editor opens again once it has loaded. A new tab, or a page left in play, starts as before. Nothing of the
-// editor is imported: main.ts reads it before the editor's chunk exists.
+// else), and the editor opens again once it has loaded. The view alone is kept past the tab too (`readLeft`): a project opened anew opens
+// in the editor where it was last left (Kobina, 2 Jan 2027). Nothing of the editor is imported: main.ts reads it before the editor's chunk exists.
 
 import { ofProject } from '../data/project';
 
@@ -22,11 +22,17 @@ const KEY = (): string => ofProject('accra.editorResume');
 export function readResume(): Resume | null {
   try {
     const r = JSON.parse(sessionStorage.getItem(KEY()) ?? 'null') as Resume | null;
-    const p = r?.pose;
-    if (r && p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite) && Date.now() - r.at < 12 * 3600e3) return r;
+    if (r && sound(r.pose) && Date.now() - r.at < 12 * 3600e3) return r;
   } catch { /* no storage */ }
   return null;
 }
+
+const LEFT = (): string => ofProject('accra.editorLeft'), sound = (p: Resume['pose'] | undefined | null): p is Resume['pose'] => !!p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite);
+/** where this project's editor was last left, if it ever was */
+export function readLeft(): Resume['pose'] | null {
+  try { const p = JSON.parse(localStorage.getItem(LEFT()) ?? 'null') as Resume['pose'] | null; return sound(p) ? p : null; } catch { return null; }
+}
+export function writeLeft(p: Resume['pose']): void { try { if (sound(p)) localStorage.setItem(LEFT(), JSON.stringify(p)); } catch { /* no storage */ } }
 
 /** keep it (or, with null, forget it) */
 export function writeResume(r: Resume | null): void {
