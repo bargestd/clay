@@ -3,6 +3,7 @@
 // Esc, its cross or a press beside it, and where `sizes` is given it is sized from any edge. With a `name`, where it was put and its size are kept.
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from 'react';
 import { drag } from './resize';
+import { feelSize } from '../../platform/haptics';
 import { setFrame, useFrame, type ModalAt } from './prefs';
 
 /** so far from the middle at most: a piece of its head stays on the screen */
@@ -51,9 +52,9 @@ export function Modal({ close, name, sizes, veil, onEsc, children }: ModalProps)
   // (it grows about its own middle, so an edge pulled a little moves the other as far: twice the pull)
   const pull = (sx: number, sy: number) => (e: RPointerEvent<HTMLElement>): void => {
     const el = win.current; if (!el || !sizes) return;
-    const w0 = el.offsetWidth, h0 = el.offsetHeight, to = (v: number, lo: number, hi: number): number => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
+    const w0 = el.offsetWidth, h0 = el.offsetHeight, wide = feelSize(w0, sizes.least.w, innerWidth - 48, sizes.w), high = feelSize(h0, sizes.least.h, innerHeight - 48, sizes.h);
     let now: { w: number; h: number } | null = null;
-    drag(e, (dx, dy) => { now = { w: to(w0 + 2 * dx * sx, sizes.least.w, innerWidth - 48), h: to(h0 + 2 * dy * sy, sizes.least.h, innerHeight - 48) }; el.style.width = `${now.w}px`; el.style.height = `${now.h}px`; }, () => { if (now) keep(name, { size: now }); });
+    drag(e, (dx, dy) => { now = { w: wide(Math.round(w0 + 2 * dx * sx)), h: high(Math.round(h0 + 2 * dy * sy)) }; el.style.width = `${now.w}px`; el.style.height = `${now.h}px`; }, () => { if (now) keep(name, { size: now }); });
   };
   const key = (e: KeyboardEvent): void => { e.stopPropagation(); if (e.key === 'Escape' && !onEsc?.()) close(); };
   return (

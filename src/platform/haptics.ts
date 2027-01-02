@@ -3,6 +3,7 @@
 // lines up, is picked up, turned over or comes to a step or an end; never for every press or every move.
 //   snap   the lighter: it has lined up with something (a corner, a mark, the next place in a list), or is taken hold of
 //   step   a level is reached: an end, the middle, a switch turned over, a thing let go in its place
+//   no     two short ones (`feelNo`): what was asked for cannot be done
 import type { WebHaptics } from 'web-haptics';
 import { inText } from './appMenu';
 
@@ -23,6 +24,23 @@ export function feel(kind: Feel): void {
   if (buzz === undefined) { buzz = null; void import('web-haptics').then((m) => { buzz = new m.WebHaptics(); }).catch(() => {}); return; }
   void buzz?.trigger(kind === 'snap' ? 8 : 12, { intensity: 0.5 });
 }
+/** the pointer's last press, and what it was on; a key since, and there is no finger on the trackpad to feel anything */
+let pressed = -1e9, under: Element | null = null, no = -1e9;
+/** what the pointer asked for cannot be done: something locked or greyed, a drop or a wire that is not taken. (In the editor: src/editor/refuse.ts, which says why) */
+export function feelNo(): void {
+  const t = performance.now();
+  if (t - pressed > 1500 || t - no < 400) return;
+  no = t; feel('step'); window.setTimeout(() => feel('step'), 90);
+}
+/** for a thing that is sized by dragging: holds what is asked for between `lo` and `hi`, and is felt as it gets to either, and as it passes `home` (its size as it came) */
+export function feelSize(from: number, lo: number, hi: number, home?: number): (v: number) => number {
+  let was = from;
+  return (v) => {
+    const now = Math.max(Math.min(lo, hi), Math.min(hi, v));
+    if (now !== was) { if (now === hi || now <= lo) feel('step'); else if (home !== undefined && was !== home && (was - home) * (now - home) <= 0) feel('snap'); }
+    return was = now;
+  };
+}
 /** for a thing that is dragged: told at each move what it has lined up with (null: nothing), it is felt once as it gets there */
 export function feelSnap(): (at: string | number | null) => void {
   let was: string | number | null = null;
@@ -35,12 +53,13 @@ export function feelSnap(): (at: string | number | null) => void {
  *  - a switch or a check box turned over by the pointer
  *  - a field that a press puts the cursor in
  *  - a row, tab or card that is dragged (the browser's own drags): picked up, each place that would take it, let go in one.
- *  What drags with the pointer itself says so with `feelSnap` (src/editor/frame/dockDrag.ts, src/editor/ui/panel/Panel.tsx) */
+ *  - a drop that is not taken, a press on what is greyed
+ *  - a graph's wire: a socket it fits, joined to it, and one it does not
+ *  What drags with the pointer itself says so with `feelSnap`, and what sizes something with `feelSize` (src/editor/frame/dockDrag.ts, src/editor/ui/panel/Panel.tsx) */
 export function feelPage(): void {
   const at = (e: Event, what: string): Element | null => (e.target instanceof Element ? e.target.closest(what) : null);
-  let pressed = -1e9, on: Element | null = null;
   sliders();
-  addEventListener('pointerdown', (e) => { pressed = performance.now(); on = e.target instanceof Element ? e.target : null; }, true);
+  addEventListener('pointerdown', (e) => { pressed = performance.now(); under = e.target instanceof Element ? e.target : null; if (e.button === 0 && at(e, ':disabled, [aria-disabled="true"]')) feelNo(); }, true);
   addEventListener('keydown', () => { pressed = -1e9; }, true);
   // (a press of the keys has no finger on the trackpad: a click made by one has no count)
   addEventListener('click', (e) => {
@@ -48,14 +67,25 @@ export function feelPage(): void {
     if (e.detail > 0 && el && !el.matches(':disabled, [aria-disabled="true"]')) feel('step');
   }, true);
   addEventListener('change', (e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'checkbox' && performance.now() - pressed < 1500) feel('step'); }, true);
-  addEventListener('focusin', (e) => { if (e.target instanceof Element && inText(e.target) && performance.now() - pressed < 300 && (e.target.contains(on) || on?.closest('label')?.contains(e.target))) feel('snap'); }, true);
+  addEventListener('focusin', (e) => { if (e.target instanceof Element && inText(e.target) && performance.now() - pressed < 300 && (e.target.contains(under) || under?.closest('label')?.contains(e.target))) feel('snap'); }, true);
 
   const ROW = '[draggable="true"], [role="treeitem"], [role="option"], [role="tab"], li';
-  let over: Element | string | null = null;
-  addEventListener('dragstart', (e) => { over = at(e, ROW); window.setTimeout(() => { if (!e.defaultPrevented) feel('snap'); }); }, true);
+  // (`over`: the place that would take it now. `from`: the row that is carried, which says no to itself)
+  let over: Element | string | null = null, from: Element | null = null, no = false;
+  addEventListener('dragstart', (e) => { over = from = at(e, ROW); no = false; window.setTimeout(() => { if (!e.defaultPrevented) feel('snap'); }); }, true);
   // (whether a place takes it is known once the page has had the event)
-  addEventListener('dragover', (e) => { const row = at(e, ROW) ?? 'a place'; window.setTimeout(() => { const to = e.defaultPrevented ? row : null; if (to && to !== over) feel('snap'); over = to; }); }, true);
+  const taken = (e: DragEvent): boolean => e.defaultPrevented && e.dataTransfer?.dropEffect !== 'none';
+  addEventListener('dragover', (e) => { const row = at(e, ROW); window.setTimeout(() => { const to = taken(e) ? row ?? 'a place' : null; no = !to && (!from || row !== from); if (to && to !== over) feel('snap'); over = to; }); }, true);
   addEventListener('drop', (e) => { window.setTimeout(() => { if (e.defaultPrevented) feel('step'); }); }, true);
+  addEventListener('dragend', (e) => { if (e.dataTransfer?.dropEffect === 'none' && no) { pressed = performance.now(); feelNo(); } from = null; }, true);
+
+  // a graph's wire (React Flow marks the socket it has found, and whether it fits)
+  const wire = feelSnap(); let to: Element | null = null, asked = 0;
+  addEventListener('pointermove', (e) => {
+    if (!e.buttons || asked || !under?.closest('.react-flow__handle')) return;
+    asked = requestAnimationFrame(() => { asked = 0; to = document.querySelector('.react-flow__handle.connectingto:not(.connectingfrom)'); wire(to?.classList.contains('valid') ? `${to.getAttribute('data-nodeid')} ${to.getAttribute('data-handleid')}` : null); });
+  }, true);
+  addEventListener('pointerup', () => { if (asked) { cancelAnimationFrame(asked); asked = 0; } if (to) { if (to.classList.contains('valid')) feel('step'); else { pressed = performance.now(); feelNo(); } } to = null; wire(null); }, true);
 }
 /** how far apart a slider's marks are: 1, 2 or 5 of a ten, and no more than 20 of them */
 export function markStep(lo: number, hi: number, step: number): number {

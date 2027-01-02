@@ -7,6 +7,7 @@ import { Code, type CodeProps } from '../code/Code';
 import { iconOf } from '../code/fileIcons';
 import { drawn } from '../frame/drawn';
 import { drag } from '../frame/resize';
+import { feelSize } from '../../platform/haptics';
 import { Choices, ViewBar, type Choice } from '../frame/ViewBar';
 import { CompactTabbedView } from '../ui/CompactTabbedView';
 import { menuAt } from '../ui/dockFloat';
@@ -41,8 +42,8 @@ export function Write({ writes, props, empty }: { writes: boolean; props(file: s
     const room = el.scrollHeight - el.clientHeight; to.scrollTop = views[0].on === views[1].on ? el.scrollTop : room > 0 ? (el.scrollTop / room) * (to.scrollHeight - to.clientHeight) : 0;
   };
   const pull = (name: '--share' | '--inner', down: boolean, done: (n: number) => void) => (e: React.PointerEvent<HTMLElement>): void => {
-    const r = e.currentTarget.parentElement!, all = down ? r.offsetHeight : r.offsetWidth, was = name === '--share' ? share : inner; let n = was;
-    drag(e, (dx, dy) => { n = Math.min(0.85, Math.max(0.15, was + (down ? dy : dx) / all)); r.style.setProperty(name, String(n)); }, () => done(n));
+    const r = e.currentTarget.parentElement!, all = down ? r.offsetHeight : r.offsetWidth, was = name === '--share' ? share : inner, to = feelSize(was, 0.15, 0.85, 0.5); let n = was;
+    drag(e, (dx, dy) => { n = to(was + (down ? dy : dx) / all); r.style.setProperty(name, String(n)); }, () => done(n));
   };
   if (!views[0].tabs.length) return <p className="en-empty">{empty}</p>;
   return (

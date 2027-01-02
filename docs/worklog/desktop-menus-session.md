@@ -23,6 +23,12 @@ similar strategy for windows as well. on mac os the slider and some tools should
 - `src/platform/haptics.ts`. `feelPage()` hears the whole page, so what is added later has it too: a slider's ends, its middle, the value it was
   picked up at, `data-home`, and its steps (where there are more than 20, round marks as on a ruler); a switch or check box turned over; a field
   pressed into; a row, tab or card dragged by the browser's own drag (picked up, each place that would take it, let go). Nothing done by the keys.
+- What sizes something by dragging holds its size with `feelSize(from, lo, hi, first)`: felt at the smallest, the largest and its first size.
+- What cannot be done is two short taps (`feelNo`; in the editor `refuse(why)`, `src/editor/refuse.ts`, which also says why): a locked thing,
+  a tool that is not to be had, a greyed button, a drop or a wire that is not taken. Graph wires are heard in `feelPage`, for every graph.
+- A thing carried into the view is taken only where there is something to stand on (before, the sky said yes and nothing was placed). And the
+  Assets window, unseen while one carries, still caught what was carried: nothing could be let go in the view from it. Put right.
+  Check: `node tools/editor/feltcheck.mjs` (`felt` in `npm run check`), half a minute.
 - What drags with the pointer itself says so: the dock's tabs and windows (`dockDrag.ts`), the groups in Properties (`Panel.tsx`).
 - Snapping: the turn ring, drawn outlines, a building's corners, the model and car editors' points, Adam's age stages.
 - On a Mac it is `NSHapticFeedbackManager` through our own Rust (`apps/desktop/haptics/src/tap.rs`, one file for both apps: a Node addon of no

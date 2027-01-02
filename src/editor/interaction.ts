@@ -24,6 +24,7 @@ import { PLACE_TOOLS, placeAtPoint } from '@sculptor/modules/placement';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { clickZoomFactor } from '@sculptor/viewport/zoomGesture';
 import { strokeToolFor, type StrokeTool } from './extensions';
+import { refuse } from './refuse';
 import { accraModules, gizmoFor, lockedNow, moduleFor, moduleOf, worldOf, type PressDrag } from './accra';
 import { host } from './host';
 import { surfaceUnder } from './modules/surfaces';
@@ -476,7 +477,7 @@ export class Interaction {
     // (the block of the thing clicked, where a pick knows the ground alone: a project's. The ground behind a tall thing may be another's)
     const on = blockSource().opens || strokeToolFor(tool) || !PICKS.has(tool) ? null : standsAt(pickHit(this.probe(x, y))), atKey = on ? blockAt(...on) : at ? blockAt(at.x, -at.z) : null;
     if (tool !== 'blocks' && atKey && (s.isolated.length ? !s.isolated.includes(atKey) : isLocked(atKey))) {
-      s.setStatus(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : heldBy(atKey) ? `${blockCalled(atKey)}: ${heldBy(atKey)}` : `${blockLabel(atKey) || 'This block'} (${blockSaid(atKey)}) is locked: unlock it in the Blocks window`);
+      refuse(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : heldBy(atKey) ? `${blockCalled(atKey)}: ${heldBy(atKey)}` : `${blockLabel(atKey) || 'This block'} (${blockSaid(atKey)}) is locked: unlock it in the Blocks window`);
       if (!meta) s.select([]);
       return;
     }
@@ -491,7 +492,7 @@ export class Interaction {
       if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
       const picked = useEditor.getState().entities[hit.entityId];
       // a locked layer (or one in a locked group) is not picked in the view: it is chosen in Layers, if at all
-      if (picked && lockedNow(picked)) { s.setStatus(`${picked.name} is locked: unlock it in Scene entities to pick it here`); if (!meta) s.select([]); return; }
+      if (picked && lockedNow(picked)) { refuse(`${picked.name} is locked: unlock it in Scene entities to pick it here`); if (!meta) s.select([]); return; }
       if (picked) s.select([hit.entityId], meta);
       return;
     }

@@ -12,6 +12,7 @@ import { setCode, useCodeSet } from '../code/prefs';
 import { askName, askSure } from '../frame/Ask';
 import { drawn } from '../frame/drawn';
 import { drag } from '../frame/resize';
+import { feelSize } from '../../platform/haptics';
 import { Choices, type Choice } from '../frame/ViewBar';
 import { menuAt } from '../ui/dockFloat';
 import { changesOf, partsOf, type Part } from './changes';
@@ -219,7 +220,7 @@ function Say({ now }: { now: GitNow }) {
   const under = (e: MouseEvent<HTMLElement>, l: MenuSection[]): void => { const r = e.currentTarget.getBoundingClientRect(); menuAt(l, { x: r.left, y: r.bottom + 4 }); };
   return (
     <form className="gt-say" ref={box} style={{ height: high }} aria-label="Commit" onSubmit={(e) => { e.preventDefault(); go(); }}>
-      <div className="fr-lowrz" role="separator" aria-orientation="horizontal" title="Drag to size" onPointerDown={(e) => { const was = box.current!.offsetHeight, most = box.current!.parentElement!.offsetHeight - 110; let h = was; drag(e, (_, dy) => { h = Math.round(Math.min(most, Math.max(150, was - dy))); box.current!.style.height = `${h}px`; }, () => seeAs({ high: h })); }} />
+      <div className="fr-lowrz" role="separator" aria-orientation="horizontal" title="Drag to size" onPointerDown={(e) => { const was = box.current!.offsetHeight, to = feelSize(was, 150, box.current!.parentElement!.offsetHeight - 110); let h = was; drag(e, (_, dy) => { h = to(Math.round(was - dy)); box.current!.style.height = `${h}px`; }, () => seeAs({ high: h })); }} />
       <header>
         <label title={fixed || 'Put the last commit right: what is ticked goes into it, and it has these words'}><input type="checkbox" checked={on} disabled={!!fixed} onChange={(e) => setAmend(e.target.checked)} />Amend</label><small title={last?.text}>{last?.text}</small>
         <button type="button" className="fr-ib" title="Words used before" aria-label="Words used before" disabled={!now.log.length} onClick={(e) => under(e, [{ id: 'was', items: [...new Set(now.log.map((c) => c.text))].slice(0, 20).map((t) => item(t, t, () => useCommit.setState({ text: t }))) }])}><Icon name="gt.log" size={14} /></button>

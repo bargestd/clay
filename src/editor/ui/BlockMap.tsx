@@ -8,6 +8,7 @@
 // The city's map is one image painted in the editor's worker (src/gen/mapPainter.ts), a project's its own scene from above
 // (src/editor/blank/overhead.ts), sharper where the map is close; this draws it with the grid and
 // marks on a 2D canvas, again only when something it shows changed (the camera is looked at four times a second).
+import { refuse } from '../refuse';
 import { useCallback, useEffect, useRef, useState, type MouseEvent as RMouseEvent, type MutableRefObject, type PointerEvent as RPointerEvent } from 'react';
 import * as THREE from 'three';
 import { useEditor } from '@sculptor/state/store';
@@ -358,7 +359,7 @@ export function BlockMap({ api, ground, follow, onFollow, onHover, onIsolate }: 
     const p = local(e), k = pickableAt(p.x, p.y);
     if (!k) return;
     useEditor.getState().setBlocks([k]);
-    if (isLocked(k)) { useEditor.getState().setStatus(ownLock(k) ? 'That block is locked: unlock it to edit it' : `${blockCalled(k)}: ${lockWhy(k)}`); return; }
+    if (isLocked(k)) { refuse(ownLock(k) ? 'That block is locked: unlock it to edit it' : `${blockCalled(k)}: ${lockWhy(k)}`); return; }
     isolate([k]);
     onIsolate?.();
   };
