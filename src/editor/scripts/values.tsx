@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
+import { isBuilt, langName } from '../../script/files';
 import type { CodeProps } from '../code/Code';
 import { drawn } from '../frame/drawn';
 import { openFile, running, useScripts } from './play';
@@ -42,16 +43,21 @@ function Whose({ all, value }: { all: { key: string; what: string }[]; value: st
 /** under the code: whether values are shown beside it, and whose */
 export function LiveFoot({ file }: { file: string }) {
   const { all, key } = useWhose(file), on = useLook((s) => s.on);
-  if (!all.length || file.endsWith('.rs')) return null;
+  if (!all.length || isBuilt(file)) return null;
   return <><button type="button" className={`sc-eye${on ? ' on' : ''}`} aria-pressed={on} aria-label="Values beside the code" title={on ? 'Leave the values out' : 'Show what it holds beside the code'} onClick={() => look(!on)}><Eye size={15} /></button>{on && <Whose all={all} value={key} />}</>;
 }
 /** for the code box: what a line sets, as it is now */
 export function useLive(file: string): CodeProps['live'] {
-  const { all, key } = useWhose(file), on = useLook((s) => s.on) && !file.endsWith('.rs'), name = all.find((x) => x.key === key)?.name;
+  const { all, key } = useWhose(file), on = useLook((s) => s.on) && !isBuilt(file), name = all.find((x) => x.key === key)?.name;
   return useMemo(() => (on && key ? { name, of: (path: string[]) => running()?.at(key, path) ?? null } : null), [on, key, name]);
 }
 
-type Shown = { own: [string, string][]; thing: [string, string][] };
+type Shown = { own: [string, string][]; none?: boolean; thing: [string, string][] };
+/** how one that is built comes to say what it holds: by its language. (A key is the thing, the file, and more) */
+function unsaid(key: string): string {
+  const file = /\S+\.(rs|zig|cpp)(?= )/.exec(key)?.[0] ?? '', l = langName(file);
+  return l === 'Rust' ? 'Write #[derive(Debug)] over its struct and save it, and what it holds shows here.' : l === 'C++' ? 'Name the fields that are to show here at the end of the file, as in CLAY_SCRIPT(Spin, turned, speed);' : l === 'Zig' ? 'Save it once more, and what it holds shows here.' : 'It holds nothing of its own.';
+}
 /** what one holds, a line each */
 export function ValuesOf({ of, place = true }: { of: string; place?: boolean }) {
   const at = useRef<HTMLDivElement>(null), [v, setV] = useState<Shown | null>(null);
@@ -60,7 +66,7 @@ export function ValuesOf({ of, place = true }: { of: string; place?: boolean }) 
   return (
     <div className="sc-vals" ref={at}>
       {v && rows(v.own)}
-      {v && !v.own.length && <p className="hint">{/\.rs /.test(of) ? 'A script in Rust keeps its values to itself. log! shows them in the Console.' : 'It holds nothing of its own. What a script sets with this.name shows here.'}</p>}
+      {v && !v.own.length && <p className="hint">{v.none ? unsaid(of) : 'It holds nothing of its own. What a script sets with this.name shows here.'}</p>}
       {place && !!v?.thing.length && <><h4>The thing</h4>{rows(v.thing)}</>}
     </div>
   );
@@ -68,7 +74,7 @@ export function ValuesOf({ of, place = true }: { of: string; place?: boolean }) 
 /** under Properties, for a script of the picked thing */
 export function ValuesHere({ file, thing, nth }: { file: string; thing: string; nth: number }) {
   const n = useScripts((s) => s.running), t = useScripts((s) => s.n), key = useMemo(() => running()?.on(file).filter((x) => x.thing === thing)[nth]?.key, [file, thing, nth, n, t]);
-  return key && !file.endsWith('.rs') ? <ValuesOf of={key} place={false} /> : null;
+  return key ? <ValuesOf of={key} place={false} /> : null;
 }
 export function Values({ file }: { file: string }) {
   const { all, key } = useWhose(file), playing = useScripts((s) => s.playing);

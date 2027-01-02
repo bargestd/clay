@@ -10,7 +10,14 @@ export const STARTERS: Starter[] = [
   { id: 'night', file: 'night', name: 'Night light', about: 'On in the evening, off in the morning' },
   { id: 'score', file: 'score', name: 'Collect and count', about: 'Goes when you come near, and adds to the score' },
   { id: 'spawn', file: 'spawn', name: 'One after another', about: 'Things that appear round it, every few seconds' },
+  { id: 'rules', file: 'rules', name: 'The whole game', about: 'Rules and a score, on no one thing' },
+  { id: 'area', file: 'welcome', name: 'An area', about: 'Someone came in, someone went out' },
   { id: 'block', file: 'market', name: 'A whole block', about: 'Stalls that open at night, looked after by their block' },
   { id: 'empty', file: 'mine', name: 'Empty', about: 'start and update, and nothing in them' },
 ];
 export const starterText = (id: string, name: string): string => TEXTS[`./${id}.js`].replace(/(export default class )\w+/, (_, a: string) => a + name);
+/** what a script made for one thing, an area or the game starts from, and which of its own is put there */
+export function starterFor(where: 'thing' | 'area' | 'game' | 'block', file: string): { text: string; name?: string } {
+  const id = { thing: 'empty', area: 'area', game: 'rules', block: 'block' }[where], cls = file.replace(/(^|-)([a-z0-9])/g, (_, _d, c: string) => c.toUpperCase()).replace(/^(?=\d)/, 'Script');
+  return { text: starterText(id, cls in globalThis || cls === 'Script' ? `My${cls}` : cls), ...(where !== 'thing' && { name: /export const (\w+)/.exec(TEXTS[`./${id}.js`])![1] }) };
+}

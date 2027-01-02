@@ -139,6 +139,7 @@ const editSection = (entities: readonly EntityBase[]): MenuSection => {
     menuAction({
       id: 'selection.ungroup',
       label: 'Ungroup',
+      icon: 'mn.ungroup',
       disabled: groups.length === 0
         ? 'select a folder with contents to ungroup'
         : undefined,
@@ -149,6 +150,7 @@ const editSection = (entities: readonly EntityBase[]): MenuSection => {
     menuAction({
       id: 'selection.merge',
       label: merge.ok ? merge.summary : 'Merge',
+      icon: 'mn.merge',
       // The planner's own sentence, so the menu and the Layers panel's greyed
       // Merge button can never explain the same refusal two different ways.
       disabled: merge.ok ? undefined : merge.reason,
@@ -184,6 +186,7 @@ const stateSection = (entities: readonly EntityBase[]): MenuSection => {
     menuAction({
       id: 'selection.rename',
       label: single === null ? 'Rename…' : `Rename “${single.name}”…`,
+      icon: 'mn.rename',
       disabled: single === null
         ? 'select a single layer to rename'
         : canPrompt() ? undefined : NO_PROMPT_REASON,
@@ -201,6 +204,7 @@ const viewSection = (entities: readonly EntityBase[]): MenuSection =>
     menuAction({
       id: 'selection.frame',
       label: `Frame ${counted(entities.length, 'layer')}`,
+      icon: 'mn.frame',
       shortcut: '⌘⇧0',
       disabled: noCameraReason(),
       run: frameSelection,

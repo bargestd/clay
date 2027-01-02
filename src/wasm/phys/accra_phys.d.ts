@@ -12,8 +12,7 @@ export class Areas {
     constructor();
     said_ptr(): number;
     /**
-     * All of them anew: an area after another, its who, lowest and highest height, radius (0: an outline), how many points,
-     * then each point's x and z (three.js). Who is in one now is noticed again.
+     * All of them anew (accra-areas Areas::set). Who is in one now is noticed again.
      */
     set(d: Float64Array): void;
 }

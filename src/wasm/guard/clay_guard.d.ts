@@ -8,12 +8,18 @@ export function counted(text: string): string | undefined;
  */
 export function guard(b: Uint8Array): Uint8Array | undefined;
 
+/**
+ * of what `clay.lines` has in it, and a place the browser told
+ */
+export function lineAt(section: Uint8Array, place: number): number;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly counted: (a: number, b: number) => [number, number];
     readonly guard: (a: number, b: number) => [number, number];
+    readonly lineAt: (a: number, b: number, c: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

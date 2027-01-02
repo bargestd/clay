@@ -33,8 +33,13 @@ dependencies = [
 name = "accra-animals"
 version = "0.1.0"
 dependencies = [
+ "accra-areas",
  "accra-touch",
 ]
+
+[[package]]
+name = "accra-areas"
+version = "0.1.0"
 
 [[package]]
 name = "accra-audio"
@@ -263,6 +268,7 @@ dependencies = [
 name = "accra-phys"
 version = "0.1.0"
 dependencies = [
+ "accra-areas",
  "accra-cine",
  "accra-clips",
  "accra-sea",
@@ -584,6 +590,13 @@ name = "clay-roads"
 version = "0.1.0"
 dependencies = [
  "earcut",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "clay-text"
+version = "0.1.0"
+dependencies = [
  "wasm-bindgen",
 ]
 

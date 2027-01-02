@@ -1101,6 +1101,9 @@ One Dark, by GitHub (https://github.com/atom/atom, MIT); Solarized Light, by Eth
 MIT); GitHub Light, by GitHub (https://github.com/primer/github-vscode-theme, MIT). Cobalt is from Kobina's own WebStorm setting; the
 licence of the scheme it began as is not known.
 
+The icons of script files (`src/editor/code/icons/`, 2 Jan 2027): Atom Material Icons, by Elior Boukhobza (https://github.com/AtomMaterialUI/a-file-icon-idea),
+MIT; its licence is in that folder. In one colour they are the same drawings, filled with the editor's own.
+
 ## The trees and plants of projects that are not the city (`public/veg/own`, 31 Dec 2026)
 
 The atlases above with everything taken out that is not cleared for passing on (`tools/veg/ownpack.py`): the coloured leaves, the orange tree's, the flower heads, the coconut's second bark,

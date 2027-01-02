@@ -62,3 +62,17 @@ fn marks() {
         println!("{name:16} {} feet set down over {far:.0} m, a foot {:.1} cm long, {:.0} kPa", all.len(), all[0].2.size() * 100.0, all[0].2.press); assert_eq!(all.len(), set); assert!(set > n * 20);
     }
 }
+/// an area that notices animals is told of one that stands in it, once, and of its going; with no area nothing is looked at
+#[test]
+fn areas_notice() {
+    let Some((_, m)) = models().into_iter().find(|(_, m)| !m.kind.bird()) else { return };
+    let mut w = World::new(8, 200.0, 1.0, 0.0, 0.0); w.models.push(m); for _ in 0..LEVELS { w.lists.push(vec![]); }
+    let mut rec = vec![0.0; 24]; rec[0] = 5.0; rec[2] = -1.0; rec[5] = 10.0; rec[6] = 10.0; rec[8] = 1.0; w.all.push(Animal::new(&rec, &w.models));
+    for i in -1..8 { for j in -1..8 { w.ground.put(i, j, 0.0); } }
+    let vp = { let mut m = [0.0f32; 16]; for k in 0..4 { m[k * 5] = 1.0; } m };
+    let run = |w: &mut World| { let mut v = vec![]; for _ in 0..30 { w.frame([10.0, 2.0, 10.0], 1.0 / 60.0, 900.0, [0.0, 0.0], &vp); v.extend_from_slice(&w.came); } v };
+    assert!(run(&mut w).is_empty());
+    w.areas.set(&[accra_areas::ANIMALS as f64, -2.0, 3.0, 4.0, 1.0, 10.0, 10.0]);
+    assert_eq!(run(&mut w), [0.0, 1.0, 5.0]);
+    w.all[0].b.x += 9.0; assert_eq!(run(&mut w), [0.0, 0.0, 5.0]);
+}

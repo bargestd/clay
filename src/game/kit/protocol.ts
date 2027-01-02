@@ -47,13 +47,18 @@ export type KitRequest = { type: 'kit' } & (
   | { op: 'watch'; graph: string | null; stops: string[]; gate: SharedArrayBuffer | null }
   | { op: 'spawn'; model: string; at: Place; id: number }
   | { op: 'hear'; rays: number }
+  /** an animal came into an area or went out of it: their own worker saw it (src/animals), the graphs hear it here */
+  | { op: 'animal'; name: string; inside: boolean; animal: number; kind: string }
+  /** what the page's scripts wait for, by the events' own names, and whether any is on an area (src/script); none: nothing is told */
+  | { op: 'listen'; events: string[]; areas: boolean }
 );
 export type KitResponse = { type: 'kit' } & (
   | { op: 'saved'; id: number; state: SaveState }
   /** a saved game or a place is in: what could not be put back */
   | { op: 'loaded'; missing: string[] }
   | { op: 'shapes'; at: [number, number, number]; v: Float32Array; ms: number }
-  | { op: 'area'; name: string; inside: boolean; player: boolean }
+  | { op: 'area'; name: string; inside: boolean; player: boolean; person: number; vehicle: number; animal?: number; kind?: string }
+  | { op: 'happened'; event: string; a: number[] }
   /** a graph asks for a save or a load */
   | { op: 'ask'; what: 'save' | 'load'; slot: string }
   | { op: 'screen'; screen: string; show: boolean }

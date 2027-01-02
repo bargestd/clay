@@ -6,6 +6,7 @@
 // Cost: nothing a frame. While a panel shows, its changing texts are looked at ten times a second (src/ui/screens.ts).
 import type { Scene } from 'three';
 import { did } from '../../core/faults';
+import type { Animals } from '../../animals/animals';
 import { packAreas, type TriggerRec } from './areas';
 import type { KitRequest, KitResponse, Place, WatchWord } from './protocol';
 import { AUTO, dropSave, pageState, putPage, readSave, SAVE_V, saves, slotName, writeSave } from './saves';
@@ -75,6 +76,7 @@ export class GameKit {
     if (this.edited) this.h.send({ type: 'kit', op: 'tables', tables: [...tables()] });
     if (this.lines) this.tellShapes();
     if (this.watching) this.h.send(this.watching);
+    if (this.heard) this.h.send(this.heard);
     for (const m of this.once.splice(0)) this.h.send(m);
   }
   private tell(m: KitRequest): void { if (this.h.up()) this.h.send(m); }
@@ -90,7 +92,8 @@ export class GameKit {
         this.onLoaded?.(m.missing);
         break;
       case 'shapes': this.lines?.take(m.at, m.v, m.ms); break;
-      case 'area': for (const f of this.areaSubs) f(m.name, m.inside, m.player); break;
+      case 'area': for (const f of this.areaSubs) f(m.name, m.inside, m.player, m.person, m.vehicle, m.animal ?? -1, m.kind ?? ''); break;
+      case 'happened': this.onHappened?.(m.event, m.a); break;
       case 'ask': if (m.what === 'save') void this.save(m.slot || AUTO); else this.load(m.slot || AUTO); break;
       case 'screen': if (m.show) this.show(m.screen); else this.hide(m.screen); break;
       case 'screenSet': this.set(m.screen, m.name, m.value); break;
@@ -161,12 +164,30 @@ export class GameKit {
   }
   private tellShapes(): void { this.tell({ type: 'kit', op: 'shapes', on: !!this.lines, reach: this.reach, kinds: this.kinds, cap: 60000 }); }
 
-  private readonly areaSubs = new Set<(name: string, inside: boolean, player: boolean) => void>();
+  private readonly areaSubs = new Set<(name: string, inside: boolean, player: boolean, person: number, vehicle: number, animal: number, kind: string) => void>();
   /** (the editor's build) told as someone comes in or goes out */
-  onArea(f: (name: string, inside: boolean, player: boolean) => void): () => void { this.areaSubs.add(f); return () => { this.areaSubs.delete(f); }; }
+  onArea(f: (name: string, inside: boolean, player: boolean, person: number, vehicle: number, animal: number, kind: string) => void): () => void { this.areaSubs.add(f); return () => { this.areaSubs.delete(f); }; }
   setAreas(list: readonly TriggerRec[], ground: (x: number, y: number) => number): void {
     this.areas = packAreas(list, ground);
     this.tell({ type: 'kit', op: 'areas', ...this.areas });
+    this.herd = packAreas(list.filter((a) => a.who.animals), ground);
+    this.toAnimals();
+  }
+  /** the animals (src/animals/animals.ts), where there are any: they are moved in a worker of their own, which looks who of them is in an area
+   *  that notices animals. With no such area it looks at nothing */
+  private herd: ReturnType<typeof packAreas> | null = null;
+  private beasts: Animals | null = null;
+  setAnimals(a: Animals): void { this.beasts = a; this.toAnimals(); }
+  private toAnimals(): void {
+    const h = this.herd; if (!h || !this.beasts) return;
+    this.beasts.areas(h.data, (k, inside, animal, kind) => this.tell({ type: 'kit', op: 'animal', name: h.names[k], inside, animal, kind }));
+  }
+  private heard: KitRequest | null = null;
+  private onHappened: ((event: string, a: number[]) => void) | null = null;
+  /** what the page's scripts wait for (src/script/city.ts): only that is ever sent from the worker. null: nothing any more */
+  listen(events: readonly string[], areas: boolean, f: ((event: string, a: number[]) => void) | null): void {
+    this.onHappened = f; this.heard = events.length || areas ? { type: 'kit', op: 'listen', events: [...events], areas } : null;
+    this.tell(this.heard ?? { type: 'kit', op: 'listen', events: [], areas: false });
   }
   private edited = false;
   setTables(t: TableFile[]): void { this.edited = true; setTables(t); this.tell({ type: 'kit', op: 'tables', tables: t }); }

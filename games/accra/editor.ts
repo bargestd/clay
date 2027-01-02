@@ -7,6 +7,7 @@ import { opens, pages, Windows } from './windows';
 import { startRoadLive } from '../../src/editor/roadLive';
 import { openAdam } from '../../src/editor/human/clay';
 import { registerAccra, setPanes } from '../../src/editor/accra';
+import { gameModule } from '../../src/editor/scripts/hooks';
 import { settingsModule } from '../../src/editor/modules/settings';
 // (each module's Properties pane, and the settings rows, which are config through and through: src/editor/panels)
 import { PANES } from '../../src/editor/panels';
@@ -82,6 +83,7 @@ import { loadBuiltIn } from '../../src/editor/plugins/builtin';
 import { registerAdam } from '../../src/editor/human/clay';
 
 function register(): void {
+  registerAccra(gameModule());
   setPanes(PANES);
   // (a road's edit laid out on the city as it is made: the dev server's)
   startRoadLive();
@@ -187,5 +189,5 @@ function register(): void {
   registerAccra(settingsModule(ambienceRow()));
 }
 
-export const accra: EditorGame = { name: 'City', place: 'the city', city: true, blocks: cityBlocks, plays: true, tools: null, register, remove: blockRowsRemoved,
+export const accra: EditorGame = { name: 'City', place: 'the city', city: true, blocks: cityBlocks, plays: true, scripts: true, tools: null, register, remove: blockRowsRemoved,
   Windows, opens, pages, adam: openAdam };

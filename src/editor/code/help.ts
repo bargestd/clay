@@ -61,6 +61,8 @@ async function known(c: CompletionContext, path: string): Promise<CompletionResu
 const SHORT: [word: string, about: string, text: string][] = [
   ['script', 'a script for a thing', "import { Script, prop } from 'clay/script';\n\nexport default class ${Name} extends Script {\n  static props = { ${speed}: prop.number(${1}) };\n\n  update(dt) {\n    ${}\n  }\n}"],
   ['block', 'a script for a block', "import { onBlock } from 'clay/script';\n\nexport const ${name} = onBlock({\n  load(block) {\n    ${}\n  },\n});"],
+  ['game', 'a script for the whole game', "import { onGame } from 'clay/script';\n\nexport const ${name} = onGame({\n  start() {\n    ${}\n  },\n});"],
+  ['area', 'a script for an area', "import { onArea } from 'clay/script';\n\nexport const ${name} = onArea({\n  enter(who) {\n    ${}\n  },\n});"],
   ['near', 'when the player comes near', "this.on('player:near', () => {\n  ${}\n}, { within: ${3} });"], ['far', 'when the player goes away', "this.on('player:far', () => {\n  ${}\n});"],
   ['after', 'once, in so many seconds', 'this.after(${1}, () => {\n  ${}\n});'], ['every', 'again and again', 'this.every(${1}, () => {\n  ${}\n});'],
   ['say', 'a line on the screen', "this.world.say('${text}');"], ['log', 'a line in the console', 'console.log(${});'],

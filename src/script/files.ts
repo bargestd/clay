@@ -1,4 +1,4 @@
-// A project's scripts (docs/research/studio D9): its files in projects/<id>/scripts, fetched as they are and run by the browser. A world
+// A project's scripts (docs/research/studio D9): its files in projects/<id>/scripts (the city's in public/edits/scripts), fetched as they are and run by the browser. A world
 // says which script is on what; that name is only ever one of these files, so whoever may place things but not write scripts cannot make
 // a page run anything else.
 import { versionOf } from '../data/editFile';
@@ -7,12 +7,17 @@ import { project } from '../data/project';
 export interface Prop { type: 'number' | 'text' | 'yes' | 'color' | 'choice' | 'thing'; start: unknown; label?: string; hint?: string; min?: number; max?: number; step?: number; unit?: string; list?: string[] }
 /** a script put on something: its file, which of the file's (none: the one for things), what was set for it */
 export interface On { file: string; name?: string; props?: Record<string, number | string | boolean> }
-export interface Kind { props: Record<string, Prop>; /** for things: made with new; for blocks: its functions */ what: unknown }
+export interface Kind { /** what it is put on */ for: 'thing' | 'block' | 'area' | 'game'; props: Record<string, Prop>; /** for things: made with new; for the rest: its functions */ what: unknown }
 export interface Loaded { file: string; /** the version this is */ n: number; /** as it is written, where that was read (the editor) */ text?: string; thing: Kind | null; blocks: Record<string, Kind>; bad: unknown }
 
-export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.(js|rs)$/;
+export const FILE = /^[a-z0-9][a-z0-9-]{0,59}\.(js|rs|zig|cpp)$/;
+/** it is not run as it is written: it is built (clay-host's native.rs), and what it was built to lies beside it */
+export const isBuilt = (file: string): boolean => /\.(rs|zig|cpp)$/.test(file);
+export const wasmOf = (file: string): string => file.replace(/\.\w+$/, '.wasm');
+/** of a file that is built, what it is called where that is said */
+export const langName = (file: string): string => (file.endsWith('.rs') ? 'Rust' : file.endsWith('.zig') ? 'Zig' : file.endsWith('.cpp') ? 'C++' : 'JavaScript');
 const TYPES = new Set(['number', 'text', 'yes', 'color', 'choice', 'thing']), KIND = Symbol.for('clay.kind');
-const at = (file = ''): string => `${project().root}scripts${file && `/${file}`}`;
+const at = (file = ''): string => `${project().scripts}${file && `/${file}`}`;
 
 export async function listScripts(): Promise<string[]> {
   const r = await fetch(at(), { cache: 'no-store' });
@@ -46,18 +51,26 @@ export async function readScript(file: string): Promise<{ text: string; v: strin
   return t;
 }
 export const writeScript = (file: string, text: string, onto: string): Promise<string> => writeText(at(file), text, onto);
-/** what the compiler said of a script in Rust. Built, what runs is new; not, what was built before goes on */
+/** what the compiler said of a script that is built. Built, what runs is new; not, what was built before goes on */
 export async function buildScript(file: string): Promise<{ ok: boolean; wrong: { level: string; text: string; line?: number }[] }> {
   const r = await fetch(`${at(file)}/build`, { method: 'POST' });
   if (!r.ok) throw new Error(await r.text() || `not built (${r.status})`);
   return await r.json() as Awaited<ReturnType<typeof buildScript>>;
 }
+/** the programs of the computer this runs on that a script can be opened in; null: whoever asks is not at it */
+export async function appsHere(): Promise<string[] | null> {
+  try { const r = await fetch(`${import.meta.env.BASE_URL}__apps`, { cache: 'no-store' }); return r.ok && /json/.test(r.headers.get('content-type') ?? '') ? await r.json() as string[] : null; } catch { return null; }
+}
+const away = async (url: string, body: string): Promise<void> => { const r = await fetch(url, { method: 'POST', body }); if (!r.ok) throw new Error(await r.text() || `not opened (${r.status})`); };
+/** in another program (none named: the one this computer has for text) */
+export const openIn = (file: string, app: string): Promise<void> => away(`${at(file)}/open`, app);
+export const showFolder = (file: string): Promise<void> => away(`${at(file)}/folder`, '');
 export const dropScript = (file: string, onto: string): Promise<void> => dropText(at(file), onto);
 
 const propsOf = (o: unknown): Record<string, Prop> => Object.fromEntries(Object.entries((o ?? {}) as Record<string, Prop>).filter(([, p]) => p && TYPES.has(p.type)));
-/** how a script is brought in: as it is. The editor puts its own here, with a count in each loop (src/editor/scripts/guard.ts; ./limit.ts). Of one in
- *  Rust: what it was built to, before it is run, and each that is made of it */
-export const bring: { js(file: string, url: string): Promise<{ m: Record<string, unknown>; text?: string }>; rust?(b: ArrayBuffer): Promise<BufferSource>; made?(of: WebAssembly.Exports): void } = { js: async (_, url) => ({ m: await import(/* @vite-ignore */ url) as Record<string, unknown> }) };
+/** how a script is brought in: as it is. The editor puts its own here, with a count in each loop (src/editor/scripts/guard.ts; ./limit.ts). Of one that
+ *  is built: what it was built to, before it is run, each that is made of it, and the line of the script a fall in it was at (0: not known) */
+export const bring: { js(file: string, url: string): Promise<{ m: Record<string, unknown>; text?: string }>; built?(b: ArrayBuffer): Promise<BufferSource>; made?(of: WebAssembly.Exports): void; line?(of: WebAssembly.Module, stack: string): number } = { js: async (_, url) => ({ m: await import(/* @vite-ignore */ url) as Record<string, unknown> }) };
 const loaded = new Map<string, Promise<Loaded>>();
 let made = 0;
 /** a script ready to run, once a version of it; what is wrong with one that cannot be is in `bad` */
@@ -68,15 +81,15 @@ export function loadScript(file: string): Promise<Loaded> {
     l = (async () => {
       try {
         if (!FILE.test(file)) throw new Error('not one of this project\'s scripts');
-        if (file.endsWith('.rs')) { const { native } = await import('./native'), k = await native(file, `${at(file.replace(/rs$/, 'wasm'))}?n=${Date.now()}-${n}`); out.thing = { props: propsOf(k.props), what: k.what }; return out; }
+        if (isBuilt(file)) { const { native } = await import('./native'), k = await native(file, `${at(wasmOf(file))}?n=${Date.now()}-${n}`), kind: Kind = { for: k.block ? k.for ?? 'block' : 'thing', props: propsOf(k.props), what: k.what }; if (k.block) out.blocks[k.block] = kind; else out.thing = kind; return out; }
         const { m, text } = await bring.js(file, `${at(file)}?n=${Date.now()}-${n}`);
         out.text = text;
         for (const [k, v] of Object.entries(m)) {
           const kind = (v as { [KIND]?: string } | null)?.[KIND], props = propsOf((v as { props?: unknown } | null)?.props);
-          if (kind === 'thing' && k === 'default') out.thing = { props, what: v };
-          else if (kind === 'block') out.blocks[k] = { props, what: v };
+          if (kind === 'thing' && k === 'default') out.thing = { for: kind, props, what: v };
+          else if (kind === 'block' || kind === 'area' || kind === 'game') out.blocks[k] = { for: kind, props, what: v };
         }
-        if (!out.thing && !Object.keys(out.blocks).length) throw new Error('nothing to run in it: it needs “export default class … extends Script” or “export const … = onBlock({ … })”');
+        if (!out.thing && !Object.keys(out.blocks).length) throw new Error('nothing to run in it: it needs “export default class … extends Script” or “export const … = onGame({ … })” (or onArea, onBlock)');
       } catch (e) { out.bad = e; }
       return out;
     })();

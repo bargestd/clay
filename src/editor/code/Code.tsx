@@ -1,6 +1,7 @@
 // The code box as windows use it: the editor itself (./CodeBox.tsx, with CodeMirror) is fetched when the first one is shown.
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { Fault } from './help';
+import type { MenuSection } from '@sculptor/core/contextMenu';
 import type { Live } from './live';
 
 export interface CodeProps {
@@ -23,6 +24,12 @@ export interface CodeProps {
   live?: Live | null;
   /** at the end of the line under the code */
   foot?: ReactNode;
+  /** where that line is drawn, if not under the code: the window's own status bar. None yet, or another view's: nothing is */
+  bar?: HTMLElement | null;
+  /** which view it is, where the same file may be open in two */
+  view?: string;
+  /** what the window adds to the menu of a right click: of the file, not of its text */
+  menu?(): MenuSection[];
 }
 const Box = lazy(() => import('./CodeBox'));
 export const Code = (p: CodeProps) => <Suspense fallback={<div className="sc-code" />}><Box {...p} /></Suspense>;

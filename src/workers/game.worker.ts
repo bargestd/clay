@@ -352,6 +352,8 @@ function events(g: Game, gr: Graphs): void {
     if (sound.on) sound.event(c, o, g);
     if (pg?.watching && name) pg.event(name, c, o);
     if (name) gr.fire(name, '', c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7]);
+    // (and the page's scripts, where one waits for it)
+    if (name) engineKit?.happened(name, c, o);
   }
 }
 

@@ -173,6 +173,8 @@ export interface AssetPlace {
   /** what this copy changes of the lights its model carries, by the light's id (src/render/lights/doc.ts) */
   lights?: LightChanges;
 }
+/** scripts on what is no placed model (src/script/run.ts): which, and of the thing its name, what it is and where, for a game that does not know it by its key */
+export interface Hook { on: NonNullable<AssetPlace['scripts']>; name?: string; kind?: string; at?: [number, number] }
 export type LightChanges = Record<string, Partial<LightDoc>>;
 
 /** a selling point (src/render/trade.ts, tools/trade): its second and third colours (none: its kind's, by its seed), how much
@@ -735,6 +737,8 @@ export interface WorldEditsData {
   settlements?: SettlementRec[];
   /** areas that notice who comes in and goes out, for the graphs (src/game/kit/areas.ts, src/editor/modules/triggers.tsx) */
   triggers?: TriggerRec[];
+  /** scripts on the game itself (`game`), on things by their rows' ids, on each of a kind (`every …`): src/editor/scripts/hooks.ts */
+  hooks?: Record<string, Hook>;
   /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
   aquatic?: AquaticRec[];
   /** the beach's sand (src/shore/settings.ts, src/editor/modules/sand.tsx): the patches drawn on it, the top one
@@ -842,7 +846,7 @@ function tidy(from: Stored): WorldEditsData {
 export type WorldRead = { readonly [K in keyof WorldEditsData]: K extends 'blocks' ? Readonly<Record<string, BlockRead>> : NonNullable<WorldEditsData[K]> extends readonly unknown[] ? WorldEditsData[K] : Readonly<WorldEditsData[K]> };
 export type BlockRead = Readonly<BlockEdits>;
 /** the parts that hold their things by a key: one of them is set or taken out with `put` */
-type Keyed = 'settings' | 'landmarks' | 'bins' | 'stands' | 'fuel' | 'boards' | 'heads';
+type Keyed = 'hooks' | 'settings' | 'landmarks' | 'bins' | 'stands' | 'fuel' | 'boards' | 'heads';
 
 export class WorldEdits {
   private held: WorldEditsData = EMPTY();

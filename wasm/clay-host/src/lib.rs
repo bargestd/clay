@@ -18,6 +18,7 @@ pub mod live;
 pub mod native;
 pub mod places;
 pub mod routes;
+pub mod show;
 pub mod sha256;
 pub mod update;
 pub mod watch;

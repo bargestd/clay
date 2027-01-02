@@ -53,7 +53,7 @@ try {
   await writeFile(join(P, 'scripts/same.js'), JS); await writeFile(join(P, 'scripts/clock.js'), CLOCK); await writeFile(join(P, 'assets/flag.glb'), glb());
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8')), thing = (id, name, x, y, scripts) => ({ id, asset: 'imported/flag', x, y, dz: 0, turn: 0, scale: [1, 1, 1], name, ...(scripts ? { scripts } : {}) });
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, assetFiles: [{ id: 'imported/flag', name: 'flag', file: 'flag.glb', bytes: 300 }], assets: [thing('lead', 'Lead', 0, 0), thing('bell', 'Bell', 5, 5, [{ file: 'bell.js' }]), ...Array.from({ length: N }, (_, i) => thing(`b${i}`, 'bird', 10 + (i % 40), 10 + Math.floor(i / 40)))] }));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`, `--player=${process.env.CLAY_PLAYER ?? join(ROOT, 'dist-player')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(process.env.CLAY_HOST ?? join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`, `--player=${process.env.CLAY_PLAYER ?? join(ROOT, 'dist-player')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok) => host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }));
   browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: SHOTS ? 1.5 : 1 })).newPage(), wrong = []; page.setDefaultTimeout(9000); page.on('pageerror', (e) => wrong.push(e.message));
@@ -74,7 +74,7 @@ try {
   const was = await el('b7'); await Play().click();
   check(await until(async () => String(await el('b7')) !== String(was)), 'Play: it moves the things it found'); check(await until(async () => Math.abs((await el('lead'))[13] - was[13] - 3) < 0.01), 'and its own, by what was set for it');
   check(await until(async () => Math.hypot(...(await el('lead')).slice(0, 3)) > 1.9), 'it hears what a script in JavaScript sends');
-  await page.getByRole('button', { name: 'Console' }).first().click();
+  // (the console is along the bottom)
   check(await until(async () => (await console_()).includes(`${N} birds, café "x"`) && (await console_()).includes('heard bell')), 'what it logs is in the Console, any letters') || console.log(await console_()); await shot('2-playing');
   const cost = async () => { await run(() => { globalThis.__t = []; }); await new Promise((r) => setTimeout(r, 4000)); return run(() => { const t = globalThis.__t, d = []; for (let i = 0; i + 1 < t.length; i += 2) d.push(t[i + 1] - t[i]); return [d.reduce((a, b) => a + b, 0) / d.length, d.length]; }); };
   const [rust, n1] = await cost(); await Stop().click(); await put([{ file: 'clock.js' }, { file: 'same.js' }, { file: 'clock.js' }]); await Play().click(); await new Promise((r) => setTimeout(r, 600)); const [js, n2] = await cost();

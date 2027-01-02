@@ -1,0 +1,7 @@
+[package]
+name = "accra-areas"
+version = "0.1.0"
+edition = "2021"
+description = "Areas on the map and who is in which (Rust only): what the game's people and vehicles (accra-phys) and the animals (accra-animals) are looked up in"
+license = "UNLICENSED"
+publish = false

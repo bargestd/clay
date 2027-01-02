@@ -64,6 +64,15 @@
 .ctv-tab-icon svg { width: 12px; height: 12px; }
 .ctv-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* heads that close, and can be carried: to another place in the row, or to another row */
+.ctv-tab-shuts { position: relative; padding-right: 5px; gap: 6px; }
+.ctv-tab-dirty { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--warn, #e8b04a); }
+.ctv-tab-x { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; opacity: 0; }
+.ctv-tab:is(:hover, [aria-selected='true'], :focus-visible) .ctv-tab-x { opacity: .7; }
+.ctv-tab-x:hover { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+.ctv-tab[data-drop]::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 0; width: 2px; border-radius: 1px; background: var(--accent, #f06808); }
+.ctv-tab[data-drop='after']::before { left: auto; right: 0; }
+
 /* --- the carousel's chevrons: over the strip's ends, shown only while there is more that way ----------------- */
 
 /* solid behind the glyph (the outer 15 px) so no letter shows through it, fading over the 7 px before it */

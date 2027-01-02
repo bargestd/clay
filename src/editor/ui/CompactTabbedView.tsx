@@ -24,7 +24,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronLeft, ChevronRight, EllipsisVertical } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, EllipsisVertical, X } from 'lucide-react';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { PanelOrderPart } from './panel/Panel';
 import './compactTabbedView.css';
@@ -39,6 +39,8 @@ export interface CompactTab {
   /** a tooltip; a string label is its own tooltip when this is left out, as long labels are cut short */
   readonly title?: string;
   readonly disabled?: boolean;
+  /** a dot after the label: something in it is not saved */
+  readonly dirty?: boolean;
   /** the pane's content */
   readonly content: ReactNode;
 }
@@ -59,6 +61,15 @@ export interface CompactTabbedViewProps {
   readonly className?: string;
   readonly paneClassName?: string;
   readonly style?: CSSProperties;
+  /** each head has a small cross that closes it; a middle click, or Delete on the head, does the same */
+  readonly onClose?: (id: string) => void;
+  /** a right click on a head (none: on the row beside them) */
+  readonly onMenu?: (id: string | null, at: { x: number; y: number }) => void;
+  /** heads that can be carried: what is carried, by its kind and id. `onDropAt`: put down before a head (none: at the end) */
+  readonly carry?: string;
+  readonly onDropAt?: (id: string, from: string, before: string | null) => void;
+  /** what the row's own `carry` says of where it is from, handed to the other row's onDropAt */
+  readonly carryFrom?: string;
 }
 
 /** the chevrons' width: the room kept clear at each end when a head is scrolled into view */
@@ -92,6 +103,11 @@ export function CompactTabbedView({
   className,
   paneClassName,
   style,
+  onClose,
+  onMenu,
+  carry,
+  carryFrom = '',
+  onDropAt,
 }: CompactTabbedViewProps) {
   const uid = useId();
   const [activeOwn, setActiveOwn] = useState<string | undefined>(defaultActiveId);
@@ -110,6 +126,8 @@ export function CompactTabbedView({
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // the head the carried one would be put before: an id, '' for the end, none while nothing is carried over the row
+  const [before, setBefore] = useState<string | null>(null);
 
   // panes once shown, for keepMounted (adding the same id twice is harmless, so this may run during render)
   const visited = useRef(new Set<string>());
@@ -230,6 +248,11 @@ export function CompactTabbedView({
 
   const onTabKey = (e: ReactKeyboardEvent, index: number) => {
     let next = -1;
+    if (onClose && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      onClose(tabs[index].id);
+      return;
+    }
     if (e.key === 'ArrowRight') next = stepEnabled(tabs, index, 1);
     else if (e.key === 'ArrowLeft') next = stepEnabled(tabs, index, -1);
     else if (e.key === 'Home') next = stepEnabled(tabs, -1 + tabs.length, 1);
@@ -274,7 +297,35 @@ export function CompactTabbedView({
 
   return (
     <div className={className ? `ctv ${className}` : 'ctv'} style={style}>
-      <div className="ctv-head" ref={headRef} data-overflow={overflow || undefined}>
+      <div
+        className="ctv-head"
+        ref={headRef}
+        data-overflow={overflow || undefined}
+        onContextMenu={onMenu && ((e) => {
+          e.preventDefault();
+          onMenu((e.target as HTMLElement).closest<HTMLElement>('.ctv-tab')?.dataset.id ?? null, { x: e.clientX, y: e.clientY });
+        })}
+        onDragOver={carry && onDropAt ? (e) => {
+          if (!e.dataTransfer.types.includes(carry)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+          const over = tabs.find((t) => {
+            const r = tabEls.current.get(t.id)?.getBoundingClientRect();
+            return r && e.clientX < r.left + r.width / 2;
+          });
+          setBefore(over?.id ?? '');
+        } : undefined}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setBefore(null); }}
+        onDrop={carry && onDropAt ? (e) => {
+          const [id, from] = (e.dataTransfer.getData(carry) || '').split('\n');
+          if (!id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onDropAt(id, from, before || null);
+          setBefore(null);
+        } : undefined}
+      >
         <div className="ctv-strip-wrap">
           <div className="ctv-strip" ref={stripRef} onScroll={measureEnds}>
             <div className="ctv-track" ref={trackRef} role="tablist" aria-label={ariaLabel} aria-orientation="horizontal">
@@ -290,7 +341,13 @@ export function CompactTabbedView({
                     type="button"
                     role="tab"
                     id={tabId(t.id)}
-                    className="ctv-tab"
+                    className={onClose ? 'ctv-tab ctv-tab-shuts' : 'ctv-tab'}
+                    data-id={t.id}
+                    data-drop={before === t.id ? 'before' : before === '' && i === tabs.length - 1 ? 'after' : undefined}
+                    draggable={!!carry}
+                    onDragStart={carry ? (e) => { e.dataTransfer.setData(carry, `${t.id}\n${carryFrom}`); e.dataTransfer.effectAllowed = 'move'; } : undefined}
+                    onDragEnd={() => setBefore(null)}
+                    onAuxClick={onClose && ((e) => { if (e.button === 1) { e.preventDefault(); onClose(t.id); } })}
                     aria-selected={on}
                     aria-controls={on || keepMounted ? paneId(t.id) : undefined}
                     tabIndex={on ? 0 : -1}
@@ -301,6 +358,9 @@ export function CompactTabbedView({
                   >
                     {t.icon && <span className="ctv-tab-icon">{t.icon}</span>}
                     <span className="ctv-tab-label">{t.label}</span>
+                    {t.dirty && <i className="ctv-tab-dirty" title="Not saved" />}
+                    {/* (a button inside a button is not allowed: by key it is Delete on the head) */}
+                    {onClose && <span className="ctv-tab-x" aria-hidden="true" title="Close" onClick={(e) => { e.stopPropagation(); onClose(t.id); }}><X size={12} strokeWidth={1.5} /></span>}
                   </button>
                 );
               })}

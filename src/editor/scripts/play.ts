@@ -5,28 +5,36 @@ import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { fault } from '../../core/faults';
 import type { AssetPlace } from '../../data/worldEdits';
-import { buildScript, dropScript, forgetScript, listScripts, Newer, placeOf, readScript, writeScript } from '../../script/files';
+import { buildScript, dropScript, forgetScript, isBuilt, listScripts, Newer, placeOf, readScript, wasmOf, writeScript } from '../../script/files';
+import { heardIn, playerIn } from '../../script/city';
 import { stageOn } from '../../script/stage';
+import { getParam } from '../../game/params';
+import { nameOfAsset } from '../../render/placedAssets';
 import { onFrame } from '../frame';
 import { host } from '../host';
 import { isAsset, recOf } from '../modules/placedAssets';
+import { isTrigger, recOf as areaOf } from '../modules/triggers';
+import type { TriggerRec } from '../../game/kit/areas';
 import { changedWith } from './guard';
+import { hooksNow } from './hooks';
+import { broughtBack, calledNow, inHand, show, shut, useViews } from './views';
 import { ready, Watched } from './watched';
 
 interface Text { text: string; saved: string; v: string; newer?: boolean }
 export interface Bad { file: string; on: string; text: string; line?: number; /** the compiler's advice: it runs */ soft?: boolean }
 export interface Said { file: string; line: number; text: string; kind: 'log' | 'warn' | 'error'; times: number }
-export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** the script in Rust that is being built */ building: string; /** a line to show */ to: { path: string; line: number } | null;  files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
-  ({ said: [], building: '', to: null, files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
+export const useScripts = create<{ /** what scripts wrote with console.log since Play, the last 300 */ said: Said[]; /** goes up when the console is cleared */ cleared: number; /** the script that is being built (Rust, Zig, C++) */ building: string; /** a line to show */ to: { path: string; line: number } | null;  files: string[]; read: boolean; texts: Record<string, Text>; bad: Bad[]; playing: boolean; running: number; open: boolean; file: string; block: string; busy: boolean; note: string; /** goes up when a script's text did */ n: number }>(() =>
+  ({ said: [], cleared: 0, building: '', to: null, files: [], read: false, texts: {}, bad: [], playing: false, running: 0, open: false, file: '', block: '', busy: false, note: '', n: 0 }));
 const get = useScripts.getState, set = useScripts.setState, say = (t: string): void => set({ note: t }), told = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 export const dirtyScripts = (): boolean => Object.values(get().texts).some((t) => t.text !== t.saved);
 addEventListener('beforeunload', (e) => { if (dirtyScripts()) e.preventDefault(); });
 
 export async function refresh(): Promise<void> {
-  try { set({ files: await listScripts(), read: true }); } catch (e) { say(told(e)); }
+  try { const files = await listScripts(); set({ files, read: true }); broughtBack(files); set({ file: inHand() }); } catch (e) { say(told(e)); }
 }
+export const listScriptsOnce = async (): Promise<void> => { if (!get().read) await refresh(); };
 export async function openFile(file: string): Promise<void> {
-  set({ file, note: '' });
+  show(file); set({ file, note: '' });
   if (file && !get().texts[file]) await reread(file);
 }
 async function reread(file: string): Promise<void> {
@@ -46,7 +54,7 @@ function fresh(file: string, clean = true): void {
 let writing: { file: string; text: string } | null = null;
 /** changed by somebody else, or by another program */
 export async function scriptChanged(file: string): Promise<void> {
-  if (file.endsWith('.wasm')) { const rs = file.replace(/wasm$/, 'rs'); if (get().building !== rs) fresh(rs, false); return; }
+  if (file.endsWith('.wasm')) { for (const f of get().files) if (isBuilt(f) && wasmOf(f) === file && get().building !== f) fresh(f, false); return; }
   // (this page's own Save, told back: known by what is in it, so that somebody else's a moment later is not taken for it. It may be told
   // before the save is answered, and another save may be made while it is read)
   let was: Text | undefined, r: { text: string; v: string } | null;
@@ -54,10 +62,10 @@ export async function scriptChanged(file: string): Promise<void> {
   const t = get().texts[file];
   if (t && r && (r.v === t.v || (writing?.file === file && writing.text === r.text))) return;
   if (t) { if (t.text === t.saved) await reread(file); else set((s) => ({ texts: { ...s.texts, [file]: { ...t, newer: true } } })); }
-  if (file.endsWith('.rs')) await build(file); else fresh(file);
+  if (isBuilt(file)) await build(file); else fresh(file);
   await refresh();
 }
-/** a script in Rust is built, and what the compiler said is shown at its line. While it is not right, what was built before goes on */
+/** a script in Rust, Zig or C++ is built, and what the compiler said is shown at its line. While it is not right, what was built before goes on */
 async function build(file: string): Promise<void> {
   set({ building: file, note: '' });
   try {
@@ -74,7 +82,7 @@ export async function save(file = get().file): Promise<void> {
   try {
     const v = await writeScript(file, t.text, t.v);
     set((s) => ({ note: '', texts: { ...s.texts, [file]: { text: s.texts[file].text, saved: t.text, v } } }));
-    if (file.endsWith('.rs')) await build(file); else fresh(file);
+    if (isBuilt(file)) await build(file); else fresh(file);
   } catch (e) { if (e instanceof Newer) set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], newer: true } } })); else say(`${file} is not saved: ${told(e)}`); }
   writing = null; set({ busy: false });
 }
@@ -86,19 +94,28 @@ export async function settle(file: string, keep: 'mine' | 'theirs'): Promise<voi
   try { const { v } = await readScript(file); set((s) => ({ texts: { ...s.texts, [file]: { ...s.texts[file], v, newer: false } } })); await save(file); } catch (e) { say(told(e)); }
 }
 export async function add(file: string, text: string): Promise<void> {
-  try { await writeScript(file, text, ''); if (file.endsWith('.rs')) await build(file); await refresh(); await openFile(file); set((s) => ({ n: s.n + 1 })); } catch (e) { say(`${file} was not made: ${told(e)}`); }
+  try { await writeScript(file, text, ''); await refresh(); await openFile(file); if (isBuilt(file)) await build(file); set((s) => ({ n: s.n + 1 })); } catch (e) { say(`${file} was not made: ${told(e)}`); }
 }
 export async function drop(file: string): Promise<void> {
   const t = get().texts[file];
   try {
     if (t) await dropScript(file, t.v);
-    set((s) => { const { [file]: _, ...texts } = s.texts; return { texts, file: '' }; });
+    set((s) => { const { [file]: _, ...texts } = s.texts; return { texts }; });
+    useViews.getState().views.forEach((_, i) => shut(i, [file])); set({ file: inHand() });
     fresh(file); await refresh();
   } catch (e) { say(told(e)); }
 }
 
-const things = (): AssetPlace[] => Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; });
+const things = (): AssetPlace[] => {
+  const l = Object.values(useEditor.getState().entities).filter(isAsset).map((e) => { const r = recOf(e); return { ...r, name: e.name }; });
+  // (played before the editor was ever opened: its rows are not made yet, and the world is as it was saved)
+  return l.length ? l : (host().worldEdits.data.assets ?? []).filter((p) => !p.zone && !p.hidden).map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
+};
 
+const areas = (): TriggerRec[] => {
+  const l = Object.values(useEditor.getState().entities).filter(isTrigger).map(areaOf);
+  return (l.length ? l : host().worldEdits.data.triggers ?? [] as readonly TriggerRec[]).filter((a) => !a.hidden) as TriggerRec[];
+};
 /** what is put in a console line, short */
 const brief = (v: unknown): string => {
   if (typeof v === 'string') return v;
@@ -112,6 +129,7 @@ const brief = (v: unknown): string => {
 function listen(): () => void {
   const were = { log: console.log, warn: console.warn, error: console.error }, kinds = ['log', 'warn', 'error'] as const;
   let l: Said[] = [], due = 0;
+  const offClear = useScripts.subscribe((s, was) => { if (s.cleared !== was.cleared) l = []; });
   for (const kind of kinds) console[kind] = (...a: unknown[]) => {
     were[kind](...a);
     const at = placeOf(new Error()); if (!at) return;
@@ -120,7 +138,7 @@ function listen(): () => void {
     else { l.push({ ...at, text, kind, times: 1 }); if (l.length > 400) l = l.slice(-300); }
     due ||= window.setTimeout(() => { due = 0; set({ said: l.slice(-300) }); }, 250);
   };
-  return () => { clearTimeout(due); set({ said: l.slice(-300) }); Object.assign(console, were); };
+  return () => { offClear(); clearTimeout(due); set({ said: l.slice(-300) }); Object.assign(console, were); };
 }
 
 let run: Watched | null = null, off: (() => void)[] = [], going = 0;
@@ -132,7 +150,9 @@ export async function play(): Promise<void> {
   set((s) => ({ playing: true, bad: s.bad.filter((b) => !b.on), said: [] }));
   const mine = ++going, H = host(), [d] = await Promise.all([H.placedAssets(), ready()]), L = H.lights;
   if (mine !== going) return;
-  const on = stageOn({
+  const G = H.game?.() ?? null, on = stageOn({
+    ...(G && { player: () => playerIn(G, H.camera, (x, y) => H.terrain.heightAt(x, y)), ...(G.running && heardIn(G)) }),
+    areas, rain: () => getParam('world.rain'), world: { data: () => ({ ...H.worldEdits.data, hooks: hooksNow() }), sounds: H.ambience, texts: H.labels, ...(H.q.fx > 0 && { fx: () => H.fx() }) },
     placed: d, lights: L, lamps: H.localLights, camera: H.camera, ground: (x, y) => H.terrain.heightAt(x, y), side: H.frame.chunk,
     things, floor: () => useEditor.getState().entities.floor?.data ?? {}, hour: () => H.hour?.() ?? 12,
     say: banner,
@@ -160,6 +180,17 @@ export function stop(): void {
   off = [];
   line?.remove(); line = null;
   set({ playing: false, running: 0 });
+}
+
+/** where there is a whole game to play (the city), its scripts start and stop with it. Nothing is done where nothing has one on it */
+let byGame = false;
+export function withGame(): void {
+  const g = host().game?.() ?? null;
+  if (!g) return;
+  const turn = (): void => {
+    if (g.running && !get().playing && (Object.keys(hooksNow()).length || things().some((t) => t.scripts?.length))) { byGame = true; void play(); } else if (!g.running && byGame) { byGame = false; stop(); }
+  };
+  g.onView(turn); turn();
 }
 
 let line: HTMLElement | null = null, gone = 0;

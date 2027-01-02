@@ -1,0 +1,52 @@
+/* the views scripts are written in (Write.tsx): their tabs as high as a dock's header, so the lines meet */
+.sc-views { position: relative; flex: 1; min-height: 0; display: flex; }
+.sc-one { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; }
+.sc-views.two > .sc-one:first-child { flex: none; width: calc(var(--share) * 100%); box-sizing: border-box; border-right: 1px solid var(--fr-ln); }
+.sc-tabs { --ctv-h: 38px; --ctv-head-bg: var(--bg); --ctv-pane-bg: #161616; --ctv-tab-max: 220px; }
+.clay .sc-tabs .ctv-tab { font-size: 12px; padding-left: 12px; }
+.clay .sc-tabs .ctv-tab-icon svg { width: 13px; height: 13px; }
+.sc-views.two > .sc-one:not(.on) .ctv-tab[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--fr-f3); }
+.sc-pane { display: flex; overflow: hidden; }
+.clay .sc-split { align-self: center; margin: 0 6px; }
+.sc-mid { position: absolute; z-index: 9; top: 0; bottom: 0; left: calc(var(--share) * 100% - 4px); width: 7px; cursor: ew-resize; touch-action: none; }
+.sc-mid:is(:hover, .held) { background: linear-gradient(var(--accent), var(--accent)) 3px 0 / 1px 100% no-repeat; }
+.sc-drop { position: absolute; z-index: 15; inset: 38px 0 0; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent); pointer-events: none; }
+.sc-drop.half { left: 50%; }
+/* the console along the bottom */
+.sc-low { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-top: 1px solid var(--fr-ln); }
+.sc-low > header { flex: none; display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 8px 0 16px; }
+.sc-low > header h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-strong); font-size: 13px; font-weight: 600; }
+.sc-low > .sc-says { flex: 1; height: auto; min-height: 0; }
+.clay .sc-foot-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fr-t2); font: inherit; cursor: pointer; }
+.clay .sc-foot-btn:hover { background: var(--fr-f2); color: #fff; }
+.clay .sc-foot-btn.on { color: var(--text-strong); }
+.clay .sc-foot-btn b { font-weight: 500; color: inherit; } .clay .sc-foot-btn b.bad { color: #ffb4ad; }
+.sc-bar { display: contents; }
+/* the guide and the reference, in the code's colours */
+.ck-ink { margin: 0; user-select: text; }
+.ck-ink .on { background: var(--ck-select); }
+.sc-ref.ck-ink { padding: 8px 14px 24px; }
+.sc-low.tab { height: 100%; border: 0; } .sc-low.tab > header { height: 28px; }
+.clay .gx-lib .gx-graph.pic, .clay .gx-graph.pic { flex-direction: row; align-items: center; gap: 8px; } .gx-graph.pic > svg { flex: none; } .gx-graph.pic > small { margin-left: auto; }
+.sc-low .sc-says { padding: 0 8px 10px; } .sc-low .sc-says .hint { margin: 2px 8px; }
+
+/* a new script */
+.fr-mod.sc-made { width: min(440px, 100%); height: auto; max-height: 100%; }
+.sc-made > :not(header) { margin: 0 22px; }
+.sc-made .sc-name { flex: none; display: flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--fr-f); }
+.sc-made .sc-name:focus-within { background: var(--fr-f2); } .sc-made .sc-name.bad { box-shadow: inset 0 0 0 1px #a8503f; }
+.clay .sc-made .sc-name input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text-strong); font: inherit; font-size: 14px; }
+.sc-made .sc-name span { color: var(--fr-t3); font-size: 14px; }
+.sc-made .sc-twice { margin-top: 6px; color: #ffb4ad; }
+.sc-in, .sc-as { display: grid; gap: 2px; }
+.sc-made .sc-in { grid-template-columns: 1.25fr 1fr 1fr 1fr; margin-top: 14px; }
+.sc-made .sc-as { grid-template-columns: 1fr 1fr; margin-top: 16px; }
+.sc-made [role='radiogroup'] label { position: relative; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 7px; color: var(--fr-t2); cursor: pointer; white-space: nowrap; }
+.sc-made .sc-in label { justify-content: center; }
+.sc-made [role='radiogroup'] label:hover { color: var(--text-strong); }
+.sc-made [role='radiogroup'] label:has(:checked) { background: var(--fr-f2); color: var(--text-strong); }
+.sc-made [role='radiogroup'] label:has(:focus-visible) { box-shadow: inset 0 0 0 1px var(--fr-t3); }
+.clay .sc-made input[type='radio'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sc-made > footer { display: flex; align-items: center; gap: 16px; margin: 18px 22px 20px; }
+.sc-made > footer p { flex: 1; margin: 0; color: var(--fr-t3); }
+.clay .sc-made > footer .fr-go { padding: 0 16px; } .clay .sc-made .fr-go:disabled { opacity: .4; }

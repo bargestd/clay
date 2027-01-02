@@ -124,6 +124,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   roads: ['wasm/clay-roads', 'src/wasm/roads', 'clay_roads'],
   // a count put in the loops of a script, so that one that never ends is stopped (the editor: src/editor/scripts/guard.ts)
   guard: ['wasm/clay-guard', 'src/wasm/guard', 'clay_guard'],
+  // what the code box does to the text that is picked: case, escapes, sums, sorting, columns (the editor: src/editor/code/words.ts)
+  words: ['wasm/clay-text', 'src/wasm/words', 'clay_text'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
   model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });

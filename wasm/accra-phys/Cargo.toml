@@ -10,6 +10,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# (the areas' shapes and who is in which: src/areas.rs)
+accra-areas = { path = "../accra-areas" }
 wasm-bindgen = "=0.2.129"
 accra-touch = { path = "../accra-touch" }
 # (the people's clips: anim.rs)

@@ -1,4 +1,4 @@
-# Writing scripts: the code box, its colours, and scripts in Rust and C++
+# Writing scripts: the code box, its colours, and scripts in Rust, Zig and C++
 
 31 Dec 2026. Asked for: an editor for scripts that is a pleasure to work in, "think WebStorm", with its Cobalt colours, a few presets, and
 IntelliJ schemes taken in; and scripts in Rust or C++ that become wasm now and native later. Kobina chose short notes over a page, all four
@@ -31,24 +31,42 @@ reads nothing of the project, and works for a project on somebody else's machine
 | An error, and a console line, lead to their line | all | done |
 | ... and keeps what it held | [Unity](https://docs.unity3d.com/ru/2020.2/Manual/script-Serialization.html) | done, 1 Jan: the rule is in the guide |
 | What a script holds, shown while it plays | Unity, Godot | done, 1 Jan: beside the code, in Values, under Properties. Not a function's own variables |
-| Time each script takes | [Roblox](https://create.roblox.com/docs/studio/optimization/scriptprofiler) | done, 1 Jan: JavaScript and Rust |
-| A loop that never ends, stopped | | done, 1 Jan, JavaScript and Rust: after 3 s in the editor, 10 s in an exported game |
+| Time each script takes | [Roblox](https://create.roblox.com/docs/studio/optimization/scriptprofiler) | done, 1 Jan: whatever the language |
+| A loop that never ends, stopped | | done, 1 Jan, whatever the language: after 3 s in the editor, 10 s in an exported game |
 | Ready-made scripts to start from | [Godot](https://github.com/godotengine/godot-docs/blob/master/tutorials/scripting/creating_script_templates.rst) | done, 1 Jan: eight and an empty one |
 | VS Code's colour schemes | | later, as asked |
 
-## Scripts in Rust and C++
+## Scripts in Rust, Zig and C++
 
 One small boundary with a version (`public/clay/clay.rs`, its end; `src/script/native.ts`, ours): a module gives `clay_start`, `clay_update`,
-`clay_save`, `clay_load` and a few more; Clay gives it ten functions; only numbers and places in the module's memory cross it. The same source then builds to wasm for the web, and to a library for other platforms.
+`clay_save`, `clay_load` and a few more; Clay gives it ten functions, and two more to one on a block; only numbers and places in the module's memory cross it. The same source then builds to wasm for the web, and to a library for other platforms.
 
 - **Rust: done**, by the person's own rustup (`wasm32-unknown-unknown`): `scripts/<name>.rs`, built as it is saved (about a second), the `.wasm`
   kept beside it so that nobody else needs Rust. One file, no packages, nothing taken in from the disk; only the machine's owner builds.
   1,500 things moved each frame: 0.14 ms, 0.3 to 0.5 ms for the same in JavaScript (M3 Pro, 240 frames, a busy machine).
-- **C++: waits** for [`zig c++`](https://ziglang.org/download/), 54 MB, MIT, fetched only
-  on a yes. Apple's clang cannot make wasm (tried). clay-host builds; the web only runs what is built.
+- **Zig and C++: done, 2 Jan 2027**, by [Zig 0.17.1](https://ziglang.org/download/) (MIT, 54 MB; its clang builds the C++). Kobina said yes to the download. It lies in
+  `~/.clay-tools/zig-0.17.1`, out of git, its signature checked against the key Zig prints. clay-host takes the newest one there, or the one
+  a terminal has. `public/clay/clay.zig` and `clay.hpp` are their ends of the same boundary. Apple's clang cannot make wasm (tried).
+- **Scripts for blocks: done** in all three. **Values**: a module may give `clay_values`, asked only while the editor shows them: a game never calls it.
+  In Rust by `#[derive(Debug)]`, in Zig by what the compiler knows of a struct, in C++ by the fields named in `CLAY_SCRIPT(…)`.
+- **The line of what goes wrong**: the browser says where in the module it was, and a list kept in it (`clay.lines`) says which line that is. In C++ an index
+  past the end falls in the library's code, so clay-host also reads who called for it. The list stays out of exported games.
+- **Nothing of the computer in it**: what takes in a file is refused before the build (by reading the text, notes too: `asm` and `##` go as well), no setting of the
+  machine reaches the compiler, and a module that asks for anything but Clay's own is refused after it. That reader is a list of ours, not a sandbox: it
+  stands between an owner and a script they were given, and only the owner builds.
+
 - A new build is swapped in as [Fyrox does it](https://fyrox-book.github.io/beginning/hot_reloading.html): `save`, a new module, `load`.
 - Turned down: [the component model](https://github.com/bytecodealliance/jco) (browsers need it translated), Emscripten (brings its own runtime).
-- Still to prove: `zig c++` against the boundary. Scripts for blocks are JavaScript only.
+- Turned down: a compiler carried with Clay (420 MB unpacked), and downloading it without asking.
+
+Measured, M3 Pro, a busy machine, 2 Jan, the middle frame of four seconds, 1,500 things moved by one script:
+
+| | ms a frame | built, first and after | size in a game |
+|---|---|---|---|
+| Rust | 0.15 | 1 to 5 s, about 1 s | 122 KB |
+| Zig | 0.17 | 2 to 3 s, under 1 s | 74 KB |
+| C++ | 0.16 | 17 to 89 s (its library, once), 1 to 2.5 s | 188 KB |
+| JavaScript | 0.52 | | |
 
 ## A limit on loops in JavaScript (1 Jan 2027)
 

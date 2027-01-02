@@ -16,6 +16,10 @@
 .ctx-root .ctx-item-off, .ctx-root .ctx-item-off.ctx-item-on { color: #ededed59; }
 .ctx-root .ctx-item-danger:not(.ctx-item-off) { color: #ff8a78; }
 .ctx-root .ctx-item-mark { width: 16px; height: 16px; color: var(--fr-t2); }
+/* (the library's own icons are drawn with lines of 2: here all have the frame's, 1.15 at 24, whoever drew them) */
+.ctx-root .ctx-item svg { stroke-width: 1.15; }
+.ctx-root .ctx-item > svg { width: 14px; height: 14px; color: var(--fr-t2); }
+.ctx-root .ctx-item-on > svg { color: #fff; }
 .ctx-root .ctx-item-danger .ctx-item-mark { color: inherit; }
 .ctx-root .ctx-item-on:not(.ctx-item-danger) .ctx-item-mark { color: #fff; }
 .ctx-root .ctx-item-off .ctx-item-mark, .ctx-root .ctx-item-off .ctx-item-key { opacity: .5; }

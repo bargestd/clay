@@ -28,7 +28,7 @@ try {
   await mkdir(join(P, 'assets')); await writeFile(join(P, 'assets/flag.glb'), glb());
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8'));
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, assetFiles: [{ id: 'imported/flag', name: 'flag', file: 'flag.glb', bytes: 300 }], assets: [thing('one', 'One', 0, 0), thing('door', 'Door', 60, 0), thing('stall', 'Stall', 0, 40), thing('bell', 'Bell', -60, 0)] }));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(process.env.CLAY_HOST ?? join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const page = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), errors = [], asked = []; page.setDefaultTimeout(9000);
@@ -68,7 +68,7 @@ try {
 
   // the guide's other examples, as printed
   for (const [f, text] of Object.entries(ex)) if (f !== 'spin.js') await writeFile(join(P, 'scripts', f), text);
-  check(await until(() => run(async () => (await (await fetch('/__projects/mine/scripts')).json()).length === 5)), 'files put in the folder by another program are there');
+  check(await until(async () => await run(async () => (await (await fetch('/__projects/mine/scripts')).json()).length) === Object.keys(ex).length), 'files put in the folder by another program are there');
   await run(() => { window.__accra.editor.host.lights.book.place([{ kind: 'custom', name: 'Lamp', at_m: [30, 30, 4] }]); });
   await put('asset:door', [{ file: 'door.js' }]); await put('asset:bell', [{ file: 'bell.js' }]); await put('asset:one', [{ file: 'flicker.js' }]);
   await run(() => { const s = window.__accra.editor.store.getState(), e = s.entities.floor; s.updateEntity('floor', { data: { ...e.data, scripts: JSON.stringify({ '0,0': [{ file: 'market.js', name: 'nightMarket' }] }) } }); });
@@ -89,7 +89,7 @@ try {
   await page.locator('.sc-run').click(); await page.locator('.gx-graph', { hasText: 'bell' }).click();
   check(await until(async () => /Line 5.*here/.test(await page.locator('.sc-foot').textContent().catch(() => ''))), 'what went wrong is said, and in which line'); await shot('4-wrong');
   await page.getByRole('button', { name: 'Reference' }).or(page.getByRole('tab', { name: 'Reference' })).first().click(); await wait(200); await shot('6-reference');
-  await page.getByRole('button', { name: 'Console' }).first().click(); const says = page.locator('.sc-says button', { hasText: 'ding' }); check(await until(async () => /ding \{"turn":0\.3333\}.*bell:4/s.test(await says.first().innerText())), 'the Console has what it wrote, and where'); await shot('6-console');
+  const says = page.locator('.sc-says button', { hasText: 'ding' }); check(await until(async () => /ding \{"turn":0\.3333\}.*bell\.js:4/s.test(await says.first().innerText())), 'the Console has what it wrote, and where'); await shot('6-console');
   await says.first().click(); check(await until(async () => /^4:1$/m.test(await page.locator('.ck-foot').innerText())), 'a click goes to that line');
   await box.fill(ex['bell.js']); await box.press('ControlOrMeta+s'); check(await until(async () => (await page.locator('.sc-run').first().textContent()) === '4 running'), 'put right and saved: it goes on');
   await writeFile(join(P, 'scripts/bell.js'), 'this is not a script'); check(await until(async () => /1 stopped/.test(await page.locator('.sc-run').first().textContent())), 'one that cannot be read at all: said, and the rest go on');

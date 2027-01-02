@@ -24,7 +24,7 @@ const NAMES: Record<string, string> = {
   settings: 'Settings', blocks: 'Block', landmarks: 'Landmark', roads: 'Road', bridges: 'Bridge', drains: 'Drain', hedges: 'Hedge', sculpt: 'Sculpted ground',
   paint: 'Painted ground', grass: 'All grass', grassPatches: 'Grass area', assets: 'Placed asset', assetFiles: 'Imported model', powerLines: 'Power line',
   waterFeatures: 'Water feature', trees: 'Tree of your own', cars: 'Car', people: 'Person', walks: 'Walking path', paths: 'Road path', vegAreas: 'Planted area', heads: 'Traffic light', boards: 'Junction board', bins: 'Bin', stands: 'Selling point', fuel: 'Fuel station',
-  layers: 'Groups in the list', fx: 'Effect', sounds: 'Sound', poles: 'Street light', signs: 'Road sign', flags: 'Flag', lights: 'Light', triggers: 'Trigger area',
+  layers: 'Groups in the list', fx: 'Effect', sounds: 'Sound', poles: 'Street light', signs: 'Road sign', flags: 'Flag', lights: 'Light', triggers: 'Trigger area', hooks: 'Scripts on',
   structures: 'Structure', areas: 'Named area', surfaces: 'Road surface', nodes: 'Road nodes', signals: 'Signals', water: 'Water body', cityWater: 'City water',
 };
 /** a change in words: what it is, which one, what was done */

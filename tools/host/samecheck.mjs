@@ -95,6 +95,12 @@ try {
   await same('read', 'GET', q1); await same('written on', 'POST', q1, { body: two, heads: { 'x-onto': sha(one) } }); await same('late', 'POST', q1, { body: one, heads: { 'x-onto': sha(one) }, words: true });
   await same('listed', 'GET', `${p}/scripts`); await same('one that is not there', 'GET', `${p}/scripts/none.js`, { words: true }); await same('of no project', 'GET', '/__projects/none/scripts', { words: true });
   await same('deleted late', 'DELETE', q1, { heads: { 'x-onto': sha(one) }, words: true }); await same('deleted', 'DELETE', q1, { heads: { 'x-onto': sha(two) } }); await same('none again', 'GET', `${p}/scripts`);
+  // the whole game's own scripts, and what would open one elsewhere (only where there is nothing to open: nothing is shown on this screen)
+  const c1 = '/__city/scripts/rules.js';
+  await same('the city has none', 'GET', '/__city/scripts'); await same('not its world', 'GET', '/__city/world.json', { words: true }); await same('a wrong name', 'POST', '/__city/scripts/..%2frules.js', { body: one, heads: { 'x-onto': '' }, words: true });
+  await same('one made', 'POST', c1, { body: one, heads: { 'x-onto': '' } }); await same('listed', 'GET', '/__city/scripts'); await same('read', 'GET', c1); await same('late', 'POST', c1, { body: two, heads: { 'x-onto': '' }, words: true });
+  for (const how of ['open', 'folder', 'run']) await same('one that is not there, opened', 'POST', `/__city/scripts/none.js/${how}`, { body: '', words: true });
+  await same('deleted', 'DELETE', c1, { heads: { 'x-onto': sha(one) } }); await same('none again', 'GET', '/__city/scripts');
   const g = `${p}/plugins`, held = (x) => ({ heads: { 'x-onto': x }, words: true });
   await same('no plugins yet', 'GET', g);
   for (const f of ['ama.js', 'ama/main.js', 'Ama.row/main.js', 'ama.row.x/main.js', 'ama.row/other.js', 'ama.row/plugin.json/x', '..%2f..%2fworld.json', 'world.json', `${'a'.repeat(41)}.row/main.js`]) for (const m of ['GET', 'POST', 'DELETE']) await same(`a plugin's file of a wrong name (${f})`, m, `${g}/${f}`, { ...(m === 'POST' ? { body: one } : {}), ...held('') });

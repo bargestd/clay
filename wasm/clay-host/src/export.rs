@@ -145,8 +145,8 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
     }
     if let Ok(l) = fs::read_dir(project.join("scripts")) {
         for n in l.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| crate::routes::is_script(n)) {
-            // (of one in Rust, what it was built to: what it was written as is nobody's to read)
-            let n = match n.strip_suffix(".rs") {
+            // (of one that is built, as in Rust, what it was built to: what it was written as is nobody's to read)
+            let n = match crate::native::kind(&n).map(|k| k.0) {
                 Some(b) if !project.join(format!("scripts/{b}.wasm")).is_file() => return Err((409, format!("the script {n} is not built: open it, put right what is wrong and save it"))),
                 Some(b) => format!("{b}.wasm"),
                 None => n,
@@ -154,7 +154,7 @@ pub(crate) fn game(o: &mut Out, at: &str, project: &Path, from: &Parts, start: O
             let (Some(from), to) = (below(project, &format!("scripts/{n}")), format!("{at}project/scripts/{n}")) else { continue };
             // (with a count in each loop, for the player to stop one that never ends: src/script/limit.ts. What cannot be read goes as it is)
             let b = fs::read(&from).map_err(io_no(&from))?;
-            let counted = if n.ends_with(".wasm") { clay_guard::guard(&b).ok() } else { std::str::from_utf8(&b).ok().and_then(clay_guard::counted).map(String::into_bytes) };
+            let counted = if n.ends_with(".wasm") { clay_guard::guard(&b, false).ok() } else { std::str::from_utf8(&b).ok().and_then(clay_guard::counted).map(String::into_bytes) };
             o.write(&to, &counted.unwrap_or(b))?;
         }
     }

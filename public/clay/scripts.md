@@ -4,7 +4,7 @@ A script makes something in your project do something: a door that opens when yo
 
 ## Your first one
 
-1. Open **+ ▸ Scripts**, press **+** in the list, call it `spin`, and press **Create**. It starts as this:
+1. Open **+ ▸ Scripts**, press **+** in the list, call it `spin`, leave **JavaScript** picked, and press **Create**. It starts as this:
 
 ```js spin.js
 import { Script, prop } from 'clay/script';
@@ -25,7 +25,7 @@ export default class Spin extends Script {
 
 ## Ones to start from
 
-When you press **+**, a short list says what a new script can start as: something that turns, a door, a thing that goes along a path, a lamp that flickers, a night light, things to collect and count, things that appear one after another, a whole block, or nothing at all. Each is a whole script that works, short enough to read.
+When you press **+**, a short list says what a new script can start as: something that turns, a door, a thing that goes along a path, a lamp that flickers, a night light, things to collect and count, things that appear one after another, an area, the whole game, a whole block, or nothing at all. Each is a whole script that works, short enough to read.
 
 Two need more than the thing they are on. **Along a path** goes to things called `Point`, in the order you placed them. **One after another** shows things called `Crate`: a script cannot make new things, so place as many as there may be at once. Both names are set under Properties.
 
@@ -57,6 +57,70 @@ export default class Door extends Script {
   }
 }
 ```
+
+## What a script can be put on
+
+| On | Where you put it | What it is |
+|---|---|---|
+| A thing | Pick it, **Properties ▸ Scripts**, or right-click it ▸ **Add a script…** | `class … extends Script` |
+| Every model of one kind | Pick one, **Scripts on every …** | the same |
+| An area | Draw a **trigger area**, pick it | `onArea` |
+| The whole game | **Game**, the first row of the list | `onGame` |
+| A block of the floor | **Floor ▸ Scripts on blocks** | `onBlock` |
+
+A script on every model of a kind runs for those within 150 m of the player, the nearest twenty-four at most.
+
+A light, a sound, a water jet, a flag or a text takes scripts too. It stays where it is, but can be read, shown or hidden, and a light's or a sound's `power` and a light's `color` changed. What the game itself is made of (its roads, walls and houses) can be read and can hear what happens, but a script cannot change it.
+
+## An area: who came in, who went out
+
+Who it notices is set under its Properties: the player, the game's people, its vehicles, and animals. Animals are the placed ones (horses, dogs, cats, fowl), while they are near enough to be drawn; birds in the air and what swims are not noticed.
+
+```js yard.js
+import { onArea } from 'clay/script';
+
+export const yard = onArea({
+  enter(who) {
+    if (who.player) this.world.say('Mind the horses');
+    if (who.animal !== undefined) console.log(`${who.kind} came in`);
+  },
+  leave(who) {
+    if (who.player) this.world.say('Goodbye');
+  },
+});
+```
+
+## The whole game: score, time, rules
+
+One on **Game** is on no one thing, and runs from start to end.
+
+```js rules.js
+import { onGame } from 'clay/script';
+
+export const rules = onGame({
+  start() {
+    this.score = 0;
+    this.on('score', (points) => { this.score += points; this.world.say(`${this.score} points`); });
+  },
+});
+```
+
+## When something happens
+
+`this.on(name, ...)` waits for it, in any script. Nothing is asked of the game for what no script waits for.
+
+| | |
+|---|---|
+| `day:started`, `night:started` | six in the morning, six in the evening |
+| `rain:started`, `rain:stopped` | |
+| `car:crashed` | a vehicle ran into something hard: `speed`, `with`, `car`, `x`, `y` |
+| `car:entered`, `car:left` | whoever plays took the wheel, or got out |
+| `car:burning`, `car:exploded`, `car:door` | |
+| `person:down`, `person:up`, `person:killed` | |
+| `person:bumped`, `person:missed` | whoever plays pushed into someone; a vehicle only just missed someone |
+| `thing:broken` | a lamp post, a sign, a kiosk was knocked over |
+
+Those of cars and people only happen in a game that has them.
 
 ## Lights, and things that happen later
 
@@ -103,13 +167,20 @@ export default class Bell extends Script {
 }
 ```
 
-## In Rust, for heavy work
+## In Rust, Zig or C++, for heavy work
 
-A script can be written in Rust. It pays where there is a lot to work out: hundreds of things that watch each other, a route through a town. To move a few things, JavaScript does as well.
+A script can be written in Rust, Zig or C++. It pays where there is a lot to work out: hundreds of things that watch each other, a route through a town. To move a few things, JavaScript does as well.
 
-You need Rust on your computer, from rustup.rs, and once in a terminal: `rustup target add wasm32-unknown-unknown`. Whoever only opens the project or plays the game needs neither.
+Pick the language when you make the script, or end its name in `.rs`, `.zig` or `.cpp`. Saving builds it, and what the compiler says shows at its line. Until it is right, the one built before goes on.
 
-End the new script's name in `.rs`: `spin.rs` starts as one that turns what it is on. Saving builds it, and what the compiler says shows at its line. Until it is right, the one built before goes on.
+All three do the same things. Each is one file, with no packages and no other files in it. It is put on things as any other script is, or on an area or the whole game (`area!` and `game!` in Rust, `clay.area` and `clay.game` in Zig, `CLAY_AREA` and `CLAY_GAME` in C++: each is a start in the list), and hears and sends the same events. Two of one name, as `spin.rs` and `spin.zig`, cannot both be built.
+
+Building needs a compiler on your computer. Whoever only opens the project or plays the game needs none.
+
+- **Rust**: from rustup.rs, and once in a terminal: `rustup target add wasm32-unknown-unknown`.
+- **Zig and C++**: Zig 0.17 or newer, from ziglang.org/download. Put what you get in the folder `.clay-tools/zig-0.17.1` of your own folder, with its version in the name. Zig builds C++ too. The first script in C++ takes up to half a minute, those after it a second or two.
+
+### Rust
 
 ```rust
 use clay::*;
@@ -132,7 +203,85 @@ impl Script for Wave {
 script!(Wave);
 ```
 
-It is put on things as any other script is, and hears and sends the same events. It is one file, with no packages and no other files in it. Scripts for blocks are in JavaScript only.
+One for a block ends in `block!`. `me.inside` finds what stands in its block, and `me.block` says where that is. `NightMarket` is put on a block as `nightMarket`.
+
+```rust
+use clay::*;
+
+#[derive(Debug)]
+struct NightMarket { stalls: Things }
+
+impl Script for NightMarket {
+    fn props() -> Vec<Prop> { vec![number("opens", 18.0).range(0.0, 24.0).unit("o'clock")] }
+    fn start(me: &mut Me) -> Self { Self { stalls: me.inside("Stall") } }
+    fn update(&mut self, me: &mut Me, _dt: f64) {
+        let open = me.hour() >= me.number("opens");
+        for stall in &mut self.stalls.at { stall.shown = if open { 1.0 } else { 0.0 }; }
+        self.stalls.write();
+    }
+}
+block!(NightMarket);
+```
+
+### Zig
+
+```zig
+const clay = @import("clay");
+
+const Wave = struct {
+    flags: clay.Things,
+    t: f64 = 0,
+
+    pub const props = .{clay.number("height", 1).range(0, 5).unit("m")};
+
+    pub fn start(me: *clay.Me) Wave {
+        return .{ .flags = me.find("flag") };
+    }
+    pub fn update(self: *Wave, me: *clay.Me, dt: f64) void {
+        self.t += dt;
+        self.flags.read();
+        for (self.flags.at, 0..) |*p, i| {
+            p.z = @abs(@sin(self.t + @as(f64, @floatFromInt(i)) * 0.3)) * me.number("height");
+        }
+        self.flags.write();
+    }
+};
+comptime {
+    clay.script(Wave);
+}
+```
+
+What Clay calls is `pub`. One for a block ends in `clay.block(NightMarket)`. `clay.log("{d} flags", .{n})` writes in the Console.
+
+### C++
+
+```cpp
+#include "clay.hpp"
+using namespace clay;
+
+struct Wave : Script {
+    Things flags;
+    double t = 0;
+
+    static std::vector<Prop> props() {
+        return {number("height", 1).range(0, 5).unit("m")};
+    }
+    void start(Me& me) {
+        flags = me.find("flag");
+    }
+    void update(Me& me, double dt) {
+        t += dt;
+        flags.read();
+        for (std::size_t i = 0; i < flags.size(); i++) {
+            flags.at[i].z = std::abs(std::sin(t + i * 0.3)) * me.number("height");
+        }
+        flags.write();
+    }
+};
+CLAY_SCRIPT(Wave, flags, t);
+```
+
+It is C++20, without exceptions. C++'s own library is there, but not what reaches for files, threads or the clock. One for a block ends in `CLAY_BLOCK(NightMarket, stalls)`. `print("flags: ", n)` writes in the Console.
 
 ## Changing it while it plays
 
@@ -151,20 +300,31 @@ To start afresh each time, write `static keep = false;` in the class (on a block
 
 While it plays, what a line sets stands beside it, as it is now: `this.open = false;   open = true`. The eye under the code leaves that out. Where many things have the script, pick one to see its values, or choose it beside the eye.
 
-The **Values** tab lists all it holds. So does **Properties ▸ Scripts**, under each script of the picked thing. It shows what is in `this`; a `const` or `let` inside a function is not shown, so use `console.log` for those. A script in Rust keeps its values to itself: use `log!`.
+The **Values** tab lists all it holds. So does **Properties ▸ Scripts**, under each script of the picked thing. It shows what is in `this`; a `const` or `let` inside a function is not shown, so use `console.log` for those. A script in Rust shows its values when `#[derive(Debug)]` stands over its struct, one in C++ those named at its end, as in `CLAY_SCRIPT(Wave, flags, t)`, and one in Zig all of them. Theirs are in the list, not beside the code.
 
-The **Time** tab says how long each script takes in a frame, JavaScript and Rust alike, the slowest first. Yellow is a millisecond or more, red is three. A whole frame has 8.3.
+The **Time** tab says how long each script takes in a frame, whatever it is written in, the slowest first. Yellow is a millisecond or more, red is three. A whole frame has 8.3.
+
+## The window
+
+- Every script opens in a tab. A tab can be dragged along the row. **Split right**, the button at the end of the row, or the tab's own menu gives two views; a tab can be dragged, or sent with its menu, from one to the other. A view whose last tab is closed goes away.
+- The **Console** is along the bottom. Its buttons put it in the dock at the side or in a window of its own, and the button in the status bar hides and shows it.
+- A right click works everywhere: on the list, on a script, on a tab, in the code. From a script's menu you can rename it, make a copy, see what it is on, open it **in another program** or show its **folder**.
+- At the bottom right, in the status bar: where you are, the colours, line ends, what a line is set in by, and a lock against typing.
 
 ## Writing it
 
 - As you type, the words that fit are listed. **Enter** or **Tab** takes one. **Ctrl Space** asks for them.
 - What is wrong has a wavy line under it. **Alt Enter** on it offers what can be done.
-- **F1** says what a word is, **Cmd P** (Ctrl P) what a call takes. **Cmd click** goes to where a name is made, **Shift F6** renames it in every script.
+- **Cmd click** (Ctrl click) goes to where a name is made; on the place where it is made, it lists where it is used. **Shift F6** renames it in every script. **F1** says what a word is, **Cmd P** what a call takes.
+- More than one caret: **Alt click** puts another, **Ctrl G** (Alt J) takes the next of the same word, **Ctrl Alt ↑** and **↓** put one on the next line, and **Alt** with a drag picks a square.
 - **Shift** twice finds files, names and every command with its key. The keys are WebStorm's.
-- `class`, `prop`, `near`, `every` and other short words written out and taken from the list make the whole piece.
+- `class`, `prop`, `near`, `every`, `game`, `area` and other short words written out and taken from the list make the whole piece.
 - **Cmd F** finds and **Cmd R** replaces. The funnel says where to look: not in comments, only in texts. **Exclude** leaves one out.
-- Under the code: what a line is set in by, and a lock against typing.
-- The colours are picked under the code. **Settings, Code** takes in a colour scheme from WebStorm or IntelliJ (`.icls`).
+- **Settings, Code** takes in a colour scheme from WebStorm or IntelliJ (`.icls`), and says whether file icons are in colour or plain.
+
+### Changing text
+
+**Right click ▸ Text**, or Shift twice and its name, for whatever is picked, each caret by itself: the way words are written together (`camelCase`, `snake_case`, `UPPER CASE`…), sort and shuffle lines, leave out doubles and empty lines, line up by a mark, count up, trim, swap, encode and decode, and sums. **Cmd U** (Ctrl U) goes through the ways of writing a word, one at each press.
 
 ## When something is wrong
 
@@ -174,7 +334,7 @@ A script that goes wrong is stopped and the others go on. The Scripts window say
 
 `while (true)` with a `break` is fine: only a loop that holds up the whole page for that long is stopped. Nothing is drawn and no key is heard until `update` returns, so what a loop waits for can never come while it runs. To wait for something use `update` or `every`. Work that takes seconds is better done a little each frame.
 
-A script in Rust built before this was added is stopped too, but its line is not known until it is saved again. A game exported before has no limit until it is exported again.
+What goes wrong in Rust, Zig or C++ is said at its line in the same way, an index past a list's end too. A script in Rust built before this was added is stopped too, but its line is not known until it is saved again. A game exported before has no limit until it is exported again.
 
 ## In a team
 

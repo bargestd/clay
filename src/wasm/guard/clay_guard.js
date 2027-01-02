@@ -32,6 +32,19 @@ export function guard(b) {
     }
     return v2;
 }
+
+/**
+ * of what `clay.lines` has in it, and a place the browser told
+ * @param {Uint8Array} section
+ * @param {number} place
+ * @returns {number}
+ */
+export function lineAt(section, place) {
+    const ptr0 = passArray8ToWasm0(section, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.lineAt(ptr0, len0, place);
+    return ret >>> 0;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,

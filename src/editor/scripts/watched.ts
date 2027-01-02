@@ -1,15 +1,19 @@
 // Play in the editor: the scripts run as in a game (src/script/run.ts), and besides, one that is saved goes on with what it held, what each
 // holds can be looked at, and how long each takes can be measured. Looking and measuring happen only while somebody asks; an exported
 // game has none of it, as nothing of this file is in it.
+import { isBuilt } from '../../script/files';
+import { IN } from '../../script/native';
 import { type Going, Run, type ThingFace, thingOf } from '../../script/run';
 import { type Fields, fieldsOf, GIVEN, own, putBack } from './keep';
 
 type Own = Record<string, unknown>;
-interface Kept { n: number; text: string; fields: Fields; /** what its save() gave */ saved?: unknown; near: { event: string; within: number }[]; /** a script in Rust: what it saved */ bytes?: Uint8Array }
+interface Kept { n: number; text: string; fields: Fields; /** what its save() gave */ saved?: unknown; near: { event: string; within: number }[]; /** one that is built (Rust, Zig, C++): what it saved */ bytes?: Uint8Array }
 export interface Cost { file: string; /** on so many */ on: number; /** ms a frame, on average, and the worst of the last looks */ ms: number; worst: number }
 interface Sum { ms: number; frame: number; worst: number; shown: number; top: number[] }
 
-const rust = (g: Going): boolean => g.on.file.endsWith('.rs');
+const native = (g: Going): boolean => isBuilt(g.on.file);
+/** what it is to src/script/native.ts */
+const its = (g: Going): { kept(): Uint8Array; values(): [string, string][] | null } | undefined => (g.block ? g.self[IN] : g.self) as never;
 /** where its keep is said: on the class, or the block's object */
 const afresh = (g: Going): boolean => ((g.block ? g.loaded.blocks[g.on.name ?? ''] : g.loaded.thing)?.what as { keep?: unknown } | undefined)?.keep === false;
 const sizeOf = (of: object): (() => number) => Object.getOwnPropertyDescriptor(of, 'size')!.get!, MANY = sizeOf(Map.prototype), EACH = sizeOf(Set.prototype);
@@ -31,7 +35,7 @@ export class Watched extends Run {
   private keep(g: Going): Kept {
     const k: Kept = { n: g.loaded.n, text: g.loaded.text ?? '', fields: new Map(), near: g.heard.filter((h) => h.near).map(({ event, within }) => ({ event, within })) };
     try {
-      if (rust(g)) { const b = (g.self as unknown as { kept(): Uint8Array }).kept(); if (b.length) k.bytes = b; return k; }
+      if (native(g)) { const b = its(g)?.kept(); if (b?.length) k.bytes = b; return k; }
       k.fields = fieldsOf(g.self, this.ours);
       if (!g.block && typeof g.self.save === 'function') k.saved = (g.self.save as () => unknown)();
     } catch (e) { console.warn(`${g.on.file} on ${g.what}: what it held could not all be kept`, e); }
@@ -40,14 +44,14 @@ export class Watched extends Run {
   protected override begin(g: Going, old?: Going): void {
     const waits = this.held.get(g.key); this.held.delete(g.key);
     // (only what is set for it changed: one in JavaScript starts afresh, as what it held may come of that)
-    if (!rust(g) && old?.loaded === g.loaded) { super.begin(g, old); return; }
-    if (old && !g.block && !rust(g) && typeof g.self.swap === 'function') { this.going.set(g.key, g); this.call(g, 'swap', old.self); return; }
-    const k = old ? this.keep(old) : waits && (rust(g) || waits.n !== g.loaded.n) ? waits : undefined;
-    // (one in Rust has stopped as it was kept)
-    if (old && !rust(g)) this.end(old);
+    if (!native(g) && old?.loaded === g.loaded) { super.begin(g, old); return; }
+    if (old && !g.block && !native(g) && typeof g.self.swap === 'function') { this.going.set(g.key, g); this.call(g, 'swap', old.self); return; }
+    const k = old ? this.keep(old) : waits && (native(g) || waits.n !== g.loaded.n) ? waits : undefined;
+    // (one that is built has stopped as it was kept)
+    if (old && !native(g)) this.end(old);
     this.starting = g;
-    if (rust(g) && k?.bytes) { this.going.set(g.key, g); this.call(g, 'swap', { kept: () => k.bytes! }); } else super.begin(g);
-    if (k && this.going.get(g.key) === g && !rust(g) && !afresh(g)) this.safe(g, () => {
+    if (native(g) && k?.bytes) { this.going.set(g.key, g); this.call(g, 'swap', { kept: () => k.bytes! }, g.block); } else super.begin(g);
+    if (k && this.going.get(g.key) === g && !native(g) && !afresh(g)) this.safe(g, () => {
       for (const h of g.heard) if (k.near.some((w) => w.event === h.event && w.within === h.within)) h.near = true;
       if (!g.block && k.saved !== undefined && typeof g.self.load === 'function') (g.self.load as (v: unknown) => void)(k.saved);
       else putBack(g.self as Own, k.fields, this.firsts(k.text, g), this.firsts(g.loaded.text ?? '', g), g.loaded.text ?? '', this.ours);
@@ -62,7 +66,7 @@ export class Watched extends Run {
     if (this.going.get(g.key) !== g) return;
     super.broke(g, e);
     if (g === this.starting) return;
-    const k = rust(g) ? this.last.get(g) : this.keep(g);
+    const k = native(g) ? this.last.get(g) : this.keep(g);
     if (k) this.held.set(g.key, k);
   }
 
@@ -72,15 +76,15 @@ export class Watched extends Run {
     const out = []; for (const g of this.going.values()) if (!file || g.on.file === file) out.push({ key: g.key, file: g.on.file, name: g.on.name, what: g.what, thing: g.thing?.base.id });
     return out;
   }
-  /** its own fields, in words, and its thing's place */
-  values(key: string): { own: [string, string][]; thing: [string, string][] } | null {
+  /** its own fields, in words, and its thing's place. `none`: it does not say what it holds (one in Zig always does) */
+  values(key: string): { own: [string, string][]; none?: boolean; thing: [string, string][] } | null {
     const g = this.going.get(key); if (!g) return null;
-    const t = g.thing?.face;
-    return { own: rust(g) ? [] : own(g.self).filter(([, v]) => typeof v !== 'function').map(([k, v]) => [k, this.say(v)]), thing: t ? (['x', 'y', 'z', 'turn', 'size', 'shown'] as const).map((k) => [k, this.say(t[k])]) : [] };
+    const t = g.thing?.face, said = native(g) ? its(g)?.values() : undefined;
+    return { ...(native(g) && !(said && (said.length || g.on.file.endsWith('.zig'))) && { none: true }), own: native(g) ? (said ?? []).map(([k, v]) => [k, v.replace(/-?\d+\.\d{3,}(?:e[+-]?\d+)?/g, (n) => this.say(Number(n)))]) : own(g.self).filter(([, v]) => typeof v !== 'function').map(([k, v]) => [k, this.say(v)]), thing: t ? (['x', 'y', 'z', 'turn', 'size', 'shown'] as const).map((k) => [k, this.say(t[k])]) : [] };
   }
   /** what this.a.b is, in words; null: it is not there, or only known by asking the script */
   at(key: string, path: string[]): string | null {
-    const g = this.going.get(key); if (!g || rust(g)) return null;
+    const g = this.going.get(key); if (!g || native(g)) return null;
     let o: unknown = g.self;
     for (const k of path) {
       if (!o || typeof o !== 'object') return null;

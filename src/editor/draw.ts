@@ -825,8 +825,8 @@ registerMenuProvider({
       items.push({ id: 'node-delete', kind: MENU_ITEM.ACTION, label: many ? `Delete ${picked.size} selected nodes` : 'Delete node', icon: 'delete', shortcut: 'Del',
         disabled: parts ? undefined : tooFew(many ? picked.size : 1), run: () => removeNodes(many ? new Set(picked) : new Set([i])) });
       items.push(picked.has(i)
-        ? { id: 'node-unpick', kind: MENU_ITEM.ACTION, label: 'Take node out of the selection', shortcut: '⌘ click', run: () => { picked.delete(i); redraw(); } }
-        : { id: 'node-pick', kind: MENU_ITEM.ACTION, label: 'Add node to the selection', shortcut: '⌘ click', run: () => { picked.add(i); redraw(); } });
+        ? { id: 'node-unpick', kind: MENU_ITEM.ACTION, label: 'Take node out of the selection', icon: 'mn.take', shortcut: '⌘ click', run: () => { picked.delete(i); redraw(); } }
+        : { id: 'node-pick', kind: MENU_ITEM.ACTION, label: 'Add node to the selection', icon: 'mn.add', shortcut: '⌘ click', run: () => { picked.add(i); redraw(); } });
       // (a corner rounded: an arc in its place, and with a kerb or a pavement, what goes round with it)
       const corners = many ? [...picked] : [i];
       if (c.owner.round !== false) items.push({ id: 'node-round', kind: MENU_ITEM.SUBMENU, label: many ? `Round ${picked.size} selected corners` : 'Round this corner', icon: 'round-corner',
@@ -871,8 +871,8 @@ registerMenuProvider({
           writeLine(c, next);
         } });
     }
-    items.push({ id: 'node-all', kind: MENU_ITEM.ACTION, label: `Select all ${c.q.length} nodes`, run: () => { picked = new Set(c.q.map((_, k) => k)); redraw(); } });
-    if (picked.size) items.push({ id: 'node-none', kind: MENU_ITEM.ACTION, label: 'Clear node selection', shortcut: 'Esc', run: () => { picked.clear(); redraw(); } });
+    items.push({ id: 'node-all', kind: MENU_ITEM.ACTION, label: `Select all ${c.q.length} nodes`, icon: 'mn.all', run: () => { picked = new Set(c.q.map((_, k) => k)); redraw(); } });
+    if (picked.size) items.push({ id: 'node-none', kind: MENU_ITEM.ACTION, label: 'Clear node selection', icon: 'mn.clear', shortcut: 'Esc', run: () => { picked.clear(); redraw(); } });
     return [{ id: 'outline-nodes', label: 'Outline', items }];
   },
 });

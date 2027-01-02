@@ -42,7 +42,7 @@ try {
   await open();
   check((await readdir(join(DIR, ID))).sort().join() === 'assets,clay.project.json,world.json', `New project: projects/${ID}, from the template`);
   const first = await rows();
-  check(first.length === 5 && ['sky', 'sun', 'floor', 'g:assets', 'lights'].every((id) => first.some((e) => e.id === id)), `it opens with a sky, a sun, a floor and two empty folders (${first.length} rows), none of the city's`);
+  check(first.length === 7 && ['game', 'sky', 'sun', 'floor', 'g:assets', 'lights', 'g:triggers'].every((id) => first.some((e) => e.id === id)), `it opens with a game, a sky, a sun, a floor and three empty folders (${first.length} rows), none of the city's`);
   const theirs = [...new Set(asked.filter((u) => /\/data\/|\/edits\/|\/models\/|\/textures\/|\/veg\/|\/npc\/|__roadlive|__world|__edits|people|recipes/.test(u) && !/\/src\/|\/games\/|\/node_modules\//.test(u)))];
   check(!theirs.length, `none of the city's files is asked for${theirs.length ? `: ${theirs.slice(0, 6).join(', ')} (${theirs.length})` : ''}`);
   check(!asked.some((u) => /\/games\//.test(u)), 'nor any of its code (games/accra)');
@@ -125,7 +125,7 @@ try {
   const two = await page.evaluate(async (name) => (await fetch('/__projects', { method: 'POST', body: JSON.stringify({ name }) })).json(), NAME);
   check(two.id === `${ID}-2`, 'a second of the same name is a folder of its own');
   await page.goto(`${base}project.html?p=${two.id}`); await open(); await page.waitForTimeout(500);
-  check((await rows()).length === 5, 'and opens empty: nothing of the first is in it');
+  check((await rows()).length === 7, 'and opens empty: nothing of the first is in it');
   await page.goto(`${base}project.html`); await page.locator('.st-row').first().waitFor();
   check(await page.locator('.st-row', { hasText: NAME }).count() === 2 && await page.locator('.st-row', { hasText: 'Accra' }).count() === 1, 'the start page lists both, and the city'); await shot('list');
   // what the server refuses

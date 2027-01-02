@@ -24,8 +24,9 @@ export class Script {
   swap?(old: any): void;
 
   /** `player:near` and `player:far`: whoever plays came within `within` metres along the ground (3 unless said), or went away again.
-   *  Any other name is a message sent with `world.send` */
+   *  Or something that happens in the world, by its name (Happens). Any other name is a message sent with `world.send` */
   on(event: 'player:near' | 'player:far', then: () => void, how?: { within?: number }): void;
+  on<K extends keyof Happens>(event: K, then: (what: Happens[K]) => void): void;
   on(event: string, then: (data?: any) => void): void;
   /** once, in so many seconds. What it gives back calls it off */
   after(seconds: number, then: () => void): () => void;
@@ -43,11 +44,75 @@ export function onBlock(what: {
   unload?(this: any, block: Block): void;
 }): unknown;
 
+/** A script on the whole game: `export const rules = onGame({ ... })`. It is on no one thing, and runs from the start of the game to its end.
+ *  `this` has world, props, on, after and every, as in a Script */
+export function onGame(what: {
+  props?: Record<string, Prop>;
+  keep?: boolean;
+  start?(this: any): void;
+  update?(this: any, dt: number): void;
+  stop?(this: any): void;
+}): unknown;
+
+/** A script on an area drawn on the ground: `export const market = onArea({ ... })`. `this` has what it has in onGame, and `this.area` */
+export function onArea(what: {
+  props?: Record<string, Prop>;
+  keep?: boolean;
+  start?(this: any): void;
+  /** someone the area notices came in, or went out. Who it notices is set under its Properties */
+  enter?(this: any, who: Who): void;
+  leave?(this: any, who: Who): void;
+  update?(this: any, dt: number): void;
+  stop?(this: any): void;
+}): unknown;
+/** whoever plays (on foot, or in the vehicle they are in), one of the game's own people or vehicles by its number, or
+ *  an animal by its number and what it is: 'horse', 'dog' */
+export interface Who { readonly player: boolean; readonly person?: number; readonly car?: number; readonly animal?: number; readonly kind?: string }
+/** `this.area`: its middle, the side of a square as large (m), and what stands in it */
+export interface Area { readonly id: string; readonly name: string; readonly x: number; readonly y: number; readonly side: number; find(name?: string): Thing[] }
+
+/** What a script can wait for with `on`, and what it is told. The sun and the rain are in every world; the rest where the game has people and vehicles */
+export interface Happens {
+  /** six in the morning, and six in the evening */
+  'day:started': { hour: number };
+  'night:started': { hour: number };
+  'rain:started': { rain: number };
+  'rain:stopped': { rain: number };
+  /** a vehicle ran into something hard; `speed`: how much of it was lost (km/h) */
+  'car:crashed': { speed: number; with: 'the world' | 'a car' | 'a person' | 'a loose thing'; car: number; x: number; y: number };
+  /** whoever plays got in, and out */
+  'car:entered': { car: number };
+  'car:left': { car: number };
+  'car:door': { open: boolean; car: number; x: number; y: number };
+  'car:burning': { car: number; x: number; y: number };
+  'car:exploded': { car: number; x: number; y: number };
+  /** knocked down (`car`: by which, -1 by none), and up again */
+  'person:down': { person: number; car: number };
+  'person:up': { person: number };
+  'person:killed': { person: number; car: number };
+  /** whoever plays pushed into them */
+  'person:bumped': { person: number };
+  /** a vehicle went by within `gap` metres (`speed`: km/h) */
+  'person:missed': { gap: number; person: number; speed: number; car: number; x: number; y: number };
+  /** a lamp post, a sign or a kiosk was knocked over */
+  'thing:broken': { speed: number; car: number; x: number; y: number };
+}
+
 /** Something that stands in the world. What a script changes lasts until Play ends; the project itself is not changed */
 export interface Thing {
   readonly id: string;
   /** as the list has it */
   readonly name: string;
+  /** 'model' for what was placed; or 'light', 'sound', 'effect', 'text', 'area', or what else it is. What is no model stays where it is:
+   *  of a light `shown`, `power` and `color` can be changed, of a sound `shown` and `power`, of an effect `shown` and `color`, of a text
+   *  `shown`, `color` and `words`. Anything else can be read, and can hear */
+  readonly kind: string;
+  /** how strong a light or a sound is: 1 as it was made */
+  power?: number;
+  /** '#rrggbb' */
+  color?: string;
+  /** what a text says */
+  words?: string;
   /** metres east and north of the world's middle */
   x: number;
   y: number;
@@ -94,9 +159,11 @@ export interface World {
   readonly player: { readonly x: number; readonly y: number; readonly z: number };
   /** the first of that name or id */
   thing(name: string): Thing | undefined;
-  /** all of that name, or everything */
+  /** all of that name, whatever they are; with no name, every model that was placed */
   find(name?: string): Thing[];
+  /** the first light of that name, and all of them (with no name, every light) */
   light(name: string): Light | undefined;
+  lights(name?: string): Light[];
   /** a line on the screen */
   say(text: string, seconds?: number): void;
   /** to every script that listens with `on(event, ...)` */

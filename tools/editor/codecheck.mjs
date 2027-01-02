@@ -28,7 +28,7 @@ const XML = '<scheme name="Night shift" version="142" parent_scheme="Darcula"><c
 try {
   await cp(join(ROOT, 'templates/blank'), P, { recursive: true }); await mkdir(join(P, 'scripts'), { recursive: true });
   await writeFile(join(P, 'scripts/door.js'), DOOR); await writeFile(join(P, 'scripts/ease.js'), EASE); await writeFile(join(tmp, 'night.icls'), XML);
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(process.env.CLAY_HOST ?? join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${ROOT}`, `--projects=${join(tmp, 'projects')}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok) => host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }));
   check((await fetch(`${base}/__code`)).status === 403, 'the help is for who holds the key');
   browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });

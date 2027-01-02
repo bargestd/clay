@@ -9,6 +9,9 @@
 //   GET  /__projects/<id>/<file>            one of its files: clay.project.json, world.json, assets/<model>
 //   POST /__projects/<id>/world.json        saved whole, and only onto the version the page read (x-onto: tools/guard.mjs)
 //   GET, POST, DELETE /__projects/<id>/scripts[/<name>.js]   its scripts (src/script), each kept onto the version it was read at
+//   POST /__projects/<id>/scripts/<name>.js/open, /folder   opened in another program of this machine (the body: which; none: its own choice
+//                                           for text), or shown in its folder. Which there are: clay-host says (/__apps); here there are none
+//   .../__city/scripts[...]                 the same for the whole game's own scripts, in public/edits/scripts
 //   POST, DELETE /__projects/<id>/assets/<name>   a model kept, or its copy deleted once the saved world no longer has it
 // Nothing outside a project's own folder can be named: an id and a model's name have no dot-dot and no slash in them.
 import { execFile } from 'node:child_process';
@@ -25,6 +28,7 @@ const slug = (s: string): string => s.normalize('NFD').toLowerCase().replace(/[^
 /** a project's own pictures and how each begins, as wasm/clay-host/src/export.rs has them */
 const PICTURES: Record<string, [string, number[]]> = { 'icon.png': ['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]], 'loading.jpg': ['image/jpeg', [0xff, 0xd8, 0xff]] };
 const TYPE: Record<string, string> = { json: 'application/json', glb: 'model/gltf-binary', gltf: 'model/gltf+json' };
+const reads = (req: IncomingMessage): boolean => req.method === 'GET' || req.method === 'HEAD';
 class Said extends Error { code: number; constructor(code: number, m: string) { super(m); this.code = code; } }
 const body = (req: IncomingMessage, most: number): Promise<Buffer> => new Promise((ok, no) => {
   const l: Buffer[] = [];
@@ -64,11 +68,55 @@ export function projects(root: string): Plugin {
     }
     throw new Said(409, 'there are a hundred of that name');
   };
+  /** scripts and plugins, in the folder `at`: text, each written onto the version it was read at */
+  const code = async (req: IncomingMessage, res: ServerResponse, at: string, rest: string[]): Promise<void> => {
+    const what = rest[0], json = (o: unknown): void => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
+    const scripts = what === 'scripts', dir = `${at}/${what}`, name = rest.slice(1).join('/'), f = `${dir}/${name}`, onto = String(req.headers['x-onto'] ?? '?');
+    if (rest.length === 1 && req.method === 'GET') {
+      const l = (await readdir(dir).catch(() => [])).filter((n) => (scripts ? SCRIPT : PLUGIN).test(n)).sort();
+      json(scripts ? l : (await Promise.all(l.map((n) => stat(`${dir}/${n}/plugin.json`).then(() => [n], () => [])))).flat());
+      return;
+    }
+    if (scripts && rest.length === 3 && req.method === 'POST' && (rest[2] === 'open' || rest[2] === 'folder')) {
+      const file = `${dir}/${rest[1]}`, which = (await body(req, 1e3)).toString('utf8'), [cmd, ...a] = process.env.CLAY_OPENER ? [process.env.CLAY_OPENER] : ['/usr/bin/open'];
+      if (!SCRIPT.test(rest[1]) || !(await stat(file).catch(() => null))) throw new Said(404, 'no such file');
+      if (which) throw new Said(400, `there is no ${which} on this computer`);
+      execFile(cmd, [...a, rest[2] === 'folder' ? '-R' : '-t', file], () => {});
+      res.end('ok'); return;
+    }
+    if (rest.length > (scripts ? 2 : 3)) throw new Said(404, 'no such file');
+    if (scripts ? rest.length !== 2 || !SCRIPT.test(name) : !(name === 'allowed.json' || rest.length === 3 && PLUGIN.test(rest[1]) && (rest[2] === 'plugin.json' || rest[2] === 'main.js')))
+      throw new Said(400, scripts ? "a script's name is small letters, figures and dashes, and ends in .js" : "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes");
+    if (req.method === 'POST') {
+      const text = (await body(req, 1 << 20)).toString('utf8');
+      await mkdir(dirname(f), { recursive: true });
+      if (!(await writeOnto(f, onto, text))) throw new Said(409, 'changed by somebody else since');
+      res.end('ok');
+      return;
+    }
+    const text = await readFile(f).catch(() => { throw new Said(404, 'no such file'); });
+    if (req.method === 'DELETE') {
+      if (createHash('sha256').update(text).digest('hex') !== onto) throw new Said(409, 'changed by somebody else since');
+      await unlink(f);
+      // (a plugin's folder with nothing left in it goes too)
+      if (rest.length === 3) await rmdir(dirname(f)).catch(() => {});
+      res.end('ok'); return;
+    }
+    if (req.method !== 'GET') throw new Said(405, '');
+    res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(text);
+    return;
+  };
+  const city = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const rest = new URL(req.url ?? '/', 'http://x').pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    if (!reads(req) && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(String(req.headers['sec-fetch-site']))) throw new Said(403, 'from another site');
+    if (rest[0] !== 'scripts') throw new Said(404, 'no such file');
+    await code(req, res, `${root}/public/edits`, rest);
+  };
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const json = (o: unknown): void => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
     const [id, ...rest] = new URL(req.url ?? '/', 'http://x').pathname.split('/').filter(Boolean).map(decodeURIComponent), file = rest.join('/');
     // (a page of another site may not write here)
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(String(req.headers['sec-fetch-site']))) throw new Said(403, 'from another site');
+    if (!reads(req) && req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(String(req.headers['sec-fetch-site']))) throw new Said(403, 'from another site');
     if (!id) {
       if (req.method === 'GET') { json(await list()); return; }
       if (req.method !== 'POST') throw new Said(405, '');
@@ -77,35 +125,9 @@ export function projects(root: string): Plugin {
       json(await make(name.trim(), aims === undefined ? undefined : targets(aims)));
       return;
     }
-    // (its scripts and its plugins: text, each written onto the version it was read at)
     if (ID.test(id) && (rest[0] === 'scripts' || rest[0] === 'plugins')) {
-      const scripts = rest[0] === 'scripts', dir = `${DIR}/${id}/${rest[0]}`, name = rest.slice(1).join('/'), f = `${dir}/${name}`, onto = String(req.headers['x-onto'] ?? '?');
       await stat(`${DIR}/${id}/clay.project.json`).catch(() => { throw new Said(404, 'no such project'); });
-      if (rest.length === 1 && req.method === 'GET') {
-        const l = (await readdir(dir).catch(() => [])).filter((n) => (scripts ? SCRIPT : PLUGIN).test(n)).sort();
-        json(scripts ? l : (await Promise.all(l.map((n) => stat(`${dir}/${n}/plugin.json`).then(() => [n], () => [])))).flat());
-        return;
-      }
-      if (rest.length > (scripts ? 2 : 3)) throw new Said(404, 'no such file');
-      if (scripts ? rest.length !== 2 || !SCRIPT.test(name) : !(name === 'allowed.json' || rest.length === 3 && PLUGIN.test(rest[1]) && (rest[2] === 'plugin.json' || rest[2] === 'main.js')))
-        throw new Said(400, scripts ? "a script's name is small letters, figures and dashes, and ends in .js" : "a plugin is who.what/plugin.json and who.what/main.js, in small letters, figures and dashes");
-      if (req.method === 'POST') {
-        const text = (await body(req, 1 << 20)).toString('utf8');
-        await mkdir(dirname(f), { recursive: true });
-        if (!(await writeOnto(f, onto, text))) throw new Said(409, 'changed by somebody else since');
-        res.end('ok');
-        return;
-      }
-      const text = await readFile(f).catch(() => { throw new Said(404, 'no such file'); });
-      if (req.method === 'DELETE') {
-        if (createHash('sha256').update(text).digest('hex') !== onto) throw new Said(409, 'changed by somebody else since');
-        await unlink(f);
-        // (a plugin's folder with nothing left in it goes too)
-        if (rest.length === 3) await rmdir(dirname(f)).catch(() => {});
-        res.end('ok'); return;
-      }
-      if (req.method !== 'GET') throw new Said(405, '');
-      res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(text);
+      await code(req, res, `${DIR}/${id}`, rest);
       return;
     }
     if (ID.test(id) && req.method === 'POST' && ['targets', 'packs', 'export'].includes(file)) {
@@ -163,8 +185,8 @@ export function projects(root: string): Plugin {
   return {
     name: 'clay-projects', apply: 'serve',
     configureServer(server) {
-      server.middlewares.use('/__projects', (req, res) => {
-        answer(req, res).catch((e: unknown) => { res.statusCode = e instanceof Said ? e.code : e instanceof SyntaxError || e instanceof URIError ? 400 : 500; res.end(e instanceof Error ? e.message : String(e)); });
+      for (const [at, f] of [['/__projects', answer], ['/__city', city]] as const) server.middlewares.use(at, (req, res) => {
+        f(req, res).catch((e: unknown) => { res.statusCode = e instanceof Said ? e.code : e instanceof SyntaxError || e instanceof URIError ? 400 : 500; res.end(e instanceof Error ? e.message : String(e)); });
       });
     },
   };

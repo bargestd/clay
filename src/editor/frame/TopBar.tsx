@@ -184,7 +184,7 @@ export function TopBar() {
       {!doc?.own && !together && <button type="button" className={`fr-save ${dirty ? 'dirty' : ''}`} aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}
         {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: shown(keyOf('save')) || undefined, hint: dirty ? 'Into the world data. Until then it is kept in this browser' : 'Nothing new to save' })}>{dirty ? 'Save' : 'Saved'}</button>}
       {/* (a project that is not the city has nobody to play as yet: docs/research/studio) */}
-      {!doc?.own && game().scripts && <PlayScripts />}
+      {!doc?.own && game().scripts && !game().plays && <PlayScripts />}
       {game().plays && <><button type="button" className="fr-go" onClick={() => { useEditor.getState().setEditing(false); host().play(); }}
         {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}><Icon name="play" size={14} /> Play</button>
       <PlayMore /></>}

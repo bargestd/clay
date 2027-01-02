@@ -22,6 +22,7 @@ export type AnimalRequest =
   | { type: 'corners'; v: Float32Array }
   | { type: 'ground' }
   | TouchAsk
+  | { type: 'areas'; data: Float64Array }
   | { type: 'freeze'; on: boolean }
   | { type: 'frame'; buf: ArrayBuffer };
-export type AnimalReply = { type: 'frame'; buf: ArrayBuffer; ms: number } | { type: 'error'; message: string };
+export type AnimalReply = { type: 'frame'; buf: ArrayBuffer; ms: number } | { type: 'came'; v: Float32Array } | { type: 'error'; message: string };

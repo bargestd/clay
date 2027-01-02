@@ -24,6 +24,8 @@ pub struct World {
     lists: Vec<Vec<f32>>, tack: Vec<Vec<f32>>, bones: Vec<f32>, people: Riders, clock: f32, hold: i32, order: Vec<(f32, u32)>, out: Vec<f32>, freeze: bool,
     /// what their feet mark the ground with (touch.rs; nothing until a window is set)
     touch: accra_touch::Writer,
+    /// the areas that notice animals, looked at ten times a second (none: nothing), and who came and went: the area, 1 in or 0 out, the animal's id
+    areas: accra_areas::Areas, area_t: f32, came: Vec<f32>,
 }
 static mut W: Option<World> = None;
 static mut F: Vec<f64> = Vec::new();
@@ -53,6 +55,11 @@ fn w() -> &'static mut World { unsafe { W.as_mut().unwrap() } }
 #[no_mangle] pub extern "C" fn remove(id: u32) { let w = w(); if let Some(k) = w.all.iter().position(|a| a.id == id) { w.all.swap_remove(k); w.near.clear(); for a in &mut w.all { a.known = false; } w.walk = 0; } }
 #[no_mangle] pub extern "C" fn corners(n: usize) { let w = w(); for q in f32s()[..n * 3].chunks_exact(3) { w.ground.put(q[0] as i32, q[1] as i32, q[2]); } }
 #[no_mangle] pub extern "C" fn ground_changed() { w().ground.forget(); }
+/// the areas that notice animals (accra-areas Areas::set, in the f64 room)
+#[no_mangle] pub extern "C" fn areas(n: usize) { let w = w(); w.areas.set(&f64s()[..n]); w.area_t = 0.0; }
+/// who came into one and went out of one in the last frame: how many floats, three each
+#[no_mangle] pub extern "C" fn came() -> *const f32 { w().came.as_ptr() }
+#[no_mangle] pub extern "C" fn came_len() -> usize { w().came.len() }
 /// tools: every animal in the pose it has, not moving on
 #[no_mangle] pub extern "C" fn freeze(on: u32) { w().freeze = on != 0; }
 /// a frame. In the f64 room: the eye (x, y, z), dt, pixels a metre at a metre, the origin (x, z); then the view-projection
@@ -70,7 +77,7 @@ fn planes(m: &[f32; 16]) -> [[f32; 4]; 5] {
 impl World {
     pub fn new(cap: usize, reach: f32, bias: f32, x0: f64, z0: f64) -> World {
         World { models: vec![], all: vec![], near: Vec::with_capacity(cap * 4), walk: 0, ground: Ground::new(x0, z0), cap, reach, now_reach: reach, bias, lists: vec![], tack: vec![],
-            bones: Vec::with_capacity(cap * NB * 12), people: Riders::new(), clock: 0.0, hold: -1, order: Vec::with_capacity(cap * 4), out: Vec::new(), freeze: false, touch: accra_touch::Writer::new(accra_touch::BY_ANIMALS) }
+            bones: Vec::with_capacity(cap * NB * 12), people: Riders::new(), clock: 0.0, hold: -1, order: Vec::with_capacity(cap * 4), out: Vec::new(), freeze: false, touch: accra_touch::Writer::new(accra_touch::BY_ANIMALS), areas: Default::default(), area_t: 0.0, came: vec![] }
     }
     /// who has come near and who has gone: a share of the placements a frame, all of them within about a second
     fn gather(&mut self, eye: [f64; 3]) {
@@ -122,7 +129,13 @@ impl World {
                 if self.touch.on() && a.handler { touch::handler(&mut self.touch, m, &a.b, &d, led, a.pair.handler, a.id); }
             }
         }
-        self.reply();
+        self.look(dt); self.reply();
+    }
+    /// those near enough to be moved stand where they are; the rest are where they were put
+    fn look(&mut self, dt: f32) {
+        self.came.clear(); if self.areas.is_empty() { return; } self.area_t += dt; if self.area_t < 0.1 { return; } self.area_t = 0.0;
+        for &k in &self.near { let a = &self.all[k as usize]; if a.b.placed { self.areas.mark(a.b.x, (a.b.y + a.altitude()) as f64, a.b.z, accra_areas::ANIMALS, a.id); } }
+        let came = &mut self.came; self.areas.told(|area, inside, id| came.extend_from_slice(&[area as f32, inside as u32 as f32, id as f32]));
     }
     fn time(&mut self, dt: f32) -> f32 { if !self.freeze { self.clock = (self.clock + dt) % 4096.0; } self.clock }
     /// words: animals drawn, near, all, the reach now, corners asked for, lists, the clock; the lists' counts; the people's

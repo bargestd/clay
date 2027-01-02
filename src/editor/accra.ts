@@ -97,11 +97,15 @@ export const teardown = { on: false };
 let panes: Readonly<Record<string, (e: EntityBase) => Items>> = {};
 export function setPanes(p: Readonly<Record<string, (e: EntityBase) => Items>>): void { panes = p; }
 
+/** more on every row's pane, whatever the row is (its scripts: src/editor/scripts/panel.tsx), set before the modules are registered */
+let more: (e: EntityBase) => Items = () => [];
+export function setMore(f: (e: EntityBase) => Items): void { more = f; }
+
 export function registerAccra(m: AccraModule): void {
   if (modules.includes(m)) return;
   // (its pane, from src/editor/panels by its id, is the Inspector's Properties component)
   m.panel ??= panes[m.id];
-  if (m.panel && !m.PropertiesComponent) m.PropertiesComponent = panelProps(m.panel.bind(m));
+  if (m.panel && !m.PropertiesComponent) { const own = m.panel.bind(m), also = more; m.PropertiesComponent = panelProps((e) => [...own(e), ...also(e)]); }
   modules.push(m);
   registry.register(m);
 }

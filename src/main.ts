@@ -2107,7 +2107,7 @@ async function main(): Promise<void> {
       sun: () => (lighting?.sun ?? sky.sun).position, street: () => life?.kit?.ppl?.look ?? null });
     pickHide.push(a.group);
     await a.placements();
-    animals = api.animals = a;
+    animals = api.animals = a; game?.kit.setAnimals(a);
     if (touchers) a.touch((post) => touchers.add('animals', post));
   }).catch((e: unknown) => console.error('animals', e));
   /** the trains' clock moved on or back from the scene's (s), for the look checks: a train put at a crossing
@@ -2266,6 +2266,15 @@ async function main(): Promise<void> {
     gameCamera: { get: () => (game?.running ? game.view : null), set: (v) => game?.setView(v), on: (f) => game?.onView(f) ?? (() => {}) },
     play, game: () => game,
   };
+  // the game's own scripts (src/script/city.ts), from the start of a game to its end. Where there are none nothing of them is fetched or
+  // called. With the editor here it runs them itself, so that its console hears them (src/editor/scripts/play.ts)
+  let scripts: { frame(dt: number): void } | null = null;
+  if (game && !withEditor && q.placedAssets > 0) void worldLoaded.then(async () => {
+    if (!worldEdits.data.hooks && !worldEdits.data.assets?.some((p) => p.scripts?.length)) return;
+    const { cityScripts } = await import('./script/city');
+    scripts = cityScripts({ game, placed: await assets(), lights: gameLights, lamps: localLights, camera, ground: (x, y) => terrain.heightAt(x, y), side: frame.chunk, things: () => worldEdits.data.assets ?? [], hour: seaHour,
+      areas: () => (worldEdits.data.triggers ?? []).filter((a) => !a.hidden), rain: () => getParam('world.rain'), world: { data: () => worldEdits.data, sounds: ambience, texts: labels, ...(q.fx > 0 && { fx: fxOf }) } });
+  }).catch((e: unknown) => console.error('scripts', e));
   // (not in the game that ships: __EDITOR__, vite.config.ts)
   if (withEditor) {
     ready.then(() => Promise.all([import('./editor/boot'), import('../games/accra/editor')])).then(([m, g]) => m.boot(editorHost, api, g.accra, opensEditing)).catch((e: unknown) => console.error('editor', e))
@@ -2406,6 +2415,7 @@ async function main(): Promise<void> {
     // the night light around the camera: a strip a frame while it moves, nothing by day
     if (nightWin && shared.uNight.value > 0) nightWin.update(p.x, -p.z);
     // placed assets: which blocks' batches are in range, every eighth frame (one distance a batch, after 25 m of travel)
+    scripts?.frame(dt);
     if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
     // (the sea life: while the camera is in the water, the sea's or a body's, or low over a sea that is seen through (Quality.surf),
     // a few comparisons and its clock a frame; the place worker asked when it has moved or turned)

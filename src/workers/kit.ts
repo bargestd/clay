@@ -47,6 +47,10 @@ export class Kit {
     /** nothing solid is wanted round the player: they are off the city's ground, out at sea or past its edge */
     private readonly bare: () => boolean) {}
 
+  /** what the page's scripts wait for; null: nothing, and nothing is told */
+  private scripts: { events: Set<string>; areas: boolean } | null = null;
+  happened(name: string, c: Float32Array, o: number): void { if (this.scripts?.events.has(name)) this.post({ type: 'kit', op: 'happened', event: name, a: Array.from(c.subarray(o + 1, o + 8)) }); }
+
   take(m: KitRequest, out: Float32Array | null): void {
     const g = this.g;
     switch (m.op) {
@@ -72,6 +76,8 @@ export class Kit {
       case 'shapes': this.shapes = m.on ? { reach: m.reach, kinds: m.kinds, cap: m.cap } : null; this.shapeT = 1; break;
       case 'areas': this.areaNames = m.names; this.areas.set(m.data); break;
       case 'tables': setTables(m.tables); break;
+      case 'animal': this.graphs.fire(m.inside ? 'areaEntered' : 'areaLeft', m.name, -1, -1, 0, m.animal); if (__EDITOR__ || this.scripts?.areas) this.post({ type: 'kit', op: 'area', name: m.name, inside: m.inside, player: false, person: -1, vehicle: -1, animal: m.animal, kind: m.kind }); break;
+      case 'listen': this.scripts = m.events.length || m.areas ? { events: new Set(m.events), areas: m.areas } : null; break;
       case 'button': this.graphs.fire('button', `${m.screen}:${m.button}`); break;
       case 'vars': this.post({ type: 'kit', op: 'vars', id: m.id, vars: this.vars(false) }); break;
       case 'setVar': this.set(m.graph, m.name, m.value); break;
@@ -246,8 +252,8 @@ export class Kit {
         const a = new Float32Array(memory.buffer, this.areas.said_ptr(), n * SAY).slice();
         for (let k = 0; k < n; k++) {
           const o = k * SAY, name = this.areaNames[a[o]], inside = a[o + 1] === 1;
-          this.graphs.fire(inside ? 'areaEntered' : 'areaLeft', name, a[o + 3], a[o + 2], a[o + 4]);
-          if (__EDITOR__) this.post({ type: 'kit', op: 'area', name, inside, player: a[o + 4] === 1 });
+          this.graphs.fire(inside ? 'areaEntered' : 'areaLeft', name, a[o + 3], a[o + 2], a[o + 4], -1);
+          if (__EDITOR__ || this.scripts?.areas) this.post({ type: 'kit', op: 'area', name, inside, player: a[o + 4] === 1, person: a[o + 3], vehicle: a[o + 2] });
         }
       }
     }

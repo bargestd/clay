@@ -13,3 +13,5 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # (what their feet mark the sand with: src/touch.rs)
 accra-touch = { path = "../accra-touch" }
+# (the areas that notice them: src/lib.rs came)
+accra-areas = { path = "../accra-areas" }

@@ -8,6 +8,7 @@ import { ShapesDebug } from './Shapes';
 import { TablesDoc } from './Tables';
 import { PluginsDoc } from '../plugins/Plugins';
 import { ScriptsDoc } from '../scripts/Scripts';
+import { withGame } from '../scripts/play';
 import { startUnsaved, UnsavedWindows } from '../unsaved';
 
 let made = false;
@@ -17,6 +18,7 @@ export function startEngineUi(): void {
   addDebugSection({ order: 5, title: 'Physics shapes', Component: ShapesDebug });
   registerPlayMenu();
   startUnsaved();
+  withGame();
   // (the editor opened over a game being played: the mouse is let go of)
   useEditor.subscribe((n, o) => { if (n.editing && !o.editing && document.pointerLockElement) document.exitPointerLock(); });
 }

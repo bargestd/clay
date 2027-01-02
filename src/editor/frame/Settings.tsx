@@ -129,6 +129,9 @@ function useCodePage(): Group[] {
           <span className="fr-own"><button type="button" className="fr-bt" onClick={() => file.current?.click()}>Bring one in…</button><button type="button" className="fr-bt" onClick={() => giveScheme(now)}>Save as a file</button>{own && <button type="button" className="fr-bt" onClick={() => dropScheme(now.name)}>Take it out</button>}
             <input ref={file} type="file" accept=".icls,.json,.xml" hidden aria-label="A colour scheme’s file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) bringScheme(f).then((n) => say(`${n} is brought in`), (x: Error) => say(x.message)); }} /></span></div> },
     ] },
+    { title: 'Files', rows: [
+      { name: 'Icons in colour', note: 'Off: the files’ icons are in the colour of the text beside them', back: s.icons === CODE_DEFAULTS.icons ? undefined : () => setCode({ icons: CODE_DEFAULTS.icons }), at: <Switch name="Icons in colour" value={s.icons === 'colour'} onChange={(on) => setCode({ icons: on ? 'colour' : 'plain' })} /> },
+    ] },
     { title: 'Letters', rows: [
       { name: 'Size', back: s.size === CODE_DEFAULTS.size ? undefined : () => setCode({ size: CODE_DEFAULTS.size }), at: <span className="fr-rng"><input type="range" aria-label="Size of the code’s letters" min={9} max={28} step={1} value={s.size} onChange={(e) => setCode({ size: Number(e.target.value) })} /><b>{s.size} px</b></span> },
       { name: 'Joined signs', note: '=> and !== as one sign, where the letters have them. JetBrains Mono is used if it is on this computer', back: s.joined ? undefined : () => setCode({ joined: true }), at: <Switch name="Joined signs" value={s.joined} onChange={(joined) => setCode({ joined })} /> },

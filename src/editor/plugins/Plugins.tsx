@@ -11,7 +11,7 @@ import { layoutOf } from '../frame/dock';
 import { bringFront, useDoc } from '../frame/docs';
 import { Code } from '../code/Code';
 import { SchemePick } from '../code/SchemePick';
-import { Guide, useText, useWrites } from '../scripts/Scripts';
+import { Guide, Reference, useText, useWrites } from '../scripts/Scripts';
 import { button, buttons, custom, note, row, section, type Items } from '../ui/panel/items';
 import { Panel } from '../ui/panel/Panel';
 import { makeKit } from '../ui/dockFloat';
@@ -87,7 +87,7 @@ function Doc({ front }: { front: boolean }) {
         <button type="button" className="fr-ib" aria-label="Add a plugin from its files" title="Add a plugin from its files" onClick={() => files.current?.click()}><Icon name="load" size={15} /></button>
         <button type="button" className="fr-ib" aria-label="A new plugin" title="A new plugin" onClick={() => setNaming(!naming)}><Icon name="plus" size={15} /></button></> : undefined }}
       tabs={{ about: { title: 'About', icon: 'fr.plug', node: e ? <Panel key={e.id} items={about(e, writes)} body reorder={false} /> : <p className="hint">Pick a plugin in the list.</p> },
-        guide: { title: 'Guide', icon: 'credits', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'tables', node: <pre className="sc-ref su-thin">{ref}</pre> } }}
+        guide: { title: 'Guide', icon: 'sc.guide', node: <Guide text={guide} /> }, reference: { title: 'Reference', icon: 'tables', node: <Reference text={ref} /> } }}
       view={<main className="viewport-host en-view sc-view">
         {t ? <Code path={`plugins/${f}`} text={t.text} still={!writes} type={(x) => type(f, x)} bad={s.part === 'main.js' ? wrong : []} foot={<SchemePick />} />
           : <p className="en-empty">{s.note || (s.id ? '' : 'A plugin adds tools and panels to the editor. Make one with + in the list, or add one from its files; the guide is on the right.')}</p>}

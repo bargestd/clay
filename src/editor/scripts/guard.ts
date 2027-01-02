@@ -1,5 +1,5 @@
 // A loop that never ends, stopped (src/script/limit.ts): in the editor a script is brought in with a count in each of its loops, in JavaScript in
-// its text and in Rust in what it was built to (wasm/clay-guard, which clay-host runs for an exported game: one of each, so what is tried here is
+// its text and in Rust, Zig or C++ in what it was built to (wasm/clay-guard, which clay-host runs for an exported game: one of each, so what is tried here is
 // what is played there). What is on the disk is as it was written.
 // The files a script takes in (import './ease.js') come the same way, so one that is changed is taken up by those that use it.
 import { bring, FILE, readScript } from '../../script/files';
@@ -41,13 +41,21 @@ bring.js = async (file, url) => {
   } finally { if (at) URL.revokeObjectURL(at); }
 };
 
-// ---- in Rust
-bring.rust = async (b) => {
+// ---- what is built
+let lineAt: ((section: Uint8Array, place: number) => number) | null = null;
+bring.built = async (b) => {
   try {
-    const to = (await counter()).guard(new Uint8Array(b)) as Uint8Array<ArrayBuffer> | undefined;
+    const g = await counter(), to = g.guard(new Uint8Array(b)) as Uint8Array<ArrayBuffer> | undefined;
+    lineAt = g.lineAt;
     if (to) return to;
-  } catch (e) { console.warn('the loops of a script in Rust are not watched', e); }
+  } catch (e) { console.warn('the loops of a script that is built are not watched', e); }
   return b;
+};
+/** where in the module it was is what the browser says (`wasm-function[12]:0x1a3`), the innermost first: the first that is a line of the script's */
+bring.line = (m, stack) => {
+  const s = WebAssembly.Module.customSections(m, 'clay.lines')[0];
+  if (s && lineAt) for (const [, at] of stack.matchAll(/wasm-function\[\d+\]:(0x[0-9a-f]+)/g)) { const l = lineAt(new Uint8Array(s), Number(at)); if (l) return l; }
+  return 0;
 };
 
 /** a file is another than it was: it, and all that take it in, are to be read again */

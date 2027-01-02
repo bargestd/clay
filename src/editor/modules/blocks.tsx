@@ -548,7 +548,7 @@ function blockMenu(ctx: MenuContext): MenuSection[] | null {
   // picking
   if (!picked) {
     items.push(menuAction({ id: 'block.select', label: 'Select block', icon: 'blocks', run: () => { clickBlock(key, false, false); said(`${what} selected`); } }));
-    if (s.blocks.length) items.push(menuAction({ id: 'block.select.add', label: `Add to the selected blocks (${s.blocks.length})`, run: () => clickBlock(key, false, true) }));
+    if (s.blocks.length) items.push(menuAction({ id: 'block.select.add', label: `Add to the selected blocks (${s.blocks.length})`, icon: 'mn.add', run: () => clickBlock(key, false, true) }));
   } else {
     items.push(menuAction({ id: 'block.deselect', label: s.blocks.length > 1 ? 'Take out of the selected blocks' : 'Deselect block', run: () => s.setBlocks(s.blocks.filter((k) => k !== key)) }));
   }
@@ -556,10 +556,10 @@ function blockMenu(ctx: MenuContext): MenuSection[] | null {
   if (!isolated) {
     items.push(menuAction({ id: 'block.isolate', label: iso.length ? 'Isolate this block instead' : 'Isolate block', icon: 'isolate', disabled: locked,
       run: () => { isolateFromView([key]); said(`${what} isolated`); } }));
-    if (iso.length) items.push(menuAction({ id: 'block.isolate.add', label: `Isolate it too (with ${iso.length === 1 ? 'the isolated block' : `the ${iso.length} isolated`})`, disabled: locked,
+    if (iso.length) items.push(menuAction({ id: 'block.isolate.add', label: `Isolate it too (with ${iso.length === 1 ? 'the isolated block' : `the ${iso.length} isolated`})`, icon: 'mn.add', disabled: locked,
       run: () => { isolateFromView([...iso, key], false); said(`${what} isolated too`); } }));
   } else if (iso.length > 1) {
-    items.push(menuAction({ id: 'block.unisolate', label: 'Stop isolating this block', run: () => isolateFromView(iso.filter((k) => k !== key), false) }));
+    items.push(menuAction({ id: 'block.unisolate', label: 'Stop isolating this block', icon: 'mn.take', run: () => isolateFromView(iso.filter((k) => k !== key), false) }));
   }
   const free = s.blocks.filter((k) => !isLocked(k));
   if (picked && free.length > 1 && !(free.length === iso.length && free.every((k) => iso.includes(k)))) {

@@ -132,6 +132,10 @@ export class Ambience {
     this.file();
   }
 
+  /** the placed sounds as scripts have them (src/script/kinds.ts), by their ids: how loud, 0 not at all; null: as they were placed */
+  play(now: ReadonlyMap<string, number> | null): void { this.scripted = now; }
+  private scripted: ReadonlyMap<string, number> | null = null;
+
   /** the placed sounds and the markets filed by the blocks their reach touches */
   private file(): void {
     const list = this.city ? [...this.placed, ...this.markets] : this.placed;
@@ -214,7 +218,7 @@ export class Ambience {
       const e = this.list[i];
       if (!isAudibleAt(timeOfDay, e.params.timeWindow)) continue;
       const dx = e.x - l.x, dy = e.y - l.y, dz = e.z - l.z, d = Math.hypot(dx, dy, dz);
-      const g = soundGainAt(d, e.params);
+      const g = soundGainAt(d, e.params) * (this.scripted?.get(e.p.id) ?? 1);
       if (g < 0.003) continue;
       // (right of the view is +1; inside the core it comes from all round)
       const side = d > 0.1 ? (dx * l.rx + dz * l.rz) / d : 0;

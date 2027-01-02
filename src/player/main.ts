@@ -69,7 +69,7 @@ async function start(): Promise<void> {
   cam.set(file.start ?? cam.viewOf(0, 0, 20, 25, 60));
 
   // (things are drawn by code of their own, fetched where there are any, or a script to move them)
-  const things = (world.assets ?? []).filter((p) => !p.zone), scripts = things.some((p) => p.scripts?.length) || !!ground.scripts;
+  const things = (world.assets ?? []).filter((p) => !p.zone), scripts = things.some((p) => p.scripts?.length) || !!ground.scripts || !!world.hooks;
   const { PlacedAssets, registerAssetFiles, nameOfAsset } = await import('../render/placedAssets');
   registerAssetFiles(world.assetFiles ?? []); step();
   const placed = q.placedAssets > 0 ? new PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, true, q.kitTex, false, q.assetLods) : null;
@@ -80,6 +80,7 @@ async function start(): Promise<void> {
     limitLoops(10);
     const named: AssetPlace[] = things.map((p) => ({ ...p, name: p.name ?? nameOfAsset(p.asset) }));
     run = new Run(stageOn({ placed, lights: w.lights, lamps: w.lamps, camera, ground: (x, y) => terrain.heightAt(x, y), side: frame.chunk, things: () => named, floor: () => ground, hour: w.hour,
+      areas: () => (world.triggers ?? []).filter((a) => !a.hidden), world: { data: () => world },
       say, bad: (f, on, e) => console.error(`the script ${f} on ${on} stopped${placeOf(e) ? `, at line ${placeOf(e)!.line}` : ''}:`, e) }));
     await run.sync();
   }

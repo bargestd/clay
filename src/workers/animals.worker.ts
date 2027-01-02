@@ -9,7 +9,7 @@ interface Wasm extends TouchKernel {
   doubles(n: number): number; floats(n: number): number;
   start(cap: number, reach: number, bias: number, x0: number, z0: number): void; model(kind: number, nb: number): void;
   ride(): void; people(n: number): void; hold(l: number): void; add(n: number): void; remove(id: number): void; corners(n: number): void; ground_changed(): void; freeze(on: number): void;
-  frame(): number; frame_len(): number;
+  frame(): number; frame_len(): number; areas(n: number): void; came(): number; came_len(): number;
 }
 const ready = fetch(new URL('../wasm/animals/accra_animals.wasm', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => WebAssembly.instantiate(b, {})).then((m) => m.instance.exports as unknown as Wasm);
 /** the marks their feet leave, for the shore's worker (Quality.shorePrints) */
@@ -31,6 +31,7 @@ self.onmessage = (ev: MessageEvent<AnimalRequest>) => {
       case 'corners': { const p = w.floats(m.v.length); new Float32Array(w.memory.buffer, p, m.v.length).set(m.v); w.corners(m.v.length / 3); break; }
       case 'ground': w.ground_changed(); break;
       case 'touch': touch.set(m, w); break;
+      case 'areas': { const p = w.doubles(m.data.length); new Float64Array(w.memory.buffer, p, m.data.length).set(m.data); w.areas(m.data.length); break; }
       case 'freeze': w.freeze(m.on ? 1 : 0); break;
       case 'frame': {
         const t0 = performance.now(), d = new Float64Array(m.buf, 0, IN), f = new Float32Array(m.buf), ox = d[5], oz = d[6];
@@ -41,6 +42,7 @@ self.onmessage = (ev: MessageEvent<AnimalRequest>) => {
         d[0] = ox; d[1] = oz;
         post({ type: 'frame', buf: m.buf, ms: performance.now() - t0 }, [m.buf]);
         touch.send(w, w.memory);
+        const k = w.came_len(); if (k) post({ type: 'came', v: new Float32Array(w.memory.buffer, w.came(), k).slice() });
         break;
       }
     }

@@ -193,7 +193,7 @@ export class Animals {
       }).catch((e: unknown) => console.error('horse riders:', e));
     }
     void this.ready.then(() => { const out = ids.filter((id) => this.recs.has(id)).map((id) => this.record(id, this.recs.get(id)!)).filter((x) => !!x); this.tell({ type: 'add', recs: out }); }).catch((e: unknown) => console.error('animals:', e));
-    return { ids, remove: () => { for (const id of ids) this.recs.delete(id); void this.ready!.then(() => this.tell({ type: 'remove', ids })); } };
+    return { ids, remove: () => { for (const id of ids) { if (this.watched?.data.length) this.gone.set(id, this.recs.get(id)?.kind ?? ''); this.recs.delete(id); } void this.ready!.then(() => this.tell({ type: 'remove', ids })); } };
   }
   private record(id: number, r: AnimalRecord): Float64Array | null {
     const p = this.pack!, say = (s: string) => { if (!this.warned.has(s)) { this.warned.add(s); console.warn(`animals: ${s}`); } };
@@ -212,6 +212,17 @@ export class Animals {
   touch(join: (post: (m: TouchAsk, t: Transferable[]) => void) => void): void {
     this.touchers = join;
     if (this.worker) join((m, t) => this.tell(m, t));
+  }
+
+  /** the areas that notice animals (src/game/kit/areas.ts packAreas; the worker looks ten times a second, at those near enough to be moved), and
+   *  who is told: an area's number, in or out, the animal's. None: nothing is looked at */
+  private watched: { data: Float64Array; f: (area: number, inside: boolean, animal: number, kind: string) => void } | null = null;
+  /** what those were that were taken away since anybody was last told */
+  private readonly gone = new Map<number, string>();
+  areas(data: Float64Array, f: (area: number, inside: boolean, animal: number, kind: string) => void): void {
+    if (!data.length && !this.watched) return;
+    this.watched = { data, f };
+    if (this.worker) this.tell({ type: 'areas', data });
   }
 
   private tell(m: AnimalRequest, t: Transferable[] = []): void { this.worker!.postMessage(m, t); }
@@ -270,6 +281,7 @@ export class Animals {
       const m = pack.models[n]; return { kind: m.kindId, nb: m.head.length, f: Float32Array.from([...m.head.flatMap((h, i) => [...h, ...m.tail[i]]), m.belly, Math.max(...m.size), Math.min(...Object.values(m.layers)), ...m.parent]), ...(m.ride ? { ride: Float32Array.from([...m.ride.seat, ...m.ride.lead]) } : {}) };
     }) });
     this.touchers?.((m, t) => this.tell(m, t));
+    if (this.watched) this.tell({ type: 'areas', data: this.watched.data });
     this.buf = new ArrayBuffer(Math.ceil(wordsFor(cap, this.names.length) / 2) * 8);
     this.o.scene.add(this.group, this.warmGroup);
     this.warm = warmPrograms(this.warmGroup, mats.map((m, n) => { const [g] = geometry({ ...pack.models[this.names[0]].levels[3], ni: 3 }, 1); g.instanceCount = 1; const x = new THREE.Mesh(g, m); x.name = `animal_${n}`; x.receiveShadow = true; x.layers.set(this.o.layer); return x; }).concat(cast ? [(() => { const [g] = geometry({ ...pack.models[this.names[0]].levels[3], ni: 3 }, 1); g.instanceCount = 1; const x = new THREE.Mesh(g, cast); x.name = 'animal_shade'; x.layers.set(this.o.layer); return x as unknown as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>; })()] : []));
@@ -283,6 +295,7 @@ export class Animals {
   freeze(on: boolean): void { void this.ready?.then(() => this.tell({ type: 'freeze', on })); }
 
   private heard(r: AnimalReply): void {
+    if (r.type === 'came') { for (let k = 0; k < r.v.length; k += 3) { const id = r.v[k + 2], kind = this.recs.get(id)?.kind ?? this.gone.get(id) ?? ''; this.watched?.f(r.v[k], r.v[k + 1] === 1, id, kind); } this.gone.clear(); return; }
     if (r.type === 'error') { console.error('animals worker:', r.message); this.enabled = false; this.group.visible = false; return; }
     const f = new Float32Array(r.buf), d = new Float64Array(r.buf, 0, 2), h = OUT_AT, st = this.st;
     st.drawn = f[h]; st.near = f[h + 1]; st.all = f[h + 2]; st.reach = f[h + 3]; st.ms = r.ms; st.frames++; st.tris = st.draws = 0; st.levels.fill(0);

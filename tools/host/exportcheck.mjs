@@ -46,8 +46,9 @@ try {
   // something in it: a thing that turns, one of the library's, a light, its own hour and floor; and what a game must not have
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8')), thing = (id, asset, x, y, o) => ({ id, asset, x, y, dz: 0, turn: 0, scale: [1, 1, 1], ...o });
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, settings: { ...w.settings, sky: { time: 0.66 }, floor: { colour: '#4a6a4a' } },
-    assets: [thing('one', 'proc/parasol', 0, 0, { name: 'One', scripts: [{ file: 'spin.js' }] }), thing('two', 'proc/boulder', 6, 0)] }));
+    assets: [thing('one', 'proc/parasol', 0, 0, { name: 'One', scripts: [{ file: 'spin.js' }] }), thing('two', 'proc/boulder', 6, 0)], hooks: { game: { on: [{ file: 'rules.js', name: 'rules' }] } } }));
   for (const d of ['scripts', 'plugins/ama.row', 'assets']) await mkdir(join(P, d), { recursive: true });
+  await writeFile(join(P, 'scripts/rules.js'), "import { onGame } from 'clay/script';\n\nexport const rules = onGame({ start() { this.world.send('go'); } });\n");
   await writeFile(join(P, 'scripts/spin.js'), "import { Script } from 'clay/script';\n\nexport default class Spin extends Script {\n  update(dt) { this.thing.turn += 90 * dt; }\n}\n");
   await writeFile(join(P, 'plugins/ama.row/main.js'), 'secret'); await writeFile(join(P, 'assets/unused.glb'), 'unused');
 
@@ -67,7 +68,7 @@ try {
   await page.getByRole('button', { name: 'Export for Web' }).click(); const made = page.getByText(/files, .* MB, in /);
   await made.waitFor().catch(() => {}); await shot(page, '3-builds'); check(await made.count() === 1, `exported: ${await made.innerText().catch(() => '')}`);
   const at = join(P, 'builds/web'), l = await files(at);
-  check(l.filter((f) => f.startsWith('project/')).join() === 'project/clay.project.json,project/scripts/spin.js,project/world.json' && !l.some((f) => /plugin|unused|people|backup/.test(f)), `the project's own files in it are what a game needs, of ${l.length}`);
+  check(l.filter((f) => f.startsWith('project/')).join() === 'project/clay.project.json,project/scripts/rules.js,project/scripts/spin.js,project/world.json' && !l.some((f) => /plugin|unused|people|backup/.test(f)), `the project's own files in it are what a game needs, of ${l.length}`);
   let code = ''; for (const f of l.filter((f) => f.endsWith('.js'))) code += await readFile(join(at, f), 'utf8');
   check(!/fr-top|MenuSection|react\.|__projects/.test(code), 'nothing of the editor is in its code');
   if (process.platform === 'darwin') {
@@ -95,7 +96,7 @@ try {
   const g = await (await browser.newContext({ viewport: { width: 1360, height: 820 } })).newPage(), wrong = [], t0 = Date.now();
   g.on('pageerror', (e) => wrong.push(e.message)); g.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) wrong.push(m.text()); });
   await g.goto(`http://127.0.0.1:${web.address().port}/games/mine/`);
-  check(await until(() => g.evaluate(() => window.__clay?.scripts() === 1)), `it starts, with its script (${Date.now() - t0} ms)`);
+  check(await until(() => g.evaluate(() => window.__clay?.scripts() === 2)), `it starts, with its scripts, one on a thing and one on the whole game (${Date.now() - t0} ms)`);
   check(await until(async () => !(await g.locator('#loading').count())), 'the loading screen goes');
   const icon = await g.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return [m.name, m.display, (await fetch(document.querySelector('link[rel=icon]').href)).status, (await fetch(m.icons[0].src)).status].join(); });
   check(icon === 'My <game>,fullscreen,200,200', `its icon, and what a Home Screen needs (${icon})`);

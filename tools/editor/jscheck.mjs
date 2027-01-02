@@ -23,7 +23,7 @@ try {
   await writeFile(join(P, 'assets/flag.glb'), glb());
   const w = JSON.parse(await readFile(join(P, 'world.json'), 'utf8'));
   await writeFile(join(P, 'world.json'), JSON.stringify({ ...w, assetFiles: [{ id: 'imported/flag', name: 'flag', file: 'flag.glb', bytes: 300 }], assets: [thing('one', 'One', 0, 0), thing('two', 'Two', 60, 0), thing('p1', 'Point', 4, 0), thing('p2', 'Point', 4, 4), thing('p3', 'Point', 0, 0), thing('stall', 'Stall', 0, 40), ...[1, 2, 3].map((i) => thing(`c${i}`, 'Crate', -40, i * 5))] }));
-  host = spawn(join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  host = spawn(process.env.CLAY_HOST ?? join(ROOT, 'wasm/target/native/clay-host'), ['--port=0', `--key=${KEY}`, `--page=${process.env.CLAY_PAGE ?? join(ROOT, 'dist-editor')}`, `--root=${tmp}`, `--home=${join(tmp, 'home')}`], { stdio: ['ignore', 'pipe', 'inherit'] });
   const base = await new Promise((ok, no) => { host.on('error', no); host.stdout.on('data', (d) => { const m = /http:\/\/localhost:\d+/.exec(d); if (m) ok(m[0]); }); });
   browser = await chromium.launch({ channel: 'chromium', headless: !('headed' in args), args: ['--use-angle=metal', '--enable-gpu', '--mute-audio'] });
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: args.shots ? 1.5 : 1 })).newPage(), errors = []; page.setDefaultTimeout(9000); page.on('pageerror', (e) => errors.push(e.message));

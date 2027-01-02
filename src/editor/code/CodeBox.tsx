@@ -1,5 +1,6 @@
 // The box code is written in (docs/research/script-editor): CodeMirror drawn in a colour scheme of WebStorm's (./scheme.ts), with its keys
 // (./keys.ts), and TypeScript's language server behind it (./help.ts). Fetched when the first one opens; ./Code.tsx is what windows use.
+import { actIcon } from './actIcons';
 import { closeBrackets, closeBracketsKeymap, completionStatus } from '@codemirror/autocomplete';
 import { cpp } from '@codemirror/lang-cpp';
 import { javascript } from '@codemirror/lang-javascript';
@@ -11,24 +12,31 @@ import { highlightSelectionMatches, searchKeymap, searchPanelOpen } from '@codem
 import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { drawn } from '../frame/drawn';
+import { menuAt } from '../ui/dockFloat';
 import type { CodeProps } from './Code';
 import { findBar, shutFind } from './Find';
 import { changesOf, editsOf, fixes, fixOf, helpOn, madeAt, offOf, outline, plainHelp, posOf, renameable, renamed, showFaults, shutTip, takes, tidied, usedAt, type Place, type Sym } from './help';
 import { live, showLive } from './live';
-import { ACTS, keyShown, keysOn, type Asked } from './keys';
+import { ACTS, keyShown, keysOn, MAC, type Asked } from './keys';
 import { schemeNow, useCodeSet } from './prefs';
 import type { Lang } from './scheme';
 import { helps, hold, paths, put, textOf, type Edits } from './talk';
+import { leads, links } from './link';
 import { themeOf } from './theme';
+import { ZIG } from './zig';
+import { turned, WAYS, type Way } from './words';
 import './code.css';
 
-const langOf = (f: string): Lang | null => (/\.(js|mjs|ts)$/.test(f) ? 'js' : /\.rs$/.test(f) ? 'rust' : /\.(cpp|cc|h|hpp)$/.test(f) ? 'cpp' : /\.json$/.test(f) ? 'json' : null);
-const parserOf = (l: Lang | null): Extension => (l === 'js' ? javascript({ typescript: false }) : l === 'rust' ? rust() : l === 'cpp' ? cpp() : l === 'json' ? json() : []);
+const langOf = (f: string): Lang | null => (/\.(js|mjs|ts)$/.test(f) ? 'js' : /\.(rs|zig)$/.test(f) ? 'rust' : /\.(cpp|cc|h|hpp)$/.test(f) ? 'cpp' : /\.json$/.test(f) ? 'json' : null);
+/** (Zig is drawn in Rust's colours: no scheme of WebStorm's has its own) */
+const parserOf = (l: Lang | null, f: string): Extension => (f.endsWith('.zig') ? ZIG : l === 'js' ? javascript({ typescript: false }) : l === 'rust' ? rust() : l === 'cpp' ? cpp() : l === 'json' ? json() : []);
 interface Row { id: string; name: string; sub?: string; key?: string; run(): void }
-interface Box { v: EditorView; p: CodeProps; ask(what: Asked, v: EditorView): void }
-/** what is open now, by its path: a state kept from before is not tied to the window it was in */
-const boxes = new Map<string, Box>(), kept = new Map<string, { state: EditorState; top: number }>();
+interface Box { v: EditorView; p: CodeProps; ask(what: Asked, v: EditorView): void; menu(at: { x: number; y: number }): void }
+/** what is open now, by its view: a state kept from before is not tied to the window it was in */
+const boxes = new WeakMap<EditorView, Box>(), open = new Set<Box>(), kept = new Map<string, { state: EditorState; top: number }>();
 const look = new Compartment(), can = new Compartment(), dent = new Compartment();
 /** files shut against typing, by the lock under the code */
 const locked = new Set<string>();
@@ -57,20 +65,27 @@ function apply(b: Box, path: string, e: Edits | null): number {
 }
 
 function made(path: string, text: string): EditorState {
-  const lang = langOf(path), on = (): Box | undefined => boxes.get(path), set = useCodeSet.getState();
+  const lang = langOf(path), on = (v: EditorView): Box | undefined => boxes.get(v), set = useCodeSet.getState();
   return EditorState.create({ doc: text, extensions: [
     look.of(themeOf(schemeNow(set), lang ?? 'js', set.size, set.joined)), can.of(EditorState.readOnly.of(false)),
     // (over everything: what is asked by a key with the mouse, and Shift twice)
     EditorView.domEventHandlers({
-      mousedown(e, v) { if (!(e.metaKey || e.ctrlKey) || e.button || e.altKey || e.shiftKey || lang !== 'js') return false; const at = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (at === null) return false; e.preventDefault(); v.dispatch({ selection: { anchor: at } }); on()?.ask('made', v); return true; },
+      mousedown(e, v) { if (!leads(e) || e.button || lang !== 'js') return false; const at = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (at === null) return false; e.preventDefault(); v.dispatch({ selection: { anchor: at } }); on(v)?.ask('made', v); return true; },
+      contextmenu(e, v) {
+        const b = on(v), at = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (!b) return false;
+        e.preventDefault();
+        // (what is picked stays picked where the click is on it)
+        if (at !== null && !v.state.selection.ranges.some((r) => !r.empty && at >= r.from && at <= r.to)) v.dispatch({ selection: { anchor: at } });
+        v.focus(); b.menu({ x: e.clientX, y: e.clientY }); return true;
+      },
     }),
     lineNumbers(), highlightActiveLineGutter(), lintGutter(), foldGutter({ openText: '⌄', closedText: '›' }), codeFolding({ placeholderText: '…' }), highlightSpecialChars(), drawSelection({ cursorBlinkRate: 1060 }), dropCursor(),
-    EditorState.allowMultipleSelections.of(true), rectangularSelection(), crosshairCursor(), highlightActiveLine(), dent.of(dentIs(dentOf(text, lang))), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches({ minSelectionLength: 2 }),
-    findBar(), parserOf(lang), lang === 'js' ? [helpOn(path), live()] : plainHelp(),
-    keymap.of(closeBracketsKeymap), keymap.of(searchKeymap.filter((k) => k.key === 'Escape' || k.key === 'F3' || k.key === 'Mod-g')), keysOn((w, v) => on()?.ask(w, v), () => on() ? on()!.v.state.readOnly : true),
+    EditorState.allowMultipleSelections.of(true), EditorView.clickAddsSelectionRange.of((e) => e.altKey), lang === 'js' ? links() : [], rectangularSelection(), crosshairCursor(), highlightActiveLine(), dent.of(dentIs(dentOf(text, lang))), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches({ minSelectionLength: 2 }),
+    findBar(), parserOf(lang, path), lang === 'js' ? [helpOn(path), live()] : plainHelp(),
+    keymap.of(closeBracketsKeymap), keymap.of(searchKeymap.filter((k) => k.key === 'Escape' || k.key === 'F3' || k.key === 'Mod-g')), keysOn((w, v) => on(v)?.ask(w, v), (v) => v.state.readOnly),
     // (Escape goes out of the box only when nothing in it is left to shut)
     keymap.of([{ key: 'Escape', run: (v) => { if (completionStatus(v.state)) return false; if (shutTip(v)) return true; if (searchPanelOpen(v.state)) return shutFind(v); if (v.state.selection.ranges.length > 1 || !v.state.selection.main.empty) { v.dispatch({ selection: { anchor: v.state.selection.main.head } }); return true; } v.contentDOM.blur(); return true; } }]),
-    EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(Transaction.remote))) on()?.p.type(u.state.doc.toString()); }),
+    EditorView.updateListener.of((u) => { if (u.docChanged && !u.transactions.some((t) => t.annotation(Transaction.remote))) on(u.view)?.p.type(u.state.doc.toString()); }),
     EditorView.contentAttributes.of({ 'aria-label': nameOf(path), spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
   ] });
 }
@@ -95,12 +110,32 @@ export default function CodeBox(p: CodeProps) {
     const b = box.current!;
     if (keep) { been.length = beenAt + 1; been.push({ path, from: posOf(b.v.state.doc, b.v.state.selection.main.head), to: posOf(b.v.state.doc, b.v.state.selection.main.head) }, to); beenAt = been.length - 1; }
     if (to.path === path) { const d = b.v.state.doc, a = offOf(d, to.from); b.v.dispatch({ selection: { anchor: a }, effects: EditorView.scrollIntoView(a, { y: 'center' }) }); b.v.focus(); }
-    else if (p.go) { goingTo = to; p.go(to.path, to.from.line + 1); }
+    else if (p.go) { goingTo = to; p.go(to.path, to.from.line + 1); for (const o of open) if (goingTo && o.p.path === to.path) { goingTo = null; o.v.dispatch({ selection: { anchor: offOf(o.v.state.doc, to.from) }, effects: EditorView.scrollIntoView(offOf(o.v.state.doc, to.from), { y: 'center' }) }); o.v.focus(); } }
   };
   const rowsOf = (l: Place[]): Row[] => l.map((x, i) => ({ id: `${x.path} ${x.from.line} ${i}`, name: lineOf(x.path, x.from.line) || nameOf(x.path), sub: `${nameOf(x.path)}:${x.from.line + 1}`, run: () => go(x) }));
   const files = (): Row[] => paths().filter((x) => x !== path && x.split('/')[0] === path.split('/')[0]).map((x) => ({ id: x, name: nameOf(x), sub: 'file', run: () => go({ path: x, from: { line: 0, character: 0 }, to: { line: 0, character: 0 } }) }));
   const acts = (): Row[] => ACTS.filter((x) => !['action', 'everywhere'].includes(x.id) && !((p.still || shutNow) && x.writes)).map((x) => ({ id: x.id, name: x.name, key: keyShown(x), run: () => { const v = box.current!.v; v.focus(); if (x.ask) ask(x.ask, v); else x.run!(v); } }));
   const symbols = async (): Promise<Row[]> => (await outline(path)).map((s: Sym, i) => ({ id: `${i}`, name: `${'  '.repeat(s.deep ?? 0)}${s.name}`, sub: `line ${s.selectionRange.start.line + 1}`, run: () => go({ path, from: s.selectionRange.start, to: s.selectionRange.end }) }));
+  const turn = (w: Way, v: EditorView): void => {
+    const go2 = (arg?: string): void => { void turned(v, w, arg).then((t) => { if (t) said(t); }); };
+    if (w.ask) setPop({ title: w.ask[0], name: w.ask[1], done: go2 }); else go2();
+  };
+  const menu = (at: { x: number; y: number }): void => {
+    const v = box.current!.v, still = v.state.readOnly, none = v.state.selection.ranges.every((r) => r.empty), js = langOf(path) === 'js', cannot = still ? 'It can only be read' : undefined;
+    const act = (id: string, disabled?: string): MenuItem[] => { const x = ACTS.find((a) => a.id === id)!; return [{ id, kind: MENU_ITEM.ACTION, label: x.name, icon: actIcon(id), shortcut: keyShown(x), disabled: disabled ?? (x.writes ? cannot : undefined), run: () => { v.focus(); if (x.ask) ask(x.ask, v); else x.run!(v); } }]; };
+    const key = (k: string): string => (MAC ? `⌘${k}` : `Ctrl+${k}`), own = (id: string, label: string, k: string, run: () => void, disabled?: string): MenuItem => ({ id, kind: MENU_ITEM.ACTION, label, icon: actIcon(id), shortcut: key(k), disabled, run });
+    const sections: MenuSection[] = [
+      { id: 'clip', items: [
+        own('cut', 'Cut', 'X', () => { v.focus(); document.execCommand('cut'); }, cannot ?? (none ? 'Nothing is picked' : undefined)), own('copy', 'Copy', 'C', () => { v.focus(); document.execCommand('copy'); }, none ? 'Nothing is picked' : undefined),
+        own('paste', 'Paste', 'V', () => { v.focus(); navigator.clipboard.readText().then((t) => { if (t) v.dispatch(v.state.replaceSelection(t), { userEvent: 'input.paste', scrollIntoView: true }); }, () => said(`Use ${key('V')}: the browser keeps what was copied to itself`)); }, cannot)] },
+      ...(js ? [{ id: 'code', items: [...act('made'), ...act('usages'), ...act('about'), ...act('fixes')] }] : []),
+      { id: 'change', items: [...(js ? [...act('rename'), ...act('tidy'), ...act('surround')] : []), ...act('comment'),
+        cannot ? { id: 'text', kind: MENU_ITEM.ACTION, label: 'Change the text', icon: actIcon('text'), disabled: cannot, run: () => {} } : { id: 'text', kind: MENU_ITEM.SUBMENU, label: 'Change the text', icon: actIcon('text'), items: [...new Set(WAYS.map((w) => w.group))].map((g): MenuItem => ({ id: g, kind: MENU_ITEM.SUBMENU, label: g, items: WAYS.filter((w) => w.group === g).map((w) => ({ id: w.id, kind: MENU_ITEM.ACTION, label: w.ask && !w.name.includes('…') ? `${w.name}…` : w.name, run: () => turn(w, v) })) })) }] },
+      { id: 'find', items: [...act('find'), ...act('action')] },
+      ...(p.menu?.() ?? []),
+    ];
+    menuAt(sections, at);
+  };
   const ask = (what: Asked, v: EditorView): void => {
     const pos = v.state.selection.main.head;
     // (nothing is said to be missing while the one who knows is not there yet)
@@ -114,6 +149,8 @@ export default function CodeBox(p: CodeProps) {
     else if (what === 'files') setPop({ title: 'Find in all files', find: (q) => (q.length < 2 ? [] : paths().flatMap((x) => textOf(x).split('\n').flatMap((t, line): Row[] => { const c = t.toLowerCase().indexOf(q.toLowerCase()); return c < 0 ? [] : [{ id: `${x} ${line}`, name: t.trim().slice(0, 90), sub: `${nameOf(x)}:${line + 1}`, run: () => go({ path: x, from: { line, character: c }, to: { line, character: c + q.length } }) }]; })).slice(0, 200)) });
     else if (what === 'fixes') void fixes(v, path).then((l) => (l.length ? setPop({ title: 'What can be done here', rows: l.map((f, i) => ({ id: `${i}`, name: f.title, run: () => void fixOf(f).then((e) => { if (!apply(box.current!, path, e)) said('Nothing was changed'); }) })) }) : none('Nothing to do here')));
     else if (what === 'rename') void renameable(v, path, pos).then((name) => (name ? setPop({ title: `Rename ${name}`, name, done: (to) => { if (to && to !== name) void renamed(v, path, pos, to).then((e) => { if (editsOf(e).some(([p2]) => p2.startsWith('clay/'))) { said('That name is Clay’s own'); return; } const n = apply(box.current!, path, e); said(n ? `Renamed in ${n} ${n === 1 ? 'file' : 'files'}` : 'It cannot be renamed'); }); } }) : none('This cannot be renamed')));
+    else if (what === 'text') setPop({ title: 'Change the text', rows: WAYS.map((w) => ({ id: w.id, name: w.name, sub: w.group, run: () => turn(w, v) })) });
+    else if (what === 'cycle') turn(WAYS[0], v);
     else if (what === 'takes') void takes(v, path);
     else if (what === 'about') { const c = v.coordsAtPos(pos); if (c) v.contentDOM.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: c.left + 1, clientY: (c.top + c.bottom) / 2 })); }
     else if (what === 'tidy') void tidied(v, path).then((ok) => { if (!ok) none('It was not reformatted'); });
@@ -126,10 +163,11 @@ export default function CodeBox(p: CodeProps) {
   };
 
   useEffect(() => {
-    const let1 = hold(), was = kept.get(path), st = was && was.state.doc.toString() === p.text ? was.state : made(path, p.text), b = { p, ask } as Box;
-    boxes.set(path, b); box.current = b;
+    const let1 = hold(), was = kept.get(`${p.view ?? ''} ${path}`) ?? kept.get(path), st = was && was.state.doc.toString() === p.text ? was.state : made(path, p.text), b = { p, ask, menu } as Box;
+    box.current = b;
     const told = (v: EditorView): void => { const s = v.state, h = s.selection.main, l = s.doc.lineAt(h.head); let bad = 0, warn = 0; forEachDiagnostic(s, (d) => { if (d.severity === 'error') bad++; else if (d.severity === 'warning') warn++; }); const n = { line: l.number, col: h.head - l.from + 1, picked: s.selection.ranges.reduce((k, r) => k + r.to - r.from, 0), bad, warn, dent: s.facet(indentUnit) }; setState((o) => (JSON.stringify(o) === JSON.stringify(n) ? o : n)); };
     const v = b.v = new EditorView({ state: st, parent: at.current!, dispatchTransactions(trs, view) { view.update(trs); told(view); } });
+    boxes.set(v, b); open.add(b);
     told(v);
     if (was) v.requestMeasure({ read: () => 0, write: () => { v.scrollDOM.scrollTop = was.top; } });
     if (goingTo?.path === path) { const g = goingTo; goingTo = null; const a = offOf(v.state.doc, g.from); v.dispatch({ selection: { anchor: a }, effects: EditorView.scrollIntoView(a, { y: 'center' }) }); v.focus(); }
@@ -137,10 +175,10 @@ export default function CodeBox(p: CodeProps) {
     let up = 0, clean = false;
     const down = (e: KeyboardEvent): void => { clean = e.key === 'Shift' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey; if (!clean) up = 0; }, off = (e: KeyboardEvent): void => { if (e.key !== 'Shift' || !clean) return; const t = performance.now(); if (t - up < 350) { up = 0; box.current?.ask('everywhere', v); } else up = t; };
     const D = v.dom; D.addEventListener('keydown', down); D.addEventListener('keyup', off); D.addEventListener('pointerdown', () => { up = 0; });
-    return () => { kept.set(path, { state: v.state, top: v.scrollDOM.scrollTop }); if (kept.size > 40) kept.delete(kept.keys().next().value!); boxes.delete(path); v.destroy(); let1(); };
+    return () => { const is = { state: v.state, top: v.scrollDOM.scrollTop }; for (const k of [path, `${p.view ?? ''} ${path}`]) { kept.delete(k); kept.set(k, is); } while (kept.size > 80) kept.delete(kept.keys().next().value!); open.delete(b); v.destroy(); let1(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
-  useEffect(() => { const b = box.current; if (b) { b.p = p; b.ask = ask; } });
+  useEffect(() => { const b = box.current; if (b) { b.p = p; b.ask = ask; b.menu = menu; } });
   // (written by somebody else, or put back: only what differs is changed, so that the caret stays)
   useEffect(() => {
     const v = box.current?.v; if (!v) return;
@@ -166,11 +204,8 @@ export default function CodeBox(p: CodeProps) {
   // (the project's others are told too, and one that is gone is taken away)
   useEffect(() => { const top = path.split('/')[0]; for (const [f, t] of Object.entries(p.others ?? {})) put(f, t); for (const f of paths()) if (f.split('/')[0] === top && f !== path && p.others && !(f in p.others)) put(f, null); }, [p.others, path]);
 
-  return (
-    <div className="sc-code ck-box" data-scheme={scheme.name} style={{ ['--ck-back' as string]: scheme.ui.back, ['--ck-text' as string]: scheme.ui.text, ['--ck-popup' as string]: scheme.ui.popup, ['--ck-select' as string]: scheme.ui.select, colorScheme: scheme.dark ? 'dark' : 'light' }}>
-      <div className="ck-at" ref={at} />
-      {pop && <Pick key={pop.title} {...pop} shut={shut} />}
-      <div className="ck-foot">
+  const foot = (
+      <div className={p.bar === undefined ? 'ck-foot' : 'ck-foot in-bar'}>
         <span role="status">{note}</span><span className="push-right" />
         {(state.bad > 0 || state.warn > 0) && <button type="button" title="To the next one" onClick={() => { const v = box.current!.v; ACTS.find((x) => x.id === 'wrong')!.run!(v); v.focus(); }}>{[state.bad && `${state.bad} ${state.bad === 1 ? 'error' : 'errors'}`, state.warn && `${state.warn} ${state.warn === 1 ? 'warning' : 'warnings'}`].filter(Boolean).join(', ')}</button>}
         <span>{state.line}:{state.col}{state.picked ? ` (${state.picked} selected)` : ''}</span>
@@ -179,6 +214,12 @@ export default function CodeBox(p: CodeProps) {
         <button type="button" title="What a line is set in by" onClick={dented}><Sheet size={15} />{dentName(state.dent)}</button>
         <button type="button" className={`ck-lock${shutNow || p.still ? ' on' : ''}`} disabled={p.still} aria-pressed={shutNow || p.still} aria-label={p.still ? 'It can only be read' : shutNow ? 'Locked: open it to typing' : 'Lock it against typing'} title={p.still ? 'It can only be read' : shutNow ? 'Locked: open it to typing' : 'Lock it against typing'} onClick={lock}>{shutNow || p.still ? <Locked size={15} /> : <Open size={15} />}</button>
       </div>
+  );
+  return (
+    <div className="sc-code ck-box" data-scheme={scheme.name} style={{ ['--ck-back' as string]: scheme.ui.back, ['--ck-text' as string]: scheme.ui.text, ['--ck-popup' as string]: scheme.ui.popup, ['--ck-select' as string]: scheme.ui.select, colorScheme: scheme.dark ? 'dark' : 'light' }}>
+      <div className="ck-at" ref={at} />
+      {pop && <Pick key={pop.title} {...pop} shut={shut} />}
+      {p.bar === undefined ? foot : p.bar && createPortal(foot, p.bar)}
     </div>
   );
 }

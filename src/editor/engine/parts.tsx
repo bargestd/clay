@@ -8,24 +8,24 @@ import { tipAttrs } from '../ui/ToolTip';
 import { dirtyOf, type Files } from './files';
 import './engine.css';
 
-export function Rows({ items, on, pick }: { items: { id: string; name: string; sub?: string; bad?: boolean }[]; on: string; pick(id: string): void }) {
+export function Rows({ items, on, pick, menu }: { items: { id: string; name: string; sub?: string; bad?: boolean; icon?: string }[]; on: string; pick(id: string): void; /** a right click on one, or (none) beside them */ menu?(id: string | null, at: { x: number; y: number }): void }) {
   return (
     <div className="gx-list">
-      {items.map((x) => <button type="button" key={x.id} className={`gx-graph ${x.id === on ? 'on' : ''}`} aria-current={x.id === on} onClick={() => pick(x.id)}><span>{x.name}{x.bad && <i className="en-bad" title="It has issues" />}</span><small>{x.sub}</small></button>)}
+      {items.map((x) => <button type="button" key={x.id} className={`gx-graph ${x.icon ? 'pic' : ''} ${x.id === on ? 'on' : ''}`} aria-current={x.id === on} onClick={() => pick(x.id)} onContextMenu={menu && ((e) => { e.preventDefault(); e.stopPropagation(); menu(x.id, { x: e.clientX, y: e.clientY }); })}>{x.icon && <Icon name={x.icon} size={14} />}<span>{x.name}{x.bad && <i className="en-bad" title="It has issues" />}</span><small>{x.sub}</small></button>)}
     </div>
   );
 }
 /** a new one's id, typed: what is wrong with it is said as it is typed. `meant`: what it is called if nothing is typed; `children`: what else
  *  is chosen for it, drawn for the name as it stands */
-export function NameNew({ issue, example, note = 'Its name, as graphs and code call it', meant = '', make, close, children }: { issue(id: string): string; example: string; note?: string; meant?: string; make(id: string): void; close(): void; children?(id: string): ReactNode }) {
-  const [v, setV] = useState(''), id = v.trim() || meant, bad = id ? issue(id) : '';
+export function NameNew({ issue, example, note = 'Its name, as graphs and code call it', meant = '', start = '', does = 'Create', make, close, children }: { issue(id: string): string; example: string; note?: string; meant?: string; /** what stands there to begin with, and what the button says */ start?: string; does?: string; make(id: string): void; close(): void; children?(id: string): ReactNode }) {
+  const [v, setV] = useState(start), id = v.trim() || meant, bad = id ? issue(id) : '';
   return (
     <form className="gx-newrow" onSubmit={(e) => { e.preventDefault(); if (id && !bad) { make(id); close(); } }}>
       <input className="gx-find" autoFocus value={v} placeholder={example} aria-label="Its name" spellCheck={false} onChange={(e) => setV(e.target.value.toLowerCase())}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }} />
       <small className={`gx-newnote ${bad ? 'bad' : ''}`}>{bad || note}</small>
       {children?.(id)}
-      <div className="gx-newacts"><button type="button" className="gx-chip" onClick={close}>Cancel</button><button type="submit" className="gx-chip on" disabled={!id || !!bad}>Create</button></div>
+      <div className="gx-newacts"><button type="button" className="gx-chip" onClick={close}>Cancel</button><button type="submit" className="gx-chip on" disabled={!id || !!bad}>{does}</button></div>
     </form>
   );
 }

@@ -5,8 +5,8 @@ export interface TriggerRec {
   id: string; name: string;
   /** its outline, local metres (x east, y north) */
   ring: [number, number][];
-  /** who it notices: the player, the game's people, its vehicles */
-  who: { player: boolean; people: boolean; vehicles: boolean };
+  /** who it notices: the player, the game's people, its vehicles, the animals that were placed */
+  who: { player: boolean; people: boolean; vehicles: boolean; animals?: boolean };
   /** from this far under the ground at its first corner to this far over it (m) */
   low: number; high: number;
   hidden?: boolean;
@@ -20,7 +20,7 @@ export function packAreas(list: readonly TriggerRec[], ground: (x: number, y: nu
     if (a.hidden || a.ring.length < 3) continue;
     const g = ground(...a.ring[0]);
     names.push(a.name);
-    data.push((a.who.player ? 1 : 0) | (a.who.people ? 2 : 0) | (a.who.vehicles ? 4 : 0), g + a.low, g + a.high, 0, a.ring.length);
+    data.push((a.who.player ? 1 : 0) | (a.who.people ? 2 : 0) | (a.who.vehicles ? 4 : 0) | (a.who.animals ? 8 : 0), g + a.low, g + a.high, 0, a.ring.length);
     for (const [x, y] of a.ring) data.push(x, -y);
   }
   return { names, data: Float64Array.from(data) };

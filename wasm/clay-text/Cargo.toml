@@ -1,0 +1,13 @@
+[package]
+name = "clay-text"
+version = "0.1.0"
+edition = "2021"
+description = "What the code box does to the text that is picked: letters' case, escapes, encodings, numbers counted on, lines sorted, sifted and put in columns (the editor: src/editor/code/words.ts)"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"
