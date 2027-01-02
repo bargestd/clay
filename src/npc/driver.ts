@@ -216,7 +216,7 @@ export function poseDriver(d: DriverData, m: number, a: readonly number[] | null
   });
   d.pose.needsUpdate = true;
   // (the seat's fourth number: 2, the pose from the texture)
-  d.seat.set([seat[0], seat[1], seat[2], 2], m * 4);
+  d.seat.set([seat[0], seat[1], seat[2], 2 + (d.seat0[m * 4 + 3] % 1)], m * 4);
 }
 
 /** the driver's controls from a car's driver edit: numbers 7 on, in DRIVER_CONTROLS' order (an edit made before one was
@@ -308,7 +308,8 @@ export function driverGlsl(steps: number, fingers: boolean, first = 0, open: Rid
     float face = floor(h2 * 7.999) + (woman ? 8.0 : 0.0);
     float style = floor(h3 * 7.999) + (woman ? 8.0 : 0.0);
     ${open ? `C.x = woman ? ${(open.frames * open.skel[1]).toFixed(1)} : ${(open.frames * open.skel[0]).toFixed(1)}; style = woman ? ${open.style[1].toFixed(1)} : ${open.style[0].toFixed(1)};` : ''}
-    float mask = 32.0 + (!woman && h4 < 0.1 ? 4.0 : 0.0) + (woman && h4 < 0.55 ? 8.0 : 0.0) + (h5 > 0.86 ? 1.0 : 0.0);
+    // (no cap under a low roof, the seat's number a quarter over: its crown stood out through a GT86's)
+    float mask = 32.0 + (!woman && h4 < 0.1 && fract(seat.w) < 0.1 ? 4.0 : 0.0) + (woman && h4 < 0.55 ? 8.0 : 0.0) + (h5 > 0.86 ? 1.0 : 0.0);
     float hc = h6 < 0.7 ? 0.0 : h6 < 0.95 ? 1.0 : 2.0;
     // what they wear, as the street's outfits have it (wasm/accra-sim ped.rs): a man in a tee most often, plain, a
     // graphic, stripes or a football shirt; a polo, an office shirt (a tie on some), a suit, a kaftan's top; an African

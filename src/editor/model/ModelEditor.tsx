@@ -7,8 +7,8 @@
 import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Box3, Ray, Vector3, type Quaternion } from 'three';
 import {
-  AppWindow, ArrowUpFromLine, Box, Boxes, Crosshair, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Hexagon,
-  AlignVerticalJustifyEnd, Check, ArrowBigDownDash, ArrowBigUpDash, ArrowDownToLine, ArrowRightFromLine, ArrowUpToLine, Brush as BrushIcon, FoldVertical, Grid2x2, Layers, Mountain, MoveUpRight, PaintRoller, RotateCw, Spline, Tent, House, MapPinned, Maximize2, Merge, Minimize2, Package, PaintBucket, Pencil, Route, Ruler, Scissors, Shapes, Slice, SlidersHorizontal, Sparkles, Square, SquareSquare,
+  AppWindow, ArrowUpFromLine, Box, Boxes, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Hexagon,
+  AlignVerticalJustifyEnd, Check, ArrowBigDownDash, ArrowBigUpDash, ArrowDownToLine, ArrowRightFromLine, ArrowUpToLine, Brush as BrushIcon, FoldVertical, Grid2x2, Layers, Mountain, MoveUpRight, PaintRoller, RotateCw, Spline, Tent, House, MapPinned, Maximize2, Merge, Minimize2, Package, PaintBucket, Pencil, Route, Ruler, Scissors, Shapes, Slice, Sparkles, Square, SquareSquare,
   ArchiveRestore, PersonStanding, Trash2, Triangle, Waves, ZoomIn, PackagePlus, ScissorsLineDashed, ChevronDown, ChevronRight, CornerLeftDown, Folder, FolderOpen, Group as GroupIcon, Ungroup as UngroupIcon, Lock, LockOpen,
 } from 'lucide-react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
@@ -85,8 +85,8 @@ registerIcon('model.bevel', quadIcon('M4 20V4h8a8 8 0 0 1 8 8v8z'));
 for (const [k, v] of Object.entries({
   line: Pencil, rect: Square, circle: Circle, poly: Hexagon, push: ArrowUpFromLine, inset: SquareSquare, slice: Slice, paint: PaintBucket, erase: Eraser, measure: Ruler,
   box: Box, cylinder: Cylinder, cone: Cone, sphere: Globe, plane: Square, wedge: House, stairs: ChartNoAxesColumnIncreasing, mesh: drawn(DRAWN.mesh), through: drawn(DRAWN.seethrough), finish: Sparkles,
-  objects: Boxes, human: PersonStanding, plain: Shapes, alone: Focus, scroll: LocateFixed, frame: Crosshair, help: CircleHelp, copy: Copy, mirror: FlipHorizontal2, split: Scissors, merge: Merge, close: Triangle, delete: Trash2, eye: Eye,
-  eyeOff: EyeOff, sit: CornerLeftDown, lock: Lock, unlock: LockOpen, group: GroupIcon, ungroup: UngroupIcon, folder: Folder, folderOpen: FolderOpen, chevR: ChevronRight, chevD: ChevronDown, window: AppWindow, world: MapPinned, follow: Route, sculpt: BrushIcon, zoom: ZoomIn, edit: SlidersHorizontal, file: Package, home: House,
+  objects: Boxes, human: PersonStanding, plain: Shapes, alone: Focus, scroll: LocateFixed, help: CircleHelp, copy: Copy, mirror: FlipHorizontal2, split: Scissors, merge: Merge, close: Triangle, delete: Trash2, eye: Eye,
+  eyeOff: EyeOff, sit: CornerLeftDown, lock: Lock, unlock: LockOpen, group: GroupIcon, ungroup: UngroupIcon, folder: Folder, folderOpen: FolderOpen, chevR: ChevronRight, chevD: ChevronDown, window: AppWindow, world: MapPinned, follow: Route, sculpt: BrushIcon, zoom: ZoomIn, file: Package, home: House,
   'b-draw': BrushIcon, 'b-grab': drawn(DRAWN.hand), 'b-smooth': Waves, 'b-flatten': FoldVertical, 'b-inflate': Maximize2, 'b-pinch': Minimize2, 'b-clay': Mountain, 'b-layer': Layers, 'b-crease': Tent,
   'b-fill': ArrowUpToLine, 'b-scrape': ArrowDownToLine, 'b-snake': Spline, 'b-nudge': ArrowRightFromLine, 'b-twist': RotateCw, align: AlignVerticalJustifyEnd, check: Check, 'b-raise': ArrowBigUpDash, 'b-lower': ArrowBigDownDash, arc: Tent, spline: Spline, remesh: Grid2x2, roller: PaintRoller, up: MoveUpRight,
   addModel: PackagePlus, cutIn: ScissorsLineDashed, toAssets: ArchiveRestore, origin: LocateFixed,
@@ -576,7 +576,7 @@ function Editor({ open }: { open: ModelOpen }) {
     const none = okeys.length ? undefined : 'Select an object first';
     if (ot) sections.push({ id: 'objs', items: [sub('objs-m', 'Objects', [
       act('o-scroll', 'Scroll to it in the list', () => ot.scrollTo(okeys[0]), { icon: 'model.scroll', disabled: none }),
-      act('o-view', 'View  (F)', () => ot.view(okeys), { icon: 'model.frame', disabled: none }),
+      act('o-view', 'View  (F)', () => ot.view(okeys), { icon: 'g:frame', disabled: none }),
       act('o-iso', ot.isolatedOn(okeys) ? 'Show all again' : 'Isolate', () => ot.isolate(okeys), { icon: 'model.alone', disabled: none }),
       act('o-hide', okeys.length && okeys.every((k) => s.doc!.objs[k].hidden) ? 'Show' : 'Hide', () => ot.hideOrShow(okeys), { icon: 'model.eyeOff', disabled: none }),
       act('o-all', 'Show all', () => ot.showAll(), { icon: 'model.eye', disabled: ot.nHidden ? undefined : 'Every object is shown' }),
@@ -705,7 +705,7 @@ function Editor({ open }: { open: ModelOpen }) {
   useEffect(() => { if (tk.tool === 'remesh' && ss && doc) ss.remeshLoad(); }, [tk.tool, ss, doc, rmSel]);
   useEffect(() => () => disposeRemesh(), []);
   const tabs: Record<string, ShellTab> = {
-    edit: { title: 'Edit', icon: 'model.edit', node: <EditTab doc={doc} ss={ss} /> },
+    edit: { title: 'Edit', icon: 'fr.props', node: <EditTab doc={doc} ss={ss} /> },
     // (a host's tabs take the place of the landmark's own that say nothing of its document: the material, the files)
     ...(hosted?.tabs ? {} : { material: { title: 'Material', icon: 'model.paint', node: doc && ss ? <MaterialTab doc={doc} ss={ss} /> : null } }),
     remesh: { title: 'Remesh', icon: 'model.remesh', node: <RemeshTab ss={ss} /> },
@@ -759,7 +759,7 @@ function Editor({ open }: { open: ModelOpen }) {
           {rmPreview && tk.tool === 'remesh' && <RemeshPreview />}
           <Palette items={toolbox} off={waits ? 'The tools wait while the remesh preview is open: close it (its ×, the Preview switch, or Esc) to use them' : undefined} />
           {!waits && <DocCamera tools={[...CAM_TOOLS.map(btn),
-            { id: 'frame', name: 'Frame the selection', icon: 'model.alone', key: 'F', hint: 'or the whole model, where nothing is selected', on: false, run: frameSel },
+            { id: 'frame', name: 'Frame the selection', icon: 'g:frame', key: 'F', hint: 'or the whole model, where nothing is selected', on: false, run: frameSel },
             ...(kit?.studio ? [{ id: 'home', name: 'The whole model', icon: 'model.home', key: '0', hint: 'As it opened', on: false, run: () => kit.studio?.home() }] : [])]} />}
         </main>
       }
@@ -1299,7 +1299,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
     const hidden = keys.every((x) => doc.objs[x].hidden), alone = isolatedOn(keys);
     const sections: MenuSection[] = [
       { id: 'obj', label: r.group && mine.length === keys.length ? layerName(doc, r.key) : keys.length === 1 ? doc.objs[keys[0]].name : nameOf(keys), items: [
-        act('view', 'View', () => view(keys), { icon: 'model.frame', shortcut: 'F' }),
+        act('view', 'View', () => view(keys), { icon: 'g:frame', shortcut: 'F' }),
         act('isolate', alone ? 'Show all again' : 'Isolate', () => isolate(keys), { icon: 'model.alone' }),
         act('hide', hidden ? 'Show' : 'Hide', () => hideOrShow(keys), { icon: hidden ? 'model.eye' : 'model.eyeOff' }),
         act('all', 'Show all', showAll, { icon: 'model.eye', disabled: nHidden ? undefined : 'Every object is shown' }),
@@ -1352,7 +1352,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
       <div className="hier-actions mdl-objs-tools" role="toolbar" aria-label="Objects">
         <div className="hier-action-group">
           <ObjTool icon="model.scroll" label="Scroll to selected" detail={shown.length > 1 ? 'the first of the selected objects shown in the list' : 'the selected object shown in the list'} disabled={!shown.length && none} onClick={() => scrollTo(shown[0])} />
-          <ObjTool icon="model.frame" label="View" detail={`the camera framed on ${shown.length > 1 ? 'them' : 'it'} (F)`} disabled={!shown.length && none} onClick={() => view(shown)} />
+          <ObjTool icon="g:frame" label="View" detail={`the camera framed on ${shown.length > 1 ? 'them' : 'it'} (F)`} disabled={!shown.length && none} onClick={() => view(shown)} />
           <ObjTool icon="model.alone" label={isolatedOn(shown) ? 'Isolate: on' : 'Isolate'} on={isolatedOn(shown)} detail={isolatedOn(shown) ? 'every other object is hidden; again, all shown' : `${shown.length > 1 ? 'these' : 'this one'} alone: every other object hidden (again, all shown)`} disabled={!shown.length && none} onClick={() => isolate(shown)} />
           <ObjTool icon={shown.length && shown.every((k) => doc.objs[k].hidden) ? 'model.eye' : 'model.eyeOff'} label={shown.length && shown.every((k) => doc.objs[k].hidden) ? 'Show' : 'Hide'} detail="in this editor's picture only" disabled={!shown.length && none} onClick={() => hideOrShow(shown)} />
           <ObjTool icon="model.eye" label="Show all" detail={`the ${nHidden} hidden shown again`} disabled={!nHidden && 'every object is shown'} onClick={showAll} />

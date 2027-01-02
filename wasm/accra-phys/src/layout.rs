@@ -30,6 +30,7 @@ pub const IN_SUN_Y: usize = 21;
 pub const IN_SUN_Z: usize = 22;
 pub const IN_HANDS: usize = 23; // the hands' own buttons held, and pressed since the last frame (bits: hands.rs H_)
 pub const IN_HANDS_PRESSED: usize = 24;
+pub const IN_RAIN: usize = 25; // how hard it rains (0 .. 1): health.rs
 
 pub const B_JUMP: u32 = 1;
 pub const B_USE: u32 = 2;
@@ -48,9 +49,10 @@ pub const B_WALK: u32 = 16384; // on foot, a walk (Ctrl or Cmd held; 8192 is the
 
 pub const B_CAST: u32 = 1 << 20; // the rod: held winds up, let go casts; held reels (rod.rs)
 pub const B_ROD: u32 = 1 << 21; // the rod taken out, put away
+pub const B_LID: u32 = 1 << 22; // on foot, the bonnet or the boot one stands before (lids.rs)
 
 /// snapshot: floats
-pub const SNAP_LEN: usize = 5056;
+pub const SNAP_LEN: usize = 5488;
 pub const S_TIME: usize = 0; // simulation seconds
 pub const S_OX: usize = 1; // origin, east (m)
 pub const S_OY: usize = 2; // origin, north (m)
@@ -85,6 +87,11 @@ pub const S_SEA: usize = 38; // what of the sea the page is to tell (water.rs wa
 pub const S_BREATH: usize = 39; // the breath the player has left (0 .. 1: character/swim.rs)
 pub const S_PACE: usize = 37; // the fastest pace they have the energy for (2 a run, 1 a jog, 0 a walk) + 4 x the pace asked now
 pub const S_GRIPS: usize = 40; // how closed the player's left hand is, and their right (0 open .. 1 round what it holds: grip.rs; 2 a fist with nothing in it: hands.rs closed), two
+pub const S_EYES: usize = 42; // 1: the camera is at the driver's own eyes (camera.rs)
+pub const S_REDLINE: usize = 43; // the redline of what the player drives (rpm; 0: it has no engine with one), for its instruments
+pub const S_HELM: usize = 44; // how far what steers it is over (rad, right +): the front wheels, a boat's rudder or screw (her wheel turns many times that)
+pub const S_VIEW: usize = 45; // the view the player has asked for at the wheel: 0 from behind, 1 the driver's own eyes, 2 the cinematic one (the camera button goes eyes, behind, cinematic)
+pub const S_CUT: usize = 46; // counts the camera's cuts: between two steps with different ones nothing is drawn in between
 
 pub const VEH_OFF: usize = 64;
 pub const VEH_REC: usize = 32;
@@ -162,4 +169,34 @@ pub const H_PRESS: usize = 18;
 pub const H_HURT: usize = 19;
 pub const H_COVERS: usize = 20;
 pub const H_MAG: usize = 21;
-const _: () = assert!(HELD_OFF + HELD_REC <= SNAP_LEN && H_MAG + 8 <= HELD_REC);
+const _: () = assert!(HELD_OFF + HELD_REC <= LIDS_OFF && H_MAG + 8 <= HELD_REC);
+
+/// each vehicle's lids, by its slot (lids.rs): how far its bonnet is open, and its boot (0 .. 1); its mirrors gone (1 left, 2 right)
+pub const LIDS_OFF: usize = 5056;
+const _: () = assert!(LIDS_OFF + 3 * VEH_CAP <= HEALTH_OFF);
+
+/// each vehicle's condition, by its slot (health.rs; docs/game/vehicle-life.md says what each number means and who reads it)
+pub const HEALTH_OFF: usize = 5104;
+pub const HEALTH_REC: usize = 24;
+pub const HL_BODY: usize = 0; // 1 whole .. 0 a wreck
+pub const HL_ENGINE: usize = 1; // 1 whole .. 0 dead
+pub const HL_FUEL: usize = 2; // 0 .. 1 of its tank
+pub const HL_TANK: usize = 3; // litres its tank holds (0: it burns none)
+pub const HL_FIRE: usize = 4; // 0 none .. 1
+pub const HL_BURNT: usize = 5; // 0 .. 1: paint gone, soot
+pub const HL_SMOKE: usize = 6; // 0 none .. 1 from its engine
+pub const HL_ALARM: usize = 7; // seconds its alarm has left
+pub const HL_WHEELS: usize = 8; // three bits a wheel: 1 flat, 2 bent, 4 gone
+pub const HL_OFF: usize = 9; // lids gone: 1 the bonnet, 2 the boot
+pub const HL_DIRT: usize = 10; // 0 clean .. 1
+pub const HL_MUD: usize = 11; // 0 .. 1 of that dirt is wet earth
+pub const HL_AGE: usize = 12; // 0 new .. 1 worn out
+pub const HL_RUST: usize = 13; // 0 .. 1
+pub const HL_PAINT: usize = 14; // its respray, packed as V.paint is (0: as it came)
+pub const HL_FINISH: usize = 15; // 0 as it came, 1 solid, 2 metallic, 3 pearl, 4 matt
+pub const HL_FUMES: usize = 16; // 0 none .. 1 smoke at its exhaust
+pub const HL_FUSE: usize = 17; // seconds to its explosion, -1 none
+pub const HL_BEND: usize = 18; // four wheels: how far each leans out of true (rad, out +)
+pub const HL_GRIND: usize = 22; // 0 .. 1: bare metal on the road, now
+pub const HL_KM: usize = 23; // driven since it was taken (km)
+const _: () = assert!(HEALTH_OFF + HEALTH_REC * VEH_CAP <= SNAP_LEN);

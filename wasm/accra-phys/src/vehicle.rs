@@ -126,13 +126,13 @@ pub struct Wheel {
     pub mount: Vector,
     pub(crate) radius: f32,
     steers: bool,
-    front: bool,
+    pub(crate) front: bool,
     /// the spring's compression last step (m) and now, the load on the tyre (N)
     comp_prev: f32,
     pub comp: f32,
     pub(crate) load: f32,
     /// the contact this step: point, normal, the tyre's forward and right along the ground
-    hit: bool,
+    pub(crate) hit: bool,
     pub point: Vector,
     normal: Vector,
     fwd: Vector,
@@ -198,6 +198,10 @@ pub struct Vehicle {
     pub free: bool,
     /// how far its driver's door is open (0 shut .. 1 its full angle): someone getting in or out (board.rs)
     pub door: f32,
+    /// its bonnet, its boot and its outside mirrors (lids.rs)
+    pub lids: crate::lids::Lid,
+    /// its condition (health.rs)
+    pub health: crate::health::Health,
     /// its engine running: driven, or left running by the driver it was taken from (getting in starts nothing then)
     pub running: bool,
     /// the street's driver still at its wheel (a car taken from the traffic, not a parked one): drawn there, and out of
@@ -227,6 +231,9 @@ pub struct Auto {
 }
 
 impl Vehicle {
+    /// the most its engine turns (rpm)
+    pub fn redline(&self) -> f32 { ROLES[(self.role as usize).min(ROLES.len() - 1)].redline }
+
     /// A vehicle of `role` (0 .. 7) and the model's size and wheels, its ground point at `at` facing `yaw` (radians
     /// about up, 0 = +X: east). `cabin`: the model's cabin (vehicles.json cabin.box, CABIN numbers), for its shape.
     #[allow(clippy::too_many_arguments)]
@@ -342,6 +349,8 @@ impl Vehicle {
             auto: None,
             free: false,
             door: 0.0,
+            lids: Default::default(),
+            health: Default::default(),
             running: false,
             driver: false,
             frozen: false,
@@ -374,6 +383,8 @@ impl Vehicle {
         boat.hard = self.sprint;
         // (left at the wheel's last word while whoever steers walks about her: craft_ride.rs)
         let (ahead, somebody) = if self.driverless { (boat.lash, boat.lash > 0.0) } else { (d.throttle, true) };
+        // (out of fuel, her engine gives nothing; a paddle asks for none)
+        let ahead = if boat.k.drive.is_some() && self.health.power <= 0.0 { 0.0 } else { ahead };
         boat.driven(ahead, if self.driverless { 0.0 } else { d.brake }, if self.driverless { 0.0 } else { d.steer }, d.handbrake * !self.driverless as u32 as f32, somebody);
         let s = boat.k.seats[0].at;
         boat.step(ph, self.body, 9.81, Vector::new(s[0], s[1], s[2]));
@@ -384,6 +395,7 @@ impl Vehicle {
         self.gear = if boat.engine < -0.02 { -1 } else { 1 };
         // (an engine idles, and turns as it is asked to; a screw out of the water races)
         self.rpm = if self.running && boat.k.drive.is_some() { let e = boat.engine.abs(); 900.0 + 5200.0 * e * if boat.screw_wet { 0.75 + 0.25 * (boat.through / boat.k.drive.map_or(1.0, |d| d.top)).clamp(0.0, 1.0) } else { 1.2 } } else { 0.0 };
+        self.health.gas = boat.engine.abs();
         self.fallen = boat.over > 0.6;
     }
 
@@ -446,7 +458,8 @@ impl Vehicle {
 
         // ---- steering: the lock narrows with speed, and the wheel turns at a rate
         let lock = role.lock * get(T::SteerLock) / (1.0 + speed.abs() * if moto || quad { 0.14 } else { 0.06 });
-        let target = d.steer.clamp(-1.0, 1.0) * lock;
+        // (a wheel bent, flat or gone pulls it to its side: health.rs)
+        let target = d.steer.clamp(-1.0, 1.0) * lock + self.health.pull;
         let rate = get(T::SteerRate) * if target.abs() < self.steer.abs() { 1.6 } else { 1.0 };
         self.steer += (target - self.steer).clamp(-rate * DT, rate * DT);
 
@@ -464,9 +477,11 @@ impl Vehicle {
         }
         let (mut throttle, mut brake) = (self.pedals[0], self.pedals[1]);
         // (into reverse once all but stopped: at 0.8 m/s the reverse's push ended a stop in veh.stopTime early)
-        if self.gear > 0 && brake > 0.1 && throttle < 0.1 && speed < 0.3 && !moto && !self.driverless && self.drift <= 0.0 {
+        // (an engine that has stopped drives neither way: S is its brakes, health.rs)
+        let power = if bike { 1.0 } else { self.health.power };
+        if self.gear > 0 && brake > 0.1 && throttle < 0.1 && speed < 0.3 && !moto && !self.driverless && self.drift <= 0.0 && power > 0.0 {
             self.gear = -1;
-        } else if self.gear < 0 && throttle > 0.1 && speed > -0.8 {
+        } else if self.gear < 0 && ((throttle > 0.1 && speed > -0.8) || power <= 0.0) {
             self.gear = 1;
         }
         if self.gear < 0 {
@@ -476,6 +491,7 @@ impl Vehicle {
                 throttle = 0.0;
             }
         }
+        self.health.gas = throttle;
         // ---- the drift (Kobina, 25 Oct 2026: "drifting with holding the reverse key + left or right turn"): going
         // forward at speed with S held and the wheel turned, S is not only the brakes: the rear tyres keep rolling and lose
         // most of their side grip, the brakes only brush the speed off, and a turn about up starts the slide the way
@@ -516,13 +532,18 @@ impl Vehicle {
         for i in 0..self.n {
             let w = &mut self.wheels[i];
             let mount = pose * w.mount;
-            let reach = l_nat + w.radius;
+            // (a tyre flat or a wheel gone stands lower, on its rim or its brake disc: health.rs)
+            let round = w.radius * self.health.size[i];
+            let reach = l_nat + round;
             let ray = Ray::new(mount, -up);
             w.comp_prev = w.comp;
+            // (`up`: further into its tyre than the spring can give)
+            let (was, mut up) = (w.hit, 0.0);
             match ph.w.cast_ray_and_get_normal(&ray, reach, true, filter) {
                 Some((ground, hit)) => {
                     w.ground = Some(ground);
-                    let l = (hit.time_of_impact - w.radius).max(0.0);
+                    let l = (hit.time_of_impact - round).max(0.0);
+                    up = (round - hit.time_of_impact).max(0.0);
                     w.comp = l_nat - l;
                     w.drop = l;
                     w.hit = true;
@@ -538,8 +559,19 @@ impl Vehicle {
                 }
             }
             if w.hit {
+                // (what its wheel met: a kerb's face taken at speed, the ground after a fall: health.rs makes a burst tyre or a bent rim of it)
+                let rise = w.comp - w.comp_prev + up;
+                if was && rise > crate::health::KERB {
+                    // (less what the slope it is on lifts it by: a ramp is not a kerb)
+                    let step = rise - speed.abs() * DT * (1.0 - w.normal.y * w.normal.y).max(0.0).sqrt() / w.normal.y.max(0.2);
+                    self.health.knocks[i] = (step - crate::health::KERB).max(0.0) * speed.abs();
+                    self.health.busy = true;
+                } else if !was {
+                    self.health.falls[i] = -ph.w.bodies[self.body].velocity_at_point(w.point).dot(w.normal);
+                    self.health.busy |= self.health.falls[i] > 3.0;
+                }
                 // the tyre's heading on the ground
-                let (s, c) = if w.steers { (self.steer.sin(), self.steer.cos()) } else { (0.0, 1.0) };
+                let (s, c) = if w.steers || !self.health.whole { let a = if w.steers { self.steer } else { 0.0 } + self.health.toe[i]; (a.sin(), a.cos()) } else { (0.0, 1.0) };
                 let f_w = q * Vector::new(c, 0.0, s);
                 let n = w.normal;
                 let f = (f_w - n * f_w.dot(n)).normalize_or_zero();
@@ -563,6 +595,10 @@ impl Vehicle {
         let g_ratio = ratio(self.gear);
         let wheel_rpm = (wheel_speed / r0) * g_ratio * 60.0 / (2.0 * std::f32::consts::PI);
         self.rpm = wheel_rpm.abs().max(IDLE + throttle * 1800.0 * (1.0 - (wheel_rpm.abs() / 2500.0).min(1.0)));
+        // (stopped for good, or out of fuel: it turns no more, and what rolls on is the car)
+        if power <= 0.0 {
+            self.rpm = 0.0;
+        }
         if self.gear > 0 && self.shift <= 0.0 {
             if self.rpm > role.redline * 0.88 && (self.gear as usize) < role.gears.len() {
                 self.gear += 1;
@@ -584,9 +620,9 @@ impl Vehicle {
             let u = 1.0 - self.shift / self.shift_len.max(DT);
             1.0 - (1.0 - get(T::ShiftDip)) * (std::f32::consts::PI * u.clamp(0.0, 1.0)).sin()
         } else { 1.0 };
-        let torque = if self.rpm > role.redline || throttle < 0.05 { 0.0 } else { role.torque * get(T::Power) * curve * throttle * change };
+        let torque = if self.rpm > role.redline || throttle < 0.05 { 0.0 } else { role.torque * get(T::Power) * curve * throttle * change * power };
         let lift = (1.0 - throttle / 0.3).clamp(0.0, 1.0);
-        let coast = mass * (get(T::Coast) + get(T::CoastRevs) * (self.rpm / role.redline).min(1.0)) * (speed.abs() / 2.5).min(1.0) * lift;
+        let coast = if power > 0.0 { 1.0 } else { 0.35 } * mass * (get(T::Coast) + get(T::CoastRevs) * (self.rpm / role.redline).min(1.0)) * (speed.abs() / 2.5).min(1.0) * lift;
         let mut drive_force = torque * g_ratio * 0.85 / r0 - speed.signum() * coast;
         if bike {
             // pedalled: the rider's power at the rear wheel, as hard as legs push at walking pace; nothing holds it back
@@ -667,6 +703,8 @@ impl Vehicle {
         let turn_m = if quad { self.i_yaw } else { mass * 2.0 };
         for i in 0..self.n {
             let w = &mut self.wheels[i];
+            // (a wheel that is not right: what is left of its grip, what holds it back, no push and no brakes at a hub without one: health.rs)
+            let (mu, roll, gone) = if self.health.whole { (mu, roll, false) } else { (mu * self.health.grip[i], roll + self.health.drag[i], self.health.gone(i)) };
             w.load = load[i];
             if !w.hit {
                 w.spin += wheel_speed / w.radius * DT;
@@ -705,13 +743,13 @@ impl Vehicle {
             // throttle and marked the road through every bend)
             let room = ((mu * fz) * (mu * fz) - fy * fy).max(0.0).sqrt();
             let driver = !self.driverless;
-            let push = if driven > 0.0 && share > 0.0 { drive_force * share / axle_n } else { 0.0 };
+            let push = if driven > 0.0 && share > 0.0 && !gone { drive_force * share / axle_n } else { 0.0 };
             let mut fx = push;
             let stop = vx.abs() * corner / DT;
             // (a bicycle's at most BIKE_BRAKE of the car's, more of it behind: its rider's weight high over the front wheel
             // took it over the bars at the car's 0.95 g)
             let bf = brake.max(hold) * brake_max * if bike { BIKE_BRAKE * if w.front { 0.8 } else { 1.2 } } else if ebd { fz * self.n as f32 / all_load } else if w.front { 1.2 } else { 0.8 };
-            fx -= vx.signum() * bf.min(stop);
+            fx -= if gone { 0.0 } else { vx.signum() * bf.min(stop) };
             // (the push along the way it rolls held to what is left by traction control, the hold against it, the brakes
             // and the engine's braking together, by ABS)
             let along = fx * if vx < 0.0 { -1.0 } else { 1.0 };
@@ -722,12 +760,13 @@ impl Vehicle {
                 let cap = if along > 0.0 { 0.95 * room } else { 0.9 * ((mu * bg * fz) * (mu * bg * fz) - fy * fy).max(0.0).sqrt() };
                 fx = fx.clamp(-cap, cap);
             }
-            fx -= vx.signum() * (roll * fz).min(stop);
+            fx -= vx.signum() * (roll * if gone { fz.max(mass * 9.81 * 0.2) } else { fz }).min(stop);
             if locked {
                 fx = -vx.signum() * (0.8 * mu * fz).min(stop);
             }
             // the friction circle (longer along under a driver's brakes)
-            let lim = mu * fz * bg;
+            // (steel on the road slides: what holds it is what it drags)
+            let lim = if gone { (mu * fz).max(roll * mass * 9.81 * 0.2) } else { mu * fz * bg };
             let tot = (fx * fx + fy * fy).sqrt();
             // how hard it slides: sideways past the curve's grip (a drift, a corner taken too fast), locked, or braked or
             // driven past what the tyre holds
@@ -738,6 +777,9 @@ impl Vehicle {
             let slide_y = (vy.abs() - vx.abs() * get(T::SkidSlip).to_radians().tan()).max(0.0);
             let slide_x = if locked { vx.abs() } else if tot > lim * 1.05 && vx.abs() > 3.0 { (1.0 - lim / tot) * (vx.abs() + 4.0) * 0.5 } else { 0.0 };
             w.skid = (((slide_y * slide_y + slide_x * slide_x).sqrt() - 0.5) / 4.0).clamp(0.0, 1.0);
+            if gone {
+                w.skid = 0.0;
+            }
             if tot > lim && tot > 0.0 {
                 let s = lim / tot;
                 fx *= s;

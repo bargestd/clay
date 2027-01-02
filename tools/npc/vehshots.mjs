@@ -9,6 +9,8 @@
 //   vehicle with the most others within 14 m of it: a queue, a full kerb) --driven (not a parked car: someone at the
 //   wheel; with --still, one standing in traffic) --night --qset= --extra= --settle=8 --model= (a model by its name in
 //   vehicles.json, as a converted car's id: --kind is then its role, and the files are named after it)
+//   --freeze (the traffic held where it is: with --each, whatever drives by is shot as well)
+//   --each (one of every model that stands within --within=120 m, all in one load of the game) --sides=60,150 (more than one --side)
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
@@ -44,6 +46,8 @@ try {
   await page.evaluate(() => window.__accra.idle(120000));
   await page.waitForFunction(() => { const l = window.__accra.stats().life; return l && l.loadMs > 0; }, null, { timeout: 60000, polling: 250 });
   await page.waitForTimeout(Number(args.settle ?? 8) * 1000);
+  // (--freeze: time stands still, the camera does not: the moving ones can be gone round too)
+  if (args.freeze) await page.evaluate(async () => { const m = await import('/src/core/freeze.ts'); m.setFrozen(true); });
   const filt = { kind, model, roles: SLOTS.map((x) => x.role), still: args.still ? 1 : 0, moving: args.moving ? 1 : 0, taxi: args.taxi ? 1 : 0, turning: args.turning ? 1 : 0, dense: args.dense ? 1 : 0, driven: args.driven ? 1 : 0 };
   // the vehicles' records, three texels each: the place before, the place now (x, height, z, yaw), colour, flags + 8 kind
   const find = (origin, pick, lock) => page.evaluate(([o, pk, lk, fl]) => {
@@ -67,6 +71,20 @@ try {
     } else found.sort((a, b) => a.d - b.d);
     return found[lk ? 0 : pk] ?? null;
   }, [origin, pick, lock, filt]);
+  if (args.each) {
+    // every model about, the nearest of each, and each from every side asked for
+    const near = new Map();
+    for (let k = 0; k < 400; k++) { const w = await find([at.x, at.y], k, null); if (!w || w.d > Number(args.within ?? 120)) break; if (!near.has(w.kind)) near.set(w.kind, w); }
+    for (const w of near.values()) for (const [j, s] of String(args.sides ?? args.side ?? 60).split(',').map(Number).entries()) {
+      const a = (s * Math.PI) / 180, d = Number(args.dist ?? 7), v = (await find([at.x, at.y], 0, w)) ?? w, ce = v.e + d * Math.sin(v.h + a), cn = v.n - d * Math.cos(v.h + a), fwd = Number(args.fwd ?? 0);
+      const te = v.e + fwd * Math.sin(v.h), tn = v.n - fwd * Math.cos(v.h);
+      await page.evaluate(([x, y, h, hd, fv, aim, dd]) => { const A = window.__accra; A.look(x, y, h, hd, 0); const c = A.life.o.camera; c.fov = fv; c.updateProjectionMatrix(); A.look(x, y, h, hd, (Math.atan2(aim - c.position.y, dd) * 180) / Math.PI); },
+        [ce, cn, Math.max(1.62, Number(args.height ?? 1.3)), (Math.atan2(te - ce, tn - cn) * 180) / Math.PI, Number(args.fov ?? 32), v.z + Number(args.aim ?? 0.75), d]);
+      await page.waitForTimeout(j ? 500 : 1400);
+      await page.screenshot({ path: join(outDir, `${SLOTS[w.kind]?.name ?? w.kind}-${s}.jpg`), type: 'jpeg', quality: 90 });
+    }
+    console.log([...near.keys()].map((k) => SLOTS[k]?.name ?? k).join(' ')); await browser.close(); process.exit(0);
+  }
   let who = await find([at.x, at.y], Number(args.pick ?? 0), null);
   if (!who) throw new Error(`no ${args.kind ?? 'vehicle'} near ${at.id}`);
   const dist = Number(args.dist ?? 7), side = (Number(args.side ?? 35) * Math.PI) / 180;

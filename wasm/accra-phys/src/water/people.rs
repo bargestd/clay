@@ -44,7 +44,7 @@ impl Game {
                 let fast = held & B_SPRINT != 0 && self.stamina.level > 1;
                 c.swim.ask = Ask { view, ahead, across, fast, slow: held & B_WALK != 0 || self.stamina.level == 0, up: held & B_JUMP != 0, up_now: pressed & B_JUMP != 0,
                     down: held & B_CROUCH != 0, down_now: pressed & B_CROUCH != 0, on: true };
-                let ski = self.craft0 + table::JET;
+                let ski = self.craft0.wrapping_add(table::JET);
                 c.swim.stern = self.vehicles.iter().enumerate().filter(|_| c.swim.on()).find_map(|(i, v)| {
                     let v = v.as_ref().filter(|v| v.model == ski)?;
                     let (at, n) = astern(v.boat.as_ref()?.k)?;
@@ -109,7 +109,7 @@ impl Game {
             let Some((slot, v)) = self.vehicles.iter().enumerate().find_map(|(i, v)| Some((i, v.as_ref()?)).filter(|v| Some(v.1.body) == e.body)) else { continue };
             let Some(b) = v.boat.as_ref() else { continue };
             e.craft = slot as i32;
-            if v.model == self.craft0 + table::JET {
+            if v.model == self.craft0.wrapping_add(table::JET) {
                 if let Some((at, n)) = astern(b.k) {
                     (e.at, e.n, e.round) = (at, n, true);
                 }

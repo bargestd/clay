@@ -176,7 +176,8 @@ Not available: 35% strength, and no answer. `tools/editor/motioncheck.mjs` holds
 
 - Line icons on a 24 grid, round ends and corners, drawn at 16 with a 1.6 line. No filled icons except Play.
 - **The drawn ones** (`src/editor/frame/drawn.tsx`, 31 Dec 2026) are Clay's own family, with a thinner line, 1.15: how a car is shown, its parts and panels,
-  mesh, see through, pack preview, rig, pose, motion, hand, foot, and what a click takes. One may have a single thing in colour: what it is about.
+  mesh, see through, pack preview, rig, pose, motion, hand, foot, what a click takes, Frame (four corners round a square) and Properties.
+  **Properties is two lines with a knob on each** (`fr.props`), on the tab that holds a thing's settings in every editor: Properties, Edit, Details. One may have a single thing in colour: what it is about.
 - 14 in list rows and panel buttons, 11 to 13 for arrows and small marks, 21 for the big one in Properties, 26 to 30 on tiles.
 - They take the colour of the words beside them; never a colour of their own, but for the drawn ones above.
 - Ordinary ones come from Lucide. 61 were drawn for Clay (`editor-icons.js`): building kinds, bridges, interchanges, the
@@ -253,7 +254,7 @@ Top to bottom:
 | Drop-down | A field with a small arrow |
 | Button | 5% white, no edge; 14% under the pointer; 17% when on |
 | Main button | Light, dark words; one to a window |
-| Strip of choices | 5% white ground; the chosen part 14% white, white words |
+| Strip of choices | 5% white ground; the chosen part 14% white, white words. It slides from one to the next. New ones use `src/editor/frame/Strip.tsx` |
 | Switch | White when on |
 | Tick box | Orange when on |
 | Picture tile | Icon or texture at 4 : 3, name under it; picked has a white ring and an orange icon |

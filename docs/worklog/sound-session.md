@@ -106,7 +106,8 @@ samples a quantum into the module (16-bit, 9 MB of wasm memory).
 Kobina: "add game menu sound effects", "they should be subtle".
 
 - Every panel has them without asking: `dress` (`src/ui/screens.ts`) gives a panel its looks and, by `heard` (`src/sound/menu.ts`), its sounds. From line to line (keys, mouse,
-  gamepad), a button, a switch on and off, a slider (higher as it rises); the kit says a menu opening and shutting and a game saved; the full-screen map says its own. One at a time: a button that opens a menu is heard as the menu opening. The editor's Panels preview is silent (`quiet`).
+  gamepad), a button, a switch on and off, a slider (higher as it rises); the kit says a menu opening and shutting and a game saved; the workshop's panel and the full-screen map
+  say theirs. One at a time: a button that opens a menu is heard as the menu opening. The editor's Panels preview is silent (`quiet`).
 - Recordings we had, no download: 490951 (soft soles), 86232 (a car door's handle), 346169 (a card box), 543685 (two taps on wood), all CC0. `tools/sound/menu/cuts.py`, cut by
   `tools/mall/sounds.py` into `public/data/v1/sound/menu.mp3` (32 KB) and `.json`. Chosen by length, pitch and spectrum, not by ear: his ear decides.
 - Their own level past the mixer's (a menu turns that one down), the slider "Menus" in Settings, at 50% to begin with. Measured in the game (Medium, Makola): the loudest tenth of a

@@ -18,6 +18,8 @@ let saving: Promise<void> | null = null;
  *  game draws them, from the saved edits. */
 export function saveAll(): Promise<void> {
   if (saving) return saving;
+  const alone = host().saveAlone;
+  if (alone) return saving = alone().catch((e: unknown) => useEditor.getState().setStatus(`Not saved: ${e instanceof Error ? e.message : String(e)}`)).finally(() => { saving = null; });
   // (open together: the room saves it as it is made. Asked for, whatever is still here goes up now)
   if (useRoom.getState().on) {
     if (useRoom.getState().link !== 'live') { useEditor.getState().setStatus('Not connected: your work is kept in this browser, and goes up when the others are back'); return Promise.resolve(); }

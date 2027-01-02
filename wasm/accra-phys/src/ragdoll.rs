@@ -199,6 +199,12 @@ impl Ragdoll {
         self.assist = 0.0;
     }
 
+    /// Hurt by what is no vehicle (an explosion: health.rs) as badly as by one going at `speed`: the legs gone, and down for as long as that keeps somebody down
+    pub fn hurt(&mut self, speed: f32) {
+        self.hard = self.hard.max(speed);
+        (self.mode, self.time, self.assist) = (Mode::Struck, 0.0, 0.0);
+    }
+
     /// falling from now on, the balance let go
     pub fn fall_now(&mut self) {
         self.mode = Mode::Fall;

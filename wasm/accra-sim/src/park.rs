@@ -22,13 +22,56 @@ pub struct Parked {
     pub born: Vec<f32>,
     /// spots in use
     pub live: Vec<u32>,
+    /// anti-theft alarms that go (Kobina, 1 Jan 2027: "explosions should be able to set off some anti theft alarms"): east, north, until when (0: none), and whether that car's lamps
+    /// were lit before (0, 4; 9: not seen yet). Set by game.rs alarm, from the physics
+    pub rings: [[f32; 3]; RINGS],
+    lit: [u8; RINGS],
 }
+const RINGS: usize = 6;
 
 impl Parked {
     pub fn new(cap: usize, spots: usize) -> Parked {
         let f = || vec![0.0f32; cap];
         Parked { cap, n: 0, x: f(), y: f(), z: f(), h: f(), kind: vec![0; cap], model: vec![0; cap], flags: vec![0; cap], col: f(), spot: vec![0; cap], born: f(),
-            live: vec![0; spots / 32 + 1] }
+            live: vec![0; spots / 32 + 1], rings: [[0.0; 3]; RINGS], lit: [9; RINGS] }
+    }
+    /// The lamps of the cars whose alarm goes, on and off some twice a second (their flags' lit bit: out.rs); as they were once it stops. Nothing where none goes
+    pub(crate) fn flash(&mut self, t: f32) {
+        for r in 0..RINGS {
+            let [x, y, until] = self.rings[r];
+            if until <= 0.0 {
+                continue;
+            }
+            let over = t >= until;
+            let near = (0..self.n).map(|k| (k, (self.x[k] - x).powi(2) + (self.y[k] - y).powi(2))).filter(|k| k.1 < 2.25).min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((k, _)) = near {
+                if self.lit[r] == 9 {
+                    self.lit[r] = self.flags[k] & 4;
+                }
+                let on = if over { self.lit[r] } else if (t * 2.2).fract() < 0.5 { 4 } else { 0 };
+                self.flags[k] = self.flags[k] & !4 | on;
+            }
+            if over {
+                (self.rings[r], self.lit[r]) = ([0.0; 3], 9);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// the lamps of the one that rings go on and off, those of the one beside it do not, and it is as it was after
+    #[test]
+    fn a_ringing_car_flashes() {
+        let mut p = Parked::new(4, 32);
+        p.n = 2;
+        (p.x[1], p.flags[0]) = (3.0, VF_TAXI);
+        p.rings[0] = [0.2, 0.1, 5.0];
+        let seen: Vec<u8> = (0..100).map(|k| { p.flash(k as f32 * 0.04); assert_eq!(p.flags[1], 0); p.flags[0] }).collect();
+        assert!(seen.contains(&(VF_TAXI | 4)) && seen.contains(&VF_TAXI));
+        p.flash(5.1);
+        assert_eq!((p.flags[0], p.rings[0][2]), (VF_TAXI, 0.0));
     }
 }
 

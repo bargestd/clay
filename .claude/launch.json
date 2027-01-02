@@ -866,6 +866,13 @@
       "autoPort": false
     },
     {
+      "name": "accra-physics",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "SHOT_DIR=docs/screens/look/physics exec npx vite --config tools/vite.physics.config.ts --port 5415 --host 127.0.0.1 --strictPort"],
+      "port": 5415,
+      "autoPort": false
+    },
+    {
       "name": "accra-grid",
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "SHOT_DIR=docs/screens/look/grid exec npx vite --config tools/vite.grid.config.ts --port 5417 --host 127.0.0.1 --strictPort"],
@@ -884,6 +891,13 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "SHOT_DIR=docs/screens/look/train exec npx vite --config tools/vite.train.config.ts --port 5419 --host 127.0.0.1 --strictPort"],
       "port": 5419,
+      "autoPort": false
+    },
+    {
+      "name": "accra-interiors",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "LOOK_CACHE=-cars SHOT_DIR=docs/screens/look/interiors exec npx vite --config tools/vite.look.config.ts --port 5421 --host 127.0.0.1 --strictPort"],
+      "port": 5421,
       "autoPort": false
     },
     {

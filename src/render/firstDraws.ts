@@ -10,6 +10,9 @@
 // - An object that has been in the picture before and needs another program now (another material, a light more, a setting in the editor) waits as three does:
 //   left out, it would blink.
 // - Everything else that draws (bakes, the reflection picture, the picker, full-screen passes) waits as before: many of those draw once and would miss it.
+// - A program made ahead and not drawn yet (an explosion's, a bonnet's first opening, tyre marks) is asked for its uniforms in a frame with nothing else new, one
+//   every few frames, soon after it is linked: that question waits for the driver too, and on the frame it was wanted it held the picture 0.06 to 0.09 s (Ultra,
+//   1 Jan 2027). Whatever is compiled ahead has it, unasked.
 // - Where first draws are slow (`slow`), src/main.ts keeps the loading screen up until all that follows it has been drawn, and here they go through many at a time.
 //
 // An object's `onAfterRender` (`onAfterShadow`) after a draw that was left out: run where the object has its `onBeforeRender` (`onBeforeShadow`) too, which it then
@@ -45,6 +48,8 @@ export class FirstDraws {
   /** how many programs may be drawn a first time in a frame: 0 for one every other frame */
   many = 0;
 
+  /** made, and not asked for their uniforms yet: the ones made ahead of what they are for */
+  private readonly ahead: Program[] = [];
   private left = 0;
   private free = 0;
   private turn = 0;
@@ -82,10 +87,11 @@ export class FirstDraws {
     this.left = 0;
     this.free = this.many || (this.turn++ & 1);
     if (this.leftOut) this.lastNew = performance.now();
+    else if (this.on && this.ahead.length && (this.turn & 7) === 0) { const p = this.ahead.find((a) => a.isReady()); if (p) p.getUniforms(); }
   }
 
   private watch(p: Program): void {
-    this.lastNew = performance.now();
+    this.lastNew = performance.now(); this.ahead.push(p);
     const uniforms = p.getUniforms;
     // (three asks a program for its uniforms before each draw, and the first time asks the driver: the wait)
     p.getUniforms = () => {
@@ -94,6 +100,7 @@ export class FirstDraws {
         this.free--;
       }
       p.getUniforms = uniforms;
+      const i = this.ahead.indexOf(p); if (i >= 0) this.ahead.splice(i, 1);
       const t = performance.now(), u = uniforms.call(p);
       const ms = performance.now() - t;
       this.waited += ms;

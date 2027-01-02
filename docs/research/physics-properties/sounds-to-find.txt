@@ -1,0 +1,672 @@
+SOUNDS TO FIND FOR A GAME SET IN ACCRA, GHANA
+431 sounds, in 21 parts.
+
+WHAT I NEED FROM YOU
+Find free recordings for the sounds below. Do ONE PART AT A TIME, starting with Part 1, and stop after each part until I say "next". Do not skip a line.
+
+For each line give me up to 3 choices, best first, as a table:
+ID | Title | Direct link to the sound's own page | Author | Licence | Length | File type | Why it fits
+
+RULES
+1. Search the web and open each page. Only give links you have opened. Never make up a link, a title or a licence.
+2. If you find nothing good, write "NONE FOUND" and the search words I should try. That is better than a bad match.
+3. Licence: CC0 / public domain first, then CC BY 4.0 or CC BY 3.0. Nothing marked non-commercial (NC), no-derivatives (ND), share-alike (SA) or "personal use only".
+4. The sound files will be downloadable by anyone who plays the game, because it runs in a web browser. If a site's licence forbids passing on the sound files themselves, say so on that line.
+5. Real recordings only. No AI-made, synthesised or cartoon sounds, and nothing taken from films, games or YouTube.
+6. Quality: WAV or FLAC, 44.1 kHz or higher. No clipping, and nothing else behind it (music, talking, wind on the microphone, room echo) unless that is the sound I asked for.
+7. Hits, steps and other short sounds: recorded close, starting cleanly, ideally 4 or more different takes in one file or pack.
+8. Sounds that go on (engines, rain, crowds, hums): at least 20 seconds, steady, so they can loop.
+9. People, markets, worship, music and streets: recorded in Ghana first, then elsewhere in West Africa. Say where it was recorded.
+10. If one pack covers many lines, tell me first and list which IDs it covers.
+
+PLACES TO LOOK
+Freesound.org, the Sonniss GDC game audio bundles, Kenney.nl, OpenGameArt.org, Wikimedia Commons, Internet Archive, xeno-canto.org (birds; many are non-commercial, so check each). Others are welcome if the licence passes.
+
+WORDS YOU MAY NOT KNOW
+trotro: an old shared minibus, usually a worn diesel van
+okada: a small 125 to 150 cc motorbike taxi
+aboboyaa, pragya: a motor tricycle, for goods or for passengers
+mate: the trotro's conductor, who shouts the route
+polytank: a big black plastic water tank
+jerrycan: here a yellow plastic oil or water can
+roofing sheet: thin corrugated metal
+tar: an asphalt road
+skip: a large steel rubbish container (dumpster)
+speed ramp: a speed bump
+fufu: cassava and plantain pounded in a big wooden mortar with long pestles
+kelewele, bofrot: fried plantain, fried dough balls
+wawa, odum: a soft and a hard West African timber
+Circ: short for Kwame Nkrumah Circle, a bus stop
+the Odaw: a river in a concrete channel
+outdooring, Homowo: a baby-naming ceremony, a Ga festival
+Kotoka: Accra's airport
+the lights go off: a power cut
+
+PARTS
+1. Hits, breaks and scrapes
+2. Things by themselves or in use
+3. Footsteps
+4. Vehicles
+5. Boats and jet skis
+6. People
+7. Fists, bats and guns
+8. Animals and birds
+9. Swimming and fishing
+10. Weather
+11. Sea, rivers and plants
+12. Streets
+13. Markets, food and trades
+14. Homes and buildings
+15. Electricity and machines
+16. Worship, schools and gatherings
+17. Music and speakers
+18. Trains
+19. Aircraft
+20. Fire and blasts
+21. Menus and the phone
+
+
+=== PART 1: HITS, BREAKS AND SCRAPES ===
+One sound on each line. The game mixes these itself for bigger moments, so a car into a gate needs no recording of its own.
+
+ID | Thing | What happens | What it should sound like
+HIT-01 | Vehicle crash | Car, light bump | One dull panel thump, no glass
+HIT-02 | Vehicle crash | Car, hard crash | Crunch of steel, many small breaks over a second, no skid before it
+HIT-03 | Vehicle crash | Lorry or bus, hard crash | As a car, much deeper and heavier
+HIT-04 | Vehicle crash | Motorbike crash | Light metal clatter, no big panels
+HIT-05 | Vehicle crash | Metal scraped along a wall or road | A steady harsh scrape, several seconds
+HIT-06 | Vehicle crash | Car door or bonnet struck by hand | A hollow panel knock
+HIT-07 | Vehicle crash | Car parts falling on the road | A bumper, a hubcap: clatter and a ring
+HIT-08 | Body | Punch or hard blow | A flat smack
+HIT-09 | Body | Body hit by something heavy | One dull low thud
+HIT-10 | Body | Body falls on hard ground | A thud, cloth and limbs after it
+HIT-11 | Body | Body falls on earth or sand | A soft thud
+HIT-12 | Sledgehammer | On concrete | A hard crack, a short clang from the hammer
+HIT-13 | Sledgehammer | On steel | A heavy clang
+HIT-14 | Sledgehammer | On wood | A deep knock
+HIT-15 | Stone | Small stone on concrete | A hard bright click, then it skips
+HIT-16 | Stone | Small stone on sheet metal | A sharp tick and a rattle
+HIT-17 | Stone | Boulder struck or rolled | A dull knock, a grind
+HIT-18 | Football | Kicked | A tight thump
+HIT-19 | Football | Bounces on hard ground | A hollow bounce
+HIT-20 | Football | Hits a wall, a fence, a metal gate | A slap; a rattle; a soft boom
+HIT-21 | Concrete block or brick | Knocked | A dull short knock, no ring
+HIT-22 | Concrete block or brick | Dropped on concrete | A thud with a crack in it
+HIT-23 | Concrete block or brick | Breaks | A crack, lumps falling
+HIT-24 | Concrete block or brick | Block wall comes down | A crack, then blocks landing one after another for a second or two
+HIT-25 | Concrete block or brick | Rubble settling | Small lumps and grit
+HIT-26 | Concrete block or brick | Dragged on concrete | A coarse grind
+HIT-27 | Concrete block or brick | Two bricks knocked together | A clink
+HIT-28 | Kerbstone, concrete bollard | Struck by stone | A dull hard knock
+HIT-29 | Kerbstone, concrete bollard | Breaks | A deep crack
+HIT-30 | Floor tile | Tapped | A short clink
+HIT-31 | Floor tile | Breaks on concrete | A bright crack into several clinks
+HIT-32 | Clay pot | Knocked | A hollow knock
+HIT-33 | Clay pot | Breaks | A hollow crack, a few big pieces
+HIT-34 | Clay pot | Lid put on | Clay on clay
+HIT-35 | Window glass | Tapped, holds | A short clear tick
+HIT-36 | Window glass | Breaks | A smash, then shards falling
+HIT-37 | Window glass | Shards landing | Bright tinkles, no smash first
+HIT-38 | Window glass | Walked or driven over | A gritty crunch
+HIT-39 | Shop front, car side window (toughened glass) | Knocked, holds | A low thud from a big pane
+HIT-40 | Shop front, car side window (toughened glass) | Breaks | One burst, then a hiss of small lumps
+HIT-41 | Windscreen (laminated glass) | Cracks, holds | A dull crack, nothing falls
+HIT-42 | Windscreen (laminated glass) | Stone chips it | A sharp tick
+HIT-43 | Glass bottle | Tapped or set down | A clink
+HIT-44 | Glass bottle | Rolls on concrete | A light uneven roll
+HIT-45 | Glass bottle | Breaks | A small bright smash
+HIT-46 | Shipping container | Knocked by hand | A dull low boom
+HIT-47 | Shipping container | Struck by a hammer | A loud deep boom with a rattle
+HIT-48 | Shipping container | Hit by a vehicle, wall caves in | A deep boom and thick sheet buckling
+HIT-49 | Shipping container | Dragged on concrete | A long low groaning scrape
+HIT-50 | Shipping container | Door shut | A boom, then the bolts
+HIT-51 | Roofing sheet, metal booth (thin sheet) | Knocked | Short, bright, rattling
+HIT-52 | Roofing sheet, metal booth (thin sheet) | Struck hard | A crash that buzzes on
+HIT-53 | Roofing sheet, metal booth (thin sheet) | Crumples | Thin sheet bending and creasing
+HIT-54 | Roofing sheet, metal booth (thin sheet) | Dropped on concrete | A wobbling crash
+HIT-55 | Roofing sheet, metal booth (thin sheet) | Dragged | A thin screech
+HIT-56 | Steel gate | Knocked or shaken | A rattle at its hinges
+HIT-57 | Steel gate | Struck by a hammer | A loud ring
+HIT-58 | Steel gate | Falls flat | A big flat clang
+HIT-59 | Steel gate | Dragged on concrete | A harsh scrape
+HIT-60 | Steel pole, street light, road sign | Struck | A clear ring
+HIT-61 | Steel pole, street light, road sign | Bends | A groan of steel
+HIT-62 | Steel pole, street light, road sign | Falls on the road | A long clang that bounces
+HIT-63 | Steel pole, street light, road sign | Sign plate rattles | A thin flat rattle
+HIT-64 | Steel pole, street light, road sign | Lamp breaks | A small pop of glass
+HIT-65 | Guard rail | Struck | A ring that runs along it
+HIT-66 | Guard rail | Hit by a car | A clang and a buckle
+HIT-67 | Guard rail | Car slides along it | A long steel scrape
+HIT-68 | Chain-link fence | Hit or shaken | A rattle that runs along it
+HIT-69 | Chain-link fence | Torn | Wires snapping, a jangle
+HIT-70 | Manhole cover | Struck | A deep short clank
+HIT-71 | Manhole cover | Dropped into its frame | A heavy double clank
+HIT-72 | Manhole cover | Dragged | Iron on tar
+HIT-73 | Oil drum | Struck, empty | A boom and a ring
+HIT-74 | Oil drum | Struck, full | A dull thud
+HIT-75 | Oil drum | Dropped | A boom that bounces
+HIT-76 | Oil drum | Rolls | A hollow rumble
+HIT-77 | Gas cylinder | Struck | Rings like a bell
+HIT-78 | Gas cylinder | Dropped on concrete | A clear heavy ring
+HIT-79 | Gas cylinder | Rolls | A ringing roll
+HIT-80 | Wood: plank, table, pallet | Knocked | One short knock
+HIT-81 | Wood: plank, table, pallet | Plank dropped flat | A slap and a bounce
+HIT-82 | Wood: plank, table, pallet | Breaks | A crack and splinters
+HIT-83 | Wood: plank, table, pallet | Creaks before it breaks | A long creak
+HIT-84 | Wood: plank, table, pallet | Dragged on concrete | A dry scrape
+HIT-85 | Plywood, wooden kiosk | Knocked | A hollow low knock
+HIT-86 | Plywood, wooden kiosk | Breaks | A flat crack, boards tearing
+HIT-87 | Plywood, wooden kiosk | Kiosk or shed comes down | Boards breaking, then the roof sheet landing
+HIT-88 | Bamboo | Knocked | A hollow, pitched tok
+HIT-89 | Bamboo | Splits | A sharp crack
+HIT-90 | Bamboo | Poles fall together | Hollow knocks, many
+HIT-91 | Tree | Trunk struck | A dead thud, leaves shaking
+HIT-92 | Tree | Trunk cracks and falls | A long crack, a rush of leaves, a thud
+HIT-93 | Tree | Branch snaps | A dry snap
+HIT-94 | Concrete electricity pole | Cracks | A deep crack, grit falling
+HIT-95 | Concrete electricity pole | Falls | A very heavy thud, wires whipping
+HIT-96 | Plastic chair | Knocked over | A light clatter
+HIT-97 | Plastic chair | Breaks | A flat crack
+HIT-98 | Plastic chair | Dragged on concrete | A buzzing scrape
+HIT-99 | Polytank (big plastic water tank) | Struck, empty | A deep hollow boom
+HIT-100 | Polytank (big plastic water tank) | Struck, full | A dull slap and thump
+HIT-101 | Polytank (big plastic water tank) | Bursts | A crack, then hundreds of litres pouring out
+HIT-102 | Jerrycan, plastic bucket | Knocked or dropped, empty | A hollow tok
+HIT-103 | Jerrycan, plastic bucket | Dropped, full | A heavy slosh and thud
+HIT-104 | Plastic bottle, water sachet | Dropped | A light tok and a crackle
+HIT-105 | Plastic bottle, water sachet | Crushed underfoot | A crackle
+HIT-106 | Plastic bottle, water sachet | Sachet bursts | A small wet pop
+HIT-107 | Tyre | Dropped or struck | A deep dead thud
+HIT-108 | Tyre | Bounces and rolls | Soft bounces, a rubber roll
+HIT-109 | Carton | Hit or dropped | A papery thump
+HIT-110 | Carton | Crushed | A soft crunch
+HIT-111 | Carton | Torn | Card ripping
+HIT-112 | Cloth, tarpaulin | Pulled tight suddenly | A snap of cloth
+HIT-113 | Cloth, tarpaulin | Tears | A long rip
+HIT-114 | Cloth, tarpaulin | Flaps | Heavy cloth in wind
+HIT-115 | Mattress, sack of rice | Hit or landed on | A soft thump
+HIT-116 | Mattress, sack of rice | Sack dropped | A heavy dead thud
+HIT-117 | Mattress, sack of rice | Sack splits | Grains pouring out
+HIT-118 | Yam, tomato, coconut | Yam dropped | A solid small thud
+HIT-119 | Yam, tomato, coconut | Tomato bursts | A wet slap
+HIT-120 | Yam, tomato, coconut | Coconut dropped | A hard hollow knock
+HIT-121 | Yam, tomato, coconut | Fruit crushed under a wheel | A wet crush
+HIT-122 | Landing on soft ground | Something heavy lands on earth | A dull thud with grit
+HIT-123 | Landing on soft ground | Lands on sand | A soft puff
+HIT-124 | Landing on soft ground | Lands in mud | A wet slap
+HIT-125 | Landing on soft ground | Lands in a bush | A crash of leaves
+HIT-126 | Liquid let out | A tank or drum leaking | Steady pouring on concrete
+HIT-127 | Liquid let out | A bucket thrown | One splash on hard ground
+
+
+=== PART 2: THINGS BY THEMSELVES OR IN USE ===
+
+ID | Thing | What it should sound like
+USE-01 | Sandcrete block | Grates as it is set on another
+USE-02 | Burnt brick | A clink against another
+USE-03 | Kerbstone | A grind when it is levered
+USE-04 | Floor tile | A clink in the stack
+USE-05 | Stone | Skips and rolls
+USE-06 | Boulder | Grinds when it is rolled
+USE-07 | Window | Slides in its frame; rattles in wind
+USE-08 | Shop front | Its door's sweep and thud
+USE-09 | Windscreen | Rain and wipers on it
+USE-10 | Container shop | Its doors: a bolt, a squeal, a boom
+USE-11 | Wooden kiosk | Its hatch propped open; it creaks
+USE-12 | Metal booth | Its flap let down
+USE-13 | Steel gate | Squeals on its hinges, bangs, bolts
+USE-14 | Road sign | Hums and rattles in wind
+USE-15 | Chain-link fence | Rattles in wind and when climbed
+USE-16 | Manhole cover | Clanks twice under a wheel
+USE-17 | Tyre | Rolls; bounces
+USE-18 | Roofing sheet | Booms and flaps in wind, ticks in heat
+USE-19 | Wawa plank | Slides on another; bends and creaks
+USE-20 | Odum plank | As a plank, deeper
+USE-21 | Bamboo pole | Knocks against others, hollow
+USE-22 | Odum table | Its legs dragged
+USE-23 | Plastic chair | Scrapes; creaks when sat in
+USE-24 | Beer bottle | Opened, poured, set down, rolled
+USE-25 | Clay pot | Its lid; water in it
+USE-26 | Polytank | Fills, overflows, creaks in the sun
+USE-27 | Oil drum | Rolls on its rim; sloshes
+USE-28 | Gas cylinder | Its valve hisses; it rolls
+USE-29 | Jerrycan of palm oil | Sloshes; glugs as it pours
+USE-30 | Plastic bottle | Crackles in the hand; its cap
+USE-31 | Carton | Opened, folded, torn, taped
+USE-32 | Yam | Peeled, cut
+USE-33 | Coconut | Water moves in it; cut open
+USE-34 | Tarpaulin on poles | Flaps; rain drums on it
+USE-35 | Foam mattress | A sigh when sat on
+USE-36 | Sack of rice | Shifts as it is lifted; pours
+USE-37 | Street light | Its lamp hums
+USE-38 | Electricity pole | Its wires hum
+USE-39 | Guard rail | Ticks as it cools
+
+
+=== PART 3: FOOTSTEPS ===
+Shoes unless it says otherwise. Single clean steps, at least six different ones for each line. Bare feet and flip-flops (charley-wote) as extras if found.
+
+ID | Ground | Pace | What each step should sound like
+STEP-01 | Reinforced concrete | Walking | A hard, dry tap and a scuff
+STEP-02 | Reinforced concrete | Running | A hard, dry tap and a scuff
+STEP-03 | Floor tile | Walking | A sharp tap that rings a little in the room
+STEP-04 | Floor tile | Running | A sharp tap that rings a little in the room
+STEP-05 | Terrazzo | Walking | A clean hard tap
+STEP-06 | Terrazzo | Running | A clean hard tap
+STEP-07 | Roofing sheet (aluzinc) | Walking | A boom that flexes under each foot
+STEP-08 | Roofing sheet (aluzinc) | Running | A boom that flexes under each foot
+STEP-09 | Wawa (soft wood) | Walking | A hollow knock, a creak now and then
+STEP-10 | Wawa (soft wood) | Running | A hollow knock, a creak now and then
+STEP-11 | Mild steel | Walking | A ring, as on a footbridge's stairs
+STEP-12 | Mild steel | Running | A ring, as on a footbridge's stairs
+STEP-13 | Laterite (red earth) | Walking | A dull pad with grit in it
+STEP-14 | Laterite (red earth) | Running | A dull pad with grit in it
+STEP-15 | Asphalt | Walking | A dry tap, rougher than concrete
+STEP-16 | Asphalt | Running | A dry tap, rougher than concrete
+STEP-17 | Gravel | Walking | A crunch
+STEP-18 | Gravel | Running | A crunch
+STEP-19 | Sand | Walking | A soft push, nearly nothing
+STEP-20 | Sand | Running | A soft push, nearly nothing
+STEP-21 | Mud | Walking | A suck and a slap
+STEP-22 | Mud | Running | A suck and a slap
+STEP-23 | Grass | Walking | A light brush
+STEP-24 | Grass | Running | A light brush
+STEP-25 | Fresh water | Walking | A small splash each step
+STEP-26 | Fresh water | Running | A small splash each step
+
+
+=== PART 4: VEHICLES ===
+For engines: a steady idle and steady running at low, middle and high revs, recorded separately, with no gear changes, horns or voices.
+
+ID | Thing | When | What it should sound like
+CAR-01 | Saloon or hatchback | Engine idling | A petrol engine ticking over, an even purr
+CAR-02 | Saloon or hatchback | Driving | The note climbs, drops at each gear, climbs again
+CAR-03 | SUV | Engine idling and driving | As a car, lower and fuller
+CAR-04 | Pickup | Engine idling and driving | A diesel's clatter
+CAR-05 | Trotro | Engine idling and driving | A worn diesel van: rattle at rest, a hard drone moving
+CAR-06 | Lorry, tipper | Engine idling | A slow heavy diesel knock
+CAR-07 | Lorry, tipper | Driving | A deep pull through many gears
+CAR-08 | Bus | Engine idling | A coach idling, wide and low
+CAR-09 | Bus | Driving | A deep diesel, slow to climb
+CAR-10 | Okada | Engine idling and riding | A small single cylinder: putter, then a high buzz
+CAR-11 | Tricycle (aboboyaa, pragya) | Riding | A single cylinder under load, the tray rattling
+CAR-12 | Bicycle | Riding | The chain's whirr, the freewheel ticking
+CAR-13 | Bicycle | Bell | Two bright dings
+CAR-14 | Car | Starting up | The starter turns, then it catches
+CAR-15 | Trotro, lorry, bus | Starting up | A slower, heavier starter
+CAR-16 | Okada | Starting up | A kick or a short whirr
+CAR-17 | Any engine | Switched off | Runs down in a second, a last shake
+CAR-18 | Car door | Opened | The latch
+CAR-19 | Car door | Shut | A firm, dull slam
+CAR-20 | Trotro's sliding door | Slid open and shut | A long rumble on its rail and a bang
+CAR-21 | Boot, bonnet | Opened and shut | A lighter slam than a door
+CAR-22 | Car | Horn | Two notes together
+CAR-23 | Lorry, bus | Horn | Deep, or an air horn
+CAR-24 | Okada | Horn | A thin high beep
+CAR-25 | Trotro | Horn | Short taps, to call passengers
+CAR-26 | Lorry, bus | Air brakes let go | A sharp hiss that fades
+CAR-27 | Tyres | Rolling on tar | A soft roar that grows with speed
+CAR-28 | Tyres | Rolling on gravel or dirt | Crunching, stones thrown under the car
+CAR-29 | Tyres | Rolling on a wet road | A hiss, louder than dry
+CAR-30 | Tyres | Through a puddle or a flooded gutter | A sheet of water thrown aside
+CAR-31 | Tyres | Sliding on tar | A squeal
+CAR-32 | Tyres | Sliding on dirt or grass | A dry tearing, grit
+CAR-33 | Tyre | Bursts, or runs flat | A bang, then flapping
+CAR-34 | Suspension | Over a speed ramp or a pothole | A thump front, a thump back; a load that jumps
+CAR-35 | Lorry's load | Rattling as it goes | Chains, tailgate, loose planks
+CAR-36 | Lorry, bus | Reversing | A steady beep
+CAR-37 | Police car, ambulance | Siren | A wail, and a yelp at junctions
+CAR-38 | Indicator | Blinking, from inside | A soft tick-tock
+CAR-39 | Wipers | In the rain, from inside | A slow rub and thud
+CAR-40 | Wind | Past the car at speed | A rush that grows past 60 km/h
+CAR-41 | Exhaust | Backfires; a broken silencer | A pop; a loud ragged note
+CAR-42 | Parked car | Its alarm, after a knock | Horn or siren, on and off
+
+
+=== PART 5: BOATS AND JET SKIS ===
+
+ID | Thing | When | What it should sound like
+BOAT-01 | Jet ski | Running | A hollow buzz, and it spits water
+BOAT-02 | Canoe with an outboard | Running | A two-stroke's rattle, the propeller in the water
+BOAT-03 | Fishing boat | Running | A slow diesel thump
+BOAT-04 | Any hull | Coming down on a wave | A slap and the water thrown up
+BOAT-05 | Wooden hull | Onto sand, a rock or another boat | Timber knocks and grinds
+BOAT-06 | Jet ski's shell | Onto sand or a rock | A hollow plastic thud
+BOAT-07 | Paddle | In and out of the water | A dip, a pull, drips
+BOAT-08 | Rope, sail, mast | Working in the wind | Creaking and a slap of cloth
+BOAT-09 | Water | Along the hull when she is still | Small laps
+BOAT-10 | Fishing boat | Her horn | A single low note
+
+
+=== PART 6: PEOPLE ===
+
+ID | Thing | When | What it should sound like
+PPL-01 | Man | Struck, or goes down | A grunt
+PPL-02 | Woman | Struck, or goes down | A cry of her own
+PPL-03 | Child | Struck, or frightened | A small cry
+PPL-04 | Person | Falls | A body on the ground
+PPL-05 | Person | Gets up | Feet scuffing, a short effort
+PPL-06 | Person | Walked into | Cloth and feet
+PPL-07 | Man | Shouts in anger | A short, sharp shout
+PPL-08 | Woman | Shouts in anger | A short, sharp shout
+PPL-09 | Person | Argues | Words going back and forth
+PPL-10 | Person | Startled | A quick breath in
+PPL-11 | Person | Pushes someone | An effort, hands landing
+PPL-12 | Driver | Shouts from the seat | As above, from inside
+PPL-13 | People | Greeting and talking as you pass | Twi, Ga, Ewe, Hausa, English; a word or two caught
+PPL-14 | People | Laughing | One, then the others
+PPL-15 | People | Calling someone over | A hiss, "tsss"
+PPL-16 | Children | Playing | Shrieks, clapping games, a ball
+PPL-17 | Baby | Crying on its mother's back | Near, then soothed
+PPL-18 | Person | Out of breath after running | Hard breathing, slowing
+PPL-19 | Person | Coughs, sneezes, clears the throat | Now and then in a crowd
+PPL-20 | Person | Hurt badly, or dies | A long breath out
+PPL-21 | Person | On the phone | Half a conversation
+PPL-22 | Person | Eats and drinks | A crunch, a swallow, a bottle set down
+PPL-23 | Clothes | As someone moves close by | A light rustle
+PPL-24 | Person | Climbs, vaults, lands from a jump | Hands on a wall, an effort, two feet down
+
+
+=== PART 7: FISTS, BATS AND GUNS ===
+
+ID | Thing | When | What it should sound like
+GUN-01 | Fist | Lands on someone | A flat, meaty smack
+GUN-02 | Wood, police baton | Lands on someone | A smack with a crack in it
+GUN-03 | Fist, bat | Swung through the air | A rush of air
+GUN-04 | Bat | Into metal | A clang
+GUN-05 | Bat | Into a wall, wood or glass | A knock, a crack, a smash
+GUN-06 | Pistol | Fired | A crack and its echo off the houses
+GUN-07 | Rifle | Fired | Louder, sharper, a longer echo
+GUN-08 | Pistol, rifle | Loading | Click, slide, click
+GUN-09 | Pistol, rifle | Empty | A dry click
+GUN-10 | Bullet | Into metal, block, wood, glass, a body | One sound for each
+GUN-11 | Bullet | Passing close | A snap
+GUN-12 | Cartridge case | Falls on the ground | A small bright tinkle
+
+
+=== PART 8: ANIMALS AND BIRDS ===
+
+ID | Thing | When | What it should sound like
+ANI-01 | Dog | Barks, growls, whines | A street dog: short barks, answered down the road
+ANI-02 | Dog | Pants, laps water | Close by
+ANI-03 | Cat | Calls, fights at night | A yowl from a roof
+ANI-04 | Goat, sheep | Bleats | One, then others
+ANI-05 | Cattle | Low; their bells | A long low call, a dull bell
+ANI-06 | Cock | Crows | Before dawn and all day
+ANI-07 | Hen and chicks | Cluck and cheep | Soft, busy; a squawk when chased
+ANI-08 | Horse | Snorts, neighs | On the beach at Labadi
+ANI-09 | Horse | Hooves on sand, on tar | Dull thuds; a clip-clop
+ANI-10 | Pigeon, dove | Coos; a flock taking off | A clatter of wings
+ANI-11 | Pied crow | Calls | A harsh double caw
+ANI-12 | Cattle egret | Croaks at the roost | Low, at dusk
+ANI-13 | Black kite | Whistles overhead | A thin falling whistle
+ANI-14 | Small birds | Sing in the trees | Bulbuls and weavers at first light
+ANI-15 | Fruit bats | Leave their trees at dusk | A squabbling chatter, by 37 Military Hospital
+ANI-16 | Crickets | At night | A steady trill from the grass
+ANI-17 | Frogs | After rain, by a drain | A loud chorus
+ANI-18 | Flies | Over a full skip | A thick buzz that moves
+ANI-19 | Mosquito | By the ear at night | A thin whine
+ANI-20 | Cockroaches, lizards | Running off | A dry scuttle on sheet or leaves
+ANI-21 | Fish | Leaps and falls back | A small splash
+ANI-22 | Whale, dolphin | Blows | A deep breath over water
+
+
+=== PART 9: SWIMMING AND FISHING ===
+
+ID | Thing | When | What it should sound like
+SWIM-01 | Swimmer | Each stroke | A hand going in
+SWIM-02 | Person | Falls or dives in | A plunge and the water closing
+SWIM-03 | Vehicle | Goes into the sea | A heavy plunge, then air coming out
+SWIM-04 | Person | Wades | Legs pushing through
+SWIM-05 | Swimmer | Comes up for air | A gasp
+SWIM-06 | Under water | Head below | Everything dulled, bubbles
+SWIM-07 | Something small | Dropped in | A plop
+SWIM-08 | Fishing reel | Wound in | Clicks, by how fast it turns
+SWIM-09 | Fishing reel | A fish running with the line | A fast buzz
+SWIM-10 | Fishing line | Off the spool in a cast | A light whizz
+SWIM-11 | Rod | Swung | A thin swish
+SWIM-12 | Float | A nibble, a bite | A small dip, then a deeper one
+SWIM-13 | Fishing line | Breaks | A sharp twang
+SWIM-14 | Fish | Flapping on the line | Wet slaps
+SWIM-15 | Net | Hauled up the beach | Rope, wet net, men singing
+
+
+=== PART 10: WEATHER ===
+
+ID | Thing | When | What it should sound like
+WTH-01 | Rain | Light | A soft hiss
+WTH-02 | Rain | Heavy | A roar
+WTH-03 | Rain | On a roofing sheet | So loud you cannot talk: the sound of rain in Accra
+WTH-04 | Rain | On a car's roof, from inside | A drumming close overhead
+WTH-05 | Rain | On leaves, umbrellas, tarpaulins | Patter, by what is over you
+WTH-06 | Rain | Off the eaves, into gutters | Pouring, then dripping for minutes after
+WTH-07 | Thunder | After each flash | Late by its distance; near a crack, far a roll
+WTH-08 | Wind | Over about 2 m/s | A low rush, in gusts
+WTH-09 | Wind | Before a storm | Dust, sheets banging, things blown over
+
+
+=== PART 11: SEA, RIVERS AND PLANTS ===
+
+ID | Thing | When | What it should sound like
+NAT-01 | Sea | From the shore, to 650 m inland | A steady wash
+NAT-02 | Wave | Breaking in front of you | A thump, a rush, a long hiss back down the sand
+NAT-03 | River | Running | A soft babble
+NAT-04 | Waterfall | Falling | A broad roar
+NAT-05 | Fountain | Jets falling back | A bright patter
+NAT-06 | Gutter, the Odaw | Running, or in flood | A trickle in a concrete channel; a brown rush
+NAT-07 | Palms | In the wind | A dry clatter of leaves
+NAT-08 | Trees | In the wind | A soft rush that swells
+NAT-09 | Coconut, mango | Falls | A thud; on a roof, a bang
+NAT-10 | Long grass, bushes | Walked through | A brush of stems
+NAT-11 | Dry leaves | Walked through | A crackle
+
+
+=== PART 12: STREETS ===
+
+ID | Thing | When | What it should sound like
+STR-01 | Main road | From up to 380 m | A low hum, quieter at night
+STR-02 | Traffic | Its horns | Taps and answers, more in a jam
+STR-03 | Trotro mate | Calling the route | "Circ, Circ, Circ!", "Accra, Accra!", a slap on the side
+STR-04 | Police officer | Directing traffic | A whistle
+STR-05 | Manhole cover | Driven over | A double clank
+STR-06 | Sweeper | Before dawn | A stiff broom on tar
+STR-07 | Waste lorry | Emptying a bin | Hydraulics, a crash, reversing beeps
+STR-08 | Skip, bin lid | Opened and dropped | A plastic slap, a steel boom
+STR-09 | Flag | In the wind | Snapping cloth, a rope on its pole
+STR-10 | Road works | By day | A compressor, a roller, shovels
+STR-11 | Building site | By day | A mixer, hammering, blocks set down
+STR-12 | Street in the distance | At night | Dogs, one car, a far speaker
+
+
+=== PART 13: MARKETS, FOOD AND TRADES ===
+
+ID | Thing | When | What it should sound like
+MKT-01 | Market | Its crowd, 05:30 to 19:30 | Hundreds of voices, none clear
+MKT-02 | Seller | Calling what they have | "Ice water!", "Yes, pure water!"
+MKT-03 | Hawker | In traffic, at your window | A tap, a kissing sound, a price
+MKT-04 | Ice-cream seller | On a bicycle | The rubber horn: honk, honk
+MKT-05 | Shoe mender | Walking the street | Knocking on the wooden box
+MKT-06 | Fufu | Being pounded | Two pestles, a deep even beat
+MKT-07 | Pan of oil | Frying kelewele, bofrot, fish | A loud sizzle
+MKT-08 | Charcoal grill | Meat on it | A hiss and spit, a fan flapping
+MKT-09 | Coconut | Cut open | Three chops of a cutlass
+MKT-10 | Butcher | At the block | A heavy chop on wood
+MKT-11 | Corn mill | Grinding | A belt-driven roar
+MKT-12 | Sewing machine | At the tailor's | A run of stitches, a stop
+MKT-13 | Welder, carpenter, fitter | At work | A crackle; a saw; a hammer on steel
+MKT-14 | Drinks fridge | Standing | A hum, a shudder as it stops
+MKT-15 | Bottle | Opened, poured, set down | A cap, a fizz, a clink
+MKT-16 | Money | Counted, coins dropped | Paper; a rattle
+MKT-17 | Shop shutter, container door | Opened and shut | A long rattle; a bolt and a boom
+
+
+=== PART 14: HOMES AND BUILDINGS ===
+
+ID | Thing | When | What it should sound like
+HOME-01 | Steel gate | Opened, shut, bolted | A hinge's squeal, a boom, a bolt
+HOME-02 | House door | Opened, shut, locked, knocked on | Wood, a latch, a key
+HOME-03 | Window | Slid open; louvres turned | A rub of aluminium; a clack of glass
+HOME-04 | Ceiling fan | Turning | A slow beat and a tick
+HOME-05 | Air conditioner | Its outside unit | A hum and drips
+HOME-06 | Polytank | Filling, overflowing | Water into a hollow, rising in note
+HOME-07 | Water pump, borehole | Running | A whine behind a wall
+HOME-08 | Tap, bucket, shower | In use | A thin stream; a bucket filling
+HOME-09 | Washing | By hand in a basin | Rubbing, wringing, slaps
+HOME-10 | Broom | In the yard at dawn | Dry palm ribs on cement
+HOME-11 | Pots and plates | In a kitchen | Aluminium, a spoon, a lid
+HOME-12 | Television, radio | Through a wall | Football, a sermon, the news
+HOME-13 | Roofing sheets | In the heat, in the wind | Ticks as they warm; a loose edge banging
+HOME-14 | Lift, escalator | In the mall | A chime; a low steady run
+HOME-15 | Shopping mall | Inside | Voices and steps in a big hard room
+
+
+=== PART 15: ELECTRICITY AND MACHINES ===
+
+ID | Thing | When | What it should sound like
+PWR-01 | Generator | When the power is off | A petrol engine at one speed, from every other shop
+PWR-02 | Transformer | On its pole | A steady 100 Hz hum
+PWR-03 | Substation | By the fence | A deeper hum, a bang when a breaker opens
+PWR-04 | High-voltage line | Underneath, in damp air | A dry crackle
+PWR-05 | Tube light, neon sign | On, or failing | A buzz; a tick at each flicker
+PWR-06 | The lights | Go off | Fans and fridges run down, then quiet
+PWR-07 | The lights | Come back | The whole street cheers
+PWR-08 | Wires | Broken, touching | A bang and a shower of sparks
+PWR-09 | Machinery | A workshop or a plant | A steady mechanical hum
+PWR-10 | Telecom mast | At its foot | Fans, a generator
+
+
+=== PART 16: WORSHIP, SCHOOLS AND GATHERINGS ===
+
+ID | Thing | When | What it should sound like
+GATH-01 | Mosque | The call to prayer | Five times a day, from several at once, not quite together
+GATH-02 | Church | Sunday; all-night service | Drums, singing, a preacher on a speaker
+GATH-03 | Church | Its bell | A few slow strokes
+GATH-04 | School | Break; the bell; a class | A yard of children; a struck rail; reciting together
+GATH-05 | Funeral | On a Saturday | Drums, brass, a big speaker under a canopy
+GATH-06 | Stadium | On a match day | A roar at a goal, drums throughout
+GATH-07 | Football | On a dirt pitch | Shouts, the ball struck, a whistle
+GATH-08 | Bar | With a match on | A groan, a cheer
+GATH-09 | Drummers | At an outdooring, Homowo | Talking drums, bells, clapping
+
+
+=== PART 17: MUSIC AND SPEAKERS ===
+
+ID | Thing | When | What it should sound like
+MUS-01 | Beach bar | From five in the evening to three | Your own tracks, only the bass from far off
+MUS-02 | Drinking spot | In the evening | Highlife on a tired speaker
+MUS-03 | Trotro, taxi | Its radio, inside and passing | A phone-in, a sermon, hiplife
+MUS-04 | Your own car | Its radio | Stations to pick from
+MUS-05 | Phone shop | A speaker on the pavement | Loud, near, the same song
+MUS-06 | Advert van | Passing | A recorded voice, over and over
+MUS-07 | The game | Its own music | At the start, in a chase
+
+
+=== PART 18: TRAINS ===
+
+ID | Thing | When | What it should sound like
+RAIL-01 | Train | Its engine | A big diesel under load
+RAIL-02 | Train | Its horn at a crossing | Long, long, short, long
+RAIL-03 | Train | Wheels on the rails | A beat at every joint; a squeal in a bend
+RAIL-04 | Train | Braking to a stand | A long grind, a hiss, couplings
+RAIL-05 | Level crossing | Its bell; the flagman | A bell or a whistle, a shout
+RAIL-06 | Rails | A car crossing them | Two pairs of thumps
+
+
+=== PART 19: AIRCRAFT ===
+
+ID | Thing | When | What it should sound like
+AIR-01 | Airliner | Landing at Kotoka | A rush that fills the sky, then the reverse thrust
+AIR-02 | Airliner | High overhead | A far low rumble
+AIR-03 | Helicopter | Passing | A beat felt before it is heard
+AIR-04 | Drone | Near | A thin whine
+
+
+=== PART 20: FIRE AND BLASTS ===
+
+ID | Thing | When | What it should sound like
+FIRE-01 | Fire | Rubbish or wood burning | A crackle and a low roar
+FIRE-02 | Vehicle | On fire | A roar, tyres popping
+FIRE-03 | Gas cylinder | Leaking; bursting | A hiss; a blast
+FIRE-04 | Petrol | Catches | A deep whoomp
+FIRE-05 | Fireworks | New Year, a goal | A whistle, a bang, a crackle
+FIRE-06 | Fire engine, extinguisher | At work | A siren; a rush of powder
+
+
+=== PART 21: MENUS AND THE PHONE ===
+
+ID | Thing | When | What it should sound like
+MENU-01 | Menu | Move, choose, back | Small and dry
+MENU-02 | Phone | Rings, a message, a key | A buzz in the hand
+MENU-03 | Map | A marker set; you arrive | A soft tick; a gentle close
+MENU-04 | Money | Earned, spent | Coins or a phone's money chime
+MENU-05 | Task | Begun, done, failed | Three short figures that belong together
+MENU-06 | Health | Low | A heartbeat, the world dulled
+MENU-07 | Camera | A picture taken | A shutter
+MENU-08 | Something picked up | Into the hand | By what it is
+
+
+=== FOR INFORMATION ONLY: DO NOT SEARCH FOR ANYTHING BELOW THIS LINE ===
+The game makes these itself, from the sounds above.
+
+--- What hits what ---
+Things struck | By a vehicle | By a person or animal | By a stone, block or hammer | By a football
+Block wall | The crunch, then blocks landing one after another | The body; the wall says nothing | A dull knock; lumps after it if it breaks | The ball
+Sandcrete block, Burnt brick, Stone | A dull knock, then it tumbles | The body | A short knock, no ring | The ball
+Kerbstone, Boulder, Concrete bollard, Electricity pole | The car alone, with a thump. Concrete does not ring | The body alone | The striker: a stone's knock, iron's clang | The ball
+Floor tile, Clay pot | A crunch of clay | A dull knock | A hollow knock; or it breaks into a few big pieces | A hollow knock
+Window | Glass bursting, the car under it, shards after | A low thud if it holds; glass if it breaks | A tap if it holds; a smash and shards if it breaks | As a stone, without the ball's own sound
+Shop front | One burst, then a hiss of small lumps | A low thud from the big pane | A tap; or one burst and a hiss of lumps | A low thud
+Windscreen | A dull crack, nothing falling | The body, then a crack | A crack | A thud, no crack
+Container shop | A deep boom and the car's crunch together, then a rattle | A dull boom, the body under it | A brighter boom, a tick from the striker | A soft boom
+Wooden kiosk | Boards breaking, the crunch, then the roof landing | A panel, the body under it | A panel's knock; a hammer goes through | A panel, quiet
+Metal booth, Roofing sheet | Sheet crumpling and the crunch at once, a rattle after | Sheet leads, the body under it | Short, bright, and it rattles | Sheet only
+Steel gate, Chain-link fence | A crunch, the gate booming, then its leaf falling | A rattle of the gate, the body under it | The gate rings; lower for a sledgehammer | A rattle
+Road sign, Street light | A crunch, the pole ringing, its plate or lamp rattling | The body, the pole faintly | The pole rings clear | The pole, quiet
+Manhole cover | A heavy double clank | The body | A deep short clank | Nothing much
+Tyre | The car's panel; the tyre only thuds | Two dull thuds | A thud. Rubber keeps the striker silent | A thud
+Wawa plank, Odum plank, Bamboo pole, Odum table | A crack and splinters, the car under it | The body, a knock | A knock; a crack if it goes | A light knock
+Plastic chair, Jerrycan of palm oil, Plastic bottle | A clatter, or a flat crack | A clatter | A hollow tok | A light tok
+Beer bottle | A pop of glass under the wheel | A clink | A clink; or a small bright smash | A clink
+Polytank | Full: a dull thump, then seconds of water. Empty: a hollow boom | The body on a full tank; a boom from an empty one | Short and dull when full | A quiet boom
+Oil drum | A boom and a ring, then it rolls | The drum, the body under it | The drum rings; full, it only thuds | The drum, quiet
+Gas cylinder | A clear bell note, then it rolls | The body, a faint ring | Rings like a bell | A faint ring
+Carton, Foam mattress, Sack of rice | The car, muffled | A soft thump | A soft thump: no clang, no knock | Nearly nothing
+Yam, Tomatoes, Coconut | A wet crush | A soft thud | A thud; a slap if it bursts | Nearly nothing
+Tarpaulin on poles | Cloth pulled tight, a rip, poles cracking | A flap of cloth | A flap | A flap
+Parked saloon | Lightly, a panel. Hard, one crunch for the two, and glass | The body, the panel, a second thud on landing | A panel, and a tick | A panel, quiet
+Cow, Crash dummy, Goat | A dull heavy thud, a panel under it, another on landing | Two bodies, one thud | A flat smack | A slap
+Guard rail | A crunch, the rail clanging, then a long scrape | The body; the rail hardly moves | The rail rings | A dull tap
+
+--- Hits in the game ---
+Thing | When | What it should sound like
+Vehicle | Into a wall or another vehicle, lightly | A panel's thump
+Vehicle | Into a wall or another vehicle, hard | A crunch: many small breaks over a second
+Vehicle | Into something loose | Depends on the thing
+Vehicle | Into a person | A dull, heavy thud
+Guard rail | Struck | A thin rail's clang and a long scrape
+Tree | Struck | Leaves shaking
+Tree, palm | Knocked down | The trunk cracks, leaves come down
+Street light | Knocked down | The pole rings, then its lamp breaks
+Traffic light | Knocked down | As a street light, heavier
+Road sign | Knocked down | A ring and its plate rattling
+Concrete electricity pole | Knocked down | A deep crack, a heavy thud, wires whipping
+Wooden electricity pole | Knocked down | A long crack and a thud
+Electricity pole | Leaning over | A groan; concrete grinding
+Bus shelter, billboard | Knocked down | Steel legs giving, sheet booming
+Container kiosk | Knocked loose | A deep boom
+Small kiosk, stand, umbrella stall | Knocked down | Boards and poles clattering
+Windows and lamps of a vehicle | Broken | Glass bursting
+Wall, concrete barrier | Cracked, pieces knocked off | A crack, then lumps landing
+Vehicle | Scraping along a wall or a rail | Metal dragged, as long as it lasts
+Vehicle | Turned over, sliding on its roof | Sheet steel dragged over tar
+
+--- Where you hear it from ---
+Thing | When | What it should sound like
+Any sound | Behind a wall | Duller and lower
+Any sound | With you indoors | A short echo, by the size of the room
+The street | Heard from indoors | Shut out
+Any sound | Far away | Quieter and duller
+A passing vehicle | As it goes by | The note falls
+Any sound | Under a bridge, in a tunnel | A long hard echo
+Any sound | With your head under water | Low and close, nothing sharp
+A shot, a crash | Among tall buildings | A slap back off the walls

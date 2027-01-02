@@ -38,6 +38,8 @@ pub struct Hit {
     /// where (world) and the way from `a` to `b` (world), from the contact that pushed hardest
     pub point: Vector,
     pub normal: Vector,
+    /// the middle of the whole contact, all the points of it that touch: a nose flat on a wall is struck in its middle, not at the corner that met it first (health.rs)
+    pub mid: Vector,
 }
 
 /// a sensor or a pair with collision events that started (true) or stopped touching
@@ -78,9 +80,14 @@ impl EventHandler for Events {
         let mut h = self.hits.lock().unwrap();
         if h.len() < HIT_CAP {
             let (mut point, mut normal, mut best) = (Vector::ZERO, Vector::Y, -1.0f32);
+            let (mut mid, mut all) = (Vector::ZERO, 0.0f32);
             if let Some(c1) = c.get(pair.collider1) {
                 for m in pair.manifolds() {
                     for p in &m.points {
+                        if p.dist < 0.02 {
+                            mid += c1.position().transform_point(p.local_p1);
+                            all += 1.0;
+                        }
                         if p.data.impulse > best {
                             best = p.data.impulse;
                             point = c1.position().transform_point(p.local_p1);
@@ -89,7 +96,7 @@ impl EventHandler for Events {
                     }
                 }
             }
-            h.push(Hit { a: pair.collider1, b: pair.collider2, force, point, normal });
+            h.push(Hit { a: pair.collider1, b: pair.collider2, force, point, normal, mid: if all > 0.0 { mid / all } else { point } });
         }
     }
     fn handle_soft_body_tear_event(&self, _s: &SoftBodySet, _e: &SoftBodyTearEvent) {}

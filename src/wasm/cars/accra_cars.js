@@ -13,10 +13,12 @@ export class Level {
     }
     /**
      * The bytes are in: the part added after those before it, its vertices of model `slot`
+     * `oct`: its three bytes of normal are an octahedron's twelve bits twice (wasm/accra-cabin fair.rs: a near body's, made even), not x, y and z in a byte each
      * @param {number} slot
+     * @param {boolean} oct
      */
-    add(slot) {
-        wasm.level_add(this.__wbg_ptr, slot);
+    add(slot, oct) {
+        wasm.level_add(this.__wbg_ptr, slot, oct);
     }
     /**
      * @returns {number}
@@ -48,6 +50,21 @@ export class Level {
      */
     done(how) {
         wasm.level_done(this.__wbg_ptr, how);
+    }
+    /**
+     * whether all of it came fine (a geometry of several parts is fine or not as one)
+     * @returns {boolean}
+     */
+    fine() {
+        const ret = wasm.level_fine(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    fine_ptr() {
+        const ret = wasm.level_fine_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * A geometry the page holds already (the car editor's, edited): its vertices' part bytes and slots, its corners
@@ -139,6 +156,45 @@ export class Level {
     }
 }
 if (Symbol.dispose) Level.prototype[Symbol.dispose] = Level.prototype.free;
+
+/**
+ * what comes off a vehicle, out of its own model (loose.rs): its corners are in `narrow` or in `broad`, the other empty
+ * @param {Float32Array} pos
+ * @param {Uint8Array} pm
+ * @param {Uint8Array} col
+ * @param {Uint16Array} narrow
+ * @param {Uint32Array} broad
+ * @param {number} what
+ * @returns {Uint32Array}
+ */
+export function loose_part(pos, pm, col, narrow, broad, what) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(pm, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(col, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray16ToWasm0(narrow, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArray32ToWasm0(broad, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ret = wasm.loose_part(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, what);
+    var v6 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v6;
+}
+
+/**
+ * the square of patterns dirt, mud, rust and soot are laid by (wear.rs), `n` by `n`, four bytes each
+ * @param {number} n
+ * @returns {Uint8Array}
+ */
+export function wear_tile(n) {
+    const ret = wasm.wear_tile(n);
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -165,8 +221,34 @@ const LevelFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_level_free(ptr, 1));
 
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
 }
 
 let cachedUint32ArrayMemory0 = null;
@@ -185,6 +267,13 @@ function getUint8ArrayMemory0() {
     return cachedUint8ArrayMemory0;
 }
 
+function passArray16ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 2, 2) >>> 0;
+    getUint16ArrayMemory0().set(arg, ptr / 2);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
 function passArray32ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 4, 4) >>> 0;
     getUint32ArrayMemory0().set(arg, ptr / 4);
@@ -195,6 +284,13 @@ function passArray32ToWasm0(arg, malloc) {
 function passArray8ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 1, 1) >>> 0;
     getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
 }
@@ -220,6 +316,8 @@ function __wbg_finalize_init(instance, module) {
     wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();

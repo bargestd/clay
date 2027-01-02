@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { saveAll } from './actions';
+import { host } from './host';
 import { forgetPack } from './vehiclePreview';
 import { CARS, PACKED_KINDS } from '../npc/carEdits';
 import { SERVED } from '../core/served';
@@ -20,8 +21,10 @@ export interface PackState {
 }
 export const usePack = create<PackState>(() => ({ running: false, ok: null, error: '', tail: [], at: 0, packed: null }));
 
-/** why the cars cannot be packed from here ('' where they can) */
-export const packBlocked = (): string => (SERVED ? '' : 'Needs the dev server, which runs the packer');
+/** why one car cannot be packed alone from here, for the preview ('' where it can) */
+export const previewBlocked = (): string => (SERVED ? '' : 'Needs the dev server, which runs the packer');
+/** why the cars cannot be packed from here ('' where they can): a page that shows this window alone cuts the one car again as it saves */
+export const packBlocked = (): string => previewBlocked() || (host().saveAlone ? 'In the editor: this page cuts the car in hand again, not every vehicle' : '');
 
 /** what to do once they are packed (the viewer reads them again) */
 const after = new Set<() => void>();
@@ -64,7 +67,7 @@ export function packedWith(hash: string | undefined): void {
 }
 
 /** whether the edits saved or not have changes the packer reads that the game does not have yet */
-export const needsPack = (): boolean => { const p = usePack.getState().packed; return p !== null && p !== editsHash(); };
+export const needsPack = (): boolean => { if (host().saveAlone) return false; const p = usePack.getState().packed; return p !== null && p !== editsHash(); };
 
 export async function packCars(): Promise<boolean> {
   if (usePack.getState().running || packBlocked()) return false;

@@ -667,6 +667,16 @@ impl Character {
         leg_ik(&mut self.pose, a, b, c, now.lerp(at, w.min(1.0)));
     }
 
+    /// Bent forward at the hips by `a` rad, over the pose as it is drawn now (before `reach`): over an engine, into a boot
+    pub fn lean(&mut self, a: f32) {
+        if a <= 0.0 { return; }
+        let (turn, hips) = (Rotation::from_rotation_x(a), self.pose.pos[HIPS]);
+        for b in [SPINE, CHEST, NECK, HEAD, UARM_L, FARM_L, HAND_L, UARM_R, FARM_R, HAND_R, PROP] {
+            self.pose.pos[b] = hips + turn * (self.pose.pos[b] - hips);
+            self.pose.rot[b] = turn * self.pose.rot[b];
+        }
+    }
+
     /// A hand put on `target` (physics) as much as `w` says (0 .. 1): two-bone IK of the arm about the pose as it is
     /// drawn now (after step, sit or board_pose); the hand keeps its turn. `right`: the right hand.
     pub fn reach(&mut self, right: bool, target: Vector, w: f32) {
@@ -686,6 +696,11 @@ impl Character {
     /// where its hips are drawn now (physics)
     pub fn hips(&self) -> Vector {
         self.root + Rotation::from_rotation_y(self.yaw) * self.pose.pos[HIPS]
+    }
+
+    /// where its head's joint is drawn now (physics)
+    pub fn head(&self) -> Vector {
+        self.root + Rotation::from_rotation_y(self.yaw) * self.pose.pos[HEAD]
     }
 
     /// on its feet: the controller moves the capsule, the clips follow the speed; `carry` a gesture's own move this

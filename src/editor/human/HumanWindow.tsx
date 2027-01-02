@@ -544,7 +544,7 @@ export function HumanWindow({ editor, onClose, save, saved, saveTo, front = true
             {ui.phase === 'ready' && <RefImagesView editor={editor} />}
             <Palette items={toolbox} className="mdl-toolbox" />
             <DocCamera tools={[...CAMERA_TOOLS.map((t): PTool => ({ ...toolOf({ id: t.id, label: t.label, hint: 'With the left button' }, cam === t.id, () => setCam(t.id)) })),
-              { id: 'frame', name: 'Frame the body again', icon: 'chm.frame', key: 'F', on: false, run: () => editor.stage?.frame() },
+              { id: 'frame', name: 'Frame the body again', icon: 'g:frame', key: 'F', on: false, run: () => editor.stage?.frame() },
               { id: 'home', name: 'The body from the front', icon: 'chm.home', key: 'Home', on: false, run: () => { setFraming('body'); editor.stage?.reset(); } }]} />
           </main>
       }

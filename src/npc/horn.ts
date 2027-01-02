@@ -1,6 +1,7 @@
 // The horn: two notes through a filter, placed left or right and made quieter and duller with distance. Synthesised,
 // so there is nothing to download; nothing runs while no horn sounds. Browsers only let a page make sound after the
-// user has touched it, so the audio context is made on the first key or pointer press. Silent while the game's sound
+// user has touched it: the audio context is made asleep while the game loads and woken on the first key or pointer press
+// (made on the press, it held the picture for up to 200 ms, the first of a page having to open the sound device: 31 Dec 2026). Silent while the game's sound
 // is off (src/sound/master.ts: the status bar's speaker).
 import { levelOf } from '../game/kit/settings';
 import { soundOn } from '../sound/master';
@@ -22,11 +23,11 @@ export class Horn {
   played = 0;
 
   constructor() {
+    const make = (): void => { try { this.ctx ??= new AudioContext(); } catch { /* no audio on this device */ } };
+    make();
     const wake = () => {
-      try {
-        this.ctx ??= new AudioContext();
-        if (this.ctx.state === 'suspended') void this.ctx.resume();
-      } catch { /* no audio on this device */ }
+      make();
+      if (this.ctx?.state === 'suspended') void this.ctx.resume();
     };
     addEventListener('pointerdown', wake, { passive: true });
     addEventListener('keydown', wake, { passive: true });

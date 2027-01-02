@@ -54,14 +54,19 @@ defineSetting(level('volume.all', 'All sound', 'how loud everything is'));
 defineSetting(level('volume.effects', 'Engines and effects', 'engines, tyres, crashes, footsteps'));
 defineSetting(level('volume.world', 'The world', 'wind, sea, markets and every sound placed'));
 defineSetting(level('volume.music', 'Music', 'the music that plays in the world'));
+defineSetting({ ...level('volume.radio', 'Radio', 'the radio of what you drive, and those that pass'), def: 0.8 });
 defineSetting({ ...level('volume.menus', 'Menus', 'the small sounds of the menus and the map'), def: 0.5 });
+defineSetting({ key: 'radio.on', label: 'Radio on when you get in', doc: 'the radio plays as soon as you are in a vehicle; off, it waits until you turn it on', kind: 'switch', def: 1 });
+defineSetting({ key: 'radio.order', label: 'My music plays', doc: 'the order of your own songs on their station', kind: 'choice', def: 0, options: ['Shuffled', 'In order'] });
 /** what a kind of sound is played at: all sound and its own */
 export const levelOf = (kind: 'effects' | 'world' | 'music' | 'menus'): number => (kind === 'effects' && still ? 0 : setting('volume.all') * setting(`volume.${kind}`));
+/** a radio is music, with a knob of its own */
+export const radioLevel = (): number => levelOf('music') * setting('volume.radio');
 /** a menu is up: the engines and effects of a game that stands still are not heard */
 let still = false;
 export function hushEffects(on: boolean): void { still = on; for (const f of hears.get('volume.effects') ?? []) f(setting('volume.effects')); }
 /** told when any level is changed */
-export function onLevels(f: () => void): void { for (const k of ['all', 'effects', 'world', 'music', 'menus']) onSetting(`volume.${k}`, f); }
+export function onLevels(f: () => void): void { for (const k of ['all', 'effects', 'world', 'music', 'radio', 'menus']) onSetting(`volume.${k}`, f); }
 defineSetting({ key: 'look.speed', label: 'Looking round', doc: 'how far the view turns for a move of the mouse or the stick', kind: 'slider', def: 1, min: 0.2, max: 3, step: 0.05 });
 defineSetting({ key: 'look.flip', label: 'Look up by pulling back', doc: 'up and down the other way about', kind: 'switch', def: 0 });
 defineSetting({ key: 'save.every', label: 'Save by itself', doc: 'how often the game keeps itself in its own slot', kind: 'choice', def: 2, options: ['Never', 'Every 2 minutes', 'Every 5 minutes', 'Every 15 minutes'] });

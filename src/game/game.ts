@@ -17,7 +17,7 @@ import type { GenResponse } from '../workers/protocol';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
 import { GameInput } from './input';
-import { BOX_OFF, BOX_REC, C, CHR_CAP, CHR_OFF, CHR_REC, CHUNK, IN, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
+import { BOX_OFF, BOX_REC, C, CHR_CAP, CHR_OFF, CHR_REC, CHUNK, IN, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Service, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
 import { DRIVERS } from '../npc/driver';
@@ -30,6 +30,7 @@ import type { StreetLife } from '../npc/life';
 import { CMD, CMD_REC, LINK_BYTES } from './link';
 import { Shards } from './shards';
 import { Blood } from './blood';
+import { Blaze, type BlazeAir, type BlazeCaps } from './blaze';
 import { GamePlayground } from './playground';
 import { Tyres, type Soil } from './tyres';
 import type { GroundTerrain } from '../gen/groundKernel';
@@ -64,6 +65,8 @@ export interface GameOptions {
   life: () => StreetLife | null;
   /** night: the vehicles' lamps on */
   night: () => boolean;
+  /** how hard it rains (0 .. 1): it runs the dust off the vehicles; left out: dry */
+  rain?: () => number;
   /** the layer street life draws on */
   layer: number;
   /** a mesh of a piece of street furniture's model (its renderer's geometry and material), for what is knocked loose */
@@ -91,6 +94,8 @@ export interface GameOptions {
   mall?: () => { version: number; solid(): Float32Array; movers(): Float64Array | null } | null;
   /** `hands`: the hands' buttons (held, just pressed), what is left of them for the hands */
   mallPlay?: { presses(bits: number): number; hands(held: number, pressed: number): boolean; roofed(): boolean };
+  /** the workshops (src/services): what of them is solid, stood on its chunk's ground as the city's market stands are; what the player does at a pump or in a bay, which has E there */
+  services?: () => { version: number; solid(x0: number, y0: number, x1: number, y1: number): Float32Array; play: { presses(bits: number): number; holds(bits: number): number; frame(dt: number): void } | null } | null;
   /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
   trade?: () => { version: number; cityVersion: number; solid(): Float32Array; citySolid(x0: number, y0: number, x1: number, y1: number): Float32Array; knocked(x: number, y: number): void } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
@@ -115,6 +120,8 @@ export interface GameOptions {
   shards?: number;
   /** blood pools at most at once (Quality.gameBlood: src/game/blood.ts), 0 none */
   blood?: number;
+  /** fire, smoke, explosions and soot (Quality.gameFire: src/game/blaze.ts): how much of it at once, what it is lit by and where it is drawn; left out: none */
+  fire?: { caps: BlazeCaps; air: BlazeAir };
   /** the player as the main character (Quality.playerModel: 2 his full level, 1 his light one, 0 the street's Sketchfab
    *  man): src/npc/hero.ts; and his sweat drawn (Quality.heroSweat > 0) */
   player?: number;
@@ -139,8 +146,13 @@ export interface GameOptions {
   fracture?: boolean;
 }
 
+/** what the camera button says it changed to (S.view) */
+const SEEN = ['From behind', 'Driver’s view', 'Cinematic view'];
 /** whose camera the view is: the game's, following the player, or the editor's, flying free while the game runs on */
 export type CameraView = 'game' | 'editor';
+
+/** whoever asks their computer for less motion has no shaking */
+const STILL = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class GameMode {
   readonly input: GameInput;
@@ -151,9 +163,6 @@ export class GameMode {
   private worker: Worker | null = null;
   /** (dev) the game's code and physics as the worker loaded them (their ETags): told when they change under it */
   private built: string | null = null;
-  /** (dev) when the physics this page plays was built, after the speed ("physics 21:00"): which build a tab runs is
-   *  seen at a glance (Kobina, 5 Nov 2026: changes that worked in one browser seemed missing in another) */
-  private physAt = '';
   private shared: Shared | null = null;
   private ready = false;
   running = false;
@@ -230,7 +239,7 @@ export class GameMode {
     if (import.meta.env.DEV) {
       void fetch('/src/wasm/phys/accra_phys_bg.wasm', { method: 'HEAD', cache: 'no-store' }).then((r) => {
         const t = new Date(r.headers.get('last-modified') ?? '');
-        if (!Number.isNaN(t.getTime())) this.physAt = `  · physics ${t.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${t.toTimeString().slice(0, 5)}`;
+        if (!Number.isNaN(t.getTime())) console.info(`physics built ${t.toLocaleString()}`);
       }).catch(() => { /* not told */ });
     }
     fetch(DATA_ROOT + 'npc/people.json').then((r) => r.json()).then((pj) => (this.people = pj)).catch((e: unknown) => console.warn('people.json', e));
@@ -316,6 +325,7 @@ export class GameMode {
   private mallV = 1;
   private tradeV = -1;
   private standsV = 0;
+  private yardsV = 0;
   private craftV = -1;
 
   start(): void {
@@ -336,7 +346,12 @@ export class GameMode {
     for (const f of this.viewers) f();
   }
 
+  private seenFrom = -1;
   get view(): CameraView { return this.viewMode; }
+  /** the view is the driver's own (the camera button, C; wasm/accra-phys camera.rs): the roof and the pillar are a hand from the eye */
+  get eyes(): boolean { return this.following && this.cur[S.eyes] > 0; }
+  /** the design whose screens the player's own vehicle has, once its whole inside is drawn (src/ui/instruments.ts puts what they show on them) */
+  get screens(): string | null { return this.draw?.screens ?? null; }
   setView(v: CameraView): void {
     if (v === this.viewMode) return;
     this.viewMode = v;
@@ -419,8 +434,7 @@ export class GameMode {
       const g = this.o.ground(m.x, -m.z);
       this.blood?.add(m.x, Number.isFinite(g) ? Math.max(m.y, g + 0.05) : m.y, m.z, m.amount);
     } else if (m.type === 'needMesh') {
-      const b = this.draw?.baseOf(m.model);
-      if (b) this.send({ type: 'mesh', model: m.model, ...b }, [b.pos.buffer, b.nrm.buffer, b.idx.buffer, b.wheel.buffer] as ArrayBuffer[]);
+      this.sendBase(m.model);
     } else if (m.type === 'streetTaken') {
       // (a car or a person the game took: the street's copy out of the last snapshot until the next leaves it out)
       const life = this.o.life(), c = m.c;
@@ -435,9 +449,25 @@ export class GameMode {
       this.o.craft?.leave(m.id, m.x, m.z, m.heading, m.water);
     } else if (m.type === 'dented') {
       this.draw?.dent(m.slot, m.model, m.pos, m.nrm, m.broken);
+    } else if (m.type === 'mirror') {
+      this.draw?.mirrorBroke(m.x, m.y, m.z);
+    } else if (m.type === 'blast') {
+      this.blaze?.blast(m.x, m.y, -m.z, m.strength, m.slot, m.walls);
+      if (!STILL) { const q = this.o.camera.position, d = Math.hypot(m.x - q.x, m.y - q.y, m.z - q.z); this.jolt = Math.min(1, this.jolt + m.strength / (1 + (d * d) / 120)); }
+    } else if (m.type === 'caught') {
+      // (a vehicle's record says it burns; spilt petrol has none)
+      if (m.slot < 0) this.blaze?.catchFire(m.x, m.y, -m.z);
+    } else if (m.type === 'spark') {
+      this.blaze?.spark(m.x, m.y, -m.z, m.dx, m.dz, m.hard);
     } else if (m.type === 'knock') {
       this.draw?.knock(m.slot, m.x, m.y, m.z, m.dv);
     }
+  }
+
+  /** a vehicle model's own vertices to the worker, for its dents (asked for at its first; again when the player's car has its full inside: src/game/draw.ts) */
+  private sendBase(model: number): void {
+    const b = this.draw?.baseOf(model);
+    if (b) this.send({ type: 'mesh', model, ...b }, [b.pos.buffer, b.nrm.buffer, b.idx.buffer, b.wheel.buffer] as ArrayBuffer[]);
   }
 
   // ---- collision chunks, built by the generation workers
@@ -460,6 +490,8 @@ export class GameMode {
         // (the city's market stands, which the page knows: the job stands them on the chunk's ground)
         const b = this.o.frame.detail, s = this.o.frame.chunk, x = b[0] + ci * s, y = b[1] + cj * s;
         stands = this.o.trade?.()?.citySolid(x, y, x + s, y + s);
+        const yards = this.o.services?.()?.solid(x, y, x + s, y + s);
+        if (yards?.length) { const both = new Float32Array((stands?.length ?? 0) + yards.length); if (stands) both.set(stands); both.set(yards, both.length - yards.length); stands = both; }
         if (!stands?.length) { this.none(k, ci, cj); continue; }
       }
       this.jobs.set(k, this.o.pool.submit({ ci, cj, file, kind: 'collide', affinity: p.j * 64 + p.i, priority: part - 3, ...(stands && { stands }) }));
@@ -522,8 +554,8 @@ export class GameMode {
     this.offset = this.offset === this.offset ? Math.min(this.offset + 0.002, off) : off;
   }
 
-  /** once a frame, after the free camera has moved */
-  update(dt: number): void {
+  /** once a frame, after the free camera has moved. `last`: who may still move the camera, asked before what lies in the view is worked out */
+  update(dt: number, last?: (dt: number) => void): void {
     if (!this.running) return;
     const inp = this.input, cam = this.o.camera;
     inp.poll(dt);
@@ -532,6 +564,7 @@ export class GameMode {
     a[IN.camX] = cam.position.x; a[IN.camY] = cam.position.y; a[IN.camZ] = cam.position.z; a[IN.camYaw] = cam.rotation.y;
     a[IN.camDx] = this.fwd.x; a[IN.camDy] = this.fwd.y; a[IN.camDz] = this.fwd.z;
     a[IN.night] = this.o.night() ? 1 : 0;
+    a[IN.rain] = this.o.rain?.() ?? 0;
     // (the ground under their shadows, and by day along the shapes: wasm/accra-phys shade.rs)
     const shade = this.o.shadows ?? 0, sun = shade > 0 ? this.o.life()?.kit?.u.uSun.value : null;
     // (under a roof the light comes from above: the soft patch alone, right under them)
@@ -609,20 +642,24 @@ export class GameMode {
       const r = cr.records();
       this.send({ type: 'crafts', r }, [r.buffer] as ArrayBuffer[]);
     }
-    if (ts && ts.cityVersion !== this.standsV && this.worker) {
-      this.standsV = ts.cityVersion;
+    const yards = this.o.services?.() ?? null, yardsV = yards?.version ?? 0;
+    if (((ts && ts.cityVersion !== this.standsV) || yardsV !== this.yardsV) && this.worker) {
+      this.standsV = ts?.cityVersion ?? 0; this.yardsV = yardsV;
       for (const [k, job] of this.jobs) if (k >= 4 * (1 << 24)) { this.o.pool.cancel(job); this.jobs.delete(k); }
       this.send({ type: 'stands' });
     }
     if (this.o.angling) inp.pressed = this.o.angling.presses(inp.pressed);
     if (this.o.mallPlay && inp.pressed) inp.pressed = this.o.mallPlay.presses(inp.pressed);
+    // (E at a pump and in a workshop's bay is theirs)
+    const play = yards?.play, buttons = play ? play.holds(inp.buttons) : inp.buttons;
+    if (play && inp.pressed) inp.pressed = play.presses(inp.pressed);
     // (what is in one's hands in the mall has them, or a button of its lift)
     const taken = this.o.mallPlay?.hands(inp.handButtons, inp.handsPressed) ?? false, hands = taken ? 0 : inp.handButtons;
     if (taken) inp.handsPressed = 0;
     const sh = this.shared;
     if (sh) {
       sh.input.set(a);
-      Atomics.store(sh.ctl, C.held, inp.buttons);
+      Atomics.store(sh.ctl, C.held, buttons);
       if (inp.pressed) Atomics.or(sh.ctl, C.pressed, inp.pressed);
       Atomics.store(sh.ctl, C.hands, hands);
       if (inp.handsPressed) Atomics.or(sh.ctl, C.handsPressed, inp.handsPressed);
@@ -631,7 +668,7 @@ export class GameMode {
       if (inp.zoom) Atomics.add(sh.ctl, C.zoom, inp.zoom);
       this.poll();
     } else if (this.worker) {
-      this.send({ type: 'input', axes: a, held: inp.buttons, pressed: inp.pressed, hands, handsPressed: inp.handsPressed, lookX: inp.lookX, lookY: inp.lookY, zoom: inp.zoom });
+      this.send({ type: 'input', axes: a, held: buttons, pressed: inp.pressed, hands, handsPressed: inp.handsPressed, lookX: inp.lookX, lookY: inp.lookY, zoom: inp.zoom });
     }
     inp.take();
     if (this.o.traffic && !this.linked && this.ready) this.link();
@@ -681,41 +718,47 @@ export class GameMode {
       for (const x of this.o.free) x.enabled = !follow;
       if (!follow) this.o.onFree();
     }
-    // the speedometer while driving or riding, its text set ten times a second at most
-    this.hudT += dt;
-    const sails = c[S.mode] === 5, driving = c[S.mode] === 2 || c[S.mode] === 3 || sails;
-    if (driving && this.hudT > 0.1) {
-      this.hudT = 0;
-      const kmh = Math.round(Math.abs(c[S.speed]) * 3.6), gear = c[S.gear];
-      const text = `${kmh} km/h${sails ? '' : `  ${gear < 0 ? 'R' : gear}`}${this.physAt}`;
-      if (!this.speedEl) {
-        const d = document.createElement('div');
-        d.style.cssText = 'position:fixed;right:18px;bottom:54px;padding:6px 12px;border-radius:8px;background:rgba(10,12,16,.62);color:#fff;font:700 22px/1 system-ui,sans-serif;pointer-events:none;z-index:30;letter-spacing:.02em';
-        document.body.appendChild(d);
-        this.speedEl = d;
-      }
-      if (this.speedEl.textContent !== text) this.speedEl.textContent = text;
-    }
-    if (this.speedEl && (driving ? 'block' : 'none') !== this.speedEl.style.display) this.speedEl.style.display = driving ? 'block' : 'none';
     if (follow) {
-      const k = S.cam;
-      this.v0.set(p[k] + p[S.ox], p[k + 1], p[k + 2] - p[S.oy]).lerp(this.v1.set(c[k] + c[S.ox], c[k + 1], c[k + 2] - c[S.oy]), f);
-      this.q0.set(p[k + 3], p[k + 4], p[k + 5], p[k + 6]).slerp(this.q1.set(c[k + 3], c[k + 4], c[k + 5], c[k + 6]), f);
+      // (a cut between the two steps: the newer, nothing in between)
+      const k = S.cam, g = c[S.cut] !== p[S.cut] ? 1 : f;
+      this.v0.set(p[k] + p[S.ox], p[k + 1], p[k + 2] - p[S.oy]).lerp(this.v1.set(c[k] + c[S.ox], c[k + 1], c[k + 2] - c[S.oy]), g);
+      this.q0.set(p[k + 3], p[k + 4], p[k + 5], p[k + 6]).slerp(this.q1.set(c[k + 3], c[k + 4], c[k + 5], c[k + 6]), g);
       cam.position.copy(this.v0);
       cam.quaternion.copy(this.q0);
-      const fov = p[k + 7] + (c[k + 7] - p[k + 7]) * f;
+      // (a blast near: a degree and a half at its side, a quarter of that twenty metres off, over in a second)
+      if (this.jolt > 0.01) { const t = (this.joltT += dt), a = this.jolt * 0.026; cam.rotateX(a * Math.sin(t * 71) * Math.cos(t * 23)); cam.rotateZ(a * 0.7 * Math.sin(t * 53 + 1)); this.jolt *= Math.exp(-4 * dt); } else this.jolt = 0;
+      const fov = p[k + 7] + (c[k + 7] - p[k + 7]) * g;
+      // (the view changed: said once)
+      if (c[S.view] !== this.seenFrom) { if (this.seenFrom >= 0 && c[S.mode] !== 1) this.hud(SEEN[c[S.view]] ?? '', 1.5); this.seenFrom = c[S.view]; }
       if (Math.abs(fov - cam.fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
     }
+    // what smokes, burns and blows up (src/game/blaze.ts): told of the vehicles as they are drawn (draw.ts), and nothing a frame while none of them does. After the camera is
+    // where it will be drawn from (a workshop has a view of its own: `last`): told before, it had the flying camera's last turn, and fire low before the player was left out of
+    // the picture; or a workshop's smoke was cut off along the lines it would have had from the player's
+    last?.(dt);
+    if (this.blaze) cam.updateMatrixWorld();
+    this.blaze?.update(this.pg.paused ? 0 : Math.min(dt, 0.1) * this.pg.scale, cam, this.o.night() ? 1 : 0);
   }
   private following = false;
-  private hudT = 0;
-  private speedEl: HTMLDivElement | null = null;
+  /** how hard the last blasts shake the picture, and for how long they have */
+  private jolt = 0; private joltT = 0;
   /** the graphs the worker runs */
   graphIds: string[] = [];
   /** a sound a graph asked for (src/game/sound.ts, P4) */
   onSound: ((name: string, x: number, y: number, z: number, volume: number) => void) | null = null;
   private hudEl: HTMLDivElement | null = null;
   private hudTimer = 0;
+  /** the keys and the pointer given to a panel of the page while the game goes on (a workshop's), and had back */
+  lent = false;
+  lend(on: boolean): void {
+    this.lent = on;
+    this.input.enabled = !on && this.running && this.viewMode === 'game';
+    if (on) { if (document.pointerLockElement) document.exitPointerLock(); } else if (this.input.enabled) this.input.lock();
+  }
+  /** something asked of a vehicle by its slot (docs/game/vehicle-life.md `service`) */
+  service(slot: number, what: Service, value = 0, value2 = 0): void { this.send({ type: 'service', slot, what, value, value2 }); }
+  /** a respray looked at on a vehicle before it is done (null: none) */
+  tryOn(t: { slot: number; paint: number; finish: number } | null): void { if (this.draw) this.draw.trying = t; }
   /** a line of text a graph asked for, for a while */
   hud(text: string, seconds: number): void {
     if (!this.hudEl) {
@@ -737,6 +780,7 @@ export class GameMode {
   private tyres: Tyres | null = null;
   private shards: Shards | null = null;
   private blood: Blood | null = null;
+  private blaze: Blaze | null = null;
   /** the editor's Playground window's way in (src/game/pgProtocol.ts): the physics' tunables, the clock, the scenes */
   readonly pg = new GamePlayground((m) => this.send(m));
   /** saved games, panels, areas, tables, shapes: what the graphs, the editor and code reach them by (src/game/kit) */
@@ -760,7 +804,14 @@ export class GameMode {
     if (!kit?.ppl || !this.people) return;
     // (a skeleton more than the pack's: the main character's own, whose joints the live rows carry in its columns)
     this.draw = new GameDraw(kit, this.o.scene, this.o.layer, (this.people.skeletons ?? 1) + 1, this.o.debris, this.o.shadows);
+    if (this.o.fire && !this.blaze) {
+      const z = this.blaze = new Blaze(this.o.scene, this.o.layer, this.o.fire.caps, this.o.tyres?.terrain ?? null, 0, this.o.fire.air);
+      // (its pictures, 2.4 MB, when the page has nothing better to do: fetched at the first fire, the first explosion of a game had no fireball for half a second)
+      setTimeout(() => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => void z.load(), { timeout: 4000 }) : void z.load()), 2500);
+    }
+    this.draw.blaze = this.blaze;
     this.draw.craft = this.o.craft ?? null;
+    this.draw.onBase = (m) => this.sendBase(m);
     // (Adam's people have no names, a slot each: their skeletons and who is grown are the outfits' to say)
     const w = this.o.life()?.outfits?.bodies();
     const names = kit.ppl.names;
@@ -945,6 +996,6 @@ export class GameMode {
     if (!this.running) return '';
     const s = this.stats;
     const t = s.street;
-    return `game: step ${s.stepMs.toFixed(3)} ms, ${this.draw ? `drawn ${this.draw.drawn}` : 'drawn plain'}, street ${this.linked ? `${t & 255} cars, ${(t >> 8) & 255} people, ${t >> 16} taken` : 'not linked'}, collision ${s.chunks}/${s.want} parts (build ${s.buildMs.map((b) => b.toFixed(0)).join(' + ')} ms, max ${s.buildMax.toFixed(0)}, ${s.built} built; into the world ${s.applyMs.toFixed(1)} ms, max ${s.applyMax.toFixed(1)}), ${s.bodies} bodies, ${s.colliders} colliders, ${s.shared ? 'shared memory' : 'messages'}`;
+    return `step ${s.stepMs.toFixed(3)} ms, ${this.draw ? `drawn ${this.draw.drawn}` : 'drawn plain'}, street ${this.linked ? `${t & 255} cars, ${(t >> 8) & 255} people, ${t >> 16} taken` : 'not linked'}, collision ${s.chunks}/${s.want} parts (build ${s.buildMs.map((b) => b.toFixed(0)).join(' + ')} ms, max ${s.buildMax.toFixed(0)}, ${s.built} built; into the world ${s.applyMs.toFixed(1)} ms, max ${s.applyMax.toFixed(1)}), ${s.bodies} bodies, ${s.colliders} colliders, ${s.shared ? 'shared memory' : 'messages'}`;
   }
 }

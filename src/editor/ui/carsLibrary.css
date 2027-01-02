@@ -43,6 +43,7 @@
 .veh-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
 .veh-card img, .veh-card .face-card-wait { aspect-ratio: 16 / 10; }
 .veh-note { margin: 0; font-size: 12px; color: var(--muted); }
+.veh-said { margin: 0 8px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .veh-credit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
 .veh-credit a { color: var(--accent-text); text-decoration: none; }
 .veh-credit a:hover { text-decoration: underline; }

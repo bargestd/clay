@@ -71,6 +71,11 @@ export const DRAWN: Record<string, readonly Layer[]> = {
   groundmap: ['M3.5 6 9 3.5 15 6 20.5 3.5V18L15 20.5 9 18 3.5 20.5z', { d: 'M9 3.5V18M15 6V20.5', w: .85 }],
   blockout: ['M4.5 8V4.5H8M11 4.5H13M16 4.5H19.5V8M19.5 11V13M19.5 16V19.5H16M13 19.5H11M8 19.5H4.5V16M4.5 13V11', 'M8.5 12H15.5'],
   blockmine: ['M4.5 19.5V4.5H19.5V19.5z', 'M9 19.5V7.5L15.5 9.8 9 12.2'],
+  // ---- the windows' own
+  // (Properties, and an editor's own Edit tab: a control panel of two lines, a knob on each. Kobina, 31 Dec 2026)
+  props: ['M3 7.5H12.3M17.7 7.5H21M3 16.5H6.3M11.7 16.5H21', dot(15, 7.5, 2.7), dot(9, 16.5, 2.7)],
+  // (the view brought onto the thing: a picture's four corners, the thing in the middle)
+  frame: ['M3.5 8V3.5H8M16 3.5H20.5V8M20.5 16V20.5H16M8 20.5H3.5V16', 'M8.5 8.5H15.5V15.5H8.5z'],
   // ---- a person's
   rig: [{ d: 'M12 5.5V13.2M12 8 7.7 9.5 3.8 12.7M12 8 16.3 9.5 20.2 12.7M12 13.2 8.2 17V21.3M12 13.2 15.8 17V21.3', w: 1 }, solid(dot(12, 3.4, 1.8)), ...[[12, 8], [7.7, 9.5], [16.3, 9.5], [3.8, 12.7], [20.2, 12.7], [12, 13.2], [8.2, 17], [15.8, 17], [8.2, 21.3], [15.8, 21.3]].map(([x, y]) => solid(dot(x, y, 1.15)))],
   pose: [dot(16.3, 7.3, 2), 'M22 11.6H15.2Q13.6 11.6 12.7 10.6L7 2.8 3.2 8.2 8 14.5V21.5H10.8M8 14.5Q12.5 14.5 15.2 11.6'],

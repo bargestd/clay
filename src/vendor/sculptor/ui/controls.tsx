@@ -118,19 +118,21 @@ export function Toggle({
   value,
   onChange,
   mixed,
+  disabled,
   title,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
   mixed?: boolean;
+  disabled?: boolean;
   title?: string;
 }) {
   const id = useId();
   return (
-    <label className="switch-row" htmlFor={id} title={title ?? (mixed ? `${label}: on for some, off for others` : undefined)}>
+    <label className={`switch-row${disabled ? ' off' : ''}`} htmlFor={id} title={title ?? (mixed ? `${label}: on for some, off for others` : undefined)}>
       <span className="switch-label">{label}</span>
-      <button id={id} type="button" role="switch" aria-checked={value}
+      <button id={id} type="button" role="switch" aria-checked={value} disabled={disabled}
         className={`sw${value ? ' on' : ''}${mixed ? ' mixed' : ''}`} onClick={() => onChange(!value)}><i /></button>
     </label>
   );

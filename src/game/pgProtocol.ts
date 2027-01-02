@@ -53,6 +53,8 @@ export type PgRequest =
   | { type: 'pg'; op: 'time'; scale: number; paused: boolean }
   | { type: 'pg'; op: 'step'; n: number }
   | { type: 'pg'; op: 'scene'; name: SceneName; args: SceneArgs }
+  /** `n` more of a vehicle's model stood beside it, `gap` metres between their sides (a row of cars, for an explosion to go along) */
+  | { type: 'pg'; op: 'row'; slot: number; n: number; gap: number }
   /** the status ten times a second while on */
   | { type: 'pg'; op: 'watch'; on: boolean };
 

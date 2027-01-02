@@ -19,6 +19,8 @@
 // the mesh's edges; what is under the pointer, a brush or a marquee by drawing the vertices' numbers into a small target
 // and testing the ray through each pixel against that vertex's triangles; a piece (what is joined to a triangle), a part,
 // a wheel; the editor's own gizmo (src/editor/gizmo.ts) on a selection or a plate, a move shown as it is dragged.
+// (the city's own make: every vehicle is Ahenfie Motors'. The real makes stay in the models' credits)
+import NAMES from '../npc/names.json';
 import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -30,6 +32,7 @@ import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver, type D
 import { cabinData, setLampExtents, setVehicleMats, type CabinData, type VehicleLook } from '../npc/vehicleLook';
 import { lampExtents } from '../npc/reflectors';
 import { carSlotsAre } from '../npc/carEdits';
+import { WEAR_TRY, makeWearTile, wearTry } from '../npc/wear';
 import type { SharedUniforms } from '../render/materials';
 import { OP, applyOps, plateMesh, withMaterials, withParts, withWheels, type CarMesh, type GeoOp, type MeshArrays, type Plate } from './carMesh';
 import { encode, type MaterialSpec } from '../render/surfaceMaterial';
@@ -38,7 +41,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { buildTopo, cornersAt, hidden, vpos, type Topo } from './carTopo';
-import { GripsOverlay, HingeOverlay, OutlineOverlay, PANEL_KINDS, fitRim, hingeOf, hingeWhole, hingesOpen, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Grips, type Hinges, type Outlines } from './carPanels';
+import { GripsOverlay, HingeOverlay, PANEL_KINDS, fitRim, hingeOf, hingeWhole, hingesOpen, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Grips, type Hinges, type Hung } from './carPanels';
 
 type ModelRec = VehiclesJson['models'][number] & { base?: LodRec & { e?: number } };
 
@@ -98,16 +101,16 @@ export const PARTS: readonly { id: number; name: string; hint: string; colour: s
 ];
 /** the parts explorer's kinds (View's Parts: `explore.only`), a bit each */
 export const PART_CLASSES = [
-  { id: 'doors', label: 'Doors', bit: 1 }, { id: 'bonnet', label: 'Bonnet', bit: 2 }, { id: 'boot', label: 'Boot', bit: 4 }, { id: 'bumpers', label: 'Bumpers', bit: 8 },
+  { id: 'doors', label: 'Doors', bit: 1 }, { id: 'bonnet', label: 'Bonnet', bit: 2 }, { id: 'boot', label: 'Boot', bit: 4 }, { id: 'bumpers', label: 'Bumpers', bit: 8 }, { id: 'mirrors', label: 'Side mirrors', bit: 512 },
   { id: 'body', label: 'Body', bit: 16 }, { id: 'glass', label: 'Glass', bit: 32 }, { id: 'wheels', label: 'Wheels', bit: 64 }, { id: 'lamps', label: 'Lamps', bit: 128 },
   { id: 'cabin', label: 'Cabin', bit: 256 },
 ] as const;
 /** a vertex's kinds from its part byte and its occlusion (whose lowest bit is a panel id's third: tools/npc/carpack.py
- *  PANEL_IDS): a wheel; a door's, the bonnet's, the boot's, a bumper's; and glass, a lamp, the cabin; else the body */
+ *  PANEL_IDS): a wheel; a side mirror's, a door's, the bonnet's, the boot's, a bumper's; and glass, a lamp, the cabin; else the body */
 function classBits(pm: number, ao: number): number {
   if (pm & 128) return 64;
-  const part = pm & 31, c = (pm >> 5) & 3, pan = c ? c + 4 * (ao & 1) : 0;
-  let b = pan === 1 || pan === 2 ? 1 : pan === 3 ? 2 : pan === 5 ? 4 : pan >= 6 ? 8 : 0;
+  const part = pm & 31, pan = panelOf(pm, ao);
+  let b = pan === 8 ? 512 : pan === 1 || pan === 2 ? 1 : pan === 3 ? 2 : pan === 5 ? 4 : pan === 6 || pan === 7 ? 8 : 0;
   if (part === 3) b |= 32;
   else if (part === 4 || part === 7 || part === 8 || part === 13 || part === 20) b |= 128;
   else if (part === 10) b |= 256;
@@ -199,7 +202,7 @@ export function pack(root: string): Promise<Pack> {
         return { tris: ni / 3, verts: L.nv, bytes: L.nv * size(level) + ni * (L.i32 ? 4 : 2) };
       };
       list.push({
-        slot: m, name: rec.name, title: rec.title ?? `${rec.name[0].toUpperCase()}${rec.name.slice(1)} (built here)`, role: MODELS[r], roleIndex: r, built,
+        slot: m, name: rec.name, title: (NAMES as Record<string, string>)[rec.name] ?? rec.title ?? `${rec.name[0].toUpperCase()}${rec.name.slice(1)} (built here)`, role: MODELS[r], roleIndex: r, built,
         len: rec.len ?? 0, wid: rec.wid ?? 0, hgt: rec.hgt ?? 0,
         weight: built ? (filled.has(rec.name) ? 0 : 1) : rec.weight ?? 1,
         levels: [lv(0), lv(1), built ? lv(2) : null], wheels: !!rec.wheels?.[0], wheelRec: rec.wheels?.[0] ?? null, off: !!rec.off, livery: rec.livery ?? null,
@@ -252,14 +255,17 @@ export async function levelBytes(url: string, L: LodRec, size: number, whole: bo
  *  night (the lamps lit, the studio dark), the windows as High and Ultra draw them (see-through, the cabin behind) or
  *  closed, the front wheels' steering (radians), and the finish of High and Ultra (coat, reflections; off: as Medium) */
 export interface CarLook {
-  paint: string; finish: 'metallic' | 'solid' | 'older'; taxi: boolean; brake: boolean; night: boolean; glass: boolean; steer: number; gloss: boolean;
+  paint: string; finish: 'metallic' | 'solid' | 'older' | 'pearl' | 'matt'; taxi: boolean; brake: boolean; night: boolean; glass: boolean; steer: number; gloss: boolean;
   /** the studio's light (Kobina, 23 Oct 2026: "more lights to the viewing area to help appreciate this"): softboxes in a
    *  dark studio as the paint's reflections (`studio`, a configurator's), a lit room, or the sky over a street; its
    *  brightness, and its turn about the car (radians) */
   env: 'studio' | 'room' | 'sky'; envBright: number; envTurn: number;
+  /** what the years and the road have done to it (src/npc/wear.ts): dust, mud, age, rust and how burnt, 0 to 1 each */
+  wear: { dirt: number; mud: number; age: number; rust: number; burnt: number };
 }
+export const NO_WEAR: CarLook['wear'] = { dirt: 0, mud: 0, age: 0, rust: 0, burnt: 0 };
 export const defaultCarLook = (): CarLook => ({ paint: '#c9ccd1', finish: 'metallic', taxi: false, brake: false, night: false, glass: true, steer: 0, gloss: true,
-  env: 'studio', envBright: 1, envTurn: 0 });
+  env: 'studio', envBright: 1, envTurn: 0, wear: NO_WEAR });
 
 /** the studio: a dark room with softboxes, a long strip overhead, one down each side, a tall one behind for the rim, and a
  *  grey floor (what a car configurator lights paint with: each box a clean highlight running over the panels) */
@@ -318,7 +324,7 @@ export function packPaint(hex: string, slot: number, finish: CarLook['finish']):
     if (Math.min(r, g, b) < 0 || Math.max(r, g, b) > 255) continue;
     const f = r * 65536 + g * 256 + b, h1 = h(f, 0.0001373, 0.3183), h2 = h(f, 0.00009173, 0.618);
     // (a margin either side: the programs' arithmetic is single precision)
-    const ok = finish === 'metallic' ? h1 < 0.5 && h2 > 0.25 : finish === 'solid' ? h1 > 0.6 && h2 > 0.25 : h2 < 0.15;
+    const ok = finish === 'metallic' ? h1 < 0.5 && h2 > 0.25 : finish !== 'older' ? h1 > 0.6 && h2 > 0.25 : h2 < 0.15;
     const d = dr * dr + dg * dg + db * db;
     if (ok && d < bestD) { best = f; bestD = d; }
   }
@@ -463,9 +469,9 @@ export interface CarEdits {
   wheels: Uint8Array | null;
   /** the wheels moved (WheelRec moves; null: none) */
   moves: readonly number[] | null;
-  /** its panels: marked by id (`<id>:b`: src/editor/carPanels.ts; 255 as packed) and its outlines now (as packed with
-   *  the editor's over them), which the edited copy shows as the packer will make them */
-  marks?: Uint8Array | null; outlines?: Outlines | null;
+  /** its panels: marked by id (`<id>:b`: src/editor/carPanels.ts; 255 as found), which the edited copy shows as the
+   *  packer will make them, and how they are hung as packed */
+  marks?: Uint8Array | null; hung?: Hung | null;
   /** its panels' hinges as set here (`<id>:e`: src/editor/carPanels.ts Hinges; null: as found) */
   hinges?: Hinges | null;
 }
@@ -560,7 +566,7 @@ export class VehicleStage {
   /** the snapshot: one record of three texels (life.ts: the place before, the place now, paint and flags) */
   // (the record at texel 0, the panels' state at PANEL_AT: src/npc/layout.ts)
   private readonly life = new THREE.DataTexture(new Float32Array(256 * 4), 256, 1, THREE.RGBAFormat, THREE.FloatType);
-  private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0.45, 0.75, 0.5).normalize() }, uLife: { value: this.life }, uAlpha: { value: 1 }, uLifeTime: { value: 0 } };
+  private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0.45, 0.75, 0.5).normalize() }, uLife: { value: this.life }, uAlpha: { value: 1 }, uLifeTime: { value: 0 }, uWearAt: WEAR_TRY };
   private readonly shared: SharedUniforms = {
     uNight: { value: 0 }, uHaze: { value: 1e6 }, uFadeR: { value: 1e6 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
     uNightWin: { value: new THREE.Vector4(1, 1, 0, 0) }, uNightSize: { value: 1 }, uGrass: { value: new THREE.Vector4() }, uWet: { value: 0 },
@@ -597,8 +603,6 @@ export class VehicleStage {
   private readonly nearsView = new Map<number, Near>();
   private atlas: THREE.Texture | null = null;
   private p: Pack | null = null;
-  private readonly eyeAt = new THREE.Vector3();
-  private readonly inv = new THREE.Matrix4();
   private readonly body = new THREE.Mesh();
   private readonly pane = new THREE.Mesh();
   private readonly plates = new THREE.Mesh();
@@ -647,9 +651,6 @@ export class VehicleStage {
   showParts = false;
   /** the Panels view (the car coloured by panel: src/editor/carPanels.ts) */
   showPanels = false;
-  /** the outlines over the car (Edit's Panel Outline tool): all of them, the one being drawn, its point in hand */
-  outline: { all: Outlines; active: string | null; point: number } | null = null;
-  private readonly outlineView = new OutlineOverlay();
   /** where the hands go, over the car (Edit's Hands tool: src/editor/carPanels.ts Grips), and the one being placed */
   grips: { all: Grips; active: string | null } | null = null;
   private readonly gripsView = new GripsOverlay();
@@ -705,7 +706,7 @@ export class VehicleStage {
     this.ground.renderOrder = -1;
     this.scene.add(this.ground);
     for (const m of [this.body, this.pane, this.plates, this.partsMesh, this.wire, this.hl, this.pickMesh, this.pickPlates]) { m.frustumCulled = false; m.visible = false; }
-    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.outlineView.group, this.gripsView.group, this.hingeView.group);
+    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.gripsView.group, this.hingeView.group);
     // (after the car's opaque meshes, the driver and the cabin seen through the glass: it hides marks, not them)
     this.occluder.renderOrder = 1;
     this.occluder.frustumCulled = false;
@@ -760,7 +761,8 @@ export class VehicleStage {
     }
     // (the role each slot plays, no warming, no city probe, no night light map: this stage's)
     this.own = { uRole: { value: p.role }, uLifeWarm: { value: 0 }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() }, uNightTex: { value: null } };
-    const look = (pane: boolean): VehicleLook => ({ gloss: 2, pane, glassR: { value: 1e4 }, data: p.cabin });
+    const look = (pane: boolean): VehicleLook => ({ gloss: 2, wear: 2, pane, glassR: { value: 1e4 }, data: p.cabin });
+    void makeWearTile();
     const mk = (m: THREE.Material) => {
       const f = m.onBeforeCompile;
       m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); Object.assign(sh.uniforms, this.own); };
@@ -861,9 +863,8 @@ export class VehicleStage {
     const e = packed ? null : this.editsBy.get(slot) ?? null, nSrc = e?.nSrc ?? base.idx.length / 3;
     const ops = extra ? [...(e?.ops ?? []), extra] : e?.ops ?? [];
     const mesh0 = withWheelMoves(withMaterials(withWheels(withParts(applyOps(base, Math.min(nSrc, base.idx.length / 3), ops), e?.parts ?? null, this.p?.recs[slot]?.livery ?? null), e?.wheels ?? null), e?.mats ?? null), e?.moves ?? null);
-    // (its panels as the packer will make them: the outlines' guess under the marks, src/editor/carPanels.ts)
-    const outl = e?.outlines && Object.keys(e.outlines).length ? e.outlines : null;
-    const mesh = outl || e?.marks ? withPanels(mesh0, e?.marks ?? null, outl ? panelGuess(mesh0, outl) : null) : mesh0;
+    // (its panels as the packer will make them: as found, under the marks, src/editor/carPanels.ts)
+    const mesh = e ? withPanels(mesh0, e.marks ?? null, panelGuess(mesh0, this.p?.recs[slot]?.name ?? '')) : mesh0;
     // (and the centres they turn and steer about: the level loaded here never has its wheels moved, the packer keeping
     // the copy as it came wherever they are)
     const p = this.p, k = p?.recs[slot]?.wheels?.[0];
@@ -891,9 +892,9 @@ export class VehicleStage {
     // (the materials' numbers: the model's row of the table, at once, no geometry made again)
     if (e.specs !== was?.specs) setVehicleMats(slot, e.specs ? e.specs.flatMap(encode) : this.p?.recs[slot]?.mats);
     const n = this.nears.get(slot);
-    if (!n || (was && was.nSrc === e.nSrc && was.ops === e.ops && was.parts === e.parts && was.plates === e.plates && was.mats === e.mats && was.wheels === e.wheels && was.moves === e.moves && was.marks === e.marks && was.outlines === e.outlines && n.edits === e)) return;
+    if (!n || (was && was.nSrc === e.nSrc && was.ops === e.ops && was.parts === e.parts && was.plates === e.plates && was.mats === e.mats && was.wheels === e.wheels && was.moves === e.moves && was.marks === e.marks && n.edits === e)) return;
     // (only the plates changed, or the materials' numbers: the plates alone are made again)
-    if (n.edits && n.edits.ops === e.ops && n.edits.parts === e.parts && n.edits.nSrc === e.nSrc && n.edits.mats === e.mats && n.edits.wheels === e.wheels && n.edits.moves === e.moves && n.edits.marks === e.marks && n.edits.outlines === e.outlines) {
+    if (n.edits && n.edits.ops === e.ops && n.edits.parts === e.parts && n.edits.nSrc === e.nSrc && n.edits.mats === e.mats && n.edits.wheels === e.wheels && n.edits.moves === e.moves && n.edits.marks === e.marks) {
       n.plates?.dispose();
       const atlas = this.p?.json.atlas;
       n.plates = e.plates && atlas ? geometryOf(plateMesh(e.plates, atlas), slot, n.len) : null;
@@ -993,33 +994,8 @@ export class VehicleStage {
     return { x: ((v.x + 1) / 2) * this.last.w, y: ((1 - v.y) / 2) * this.last.h, w };
   }
 
-  /** an outline's point under (`cx`, `cy`) within 12 px, else its edge within 8 px (a point to be put in after
-   *  `edge`), on the plane the outlines are drawn on */
-  outlineHit(cx: number, cy: number, at: readonly number[][]): { point: number } | { edge: number } | null {
-    const z = this.outlineView.z, s = at.map(([x, y]) => this.screenOf(new THREE.Vector3(x, y, z)));
-    let best = -1, bd = 12;
-    s.forEach((q, i) => { const d = Math.hypot(q.x - cx, q.y - cy); if (d < bd) { bd = d; best = i; } });
-    if (best >= 0) return { point: best };
-    let edge = -1, ed = 8;
-    s.forEach((a, i) => {
-      const b = s[(i + 1) % s.length], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
-      const t = L2 > 0 ? Math.max(0, Math.min(1, ((cx - a.x) * dx + (cy - a.y) * dy) / L2)) : 0;
-      const d = Math.hypot(a.x + t * dx - cx, a.y + t * dy - cy);
-      if (d < ed) { ed = d; edge = i; }
-    });
-    return edge >= 0 ? { edge } : null;
-  }
-
-  /** where on the outlines' plane (x forwards, y up, m) the pointer at (`cx`, `cy`) is (null: looking along it) */
-  outlineAt(cx: number, cy: number): [number, number] | null {
-    const r = this.rayAt(cx, cy), z = this.outlineView.z;
-    if (Math.abs(r.direction.z) < 1e-4) return null;
-    const t = (z - r.origin.z) / r.direction.z;
-    return t > 0 ? [+(r.origin.x + t * r.direction.x).toFixed(3), +(r.origin.y + t * r.direction.y).toFixed(3)] : null;
-  }
-
-  /** the outlines a car has as packed (tools/npc/panels.json's, in vehicles.json) */
-  packedOutlines(slot: number): Outlines | undefined { return this.p?.recs[slot]?.outlines; }
+  /** how a car's panels are hung as packed (tools/npc/panels.json's, in vehicles.json) */
+  packedHung(slot: number): Hung | undefined { return this.p?.recs[slot]?.outlines; }
   /** where the hands go as packed (vehicles.json grips) */
   packedGrips(slot: number): Grips | undefined { return this.p?.recs[slot]?.grips; }
 
@@ -1400,7 +1376,7 @@ export class VehicleStage {
     return [...count].map(([part, c]) => ({ part, n: c })).sort((a, b) => b.n - a.n);
   }
 
-  /** a drawn triangle's panel as the Panels view shows it (src/editor/carPanels.ts PANEL_KINDS' ids; 0 the body, the
+  /** a drawn triangle's panel as the Panels view shows it (src/editor/carPanels.ts MARK_KINDS' ids; 0 the body, the
    *  wheels with it) */
   private panelAt(m: CarMesh, k: number): number {
     const v = m.idx[k * 3];
@@ -1432,7 +1408,7 @@ export class VehicleStage {
 
   /** how many of the car's triangles each panel has now, by its id (0 the body) */
   panelCounts(): number[] {
-    const n = this.nearNow(), out = new Array<number>(8).fill(0);
+    const n = this.nearNow(), out = new Array<number>(9).fill(0);
     if (!n) return out;
     const m = n.mesh;
     for (let k = 0; k < m.id.length; k++) if (m.id[k] >= 0) out[this.panelAt(m, k)]++;
@@ -1519,7 +1495,7 @@ export class VehicleStage {
     this.proxy.quaternion.identity();
     this.proxy.scale.set(1, 1, 1);
     this.proxy.updateMatrix();
-    this.gz = { kind: 'hinge', name, whole: hingeWhole(name, hingeOf(name, e?.outlines ?? this.p?.recs[sh.slot]?.outlines, e?.hinges)), start: this.proxy.matrix.clone() };
+    this.gz = { kind: 'hinge', name, whole: hingeWhole(name, hingeOf(name, e?.hung ?? this.packedHung(sh.slot), e?.hinges)), start: this.proxy.matrix.clone() };
     this.gizmo.setMode('translate');
     this.gizmo.showX = this.gizmo.showY = this.gizmo.showZ = true;
     if (this.gizmo.object !== this.proxy) this.gizmo.attach(this.proxy);
@@ -1710,9 +1686,6 @@ export class VehicleStage {
     // (the parts view, the mesh's edges, the selection and the wheels' guide: turned as the record turns the car)
     this.partsMesh.visible = parts;
     this.partsMesh.material = this.showPanels ? this.panelsMat : this.partsMat;
-    // (the outlines, on the plane just outside the side of the car the camera is on: a door's is mirrored to the other)
-    const eyeZ = n && this.outline ? this.eyeAt.copy(this.camera.position).applyMatrix4(this.inv.copy(this.turned.matrixWorld).invert()).z : 1;
-    this.outlineView.set(n && this.outline ? this.outline.all : null, this.outline?.active ?? null, this.outline?.point ?? -1, (eyeZ >= 0 ? 1 : -1) * ((rec.wid ?? 1.8) / 2 + 0.02));
     this.gripsView.set(n && this.grips ? this.grips.all : null, this.grips?.active ?? null);
     const hk = this.hinge ? PANEL_KINDS.findIndex((k) => k.name === this.hinge) : -1;
     this.hingeView.set(hk >= 0 && hh?.full ? [hh.full[hk * 2], hh.full[hk * 2 + 1]] : null, hk >= 0 ? PANEL_KINDS[hk].colour : '#ffffff');
@@ -1762,6 +1735,7 @@ export class VehicleStage {
     d.set([0, 0, 0, yaw, 0, 0, 0, yaw]);
     const taxi = look.taxi && (p.role[sh.slot] < 2), flags = (look.brake ? 1 : 0) + (taxi ? 2 : 0) + (look.night ? 4 : 0);
     d.set([packPaint(look.paint, sh.slot, look.finish), sh.slot * 8 + flags + (open ? 512 : 0), 2000 + 0.5 + Math.max(-0.6, Math.min(0.6, look.steer)) / 1.4, 0], 8);
+    wearTry.value[0].set(look.wear.dirt, look.wear.mud, look.wear.age, look.wear.rust); wearTry.value[1].set(look.wear.burnt, look.finish === 'pearl' ? 3 : look.finish === 'matt' ? 4 : 0, 0, 0);
     // (panel slot 1's state: src/npc/layout.ts PANEL_AT)
     // (Open here: every door, lid and bumper half it has, the windows up)
     for (let k = 0; k < 16; k++) d[PANEL_AT * 4 + k] = ht ? (k >= 4 && k < 8 ? 0 : +(ht[k < 4 ? k : k - 4][4] !== 0)) : here ? 0 : ex.open[k] ?? 0;
@@ -1908,7 +1882,7 @@ export class VehicleStage {
     if (!mask && !this.hinge) { this.hereBack(); return null; }
     if (h && h.mesh === n.mesh && h.slot === slot && h.own === own && h.mask === mask) return h;
     this.hereBack();
-    const full = panelHinges(n.mesh, e?.outlines ?? p.recs[slot]?.outlines, own), table = full && mask ? hingesOpen(full, mask) : null;
+    const full = panelHinges(n.mesh, e?.hung ?? this.packedHung(slot), own), table = full && mask ? hingesOpen(full, mask) : null;
     if (mask) setPanels(p.panels, slot, table);
     return (this.hereHinges = { slot, mesh: n.mesh, own, mask, table, full });
   }
@@ -1941,7 +1915,6 @@ export class VehicleStage {
   dispose(lose = false): void {
     this.hereBack();
     this.gizmo.dispose();
-    this.outlineView.dispose();
     this.gripsView.dispose();
     this.hingeView.dispose();
     this.panelsMat.dispose();

@@ -120,9 +120,48 @@ pub fn crease(p: Vector) -> f32 {
     a + (b - a) * (t * t * (3.0 - 2.0 * t))
 }
 
+/// The panels of a vehicle that blew up, bowed out: the roof and the lids up, the doors and the wings out, the ends a little; 4 cm everywhere to 10 cm beside the engine and the tank (`at`: where
+/// they are along it). By how near each vertex is to the vehicle's own outline there (its top and its side, by slices of its length), so that what is inside stays; nothing below the sills, and
+/// nothing of a wheel
+fn bow(base: &Base, at: [f32; 2], pos: &mut [f32], moved: &mut [f32]) {
+    const SLICES: usize = 16;
+    let body = |i: usize| (base.part.get(i).copied().unwrap_or(0) & 128 == 0).then(|| Vector::new(base.pos[3 * i], base.pos[3 * i + 1], base.pos[3 * i + 2]));
+    let n = base.pos.len() / 3;
+    let (mut lo, mut hi) = (Vector::splat(f32::MAX), Vector::splat(f32::MIN));
+    for p in (0..n).filter_map(body) { (lo, hi) = (lo.min(p), hi.max(p)); }
+    let long = (hi.x - lo.x).max(0.1);
+    let (mut top, mut side) = ([lo.y; SLICES], [0.0f32; SLICES]);
+    let slice = |x: f32| (x - lo.x) / long * (SLICES - 1) as f32;
+    for p in (0..n).filter_map(body) {
+        let k = (slice(p.x) + 0.5) as usize;
+        // (a mirror and an aerial stand out of the outline: the side is taken under the glass, the top near the middle)
+        if p.z.abs() < hi.z * 0.6 { top[k] = top[k].max(p.y); }
+        if p.y < lo.y + (hi.y - lo.y) * 0.6 { side[k] = side[k].max(p.z.abs()); }
+    }
+    let of = |t: &[f32; SLICES], x: f32| { let s = slice(x); let k = (s as usize).min(SLICES - 2); t[k] + (t[k + 1] - t[k]) * (s - k as f32).clamp(0.0, 1.0) };
+    let step = |a: f32, b: f32, x: f32| { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+    for i in 0..n {
+        let Some(p) = body(i) else { continue };
+        let (up, wide) = ((of(&top, p.x) - lo.y).max(0.2), of(&side, p.x).max(0.2));
+        let near = at.into_iter().map(|x| { let d = (p.x - x) * (p.x - x) + 0.5 * p.z * p.z; 1.0 / (1.0 + d * d) }).fold(0.0, f32::max);
+        // (in swells half a metre across, no two panels alike)
+        let much = (0.05 + 0.05 * near) * (0.85 + 0.15 * crease(p * 0.3));
+        let (high, out, end) = ((p.y - lo.y) / up, p.z.abs() / wide, ((p.x - lo.x) / long * 2.0 - 1.0).abs());
+        // (a lid and a wing are held along their middle and lift at their edges; a roof, its rails whole, at its middle)
+        let held = if up > (hi.y - lo.y) * 0.85 { 1.0 - 0.45 * out.min(1.0) } else { 0.55 + 0.45 * out.min(1.0) };
+        let sill = step(0.12, 0.36, (p.y - lo.y) / (hi.y - lo.y));
+        let v = Vector::new(p.x.signum() * 0.5 * step(0.9, 1.0, end), step(0.8, 0.98, high) * held, p.z.signum() * step(0.72, 0.97, out) * (1.0 - 0.4 * step(0.7, 1.0, high))) * (much * sill);
+        pos[3 * i] += v.x;
+        pos[3 * i + 1] += v.y;
+        pos[3 * i + 2] += v.z;
+        moved[i] += v.length();
+    }
+}
+
 /// The dented vertices and their normals into `pos` and `nrm` (as long as the base's positions), and per vertex in
-/// `broken` what of it is broken (BROKE_LAMP, BROKE_GLASS, 0). `hit`: a scratch, a float a piece.
-pub fn deform(base: &Base, dents: &[Dent], pos: &mut Vec<f32>, nrm: &mut Vec<f32>, moved: &mut Vec<f32>, broken: &mut Vec<u8>, hit: &mut Vec<f32>) {
+/// `broken` what of it is broken (BROKE_LAMP, BROKE_GLASS, 0). `blown`: it blew up, and where along it its engine and its
+/// tank are: every lamp and window of it is broken, the windscreen too, and its panels are bowed out (`bow`). `hit`: a scratch, a float a piece.
+pub fn deform(base: &Base, dents: &[Dent], blown: Option<[f32; 2]>, pos: &mut Vec<f32>, nrm: &mut Vec<f32>, moved: &mut Vec<f32>, broken: &mut Vec<u8>, hit: &mut Vec<f32>) {
     let n = base.pos.len() / 3;
     pos.clear();
     pos.extend_from_slice(&base.pos);
@@ -157,6 +196,7 @@ pub fn deform(base: &Base, dents: &[Dent], pos: &mut Vec<f32>, nrm: &mut Vec<f32
         pos[3 * i + 2] += push.z;
         moved[i] = push.length();
     }
+    if let Some(at) = blown { bow(base, at, pos, moved); }
     // the lamps and windows pushed in past what they take: broken, each piece whole
     hit.clear();
     hit.resize(base.kinds.len(), 0.0);
@@ -175,7 +215,9 @@ pub fn deform(base: &Base, dents: &[Dent], pos: &mut Vec<f32>, nrm: &mut Vec<f32
         }
         let kind = base.kinds[k - 1];
         let limit = if kind == BROKE_GLASS { get(T::GlassBreak) } else { get(T::LampBreak) };
-        if kind != 0 && on(T::BreakOn) && hit[k - 1] > limit {
+        if blown.is_some() {
+            broken[i] = if kind == BROKE_LAMP { BROKE_LAMP } else { BROKE_GLASS };
+        } else if kind != 0 && on(T::BreakOn) && hit[k - 1] > limit {
             broken[i] = kind;
         }
     }

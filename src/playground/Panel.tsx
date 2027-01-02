@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FlaskConical } from 'lucide-react';
 import { Panel } from '../editor/ui/panel/Panel';
 import { button, buttons, custom, group, note, row, section, select, slider, sub, toggle, type Items } from '../editor/ui/panel/items';
-import { HAND, HELD } from '../game/shared';
+import { HAND, HELD, HL, WHEEL } from '../game/shared';
 import { MODES, type PgPerson, type PgStatus, type SceneArgs, type SceneName, type TuneDef } from '../game/pgProtocol';
 import type { GamePlayground } from '../game/playground';
 import type { Subject } from './subjects';
@@ -36,6 +36,8 @@ export interface PgView {
   /** the page's own camera on the player: from `round` degrees round them (0 in front of them, 90 on their left, 180
    *  behind), `dist` metres off, looking at `height` metres up them */
   onPlayer(round: number, dist: number, height: number): void;
+  /** a vehicle's condition as the newest snapshot has it (src/game/shared.ts HL); null: no such vehicle */
+  condition(slot: number): Float32Array | null;
   /** the way the player faces (degrees clockwise from north); null: no player */
   facing(): number | null;
   /** the player's hands (src/game/game.ts): what is in them, their buttons held from now on, and pressed for one frame (HAND) */
@@ -50,7 +52,7 @@ const DEFAULTS: Settings = {
   model: 'sedan', kmh: 30, hitFrom: 0, offset: 0, walk: 0, crossing: false, run: 25, hold: true, brakeAfter: true,
   okKmh: 40, bikeKmh: 20, rider: true,
   ccKmh: 50, otherModel: 'sedan', otherKmh: 0, angle: 90,
-  wallKmh: 50, impulse: 120, up: 0, height: 3, limp: true, follow: true, view: 'side', myCar: 'sedan',
+  wallKmh: 50, condOf: -1, condHurt: 0.25, condWheel: 0, rowGap: 1.2, impulse: 120, up: 0, height: 3, limp: true, follow: true, view: 'side', myCar: 'sedan',
   // (the cloth page: the wind over the ground, m/s and the compass side it comes from; how the cloth moves, as shares
   // of the game's own; what he wears)
   windV: 4.5, windFrom: 215, clothOut: 1, clothRipple: 1, clothTrail: 1, clothFast: 1, shirt: '', teeOn: true, hatOn: true, shoesOn: true,
@@ -152,7 +154,7 @@ export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; vie
   useEffect(() => { if (frames && last && st.follow) frame(pg, view, String(st.view)); }, [last, pg, view, st.follow, st.view, frames]);
 
   const items = useMemo<Items>(() => (tab === 'test'
-    ? [clock(pg, view, st, put, frames), group('Test', tests(subject, pg, view, st, put), { tone: 'create', open: true }), group('Read-out', readout(subject, pg, view), { tone: 'selection', open: true })]
+    ? [clock(pg, view, st, put, frames), group('Test', tests(subject, pg, view, st, put), { tone: 'create', open: true }), group('Read-out', readout(subject, pg, view, Number(st.condOf)), { tone: 'selection', open: true })]
     : numbers(subject, pg, setPaste)),
   [pg, view, tab, st, subject, frames, pg.info, pg.status, pg.scale, pg.paused, pg.last]);
 
@@ -447,6 +449,7 @@ function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings,
         slider('Speed (km/h)', n('wallKmh'), [5, 140, 1], (v) => put('wallKmh', v)),
         buttons(button('Run it', () => run('crashWall', { ...carArgs, kmh: n('wallKmh') }))),
       ], { open: true }),
+      condition(pg, st, put),
       section('Into an okada', [
         slider('Car speed (km/h)', n('okKmh'), [5, 120, 1], (v) => put('okKmh', v)),
         slider('Okada speed (km/h)', n('bikeKmh'), [0, 80, 1], (v) => put('bikeKmh', v)),
@@ -491,7 +494,7 @@ function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings,
 }
 
 // ---- each subject's read-out
-function readout(subject: Subject, pg: GamePlayground, view: PgView): Items {
+function readout(subject: Subject, pg: GamePlayground, view: PgView, condOf: number): Items {
   const s = pg.status;
   if (!s) return [note('Waiting for the game...', { inline: true })];
   const last = pg.last;
@@ -580,11 +583,57 @@ function readout(subject: Subject, pg: GamePlayground, view: PgView): Items {
     case 'crash':
       out.push(sub('Vehicles', s.vehicles.map((v) => row(`${v.player ? 'Yours' : v.bike ? `Okada ${v.slot}` : `Car ${v.slot}`}`,
         `${(Math.abs(v.speed) * KMH).toFixed(0)} km/h${v.upset ? ' · over' : ''}`, { key: `v${v.slot}` }))));
+      out.push(record(pg, view, conditionOf(pg, condOf)));
       out.push(sub('People', s.people.filter((p) => !p.player).map(person)));
       break;
   }
   if (subject.events.length) out.push(sub('What happened', log.length ? log.slice(-10).reverse().map((e, k) => row(`${e.t.toFixed(2)} s`, line(e.name, e.a), { key: `e${k}` })) : [note('Nothing yet.', { inline: true })]));
   return out;
+}
+
+// ---- a vehicle's condition (docs/game/vehicle-life.md): what may be done to it, and its record's numbers as they are
+const WHEELS = ['front left', 'front right', 'rear left', 'rear right'];
+/** the vehicle the Condition part is about: the one picked while it is there, else yours, else the last made */
+function conditionOf(pg: GamePlayground, want: number): number {
+  const all = pg.status?.vehicles ?? [];
+  // (the one picked, else the player's, else the last car put down: a bicycle has no engine, no tank and no lids)
+  return (all.find((v) => v.slot === want) ?? all.find((v) => v.player) ?? all.findLast((v) => !v.bike) ?? all[all.length - 1])?.slot ?? -1;
+}
+function condition(pg: GamePlayground, st: Settings, put: (k: string, v: number | string | boolean) => void): Items[number] {
+  const all = pg.status?.vehicles ?? [], slot = conditionOf(pg, Number(st.condOf)), wheel = Number(st.condWheel);
+  if (slot < 0) return section('Condition', [note('No vehicle yet: run a crash, or take one.', { inline: true }), buttons(button('A car here', () => pg.scene('drive', { model: String(st.model) })))], { open: true });
+  const do_ = (what: Parameters<GamePlayground['service']>[1], a?: number, b?: number) => () => pg.service(slot, what, a, b);
+  return section('Condition', [
+    select('Vehicle', String(slot), all.map((v) => ({ value: String(v.slot), label: v.player ? `Yours (${v.slot})` : `${v.bike ? 'Two wheels' : 'Car'} ${v.slot}` })), (v) => put('condOf', Number(v))),
+    slider('Hurt it by', Number(st.condHurt), [0.05, 1, 0.05], (v) => put('condHurt', v), { hint: 'Off its engine and its body. Steam comes below 0.55, smoke below 0.35, fire below 0.12.' }),
+    select('Wheel', String(wheel), WHEELS.map((label, k) => ({ value: String(k), label })), (v) => put('condWheel', Number(v))),
+    buttons(button('Hurt', do_('hurt', Number(st.condHurt))), button('Burst a tyre', do_('wheel', wheel, 1)), button('Bend it', do_('wheel', wheel, 2)), button('Take the wheel', do_('wheel', wheel, 3))),
+    buttons(button('Set on fire', do_('fire'), { title: 'With its own fuse: 8 to 20 s' }), button('Blow up', do_('blow')), button('Alarm', do_('alarm')), button('Key', do_('lock'), { title: 'Its owner\'s key: a ringing alarm stops' })),
+    buttons(button('Bonnet off', do_('lid', 0)), button('Boot off', do_('lid', 1)), button('Dirty', do_('dirt', 0.8, 0.4)), button('Old', do_('age', 0.95), { title: 'Aged 0.95: rust and fumes' })),
+    buttons(button('Repair', do_('repair')), button('New tyres', do_('tyres')), button('Refuel', do_('fuel', 400)), button('Wash', do_('wash'))),
+    slider('Gap in the row (m)', Number(st.rowGap), [0.4, 8, 0.1], (v) => put('rowGap', v)),
+    buttons(button('A car here', () => pg.scene('drive', { model: String(st.model) }), { title: 'The model picked above, you at its wheel' }), button('Four more beside it', () => pg.row(slot, 4, Number(st.rowGap))), button('Five in a row, blown up', () => { pg.row(slot, 4, Number(st.rowGap)); setTimeout(do_('blow'), 900); }, { title: 'Four more of it stood beside it, and it blown up: the others catch fire and go one after another' })),
+  ], { open: true });
+}
+/** its record (src/game/shared.ts HL), as it is now */
+function record(pg: GamePlayground, view: PgView, slot: number): Items[number] {
+  const h = view.condition(slot);
+  if (!h) return null;
+  const level = (label: string, k: number, tone: string) => row(label, meter(h[k], h[k].toFixed(2), tone), { key: `h${k}` });
+  const wheels = WHEELS.map((w, i) => { const b = (h[HL.wheels] >> (i * 3)) & 7; return b ? `${w} ${b & WHEEL.gone ? 'off' : [b & WHEEL.flat && 'flat', b & WHEEL.bent && 'bent'].filter(Boolean).join(' and ')}` : ''; }).filter(Boolean);
+  const fire = h[HL.fire] > 0 || h[HL.fuse] >= 0;
+  return sub(`Condition of ${slot}`, [
+    level('Engine', HL.engine, 'energy'), level('Body', HL.body, 'energy'),
+    row('Fuel', meter(h[HL.fuel], `${(h[HL.fuel] * h[HL.tank]).toFixed(1)} of ${h[HL.tank].toFixed(0)} l`, 'energy')),
+    level('Smoke', HL.smoke, 'tired'),
+    row('Fire', meter(h[HL.fire], fire ? `${h[HL.fire].toFixed(2)}${h[HL.fuse] >= 0 ? `, ${h[HL.fuse].toFixed(1)} s left` : ''}` : 'none', 'tired')),
+    level('Burnt', HL.burnt, 'tired'),
+    row('Wheels', wheels.join(', ') || 'whole'), row('Lean of each', [0, 1, 2, 3].map((i) => h[HL.bend + i].toFixed(2)).join(' ')),
+    row('Lids off', [h[HL.off] & 1 && 'bonnet', h[HL.off] & 2 && 'boot'].filter(Boolean).join(' and ') || 'none'),
+    level('Metal on the road', HL.grind, 'tired'), row('Alarm', h[HL.alarm] > 0 ? `${h[HL.alarm].toFixed(0)} s yet` : 'quiet'),
+    level('Dirt', HL.dirt, 'wet'), level('Mud', HL.mud, 'wet'), level('Age', HL.age, 'tired'), level('Rust', HL.rust, 'tired'), level('Fumes', HL.fumes, 'tired'),
+    row('Driven', `${h[HL.km].toFixed(2)} km`),
+  ]);
 }
 
 /** a level 0 .. 1 as a bar with its number beside it; `mark`: a tick on it (the most the energy can come back to) */
@@ -610,6 +659,11 @@ function line(name: string, a: number[]): string {
     case 'personBumped': return `person ${a[0]} bumped at ${a[2].toFixed(1)} m/s`;
     case 'vehicleEntered': return `in vehicle ${a[0]}`;
     case 'vehicleLeft': return `out of vehicle ${a[0]}`;
+    case 'vehicleBlewUp': return `vehicle ${a[0]} blew up, ${a[5].toFixed(1)} of a tank${a[6] ? `, ${a[6]} after the first` : ''}`;
+    case 'wheelHurt': return `vehicle ${a[0]}: its ${WHEELS[a[1]] ?? a[1]} wheel ${['', 'flat', 'bent', 'off'][a[2]] ?? a[2]}`;
+    case 'lidOff': return `vehicle ${a[0]}: its ${a[1] ? 'boot' : 'bonnet'} torn off`;
+    case 'alarm': return `${a[0] < 0 ? 'a street car' : `vehicle ${a[0]}`}: its alarm goes, ${a[5] ? 'a siren' : 'the horn'}, ${a[4].toFixed(0)} s`;
+    case 'vehicleOnFire': return `vehicle ${a[0]} caught fire`;
     case 'propBroken': return `something knocked loose (${a[0]})`;
     default: return `${name} ${a.slice(0, 3).join(' ')}`;
   }

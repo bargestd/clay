@@ -104,25 +104,29 @@ Messages: "Reading the vehicles…"; "The vehicles could not be read: (why)".
 
 ## 1.5 View and Edit
 
-Two chips at the top left of the picture: **View** and **Edit**. **Edit** is off for the eight built here: "The eight built
+The options bar starts with **View** and **Edit**. **Edit** is off for the eight built here: "The eight built
 here are made by tools/npc/cars.py: their parts are set there".
 
-## 1.6 View: the options bar
+The studio light is at the left of the status bar, in both: **Studio**, **Lit room** or **Sky**; **Bright** 0.2 to 7.5 (starts at 1);
+**Turn** ±180°. Bright and Turn are number fields: drag sideways, or click and type. The light is the picture's only.
+
+## 1.6 View: the options bar, the level, what is in the picture
 
 All of this is the picture's only. Nothing here changes the game or is saved.
 
-| Control | Choices, range, as it comes | Does |
-|---|---|---|
-| **Near**, **Middle**, **Far** | one of three | the level of detail shown. Greyed when the vehicle has no such level |
-| (paint colour, no label) | any colour; `#c9ccd1` | the paint |
-| (finish, no label) | **Metallic**, **Solid**, **Older**; Metallic | how the paint takes the light |
-| **Taxi** | off | yellow wings and plates. Greyed for one that is never a taxi |
-| **Brakes** | off | the brake lamps lit |
-| **Driver** | off | a man at the wheel. Near level only |
-| **Night** | off | the lamps lit, the studio dark |
-| **High finish** | on | as High and Ultra draw it; off, as Medium does |
-| **Glass** | on | see-through windows. Near level and **High finish** only |
-| **Steer** | -0.6 to 0.6; 0 | turns the front wheels. The turn signals blink past 0.16. Greyed with no wheels found, or on Far |
+| Where | Control | Choices, range, as it comes | Does |
+|---|---|---|---|
+| Options bar | (paint colour, no label) | any colour; `#c9ccd1` | the paint |
+| Options bar | (finish, no label) | **Metallic**, **Solid**, **Pearl**, **Matt**, **Older**; Metallic | how the paint takes the light |
+| Options bar | **Steer** | ±34°; 0 | turns the front wheels. The turn signals blink past about 9°. Greyed with no wheels found, or on Far |
+| Status bar | **Near**, **Middle**, **Far** | one of three | the level of detail shown. Greyed when the vehicle has no such level |
+| **Look** tab | **Taxi** | off | yellow wings and plates. Greyed for one that is never a taxi |
+| **Look** tab | **Brakes** | off | the brake lamps lit |
+| **Look** tab | **Driver** | off | a man at the wheel. Near level only |
+| **Look** tab | **Night** | off | the lamps lit, the studio dark |
+| **Look** tab | **High finish** | on | as High and Ultra draw it; off, as Medium does |
+| **Look** tab | **Glass** | on | see-through windows. Near level and **High finish** only |
+| **Look** tab | **Dust**, **Mud**, **Age**, **Rust**, **Burnt** | 0 % | what the road and the years do to it. The picture's only: in the game each vehicle has its own. **Clean and new** puts all five back |
 
 Where each level is drawn in the game (also in the tips):
 
@@ -169,20 +173,20 @@ It shows the car as packed: changes not packed yet show in Edit. A car with no c
 **Levels of detail**: a table of triangles and download size for Near, Middle and Far, the one shown marked. Vertices are in each row's tip.
 For a converted car it says which built model is its far level.
 
-In View the **Look** tab only says "The surfaces' colours, materials and textures are changed in Edit." with **Edit it**.
+In View the **Look** tab has **In the picture** (the switches of 1.6) and **Surfaces**: "Their colours, materials and textures are changed in Edit.", with **Edit it**.
 
 ## 1.8 Edit: the right end of the options bar
 
-Buttons with a picture (only **Pack preview** has its name on it), then **View** and **Edit**.
+One strip of three, **Car**, **Parts** and **Panels** (pictures; the names in the tips); a line; then **Pack preview**, which has its name on it.
 
 | Button | Key | Does |
 |---|---|---|
-| The car as the game draws it | | the finished look |
-| The parts in false colours | | each part in its colour, the wheels tinted |
-| Panels | | doors, bonnet, boot and bumpers in their colours, the body grey. Again: the parts |
+| **Car** | | as the game draws it: the finished look |
+| **Parts** | | each part in its colour, the wheels tinted |
+| **Panels** | | doors, bonnet, boot and bumpers in their colours, the body grey |
 | **Pack preview** | | packs this car alone from the edits as they are, saved or not, and shows the result in place of the editor's copy. Nothing in the game changes. Again: the editor's copy. A dot means the edits have changed since; a click packs it again |
-| The mesh | | the triangles' edges |
-| See through | X | the edges and vertices behind the faces you see are shown too |
+
+**Mesh** (the triangles' edges) and **See through** (X; the edges and vertices behind the faces you see are shown too) are in the status bar, before Help.
 
 ## 1.9 Edit: the toolbox
 
@@ -196,7 +200,6 @@ Buttons with a picture (only **Pack preview** has its name on it), then **View**
 | **Push/Pull** | P | moves a face along its normal |
 | **Paint Part** | B | a brush: gives triangles a part or a panel |
 | **Erase Part** | E | a brush: puts them back to what the packer found |
-| **Panel Outline** | K | where a panel is cut, seen from the side |
 | **Hands** | G | where the hands go: the steering wheel, the door handles |
 
 The camera bar has Orbit Camera (O), Pan Camera (H) and **Frame the vehicle** (F). In View it has orbit and frame only.
@@ -213,7 +216,6 @@ The camera bar has Orbit Camera (O), Pan Camera (H) and **Frame the vehicle** (F
 | Push/Pull | "⌘: leave a face where it was"; measurement box (**Distance**) |
 | Paint Part | a list of what to paint: **Parts**, **Panels**, **Body (no panel)** (starts on Glass); **Size** 3 to 80 px, starts at 14. Choosing a part shows the parts view, a panel the panels view |
 | Erase Part | **Size**, the same one |
-| Panel Outline | **Panel**: which outline is drawn. "(none)" after one that has none |
 | Move, Turn, Stretch, Line, Hands | none |
 
 What a click takes:
@@ -247,7 +249,7 @@ The parts, their colours in the parts view and what they do:
 | **Light bar lens** | pink | a police light bar's lens |
 | **Stencilled number** | cream | numbers painted through a stencil |
 
-The panels: **Front doors**, **Rear doors**, **Bonnet**, **Boot**, **Front bumper**, **Rear bumper**, and **Body** for no panel.
+The panels: **Front doors**, **Rear doors**, **Bonnet**, **Boot**, **Front bumper**, **Rear bumper**, **Side mirrors**, and **Body** for no panel. A side mirror is marked as a panel is and has no hinge of its own: it goes with the front door on its side.
 
 ## 1.11 The **Edit** tab: what is selected
 
@@ -264,7 +266,7 @@ The panels: **Front doors**, **Rear doors**, **Bonnet**, **Boot**, **Front bumpe
 
 **Surface**. Its title says what is selected: "Surface · n triangles", "Wheels · front left wheel", "Surface · the front plate".
 
-- **It is**: what the selection is now, each part (or panel) with its share, then "as packed", "set here", "n set here" or "as outlined",
+- **It is**: what the selection is now, each part (or panel) with its share, then "as packed", "set here", "n set here" or "as found",
   and the piece it is in. With nothing: "Nothing selected: click the car, or choose below."
 
 - **Select**
@@ -294,11 +296,12 @@ The panels: **Front doors**, **Rear doors**, **Bonnet**, **Boot**, **Front bumpe
 - **Pieces · n**: each piece's name (Enter keeps it), its count, **Select** (⌘-click adds), and an **x** that ungroups it.
 - **Changes** (folded, when there are any): **Triangles as they came**, **All parts as packed**.
 
-**Panel** (converted cars). It comes first in the panels view and with Panel Outline or Hands in hand; else after **Wheel**, when triangles are selected.
+**Panel** (converted cars). A panel is whole triangles: the ones it was found with (`src/npc/paneltris.json`), and what is marked here over them.
+Where its edge should run through a triangle, split it or cut it with a line first. The section comes first in the panels view and with Hands in hand; else after **Wheel**, when triangles are selected.
 
 | Control | Does |
 |---|---|
-| **Designate**, **Outline**, **Hands** | put triangles in a panel; draw the cut (K); place the hands (G) |
+| **Designate**, **Hands** | put triangles in a panel; place the hands (G) |
 | **Open** | every door, lid and bumper opened as designated now, saved or not |
 | A button for each panel (**Front left door**, **Front right door**, **Rear left door**, **Rear right door**, **Bonnet**, **Boot**, **Front bumper**, **Rear bumper**) | opens or shuts that one |
 | **Hinge** | the panel whose hinge is in hand, or **None in hand**. "(set here)" marks one changed. The gizmo goes on the hinge and the panel swings as it is dragged |
@@ -307,21 +310,7 @@ The panels: **Front doors**, **Rear doors**, **Bonnet**, **Boot**, **Front bumpe
 | **Along (m)**, **Up (m)**, **Across (m)** or **Out (m)**, steps of 0.005 | where it turns. **Out** is the same on both sides |
 | **As found** | the hinge as the packer finds it |
 | Panel swatches, with triangles selected | puts them in that panel. **Body** takes them out |
-| **As outlined** | back to what the outlines make them |
-
-With **Outline**:
-
-| Control | Range, choices | Does |
-|---|---|---|
-| **Panel** | the six | which outline |
-| **Hinge** | below | how it opens |
-| **Sides** (doors) | **Both**, **Left only**, **Right only** | |
-| **Half width (m)** (bonnet, boot) | 0.1 to 1.6 | how far either side of the middle |
-| **Seal to its lining** (doors) | on, off | the cut edge closed in as far as the lining |
-| **Seal (cm)** | 0 to 40 | how deep the cut edge is closed; 0 is open. For a door, when the switch above is off |
-| **Opens (°)** | 0 to 180 | starts at the hinge's usual angle. Not for a sliding door |
-| **Take the point away** | | the point in hand, when more than three are left |
-| **As packed**, **Remove**, **New outline** | | the packer's again; no outline; a first one |
+| **As found** (under the swatches) | the triangles selected back to the panel each was found in |
 
 | Panel | Ways it can be hung |
 |---|---|
@@ -491,8 +480,6 @@ after point, or press, drag and let go. A line across a face splits it. A loop t
 **Typing a measurement** while drawing, in millimetres: `400,200` for a rectangle, a radius, or a distance (`-20` pushes in). `32s` sets the sides.
 Enter makes it, Backspace takes a figure off, Esc stops.
 
-**Panel Outline**. Drag a point. Click the edge to add one. Delete takes the one in hand away. A drag elsewhere turns the car.
-
 **Hands**. Choose what to place, then click it on the car. For the wheel click the rim; if no round piece is found it says so.
 
 **Messages over the view**: "Loading the vehicles…", "Fetching the near level (x MB)…", "Making it…", "It could not be shown: (why)". If the editor
@@ -542,8 +529,7 @@ then packed (about 12 s)." **Remove** (**Removing…**) or **Cancel**.
 
 ## 1.17 Status bar, keys, what is kept
 
-Status bar, left to right: the studio light (**Studio**, **Lit room**, **Sky**), **Bright** 0.2 to 7.5 (starts at 1), **Turn** ±180°; then "n triangles · n draws"; then Help.
-The light is the picture's only.
+Status bar, at the left: the light (1.5) and, in View, **Near**, **Middle**, **Far**. At the right: "n triangles · n draws"; in Edit, **Mesh** and **See through**; then Help.
 
 | Key | Does | Where |
 |---|---|---|
@@ -555,10 +541,10 @@ The light is the picture's only.
 | M, R, S | Move, Turn, Stretch | Edit |
 | A, L | Vertices and Edges, Line | Edit |
 | ⇧R, C, N, P | Rectangle, Circle, Polygon, Push/Pull | Edit |
-| B, E, K, G | Paint, Erase, Outline, Hands | Edit |
+| B, E, G | Paint, Erase, Hands | Edit |
 | O, H | Orbit, Pan | Edit |
 | X | see through | Edit |
-| Delete, Backspace | the outline's point, the vertices and edges, or the triangles | Edit |
+| Delete, Backspace | the vertices and edges, or the triangles | Edit |
 | ⌘A | select all | Edit |
 | ⌘G, ⇧⌘G | group as a piece, ungroup | Edit |
 | digits `,` `.` `-` `s`, Enter, Backspace | the measurement, while drawing | Edit |
@@ -566,7 +552,7 @@ The light is the picture's only.
 Undo, redo and Save are the city's keys. Keys do nothing while a field is being typed in.
 
 **What Save writes**: `settings.cars` in `public/edits/world.json`, by car. Taken by the game at once: how common, taxi, in the game (its choice in the traffic), paint
-finish, reflectors, headlights, the driver's pose. After a pack only: parts, triangles, looks, wheels, plates, panels, outlines, hinges, hands, cabin,
+finish, reflectors, headlights, the driver's pose. After a pack only: parts, triangles, looks, wheels, plates, panels, hinges, hands, cabin,
 and leaving a model out of the download. Pieces are the editor's own and never reach the game.
 
 **What the browser keeps**: the Look tab's open tab, its folded sections, its advanced settings open or shut, and the recent colours. The tool, view, level and
@@ -1110,8 +1096,6 @@ Messages: "Locked blocks cannot be isolated: unlock them first"; "n locked block
 
 A block's name and lock with its edits, in `blocks` of `public/edits/world.json`. The picks and the isolation are not saved there. The map's zoom and place start fresh each time.
 
----
-
 ## 4.8 In a project of its own
 
 The same window, called **Blocks**: **G**, the top bar's **+**, the status bar, or **Name, lock and isolate them** in the Floor's Properties. What a window shows and where its blocks come from are apart (`src/editor/blockSource.ts`): the city's are `games/accra/blocks.ts`, a project's `src/editor/blank/blocks.ts`. What differs from the city:
@@ -1160,7 +1144,7 @@ From reading the code. None was tried in the running editor. Paths are under `sr
 
 7. `ui/VehiclesLibrary.tsx:255`. The tab is never marked unsaved, though closing asks. `ui/PeopleLibrary.tsx:160` and `ui/BlocksModal.tsx:27` the same, and those close without a word.
 8. `ui/VehiclesLibrary.tsx:595`. Closing asks about any unsaved change in the whole world, not only the vehicles'.
-9. `ui/VehiclesLibrary.tsx:168`. The "•" for an edited car looks for the edit letters k p w x g n d q only. Looks, panels, outlines, hinges, hands, wheel moves, cabin, finish, reflectors, headlights and "out of the game" are missed.
+9. `ui/VehiclesLibrary.tsx:168`. The "•" for an edited car looks for the edit letters k p w x g n d q only. Looks, panels, hinges, hands, wheel moves, cabin, finish, reflectors, headlights and "out of the game" are missed.
 10. (Fixed 26 Dec 2026.) **I** isolates in the map too.
 11. (Fixed 26 Dec 2026.) The key that closes the map is changed in Settings, under City blocks. The key that opens it is the City's own.
 12. `ui/GraphEditor.tsx:273-283`. No graph has a kind (`for`), and following the selection is on at first. So Graphs opens empty whenever something is selected in the city.

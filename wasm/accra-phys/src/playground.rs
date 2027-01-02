@@ -11,12 +11,23 @@ use crate::character::State;
 use crate::layout::*;
 use crate::rage::EV_BUMP;
 use crate::vehicle::Auto;
-use crate::{push_ev, Game};
+use crate::{push_ev, Game, MODEL_REC};
 use rapier3d::prelude::*;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Game {
+    /// `n` more of vehicle `slot`'s model stood to its right as it stands, `gap` metres between their sides (a row for an explosion to go along)
+    pub fn pg_row(&mut self, slot: i32, n: u32, gap: f32) {
+        let Some((body, m)) = self.veh(slot).map(|v| (v.body, v.model)) else { return };
+        let (at, q) = { let b = &self.ph.w.bodies[body]; (b.translation(), *b.rotation()) };
+        let (f, r) = (q * Vector::X, q * Vector::Z);
+        let wide = self.models[m as usize * MODEL_REC + 2] + gap;
+        for k in 1..=n.min(8) {
+            let p = at + Vector::new(r.x, 0.0, r.z).normalize_or(Vector::Z) * wide * k as f32;
+            self.vehicle_spawn(m, p.x as f64 + self.ph.ox, p.y as f64, p.z as f64 - self.ph.oy, std::f32::consts::FRAC_PI_2 - (-f.z).atan2(f.x));
+        }
+    }
     /// Vehicle `slot` set going at `speed` (m/s) the way it faces; `hold`: an autopilot holds that speed and way until
     /// its first hard contact, after which it brakes (`brake_after`) or rolls on. False when there is no such vehicle.
     pub fn pg_launch(&mut self, slot: i32, speed: f32, hold: bool, brake_after: bool) -> bool {

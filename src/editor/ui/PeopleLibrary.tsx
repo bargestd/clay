@@ -539,7 +539,7 @@ function Window({ tab, slot, front }: { tab: PeopleTab; slot: number; front: boo
           {tab === 'hair' ? <HairCards selected={slot} onPick={openHair} /> : tab === 'clothing' ? <OutfitCards selected={slot} onPick={openClothing} /> : <FaceCards selected={slot} onPick={openFaces} />}
         </div>
       ) }}
-      tabs={{ details: { title: 'Properties', icon: 'select', node: <Panel body items={items} /> } }}
+      tabs={{ details: { title: 'Properties', icon: 'fr.props', node: <Panel body items={items} /> } }}
       view={
         <main className="viewport-host">
           <div className={`fmod-stage ${tab === 'hair' ? 'hair-on' : ''}`} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>

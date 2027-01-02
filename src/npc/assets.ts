@@ -4,6 +4,7 @@
 // textures, and only then: the vehicles' atlas (lamp lenses, grilles, number plates) and the people's faces.
 import * as THREE from 'three';
 import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
+import { WEAR_TILE, setWearTile } from './wear';
 import { HOW, LAMPS_F, buffersOf, type CarArrays, type CarAsk, type CarsAnswer, type CarsAsk } from './carLevels';
 import { HK, type FaceHairMeta } from './faceHair';
 import type { ClothMeta } from './clothLook';
@@ -17,7 +18,7 @@ import { setSkelEyes } from './eyes';
 
 export { ANIM_BAND, N_CLIP };
 
-export interface LodRec { nv: number; ni?: number; nt?: number; v: number; i: number; /** 1: in the converted cars' near file */ f?: number; /** 1: in the editor's own file (a car left out of the game) */ e?: number; /** 1: 32-bit indices (a level of more than 65,535 vertices) */ i32?: number }
+export interface LodRec { nv: number; /** its normals are an octahedron's twelve bits twice: a near body's, made even (wasm/accra-cabin fair.rs) */ oct?: boolean; ni?: number; nt?: number; v: number; i: number; /** 1: in the converted cars' near file */ f?: number; /** 1: in the editor's own file (a car left out of the game) */ e?: number; /** 1: 32-bit indices (a level of more than 65,535 vertices) */ i32?: number }
 export interface VehiclesJson {
   vertex: number;
   /** the near level's vertex size (with the atlas coordinate) and its atlas */
@@ -37,6 +38,8 @@ export interface VehiclesJson {
   models: { name: string; role?: string; weight?: number; title?: string; len?: number; wid?: number; hgt?: number; lods: LodRec[]; wheels?: (WheelJson | null)[];
     /** 1: left out of the game by the editor (src/npc/carEdits.ts `<id>:o`): no weight, its near level in the editor's file */
     off?: number;
+    /** the same in a file of its own (cars/<name>.bin), and there a car with its panels as they are designated and its designed inside: tools/npc/insidepack.mjs */
+    car?: CarFile;
     /** a converted car's near level as the game draws it, in `near_g` (tools/npc/carlod.mjs) */
     g?: LodRec;
     /** a converted car's outer level, in `near_o` (tools/npc/carlod.mjs) */
@@ -46,8 +49,9 @@ export interface VehiclesJson {
     /** its doors', lids' and bumpers' hinges (tools/npc/carpack.py hinges): twelve slots of [kind, pivot x y z, angle,
      *  axis x y z, belt, slide x z] */
     panels?: number[][];
-    /** its panels' outlines as tools/npc/panels.json has them (the vehicles editor shows and redraws them) */
-    outlines?: Record<string, PanelOutline>;
+    /** how its panels are hung where it is not the usual, as tools/npc/panels.json has it (for the vehicles editor). Named
+     *  from when each had its outline there too, which a pack made before 31 Dec 2026 still carries: nothing reads it */
+    outlines?: Record<string, PanelHung>;
     /** the materials the editor gave its surfaces, twelve numbers each (src/render/surfaceMaterial.ts encode; src/npc/vehicleLook.ts vehicleMats) */
     mats?: number[];
     /** the steps up to its driver's door where its sill is high (tools/npc/carpack.py steps_under; the player climbs them,
@@ -167,9 +171,9 @@ export function setQuad(w: VehicleWheels, m: number, quad: QuadJson | null | und
   (w.at.image.data as Float32Array).set([quad.head[0], quad.head[1], quad.head[2], 3, quad.head[3], quad.head[4], quad.head[5], 0], m * WHEEL_ROW + 16);
   w.at.needsUpdate = true;
 }
-/** a panel's outline (tools/npc/panels.json): its side view polygon (x forwards, y up, m), and for doors the sides it
- *  is on and how far in it reaches; for lids the half width; its hinge, angle and seal */
-export interface PanelOutline { at: number[][]; sides?: string; inner?: number; w?: number; hinge?: string; deg?: number; seal?: number }
+/** how a panel is hung where it is not the usual for its kind (tools/npc/panels.json): its hinge, how far it opens (degrees),
+ *  a door's sides (L, R; both where it is not said) */
+export interface PanelHung { hinge?: string; deg?: number; sides?: string }
 /** per model slot, its doors', lids' and bumpers' hinges (tools/npc/carpack.py hinges, `panels` in vehicles.json) for the
  *  near level's program (Quality.lifePanels): twelve slots (the front doors, the rear doors, the bonnet, the boot, the
  *  front bumper, the rear one; each left then right) of three texels: pivot and full angle (0: none), axis and the
@@ -188,6 +192,13 @@ export function setPanels(t: THREE.DataTexture, m: number, slots: readonly (read
   (slots ?? []).slice(0, PANEL_SLOTS).forEach((s, k) => d.set([s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[0], 0], o + k * 12));
   t.needsUpdate = true;
 }
+/** A vehicle's own file (tools/npc/insidepack.mjs): its near level; its design and its light inside (`ends`: how many of its corners are always drawn, then with the boot open, then the
+ *  bonnet); the backs of its lids, over the body's vertices; its full inside, in a second file, with the body's corners that go with it where they are others */
+export interface CarFile { body: LodRec; design?: string; light?: LodRec & { ends: number[] }; lids?: { boot: { i: number; ni: number }; bonnet: { i: number; ni: number } }; full?: LodRec & { ends: number[]; body?: LodRec };
+  /** the free edges of its bonnet and its boot, and its outside mirrors (wasm/accra-phys lids.rs; the packer's holdsOf) */ hold?: (number[] | null)[]; mirrors?: (number[] | null)[];
+  /** how wide its body is, without its mirrors */ wide?: number }
+/** the corners of what shows only while a lid is open: of an inside's, what is in the boot and under the bonnet; of the body's, the boot lid's back */
+export interface Opened { boot: THREE.BufferAttribute | null; bay: THREE.BufferAttribute | null; back?: THREE.BufferAttribute | null }
 export interface VehicleModels {
   /** per model: near and middle geometry (null where the preset does not draw that level or the model is missing) */
   near: (THREE.BufferGeometry | null)[];
@@ -215,6 +226,8 @@ export interface VehicleModels {
   wheels: VehicleWheels[];
   /** the hinges of the converted cars' doors, lids and bumpers (setPanels) */
   panels: THREE.DataTexture;
+  /** per model slot the middles of its bonnet and its boot as they lie shut (six floats: what one torn off is placed by, wasm/accra-phys lids.rs torn; 0: none) */
+  lidMid: Float32Array;
   /** per model slot where its lamps are: LAMPS_F numbers (src/npc/carLevels.ts; the nearest level that has them), for its lights at night */
   lamps: Float32Array;
   half: Float32Array; halfW: Float32Array; height: Float32Array;
@@ -226,6 +239,13 @@ export interface VehicleModels {
   /** per model: the converted cars' outer level and its windows (Quality.lifeCarOuter; null for the built models, which
    *  draw their near level there too, and where the field is 0) */
   outer: (THREE.InstancedBufferGeometry | null)[];
+  /** per model: its designed inside's light form, over the near level's records (Quality.carInside; null: none, and the cabin it came with is in its body) */
+  inside: (THREE.InstancedBufferGeometry | null)[];
+  /** a model's full inside (its second file), for the car the player is in: made in the car worker, started for it. `body`: its body's corners with it, where they are others.
+   *  null: it has none */
+  full(m: number): Promise<{ geom: THREE.InstancedBufferGeometry; body: THREE.BufferAttribute | null; opened: Opened; bytes: number } | null>;
+  /** what a model's open lids show beside its light inside (Quality.lifePanels), fetched the first time one is opened; null: it has none */
+  opened(m: number): Promise<Opened | null>;
   outerGlass: (THREE.InstancedBufferGeometry | null)[];
   /** the cabins' and the drivers' numbers per model (src/npc/vehicleLook.ts) */
   cabin: CabinData;
@@ -328,7 +348,7 @@ async function image(url: string, anisotropy: number, colour = true): Promise<{ 
 export function levelGeometry(a: CarArrays, radius: number): { geom: THREE.InstancedBufferGeometry; glass: THREE.InstancedBufferGeometry | null; bytes: number } {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(a.pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(a.nrm, 3, true));
+  g.setAttribute('normal', a.fine ? new THREE.BufferAttribute(a.fine, 4, true) : new THREE.BufferAttribute(a.nrm, 3, true));
   g.setAttribute('aCol', new THREE.BufferAttribute(a.col, 4, true));
   g.setAttribute('aPM', new THREE.BufferAttribute(a.pm, 2));
   // the near level alone: where in the atlas
@@ -346,12 +366,12 @@ export function levelGeometry(a: CarArrays, radius: number): { geom: THREE.Insta
     glass.boundingSphere = g.boundingSphere;
     glass.instanceCount = 0;
   }
-  return { geom: g, glass, bytes: a.pos.byteLength + a.nrm.byteLength + a.col.byteLength + a.pm.byteLength + a.idx.byteLength + (a.uv?.byteLength ?? 0) + (a.glass?.byteLength ?? 0) };
+  return { geom: g, glass, bytes: a.pos.byteLength + (a.fine ?? a.nrm).byteLength + a.col.byteLength + a.pm.byteLength + a.idx.byteLength + (a.uv?.byteLength ?? 0) + (a.glass?.byteLength ?? 0) };
 }
 
 /** The worker the vehicles' levels are made in (src/workers/cars.worker.ts), started at once: it is ready by the time the list of
  *  models has been read. One question, then `end` */
-function carWorker(): { make(files: string[], asks: CarAsk[]): Promise<CarsAnswer>; end(): void } {
+function carWorker(wear = false): { make(files: string[], asks: CarAsk[]): Promise<CarsAnswer>; end(): void } {
   const w = new Worker(new URL('../workers/cars.worker.ts', import.meta.url), { type: 'module', name: 'cars' });
   let failed: ((e: Error) => void) | null = null, why: Error | null = null;
   w.onerror = (e) => { why = new Error(`cars worker: ${e.message}`); failed?.(why); };
@@ -359,8 +379,8 @@ function carWorker(): { make(files: string[], asks: CarAsk[]): Promise<CarsAnswe
     make: (files, asks) => new Promise((ok, no) => {
       if (why) return no(why);
       failed = no;
-      w.onmessage = (e: MessageEvent<CarsAnswer | { error: string }>) => ('error' in e.data ? no(new Error(e.data.error)) : ok(e.data));
-      w.postMessage({ files: files.map((f) => new URL(f, location.href).href), asks } satisfies CarsAsk);
+      w.onmessage = (e: MessageEvent<CarsAnswer | { error: string }>) => { if ('error' in e.data) return no(new Error(e.data.error)); if (e.data.wear) setWearTile(e.data.wear); ok(e.data); };
+      w.postMessage({ files: files.map((f) => new URL(f, location.href).href), asks, ...(wear ? { wear: WEAR_TILE } : {}) } satisfies CarsAsk);
     }),
     end: () => w.terminate(),
   };
@@ -378,11 +398,13 @@ function carWorker(): { make(files: string[], asks: CarAsk[]): Promise<CarsAnswe
  *  draws no near or middle level, so each model's middle level is kept as its arrays (out of vehicles.bin, which Low fetches
  *  anyway) and made a geometry the first time the game draws one: `VehicleModels.game` */
 /** `quads`: Quality.beachRides above 0 (the quad bike's levels made) */
-export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true, game = false, quads = false): Promise<VehicleModels> {
-  const worker = carWorker();
-  try { return await vehiclesBy(worker.make, root, detail, art, pane, cars, outer, police, motos, game, quads); } finally { worker.end(); }
+/** `insides`: Quality.carInside's light form asked for (the near levels from the vehicles' own files, a car's inside with it) */
+/** `wear`: Quality.carWear 2 (the square dirt and rust are laid by is made with them: src/npc/wear.ts) */
+export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true, game = false, quads = false, insides = false, wear = false): Promise<VehicleModels> {
+  const worker = carWorker(wear);
+  try { return await vehiclesBy(worker.make, root, detail, art, pane, cars, outer, police, motos, game, quads, insides && pane); } finally { worker.end(); }
 }
-async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: string, detail: number, art: boolean, pane: boolean, cars: number, outer: boolean, police: boolean, motos: boolean, game: boolean, quads: boolean): Promise<VehicleModels> {
+async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: string, detail: number, art: boolean, pane: boolean, cars: number, outer: boolean, police: boolean, motos: boolean, game: boolean, quads: boolean, insides: boolean): Promise<VehicleModels> {
   const meta = await json<VehiclesJson>(root + 'vehicles.json');
   // the slots: the roles' own models, then the converted cars (as many as there are slots)
   const own = MODELS.map((name) => meta.models.find((x) => x.name === name));
@@ -394,6 +416,8 @@ async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: stri
   // tools/npc/carlod.mjs; `?carlod=full` draws the source, as the editor shows it, to compare)
   const reduced = !!meta.near_g && conv.every((x) => x.off || x.g) && new URLSearchParams(location.search).get('carlod') !== 'full';
   const nearC = reduced ? meta.near_g : meta.near_c;
+  // (each in a file of its own, with its designed inside)
+  const apart = insides && reduced && conv.every((x) => x.off || x.car);
   const withOuter = outer && reduced && !!meta.near_o && conv.every((x) => x.off || x.o || x.quad);
   // the levels asked of the worker, all at once, and what is done with each when it is back; a file is fetched for the first
   // level asked out of it
@@ -407,7 +431,7 @@ async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: stri
   const MID = 'vehicles.bin', nearSize = meta.vertex0 ?? meta.vertex;
   const none = <T>(): (T | null)[] => Array.from({ length: N_MODEL }, () => null);
   const near = none<THREE.BufferGeometry>(), mid = none<THREE.BufferGeometry>(), glass = none<THREE.InstancedBufferGeometry>();
-  const outerG = none<THREE.InstancedBufferGeometry>(), outerGlass = none<THREE.InstancedBufferGeometry>();
+  const outerG = none<THREE.InstancedBufferGeometry>(), outerGlass = none<THREE.InstancedBufferGeometry>(), inside = none<THREE.InstancedBufferGeometry>();
   const farParts: CarAsk['parts'] = [], lamps = new Float32Array(N_MODEL * LAMPS_F);
   // (a level's lamps are its model's where a nearer level had none: the near level is asked first)
   const lampsOf = (m: number, a: CarArrays): void => {
@@ -418,7 +442,7 @@ async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: stri
   const sizes = new Float32Array(N_MODEL * MODEL_STRIDE), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
   const role = new Float32Array(N_MODEL), names: (string | null)[] = [];
   const wheels: VehicleWheels[] = [newWheels(), newWheels()];
-  const panels = newPanels();
+  const panels = newPanels(), lidMid = new Float32Array(N_MODEL * 6);
   // (the roles the converted cars fill: their built models hidden where `cars` is 2)
   // (not the okada's: the motorbikes ride beside it, Kobina's own built one with its rider)
   const filled = new Set(conv.filter((x) => !x.bike && !x.quad && x.role !== 'moto').map(roleOf));
@@ -447,6 +471,10 @@ async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: stri
     half[m] = len / 2; halfW[m] = sizes[o + 1] / 2; height[m] = rec?.hgt ?? 1.4;
     wheels.forEach((w, level) => { setWheels(w, m, rec?.wheels?.[level]); setSteering(w, m, rec?.grips?.wheel); setBike(w, m, rec?.bike); setQuad(w, m, rec?.quad); });
     setPanels(panels, m, rec?.panels);
+    for (let l = 0; l < 2; l++) {
+      const e = rec?.car?.hold?.[l], a = rec?.panels?.[4 + l * 2], b = rec?.panels?.[5 + l * 2], h = a && a[4] !== 0 ? a : b;
+      if (e && h && h[4] !== 0) lidMid.set([(h[1] + e[0]) / 2, (h[2] + e[1]) / 2, 0], m * 6 + l * 3);
+    }
     if (m < N_ROLE && rec && rec.lods.length >= 3) farParts.push({ L: rec.lods[2], slot: m });
     // (a slot the simulation never fills has nothing made; but the built saloon and hatchback are the taxis where no
     // car has a taxi's weight (Kobina, 28 Oct 2026: the low-poly picks are never taxis), so they are made though the
@@ -459,9 +487,10 @@ async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: stri
     if (rec.quad) { const json = rec.quad; ask(MID, one(rec.lods[2]), 20, 0, (a) => { quad = { m, far: made(a).geom, json }; }); }
     // (the windows apart, or the cabin out)
     const L0 = rec.lods[0], nearHow = HOW.split | plain | (pane ? HOW.pane : 0) | (moto ? HOW.okada : 0);
-    const nearFile = detail < 2 ? null : L0.f ? nearC : 'vehicles0.bin';
+    const own = apart ? rec.car ?? null : null, nearFile = detail < 2 ? null : own ? `cars/${rec.name}.bin` : L0.f ? nearC : 'vehicles0.bin';
     if (nearFile) {
-      ask(nearFile, one(L0.f && reduced && rec.g ? rec.g : L0), nearSize, nearHow, (a) => { const g = made(a); near[m] = g.geom; glass[m] = g.glass; lampsOf(m, a); });
+      ask(nearFile, one(own ? own.body : L0.f && reduced && rec.g ? rec.g : L0), nearSize, nearHow, (a) => { const g = made(a); near[m] = g.geom; glass[m] = g.glass; lampsOf(m, a); });
+      if (own?.light) ask(nearFile, one(own.light), nearSize, 0, (a) => { inside[m] = made(a).geom; });
       // (the outer level: the same vertex and windows as the near one, fewer of them)
       if (withOuter && L0.f && rec.o) ask(meta.near_o!, one(rec.o), nearSize, nearHow, (a) => { const g = made(a); outerG[m] = g.geom; outerGlass[m] = g.glass; });
     }
@@ -490,12 +519,37 @@ async function vehiclesBy(make: ReturnType<typeof carWorker>['make'], root: stri
     memory.add('life', g.bytes);
     return g.geom;
   };
+  /** corners `a` to `b` of a list in `file` */
+  const cornersOf = (file: ArrayBuffer, L: { i: number; i32?: number | boolean }, a: number, b: number): THREE.BufferAttribute | null => (b > a
+    ? new THREE.BufferAttribute(L.i32 ? new Uint32Array(file, L.i + a * 4, b - a) : new Uint16Array(file, L.i + a * 2, b - a), 1) : null);
+  const shown = (file: ArrayBuffer, L: LodRec & { ends: number[] }): Opened => ({ boot: cornersOf(file, L, L.ends[0], L.ends[1]), bay: cornersOf(file, L, L.ends[1], L.ends[2]) });
+  const lidsSeen = new Map<number, Promise<Opened | null>>();
+  const opened = (m: number): Promise<Opened | null> => {
+    const c = apart ? recs[m]?.car : null, had = lidsSeen.get(m); if (had) return had;
+    const got = !c?.light ? Promise.resolve(null) : fetch(`${root}cars/${recs[m]!.name}.bin`).then((r) => r.arrayBuffer()).then((f) => {
+      // (copies: not the whole file held for a few hundred corners)
+      const s = shown(f, c.light!), back = c.lids?.boot ? cornersOf(f, c.lids.boot, 0, c.lids.boot.ni) : null, own = (x: THREE.BufferAttribute | null) => (x ? new THREE.BufferAttribute(x.array.slice(), 1) : null);
+      return { boot: own(s.boot), bay: own(s.bay), back: own(back) };
+    });
+    lidsSeen.set(m, got); got.catch(() => lidsSeen.delete(m)); return got;
+  };
+  const fullInside = async (m: number): ReturnType<VehicleModels['full']> => {
+    // (over the middle level's body, Low and Medium: no corners of the near body's, nothing to open)
+    const F = recs[m]?.car?.full, url = `${root}cars/${recs[m]?.name}.in.bin`;
+    if (!F) return null;
+    const w = carWorker();
+    try {
+      const [{ made: [a] }, file] = await Promise.all([w.make([url], [{ file: 0, parts: [{ L: F, slot: m }], size: 24, how: 0 }]), apart && (F.body || F.ends[2] > F.ends[0]) ? fetch(url).then((r) => r.arrayBuffer()) : null]), g = levelGeometry(a, recs[m]!.len ?? 4);
+      const body = F.body && file ? new THREE.BufferAttribute(F.body.i32 ? new Uint32Array(file, F.body.i, F.body.ni) : new Uint16Array(file, F.body.i, F.body.ni), 1) : null;
+      return { geom: g.geom, body, opened: file ? shown(file, F) : { boot: null, bay: null }, bytes: g.bytes + (body ? body.array.byteLength : 0) };
+    } finally { w.end(); }
+  };
   const f = levelGeometry(back.made[farAt], 8);
   // (the parts' corners stand one after another in it)
   const farOf = new Int32Array(N_ROLE * 2);
   let at = 0;
   for (const { L, slot } of farParts) { const n = L.ni ?? 0; farOf[slot * 2] = at; farOf[slot * 2 + 1] = n; at += n; }
-  return { near, mid, quad, game: gameLevel, kept: () => keptBytes, far: f.geom, farOf, sizes, role, names, half, halfW, height, wheels, panels, lamps, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
+  return { near, mid, quad, game: gameLevel, kept: () => keptBytes, far: f.geom, farOf, sizes, role, names, half, halfW, height, wheels, panels, lidMid, lamps, atlas: atlas?.tex ?? null, glass, inside, full: fullInside, opened, outer: outerG, outerGlass,
     cabin: cabinData(names.map((x) => x ?? ''), recs.concat(Array.from({ length: N_MODEL - recs.length }, () => undefined))), driver: meta.driver ?? null,
     steering: Array.from({ length: N_MODEL }, (_, m) => recs[m]?.grips?.wheel ?? null),
     bytes: bytes + f.bytes + (atlas?.bytes ?? 0),

@@ -5,6 +5,7 @@
 //
 // Cost: nothing unless the window is open; its status ten times a second, a small object each.
 import type { PgRequest, PgResponse, PgStatus, SceneArgs, SceneName, TuneDef } from './pgProtocol';
+import type { GameRequest, Service } from './shared';
 
 export interface PgInfo { defs: TuneDef[]; values: number[]; gestures: string[] }
 export interface PgScene { name: SceneName; ok: boolean; note: string; at?: [number, number, number]; way?: [number, number]; mesh?: Float32Array }
@@ -20,7 +21,7 @@ export class GamePlayground {
   /** (src/game/kit) one of the physics' numbers set by hand: its key, what it was, what it is */
   onSet: ((key: string, was: number, now: number) => void) | null = null;
 
-  constructor(private readonly send: (m: PgRequest) => void) {}
+  constructor(private readonly send: (m: PgRequest | Extract<GameRequest, { type: 'service' }>) => void) {}
 
   /** told of anything new (the tunables, a status, a scene set up); returns the way to stop */
   on(f: () => void): () => void {
@@ -60,6 +61,9 @@ export class GamePlayground {
   /** `n` steps of 1/120 s while held */
   step(n = 1): void { this.send({ type: 'pg', op: 'step', n }); }
   scene(name: SceneName, args: SceneArgs = {}): void { this.send({ type: 'pg', op: 'scene', name, args }); }
+  /** something done to a vehicle (src/game/shared.ts SERVICE), and a row of its kind stood beside it */
+  service(slot: number, what: Service, value?: number, value2?: number): void { this.send({ type: 'service', slot, what, value, value2 }); }
+  row(slot: number, n: number, gap: number): void { this.send({ type: 'pg', op: 'row', slot, n, gap }); }
   /** the status ten times a second while on */
   watch(on: boolean): void {
     this.watching = on;

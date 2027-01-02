@@ -1,5 +1,6 @@
-// The minimap (Quality.minimap): a round map over the view, bottom left, turned with the camera, the player an arrow
-// at its centre and north a badge on its rim; closer on foot, further out with speed and height. Its colours are a
+// The minimap (Quality.minimap): a map over the view, bottom left, turned with the camera, the player an arrow on it and north a badge on its rim; closer on foot, further
+// out with speed and height. Round on foot; in a vehicle seen from behind a wide sheet, a little taller; from the driver's own eyes none at all: the vehicle's own screen has
+// it (Kobina, 1 Jan 2027: "I want to limit it to on foot movement"). Its colours are a
 // scheme for the day and one for the night (src/ui/minimapColours.json, src/ui/minimapSchemes.ts), swapped when the
 // sky turns. The route to the waypoint (src/ui/waypoint.ts) is drawn on it in yellow-green, and the full-screen map
 // (M: src/ui/bigMap.ts) is drawn from its tiles. It is drawn entirely by its own worker
@@ -19,7 +20,8 @@ import { signsOf, whenPlaces } from '../services/map';
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
-  private readonly pose = new Float32Array(new SharedArrayBuffer(MM_LEN * 4));
+  /** (the instruments write what the player drives into it: src/ui/instruments.ts) */
+  readonly pose = new Float32Array(new SharedArrayBuffer(MM_LEN * 4));
   private worker: Worker | null = null;
   /** the player's heading, held while they stand still */
   private heading = 0;
@@ -38,6 +40,12 @@ export class Minimap {
   /** told of the route to the waypoint (found, or what is left of it) and of arriving */
   onRoute: (r: WaypointRoute) => void = () => {};
   onArrive: () => void = () => {};
+  /** a picture of the vehicle's own screens (src/ui/instruments.ts) */
+  onGlass: (b: ImageBitmap) => void = (b) => b.close();
+  /** how far is left to the waypoint (m; 0: none) */
+  toGo = 0;
+  /** what was asked of the worker before it was started */
+  private readonly waiting: [MinimapRequest, Transferable[]][] = [];
   /** the full-screen map (M), once the worker is running */
   big: BigMap | null = null;
   /** the waypoint sent before the worker started */
@@ -76,9 +84,13 @@ export class Minimap {
         for (const f of this.asked.splice(0)) f(m.stats);
       } else if (m.type === 'route') {
         if (m.visited) this.lastRoute = { ms: m.ms, visited: m.visited, length: m.length };
+        this.toGo = m.ok ? m.left : 0;
         this.onRoute({ ok: m.ok, length: m.length, left: m.left });
+      } else if (m.type === 'glass') {
+        this.onGlass(m.picture);
       } else if (m.type === 'arrived') {
         this.to = null;
+        this.toGo = 0;
         this.onArrive();
       } else if (m.type === 'roads') {
         this.roads = { ms: m.ms, held: m.held, wasm: m.wasm };
@@ -90,6 +102,7 @@ export class Minimap {
     this.send({ type: 'init', canvas: off, pose: this.pose.buffer as SharedArrayBuffer, dataRoot: files.dataRoot, ground: files.ground,
       overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz, scheme: toScheme(this.dark ? this.night : this.day) }, [off]);
     if (this.to) this.send({ type: 'route', to: this.to });
+    for (const [a, t] of this.waiting.splice(0)) this.send(a, t);
     if (q.bigMap > 0) this.big = new BigMap(q.bigMap, (m, t) => this.send(m, t), () => ({ x: this.pose[MM.x], y: this.pose[MM.y] }),
       (x, y, named) => this.onGo?.(x, y, named) ?? Promise.resolve(), (on) => this.onCover?.(on));
     // (the pumps, workshops, train stations and the rest, once they are in: the worker has them all from then on, and picks a view's itself)
@@ -108,7 +121,7 @@ export class Minimap {
 
   /** once a frame: where the view is and which way it faces, how high and fast (the player's place while the game's
    *  camera follows them, else the camera's), and whether it is night (the scheme sent when that changes) */
-  update(camera: THREE.Camera, agl: number, vel: THREE.Vector3, game: GameMode | null, night: boolean): void {
+  update(camera: THREE.Camera, agl: number, vel: THREE.Vector3, game: GameMode | null, night: boolean, onGlass = false): void {
     if (night !== this.dark) {
       this.dark = night;
       this.send({ type: 'scheme', scheme: toScheme(night ? this.night : this.day) });
@@ -151,7 +164,24 @@ export class Minimap {
       p[MM.drive] = 2;
     }
     p[MM.camHeading] = cam;
+    this.as(snap && (snap[S.mode] === 2 || snap[S.mode] === 3 || snap[S.mode] === 5) ? (onGlass ? 2 : 1) : 0);
   }
+
+  /** its form: 0 round, 1 a vehicle's sheet, 2 none. It goes out, changes while it cannot be seen, and comes back */
+  private as(form: number): void {
+    if (form === this.form) return;
+    this.form = form;
+    const el = this.el, now = ++this.turns;
+    el.style.opacity = '0';
+    setTimeout(() => {
+      if (now !== this.turns) return;
+      el.classList.toggle('wide', form === 1); el.classList.toggle('none', form === 2);
+      // (its worker draws it at its new size first)
+      if (form !== 2) setTimeout(() => { if (now === this.turns) el.style.opacity = ''; }, 90);
+    }, 140);
+  }
+  private form = 0;
+  private turns = 0;
 
   /** shown or not (the worker's frames stop while it is hidden) */
   set shown(on: boolean) { this.el.style.display = on ? '' : 'none'; }
@@ -182,6 +212,7 @@ export class Minimap {
   /** the waypoint (local m) the route is drawn to, or none */
   route(to: { x: number; y: number } | null): void {
     this.to = to ? { x: to.x, y: to.y } : null;
+    this.toGo = 0;
     this.send({ type: 'route', to: this.to });
   }
 
@@ -196,5 +227,7 @@ export class Minimap {
     return new Promise((resolve) => { this.asked.push(resolve); this.send({ type: 'stats' }); });
   }
 
+  /** something for the worker from the instruments, now or as soon as it runs */
+  ask(m: MinimapRequest, t: Transferable[] = []): void { if (this.worker) this.send(m, t); else this.waiting.push([m, t]); }
   private send(m: MinimapRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }
 }

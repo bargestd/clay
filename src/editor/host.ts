@@ -244,6 +244,8 @@ export interface EditorHost {
   /** the game held still while a window covers the whole view (the editor's modals: src/editor/hold.ts): `why` names
    *  who holds it, and it draws and moves nothing until every hold is let go (main.ts) */
   hold(why: string, on: boolean): void;
+  /** a page that shows one of the editor's windows alone (playground/interiors.html's vehicles) saves what that window changes, and nothing else, itself */
+  saveAlone?(): Promise<void>;
   /** while held: draw `frames` more frames (a window that shows the game's own picture asks as its view changes) */
   holdDraw(frames: number): void;
   /** one of the city's own layers (buildings, roads, street detail, trees, walls, power lines, signals) shown or hidden

@@ -167,7 +167,7 @@ function Blocks({ front }: { front: boolean }) {
       tool={{ icon: 'blocks', name: 'Pick blocks' }}
       hint={`Click a block · Ctrl or ⌘ and click adds or takes one away, and a drag adds a rectangle · Shift and click picks the range · double-click isolates one and flies there${shape ? ' · a plus adds a block' : ''}${claims ? ' · right-click: whose it is' : ''}`}
       list={{ title: 'Blocks', icon: 'blocks', node: <Lists isolated={isolated} onPick={pick} /> }}
-      tabs={{ details: { title: 'Properties', icon: 'select', node: <Panel body items={items} /> } }}
+      tabs={{ details: { title: 'Properties', icon: 'fr.props', node: <Panel body items={items} /> } }}
       view={
         <main className="viewport-host">
           <BlockMap api={api} ground={ground} follow={follow} onFollow={setFollow} onHover={setHover} onIsolate={close} />

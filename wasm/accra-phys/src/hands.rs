@@ -592,7 +592,11 @@ impl Game {
                 b.apply_impulse_at_point(push.clamp_length_max(b.mass() * 6.0), at, true);
             }
         }
-        if body.is_some_and(|b| self.traffic.car_of(b).is_some()) { kind = 1.0; }
+        if let Some(b) = body {
+            if self.traffic.car_of(b).is_some() { kind = 1.0; }
+            // (a knock at a parked car: its alarm)
+            if kind == 1.0 { self.health_knocked(b, at); }
+        }
         self.hands_say(INTO, at, [kind, normal.x.atan2(normal.z), normal.y.clamp(-1.0, 1.0).asin()]);
     }
 
@@ -737,6 +741,8 @@ impl Game {
         } else if let Some((h, _, normal)) = world {
             self.hands_into(h, end, normal, dir * 12.0, true);
         }
+        // (a vehicle: a tyre, the engine, the tank)
+        if hit.is_none() { self.health_shot(muzzle, dir, far, world.map(|w| w.0), gun.hurts); }
         self.alarm(muzzle, 45.0);
     }
 

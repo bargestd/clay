@@ -12,6 +12,7 @@ import type { VolumetricSky } from '../../sky/volumetricSky';
 import { CityShadow, createSun } from './sunShadow';
 import { DAY_GRADE, Post, solidCutOuts, type Grade } from './post';
 import { NO_PROBE_LAYER, ReflectionProbe, SKY_LAYER } from './probes';
+import { StreetMirror } from './street';
 import { NightLightsPass, lobbyLights } from './nightLights';
 import { GLASS_ALPHA_GLSL, SSRPass } from './ssr';
 import { mainCull } from '../mainCull';
@@ -73,6 +74,8 @@ export class Lighting {
   readonly shadow: CityShadow | null;
   readonly post: Post;
   readonly probe: ReflectionProbe | null;
+  /** what the cars mirror (Quality.carMirror) */
+  readonly street: StreetMirror | null;
   readonly nightLights: NightLightsPass;
   /** the local lights (src/render/lights), bound round the main view's passes; set by main.ts */
   local: { bind(on: boolean): void } | null = null;
@@ -178,6 +181,7 @@ export class Lighting {
     this.post.composer.addPass(this.nightLights, 1);       // into the HDR scene, before the AO
     if (this.ssr) this.post.composer.addPass(this.ssr, 2);
     this.vsky = o.vsky ?? null;
+    this.street = q.carMirror > 0 ? new StreetMirror(renderer, scene, this.vsky, q.carMirror) : null;
     if (this.vsky) {
       const vsky = this.vsky;
       vsky.setLook(false, this.sun.position);
@@ -186,7 +190,7 @@ export class Lighting {
       // environment still see (at night it keeps the M0 palette: the accepted night light on the city is its blue)
       vsky.onColours = (first) => {
         sky.setColours(vsky.horizon, vsky.night ? null : { top: vsky.upper, horizon: vsky.horizon });
-        if (first) this.probe?.invalidate();              // (a drift with height waits for the probe's next cell)
+        if (first) { this.probe?.invalidate(); this.street?.invalidate(); } // (a drift with height waits for the probe's next cell)
       };
     }
     this.apply();
@@ -197,7 +201,7 @@ export class Lighting {
     // (the palette's haze and dome until the new look's colours are read back, not the other look's)
     if (this.vsky) { this.vsky.setLook(night, this.sun.position); if (this.volumetric) this.o.sky.setColours(null); }
     this.apply();
-    this.probe?.invalidate();
+    this.probe?.invalidate(); this.street?.invalidate();
   }
 
   /** day or night look into the lights, the environment and the post chain */
@@ -302,7 +306,7 @@ export class Lighting {
     this.local?.bind(false);
     mainCull.end();
     if (this.vsky) camera.layers.disable(this.vsky.layer);
-    if (!shut) this.probe?.step(this.o.camera, this.ground);
+    if (!shut) { this.probe?.step(this.o.camera, this.ground); this.street?.step(this.o.camera, this.ground, dt); }
   }
 
   /** the sun from an azimuth (degrees clockwise from north) and an elevation (degrees) */
@@ -312,7 +316,7 @@ export class Lighting {
     this.o.sky.setSunDirection(d);
     this.sun.position.copy(d);
     this.vsky?.setSun(d);
-    this.probe?.invalidate();
+    this.probe?.invalidate(); this.street?.sunAt(d);
   }
 
   /** profiling and look-dev switches (tools/lightprof.mjs) */
@@ -339,6 +343,7 @@ export class Lighting {
       cascades: this.shadow?.cascades ?? 0, splits: this.shadow?.splits.map((s) => Math.round(s)) ?? [],
       aoRadius: this.post.ao ? +this.post.ao.configuration.aoRadius.toFixed(2) : 0,
       probe: this.probe ? { at: this.probe.position.toArray().map(Math.round), ...this.probe.timing } : null,
+      street: this.street?.timing ?? null,
       nightLights: this.nightLights.sourceCount, headlights: this.nightLights.dynamicCount,
       sky: this.vsky ? { quality: this.vsky.quality, scale: this.o.q.skyScale, floor: +this.vsky.skyFloor.toFixed(2), ready: this.vsky.ready, failed: this.vsky.failed } : null,
     };

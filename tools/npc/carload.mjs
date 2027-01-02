@@ -17,10 +17,10 @@ globalThis.fetch = async (u) => {
   if (!existsSync(file)) return new Response(null, { status: 404 });
   return new Response(readFileSync(file), { headers: { 'content-type': file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
 };
-// a worker here: its module loaded once, its messages handed over in turn (what is moved is gone from it, as in a browser)
-let loadNow, scope = null, started = 0;
+// a worker here: each tree's own module loaded once (one for both had the old code answer for the new), its messages handed over in turn (what is moved is gone from it, as in a browser)
+let loadNow, started = 0; const scopes = new Map();
 globalThis.Worker = class {
-  constructor(url) { started++; this.up = (async () => { if (!scope) { scope = globalThis.self = {}; await loadNow(new URL(url).pathname); } return scope; })(); }
+  constructor(url) { started++; this.up = (async () => { const at = new URL(url).pathname; if (!scopes.has(at)) { const scope = globalThis.self = {}; scopes.set(at, loadNow(at).then(() => scope)); } return scopes.get(at); })(); }
   postMessage(m) { this.up.then((s) => { s.postMessage = (d, move) => this.onmessage?.({ data: structuredClone(d, { transfer: move ?? [] }) }); s.onmessage({ data: structuredClone(m) }); }).catch((e) => this.onerror?.({ message: String(e) })); }
   terminate() {}
 };
@@ -65,7 +65,8 @@ try {
     globalThis.location.search = search;
     const a = await A.loadVehicles(...ask), b = await B.loadVehicles(...ask), n0 = arrays, v0 = values, f0 = bad.size;
     const { lamps, farOf, ...rest } = plain(b);
-    same(plain({ ...a, farOf: undefined }), { ...rest, farOf: undefined }, name);
+    same(plain({ ...a, farOf: undefined, lamps: undefined }), { ...rest, farOf: undefined, lamps: undefined }, name);
+    if (a.lamps) same(a.lamps, b.lamps, `${name} lamps of each model`);   // (from 26 Dec 2026 on)
     // (new with Quality.lifeCull: where each role's own triangles are in the far model of all of them: whole, and its own only)
     const ix = b.far.index.array, pm = b.far.getAttribute('aPM').array;
     let at = 0;
@@ -83,7 +84,7 @@ try {
     for (let m = 0; m < a.names.length; m++) { const [g, h] = [a.game(m), b.game(m)]; same(geo(g), geo(h), `${name} game ${m}`); own += !!g; }
     // the lamps, as the lights at night have them
     const lq = { lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1, lightsMergeAt: 25 }, sink = () => ({ enabled: true, reserveDynamic: (k) => new Float32Array(k * 16), commitDynamic() {} });
-    HA.Headlights.create(a, lq, sink(), null); await HB.Headlights.create(b, lq, sink(), null);
+    await HA.Headlights.create(a, lq, sink(), null); await HB.Headlights.create(b, lq, sink(), null);
     same(HA.headlightLamps(), HB.headlightLamps(), `${name} lamps`);
     const count = (l) => l.filter(Boolean).length, found = a.names.reduce((s, _, m) => s + (lamps[m * 11] & 1), 0);
     console.log(`${name}${game ? '' : ' without the game'}${outer ? ' with the outer level' : ''}${search ? ` ${search}` : ''}: near ${count(a.near)}, windows ${count(a.glass)}, outer ${count(a.outer)}, middle ${count(a.mid)}, the game's ${own}; head lamps found on ${found}; ${arrays - n0} arrays, ${((values - v0) / 1e6).toFixed(1)} M values; kept for the game ${(kept / 1e6).toFixed(2)} / ${(keeps / 1e6).toFixed(2)} MB${bad.size > f0 ? '; NOT THE SAME' : ''}`);

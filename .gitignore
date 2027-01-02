@@ -104,8 +104,15 @@ docs/research/footbridges/img/
 docs/research/sea-shore/page/img/
 docs/research/sea-shore/ref/
 
+# the physical properties research page: its game shots (no screenshots in git)
+docs/research/physics-properties/page/img/
+docs/research/physics-properties/page/standalone.html
+
 # the placeable lights research page's game shots (no screenshots in git): tools/lights/today.mjs makes them again
 docs/research/placeable-lights/page/img/
+
+# the car interiors research page's pictures (92 MB, generated; no screenshots in git): collect.py fetches them, jobs.json has their ids
+docs/research/car-interiors/page/img/
 # Clay for other people: the research page's pictures
 docs/research/studio/page/img/
 
@@ -123,9 +130,13 @@ docs/research/room-light/page/img/
 # Adam's people for projects that are not the city (tools/human/ownpack.mjs makes them; not published)
 /public/people/own/
 
+# the car paint research page: its game shots (no screenshots in git)
+docs/research/car-paint/page/img/
+
 # the fuel stations' check shots (tools/fuel/editcheck.mjs, walkin.mjs; no screenshots in git)
 docs/screens/fuel-check/
 docs/screens/map-signs/
+
 # the check shots of the big map's "Take me there" and the menus' sounds (tools/search/gocheck.mjs, tools/sound/menucheck.mjs)
 docs/screens/map-go/
 docs/screens/menu-sounds/

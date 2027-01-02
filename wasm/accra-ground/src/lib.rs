@@ -35,6 +35,8 @@ pub mod seen;
 #[cfg(feature = "turf")]
 pub mod turf;
 #[cfg(feature = "turf")]
+pub mod blaze;
+#[cfg(feature = "turf")]
 pub mod tyres;
 #[cfg(feature = "turf")]
 pub mod waters;

@@ -31,8 +31,7 @@ def near_bytes(d: dict) -> tuple[bytes, dict]:
     ao = ao.astype(np.uint8)
     if pan is not None:
         on = (wheel == 0) & (pan > 0)
-        part = np.where(on, part | ((pan & 3) << 5), part).astype(np.uint8)
-        ao = np.where(on, (ao & 254) | (pan >> 2), ao).astype(np.uint8)
+        part, ao = carpack.panel_bits(part, ao, pan, on)
     v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part, col, ao
     v["uv"] = np.round(np.clip(uv, 0, 1) * 65535)
     wide = len(pos) >= 65536

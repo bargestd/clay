@@ -1,0 +1,28 @@
+/* (the materials playground: its tools, the last blows, the materials' list) */
+#ph-hud { width: 372px; padding: 8px 12px 10px; font-size: 12px; pointer-events: none; }
+#ph-hud:empty { display: none; }
+#ph-hud p { margin: 0 0 7px; line-height: 1.4; }
+#ph-hud p:last-child { margin: 0; }
+#ph-hud b { color: var(--text-strong); font-weight: 600; }
+#ph-hud small { color: rgba(255, 255, 255, .72); font-size: 11px; display: block; }
+#ph-hud .bar { position: relative; height: 5px; border-radius: 3px; margin: 4px 0 3px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+#ph-hud .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #d9b04a; }
+#ph-hud .bar.over i { background: #e0653a; }
+#ph-hud .old { opacity: .78; }
+#ph-hud { background: rgba(24, 24, 27, .88); }
+.ph-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.ph-tools .btn { display: flex; align-items: center; width: auto; justify-content: center; padding: 5px 6px; font-size: 12px; gap: 6px; }
+.ph-tools .btn[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text-strong); }
+.ph-mats { display: flex; flex-direction: column; font-size: 12px; }
+.ph-mats h5 { margin: 9px 0 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.ph-mats button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 7px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ph-mats button:hover { background: rgba(255, 255, 255, .06); }
+.ph-mats button.on { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text-strong); }
+.ph-mats button:focus-visible, .ph-tools .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ph-mats i { flex: 0 0 13px; height: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.ph-mats span:last-child { margin-left: auto; color: var(--muted); font-size: 11px; }
+/* (its groups keep their height and the panel scrolls: squeezed, their last rows are cut) */
+.pg-panel .veh-float-body > *, .pg-panel .veh-float-body > * > * { flex-shrink: 0; }
+.ph-tools, .pg-panel .panel-group-body > :last-child { margin-bottom: 8px; }
+/* (the tab strip shows its labels whole) */
+.pg-panel .ctv-track { margin-top: 0; }

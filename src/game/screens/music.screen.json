@@ -1,0 +1,19 @@
+{
+  "screen": "music",
+  "title": "My music",
+  "at": "middle",
+  "hold": true,
+  "esc": true,
+  "dim": 0.7,
+  "parts": [
+    { "kind": "box", "way": "down", "gap": 10, "pad": 20, "w": 560, "fill": "panel", "parts": [
+      { "kind": "text", "text": "My music", "size": "big", "bold": true },
+      { "kind": "text", "text": "Your own songs, on a radio station of their own in everything you drive. They stay in this browser and are never sent anywhere.", "size": "small", "quiet": true },
+      { "kind": "box", "name": "songs", "way": "down", "gap": 10, "parts": [] },
+      { "kind": "line" },
+      { "kind": "slider", "bind": "set:volume.radio" },
+      { "kind": "choice", "bind": "set:radio.order" },
+      { "kind": "button", "name": "back", "text": "Back", "action": "close" }
+    ] }
+  ]
+}

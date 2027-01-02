@@ -61,6 +61,13 @@ impl Cars {
     }
 }
 
+impl Cars {
+    /// how much of the vehicle in `slot` is under water (0 .. 1), and whether water has killed its engine (health.rs)
+    pub(crate) fn under(&self, slot: usize) -> (f32, bool) { self.list.get(slot).copied().flatten().map_or((0.0, false), |w| (w.under, w.dead)) }
+    /// its engine dried out and put right (health.rs service): it goes again
+    pub(crate) fn mend(&mut self, slot: usize) { if let Some(Some(w)) = self.list.get_mut(slot) { w.dead = false; } }
+}
+
 /// Out of a car at height `y` in deep water (lib.rs exit_vehicle, `level` from car_wet), where their feet are put: at the surface as deep as a man
 /// floats; a sunk car's driver comes up from her
 pub fn out_at(y: f32, level: f32) -> f32 {

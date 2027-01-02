@@ -12,6 +12,8 @@ import { waypoint } from './waypoint';
 import { signAt } from '../services/map';
 import { heard, menuSays } from '../sound/menu';
 
+/** what a workshop is, by its trade (src/services/places.ts TRADES, which brings its wasm with it) */
+const TRADES = ['Vulcanizer', 'Auto spraying', 'Car wash', 'Engine works'];
 /** from this scale out (m a CSS pixel) the pumps are dots, and not picked */
 const DOTS = 14;
 
@@ -138,7 +140,7 @@ export class BigMap {
   }
 
   /** the sign at a place of the city, as far off as its picture reaches */
-  private sign(x: number, y: number): ReturnType<typeof signAt> { return signAt(x, y, 12 * this.mpp, this.mpp >= DOTS); }
+  private sign(x: number, y: number): ReturnType<typeof signAt> { return signAt(x, y, 12 * this.mpp, TRADES, this.mpp >= DOTS); }
   /** the name of the sign under the pointer */
   private point(cx: number, cy: number): void {
     const s = Number.isFinite(cx) ? this.sign(...this.at(cx, cy)) : null, t = this.tip; t.hidden = !s; this.cv.style.cursor = s ? 'pointer' : ''; if (!s) return;

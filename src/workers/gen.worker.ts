@@ -32,6 +32,7 @@ import { nearKitTransfer, readNearKit } from '../gen/nearKit';
 import { unzipped } from '../data/unzip';
 import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
 import { heroSpecsIn, setHeroRoutes } from '../hero/index';
+import { yardsNear } from '../services/clear';
 import { dropsOf, groundOf } from '../fuel/ground';
 import { fuelCutRows, fuelSkips, setFuel, setFuelEdits, stationsIn, stationsNow } from '../fuel/index';
 import type { StationRow } from '../fuel/types';
@@ -221,7 +222,7 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   return out;
 }
 
-/** the fuel stations' forecourts (with the railway's platforms) round a chunk, which its walls and rule-placed kiosks keep off (null: none near). On every
+/** the fuel stations' forecourts (with the railway's platforms and the workshops' yards) round a chunk, which its walls and rule-placed kiosks keep off (null: none near). On every
  *  preset: the stations are solid on all of them (src/gen/solids.ts), and drawn (from near on Low and Medium: Quality.openNear) */
 function forecourtsAt(centre: [number, number]): Float64Array | null {
   const r = chunkSize / 2;
@@ -247,9 +248,10 @@ function withStations(b: Record<string, BlockEdits>): Record<string, BlockEdits>
   }
   return out;
 }
-/** the railway's stations and platforms round a chunk (src/rail/laid.ts `clear`), told as the fuel stations' forecourts are; null: none near */
+/** the railway's stations and platforms round a chunk (src/rail/laid.ts `clear`) and the workshops' yards (src/services/clear.ts), told as the fuel stations' forecourts
+ *  are; null: none near */
 function clearPlots(centre: [number, number]): Float64Array | null {
-  const all = railMade?.clear, r = chunkSize / 2 + 90, out: number[] = [];
+  const all = railMade?.clear, r = chunkSize / 2 + 90, out = yardsNear(centre[0], centre[1], chunkSize / 2, []);
   for (let i = 0; i < (all?.length ?? 0); i += 9) if (Math.abs(all![i] - centre[0]) < r && Math.abs(all![i + 1] - centre[1]) < r) out.push(...all!.slice(i, i + 9));
   return out.length ? Float64Array.from(out) : null;
 }

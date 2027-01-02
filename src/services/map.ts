@@ -15,9 +15,9 @@ export function whenPlaces(f: () => void): void { fns.push(f); if (held || sight
 export function servicesIn(p: ServicePlaces): void { held = p; for (const f of fns) f(); }
 export function sightsIn(l: readonly Sight[]): void { sights = l; for (const f of fns) f(); }
 
-/** x, y and which, three a sign, in the order they are drawn: the pumps under the rest, the places there are few of over them (chargers and workshops once the city has them) */
+/** x, y and which, three a sign, in the order they are drawn: the pumps under the rest, the places there are few of over them */
 export function signsOf(): Float32Array {
-  const a = held?.all, rows: [readonly { x: number; y: number }[], number][] = a ? [[a.stations, SIGN.fuel]] : [];
+  const a = held?.all, rows: [readonly { x: number; y: number }[], number][] = a ? [[a.stations, SIGN.fuel], [a.charge, SIGN.charge], [a.workshops, SIGN.shop]] : [];
   for (const s of sights) rows.push([[s], SIGN[s.kind]]);
   const out = new Float32Array(rows.reduce((n, [l]) => n + l.length * 3, 0)); let n = 0;
   for (const [l, k] of rows) for (const s of l) { out[n++] = s.x; out[n++] = s.y; out[n++] = k; }
@@ -31,11 +31,12 @@ export const doorOf = (x: number, y: number): Sight['door'] => sights.find((s) =
 export const stationName = (s: { name: string; brand: string }): string => `${COMPANY[s.brand as Company]?.name ?? 'Filling station'}${s.name ? ` ${s.name}` : ''}`;
 
 /** the sign under a place (within `reach` m), the nearest of any kind: where it is, its name, what is done there. `dots`: the pumps are too small to pick */
-export function signAt(x: number, y: number, reach: number, dots: boolean): { x: number; y: number; name: string; what: string } | null {
+export function signAt(x: number, y: number, reach: number, trades: readonly string[], dots: boolean): { x: number; y: number; name: string; what: string } | null {
   const far = (q: { x: number; y: number } | null | undefined): number => (q ? Math.hypot(q.x - x, q.y - y) : Infinity);
   let sight: Sight | null = null, e = reach; for (const s of sights) if (far(s) <= e) { e = far(s); sight = s; }
-  const p = dots ? null : held, s = p?.stationsNear(x, y, reach, 1)[0], d = far(s);
+  const p = dots ? null : held, w = p?.shopNear(x, y, reach), c = p?.chargersNear(x, y, reach, 1)[0], s = p?.stationsNear(x, y, reach, 1)[0], a = far(w), b = far(c), d = far(s);
   // (they lie over the others)
-  if (sight && e <= d + reach / 3) return { x: sight.x, y: sight.y, name: sight.name, what: sight.what };
-  return d === Infinity ? null : { x: s!.x, y: s!.y, name: stationName(s!), what: 'Fuel' };
+  if (sight && e <= Math.min(a, b, d) + reach / 3) return { x: sight.x, y: sight.y, name: sight.name, what: sight.what };
+  if (Math.min(a, b, d) === Infinity) return null;
+  return a <= b && a <= d ? { x: w!.x, y: w!.y, name: w!.name, what: `${trades[w!.trade]}: repair, tyres, wash, respray` } : b <= d + 6 ? { x: c!.x, y: c!.y, name: stationName(c!.station), what: 'Fuel, and a charger' } : { x: s!.x, y: s!.y, name: stationName(s!), what: 'Fuel' };
 }

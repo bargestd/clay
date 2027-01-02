@@ -1,0 +1,13 @@
+[package]
+name = "accra-radio"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight: the car radio: what a station plays at a time of day, the tags of a player's own songs, the nearest radio passing, the noise between stations"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"

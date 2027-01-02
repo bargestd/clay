@@ -1,0 +1,13 @@
+// The camera key in the real city: a car and a motorbike among buildings, a jet ski on the sea. node tools/camcity.mjs <out> --kind=car|bike|ski [--q=high]
+// Besides the pictures: no cinematic view from inside something solid (the director's own line of sight), how long it is filmed, and what a physics step costs with it on and off.
+import { launchGpuBrowser, waitForApp } from './lib.mjs';
+const out = process.argv[2], opt = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d, kind = opt('kind', 'car'), q = opt('q', 'high'), key = { car: '1', bike: '2', ski: '5' }[kind];
+const at = opt('at', kind === 'ski' ? '#@5.5505,-0.1560,25,180,-15' : ''), b = await launchGpuBrowser(), p = await b.newPage({ viewport: { width: 1280, height: 720 } }), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+try {
+  await p.goto(`http://localhost:5431/index.html?harness=1&q=${q}&game=1&qset=sounds:0,engineVoices:0,sfxVoices:0${at ? '' : `&bm=${opt('bm', 'kwame-nkrumah-interchange')}&view=low`}${at}`); await waitForApp(p); await p.waitForFunction(() => window.__accra?.game?.running, null, { timeout: 60000 }); await p.waitForTimeout(5000);
+  const st = () => p.evaluate(() => { const c = __accra.game.cur; return { mode: c[3], view: c[45], eyes: c[42], cuts: c[46], kmh: Math.round(Math.abs(c[12]) * 3.6), stepMs: +c[26].toFixed(3) }; });
+  await p.mouse.click(640, 400); for (let i = 0; i < 4 && (await st()).mode < 2; i++) { await p.keyboard.press(key, { delay: 200 }); await p.waitForTimeout(3500); } await p.keyboard.down('w'); await p.waitForTimeout(2500); console.log('behind', JSON.stringify(await st())); await p.screenshot({ path: `${out}/y-${kind}-0behind.png` }); await p.keyboard.press('c', { delay: 120 }); await p.waitForTimeout(300); console.log('C', JSON.stringify(await st()));
+  for (let i = 1; i <= 8; i++) { if (i % 3 === 0) { await p.keyboard.down('a'); await p.waitForTimeout(500); await p.keyboard.up('a'); } await p.screenshot({ path: `${out}/y-${kind}-film${i}.png` }); await p.waitForTimeout(2300); } console.log('after 20 s', JSON.stringify(await st()));
+  await p.keyboard.press('c', { delay: 120 }); await p.waitForTimeout(700); console.log('C', JSON.stringify(await st())); await p.screenshot({ path: `${out}/y-${kind}-eyes.png` }); await p.keyboard.press('c', { delay: 120 }); await p.waitForTimeout(500); console.log('C', JSON.stringify(await st())); await p.keyboard.up('w');
+} catch (e) { console.log('BAD', e.message.slice(0, 500)); } finally { await b.close(); }
+console.log(errs.length ? [...new Set(errs)].slice(0, 5).join('\n') : 'no errors');

@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 wasm-bindgen = "=0.2.129"
 accra-touch = { path = "../accra-touch" }
 # (the people's clips: anim.rs)
+accra-cine = { path = "../accra-cine" }
 accra-clips = { path = "../accra-clips" }
 # (the sea's own sums, for the water people and boats are in: src/water; and what each craft is in numbers)
 accra-sea = { path = "../accra-sea", default-features = false }

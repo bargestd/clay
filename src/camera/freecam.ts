@@ -27,7 +27,7 @@ export class FreeCamera {
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly prev = new THREE.Vector3();
-  onKey: (code: string) => void = () => {};
+  onKey: (code: string, shift: boolean, again: boolean) => void = () => {};
   /** the editor is open: S and E are its tools (scale, smooth), so the camera flies back on X and up on Space only */
   editorKeys = false;
 
@@ -39,7 +39,7 @@ export class FreeCamera {
       this.keys.add(e.code);
       if (e.code === 'Equal' || e.code === 'NumpadAdd') this.speedScale = Math.min(8, this.speedScale * 1.25);
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.speedScale = Math.max(0.125, this.speedScale / 1.25);
-      this.onKey(e.code);
+      this.onKey(e.code, e.shiftKey, e.repeat);
       if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));

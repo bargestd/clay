@@ -44,7 +44,7 @@ export interface SliderItem extends Base {
   onChange(v: number): void;
 }
 /** a switch: label at the left, the switch at the right edge; the label switches it too */
-export interface SwitchItem extends Base { type: 'switch'; label: string; value: boolean; mixed?: boolean; title?: string; hint?: string; onChange(v: boolean): void }
+export interface SwitchItem extends Base { type: 'switch'; label: string; value: boolean; mixed?: boolean; /** not available now (its hint says why) */ disabled?: boolean; title?: string; hint?: string; onChange(v: boolean): void }
 /** a check box before its label; the label checks it too */
 export interface CheckItem extends Base { type: 'check'; label: string; value: boolean; hint?: string; onChange(v: boolean): void }
 /** (`kinds`: a tool whose kinds these are, src/editor/frame/kinds.ts: picture tiles in a pane, a button with the kind's icon in the options bar) */

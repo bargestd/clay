@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twenty insides for the street's vehicles</title><link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Inter;src:url(../../../../src/editor/frame/fonts/inter-latin.woff2) format("woff2");font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}h3{font-size:17px;margin:32px 0 4px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}figure{margin:0}figure>img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;background:#242424}figcaption{font-size:13px;color:#a6a6a6;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid #303030}th{color:#a6a6a6;font-weight:500}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;text-align:left}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+.far{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0}.far figure>img{aspect-ratio:8/5;object-fit:contain;background:#b9c0c6}.far .px>img{image-rendering:pixelated}
+label.r{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;font-size:14px;color:#bdbdbd}input[type=range]{width:100%;accent-color:#ececec}#fd{min-width:5ch;color:#e6e6e6;font-variant-numeric:tabular-nums}
+.d{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:22px;padding:22px 0;border-top:1px solid #303030}.d b.t{font-size:17px;display:block}.d p{font-size:14px;margin:4px 0 10px}
+.big{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#242424}.big img{width:100%;height:100%;object-fit:contain;display:block}
+.none{position:absolute;inset:0;display:grid;grid-template-rows:1fr auto}.none i{display:flex}.none i s{flex:1}.none span{padding:10px 14px;font-size:13px;color:#a6a6a6;background:#222}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.tabs button{padding:6px 10px}.sw{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}.sw span{display:flex;align-items:center;gap:6px;font-size:13px;color:#a6a6a6;margin-right:8px}.sw i{width:16px;height:16px;border-radius:4px;border:1px solid #ffffff22}
+textarea{width:100%;font:14px/1.5 Inter,system-ui,sans-serif;color:#e6e6e6;background:#242424;border:1px solid #3a3a3a;border-radius:6px;padding:8px 10px;resize:vertical;margin-top:8px}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block}.q p{margin:2px 0 10px;font-size:14px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+@media(max-width:820px){.d,.far{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Twenty insides for the street's vehicles</h1>
+<p>You asked for modern interiors in place of the ones we fill in today: dashboards, door panels, roofs, seats, boots and what is under the bonnet, at least two for each type of vehicle. This page shows what is wrong now, what the research says, the twenty designs, and what each choice costs. Judge the designs, then answer the questions at the end.</p>
+
+<h2>What is wrong today</h2>
+<p>From the game's own close-up models, on 30 December. Hold a picture to lift its shadows; the shapes are too dark to judge otherwise.</p>
+<div class="two" id="today"></div>
+<div class="wrap" style="margin-top:20px"><table><tr><th>In the close-up model</th><th class="n">All triangles</th><th class="n">Inside</th><th class="n">Surface inside</th><th>What is there</th></tr>
+<tr><td>Sprinter minibus: every trotro in the traffic</td><td class="n">6,779</td><td class="n">176</td><td class="n">0.9 m²</td><td>Nothing. No seats, dashboard or steering wheel</td></tr>
+<tr><td>Panel van and ambulance</td><td class="n">about 7,000</td><td class="n">129 to 164</td><td class="n">under 1 m²</td><td>Nothing</td></tr>
+<tr><td>Pickup</td><td class="n">8,233</td><td class="n">387</td><td class="n">5.7 m²</td><td>Pure black shapes</td></tr>
+<tr><td>Police saloon, G-class, Cybertruck: our own fill-in</td><td class="n">6,500 to 11,000</td><td class="n">612 to 678</td><td class="n">20 to 24 m²</td><td>Slabs, block seats, a wheel on a stick</td></tr>
+<tr><td>Golf, Focus, Mini: every taxi</td><td class="n">17,700 to 20,100</td><td class="n">1,900 to 2,300</td><td class="n">12 to 21 m²</td><td>Decent shapes, nearly black, one flat colour a triangle</td></tr>
+<tr><td>Range Rover, Cayenne, G63, Escalade, Urus</td><td class="n">18,600 to 22,300</td><td class="n">2,600 to 3,300</td><td class="n">20 to 26 m²</td><td>The same, with holes in some</td></tr></table></div>
+<p style="margin-top:12px">You were right about the cost as well. The worst-looking ones are cheap in triangles, but every car carries its whole inside at one level of detail, out to 42 m on High and 65 m on Ultra, and thousands of those triangles are too dark to see.</p>
+
+<h2>How far away does an inside matter?</h2>
+<p>The same car with its cabin drawn, and with the plain dark glass the game uses further off. Move the slider. Past about 12 m you can no longer pick out the seats, and past 25 m only the tone of the glass is left.</p>
+<label class="r"><span>Distance</span><input type="range" id="fr" min="0" max="8" step="1" value="1"><span id="fd"></span></label>
+<div class="far"><figure id="fa"><img alt="The car with its cabin drawn"><figcaption>Cabin drawn</figcaption></figure><figure id="fb"><img alt="The same car with plain dark glass"><figcaption>Dark glass, no cabin</figcaption></figure></div>
+<div class="bar" id="fc"></div><p id="fs" role="status" style="margin-top:10px"></p>
+
+<h2>What the sources say</h2>
+<div class="wrap"><table id="found"><tr><th>Question</th><th>Finding</th><th>For us</th></tr><tr><td>What makes an inside look modern?</td><td>Mostly shape: a low, level dashboard, a dark glass screen standing on it, <a href="https://hondanews.com/en-US/releases/release-53541be6030b25a47a2899aba12aa1f6-2022-honda-civic-sedan-press-kit">air vents hidden in a strip from door to door</a>, a small switch in place of a gear lever, and <a href="https://media.toyota.co.uk/wp-content/uploads/sites/5/pdf/260413-RAV4-Press-Pack.pdf">one accent colour on dash, doors and seats</a></td><td>Every design has these before it has any trim</td></tr>
+<tr><td>What makes one look fake?</td><td>Pure black, a dashboard that stops short of the doors, boxes for seats, flat door sheets, everything with the same shine (our judgement from the reading)</td><td>We have all five today</td></tr>
+<tr><td>Can one inside serve cars, trucks and buses?</td><td>No. Volvo gives its <a href="https://www.volvotrucks.com.au/en-au/trucks/volvo-fh/specifications/cab.html">truck a 450 or 500 mm wheel</a>; a car's is about 370. Bus seats have <a href="https://legislation.gov.uk/eudr/2001/85/pdfs/eudr_20010085_2013-07-01_en.pdf">set widths, spacing and rails</a></td><td>Cars, vans, trucks and buses each get their own parts</td></tr>
+<tr><td>How much does a car game spend?</td><td>BeamNG allowed <a href="https://beamng.com/game/news/blog/a-look-at-vehicle-workflow-part-2">up to 20,000 triangles for a full interior and one 2048-pixel picture</a> (2015)</td><td>That much only for the car you are in</td></tr>
+<tr><td>And on traffic?</td><td>BeamNG gives traffic <a href="https://www.beamng.com/game/news/patch/beamng-drive-v0-34/">simpler interiors</a>. Euro Truck Simulator 2 keeps <a href="https://modding.scssoft.com/wiki/Documentation/Engine/Units/accessory_interior_data">one cab seen from inside and another seen from outside</a></td><td>Two versions: yours, and everyone else's</td></tr>
+<tr><td>How does GTA V afford so many?</td><td>Vehicles <a href="https://gtamods.com/wiki/Vehicles.meta">share their texture sheets</a>, and one sheet takes many colours. How many triangles it gives an inside was not found</td><td>Twenty designs shared by every body, coloured per car</td></tr>
+<tr><td>Could the glass fake a room, as games do for buildings?</td><td>It is cheap, but <a href="https://gamedeveloper.com/programming/interior-mapping-rendering-real-rooms-without-geometry">furniture comes out flat</a>. A car also has windows on its far side, a driver, and doors that open</td><td>Turned down</td></tr>
+<tr><td>Can a generated picture be used as a surface?</td><td>For colour and fine grain, yes. Its <a href="https://evolink.ai/blog/gpt-6-3-threejs-ai-normal-depth-map-workflow">painted-in shadows fight the game's lights</a>, and <a href="https://github.com/MateuszJuszczyk/nano-banana-3d">two views of one thing disagree</a></td><td>Shape is modelled; the picture only dresses it. Our prompts ask for flat light and blank dials</td></tr>
+<tr><td>Why do door panels go black when a door opens?</td><td>The shading was worked out with the door shut. Khronos's example car <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">works it out with doors open and glass out</a></td><td>We do the same</td></tr></table></div>
+
+<h2>The twenty designs</h2>
+<p>Shared out by how common each type is on our roads, with two at least for each. They are our own designs with no real maker's name on them. <span id="made"></span></p>
+<div id="designs"></div>
+
+<h2>What I would build</h2>
+<div class="wrap"><table><tr><th>Decision</th><th>Why</th><th>Turned down</th></tr>
+<tr><td>Real shapes, made once as a kit of parts (dashboard, wheel, doors, seats, roof, boot, engine) and stretched to fit each vehicle's cabin by our packer</td><td>A door that opens has to have an armrest that sticks out</td><td>Fake rooms in the glass; one photo wrapped round a box</td></tr>
+<tr><td>The generated pictures as the surfaces: one layer a design, all twenty in one stack, one material</td><td>Every car in the street still takes the same number of draws as now</td><td>A sheet for each car model, which grows with every car</td></tr>
+<tr><td>Fine grain, weave and stitching from small shared textures, through the sampler that hides repeats</td><td>Sharp up close without big pictures</td><td>Bigger pictures</td></tr>
+<tr><td>Live dials drawn by the dashboard itself: speed, revs, lamps and indicators show the real car you drive</td><td>Clear at any size, no extra pass</td><td>Painted dials; a small web page on the dash</td></tr>
+<tr><td>Two versions: a full one for the car you are in or any car with something open, a lighter one for the rest</td><td>That is what the simulators do</td><td>One level for all, as now</td></tr>
+<tr><td>The boot and engine are drawn only while they are open</td><td>Nobody can see them shut</td><td>Always there</td></tr>
+<tr><td>Far off, the glass takes the tone of the design behind it</td><td>The slider above: that tone is all that is left past 25 m</td><td>One dark glass for every car</td></tr>
+<tr><td>It starts in <code>playground/interiors.html</code></td><td>Your rule. You see it there before the game</td><td>Straight into the city</td></tr></table></div>
+<p style="margin-top:16px"><b>Used again:</b> the packer that fills cabins today and its measurements of every cabin, the doors and lids that already open, the driver's hands and seat position, the sun-through-the-glass shading, the anti-repeat sampler, and the seat colours each car already has. <b>Looked at and not used:</b> three free cars with insides on Sketchfab (a Polo, a Fortuner and a Hilux) whose pages say they came out of GTA mods.</p>
+
+<h2>What it costs</h2>
+<p>These are limits I am setting, not measurements. Each is timed in the playground first.</p>
+<div class="wrap"><table><tr><th></th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th></tr>
+<tr><td>The car you are in, or one with a door or lid open (three at most)</td><td>2,500 triangles</td><td>5,000</td><td>12,000</td><td>18,000</td></tr>
+<tr><td>Other cars near you</td><td>Glass only, as now</td><td>Glass only, as now</td><td>2,500, to 42 m</td><td>3,500, to 65 m</td></tr>
+<tr><td>Extra draws for those other cars</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>Picture size for each design</td><td>256</td><td>512</td><td>1,024</td><td>1,024, and 2,048 for the car you are in</td></tr>
+<tr><td>Graphics memory, all twenty</td><td>1 to 2 MB</td><td>3 to 7 MB</td><td>20 to 33 MB</td><td>51 to 64 MB</td></tr></table></div>
+<p style="margin-top:12px"><b>What it takes away:</b> the 1,900 to 3,300 nearly black triangles inside each of today's better cars go, so most of those cars stay about as heavy as they are. The trotros, vans and pickups get heavier, because today they have next to nothing. <b>Checked:</b> the vehicles' material has room. It reads 7 textures of the 16 it may, so the two new ones fit.</p>
+
+<h2>Your calls</h2>
+<p>The first choice in each is my recommendation.</p>
+<div id="qs"></div><div class="bar"><button id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+
+<h2>Less certain</h2>
+<p>No big game publishes how many triangles its cabins have; BeamNG's figure is from 2015. GTA VI is out, but nothing solid was found on how it builds its cabins. Several real measurements (height of the dashboard, depth of an engine bay) are estimates, and makers name their colours without giving values. The distance pictures were taken with a still car in plain light, not in the street. The reports, with a link for each claim, are in <code>docs/research/car-interiors/reports</code>.</p>
+</main>
+<script src="designs.js"></script>
+<script>
+const $=(i)=>document.getElementById(i),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+// ---- today
+const T=[['lp-sprinter-minibus-dash','The trotro, from the driver’s place','The trotro from the driver’s place. There is no inside: those are its front wheels and the road'],
+['lp-sprinter-minibus-door','The trotro’s open door','Its door open: a bare dark sheet, and the inside of the bodywork'],
+['lp-police-saloon-dash','The filled-in dashboard of the police saloon','Our fill-in style: a box for a dashboard, a hoop on a stick, block seats. No dials, screen, vents or seams'],
+['mercedes-benz-g-class-w263-door','The G-class’s open door','A door in the same style: a flat sheet'],
+['lp-vw-golf-gti-dash','The Golf’s dashboard','The Golf, which came with an inside. Hold it: the shapes are fair, but they are all but black, and it has no screen or dials'],
+['lp-range-rover-sport-dash','The Range Rover’s dashboard','The Range Rover. Hold it: torn holes at the right of the dashboard, and daylight through the floor beside the console'],
+['lp-vw-golf-gti-bonnet','Under the Golf’s bonnet','Under the bonnet: an empty tub. It is the same on each of the five I opened'],
+['lp-vw-golf-gti-boot','The Golf’s boot','A boot with torn sides and nothing lining it']];
+for(const [f,alt,cap] of T){const i=el('img',{src:`img/today/${f}.jpg`,alt,tabIndex:0});const on=(v)=>i.src=`img/today/${f}${v?'-lit':''}.jpg`;i.onpointerdown=()=>on(1);i.onpointerup=i.onpointerleave=i.onblur=()=>on(0);i.onkeydown=(e)=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();on(1)}};i.onkeyup=()=>on(0);i.style.cursor='pointer';i.draggable=false;$('today').append(el('figure',{},i,el('figcaption',{textContent:cap})))}
+// ---- how far
+const FAR=[3,5,8,12,18,25,35,42,65],DIFF={police:[80722,23303,8144,3422,1519,805,444,303,152],golf:[81877,23994,8483,3667,1603,841,430,306,127]};let car='police';
+function far(){const k=+$('fr').value,d=FAR[k];$('fd').textContent=d+' m';for(const [id,n] of [['fa','cabin'],['fb','dark']]){$(id).className=d>8?'px':'';$(id).firstChild.src=`img/far/${car}-${d}-${n}.webp`}
+$('fs').textContent=`${DIFF[car][k].toLocaleString('en')} pixels of a 1920 by 1080 screen change between the two.${d>8?' The picture is enlarged so you can see the pixels.':''}`;
+$('fc').replaceChildren(...[['police','Police saloon, pale seats'],['golf','Golf, black inside']].map(([v,t])=>{const b=el('button',{textContent:t,onclick(){car=v;far()}});b.setAttribute('aria-pressed',car===v);return b}))}
+$('fr').oninput=far;far();
+// ---- the designs
+const A={},SAID={};
+for(const [t,name,why] of TYPES){const ds=DESIGNS.filter((d)=>d.type===t);$('designs').append(el('h3',{textContent:`${name}: ${ds.length}`}));if(why)$('designs').append(el('p',{textContent:why+'.'}));
+ for(const d of ds){const img=el('img',{alt:''}),none=el('div',{className:'none'},el('i',{},...d.pal.map(([,c],i)=>{const s=el('s');s.style.background=c;s.style.flex=4-i;return s})),el('span',{textContent:'Not drawn yet. These are its colours'}));
+  const big=el('div',{className:'big'},img,none),tabs=el('div',{className:'tabs',role:'group',ariaLabel:'Views of '+d.name}),say=el('p');
+  const show=(v)=>{none.hidden=true;none.style.display='none';img.style.display='';img.alt=`${d.name}: ${VIEWS.find((x)=>x[0]===v)[2]}`;img.onerror=()=>{none.style.display='';img.style.display='none';if(v==='cabin'&&!d.gone){d.gone=1;const n=DESIGNS.filter((x)=>x.gone).length;$('made').textContent=n===DESIGNS.length?'The pictures are not made yet, so each shows its colours and is described in words. Judge them when the pictures are in.':`Pictures are still to come for ${n} of them.`}};img.src=`img/designs/${d.id}-${v}.jpg`;
+   say.textContent=cap(v==='cabin'?d.dash:d[v])+'.';[...tabs.children].forEach((b)=>b.setAttribute('aria-pressed',b.dataset.v===v))};
+  const cap=(s)=>s[0].toUpperCase()+s.slice(1);
+  for(const [v,,n] of VIEWS)if(v!=='saloon'||d.saloon){const b=el('button',{textContent:n,onclick(){show(v)}});b.dataset.v=v;tabs.append(b)}
+  const bar=el('div',{className:'bar',role:'group',ariaLabel:'Your verdict on '+d.name}),note=el('textarea',{rows:2,placeholder:'What to change (optional)',ariaLabel:'What to change in '+d.name,oninput(){SAID[d.id]=note.value;mark()}});
+  for(const o of ['Keep','Change','Drop']){const b=el('button',{textContent:o,onclick(){A[d.id]=o;mark()}});b.dataset.q=d.id;b.dataset.o=o;bar.append(b)}
+  $('designs').append(el('div',{className:'d'},el('div',{},big,tabs),el('div',{},el('b',{className:'t',textContent:d.name}),el('p',{textContent:`${cap(d.what)}. For: ${d.fits}.`}),el('div',{className:'sw'},...d.pal.map(([n,c])=>{const i=el('i');i.style.background=c;return el('span',{},i,n)})),say,bar,note)));show('cabin')}}
+// ---- his calls
+const Q=[
+ ['own','Do the cars that came with an inside get ours too?','The Golf, Range Rover, M3 and ten others have fair shapes, but black, untextured and with holes in some.',['Yes, all of them get the new designs','Only the empty and filled-in ones first','Keep theirs and only recolour them']],
+ ['give','Who gets which design?','A design fits any body of its type.',['Each car gets one from its type and keeps it, so two Golfs can differ','One fixed design for each model','I will choose for each model in the car editor']],
+ ['tro','How are the three trotro insides shared out?','They all use one body.',['Mostly Mate, some Shuttle, a few Volt','Equal shares','Only Mate']],
+ ['wear','How worn are they?','Dust, scuffs and faded seats, laid over the design by the game.',['By use: trotros, taxis and work trucks worn, private cars clean to lightly used','All clean','All a little worn']],
+ ['low','What do Low and Medium get?','Today the street’s cars there have dark glass and no inside.',['The inside of the car you are in, and any you open','As now, none','The inside of every near car, if it can be made to fit']],
+ ['lids','Should every boot and bonnet open?','The Sprinters’ and G-class’s bonnets do not, nor does the G-class’s boot.',['Yes, cut them open so the new boots and engines show','Only where they open now','Boots only']],
+ ['split','Is the share of the twenty right?','Vans and heavy trucks count as one type here, because together they are about 2% of the traffic.',['Yes, as it is','Swap one hatchback for a medium truck','Swap one trotro for a second van']]];
+for(const [id,t,w,os] of Q){const d=el('div',{className:'q'},el('b',{textContent:t}),el('p',{textContent:w})),b=el('div',{className:'bar'});for(const o of os){const k=el('button',{textContent:o,onclick(){A[id]=o;mark()}});k.dataset.q=id;k.dataset.o=o;b.append(k)}d.append(b);$('qs').append(d)}
+const say=()=>'The car interiors, my answers:\n'+Q.map(([id,t])=>`- ${t} ${A[id]??'(not answered)'}`).join('\n')+'\nThe designs:\n'+DESIGNS.map((d)=>`- ${d.name}: ${A[d.id]??'(not judged)'}${SAID[d.id]?.trim()?'. '+SAID[d.id].trim():''}`).join('\n');
+function mark(){document.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',A[b.dataset.q]===b.dataset.o));$('out').textContent=say();$('copy').textContent='Copy my answers'}
+mark();$('out').textContent='';
+$('rec').onclick=()=>{Q.forEach(([id,,,o])=>A[id]=o[0]);mark()};
+$('copy').onclick=async()=>{$('out').textContent=say();try{await navigator.clipboard.writeText(say());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+</script></body></html>

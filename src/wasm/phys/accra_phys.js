@@ -81,6 +81,22 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * The walls near a blast (EV_BLAST's place, three.js's axes; its strength), for the soot on them (src/game/blaze.ts): eight times how far the nearest is (-1: none within 5.5 m times the
+     * cube root of the strength) and the way out of it (x, z), way i an eighth of a turn on from east towards south, from 0.9 m over the blast. Only what stands and stays: buildings, walls,
+     * barriers; no ground, no vehicle, nobody, no pole or tree. Eight rays, asked for once a blast
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} strength
+     * @returns {Float32Array}
+     */
+    blast_walls(x, y, z, strength) {
+        const ret = wasm.game_blast_walls(this.__wbg_ptr, x, y, z, strength);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * where the page's camera is (a city point), in scratch 0 .. 2
      */
     camera_eye() {
@@ -768,6 +784,15 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * `n` more of vehicle `slot`'s model stood to its right as it stands, `gap` metres between their sides (a row for an explosion to go along)
+     * @param {number} slot
+     * @param {number} n
+     * @param {number} gap
+     */
+    pg_row(slot, n, gap) {
+        wasm.game_pg_row(this.__wbg_ptr, slot, n, gap);
+    }
+    /**
      * a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
      * across), turned `heading` (clockwise from north, rad)
      * @param {number} x
@@ -960,6 +985,20 @@ export class Game {
         wasm.game_sea_told(this.__wbg_ptr);
     }
     /**
+     * Something done to vehicle `slot`, by its place in SERVICES: 0 fuel (`a` litres put in), 1 repair, 2 wash, 3 tyres, 4 paint (`a` the packed colour, `b` the finish), 5 age (`a`: 0 .. 1), 6 hurt
+     * (`a` off its engine and its body), 7 blow up, 8 a wheel (`a` which, `b` 1 burst, 2 bent, 3 off), 9 set on fire (`a` seconds of fuse, 0 its own), 10 its alarm goes (`a` s after), 11 its key
+     * turned: a ringing alarm stops, 12 dirt (`a`: 0 .. 1, `b` mud), 13 a lid torn off (`a` which). False: no such vehicle
+     * @param {number} slot
+     * @param {number} what
+     * @param {number} a
+     * @param {number} b
+     * @returns {boolean}
+     */
+    service(slot, what, a, b) {
+        const ret = wasm.game_service(this.__wbg_ptr, slot, what, a, b);
+        return ret !== 0;
+    }
+    /**
      * The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
      * clips.kit.bin (the moves kit's), whole, in this order; an empty one where the page has none (anim.rs)
      * @param {Uint8Array} street
@@ -1059,6 +1098,15 @@ export class Game {
         wasm.game_set_hand_clips(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
+     * What each model is: 1 driven by a battery, 2 the police's, an ambulance or a fire engine, 4 its engine at the tail (added up; a bus's is at its tail as it is)
+     * @param {Uint8Array} k
+     */
+    set_kinds(k) {
+        const ptr0 = passArray8ToWasm0(k, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_kinds(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
      * tracks, the game's clips holding theirs already (set_anim). Only the page that asks for it has it.
      * @param {Float32Array} recs
@@ -1070,6 +1118,16 @@ export class Game {
         const ptr1 = passArrayF32ToWasm0(roots, wasm.__wbindgen_malloc);
         const len1 = WASM_VECTOR_LEN;
         wasm.game_set_kit(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * Each vehicle model's bonnet, boot and outside mirrors, lids.rs LID_REC floats a model in set_models' order
+     * (src/workers/game.worker.ts lidTable)
+     * @param {Float32Array} v
+     */
+    set_lids(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_lids(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
@@ -1210,6 +1268,16 @@ export class Game {
         const ptr0 = passArrayF64ToWasm0(r, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_trains(this.__wbg_ptr, ptr0, len0, aboard);
+    }
+    /**
+     * ... and given back to the vehicle made again for it
+     * @param {number} slot
+     * @param {Float32Array} c
+     */
+    set_vehicle_condition(slot, c) {
+        const ptr0 = passArrayF32ToWasm0(c, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_vehicle_condition(this.__wbg_ptr, slot, ptr0, len0);
     }
     /**
      * @param {number} slot
@@ -1383,6 +1451,17 @@ export class Game {
     traffic_obstacles() {
         const ret = wasm.game_traffic_obstacles(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * Vehicle `slot`'s condition to keep in a saved game: its record, then what is not in it. Empty: no such vehicle
+     * @param {number} slot
+     * @returns {Float32Array}
+     */
+    vehicle_condition(slot) {
+        const ret = wasm.game_vehicle_condition(this.__wbg_ptr, slot);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * (a check) vehicle `slot` held still far from the focus (traffic.rs park_far)

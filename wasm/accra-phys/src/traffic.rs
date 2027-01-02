@@ -68,7 +68,7 @@ const LOAD_HOLD: f32 = 0.3;
 /// how much a dropped load's turning is held back (its goods shift and drag: it tumbles once or twice and lies)
 const LOAD_SPIN_DAMP: f32 = 2.0;
 /// the near list's ids of parked cars start here (wasm/accra-sim game.rs PARKED)
-const PARKED: f32 = (1u32 << 23) as f32;
+pub(crate) const PARKED: f32 = (1u32 << 23) as f32;
 /// and those of the beaches' hired quads standing (rides.rs HIRE), below them the ridden ones
 const HIRE: f32 = ((1u32 << 22) + (1 << 21)) as f32;
 pub const CMD_TAKE_CAR: f32 = 1.0;
@@ -732,6 +732,8 @@ impl Game {
         if self.dent_ev.len() < 8 {
             self.dent_ev.push(slot as u32);
         }
+        // (and hurt: its engine, its wheels, its tank: health.rs)
+        self.health_hit(slot, h.mid, n, j / m2);
         // an okada's rider comes off it: a person of the game's where they sat, going as the bike went, struck by what
         // struck it (Kobina, 25 Oct 2026: "when you hit a bike with a car the physics ain't right": the rider is part of
         // the bike's model and stayed on it as it was shoved)
@@ -824,6 +826,7 @@ impl Game {
         }
         let slot = slot?;
         let t = &self.models[m * MODEL_REC..(m + 1) * MODEL_REC];
+        let t_role = t[0] as u32;
         let f = pose.rotation * Vector::X;
         let mut v = Vehicle::new(&mut self.ph, m as u32, t[0] as u32, t[1], t[2], t[3], t[4], t[5], t[6], t[7], pose.translation, (-f.z).atan2(f.x), Some(&t[12..19]));
         let u2 = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X) * r[10];
@@ -838,6 +841,9 @@ impl Game {
         v.rider = v.role == ROLE_MOTO || (v.role == ROLE_QUAD && !parked);
         v.driver = !parked && v.role != ROLE_MOTO && v.role != ROLE_QUAD;
         v.running = !parked;
+        // (how old it is and how dirty, as the street drew it; its tank by who it is: health.rs)
+        v.health = self.health_new(m, t_role, r[12], r[13] as u32 & 2 != 0, p.key);
+        self.life.forget(slot);
         self.vehicles[slot] = Some(v);
         self.traffic.wreck[slot] = Wreck { on: true, paint: r[12], flags: r[13], ..Wreck::default() };
         let now = self.ph.time;
@@ -848,6 +854,14 @@ impl Game {
         Traffic::release(&mut self.ph, &mut p);
         self.traffic.cars[k] = p;
         Some(slot)
+    }
+
+    /// the street's parked cars near by, each by its number there (adopt_car), its model and where it stands
+    pub(crate) fn parked(&self) -> impl Iterator<Item = (usize, u32, Pose)> + '_ {
+        self.traffic.cars.iter().enumerate().filter(|(_, p)| p.slot >= 0).filter_map(|(k, p)| {
+            let r = &self.traffic.near[NV_OFF + p.rec * NV_REC..];
+            (r[0] >= PARKED).then(|| (k, r[11] as u32, *self.ph.w.bodies[p.body].position()))
+        })
     }
 
     /// The street car nearest the player's feet within `radius` of its side that has (nearly) stopped, taken for the
@@ -1068,6 +1082,17 @@ impl Game {
     pub(crate) fn alarm_street(&mut self, at: Vector, far: f32) {
         let (e, n) = ((at.x as f64 + self.ph.ox) as f32, (self.ph.oy - at.z as f64) as f32);
         self.traffic.cmd([CMD_ALARM, far, 0.0, e, n, at.y, 0.0, 0.0]);
+    }
+    /// the street told that its parked car at `at` (physics) has its alarm going for `secs`: an alarm of less than nothing far off (wasm/accra-sim game.rs alarm)
+    pub(crate) fn street_rings(&mut self, at: Vector, secs: f32) {
+        let (e, n) = ((at.x as f64 + self.ph.ox) as f32, (self.ph.oy - at.z as f64) as f32);
+        self.traffic.cmd([CMD_ALARM, -secs, 0.0, e, n, at.y, 0.0, 0.0]);
+    }
+    /// street car `k` of the pool: its model, its paint (the street's packed colour) and whether it is a taxi
+    pub(crate) fn street_look(&self, k: usize) -> Option<(u32, f32, bool)> {
+        let p = self.traffic.cars.get(k).filter(|p| p.slot >= 0)?;
+        let r = &self.traffic.near[NV_OFF + p.rec * NV_REC..];
+        Some((r[11] as u32, r[12], r[13] as u32 & 2 != 0))
     }
     pub(crate) fn street_walkers(&self) -> usize {
         self.traffic.walkers.len()

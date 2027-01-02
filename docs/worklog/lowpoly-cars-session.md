@@ -1009,3 +1009,25 @@ Draws / triangles: unchanged. Programs: the near people's and drivers' programs 
 GPU MB: +0.02 (shapes) + 0.12 (drivers' shapes) on High/Ultra; Download: people.json +1.7 kB; bins the same size
 Main thread: shapes made at load (30 bones x 5 shapes x 2 skeletons), a driver's on edit
 Not measured: the frame at a crowded street pose, on and off
+
+## 31 Dec 2026: The panel outline retired
+
+Kobina: "the cuts with the straight line aren't great (it cuts in the wrong places)", then "pls use the triangle one and
+maybe decommision the outline since it's bad, usually cutting the top side of doors wrongly". Doors, bonnet, boot and
+bumpers now come from triangles only.
+
+- **What a panel is**: whole triangles, `src/npc/paneltris.json` (all 28 vehicles that have panels), with his marks
+  (`<id>:b` in world.json) over it. A triangle made since (split in the editor) takes the panel of the nearest old one.
+- **tools/npc/panels.json** holds only how a panel is hung where it is not the usual: hinge, deg, sides. The outlines
+  (`at`, `w`, `inner`) are in git before this day.
+- **tools/npc/carpack.py**: no cutting along a line, no slivers, no seal settings an outline carried; a door is still
+  sealed to its lining unless `WHOLE`. A plate rides on the lid or bumper behind a quarter of it or more. The steps under
+  a high door take its sill from the door's own triangles (`_foot`).
+- **The editor**: Panel Outline (K), its overlay and its settings are gone; "As outlined" is "As found". Hinges as before.
+  An old `<id>:l` record still gives its hinge and angle (none exist in world.json today).
+- **Checked aside, not packed live**: 28 vehicles packed with the old and the new packer. Every panel's triangles and all
+  geometry the same, but for: the rear plate's panel on the Golf, M3, Mini, Cayenne and Cybertruck and the fire engine's
+  front one, and the added steps of the fire engine, rubbish truck, tow truck, Ural and armoured police truck (moved by a
+  few centimetres; the fire engine's sill is read 27 cm lower, so its steps are lower).
+- **To mind at the next pack**: `tools/npc/cabinpack.py` reads `outlines[..]['at']` and the bonnet's `w` from
+  vehicles.json; both go when the vehicles are packed again. `paneltris.py` run again starts from the present file.

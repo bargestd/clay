@@ -1,0 +1,11 @@
+.pg-handles { position: fixed; z-index: 20; overflow: hidden; pointer-events: none; }
+.pg-handles polygon, .pg-handles polyline { fill: none; stroke-width: 1.5; }
+.pg-handles .h-grab { fill: rgba(255, 122, 26, .001); stroke: #ff7a1a; stroke-dasharray: 5 4; pointer-events: all; cursor: move; }
+.pg-handles .h-guide { stroke: #35d07f; stroke-width: 1; }
+.pg-handles .h-path { stroke: #ff7a1a; stroke-width: 2; }
+.pg-handles .h-round { stroke: rgba(255, 255, 255, .7); stroke-dasharray: 3 4; }
+.pg-handles .h-edge { stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: copy; }
+.pg-handles .h-edge:hover { stroke: rgba(255, 122, 26, .35); }
+.pg-handles circle { fill: #fff; stroke: #ff7a1a; stroke-width: 2; pointer-events: all; cursor: grab; }
+.pg-handles circle.on { fill: #ff7a1a; stroke: #fff; }
+.pg-handles circle.h-size { cursor: ew-resize; }

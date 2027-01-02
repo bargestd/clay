@@ -15,7 +15,8 @@ import { getQuality } from '../core/quality';
 import { DATA_ROOT } from '../data/manifest';
 import { GameMode } from '../game/game';
 import { Held } from '../game/held';
-import { BTN, CHR_CAP, CHR_OFF, CHR_REC, HAND, S } from '../game/shared';
+import { FIRES } from '../game/blaze';
+import { BTN, CHR_CAP, CHR_OFF, CHR_REC, HAND, HEALTH_OFF, HEALTH_REC, S, VEH_CAP } from '../game/shared';
 import { StreetLife } from '../npc/life';
 import type { SharedUniforms } from '../render/materials';
 import type { TerrainData } from '../gen/terrainSampler';
@@ -52,7 +53,8 @@ const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 300 });
-scene.add(sun, sun.target, new THREE.HemisphereLight(0xcfe3ff, 0x5a6a3a, 1.1));
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6a3a, 1.1);
+scene.add(sun, sun.target, hemi);
 const sunDir = new THREE.Vector3(0.45, 0.8, 0.4).normalize();
 scene.add(arenaMeshes(parts));
 
@@ -83,7 +85,8 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
   // light one; the others keep the street's man)
   player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true && !subject.fresh, mocap: parts.course === true || subject.id === 'hands',
   held: new Held({ scene, renderer, camera, shared, marks: q.heldMarks }),
-  traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16, shadows: q.gameShadows });
+  traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16, shadows: q.gameShadows,
+  fire: { caps: FIRES[q.gameFire || 3]!, air: { renderer, sun: () => sun, hemi: () => hemi, fog: () => null, haze: shared.uHaze } } });
 
 // (the moves page's old people: their sticks and frames)
 const props = parts.course ? new Props(scene) : null;
@@ -108,6 +111,10 @@ const view: PgView = {
       setTimeout(() => { if (key) game.input.keys.delete(key); game.handsHold(0); }, 700);
     } },
   where: (x, z) => arenaWhere(x, z, parts),
+  condition(slot) {
+    const c = game.snapshot, o = HEALTH_OFF + slot * HEALTH_REC;
+    return c && slot >= 0 && slot < VEH_CAP ? c.subarray(o, o + HEALTH_REC) : null;
+  },
   facing() {
     const c = game.snapshot;
     if (!c) return null;

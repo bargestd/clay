@@ -7,7 +7,8 @@
 //                      held and running when shift is held")
 //   Z                  crouch (again: up); with Shift, down on all fours to crawl or back up; standing still and held, a squat (src/game/moves.ts)
 //   F                  get in or out of a vehicle
-//   E                  horn          H   headlights        C   camera        R   reset (vehicle upright)
+//   E                  horn; on foot, the bonnet or the boot one stands before, opened or shut (pad Y)
+//   H                  headlights    C   camera: the driver's own eyes, from behind, cinematic (pad Y)       R   reset (vehicle upright)
 //   Tab, Shift+Tab     the next thing in the hands, the one before (nothing, the phone, a length of wood, a baton, a handgun, a rifle: wasm/accra-phys hands.rs)
 //   left mouse         a punch (a row of them, pressed again), a swing, a shot (held: the rifle goes on), a press of the phone's glass
 //   right mouse        guard, held: covering up, and Space with a direction dodges; with a gun, aim; with the phone, to the ear and back
@@ -38,7 +39,7 @@ import { onSetting } from './kit/settings';
 import { BTN, HAND, IN, IN_LEN } from './shared';
 
 const KEYS: Record<string, number> = {
-  Space: BTN.jump, KeyF: BTN.use, KeyE: BTN.horn, KeyH: BTN.lights, KeyC: BTN.camera, KeyR: BTN.reset, KeyQ: BTN.rage,
+  Space: BTN.jump, KeyF: BTN.use, KeyE: BTN.horn | BTN.lid, KeyH: BTN.lights, KeyC: BTN.camera, KeyR: BTN.reset, KeyQ: BTN.rage,
   ShiftLeft: BTN.sprint, ShiftRight: BTN.sprint, KeyZ: BTN.crouch, KeyB: BTN.drop, KeyX: BTN.shove,
   ControlLeft: BTN.walk, ControlRight: BTN.walk, MetaLeft: BTN.walk, MetaRight: BTN.walk,
   Digit1: BTN.spawnCar, Digit2: BTN.spawnBike, Digit3: BTN.spawnFoot,
@@ -53,7 +54,7 @@ const MOVES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', '
 const isMeta = (code: string) => code === 'MetaLeft' || code === 'MetaRight';
 
 /** gamepad buttons (standard mapping: A, B, X, Y, LB, RB, then up on the pad's cross, the thirteenth) as actions: the rod out or away by the cross, cast and reeled by LB */
-const PAD = [BTN.jump, BTN.use, BTN.rage, BTN.camera, BTN.cast, BTN.horn, 0, 0, 0, 0, 0, 0, BTN.rod] as const;
+const PAD = [BTN.jump, BTN.use, BTN.rage, BTN.camera | BTN.lid, BTN.cast, BTN.horn, 0, 0, 0, 0, 0, 0, BTN.rod] as const;
 /** and as the hands': RB strikes or fires, LB guards or aims, the right stick pressed kicks or loads, the cross's sides change what is held, its foot the phone */
 const PAD_HANDS = [0, 0, 0, 0, HAND.guard, HAND.hit, 0, 0, 0, 0, 0, HAND.kick, 0, HAND.phone, HAND.back, HAND.next] as const;
 

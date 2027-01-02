@@ -47,6 +47,7 @@
 .fr-docw .tool-options > .fmod-look.fmod-look { position: static; transform: none; flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; max-width: none; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; white-space: nowrap; }
 .fr-docw .fmod-look select, .fr-docw .veh-options select { height: 26px; box-sizing: border-box; }
 .fr-docw .veh-view { display: flex; align-items: center; gap: 2px; flex: none; }
+.fr-docw .tool-options .veh-view .veh-sep { margin: 0 7px; }
 .fr-docw .veh-view .fr-ib { position: relative; }
 .fr-docw .veh-view .fr-ib.on { background: var(--fr-f3); color: #fff; }
 .fr-docw .veh-view .veh-wide { width: auto; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; }
@@ -55,8 +56,6 @@
 @keyframes veh-busy { from { opacity: 1; } to { opacity: .35; } }
 .fr-docw .veh-view .veh-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
 .fr-docw .statusbar .fmod-look.fmod-look { position: static; transform: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 0; max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
-.fr-docw .statusbar .fmod-look select { height: 20px; padding: 0 4px; font-size: 11px; }
-.fr-docw .statusbar .fmod-look input[type=range] { width: 72px; }
 .fr-docw .statusbar .veh-count, .fr-docw .statusbar .veh-drawn { position: static; padding: 0; opacity: 1; }
 .fr-docw .fmod-stage.fmod-stage { position: absolute; inset: 0; border-radius: 0; min-height: 0; }
 .fr-docw .fmod-cards { padding: 8px; }
@@ -65,5 +64,28 @@
 .fr-docw .fr-dg .veh-note { padding: 4px 14px 10px; }
 .fr-docw .fr-dg .panel-group .veh-note { padding: 0; }
 .fr-docw .bm-row em { white-space: nowrap; }
+/* the vehicles' row is as high in View as in Edit */
+.veh-win .tool-options.tool-options { min-height: 39px; }
+/* a strip of choices with pictures; the same strip, smaller, in the status bar */
+.fr-docw .fr-strip.fr-strip button.pic { display: inline-flex; align-items: center; justify-content: center; }
+.fr-docw .statusbar .fr-strip.fr-strip { display: inline-flex; flex: none; align-items: center; gap: 1px; height: 24px; box-sizing: border-box; padding: 2px; border: 0; border-radius: 6px; background: var(--fr-f); }
+.fr-docw .statusbar .fr-strip.fr-strip button { height: 20px; min-height: 0; padding: 0 8px; border-radius: 4px; font-size: 11.5px; color: var(--fr-t2); background: none; box-shadow: none; }
+.fr-docw .statusbar .fr-strip.fr-strip button:hover:not(:disabled) { color: #fff; }
+.fr-docw .statusbar .fr-strip.fr-strip button.on { background: var(--fr-f3); color: #fff; }
+.fr-docw .fr-strip button:disabled { opacity: .35; }
+.fr-docw .statusbar .veh-sep { height: 16px; align-self: center; margin: 0; background: var(--fr-ln); }
+/* the status bar's fields are all as high as its strips */
+.clay.fr-docw .statusbar .acc-scrub { --scrubby-height: 24px; }
+.clay.fr-docw .statusbar .acc-scrub .scrubby { line-height: 24px; }
+.clay.fr-docw .statusbar .fmod-look select { height: 24px; font-size: 12px; }
+/* the number fields of these bars, all of one width */
+.fr-docw.veh-win .acc-scrub--bar { flex: none; width: 118px; }
+/* the measurement being drawn, as a field */
+.fr-docw .tool-options .veh-measure { display: inline-flex; align-items: center; height: 26px; box-sizing: border-box; padding: 0 9px; border: 0; border-radius: 6px; background: var(--fr-f); }
+.fr-docw .tool-options .veh-measure.typed { box-shadow: inset 0 0 0 1px var(--accent); }
+/* a paint in a bar: the round dot of the panes */
+.fr-docw .fmod-look input[type='color'] { appearance: none; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff2b; cursor: pointer; }
+.fr-docw .fmod-look input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.fr-docw .fmod-look input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
 /* the right end stays in sight on a narrow page: the rest of the row scrolls under it */
 .fr-docw .fr-oend { position: sticky; right: -14px; flex: none; display: flex; align-items: center; gap: 10px; margin-right: -14px; padding: 0 14px 0 8px; background: var(--bg); }

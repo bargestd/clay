@@ -79,7 +79,8 @@ OVERRIDES: dict[str, dict] = {
 #: track, steers), `<id>:g` its triangles moved, turned, stretched, deleted, split or flipped (src/editor/carMesh.ts,
 #: apply_ops below: the same, by the same ids), `<id>:n` its number plates (carMesh.ts plates), `<id>:v` its wheels moved
 #: (x, y, z for the front left, front right, rear left, rear right: wheel_moves below), `<id>:o` 0 left out of the game,
-#: `<id>:b` its panels marked by triangle (edited_panels) and `<id>:l` its panels' outlines redrawn (panel_specs), `<id>:i`
+#: `<id>:b` its panels marked by triangle (edited_panels), `<id>:l` its panels' outlines redrawn (until 31 Dec 2026: only how
+#: a panel is hung is read from it still, panel_specs), `<id>:i`
 #: where the hands go (grips: JSON, the steering wheel and each door's handles placed in the editor), `<id>:e` its
 #: panels' hinges set in the editor (own_hinges: JSON by panel, where it turns about, how it is hung, how far it opens)
 EDITS = ROOT / "public" / "edits" / "world.json"
@@ -139,7 +140,7 @@ def edited_panels(cid: str, ids: np.ndarray, n_src: int, n_ids: int) -> np.ndarr
     out = np.full(max(n_ids, n_src), 255, np.uint8)
     for k in range(1, len(p) - 2, 3):
         a, c, v = int(p[k + 1]), int(p[k + 2]), int(p[k])
-        if v in (0, 1, 2, 3, 5, 6, 7):
+        if v in (0, 1, 2, 3, 5, 6, 7, SIDE_MIRROR):
             out[max(0, a):min(len(out), a + c)] = v
     return out[ids]
 
@@ -659,39 +660,44 @@ def _components(nv: int, tri: np.ndarray) -> np.ndarray:
     return connected_components(g, directed=False)[1]
 
 
-#: doors, bonnet, boot and bumpers that open, wind or fall (tools/npc/panels.json): per car, where each is as a polygon
-#: in the side view (x forwards, y up, m, in this frame: footprint centred, on the ground) and how far across; the
-#: packer cuts the triangles along it (cut_panels). A vertex says which it is with three bits: the part byte's 32 and 64
+#: doors, bonnet, boot and bumpers that open, wind or fall: per car, which whole triangles are in each (src/npc/paneltris.json,
+#: panel_tris), those marked in the editor over them (edited_panels), and how each is hung (tools/npc/panels.json). Until 31 Dec
+#: 2026 each was an outline seen from the side that the triangles were cut along; Kobina: "maybe decommision the outline since
+#: it's bad, usually cutting the top side of doors wrongly". A vertex says which it is with three bits: the part byte's 32 and 64
 #: (free on every vertex that is not a wheel's) and the occlusion byte's lowest (one 255th of a guess) above them, so
 #: the ids skip 4 (a panel's part bits are never 00, and carlod.mjs keeps every seam); the side is the vertex's own (z).
 #: The game turns them (src/npc/materials.ts) by the hinges in vehicles.json (`panels`: hinges below)
 PANEL_IDS = {"door": 1, "door2": 2, "bonnet": 3, "boot": 5, "bumper": 6, "bumper2": 7}
+#: the outside mirrors (Kobina, 31 Dec 2026: "designate parts as side mirrors since I want us to implement them breaking off like in real life later"): marked as a
+#: panel is, but not one that opens: each goes with the front door on its side (panel_bits), and its corners say that they are a mirror's
+SIDE_MIRROR = 8
+
+
+def panel_bits(part: np.ndarray, ao: np.ndarray, pan: np.ndarray, on: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """each vertex's panel (`pan`, PANEL_IDS' ids and SIDE_MIRROR) in its part byte's bits 32 and 64 and the occlusion's lowest bit above them, where `on`; the
+    occlusion's next bit with a front door's: a side mirror's, on that door"""
+    m = pan == SIDE_MIRROR
+    p = np.where(m, 1, pan)
+    return np.where(on, part | ((p & 3) << 5), part).astype(np.uint8), np.where(on, (ao & 252) | (m << 1) | (p >> 2), ao).astype(np.uint8)
 PANELS_FILE = Path(__file__).with_name("panels.json")
 #: a hinge's kind in the table (materials.ts): turned about it, slid back (a van's side door), dropped about the
 #: bumper's middle (a half hanging; gone at 2)
 SWING, SLIDE, DROOP = 0, 1, 2
 
 
-def base_cut_off(cid: str) -> bool:
-    """(nothing to guess for a car with no outlines)"""
-    return not panel_specs(cid)
-
-
 def panel_specs(cid: str) -> dict:
-    """a car's outlines: panels.json's, each panel as the editor redrew it where it did (`<id>:l`, the same shape as
-    JSON; a panel set to null there is taken away)"""
-    spec = dict(json.loads(PANELS_FILE.read_text()).get(cid, {})) if PANELS_FILE.exists() else {}
+    """how a car's panels are hung where it is not their kind's usual: panels.json's (`hinge`, `deg` its full angle, a door's
+    `sides`), with the hinge and the angle of an outline redrawn in the editor before 31 Dec 2026 over them (`<id>:l`, JSON
+    by panel; where it was drawn is not read any more)"""
+    spec = {k: dict(v) for k, v in json.loads(PANELS_FILE.read_text()).get(cid, {}).items()} if PANELS_FILE.exists() else {}
     own = edits().get(cid, {}).get("l")
     if own:
         try:
             for k, v in json.loads(own).items():
-                if k in PANEL_IDS:
-                    if v and len(v.get("at", [])) >= 3:
-                        spec[k] = v
-                    else:
-                        spec.pop(k, None)
+                if k in PANEL_IDS and isinstance(v, dict):
+                    spec.setdefault(k, {}).update({q: v[q] for q in ("hinge", "deg", "sides") if q in v})
         except (ValueError, AttributeError):
-            print(f"  {cid}: its outlines in the edits could not be read; panels.json's used")
+            print(f"  {cid}: how its panels are hung in the edits could not be read; panels.json's used")
     return spec
 
 
@@ -703,14 +709,14 @@ HUNG = {"door": ("front",), "door2": ("front", "slide"), "bonnet": ("rear", "fro
 def own_hinges(cid: str, regs: list[dict]) -> None:
     """a car's hinges as the editor set them (`<id>:e`, JSON by panel: `at` where it turns about (x, y, z; for a panel
     with a left and a right, z its distance out from the middle), `hinge` how it is hung, `deg` how far it opens), put
-    in its regions over the outlines' (in place)"""
+    in its regions over panels.json's (in place)"""
     own = edits().get(cid, {}).get("e")
     if not own:
         return
     try:
         own = json.loads(own)
     except ValueError:
-        print(f"  {cid}: its hinges in the edits could not be read; the outlines' used")
+        print(f"  {cid}: its hinges in the edits could not be read; panels.json's used")
         return
     names = {v: k for k, v in PANEL_IDS.items()}
     for g in regs:
@@ -723,22 +729,6 @@ def own_hinges(cid: str, regs: list[dict]) -> None:
             g["deg"] = float(h["deg"])
         if isinstance(h.get("at"), list) and len(h["at"]) == 3:
             g["at"] = [float(v) for v in h["at"]]
-
-
-def _inside(p2: np.ndarray, poly: np.ndarray) -> np.ndarray:
-    """which of the points (n, 2) are inside the polygon (m, 2): crossings of a ray along +x"""
-    x, y = p2[:, 0:1], p2[:, 1:2]
-    a, b = poly, np.roll(poly, -1, 0)
-    cross = ((a[:, 1] > y) != (b[:, 1] > y)) & (x < a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / np.where(b[:, 1] == a[:, 1], 1e-12, b[:, 1] - a[:, 1]))
-    return cross.sum(1) % 2 == 1
-
-
-def _near_inside(p2: np.ndarray, poly: np.ndarray, tol: float) -> np.ndarray:
-    """which of the points (n, 2) are inside the polygon (m, 2) or within `tol` of its edges"""
-    a, ab = poly, np.roll(poly, -1, 0) - poly
-    t = np.clip(((p2[:, None, :] - a[None]) * ab[None]).sum(2) / np.maximum((ab * ab).sum(1), 1e-12)[None], 0.0, 1.0)
-    d2 = ((p2[:, None, :] - (a[None] + t[..., None] * ab[None])) ** 2).sum(2).min(1)
-    return _inside(p2, poly) | (d2 < tol * tol)
 
 
 def _cut(pos, nrm, tri, corner, n, d, lo, hi, ok):
@@ -798,212 +788,123 @@ def _cut(pos, nrm, tri, corner, n, d, lo, hi, ok):
     return np.array(P, pos.dtype), np.array(N, nrm.dtype), tri2, cor2, np.concatenate([keep, np.array(parent, np.int64)])
 
 
-def _regions(spec: dict, pos, tri, part) -> list[dict]:
-    """a car's panels as regions: id, side (-1 left, 1 right, 0 both), the side view's polygon, and across: doors
-    beyond |z| `inner` on their side (by default 0.3 m inside the door's skin there: its door card comes with it, its
-    seats stay), lids within |z| `w`, bumpers all of it (cut at z = 0, a half each)"""
-    half = 0.5 * float(pos[:, 2].max() - pos[:, 2].min())
-    cen, fn, area = _faces(pos, tri)
-    out = []
-    for name, pid in PANEL_IDS.items():
-        s = spec.get(name)
-        if not s:
-            continue
-        poly = np.array(s["at"], np.float64)
-        if pid <= 2:
-            for side in s.get("sides", "LR"):
-                sg = -1 if side == "L" else 1
-                # (its skin: where most of what faces its side inside its outline is, by area; not a mirror standing out of it)
-                skin = (part != GLASS) & (fn[:, 2] * sg > 0.7) & (cen[:, 2] * sg > 0) & _inside(cen[:, :2], poly)
-                zs = np.abs(cen[skin, 2])
-                o = np.argsort(zs)
-                mid = float(zs[o][np.searchsorted(np.cumsum(area[skin][o]), 0.5 * area[skin].sum())]) if skin.sum() > 3 else half
-                inner = float(s["inner"]) if "inner" in s else mid - 0.3
-                out.append({"id": pid, "side": sg, "poly": poly, "inner": inner, "hinge": s.get("hinge", "front"), "name": f"{name}{side}"}
-                           | ({"seal": float(s["seal"])} if "seal" in s else {}))
-        elif pid in (3, 5):
-            out.append({"id": pid, "side": 0, "poly": poly, "w": float(s.get("w", 0.8 * half)), "hinge": s.get("hinge", "rear" if pid == 3 else "front"),
-                        "name": name} | ({"deg": float(s["deg"])} if "deg" in s else {}) | ({"seal": float(s["seal"])} if "seal" in s else {}))
-        else:
-            out.append({"id": pid, "side": 0, "poly": poly, "name": name, "hinge": "droop"} | ({"seal": float(s["seal"])} if "seal" in s else {}))
+def _foot(P: np.ndarray) -> list[float]:
+    """a door's sill from its triangles (n, 3, 3): from and to along the car, and how high: the lowest it is two
+    thirds as long as it is over most of its height (a cab-over's goes further down ahead of the wheel's arch, over the steps
+    up to it; a van's is cut into by the arch and that is its sill still)"""
+    x, y = P[:, :, 0], P[:, :, 1]
+    lo, hi = y.min(1), y.max(1)
+    rows = []
+    for h in np.arange(lo.min() + 0.005, hi.max(), 0.01):
+        on = (lo <= h) & (hi >= h)
+        rows.append((float(x[on].min()), float(x[on].max()), float(h)) if on.any() else (0.0, 0.0, float(h)))
+    most = float(np.median([b - a for a, b, _ in rows]))
+    full = np.array([r for r in rows if r[1] - r[0] >= 0.65 * most])
+    # (its ends where they are most of the way up, not at a mirror's arm)
+    return [float(np.median(full[:, 0])), float(np.median(full[:, 1])), float(full[0, 2])]
+
+
+def _regions(cid: str, pid, cen, pos, tri, part) -> list[dict]:
+    """a car's panels as regions, for the hinges: id, side (a door's: -1 left, 1 right; 0 both), how it is hung (panels.json,
+    else its kind's usual), how many triangles are in it (`tris`), and a front door's `foot` (_foot). A panel no triangle is in
+    has none"""
+    spec, out = panel_specs(cid), []
+    for name, i in PANEL_IDS.items():
+        s = spec.get(name, {})
+        hung = {"hinge": s["hinge"] if s.get("hinge") in HUNG[name] else HUNG[name][0]} | ({"deg": float(s["deg"])} if "deg" in s else {})
+        for side in ([-1 if c == "L" else 1 for c in s.get("sides", "LR")] if i <= 2 else [0]):
+            m = (pid == i) & ((cen[:, 2] * side > 0) if side else True)
+            if not m.any():
+                continue
+            out.append({"id": i, "side": side, "name": name + {-1: "L", 1: "R", 0: ""}[side], "tris": int(m.sum())} | hung
+                       | ({"foot": _foot(pos[tri[m & (part != MIRROR)]])} if i == 1 and (m & (part != MIRROR)).any() else {}))
     return out
 
 
 def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel, marks=None, cut=True):
-    """the car's panels (panels.json) cut free of its body: per triangle its panel's id (0 none), the mesh with the
-    cuts in it (its triangles' prim, part and ids those of the triangles they came from; new vertices turn with no
-    wheel), and the regions, for the hinges. `marks` (per triangle, the editor's: edited_panels) are its panels where
-    they are not 255, over every piece the cut made of that triangle; a panel marked that has no outline gets its
-    kind's usual hinge. `cut` False: the outlines' guess on whole triangles (the editor's copy shows it). Last, how many
-    triangles the seals added (the mesh's last ones: seal_panels)"""
-    spec = panel_specs(cid)
-    regs = _regions(spec, pos, tri, part) if spec else []
-    have = {g["id"] for g in regs}
-    if marks is not None:
-        for pid in sorted({int(x) for x in np.unique(marks)} & {1, 2, 3, 5, 6, 7} - have):
-            name = next(k for k, v in PANEL_IDS.items() if v == pid)
-            if pid <= 2:
-                regs += [{"id": pid, "side": sg, "poly": np.zeros((0, 2)), "inner": 9.0, "hinge": "front", "name": f"{name}{'L' if sg < 0 else 'R'}"} for sg in (-1, 1)]
-            else:
-                regs.append({"id": pid, "side": 0, "poly": np.zeros((0, 2)), "w": 0.0, "hinge": {3: "rear", 5: "front"}.get(pid, "droop"), "name": name})
-    if not regs:
-        return pos, nrm, tri, corner, prim, part, ids, wheel, np.zeros(len(tri), np.uint8), [], 0
-    own_hinges(cid, regs)
-    parent = np.arange(len(tri))
-    # (only the shell and the glass are cut: the pieces with paint on them, or over a square metre (a livery's), and the
-    # windows (a van's side glass is one piece along it); any other piece of its own (a door card, a handle, a lamp) goes
-    # with a panel whole or not at all, below)
-    def shell_of(tri_, part_, area_):
-        c = _components(int(tri_.max()) + 1, tri_)[tri_[:, 0]]
-        big = np.bincount(c, weights=area_) >= 1.0
-        return np.isin(c, np.unique(c[np.isin(part_, (PAINT, WINGS))])) | big[c] | (part_ == GLASS), c
-    shell0, c0 = shell_of(tri, part, _faces(pos, tri)[2])
-    # (a piece of its own reaching out of a panel's outline, as a window's surround running on past the door, is cut along
-    # it like the shell: whole, it would swing out with the door as a long sliver)
-    nc0 = int(c0.max()) + 1
-    clo, chi = np.full((nc0, 2), np.inf), np.full((nc0, 2), -np.inf)
-    tp = pos[tri][:, :, :2].astype(np.float64)
-    np.minimum.at(clo, c0, tp.min(1))
-    np.maximum.at(chi, c0, tp.max(1))
-    for g in regs:
-        if not len(g["poly"]):
-            g["cut"] = shell0
-            continue
-        plo, phi = g["poly"].min(0), g["poly"].max(0)
-        meets = (chi >= plo).all(1) & (clo <= phi).all(1)
-        out_of = (clo < plo - 0.05).any(1) | (chi > phi + 0.05).any(1)
-        g["cut"] = shell0 | (meets & out_of)[c0]
-    for g in (regs if cut else []):
-        poly = g["poly"]
-        # (a panel marked in the editor with no outline has no edge to cut along: its marked triangles go whole. Cutting
-        # it threw, and the packer left the whole car out: Kobina's G-Class, 7 Nov 2026)
-        if not len(poly):
-            g["added"] = 0
-            continue
-        lo2, hi2 = poly.min(0) - 0.02, poly.max(0) + 0.02
-        zlo, zhi = (-9.0, 9.0)
-        if g["id"] <= 2:
-            zlo, zhi = (-9.0, -g["inner"] + 0.02) if g["side"] < 0 else (g["inner"] - 0.02, 9.0)
-        elif g["id"] in (3, 5):
-            zlo, zhi = -g["w"] - 0.02, g["w"] + 0.02
-        # (an edge's plane splits only what is near the edge, not all along its line through the panel's box)
-        cuts = []
-        for a, b in zip(poly, np.roll(poly, -1, 0)):
-            nn = np.array([-(b[1] - a[1]), b[0] - a[0], 0.0])
-            if np.linalg.norm(nn) > 1e-9:
-                nn /= np.linalg.norm(nn)
-                cuts.append((nn, float(nn[:2] @ a), np.r_[np.minimum(a, b) - 0.03, zlo], np.r_[np.maximum(a, b) + 0.03, zhi]))
-        box_lo, box_hi = np.r_[lo2, zlo], np.r_[hi2, zhi]
-        if g["id"] in (3, 5):
-            cuts += [(np.array([0.0, 0.0, 1.0]), g["w"], box_lo, box_hi), (np.array([0.0, 0.0, 1.0]), -g["w"], box_lo, box_hi)]
-        if g["id"] >= 6:
-            cuts += [(np.array([0.0, 0.0, 1.0]), 0.0, box_lo, box_hi)]
-        nt = len(tri)
-        for nn, dd, blo, bhi in cuts:
-            ok = (wheel[tri].max(1) == 0) & g["cut"][parent]
-            pos, nrm, tri, corner, par = _cut(pos, nrm, tri, corner, nn, dd, blo, bhi, ok)
-            parent = parent[par]
-            wheel = np.concatenate([wheel, np.zeros(len(pos) - len(wheel), wheel.dtype)])
-        g["added"] = len(tri) - nt
-    prim, part, ids = prim[parent], part[parent], ids[parent]
+    """the car's panels: per triangle its panel's id (0 none) as designated (panel_tris: src/npc/paneltris.json), `marks` (per
+    triangle, the editor's: edited_panels) over that where they are not 255. Whole triangles: nothing is cut (the name is from
+    when they were, along an outline). Returns the mesh, the panels, their regions for the hinges, and how many triangles the
+    seals added (the mesh's last ones: seal_panels; none with WHOLE). `cut` False: the panels alone, the mesh as it came (the
+    editor's copy)"""
     cen, fn, area = _faces(pos, tri)
-    pid = np.zeros(len(tri), np.uint8)
     free = wheel[tri].max(1) == 0
-    shell, tcomp = shell_of(tri, part, area)
-    for g in regs:
-        g.setdefault("tris", 0)
-        if not len(g["poly"]):
-            continue
-        inp = _inside(cen[:, :2], g["poly"]) & free & (pid == 0)
-        if g["id"] <= 2:
-            # (its window: the glass facing the side, however far in it leans at the top; not the windscreen's corner)
-            win = (part == GLASS) & (np.abs(fn[:, 2]) > 0.3) & (cen[:, 2] * g["side"] > 0.2)
-            inp &= np.where(part == GLASS, win, cen[:, 2] * g["side"] > g["inner"])
-            # (and every corner in it too, give or take 2 cm: by its middle alone a large triangle of the cabin (one of a
-            # Range Rover's, 0.18 m2) went with the door and stood out of it as a spike when it opened)
-            cn = pos[tri].astype(np.float64)
-            allin = np.ones(len(tri), bool)
-            for k in range(3):
-                allin &= _near_inside(cn[:, k, :2], g["poly"], 0.02) & (cn[:, k, 2] * g["side"] > g["inner"] - 0.02)
-            inp &= (part == GLASS) | allin
-            # (a piece of its own inside (a door card, a handle), all of it or none of it: what is mostly in the door goes
-            # with it, a seat reaching into it stays)
-            nc = int(tcomp.max()) + 1
-            fr = np.bincount(tcomp, weights=area * inp, minlength=nc) / np.maximum(np.bincount(tcomp, weights=area, minlength=nc), 1e-12)
-            inp = np.where(~shell & ~g["cut"][parent], (fr[tcomp] >= 0.5) & free & (pid == 0) & (cen[:, 2] * g["side"] > 0), inp)
-        elif g["id"] in (3, 5):
-            inp &= np.abs(cen[:, 2]) < g["w"]
-            # (a bonnet never takes the windscreen's foot, nor a boot lid the rear screen's; a tailgate takes its window)
-            if g["id"] == 3 or g["hinge"] == "front":
-                inp &= part != GLASS
-        pid[inp] = g["id"]
-        g["tris"] = int(inp.sum())
+    pid = np.zeros(len(tri), np.uint8)
+    given = panel_tris(cid, ids, cen)
+    if given is not None:
+        pid[free] = given[free]
     if marks is not None:
-        mk = marks[parent]
-        on = (mk != 255) & free
-        pid[on] = mk[on]
-    if cut and SLIVERS:
-        # (the cut's slivers and wedges go with the side that has most of the triangle they were cut from: a piece of a
-        # triangle the outline cut that is under SLIVER[0] m high and SLIVER[1] of that triangle's area, not on the skin. Round a window
-        # frame's corner the tip of a pillar's triangle went with the door and swung out with it, the rest stood on the
-        # pillar as a jagged stump, Kobina's "funny extraneous parts" (12 Nov 2026). Nothing is dropped: the seam
-        # between door and body stays one)
-        P3 = pos[tri].astype(np.float64)
-        a2 = np.linalg.norm(np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]), axis=1)
-        L = np.max([np.linalg.norm(P3[:, (k + 1) % 3] - P3[:, k], axis=1) for k in range(3)], 0)
-        alt = a2 / np.maximum(L, 1e-12)
-        _, grp, cnt = np.unique(parent, return_inverse=True, return_counts=True)
-        grp = grp.reshape(-1)
-        pa2 = np.bincount(grp, weights=a2)
-        # (each cut triangle's side: the panel with most of its area)
-        by = np.zeros((len(pa2), 8))
-        np.add.at(by, (grp, np.minimum(pid, 7)), a2)
-        most = by.argmax(1)
-        # (not the side's skin facing out: there the outline's straight cut is the seam)
-        fz = np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0])[:, 2] / np.maximum(a2, 1e-12)
-        skin_out = (fz * np.sign(P3[:, :, 2].mean(1)) > 0.7)
-        sl = (cnt[grp] > 1) & (alt < SLIVER[0]) & (a2 < SLIVER[1] * pa2[grp]) & (wheel[tri].max(1) == 0) & (part != GLASS) & ~skin_out & (pid != most[grp])
-        if sl.any():
-            pid[sl] = most[grp[sl]]
-            print(f"  {cid}: {int(sl.sum())} slivers of the cut put with the rest of their triangle")
-    ns = 0
-    if cut:
-        # (a door's inside, turned however little to the cabin and behind its skin, is the cabin's in its trim's colour,
-        # whatever the model painted it: a Range Rover's whole inside is its paint's material, and its door card below
-        # the cabin's box and its faces turned down stayed paint, red and dark by turns when the door opened)
-        tr = part == TRIM
-        cc = (corner[tr].mean(1)[:, :3] * area[tr, None]).sum(0) / area[tr].sum() if area[tr].sum() > 0.3 else np.full(3, CABIN_GREY)
-        for g in regs:
-            if g["id"] > 2:
-                continue
-            d = (pid == g["id"]) & (cen[:, 2] * g["side"] > 0) & np.isin(part, (PAINT, WINGS))
-            out = d & (fn[:, 2] * g["side"] > 0.7)
-            if not out.any():
-                continue
-            sk = float(np.median(np.abs(cen[out, 2])))
-            # (and below its window, a hand's breadth and more behind its skin, whichever way it faces: a card's
-            # triangles wound the wrong way face out, and drawn from inside they were the paint's again)
-            win = (pid == g["id"]) & (part == GLASS)
-            belt = float(cen[win, 1].min()) if win.any() else np.inf
-            inner = d & (np.abs(cen[:, 2]) < sk - 0.03) & ((fn[:, 2] * g["side"] < -0.05) | ((np.abs(cen[:, 2]) < sk - 0.12) & (cen[:, 1] < belt)))
-            part[inner] = TRIM
-            corner[inner, :, :3] = cc.astype(corner.dtype)
-        pos, nrm, tri, corner, prim, part, ids, wheel, pid, ns = seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs)
-        if ns:
-            print(f"  {cid}: the panels' edges sealed, {ns} triangles")
+        on = (marks != 255) & free
+        pid[on] = marks[on]
+    regs = _regions(cid, pid, cen, pos, tri, part)
+    if not regs or not cut:
+        return pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs, 0
+    own_hinges(cid, regs)
+    part, corner = part.copy(), corner.copy()
+    # (a door's inside, turned however little to the cabin and behind its skin, is the cabin's in its trim's colour,
+    # whatever the model painted it: a Range Rover's whole inside is its paint's material, and its door card below
+    # the cabin's box and its faces turned down stayed paint, red and dark by turns when the door opened)
+    tr = part == TRIM
+    cc = (corner[tr].mean(1)[:, :3] * area[tr, None]).sum(0) / area[tr].sum() if area[tr].sum() > 0.3 else np.full(3, CABIN_GREY)
+    for g in regs:
+        if g["id"] > 2:
+            continue
+        d = (pid == g["id"]) & (cen[:, 2] * g["side"] > 0) & np.isin(part, (PAINT, WINGS))
+        out = d & (fn[:, 2] * g["side"] > 0.7)
+        if not out.any():
+            continue
+        sk = float(np.median(np.abs(cen[out, 2])))
+        # (and below its window, a hand's breadth and more behind its skin, whichever way it faces: a card's
+        # triangles wound the wrong way face out, and drawn from inside they were the paint's again)
+        win = (pid == g["id"]) & (part == GLASS)
+        belt = float(cen[win, 1].min()) if win.any() else np.inf
+        inner = d & (np.abs(cen[:, 2]) < sk - 0.03) & ((fn[:, 2] * g["side"] < -0.05) | ((np.abs(cen[:, 2]) < sk - 0.12) & (cen[:, 1] < belt)))
+        part[inner] = TRIM
+        corner[inner, :, :3] = cc.astype(corner.dtype)
+    if WHOLE:
+        return pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs, 0
+    pos, nrm, tri, corner, prim, part, ids, wheel, pid, ns = seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs)
+    if ns:
+        print(f"  {cid}: the panels' edges sealed, {ns} triangles")
     return pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs, ns
 
 
-def plate_panels(regs: list[dict], qp, qt) -> np.ndarray:
-    """the panel each number plate's quad stands on (its middle in a lid's or a bumper's region), per vertex"""
+def _to_triangles(p: np.ndarray, T: np.ndarray) -> np.ndarray:
+    """how far the point `p` is from each triangle (n, 3, 3)"""
+    A, ab, ac = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    d00, d01, d11 = (ab * ab).sum(1), (ab * ac).sum(1), (ac * ac).sum(1)
+    d20, d21 = ((p - A) * ab).sum(1), ((p - A) * ac).sum(1)
+    den = np.maximum(d00 * d11 - d01 * d01, 1e-18)
+    v, w = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
+    # (over its face: straight to it; else to the nearest of its edges)
+    face = np.where((v >= 0) & (w >= 0) & (v + w <= 1), np.linalg.norm(p - A - v[:, None] * ab - w[:, None] * ac, axis=1), np.inf)
+    for i in range(3):
+        a, e = T[:, i], T[:, (i + 1) % 3] - T[:, i]
+        t = np.clip(((p - a) * e).sum(1) / np.maximum((e * e).sum(1), 1e-18), 0.0, 1.0)
+        face = np.minimum(face, np.linalg.norm(p - a - t[:, None] * e, axis=1))
+    return face
+
+
+#: a plate is on what is this near behind it (m); one further off stands on nothing that moves
+PLATE_REACH = 0.08
+
+
+def plate_panels(qp, qt, pos, tri, pid) -> np.ndarray:
+    """the panel each number plate's quad stands on, per vertex: the lid or the bumper behind most of it, where
+    one is behind a quarter of it or more (the rest may be a grille, the body's); 0 with none"""
     out = np.zeros(len(qp), np.uint8)
+    P = pos[tri].astype(np.float64)
+    # (points spread evenly over a triangle: the middles of the sixteen it splits into)
+    w = np.array([((i + d) / 4, (j + d) / 4) for d in (1 / 3, 2 / 3) for i in range(4) for j in range(4) if i + j + 2 * d < 4])
     for t in qt.reshape(-1, 6) if len(qt) else []:
-        vs = np.unique(t)
-        c = qp[vs].mean(0)
-        for g in regs:
-            if g["id"] in (3, 5, 6, 7) and _inside(c[None, :2].astype(np.float64), g["poly"])[0] and (g["id"] >= 6 or abs(c[2]) < g["w"]):
-                out[vs] = g["id"]
-                break
+        q = qp[t].reshape(2, 3, 3).astype(np.float64)
+        votes = np.zeros(SIDE_MIRROR + 1, int)
+        for c in (q[:, None, 0] + w[None, :, :1] * (q[:, None, 1] - q[:, None, 0]) + w[None, :, 1:] * (q[:, None, 2] - q[:, None, 0])).reshape(-1, 3):
+            d = _to_triangles(c, P)
+            k = int(d.argmin())
+            votes[pid[k] if d[k] < PLATE_REACH else 0] += 1
+        on = max((3, 5, 6, 7), key=lambda i: votes[i])
+        out[t] = on if votes[on] * 4 >= votes.sum() else 0
     return out
 
 
@@ -1025,19 +926,43 @@ def _straighter(pts: np.ndarray, tol: float) -> list[int]:
     return sorted(keep)
 
 
-#: the cut's slivers and wedges put with the rest of the triangle they were cut from (cut_panels): pieces under SLIVER[0]
-#: m high and SLIVER[1] of that triangle's area
-SLIVERS, SLIVER = os.environ.get("CARPACK_SLIVERS", "1") == "1", (0.06, 0.35)
 #: a door closed into a box below its window (seal_panels: the seal to its card, a plate behind the card); False packs
 #: them as before 12 Nov 2026, for comparing
 DOOR_BOX = True
+#: True: the panels as they are designated and nothing added, no seals: the shut lines are then made along the panels' own
+#: borders by wasm/accra-cabin mend.rs (tools/npc/designated.py packs so). False: the seals below, which the live pack has
+WHOLE = False
+#: every panel's triangles, under the editor's marks: src/npc/paneltris.json (tools/npc/paneltris.py)
+TRIS_FILE = ROOT / "src" / "npc" / "paneltris.json"
+#: panels to take in place of the file's, by car, in its shape (a car not in it: the file's)
+TRIS: dict | None = None
+_tris: dict | None = None
+
+
+def panel_tris(cid: str, ids: np.ndarray, cen: np.ndarray) -> np.ndarray | None:
+    """per triangle the panel it is in by paneltris.json, or None where the vehicle is not in it. One made since (split in the editor) is as what it is nearest to"""
+    global _tris
+    if _tris is None:
+        _tris = json.loads(TRIS_FILE.read_text()) if TRIS_FILE.exists() else {}
+    p = (TRIS or {}).get(cid) or _tris.get(cid)
+    if not p:
+        return None
+    top = max(int(p[0]), max((p[k + 1] + p[k + 2] for k in range(1, len(p) - 2, 3)), default=0))
+    a = np.zeros(max(top, int(ids.max()) + 1), np.uint8)
+    for k in range(1, len(p) - 2, 3):
+        a[p[k + 1]:p[k + 1] + p[k + 2]] = p[k]
+    out = a[ids]
+    new = np.flatnonzero(ids >= top)
+    old = np.flatnonzero(ids < top)
+    for t in new:
+        out[t] = out[old[((cen[old] - cen[t]) ** 2).sum(1).argmin()]]
+    return out
 
 
 def seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs):
-    """each panel's cut edge closed (Kobina, 29 Oct 2026: "there's usually space between the outer door panel and the
-    inner plastic lining panel, we need to be able to seal it"): along the edge where a panel meets the body, a strip
-    from the panel's skin inwards as deep as the panel is (`seal` m in its outline; by default a door's from its skin
-    to its lining, 8 cm where it has none; a lid's and a bumper's none unless set), on the panel (it goes with the door), and the
+    """each door's edge closed (Kobina, 29 Oct 2026: "there's usually space between the outer door panel and the
+    inner plastic lining panel, we need to be able to seal it"): along the edge where a door meets the body, a strip
+    from its skin inwards as far as its lining (8 cm where it has none), on the door (it goes with it), and the
     same on the body (the opening's jamb, there when it is open). Each strip the colour and part of the face beside it
     (glass's edge as trim). A door with a card below its window (DOOR_BOX) is closed into a box there: its seal goes to
     the card where the card is within reach of the seam, else to a plate of the card's trim just behind the card's face,
@@ -1051,55 +976,46 @@ def seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs):
     P, N, Tn, C, par, pan = [], [], [], [], [], []
     n0 = len(pos)
     for g in regs:
-        sides = (g["side"],) if g["side"] else ((-1, 1) if g["id"] <= 2 else (0,))
-        for side in sides:
-            F = (pid == g["id"]) & ((cen[:, 2] * side > 0) if side else True)
+        for side in (g["side"],) if g["id"] <= 2 else ():
+            F = (pid == g["id"]) & (cen[:, 2] * side > 0)
             if F.sum() < 4:
                 continue
             skin = F & (part != GLASS)
-            if g["id"] <= 2:
-                inward = np.array([0.0, 0.0, -float(side)])
-                out_z = np.abs(cen[:, 2]) * (fn[:, 2] * side > 0.7)
-                zs = np.abs(cen[skin & (fn[:, 2] * side > 0.7), 2])
-                sk = float(np.median(zs)) if len(zs) else 0.0
-                lining = skin & (np.abs(fn[:, 2]) > 0.7) & (np.abs(cen[:, 2]) < sk - 0.04)
-                depth = g.get("seal", min(0.3, sk - float(np.median(np.abs(cen[lining, 2])))) if lining.sum() > 8 else 0.08)
-                del out_z
-                # (the door's own inside, points on its faces that face the cabin: each point of the seam is sealed as
-                # deep as that is behind it, not all round as deep as the lining is on the whole)
-                inn = skin & (fn[:, 2] * side < -0.5)
-                lin = np.concatenate([cen[inn], pos[tri[inn]].reshape(-1, 3)]).astype(np.float64) if inn.any() and "seal" not in g else None
-                # (below its window the door closed into a box (Kobina, 12 Nov 2026: "some cars come with inner panels but
-                # cutting them with the doors leaves holes in between the outer and inner panel"): its seal goes from the
-                # skin all the way in to its card, and a plate of the card's trim lies just behind the card over the
-                # door's outline, so where the card does not reach the door's edges nothing is seen through between them)
-                win = F & (part == GLASS)
-                belt = float(cen[win, 1].min()) if win.any() else np.inf
-                plate = None
-                lb = lining & (cen[:, 1] < belt)
-                if DOOR_BOX and lb.sum() > 8 and "seal" not in g:
-                    # (the card's face: three quarters of its area below the window nearer the cabin than this)
-                    lz, w = np.abs(cen[lb, 2]), area[lb]
-                    o = np.argsort(lz)
-                    face = float(lz[o][min(len(o) - 1, int(np.searchsorted(np.cumsum(w[o]) / w.sum(), 0.75)))])
-                    # (the skin's least distance out below the window, by its faces near it: a card's faces wound outwards
-                    # are not the skin)
-                    low = skin & (fn[:, 2] * side > 0.7) & (cen[:, 1] < belt) & (np.abs(cen[:, 2]) > sk - 0.12)
-                    smin = float(np.percentile(np.abs(cen[low, 2]), 5)) if low.sum() > 4 else sk
-                    pz = min(face + 0.005, smin - 0.015)
-                    # (none where the skin comes in so close it would stand in front of the card)
-                    if pz > face - 0.02:
-                        plate = pz
-                        # (its shape the door's own skin seen from the side, not its outline: a door marked in the
-                        # editor reaches where its marks do)
-                        foot = skin & (fn[:, 2] * side > 0.7) & (np.abs(cen[:, 2]) > sk - 0.12)
-                        plate_at = pos[tri[foot]][:, :, :2].astype(np.float64)
-            else:
-                m = (fn[skin] * area[skin, None]).sum(0)
-                inward = -m / max(np.linalg.norm(m), 1e-9)
-                depth = g.get("seal", 0.0)
-                lin = None
-                plate, belt = None, np.inf
+            inward = np.array([0.0, 0.0, -float(side)])
+            out_z = np.abs(cen[:, 2]) * (fn[:, 2] * side > 0.7)
+            zs = np.abs(cen[skin & (fn[:, 2] * side > 0.7), 2])
+            sk = float(np.median(zs)) if len(zs) else 0.0
+            lining = skin & (np.abs(fn[:, 2]) > 0.7) & (np.abs(cen[:, 2]) < sk - 0.04)
+            depth = min(0.3, sk - float(np.median(np.abs(cen[lining, 2])))) if lining.sum() > 8 else 0.08
+            del out_z
+            # (the door's own inside, points on its faces that face the cabin: each point of the seam is sealed as
+            # deep as that is behind it, not all round as deep as the lining is on the whole)
+            inn = skin & (fn[:, 2] * side < -0.5)
+            lin = np.concatenate([cen[inn], pos[tri[inn]].reshape(-1, 3)]).astype(np.float64) if inn.any() else None
+            # (below its window the door closed into a box (Kobina, 12 Nov 2026: "some cars come with inner panels but
+            # cutting them with the doors leaves holes in between the outer and inner panel"): its seal goes from the
+            # skin all the way in to its card, and a plate of the card's trim lies just behind the card over what
+            # the door's skin covers, so where the card does not reach the door's edges nothing is seen through between them)
+            win = F & (part == GLASS)
+            belt = float(cen[win, 1].min()) if win.any() else np.inf
+            plate = None
+            lb = lining & (cen[:, 1] < belt)
+            if DOOR_BOX and lb.sum() > 8:
+                # (the card's face: three quarters of its area below the window nearer the cabin than this)
+                lz, w = np.abs(cen[lb, 2]), area[lb]
+                o = np.argsort(lz)
+                face = float(lz[o][min(len(o) - 1, int(np.searchsorted(np.cumsum(w[o]) / w.sum(), 0.75)))])
+                # (the skin's least distance out below the window, by its faces near it: a card's faces wound outwards
+                # are not the skin)
+                low = skin & (fn[:, 2] * side > 0.7) & (cen[:, 1] < belt) & (np.abs(cen[:, 2]) > sk - 0.12)
+                smin = float(np.percentile(np.abs(cen[low, 2]), 5)) if low.sum() > 4 else sk
+                pz = min(face + 0.005, smin - 0.015)
+                # (none where the skin comes in so close it would stand in front of the card)
+                if pz > face - 0.02:
+                    plate = pz
+                    # (its shape the door's own skin seen from the side)
+                    foot = skin & (fn[:, 2] * side > 0.7) & (np.abs(cen[:, 2]) > sk - 0.12)
+                    plate_at = pos[tri[foot]][:, :, :2].astype(np.float64)
             if depth <= 0.002:
                 continue
             # (its edges: each triangle's three, welded by place; an edge of it once only is its border)
@@ -1118,8 +1034,7 @@ def seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs):
                 continue
             vpos = np.zeros((vid.max() + 1, 3))
             vpos[vid] = pos
-            # (the seam as chains of its edges, each run nearly straight within 8 mm one segment: the cut leaves many
-            # short edges in a line)
+            # (the seam as chains of its edges, each run nearly straight within 8 mm one segment)
             nxt = {int(e[k, 0]): k for k in sel}
             seen = set()
             for k0 in sel:
@@ -1223,7 +1138,7 @@ def _plate(skin: np.ndarray, belt: float) -> list:
             if abs((c[1, 0] - c[0, 0]) * (c[2, 1] - c[0, 1]) - (c[1, 1] - c[0, 1]) * (c[2, 0] - c[0, 0])) > 1e-8:
                 out.append([tuple(p) for p in c])
         return out
-    except Exception:                                                   # (a broken outline: no plate, the seal as it is)
+    except Exception:                                                   # (a broken shape: no plate, the seal as it is)
         return []
 
 
@@ -1251,16 +1166,15 @@ STEP_DOOR = 1.45
 
 
 def steps_under(regs: list[dict], pos, tri, part, wmeta) -> dict | None:
-    """the steps up to the driver's door (its outline's, panels.json) where its sill is high: the model's own (faces
+    """the steps up to the driver's door where its sill is high: the model's own (faces
     turned up near its side under the door, as the Ural's) and as many added between them as keep each rise under
     STEP_RISE, under the door's back part clear of the front wheel's arch (just ahead of the arch where it is under the
     door's back, as on a cab-over truck); their tops (y), where along (x0, x1), how far out their outer edge (|z|), the
     sill, the body's side there, and which were added. None where the sill is low or there is no driver's door."""
-    g = next((r for r in regs if r["id"] == 1 and r["side"] < 0 and len(r["poly"])), None)
+    g = next((r for r in regs if r["id"] == 1 and r["side"] < 0 and "foot" in r), None)
     if g is None:
         return None
-    poly = np.asarray(g["poly"])
-    bx, fx, sill = float(poly[:, 0].min()), float(poly[:, 0].max()), float(poly[:, 1].min())
+    bx, fx, sill = g["foot"]
     if sill <= STEP_SILL:
         return None
     # (the body's side under the door: its lower skin, not a mirror standing out of it)
@@ -1372,6 +1286,8 @@ def hinges(regs: list[dict], vpos, vpart, vpan) -> list[list[float]] | None:
             k = order.index(g["id"]) * 2 + (0 if side < 0 else 1)
             h = g["hinge"]
             kind, piv, ang, axis, belt, slide = SWING, [0.0, 0.0, 0.0], 0.0, [0.0, 1.0, 0.0], -1.0, [0.0, 0.0]
+            # (a door across the back turns at its own skin beside its hinge: a G-class's spare wheel hangs a hand's breadths behind it)
+            beside = lambda s: float(p[p[:, 2] * s > (p[:, 2] * s).max() - 0.06][:, 0].min())
             if glass.sum() >= 3:
                 belt = float(vpos[glass, 1].min())
             if h == "front":
@@ -1389,11 +1305,11 @@ def hinges(regs: list[dict], vpos, vpart, vpan) -> list[list[float]] | None:
                 piv, ang = [hi[0], 0.0, side * float(np.abs(p[:, 2]).max())], 1.0
             elif h == "outer":
                 # barn doors: about the outer edge at the back; the inner edge out and round
-                piv, ang = [lo[0], 0.0, side * float(np.abs(p[:, 2]).max())], side * 1.75
+                piv, ang = [beside(side), 0.0, side * float(np.abs(p[:, 2]).max())], side * 1.75
             elif h in ("left", "right"):
                 # one door across the back hinged at a side (a G-class's)
                 hs = -1 if h == "left" else 1
-                piv, ang = [lo[0], 0.0, hs * float(np.abs(p[:, 2]).max())], hs * 1.7
+                piv, ang = [beside(hs), 0.0, hs * float(np.abs(p[:, 2]).max())], hs * 1.7
             elif h == "rear":
                 near = p[:, 0] < lo[0] + 0.1
                 piv, ang, axis = [lo[0], float(p[near, 1].max()), 0.0], 0.85, [0.0, 0.0, 1.0]
@@ -1865,16 +1781,16 @@ def _split(pos, nrm, tri, part, corner, mat=None, wh=None, pan=None):
     m = np.zeros(len(tri), np.int64) if mat is None else mat.astype(np.int64)
     w8 = np.zeros(len(tri), np.int64) if wh is None else wh.astype(np.int64)
     p8 = np.zeros(len(tri), np.int64) if pan is None else pan.astype(np.int64)
-    key = (((tri.astype(np.int64) * 32 + part[:, None]) * 8 + p8[:, None]) * 16 + m[:, None]) * 8 + w8[:, None]
+    key = (((tri.astype(np.int64) * 32 + part[:, None]) * 16 + p8[:, None]) * 16 + m[:, None]) * 8 + w8[:, None]
     uniq, inv = np.unique(key.reshape(-1), return_inverse=True)
-    v = uniq // 32768
-    vp = ((uniq // 1024) % 32).astype(np.uint8)
+    v = uniq // 65536
+    vp = ((uniq // 2048) % 32).astype(np.uint8)
     c = np.zeros((len(uniq), 4))
     w = np.zeros(len(uniq))
     np.add.at(c, inv, corner.reshape(-1, 4))
     np.add.at(w, inv, 1.0)
     return pos[v], nrm[v], inv.reshape(-1, 3), vp, c / w[:, None], v, ((uniq // 8) % 16).astype(np.uint8), (uniq % 8).astype(np.uint8), \
-        ((uniq // 128) % 8).astype(np.uint8)
+        ((uniq // 128) % 16).astype(np.uint8)
 
 
 #: how far a surface of the middle level may stand from the near level's (m): about a pixel of 1080p at the near
@@ -1956,19 +1872,16 @@ def load(rec: dict, level: int = 0, path: Path | None = None, geo: bool = True) 
         n0 = len(tri)
         pos, nrm, tri, corner, prim, part_t, ids, wheel = cut_wings(pos, nrm, tri, corner, prim, part_t, ids, wheel, cab)
         print(f"  {cid}: its wings cut straight, {len(tri) - n0} triangles added")
-    # (its doors, bonnet, boot and bumpers cut free: not in the editor's own copy, whose triangles are the source's)
+    # (its doors, bonnet, boot and bumpers: in the editor's own copy as designated in the file, the marks its to show over them)
     pan, regs, seals = None, [], 0
     if geo:
-        n0 = len(tri)
         marks = edited_panels(cid, ids, n_src, n_ids)
         pos, nrm, tri, corner, prim, part_t, ids, wheel, pan, regs, seals = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, marks)
         if marks is not None:
-            print(f"  {cid}: panels marked in the editor on {int((marks != 255).sum())} triangles, over the outlines' cut")
+            print(f"  {cid}: panels marked in the editor on {int((marks != 255).sum())} triangles")
         if regs:
-            print(f"  {cid}: panels (triangles, added by its cut) {', '.join('%s %d %d' % (g['name'], g['tris'], g.get('added', 0)) for g in regs)}; the cuts added "
-                  f"{len(tri) - n0} triangles")
-    elif not base_cut_off(cid):
-        # (the editor's own copy: the outlines' guess on whole triangles, uncut, which it shows and the marks go over)
+            print(f"  {cid}: panels (triangles) {', '.join('%s %d' % (g['name'], g['tris']) for g in regs)}")
+    else:
         pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, cut=False)[8:10]
         pan = pan if regs else None
     # (the materials the editor gave its surfaces: each triangle's slot)
@@ -2319,7 +2232,7 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
         vpos = np.concatenate([vpos, qp]); vnrm = np.concatenate([vnrm, qn]); vpart = np.concatenate([vpart, np.full(len(qp), PLATE, vpart.dtype)])
         vtri = np.concatenate([vtri.reshape(-1, 3), qt + n0])
         vwheel = np.concatenate([vwheel, np.zeros(len(qp), vwheel.dtype)])
-        vpan = np.concatenate([vpan, plate_panels(r["regs"], qp, qt)])
+        vpan = np.concatenate([vpan, plate_panels(qp, qt, pos, tri, r["pan"])])
         col = np.concatenate([col, np.tile(np.array(atlas["flat"], np.uint8)[:3], (len(qp), 1))]); uv = np.concatenate([uv, quv])
     # steps up to a high driver's door where the model has none (steps_under): plain metal, on both sides
     st = None if base else steps_under(r["regs"], pos, tri, part_t, wmeta)
@@ -2409,7 +2322,7 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     vt = vtri.reshape(-1, 3)
     out = np.zeros(len(vt), bool)
     if r["seals"]:
-        # (the seals are the cut mesh's last triangles, its tyres' taken out before them: the source's triangles come
+        # (the seals are the mesh's last triangles, its tyres' taken out before them: the source's triangles come
         # first in the near level, then what the packer adds)
         ns, nk = int(keep_t[len(tri) - r["seals"]:].sum()), int(keep_t.sum())
         out[nk - ns:nk] = True
@@ -2453,7 +2366,8 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
         for k in (0, 1):
             if table[k][0] == SWING and abs(abs(table[k][4]) - 1.15) < 1e-3:
                 table[k][4] = round(math.copysign(STEP_DOOR, table[k][4]), 4)
-    # (its outlines as panels.json has them, for the editor to show and redraw: `<id>:l` goes over them)
+    # (how its panels are hung as panels.json has it, for the editor: `<id>:e` goes over it. Under the name it had when each
+    # had its outline there too, which pack_models.py passes on)
     drawn = json.loads(PANELS_FILE.read_text()).get(cid) if PANELS_FILE.exists() else None
     return {"name": cid, "role": rec["role"], "weight": rec["weight"], "title": rec["title"], "levels": [near, mid],
             "len": L, "wid": W, "hgt": H, "cabin": cabin} | ({"mats": mats} if mats else {}) | ({"off": 1} if edits().get(cid, {}).get("o") == 0 else {}) \
@@ -2475,7 +2389,7 @@ def cars(atlas: dict) -> list[dict]:
             # (a car whose triangles, plates or wheels' places the editor changed: its near level as it came too, for the
             # editor, which does them to it as they are edited)
             ed = edits().get(rec["id"], {})
-            # (and a car with panels: the cut reorders its triangles, and the editor edits by the source's)
+            # (and a car with panels: the seals add to its triangles, and the editor edits by the source's)
             if p and (ed.get("g") or ed.get("n") or moved(ed.get("v")) or p.get("panels")):
                 p["base"] = pack(rec, atlas, base=True)["base"]
         except Exception as e:                                          # (one bad file does not stop the others)

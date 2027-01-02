@@ -120,7 +120,7 @@ export class Kit {
       const x = g.scratch(0), y = g.scratch(1), z = g.scratch(2);
       g.vehicle_motion(slot);
       if (slot === mine) inside = vehicles.length;
-      vehicles.push({ model, x, y, z, heading: Math.PI / 2 - g.scratch(4), lights: g.vehicle_lights(slot) });
+      vehicles.push({ model, x, y, z, heading: Math.PI / 2 - g.scratch(4), lights: g.vehicle_lights(slot), cond: Array.from(g.vehicle_condition(slot), (x) => +x.toFixed(4)) });
     }
     let player: SaveState['player'] = null;
     if (me >= 0) {
@@ -161,7 +161,7 @@ export class Kit {
     if (s) {
       const slots = s.vehicles.map((v) => {
         const k = this.models.indexOf(v.model), slot = k < 0 ? -1 : g.vehicle_spawn(k, v.x, v.y, v.z, v.heading);
-        if (slot < 0) missing.push(`a ${v.model}`); else if (v.lights) g.set_vehicle_lights(slot, true);
+        if (slot < 0) missing.push(`a ${v.model}`); else { if (v.lights) g.set_vehicle_lights(slot, true); if (v.cond) g.set_vehicle_condition(slot, Float32Array.from(v.cond)); }
         return slot;
       });
       const p = s.player;

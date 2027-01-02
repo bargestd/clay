@@ -13,6 +13,8 @@ import ToolTips, { tipAttrs } from '../ui/ToolTip';
 import { DockPanels, DockRail, ListPane, dockVars } from './DockSide';
 import { useDocs } from './docs';
 import { keyHere } from './docKeys';
+import { registerFrameIcons } from './icons';
+import { startMotion } from './motion';
 import { counted, setFind, useFind } from './listFind';
 import { useFrame } from './prefs';
 import type { PTool } from './Toolbox';
@@ -23,6 +25,11 @@ import './menus.css';
 import './docs.css';
 import './docparts.css';
 import './windows.css';
+
+// (the frame's icons and its movement come with it, so a page that shows one window alone has both: playground/interiors.html had a lozenge for each
+// icon, and strips whose choice jumped)
+registerFrameIcons();
+startMotion();
 
 export interface ShellTab { title: string; icon: string; node: ReactNode }
 export interface ShellProps {

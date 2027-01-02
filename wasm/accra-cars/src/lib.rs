@@ -10,6 +10,19 @@
 //! its colour and occlusion (4 x u8); the near levels' 24: and its place on the atlas (2 x u16). Corners are u16 or u32.
 use wasm_bindgen::prelude::*;
 
+mod loose;
+mod wear;
+/// what comes off a vehicle, out of its own model (loose.rs): its corners are in `narrow` or in `broad`, the other empty
+#[wasm_bindgen]
+pub fn loose_part(pos: &[f32], pm: &[u8], col: &[u8], narrow: &[u16], broad: &[u32], what: u32) -> Vec<u32> {
+    if broad.is_empty() { loose::part(pos, pm, col, narrow.iter().map(|&v| v as u32), what) } else { loose::part(pos, pm, col, broad.iter().copied(), what) }
+}
+/// the square of patterns dirt, mud, rust and soot are laid by (wear.rs), `n` by `n`, four bytes each
+#[wasm_bindgen]
+pub fn wear_tile(n: u32) -> Vec<u8> {
+    wear::tile(n as usize)
+}
+
 /// the part of a vertex (the low five bits of its byte): glass, head lamps, tail lamps, and the cabin's trim, seats, dash and
 /// wheel (tools/npc/cars.py, cabin.py)
 const PART: u8 = 31;
@@ -27,6 +40,18 @@ pub const OKADA: u32 = 4;
 pub const PLAIN: u32 = 8;
 pub const WIDE: u32 = 16;
 
+/// wasm/accra-cabin fair.rs `oct`, back
+fn unoct(b: [u8; 3]) -> [f32; 3] {
+    let w = b[0] as u32 | (b[1] as u32) << 8 | (b[2] as u32) << 16;
+    let g = |v: u32| v as f32 / 4095.0 * 2.0 - 1.0;
+    let (x, z) = (g(w & 4095), g(w >> 12));
+    let y = 1.0 - x.abs() - z.abs();
+    let t = (-y).max(0.0);
+    let n = [x - t * if x >= 0.0 { 1.0 } else { -1.0 }, y, z - t * if z >= 0.0 { 1.0 } else { -1.0 }];
+    let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    n.map(|v| v / l)
+}
+
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct Level {
@@ -35,6 +60,8 @@ pub struct Level {
     part: (usize, usize, usize, bool),
     pos: Vec<f32>,
     nrm: Vec<i8>,
+    /// the same to a fortieth of a degree, four numbers a vertex (the last nothing): only where a part's came that fine (`add`)
+    fine: Vec<i16>,
     col: Vec<u8>,
     /// each vertex's part byte and its model slot
     pm: Vec<u8>,
@@ -57,6 +84,7 @@ impl Level {
     pub fn start(&mut self) {
         self.pos.clear();
         self.nrm.clear();
+        self.fine.clear();
         self.col.clear();
         self.pm.clear();
         self.uv.clear();
@@ -72,7 +100,8 @@ impl Level {
     }
 
     /// The bytes are in: the part added after those before it, its vertices of model `slot`
-    pub fn add(&mut self, slot: u8) {
+    /// `oct`: its three bytes of normal are an octahedron's twelve bits twice (wasm/accra-cabin fair.rs: a near body's, made even), not x, y and z in a byte each
+    pub fn add(&mut self, slot: u8, oct: bool) {
         let (nv, size, _, wide) = self.part;
         let (verts, corners) = self.raw.split_at(nv * size);
         let v0 = (self.pm.len() / 2) as u32;
@@ -84,7 +113,13 @@ impl Level {
         let h = |b: &[u8]| u16::from_le_bytes([b[0], b[1]]);
         for v in verts.chunks_exact(size) {
             self.pos.extend_from_slice(&[f(&v[0..4]), f(&v[4..8]), f(&v[8..12])]);
-            self.nrm.extend_from_slice(&[v[12] as i8, v[13] as i8, v[14] as i8]);
+            if oct {
+                let n = unoct([v[12], v[13], v[14]]);
+                self.nrm.extend_from_slice(&n.map(|x| (x * 127.0).round() as i8));
+                self.fine.extend_from_slice(&[(n[0] * 32767.0) as i16, (n[1] * 32767.0) as i16, (n[2] * 32767.0) as i16, 0]);
+            } else {
+                self.nrm.extend_from_slice(&[v[12] as i8, v[13] as i8, v[14] as i8]);
+            }
             self.pm.extend_from_slice(&[v[15], slot]);
             self.col.extend_from_slice(&v[16..20]);
         }
@@ -149,6 +184,13 @@ impl Level {
     }
     pub fn pos_ptr(&self) -> *const f32 {
         self.pos.as_ptr()
+    }
+    pub fn fine_ptr(&self) -> *const i16 {
+        self.fine.as_ptr()
+    }
+    /// whether all of it came fine (a geometry of several parts is fine or not as one)
+    pub fn fine(&self) -> bool {
+        !self.fine.is_empty() && self.fine.len() / 4 == self.pm.len() / 2
     }
     pub fn nrm_ptr(&self) -> *const i8 {
         self.nrm.as_ptr()
@@ -264,7 +306,7 @@ mod tests {
         let b = pack(v, size, corners);
         l.room(v.len() as u32, size as u32, corners.len() as u32, false);
         l.raw.copy_from_slice(&b);
-        l.add(slot);
+        l.add(slot, false);
     }
 
     #[test]

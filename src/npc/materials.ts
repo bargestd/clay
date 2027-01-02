@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../render/materials';
 import type { PeopleLook, VehicleWheels } from './assets';
-import { N_MODEL, PANEL_AT, STEP } from './layout';
+import { PLATE_CD, PLATE_GV, N_MODEL, PANEL_AT, STEP } from './layout';
 import { MAX_RINGS, heroRingUniform } from './heroRings';
 import { HERO_GRIP_GLSL, heroGripUniform } from './heroGrip';
 import { HERO_POOLS_MAX, HERO_STENCIL, heroPoolUniforms, heroClothTune, heroSweatUniform, heroWindUniform } from './hero';
@@ -35,18 +35,22 @@ import { EYE_FRAGMENT_GLSL, EYE_VERTEX_GLSL, eyesUniforms } from './eyes';
 import { LAP_GLSL } from '../human/lap';
 import { skirtUniform } from './clothing';
 import { clothLookGlsl, clothMeanGlsl } from './clothLook';
-import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, LAMP_FRAG, LOOK_FRAG_PARS, LOOK_PARTS, MAPS_FRAG, PANE_FRAG, PANE_PARTS, lifeWarm, lookUniforms, vehicleMats, vehicleRole, paneMaterial, type VehicleLook } from './vehicleLook';
+import { BADGE_ATLAS, BADGE_FORM, BADGE_GLSL, badgeInk } from './badge';
+import { RUBBER_FORM, RUBBER_GLSL } from './rubber';
+import { PANE_WEAR, PANE_WEAR_CORNER, WEAR_ASH, WEAR_COAT, WEAR_CORNER, WEAR_FORM, WEAR_FRAG_PARS, WEAR_OF, WEAR_PAINT, WEAR_PARS, WEAR_STREET, wearTile, wearTry } from './wear';
+import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, PLATE_FORM, PLATE_INK, PLATE_PARS, LAMP_FRAG, LOOK_FRAG_PARS, LOOK_PARTS, MAPS_FRAG, PANE_FRAG, PANE_MAPS_FRAG, PANE_PARTS, lifeWarm, lookUniforms, vehicleMats, vehicleRole, paneMaterial, type VehicleLook } from './vehicleLook';
+import { SHEETING, retroPatch } from '../render/retro';
+import { INSIDE_AXES, INSIDE_LINED, INSIDE_LINING, INSIDE_SHADE, INSIDE_VERT_PARS, SKIN_PARS, insideForm, insideFragPars, insideKey, insideLight, insideLights, insidePaint, insideParts, insideUniforms, insideVertPars, type Insides } from './cabinShader';
 import { PATTERN_GLSL } from '../render/surfaceMaterial';
 import { ANTI_TILE_GLSL, AT_CELL } from '../render/antiTile';
 import { FADE_GLSL, fadeUniform } from '../render/fade';
 import { CITY_PROBE, SURFACE_GLSL } from '../render/surfaces';
+import { MIRROR, MIRROR_GLSL } from '../render/lighting/street';
 
 /** the steering wheel's turn for the road wheels' (wasm/accra-phys board.rs STEER_TURN), and its most either way (rad) */
-const STEER_TURN = 2.6, STEER_MAX = 1.75;
+export const STEER_TURN = 2.6, STEER_MAX = 1.75;
 /** the share of police vehicles whose light bars flash (tools/npc/police.py SIREN_SHARE: keep in step) */
 const SIREN_SHARE = '0.35';
-/** the shares of private vehicles with a diplomat's plate and with the government's (Kobina, 7 Nov 2026: rare) */
-const PLATE_CD = 0.012, PLATE_GV = 0.025;
 /** the stencilled numbers' paint, linear (tools/npc/police.py STENCIL_INK: keep in step) */
 const STENCIL_INK = '0.78';
 
@@ -61,6 +65,8 @@ export interface LifeUniforms {
   /** 0 .. 1 from the last snapshot to this one, and the simulation's clock at the frame */
   uAlpha: { value: number };
   uLifeTime: { value: number };
+  /** where its vehicles' condition is (src/npc/wear.ts); none: the street's */
+  uWearAt?: { value: THREE.Vector2 };
 }
 
 /** The trains' cars people may be aboard of (wasm/accra-sim board.rs), as they are drawn in this frame, from the street life's own origin: src/npc/life.ts. A rider's record holds their place
@@ -243,6 +249,42 @@ const TREAD_FRAG = /* glsl */ `
           }
         }`;
 
+/** what is left of its wheels (wasm/accra-phys health.rs; src/game/draw.ts packs them in the second of its wear's texels: three bits a wheel, and a bit that the bare rim is on the road;
+ *  five bits a wheel how far it leans, 16 none), before one is turned and after. A wheel gone leaves its brake's disc: its own corners drawn in to one, so nothing more is drawn */
+const HURT_OF = /* glsl */ `
+        float lGone = 0.0; vec2 lHb = vec2(0.0);
+        if (aPM.x > 127.5) { float lS = (lBase - uWearAt.y) / 3.0; lHb = uWearAt.x < -1.5 ? uWearTry[1].zw : uWearAt.x > -0.5 && lS < 127.5 ? lifeAt(uWearAt.x + lS * 2.0 + 1.0).zw : vec2(0.0); }`;
+const HURT_WHEEL = /* glsl */ `
+          float lBits = 0.0, lLn = 0.0;
+          if (lAi < 1.5 && lHb != vec2(0.0)) {
+            float lWn = lWh.y < 0.1 ? lAi : (lAi < 0.5 ? 0.0 : 2.0) + (position.z > 0.0 ? 1.0 : 0.0);
+            lBits = mod(floor(lHb.x * (lWn < 0.5 ? 1.0 : lWn < 1.5 ? 0.125 : lWn < 2.5 ? 0.015625 : 0.001953125)), 8.0);
+            lLn = mod(floor(lHb.y * (lWn < 0.5 ? 1.0 : lWn < 1.5 ? 0.03125 : lWn < 2.5 ? 0.0009765625 : 0.000030517578125)), 32.0);
+            lLn = lLn > 0.5 ? (lLn - 16.0) * 0.0266667 : 0.0;
+            if (lBits > 3.5) {
+              // (the tyre's two sides, which are whole rings, are the disc's faces and its tread the edge; the rim and its spokes the hub, a little proud)
+              lGone = 1.0; lBits = 0.0;
+              vec2 lDq = lp.xy - lC; float lDr = length(lDq) / lWh.x, lDo = sign(lPz), lDs1 = (position.z - lPz) * lDo > 0.0 ? 1.0 : -1.0;
+              bool lTy = mod(aPM.x, 32.0) > 4.5 && mod(aPM.x, 32.0) < 5.5;
+              lDq /= max(length(lDq), 1e-4);
+              lp = vec3(lC + lDq * lWh.x * (lTy ? mix(0.13, 0.46, clamp((lDr - 0.7) * 4.0, 0.0, 1.0)) : lDr * 0.2), lPz * 0.93 + lDo * (lTy ? 0.012 * lDs1 : 0.035));
+              lN = lTy && lDr > 0.975 ? vec3(lDq, 0.0) : vec3(0.0, 0.0, lTy ? lDo * lDs1 : lDo);
+            }
+            else if (mod(floor(lBits * 0.5), 2.0) > 0.5) {
+              // (the rim pushed in where it was hit)
+              float lDt = dot(lp.xy - lC, vec2(0.6, 0.8)) - 0.7 * lWh.x;
+              if (lDt > 0.0) { lp.xy -= vec2(0.6, 0.8) * lDt * 0.7; lp.z += lDt * 0.55 * sign(lPz); }
+            }
+          }`;
+const HURT_TURNED = /* glsl */ `
+          if (mod(lBits, 2.0) > 0.5 && mod(aPM.x, 32.0) > 4.5 && mod(aPM.x, 32.0) < 5.5) {
+            // (a flat tyre: flat on the road under the rim, out to its sides)
+            float lOv = -lWh.x * (lHb.x > 4095.5 ? 0.755 : 0.87) - (lp.y - lC.y);
+            if (lOv > 0.0) { lp.y += lOv; lp.z += (lp.z - lPz) * lOv / lWh.x * 3.5; }
+          }
+          // (bent: it leans, and wobbles as it turns)
+          if (lLn != 0.0) { vec2 lQb = lp.xy - lC; lp.z += lQb.y * lLn * sign(lPz) + dot(lQb, vec2(lC1, lS1)) * abs(lLn) * 0.4; }`;
+
 function panelGlsl(check: boolean): string {
   return /* glsl */ `
         {
@@ -254,7 +296,12 @@ function panelGlsl(check: boolean): string {
             float lAt = ${PANEL_AT.toFixed(1)} + (lPs - 1.0) * 4.0;
             float lOpen = ${check ? '1.0' : 'dot(lifeAt(lAt + (lK < 2 ? 0.0 : lK < 4 ? 2.0 : 3.0)), lPick)'};
             float lWin = lK < 2 ? ${check ? '1.0' : 'dot(lifeAt(lAt + 1.0), lPick)'} : 0.0;
-            if (lOpen > 0.0 || lWin > 0.0) {
+            // (an outside mirror broken off: wasm/accra-phys lids.rs. Its triangles are marked by the second bit, src/editor/carPanels.ts)
+            bool lNone = lWin > 1.5 && mod(floor(aCol.a * 255.0 + 0.5), 4.0) > 1.5; if (lWin > 1.5) lWin -= 2.0;
+            // (and a bonnet or a boot torn off: health.rs lid_off)
+            if (lK > 1 && lK < 4 && lOpen > 1.5) lNone = true;
+            if (lNone) lp = vec3(0.0);
+            else if (lOpen > 0.0 || lWin > 0.0) {
               int lPm = int(lKind + 0.5), lT = (lK * 2 + lSd) * 3;
               vec4 lH0 = texelFetch(uPanel, ivec2(lT, lPm), 0), lH1 = texelFetch(uPanel, ivec2(lT + 1, lPm), 0), lH2 = texelFetch(uPanel, ivec2(lT + 2, lPm), 0);
               if (lH0.w != 0.0) {
@@ -280,24 +327,28 @@ function panelGlsl(check: boolean): string {
 
 export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast: boolean | Laying = false, atlas: THREE.Texture | null = null,
   wheels: VehicleWheels | null = null, look: VehicleLook | null = null, lamps = 0,
-  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null, treads = true, listed = false): THREE.Material {
-  const lk = !far && !cast ? look : null;
+  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null, treads = true, listed = false, insides: Insides | null = null): THREE.Material {
+  const lk = !far && !cast && look && look.gloss > 0 ? look : null;
+  // (Quality.carWear 1 where there is no finish, lifeGloss 0: Medium. In the corners alone, in the plain program)
+  const film = !far && !cast && !insides && look && !look.gloss && !look.pane ? look.wear ?? 0 : 0, box = film ? look!.data.box : null;
   const pane = lk?.pane ?? false;
   // (the lamps when off, Quality.lifeLamps: 1 a glossy lens over a reflector; 2 and the bowls in parallax, where the
   // near level's finish is drawn: the atlas's program, with the look)
   const lampsOn = !far && !cast && !pane ? lamps : 0;
-  const bowls = lampsOn >= 2 && !!lk && atlas !== null;
+  // (a designed inside's own draw has none of a body's finish: cabinShader.ts cabinOf)
+  const only = !!insides?.own && !!lk && !pane;
+  const bowls = lampsOn >= 2 && !!lk && atlas !== null && !only;
   // (the surfaces given a material of the car's own, on the near level, whose vertices have the atlas coordinate: the
   // body's program and the windows'; their textures where the finish is drawn: src/render/surfaceMaterial.ts)
-  const mats = !far && !cast && (atlas !== null || pane);
+  const mats = !far && !cast && (atlas !== null || pane) && !only;
   const patterns = mats && !!lk && !pane;
   const objFrame = bowls || patterns;
-  const mat = cast ? castMaterial() : lk && !pane ? new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 })
+  const mat = cast ? castMaterial() : lk && !pane && !only ? new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 })
     : new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   if (pane) paneMaterial(mat as THREE.MeshStandardMaterial);
   const tex = atlas !== null && !far && !cast && !pane;
   // (the tyres' tread, the near level's body program with wheels)
-  const tread = tex && !!wheels && treads;
+  const tread = tex && !!wheels && treads && !only;
   // (the near level's doors, lids and bumpers: its body's program and its windows'; `inside`: both faces drawn, so an open
   // door, bonnet or boot shows its inside in the body's colour and the far side's skin closes the cabin from within: the
   // game's few vehicles and the check, never the street's hundreds)
@@ -307,8 +358,21 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
   // door shows as inner lining"): the back of every panel triangle but its glass a dark matt trim, no coat, no glow.
   // Only in the program that draws both faces: one varying and four selects a pixel there, nothing on the street's)
   const lining = !!panel?.inside && !pane;
+  // (the designed insides: cabinShader.ts; the near level's body program with its finish)
+  // (`skin`: a body's program beside its inside's own draw, with no more of it than its lining)
+  const laid = tex && lk ? insides : null, inn = laid?.skin ? null : laid, skin = lining && laid?.skin ? laid : null;
   // (flakes on the near level only: the middle one's cars are too small to have any)
-  const flakes = !!lk && !pane && lk.gloss >= 2 && tex;
+  const flakes = !!lk && !pane && lk.gloss >= 2 && tex && !only;
+  // (the number plates pressed and sharp, and sending light back: the near level's body with its finish)
+  const plate = tex && !!lk && !only, retro = plate && !!lk.retro;
+  // (dirt, rust, age and soot: wear.ts; the pixel's part on the near level alone)
+  const wear = lk && !only ? pane ? ((lk.wear ?? 0) > 1 ? 2 : 0) : lk.wear ?? 0 : 0, worn = wear > 1 && tex && !pane, wiped = wear > 1 && pane;
+  // (an inside burns with its vehicle: the game's own alone, no street car is ever a shell)
+  const charred = only && !!u.uWearAt && (lk?.wear ?? 0) > 0;
+  // (its wheels flat, bent or gone, its lamps flashing for its alarm: on every preset, the game's own alone: no street car's program has a line of it)
+  const hurt = !!u.uWearAt && !!wheels && !far && !cast && !pane && !only;
+  // (Quality.carWear 0, Low: nothing of dust or age, but a burnt-out car is no colour it was: one fetch a corner of the game's own)
+  const ash = !!u.uWearAt && !wear && !film && !cast && !pane && !only;
   mat.onBeforeCompile = (sh, renderer) => {
     Object.assign(sh.uniforms, base(u, shared, { uHalf: { value: half }, uRole: vehicleRole, uLifeWarm: lifeWarm }));
     if (wheels) {
@@ -320,9 +384,13 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       renderer.initTexture(panel.table);
     }
     if (mats) sh.uniforms.uMats = vehicleMats;
-    if (lk) Object.assign(sh.uniforms, lookUniforms(lk.data), CITY_PROBE, pane ? { uGlassR: lk.glassR, uSeat: { value: lk.data.seat } } : {});
+    if (box) sh.uniforms.uBox = { value: box };
+    if (wear || charred || hurt || ash || film) Object.assign(sh.uniforms, { uWearAt: u.uWearAt ?? WEAR_STREET, uWearTry: wearTry }, worn || wiped ? { uWearTile: wearTile } : {});
+    if (lk) Object.assign(sh.uniforms, lookUniforms(lk.data), CITY_PROBE, MIRROR, pane ? { uGlassR: lk.glassR, uSeat: { value: lk.data.seat } } : {});
     if (tex) {
       sh.uniforms.uVehTex = { value: atlas };
+      if (skin) Object.assign(sh.uniforms, insideUniforms(skin));
+      if (inn) { Object.assign(sh.uniforms, insideUniforms(inn)); renderer.initTexture(inn.colour); if (inn.relief) renderer.initTexture(inn.relief); }
       renderer.initTexture(atlas);             // on the GPU with the program, at load: not on the frame the first car comes near
     }
     sh.vertexShader = sh.vertexShader
@@ -339,6 +407,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         ${mats ? `uniform highp sampler2D uMats;               // the cars' own materials (vehicleLook.ts vehicleMats)${patterns ? '\n        varying vec4 vLPat;' : ''}` : ''}
         ${lk ? `${CABIN_GLSL}\n        varying vec4 vLCoat; varying vec3 vLObj;${pane ? `\n        uniform vec4 uSeat[${N_MODEL}];` : ''}` : ''}
         ${objFrame ? 'varying vec3 vLEye; varying vec3 vLNrmM; varying vec2 vLYaw;   // for the lamps\' bowls and the materials\' textures: the eye and the normal in the model\'s frame, its turn' : ''}
+        ${inn ? insideVertPars(inn) : skin ? INSIDE_VERT_PARS : ''}${box ? `uniform vec4 uBox[${N_MODEL}];` : ''}${wear || charred || hurt || ash || film ? WEAR_PARS(worn || wiped) : ''}${charred ? '\n  varying float vBurn;' : ''}
         uniform float uHalf[${N_MODEL}];
         uniform float uRole[${N_MODEL}];  // the role each model plays (layout.ts MODELS): the far level is the role's
         uniform float uLifeWarm;     // (1 while street life loads: drawn, and nothing of it on screen: vehicleLook.ts lifeWarm)
@@ -352,7 +421,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         float lKind = mod(floor(lM.y / 8.0), 64.0), lFl = mod(lM.y, 8.0), lRole = uRole[int(lKind + 0.5)];
         // (a vehicle is drawn whole from the frame it is there: where it may appear is the simulation's care)
         vec3 lp = position, lN = safeN(normal);
-        float lTurn = 0.0;                                    // how fast its wheels turn (radians a second)${tread ? '\n        vTread = vec4(0.0); vTreadS = 0.0;' : ''}${lk ? /* glsl */ `
+        float lTurn = 0.0;${hurt ? HURT_OF : ''}                                    // how fast its wheels turn (radians a second)${tread ? '\n        vTread = vec4(0.0); vTreadS = 0.0;' : ''}${lk ? /* glsl */ `
         int lMk = int(lKind + 0.5);
         vec3 lSunM = turnY(uSun, lCs, -lSn);                  // the way to the sun in the model's frame
         ${pane ? '' : /* glsl */ `{
@@ -408,7 +477,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             // (a wheel the editor moved turns about its own centre, and steers about it: src/npc/carEdits.ts, '<id>:v')
             vec4 lWa = texelFetch(uWheelAt, ivec2(int(lAi) * 2 + (position.z > 0.0 ? 1 : 0), lMi), 0);
             if (lWa.w > 0.5) { lC = lWa.xy; lPz = lWa.z; }
-          }${tread ? `
+          }${hurt ? HURT_WHEEL : ''}${tread ? `
           // (a tyre: where on it, before it turns; the tread band its outside)
           if (mod(aPM.x, 32.0) > 4.5 && mod(aPM.x, 32.0) < 5.5) {
             vec2 lTq = lp.xy - lC;
@@ -420,6 +489,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           vec2 lQ = lp.xy - lC;
           lp.xy = lC + vec2(lQ.x * lC1 - lQ.y * lS1, lQ.x * lS1 + lQ.y * lC1);
           lN.xy = vec2(lN.x * lC1 - lN.y * lS1, lN.x * lS1 + lN.y * lC1);
+${hurt ? HURT_TURNED : ''}
           lTurn = lDs / (${STEP.toFixed(3)} * lWh.x);${tread ? '\n          vTreadS = smoothstep(8.0, 25.0, lTurn);' : ''}
           if (lAi < 0.5 && lBk.w > 1.5 && lBk.w < 2.5) {
             // (a bicycle's front wheel: turned with its fork about the head tube)
@@ -453,10 +523,12 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           // when they are lit already, the main beam: a wider bloom off the lens)
           bool flash = fract(lM.y) > 0.125;${tex ? /* glsl */ `
           vec2 lUv = aUv;
-          bool lTex = aUv.x + aUv.y > 0.0 && !(aUv.x > 0.99998 && aUv.y < 0.00025);   // (x at 1, y a slot: a material's mark, not the atlas)
+          bool lRub = aUv.y > 0.99999;   // (an edge's rubber: rubber.ts)
+          bool lTex = aUv.x + aUv.y > 0.0 && !lRub && !(aUv.x > 0.99998 && aUv.y < 0.00025)${hurt ? ' && lGone < 0.5' : ''};   // (x at 1, y a slot: a material's mark, not the atlas)
           // (the atlas's colour, under the vertex's shade; but numbers stencilled on the body (part 21, tools/npc/police.py)
           // keep the body's colour, the atlas's cell a mask of the paint laid over it)
-          bool lStencil = P > 20.5 && P < 21.5;
+          // (and Ahenfie Motors' badge, on a patch of the skin itself or on its disc: badge.ts; wasm/accra-cabin mend.rs, hang)
+          bool lBdg = aUv.x > 0.0 && aUv.x < 0.5 && aUv.y > 0.5 && aUv.y < 0.5762, lStencil = (P > 20.5 && P < 21.5) || lBdg;
           if (lTex && !lStencil) c = vec3(1.0);
           if (P > 22.5 && P < 23.5) {
             // a number plate: its tile is the first of four of its colour (two by two); which, by the vehicle
@@ -471,8 +543,9 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
               else if (lPk < ${PLATE_CD + PLATE_GV}) lUv += vec2(-0.5, -0.125);
             }
           }
-          vLUv = vec3(lUv, lTex ? (lStencil ? 2.0 : 1.0) : 0.0);` : ''}
-          float rough = 0.55, glow = 0.0, metal = 0.0;
+          vLUv = vec3(lUv, lTex ? (lStencil ? 2.0 : ${plate ? 'P > 22.5 && P < 23.5 ? 3.0 : ' : ''}1.0) : 0.0);` : ''}
+${tex ? `          if (lRub) vLUv = vec3(aUv.x, 0.0, 0.25);
+          if (lBdg) vLUv = ${plate ? 'vec3((aUv - vec2(aUv.x > 0.25 ? 0.375 : 0.125, 0.538)) / vec2(0.12, 0.036), aUv.x > 0.25 ? 2.45 : 2.4)' : 'vec3(0.0)'};\n` : ''}          float rough = 0.55, glow = 0.0, metal = 0.0;
           if (P < 0.5) rough = 0.5;
           else if (P < 1.5 || (P > 23.5 && P < 25.5)) {
             // paint; a Ghanaian taxi's four wings (part 24) are yellow; a police vehicle's paint (part 25) is its own
@@ -485,7 +558,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             // a turn signal: amber, blinking on the side the vehicle steers to (past a gentle curve's steering: the
             // record's fraction; Ghana's left is the model's -Z), each vehicle at its own phase
             float lSg = (fract(lM.z) - 0.5) * 1.4;
-            bool lOn = abs(lSg) > 0.16 && (lSg > 0.0) == (position.z < 0.0) && fract(uLifeTime * 1.45 + lKind * 0.37 + lM.x * 0.0000071) < 0.55;
+            bool lOn = abs(lSg) > 0.16 && (lSg > 0.0) == (position.z < 0.0) && fract(uLifeTime * 1.45 + lKind * 0.37 + lM.x * 0.0000071) < 0.55${hurt ? ' || flash' : ''};
             rough = 0.2; c = lensOf(c, vec3(0.85, 0.42, 0.06));
             if (lOn) { c = vec3(1.0, 0.27, 0.0); glow = 1.5; }    // (amber, not so bright it washes to white)
           }
@@ -526,10 +599,11 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             if (lOn) { c = lRed ? vec3(1.0, 0.04, 0.02) : vec3(0.04, 0.2, 1.0); glow = night ? 10.0 : 7.0; }
           }
           ${lampsOn ? /* glsl */ `// a lamp that is off: a glossy lens over a reflector, tinted by the lens (Quality.lifeLamps)
-          if (((P > 3.5 && P < 4.5) || (P > 6.5 && P < 8.5) || (P > 12.5 && P < 13.5)) && glow < 0.01) { rough = 0.1; metal = 0.8; c *= 0.8; }` : ''}
+          if (((P > 3.5 && P < 4.5) || (P > 6.5 && P < 8.5) || (P > 12.5 && P < 13.5)) && glow < 0.01) { rough = 0.36; metal = 0.85; c *= 0.5; }   // (soft: sharp, it was a flat mirror with the clouds in it once it had the street to mirror. The lens over it has the sharp picture, faint as glass has it)` : ''}
           ${wheels ? '// a wheel turning fast is a blur: its spokes run together\n          if (aPM.x > 127.5 && (P < 0.5 || (P > 1.5 && P < 2.5))) c = mix(c, vec3(0.2), smoothstep(12.0, 30.0, lTurn));' : ''}${lk ? /* glsl */ `
-          float lCoat = 0.0, lCoatR = 0.1, lFlake = 0.0, lIn = 2.0;
-          ${pane ? PANE_PARTS : LOOK_PARTS}
+          ${hurt ? 'if (lGone > 0.5) { c = vec3(0.24, 0.225, 0.21); rough = 0.44; metal = 0.9; glow = 0.0; }' : ''}
+          float lCoat = 0.0, lCoatR = 0.1, lFlake = 0.0, lIn = 2.0;${wear || charred ? WEAR_OF : ''}
+          ${pane ? PANE_PARTS : LOOK_PARTS.replace('WEAR_FINISH', wear ? 'lWb.y' : '0.0')}${inn ? insideParts(inn) : ''}
           ${mats ? /* glsl */ `${patterns ? 'vLPat = vec4(0.0);' : ''}
           if (aUv.x > 0.99998 && aUv.y < 0.00025) {
             // a surface given a material of the car's own (the editor's: tools/npc/carpack.py marks its vertices with the
@@ -545,6 +619,9 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
               vec4 lM2 = texelFetch(uMats, ivec2(lSl * 4 + 2, lMi), 0);
               vLPat = vec4(lM2.x + fract(lM2.z / 6.2832) * 0.999, lM2.y, lM2.w, lM3.x);` : ''}`}
           }` : ''}
+          ${pane ? '' : `// (the walls of a shut line, baked darker than any skin: wasm/accra-cabin mend.rs WALL. They have the next panel before them, not the sky: paint, and the black trim and rubber beside it, which shone pale under every spoiler)
+          if (${inn ? '!lInd && ' : ''}(P < 1.5 || P > 4.5) && P < 6.5 && aCol.a < 0.41) { lCoat *= 0.1; rough = metal > 0.9 ? 0.6 : 0.9; metal = metal > 0.9 ? metal : 0.0; lFlake = min(lFlake, 0.0); lIn = min(lIn, 1.55); }   // (metallic paint is metal in the shade too: matt, a silver's sills were flat blue plastic)`}
+${charred ? '          vBurn = smoothstep(0.15, 0.7, lWb.x); rough = mix(rough, 0.95, vBurn);' : ''}${!wear ? '' : pane ? PANE_WEAR_CORNER : WEAR_CORNER(worn, !!wheels)}
           vLCoat = vec4(lCoat, lCoatR, lFlake, lIn);
           vLObj = lp0;` : ''}${mats && !lk ? /* glsl */ `
           if (aUv.x > 0.99998 && aUv.y < 0.00025) {
@@ -552,49 +629,55 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             vec4 lM0 = texelFetch(uMats, ivec2(lSl * 4, lMi), 0), lM1 = texelFetch(uMats, ivec2(lSl * 4 + 1, lMi), 0);
             if (!((P > 0.5 && P < 1.5) || (P > 23.5 && P < 25.5))) c = lM0.rgb;
             rough = lM1.x; metal = lM1.y; glow = max(glow, texelFetch(uMats, ivec2(lSl * 4 + 3, lMi), 0).y);
-          }` : ''}${objFrame ? /* glsl */ `
+          }` : ''}${film ? `
+          int lMk = int(lKind + 0.5); float lCoat = 0.0, lCoatR = 0.1;${WEAR_OF}${WEAR_CORNER(false, !!wheels)}` : ''}${objFrame ? /* glsl */ `
           vLNrmM = lN; vLYaw = vec2(lCs, lSn);
           vLEye = turnY(cameraPosition - mix(lA.xyz, lB.xyz, uAlpha), lCs, -lSn);` : ''}
-          vLCol = c * mix(1.0, aCol.a, 0.6);
-          vLMat = vec3(rough, glow, metal);
+          vLCol = c * mix(1.0, ${hurt ? 'lGone > 0.5 ? 1.0 : ' : ''}aCol.a, 0.6);${inn ? INSIDE_SHADE : ''}
+          vLMat = vec3(rough, glow, metal);${ash ? WEAR_ASH : ''}
         }
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? cast === true ? FLATTEN_CLIMB : cast.flat : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide || uLifeWarm > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? cast === true ? FLATTEN_CLIMB : cast.flat : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}${lining && (inn || skin) ? INSIDE_LINED : ''}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide || uLifeWarm > 0.5' + (only ? ' || uInside[int(lKind + 0.5)].w < -0.5' : '') + ') gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');   // (an inside whose sheet has not come: none of it)
     if (cast) castFragment(sh, laying(cast));
     else {
       // the gradients are taken outside the branch (they are undefined inside one), the fetch only where there is a coordinate
       const atlasPars = (tex ? '\nuniform sampler2D uVehTex; varying vec3 vLUv;' : '') + (tread ? '\nvarying vec4 vTread; varying float vTreadS;' : '');
-      const atlasPaint = tex ? /* glsl */ `
+      const atlasPaint = (inn ? insidePaint(inn) : '') + (tex && !only ? /* glsl */ `
         {
-          vec2 lGx = dFdx(vLUv.xy), lGy = dFdy(vLUv.xy);
-          if (vLUv.z > 0.5) {
+          vec2 lGx = dFdx(vLUv.xy), lGy = dFdy(vLUv.xy);${plate ? '\n          lPlA = dFdx(vViewPosition); lPlB = dFdy(vViewPosition); lPlX = lGx; lPlY = lGy;' + badgeInk(lk.gloss >= 2 ? 9 : 0) : ''}
+          if (vLUv.z > 0.5${inn ? ' && vLUv.z < 3.5' : ''}) {
             vec3 lAt = textureGrad(uVehTex, vLUv.xy, lGx, lGy).rgb;
             // (a stencil's cell is a mask: its paint over the body's colour, shaded as the body; else the atlas's colour)
-            diffuseColor.rgb = vLUv.z > 1.5 ? mix(diffuseColor.rgb, vec3(${STENCIL_INK}), lAt.g) : diffuseColor.rgb * lAt;
+${plate ? PLATE_INK : ''}
+            diffuseColor.rgb = vLUv.z > 1.5${plate ? ' && vLUv.z < 2.5' : ''} ? mix(diffuseColor.rgb, vec3(${STENCIL_INK}), lAt.g) : diffuseColor.rgb * lAt;
           }
-        }${tread ? TREAD_FRAG : ''}` : '';
-      const liningPaint = lining ? '\n        bool lLine = vLIn > 0.5 && !gl_FrontFacing;\n        if (lLine) diffuseColor.rgb = vec3(0.022);' : '';
+        }${tread ? TREAD_FRAG : ''}` : '');
+      const liningPaint = lining ? '\n        bool lLine = vLIn > 0.5 && !gl_FrontFacing;\n        if (lLine) diffuseColor.rgb = vec3(0.022);' + (inn || skin ? INSIDE_LINING : '') : '';
       fragment(sh, atlasPars + (lk ? `${LOOK_FRAG_PARS}${pane ? '\nuniform float uGlassR;' : ''}` : '') + (objFrame ? '\nvarying vec3 vLEye; varying vec3 vLNrmM; varying vec2 vLYaw;' : '') + (bowls ? '\nuniform highp sampler2D uMats;' : '')
-        + (patterns ? `\nvarying vec4 vLPat;\n${PATTERN_GLSL}` : '') + (lining ? '\nvarying float vLIn;' : ''), atlasPaint + liningPaint);
+        + (patterns ? `\nvarying vec4 vLPat;\n${PATTERN_GLSL}` : '') + (lining ? '\nvarying float vLIn;' : '') + (worn || wiped ? WEAR_FRAG_PARS : '') + (charred ? '\nvarying float vBurn;' : '') + (inn ? insideFragPars(inn) : skin ? `\n${SKIN_PARS}` : '') + (plate ? `\nvec3 lPlA, lPlB; vec2 lPlX, lPlY;${PLATE_PARS}${BADGE_GLSL}${BADGE_ATLAS}${RUBBER_GLSL}` : ''), atlasPaint + liningPaint + (worn ? (lining ? `\n        if (!lLine) ${WEAR_PAINT.trim()}`   : WEAR_PAINT) : '') + (charred ? '\n        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.011, 0.01, 0.009) + 0.022 * diffuseColor.rgb, vBurn);' : ''));
       if (lk) {
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${flakes ? FLAKE_FRAG : ''}${bowls ? LAMP_FRAG : ''}${patterns ? MAT_FRAG : ''}`)
-          .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${COAT_FRAG}`)
-          .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${PROBE_GLSL}`)
-          .replace('#include <lights_fragment_maps>', MAPS_FRAG)
-          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${pane ? '' : CABIN_FRAG}`);
-        if (pane) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', PANE_FRAG);
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${bowls ? LAMP_FRAG : ''}${patterns ? MAT_FRAG : ''}${plate ? PLATE_FORM + BADGE_FORM + RUBBER_FORM : ''}${flakes ? FLAKE_FRAG : ''}${worn ? WEAR_FORM : ''}${inn ? INSIDE_AXES + insideForm(inn) : ''}${charred ? '\n        roughnessFactor = mix(roughnessFactor, 1.0, vBurn); metalnessFactor *= 1.0 - vBurn;' : ''}`)
+          .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${COAT_FRAG.replace('WEAR_COAT_AT', worn ? WEAR_COAT : '')}${charred ? '\n        material.specularColor *= 1.0 - 0.85 * vBurn; material.specularF90 *= 1.0 - 0.85 * vBurn;' : ''}`)
+          .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${PROBE_GLSL}\n${MIRROR_GLSL}`)
+          .replace('#include <lights_fragment_maps>', pane ? PANE_MAPS_FRAG : MAPS_FRAG)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${inn ? insideLight(inn, lining) : ''}${pane ? '' : CABIN_FRAG}`);
+        if (only && !inn?.bay) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', insideLights());
+        if (plate) sh.fragmentShader = sh.fragmentShader.replace('material.clearcoat = vLCoat.x;', 'material.clearcoat = vLCoat.x;\n          material.clearcoat *= (1.0 - bgM) * bgO;');
+        if (pane) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', PANE_FRAG.replace('PANE_WEAR_AT', wiped ? PANE_WEAR : ''));
+        if (retro) { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nrtFilm = lPlFilm;'); retroPatch(sh, SHEETING); }
       }
       if (lining) {
         sh.fragmentShader = sh.fragmentShader
           .replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = lLine ? 0.9 : vLMat.x;')
           .replace('float metalnessFactor = vLMat.z;', 'float metalnessFactor = lLine ? 0.0 : vLMat.z;')
           .replace('material.clearcoat = vLCoat.x;', 'material.clearcoat = lLine ? 0.0 : vLCoat.x;')
+          .replace('float lSk = vLCoat.w > 1.5 ? vLCoat.w - 1.0 : 1.0;', `float lSk = vLCoat.w > 1.5 ? vLCoat.w - 1.0 : 1.0;${inn || skin ? ' if (lLine && lLnK < 0.5) lSk *= 0.25;' : ''}`)
           .replace('totalEmissiveRadiance += diffuseColor.rgb * vLMat.y;', 'totalEmissiveRadiance += diffuseColor.rgb * (lLine ? 0.0 : vLMat.y);');
       }
     }
   };
-  mat.customProgramCacheKey = () => `life-veh4-${listed ? 'x' : ''}${far ? 1 : 0}-${cast ? laying(cast).id : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}`;
+  mat.customProgramCacheKey = () => `life-veh5-${listed ? 'x' : ''}${far ? 1 : 0}-${cast ? laying(cast).id : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}${plate ? 'n' : ''}${retro ? 'r' : ''}${ash ? 'z' : ''}${film ? 'd' : ''}${wear ? `w${wiped ? 3 : worn ? 2 : 1}` : ''}${charred ? 'c' : ''}${hurt ? 'h' : ''}${insideKey(inn ?? skin)}`;
   return mat;
 }
 

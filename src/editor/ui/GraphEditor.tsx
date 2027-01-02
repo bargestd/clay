@@ -940,7 +940,7 @@ function Editor({ doc }: { doc?: { front: boolean } }) {
             {...tipAttrs({ name: 'Follow the selection', hint: follow ? 'Something selected in the city shows its own graphs only' : 'Every graph is listed' })}>{follow ? <Pin size={15} /> : <PinOff size={15} />}</button>
           <button type="button" className="fr-ib" aria-label="A new graph" onClick={() => setNaming(naming === null ? '' : null)} {...tipAttrs({ name: kind ? `A new graph for “${kind}”` : 'A new graph' })}><Plus size={15} /></button>
         </> }}
-        tabs={{ details: { title: 'Details', icon: 'select', node: <Panel body items={ctlItems} /> }, nodes: { title: 'Nodes', icon: 'gx.nodes', node: <Panel body items={nodeItems} /> } }}
+        tabs={{ details: { title: 'Details', icon: 'fr.props', node: <Panel body items={ctlItems} /> }, nodes: { title: 'Nodes', icon: 'gx.nodes', node: <Panel body items={nodeItems} /> } }}
         view={
           <main className="viewport-host">
             {stage}

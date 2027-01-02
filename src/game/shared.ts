@@ -26,6 +26,8 @@ export const IN = {
   shade: 19, sunX: 20, sunY: 21, sunZ: 22,
   /** the hands' own buttons (HAND, bits of their own: these cross as floats, and BTN has filled what one holds exactly) */
   hands: 23, handsPressed: 24,
+  /** how hard it rains (0 .. 1): it runs the dust off the vehicles (wasm/accra-phys health.rs) */
+  rain: 25,
 } as const;
 
 /** buttons (bits of IN.held and IN.pressed) */
@@ -41,6 +43,8 @@ export const BTN = {
   spawnQuad: 32768, spawnSki: 65536, spawnPaddle: 131072, spawnCanoe: 262144, spawnBoat: 524288,
   /** the fishing rod (wasm/accra-phys rod.rs): held it winds up and let go it casts, held again it reels; taken out, put away */
   cast: 1 << 20, rod: 1 << 21,
+  /** on foot, the bonnet or the boot they stand before opened, or shut (wasm/accra-phys lids.rs) */
+  lid: 1 << 22,
 } as const;
 
 /** the hands' buttons (bits of IN.hands and IN.handsPressed; wasm/accra-phys hands.rs H_): strike, fire or press; guard, aim or put the phone to the ear;
@@ -48,7 +52,7 @@ export const BTN = {
 export const HAND = { hit: 1, guard: 2, kick: 4, next: 8, back: 16, phone: 32, side: 64 } as const;
 
 /** snapshot: floats */
-export const SNAP_LEN = 5056;
+export const SNAP_LEN = 5488;
 export const S = {
   time: 0, ox: 1, oy: 2, mode: 3, cam: 4, speed: 12, rpm: 13, gear: 14, nVeh: 15, nChr: 16, nBox: 17, nEv: 18,
   chunks: 19, bodies: 20, colliders: 21, focusX: 22, focusZ: 23, focusVx: 24, focusVz: 25,
@@ -73,6 +77,12 @@ export const S = {
   breath: 39,
   /** how closed the player's left hand is, and their right (0 .. 1, two numbers: wasm/accra-phys grip.rs) */
   grips: 40,
+  /** 1: the camera is at the driver's own eyes (wasm/accra-phys camera.rs; the camera button, C: the driver's eyes, from behind, cinematic) */
+  eyes: 42,
+  /** the redline of what the player drives (rpm; 0: no engine with one) */
+  redline: 43, helm: 44,
+  /** the view asked for at the wheel (0 from behind, 1 the driver's eyes, 2 cinematic), and a count of the camera's cuts */
+  view: 45, cut: 46,
 } as const;
 /** a vehicle's record: place, turn (x, y, z, w), model (vehicles.json), flags (1 brake lights, 2 reverse, 4 the
  *  player's, 8 lamps on, 16 an okada someone rides: its model's own rider shows), steering (rad), the front and rear wheels' turn (rad), the four wheels' centres' height in the model, speed
@@ -124,6 +134,24 @@ export const H = { item: 0, want: 1, out: 2, at: 3, turn: 6, aim: 10, rounds: 11
 export const HELD = { none: 0, phone: 1, wood: 2, baton: 3, pistol: 4, rifle: 5 } as const;
 /** what happens with them (event 23, wasm/accra-phys hands.rs) */
 export const HANDS_EV = { out: 1, shot: 2, into: 3, blow: 4, swing: 5, empty: 6, loads: 7, tap: 8 } as const;
+/** each vehicle's lids by its slot (wasm/accra-phys layout.rs LIDS_OFF): how far its bonnet is open, and its boot (0 .. 1); its outside mirrors gone (1 left, 2 right) */
+export const LIDS_OFF = 5056, LIDS_REC = 3;
+/** each vehicle's condition by its slot (wasm/accra-phys layout.rs HEALTH_OFF, health.rs; what each number means: docs/game/vehicle-life.md): `wheels` three bits a
+ *  wheel (1 flat, 2 bent, 4 gone), `off` its lids gone (1 bonnet, 2 boot), `paint` a respray packed as V.paint (0: as it came), `fuse` the seconds to its explosion (-1: none) */
+export const HEALTH_OFF = 5104, HEALTH_REC = 24;
+export const HL = { body: 0, engine: 1, fuel: 2, tank: 3, fire: 4, burnt: 5, smoke: 6, alarm: 7, wheels: 8, off: 9, dirt: 10, mud: 11, age: 12, rust: 13, paint: 14, finish: 15,
+  fumes: 16, fuse: 17, bend: 18, grind: 22, km: 23 } as const;
+export const FINISH = { own: 0, solid: 1, metallic: 2, pearl: 3, matt: 4 } as const;
+/** a wheel's bits in HL.wheels, three a wheel (0 front left, 1 front right, 2 rear left, 3 rear right; a motorbike's 0 front, 1 rear) */
+export const WHEEL = { flat: 1, bent: 2, gone: 4 } as const;
+/** the loose bodies' kinds that are parts of a vehicle (a box record's kind, wasm/accra-phys props.rs KIND_): their size is the vehicle's slot, their variant its model, their
+ *  `more` which mirror (0 left, 1 right), which wheel (as WHEEL has them), which lid (0 the bonnet, 1 the boot) */
+export const LOOSE = { mirror: 5, wheel: 6, lid: 7 } as const;
+/** what may be done to a vehicle (wasm/accra-phys health.rs SERVICES, in this order), with its numbers: `fuel` (litres to add), `repair`, `wash`, `tyres`, `paint` (the packed colour, the
+ *  finish), `age` (0 .. 1), `hurt` (off its engine and body), `blow` (up), `wheel` (which; 1 burst, 2 bent, 3 off), `fire` (seconds of fuse, 0 its own), `alarm` (seconds until it goes), `lock`
+ *  (its key turned: a ringing alarm stops), `dirt` (0 .. 1; of it mud), `lid` (0 the bonnet, 1 the boot, torn off) */
+export const SERVICE = { fuel: 0, repair: 1, wash: 2, tyres: 3, paint: 4, age: 5, hurt: 6, blow: 7, wheel: 8, fire: 9, alarm: 10, lock: 11, dirt: 12, lid: 13 } as const;
+export type Service = keyof typeof SERVICE;
 export const ROD = { away: 0, idle: 1, wind: 2, cast: 3, fly: 4, wait: 5, nibble: 6, take: 7, play: 8, land: 9, show: 10 } as const;
 
 /** the control block (Int32): which slot was written last and each slot's sequence (odd while it is being written),
@@ -233,6 +261,8 @@ export type GameRequest =
   | { type: 'rodFish'; kind: number; long: number; kg: number; wait: number }
   /** what is to be in the player's hands (HELD), and a phone how and in which hand */
   | { type: 'hands'; item: number; mode: number; side: number }
+  /** something done to a vehicle of the game's (docs/game/vehicle-life.md): at a filling station, a workshop, a spray shop, or by a test */
+  | { type: 'service'; slot: number; what: Service; value?: number; value2?: number }
   | { type: 'stop' }
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg
@@ -287,6 +317,18 @@ export type GameResponse =
   | { type: 'blood'; x: number; y: number; z: number; amount: number; dead: boolean }
   /** someone got into a vehicle or out of it: its driver's door opens and shuts (src/game/draw.ts panels) */
   /** a vehicle knocked hard (three.js axes, the velocity's change, m/s): a bumper's half there drops (src/game/draw.ts) */
+  /** an outside mirror broken off a vehicle: which side (0 left, 1 right), where */
+  | { type: 'mirror'; slot: number; side: number; x: number; y: number; z: number }
+  /** a vehicle's life (docs/game/vehicle-life.md, wasm/accra-phys health.rs), places in three.js axes: it blew up (`strength` 1 a car's, `fuel` what its tank had left, `chain` how many before
+   *  it set it off); a wheel burst (1), bent (2) or came off (3); a lid tore off; an alarm goes (`slot` -1: a parked car of the street's) for `secs`, a horn (0) or a siren (1); it caught fire;
+   *  bare metal on the road (`dx`, `dz` the way it goes, `hard` 0 .. 1), some ten a second while it slides */
+  // (`walls`: what stands near it, for the soot: eight times how far or -1 and its way out nx, nz, way i being i eighths of a turn from east towards south)
+  | { type: 'blast'; slot: number; x: number; y: number; z: number; strength: number; fuel: number; chain: number; walls: Float32Array }
+  | { type: 'wheel'; slot: number; wheel: number; what: number; x: number; y: number; z: number }
+  | { type: 'lidOff'; slot: number; lid: number; x: number; y: number; z: number }
+  | { type: 'alarm'; slot: number; x: number; y: number; z: number; secs: number; kind: number }
+  | { type: 'caught'; slot: number; x: number; y: number; z: number }
+  | { type: 'spark'; slot: number; x: number; y: number; z: number; dx: number; dz: number; hard: number }
   | { type: 'knock'; slot: number; x: number; y: number; z: number; dv: number }
   | PgResponse
   | KitResponse

@@ -295,3 +295,6 @@ export type SimResponse =
   | { type: 'pathsLines'; id: number; lines: Float32Array; ms: number }
   | { type: 'pathsEdit'; id: number; out: Float32Array; ms: number; rustMs: number }
   | { type: 'error'; message: string };
+
+/** the share of private vehicles with a diplomat's plate and with the government's (Kobina, 7 Nov 2026: rare), by their colour's number (materials.ts; src/game/draw.ts keeps a vehicle's through a respray) */
+export const PLATE_CD = 0.012, PLATE_GV = 0.025;

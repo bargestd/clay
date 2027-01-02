@@ -1,6 +1,78 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class Blaze {
+    free(): void;
+    [Symbol.dispose](): void;
+    ask_ptr(): number;
+    bit_ptr(): number;
+    /**
+     * an explosion at (x, height, z): `strength` 1 is a car's tank. `slot`: whose, -1 none
+     */
+    blast(x: number, y: number, z: number, strength: number, slot: number): void;
+    car_ptr(): number;
+    /**
+     * petrol alight on the ground, or something small burning by itself: how wide (m), how long (s)
+     */
+    catch(x: number, y: number, z: number, wide: number, secs: number): void;
+    /**
+     * everything gone, and the dice thrown from `seed` on (a scrub back in the playground)
+     */
+    clear(seed: number): void;
+    cloth_ptr(): number;
+    /**
+     * the marks as cloths over the ground (`CLOTH` x `CLOTH` points each), made from now on
+     */
+    cloths(): void;
+    /**
+     * the eye: place, ahead, right, up (3 each), half the view's width and height (tangents), the sun's way (3), the wind (2), how much a flame's light counts beside the day's (1: night)
+     */
+    eye_ptr(): number;
+    /**
+     * the ground's height where there is no terrain (the playground)
+     */
+    flat(h: number): void;
+    /**
+     * a vehicle that no longer smokes
+     */
+    forget(slot: number): void;
+    light_ptr(): number;
+    /**
+     * a mark laid by hand: on the ground (`wall` 0), or on a wall whose way out is (nx, nz)
+     */
+    mark(x: number, y: number, z: number, reach: number, strength: number, nx: number, nz: number): void;
+    mark_ptr(): number;
+    /**
+     * room for so many puffs, sparks, broken pieces and marks on the ground
+     */
+    constructor(puffs: number, sparks: number, bits: number, marks: number);
+    on(t: GroundTerrain): void;
+    out_ptr(): number;
+    puff_ptr(): number;
+    puff_room(): number;
+    /**
+     * what the books' frames show: for each book its frames' times, how wide each is (m) and how far its middle has risen
+     */
+    set_books(b: Float32Array): void;
+    /**
+     * bare metal on the road: where, which way it goes (m/s), how hard (0 .. 1)
+     */
+    spark(x: number, y: number, z: number, vx: number, vz: number, hard: number): void;
+    spark_ptr(): number;
+    /**
+     * a frame: everything moved on by `dt`, and the lists for the page written
+     */
+    step(dt: number): void;
+    /**
+     * what the page found of the lamps' light at the puffs asked about
+     */
+    told(a: number, b: number): void;
+    /**
+     * a vehicle as this snapshot has it: what the page wrote at `car_ptr`
+     */
+    vehicle(slot: number): void;
+}
+
 export class Flagmen {
     free(): void;
     [Symbol.dispose](): void;
@@ -690,6 +762,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_blaze_free: (a: number, b: number) => void;
     readonly __wbg_flagmen_free: (a: number, b: number) => void;
     readonly __wbg_groundbed_free: (a: number, b: number) => void;
     readonly __wbg_groundkit_free: (a: number, b: number) => void;
@@ -707,6 +780,31 @@ export interface InitOutput {
     readonly __wbg_trackpiece_free: (a: number, b: number) => void;
     readonly __wbg_tyres_free: (a: number, b: number) => void;
     readonly __wbg_waterseen_free: (a: number, b: number) => void;
+    readonly blaze_ask_ptr: (a: number) => number;
+    readonly blaze_bit_ptr: (a: number) => number;
+    readonly blaze_blast: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly blaze_car_ptr: (a: number) => number;
+    readonly blaze_catch: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly blaze_clear: (a: number, b: number) => void;
+    readonly blaze_cloth_ptr: (a: number) => number;
+    readonly blaze_cloths: (a: number) => void;
+    readonly blaze_eye_ptr: (a: number) => number;
+    readonly blaze_flat: (a: number, b: number) => void;
+    readonly blaze_forget: (a: number, b: number) => void;
+    readonly blaze_light_ptr: (a: number) => number;
+    readonly blaze_mark: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly blaze_mark_ptr: (a: number) => number;
+    readonly blaze_new: (a: number, b: number, c: number, d: number) => number;
+    readonly blaze_on: (a: number, b: number) => void;
+    readonly blaze_out_ptr: (a: number) => number;
+    readonly blaze_puff_ptr: (a: number) => number;
+    readonly blaze_puff_room: (a: number) => number;
+    readonly blaze_set_books: (a: number, b: number, c: number) => void;
+    readonly blaze_spark: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly blaze_spark_ptr: (a: number) => number;
+    readonly blaze_step: (a: number, b: number) => void;
+    readonly blaze_told: (a: number, b: number, c: number) => void;
+    readonly blaze_vehicle: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly coast_distance: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly flag_corners: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];

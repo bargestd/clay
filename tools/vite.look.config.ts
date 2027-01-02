@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, mergeConfig, type Plugin } from 'vite';
 import base from '../vite.config.ts';
+import { carNumbers } from './vite.cars';
 
 const shotDir = process.env.SHOT_DIR || new URL('../docs/screens/look', import.meta.url).pathname;
 const shots: Plugin = {
@@ -29,8 +30,8 @@ const shots: Plugin = {
 // (the project config may be a function of the command: it is called with this one's env before merging)
 export default defineConfig((env) => mergeConfig(typeof base === "function" ? base(env) : base, {
   root: new URL('..', import.meta.url).pathname,
-  cacheDir: 'node_modules/.vite-look',
+  cacheDir: `node_modules/.vite-look${process.env.LOOK_CACHE ?? ''}`, // (two of these servers at once each need their own: one rebuilding it leaves the other's page with dead links)
   server: { hmr: false },
-  plugins: [shots],
+  plugins: [shots, carNumbers(new URL('..', import.meta.url).pathname.replace(/\/$/, ''))],
   optimizeDeps: { include: ['three', 'postprocessing', 'n8ao', 'earcut', 'react', 'react-dom/client', 'react/jsx-runtime', 'zustand', 'zustand/react/shallow', 'lucide-react'] },
 }));

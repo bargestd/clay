@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Car paint and reflections</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#191919;color:#e6e6e6;font:15px/1.55 Inter,system-ui,sans-serif;overflow-wrap:break-word}
+main{max-width:1160px;margin:auto;padding:48px 24px 80px}h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:22px;margin:56px 0 10px}
+p{max-width:72ch;margin:0 0 12px;color:#bdbdbd}a{color:#f0914a}
+button{font:500 13px Inter,system-ui,sans-serif;color:#e6e6e6;background:#2f2f2f;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;text-align:left}button:hover{background:#3a3a3a}
+button[aria-pressed=true],.go{background:#ececec;color:#191919}button[aria-pressed=true]:hover,.go:hover{background:#fff}:focus-visible{outline:2px solid #f06808;outline-offset:2px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+details{border-top:1px solid #303030}summary{cursor:pointer;padding:12px 0;list-style:none}summary::-webkit-details-marker{display:none}
+summary:hover b{color:#fff}.row{display:grid;grid-template-columns:28px minmax(0,1fr) 56px;gap:12px;align-items:baseline}.row b{font-weight:500}.row span{font-size:13px;color:#9a9a9a}
+.in{padding:0 0 16px 40px}.in p,.in li{font-size:14px}ul{margin:0 0 12px;padding-left:18px;color:#bdbdbd;max-width:72ch}li{margin:0 0 6px}
+code,pre{font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#d8d8d8}code{overflow-wrap:anywhere}pre{background:#202020;border-radius:8px;padding:14px;overflow:auto;margin:0 0 14px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0 16px}th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-top:1px solid #303030;color:#bdbdbd}th{color:#9a9a9a;font-weight:500;font-size:13px}td:first-child{color:#e6e6e6}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin:14px 0}figure{margin:0}img{width:100%;border-radius:8px;display:block}figcaption{font-size:13px;color:#9a9a9a;margin-top:6px}
+#live{aspect-ratio:16/10;width:100%;border:0;border-radius:10px;background:#1c1c1c;display:block}
+.q{border-top:1px solid #303030;padding:16px 0}.q b{display:block;margin-bottom:2px}.q p{font-size:14px;margin-bottom:10px}.q div{display:flex;flex-wrap:wrap;gap:8px}
+#out{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#bdbdbd;margin:12px 0}
+@media(max-width:560px){main{padding:32px 16px 60px}h1{font-size:28px}.in{padding-left:0}#live{aspect-ratio:auto;height:560px}}
+
+.t{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:14px 0}.t div{background:#222;border-radius:8px;padding:14px}.t b{display:block;font-weight:500}.t span{font-size:13px;color:#9a9a9a}.t div[data-on="1"]{background:#ececec}.t div[data-on="1"] b{color:#191919}.t div[data-on="1"] span{color:#555}
+
+.cmp{position:relative;border-radius:10px;overflow:hidden;background:#222;touch-action:pan-y;cursor:ew-resize;aspect-ratio:1100/619;max-width:980px}.cmp img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;object-fit:cover}.cmp img+img{clip-path:inset(0 0 0 var(--at,50%))}
+.cmp i{position:absolute;top:0;bottom:0;left:var(--at,50%);width:2px;background:#fff;margin-left:-1px}.cmp span{position:absolute;top:10px;font-size:13px;background:rgba(20,20,20,.72);padding:3px 8px;border-radius:5px}.cmp span:first-of-type{left:10px}.cmp span:last-of-type{right:10px}
+input[type=range]{width:min(100%,420px);accent-color:#f06808}.cmp+input{margin-top:10px;width:100%;max-width:980px;display:block}label{font-size:14px;color:#bdbdbd;display:block;margin:10px 0 4px}canvas{width:100%;max-width:980px;border-radius:10px;display:block;background:#222}
+</style></head><body><main>
+<h1>Car paint and reflections</h1>
+<p>Why our cars looked like plastic, what real paint and other games do, and what has changed in the game. 1 Jan 2027. Everything under "What changed" is built and is in the pictures below.</p>
+<h2>Before and now</h2>
+<p>The same car, place and hour in the game, on High. Drag across the picture.</p>
+<div class="bar" id="hues"></div><div class="cmp" id="cmp"><img id="was" alt="Before"><img id="now" alt="Now"><i></i><span>Before</span><span>Now</span></div><input type="range" id="at" min="0" max="100" value="50" aria-label="How much of the picture is the old one">
+<h2>What was wrong</h2><div id="wrong"></div>
+<h2>Try it: how much a panel mirrors</h2>
+<p>Varnish mirrors little when you look straight at it and a lot when you look along it. This is why a door shows its colour while the bonnet shows the sky.</p>
+<label for="ang">Angle you look from: <b id="angv"></b></label><input type="range" id="ang" min="0" max="88" value="60">
+<label for="dust">Dust on it: <b id="dustv"></b></label><input type="range" id="dust" min="0" max="100" value="0">
+<canvas id="cv" width="1960" height="420" role="img" aria-label="A painted panel, half under sky and half under a wall"></canvas>
+<p style="margin-top:12px">The real thing, on any of our vehicles, with colour, finish, dust, mud, age, rust and burning: <a href="http://localhost:5421/playground/interiors.html?car=lp-bmw-4-series">open the playground</a>, section "Paint and wear". "Stripes" there shows how even a body is.</p>
+<h2>What was found</h2><div id="finds"></div>
+<h2>What changed</h2><div id="decs"></div>
+<h2>What it costs</h2><div id="cost"></div>
+<h2>Still not right</h2>
+<ul><li>Cars do not mirror other cars. Each mirrors the street, the buildings and the sky round the player.</li><li>The mirrored street is renewed each time you have gone 4 m, so at speed it changes in small steps.</li><li>Sun glints do not glow by day. That glow runs at night only.</li></ul>
+<h2>Your calls</h2>
+<div id="qs"></div><div class="bar"><button class="go" id="rec">Take every recommendation</button><button class="go" id="copy">Copy my answers</button></div><div id="out" role="status"></div>
+</main><script>
+const a=(t,u)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`,$=i=>document.getElementById(i);
+const WRONG=[
+["Silver was white","metal was only half there",["Metallic paint was 55% metal and 45% matt colour. That matt part is what a white wall is."]],
+["Black was grey","a second shine under the varnish",["The colour layer kept its own wide white shine below the varnish. Under real varnish it is nearly gone.","The mirrored sky was also brightened 2.8 times, so it lay over dark cars like milk."]],
+["Reflections broke up on the panels","uneven shading",["The low-poly bodies had shading that jumped from triangle to triangle. Mirrored stripes show it at once."]],
+["Cars mirrored light where their own shadow lies","they seemed to float",["A door's lower half mirrors the ground beside the car, which the car itself shades. It was as bright as open ground."]]];
+const FINDS=[
+["Paint is two things",`<p>A clear varnish that is a sharp but weak mirror, over a colour. Varnish gives back 4% face-on and about 25% at 75°. The colour is a dull pigment, or small metal plates: ${a('about 16 micrometres across, lying nearly flat','https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=860366')}.</p>`],
+["Other engines remove the second shine",`<p>${a('Filament','https://google.github.io/filament/Filament.md.html')} takes it away under varnish. three.js, which we use, does not.</p>`],
+["Games use full metal for metallic paint",`<p>${a('BeamNG','https://documentation.beamng.com/modding/materials/vehicle/typicalmaterials/')} has metal at 1 with varnish at 1. ${a("three.js's own car",'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/webgl_materials_car.html')} is the same.</p>`],
+["A small live picture of the street is normal",`<p>GTA V's cars mirror ${a('one 128-pixel cube, drawn live, with no cars in it','https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/')}. Ours is 256 on High and 384 on Ultra.</p>`],
+["Dust takes the shine first",`<p>It lies on top of the varnish. It hides most where you look along the panel, which is where the mirror was strongest. So a dusty bonnet goes flat before a dusty door loses its colour.</p>`]];
+const DECS=[
+["Metallic is metal","<p>96% metal under varnish. Silver and grey are always metallic. Turned down: a brighter silver colour, which only made it whiter.</p>"],
+["One shine, not two","<p>The colour layer's own shine goes as the varnish covers it. The mirrored sky is brightened less, and only in sharp reflections.</p>"],
+["Even bodies",`<p>The shading of all 37 vehicles was worked out again in Rust when they are packed. No triangle was added. Turned down: more triangles.</p><div class="pics"><figure><img src="img/zwas_vw.jpg" alt="Stripes on the old body"><figcaption>Before: stripes kink</figcaption></figure><figure><img src="img/znow_vw.jpg" alt="Stripes on the new body"><figcaption>Now: they run on</figcaption></figure></div>`],
+["The car shades its own reflection","<p>What a door mirrors of the ground close by is darkened by how near the car it is.</p>"],
+["Lamps are lenses","<p>Sharp mirrors before. Now a soft reflector under clear plastic.</p>"],
+["Four finishes","<p>Solid, metallic, pearl and matt. The respray workshops use them.</p>"],
+["Dirt, age, rust and burning in the same paint","<p>One small pattern made in Rust, read only where there is something to show. Turned down: a set of dirt pictures for each car, which costs memory for every model.</p>"]];
+const COST=/*COST*/{note:'Time a frame takes, with the finish and without it, in turns on one machine (Apple M3 Pro, 1920 x 1080, 1 Jan 2027). Differences under half a millisecond are noise.',head:['Where','Preset','With','Without','Cost'],rows:[['A street in traffic (finish, dirt, fire and workshops together)','High','12.5 ms','12.5 ms','none to measure'],['The same','Ultra','17.4 ms','17.1 ms','0.3 ms, within the noise'],['The same','Medium','4.5 ms','4.5 ms','none to measure'],['Five cars filling the picture, the finish','High','10.6 ms','9.2 ms','1.4 ms'],['Five cars filling the picture, the finish','Ultra','14.8 ms','13.6 ms','1.2 ms'],['Dust, rust and scratches on those five','High','10.7 ms','10.2 ms','0.4 ms'],['Dust, rust and scratches on those five','Ultra','14.8 ms','14.4 ms','0.4 ms']]}/*END*/;
+const CALLS=[
+["How dirty is ordinary traffic?","Each street car has its own age and dust, from its number.",["As it is now","Cleaner","Dirtier"]],
+["How many private cars are metallic?","Silver and grey always are.",["About half, as now","Most of them","Fewer, more plain colours"]],
+["Should sun glints glow by day?","A small glow on chrome and paint. It adds a pass over the whole picture.",["On High and Ultra, if it fits","Ultra only","No"]],
+["Should your car mirror the cars next to it?","The change most seen in ray-traced racing games. Ours would be rough boxes, two or three near cars.",["Not now","Try it on Ultra","Try it on High and Ultra"]],
+["Orange peel, the slight waviness of real varnish?","Seen only from arm's length.",["Leave it out","Add it near by"]]];
+const row=(l,s)=>l.map((w,i)=>`<details${i||!s?'':' open'}><summary class="row"><span>${i+1}</span><b>${w[0]}</b><span></span></summary><div class="in">${w[1]}</div></details>`).join('');
+$('wrong').innerHTML=row(WRONG.map(w=>[w[0]+': '+w[1],`<ul>${w[2].map(x=>`<li>${x}</li>`).join('')}</ul>`]),1);$('finds').innerHTML=row(FINDS,1);$('decs').innerHTML=row(DECS,1);
+$('cost').innerHTML=COST?`<p>${COST.note}</p><div class="wrap"><table><tr>${COST.head.map(h=>`<th>${h}</th>`).join('')}</tr>${COST.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p>Not timed yet: the machine was busy with other work.</p>';
+const H=[['Red','red'],['Black','black'],['White','white'],['Silver','silver']],V=[['Front','f'],['Side','s']];let hue='silver',vw='f';
+function pic(){$('was').src=`img/was_${hue}_${vw}.jpg`;$('now').src=`img/now_${hue}_${vw}.jpg`;$('hues').innerHTML=H.map(([n,h])=>`<button data-h="${h}" aria-pressed="${h===hue}">${n}</button>`).join('')+'<span style="width:12px"></span>'+V.map(([n,v])=>`<button data-v="${v}" aria-pressed="${v===vw}">${n}</button>`).join('')}
+$('hues').onclick=e=>{const b=e.target.closest('button');if(!b)return;hue=b.dataset.h??hue;vw=b.dataset.v??vw;pic()};pic();
+const set=x=>{$('cmp').style.setProperty('--at',x+'%');$('at').value=x};$('at').oninput=e=>set(e.target.value);const mv=e=>{const r=$('cmp').getBoundingClientRect();set(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)))};$('cmp').onpointerdown=e=>{$('cmp').setPointerCapture(e.pointerId);mv(e)};$('cmp').onpointermove=e=>{if(e.buttons)mv(e)};
+function panel(){const g=$('cv').getContext('2d'),W=1960,h=420,t=$('ang').value*Math.PI/180,d=$('dust').value/100,c=Math.cos(t),s=Math.sin(t)/1.5,ct=Math.sqrt(1-s*s),p=(c-1.5*ct)/(c+1.5*ct),q=(1.5*c-ct)/(1.5*c+ct),F=(p*p+q*q)/2,film=1-Math.exp(-1.25*d/Math.max(c,.14)),K=F*(1-Math.min(1,film/.6));
+$('angv').textContent=`${$('ang').value}°, it mirrors ${Math.round(K*100)}%`;$('dustv').textContent=`${$('dust').value}%`;
+const cols=[['Black',[.006,.006,.007]],['Red',[.35,.02,.015]],['White',[.78,.78,.76]]],sky=[1.5,2,2.7],cloud=[4.6,4.6,4.5],wall=[.5,.42,.33],dust=[.42,.33,.215],o=x=>Math.round(255*Math.pow(x/(1+x*.35),1/2.2));
+cols.forEach(([n,b],k)=>{const x0=k*W/3+6,w=W/3-12;for(let y=0;y<h;y+=3){const v=y/h,up=v<.58,m=up?cloud.map((q,i)=>{const z=Math.max(0,Math.sin(v*19+Math.sin(v*7)*2))**2;return q*z+sky[i]*(1-z)}):wall;const e=m.map((q,i)=>Math.min(1,0)+((b[i]*(1-film)+dust[i]*film)*(1-K)*1.0+q*K));g.fillStyle=`rgb(${e.map(o).join(',')})`;g.fillRect(x0,y,w,3)}g.fillStyle='#fff';g.font='500 26px Inter,system-ui,sans-serif';g.fillText(n,x0+18,h-20)})}
+$('ang').oninput=$('dust').oninput=panel;panel();
+const A=CALLS.map(()=>-1);const text=()=>CALLS.map((c,i)=>`${i+1}. ${c[0]} ${A[i]<0?'(not answered)':c[2][A[i]]}`).join('\n');
+function calls(){$('qs').innerHTML=CALLS.map((c,i)=>`<div class="q"><b>${i+1}. ${c[0]}</b><p>${c[1]}</p><div>${c[2].map((o,k)=>`<button data-q="${i}" data-o="${k}" aria-pressed="${A[i]===k}">${o}${k?'':' (recommended)'}</button>`).join('')}</div></div>`).join('')}
+$('qs').onclick=e=>{const b=e.target.closest('button');if(!b)return;A[+b.dataset.q]=+b.dataset.o;calls();$('out').textContent=text()};calls();
+$('rec').onclick=()=>{A.fill(0);calls();$('out').textContent=text()};$('copy').onclick=async()=>{$('out').textContent=text();try{await navigator.clipboard.writeText('Car paint, my answers:\n'+text());$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text below'}};
+</script></body></html>

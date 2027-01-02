@@ -13,16 +13,17 @@
 // arrive.
 import init, { MapData, Roads, Signs } from '../wasm/map/accra_map.js';
 import { fetchContainer } from '../data/container';
-import { MM, TILE, bigTileCap, tileCap, type MinimapAnswer, type MinimapInit, type MinimapRequest, type MinimapStats } from '../ui/minimapWire';
-import { SIGN } from '../services/map';
+import { LOW_FUEL, MM, TILE, WARN, bigTileCap, isWide, tileCap, type Glass, type MinimapAnswer, type MinimapInit, type MinimapRequest, type MinimapStats } from '../ui/minimapWire';
 import type { MinimapScheme } from '../ui/minimapSchemes';
+import { SIGN } from '../services/map';
+import { Meter, drawGlass, instrumentFont } from './instruments';
 import type { WorkerScope } from './protocol';
 
 const scope = self as unknown as WorkerScope & { requestAnimationFrame?: (f: (t: number) => void) => number };
 const raf: (f: (t: number) => void) => void = scope.requestAnimationFrame
   ? (f) => scope.requestAnimationFrame!(f)
   : (f) => setTimeout(() => f(performance.now()), 16);
-const post = (m: MinimapAnswer) => scope.postMessage(m);
+const post = (m: MinimapAnswer, t: Transferable[] = []) => scope.postMessage(m, t);
 
 // ---------------------------------------------------------------- the look
 // the colours are the scheme's (src/ui/minimapColours.json: the day's or the night's, sent by the page)
@@ -78,7 +79,7 @@ let running = false, dirty = true;
 let logMpp = Math.log(4), level = 3;
 /** the pose last drawn, and when */
 let dx = NaN, dy = NaN, dh = NaN, dph = NaN, dm = NaN, lastT = 0, drawnAt = 0;
-const stats: MinimapStats = { draws: 0, drawMs: 0, paints: 0, paintMs: 0, paintMax: 0, tiles: 0, cap: 0, level: 0, mpp: 0, routePts: 0, routeSeg: 0, routeOff: 0 };
+const stats: MinimapStats = { draws: 0, drawMs: 0, meters: 0, meterMs: 0, glasses: 0, glassMs: 0, paints: 0, paintMs: 0, paintMax: 0, tiles: 0, cap: 0, level: 0, mpp: 0, routePts: 0, routeSeg: 0, routeOff: 0 };
 
 /** the tiles painted, by key (level, column, row), least recently drawn first */
 const tiles = new Map<number, ImageBitmap>();
@@ -95,6 +96,14 @@ let bctx: OffscreenCanvasRenderingContext2D | null = null;
 let BW = 0, BH = 0, bRatio = 1, bigOpen = false, bigDirty = true;
 let bx = 0, by = 0, bMpp = 3, bLevel = 3;
 let bpx = NaN, bpy = NaN, bph = NaN;
+
+/** the meter (instruments.ts): its canvas and size (device pixels), its redraws a second at most, when last; the vehicle's own screens: what is on them, pixels a pixel of the
+ *  sheet, and where they are drawn */
+const meter = new Meter();
+let mcan: OffscreenCanvas | null = null, mctx: OffscreenCanvasRenderingContext2D | null = null, MW = 0, MH = 0, mHz = 30, mAt = 0, mDirty = true;
+let glass: Glass | null = null, gScale = 1, gHz = 15, gAt = 0, gcv: OffscreenCanvas | null = null, gcx: OffscreenCanvasRenderingContext2D | null = null;
+/** what the screens last showed: they rest while nothing on them has changed */
+const gWas = new Float32Array(8);
 
 /** the route: the roads (once asked for), the waypoint, the route's points (local m, x and y) and how far along it
  *  each is (m); the segment the player is on, how far along they are, how far off it, and since when (ms) */
@@ -137,6 +146,7 @@ async function load(m: MinimapInit): Promise<void> {
   lines(3, 'ae', true, true);
   md.build_index();
   map = md;
+  signsIn();
   if (scheme) colour(scheme);
   tcan = new OffscreenCanvas(TILE, TILE);
   tctx = tcan.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D;
@@ -144,12 +154,11 @@ async function load(m: MinimapInit): Promise<void> {
   gctx = gcan.getContext('2d') as OffscreenCanvasRenderingContext2D;
   tctx.lineJoin = 'round';
   dirty = true;
-  signsIn();
   post({ type: 'ready', ms: performance.now() - t0, bytes: g.bytes + ov.bytes, held: md.held_bytes(), wasm: mem.buffer.byteLength, lines: md.lines(), res });
 }
 
-/** the city's pumps, train stations and the rest into wasm, once both are here */
-function signsIn(): void { if (!signsAt) return; signs?.free(); signs = new Signs(signsAt); signsAt = null; dirty = bigDirty = true; }
+/** the city's pumps and workshops into wasm, once both are here */
+function signsIn(): void { if (!signsAt) return; signs?.free(); signs = new Signs(signsAt); signsAt = null; dirty = bigDirty = gDirty = true; }
 
 /** the roads for routes, the first time a waypoint is set: traffic.bin unpacked as it comes and fed to wasm a piece at
  *  a time until its roads are whole (the parked cars, wander points and the rest after them are never unpacked) */
@@ -189,6 +198,7 @@ function colour(s: MinimapScheme): void {
   tiles.clear();
   dirty = true;
   bigDirty = true;
+  gDirty = true;
 }
 
 /** a CSS colour at no opacity (null if the canvas does not read it as one) */
@@ -458,21 +468,6 @@ function drawPin(c: OffscreenCanvasRenderingContext2D, px: number, py: number, r
   c.fill();
 }
 
-/** the player's arrow at device pixel (px, py), turned by a (rad, clockwise from up); b device pixels a CSS pixel */
-function drawArrow(c: OffscreenCanvasRenderingContext2D, px: number, py: number, a: number, b: number): void {
-  const ca = Math.cos(a) * b, sa = Math.sin(a) * b, sc = scheme!;
-  c.setTransform(ca, sa, -sa, ca, px, py);
-  c.beginPath();
-  c.moveTo(0, -8.5); c.lineTo(6.5, 7); c.lineTo(0, 3.2); c.lineTo(-6.5, 7);
-  c.closePath();
-  c.fillStyle = sc.arrow;
-  c.fill();
-  c.lineWidth = 2;
-  c.lineJoin = 'round';
-  c.strokeStyle = sc.arrowEdge;
-  c.stroke();
-}
-
 // ---------------------------------------------------------------- the pumps, chargers, workshops, train stations, airport and mall
 /** their signs (src/services/map.ts SIGN): a tile of a colour with a white picture on it, in a box of 16 by 16 (the workshop's the panel's own: src/services/panel.ts, 24 by 24). Each is painted once a size and
  *  kept; the map only lays it down */
@@ -487,6 +482,12 @@ const SIGNS: { fill: string; path: string; box: number; line?: string }[] = [
 ];
 let signs: Signs | null = null, signsAt: Float32Array | null = null;
 const signCut = new Map<number, OffscreenCanvas>();
+/** which of the nearest the player needs (a bit a sign): a pump or a charger with the tank low, a workshop with a wheel gone or the engine failing. Those stay on the minimap's rim */
+let need = 0;
+function needs(p: Float32Array): number {
+  if (p[MM.kind] <= 0) return 0; const w = p[MM.warn];
+  return (p[MM.fuel] < LOW_FUEL ? (w & WARN.electric ? 1 << SIGN.charge : w & WARN.burns ? 1 << SIGN.fuel : 0) : 0) | (w & (WARN.stop | WARN.tyre) ? 1 << SIGN.shop : 0);
+}
 /** a sign's picture, `s` device pixels a side with its edge */
 function signOf(k: number, s: number): OffscreenCanvas {
   const key = k * 1024 + s; let cut = signCut.get(key); if (cut) return cut;
@@ -519,16 +520,19 @@ function drawSigns(c: OffscreenCanvasRenderingContext2D, x: number, y: number, k
   }
 }
 
-
-/** how far from the player the rim is, the way (`ux`, `uy`) on the screen: of a sheet of half sizes `hw`, `hh` with corners round by `r` (a disc: all three the same), its middle
- *  `off` below the player */
-function rimAt(ux: number, uy: number, hw: number, hh: number, r: number, off: number): number {
-  const tx = ux > 1e-6 ? hw / ux : ux < -1e-6 ? -hw / ux : Infinity, ty = uy > 1e-6 ? (off + hh) / uy : uy < -1e-6 ? (off - hh) / uy : Infinity, t = Math.min(tx, ty);
-  const qx = ux * t, qy = uy * t - off, kx = Math.abs(qx) - (hw - r), ky = Math.abs(qy) - (hh - r);
-  if (kx <= 0 || ky <= 0) return t;
-  // (in a corner: where the way meets its round)
-  const ox = Math.sign(qx) * (hw - r), oy = Math.sign(qy) * (hh - r) + off, m = ux * ox + uy * oy, d = m * m - (ox * ox + oy * oy - r * r);
-  return d > 0 ? m + Math.sqrt(d) : m;
+/** the player's arrow at device pixel (px, py), turned by a (rad, clockwise from up); b device pixels a CSS pixel */
+function drawArrow(c: OffscreenCanvasRenderingContext2D, px: number, py: number, a: number, b: number): void {
+  const ca = Math.cos(a) * b, sa = Math.sin(a) * b, sc = scheme!;
+  c.setTransform(ca, sa, -sa, ca, px, py);
+  c.beginPath();
+  c.moveTo(0, -8.5); c.lineTo(6.5, 7); c.lineTo(0, 3.2); c.lineTo(-6.5, 7);
+  c.closePath();
+  c.fillStyle = sc.arrow;
+  c.fill();
+  c.lineWidth = 2;
+  c.lineJoin = 'round';
+  c.strokeStyle = sc.arrowEdge;
+  c.stroke();
 }
 
 // ---------------------------------------------------------------- a frame
@@ -540,8 +544,15 @@ function frame(t: number): void {
   if (!map || !pose || !scheme) return;
   follow(t);
   if (bigOpen) { if (bctx && BW > 0) frameBig(); return; }
+  if (mctx && MW > 0 && pose[MM.kind] > 0 && t - mAt >= 1000 / mHz - 2) {
+    const t0 = performance.now();
+    if (meter.draw(mctx, MW, MH, pose, mDirty)) { stats.meters++; stats.meterMs += (performance.now() - t0 - stats.meterMs) * 0.1; }
+    mAt = t; mDirty = false;
+  }
+  if (glass && t - gAt >= 1000 / gHz - 2) { gAt = t; frameGlass(dt); }
   if (!ctx || W <= 0) return;
-  const p = pose, force = p[MM.force] > 0;
+  const p = pose, force = p[MM.force] > 0, now = needs(p);
+  if (now !== need) { need = now; dirty = true; }
   // the scale: closer on foot, further out with speed and height (m a CSS pixel), eased
   const target = Math.min(48, Math.max(1.1, 1.1 + p[MM.speed] * 0.045 + Math.max(0, p[MM.agl]) * 0.02));
   logMpp += (Math.log(target) - logMpp) * (1 - Math.exp(-dt * 2.5));
@@ -555,26 +566,83 @@ function frame(t: number): void {
   draw(x, y, h, ph, mpp);
 }
 
+/** the vehicle's own screens: redrawn when a number on them or the place on their map has changed, and handed to the page as a picture */
+function frameGlass(dt: number): void {
+  const p = pose!, now = [Math.round(Math.abs(p[MM.along]) * 3.6), Math.round(p[MM.revs] * 120), p[MM.gear], Math.round(p[MM.heading] * 200), Math.round(p[MM.x] * 2), Math.round(p[MM.y] * 2), Math.floor(p[MM.hour] * 60), Math.round(p[MM.toGo] / 10)];
+  let same = !gDirty && !dirty;
+  for (let k = 0; k < now.length; k++) { if (now[k] !== gWas[k]) same = false; gWas[k] = now[k]; }
+  if (same) return;
+  const t0 = performance.now(), g = glass!;
+  gMore = false;
+  // (closer than the minimap: a screen in a car shows the next turns)
+  gLog += (Math.log(Math.min(6, 0.9 + Math.abs(p[MM.along]) * 0.07)) - gLog) * (1 - Math.exp(-Math.max(dt, 1 / gHz) * 2));
+  drawGlass(gcx!, g, gScale, p, (x, y, w, h, r, b) => mapIn(gcx!, x, y, w, h, r, b, Math.exp(gLog), t0));
+  gDirty = gMore;
+  const picture = gcv!.transferToImageBitmap();
+  post({ type: 'glass', picture }, [picture]);
+  stats.glasses++; stats.glassMs += (performance.now() - t0 - stats.glassMs) * 0.1;
+}
+let gDirty = true, gMore = false, gLog = 0;
+
+/** the map in a box of somebody's screen, the way ahead up, the vehicle low in it; `b` device pixels a pixel of its own, `mpp` metres one of those */
+function mapIn(c: OffscreenCanvasRenderingContext2D, X: number, Y: number, w: number, h: number, r: number, b: number, mpp: number, t0: number): void {
+  const p = pose!, x = p[MM.x], y = p[MM.y], hd = p[MM.heading], devM = mpp / b, k = 1 / devM, cx = X + w / 2, cy = Y + h * 0.7, cs = Math.cos(hd), sn = Math.sin(hd);
+  const l = Math.max(0, Math.min(LEVELS - 1, Math.round(Math.log2(devM / 0.5)))), T = TILE * 0.5 * 2 ** l;
+  let wx = 0, ex = 0, wy = 0, ny = 0;
+  for (let q = 0; q < 4; q++) { const ax = q & 1 ? w / 2 : -w / 2, ay = q & 2 ? h * 0.3 : -h * 0.7, e = ax * cs - ay * sn, n = -ax * sn - ay * cs; wx = Math.max(wx, -e); ex = Math.max(ex, e); wy = Math.max(wy, -n); ny = Math.max(ny, n); }
+  const i0 = Math.floor((x - wx / k - X0) / T), i1 = Math.floor((x + ex / k - X0) / T), j0 = Math.floor((y - wy / k - Y0) / T), j1 = Math.floor((y + ny / k - Y0) / T);
+  cap = Math.max(cap, Math.ceil(1.25 * (i1 - i0 + 2) * (j1 - j0 + 2)));
+  if (fill(l, i0, i1, j0, j1, x, y, t0, 6)) gMore = true;
+  c.save();
+  c.beginPath(); c.roundRect(X, Y, w, h, r); c.clip();
+  c.fillStyle = voidCss; c.fillRect(X, Y, w, h);
+  c.translate(cx, cy); c.rotate(-hd); c.scale(k, k);
+  lay(c, l, i0, i1, j0, j1, x, y);
+  drawRoute(c, x, y, k, b * 0.75, cx, cy, 1);
+  drawSigns(c, x, y, k, cx, cy, cs, sn, wx, ex, wy, ny, Math.round(11 * b), b, null, 0, false, false);
+  if (dest) { const mx = (dest.x - x) * k, my = (y - dest.y) * k; drawPin(c, cx + mx * cs + my * sn, cy - mx * sn + my * cs, 5 * b, b * 0.75); }
+  drawArrow(c, cx, cy, 0, b * 0.95);
+  c.restore();
+  evict();
+}
+
+/** how far from the player the rim is, the way (`ux`, `uy`) on the screen: of a sheet of half sizes `hw`, `hh` with corners round by `r` (a disc: all three the same), its middle
+ *  `off` below the player */
+function rimAt(ux: number, uy: number, hw: number, hh: number, r: number, off: number): number {
+  const tx = ux > 1e-6 ? hw / ux : ux < -1e-6 ? -hw / ux : Infinity, ty = uy > 1e-6 ? (off + hh) / uy : uy < -1e-6 ? (off - hh) / uy : Infinity, t = Math.min(tx, ty);
+  const qx = ux * t, qy = uy * t - off, kx = Math.abs(qx) - (hw - r), ky = Math.abs(qy) - (hh - r);
+  if (kx <= 0 || ky <= 0) return t;
+  // (in a corner: where the way meets its round)
+  const ox = Math.sign(qx) * (hw - r), oy = Math.sign(qy) * (hh - r) + off, m = ux * ox + uy * oy, d = m * m - (ox * ox + oy * oy - r * r);
+  return d > 0 ? m + Math.sqrt(d) : m;
+}
+
 function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   const c = ctx!, t0 = performance.now(), devM = mpp / ratio, k = 1 / devM;
   // the level whose pixels are nearest the screen's (drawn at 0.7 to 1.4 of their size), held for a margin
   const want = Math.log2(devM / 0.5);
   if (Math.abs(want - level) > 0.65) level = Math.max(0, Math.min(LEVELS - 1, Math.round(want)));
   const T = TILE * 0.5 * 2 ** level;
-  // the disc: the player at its centre, its rim inset by the north badge's radius so the badge can sit on it
-  const b = ratio, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 8.5 * b, cs = Math.cos(h), sn = Math.sin(h);
-  // the tiles under it (its radius on the map, whichever way it is turned); the missing ones painted first, nearest
+  // on foot a disc, the player at its centre; in a vehicle a wide sheet with round corners, the player low on it so that more of the way ahead shows (Kobina, 1 Jan
+  // 2027). Its rim inset by the north badge's radius so the badge can sit on it
+  const b = ratio, wide = isWide(W, H), cx = W / 2, cy = wide ? H * 0.68 : H / 2, hw = (wide ? W : Math.min(W, H)) / 2 - 8.5 * b, hh = Math.min(W, H) / 2 - 8.5 * b, R = wide ? 15 * b : hw;
+  const cs = Math.cos(h), sn = Math.sin(h);
+  // the tiles under it (the disc's radius on the map whichever way it is turned, the sheet's corners as it is turned); the missing ones painted first, nearest
   // the centre first, within 6 ms (one at least)
-  const rm = R / k;
-  const i0 = Math.floor((x - rm - X0) / T), i1 = Math.floor((x + rm - X0) / T);
-  const j0 = Math.floor((y - rm - Y0) / T), j1 = Math.floor((y + rm - Y0) / T);
+  let wx = hw, ex = hw, wy = hw, ny0 = hw;
+  if (wide) {
+    wx = ex = wy = ny0 = 0;
+    for (let q = 0; q < 4; q++) { const ax = q & 1 ? hw : -hw, ay = H / 2 - cy + (q & 2 ? hh : -hh), e = ax * cs - ay * sn, n = -ax * sn - ay * cs; wx = Math.max(wx, -e); ex = Math.max(ex, e); wy = Math.max(wy, -n); ny0 = Math.max(ny0, n); }
+  }
+  const i0 = Math.floor((x - wx / k - X0) / T), i1 = Math.floor((x + ex / k - X0) / T);
+  const j0 = Math.floor((y - wy / k - Y0) / T), j1 = Math.floor((y + ny0 / k - Y0) / T);
   if (fill(level, i0, i1, j0, j1, x, y, t0, 6)) dirty = true;
   // the map, turned so the camera looks up the screen, inside the disc
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, W, H);
   c.save();
   c.beginPath();
-  c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.roundRect(W / 2 - hw, H / 2 - hh, hw * 2, hh * 2, R);
   c.clip();
   c.fillStyle = voidCss;
   c.fillRect(0, 0, W, H);
@@ -583,12 +651,12 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.scale(k, k);
   lay(c, level, i0, i1, j0, j1, x, y);
   drawRoute(c, x, y, k, b, cx, cy, 1);
-  drawSigns(c, x, y, k, cx, cy, cs, sn, R, R, R, R, Math.round(15 * b), b, null, 0, false, false);
+  drawSigns(c, x, y, k, cx, cy, cs, sn, wx, ex, wy, ny0, Math.round(15 * b), b, (ux, uy) => rimAt(ux, uy, hw - 9 * b, hh - 9 * b, Math.max(1, R - 9 * b), H / 2 - cy), need, false, false);
   c.restore();
   // the waypoint: where it is, or on the rim the way it lies (smaller)
   if (dest) {
-    const mx = (dest.x - x) * k, my = (y - dest.y) * k, d = Math.hypot(mx, my), lim = R - 7 * b, f = d > lim ? lim / d : 1;
-    drawPin(c, cx + (mx * cs + my * sn) * f, cy + (-mx * sn + my * cs) * f, (f < 1 ? 4.5 : 6) * b, b);
+    const mx = (dest.x - x) * k, my = (y - dest.y) * k, d = Math.hypot(mx, my), sx = mx * cs + my * sn, sy = -mx * sn + my * cs, lim = d > 0 ? rimAt(sx / d, sy / d, hw - 7 * b, hh - 7 * b, Math.max(1, R - 7 * b), H / 2 - cy) : 1, f = d > lim ? lim / d : 1;
+    drawPin(c, cx + sx * f, cy + sy * f, (f < 1 ? 4.5 : 6) * b, b);
   }
   // the player: an arrow at the centre, turned by how they face against the camera
   drawArrow(c, cx, cy, ph - h, b);
@@ -596,12 +664,12 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   // the rim
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.beginPath();
-  c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.roundRect(W / 2 - hw, H / 2 - hh, hw * 2, hh * 2, R);
   c.lineWidth = 3 * b;
   c.strokeStyle = sc.rim;
   c.stroke();
   // north: a badge on the rim where north lies
-  const nx = cx - sn * R, ny = cy - cs * R;
+  const nr = rimAt(-sn, -cs, hw, hh, R, H / 2 - cy), nx = cx - sn * nr, ny = cy - cs * nr;
   c.beginPath();
   c.arc(nx, ny, 7.5 * b, 0, Math.PI * 2);
   c.fillStyle = sc.badge;
@@ -640,14 +708,18 @@ function frameBig(): void {
   // (the route and the arrow a third larger than on the minimap: the main roads are wider here)
   const ax = BW / 2 + (x - bx) * k, ay = BH / 2 + (by - y) * k;
   drawRoute(c, bx, by, k, b, ax, ay, 1.3);
+  // (the pumps, chargers and workshops: pictures, or the pumps as dots from far out; the nearest of each larger, with how far it is, on the window's edge where it lies off it. The bar along the foot is kept clear)
   drawSigns(c, bx, by, k, BW / 2, BH / 2, 1, 0, BW / 2, BW / 2, BH / 2, BH / 2, Math.round(19 * b), b, (ux, uy) => rimAt(ux, uy, BW / 2 - 24 * b, BH / 2 - 56 * b, 1, 0), 7, bMpp >= 14, true);
   if (dest) drawPin(c, BW / 2 + (dest.x - bx) * k, BH / 2 + (by - dest.y) * k, 8 * b, b);
   drawArrow(c, ax, ay, ph, b * 1.3);
   evict();
 }
 
+/** whether anything is there to draw on */
+const wanted = (): boolean => W > 0 || bigOpen || MW > 0 || glass !== null;
+
 function wake(): void {
-  if (running || (W <= 0 && !bigOpen)) return;
+  if (running || !wanted()) return;
   running = true;
   lastT = 0;
   raf(frame);
@@ -674,7 +746,25 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
       if (!bigOpen) cap = tileCap(W, H);
       dirty = true;
       wake();
-    } else if (!bigOpen) running = false;
+    } else if (!wanted()) running = false;
+  } else if (m.type === 'meterCanvas') {
+    mcan = m.canvas;
+    mctx = mcan.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    instrumentFont(m.font).then(() => { mDirty = true; gDirty = true; }, (err: unknown) => post({ type: 'error', message: `instruments' font: ${String(err)}` }));
+  } else if (m.type === 'meter') {
+    MW = m.w; MH = m.h; mHz = m.hz; mDirty = true;
+    if (mcan && MW > 0) { mcan.width = MW; mcan.height = MH; wake(); } else if (!wanted()) running = false;
+  } else if (m.type === 'glass') {
+    glass = m.glass; gScale = m.scale; gHz = m.hz; gDirty = true; gAt = 0;
+    if (glass) {
+      // (a picture of it is taken away each time, and the canvas kept)
+      const w = Math.round(glass.w * gScale), h = Math.round(glass.h * gScale);
+      gcv ??= new OffscreenCanvas(w, h);
+      if (gcv.width !== w || gcv.height !== h) { gcv.width = w; gcv.height = h; }
+      gcx ??= gcv.getContext('2d') as OffscreenCanvasRenderingContext2D;
+      gcx.imageSmoothingQuality = 'medium';
+      wake();
+    } else if (!wanted()) running = false;
   } else if (m.type === 'scheme') {
     colour(m.scheme);
   } else if (m.type === 'route') {
@@ -682,6 +772,8 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
     rn = 0; rDrive = -1;
     if (dest) reroute(performance.now());
     dirty = true; bigDirty = true;
+  } else if (m.type === 'signs') {
+    signsAt = m.at; if (mem) signsIn();
   } else if (m.type === 'bigCanvas') {
     big = m.canvas;
     bctx = big.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D;
@@ -692,14 +784,12 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
     if (big) { big.width = Math.max(1, BW); big.height = Math.max(1, BH); }
     if (bctx) bctx.imageSmoothingQuality = 'medium';
     cap = bigOpen ? tileCap(W, H) + bigTileCap(BW, BH) : tileCap(W, H);
-    if (!bigOpen) { evict(); dirty = true; if (W <= 0) running = false; }
+    if (!bigOpen) { evict(); dirty = true; mDirty = true; gDirty = true; if (!wanted()) running = false; }
     bigDirty = true;
     wake();
   } else if (m.type === 'bigView') {
     bx = m.x; by = m.y; bMpp = m.mpp;
     bigDirty = true;
-  } else if (m.type === 'signs') {
-    signsAt = m.at; if (mem) signsIn();
   } else if (m.type === 'stats') {
     stats.tiles = tiles.size;
     stats.cap = cap;

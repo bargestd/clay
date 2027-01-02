@@ -1,0 +1,16 @@
+[package]
+name = "firebake"
+version = "0.1.0"
+edition = "2021"
+description = "Fire and smoke worked out as a fluid, offline, and kept as flipbooks (docs/research/vehicle-fire)"
+publish = false
+
+[dependencies]
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[workspace]

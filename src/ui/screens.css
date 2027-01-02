@@ -1,11 +1,12 @@
 /* The game's panels and menus (src/ui/screens.ts). Every colour and size is the theme's (src/game/screens/theme.json). */
-.gs-root { position: absolute; inset: 0; z-index: 30; display: grid; padding: var(--gs-away); pointer-events: none; font: 500 var(--gs-text)/1.35 var(--gs-font); color: var(--gs-ink); animation: gs-in .16s ease-out; }
+.gs-root { position: absolute; inset: 0; z-index: 30; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: var(--gs-away); pointer-events: none; font: 500 var(--gs-text)/1.35 var(--gs-font); color: var(--gs-ink); animation: gs-in .16s ease-out; }
 .gs-hold { pointer-events: auto; z-index: 40; background: rgb(0 0 0 / var(--gs-dim)); }
 @keyframes gs-in { from { opacity: 0; } }
 .gs-root[data-at="top left"] { place-items: start; } .gs-root[data-at="top"] { place-items: start center; } .gs-root[data-at="top right"] { place-items: start end; }
 .gs-root[data-at="left"] { place-items: center start; } .gs-root[data-at="middle"] { place-items: center; } .gs-root[data-at="right"] { place-items: center end; }
 .gs-root[data-at="bottom left"] { place-items: end start; } .gs-root[data-at="bottom"] { place-items: end center; } .gs-root[data-at="bottom right"] { place-items: end; }
 .gs-panel { display: flex; flex-direction: column; gap: 8px; max-width: 100%; max-height: 100%; }
+.gs-hold .gs-panel { overflow: auto; scrollbar-width: thin; }   /* (a menu taller than a small window scrolls: its last buttons are still reached) */
 .gs-root [hidden] { display: none !important; }
 .gs-box { display: flex; flex-direction: column; box-sizing: border-box; border-radius: var(--gs-round); max-width: 100%; }
 .gs-across { flex-direction: row; align-items: center; }

@@ -13,6 +13,7 @@
 //   wasm/accra-turf -> src/wasm/turf    the editor's grass picks: the loops behind a click on road or site grass (editor only)
 //   wasm/accra-sea -> src/wasm/sea      the sea: the wash, the waves' height, the waterline, what floats
 //   wasm/accra-shore -> src/wasm/shore  the shore: the sand patches' map (shore worker)
+//   wasm/accra-cabin -> src/wasm/cabin    the vehicles' insides, made for each body from one kit of parts and a design
 //   wasm/accra-cars -> src/wasm/cars    the street's vehicles' models as the graphics card takes them, once at load, in a worker of
 //                                       their own (src/workers/cars.worker.ts); a car at a time in the car editor
 //   wasm/accra-vis -> src/wasm/vis      occlusion: the nearest buildings rasterised small, the city's objects tested (vis worker)
@@ -75,6 +76,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   crowd: ['wasm/accra-crowd', 'src/wasm/crowd', 'accra_crowd'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
   tops: ['wasm/accra-tops', 'src/wasm/tops', 'accra_tops'], cars: ['wasm/accra-cars', 'src/wasm/cars', 'accra_cars'],
+  // the vehicles' insides: made for a body from a kit of parts and a design (src/npc/cabin.ts, docs/research/car-interiors)
+  cabin: ['wasm/accra-cabin', 'src/wasm/cabin', 'accra_cabin'],
   // the people's motions: the shared store made into the rows their shader reads (src/workers/clips.worker.ts), a pose at a
   // time for the editor; the physics and the simulation hold the same crate as a library
   clips: ['wasm/accra-clips', 'src/wasm/clips', 'accra_clips', '', 'module'],
@@ -100,6 +103,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   structs: ['wasm/accra-structs', 'src/wasm/structs', 'accra_structs'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
+  // the car radio: which song of a station is on, a file's tags, the nearest vehicle with a radio (the page: src/sound/radio)
+  radio: ['wasm/accra-radio', 'src/wasm/radio', 'accra_radio'],
   // the workshops: their models, what of them is solid, what stands near a place, a tank filling (the page: src/services)
   yard: ['wasm/accra-yard', 'src/services/wasm', 'accra_yard'],
   // the railway: the ballast's loose stones, the Pesa Link's model and how it drives (docs/research/train)

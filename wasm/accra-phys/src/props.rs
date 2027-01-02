@@ -35,11 +35,23 @@ pub const KIND_LOAD: u16 = 3;
 /// an okada rider's helmet off their head as they are thrown (traffic.rs throw_rider), its record's size the bike's slot,
 /// its variant the bike's model, its base a number of its own (src/game/draw.ts draws it with the bike model's helmet)
 pub const KIND_HELMET: u16 = 4;
+/// a vehicle's outside mirror broken off (lids.rs mirror_off): its size the vehicle's slot, its variant the model, its more the side (0 left, 1 right)
+pub const KIND_MIRROR: u16 = 5;
+/// a vehicle's wheel come off (health.rs wheel_off): its size the vehicle's slot, its variant the model, its more which wheel (0 front left, 1 front right, 2 rear left, 3
+/// rear right); its middle at the body's, its axle the body's own z, so it is drawn by the record's turn and nothing more
+pub const KIND_WHEEL: u16 = 6;
+/// a bonnet or a boot torn off (health.rs lid_off): its size the vehicle's slot, its variant the model, its more the lid (0 the bonnet, 1 the boot); the body's middle is
+/// half way from its hinge to its free edge as it is shut (lids.rs torn), and the body is turned as the vehicle was, and as far as the lid stood open
+pub const KIND_LID: u16 = 7;
 /// how fast a head load resting on its side is tipped flat (rad/s: enough to carry its middle over its edge)
 const TIP_SPIN: f32 = 6.0;
 /// no loose body turns faster than this (rad/s, two turns a second): a pole pinned against a car's nose was spun about
 /// its length at a hundred
 const MAX_SPIN: f32 = 12.0;
+/// but a wheel rolls: at 27 m/s a car's turns at 87
+const WHEEL_SPIN: f32 = 110.0;
+/// how long a wheel or a lid passes through vehicles (its own has it in its body still) and the fixed props (s)
+const APART: f32 = 0.5;
 
 /// A bus shelter's height (m), and its shape as src/render/shelters.ts models it (the road towards -z, its back
 /// panel along +z, the small side at +x, the large side's posts at -x): the back, the two ends, the seat and the roof,
@@ -126,11 +138,13 @@ pub struct Props {
     bodies: Vec<Loose>,
     next: usize,
     seed: u32,
+    /// wheels and lids among them (health.rs parts_off looks at them only while there are any)
+    pub parts: u32,
 }
 
 impl Props {
     pub fn new() -> Self {
-        Props { bodies: Vec::with_capacity(BOX_CAP), next: 0, seed: 0x9e37_79b9 }
+        Props { bodies: Vec::with_capacity(BOX_CAP), next: 0, seed: 0x9e37_79b9, parts: 0 }
     }
 
     /// The street furniture knocked loose (kind 10 and over: a pole, a street light, a signal, a sign, a palm, a kiosk),
@@ -235,16 +249,74 @@ impl Props {
         self.loose_at(ph, shape, at, rot, mass, vel, spin, kind, variant, height, more, meets & !G_PROP, meets);
     }
 
+    /// A wheel or a lid off a vehicle (KIND_WHEEL, KIND_LID): `shape` placed `local` in a body at `at` turned `rot`, which meets no fixed prop for its first moments (nor a vehicle, unless it
+    /// is `clear` of its own already), then all but people
+    #[allow(clippy::too_many_arguments)]
+    pub fn part(&mut self, ph: &mut Phys, shape: SharedShape, local: Pose, at: Vector, rot: Rotation, mass: f32, vel: Vector, spin: Vector, kind: u16, model: f32, slot: f32, which: f32, clear: bool) {
+        let meets = G_ALL & !(crate::world::G_RAGDOLL | crate::world::G_CHAR | crate::world::G_SENSOR | crate::world::G_PEDS);
+        let wheel = kind == KIND_WHEEL;
+        let body = RigidBodyBuilder::dynamic().pose(Pose::from_parts(at, rot)).linvel(vel).angvel(spin).ccd_enabled(true).angular_damping(if wheel { 0.12 } else { 0.5 }).build();
+        let h = ph.w.bodies.insert(body);
+        ph.w.colliders.insert_with_parent(
+            ColliderBuilder::new(shape).position(local).mass(mass).friction(if wheel { 0.9 } else { 0.5 }).restitution(if wheel { 0.4 } else { 0.1 })
+                .collision_groups(groups(G_DEBRIS, meets & !(G_PROP | if clear { 0 } else { crate::world::G_VEHICLE | crate::world::G_TRAFFIC }))).build(),
+            h,
+            &mut ph.w.bodies,
+        );
+        let _ = self.keep(ph, Loose { body: h, kind, size: slot, variant: model, base: 0.0, age: 0.0, more: which, ghost: meets });
+        self.parts += 1;
+    }
+    /// the vehicles' parts that lie nearly still and have not lain long (a second to twelve): their bodies, and their vehicle's slot
+    pub fn young(&self, ph: &Phys) -> impl Iterator<Item = (RigidBodyHandle, usize)> + use<> {
+        let mut out = [None; 12];
+        let lie = self.bodies.iter().filter(|l| (l.kind == KIND_WHEEL || l.kind == KIND_LID) && (0.9..12.0).contains(&l.age))
+            .filter(|l| ph.w.bodies.get(l.body).is_some_and(|b| b.linvel().length_squared() < 0.6));
+        for (o, l) in out.iter_mut().zip(lie) { *o = Some((l.body, l.size as usize)); }
+        out.into_iter().flatten()
+    }
+
+    /// everything loose within `r` of `at` thrown out and up from it by a blast, `push` m/s beside it (health.rs blast)
+    pub fn blown(&self, ph: &mut Phys, at: Vector, r: f32, push: f32) {
+        for l in self.bodies.iter().filter(|l| l.kind != 2) {
+            let Some(b) = ph.w.bodies.get_mut(l.body) else { continue };
+            let d = b.translation() - at;
+            let f = 1.0 - d.length() / r;
+            if f > 0.0 {
+                // (what is light goes further: a pole a little, a wheel a long way)
+                let v = (d.normalize_or(Vector::Y) + Vector::Y * 0.6) * (push * f * f * (60.0 / b.mass().max(1.0)).clamp(0.15, 2.0));
+                b.set_linvel(b.linvel() + v, true);
+                b.set_angvel(b.angvel() + Vector::new(v.z, 0.0, -v.x) * 0.6, true);
+            }
+        }
+    }
+
+    /// each loose body of `kind`: which part it is, and where
+    #[cfg(test)]
+    pub fn each<'a>(&'a self, ph: &'a Phys, kind: u16) -> impl Iterator<Item = (f32, Pose)> + 'a {
+        self.bodies.iter().filter(move |l| l.kind == kind).filter_map(|l| ph.w.bodies.get(l.body).map(|b| (l.more, *b.position())))
+    }
+    /// how many loose bodies of `kind` there are
+    pub fn count(&self, kind: u16) -> usize {
+        self.bodies.iter().filter(|l| l.kind == kind).count()
+    }
+    /// where the last loose body of `kind` is, and how it goes
+    pub fn last(&self, ph: &Phys, kind: u16) -> Option<(Vector, Vector)> {
+        self.bodies.iter().rev().find(|l| l.kind == kind).and_then(|l| ph.w.bodies.get(l.body)).map(|b| (b.translation(), b.linvel()))
+    }
+
     /// the furniture that has lain long enough goes
     pub fn age(&mut self, ph: &mut Phys, dt: f32) {
         let mut i = 0;
+        self.parts = 0;
         while i < self.bodies.len() {
             let l = &mut self.bodies[i];
             l.age += dt;
+            self.parts += (l.kind == KIND_WHEEL || l.kind == KIND_LID) as u32;
             if let Some(b) = ph.w.bodies.get_mut(l.body) {
                 let w = b.angvel();
-                if w.length_squared() > MAX_SPIN * MAX_SPIN {
-                    b.set_angvel(w * (MAX_SPIN / w.length()), true);
+                let most = if l.kind == KIND_WHEEL { WHEEL_SPIN } else { MAX_SPIN };
+                if w.length_squared() > most * most {
+                    b.set_angvel(w * (most / w.length()), true);
                 }
                 // a head load come to rest on its side or an edge (a basin standing like a wheel): tipped onto its top or
                 // its bottom, whichever is nearer, as its goods would take it
@@ -255,9 +327,15 @@ impl Props {
                         b.set_angvel(axis * TIP_SPIN, true);
                     }
                 }
+                // (and a bonnet on its edge: a thin plate does not stand)
+                if l.kind == KIND_LID && l.age < 15.0 && b.linvel().length_squared() < 0.1 && w.length_squared() < 0.3 {
+                    let thin = ph.w.colliders.get(b.colliders()[0]).and_then(|c| c.shape().as_cuboid()).map_or(Vector::Y, |c| if c.half_extents.x < c.half_extents.y { Vector::X } else { Vector::Y });
+                    let up = b.rotation() * thin;
+                    if up.y.abs() < 0.5 { b.set_angvel(up.cross(if up.y >= 0.0 { Vector::Y } else { -Vector::Y }).normalize_or_zero() * 3.0, true); }
+                }
             }
             // (a crash's piece clear of what it broke from: it meets the fixed props again)
-            if l.ghost != 0 && l.age > GHOST {
+            if l.ghost != 0 && l.age > if l.kind == KIND_WHEEL || l.kind == KIND_LID { APART } else { GHOST } {
                 if let Some(b) = ph.w.bodies.get(l.body) {
                     let cols: Vec<_> = b.colliders().to_vec();
                     for c in cols {
@@ -268,7 +346,7 @@ impl Props {
                 }
                 l.ghost = 0;
             }
-            if (l.kind >= 10 || l.kind == KIND_LOAD || l.kind == KIND_HELMET) && l.age > LIFE {
+            if (l.kind >= 10 || l.kind == KIND_LOAD || l.kind == KIND_HELMET || (KIND_MIRROR..=KIND_LID).contains(&l.kind)) && l.age > LIFE {
                 ph.w.remove_body(l.body);
                 self.bodies.swap_remove(i);
                 if self.next >= self.bodies.len() {

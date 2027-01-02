@@ -219,7 +219,8 @@ export class OutfitWindow {
       if (s.outfit < 0) return;
       const o = this.h.meta.outfits[s.outfit], b = this.h.meta.bodies[o.body];
       skels[k] = b.skel;
-      if (b.age === 2 && !o.police && !o.beach && !o.load) (b.female ? women : men).push(k);
+      // (`load` says an outfit may go with a load on the head, as every grown one of Adam's does: asked for here, both lists were empty and nobody was thrown off)
+      if (b.age === 2 && !o.police && !o.beach) (b.female ? women : men).push(k);
     });
     return { skels, men, women };
   }

@@ -17,7 +17,7 @@
 // Line tool (L, with SketchUp's Endpoint, Midpoint and On Edge), their rules in src/editor/carTopo.ts.
 import { Component, Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { ArrowUpFromLine, Circle, Triangle, CircleDot, CircleHelp, Eraser, FlipVertical2, Hexagon, Merge, Pencil, Plus, RectangleHorizontal, Scissors, Shapes, Square, Trash2 } from 'lucide-react';
+import { ArrowUpFromLine, Circle, Triangle, CircleDot, CircleHelp, Armchair, Eraser, FlipVertical2, Hexagon, Merge, Pencil, Plus, RectangleHorizontal, Redo2, Scissors, Shapes, Square, Trash2, Undo2 } from 'lucide-react';
 import { Matrix4, Ray, Vector3 } from 'three';
 import { useEditor } from '@sculptor/state/store';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
@@ -27,10 +27,12 @@ import { host } from '../host';
 import { useHoldGame } from '../hold';
 import { saveAll } from '../actions';
 import { Panel } from './panel/Panel';
+import { ScrubField } from './ScrubField';
+import { Strip } from '../frame/Strip';
 import { button, buttons, custom, group, note, row, section, select, slider, toggle, type Items } from './panel/items';
 import { setData, setDataStep } from './props';
 import {
-  HOME_TILT, HOME_TURN, LEVELS, LEVEL_WHERE, PARTS, PART_CLASSES, VehicleStage, defaultCarLook, packedEdits, partName, partsFrom, partsRuns, vehicleList, vehiclePictures,
+  HOME_TILT, HOME_TURN, LEVELS, LEVEL_WHERE, PARTS, PART_CLASSES, NO_WEAR, VehicleStage, defaultCarLook, packedEdits, partName, partsFrom, partsRuns, vehicleList, vehiclePictures,
   type CarEdits, type CarLook, type GizmoDone, type Snap, type VehicleInfo, type WheelRec,
 } from '../vehiclePreview';
 import { OP, PLATE_H, PLATE_W, idsAfter, idsOfRuns, opsArray, opsFrom, platesArray, platesFrom, platesFromModel, runsOf, type GeoOp, type Plate } from '../carMesh';
@@ -47,13 +49,12 @@ import {
   CARS, TAXI_ROLES, cabinKey, driverKey, finishKey, geoKey, headlightsKey, matsKey, offKey, partsKey, piecesKey, platesKey, reflectorsKey, taxiKey, useKey, weightKey, wheelMovesKey,
   wheelSecKey, wheelsKey, panelMarksKey, outlinesKey, gripsKey, hingesKey,
 } from '../../npc/carEdits';
-import { BODY_COLOUR, GRIP_MARKS, HINGES, OPEN_ALL, PANEL_KINDS, gripsNow, hingeOf, hingeWhole, hingesNow, outlinesNow, usualDeg, type Hinge } from '../carPanels';
-import type { PanelOutline } from '../../npc/assets';
+import { BODY_COLOUR, GRIP_MARKS, HINGES, MARK_KINDS, OPEN_ALL, PANEL_KINDS, gripsNow, hingeOf, hingeWhole, hingesNow, hungNow, usualDeg, type Hinge } from '../carPanels';
 import { DRIVER_CONTROLS } from '../../npc/driverPose';
 import { poseItems } from './poseItems';
 import { HEADLIGHT_FIELDS, headlightDefault } from '../../npc/headlights';
 import { LAMP_NAMES, LAMP_PARTS, reflectorSettings } from '../../npc/reflectors';
-import { addCar, editsHash, needsPack, onPacked, packBlocked, packCars, packedWith, readCatalogue, removeCar, useCatalogue, usePack, type NewCar } from '../carPack';
+import { addCar, editsHash, needsPack, onPacked, packBlocked, packCars, packedWith, previewBlocked, readCatalogue, removeCar, useCatalogue, usePack, type NewCar } from '../carPack';
 import { PickIcon } from './pickIcons';
 import { ResetIcon } from './ResetIcon';
 import { closeQuick, openQuick, quickAbove, type Quick } from './QuickMenu';
@@ -68,6 +69,7 @@ import { Palette, type PItem, type PTool } from '../frame/Toolbox';
 import { makeKit } from './dockFloat';
 import { useKeeps } from '../frame/listFind';
 import { tipAttrs } from './ToolTip';
+import INSIDES from '../../npc/cabins.json';
 import './carsLibrary.css';
 
 const root = () => `${host().dataRoot}npc/`;
@@ -78,7 +80,6 @@ registerIcon('car.mesh', drawn(DRAWN.mesh));
 registerIcon('car.through', drawn(DRAWN.seethrough));
 registerIcon('car.close', Triangle);
 registerIcon('car.parts', drawn(DRAWN.cardoor));
-registerIcon('car.outline', Hexagon);
 // (where the hands go: a hand on a steering wheel, traced from Kobina's picture: src/editor/ui/gripIcon.ts)
 registerIcon('car.grip', (p: { size?: number | string; className?: string }) => (
   <svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 24 24" fill="currentColor" stroke="none" className={p.className}>
@@ -87,6 +88,7 @@ registerIcon('car.grip', (p: { size?: number | string; className?: string }) => 
 ));
 registerIcon('car.panels', drawn(DRAWN.carpanels));
 registerIcon('car.asfound', (p: { size?: number | string; className?: string }) => <ResetIcon size={Number(p.size ?? 16)} strokeWidth={1.3} className={p.className} />);
+registerIcon('car.inside', Armchair);
 registerIcon('car.finish', drawn(DRAWN.carfinish));
 registerIcon('car.split', Scissors);
 registerIcon('car.flip', FlipVertical2);
@@ -218,7 +220,7 @@ function VehicleGroups({ selected, onPick }: { selected: number; onPick: (slot: 
   const removed = useCatalogue((s) => s.removed), busy = useCatalogue((s) => s.busy), packing = usePack((s) => s.running);
   if (failed) return <p className="veh-note">The vehicles could not be read: {failed}</p>;
   if (!list) return <p className="veh-note">Reading the vehicles…</p>;
-  const kept = list.filter((v) => keep(v.title, ROLE_TITLES[v.role]));
+  const kept = list.filter((v) => keep(`${v.title} ${v.name}`, ROLE_TITLES[v.role]));
   const roles = Object.keys(ROLE_TITLES).filter((r) => kept.some((v) => v.role === r));
   if (!kept.length) return <p className="veh-note">No vehicle matches.</p>;
   return <Panel body items={[...roles.map((r) => {
@@ -254,7 +256,7 @@ export function PackStatus() {
 
 // ---- the window: a document of the editor's frame (src/editor/frame/DocShell.tsx), a tab beside the city: the vehicles in
 // the list, what the one in hand is (or, in Edit, what its selection is and can be) over its look in the dock, the tools
-// over the picture in Edit; the paint, the lamps and the level of the picture in the options bar in View
+// over the picture in Edit; the paint and the steering in the options bar in View, the light and the level in the status bar, the lamps, the driver and the glass in Look
 const VEHICLES = 'vehicles';
 const kit = makeKit('vehicles', layoutOf([[['details'], 'details'], [['look'], 'look']]));
 export function VehiclesModal() {
@@ -270,6 +272,19 @@ export function VehiclesModal() {
   useHoldGame('vehicles', slot !== null && editing && front);
   if (slot === null || !editing) return null;
   return <Guard><Window slot={slot} front={front} shutter={shutter} /></Guard>;
+}
+
+/** on a page that shows this window alone (playground/interiors.html): undo, redo and that page's own Save (EditorHost.saveAlone) */
+function AloneBar() {
+  const past = useEditor((s) => s.past.length), next = useEditor((s) => s.future.length), dirty = useEditor((s) => s.dirty), status = useEditor((s) => s.status);
+  const [busy, setBusy] = useState(false), s = useEditor.getState();
+  return <>
+    {status && <span className="veh-said" role="status">{status}</span>}
+    <button type="button" className="fr-ib" disabled={!past} onClick={() => s.undo()} {...tipAttrs({ name: 'Undo', key: '⌘Z' })}><Undo2 size={15} /></button>
+    <button type="button" className="fr-ib" disabled={!next} onClick={() => s.redo()} {...tipAttrs({ name: 'Redo', key: '⇧⌘Z' })}><Redo2 size={15} /></button>
+    <button type="button" className={`fr-save ${dirty && !busy ? 'dirty' : ''}`} aria-disabled={busy || !dirty} onClick={() => { if (!busy && dirty) { setBusy(true); void saveAll().finally(() => setBusy(false)); } }}
+      {...tipAttrs({ name: dirty ? 'Save and cut again' : 'Saved', key: '⌘S', hint: 'The marks saved, and this car cut by them again: close the window to see it. The game has it near by after a reload' })}>{busy ? 'Cutting…' : dirty ? 'Save' : 'Saved'}</button>
+  </>;
 }
 
 /** (a fault in the window shows here and closes with it, instead of taking the editor down) */
@@ -340,8 +355,8 @@ function resetKey(key: string, label: string): void {
 
 /** a row of small buttons (the panel's own are wide and loud: these are the selection's quick verbs) */
 interface Mini { label: ReactNode; title?: string; on?: boolean; off?: boolean; onClick: (e: { ctrlKey: boolean; metaKey: boolean }) => void }
-/** a panel's name in words (src/editor/carPanels.ts PANEL_KINDS: by name or id; 0 the body) */
-const panelLabel = (k: string | number) => PANEL_KINDS.find((x) => x.name === k || x.id === k)?.label.toLowerCase() ?? 'body';
+/** a panel's name in words (src/editor/carPanels.ts MARK_KINDS: by name or id; 0 the body) */
+const panelLabel = (k: string | number) => MARK_KINDS.find((x) => x.name === k || x.id === k)?.label.toLowerCase() ?? 'body';
 /** the parts explorer shut, whole and showing everything */
 const NO_EXPLORE: { open: number[]; only: string[] } = { open: Array.from({ length: 16 }, () => 0), only: [] };
 const minis = (key: string, list: (Mini | false | null | undefined)[]) => custom(key, () => (
@@ -372,8 +387,8 @@ function PartPicker({ part, onPick, label, now }: { part: number | null; onPick:
 /** what a selection is now: a part each, how many of it */
 interface PartCount { part: number; n: number }
 
-/** the panels and the body in the Panels view's colours (src/editor/carPanels.ts PANEL_KINDS; 0 the body) */
-const PANEL_ROWS: readonly { id: number; label: string; colour: string }[] = [...PANEL_KINDS.map((k) => ({ id: k.id as number, label: k.label as string, colour: k.colour as string })),
+/** the panels and the body in the Panels view's colours (src/editor/carPanels.ts MARK_KINDS; 0 the body) */
+const PANEL_ROWS: readonly { id: number; label: string; colour: string }[] = [...MARK_KINDS.map((k) => ({ id: k.id as number, label: k.label as string, colour: k.colour as string })),
   { id: 0, label: 'Body', colour: BODY_COLOUR }];
 // (an icon each, in its colour)
 for (const r of PANEL_ROWS) registerIcon(`car.panel.${r.id}`, drawn(panelLayers(r.id, r.colour)));
@@ -435,7 +450,7 @@ function PartsNow({ now, edited, max = 4 }: { now: readonly PartCount[]; edited?
 
 /** the editor's tools down the picture's side: the main editor's transform tools and camera tools (their icons, names
  *  and keys: src/editor/gizmo.ts), and the part brush */
-type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'paint' | 'erase' | 'orbit' | 'pan' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'outline' | 'grip';
+type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'paint' | 'erase' | 'orbit' | 'pan' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'grip';
 /** SketchUp's: vertices and edges selected (the main editor's node arrow), and its line tool */
 const PATH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
   { id: 'vsel', icon: 'car.vsel', label: 'Select Vertices and Edges (A): click near one, or drag a box; Delete erases them', key: 'a' },
@@ -444,7 +459,6 @@ const PATH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
 const BRUSH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
   { id: 'paint', icon: 'paint', label: 'Paint Part (B): paint the part (or the panel: a door, the bonnet, the boot, a bumper) chosen over what is under the brush', key: 'b' },
   { id: 'erase', icon: 'car.erase', label: 'Erase Part (E): paint triangles back to what the packer found (their panel, with a panel chosen)', key: 'e' },
-  { id: 'outline', icon: 'car.outline', label: 'Panel Outline (K): where a panel is cut, seen from the side: drag its points, click its edge for a new one, Delete takes the one in hand away', key: 'k' },
   { id: 'grip', icon: 'car.grip', label: 'Hands (G): where the hands go, the steering wheel and the doors\' handles: choose one in the Panel section and click it on the car', key: 'g' },
 ];
 /** a place in the car's frame (a vertex selected is kept by its place: the model is made again after every edit) */
@@ -588,13 +602,13 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   const packing = usePack((s) => s.running), packOk = usePack((s) => s.ok), packedHash = usePack((s) => s.packed);
   const dirty = useEditor((s) => s.dirty);
   // (changes the packer reads that the game does not have yet)
-  const unpacked = useMemo(() => packedHash !== null && packedHash !== editsHash(ed), [ed, packedHash]);
+  const alone = !!host().saveAlone, unpacked = useMemo(() => !alone && packedHash !== null && packedHash !== editsHash(ed), [alone, ed, packedHash]);
   // (the packer's preview of this car: made from the edits as they are, out of date once they change)
   const previewMade = ready && v && !v.built ? stage.current?.previewOf(slot) ?? null : null;
   const previewStale = previewMade !== null && previewMade !== editsHash(ed);
   const runPreview = () => {
     const st = stage.current;
-    if (!st || prev.busy || packBlocked()) return;
+    if (!st || prev.busy || previewBlocked()) return;
     setPrev((o) => ({ ...o, busy: true, error: '' }));
     st.previewPack(slot, (ed ?? {}) as Record<string, unknown>, editsHash(ed))
       .then(() => { setPrev((o) => ({ on: true, busy: false, error: '', n: o.n + 1 })); setTk({ view: 'finish' }); })
@@ -642,11 +656,11 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   // the wheels moved (`<id>:v`)
   const movesRec = ed?.[wheelMovesKey(id)] as number[] | undefined;
   const wheelOf = useMemo(() => partsFrom(wheelRec, nSrc, nIds), [wheelRec, nSrc, nIds]);
-  // its panels: marked by triangle (`<id>:b`; 255 as packed) and its outlines now (as packed with the editor's over
-  // them: `<id>:l`; src/editor/carPanels.ts)
-  const marksRec = ed?.[panelMarksKey(id)] as number[] | undefined, outlinesRec = ed?.[outlinesKey(id)] as string | undefined;
+  // its panels: marked by triangle (`<id>:b`; 255 as found: src/npc/paneltris.json), and how they are hung as packed
+  // (src/editor/carPanels.ts)
+  const marksRec = ed?.[panelMarksKey(id)] as number[] | undefined, oldRec = ed?.[outlinesKey(id)] as string | undefined;
   const marks = useMemo(() => partsFrom(marksRec, nSrc, nIds), [marksRec, nSrc, nIds]);
-  const outlines = useMemo(() => (ready && v && !v.built ? outlinesNow(stage.current?.packedOutlines(slot), outlinesRec) : null), [outlinesRec, slot, ready, v]);
+  const hung = useMemo(() => (ready && v && !v.built ? hungNow(stage.current?.packedHung(slot), oldRec) : null), [oldRec, slot, ready, v]);
   // where the hands go: the steering wheel and the doors' handles as packed, those placed here over them (`<id>:i`)
   const gripsRec = ed?.[gripsKey(id)] as string | undefined;
   const grips = useMemo(() => (ready && v && !v.built ? gripsNow(stage.current?.packedGrips(slot), gripsRec) : null), [gripsRec, slot, ready, v]);
@@ -656,14 +670,8 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   const hinges = useMemo(() => hingesNow(hingesRec), [hingesRec]);
   const [hPanel, setHPanel] = useState('');
   const [hingeRow, setHingeRow] = useState<number[] | null>(null);
-  const edits = useMemo<CarEdits>(() => ({ nSrc, ops, parts, plates, mats: matOf, specs: matsRec ? specs : null, wheels: wheelOf, moves: movesRec ?? null, marks, outlines, hinges }),
-    [nSrc, ops, parts, plates, matOf, specs, matsRec, wheelOf, movesRec, marks, outlines, hinges]);
-  // the Panel Outline tool: the panel whose outline is drawn, its point in hand, the outline as it is being dragged
-  const [oPanel, setOPanel] = useState('door');
-  const [oPoint, setOPoint] = useState(-1);
-  const [oDraft, setODraft] = useState<number[][] | null>(null);
-  const oDrag = useRef<{ i: number; at: number[][] } | null>(null);
-  const outlinesShown = outlines && oDraft && outlines[oPanel] ? { ...outlines, [oPanel]: { ...outlines[oPanel], at: oDraft } } : outlines;
+  const edits = useMemo<CarEdits>(() => ({ nSrc, ops, parts, plates, mats: matOf, specs: matsRec ? specs : null, wheels: wheelOf, moves: movesRec ?? null, marks, hung, hinges }),
+    [nSrc, ops, parts, plates, matOf, specs, matsRec, wheelOf, movesRec, marks, hung, hinges]);
   const edited = parts ? parts.reduce((a, p) => a + (p !== 255 ? 1 : 0), 0) : 0;
   // the pieces grouped here (src/npc/carEdits.ts `<id>:q`: a name and triangles each; a triangle is in one at most), and
   // which piece each id is in
@@ -696,7 +704,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     if (!st || !b || !ready || busy) return;
     st.showParts = edit && t.view === 'parts';
     st.showPanels = edit && t.view === 'panels';
-    st.outline = edit && outlinesShown && t.tool === 'outline' ? { all: outlinesShown, active: oPanel, point: oPoint } : null;
     st.grips = edit && grips && t.tool === 'grip' ? { all: grips, active: gripAt } : null;
     st.explore = edit ? NO_EXPLORE : explore;
     st.onlySel = edit && t.alone && sel.length ? sel : null;
@@ -853,7 +860,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   };
   const setMats = (ids: readonly number[], slot: number, label: string) => { if (v && ids.length) setKeys({ [useKey(id)]: matRuns(ids, slot) }, label); };
 
-  /** the triangles `ids` made part of panel `pid` (src/editor/carPanels.ts PANEL_KINDS' ids; 0 the body; null: as packed) */
+  /** the triangles `ids` made part of panel `pid` (src/editor/carPanels.ts MARK_KINDS' ids; 0 the body; null: as packed) */
   const setMarks = (ids: readonly number[], pid: number | null, label: string) => {
     if (!v || !ids.length) return;
     const cur = marks ? marks.slice() : new Uint8Array(Math.max(nSrc, nIds)).fill(255);
@@ -866,13 +873,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     for (const x of sel) { s.add(marks && x < marks.length ? marks[x] : 255); if (s.size > 1) return -1; }
     return s.size ? [...s][0] : 255;
   }, [sel, marks]);
-  /** panel `name`'s outline as the editor has it (null: taken away; undefined: as packed) */
-  const saveOutline = (name: string, val: PanelOutline | null | undefined, label: string) => {
-    let own: Record<string, PanelOutline | null> = {};
-    try { own = outlinesRec ? JSON.parse(outlinesRec) as Record<string, PanelOutline | null> : {}; } catch { own = {}; }
-    if (val === undefined) delete own[name]; else own[name] = val;
-    setKeys({ [outlinesKey(id)]: Object.keys(own).length ? JSON.stringify(own) : undefined }, label);
-  };
   /** grip `key` (wheel, or a door's handle: `0o` .. `3i`) as placed here (undefined: as packed) */
   const saveGrip = (key: string, val: number[] | undefined, label: string | null) => {
     let own: Record<string, number[]> = {};
@@ -896,19 +896,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     if (label) setKeys({ [hingesKey(id)]: json }, label); else setData(CARS, hingesKey(id), json);
   };
   const gripLabel = (key: string) => GRIP_MARKS.find((g) => g.key === key)?.label.toLowerCase() ?? key;
-  /** a panel's first outline: a box where that panel usually is, from the car's size, to be dragged into place */
-  const newOutline = (name: string): PanelOutline => {
-    const L = v?.len ?? 4.4, H = v?.hgt ?? 1.5, box = (x0: number, x1: number, y0: number, y1: number) => [[x0 * L, y0 * H], [x1 * L, y0 * H], [x1 * L, y1 * H], [x0 * L, y1 * H]];
-    const at = { door: box(-0.05, 0.2, 0.2, 0.85), door2: box(-0.25, -0.05, 0.2, 0.85), bonnet: box(0.25, 0.55, 0.55, 1.0), boot: box(-0.55, -0.4, 0.4, 1.0),
-      bumper: box(0.42, 0.55, 0, 0.3), bumper2: box(-0.55, -0.42, 0, 0.3) }[name] ?? box(-0.1, 0.1, 0.2, 0.8);
-    return { at: at.map((q) => q.map((x) => +x.toFixed(3))) };
-  };
-  const removePoint = () => {
-    const o = outlines?.[oPanel];
-    if (!o || oPoint < 0 || o.at.length <= 3) return;
-    saveOutline(oPanel, { ...o, at: o.at.filter((_, i) => i !== oPoint) }, `${title}: a point of the ${panelLabel(oPanel)}'s outline taken away`);
-    setOPoint(-1);
-  };
   /** the surfaces `ids` given to wheel `w` (1 front left .. 4 rear right; 0: as packed) */
   const setWheel = (ids: readonly number[], w: number, label: string) => {
     if (!v || !ids.length) return;
@@ -1506,7 +1493,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         else if (edit && (tk.tool === 'vsel' || DRAWS.has(tk.tool))) setTk({ tool: 'select' });
         else tryClose();
       }
-      else if (edit && t.tool === 'outline' && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removePoint(); }
       else if (edit && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); if (vsel.length || esel.length) erasePath(); else del(); }
       else if (edit && k === 'v' && tk.tool === 'select') { e.preventDefault(); setTk({ pick: PICKS[(PICKS.indexOf(tk.pick) + 1) % PICKS.length] }); }
       else if (edit && /^[1-4]$/.test(k)) { e.preventDefault(); setTk({ tool: 'select', pick: PICKS[Number(k) - 1] }); }
@@ -1519,7 +1505,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
-  }, [front, slot, list, edit, sel, plateSel, ops, pieces, vsel, esel, chain, asking, adding, removing, draft, push, typed, held, oPanel, oPoint, outlines]);
+  }, [front, slot, list, edit, sel, plateSel, ops, pieces, vsel, esel, chain, asking, adding, removing, draft, push, typed, held]);
 
   // ---- the picture's drags: the camera's (orbit, pan; right-drag orbits, middle-drag pans in any tool), a selection's
   // click or box, a brush's stroke; the gizmo takes its own
@@ -1655,7 +1641,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       ...(panelled ? [sub('panel', 'Make it a panel', [
         ...PANEL_ROWS.map((r) => radio(`m${r.id}`, r.label, nowP.length === 1 && nowP[0].panel === r.id,
           () => setMarks(ids, r.id, `${title}: ${plural(n)} to the ${r.label.toLowerCase()}`))),
-        act('mout', 'As outlined', () => setMarks(ids, null, `${title}: ${plural(n)} panels as outlined`)),
+        act('mout', 'As found', () => setMarks(ids, null, `${title}: ${plural(n)} panels as found`)),
       ], { icon: 'car.panels', disabled: n ? undefined : none })] : []),
     ] });
     // (its groups are rows that open: all in one column it was taller than the picture)
@@ -1721,19 +1707,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     if (edit && e.button === 0 && st.gizmoActive) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = at(e);
-    if (edit && e.button === 0 && t.tool === 'outline') {
-      // (a point taken in hand, or one put in where the edge was clicked; anywhere else the camera turns)
-      const o = outlines?.[oPanel], h = o ? st.outlineHit(p.x, p.y, o.at) : null;
-      const q = h && 'edge' in h ? st.outlineAt(p.x, p.y) : null;
-      if (o && h && ('point' in h || q)) {
-        const at2 = o.at.map((x) => [...x]), i = 'point' in h ? h.point : h.edge + 1;
-        if (!('point' in h)) at2.splice(i, 0, q!);
-        oDrag.current = { i, at: at2 };
-        setOPoint(i);
-        setODraft(at2);
-        return;
-      }
-    }
     if (edit && e.button === 0 && t.tool === 'grip') {
       // (the wheel fitted to the round piece clicked; a handle where the click meets the surface)
       if (gripAt === 'wheel') {
@@ -1751,18 +1724,13 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       paint(e);
       return;
     }
-    const how = e.button === 1 || (e.button === 0 && t.tool === 'pan') ? 'pan' : e.button === 2 || t.tool === 'orbit' || t.tool === 'outline' || !edit ? 'orbit' : DRAWS.has(t.tool) ? 'draw' : 'select';
+    const how = e.button === 1 || (e.button === 0 && t.tool === 'pan') ? 'pan' : e.button === 2 || t.tool === 'orbit' || !edit ? 'orbit' : DRAWS.has(t.tool) ? 'draw' : 'select';
     drag.current = { x: e.clientX, y: e.clientY, turn: st.turn, tilt: st.tilt, how, moved: false, add: adds(e), alt: e.altKey, menu: MAC && e.button === 0 && e.ctrlKey && !e.metaKey, started: false };
     // (the drawing tools take the press as a click and, after a drag, the release as another: press, drag and let go draws
     // a line or a shape, as clicking and moving does; the camera stays (Kobina, 24 Oct 2026))
     if (how === 'draw' && !drag.current.menu) drag.current.started = drawAt(p, true);
   };
   const move = (e: React.PointerEvent) => {
-    if (oDrag.current) {
-      const p = at(e), q = stage.current?.outlineAt(p.x, p.y), d = oDrag.current;
-      if (q) { d.at[d.i] = q; setODraft([...d.at]); }
-      return;
-    }
     if (edit && (t.tool === 'paint' || t.tool === 'erase')) { const p = at(e); setCursor({ x: p.x, y: p.y }); }
     // (what the line tool, the shapes and the vertex selection would take here, and the face Push/Pull would, found a frame
     // at most)
@@ -1812,13 +1780,6 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     const s = stroke.current, d = drag.current, st = stage.current;
     stroke.current = null;
     drag.current = null;
-    if (oDrag.current) {
-      const g = oDrag.current, o = outlines?.[oPanel];
-      oDrag.current = null;
-      if (o) saveOutline(oPanel, { ...o, at: g.at }, `${title}: the ${panelLabel(oPanel)}'s outline`);
-      setODraft(null);
-      return;
-    }
     if (s && st) {
       st.highlight(sel);
       // (a panel chosen: the triangles marked as part of it, or back to as packed)
@@ -1903,36 +1864,13 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       own[gripAt] && buttons(button('As found', () => saveGrip(gripAt, undefined, `${title}: the ${gripLabel(gripAt)} as the packer found it`))),
     ];
   }
-  // the Panel Outline tool's settings, in the Panel section: the outline being drawn, how it opens, the sides, a lid's
-  // width, the seal (the packer cuts along it: Save & pack)
-  function outlineItems(): Items {
-    const o = outlines?.[oPanel], name = panelLabel(oPanel);
-    const put = (x: Partial<PanelOutline>, what: string) => o && saveOutline(oPanel, { ...o, ...x }, `${title}: the ${name}'s ${what}`);
-    const door = oPanel === 'door' || oPanel === 'door2', lid = oPanel === 'bonnet' || oPanel === 'boot', hinge = o?.hinge ?? HINGES[oPanel][0][0];
-    return [
-      select('Panel', oPanel, PANEL_KINDS.map((k) => ({ value: k.name, label: `${k.label}${outlines?.[k.name] ? '' : ' (none)'}` })), (x) => { setOPanel(x); setOPoint(-1); }, { key: 'opanel' }),
-      ...(o ? [
-        select('Hinge', hinge, HINGES[oPanel].map(([value, label]) => ({ value, label })), (x) => put({ hinge: x }, 'hinge'), { key: 'ohinge' }),
-        door && select('Sides', o.sides ?? 'LR', [{ value: 'LR', label: 'Both' }, { value: 'L', label: 'Left only' }, { value: 'R', label: 'Right only' }], (x) => put({ sides: x }, 'sides'), { key: 'osides' }),
-        lid && slider('Half width (m)', o.w ?? +(((v?.wid ?? 1.8) / 2) * 0.8).toFixed(2), [0.1, 1.6, 0.01], (x) => put({ w: x }, 'width'), { key: 'ow', hint: 'How far either side of the middle it reaches' }),
-        door && toggle('Seal to its lining', o.seal === undefined, (x) => { const { seal: _, ...rest } = o; void _; saveOutline(oPanel, x ? rest : { ...o, seal: 0.08 }, `${title}: the ${name}'s seal`); },
-          { key: 'oseala', hint: 'Its cut edge closed from its skin in as far as its inner lining (8 cm where it has none)' }),
-        (!door || o.seal !== undefined) && slider('Seal (cm)', Math.round((o.seal ?? 0) * 100), [0, 40, 1], (x) => put({ seal: x / 100 }, 'seal'), { key: 'oseal', hint: 'How deep its cut edge is closed, from its skin inwards (0: open)' }),
-        hinge !== 'slide' && slider('Opens (°)', o.deg ?? usualDeg(oPanel, hinge), [0, 180, 1], (x) => put({ deg: x === usualDeg(oPanel, hinge) ? undefined : x }, 'angle'),
-          { key: 'odeg', hint: 'How far it turns open (its hinge\'s usual until moved; 0: it stays shut)' }),
-        buttons(oPoint >= 0 && o.at.length > 3 && button('Take the point away', removePoint, { title: 'The point in hand (Delete)' }),
-          button('As packed', () => saveOutline(oPanel, undefined, `${title}: the ${name}'s outline as packed`)),
-          button('Remove', () => saveOutline(oPanel, null, `${title}: the ${name}'s outline taken away`))),
-      ] : [buttons(button('New outline', () => saveOutline(oPanel, newOutline(oPanel), `${title}: a ${name} outline`)))]),
-    ].filter(Boolean) as Items;
-  }
   // a panel's hinge, in the Panel section: the panel whose hinge is in hand (the gizmo is on it with no transform tool
   // chosen, the panel swinging about it as it is dragged), how it is hung, how far it opens, where it turns about
   function hingeItems(): Items {
     if (!v || v.built) return [];
     const has = PANEL_KINDS.filter((k) => !panelCounts || panelCounts[k.id] > 0);
     const name = hPanel, label = name ? panelLabel(name) : '', own = name ? hinges?.[name] : undefined;
-    const hung = name ? hingeOf(name, outlines, hinges) : '', whole = name ? hingeWhole(name, hung) : false, r = hingeRow;
+    const how = name ? hingeOf(name, hung, hinges) : '', whole = name ? hingeWhole(name, how) : false, r = hingeRow;
     const at = r ? [r[1], r[2], whole ? r[3] : Math.abs(r[3])] : null;
     const move = (c: number, x: number) => at && saveHinge(name, { at: at.map((y, i) => +(i === c ? x : y).toFixed(4)) }, null);
     const L = v.len ?? 4.4, W = v.wid ?? 1.8, H = v.hgt ?? 1.5;
@@ -1941,8 +1879,8 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         (x) => { setHPanel(x); const i = PANEL_KINDS.findIndex((k) => k.name === x); if (i >= 0) setOpenMask((m) => m | (3 << (i * 2))); },
         { key: 'hpanel', hint: 'The panel whose hinge is in hand: drag the gizmo on it in the picture and the panel swings about where it is put' }),
       ...(name ? [
-        HINGES[name].length > 1 && select('Hung', hung, HINGES[name].map(([value, lab]) => ({ value, label: lab })), (x) => saveHinge(name, { hinge: x, at: undefined }, `${title}: how the ${label} is hung`), { key: 'hhung' }),
-        hung !== 'slide' && hung !== 'droop' && slider('Opens (°)', Math.round(Math.abs(r?.[4] ?? 0) * 180 / Math.PI) || usualDeg(name, hung), [0, 180, 1], (x) => saveHinge(name, { deg: x }, null),
+        HINGES[name].length > 1 && select('Hung', how, HINGES[name].map(([value, lab]) => ({ value, label: lab })), (x) => saveHinge(name, { hinge: x, at: undefined }, `${title}: how the ${label} is hung`), { key: 'hhung' }),
+        how !== 'slide' && how !== 'droop' && slider('Opens (°)', Math.round(Math.abs(r?.[4] ?? 0) * 180 / Math.PI) || usualDeg(name, how), [0, 180, 1], (x) => saveHinge(name, { deg: x }, null),
           { key: 'hdeg', history: `${title}: how far the ${label} opens`, hint: 'How far it turns open' }),
         at && slider('Along (m)', +at[0].toFixed(3), [-(L / 2 + 0.5), L / 2 + 0.5, 0.005], (x) => move(0, x), { key: 'hx', history: `${title}: the ${label}'s hinge moved`, hint: 'Where it turns about, along the car (its nose is +)' }),
         at && slider('Up (m)', +at[1].toFixed(3), [-0.2, H + 0.4, 0.005], (x) => move(1, x), { key: 'hy', history: `${title}: the ${label}'s hinge moved`, hint: 'Where it turns about, above the ground' }),
@@ -1979,14 +1917,13 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       ];
     };
     const pathSel = vsel.length + esel.length > 0;
-    // (the panels: Designate, the selection put in one by its swatch as Make it's parts are, or Outline, the cut drawn
-    // from the side (Panel Outline, K); Open, them opened as designated now)
-    const outlining = t.tool === 'outline', gripping = t.tool === 'grip', panelFirst = panelsView || outlining || gripping;
+    // (the panels: Designate, the selection put in one by its swatch as Make it's parts are, or Hands; Open, them opened
+    // as designated now)
+    const gripping = t.tool === 'grip', panelFirst = panelsView || gripping;
     const panelSec = !v.built && (panelFirst || sel.length > 0) && section('Panel', [
       minis('pmode', [
-        { label: <><Icon name="select" size={13} /> Designate</>, on: t.view === 'panels' && !outlining, title: 'Select triangles and put them in a panel, as parts are made: each panel in its colour',
-          onClick: () => setTk({ view: 'panels', tool: tk.tool === 'outline' ? 'select' : tk.tool }) },
-        { label: <><Icon name="car.outline" size={13} /> Outline</>, on: outlining, title: 'Where each panel is cut, drawn from the side (Panel Outline, K)', onClick: () => setTk({ view: 'panels', tool: 'outline' }) },
+        { label: <><Icon name="select" size={13} /> Designate</>, on: t.view === 'panels' && !gripping, title: 'Select triangles and put them in a panel, as parts are made: each panel in its colour',
+          onClick: () => setTk({ view: 'panels', tool: tk.tool === 'grip' ? 'select' : tk.tool }) },
         { label: <><Icon name="car.grip" size={13} /> Hands</>, on: gripping, title: 'Where the hands go: the steering wheel and the doors\' handles, outside and in (Hands, G)', onClick: () => setTk({ view: 'panels', tool: 'grip' }) },
       ]),
       toggle('Open', openMask !== 0, (x) => setOpenMask(x ? OPEN_ALL : 0), { key: 'popen', hint: 'The doors, bonnet, boot and bumpers opened as they are designated now, saved or not, as the game opens them' }),
@@ -2007,10 +1944,10 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
         </div>
       )),
       ...hingeItems(),
-      ...(gripping ? gripItems() : outlining ? outlineItems() : sel.length > 0 ? [
+      ...(gripping ? gripItems() : sel.length > 0 ? [
         custom('panelpick', () => <PanelPicker now={selPanels} onPick={(p) => setMarks(sel, p, `${title}: ${plural(sel.length)} to the ${panelRow(p).label.toLowerCase()}`)} />),
-        minis('panelsec', [{ label: 'As outlined', on: selPanel === 255, title: 'Back to what the outlines make them (the packer\'s cut)',
-          onClick: () => setMarks(sel, null, `${title}: ${plural(sel.length)} panels as outlined`) }]),
+        minis('panelsec', [{ label: 'As found', on: selPanel === 255, title: 'Back to the panel each was found in, before anything was set here',
+          onClick: () => setMarks(sel, null, `${title}: ${plural(sel.length)} panels as found`) }]),
       ] : []),
     ], { key: 'panelsec', open: true });
     return [
@@ -2032,7 +1969,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
             <span className="veh-isnow-label">It is</span>
             {selPiece >= 0 && <span className="veh-chip veh-chip-piece" title="A piece grouped here: the Piece pick takes it whole"><Icon name="groupSelection" size={12} />{pieces[selPiece].name}</span>}
             {panelsView ? <PanelsNow now={selPanels} max={6} /> : <PartsNow now={selNow} edited={selEdited} max={6} />}
-            <span className="veh-isnow-from">{panelsView ? (selMarked === 0 ? 'as outlined' : selMarked === sel.length ? 'set here' : `${selMarked.toLocaleString()} set here`)
+            <span className="veh-isnow-from">{panelsView ? (selMarked === 0 ? 'as found' : selMarked === sel.length ? 'set here' : `${selMarked.toLocaleString()} set here`)
               : selEdited === 0 ? 'as packed' : selEdited === sel.length ? 'set here' : `${selEdited.toLocaleString()} set here`}
               {selPiece < 0 && selPieces > 0 ? ` · in ${selPieces === 1 ? 'a piece' : `${selPieces} pieces`}` : ''}</span>
           </div>
@@ -2308,7 +2245,7 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     const anyOpen = o.some((x) => x > 0);
     return group('Parts', [
       note(has ? 'Its doors, windows, bonnet, boot and bumpers as the game moves them, and any of its parts alone. The picture\'s only: the car is shut and whole again with another car. View shows it as packed; changes not packed yet show in Edit.'
-        : 'This model has no panels cut (tools/npc/panels.json): its parts can still be shown alone.', { inline: true }),
+        : 'This model has no panels (src/npc/paneltris.json): its parts can still be shown alone.', { inline: true }),
       ...(has ? [
         // (every door, window and lid open; the bumpers left on)
         buttons(button('Open all', () => setExplore((e) => ({ ...e, open: e.open.map((_, i) => (i < 4 ? +!!has[i] : i < 8 ? +!!has[i - 4]?.window : i < 12 ? +!!has[i - 4] : 0)) }))),
@@ -2330,24 +2267,35 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
       anyOpen && note('Opened as in the game: the doors\' and lids\' insides in the body\'s colour.', { inline: true }),
     ].filter(Boolean) as Items, { tone: 'plain', key: 'parts' });
   }
-  // the studio's light (the picture's alone), in the status bar as Adam's is; its brightness goes to three times what it
-  // was made at (Kobina, 12 Nov 2026)
+  const taxiOk = v ? v.role === 'sedan' || v.role === 'hatch' || taxiOf(v, ed) > 0 : false;
+  // the studio's light (the picture's alone), in the status bar (Kobina, 31 Dec 2026); its brightness goes to three times
+  // what it was made at (12 Nov 2026)
   const studioBox = (
-    <div className="fmod-look veh-light" role="toolbar" aria-label="Studio light">
-      <Icon name="light" size={15} />
-      <label title="What the car reflects and is lit by: the softboxes run clean highlights over the panels">
-        <select value={look.env} onChange={(e) => setLook({ ...look, env: e.target.value as CarLook['env'] })} aria-label="Light">
-          <option value="studio">Studio</option><option value="room">Lit room</option><option value="sky">Sky</option>
-        </select>
-      </label>
-      <label title={`Brightness: ${look.envBright.toFixed(2)}`}><span>Bright</span>
-        <input type="range" min={0.2} max={7.5} step={0.01} value={look.envBright} onChange={(e) => setLook({ ...look, envBright: Number(e.target.value) })} /></label>
-      <label title={`The lights turned round the car: ${Math.round((look.envTurn * 180) / Math.PI)}°`}><span>Turn</span>
-        <input type="range" min={-180} max={180} step={1} value={Math.round((look.envTurn * 180) / Math.PI)} onChange={(e) => setLook({ ...look, envTurn: (Number(e.target.value) * Math.PI) / 180 })} /></label>
+    <div className="fmod-look veh-light" role="group" aria-label="Studio light">
+      <select value={look.env} onChange={(e) => setLook({ ...look, env: e.target.value as CarLook['env'] })} aria-label="Light" title="What the car reflects and is lit by: the softboxes run clean highlights over the panels">
+        <option value="studio">Studio</option><option value="room">Lit room</option><option value="sky">Sky</option>
+      </select>
+      <ScrubField variant="bar" history={false} label="Bright" value={look.envBright} min={0.2} max={7.5} step={0.01} precision={2} hint="How bright the light is (drag, or type)" onChange={(n) => setLook({ ...look, envBright: n })} />
+      <ScrubField variant="bar" history={false} label="Turn" suffix="°" value={Math.round((look.envTurn * 180) / Math.PI)} min={-180} max={180} step={1} precision={0} hint="The lights turned round the car" onChange={(n) => setLook({ ...look, envTurn: (n * Math.PI) / 180 })} />
     </div>
   );
+  // how the vehicle stands in the picture (View's; the picture's alone): switches in the Look tab (Kobina, 31 Dec 2026)
+  const pictureItems = (): Items => [group('In the picture', [
+    toggle('Taxi', look.taxi && taxiOk, (x) => setLook({ ...look, taxi: x }), { disabled: !taxiOk, hint: taxiOk ? 'A taxi: its four wings yellow, its plates yellow' : 'Never a taxi (its Edit tab sets it)' }),
+    toggle('Brakes', look.brake, (x) => setLook({ ...look, brake: x }), { hint: 'The brake lamps lit' }),
+    toggle('Driver', !!t.driver && lv === 0, (x) => setTk({ driver: x ? 'm' : null }), { disabled: lv !== 0, hint: lv === 0 ? 'The driver at the wheel, as posed (the Edit tab poses them)' : 'At the near level only' }),
+    toggle('Night', look.night, (x) => setLook({ ...look, night: x }), { hint: 'The lamps lit, the studio dark' }),
+    toggle('High finish', look.gloss, (x) => setLook({ ...look, gloss: x }), { hint: 'High and Ultra\'s finish: the paint\'s clear coat and flakes, reflections, chrome, mirrors, see-through windows with the cabin behind (off: as Medium draws it)' }),
+    toggle('Glass', look.glass && lv === 0 && look.gloss, (x) => setLook({ ...look, glass: x }), { disabled: lv !== 0 || !look.gloss, hint: lv !== 0 ? 'The windows are see-through at the near level only' : look.gloss ? 'The windows as High and Ultra draw them near: see-through, the cabin behind (off: closed dark glass, as further out)' : 'With High finish only' }),
+  ], { tone: 'plain', key: 'picture' }), group('Wear', [
+    ...([['dirt', 'Dust', 'Thick low down, behind the wheels and on the tail'], ['mud', 'Mud', 'Thrown back along the sides by the wheels'], ['age', 'Age', 'Fewer flakes, a duller coat, paint gone pale on top'], ['rust', 'Rust', 'From the sills, the arches and the edges in'], ['burnt', 'Burnt', 'Scorched, then a bare shell']] as const).map(([k, label, hint]) =>
+      slider(label, Math.round(look.wear[k] * 100), [0, 100, 1], (x) => setLook({ ...look, wear: { ...look.wear, [k]: x / 100 } }), { suffix: ' %', history: false, hint: `${hint}. The picture's only: in the game each vehicle has its own` })),
+    buttons(button('Clean and new', () => setLook({ ...look, wear: NO_WEAR }))),
+  ], { tone: 'plain', key: 'wear' }), group('Surfaces', [
+    note(editable ? 'Their colours, materials and textures are changed in Edit.' : 'The eight built here are made by tools/npc/cars.py: their surfaces are set there.', { inline: true }),
+    editable && buttons(button('Edit it', () => setTk({ mode: 'edit' }))),
+  ], { tone: 'plain', key: 'surfaces' })];
   const items: Items = v && list ? [...(edit ? [...editItems()] : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' }), ...(lv === 0 ? [partsGroup()] : [])]))] : [];
-  const taxiOk = v ? v.role === 'sedan' || v.role === 'hatch' || taxiOf(v, ed) > 0 : false;
   const brushing = edit && (t.tool === 'paint' || t.tool === 'erase');
   const drawTool = SHAPE_TOOLS.find((x) => x.id === t.tool);
   const stageCursor = edit ? (brushing ? 'crosshair' : t.tool === 'vsel' ? NODE_CURSOR : t.tool === 'line' ? pointerCursor('car.line') : t.tool === 'grip' ? filledPointerCursor('car.grip', GRIP_PATH) : drawTool ? pointerCursor(drawTool.icon) : toolCursor(t.tool)) : toolCursor('orbit');
@@ -2367,25 +2315,17 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
   const inHand = [...TRANSFORM_TOOLS, ...PATH_TOOLS, ...SHAPE_TOOLS, ...BRUSH_TOOLS, ...CAMERA_TOOLS].map(btn).find((x) => x.id === t.tool);
 
   const options = t.tool === 'select' ? (
-    <div className="fmod-tools veh-picks" role="radiogroup" aria-label="What a click selects">
-      {PICKS.map((p, k) => (
-        <button key={p} type="button" role="radio" aria-checked={t.pick === p} aria-label={p} className={t.pick === p ? 'on' : ''} onClick={() => setTk({ pick: p })}
-          title={`${p[0].toUpperCase() + p.slice(1)} (${k + 1}): ${p === 'triangle' ? 'a click selects the triangle under it' : p === 'piece' ? 'a click selects what is joined to it' : 'a click selects every triangle of its part'}. V again cycles them.`}>
-          <PickIcon kind={p} /></button>
-      ))}
-    </div>
+    <Strip className="veh-picks" label="What a click selects" value={t.pick} onChange={(p) => setTk({ pick: p })} of={PICKS.map((p, k) => ({ id: p, name: p, icon: <PickIcon kind={p} />,
+      tip: `${p[0].toUpperCase() + p.slice(1)} (${k + 1}): ${p === 'triangle' ? 'a click selects the triangle under it' : p === 'piece' ? 'a click selects what is joined to it' : 'a click selects every triangle of its part'}. V again cycles them.` }))} />
   ) : t.tool === 'vsel' ? (
-    <div className="fmod-tools veh-path-pick" role="radiogroup" aria-label="What a click selects">
-      {([['both', 'Both', 'A click takes the vertex or the edge nearest it; a box, the vertices in it'], ['verts', 'Vertices', 'Vertices only'], ['edges', 'Edges', 'Edges only (a box: those wholly in it)']] as const).map(([k, name, tip]) => (
-        <button key={k} type="button" role="radio" aria-checked={t.path === k} className={t.path === k ? 'on' : ''} title={tip} onClick={() => setTk({ path: k })}>{name}</button>
-      ))}
-    </div>
+    <Strip className="veh-path-pick" label="What a click selects" value={t.path} onChange={(k) => setTk({ path: k })} of={[
+      { id: 'both', name: 'Both', tip: 'A click takes the vertex or the edge nearest it; a box, the vertices in it' }, { id: 'verts', name: 'Vertices', tip: 'Vertices only' }, { id: 'edges', name: 'Edges', tip: 'Edges only (a box: those wholly in it)' }]} />
   ) : drawTool ? (
     <>
       {(t.tool === 'circle' || t.tool === 'poly') && (
-        <label title={t.tool === 'circle' ? 'How many sides the circle has (as SketchUp\'s, a circle is a polygon of many); type 32s while drawing' : 'How many sides the polygon has; type 8s while drawing'}><span>Sides</span>
-          <input className="veh-num" type="number" min={3} max={t.tool === 'circle' ? 96 : 32} step={1} value={t.tool === 'circle' ? t.segs : t.sides}
-            onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 3) setTk(t.tool === 'circle' ? { segs: Math.min(96, n) } : { sides: Math.min(32, n) }); }} /></label>
+        <ScrubField variant="bar" history={false} label="Sides" value={t.tool === 'circle' ? t.segs : t.sides} min={3} max={t.tool === 'circle' ? 96 : 32} step={1} precision={0}
+          hint={t.tool === 'circle' ? 'How many sides the circle has (as SketchUp\'s, a circle is a polygon of many); type 32s while drawing' : 'How many sides the polygon has; type 8s while drawing'}
+          onChange={(n) => setTk(t.tool === 'circle' ? { segs: Math.round(n) } : { sides: Math.round(n) })} />
       )}
       <span className="veh-hint">{t.tool === 'rect' ? `${ADD_KEY}: a square` : t.tool === 'poly' ? `${ADD_KEY}: upright` : t.tool === 'push' ? `${ADD_KEY}: leave a face where it was` : 'Click its middle, then its edge'}</span>
       <span className={`veh-measure ${typed ? 'typed' : ''}`} title="The measurement: type one (mm) and press Enter">{measure || (t.tool === 'push' ? 'Distance' : t.tool === 'rect' ? 'Sides' : 'Radius')}</span>
@@ -2394,25 +2334,19 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
     <>
       {t.tool === 'paint' && (
         <label className="veh-paint" title={t.part >= 100 ? 'A panel: what opens, drops or comes off with it (the side is each triangle\'s own)' : PARTS.find((p) => p.id === t.part)?.hint}>
-          <span className="veh-sw" style={{ background: t.part >= 100 ? PANEL_KINDS.find((k) => k.id === t.part - 100)?.colour ?? '#9ea3ab' : PARTS.find((p) => p.id === t.part)?.colour }} />
+          <span className="veh-sw" style={{ background: t.part >= 100 ? MARK_KINDS.find((k) => k.id === t.part - 100)?.colour ?? '#9ea3ab' : PARTS.find((p) => p.id === t.part)?.colour }} />
           <select value={t.part} onChange={(e) => { const x = Number(e.target.value); setTk({ part: x, view: x >= 100 ? 'panels' : 'parts' }); }} aria-label="The part or panel the brush paints">
             <optgroup label="Parts">{PARTS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
-            <optgroup label="Panels">{PANEL_KINDS.map((k) => <option key={k.id} value={100 + k.id}>{k.label}</option>)}<option value={100}>Body (no panel)</option></optgroup>
+            <optgroup label="Panels">{MARK_KINDS.map((k) => <option key={k.id} value={100 + k.id}>{k.label}</option>)}<option value={100}>Body (no panel)</option></optgroup>
           </select>
         </label>
       )}
-      <label title="The brush's size, in pixels of the picture"><span>Size</span>
-        <input type="range" min={3} max={80} step={1} value={t.brush} onChange={(e) => setTk({ brush: Number(e.target.value) })} /></label>
+      <ScrubField variant="bar" history={false} label="Size" suffix=" px" value={t.brush} min={3} max={80} step={1} precision={0} hint="The brush's size, in pixels of the picture" onChange={(n) => setTk({ brush: Math.round(n) })} />
     </>
-  ) : t.tool === 'outline' ? (
-    <label title="The panel whose outline is drawn (the others fainter); its hinge, sides, width and seal in the panel on the right"><span>Panel</span>
-      <select value={oPanel} onChange={(e) => { setOPanel(e.target.value); setOPoint(-1); }} aria-label="The panel whose outline is drawn">
-        {PANEL_KINDS.map((k) => <option key={k.name} value={k.name}>{k.label}{outlines?.[k.name] ? '' : ' (none)'}</option>)}
-      </select></label>
   ) : null;
 
   const nodes: Record<string, ShellTab> = {
-    details: { title: edit ? 'Edit' : 'Details', icon: 'select', node: <div className="veh-ctl"><Panel body items={items} /></div> },
+    details: { title: edit ? 'Edit' : 'Details', icon: 'fr.props', node: <div className="veh-ctl"><Panel body items={items} /></div> },
     look: {
       title: 'Look', icon: 'materials', node: edit ? (
         <div className="veh-col-look" onPointerEnter={() => stage.current?.markClear(true)} onPointerLeave={() => stage.current?.markClear(false)}>
@@ -2421,87 +2355,61 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
               begin={(label) => useEditor.getState().pushHistory(label)} onChange={onLook}
               body={isGlass(lookNow) || !sel.length ? null : {
                 on: selPart === 1 || selPart === 24 || (selPart === 25 && !!livery), colour: livery ?? look.paint, label: 'Body colour',
-                title: 'Each car\'s own paint in the traffic (the picture shows the paint chosen at the bottom); its finish stays this surface\'s',
+                title: 'Each car\'s own paint in the traffic (the picture shows the paint chosen in View); its finish stays this surface\'s',
                 pick: () => applyLook(selMat > 0 ? lookNow : null, `${title}: ${plural(sel.length)} in the body colour`, 1),
               }}
               onReset={selMat !== 0 ? () => applyLook(null, `${title}: ${plural(sel.length)} as the model has them`) : null} resetLabel="As the model has it: no look of its own" />
         </div>
-      ) : <p className="veh-note">{editable ? <>The surfaces' colours, materials and textures are changed in Edit. <button type="button" className="car-btn" onClick={() => setTk({ mode: 'edit' })}>Edit it</button></> : 'The eight built here are made by tools/npc/cars.py: their surfaces are set there.'}</p>,
+      ) : <div className="veh-ctl"><Panel body items={v ? pictureItems() : []} /></div>,
     },
   };
   return (
     <DocShell kit={kit} front={front} title="Vehicles" icon="streetlife" label="Vehicles" className={`veh-win ${edit ? 'veh-edit' : 'veh-look'}`} close={tryClose}
-      bar={<button type="button" className={`fr-save veh-save-pack ${unpacked && !packing ? 'dirty' : ''}`} aria-disabled={packing || !!packBlocked()} onClick={() => { if (!packing && !packBlocked()) void packCars(); }}
+      bar={alone ? <AloneBar /> : <button type="button" className={`fr-save veh-save-pack ${unpacked && !packing ? 'dirty' : ''}`} aria-disabled={packing || !!packBlocked()} onClick={() => { if (!packing && !packBlocked()) void packCars(); }}
         {...tipAttrs({ name: 'Save and pack', hint: packBlocked() || (unpacked ? 'Save, then pack the vehicles: the game then has the parts, triangles, looks, wheels and plates (about 12 s; reload the game after)' : 'Save, then pack the vehicles again (the game has every change already)') })}>
         {packing ? 'Packing…' : 'Save & pack'}</button>}
       tool={edit ? inHand && { icon: inHand.icon, name: inHand.name } : { icon: 'streetlife', name: title || 'Vehicle' }}
       hint={edit ? inHand?.hint : undefined}
-      options={edit ? options && <div className="veh-options">{options}</div> : (
+      options={<>
+        <Strip tabs label="View or edit" value={edit ? 'edit' : 'view'} onChange={(mode) => setTk({ mode })} of={[{ id: 'view', name: 'View' },
+          { id: 'edit', name: 'Edit', off: !editable, tip: editable ? 'Its parts, triangles, wheels, plates, driver, and how common it is' : 'The eight built here are made by tools/npc/cars.py: their parts are set there' }]} />
+        {(!edit || options) && <span className="veh-sep" />}
+        {edit ? options && <div className="veh-options">{options}</div> : (
         <div className="fmod-look">
-          <div className="fmod-tools" role="radiogroup" aria-label="Level of detail">
-            {LEVELS.map((name, k) => {
-              const has = !!v?.levels[k] || k === 2;
-              return (
-                <button key={k} type="button" role="radio" aria-checked={lv === k} className={lv === k ? 'on' : ''} disabled={!has}
-                  title={`${name}: ${LEVEL_WHERE[k]}`} onClick={() => setLevel(k)}>{name.replace(/ \(.*\)/, '')}</button>
-              );
-            })}
-          </div>
-          <span className="veh-sep" />
-          <label title="The paint: the picture's only (in the game each vehicle has its own)">
-            <input type="color" value={look.paint} aria-label="Paint" onChange={(e) => setLook({ ...look, paint: e.target.value })} /></label>
-          <label title="The paint's finish as the game picks it from the paint: metallic (about half the private cars), solid, or older (a duller coat). Trotros, lorries, buses and taxis are never metallic.">
-            <select value={look.finish} onChange={(e) => setLook({ ...look, finish: e.target.value as CarLook['finish'] })} aria-label="Finish">
-              <option value="metallic">Metallic</option><option value="solid">Solid</option><option value="older">Older</option>
-            </select>
-          </label>
-          <span className="veh-sep" />
-          <label title={taxiOk ? 'A taxi: its four wings yellow, its plates yellow' : 'Never a taxi (its Edit tab sets it)'}>
-            <input type="checkbox" checked={look.taxi && taxiOk} disabled={!taxiOk} onChange={(e) => setLook({ ...look, taxi: e.target.checked })} /><span>Taxi</span></label>
-          <label title="The brake lamps lit"><input type="checkbox" checked={look.brake} onChange={(e) => setLook({ ...look, brake: e.target.checked })} /><span>Brakes</span></label>
-          <label title="The driver at the wheel, as posed (the Edit tab poses them)"><input type="checkbox" checked={!!t.driver} disabled={lv !== 0} onChange={(e) => setTk({ driver: e.target.checked ? 'm' : null })} /><span>Driver</span></label>
-          <label title="Night: the lamps lit, the studio dark"><input type="checkbox" checked={look.night} onChange={(e) => setLook({ ...look, night: e.target.checked })} /><span>Night</span></label>
-          <label title="High and Ultra's finish: the paint's clear coat and flakes, reflections, chrome, mirrors, see-through windows with the cabin behind (off: as Medium draws it)">
-            <input type="checkbox" checked={look.gloss} onChange={(e) => setLook({ ...look, gloss: e.target.checked })} /><span>High finish</span></label>
-          <label title={lv === 0 ? 'The windows as High and Ultra draw them near: see-through, the cabin behind (off: closed dark glass, as further out)' : 'The windows are see-through at the near level only'}>
-            <input type="checkbox" checked={look.glass} disabled={lv !== 0 || !look.gloss} onChange={(e) => setLook({ ...look, glass: e.target.checked })} /><span>Glass</span></label>
-          <span className="veh-sep" />
-          <label title={v?.wheels ? 'The front wheels\' steering' : 'Its wheels were not found: they do not steer'}><span>Steer</span>
-            <input type="range" min={-0.6} max={0.6} step={0.01} value={look.steer} disabled={!v?.wheels || lv === 2} onChange={(e) => setLook({ ...look, steer: Number(e.target.value) })} /></label>
+          <input type="color" value={look.paint} aria-label="Paint" title="The paint: the picture's only (in the game each vehicle has its own)" onChange={(e) => setLook({ ...look, paint: e.target.value })} />
+          <select value={look.finish} onChange={(e) => setLook({ ...look, finish: e.target.value as CarLook['finish'] })} aria-label="Finish"
+            title="The paint's finish as the game picks it from the paint: metallic (about half the private cars), solid, or older (a duller coat); pearl and matt are a workshop's respray. Trotros, lorries, buses and taxis are never metallic.">
+            <option value="metallic">Metallic</option><option value="solid">Solid</option><option value="older">Older</option><option value="pearl">Pearl</option><option value="matt">Matt</option>
+          </select>
+          <ScrubField variant="bar" history={false} label="Steer" suffix="°" value={Math.round((look.steer * 180) / Math.PI)} min={-34} max={34} step={1} precision={0} disabled={!v?.wheels || lv === 2}
+            hint={v?.wheels ? 'The front wheels\' steering' : 'Its wheels were not found: they do not steer'} onChange={(n) => setLook({ ...look, steer: (n * Math.PI) / 180 })} />
         </div>
-      )}
-      chips={<>
-        <div className="fmod-tools veh-tabs" role="tablist" aria-label="View or edit">
-          <button type="button" role="tab" aria-selected={!edit} className={!edit ? 'on' : ''} onClick={() => setTk({ mode: 'view' })}>View</button>
-          <button type="button" role="tab" aria-selected={edit} className={edit ? 'on' : ''} disabled={!editable}
-            title={editable ? 'Its parts, triangles, wheels, plates, driver, and how common it is' : 'The eight built here are made by tools/npc/cars.py: their parts are set there'}
-            onClick={() => setTk({ mode: 'edit' })}>Edit</button>
-        </div>
-        {ready && v && studioBox}
+        )}
       </>}
-      optionsEnd={<>
-        {edit && v && (
+      optionsEnd={edit && v && (
           <div className="veh-view" role="toolbar" aria-label="View">
-            <button type="button" className={`fr-ib ${t.view === 'finish' ? 'on' : ''}`} title="The car as the game draws it" onClick={() => setTk({ view: 'finish' })}><Icon name="car.finish" size={18} /></button>
-            <button type="button" className={`fr-ib ${t.view === 'parts' ? 'on' : ''}`} title="The parts in false colours (the swatches), the wheels tinted" onClick={() => setTk({ view: 'parts' })}><Icon name="car.parts" size={18} /></button>
-            {v && !v.built && <button type="button" className={`fr-ib ${t.view === 'panels' ? 'on' : ''}`} aria-pressed={t.view === 'panels'}
-              title="Panels: the doors, the bonnet, the boot and the bumpers (what opens or comes off) each in its colour, the body grey; select triangles and put them in a panel, or draw its outline (again: the parts)"
-              onClick={() => setTk({ view: t.view === 'panels' ? 'parts' : 'panels' })}><Icon name="car.panels" size={18} /></button>}
+            <Strip label="What is shown" value={t.view} onChange={(view) => setTk({ view })} of={[
+              { id: 'finish', name: 'Car', icon: 'car.finish', tip: 'Car: as the game draws it' },
+              { id: 'parts', name: 'Parts', icon: 'car.parts', tip: 'Parts: each in its false colour (the swatches), the wheels tinted' },
+              !v.built && { id: 'panels', name: 'Panels', icon: 'car.panels', tip: 'Panels: the doors, the bonnet, the boot and the bumpers (what opens or comes off) each in its colour, the body grey; select triangles and put them in a panel' }]} />
+            {v && !v.built && <span className="veh-sep" />}
             {v && !v.built && (
-              <button type="button" className={`fr-ib veh-wide ${prev.on && previewMade ? 'on' : ''} ${prev.busy ? 'veh-busy' : ''}`} aria-pressed={prev.on && !!previewMade} disabled={prev.busy || !!packBlocked()}
-                title={packBlocked() || (prev.busy ? 'Packing this car alone…'
+              <button type="button" className={`fr-ib veh-wide ${prev.on && previewMade ? 'on' : ''} ${prev.busy ? 'veh-busy' : ''}`} aria-pressed={prev.on && !!previewMade} disabled={prev.busy || !!previewBlocked()}
+                title={previewBlocked() || (prev.busy ? 'Packing this car alone…'
                   : prev.error ? `The preview failed: ${prev.error.split('\n').slice(-1)[0]} (click to try again)`
                     : previewMade && previewStale ? 'Pack preview: out of date, the edits changed since (click to pack it again)'
                       : previewMade && prev.on ? 'Pack preview: shown, click for the editor\'s copy'
-                        : 'Pack preview: this car packed alone as the game will have it, from the edits as they are, saved or not (its doors\' trim, the seals between skin and lining, the cut), drawn in place of the editor\'s copy. Nothing in the game changes')}
+                        : 'Pack preview: this car packed alone as the game will have it, from the edits as they are, saved or not (its doors\' trim, the seals between skin and lining), drawn in place of the editor\'s copy. Nothing in the game changes')}
                 onClick={previewClick}><Icon name="car.pack" size={18} /><span className="veh-tool-label">{prev.busy ? 'Packing…' : 'Pack preview'}</span>
                 {previewMade && previewStale && !prev.busy && <span className="veh-dot" />}</button>
             )}
-            <button type="button" className={`fr-ib ${t.wire ? 'on' : ''}`} title="The mesh: its triangles' edges over it" onClick={() => setTk({ wire: !t.wire })}><Icon name="car.mesh" size={18} /></button>
-            <button type="button" className={`fr-ib ${t.through ? 'on' : ''}`} aria-pressed={t.through} title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" size={18} /></button>
+            {/* (its designed inside is set on a page of its own: the badges, the inner door panels' paths, another design to try) */}
+            {import.meta.env.DEV && !alone && (INSIDES as Record<string, unknown>)[id] !== undefined && (
+              <button type="button" className="fr-ib veh-wide" title="Its interior, on the interiors page: the badges, the inner door panels, another design to try (a new tab)"
+                onClick={() => window.open(`${import.meta.env.BASE_URL}playground/interiors.html?car=${encodeURIComponent(id)}`, '_blank')}><Icon name="car.inside" /><span className="veh-tool-label">Interior</span></button>
+            )}
           </div>
-        )}
-      </>}
+      )}
       list={{ title: `Vehicles${list ? ` · ${list.length}` : ''}`, icon: 'streetlife', find: 'Search the vehicles', node: <div className="veh-lib"><VehicleGroups selected={slot} onPick={openVehicles} /></div>,
         acts: <button type="button" className="fr-ib" aria-label="Add a vehicle" aria-disabled={!!packBlocked()} onClick={() => { if (!packBlocked()) setAdding(true); }}
           {...tipAttrs({ name: 'Add a vehicle', hint: packBlocked() || 'A model file (glTF, FBX, OBJ, COLLADA, Blender, or a zip of one), converted and packed' })}><Icon name="car.add" /></button> }}
@@ -2519,14 +2427,23 @@ function Window({ slot, front, shutter }: { slot: number; front: boolean; shutte
           </div>
           {edit && <Palette items={toolbox} />}
           <DocCamera tools={[...CAMERA_TOOLS.map((x) => (edit ? btn(x) : { ...btn(x), on: x.id === 'orbit' })).filter((x) => edit || x.id === 'orbit'),
-            { id: 'frame', name: 'Frame the vehicle', icon: 'model.frame', key: 'F', on: false, run: () => { stage.current?.home(); draw(); } }]} />
+            { id: 'frame', name: 'Frame the vehicle', icon: 'g:frame', key: 'F', on: false, run: () => { stage.current?.home(); draw(); } }]} />
           {front && ready && v && <ViewGizmo driver={gizmo} />}
           {(packing || packOk !== null) && <div className="veh-pack-pop"><PackStatus /></div>}
         </main>
       }
       status={<>
+        {ready && v && studioBox}
+        {ready && v && !edit && <><span className="veh-sep" />
+          <Strip label="Level of detail" value={lv} onChange={setLevel} of={LEVELS.map((name, k) => ({ id: k, name: name.replace(/ \(.*\)/, ''), tip: `${name}: ${LEVEL_WHERE[k]}`, off: !v.levels[k] && k !== 2 }))} /></>}
         <span className="push-right" />
         {drawn && !busy && <span className={edit ? 'veh-count' : 'veh-drawn'}>{drawn.tris.toLocaleString()} triangles · {drawn.calls} draw{drawn.calls === 1 ? '' : 's'}</span>}
+        {edit && v && (
+          <span className="gamectl" role="toolbar" aria-label="How the triangles are shown">
+            <button type="button" className={`status-tool-btn ${t.wire ? 'on' : ''}`} aria-pressed={t.wire} aria-label="Mesh" title="The mesh: its triangles' edges over it" onClick={() => setTk({ wire: !t.wire })}><Icon name="car.mesh" size={14} /></button>
+            <button type="button" className={`status-tool-btn ${t.through ? 'on' : ''}`} aria-pressed={t.through} aria-label="See through" title="See through (X): the edges and vertices behind the faces facing you shown too; off, only those of the faces you see" onClick={() => setTk({ through: !t.through })}><Icon name="car.through" size={14} /></button>
+          </span>
+        )}
         <button type="button" className="status-tool-btn" title="Help (?)" aria-label="Help" onClick={() => setHelp(true)}><Icon name="car.help" size={14} /></button>
       </>}>
       {help && <VehiclesHelp onClose={() => setHelp(false)} />}
@@ -2712,12 +2629,12 @@ const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
   { title: 'The window', icon: 'panelLeftOpen', rows: [
     [['Left'], <>Every vehicle the traffic draws, by role. <b>•</b> marks one edited here; <i>far only</i>, a built model drawn only far off; <i>not in game</i>, one left out. <b>+</b> adds a vehicle; Removed (at the bottom) restores one.</>],
     [['Right'], 'What the vehicle is (View), or its edits (Edit). Hide either panel with its button: the car stays framed between them.'],
-    [['View', 'Edit'], 'Top right. A converted car can be edited; the eight built here are made by tools/npc/cars.py.'],
+    [['View', 'Edit'], 'At the start of the options bar. A converted car can be edited; the eight built here are made by tools/npc/cars.py.'],
     [['Undo', 'Save', 'Save & pack'], 'Beside them: undo and redo (and their lists), Save (quick: into the world data), Save and pack (what the game reads, about 12 s). Closing asks when something is not saved or packed.'],
   ] },
   { title: 'View', icon: 'car.finish', rows: [
-    [['Near', 'Middle', 'Far'], 'Each level of detail as the game packs it; where each is drawn is in its tip and in Details.'],
-    [['Paint', 'Taxi', 'Night'], 'The picture\'s only, as are the finish, brakes, driver, glass and steering: in the game each vehicle has its own.'],
+    [['Near', 'Middle', 'Far'], 'In the status bar, after the light. Each level of detail as the game packs it; where each is drawn is in its tip and in Details.'],
+    [['Taxi', 'Night'], 'In the Look tab, with the brakes, the driver, the finish and the glass. The picture\'s only, as are the paint and the steering: in the game each vehicle has its own.'],
   ] },
   { title: 'Edit: the tools', icon: 'select', rows: [
     [['V'], 'Select'], [['M', 'R', 'S'], 'Move, turn, stretch the selection with the gizmo'],
@@ -2761,7 +2678,7 @@ const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
     [['Wheel'], 'A hub, a disc or a cap the packer missed: given to its wheel, it turns (and steers) with it'],
     [['Wheels'], 'Select one or more (the Wheel pick, or Wheels: All, FL, FR, RL, RR) and Move them: what turns with each goes with it, and turns about where it is put'],
     [['Inside faces'], 'A panel\'s inside where the model has none, so the far door shows through the glass'],
-    [['Panels'], 'The doors, bonnet, boot and bumpers (the door button by Parts): Designate, select triangles and choose their panel under Panel (Body takes them out, As outlined gives them back), each panel in its colour; or Outline, the cut drawn from the side (K). Open swings them open as they are designated now, saved or not. Pack makes them the game\'s'],
+    [['Panels'], 'The doors, bonnet, boot and bumpers (the door button by Parts): Designate, select triangles and choose their panel under Panel (Body takes them out, As found gives them back), each panel in its colour. A panel is whole triangles: split one (or cut it with a line) where its edge should run. Hinge: how a panel is hung and how far it opens. Open swings them open as they are designated now, saved or not. Pack makes them the game\'s'],
     [['Cabin'], 'Floor, trims, dash, wheel and seats for a car with no inside, where its glass bounds a cabin (after Pack)'],
     [['Paint finish'], 'Gloss, clear coat, how many are metallic, flakes: every one of the car in the traffic, at once'],
   ] },

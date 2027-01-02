@@ -4,7 +4,7 @@ import type { Value } from '../graph/types';
 import type { TableFile } from './tables';
 
 /** a vehicle as it is kept: by its model's name (its number may change), where, which way (radians clockwise from north) */
-export interface SavedVehicle { model: string; x: number; y: number; z: number; heading: number; lights: boolean }
+export interface SavedVehicle { model: string; x: number; y: number; z: number; heading: number; lights: boolean; /** its fuel, its damage, its dirt and its paint (wasm/accra-phys health.rs vehicle_condition; none in a save from before there were any) */ cond?: number[] }
 export interface SavedPlayer {
   x: number; y: number; z: number; heading: number;
   /** which of the vehicles they are in, -1 on foot */

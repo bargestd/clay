@@ -126,8 +126,11 @@ function changed(list: MutationRecord[]): void {
   for (const a of off) going.get(a)?.cancel();
 }
 
-/** once, with the editor (boot.tsx) */
+let started = false;
+/** once a page: with the editor (boot.tsx), or with the first window of a page that has only that (DocShell.tsx) */
 export function startMotion(): void {
+  if (started) return;
+  started = true;
   const less = matchMedia('(prefers-reduced-motion: reduce)');
   const set = () => { calm = less.matches || useFrame.getState().calm; document.documentElement.toggleAttribute('data-calm', calm); };
   set();

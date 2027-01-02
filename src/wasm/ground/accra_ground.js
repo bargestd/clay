@@ -1,5 +1,222 @@
 /* @ts-self-types="./accra_ground.d.ts" */
 
+export class Blaze {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BlazeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_blaze_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    ask_ptr() {
+        const ret = wasm.blaze_ask_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    bit_ptr() {
+        const ret = wasm.blaze_bit_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * an explosion at (x, height, z): `strength` 1 is a car's tank. `slot`: whose, -1 none
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} strength
+     * @param {number} slot
+     */
+    blast(x, y, z, strength, slot) {
+        wasm.blaze_blast(this.__wbg_ptr, x, y, z, strength, slot);
+    }
+    /**
+     * @returns {number}
+     */
+    car_ptr() {
+        const ret = wasm.blaze_car_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * petrol alight on the ground, or something small burning by itself: how wide (m), how long (s)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} wide
+     * @param {number} secs
+     */
+    catch(x, y, z, wide, secs) {
+        wasm.blaze_catch(this.__wbg_ptr, x, y, z, wide, secs);
+    }
+    /**
+     * everything gone, and the dice thrown from `seed` on (a scrub back in the playground)
+     * @param {number} seed
+     */
+    clear(seed) {
+        wasm.blaze_clear(this.__wbg_ptr, seed);
+    }
+    /**
+     * @returns {number}
+     */
+    cloth_ptr() {
+        const ret = wasm.blaze_cloth_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the marks as cloths over the ground (`CLOTH` x `CLOTH` points each), made from now on
+     */
+    cloths() {
+        wasm.blaze_cloths(this.__wbg_ptr);
+    }
+    /**
+     * the eye: place, ahead, right, up (3 each), half the view's width and height (tangents), the sun's way (3), the wind (2), how much a flame's light counts beside the day's (1: night)
+     * @returns {number}
+     */
+    eye_ptr() {
+        const ret = wasm.blaze_eye_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the ground's height where there is no terrain (the playground)
+     * @param {number} h
+     */
+    flat(h) {
+        wasm.blaze_flat(this.__wbg_ptr, h);
+    }
+    /**
+     * a vehicle that no longer smokes
+     * @param {number} slot
+     */
+    forget(slot) {
+        wasm.blaze_forget(this.__wbg_ptr, slot);
+    }
+    /**
+     * @returns {number}
+     */
+    light_ptr() {
+        const ret = wasm.blaze_light_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a mark laid by hand: on the ground (`wall` 0), or on a wall whose way out is (nx, nz)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} reach
+     * @param {number} strength
+     * @param {number} nx
+     * @param {number} nz
+     */
+    mark(x, y, z, reach, strength, nx, nz) {
+        wasm.blaze_mark(this.__wbg_ptr, x, y, z, reach, strength, nx, nz);
+    }
+    /**
+     * @returns {number}
+     */
+    mark_ptr() {
+        const ret = wasm.blaze_mark_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * room for so many puffs, sparks, broken pieces and marks on the ground
+     * @param {number} puffs
+     * @param {number} sparks
+     * @param {number} bits
+     * @param {number} marks
+     */
+    constructor(puffs, sparks, bits, marks) {
+        const ret = wasm.blaze_new(puffs, sparks, bits, marks);
+        this.__wbg_ptr = ret;
+        BlazeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {GroundTerrain} t
+     */
+    on(t) {
+        _assertClass(t, GroundTerrain);
+        wasm.blaze_on(this.__wbg_ptr, t.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.blaze_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    puff_ptr() {
+        const ret = wasm.blaze_puff_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    puff_room() {
+        const ret = wasm.blaze_puff_room(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * what the books' frames show: for each book its frames' times, how wide each is (m) and how far its middle has risen
+     * @param {Float32Array} b
+     */
+    set_books(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.blaze_set_books(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * bare metal on the road: where, which way it goes (m/s), how hard (0 .. 1)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} vx
+     * @param {number} vz
+     * @param {number} hard
+     */
+    spark(x, y, z, vx, vz, hard) {
+        wasm.blaze_spark(this.__wbg_ptr, x, y, z, vx, vz, hard);
+    }
+    /**
+     * @returns {number}
+     */
+    spark_ptr() {
+        const ret = wasm.blaze_spark_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a frame: everything moved on by `dt`, and the lists for the page written
+     * @param {number} dt
+     */
+    step(dt) {
+        wasm.blaze_step(this.__wbg_ptr, dt);
+    }
+    /**
+     * what the page found of the lamps' light at the puffs asked about
+     * @param {number} a
+     * @param {number} b
+     */
+    told(a, b) {
+        wasm.blaze_told(this.__wbg_ptr, a, b);
+    }
+    /**
+     * a vehicle as this snapshot has it: what the page wrote at `car_ptr`
+     * @param {number} slot
+     */
+    vehicle(slot) {
+        wasm.blaze_vehicle(this.__wbg_ptr, slot);
+    }
+}
+if (Symbol.dispose) Blaze.prototype[Symbol.dispose] = Blaze.prototype.free;
+
 export class Flagmen {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -2441,6 +2658,9 @@ function __wbg_get_imports() {
     };
 }
 
+const BlazeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_blaze_free(ptr, 1));
 const FlagmenFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_flagmen_free(ptr, 1));

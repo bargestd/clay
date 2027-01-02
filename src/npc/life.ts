@@ -18,7 +18,7 @@ import type { RoadBed, TerrainData } from '../gen/terrainSampler';
 import type { SharedUniforms } from '../render/materials';
 import { solidWalls } from '../render/solidWalls';
 import { memory } from '../stream/memory';
-import { N_CLIP, VTAB, fetchOutfit, humanGeometry, loadHumans, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
+import { N_CLIP, VTAB, fetchOutfit, humanGeometry, loadHumans, loadPeople, loadVehicles, type Opened, type PeopleModels, type VehicleModels } from './assets';
 import { OutfitWindow } from './outfits';
 import { FlowLayer, flowCap } from './flow';
 import { Horn } from './horn';
@@ -27,8 +27,12 @@ import { hairMaterial, loadStreetHair, type StreetHair } from '../hair/street';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
 import { B, BINS, C, COUNTS, countOf, DRV_CAP, H, HAIR_GROUPS, heldReach, LIST, MAX_VARIANT, MODEL_STRIDE, MOST_OF, N_MODEL, N_ROLE, PED_LEVELS, RIDES_MAX, STEP, TEXELS, TEX_W, TURNS, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
+import { INSIDE, InsidePool, loadInside, oneInside } from './cabin';
+import { sendInStrips } from '../render/ktx2';
+import { bayOf, cabinOf, skinOf, type Insides } from './cabinShader';
 import { birdMaterial, castSun, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, RIDE_AT, shadowMaterial, vehicleMaterial, type HeroTextures, type Laying, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
+import { OFFICIAL, official } from './wear';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { loadRiders, riderGroups, type QuadRiders } from './rider';
 import { simSignals } from '../traffic/simSignals';
@@ -61,6 +65,8 @@ export interface LifeOptions {
   game?: boolean;
 }
 
+export interface FullInside { /** src/npc/cabins */ design: string; geom: THREE.InstancedBufferGeometry; body: THREE.BufferAttribute | null; mat: THREE.Material; /** what an open lid shows of it, and the engine bay's own program */ opened: Opened; bay: THREE.Material; free(): void }
+
 /** What the game (src/game/draw.ts) needs to draw its own vehicles and people as street life draws them: the models,
  *  the sun and clock uniforms, and materials made exactly as street life makes its own but reading another set of
  *  records (`u`); and a copy of the last snapshot, to take a person's look from. */
@@ -70,6 +76,12 @@ export interface LifeKit {
   u: LifeUniforms;
   /** a vehicle's near-level body (`pane`: its windows) */
   vehicle: ((u: LifeUniforms, pane: boolean) => THREE.Material) | null;
+  /** The near cars' designed insides (Quality.carInside; src/npc/cabin.ts), null where the preset has none. `near`: a model's sheet is wanted; `light`: the street's own form's material;
+   *  `full`: a model's full form with its own sheets, for the car the player is in (null: the preset has none, or the model), which `free` lets go of */
+  inside: { /** (Low, Medium) no other car has one, and the player's own is there while it is looked out of: this is its body's far side then, dark and without its windows; null: every near car has one */ back: THREE.Material | null;
+    near(m: number): void; light(u: LifeUniforms): THREE.Material; /** (the full form's one material, to be compiled ahead) */ whole(u: LifeUniforms): THREE.Material | null; /** the engine bay's own program, over the light form's sheets */ bay(u: LifeUniforms): THREE.Material; full(u: LifeUniforms, m: number): Promise<FullInside | null> } | null;
+  /** the programs of what is in `o` made now, for the picture the scene is drawn into, and not on the frame that first shows it */
+  compile(o: THREE.Object3D): Promise<void>;
   /** a person at `level` (`cut`: the Sketchfab people's hair), skinned from `anim` */
   person: ((u: LifeUniforms, anim: THREE.Texture, level: number, cut: boolean) => THREE.Material) | null;
   /** a driver at the wheel (src/npc/driver.ts), a man (sex 0) or a woman, at the near level: the geometry (the body, or
@@ -98,7 +110,8 @@ interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: 
    *  batch's), its counts (-1: it is always drawn whole), its whole count now, and whether it is a shadow, whose place hangs
    *  on the sun too, and one the sun casts (not a soft patch). `any`: it goes over several groups' records one after the
    *  other, and is drawn whole while any in so many counts from `by` on is needed, else not at all (0: so many from the front) */
-  at: number; by: number; n: number; dark: boolean; cast: boolean; any: number }
+  at: number; by: number; n: number; dark: boolean; cast: boolean; any: number;
+  /** a designed inside's: the model slot it is of */ inside?: number }
 
 /** a turn's half angle as its sine, for each of the bins' (a hair less: what is summed in floats) */
 const HALF_TURN = TURNS.map((d) => Math.sin(((d - 0.01) * Math.PI) / 360));
@@ -154,6 +167,31 @@ function birdGeometry(): THREE.InstancedBufferGeometry {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
   g.instanceCount = 0;
   return g;
+}
+
+/** The inside of the one car that is looked out of, on a preset whose street has none (Low, Medium: Quality.carInside): its whole form in the finish the near cars have on High, over the
+ *  middle level's body, and that body's far side in black, so its posts and its roof are there from within. Nothing of it is fetched, held or drawn before the player asks for the
+ *  driver's eyes */
+function seatKit(renderer: THREE.WebGLRenderer, q: Quality, V: VehicleModels, shared: Parameters<typeof vehicleMaterial>[1], half: Parameters<typeof vehicleMaterial>[2], wheels: VehicleModels['wheels'][number]): NonNullable<LifeKit['inside']> {
+  const look: VehicleLook = { gloss: 1, retro: false, pane: false, glassR: { value: 0 }, data: V.cabin }, blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+  let one: { u: LifeUniforms; mat: THREE.Material; put(i: Insides): void } | null = null, turn = 0;
+  const whole = (u: LifeUniforms) => { if (one?.u !== u) { const o = oneInside(q); one = { u, mat: vehicleMaterial(u, shared, half, false, false, blank, wheels, look, 0, null, false, false, cabinOf({ ...o.insides, screens: true })), put: o.put }; } return one; };
+  const back = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.022, 0.022, 0.022), side: THREE.BackSide });
+  back.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aPM;').replace('#include <project_vertex>', '#include <project_vertex>\nfloat p = mod(aPM.x, 32.0); if ((p > 2.5 && p < 3.5) || aPM.x > 127.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+  };
+  back.customProgramCacheKey = () => 'life-veh-back';
+  return {
+    back, near: () => {}, whole: (u) => whole(u).mat, light: (u) => whole(u).mat, bay: (u) => whole(u).mat,
+    full: async (u, m) => {
+      const own = INSIDE[V.names[m] ?? ''], me = ++turn; if (!own) return null;
+      const [f, s] = await Promise.all([V.full(m), loadInside(renderer, q, own, m, V.steering[m]?.[6] ?? 0.19)]); if (!f || !s) return null;
+      for (const t of [s.insides.colour, s.insides.relief]) if (t) await sendInStrips(renderer, t as THREE.CompressedArrayTexture);
+      if (me !== turn) { f.geom.dispose(); return null; }
+      memory.add('insides', f.bytes);
+      const w = whole(u); w.put(s.insides); return { design: own.design, geom: f.geom, body: null, mat: w.mat, opened: f.opened, bay: w.mat, free: () => { f.geom.dispose(); memory.remove('insides', f.bytes); } };
+    },
+  };
 }
 
 /** the leash: a strip 0 .. 1 along Y, 1.4 cm wide, in eight pieces so it can sag */
@@ -249,6 +287,9 @@ export class StreetLife {
   private readonly right = new THREE.Vector3();
   /** `stepMs`: the worker's time a step (the simulation and the copy out); `snapMs`: the main thread's a snapshot
    *  (the texture hand-over and the header); `frameMs`: the main thread's a frame in update() (moving averages) */
+  /** the near cars' designed insides: their sheets, and their groups (Quality.carInside) */
+  private insides: InsidePool | null = null;
+  private readonly lined: Group[] = [];
   private counts = { vehicles: 0, people: 0, birds: 0, drawn: 0, stepMs: 0, snapMs: 0, frameMs: 0, loadMs: 0, downloadMB: 0, horns: 0 };
   private readonly rows: number;
   private readonly dogCap: number;
@@ -328,7 +369,7 @@ export class StreetLife {
     let drivers: { m: THREE.BufferGeometry[]; f: THREE.BufferGeometry[]; rest: Record<string, number[]> } | null = null;
     try {
       // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly), q.beachRides > 0) : null, q.people > 0 && variants + own + humans > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.lifeFingers, q.barLife) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly), q.beachRides > 0, q.carInside[2] > 0, q.carWear > 1) : null, q.people > 0 && variants + own + humans > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.lifeFingers, q.barLife) : null]);
       if (ppl && humans) {
         // the slots, empty, and the window's first outfits coming into them (the simulation starts once they are in);
         // the clips, the dog and the anim texture are still the people pack's
@@ -345,9 +386,10 @@ export class StreetLife {
         filling = this.outfits.fill(performance.now() / 1000);
         if (veh?.quad && !this.o.kitOnly) riders = await loadRiders(root, hs.meta, veh.quad, q.lifeDetail >= 2, ppl.look.frames);
         // the drivers: a grown man's and woman's everyday outfit, the most common of each, near and middle levels of
-        // their own, posed on their bodies' joints (src/npc/driver.ts)
+        // their own, posed on their bodies' joints (src/npc/driver.ts). (`load` says an outfit goes with a load on the head, as every grown one of Adam's does, not that
+        // one is there: asked for without it nobody was left, and no car had a driver)
         if (veh?.driver && this.driverR > 0 && q.lifeDetail >= 2) {
-          const pickOf = (female: boolean) => hs.meta.outfits.filter((o) => !o.police && !o.beach && !o.load && hs.meta.bodies[o.body].age === 2 && hs.meta.bodies[o.body].female === female)
+          const pickOf = (female: boolean) => hs.meta.outfits.filter((o) => !o.police && !o.beach && hs.meta.bodies[o.body].age === 2 && hs.meta.bodies[o.body].female === female)
             .sort((a, b) => b.weight - a.weight || a.file.localeCompare(b.file))[0];
           const [om, of] = [pickOf(false), pickOf(true)];
           if (om && of) {
@@ -399,14 +441,14 @@ export class StreetLife {
       return g;
     };
     const castMat = this.culls && q.lifeShadows >= 1 ? vehicleMaterial(this.u, shared, veh!.half, true, true, null, null, null, 0, null, true, true) : null;
-    let vehKit: LifeKit['vehicle'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null, heroKit: LifeKit['hero'] = null;
+    let vehKit: LifeKit['vehicle'] = null, inKit: LifeKit['inside'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null, heroKit: LifeKit['hero'] = null;
     const z8 = new Float32Array(8);
     const shadeKit: NonNullable<LifeKit['shade']> = { vehicle: null, person: null, hero: null, quad: quadGeometry, night: shared.uNight,
       patch: (u, vehicle, day, on) => shadowMaterial(u, shared.uNight, vehicle ? 3 : TEXELS.ped, z8, z8, z8, day, on) };
     if (veh) {
       const half = veh.half, halfW = veh.halfW, height = veh.height;
       // (which role each model slot plays, for every vehicle program: the far level draws the role's built model)
-      vehicleRole.value.set(veh.role);
+      vehicleRole.value.set(veh.role); veh.names.forEach((n, m) => { if (official(n)) vehicleRole.value[m] += OFFICIAL; });
       // (the quad bike's far level is its own, not its role's)
       if (veh.quad) vehicleRole.value[veh.quad.m] = veh.quad.m;
       // one material for all the middle groups and one for the near ones, which sample the atlas (lamp lenses, grilles,
@@ -417,7 +459,7 @@ export class StreetLife {
       // (the finish of the near and middle levels, Quality.lifeGloss: src/npc/vehicleLook.ts)
       const cabin = veh.cabin;
       this.glassR.value = q.lifeGlass;
-      const look = (pane: boolean): VehicleLook | null => q.lifeGloss > 0 ? { gloss: q.lifeGloss, pane, glassR: this.glassR, data: cabin } : null;
+      const look = (pane: boolean): VehicleLook | null => q.lifeGloss > 0 ? { gloss: q.lifeGloss, retro: q.retro > 0, wear: q.carWear, pane, glassR: this.glassR, data: cabin } : q.carWear > 0 && !pane ? { gloss: 0, wear: q.carWear, pane, glassR: this.glassR, data: cabin } : null;   // (Medium: the dust in the corners, no finish)
       // (the converted cars' doors, lids and bumpers as a vehicle has them, on the near level: Quality.lifePanels)
       const panels = q.lifePanels > 0 && veh.near.some((g) => g) ? { table: veh.panels, check: q.lifePanels >= 2, inside: q.lifePanels >= 2 } : null;
       const gamePanels = panels ? { ...panels, inside: true } : null;
@@ -428,7 +470,7 @@ export class StreetLife {
       //  program is the one Low's quads on the beach have)
       const gameWheels = nearWheels ?? veh.wheels[veh.near.some((g) => g) ? 0 : 1];
       vehKit = (u, pane) => pane ? vehicleMaterial(u, shared, half, false, false, null, null, look(true), 0, gamePanels)
-        : vehicleMaterial(u, shared, half, false, false, veh.atlas, gameWheels, look(false), q.lifeLamps, gamePanels, q.lifeTread);
+        : vehicleMaterial(u, shared, half, false, false, veh.atlas, gameWheels, look(false), q.lifeLamps, gamePanels, q.lifeTread, false, this.insides && skinOf(this.insides.insides));
       shadeKit.vehicle = (u, on) => vehicleMaterial(u, shared, half, false, on);
       for (let m = 0; m < N_MODEL; m++) {
         for (const [level, geom] of [[0, veh.near[m]], [1, veh.mid[m]]] as const) {
@@ -454,6 +496,32 @@ export class StreetLife {
         const geom = veh.outer[m] ?? veh.near[m];
         if (geom && m !== veh.quad?.m) add(`veh0_o${m}`, geom as THREE.InstancedBufferGeometry, bodyNear, B.vehOut + m, 3);
       }
+      // the near cars' designed insides, a draw a model beside its body's, by a program of their own (Quality.carInside: src/npc/cabin.ts, cabinShader.ts)
+      if (veh.inside.some((g) => g)) {
+        const pool = this.insides = new InsidePool(renderer, q, veh.names.map((name, m) => (name && veh!.inside[m] ? { name, radius: veh!.steering[m]?.[6] ?? 0.19 } : null)), (n) => memory.add('insides', n));
+        const cabMat = (u: LifeUniforms, i: Insides) => vehicleMaterial(u, shared, half, false, false, veh!.atlas, nearWheels, look(false), 0, panels, false, false, cabinOf(i)), cab = cabMat(this.u, pool.insides), V = veh;
+        let one: { u: LifeUniforms; mat: THREE.Material; bay: THREE.Material; put(i: Insides): void } | null = null, turn = 0;
+        const bayMat = (u: LifeUniforms, i: Insides) => vehicleMaterial(u, shared, half, false, false, veh!.atlas, nearWheels, look(false), 0, panels, false, false, bayOf(i));
+        const whole = (u: LifeUniforms) => { if (one?.u !== u) { const o = oneInside(q); one = { u, mat: cabMat(u, { ...o.insides, screens: true }), bay: bayMat(u, o.insides), put: o.put }; } return one; };
+        inKit = {
+          back: null,
+          whole: (u) => (q.carInside[3] ? whole(u).mat : null),
+          near: (m) => pool.near(m), light: (u) => cabMat(u, pool.insides), bay: (u) => bayMat(u, pool.insides),
+          full: async (u, m) => {
+            const own = INSIDE[V.names[m] ?? ''], me = ++turn; if (!own || !q.carInside[3]) return null;
+            const [f, s] = await Promise.all([V.full(m), loadInside(renderer, q, own, m, V.steering[m]?.[6] ?? 0.19)]); if (!f || !s) return null;
+            // (its sheets to the card in strips, before the car that shows them)
+            for (const t of [s.insides.colour, s.insides.relief]) if (t) await sendInStrips(renderer, t as THREE.CompressedArrayTexture);
+            // (another car's turn by now: the one material is that one's)
+            if (me !== turn) { f.geom.dispose(); return null; }
+            memory.add('insides', f.bytes);
+            const w = whole(u); w.put(s.insides); return { design: own.design, geom: f.geom, body: f.body, mat: w.mat, opened: f.opened, bay: w.bay, free: () => { f.geom.dispose(); memory.remove('insides', f.bytes); } };
+          },
+        };
+        veh.inside.forEach((g, m) => { if (g) { const d = add(`vehin_${m}`, g, cab, B.vehNear + m, 3); d.inside = m; this.lined.push(d); } });
+      }
+      // (no insides on the street here: the whole one alone, for the car whose driver's eyes we look from; Quality.carInside's fourth on Low and Medium)
+      else if (q.carInside[3] && this.o.game) inKit = seatKit(renderer, q, veh, shared, half, gameWheels);
       // the near windows, blended over the cabin behind them: a draw per model that has any, after the opaque scene
       // (their reflections are the city's probe, read through its own uniforms: src/render/surfaces.ts CITY_PROBE)
       if (veh.glass.some((g) => g)) {
@@ -624,17 +692,17 @@ export class StreetLife {
     }
     memory.add('life', bytes);
     this.gpuBytes = bytes;
-    this.kit = { veh, ppl, u: this.u, vehicle: vehKit, person: pplKit, driver: drvKit, hero: heroKit, shade: veh || ppl ? shadeKit : null, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
+    const compile = async (o: THREE.Object3D): Promise<void> => {
+      const had = renderer.getRenderTarget(); renderer.setRenderTarget(this.o.sceneTarget());
+      const done = renderer.compileAsync(o, this.o.camera, this.o.scene).catch(() => {}); renderer.setRenderTarget(had); await done;
+    };
+    this.kit = { veh, ppl, u: this.u, compile, vehicle: vehKit, inside: inKit, person: pplKit, driver: drvKit, hero: heroKit, shade: veh || ppl ? shadeKit : null, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
     this.o.scene.add(this.group);
     // every program now, not on the frame the first car comes into view
     for (const g of this.groups) g.mesh.visible = true;
     // (for the buffer the scene is drawn into: with the post chain that is another program variant than the screen's,
     // and each material would otherwise compile a second time on the frame its first instance appears)
-    const target = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.o.sceneTarget());
-    const compiled = renderer.compileAsync(this.group, this.o.camera, this.o.scene).catch(() => {});
-    renderer.setRenderTarget(target);
-    await compiled;
+    await compile(this.group);
     // (left drawn, with no instance, until the first snapshot says what each group holds: three's first use of a
     // program, which waits on the GPU process, happens then, while the simulation loads, and not on the frame a group's
     // first vehicle or driver comes near: docs/worklog/hitch-session.md)
@@ -642,7 +710,7 @@ export class StreetLife {
     // (the vehicles' and the drivers' with one instance whose vertices are all sent off screen: the GPU's own first use
     // of each program, its pipeline, then too: vehicleLook.ts lifeWarm)
     lifeWarm.value = 1;
-    for (const g of this.groups) if (/^life_(veh[01f]|vehglass|vehcast|driver|rider)/.test(g.mesh.name)) g.geom.instanceCount = 1;
+    for (const g of this.groups) if (/^life_(veh[01f]|vehin|vehglass|vehcast|driver|rider)/.test(g.mesh.name)) g.geom.instanceCount = 1;
     // (the headlights': the head lamps' light and beams at night, in the lighting's night light pass where there is one,
     // its program used once now: src/npc/headlights.ts, Quality.lifeHeadlights)
     if (veh) {
@@ -788,6 +856,8 @@ export class StreetLife {
       if (g.span === 1) drawn += count;
     }
     for (const r of this.repeats) for (const c of r.c) { c.visible = r.g.mesh.visible; c.material = r.g.mesh.material; }
+    // (the sheets of the insides that have come near)
+    for (const g of this.lined) if (g.n > 0) this.insides!.near(g.inside!);
     this.onSnapshot?.(f);
     for (let i = 0; i < this.watchers.length; i++) this.watchers[i](f);
     this.run(this.vehShadow, f, H.vehRun);

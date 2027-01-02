@@ -65,9 +65,11 @@ export const reflectorsKey = (id: string): string => `${id}:r`;
 export const headlightsKey = (id: string): string => `${id}:h`;
 export const offKey = (id: string): string => `${id}:o`;
 export const wheelMovesKey = (id: string): string => `${id}:v`;
-/** its doors, bonnet, boot and bumpers marked by triangle (runs as the parts': tools/npc/carpack.py PANEL_IDS, 0 the
- *  body; 255 as packed) and its panels' outlines redrawn (JSON, panels.json's shape, a panel null where taken away) */
+/** its doors, bonnet, boot and bumpers marked by triangle (runs as the parts': tools/npc/carpack.py PANEL_IDS, 8 a side
+ *  mirror, 0 the body; 255 as found, src/npc/paneltris.json) */
 export const panelMarksKey = (id: string): string => `${id}:b`;
+/** its panels' outlines as they were redrawn before 31 Dec 2026 (JSON by panel): nothing writes them any more, and only a
+ *  panel's hinge and angle are read (src/editor/carPanels.ts hungNow; tools/npc/carpack.py panel_specs) */
 export const outlinesKey = (id: string): string => `${id}:l`;
 /** where the hands go: its steering wheel and its doors' handles, placed in the editor (JSON: src/editor/carPanels.ts
  *  Grips; tools/npc/carpack.py grips) */
@@ -76,8 +78,7 @@ export const gripsKey = (id: string): string => `${id}:i`;
  *  src/editor/carPanels.ts Hinges; tools/npc/carpack.py own_hinges) */
 export const hingesKey = (id: string): string => `${id}:e`;
 /** the kinds of edit the packer reads (a change to one needs a pack to reach the game; the rest the game takes at once).
- *  `b` and `l`, the panels designated and outlined, were missing, and the viewer never asked for a pack after them
- *  (Kobina, 7 Nov 2026) */
+ *  `b`, the panels designated, was missing, and the viewer never asked for a pack after them (Kobina, 7 Nov 2026) */
 export const PACKED_KINDS = new Set(['p', 'w', 'g', 'n', 'm', 'u', 'j', 'c', 'o', 'v', 'i', 'b', 'l', 'e']);
 
 /** the roles a taxi is by default (layout.ts MODELS: sedan, hatch) */

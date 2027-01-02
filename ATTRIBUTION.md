@@ -1132,6 +1132,11 @@ From Kobina's drive. The first four are CC BY 4.0 (creativecommons.org/licenses/
 | "Baggage carousel bend - Free 3D Model" | Horrd | sketchfab.com/3d-models/baggage-carousel-bend-free-3d-model-1719b8b1a2704f1bb11a2c70f47d6c88 | CC BY 4.0: `public/models/airport/` (not in git), the arrivals hall's baggage belts: its bend, one plate, a foot and a bolt, remeshed and recoloured; the straight sides drawn out from its own section |
 | "Monstera Deliciosa Potted Mid-Century plant" | Giora (ChubbyPanda) | sketchfab.com/3d-models/monstera-deliciosa-potted-mid-century-plant-1ab9bf841df04c07b1819be596327629 | CC BY 4.0: `public/models/airport/` (not in git), the potted monstera in the airport, 9,310 -> 2,759 and 1,506 triangles, its three pictures laid in one |
 
+## The instruments' font (`public/fonts/Instruments.woff2`, 1 Jan 2027)
+
+Plus Jakarta Sans, by The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans), SIL Open Font License 1.1: its licence is beside
+it (`public/fonts/Instruments-OFL.txt`). Only the letters, figures and signs the speed meter and the vehicles' screens use; nothing of it is changed.
+
 ## Sounds of the jets (`public/data/v1/sound/jets.mp3`, 1 Jan 2027)
 
 What is heard of the jets (src/airport/jetSounds.ts) is cut from these recordings by `tools/mall/sounds.py` (trimmed, looped, levelled, packed into one file; which stretch of which:

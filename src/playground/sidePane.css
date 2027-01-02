@@ -1,0 +1,7 @@
+/* (SidePane.tsx) flat against the page's right edge, over the room playground.css leaves beside the view */
+.pg-side { position: fixed; top: 0; right: 0; bottom: 0; width: 408px; box-sizing: border-box; z-index: 40; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--fr-ln); color: var(--text); }
+.pg-side > header { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px 0 10px; border-bottom: 1px solid var(--fr-ln); }
+.pg-side > header h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-strong); }
+.pg-side > .fr-props { flex: 1; min-height: 0; overflow-y: auto; }
+.pg-side .li-views { display: flex; flex-wrap: wrap; gap: 6px; }
+.pg-side .panel-body > .panel-group:first-child, .pg-side .panel-body > :first-child > .panel-group:first-child { border-top: 0; }

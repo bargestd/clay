@@ -1284,6 +1284,8 @@ impl Game {
         let Some(slot) = self.vehicles.iter().position(|v| v.is_none()) else { return -1 };
         let Some(mut v) = Vehicle::afloat(&mut self.ph, self.craft0 + kind, kind, at, std::f32::consts::FRAC_PI_2 - heading) else { return -1 };
         if let Some(b) = v.boat.as_mut() { b.water = water; }
+        // (an engine's tank, by her kind: health.rs)
+        v.health = crate::health::Health::afloat(kind, v.boat.as_ref().is_some_and(|b| b.k.drive.is_some()), crate::hash32((x as f32).to_bits() ^ (z as f32).to_bits().rotate_left(13) ^ kind));
         self.vehicles[slot] = Some(v);
         self.whose[slot] = Whose { on: true, placed: false, id: -1.0, design };
         slot as i32

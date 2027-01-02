@@ -37,6 +37,7 @@ import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
 import { occlusion } from './render/occlusion';
 import { SeaSeen } from './render/gpuocean/seaSeen';
+import { NO_PROBE_LAYER } from './render/lighting/probes';
 import { surfaceTops } from './render/surfaceTops';
 import { mainCull } from './render/mainCull';
 import type { CityHome } from './home/city';
@@ -131,10 +132,17 @@ import { GameMode } from './game/game';
 import { SeaFeed } from './game/seaFeed';
 import { Angling } from './game/angling';
 import { Held } from './game/held';
+import { FIRES } from './game/blaze';
 import { CraftLink } from './game/craftLink';
 import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { Minimap } from './ui/minimap';
+import { Instruments } from './ui/instruments';
+import type { ServicesDraw } from './services/draw';
+import type { ServicePlaces } from './services/places';
+import type { ServicesPlay } from './services/play';
+import { Radio } from './sound/radio/radio';
+import { streetRadios } from './sound/radio/passing';
 import { waypoint } from './ui/waypoint';
 import { measureView, viewRect } from './ui/viewport';
 import { FrameHold, nativeFrames } from './core/frameHold';
@@ -269,6 +277,8 @@ interface AccraApi {
   mall?: () => CityMall | null;
   /** what the player does in it: money, what was bought (src/mall/play.ts) */
   mallPlay?: () => MallPlay | null;
+  /** the pumps and workshops (src/services), once they are in; the radio of what the player drives */
+  services?: () => { places: ServicePlaces; yard: ServicesDraw | null; play: ServicesPlay | null } | null; radio?: Radio | null;
   /** the passenger trains: each one's route (its gauge), metres along it and the route's length (once they have loaded) */
   trains?(): { route: string; s: number; length: number; x: number; y: number; heading: number }[];
   /** the modelled track (Quality.track): pieces drawn at each level (new 0..2, old 0..2) and the texture's rows filled */
@@ -1176,7 +1186,7 @@ async function main(): Promise<void> {
   // earth, or an earth road over one: the 10 m classes do not see the earth roads, so it counts as dusty)
   const SOIL_DUST = [1, 0.85, 0.12, 0.35, 0.7, 0.5, 0, 0.35, 0.7, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
   const SOIL_WET = [0, 0, 0, 0, 0, 0, 0.8, 0, 0, 1, 0, 0, 0, 0, 0, 0];
-  const soilLook = [0, 0, 0, 0], sunWay = new THREE.Vector3();
+  const soilLook = [0, 0, 0, 0], sunWay = new THREE.Vector3(), upWay = new THREE.Vector3(0, 1, 0);
   const soilAt = (x: number, y: number, out: Float32Array): void => {
     const gc = groundClasses, d = tdata.detail.bounds;
     let cls = 1;
@@ -1215,7 +1225,11 @@ async function main(): Promise<void> {
     level: (x, z) => { const i = gpuSea?.inland?.scene.levelAt(x, z) ?? NaN; return Number.isFinite(i) ? i : gpuSea?.on ? gpuSea.ocean.levelAt(x, z) : plainFresh && Number.isFinite(plainFresh.level) ? plainFresh.level : shore?.level(null, x, z) ?? 0; }, plain: () => (gpuSea || ocean ? null : sea.renderOrder + 0.5) }) : null;
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
-    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, mocap: q.gameMoves > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0, terrain: terrain.k }, shards: q.gameShards, blood: q.gameBlood, shadows: q.gameShadows, player: q.playerModel, sweat: q.heroSweat, cloth: q.heroCloth, tiring: true, night: () => sky.night, layer: lighting ? 2 : 0,
+    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, mocap: q.gameMoves > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0, terrain: terrain.k }, shards: q.gameShards, blood: q.gameBlood,
+    // (what burns, blows up and smokes: lit as the city is, into the picture before its grade: src/game/blaze.ts)
+    fire: q.gameFire > 0 ? { caps: FIRES[q.gameFire]!, air: { renderer, sun: () => lighting?.sun ?? sky.sun, hemi: () => sky.hemi, fog: () => sky.fog.color, haze: shared.uHaze, composer: lighting?.post.composer ?? null, lights: (r) => localLights?.moving(r),
+      lamp: (at) => Math.min(2, (localLights?.luxAt(at, upWay, true)[0] ?? 0) / 40) } } : undefined,
+    shadows: q.gameShadows, player: q.playerModel, sweat: q.heroSweat, cloth: q.heroCloth, tiring: true, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
     // (a utility pole of the power lines' looks, the city's or a line's: its own model, src/render/powerLines.ts)
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null
@@ -1228,7 +1242,9 @@ async function main(): Promise<void> {
       // (a billboard on two legs or an advert stand of the editor's: the very stand that stood there, src/render/ads)
       : (t === PROP.billboardMedium || t === AD_STAND) && adStands ? adStands.debrisMesh(cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
+    rain: () => weather?.state.rain ?? 0, signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, ads: () => adStands, masts: () => masts, grid: () => powerLines?.grid ?? null, trade: () => trade,
+    // (the workshops, solid; E at a pump and in a workshop's bay: src/services)
+    services: () => services,
     // (the railway's stations, solid: declared further down, made after the game is asked for)
     rail: () => homeStill ?? still ?? api.rail?.stations ?? null, trains: () => carries ?? api.rail ?? null,
     // (the mall's shut shops, solid; F at its doors, lift and tills: src/mall/play.ts)
@@ -1331,6 +1347,13 @@ async function main(): Promise<void> {
   const hud = params.get('ui') !== '0' && (!harness || params.get('hud') === '1');
   const minimap = hud
     ? Minimap.create(q, { dataRoot: DATA_ROOT, ground: manifest.files.ground, overview: manifest.files.overview }, params) : null;
+  // the meter of what the player drives, and the vehicle's own screens from its driver's eyes (src/ui/instruments.ts; Quality.instruments)
+  const instruments = hud ? new Instruments(q, minimap, (m) => life?.kit?.veh?.names[m] ?? null) : null;
+  // the radio of what the player drives, and the street's as they pass (src/sound/radio; Quality.radioPassing)
+  let services: { places: ServicePlaces; yard: ServicesDraw | null; play: ServicesPlay | null; readonly version: number; solid(x0: number, y0: number, x1: number, y1: number): Float32Array } | null = null;
+  /** the pumps and workshops' own frame, and the view a workshop has of its bay: between the player's camera and what the game lays out in the view */
+  const atWorkshop = (dt: number): void => { services?.play?.frame(dt); services?.play?.camera(camera, dt); };
+  const radio = game ? new Radio({ camera, passing: q.radioPassing, kit: game.kit }) : null;
   // the waypoint (src/ui/waypoint.ts): the minimap finds and draws the road route to it, follows the player along it and
   // says when they arrive; K marks the point aimed at (the mouse's, the screen's centre while the game holds the
   // pointer), M opens the full-screen map
@@ -1435,10 +1458,15 @@ async function main(): Promise<void> {
   // hidden (Kobina, 25 Oct 2026: "remove and hide the status bar behind a U toggle"). Shown from the start on a page
   // driven by a script (navigator.webdriver): the editor's checks click the bar in play, and the play profiles keep
   // measuring what they measured
-  let hudOn = false;
+  let hudOn = false, hudInPlay = false;
   const setHud = (on: boolean): void => { hudOn = on; document.body.classList.toggle('overlays', on); };
   setHud(navigator.webdriver);
-  cam.onKey = (code) => {
+  cam.onKey = (code, shift, again) => {
+    // (in a vehicle: the station before, the next one, off or on; with Shift softer and louder, for as long as it is held)
+    if (radio && game?.running && (code === 'Comma' || code === 'Period' || code === 'Slash')) {
+      if (code === 'Slash') { if (!again) radio.toggle(); } else if (shift) radio.volume(code === 'Period' ? 0.05 : -0.05); else if (!again) radio.tune(code === 'Period' ? 1 : -1);
+      return;
+    }
     if (code === 'KeyN') setNight(!sky.night);
     // (while the editor is open P and L are its brushes, Clay's keys: ` still shows the perf, the Debug drop-up the labels)
     const editor = api.editor?.open === true;
@@ -1484,8 +1512,19 @@ async function main(): Promise<void> {
   if (minimap) void ready.then(() => minimap.start());
   // the train stations, the airport and the mall on the maps, as the editor left the railway (src/services/sights.ts)
   if (minimap) void Promise.all([import('./services/map'), import('./services/sights'), worldLoaded]).then(([m, s]) => { signSights = (rail) => m.sightsIn(s.sightsOf(rail)); signSights(worldEdits.data.rail); });
-  // the pumps of the city's fuel stations on the maps (src/services/places.ts)
-  if (minimap) void Promise.all([ready, worldLoaded]).then(() => import('./services/places')).then((P) => P.ServicePlaces.load(worldEdits.data.fuel ?? {})).catch((e) => console.error('pumps', e));
+  // where vehicles are filled, mended, washed and resprayed (src/services; Quality.services): the pumps of the city's fuel stations, and twenty workshops
+  if (game || q.services > 0) void later('services', Promise.all([ready, worldLoaded]).then(() => Promise.all([import('./services/places'), import('./services/play'), import('./services/draw')]))).then(async ([P, Y, D]) => {
+    const places = await P.ServicePlaces.load(worldEdits.data.fuel ?? {}), g = game;
+    const yard = q.services > 0 ? new D.ServicesDraw({ renderer, shared, places, range: q.services, kitTex: q.kitTex, ground: (x, y) => terrain.drawnAt(x, y), lights: localLights }) : null;
+    if (yard) scene.add(yard.group, yard.slab);
+    const play = g && new Y.ServicesPlay(places, yard, {
+      snap: () => (g.running ? g.snapshot : null), ask: (m) => g.service(m.slot, m.what, m.value, m.value2),
+      model: (i) => { const v = life?.kit?.veh; return v?.names[i] ? { name: v.names[i], len: v.half[i] * 2, wid: v.halfW[i] * 2 } : null; },
+      play: () => { /* (no recordings of a pump, a spray gun or a compressor yet: docs/research/car-radio/candidates.md) */ }, tell: (t, s) => g.hud(t, s),
+      trying: (t) => g.tryOn(t), hold: (on) => g.lend(on), dom: renderer.domElement.parentElement ?? document.body,
+    });
+    services = { places, yard, play, get version() { return places.version; }, solid: (x0, y0, x1, y1) => places.solid(x0, y0, x1, y1) };
+  }).catch((e) => console.error('services', e));
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
   if (streetLights || shelters || gates || shopGates || forecourts) void later('kit', ready.then(() => kitTextures(renderer, q.kitTex)));
   if (forecourts) void later('forecourts', ready.then(() => forecourts.load())).catch((e) => console.warn('forecourts', e));
@@ -1643,7 +1682,7 @@ async function main(): Promise<void> {
     lightsDebug: (o) => localLights?.debug(o),
     lightsBlock: () => localLights?.block ?? null,
     lights: gameLights.agent,
-    home: () => heroHome, mall: () => cityMall, mallPlay: () => mallPlay,
+    home: () => heroHome, mall: () => cityMall, mallPlay: () => mallPlay, services: () => services, radio,
     frameHold: hold,
     look(x, y, agl, heading, pitch) {
       // (over the sea above its surface, not its bed: the camera may dive since 15 Oct 2026, and the water tools'
@@ -1792,6 +1831,7 @@ async function main(): Promise<void> {
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
+      if (radio && q.radioPassing > 0) l.watch(streetRadios(radio, camera, q.radioPassing, () => l.kit?.veh?.role));
       if (touchers) l.touch((post) => touchers.add('street', post));
       lifeBed = (ci, cj, tile) => l.bed(ci, cj, tile);
       mixer?.attach(l, false);
@@ -2229,7 +2269,7 @@ async function main(): Promise<void> {
   if (import.meta.env.DEV) Object.assign(api as unknown as object, { host: editorHost, fracture: fracturePieces });
 
   // ------------------------------------------------------------------ loop
-  const hudWhere = $('hud').querySelector('.where') as HTMLElement, hudStats = $('hud').querySelector('.stats') as HTMLElement;
+  const hudCard = $('hud'), hudWhere = hudCard.querySelector('.where') as HTMLElement, hudStats = hudCard.querySelector('.stats') as HTMLElement;
   let last = performance.now(), streamT = 1, hudT = 1, frameNo = 0, loaded = false;
   // the loading screen kept past `loaded` (when that began, 0: not), how far its bar is, and taking it away
   let opening = 0, opened = 0;
@@ -2299,14 +2339,18 @@ async function main(): Promise<void> {
       cam.update(dt);
     }
     // the game: its input into shared memory and its last two snapshots drawn (src/game/game.ts)
-    game?.update(dt);
+    game?.update(dt, atWorkshop);
     // (a jet one is in has the camera from here: src/airport/cityJets.ts)
     api.jets?.frame(dt);
     const p = camera.position;
     // (over the sea the water is the ground: the bed shelves away below it)
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
     // the minimap: where the view is, into shared memory (its worker draws it); its night colours with the sky's
-    minimap?.update(camera, p.y - ground, camVel, game, sky.night);
+    services?.yard?.frame(dt, camera.position.x, -camera.position.z);
+    radio?.update(game);
+    // (a workshop's panel stands where the meter is)
+    instruments?.update(services?.play?.busy ? null : game, dt, seaHour);
+    minimap?.update(camera, p.y - ground, camVel, game, sky.night, instruments?.onGlass);
     // near plane follows the height above what is under the camera: 25 cm at eye level (kerbs, drains), 2 m from the air
     // (depth precision). What is under it is the ground or the highest flat surface within 4 m of it (a cell and a half
     // at most: roofs, roof decks, bridge decks, landmarks; src/render/surfaceTops.ts, Quality.nearTops), so on a 30 m
@@ -2317,7 +2361,7 @@ async function main(): Promise<void> {
     // moves it, is kept 35 cm off them (src/render/powerLines.ts CAMERA_KEEP), so that is never nearer than they are
     // (a cable was cut 13 cm from it)
     const under = q.nearTops ? Math.max(ground, surfaceTops.topNear(p.x, -p.z, 4)) : ground;
-    const near = Math.min(2, Math.max(0.2, (p.y - under) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45), submerged ? 0.05 : 2, plainUnder?.near ?? 2, api.jets?.near ?? 2);
+    const near = Math.min(2, Math.max(0.2, (p.y - under) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45), submerged ? 0.05 : 2, plainUnder?.near ?? 2, game?.eyes ? 0.04 : 2, api.jets?.near ?? 2);
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     // what there is in this frame, for whatever says what it needs (src/core/frame/plan.ts); the last frame stays under the full-screen map (src/ui/bigMap.ts)
     const covered = minimap?.covering === true; camera.updateMatrixWorld();
@@ -2548,6 +2592,7 @@ async function main(): Promise<void> {
           if (boxes && seaSeen) seaSeen.set(boxes);
           else if (boxes) {
             const s = seaSeen = new SeaSeen(renderer.getContext() as WebGL2RenderingContext, camera, boxes);
+            if (scene.userData.nightLights) s.mesh.layers.set(NO_PROBE_LAYER);   // (a question for the main view: every reflection's face drew its 157,000 triangles again)
             void renderer.compileAsync(s.mesh, camera, scene).then(() => { scene.add(s.mesh); });
           }
           seaSeen?.update(!gpuSea.on || mainCull.blind || mainCull.indoors || gpuSea.ocean.bySea(camera));   // (from within a building with no way out in the picture nothing is asked: it is not seen)
@@ -2703,8 +2748,11 @@ async function main(): Promise<void> {
       }
     }
     // (twice a second while shown; hidden, the time runs on so U shows it up to date in the next frame)
+    // (never in play: it is for whoever works on the city; the game's own numbers are in the perf panel, ` or P: Kobina, 1 Jan 2027, "remove this in game play")
     hudT += dt;
-    if (hudOn && hudT > 0.5) {
+    const playing = game?.running === true && game.view === 'game';
+    if (playing !== hudInPlay) { hudInPlay = playing; hudCard.classList.toggle('inplay', playing); }
+    if (hudOn && !playing && hudT > 0.5) {
       hudT = 0;
       const w = labels.where(p.x, -p.z, p.y - ground), esc = (t: string) => t.replace(/[<>&]/g, '');
       hudWhere.innerHTML = (w.place ? `Over <span>${esc(w.place)}</span>${w.area ? ', ' + esc(w.area) : ''}` : 'Greater Accra')
@@ -2714,7 +2762,7 @@ async function main(): Promise<void> {
       hudStats.textContent = `${Math.round(p.y - ground)} m up · ${Math.round(cam.flySpeed)} m/s · ${frames.summary().fps.toFixed(0)} fps\n`
         + `${s.buildings.toLocaleString()} of ${streaming.totalBuildings.toLocaleString()} buildings loaded\n`
         + `${ll.lat.toFixed(4)}°N, ${Math.abs(ll.lon).toFixed(4)}°${ll.lon < 0 ? 'W' : 'E'}`
-        + (seaNote ? `\n${seaNote}` : '') + (life?.note ? `\n${life.note}` : '') + (game?.note ? `\n${game.note}` : '');
+        + (seaNote ? `\n${seaNote}` : '') + (life?.note ? `\n${life.note}` : '');
     }
     if (perf.due(dt)) {
       const s = streaming.stats(), r = s.layers.roads, d = s.layers.detail;
@@ -2724,6 +2772,7 @@ async function main(): Promise<void> {
         detail: `${d.ready} chunks ${(d.tris / 1e3).toFixed(0)} k tris, ${props.count} props (${props.drawCalls} draws) ${d.genMsAvg.toFixed(0)} ms/chunk`,
         near: camera.near.toFixed(2) + ' m',
         hold: hold.status().note,
+        ...(game?.running ? { game: game.note } : {}),
         terrain: terrainR ? `${terrainR.modeName} ${terrainR.nodes.join(' + ')} nodes ${(terrainR.triangles / 1e3).toFixed(0)} k tris` : '…',
         ...(life ? { life: ((l) => `${l.vehicles} vehicles ${l.people} people ${l.birds} birds, ${l.drawn} drawn in ${l.draws} draws, step ${l.stepMs} ms`)(life.stats()) } : {}),
       });

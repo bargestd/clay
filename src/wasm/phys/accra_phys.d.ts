@@ -28,6 +28,12 @@ export class Game {
      */
     arrive(x: number, z: number, heading: number, named: boolean, driving: boolean): boolean;
     /**
+     * The walls near a blast (EV_BLAST's place, three.js's axes; its strength), for the soot on them (src/game/blaze.ts): eight times how far the nearest is (-1: none within 5.5 m times the
+     * cube root of the strength) and the way out of it (x, z), way i an eighth of a turn on from east towards south, from 0.9 m over the blast. Only what stands and stays: buildings, walls,
+     * barriers; no ground, no vehicle, nobody, no pole or tree. Eight rays, asked for once a blast
+     */
+    blast_walls(x: number, y: number, z: number, strength: number): Float32Array;
+    /**
      * where the page's camera is (a city point), in scratch 0 .. 2
      */
     camera_eye(): void;
@@ -285,6 +291,10 @@ export class Game {
      */
     pg_rim_gap(): boolean;
     /**
+     * `n` more of vehicle `slot`'s model stood to its right as it stands, `gap` metres between their sides (a row for an explosion to go along)
+     */
+    pg_row(slot: number, n: number, gap: number): void;
+    /**
      * a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
      * across), turned `heading` (clockwise from north, rad)
      */
@@ -350,6 +360,12 @@ export class Game {
     static sea_sizes(): Uint32Array;
     sea_told(): void;
     /**
+     * Something done to vehicle `slot`, by its place in SERVICES: 0 fuel (`a` litres put in), 1 repair, 2 wash, 3 tyres, 4 paint (`a` the packed colour, `b` the finish), 5 age (`a`: 0 .. 1), 6 hurt
+     * (`a` off its engine and its body), 7 blow up, 8 a wheel (`a` which, `b` 1 burst, 2 bent, 3 off), 9 set on fire (`a` seconds of fuse, 0 its own), 10 its alarm goes (`a` s after), 11 its key
+     * turned: a ringing alarm stops, 12 dirt (`a`: 0 .. 1, `b` mud), 13 a lid torn off (`a` which). False: no such vehicle
+     */
+    service(slot: number, what: number, a: number, b: number): boolean;
+    /**
      * The people's clips: clips.bin (the street's, with every body's joints), clips.game.bin (the player's own) and
      * clips.kit.bin (the moves kit's), whole, in this order; an empty one where the page has none (anim.rs)
      */
@@ -393,10 +409,19 @@ export class Game {
      */
     set_hand_clips(at: Int32Array, lands: Float32Array): void;
     /**
+     * What each model is: 1 driven by a battery, 2 the police's, an ambulance or a fire engine, 4 its engine at the tail (added up; a bus's is at its tail as it is)
+     */
+    set_kinds(k: Uint8Array): void;
+    /**
      * The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
      * tracks, the game's clips holding theirs already (set_anim). Only the page that asks for it has it.
      */
     set_kit(recs: Float32Array, roots: Float32Array): void;
+    /**
+     * Each vehicle model's bonnet, boot and outside mirrors, lids.rs LID_REC floats a model in set_models' order
+     * (src/workers/game.worker.ts lidTable)
+     */
+    set_lids(v: Float32Array): void;
     /**
      * Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
      * centre and half extents in the variant's rest pose (m); all 0 for a variant that carries none.
@@ -458,6 +483,10 @@ export class Game {
      * the trains near, all of them, TRAIN_REC numbers each (none: gone), and the one the player is on (-1)
      */
     set_trains(r: Float64Array, aboard: number): void;
+    /**
+     * ... and given back to the vehicle made again for it
+     */
+    set_vehicle_condition(slot: number, c: Float32Array): void;
     set_vehicle_lights(slot: number, on: boolean): void;
     /**
      * Whether the walls and jersey units throw their own box debris when struck (true at first); false while the page
@@ -532,6 +561,10 @@ export class Game {
      * at most ROOM_PER_STEP obstacles a call that has not been measured where it now stands (none while nothing moves).
      */
     traffic_obstacles(): number;
+    /**
+     * Vehicle `slot`'s condition to keep in a saved game: its record, then what is not in it. Empty: no such vehicle
+     */
+    vehicle_condition(slot: number): Float32Array;
     /**
      * (a check) vehicle `slot` held still far from the focus (traffic.rs park_far)
      */
@@ -864,6 +897,7 @@ export interface InitOutput {
     readonly areas_said_ptr: (a: number) => number;
     readonly areas_set: (a: number, b: number, c: number) => void;
     readonly game_arrive: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly game_blast_walls: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly game_camera_eye: (a: number) => void;
     readonly game_camera_forward: (a: number) => void;
     readonly game_camera_hit: (a: number) => number;
@@ -934,6 +968,7 @@ export interface InitOutput {
     readonly game_pg_launch: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_pg_ride_gap: (a: number) => number;
     readonly game_pg_rim_gap: (a: number) => number;
+    readonly game_pg_row: (a: number, b: number, c: number, d: number) => void;
     readonly game_pg_wall: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly game_player: (a: number) => number;
     readonly game_player_char: (a: number) => number;
@@ -954,6 +989,7 @@ export interface InitOutput {
     readonly game_sea_shore: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_sea_sizes: () => [number, number];
     readonly game_sea_told: (a: number) => void;
+    readonly game_service: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_set_anim: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly game_set_bikes: (a: number, b: number, c: number) => void;
     readonly game_set_clip_moves: (a: number, b: number, c: number) => void;
@@ -963,7 +999,9 @@ export interface InitOutput {
     readonly game_set_gaits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly game_set_gates: (a: number, b: number, c: number) => void;
     readonly game_set_hand_clips: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_set_kinds: (a: number, b: number, c: number) => void;
     readonly game_set_kit: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_set_lids: (a: number, b: number, c: number) => void;
     readonly game_set_loads: (a: number, b: number, c: number) => void;
     readonly game_set_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly game_set_models: (a: number, b: number, c: number) => void;
@@ -977,6 +1015,7 @@ export interface InitOutput {
     readonly game_set_skeleton: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_skeletons: (a: number, b: number, c: number) => void;
     readonly game_set_trains: (a: number, b: number, c: number, d: number) => void;
+    readonly game_set_vehicle_condition: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
     readonly game_set_wall_debris: (a: number, b: number) => void;
     readonly game_set_water_clips: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -998,6 +1037,7 @@ export interface InitOutput {
     readonly game_traffic_near_ptr: (a: number) => number;
     readonly game_traffic_obs_ptr: (a: number) => number;
     readonly game_traffic_obstacles: (a: number) => number;
+    readonly game_vehicle_condition: (a: number, b: number) => [number, number];
     readonly game_vehicle_frozen: (a: number, b: number) => number;
     readonly game_vehicle_is_bike: (a: number, b: number) => number;
     readonly game_vehicle_lights: (a: number, b: number) => number;

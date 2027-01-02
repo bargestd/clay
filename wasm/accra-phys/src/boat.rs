@@ -406,6 +406,8 @@ impl Boat {
         let arm = ((h[0] - d.pivot[0]).powi(2) + (h[2] - d.pivot[2]).powi(2)).sqrt();
         by.max(-0.2).min(((d.pivot[2] - self.k.section(h[0]).half - 0.06) / arm).clamp(0.0, 1.0).asin())
     }
+    /// how far her push is turned (rad, right +), for her instruments; a paddled one: how hard she is being turned
+    pub fn rudder(&self) -> f32 { self.helm * self.k.drive.as_ref().map_or(0.6, |d| d.pushes) }
     #[doc(hidden)]
     pub fn keels(&self) -> [(f32, f32); STRIPS] { std::array::from_fn(|i| (self.strips[i].x, self.strips[i].keel)) }
 

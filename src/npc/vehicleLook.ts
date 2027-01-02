@@ -44,6 +44,10 @@ import { MAT_NUMBERS } from '../render/surfaceMaterial';
  *  per-model numbers below */
 export interface VehicleLook {
   gloss: number;
+  /** the number plates send light back to where it came from (Quality.retro; src/render/retro.ts) */
+  retro?: boolean;
+  /** dirt, rust, age and soot (Quality.carWear; src/npc/wear.ts): 0 none, 1 in the corners, 2 by the pixel on the near level */
+  wear?: number;
   pane: boolean;
   glassR: { value: number };
   data: CabinData;
@@ -114,7 +118,8 @@ export function cabinData(models: readonly string[], recs: ({ len?: number; wid?
     box.set([len / 2, wid / 2, hgt, bow], m * 4);
     const b = c?.box ?? [len * 0.2, -len * 0.25, len * 0.1, -len * 0.2, hgt * 0.62, hgt * 0.95, wid * 0.4];
     cabin.set([b[0], b[1], b[2], b[3], b[4], b[5], b[6], 0.6], m * 8);
-    if (c?.seat) seat.set([c.seat[0], c.seat[1], c.seat[2], 1], m * 4);
+    // (and a quarter more where the roof is under 0.89 m over the hip: no room for a cap there, src/npc/driver.ts)
+    if (c?.seat) seat.set([c.seat[0], c.seat[1], c.seat[2], c.box && c.box[5] - c.seat[1] < 0.89 ? 1.25 : 1], m * 4);
   });
   return { box, cabin, seat };
 }
@@ -165,10 +170,16 @@ export const LOOK_PARTS = /* glsl */ `
             // paint: about half the private cars metallic; a coat crisp on most, duller on one in five (older) and on
             // the vehicles that work for a living; the road's dust low on the body takes the coat's shine
             vec4 lPf = uPaintFin[lMk];
-            bool lMet = !lCom && !taxi && lH1 < (lPf.z >= 0.0 ? lPf.z : 0.55), lOld = lH2 < 0.2;
+            // (its finish: a respray's (lWb.y: 1 solid, 2 metallic, 3 pearl, 4 matt; 0 as it came); how the coat has held: by its age, where that is known)
+            bool lMet = !lCom && !taxi && lH1 < (lPf.z >= 0.0 ? lPf.z : 0.55), lOld = lH2 < 0.2; float lKd = WEAR_FINISH;
+            // (a silver or a grey is never without its metal: plain, it is a primer's colour. By the vehicle's own paint, not the corner's colour: a sill in its own shade was too dark to count, and came out flat blue)
+            float lHi = max(paint.r, max(paint.g, paint.b)), lTo = min(paint.r, min(paint.g, paint.b)); if (!lCom && !taxi && lPf.z != 0.0 && lHi - lTo < 0.16 * lHi && lHi > 0.07 && lHi < 0.62) lMet = true;
+            if (lKd > 0.5) lMet = lKd > 1.5 && lKd < 3.5;
             lCoat = lCom ? 0.55 : taxi ? 0.8 : lOld ? 0.7 : 1.0;
             lCoatR = lCom ? 0.16 : taxi ? 0.09 : lOld ? 0.2 : 0.03 + 0.05 * lH2;
-            rough = lMet ? 0.34 : 0.48; metal = lMet ? 0.55 : 0.0;
+            // metal under varnish: nothing but small plates, a soft mirror in the paint's own colour, bright toward the light and dark away from it (it was 0.55 metal and the rest matt
+            // colour, by which silver read as white: docs/research/car-paint/README.md)
+            rough = lMet ? 0.4 : 0.5; metal = lMet ? 0.96 : 0.0;
             lFlake = lMet ? 1.0 : 0.0;
             // (the editor's finish for this model, where it set one: gloss the coat's sharpness and the base's, the
             // coat's strength, the flakes')
@@ -177,15 +188,18 @@ export const LOOK_PARTS = /* glsl */ `
             if (lPf.w >= 0.0) lFlake = lMet ? lPf.w : 0.0;
             float lLow = 1.0 - smoothstep(0.12, 0.5, position.y / max(uBox[lMk].z, 0.5));
             lCoatR += 0.14 * lLow; lCoat *= 1.0 - 0.35 * lLow;
+            if (lKd > 2.5 && lKd < 3.5) { metal = 0.5; rough = 0.46; lFlake = 0.5; }
+            if (lKd > 3.5) { lCoat = 0.0; rough = 0.56; metal = 0.25; }
             lIn = 2.35;
           }
-          else if (P > 1.5 && P < 2.5) { rough = 0.2; metal = 0.95; }                    // chrome, wheel discs
+          else if (P > 1.5 && P < 2.5) { rough = 0.2; metal = 0.95; float lGr = dot(c, vec3(0.3, 0.59, 0.11)); if (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) < 0.3 * lGr + 0.01) c = mix(c, vec3(lGr) * vec3(0.97, 1.0, 1.02), 0.8); }   // (a chrome strip drawn bluish in its model shone pale blue, as plastic does)
+                             // chrome, wheel discs
           else if (P > 2.5 && P < 3.5) { rough = 0.02; lIn = 3.5; }                      // glass (closed, in this draw)
           else if ((P > 3.5 && P < 4.5) || (P > 6.5 && P < 8.5) || (P > 12.5 && P < 13.5)) {
             // lamp lenses (turn signal, head, tail, fog): a crisp coat over the reflector; marked for LAMP_FRAG with
             // which lamp (0 head, 1 tail, 2 turn signal, 3 fog lamp) and which model, below zero (no flakes); its reflections
             // lifted as glass's are (MAPS_FRAG: the probe's sky is dimmer than the sky seen), the lens's coat more
-            lCoat = 1.0; lCoatR = 0.02; lIn = 3.0; lFlake = -1.0 - (P < 4.5 ? 2.0 : P > 12.5 ? 3.0 : P < 7.5 ? 0.0 : 1.0) - 4.0 * float(lMk);
+            lCoat = 1.0; lCoatR = 0.02; lIn = 2.0; lFlake = -1.0 - (P < 4.5 ? 2.0 : P > 12.5 ? 3.0 : P < 7.5 ? 0.0 : 1.0) - 4.0 * float(lMk);
           }
           else if (P > 8.5 && P < 9.5) { c = vec3(0.62, 0.64, 0.66); rough = 0.02; metal = 1.0; }   // mirror glass
           // a rider's helmet (blender/npc/helmet.py): the shell a glossy paint under a clear coat, the visor glass
@@ -212,10 +226,42 @@ export const LOOK_FRAG_PARS = /* glsl */ `
                                 // much the reflections are lifted (paint 1.35, glass 2.5: see LOOK_PARTS)
   varying vec3 vLObj;           // the place on the model (m), for the flakes and the lamps' bowls
   float lFlakeK = 0.0;
+  vec3 lEven = vec3(0.0); float lEvenR = -1.0;       // the skin's own normal and roughness where flakes have leant it
+  float lCoatSee = 0.05;        // how sharp the coat's picture is
   uint lHashU(uvec3 q) { uint h = q.x * 1597334677u ^ q.y * 3812015801u ^ q.z * 2741598923u; h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; return h; }`;
 
 /** after normal_fragment_maps: metallic flakes, about 0.55 mm across, as tiny mirrors tilted at random in the base
  *  layer under the coat; gone before one is narrower than a pixel (they then are the metallic base itself) */
+/** The number plates (part 23, vLUv.z 3): the atlas gives 2 mm a pixel, so close up the ink's edge is drawn sharp from it, a pixel of the screen wide; ink and rim stand a
+ *  millimetre out of the plate, as they are pressed; the film between them sends light back (`film`: src/render/retro.ts), the ink does not (Kobina, 31 Dec 2026: "no
+ *  depth ... they should be reflective"). Four fetches a pixel of a plate, nothing on any other. PLATE_INK runs where the atlas is read, PLATE_FORM where the normal is */
+export const PLATE_PARS = /* glsl */ `
+  vec2 lPlD = vec2(0.0); float lPlOn = 0.0; vec3 lPlFilm = vec3(0.0);
+  // how much of a plate's own ground shows at a place of the atlas (0 ink), by the colour of that part of it
+  vec3 lPlGround(vec2 p) { return p.y < 0.1484 ? vec3(0.905, 0.552, 0.007) : p.y < 0.2891 ? vec3(0.013, 0.061, 0.352) : p.x < 0.5 ? (p.y > 0.8125 ? vec3(0.617, 0.0144, 0.0395) : vec3(0.013, 0.392, 0.371)) : vec3(0.888, 0.888, 0.84); }
+  float lPlShow(vec3 c, vec3 g) { vec3 k = dot(g, vec3(0.3, 0.6, 0.1)) > 0.45 ? vec3(0.006) : vec3(0.95); vec3 d = g - k; return clamp(dot(c - k, d) / dot(d, d), 0.0, 1.0); }
+`;
+export const PLATE_INK = /* glsl */ `
+            if (vLUv.z > 2.5) {
+              vec3 g = lPlGround(vLUv.xy), k = dot(g, vec3(0.3, 0.6, 0.1)) > 0.45 ? vec3(0.006) : vec3(0.95);
+              float w = max(length(lGx), length(lGy)) * 1024.0, s = sqrt(lPlShow(lAt, g)), near = 1.0 - smoothstep(0.8, 2.0, w);
+              // (the flag is the one thing of another colour: left as it is)
+              vec3 off = lAt - mix(k, g, lPlShow(lAt, g)); float flag = smoothstep(0.002, 0.008, dot(off, off));
+              float e = clamp((s - 0.6) / clamp(w, 0.2, 1.0) + 0.5, 0.0, 1.0);
+              lAt = mix(lAt, mix(k, g, e), near * (1.0 - flag));
+              if (near > 0.0) {
+                float a = sqrt(lPlShow(textureGrad(uVehTex, vLUv.xy + vec2(0.0009, 0.0), lGx, lGy).rgb, g)), b = sqrt(lPlShow(textureGrad(uVehTex, vLUv.xy + vec2(0.0, 0.0009), lGx, lGy).rgb, g));
+                lPlD = vec2(a - s, b - s) * (near * (1.0 - flag)); lPlOn = 1.0;
+              }
+              lPlFilm = lAt;   // (dark ink gives next to nothing back by its own colour)
+            }`;
+export const PLATE_FORM = /* glsl */ `
+        if (lPlOn > 0.0) {
+          vec3 qa = cross(lPlB, normal), qb = cross(normal, lPlA);
+          vec3 tu = qa * lPlX.x + qb * lPlY.x, tv = qa * lPlX.y + qb * lPlY.y;
+          float m = max(dot(tu, tu), dot(tv, tv));
+          if (m > 0.0) normal = normalize(normal + (normalize(tu) * lPlD.x + normalize(tv) * lPlD.y) * 0.9);
+        }`;
 export const FLAKE_FRAG = /* glsl */ `
         {
           vec3 lFx = dFdx(vLObj), lFy = dFdy(vLObj);
@@ -224,6 +270,8 @@ export const FLAKE_FRAG = /* glsl */ `
           if (lShow > 0.0) {
             uint lH = lHashU(uvec3(ivec3(floor(vLObj * 1800.0)) + 65536));
             vec3 lR = vec3(float(lH & 1023u), float((lH >> 10) & 1023u), float((lH >> 20) & 1023u)) / 1023.0 - 0.5;
+            // (they answer the lamps and the sun; what the base mirrors of the street is read by the skin itself, or the sky came out of it in crumbs)
+            lEven = normal; lEvenR = roughnessFactor;
             normal = normalize(normal + lR * 0.7 * lShow);
             lFlakeK = lShow * float((lH >> 30) & 1u);
             roughnessFactor = mix(roughnessFactor, 0.1, lFlakeK);
@@ -334,7 +382,10 @@ export const LAMP_FRAG = /* glsl */ `
 export const COAT_FRAG = /* glsl */ `
         #ifdef USE_CLEARCOAT
           material.clearcoat = vLCoat.x;
-          material.clearcoatRoughness = min(max(vLCoat.y, 0.0525) + geometryRoughness, 1.0);
+          // (a sun a quarter of a degree wide is never smaller than this in the best of coats; what the coat mirrors of the street is as sharp as the coat: street() widens it by the pixel)
+          material.clearcoatRoughness = min(max(vLCoat.y, 0.075) + geometryRoughness, 1.0); lCoatSee = vLCoat.y;
+          // (under varnish of its own kind a base has no second shine: its white sheen was what read as plastic)
+          material.specularColor *= 1.0 - material.clearcoat; material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, material.metalness);WEAR_COAT_AT
         #endif`;
 
 /** in place of three's lights_fragment_maps: the sky environment's irradiance as three has it; the reflections from the
@@ -351,9 +402,14 @@ export const MAPS_FRAG = /* glsl */ `
         {
           float lSk = vLCoat.w > 1.5 ? vLCoat.w - 1.0 : 1.0;
           bool lMir = vLMat.z > 0.99;
-          float lRo = lMir ? 0.001 : material.roughness;
-          vec3 lRv = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, pow4(lRo))), viewMatrix);
-          if (uProbeInfo.w > 0.5) {
+          float lRo = lMir ? 0.001 : lEvenR >= 0.0 ? min(lEvenR + geometryRoughness, 1.0) : material.roughness;
+          vec3 lGn = dot(lEven, lEven) > 0.5 ? lEven : geometryNormal, lRv = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, lGn), lGn, pow4(lRo))), viewMatrix);
+          // (the street from where a car stands, sharp, its sky real: src/render/lighting/street.ts. What is in the base layer is the paint's own sheen, not lifted)
+          bool lSt = uStreetAt.w > 0.5;
+          // (what it mirrors of the ground beside it the vehicle itself keeps the light from)
+          float lNg = mix(0.28, 1.0, smoothstep(0.1, 1.5, max(vLObj.y, 0.0) * length(lRv.xz) / max(-lRv.y, 1e-3) + step(0.0, lRv.y) * 9.0));
+          if (lSt) radiance += street(vLWorld, lRv, lRo) * envMapIntensity * (lSk > 1.9 ? lSk * 0.6 : lNg);
+          else if (uProbeInfo.w > 0.5) {
             vec3 lE = probeCity(lRv, lRo) * envMapIntensity;
             radiance += mix(lE, vec3(dot(lE, vec3(0.3, 0.59, 0.11))) * 0.75, smoothstep(0.02, -0.12, lRv.y)) * lSk;
           } else {
@@ -362,9 +418,13 @@ export const MAPS_FRAG = /* glsl */ `
           }
           #ifdef USE_CLEARCOAT
           {
-            float lLens = vLCoat.z < -0.5 ? 2.2 : 1.0;        // (a lamp's lens: a cover of clear plastic, plain to see)
+            const float lLens = 1.0;
             vec3 lRc = inverseTransformDirection(normalize(mix(reflect(-geometryViewDir, geometryClearcoatNormal), geometryClearcoatNormal, pow4(material.clearcoatRoughness))), viewMatrix);
-            if (uProbeInfo.w > 0.5) {
+            // (the usual sum for how much a varnish mirrors is a fifth short of the truth between 50 and 65 degrees, which is how one stands by a car)
+            float lNv = saturate(dot(geometryClearcoatNormal, geometryViewDir)), lOm = 1.0 - lNv, lFr = 1.0 + 0.1 * lNv * lOm * lOm / (0.04 + 0.96 * pow4(lOm) * lOm);
+            float lNc = mix(0.28, 1.0, smoothstep(0.1, 1.5, max(vLObj.y, 0.0) * length(lRc.xz) / max(-lRc.y, 1e-3) + step(0.0, lRc.y) * 9.0));
+            if (lSt) clearcoatRadiance += street(vLWorld, lRc, lCoatSee) * envMapIntensity * (lSk > 1.9 ? lSk : uStreetK.w * mix(uStreetSide, 1.0, smoothstep(0.08, 0.5, lRc.y)) * lNc * lFr) * lLens;
+            else if (uProbeInfo.w > 0.5) {
               vec3 lE = probeCity(lRc, material.clearcoatRoughness) * envMapIntensity;
               clearcoatRadiance += mix(lE, vec3(dot(lE, vec3(0.3, 0.59, 0.11))) * 0.75, smoothstep(0.02, -0.12, lRc.y)) * lSk * lLens;
             } else {
@@ -375,6 +435,12 @@ export const MAPS_FRAG = /* glsl */ `
           #endif
         }
         #endif`;
+
+/** the same for the windows' draw. The lift and the sharpest level are closed dark glass's; on a pane that is seen through (31 Dec 2026: the bus's, its designed inside behind it) they laid the
+ *  capture's few pixels over the seats in red and white smears, so there the street is a soft sheen, by how much the pane lets through. Tinted glass and far glass as before */
+export const PANE_MAPS_FRAG = MAPS_FRAG
+  .replace('bool lMir = vLMat.z > 0.99;', 'bool lMir = vLMat.z > 0.99; float lClr = smoothstep(0.15, 0.4, vLCoat.x) * (1.0 - smoothstep(uGlassR * 0.72, uGlassR, length(vLWorld - cameraPosition)));')
+  .replace('float lRo = lMir ? 0.001 : lEvenR >= 0.0 ? min(lEvenR + geometryRoughness, 1.0) : material.roughness;', 'float lRo = mix(material.roughness, 0.16, lClr); lSk = mix(lSk, 1.5, lClr);');
 
 /** after lights_fragment_end: the cabin in the shade of its roof and doors, and dim inside (the street lamps' light at
  *  night too, which comes in through the glass) */
@@ -399,7 +465,7 @@ export const PANE_FRAG = /* glsl */ `
           // a film of dust and smears on every pane scatters a few per cent of the light that falls on it, whatever is
           // behind: glass never reads as an open hole (the light on the pane: its diffuse over the glass's own colour)
           vec3 lFilm = lDif / max(diffuseColor.rgb, vec3(1e-3)) * vec3(0.034, 0.032, 0.028);
-          vec3 lOut = lDif * lA + lFilm + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;
+          vec3 lOut = lDif * lA + lFilm + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;PANE_WEAR_AT
           gl_FragColor = vec4(lOut, lA);
         }`;
 

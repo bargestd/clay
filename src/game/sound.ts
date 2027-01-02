@@ -10,7 +10,7 @@
 // event a record. Nothing allocated per tick; nothing at all while sound is off (no bus).
 import { BusWriter, E, EF, ENG_CAP, ENG_GAME, ENG_STREET, ENG_REC, K, R as RN, RUN, RUN_REC, SH, type SoundMsg } from '../sound/bus';
 import { Spare } from '../sound/page';
-import { BT, CHR_OFF, CHR_REC, HANDS_EV, HELD, IN, R, ROADSIGN, ROD, ROD_OFF, ROLE_BOAT, S, STAND, V, VEH_OFF, VEH_REC, TREE } from './shared';
+import { BT, CHR_OFF, CHR_REC, HANDS_EV, HEALTH_OFF, HEALTH_REC, HELD, HL, IN, R, ROADSIGN, ROD, ROD_OFF, ROLE_BOAT, S, STAND, V, VEH_OFF, VEH_REC, TREE } from './shared';
 
 /** street furniture's types (src/render/props.ts PROP, kept here so the worker does not load three.js for them) */
 const PROP = {
@@ -178,6 +178,7 @@ export class GameSound {
       e[r + E.fade] = Math.min(1, Math.max(0, (200 - d) / 50)) * (boat ? 0.4 + 0.6 * Math.min(1, Math.abs(snap[o + BT.engine])) : 1);
     }
     this.rod(snap, dt);
+    this.alarms(snap, dt);
     bus.end();
     this.hear(snap, pick);
     // (every hull slaps, one that is paddled too)
@@ -243,6 +244,26 @@ export class GameSound {
 
   /** into the water: `s` how loud (0 .. 1), `big` how big (wasm/accra-sea heard.rs: to 1 a float, to 2 a hand or a fish, to 3 a body). `line`: at the end of the
    *  player's own line, where they listen: as if at a third of the way or so, or a bite 30 m out would go unheard */
+  /** The alarms that ring: the horn, on and off as the lamps flash (src/game/draw.ts: the same beat of what is left of it), the street's without lamps of ours to keep to */
+  private alarms(snap: Float32Array, dt: number): void {
+    for (let i = 0; i < snap[S.nVeh]; i++) {
+      const o = VEH_OFF + i * VEH_REC, slot = snap[o + V.slot], left = snap[HEALTH_OFF + slot * HEALTH_REC + HL.alarm], on = left > 0 && (left * 1.7) % 1 > 0.5;
+      if (on && !this.beat[slot & 15]) this.shot(SH.horn, 0.75, snap[o] + snap[S.ox], snap[o + 1] + 0.5, snap[o + 2] - snap[S.oy], 0, hornOf(kindOfRec(snap, o)), 0.28);
+      this.beat[slot & 15] = on ? 1 : 0;
+    }
+    const a = this.ringing;
+    for (let k = 0; k < a.length; k += 5) {
+      if (a[k + 3] <= 0) continue;
+      a[k + 3] -= dt; const on = (a[k + 3] * 1.9) % 1 > 0.5;
+      if (on && !a[k + 4]) this.shot(SH.horn, 0.7, a[k], a[k + 1] + 0.5, a[k + 2], 0, 0, 0.26);
+      a[k + 4] = on ? 1 : 0;
+    }
+  }
+  private readonly beat = new Uint8Array(16);
+  /** the street's alarms that ring: a place, the seconds left, the horn on */
+  private readonly ringing = new Float32Array(6 * 5);
+  private ring1 = 0;
+
   private splash(s: number, big: number, x: number, y: number, z: number, line = false): void {
     const far = this.at(x, y, z).d;
     // (one too far to be heard takes nobody's place)
@@ -374,6 +395,26 @@ export class GameSound {
         const lamp = ty === PROP.streetlight || ty === PROP.streetlightDouble || ty === PROP.streetlightSolar || ty === PROP.utilityPoleLamp || ty === PROP.trafficLight;
         if (lamp) this.shot(SH.glass, 0.4, x, y + 5, z, 0.7);
       }
+    } else if (kind === 26) {
+      // an outside mirror broken off (wasm/accra-phys lids.rs): its housing, and its glass
+      this.shot(SH.clang, 0.35, c[o + 3], c[o + 4], c[o + 5], 0.6);
+      this.shot(SH.glass, 0.5, c[o + 3], c[o + 4], c[o + 5], 0.5);
+    } else if (kind === 27) {
+      // a vehicle blown up (wasm/accra-phys health.rs): heard three times as far as a crash; then what it threw coming down
+      // (a recording of a real one is still to come: docs/research/car-radio/candidates.md)
+      const x = c[o + 2], y = c[o + 3], z = c[o + 4];
+      this.shot(SH.crash, 1, x, y, z, 0, 0, 0, 0.3); this.shot(SH.crash, 1, x, y, z, 0.06, 1, 0, 0.3); this.shot(SH.glass, 1, x, y, z, 0.1);
+      this.shot(SH.clang, 0.9, x + 4, y, z, 0.9, 1); this.shot(SH.clang, 0.7, x - 3, y, z + 3, 1.4, 1); this.shot(SH.clang, 0.5, x, y, z - 5, 1.9, 0.4);
+    } else if (kind === 28) {
+      // a wheel: its tyre burst, its rim bent, or off
+      const what = c[o + 3], x = c[o + 4], y = c[o + 5], z = c[o + 6];
+      if (what === 1) { this.shot(SH.air, 1, x, y, z); this.shot(SH.bump, 1, x, y, z); } else { this.shot(SH.clang, what === 3 ? 0.9 : 0.6, x, y, z, 0, 1); if (what === 3) this.shot(SH.fall, 0.6, x, y, z, 0.35, 0.3); }
+    } else if (kind === 29) {
+      // its bonnet or its boot torn off, and landing
+      this.shot(SH.clang, 0.9, c[o + 3], c[o + 4], c[o + 5], 0, 0.3); this.shot(SH.clang, 0.7, c[o + 3], c[o + 4], c[o + 5], 0.8, 1);
+    } else if (kind === 30) {
+      // an alarm set off: its own vehicle's is heard by its record (`alarms`); one of the street's has none, and rings here for so long
+      if (c[o + 1] < 0) { const a = this.ringing, k = (this.ring1 = (this.ring1 + 1) % (a.length / 5)) * 5; a[k] = c[o + 2]; a[k + 1] = c[o + 3]; a[k + 2] = c[o + 4]; a[k + 3] = c[o + 5]; a[k + 4] = 0; }
     } else if (kind === 14) {
       // a utility pole leant over (its foot, the way, how far it leans now): its wood or its footing giving
       this.shot(SH.wood, 0.55, c[o + 1], c[o + 2] + 1, c[o + 3], 0.1);

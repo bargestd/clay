@@ -59,6 +59,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "accra-cabin"
+version = "0.1.0"
+dependencies = [
+ "accra-bounce",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "accra-cars"
 version = "0.1.0"
 dependencies = [
@@ -255,6 +263,7 @@ dependencies = [
 name = "accra-phys"
 version = "0.1.0"
 dependencies = [
+ "accra-cine",
  "accra-clips",
  "accra-sea",
  "accra-touch",
@@ -266,6 +275,13 @@ dependencies = [
 [[package]]
 name = "accra-plates"
 version = "0.1.0"
+
+[[package]]
+name = "accra-radio"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "accra-rig"

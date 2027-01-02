@@ -162,7 +162,13 @@ impl Sim {
         true
     }
     /// shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
+    /// (`far` below nothing: no shot but the anti-theft alarm of the parked car there, for so many seconds: accra-phys health.rs)
     pub fn alarm(&mut self, x: f32, y: f32, far: f32) {
+        if far < 0.0 {
+            let k = self.k.rings.iter().position(|r| r[2] <= self.t).unwrap_or(0);
+            self.k.rings[k] = [x, y, self.t - far];
+            return;
+        }
         self.alarm = [x, y, far, self.t + 9.0];
     }
     /// a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
@@ -449,6 +455,8 @@ impl Sim {
                 gm.cand.push((d2, i as u32));
             }
         }
+        // (one whose alarm goes has its lamps flash: park.rs)
+        self.k.flash(self.t);
         // (and the parked cars, after the moving ones in the candidates' slots: PARKED and on)
         let pk = &self.k;
         for q in 0..pk.n {

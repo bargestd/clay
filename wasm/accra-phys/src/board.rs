@@ -891,7 +891,7 @@ impl Game {
 
 /// a car taken from the street has a woman at its wheel one time in three where it is a private car (role up to 3, not a
 /// taxi: flags 2), as the page draws its drivers (src/game/draw.ts driverWoman, by the paint's bits)
-fn driver_woman(paint: f32, role: u32, flags: f32) -> bool {
+pub(crate) fn driver_woman(paint: f32, role: u32, flags: f32) -> bool {
     paint > 0.0 && role <= 3 && (flags as u32) & 2 == 0 && crate::hash32(paint.to_bits()) % 3 == 0
 }
 

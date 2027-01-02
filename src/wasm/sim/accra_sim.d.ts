@@ -13,6 +13,7 @@ export class Sim {
     add_uprights(key: number, panels: Float32Array): void;
     /**
      * shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
+     * (`far` below nothing: no shot but the anti-theft alarm of the parked car there, for so many seconds: accra-phys health.rs)
      */
     alarm(x: number, y: number, far: number): void;
     birds(): number;

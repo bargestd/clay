@@ -6,8 +6,9 @@ export class Level {
     [Symbol.dispose](): void;
     /**
      * The bytes are in: the part added after those before it, its vertices of model `slot`
+     * `oct`: its three bytes of normal are an octahedron's twelve bits twice (wasm/accra-cabin fair.rs: a near body's, made even), not x, y and z in a byte each
      */
-    add(slot: number): void;
+    add(slot: number, oct: boolean): void;
     col_ptr(): number;
     /**
      * how many corners list `k` has: 0 the body's, 1 the windows' (none: they are in the body), 2 those without the cabin
@@ -18,6 +19,11 @@ export class Level {
      * All its parts are in: its corners as `how` says (SPLIT, PANE, OKADA, PLAIN, WIDE), and its lamps
      */
     done(how: number): void;
+    /**
+     * whether all of it came fine (a geometry of several parts is fine or not as one)
+     */
+    fine(): boolean;
+    fine_ptr(): number;
     /**
      * A geometry the page holds already (the car editor's, edited): its vertices' part bytes and slots, its corners
      */
@@ -47,16 +53,28 @@ export class Level {
     wide(): boolean;
 }
 
+/**
+ * what comes off a vehicle, out of its own model (loose.rs): its corners are in `narrow` or in `broad`, the other empty
+ */
+export function loose_part(pos: Float32Array, pm: Uint8Array, col: Uint8Array, narrow: Uint16Array, broad: Uint32Array, what: number): Uint32Array;
+
+/**
+ * the square of patterns dirt, mud, rust and soot are laid by (wear.rs), `n` by `n`, four bytes each
+ */
+export function wear_tile(n: number): Uint8Array;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_level_free: (a: number, b: number) => void;
-    readonly level_add: (a: number, b: number) => void;
+    readonly level_add: (a: number, b: number, c: number) => void;
     readonly level_col_ptr: (a: number) => number;
     readonly level_corners: (a: number, b: number) => number;
     readonly level_corners_ptr: (a: number, b: number) => number;
     readonly level_done: (a: number, b: number) => void;
+    readonly level_fine: (a: number) => number;
+    readonly level_fine_ptr: (a: number) => number;
     readonly level_given: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly level_lamps_ptr: (a: number) => number;
     readonly level_new: () => number;
@@ -68,8 +86,11 @@ export interface InitOutput {
     readonly level_uv_ptr: (a: number) => number;
     readonly level_vertices: (a: number) => number;
     readonly level_wide: (a: number) => number;
+    readonly loose_part: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+    readonly wear_tile: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

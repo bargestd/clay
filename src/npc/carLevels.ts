@@ -23,6 +23,8 @@ export interface CarAsk { file: number; parts: { L: LodRec; slot: number }[]; si
 type Corners = Uint16Array | Uint32Array;
 export interface CarArrays {
   pos: Float32Array; nrm: Int8Array; col: Uint8Array;
+  /** its normals four numbers a vertex to a fortieth of a degree, where they came so (LodRec.oct): what a mirror shows of half a degree is a kink in every line */
+  fine: Int16Array | null;
   /** a vertex's part and its model slot */
   pm: Uint8Array;
   uv: Uint16Array | null;
@@ -35,8 +37,8 @@ export interface CarArrays {
 export const LAMPS_F = 11;
 
 /** the car worker's question and answer: the files the levels are in, and the arrays in the order asked */
-export interface CarsAsk { files: string[]; asks: CarAsk[] }
-export interface CarsAnswer { sizes: number[]; made: CarArrays[] }
+export interface CarsAsk { files: string[]; asks: CarAsk[]; /** the side of the square dirt and rust are laid by (src/npc/wear.ts), 0: not asked */ wear?: number }
+export interface CarsAnswer { sizes: number[]; made: CarArrays[]; wear?: Uint8Array }
 
 /** the kernel on the page (the car editor's) */
 export async function carKernel(): Promise<CarKernel> {
@@ -59,12 +61,12 @@ export function carArrays(c: CarKernel, buf: ArrayBuffer, parts: CarAsk['parts']
     const to = new Uint8Array(mem.buffer, at, vb + ib);
     to.set(new Uint8Array(buf, L.v, vb));
     to.set(new Uint8Array(buf, L.i, ib), vb);
-    k.add(slot);
+    k.add(slot, !!L.oct);
   }
   k.done(how);
   const b = mem.buffer, n = k.vertices();
   return {
-    pos: new Float32Array(b, k.pos_ptr(), n * 3).slice(), nrm: new Int8Array(b, k.nrm_ptr(), n * 3).slice(), col: new Uint8Array(b, k.col_ptr(), n * 4).slice(),
+    pos: new Float32Array(b, k.pos_ptr(), n * 3).slice(), nrm: new Int8Array(b, k.nrm_ptr(), n * 3).slice(), fine: k.fine() ? new Int16Array(b, k.fine_ptr(), n * 4).slice() : null, col: new Uint8Array(b, k.col_ptr(), n * 4).slice(),
     pm: new Uint8Array(b, k.pm_ptr(), n * 2).slice(), uv: size >= 24 ? new Uint16Array(b, k.uv_ptr(), n * 2).slice() : null,
     idx: corners(c, 0) ?? new Uint16Array(0), glass: corners(c, 1), plain: corners(c, 2), lamps: new Float32Array(b, k.lamps_ptr(), LAMPS_F).slice(),
   };
@@ -79,4 +81,4 @@ export function splitCorners(c: CarKernel, pm: Uint8Array, idx: Uint32Array, pan
 }
 
 /** the buffers of an answer, to be moved and not copied */
-export const buffersOf = (a: CarArrays): ArrayBuffer[] => [a.pos, a.nrm, a.col, a.pm, a.uv, a.idx, a.glass, a.plain, a.lamps].filter((x) => x !== null).map((x) => x.buffer as ArrayBuffer);
+export const buffersOf = (a: CarArrays): ArrayBuffer[] => [a.pos, a.nrm, a.fine, a.col, a.pm, a.uv, a.idx, a.glass, a.plain, a.lamps].filter((x) => x !== null).map((x) => x.buffer as ArrayBuffer);

@@ -1,0 +1,15 @@
+[package]
+name = "accra-cabin"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight vehicles' interiors (wasm and the packer): one kit of parts fitted to each body, its shadow baked in"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+# (what a ray meets first: the room light's tree)
+accra-bounce = { path = "../accra-bounce" }

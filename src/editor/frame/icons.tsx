@@ -1,7 +1,7 @@
 // The frame's own icons (./glyphs.ts) put into Clay's registry: each under `g:<name>`, and under the tool or the row
 // that takes it (Kobina, 26 Dec 2026: an icon of its own for Erosion, the Water tools and the Lake tool swapped, a
 // waveform for Sounds).
-import { Building2, BusFront, Camera, Fuel, House, Landmark, Route, TrainFront, Waypoints, Armchair, Clapperboard, PanelRight, PanelTop, LayoutList, Image as Picture, ArrowLeftRight, CupSoda, Fan, Fence, Fish, Mountain, Package, Star, Trash2, TreeDeciduous, TreePalm, Utensils, Cylinder, Crosshair, Ellipsis, EllipsisVertical, ExternalLink, Headphones, Scan, SlidersHorizontal, VolumeX, ChevronDown, Keyboard, Layers, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
+import { Building2, BusFront, Camera, Fuel, House, Landmark, Route, TrainFront, Waypoints, Armchair, Clapperboard, PanelRight, PanelTop, LayoutList, Image as Picture, ArrowLeftRight, CupSoda, Fan, Fence, Fish, Mountain, Package, Star, Trash2, TreeDeciduous, TreePalm, Utensils, Cylinder, Crosshair, Ellipsis, EllipsisVertical, ExternalLink, Headphones, Scan, VolumeX, ChevronDown, Keyboard, Layers, LayoutGrid, Search, Settings2, Sprout, SquarePlus, Waves } from 'lucide-react';
 import { registerIcon, type IconProps } from '@sculptor/ui/icons';
 import { GLYPHS } from './glyphs';
 import { DRAWN, drawn } from './drawn';
@@ -73,7 +73,7 @@ export function registerFrameIcons(): void {
   registerIcon('place.tunnel', glyph(GLYPHS.tunnel));
   registerIcon('grass', Sprout);
   registerIcon('fr.many', Layers);
-  registerIcon('fr.props', SlidersHorizontal);
+  registerIcon('fr.props', drawn(DRAWN.props));
   registerIcon('fr.frame', Crosshair);
   registerIcon('fr.alone', Scan);
   registerIcon('fr.open', ExternalLink);

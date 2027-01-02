@@ -36,6 +36,7 @@ export class Sim {
     }
     /**
      * shots at a city point, heard `far` off: for a while whoever walks within that runs away from them
+     * (`far` below nothing: no shot but the anti-theft alarm of the parked car there, for so many seconds: accra-phys health.rs)
      * @param {number} x
      * @param {number} y
      * @param {number} far

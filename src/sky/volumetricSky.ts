@@ -109,7 +109,7 @@ export class VolumetricSky {
    *  them; the sky-view LUT itself changes with every 25 m of height, far more often than that is worth redoing).
    *  `first`: the first colours of a look (day / night switch, the sun moved) rather than a drift with height */
   onColours: ((first: boolean) => void) | null = null;
-  private readonly sunDir = new THREE.Vector3(0, 1, 0);
+  readonly sunDir = new THREE.Vector3(0, 1, 0);
   private readonly quadUni = { tSky: { value: null as THREE.Texture | null }, uGain: { value: 1 } };
   private tierKey = '';
   /** horizon rgb, upper rgb for each of TABLE_ALTS (null until a look's table has been read back) */
@@ -255,6 +255,25 @@ export class VolumetricSky {
     return true;
   }
 
+  /** The sky as `camera` sees it, a square of `n` pixels in linear light, for a picture of the surroundings (src/render/lighting/street.ts: one of its six sides). Into
+   *  buffers of its own, and the clouds' history put back after it, so the sky on the screen goes on as if nothing had been asked. Read it before the next call */
+  square(dt: number, camera: THREE.PerspectiveCamera, n: number): { texture: THREE.Texture; gain: number } | null {
+    if (!this.active) return null;
+    const s = this.system as unknown as Record<string, unknown> & SkySystem, keys = ['rtCloudMarch', 'rtGod', 'rtHdr', 'historyValid', 'histPing', '_historyView', '_cloudsInView', 'cloudW', 'cloudH', 'block', 'temporal'];
+    if (!this.own || this.own.n !== n) {
+      this.own?.rts.forEach((r) => r.dispose());
+      // (the clouds worked out at every pixel in one go: no history fills in between them)
+      this.own = { n, rts: [s.rtCloudMarch, s.rtGod, s.rtHdr].map((r, i) => { const c = r.clone(); c.scissorTest = false; c.setSize(i === 1 ? n >> 2 : n, i === 1 ? n >> 2 : n); c.texture.minFilter = c.texture.magFilter = THREE.LinearFilter; return c; }) };
+    }
+    const was = keys.map((k) => s[k]), prev = s.prev as Record<string, unknown>, before = Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, (v as { clone?: () => unknown } | null)?.clone?.() ?? v]));
+    this.own.rts.forEach((r, i) => { s[keys[i]!] = r; }); s.historyValid = false; s.cloudW = s.cloudH = n; s.block = 1; s.temporal = false;
+    let out: { texture: THREE.Texture; gain: number } | null = null;
+    try { this.system.render(dt, { camera, post: false, present: false, view: 'square' }); out = { texture: this.own.rts[2]!.texture, gain: this.quadUni.uGain.value }; } catch (e) { this.fail(e); }
+    keys.forEach((k, i) => { s[k] = was[i]; }); Object.assign(prev, before);
+    return out;
+  }
+  private own: { n: number; rts: THREE.WebGLRenderTarget[] } | null = null;
+
   /** The lowest row of the screen (NDC y, -1 bottom to 1 top) with a direction that can show sky; 2 = none. Every
    *  direction lower than the sea's far edge and the Earth's horizon (whichever is lower) ends on the ground, which
    *  the city's own render covers. Sampled on a grid, so any camera orientation works; a camera without roll gets a
@@ -373,6 +392,7 @@ export class VolumetricSky {
 
   dispose(): void {
     this.system.dispose();
+    this.own?.rts.forEach((r) => r.dispose());
     this.tableRT.dispose();
     this.quad.geometry.dispose();
     (this.quad.material as THREE.Material).dispose();

@@ -152,6 +152,8 @@ A_MOTO = (0.5078125, 0.171875, 0.6328125, 0.265625)
 #: low in the atlas (y < 0.5) so the shader never swaps them; a diplomat's (red, white letters) and the government's
 #: (green, white letters) four each, placed so the shader reaches them from the white ones by one step (materials.ts)
 A_POLICE = (0.5, 0.375)
+A_BADGE = (0.0, 0.5, 150 / 1024, 590 / 1024)  # Ahenfie Motors' badge (src/npc/materials.ts, src/npc/badge.ts): distances, one half of it lying on its side: up it runs to the right
+A_BADGE_AT = (58.5, 516.5, 118.0)            # its middle and its height there, in pixels
 A_CD = (0.0, 0.8125)
 A_GV = (0.0, 0.6875)
 #: the part id of a number plate at the near level (spiderbench's parts end at 22): the shader picks its tile
@@ -203,8 +205,11 @@ GLYPHS = {
 SS = 4   # plates are drawn at four times their size and reduced
 
 
+WIDE = {" ": 0.5, "W": 1.3, "M": 1.2}   # letters as wide as so many of the others
+
+
 def text_width(text: str, w: float, gap: float) -> float:
-    return sum((w * 0.5 if ch == " " else w) + gap for ch in text) - gap
+    return sum(w * WIDE.get(ch, 1) + gap for ch in text) - gap
 
 
 def stroke_text(d: ImageDraw.ImageDraw, text: str, x: float, y: float, h: float, w: float, gap: float, t: float, fill=INK) -> None:
@@ -213,11 +218,11 @@ def stroke_text(d: ImageDraw.ImageDraw, text: str, x: float, y: float, h: float,
             x += w * 0.5 + gap
             continue
         for line in GLYPHS[ch]:
-            pts = [(x + px / 4 * w, y + py / 6 * h) for px, py in line]
+            pts = [(x + px / 4 * w * WIDE.get(ch, 1), y + py / 6 * h) for px, py in line]
             d.line(pts, fill=fill, width=round(t), joint="curve")
             for px, py in pts:
                 d.ellipse((px - t / 2, py - t / 2, px + t / 2, py + t / 2), fill=fill)
-        x += w + gap
+        x += w * WIDE.get(ch, 1) + gap
 
 
 def flag_box(d: ImageDraw.ImageDraw, x: float, y: float, w: float, h: float) -> None:
@@ -234,11 +239,12 @@ def plate_long(text: str, bg: tuple[int, int, int], ink=INK, flag_right: bool = 
     w, h, s = 256, 64, SS
     im = Image.new("RGB", (w * s, h * s), bg)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((3 * s, 3 * s, (w - 3) * s - 1, (h - 3) * s - 1), radius=7 * s, outline=ink, width=round(2.2 * s))
+    # (the border runs beside the plate's own round corners: wasm/accra-cabin mend.rs `tags`, 0.115 of its height)
+    d.rounded_rectangle((2 * s, 2 * s, (w - 2) * s - 1, (h - 2) * s - 1), radius=5.4 * s, outline=ink, width=round(2 * s))
     fx = (w - 39) * s if flag_right else 11 * s
     flag_box(d, fx, 11 * s, 28 * s, 24 * s)
     stroke_text(d, "GH", fx + 1.5 * s, 40 * s, 13 * s, 10.5 * s, 4.5 * s, 2.8 * s, fill=ink)
-    cw, gap, th = 15.5 * s, 5.4 * s, 5.2 * s
+    cw, gap, th = 13 * s, 6.8 * s, 4.5 * s
     # (the longest numbers a little narrower, to fit beside the flag)
     room = (w - 53) * s
     if text_width(text, cw, gap) > room:
@@ -328,6 +334,13 @@ def build_atlas(src: Image.Image) -> tuple[Image.Image, dict]:
     # the police vehicles' lettering and crest (tools/npc/police.py), in the corner nothing else reads
     import police
     police.draw(at)
+    # Ahenfie Motors' badge: written so that what the sampler gives back (it takes the atlas for colours, and undoes their curve) is the distance itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "brand"))
+    import ahenfie
+    x0, y0, x1, y1 = px(A_BADGE)
+    v, u = np.mgrid[y0:y1, x0:x1].astype(np.float64); g = ahenfie.coded(ahenfie.distance(np.abs(v - A_BADGE_AT[1]) / A_BADGE_AT[2], (u - A_BADGE_AT[0]) / A_BADGE_AT[2]))
+    g = np.where(g <= 0.0031308, g * 12.92, 1.055 * np.maximum(g, 1e-9) ** (1 / 2.4) - 0.055)
+    at.paste(Image.fromarray((np.repeat(g[..., None], 3, 2) * 255 + 0.5).astype(np.uint8)), (x0, y0))
     # the quad bike's panels, wheel, tread and lamps (tools/npc/quad.py), in the blue field beside the motorbike's plate
     import quad
     quad.draw(at)
@@ -621,10 +634,9 @@ def pack_vehicles() -> None:
                 print(f"  {name} level {level}: {mixed} triangles join a wheel to what does not turn", file=sys.stderr)
         if pan is not None:
             # a door's, a lid's or a bumper's vertex says which (tools/npc/carpack.py PANEL_IDS): bits 32 and 64 of the part,
-            # and the occlusion's lowest bit above them
+            # and the occlusion's lowest bit above them; a side mirror's (on its front door) in the next (panel_bits)
             on = (wheel == 0) & (pan > 0)
-            part = np.where(on, part | ((pan & 3) << 5), part).astype(np.uint8)
-            ao = np.where(on, (ao & 254) | (pan >> 2), ao).astype(np.uint8)
+            part, ao = carpack.panel_bits(part, ao, pan, on)
         v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part, col, ao
         if first and into is None:
             lamps[name] = lamp_extents(pos, part, idx)
@@ -747,6 +759,11 @@ def pack_vehicles() -> None:
     # game's own (vehicles0c.bin stays the source, the editor's); without it the game draws the source
     import subprocess
     subprocess.run(["node", str(ROOT / "tools" / "npc" / "carlod.mjs"), str(OUT)], check=True, cwd=ROOT, stdout=sys.stderr)
+    # (then, for the pack the game reads: every car with its panels as they are designated, its shut lines opened and its designed inside; a car new to
+    #  the list is felt out for one first)
+    if OUT == ROOT / "public" / "data" / "v1" / "npc":
+        for tool in (["designated.py"], ["insideplan.py", "--new"], ["insidepack.mjs"]):
+            subprocess.run(["node" if tool[0].endswith(".mjs") else sys.executable, str(ROOT / "tools" / "npc" / tool[0]), *tool[1:]], check=True, cwd=ROOT, stdout=sys.stderr)
 
 
 # ---- head loads: a few triangles on the crown, made here. Regions: ACC (6) is the basin or the tray, in the colour

@@ -88,14 +88,14 @@
 .clay :is(.fr-props, .fr-opts) select option { background: #232323; }
 
 /* a number: the value in its field, a faint fill for its place in the range, a drag sideways to change it */
-.clay :is(.fr-props, .fr-opts) .acc-scrub { --scrubby-height: 26px; --scrubby-radius: 6px; --scrubby-bg: var(--fr-f); --scrubby-bg-hover: var(--fr-f2); --scrubby-bg-active: var(--fr-f2);
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub { --scrubby-height: 26px; --scrubby-radius: 6px; --scrubby-bg: var(--fr-f); --scrubby-bg-hover: var(--fr-f2); --scrubby-bg-active: var(--fr-f2);
   --scrubby-fill: #ffffff12; --scrubby-border: transparent; --scrubby-label-color: var(--fr-t2); --scrubby-suffix: var(--fr-t3); --scrubby-muted: var(--fr-t3); }
-.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby { border: 0; padding: 0 9px; font-weight: 400; line-height: 26px; }
-.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby-field { font-weight: 400; }
-.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby__fill { opacity: 1; }
-.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby__handle { display: none; }
-.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby--editing { background: var(--fr-f2); }
-.clay :is(.fr-props, .fr-opts) .acc-scrub .scrubby--editing .scrubby__fill { opacity: 0; }
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub .scrubby { border: 0; padding: 0 9px; font-weight: 400; line-height: 26px; }
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub .scrubby-field { font-weight: 400; }
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub .scrubby__fill { opacity: 1; }
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub .scrubby__handle { display: none; }
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub .scrubby--editing { background: var(--fr-f2); }
+.clay :is(.fr-props, .fr-opts, .tool-options, .statusbar) .acc-scrub .scrubby--editing .scrubby__fill { opacity: 0; }
 .clay .fr-props .acc-scrub--dock { margin: 0; padding: 1px 0; min-height: 28px; align-items: center; box-sizing: border-box; }
 .clay .fr-props .acc-scrub--dock .scrubby-field { gap: 6px; --scrubby-label-width: 40%; }
 

@@ -97,7 +97,7 @@ try {
       if (k === 'cdrag') await page.keyboard.up('Meta');
     } else if (k === 'zoom') { await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2); await page.mouse.wheel(0, -p[0]); }
     else if (k === 'view') await page.locator('.veh-view button').nth(a === 'finish' ? 0 : a === 'panels' ? 2 : 1).click();
-    else if (k === 'wire') await page.locator('.veh-view button[title^="The mesh"]').click();
+    else if (k === 'wire') await page.locator('.statusbar button[title^="The mesh"]').click();
     else if (k === 'gizmo') {
       await page.evaluate(([dx, dy, dz]) => {
         const st = window.__vehicleStage;

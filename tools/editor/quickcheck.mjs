@@ -20,7 +20,7 @@ try {
   const b = await page.locator('.veh-stage').boundingBox(), at = [b.x + b.width / 2, b.y + b.height / 2], row = page.locator('.qm-row'), menu = page.locator('.ctx-pane').first();
   await shot('1-parts');
   await page.mouse.click(...at); await page.waitForTimeout(300); check(!(await row.count()), 'in the Parts view a click shows no row'); await page.keyboard.press('Escape');
-  await page.locator('.fr-ib[title^="Panels:"]').click();
+  await page.locator('.veh-view [role="radio"][title^="Panels:"]').click();
   await page.mouse.click(...at); await row.waitFor(); let r = await row.boundingBox();
   check(r.y + r.height < at[1] && r.x < at[0] && r.x + r.width > at[0], 'in the Panels view it stands over what was clicked'); check(await row.locator('button').count() >= 8 && await row.getByRole('button', { name: 'As found' }).count() === 1, 'a button for each panel, the body, and As found'); await shot('2-alone');
   const pressed = () => row.locator('button[aria-pressed="true"]').evaluateAll((l) => l.map((x) => x.dataset.tip)), names = async () => page.locator('.veh-isnow-row').innerText();

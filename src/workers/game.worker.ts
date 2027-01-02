@@ -10,7 +10,7 @@
 // Cost (perf-gate): per frame of the worker one copy of the input into wasm and one of the snapshot (16 kB) out; per
 // step one call. Allocation: none per step (the want list only when the set changes).
 import init, { Game, get_tune, set_tune, tune_info, tune_reset } from '../wasm/phys/accra_phys.js';
-import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, AD_STAND, ROADSIGN, SNAP_LEN, ROLE_BOAT, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
+import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, AD_STAND, ROADSIGN, SNAP_LEN, ROLE_BOAT, S, SERVICE, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
 import { WATER_CLIPS } from '../game/water';
 import type { WorkerScope } from './protocol';
 import { MODELS } from '../npc/layout';
@@ -115,15 +115,15 @@ function publish(): void {
   }
 }
 
-/** the vehicle models' numbers the physics needs, MODEL_REC each in vehicles.json's order: role, length, width,
- *  height, front and rear axle, wheel radius, half the track (the near level's wheels), the driver's hip point (its
+/** the vehicle models' numbers the physics needs, MODEL_REC each in vehicles.json's order: role, length, width (its body's, without its
+ *  mirrors: insidepack.mjs), height, front and rear axle, wheel radius, half the track (the near level's wheels), the driver's hip point (its
  *  cabin's seat: x forward, y up, z right) and 1 where it has one, then its cabin's box (the body's shape) */
 function modelTable(vj: VehiclesJson): Float32Array {
   const t = new Float32Array(vj.models.length * MODEL_REC);
   vj.models.forEach((m, i) => {
     const w = m.wheels?.[0], s = m.cabin?.seat, b = m.cabin?.box;
     const role = roleOf(m);
-    t.set([role, m.len ?? 4.4, m.wid ?? 1.9, m.hgt ?? 1.45, w?.axles[0] ?? 1.3, w?.axles[1] ?? -1.3, w?.r ?? 0.31, w?.track ?? 0.75,
+    t.set([role, m.len ?? 4.4, m.car?.wide ?? m.wid ?? 1.9, m.hgt ?? 1.45, w?.axles[0] ?? 1.3, w?.axles[1] ?? -1.3, w?.r ?? 0.31, w?.track ?? 0.75,
       s?.[0] ?? 0, s?.[1] ?? 0, s?.[2] ?? 0, s ? 1 : 0], i * MODEL_REC);
     if (b?.length === 7) t.set(b, i * MODEL_REC + 12);
   });
@@ -148,6 +148,24 @@ function bikeTable(vj: VehiclesJson): Float32Array {
     if (q) t.set([...q.head, q.foot[0] + 0.085, q.foot[1] - 0.075, 0, 0, -q.foot[2], ...q.saddle, ...q.grip, 1, q.lean, 1], i * BIKE_REC);
   });
   return t;
+}
+
+/** each model's bonnet, boot and outside mirrors for the physics (wasm/accra-phys lids.rs LID_REC), in vehicles.json's order: the hinges of the lids' halves (`panels` slots
+ *  4 to 7), then what the packer measured of them on its body (tools/npc/insidepack.mjs `hold`, `mirrors`) */
+function lidTable(vj: VehiclesJson): Float32Array {
+  const t = new Float32Array(vj.models.length * 64);
+  vj.models.forEach((m, i) => {
+    const c = m.car; if (!c?.hold || !m.panels) return;
+    for (let k = 0; k < 4; k++) t.set(m.panels[4 + k] ?? [], i * 64 + k * 11);
+    [...c.hold, ...(c.mirrors ?? [])].forEach((x, k) => { if (x) t.set(x, i * 64 + (k < 2 ? 44 + k * 4 : 52 + (k - 2) * 6)); });
+  });
+  return t;
+}
+
+/** what each model is for its condition (wasm/accra-phys health.rs set_kinds), in vehicles.json's order: 1 driven by a battery, 2 the police's, an ambulance or a fire engine (4, its engine at the
+ *  tail: none but a bus so far, which the physics knows by its role) */
+function kindTable(vj: VehiclesJson): Uint8Array {
+  return Uint8Array.from(vj.models, (m) => (/tesla/.test(m.name) ? 1 : 0) + (/police|ambulance|fire-engine/.test(m.name) ? 2 : 0));
 }
 
 /** each model's driver's door for the physics (wasm/accra-phys board.rs DOOR_REC), in vehicles.json's order: its
@@ -278,7 +296,8 @@ function ready(): boolean {
 }
 
 /** the step's events from the physics (wasm/accra-phys lib.rs EV_*) to the graphs, read in place */
-const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', 'poleLeant', 'barrierBent', 'wallDamaged'];
+const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', 'poleLeant', 'barrierBent', 'wallDamaged',
+  '', '', '', '', '', '', '', '', '', '', 'vehicleBlewUp', 'wheelHurt', 'lidOff', 'alarm', 'vehicleOnFire'];
 let evView: Float32Array | null = null;
 const evCopy = new Float32Array(64 * 8);
 function events(g: Game, gr: Graphs): void {
@@ -309,6 +328,18 @@ function events(g: Game, gr: Graphs): void {
     // (a knock of 4 m/s and more: a bumper's half there drops, src/game/draw.ts; the driver's door is the physics' own
     // now, in the vehicle's record: wasm/accra-phys board.rs)
     if (c[o] === 1 && c[o + 7] >= 4) post({ type: 'knock', slot: c[o + 1] & 15, x: c[o + 4], y: c[o + 5], z: c[o + 6], dv: c[o + 7] });
+    // (an outside mirror broken off: wasm/accra-phys lids.rs)
+    if (c[o] === 26) post({ type: 'mirror', slot: c[o + 1], side: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
+    // (a vehicle's life: wasm/accra-phys health.rs, docs/game/vehicle-life.md)
+    if (c[o] === 27) {
+      const walls = g.blast_walls(c[o + 2], c[o + 3], c[o + 4], c[o + 5]);
+      post({ type: 'blast', slot: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], strength: c[o + 5], fuel: c[o + 6], chain: c[o + 7], walls }, [walls.buffer as ArrayBuffer]);
+    }
+    if (c[o] === 28) post({ type: 'wheel', slot: c[o + 1], wheel: c[o + 2], what: c[o + 3], x: c[o + 4], y: c[o + 5], z: c[o + 6] });
+    if (c[o] === 29) post({ type: 'lidOff', slot: c[o + 1], lid: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
+    if (c[o] === 30) post({ type: 'alarm', slot: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], secs: c[o + 5], kind: c[o + 6] });
+    if (c[o] === 31) post({ type: 'caught', slot: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4] });
+    if (c[o] === 32) post({ type: 'spark', slot: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], dx: c[o + 5], dz: c[o + 6], hard: c[o + 7] });
     // (one of the page's craft taken, and one left behind: wasm/accra-phys craft_ride.rs)
     if (c[o] === 20) post({ type: 'craftTaken', id: c[o + 1], slot: c[o + 2] });
     if (c[o] === 21) post({ type: 'craftLeft', id: c[o + 1], x: c[o + 2], y: c[o + 3], z: c[o + 4], heading: c[o + 5], water: c[o + 6] });
@@ -696,6 +727,8 @@ scope.onmessage = (e: MessageEvent) => {
       // (the page throws a crash's real pieces off walls and jersey units: src/destruct/pieces.ts)
       game.set_wall_debris(!fractureOn);
       game.set_doors(doorTable(vj));
+      game.set_lids(lidTable(vj));
+      game.set_kinds(kindTable(vj));
       game.set_bikes(bikeTable(vj));
       setAnim(game, [0, 1, 2].map((k) => packs[k] ?? { meta: null, bin: null }), rage);
       if (packs[2]?.meta && packs[2].bin) {
@@ -812,6 +845,9 @@ scope.onmessage = (e: MessageEvent) => {
     link = new Link(m.port, m.sab);
   } else if (m.type === 'sound') {
     sound.set(m);
+  } else if (m.type === 'service') {
+    // (done to a vehicle: wasm/accra-phys health.rs)
+    game?.service(m.slot, SERVICE[m.what], m.value ?? 0, m.value2 ?? 0);
   } else if (m.type === 'kit') {
     if (engineKit) engineKit.take(m, outView); else kitAsked.push(m);
   } else if (m.type === 'stop') {
@@ -833,6 +869,7 @@ scope.onmessage = (e: MessageEvent) => {
     else if (m.op === 'step') pgStep = Math.max(1, Math.min(120, m.n));
     else if (m.op === 'scene') pg.scene(m.name, m.args);
     else if (m.op === 'watch') pg.watching = m.on;
+    else if (m.op === 'row') game.pg_row(m.slot, m.n, m.gap);
   } else if (m.type === 'pieces') {
     // (the chunk's walls as they are now first, where it is held: no piece starts inside the wall it broke from)
     if (game && m.walls && game.chunk_has(m.walls.key)) {

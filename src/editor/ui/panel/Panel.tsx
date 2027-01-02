@@ -312,7 +312,7 @@ function Node({ it, k }: { it: Item; k: string }): ReactNode {
       return <Tip text={it.hint}><HistorySlider label={label} history={it.history ?? it.label} value={it.value} min={it.min} max={it.max} step={step} onChange={it.onChange} /></Tip>;
     }
     case 'switch':
-      return <Tip text={it.hint}><Toggle label={it.label} value={it.value} mixed={it.mixed} title={it.title} onChange={it.onChange} /></Tip>;
+      return <Tip text={it.hint}><Toggle label={it.label} value={it.value} mixed={it.mixed} disabled={it.disabled} title={it.title} onChange={it.onChange} /></Tip>;
     case 'check':
       // (one kind of switch in Properties; 26 Dec 2026)
       if (all) return <Tip text={it.hint}><Toggle label={it.label} value={it.value} onChange={it.onChange} /></Tip>;
