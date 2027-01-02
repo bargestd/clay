@@ -1,27 +1,28 @@
 {
- "version": "0.4.0",
- "at": "2027-01-01",
+ "version": "0.5.0",
+ "at": "2027-01-02",
  "published": [
+  "0.5.0",
   "0.4.0",
   "0.3.0",
   "0.1.0"
  ],
  "files": [
   {
-   "name": "Clay-0.4.0-mac-arm64-small.dmg",
-   "size": 110584640
+   "name": "Clay-0.5.0-mac-arm64-small.dmg",
+   "size": 113315445
   },
   {
-   "name": "Clay-0.4.0-mac-arm64.dmg",
-   "size": 221971955
+   "name": "Clay-0.5.0-mac-arm64.dmg",
+   "size": 228120937
   },
   {
-   "name": "Clay-0.4.0-mac-x64-small.dmg",
-   "size": 100774662
+   "name": "Clay-0.5.0-mac-x64-small.dmg",
+   "size": 103652260
   },
   {
-   "name": "Clay-0.4.0-mac-x64.dmg",
-   "size": 220477455
+   "name": "Clay-0.5.0-mac-x64.dmg",
+   "size": 224622683
   }
  ]
 }
