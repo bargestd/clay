@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.0](https://github.com/bargestd/clay/compare/v0.4.0...v0.5.0) (2027-01-02)
+
+
+### Features
+
+* a game picks its own quality at the first start with a test of a tenth of a second, keeps what a player chooses, and can test again from Settings; exported games have it too ([1ddf323](https://github.com/bargestd/clay/commit/1ddf323e605424eda2bc4234064f33e4da55441c))
+* a game's panel can show a long page of text, such as its credits; Clay's own Copyright names only the engine and its libraries ([89ca8f7](https://github.com/bargestd/clay/commit/89ca8f7e119da5766d37b25482412699c23fa647))
+* crashes, blasts and hard landings shake the picture and the gamepad, a script or a graph can shake them too, and an area can set the camera: wider, farther off or from a fixed place ([0c309b8](https://github.com/bargestd/clay/commit/0c309b8eca784c920c334cbc30145aba059fc000))
+* photo mode: from the pause menu the game stands still, the camera flies free with a lens and a tilt, and the picture is saved; exported games have it too ([207c9f5](https://github.com/bargestd/clay/commit/207c9f55790b96f4e2c4228784baad787f42bc11))
+* players can change every key and gamepad button in Settings, clashes are named and prompts show the key as it is now; exported games have a pause menu with settings ([bda6aeb](https://github.com/bargestd/clay/commit/bda6aebe3787f7a0c0e3471fea5cf458d6e2c976))
+* scripts for the whole game, areas, every model of a kind and what happens; a code editor with tabs, two views, a console and menus; Rust, Zig and C++ ([0d3b0d5](https://github.com/bargestd/clay/commit/0d3b0d52c2224d7f28cc64555a74929939b61d2e))
+
+
+### Bug Fixes
+
+* a project opens in the editor, where it was last left, not in a view that is neither the editor nor the game; the panel of place, height and buildings at the top left is gone ([2eda9e4](https://github.com/bargestd/clay/commit/2eda9e49b23a3bce5ce5917d7f28dab4847565ef))
+* a quality chosen in Settings loads the game again every time, also when nothing but the place in the address has changed ([a822329](https://github.com/bargestd/clay/commit/a8223292b865479579f0c3bc187e3e65569af154))
+* the note on a thing with no script for it reads right ([c5c0f37](https://github.com/bargestd/clay/commit/c5c0f37ac6c9b9f9aa543c5634db7191e33b9cc5))
+* the turn ring is a whole one with an arrow to take hold of, the thing follows the pointer round, and its degrees show; Shift turns in steps of 15 ([a4bd6f0](https://github.com/bargestd/clay/commit/a4bd6f099fb61565f4da4a9bb5cba88a224916a0))
+
 ## [0.4.0](https://github.com/bargestd/clay/compare/v0.3.0...v0.4.0) (2027-01-01)
 
 
