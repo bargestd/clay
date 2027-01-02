@@ -74,6 +74,8 @@ Not checked: a real gamepad, a phone. Not offered aboard a jet. The camera goes 
   the way up its range of sharpness, is the one. Kept under `clay.quality` with the screen; the player's own choice is kept there too and comes before it.
 - `watchPick`: with the frame hold at its softest and still late for half a minute, after the first minute, the next start is one lower. Found while trying it: without that first minute
   the city coming in on a busy Mac counted as being late.
+- Found in the city: an address that differs only after its `#` does not load a page again, so a choice kept in the browser changed nothing until the next start. `loadAgain` does both
+  kinds; `reloadHere` in the city uses it, so the editor's own reloads have it too.
 - A page a program opened (`navigator.webdriver`) is not tested, so the bench and the checks start where they always did; `?pick=1` has it done all the same.
 - Reused: `defineSetting` and the settings panel, `FrameHold.status`, the presets' own `scaleFloor` and `pixelRatioCap`. New: the test itself; nothing we had times the card before the game is up.
 - Checks: `tools/game/qualitycheck.mjs` (18), two in `tools/host/exportcheck.mjs`. Seen: the settings panel in the city and in an exported game; `/playground/quality.html`.
